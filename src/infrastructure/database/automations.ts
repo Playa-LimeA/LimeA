@@ -18,6 +18,13 @@ import {
 } from '../../shared/contracts/automations.ts';
 import { sessionIdForRequest } from '../../application/conversations/request-session-id.ts';
 import { computeFollowupAutomationNextRunAt } from '../../shared/automations/automation-cron.ts';
+import {
+  teamAutomationActor,
+  availableScheduleOwner,
+  queueTeamSchedule,
+  suspendUnavailableSchedules,
+} from './team-automations.ts';
+import { afterInputRemoval } from './session-inputs.ts';
 import { fail } from './errors.ts';
 
 /**
@@ -33,7 +40,9 @@ type SyncAutomationStore = {
   ) => Awaited<ReturnType<AutomationStore[Key]>>;
 };
 
-const AUTOMATION_COLUMNS = `automation_id AS automationId, title, prompt, cron_expr AS cronExpr, schedule_rule AS scheduleRuleJson,
+const AUTOMATION_COLUMNS = `automation_id AS automationId, owner_character_id AS ownerCharacterId,
+  (SELECT json_extract(r.summary,'$.name') FROM character_library c JOIN character_revisions r ON r.character_id=c.character_id AND r.revision=c.latest_revision WHERE c.character_id=automations.owner_character_id) AS ownerName,
+  title, prompt, cron_expr AS cronExpr, schedule_rule AS scheduleRuleJson,
   workspace_id AS workspaceId, permission_mode AS permissionMode, origin, recurring, max_runs AS maxRuns, end_at AS endAt,
   run_count AS runCount, lifecycle_status AS lifecycleStatus, next_run_at AS nextRunAt, last_run_at AS lastRunAt,
   dispatch_status AS dispatchStatus, dispatch_attempts AS dispatchAttempts, retry_at AS retryAt, last_error AS lastError,
@@ -63,6 +72,8 @@ function decodeScheduleRule(row: AutomationRow): Automation {
   const { scheduleRuleJson, ...rest } = row;
   return {
     ...rest,
+    ownerCharacterId: row.ownerCharacterId ?? undefined,
+    ownerName: row.ownerName ?? undefined,
     recurring: Boolean(row.recurring),
     maxRuns: row.maxRuns ?? undefined,
     endAt: row.endAt ?? undefined,
@@ -240,6 +251,7 @@ export function createAutomationRepositories(
       .changes > 0;
 
   return {
+    teamAutomationActor: (id) => teamAutomationActor(db, id),
     listAutomations() {
       return (
         db
@@ -261,13 +273,21 @@ export function createAutomationRepositories(
           AUTOMATION_CREATE_LIMIT
         )
           fail('automation-limit', `定时任务数量已达上限（${AUTOMATION_CREATE_LIMIT}）`);
+        if (input.ownerCharacterId && !availableScheduleOwner(db, input.ownerCharacterId))
+          fail('automation-owner', '成员不在公司');
+        if (
+          input.teamExecutionId &&
+          teamAutomationActor(db, input.teamExecutionId) !== input.ownerCharacterId
+        )
+          fail('automation-owner', '成员已变化');
         const ruleJson = input.scheduleRule ? JSON.stringify(input.scheduleRule) : null;
         try {
           db.prepare(
-            `INSERT INTO automations (automation_id, title, prompt, cron_expr, schedule_rule, workspace_id, permission_mode, origin,
+            `INSERT INTO automations (owner_character_id, automation_id, title, prompt, cron_expr, schedule_rule, workspace_id, permission_mode, origin,
                recurring, max_runs, end_at, run_count, lifecycle_status, next_run_at, dispatch_status, dispatch_attempts, created_at, updated_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'active', ?, 'idle', 0, ?, ?)`,
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'active', ?, 'idle', 0, ?, ?)`,
           ).run(
+            input.ownerCharacterId ?? null,
             input.automationId,
             input.title,
             input.prompt,
@@ -295,6 +315,22 @@ export function createAutomationRepositories(
       return transact(() => {
         const previous = getAutomation(input.automationId);
         if (!previous) fail('automation-missing', '任务不存在');
+        if (
+          previous.ownerCharacterId &&
+          input.lifecycleStatus === 'active' &&
+          !availableScheduleOwner(db, previous.ownerCharacterId)
+        )
+          fail('automation-owner', '成员不在公司');
+        if (
+          input.teamExecutionId &&
+          teamAutomationActor(db, input.teamExecutionId) !== previous.ownerCharacterId
+        )
+          fail('automation-owner', '成员已变化');
+        if (
+          previous.ownerCharacterId &&
+          (input.workspaceId !== undefined || input.permissionMode !== undefined)
+        )
+          fail('automation-input', '私聊提醒使用原会话环境');
         const endsChanged =
           input.recurring !== undefined || input.maxRuns !== undefined || input.endAt !== undefined;
         if (
@@ -346,6 +382,8 @@ export function createAutomationRepositories(
       return transact(() => {
         const previous = getAutomation(input.automationId);
         if (!previous) fail('automation-missing', '任务不存在');
+        if (previous.ownerCharacterId && !availableScheduleOwner(db, previous.ownerCharacterId))
+          fail('automation-owner', '成员不在公司');
         if (previous.lifecycleStatus !== 'failed')
           fail('automation-restart', '只有失败的任务可以重新排队');
         db.prepare(
@@ -355,11 +393,23 @@ export function createAutomationRepositories(
         return getAutomation(input.automationId)!;
       });
     },
-    deleteAutomation(automationId: string) {
+    deleteAutomation(automationId: string, teamExecutionId?: string) {
       return transact(() => {
+        if (
+          teamExecutionId &&
+          teamAutomationActor(db, teamExecutionId) !== getAutomation(automationId)?.ownerCharacterId
+        )
+          fail('automation-owner', '成员已变化');
+        const pending = db
+          .prepare(
+            `SELECT i.session_id FROM automation_runs r JOIN session_inputs i ON i.input_id=r.team_input_id
+            WHERE r.automation_id=? AND i.state='queued' LIMIT 1`,
+          )
+          .get(automationId);
         const changes = db
           .prepare('DELETE FROM automations WHERE automation_id = ?')
           .run(automationId).changes;
+        if (pending) afterInputRemoval(db, String(pending.session_id));
         if (changes === 0) fail('automation-missing', '任务不存在');
       });
     },
@@ -367,6 +417,40 @@ export function createAutomationRepositories(
       const { now, misfireGraceMs } = input;
       return transact(() => {
         const claims: DueAutomationClaim[] = [];
+        suspendUnavailableSchedules(db, now);
+        // A run can finish between polls, after the next slot already passed.
+        const overlaps = db
+          .prepare(
+            `SELECT ${AUTOMATION_COLUMNS},(SELECT max(r.updated_at) FROM automation_runs r
+          WHERE r.automation_id=automations.automation_id AND r.team_run_id IS NOT NULL AND r.created_at<=automations.next_run_at AND r.updated_at>=automations.next_run_at) AS finishedAt
+          FROM automations WHERE owner_character_id IS NOT NULL AND lifecycle_status='active' AND dispatch_status='idle' AND next_run_at<=?`,
+          )
+          .all(now) as unknown as (AutomationRow & { finishedAt: number | null })[];
+        for (const row of overlaps)
+          if (row.finishedAt !== null)
+            db.prepare(
+              'UPDATE automations SET next_run_at=?,updated_at=? WHERE automation_id=?',
+            ).run(
+              followupNextRunAt(decodeScheduleRule(row), row.finishedAt),
+              now,
+              row.automationId,
+            );
+        const busy = db
+          .prepare(
+            `SELECT ${AUTOMATION_COLUMNS} FROM automations WHERE owner_character_id IS NOT NULL AND lifecycle_status='active' AND dispatch_status IN ('claimed','dispatched') AND next_run_at<=?`,
+          )
+          .all(now) as unknown as AutomationRow[];
+        for (const row of busy) {
+          const next = followupNextRunAt(decodeScheduleRule(row), now);
+          // A manual one-shot can still be waiting for admission. Keep its original slot
+          // until admission consumes the plan or the queued run is withdrawn.
+          if (next === null) continue;
+          db.prepare('UPDATE automations SET next_run_at=?,updated_at=? WHERE automation_id=?').run(
+            next,
+            now,
+            row.automationId,
+          );
+        }
 
         // 1. 退避到期的失败派发重新认领同一条台账行（不产生新触发槽）。
         const retries = db
@@ -413,7 +497,10 @@ export function createAutomationRepositories(
           const scheduledAt = automation.nextRunAt!;
 
           // 有限次已跑满或下次槽位已过截止时间：不派发，直接收尾。
-          const exhausted = automation.maxRuns != null && automation.runCount >= automation.maxRuns;
+          const exhausted =
+            !automation.scheduleRule?.once &&
+            automation.maxRuns != null &&
+            automation.runCount >= automation.maxRuns;
           const pastEnd = automation.endAt != null && scheduledAt > automation.endAt;
           if (exhausted || pastEnd) {
             db.prepare(
@@ -457,6 +544,8 @@ export function createAutomationRepositories(
             automation.automationId,
           );
           if (created)
+            queueTeamSchedule(db, automation, `${automation.automationId}:${scheduledAt}`, now);
+          if (created)
             claims.push({
               run: getRun(`${automation.automationId}:${scheduledAt}`)!,
               automation: getAutomation(automation.automationId)!,
@@ -491,6 +580,9 @@ export function createAutomationRepositories(
         db.prepare(
           `UPDATE automations SET dispatch_status='claimed', updated_at=? WHERE automation_id=?`,
         ).run(input.now, input.automationId);
+        if (automation.ownerCharacterId && !availableScheduleOwner(db, automation.ownerCharacterId))
+          fail('automation-owner', '成员不在公司');
+        queueTeamSchedule(db, automation, input.runId, input.now);
         return getRun(input.runId)!;
       });
     },
@@ -532,7 +624,10 @@ export function createAutomationRepositories(
     recoverAutomations(input) {
       const { now } = input;
       return transact(() => {
-        const plans = db.prepare('SELECT automation_id AS id FROM automations').all() as {
+        suspendUnavailableSchedules(db, now);
+        const plans = db
+          .prepare('SELECT automation_id AS id FROM automations WHERE owner_character_id IS NULL')
+          .all() as {
           id: string;
         }[];
         for (const { id } of plans) {
@@ -600,7 +695,7 @@ export function createAutomationRepositories(
         // 一次性任务的槽位在重启核对中已被消耗（派发结果未知），不再有下次运行：收尾。
         db.prepare(
           `UPDATE automations SET lifecycle_status='completed', updated_at=?
-           WHERE lifecycle_status IN ('active','paused') AND recurring=0 AND next_run_at IS NULL AND dispatch_status='idle'`,
+           WHERE owner_character_id IS NULL AND lifecycle_status IN ('active','paused') AND recurring=0 AND next_run_at IS NULL AND dispatch_status='idle'`,
         ).run(now);
       });
     },
@@ -608,7 +703,7 @@ export function createAutomationRepositories(
       return transact(() => {
         const run = db
           .prepare(
-            `SELECT ${RUN_COLUMNS} FROM automation_runs WHERE session_id=? AND outcome='running'
+            `SELECT ${RUN_COLUMNS} FROM automation_runs WHERE team_input_id IS NULL AND session_id=? AND outcome='running'
              ORDER BY created_at DESC, run_id DESC LIMIT 1`,
           )
           .get(input.sessionId) as unknown as AutomationRun | undefined;

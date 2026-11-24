@@ -1,3 +1,4 @@
+import { isTeamDirectSession } from '../../../shared/contracts/team-direct.ts';
 import type { ToolScope } from '../../ports/tool.ts';
 import {
   automationToolInputSchema,
@@ -5,15 +6,24 @@ import {
   automationToolResultSchema,
   type AutomationToolItem,
 } from '../../../shared/contracts/tools/automation.ts';
-import type { Automation, AutomationCreateInput } from '../../../shared/contracts/automations.ts';
+import type {
+  Automation,
+  AutomationCreateInput,
+  AutomationUpdateInput,
+} from '../../../shared/contracts/automations.ts';
 import type { PermissionMode } from '../../../shared/contracts/workspaces.ts';
 
 /** 工具依赖的最小服务面；由装配层注入自动化服务与 会话查询。 */
 export interface AutomationToolServices {
   get(automationId: string): Promise<Automation>;
-  create(input: AutomationCreateInput): Promise<Automation>;
+  create(
+    input: AutomationCreateInput,
+    ownerCharacterId?: string,
+    executionId?: string,
+  ): Promise<Automation>;
+  update(id: string, patch: AutomationUpdateInput, executionId?: string): Promise<Automation>;
   list(): Promise<Automation[]>;
-  delete(automationId: string): Promise<void>;
+  delete(automationId: string, executionId?: string): Promise<void>;
 }
 
 /**
@@ -24,6 +34,7 @@ export interface AutomationToolServices {
  */
 export function createAutomationTool(options: {
   automations: AutomationToolServices;
+  teamActor?: (executionId: string) => Promise<string>;
   resolveSession(
     sessionId: string,
   ): Promise<{ workspaceId: string | null; permissionMode: PermissionMode | null } | null>;
@@ -31,10 +42,10 @@ export function createAutomationTool(options: {
   return {
     name: 'Automation' as const,
     description:
-      'Create, list, or delete scheduled tasks (automations) that start a new chat session and run a prompt on a schedule. Provide exactly one schedule form: a 5-field cron expression, an intervalUnit+interval pair (e.g. every 20 minutes), or relativeDelayMinutes for a one-shot reminder. Creation binds the current session workspace and permission mode; the user can review, edit, or delete tasks in the automation page.',
+      'Manage scheduled tasks. Create one-time reminders with relativeDelayMinutes or repeating tasks with cronExpr or intervalUnit+interval. List first to find the task ID for edits, pause, resume or deletion. Team reminders return to the same private conversation.',
     descriptionByLanguage: {
       'zh-CN':
-        '创建、列出或删除定时任务：任务到点会新建一个会话并按指令跑一轮。调度方式三选一：5 段 cron 表达式、intervalUnit+interval（如每 20 分钟）、或 relativeDelayMinutes（一次性提醒）。创建会绑定当前会话的工作区与权限档位；用户可以在定时任务页查看、修改或删除。',
+        '管理定时任务。一次性提醒用 relativeDelayMinutes，周期跟进用 cronExpr 或 intervalUnit+interval。修改、暂停、恢复或删除前可先列出任务查找编号。团队提醒会回到原私聊。',
     },
     inputSchema: automationToolInputSchema,
     inputSchemaByLanguage: { 'zh-CN': automationToolInputSchemaForLanguage('zh-CN') },
@@ -43,8 +54,17 @@ export function createAutomationTool(options: {
       const sessionId = scope.sessionId;
       if (!sessionId) throw new Error('automation-session-missing');
 
+      let owner: string | undefined;
+      if (isTeamDirectSession(sessionId)) {
+        if (!scope.executionId || !options.teamActor) throw new Error('无效的私聊工具调用');
+        owner = await options.teamActor(scope.executionId);
+      }
+      const teamExecutionId = owner ? scope.executionId : undefined;
+      scope.signal.throwIfAborted();
       if (parsed.action === 'list') {
-        const items = await options.automations.list();
+        const items = (await options.automations.list()).filter(
+          (item) => item.ownerCharacterId === owner,
+        );
         return automationToolResultSchema.parse({
           type: 'automation',
           action: 'list',
@@ -53,35 +73,73 @@ export function createAutomationTool(options: {
         });
       }
 
-      if (parsed.action === 'delete') {
-        const automationId = parsed.automationId!;
-        // 先取快照再删，删除结果卡片才有真实标题与调度。
-        const target = await options.automations.get(automationId);
-        await options.automations.delete(automationId);
+      if (parsed.action !== 'create') {
+        const {
+          action,
+          automationId,
+          title,
+          prompt,
+          cronExpr,
+          intervalUnit,
+          interval,
+          relativeDelayMinutes,
+          recurring,
+          maxRuns,
+        } = parsed;
+        const target = await options.automations.get(automationId!);
+        if (target.ownerCharacterId !== owner) throw new Error('任务不存在');
+        scope.signal.throwIfAborted();
+        let changed = target;
+        if (action === 'delete')
+          await options.automations.delete(target.automationId, teamExecutionId);
+        else {
+          const patch: AutomationUpdateInput =
+            action === 'pause'
+              ? { pause: true }
+              : action === 'resume'
+                ? { resume: true }
+                : {
+                    title,
+                    prompt,
+                    cronExpr,
+                    intervalUnit,
+                    interval,
+                    relativeDelayMinutes,
+                    recurring: recurring ?? (intervalUnit ? true : undefined),
+                    maxRuns,
+                    ...(cronExpr && !intervalUnit ? { scheduleRule: null } : {}),
+                  };
+          changed = await options.automations.update(target.automationId, patch, teamExecutionId);
+        }
+        const labels = { delete: '删除', update: '修改', pause: '暂停', resume: '恢复' } as const;
         return automationToolResultSchema.parse({
           type: 'automation',
-          action: 'delete',
-          automation: toToolItem(target),
-          message: `已删除定时任务「${target.title}」。`,
+          action,
+          automation: toToolItem(changed),
+          message: `已${labels[action]}定时任务「${changed.title}」。`,
         });
       }
 
-      const session = await options.resolveSession(sessionId);
-      const created = await options.automations.create({
-        title: parsed.title!,
-        prompt: parsed.prompt!,
-        ...(parsed.cronExpr !== undefined ? { cronExpr: parsed.cronExpr } : {}),
-        ...(parsed.intervalUnit !== undefined ? { intervalUnit: parsed.intervalUnit } : {}),
-        ...(parsed.interval !== undefined ? { interval: parsed.interval } : {}),
-        ...(parsed.relativeDelayMinutes !== undefined
-          ? { relativeDelayMinutes: parsed.relativeDelayMinutes }
-          : {}),
-        ...(parsed.recurring !== undefined ? { recurring: parsed.recurring } : {}),
-        ...(parsed.maxRuns !== undefined ? { maxRuns: parsed.maxRuns } : {}),
-        origin: 'chat',
-        workspaceId: session?.workspaceId ?? null,
-        ...(session?.permissionMode != null ? { permissionMode: session.permissionMode } : {}),
-      });
+      const session = owner ? null : await options.resolveSession(sessionId);
+      const created = await options.automations.create(
+        {
+          title: parsed.title!,
+          prompt: parsed.prompt!,
+          ...(parsed.cronExpr !== undefined ? { cronExpr: parsed.cronExpr } : {}),
+          ...(parsed.intervalUnit !== undefined ? { intervalUnit: parsed.intervalUnit } : {}),
+          ...(parsed.interval !== undefined ? { interval: parsed.interval } : {}),
+          ...(parsed.relativeDelayMinutes !== undefined
+            ? { relativeDelayMinutes: parsed.relativeDelayMinutes }
+            : {}),
+          ...(parsed.recurring !== undefined ? { recurring: parsed.recurring } : {}),
+          ...(parsed.maxRuns !== undefined ? { maxRuns: parsed.maxRuns } : {}),
+          origin: 'chat',
+          workspaceId: session?.workspaceId ?? null,
+          ...(session?.permissionMode != null ? { permissionMode: session.permissionMode } : {}),
+        },
+        owner,
+        teamExecutionId,
+      );
       return automationToolResultSchema.parse({
         type: 'automation',
         action: 'create',

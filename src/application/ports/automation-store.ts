@@ -10,6 +10,8 @@ import type { PermissionMode } from '../../shared/contracts/workspaces.ts';
 
 /** 新任务落库入参；schedule/nextRunAt 由服务层归一化后传入。 */
 export interface AutomationInsert {
+  teamExecutionId?: string;
+  ownerCharacterId?: string;
   automationId: string;
   title: string;
   prompt: string;
@@ -27,6 +29,7 @@ export interface AutomationInsert {
 
 /** 编辑入参；未提供字段保持不变，显式 null 清空；nextRunAt 由服务层重算后传入。 */
 export interface AutomationUpdate {
+  teamExecutionId?: string;
   automationId: string;
   title?: string;
   prompt?: string;
@@ -51,6 +54,7 @@ export interface DueAutomationClaim {
 }
 
 export interface AutomationStore {
+  teamAutomationActor(executionId: string): Promise<string>;
   listAutomations(): Promise<Automation[]>;
   getAutomation(automationId: string): Promise<Automation | null>;
   insertAutomation(input: AutomationInsert): Promise<Automation>;
@@ -61,7 +65,7 @@ export interface AutomationStore {
     nextRunAt: number | null;
     now: number;
   }): Promise<Automation>;
-  deleteAutomation(automationId: string): Promise<void>;
+  deleteAutomation(automationId: string, teamExecutionId?: string): Promise<void>;
 
   /**
    * 认领到期任务（事务）：

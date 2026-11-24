@@ -1,5 +1,9 @@
 import { pluginPromptDisplayText } from '../../shared/plugin-prompt.ts';
-import { isTeamNoticeInput, teamNoticeKind } from '../../shared/contracts/team-notice.ts';
+import {
+  isTeamHostInput,
+  isTeamScheduleInput,
+  teamNoticeKind,
+} from '../../shared/contracts/team-notice.ts';
 import {
   isTeamDirectSession,
   teamDirectInputSchema,
@@ -131,7 +135,7 @@ export interface InternalRunContext {
 }
 /** 独立对话入口使用各自的系统提示与工具范围。 */
 export type ModelDriverVariant =
-  'side-chat' | 'team-direct' | 'team-notice' | 'team-consult' | 'team-reply';
+  'side-chat' | 'team-direct' | 'team-notice' | 'team-consult' | 'team-reply' | 'team-schedule';
 const teamNoticeVariants = {
   note: 'team-notice',
   ask: 'team-consult',
@@ -256,7 +260,9 @@ export function createChatService(
       throw new ChatServiceError('side-chat-tools-unavailable', '侧边对话不开放工具');
     const variant: ModelDriverVariant | undefined = internal?.teamDirect
       ? queuedInput
-        ? teamNoticeVariants[teamNoticeKind(queuedInput.inputId)]
+        ? isTeamScheduleInput(queuedInput.inputId)
+          ? 'team-schedule'
+          : teamNoticeVariants[teamNoticeKind(queuedInput.inputId)]
         : 'team-direct'
       : sideChat
         ? 'side-chat'
@@ -680,7 +686,7 @@ export function createChatService(
       if (disposed)
         return Promise.reject(new ChatServiceError('chat-service-closed', '聊天服务正在关闭'));
       const team = input.sessionId && isTeamDirectSession(input.sessionId);
-      if (team && (!input.characterId || !isTeamNoticeInput(queuedInput.inputId)))
+      if (team && (!input.characterId || !isTeamHostInput(queuedInput.inputId)))
         return Promise.reject(new ChatServiceError('team-notice-obsolete', '无效的成员留言'));
       const request = start(
         input,

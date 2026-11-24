@@ -9,6 +9,7 @@ import type { AutomationStore } from '../ports/automation-store.ts';
 import type { StartChatRunInput, StartChatRunResult } from '../../shared/contracts/chat.ts';
 import type { UserProfile } from '../../shared/contracts/user-profile.ts';
 import { AutomationServiceError, createAutomationService } from './automation-service.ts';
+import { createAutomationTool } from '../../harness/tools/builtin/automation-tool.ts';
 import { computeScheduleRuleNextRunAt } from '../../shared/automations/automation-schedule.ts';
 
 const project = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
@@ -312,5 +313,75 @@ test('定时任务服务：一次性任务跑完后修改调度或结束条件�
     await assert.rejects(service.update(created.automationId, { maxRuns: 3 }), /已结束/);
     // 与未来运行无关的字段（标题）仍允许修改。
     assert.equal((await service.update(created.automationId, { title: '改名' })).title, '改名');
+  });
+});
+
+test('长延迟一次性提醒可落库；已有运行的周期计划改为一次后，错过窗口直接结束', async () => {
+  await withService(async ({ service, setClock, release }) => {
+    for (const minutes of [1440, 365 * 24 * 60]) {
+      const plan = await service.create({
+        title: '一次提醒',
+        prompt: '时间到了',
+        relativeDelayMinutes: minutes,
+      });
+      assert.equal(plan.nextRunAt, plan.scheduleRule!.anchorAt + minutes * 60000);
+      assert.equal((await service.get(plan.automationId)).scheduleRule?.interval, minutes);
+    }
+    const current = await service.create({
+      title: '周期计划',
+      prompt: '时间到了',
+      interval: 30,
+      intervalUnit: 'minute',
+    });
+    const pending = service.runNow(current.automationId);
+    await wait(10);
+    await release();
+    await pending;
+    service.onRunFinished({ sessionId: 'session-1', status: 'completed' });
+    await wait(10);
+    const tool = createAutomationTool({ automations: service, resolveSession: async () => null });
+    const update = await tool.execute(
+      { action: 'update', automationId: current.automationId, relativeDelayMinutes: 1 },
+      { workspaceRoot: '', sessionId: 'work', signal: new AbortController().signal },
+    );
+    assert.equal(update.automation?.scheduleRule?.once, true);
+    assert.equal((await service.get(current.automationId)).maxRuns, 1);
+    setClock(update.automation!.nextRunAt! + 90000);
+    service.wake();
+    await wait(30);
+    assert.equal((await service.get(current.automationId)).lifecycleStatus, 'completed');
+    assert.equal((await service.get(current.automationId)).runCount, 1);
+    assert.equal(
+      (await service.listRuns({ automationId: current.automationId })).items[0]?.dispatchStatus,
+      'skipped',
+    );
+  });
+});
+
+test('一次性计划改为无限循环在排队时被拒绝，空闲时重排', async () => {
+  await withService(async ({ service, setClock, release, started }) => {
+    const plan = await service.create({
+      title: '提醒',
+      prompt: '时间到了',
+      relativeDelayMinutes: 1,
+    });
+    setClock(plan.nextRunAt!);
+    service.wake();
+    await wait(30);
+    assert.equal(started.length, 1);
+    await assert.rejects(
+      service.update(plan.automationId, { recurring: true, maxRuns: null }),
+      /正在派发/,
+    );
+    await release();
+    const idle = await service.create({
+      title: '第二条',
+      prompt: '时间到了',
+      relativeDelayMinutes: 1,
+    });
+    const changed = await service.update(idle.automationId, { recurring: true, maxRuns: null });
+    assert.equal(changed.recurring, true);
+    assert.equal(changed.scheduleRule?.once, undefined);
+    assert.ok(changed.nextRunAt);
   });
 });

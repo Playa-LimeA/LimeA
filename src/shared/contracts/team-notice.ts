@@ -9,5 +9,11 @@ export function teamNoticeKind(inputId: string): TeamNoticeKind {
   return 'note';
 }
 export const isTeamNoticeInput = (inputId: string) => inputId.startsWith(noticePrefix);
-export const isTeamNoticeRun = (requestKey: string) =>
-  requestKey.startsWith('session-input:' + noticePrefix);
+
+const schedulePrefix = 'team-schedule:';
+export const teamScheduleInputId = (slot: string) => schedulePrefix + slot;
+export const isTeamScheduleInput = (id: string) => id.startsWith(schedulePrefix);
+export const isTeamHostInput = (id: string) => isTeamScheduleInput(id) || isTeamNoticeInput(id);
+// The public direct-chat API admits only UUID request keys. Host wakeups always use a queue key.
+export const isTeamUserRun = (key: string) =>
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(key);

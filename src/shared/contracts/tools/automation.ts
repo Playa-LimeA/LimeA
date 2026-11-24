@@ -19,7 +19,8 @@ export const automationToolInputSchemaForLanguage = (language: ToolPromptLanguag
   const zh = language === 'zh-CN';
   const descriptions = zh
     ? {
-        action: 'create=创建定时任务，list=列出当前全部任务，delete=按 ID 删除',
+        action:
+          'create=创建定时任务，list=列出可管理任务，update/pause/resume/delete=按 ID 修改、暂停、恢复或删除',
         title: '任务标题（创建必填）',
         prompt: '到点后要执行的指令内容（创建必填）：写清楚这一轮要做什么',
         cronExpr:
@@ -30,10 +31,11 @@ export const automationToolInputSchemaForLanguage = (language: ToolPromptLanguag
         relativeDelayMinutes: '一次性「N 分钟后」执行；与 cronExpr/intervalUnit 互斥',
         recurring: '是否无限重复，默认 true；false 表示有限次（配合 maxRuns）',
         maxRuns: 'recurring=false 时的总执行次数（默认 1）',
-        automationId: 'delete 时的任务 ID',
+        automationId: '修改、暂停、恢复或删除的任务 ID',
       }
     : {
-        action: 'create = create a scheduled task, list = list all tasks, delete = delete by ID',
+        action:
+          'create = create a scheduled task, list = list available tasks, update/pause/resume/delete = manage by ID',
         title: 'Task title (required for create)',
         prompt: 'Instructions to run when the task fires (required for create)',
         cronExpr:
@@ -45,11 +47,13 @@ export const automationToolInputSchemaForLanguage = (language: ToolPromptLanguag
           'One-shot "in N minutes"; mutually exclusive with cronExpr/intervalUnit',
         recurring: 'Whether it repeats forever (default true); false means a finite number of runs',
         maxRuns: 'Total runs when recurring=false (default 1)',
-        automationId: 'Task ID for delete',
+        automationId: 'ID of the task to update, pause, resume, or delete',
       };
   return z
     .object({
-      action: z.enum(['create', 'list', 'delete']).describe(descriptions.action),
+      action: z
+        .enum(['create', 'list', 'update', 'pause', 'resume', 'delete'])
+        .describe(descriptions.action),
       title: z.string().min(1).max(120).optional().describe(descriptions.title),
       prompt: z.string().min(1).max(8000).optional().describe(descriptions.prompt),
       cronExpr: z.string().min(1).max(64).optional().describe(descriptions.cronExpr),
@@ -88,10 +92,10 @@ export const automationToolInputSchemaForLanguage = (language: ToolPromptLanguag
               : 'create requires one of cronExpr, intervalUnit+interval, or relativeDelayMinutes',
           });
       }
-      if (value.action === 'delete' && !value.automationId)
+      if (value.action !== 'create' && value.action !== 'list' && !value.automationId)
         ctx.addIssue({
           code: 'custom',
-          message: zh ? 'delete 需要 automationId' : 'delete requires automationId',
+          message: zh ? '此操作需要 automationId' : 'This action requires automationId',
         });
     });
 };
@@ -115,7 +119,7 @@ export type AutomationToolItem = z.infer<typeof automationToolItemSchema>;
 export const automationToolResultSchema = z
   .object({
     type: z.literal('automation'),
-    action: z.enum(['create', 'list', 'delete']),
+    action: z.enum(['create', 'list', 'update', 'pause', 'resume', 'delete']),
     /** create/delete 的目标任务；list 时缺省。 */
     automation: automationToolItemSchema.optional(),
     /** list 的全部任务（含所有生命周期状态）。 */

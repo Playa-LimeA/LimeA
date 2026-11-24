@@ -60,6 +60,7 @@ function errorMessage(error: unknown): string {
 
 export function createAutomationService(options: {
   store: AutomationStore;
+  wakeTeam?: (id: string) => Promise<void>;
   startRun: (
     input: StartChatRunInput,
     connection: ChatModelConnection,
@@ -85,6 +86,11 @@ export function createAutomationService(options: {
   };
 
   const dispatchClaim = async (claim: DueAutomationClaim): Promise<boolean> => {
+    if (claim.automation.ownerCharacterId) {
+      if (claim.run.dispatchStatus === 'failed_to_dispatch') return false;
+      await options.wakeTeam?.(claim.automation.ownerCharacterId);
+      return true;
+    }
     const context = await options.resolveModelConnection().catch(() => null);
     if (!context) {
       const status = await options.store.markAutomationDispatchFailed({
@@ -284,7 +290,11 @@ export function createAutomationService(options: {
       if (!automation) throw new AutomationServiceError('automation-missing', '任务不存在');
       return automation;
     },
-    async create(input: AutomationCreateInput): Promise<Automation> {
+    async create(
+      input: AutomationCreateInput,
+      ownerCharacterId?: string,
+      teamExecutionId?: string,
+    ): Promise<Automation> {
       let parsed: AutomationCreateInput;
       try {
         parsed = automationCreateInputSchema.parse(input);
@@ -297,6 +307,8 @@ export function createAutomationService(options: {
       let created: Automation;
       try {
         created = await options.store.insertAutomation({
+          ...(ownerCharacterId ? { ownerCharacterId } : {}),
+          ...(teamExecutionId ? { teamExecutionId } : {}),
           automationId: `automation-${randomUUID()}`,
           title: parsed.title,
           prompt: parsed.prompt,
@@ -320,7 +332,11 @@ export function createAutomationService(options: {
       wake();
       return created;
     },
-    async update(automationId: string, input: AutomationUpdateInput): Promise<Automation> {
+    async update(
+      automationId: string,
+      input: AutomationUpdateInput,
+      teamExecutionId?: string,
+    ): Promise<Automation> {
       let parsed: AutomationUpdateInput;
       try {
         parsed = automationUpdateInputSchema.parse(input);
@@ -329,7 +345,31 @@ export function createAutomationService(options: {
       }
       const previous = await this.get(automationId);
       const stamp = clock();
+      if (parsed.relativeDelayMinutes !== undefined) {
+        if (
+          parsed.intervalUnit ||
+          parsed.cronExpr ||
+          parsed.interval !== undefined ||
+          parsed.scheduleRule ||
+          parsed.recurring ||
+          (parsed.maxRuns != null && parsed.maxRuns !== 1)
+        )
+          throw new AutomationServiceError('automation-input', '一次性提醒只能指定一个调度');
+        parsed = {
+          ...parsed,
+          ...buildRelativeDelaySchedule(parsed.relativeDelayMinutes, stamp),
+          recurring: false,
+          maxRuns: 1,
+          endAt: null,
+        };
+      }
+      const switchToPeriodic =
+        previous.scheduleRule?.once === true &&
+        parsed.intervalUnit === undefined &&
+        parsed.scheduleRule === undefined &&
+        (parsed.recurring === true || (parsed.maxRuns ?? 0) > 1);
       const scheduleTouched =
+        switchToPeriodic ||
         parsed.cronExpr !== undefined ||
         parsed.scheduleRule !== undefined ||
         parsed.intervalUnit !== undefined;
@@ -361,6 +401,11 @@ export function createAutomationService(options: {
       const cronExpr = parsed.cronExpr ?? previous.cronExpr;
       let scheduleRule =
         parsed.scheduleRule === null ? undefined : (parsed.scheduleRule ?? previous.scheduleRule);
+      if (scheduleRule && switchToPeriodic) {
+        const { once: _once, ...periodicRule } = scheduleRule;
+        scheduleRule = periodicRule;
+        automationCreateInputSchema.shape.scheduleRule.parse(scheduleRule);
+      }
       if (parsed.intervalUnit !== undefined) {
         if (!isValidCronExpr(cronExpr))
           throw new AutomationServiceError('automation-cron-invalid', 'cron 表达式不合法');
@@ -401,6 +446,7 @@ export function createAutomationService(options: {
       }
 
       const updated = await options.store.updateAutomation({
+        ...(teamExecutionId ? { teamExecutionId } : {}),
         automationId,
         ...(parsed.title !== undefined ? { title: parsed.title } : {}),
         ...(parsed.prompt !== undefined ? { prompt: parsed.prompt } : {}),
@@ -454,10 +500,10 @@ export function createAutomationService(options: {
       wake();
       return restarted;
     },
-    async delete(automationId: string): Promise<void> {
+    async delete(automationId: string, teamExecutionId?: string): Promise<void> {
       await this.get(automationId);
       try {
-        await options.store.deleteAutomation(automationId);
+        await options.store.deleteAutomation(automationId, teamExecutionId);
       } catch (error) {
         // 并发删除（如派发失败路径刚收尾）以任务不存在收场即可。
         if (error instanceof Error && error.message.includes('任务不存在')) return;

@@ -22,7 +22,7 @@ import type { ApproveTarget } from './tool-approval.ts';
 import { type CommandPolicy, permissionModeFor, requireShellSnapshot } from './tool-policy.ts';
 
 /** 设备时间提示：模型没有时钟，用它对齐“今天/明天”等相对时间表达。 */
-function deviceTimeNotice(): ModelMessage {
+export function deviceTimeNotice(): ModelMessage {
   const now = new Date();
   const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   // en-CA 日期格式为 YYYY-MM-DD；en-GB 时刻为 24 小时制 HH:mm:ss。

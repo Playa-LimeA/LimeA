@@ -1,7 +1,12 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { BLANK_CHARACTER_ID } from '../../shared/contracts/character-library.ts';
 import { teamDirectSessionId } from '../../application/conversations/team-direct-session.ts';
-import { teamNoticeInputId, teamNoticeKind } from '../../shared/contracts/team-notice.ts';
+import {
+  isTeamScheduleInput,
+  teamNoticeInputId,
+  teamNoticeKind,
+} from '../../shared/contracts/team-notice.ts';
+import { scheduleRecipient } from './team-automations.ts';
 import { replyRecipient } from './team-replies.ts';
 
 export function teamDirectory(db: DatabaseSync) {
@@ -42,6 +47,7 @@ export function noticeRecipient(
   inputId: string,
   content: string,
 ) {
+  if (isTeamScheduleInput(inputId)) return scheduleRecipient(db, sessionId, inputId, content);
   const kind = teamNoticeKind(inputId);
   if (kind === 'reply') {
     const id = replyRecipient(db, sessionId, inputId, content);

@@ -2,8 +2,9 @@ import {
   teamMessageTool,
   teamMessageContext,
 } from '../../application/conversations/team-messaging.ts';
+import { deviceTimeNotice } from '../../application/conversations/command-authorization.ts';
 import { teamDirectSessionId } from '../../application/conversations/team-direct-session.ts';
-import { isTeamNoticeRun } from '../../shared/contracts/team-notice.ts';
+import { isTeamUserRun } from '../../shared/contracts/team-notice.ts';
 import { isTeamDirectSession } from '../../shared/contracts/team-direct.ts';
 import { createMcpService } from '../../application/mcp/mcp-service.ts';
 import { createFileBrowserSystem } from '../../infrastructure/filesystem/file-browser-system.ts';
@@ -533,6 +534,7 @@ export function composeServices(options: {
   // 派发用的 startRun 闭包引用后面才定义的 chat，调用发生在初始化之后。
   const automations = createAutomationService({
     store: database.store,
+    wakeTeam: (id) => sessionInputsRef.current!.wake(teamDirectSessionId(id)),
     startRun: (input, connection, profile) =>
       chat.startRun(input, connection, profile, { origin: 'automation' }),
     resolveModelConnection: options.resolveModelConnection ?? (async () => null),
@@ -540,6 +542,7 @@ export function composeServices(options: {
   });
   const automationTool = createAutomationTool({
     automations,
+    teamActor: (id) => database.store.teamAutomationActor(id),
     resolveSession: async (sessionId) => {
       const session = await database.store.getSession(sessionId);
       return session
@@ -807,7 +810,10 @@ export function composeServices(options: {
       },
       authorize: async (run, record, signal, pending, definition) => {
         if (isTeamDirectSession(run.sessionId)) {
-          if (record.name === 'TeamMessage' && !isTeamNoticeRun(run.requestKey))
+          if (
+            (record.name === 'TeamMessage' || record.name === 'Automation') &&
+            isTeamUserRun(run.requestKey)
+          )
             return { workspaceRoot: '', signal };
           throw new FileReadError('team-tools-unavailable');
         }
@@ -838,9 +844,9 @@ export function composeServices(options: {
       },
       modelContext: async (run) =>
         isTeamDirectSession(run.sessionId)
-          ? isTeamNoticeRun(run.requestKey)
+          ? !isTeamUserRun(run.requestKey)
             ? []
-            : teamMessageContext(database.store, run.sessionId)
+            : [deviceTimeNotice(), ...(await teamMessageContext(database.store, run.sessionId))]
           : (await database.store.getSideChatParent(run.sessionId))
             ? []
             : [
@@ -901,7 +907,7 @@ export function composeServices(options: {
     },
     onRunAdmitted: async (run, connection, profile, internal) => {
       await connections.bindRun(run.runId, run.sessionId);
-      if (internal?.teamDirect && isTeamNoticeRun(run.requestKey))
+      if (internal?.teamDirect && !isTeamUserRun(run.requestKey))
         options.onChatEvent({
           type: 'team-notice-started',
           sessionId: run.sessionId,

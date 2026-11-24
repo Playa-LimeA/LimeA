@@ -163,9 +163,12 @@ export class StaleOneShotAutomationScheduleError extends Error {
  * 不是间隔型重复规则：错过窗口后进入终态，不再从兼容规则推导新的执行承诺。
  */
 export function isOneShotAutomation(
-  automation: Pick<Automation, 'recurring' | 'maxRuns'>,
+  automation: Pick<Automation, 'recurring' | 'maxRuns' | 'scheduleRule'>,
 ): boolean {
-  return !automation.recurring && (automation.maxRuns ?? 1) <= 1;
+  return (
+    !automation.recurring &&
+    ((automation.maxRuns ?? 1) <= 1 || automation.scheduleRule?.once === true)
+  );
 }
 
 /**
@@ -181,6 +184,7 @@ export function buildRelativeDelaySchedule(
     cronExpr: `${target.getMinutes()} ${target.getHours()} ${target.getDate()} ${target.getMonth() + 1} *`,
     scheduleRule: {
       unit: 'minute',
+      once: true,
       interval: delayMinutes,
       hour: target.getHours(),
       minute: target.getMinutes(),

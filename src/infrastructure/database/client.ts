@@ -332,10 +332,12 @@ export function createDatabaseClient(options: {
     maintainFileChanges: () => invoke('maintainFileChanges'),
     listAutomations: () => invoke('listAutomations'),
     getAutomation: (automationId) => invoke('getAutomation', automationId),
+    teamAutomationActor: (id) => invoke('teamAutomationActor', id),
     insertAutomation: (input) => invoke('insertAutomation', input),
     updateAutomation: (input) => invoke('updateAutomation', input),
     restartAutomation: (input) => invoke('restartAutomation', input),
-    deleteAutomation: (automationId) => invoke('deleteAutomation', automationId),
+    deleteAutomation: (automationId, executionId) =>
+      invoke('deleteAutomation', automationId, executionId),
     claimDueAutomations: (input) => invoke('claimDueAutomations', input),
     insertManualRun: (input) => invoke('insertManualRun', input),
     markAutomationDispatched: (input) => invoke('markAutomationDispatched', input),

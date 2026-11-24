@@ -170,7 +170,10 @@ export async function createModelDriver(
 ): Promise<ModelDriver> {
   const sideChat = variant === 'side-chat';
   const teamNotice =
-    variant === 'team-notice' || variant === 'team-consult' || variant === 'team-reply';
+    variant === 'team-notice' ||
+    variant === 'team-consult' ||
+    variant === 'team-reply' ||
+    variant === 'team-schedule';
   const teamDirect = teamNotice || variant === 'team-direct';
   const conversationOnly = sideChat || teamDirect;
   const connection = structuredClone(savedConnection);

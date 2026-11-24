@@ -417,6 +417,7 @@ export const STORE_METHODS: StoreMethod[] = [
   'maintainFileChanges',
   'listAutomations',
   'getAutomation',
+  'teamAutomationActor',
   'insertAutomation',
   'updateAutomation',
   'restartAutomation',

@@ -31,7 +31,12 @@ export type AutomationScheduleRuleUnit = z.infer<typeof automationScheduleRuleUn
 export const automationScheduleRuleSchema = z
   .object({
     unit: automationScheduleRuleUnitSchema,
-    interval: z.number().int().min(1).max(1200),
+    interval: z
+      .number()
+      .int()
+      .min(1)
+      .max(365 * 24 * 60),
+    once: z.literal(true).optional(),
     hour: z.number().int().min(0).max(23),
     minute: z.number().int().min(0).max(59),
     /** 计算锚点（创建/修改时刻，毫秒）；间隔型规则从锚点推进。 */
@@ -43,7 +48,10 @@ export const automationScheduleRuleSchema = z
     months: z.array(z.number().int().min(1).max(12)).min(1).max(12).optional(),
     monthlyMode: z.enum(['date', 'weekday']).optional(),
   })
-  .strict();
+  .strict()
+  .refine((rule) => (rule.once ? rule.unit === 'minute' : rule.interval <= 1200), {
+    message: '无效的调度间隔',
+  });
 export type AutomationScheduleRule = z.infer<typeof automationScheduleRuleSchema>;
 
 export const automationLifecycleSchema = z.enum(['active', 'paused', 'completed', 'failed']);
@@ -66,6 +74,9 @@ export type AutomationOrigin = 'page' | 'chat';
 
 /** 一条定时任务定义 + 调度状态。 */
 export interface Automation {
+  /** A stable member identity for Team schedules. Missing for Work schedules. */
+  ownerCharacterId?: string | undefined;
+  ownerName?: string | undefined;
   automationId: string;
   title: string;
   /** 5 段 cron，本地时区；展示兼容，调度以 scheduleRule 为权威。 */
@@ -153,6 +164,7 @@ export const automationUpdateInputSchema = z
     prompt: z.string().trim().min(1).max(AUTOMATION_PROMPT_MAX_CHARS).optional(),
     cronExpr: z.string().trim().min(1).max(64).optional(),
     scheduleRule: automationScheduleRuleSchema.nullable().optional(),
+    relativeDelayMinutes: automationCreateInputSchema.shape.relativeDelayMinutes,
     intervalUnit: automationScheduleRuleUnitSchema.optional(),
     interval: z.number().int().min(1).max(AUTOMATION_INTERVAL_MAX).optional(),
     /** 恢复运行（paused→active）；调度随本次修改重算。 */

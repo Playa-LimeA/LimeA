@@ -1,3 +1,4 @@
+import { suspendUnavailableSchedules } from './team-automations.ts';
 import { isTeamDirectSession } from '../../shared/contracts/team-direct.ts';
 import type { DatabaseSync } from 'node:sqlite';
 import { teamDirectSessionId } from '../../application/conversations/team-direct-session.ts';
@@ -178,6 +179,8 @@ export function createCharacterLibraryRepositories(db: DatabaseSync): {
           "UPDATE run_characters SET snapshot=json_object('characterId',json_extract(snapshot,'$.characterId'),'revision',json_extract(snapshot,'$.revision'),'worldbook',json('[]')) WHERE json_extract(snapshot,'$.characterId')=?",
         ).run(characterId);
         db.prepare('DELETE FROM character_library WHERE character_id=?').run(characterId);
+        if (db.prepare("SELECT 1 FROM sqlite_schema WHERE name='automation_team_inputs'").get())
+          suspendUnavailableSchedules(db, Date.now());
       });
     },
     getConversationCharacter,

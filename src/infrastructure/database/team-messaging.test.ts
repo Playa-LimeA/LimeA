@@ -335,3 +335,176 @@ test('收信队列随投递提交，收件人空闲后按序领取并校验身�
   assert.equal(store.listTeamLetters('b').length, 2);
   assert.equal(store.listTeamLetters('a').length, 1);
 });
+
+test('私聊提醒按计划去重、按实际轮次计数和结算，重启恢复仍进入原私聊', async (t) => {
+  const { store, db } = await fixture(t);
+  const owner = 'a',
+    sessionId = teamDirectSessionId(owner),
+    now = Date.now();
+  store.teamRoster({ op: 'initialize', memberIds: [owner, 'b'], assistantMemberId: owner });
+  const humanId = randomUUID();
+  store.beginRun({
+    runId: humanId,
+    sessionId,
+    createSession: true,
+    characterId: owner,
+    conversationMode: 'chat',
+    requestKey: randomUUID(),
+    inputMessageId: randomUUID(),
+    outputMessageId: randomUUID(),
+    content: '记录提醒',
+    reasoningLevel: 'high',
+  });
+  const plan = {
+    title: '提醒',
+    prompt: '原提醒内容',
+    ownerCharacterId: owner,
+    workspaceId: null,
+    origin: 'chat' as const,
+    permissionMode: 'auto' as const,
+    cronExpr: '* * * * *',
+    recurring: true,
+    nextRunAt: now,
+    now,
+  };
+  for (const automationId of ['A', 'B', 'withdraw'])
+    store.insertAutomation({ ...plan, automationId });
+  assert.equal(store.claimDueAutomations({ now, misfireGraceMs: 60000 }).length, 3);
+  assert.equal(store.nextSessionInput({ sessionId }), null);
+  store.deleteAutomation('withdraw');
+  store.updateAutomation({ automationId: 'B', prompt: '新内容从下轮生效', now });
+  store.updateAutomation({ automationId: 'A', lifecycleStatus: 'paused', now });
+  store.teamRoster({ op: 'assistant', assistantMemberId: 'b' });
+  store.recoverAutomations({ now });
+  assert.equal(store.getAutomation('B')?.lifecycleStatus, 'active');
+  assert.equal(store.getAutomation('A')?.runCount, 0);
+  assert.equal(store.getAutomation('B')?.dispatchStatus, 'claimed');
+  assert.deepEqual(store.claimDueAutomations({ now: now + 65_000, misfireGraceMs: 60_000 }), []);
+  store.finishRun({ runId: humanId, revision: 1, status: 'completed', content: '已安排' });
+  assert.equal(store.nextSessionInput({ sessionId })?.reasoningLevel, undefined);
+  const first = startNext(store, owner);
+  assert.equal(store.getAutomation('A')?.runCount, 1);
+  assert.equal(store.getAutomation('B')?.runCount, 0);
+  store.finishRun({ runId: first.runId, revision: 1, status: 'completed', content: '到点了' });
+  assert.equal(
+    store.listAutomationRuns({ automationId: 'A', limit: 1 }).items[0]?.outcome,
+    'succeeded',
+  );
+  const second = startNext(store, owner);
+  assert.equal(second.envelope.content, plan.prompt);
+  assert.equal(
+    store.listAutomationRuns({ automationId: 'B', limit: 1 }).items[0]?.sessionId,
+    sessionId,
+  );
+  store.deleteAutomation('B');
+  store.finishRun({ runId: second.runId, revision: 1, status: 'completed', content: '收到' });
+  assert.equal(store.getRun(second.runId)?.status, 'completed');
+  assert.equal(store.getAutomation('A')?.lifecycleStatus, 'paused');
+  assert.equal(store.nextSessionInput({ sessionId }), null);
+  assert.equal(db.prepare('SELECT count(*) AS n FROM sessions').get()?.n, 1);
+});
+
+test('默认助理替换后撤回待发提醒，重新启用须由用户明确操作', async (t) => {
+  const { store, db } = await fixture(t);
+  const owner = BLANK_CHARACTER_ID,
+    sessionId = teamDirectSessionId(owner),
+    now = Date.now();
+  const runId = randomUUID();
+  store.beginRun({
+    runId,
+    sessionId,
+    createSession: true,
+    characterId: owner,
+    conversationMode: 'chat',
+    requestKey: randomUUID(),
+    inputMessageId: randomUUID(),
+    outputMessageId: randomUUID(),
+    content: '提醒我',
+  });
+  store.finishRun({ runId, revision: 1, status: 'completed', content: '好的' });
+  store.insertAutomation({
+    automationId: 'default',
+    ownerCharacterId: owner,
+    title: '喝水',
+    prompt: '喝水时间',
+    cronExpr: '* * * * *',
+    recurring: false,
+    maxRuns: 1,
+    workspaceId: null,
+    permissionMode: 'auto',
+    origin: 'chat',
+    now,
+    nextRunAt: now,
+  });
+  store.claimDueAutomations({ now, misfireGraceMs: 60000 });
+  assert.ok(store.nextSessionInput({ sessionId }));
+  store.updateAutomation({ automationId: 'default', lifecycleStatus: 'paused', now });
+  store.pauseSessionInputQueue({ sessionId, reason: 'model-unavailable' });
+  store.teamRoster({ op: 'initialize', memberIds: ['a'], assistantMemberId: 'a' });
+  assert.equal(store.nextSessionInput({ sessionId }), null);
+  assert.equal(store.getAutomation('default')?.lifecycleStatus, 'paused');
+  assert.equal(store.getAutomation('default')?.runCount, 0);
+  assert.equal(
+    store.listAutomationRuns({ automationId: 'default', limit: 1 }).items[0]?.dispatchStatus,
+    'skipped',
+  );
+  assert.throws(() =>
+    store.updateAutomation({ automationId: 'default', lifecycleStatus: 'active', now }),
+  );
+  store.teamRoster({ op: 'assistant', assistantMemberId: null });
+  assert.equal(store.getAutomation('default')?.lifecycleStatus, 'paused');
+  assert.equal(store.getAutomation('default')?.nextRunAt, now);
+  store.updateAutomation({
+    automationId: 'default',
+    lifecycleStatus: 'active',
+    nextRunAt: now + 60000,
+    now,
+  });
+  store.claimDueAutomations({ now: now + 60000, misfireGraceMs: 60000 });
+  assert.ok(store.nextSessionInput({ sessionId }));
+  store.pauseSessionInputQueue({ sessionId, reason: 'model-unavailable' });
+  store.deleteAutomation('default');
+  assert.deepEqual(store.resumeTeamNoticeQueues('model-available'), []);
+  store.insertAutomation({
+    automationId: 'next',
+    ownerCharacterId: owner,
+    title: '下一条',
+    prompt: '提醒',
+    cronExpr: '* * * * *',
+    recurring: false,
+    maxRuns: 1,
+    scheduleRule: {
+      unit: 'minute',
+      interval: 1,
+      once: true,
+      hour: 0,
+      minute: 0,
+      anchorAt: now - 60000,
+    },
+    workspaceId: null,
+    permissionMode: 'auto',
+    origin: 'chat',
+    now,
+    nextRunAt: now,
+  });
+  // An old recurring plan may already have more than the maximum configurable run count.
+  db.prepare("UPDATE automations SET run_count=1000 WHERE automation_id='next'").run();
+  store.insertManualRun({ automationId: 'next', runId: 'next:manual:test', now: now - 1000 });
+  store.pauseSessionInputQueue({ sessionId, reason: 'model-unavailable' });
+  store.claimDueAutomations({ now, misfireGraceMs: 60000 });
+  store.teamRoster({ op: 'assistant', assistantMemberId: 'a' });
+  store.teamRoster({ op: 'assistant', assistantMemberId: null });
+  assert.equal(store.getAutomation('next')?.nextRunAt, now);
+  store.updateAutomation({
+    automationId: 'next',
+    lifecycleStatus: 'active',
+    nextRunAt: now + 60000,
+    now,
+  });
+  store.claimDueAutomations({ now: now + 60000, misfireGraceMs: 60000 });
+  const turn = startNext(store, owner);
+  store.finishRun({ runId: turn.runId, revision: 1, status: 'completed', content: '到点了' });
+  assert.equal(store.getAutomation('next')?.runCount, 1001);
+  assert.equal(store.getAutomation('next')?.lifecycleStatus, 'completed');
+  assert.equal(store.getAutomation('next')?.nextRunAt, undefined);
+});

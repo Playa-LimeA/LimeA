@@ -488,10 +488,10 @@ test('公司助理从已入职角色中选择，更换后私聊和草稿跟随�
     await indicator.waitFor({ state: 'detached' });
     finishFirst.resolve();
     await root.getByRole('log').getByText('角色回信1', { exact: true }).waitFor();
-    assert.deepEqual(
-      calls[0]?.tools?.map((tool) => tool.function.name),
-      ['TeamMessage'],
-    );
+    assert.deepEqual(calls[0]?.tools?.map((tool) => tool.function.name).sort(), [
+      'Automation',
+      'TeamMessage',
+    ]);
     assert.equal(calls[0]?.model, 'deepseek-flash');
     assert.equal(calls[0]?.reasoning_effort, 'max');
     const system = calls[0]!.messages
@@ -593,11 +593,19 @@ test('公司助理从已入职角色中选择，更换后私聊和草稿跟随�
       /回信时记住星海工作室/,
     );
     assert.equal(calls[1]?.reasoning_effort, 'low');
+    const timeNotices = calls[1]!.messages.filter(
+      (message) =>
+        message.role === 'user' &&
+        message.content.startsWith('Runtime notice (not from the user): Current device time is '),
+    );
+    assert.equal(timeNotices.length, 1);
+    assert.match(timeNotices[0]!.content, /time zone .+ \(UTC[+-]\d{2}:\d{2}\)/);
     assert.deepEqual(
       calls[1]!.messages
         .filter(
           (message) =>
             ['user', 'assistant'].includes(message.role) &&
+            !timeNotices.includes(message) &&
             !message.content.startsWith('Company roster and recent incoming member notes'),
         )
         .map((message) => [message.role, message.content]),
@@ -959,10 +967,10 @@ test('成员留言唤醒私聊，忙碌时排队，重启和恢复模型后只�
     await log.getByText('已发消息给', { exact: false }).waitFor();
     const mention = log.getByRole('button', { name: '@小雨', exact: true });
     await mention.waitFor();
-    assert.deepEqual(
-      requests[0]!.tools?.map((t) => t.function.name),
-      ['TeamMessage'],
-    );
+    assert.deepEqual(requests[0]!.tools?.map((t) => t.function.name).sort(), [
+      'Automation',
+      'TeamMessage',
+    ]);
     assert.ok(JSON.stringify(requests[0]!.messages).includes(recipientId));
     assert.ok(!JSON.stringify(requests[0]!.messages).includes(ids[2]!));
     await wakeStarted.promise;

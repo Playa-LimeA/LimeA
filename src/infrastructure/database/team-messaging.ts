@@ -1,7 +1,8 @@
+import { suspendUnavailableSchedules } from './team-automations.ts';
 import { teamDirectory, noticeEnvelope } from './team-notices.ts';
 import { queueTeamReplies, listTeamReplyReceipts } from './team-replies.ts';
 import { enqueueSessionInput } from './session-inputs.ts';
-import { teamNoticeInputId, isTeamNoticeRun } from '../../shared/contracts/team-notice.ts';
+import { teamNoticeInputId, isTeamUserRun } from '../../shared/contracts/team-notice.ts';
 import type { DatabaseSync } from 'node:sqlite';
 import { teamDirectSessionId } from '../../application/conversations/team-direct-session.ts';
 import type { SyncTeamMessagingStore } from '../../application/ports/team-messaging-store.ts';
@@ -56,6 +57,7 @@ export function createTeamMessagingRepositories(
             );
           }
         }
+        suspendUnavailableSchedules(db, Date.now());
         return {
           memberIds: db
             .prepare('SELECT character_id FROM team_company_members ORDER BY rowid')
@@ -84,7 +86,7 @@ export function createTeamMessagingRepositories(
           .prepare(
             `SELECT DISTINCT q.session_id FROM session_input_queues q
           JOIN session_inputs i ON q.session_id=i.session_id
-          WHERE i.state='queued' AND i.input_id GLOB 'team-letter:*' AND q.session_id GLOB 'team-dm-*'
+          WHERE i.state='queued' AND (i.input_id GLOB 'team-letter:*' OR i.input_id GLOB 'team-schedule:*') AND q.session_id GLOB 'team-dm-*'
           AND (q.paused=0 OR q.pause_reason IN ('model-unavailable','dispatch-failed') OR (?='startup' AND q.pause_reason='restart'))`,
           )
           .all(reason);
@@ -127,7 +129,7 @@ export function createTeamMessagingRepositories(
           .get(executionId);
         if (
           !execution ||
-          isTeamNoticeRun(String(execution.request_key)) ||
+          !isTeamUserRun(String(execution.request_key)) ||
           typeof execution.sender !== 'string' ||
           teamDirectSessionId(execution.sender) !== execution.session_id
         )

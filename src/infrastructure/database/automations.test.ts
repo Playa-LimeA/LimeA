@@ -975,8 +975,14 @@ test('0030 升到 0031：重建 tool_executions 后旧数据保留，Automation 
           },
         ],
       });
-      const automation = store.insertAutomation(insertInput({ now: Date.now() }));
-      assert.equal(automation.lifecycleStatus, 'active');
+      // Populate the frozen 0030 schema using its historical columns.
+      const legacyWriter = new DatabaseSync(databasePath);
+      try {
+        legacyWriter.exec(`INSERT INTO automations(automation_id,title,prompt,cron_expr,permission_mode,origin,recurring,run_count,lifecycle_status,dispatch_status,dispatch_attempts,created_at,updated_at)
+          VALUES('legacy','旧提醒','旧指令','0 9 * * *','auto','page',1,0,'active','idle',0,1,1)`);
+      } finally {
+        legacyWriter.close();
+      }
     } finally {
       legacy.close();
     }
@@ -987,6 +993,7 @@ test('0030 升到 0031：重建 tool_executions 后旧数据保留，Automation 
       assert.equal(store.getRun('run-1')?.runId, 'run-1');
       assert.equal(store.getToolExecution('execution-1')?.name, 'Todo');
       assert.equal(store.listAutomations().length, 1);
+      assert.equal(store.getAutomation('legacy')?.ownerCharacterId, undefined);
 
       // 新工具名在枚举里可以写入。
       store.beginRun({

@@ -42,6 +42,13 @@ function fakeServices() {
         store.push(automation);
         return automation;
       },
+      async update(
+        id: string,
+        patch: import('../../../shared/contracts/automations.ts').AutomationUpdateInput,
+      ) {
+        const item = store.find((row) => row.automationId === id)!;
+        return Object.assign(item, patch);
+      },
       async list() {
         return [...store];
       },
@@ -118,4 +125,45 @@ test('定时任务工具：创建缺少调度或标题被输入校验拒绝', as
     /title/,
   );
   await assert.rejects(tool.execute({ action: 'delete' } as never, scope), /automationId/);
+});
+
+test('工作会话、不同成员与宿主唤醒不能相互管理计划', async () => {
+  const { services, store, deleted } = fakeServices();
+  const tool = createAutomationTool({
+    automations: services,
+    teamActor: async (id) => {
+      if (id === 'human') return 'a';
+      throw new Error('宿主唤醒');
+    },
+    resolveSession: async () => null,
+  });
+  for (const owner of [undefined, 'a', 'b']) {
+    const plan = await services.create({
+      title: '提醒' + owner,
+      prompt: '到点了',
+      cronExpr: '* * * * *',
+    });
+    if (owner) plan.ownerCharacterId = owner;
+  }
+  const teamScope = { ...scope, sessionId: 'team-dm-a', executionId: 'human' };
+  for (const [ctx, expected] of [
+    [scope, '提醒undefined'],
+    [teamScope, '提醒a'],
+  ] as const)
+    assert.deepEqual(
+      (await tool.execute({ action: 'list' }, ctx)).automations?.map((x) => x.title),
+      [expected],
+    );
+  for (const action of ['delete', 'pause', 'resume', 'update'])
+    for (const [ctx, id] of [
+      [scope, store[1]!.automationId],
+      [teamScope, store[2]!.automationId],
+      [teamScope, store[0]!.automationId],
+    ] as const)
+      await assert.rejects(tool.execute({ action, automationId: id }, ctx), /任务不存在/);
+  await assert.rejects(
+    tool.execute({ action: 'list' }, { ...teamScope, executionId: 'timer' }),
+    /宿主唤醒/,
+  );
+  assert.deepEqual(deleted, []);
 });

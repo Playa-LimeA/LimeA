@@ -150,6 +150,11 @@ function clearIdlePause(db: DatabaseSync, sessionId: string) {
     ).run(sessionId);
 }
 
+export function afterInputRemoval(db: DatabaseSync, sessionId: string) {
+  bump(db, sessionId);
+  clearIdlePause(db, sessionId);
+}
+
 export function pauseSessionInputs(
   db: DatabaseSync,
   sessionId: string,
@@ -556,7 +561,7 @@ export function createSessionInputRepositories(
             db.prepare(
               "UPDATE session_inputs SET state='deleted',version=version+1,updated_at=? WHERE input_id=? AND state='queued'",
             ).run(Date.now(), obsoleteId);
-            bump(db, sessionId);
+            afterInputRemoval(db, sessionId);
           });
           row = head.get(sessionId) as unknown as Row | undefined;
         }

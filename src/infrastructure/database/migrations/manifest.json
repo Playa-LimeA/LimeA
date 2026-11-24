@@ -423,5 +423,10 @@
     "id": "0093_team_member_messages",
     "file": "0093_team_member_messages.sql",
     "sha256": "09f9850c9749b040fd9b62a79c027306043b7ef6dbb81cd862e6e4dd390546d0"
+  },
+  {
+    "id": "0094_team_automations",
+    "file": "0094_team_automations.sql",
+    "sha256": "d841d4299245bce748a01cde4816d50656a2ce1cba27ed93e7daf55c12b6aa6f"
   }
 ]
