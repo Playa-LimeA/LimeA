@@ -5,12 +5,35 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { _electron as electron, type Locator } from 'playwright';
+import type { IpcMainInvokeEvent } from 'electron';
+import { _electron as electron, type ElectronApplication, type Locator } from 'playwright';
 import type { DesktopApi } from '../src/shared/contracts/app.ts';
+import { DESKTOP_IPC } from '../src/shared/protocol/desktop-ipc.ts';
 
 const electronPath: string = createRequire(import.meta.url)('electron');
 
 const turnCount = 40;
+
+function holdNextRead(app: ElectronApplication, channel: string) {
+  return app.evaluateHandle(({ ipcMain }, key) => {
+    const handlers = (
+      ipcMain as unknown as {
+        _invokeHandlers: Map<string, (event: IpcMainInvokeEvent, input: unknown) => unknown>;
+      }
+    )._invokeHandlers;
+    const original = handlers.get(key);
+    if (!original) throw new Error(`Missing test handler: ${key}`);
+    const pending = Promise.withResolvers<void>();
+    ipcMain.removeHandler(key);
+    ipcMain.handle(key, async (event, input: unknown) => {
+      ipcMain.removeHandler(key);
+      ipcMain.handle(key, original);
+      await pending.promise;
+      return original(event, input);
+    });
+    return { release: pending.resolve };
+  }, channel);
+}
 
 async function assertAssistantAvatarGutter(message: Locator, size: number) {
   const geometry = await message.evaluate((row) => {
@@ -181,6 +204,26 @@ test('轮次悬停预览、虚拟列表跳转、历史前插、窄视口和键�
     app = null;
     seedConversation(directory);
     const page = await launch();
+    const sidebarLoading = page.locator('.sidebar-session-skeleton:visible');
+    const messageLoading = page.locator('.chat-message-skeleton:visible');
+    const sessionRow = page.locator('.sidebar-session').filter({ hasText: '轮次导航测试' });
+    await sessionRow.waitFor();
+    const sessionListRead = await holdNextRead(app!, DESKTOP_IPC.chatListSessions);
+    try {
+      await page.reload();
+      await sidebarLoading.waitFor({ timeout: 3000 });
+      assert.equal(await sessionRow.count(), 0);
+      assert.equal(await messageLoading.count(), 0, '启动时的新对话无需等待历史消息');
+      await page.screenshot({ path: resolve('artifacts', 'startup-session-skeleton.png') });
+    } finally {
+      await sessionListRead.evaluate((gate) => gate.release());
+      await sessionListRead.dispose();
+    }
+    await sessionRow.waitFor();
+    await sidebarLoading.waitFor({ state: 'hidden' });
+    const collapseDetails = page.getByRole('button', { name: '收起右侧栏', exact: true });
+    if (await collapseDetails.count()) await collapseDetails.click();
+
     // 空白新会话不展示导航；进入历史后才建立刻度。
     assert.equal(await page.locator('.chat-turn-nav').count(), 0);
     await page.evaluate(() => {
@@ -196,7 +239,17 @@ test('轮次悬停预览、虚拟列表跳转、历史前插、窄视口和键�
               window.markdownFallbacks! += 1;
       }).observe(document.body, { subtree: true, childList: true });
     });
-    await page.locator('.sidebar-session').filter({ hasText: '轮次导航测试' }).click();
+    const conversationRead = await holdNextRead(app!, DESKTOP_IPC.chatOpenConversation);
+    try {
+      await sessionRow.click();
+      await messageLoading.waitFor({ timeout: 3000 });
+      assert.equal(await page.locator('.chat-message-row').count(), 0);
+      await page.screenshot({ path: resolve('artifacts', 'conversation-message-skeleton.png') });
+    } finally {
+      await conversationRead.evaluate((gate) => gate.release());
+      await conversationRead.dispose();
+    }
+    await messageLoading.waitFor({ state: 'hidden' });
     const nav = page.getByRole('navigation', { name: '对话轮次导航' });
     await nav.waitFor({ state: 'visible' });
     const lastTick = page.locator('.chat-turn-tick[data-message-id="user:39"]');

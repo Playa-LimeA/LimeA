@@ -987,7 +987,7 @@ function WorkspaceContent({
             }
             onOpenRequestDetails={openRequestDetails}
             hasOlder={Boolean(chat.olderCursor)}
-            isLoading={chat.isLoadingMessages}
+            isLoading={chat.activeSessionId !== null && chat.isLoadingMessages}
             isLoadingOlder={chat.isLoadingOlder}
             isRunning={chat.isRunning}
             messages={displayMessages}

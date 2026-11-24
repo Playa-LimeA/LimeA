@@ -25,6 +25,7 @@ import {
 import { useTranslation } from 'react-i18next';
 import { Bubble, BubbleContent } from '../../components/ui/bubble';
 import { Button } from '../../components/ui/button';
+import { Skeleton } from '../../components/ui/skeleton';
 import type { ChatMessage, ChatApi } from '../../../../shared/contracts/chat';
 import type { FileReference } from '../../../../shared/file-reference';
 import { AssistantMessage } from './assistant-message';
@@ -641,6 +642,18 @@ export function MessageList({
           })}
         </div>
       </div>
+      {isLoading && messages.length === 0 && (
+        <div aria-hidden="true" className="chat-message-skeleton">
+          <div className="chat-message-body grid gap-8">
+            <Skeleton className="h-10 w-2/5 justify-self-end rounded-xl" />
+            <div className="grid w-4/5 gap-2.5">
+              <Skeleton className="h-3 w-full" />
+              <Skeleton className="h-3 w-11/12" />
+              <Skeleton className="h-3 w-3/5" />
+            </div>
+          </div>
+        </div>
+      )}
       {awayFromBottom && messages.length > 0 && (
         <Button
           className="chat-scroll-latest"

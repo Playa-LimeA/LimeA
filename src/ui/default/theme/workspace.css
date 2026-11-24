@@ -1553,12 +1553,19 @@ body[data-sidebar-resizing='true'] * {
   width: 100%;
   margin: 0 auto;
 }
-.chat-message-row {
+.chat-message-row,
+.chat-message-skeleton {
   --chat-message-inset: clamp(var(--ui-space-5), 5vw, var(--ui-space-14));
   position: absolute;
   inset-inline: 0;
   top: 0;
+}
+.chat-message-row {
   padding: var(--ui-space-3) var(--chat-message-inset);
+}
+.chat-message-skeleton {
+  padding: var(--ui-space-4) var(--chat-message-inset);
+  pointer-events: none;
 }
 .chat-message-row[data-role='assistant'] {
   padding-top: var(--ui-space-4);
@@ -3441,7 +3448,8 @@ body[data-sidebar-resizing='true'] * {
 }
 
 @media (max-width: 1040px) {
-  .chat-message-row {
+  .chat-message-row,
+  .chat-message-skeleton {
     --chat-message-inset: var(--ui-space-6);
   }
 }

@@ -57,6 +57,7 @@ import {
 import { CharacterAvatar, characterAvatarUrl } from '../../components/character-avatar';
 import type { Workspace } from '../../../../shared/contracts/workspaces';
 import { Button } from '../../components/ui/button';
+import { Skeleton } from '../../components/ui/skeleton';
 import {
   Dialog,
   DialogContent,
@@ -1098,9 +1099,22 @@ export function WorkspaceSidebar({
               role="list"
             >
               {isLoading ? (
-                <div className="sidebar-empty" role="status">
-                  {t('chat.sessionLoading')}
-                </div>
+                <>
+                  <span className="sr-only" role="status">
+                    {t('chat.sessionLoading')}
+                  </span>
+                  <div aria-hidden="true" className="sidebar-session-skeleton">
+                    {['w-3/5', 'w-1/2', 'w-2/3', 'w-2/5'].map((titleWidth) => (
+                      <div className="flex min-h-12 items-start gap-2 p-2" key={titleWidth}>
+                        <Skeleton className="mt-0.5 size-3 shrink-0 rounded-full" />
+                        <div className="grid min-w-0 flex-1 gap-2">
+                          <Skeleton className={`h-3 ${titleWidth}`} />
+                          <Skeleton className="h-2 w-4/5" />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </>
               ) : filteredSessions.length === 0 ? (
                 <div className="sidebar-empty">
                   {query || effectiveCharacterFilter !== ALL_SESSION_CHARACTERS
