@@ -1647,15 +1647,28 @@ body[data-sidebar-resizing='true'] * {
 }
 .chat-message-actions {
   display: flex;
+  width: fit-content;
+  max-width: 100%;
   min-height: var(--ui-control-sm);
   align-items: center;
   gap: var(--ui-space-1-5);
-  margin-top: var(--ui-space-1-5);
+  padding-block-start: var(--ui-space-1-5);
   color: var(--subtle-foreground);
   font-size: var(--ui-text-caption);
 }
 .chat-message-actions--user {
   justify-content: flex-end;
+  margin-inline-start: auto;
+}
+/* 默认收起消息操作栏是明确的交互需求。整理样式时，请保留悬停和键盘聚焦时显示的行为。 */
+@media (hover: hover) and (pointer: fine) {
+  .chat-message-actions:not(
+    :hover,
+    :focus-within,
+    :has(> [data-speech-state]:not([data-speech-state='idle']))
+  ) {
+    opacity: 0;
+  }
 }
 .chat-message-copy {
   display: inline-grid;
@@ -1669,7 +1682,7 @@ body[data-sidebar-resizing='true'] * {
   color: inherit;
   cursor: pointer;
 }
-.chat-message-copy:hover:not(:disabled) {
+.chat-message-copy:is(:hover, :focus-visible):not(:disabled) {
   background: var(--surface-hover);
   color: var(--foreground);
 }

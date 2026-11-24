@@ -359,7 +359,42 @@ test(
             },
           });
         });
-        await actions.getByRole('button', { name: '复制消息', exact: true }).click();
+        const copy = actions.getByRole('button', { name: '复制消息', exact: true });
+        if (index === 0) {
+          const userActions = page.locator(
+            '.chat-message-row[data-role="user"] .chat-message-actions',
+          );
+          const footers = [userActions, actions];
+          const opacity = () =>
+            Promise.all(
+              footers.map((footer) => footer.evaluate((node) => getComputedStyle(node).opacity)),
+            );
+          await page.mouse.move(0, 0);
+          assert.deepEqual(await opacity(), ['0', '0']);
+          const heights = await Promise.all(
+            footers.map((footer) => footer.evaluate((node) => node.getBoundingClientRect().height)),
+          );
+          await userActions.hover();
+          assert.deepEqual(await opacity(), ['1', '0']);
+          await actions.hover();
+          assert.deepEqual(await opacity(), ['0', '1']);
+          assert.deepEqual(
+            await Promise.all(
+              footers.map((footer) =>
+                footer.evaluate((node) => node.getBoundingClientRect().height),
+              ),
+            ),
+            heights,
+          );
+          await page.screenshot({ path: resolve('artifacts/message-actions-hover.png') });
+          await page.mouse.move(0, 0);
+          assert.deepEqual(await opacity(), ['0', '0']);
+          await processTrigger.focus();
+          await page.keyboard.press('Tab');
+          assert.equal(await copy.evaluate((node) => node === document.activeElement), true);
+          assert.deepEqual(await opacity(), ['0', '1']);
+        }
+        await copy.click();
         assert.equal(await page.evaluate(() => window.copiedMessage), '读取桌面文件完成😀');
         if (index === 2)
           await page.screenshot({ path: resolve('artifacts/read-process-collapsed.png') });
