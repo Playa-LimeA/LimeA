@@ -36,35 +36,6 @@
   color: var(--muted-foreground);
   font-size: var(--ui-text-caption);
 }
-.team-company-members {
-  margin-top: var(--ui-space-8);
-}
-.team-company-members header,
-.team-company-members li {
-  display: flex;
-  gap: var(--ui-space-3);
-  align-items: center;
-}
-.team-company-members header {
-  justify-content: space-between;
-  margin-bottom: var(--ui-space-4);
-}
-.team-company-members h2 {
-  margin: 0;
-}
-.team-company-members ul {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
-  gap: var(--ui-space-3);
-}
-.team-company-members li {
-  overflow-wrap: anywhere;
-  font-size: var(--ui-text-base);
-}
-.team-company-members p {
-  color: var(--muted-foreground);
-  font-size: var(--ui-text-caption);
-}
 .team-department-link {
   display: flex;
   align-items: center;

@@ -1,17 +1,31 @@
-import { useState } from 'react';
-import { ChevronRight, Plus, UserRoundPlus } from 'lucide-react';
+import { useCallback, useState, type ReactNode } from 'react';
+import { ArrowLeft, ChevronRight, Plus, UserRoundPlus } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { DesktopApi } from '../../../../shared/contracts/app';
 import { Button } from '../../components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '../../components/ui/dialog';
 import { TeamCompanyForm, TeamCompanyLoading } from '../team/team-company-form';
 import {
   createCompanyDepartment,
   inviteToCompany,
   saveCompanyProfile,
   useTeamCompany,
+  type TeamCompany,
 } from '../team/team-company-store';
-import { TeamAvatar, TeamPicker } from '../team/team-conversations';
+import { TeamAvatar, TeamPicker, type TeamPerson } from '../team/team-conversations';
 import { useTeamMembers } from '../team/use-team-members';
+import { CompanyBadgePreview, CompanyProfileEditor } from './company-profile-editor';
+import './company-settings-page.css';
+
+type CompanyView = 'overview' | 'profile' | 'members' | 'departments';
+type MembersState = ReturnType<typeof useTeamMembers>;
 
 export function CompanySettingsPage({
   services,
@@ -22,101 +36,74 @@ export function CompanySettingsPage({
 }) {
   const { t } = useTranslation('shell');
   const { company, failed } = useTeamCompany();
-  const { members, candidates, emptyLibrary, loadState, reload } = useTeamMembers(
-    services,
-    !!company,
-    company?.memberIds,
-  );
+  const team = useTeamMembers(services, !!company, company?.memberIds);
+  const { members, candidates, emptyLibrary, loadState, reload } = team;
+  const [view, setView] = useState<CompanyView>('overview');
+  const [profileDirty, setProfileDirty] = useState(false);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [picker, setPicker] = useState<'invite' | 'department' | null>(null);
-  const otherMembers = members.filter((person) => person.id !== company?.assistantMemberId);
-  return (
-    <div className="settings-page">
-      <div className="settings-page-content">
-        {company === undefined ? (
-          <TeamCompanyLoading failed={failed} />
+  const onDirtyChange = useCallback((dirty: boolean) => setProfileDirty(dirty), []);
+
+  function leave() {
+    setConfirmDiscard(false);
+    setProfileDirty(false);
+    setView('overview');
+  }
+  function goBack() {
+    if (view === 'profile' && profileDirty) setConfirmDiscard(true);
+    else leave();
+  }
+
+  let content: ReactNode;
+  if (company === undefined) content = <TeamCompanyLoading failed={failed} />;
+  else if (!company)
+    content = (
+      <TeamCompanyForm
+        key="create"
+        inSettings
+        profile={null}
+        onSave={(draft) => saveCompanyProfile(draft, true)}
+      />
+    );
+  else if (view === 'overview')
+    content = <CompanyOverview company={company} team={team} onOpen={setView} />;
+  else
+    content = (
+      <>
+        <Button className="company-settings-back" variant="ghost" size="sm" onClick={goBack}>
+          <ArrowLeft aria-hidden="true" />
+          {t('chat.team.backToCompany')}
+        </Button>
+        {view === 'profile' ? (
+          <>
+            <header className="settings-page-header">
+              <h1>{t('chat.team.companyProfile')}</h1>
+              <p>{t('chat.team.editCompanyHelp')}</p>
+            </header>
+            <CompanyProfileEditor
+              profile={company}
+              assistantChoices={{ members, loadState }}
+              onSave={(draft) => saveCompanyProfile(draft, false)}
+              onDirtyChange={onDirtyChange}
+            />
+          </>
+        ) : view === 'members' ? (
+          <CompanyMembers company={company} team={team} onInvite={() => setPicker('invite')} />
         ) : (
-          <TeamCompanyForm
-            key={company ? 'edit' : 'create'}
-            inSettings
-            profile={company}
-            assistantChoices={{ members, loadState }}
-            onSave={(draft) => saveCompanyProfile(draft, !company)}
+          <CompanyDepartments
+            company={company}
+            members={members}
+            onCreate={() => setPicker('department')}
+            onOpenDepartment={onOpenDepartment}
           />
         )}
-        {company && (
-          <section className="team-company-members" aria-label={t('chat.team.companyMembers')}>
-            <header>
-              <h2 className="settings-profile-list-heading">{t('chat.team.companyMembers')}</h2>
-              <Button type="button" size="sm" variant="outline" onClick={() => setPicker('invite')}>
-                <UserRoundPlus aria-hidden="true" />
-                {t('chat.team.inviteEmployees')}
-              </Button>
-            </header>
-            {loadState === 'failed' ? (
-              <Button type="button" variant="outline" onClick={reload}>
-                {t('chat.team.retry')}
-              </Button>
-            ) : loadState === 'loading' ? (
-              <p role="status">{t('chat.team.loading')}</p>
-            ) : otherMembers.length ? (
-              <ul>
-                {otherMembers.map((person) => (
-                  <li key={person.id}>
-                    <TeamAvatar people={[person]} />
-                    <span>{person.name}</span>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p>{t(members.length ? 'chat.team.noOtherMembers' : 'chat.team.noMembers')}</p>
-            )}
-          </section>
-        )}
-        {company && (
-          <section className="team-company-members" aria-label={t('chat.team.departments')}>
-            <header>
-              <h2 className="settings-profile-list-heading">{t('chat.team.departments')}</h2>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={() => setPicker('department')}
-              >
-                <Plus aria-hidden="true" />
-                {t('chat.team.createDepartment')}
-              </Button>
-            </header>
-            {company.departments.length ? (
-              <ul>
-                {company.departments.map((department) => (
-                  <li key={department.id}>
-                    <button
-                      type="button"
-                      className="team-department-link"
-                      onClick={() => onOpenDepartment(department.id)}
-                    >
-                      <TeamAvatar
-                        group
-                        people={members.filter((person) =>
-                          department.memberIds.includes(person.id),
-                        )}
-                      />
-                      <span>
-                        <strong>{department.name}</strong>
-                        <small>
-                          {t('chat.team.departmentSize', { count: department.memberIds.length })}
-                        </small>
-                      </span>
-                      <ChevronRight aria-hidden="true" />
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p>{t('chat.team.noDepartments')}</p>
-            )}
-          </section>
-        )}
+      </>
+    );
+
+  return (
+    <div className="settings-page company-settings-page">
+      <div className="settings-page-content">
+        {content}
         {picker && (
           <TeamPicker
             key={picker}
@@ -136,6 +123,194 @@ export function CompanySettingsPage({
           />
         )}
       </div>
+      <Dialog open={confirmDiscard} onOpenChange={setConfirmDiscard}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{t('chat.team.discardCompanyTitle')}</DialogTitle>
+            <DialogDescription>{t('chat.team.discardCompanyDescription')}</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setConfirmDiscard(false)}>
+              {t('chat.team.keepEditing')}
+            </Button>
+            <Button onClick={leave}>{t('chat.team.discardChanges')}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
+  );
+}
+
+function CompanyOverview({
+  company,
+  team,
+  onOpen,
+}: {
+  company: TeamCompany;
+  team: MembersState;
+  onOpen: (view: CompanyView) => void;
+}) {
+  const { t } = useTranslation('shell');
+  const { members, loadState } = team;
+  const assistant = members.find((person) => person.id === company.assistantMemberId);
+  const departmentPreview = company.departments
+    .slice(0, 2)
+    .map((department) => department.name)
+    .join('、');
+  return (
+    <>
+      <header className="settings-page-header">
+        <h1>{t('settings.company')}</h1>
+        <p>{t('chat.team.editCompanyHelp')}</p>
+      </header>
+      <button
+        type="button"
+        className="settings-preference-group company-overview-profile"
+        onClick={() => onOpen('profile')}
+      >
+        <CompanyBadgePreview
+          name={company.name}
+          icon={company.icon}
+          cover={company.cover}
+          compact
+        />
+        <span className="company-overview-copy">
+          <small>{t('chat.team.companyProfile')}</small>
+          <strong>{company.name}</strong>
+          <span>
+            {company.assistantMemberId
+              ? t('chat.team.namedAssistant', {
+                  name: assistant?.name ?? t('chat.assistantPage.title'),
+                })
+              : t('chat.team.defaultAssistant')}
+          </span>
+        </span>
+        <ChevronRight className="company-overview-chevron" aria-hidden="true" />
+      </button>
+      <div className="settings-preference-group company-overview-links">
+        <button type="button" className="company-overview-row" onClick={() => onOpen('members')}>
+          <strong>{t('chat.team.companyMembers')}</strong>
+          <span className="company-overview-avatars">
+            {loadState === 'ready' &&
+              members.slice(0, 5).map((person) => <TeamAvatar key={person.id} people={[person]} />)}
+          </span>
+          <small>{t('chat.team.departmentSize', { count: company.memberIds.length })}</small>
+          <ChevronRight className="company-overview-chevron" aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          className="company-overview-row"
+          onClick={() => onOpen('departments')}
+        >
+          <strong>{t('chat.team.departments')}</strong>
+          <span className="company-overview-summary">{departmentPreview}</span>
+          <small>{t('chat.team.departmentCount', { count: company.departments.length })}</small>
+          <ChevronRight className="company-overview-chevron" aria-hidden="true" />
+        </button>
+      </div>
+    </>
+  );
+}
+
+function CompanyMembers({
+  company,
+  team,
+  onInvite,
+}: {
+  company: TeamCompany;
+  team: MembersState;
+  onInvite: () => void;
+}) {
+  const { t } = useTranslation('shell');
+  const { members, loadState, reload } = team;
+  const ordered = [...members].sort(
+    (a, b) =>
+      Number(b.id === company.assistantMemberId) - Number(a.id === company.assistantMemberId),
+  );
+  return (
+    <section className="company-settings-section" aria-label={t('chat.team.companyMembers')}>
+      <header className="settings-page-header company-settings-title-row">
+        <h1>{t('chat.team.companyMembers')}</h1>
+        <Button type="button" size="sm" variant="outline" onClick={onInvite}>
+          <UserRoundPlus aria-hidden="true" />
+          {t('chat.team.inviteEmployees')}
+        </Button>
+      </header>
+      {loadState === 'failed' ? (
+        <Button type="button" variant="outline" onClick={reload}>
+          {t('chat.team.retry')}
+        </Button>
+      ) : loadState === 'loading' ? (
+        <p className="company-settings-empty" role="status">
+          {t('chat.team.loading')}
+        </p>
+      ) : ordered.length ? (
+        <ul className="settings-preference-group company-settings-list">
+          {ordered.map((person) => (
+            <li key={person.id} className="company-member-row">
+              <TeamAvatar people={[person]} />
+              <span>{person.name}</span>
+              {person.id === company.assistantMemberId && (
+                <small className="company-member-tag">{t('chat.team.assistantTag')}</small>
+              )}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="company-settings-empty">{t('chat.team.noMembers')}</p>
+      )}
+    </section>
+  );
+}
+
+function CompanyDepartments({
+  company,
+  members,
+  onCreate,
+  onOpenDepartment,
+}: {
+  company: TeamCompany;
+  members: TeamPerson[];
+  onCreate: () => void;
+  onOpenDepartment: (id: string) => void;
+}) {
+  const { t } = useTranslation('shell');
+  return (
+    <section className="company-settings-section" aria-label={t('chat.team.departments')}>
+      <header className="settings-page-header company-settings-title-row">
+        <h1>{t('chat.team.departments')}</h1>
+        <Button type="button" size="sm" variant="outline" onClick={onCreate}>
+          <Plus aria-hidden="true" />
+          {t('chat.team.createDepartment')}
+        </Button>
+      </header>
+      {company.departments.length ? (
+        <ul className="settings-preference-group company-settings-list">
+          {company.departments.map((department) => (
+            <li key={department.id}>
+              <button
+                type="button"
+                className="team-department-link"
+                onClick={() => onOpenDepartment(department.id)}
+              >
+                <TeamAvatar
+                  group
+                  people={members.filter((person) => department.memberIds.includes(person.id))}
+                />
+                <span>
+                  <strong>{department.name}</strong>
+                  <small>
+                    {t('chat.team.departmentSize', { count: department.memberIds.length })}
+                  </small>
+                </span>
+                <ChevronRight aria-hidden="true" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="company-settings-empty">{t('chat.team.noDepartments')}</p>
+      )}
+    </section>
   );
 }

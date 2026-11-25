@@ -262,6 +262,9 @@ test(
         await invite.getByRole('checkbox', { name, exact: true }).check();
       await invite.getByRole('button', { name: '确认邀请' }).click();
       await visible().getByRole('button', { name: '编辑公司资料' }).click();
+      await visible()
+        .getByRole('button', { name: /^公司资料/ })
+        .click();
       await visible().getByRole('combobox', { name: '选择助理' }).click();
       await page.getByRole('option', { name: assistant, exact: true }).click();
       await visible().getByRole('button', { name: '保存更改' }).click();
@@ -408,7 +411,10 @@ test('从公司设置打开部门群聊，右栏改名后保留会话并同步�
     await root.getByRole('heading', { name: 'Team', exact: true }).waitFor();
     await root.getByRole('textbox', { name: 'Company name' }).fill('Firefly Studio');
     await root.getByRole('button', { name: 'Create company' }).click();
-    await root.getByRole('heading', { name: 'Team members' }).waitFor();
+    const backToCompany = root.getByRole('button', { name: 'Back to Team settings' });
+    const openDepartments = root.getByRole('button', { name: /^Departments/ });
+    const openProfile = root.getByRole('button', { name: /^Team details/ });
+    await openDepartments.click();
     const departments = root.getByRole('region', { name: 'Departments' });
     const create = departments.getByRole('button', { name: 'Create department' });
     const dialog = page.getByRole('dialog', { name: 'Create department' });
@@ -419,9 +425,14 @@ test('从公司设置打开部门群聊，右栏改名后保留会话并同步�
     for (const name of ['Firefly', 'Robin', 'Jade'])
       await invites.getByRole('checkbox', { name, exact: true }).check();
     await invites.getByRole('button', { name: 'Confirm invitation' }).click();
+    await backToCompany.click();
+    await openProfile.click();
     await root.getByRole('combobox', { name: 'Select assistant' }).click();
     await page.getByRole('option', { name: 'Jade', exact: true }).click();
     await root.getByRole('button', { name: 'Save changes' }).click();
+    await root.getByText('Team details saved').waitFor();
+    await backToCompany.click();
+    await openDepartments.click();
 
     await create.click();
     await dialog.getByRole('checkbox', { name: 'Firefly', exact: true }).check();
@@ -437,9 +448,13 @@ test('从公司设置打开部门群聊，右栏改名后保留会话并同步�
     await dialog.getByRole('button', { name: 'Create department' }).click();
     const design = departments.getByRole('button', { name: 'Design 2 members' });
     await design.waitFor();
+    await backToCompany.click();
+    await openProfile.click();
     await root.getByRole('textbox', { name: 'Company name' }).fill('Firefly Studio II');
     await root.getByRole('button', { name: 'Save changes' }).click();
     await root.getByText('Team details saved').waitFor();
+    await backToCompany.click();
+    await openDepartments.click();
     await design.click();
     const profileButton = root.getByRole('button', { name: 'Edit company profile' });
     await profileButton.getByText('Firefly Studio II').waitFor();
@@ -515,6 +530,8 @@ test('从公司设置打开部门群聊，右栏改名后保留会话并同步�
       .click();
     await root.getByRole('heading', { name: 'Firefly', exact: true }).waitFor();
     await profileButton.click();
+    await openDepartments.getByText('设计部').waitFor();
+    await openDepartments.click();
     const renamed = departments.getByRole('button', { name: '设计部 2 members' });
     await renamed.waitFor();
     assert.equal(await design.count(), 0);
@@ -559,7 +576,9 @@ test('部门按公司名册加减成员，清空后仍可重新加入', { timeou
     for (const name of employees) await invite.getByRole('checkbox', { name, exact: true }).check();
     await invite.getByRole('button', { name: '确认邀请' }).click();
     const settings = root.getByRole('button', { name: '编辑公司资料' });
+    const backToCompany = root.getByRole('button', { name: '返回公司设置' });
     await settings.click();
+    await root.getByRole('button', { name: /^公司资料/ }).click();
     await root.getByRole('combobox', { name: '选择助理' }).click();
     await page.getByRole('option', { name: '昔涟', exact: true }).click();
     await root.getByRole('button', { name: '保存更改' }).click();
@@ -622,10 +641,15 @@ test('部门按公司名册加减成员，清空后仍可重新加入', { timeou
     await roster.getByText('部门暂无成员。').waitFor();
     assert.equal(await composer.inputValue(), '群聊草稿');
     await settings.click();
+    await root.getByRole('button', { name: /^公司成员/ }).click();
     const companyRoster = root.getByRole('region', { name: '公司成员' });
     for (const name of employees.slice(0, 3))
       await companyRoster.getByText(name, { exact: true }).waitFor();
+    await backToCompany.click();
+    await root.getByRole('button', { name: /^公司资料/ }).click();
     assert.match(await root.getByRole('combobox', { name: '选择助理' }).innerText(), /昔涟/);
+    await backToCompany.click();
+    await root.getByRole('button', { name: /^公司部门/ }).click();
     const departments = root.getByRole('region', { name: '公司部门' });
     await departments.getByRole('button', { name: '评审部 2 位成员' }).waitFor();
     await departments.getByRole('button', { name: '设计部 0 位成员' }).waitFor();
@@ -778,6 +802,7 @@ test('公司助理从已入职角色中选择，更换后私聊和草稿跟随�
       await page.getByRole('option', { name, exact: true }).click();
     };
     await settings.click();
+    await root.getByRole('button', { name: /^公司资料/ }).click();
     await choose('知更鸟');
     await root.getByRole('button', { name: '取消', exact: true }).click();
     await select.getByText('默认助理').waitFor();
@@ -795,7 +820,14 @@ test('公司助理从已入职角色中选择，更换后私聊和草稿跟随�
       null,
     );
     await save.click();
-    await roster.getByText('流萤').waitFor({ state: 'hidden' });
+    await root.getByText('公司资料已保存').waitFor();
+    await root.getByRole('button', { name: '返回公司设置' }).click();
+    await root.getByRole('button', { name: /^公司成员/ }).click();
+    await roster
+      .getByRole('listitem')
+      .filter({ hasText: '流萤' })
+      .getByText('助理', { exact: true })
+      .waitFor();
     await roster.getByText('知更鸟').waitFor();
     await back.click();
     await root.getByRole('button', { name: '助理 · 流萤', exact: true }).click();
@@ -882,8 +914,12 @@ test('公司助理从已入职角色中选择，更换后私聊和草稿跟随�
     await root.getByRole('log').getByText('角色回信2', { exact: true }).waitFor();
 
     await settings.click();
+    await root.getByRole('button', { name: /^公司资料/ }).click();
     await choose('知更鸟');
     await save.click();
+    await root.getByText('公司资料已保存').waitFor();
+    await root.getByRole('button', { name: '返回公司设置' }).click();
+    await root.getByRole('button', { name: /^公司成员/ }).click();
     await roster.getByText('流萤').waitFor();
     await back.click();
     await root.getByRole('button', { name: '助理 · 知更鸟' }).click();
@@ -911,9 +947,14 @@ test('公司助理从已入职角色中选择，更换后私聊和草稿跟随�
     await root.getByRole('button', { name: '助理 · 知更鸟' }).click();
     await root.getByRole('log').getByText('角色回信3', { exact: true }).waitFor();
     await settings.click();
+    await root.getByRole('button', { name: /^公司资料/ }).click();
     await choose('默认助理');
     await save.click();
+    await root.getByText('公司资料已保存').waitFor();
+    await root.getByRole('button', { name: '返回公司设置' }).click();
+    await root.getByRole('button', { name: /^公司成员/ }).click();
     await roster.getByText('知更鸟').waitFor();
+    assert.equal(await roster.getByText('助理', { exact: true }).count(), 0);
     await back.click();
     await root
       .getByRole('complementary')
@@ -1987,6 +2028,8 @@ test('模式侧栏、草稿、后台流式回复、共享面板与重启回放',
       'page',
     );
     const picture = resolve('src/ui/default/assets/profile-covers/02-twilight-train.webp');
+    const openProfile = visible().getByRole('button', { name: /^公司资料/ });
+    await openProfile.click();
     await visible().locator('input[type=file][aria-label="公司图标"]').setInputFiles(picture);
     await visible().getByRole('button', { name: '移除图标' }).waitFor();
     await visible().locator('input[type=file][aria-label="公司封面"]').setInputFiles(picture);
@@ -1996,11 +2039,21 @@ test('模式侧栏、草稿、后台流式回复、共享面板与重启回放',
     await backToTeam.click();
     await companySettings.locator('img').waitFor();
     await companySettings.click();
+    await openProfile.click();
     await companyName.fill('未保存的改名');
     await visible().getByRole('button', { name: '移除封面' }).click();
     await visible().getByRole('button', { name: '取消', exact: true }).click();
     assert.equal(await companyName.inputValue(), '星海工作室');
     await visible().getByRole('button', { name: '移除封面' }).waitFor();
+    await companyName.fill('未保存的改名');
+    await visible().getByRole('button', { name: '返回公司设置' }).click();
+    const discard = page.getByRole('dialog', { name: '放弃本次修改？' });
+    await discard.getByRole('button', { name: '继续编辑' }).click();
+    assert.equal(await companyName.inputValue(), '未保存的改名');
+    await visible().getByRole('button', { name: '返回公司设置' }).click();
+    await discard.getByRole('button', { name: '放弃修改' }).click();
+    await openProfile.click();
+    assert.equal(await companyName.inputValue(), '星海工作室');
     await backToTeam.click();
     const assistantTitle = visible()
       .getByRole('heading', { name: '助理', exact: true })
@@ -2158,15 +2211,16 @@ test('模式侧栏、草稿、后台流式回复、共享面板与重启回放',
     await chatPicker.getByRole('button', { name: '邀请成员' }).waitFor();
     await chatPicker.press('Escape');
     await companySettings.click();
+    await visible()
+      .getByRole('button', { name: /^公司成员/ })
+      .click();
     const companyMembers = visible().getByRole('region', { name: '公司成员' });
     await companyMembers.getByText('流萤', { exact: true }).waitFor();
-    await companyName.fill('正在编辑的公司名称');
     await companyMembers.getByRole('button', { name: '邀请成员' }).click();
     assert.equal(await inviteDialog().getByRole('checkbox', { name: '流萤' }).count(), 0);
     await inviteDialog().getByRole('checkbox', { name: '知更鸟' }).check();
     await inviteDialog().getByRole('button', { name: '确认邀请' }).click();
     await companyMembers.getByText('知更鸟', { exact: true }).waitFor();
-    assert.equal(await companyName.inputValue(), '正在编辑的公司名称');
     await backToTeam.click();
     const welcome = '你好，我是流萤。今天想聊些什么？';
     await fireflyRow.getByText(welcome, { exact: true }).waitFor();
@@ -2598,8 +2652,15 @@ test('模式侧栏、草稿、后台流式回复、共享面板与重启回放',
     await visible().getByRole('button', { name: '流萤', exact: true }).waitFor();
     await visible().getByRole('button', { name: '知更鸟', exact: true }).waitFor();
     await restoredCompany.click();
+    await visible()
+      .getByRole('button', { name: /^公司部门/ })
+      .click();
     const departments = visible().getByRole('region', { name: '公司部门' });
     await departments.getByRole('button', { name: /流萤.*知更鸟|知更鸟.*流萤/ }).waitFor();
+    await visible().getByRole('button', { name: '返回公司设置' }).click();
+    await visible()
+      .getByRole('button', { name: /^公司资料/ })
+      .click();
     await visible().getByRole('button', { name: '移除封面' }).waitFor();
     await visible().getByRole('button', { name: '返回 Team', exact: true }).click();
     await switchTo('Chat');
