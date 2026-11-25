@@ -463,5 +463,10 @@
     "id": "0101_team_member_list",
     "file": "0101_team_member_list.sql",
     "sha256": "071b6f961777b86966b0c4bbd984d3636acc726cdf050d7ca026e16c9d70d847"
+  },
+  {
+    "id": "0102_team_character_skills",
+    "file": "0102_team_character_skills.sql",
+    "sha256": "0554f8abdc5b9d1416192482304147e58b13394513b95d874be68ada1feab1d8"
   }
 ]

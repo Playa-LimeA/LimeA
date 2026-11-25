@@ -1,5 +1,6 @@
 import type { TeamWorkStore } from '../../application/ports/team-work-store.ts';
 import type { TeamMessagingStore } from '../../application/ports/team-messaging-store.ts';
+import type { TeamSkillStore } from '../../application/ports/team-skill-store.ts';
 import type { MomentsStore } from '../../application/ports/moments-store.ts';
 import type { ImageGenerationStore } from '../../application/ports/image-generation-store.ts';
 import type { McpStore } from '../../application/ports/mcp-store.ts';
@@ -133,6 +134,7 @@ export function createDatabaseClient(options: {
     ContextCompactionProgressStore &
     TeamWorkStore &
     TeamMessagingStore &
+    TeamSkillStore &
     MomentsStore &
     MemoryStore &
     McpStore = {
@@ -155,6 +157,10 @@ export function createDatabaseClient(options: {
     teamLetterStatus: (id) => invoke('teamLetterStatus', id),
     teamAddressBook: (id) => invoke('teamAddressBook', id),
     listTeamMembers: (id) => invoke('listTeamMembers', id),
+    getTeamSkillRun: (id) => invoke('getTeamSkillRun', id),
+    listTeamSkillBindings: (id) => invoke('listTeamSkillBindings', id),
+    executeTeamSkillInstall: (input) => invoke('executeTeamSkillInstall', input),
+    removeTeamSkillBinding: (input) => invoke('removeTeamSkillBinding', input),
     deliverTeamLetter: (id, input) => invoke('deliverTeamLetter', id, input),
     momentsRequest: (input) => invoke('momentsRequest', input),
     claimMomentAction: (input) => invoke('claimMomentAction', input),

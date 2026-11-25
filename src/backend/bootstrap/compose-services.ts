@@ -10,7 +10,12 @@ import {
   createTeamWorkAnswerTool,
   createTeamWorkAskTool,
 } from '../../harness/tools/builtin/ask.ts';
-import { isTeamUserRun, isTeamWorkTool, teamCanCall } from '../../shared/contracts/team-notice.ts';
+import {
+  isTeamSkillTool,
+  isTeamUserRun,
+  isTeamWorkTool,
+  teamCanCall,
+} from '../../shared/contracts/team-notice.ts';
 import { isTeamWorkQuestion } from '../../shared/contracts/team-work.ts';
 import { isTeamDirectSession } from '../../shared/contracts/team-direct.ts';
 import { createMcpService } from '../../application/mcp/mcp-service.ts';
@@ -125,6 +130,7 @@ import { createImageAnnotationService } from '../../application/images/image-ann
 import { createImageFiles } from '../../infrastructure/filesystem/image-files';
 import { createDeepSeekImageFiles } from '../../integrations/models/deepseek-image-files';
 import { createSkillService } from '../../application/skills/skill-service';
+import { createTeamSkillService } from '../../application/skills/team-skill-service.ts';
 import { loadDefaultCharacterPrompts } from '../../infrastructure/filesystem/character-prompts';
 import {
   loadSystemPrompts,
@@ -497,6 +503,7 @@ export function composeServices(options: {
     officialDirectory: join(options.entryDirectory, 'skill-resources'),
     userDirectory: join(options.dataDirectory, 'skills'),
   });
+  const teamSkills = createTeamSkillService({ skills, store: database.store });
   const speech = createSpeechService({
     characterForSession: async (sessionId) =>
       (await database.store.getConversationCharacter(sessionId)).character.characterId,
@@ -759,6 +766,7 @@ export function composeServices(options: {
       definitions: [
         ...memoryWrite.definitions,
         listTeamMembersTool(database.store),
+        teamSkills.installTool,
         teamMessageTool(database.store, notifyTeamDelivery),
         ...teamWork.tools,
         createTeamWorkAnswerTool(questions),
@@ -884,6 +892,7 @@ export function composeServices(options: {
         if (isTeamDirectSession(run.sessionId)) {
           if (
             teamCanCall(run.requestKey, run.inputMessageId, record.name) &&
+            (!isTeamSkillTool(record.name) || (await database.store.getTeamSkillRun(run.runId))) &&
             (!isTeamWorkQuestion(run.inputMessageId) ||
               (await database.store.getTeamWorkNotice(run.inputMessageId, run.sessionId)))
           )
@@ -892,6 +901,7 @@ export function composeServices(options: {
         }
         if (
           record.name === 'ListTeamMembers' ||
+          record.name === 'InstallSkill' ||
           record.name === 'TeamMessage' ||
           isTeamWorkTool(record.name)
         )

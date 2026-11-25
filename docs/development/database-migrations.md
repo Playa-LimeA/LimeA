@@ -107,3 +107,4 @@
 |   99 | `0099_project_dispatch_bindings`       | 固化定时任务和团队交办的项目目录绑定。                   |
 |  100 | `0100_conversation_memory_tools`       | 新增全局偏好工具名称，并区分由插件发起的运行。           |
 |  101 | `0101_team_member_list`                | 注册查询公司成员工具，保留历史工具记录。                 |
+|  102 | `0102_team_character_skills`           | 按角色保存技能名称、来源和内容摘要，注册技能安装工具。   |

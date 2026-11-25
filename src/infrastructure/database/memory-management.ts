@@ -23,7 +23,7 @@ import {
   saveMutation,
   touchMemory,
 } from './memory-common.ts';
-import { directMemoryUserInput } from './memory-tool-source.ts';
+import { directUserInput } from './direct-user-input.ts';
 import { memoryRunKinds } from './memory-sources.ts';
 import { fail } from './errors.ts';
 
@@ -200,7 +200,7 @@ export function createMemoryManagement(
       const scopes = teamProfileOnly
         ? typeof teamSession === 'string' &&
           isTeamDirectSession(teamSession) &&
-          directMemoryUserInput(db, runId) !== null
+          directUserInput(db, runId) !== null
           ? [{ kind: 'profile' as const, key: 'global' }]
           : []
         : memoryRunKinds(db, runId);

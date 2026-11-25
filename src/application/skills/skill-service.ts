@@ -21,7 +21,9 @@ import {
 import {
   MAX_SKILL_BODY_BYTES,
   MAX_SKILL_FILE_BYTES,
+  MAX_SKILL_IMPORT_BYTES,
   MAX_SKILL_REFERENCE_BYTES,
+  MAX_SKILL_RESOURCE_FILE_BYTES,
   MAX_SKILL_RESULT_BYTES,
   MAX_SKILL_RESULT_RESOURCES,
 } from './limits.ts';
@@ -29,9 +31,7 @@ import { SkillParseError, type SkillEntry, type SkillScanWarning } from './types
 import { scanPluginSkills, skillPreferenceId } from './plugin-skills.ts';
 import type { PluginRecord } from '../../shared/contracts/plugin-management.ts';
 
-const MAX_IMPORT_BYTES = 10 * 1024 * 1024;
 const MAX_IMPORT_ENTRIES = 4096;
-const MAX_RESOURCE_BYTES = 1024 * 1024;
 
 export interface SkillService {
   readonly userDirectory: string;
@@ -39,6 +39,7 @@ export interface SkillService {
   refresh(): Promise<void>;
   view(): Promise<SkillSettingsView>;
   snapshot(runId?: string): Promise<readonly SkillEntry[]>;
+  teamCandidates(): Promise<readonly SkillEntry[]>;
   release(runId: string): void;
   load(input: { name: string; reference?: string; runId?: string }): Promise<SkillLoadResult>;
   setEnabled(input: { name: string; enabled: boolean }): Promise<SkillSettingsView>;
@@ -174,6 +175,25 @@ export function createSkillService(options: {
       const snapshot = skills.filter((skill) => skill.enabled && skill.modelInvocable);
       if (runId) snapshots.set(runId, snapshot);
       return snapshot;
+    },
+    async teamCandidates() {
+      await ensure();
+      // The shared settings scan can already be in flight with an older preference snapshot.
+      const [official, user] = await Promise.all([
+        scanSkillRoot(options.officialDirectory, 'official'),
+        scanSkillRoot(options.userDirectory, 'user'),
+      ]).catch((error: unknown) => {
+        console.warn('[LimeA] 角色技能目录扫描失败', error);
+        throw new SkillError('skill-stale', '角色技能目录暂时不可用');
+      });
+      const disabled = new Set(
+        (await options.store.listSkillPreferences())
+          .filter((item) => !item.enabled)
+          .map((item) => item.skillId),
+      );
+      return mergeSkillRecords([official.skills, user.skills])
+        .filter((skill) => skill.modelInvocable && !disabled.has(skill.name))
+        .map((skill) => ({ ...skill, enabled: true }));
     },
     release(runId) {
       snapshots.delete(runId);
@@ -352,7 +372,7 @@ export function createSkillService(options: {
       }
       if (!info.isFile())
         throw new SkillError('skill-reference-invalid', `技能资源不是普通文件：${reference}`);
-      if (info.size > MAX_RESOURCE_BYTES)
+      if (info.size > MAX_SKILL_RESOURCE_FILE_BYTES)
         throw new SkillError('skill-reference-invalid', `技能资源过大：${reference}`);
       let raw: string;
       try {
@@ -393,7 +413,7 @@ async function copySkillTree(
       throw new SkillError('skill-invalid', `技能目录包含不支持的文件：${entry.name}`);
     const info = await lstat(from);
     budget.bytes += info.size;
-    if (budget.bytes > MAX_IMPORT_BYTES)
+    if (budget.bytes > MAX_SKILL_IMPORT_BYTES)
       throw new SkillError('skill-import-too-large', '技能目录超过 10 MiB');
     await copyFile(from, to);
   }
@@ -466,7 +486,7 @@ function toWarningView(warning: SkillScanWarning): SkillWarningView {
   return { code: warning.code, message: warning.message };
 }
 
-async function liveResources(skill: SkillEntry): Promise<{
+export async function liveResources(skill: SkillEntry): Promise<{
   references: string[];
   scripts: string[];
   assets: string[];

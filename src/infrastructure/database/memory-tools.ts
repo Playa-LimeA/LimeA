@@ -9,7 +9,8 @@ import {
 import type { SyncMemoryStore } from '../../application/ports/memory-store.ts';
 import { ensureBucket, readMemorySettings } from './memory-common.ts';
 import { mutateMemoryInTransaction } from './memory-management.ts';
-import { directMemoryUserInput, requestedMemoryWrite } from './memory-tool-source.ts';
+import { requestedMemoryWrite } from './memory-tool-source.ts';
+import { directUserInput, hasRunSteering } from './direct-user-input.ts';
 import { createToolRepositories } from './tool-executions.ts';
 import { fail, StorageError } from './errors.ts';
 
@@ -22,14 +23,9 @@ function allowedRequest(db: DatabaseSync, runId: string) {
   const settings = readMemorySettings(db);
   if (!settings.enabled || !settings.profileEnabled || profileBucket(db)?.['enabled'] === 0)
     return null;
-  const steered = db
-    .prepare(
-      "SELECT 1 FROM session_inputs WHERE target_run_id=? AND state IN ('steering','frozen','requested','delivered') LIMIT 1",
-    )
-    .get(runId);
-  if (steered) return null;
-  const message = directMemoryUserInput(db, runId);
-  return message ? requestedMemoryWrite(message) : null;
+  if (hasRunSteering(db, runId)) return null;
+  const input = directUserInput(db, runId);
+  return input ? requestedMemoryWrite(input.content) : null;
 }
 
 function failure(

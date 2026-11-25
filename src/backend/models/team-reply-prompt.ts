@@ -59,7 +59,10 @@ export function teamReplyPrompt(
   language: string,
   name?: string,
   turn: TeamTurn = 'team-direct',
-  tools: { ask: boolean; listMembers: boolean } = { ask: false, listMembers: false },
+  tools: { ask: boolean; listMembers: boolean; installSkill?: boolean } = {
+    ask: false,
+    listMembers: false,
+  },
 ) {
   if (language === 'zh-CN') {
     return [
@@ -74,6 +77,11 @@ export function teamReplyPrompt(
       ...(tools.listMembers
         ? [
             '用户问公司有哪些成员，或需要找到留言对象时，先用 ListTeamMembers 查询当前名册。根据匹配结果使用准确成员编号；名字有歧义时先向用户确认。',
+          ]
+        : []),
+      ...(tools.installSkill
+        ? [
+            '用户本轮明确要求「安装技能 <完整技能名>」时，用 InstallSkill 为当前角色保存技能绑定。若不知道准确名称，请用户在「设置 → 技能」确认后重新发送安装指令。只按工具结果报告安装状态。',
           ]
         : []),
       zh[turn],
@@ -91,6 +99,11 @@ export function teamReplyPrompt(
     ...(tools.listMembers
       ? [
           'Use ListTeamMembers for roster questions and to look up a colleague before messaging them. Use the exact returned member ID and clarify ambiguous names with the user.',
+        ]
+      : []),
+    ...(tools.installSkill
+      ? [
+          'Use InstallSkill on an explicit request from the current user, such as “Install skill <exact-name>”. If the exact name is unknown, ask the user to check Settings → Skills and send the command again. Report the actual tool result.',
         ]
       : []),
     en[turn],

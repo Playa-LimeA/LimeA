@@ -426,6 +426,7 @@ export async function createModelDriver(
                       listMembers:
                         variant === 'team-direct' &&
                         (tools?.some((tool) => tool.name === 'ListTeamMembers') ?? false),
+                      installSkill: tools?.some((tool) => tool.name === 'InstallSkill') ?? false,
                     },
                   ),
                   userProfileInstruction,

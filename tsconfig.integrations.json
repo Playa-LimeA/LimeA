@@ -75,6 +75,7 @@
     "src/shared/contracts/tools/tool.ts",
     "src/shared/contracts/tools/memory.ts",
     "src/shared/contracts/skills.ts",
+    "src/shared/contracts/team-skills.ts",
     "src/shared/contracts/tools/context-archive.ts",
     "src/shared/contracts/tools/knowledge.ts",
     "src/shared/contracts/browser.ts",
