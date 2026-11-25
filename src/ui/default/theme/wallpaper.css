@@ -54,15 +54,13 @@ html[data-background-active='wallpaper'] .cy-mode-switch {
   --ui-mode-foreground: color-mix(in oklab, var(--foreground) 88%, var(--background));
 }
 
-/* 输入框外壳统一承载材质，编辑区不再重复铺底，工具栏与文字共用一层。
-   保留现有圆角、裁切、焦点与输入法处理，模糊仍只在整窗背景层执行。 */
-html[data-background-active='wallpaper'] .cy-composer-shell {
-  background: color-mix(in oklab, var(--surface) 62%, transparent);
-  box-shadow: var(--ui-shadow-soft);
+/* 编辑框、待发队列和目录行各沿用整窗背景的透底材质。 */
+html[data-background-active='wallpaper'] .chat-composer-frame:has(.chat-composer-workspace) {
+  background: color-mix(in oklab, var(--surface) 38%, transparent);
 }
 
-html[data-background-active='wallpaper'] .cy-composer.ant-sender {
-  background: transparent;
+html[data-background-active='wallpaper'] :is(.chat-composer-box, .cy-input-queue) {
+  background: color-mix(in oklab, var(--surface) 72%, transparent);
 }
 
 html[data-background-active='wallpaper'] .cy-composer .ant-sender-input::placeholder {

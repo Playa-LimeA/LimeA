@@ -1,7 +1,41 @@
-import { Check, ChevronDown, FolderOpen, MessageCircle, Plus, X } from 'lucide-react';
+import { Check, ChevronDown, FolderOpen, GitBranch, MessageCircle, Plus, X } from 'lucide-react';
 import { DropdownMenu } from 'radix-ui';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import type { GitApi } from '../../../../shared/contracts/git';
 import type { Workspace, WorkspaceSelection } from '../../../../shared/contracts/workspaces';
+
+export function ComposerWorkspaceBranch({
+  root,
+  listBranches,
+}: {
+  root: string;
+  listBranches: GitApi['listBranches'];
+}) {
+  const [branch, setBranch] = useState<string | null>(null);
+  useEffect(() => {
+    let active = true;
+    void listBranches(root).then(
+      ({ current }) => {
+        if (active) setBranch(current);
+      },
+      () => {
+        if (active) setBranch(null);
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [root, listBranches]);
+
+  if (!branch) return null;
+  return (
+    <span className="chat-composer-branch" title={branch}>
+      <GitBranch aria-hidden="true" />
+      <span>{branch}</span>
+    </span>
+  );
+}
 
 export function WorkspaceSelector({
   selection,

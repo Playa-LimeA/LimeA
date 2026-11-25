@@ -8,19 +8,20 @@ import type { MessageInputContext } from '../../../../shared/contracts/message-i
 import type { KnowledgeApi } from '../../../../shared/contracts/knowledge-api';
 import type { ComposerHistoryValue } from './composer-history';
 import type { SkillsApi } from '../../../../shared/contracts/skills';
+import type { GitApi } from '../../../../shared/contracts/git';
 import { composerDraftBlocks } from './composer-annotation';
 import { useContext, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { PluginCatalogContext } from '../../../../plugins/renderer/tool-presentation';
 import type { ConversationMode } from '../../../../shared/contracts/conversation-mode';
 import { composerPluginOptions } from './composer-plugins';
 import { ConfigProvider, theme as antdTheme } from 'antd';
-import { ShieldCheck, ArrowUp } from 'lucide-react';
+import { ArrowUp, Shield, Square } from 'lucide-react';
 import type {
   PermissionMode,
   Workspace,
   WorkspaceSelection,
 } from '../../../../shared/contracts/workspaces';
-import { WorkspaceSelector } from './workspace-selector';
+import { ComposerWorkspaceBranch, WorkspaceSelector } from './workspace-selector';
 import { useTranslation } from 'react-i18next';
 import type {
   ChatModelOption,
@@ -55,6 +56,7 @@ interface ChatComposerProps {
   workspaceBound: boolean;
   workspaceSelection: WorkspaceSelection | null;
   selectedWorkspace: Workspace | null;
+  listWorkspaceBranches?: GitApi['listBranches'] | undefined;
   onSelectWorkspace: (id: string) => Promise<void>;
   onRefreshWorkspaces: () => Promise<unknown>;
   permissionMode: PermissionMode;
@@ -90,7 +92,7 @@ interface ChatComposerProps {
 const composerAutoSize =
   typeof CSS !== 'undefined' && CSS.supports('field-sizing', 'content')
     ? false
-    : { minRows: 3, maxRows: 7 };
+    : { minRows: 2, maxRows: 7 };
 
 // antd 只认 hex/rgb 这类真实颜色来推导派生色板（FastColor 不解析 oklch/var()），
 // 因此首次渲染时把 tokens.css 的 --ui-antd-* 解析成 sRGB hex 再交给 antd。
@@ -163,6 +165,7 @@ export function ChatComposer({
   workspaceBound,
   workspaceSelection,
   selectedWorkspace,
+  listWorkspaceBranches,
   onSelectWorkspace,
   onRefreshWorkspaces,
   permissionMode,
@@ -243,6 +246,22 @@ export function ChatComposer({
   const senderLoading =
     isRunning && !crossTarget && !queueing && (!acceptingSteer || Boolean(inputContext));
   const enqueueing = isRunning && queueing && !command;
+  const sendLabel = t(
+    command
+      ? `chat.conversationCommands.${command}Send`
+      : enqueueing
+        ? 'chat.queue.enqueue'
+        : acceptingSteer
+          ? 'subagents.send'
+          : 'chat.send',
+  );
+  const stopLabel = t(
+    command
+      ? 'chat.conversationCommands.stopMain'
+      : acceptingSteer
+        ? 'subagents.stopAll'
+        : 'chat.stop',
+  );
   const sendBlocked =
     commandUnconfirmed ||
     isSending ||
@@ -313,7 +332,7 @@ export function ChatComposer({
   return (
     <div className="chat-composer-area" data-centered={centered}>
       <ConfigProvider theme={composerTheme}>
-        <div className={`cy-composer-stack${centered ? ' is-centered' : ' is-docked'}`}>
+        <div className="cy-composer-stack">
           {characterControl}
           <div
             className={`cy-composer-shell${dropping ? ' composer-drop-active' : ''}`}
@@ -340,191 +359,193 @@ export function ChatComposer({
             }}
           >
             {queuePanel}
-            {attachable && attachments && (
-              <ComposerAttachmentStrip
-                attachments={attachments}
-                imageUnsupported={!selectedModel?.supportsVision}
-              />
-            )}
-            <KnowledgeMessageSender
-              onPickAttachment={attachable ? () => void attachments!.pick() : undefined}
-              key={draftId}
-              focusRequest={focusRequest}
-              onRestoreDraft={onRestoreDraft}
-              command={command}
-              commandOptions={commandOptions}
-              skillsServices={skillsServices}
-              skillsAllowed={skillsAllowed}
-              pluginMode={availableMode}
-              task={
-                inputContext && knowledgeServices && onInputContextChange && onRemoveInputContext
-                  ? {
-                      context: inputContext,
-                      controls: {
-                        services: knowledgeServices,
-                        disabled: isSending,
-                        onChange: onInputContextChange,
-                        onRemove: onRemoveInputContext,
-                      },
-                    }
-                  : undefined
-              }
-              autoSize={composerAutoSize}
-              disabled={isSending || isSelectingModel || isChoosingWorkspace}
-              loading={senderLoading}
-              onCancel={() => {
-                void onStop();
-              }}
-              onChange={onValueChange}
-              onSubmit={(content) => {
-                void submit(content);
-              }}
-              placeholder={
-                command
-                  ? t(`chat.conversationCommands.${command}Placeholder`)
-                  : enqueueing
-                    ? t('chat.queue.placeholder')
-                    : acceptingSteer
-                      ? t('subagents.steer')
-                      : modelSettings.configured
-                        ? t('chat.messagePlaceholder')
-                        : t('chat.setupPlaceholder')
-              }
-              rootClassName="cy-composer"
-              suffix={(_actionNode, { components }) => (
-                <div className="cy-composer__actions">
-                  {command ? (
-                    <button
-                      type="button"
-                      className="conversation-command-send"
-                      disabled={
-                        commandBlocked ||
-                        Boolean(missingPlugin) ||
-                        commandUnconfirmed ||
-                        isSending ||
-                        isSelectingModel ||
-                        isChoosingWorkspace
-                      }
-                      aria-label={t(`chat.conversationCommands.${command}Send`)}
-                      title={t(`chat.conversationCommands.${command}Send`)}
-                      onClick={() => void submit(value)}
-                    >
-                      <ArrowUp aria-hidden="true" className="size-icon-md" />
-                    </button>
-                  ) : (
-                    (!isRunning ||
-                      (enqueueing && (value.trim() || hasAttachments)) ||
-                      (acceptingSteer && !inputContext && value.trim())) && (
-                      <components.SendButton
-                        disabled={
-                          !modelSettings.configured ||
-                          commandUnconfirmed ||
-                          isSending ||
-                          attachmentsBusy ||
-                          Boolean(missingPlugin) ||
-                          (!value.trim() && !hasAttachments)
-                        }
-                        className={isRunning ? 'cy-composer__steer-button' : ''}
-                        aria-label={t(
-                          enqueueing
-                            ? 'chat.queue.enqueue'
-                            : acceptingSteer
-                              ? 'subagents.send'
-                              : 'chat.send',
-                        )}
-                        title={t(
-                          enqueueing
-                            ? 'chat.queue.enqueue'
-                            : acceptingSteer
-                              ? 'subagents.send'
-                              : 'chat.send',
-                        )}
-                      />
-                    )
-                  )}
-                  {isRunning && (
-                    <components.LoadingButton
-                      // 等待子任务时 Sender 允许发送追加要求，但整轮仍可停止。
-                      disabled={false}
-                      aria-label={t(
-                        command
-                          ? 'chat.conversationCommands.stopMain'
-                          : acceptingSteer
-                            ? 'subagents.stopAll'
-                            : 'chat.stop',
-                      )}
-                      title={t(
-                        command
-                          ? 'chat.conversationCommands.stopMain'
-                          : acceptingSteer
-                            ? 'subagents.stopAll'
-                            : 'chat.stop',
-                      )}
+            <div className="chat-composer-frame">
+              {showWorkspaceSelector && !workspaceBound && (
+                <div className="chat-composer-workspace">
+                  <WorkspaceSelector
+                    selection={workspaceSelection}
+                    selected={selectedWorkspace}
+                    disabled={isSending || isRunning || isChoosingWorkspace}
+                    onChoose={onChooseWorkspace}
+                    onSelect={onSelectWorkspace}
+                    onRefresh={onRefreshWorkspaces}
+                  />
+                  {listWorkspaceBranches && selectedWorkspace?.kind === 'project' && (
+                    <ComposerWorkspaceBranch
+                      key={selectedWorkspace.root}
+                      root={selectedWorkspace.root}
+                      listBranches={listWorkspaceBranches}
                     />
                   )}
                 </div>
               )}
-              value={value}
-            />
+              <div className="chat-composer-box">
+                {attachable && attachments && (
+                  <ComposerAttachmentStrip
+                    attachments={attachments}
+                    imageUnsupported={!selectedModel?.supportsVision}
+                  />
+                )}
+                <KnowledgeMessageSender
+                  onPickAttachment={attachable ? () => void attachments!.pick() : undefined}
+                  key={draftId}
+                  focusRequest={focusRequest}
+                  onRestoreDraft={onRestoreDraft}
+                  command={command}
+                  commandOptions={commandOptions}
+                  skillsServices={skillsServices}
+                  skillsAllowed={skillsAllowed}
+                  pluginMode={availableMode}
+                  task={
+                    inputContext &&
+                    knowledgeServices &&
+                    onInputContextChange &&
+                    onRemoveInputContext
+                      ? {
+                          context: inputContext,
+                          controls: {
+                            services: knowledgeServices,
+                            disabled: isSending,
+                            onChange: onInputContextChange,
+                            onRemove: onRemoveInputContext,
+                          },
+                        }
+                      : undefined
+                  }
+                  autoSize={composerAutoSize}
+                  disabled={isSending || isSelectingModel || isChoosingWorkspace}
+                  loading={senderLoading}
+                  onCancel={() => {
+                    void onStop();
+                  }}
+                  onChange={onValueChange}
+                  onSubmit={(content) => {
+                    void submit(content);
+                  }}
+                  placeholder={
+                    command
+                      ? t(`chat.conversationCommands.${command}Placeholder`)
+                      : enqueueing
+                        ? t('chat.queue.placeholder')
+                        : acceptingSteer
+                          ? t('subagents.steer')
+                          : modelSettings.configured
+                            ? t('chat.messagePlaceholder')
+                            : t('chat.setupPlaceholder')
+                  }
+                  rootClassName="cy-composer"
+                  renderToolbar={(addMenu, { components }) => (
+                    <div
+                      aria-label={t('chat.composerTools')}
+                      className="cy-composer__footer"
+                      role="group"
+                    >
+                      <div className="chat-composer-tools">
+                        {addMenu}
+                        <div className="chat-composer-select" data-permission-mode={permissionMode}>
+                          <Select
+                            aria-label={`${t('chat.permissionPlaceholder')}: ${t(`chat.permission_${permissionMode}`)}`}
+                            className="chat-composer-select-trigger"
+                            contentClassName="chat-permission-select-content"
+                            value={permissionMode}
+                            disabled={isSending || isSavingPermission}
+                            icon={<Shield aria-hidden="true" className="size-icon-md" />}
+                            options={(['request', 'auto', 'full'] as const).map((mode) => ({
+                              value: mode,
+                              label: t(`chat.permission_${mode}`),
+                              description: t(`chat.permissionHint_${mode}`),
+                              ...(mode === 'full'
+                                ? { className: 'ui-select-item-full-access' }
+                                : {}),
+                            }))}
+                            title={`${t(`chat.permission_${permissionMode}`)} · ${t(`chat.permissionHint_${permissionMode}`)}`}
+                            onValueChange={(mode) => void onPermissionChange(mode)}
+                          />
+                        </div>
+                      </div>
+                      <div className="chat-composer-controls">
+                        {contextUsage}
+                        <ModelProfileSelector
+                          disabled={isSelectingModel || isSending}
+                          onSelect={onSelectModel}
+                          onOpenSettings={onOpenSettings}
+                          settings={modelSettings}
+                          vendors={vendors}
+                        />
+                        {control}
+                        <div className="cy-composer__actions">
+                          {command ? (
+                            <button
+                              type="button"
+                              className="conversation-command-send"
+                              disabled={
+                                commandBlocked ||
+                                Boolean(missingPlugin) ||
+                                commandUnconfirmed ||
+                                isSending ||
+                                isSelectingModel ||
+                                isChoosingWorkspace
+                              }
+                              aria-label={sendLabel}
+                              title={sendLabel}
+                              onClick={() => void submit(value)}
+                            >
+                              <ArrowUp aria-hidden="true" className="size-icon-md" />
+                            </button>
+                          ) : (
+                            (!isRunning ||
+                              (enqueueing && (value.trim() || hasAttachments)) ||
+                              (acceptingSteer && !inputContext && value.trim())) && (
+                              <components.SendButton
+                                icon={<ArrowUp aria-hidden="true" />}
+                                disabled={
+                                  !modelSettings.configured ||
+                                  commandUnconfirmed ||
+                                  isSending ||
+                                  attachmentsBusy ||
+                                  Boolean(missingPlugin) ||
+                                  (!value.trim() && !hasAttachments)
+                                }
+                                className={isRunning ? 'cy-composer__steer-button' : ''}
+                                aria-label={sendLabel}
+                                title={sendLabel}
+                              />
+                            )
+                          )}
+                          {isRunning && (
+                            <components.LoadingButton
+                              icon={
+                                <Square aria-hidden="true" className="chat-composer-stop-glyph" />
+                              }
+                              // 等待子任务时 Sender 允许发送追加要求，但整轮仍可停止。
+                              disabled={false}
+                              aria-label={stopLabel}
+                              title={stopLabel}
+                            />
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                  value={value}
+                />
 
-            <div aria-label={t('chat.composerTools')} className="cy-composer__footer" role="group">
-              {showWorkspaceSelector && !workspaceBound && (
-                <WorkspaceSelector
-                  selection={workspaceSelection}
-                  selected={selectedWorkspace}
-                  disabled={isSending || isRunning || isChoosingWorkspace}
-                  onChoose={onChooseWorkspace}
-                  onSelect={onSelectWorkspace}
-                  onRefresh={onRefreshWorkspaces}
-                />
-              )}
-              <div className="chat-composer-select" data-permission-mode={permissionMode}>
-                <Select
-                  aria-label={`${t('chat.permissionPlaceholder')}: ${t(`chat.permission_${permissionMode}`)}`}
-                  className="chat-composer-select-trigger"
-                  contentClassName="chat-permission-select-content"
-                  value={permissionMode}
-                  disabled={isSending || isSavingPermission}
-                  icon={<ShieldCheck aria-hidden="true" className="size-icon-md" />}
-                  options={(['request', 'auto', 'full'] as const).map((mode) => ({
-                    value: mode,
-                    label: t(`chat.permission_${mode}`),
-                    description: t(`chat.permissionHint_${mode}`),
-                    ...(mode === 'full' ? { className: 'ui-select-item-full-access' } : {}),
-                  }))}
-                  title={`${t(`chat.permission_${permissionMode}`)} · ${t(`chat.permissionHint_${permissionMode}`)}`}
-                  onValueChange={(mode) => void onPermissionChange(mode)}
-                />
+                {missingPlugin && (
+                  <p className="conversation-command-feedback" role="status">
+                    {t('chat.pluginMentions.unavailable', { name: missingPlugin.label })}{' '}
+                    <button type="button" onClick={() => void catalog.refresh()}>
+                      {t('chat.pluginMentions.refresh')}
+                    </button>
+                  </p>
+                )}
+                {commandBlocked && (
+                  <p className="conversation-command-feedback" role="status">
+                    {commandOptions.find((option) => option.id === command)?.disabled ??
+                      t('chat.setupPlaceholder')}
+                  </p>
+                )}
               </div>
-
-              <ModelProfileSelector
-                disabled={isSelectingModel || isSending}
-                onSelect={onSelectModel}
-                onOpenSettings={onOpenSettings}
-                settings={modelSettings}
-                vendors={vendors}
-              />
-
-              <span aria-hidden="true" className="cy-composer__footer-spacer" />
-
-              {contextUsage}
-
-              {control}
             </div>
-            {missingPlugin && (
-              <p className="conversation-command-feedback" role="status">
-                {t('chat.pluginMentions.unavailable', { name: missingPlugin.label })}{' '}
-                <button type="button" onClick={() => void catalog.refresh()}>
-                  {t('chat.pluginMentions.refresh')}
-                </button>
-              </p>
-            )}
-            {commandBlocked && (
-              <p className="conversation-command-feedback" role="status">
-                {commandOptions.find((option) => option.id === command)?.disabled ??
-                  t('chat.setupPlaceholder')}
-              </p>
-            )}
           </div>
         </div>
       </ConfigProvider>

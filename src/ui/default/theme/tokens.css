@@ -214,12 +214,9 @@
   --ui-mode-selected-foreground: var(--primary-foreground);
   --ui-mode-transition-duration: 180ms;
   --ui-mode-transition-ease: ease-out;
-  --ui-composer-radius: 22px;
-  --ui-composer-overlap: 14px;
-  --ui-composer-input-height: 70px;
-  --ui-composer-content-height: 100px;
-  --ui-composer-send-size: 38px;
-  --ui-composer-footer-height: 55px;
+  --ui-composer-radius: 16px;
+  --ui-composer-input-height: 46px;
+  --ui-composer-send-size: 26px;
 
   --font-ui: 'Segoe UI', 'Microsoft YaHei UI', system-ui, sans-serif;
   --font-code: 'Cascadia Code', 'JetBrains Mono', Consolas, monospace;

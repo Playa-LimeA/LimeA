@@ -242,6 +242,8 @@ test(
       await page.locator('.annotation-message-popover').waitFor();
       assert.equal(requests.length, 0, '标签按钮回车只展开说明，不发送');
       await page.keyboard.press('Escape');
+      await page.locator('.annotation-message-popover').waitFor({ state: 'detached' });
+      await draftLabels.first().and(page.locator(':focus')).waitFor();
 
       await editor.focus();
       await editor.press('Control+Home');
@@ -249,6 +251,7 @@ test(
       await editor.press('Control+Home');
       await editor.press('Shift+ArrowRight');
       await editor.press('Shift+ArrowRight');
+      assert.equal(await editor.evaluate(() => getSelection()?.toString()), '临时');
       await editor.press('Backspace');
       await editor.press('Control+End');
       await editor.press('Shift+Enter');

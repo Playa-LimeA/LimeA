@@ -362,9 +362,31 @@ test(
       };
       await chooseProfile(profiles[0]);
       await effort.filter({ hasText: 'high' }).waitFor();
+      const slider = page.getByRole('slider', { name: '推理强度', exact: true });
+      const originalWidth = await page.evaluate(() => innerWidth);
+      const size = await application.evaluate(({ BrowserWindow }) => {
+        const window = BrowserWindow.getAllWindows()[0]!;
+        const maximized = window.isMaximized();
+        if (maximized) window.unmaximize();
+        const size = window.getContentSize();
+        const minimum = window.getMinimumSize();
+        window.setMinimumSize(360, 460);
+        window.setContentSize(520, 700);
+        return { size, minimum, maximized };
+      });
+      await page.waitForFunction(() => innerWidth === 520);
+      await effort.click();
+      await slider.waitFor();
+      await page.keyboard.press('Escape');
+      await application.evaluate(({ BrowserWindow }, { size, minimum, maximized }) => {
+        const window = BrowserWindow.getAllWindows()[0]!;
+        window.setMinimumSize(minimum[0]!, minimum[1]!);
+        window.setContentSize(size[0]!, size[1]!);
+        if (maximized) window.maximize();
+      }, size);
+      await page.waitForFunction((width) => innerWidth === width, originalWidth);
       assert.equal((await send()).reasoning_effort, 'high', '未操作滑块时也发送界面显示的初始档位');
       await effort.click();
-      const slider = page.getByRole('slider', { name: '推理强度', exact: true });
       assert.deepEqual(JSON.parse((await slider.getAttribute('data-levels'))!), [
         'low',
         'high',

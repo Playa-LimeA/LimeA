@@ -34,6 +34,7 @@ import {
   useState,
   type ComponentProps,
   type ComponentRef,
+  type ReactNode,
   type RefObject,
 } from 'react';
 import {
@@ -147,7 +148,9 @@ function slotsFor(
   return slots;
 }
 
-type Props = SenderProps & {
+type SenderFooter = Extract<SenderProps['footer'], (...args: never[]) => ReactNode>;
+
+type Props = Omit<SenderProps, 'footer' | 'prefix' | 'suffix'> & {
   skillsServices?: SkillsApi | undefined;
   skillsAllowed?: boolean;
   pluginMode?: ConversationMode | undefined;
@@ -157,6 +160,7 @@ type Props = SenderProps & {
   focusRequest?: string | undefined;
   onRestoreDraft(value: ComposerHistoryValue): void;
   onPickAttachment?: (() => void) | undefined;
+  renderToolbar(addMenu: ReactNode, actions: Parameters<SenderFooter>[1]): ReactNode;
 };
 
 /** 知识库与标注草稿复用 Sender 原生插槽，其他草稿保留普通文本输入。 */
@@ -170,6 +174,7 @@ export function KnowledgeMessageSender({
   onRestoreDraft,
   focusRequest,
   onPickAttachment,
+  renderToolbar,
   ...props
 }: Props) {
   const { t } = useTranslation('shell');
@@ -374,7 +379,7 @@ export function KnowledgeMessageSender({
       ),
     );
   }
-  const prefix = (
+  const addMenu = (
     <ComposerAddMenu
       open={addMenuOpen}
       disabled={disabled}
@@ -401,6 +406,7 @@ export function KnowledgeMessageSender({
       }}
     />
   );
+  const footer: SenderFooter = (_actions, info) => renderToolbar(addMenu, info);
   return (
     <Popover
       open={Boolean(menu)}
@@ -443,6 +449,8 @@ export function KnowledgeMessageSender({
           }}
           onKeyDownCapture={(event) => {
             if (addMenuOpen) return;
+            const editor = sender.current?.inputElement;
+            if (!editor?.contains(event.target as Node) || props.disabled || props.readOnly) return;
             if (
               event.target instanceof Element &&
               event.target.closest('.conversation-command-chip-remove')
@@ -457,14 +465,6 @@ export function KnowledgeMessageSender({
               return;
             }
             if (!menu) {
-              const editor = sender.current?.inputElement;
-              if (
-                !editor ||
-                !editor.contains(event.target as Node) ||
-                props.disabled ||
-                props.readOnly
-              )
-                return;
               if (command && event.key === 'Enter' && !event.shiftKey) {
                 event.preventDefault();
                 event.stopPropagation();
@@ -505,7 +505,7 @@ export function KnowledgeMessageSender({
           }}
           onBlurCapture={(event) => {
             if (
-              !event.currentTarget.contains(event.relatedTarget as Node | null) &&
+              !sender.current?.inputElement?.contains(event.relatedTarget as Node | null) &&
               !menuElement.current?.contains(event.relatedTarget as Node | null)
             )
               setMenu(null);
@@ -520,7 +520,8 @@ export function KnowledgeMessageSender({
               onOpenAutoFocus={(event) => event.preventDefault()}
               onCloseAutoFocus={(event) => event.preventDefault()}
               onInteractOutside={(event) => {
-                if (history.scope.current?.contains(event.target as Node)) event.preventDefault();
+                if (sender.current?.inputElement?.contains(event.target as Node))
+                  event.preventDefault();
               }}
               role="listbox"
               aria-label={t('chat.skillMentions.menu')}
@@ -603,7 +604,8 @@ export function KnowledgeMessageSender({
           {inline ? (
             <InlineSender
               {...props}
-              prefix={prefix}
+              footer={footer}
+              suffix={false}
               onChange={history.change}
               task={task}
               command={command}
@@ -621,7 +623,8 @@ export function KnowledgeMessageSender({
           ) : (
             <Sender
               {...props}
-              prefix={prefix}
+              footer={footer}
+              suffix={false}
               ref={sender}
               onChange={(next, event, slots, skill) => {
                 const input = sender.current?.inputElement;
@@ -791,7 +794,7 @@ function InlineSender({
         className="knowledge-message-sender"
         onCopyCapture={(event) => {
           const editor = sender.current?.inputElement;
-          if (!editor) return;
+          if (!editor?.contains(event.target as Node)) return;
           const range = composerSelectionRange(editor);
           if (!range || range.collapsed) return;
           event.preventDefault();
@@ -803,7 +806,7 @@ function InlineSender({
         }}
         onCutCapture={(event) => {
           const editor = sender.current?.inputElement;
-          if (!editor) return;
+          if (!editor?.contains(event.target as Node)) return;
           const range = composerSelectionRange(editor);
           if (!range || range.collapsed) return;
           event.preventDefault();

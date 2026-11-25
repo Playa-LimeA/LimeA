@@ -1,6 +1,14 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { CornerDownRight, Pencil, Play, Trash2, Undo2 } from 'lucide-react';
+import {
+  ChevronDown,
+  CornerDownRight,
+  ListOrdered,
+  Pencil,
+  Play,
+  Trash2,
+  Undo2,
+} from 'lucide-react';
 import type {
   SessionInput,
   SessionInputQueue,
@@ -29,11 +37,35 @@ export function InputQueue({
 }) {
   const { t } = useTranslation('shell');
   const [notice, setNotice] = useState<string | null>(null);
+  const [collapsedSession, setCollapsedSession] = useState<string | null>(null);
+  const listId = useId();
   if (!queue || (!queue.items.length && !queue.paused)) return null;
+  const first = queue.items[0];
+  const expanded = collapsedSession !== queue.sessionId;
   const report = (outcome: Outcome) =>
     setNotice(outcome && outcome !== 'ok' ? t(`chat.queue.outcome.${outcome}`) : null);
   return (
     <div className="cy-input-queue" aria-label={t('chat.queue.label')}>
+      {first && (
+        <button
+          type="button"
+          className="cy-input-queue__toggle"
+          aria-expanded={expanded}
+          aria-controls={listId}
+          onClick={() => setCollapsedSession(expanded ? queue.sessionId : null)}
+        >
+          <ListOrdered aria-hidden="true" className="size-icon-sm" />
+          <span>
+            {t('chat.queue.label')} · {queue.items.length}
+          </span>
+          {!expanded && (
+            <span className="cy-input-queue__preview" aria-hidden="true">
+              {pluginPromptDisplayText(first.content) || first.attachments?.[0]?.name}
+            </span>
+          )}
+          <ChevronDown aria-hidden="true" className="size-icon-sm" />
+        </button>
+      )}
       {queue.paused && queue.items.length > 0 && (
         <div className="cy-input-queue__paused" role="status">
           <span>{t(`chat.queue.paused.${queue.pauseReason ?? 'stopped'}`)}</span>
@@ -47,7 +79,7 @@ export function InputQueue({
           </button>
         </div>
       )}
-      <ul className="cy-input-queue__list">
+      <ul id={listId} className="cy-input-queue__list" hidden={!expanded}>
         {queue.items.map((item) => (
           <QueueItem key={item.inputId} item={item} runId={runId} act={act} onOutcome={report} />
         ))}

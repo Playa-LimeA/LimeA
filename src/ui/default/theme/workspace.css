@@ -2772,87 +2772,155 @@ body[data-sidebar-resizing='true'] * {
   flex-direction: column;
   margin: 0 auto;
 }
-.cy-composer-stack.is-centered,
-.cy-composer-stack.is-docked {
-  transform: none;
-}
 .cy-composer-shell {
   position: relative;
-  display: flex;
   width: 100%;
-  container-name: chat-composer;
-  container-type: inline-size;
-  flex-direction: column;
-  overflow: hidden;
+  container: chat-composer / inline-size;
+}
+.chat-composer-frame {
   border-radius: var(--ui-composer-radius);
-  background: var(--surface);
-  box-shadow: var(--ui-shadow-popover);
+}
+.chat-composer-frame:has(.chat-composer-workspace) {
+  background: light-dark(
+    var(--surface),
+    color-mix(in oklab, var(--surface) 60%, var(--background))
+  );
+}
+.chat-composer-workspace {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--ui-space-2);
+  padding: var(--ui-space-0-5) var(--ui-space-3);
+}
+.chat-composer-workspace .chat-workspace-button {
+  max-width: 70%;
+  padding-inline: var(--ui-space-1-5);
+  color: var(--muted-foreground);
+}
+.chat-composer-workspace .chat-workspace-button svg,
+.chat-composer-branch svg {
+  flex: none;
+  width: var(--ui-icon-sm);
+  height: var(--ui-icon-sm);
+}
+.chat-composer-branch {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--ui-space-1);
+  color: var(--muted-foreground);
+  font-size: var(--ui-text-base);
+}
+.chat-composer-branch > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chat-composer-box {
+  border: 1px solid var(--border);
+  border-radius: var(--ui-composer-radius);
+  background: light-dark(var(--surface-raised), var(--surface));
+}
+.chat-composer-box:focus-within {
+  border-color: color-mix(in oklab, var(--foreground) 28%, var(--border));
+}
+.chat-composer-box > .composer-attachments {
+  margin: var(--ui-space-2-5) var(--ui-space-3) 0;
 }
 .cy-composer.ant-sender {
-  position: relative;
-  z-index: 1;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--ui-composer-radius);
-  background: var(--surface);
-  /* 输入区浮在底部工具栏上方，保持中性描边与分层投影。 */
-  box-shadow: var(--ui-shadow-popover);
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  box-shadow: none;
 }
 .cy-composer .ant-sender-content {
-  align-items: flex-end;
-  padding: var(--ui-space-4) var(--ui-space-4) var(--ui-space-2);
-  min-height: var(--ui-composer-content-height);
+  align-items: stretch;
+  padding: var(--ui-space-3) var(--ui-space-3) var(--ui-space-1);
 }
 .cy-composer .ant-sender-input {
+  min-height: var(--ui-composer-input-height);
   resize: none;
   background: transparent;
   color: var(--foreground);
   caret-color: var(--primary-ink);
   font: var(--ui-weight-normal) var(--ui-text-input)/var(--ui-leading-description) var(--font-ui);
-  min-height: var(--ui-composer-input-height);
 }
 .cy-composer .ant-sender-input::placeholder {
-  color: var(--subtle-foreground);
+  color: var(--muted-foreground);
 }
 @supports (field-sizing: content) {
   .cy-composer textarea.ant-sender-input {
     field-sizing: content;
     height: auto;
-    min-height: max(var(--ui-composer-input-height), 3lh);
     max-height: 7lh;
     overflow-y: auto;
   }
 }
-.cy-composer .ant-sender-actions-list {
-  align-self: flex-end;
+.cy-composer .ant-sender-footer {
+  padding: var(--ui-space-1) var(--ui-space-3) var(--ui-space-2-5);
 }
+.cy-composer__footer,
+.chat-composer-tools,
+.chat-composer-controls,
 .cy-composer__actions {
   display: flex;
+  min-width: 0;
   align-items: center;
-  gap: var(--ui-space-2);
+  gap: var(--ui-space-1);
 }
-.cy-composer .ant-sender-actions-btn {
-  height: var(--ui-composer-send-size);
-  border-radius: 50%;
-  background: var(--primary);
-  color: var(--primary-foreground);
+.cy-composer__footer {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.chat-composer-controls {
+  max-width: 100%;
+  margin-inline-start: auto;
+}
+.chat-composer-controls:has(.chat-composer-model-error) {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.cy-composer__actions {
+  flex: none;
+}
+.cy-composer .cy-composer__actions :is(.ant-sender-actions-btn, .conversation-command-send) {
+  display: inline-grid;
   width: var(--ui-composer-send-size);
+  min-width: var(--ui-composer-send-size);
+  height: var(--ui-composer-send-size);
+  flex: none;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--foreground);
+  color: var(--background);
 }
-.cy-composer .ant-sender-actions-btn:disabled {
+.cy-composer__actions :is(.ant-sender-actions-btn, .conversation-command-send):enabled:hover {
+  background: color-mix(in oklab, var(--foreground) 86%, var(--background));
+  color: var(--background);
+}
+.cy-composer__actions :is(.ant-sender-actions-btn, .conversation-command-send):disabled {
   background: var(--surface-hover);
   color: var(--subtle-foreground);
 }
-.cy-composer .cy-composer__steer-button:not(:disabled) {
+.cy-composer .cy-composer__actions .cy-composer__steer-button:enabled {
   background: var(--surface-hover);
   color: var(--foreground);
 }
-.cy-composer .cy-composer__steer-button:not(:disabled):is(:hover, :focus-visible) {
-  background: var(--surface-raised);
-  color: var(--primary-ink);
+.cy-composer .cy-composer__actions .cy-composer__steer-button:enabled:hover {
+  background: color-mix(in oklab, var(--foreground) 14%, var(--surface-hover));
 }
-@media (prefers-reduced-motion: reduce) {
-  .cy-composer .ant-sender-actions-btn-loading-icon > circle:last-of-type {
-    display: none;
-  }
+.cy-composer__actions svg {
+  width: var(--ui-icon-sm);
+  height: var(--ui-icon-sm);
+}
+.cy-composer__actions .chat-composer-stop-glyph {
+  width: var(--ui-icon-xs);
+  height: var(--ui-icon-xs);
+  fill: currentColor;
+  stroke-width: 1.5;
 }
 .cy-composer__icon-button,
 .cy-composer__footer-button {
@@ -2866,7 +2934,8 @@ body[data-sidebar-resizing='true'] * {
 .cy-composer__icon-button {
   display: grid;
   width: var(--ui-control-sm);
-  height: var(--ui-composer-send-size);
+  height: var(--ui-control-sm);
+  flex: none;
   place-items: center;
   padding: 0;
 }
@@ -2876,27 +2945,8 @@ body[data-sidebar-resizing='true'] * {
   cursor: default;
 }
 .cy-composer__icon-button svg {
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.8;
-  stroke-linecap: round;
-  height: var(--ui-icon-lg);
-  width: var(--ui-icon-lg);
-}
-.cy-composer__prefix-actions {
-  display: flex;
-  align-items: center;
-  gap: var(--ui-space-1);
-}
-.cy-composer__footer {
-  position: relative;
-  z-index: 0;
-  display: flex;
-  min-height: var(--ui-composer-footer-height);
-  align-items: center;
-  gap: var(--ui-gap-controls);
-  margin-top: calc(-1 * var(--ui-composer-overlap));
-  padding: var(--ui-composer-overlap) var(--ui-space-4) 0;
+  width: var(--ui-icon-sm);
+  height: var(--ui-icon-sm);
 }
 .cy-composer__footer-button {
   display: inline-flex;
@@ -2911,26 +2961,34 @@ body[data-sidebar-resizing='true'] * {
 .cy-composer__footer-button:not(:disabled):hover {
   color: var(--primary-ink);
 }
-.cy-composer__footer-button--placeholder small {
-  padding: var(--ui-space-0-5) var(--ui-space-1);
-  border-radius: var(--ui-radius-sm);
-  background: var(--surface-hover);
-  color: var(--subtle-foreground);
-  font: var(--ui-weight-semibold) var(--ui-text-xs)/var(--ui-leading-none) var(--font-ui);
-  letter-spacing: var(--ui-tracking-badge);
+.chat-composer-tools .chat-composer-select-trigger,
+.chat-composer-controls .chat-composer-select-trigger {
+  gap: var(--ui-space-1);
+  padding-inline: var(--ui-space-1-5);
+  border-radius: var(--ui-radius-md);
+  font-weight: var(--ui-weight-normal);
 }
-.cy-composer__footer svg {
-  height: var(--ui-icon-md);
-  flex: none;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.7;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  width: var(--ui-icon-md);
+.chat-composer-tools .chat-composer-select {
+  color: var(--muted-foreground);
 }
-.cy-composer__footer-spacer {
-  flex: 1;
+.cy-composer-shell
+  :is(
+    .chat-workspace-button,
+    .chat-composer-model-trigger,
+    .chat-composer-select-trigger
+  ):enabled:is(:hover, [data-state='open']) {
+  background: color-mix(in oklab, var(--foreground) 8%, transparent);
+}
+.cy-composer-shell
+  :is(
+    .chat-workspace-button,
+    .chat-composer-model-trigger,
+    .chat-composer-select-trigger,
+    .composer-add-trigger,
+    .cy-composer__actions button
+  ):focus-visible {
+  outline: 2px solid var(--primary-ink);
+  outline-offset: 2px;
 }
 .cy-composer__context-usage {
   display: grid;
@@ -3237,72 +3295,19 @@ body[data-sidebar-resizing='true'] * {
   font-size: var(--ui-text-caption);
   line-height: var(--ui-leading-control);
 }
-.cy-composer__footer:has(.chat-composer-model-error) {
-  flex-wrap: wrap;
-}
-
-@container chat-composer (max-width: 640px) {
-  .cy-composer__footer {
-    gap: var(--ui-space-1);
-    padding-inline: var(--ui-space-2);
+@container chat-composer (max-width: 430px) {
+  .cy-composer .ant-sender-content,
+  .cy-composer .ant-sender-footer {
+    padding-inline: var(--ui-space-2-5);
   }
 
-  .chat-workspace-button {
-    width: var(--ui-control-sm);
-    flex: 0 0 var(--ui-control-sm);
-    justify-content: center;
-    gap: 0;
-    padding-inline: 0;
+  .chat-composer-controls .chat-composer-model-trigger-label {
+    max-width: 13ch;
   }
 
-  .chat-workspace-button .cy-composer__footer-button-label,
-  .chat-composer-model-trigger-label {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip: rect(0, 0, 0, 0);
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-
-  .chat-workspace-button > svg:last-child,
-  .chat-composer-model-trigger-chevron {
-    display: none;
-  }
-
-  .chat-composer-model-selector {
-    width: var(--ui-control-sm);
-    flex: 0 0 var(--ui-control-sm);
-    justify-content: center;
-  }
-
-  .chat-composer-model-trigger {
-    width: var(--ui-control-sm);
-    flex: 0 0 var(--ui-control-sm);
-    justify-content: center;
-    gap: 0;
-    padding-inline: 0;
-  }
-
-  .chat-composer-select,
-  .chat-composer-reasoning-select {
-    width: var(--ui-control-sm);
-    flex: 0 0 var(--ui-control-sm);
-    justify-content: center;
-  }
-
-  .ui-select-trigger.chat-composer-select-trigger {
-    width: var(--ui-control-sm);
-    flex: 0 0 var(--ui-control-sm);
-    justify-content: center;
-    gap: 0;
-    padding-inline: 0;
-    font-size: 0;
-  }
-
-  .chat-composer-select-trigger > :not(.ui-select-leading-icon) {
-    display: none;
+  .chat-composer-tools,
+  .chat-composer-controls {
+    gap: var(--ui-space-0-5);
   }
 }
 
@@ -3557,9 +3562,6 @@ body[data-sidebar-resizing='true'] * {
   .workspace-sidebar {
     font-size: var(--ui-text-base);
   }
-  .cy-composer__footer-button--placeholder small {
-    display: none;
-  }
 }
 
 @media (max-width: 560px) {
@@ -3568,13 +3570,6 @@ body[data-sidebar-resizing='true'] * {
   }
   .chat-composer-area[data-centered='true'] {
     padding-inline: var(--ui-space-3);
-  }
-  .cy-composer__footer {
-    gap: var(--ui-space-1);
-    padding-inline: var(--ui-space-2);
-  }
-  .cy-composer__footer .cy-composer__thinking {
-    display: none;
   }
 }
 

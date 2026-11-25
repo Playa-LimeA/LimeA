@@ -1,19 +1,20 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { mkdtemp, mkdir, rm } from 'node:fs/promises';
+import { mkdtemp, mkdir, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createRequire } from 'node:module';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
 import type { AddressInfo } from 'node:net';
+import { DatabaseSync } from 'node:sqlite';
 import { _electron as electron, type ElectronApplication } from 'playwright';
 import type { DesktopApi } from '../src/shared/contracts/app.ts';
 import { protocolStream } from './fixtures/model-protocol-stream.ts';
 declare const window: Window & { limea: DesktopApi };
 
 test(
-  '运行中消息进入队列，引导插入同一轮过程区，停止后暂停并显式继续',
+  '输入框组字不误发，运行中入队和引导，编辑队首阻止派发，停止保留草稿并显式继续',
   { timeout: 120000 },
   async () => {
     const directory = await mkdtemp(join(tmpdir(), 'limea-message-queue-'));
@@ -26,7 +27,7 @@ test(
       gates.push(value);
       return value;
     };
-    let first = gate();
+    const first = gate();
     const server = createServer(async (request, response) => {
       let body = '';
       for await (const chunk of request) body += chunk;
@@ -53,11 +54,13 @@ test(
               ? '看似最终的回复'
               : last.includes('之后再做')
                 ? '继续后的回复'
-                : last.includes('排队一')
-                  ? '第二轮完成'
-                  : last.includes('顺便检查')
-                    ? '已按调整完成'
-                    : '好的',
+                : last.includes('排队二')
+                  ? '第三轮完成'
+                  : last.includes('排队一')
+                    ? '第二轮完成'
+                    : last.includes('顺便检查')
+                      ? '已按调整完成'
+                      : '好的',
           ],
         }),
       );
@@ -91,7 +94,10 @@ test(
         for (let i = 0; i < 200 && !check(); i++) await new Promise((r) => setTimeout(r, 100));
         assert.ok(check());
       };
-      await page.locator('.cy-composer textarea').waitFor();
+      const composer = page.getByPlaceholder(
+        /配置模型后即可开始对话|向 LimeA 提问|模型运行中，消息会排队/,
+      );
+      await composer.waitFor();
       await waitFor(async () => {
         try {
           return (await window.limea.listModelServices()).length > 0;
@@ -119,52 +125,125 @@ test(
         `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1`,
       );
       await page.reload();
-      const composer = page.locator('.cy-composer textarea');
       await composer.waitFor();
       await app.evaluate(({ dialog }, root) => {
         dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [root] });
       }, root);
       await page.getByRole('button', { name: /^选择目录:/ }).click();
       await page.getByRole('menuitem', { name: '添加', exact: true }).click();
+      const permission = page.getByRole('combobox', { name: /^权限:/ });
+      await permission.click();
+      await page.getByRole('option', { name: /^请求审批/ }).click();
 
       await composer.fill('第一条');
+      await composer.press('Shift+Enter');
+      await page.keyboard.insertText('下一行');
+      const firstDraft = '第一条\n下一行';
+      assert.equal(await composer.inputValue(), firstDraft);
+      const send = page.getByRole('button', { name: '发送', exact: true });
+      assert.equal(await send.isEnabled(), true);
+      await composer.dispatchEvent('compositionstart');
+      // 即使这一按键没有原生 isComposing 标记，仍在组字的编辑器也不能发送。
+      await composer.dispatchEvent('keydown', { key: 'Enter', code: 'Enter' });
+      assert.deepEqual(
+        await page.evaluate(() => window.limea.listSessions().then((r) => r.items)),
+        [],
+      );
+      assert.equal(await composer.inputValue(), firstDraft);
+      assert.equal(received.length, 0);
+      assert.equal(await send.isEnabled(), true, '组字回车没有进入发送状态');
+      await composer.dispatchEvent('compositionend');
       await composer.press('Enter');
       await until(() => received.length === 1);
+      const session = await page.evaluate(async () => (await window.limea.listSessions()).items[0]);
+      assert.ok(session?.workspaceRoot);
+      assert.equal(await realpath(session.workspaceRoot), await realpath(root));
+      assert.equal(session.permissionMode, 'request');
+      const { sessionId } = session;
       // 运行中发送进入队列：持久入队成功才清空草稿，不影响当前运行。
       await composer.fill('排队一');
       await composer.press('Enter');
-      const queue = page.locator('.cy-input-queue');
+      const queue = page.getByLabel('排队消息', { exact: true });
       await queue.getByText('排队一').waitFor();
+      const queueToggle = queue.getByRole('button', { name: /^排队消息/ });
+      await queueToggle.click();
+      assert.equal(await queueToggle.getAttribute('aria-expanded'), 'false');
+      assert.equal(await queue.getByRole('listitem').count(), 0);
+      await queueToggle.click();
+      await queue.getByRole('listitem').filter({ hasText: '排队一' }).waitFor();
       assert.equal(await composer.inputValue(), '');
       await composer.fill('顺便检查');
       await composer.press('Enter');
-      const steerItem = queue.locator('.cy-input-queue__item', { hasText: '顺便检查' });
+      const steerItem = queue.getByRole('listitem').filter({ hasText: '顺便检查' });
       await steerItem.waitFor();
       await steerItem.getByRole('button', { name: '引导' }).click();
       await steerItem.getByText('等待引导').waitFor();
+      await steerItem.getByRole('button', { name: '撤回引导', exact: true }).click();
+      await steerItem.getByText('排队', { exact: true }).waitFor();
+      await steerItem.getByRole('button', { name: '引导', exact: true }).click();
+      await steerItem.getByText('等待引导').waitFor();
       await page.screenshot({ path: 'artifacts/message-queue-panel.png' });
-      first.resolve();
 
-      // 引导被下一次请求纳入，同一轮继续；正常完成后队列逐条开启下一轮。
+      const userMessages = () =>
+        page.evaluate(
+          async (sessionId) =>
+            (await window.limea.listMessages({ sessionId, limit: 20 })).items
+              .filter((message) => message.role === 'user')
+              .map((message) => message.content),
+          sessionId,
+        );
+
+      await composer.fill('排队二');
+      await composer.press('Enter');
+      await queue.getByText('排队二', { exact: true }).waitFor();
+      await composer.fill('待删除的排队消息');
+      await composer.press('Enter');
+      const deletedItem = queue.getByRole('listitem').filter({ hasText: '待删除的排队消息' });
+      await deletedItem.getByRole('button', { name: '删除', exact: true }).click();
+      await deletedItem.waitFor({ state: 'hidden' });
+      await composer.fill('独立草稿');
+      const editHead = queue
+        .getByRole('listitem')
+        .filter({ hasText: '排队一' })
+        .getByRole('button', { name: '撤回修改', exact: true });
+      const queueEditor = queue.getByRole('textbox', { name: '修改排队消息', exact: true });
+      await editHead.click();
+      assert.equal(await queueEditor.inputValue(), '排队一');
+      await queueEditor.fill('取消后应丢弃');
+      await queue.getByRole('button', { name: '取消', exact: true }).click();
+      await queueEditor.waitFor({ state: 'hidden' });
+      await editHead.click();
+      assert.equal(await queueEditor.inputValue(), '排队一');
+      await queueEditor.fill('排队一（已修改）');
+      assert.equal(await composer.inputValue(), '独立草稿');
+
+      // 放行当前轮。引导仍进同一轮，编辑中的队首和后续普通消息留在队列里。
+      first.resolve();
       await until(() => received.some((body) => body.includes('顺便检查')));
-      await page.locator('.chat-assistant-content', { hasText: '第二轮完成' }).first().waitFor();
-      const sessionId = await page.evaluate(
-        async () => (await window.limea.listSessions()).items[0]!.sessionId,
-      );
+      await page.locator('.chat-assistant-content', { hasText: '已按调整完成' }).first().waitFor();
+      await waitFor(async (sessionId) => {
+        const { queue } = await window.limea.sessionInput({ action: 'snapshot', sessionId });
+        return (
+          queue.activeRunId === null &&
+          queue.items.map((item) => item.state).join(',') === 'editing,queued'
+        );
+      }, sessionId);
+      assert.deepEqual(await userMessages(), [firstDraft]);
+      assert.equal(await queueEditor.inputValue(), '排队一（已修改）');
+      await queue.getByRole('button', { name: '保存', exact: true }).click();
+      await page.getByText('第三轮完成', { exact: true }).first().waitFor();
       await waitFor(
         async (sessionId) =>
           (await window.limea.sessionInput({ action: 'snapshot', sessionId })).queue.items
             .length === 0,
         sessionId,
       );
-      const users = await page.evaluate(
-        async (sessionId) =>
-          (await window.limea.listMessages({ sessionId, limit: 20 })).items
-            .filter((m) => m.role === 'user')
-            .map((m) => m.content),
-        sessionId,
+      assert.deepEqual(
+        await userMessages(),
+        [firstDraft, '排队一（已修改）', '排队二'],
+        '引导不新增轮次，保存后按原顺序派发队列',
       );
-      assert.deepEqual(users, ['第一条', '排队一'], '引导不新增轮次');
+      assert.equal(await composer.inputValue(), '独立草稿');
       // 第一轮已完成：过程区收起，摘要注明收到的调整，最终回复留在折叠区外。
       const firstProcess = page.locator('.chat-process').first();
       assert.match(await firstProcess.innerText(), /收到 1 条调整/);
@@ -174,17 +253,43 @@ test(
       await page.screenshot({ path: 'artifacts/message-queue-steer.png' });
 
       // 停止是会话级：暂停队列并取消运行，显式继续后才派发。
-      gate();
+      const longTask = gate();
       await composer.fill('长任务');
       await composer.press('Enter');
       await until(() => received.some((body) => body.includes('长任务')));
+      const stoppedRunId = await page.evaluate(async (sessionId) => {
+        const { queue } = await window.limea.sessionInput({ action: 'snapshot', sessionId });
+        return queue.activeRunId;
+      }, sessionId);
+      assert.ok(stoppedRunId);
       await composer.fill('之后再做');
       await composer.press('Enter');
       await queue.getByText('之后再做').waitFor();
-      await page.locator('.cy-composer').getByRole('button', { name: '停止', exact: true }).click();
+      await composer.fill('停止时保留的草稿');
+      assert.equal(
+        await page.getByRole('button', { name: '加入队列', exact: true }).isEnabled(),
+        true,
+      );
+      await page.getByRole('button', { name: '停止', exact: true }).click();
+      assert.equal(await composer.inputValue(), '停止时保留的草稿');
       await queue.getByText('已停止，排队消息暂停发送').waitFor();
-      gates.at(-1)!.resolve();
-      await new Promise((r) => setTimeout(r, 500));
+      // 模型响应仍被测试夹具阻塞，暂停队列本身无法让本轮结束。
+      await waitFor(async (sessionId) => {
+        const { queue } = await window.limea.sessionInput({ action: 'snapshot', sessionId });
+        return queue.activeRunId === null && queue.paused && queue.pauseReason === 'stopped';
+      }, sessionId);
+      const database = new DatabaseSync(join(directory, 'profile/storage/limea.sqlite'), {
+        readOnly: true,
+      });
+      try {
+        assert.equal(
+          database.prepare('SELECT status FROM runs WHERE run_id = ?').get(stoppedRunId)?.status,
+          'cancelled',
+        );
+      } finally {
+        database.close();
+      }
+      longTask.resolve();
       assert.ok(!received.some((body) => body.includes('之后再做')), '暂停期间不派发');
       await page.screenshot({ path: 'artifacts/message-queue-paused.png' });
       await queue.getByRole('button', { name: '继续发送' }).click();
@@ -195,7 +300,7 @@ test(
             .length === 0,
         sessionId,
       );
-      first = gate();
+      assert.equal(await composer.inputValue(), '停止时保留的草稿');
     } finally {
       for (const value of gates) value.resolve();
       await app?.close();

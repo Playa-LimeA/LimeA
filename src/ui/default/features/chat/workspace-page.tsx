@@ -1163,6 +1163,9 @@ function WorkspaceContent({
         workspaceBound={chat.activeSession?.workspaceBoundAt != null}
         workspaceSelection={chat.workspaceChoice.selection}
         selectedWorkspace={chat.workspaceChoice.draft.workspace}
+        listWorkspaceBranches={
+          active && activeView === 'workspace' ? services.listBranches : undefined
+        }
         onRefreshWorkspaces={chat.workspaceChoice.refresh}
         onSelectWorkspace={async (id) => {
           try {

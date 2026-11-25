@@ -134,21 +134,20 @@ test('输入框焦点与消息流阅读意图的桌面回归', { timeout: 60_000
     const input = page.locator('.cy-composer textarea');
     await mkdir(resolve('artifacts'), { recursive: true });
 
-    await t.test('保留上下分层，输入区聚焦不变色或改变投影和尺寸', async () => {
+    await t.test('编辑器和工具栏共用边框，键盘焦点可见且外框尺寸稳定', async () => {
       const shell = page.locator('.cy-composer-shell');
+      const box = shell.locator('.chat-composer-box');
       const sender = page.locator('.cy-composer.ant-sender');
+      const toolbar = box.getByRole('group', { name: '输入工具栏', exact: true });
+      const permission = toolbar.getByRole('combobox', { name: /^权限:/ });
+      const send = await toolbar.getByRole('button', { name: '发送', exact: true }).boundingBox();
+      assert.ok(send && send.width === send.height, '发送按钮保持等宽高');
+      await input.evaluate((element) => element.blur());
       const before = await shell.boundingBox();
-      const neutral = await sender.evaluate((element) => ({
-        border: getComputedStyle(element).borderColor,
-        shadow: getComputedStyle(element).boxShadow,
-      }));
+      assert.ok(before);
+      const neutralBorder = await box.evaluate((element) => getComputedStyle(element).borderColor);
       await input.click();
-      await shell.evaluate((element) =>
-        Promise.all(
-          element.getAnimations({ subtree: true }).map((animation) => animation.finished),
-        ),
-      );
-      const focus = await sender.evaluate((element) => {
+      const focus = await box.evaluate((element) => {
         const style = getComputedStyle(element);
         return {
           color: style.borderColor,
@@ -156,31 +155,26 @@ test('输入框焦点与消息流阅读意图的桌面回归', { timeout: 60_000
           shadow: style.boxShadow,
         };
       });
-      assert.equal(focus.color, neutral.border, '聚焦保持中性描边');
+      assert.notEqual(focus.color, neutralBorder, '聚焦时共用外框提供反馈');
       assert.equal(focus.width, '1px');
-      assert.notEqual(focus.shadow, 'none', '保留输入区与工具栏之间的分层投影');
-      assert.equal(focus.shadow, neutral.shadow, '聚焦不叠加外扩光晕');
-      assert.equal(
-        await shell.evaluate((element) => getComputedStyle(element, '::after').content),
-        'none',
+      assert.equal(focus.shadow, 'none');
+      assert.deepEqual(
+        await sender.evaluate((element) => {
+          const style = getComputedStyle(element);
+          return [style.borderWidth, style.boxShadow];
+        }),
+        ['0px', 'none'],
       );
       assert.deepEqual(await shell.boundingBox(), before);
-      await shell.screenshot({ path: resolve('artifacts/composer-no-focus-highlight.png') });
-      const permission = page.locator(
-        '.chat-composer-select[data-permission-mode] [role="combobox"]',
-      );
-      await permission.hover();
-      await permission.focus();
-      await shell.evaluate((element) =>
-        Promise.all(
-          element.getAnimations({ subtree: true }).map((animation) => animation.finished),
-        ),
-      );
-      assert.equal(await sender.evaluate((element) => element.matches(':focus-within')), false);
+      await page.keyboard.press('Tab');
+      await page.keyboard.press('Tab');
+      assert.equal(await permission.evaluate((element) => element.matches(':focus-visible')), true);
       assert.equal(
-        await sender.evaluate((element) => getComputedStyle(element).borderColor),
-        neutral.border,
+        await permission.evaluate((element) => getComputedStyle(element).outlineStyle),
+        'solid',
       );
+      assert.deepEqual(await shell.boundingBox(), before);
+      await shell.screenshot({ path: resolve('artifacts/composer-toolbar-focus.png') });
     });
 
     await input.fill('生成持续输出以检查阅读位置');

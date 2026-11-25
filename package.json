@@ -54,6 +54,7 @@
     "test:branches": "node --test src/infrastructure/database/conversation-branches.test.ts",
     "test:conversation-commands": "node --test src/infrastructure/database/conversation-commands.test.ts src/application/conversations/conversation-command-service.test.ts src/ui/default/features/chat/composer-commands.test.ts",
     "test:conversation-commands:electron": "pnpm build && node --test --test-concurrency=1 tests/conversation-commands-electron.test.ts tests/conversation-command-composer-electron.test.ts",
+    "test:composer:electron": "pnpm build && node --test --test-concurrency=1 tests/annotation-label-electron.test.ts tests/attachments-electron.test.ts tests/command-lifecycle-electron.test.ts tests/context-compaction-electron.test.ts tests/conversation-command-composer-electron.test.ts tests/conversation-commands-electron.test.ts tests/harness-electron.test.ts tests/knowledge-input-context-electron.test.ts tests/message-queue-electron.test.ts tests/plugin-tool-presentation-electron.test.ts tests/skill-composer-electron.test.ts",
     "test:side-chats": "node --test src/infrastructure/database/side-chats.test.ts src/application/conversations/side-chat.test.ts src/backend/models/side-chat-driver.test.ts",
     "test:side-chats:electron": "pnpm build && node --test --test-concurrency=1 tests/side-chat-electron.test.ts",
     "test:branches:electron": "pnpm build && node --test --test-concurrency=1 tests/conversation-branch-electron.test.ts",

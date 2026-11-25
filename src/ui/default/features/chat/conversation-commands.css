@@ -246,20 +246,6 @@
 .conversation-command-chip-remove:focus-visible .conversation-command-chip-close {
   opacity: 1;
 }
-.conversation-command-send {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: var(--ui-control-md);
-  height: var(--ui-control-md);
-  border-radius: 50%;
-  border: 0;
-  background: var(--primary);
-  color: var(--primary-foreground);
-}
-.conversation-command-send:disabled {
-  opacity: 0.4;
-}
 .conversation-command-result {
   display: flex;
   align-items: center;

@@ -7,7 +7,7 @@
   min-width: 0;
 }
 .cy-composer .ant-sender-input-slot {
-  min-height: max(var(--ui-composer-input-height), 3lh);
+  min-height: max(var(--ui-composer-input-height), 2lh);
   max-height: 7lh;
   overflow-y: auto;
   overflow-wrap: anywhere;

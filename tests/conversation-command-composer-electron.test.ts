@@ -120,8 +120,8 @@ test(
       const root = () => page.locator('.workspace-root:visible');
       const composer = () => root().locator('.cy-composer');
       const input = () => composer().locator('textarea, [contenteditable="true"]').first();
-      const command = (name: string) =>
-        page.locator('.conversation-command-option').filter({ hasText: name });
+      const slashMenu = page.getByRole('listbox', { name: '命令、技能与插件', exact: true });
+      const command = (name: string) => slashMenu.getByRole('option').filter({ hasText: name });
       const selectSource = async (id = 'composer-source') => {
         await root().locator(`[data-session-id="${id}"]`).click();
         await root().locator(`[data-session-id="${id}"][data-selected="true"]`).waitFor();
@@ -131,7 +131,7 @@ test(
         await input().focus();
         await page.keyboard.press('End');
         await input().pressSequentially('/');
-        await page.locator('.conversation-command-menu').waitFor();
+        await slashMenu.waitFor();
         assert.equal(await input().evaluate((element) => element === document.activeElement), true);
       };
       const choose = async (name: string) => {
@@ -140,22 +140,20 @@ test(
       };
       await selectSource();
       assert.equal(await root().getByRole('button', { name: '命令', exact: true }).count(), 0);
-      const add = composer().getByRole('button', { name: '添加到输入框' });
+      const add = root().getByRole('button', { name: '添加到输入框', exact: true });
       const addMenu = page.getByRole('menu', { name: '添加到输入框' });
       await openCommands();
       await add.click();
       await addMenu.waitFor();
-      assert.equal(await page.locator('.conversation-command-menu').count(), 0);
+      await slashMenu.waitFor({ state: 'hidden' });
       assert.deepEqual(await addMenu.getByRole('menuitem').allTextContents(), [
         '上传附件',
         '命令',
         '技能',
         '插件',
       ]);
-      assert.equal(
-        await addMenu.getByRole('menuitem', { name: '上传附件' }).getAttribute('aria-disabled'),
-        'true',
-      );
+      const upload = addMenu.getByRole('menuitem', { name: '上传附件', exact: true });
+      assert.equal(await upload.isEnabled(), true);
       assert.equal(await addMenu.getByRole('separator').count(), 1);
       await mkdir(resolve('artifacts/composer-add-menu'), { recursive: true });
       await addMenu.screenshot({ path: resolve('artifacts/composer-add-menu/main.png') });
@@ -163,8 +161,23 @@ test(
       await addMenu.waitFor({ state: 'hidden' });
       assert.equal(await input().inputValue(), '/');
       await input().fill('');
+      await openCommands();
+      await page.keyboard.press('Tab');
+      await waitUntil(() => add.evaluate((element) => element === document.activeElement));
+      await page.keyboard.press('Tab');
+      const permission = root().getByRole('combobox', { name: /^权限:/ });
+      await waitUntil(() => permission.evaluate((element) => element === document.activeElement));
+      await slashMenu.waitFor({ state: 'hidden' });
+      await page.keyboard.press('Enter');
+      await page.getByRole('option', { name: /^请求审批/ }).waitFor();
+      await page.keyboard.press('Escape');
+      assert.equal(await input().inputValue(), '/');
+      assert.equal(await composer().locator('.conversation-command-chip').count(), 0);
+      await input().fill('');
       // No configured model: a pure branch can still be selected, undone and submitted.
       await add.press('ArrowDown');
+      await waitUntil(() => upload.evaluate((element) => element === document.activeElement));
+      await page.keyboard.press('ArrowDown');
       const commandGroup = addMenu.getByRole('menuitem', { name: '命令', exact: true });
       await commandGroup.waitFor();
       await waitUntil(() => commandGroup.evaluate((element) => element === document.activeElement));
@@ -251,7 +264,7 @@ test(
         isComposing: true,
         bubbles: true,
       });
-      assert.equal(await page.locator('.conversation-command-menu').count(), 1);
+      assert.equal(await slashMenu.isVisible(), true);
       await input().dispatchEvent('compositionend');
       await page.keyboard.press('Enter');
       await composer().locator('.conversation-command-chip').waitFor();

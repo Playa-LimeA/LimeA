@@ -101,8 +101,8 @@ test(
       await app.evaluate(({ dialog }, path) => {
         dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] });
       }, poster);
-      await page.locator('.composer-add-trigger').click();
-      await page.getByRole('menuitem', { name: '上传附件' }).click();
+      await page.getByRole('button', { name: '添加到输入框', exact: true }).click();
+      await page.getByRole('menuitem', { name: '上传附件', exact: true }).click();
       await page
         .locator('.composer-attachment[data-status="ready"]', { hasText: 'poster.png' })
         .waitFor();
@@ -134,7 +134,7 @@ test(
       await failed.locator('.composer-attachment__remove').click();
 
       // 只带附件、不写正文也能发送。
-      await page.locator('.cy-composer button[aria-label="发送"]').click();
+      await page.getByRole('button', { name: '发送', exact: true }).click();
       await until(() => received.length === 1);
       assert.match(received[0]!, /data:image\//, '视觉模型收到图片像素');
       assert.match(received[0]!, /预算：三万八千元/);
@@ -179,7 +179,10 @@ test(
         .waitFor();
       await composer.fill('之后再看');
       await composer.press('Enter');
-      const item = page.locator('.cy-input-queue__item', { hasText: '之后再看' });
+      const item = page
+        .getByLabel('排队消息', { exact: true })
+        .getByRole('listitem')
+        .filter({ hasText: '之后再看' });
       await item.waitFor();
       await item.locator('.composer-attachment', { hasText: 'queued.txt' }).waitFor();
       assert.equal(await item.getByRole('button', { name: '引导' }).count(), 0);
