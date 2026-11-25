@@ -10,6 +10,11 @@ import type {
   SaveModelSettingsInput,
 } from '../../shared/contracts/chat';
 import { modelMetadataSchema, normalizeModelMetadata } from '../../shared/models/model-metadata.ts';
+import {
+  teamReplyModelSelectionSchema,
+  type TeamReplyModelSelection,
+} from '../../shared/contracts/team-direct.ts';
+import { teamMemberId } from '../../shared/contracts/team-messaging.ts';
 
 interface SecretStorage {
   isEncryptionAvailable(): boolean;
@@ -33,6 +38,7 @@ interface PersistedModelSettings {
   activeProfileId: string | null;
   activeOfferingId: string | null;
   profiles: PersistedProfile[];
+  teamReplyModels?: { characterId: string; selection: TeamReplyModelSelection }[];
 }
 
 const profileIdSchema = z.string().trim().min(1).max(128);
@@ -108,6 +114,13 @@ const storedSettingsSchema = z.union([
       activeProfileId: profileIdSchema.nullable(),
       activeOfferingId: offeringIdSchema.nullable(),
       profiles: z.array(storedProfileSchema),
+      teamReplyModels: z
+        .array(
+          z
+            .object({ characterId: teamMemberId, selection: teamReplyModelSelectionSchema })
+            .strict(),
+        )
+        .optional(),
     })
     .strict(),
 ]);
@@ -318,7 +331,15 @@ export function createModelSettingsStore(options: {
       ) {
         throw new Error('Invalid active model reference');
       }
-      return { version: 4, activeProfileId: record.activeProfileId, activeOfferingId, profiles };
+      return {
+        version: 4,
+        activeProfileId: record.activeProfileId,
+        activeOfferingId,
+        profiles,
+        ...(record.version === 4 && record.teamReplyModels
+          ? { teamReplyModels: record.teamReplyModels }
+          : {}),
+      };
     } catch {
       throw new ModelSettingsError(
         'model-settings-corrupt',
@@ -357,6 +378,31 @@ export function createModelSettingsStore(options: {
     async getView(): Promise<ModelSettingsView> {
       await pendingMutations;
       return toView(await read());
+    },
+    async getTeamReplyModel(characterId: string): Promise<TeamReplyModelSelection | null> {
+      await pendingMutations;
+      const value = await read();
+      return (
+        value?.teamReplyModels?.find((entry) => entry.characterId === characterId)?.selection ??
+        null
+      );
+    },
+    setTeamReplyModel(
+      characterId: string,
+      selection: TeamReplyModelSelection | null,
+      validate: (view: ModelSettingsView, selected: TeamReplyModelSelection) => Promise<void>,
+    ): Promise<TeamReplyModelSelection | null> {
+      return mutate(async () => {
+        const value = await read();
+        if (selection) await validate(toView(value), selection);
+        if (!value) return null;
+        const teamReplyModels = (value.teamReplyModels ?? []).filter(
+          (entry) => entry.characterId !== characterId,
+        );
+        if (selection) teamReplyModels.push({ characterId, selection });
+        await write({ ...value, teamReplyModels });
+        return selection;
+      });
     },
     async getConnection(selection?: { profileId: string; offeringId: string }) {
       await pendingMutations;
@@ -473,7 +519,7 @@ export function createModelSettingsStore(options: {
                 : defaultOfferingId
               : value.activeOfferingId;
         const persisted: PersistedModelSettings = {
-          version: 4,
+          ...value,
           activeProfileId,
           activeOfferingId,
           profiles: existing
@@ -524,7 +570,7 @@ export function createModelSettingsStore(options: {
           throw new ModelSettingsError('model-profile-not-found', '模型服务已不存在，请刷新设置');
         }
         const persisted: PersistedModelSettings = {
-          version: 4,
+          ...value,
           activeProfileId: value.activeProfileId === parsed.data ? null : value.activeProfileId,
           activeOfferingId: value.activeProfileId === parsed.data ? null : value.activeOfferingId,
           profiles: value.profiles.filter((profile) => profile.profileId !== parsed.data),

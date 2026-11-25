@@ -191,10 +191,13 @@ export function composeServices(options: {
     request: import('../../shared/contracts/plugin-management.ts').PluginDialogRequest,
   ) => Promise<import('../../shared/contracts/plugin-management.ts').PluginDialogResult>;
   /** 定时任务派发前解析模型连接；缺省按无连接退避（测试环境）。 */
-  resolveModelConnection?: (selection?: {
-    profileId: string;
-    offeringId: string;
-  }) => Promise<BackendModelContext | null>;
+  resolveModelConnection?: (
+    selection?: {
+      profileId: string;
+      offeringId: string;
+    },
+    teamCharacterId?: string,
+  ) => Promise<BackendModelContext | null>;
   skipSandboxSetup?: boolean;
   modelHttpDebug?: boolean;
 }) {
@@ -1207,8 +1210,8 @@ export function composeServices(options: {
     isInternalSession,
     startQueuedRun: chat.startQueuedRun,
     cancelRun: chat.cancelRun,
-    resolveModelConnection: async (selection) =>
-      (await options.resolveModelConnection?.(selection)) ?? null,
+    resolveModelConnection: async (selection, teamCharacterId) =>
+      (await options.resolveModelConnection?.(selection, teamCharacterId)) ?? null,
     changed: inputsChanged,
   }));
   async function resumeTeamNotices(reason: 'startup' | 'model-available') {

@@ -77,7 +77,6 @@ export function TeamWorkspace({
 }: TeamWorkspaceProps) {
   const { t } = useTranslation('shell');
   const { company, failed } = useTeamCompany();
-  const models = useTeamModelPicker(services, active && !!company, () => onOpenSettings('models'));
   const direct = useTeamDirectChats(services, active && !!company);
   const {
     members: people,
@@ -178,6 +177,14 @@ export function TeamWorkspace({
   const name = current?.name ?? assistantName;
   const group = current?.group ?? false;
   const characterId = current?.people[0]?.id ?? BLANK_CHARACTER_ID;
+  const models = useTeamModelPicker(
+    services,
+    active && !!company && !group && !awaitingAssistant,
+    characterId,
+    () => onOpenSettings('models'),
+  );
+  const [settingsTarget, setSettingsTarget] = useState<HTMLDivElement | null>(null);
+  const [badgeTab, setBadgeTab] = useState('activity');
   const showDetails = active && !awaitingAssistant && detailsConversation === id;
   const detailsLabel = t(group ? 'chat.team.departmentDetails' : 'chat.team.badgePanelLabel');
   const title = (
@@ -525,6 +532,7 @@ export function TeamWorkspace({
                         onOpenAutomation={onOpenAutomation}
                         onOpenWork={onOpenWork}
                         picker={models.picker}
+                        settingsTarget={showDetails ? settingsTarget : null}
                         summary={direct.summaries[characterId]}
                         members={
                           assistant
@@ -611,6 +619,9 @@ export function TeamWorkspace({
                           sessionId={direct.summaries[characterId]?.sessionId}
                           services={services}
                           onOpenAutomation={onOpenAutomation}
+                          settingsRef={setSettingsTarget}
+                          tab={badgeTab}
+                          onTabChange={setBadgeTab}
                         />
                       )}
                     </TeamDetailsPanel>

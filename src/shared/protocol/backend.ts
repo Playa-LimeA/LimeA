@@ -466,6 +466,7 @@ export type BackendEvent =
       type: 'model-connection-request';
       id: number;
       selection?: { profileId: string; offeringId: string };
+      teamCharacterId?: string;
     }
   | { type: 'file-event'; value: import('../contracts/files').FileEvent }
   | { type: 'speech-event'; value: import('../contracts/speech').SpeechEvent }

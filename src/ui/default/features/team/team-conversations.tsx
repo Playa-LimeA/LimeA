@@ -265,7 +265,6 @@ export function TeamChat({
   renderWorkTask,
   onOpenAutomation,
   characterUpgrade,
-  controls,
   older,
   name,
   assistant,
@@ -290,7 +289,6 @@ export function TeamChat({
   renderWorkTask?: (task: NonNullable<TeamMessage['workTask']>) => React.ReactNode;
   renderText?: (text: string) => React.ReactNode;
   characterUpgrade?: React.ReactNode;
-  controls?: React.ReactNode;
   older?: React.ReactNode;
   messages: TeamMessage[];
   draft: string;
@@ -424,7 +422,6 @@ export function TeamChat({
             <ArrowUp aria-hidden="true" />
           </button>
         </div>
-        {controls && <div className="team-compose-controls">{controls}</div>}
         {(feedback || group) && <small>{group ? t('chat.team.local') : feedback}</small>}
       </form>
     </>

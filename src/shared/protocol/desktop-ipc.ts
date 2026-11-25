@@ -164,6 +164,7 @@ export const DESKTOP_IPC = {
   teamSkillList: 'limea:team:skills:list',
   teamSkillRemove: 'limea:team:skills:remove',
   teamWorkTasks: 'limea:team:work-tasks',
+  teamReplyModel: 'limea:team:reply-model',
   teamWorkProjectGet: 'limea:team:get-work-project',
   teamWorkProjectSet: 'limea:team:set-work-project',
   teamLetters: 'limea:team:letters',

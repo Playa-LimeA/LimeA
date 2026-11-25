@@ -1626,7 +1626,6 @@ function WorkspaceContent({
                         services={services}
                         active={active && activeView === 'assistant'}
                         nickname={nickname}
-                        onModelSelected={updateModelSettings}
                         onModelSettings={() => {
                           setSettingsPage('models');
                           openSettings();

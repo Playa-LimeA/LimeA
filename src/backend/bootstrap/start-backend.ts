@@ -177,7 +177,7 @@ export function startBackend(modelFetch: typeof fetch): void {
         send({ type: 'plugin-dialog-request', id, request });
       }),
     // 定时任务派发前向主进程实时解析当前模型连接；超时按无连接处理走退避。
-    resolveModelConnection: (selection) =>
+    resolveModelConnection: (selection, teamCharacterId) =>
       new Promise<BackendModelContext | null>((resolve) => {
         const id = ++modelConnectionId;
         const timer = setTimeout(() => {
@@ -188,7 +188,12 @@ export function startBackend(modelFetch: typeof fetch): void {
           clearTimeout(timer);
           resolve(value);
         });
-        send({ type: 'model-connection-request', id, ...(selection ? { selection } : {}) });
+        send({
+          type: 'model-connection-request',
+          id,
+          ...(selection ? { selection } : {}),
+          ...(teamCharacterId ? { teamCharacterId } : {}),
+        });
       }),
     dataDirectory,
     appVersion:

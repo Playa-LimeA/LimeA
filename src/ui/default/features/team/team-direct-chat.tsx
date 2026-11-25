@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { ConversationCharacterUpgrade } from '../chat/conversation-character-upgrade';
 import type { TeamDirectSummary } from '../../../../shared/contracts/team-direct';
@@ -24,6 +25,7 @@ interface DirectChatProps {
   services: DesktopApi;
   active: boolean;
   picker: TeamModelPicker;
+  settingsTarget: HTMLElement | null;
   summary: TeamDirectSummary | undefined;
   characterId: string;
   name: string;
@@ -61,6 +63,7 @@ export function TeamDirectChat({
   services,
   active,
   picker,
+  settingsTarget,
   summary,
   characterId,
   name,
@@ -95,6 +98,7 @@ export function TeamDirectChat({
     workspaceId: string | undefined;
     projectRevision: number | undefined;
     permissionMode: PermissionMode | undefined;
+    modelKey: string;
     key: string;
   } | null>(null);
   const target = accepted?.sessionId ?? summary?.sessionId ?? null;
@@ -149,7 +153,8 @@ export function TeamDirectChat({
   const controlsBusy = picker.pending || choice?.saving || !workChoice || workChoice.saving;
   async function send() {
     const text = draft.trim();
-    if (!text || pending.current || busy || controlsBusy || historyFailed) return;
+    if (!text || pending.current || busy || controlsBusy || picker.isSaving() || historyFailed)
+      return;
     const workSelection = workProject.current(characterId);
     if (!workSelection || workSelection !== workChoice || workSelection.saving) return;
     if (!picker.settings.configured || !activeProfileId || !offeringId) {
@@ -163,17 +168,21 @@ export function TeamDirectChat({
     const workspaceId = workSelection.workspace?.workspaceId;
     const projectRevision = workSelection.workspace?.revision;
     const permissionMode = permission?.mode;
+    const chosenReasoning = showReasoning && reasoningLevel ? reasoningLevel : undefined;
+    const modelKey = JSON.stringify([activeProfileId, offeringId, chosenReasoning]);
     if (
       attempt.current?.text !== text ||
       attempt.current.workspaceId !== workspaceId ||
       attempt.current.projectRevision !== projectRevision ||
-      attempt.current.permissionMode !== permissionMode
+      attempt.current.permissionMode !== permissionMode ||
+      attempt.current.modelKey !== modelKey
     )
       attempt.current = {
         text,
         workspaceId,
         projectRevision,
         permissionMode,
+        modelKey,
         key: crypto.randomUUID(),
       };
     try {
@@ -182,7 +191,7 @@ export function TeamDirectChat({
         requestKey: attempt.current.key,
         content: text,
         modelSelection: { profileId: activeProfileId, offeringId },
-        ...(showReasoning && reasoningLevel ? { reasoningLevel } : {}),
+        ...(chosenReasoning ? { reasoningLevel: chosenReasoning } : {}),
         ...(workspaceId && {
           workDispatch: {
             workspaceId,
@@ -230,115 +239,135 @@ export function TeamDirectChat({
       (choice?.failed ? 'chat.errors.reasoningSaveFailed' : '') ||
       ((thread.error || interrupted) && !sending ? 'chat.team.replyFailed' : '');
   return (
-    <TeamChat
-      composerRef={composerRef}
-      onOpenAutomation={onOpenAutomation}
-      name={name}
-      assistant={assistant}
-      group={false}
-      messages={messages}
-      renderText={renderText}
-      renderAsk={(tool) => (
-        <TeamQuestion
-          key={tool.executionId}
-          tool={tool}
-          interactive={active && thread.running && !loading && !historyFailed}
-          services={services}
-        />
-      )}
-      renderLetter={(letter) => (
-        <TeamLetterRow
-          key={letter.executionId}
-          letter={letter}
-          characterId={characterId}
-          members={members}
-          onOpenMember={onOpenMember}
-        />
-      )}
-      renderWorkTask={(task) => (
-        <TeamWorkReceipt key={task.taskId} task={task} onOpenWork={onOpenWork} />
-      )}
-      replyIndicator={
-        waitingForText && <TeamReplyIndicator key={lastReply.runId} runId={lastReply.runId} />
-      }
-      draft={draft}
-      onDraft={onDraft}
-      onSend={() => void send()}
-      hasMembers={hasMembers}
-      {...(onPick ? { onPick } : {})}
-      busy={busy || controlsBusy || historyFailed}
-      characterUpgrade={
-        summary && (
-          <ConversationCharacterUpgrade
+    <>
+      <TeamChat
+        composerRef={composerRef}
+        onOpenAutomation={onOpenAutomation}
+        name={name}
+        assistant={assistant}
+        group={false}
+        messages={messages}
+        renderText={renderText}
+        renderAsk={(tool) => (
+          <TeamQuestion
+            key={tool.executionId}
+            tool={tool}
+            interactive={active && thread.running && !loading && !historyFailed}
             services={services}
-            sessionId={summary.sessionId}
-            revision={summary.characterRevision}
-            latestRevision={summary.latestCharacterRevision}
-            busy={busy}
-            onRefresh={refresh}
           />
-        )
-      }
-      controls={
-        <>
-          <ModelProfileSelector
-            vendors={picker.vendors}
-            settings={picker.settings}
-            disabled={busy || picker.pending}
-            onSelect={picker.select}
-            onOpenSettings={picker.openSettings}
+        )}
+        renderLetter={(letter) => (
+          <TeamLetterRow
+            key={letter.executionId}
+            letter={letter}
+            characterId={characterId}
+            members={members}
+            onOpenMember={onOpenMember}
           />
-          {control}
-          <TeamWorkControls
-            services={services}
-            active={active}
-            disabled={busy || controlsBusy || historyFailed}
-            workspace={workChoice?.workspace ?? null}
-            permissionMode={permission?.mode ?? null}
-            projectError={workChoice?.error ?? null}
-            onSelect={(workspaceId) => workProject.select(characterId, workspaceId)}
-            onPermissionChange={(mode) => {
-              if (workChoice?.workspace)
-                setPermissionOverride(mode ? { workspace: workChoice.workspace, mode } : null);
-            }}
-            onRetry={() => refreshWorkProject(characterId)}
-          />
-        </>
-      }
-      feedback={
-        error ? (
-          <span role="alert">
-            {t(error)}
-            {historyFailed && (
-              <button
-                type="button"
-                className="team-note-button"
-                onClick={() => {
-                  refresh();
-                  thread.retry();
-                  inbox.retry();
+        )}
+        renderWorkTask={(task) => (
+          <TeamWorkReceipt key={task.taskId} task={task} onOpenWork={onOpenWork} />
+        )}
+        replyIndicator={
+          waitingForText && <TeamReplyIndicator key={lastReply.runId} runId={lastReply.runId} />
+        }
+        draft={draft}
+        onDraft={onDraft}
+        onSend={() => void send()}
+        hasMembers={hasMembers}
+        {...(onPick ? { onPick } : {})}
+        busy={busy || controlsBusy || historyFailed}
+        characterUpgrade={
+          summary && (
+            <ConversationCharacterUpgrade
+              services={services}
+              sessionId={summary.sessionId}
+              revision={summary.characterRevision}
+              latestRevision={summary.latestCharacterRevision}
+              busy={busy}
+              onRefresh={refresh}
+            />
+          )
+        }
+        feedback={
+          error ? (
+            <span role="alert">
+              {t(error)}
+              {historyFailed && (
+                <button
+                  type="button"
+                  className="team-note-button"
+                  onClick={() => {
+                    refresh();
+                    thread.retry();
+                    inbox.retry();
+                  }}
+                >
+                  {t('chat.team.retry')}
+                </button>
+              )}
+            </span>
+          ) : loading ? (
+            <span role="status">{t('chat.team.loading')}</span>
+          ) : null
+        }
+        older={
+          thread.hasOlder && (
+            <button
+              type="button"
+              className="team-note-button"
+              disabled={thread.loadingOlder}
+              onClick={() => void thread.loadOlder()}
+            >
+              {t('chat.loadOlder')}
+            </button>
+          )
+        }
+      />
+      {active &&
+        settingsTarget &&
+        createPortal(
+          <div className="team-chat-settings">
+            <section className="team-settings-section" aria-label={t('chat.team.replySettings')}>
+              <h3>{t('chat.team.replySettings')}</h3>
+              <div className="team-settings-row">
+                <span>{t('chat.team.replyModel')}</span>
+                <ModelProfileSelector
+                  vendors={picker.vendors}
+                  settings={picker.settings}
+                  disabled={busy || picker.pending}
+                  onSelect={picker.select}
+                  onOpenSettings={picker.openSettings}
+                  followDefault={{ active: picker.followsDefault, select: picker.followDefault }}
+                />
+              </div>
+              {control && (
+                <div className="team-settings-row">
+                  <span>{t('chat.team.thinkingLabel')}</span>
+                  {control}
+                </div>
+              )}
+            </section>
+            <section className="team-settings-section" aria-label={t('chat.team.dispatchSettings')}>
+              <h3>{t('chat.team.dispatchSettings')}</h3>
+              <TeamWorkControls
+                services={services}
+                active={active}
+                disabled={busy || controlsBusy || historyFailed}
+                workspace={workChoice?.workspace ?? null}
+                permissionMode={permission?.mode ?? null}
+                projectError={workChoice?.error ?? null}
+                onSelect={(workspaceId) => workProject.select(characterId, workspaceId)}
+                onPermissionChange={(mode) => {
+                  if (workChoice?.workspace)
+                    setPermissionOverride(mode ? { workspace: workChoice.workspace, mode } : null);
                 }}
-              >
-                {t('chat.team.retry')}
-              </button>
-            )}
-          </span>
-        ) : loading ? (
-          <span role="status">{t('chat.team.loading')}</span>
-        ) : null
-      }
-      older={
-        thread.hasOlder && (
-          <button
-            type="button"
-            className="team-note-button"
-            disabled={thread.loadingOlder}
-            onClick={() => void thread.loadOlder()}
-          >
-            {t('chat.loadOlder')}
-          </button>
-        )
-      }
-    />
+                onRetry={() => refreshWorkProject(characterId)}
+              />
+            </section>
+          </div>,
+          settingsTarget,
+        )}
+    </>
   );
 }

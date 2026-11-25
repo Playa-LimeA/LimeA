@@ -20,7 +20,10 @@ import { registerPluginMarketIpc } from './plugin-market-ipc';
 import { registerFilesIpc } from './files-ipc';
 import { registerKnowledgeIpc } from './knowledge-ipc';
 import { registerMemoryIpc } from './memory-ipc';
-import { teamDirectSubmissionSchema } from '../../shared/contracts/team-direct';
+import {
+  teamDirectSubmissionSchema,
+  teamReplyModelRequestSchema,
+} from '../../shared/contracts/team-direct';
 import { teamRosterRequest, teamMemberId } from '../../shared/contracts/team-messaging';
 import { setTeamWorkProjectSchema } from '../../shared/contracts/team-work';
 import { teamSkillNameSchema } from '../../shared/contracts/team-skills';
@@ -91,6 +94,7 @@ import type {
   ChatSessionCursor,
   ChatModelOption,
   ModelServiceVendor,
+  ModelSettingsView,
   SaveModelSettingsInput,
   StartChatRunInput,
   StartChatRunResult,
@@ -1082,8 +1086,10 @@ export function registerDesktopIpc(
     try {
       const { modelSelection, ...input } = teamDirectSubmissionSchema.parse(submission);
       await backend.start();
+      const selection =
+        modelSelection ?? (await modelSettings.getTeamReplyModel(input.characterId));
       const [connection, profile] = await Promise.all([
-        modelSettings.getConnection(modelSelection),
+        modelSettings.getConnection(selection ?? undefined),
         userProfile.get(),
       ]);
       const value = await backend.request<StartChatRunResult>({
@@ -1166,6 +1172,31 @@ export function registerDesktopIpc(
     void backend.request({ type: 'team-model-available' }).catch(() => {});
     return result;
   }
+  function validateModelSelection(
+    latest: ModelSettingsView,
+    catalog: ModelServiceVendor[],
+    profileId: string,
+    offeringId?: string,
+  ) {
+    const profile = latest.profiles.find((candidate) => candidate.profileId === profileId.trim());
+    if (!profile) throw new Error('模型配置不存在');
+    const channel = catalog
+      .flatMap((vendor) => vendor.channels)
+      .find((candidate) => candidate.providerId === profile.providerId);
+    if (!canCallModelProfile(profile, channel, offeringId?.trim() ?? profile.defaultOfferingId))
+      throw new Error('模型已不可用或所选协议缺少接口地址');
+  }
+  ipcMain.handle(DESKTOP_IPC.teamReplyModel, (event, raw: unknown) => {
+    assertMainFrame(event);
+    const input = teamReplyModelRequestSchema.parse(raw);
+    if (input.op === 'get') return modelSettings.getTeamReplyModel(input.characterId);
+    return modelSettings
+      .setTeamReplyModel(input.characterId, input.selection, async (latest, selection) => {
+        const catalog = await listModelServices();
+        validateModelSelection(latest, catalog, selection.profileId, selection.offeringId);
+      })
+      .then(notifyTeamModelChange);
+  });
   ipcMain.handle(
     DESKTOP_IPC.chatSaveModelSettings,
     async (event, input: SaveModelSettingsInput) => {
@@ -1233,18 +1264,9 @@ export function registerDesktopIpc(
       assertMainFrame(event);
       const catalog = await listModelServices();
       return modelSettings
-        .selectProfile(profileId, offeringId, (latest) => {
-          const profile = latest.profiles.find(
-            (candidate) => candidate.profileId === profileId.trim(),
-          );
-          if (!profile) throw new Error('模型配置不存在');
-          const selectedOfferingId = offeringId?.trim() ?? profile.defaultOfferingId;
-          const channel = catalog
-            .flatMap((vendor) => vendor.channels)
-            .find((candidate) => candidate.providerId === profile.providerId);
-          if (!canCallModelProfile(profile, channel, selectedOfferingId))
-            throw new Error('模型已不可用或所选协议缺少接口地址');
-        })
+        .selectProfile(profileId, offeringId, (latest) =>
+          validateModelSelection(latest, catalog, profileId, offeringId),
+        )
         .then(notifyTeamModelChange);
     },
   );
@@ -1474,6 +1496,7 @@ export function registerDesktopIpc(
     ipcMain.removeHandler(DESKTOP_IPC.teamWorkProjectSet);
     ipcMain.removeHandler(DESKTOP_IPC.teamLetters);
     ipcMain.removeHandler(DESKTOP_IPC.teamDirectList);
+    ipcMain.removeHandler(DESKTOP_IPC.teamReplyModel);
     ipcMain.removeHandler(DESKTOP_IPC.teamDirectStart);
     ipcMain.removeHandler(DESKTOP_IPC.chatStartSideChatRun);
     ipcMain.removeHandler(DESKTOP_IPC.chatListMessages);

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { teamWorkSelectionSchema } from './team-work.ts';
+import { teamMemberId } from './team-messaging.ts';
 
 export const teamDirectPrefix = 'team-dm-';
 export const isTeamDirectSession = (sessionId: string) => sessionId.startsWith(teamDirectPrefix);
@@ -20,15 +21,25 @@ export const teamDirectInputSchema = z
   .strict();
 
 export type TeamDirectInput = z.infer<typeof teamDirectInputSchema>;
-// 主进程按输入框展示的档案解析连接，只把消息和已解析的连接转交后台。
-export const teamDirectSubmissionSchema = teamDirectInputSchema.extend({
-  modelSelection: z
+export const teamReplyModelSelectionSchema = z
+  .object({ profileId: z.string().min(1).max(128), offeringId: z.string().min(1).max(256) })
+  .strict();
+export type TeamReplyModelSelection = z.infer<typeof teamReplyModelSelectionSchema>;
+export const teamReplyModelRequestSchema = z.discriminatedUnion('op', [
+  z.object({ op: z.literal('get'), characterId: teamMemberId }).strict(),
+  z
     .object({
-      profileId: z.string().min(1).max(128),
-      offeringId: z.string().min(1).max(256),
+      op: z.literal('set'),
+      characterId: teamMemberId,
+      selection: teamReplyModelSelectionSchema.nullable(),
     })
-    .strict()
-    .optional(),
+    .strict(),
+]);
+export type TeamReplyModelRequest = z.infer<typeof teamReplyModelRequestSchema>;
+
+// 主进程按本次确认的档案解析连接，只把消息和已解析的连接转交后台。
+export const teamDirectSubmissionSchema = teamDirectInputSchema.extend({
+  modelSelection: teamReplyModelSelectionSchema.optional(),
 });
 export type TeamDirectSubmission = z.infer<typeof teamDirectSubmissionSchema>;
 

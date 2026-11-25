@@ -2,7 +2,11 @@ import { useRef, useState } from 'react';
 import { Check, ChevronDown, ChevronRight, PackagePlus } from 'lucide-react';
 import { DropdownMenu } from 'radix-ui';
 import { useTranslation } from 'react-i18next';
-import type { ModelServiceVendor, ModelSettingsView } from '../../../../shared/contracts/chat';
+import type {
+  ChatModelOption,
+  ModelServiceVendor,
+  ModelSettingsView,
+} from '../../../../shared/contracts/chat';
 import { canCallModelProfile } from '../../../../shared/models/model-endpoint';
 import { ModelVendorIcon } from '../../components/model-vendor-icon';
 import { ModelIcon } from '../../components/model-icon';
@@ -13,6 +17,7 @@ interface ModelProfileSelectorProps {
   disabled: boolean;
   onSelect: (profileId: string, offeringId?: string) => Promise<void>;
   onOpenSettings: () => void;
+  followDefault?: { active: boolean; select: () => Promise<void> };
 }
 
 /** 把档案与模型选择合并到一张菜单中；请求仍只使用所选档案保存的模型。 */
@@ -22,6 +27,7 @@ export function ModelProfileSelector({
   disabled,
   onSelect,
   onOpenSettings,
+  followDefault,
 }: ModelProfileSelectorProps) {
   const { t } = useTranslation('shell');
   const [isPending, setIsPending] = useState(false);
@@ -38,7 +44,18 @@ export function ModelProfileSelector({
   const selectedModelIds = new Set(active?.models.map((entry) => entry.offeringId));
   const activeModels =
     activeChannel?.models.filter((model) => selectedModelIds.has(model.offeringId)) ?? [];
-  const selected = activeModels.find((model) => model.offeringId === settings.offeringId);
+  const selected =
+    followDefault && !settings.configured
+      ? undefined
+      : activeModels.find((model) => model.offeringId === settings.offeringId);
+  const modelLabel =
+    selected?.modelName ??
+    (active || (followDefault && !followDefault.active)
+      ? t('chat.modelOfferingUnavailable')
+      : t('chat.selectModel'));
+  const label = followDefault?.active
+    ? t('chat.team.replyModelFollowing', { model: modelLabel })
+    : modelLabel;
   const isDisabled = disabled || isPending;
 
   const profiles = settings.profiles.map((profile) => {
@@ -51,19 +68,40 @@ export function ModelProfileSelector({
     return { profile, channel, vendor, models };
   });
 
-  const select = async (profileId: string, offeringId: string) => {
+  const select = async (apply: () => Promise<void>) => {
     if (isDisabled || pending.current) return;
     pending.current = true;
     setIsPending(true);
     setFailed(false);
     try {
-      await onSelect(profileId, offeringId);
+      await apply();
     } catch {
       setFailed(true);
     } finally {
       pending.current = false;
       setIsPending(false);
     }
+  };
+  const modelItem = ({ profile, channel }: (typeof profiles)[number], model: ChatModelOption) => {
+    const isSelected =
+      !followDefault?.active &&
+      settings.activeProfileId === profile.profileId &&
+      settings.offeringId === model.offeringId;
+    return (
+      <DropdownMenu.Item
+        className="chat-model-menu-item"
+        data-offering-id={model.offeringId}
+        data-selected={isSelected}
+        disabled={isDisabled || !canCallModelProfile(profile, channel, model.offeringId)}
+        key={model.offeringId}
+        onSelect={() => void select(() => onSelect(profile.profileId, model.offeringId))}
+        title={model.apiModelId}
+      >
+        <ModelIcon model={model} size="var(--ui-icon-lg)" />
+        <span className="chat-model-menu-item-label">{model.modelName}</span>
+        {isSelected && <Check aria-hidden="true" className="size-icon-sm" />}
+      </DropdownMenu.Item>
+    );
   };
 
   return (
@@ -72,7 +110,7 @@ export function ModelProfileSelector({
         <DropdownMenu.Root>
           <DropdownMenu.Trigger asChild>
             <button
-              aria-label={`${t('chat.selectModel')}: ${selected?.modelName ?? active?.name ?? t('chat.selectModel')}`}
+              aria-label={`${t('chat.selectModel')}: ${followDefault ? label : (selected?.modelName ?? active?.name ?? t('chat.selectModel'))}`}
               className="chat-composer-model-trigger"
               disabled={isDisabled}
               title={selected?.apiModelId ?? active?.name ?? t('chat.selectModel')}
@@ -85,13 +123,7 @@ export function ModelProfileSelector({
               ) : (
                 <PackagePlus aria-hidden="true" className="size-icon-md" />
               )}
-              <span className="chat-composer-model-trigger-label">
-                {selected
-                  ? selected.modelName
-                  : active
-                    ? t('chat.modelOfferingUnavailable')
-                    : t('chat.selectModel')}
-              </span>
+              <span className="chat-composer-model-trigger-label">{label}</span>
               <ChevronDown aria-hidden="true" className="chat-composer-model-trigger-chevron" />
             </button>
           </DropdownMenu.Trigger>
@@ -103,9 +135,34 @@ export function ModelProfileSelector({
               side="top"
               sideOffset={8}
             >
+              {followDefault && (
+                <DropdownMenu.Item
+                  className="chat-model-menu-action"
+                  disabled={isDisabled}
+                  onSelect={() => void select(followDefault.select)}
+                >
+                  <span>{t('chat.team.replyModelDefault')}</span>
+                  {followDefault.active && <Check aria-hidden="true" className="size-icon-sm" />}
+                </DropdownMenu.Item>
+              )}
               <div className="chat-model-menu-list">
-                {profiles.map(({ profile, channel, vendor, models }) => {
+                {profiles.map((entry) => {
+                  const { profile, channel, vendor, models } = entry;
                   const label = channel?.name ?? vendor?.name ?? profile.name;
+                  if (followDefault)
+                    return (
+                      models.length > 0 && (
+                        <DropdownMenu.Group
+                          key={profile.profileId}
+                          data-profile-id={profile.profileId}
+                        >
+                          <DropdownMenu.Label className="chat-model-menu-profile-name px-2 pt-2 pb-1">
+                            {profile.name === label ? label : `${label} · ${profile.name}`}
+                          </DropdownMenu.Label>
+                          {models.map((model) => modelItem(entry, model))}
+                        </DropdownMenu.Group>
+                      )
+                    );
                   const canOpen = models.some((model) =>
                     canCallModelProfile(profile, channel, model.offeringId),
                   );
@@ -141,33 +198,7 @@ export function ModelProfileSelector({
                           sideOffset={5}
                         >
                           <div className="chat-model-menu-list">
-                            {models.map((model) => {
-                              const isSelected =
-                                settings.activeProfileId === profile.profileId &&
-                                settings.offeringId === model.offeringId;
-                              return (
-                                <DropdownMenu.Item
-                                  className="chat-model-menu-item"
-                                  data-offering-id={model.offeringId}
-                                  data-selected={isSelected}
-                                  disabled={
-                                    isDisabled ||
-                                    !canCallModelProfile(profile, channel, model.offeringId)
-                                  }
-                                  key={model.offeringId}
-                                  onSelect={() => void select(profile.profileId, model.offeringId)}
-                                  title={model.apiModelId}
-                                >
-                                  <ModelIcon model={model} size="var(--ui-icon-lg)" />
-                                  <span className="chat-model-menu-item-label">
-                                    {model.modelName}
-                                  </span>
-                                  {isSelected && (
-                                    <Check aria-hidden="true" className="size-icon-sm" />
-                                  )}
-                                </DropdownMenu.Item>
-                              );
-                            })}
+                            {models.map((model) => modelItem(entry, model))}
                           </div>
                         </DropdownMenu.SubContent>
                       </DropdownMenu.Portal>

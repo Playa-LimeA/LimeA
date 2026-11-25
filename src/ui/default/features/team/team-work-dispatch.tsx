@@ -49,18 +49,21 @@ export function TeamWorkControls({
   }, [active, refresh]);
   return (
     <>
-      <WorkspaceSelector
-        selection={selection}
-        selected={workspace}
-        disabled={disabled}
-        onSelect={async (workspaceId) => {
-          if (workspace?.workspaceId !== workspaceId || projectError === 'save')
-            await onSelect(workspaceId);
-        }}
-        onRefresh={refresh}
-        projectsOnly
-        onClear={() => void onSelect(null)}
-      />
+      <div className="team-settings-row">
+        <span>{t('chat.team.dispatchProject')}</span>
+        <WorkspaceSelector
+          selection={selection}
+          selected={workspace}
+          disabled={disabled}
+          onSelect={async (workspaceId) => {
+            if (workspace?.workspaceId !== workspaceId || projectError === 'save')
+              await onSelect(workspaceId);
+          }}
+          onRefresh={refresh}
+          projectsOnly
+          onClear={() => void onSelect(null)}
+        />
+      </div>
       {failed && (
         <button className="cy-composer__footer-button" type="button" onClick={() => void refresh()}>
           {t('chat.team.retryWorkProjects')}
@@ -73,32 +76,35 @@ export function TeamWorkControls({
       )}
       {projectError === 'save' && <span role="status">{t('chat.team.workProjectSaveFailed')}</span>}
       {workspace && (
-        <div className="chat-composer-select" data-permission-mode={permissionMode ?? undefined}>
-          <Select<PermissionMode | 'default'>
-            aria-label={t('chat.team.workPermission')}
-            className="chat-composer-select-trigger"
-            contentClassName="chat-permission-select-content"
-            value={permissionMode ?? 'default'}
-            disabled={disabled}
-            icon={<ShieldCheck aria-hidden="true" className="size-icon-md" />}
-            options={[
-              {
-                value: 'default',
-                label: selection
-                  ? t('chat.team.defaultWorkPermissionWithMode', {
-                      mode: t(`chat.permission_${selection.defaultPermissionMode ?? 'auto'}`),
-                    })
-                  : t('chat.team.defaultWorkPermission'),
-              },
-              ...permissionModeSchema.options.map((mode) => ({
-                value: mode,
-                label: t(`chat.permission_${mode}`),
-                description: t(`chat.permissionHint_${mode}`),
-                ...(mode === 'full' ? { className: 'ui-select-item-full-access' } : {}),
-              })),
-            ]}
-            onValueChange={(mode) => onPermissionChange(mode === 'default' ? null : mode)}
-          />
+        <div className="team-settings-row">
+          <span>{t('chat.team.workPermission')}</span>
+          <div className="chat-composer-select" data-permission-mode={permissionMode ?? undefined}>
+            <Select<PermissionMode | 'default'>
+              aria-label={t('chat.team.workPermission')}
+              className="chat-composer-select-trigger"
+              contentClassName="chat-permission-select-content"
+              value={permissionMode ?? 'default'}
+              disabled={disabled}
+              icon={<ShieldCheck aria-hidden="true" className="size-icon-md" />}
+              options={[
+                {
+                  value: 'default',
+                  label: selection
+                    ? t('chat.team.defaultWorkPermissionWithMode', {
+                        mode: t(`chat.permission_${selection.defaultPermissionMode ?? 'auto'}`),
+                      })
+                    : t('chat.team.defaultWorkPermission'),
+                },
+                ...permissionModeSchema.options.map((mode) => ({
+                  value: mode,
+                  label: t(`chat.permission_${mode}`),
+                  description: t(`chat.permissionHint_${mode}`),
+                  ...(mode === 'full' ? { className: 'ui-select-item-full-access' } : {}),
+                })),
+              ]}
+              onValueChange={(mode) => onPermissionChange(mode === 'default' ? null : mode)}
+            />
+          </div>
         </div>
       )}
     </>

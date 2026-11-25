@@ -505,9 +505,9 @@ export function createChatService(
                   conversationMode,
                   variant,
                 ));
-              // 其后每个 step 开头现读连接与会话档位；解析失败或无变化时复用上一步 Driver。
+              // 角色私聊整轮沿用已经选定的连接；其他会话可在下一步切换。
               const resolved =
-                !internal?.agentTask && options.resolveStepModel
+                !internal?.agentTask && !internal?.teamDirect && options.resolveStepModel
                   ? await options.resolveStepModel(sessionId).catch(() => null)
                   : null;
               if (!resolved) return stepModel;

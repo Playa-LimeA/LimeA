@@ -84,17 +84,25 @@ async function configureDirectModels(page: Page, server: ReturnType<typeof creat
   );
 }
 
+async function openDirectSettings(page: Page) {
+  const root = page.locator('.workspace-root:visible');
+  const toolbar = root.locator('.team-chat-settings:visible');
+  if (!(await toolbar.isVisible())) {
+    const trigger = root.locator('.team-header button.team-title-pill:visible');
+    if ((await trigger.getAttribute('aria-expanded')) !== 'true') await trigger.click();
+    if (!(await root.locator('.team-assistant-settings-shell:visible').count()))
+      await root.getByRole('tab', { name: '会话设置', exact: true }).click();
+  }
+  await toolbar.waitFor();
+  return toolbar;
+}
+
 async function selectDirectModel(page: Page, selection: { profileId: string; offeringId: string }) {
-  await page.locator('.team-compose:visible .chat-composer-model-trigger').click();
+  await (await openDirectSettings(page)).locator('.chat-composer-model-trigger').click();
   await page
     .locator(
-      '.chat-model-menu-provider[data-profile-id="' +
-        selection.profileId +
-        '"]:not([data-disabled])',
+      `[data-profile-id="${selection.profileId}"] [data-offering-id="${selection.offeringId}"]`,
     )
-    .hover();
-  await page
-    .locator('.chat-model-menu-item[data-offering-id="' + selection.offeringId + '"]')
     .click();
 }
 
@@ -168,13 +176,14 @@ test(
     const workText = '执行这一次项目检查';
     const taskTitle = '项目权限检查';
     const result = '项目检查完成。';
-    const requests: { text: string; tools: string[] }[] = [];
+    const requests: { text: string; tools: string[]; model: string }[] = [];
     const server = createServer(async (request, response) => {
       let chunks = '';
       for await (const chunk of request) chunks += chunk;
       const body = JSON.parse(chunks) as {
         messages: { role: string; content: unknown }[];
         tools?: { function: { name: string } }[];
+        model: string;
       };
       const userIndex = body.messages.findLastIndex(
         ({ role, content }) =>
@@ -184,7 +193,11 @@ test(
             content.startsWith('{"type":"team-work-')),
       );
       const text = String(body.messages[userIndex]?.content ?? '');
-      requests.push({ text, tools: body.tools?.map(({ function: fn }) => fn.name) ?? [] });
+      requests.push({
+        text,
+        tools: body.tools?.map(({ function: fn }) => fn.name) ?? [],
+        model: body.model,
+      });
       const returningFromTool = body.messages
         .slice(userIndex + 1)
         .some(({ role }) => role === 'tool');
@@ -218,6 +231,7 @@ test(
           exact: true,
         });
       const chooseProject = async (project: string, current?: string) => {
+        await openDirectSettings(page);
         await workProject(current).click();
         await page.getByRole('menu').getByText(project, { exact: true }).click();
       };
@@ -233,7 +247,7 @@ test(
       const openMember = () => visible().getByRole('button', { name: member, exact: true }).click();
 
       await visible().getByRole('button', { name: '用户菜单' }).waitFor();
-      await configureLocalModel(page, server);
+      const models = await configureDirectModels(page, server);
       await page.evaluate(
         async (names) => {
           await window.limea.saveDefaultPermission('request');
@@ -271,6 +285,16 @@ test(
       await visible().getByText('公司资料已保存').waitFor();
       await visible().getByRole('button', { name: '返回 Team' }).click();
       await openAssistantInTeam();
+      await selectDirectModel(page, models.plain);
+      await (await openDirectSettings(page)).locator('button[title="gpt-4.1"]').waitFor();
+      assert.equal(
+        await visible().locator('.team-compose .chat-composer-model-trigger').count(),
+        0,
+      );
+      assert.equal(
+        (await page.evaluate(() => window.limea.getModelSettings())).offeringId,
+        models.reasoning.offeringId,
+      );
       await chooseProject(projects[0]);
       await workProject(projects[0]).waitFor();
       await chooseTemporaryPermission();
@@ -279,15 +303,19 @@ test(
       await visible()
         .getByRole('textbox', { name: '给' + assistant + '发消息' })
         .waitFor();
+      await (await openDirectSettings(page)).locator('button[title="gpt-4.1"]').waitFor();
       await workProject(projects[0]).waitFor();
       await workPermission().getByText('默认权限 · 请求审批', { exact: true }).waitFor();
 
       await mode('Team');
+      await openDirectSettings(page);
       await workPermission().getByText('自动审批', { exact: true }).waitFor();
       await openMember();
+      await (await openDirectSettings(page)).getByRole('button', { name: /跟随全局/ }).waitFor();
       await chooseProject(projects[1]);
       await workProject(projects[1]).waitFor();
       await openAssistantInTeam();
+      await openDirectSettings(page);
       await workProject(projects[0]).waitFor();
       assert.equal(requests.length, 0, '只选默认项目不发出模型请求');
       await app.close();
@@ -295,8 +323,10 @@ test(
       page = await app.firstWindow();
       await mode('Team');
       await openMember();
+      await openDirectSettings(page);
       await workProject(projects[1]).waitFor();
       await openAssistantInTeam();
+      await (await openDirectSettings(page)).locator('button[title="gpt-4.1"]').waitFor();
       await workProject(projects[0]).waitFor();
 
       const composer = visible().getByRole('textbox', { name: '给' + assistant + '发消息' });
@@ -336,6 +366,16 @@ test(
       });
       assert.equal(task?.workspaceId, projectIds[1]);
       assert.equal(task?.permissionMode, 'auto');
+      await t.waitFor(() => {
+        const roleRequests = requests.filter(({ text }) => text === dispatchText);
+        assert.ok(roleRequests.length >= 2);
+        assert.ok(roleRequests.every(({ model }) => model === 'gpt-4.1'));
+        assert.equal(requests.find(({ text }) => text === workText)?.model, 'deepseek-flash');
+        assert.equal(
+          requests.find(({ text }) => text.includes('team-work-result'))?.model,
+          'gpt-4.1',
+        );
+      });
       await workProject(projects[1]).waitFor();
       await permissions.getByText('默认权限 · 请求审批', { exact: true }).waitFor();
 
@@ -357,6 +397,7 @@ test(
         assert.ok(request);
         assert.ok(!request.tools.includes('TeamWorkDispatch'));
       });
+      await (await openDirectSettings(page)).locator('.chat-composer-model-trigger').waitFor();
 
       await mode('Work');
       await visible().getByRole('button', { name: '助理', exact: true }).click();
@@ -729,12 +770,14 @@ test('公司助理从已入职角色中选择，更换后私聊和草稿跟随�
     await composer.press('Enter');
     await root.getByRole('alert').filter({ hasText: '请先在模型设置中选用一个模型。' }).waitFor();
     assert.equal(await composer.inputValue(), '私聊消息');
-    const toolbar = root.locator('.team-compose-controls:visible');
+    const toolbar = root.locator('.team-chat-settings:visible');
     const effort = toolbar.getByRole('button', { name: /^推理强度:/ });
+    await openDirectSettings(page);
     await toolbar.locator('.chat-composer-model-trigger').click();
     await page.getByRole('menuitem', { name: '添加模型' }).click();
     const models = await configureDirectModels(page, server);
     await root.getByRole('button', { name: '返回 Team' }).click();
+    await openDirectSettings(page);
     await effort.filter({ hasText: '思考 high' }).click();
     const slider = page.getByRole('slider', { name: '推理强度' });
     await slider.press('End');
@@ -776,6 +819,9 @@ test('公司助理从已入职角色中选择，更换后私聊和草稿跟随�
     assert.deepEqual(calls[0]?.tools?.map((tool) => tool.function.name).sort(), [
       'Ask',
       'Automation',
+      'InstallSkill',
+      'ListTeamMembers',
+      'Skill',
       'TeamMessage',
       'TeamWorkStatus',
     ]);
@@ -864,6 +910,7 @@ test('公司助理从已入职角色中选择，更换后私聊和草稿跟随�
     const upgrade = root.getByRole('button', { name: '升级至修订 2' });
     await upgrade.click();
     await upgrade.waitFor({ state: 'hidden' });
+    await openDirectSettings(page);
     await effort.filter({ hasText: 'max' }).click();
     await slider.press('Home');
     await slider.press('Escape');
@@ -1003,7 +1050,7 @@ test('公司助理从已入职角色中选择，更换后私聊和草稿跟随�
     await restarted.getByRole('log').getByText('角色回信4', { exact: true }).waitFor();
     await restarted.getByRole('button', { name: '流萤', exact: true }).click();
     await restarted.getByRole('log').getByText('角色回信2', { exact: true }).waitFor();
-    await restarted.locator('.team-compose-controls button[title="gpt-4.1"]').waitFor();
+    await (await openDirectSettings(reopened)).locator('button[title="deepseek-flash"]').waitFor();
     await selectDirectModel(reopened, models.reasoning);
     await restarted.getByRole('button', { name: /^推理强度: low$/ }).waitFor();
     // Work 项目列表暂时不可用时，助理仍按自己的模型目录显示当前选择。
@@ -1013,7 +1060,10 @@ test('公司助理从已入职角色中选择，更换后私聊和草稿跟随�
     await workAssistant.waitFor();
     await failNextRead(app, DESKTOP_IPC.teamDirectList);
     await workAssistant.click();
-    await restarted.locator('.team-compose-controls button[title="deepseek-flash"]').waitFor();
+    await (await openDirectSettings(reopened)).locator('button[title="gpt-4.1"]').waitFor();
+    await restarted.locator('.team-chat-settings .chat-composer-model-trigger').click();
+    await reopened.getByRole('menuitem', { name: '跟随全局', exact: true }).click();
+    await restarted.locator('.team-chat-settings button[title="deepseek-flash"]').waitFor();
     const retryHistory = restarted.getByRole('alert').getByRole('button');
     await retryHistory.waitFor();
     const assistantEffort = restarted.getByRole('button', { name: /^推理强度:/ });
@@ -1994,6 +2044,7 @@ test(
       await root.getByRole('button', { name: '创建公司' }).click();
       await page.getByRole('dialog').getByRole('button', { name: '稍后邀请' }).click();
       const composer = root.getByRole('textbox', { name: '给助理发消息' });
+      await openDirectSettings(page);
       await root.getByRole('button', { name: '选择工作项目' }).click();
       await page.getByText('项目甲', { exact: true }).click();
       await root.getByRole('button', { name: '选择工作项目: 项目甲', exact: true }).waitFor();

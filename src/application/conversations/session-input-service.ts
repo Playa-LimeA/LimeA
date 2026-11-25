@@ -44,6 +44,7 @@ export function createSessionInputService(options: {
   cancelRun: (runId: string) => Promise<void>;
   resolveModelConnection: (
     selection?: SessionInputModelSelection,
+    teamCharacterId?: string,
   ) => Promise<{ connection: ChatModelConnection; userProfile: UserProfile } | null>;
   changed?: (sessionId: string) => void;
   onError?: (error: unknown) => void;
@@ -84,8 +85,12 @@ export function createSessionInputService(options: {
     if (!candidate || closed) return false;
     const resolvingRevision = modelRevision;
     const context = await options
-      .resolveModelConnection(candidate.modelSelection ?? undefined)
+      .resolveModelConnection(
+        candidate.modelSelection ?? undefined,
+        candidate.teamRecipientId ?? undefined,
+      )
       .catch(() => null);
+    if (candidate.teamRecipientId && resolvingRevision !== modelRevision) return true;
     if (
       !context ||
       (candidate.modelSelection &&

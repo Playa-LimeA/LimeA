@@ -869,6 +869,35 @@ test('新持久格式拒绝清单或活动选择的悬空引用', async (t) => {
   assert.equal(inactive.profiles.length, 1);
 });
 
+test('角色固定模型跨重启和全局编辑保留，失效后仍可单独清除', async (t) => {
+  const { store, filePath, storage } = await fixture(t);
+  const global = await saveSingle(store, { offeringId: 'global/model', apiKey: 'global-key' });
+  const saved = await saveSingle(store, { offeringId: 'role/model', apiKey: 'role-key' });
+  const roleProfile = saved.profiles.find((profile) => profile.providerId === 'role')!;
+  const selection = { profileId: roleProfile.profileId, offeringId: 'role/model' };
+  assert.equal(await store.getTeamReplyModel('assistant'), null);
+  await store.setTeamReplyModel('assistant', selection, async (view, checked) => {
+    assert.equal(view.activeProfileId, global.activeProfileId);
+    assert.deepEqual(checked, selection);
+  });
+  await assert.rejects(
+    store.setTeamReplyModel('assistant', { ...selection, offeringId: 'role/missing' }, async () => {
+      throw new Error('模型不可用');
+    }),
+    /模型不可用/,
+  );
+  await saveSingle(store, { profileId: global.activeProfileId, offeringId: 'global/next' });
+  const reopened = createModelSettingsStore({ filePath, storage });
+  assert.deepEqual(await reopened.getTeamReplyModel('assistant'), selection);
+  assert.equal(await reopened.getTeamReplyModel('member'), null);
+  assert.equal((await reopened.getConnection()).offeringId, 'global/next');
+  await reopened.removeProfile(roleProfile.profileId);
+  assert.deepEqual(await reopened.getTeamReplyModel('assistant'), selection);
+  await assert.rejects(reopened.getConnection(selection), errorCode('model-not-configured'));
+  await reopened.setTeamReplyModel('assistant', null, async () => assert.fail('清除无需校验模型'));
+  assert.equal(await reopened.getTeamReplyModel('assistant'), null);
+});
+
 test('新增必须填写自己的密钥，空密钥只沿用同一个配置的密钥', async (t) => {
   const { store } = await fixture(t);
   const first = await saveSingle(store, { offeringId: 'first/model', apiKey: 'first-secret' });

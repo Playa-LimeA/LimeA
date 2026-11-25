@@ -344,6 +344,92 @@ button.team-title-pill[aria-expanded='true'] {
   background: var(--surface-raised);
   box-shadow: none;
 }
+.team-chat-settings {
+  display: grid;
+  gap: var(--ui-space-4);
+}
+.team-settings-section {
+  display: grid;
+  gap: var(--ui-space-2);
+  min-width: 0;
+}
+.team-settings-section + .team-settings-section {
+  border-top: 1px solid var(--border-subtle);
+  padding-top: var(--ui-space-3);
+}
+.team-settings-section h3,
+.team-assistant-settings-panel h2 {
+  margin: 0;
+  font-size: var(--ui-text-body);
+  font-weight: 600;
+}
+.team-settings-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--ui-space-2);
+  min-height: var(--ui-control-sm);
+}
+.team-settings-row > :not(span) {
+  min-width: 0;
+  max-width: 100%;
+}
+.team-settings-row .chat-workspace-button {
+  gap: var(--ui-space-1-5);
+  padding-inline: var(--ui-space-1-5);
+  border-radius: var(--ui-radius-sm);
+}
+.team-settings-row .chat-workspace-button > svg {
+  width: var(--ui-icon-md);
+  height: var(--ui-icon-md);
+  flex: none;
+}
+.team-settings-row .chat-workspace-button > svg:last-child {
+  width: var(--ui-icon-xs);
+  height: var(--ui-icon-xs);
+  color: var(--subtle-foreground);
+}
+.team-settings-row .chat-workspace-button:enabled:is(:hover, [data-state='open']) {
+  background: color-mix(in oklch, var(--surface) 72%, transparent);
+  color: var(--foreground);
+}
+.team-assistant-settings-shell {
+  height: 100%;
+  container-type: inline-size;
+}
+.team-assistant-settings-layout {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  height: 100%;
+}
+.team-assistant-settings-layout[data-settings-open='true'] {
+  grid-template-columns: minmax(0, 1fr) clamp(270px, 38%, 420px);
+}
+.team-assistant-settings-panel {
+  min-height: 0;
+  border-inline-start: 1px solid var(--border-subtle);
+}
+.team-assistant-settings-panel .team-badge-panel {
+  padding-top: 18px;
+}
+.team-assistant-settings-panel h2 {
+  margin-bottom: var(--ui-space-5);
+  padding-inline-end: var(--ui-control-sm);
+}
+@container (max-width: 660px) {
+  .team-assistant-settings-layout[data-settings-open='true'] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .team-assistant-settings-panel {
+    position: absolute;
+    z-index: 5;
+    inset-block: 0;
+    inset-inline-end: 0;
+    width: min(380px, 100%);
+  }
+}
 .team-department-heading {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -841,13 +927,6 @@ button.team-title-pill[aria-expanded='true'] {
   background: var(--surface);
   padding: 6px 7px 6px 14px;
   border-radius: 24px;
-}
-.team-compose-controls {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--ui-space-1);
-  margin-top: var(--ui-space-1);
 }
 .team-compose textarea {
   flex: 1;

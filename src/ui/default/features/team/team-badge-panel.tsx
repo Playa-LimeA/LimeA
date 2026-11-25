@@ -21,6 +21,9 @@ export function TeamBadgePanel({
   sessionId,
   onOpenAutomation,
   onSuggestReminder,
+  settingsRef,
+  tab,
+  onTabChange,
 }: {
   name: string;
   person: TeamPerson | undefined;
@@ -30,6 +33,9 @@ export function TeamBadgePanel({
   services: DesktopApi;
   onOpenAutomation: (id: string) => void;
   onSuggestReminder: () => void;
+  settingsRef: (element: HTMLDivElement | null) => void;
+  tab: string;
+  onTabChange: (tab: string) => void;
 }) {
   const { t } = useTranslation('shell');
   const { items, error, refresh } = useAutomations(services, true);
@@ -82,10 +88,11 @@ export function TeamBadgePanel({
         avatarSrc={person?.avatar ?? undefined}
         portraitFallback={person ? undefined : <SquareUserRound />}
       />
-      <Tabs defaultValue="activity" className="team-badge-tabs">
+      <Tabs value={tab} onValueChange={onTabChange} className="team-badge-tabs">
         <TabsList aria-label={t('chat.team.badgePanelLabel')}>
           <TabsTrigger value="activity">{t('chat.team.activityTab')}</TabsTrigger>
           <TabsTrigger value="library">{t('chat.team.libraryTab')}</TabsTrigger>
+          <TabsTrigger value="settings">{t('chat.team.chatSettings')}</TabsTrigger>
         </TabsList>
         <TabsContent value="activity">
           <section className="team-follow-ups" aria-labelledby="team-follow-ups-heading">
@@ -160,6 +167,9 @@ export function TeamBadgePanel({
         </TabsContent>
         <TabsContent value="library">
           <TeamSkillLibrary services={services} characterId={characterId} sessionId={sessionId} />
+        </TabsContent>
+        <TabsContent value="settings">
+          <div ref={settingsRef} />
         </TabsContent>
       </Tabs>
     </>

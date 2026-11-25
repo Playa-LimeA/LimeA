@@ -5,11 +5,13 @@ import { useTranslation } from 'react-i18next';
 export const teamDetailsPanelId = 'team-conversation-details';
 
 export function TeamDetailsPanel({
+  id = teamDetailsPanelId,
   label,
   closeLabel,
   onClose,
   children,
 }: {
+  id?: string;
   label: string;
   closeLabel: string;
   onClose: () => void;
@@ -17,7 +19,7 @@ export function TeamDetailsPanel({
 }) {
   return (
     <aside
-      id={teamDetailsPanelId}
+      id={id}
       aria-label={label}
       className="team-badge-panel"
       onKeyDown={(event) => {
