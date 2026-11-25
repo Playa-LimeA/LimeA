@@ -633,3 +633,167 @@ describe('Google web client', () => {
     ).toMatchObject({ result: { refreshToken: 'original', accessToken: 'next' } });
   });
 });
+
+describe('Todoist client', () => {
+  it('exchanges authorization codes, verifies account identity, supports long-lived tokens, refreshes and revokes', async () => {
+    const reg = '/v1/registrations/todoist';
+    const delivery = randomSecret();
+    const input = {
+      protocolVersion: 1,
+      requestId: crypto.randomUUID(),
+      createdAt: Date.now(),
+      deliveryChallenge: await digest(delivery),
+      permissionSet: 'todoist-read-write',
+    };
+    expect(
+      (await post(reg + '/authorizations', { ...input, permissionSet: 'notion-read' })).status,
+    ).toBe(400);
+    const reply = await (
+      await post(reg + '/authorizations', input)
+    ).json<{ id: string; authorizationUrl: string; registrationId: string }>();
+    expect(reply.registrationId).toBe('todoist');
+    const url = new URL(reply.authorizationUrl);
+    const state = url.searchParams.get('state')!;
+    expect(url.origin).toBe('https://todoist.com');
+    expect(url.pathname).toBe('/oauth/authorize');
+    expect(url.searchParams.get('client_id')).toBe('test-todoist-client');
+    expect(url.searchParams.get('response_type')).toBe('code');
+    expect(url.searchParams.get('scope')).toBe('data:read_write,data:delete');
+    expect(url.searchParams.get('redirect_uri')).toBe(base + reg + '/callback');
+    expect((await result(reply.id, delivery)).status).toBe(403);
+
+    expectedRequests += 2;
+    network.use(
+      http.post(
+        'https://api.todoist.com/oauth/access_token',
+        async ({ request }) => {
+          actualRequests++;
+          const form = new URLSearchParams(await request.text());
+          expect(form.get('client_id')).toBe('test-todoist-client');
+          expect(form.get('client_secret')).toBe('test-todoist-secret');
+          expect(form.get('code')).toBe('todoist-code');
+          expect(form.get('redirect_uri')).toBe(base + reg + '/callback');
+          return HttpResponse.json({
+            token_type: 'Bearer',
+            access_token: 'todoist-long-access',
+            expires_in: 315360000,
+            scope: 'data:read_write,data:delete',
+          });
+        },
+        { once: true },
+      ),
+      http.get(
+        'https://api.todoist.com/api/v1/user',
+        ({ request }) => {
+          actualRequests++;
+          expect(request.headers.get('Authorization')).toBe('Bearer todoist-long-access');
+          return HttpResponse.json({
+            id: 4242,
+            email: 'todo@example.com',
+            full_name: 'Todo Tester',
+          });
+        },
+        { once: true },
+      ),
+    );
+    const cb = await exports.default.fetch(
+      `${base}${reg}/callback?${new URLSearchParams({ state, code: 'todoist-code' })}`,
+      { headers: headers() },
+    );
+    expect(cb.status).toBe(200);
+    const path = `${reg}/authorizations/${reply.id}/result`;
+    expect(await (await post(path, { deliveryVerifier: delivery })).json()).toMatchObject({
+      registrationId: 'todoist',
+      status: 'ready',
+      result: {
+        requestedPermissionSet: 'todoist-read-write',
+        accessToken: 'todoist-long-access',
+        expiresAt: null,
+        expiryKnowledge: 'unknown',
+        identity: {
+          userId: '4242',
+          emailAddress: 'todo@example.com',
+          workspaceName: 'Todo Tester',
+        },
+      },
+    });
+
+    const refreshDelivery = randomSecret();
+    expectedRequests++;
+    network.use(
+      http.post(
+        'https://api.todoist.com/oauth/access_token',
+        async ({ request }) => {
+          actualRequests++;
+          const form = new URLSearchParams(await request.text());
+          expect(form.get('grant_type')).toBe('refresh_token');
+          expect(form.get('refresh_token')).toBe('todoist-refresh');
+          return HttpResponse.json({
+            access_token: 'todoist-next',
+            token_type: 'Bearer',
+            expires_in: 3600,
+          });
+        },
+        { once: true },
+      ),
+    );
+    const refreshed = await (
+      await post(reg + '/token-operations', {
+        protocolVersion: 1,
+        requestId: crypto.randomUUID(),
+        createdAt: Date.now(),
+        deliveryChallenge: await digest(refreshDelivery),
+        operation: 'refresh',
+        token: 'todoist-refresh',
+      })
+    ).json<{ id: string }>();
+    expect(
+      await (
+        await post(`${reg}/token-operations/${refreshed.id}/result`, {
+          deliveryVerifier: refreshDelivery,
+        })
+      ).json(),
+    ).toMatchObject({
+      result: {
+        accessToken: 'todoist-next',
+        refreshToken: 'todoist-refresh',
+        expiryKnowledge: 'known',
+      },
+    });
+
+    const revokeDelivery = randomSecret();
+    expectedRequests++;
+    network.use(
+      http.delete(
+        'https://api.todoist.com/api/v1/access_tokens',
+        async ({ request }) => {
+          actualRequests++;
+          expect(request.headers.get('Authorization')).toBe(
+            `Basic ${btoa('test-todoist-client:test-todoist-secret')}`,
+          );
+          const form = new URLSearchParams(await request.text());
+          expect(form.get('token')).toBe('todoist-long-access');
+          return new HttpResponse(null, { status: 204 });
+        },
+        { once: true },
+      ),
+    );
+    const revoked = await (
+      await post(reg + '/token-operations', {
+        protocolVersion: 1,
+        requestId: crypto.randomUUID(),
+        createdAt: Date.now(),
+        deliveryChallenge: await digest(revokeDelivery),
+        operation: 'revoke',
+        token: 'todoist-long-access',
+      })
+    ).json<{ id: string }>();
+    expect(
+      await (
+        await post(`${reg}/token-operations/${revoked.id}/result`, {
+          deliveryVerifier: revokeDelivery,
+        })
+      ).json(),
+    ).toMatchObject({ result: { revoked: true } });
+  });
+});

@@ -7,6 +7,8 @@ export const testBindings = {
   NOTION_CLIENT_SECRET: 'test-client-secret',
   GOOGLE_CLIENT_ID: 'test-google-client',
   GOOGLE_CLIENT_SECRET: 'test-google-secret',
+  TODOIST_CLIENT_ID: 'test-todoist-client',
+  TODOIST_CLIENT_SECRET: 'test-todoist-secret',
   DISPATCH_ENABLED: 'true',
   // Synthetic test keys. These values must never be used by a deployed service.
   RESULT_KEYRING: JSON.stringify({

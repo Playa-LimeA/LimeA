@@ -4,6 +4,7 @@ import { digest, equalHash, fingerprint, randomSecret, seal, unseal } from './cr
 import { json } from './http.ts';
 import { googleAuthorizationUrl, performGoogle } from './google.ts';
 import { authorizationUrl, performNotion } from './notion.ts';
+import { todoistAuthorizationUrl, performTodoist } from './todoist.ts';
 import {
   AUTH_TTL,
   RESULT_TTL,
@@ -138,7 +139,9 @@ export class OAuthTransaction extends DurableObject<Env> {
         config.RESULT_KEYRING,
         config.REGISTRATION_ID === 'google'
           ? await googleAuthorizationUrl(config, state)
-          : authorizationUrl(config, state),
+          : config.REGISTRATION_ID === 'todoist'
+            ? todoistAuthorizationUrl(config, state)
+            : authorizationUrl(config, state),
         context(record, 'authorization-url'),
       );
     } else {
@@ -209,7 +212,9 @@ export class OAuthTransaction extends DurableObject<Env> {
       result =
         config.REGISTRATION_ID === 'google'
           ? await performGoogle(config, record.kind, credential, state)
-          : await performNotion(config, record.kind, credential);
+          : config.REGISTRATION_ID === 'todoist'
+            ? await performTodoist(config, record.kind, credential)
+            : await performNotion(config, record.kind, credential);
     } catch (error) {
       const failure =
         error instanceof RelayError
@@ -263,6 +268,8 @@ export class OAuthTransaction extends DurableObject<Env> {
     }));
     try {
       if (config.REGISTRATION_ID === 'google') await performGoogle(config, 'revoke', accessToken);
+      else if (config.REGISTRATION_ID === 'todoist')
+        await performTodoist(config, 'revoke', accessToken);
       else await performNotion(config, 'revoke', accessToken);
       await this.change((record) => ({
         record: record && { ...record, cleanup: 'confirmed' },

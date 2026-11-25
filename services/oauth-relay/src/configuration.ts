@@ -16,7 +16,7 @@ const settingsSchema = z.object({
 export type Settings = z.infer<typeof settingsSchema> & {
   CLIENT_ID: string;
   CLIENT_SECRET: string;
-  permissionSet: 'gmail-modify' | 'notion-read';
+  permissionSet: 'gmail-modify' | 'notion-read' | 'todoist-read-write';
 };
 export function settings(env: unknown, registration?: string): Settings {
   const parsed = settingsSchema.safeParse(env);
@@ -37,11 +37,13 @@ export function settings(env: unknown, registration?: string): Settings {
     throw new RelayError('configuration_error', 503);
   }
   const id = registration ?? result.REGISTRATION_ID;
-  if (result.REGISTRATION_ID === 'google') throw new RelayError('configuration_error', 503);
-  if (id !== 'google' && id !== result.REGISTRATION_ID)
+  if (['google', 'todoist'].includes(result.REGISTRATION_ID))
+    throw new RelayError('configuration_error', 503);
+  if (!['google', 'todoist'].includes(id) && id !== result.REGISTRATION_ID)
     throw new RelayError('unknown_registration', 404);
   const google = id === 'google';
-  const prefix = google ? 'GOOGLE' : 'NOTION';
+  const todoist = id === 'todoist';
+  const prefix = google ? 'GOOGLE' : todoist ? 'TODOIST' : 'NOTION';
   const values = env as Record<string, unknown>;
   const client = z
     .string()
@@ -59,7 +61,7 @@ export function settings(env: unknown, registration?: string): Settings {
     REGISTRATION_ID: id,
     CLIENT_ID: client.data,
     CLIENT_SECRET: secret.data,
-    permissionSet: google ? 'gmail-modify' : 'notion-read',
+    permissionSet: google ? 'gmail-modify' : todoist ? 'todoist-read-write' : 'notion-read',
   };
 }
 export function requireDispatch(config: Settings) {
