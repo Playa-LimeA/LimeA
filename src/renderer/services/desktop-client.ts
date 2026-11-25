@@ -189,6 +189,8 @@ export function createDesktopClient(i18n: i18n): DesktopApi {
     teamRoster: (input) => bridge.teamRoster(input),
     listTeamLetters: (id) => bridge.listTeamLetters(id),
     listTeamDirectChats: () => bridge.listTeamDirectChats(),
+    listTeamSkills: (characterId) => bridge.listTeamSkills(characterId),
+    removeTeamSkill: (input) => bridge.removeTeamSkill(input),
     listTeamWorkTasks: (characterId) => bridge.listTeamWorkTasks(characterId),
     getTeamWorkProject: (characterId) => bridge.getTeamWorkProject(characterId),
     setTeamWorkProject: (input) => bridge.setTeamWorkProject(input),

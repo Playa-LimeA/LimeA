@@ -496,6 +496,10 @@ export function startBackend(modelFetch: typeof fetch): void {
         return services.teamMessaging.listTeamLetters(operation.characterId);
       case 'list-team-direct-chats':
         return services.chat.listTeamDirectChats();
+      case 'list-team-skills':
+        return services.teamSkills.list(operation.input);
+      case 'remove-team-skill':
+        return services.teamSkills.remove(operation.input);
       case 'list-team-work-tasks':
         return services.teamMessaging.listTeamWorkTasks(operation.characterId);
       case 'get-team-work-project':

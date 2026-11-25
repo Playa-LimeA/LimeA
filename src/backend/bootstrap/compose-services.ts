@@ -742,6 +742,10 @@ export function composeServices(options: {
     ...(diagnose ? { onDiagnostic: diagnose } : {}),
     emit: (event) => {
       stream.apply(event);
+      if (event.type === 'run-unconfirmed' && isTeamDirectSession(event.sessionId)) {
+        const { type, sessionId, runId, messageId, errorCode } = event;
+        options.onChatEvent({ type, sessionId, runId, messageId, errorCode });
+      }
       if (event.type === 'run-finished') {
         // 即使成员私聊没有打开，侧栏也需要从数据库更新最后一条回复。
         if (isTeamDirectSession(event.sessionId)) {
@@ -1237,6 +1241,7 @@ export function composeServices(options: {
       getTeamWorkProject: database.store.getTeamWorkProject,
       setTeamWorkProject: database.store.setTeamWorkProject,
     },
+    teamSkills,
     mcp: mcp.api,
     knowledge: knowledgeManagement,
     agents,

@@ -10,7 +10,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../components/ui/ta
 import { EmployeeBadge } from './employee-badge/EmployeeBadge';
 import type { TeamPerson } from './team-conversations';
 import type { CompanyProfile } from './team-company-store';
-import { TeamLibraryEmpty } from './team-details-panel';
+import { TeamSkillLibrary } from './team-skill-library';
 
 export function TeamBadgePanel({
   name,
@@ -18,6 +18,7 @@ export function TeamBadgePanel({
   company,
   services,
   characterId,
+  sessionId,
   onOpenAutomation,
   onSuggestReminder,
 }: {
@@ -25,6 +26,7 @@ export function TeamBadgePanel({
   person: TeamPerson | undefined;
   company: CompanyProfile;
   characterId: string;
+  sessionId: string | undefined;
   services: DesktopApi;
   onOpenAutomation: (id: string) => void;
   onSuggestReminder: () => void;
@@ -157,7 +159,7 @@ export function TeamBadgePanel({
           </section>
         </TabsContent>
         <TabsContent value="library">
-          <TeamLibraryEmpty />
+          <TeamSkillLibrary services={services} characterId={characterId} sessionId={sessionId} />
         </TabsContent>
       </Tabs>
     </>

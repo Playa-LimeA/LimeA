@@ -23,6 +23,7 @@ import { registerMemoryIpc } from './memory-ipc';
 import { teamDirectSubmissionSchema } from '../../shared/contracts/team-direct';
 import { teamRosterRequest, teamMemberId } from '../../shared/contracts/team-messaging';
 import { setTeamWorkProjectSchema } from '../../shared/contracts/team-work';
+import { teamSkillNameSchema } from '../../shared/contracts/team-skills';
 import { momentsRequestSchema } from '../../shared/contracts/moments';
 import { registerConversationCommandIpc } from './conversation-command-ipc';
 import { messageImageInputSchema } from '../../shared/contracts/local-images';
@@ -1041,6 +1042,23 @@ export function registerDesktopIpc(
     await backend.start();
     return backend.request({ type: 'list-team-direct-chats' });
   });
+  ipcMain.handle(DESKTOP_IPC.teamSkillList, async (event, raw: unknown) => {
+    assertMainFrame(event);
+    const characterId = teamMemberId.parse(raw);
+    await backend.start();
+    assertMainFrame(event);
+    return backend.request({ type: 'list-team-skills', input: { characterId } });
+  });
+  const removeTeamSkillInput = z
+    .object({ characterId: teamMemberId, name: teamSkillNameSchema })
+    .strict();
+  ipcMain.handle(DESKTOP_IPC.teamSkillRemove, async (event, raw: unknown) => {
+    assertMainFrame(event);
+    const input = removeTeamSkillInput.parse(raw);
+    await backend.start();
+    assertMainFrame(event);
+    return backend.request({ type: 'remove-team-skill', input });
+  });
   ipcMain.handle(DESKTOP_IPC.teamWorkTasks, async (event, raw: unknown) => {
     assertMainFrame(event);
     const characterId = teamMemberId.parse(raw);
@@ -1449,6 +1467,8 @@ export function registerDesktopIpc(
     ipcMain.removeHandler(DESKTOP_IPC.chatGetConversationBranch);
     ipcMain.removeHandler(DESKTOP_IPC.chatGetSideChat);
     ipcMain.removeHandler(DESKTOP_IPC.teamRoster);
+    ipcMain.removeHandler(DESKTOP_IPC.teamSkillList);
+    ipcMain.removeHandler(DESKTOP_IPC.teamSkillRemove);
     ipcMain.removeHandler(DESKTOP_IPC.teamWorkTasks);
     ipcMain.removeHandler(DESKTOP_IPC.teamWorkProjectGet);
     ipcMain.removeHandler(DESKTOP_IPC.teamWorkProjectSet);
