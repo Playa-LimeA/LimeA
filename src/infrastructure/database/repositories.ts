@@ -165,7 +165,7 @@ const runInput = z
       .optional(),
     teamWorkSelection: teamWorkSelectionSchema.optional(),
     teamWorkTaskId: id.optional(),
-    origin: z.literal('automation').optional(),
+    origin: z.enum(['automation', 'plugin']).optional(),
     agentTaskId: id.optional(),
     sessionId: id,
     runId: id,

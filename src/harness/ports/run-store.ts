@@ -22,7 +22,7 @@ export interface BeginRun {
   conversationCommand?: { requestKey: string; attempt: number };
   inputContext?: import('../../shared/contracts/message-input-context.ts').MessageInputContext;
   agentTaskId?: string;
-  origin?: 'automation';
+  origin?: 'automation' | 'plugin';
   conversationMode?: import('../../shared/conversation-modes.ts').ActiveConversationMode;
   characterId?: string;
   searchPlan?: import('../../shared/contracts/web-search.ts').SearchPlan;

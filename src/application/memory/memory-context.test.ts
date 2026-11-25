@@ -51,7 +51,7 @@ function prepare(plugins?: MemoryPluginCollector) {
     getMemorySnapshot: async () => ({ settings, buckets: [bucket] }),
   };
   return createMemoryContext({ store, ...(plugins ? { plugins } : {}) })(
-    { runId: 'run', conversationMode: 'work' } as RunRecord,
+    { runId: 'run', sessionId: 'normal-session', conversationMode: 'work' } as RunRecord,
     'step',
   );
 }

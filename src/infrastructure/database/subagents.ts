@@ -186,7 +186,11 @@ export function createSubagentRepositories(
           db
             .prepare('SELECT 1 FROM subagent_sessions WHERE child_session_id=?')
             .get(t.rootSessionId) ||
-          db.prepare('SELECT 1 FROM run_origins WHERE run_id=?').get(t.parentRunId)
+          db
+            .prepare(
+              "SELECT 1 FROM run_origins WHERE run_id=? AND origin IN ('automation','subagent')",
+            )
+            .get(t.parentRunId)
         )
           fail('subagent-not-allowed', '当前运行不允许委派');
         // A concurrent SendAgent may already have admitted the next run for this identity.

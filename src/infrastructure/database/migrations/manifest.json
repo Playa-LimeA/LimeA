@@ -453,5 +453,10 @@
     "id": "0099_project_dispatch_bindings",
     "file": "0099_project_dispatch_bindings.sql",
     "sha256": "e0cb14a552cf9edcb1480c26985399e02672b1b01b05f9d0994812a84816d0f8"
+  },
+  {
+    "id": "0100_conversation_memory_tools",
+    "file": "0100_conversation_memory_tools.sql",
+    "sha256": "7eadf863591484460fe1d0967be7e9f1806859d6b9cce9ae20a3a021b419efe2"
   }
 ]

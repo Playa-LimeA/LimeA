@@ -188,6 +188,10 @@ export function createDatabaseClient(options: {
       request('ensureMemoryBucket', [input]) as ReturnType<MemoryStore['ensureMemoryBucket']>,
     getMemoryOverview: (input) =>
       request('getMemoryOverview', [input]) as ReturnType<MemoryStore['getMemoryOverview']>,
+    getMemoryWriteTool: (runId) =>
+      request('getMemoryWriteTool', [runId]) as ReturnType<MemoryStore['getMemoryWriteTool']>,
+    executeMemoryWrite: (input) =>
+      request('executeMemoryWrite', [input]) as ReturnType<MemoryStore['executeMemoryWrite']>,
     getMemorySnapshot: (input) =>
       request('getMemorySnapshot', [input]) as ReturnType<MemoryStore['getMemorySnapshot']>,
     mutateMemory: (input) =>

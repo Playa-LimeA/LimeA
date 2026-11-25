@@ -480,7 +480,7 @@ export async function createModelDriver(
             offering?.limits.maxOutputTokens,
           );
       const unprepared = request.messages;
-      if (prepareContext && !contextSummary && !privateTask && !conversationOnly) {
+      if (prepareContext && !contextSummary && !privateTask && !sideChat && !teamNotice) {
         const prepared = await finalizeModelContext({
           prepare: prepareContext,
           messages: request.messages,

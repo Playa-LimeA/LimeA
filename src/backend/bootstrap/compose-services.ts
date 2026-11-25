@@ -20,6 +20,8 @@ import { createGithubDeviceProvider } from '../../application/connections/github
 import { createWorkspacePaths } from '../../infrastructure/filesystem/workspace-paths.ts';
 import { createMemoryService } from '../../application/memory/memory-service.ts';
 import { createMomentsService } from '../../application/moments/moments-service.ts';
+import { createMemoryWriteTools } from '../../application/memory/memory-tools.ts';
+import { isMemoryWriteTool } from '../../shared/contracts/tools/memory.ts';
 import { createMemoryContext } from '../../application/memory/memory-context.ts';
 import { isConnectionWriteTool } from '../../application/connections/providers/connection-operations.ts';
 import { applyConnectionToolPolicy } from './connection-tool-policy.ts';
@@ -622,6 +624,7 @@ export function composeServices(options: {
     },
     onError: () => console.warn('[LimeA] 朋友圈调度暂不可用'),
   });
+  const memoryWrite = createMemoryWriteTools(database.store);
   const prepareMemoryContext = createMemoryContext({
     store: database.store,
     plugins: pluginHost.memory,
@@ -703,6 +706,8 @@ export function composeServices(options: {
   }
   const runs = createRunController({
     prepareModelContext: prepareMemoryContext,
+    onModelContextPrepared: (run, stepId, receipt) =>
+      memoryWrite.acceptContext(run.runId, stepId, receipt),
     coordination: coordinateSessionInputs(
       database.store,
       coordinateCommands(database.store, commands, agents.coordination),
@@ -749,7 +754,9 @@ export function composeServices(options: {
         cleanup.schedule();
     },
     tools: {
+      memoryWriteTool: (run) => database.store.getMemoryWriteTool(run.runId),
       definitions: [
+        ...memoryWrite.definitions,
         teamMessageTool(database.store, notifyTeamDelivery),
         ...teamWork.tools,
         createTeamWorkAnswerTool(questions),
@@ -820,6 +827,7 @@ export function composeServices(options: {
             }),
       finished: (run) =>
         finishToolServices([
+          async () => memoryWrite.finished(run.runId),
           () => skills.release(run.runId),
           () => knowledge.finished(run),
           () => mcp.finished(run.runId),
@@ -866,6 +874,11 @@ export function composeServices(options: {
         }
       },
       authorize: async (run, record, signal, pending, definition) => {
+        if (isMemoryWriteTool(record.name)) {
+          if ((await database.store.getMemoryWriteTool(run.runId)) !== record.name)
+            throw new FileReadError('memory-write-not-authorized');
+          return { workspaceRoot: '', signal };
+        }
         if (isTeamDirectSession(run.sessionId)) {
           if (
             teamCanCall(run.requestKey, run.inputMessageId, record.name) &&

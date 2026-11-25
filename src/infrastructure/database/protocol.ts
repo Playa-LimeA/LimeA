@@ -104,6 +104,8 @@ export const STORE_METHODS: StoreMethod[] = [
   'updateMemorySettings',
   'ensureMemoryBucket',
   'getMemoryOverview',
+  'getMemoryWriteTool',
+  'executeMemoryWrite',
   'getMemorySnapshot',
   'mutateMemory',
   'claimMemoryJob',

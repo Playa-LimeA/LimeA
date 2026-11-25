@@ -59,7 +59,10 @@ export async function executeModelStep(args: {
   stepId: string;
   stepOrdinal: number;
   stepTools: RunTools | undefined;
-  options: Pick<RunControllerOptions, 'attempts' | 'retryPolicy' | 'prepareModelContext'> & {
+  options: Pick<
+    RunControllerOptions,
+    'attempts' | 'retryPolicy' | 'prepareModelContext' | 'onModelContextPrepared'
+  > & {
     tools?: Pick<RunTools, 'prepareModelMessages' | 'modelAttempt'> | undefined;
   };
   messages: readonly ModelMessage[];
@@ -301,8 +304,9 @@ export async function executeModelStep(args: {
     ...(options.prepareModelContext
       ? {
           prepareContext: options.prepareModelContext(record, stepId),
-          onContextPrepared: (prepared: { messages: readonly ModelMessage[] }) => {
+          onContextPrepared: (prepared) => {
             modelMessages = prepared.messages;
+            options.onModelContextPrepared?.(record, stepId, prepared.receipt);
           },
         }
       : {}),
