@@ -5,6 +5,7 @@ import type {
   ConnectionHttpResponse,
 } from '@limea/plugin-api';
 import type { GithubDeviceProvider } from './github-device.ts';
+import { createConnectionRequests, type ConnectorPlugin } from './connection-requests.ts';
 import {
   createConnectionCapability,
   type ConnectionScope,
@@ -13,18 +14,9 @@ import {
 import {
   ConnectionError,
   NOTION_GATEWAY,
-  GMAIL_PLUGIN_ID,
-  GITHUB_PLUGIN_ID,
-  GITHUB_INSTALL_URL,
-  GITHUB_AUTHORIZATIONS_URL,
   type Registration,
-  NOTION_PLUGIN_ID,
-  connectionActionSchema,
-  connectionRequestSchema,
-  connectionViewSchema,
   type ConnectionHostRequest,
   type ConnectionHostReply,
-  type ConnectionRequest,
   type ConnectionAction,
   type ConnectionSecretBinding,
 } from '../../shared/contracts/connections.ts';
@@ -52,13 +44,7 @@ import {
   type OperationSecret,
 } from './credential-lifecycle.ts';
 
-export interface ConnectorPlugin {
-  installationId: string;
-  digest: string;
-  active: boolean;
-  name: string;
-  permissionSet?: 'notion-read' | 'notion-read-write' | 'gmail-modify' | 'github-repository';
-}
+export type { ConnectorPlugin } from './connection-requests.ts';
 export type { ConnectionScope } from './connection-capability.ts';
 export type { NotionRead } from '../../shared/contracts/connections.ts';
 const code = (e: unknown) =>
@@ -165,47 +151,6 @@ export function createConnectionService(options: {
           g.allowed,
       )
     );
-  };
-  const view = () => {
-    const c = state.current,
-      f = state.authorization,
-      p = options.plugin();
-    const op = state.operations.find(isActiveCredentialOperation);
-    return connectionViewSchema.parse({
-      revision: state.revision,
-      connection: c
-        ? {
-            id: c.id,
-            generation: c.generation,
-            status: c.status,
-            workspaceName:
-              c.identity.emailAddress ??
-              c.identity.workspaceName ??
-              (github ? 'GitHub' : google ? 'Gmail' : 'Notion'),
-            userKnown: Boolean(c.identity.userId || c.identity.emailAddress),
-            expiresAt: c.expiresAt,
-            expiryKnowledge: c.expiryKnowledge,
-            remoteRevocation: c.remoteRevocation,
-            error: c.error,
-          }
-        : null,
-      authorization: f
-        ? {
-            status: f.status,
-            pending: Boolean(f.secret),
-            ...(f.userCode ? { userCode: f.userCode } : {}),
-            expiresAt: f.expiresAt,
-            error: f.error,
-          }
-        : null,
-      operation: op ? { kind: op.kind, status: op.status } : null,
-      plugin: {
-        installed: Boolean(p),
-        active: p?.active ?? false,
-        allowed: Boolean(pluginGrant()),
-        name: p?.name ?? (github ? 'GitHub' : google ? 'Gmail' : 'Notion 只读'),
-      },
-    });
   };
   async function commitAuthorization(
     f: AuthorizationFlow,
@@ -512,67 +457,32 @@ export function createConnectionService(options: {
     });
   }
 
-  async function viewUnknownWrites(assertOwner = () => {}) {
-    const unknownWrites = await options.store.listUnresolvedConnectionWrites(registration);
-    assertOwner();
-    return connectionViewSchema.parse({ ...view(), unknownWrites });
-  }
-
-  async function request(raw: ConnectionAction, assertOwner = () => {}) {
-    const input = connectionActionSchema.parse(raw);
-    switch (input.action) {
-      case 'review-unknown':
-        return viewUnknownWrites(assertOwner);
-      case 'resolve-unknown':
-        assertOwner();
-        await options.store.resolveConnectionWrite({
-          registration,
-          executionId: input.executionId,
-          resolvedAt: now(),
-        });
-        assertOwner();
-        return viewUnknownWrites();
-      case 'view':
-        return view();
-      case 'manage':
-      case 'install':
-        assertOwner();
-        if (!github) throw new ConnectionError('connection-access-denied');
-        await host({
-          action: 'browse',
-          registration,
-          url: input.action === 'manage' ? GITHUB_AUTHORIZATIONS_URL : GITHUB_INSTALL_URL,
-        });
-        return view();
-      case 'refresh':
-        await refresh();
-        return view();
-      case 'resume':
+  const requests = createConnectionRequests({
+    registration,
+    store: options.store,
+    now,
+    getViewState: () => state,
+    plugin: options.plugin.bind(options),
+    isPluginAllowed: () => Boolean(pluginGrant()),
+    actions: {
+      authorize: async (assertOwner) => {
+        await beginAuthorization(assertOwner);
+        await drive();
+        if (state.authorization?.status === 'preparing') await drive();
+        await browseAuthorization(assertOwner);
+      },
+      resume: async (assertOwner) => {
         await drive();
         await browseAuthorization(assertOwner);
-        return view();
-      case 'authorize':
-        await beginAuthorization(assertOwner);
-        break;
-      case 'cancel':
-        await cancelAuthorization(assertOwner);
-        break;
-      case 'disconnect':
-        await credentials.disconnect(assertOwner);
-        break;
-      case 'grant':
-        await updateGrant(input, assertOwner);
-        break;
-    }
-
-    // Advance remote work only after the local intent has been committed.
-    await drive();
-    if (input.action === 'authorize') {
-      if (state.authorization?.status === 'preparing') await drive();
-      await browseAuthorization(assertOwner);
-    }
-    return view();
-  }
+      },
+      browse: (url) => host({ action: 'browse', registration, url }),
+      cancel: cancelAuthorization,
+      disconnect: credentials.disconnect,
+      refresh,
+      updateGrant,
+      advance: drive,
+    },
+  });
 
   return {
     async initialize() {
@@ -598,30 +508,7 @@ export function createConnectionService(options: {
         });
       schedule();
     },
-    view,
-    async requestForPlugin(raw: ConnectionRequest) {
-      const input = connectionRequestSchema.parse(raw);
-      const assertOwner = () => {
-        const p = options.plugin();
-        if (
-          input.pluginId !==
-            (github ? GITHUB_PLUGIN_ID : google ? GMAIL_PLUGIN_ID : NOTION_PLUGIN_ID) ||
-          !p?.active ||
-          p.digest !== input.digest ||
-          p.installationId !== input.installationId
-        )
-          throw new ConnectionError('connection-access-denied');
-      };
-      assertOwner();
-      if (
-        input.request.action === 'grant' &&
-        input.request.allowed &&
-        (!input.request.expectedConnectionId || input.request.expectedGeneration === undefined)
-      )
-        throw new ConnectionError('connection-grant-unavailable');
-      return request(input.request, assertOwner);
-    },
-    request,
+    ...requests,
     async revokePlugin() {
       if (closed) return;
       for (const g of state?.grants ?? []) revokedInstallations.add(g.installationId);
