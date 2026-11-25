@@ -631,6 +631,43 @@ for (const code of [
     await f.service.dispose();
   });
 }
+test('one tool capability shares a request budget across reads and writes', async () => {
+  const f = fixture();
+  await f.service.initialize();
+  try {
+    await f.connect();
+    f.setPlugin({ ...f.plugin(), permissionSet: 'notion-read-write' });
+    await f.service.request({ action: 'grant', allowed: true });
+    await f.service.bindRun('run-1', 'session-1');
+    let reads = 0;
+    let writes = 0;
+    f.setRead(async () => {
+      reads++;
+      return { items: [] };
+    });
+    f.setWrite(async () => {
+      writes++;
+      return { status: 200, headers: {}, body: '{}' };
+    });
+    const capability = f.service.capability(f.plugin(), f.scope());
+    await capability.request({
+      provider: 'notion',
+      method: 'POST',
+      url: 'https://api.notion.com/v1/pages',
+      body: '{"parent":{}}',
+    });
+    for (let request = 0; request < 15; request++) await capability.request(readRequest);
+    await assert.rejects(capability.request(readRequest), { code: 'connection-read-budget' });
+    assert.equal(f.audit.length, 16);
+    assert.equal(writes, 1);
+    assert.equal(reads, 15);
+    await f.service.capability(f.plugin(), f.scope()).request(readRequest);
+    assert.equal(reads, 16);
+  } finally {
+    await f.service.dispose();
+  }
+});
+
 test('write is not dispatched if credentials rotate while intent is being committed', async () => {
   const f = fixture();
   await f.service.initialize();
