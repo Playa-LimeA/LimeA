@@ -2817,9 +2817,6 @@ body[data-sidebar-resizing='true'] * {
   border-radius: var(--ui-composer-radius);
   background: light-dark(var(--surface-raised), var(--surface));
 }
-.chat-composer-box:focus-within {
-  border-color: color-mix(in oklab, var(--foreground) 28%, var(--border));
-}
 .chat-composer-box > .composer-attachments {
   margin: var(--ui-space-2-5) var(--ui-space-3) 0;
 }

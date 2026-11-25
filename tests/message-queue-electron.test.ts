@@ -409,7 +409,14 @@ test(
       await permission.click();
       await page.getByRole('option', { name: /^请求审批/ }).click();
 
+      const composerBox = page.locator('.chat-composer-box');
+      const borderColor = () =>
+        composerBox.evaluate((element) => getComputedStyle(element).borderColor);
+      await composer.focus();
+      await composer.blur();
+      const idleBorderColor = await borderColor();
       await composer.fill('第一条');
+      assert.equal(await borderColor(), idleBorderColor, '输入框聚焦时保持原有边框颜色');
       await composer.press('Shift+Enter');
       await page.keyboard.insertText('下一行');
       const firstDraft = '第一条\n下一行';
