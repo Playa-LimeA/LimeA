@@ -214,7 +214,6 @@ export function ComposerAddMenu({
             type="button"
             className="cy-composer__icon-button composer-add-trigger"
             aria-label={label}
-            title={label}
           >
             <Plus aria-hidden="true" className="size-icon-lg" />
           </button>

@@ -374,7 +374,7 @@ export const enUS = {
     taskInfo: 'Assignment and usage',
     loadFailed: 'Could not load the task. Please try again.',
     reconnect: 'Reconnect activity',
-    followupPlaceholder: 'Add instructions… (Ctrl / ⌘ + Enter to send)',
+    followupPlaceholder: 'Add instructions…',
     recordedStatus: 'Recorded status: {{status}}',
     tools: {
       BrowserControl: 'Browser control',
@@ -1859,7 +1859,6 @@ export const enUS = {
     setupPlaceholder: 'Configure a model to start chatting',
     send: 'Send',
     stop: 'Stop',
-    sendHint: 'Enter to send · Shift+Enter for a new line',
     composerTools: 'Composer toolbar',
     contextUsageUnknown: 'Last context --',
     contextUsageTitle: 'Context capacity',

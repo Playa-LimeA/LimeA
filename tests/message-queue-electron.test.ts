@@ -415,6 +415,9 @@ test(
       const firstDraft = '第一条\n下一行';
       assert.equal(await composer.inputValue(), firstDraft);
       const send = page.getByRole('button', { name: '发送', exact: true });
+      const add = page.getByRole('button', { name: '添加到输入框', exact: true });
+      assert.equal(await send.getAttribute('title'), null);
+      assert.equal(await add.getAttribute('title'), null);
       assert.equal(await send.isEnabled(), true);
       await composer.dispatchEvent('compositionstart');
       // 即使这一按键没有原生 isComposing 标记，仍在组字的编辑器也不能发送。
@@ -544,7 +547,9 @@ test(
         await page.getByRole('button', { name: '加入队列', exact: true }).isEnabled(),
         true,
       );
-      await page.getByRole('button', { name: '停止', exact: true }).click();
+      const stop = page.getByRole('button', { name: '停止', exact: true });
+      assert.equal(await stop.getAttribute('title'), null);
+      await stop.click();
       assert.equal(await composer.inputValue(), '停止时保留的草稿');
       await queue.getByText('已停止，排队消息暂停发送').waitFor();
       // 模型响应仍被测试夹具阻塞，暂停队列本身无法让本轮结束。

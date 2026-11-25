@@ -329,7 +329,7 @@ export const zhCN = {
     taskInfo: '任务说明与用量',
     loadFailed: '暂时无法读取任务，请重试。',
     reconnect: '重新连接运行记录',
-    followupPlaceholder: '追加要求…（Ctrl / ⌘ + Enter 发送）',
+    followupPlaceholder: '追加要求…',
     recordedStatus: '记录时：{{status}}',
     tools: {
       BrowserControl: '浏览器控制权',
@@ -1758,7 +1758,6 @@ export const zhCN = {
     setupPlaceholder: '配置模型后即可开始对话',
     send: '发送',
     stop: '停止',
-    sendHint: 'Enter 发送 · Shift+Enter 换行',
     composerTools: '输入工具栏',
     contextUsageUnknown: '上次上下文 --',
     contextUsageTitle: '上下文容量',

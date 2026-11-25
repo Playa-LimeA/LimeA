@@ -490,7 +490,6 @@ export function ChatComposer({
                                 isChoosingWorkspace
                               }
                               aria-label={sendLabel}
-                              title={sendLabel}
                               onClick={() => void submit(value)}
                             >
                               <ArrowUp aria-hidden="true" className="size-icon-md" />
@@ -511,7 +510,6 @@ export function ChatComposer({
                                 }
                                 className={isRunning ? 'cy-composer__steer-button' : ''}
                                 aria-label={sendLabel}
-                                title={sendLabel}
                               />
                             )
                           )}
@@ -523,7 +521,6 @@ export function ChatComposer({
                               // 等待子任务时 Sender 允许发送追加要求，但整轮仍可停止。
                               disabled={false}
                               aria-label={stopLabel}
-                              title={stopLabel}
                             />
                           )}
                         </div>
