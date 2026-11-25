@@ -195,11 +195,13 @@ export function createRunController(options: RunControllerOptions) {
                           teamCanCall(record.requestKey, record.inputMessageId, tool.name) &&
                           (tool.name !== 'TeamWorkDispatch' || input.teamWorkSelection),
                       )
-                      .map((tool) =>
-                        tool.name === 'Ask' && isTeamWorkQuestion(record.inputMessageId)
-                          ? (options.tools?.teamWorkAskDefinition ?? tool)
-                          : tool,
-                      )
+                      .map((tool) => {
+                        if (tool.name === 'Ask' && isTeamWorkQuestion(record.inputMessageId))
+                          return options.tools?.teamWorkAskDefinition ?? tool;
+                        if (tool.name === 'Skill') return options.tools?.teamSkillDefinition;
+                        return tool;
+                      })
+                      .filter((tool): tool is ToolDefinition => tool !== undefined)
                   : [
                       ...[...options.tools.definitions, ...(imageTool ? [imageTool] : [])].filter(
                         (tool) =>

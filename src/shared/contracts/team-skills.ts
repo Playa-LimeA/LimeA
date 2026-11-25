@@ -18,3 +18,7 @@ export interface TeamSkillBinding {
 }
 
 export type TeamSkillInstallResult = z.infer<typeof teamSkillInstallResultSchema>;
+
+export function teamSkillReceipt(name: string) {
+  return { type: 'team-skill-receipt', name, reloadRequired: true };
+}

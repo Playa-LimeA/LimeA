@@ -25,7 +25,7 @@ export const isTeamUserRun = (key: string) =>
 export const isTeamWorkTool = (tool: string) =>
   tool === 'TeamWorkDispatch' || tool === 'TeamWorkStatus' || tool === 'TeamWorkAnswer';
 
-export const isTeamSkillTool = (tool: string) => tool === 'InstallSkill';
+export const isTeamSkillTool = (tool: string) => tool === 'InstallSkill' || tool === 'Skill';
 
 export const teamUserCanCall = (key: string, tool: string) =>
   isTeamUserRun(key) &&

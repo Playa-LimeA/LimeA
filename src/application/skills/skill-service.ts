@@ -419,7 +419,7 @@ async function copySkillTree(
   }
 }
 
-function fitResult(result: SkillLoadResult): SkillLoadResult {
+export function fitResult(result: SkillLoadResult): SkillLoadResult {
   const fitted: SkillLoadResult = {
     ...result,
     references: [...result.references],
@@ -458,7 +458,10 @@ function serializedBytes(result: SkillLoadResult): number {
   return Buffer.byteLength(JSON.stringify({ type: 'skill', ...result }), 'utf8');
 }
 
-function truncateUtf8(value: string, maxBytes: number): { text: string; truncated: boolean } {
+export function truncateUtf8(
+  value: string,
+  maxBytes: number,
+): { text: string; truncated: boolean } {
   if (Buffer.byteLength(value, 'utf8') <= maxBytes) return { text: value, truncated: false };
   const bytes = Buffer.from(value, 'utf8').subarray(0, maxBytes);
   const text = new TextDecoder('utf-8', { fatal: false }).decode(bytes);

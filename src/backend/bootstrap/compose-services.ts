@@ -131,6 +131,8 @@ import { createImageFiles } from '../../infrastructure/filesystem/image-files';
 import { createDeepSeekImageFiles } from '../../integrations/models/deepseek-image-files';
 import { createSkillService } from '../../application/skills/skill-service';
 import { createTeamSkillService } from '../../application/skills/team-skill-service.ts';
+import { projectTeamSkillResults } from '../../application/skills/team-skill-history.ts';
+import { createSkillTool } from '../../harness/tools/builtin/skill.ts';
 import { loadDefaultCharacterPrompts } from '../../infrastructure/filesystem/character-prompts';
 import {
   loadSystemPrompts,
@@ -805,6 +807,7 @@ export function composeServices(options: {
         ...browsers.tools,
       ],
       teamWorkAskDefinition: createTeamWorkAskTool(questions),
+      teamSkillDefinition: createSkillTool(teamSkills.reader),
       store: database.store,
       readConnectionWriteStatus: (executionId) =>
         database.store.getConnectionWriteStatus(executionId),
@@ -839,6 +842,7 @@ export function composeServices(options: {
         finishToolServices([
           async () => memoryWrite.finished(run.runId),
           () => skills.release(run.runId),
+          () => teamSkills.release(run.runId),
           () => knowledge.finished(run),
           () => mcp.finished(run.runId),
           () => connections.finishRun(run.runId),
@@ -956,7 +960,10 @@ export function composeServices(options: {
                   : []),
               ],
       prepareModelMessages: images.prepareModelMessages,
-      projectMessages: (run, messages) => knowledgeContext.project(run.runId, messages),
+      projectMessages: (run, messages) =>
+        isTeamDirectSession(run.sessionId)
+          ? projectTeamSkillResults(messages, (name) => teamSkills.canReplay(run.runId, name))
+          : knowledgeContext.project(run.runId, messages),
       modelAttempt: (run, attemptId, messages) =>
         knowledgeContext.delivered(run.runId, attemptId, messages),
       release: permissions.release,
@@ -1125,8 +1132,15 @@ export function composeServices(options: {
       conversationMode,
       variant,
     ) => {
+      const teamReply = variant === 'team-direct';
+      const skillSnapshotForRun = () => {
+        if (teamReply) return runId ? teamSkills.snapshot(runId) : [];
+        if (!variant || variant === 'team-dispatched-work' || variant === 'side-chat')
+          return skills.snapshot(runId);
+        return [];
+      };
       const [skillSnapshot, systemPrompts] = await Promise.all([
-        skills.snapshot(runId),
+        skillSnapshotForRun(),
         getSystemPrompts(),
       ]);
       return createModelDriver(
@@ -1137,6 +1151,12 @@ export function composeServices(options: {
           imageFiles,
           systemPrompts,
           readModelPreferences: modelPreferences.get,
+          ...(teamReply && runId
+            ? {
+                projectTeamSkillHistory: (messages) =>
+                  projectTeamSkillResults(messages, (name) => teamSkills.canReplay(runId, name)),
+              }
+            : {}),
           ...(diagnose
             ? {
                 onDiagnostic: createModelDiagnosticLogger([connection.apiKey], {

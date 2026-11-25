@@ -114,6 +114,7 @@ export interface RunControllerOptions {
   tools?: {
     definitions: readonly ToolDefinition[];
     teamWorkAskDefinition?: ToolDefinition;
+    teamSkillDefinition?: ToolDefinition;
     memoryWriteTool?: (
       run: RunRecord,
     ) => Promise<import('../../shared/contracts/tools/memory.ts').MemoryWriteTool | null>;

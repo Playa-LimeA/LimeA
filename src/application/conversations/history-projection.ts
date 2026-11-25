@@ -3,6 +3,8 @@ import { userModelContent } from './user-model-content.ts';
 import type { ModelMessage } from 'ai';
 import type { HistoricalRunObservation } from '../../harness/ports/run-coordination.ts';
 import type { ChatMessage } from '../../shared/contracts/chat.ts';
+import { isTeamDirectSession } from '../../shared/contracts/team-direct.ts';
+import { teamSkillReceipt } from '../../shared/contracts/team-skills.ts';
 import { modelVisibleToolResult } from '../../shared/contracts/tools/tool.ts';
 import { nativeSearchPartSchema } from '../../shared/contracts/tools/web-search.ts';
 import { knowledgeErrorReference } from '../../shared/contracts/tools/knowledge.ts';
@@ -60,7 +62,7 @@ function toolCall({ record, fragment }: LoadedTool) {
   return { type: 'tool-call' as const, toolCallId: record.callId, toolName: record.name, input };
 }
 
-function toolResult({ record }: LoadedTool): ModelMessage {
+function toolResult({ record }: LoadedTool, teamDirect: boolean): ModelMessage {
   return {
     role: 'tool',
     content: [
@@ -71,7 +73,11 @@ function toolResult({ record }: LoadedTool): ModelMessage {
         output: record.result
           ? {
               type: 'text',
-              value: JSON.stringify(modelVisibleToolResult(record.result, record.executionId)),
+              value: JSON.stringify(
+                teamDirect && record.result.type === 'skill'
+                  ? teamSkillReceipt(record.result.name)
+                  : modelVisibleToolResult(record.result, record.executionId),
+              ),
             }
           : {
               type: 'error-text',
@@ -88,7 +94,7 @@ function toolResult({ record }: LoadedTool): ModelMessage {
   };
 }
 
-function appendTool(group: ModelMessage[], tool: LoadedTool, text: string) {
+function appendTool(group: ModelMessage[], tool: LoadedTool, text: string, teamDirect: boolean) {
   if (!terminal(tool)) {
     if (text) group.push({ role: 'assistant', content: text });
     if (tool.observation) group.push(tool.observation);
@@ -98,7 +104,7 @@ function appendTool(group: ModelMessage[], tool: LoadedTool, text: string) {
     role: 'assistant',
     content: [...(text ? [{ type: 'text' as const, text }] : []), toolCall(tool)],
   });
-  group.push(toolResult(tool));
+  group.push(toolResult(tool, teamDirect));
   if (tool.observation) group.push(tool.observation);
 }
 
@@ -156,6 +162,7 @@ async function restoreMessage(
     return group;
   }
   const parts = message.parts;
+  const teamDirect = isTeamDirectSession(message.sessionId);
   let text = '';
   let observationIndex = 0;
   // 已判定逐个还原的分组跳过重判，避免从组内第二个调用起又被当作新组。
@@ -207,13 +214,13 @@ async function restoreMessage(
           content.push(toolCall(tools[next++]!));
         }
         group.push({ role: 'assistant', content });
-        group.push(...tools.map(toolResult));
+        group.push(...tools.map((tool) => toolResult(tool, teamDirect)));
         index = span.at(-1)!;
         continue;
       }
       singleUntil = span.at(-1)!;
     }
-    appendTool(group, await loadTool(store, part.tool.executionId, part.text), text);
+    appendTool(group, await loadTool(store, part.tool.executionId, part.text), text, teamDirect);
     text = '';
   }
   if (text) group.push({ role: 'assistant', content: text });

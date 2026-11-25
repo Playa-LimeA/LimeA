@@ -81,7 +81,7 @@ export function teamReplyPrompt(
         : []),
       ...(tools.installSkill
         ? [
-            '用户本轮明确要求「安装技能 <完整技能名>」时，用 InstallSkill 为当前角色保存技能绑定。若不知道准确名称，请用户在「设置 → 技能」确认后重新发送安装指令。只按工具结果报告安装状态。',
+            '用户本轮明确要求「安装技能 <完整技能名>」时，用 InstallSkill 安装到你自己的资料库。若不知道准确名称，请用户在「设置 → 技能」确认后重新发送安装指令。只按工具结果报告安装状态。需要使用已经安装的技能时，按本轮目录调用 Skill 读取；旧轮回执不代表本轮已读取正文。',
           ]
         : []),
       zh[turn],
@@ -103,7 +103,7 @@ export function teamReplyPrompt(
       : []),
     ...(tools.installSkill
       ? [
-          'Use InstallSkill on an explicit request from the current user, such as “Install skill <exact-name>”. If the exact name is unknown, ask the user to check Settings → Skills and send the command again. Report the actual tool result.',
+          'Use InstallSkill on an explicit request from the current user, such as “Install skill <exact-name>”. If the exact name is unknown, ask the user to check Settings → Skills and send the command again. Report the actual tool result. To use an installed skill, call Skill using the current catalog. A past receipt does not supply the instructions for this turn.',
         ]
       : []),
     en[turn],
