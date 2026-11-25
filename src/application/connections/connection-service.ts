@@ -70,13 +70,16 @@ export function createConnectionService(options: {
   const google = registration === 'google';
   const github = registration === 'github';
   const todoist = registration === 'todoist';
+  const dida365 = registration === 'dida365';
   const permissionSet = github
     ? 'github-repository'
     : google
       ? 'gmail-modify'
       : todoist
         ? 'todoist-read-write'
-        : 'notion-read';
+        : dida365
+          ? 'dida365-read-write'
+          : 'notion-read';
   const gateway = createGatewayTransactions(options.gateway, registration);
   const parseToken = (raw: unknown) => {
     const token = connectionTokenSchema.parse(raw);

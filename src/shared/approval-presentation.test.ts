@@ -88,3 +88,24 @@ test('Todoist writes surface task title, human priority and target id in the app
   assert.equal(deleteCard.title, 'Xixi requests to delete a task in Todoist');
   assert.match(deleteCard.summary, /task_42/);
 });
+
+test('Dida365 writes surface task title, priority label and target id in the approval card', () => {
+  const card = connectionApprovalPresentation(
+    {
+      path: 'POST /open/v1/task',
+      inputJson: JSON.stringify({
+        title: '提交报销单',
+        content: '附上发票截图',
+        priority: 5,
+        dueDate: '2026-12-01T18:00:00+0800',
+      }),
+      actorName: '西西',
+    } as ToolApproval,
+    false,
+    '滴答清单',
+    '创建任务',
+  );
+  assert.equal(card.title, '西西申请在滴答清单创建任务');
+  assert.match(card.summary, /提交报销单 · 高优先级 · 2026-12-01T18:00:00\+0800/);
+  assert.match(card.content, /附上发票截图/);
+});

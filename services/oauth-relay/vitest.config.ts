@@ -9,6 +9,8 @@ export const testBindings = {
   GOOGLE_CLIENT_SECRET: 'test-google-secret',
   TODOIST_CLIENT_ID: 'test-todoist-client',
   TODOIST_CLIENT_SECRET: 'test-todoist-secret',
+  DIDA365_CLIENT_ID: 'test-dida365-client',
+  DIDA365_CLIENT_SECRET: 'test-dida365-secret',
   DISPATCH_ENABLED: 'true',
   // Synthetic test keys. These values must never be used by a deployed service.
   RESULT_KEYRING: JSON.stringify({

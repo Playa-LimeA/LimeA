@@ -6,6 +6,7 @@ import {
   GITHUB_PLUGIN_ID,
   NOTION_PLUGIN_ID,
   TODOIST_PLUGIN_ID,
+  DIDA365_PLUGIN_ID,
   connectionActionSchema,
   connectionRequestSchema,
   connectionViewSchema,
@@ -26,7 +27,8 @@ export interface ConnectorPlugin {
     | 'notion-read-write'
     | 'gmail-modify'
     | 'github-repository'
-    | 'todoist-read-write';
+    | 'todoist-read-write'
+    | 'dida365-read-write';
 }
 
 export function createConnectionRequests(options: {
@@ -56,14 +58,25 @@ export function createConnectionRequests(options: {
   const github = registration === 'github';
   const google = registration === 'google';
   const todoist = registration === 'todoist';
+  const dida365 = registration === 'dida365';
   const pluginId = github
     ? GITHUB_PLUGIN_ID
     : google
       ? GMAIL_PLUGIN_ID
       : todoist
         ? TODOIST_PLUGIN_ID
-        : NOTION_PLUGIN_ID;
-  const providerName = github ? 'GitHub' : google ? 'Gmail' : todoist ? 'Todoist' : 'Notion';
+        : dida365
+          ? DIDA365_PLUGIN_ID
+          : NOTION_PLUGIN_ID;
+  const providerName = github
+    ? 'GitHub'
+    : google
+      ? 'Gmail'
+      : todoist
+        ? 'Todoist'
+        : dida365
+          ? '滴答清单'
+          : 'Notion';
   const defaultPluginName = registration === 'notion' ? 'Notion 只读' : providerName;
 
   function view() {

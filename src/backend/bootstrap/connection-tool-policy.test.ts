@@ -26,7 +26,9 @@ function registerTools(
                 ? { provider: 'google', permissionSet: 'gmail-modify' }
                 : pluginId === 'connectors.todoist'
                   ? { provider: 'todoist', permissionSet: 'todoist-read-write' }
-                  : { provider: 'notion', permissionSet: 'notion-read-write' },
+                  : pluginId === 'connectors.dida365'
+                    ? { provider: 'dida365', permissionSet: 'dida365-read-write' }
+                    : { provider: 'notion', permissionSet: 'notion-read-write' },
           ],
         }
       : {}),
@@ -64,6 +66,18 @@ for (const [pluginId, writeIds] of [
       'delete_task',
       'create_project',
       'create_comment',
+    ],
+  ],
+  [
+    'connectors.dida365',
+    [
+      'create_task',
+      'update_task',
+      'complete_task',
+      'delete_task',
+      'create_project',
+      'update_project',
+      'delete_project',
     ],
   ],
 ] as const) {

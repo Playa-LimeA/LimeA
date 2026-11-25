@@ -166,6 +166,10 @@ const connectionPluginManifestSchema = toolPluginManifestBase
             provider: z.literal('todoist'),
             permissionSet: z.literal('todoist-read-write'),
           }),
+          z.strictObject({
+            provider: z.literal('dida365'),
+            permissionSet: z.literal('dida365-read-write'),
+          }),
         ]),
       )
       .max(1)

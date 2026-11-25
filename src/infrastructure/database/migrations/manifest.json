@@ -473,5 +473,10 @@
     "id": "0102_team_character_skills",
     "file": "0102_team_character_skills.sql",
     "sha256": "0554f8abdc5b9d1416192482304147e58b13394513b95d874be68ada1feab1d8"
+  },
+  {
+    "id": "0103_dida365_connections",
+    "file": "0103_dida365_connections.sql",
+    "sha256": "3b8eb92d47a94c0503ad36544717fc48a3cbe1f654c9fff23d4825d4121c6bd5"
   }
 ]

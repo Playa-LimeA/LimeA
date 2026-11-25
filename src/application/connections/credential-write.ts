@@ -1,6 +1,7 @@
 import { githubOrigin, canonicalGithubWrite } from './providers/github-operations.ts';
 import { canonicalGmailWrite, gmailWireBody, gmailOrigin } from './providers/gmail-operations.ts';
 import { canonicalTodoistWrite, todoistOrigin } from './providers/todoist-operations.ts';
+import { canonicalDida365Write, dida365Origin } from './providers/dida365-operations.ts';
 import { ConnectionError, type Registration } from '../../shared/contracts/connections.ts';
 import { canonicalNotionWrite } from './providers/notion-write.ts';
 export { canonicalNotionWrite } from './providers/notion-write.ts';
@@ -13,13 +14,15 @@ export function createCredentialWriter(
     input:
       | ReturnType<typeof canonicalNotionWrite>
       | ReturnType<typeof canonicalGithubWrite>
-      | ReturnType<typeof canonicalTodoistWrite>,
+      | ReturnType<typeof canonicalTodoistWrite>
+      | ReturnType<typeof canonicalDida365Write>,
     token: string,
     signal: AbortSignal,
   ) => {
     const google = registration === 'google';
     const github = registration === 'github';
     const todoist = registration === 'todoist';
+    const dida365 = registration === 'dida365';
     if (github)
       canonicalGithubWrite({
         method: input.method,
@@ -28,6 +31,12 @@ export function createCredentialWriter(
       });
     if (todoist)
       canonicalTodoistWrite({
+        method: input.method,
+        path: input.path,
+        ...(input.body === undefined ? {} : { body: input.body }),
+      });
+    if (dida365)
+      canonicalDida365Write({
         method: input.method,
         path: input.path,
         ...(input.body === undefined ? {} : { body: input.body }),
@@ -44,14 +53,16 @@ export function createCredentialWriter(
           ? gmailOrigin
           : todoist
             ? todoistOrigin
-            : 'https://api.notion.com') + input.path,
+            : dida365
+              ? dida365Origin
+              : 'https://api.notion.com') + input.path,
       {
         method: input.method,
         headers: {
           Authorization: `Bearer ${token}`,
           ...(github
             ? { Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2026-03-10' }
-            : google || todoist
+            : google || todoist || dida365
               ? {}
               : { 'Notion-Version': '2026-03-11' }),
           ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
@@ -76,9 +87,9 @@ export function createCredentialWriter(
                 : 'connection-write-unknown';
       throw new ConnectionError(code);
     }
-    if (response.status === 204) return { status: 204, headers: {}, body: '' };
-    const reader = response.body?.getReader();
-    if (!reader) throw new ConnectionError('connection-write-unknown');
+    if (response.status === 204 || !response.body)
+      return { status: response.status, headers: {}, body: '' };
+    const reader = response.body.getReader();
     const chunks: Uint8Array[] = [];
     let bytes = 0;
     try {

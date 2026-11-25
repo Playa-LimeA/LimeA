@@ -23,6 +23,7 @@ export const connectionTokenSchema = z
       'gmail-modify',
       'github-repository',
       'todoist-read-write',
+      'dida365-read-write',
     ]),
     capabilitiesVerified: z.literal(false),
   })
@@ -99,6 +100,7 @@ const grant = z
         'gmail-modify',
         'github-repository',
         'todoist-read-write',
+        'dida365-read-write',
       ])
       .optional(),
   })
@@ -119,6 +121,7 @@ export const connectionRunBindingSchema = z
         'gmail-modify',
         'github-repository',
         'todoist-read-write',
+        'dida365-read-write',
       ])
       .optional(),
   })

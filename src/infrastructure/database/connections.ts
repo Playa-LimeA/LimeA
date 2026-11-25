@@ -20,7 +20,9 @@ const stateTable = (registration?: Registration) =>
       ? 'google_connection_state'
       : registration === 'todoist'
         ? 'todoist_connection_state'
-        : 'connection_state';
+        : registration === 'dida365'
+          ? 'dida365_connection_state'
+          : 'connection_state';
 const bindingTable = (registration?: Registration) =>
   registration === 'github'
     ? 'github_connection_run_bindings'
@@ -28,7 +30,9 @@ const bindingTable = (registration?: Registration) =>
       ? 'google_connection_run_bindings'
       : registration === 'todoist'
         ? 'todoist_connection_run_bindings'
-        : 'connection_run_bindings';
+        : registration === 'dida365'
+          ? 'dida365_connection_run_bindings'
+          : 'connection_run_bindings';
 export function createConnectionRepositories(db: DatabaseSync): {
   [K in keyof ConnectionStore]: (
     ...args: Parameters<ConnectionStore[K]>

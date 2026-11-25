@@ -14,6 +14,7 @@ import { DEFAULT_CONNECTION_STATE } from '../../application/ports/connection-sto
 import { resolveGithubToolWrite } from '../../application/connections/providers/github-operations.ts';
 import { resolveGmailToolWrite } from '../../application/connections/providers/gmail-operations.ts';
 import { resolveTodoistToolWrite } from '../../application/connections/providers/todoist-operations.ts';
+import { resolveDida365ToolWrite } from '../../application/connections/providers/dida365-operations.ts';
 import { canonicalNotionWrite } from '../../application/connections/credential-write.ts';
 import { pluginToolName } from '../../plugins/backend/tool-registry.ts';
 
@@ -599,7 +600,7 @@ test('real database worker persists connection snapshots across close/reopen and
   }
 });
 
-for (const registration of ['google', 'github', 'todoist'] as const)
+for (const registration of ['google', 'github', 'todoist', 'dida365'] as const)
   test(`${registration} and Notion isolate state, run bindings and exact approved writes`, async () => {
     const db = new DatabaseSync(':memory:');
     try {
@@ -649,7 +650,9 @@ for (const registration of ['google', 'github', 'todoist'] as const)
             ? ('github-repository' as const)
             : registration === 'todoist'
               ? ('todoist-read-write' as const)
-              : ('gmail-modify' as const),
+              : registration === 'dida365'
+                ? ('dida365-read-write' as const)
+                : ('gmail-modify' as const),
       };
       repo.bindConnectionRun(mail, registration);
       assert.equal(repo.getConnectionRun('shared')?.connectionId, run.connectionId);
@@ -659,10 +662,12 @@ for (const registration of ['google', 'github', 'todoist'] as const)
           ? 'connectors.github'
           : registration === 'todoist'
             ? 'connectors.todoist'
-            : 'connectors.gmail',
+            : registration === 'dida365'
+              ? 'connectors.dida365'
+              : 'connectors.gmail',
         registration === 'github'
           ? 'write'
-          : registration === 'todoist'
+          : registration === 'todoist' || registration === 'dida365'
             ? 'create_task'
             : 'send_message',
       );
@@ -675,13 +680,17 @@ for (const registration of ['google', 'github', 'todoist'] as const)
             }
           : registration === 'todoist'
             ? { content: 'Prepare release', priority: 4 }
-            : { to: ['owner@example.org'], subject: 'Meeting', text: 'Confirmed' };
+            : registration === 'dida365'
+              ? { title: '准备发布', priority: 5 }
+              : { to: ['owner@example.org'], subject: 'Meeting', text: 'Confirmed' };
       const resolveWrite =
         registration === 'github'
           ? resolveGithubToolWrite
           : registration === 'todoist'
             ? resolveTodoistToolWrite
-            : resolveGmailToolWrite;
+            : registration === 'dida365'
+              ? resolveDida365ToolWrite
+              : resolveGmailToolWrite;
       const request = resolveWrite(name, input);
       db.prepare(
         "INSERT INTO model_steps(step_id,run_id,ordinal,status,started_at) VALUES('step','shared',0,'streaming',0)",
@@ -724,7 +733,9 @@ for (const registration of ['google', 'github', 'todoist'] as const)
             }
           : registration === 'todoist'
             ? { content: 'Different task', priority: 4 }
-            : { ...(input as Record<string, unknown>), to: ['other@example.org'] },
+            : registration === 'dida365'
+              ? { title: '另一项任务', priority: 5 }
+              : { ...(input as Record<string, unknown>), to: ['other@example.org'] },
       );
       assert.throws(() => repo.beginConnectionWrite({ ...intent, hash: replacement.hash }));
       repo.beginConnectionWrite(intent);

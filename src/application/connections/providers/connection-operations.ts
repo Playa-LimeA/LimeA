@@ -2,11 +2,13 @@ import { isNotionWriteTool, resolveNotionToolWrite } from './notion-operations.t
 import { isGmailWriteTool, resolveGmailToolWrite } from './gmail-operations.ts';
 import { isGithubWriteTool, resolveGithubToolWrite } from './github-operations.ts';
 import { isTodoistWriteTool, resolveTodoistToolWrite } from './todoist-operations.ts';
+import { isDida365WriteTool, resolveDida365ToolWrite } from './dida365-operations.ts';
 export const isConnectionWriteTool = (name: string) =>
   isNotionWriteTool(name) ||
   isGmailWriteTool(name) ||
   isGithubWriteTool(name) ||
-  isTodoistWriteTool(name);
+  isTodoistWriteTool(name) ||
+  isDida365WriteTool(name);
 export const connectionWriteRegistration = (name: string) =>
   isGithubWriteTool(name)
     ? 'github'
@@ -14,7 +16,9 @@ export const connectionWriteRegistration = (name: string) =>
       ? 'google'
       : isTodoistWriteTool(name)
         ? 'todoist'
-        : 'notion';
+        : isDida365WriteTool(name)
+          ? 'dida365'
+          : 'notion';
 export const resolveConnectionToolWrite = (name: string, input: unknown) =>
   isGithubWriteTool(name)
     ? resolveGithubToolWrite(name, input)
@@ -22,4 +26,6 @@ export const resolveConnectionToolWrite = (name: string, input: unknown) =>
       ? resolveGmailToolWrite(name, input)
       : isTodoistWriteTool(name)
         ? resolveTodoistToolWrite(name, input)
-        : resolveNotionToolWrite(name, input);
+        : isDida365WriteTool(name)
+          ? resolveDida365ToolWrite(name, input)
+          : resolveNotionToolWrite(name, input);

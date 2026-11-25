@@ -134,6 +134,71 @@ export function connectionApprovalPresentation(
       content: detailLines.join('\n').slice(0, 24000),
     };
   }
+  if (/^(?:POST|DELETE) \/open\/v1\/(?:task|project)(?:\/|$)/.test(record.path)) {
+    const completing = record.path.endsWith('/complete');
+    const deletingTask = /^DELETE \/open\/v1\/project\/[^/]+\/task\//.test(record.path);
+    const deletingProject = /^DELETE \/open\/v1\/project\/[^/]+$/.test(record.path);
+    const creatingTask = record.path === 'POST /open/v1/task';
+    const creatingProject = record.path === 'POST /open/v1/project';
+    const updatingProject = /^POST \/open\/v1\/project\/[^/]+$/.test(record.path);
+    const action = completing
+      ? english
+        ? 'complete a task'
+        : '完成任务'
+      : deletingTask
+        ? english
+          ? 'delete a task'
+          : '删除任务'
+        : deletingProject
+          ? english
+            ? 'delete a list'
+            : '删除清单'
+          : creatingTask
+            ? english
+              ? 'create a task'
+              : '创建任务'
+            : creatingProject
+              ? english
+                ? 'create a list'
+                : '创建清单'
+              : updatingProject
+                ? english
+                  ? 'update a list'
+                  : '修改清单'
+                : (toolTitle ?? (english ? 'update a task' : '修改任务'));
+    const priorityMap: Record<number, string> = english
+      ? { 5: 'High', 3: 'Medium', 1: 'Low' }
+      : { 5: '高优先级', 3: '中优先级', 1: '低优先级' };
+    const priorityTag =
+      typeof input['priority'] === 'number' ? priorityMap[input['priority']] : undefined;
+    const dueLabel = typeof input['dueDate'] === 'string' ? input['dueDate'] : undefined;
+    const targetId =
+      typeof input['taskId'] === 'string'
+        ? input['taskId']
+        : typeof input['projectId'] === 'string'
+          ? input['projectId']
+          : record.path.split('/').at(-1);
+    const headline =
+      typeof input['title'] === 'string'
+        ? input['title']
+        : typeof input['name'] === 'string'
+          ? input['name']
+          : (toolTitle ?? action);
+    const summaryParts = [headline, priorityTag, dueLabel, targetId].filter(Boolean);
+    const detailLines = [
+      typeof input['title'] === 'string' ? input['title'] : '',
+      typeof input['name'] === 'string' ? input['name'] : '',
+      typeof input['content'] === 'string' ? input['content'] : '',
+      typeof input['desc'] === 'string' ? input['desc'] : '',
+    ].filter(Boolean);
+    return {
+      title: english
+        ? `${actor} requests to ${action} in Dida365`
+        : `${actor}申请在滴答清单${action}`,
+      summary: summaryParts.join(' · '),
+      content: detailLines.join('\n').slice(0, 24000),
+    };
+  }
   const title = english
     ? `${actor} requests to ${trashing ? 'move content to trash in' : deleting ? 'remove content from' : creating ? 'create a page in' : commenting ? 'comment in' : 'modify'} your ${app}`
     : `${actor}申请${trashing ? `将你的 ${app} 内容移入回收站` : deleting ? `删除你的 ${app} 内容` : creating ? `在你的 ${app} 创建页面` : commenting ? `在你的 ${app} 发表评论` : `修改你的 ${app}`}`;

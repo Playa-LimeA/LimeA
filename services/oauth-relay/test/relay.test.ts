@@ -797,3 +797,94 @@ describe('Todoist client', () => {
     ).toMatchObject({ result: { revoked: true } });
   });
 });
+
+describe('Dida365 client', () => {
+  it('exchanges authorization codes via Basic auth, rejects token-operations with 400 and leaves cancel cleanup unconfirmed', async () => {
+    const reg = '/v1/registrations/dida365';
+    const delivery = randomSecret();
+    const input = {
+      protocolVersion: 1,
+      requestId: crypto.randomUUID(),
+      createdAt: Date.now(),
+      deliveryChallenge: await digest(delivery),
+      permissionSet: 'dida365-read-write',
+    };
+    expect(
+      (await post(reg + '/authorizations', { ...input, permissionSet: 'notion-read' })).status,
+    ).toBe(400);
+    const reply = await (
+      await post(reg + '/authorizations', input)
+    ).json<{ id: string; authorizationUrl: string; registrationId: string }>();
+    expect(reply.registrationId).toBe('dida365');
+    const url = new URL(reply.authorizationUrl);
+    const state = url.searchParams.get('state')!;
+    expect(url.origin).toBe('https://dida365.com');
+    expect(url.pathname).toBe('/oauth/authorize');
+    expect(url.searchParams.get('client_id')).toBe('test-dida365-client');
+    expect(url.searchParams.get('response_type')).toBe('code');
+    expect(url.searchParams.get('scope')).toBe('tasks:read tasks:write');
+    expect(url.searchParams.get('redirect_uri')).toBe(base + reg + '/callback');
+
+    expectedRequests++;
+    network.use(
+      http.post(
+        'https://dida365.com/oauth/token',
+        async ({ request }) => {
+          actualRequests++;
+          expect(request.headers.get('Authorization')).toBe(
+            `Basic ${btoa('test-dida365-client:test-dida365-secret')}`,
+          );
+          const form = new URLSearchParams(await request.text());
+          expect(form.get('grant_type')).toBe('authorization_code');
+          expect(form.get('code')).toBe('dida-code');
+          expect(form.get('redirect_uri')).toBe(base + reg + '/callback');
+          expect(form.get('scope')).toBe('tasks:read tasks:write');
+          return HttpResponse.json({
+            access_token: 'dida-access',
+            token_type: 'bearer',
+            expires_in: 15552000,
+            scope: 'tasks:read tasks:write',
+          });
+        },
+        { once: true },
+      ),
+    );
+    const cb = await exports.default.fetch(
+      `${base}${reg}/callback?${new URLSearchParams({ state, code: 'dida-code' })}`,
+      { headers: headers() },
+    );
+    expect(cb.status).toBe(200);
+    const path = `${reg}/authorizations/${reply.id}/result`;
+    expect(await (await post(path, { deliveryVerifier: delivery })).json()).toMatchObject({
+      registrationId: 'dida365',
+      status: 'ready',
+      result: {
+        requestedPermissionSet: 'dida365-read-write',
+        accessToken: 'dida-access',
+        expiresAt: null,
+        expiryKnowledge: 'unknown',
+        identity: { workspaceName: '滴答清单' },
+      },
+    });
+
+    const cancelled = await (
+      await post(`${reg}/authorizations/${reply.id}/cancel`, { deliveryVerifier: delivery })
+    ).json<{ status: string; cleanup: string }>();
+    expect(cancelled).toMatchObject({ status: 'cancelled', cleanup: 'unconfirmed' });
+
+    const opDelivery = randomSecret();
+    const opResponse = await post(`${reg}/token-operations`, {
+      protocolVersion: 1,
+      requestId: crypto.randomUUID(),
+      createdAt: Date.now(),
+      deliveryChallenge: await digest(opDelivery),
+      operation: 'revoke',
+      token: 'dida-access',
+    });
+    expect(opResponse.status).toBe(400);
+    expect(await opResponse.json()).toMatchObject({
+      error: 'invalid_operation',
+      certainty: 'not_sent',
+    });
+  });
+});

@@ -112,3 +112,9 @@ pnpm run deploy:dry-run
 同一个生产 Worker 同时承载 `todoist` 注册。在 Cloudflare 控制台 **Settings → Variables and Secrets** 新增 `TODOIST_CLIENT_ID` 与 `TODOIST_CLIENT_SECRET` 两个 **Secret（密钥）**，并在 [Todoist App Management Console](https://developer.todoist.com/appconsole.html) 将 OAuth Redirect URL 精确配置为 `https://oauth.playalimea.cn/v1/registrations/todoist/callback`。
 
 桌面端向 `/v1/registrations/todoist/authorizations` 提交固定 `permissionSet: "todoist-read-write"`，在同一前缀下完成领取、确认、取消以及刷新与撤销操作。
+
+### 滴答清单（Dida365）注册
+
+同一个生产 Worker 同时承载 `dida365` 注册。在 Cloudflare 控制台 **Settings → Variables and Secrets** 新增 `DIDA365_CLIENT_ID` 与 `DIDA365_CLIENT_SECRET` 两个 **Secret（密钥）**，并在[滴答清单开发者中心](https://developer.dida365.com/manage)将 OAuth 重定向地址精确配置为 `https://oauth.playalimea.cn/v1/registrations/dida365/callback`。
+
+桌面端向 `/v1/registrations/dida365/authorizations` 提交固定 `permissionSet: "dida365-read-write"`，在同一前缀下完成领取、确认与取消；滴答清单 Open API 不提供刷新与远程撤销接口，`/v1/registrations/dida365/token-operations` 直接返回 `400 invalid_operation`。

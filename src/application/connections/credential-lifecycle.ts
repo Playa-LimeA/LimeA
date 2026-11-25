@@ -70,6 +70,7 @@ export function createCredentialLifecycle(options: {
 }) {
   const { gateway } = options;
   const github = options.registration === 'github';
+  const noRemoteRevoke = github || options.registration === 'dida365';
   const revokeCredential = (token: ConnectionToken) =>
     options.registration === 'google'
       ? (token.refreshToken ?? token.accessToken)
@@ -225,7 +226,7 @@ export function createCredentialLifecycle(options: {
             };
           } else {
             // A late refresh after disconnect is cleanup material only, never a live connection.
-            if (!github) {
+            if (!noRemoteRevoke) {
               const source = {
                 id: o.connectionId,
                 generation: o.generation,
@@ -287,6 +288,7 @@ export function createCredentialLifecycle(options: {
       }
       let extra: CredentialOperation[] = [];
       if (
+        !noRemoteRevoke &&
         status === 'failed' &&
         o.kind === 'refresh' &&
         c?.id === o.connectionId &&
@@ -374,7 +376,7 @@ export function createCredentialLifecycle(options: {
       let extra: CredentialOperation[] = [];
       // Local access is revoked even if the system vault cannot be unlocked for remote cleanup.
       try {
-        if (!github && c.credentials && !rotating)
+        if (!noRemoteRevoke && c.credentials && !rotating)
           extra = [await planOperation(c, revokeCredential(await options.openToken(c)), 'revoke')];
       } catch {
         /* recorded below as unconfirmed */

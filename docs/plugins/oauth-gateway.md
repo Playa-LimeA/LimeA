@@ -1,6 +1,6 @@
 # OAuth（开放授权）网关
 
-LimeA 授权网关为外部账号连接提供应用密钥保管、浏览器授权回调、令牌兑换、刷新、撤销和短期结果交付。当前实现支持 Notion（笔记协作平台）、Gmail（谷歌邮箱）与 Todoist（待办与项目管理平台），部署在 Cloudflare Workers（边缘函数服务）上。
+LimeA 授权网关为外部账号连接提供应用密钥保管、浏览器授权回调、令牌兑换、刷新、撤销和短期结果交付。当前实现支持 Notion（笔记协作平台）、Gmail（谷歌邮箱）、Todoist（待办与项目管理平台）与滴答清单（Dida365 国内版待办与清单服务），部署在 Cloudflare Workers（边缘函数服务）上。
 
 网关将需要应用密钥的授权步骤放在服务端执行。接入客户端领取结果后，在本地保存用户凭据；笔记内容等业务请求由客户端直接访问服务商。网关不建立 LimeA 云账号，也不长期托管用户令牌。
 
@@ -149,13 +149,13 @@ const createdAt = Date.now();
 
 文中尖括号内容都是占位符。时间使用实际生成请求时的毫秒时间戳，标识与秘密每次新操作重新生成，示例值不能直接作为真实请求使用。
 
-| 字段                | 约束                                                                                        |
-| ------------------- | ------------------------------------------------------------------------------------------- |
-| `protocolVersion`   | 必须为 `1`                                                                                  |
-| `requestId`         | 合法随机 UUID；作为本次创建请求的稳定标识                                                   |
-| `createdAt`         | 正整数毫秒时间戳；首次创建接纳过去 10 分钟内、最多超前 1 分钟的请求，同时受恢复时间门槛约束 |
-| `deliveryChallenge` | 43 字符无填充 Base64URL 摘要                                                                |
-| `permissionSet`     | Notion 使用 `notion-read`，Google 使用 `gmail-modify`，Todoist 使用 `todoist-read-write`    |
+| 字段                | 约束                                                                                                                        |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `protocolVersion`   | 必须为 `1`                                                                                                                  |
+| `requestId`         | 合法随机 UUID；作为本次创建请求的稳定标识                                                                                   |
+| `createdAt`         | 正整数毫秒时间戳；首次创建接纳过去 10 分钟内、最多超前 1 分钟的请求，同时受恢复时间门槛约束                                 |
+| `deliveryChallenge` | 43 字符无填充 Base64URL 摘要                                                                                                |
+| `permissionSet`     | Notion 使用 `notion-read`，Google 使用 `gmail-modify`，Todoist 使用 `todoist-read-write`，滴答清单使用 `dida365-read-write` |
 
 成功创建返回事务摘要，并仅在事务仍为 `pending` 时附带 `authorizationUrl（浏览器授权地址）`：
 
@@ -204,16 +204,16 @@ https://oauth.playalimea.cn/v1/registrations/notion/callback
 
 仅在 `status: "ready"` 时附带 `result（操作结果）`。令牌结果白名单如下：
 
-| 字段                     | 含义                                                                     |
-| ------------------------ | ------------------------------------------------------------------------ |
-| `accessToken`            | 访问令牌                                                                 |
-| `refreshToken`           | 可选刷新令牌；刷新成功结果必须含新刷新令牌                               |
-| `tokenType`              | 当前固定为 `bearer（持有者令牌）`                                        |
-| `expiresAt`              | 令牌到期时间；服务商未提供期限时为 `null`                                |
-| `expiryKnowledge`        | 提供期限时为 `known`，否则为 `unknown`                                   |
-| `identity`               | 白名单身份元数据；机器人、工作区、工作区名称和外部用户标识均为可选字段   |
-| `requestedPermissionSet` | 由注册配置确定，为 `notion-read`、`gmail-modify` 或 `todoist-read-write` |
-| `capabilitiesVerified`   | 当前固定为 `false`，表示未核实服务商逐项授予的能力                       |
+| 字段                     | 含义                                                                                           |
+| ------------------------ | ---------------------------------------------------------------------------------------------- |
+| `accessToken`            | 访问令牌                                                                                       |
+| `refreshToken`           | 可选刷新令牌；刷新成功结果必须含新刷新令牌                                                     |
+| `tokenType`              | 当前固定为 `bearer（持有者令牌）`                                                              |
+| `expiresAt`              | 令牌到期时间；服务商未提供期限时为 `null`                                                      |
+| `expiryKnowledge`        | 提供期限时为 `known`，否则为 `unknown`                                                         |
+| `identity`               | 白名单身份元数据；机器人、工作区、工作区名称和外部用户标识均为可选字段                         |
+| `requestedPermissionSet` | 由注册配置确定，为 `notion-read`、`gmail-modify`、`todoist-read-write` 或 `dida365-read-write` |
+| `capabilitiesVerified`   | 当前固定为 `false`，表示未核实服务商逐项授予的能力                                             |
 
 摘要里的 `expiresAt（阶段期限）` 与 `result.expiresAt（令牌到期时间）` 是不同概念。未知令牌期限不能解释为永久有效；网关不填固定的 Notion 令牌寿命。
 
@@ -437,6 +437,20 @@ https://oauth.playalimea.cn/v1/registrations/todoist/callback
 桌面端以 `todoist-read-write` 请求 `/v1/registrations/todoist/authorizations`，事务结果、确认、取消及 `token-operations` 均位于 `/v1/registrations/todoist/` 前缀下。授权请求 `data:read_write,data:delete` 范围，兑换令牌后读取 `GET https://api.todoist.com/api/v1/user` 获取用户标识、邮箱和显示名称；兼容 Todoist 短期旋转刷新令牌与长期无刷新令牌两种应用形态，断开时经 `DELETE https://api.todoist.com/api/v1/access_tokens` 撤销访问令牌。
 
 `connectors.todoist` 在清单中声明 `{"provider":"todoist","permissionSet":"todoist-read-write"}`，与 `0100_todoist_connections` 迁移配合隔离状态、运行绑定及待核对写入。插件通过宿主受限代理访问 Todoist API v1（`https://api.todoist.com/api/v1/`）查询任务、筛选表达式、项目、分区、标签与评论，并按当前会话审批策略创建、修改、完成、重开或删除任务及新建项目与评论。
+
+## 滴答清单（Dida365）接入
+
+滴答清单开发者中心（`https://developer.dida365.com/manage`）登记固定授权回调地址：
+
+```text
+https://oauth.playalimea.cn/v1/registrations/dida365/callback
+```
+
+生产网关新增 `DIDA365_CLIENT_ID` 和 `DIDA365_CLIENT_SECRET` 两个运行时密钥。滴答清单 Open API（开放接口）无需提交应用商店审核，保存回调地址后即可供外部用户授权。
+
+桌面端以 `dida365-read-write` 请求 `/v1/registrations/dida365/authorizations`，事务结果、确认与取消均位于 `/v1/registrations/dida365/` 前缀下。授权请求 `tasks:read tasks:write` 范围，经 Basic 认证向 `https://dida365.com/oauth/token` 兑换访问令牌。滴答清单 Open API 不提供刷新令牌与远程撤销端点，网关对 `dida365` 的 `/token-operations` 直接返回 `400 invalid_operation`；断开连接时宿主清除本地加密凭据并撤销插件许可，用户可按需到滴答清单「设置 → 关联应用」手动移除授权。
+
+`connectors.dida365` 在清单中声明 `{"provider":"dida365","permissionSet":"dida365-read-write"}`，与 `0103_dida365_connections` 迁移配合隔离状态、运行绑定及待核对写入。插件通过宿主受限代理访问 `https://api.dida365.com/open/v1/` 读写清单与任务（含收集箱 `inbox`）。
 
 ## 宿主凭据与恢复
 

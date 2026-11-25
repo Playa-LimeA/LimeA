@@ -47,11 +47,17 @@ export function createConnectionVault(options: {
           url.origin === 'https://todoist.com' &&
           url.pathname === '/oauth/authorize' &&
           url.searchParams.get('scope') === 'data:read_write,data:delete';
+        const dida365 =
+          url.origin === 'https://dida365.com' &&
+          url.pathname === '/oauth/authorize' &&
+          url.searchParams.get('scope') === 'tasks:read tasks:write';
         if (
           google !== (input.registration === 'google') ||
           todoist !== (input.registration === 'todoist') ||
+          dida365 !== (input.registration === 'dida365') ||
           (!google &&
             !todoist &&
+            !dida365 &&
             (url.origin !== 'https://api.notion.com' || url.pathname !== '/v1/oauth/authorize')) ||
           [...url.searchParams.keys()].some((key) => url.searchParams.getAll(key).length !== 1) ||
           url.username ||
@@ -59,7 +65,7 @@ export function createConnectionVault(options: {
           url.hash ||
           url.searchParams.get('response_type') !== 'code' ||
           url.searchParams.get('redirect_uri') !==
-            `${NOTION_GATEWAY}/v1/registrations/${google ? 'google' : todoist ? 'todoist' : 'notion'}/callback` ||
+            `${NOTION_GATEWAY}/v1/registrations/${google ? 'google' : todoist ? 'todoist' : dida365 ? 'dida365' : 'notion'}/callback` ||
           !url.searchParams.get('state') ||
           !url.searchParams.get('client_id')
         )
@@ -84,7 +90,7 @@ export function createConnectionVault(options: {
       // Only reads accept that exact legacy binding; new records use the current gateway.
       const expectedBindings = [
         Buffer.from(binding),
-        ...(input.binding.registration === 'github'
+        ...(input.binding.registration === 'github' || input.binding.registration === 'dida365'
           ? []
           : [Buffer.from(JSON.stringify({ ...input.binding, gateway: legacyGateway }))]),
       ];

@@ -21,6 +21,11 @@ import {
   checkTodoistRead,
   todoistOrigin,
 } from './providers/todoist-operations.ts';
+import {
+  canonicalDida365Write,
+  checkDida365Read,
+  dida365Origin,
+} from './providers/dida365-operations.ts';
 import { checkCredentialRequest } from './credential-request.ts';
 import { canonicalNotionWrite } from './providers/notion-write.ts';
 
@@ -35,7 +40,8 @@ export type ConnectionWriter = (
   input:
     | ReturnType<typeof canonicalNotionWrite>
     | ReturnType<typeof canonicalGithubWrite>
-    | ReturnType<typeof canonicalTodoistWrite>,
+    | ReturnType<typeof canonicalTodoistWrite>
+    | ReturnType<typeof canonicalDida365Write>,
   token: string,
   signal: AbortSignal,
 ) => Promise<ConnectionHttpResponse>;
@@ -70,6 +76,7 @@ export function createConnectionCapability(options: {
   const google = registration === 'google';
   const github = registration === 'github';
   const todoist = registration === 'todoist';
+  const dida365 = registration === 'dida365';
   let calls = 0;
   async function write(input: ConnectionHttpRequest, url: URL): Promise<ConnectionHttpResponse> {
     if (
@@ -81,7 +88,9 @@ export function createConnectionCapability(options: {
             ? 'gmail-modify'
             : todoist
               ? 'todoist-read-write'
-              : 'notion-read-write') ||
+              : dida365
+                ? 'dida365-read-write'
+                : 'notion-read-write') ||
       url.origin !==
         (github
           ? githubOrigin
@@ -89,7 +98,9 @@ export function createConnectionCapability(options: {
             ? gmailOrigin
             : todoist
               ? todoistOrigin
-              : 'https://api.notion.com') ||
+              : dida365
+                ? dida365Origin
+                : 'https://api.notion.com') ||
       url.username ||
       url.password ||
       url.hash ||
@@ -97,7 +108,9 @@ export function createConnectionCapability(options: {
       Object.keys(input.headers ?? {}).some(
         (key) =>
           !(
-            google || github || todoist ? ['content-type'] : ['content-type', 'notion-version']
+            google || github || todoist || dida365
+              ? ['content-type']
+              : ['content-type', 'notion-version']
           ).includes(key.toLowerCase()),
       )
     )
@@ -115,7 +128,9 @@ export function createConnectionCapability(options: {
           ? canonicalGmailWrite
           : todoist
             ? canonicalTodoistWrite
-            : canonicalNotionWrite
+            : dida365
+              ? canonicalDida365Write
+              : canonicalNotionWrite
     )({
       method: input.method,
       path: url.pathname,
@@ -210,7 +225,7 @@ export function createConnectionCapability(options: {
           (dispatched &&
             [
               'connection-invalid-write',
-              ...(google || github || todoist ? ['connection-write-rejected'] : []),
+              ...(google || github || todoist || dida365 ? ['connection-write-rejected'] : []),
               'connection-reauthorization-required',
               'connection-capability-denied',
               'connection-object-unavailable',
@@ -241,7 +256,9 @@ export function createConnectionCapability(options: {
         ? checkGmailRead(input)
         : todoist
           ? checkTodoistRead(input)
-          : checkCredentialRequest(input);
+          : dida365
+            ? checkDida365Read(input)
+            : checkCredentialRequest(input);
     if (++calls > 16) throw new ConnectionError('connection-read-budget');
     const accessSignal = options.accessSignal();
     let c = await options.assertScope();

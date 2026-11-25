@@ -315,9 +315,11 @@ export function PluginDetailPage({
                         ? 'pluginDetail.gmailScope'
                         : plugin.connectionAccess.permissionLabel === 'todoist-read-write'
                           ? 'pluginDetail.todoistScope'
-                          : plugin.connectionAccess.permissionLabel === 'notion-read-write'
-                            ? 'pluginDetail.writeScope'
-                            : 'pluginDetail.readScope',
+                          : plugin.connectionAccess.permissionLabel === 'dida365-read-write'
+                            ? 'pluginDetail.dida365Scope'
+                            : plugin.connectionAccess.permissionLabel === 'notion-read-write'
+                              ? 'pluginDetail.writeScope'
+                              : 'pluginDetail.readScope',
                   )}
                 </p>
                 <div className="plugin-detail-permission-action">

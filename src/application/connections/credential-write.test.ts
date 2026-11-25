@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { canonicalNotionWrite, createCredentialWriter } from './credential-write.ts';
+import { canonicalDida365Write } from './providers/dida365-operations.ts';
 
 const id = '11111111-1111-4111-8111-111111111111';
 test('write policy allows only bounded Notion targets and hashes the approved request', () => {
@@ -109,4 +110,19 @@ test('write digest canonicalizes nested object ordering while preserving array o
   assert.equal(a.hash, b.hash);
   assert.notEqual(a.hash, c.hash);
   assert.notEqual(a.bodyText, b.bodyText);
+});
+
+test('writer accepts 200 OK empty body responses without marking the write unknown', async () => {
+  const operation = canonicalDida365Write({
+    method: 'POST',
+    path: '/open/v1/project/inbox/task/task_1/complete',
+  });
+  const writer = createCredentialWriter(async (url, init) => {
+    assert.equal(url, 'https://api.dida365.com/open/v1/project/inbox/task/task_1/complete');
+    assert.equal(new Headers(init?.headers).get('content-type'), null);
+    assert.equal(init?.body, undefined);
+    return new Response(null, { status: 200 });
+  }, 'dida365');
+  const result = await writer(operation, 'dida-token', new AbortController().signal);
+  assert.deepEqual(result, { status: 200, headers: {}, body: '' });
 });

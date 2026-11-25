@@ -103,6 +103,8 @@ export default {
             config.REGISTRATION_ID,
           );
         }
+        if (config.REGISTRATION_ID === 'dida365')
+          throw new RelayError('invalid_operation', 400, 'not_sent');
         const input = parse(tokenOperationSchema, body);
         return await object(`t.${input.requestId}`).handle(
           { action: 'token', input },

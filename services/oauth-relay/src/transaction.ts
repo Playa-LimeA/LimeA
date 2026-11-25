@@ -5,6 +5,7 @@ import { json } from './http.ts';
 import { googleAuthorizationUrl, performGoogle } from './google.ts';
 import { authorizationUrl, performNotion } from './notion.ts';
 import { todoistAuthorizationUrl, performTodoist } from './todoist.ts';
+import { dida365AuthorizationUrl, performDida365 } from './dida365.ts';
 import {
   AUTH_TTL,
   RESULT_TTL,
@@ -105,6 +106,8 @@ export class OAuthTransaction extends DurableObject<Env> {
 
   private async create(input: AuthorizationInput | TokenOperationInput, config: Settings) {
     const kind = 'operation' in input ? input.operation : 'authorization';
+    if (kind !== 'authorization' && config.REGISTRATION_ID === 'dida365')
+      throw new RelayError('invalid_operation', 400, 'not_sent');
     const stamp = await configStamp(config);
     const requestFingerprint = await fingerprint(config.FINGERPRINT_KEY, [stamp, input]);
     // Existing requests remain recoverable even when dispatch is disabled.
@@ -141,7 +144,9 @@ export class OAuthTransaction extends DurableObject<Env> {
           ? await googleAuthorizationUrl(config, state)
           : config.REGISTRATION_ID === 'todoist'
             ? todoistAuthorizationUrl(config, state)
-            : authorizationUrl(config, state),
+            : config.REGISTRATION_ID === 'dida365'
+              ? dida365AuthorizationUrl(config, state)
+              : authorizationUrl(config, state),
         context(record, 'authorization-url'),
       );
     } else {
@@ -214,7 +219,9 @@ export class OAuthTransaction extends DurableObject<Env> {
           ? await performGoogle(config, record.kind, credential, state)
           : config.REGISTRATION_ID === 'todoist'
             ? await performTodoist(config, record.kind, credential)
-            : await performNotion(config, record.kind, credential);
+            : config.REGISTRATION_ID === 'dida365'
+              ? await performDida365(config, record.kind, credential)
+              : await performNotion(config, record.kind, credential);
     } catch (error) {
       const failure =
         error instanceof RelayError
@@ -266,6 +273,7 @@ export class OAuthTransaction extends DurableObject<Env> {
       record: record && { ...record, cleanup: 'unconfirmed' },
       value: undefined,
     }));
+    if (config.REGISTRATION_ID === 'dida365') return;
     try {
       if (config.REGISTRATION_ID === 'google') await performGoogle(config, 'revoke', accessToken);
       else if (config.REGISTRATION_ID === 'todoist')

@@ -41,6 +41,7 @@ import {
   GMAIL_PLUGIN_ID,
   GITHUB_PLUGIN_ID,
   TODOIST_PLUGIN_ID,
+  DIDA365_PLUGIN_ID,
   type Registration,
   type ConnectionRequest,
 } from '../../shared/contracts/connections.ts';
@@ -476,6 +477,7 @@ export function composeServices(options: {
   registerConnector(GMAIL_PLUGIN_ID, 'google');
   registerConnector(GITHUB_PLUGIN_ID, 'github');
   registerConnector(TODOIST_PLUGIN_ID, 'todoist');
+  registerConnector(DIDA365_PLUGIN_ID, 'dida365');
   const allConnectors = [...connectors.values()];
   const connections = {
     requestForPlugin: (input: ConnectionRequest) =>

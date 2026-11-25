@@ -10,7 +10,7 @@ export const gatewayReplySchema = z.object({
   protocolVersion: z.literal(1),
   id: z.string(),
   kind: z.enum(['authorization', 'refresh', 'revoke']),
-  registrationId: z.enum(['notion', 'google', 'github', 'todoist']),
+  registrationId: z.enum(['notion', 'google', 'github', 'todoist', 'dida365']),
   gatewayId: z.literal('limea-oauth-relay'),
   registrationVersion: z.literal('1'),
   status: z.enum([
@@ -41,10 +41,11 @@ export function createGatewayClient(
   return {
     async post(path: string, body: unknown, signal?: AbortSignal): Promise<GatewayReply> {
       // Paths are generated exclusively by this host, never by plugins or the renderer.
-      const scopedRegistration = registration === 'google' || registration === 'todoist';
+      const scopedRegistration =
+        registration === 'google' || registration === 'todoist' || registration === 'dida365';
       if (
         registration === 'github' ||
-        !/^\/v1\/(registrations\/(?:notion|google|todoist)\/(authorizations|token-operations)|(?:registrations\/(?:google|todoist)\/)?(?:authorizations|token-operations)\/[at]\.[0-9a-f-]+\/(?:result|ack|cancel))$/.test(
+        !/^\/v1\/(registrations\/(?:notion|google|todoist|dida365)\/(authorizations|token-operations)|(?:registrations\/(?:google|todoist|dida365)\/)?(?:authorizations|token-operations)\/[at]\.[0-9a-f-]+\/(?:result|ack|cancel))$/.test(
           path,
         ) ||
         (scopedRegistration
