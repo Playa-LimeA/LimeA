@@ -37,12 +37,15 @@
   overflow-y: auto;
   list-style: none;
 }
-.project-editor-folder {
-  display: flex;
+.project-editor-folder,
+.project-editor-folders + .project-editor-add {
   min-height: var(--ui-control-md);
-  align-items: center;
   gap: var(--ui-space-2);
   padding-inline: var(--ui-space-3);
+}
+.project-editor-folder {
+  display: flex;
+  align-items: center;
   border-bottom: 1px solid var(--border-subtle);
 }
 .project-editor-folder > svg {
@@ -99,9 +102,16 @@
   color: var(--muted-foreground);
   font-size: var(--ui-text-caption);
 }
-.project-editor-folder-box > .project-editor-add {
-  justify-self: start;
-  margin: var(--ui-space-1);
+.project-editor-add {
+  transition-property: background-color, color;
+}
+.project-editor-folders + .project-editor-add {
+  justify-content: flex-start;
+  border-radius: 0;
+}
+.project-editor-folders + .project-editor-add:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
 }
 .project-editor-empty + .project-editor-add {
   justify-self: center;

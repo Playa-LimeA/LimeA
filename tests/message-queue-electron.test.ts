@@ -286,9 +286,10 @@ test(
         await page.getByRole('menuitem', { name: '创建项目', exact: true }).click();
         const editor = page.getByRole('dialog', { name: '创建本地项目', exact: true });
         const create = editor.getByRole('button', { name: '创建项目', exact: true });
+        const addFolders = editor.getByRole('button', { name: '添加文件夹', exact: true });
         assert.equal(await create.isDisabled(), true);
         await editor.getByLabel('名称', { exact: true }).fill('前后端项目');
-        await editor.getByRole('button', { name: '添加文件夹', exact: true }).click();
+        await addFolders.click();
         assert.equal(
           await editor
             .locator('li')
@@ -297,7 +298,20 @@ test(
             .count(),
           1,
         );
-        await page.screenshot({ path: 'artifacts/project-editor-multiple-folders.png' });
+        const folderRow = editor.getByRole('listitem').last();
+        const [rowBounds, addBounds, folderIcon, addIcon] = await Promise.all([
+          folderRow.boundingBox(),
+          addFolders.boundingBox(),
+          folderRow.locator('> svg').boundingBox(),
+          addFolders.locator('> svg').boundingBox(),
+        ]);
+        assert.ok(rowBounds && addBounds && folderIcon && addIcon);
+        assert.deepEqual(
+          [addBounds.x, addBounds.width, addBounds.height, addIcon.x, addIcon.width],
+          [rowBounds.x, rowBounds.width, rowBounds.height, folderIcon.x, folderIcon.width],
+          '添加文件夹与文件夹行等宽、等高，图标大小和位置一致',
+        );
+        await editor.screenshot({ path: 'artifacts/project-editor-multiple-folders.png' });
         await create.click();
         await editor.waitFor({ state: 'hidden' });
         await page.getByRole('button', { name: '选择目录: 前后端项目', exact: true }).waitFor();

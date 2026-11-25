@@ -276,12 +276,12 @@ export function ProjectEditorDialog({
               <Button
                 type="button"
                 variant={folders.length ? 'ghost' : 'secondary'}
-                size="sm"
+                size={folders.length ? 'default' : 'sm'}
                 className="project-editor-add"
                 disabled={!formId || Boolean(busy)}
                 onClick={() => void pick()}
               >
-                {folders.length > 0 && <FolderPlus />}
+                {folders.length > 0 && <FolderPlus aria-hidden="true" className="size-icon-sm" />}
                 {t('add')}
               </Button>
             </div>
