@@ -70,8 +70,12 @@ import {
 } from './web-search.ts';
 import {
   teamLetterInput,
+  teamMemberList,
+  teamMemberQuery,
   teamReceipt,
   type TeamLetterInput,
+  type TeamMemberList,
+  type TeamMemberQuery,
   type TeamReceipt,
 } from '../team-messaging.ts';
 import {
@@ -193,6 +197,7 @@ const builtinToolNameSchema = z.enum([
   'WebFetch',
   'WebSearch',
   'TeamMessage',
+  'ListTeamMembers',
   'TeamWorkDispatch',
   'TeamWorkStatus',
   'TeamWorkAnswer',
@@ -223,6 +228,7 @@ export type BuiltinToolInput =
   | GrepInput
   | EditInput
   | WriteInput
+  | TeamMemberQuery
   | TeamLetterInput
   | TeamWorkDispatchInput
   | z.infer<typeof teamWorkAnswerInputSchema>
@@ -248,6 +254,7 @@ export type ToolResult =
   | ImageReadResult
   | SearchResult
   | FileMutationResult
+  | TeamMemberList
   | TeamReceipt
   | z.infer<typeof teamWorkReceiptSchema>
   | z.infer<typeof teamWorkStatusResultSchema>
@@ -273,6 +280,7 @@ export type ToolResultSummary =
   | ReadResultSummary
   | ImageReadResult
   | SearchResultSummary
+  | TeamMemberList
   | FileMutationResult
   | TeamReceipt
   | z.infer<typeof teamWorkReceiptSchema>
@@ -311,6 +319,7 @@ export function parseToolInput(name: ToolName, value: unknown): ToolInput {
   }
   if (name === 'PopQuiz') return parsePopQuizInput(value);
   if (name === 'ReadImage') return imageReadInputSchema.parse(value);
+  if (name === 'ListTeamMembers') return teamMemberQuery.parse(value);
   if (name === 'TeamMessage') return teamLetterInput.parse(value);
   if (name === 'TeamWorkDispatch') return teamWorkDispatchInputSchema.parse(value);
   if (name === 'TeamWorkStatus') return teamWorkStatusInputSchema.parse(value);
@@ -351,6 +360,7 @@ export function parseToolResult(name: ToolName, value: unknown): ToolResult {
   if (name === 'PopQuiz') return parsePopQuizResult(value);
   if (name === 'ReadImage') return imageReadResultSchema.parse(value);
   if (name === 'Todo') return todoResultSchema.parse(value);
+  if (name === 'ListTeamMembers') return teamMemberList.parse(value);
   if (name === 'TeamMessage') return teamReceipt.parse(value);
   if (name === 'TeamWorkDispatch') return teamWorkReceiptSchema.parse(value);
   if (name === 'TeamWorkStatus') return teamWorkStatusResultSchema.parse(value);
@@ -398,7 +408,7 @@ export function summarizeToolResult(result: ToolResult): ToolResultSummary {
     result.type === 'pop-quiz-graded'
   )
     return result;
-  if (result.type === 'team-letter') return result;
+  if (result.type === 'team-letter' || result.type === 'team-members') return result;
   if (
     result.type === 'team-work-task' ||
     result.type === 'team-work-status' ||

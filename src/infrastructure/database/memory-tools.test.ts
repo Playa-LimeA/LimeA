@@ -256,7 +256,10 @@ test('explicit tool admission excludes disabled settings, quotes, Team wakeups a
 test('tool-name migration preserves an existing execution, then accepts the new tools', async (t) => {
   const db = new DatabaseSync(':memory:');
   t.after(() => db.close());
-  await migrate(db, migrations.slice(0, -1));
+  await migrate(
+    db,
+    migrations.filter((migration) => migration.id < '0100_conversation_memory_tools'),
+  );
   const original = fixture(db);
   const oldRun = original.begin('prev', { origin: 'automation' });
   const old = original.beginCall(oldRun, 'Todo', { items: [] });

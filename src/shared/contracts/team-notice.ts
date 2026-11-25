@@ -29,13 +29,14 @@ export const teamUserCanCall = (key: string, tool: string) =>
   isTeamUserRun(key) &&
   (isMemoryWriteTool(tool) ||
     tool === 'TeamMessage' ||
+    tool === 'ListTeamMembers' ||
     tool === 'Automation' ||
     tool === 'Ask' ||
     tool === 'TeamWorkDispatch' ||
     tool === 'TeamWorkStatus');
 
 export const teamCanCall = (key: string, inputId: string, tool: string) =>
-  teamUserCanCall(key, tool) ||
+  (teamUserCanCall(key, tool) && (tool !== 'ListTeamMembers' || !isTeamHostInput(inputId))) ||
   (!isTeamUserRun(key) &&
     isTeamWorkQuestion(inputId) &&
     (tool === 'Ask' || tool === 'TeamWorkAnswer'));

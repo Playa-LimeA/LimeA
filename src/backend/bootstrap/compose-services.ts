@@ -1,5 +1,6 @@
 import {
   teamMessageTool,
+  listTeamMembersTool,
   teamMessageContext,
 } from '../../application/conversations/team-messaging.ts';
 import { deviceTimeNotice } from '../../application/conversations/command-authorization.ts';
@@ -757,6 +758,7 @@ export function composeServices(options: {
       memoryWriteTool: (run) => database.store.getMemoryWriteTool(run.runId),
       definitions: [
         ...memoryWrite.definitions,
+        listTeamMembersTool(database.store),
         teamMessageTool(database.store, notifyTeamDelivery),
         ...teamWork.tools,
         createTeamWorkAnswerTool(questions),
@@ -888,7 +890,11 @@ export function composeServices(options: {
             return { workspaceRoot: '', signal };
           throw new FileReadError('team-tools-unavailable');
         }
-        if (record.name === 'TeamMessage' || isTeamWorkTool(record.name))
+        if (
+          record.name === 'ListTeamMembers' ||
+          record.name === 'TeamMessage' ||
+          isTeamWorkTool(record.name)
+        )
           throw new FileReadError('team-tools-unavailable');
         await rejectSideChatTools(database.store, run.sessionId);
         await agents.checkPermission(run);
@@ -914,11 +920,18 @@ export function composeServices(options: {
         }
         return permissions.authorize(run, record, signal, pending);
       },
-      modelContext: async (run) =>
+      modelContext: async (run, definitions) =>
         isTeamDirectSession(run.sessionId)
           ? !isTeamUserRun(run.requestKey)
             ? []
-            : [deviceTimeNotice(), ...(await teamMessageContext(database.store, run.sessionId))]
+            : [
+                deviceTimeNotice(),
+                ...(await teamMessageContext(
+                  database.store,
+                  run.sessionId,
+                  !definitions.some((tool) => tool.name === 'ListTeamMembers'),
+                )),
+              ]
           : (await database.store.getSideChatParent(run.sessionId))
             ? []
             : [

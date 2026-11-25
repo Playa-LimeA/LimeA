@@ -89,6 +89,7 @@ export const STORE_METHODS: StoreMethod[] = [
   'teamRoster',
   'teamLetterStatus',
   'teamAddressBook',
+  'listTeamMembers',
   'listTeamLetters',
   'deliverTeamLetter',
   'momentsRequest',

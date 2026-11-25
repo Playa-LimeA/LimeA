@@ -136,7 +136,10 @@ export interface RunControllerOptions {
     readConnectionWriteStatus?: (
       executionId: string,
     ) => Promise<'pending' | 'completed' | 'failed' | 'unknown' | 'resolved' | null>;
-    modelContext?: (run: RunRecord) => Promise<readonly ModelMessage[]>;
+    modelContext?: (
+      run: RunRecord,
+      definitions: readonly ToolDefinition[],
+    ) => Promise<readonly ModelMessage[]>;
     projectMessages?: (
       run: RunRecord,
       messages: readonly ModelMessage[],

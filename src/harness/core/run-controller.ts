@@ -351,7 +351,10 @@ export function createRunController(options: RunControllerOptions) {
             },
             messages,
             modelContext: async () => [
-              ...((await (teamDirect ? options.tools : stepTools)?.modelContext?.(record)) ?? []),
+              ...((await (teamDirect ? options.tools : stepTools)?.modelContext?.(
+                record,
+                stepTools?.definitions ?? [],
+              )) ?? []),
               ...((await options.coordination?.context?.(record)) ?? []),
             ],
             ...(options.coordination?.requestStarting

@@ -154,6 +154,7 @@ export function createDatabaseClient(options: {
     listTeamLetters: (id) => invoke('listTeamLetters', id),
     teamLetterStatus: (id) => invoke('teamLetterStatus', id),
     teamAddressBook: (id) => invoke('teamAddressBook', id),
+    listTeamMembers: (id) => invoke('listTeamMembers', id),
     deliverTeamLetter: (id, input) => invoke('deliverTeamLetter', id, input),
     momentsRequest: (input) => invoke('momentsRequest', input),
     claimMomentAction: (input) => invoke('claimMomentAction', input),

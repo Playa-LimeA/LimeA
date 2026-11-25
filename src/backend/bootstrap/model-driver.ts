@@ -419,7 +419,14 @@ export async function createModelDriver(
                       ? undefined
                       : characterPrompts?.name,
                     teamNotice ? variant : 'team-direct',
-                    variant === 'team-direct' && tools?.some((tool) => tool.name === 'Ask'),
+                    {
+                      ask:
+                        variant === 'team-direct' &&
+                        (tools?.some((tool) => tool.name === 'Ask') ?? false),
+                      listMembers:
+                        variant === 'team-direct' &&
+                        (tools?.some((tool) => tool.name === 'ListTeamMembers') ?? false),
+                    },
                   ),
                   userProfileInstruction,
                 ]
