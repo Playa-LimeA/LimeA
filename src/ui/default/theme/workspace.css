@@ -2790,6 +2790,7 @@ body[data-sidebar-resizing='true'] * {
 .chat-composer-workspace .chat-workspace-button {
   max-width: 70%;
   padding-inline: var(--ui-space-1-5);
+  border-radius: var(--ui-radius-md);
   color: var(--muted-foreground);
 }
 .chat-composer-workspace .chat-workspace-button svg,
