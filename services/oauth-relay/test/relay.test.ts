@@ -849,8 +849,13 @@ describe('Dida365 client', () => {
         { once: true },
       ),
     );
+    const badIss = await exports.default.fetch(
+      `${base}${reg}/callback?${new URLSearchParams({ state, code: 'dida-code', iss: 'https://evil.example' })}`,
+      { headers: headers() },
+    );
+    expect(badIss.status).toBe(400);
     const cb = await exports.default.fetch(
-      `${base}${reg}/callback?${new URLSearchParams({ state, code: 'dida-code' })}`,
+      `${base}${reg}/callback?${new URLSearchParams({ state, code: 'dida-code', iss: 'https://dida365.com' })}`,
       { headers: headers() },
     );
     expect(cb.status).toBe(200);

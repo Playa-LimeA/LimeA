@@ -53,9 +53,16 @@ export default {
           if (request.method !== 'GET') throw new RelayError('method_not_allowed', 405);
           const allowed = ['state', 'code', 'error', 'error_description'];
           if (scoped === 'google') allowed.push('scope', 'authuser', 'prompt', 'hd', 'iss');
+          if (scoped === 'dida365') allowed.push('iss');
+          const expectedIss =
+            scoped === 'google'
+              ? 'https://accounts.google.com'
+              : scoped === 'dida365'
+                ? 'https://dida365.com'
+                : undefined;
           if (
             url.searchParams.has('iss') &&
-            url.searchParams.get('iss') !== 'https://accounts.google.com'
+            (!expectedIss || url.searchParams.get('iss') !== expectedIss)
           )
             throw new RelayError('invalid_callback');
           for (const key of url.searchParams.keys()) {
