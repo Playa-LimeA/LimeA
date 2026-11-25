@@ -3562,35 +3562,83 @@ body[data-sidebar-resizing='true'] * {
   }
 }
 .workspace-choice-menu {
-  min-width: 260px;
-  max-width: min(420px, calc(100vw - 24px));
+  display: flex;
+  width: min(300px, calc(100vw - 24px));
+  min-width: 0;
+  max-height: var(--radix-dropdown-menu-content-available-height);
+  flex-direction: column;
+  border-radius: var(--ui-radius-lg);
+}
+.workspace-choice-search {
+  display: flex;
+  min-height: var(--ui-control-sm);
+  flex: none;
+  align-items: center;
+  gap: var(--ui-space-1-5);
+  margin-bottom: var(--ui-space-1);
+  padding: 0 var(--ui-space-2) var(--ui-space-1);
+  border-bottom: 1px solid var(--border-subtle);
+  color: var(--muted-foreground);
+}
+.workspace-choice-search > [data-slot='input'] {
+  height: var(--ui-control-sm);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--foreground);
+}
+.workspace-choice-search > svg {
+  flex: none;
+}
+.workspace-choice-search:focus-within {
+  color: var(--foreground);
+}
+.workspace-choice-options {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+}
+.workspace-choice-projects {
+  min-height: 0;
+  max-height: calc(4 * var(--ui-control-sm));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-color: var(--ui-scrollbar-thumb) transparent;
+  scrollbar-width: thin;
+}
+.workspace-choice-actions {
+  flex: none;
+  margin-top: var(--ui-space-1);
+  padding-top: var(--ui-space-1);
+  border-top: 1px solid var(--border-subtle);
+}
+.workspace-choice-empty {
+  padding: var(--ui-space-2);
+  color: var(--muted-foreground);
+  font-size: var(--ui-text-caption);
+}
+.workspace-choice-row {
+  height: var(--ui-control-sm);
+  padding-block: 0;
 }
 .workspace-choice-icon {
-  width: var(--ui-icon-md);
-  height: var(--ui-icon-md);
+  width: var(--ui-icon-sm);
+  height: var(--ui-icon-sm);
   flex: 0 0 auto;
 }
-.workspace-choice-menu .chat-model-menu-action > svg {
-  width: var(--ui-icon-md);
-  height: var(--ui-icon-md);
-  flex: 0 0 auto;
+.workspace-choice-row > svg {
+  flex: none;
 }
-.workspace-choice-copy {
-  display: flex;
+.workspace-choice-name {
   flex: 1;
   min-width: 0;
-  flex-direction: column;
-  gap: 3px;
-}
-.workspace-choice-copy > span,
-.workspace-choice-copy > small {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.workspace-choice-copy > small {
-  color: var(--muted-foreground);
-  font-size: var(--ui-text-xs);
+.workspace-choice-projects .workspace-choice-row .workspace-choice-unavailable {
+  color: var(--ui-model-unavailable);
 }
 .sidebar-project-list {
   padding: 0 8px;

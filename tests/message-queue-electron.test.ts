@@ -158,6 +158,91 @@ test(
         await notice.getByRole('button', { name: '关闭错误提示', exact: true }).press('Enter');
         await notice.waitFor({ state: 'hidden' });
       });
+      await t.test('项目菜单按文件夹名搜索，仅露出四行且底部操作可用', async () => {
+        const names = ['Atlas', '中文项目', 'Cedar', 'Delta', 'Ember', 'Fjord'];
+        for (const name of names) {
+          const project = join(directory, name);
+          await mkdir(project);
+          await app!.evaluate(({ dialog }, path) => {
+            dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] });
+          }, project);
+          await page.evaluate(() => window.limea.chooseWorkspace(crypto.randomUUID(), 'work'));
+        }
+
+        const selector = page.getByRole('button', { name: /^选择目录:/ });
+        await selector.click();
+        const menu = page.getByRole('menu', { name: '项目列表', exact: true });
+        const search = page.getByRole('textbox', { name: '搜索项目', exact: true });
+        const noProject = menu.getByRole('menuitem', { name: '不在项目中工作', exact: true });
+        const add = menu.getByRole('menuitem', { name: '添加', exact: true });
+        const projects = menu.locator('.workspace-choice-projects');
+        const rows = projects.getByRole('menuitem');
+        await rows.nth(names.length - 1).waitFor({ state: 'attached' });
+        assert.equal(await rows.count(), names.length);
+        await search.and(page.locator(':focus')).waitFor();
+        const footerStyles = await menu
+          .locator('.workspace-choice-actions [role="menuitem"]')
+          .evaluateAll((items) =>
+            items.map((item) => {
+              const icon = item.querySelector('svg')!.getBoundingClientRect();
+              const label = item.querySelector('span')!.getBoundingClientRect();
+              return {
+                color: getComputedStyle(item).color,
+                iconWidth: icon.width,
+                labelLeft: label.left,
+              };
+            }),
+          );
+        assert.deepEqual(footerStyles[0], footerStyles[1]);
+        const dimensions = await projects.evaluate((list) => ({
+          visibleHeight: list.clientHeight,
+          scrollHeight: list.scrollHeight,
+          rowHeight: list.firstElementChild!.getBoundingClientRect().height,
+        }));
+        assert.equal(dimensions.visibleHeight, 4 * dimensions.rowHeight);
+        assert.ok(dimensions.scrollHeight > dimensions.visibleHeight);
+        await projects.hover();
+        const footerOffset = () =>
+          add.evaluate(
+            (item) =>
+              item.getBoundingClientRect().top -
+              item.closest('[role="dialog"]')!.getBoundingClientRect().top,
+          );
+        const footerBeforeScroll = await footerOffset();
+        await page.mouse.wheel(0, 240);
+        await page.waitForFunction(
+          () => (document.querySelector('.workspace-choice-projects')?.scrollTop ?? 0) > 0,
+        );
+        assert.equal(await footerOffset(), footerBeforeScroll);
+
+        await search.fill('cEd');
+        const cedar = projects.getByRole('menuitem', { name: 'Cedar', exact: true });
+        await cedar.waitFor();
+        assert.deepEqual(await rows.allTextContents(), ['Cedar']);
+        await search.dispatchEvent('compositionstart');
+        await search.dispatchEvent('keydown', { key: 'Enter', code: 'Enter' });
+        assert.equal(await menu.isVisible(), true);
+        await search.dispatchEvent('compositionend');
+        await search.press('Enter');
+        await menu.waitFor({ state: 'hidden' });
+        await page.getByRole('button', { name: '选择目录: Cedar', exact: true }).click();
+        assert.equal(await search.inputValue(), '');
+        assert.equal(await cedar.getAttribute('aria-current'), 'true');
+
+        await search.fill('没有这个项目');
+        await menu.getByText('没有匹配的项目', { exact: true }).waitFor();
+        await search.press('Enter');
+        assert.equal(await menu.isVisible(), true);
+        await search.press('ArrowDown');
+        await noProject.and(page.locator(':focus')).waitFor();
+        await page.keyboard.press('Shift+Tab');
+        await search.and(page.locator(':focus')).waitFor();
+        await search.press('Tab');
+        await noProject.and(page.locator(':focus')).waitFor();
+        await page.keyboard.press('Enter');
+        await menu.waitFor({ state: 'hidden' });
+        await page.getByRole('button', { name: '选择目录: 打开项目', exact: true }).waitFor();
+      });
       await app.evaluate(({ dialog }, root) => {
         dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [root] });
       }, root);

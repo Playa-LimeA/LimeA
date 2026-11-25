@@ -2097,6 +2097,11 @@ export const enUS = {
       },
     },
     selectWorkspace: 'Select folder',
+    workspaceSearch: 'Search projects',
+    workspaceProjects: 'Project list',
+    workspaceSearchEmpty: 'No matching projects',
+    workspaceProjectsEmpty: 'No projects yet',
+    workspaceNoProject: 'Work without a project',
     choosingWorkspace: 'Selecting…',
     tools: {
       pluginInteraction: 'Plugin interaction',

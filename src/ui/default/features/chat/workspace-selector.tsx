@@ -1,9 +1,19 @@
-import { Check, ChevronDown, FolderOpen, GitBranch, MessageCircle, Plus, X } from 'lucide-react';
+import {
+  Check,
+  ChevronDown,
+  CircleAlert,
+  FolderOpen,
+  GitBranch,
+  Plus,
+  Search,
+  X,
+} from 'lucide-react';
 import { DropdownMenu } from 'radix-ui';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { GitApi } from '../../../../shared/contracts/git';
 import type { Workspace, WorkspaceSelection } from '../../../../shared/contracts/workspaces';
+import { Input } from '../../components/ui/input';
 
 export function ComposerWorkspaceBranch({
   root,
@@ -37,6 +47,10 @@ export function ComposerWorkspaceBranch({
   );
 }
 
+function folderName(root: string) {
+  return root.split(/[\\/]/).filter(Boolean).at(-1) ?? root;
+}
+
 export function WorkspaceSelector({
   selection,
   selected,
@@ -57,6 +71,11 @@ export function WorkspaceSelector({
   onClear?: () => void;
 }) {
   const { t } = useTranslation('shell');
+  const [query, setQuery] = useState('');
+  const search = useRef<HTMLInputElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
+  const projectList = useRef<HTMLDivElement>(null);
+  const composing = useRef(false);
   const defaultWorkspace = projectsOnly ? null : selection?.defaultWorkspace;
   const workspace =
     selected?.workspaceId === defaultWorkspace?.workspaceId
@@ -65,43 +84,48 @@ export function WorkspaceSelector({
   const controlLabel = t(projectsOnly ? 'chat.team.selectWorkProject' : 'chat.selectWorkspace');
   const label =
     workspace?.kind === 'project'
-      ? (workspace.root.split(/[\\/]/).filter(Boolean).at(-1) ?? workspace.root)
+      ? folderName(workspace.root)
       : projectsOnly
         ? controlLabel
         : t('chat.ordinaryConversation');
-  const choice = (item: Workspace) => (
-    <DropdownMenu.Item
-      className="chat-model-menu-item"
-      key={item.workspaceId}
-      disabled={projectsOnly && item.available === false}
-      onSelect={() => void onSelect(item.workspaceId)}
-      title={item.kind === 'project' ? item.root : undefined}
-    >
-      {item.kind === 'conversation' ? (
-        <MessageCircle aria-hidden="true" className="workspace-choice-icon" />
-      ) : (
-        <FolderOpen aria-hidden="true" className="workspace-choice-icon" />
-      )}
-      <span className="workspace-choice-copy">
-        <span>
-          {item.kind === 'conversation'
-            ? t('chat.ordinaryConversation')
-            : (item.root.split(/[\\/]/).filter(Boolean).at(-1) ?? item.root)}
-        </span>
-        {item.kind === 'project' && (
-          <small>
-            {item.root}
-            {item.available === false && ` · ${t('chat.workspaceUnavailable')}`}
-          </small>
-        )}
-      </span>
-      {workspace?.workspaceId === item.workspaceId && <Check aria-hidden="true" />}
-    </DropdownMenu.Item>
+  const searchLabel = t('chat.workspaceSearch');
+  const filter = query.trim().toLowerCase();
+  const projects = (selection?.recent ?? []).filter((item) =>
+    folderName(item.root).toLowerCase().includes(filter),
   );
+  const enabledItem = '[role="menuitem"]:not([data-disabled])';
+  const firstItem = () => menu.current?.querySelector<HTMLElement>(enabledItem);
+
+  function handleSearchKey(event: KeyboardEvent<HTMLInputElement>) {
+    if (composing.current || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) {
+      event.stopPropagation();
+      return;
+    }
+    if (event.key === 'Escape') return;
+    event.stopPropagation();
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      if (filter)
+        projectList.current
+          ?.querySelector<HTMLElement>(`${enabledItem}:not([data-unavailable])`)
+          ?.click();
+    } else if (event.key === 'ArrowDown' || (event.key === 'Tab' && !event.shiftKey)) {
+      const first = firstItem();
+      if (first) {
+        event.preventDefault();
+        first.focus();
+      }
+    }
+  }
+
   return (
     <DropdownMenu.Root
       onOpenChange={(open) => {
         if (open) void onRefresh().catch(() => {});
+        else {
+          composing.current = false;
+          setQuery('');
+        }
       }}
     >
       <DropdownMenu.Trigger asChild>
@@ -109,6 +133,7 @@ export function WorkspaceSelector({
           type="button"
           className="cy-composer__footer-button chat-workspace-button"
           disabled={disabled || !selection}
+          aria-haspopup="dialog"
           aria-label={label === controlLabel ? controlLabel : `${controlLabel}: ${label}`}
           title={workspace?.kind === 'project' ? workspace.root : label}
         >
@@ -120,45 +145,135 @@ export function WorkspaceSelector({
       <DropdownMenu.Portal>
         <DropdownMenu.Content
           className="chat-model-menu-content workspace-choice-menu"
+          role="dialog"
+          aria-orientation={undefined}
           side="top"
           align="start"
           sideOffset={8}
           collisionPadding={8}
+          onFocus={(event) => {
+            if (event.target === event.currentTarget && search.current) {
+              event.preventDefault();
+              search.current.focus({ preventScroll: true });
+            }
+          }}
+          onEscapeKeyDown={(event) => {
+            if (composing.current || event.isComposing || event.keyCode === 229)
+              event.preventDefault();
+          }}
         >
-          {selection && !projectsOnly && choice(selection.defaultWorkspace)}
-          {Boolean(selection?.recent.length) && (
-            <>
-              {!projectsOnly && <DropdownMenu.Separator className="chat-model-menu-separator" />}
-              {selection?.recent.map(choice)}
-            </>
-          )}
-          {projectsOnly && !selection?.recent.length && (
-            <DropdownMenu.Item className="chat-model-menu-item" disabled>
-              {t('chat.team.noWorkProjects')}
-            </DropdownMenu.Item>
-          )}
-          {onClear && selected && (
-            <>
-              <DropdownMenu.Separator className="chat-model-menu-separator" />
-              <DropdownMenu.Item className="chat-model-menu-action" onSelect={onClear}>
-                <X aria-hidden="true" />
-                {t('chat.team.clearWorkProject')}
-              </DropdownMenu.Item>
-            </>
-          )}
-          {onChoose && (
-            <>
-              <DropdownMenu.Separator className="chat-model-menu-separator" />
-              <DropdownMenu.Item
-                className="chat-model-menu-action"
-                onSelect={() => void onChoose()}
-              >
-                <Plus aria-hidden="true" />
-                {t('chat.selectOtherWorkspace')}
-              </DropdownMenu.Item>
-            </>
-          )}
-          <DropdownMenu.Arrow className="chat-model-menu-arrow" />
+          <div className="workspace-choice-search">
+            <Search aria-hidden="true" className="size-icon-sm" />
+            <Input
+              ref={search}
+              type="text"
+              value={query}
+              aria-label={searchLabel}
+              placeholder={searchLabel}
+              onCompositionStart={() => {
+                composing.current = true;
+              }}
+              onCompositionEnd={() => {
+                composing.current = false;
+              }}
+              onChange={(event) => {
+                setQuery(event.currentTarget.value);
+                if (projectList.current) projectList.current.scrollTop = 0;
+              }}
+              onKeyDown={handleSearchKey}
+            />
+          </div>
+          <div
+            ref={menu}
+            className="workspace-choice-options"
+            role="menu"
+            aria-label={t('chat.workspaceProjects')}
+            onKeyDownCapture={(event) => {
+              if (
+                (event.key === 'ArrowUp' && event.target === firstItem()) ||
+                (event.key === 'Tab' && event.shiftKey)
+              ) {
+                event.preventDefault();
+                event.stopPropagation();
+                search.current?.focus({ preventScroll: true });
+              }
+            }}
+          >
+            <div className="workspace-choice-projects" ref={projectList}>
+              {projects.map((item) => {
+                const current = workspace?.workspaceId === item.workspaceId;
+                const unavailable = item.available === false;
+                const description = unavailable
+                  ? `${item.root} · ${t('chat.workspaceUnavailable')}`
+                  : item.root;
+                return (
+                  <DropdownMenu.Item
+                    className="chat-model-menu-item workspace-choice-row"
+                    key={item.workspaceId}
+                    disabled={projectsOnly && unavailable}
+                    data-selected={current || undefined}
+                    data-unavailable={unavailable || undefined}
+                    aria-current={current || undefined}
+                    aria-description={description}
+                    title={description}
+                    onSelect={() => void onSelect(item.workspaceId)}
+                  >
+                    <FolderOpen aria-hidden="true" className="workspace-choice-icon" />
+                    <span className="workspace-choice-name">{folderName(item.root)}</span>
+                    {unavailable && (
+                      <CircleAlert
+                        aria-hidden="true"
+                        className="workspace-choice-unavailable size-icon-sm"
+                      />
+                    )}
+                    {current && <Check aria-hidden="true" className="size-icon-sm" />}
+                  </DropdownMenu.Item>
+                );
+              })}
+              {!projects.length && (
+                <div className="workspace-choice-empty" role="status">
+                  {t(
+                    filter
+                      ? 'chat.workspaceSearchEmpty'
+                      : projectsOnly
+                        ? 'chat.team.noWorkProjects'
+                        : 'chat.workspaceProjectsEmpty',
+                  )}
+                </div>
+              )}
+            </div>
+            {(defaultWorkspace || (onClear && selected) || onChoose) && (
+              <div className="workspace-choice-actions">
+                {defaultWorkspace && (
+                  <DropdownMenu.Item
+                    className="chat-model-menu-item workspace-choice-row"
+                    onSelect={() => void onSelect(defaultWorkspace.workspaceId)}
+                  >
+                    <X aria-hidden="true" className="workspace-choice-icon" />
+                    <span>{t('chat.workspaceNoProject')}</span>
+                  </DropdownMenu.Item>
+                )}
+                {onClear && selected && (
+                  <DropdownMenu.Item
+                    className="chat-model-menu-item workspace-choice-row"
+                    onSelect={onClear}
+                  >
+                    <X aria-hidden="true" className="workspace-choice-icon" />
+                    <span>{t('chat.team.clearWorkProject')}</span>
+                  </DropdownMenu.Item>
+                )}
+                {onChoose && (
+                  <DropdownMenu.Item
+                    className="chat-model-menu-item workspace-choice-row"
+                    onSelect={() => void onChoose()}
+                  >
+                    <Plus aria-hidden="true" className="workspace-choice-icon" />
+                    <span>{t('chat.selectOtherWorkspace')}</span>
+                  </DropdownMenu.Item>
+                )}
+              </div>
+            )}
+          </div>
         </DropdownMenu.Content>
       </DropdownMenu.Portal>
     </DropdownMenu.Root>

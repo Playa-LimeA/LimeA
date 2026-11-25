@@ -1984,6 +1984,11 @@ export const zhCN = {
       },
     },
     selectWorkspace: '选择目录',
+    workspaceSearch: '搜索项目',
+    workspaceProjects: '项目列表',
+    workspaceSearchEmpty: '没有匹配的项目',
+    workspaceProjectsEmpty: '暂无项目',
+    workspaceNoProject: '不在项目中工作',
     choosingWorkspace: '选择中…',
     tools: {
       pluginInteraction: '插件交互',

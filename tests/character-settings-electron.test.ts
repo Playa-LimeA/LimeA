@@ -282,7 +282,7 @@ test(
         dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] });
       }, projectRoot);
       await page.locator('.chat-workspace-button').click();
-      await page.locator('.workspace-choice-menu .chat-model-menu-action').click();
+      await page.getByRole('menuitem', { name: '添加', exact: true }).click();
       await page.waitForFunction(() =>
         document.querySelector('.chat-workspace-button')?.textContent?.includes('avatar-project'),
       );
