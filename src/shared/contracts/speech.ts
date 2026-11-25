@@ -65,6 +65,10 @@ export const startSpeechSchema = z
   .strict()
   .refine((v) => Boolean(v.sessionId) === Boolean(v.messageId));
 export type StartSpeechInput = z.infer<typeof startSpeechSchema>;
+export type SpeechTextPreferences = Pick<
+  import('./user-profile').UserProfile,
+  'nickname' | 'replyLanguage'
+>;
 export type SpeechEvent =
   | { requestId: string; type: 'progress'; fraction?: number; message?: string }
   | { requestId: string; type: 'chunk'; base64: string }
