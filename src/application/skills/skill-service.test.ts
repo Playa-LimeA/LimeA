@@ -3,6 +3,7 @@ import test from 'node:test';
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { setImmediate } from 'node:timers/promises';
 import type { SkillStore } from '../ports/skill-store.ts';
 import { createSkillService } from './skill-service.ts';
 import { buildSkillCatalog } from './skill-catalog.ts';
@@ -294,4 +295,43 @@ test('snapshot is frozen for a run after a later disable', async (t) => {
     (await service.snapshot()).map((skill) => skill.name),
     [],
   );
+});
+
+test('Team rejects a disabled skill while a shared Work scan holds older preferences', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'limea-team-skill-preferences-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const officialDirectory = join(root, 'official');
+  await writeSkill(officialDirectory, 'official-skill', officialSkill);
+  const store = fakeStore();
+  const service = createSkillService({
+    store,
+    officialDirectory,
+    userDirectory: join(root, 'user'),
+  });
+  await service.initialize();
+  const captured = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const getPreferences = store.listSkillPreferences.bind(store);
+  let first = true;
+  store.listSkillPreferences = async () => {
+    const preferences = await getPreferences();
+    if (first) {
+      first = false;
+      captured.resolve();
+      await release.promise;
+    }
+    return preferences;
+  };
+  const sharedScan = service.refresh();
+  await captured.promise;
+  try {
+    await service.setEnabled({ name: 'official-skill', enabled: false });
+    const team = service.teamCandidates();
+    await setImmediate();
+    release.resolve();
+    assert.deepEqual(await team, []);
+  } finally {
+    release.resolve();
+    await sharedScan;
+  }
 });

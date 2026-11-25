@@ -1,4 +1,5 @@
 import { browserTools } from './contracts/browser.ts';
+import { memoryWriteTools } from './contracts/tools/memory.ts';
 import { knowledgeTools } from './contracts/tools/knowledge.ts';
 import type { ToolName } from './contracts/tools/tool.ts';
 import type { ConversationMode } from './contracts/conversation-mode.ts';
@@ -50,6 +51,7 @@ export const MODE_CONFIG: Readonly<Record<ConversationMode, ConversationModeConf
     sideChat: true,
     tools: [
       'ContextArchive',
+      ...memoryWriteTools,
       ...knowledgeTools,
       ...browserTools,
       'SpawnAgent',
@@ -87,6 +89,7 @@ export const MODE_CONFIG: Readonly<Record<ConversationMode, ConversationModeConf
     sideChat: false,
     tools: [
       'ContextArchive',
+      ...memoryWriteTools,
       ...knowledgeTools,
       'Ask',
       'Read',
@@ -116,6 +119,7 @@ export const MODE_CONFIG: Readonly<Record<ConversationMode, ConversationModeConf
     tools: [
       'PopQuiz',
       'ContextArchive',
+      ...memoryWriteTools,
       ...knowledgeTools,
       ...browserTools,
       'Ask',

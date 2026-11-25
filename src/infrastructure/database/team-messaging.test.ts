@@ -16,6 +16,19 @@ import type { TeamWorkDispatchInput } from '../../shared/contracts/team-work.ts'
 import { RECENT_WORKSPACE_LIMIT } from '../../shared/contracts/workspaces.ts';
 import { enqueueSessionInput } from './session-inputs.ts';
 
+import {
+  listTeamMembersTool,
+  teamMessageContext,
+  teamMessageTool,
+} from '../../application/conversations/team-messaging.ts';
+import type { TeamMessagingStore } from '../../application/ports/team-messaging-store.ts';
+import { createRunController } from '../../harness/core/run-controller.ts';
+import type { ModelDriver } from '../../harness/ports/model-driver.ts';
+import type { RunStore } from '../../harness/ports/run-store.ts';
+import type { ToolStore } from '../../harness/ports/tool-store.ts';
+import { teamCanCall, teamNoticeInputId } from '../../shared/contracts/team-notice.ts';
+import { teamMemberList, teamMemberPageSize } from '../../shared/contracts/team-messaging.ts';
+
 async function fixture(t: TestContext, db = new DatabaseSync(':memory:')) {
   t.after(() => {
     if (db.isOpen) db.close();
@@ -150,6 +163,177 @@ test('旧名册只导入一次，留言在同一事务核实身份、执行意�
   );
   assert.deepEqual(store.teamAddressBook('ordinary-chat'), { members: [], received: [] });
   assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
+});
+
+test('成员查询按当前公司名册搜索和分页，保留同名记录且排除公司外部会话', async (t) => {
+  const { store } = await fixture(t);
+  const ids = Array.from({ length: teamMemberPageSize }, (_, index) => 'local-' + index);
+  for (const [index, id] of ids.entries()) {
+    store.saveCharacterRevision({
+      expectedRevision: 0,
+      summary: {
+        characterId: id,
+        revision: 1,
+        name: index < 2 ? '重名' : id,
+        description: '',
+        version: '1',
+        avatar: null,
+        cover: null,
+        builtin: false,
+      },
+      runtime: { soul: '', worldbook: [] },
+      archive: new Uint8Array(),
+    });
+  }
+  store.teamRoster({ op: 'initialize', memberIds: ['a', 'b', ...ids], assistantMemberId: null });
+  const sessionId = teamDirectSessionId('a');
+  store.beginRun({
+    sessionId,
+    characterId: 'a',
+    conversationMode: 'chat',
+    createSession: true,
+    runId: randomUUID(),
+    requestKey: randomUUID(),
+    inputMessageId: randomUUID(),
+    outputMessageId: randomUUID(),
+    content: '列一下公司成员',
+  });
+  const tool = listTeamMembersTool({
+    listTeamMembers: async (session) => store.listTeamMembers(session),
+  });
+  const scope = { sessionId, workspaceRoot: '', signal: new AbortController().signal };
+  const first = teamMemberList.parse(await tool.execute({}, scope));
+  const next = teamMemberList.parse(await tool.execute({ offset: first.nextOffset }, scope));
+  assert.equal(first.members.length, teamMemberPageSize);
+  assert.equal(first.total, ids.length + 3);
+  assert.deepEqual(
+    first.members.concat(next.members).map((member) => member.id),
+    ['a', 'b', ...ids, BLANK_CHARACTER_ID],
+  );
+  assert.equal(next.nextOffset, null);
+  const named = teamMemberList.parse(await tool.execute({ query: '重名' }, scope));
+  assert.deepEqual(
+    named.members.map((member) => member.id),
+    ids.slice(0, 2),
+  );
+  assert.deepEqual(store.listTeamMembers('ordinary-chat'), []);
+
+  store.teamRoster({ op: 'invite', memberIds: ['outside'] });
+  store.deleteCharacter('b');
+  assert.deepEqual(teamMemberList.parse(await tool.execute({ query: 'outside' }, scope)).members, [
+    { id: 'outside', name: 'outside' },
+  ]);
+  assert.equal(teamMemberList.parse(await tool.execute({ query: 'b' }, scope)).total, 0);
+  assert.equal(teamCanCall(randomUUID(), 'user-message', 'ListTeamMembers'), true);
+  assert.equal(teamCanCall(randomUUID(), teamNoticeInputId('note'), 'ListTeamMembers'), false);
+  assert.equal(teamCanCall('session-input:notice', 'user-message', 'ListTeamMembers'), false);
+});
+
+test('用户私聊可先查询再发留言，不支持工具的私聊仍带名册和来信', { timeout: 15000 }, async (t) => {
+  const { store: raw } = await fixture(t);
+  raw.teamRoster({ op: 'initialize', memberIds: ['a', 'b'], assistantMemberId: 'a' });
+  const store = raw as unknown as TeamMessagingStore & RunStore & ToolStore;
+  let finished = Promise.withResolvers<void>();
+  const errors: string[] = [];
+  const runs = createRunController({
+    store,
+    tools: {
+      store,
+      definitions: [listTeamMembersTool(store), teamMessageTool(store, () => {})],
+      authorize: async (_run, _tool, signal) => ({ workspaceRoot: '', signal }),
+      modelContext: (run, definitions) =>
+        teamMessageContext(
+          store,
+          run.sessionId,
+          !definitions.some((tool) => tool.name === 'ListTeamMembers'),
+        ),
+    },
+    emit(event) {
+      if (event.type === 'run-finished') finished.resolve();
+    },
+    onDiagnostic(event, detail) {
+      if (event === 'run.catch') errors.push(String((detail as { error: unknown }).error));
+    },
+  });
+  const send = async (characterId: string, model: ModelDriver) => {
+    finished = Promise.withResolvers<void>();
+    const run = await runs.start({
+      sessionId: teamDirectSessionId(characterId),
+      characterId,
+      conversationMode: 'chat',
+      requestKey: randomUUID(),
+      content: '给同事带句话',
+      modelRef: 'fixture',
+      model,
+      createSession: true,
+      loadHistory: async () => [],
+    });
+    await finished.promise;
+    assert.equal(raw.getRun(run.runId)?.status, 'completed', errors.join('\n'));
+    return run.runId;
+  };
+
+  try {
+    let step = 0;
+    const sent = await send('a', {
+      toolsSupported: true,
+      async *stream(input) {
+        const roster = input.messages.find(
+          (message) =>
+            message.role === 'user' &&
+            typeof message.content === 'string' &&
+            message.content.includes('Company roster and recent incoming member notes'),
+        );
+        assert.equal(roster, undefined);
+        if (step++ === 0) {
+          assert.ok(input.tools?.some((tool) => tool.name === 'ListTeamMembers'));
+          yield {
+            type: 'tool-call',
+            id: 'directory',
+            name: 'ListTeamMembers',
+            input: { query: 'b' },
+          };
+          yield { type: 'finish', toolCalls: true };
+          return;
+        }
+        if (step === 2) {
+          const result = input.messages
+            .flatMap((message) => (message.role === 'tool' ? message.content : []))
+            .at(-1);
+          assert.ok(result?.type === 'tool-result' && result.output.type === 'text');
+          const hit = teamMemberList.parse(JSON.parse(result.output.value)).members[0]!;
+          yield {
+            type: 'tool-call',
+            id: 'letter',
+            name: 'TeamMessage',
+            input: { recipientId: hit.id, content: '例会改到周五', reply: 'none' },
+          };
+          yield { type: 'finish', toolCalls: true };
+          return;
+        }
+        yield { type: 'text-delta', delta: '已转告。' };
+        yield { type: 'finish', finishReason: 'stop' };
+      },
+    });
+    assert.equal(step, 3);
+    assert.equal(
+      raw.listTeamLetters('b').find((letter) => letter.runId === sent)?.content,
+      '例会改到周五',
+    );
+    await send('b', {
+      toolsSupported: false,
+      async *stream(input) {
+        assert.equal(input.tools, undefined);
+        const context = JSON.stringify(input.messages);
+        assert.match(context, /Company roster and recent incoming member notes/);
+        assert.match(context, /例会改到周五/u);
+        yield { type: 'text-delta', delta: '收到。' };
+        yield { type: 'finish', finishReason: 'stop' };
+      },
+    });
+  } finally {
+    await runs.dispose();
+  }
 });
 
 function startNext(store: Awaited<ReturnType<typeof fixture>>['store'], id: string) {

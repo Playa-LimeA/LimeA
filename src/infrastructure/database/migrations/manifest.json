@@ -455,8 +455,23 @@
     "sha256": "e0cb14a552cf9edcb1480c26985399e02672b1b01b05f9d0994812a84816d0f8"
   },
   {
+    "id": "0100_conversation_memory_tools",
+    "file": "0100_conversation_memory_tools.sql",
+    "sha256": "7eadf863591484460fe1d0967be7e9f1806859d6b9cce9ae20a3a021b419efe2"
+  },
+  {
     "id": "0100_todoist_connections",
     "file": "0100_todoist_connections.sql",
     "sha256": "37bf01978511cb52bd7118d33b67b1c3eff36e5d813c9fa9e0f0147cb96b0713"
+  },
+  {
+    "id": "0101_team_member_list",
+    "file": "0101_team_member_list.sql",
+    "sha256": "071b6f961777b86966b0c4bbd984d3636acc726cdf050d7ca026e16c9d70d847"
+  },
+  {
+    "id": "0102_team_character_skills",
+    "file": "0102_team_character_skills.sql",
+    "sha256": "0554f8abdc5b9d1416192482304147e58b13394513b95d874be68ada1feab1d8"
   }
 ]

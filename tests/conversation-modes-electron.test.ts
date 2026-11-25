@@ -1239,6 +1239,186 @@ test(
   },
 );
 
+test('团队资料库显示角色技能名并可单独解除绑定', { timeout: 90000 }, async (t) => {
+  const profile = await mkdtemp(join(tmpdir(), 'limea-team-skill-library-'));
+  const skill = 'limea-guide';
+  const readPrompt = '请读取已安装的技能';
+  const listPrompt = '你现在有哪些可用技能？';
+  const requests: {
+    messages: { role: string; content: unknown }[];
+    tools?: { function: { name: string } }[];
+  }[] = [];
+  const server = createServer(async (req, res) => {
+    const chunks: Buffer[] = [];
+    for await (const chunk of req) chunks.push(Buffer.from(chunk));
+    const body = JSON.parse(Buffer.concat(chunks).toString()) as (typeof requests)[number];
+    requests.push(body);
+    const { messages } = body;
+    const prompt = JSON.stringify(messages.findLast((item) => item.role === 'user')?.content) ?? '';
+    const reading = prompt.includes(readPrompt);
+    res.writeHead(200, { 'content-type': 'text/event-stream' });
+    if (messages.at(-1)?.role === 'tool' || prompt.includes(listPrompt)) {
+      const reply = reading
+        ? '技能已读取。'
+        : prompt.includes(listPrompt)
+          ? '暂无技能。'
+          : '安装好了。';
+      res.end(protocolStream('chat-completions', { chunks: [reply] }));
+    } else {
+      res.end(
+        readProtocolStream(
+          'chat-completions',
+          { name: skill },
+          reading
+            ? { name: 'Skill', callId: 'read-team-skill' }
+            : { name: 'InstallSkill', callId: 'install-team-skill' },
+        ),
+      );
+    }
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  let app: ElectronApplication | undefined;
+  let releaseList: (() => Promise<unknown>) | undefined;
+
+  function enterTeam(page: Page) {
+    return page
+      .locator('.workspace-root:visible .cy-mode-switch')
+      .getByText('Team', { exact: true })
+      .click();
+  }
+
+  async function openLibrary(page: Page, name: string) {
+    const root = page.locator('.workspace-root:visible');
+    await root.locator('.team-sidebar').getByRole('button', { name, exact: true }).click();
+    const panel = root.getByRole('complementary', { name: '工牌' });
+    if (!(await panel.isVisible()))
+      await root.getByRole('heading', { name, exact: true }).getByRole('button').click();
+    await panel.getByRole('tab', { name: '资料库' }).click();
+    return panel;
+  }
+
+  async function send(page: Page, name: string, content: string) {
+    const composer = page
+      .locator('.workspace-root:visible')
+      .getByRole('textbox', { name: '给' + name + '发消息' });
+    await composer.fill(content);
+    await composer.press('Enter');
+  }
+
+  try {
+    app = await launchWithProfile(profile);
+    const page = await app.firstWindow();
+    const root = page.locator('.workspace-root:visible');
+    await root.getByRole('button', { name: '用户菜单' }).waitFor();
+    await configureDirectModels(page, server);
+    await page.evaluate(async () => {
+      for (const name of ['技能甲', '技能乙'])
+        await window.limea.characterLibrary({ type: 'create', name });
+    });
+    await enterTeam(page);
+    await root.getByRole('textbox', { name: '公司名称' }).fill('技能测试公司');
+    await root.getByRole('button', { name: '创建公司' }).click();
+    const invite = page.getByRole('dialog', { name: '邀请成员' });
+    for (const name of ['技能甲', '技能乙'])
+      await invite.getByRole('checkbox', { name, exact: true }).check();
+    await invite.getByRole('button', { name: '确认邀请' }).click();
+
+    await failNextRead(app, DESKTOP_IPC.teamSkillList);
+    const panel = await openLibrary(page, '技能甲');
+    await panel.getByRole('button', { name: '技能加载失败，点击重试' }).click();
+    await panel.getByText('暂无资料', { exact: true }).waitFor();
+    await send(page, '技能甲', '安装技能 ' + skill);
+    await panel.getByText(skill, { exact: true }).waitFor();
+    assert.deepEqual(await panel.getByRole('listitem').allTextContents(), [skill]);
+
+    const log = root.getByRole('log');
+    const readIndex = requests.length;
+    await send(page, '技能甲', readPrompt);
+    await log.getByText('技能已读取。', { exact: true }).waitFor();
+    assert.ok(requests[readIndex]?.tools?.some(({ function: tool }) => tool.name === 'Skill'));
+    const skillCatalog = '`' + skill + '`';
+    assert.ok(
+      JSON.stringify(
+        requests[readIndex]?.messages.filter(({ role }) => role === 'system'),
+      ).includes(skillCatalog),
+    );
+    assert.match(
+      JSON.stringify(requests[readIndex + 1]?.messages.at(-1)?.content),
+      /# LimeA 使用指南/,
+    );
+
+    await panel.getByRole('button', { name: '关闭工牌' }).click();
+    const stale = await holdNextInvoke(app, DESKTOP_IPC.teamSkillList);
+    releaseList = stale.release;
+    await openLibrary(page, '技能甲');
+    await t.waitFor(async () => assert.equal(await stale.entered(), true));
+    await openLibrary(page, '技能乙');
+    await panel.getByText('暂无资料', { exact: true }).waitFor();
+    await stale.release();
+    releaseList = undefined;
+    assert.equal(await panel.getByText(skill, { exact: true }).count(), 0);
+    const unboundIndex = requests.length;
+    await send(page, '技能乙', listPrompt);
+    await log.getByText('暂无技能。', { exact: true }).waitFor();
+    assert.equal(
+      JSON.stringify(
+        requests[unboundIndex]?.messages.filter(({ role }) => role === 'system'),
+      ).includes(skillCatalog),
+      false,
+    );
+    await send(page, '技能乙', '安装技能 ' + skill);
+    await panel.getByText(skill, { exact: true }).waitFor();
+
+    await openLibrary(page, '技能甲');
+    await panel.getByRole('button', { name: skill + '的操作' }).press('Enter');
+    await page.getByRole('menuitem', { name: '移除', exact: true }).press('Enter');
+    await panel.getByText('暂无资料', { exact: true }).waitFor();
+
+    const removedIndex = requests.length;
+    await send(page, '技能甲', listPrompt);
+    await log.getByText('暂无技能。', { exact: true }).waitFor();
+    const replay = requests[removedIndex]?.messages;
+    const replayText = JSON.stringify(replay);
+    assert.match(replayText, /team-skill-receipt/);
+    assert.doesNotMatch(replayText, /# LimeA 使用指南/);
+    assert.equal(
+      JSON.stringify(replay?.filter(({ role }) => role === 'system')).includes(skillCatalog),
+      false,
+    );
+
+    await openLibrary(page, '助理');
+    await panel.getByText('暂无资料', { exact: true }).waitFor();
+    await send(page, '助理', '安装技能 ' + skill);
+    await panel.getByText(skill, { exact: true }).waitFor();
+
+    await app.close();
+    app = await launchWithProfile(profile);
+    const restored = await app.firstWindow();
+    await enterTeam(restored);
+    const restoredPanel = await openLibrary(restored, '助理');
+    await restoredPanel.getByRole('button', { name: skill + '的操作' }).press('Enter');
+    await restored.getByRole('menuitem', { name: '移除', exact: true }).press('Enter');
+    await restoredPanel.getByText('暂无资料', { exact: true }).waitFor();
+    await openLibrary(restored, '技能甲');
+    await restoredPanel.getByText('暂无资料', { exact: true }).waitFor();
+    await openLibrary(restored, '技能乙');
+    await restoredPanel.getByText(skill, { exact: true }).waitFor();
+    assert.equal(
+      await restored.evaluate(
+        async (name) => (await window.limea.getSkills()).skills.some((item) => item.name === name),
+        skill,
+      ),
+      true,
+    );
+  } finally {
+    await releaseList?.();
+    await app?.close();
+    server.close();
+    await rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  }
+});
+
 test('团队私聊在问题气泡中作答，工作区助理与团队共享等待和答案', { timeout: 60000 }, async () => {
   const profile = await mkdtemp(join(tmpdir(), 'limea-team-ask-'));
   const requests: { messages: { role: string; content: string }[] }[] = [];

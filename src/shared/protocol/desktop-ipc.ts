@@ -161,6 +161,8 @@ export const DESKTOP_IPC = {
   chatGetConversationBranch: 'limea:chat:get-conversation-branch',
   chatGetSideChat: 'limea:chat:get-side-chat',
   teamRoster: 'limea:team:roster',
+  teamSkillList: 'limea:team:skills:list',
+  teamSkillRemove: 'limea:team:skills:remove',
   teamWorkTasks: 'limea:team:work-tasks',
   teamWorkProjectGet: 'limea:team:get-work-project',
   teamWorkProjectSet: 'limea:team:set-work-project',

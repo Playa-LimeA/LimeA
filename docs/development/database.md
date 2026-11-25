@@ -2,6 +2,8 @@
 
 > 插件安装状态与搜索配置已独立管理，契约、共享宿主与 0057 拆表迁移见[插件管理说明](../plugins/plugin-management.md)。
 
+`0100_conversation_memory_tools` 与 `0100_todoist_connections` 并行开发，合入后保留完整标识、原文和摘要。已有 Todoist 分支数据库，以及已升级到 `0101_team_member_list` 或 `0102_team_character_skills` 的团队分支数据库，在启动时先备份，再补齐另一条分支的迁移。兼容范围只包含已核实的账本顺序与摘要。
+
 2026-11-12 合入 `0081_memory`：有界记忆的设置、准入快照、来源、任务、请求尝试、修订与预算共用主库事务，见[记忆说明](../conversation/memory.md)。它与分支对话的 `0081_conversation_branches` 并行开发且已有执行记录，保留双方完整标识、原文和摘要。历史校验仅额外接受已核实的旧记忆分支及分支加侧聊分支；升级前备份，在同一事务补齐缺失迁移。其他缺号或摘要改变仍拒绝。
 
 2026-11-12 新增 `0082_side_chats`：主会话与侧聊会话的一对一归属，以及侧聊每轮引用的主聊范围（选中消息与截止序号）；侧聊会话不进入会话列表，详见[分支对话、侧边聊天与插件标签](../conversation/conversation-branches-and-plugin-tabs-design.md)。

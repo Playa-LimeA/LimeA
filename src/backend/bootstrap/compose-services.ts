@@ -1,5 +1,6 @@
 import {
   teamMessageTool,
+  listTeamMembersTool,
   teamMessageContext,
 } from '../../application/conversations/team-messaging.ts';
 import { deviceTimeNotice } from '../../application/conversations/command-authorization.ts';
@@ -9,7 +10,12 @@ import {
   createTeamWorkAnswerTool,
   createTeamWorkAskTool,
 } from '../../harness/tools/builtin/ask.ts';
-import { isTeamUserRun, isTeamWorkTool, teamCanCall } from '../../shared/contracts/team-notice.ts';
+import {
+  isTeamSkillTool,
+  isTeamUserRun,
+  isTeamWorkTool,
+  teamCanCall,
+} from '../../shared/contracts/team-notice.ts';
 import { isTeamWorkQuestion } from '../../shared/contracts/team-work.ts';
 import { isTeamDirectSession } from '../../shared/contracts/team-direct.ts';
 import { createMcpService } from '../../application/mcp/mcp-service.ts';
@@ -20,6 +26,8 @@ import { createGithubDeviceProvider } from '../../application/connections/github
 import { createWorkspacePaths } from '../../infrastructure/filesystem/workspace-paths.ts';
 import { createMemoryService } from '../../application/memory/memory-service.ts';
 import { createMomentsService } from '../../application/moments/moments-service.ts';
+import { createMemoryWriteTools } from '../../application/memory/memory-tools.ts';
+import { isMemoryWriteTool } from '../../shared/contracts/tools/memory.ts';
 import { createMemoryContext } from '../../application/memory/memory-context.ts';
 import { isConnectionWriteTool } from '../../application/connections/providers/connection-operations.ts';
 import { applyConnectionToolPolicy } from './connection-tool-policy.ts';
@@ -123,6 +131,9 @@ import { createImageAnnotationService } from '../../application/images/image-ann
 import { createImageFiles } from '../../infrastructure/filesystem/image-files';
 import { createDeepSeekImageFiles } from '../../integrations/models/deepseek-image-files';
 import { createSkillService } from '../../application/skills/skill-service';
+import { createTeamSkillService } from '../../application/skills/team-skill-service.ts';
+import { projectTeamSkillResults } from '../../application/skills/team-skill-history.ts';
+import { createSkillTool } from '../../harness/tools/builtin/skill.ts';
 import { loadDefaultCharacterPrompts } from '../../infrastructure/filesystem/character-prompts';
 import {
   loadSystemPrompts,
@@ -496,6 +507,7 @@ export function composeServices(options: {
     officialDirectory: join(options.entryDirectory, 'skill-resources'),
     userDirectory: join(options.dataDirectory, 'skills'),
   });
+  const teamSkills = createTeamSkillService({ skills, store: database.store });
   const speech = createSpeechService({
     characterForSession: async (sessionId) =>
       (await database.store.getConversationCharacter(sessionId)).character.characterId,
@@ -624,6 +636,7 @@ export function composeServices(options: {
     },
     onError: () => console.warn('[LimeA] 朋友圈调度暂不可用'),
   });
+  const memoryWrite = createMemoryWriteTools(database.store);
   const prepareMemoryContext = createMemoryContext({
     store: database.store,
     plugins: pluginHost.memory,
@@ -705,6 +718,8 @@ export function composeServices(options: {
   }
   const runs = createRunController({
     prepareModelContext: prepareMemoryContext,
+    onModelContextPrepared: (run, stepId, receipt) =>
+      memoryWrite.acceptContext(run.runId, stepId, receipt),
     coordination: coordinateSessionInputs(
       database.store,
       coordinateCommands(database.store, commands, agents.coordination),
@@ -729,6 +744,10 @@ export function composeServices(options: {
     ...(diagnose ? { onDiagnostic: diagnose } : {}),
     emit: (event) => {
       stream.apply(event);
+      if (event.type === 'run-unconfirmed' && isTeamDirectSession(event.sessionId)) {
+        const { type, sessionId, runId, messageId, errorCode } = event;
+        options.onChatEvent({ type, sessionId, runId, messageId, errorCode });
+      }
       if (event.type === 'run-finished') {
         // 即使成员私聊没有打开，侧栏也需要从数据库更新最后一条回复。
         if (isTeamDirectSession(event.sessionId)) {
@@ -751,7 +770,11 @@ export function composeServices(options: {
         cleanup.schedule();
     },
     tools: {
+      memoryWriteTool: (run) => database.store.getMemoryWriteTool(run.runId),
       definitions: [
+        ...memoryWrite.definitions,
+        listTeamMembersTool(database.store),
+        teamSkills.installTool,
         teamMessageTool(database.store, notifyTeamDelivery),
         ...teamWork.tools,
         createTeamWorkAnswerTool(questions),
@@ -790,6 +813,7 @@ export function composeServices(options: {
         ...browsers.tools,
       ],
       teamWorkAskDefinition: createTeamWorkAskTool(questions),
+      teamSkillDefinition: createSkillTool(teamSkills.reader),
       store: database.store,
       readConnectionWriteStatus: (executionId) =>
         database.store.getConnectionWriteStatus(executionId),
@@ -822,7 +846,9 @@ export function composeServices(options: {
             }),
       finished: (run) =>
         finishToolServices([
+          async () => memoryWrite.finished(run.runId),
           () => skills.release(run.runId),
+          () => teamSkills.release(run.runId),
           () => knowledge.finished(run),
           () => mcp.finished(run.runId),
           () => connections.finishRun(run.runId),
@@ -868,16 +894,27 @@ export function composeServices(options: {
         }
       },
       authorize: async (run, record, signal, pending, definition) => {
+        if (isMemoryWriteTool(record.name)) {
+          if ((await database.store.getMemoryWriteTool(run.runId)) !== record.name)
+            throw new FileReadError('memory-write-not-authorized');
+          return { workspaceRoot: '', signal };
+        }
         if (isTeamDirectSession(run.sessionId)) {
           if (
             teamCanCall(run.requestKey, run.inputMessageId, record.name) &&
+            (!isTeamSkillTool(record.name) || (await database.store.getTeamSkillRun(run.runId))) &&
             (!isTeamWorkQuestion(run.inputMessageId) ||
               (await database.store.getTeamWorkNotice(run.inputMessageId, run.sessionId)))
           )
             return { workspaceRoot: '', signal };
           throw new FileReadError('team-tools-unavailable');
         }
-        if (record.name === 'TeamMessage' || isTeamWorkTool(record.name))
+        if (
+          record.name === 'ListTeamMembers' ||
+          record.name === 'InstallSkill' ||
+          record.name === 'TeamMessage' ||
+          isTeamWorkTool(record.name)
+        )
           throw new FileReadError('team-tools-unavailable');
         await rejectSideChatTools(database.store, run.sessionId);
         await agents.checkPermission(run);
@@ -903,11 +940,18 @@ export function composeServices(options: {
         }
         return permissions.authorize(run, record, signal, pending);
       },
-      modelContext: async (run) =>
+      modelContext: async (run, definitions) =>
         isTeamDirectSession(run.sessionId)
           ? !isTeamUserRun(run.requestKey)
             ? []
-            : [deviceTimeNotice(), ...(await teamMessageContext(database.store, run.sessionId))]
+            : [
+                deviceTimeNotice(),
+                ...(await teamMessageContext(
+                  database.store,
+                  run.sessionId,
+                  !definitions.some((tool) => tool.name === 'ListTeamMembers'),
+                )),
+              ]
           : (await database.store.getSideChatParent(run.sessionId))
             ? []
             : [
@@ -922,7 +966,10 @@ export function composeServices(options: {
                   : []),
               ],
       prepareModelMessages: images.prepareModelMessages,
-      projectMessages: (run, messages) => knowledgeContext.project(run.runId, messages),
+      projectMessages: (run, messages) =>
+        isTeamDirectSession(run.sessionId)
+          ? projectTeamSkillResults(messages, (name) => teamSkills.canReplay(run.runId, name))
+          : knowledgeContext.project(run.runId, messages),
       modelAttempt: (run, attemptId, messages) =>
         knowledgeContext.delivered(run.runId, attemptId, messages),
       release: permissions.release,
@@ -1091,8 +1138,15 @@ export function composeServices(options: {
       conversationMode,
       variant,
     ) => {
+      const teamReply = variant === 'team-direct';
+      const skillSnapshotForRun = () => {
+        if (teamReply) return runId ? teamSkills.snapshot(runId) : [];
+        if (!variant || variant === 'team-dispatched-work' || variant === 'side-chat')
+          return skills.snapshot(runId);
+        return [];
+      };
       const [skillSnapshot, systemPrompts] = await Promise.all([
-        skills.snapshot(runId),
+        skillSnapshotForRun(),
         getSystemPrompts(),
       ]);
       return createModelDriver(
@@ -1103,6 +1157,12 @@ export function composeServices(options: {
           imageFiles,
           systemPrompts,
           readModelPreferences: modelPreferences.get,
+          ...(teamReply && runId
+            ? {
+                projectTeamSkillHistory: (messages) =>
+                  projectTeamSkillResults(messages, (name) => teamSkills.canReplay(runId, name)),
+              }
+            : {}),
           ...(diagnose
             ? {
                 onDiagnostic: createModelDiagnosticLogger([connection.apiKey], {
@@ -1183,6 +1243,7 @@ export function composeServices(options: {
       getTeamWorkProject: database.store.getTeamWorkProject,
       setTeamWorkProject: database.store.setTeamWorkProject,
     },
+    teamSkills,
     mcp: mcp.api,
     knowledge: knowledgeManagement,
     agents,

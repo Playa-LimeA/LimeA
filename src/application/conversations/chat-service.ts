@@ -417,7 +417,11 @@ export function createChatService(
           notificationExecutions ? { origin: 'automation' } : internal,
         );
       },
-      ...(internal?.origin ? { origin: internal.origin } : {}),
+      ...(input.pluginTool
+        ? { origin: 'plugin' as const }
+        : internal?.origin
+          ? { origin: internal.origin }
+          : {}),
       ...(internal?.teamWorkSelection ? { teamWorkSelection: internal.teamWorkSelection } : {}),
       ...(internal?.teamWorkTaskId ? { teamWorkTaskId: internal.teamWorkTaskId } : {}),
       ...(internal?.agentTask ? { agentTaskId: internal.agentTask.taskId } : {}),

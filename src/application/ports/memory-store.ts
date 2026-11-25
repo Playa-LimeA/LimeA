@@ -15,7 +15,19 @@ import type {
   MemoryApi,
 } from '../../shared/contracts/memory.ts';
 
+import type {
+  MemoryWriteResult,
+  MemoryWriteTarget,
+  MemoryWriteTool,
+} from '../../shared/contracts/tools/memory.ts';
+
 export interface MemoryStore {
+  getMemoryWriteTool(runId: string): Promise<MemoryWriteTool | null>;
+  executeMemoryWrite(input: {
+    executionId: string;
+    targetInStep?: MemoryWriteTarget & { stepId: string };
+  }): Promise<MemoryWriteResult>;
+
   trimMemoryJob(input: MemoryLease & { sourceCount: number }): Promise<MemoryJob>;
   deferMemoryJob(input: MemoryLease & { reason: string }): Promise<void>;
   failMemoryJob(input: MemoryLease & { reason: string }): Promise<void>;
@@ -31,6 +43,7 @@ export interface MemoryStore {
   getMemoryOverview(input?: { cursor?: number | undefined }): Promise<MemoryOverview>;
   getMemorySnapshot(input: {
     runId: string;
+    teamProfileOnly?: boolean;
   }): Promise<{ settings: MemorySettings; buckets: MemoryBucket[] }>;
   mutateMemory(input: MemoryMutation): Promise<MemoryReceipt>;
   claimMemoryJob(input: {

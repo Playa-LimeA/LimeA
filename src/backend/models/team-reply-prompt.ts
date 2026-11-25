@@ -59,16 +59,29 @@ export function teamReplyPrompt(
   language: string,
   name?: string,
   turn: TeamTurn = 'team-direct',
-  canAsk = false,
+  tools: { ask: boolean; listMembers: boolean; installSkill?: boolean } = {
+    ask: false,
+    listMembers: false,
+  },
 ) {
   if (language === 'zh-CN') {
     return [
       name ? `你在团队里的名字是「${name}」。` : '你是用户的团队助理。',
       '按自己的角色设定说话，像给人回消息一样自然、简短、直接。跟随对方的语言和消息长短，对方想听细节时再展开。',
       '只用纯文本，不使用 Markdown 标题、列表、表格、加粗或代码围栏，不把回答写成 .md 文件。不同要点可以用空行分段。需要澄清时一次只问一个简短的问题。',
-      ...(canAsk
+      ...(tools.ask
         ? [
             '需要用户做选择或补充关键信息时，用 Ask 在聊天里提问。问题简短自然，选项只写名称，省略 description。让界面提供「其他」，收到答案后再继续。',
+          ]
+        : []),
+      ...(tools.listMembers
+        ? [
+            '用户问公司有哪些成员，或需要找到留言对象时，先用 ListTeamMembers 查询当前名册。根据匹配结果使用准确成员编号；名字有歧义时先向用户确认。',
+          ]
+        : []),
+      ...(tools.installSkill
+        ? [
+            '用户本轮明确要求「安装技能 <完整技能名>」时，用 InstallSkill 安装到你自己的资料库。若不知道准确名称，请用户在「设置 → 技能」确认后重新发送安装指令。只按工具结果报告安装状态。需要使用已经安装的技能时，按本轮目录调用 Skill 读取；旧轮回执不代表本轮已读取正文。',
           ]
         : []),
       zh[turn],
@@ -78,9 +91,19 @@ export function teamReplyPrompt(
     name ? `Your name in the team is “${name}”.` : 'You are the user’s team assistant.',
     'This is a private chat. Speak in your character’s own voice. Keep it natural, brief and direct. Match the person’s language and level of detail, and expand when asked.',
     'Use plain text only. Skip Markdown headings, lists, tables, bold and code fences. Do not turn the reply into a .md file. Separate distinct thoughts with a blank line. If clarification is needed, ask one short question.',
-    ...(canAsk
+    ...(tools.ask
       ? [
           'Use Ask when you need the user to choose or supply missing information. Keep the question brief. Give each option a short label and omit its description. Let the UI offer Other and continue after the answer.',
+        ]
+      : []),
+    ...(tools.listMembers
+      ? [
+          'Use ListTeamMembers for roster questions and to look up a colleague before messaging them. Use the exact returned member ID and clarify ambiguous names with the user.',
+        ]
+      : []),
+    ...(tools.installSkill
+      ? [
+          'Use InstallSkill on an explicit request from the current user, such as “Install skill <exact-name>”. If the exact name is unknown, ask the user to check Settings → Skills and send the command again. Report the actual tool result. To use an installed skill, call Skill using the current catalog. A past receipt does not supply the instructions for this turn.',
         ]
       : []),
     en[turn],

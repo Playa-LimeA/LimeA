@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
+import { isTeamDirectSession } from '../../shared/contracts/team-direct.ts';
 import type { ModelMessage } from 'ai';
 import type { PrepareModelContext, ContextAdditions } from '../../harness/ports/model-driver.ts';
 import type { RunRecord } from '../../harness/ports/run-store.ts';
@@ -36,13 +37,17 @@ export function createMemoryContext(options: {
       };
       try {
         input.signal.throwIfAborted();
-        const snapshot = await options.store.getMemorySnapshot({ runId: run.runId });
+        const teamProfileOnly = isTeamDirectSession(run.sessionId);
+        const snapshot = await options.store.getMemorySnapshot({
+          runId: run.runId,
+          ...(teamProfileOnly ? { teamProfileOnly } : {}),
+        });
         if (!snapshot.settings.enabled) return empty();
         const window = input.contextWindow;
         if (!window) return empty('memory-window-unknown');
         const buckets = snapshot.buckets;
         const collected =
-          snapshot.settings.pluginsEnabled && options.plugins
+          !teamProfileOnly && snapshot.settings.pluginsEnabled && options.plugins
             ? await options.plugins.collect(
                 {
                   stepId,

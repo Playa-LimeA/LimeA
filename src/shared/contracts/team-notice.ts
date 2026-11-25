@@ -1,3 +1,4 @@
+import { isMemoryWriteTool } from './tools/memory.ts';
 import { isTeamWorkInput, isTeamWorkQuestion } from './team-work.ts';
 
 // Model-triggered Team inputs have a host-owned identity separate from user messages.
@@ -24,16 +25,22 @@ export const isTeamUserRun = (key: string) =>
 export const isTeamWorkTool = (tool: string) =>
   tool === 'TeamWorkDispatch' || tool === 'TeamWorkStatus' || tool === 'TeamWorkAnswer';
 
+export const isTeamSkillTool = (tool: string) => tool === 'InstallSkill' || tool === 'Skill';
+
 export const teamUserCanCall = (key: string, tool: string) =>
   isTeamUserRun(key) &&
-  (tool === 'TeamMessage' ||
+  (isMemoryWriteTool(tool) ||
+    tool === 'TeamMessage' ||
+    tool === 'ListTeamMembers' ||
+    isTeamSkillTool(tool) ||
     tool === 'Automation' ||
     tool === 'Ask' ||
     tool === 'TeamWorkDispatch' ||
     tool === 'TeamWorkStatus');
 
 export const teamCanCall = (key: string, inputId: string, tool: string) =>
-  teamUserCanCall(key, tool) ||
+  (teamUserCanCall(key, tool) &&
+    ((tool !== 'ListTeamMembers' && !isTeamSkillTool(tool)) || !isTeamHostInput(inputId))) ||
   (!isTeamUserRun(key) &&
     isTeamWorkQuestion(inputId) &&
     (tool === 'Ask' || tool === 'TeamWorkAnswer'));

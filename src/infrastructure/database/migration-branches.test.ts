@@ -10,6 +10,7 @@ import { checkLedger, loadMigrations, migrateDatabase } from './migrations.ts';
 import { openDatabase } from './open-database.ts';
 import { createRepositories } from './repositories.ts';
 import { emptyModelResponse, type ModelAttempt } from '../../shared/contracts/model-attempts.ts';
+import { BLANK_CHARACTER_ID } from '../../shared/contracts/character-library.ts';
 import { pluginRecordSchema } from '../../shared/contracts/plugin-management.ts';
 import type { ChatMessagePart } from '../../shared/contracts/chat.ts';
 
@@ -346,6 +347,183 @@ test('双 0057：思考恢复分支兼容必须携带两份精确冻结资源，
     db.close();
   }
 });
+
+const todoistTip = '0100_todoist_connections';
+const teamMemberTip = '0101_team_member_list';
+const teamSkillTip = '0102_team_character_skills';
+const branch100 = (tip: string) =>
+  migrations.filter(
+    ({ id }) =>
+      id < '0100' || (tip === todoistTip ? id === todoistTip : id !== todoistTip && id <= tip),
+  );
+
+async function seed100(db: DatabaseSync, tip: string) {
+  db.exec('PRAGMA foreign_keys=ON');
+  await migrateDatabase(
+    db,
+    branch100(tip),
+    () => {},
+    async () => {},
+  );
+  const store = createRepositories(db);
+  store.beginRun({
+    sessionId: 'prior-session',
+    runId: 'prior-run',
+    requestKey: 'prior-request',
+    inputMessageId: 'prior-input',
+    outputMessageId: 'prior-output',
+    createSession: true,
+    content: '保留原有运行',
+  });
+  store.beginModelStep({ runId: 'prior-run', stepId: 'prior-step', ordinal: 0 });
+  store.beginTool({
+    executionId: 'prior-execution',
+    runId: 'prior-run',
+    stepId: 'prior-step',
+    callId: 'prior-call',
+    messageId: 'prior-output',
+    partId: 'prior-tool-part',
+    name: 'Read',
+    ordinal: 0,
+    revision: 1,
+    parts: [],
+  });
+  store.finishModelStep('prior-step');
+  store.queueTool({ executionId: 'prior-execution', input: { file_path: 'missing.txt' } });
+  store.claimTool('prior-execution');
+  store.finishTool({
+    executionId: 'prior-execution',
+    status: 'failed',
+    errorCode: 'read-io-failed',
+  });
+  store.finishRun({ runId: 'prior-run', revision: 2, content: '已有回复', status: 'completed' });
+  db.prepare(
+    "INSERT INTO connection_writes(execution_id,run_id,connection_id,generation,request_hash,status,created_at,registration) VALUES (?,?,?,?,?,'failed',1,?)",
+  ).run(
+    'prior-execution',
+    'prior-run',
+    'prior-connection',
+    1,
+    'a'.repeat(64),
+    tip === todoistTip ? 'todoist' : 'notion',
+  );
+  if (tip === todoistTip) {
+    db.prepare('INSERT INTO todoist_connection_state VALUES (1, ?)').run('{"revision":7}');
+    db.prepare('INSERT INTO todoist_connection_run_bindings VALUES (?, ?)').run('prior-run', '{}');
+  }
+  if (tip === teamSkillTip) {
+    store.initializeCharacterLibrary([
+      {
+        summary: {
+          characterId: BLANK_CHARACTER_ID,
+          revision: 1,
+          name: '助理',
+          description: '',
+          version: '1',
+          builtin: true,
+          avatar: null,
+          cover: null,
+        },
+        runtime: { soul: '', worldbook: [] },
+        archive: new Uint8Array(),
+      },
+    ]);
+    db.prepare('INSERT INTO team_character_skills VALUES (?,?,?,?)').run(
+      BLANK_CHARACTER_ID,
+      'limea-guide',
+      'official',
+      'b'.repeat(64),
+    );
+  }
+}
+
+function snapshot100(db: DatabaseSync, tip: string) {
+  return {
+    ledger: db.prepare('SELECT * FROM _limea_migrations ORDER BY id').all(),
+    facts: {
+      execution: db.prepare('SELECT * FROM tool_executions').all(),
+      audit: db.prepare('SELECT * FROM connection_writes').all(),
+      todoist:
+        tip === todoistTip
+          ? {
+              state: db.prepare('SELECT * FROM todoist_connection_state').all(),
+              binding: db.prepare('SELECT * FROM todoist_connection_run_bindings').all(),
+            }
+          : null,
+      skill: tip === teamSkillTip ? db.prepare('SELECT * FROM team_character_skills').all() : null,
+    },
+  };
+}
+
+for (const tip of [todoistTip, teamMemberTip, teamSkillTip]) {
+  test('双 0100：' + tip + ' 备份并升级，保留原账本和工具、审计及绑定', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'limea-dual100-upgrade-'));
+    const databasePath = join(directory, 'limea.sqlite');
+    try {
+      const old = new DatabaseSync(databasePath);
+      let before: ReturnType<typeof snapshot100>;
+      try {
+        await seed100(old, tip);
+        before = snapshot100(old, tip);
+      } finally {
+        old.close();
+      }
+      const open = () => openDatabase({ databasePath, migrationsDirectory: resources });
+      (await open()).close();
+      const backups = await readdir(join(directory, 'backups'));
+      assert.equal(backups.length, 1);
+      using backup = new DatabaseSync(join(directory, 'backups', backups[0]!), { readOnly: true });
+      assert.deepEqual(snapshot100(backup, tip), before);
+      assert.deepEqual(
+        checkLedger(backup, migrations).map(({ id }) => id),
+        branch100(tip).map(({ id }) => id),
+      );
+
+      function verify() {
+        using db = new DatabaseSync(databasePath, { readOnly: true });
+        const current = snapshot100(db, tip);
+        assert.deepEqual(current.facts, before.facts);
+        assert.deepEqual(
+          current.ledger.filter(({ id }) => before.ledger.some((old) => old['id'] === id)),
+          before.ledger,
+        );
+        assert.deepEqual(
+          checkLedger(db, migrations).map(({ id }) => id),
+          migrations.map(({ id }) => id),
+        );
+        assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
+        return current;
+      }
+      const after = verify();
+      (await open()).close();
+      assert.deepEqual(verify(), after);
+      assert.deepEqual(await readdir(join(directory, 'backups')), backups);
+    } finally {
+      assert.ok(resolve(directory).startsWith(resolve(join(tmpdir(), 'limea-dual100-upgrade-'))));
+      await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    }
+  });
+}
+
+for (const tip of [todoistTip, teamSkillTip]) {
+  test('双 0100：' + tip + ' 拒绝未核实资源、缺号及账本摘要变化', async () => {
+    using db = new DatabaseSync(':memory:');
+    await seed100(db, tip);
+    const companion = tip === todoistTip ? teamSkillTip : todoistTip;
+    const changed = migrations.map((entry) =>
+      entry.id === companion ? { ...entry, checksum: '0'.repeat(64) } : entry,
+    );
+    assert.throws(() => checkLedger(db, changed), /迁移历史不兼容/);
+    db.exec('SAVEPOINT altered_ledger');
+    db.prepare('UPDATE _limea_migrations SET checksum=? WHERE id=?').run('0'.repeat(64), tip);
+    assert.throws(() => checkLedger(db, migrations), /迁移历史不兼容/);
+    db.exec('ROLLBACK TO altered_ledger; RELEASE altered_ledger');
+    db.prepare('DELETE FROM _limea_migrations WHERE id=?').run(
+      tip === todoistTip ? '0099_project_dispatch_bindings' : teamMemberTip,
+    );
+    assert.throws(() => checkLedger(db, migrations), /迁移历史不兼容/);
+  });
+}
 
 // 0050 在首次提交前已执行的原文；摘要来自真实旧库，不能随当前迁移修改。
 const initialCommandSql = (

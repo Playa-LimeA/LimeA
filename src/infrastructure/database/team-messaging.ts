@@ -26,6 +26,14 @@ export function createTeamMessagingRepositories(
 ): SyncTeamMessagingStore {
   const company = () =>
     db.prepare('SELECT assistant_id FROM team_company_roster WHERE singleton=1').get();
+  const memberDirectory = (sessionId: string) => {
+    const id = db
+      .prepare('SELECT character_id FROM conversation_characters WHERE session_id=?')
+      .get(sessionId)?.character_id;
+    if (typeof id !== 'string' || teamDirectSessionId(id) !== sessionId) return null;
+    const members = teamDirectory(db);
+    return members.some((member) => member.id === id) ? { id, members } : null;
+  };
   return {
     teamRoster(raw) {
       const input = teamRosterRequest.parse(raw);
@@ -104,14 +112,11 @@ export function createTeamMessagingRepositories(
         ? 'completed'
         : null;
     },
+    listTeamMembers: (sessionId) => memberDirectory(sessionId)?.members ?? [],
     teamAddressBook(sessionId) {
-      const id = db
-        .prepare('SELECT character_id FROM conversation_characters WHERE session_id=?')
-        .get(sessionId)?.character_id;
-      if (typeof id !== 'string' || teamDirectSessionId(id) !== sessionId)
-        return { members: [], received: [] };
-      const members = teamDirectory(db);
-      if (!members.some((m) => m.id === id)) return { members: [], received: [] };
+      const directory = memberDirectory(sessionId);
+      if (!directory) return { members: [], received: [] };
+      const { id, members } = directory;
       const received = db
         .prepare(projection + ' WHERE recipient_id=? ORDER BY created_at DESC, rowid DESC LIMIT 16')
         .all(id)

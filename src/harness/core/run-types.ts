@@ -38,7 +38,7 @@ export interface StartRun {
     scope: { runId: string; signal: AbortSignal },
   ) => Promise<import('ai').UserModelMessage['content']>;
   agentTaskId?: string;
-  origin?: 'automation';
+  origin?: 'automation' | 'plugin';
   /** 普通排队派发的领取条件，随运行创建同事务核对。 */
   queuedInput?: { inputId: string; version: number; generation: number };
   /** 普通用户发送：会话已有排队消息时拒绝越过队列。 */
@@ -97,6 +97,11 @@ export interface RunControllerOptions {
     run: RunRecord,
     stepId: string,
   ) => import('../ports/model-driver.ts').PrepareModelContext;
+  onModelContextPrepared?: (
+    run: RunRecord,
+    stepId: string,
+    receipt: import('../ports/model-driver.ts').ContextAdditions['receipt'],
+  ) => void;
   coordination?: RunCoordination;
   attempts?: ModelAttemptStore;
   retryPolicy?: { timeoutMs?: number; baseDelayMs?: number };
@@ -109,6 +114,10 @@ export interface RunControllerOptions {
   tools?: {
     definitions: readonly ToolDefinition[];
     teamWorkAskDefinition?: ToolDefinition;
+    teamSkillDefinition?: ToolDefinition;
+    memoryWriteTool?: (
+      run: RunRecord,
+    ) => Promise<import('../../shared/contracts/tools/memory.ts').MemoryWriteTool | null>;
     imageGenerationDefinition?: () => Promise<ToolDefinition | undefined>;
     dynamicDefinitions?: (run: RunRecord) => readonly ToolDefinition[];
     interactionPolicy?: (run: RunRecord) => Promise<{
@@ -128,7 +137,10 @@ export interface RunControllerOptions {
     readConnectionWriteStatus?: (
       executionId: string,
     ) => Promise<'pending' | 'completed' | 'failed' | 'unknown' | 'resolved' | null>;
-    modelContext?: (run: RunRecord) => Promise<readonly ModelMessage[]>;
+    modelContext?: (
+      run: RunRecord,
+      definitions: readonly ToolDefinition[],
+    ) => Promise<readonly ModelMessage[]>;
     projectMessages?: (
       run: RunRecord,
       messages: readonly ModelMessage[],

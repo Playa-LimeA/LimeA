@@ -1,0 +1,135 @@
+import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
+import { Ellipsis } from 'lucide-react';
+import { DropdownMenu } from 'radix-ui';
+import { useTranslation } from 'react-i18next';
+import type { DesktopApi } from '../../../../shared/contracts/app';
+import { Button } from '../../components/ui/button';
+import { TeamLibraryEmpty } from './team-details-panel';
+
+export function TeamSkillLibrary({
+  services,
+  characterId,
+  sessionId,
+}: {
+  services: DesktopApi;
+  characterId: string;
+  sessionId: string | undefined;
+}) {
+  const { t } = useTranslation('shell');
+  const [names, setNames] = useState<string[] | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [removeFailed, setRemoveFailed] = useState<string | null>(null);
+  const [removing, setRemoving] = useState(false);
+  const [revision, nextRevision] = useReducer((value: number) => value + 1, 0);
+  const requestGeneration = useRef(0);
+  const container = useRef<HTMLDivElement>(null);
+  const refresh = useCallback(() => {
+    requestGeneration.current++;
+    nextRevision();
+  }, []);
+
+  useEffect(() => {
+    if (removing) return;
+    let current = true;
+    const generation = requestGeneration.current;
+    void services.listTeamSkills(characterId).then(
+      (items) => {
+        if (!current || generation !== requestGeneration.current) return;
+        setNames(items);
+        setLoadFailed(false);
+      },
+      () => {
+        if (!current || generation !== requestGeneration.current) return;
+        setLoadFailed(true);
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [characterId, services, sessionId, revision, removing]);
+
+  useEffect(() => {
+    if (!sessionId) return;
+    return services.onChatEvent((event) => {
+      if (
+        (event.type === 'run-finished' || event.type === 'run-unconfirmed') &&
+        event.sessionId === sessionId
+      )
+        refresh();
+    });
+  }, [services, sessionId, refresh]);
+
+  async function remove(name: string) {
+    requestGeneration.current++;
+    setRemoving(true);
+    setRemoveFailed(null);
+    try {
+      const items = await services.removeTeamSkill({ characterId, name });
+      const holder = container.current;
+      const focused = holder?.ownerDocument.activeElement;
+      if (focused?.getAttribute('data-skill-action') === name && holder?.contains(focused))
+        holder.focus();
+      setNames(items);
+      setLoadFailed(false);
+    } catch {
+      setRemoveFailed(name);
+    } finally {
+      setRemoving(false);
+    }
+  }
+
+  return (
+    <div ref={container} tabIndex={-1}>
+      {names === null && !loadFailed && (
+        <p className="team-library-empty" role="status">
+          {t('chat.team.loadingSkills')}
+        </p>
+      )}
+      {names?.length === 0 && !loadFailed && <TeamLibraryEmpty />}
+      {names && names.length > 0 && (
+        <ul className="team-skill-list">
+          {names.map((name) => (
+            <li key={name}>
+              <span className="team-roster-name">{name}</span>
+              <DropdownMenu.Root modal={false}>
+                <DropdownMenu.Trigger asChild>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-xs"
+                    className="team-skill-action"
+                    aria-label={t('chat.team.skillActions', { name })}
+                    data-skill-action={name}
+                  >
+                    <Ellipsis aria-hidden="true" />
+                  </Button>
+                </DropdownMenu.Trigger>
+                <DropdownMenu.Portal>
+                  <DropdownMenu.Content className="sidebar-menu-content" align="end" sideOffset={5}>
+                    <DropdownMenu.Item
+                      className="sidebar-menu-item"
+                      disabled={removing}
+                      onSelect={() => void remove(name)}
+                    >
+                      {t('chat.team.removeSkill')}
+                    </DropdownMenu.Item>
+                  </DropdownMenu.Content>
+                </DropdownMenu.Portal>
+              </DropdownMenu.Root>
+            </li>
+          ))}
+        </ul>
+      )}
+      {loadFailed && (
+        <Button variant="ghost" size="sm" type="button" onClick={refresh}>
+          {t('chat.team.retrySkills')}
+        </Button>
+      )}
+      {removeFailed && (
+        <p className="team-company-error" role="alert">
+          {t('chat.team.removeSkillFailed', { name: removeFailed })}
+        </p>
+      )}
+    </div>
+  );
+}

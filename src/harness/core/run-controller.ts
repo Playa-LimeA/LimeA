@@ -9,6 +9,7 @@ import { randomUUID } from 'node:crypto';
 import type { ModelMessage } from 'ai';
 import { isAgentTool } from '../../shared/contracts/subagents.ts';
 import { isBudgetedContextTool } from '../../shared/knowledge-context-budget.ts';
+import { isMemoryWriteTool } from '../../shared/contracts/tools/memory.ts';
 import { modeAllowsTool } from '../../shared/conversation-modes.ts';
 import type { ToolDefinition } from '../ports/tool.ts';
 import type { ModelDriver } from '../ports/model-driver.ts';
@@ -176,6 +177,12 @@ export function createRunController(options: RunControllerOptions) {
         // WebSearch 的开关与本步 Driver 的搜索计划同源（运行记录的 searchPlan 取自首步
         // Driver），换模型后搜索方式跟随新连接，工具列表与系统提示词不会各说各话。
         const teamDirect = isTeamDirectSession(record.sessionId);
+        const memoryWriteTool = await options.tools?.memoryWriteTool?.(record).catch((error) => {
+          trace('run.memory-write-unavailable', { error });
+          return null;
+        });
+        const allowsMemoryTool = (tool: ToolDefinition) =>
+          !isMemoryWriteTool(tool.name) || tool.name === memoryWriteTool;
         const enabledToolsFor = (driver: ModelDriver, imageTool?: ToolDefinition) =>
           driver.toolsSupported && options.tools
             ? {
@@ -184,21 +191,26 @@ export function createRunController(options: RunControllerOptions) {
                   ? options.tools.definitions
                       .filter(
                         (tool) =>
+                          allowsMemoryTool(tool) &&
                           teamCanCall(record.requestKey, record.inputMessageId, tool.name) &&
                           (tool.name !== 'TeamWorkDispatch' || input.teamWorkSelection),
                       )
-                      .map((tool) =>
-                        tool.name === 'Ask' && isTeamWorkQuestion(record.inputMessageId)
-                          ? (options.tools?.teamWorkAskDefinition ?? tool)
-                          : tool,
-                      )
+                      .map((tool) => {
+                        if (tool.name === 'Ask' && isTeamWorkQuestion(record.inputMessageId))
+                          return options.tools?.teamWorkAskDefinition ?? tool;
+                        if (tool.name === 'Skill') return options.tools?.teamSkillDefinition;
+                        return tool;
+                      })
+                      .filter((tool): tool is ToolDefinition => tool !== undefined)
                   : [
                       ...[...options.tools.definitions, ...(imageTool ? [imageTool] : [])].filter(
                         (tool) =>
+                          allowsMemoryTool(tool) &&
                           tool.name !== 'TeamMessage' &&
                           !isTeamWorkTool(tool.name) &&
                           (Boolean(input.workspaceRoot) ||
                             tool.name === 'GenerateImage' ||
+                            isMemoryWriteTool(tool.name) ||
                             isBudgetedContextTool(tool.name)) &&
                           (options.coordination?.permits(record, tool.name) ??
                             !isAgentTool(tool.name)) &&
@@ -332,13 +344,19 @@ export function createRunController(options: RunControllerOptions) {
               ...(options.prepareModelContext
                 ? { prepareModelContext: options.prepareModelContext }
                 : {}),
+              ...(options.onModelContextPrepared
+                ? { onModelContextPrepared: options.onModelContextPrepared }
+                : {}),
               ...(options.attempts ? { attempts: options.attempts } : {}),
               ...(options.retryPolicy ? { retryPolicy: options.retryPolicy } : {}),
               tools: options.tools,
             },
             messages,
             modelContext: async () => [
-              ...((await (teamDirect ? options.tools : stepTools)?.modelContext?.(record)) ?? []),
+              ...((await (teamDirect ? options.tools : stepTools)?.modelContext?.(
+                record,
+                stepTools?.definitions ?? [],
+              )) ?? []),
               ...((await options.coordination?.context?.(record)) ?? []),
             ],
             ...(options.coordination?.requestStarting

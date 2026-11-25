@@ -9,8 +9,10 @@ import {
   type TeamDirectSummary,
 } from '../../shared/contracts/team-direct.ts';
 import { createTeamMessagingRepositories } from './team-messaging.ts';
+import { createTeamSkillRepositories } from './team-skills.ts';
 import { createMomentsRepositories } from './moments.ts';
 import type { TeamMessagingStore } from '../../application/ports/team-messaging-store.ts';
+import type { TeamSkillStore } from '../../application/ports/team-skill-store.ts';
 import type { MomentsStore } from '../../application/ports/moments-store.ts';
 import { pluginPromptDisplayText } from '../../shared/plugin-prompt.ts';
 import { createMessageInputContexts } from './message-input-contexts.ts';
@@ -165,7 +167,7 @@ const runInput = z
       .optional(),
     teamWorkSelection: teamWorkSelectionSchema.optional(),
     teamWorkTaskId: id.optional(),
-    origin: z.literal('automation').optional(),
+    origin: z.enum(['automation', 'plugin']).optional(),
     agentTaskId: id.optional(),
     sessionId: id,
     runId: id,
@@ -308,6 +310,7 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
       ContextCompactionProgressStore &
       TeamWorkStore &
       TeamMessagingStore &
+      TeamSkillStore &
       MomentsStore &
       MemoryStore &
       McpStore)
@@ -332,6 +335,7 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
         ContextCompactionProgressStore &
         TeamWorkStore &
         TeamMessagingStore &
+        TeamSkillStore &
         MomentsStore &
         MemoryStore &
         McpStore)[K]
@@ -357,6 +361,7 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
         ContextCompactionProgressStore &
         TeamWorkStore &
         TeamMessagingStore &
+        TeamSkillStore &
         MomentsStore &
         MemoryStore &
         McpStore)[K]
@@ -791,6 +796,7 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
     ...createImageContextRepositories(db, (action) => transaction(db, action)),
     ...createMessageImageRepositories(db, (action) => transaction(db, action)),
     ...createTeamMessagingRepositories(db, (action) => transaction(db, action)),
+    ...createTeamSkillRepositories(db, (action) => transaction(db, action)),
     ...createMomentsRepositories(db, (action) => transaction(db, action)),
     ...memory,
     ...createMcpRepositories(db, (action) => transaction(db, action)),

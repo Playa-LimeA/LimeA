@@ -75,5 +75,35 @@ export function migrationHistoryCandidates<T extends { id: string; checksum: str
     )
   )
     candidates.push(migrations.filter((entry) => entry.id !== '0089_message_attachments'));
+
+  // Todoist 与记忆工具从 0099 并行开发。仅接受已核实的独立分支账本。
+  const todoistId = '0100_todoist_connections';
+  const teamMigrations = [
+    [
+      '0100_conversation_memory_tools',
+      '7eadf863591484460fe1d0967be7e9f1806859d6b9cce9ae20a3a021b419efe2',
+    ],
+    ['0101_team_member_list', '071b6f961777b86966b0c4bbd984d3636acc726cdf050d7ca026e16c9d70d847'],
+    [
+      '0102_team_character_skills',
+      '0554f8abdc5b9d1416192482304147e58b13394513b95d874be68ada1feab1d8',
+    ],
+  ] as const;
+  const parallel0100 = [
+    [todoistId, '37bf01978511cb52bd7118d33b67b1c3eff36e5d813c9fa9e0f0147cb96b0713'],
+    ...teamMigrations,
+  ] as const;
+  if (
+    parallel0100.every(([id, checksum]) =>
+      migrations.some((entry) => entry.id === id && entry.checksum === checksum),
+    )
+  ) {
+    if (lastApplied === todoistId)
+      candidates.push(
+        migrations.filter((entry) => !teamMigrations.some(([id]) => id === entry.id)),
+      );
+    if (lastApplied === '0101_team_member_list' || lastApplied === '0102_team_character_skills')
+      candidates.push(migrations.filter((entry) => entry.id !== todoistId));
+  }
   return candidates;
 }

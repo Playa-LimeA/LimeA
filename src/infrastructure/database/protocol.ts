@@ -1,5 +1,6 @@
 import type { TeamWorkStore } from '../../application/ports/team-work-store.ts';
 import type { TeamMessagingStore } from '../../application/ports/team-messaging-store.ts';
+import type { TeamSkillStore } from '../../application/ports/team-skill-store.ts';
 import type { MomentsStore } from '../../application/ports/moments-store.ts';
 import type { ImageGenerationStore } from '../../application/ports/image-generation-store.ts';
 import type { McpStore } from '../../application/ports/mcp-store.ts';
@@ -45,6 +46,7 @@ export type StoreMethod = keyof (ConversationStore &
   ContextCompactionProgressStore &
   TeamWorkStore &
   TeamMessagingStore &
+  TeamSkillStore &
   MomentsStore &
   MemoryStore &
   McpStore);
@@ -89,6 +91,11 @@ export const STORE_METHODS: StoreMethod[] = [
   'teamRoster',
   'teamLetterStatus',
   'teamAddressBook',
+  'listTeamMembers',
+  'getTeamSkillRun',
+  'listTeamSkillBindings',
+  'executeTeamSkillInstall',
+  'removeTeamSkillBinding',
   'listTeamLetters',
   'deliverTeamLetter',
   'momentsRequest',
@@ -104,6 +111,8 @@ export const STORE_METHODS: StoreMethod[] = [
   'updateMemorySettings',
   'ensureMemoryBucket',
   'getMemoryOverview',
+  'getMemoryWriteTool',
+  'executeMemoryWrite',
   'getMemorySnapshot',
   'mutateMemory',
   'claimMemoryJob',
@@ -470,6 +479,7 @@ export interface DatabaseMethods
     ContextArchiveStore,
     ContextCompactionProgressStore,
     TeamMessagingStore,
+    TeamSkillStore,
     TeamWorkStore,
     MomentsStore,
     MemoryStore,

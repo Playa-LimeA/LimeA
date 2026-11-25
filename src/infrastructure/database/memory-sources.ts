@@ -30,7 +30,7 @@ export function memoryRunKinds(
     .get(runId);
   if (
     !run ||
-    run['origin'] ||
+    (run['origin'] !== null && run['origin'] !== 'plugin') ||
     run['source'] !== 'user' ||
     isTeamDirectSession(String(run['session_id']))
   )

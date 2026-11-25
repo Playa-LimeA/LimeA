@@ -14,6 +14,37 @@ export interface TeamRoster {
   memberIds: string[];
   assistantMemberId: string | null;
 }
+export const teamMemberPageSize = 50;
+export const teamMemberQuery = z
+  .object({
+    query: z
+      .string()
+      .trim()
+      .min(1)
+      .max(128)
+      .optional()
+      .describe('Full or partial member name, or exact member ID'),
+    offset: z
+      .number()
+      .int()
+      .nonnegative()
+      .optional()
+      .describe('Next offset from the previous result'),
+  })
+  .strict();
+export const teamMemberList = z
+  .object({
+    type: z.literal('team-members'),
+    members: z
+      .array(z.object({ id: teamMemberId, name: z.string() }).strict())
+      .max(teamMemberPageSize),
+    total: z.number().int().nonnegative(),
+    nextOffset: z.number().int().positive().nullable(),
+  })
+  .strict();
+export type TeamMemberQuery = z.infer<typeof teamMemberQuery>;
+export type TeamMemberList = z.infer<typeof teamMemberList>;
+
 export const teamLetterInput = z
   .object({
     recipientId: teamMemberId.describe('Exact member ID from the current company roster'),

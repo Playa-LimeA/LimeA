@@ -608,6 +608,7 @@ export function TeamWorkspace({
                           person={current?.people[0]}
                           key={characterId}
                           characterId={characterId}
+                          sessionId={direct.summaries[characterId]?.sessionId}
                           services={services}
                           onOpenAutomation={onOpenAutomation}
                         />

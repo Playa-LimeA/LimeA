@@ -11,6 +11,7 @@ export interface TeamMessagingStore {
   resumeTeamNoticeQueues(reason: 'startup' | 'model-available'): Promise<string[]>;
   teamRoster(input: TeamRosterRequest): Promise<TeamRoster>;
   listTeamLetters(characterId: string): Promise<TeamLetter[]>;
+  listTeamMembers(sessionId: string): Promise<{ id: string; name: string }[]>;
   deliverTeamLetter(executionId: string, input: TeamLetterInput): Promise<TeamLetter>;
   teamAddressBook(
     sessionId: string,

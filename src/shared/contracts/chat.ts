@@ -363,6 +363,8 @@ export interface ChatApi {
   ): Promise<import('./team-messaging').TeamRoster>;
   listTeamLetters(characterId: string): Promise<import('./team-messaging').TeamLetter[]>;
   listTeamDirectChats(): Promise<import('./team-direct').TeamDirectSummary[]>;
+  listTeamSkills(characterId: string): Promise<string[]>;
+  removeTeamSkill(input: { characterId: string; name: string }): Promise<string[]>;
   listTeamWorkTasks(characterId: string): Promise<import('./team-work').TeamWorkTask[]>;
   getTeamWorkProject(characterId: string): Promise<Workspace | null>;
   setTeamWorkProject(input: import('./team-work').SetTeamWorkProject): Promise<Workspace | null>;

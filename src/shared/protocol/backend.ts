@@ -326,6 +326,8 @@ export type BackendOperation =
   | { type: 'team-roster'; input: import('../contracts/team-messaging').TeamRosterRequest }
   | { type: 'list-team-letters'; characterId: string }
   | { type: 'list-team-direct-chats' }
+  | { type: 'list-team-skills'; input: { characterId: string } }
+  | { type: 'remove-team-skill'; input: { characterId: string; name: string } }
   | { type: 'list-team-work-tasks'; characterId: string }
   | { type: 'get-team-work-project'; characterId: string }
   | { type: 'set-team-work-project'; input: import('../contracts/team-work').SetTeamWorkProject }

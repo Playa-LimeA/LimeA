@@ -70,10 +70,19 @@ import {
 } from './web-search.ts';
 import {
   teamLetterInput,
+  teamMemberList,
+  teamMemberQuery,
   teamReceipt,
   type TeamLetterInput,
+  type TeamMemberList,
+  type TeamMemberQuery,
   type TeamReceipt,
 } from '../team-messaging.ts';
+import {
+  teamSkillInstallInputSchema,
+  teamSkillInstallResultSchema,
+  type TeamSkillInstallResult,
+} from '../team-skills.ts';
 import {
   teamWorkDispatchInputSchema,
   teamWorkReceiptSchema,
@@ -162,8 +171,19 @@ import {
   type GeneratedImageResult,
 } from '../image-generation.ts';
 
+import {
+  isMemoryWriteTool,
+  memoryWriteResultSchema,
+  memoryWriteTools,
+  rememberInputSchema,
+  updateMemoryInputSchema,
+  type MemoryWriteInput,
+  type MemoryWriteResult,
+} from './memory.ts';
+
 const builtinToolNameSchema = z.enum([
   'ContextArchive',
+  ...memoryWriteTools,
   ...knowledgeTools,
   ...browserTools,
   'SpawnAgent',
@@ -182,6 +202,8 @@ const builtinToolNameSchema = z.enum([
   'WebFetch',
   'WebSearch',
   'TeamMessage',
+  'ListTeamMembers',
+  'InstallSkill',
   'TeamWorkDispatch',
   'TeamWorkStatus',
   'TeamWorkAnswer',
@@ -200,6 +222,7 @@ export const toolNameSchema = z.union([
 export type ToolName = z.infer<typeof toolNameSchema>;
 export type BuiltinToolInput =
   | ContextArchiveInput
+  | MemoryWriteInput
   | KnowledgeToolInput
   | BrowserInput
   | AgentToolInput
@@ -211,6 +234,7 @@ export type BuiltinToolInput =
   | GrepInput
   | EditInput
   | WriteInput
+  | TeamMemberQuery
   | TeamLetterInput
   | TeamWorkDispatchInput
   | z.infer<typeof teamWorkAnswerInputSchema>
@@ -226,6 +250,7 @@ export type BuiltinToolInput =
 export type ToolInput = BuiltinToolInput | Record<string, import('@limea/plugin-api').JsonValue>;
 export type ToolResult =
   | ContextArchiveResult
+  | MemoryWriteResult
   | KnowledgeToolResult
   | BrowserResult
   | AgentToolResult
@@ -235,6 +260,8 @@ export type ToolResult =
   | ImageReadResult
   | SearchResult
   | FileMutationResult
+  | TeamMemberList
+  | TeamSkillInstallResult
   | TeamReceipt
   | z.infer<typeof teamWorkReceiptSchema>
   | z.infer<typeof teamWorkStatusResultSchema>
@@ -251,6 +278,7 @@ export type ToolResult =
   | McpResult;
 export type ToolResultSummary =
   | ContextArchiveResultSummary
+  | MemoryWriteResult
   | KnowledgeToolResult
   | BrowserResult
   | AgentToolResult
@@ -259,6 +287,8 @@ export type ToolResultSummary =
   | ReadResultSummary
   | ImageReadResult
   | SearchResultSummary
+  | TeamMemberList
+  | TeamSkillInstallResult
   | FileMutationResult
   | TeamReceipt
   | z.infer<typeof teamWorkReceiptSchema>
@@ -277,6 +307,8 @@ export type ToolResultSummary =
 export function parseToolInput(name: ToolName, value: unknown): ToolInput {
   if (isMcpToolName(name)) return mcpInputSchema.parse(value);
   if (name === 'ContextArchive') return contextArchiveInputSchema.parse(value);
+  if (name === 'Remember') return rememberInputSchema.parse(value);
+  if (name === 'UpdateMemory') return updateMemoryInputSchema.parse(value);
   if (isKnowledgeTool(name)) return knowledgeToolSchemas[name].parse(value);
   if (isBrowserTool(name)) return browserToolSchemas[name].parse(value);
   if (isAgentTool(name))
@@ -295,6 +327,8 @@ export function parseToolInput(name: ToolName, value: unknown): ToolInput {
   }
   if (name === 'PopQuiz') return parsePopQuizInput(value);
   if (name === 'ReadImage') return imageReadInputSchema.parse(value);
+  if (name === 'ListTeamMembers') return teamMemberQuery.parse(value);
+  if (name === 'InstallSkill') return teamSkillInstallInputSchema.parse(value);
   if (name === 'TeamMessage') return teamLetterInput.parse(value);
   if (name === 'TeamWorkDispatch') return teamWorkDispatchInputSchema.parse(value);
   if (name === 'TeamWorkStatus') return teamWorkStatusInputSchema.parse(value);
@@ -320,6 +354,7 @@ export function parseToolInput(name: ToolName, value: unknown): ToolInput {
 export function parseToolResult(name: ToolName, value: unknown): ToolResult {
   if (isMcpToolName(name)) return mcpResultSchema.parse(value);
   if (name === 'ContextArchive') return parseContextArchiveResult(value);
+  if (isMemoryWriteTool(name)) return memoryWriteResultSchema.parse(value);
   if (isKnowledgeTool(name)) {
     const result = knowledgeToolResultSchema.parse(value);
     if (new TextEncoder().encode(JSON.stringify(result)).byteLength > 30000)
@@ -334,6 +369,8 @@ export function parseToolResult(name: ToolName, value: unknown): ToolResult {
   if (name === 'PopQuiz') return parsePopQuizResult(value);
   if (name === 'ReadImage') return imageReadResultSchema.parse(value);
   if (name === 'Todo') return todoResultSchema.parse(value);
+  if (name === 'ListTeamMembers') return teamMemberList.parse(value);
+  if (name === 'InstallSkill') return teamSkillInstallResultSchema.parse(value);
   if (name === 'TeamMessage') return teamReceipt.parse(value);
   if (name === 'TeamWorkDispatch') return teamWorkReceiptSchema.parse(value);
   if (name === 'TeamWorkStatus') return teamWorkStatusResultSchema.parse(value);
@@ -381,7 +418,12 @@ export function summarizeToolResult(result: ToolResult): ToolResultSummary {
     result.type === 'pop-quiz-graded'
   )
     return result;
-  if (result.type === 'team-letter') return result;
+  if (
+    result.type === 'team-letter' ||
+    result.type === 'team-members' ||
+    result.type === 'team-skill-install'
+  )
+    return result;
   if (
     result.type === 'team-work-task' ||
     result.type === 'team-work-status' ||
@@ -398,7 +440,7 @@ export function summarizeToolResult(result: ToolResult): ToolResultSummary {
     return summary;
   }
   if (result.type === 'file-mutation') return result;
-  if (result.type === 'todo') return result;
+  if (result.type === 'todo' || result.type === 'memory-write') return result;
   if (result.type === 'automation') return result;
   if (result.type === 'glob') {
     const { files: _files, ...summary } = result;

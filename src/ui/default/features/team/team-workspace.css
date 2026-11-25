@@ -461,6 +461,26 @@ button.team-title-pill[aria-expanded='true'] {
   width: var(--ui-icon-lg);
   height: var(--ui-icon-lg);
 }
+.team-skill-list {
+  display: grid;
+  gap: 2px;
+}
+.team-skill-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ui-space-2);
+  min-height: 36px;
+  padding-inline: var(--ui-space-2);
+}
+.team-skill-action {
+  color: var(--muted-foreground);
+}
+@media (hover: hover) and (pointer: fine) {
+  .team-skill-list li:not(:hover, :focus-within) .team-skill-action[data-state='closed'] {
+    opacity: 0;
+  }
+}
 .team-follow-ups-heading {
   display: flex;
   align-items: baseline;

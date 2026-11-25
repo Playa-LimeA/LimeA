@@ -158,6 +158,9 @@ export async function createModelDriver(
     imageFiles?: ReturnType<typeof createDeepSeekImageFiles>;
     systemPrompts?: SystemPromptTexts;
     readModelPreferences?: () => Promise<ModelPreferences>;
+    projectTeamSkillHistory?: (
+      messages: readonly ModelMessage[],
+    ) => Promise<readonly ModelMessage[]>;
   } = {},
   userProfile: UserProfile = DEFAULT_USER_PROFILE,
   shellSnapshot?: ShellSnapshot,
@@ -419,9 +422,18 @@ export async function createModelDriver(
                       ? undefined
                       : characterPrompts?.name,
                     teamNotice ? variant : 'team-direct',
-                    variant === 'team-direct' && tools?.some((tool) => tool.name === 'Ask'),
+                    {
+                      ask:
+                        variant === 'team-direct' &&
+                        (tools?.some((tool) => tool.name === 'Ask') ?? false),
+                      listMembers:
+                        variant === 'team-direct' &&
+                        (tools?.some((tool) => tool.name === 'ListTeamMembers') ?? false),
+                      installSkill: tools?.some((tool) => tool.name === 'InstallSkill') ?? false,
+                    },
                   ),
                   userProfileInstruction,
+                  skillCatalog,
                 ]
               : [
                   characterPromptInstructions,
@@ -480,7 +492,7 @@ export async function createModelDriver(
             offering?.limits.maxOutputTokens,
           );
       const unprepared = request.messages;
-      if (prepareContext && !contextSummary && !privateTask && !conversationOnly) {
+      if (prepareContext && !contextSummary && !privateTask && !sideChat && !teamNotice) {
         const prepared = await finalizeModelContext({
           prepare: prepareContext,
           messages: request.messages,
@@ -550,6 +562,9 @@ export async function createModelDriver(
         },
         secrets: sensitive,
         async *runAttempt({ signal, timeoutMs, capture }) {
+          const messages = dependencies.projectTeamSkillHistory
+            ? await dependencies.projectTeamSkillHistory(request.messages)
+            : request.messages;
           for await (const event of streamModelText({
             binding:
               conversationOnly || contextSummary || privateTask || exclusiveTools
@@ -558,6 +573,7 @@ export async function createModelDriver(
                   )
                 : createBinding(capture, maxOutputTokens),
             ...request,
+            messages,
             signal,
             timeoutMs,
             bufferPrelude: Boolean(input.attemptLifecycle),

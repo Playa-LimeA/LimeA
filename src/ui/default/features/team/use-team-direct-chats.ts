@@ -41,7 +41,8 @@ export function useTeamDirectChats(services: DesktopApi, active: boolean) {
       if (
         (event.type === 'team-notice-started' ||
           event.type === 'team-letter-delivered' ||
-          event.type === 'run-finished') &&
+          event.type === 'run-finished' ||
+          event.type === 'run-unconfirmed') &&
         isTeamDirectSession(event.sessionId)
       )
         refresh();
