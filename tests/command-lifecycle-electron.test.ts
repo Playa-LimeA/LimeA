@@ -1,3 +1,4 @@
+import { createProjectFromOpenMenu } from './fixtures/create-project.ts';
 import { DatabaseSync } from 'node:sqlite';
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -164,7 +165,7 @@ test(
         dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [root] });
       }, root);
       await page.getByRole('button', { name: /^选择目录:/ }).click();
-      await page.getByRole('menuitem', { name: '添加', exact: true }).click();
+      await createProjectFromOpenMenu(page);
       await page.getByRole('combobox', { name: /^权限:/ }).click();
       await page.getByRole('option', { name: /^完全访问/ }).click();
       await page.locator('.cy-composer textarea').fill('运行构建');

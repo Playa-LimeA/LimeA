@@ -25,6 +25,7 @@ interface Preview {
 interface View {
   id: string;
   workspaceId: string;
+  sessionId?: string;
   root: string;
   rootIdentity: string;
   searchKey: string;
@@ -62,7 +63,7 @@ interface View {
 }
 export function createFileBrowserService(options: {
   epoch: string;
-  resolveWorkspace: (workspaceId: string) => Promise<{ root: string }>;
+  resolveWorkspace: (workspaceId: string, sessionId?: string) => Promise<{ root: string }>;
   emit: (event: FileEvent) => void;
   /** 读取、监听、高亮、搜索与按行定位等系统能力，由后台装配注入基础设施实现。 */
   system: FileBrowserSystem;
@@ -77,12 +78,31 @@ export function createFileBrowserService(options: {
   }
   async function verifyRoot(view: View) {
     assertView(view);
+    const current = await options
+      .resolveWorkspace(view.workspaceId, view.sessionId)
+      .catch(() => null);
+    if (current?.root !== view.root) throw new FileBrowserError('workspace-changed');
     if ((await system.rootIdentity(view.root)) !== view.rootIdentity)
       throw new FileBrowserError('workspace-changed');
     assertView(view);
   }
-  function flush(view: View) {
+  async function flush(view: View) {
     if (!view.acked || view.closed) return;
+    try {
+      await verifyRoot(view);
+    } catch {
+      if (!view.closed && !closing) {
+        options.emit({
+          backendEpoch: options.epoch,
+          viewId: view.id,
+          generation: view.generation,
+          sequence: ++view.sequence,
+          changes: [{ type: 'view-invalidated', reason: 'workspace-changed' }],
+        });
+        await disposeView(view);
+      }
+      return;
+    }
     clearTimeout(view.eventTimer);
     delete view.eventTimer;
     const changes: FileChange[] = view.overflow
@@ -109,7 +129,10 @@ export function createFileBrowserService(options: {
       view.changes.clear();
       view.overflow = true;
     }
-    if (view.acked && !view.eventTimer) view.eventTimer = setTimeout(() => flush(view), 150);
+    if (view.acked && !view.eventTimer)
+      view.eventTimer = setTimeout(() => {
+        void flush(view);
+      }, 150);
   }
   function setStatus(
     view: View,
@@ -370,14 +393,17 @@ export function createFileBrowserService(options: {
   }
   async function open(input: Extract<FileRequest, { type: 'openView' }>): Promise<OpenFileView> {
     if (closing || views.size >= 8) throw new FileBrowserError('invalid-input');
-    const workspace = await options.resolveWorkspace(input.workspaceId).catch(() => {
-      throw new FileBrowserError('workspace-unavailable');
-    });
+    const workspace = await options
+      .resolveWorkspace(input.workspaceId, input.sessionId)
+      .catch(() => {
+        throw new FileBrowserError('workspace-unavailable');
+      });
     const rootIdentity = await system.rootIdentity(workspace.root);
     if (closing) throw new FileBrowserError('view-closed');
     const view: View = {
       id: randomUUID(),
       workspaceId: input.workspaceId,
+      ...(input.sessionId ? { sessionId: input.sessionId } : {}),
       root: workspace.root,
       rootIdentity,
       searchKey: `${options.epoch}:${input.workspaceId}:${workspace.root}:${rootIdentity}:ignore-v1`,
@@ -438,7 +464,7 @@ export function createFileBrowserService(options: {
     }
   }
   async function verifyPreview(view: View, preview: Preview) {
-    assertView(view);
+    await verifyRoot(view);
     if (preview.invalid || view.previews.get(preview.result.previewId) !== preview)
       throw new FileBrowserError('version-changed');
     const path = await system.resolvePath(view.root, preview.result.relativePath);
@@ -454,6 +480,7 @@ export function createFileBrowserService(options: {
   ): Promise<unknown> {
     switch (input.type) {
       case 'syncSubscriptions':
+        await verifyRoot(view);
         return sync(view, input.subscriptionRevision, input.directories);
       case 'listDirectory':
         if (input.refresh) system.invalidateSearch(view.searchKey);
@@ -556,7 +583,7 @@ export function createFileBrowserService(options: {
           throw new FileBrowserError('invalid-input');
         view.acked = true;
         clearTimeout(view.ackTimer);
-        flush(view);
+        await flush(view);
         return null;
       }
       if (input.type === 'cancelRequest') {

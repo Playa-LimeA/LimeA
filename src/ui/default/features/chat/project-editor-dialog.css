@@ -1,0 +1,113 @@
+.project-editor-dialog[data-slot='dialog-content'] {
+  width: min(540px, calc(100vw - 32px));
+  max-width: none;
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
+  border-radius: var(--ui-radius-lg);
+}
+.project-editor-close {
+  position: absolute;
+  inset-block-start: var(--ui-space-3);
+  inset-inline-end: var(--ui-space-3);
+}
+.project-editor-form {
+  display: grid;
+  gap: var(--ui-space-4);
+}
+.project-editor-field {
+  display: grid;
+  min-width: 0;
+  gap: var(--ui-space-2);
+}
+.project-editor-field label,
+.project-editor-field-heading {
+  font-weight: 600;
+}
+.project-editor-folder-box {
+  display: grid;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--ui-radius-md);
+}
+.project-editor-folders {
+  max-height: min(240px, 32vh);
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.project-editor-folder {
+  display: flex;
+  min-height: var(--ui-control-md);
+  align-items: center;
+  gap: var(--ui-space-2);
+  padding-inline: var(--ui-space-3);
+  border-bottom: 1px solid var(--border-subtle);
+}
+.project-editor-folder > svg {
+  flex: none;
+}
+.project-editor-path {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  align-items: baseline;
+  gap: var(--ui-space-2);
+}
+.project-editor-folder-name,
+.project-editor-folder-parent {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.project-editor-folder-name {
+  flex: 0 0 auto;
+  max-width: 75%;
+}
+.project-editor-folder-parent {
+  color: var(--muted-foreground);
+  font-size: var(--ui-text-caption);
+}
+.project-editor-primary {
+  padding: 0 var(--ui-space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--ui-radius-sm);
+  color: var(--foreground);
+  font-size: var(--ui-text-caption);
+}
+.project-editor-empty {
+  display: grid;
+  justify-items: center;
+  gap: var(--ui-space-2);
+  padding: var(--ui-space-6) var(--ui-space-3) var(--ui-space-2);
+  text-align: center;
+}
+.project-editor-empty > p,
+.project-editor-note,
+.project-editor-error {
+  margin: 0;
+}
+.project-editor-path-detail {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.project-editor-empty > span,
+.project-editor-note,
+.project-editor-unavailable {
+  color: var(--muted-foreground);
+  font-size: var(--ui-text-caption);
+}
+.project-editor-folder-box > .project-editor-add {
+  justify-self: start;
+  margin: var(--ui-space-1);
+}
+.project-editor-empty + .project-editor-add {
+  justify-self: center;
+  margin: var(--ui-space-2) var(--ui-space-3) var(--ui-space-5);
+}
+.project-editor-error {
+  color: var(--destructive);
+  overflow-wrap: anywhere;
+}

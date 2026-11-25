@@ -1,7 +1,16 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { z } from 'zod';
-import { permissionModeSchema, RECENT_WORKSPACE_LIMIT } from '../../shared/contracts/workspaces.ts';
-import type { Workspace, SandboxState } from '../../shared/contracts/workspaces.ts';
+import {
+  permissionModeSchema,
+  projectEditorSchema,
+  RECENT_WORKSPACE_LIMIT,
+} from '../../shared/contracts/workspaces.ts';
+import type {
+  Workspace,
+  SandboxState,
+  ProjectEditorInput,
+  ProjectBinding,
+} from '../../shared/contracts/workspaces.ts';
 import type { ActiveConversationMode } from '../../shared/conversation-modes.ts';
 import { fail } from './errors.ts';
 
@@ -23,6 +32,23 @@ const normalize = (row: Record<string, unknown>): Workspace =>
     archivedAt: row['archivedAt'] == null ? null : Number(row['archivedAt']),
   }) as unknown as Workspace;
 
+export function hasProjectFolders(db: DatabaseSync): boolean {
+  return Boolean(db.prepare("SELECT 1 FROM sqlite_schema WHERE name='project_folders'").get());
+}
+
+export function currentProjectBinding(
+  db: DatabaseSync,
+  workspaceId: string,
+): ProjectBinding | null {
+  return (
+    (db
+      .prepare(
+        "SELECT root, project_revision AS revision FROM workspaces WHERE workspace_id=? AND kind='project'",
+      )
+      .get(workspaceId) as ProjectBinding | undefined) ?? null
+  );
+}
+
 export function getActiveProject(
   db: DatabaseSync,
   workspaceId: string,
@@ -30,7 +56,8 @@ export function getActiveProject(
 ) {
   const row = db
     .prepare(
-      `SELECT ${workspaceColumns} FROM workspaces w JOIN workspace_modes m USING(workspace_id)
+      `SELECT ${workspaceColumns}${hasProjectFolders(db) ? ', w.project_name AS name, w.project_revision AS revision' : ''}
+      FROM workspaces w JOIN workspace_modes m USING(workspace_id)
       WHERE w.workspace_id=? AND m.conversation_mode=? AND w.kind='project' AND w.visible=1 AND m.archived_at IS NULL`,
     )
     .get(workspaceId, mode);
@@ -38,24 +65,48 @@ export function getActiveProject(
 }
 
 export function createWorkspaceRepositories(db: DatabaseSync, transact: <T>(action: () => T) => T) {
+  const foldersAvailable = hasProjectFolders(db);
+  const folderColumns = foldersAvailable
+    ? ', w.project_name AS name, w.project_revision AS revision'
+    : '';
+  function withFolders(row: Record<string, unknown>): Workspace {
+    const { name, revision, ...workspace } = normalize(row);
+    if (!foldersAvailable || workspace.kind !== 'project') return workspace;
+    return {
+      ...workspace,
+      ...(name == null ? {} : { name }),
+      revision: revision ?? 0,
+      folders: memberRows(workspace.workspaceId).map((member) => ({ path: member.path })),
+    };
+  }
+  function memberRows(workspaceId: string, revision?: number): { path: string }[] {
+    return db
+      .prepare(
+        `SELECT path FROM project_folders WHERE workspace_id=? AND removed_revision IS NULL
+         ${revision === undefined ? '' : 'AND added_revision<=?'} ORDER BY position`,
+      )
+      .all(...(revision === undefined ? [workspaceId] : [workspaceId, revision])) as {
+      path: string;
+    }[];
+  }
   const getWorkspace = (value: string): Workspace | null => {
     const row = db
-      .prepare(`SELECT ${legacyColumns} FROM workspaces WHERE workspace_id = ?`)
+      .prepare(`SELECT ${legacyColumns}${folderColumns} FROM workspaces w WHERE workspace_id = ?`)
       .get(id.parse(value));
-    return row ? normalize(row as Record<string, unknown>) : null;
+    return row ? withFolders(row) : null;
   };
   /** 模式登记决定项目的可见范围：同一目录在不同模式各有一行，排序与归档互不影响。 */
   const listRegistered = (value: ActiveConversationMode, archived: boolean): Workspace[] => {
     const mode = conversationMode.parse(value);
     return db
       .prepare(
-        `SELECT ${workspaceColumns} FROM workspaces w
+        `SELECT ${workspaceColumns}${folderColumns} FROM workspaces w
          JOIN workspace_modes m ON m.workspace_id = w.workspace_id AND m.conversation_mode = ?
          WHERE w.kind='project' AND w.visible=1 AND ${archived ? 'm.archived_at IS NOT NULL' : 'm.archived_at IS NULL AND w.last_selected_at > 0'}
          ORDER BY ${archived ? 'm.archived_at DESC' : 'm.sort_order ASC, m.added_at DESC'}, w.workspace_id DESC${archived ? '' : ' LIMIT ?'}`,
       )
       .all(...(archived ? [mode] : [mode, RECENT_WORKSPACE_LIMIT]))
-      .map((row) => normalize(row as Record<string, unknown>));
+      .map(withFolders);
   };
   const linkOf = (workspaceId: string, mode: ActiveConversationMode) =>
     db
@@ -82,6 +133,93 @@ export function createWorkspaceRepositories(db: DatabaseSync, transact: <T>(acti
   };
   return {
     getWorkspace,
+    findProjectByPrimary(root: string) {
+      const row = db
+        .prepare("SELECT workspace_id FROM workspaces WHERE root=? AND kind='project'")
+        .get(root);
+      return row ? getWorkspace(String(row['workspace_id'])) : null;
+    },
+    projectRoots(workspaceId: string, root: string, revision: number): string[] {
+      const roots = memberRows(workspaceId, revision).map((member) => member.path);
+      return roots.includes(root) ? [root, ...roots.filter((path) => path !== root)] : [];
+    },
+    saveProject(value: ProjectEditorInput & { workspaceId: string }, mode: ActiveConversationMode) {
+      const { workspaceId, ...draft } = value;
+      const input = projectEditorSchema.parse(draft);
+      const folders = new Set(input.folders);
+      if (folders.size !== input.folders.length || !folders.has(input.primary))
+        fail('project-folders-invalid', '请选择一个主要文件夹，并移除重复目录');
+      return transact(() => {
+        const previous = input.projectId ? getWorkspace(input.projectId) : null;
+        if (
+          input.projectId &&
+          (!previous ||
+            previous.kind !== 'project' ||
+            (!input.restore && !linkOf(workspaceId, mode)))
+        )
+          fail('workspace-missing', '项目在当前模式中不存在');
+        if (previous && input.revision !== previous.revision)
+          fail('project-changed', '项目已被修改，请重新打开编辑');
+        if (input.restore) {
+          if (!previous || previous.root !== input.primary)
+            fail('project-changed', '项目的主要文件夹已变化，请重新选择');
+          link(workspaceId, mode, true);
+          db.prepare('UPDATE workspaces SET visible=1,last_selected_at=? WHERE workspace_id=?').run(
+            Date.now(),
+            workspaceId,
+          );
+          return getWorkspace(workspaceId)!;
+        }
+        const primaryOwner = db
+          .prepare('SELECT workspace_id FROM workspaces WHERE root=?')
+          .get(input.primary);
+        if (primaryOwner && primaryOwner['workspace_id'] !== workspaceId)
+          fail('project-primary-conflict', '这个文件夹已经是另一个项目的主要文件夹');
+
+        const existing = new Set(previous?.folders?.map((member) => member.path));
+        const removed = [...existing].filter((path) => !folders.has(path));
+        if (
+          removed.length &&
+          db
+            .prepare(
+              `SELECT 1 FROM runs r WHERE r.workspace_id=? AND
+            (r.status='running' OR EXISTS (
+              SELECT 1 FROM command_executions c WHERE c.origin_run_id=r.run_id AND
+                (c.status IN ('prepared','running','stopping','unknown') OR
+                 c.cleanup_state IN ('pending','failed','unknown')))) LIMIT 1`,
+            )
+            .get(workspaceId)
+        )
+          fail('workspace-busy', '项目仍有运行中或尚未确认结束的任务');
+
+        const revision = (previous?.revision ?? -1) + 1;
+        if (previous) {
+          db.prepare(
+            'UPDATE workspaces SET root=?,project_name=?,project_revision=? WHERE workspace_id=?',
+          ).run(input.primary, input.name, revision, workspaceId);
+        } else {
+          db.prepare(
+            "INSERT INTO workspaces(workspace_id,root,kind,last_selected_at,project_name,project_revision) VALUES (?,?,'project',?,?,?)",
+          ).run(id.parse(workspaceId), input.primary, Date.now(), input.name, revision);
+          link(workspaceId, mode, true);
+        }
+        const remove = db.prepare(
+          'UPDATE project_folders SET removed_revision=? WHERE workspace_id=? AND path=? AND removed_revision IS NULL',
+        );
+        for (const path of removed) remove.run(revision, workspaceId, path);
+        const update = db.prepare(
+          'UPDATE project_folders SET position=? WHERE workspace_id=? AND path=? AND removed_revision IS NULL',
+        );
+        const insert = db.prepare(
+          'INSERT INTO project_folders(workspace_id,path,added_revision,position) VALUES (?,?,?,?)',
+        );
+        input.folders.forEach((path, index) => {
+          if (existing.has(path)) update.run(index, workspaceId, path);
+          else insert.run(workspaceId, path, revision, index);
+        });
+        return getWorkspace(workspaceId)!;
+      });
+    },
     listWorkspaceRoots(): string[] {
       return db
         .prepare('SELECT root FROM workspaces WHERE visible=1 ORDER BY root')
@@ -123,7 +261,13 @@ export function createWorkspaceRepositories(db: DatabaseSync, transact: <T>(acti
           db.prepare(
             'UPDATE sessions SET workspace_id=?, workspace_root=? WHERE workspace_id IS NULL AND workspace_root IS NULL AND workspace_bound_at IS NOT NULL',
           ).run(workspaceId, input.root);
-        else link(workspaceId, parsedMode, input.selected);
+        else {
+          if (foldersAvailable && !existing)
+            db.prepare(
+              'INSERT INTO project_folders(workspace_id,path,added_revision,position) VALUES (?,?,0,0)',
+            ).run(workspaceId, input.root);
+          link(workspaceId, parsedMode, input.selected);
+        }
         return getWorkspace(workspaceId)!;
       });
     },

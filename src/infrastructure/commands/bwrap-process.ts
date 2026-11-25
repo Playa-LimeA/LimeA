@@ -28,6 +28,7 @@ import {
   type BwrapPlanInput,
 } from './bwrap-plan.ts';
 import { systemEntries, toolchainMounts, windowsDriveMounts } from './bwrap-toolchain.ts';
+import { canonicalWorkspace } from '../filesystem/workspace-path.ts';
 import {
   reconcileLinuxProxy,
   startLinuxProxy,
@@ -36,6 +37,14 @@ import {
 } from './linux-proxy.ts';
 
 export { processStart } from './bwrap-launch.ts';
+
+async function verifiedProjectFolders(scope: CommandScope): Promise<readonly string[]> {
+  const folders = scope.projectRoots ?? [];
+  for (const folder of folders)
+    if ((await canonicalWorkspace(folder).catch(() => null)) !== folder)
+      throw new CommandError('INVALID_SCOPE', '项目文件夹已改变');
+  return folders.filter((folder) => folder !== scope.workspaceRoot);
+}
 
 // bubblewrap 执行：启动握手、停止与进程树核实，规则见 docs/commands/sandbox-linux-design.md §7.1；
 // 受限档位有批准域名时先启动域名代理（docs/commands/sandbox-linux-network-design.md）。
@@ -143,7 +152,10 @@ export async function startBwrapProcess(
           })
         : [],
       readPaths: scope.readPaths ?? [],
-      writePaths: scope.writePaths ?? [],
+      writePaths: [
+        ...(restricted ? await verifiedProjectFolders(scope) : []),
+        ...(scope.writePaths ?? []),
+      ],
       home: overlay ? { path: home, overlay } : null,
       statusFd: STATUS_FD,
       blockFd: BLOCK_FD,

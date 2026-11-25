@@ -43,6 +43,7 @@ async function commandGrants(
   store: Pick<ConversationStore, 'listRunScopes'>,
   runId: string,
   root: string,
+  projectRoots: readonly string[],
   cwd: string,
   access: ShellInput['access'],
   full: boolean,
@@ -51,7 +52,9 @@ async function commandGrants(
   const scopes = await store.listRunScopes(runId);
   const directories = [
     ...(access?.directories ?? []),
-    ...(!isWithinGrant(root, cwd) ? [{ path: cwd, mode: 'write' as const }] : []),
+    ...(!projectRoots.some((folder) => isWithinGrant(folder, cwd))
+      ? [{ path: cwd, mode: 'write' as const }]
+      : []),
   ];
   for (const entry of directories) {
     const path = await realpath(resolve(root, entry.path));
@@ -59,7 +62,7 @@ async function commandGrants(
       throw new CommandError('INVALID_SCOPE', '额外授权必须指向现有目录');
     if (
       !full &&
-      !isWithinGrant(root, path) &&
+      !projectRoots.some((folder) => isWithinGrant(folder, path)) &&
       !scopes.some(
         (s) =>
           s.kind === 'directory' &&
@@ -106,6 +109,7 @@ export async function blockedAccessTargets(
   inferred: readonly InferredCommandPath[],
   options: {
     root: string;
+    projectRoots?: readonly string[];
     scopes: readonly { path: string; kind: string; accessMode: 'read' | 'write' }[];
     systemRoot?: string | undefined;
     /** 沙箱已只读授予的运行依赖目录（如 Linux 的 /usr、/etc）。 */
@@ -122,7 +126,8 @@ export async function blockedAccessTargets(
     // 写入或创建按最近的已存在父目录判断。
     if (item.mode === 'read' && !(await stat(item.path).catch(() => null))) continue;
     const path = await existingDirectory(item.path);
-    if (!path || isWithinGrant(options.root, path)) continue;
+    if (!path || (options.projectRoots ?? [options.root]).some((root) => isWithinGrant(root, path)))
+      continue;
     // 沙箱已只读授予系统目录；这里出现的读多半只是命令里顺带提到的路径。
     if (item.mode === 'read' && readRoots.some((root) => isWithinGrant(root, path))) continue;
     if (
@@ -156,15 +161,21 @@ export function createCommandAuthorization(
     async modelContext(run: RunRecord): Promise<readonly ModelMessage[]> {
       // 时间不依赖命令能力，即使没有 shell 也始终注入。
       const timeNotice = deviceTimeNotice();
+      const notices: ModelMessage[] = [timeNotice];
+      if (run.projectRoots && run.projectRoots.length > 1)
+        notices.push({
+          role: 'user',
+          content: `Runtime notice (not from the user): Project folders: ${JSON.stringify(run.projectRoots)}. Relative file paths resolve from the first folder. Use an absolute path for other folders.`,
+        });
       if (!resolveCommandShell || !modeAllowsTool(run.conversationMode ?? 'work', 'shell'))
-        return [timeNotice];
+        return notices;
       const session = await confirmToolWrite(() => store.getSession(run.sessionId));
       const mode = permissionModeFor(run, session);
       try {
         const shell = await resolveCommandShell(mode);
         commandShells.set(run.runId, shell);
         return [
-          timeNotice,
+          ...notices,
           {
             role: 'user',
             content: `Runtime notice (not from the user): Current command environment for the next tool calls: ${shell.name} (${shell.dialect}, ${shell.version}); permission mode: ${mode}. Use this dialect when generating commands. Windows Bash requires full permission. Already admitted commands and pending approvals keep their captured policy. Do not change permissions or reuse old-dialect scripts.`,
@@ -174,7 +185,7 @@ export function createCommandAuthorization(
         if (!(error instanceof CommandError)) throw error;
         commandShells.delete(run.runId);
         return [
-          timeNotice,
+          ...notices,
           {
             role: 'user',
             content: `Runtime notice (not from the user): Commands are currently unavailable in permission mode ${mode}: ${error.code}. Continue without shell if possible; do not bypass the restriction, install a shell, or elevate permissions yourself.`,
@@ -212,6 +223,25 @@ export function createCommandAuthorization(
           `本轮已选择 ${actual.name}（${actual.dialect}），不能改用 ${input.shell}；请按所选命令行编写命令并省略 shell 参数`,
         );
       const root = await realpath(base.workspaceRoot);
+      if (base.projectRoots && root !== base.workspaceRoot)
+        throw new CommandError('INVALID_CWD', '主要文件夹已改变');
+      const projectRoots = base.projectRoots
+        ? (
+            await Promise.all(
+              base.projectRoots.map(async (path) =>
+                (await realpath(path).catch(() => null)) === path &&
+                (await stat(path).then(
+                  (info) => info.isDirectory(),
+                  () => false,
+                ))
+                  ? path
+                  : null,
+              ),
+            )
+          ).filter((path) => path !== null)
+        : [root];
+      if (!projectRoots.includes(root))
+        throw new CommandError('INVALID_CWD', '主要文件夹已从项目移除或无法访问');
       const cwd = await realpath(resolve(root, input.cwd ?? '.'));
       if (!(await stat(cwd)).isDirectory())
         throw new CommandError('INVALID_CWD', '命令工作目录必须存在且为目录');
@@ -219,7 +249,16 @@ export function createCommandAuthorization(
       // 域名授权依赖平台的网络代理（Linux 需要 socat）：不可用时在请求授权前报错，不让用户批准后才得知。
       if (!full && input.access?.domains?.length)
         assertCommandMode?.(policy.permissionMode ?? 'request', { domains: true });
-      const scopes = await commandGrants(store, run.runId, root, cwd, input.access, full, approve);
+      const scopes = await commandGrants(
+        store,
+        run.runId,
+        root,
+        projectRoots,
+        cwd,
+        input.access,
+        full,
+        approve,
+      );
       const hasTemporaryGrants = !full && scopes.some((scope) => scope.kind !== 'browser');
       if (input.run_in_background && hasTemporaryGrants)
         throw new CommandError(
@@ -233,6 +272,7 @@ export function createCommandAuthorization(
       ): Promise<BlockedAccessOutcome> => {
         const targets = await blockedAccessTargets(inferred, {
           root,
+          projectRoots,
           scopes: await store.listRunScopes(run.runId),
           systemRoot: process.env['SystemRoot'],
           readRoots: process.platform === 'linux' ? LINUX_READ_ROOTS : undefined,
@@ -263,6 +303,7 @@ export function createCommandAuthorization(
       return {
         ...(full ? {} : { requestBlockedAccess }),
         ...base,
+        ...(base.projectRoots ? { projectRoots } : {}),
         permissionMode: policy.permissionMode,
         shellSnapshot: actual,
         hasTemporaryGrants,

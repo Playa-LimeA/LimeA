@@ -77,8 +77,6 @@ export function createUserTerminalService(options: {
           return {
             shells: (await options.shells()).map((shell) => ({ id: shell.id, name: shell.name })),
           };
-        const cwd = await options.workspace(input.sessionId);
-        if (!cwd) throw new Error('Select a conversation workspace before opening a terminal');
         const cached = 'terminalId' in input ? live.get(input.terminalId) : undefined;
         if (cached && cached.record.sessionId !== input.sessionId)
           throw new Error('Terminal belongs to another session');
@@ -99,6 +97,8 @@ export function createUserTerminalService(options: {
         const stored = records.find((r) => r.terminalId === input.terminalId);
         if (input.action === 'create') {
           if (stored) return { terminal: publicRecord(stored) }; // Never replay a consumed create identity.
+          const cwd = await options.workspace(input.sessionId);
+          if (!cwd) throw new Error('Select a conversation workspace before opening a terminal');
           if (
             live.has(input.terminalId) ||
             live.size >= 24 ||
@@ -172,6 +172,8 @@ export function createUserTerminalService(options: {
           };
         if (!item || record.status !== 'running') throw new Error('Terminal is not running');
         if (input.action === 'write') {
+          if ((await options.workspace(input.sessionId)) !== record.cwd)
+            throw new Error('The conversation workspace is unavailable; close the terminal');
           record.inputRevision++;
           record.inputPending = true;
           await options.store.saveUserTerminal(record);

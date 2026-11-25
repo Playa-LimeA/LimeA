@@ -40,6 +40,8 @@ import { useChatWorkspace } from './use-chat-workspace';
 import { useFileChangeCard } from './use-file-change-card';
 import type { FileChangeDetailsIdentity } from './file-change-details';
 import { WorkspaceSidebar } from './workspace-sidebar';
+import { ProjectEditorDialog } from './project-editor-dialog';
+import type { Workspace } from '../../../../shared/contracts/workspaces';
 import { useWorkspaceSidebarLayout } from './use-workspace-sidebar-layout';
 import { WorkspaceTitlebar } from './workspace-titlebar';
 import { TeamReasoningProvider } from '../team/team-reasoning';
@@ -276,6 +278,24 @@ function WorkspaceContent({
   >('workspace');
   const activeView = typeof view === 'string' ? view : 'settings';
   const chat = useChatWorkspace(services, conversationMode, active, activeView === 'workspace');
+  const [projectEditor, setProjectEditor] = useState<{
+    draftId: string;
+    project: Workspace | null;
+    returnFocus: HTMLElement | null;
+    startFresh: boolean;
+  } | null>(null);
+  const openProjectEditor = (
+    project: Workspace | null,
+    returnFocus: HTMLElement | null,
+    startFresh = false,
+  ) => {
+    setProjectEditor({
+      project,
+      returnFocus,
+      startFresh,
+      draftId: chat.workspaceChoice.current.current.id,
+    });
+  };
   const { invalidate: invalidateTeamWorkProject } = useTeamWorkProject();
   const commandNavigationEpoch = useRef(0);
   useEffect(() => {
@@ -420,10 +440,13 @@ function WorkspaceContent({
     chat.workspaceChoice.draft.workspace?.root ??
     chat.workspaceChoice.selection?.defaultWorkspace.root ??
     null;
+  const statusWorkspaceSessionId =
+    chat.activeSession?.workspaceBoundAt != null ? chat.activeSession.sessionId : undefined;
   const { apply: applyGitStatus, status: gitStatus } = useGitStatus(
     services,
     statusWorkspaceRoot,
     active && statusPanelOpen,
+    statusWorkspaceSessionId,
   );
   // 模型每写完一次待办，就把「已结束的 Todo 分片」拼成一个指纹，变了就重查。
   // 只认终态，避免流式过程中每个 delta 都打一次查询。
@@ -697,27 +720,42 @@ function WorkspaceContent({
     () =>
       statusWorkspaceRoot
         ? {
-            list: (root) => services.listBranches(root),
-            switch: (input) => services.switchBranch(input),
+            list: (root) => services.listBranches(root, statusWorkspaceSessionId),
+            switch: (input) =>
+              services.switchBranch({
+                ...input,
+                ...(statusWorkspaceSessionId ? { sessionId: statusWorkspaceSessionId } : {}),
+              }),
             onStatus: applyGitStatus,
           }
         : null,
-    [services, statusWorkspaceRoot, applyGitStatus],
+    [services, statusWorkspaceRoot, statusWorkspaceSessionId, applyGitStatus],
   );
   const graphActions = useMemo<GitGraphActions | null>(
-    () => (statusWorkspaceRoot ? { graph: (root) => services.getGraph(root) } : null),
-    [services, statusWorkspaceRoot],
+    () =>
+      statusWorkspaceRoot
+        ? { graph: (root) => services.getGraph(root, statusWorkspaceSessionId) }
+        : null,
+    [services, statusWorkspaceRoot, statusWorkspaceSessionId],
   );
   const commitActions = useMemo<GitCommitActions | null>(
     () =>
       statusWorkspaceRoot
         ? {
-            commit: (input) => services.commitChanges(input),
-            push: (input) => services.pushChanges(input),
+            commit: (input) =>
+              services.commitChanges({
+                ...input,
+                ...(statusWorkspaceSessionId ? { sessionId: statusWorkspaceSessionId } : {}),
+              }),
+            push: (input) =>
+              services.pushChanges({
+                ...input,
+                ...(statusWorkspaceSessionId ? { sessionId: statusWorkspaceSessionId } : {}),
+              }),
             onStatus: applyGitStatus,
           }
         : null,
-    [services, statusWorkspaceRoot, applyGitStatus],
+    [services, statusWorkspaceRoot, statusWorkspaceSessionId, applyGitStatus],
   );
   // 只表达「现在还有东西在跑」。待办里的 active 是模型自己写的计划状态，
   // 运行被中断时它会一直停在 active，算进来的话灯会永远亮着；而且待办数据只在
@@ -1185,8 +1223,8 @@ function WorkspaceContent({
         onInputContextChange={chat.workspaceChoice.setInputContext}
         onRemoveInputContext={() => chat.workspaceChoice.setInputContext(undefined)}
         onValueChange={chat.workspaceChoice.setContent}
-        isChoosingWorkspace={chat.isChoosingWorkspace}
-        onChooseWorkspace={chat.chooseWorkspace}
+        isChoosingWorkspace={projectEditor?.draftId === chat.workspaceChoice.draft.id}
+        onEditProject={openProjectEditor}
         vendors={chat.modelServices}
         isSelectingModel={isSavingModelSettings}
         onSelectModel={(profileId, offeringId) =>
@@ -1247,6 +1285,33 @@ function WorkspaceContent({
   return (
     <CommandUiContext.Provider value={services}>
       <AttachmentServicesContext.Provider value={services}>
+        {active &&
+          (activeView === 'workspace' || projectEditor?.startFresh) &&
+          projectEditor?.draftId === chat.workspaceChoice.draft.id && (
+            <ProjectEditorDialog
+              project={projectEditor.project}
+              services={services}
+              mode={conversationMode}
+              returnFocus={projectEditor.returnFocus}
+              onClose={() =>
+                setProjectEditor((current) => (current === projectEditor ? null : current))
+              }
+              onSaved={(workspace) => {
+                const draft = chat.workspaceChoice.current.current;
+                if (projectEditor.startFresh && draft.id === projectEditor.draftId) {
+                  startNewSession();
+                  const next = chat.workspaceChoice.current.current;
+                  if (next.id !== draft.id) chat.workspaceChoice.update(next.id, { workspace });
+                } else if (
+                  !projectEditor.project ||
+                  draft.workspace?.workspaceId === workspace.workspaceId
+                )
+                  chat.workspaceChoice.update(projectEditor.draftId, { workspace });
+                setProjectEditor((current) => (current === projectEditor ? null : current));
+                void chat.workspaceChoice.refresh().catch(() => {});
+              }}
+            />
+          )}
         {active && <SpeechAutoReader sessionId={chat.activeSessionId} messages={chat.messages} />}
         <TooltipProvider>
           <main
@@ -1333,8 +1398,13 @@ function WorkspaceContent({
                       void chat.workspaceChoice.select(id).catch(() => chat.setWorkspaceError());
                     }}
                     onAddWorkspace={() => {
-                      startNewSession();
-                      void chat.chooseWorkspace();
+                      openProjectEditor(
+                        null,
+                        document.activeElement instanceof HTMLElement
+                          ? document.activeElement
+                          : null,
+                        true,
+                      );
                     }}
                     onRemoveWorkspace={(id) =>
                       void services

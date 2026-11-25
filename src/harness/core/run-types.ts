@@ -85,6 +85,9 @@ export interface StartRun {
   model: ModelDriver;
   workspaceRoot?: string;
   workspaceId?: string;
+  projectRevision?: number;
+  selectedProjectRevision?: number;
+  pinnedProject?: true;
   permissionMode?: PermissionMode;
   createSession?: boolean;
 }

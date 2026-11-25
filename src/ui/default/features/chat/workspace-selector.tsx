@@ -4,6 +4,7 @@ import {
   CircleAlert,
   FolderOpen,
   GitBranch,
+  Pencil,
   Plus,
   Search,
   X,
@@ -12,7 +13,11 @@ import { DropdownMenu } from 'radix-ui';
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { GitApi } from '../../../../shared/contracts/git';
-import type { Workspace, WorkspaceSelection } from '../../../../shared/contracts/workspaces';
+import {
+  workspaceName,
+  type Workspace,
+  type WorkspaceSelection,
+} from '../../../../shared/contracts/workspaces';
 import { Input } from '../../components/ui/input';
 
 export function ComposerWorkspaceBranch({
@@ -47,16 +52,12 @@ export function ComposerWorkspaceBranch({
   );
 }
 
-function folderName(root: string) {
-  return root.split(/[\\/]/).filter(Boolean).at(-1) ?? root;
-}
-
 export function WorkspaceSelector({
   selection,
   selected,
   disabled,
   onSelect,
-  onChoose,
+  onEditProject,
   onRefresh,
   projectsOnly = false,
   onClear,
@@ -65,7 +66,7 @@ export function WorkspaceSelector({
   selected: Workspace | null;
   disabled: boolean;
   onSelect: (id: string) => Promise<void>;
-  onChoose?: () => Promise<void>;
+  onEditProject?: ((project: Workspace | null, trigger: HTMLElement | null) => void) | undefined;
   onRefresh: () => Promise<unknown>;
   projectsOnly?: boolean;
   onClear?: () => void;
@@ -73,9 +74,11 @@ export function WorkspaceSelector({
   const { t } = useTranslation('shell');
   const [query, setQuery] = useState('');
   const search = useRef<HTMLInputElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
   const projectList = useRef<HTMLDivElement>(null);
   const composing = useRef(false);
+  const openingEditor = useRef(false);
   const defaultWorkspace = projectsOnly ? null : selection?.defaultWorkspace;
   const workspace =
     selected?.workspaceId === defaultWorkspace?.workspaceId
@@ -84,17 +87,21 @@ export function WorkspaceSelector({
   const controlLabel = t(projectsOnly ? 'chat.team.selectWorkProject' : 'chat.selectWorkspace');
   const label =
     workspace?.kind === 'project'
-      ? folderName(workspace.root)
+      ? workspaceName(workspace)
       : projectsOnly
         ? controlLabel
         : t('chat.ordinaryConversation');
   const searchLabel = t('chat.workspaceSearch');
   const filter = query.trim().toLowerCase();
   const projects = (selection?.recent ?? []).filter((item) =>
-    folderName(item.root).toLowerCase().includes(filter),
+    workspaceName(item).toLowerCase().includes(filter),
   );
   const enabledItem = '[role="menuitem"]:not([data-disabled])';
   const firstItem = () => menu.current?.querySelector<HTMLElement>(enabledItem);
+  function editProject(project: Workspace | null) {
+    openingEditor.current = true;
+    onEditProject?.(project, trigger.current);
+  }
 
   function handleSearchKey(event: KeyboardEvent<HTMLInputElement>) {
     if (composing.current || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) {
@@ -107,7 +114,7 @@ export function WorkspaceSelector({
       event.preventDefault();
       if (filter)
         projectList.current
-          ?.querySelector<HTMLElement>(`${enabledItem}:not([data-unavailable])`)
+          ?.querySelector<HTMLElement>(`${enabledItem}[data-project]:not([data-unavailable])`)
           ?.click();
     } else if (event.key === 'ArrowDown' || (event.key === 'Tab' && !event.shiftKey)) {
       const first = firstItem();
@@ -130,6 +137,7 @@ export function WorkspaceSelector({
     >
       <DropdownMenu.Trigger asChild>
         <button
+          ref={trigger}
           type="button"
           className="cy-composer__footer-button chat-workspace-button"
           disabled={disabled || !selection}
@@ -151,6 +159,12 @@ export function WorkspaceSelector({
           align="start"
           sideOffset={8}
           collisionPadding={8}
+          onCloseAutoFocus={(event) => {
+            if (openingEditor.current) {
+              openingEditor.current = false;
+              event.preventDefault();
+            }
+          }}
           onFocus={(event) => {
             if (event.target === event.currentTarget && search.current) {
               event.preventDefault();
@@ -207,27 +221,45 @@ export function WorkspaceSelector({
                   ? `${item.root} · ${t('chat.workspaceUnavailable')}`
                   : item.root;
                 return (
-                  <DropdownMenu.Item
-                    className="chat-model-menu-item workspace-choice-row"
+                  <div
+                    className="workspace-choice-project"
                     key={item.workspaceId}
-                    disabled={projectsOnly && unavailable}
-                    data-selected={current || undefined}
-                    data-unavailable={unavailable || undefined}
-                    aria-current={current || undefined}
-                    aria-description={description}
-                    title={description}
-                    onSelect={() => void onSelect(item.workspaceId)}
+                    data-editable={Boolean(onEditProject)}
                   >
-                    <FolderOpen aria-hidden="true" className="workspace-choice-icon" />
-                    <span className="workspace-choice-name">{folderName(item.root)}</span>
-                    {unavailable && (
-                      <CircleAlert
-                        aria-hidden="true"
-                        className="workspace-choice-unavailable size-icon-sm"
-                      />
+                    <DropdownMenu.Item
+                      className="chat-model-menu-item workspace-choice-row"
+                      data-project
+                      disabled={projectsOnly && unavailable}
+                      data-selected={current || undefined}
+                      data-unavailable={unavailable || undefined}
+                      aria-current={current || undefined}
+                      aria-description={description}
+                      title={description}
+                      onSelect={() => void onSelect(item.workspaceId)}
+                    >
+                      <FolderOpen aria-hidden="true" className="workspace-choice-icon" />
+                      <span className="workspace-choice-name">{workspaceName(item)}</span>
+                      {unavailable && (
+                        <CircleAlert
+                          aria-hidden="true"
+                          className="workspace-choice-unavailable size-icon-sm"
+                        />
+                      )}
+                      {current && <Check aria-hidden="true" className="size-icon-sm" />}
+                    </DropdownMenu.Item>
+                    {onEditProject && (
+                      <DropdownMenu.Item
+                        className="workspace-choice-edit"
+                        aria-label={t('chat.projectEditor.editNamed', {
+                          name: workspaceName(item),
+                        })}
+                        title={t('chat.projectEditor.edit')}
+                        onSelect={() => editProject(item)}
+                      >
+                        <Pencil aria-hidden="true" className="size-icon-sm" />
+                      </DropdownMenu.Item>
                     )}
-                    {current && <Check aria-hidden="true" className="size-icon-sm" />}
-                  </DropdownMenu.Item>
+                  </div>
                 );
               })}
               {!projects.length && (
@@ -242,7 +274,7 @@ export function WorkspaceSelector({
                 </div>
               )}
             </div>
-            {(defaultWorkspace || (onClear && selected) || onChoose) && (
+            {(defaultWorkspace || (onClear && selected) || onEditProject) && (
               <div className="workspace-choice-actions">
                 {defaultWorkspace && (
                   <DropdownMenu.Item
@@ -262,13 +294,13 @@ export function WorkspaceSelector({
                     <span>{t('chat.team.clearWorkProject')}</span>
                   </DropdownMenu.Item>
                 )}
-                {onChoose && (
+                {onEditProject && (
                   <DropdownMenu.Item
                     className="chat-model-menu-item workspace-choice-row"
-                    onSelect={() => void onChoose()}
+                    onSelect={() => editProject(null)}
                   >
                     <Plus aria-hidden="true" className="workspace-choice-icon" />
-                    <span>{t('chat.selectOtherWorkspace')}</span>
+                    <span>{t('chat.projectEditor.createAction')}</span>
                   </DropdownMenu.Item>
                 )}
               </div>

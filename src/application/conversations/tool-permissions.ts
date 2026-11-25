@@ -168,6 +168,7 @@ export function createToolPermissions(
       const input = builtinAuthorizationInput(execution, signal);
       const { name } = execution;
       if (toolsUsingBaseScope.has(name)) return base;
+      const projectScope = run.projectRoots ? { ...base, projectRoots: run.projectRoots } : base;
       const policy = await captureBuiltinToolPolicy(store, run, execution, resolveCommandShell);
       const approveTarget: ApproveTarget = (target) =>
         approve(execution, signal, onPending, target);
@@ -187,11 +188,16 @@ export function createToolPermissions(
         );
       }
       if (name === 'shell') {
+        if (run.projectRoots?.length === 0)
+          throw new FileReadError(
+            'workspace-invalid',
+            '这个会话的主要文件夹已从项目移除，请在项目中开启新会话',
+          );
         const commandPolicy = {
           ...policy,
           shellSnapshot: requireShellSnapshot(policy.shellSnapshot),
         };
-        return commands.authorize(run, input, base, commandPolicy, approveTarget);
+        return commands.authorize(run, input, projectScope, commandPolicy, approveTarget);
       }
       if (name === 'GenerateImage') {
         const generationOrigin = definition?.generationAuthorization?.origin;
@@ -215,9 +221,22 @@ export function createToolPermissions(
         });
       if (name === 'WebFetch')
         return authorizeWebFetch(store, admitted, input, base, approveTarget);
+      if (run.projectRoots?.length === 0)
+        throw new FileReadError(
+          'workspace-invalid',
+          '这个会话的主要文件夹已从项目移除，请在项目中开启新会话',
+        );
       if (name === 'Glob' || name === 'Grep')
-        return authorizeFileSearch(store, paths, admitted, name, input, base, approveTarget);
-      return files.authorize(admitted, name, input, base, approveTarget);
+        return authorizeFileSearch(
+          store,
+          paths,
+          admitted,
+          name,
+          input,
+          projectScope,
+          approveTarget,
+        );
+      return files.authorize(admitted, name, input, projectScope, approveTarget);
     },
     getPendingApproval: approvals.getPendingApproval,
     decide: approvals.decide,

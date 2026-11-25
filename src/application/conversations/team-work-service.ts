@@ -19,6 +19,7 @@ export function createTeamWorkService(options: {
     taskId: string,
     input: StartChatRunInput,
     model: BackendModelContext,
+    projectBinding?: import('../../shared/contracts/workspaces.ts').ProjectBinding,
   ) => Promise<unknown>;
   changed: (sessionId: string) => void;
   wake: (sessionId: string) => void;
@@ -66,6 +67,7 @@ export function createTeamWorkService(options: {
           permissionMode: task.permissionMode,
         },
         model,
+        current.projectBinding,
       );
     } catch (error) {
       // A returned error after admission must not replace the persisted Work run.

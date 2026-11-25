@@ -93,6 +93,8 @@ export class FileViewController {
   private context: FileContext | null = null;
   private generation = 0;
   private workspaceId: string | null = null;
+  private sessionId: string | null = null;
+  private workspaceRoot: string | null = null;
   private active = false;
   private stopEvents: (() => void) | null = null;
   private sequence = 0;
@@ -159,11 +161,21 @@ export class FileViewController {
     watches.set(status.relativePath, status);
     this.update({ watches });
   }
-  setActive(active: boolean, workspaceId: string | null) {
-    if (active === this.active && workspaceId === this.workspaceId) return;
-    const changed = workspaceId !== this.workspaceId;
+  setActive(
+    active: boolean,
+    workspaceId: string | null,
+    sessionId: string | null = null,
+    root: string | null = null,
+  ) {
+    const changed =
+      workspaceId !== this.workspaceId ||
+      sessionId !== this.sessionId ||
+      root !== this.workspaceRoot;
+    if (active === this.active && !changed) return;
     this.deactivate();
     this.workspaceId = workspaceId;
+    this.sessionId = sessionId;
+    this.workspaceRoot = root;
     this.active = active;
     if (changed) {
       this.reading.clear();
@@ -226,6 +238,7 @@ export class FileViewController {
       const opened = await this.api.request({
         type: 'openView',
         workspaceId,
+        ...(this.sessionId ? { sessionId: this.sessionId } : {}),
         generation,
         requestId: crypto.randomUUID(),
       });

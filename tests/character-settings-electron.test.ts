@@ -1,3 +1,4 @@
+import { createProjectFromOpenMenu } from './fixtures/create-project.ts';
 import { setTimeout as delay } from 'node:timers/promises';
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -282,7 +283,7 @@ test(
         dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] });
       }, projectRoot);
       await page.locator('.chat-workspace-button').click();
-      await page.getByRole('menuitem', { name: '添加', exact: true }).click();
+      await createProjectFromOpenMenu(page);
       await page.waitForFunction(() =>
         document.querySelector('.chat-workspace-button')?.textContent?.includes('avatar-project'),
       );

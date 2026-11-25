@@ -2,12 +2,16 @@ import { z } from 'zod';
 import { teamMemberId } from './team-messaging.ts';
 import type { AskInput } from './tools/ask.ts';
 import { todoSummarySchema } from './tools/todo.ts';
-import { permissionModeSchema } from './workspaces.ts';
+import { permissionModeSchema, projectRevisionSchema } from './workspaces.ts';
 
 const id = z.string().min(1).max(128);
 
 export const teamWorkSelectionSchema = z
-  .object({ workspaceId: id, permissionMode: permissionModeSchema.optional() })
+  .object({
+    workspaceId: id,
+    permissionMode: permissionModeSchema.optional(),
+    projectRevision: projectRevisionSchema.optional(),
+  })
   .strict();
 export type TeamWorkSelection = z.infer<typeof teamWorkSelectionSchema>;
 
@@ -67,6 +71,7 @@ export const teamWorkTaskSchema = z.object({
 export type TeamWorkTask = z.infer<typeof teamWorkTaskSchema>;
 
 export interface TeamWorkPending extends TeamWorkTask {
+  projectBinding?: import('./workspaces.ts').ProjectBinding;
   instructions: string;
   requestKey: string;
   profileId: string | null;

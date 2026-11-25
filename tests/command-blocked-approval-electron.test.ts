@@ -1,3 +1,4 @@
+import { createProjectFromOpenMenu } from './fixtures/create-project.ts';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
@@ -132,7 +133,7 @@ test(
         dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [root] });
       }, root);
       await page.getByRole('button', { name: /^选择目录:/ }).click();
-      await page.getByRole('menuitem', { name: '添加', exact: true }).click();
+      await createProjectFromOpenMenu(page);
 
       // 批准路径：被拦后出读目录卡，批准后模型重跑并读到内容。
       await page.locator('.cy-composer textarea').fill('读取工作区外的文件');

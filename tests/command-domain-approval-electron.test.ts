@@ -1,3 +1,4 @@
+import { createProjectFromOpenMenu } from './fixtures/create-project.ts';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { mkdtemp, mkdir, rm } from 'node:fs/promises';
@@ -117,7 +118,7 @@ test(
         dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [root] });
       }, root);
       await page.getByRole('button', { name: /^选择目录:/ }).click();
-      await page.getByRole('menuitem', { name: '添加', exact: true }).click();
+      await createProjectFromOpenMenu(page);
 
       // 批准路径：出域名卡，批准前不执行命令；批准后已批准域名可达，同一命令里的其他域名不可达。
       await page.locator('.cy-composer textarea').fill('访问已批准的域名');

@@ -46,7 +46,11 @@ import {
 import { createConversationCommandRunStage } from './conversation-command-run.ts';
 
 import type { WorkspaceService } from '../projects/workspaces.ts';
-import { permissionModeSchema } from '../../shared/contracts/workspaces.ts';
+import {
+  permissionModeSchema,
+  projectRevisionSchema,
+  type ProjectBinding,
+} from '../../shared/contracts/workspaces.ts';
 import { DEFAULT_USER_PROFILE, type UserProfile } from '../../shared/contracts/user-profile.ts';
 
 const startInputSchema = z
@@ -58,6 +62,7 @@ const startInputSchema = z
     requestKey: z.string().min(1).max(128),
     characterId: z.string().min(1).max(128).optional(),
     workspaceId: z.string().min(1).max(128).optional(),
+    projectRevision: projectRevisionSchema.optional(),
     permissionMode: permissionModeSchema.optional(),
     content: z.string().refine((value) => bytes(value) <= 1_048_576),
     attachmentDraftId: z.string().uuid().optional(),
@@ -127,6 +132,7 @@ function sameConnection(left: ChatModelConnection, right: ChatModelConnection): 
 }
 
 export interface InternalRunContext {
+  projectBinding?: ProjectBinding;
   teamDirect?: true;
   teamWorkSelection?: import('../../shared/contracts/team-work.ts').TeamWorkSelection;
   teamWorkTaskId?: string;
@@ -310,24 +316,50 @@ export function createChatService(
         title: titleFrom(input.content),
         conversationMode,
       });
-    const session = existingSession ?? (await options.conversations.getSession(sessionId));
+    let session = existingSession ?? (await options.conversations.getSession(sessionId));
     if (input.sessionId && !session && !internal?.teamDirect)
       throw new ChatServiceError('session-missing', '目标会话不存在');
+    const projectBinding = internal?.projectBinding;
+    const workspaces = internal?.teamDirect ? undefined : options.workspaces;
+    const resolveWorkspace = async () => {
+      if (!workspaces) return null;
+      const alreadyBound = session?.workspaceBoundAt != null;
+      const candidate = await workspaces.resolve(
+        alreadyBound
+          ? (session?.workspaceId ?? undefined)
+          : (input.workspaceId ?? session?.workspaceId ?? undefined),
+        !alreadyBound && !projectBinding,
+      );
+      if (!alreadyBound && projectBinding) await workspaces.validateDirectory(projectBinding.root);
+      return candidate;
+    };
+    const workspace = await resolveWorkspace().catch(async (error: unknown) => {
+      // A competing first send may commit while the directory is being checked.
+      if (input.sessionId || session?.workspaceBoundAt != null || !workspaces) throw error;
+      const accepted = await options.conversations.getSession(sessionId);
+      if (accepted?.workspaceBoundAt == null) throw error;
+      session = accepted;
+      return resolveWorkspace();
+    });
     const bound = session?.workspaceBoundAt != null;
     if (bound && input.workspaceId && input.workspaceId !== session?.workspaceId)
       throw new ChatServiceError('workspace-bound', '会话工作区已永久绑定');
     if (bound && input.permissionMode && input.permissionMode !== session?.permissionMode)
       throw new ChatServiceError('permission-conflict', '会话权限已变化，请重新提交');
-    const workspace =
-      options.workspaces && !internal?.teamDirect
-        ? await options.workspaces.resolve(
-            bound
-              ? (session?.workspaceId ?? undefined)
-              : (input.workspaceId ?? session?.workspaceId ?? undefined),
-            !bound,
-          )
-        : null;
+    if (
+      bound &&
+      !input.sessionId &&
+      input.projectRevision !== undefined &&
+      input.projectRevision !== session?.projectRevision
+    )
+      throw new ChatServiceError('request-key-conflict', '重复请求的项目版本不一致');
     const mode = bound ? (session?.permissionMode ?? 'request') : snapshotMode;
+    const workspaceRoot = bound
+      ? session?.workspaceRoot
+      : (projectBinding?.root ?? workspace?.root);
+    const projectRevision = bound
+      ? (session?.projectRevision ?? undefined)
+      : (projectBinding?.revision ?? input.projectRevision ?? workspace?.revision);
     // step 边界重解析跟踪的首步基线：提交时的连接与档位。
     let stepConnection = connection;
     let stepLevel = reasoningLevel ?? null;
@@ -504,7 +536,12 @@ export function createChatService(
       ...(workspace
         ? {
             workspaceId: workspace.workspaceId,
-            workspaceRoot: workspace.root,
+            workspaceRoot: workspaceRoot ?? workspace.root,
+            ...(projectRevision === undefined ? {} : { projectRevision }),
+            ...(input.projectRevision === undefined
+              ? {}
+              : { selectedProjectRevision: input.projectRevision }),
+            ...(projectBinding ? { pinnedProject: true as const } : {}),
             permissionMode: mode,
             createSession: !input.sessionId,
           }
@@ -561,6 +598,27 @@ export function createChatService(
     },
     registerWorkspace(path: string, mode: ActiveConversationMode) {
       return options.workspaces!.register(path, mode);
+    },
+    getProject(projectId: string) {
+      return options.workspaces!.resolve(projectId, false);
+    },
+    findProjectByPrimary(root: string) {
+      return options.workspaces!.findProjectByPrimary(root);
+    },
+    async getBoundWorkspace(sessionId: string) {
+      const binding = await options.conversations.getBoundWorkspace(sessionId);
+      if (binding && options.workspaces)
+        return options.workspaces.validateDirectory(binding.root).then(
+          () => binding,
+          () => null,
+        );
+      return binding;
+    },
+    saveProject(
+      input: import('../../shared/contracts/workspaces.ts').ProjectEditorInput,
+      mode: ActiveConversationMode,
+    ) {
+      return options.workspaces!.saveProject(input, mode);
     },
     selectWorkspace(workspaceId: string, mode: ActiveConversationMode) {
       return options.workspaces!.select(workspaceId, mode);

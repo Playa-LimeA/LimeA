@@ -430,10 +430,18 @@ export function startBackend(modelFetch: typeof fetch): void {
         return services.sandbox.prepare(true);
       case 'register-workspace':
         return services.chat.registerWorkspace(operation.path, operation.conversationMode);
+      case 'get-project':
+        return services.chat.getProject(operation.projectId);
+      case 'find-project-by-primary':
+        return services.chat.findProjectByPrimary(operation.root);
+      case 'save-project':
+        return services.chat.saveProject(operation.input, operation.conversationMode);
       case 'get-workspaces':
         return services.chat.getWorkspaces(operation.conversationMode);
       case 'get-workspace-roots':
         return services.chat.listWorkspaceRoots();
+      case 'get-bound-workspace':
+        return services.chat.getBoundWorkspace(operation.sessionId);
       case 'select-workspace':
         return services.chat.selectWorkspace(operation.workspaceId, operation.conversationMode);
       case 'remove-workspace':

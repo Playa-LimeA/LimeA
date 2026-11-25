@@ -26,6 +26,8 @@ import {
 } from './team-automations.ts';
 import { afterInputRemoval } from './session-inputs.ts';
 import { fail } from './errors.ts';
+import { currentProjectBinding } from './workspaces.ts';
+import { projectBindingSchema } from '../../shared/contracts/workspaces.ts';
 
 /**
  * 定时任务定义与触发台账的读写。
@@ -64,14 +66,18 @@ interface PersistedDispatch {
   error: string | null;
 }
 
-interface AutomationRow extends Omit<Automation, 'scheduleRule'> {
+interface AutomationRow extends Omit<Automation, 'scheduleRule' | 'projectBinding'> {
   scheduleRuleJson: string | null;
+  projectBindingJson?: string | null;
 }
 
 function decodeScheduleRule(row: AutomationRow): Automation {
-  const { scheduleRuleJson, ...rest } = row;
+  const { scheduleRuleJson, projectBindingJson, ...rest } = row;
   return {
     ...rest,
+    ...(projectBindingJson
+      ? { projectBinding: projectBindingSchema.parse(JSON.parse(projectBindingJson)) }
+      : {}),
     ownerCharacterId: row.ownerCharacterId ?? undefined,
     ownerName: row.ownerName ?? undefined,
     recurring: Boolean(row.recurring),
@@ -117,9 +123,15 @@ export function createAutomationRepositories(
   db: DatabaseSync,
   transact: <T>(action: () => T) => T,
 ): SyncAutomationStore {
+  const projectBindings = db
+    .prepare('PRAGMA table_info(automations)')
+    .all()
+    .some((column) => column['name'] === 'project_binding');
+  const columns =
+    AUTOMATION_COLUMNS + (projectBindings ? ', project_binding AS projectBindingJson' : '');
   const getAutomationRow = (automationId: string): AutomationRow | null =>
     (db
-      .prepare(`SELECT ${AUTOMATION_COLUMNS} FROM automations WHERE automation_id = ?`)
+      .prepare(`SELECT ${columns} FROM automations WHERE automation_id = ?`)
       .get(automationId) as unknown as AutomationRow | undefined) ?? null;
   const getAutomation = (automationId: string): Automation | null => {
     const row = getAutomationRow(automationId);
@@ -256,7 +268,7 @@ export function createAutomationRepositories(
       return (
         db
           .prepare(
-            `SELECT ${AUTOMATION_COLUMNS} FROM automations ORDER BY created_at DESC, automation_id DESC`,
+            `SELECT ${columns} FROM automations ORDER BY created_at DESC, automation_id DESC`,
           )
           .all() as unknown as AutomationRow[]
       ).map(decodeScheduleRule);
@@ -307,6 +319,14 @@ export function createAutomationRepositories(
           if (String(error).includes('UNIQUE constraint failed'))
             fail('automation-conflict', '任务标识已存在');
           throw error;
+        }
+        if (projectBindings && input.workspaceId) {
+          const binding = input.projectBinding ?? currentProjectBinding(db, input.workspaceId);
+          if (binding)
+            db.prepare('UPDATE automations SET project_binding=? WHERE automation_id=?').run(
+              JSON.stringify(binding),
+              input.automationId,
+            );
         }
         return getAutomation(input.automationId)!;
       });
@@ -359,7 +379,22 @@ export function createAutomationRepositories(
         if (input.cronExpr !== undefined) set('cron_expr', input.cronExpr);
         if (input.scheduleRule !== undefined)
           set('schedule_rule', input.scheduleRule ? JSON.stringify(input.scheduleRule) : null);
-        if (input.workspaceId !== undefined) set('workspace_id', input.workspaceId);
+        if (input.workspaceId !== undefined && input.workspaceId !== previous.workspaceId) {
+          if (
+            previous.dispatchStatus !== 'idle' ||
+            db
+              .prepare(
+                `SELECT 1 FROM automation_runs WHERE automation_id=? AND ${ACTIVE_RUN} LIMIT 1`,
+              )
+              .get(input.automationId)
+          )
+            fail('automation-busy', '任务仍在派发或运行，请稍后更换项目');
+          set('workspace_id', input.workspaceId);
+          if (projectBindings) {
+            const binding = input.workspaceId ? currentProjectBinding(db, input.workspaceId) : null;
+            set('project_binding', binding ? JSON.stringify(binding) : null);
+          }
+        }
         if (input.permissionMode !== undefined) set('permission_mode', input.permissionMode);
         if (input.recurring !== undefined) set('recurring', input.recurring ? 1 : 0);
         if (input.maxRuns !== undefined) set('max_runs', input.maxRuns);
@@ -421,7 +456,7 @@ export function createAutomationRepositories(
         // A run can finish between polls, after the next slot already passed.
         const overlaps = db
           .prepare(
-            `SELECT ${AUTOMATION_COLUMNS},(SELECT max(r.updated_at) FROM automation_runs r
+            `SELECT ${columns},(SELECT max(r.updated_at) FROM automation_runs r
           WHERE r.automation_id=automations.automation_id AND r.team_run_id IS NOT NULL AND r.created_at<=automations.next_run_at AND r.updated_at>=automations.next_run_at) AS finishedAt
           FROM automations WHERE owner_character_id IS NOT NULL AND lifecycle_status='active' AND dispatch_status='idle' AND next_run_at<=?`,
           )
@@ -437,7 +472,7 @@ export function createAutomationRepositories(
             );
         const busy = db
           .prepare(
-            `SELECT ${AUTOMATION_COLUMNS} FROM automations WHERE owner_character_id IS NOT NULL AND lifecycle_status='active' AND dispatch_status IN ('claimed','dispatched') AND next_run_at<=?`,
+            `SELECT ${columns} FROM automations WHERE owner_character_id IS NOT NULL AND lifecycle_status='active' AND dispatch_status IN ('claimed','dispatched') AND next_run_at<=?`,
           )
           .all(now) as unknown as AutomationRow[];
         for (const row of busy) {
@@ -455,7 +490,7 @@ export function createAutomationRepositories(
         // 1. 退避到期的失败派发重新认领同一条台账行（不产生新触发槽）。
         const retries = db
           .prepare(
-            `SELECT ${AUTOMATION_COLUMNS} FROM automations
+            `SELECT ${columns} FROM automations
              WHERE dispatch_status='failed_to_dispatch'
                AND retry_at IS NOT NULL AND retry_at <= ? AND ${NO_ACTIVE_RUN}`,
           )
@@ -487,7 +522,7 @@ export function createAutomationRepositories(
         // 2. 到期任务：先判终态与错过窗口，再建台账认领。
         const due = db
           .prepare(
-            `SELECT ${AUTOMATION_COLUMNS} FROM automations
+            `SELECT ${columns} FROM automations
              WHERE lifecycle_status='active' AND dispatch_status='idle'
                AND next_run_at IS NOT NULL AND next_run_at <= ? AND ${NO_ACTIVE_RUN}`,
           )

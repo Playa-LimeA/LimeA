@@ -131,15 +131,6 @@ export function useWorkspaceChoice(services: DesktopApi, mode: ActiveConversatio
       update(current.current.id, { inputContext }),
     setContent: (content: string) => update(current.current.id, { content }),
     setMode: (mode: PermissionMode) => update(current.current.id, { mode, modeChosen: true }),
-    async choose() {
-      const id = current.current.id;
-      drafts.current.set(id, current.current);
-      const workspace = await services.chooseWorkspace(id, mode);
-      if (workspace) {
-        update(id, { workspace });
-        await refresh();
-      }
-    },
     async select(workspaceId: string) {
       const id = current.current.id;
       const workspace = await services.selectWorkspace(workspaceId, mode);

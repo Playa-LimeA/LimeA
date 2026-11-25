@@ -72,6 +72,7 @@ export const fileRequestSchema = z.discriminatedUnion('type', [
   z.strictObject({
     type: z.literal('openView'),
     workspaceId: id,
+    sessionId: id.optional(),
     generation: revision,
     requestId: id,
   }),

@@ -35,28 +35,29 @@ export function useGitStatus(
   services: DesktopApi,
   workspaceRoot: string | null,
   enabled: boolean,
+  sessionId?: string | undefined,
 ): {
   status: GitStatusSummary | null;
   refresh: () => Promise<void>;
   apply: (status: GitStatusSummary) => void;
 } {
-  const [entry, setEntry] = useState<{ root: string; status: GitStatusSummary } | null>(null);
+  const [entry, setEntry] = useState<{ key: string; status: GitStatusSummary } | null>(null);
+  const key = JSON.stringify([workspaceRoot, sessionId]);
   const requestId = useRef(0);
-  const rootRef = useRef(workspaceRoot);
-  rootRef.current = workspaceRoot;
+  const keyRef = useRef(key);
+  keyRef.current = key;
 
   const refresh = useCallback(async () => {
     if (!workspaceRoot) return;
     const current = ++requestId.current;
     try {
-      const next = await services.getGitStatus(workspaceRoot);
+      const next = await services.getGitStatus(workspaceRoot, sessionId);
       // 只接受最后一次请求的结果，避免切会话时旧响应覆盖新仓库。
-      if (current === requestId.current && rootRef.current === workspaceRoot)
-        setEntry({ root: workspaceRoot, status: next });
+      if (current === requestId.current && keyRef.current === key) setEntry({ key, status: next });
     } catch {
       // 读取失败保持上一次结果，面板照旧展示。
     }
-  }, [services, workspaceRoot]);
+  }, [services, workspaceRoot, sessionId, key]);
 
   useEffect(() => {
     if (!enabled || !workspaceRoot) return;
@@ -69,14 +70,14 @@ export function useGitStatus(
   /** 提交/推送会带回最新快照，直接落进来，不必再发一次查询。 */
   const apply = useCallback(
     (next: GitStatusSummary) => {
-      if (workspaceRoot) setEntry({ root: workspaceRoot, status: next });
+      if (workspaceRoot) setEntry({ key, status: next });
     },
-    [workspaceRoot],
+    [workspaceRoot, key],
   );
 
   return {
     apply,
     refresh,
-    status: entry && entry.root === workspaceRoot ? entry.status : null,
+    status: entry?.key === key ? entry.status : null,
   };
 }

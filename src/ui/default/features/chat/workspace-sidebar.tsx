@@ -55,7 +55,7 @@ import {
   type CharacterSummary,
 } from '../../../../shared/contracts/character-library';
 import { CharacterAvatar, characterAvatarUrl } from '../../components/character-avatar';
-import type { Workspace } from '../../../../shared/contracts/workspaces';
+import { workspaceName, type Workspace } from '../../../../shared/contracts/workspaces';
 import { Button } from '../../components/ui/button';
 import { Skeleton } from '../../components/ui/skeleton';
 import {
@@ -810,7 +810,7 @@ export function WorkspaceSidebar({
     const nestedSessions = filteredSessions.filter(
       (session) => session.workspaceId === workspace.workspaceId,
     );
-    const name = workspace.root.split(/[\\/]/).filter(Boolean).at(-1) ?? workspace.root;
+    const name = workspaceName(workspace);
     const lastSessionAt = latestSessionByWorkspace.get(workspace.workspaceId) ?? null;
     const expanded = !collapsedProjectIds.has(workspace.workspaceId);
     return (
@@ -1046,13 +1046,11 @@ export function WorkspaceSidebar({
                           {draggingProjectId ? (
                             <ProjectDragPreview
                               expanded={!collapsedProjectIds.has(draggingProjectId)}
-                              name={
-                                visibleWorkspaces
-                                  .find((workspace) => workspace.workspaceId === draggingProjectId)
-                                  ?.root.split(/[\\/]/)
-                                  .filter(Boolean)
-                                  .at(-1) ?? draggingProjectId
-                              }
+                              name={workspaceName(
+                                visibleWorkspaces.find(
+                                  (workspace) => workspace.workspaceId === draggingProjectId,
+                                ) ?? { root: draggingProjectId },
+                              )}
                               width={draggingProjectWidth}
                             />
                           ) : null}

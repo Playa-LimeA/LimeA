@@ -56,7 +56,8 @@ export function TeamWorkProjectProvider({
         // 普通刷新保留同一次项目选择，改选后旧草稿的临时权限随之失效。
         publish(characterId, {
           workspace:
-            workspace?.workspaceId === current.workspace?.workspaceId
+            workspace?.workspaceId === current.workspace?.workspaceId &&
+            workspace?.revision === current.workspace?.revision
               ? current.workspace
               : workspace,
           saving: false,

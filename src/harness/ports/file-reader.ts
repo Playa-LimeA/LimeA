@@ -50,6 +50,7 @@ export interface FileMutationStore {
 export type FileMutationInput = WriteInput | EditInput;
 export interface FileReadScope {
   workspaceRoot: string;
+  projectRoots?: readonly string[];
   signal: AbortSignal;
   fullAccess?: boolean;
   allowedFiles?: readonly string[];

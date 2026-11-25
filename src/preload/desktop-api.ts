@@ -126,11 +126,14 @@ export function createDesktopApi(): DesktopApi {
     saveCommandSettings: (selected) =>
       ipcRenderer.invoke(DESKTOP_IPC.saveCommandSettings, selected),
     saveDefaultPermission: (mode) => ipcRenderer.invoke(DESKTOP_IPC.saveDefaultPermission, mode),
-    getGitStatus: (workspaceRoot) => ipcRenderer.invoke(DESKTOP_IPC.getGitStatus, workspaceRoot),
+    getGitStatus: (workspaceRoot, sessionId) =>
+      ipcRenderer.invoke(DESKTOP_IPC.getGitStatus, workspaceRoot, sessionId),
     commitChanges: (input) => ipcRenderer.invoke(DESKTOP_IPC.gitCommit, input),
     pushChanges: (input) => ipcRenderer.invoke(DESKTOP_IPC.gitPush, input),
-    getGraph: (workspaceRoot) => ipcRenderer.invoke(DESKTOP_IPC.gitGraph, workspaceRoot),
-    listBranches: (workspaceRoot) => ipcRenderer.invoke(DESKTOP_IPC.gitBranches, workspaceRoot),
+    getGraph: (workspaceRoot, sessionId) =>
+      ipcRenderer.invoke(DESKTOP_IPC.gitGraph, workspaceRoot, sessionId),
+    listBranches: (workspaceRoot, sessionId) =>
+      ipcRenderer.invoke(DESKTOP_IPC.gitBranches, workspaceRoot, sessionId),
     switchBranch: (input) => ipcRenderer.invoke(DESKTOP_IPC.gitSwitchBranch, input),
     commandRuntime: (input) => ipcRenderer.invoke(DESKTOP_IPC.commandRuntime, input),
     listCommands: (sessionId) => ipcRenderer.invoke(DESKTOP_IPC.listCommands, sessionId),
@@ -208,6 +211,11 @@ export function createDesktopApi(): DesktopApi {
     },
     chooseWorkspace: (draftId, mode) =>
       ipcRenderer.invoke(DESKTOP_IPC.chatChooseWorkspace, draftId, mode),
+    openProjectEditor: (formId) => ipcRenderer.invoke(DESKTOP_IPC.openProjectEditor, formId),
+    pickProjectFolders: (formId) => ipcRenderer.invoke(DESKTOP_IPC.pickProjectFolders, formId),
+    closeProjectEditor: (formId) => ipcRenderer.invoke(DESKTOP_IPC.closeProjectEditor, formId),
+    saveProject: (formId, input, mode) =>
+      ipcRenderer.invoke(DESKTOP_IPC.saveProject, formId, input, mode),
     getWorkspaces: (mode) => ipcRenderer.invoke(DESKTOP_IPC.getWorkspaces, mode),
     selectWorkspace: (id, mode) => ipcRenderer.invoke(DESKTOP_IPC.selectWorkspace, id, mode),
     removeWorkspace: (id, mode) => ipcRenderer.invoke(DESKTOP_IPC.removeWorkspace, id, mode),

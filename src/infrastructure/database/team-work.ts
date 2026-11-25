@@ -14,6 +14,7 @@ import {
   type TeamWorkPending,
 } from '../../shared/contracts/team-work.ts';
 import type { PermissionMode } from '../../shared/contracts/workspaces.ts';
+import { projectBindingSchema } from '../../shared/contracts/workspaces.ts';
 import { fail } from './errors.ts';
 import { parseAskInput } from '../../shared/contracts/tools/ask.ts';
 import { todoSummarySchema } from '../../shared/contracts/tools/todo.ts';
@@ -40,6 +41,11 @@ type TeamWorkAdmission = Pick<BeginRun, 'sessionId' | 'runId' | 'requestKey' | '
   ]?: BeginRun[K] | undefined;
 };
 const requestPrefix = 'team-work-dispatch:';
+const hasProjectBindings = (db: DatabaseSync) =>
+  db
+    .prepare('PRAGMA table_info(team_work_selections)')
+    .all()
+    .some((column) => column['name'] === 'project_binding');
 
 function assertProject(db: DatabaseSync, workspaceId: string) {
   return (
@@ -106,7 +112,12 @@ export function bindTeamWorkRun(db: DatabaseSync, input: TeamWorkAdmission) {
       !currentWorkOwner(db, input.sessionId, input.characterId)
     )
       fail('team-work-selection', '只有当前用户发起的角色私聊可保存工作项目');
-    assertProject(db, input.teamWorkSelection.workspaceId);
+    const project = assertProject(db, input.teamWorkSelection.workspaceId);
+    if (
+      input.teamWorkSelection.projectRevision !== undefined &&
+      input.teamWorkSelection.projectRevision !== project.revision
+    )
+      fail('team-work-project', '项目目录已变化，请重新确认工作项目');
     db.prepare(
       'INSERT INTO team_work_selections(source_run_id,workspace_id,permission_override) VALUES(?,?,?)',
     ).run(
@@ -114,6 +125,11 @@ export function bindTeamWorkRun(db: DatabaseSync, input: TeamWorkAdmission) {
       input.teamWorkSelection.workspaceId,
       input.teamWorkSelection.permissionMode ?? null,
     );
+    if (project.revision !== undefined && hasProjectBindings(db))
+      db.prepare('UPDATE team_work_selections SET project_binding=? WHERE source_run_id=?').run(
+        JSON.stringify({ root: project.root, revision: project.revision }),
+        input.runId,
+      );
   }
   if (!input.teamWorkTaskId && !input.requestKey.startsWith(requestPrefix)) return;
   const task =
@@ -170,6 +186,13 @@ export function pendingTask(db: DatabaseSync, taskId: string): TeamWorkPending |
     )
     .get(taskId) as unknown as TeamWorkPending | undefined;
   if (!row) return null;
+  if (hasProjectBindings(db)) {
+    const binding = db
+      .prepare('SELECT project_binding FROM team_work_selections WHERE source_run_id=?')
+      .get(row.sourceRunId);
+    if (typeof binding?.['project_binding'] === 'string')
+      row.projectBinding = projectBindingSchema.parse(JSON.parse(binding['project_binding']));
+  }
   const summary = row.workRunId
     ? db
         .prepare(

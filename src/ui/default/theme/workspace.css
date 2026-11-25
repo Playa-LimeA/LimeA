@@ -3630,6 +3630,35 @@ body[data-sidebar-resizing='true'] * {
 .workspace-choice-row > svg {
   flex: none;
 }
+.workspace-choice-project {
+  position: relative;
+}
+.workspace-choice-project[data-editable='true'] > .workspace-choice-row {
+  padding-inline-end: var(--ui-control-sm);
+}
+.workspace-choice-edit {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: var(--ui-space-1);
+  display: grid;
+  width: var(--ui-control-xs);
+  height: var(--ui-control-xs);
+  margin-block: auto;
+  place-items: center;
+  border-radius: var(--ui-radius-sm);
+  color: var(--muted-foreground);
+  cursor: pointer;
+  opacity: 0;
+  outline: none;
+}
+.workspace-choice-project:hover .workspace-choice-edit,
+.workspace-choice-project:focus-within .workspace-choice-edit {
+  opacity: 1;
+}
+.workspace-choice-edit[data-highlighted] {
+  background: var(--surface-hover);
+  color: var(--foreground);
+}
 .workspace-choice-name {
   flex: 1;
   min-width: 0;

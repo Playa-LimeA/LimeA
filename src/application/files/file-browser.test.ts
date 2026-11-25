@@ -37,13 +37,17 @@ async function eventually(check: () => boolean, timeout = 5000) {
 async function fixture() {
   const root = await mkdtemp(join(tmpdir(), 'limea-file-browser-'));
   const events: FileEvent[] = [];
+  let available = true;
   const service = createFileBrowserService({
     system: createFileBrowserSystem({
       highlightWorkerPath: resolve('out/main/highlight-worker.cjs'),
       searchResourcesDirectory: resolve('out/main/search-resources'),
     }),
     epoch: 'test-epoch',
-    resolveWorkspace: async () => ({ root }),
+    resolveWorkspace: async () => {
+      if (!available) throw new Error('workspace revoked');
+      return { root };
+    },
     emit: (event) => events.push(event),
   });
   const open = async () => {
@@ -66,12 +70,43 @@ async function fixture() {
     events,
     service,
     open,
+    revoke: () => {
+      available = false;
+    },
     async close() {
       await service.dispose();
       await rm(root, { recursive: true, force: true });
     },
   };
 }
+
+test('文件视图撤权后停止监听且不转发原目录的文件名', async () => {
+  const f = await fixture();
+  try {
+    const active = await f.open();
+    await active.request('ackSnapshot', {
+      initialSnapshotId: active.view.initialSnapshotId,
+      initialSequence: 0,
+    });
+    f.events.length = 0;
+    f.revoke();
+    await assert.rejects(
+      active.request('syncSubscriptions', {
+        subscriptionRevision: 1,
+        directories: ['.'],
+      }),
+      { code: 'workspace-changed' },
+    );
+    await writeFile(join(f.root, 'after-revocation.txt'), 'hidden');
+    await eventually(() => f.service.diagnostics().activeViews === 0);
+    assert.deepEqual(
+      f.events.flatMap(({ changes }) => changes),
+      [{ type: 'view-invalidated', reason: 'workspace-changed' }],
+    );
+  } finally {
+    await f.close();
+  }
+});
 
 test('路径规范、订阅预算与监听状态的两层旧版本保护', () => {
   assert.equal(normalizeRelativePath(''), '.');

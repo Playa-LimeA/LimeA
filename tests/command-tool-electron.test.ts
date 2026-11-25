@@ -1,3 +1,4 @@
+import { createProjectFromOpenMenu } from './fixtures/create-project.ts';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
@@ -163,7 +164,7 @@ test(
         dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [root] });
       }, root);
       await page.getByRole('button', { name: /^选择目录:/ }).click();
-      await page.getByRole('menuitem', { name: '添加', exact: true }).click();
+      await createProjectFromOpenMenu(page);
       await page.locator('.cy-composer textarea').fill('验证受限命令');
       await page.locator('.cy-composer textarea').press('Enter');
       const prompt = page.locator('.tool-approval-prompt');

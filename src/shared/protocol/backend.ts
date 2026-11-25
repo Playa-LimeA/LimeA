@@ -263,8 +263,16 @@ export type BackendOperation =
   | { type: 'get-sandbox-state' }
   | { type: 'retry-sandbox-setup' }
   | { type: 'register-workspace'; path: string; conversationMode: ActiveConversationMode }
+  | { type: 'get-project'; projectId: string }
+  | { type: 'find-project-by-primary'; root: string }
+  | {
+      type: 'save-project';
+      input: import('../contracts/workspaces').ProjectEditorInput;
+      conversationMode: ActiveConversationMode;
+    }
   | { type: 'get-workspaces'; conversationMode: ActiveConversationMode }
   | { type: 'get-workspace-roots' }
+  | { type: 'get-bound-workspace'; sessionId: string }
   | { type: 'select-workspace'; workspaceId: string; conversationMode: ActiveConversationMode }
   | { type: 'remove-workspace'; workspaceId: string; conversationMode: ActiveConversationMode }
   | { type: 'set-permission'; input: { sessionId: string; mode: PermissionMode } }

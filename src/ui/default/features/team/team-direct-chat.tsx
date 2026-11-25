@@ -93,6 +93,7 @@ export function TeamDirectChat({
   const attempt = useRef<{
     text: string;
     workspaceId: string | undefined;
+    projectRevision: number | undefined;
     permissionMode: PermissionMode | undefined;
     key: string;
   } | null>(null);
@@ -160,13 +161,21 @@ export function TeamDirectChat({
     setSendError('');
     thread.clearError();
     const workspaceId = workSelection.workspace?.workspaceId;
+    const projectRevision = workSelection.workspace?.revision;
     const permissionMode = permission?.mode;
     if (
       attempt.current?.text !== text ||
       attempt.current.workspaceId !== workspaceId ||
+      attempt.current.projectRevision !== projectRevision ||
       attempt.current.permissionMode !== permissionMode
     )
-      attempt.current = { text, workspaceId, permissionMode, key: crypto.randomUUID() };
+      attempt.current = {
+        text,
+        workspaceId,
+        projectRevision,
+        permissionMode,
+        key: crypto.randomUUID(),
+      };
     try {
       const result = await services.startTeamDirectRun({
         characterId,
@@ -177,6 +186,7 @@ export function TeamDirectChat({
         ...(workspaceId && {
           workDispatch: {
             workspaceId,
+            ...(projectRevision === undefined ? {} : { projectRevision }),
             ...(permissionMode && { permissionMode }),
           },
         }),

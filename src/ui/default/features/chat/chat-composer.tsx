@@ -66,7 +66,7 @@ interface ChatComposerProps {
   value: string;
   onValueChange: (value: string) => void;
   isChoosingWorkspace: boolean;
-  onChooseWorkspace: () => Promise<void>;
+  onEditProject: (project: Workspace | null, trigger: HTMLElement | null) => void;
   selectedModel: ChatModelOption | undefined;
   vendors: ModelServiceVendor[];
   isSelectingModel: boolean;
@@ -176,7 +176,7 @@ export function ChatComposer({
   value,
   onValueChange,
   isChoosingWorkspace,
-  onChooseWorkspace,
+  onEditProject,
   selectedModel,
   vendors,
   isSelectingModel,
@@ -369,7 +369,7 @@ export function ChatComposer({
                     selection={workspaceSelection}
                     selected={selectedWorkspace}
                     disabled={isSending || isRunning || isChoosingWorkspace}
-                    onChoose={onChooseWorkspace}
+                    onEditProject={onEditProject}
                     onSelect={onSelectWorkspace}
                     onRefresh={onRefreshWorkspaces}
                   />

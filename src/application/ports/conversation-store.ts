@@ -17,7 +17,12 @@ import type { AttachmentStore } from './attachment-store.ts';
 import type { ModelRetryState } from '../../shared/contracts/model-attempts.ts';
 import type { ContextCompactionProgress } from '../../shared/contracts/context-compaction.ts';
 import type { ChatMessagePart } from '../../shared/contracts/chat.ts';
-import type { PermissionMode, Workspace, SandboxState } from '../../shared/contracts/workspaces.ts';
+import type {
+  PermissionMode,
+  Workspace,
+  SandboxState,
+  ProjectEditorInput,
+} from '../../shared/contracts/workspaces.ts';
 import type { ActiveConversationMode } from '../../shared/conversation-modes.ts';
 export type {
   BeginRun,
@@ -34,6 +39,7 @@ export interface SessionSummary {
   characterId?: string | null;
   characterRevision?: number | null;
   workspaceRoot?: string | null;
+  projectRevision?: number | null;
   workspaceId?: string | null;
   workspaceBoundAt?: number | null;
   permissionMode?: PermissionMode;
@@ -150,6 +156,12 @@ export interface ConversationStore
     conversationMode?: ActiveConversationMode,
   ): Promise<Workspace>;
   getWorkspace(workspaceId: string): Promise<Workspace | null>;
+  findProjectByPrimary(root: string): Promise<Workspace | null>;
+  getBoundWorkspace(sessionId: string): Promise<{ workspaceId: string; root: string } | null>;
+  saveProject(
+    input: ProjectEditorInput & { workspaceId: string },
+    mode: ActiveConversationMode,
+  ): Promise<Workspace>;
   listWorkspaceRoots(): Promise<string[]>;
   listWorkspaces(conversationMode?: ActiveConversationMode): Promise<Workspace[]>;
   selectWorkspace(

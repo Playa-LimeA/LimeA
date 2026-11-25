@@ -59,7 +59,21 @@ export async function createMxcPlan(
       : undefined;
   if (launcher) readonlyPaths.push(dirname(launcher));
   readonlyPaths.push(...(await Promise.all((scope.readPaths ?? []).map((path) => realpath(path)))));
-  const readwritePaths = await Promise.all([workspace, ...(scope.writePaths ?? [])].map(directory));
+  const projectRoots = scope.projectRoots ?? [];
+  if (projectRoots.length && projectRoots[0] !== workspace)
+    throw new CommandError('INVALID_SCOPE', '主要文件夹已改变');
+  for (const folder of projectRoots)
+    if ((await directory(folder)) !== folder)
+      throw new CommandError('INVALID_SCOPE', '项目文件夹已改变');
+  const readwritePaths = [
+    ...new Set([
+      workspace,
+      ...projectRoots,
+      ...(await Promise.all((scope.writePaths ?? []).map(directory))),
+    ]),
+  ];
+  if (readwritePaths.length > 32)
+    throw new CommandError('INVALID_SCOPE', '命令的可写目录超过 Windows 沙箱上限（32 个）');
   const readonly = readonlyPaths.filter(
     (path) =>
       !readwritePaths.some((root) => {

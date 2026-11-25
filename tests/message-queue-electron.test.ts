@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { mkdtemp, mkdir, realpath, rm } from 'node:fs/promises';
+import { mkdtemp, mkdir, realpath, rename, rm, symlink } from 'node:fs/promises';
+import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createRequire } from 'node:module';
@@ -11,6 +12,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { _electron as electron, type ElectronApplication } from 'playwright';
 import type { DesktopApi } from '../src/shared/contracts/app.ts';
 import { protocolStream } from './fixtures/model-protocol-stream.ts';
+import { createProjectFromOpenMenu } from './fixtures/create-project.ts';
 declare const window: Window & { limea: DesktopApi };
 
 test(
@@ -128,17 +130,25 @@ test(
       await composer.waitFor();
       const chooseDirectory = async () => {
         await page.getByRole('button', { name: /^选择目录:/ }).click();
-        await page.getByRole('menuitem', { name: '添加', exact: true }).click();
+        await createProjectFromOpenMenu(page);
       };
       await t.test('无效目录提示紧贴输入框，可关闭并保留草稿', async () => {
-        await app!.evaluate(
-          ({ dialog }, missing) => {
-            dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [missing] });
-          },
-          join(directory, 'missing'),
+        const missing = join(directory, 'missing');
+        await mkdir(missing);
+        await app!.evaluate(({ dialog }, missing) => {
+          dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [missing] });
+        }, missing);
+        const existing = await page.evaluate(() =>
+          window.limea.chooseWorkspace(crypto.randomUUID(), 'work'),
         );
+        assert.ok(existing);
+        await rename(missing, join(directory, 'old-missing'));
+        const chooseUnavailable = async () => {
+          await page.getByRole('button', { name: /^选择目录:/ }).click();
+          await page.getByRole('menuitem', { name: 'missing', exact: true }).click();
+        };
         await composer.fill('错误出现时保留的草稿');
-        await chooseDirectory();
+        await chooseUnavailable();
         const notice = page
           .getByRole('alert')
           .filter({ hasText: '所选工作区不可用，请重新选择目录' });
@@ -153,10 +163,11 @@ test(
         assert.ok(noticeBox && inputBox);
         const gap = inputBox.y - (noticeBox.y + noticeBox.height);
         assert.ok(gap >= -1 && gap <= 24, `提示与输入框的间距为 ${gap}px`);
-        await chooseDirectory();
+        await chooseUnavailable();
         await notice.waitFor();
         await notice.getByRole('button', { name: '关闭错误提示', exact: true }).press('Enter');
         await notice.waitFor({ state: 'hidden' });
+        await page.evaluate((id) => window.limea.removeWorkspace(id, 'work'), existing.workspaceId);
       });
       await t.test('项目菜单按文件夹名搜索，仅露出四行且底部操作可用', async () => {
         const names = ['Atlas', '中文项目', 'Cedar', 'Delta', 'Ember', 'Fjord'];
@@ -174,9 +185,9 @@ test(
         const menu = page.getByRole('menu', { name: '项目列表', exact: true });
         const search = page.getByRole('textbox', { name: '搜索项目', exact: true });
         const noProject = menu.getByRole('menuitem', { name: '不在项目中工作', exact: true });
-        const add = menu.getByRole('menuitem', { name: '添加', exact: true });
+        const add = menu.getByRole('menuitem', { name: '创建项目', exact: true });
         const projects = menu.locator('.workspace-choice-projects');
-        const rows = projects.getByRole('menuitem');
+        const rows = projects.locator('[data-project]');
         await rows.nth(names.length - 1).waitFor({ state: 'attached' });
         assert.equal(await rows.count(), names.length);
         await search.and(page.locator(':focus')).waitFor();
@@ -242,6 +253,139 @@ test(
         await page.keyboard.press('Enter');
         await menu.waitFor({ state: 'hidden' });
         await page.getByRole('button', { name: '选择目录: 打开项目', exact: true }).waitFor();
+      });
+      await t.test('创建多文件夹项目，悬停编辑后按新的主要目录显示分支', async () => {
+        const paths = [join(directory, 'frontend'), join(directory, 'backend')] as const;
+        for (const [index, path] of paths.entries()) {
+          await mkdir(path);
+          execFileSync('git', ['init', '-b', index === 0 ? 'frontend-main' : 'backend-dev', path]);
+          execFileSync('git', [
+            '-C',
+            path,
+            '-c',
+            'user.name=Fixture',
+            '-c',
+            'user.email=fixture@example.invalid',
+            '-c',
+            'commit.gpgSign=false',
+            'commit',
+            '--allow-empty',
+            '-m',
+            'Fixture',
+          ]);
+        }
+        await app!.evaluate(({ dialog }, filePaths) => {
+          dialog.showOpenDialog = async (_parent, options?) => {
+            if (!options?.properties?.includes('multiSelections'))
+              throw new Error('expected native multi-selection');
+            return { canceled: false, filePaths: [...filePaths] };
+          };
+        }, paths);
+        const trigger = page.getByRole('button', { name: /^选择目录:/ });
+        await trigger.click();
+        await page.getByRole('menuitem', { name: '创建项目', exact: true }).click();
+        const editor = page.getByRole('dialog', { name: '创建本地项目', exact: true });
+        const create = editor.getByRole('button', { name: '创建项目', exact: true });
+        assert.equal(await create.isDisabled(), true);
+        await editor.getByLabel('名称', { exact: true }).fill('前后端项目');
+        await editor.getByRole('button', { name: '添加文件夹', exact: true }).click();
+        assert.equal(
+          await editor
+            .locator('li')
+            .filter({ has: page.getByTitle(paths[0], { exact: true }) })
+            .getByText('主要', { exact: true })
+            .count(),
+          1,
+        );
+        await page.screenshot({ path: 'artifacts/project-editor-multiple-folders.png' });
+        await create.click();
+        await editor.waitFor({ state: 'hidden' });
+        await page.getByRole('button', { name: '选择目录: 前后端项目', exact: true }).waitFor();
+        await page.locator('.chat-composer-branch').getByText('frontend-main').waitFor();
+        await trigger.click();
+        const project = page.getByRole('menuitem', { name: '前后端项目', exact: true });
+        const edit = page.getByRole('menuitem', { name: '编辑项目 前后端项目', exact: true });
+        assert.equal(await edit.evaluate((item) => getComputedStyle(item).opacity), '0');
+        await project.hover();
+        assert.equal(await edit.evaluate((item) => getComputedStyle(item).opacity), '1');
+        await edit.click();
+        const editDialog = page.getByRole('dialog', { name: '编辑项目', exact: true });
+        const backend = editDialog
+          .locator('li')
+          .filter({ has: page.getByTitle(paths[1], { exact: true }) });
+        await backend.getByRole('button', { name: '设为主要', exact: true }).click();
+        await editDialog.getByRole('button', { name: '保存项目', exact: true }).click();
+        await editDialog.waitFor({ state: 'hidden' });
+        await page.locator('.chat-composer-branch').getByText('backend-dev').waitFor();
+        const saved = await page.evaluate(async () =>
+          (await window.limea.getWorkspaces('work')).recent.find(
+            (item) => item.name === '前后端项目',
+          ),
+        );
+        assert.ok(saved);
+        assert.equal(saved.root, await realpath(paths[1]));
+        assert.deepEqual(
+          saved.folders?.map(({ path }) => path),
+          await Promise.all(paths.map((path) => realpath(path))),
+        );
+        await page.evaluate((id) => window.limea.removeWorkspace(id, 'work'), saved.workspaceId);
+        await app!.evaluate(({ dialog }, primary) => {
+          dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [primary] });
+        }, paths[1]);
+        await chooseDirectory();
+        const restored = await page.evaluate(async () =>
+          (await window.limea.getWorkspaces('work')).recent.find(
+            (item) => item.name === '前后端项目',
+          ),
+        );
+        assert.equal(restored?.workspaceId, saved.workspaceId);
+        assert.deepEqual(restored?.folders, saved.folders);
+      });
+      await t.test('侧栏取消保留草稿，目录确认后发生改指向时拒绝保存', async () => {
+        await composer.fill('原来的草稿');
+        await page.getByRole('button', { name: '添加项目', exact: true }).click();
+        const editor = page.getByRole('dialog', { name: '创建本地项目', exact: true });
+        await editor.getByRole('button', { name: '取消', exact: true }).click();
+        await editor.waitFor({ state: 'hidden' });
+        assert.equal(await composer.inputValue(), '原来的草稿');
+
+        const selected = join(directory, 'selected');
+        const redirected = join(directory, 'redirected');
+        await mkdir(selected);
+        await mkdir(redirected);
+        await app!.evaluate(({ dialog }, path) => {
+          dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] });
+        }, selected);
+        const ids = await page.evaluate(async () => {
+          const form = crypto.randomUUID();
+          await window.limea.openProjectEditor(form);
+          return { form, selected: (await window.limea.pickProjectFolders(form))[0]! };
+        });
+        await rename(selected, join(directory, 'formerly-selected'));
+        await symlink(redirected, selected, process.platform === 'win32' ? 'junction' : 'dir');
+        const rejected = await page.evaluate(async ({ form, selected }) => {
+          try {
+            await window.limea.saveProject(
+              form,
+              { name: '换址项目', primary: selected, folders: [selected] },
+              'work',
+            );
+            return false;
+          } catch {
+            return true;
+          } finally {
+            await window.limea.closeProjectEditor(form);
+          }
+        }, ids);
+        assert.equal(rejected, true);
+        assert.equal(
+          await page.evaluate(async () =>
+            (await window.limea.getWorkspaces('work')).recent.some(
+              (item) => item.name === '换址项目',
+            ),
+          ),
+          false,
+        );
       });
       await app.evaluate(({ dialog }, root) => {
         dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [root] });

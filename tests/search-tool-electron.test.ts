@@ -1,3 +1,4 @@
+import { createProjectFromOpenMenu } from './fixtures/create-project.ts';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
@@ -153,7 +154,7 @@ test('桌面三协议搜索、惰性展开、审批拒绝和重启恢复', { tim
         dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [root] });
       }, root);
       await page.getByRole('button', { name: /^选择目录:/ }).click();
-      await page.getByRole('menuitem', { name: '添加', exact: true }).click();
+      await createProjectFromOpenMenu(page);
       await page.waitForFunction(
         (root) => document.querySelector('.chat-workspace-button')?.getAttribute('title') === root,
         root,

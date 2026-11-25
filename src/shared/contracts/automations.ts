@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { permissionModeSchema, type PermissionMode } from './workspaces.ts';
+import { permissionModeSchema, type PermissionMode, type ProjectBinding } from './workspaces.ts';
 
 /**
  * 定时任务领域契约：任务定义、触发台账与创建/编辑入参。
@@ -85,6 +85,7 @@ export interface Automation {
   scheduleRule?: AutomationScheduleRule | undefined;
   /** null 表示跟随默认对话工作区。 */
   workspaceId: string | null;
+  projectBinding?: ProjectBinding;
   permissionMode: PermissionMode;
   origin: AutomationOrigin;
   /** true=无限循环；false=有限次（配合 maxRuns）。 */

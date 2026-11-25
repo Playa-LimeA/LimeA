@@ -11,7 +11,7 @@ import type {
   AutomationCreateInput,
   AutomationUpdateInput,
 } from '../../../shared/contracts/automations.ts';
-import type { PermissionMode } from '../../../shared/contracts/workspaces.ts';
+import type { PermissionMode, ProjectBinding } from '../../../shared/contracts/workspaces.ts';
 
 /** 工具依赖的最小服务面；由装配层注入自动化服务与 会话查询。 */
 export interface AutomationToolServices {
@@ -20,6 +20,7 @@ export interface AutomationToolServices {
     input: AutomationCreateInput,
     ownerCharacterId?: string,
     executionId?: string,
+    projectBinding?: ProjectBinding,
   ): Promise<Automation>;
   update(id: string, patch: AutomationUpdateInput, executionId?: string): Promise<Automation>;
   list(): Promise<Automation[]>;
@@ -35,9 +36,11 @@ export interface AutomationToolServices {
 export function createAutomationTool(options: {
   automations: AutomationToolServices;
   teamActor?: (executionId: string) => Promise<string>;
-  resolveSession(
-    sessionId: string,
-  ): Promise<{ workspaceId: string | null; permissionMode: PermissionMode | null } | null>;
+  resolveSession(sessionId: string): Promise<{
+    workspaceId: string | null;
+    permissionMode: PermissionMode | null;
+    projectBinding?: ProjectBinding;
+  } | null>;
 }) {
   return {
     name: 'Automation' as const,
@@ -139,6 +142,7 @@ export function createAutomationTool(options: {
         },
         owner,
         teamExecutionId,
+        session?.projectBinding,
       );
       return automationToolResultSchema.parse({
         type: 'automation',

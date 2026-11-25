@@ -443,5 +443,15 @@
     "id": "0097_team_work_projects",
     "file": "0097_team_work_projects.sql",
     "sha256": "ea4effdab262fad15cb2d6a3e41dee958f342f5f64dff60fa06508802a8920ee"
+  },
+  {
+    "id": "0098_project_folders",
+    "file": "0098_project_folders.sql",
+    "sha256": "d4582eb989c57d2b484b89814cbd99ef843ebf0522a4698dcc865340cada9738"
+  },
+  {
+    "id": "0099_project_dispatch_bindings",
+    "file": "0099_project_dispatch_bindings.sql",
+    "sha256": "e0cb14a552cf9edcb1480c26985399e02672b1b01b05f9d0994812a84816d0f8"
   }
 ]

@@ -94,8 +94,6 @@ export function useChatWorkspace(
   const [isLoading, setIsLoading] = useState(true);
   const [isLoadingMessages, setIsLoadingMessages] = useState(false);
   const [isLoadingOlder, setIsLoadingOlder] = useState(false);
-  const [isChoosingWorkspace, setIsChoosingWorkspace] = useState(false);
-  const choosingWorkspace = useRef(false);
   const [isSending, setIsSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [runningBySession, setRunningBySession] = useState<Record<string, string>>({});
@@ -563,28 +561,6 @@ export function useChatWorkspace(
     }
   }, [characters, closeSubscription, services, conversationMode]);
 
-  const chooseWorkspace = useCallback(async () => {
-    const target = activeSessionRef.current;
-    if (choosingWorkspace.current || sending.current || (target && runningBySession[target]))
-      return;
-    choosingWorkspace.current = true;
-    setIsChoosingWorkspace(true);
-    const captured = generation.current;
-    try {
-      await choiceRef.current.choose();
-    } catch (cause) {
-      if (mounted.current && generation.current === captured)
-        setError(
-          cause && typeof cause === 'object' && 'code' in cause && typeof cause.code === 'string'
-            ? cause.code
-            : 'workspace-invalid',
-        );
-    } finally {
-      choosingWorkspace.current = false;
-      if (mounted.current) setIsChoosingWorkspace(false);
-    }
-  }, [runningBySession]);
-
   const setPermission = useCallback(
     async (mode: PermissionMode) => {
       if (savingPermission.current || sending.current) return;
@@ -705,7 +681,6 @@ export function useChatWorkspace(
       if (
         (!text && !attachments?.attachmentIds.length) ||
         isLoadingMessages ||
-        choosingWorkspace.current ||
         sending.current ||
         savingPermission.current ||
         (targetSession && runningBySession[targetSession])
@@ -735,6 +710,9 @@ export function useChatWorkspace(
                 workspaceId: (
                   selectedDraft.workspace ?? choiceRef.current.selection?.defaultWorkspace
                 )?.workspaceId,
+                ...(selectedDraft.workspace?.revision === undefined
+                  ? {}
+                  : { projectRevision: selectedDraft.workspace.revision }),
                 permissionMode: selectedDraft.mode,
               }),
           ...(reasoningLevel === undefined ? {} : { reasoningLevel }),
@@ -853,8 +831,6 @@ export function useChatWorkspace(
     isLoadingMessages,
     isLoadingOlder,
     isSending,
-    isChoosingWorkspace,
-    chooseWorkspace,
     isRunning: activeSessionId ? Boolean(runningBySession[activeSessionId]) : false,
     activeRunId: activeSessionId ? (runningBySession[activeSessionId] ?? null) : null,
     error,

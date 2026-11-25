@@ -33,7 +33,7 @@ async function fixture(t: test.TestContext) {
   let sequence = 0;
   const run = async (
     command: string,
-    grants: { readPaths?: string[]; writePaths?: string[] } = {},
+    grants: Partial<Pick<CommandScope, 'readPaths' | 'writePaths' | 'projectRoots'>> = {},
     mode: 'restricted' | 'full' = 'restricted',
   ) => {
     const record = {
@@ -105,6 +105,14 @@ test(
     );
     assert.equal((await granted.child.ended).exitCode, 0);
     assert.equal((await granted.output)[0], 'OUTSIDE_SECRET');
+
+    const project = await f.run(
+      `echo first > first-member.txt && echo second > "${join(f.outside, 'second-member.txt')}" && test ! -e "${f.control}"`,
+      { projectRoots: [f.workspace, f.outside] },
+    );
+    assert.equal((await project.child.ended).exitCode, 0);
+    assert.equal(await readFile(join(f.workspace, 'first-member.txt'), 'utf8'), 'first\n');
+    assert.equal(await readFile(join(f.outside, 'second-member.txt'), 'utf8'), 'second\n');
   },
 );
 

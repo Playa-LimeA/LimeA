@@ -4,6 +4,7 @@ import {
   mkdir,
   writeFile,
   readFile,
+  realpath,
   access,
   rm,
   readdir,
@@ -72,7 +73,10 @@ const record = (command: string, timeout = 10000): CommandRecord =>
     permissionMode: 'auto',
   }) as unknown as CommandRecord;
 // 沙箱计划只读取授权路径与域名；其余 CommandScope 字段由驱动侧补齐。
-const scope = (extra: Partial<Pick<CommandScope, 'readPaths' | 'writePaths' | 'domains'>> = {}) =>
+type ScopeOptions = Partial<
+  Pick<CommandScope, 'readPaths' | 'writePaths' | 'domains' | 'projectRoots'>
+>;
+const scope = (extra: ScopeOptions = {}) =>
   ({ workspaceRoot: root, signal: new AbortController().signal, ...extra }) as CommandScope;
 let assertions = 0;
 const check = (value: unknown, message: string) => {
@@ -81,7 +85,7 @@ const check = (value: unknown, message: string) => {
 };
 async function execute(
   command: string,
-  extra: Partial<Pick<CommandScope, 'readPaths' | 'writePaths' | 'domains'>> = {},
+  extra: ScopeOptions = {},
   timeout = 10000,
   onStart?: (process: CommandProcess, record: CommandRecord) => void | Promise<void>,
   selectedShell?: ShellSnapshot,
@@ -184,6 +188,16 @@ try {
     { readPaths: [join(external, 'read.txt')] },
   );
   check(fileGrant.stdout.includes('TEST_DATA'), 'single file grant did not reach sandbox');
+  const multiFolder = await execute(
+    `[IO.File]::WriteAllText(${q(join(root, 'first-member.txt'))},'first');[IO.File]::WriteAllText(${q(join(external, 'second-member.txt'))},'second');try{[IO.File]::ReadAllText(${q(join(protectedRoot, 'read.txt'))})|Out-Null;'THIRD=ALLOW'}catch{'THIRD=DENY'};exit 0`,
+    { projectRoots: await Promise.all([root, external].map((folder) => realpath(folder))) },
+  );
+  check(
+    multiFolder.exitCode === 0 && multiFolder.stdout.includes('THIRD=DENY'),
+    'multi-folder sandbox admitted the wrong roots',
+  );
+  assert.equal(await readFile(join(root, 'first-member.txt'), 'utf8'), 'first');
+  assert.equal(await readFile(join(external, 'second-member.txt'), 'utf8'), 'second');
   await symlink(external, join(root, 'junction'), 'junction');
   const junction = await execute(
     `try{[IO.File]::ReadAllText(${q(join(root, 'junction/read.txt'))})|Out-Null;'J=ALLOW'}catch{'J=DENY'};exit 0`,

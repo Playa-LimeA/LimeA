@@ -2102,6 +2102,35 @@ export const enUS = {
     workspaceSearchEmpty: 'No matching projects',
     workspaceProjectsEmpty: 'No projects yet',
     workspaceNoProject: 'Work without a project',
+    projectEditor: {
+      create: 'Create local project',
+      createAction: 'Create project',
+      edit: 'Edit project',
+      editNamed: 'Edit project {{name}}',
+      name: 'Name',
+      namePlaceholder: 'Enter a project name',
+      folders: 'Folders',
+      empty: 'Add local folders',
+      help: 'Use the selected folders as project context',
+      add: 'Add folders',
+      primary: 'Primary',
+      makePrimary: 'Set as primary',
+      remove: 'Remove {{path}}',
+      unavailable: 'Unavailable',
+      needPrimary: 'Select a primary folder',
+      overlap:
+        'A retained parent folder still contains a removed folder. Tasks can access it through that parent.',
+      close: 'Close',
+      cancel: 'Cancel',
+      save: 'Save project',
+      confirmSave: 'Confirm save',
+      existing:
+        'The primary folder already belongs to “{{name}}”. Using that project keeps the folders below.',
+      useExisting: 'Use existing project',
+      openError: 'Could not open the project editor',
+      pickError: 'Could not open the folder picker',
+      saveError: 'Could not save the project',
+    },
     choosingWorkspace: 'Selecting…',
     tools: {
       pluginInteraction: 'Plugin interaction',
@@ -2454,6 +2483,7 @@ export const enUS = {
     },
     errors: {
       workspaceInvalid: 'The selected workspace is unavailable',
+      projectChanged: 'The project folders changed. Select the project again before sending.',
       sessionBusy: 'The workspace cannot change during a run',
       toolLimit: 'The Read call limit was reached; results were saved',
       pluginToolRequired:

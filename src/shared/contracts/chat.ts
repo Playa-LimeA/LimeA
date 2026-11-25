@@ -1,6 +1,12 @@
 import type { UIMessageChunk } from 'ai';
 import type { ChatToolView, ToolResult } from './tools/tool.ts';
-import type { PermissionMode, Workspace, WorkspaceSelection, SandboxState } from './workspaces.ts';
+import type {
+  PermissionMode,
+  Workspace,
+  WorkspaceSelection,
+  SandboxState,
+  ProjectEditorInput,
+} from './workspaces.ts';
 import type { ToolApproval } from './approvals.ts';
 import type { ModelRetryState } from './model-attempts.ts';
 import type { ContextCompactionProgress } from './context-compaction.ts';
@@ -124,6 +130,7 @@ export interface ChatRun {
   shellSnapshot?: import('./commands.ts').ShellSnapshot | null;
   runId: string;
   workspaceRoot?: string | null;
+  projectRoots?: string[] | null;
   workspaceId?: string | null;
   permissionMode?: PermissionMode | null;
   policyVersion?: number | null;
@@ -270,6 +277,7 @@ export interface StartChatRunInput {
   conversationMode?: import('../conversation-modes').ActiveConversationMode;
   characterId?: string;
   workspaceId?: string | undefined;
+  projectRevision?: number;
   permissionMode?: PermissionMode | undefined;
   sessionId: string | null;
   requestKey: string;
@@ -438,6 +446,14 @@ export interface ChatApi {
     draftId: string,
     mode?: import('../conversation-modes').ActiveConversationMode,
   ): Promise<Workspace | null>;
+  openProjectEditor(formId: string): Promise<void>;
+  pickProjectFolders(formId: string): Promise<string[]>;
+  closeProjectEditor(formId: string): Promise<void>;
+  saveProject(
+    formId: string,
+    input: ProjectEditorInput,
+    mode: import('../conversation-modes').ActiveConversationMode,
+  ): Promise<import('./workspaces.ts').ProjectEditorSaveResult>;
   getWorkspaces(
     mode?: import('../conversation-modes').ActiveConversationMode,
   ): Promise<WorkspaceSelection>;

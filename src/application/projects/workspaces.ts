@@ -4,6 +4,11 @@ import { join } from 'node:path';
 import type { ConversationStore } from '../ports/conversation-store.ts';
 import type { ActiveConversationMode } from '../../shared/conversation-modes.ts';
 import { ChatServiceError } from '../conversations/errors.ts';
+import {
+  projectEditorSchema,
+  type ProjectEditorInput,
+  type Workspace,
+} from '../../shared/contracts/workspaces.ts';
 
 export function createWorkspaceService(
   store: ConversationStore,
@@ -20,7 +25,34 @@ export function createWorkspaceService(
       throw new ChatServiceError('workspace-invalid', '工作区目录不可用或已经改变');
     }
   };
+  const available = (path: string) =>
+    validate(path).then(
+      () => true,
+      () => false,
+    );
+  const describe = async (workspace: Workspace): Promise<Workspace> => {
+    const isAvailable = await available(workspace.root);
+    return {
+      ...workspace,
+      available: isAvailable,
+      ...(workspace.folders
+        ? {
+            folders: await Promise.all(
+              workspace.folders.map(async ({ path }) => ({
+                path,
+                available: path === workspace.root ? isAvailable : await available(path),
+              })),
+            ),
+          }
+        : {}),
+    };
+  };
   return {
+    validateDirectory: validate,
+    async findProjectByPrimary(root: string) {
+      const project = await store.findProjectByPrimary(root);
+      return project ? describe(project) : null;
+    },
     async initialize() {
       const directory = join(dataDirectory, 'conversation-files');
       await mkdir(directory, { recursive: true });
@@ -41,24 +73,8 @@ export function createWorkspaceService(
       const defaultWorkspace = await store.getWorkspace(defaultId);
       if (!defaultWorkspace)
         throw new ChatServiceError('workspace-missing', '普通对话目录尚未准备');
-      const recent = await Promise.all(
-        (await store.listWorkspaces(mode)).map(async (workspace) => ({
-          ...workspace,
-          available: await validate(workspace.root).then(
-            () => true,
-            () => false,
-          ),
-        })),
-      );
-      const archived = await Promise.all(
-        (await store.listArchivedWorkspaces(mode)).map(async (workspace) => ({
-          ...workspace,
-          available: await validate(workspace.root).then(
-            () => true,
-            () => false,
-          ),
-        })),
-      );
+      const recent = await Promise.all((await store.listWorkspaces(mode)).map(describe));
+      const archived = await Promise.all((await store.listArchivedWorkspaces(mode)).map(describe));
       return {
         defaultPermissionMode: await store.getDefaultPermission(),
         defaultWorkspace: {
@@ -84,6 +100,27 @@ export function createWorkspaceService(
           selected: true,
         },
         mode,
+      );
+    },
+    async saveProject(draft: ProjectEditorInput, mode: ActiveConversationMode) {
+      const input = projectEditorSchema.parse(draft);
+      const previous = input.projectId ? await store.getWorkspace(input.projectId) : null;
+      const knownPaths = new Set(previous?.folders?.map(({ path }) => path));
+      if (!input.folders.includes(input.primary))
+        throw new ChatServiceError('project-folders-invalid', '请选择一个主要文件夹');
+      await Promise.all(
+        input.folders
+          .filter((path) => path === input.primary || !knownPaths.has(path))
+          .map(validate),
+      );
+      return describe(
+        await store.saveProject(
+          {
+            ...input,
+            workspaceId: input.projectId ?? randomUUID(),
+          },
+          mode,
+        ),
       );
     },
     async resolve(workspaceId?: string, check = true) {

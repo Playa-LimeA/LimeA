@@ -468,6 +468,11 @@ export function createRunController(options: RunControllerOptions) {
       ...(input.title ? { title: input.title } : {}),
       ...(input.workspaceRoot ? { workspaceRoot: input.workspaceRoot } : {}),
       ...(input.workspaceId ? { workspaceId: input.workspaceId } : {}),
+      ...(input.projectRevision === undefined ? {} : { projectRevision: input.projectRevision }),
+      ...(input.selectedProjectRevision === undefined
+        ? {}
+        : { selectedProjectRevision: input.selectedProjectRevision }),
+      ...(input.pinnedProject ? { pinnedProject: true as const } : {}),
       ...(input.permissionMode ? { permissionMode: input.permissionMode } : {}),
       ...(input.reasoningLevel ? { reasoningLevel: input.reasoningLevel } : {}),
       ...(input.createSession ? { createSession: true } : {}),

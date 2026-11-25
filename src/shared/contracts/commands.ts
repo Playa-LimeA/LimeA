@@ -295,6 +295,7 @@ export interface CommandScope {
   executionId: string;
   workspaceId?: string | null;
   workspaceRoot: string;
+  projectRoots?: readonly string[];
   permissionMode: 'request' | 'auto' | 'full';
   signal: AbortSignal;
   shellSnapshot?: ShellSnapshot;

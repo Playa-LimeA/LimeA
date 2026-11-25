@@ -1,3 +1,4 @@
+import { createProjectFromOpenMenu } from './fixtures/create-project.ts';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
@@ -188,7 +189,7 @@ test(
           async () => (await window.limea.listSessions()).items.length,
         );
         await page.getByRole('button', { name: /^选择目录:/ }).click();
-        await page.getByRole('menuitem', { name: '添加' }).click();
+        await createProjectFromOpenMenu(page);
         await page.waitForFunction(
           (path) =>
             document.querySelector('.chat-workspace-button')?.getAttribute('title') === path,
@@ -512,7 +513,7 @@ test(
           dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] });
         }, root);
         await page.getByRole('button', { name: /^选择目录:/ }).click();
-        await page.getByRole('menuitem', { name: '添加' }).click();
+        await createProjectFromOpenMenu(page);
         await page.waitForFunction(
           (path) =>
             document.querySelector('.chat-workspace-button')?.getAttribute('title') === path,
@@ -572,7 +573,7 @@ test(
       for (const mode of ['request', 'full']) {
         await page.getByRole('button', { name: /^新建会话/ }).click();
         await page.getByRole('button', { name: /^选择目录:/ }).click();
-        await page.getByRole('menuitem', { name: '添加' }).click();
+        await createProjectFromOpenMenu(page);
         await page.waitForFunction(
           (path) =>
             document.querySelector('.chat-workspace-button')?.getAttribute('title') === path,
@@ -672,7 +673,10 @@ test(
           });
       });
       await page.getByRole('button', { name: /^选择目录:/ }).click();
-      await page.getByRole('menuitem', { name: '添加' }).click();
+      await page.getByRole('menuitem', { name: '创建项目', exact: true }).click();
+      const editor = page.getByRole('dialog', { name: '创建本地项目', exact: true });
+      await editor.getByRole('button', { name: '添加文件夹', exact: true }).click();
+      await editor.getByRole('button', { name: '关闭', exact: true }).click();
       await page.getByRole('button', { name: /^新建会话/ }).click();
       await application.evaluate(
         (_electron, path) =>

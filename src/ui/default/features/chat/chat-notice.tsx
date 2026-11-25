@@ -67,6 +67,7 @@ const chatErrorKeys = {
   'reasoning-save-failed': 'chat.errors.reasoningSaveFailed',
   'permission-save-failed': 'chat.errors.permissionSaveFailed',
   'workspace-invalid': 'chat.errors.workspaceInvalid',
+  'project-changed': 'chat.errors.projectChanged',
   'sidebar-save-failed': 'chat.sidebarSaveFailed',
   'session-busy': 'chat.errors.sessionBusy',
   'tool-call-limit': 'chat.errors.toolLimit',

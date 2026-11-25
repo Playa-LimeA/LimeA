@@ -199,6 +199,9 @@ const runInput = z
     title: z.string().min(1).max(256).optional(),
     workspaceRoot: z.string().min(1).max(4096).optional(),
     workspaceId: id.optional(),
+    projectRevision: z.number().int().nonnegative().optional(),
+    selectedProjectRevision: z.number().int().nonnegative().optional(),
+    pinnedProject: z.literal(true).optional(),
     permissionMode: permissionModeSchema.optional(),
     reasoningLevel: z
       .string()
@@ -390,6 +393,7 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
   const modesAvailable = columns.some((column) => column['name'] === 'conversation_mode');
   const workspaceAvailable = columns.some((column) => column['name'] === 'workspace_root');
   const projectsAvailable = columns.some((column) => column['name'] === 'workspace_id');
+  const projectFoldersAvailable = columns.some((column) => column['name'] === 'project_revision');
   const sidebarAvailable = columns.some((column) => column['name'] === 'pinned_at');
   const reasoningAvailable = columns.some((column) => column['name'] === 'reasoning_level');
   const characterBindingsAvailable = Boolean(
@@ -404,6 +408,7 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
     (projectsAvailable
       ? ', workspace_id AS workspaceId, workspace_bound_at AS workspaceBoundAt, permission_mode AS permissionMode'
       : '') +
+    (projectFoldersAvailable ? ', project_revision AS projectRevision' : '') +
     (sidebarAvailable
       ? ', pinned_at AS pinnedAt, archived_at AS archivedAt, is_unread AS isUnread'
       : ', NULL AS pinnedAt, NULL AS archivedAt, 0 AS isUnread') +
@@ -436,6 +441,7 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
     (projectsAvailable
       ? ', workspace_id AS workspaceId, permission_mode AS permissionMode, policy_version AS policyVersion'
       : '') +
+    (projectFoldersAvailable ? ', project_roots AS projectRoots' : '') +
     (commandsAvailable ? ', shell_snapshot AS shellSnapshot, source' : '') +
     (searchAvailable ? ', search_plan AS searchPlan' : '') +
     (modesAvailable ? ', conversation_mode AS conversationMode' : " , 'work' AS conversationMode");
@@ -469,6 +475,9 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
     row
       ? {
           ...row,
+          ...(typeof row.projectRoots === 'string'
+            ? { projectRoots: JSON.parse(row.projectRoots) as string[] }
+            : {}),
           ...(typeof row.searchPlan === 'string'
             ? { searchPlan: searchPlanSchema.parse(JSON.parse(row.searchPlan)) }
             : {}),
@@ -757,6 +766,18 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
       db.isTransaction ? action() : transaction(db, action),
     ),
     ...workspaces,
+    getBoundWorkspace(sessionId: string) {
+      const session = getSession(sessionId);
+      if (!session?.workspaceId || !session.workspaceRoot || session.workspaceBoundAt == null)
+        return null;
+      const { workspaceId, workspaceRoot: root, projectRevision } = session;
+      if (
+        projectRevision != null &&
+        !workspaces.projectRoots(workspaceId, root, projectRevision).length
+      )
+        return null;
+      return { workspaceId, root };
+    },
     setPermission(value) {
       workspaces.setPermission(value);
       return getSession(value.sessionId)!;
@@ -987,6 +1008,16 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
           if (input.conversationMode && input.conversationMode !== previous.conversationMode)
             fail('conversation-mode-conflict', '会话模式不能更改');
           characterLibrary.checkCharacterRetry(previous.runId, input.characterId);
+          // First sends select a project ID; the primary path is derived by the host.
+          const projectSelectionChanged =
+            input.selectedProjectRevision !== undefined &&
+            getSession(input.sessionId)?.projectRevision !== input.selectedProjectRevision;
+          const sameSelectedProject =
+            input.createSession &&
+            !input.pinnedProject &&
+            previous.projectRoots != null &&
+            input.workspaceId === previous.workspaceId &&
+            !projectSelectionChanged;
           if (
             getMessage(previous.inputMessageId)!.content !== input.content ||
             JSON.stringify(inputContexts.read(previous.inputMessageId)) !==
@@ -994,7 +1025,8 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
             JSON.stringify(boundAttachmentIds(db, previous.inputMessageId)) !==
               JSON.stringify(input.attachments?.attachmentIds ?? []) ||
             previous.modelRef !== (input.modelRef ?? null) ||
-            previous.workspaceRoot !== (input.workspaceRoot ?? null) ||
+            projectSelectionChanged ||
+            (!sameSelectedProject && previous.workspaceRoot !== (input.workspaceRoot ?? null)) ||
             (projectsAvailable &&
               (previous.workspaceId !== (input.workspaceId ?? null) ||
                 previous.permissionMode !== (input.permissionMode ?? null)))
@@ -1074,31 +1106,50 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
         )
           fail('session-busy', '会话已有运行中的请求');
         const now = Date.now();
+        let projectRoots: string[] | undefined;
         if (projectsAvailable && input.workspaceId) {
           const workspace =
             workspaces.getWorkspace(input.workspaceId) ?? fail('workspace-missing', '工作区不存在');
-          if (workspace.root !== input.workspaceRoot)
-            fail('workspace-conflict', '运行目录与工作区不一致');
           const existingSession = getSession(input.sessionId)!;
-          if (
-            existingSession.workspaceBoundAt != null &&
-            existingSession.workspaceId !== input.workspaceId
-          )
+          const bound = existingSession.workspaceBoundAt != null;
+          if (bound && existingSession.workspaceId !== input.workspaceId)
             fail('workspace-bound', '会话工作区已永久绑定');
-          if (
-            existingSession.workspaceBoundAt != null &&
-            existingSession.permissionMode !== input.permissionMode
-          )
+          if (bound && existingSession.permissionMode !== input.permissionMode)
             fail('permission-conflict', '会话权限已变化，请重新提交');
+          const root = bound
+            ? existingSession.workspaceRoot
+            : input.pinnedProject
+              ? input.workspaceRoot
+              : workspace.root;
+          if (!root || root !== input.workspaceRoot)
+            fail('workspace-conflict', '运行目录与工作区不一致');
+          if (projectFoldersAvailable && workspace.kind === 'project') {
+            if (
+              !bound &&
+              !input.pinnedProject &&
+              input.projectRevision !== undefined &&
+              input.projectRevision !== workspace.revision
+            )
+              fail('project-changed', '项目已变化，请重新选择后发送');
+            const revision = bound
+              ? (existingSession.projectRevision ?? 0)
+              : input.pinnedProject
+                ? input.projectRevision
+                : workspace.revision;
+            if (revision === undefined || revision > workspace.revision!)
+              fail('project-changed', '项目目录绑定已失效');
+            projectRoots = workspaces.projectRoots(workspace.workspaceId, root, revision);
+            if (!bound) {
+              if (!projectRoots.length) fail('workspace-invalid', '已选择的主要文件夹已从项目移除');
+              db.prepare('UPDATE sessions SET project_revision=? WHERE session_id=?').run(
+                revision,
+                input.sessionId,
+              );
+            }
+          }
           db.prepare(
             'UPDATE sessions SET workspace_id=?,workspace_root=?,workspace_bound_at=coalesce(workspace_bound_at,?),permission_mode=? WHERE session_id=?',
-          ).run(
-            workspace.workspaceId,
-            workspace.root,
-            now,
-            input.permissionMode ?? 'auto',
-            input.sessionId,
-          );
+          ).run(workspace.workspaceId, root, now, input.permissionMode ?? 'auto', input.sessionId);
         }
         // 提交值固化进会话；未传档位（如通知续跑）不改写已有活值。
         if (reasoningAvailable && input.reasoningLevel !== undefined)
@@ -1140,6 +1191,11 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
         if (workspaceAvailable)
           db.prepare('UPDATE runs SET workspace_root = ? WHERE run_id = ?').run(
             input.workspaceRoot ?? null,
+            input.runId,
+          );
+        if (projectRoots)
+          db.prepare('UPDATE runs SET project_roots=? WHERE run_id=?').run(
+            JSON.stringify(projectRoots),
             input.runId,
           );
         if (projectsAvailable)

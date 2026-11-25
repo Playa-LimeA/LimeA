@@ -18,6 +18,14 @@ const histories = {
 };
 const rows = (db: DatabaseSync, table: string) =>
   db.prepare(`SELECT * FROM ${table} ORDER BY 1`).all();
+function snapshotRows(db: DatabaseSync, table: string) {
+  const values = rows(db, table);
+  const added =
+    table === 'sessions' ? 'project_revision' : table === 'runs' ? 'project_roots' : null;
+  if (!added) return values;
+  // These historical fixtures have no project binding; the new columns must remain NULL.
+  return values.map((row) => ({ [added]: null, ...row }));
+}
 const snapshot = (db: DatabaseSync) =>
   Object.fromEntries(
     [
@@ -33,7 +41,7 @@ const snapshot = (db: DatabaseSync) =>
       .filter((table) =>
         db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name=?").get(table),
       )
-      .map((table) => [table, rows(db, table)]),
+      .map((table) => [table, snapshotRows(db, table)]),
   );
 const seed = async (db: DatabaseSync, history: typeof migrations) => {
   await migrateDatabase(
@@ -96,7 +104,7 @@ for (const [name, history] of Object.entries(histories)) {
       );
       assert.equal(backups, history.length ? 1 : 0);
       for (const [table, values] of Object.entries(before))
-        assert.deepEqual(rows(db, table), values);
+        assert.deepEqual(snapshotRows(db, table), values);
       const after = rows(db, '_limea_migrations');
       assert.deepEqual(
         after.filter((row) => ledger.some((old) => old['id'] === row['id'])),

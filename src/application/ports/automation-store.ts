@@ -6,7 +6,7 @@ import type {
   AutomationRunPage,
   AutomationScheduleRule,
 } from '../../shared/contracts/automations.ts';
-import type { PermissionMode } from '../../shared/contracts/workspaces.ts';
+import type { PermissionMode, ProjectBinding } from '../../shared/contracts/workspaces.ts';
 
 /** 新任务落库入参；schedule/nextRunAt 由服务层归一化后传入。 */
 export interface AutomationInsert {
@@ -18,6 +18,7 @@ export interface AutomationInsert {
   cronExpr: string;
   scheduleRule?: AutomationScheduleRule;
   workspaceId: string | null;
+  projectBinding?: ProjectBinding;
   permissionMode: PermissionMode;
   origin: 'page' | 'chat';
   recurring: boolean;

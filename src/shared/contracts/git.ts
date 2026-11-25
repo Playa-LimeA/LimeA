@@ -45,6 +45,7 @@ export interface GitStatusSummary {
 
 export interface GitCommitInput {
   workspaceRoot: string;
+  sessionId?: string;
   /** 提交信息。渲染侧负责在留空时生成一条，主进程只接受非空值。 */
   message: string;
   /**
@@ -72,6 +73,7 @@ export interface GitCommitInput {
 
 export interface GitPushInput {
   workspaceRoot: string;
+  sessionId?: string;
 }
 
 /** 应用自己产生的失败原因，渲染侧据此本地化；git 原生报错走 detail。 */
@@ -105,6 +107,7 @@ export interface GitBranchList {
 
 export interface GitSwitchBranchInput {
   workspaceRoot: string;
+  sessionId?: string;
   branch: string;
   /** true 表示新建并检出。 */
   create: boolean;
@@ -131,10 +134,10 @@ export interface GitGraph {
 
 export interface GitApi {
   /** 读取指定工作区的 git 快照；路径不存在或无权限时按“非仓库”返回，不抛错。 */
-  getGitStatus(workspaceRoot: string): Promise<GitStatusSummary>;
+  getGitStatus(workspaceRoot: string, sessionId?: string): Promise<GitStatusSummary>;
   commitChanges(input: GitCommitInput): Promise<GitActionResult>;
   pushChanges(input: GitPushInput): Promise<GitActionResult>;
-  getGraph(workspaceRoot: string): Promise<GitGraph>;
-  listBranches(workspaceRoot: string): Promise<GitBranchList>;
+  getGraph(workspaceRoot: string, sessionId?: string): Promise<GitGraph>;
+  listBranches(workspaceRoot: string, sessionId?: string): Promise<GitBranchList>;
   switchBranch(input: GitSwitchBranchInput): Promise<GitActionResult>;
 }

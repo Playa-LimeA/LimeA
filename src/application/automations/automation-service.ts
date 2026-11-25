@@ -65,6 +65,7 @@ export function createAutomationService(options: {
     input: StartChatRunInput,
     connection: ChatModelConnection,
     profile?: UserProfile,
+    projectBinding?: import('../../shared/contracts/workspaces.ts').ProjectBinding,
   ) => Promise<StartChatRunResult>;
   resolveModelConnection: () => Promise<AutomationModelContext | null>;
   now?: () => number;
@@ -113,6 +114,7 @@ export function createAutomationService(options: {
         },
         context.connection,
         context.userProfile,
+        claim.automation.projectBinding,
       );
     } catch (error) {
       const status = await options.store.markAutomationDispatchFailed({
@@ -294,6 +296,7 @@ export function createAutomationService(options: {
       input: AutomationCreateInput,
       ownerCharacterId?: string,
       teamExecutionId?: string,
+      projectBinding?: import('../../shared/contracts/workspaces.ts').ProjectBinding,
     ): Promise<Automation> {
       let parsed: AutomationCreateInput;
       try {
@@ -315,6 +318,7 @@ export function createAutomationService(options: {
           cronExpr: schedule.cronExpr,
           ...(schedule.scheduleRule ? { scheduleRule: schedule.scheduleRule } : {}),
           workspaceId: parsed.workspaceId ?? null,
+          ...(projectBinding ? { projectBinding } : {}),
           permissionMode: parsed.permissionMode ?? 'auto',
           origin: parsed.origin ?? 'page',
           recurring: schedule.recurring,

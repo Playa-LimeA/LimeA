@@ -1,13 +1,17 @@
 import assert from 'node:assert/strict';
 import { createWorkspacePaths } from '../../infrastructure/filesystem/workspace-paths.ts';
 import test from 'node:test';
-import { mkdtemp, mkdir, writeFile, rm, readFile, cp } from 'node:fs/promises';
+import { mkdtemp, mkdir, writeFile, rm, readFile, cp, symlink } from 'node:fs/promises';
 import { readUIMessageStream } from 'ai';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { openDatabase } from '../../infrastructure/database/open-database.ts';
-import { canonicalWorkspace } from '../../infrastructure/filesystem/workspace-path.ts';
+import {
+  canonicalWorkspace,
+  resolveWorkspaceFile,
+  resolveWorkspaceTarget,
+} from '../../infrastructure/filesystem/workspace-path.ts';
 import { createWorkspaceService } from './workspaces.ts';
 import { createSandboxSetup } from './sandbox-setup.ts';
 import { createToolPermissions } from '../conversations/tool-permissions.ts';
@@ -215,6 +219,136 @@ test('选择目录不创建会话，真实目录去重，最近列表有界且�
     await service.remove(selected.workspaceId);
     assert.equal(await readFile(join(root, 'inside.txt'), 'utf8'), 'inside');
     assert.ok(raw.getWorkspace(selected.workspaceId));
+  }));
+
+test('项目目录版本固定旧会话，移除后重新加入也不会恢复旧权限', async () =>
+  fixture(async ({ store, raw, directory, root, close, reopen }) => {
+    const service = createWorkspaceService(store, join(directory, 'data'), canonicalWorkspace);
+    const secondary = await mkdir(join(directory, 'backend')).then(() =>
+      canonicalWorkspace(join(directory, 'backend')),
+    );
+    const added = await mkdir(join(directory, 'docs')).then(() =>
+      canonicalWorkspace(join(directory, 'docs')),
+    );
+    const workspace = await service.saveProject(
+      { name: '应用', primary: root, folders: [root, secondary] },
+      'work',
+    );
+    const accepted = raw.beginRun({
+      ...input('first', workspace),
+      projectRevision: workspace.revision,
+    });
+    assert.deepEqual(accepted.projectRoots, [root, secondary]);
+    await assert.rejects(
+      service.saveProject(
+        {
+          projectId: workspace.workspaceId,
+          revision: workspace.revision,
+          name: '应用',
+          primary: root,
+          folders: [root],
+        },
+        'work',
+      ),
+      /尚未确认结束/,
+    );
+    finish(raw, accepted.runId);
+    const edit = (current, primary: string, folders: string[]) =>
+      service.saveProject(
+        {
+          projectId: current.workspaceId,
+          revision: current.revision,
+          name: '应用',
+          primary,
+          folders,
+        },
+        'work',
+      );
+    const changed = await edit(workspace, secondary, [root, secondary, added]);
+    const stale = {
+      ...input('stale', workspace, 'auto', 'stale-draft'),
+      projectRevision: workspace.revision,
+    };
+    assert.throws(() => raw.beginRun(stale), /运行目录与工作区不一致|项目已变化/);
+    assert.equal(raw.getSession('stale-draft'), null);
+    assert.equal(
+      raw.beginRun({ ...input('first', workspace), projectRevision: workspace.revision }).runId,
+      'first',
+    );
+    assert.equal(
+      raw.beginRun({
+        ...input('first', workspace),
+        workspaceRoot: changed.root,
+        projectRevision: changed.revision,
+      }).runId,
+      'first',
+      '并发首发即使查到新的主目录也返回原回执',
+    );
+    assert.throws(
+      () =>
+        raw.beginRun({
+          ...input('first', workspace),
+          workspaceRoot: changed.root,
+          projectRevision: changed.revision,
+          selectedProjectRevision: changed.revision,
+        }),
+      /重复请求/,
+    );
+    const oldRun = raw.beginRun(input('old-after-edit', workspace));
+    assert.deepEqual(oldRun.projectRoots, [root, secondary]);
+    finish(raw, oldRun.runId);
+    const newRun = raw.beginRun(input('new', changed, 'auto', 'new-session'));
+    assert.deepEqual(newRun.projectRoots, [secondary, root, added]);
+    finish(raw, newRun.runId);
+    const removed = await edit(changed, root, [root, added]);
+    await edit(removed, root, [root, added, secondary]);
+    const afterReAdd = raw.beginRun(input('no-regrant', workspace));
+    assert.deepEqual(afterReAdd.projectRoots, [root]);
+    finish(raw, afterReAdd.runId);
+    assert.equal(raw.getBoundWorkspace('new-session'), null);
+    close();
+    const restored = await reopen();
+    assert.deepEqual(restored.store.getRun('first')?.projectRoots, [root, secondary]);
+    assert.equal(restored.store.getSession('session')?.workspaceRoot, root);
+    assert.deepEqual(restored.store.getRun('no-regrant')?.projectRoots, [root]);
+  }));
+
+test('附加目录内文件可以读写，目录外与链接越界仍受限制', async () =>
+  fixture(async ({ directory, root }) => {
+    const extraPath = join(directory, 'secondary');
+    await mkdir(extraPath);
+    const extra = await canonicalWorkspace(extraPath);
+    const outsidePath = join(directory, 'outside-folder');
+    await mkdir(outsidePath);
+    await writeFile(join(extra, 'doc.txt'), 'member');
+    await writeFile(join(outsidePath, 'doc.txt'), 'outside');
+    await symlink(
+      outsidePath,
+      join(extra, 'redirect'),
+      process.platform === 'win32' ? 'junction' : 'dir',
+    );
+    const access = { projectRoots: [root, extra] };
+    assert.equal(await resolveWorkspaceFile(root, 'inside.txt', access), join(root, 'inside.txt'));
+    assert.equal(
+      await resolveWorkspaceFile(root, join(extra, 'doc.txt'), access),
+      join(extra, 'doc.txt'),
+    );
+    assert.deepEqual(await resolveWorkspaceTarget(root, join(extra, 'new.txt'), access), {
+      exists: false,
+      path: join(extra, 'new.txt'),
+    });
+    await assert.rejects(
+      resolveWorkspaceFile(root, join(outsidePath, 'doc.txt'), access),
+      /read-path-denied/,
+    );
+    await assert.rejects(
+      resolveWorkspaceFile(root, join(extra, 'redirect', 'doc.txt'), access),
+      /read-path-denied/,
+    );
+    await assert.rejects(
+      resolveWorkspaceTarget(root, join(extra, 'redirect', 'new.txt'), access),
+      /file-write-path-denied/,
+    );
   }));
 
 test('首条消息、会话和永久绑定原子提交，失败不会留下提前创建的会话', async () =>

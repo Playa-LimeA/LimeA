@@ -36,6 +36,7 @@ export async function resolveSearchTarget(
     if (scope.signal.aborted) throw new FileSearchError('search-cancelled');
     const requested = resolve(scope.workspaceRoot, input);
     const path = await resolveWorkspaceFile(scope.workspaceRoot, requested, {
+      ...(scope.projectRoots ? { projectRoots: scope.projectRoots } : {}),
       ...(scope.fullAccess ? { fullAccess: true } : {}),
       ...(scope.approvedSearchPath ? { allowedFiles: [scope.approvedSearchPath] } : {}),
     });

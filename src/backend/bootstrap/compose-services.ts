@@ -198,8 +198,11 @@ export function composeServices(options: {
   let terminalShells: ReturnType<typeof discoverShells> | undefined;
   const userTerminals = createUserTerminalService({
     store: database.store,
-    workspace: async (sessionId) =>
-      (await database.store.getSession(sessionId))?.workspaceRoot ?? null,
+    async workspace(sessionId) {
+      const session = await database.store.getSession(sessionId);
+      if (session?.projectRevision == null) return session?.workspaceRoot ?? null;
+      return (await database.store.getBoundWorkspace(sessionId))?.root ?? null;
+    },
     shells: async () => {
       terminalShells ??= discoverShells().catch((error) => {
         terminalShells = undefined;
@@ -312,7 +315,14 @@ export function composeServices(options: {
   const files = createFileBrowserService({
     system: fileSystem,
     epoch: options.backendEpoch,
-    resolveWorkspace: (id) => workspaces.resolve(id),
+    async resolveWorkspace(id, sessionId) {
+      if (!sessionId) return workspaces.resolve(id);
+      const session = await database.store.getSession(sessionId);
+      if (!session || session.workspaceBoundAt == null) return workspaces.resolve(id);
+      const binding = await database.store.getBoundWorkspace(sessionId);
+      if (!binding || binding.workspaceId !== id) throw new FileReadError('workspace-invalid');
+      return binding;
+    },
     emit: options.onFileEvent,
   });
   const sandbox = createSandboxSetup(
@@ -546,8 +556,11 @@ export function composeServices(options: {
   const automations = createAutomationService({
     store: database.store,
     wakeTeam: (id) => sessionInputsRef.current!.wake(teamDirectSessionId(id)),
-    startRun: (input, connection, profile) =>
-      chat.startRun(input, connection, profile, { origin: 'automation' }),
+    startRun: (input, connection, profile, projectBinding) =>
+      chat.startRun(input, connection, profile, {
+        origin: 'automation',
+        ...(projectBinding ? { projectBinding } : {}),
+      }),
     resolveModelConnection: options.resolveModelConnection ?? (async () => null),
     onError: (error) => console.error('[LimeA] 定时任务调度失败', error),
   });
@@ -560,6 +573,14 @@ export function composeServices(options: {
         ? {
             workspaceId: session.workspaceId ?? null,
             permissionMode: session.permissionMode ?? null,
+            ...(session.workspaceRoot && session.projectRevision != null
+              ? {
+                  projectBinding: {
+                    root: session.workspaceRoot,
+                    revision: session.projectRevision,
+                  },
+                }
+              : {}),
           }
         : null;
     },
@@ -651,8 +672,11 @@ export function composeServices(options: {
   const teamWork = createTeamWorkService({
     store: database.store,
     resolveModel: options.resolveModelConnection ?? (async () => null),
-    startWork: (taskId, input, model) =>
-      chat.startRun(input, model.connection, model.userProfile, { teamWorkTaskId: taskId }),
+    startWork: (taskId, input, model, projectBinding) =>
+      chat.startRun(input, model.connection, model.userProfile, {
+        teamWorkTaskId: taskId,
+        ...(projectBinding ? { projectBinding } : {}),
+      }),
     changed: inputsChanged,
     wake: (sessionId) => void sessionInputsRef.current?.wake(sessionId),
   });
@@ -988,7 +1012,12 @@ export function composeServices(options: {
                 task.preset.tools.includes('WebSearch') && Boolean(selected.nativeWebSearch),
             },
             profile,
-            { agentTask: task },
+            {
+              agentTask: task,
+              ...(root.workspaceRoot && root.projectRevision != null
+                ? { projectBinding: { root: root.workspaceRoot, revision: root.projectRevision } }
+                : {}),
+            },
           );
           return result.run;
         },

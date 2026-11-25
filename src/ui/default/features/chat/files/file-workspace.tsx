@@ -71,6 +71,7 @@ export function FileWorkspace({
   const treeId = useId(),
     searchId = useId();
   const workspaceId = workspace?.workspaceId ?? null;
+  const workspaceRoot = workspace?.root ?? null;
   const snapshotPath =
     snapshot?.snapshot.workspaceId === workspaceId ? snapshot?.snapshot.relativePath : undefined;
   useEffect(() => {
@@ -94,9 +95,9 @@ export function FileWorkspace({
     }
   }, [active, snapshotPath, state.status, controller]);
   useEffect(() => {
-    controller.setActive(active, workspaceId);
+    controller.setActive(active, workspaceId, draftSessionId, workspaceRoot);
     return controller.dispose;
-  }, [controller, active, workspaceId]);
+  }, [controller, active, workspaceId, draftSessionId, workspaceRoot]);
   useEffect(() => {
     if (
       !active ||

@@ -25,6 +25,7 @@ function fixture() {
   let failSpawn = false;
   let failClose = false;
   let failWrite = false;
+  let revoked = false;
   const writes: string[] = [];
   const failures: Error[] = [];
   const service = createUserTerminalService({
@@ -33,7 +34,7 @@ function fixture() {
       saveUserTerminal: async (record) => repo.saveUserTerminal(structuredClone(record)),
       recoverUserTerminals: async () => repo.recoverUserTerminals(),
     },
-    workspace: async (id) => (['one', 'two'].includes(id) ? tmpdir() : null),
+    workspace: async (id) => (!revoked && ['one', 'two'].includes(id) ? tmpdir() : null),
     shells: async () => [shell],
     onFailure: (error) => failures.push(error),
     spawn: () => {
@@ -75,6 +76,9 @@ function fixture() {
     writes,
     failures,
     count: () => count,
+    revokeWorkspace: () => {
+      revoked = true;
+    },
     failSpawn: () => {
       failSpawn = true;
     },
@@ -92,6 +96,32 @@ const create = {
   terminalId: 'terminal',
   shellId: 'cmd',
 } as const;
+test('workspace removal blocks terminal input and retains the stop action', async () => {
+  const f = fixture();
+  await f.service.initialize();
+  try {
+    await f.service.request(create);
+    f.revokeWorkspace();
+    assert.equal(
+      (await f.service.request({ action: 'list', sessionId: 'one' })).terminals?.length,
+      1,
+    );
+    await assert.rejects(
+      f.service.request({
+        action: 'write',
+        sessionId: 'one',
+        terminalId: 'terminal',
+        data: 'ignored',
+      }),
+      /workspace is unavailable/,
+    );
+    await f.service.request({ action: 'close', sessionId: 'one', terminalId: 'terminal' });
+    assert.deepEqual((await f.service.request({ action: 'list', sessionId: 'one' })).terminals, []);
+  } finally {
+    await f.service.dispose();
+    f.db.close();
+  }
+});
 test('durable intent, no duplicate spawn, session ownership and uncertain input', async () => {
   const f = fixture();
   await f.service.initialize();

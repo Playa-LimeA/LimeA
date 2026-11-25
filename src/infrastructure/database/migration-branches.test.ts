@@ -155,8 +155,16 @@ function snapshot57(db: DatabaseSync) {
     search: rows('web_search_settings'),
     plugins: has('plugin_settings') ? rows('plugin_settings') : null,
     facts: {
-      sessions: rows('sessions'),
-      runs: rows('runs'),
+      sessions: rows('sessions').map(
+        ({ project_revision: projectRevision = null, ...session }) => ({
+          ...session,
+          project_revision: projectRevision,
+        }),
+      ),
+      runs: rows('runs').map(({ project_roots: projectRoots = null, ...run }) => ({
+        ...run,
+        project_roots: projectRoots,
+      })),
       messages: rows('messages'),
       // 新列在旧插件分支仅能补 NULL；其余已有列原样保留。
       parts: rows('message_parts').map(({ attempt_id: attemptId = null, ...part }) => ({

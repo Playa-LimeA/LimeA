@@ -46,8 +46,9 @@ export function AutomationDetail({
   const [historyVersion, setHistoryVersion] = useState(0);
   const { company } = useTeamCompany();
   const [workspace, setWorkspace] = useState<string | null>(null);
+  const executionRoot = automation.projectBinding?.root;
   useEffect(() => {
-    if (!active || !automation.workspaceId) return;
+    if (!active || !automation.workspaceId || executionRoot) return;
     let current = true;
     void services
       .getWorkspaces('work')
@@ -63,7 +64,7 @@ export function AutomationDetail({
     return () => {
       current = false;
     };
-  }, [services, active, automation.workspaceId]);
+  }, [services, active, automation.workspaceId, executionRoot]);
   async function openRun(sessionId: string) {
     const owner = automation.ownerCharacterId;
     if (!owner) return onOpenSession(sessionId);
@@ -248,7 +249,7 @@ export function AutomationDetail({
                 <dt>{t('chat.automations.form.workspace')}</dt>
                 <dd>
                   {automation.workspaceId
-                    ? (workspace ?? t('chat.automations.workspaceUnavailable'))
+                    ? (executionRoot ?? workspace ?? t('chat.automations.workspaceUnavailable'))
                     : t('chat.automations.workspace.default')}
                 </dd>
               </div>

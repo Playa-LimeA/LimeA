@@ -56,14 +56,15 @@ export function createFileAuthorization(
   resolveImagePath?: (referenceId: string, sessionId: string) => Promise<string>,
 ) {
   const grants = new Map<string, Set<string>>();
-  async function writeTarget(run: FileRun, root: string, input: string) {
+  async function writeTarget(run: FileRun, base: ToolScope, input: string) {
+    const root = base.workspaceRoot;
     if (run.permissionMode === 'full')
       return {
         path: (await paths.resolveTarget(root, input, { fullAccess: true })).path,
         automatic: true,
       };
     try {
-      const { path } = await paths.resolveTarget(root, input);
+      const { path } = await paths.resolveTarget(root, input, base);
       return { path, automatic: run.permissionMode !== 'request' };
     } catch (error) {
       if (!(error instanceof FileReadError) || error.code !== 'file-write-path-denied') throw error;
@@ -80,14 +81,15 @@ export function createFileAuthorization(
       );
     return { path, automatic };
   }
-  async function readTarget(run: FileRun, root: string, input: string) {
+  async function readTarget(run: FileRun, base: ToolScope, input: string) {
+    const root = base.workspaceRoot;
     if (run.permissionMode === 'full')
       return {
         path: await paths.resolveFile(root, input, { fullAccess: true }),
         automatic: true,
       };
     try {
-      return { path: await paths.resolveFile(root, input), automatic: true };
+      return { path: await paths.resolveFile(root, input, base), automatic: true };
     } catch (error) {
       if (!(error instanceof FileReadError) || error.code !== 'read-path-denied') throw error;
     }
@@ -117,8 +119,8 @@ export function createFileAuthorization(
       if (!filePath) throw new FileReadError('read-invalid-input');
       const isMutation = name === 'Edit' || name === 'Write';
       const { path, automatic } = isMutation
-        ? await writeTarget(run, base.workspaceRoot, filePath)
-        : await readTarget(run, base.workspaceRoot, filePath);
+        ? await writeTarget(run, base, filePath)
+        : await readTarget(run, base, filePath);
       const latestReadSnapshot = isMutation
         ? await confirmToolWrite(() =>
             store.getLatestReadSnapshot({ sessionId: run.sessionId, filePath: path }),
