@@ -51,6 +51,7 @@ interface ChatComposerProps {
   onRemoveInputContext?: () => void;
   showWorkspaceSelector?: boolean;
   characterControl?: ReactNode;
+  notice?: ReactNode;
   contextUsage?: ReactNode;
   modelSettings: ModelSettingsView;
   workspaceBound: boolean;
@@ -159,6 +160,7 @@ export function ChatComposer({
   onInputContextChange,
   onRemoveInputContext,
   characterControl,
+  notice,
   contextUsage,
   modelSettings,
   showWorkspaceSelector = true,
@@ -334,6 +336,7 @@ export function ChatComposer({
       <ConfigProvider theme={composerTheme}>
         <div className="cy-composer-stack">
           {characterControl}
+          {notice}
           <div
             className={`cy-composer-shell${dropping ? ' composer-drop-active' : ''}`}
             onDragOver={(event) => {

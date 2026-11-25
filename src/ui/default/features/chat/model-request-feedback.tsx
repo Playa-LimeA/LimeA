@@ -1,15 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Dialog } from 'radix-ui';
-import { Check, CircleAlert, Copy, LoaderCircle, X } from 'lucide-react';
+import { Check, Copy, LoaderCircle, X } from 'lucide-react';
 import type { ChatApi } from '../../../../shared/contracts/chat';
 import type {
   ModelAttempt,
   ModelAttemptSummary,
   ModelRetryState,
 } from '../../../../shared/contracts/model-attempts';
-import { Item, ItemActions, ItemContent, ItemMedia, ItemTitle } from '../../components/ui/item';
 import { Button } from '../../components/ui/button';
+import { ChatNotice } from './chat-notice';
 
 export type RequestDetailsIdentity = { sessionId: string; runId: string };
 type RequestServices = Pick<ChatApi, 'listModelAttempts' | 'getModelAttempt'>;
@@ -135,56 +135,48 @@ export function ModelRequestNotice({
     }
   };
   return (
-    <Item
-      variant="outline"
-      size="sm"
-      className="chat-request-notice model-request-notice"
+    <ChatNotice
+      className="model-request-notice"
       role={active ? 'status' : 'alert'}
       data-state={state.state}
-    >
-      <ItemMedia>
-        {active ? (
+      icon={
+        active ? (
           <LoaderCircle className="model-request-spinner size-icon-sm" aria-hidden="true" />
-        ) : (
-          <CircleAlert className="size-icon-sm" aria-hidden="true" />
-        )}
-      </ItemMedia>
-      <ItemContent>
-        <ItemTitle>
+        ) : undefined
+      }
+      title={
+        <>
           {modelRequestLabel(state, t)}
           {state.stopReason === 'exhausted' && (
             <span className="chat-request-notice-detail">
               {t('chat.modelRequest.retried', { count: state.attempt - 1 })}
             </span>
           )}
-        </ItemTitle>
-      </ItemContent>
-      <ItemActions>
-        <Button size="xs" variant="ghost" onClick={() => onOpen({ sessionId, runId: state.runId })}>
-          {t('chat.modelRequest.details')}
-        </Button>
-        <Button size="xs" variant="ghost" disabled={copying} onClick={() => void copy()}>
-          {diagnostic.copied ? <Check /> : <Copy />}
-          {t(
-            diagnostic.copied
-              ? 'chat.modelRequest.copied'
-              : diagnostic.failed
-                ? 'chat.modelRequest.copyFailed'
-                : 'chat.modelRequest.copy',
-          )}
-        </Button>
-        {!active && (
+        </>
+      }
+      actions={
+        <>
           <Button
-            size="icon-xs"
+            size="xs"
             variant="ghost"
-            aria-label={t('chat.dismissError')}
-            onClick={() => setDismissed(state.runId)}
+            onClick={() => onOpen({ sessionId, runId: state.runId })}
           >
-            <X />
+            {t('chat.modelRequest.details')}
           </Button>
-        )}
-      </ItemActions>
-    </Item>
+          <Button size="xs" variant="ghost" disabled={copying} onClick={() => void copy()}>
+            {diagnostic.copied ? <Check /> : <Copy />}
+            {t(
+              diagnostic.copied
+                ? 'chat.modelRequest.copied'
+                : diagnostic.failed
+                  ? 'chat.modelRequest.copyFailed'
+                  : 'chat.modelRequest.copy',
+            )}
+          </Button>
+        </>
+      }
+      onDismiss={active ? undefined : () => setDismissed(state.runId)}
+    />
   );
 }
 

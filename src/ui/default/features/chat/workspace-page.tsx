@@ -103,6 +103,7 @@ import { useSessionInputs, withSteers } from './use-session-inputs';
 import { trimInputContext } from '../../../../shared/contracts/message-input-context';
 import { ToolQuestionPrompt } from './tool-question';
 import { ToolApprovalPrompt } from './tool-approval';
+import { ChatErrorNotice } from './chat-notice';
 import { UserProfileDialog } from './user-profile-dialog';
 import {
   ModelRequestNotice,
@@ -977,14 +978,6 @@ function WorkspaceContent({
             fileChangeServices={services}
             onOpenChanges={openChanges}
             onOpenFileReference={chat.activeSession?.workspaceId ? openFileReference : undefined}
-            error={
-              latestRequest &&
-              ['api-error', 'request-failed', 'invalid-response', 'model-timeout'].includes(
-                chat.error ?? '',
-              )
-                ? null
-                : chat.error
-            }
             onOpenRequestDetails={openRequestDetails}
             hasOlder={Boolean(chat.olderCursor)}
             isLoading={chat.activeSessionId !== null && chat.isLoadingMessages}
@@ -995,7 +988,6 @@ function WorkspaceContent({
             reasoningPreferences={chat.reasoningPreferences}
             userAvatarUrl={avatarUrl}
             assistantAvatarUrl={assistantAvatarUrl}
-            onClearError={chat.clearError}
             onLoadOlder={() => {
               void chat.loadOlderMessages();
             }}
@@ -1051,6 +1043,11 @@ function WorkspaceContent({
     if (!chat.activeSessionId || !(await sessionInputs.act({ action: 'stop' })))
       await chat.stopRun();
   };
+  const composerError =
+    latestRequest &&
+    ['api-error', 'request-failed', 'invalid-response', 'model-timeout'].includes(chat.error ?? '')
+      ? null
+      : chat.error;
   const composer = (
     <>
       <ModelRequestNotice
@@ -1083,6 +1080,7 @@ function WorkspaceContent({
         }
       />
       <ChatComposer
+        notice={<ChatErrorNotice error={composerError} onDismiss={chat.clearError} />}
         skillsServices={services}
         skillsAllowed={modeConfig.tools.includes('Skill')}
         pluginMode={

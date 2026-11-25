@@ -16,7 +16,7 @@ declare const window: Window & { limea: DesktopApi };
 test(
   '输入框组字不误发，运行中入队和引导，编辑队首阻止派发，停止保留草稿并显式继续',
   { timeout: 120000 },
-  async () => {
+  async (t) => {
     const directory = await mkdtemp(join(tmpdir(), 'limea-message-queue-'));
     const root = join(directory, 'workspace');
     await mkdir(root);
@@ -126,11 +126,42 @@ test(
       );
       await page.reload();
       await composer.waitFor();
+      const chooseDirectory = async () => {
+        await page.getByRole('button', { name: /^选择目录:/ }).click();
+        await page.getByRole('menuitem', { name: '添加', exact: true }).click();
+      };
+      await t.test('无效目录提示紧贴输入框，可关闭并保留草稿', async () => {
+        await app!.evaluate(
+          ({ dialog }, missing) => {
+            dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [missing] });
+          },
+          join(directory, 'missing'),
+        );
+        await composer.fill('错误出现时保留的草稿');
+        await chooseDirectory();
+        const notice = page
+          .getByRole('alert')
+          .filter({ hasText: '所选工作区不可用，请重新选择目录' });
+        await notice.waitFor();
+        const noticeBox = await notice.boundingBox();
+        const inputBox = await page.locator('.cy-composer-shell:visible').boundingBox();
+        const itemSlot = await notice.getAttribute('data-slot');
+        await notice.getByRole('button', { name: '关闭错误提示', exact: true }).click();
+        await notice.waitFor({ state: 'hidden' });
+        assert.equal(await composer.inputValue(), '错误出现时保留的草稿');
+        assert.equal(itemSlot, 'item');
+        assert.ok(noticeBox && inputBox);
+        const gap = inputBox.y - (noticeBox.y + noticeBox.height);
+        assert.ok(gap >= -1 && gap <= 24, `提示与输入框的间距为 ${gap}px`);
+        await chooseDirectory();
+        await notice.waitFor();
+        await notice.getByRole('button', { name: '关闭错误提示', exact: true }).press('Enter');
+        await notice.waitFor({ state: 'hidden' });
+      });
       await app.evaluate(({ dialog }, root) => {
         dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [root] });
       }, root);
-      await page.getByRole('button', { name: /^选择目录:/ }).click();
-      await page.getByRole('menuitem', { name: '添加', exact: true }).click();
+      await chooseDirectory();
       const permission = page.getByRole('combobox', { name: /^权限:/ });
       await permission.click();
       await page.getByRole('option', { name: /^请求审批/ }).click();

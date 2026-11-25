@@ -2289,16 +2289,6 @@ body[data-sidebar-resizing='true'] * {
     opacity: 0.35;
   }
 }
-.chat-error {
-  max-width: var(--ui-message-width);
-  margin: 0 auto var(--ui-space-2-5);
-  padding: var(--ui-space-2) var(--ui-space-3);
-  border: 1px solid color-mix(in oklch, var(--destructive) 45%, var(--border));
-  border-radius: var(--ui-radius-sm);
-  color: var(--foreground);
-  background: color-mix(in oklch, var(--destructive) 12%, var(--background));
-  font-size: var(--ui-text-base);
-}
 .chat-workspace-button .cy-composer__footer-button-label {
   max-width: 18ch;
   overflow: hidden;
@@ -2771,6 +2761,10 @@ body[data-sidebar-resizing='true'] * {
   width: min(100%, var(--ui-chat-width));
   flex-direction: column;
   margin: 0 auto;
+}
+.cy-composer-stack > .chat-request-notice {
+  width: 100%;
+  margin: 0 0 var(--ui-space-2);
 }
 .cy-composer-shell {
   position: relative;
@@ -3525,23 +3519,6 @@ body[data-sidebar-resizing='true'] * {
 .chat-load-older button:disabled {
   opacity: 0.55;
   cursor: wait;
-}
-.chat-error {
-  display: flex;
-  align-items: center;
-  gap: var(--ui-space-2);
-}
-.chat-error > span {
-  flex: 1;
-}
-.chat-error button {
-  width: 22px;
-  height: 22px;
-  border: 0;
-  background: transparent;
-  color: var(--muted-foreground);
-  font-size: var(--ui-text-lg);
-  cursor: pointer;
 }
 .chat-model-notice {
   display: flex;

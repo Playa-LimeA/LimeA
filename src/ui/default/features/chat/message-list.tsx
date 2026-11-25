@@ -14,7 +14,6 @@ import {
   ArrowDown,
   Bot,
   Check,
-  CircleAlert,
   Copy,
   GitBranch,
   MessageSquareQuote,
@@ -37,6 +36,7 @@ import { SpeechButton } from '../speech/speech-button';
 import { ConversationTurnNavigator } from './conversation-turn-navigator';
 import { modelRequestLabel, type RequestDetailsIdentity } from './model-request-feedback';
 import { ContextCompactionNotice } from './context-compaction-feedback';
+import { ChatErrorNotice } from './chat-notice';
 import { FileChangeTurn } from './file-change-turn';
 import type { FileChangeCardApi, FileChangeCardCache } from './use-file-change-card';
 import type { FileChangeDetailsIdentity } from './file-change-details';
@@ -57,7 +57,7 @@ interface MessageListProps {
   isLoadingOlder: boolean;
   hasOlder: boolean;
   isRunning: boolean;
-  error: string | null;
+  error?: string | null;
   /** 从已完成的助手消息分出新会话；未提供时不显示分支操作。 */
   onBranch?: (messageId: string) => void;
   /** 就已完成的消息在侧边对话中追问；未提供时不显示。 */
@@ -67,53 +67,8 @@ interface MessageListProps {
   /** 用户消息气泡上方的附注，例如侧聊一轮引用的主聊消息。 */
   messageNote?: (message: ChatMessage) => ReactNode;
   onLoadOlder: () => void;
-  onClearError: () => void;
+  onClearError?: () => void;
 }
-
-const chatErrorKeys = {
-  'knowledge-target-unavailable': 'knowledge.taskContext.unavailable',
-  'knowledge-task-unavailable': 'knowledge.taskContext.taskUnavailable',
-  'knowledge-context-unavailable': 'knowledge.taskContext.taskUnavailable',
-  'image-model-unsupported': 'chat.tools.errors.image-model-unsupported',
-  'image-reference-missing': 'chat.tools.errors.image-reference-missing',
-  'image-file-changed': 'chat.tools.errors.image-file-changed',
-  'image-request-limit': 'chat.tools.errors.image-request-limit',
-  'image-dimensions-exceeded': 'chat.tools.errors.image-dimensions-exceeded',
-  'invalid-reasoning-selection': 'chat.errors.invalidReasoning',
-  'reasoning-save-failed': 'chat.errors.reasoningSaveFailed',
-  'permission-save-failed': 'chat.errors.permissionSaveFailed',
-  'workspace-invalid': 'chat.errors.workspaceInvalid',
-  'sidebar-save-failed': 'chat.sidebarSaveFailed',
-  'session-busy': 'chat.errors.sessionBusy',
-  'tool-call-limit': 'chat.errors.toolLimit',
-  'tool-result-unknown': 'chat.tools.errors.tool-result-unknown',
-  'plugin-tool-required': 'chat.errors.pluginToolRequired',
-  'plugin-tool-unavailable': 'chat.errors.pluginToolUnavailable',
-  'tool-unavailable': 'chat.errors.toolUnavailable',
-  'tools-unavailable': 'chat.errors.toolUnavailable',
-  'tool-input-too-large': 'chat.errors.toolInputTooLarge',
-  'model-timeout': 'chat.errors.modelTimeout',
-  'model-request-failed': 'chat.errors.modelRequestFailed',
-  'conversation-storage-failed': 'chat.errors.storageFailed',
-  'context-compaction-failed': 'chat.errors.contextCompactionFailed',
-  'context-compaction-limit': 'chat.errors.contextCompactionLimit',
-  'context-history-too-large': 'chat.errors.contextHistoryTooLarge',
-  'context-no-compressible-history': 'chat.errors.contextNoCompressibleHistory',
-  'context-output-limit-too-large': 'chat.errors.contextOutputLimitTooLarge',
-  'context-archive-context-budget': 'chat.errors.contextArchiveBudget',
-  'context-archive-result-budget': 'chat.errors.contextArchiveBudget',
-  'knowledge-context-budget-exhausted': 'chat.errors.contextArchiveBudget',
-  'knowledge-context-window-exhausted': 'chat.errors.contextArchiveBudget',
-  'context-archive-unavailable': 'chat.errors.contextArchiveUnavailable',
-  'run-state-unconfirmed': 'chat.errors.runUnconfirmed',
-  'model-output-too-large': 'chat.errors.outputTooLarge',
-  'model-output-limit': 'chat.errors.outputLimit',
-  'model-empty-response': 'chat.errors.emptyResponse',
-  'model-output-blocked': 'chat.errors.outputBlocked',
-  'model-output-limit-unknown': 'chat.errors.outputLimitUnknown',
-  'messages-load-failed': 'chat.errors.messagesLoadFailed',
-  'chat-service-unavailable': 'chat.errors.serviceUnavailable',
-} as const;
 
 // 代码块、推理详情等内层滚动区先消费自己的向上滚动，不改变主时间线的跟随意图。
 function consumesUpwardScroll(target: EventTarget | null, viewport: HTMLElement) {
@@ -665,21 +620,7 @@ export function MessageList({
           {t(hasNewContent ? 'chat.newContentBelow' : 'chat.returnToLatest')}
         </Button>
       )}
-      {error && (
-        <div className="chat-error" role="alert">
-          <CircleAlert aria-hidden="true" className="size-icon-sm" />
-          <span>
-            {t(
-              error in chatErrorKeys
-                ? chatErrorKeys[error as keyof typeof chatErrorKeys]
-                : 'chat.requestFailed',
-            )}
-          </span>
-          <button aria-label={t('chat.dismissError')} onClick={onClearError} type="button">
-            ×
-          </button>
-        </div>
-      )}
+      {error && <ChatErrorNotice error={error} onDismiss={onClearError} />}
     </section>
   );
 }
