@@ -216,6 +216,6 @@ Notion 写入限于宿主登记的工具；宿主从操作及参数确定唯一�
 
 ### Gmail 连接
 
-`connectors.gmail` 可声明 `connections: [{ provider: "google", permissionSet: "gmail-modify" }]`。宿主为各注册分别绑定账号与运行，通过 `context.connections.request` 转发受支持的邮箱操作。发送和草稿工具声明 `access: "write"`，使用与审批一致的收件人、主题和纯文本。详见[网关协议](../../docs/plugins/oauth-gateway.md)。
+`connectors.gmail` 可声明 `connections: [{ provider: "google", permissionSet: "gmail-modify" }]`。宿主为各注册分别绑定账号与运行，通过 `context.connections.request` 转发受支持的邮箱操作。发送和草稿工具声明 `access: "write"`，使用与审批一致的收件人、主题和纯文本。`connectors.todoist` 可声明 `connections: [{ provider: "todoist", permissionSet: "todoist-read-write" }]`，通过宿主受限代理访问 Todoist API v1 任务、项目与评论读写。详见[网关协议](../../docs/plugins/oauth-gateway.md)。
 
 工作区面板还可选使用 `insertPrompt({ label, content }): boolean` 向当前草稿追加紧凑提示，不自动发送。标签上限 40 字符、正文上限 6000 字符；失效、隐藏、忙碌或已切换草稿时拒绝。旧宿主无此方法时需提示升级。完整原文始终用于复制、持久化与模型输入，标签点击可查看正文。详见 [工作区插件](../../docs/plugins/workspace-plugins.md)。

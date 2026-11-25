@@ -1,5 +1,6 @@
 import { githubOrigin, canonicalGithubWrite } from './providers/github-operations.ts';
 import { canonicalGmailWrite, gmailWireBody, gmailOrigin } from './providers/gmail-operations.ts';
+import { canonicalTodoistWrite, todoistOrigin } from './providers/todoist-operations.ts';
 import { ConnectionError, type Registration } from '../../shared/contracts/connections.ts';
 import { canonicalNotionWrite } from './providers/notion-write.ts';
 export { canonicalNotionWrite } from './providers/notion-write.ts';
@@ -9,14 +10,24 @@ export function createCredentialWriter(
   registration: Registration = 'notion',
 ) {
   return async (
-    input: ReturnType<typeof canonicalNotionWrite> | ReturnType<typeof canonicalGithubWrite>,
+    input:
+      | ReturnType<typeof canonicalNotionWrite>
+      | ReturnType<typeof canonicalGithubWrite>
+      | ReturnType<typeof canonicalTodoistWrite>,
     token: string,
     signal: AbortSignal,
   ) => {
     const google = registration === 'google';
     const github = registration === 'github';
+    const todoist = registration === 'todoist';
     if (github)
       canonicalGithubWrite({
+        method: input.method,
+        path: input.path,
+        ...(input.body === undefined ? {} : { body: input.body }),
+      });
+    if (todoist)
+      canonicalTodoistWrite({
         method: input.method,
         path: input.path,
         ...(input.body === undefined ? {} : { body: input.body }),
@@ -27,17 +38,23 @@ export function createCredentialWriter(
         )
       : input.bodyText;
     const response = await fetcher(
-      (github ? githubOrigin : google ? gmailOrigin : 'https://api.notion.com') + input.path,
+      (github
+        ? githubOrigin
+        : google
+          ? gmailOrigin
+          : todoist
+            ? todoistOrigin
+            : 'https://api.notion.com') + input.path,
       {
         method: input.method,
         headers: {
           Authorization: `Bearer ${token}`,
           ...(github
             ? { Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2026-03-10' }
-            : google
+            : google || todoist
               ? {}
               : { 'Notion-Version': '2026-03-11' }),
-          'Content-Type': 'application/json',
+          ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
         },
         ...(body === undefined ? {} : { body }),
         redirect: 'error',

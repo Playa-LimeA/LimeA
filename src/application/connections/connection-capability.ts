@@ -16,6 +16,11 @@ import {
   checkGithubRead,
   githubOrigin,
 } from './providers/github-operations.ts';
+import {
+  canonicalTodoistWrite,
+  checkTodoistRead,
+  todoistOrigin,
+} from './providers/todoist-operations.ts';
 import { checkCredentialRequest } from './credential-request.ts';
 import { canonicalNotionWrite } from './providers/notion-write.ts';
 
@@ -27,7 +32,10 @@ export interface ConnectionScope {
 }
 
 export type ConnectionWriter = (
-  input: ReturnType<typeof canonicalNotionWrite> | ReturnType<typeof canonicalGithubWrite>,
+  input:
+    | ReturnType<typeof canonicalNotionWrite>
+    | ReturnType<typeof canonicalGithubWrite>
+    | ReturnType<typeof canonicalTodoistWrite>,
   token: string,
   signal: AbortSignal,
 ) => Promise<ConnectionHttpResponse>;
@@ -61,22 +69,36 @@ export function createConnectionCapability(options: {
   const { registration, scope } = options;
   const google = registration === 'google';
   const github = registration === 'github';
+  const todoist = registration === 'todoist';
   let calls = 0;
   async function write(input: ConnectionHttpRequest, url: URL): Promise<ConnectionHttpResponse> {
     if (
       !options.write ||
       options.permissionSet !==
-        (github ? 'github-repository' : google ? 'gmail-modify' : 'notion-read-write') ||
-      url.origin !== (github ? githubOrigin : google ? gmailOrigin : 'https://api.notion.com') ||
+        (github
+          ? 'github-repository'
+          : google
+            ? 'gmail-modify'
+            : todoist
+              ? 'todoist-read-write'
+              : 'notion-read-write') ||
+      url.origin !==
+        (github
+          ? githubOrigin
+          : google
+            ? gmailOrigin
+            : todoist
+              ? todoistOrigin
+              : 'https://api.notion.com') ||
       url.username ||
       url.password ||
       url.hash ||
       url.search ||
       Object.keys(input.headers ?? {}).some(
         (key) =>
-          !(google || github ? ['content-type'] : ['content-type', 'notion-version']).includes(
-            key.toLowerCase(),
-          ),
+          !(
+            google || github || todoist ? ['content-type'] : ['content-type', 'notion-version']
+          ).includes(key.toLowerCase()),
       )
     )
       throw new ConnectionError('connection-write-denied');
@@ -87,7 +109,13 @@ export function createConnectionCapability(options: {
       throw new ConnectionError('connection-invalid-write');
     }
     const operation = (
-      github ? canonicalGithubWrite : google ? canonicalGmailWrite : canonicalNotionWrite
+      github
+        ? canonicalGithubWrite
+        : google
+          ? canonicalGmailWrite
+          : todoist
+            ? canonicalTodoistWrite
+            : canonicalNotionWrite
     )({
       method: input.method,
       path: url.pathname,
@@ -96,7 +124,7 @@ export function createConnectionCapability(options: {
     if (++calls > 16) throw new ConnectionError('connection-read-budget');
     let c = await options.assertScope();
     if (
-      (google || github) &&
+      (google || github || todoist) &&
       c.expiryKnowledge === 'known' &&
       c.expiresAt !== null &&
       c.expiresAt <= options.now() + 60_000
@@ -182,7 +210,7 @@ export function createConnectionCapability(options: {
           (dispatched &&
             [
               'connection-invalid-write',
-              ...(google || github ? ['connection-write-rejected'] : []),
+              ...(google || github || todoist ? ['connection-write-rejected'] : []),
               'connection-reauthorization-required',
               'connection-capability-denied',
               'connection-object-unavailable',
@@ -211,7 +239,9 @@ export function createConnectionCapability(options: {
       ? checkGithubRead(input)
       : google
         ? checkGmailRead(input)
-        : checkCredentialRequest(input);
+        : todoist
+          ? checkTodoistRead(input)
+          : checkCredentialRequest(input);
     if (++calls > 16) throw new ConnectionError('connection-read-budget');
     const accessSignal = options.accessSignal();
     let c = await options.assertScope();

@@ -5,6 +5,7 @@ import {
   GITHUB_INSTALL_URL,
   GITHUB_PLUGIN_ID,
   NOTION_PLUGIN_ID,
+  TODOIST_PLUGIN_ID,
   connectionActionSchema,
   connectionRequestSchema,
   connectionViewSchema,
@@ -20,7 +21,12 @@ export interface ConnectorPlugin {
   digest: string;
   active: boolean;
   name: string;
-  permissionSet?: 'notion-read' | 'notion-read-write' | 'gmail-modify' | 'github-repository';
+  permissionSet?:
+    | 'notion-read'
+    | 'notion-read-write'
+    | 'gmail-modify'
+    | 'github-repository'
+    | 'todoist-read-write';
 }
 
 export function createConnectionRequests(options: {
@@ -49,8 +55,15 @@ export function createConnectionRequests(options: {
   const { registration } = options;
   const github = registration === 'github';
   const google = registration === 'google';
-  const pluginId = github ? GITHUB_PLUGIN_ID : google ? GMAIL_PLUGIN_ID : NOTION_PLUGIN_ID;
-  const providerName = github ? 'GitHub' : google ? 'Gmail' : 'Notion';
+  const todoist = registration === 'todoist';
+  const pluginId = github
+    ? GITHUB_PLUGIN_ID
+    : google
+      ? GMAIL_PLUGIN_ID
+      : todoist
+        ? TODOIST_PLUGIN_ID
+        : NOTION_PLUGIN_ID;
+  const providerName = github ? 'GitHub' : google ? 'Gmail' : todoist ? 'Todoist' : 'Notion';
   const defaultPluginName = registration === 'notion' ? 'Notion 只读' : providerName;
 
   function view() {

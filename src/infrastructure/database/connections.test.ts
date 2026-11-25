@@ -13,6 +13,7 @@ import { createRepositories } from './repositories.ts';
 import { DEFAULT_CONNECTION_STATE } from '../../application/ports/connection-store.ts';
 import { resolveGithubToolWrite } from '../../application/connections/providers/github-operations.ts';
 import { resolveGmailToolWrite } from '../../application/connections/providers/gmail-operations.ts';
+import { resolveTodoistToolWrite } from '../../application/connections/providers/todoist-operations.ts';
 import { canonicalNotionWrite } from '../../application/connections/credential-write.ts';
 import { pluginToolName } from '../../plugins/backend/tool-registry.ts';
 
@@ -598,7 +599,7 @@ test('real database worker persists connection snapshots across close/reopen and
   }
 });
 
-for (const registration of ['google', 'github'] as const)
+for (const registration of ['google', 'github', 'todoist'] as const)
   test(`${registration} and Notion isolate state, run bindings and exact approved writes`, async () => {
     const db = new DatabaseSync(':memory:');
     try {
@@ -644,14 +645,26 @@ for (const registration of ['google', 'github'] as const)
         ...run,
         connectionId: randomUUID(),
         permissionSet:
-          registration === 'github' ? ('github-repository' as const) : ('gmail-modify' as const),
+          registration === 'github'
+            ? ('github-repository' as const)
+            : registration === 'todoist'
+              ? ('todoist-read-write' as const)
+              : ('gmail-modify' as const),
       };
       repo.bindConnectionRun(mail, registration);
       assert.equal(repo.getConnectionRun('shared')?.connectionId, run.connectionId);
       assert.equal(repo.getConnectionRun('shared', registration)?.connectionId, mail.connectionId);
       const name = pluginToolName(
-        registration === 'github' ? 'connectors.github' : 'connectors.gmail',
-        registration === 'github' ? 'write' : 'send_message',
+        registration === 'github'
+          ? 'connectors.github'
+          : registration === 'todoist'
+            ? 'connectors.todoist'
+            : 'connectors.gmail',
+        registration === 'github'
+          ? 'write'
+          : registration === 'todoist'
+            ? 'create_task'
+            : 'send_message',
       );
       const input =
         registration === 'github'
@@ -660,9 +673,15 @@ for (const registration of ['google', 'github'] as const)
               path: '/repos/Playa-LimeA/LimeA-Rules/contents/test.md',
               body: { message: 'Update', content: 'Zml4dHVyZQ==', sha: 'base' },
             }
-          : { to: ['owner@example.org'], subject: 'Meeting', text: 'Confirmed' };
+          : registration === 'todoist'
+            ? { content: 'Prepare release', priority: 4 }
+            : { to: ['owner@example.org'], subject: 'Meeting', text: 'Confirmed' };
       const resolveWrite =
-        registration === 'github' ? resolveGithubToolWrite : resolveGmailToolWrite;
+        registration === 'github'
+          ? resolveGithubToolWrite
+          : registration === 'todoist'
+            ? resolveTodoistToolWrite
+            : resolveGmailToolWrite;
       const request = resolveWrite(name, input);
       db.prepare(
         "INSERT INTO model_steps(step_id,run_id,ordinal,status,started_at) VALUES('step','shared',0,'streaming',0)",
@@ -696,8 +715,16 @@ for (const registration of ['google', 'github'] as const)
       const replacement = resolveWrite(
         name,
         registration === 'github'
-          ? { ...input, body: { ...input.body, content: 'b3RoZXI=' } }
-          : { ...input, to: ['other@example.org'] },
+          ? {
+              ...(input as { method: string; path: string; body: Record<string, unknown> }),
+              body: {
+                ...(input as { body: Record<string, unknown> }).body,
+                content: 'b3RoZXI=',
+              },
+            }
+          : registration === 'todoist'
+            ? { content: 'Different task', priority: 4 }
+            : { ...(input as Record<string, unknown>), to: ['other@example.org'] },
       );
       assert.throws(() => repo.beginConnectionWrite({ ...intent, hash: replacement.hash }));
       repo.beginConnectionWrite(intent);

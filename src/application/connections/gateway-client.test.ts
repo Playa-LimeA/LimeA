@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createGatewayClient } from './gateway-client.ts';
 
-test('Notion and Google requests use the custom gateway origin without following redirects', async () => {
-  for (const registration of ['notion', 'google'] as const) {
+test('Notion, Google and Todoist requests use the custom gateway origin without following redirects', async () => {
+  for (const registration of ['notion', 'google', 'todoist'] as const) {
     const path = `/v1/registrations/${registration}/authorizations`;
     const client = createGatewayClient(async (url, init) => {
       assert.equal(url, `https://oauth.playalimea.cn${path}`);
@@ -34,6 +34,13 @@ test('gateway client refuses arbitrary paths, oversized bodies, HTTP errors and 
   await assert.rejects(client.post('/v1/registrations/other/authorizations', {}), {
     code: 'connection-gateway-path',
   });
+  await assert.rejects(
+    createGatewayClient(async () => Response.json({}), 'todoist').post(
+      '/v1/registrations/google/authorizations',
+      {},
+    ),
+    { code: 'connection-gateway-path' },
+  );
   assert.equal(calls, 0);
   await assert.rejects(client.post(path, {}), { code: 'connection-gateway-unavailable' });
   await assert.rejects(

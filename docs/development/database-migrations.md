@@ -105,4 +105,4 @@
 |   97 | `0097_team_work_projects`              | 按角色保存默认交办项目，项目归档或移除时清除。           |
 |   98 | `0098_project_folders`                 | 本地项目名称、目录成员及会话和运行的目录绑定。           |
 |   99 | `0099_project_dispatch_bindings`       | 固化定时任务和团队交办的项目目录绑定。                   |
-|  100 |                                        |                                                          |
+|  100 | `0100_todoist_connections`             | Todoist 连接状态、运行绑定及独立写入审计归属。           |

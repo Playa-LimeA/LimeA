@@ -453,5 +453,10 @@
     "id": "0099_project_dispatch_bindings",
     "file": "0099_project_dispatch_bindings.sql",
     "sha256": "e0cb14a552cf9edcb1480c26985399e02672b1b01b05f9d0994812a84816d0f8"
+  },
+  {
+    "id": "0100_todoist_connections",
+    "file": "0100_todoist_connections.sql",
+    "sha256": "37bf01978511cb52bd7118d33b67b1c3eff36e5d813c9fa9e0f0147cb96b0713"
   }
 ]

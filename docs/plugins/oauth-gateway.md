@@ -1,6 +1,6 @@
 # OAuth（开放授权）网关
 
-LimeA 授权网关为外部账号连接提供应用密钥保管、浏览器授权回调、令牌兑换、刷新、撤销和短期结果交付。当前实现支持 Notion（笔记协作平台）与 Gmail（谷歌邮箱），部署在 Cloudflare Workers（边缘函数服务）上。
+LimeA 授权网关为外部账号连接提供应用密钥保管、浏览器授权回调、令牌兑换、刷新、撤销和短期结果交付。当前实现支持 Notion（笔记协作平台）、Gmail（谷歌邮箱）与 Todoist（待办与项目管理平台），部署在 Cloudflare Workers（边缘函数服务）上。
 
 网关将需要应用密钥的授权步骤放在服务端执行。接入客户端领取结果后，在本地保存用户凭据；笔记内容等业务请求由客户端直接访问服务商。网关不建立 LimeA 云账号，也不长期托管用户令牌。
 
@@ -155,7 +155,7 @@ const createdAt = Date.now();
 | `requestId`         | 合法随机 UUID；作为本次创建请求的稳定标识                                                   |
 | `createdAt`         | 正整数毫秒时间戳；首次创建接纳过去 10 分钟内、最多超前 1 分钟的请求，同时受恢复时间门槛约束 |
 | `deliveryChallenge` | 43 字符无填充 Base64URL 摘要                                                                |
-| `permissionSet`     | Notion 使用 `notion-read`，Google 使用 `gmail-modify`                                       |
+| `permissionSet`     | Notion 使用 `notion-read`，Google 使用 `gmail-modify`，Todoist 使用 `todoist-read-write`    |
 
 成功创建返回事务摘要，并仅在事务仍为 `pending` 时附带 `authorizationUrl（浏览器授权地址）`：
 
@@ -204,16 +204,16 @@ https://oauth.playalimea.cn/v1/registrations/notion/callback
 
 仅在 `status: "ready"` 时附带 `result（操作结果）`。令牌结果白名单如下：
 
-| 字段                     | 含义                                                                   |
-| ------------------------ | ---------------------------------------------------------------------- |
-| `accessToken`            | 访问令牌                                                               |
-| `refreshToken`           | 可选刷新令牌；刷新成功结果必须含新刷新令牌                             |
-| `tokenType`              | 当前固定为 `bearer（持有者令牌）`                                      |
-| `expiresAt`              | 令牌到期时间；服务商未提供期限时为 `null`                              |
-| `expiryKnowledge`        | 提供期限时为 `known`，否则为 `unknown`                                 |
-| `identity`               | 白名单身份元数据；机器人、工作区、工作区名称和外部用户标识均为可选字段 |
-| `requestedPermissionSet` | 由注册配置确定，为 `notion-read` 或 `gmail-modify`                     |
-| `capabilitiesVerified`   | 当前固定为 `false`，表示未核实服务商逐项授予的能力                     |
+| 字段                     | 含义                                                                     |
+| ------------------------ | ------------------------------------------------------------------------ |
+| `accessToken`            | 访问令牌                                                                 |
+| `refreshToken`           | 可选刷新令牌；刷新成功结果必须含新刷新令牌                               |
+| `tokenType`              | 当前固定为 `bearer（持有者令牌）`                                        |
+| `expiresAt`              | 令牌到期时间；服务商未提供期限时为 `null`                                |
+| `expiryKnowledge`        | 提供期限时为 `known`，否则为 `unknown`                                   |
+| `identity`               | 白名单身份元数据；机器人、工作区、工作区名称和外部用户标识均为可选字段   |
+| `requestedPermissionSet` | 由注册配置确定，为 `notion-read`、`gmail-modify` 或 `todoist-read-write` |
+| `capabilitiesVerified`   | 当前固定为 `false`，表示未核实服务商逐项授予的能力                       |
 
 摘要里的 `expiresAt（阶段期限）` 与 `result.expiresAt（令牌到期时间）` 是不同概念。未知令牌期限不能解释为永久有效；网关不填固定的 Notion 令牌寿命。
 
@@ -423,6 +423,20 @@ https://oauth.playalimea.cn/v1/registrations/google/callback
 桌面端以 `gmail-modify` 请求 `/v1/registrations/google/authorizations`，刷新和撤销使用同一注册下的 `token-operations`。该注册的事务结果、确认和取消路径也在 `/v1/registrations/google/` 下。授权使用 PKCE（授权码交换证明密钥），请求 `https://www.googleapis.com/auth/gmail.modify` 与离线访问，并从邮箱资料取得 `identity.emailAddress`。邮件数据由桌面宿主直接访问 Gmail。
 
 `connectors.gmail` 在清单中声明 `{"provider":"google","permissionSet":"gmail-modify"}`。邮箱连接与 Notion 可以同时使用。插件通过宿主读取邮件、会话、标签，以及发起草稿、发送、标签修改和移入回收站请求。写操作复用会话审批策略，发送卡显示收件人、主题及正文。
+
+## Todoist 接入
+
+Todoist App Management Console（应用管理控制台）登记固定授权回调地址：
+
+```text
+https://oauth.playalimea.cn/v1/registrations/todoist/callback
+```
+
+生产网关新增 `TODOIST_CLIENT_ID` 和 `TODOIST_CLIENT_SECRET` 两个运行时密钥。Todoist 公开授权无需提交官方应用目录审核，配置客户端凭据与回调地址后即可供外部账号连接。
+
+桌面端以 `todoist-read-write` 请求 `/v1/registrations/todoist/authorizations`，事务结果、确认、取消及 `token-operations` 均位于 `/v1/registrations/todoist/` 前缀下。授权请求 `data:read_write,data:delete` 范围，兑换令牌后读取 `GET https://api.todoist.com/api/v1/user` 获取用户标识、邮箱和显示名称；兼容 Todoist 短期旋转刷新令牌与长期无刷新令牌两种应用形态，断开时经 `DELETE https://api.todoist.com/api/v1/access_tokens` 撤销访问令牌。
+
+`connectors.todoist` 在清单中声明 `{"provider":"todoist","permissionSet":"todoist-read-write"}`，与 `0100_todoist_connections` 迁移配合隔离状态、运行绑定及待核对写入。插件通过宿主受限代理访问 Todoist API v1（`https://api.todoist.com/api/v1/`）查询任务、筛选表达式、项目、分区、标签与评论，并按当前会话审批策略创建、修改、完成、重开或删除任务及新建项目与评论。
 
 ## 宿主凭据与恢复
 

@@ -162,6 +162,10 @@ const connectionPluginManifestSchema = toolPluginManifestBase
             provider: z.literal('github'),
             permissionSet: z.literal('github-repository'),
           }),
+          z.strictObject({
+            provider: z.literal('todoist'),
+            permissionSet: z.literal('todoist-read-write'),
+          }),
         ]),
       )
       .max(1)

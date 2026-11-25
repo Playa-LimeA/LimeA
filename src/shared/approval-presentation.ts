@@ -63,6 +63,77 @@ export function connectionApprovalPresentation(
       content: typeof input['text'] === 'string' ? input['text'] : '',
     };
   }
+  if (/^(?:POST|DELETE) \/api\/v1\/(?:tasks|projects|comments)(?:\/|$)/.test(record.path)) {
+    const closing = record.path.endsWith('/close');
+    const reopening = record.path.endsWith('/reopen');
+    const deletingTask = record.path.startsWith('DELETE /api/v1/tasks/');
+    const creatingTask = record.path === 'POST /api/v1/tasks';
+    const creatingProject = record.path === 'POST /api/v1/projects';
+    const commentingTodoist = record.path === 'POST /api/v1/comments';
+    const action = closing
+      ? english
+        ? 'complete a task'
+        : '完成任务'
+      : reopening
+        ? english
+          ? 'reopen a task'
+          : '重新打开任务'
+        : deletingTask
+          ? english
+            ? 'delete a task'
+            : '删除任务'
+          : creatingTask
+            ? english
+              ? 'create a task'
+              : '创建任务'
+            : creatingProject
+              ? english
+                ? 'create a project'
+                : '创建项目'
+              : commentingTodoist
+                ? english
+                  ? 'post a comment'
+                  : '发表评论'
+                : (toolTitle ?? (english ? 'update a task' : '修改任务'));
+    const priorityNum = typeof input['priority'] === 'number' ? input['priority'] : undefined;
+    const priorityTag =
+      priorityNum && priorityNum >= 1 && priorityNum <= 4 ? `P${5 - priorityNum}` : undefined;
+    const dueLabel =
+      typeof input['due_string'] === 'string'
+        ? input['due_string']
+        : typeof input['due_datetime'] === 'string'
+          ? input['due_datetime']
+          : typeof input['due_date'] === 'string'
+            ? input['due_date']
+            : undefined;
+    const targetId =
+      typeof input['taskId'] === 'string'
+        ? input['taskId']
+        : typeof input['task_id'] === 'string'
+          ? input['task_id']
+          : typeof input['project_id'] === 'string'
+            ? input['project_id']
+            : record.path.split('/')[4];
+    const headline =
+      typeof input['content'] === 'string'
+        ? input['content']
+        : typeof input['name'] === 'string'
+          ? input['name']
+          : (toolTitle ?? action);
+    const summaryParts = [headline, priorityTag, dueLabel, targetId].filter(Boolean);
+    const detailLines = [
+      typeof input['content'] === 'string' ? input['content'] : '',
+      typeof input['name'] === 'string' ? input['name'] : '',
+      typeof input['description'] === 'string' ? input['description'] : '',
+    ].filter(Boolean);
+    return {
+      title: english
+        ? `${actor} requests to ${action} in Todoist`
+        : `${actor}申请在 Todoist ${action}`,
+      summary: summaryParts.join(' · '),
+      content: detailLines.join('\n').slice(0, 24000),
+    };
+  }
   const title = english
     ? `${actor} requests to ${trashing ? 'move content to trash in' : deleting ? 'remove content from' : creating ? 'create a page in' : commenting ? 'comment in' : 'modify'} your ${app}`
     : `${actor}申请${trashing ? `将你的 ${app} 内容移入回收站` : deleting ? `删除你的 ${app} 内容` : creating ? `在你的 ${app} 创建页面` : commenting ? `在你的 ${app} 发表评论` : `修改你的 ${app}`}`;

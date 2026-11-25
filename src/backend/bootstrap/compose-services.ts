@@ -32,6 +32,7 @@ import {
   NOTION_PLUGIN_ID,
   GMAIL_PLUGIN_ID,
   GITHUB_PLUGIN_ID,
+  TODOIST_PLUGIN_ID,
   type Registration,
   type ConnectionRequest,
 } from '../../shared/contracts/connections.ts';
@@ -460,6 +461,7 @@ export function composeServices(options: {
   registerConnector(NOTION_PLUGIN_ID, 'notion');
   registerConnector(GMAIL_PLUGIN_ID, 'google');
   registerConnector(GITHUB_PLUGIN_ID, 'github');
+  registerConnector(TODOIST_PLUGIN_ID, 'todoist');
   const allConnectors = [...connectors.values()];
   const connections = {
     requestForPlugin: (input: ConnectionRequest) =>

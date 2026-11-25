@@ -69,7 +69,14 @@ export function createConnectionService(options: {
   const registration = options.registration ?? 'notion';
   const google = registration === 'google';
   const github = registration === 'github';
-  const permissionSet = github ? 'github-repository' : google ? 'gmail-modify' : 'notion-read';
+  const todoist = registration === 'todoist';
+  const permissionSet = github
+    ? 'github-repository'
+    : google
+      ? 'gmail-modify'
+      : todoist
+        ? 'todoist-read-write'
+        : 'notion-read';
   const gateway = createGatewayTransactions(options.gateway, registration);
   const parseToken = (raw: unknown) => {
     const token = connectionTokenSchema.parse(raw);
@@ -326,7 +333,7 @@ export function createConnectionService(options: {
     await credentials.planRefresh();
     await drive();
     if (
-      (google || github) &&
+      (google || github || todoist) &&
       state.operations.some((op) => op.kind === 'refresh' && op.status === 'committed')
     )
       await drive();

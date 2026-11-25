@@ -24,7 +24,9 @@ function registerTools(
               ? { provider: 'github', permissionSet: 'github-repository' }
               : pluginId === 'connectors.gmail'
                 ? { provider: 'google', permissionSet: 'gmail-modify' }
-                : { provider: 'notion', permissionSet: 'notion-read-write' },
+                : pluginId === 'connectors.todoist'
+                  ? { provider: 'todoist', permissionSet: 'todoist-read-write' }
+                  : { provider: 'notion', permissionSet: 'notion-read-write' },
           ],
         }
       : {}),
@@ -52,6 +54,18 @@ for (const [pluginId, writeIds] of [
   ],
   ['connectors.gmail', ['create_draft', 'send_message', 'change_message', 'trash_message']],
   ['connectors.github', ['write']],
+  [
+    'connectors.todoist',
+    [
+      'create_task',
+      'update_task',
+      'complete_task',
+      'reopen_task',
+      'delete_task',
+      'create_project',
+      'create_comment',
+    ],
+  ],
 ] as const) {
   test(`${pluginId} 的实际注册工具由宿主识别写入，读取不查询写审计`, () => {
     const { registry } = registerTools(pluginId, 10, [

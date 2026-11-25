@@ -313,9 +313,11 @@ export function PluginDetailPage({
                       ? 'pluginDetail.githubScope'
                       : plugin.connectionAccess.permissionLabel === 'gmail-modify'
                         ? 'pluginDetail.gmailScope'
-                        : plugin.connectionAccess.permissionLabel === 'notion-read-write'
-                          ? 'pluginDetail.writeScope'
-                          : 'pluginDetail.readScope',
+                        : plugin.connectionAccess.permissionLabel === 'todoist-read-write'
+                          ? 'pluginDetail.todoistScope'
+                          : plugin.connectionAccess.permissionLabel === 'notion-read-write'
+                            ? 'pluginDetail.writeScope'
+                            : 'pluginDetail.readScope',
                   )}
                 </p>
                 <div className="plugin-detail-permission-action">

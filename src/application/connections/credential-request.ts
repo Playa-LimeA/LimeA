@@ -1,5 +1,6 @@
 import { checkGithubRead } from './providers/github-operations.ts';
 import { checkGmailRead } from './providers/gmail-operations.ts';
+import { checkTodoistRead } from './providers/todoist-operations.ts';
 import { z } from 'zod';
 import type { ConnectionHttpRequest, ConnectionHttpResponse } from '@limea/plugin-api';
 import { ConnectionError, type NotionRead } from '../../shared/contracts/connections.ts';
@@ -173,6 +174,7 @@ export function createCredentialRequester(fetcher: typeof fetch = fetch) {
   ): Promise<ConnectionHttpResponse> => {
     if (input.provider === 'github') checkGithubRead(input);
     else if (input.provider === 'google') checkGmailRead(input);
+    else if (input.provider === 'todoist') checkTodoistRead(input);
     else checkCredentialRequest(input);
     signal.throwIfAborted();
     const headers = new Headers(input.headers);

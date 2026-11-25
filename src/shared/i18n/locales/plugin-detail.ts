@@ -11,6 +11,8 @@ export const zhPluginDetail = {
     '读取和修改已授权仓库，处理议题、拉取请求、发布和自动化运行。操作确认跟随当前会话的权限设置。',
   gmailScope:
     '搜索和阅读邮件、创建草稿、发送邮件、整理标签及移入回收站。操作确认跟随当前会话的权限设置。',
+  todoistScope:
+    '读取和筛选任务、项目、分区、标签与评论，创建、修改、完成、重开或删除任务及新建项目与评论。操作确认跟随当前会话的权限设置。',
   readScope: '读取你在 Notion 中共享的页面：搜索页面标题、读取页面属性和内容块。不会写入内容。',
   writeScope:
     '读取你授权的 Notion 工作区成员及共享的页面、数据库、视图和评论，并可修改共享内容；操作权限跟随当前会话设置。实际范围取决于 Notion 集成授权。',
@@ -51,6 +53,8 @@ export const enPluginDetail: Record<keyof typeof zhPluginDetail, string> = {
     'Read and change authorized repositories, issues, pull requests, releases and workflow runs. Approvals follow the conversation permission mode.',
   gmailScope:
     'Search and read mail, create drafts, send messages, change labels and move messages to Trash. The conversation permission mode controls approvals.',
+  todoistScope:
+    'Read and filter tasks, projects, sections, labels and comments, and create, update, complete, reopen or delete tasks as well as add projects and comments. Approvals follow the conversation permission mode.',
   readScope:
     'Read pages shared in Notion: search page titles, read properties and content blocks. Does not write content.',
   writeScope:

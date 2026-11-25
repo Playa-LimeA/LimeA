@@ -54,3 +54,37 @@ test('Gmail sends surface the approved recipient list, subject and full body in 
   assert.match(card.summary, /a@example.org, b@example.org.*交付/);
   assert.equal(card.content, input.text);
 });
+
+test('Todoist writes surface task title, human priority and target id in the approval card', () => {
+  const createCard = connectionApprovalPresentation(
+    {
+      path: 'POST /api/v1/tasks',
+      inputJson: JSON.stringify({
+        content: '发布 Todoist 插件',
+        description: '核对回调地址与权限',
+        priority: 4,
+        due_string: '明天 18:00',
+      }),
+      actorName: '西西',
+    } as ToolApproval,
+    false,
+    'Todoist',
+    '创建任务',
+  );
+  assert.equal(createCard.title, '西西申请在 Todoist 创建任务');
+  assert.match(createCard.summary, /发布 Todoist 插件 · P1 · 明天 18:00/);
+  assert.match(createCard.content, /核对回调地址与权限/);
+
+  const deleteCard = connectionApprovalPresentation(
+    {
+      path: 'DELETE /api/v1/tasks/task_42',
+      inputJson: JSON.stringify({ taskId: 'task_42' }),
+      actorName: 'Xixi',
+    } as ToolApproval,
+    true,
+    'Todoist',
+    'Delete task',
+  );
+  assert.equal(deleteCard.title, 'Xixi requests to delete a task in Todoist');
+  assert.match(deleteCard.summary, /task_42/);
+});

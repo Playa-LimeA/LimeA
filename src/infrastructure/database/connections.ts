@@ -18,13 +18,17 @@ const stateTable = (registration?: Registration) =>
     ? 'github_connection_state'
     : registration === 'google'
       ? 'google_connection_state'
-      : 'connection_state';
+      : registration === 'todoist'
+        ? 'todoist_connection_state'
+        : 'connection_state';
 const bindingTable = (registration?: Registration) =>
   registration === 'github'
     ? 'github_connection_run_bindings'
     : registration === 'google'
       ? 'google_connection_run_bindings'
-      : 'connection_run_bindings';
+      : registration === 'todoist'
+        ? 'todoist_connection_run_bindings'
+        : 'connection_run_bindings';
 export function createConnectionRepositories(db: DatabaseSync): {
   [K in keyof ConnectionStore]: (
     ...args: Parameters<ConnectionStore[K]>
