@@ -31,6 +31,7 @@ import {
   DEEPSEEK_IMAGE_REQUEST_POLICY,
 } from '../../shared/contracts/image-policy.ts';
 import { buildSkillCatalog } from '../../application/skills/skill-catalog.ts';
+import { isTeamWebTool } from '../../shared/contracts/team-notice.ts';
 import type { SkillEntry } from '../../application/skills/types.ts';
 import type { ModelDriverVariant } from '../../application/conversations/chat-service.ts';
 import type { CharacterPromptSections } from '../../shared/contracts/characters.ts';
@@ -185,9 +186,10 @@ export async function createModelDriver(
   userProfile = structuredClone(userProfile);
   shellSnapshot = shellSnapshot ? structuredClone(shellSnapshot) : undefined;
   externalSearchPlan = externalSearchPlan ? structuredClone(externalSearchPlan) : undefined;
-  // 托管搜索不经过本地工具调度，同样必须遵循模式配置。
-  if (conversationOnly || !modeAllowsTool(conversationMode, 'WebSearch')) {
-    connection.nativeWebSearch = false;
+  const searchAllowed = modeAllowsTool(conversationMode, 'WebSearch');
+  // Team 的联网调用须经过私聊里的站点审批，服务端托管搜索没有这个入口。
+  if (conversationOnly || !searchAllowed) connection.nativeWebSearch = false;
+  if (sideChat || teamNotice || !searchAllowed) {
     externalSearchPlan = {
       mode: 'disabled',
       reason: 'search-tools-unavailable',
@@ -431,6 +433,7 @@ export async function createModelDriver(
                         (tools?.some((tool) => tool.name === 'ListTeamMembers') ?? false),
                       listSkills: tools?.some((tool) => tool.name === 'ListSkills') ?? false,
                       installSkill: tools?.some((tool) => tool.name === 'InstallSkill') ?? false,
+                      web: tools?.some((tool) => isTeamWebTool(tool.name)) ?? false,
                     },
                   ),
                   userProfileInstruction,

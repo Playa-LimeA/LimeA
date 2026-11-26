@@ -27,6 +27,7 @@ const teamDirectTools = [
   'Skill',
   'TeamMessage',
   'TeamWorkStatus',
+  'WebFetch',
 ];
 
 function launchWithProfile(profile: string) {
@@ -1803,6 +1804,186 @@ test('Team 外部技能确认适用于未配置模型的成员私聊', { timeout
   } finally {
     await app?.close();
     await rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  }
+});
+
+test('Team 私聊在当前会话审批联网，复用同站授权并阻止被拒请求', { timeout: 90000 }, async () => {
+  const profile = await mkdtemp(join(tmpdir(), 'limea-team-web-'));
+  const searchMessage = '查一下并打开结果';
+  const readMessage = '请再次读取网页';
+  const disabledMessage = '检查当前的联网工具';
+  const query = 'LimeA 站点审批测试';
+  const searchReply = '查到并读取了网页。';
+  const deniedReply = '刚才的访问已被拒绝。';
+  const disabledReply = '已检查联网工具。';
+  const searchRequests: string[] = [];
+  const pageRequests: string[] = [];
+  const calls: { input: string; tools: string[]; results: string[] }[] = [];
+
+  const server = createServer(async (request, response) => {
+    if (request.url === '/article') {
+      pageRequests.push(request.url);
+      response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+      response.end('<title>网页审批回归</title><main><p>只有授权后才返回的测试正文。</p></main>');
+      return;
+    }
+    const chunks: Buffer[] = [];
+    for await (const chunk of request) chunks.push(Buffer.from(chunk));
+    if (request.url === '/v1/search') {
+      searchRequests.push(Buffer.concat(chunks).toString('utf8'));
+      response.writeHead(200, { 'content-type': 'application/json' });
+      response.end(
+        JSON.stringify({ code: 0, data: { results: [{ title: '测试资料', url: article }] } }),
+      );
+      return;
+    }
+    const body = JSON.parse(Buffer.concat(chunks).toString('utf8')) as {
+      messages: { role: string; content: string }[];
+      tools?: { function: { name: string } }[];
+    };
+    const latest = body.messages.findLastIndex(({ role }) => role === 'user');
+    const input = body.messages[latest]?.content ?? '';
+    const results = body.messages
+      .slice(latest + 1)
+      .filter(({ role }) => role === 'tool')
+      .map(({ content }) => content);
+    calls.push({ input, tools: body.tools?.map(({ function: tool }) => tool.name) ?? [], results });
+    response.writeHead(200, { 'content-type': 'text/event-stream' });
+    if (input === searchMessage && !results.length) {
+      response.end(
+        readProtocolStream(
+          'chat-completions',
+          { query },
+          { name: 'WebSearch', callId: 'team-search' },
+        ),
+      );
+    } else if (
+      (input === searchMessage && results.length === 1) ||
+      ((input === readMessage || input === disabledMessage) && !results.length)
+    ) {
+      response.end(
+        readProtocolStream(
+          'chat-completions',
+          { url: article },
+          { name: 'WebFetch', callId: 'team-fetch' },
+        ),
+      );
+    } else {
+      const reply =
+        input === searchMessage ? searchReply : input === readMessage ? deniedReply : disabledReply;
+      response.end(protocolStream('chat-completions', { chunks: [reply] }));
+    }
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const origin = 'http://127.0.0.1:' + (server.address() as AddressInfo).port;
+  const article = origin + '/article';
+  let app: ElectronApplication | undefined;
+  try {
+    app = await launchWithProfile(profile);
+    const page = await app.firstWindow();
+    const root = page.locator('.workspace-root:visible');
+    await root.getByRole('button', { name: '用户菜单' }).waitFor();
+    await configureDirectModels(page, server);
+    await page.evaluate(async (endpoint) => {
+      await window.limea.saveDefaultPermission('full');
+      await window.limea.saveSearchSource({
+        providerId: 'limea.anysearch',
+        endpoint,
+        options: {},
+        apiKey: 'local-team-search-test',
+      });
+      await window.limea.selectSearchProvider('limea.anysearch');
+      for (const name of ['联网甲', '联网乙'])
+        await window.limea.characterLibrary({ type: 'create', name });
+    }, origin + '/');
+    await root.locator('.cy-mode-switch').getByText('Team', { exact: true }).click();
+    await root.getByRole('textbox', { name: '公司名称' }).fill('联网测试');
+    await root.getByRole('button', { name: '创建公司' }).click();
+    const invite = page.getByRole('dialog', { name: '邀请成员' });
+    for (const name of ['联网甲', '联网乙'])
+      await invite.getByRole('checkbox', { name, exact: true }).check();
+    await invite.getByRole('button', { name: '确认邀请' }).click();
+
+    const members = root.getByRole('navigation', { name: '团队会话' });
+    await members.getByRole('button', { name: '联网甲', exact: true }).click();
+    const composer = root.getByRole('textbox', { name: '给联网甲发消息' });
+    const approval = root.getByRole('region', { name: '待审批请求' });
+    const log = root.getByRole('log');
+    async function send(message: string) {
+      await composer.fill(message);
+      await root.locator('.team-send:enabled').waitFor();
+      await composer.press('Enter');
+    }
+
+    await send(searchMessage);
+    await approval.getByText(origin, { exact: true }).first().waitFor();
+    assert.deepEqual(calls[0]?.tools.sort(), [...teamDirectTools, 'WebSearch']);
+    assert.equal(searchRequests.length, 0);
+    assert.equal(pageRequests.length, 0);
+
+    await members.getByRole('button', { name: '联网乙', exact: true }).click();
+    await root.getByRole('textbox', { name: '给联网乙发消息' }).waitFor();
+    await approval.waitFor({ state: 'detached' });
+    await members.getByRole('button', { name: '联网甲', exact: true }).click();
+    await approval.getByText(origin, { exact: true }).first().waitFor();
+    await approval.getByText('查看详情', { exact: true }).click();
+    await approval.getByText(query, { exact: true }).waitFor();
+    const position = await approval.boundingBox();
+    const inputPosition = await composer.boundingBox();
+    assert.ok(position && inputPosition && position.y + position.height <= inputPosition.y);
+    const allow = approval.getByRole('button', { name: '允许本次运行', exact: true });
+    await allow.focus();
+    await allow.press('Enter');
+    await log.getByText(searchReply, { exact: true }).waitFor();
+    assert.equal(searchRequests.length, 1);
+    assert.match(searchRequests[0]!, new RegExp(query));
+    assert.equal(pageRequests.length, 1);
+    const results = calls.find(
+      (call) => call.input === searchMessage && call.results.length === 2,
+    )?.results;
+    assert.match(results?.[0] ?? '', /测试资料/);
+    assert.match(results?.[1] ?? '', /只有授权后才返回的测试正文/);
+
+    await send(readMessage);
+    await approval.getByText(origin, { exact: true }).first().waitFor();
+    await approval.getByText('查看详情', { exact: true }).click();
+    await approval.getByText(article, { exact: true }).waitFor();
+    assert.equal(pageRequests.length, 1);
+    await approval.getByRole('button', { name: '拒绝', exact: true }).click();
+    await log.getByText(deniedReply, { exact: true }).waitFor();
+    assert.equal(pageRequests.length, 1);
+    const denied = calls.find((call) => call.input === readMessage && call.results.length);
+    assert.match(denied?.results[0] ?? '', /web-fetch-approval-denied/);
+
+    await page.evaluate(() => window.limea.selectSearchProvider(null));
+    await send(disabledMessage);
+    await approval.getByText(origin, { exact: true }).first().waitFor();
+    assert.deepEqual(
+      calls.find((call) => call.input === disabledMessage)?.tools.sort(),
+      teamDirectTools,
+    );
+    const pending = await page.evaluate(async () => {
+      const api = window.limea as DesktopApi;
+      const [room] = await api.listTeamDirectChats();
+      const record = room && (await api.listApprovals(room.sessionId))[0];
+      return record ? { runId: record.runId, approvalId: record.request.approvalId } : null;
+    });
+    assert.ok(pending);
+    await page.evaluate((runId) => window.limea.cancelRun(runId), pending.runId);
+    await approval.waitFor({ state: 'detached' });
+    await assert.rejects(
+      page.evaluate(
+        (approvalId) => window.limea.decideApproval({ approvalId, approved: true }),
+        pending.approvalId,
+      ),
+    );
+    assert.equal(pageRequests.length, 1);
+  } finally {
+    await app?.close();
+    server.closeAllConnections();
+    server.close();
+    await rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
 });
 

@@ -26,7 +26,11 @@ import { createRunController } from '../../harness/core/run-controller.ts';
 import type { ModelDriver } from '../../harness/ports/model-driver.ts';
 import type { RunStore } from '../../harness/ports/run-store.ts';
 import type { ToolStore } from '../../harness/ports/tool-store.ts';
-import { teamCanCall, teamNoticeInputId } from '../../shared/contracts/team-notice.ts';
+import {
+  teamCanCall,
+  teamNoticeInputId,
+  teamScheduleInputId,
+} from '../../shared/contracts/team-notice.ts';
 import { teamMemberList, teamMemberPageSize } from '../../shared/contracts/team-messaging.ts';
 
 async function fixture(t: TestContext, db = new DatabaseSync(':memory:')) {
@@ -227,6 +231,16 @@ test('成员查询按当前公司名册搜索和分页，保留同名记录且�
   assert.equal(teamCanCall(randomUUID(), 'user-message', 'ListTeamMembers'), true);
   assert.equal(teamCanCall(randomUUID(), teamNoticeInputId('note'), 'ListTeamMembers'), false);
   assert.equal(teamCanCall('session-input:notice', 'user-message', 'ListTeamMembers'), false);
+});
+
+test('Team 联网工具仅开放给用户发起的私聊', () => {
+  for (const tool of ['WebSearch', 'WebFetch']) {
+    const requestKey = randomUUID();
+    assert.equal(teamCanCall(requestKey, 'user-message', tool), true);
+    assert.equal(teamCanCall('session-input:notice', 'user-message', tool), false);
+    assert.equal(teamCanCall(requestKey, teamNoticeInputId('note'), tool), false);
+    assert.equal(teamCanCall(requestKey, teamScheduleInputId('slot'), tool), false);
+  }
 });
 
 test('用户私聊可先查询再发留言，不支持工具的私聊仍带名册和来信', { timeout: 15000 }, async (t) => {

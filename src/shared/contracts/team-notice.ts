@@ -28,12 +28,15 @@ export const isTeamWorkTool = (tool: string) =>
 export const isTeamSkillTool = (tool: string) =>
   tool === 'ListSkills' || tool === 'InstallSkill' || tool === 'Skill';
 
+export const isTeamWebTool = (tool: string) => tool === 'WebSearch' || tool === 'WebFetch';
+
 export const teamUserCanCall = (key: string, tool: string) =>
   isTeamUserRun(key) &&
   (isMemoryWriteTool(tool) ||
     tool === 'TeamMessage' ||
     tool === 'ListTeamMembers' ||
     isTeamSkillTool(tool) ||
+    isTeamWebTool(tool) ||
     tool === 'Automation' ||
     tool === 'Ask' ||
     tool === 'TeamWorkDispatch' ||
@@ -41,7 +44,8 @@ export const teamUserCanCall = (key: string, tool: string) =>
 
 export const teamCanCall = (key: string, inputId: string, tool: string) =>
   (teamUserCanCall(key, tool) &&
-    ((tool !== 'ListTeamMembers' && !isTeamSkillTool(tool)) || !isTeamHostInput(inputId))) ||
+    ((tool !== 'ListTeamMembers' && !isTeamSkillTool(tool) && !isTeamWebTool(tool)) ||
+      !isTeamHostInput(inputId))) ||
   (!isTeamUserRun(key) &&
     isTeamWorkQuestion(inputId) &&
     (tool === 'Ask' || tool === 'TeamWorkAnswer'));

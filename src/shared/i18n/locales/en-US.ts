@@ -1374,6 +1374,7 @@ export const enUS = {
       'Review the method, target and complete content. Approval applies only to this request.',
     connectionWriteRequest: 'Complete write request',
     approvalDetails: 'View details',
+    approvalWebUrl: 'Requested URL',
     approvalReadScope: 'Allow this run to read this file only; access expires when the run ends',
     approvalWriteScope: 'Allow this run to modify this file; access expires when the run ends',
     approvalApprove: 'Allow for this run',

@@ -193,6 +193,7 @@ export function createRunController(options: RunControllerOptions) {
                         (tool) =>
                           allowsMemoryTool(tool) &&
                           teamCanCall(record.requestKey, record.inputMessageId, tool.name) &&
+                          (tool.name !== 'WebSearch' || driver.searchPlan?.mode === 'external') &&
                           (tool.name !== 'TeamWorkDispatch' || input.teamWorkSelection),
                       )
                       .map((tool) => {

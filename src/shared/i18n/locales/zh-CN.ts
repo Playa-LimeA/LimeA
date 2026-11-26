@@ -1295,6 +1295,7 @@ export const zhCN = {
     connectionWriteApprovalScope: '请核对请求方法、目标和完整内容；允许仅对本次请求有效。',
     connectionWriteRequest: '完整写入请求',
     approvalDetails: '查看详情',
+    approvalWebUrl: '请求网址',
     approvalReadScope: '仅允许本次运行读取这个文件；运行结束后授权失效',
     approvalWriteScope: '允许本次运行修改此文件；运行结束后授权失效',
     approvalApprove: '允许本次运行',

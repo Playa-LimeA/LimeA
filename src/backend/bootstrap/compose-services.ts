@@ -13,6 +13,7 @@ import {
 import {
   isTeamSkillTool,
   isTeamUserRun,
+  isTeamWebTool,
   isTeamWorkTool,
   teamCanCall,
 } from '../../shared/contracts/team-notice.ts';
@@ -925,8 +926,11 @@ export function composeServices(options: {
             (!isTeamSkillTool(record.name) || (await database.store.getTeamSkillRun(run.runId))) &&
             (!isTeamWorkQuestion(run.inputMessageId) ||
               (await database.store.getTeamWorkNotice(run.inputMessageId, run.sessionId)))
-          )
+          ) {
+            if (isTeamWebTool(record.name))
+              return permissions.authorize(run, record, signal, pending, definition);
             return { workspaceRoot: '', signal };
+          }
           throw new FileReadError('team-tools-unavailable');
         }
         if (

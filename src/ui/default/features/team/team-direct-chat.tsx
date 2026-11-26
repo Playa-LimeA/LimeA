@@ -12,6 +12,7 @@ import { useTeamLetters, teamTranscript, TeamLetterRow } from './team-letters';
 import { teamMemberMentions } from './team-member-mentions';
 import { TeamQuestion } from './team-question';
 import { TeamReplyIndicator } from './team-reply-indicator';
+import { ToolApprovalPrompt } from '../chat/tool-approval';
 import { ModelProfileSelector } from '../chat/model-profile-selector';
 import { useComposerReasoning } from '../chat/use-composer-reasoning';
 import { useTeamReasoning } from './team-reasoning';
@@ -271,7 +272,7 @@ export function TeamDirectChat({
     !historyFailed &&
     !thread.error &&
     !lastReply?.teamReceiptOnly &&
-    !lastReply?.parts.some((part) => part.tool?.questionPending) &&
+    !lastReply?.parts.some((part) => part.tool?.questionPending || part.tool?.approvalPending) &&
     (lastReply?.role === 'user' || (lastReply?.status === 'partial' && !lastReply.content.trim()));
   const error = historyFailed
     ? 'chat.team.historyFailed'
@@ -313,6 +314,13 @@ export function TeamDirectChat({
         )}
         replyIndicator={
           waitingForText && <TeamReplyIndicator key={lastReply.runId} runId={lastReply.runId} />
+        }
+        approval={
+          active &&
+          target &&
+          thread.running && (
+            <ToolApprovalPrompt key={target} services={services} sessionId={target} running />
+          )
         }
         draft={draft}
         onDraft={onDraft}

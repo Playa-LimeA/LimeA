@@ -265,6 +265,7 @@ export function TeamChat({
   imageUnsupported = false,
   composerRef,
   busy = false,
+  approval,
   feedback,
   replyIndicator,
   renderText,
@@ -292,6 +293,7 @@ export function TeamChat({
   assistant: boolean;
   group: boolean;
   busy?: boolean;
+  approval?: React.ReactNode;
   feedback?: React.ReactNode;
   replyIndicator?: React.ReactNode;
   onOpenAutomation?: (id: string) => void;
@@ -455,6 +457,7 @@ export function TeamChat({
           </div>
         </div>
       </div>
+      {approval}
       <form
         className="team-compose"
         onSubmit={(event) => {

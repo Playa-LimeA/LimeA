@@ -4,10 +4,25 @@ import { BookOpenText, ChevronRight, FileText, Folder, Globe, Terminal } from 'l
 import type { DesktopApi } from '../../../../shared/contracts/app';
 import type { ToolApproval } from '../../../../shared/contracts/approvals';
 import { isBrowserTool } from '../../../../shared/contracts/browser';
+import { webFetchInputSchema } from '../../../../shared/contracts/tools/web-fetch';
+import { webSearchInputSchema } from '../../../../shared/contracts/tools/web-search';
 import { Button } from '../../components/ui/button';
 import { Item, ItemActions, ItemContent, ItemTitle } from '../../components/ui/item';
 import { commandTitle } from './tools/command-title';
 import { ConnectionApprovalCard } from './connection-approval-card';
+
+function webApprovalInput(item: ToolApproval) {
+  if (item.kind !== 'domain' || (item.toolName !== 'WebSearch' && item.toolName !== 'WebFetch'))
+    return undefined;
+  try {
+    const input: unknown = JSON.parse(item.inputJson);
+    return item.toolName === 'WebSearch'
+      ? webSearchInputSchema.safeParse(input).data?.query
+      : webFetchInputSchema.safeParse(input).data?.url;
+  } catch {
+    return undefined;
+  }
+}
 
 export function ToolApprovalPrompt({
   services,
@@ -116,6 +131,7 @@ export function ToolApprovalPrompt({
                       : item.kind === 'domain'
                         ? t('command.approvalDomain')
                         : t('chat.approvalReadScope');
+        const webInput = webApprovalInput(item);
         let command = '';
         let searchPattern = '';
         if (isSearch) {
@@ -224,6 +240,18 @@ export function ToolApprovalPrompt({
                   <>
                     <span>{t('chat.searchPattern')}</span>
                     <code>{searchPattern}</code>
+                  </>
+                )}
+                {webInput && (
+                  <>
+                    <span>
+                      {t(
+                        item.toolName === 'WebSearch'
+                          ? 'chat.searchPattern'
+                          : 'chat.approvalWebUrl',
+                      )}
+                    </span>
+                    <code>{webInput}</code>
                   </>
                 )}
                 {(isBrowser || isKnowledge) && (

@@ -9,6 +9,8 @@ import {
 } from './tool-policy.ts';
 import { isPluginToolName } from '../../shared/contracts/tools/plugin.ts';
 import { isKnowledgeTool } from '../../shared/contracts/tools/knowledge.ts';
+import { isTeamDirectSession } from '../../shared/contracts/team-direct.ts';
+import { isTeamWebTool } from '../../shared/contracts/team-notice.ts';
 import { BrowserError, isBrowserTool, type BrowserInput } from '../../shared/contracts/browser.ts';
 import type { BuiltinToolInput, ToolName } from '../../shared/contracts/tools/tool.ts';
 import { AskError } from '../../shared/contracts/tools/ask.ts';
@@ -164,12 +166,19 @@ export function createToolPermissions(
       onPending: () => Promise<void>,
       definition?: import('../../harness/ports/tool.ts').ToolDefinition,
     ): Promise<ToolScope> {
-      const base = { workspaceRoot: run.workspaceRoot!, signal, sessionId: run.sessionId };
       const input = builtinAuthorizationInput(execution, signal);
       const { name } = execution;
+      const teamWeb = isTeamDirectSession(run.sessionId) && isTeamWebTool(name);
+      const base = {
+        workspaceRoot: teamWeb ? '' : run.workspaceRoot!,
+        signal,
+        sessionId: run.sessionId,
+      };
       if (toolsUsingBaseScope.has(name)) return base;
       const projectScope = run.projectRoots ? { ...base, projectRoots: run.projectRoots } : base;
       const policy = await captureBuiltinToolPolicy(store, run, execution, resolveCommandShell);
+      if (teamWeb && policy.permissionMode !== 'request')
+        throw new FileReadError('team-tools-unavailable');
       const approveTarget: ApproveTarget = (target) =>
         approve(execution, signal, onPending, target);
       const admitted = {

@@ -1,5 +1,6 @@
 import { DEFAULT_USER_PROFILE } from '../../shared/contracts/user-profile.ts';
 import type { ModelJsonObject } from '../../shared/contracts/chat.ts';
+import type { SearchPlan } from '../../shared/contracts/web-search.ts';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { ModelMessage } from 'ai';
@@ -102,6 +103,56 @@ async function consume(driver: ModelDriver) {
   const events = await Array.fromAsync(driver.stream({ messages: history, signal: signal() }));
   assert.equal(events.at(-1)?.type, 'finish', JSON.stringify(events));
 }
+
+test('只有前台 Team 私聊可沿用第三方搜索，模型请求不携带托管搜索', async () => {
+  const record = offering('deepseek', 'deepseek-v4-pro');
+  const saved = { ...connection('responses', record), nativeWebSearch: true };
+  const source: SearchPlan = {
+    mode: 'external',
+    providerId: 'limea.anysearch',
+    providerName: 'AnySearch',
+    providerVersion: '1.0.0',
+    pluginDigest: 'test',
+    configRevision: 1,
+    routingPolicyVersion: 1,
+    publicConfig: {
+      endpoint: 'https://search.example.test/',
+      options: {},
+      credentialConfigured: true,
+    },
+  };
+  for (const variant of [
+    'team-direct',
+    'team-notice',
+    'team-consult',
+    'team-reply',
+    'team-schedule',
+    'team-work-question',
+    'team-work-result',
+    'side-chat',
+  ] as const) {
+    const capture = requests('responses');
+    const driver = await createModelDriver(
+      saved,
+      undefined,
+      capture.dependencies,
+      DEFAULT_USER_PROFILE,
+      undefined,
+      source,
+      undefined,
+      undefined,
+      'chat',
+      variant,
+    );
+    if (variant === 'team-direct') assert.deepEqual(driver.searchPlan, source);
+    else assert.equal(driver.searchPlan?.mode, 'disabled', variant);
+    await consume(driver);
+    assert.ok(
+      !(capture.values[0]?.body.tools ?? []).some((tool) => tool.type.startsWith('web_search')),
+      variant,
+    );
+  }
+});
 
 test('DeepSeek 思考诊断贯通提交档位、最终请求参数和返回统计，日志不包含正文', async () => {
   const record = offering('deepseek', 'deepseek-flash');
