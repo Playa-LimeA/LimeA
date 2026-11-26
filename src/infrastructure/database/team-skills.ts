@@ -65,13 +65,12 @@ export function createTeamSkillRepositories(
     return { characterId, installRequest: consumed ? null : requested };
   }
 
-  function install(
-    runId: string,
-    name: string,
+  function bind(
+    characterId: string,
     candidate: TeamSkillBinding,
   ): TeamSkillInstallResult['status'] {
-    const run = getTeamSkillRun(runId);
-    if (run?.installRequest !== name || name !== candidate.name) return 'not-authorized';
+    if (!isCurrentMember(characterId)) return 'not-authorized';
+    const name = teamSkillNameSchema.parse(candidate.name);
     if (
       (candidate.source !== 'official' && candidate.source !== 'user') ||
       !/^[0-9a-f]{64}$/.test(candidate.digest) ||
@@ -80,18 +79,19 @@ export function createTeamSkillRepositories(
       return 'unavailable';
     const current = db
       .prepare('SELECT source,digest FROM team_character_skills WHERE character_id=? AND name=?')
-      .get(run.characterId, name);
+      .get(characterId, name);
     if (current?.source === candidate.source && current.digest === candidate.digest)
       return 'already-installed';
 
     db.prepare(
       `INSERT INTO team_character_skills(character_id,name,source,digest) VALUES(?,?,?,?)
         ON CONFLICT(character_id,name) DO UPDATE SET source=excluded.source,digest=excluded.digest`,
-    ).run(run.characterId, name, candidate.source, candidate.digest);
+    ).run(characterId, name, candidate.source, candidate.digest);
     return 'installed';
   }
 
   return {
+    isTeamSkillMember: isCurrentMember,
     getTeamSkillRun,
     listTeamSkillBindings(characterId) {
       if (!isCurrentMember(characterId)) return [];
@@ -111,14 +111,23 @@ export function createTeamSkillRepositories(
         if (tool.result?.type === 'team-skill-install') return tool.result;
         if (tool.status !== 'running') fail('tool-finished', '技能安装工具尚未领取或已结束');
         const { name } = teamSkillInstallInputSchema.parse(tool.input);
+        const run = getTeamSkillRun(tool.runId);
         const result: TeamSkillInstallResult = {
           type: 'team-skill-install',
           name,
-          status: install(tool.runId, name, input),
+          status:
+            run?.installRequest === name && input.name === name
+              ? bind(run.characterId, input)
+              : 'not-authorized',
         };
         tools.finishTool({ executionId: input.executionId, status: 'succeeded', result });
         return result;
       });
+    },
+    bindConfirmedTeamSkill(input) {
+      return transact(() =>
+        input.source === 'user' ? bind(input.characterId, input) : 'unavailable',
+      );
     },
     removeTeamSkillBinding({ characterId, name }) {
       const skill = teamSkillNameSchema.parse(name);

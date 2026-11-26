@@ -528,6 +528,7 @@ export function TeamWorkspace({
                       <TeamModelLoading failed={models.failed} retry={models.retry} />
                     ) : (
                       <TeamDirectChat
+                        installGithubSkills
                         composerRef={composerRef}
                         onOpenAutomation={onOpenAutomation}
                         onOpenWork={onOpenWork}

@@ -1289,6 +1289,112 @@ test(
   },
 );
 
+test('Team 外部技能确认适用于未配置模型的成员私聊', { timeout: 90000 }, async () => {
+  const profile = await mkdtemp(join(tmpdir(), 'limea-team-github-skill-'));
+  const url = 'https://github.com/owner/repo/tree/main/skills/example';
+  const skill = 'example-skill';
+  const commit = 'a'.repeat(40);
+  const approvalId = '12345678-1234-4123-8123-123456789abc';
+  let app: ElectronApplication | undefined;
+  try {
+    app = await launchWithProfile(profile);
+    const page = await app.firstWindow();
+    const root = page.locator('.workspace-root:visible');
+    await root.getByRole('button', { name: '用户菜单' }).waitFor();
+    const memberId = await page.evaluate(async () => {
+      const response = await window.limea.characterLibrary({
+        type: 'create',
+        name: '外部技能成员',
+      });
+      return response.characterId;
+    });
+    await root.locator('.cy-mode-switch').getByText('Team', { exact: true }).click();
+    await root.getByRole('textbox', { name: '公司名称' }).fill('外部技能测试公司');
+    await root.getByRole('button', { name: '创建公司' }).click();
+    const invite = page.getByRole('dialog', { name: '邀请成员' });
+    await invite.getByRole('checkbox', { name: '外部技能成员', exact: true }).check();
+    await invite.getByRole('button', { name: '确认邀请' }).click();
+
+    await app.evaluate(
+      ({ ipcMain }, { channels, memberId, url, skill, commit, approvalId }) => {
+        let installed = false;
+        for (const channel of [channels.preview, channels.confirm, channels.list])
+          ipcMain.removeHandler(channel);
+        ipcMain.handle(channels.preview, (_event, input) => {
+          if (input.url !== url || input.characterId !== memberId)
+            throw new Error('Wrong preview input');
+          return {
+            status: 'ready',
+            approvalId,
+            commit,
+            name: skill,
+            source: 'owner/repo/skills/example',
+          };
+        });
+        ipcMain.handle(channels.confirm, (event, input) => {
+          if (input.approvalId !== approvalId || 'characterId' in input)
+            throw new Error('Wrong confirmation input');
+          installed = true;
+          event.sender.send(channels.chatEvent, {
+            type: 'team-skills-changed',
+            characterId: memberId,
+            sessionId: 'test',
+          });
+          return 'installed';
+        });
+        ipcMain.handle(channels.list, (_event, characterId) =>
+          installed && characterId === memberId ? [skill] : [],
+        );
+      },
+      {
+        channels: {
+          preview: DESKTOP_IPC.teamGithubSkillPreview,
+          confirm: DESKTOP_IPC.teamGithubSkillConfirm,
+          list: DESKTOP_IPC.teamSkillList,
+          chatEvent: DESKTOP_IPC.chatEvent,
+        },
+        memberId,
+        url,
+        skill,
+        commit,
+        approvalId,
+      },
+    );
+
+    await root
+      .locator('.team-sidebar')
+      .getByRole('button', { name: '外部技能成员', exact: true })
+      .click();
+    await root
+      .getByRole('heading', { name: '外部技能成员', exact: true })
+      .getByRole('button')
+      .click();
+    const panel = root.getByRole('complementary', { name: '工牌' });
+    await panel.getByRole('tab', { name: '资料库' }).click();
+    await panel.getByText('暂无资料', { exact: true }).waitFor();
+    const composer = root.getByRole('textbox', { name: '给外部技能成员发消息' });
+    await composer.fill(url);
+    await composer.press('Enter');
+    const dialog = page.getByRole('dialog', { name: '安装外部技能' });
+    await dialog.getByText(commit, { exact: true }).waitFor();
+    assert.equal(await dialog.getByText('外部技能成员', { exact: true }).count(), 1);
+    await dialog.getByRole('button', { name: '取消' }).click();
+    assert.equal(await composer.inputValue(), url);
+    await panel.getByText('暂无资料', { exact: true }).waitFor();
+
+    await composer.press('Enter');
+    await dialog.getByRole('button', { name: '确认安装' }).click();
+    await dialog.getByText('已安装，可在该成员的资料库查看。').waitFor();
+    await dialog.getByRole('button', { name: '完成' }).click();
+    await panel.getByText(skill, { exact: true }).waitFor();
+    assert.equal(await composer.inputValue(), '');
+    assert.equal(await root.getByRole('log').locator('.team-bubble-self').count(), 0);
+  } finally {
+    await app?.close();
+    await rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  }
+});
+
 test('团队资料库显示角色技能名并可单独解除绑定', { timeout: 90000 }, async (t) => {
   const profile = await mkdtemp(join(tmpdir(), 'limea-team-skill-library-'));
   const skill = 'limea-guide';

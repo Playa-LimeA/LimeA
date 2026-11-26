@@ -253,6 +253,10 @@ export function createDesktopApi(): DesktopApi {
     teamRoster: (input) => ipcRenderer.invoke(DESKTOP_IPC.teamRoster, input),
     listTeamLetters: (id) => ipcRenderer.invoke(DESKTOP_IPC.teamLetters, id),
     listTeamDirectChats: () => ipcRenderer.invoke(DESKTOP_IPC.teamDirectList),
+    previewTeamGithubSkill: (input) =>
+      ipcRenderer.invoke(DESKTOP_IPC.teamGithubSkillPreview, input),
+    confirmTeamGithubSkill: (input) =>
+      ipcRenderer.invoke(DESKTOP_IPC.teamGithubSkillConfirm, input),
     listTeamSkills: (characterId) => ipcRenderer.invoke(DESKTOP_IPC.teamSkillList, characterId),
     removeTeamSkill: (input) => ipcRenderer.invoke(DESKTOP_IPC.teamSkillRemove, input),
     teamReplyModel: (input) => ipcRenderer.invoke(DESKTOP_IPC.teamReplyModel, input),

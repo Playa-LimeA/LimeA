@@ -132,6 +132,7 @@ import { createMessageImageService } from '../../application/images/message-imag
 import { createImageAnnotationService } from '../../application/images/image-annotation-service.ts';
 import { createImageFiles } from '../../infrastructure/filesystem/image-files';
 import { createDeepSeekImageFiles } from '../../integrations/models/deepseek-image-files';
+import { createTeamGithubSkills } from './team-github-skills';
 import { createSkillService } from '../../application/skills/skill-service';
 import { createTeamSkillService } from '../../application/skills/team-skill-service.ts';
 import { projectTeamSkillResults } from '../../application/skills/team-skill-history.ts';
@@ -515,6 +516,17 @@ export function composeServices(options: {
     userDirectory: join(options.dataDirectory, 'skills'),
   });
   const teamSkills = createTeamSkillService({ skills, store: database.store });
+  const teamGithubSkills = createTeamGithubSkills({
+    skills,
+    store: database.store,
+    dataDirectory: options.dataDirectory,
+    changed: (characterId) =>
+      options.onChatEvent({
+        type: 'team-skills-changed',
+        sessionId: teamDirectSessionId(characterId),
+        characterId,
+      }),
+  });
   const speech = createSpeechService({
     characterForSession: async (sessionId) =>
       (await database.store.getConversationCharacter(sessionId)).character.characterId,
@@ -1251,6 +1263,7 @@ export function composeServices(options: {
       setTeamWorkProject: database.store.setTeamWorkProject,
     },
     teamSkills,
+    teamGithubSkills,
     mcp: mcp.api,
     knowledge: knowledgeManagement,
     agents,

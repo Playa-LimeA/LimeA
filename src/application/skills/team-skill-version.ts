@@ -27,34 +27,58 @@ export async function readTeamSkillVersion(skill: SkillEntry, wantedReference?: 
     if (parsed.name !== skill.name || !parsed.modelInvocable) return null;
 
     const resources = await liveResources(skill);
-    const digest = createHash('sha256');
-    digest.update(JSON.stringify([skill.source, raw.length, resources]));
-    digest.update(raw);
-    let bytes = raw.length;
     let reference: string | undefined;
-    for (const kind of ['references', 'scripts'] as const) {
-      for (const name of resources[kind]) {
-        if (!skillResourceNameSchema.safeParse(name).success) return null;
-        const resource = await read(
-          join(skill.directory, kind, name),
-          Math.min(MAX_SKILL_RESOURCE_FILE_BYTES, MAX_SKILL_IMPORT_BYTES - bytes),
-        );
-        bytes += resource.length;
-        digest.update(JSON.stringify([kind, name, resource.length]));
-        digest.update(resource);
+    const digest = await teamSkillDigest(
+      skill.source,
+      raw,
+      resources,
+      async (kind, name, limit) => {
+        const resource = await read(join(skill.directory, kind, name), limit);
         if (name === wantedReference && reference === undefined)
           reference = resource.toString('utf8').trim();
-      }
-    }
+        return resource;
+      },
+    );
     const binding: TeamSkillBinding = {
       name: skill.name,
       source: skill.source,
-      digest: digest.digest('hex'),
+      digest,
     };
     return { binding, resources, parsed, reference };
   } catch {
     return null;
   }
+}
+
+type SkillResources = Awaited<ReturnType<typeof liveResources>>;
+
+export async function teamSkillDigest(
+  source: TeamSkillBinding['source'],
+  raw: Buffer,
+  resources: SkillResources,
+  readResource: (
+    kind: 'references' | 'scripts',
+    name: string,
+    limit: number,
+  ) => Buffer | Promise<Buffer>,
+) {
+  const digest = createHash('sha256');
+  digest.update(JSON.stringify([source, raw.length, resources]));
+  digest.update(raw);
+  let bytes = raw.length;
+  for (const kind of ['references', 'scripts'] as const) {
+    for (const name of resources[kind]) {
+      if (!skillResourceNameSchema.safeParse(name).success)
+        throw new Error('Invalid skill resource');
+      const limit = Math.min(MAX_SKILL_RESOURCE_FILE_BYTES, MAX_SKILL_IMPORT_BYTES - bytes);
+      const resource = await readResource(kind, name, limit);
+      if (resource.length > limit) throw new Error('Skill resource too large');
+      bytes += resource.length;
+      digest.update(JSON.stringify([kind, name, resource.length]));
+      digest.update(resource);
+    }
+  }
+  return digest.digest('hex');
 }
 
 async function readOfficialFile(path: string, maxBytes: number): Promise<Buffer> {
@@ -65,7 +89,7 @@ async function readOfficialFile(path: string, maxBytes: number): Promise<Buffer>
   return data;
 }
 
-async function readUserFile(
+export async function readUserFile(
   path: string,
   maxBytes: number,
   canonicalDirectory: string,

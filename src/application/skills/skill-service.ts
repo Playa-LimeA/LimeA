@@ -22,16 +22,20 @@ import {
   MAX_SKILL_BODY_BYTES,
   MAX_SKILL_FILE_BYTES,
   MAX_SKILL_IMPORT_BYTES,
+  MAX_SKILL_IMPORT_ENTRIES,
   MAX_SKILL_REFERENCE_BYTES,
   MAX_SKILL_RESOURCE_FILE_BYTES,
   MAX_SKILL_RESULT_BYTES,
   MAX_SKILL_RESULT_RESOURCES,
 } from './limits.ts';
-import { SkillParseError, type SkillEntry, type SkillScanWarning } from './types.ts';
+import {
+  SkillParseError,
+  type SkillEntry,
+  type SkillRecord,
+  type SkillScanWarning,
+} from './types.ts';
 import { scanPluginSkills, skillPreferenceId } from './plugin-skills.ts';
 import type { PluginRecord } from '../../shared/contracts/plugin-management.ts';
-
-const MAX_IMPORT_ENTRIES = 4096;
 
 export interface SkillService {
   readonly userDirectory: string;
@@ -40,10 +44,11 @@ export interface SkillService {
   view(): Promise<SkillSettingsView>;
   snapshot(runId?: string): Promise<readonly SkillEntry[]>;
   teamCandidates(): Promise<readonly SkillEntry[]>;
+  findLocalSkill(name: string): Promise<SkillRecord | undefined>;
   release(runId: string): void;
   load(input: { name: string; reference?: string; runId?: string }): Promise<SkillLoadResult>;
   setEnabled(input: { name: string; enabled: boolean }): Promise<SkillSettingsView>;
-  import(directory: string): Promise<SkillSettingsView>;
+  import(directory: string, options?: { expectedExternalName: string }): Promise<SkillSettingsView>;
   remove(name: string): Promise<SkillSettingsView>;
 }
 
@@ -159,6 +164,18 @@ export function createSkillService(options: {
     warnings: warnings.map(toWarningView),
   });
 
+  async function localSkills() {
+    await ensure();
+    const [official, user] = await Promise.all([
+      scanSkillRoot(options.officialDirectory, 'official'),
+      scanSkillRoot(options.userDirectory, 'user'),
+    ]).catch((error: unknown) => {
+      console.warn('[LimeA] 角色技能目录扫描失败', error);
+      throw new SkillError('skill-stale', '角色技能目录暂时不可用');
+    });
+    return mergeSkillRecords([official.skills, user.skills]);
+  }
+
   return {
     userDirectory: options.userDirectory,
     initialize,
@@ -177,23 +194,19 @@ export function createSkillService(options: {
       return snapshot;
     },
     async teamCandidates() {
-      await ensure();
       // The shared settings scan can already be in flight with an older preference snapshot.
-      const [official, user] = await Promise.all([
-        scanSkillRoot(options.officialDirectory, 'official'),
-        scanSkillRoot(options.userDirectory, 'user'),
-      ]).catch((error: unknown) => {
-        console.warn('[LimeA] 角色技能目录扫描失败', error);
-        throw new SkillError('skill-stale', '角色技能目录暂时不可用');
-      });
+      const candidates = await localSkills();
       const disabled = new Set(
         (await options.store.listSkillPreferences())
           .filter((item) => !item.enabled)
           .map((item) => item.skillId),
       );
-      return mergeSkillRecords([official.skills, user.skills])
+      return candidates
         .filter((skill) => skill.modelInvocable && !disabled.has(skill.name))
         .map((skill) => ({ ...skill, enabled: true }));
+    },
+    async findLocalSkill(name) {
+      return (await localSkills()).find((skill) => skill.name === name);
     },
     release(runId) {
       snapshots.delete(runId);
@@ -285,7 +298,7 @@ export function createSkillService(options: {
       );
       return settingsView();
     },
-    async import(directory) {
+    async import(directory, importOptions) {
       await ensure();
       await refresh();
       const source = await realpath(directory);
@@ -293,6 +306,8 @@ export function createSkillService(options: {
       if (!info.isDirectory()) throw new SkillError('skill-invalid', '只能导入技能目录');
       const inspected = await inspectSkillDirectory(source, 'user');
       if ('warning' in inspected) throw new SkillError('skill-invalid', inspected.warning.message);
+      if (importOptions && inspected.skill.name !== importOptions.expectedExternalName)
+        throw new SkillError('skill-stale', '技能名称与确认内容不一致');
       if (skills.some((skill) => skill.name === inspected.skill.name && skill.source === 'user'))
         throw new SkillError('skill-exists', `同名用户技能已存在：${inspected.skill.name}`);
       const target = join(options.userDirectory, inspected.skill.name);
@@ -315,6 +330,11 @@ export function createSkillService(options: {
             'skill-stale',
             `技能名称在导入期间发生变化：${inspected.skill.name}`,
           );
+        if (
+          importOptions &&
+          (await localSkills()).some((skill) => skill.name === copied.skill.name)
+        )
+          throw new SkillError('skill-exists', '同名本地技能已存在');
         try {
           await rename(temporary, target);
         } catch (error) {
@@ -397,8 +417,11 @@ async function copySkillTree(
   await mkdir(target, { recursive: false });
   const entries = await readdir(source, { withFileTypes: true });
   budget.entries += entries.length;
-  if (budget.entries > MAX_IMPORT_ENTRIES)
-    throw new SkillError('skill-import-too-large', `技能目录条目超过 ${MAX_IMPORT_ENTRIES} 个`);
+  if (budget.entries > MAX_SKILL_IMPORT_ENTRIES)
+    throw new SkillError(
+      'skill-import-too-large',
+      `技能目录条目超过 ${MAX_SKILL_IMPORT_ENTRIES} 个`,
+    );
   for (const entry of entries) {
     if (entry.name === '.git') continue;
     if (entry.isSymbolicLink())

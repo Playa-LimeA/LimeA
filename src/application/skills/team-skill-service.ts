@@ -23,7 +23,14 @@ function sameVersion(approved: TeamSkillBinding, candidate: TeamSkillBinding): b
 
 export function createTeamSkillService(options: {
   skills: Pick<SkillService, 'teamCandidates'>;
-  store: TeamSkillStore & Pick<ToolStore, 'getToolExecution'>;
+  store: Pick<
+    TeamSkillStore,
+    | 'getTeamSkillRun'
+    | 'listTeamSkillBindings'
+    | 'executeTeamSkillInstall'
+    | 'removeTeamSkillBinding'
+  > &
+    Pick<ToolStore, 'getToolExecution'>;
 }) {
   const { skills, store } = options;
 

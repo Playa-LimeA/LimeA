@@ -326,6 +326,16 @@ export type BackendOperation =
   | { type: 'team-roster'; input: import('../contracts/team-messaging').TeamRosterRequest }
   | { type: 'list-team-letters'; characterId: string }
   | { type: 'list-team-direct-chats' }
+  | {
+      type: 'preview-team-github-skill';
+      windowId: number;
+      input: import('../contracts/team-skills').PreviewGithubSkillInput;
+    }
+  | {
+      type: 'confirm-team-github-skill';
+      windowId: number;
+      input: import('../contracts/team-skills').ConfirmGithubSkillInput;
+    }
   | { type: 'list-team-skills'; input: { characterId: string } }
   | { type: 'remove-team-skill'; input: { characterId: string; name: string } }
   | { type: 'list-team-work-tasks'; characterId: string }

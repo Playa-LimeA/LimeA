@@ -49,15 +49,15 @@ export function TeamSkillLibrary({
   }, [characterId, services, sessionId, revision, removing]);
 
   useEffect(() => {
-    if (!sessionId) return;
     return services.onChatEvent((event) => {
       if (
-        (event.type === 'run-finished' || event.type === 'run-unconfirmed') &&
-        event.sessionId === sessionId
+        (event.type === 'team-skills-changed' && event.characterId === characterId) ||
+        ((event.type === 'run-finished' || event.type === 'run-unconfirmed') &&
+          event.sessionId === sessionId)
       )
         refresh();
     });
-  }, [services, sessionId, refresh]);
+  }, [characterId, services, sessionId, refresh]);
 
   async function remove(name: string) {
     requestGeneration.current++;

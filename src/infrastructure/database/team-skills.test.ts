@@ -288,6 +288,26 @@ test('a global disable hides bindings and blocks installation in the execution t
   assert.deepEqual(store.listTeamSkillBindings('b'), []);
 });
 
+test('a confirmed external skill binds only a current member and respects global disable', async (t) => {
+  const { store } = await fixture(t);
+  const userSkill = { ...binding, source: 'user' as const };
+  assert.equal(
+    store.bindConfirmedTeamSkill({ characterId: 'outside', ...userSkill }),
+    'not-authorized',
+  );
+  assert.equal(store.bindConfirmedTeamSkill({ characterId: 'a', ...binding }), 'unavailable');
+  store.setSkillEnabled({ skillId: binding.name, enabled: false });
+  assert.equal(store.bindConfirmedTeamSkill({ characterId: 'a', ...userSkill }), 'unavailable');
+  store.setSkillEnabled({ skillId: binding.name, enabled: true });
+  assert.equal(store.bindConfirmedTeamSkill({ characterId: 'a', ...userSkill }), 'installed');
+  assert.equal(
+    store.bindConfirmedTeamSkill({ characterId: 'a', ...userSkill }),
+    'already-installed',
+  );
+  assert.deepEqual(store.listTeamSkillBindings('a'), [userSkill]);
+  assert.deepEqual(store.listTeamSkillBindings('b'), []);
+});
+
 test('role skill migration keeps existing tool execution records and allows new role installs', async (t) => {
   const { db, store, begin, claim, finish } = await fixture(
     t,

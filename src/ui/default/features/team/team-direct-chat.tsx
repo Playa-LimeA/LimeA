@@ -15,11 +15,17 @@ import { useComposerReasoning } from '../chat/use-composer-reasoning';
 import { useTeamReasoning } from './team-reasoning';
 import type { TeamModelPicker } from './use-team-model-picker';
 import { TeamWorkControls, TeamWorkReceipt, useTeamWorkTasks } from './team-work-dispatch';
+import { githubSkillDraftUrl } from '../../../../shared/contracts/team-skills';
+import {
+  TeamGithubSkillDialog,
+  type TeamGithubSkillDialogHandle,
+} from './team-github-skill-dialog';
 import { useTeamWorkProject } from './team-work-project';
 import type { PermissionMode, Workspace } from '../../../../shared/contracts/workspaces';
 
 interface DirectChatProps {
   composerRef?: React.Ref<HTMLTextAreaElement>;
+  installGithubSkills?: boolean;
   onOpenAutomation: (id: string) => void;
   onOpenWork: (sessionId: string) => void;
   services: DesktopApi;
@@ -60,6 +66,7 @@ export function TeamModelLoading({ failed, retry }: { failed: boolean; retry: ()
 
 export function TeamDirectChat({
   composerRef,
+  installGithubSkills = false,
   services,
   active,
   picker,
@@ -151,7 +158,14 @@ export function TeamDirectChat({
     triggerLabel: t('chat.team.thinkingLabel'),
   });
   const controlsBusy = picker.pending || choice?.saving || !workChoice || workChoice.saving;
+  const githubSkillDialog = useRef<TeamGithubSkillDialogHandle | null>(null);
+  const allowGithubSkills = active && installGithubSkills;
+  const githubSkillUrl = allowGithubSkills ? githubSkillDraftUrl(draft) : null;
   async function send() {
+    if (githubSkillUrl) {
+      githubSkillDialog.current?.open(githubSkillUrl, draft);
+      return;
+    }
     const text = draft.trim();
     if (!text || pending.current || busy || controlsBusy || picker.isSaving() || historyFailed)
       return;
@@ -276,7 +290,7 @@ export function TeamDirectChat({
         onSend={() => void send()}
         hasMembers={hasMembers}
         {...(onPick ? { onPick } : {})}
-        busy={busy || controlsBusy || historyFailed}
+        busy={!githubSkillUrl && (busy || controlsBusy || historyFailed)}
         characterUpgrade={
           summary && (
             <ConversationCharacterUpgrade
@@ -324,6 +338,15 @@ export function TeamDirectChat({
           )
         }
       />
+      {allowGithubSkills && (
+        <TeamGithubSkillDialog
+          ref={githubSkillDialog}
+          services={services}
+          characterId={characterId}
+          name={name}
+          onAccepted={onAccepted}
+        />
+      )}
       {active &&
         settingsTarget &&
         createPortal(
