@@ -2945,17 +2945,6 @@ body[data-sidebar-resizing='true'] * {
   ):enabled:is(:hover, [data-state='open']) {
   background: color-mix(in oklab, var(--foreground) 8%, transparent);
 }
-.cy-composer-shell
-  :is(
-    .chat-workspace-button,
-    .chat-composer-model-trigger,
-    .chat-composer-select-trigger,
-    .composer-add-trigger,
-    .cy-composer__actions button
-  ):focus-visible {
-  outline: 2px solid var(--primary-ink);
-  outline-offset: 2px;
-}
 .cy-composer__context-usage {
   display: grid;
   width: var(--ui-control-sm);
