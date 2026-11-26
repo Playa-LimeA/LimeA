@@ -453,6 +453,30 @@ test('推理形态：glm-5.3 各渠道为档位式且不可关闭', () => {
   assert.ok(seen >= 5, `glm-5.3 系列应覆盖多个渠道，实际命中 ${seen} 条`);
 });
 
+test('推理形态：glm-5.4、qwen4-max 与百炼 kimi-k3.1 为档位式', () => {
+  for (const providerId of ['zai-coding-plan', 'zhipuai-coding-plan', 'volcengine-coding-plan']) {
+    const offering = findOfferings({ providerId }).find((o) => o.apiModelId === 'glm-5.4');
+    assert.ok(offering, `${providerId} 应提供 glm-5.4`);
+    assert.deepEqual(offering.capabilities.reasoning.forms, ['effort'], offering.id);
+    assert.equal(offering.capabilities.reasoning.canDisable, 'no', offering.id);
+  }
+
+  for (const providerId of ['alibaba', 'alibaba-cn', 'alibaba-token-plan']) {
+    const offering = findOfferings({ providerId }).find((o) => o.apiModelId === 'qwen4-max');
+    assert.ok(offering, `${providerId} 应提供 qwen4-max`);
+    assert.deepEqual(offering.capabilities.reasoning.forms, ['effort'], offering.id);
+    assert.equal(offering.capabilities.reasoning.canDisable, 'yes', offering.id);
+  }
+
+  for (const providerId of ['alibaba', 'alibaba-cn']) {
+    for (const offering of findOfferings({ providerId })) {
+      if (!/^kimi-k3\.1/.test(offering.apiModelId)) continue;
+      assert.deepEqual(offering.capabilities.reasoning.forms, ['effort'], offering.id);
+      assert.equal(offering.capabilities.reasoning.canDisable, 'unknown', offering.id);
+    }
+  }
+});
+
 test('推理形态：kimi-k2.7-code 强制思考、无档位且不可关闭', () => {
   let seen = 0;
   for (const providerId of [
@@ -479,13 +503,13 @@ test('推理形态：非推理模型的 forms 为空数组、canDisable 为 unkn
   }
 });
 
-test('Agent Plan 的网关模型名映射到目录模型，缺失的 seed-2.1-lite 已补', () => {
+test('Agent Plan 的网关模型名映射到目录模型', () => {
   assert.equal(planOffering('doubao-seed-2.1-pro').modelId, 'bytedance-seed/seed-2.1-pro');
   assert.equal(planOffering('deepseek-v4.1-flash').modelId, 'deepseek/deepseek-v4.1-flash');
   assert.equal(planOffering('kimi-k2.7-code').modelId, 'moonshotai/kimi-k2.7-code');
   assert.equal(planOffering('minimax-m3').modelId, 'minimax/MiniMax-M3');
 
   const lite = listModels().find((m) => m.id === 'bytedance-seed/seed-2.1-lite');
-  assert.ok(lite, '上游缺失的 seed-2.1-lite 应被手工补进目录');
+  assert.ok(lite, '目录应提供 seed-2.1-lite（现由上游快照收录）');
   assert.equal(planOffering('doubao-seed-2.1-lite').modelId, 'bytedance-seed/seed-2.1-lite');
 });

@@ -149,7 +149,7 @@ test('模型图标按模型来源匹配，聚合渠道与蒸馏模型不会冒�
   const distill = required(
     alibaba.models.find((model) => model.apiModelId === 'deepseek-r1-distill-qwen-1-5b'),
   );
-  assert.equal(distill.modelFamily, 'qwen', '这个模型的上游基础家族为 Qwen');
+  assert.equal(distill.modelFamily, 'deepseek-r', '上游把蒸馏模型的家族标为 deepseek-r');
   assert.equal(resolveModelBrand(distill), 'deepseek', '蒸馏模型应保留 DeepSeek 品牌');
   const tongyi = required(
     alibaba.models.find((model) => model.apiModelId === 'tongyi-intent-detect-v3'),

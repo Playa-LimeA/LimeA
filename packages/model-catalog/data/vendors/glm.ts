@@ -87,6 +87,14 @@ export const OFFERING_RULES: OfferingRule[] = [
   },
   {
     providerId: 'zai',
+    match: /^glm-5\.4/,
+    patch: { reasoning: REASONING.effortNo },
+    confidence: 'inferred',
+    source:
+      '上游 models.dev 的 glm-5.4 只提供 reasoning_effort（low / high / max）档位，没有关闭取值；与同形态的 glm-5.3 官方结论一致，据此推断不可关闭。官方文档未单独核到该型号，暂记 inferred',
+  },
+  {
+    providerId: 'zai',
     match: /^glm-5\.2$/,
     patch: { reasoning: REASONING.effortYes },
     confidence: 'verified',
