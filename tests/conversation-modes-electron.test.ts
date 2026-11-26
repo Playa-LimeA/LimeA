@@ -1289,6 +1289,109 @@ test(
   },
 );
 
+test('公司成员职位按角色保存本机草稿', { timeout: 90000 }, async () => {
+  const profile = await mkdtemp(join(tmpdir(), 'limea-team-positions-'));
+  const names = ['职位测试甲', '职位测试乙'];
+  const positionTitle = '产品负责人';
+  const positionPrompt = '负责整理需求，交付带优先级的需求清单。';
+  let app: ElectronApplication | undefined;
+
+  async function openSettings(page: Page) {
+    const root = page.locator('.workspace-root:visible');
+    await root.locator('.cy-mode-switch').getByText('Team', { exact: true }).click();
+    await root.getByRole('button', { name: '编辑公司资料' }).click();
+    return root;
+  }
+
+  try {
+    app = await launchWithProfile(profile);
+    const page = await app.firstWindow();
+    const visible = page.locator('.workspace-root:visible');
+    await visible.getByRole('button', { name: '用户菜单' }).waitFor();
+    await page.evaluate(async (names) => {
+      for (const name of names) await window.limea.characterLibrary({ type: 'create', name });
+    }, names);
+    await visible.locator('.cy-mode-switch').getByText('Team', { exact: true }).click();
+    await visible.getByRole('textbox', { name: '公司名称' }).fill('职位预览');
+    await visible.getByRole('button', { name: '创建公司' }).click();
+    const invite = page.getByRole('dialog', { name: '邀请成员' });
+    for (const name of names) await invite.getByRole('checkbox', { name, exact: true }).check();
+    await invite.getByRole('button', { name: '确认邀请' }).click();
+
+    const root = await openSettings(page);
+    const openMembers = () => root.getByRole('button', { name: /^公司成员/ }).click();
+    const members = root.getByRole('region', { name: '公司成员' });
+    const first = members.getByRole('button', { name: /职位测试甲/ });
+    const second = members.getByRole('button', { name: /职位测试乙/ });
+    const title = root.getByRole('textbox', { name: '职位名称' });
+    const prompt = root.getByRole('textbox', { name: '职位提示词' });
+    const save = root.getByRole('button', { name: '保存更改' });
+
+    await openMembers();
+    await first.getByText('普通员工', { exact: true }).waitFor();
+    await second.getByText('普通员工', { exact: true }).waitFor();
+    await first.press('Enter');
+    await root.getByRole('heading', { name: '职位测试甲的职位', exact: true }).waitFor();
+    assert.equal(await save.isDisabled(), true);
+    await title.fill(positionTitle);
+    await prompt.fill(positionPrompt);
+    await save.click();
+    await first.getByText(positionTitle, { exact: true }).waitFor();
+    await second.getByText('普通员工', { exact: true }).waitFor();
+
+    await second.click();
+    assert.equal(await title.inputValue(), '');
+    assert.equal(await prompt.inputValue(), '');
+    await title.fill('取消的职位');
+    await root.getByRole('button', { name: '取消', exact: true }).click();
+    await second.getByText('普通员工', { exact: true }).waitFor();
+
+    await second.click();
+    assert.equal(await title.inputValue(), '');
+    await prompt.fill('整理每周进度。');
+    await save.click();
+    await second.getByText('普通员工', { exact: true }).waitFor();
+
+    await root.getByRole('button', { name: '返回公司设置' }).click();
+    await root.getByRole('button', { name: /^公司资料/ }).click();
+    await root.getByRole('textbox', { name: '公司名称' }).fill('职位预览公司');
+    await root.getByRole('combobox', { name: '选择助理' }).click();
+    await page.getByRole('option', { name: names[0], exact: true }).click();
+    await save.click();
+    await root.getByText('公司资料已保存', { exact: true }).waitFor();
+    await root.getByRole('button', { name: '返回公司设置' }).click();
+    await openMembers();
+    await first.getByText('助理', { exact: true }).waitFor();
+    await first.getByText(positionTitle, { exact: true }).waitFor();
+
+    await app.close();
+    app = undefined;
+    app = await launchWithProfile(profile);
+    const restored = await openSettings(await app.firstWindow());
+    await restored.getByRole('button', { name: /^公司成员/ }).click();
+    const restoredMembers = restored.getByRole('region', { name: '公司成员' });
+    const restoredFirst = restoredMembers.getByRole('button', { name: /职位测试甲/ });
+    const restoredSecond = restoredMembers.getByRole('button', { name: /职位测试乙/ });
+    const restoredTitle = restored.getByRole('textbox', { name: '职位名称' });
+    const restoredPrompt = restored.getByRole('textbox', { name: '职位提示词' });
+    await restoredFirst.getByText(positionTitle, { exact: true }).waitFor();
+    await restoredFirst.click();
+    assert.equal(await restoredTitle.inputValue(), positionTitle);
+    assert.equal(await restoredPrompt.inputValue(), positionPrompt);
+    await restored.getByRole('button', { name: '返回公司成员', exact: true }).click();
+    await restoredSecond.click();
+    assert.equal(await restoredTitle.inputValue(), '');
+    assert.equal(await restoredPrompt.inputValue(), '整理每周进度。');
+    await restoredPrompt.fill('');
+    await restored.getByRole('button', { name: '保存更改' }).click();
+    await restoredSecond.click();
+    assert.equal(await restoredPrompt.inputValue(), '');
+  } finally {
+    await app?.close();
+    await rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  }
+});
+
 test('Team 外部技能确认适用于未配置模型的成员私聊', { timeout: 90000 }, async () => {
   const profile = await mkdtemp(join(tmpdir(), 'limea-team-github-skill-'));
   const url = 'https://github.com/owner/repo/tree/main/skills/example';

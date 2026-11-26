@@ -17,7 +17,15 @@ const departmentSchema = z.object({
 });
 export const maxDepartmentNameLength = 80;
 export type TeamDepartment = z.infer<typeof departmentSchema>;
+export const maxMemberPositionTitleLength = 80;
+const memberPositionSchema = z.object({
+  title: z.string().trim().max(maxMemberPositionTitleLength),
+  prompt: z.string().trim(),
+});
+export type MemberPosition = z.infer<typeof memberPositionSchema>;
+
 const companySchema = profileSchema.extend({
+  memberPositions: z.record(z.string(), memberPositionSchema).default({}),
   memberIds: z.array(z.string()),
   departments: z.array(departmentSchema).default([]),
 });
@@ -116,8 +124,19 @@ export function saveCompanyProfile(profile: CompanyProfile, creating: boolean) {
     return {
       ...details,
       memberIds: previous?.memberIds ?? [],
+      memberPositions: previous?.memberPositions ?? {},
       departments: previous?.departments ?? [],
     };
+  });
+}
+
+export function saveCompanyMemberPosition(memberId: string, position: MemberPosition) {
+  const next = memberPositionSchema.parse(position);
+  return changeCompany((company) => {
+    if (!company?.memberIds.includes(memberId)) throw new Error('Company member unavailable');
+    const memberPositions = { ...company.memberPositions, [memberId]: next };
+    if (!next.title && !next.prompt) delete memberPositions[memberId];
+    return { ...company, memberPositions };
   });
 }
 

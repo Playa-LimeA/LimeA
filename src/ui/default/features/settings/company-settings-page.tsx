@@ -15,16 +15,18 @@ import { TeamCompanyForm, TeamCompanyLoading } from '../team/team-company-form';
 import {
   createCompanyDepartment,
   inviteToCompany,
+  saveCompanyMemberPosition,
   saveCompanyProfile,
   useTeamCompany,
   type TeamCompany,
 } from '../team/team-company-store';
 import { TeamAvatar, TeamPicker, type TeamPerson } from '../team/team-conversations';
 import { useTeamMembers } from '../team/use-team-members';
+import { CompanyMemberPositionEditor } from './company-member-position-editor';
 import { CompanyBadgePreview, CompanyProfileEditor } from './company-profile-editor';
 import './company-settings-page.css';
 
-type CompanyView = 'overview' | 'profile' | 'members' | 'departments';
+type CompanyView = 'overview' | 'profile' | 'members' | 'departments' | { memberId: string };
 type MembersState = ReturnType<typeof useTeamMembers>;
 
 export function CompanySettingsPage({
@@ -54,6 +56,9 @@ export function CompanySettingsPage({
     else leave();
   }
 
+  const editingMember =
+    typeof view === 'object' ? members.find((member) => member.id === view.memberId) : undefined;
+
   let content: ReactNode;
   if (company === undefined) content = <TeamCompanyLoading failed={failed} />;
   else if (!company)
@@ -67,6 +72,19 @@ export function CompanySettingsPage({
     );
   else if (view === 'overview')
     content = <CompanyOverview company={company} team={team} onOpen={setView} />;
+  else if (editingMember)
+    content = (
+      <CompanyMemberPositionEditor
+        key={editingMember.id}
+        person={editingMember}
+        position={company.memberPositions[editingMember.id]}
+        onBack={() => setView('members')}
+        onSave={async (position) => {
+          await saveCompanyMemberPosition(editingMember.id, position);
+          setView((current) => (current === view ? 'members' : current));
+        }}
+      />
+    );
   else
     content = (
       <>
@@ -87,8 +105,13 @@ export function CompanySettingsPage({
               onDirtyChange={onDirtyChange}
             />
           </>
-        ) : view === 'members' ? (
-          <CompanyMembers company={company} team={team} onInvite={() => setPicker('invite')} />
+        ) : view !== 'departments' ? (
+          <CompanyMembers
+            company={company}
+            team={team}
+            onInvite={() => setPicker('invite')}
+            onOpenPosition={(memberId) => setView({ memberId })}
+          />
         ) : (
           <CompanyDepartments
             company={company}
@@ -216,10 +239,12 @@ function CompanyMembers({
   company,
   team,
   onInvite,
+  onOpenPosition,
 }: {
   company: TeamCompany;
   team: MembersState;
   onInvite: () => void;
+  onOpenPosition: (memberId: string) => void;
 }) {
   const { t } = useTranslation('shell');
   const { members, loadState, reload } = team;
@@ -246,15 +271,30 @@ function CompanyMembers({
         </p>
       ) : ordered.length ? (
         <ul className="settings-preference-group company-settings-list">
-          {ordered.map((person) => (
-            <li key={person.id} className="company-member-row">
-              <TeamAvatar people={[person]} />
-              <span>{person.name}</span>
-              {person.id === company.assistantMemberId && (
-                <small className="company-member-tag">{t('chat.team.assistantTag')}</small>
-              )}
-            </li>
-          ))}
+          {ordered.map((person) => {
+            const position = company.memberPositions[person.id]?.title;
+            return (
+              <li key={person.id}>
+                <button
+                  type="button"
+                  className="company-member-row"
+                  onClick={() => onOpenPosition(person.id)}
+                >
+                  <TeamAvatar people={[person]} />
+                  <span className="company-member-identity">
+                    <span>{person.name}</span>
+                    {person.id === company.assistantMemberId && (
+                      <small className="company-member-tag">{t('chat.team.assistantTag')}</small>
+                    )}
+                  </span>
+                  <span className="company-member-position" data-default={!position || undefined}>
+                    {position || t('chat.team.defaultMemberPosition')}
+                  </span>
+                  <ChevronRight className="company-overview-chevron" aria-hidden="true" />
+                </button>
+              </li>
+            );
+          })}
         </ul>
       ) : (
         <p className="company-settings-empty">{t('chat.team.noMembers')}</p>

@@ -269,18 +269,35 @@
   border-top: 1px solid var(--border-subtle);
 }
 .company-member-row {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto minmax(0, 3fr) minmax(0, 2fr) auto;
   align-items: center;
   gap: var(--ui-space-3);
+  width: 100%;
   padding: var(--ui-space-3) var(--ui-space-5);
+  text-align: start;
+  color: var(--foreground);
   font-size: var(--ui-text-base);
 }
-.company-member-row > span:not(.team-avatar) {
-  flex: 1;
+.company-member-row:is(:hover, :focus-visible) {
+  background: var(--surface-hover);
+}
+.company-member-identity {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--ui-space-1) var(--ui-space-2);
+}
+.company-member-identity > span,
+.company-member-position {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+}
+.company-member-position {
+  text-align: end;
+}
+.company-member-position[data-default] {
+  color: var(--muted-foreground);
 }
 .company-member-row .team-avatar,
 .company-settings-list .team-department-link .team-avatar {
@@ -298,4 +315,43 @@
 .company-settings-list .team-department-link {
   padding: var(--ui-space-3) var(--ui-space-5);
   border-radius: 0;
+}
+
+.company-position-header {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-3);
+}
+.company-position-header .team-avatar {
+  width: var(--ui-control-lg);
+  height: var(--ui-control-lg);
+}
+.company-position-header h1 {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.company-position-fields {
+  display: grid;
+  gap: var(--ui-space-4);
+  min-inline-size: 0;
+  margin: 0;
+  padding: var(--ui-space-5);
+}
+.company-position-field {
+  display: grid;
+  gap: var(--ui-gap-field);
+  min-width: 0;
+}
+.company-position-title {
+  max-width: 360px;
+}
+.company-position-field textarea {
+  min-height: calc(var(--ui-control-lg) * 3);
+  resize: vertical;
+}
+.company-position-hint {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: var(--ui-text-caption);
+  line-height: var(--ui-leading-description);
 }
