@@ -230,6 +230,12 @@ export interface CharacterLibraryApi {
   characterLibrary<T extends CharacterLibraryRequest>(
     input: T,
   ): Promise<CharacterLibraryResults[T['type']]>;
+  listPositionTemplates(): Promise<
+    import('./position-template-market').PositionTemplateSummary[] | null
+  >;
+  readPositionTemplate(
+    input: import('./position-template-market').PositionTemplateSelection,
+  ): Promise<import('./position-template-market').PositionTemplate>;
   listCharacterMarket(): Promise<import('./character-market').CharacterMarketWork[]>;
   getCharacterMarketPreferences(): Promise<import('./character-market').CharacterMarketPreferences>;
   saveCharacterMarketPreferences(

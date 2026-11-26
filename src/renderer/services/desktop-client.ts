@@ -20,6 +20,8 @@ export function createDesktopClient(i18n: i18n): DesktopApi {
     getPluginMarketIcon: (input) => bridge.getPluginMarketIcon(input),
     installMarketPlugin: (input) => bridge.installMarketPlugin(input),
     characterLibrary: (input) => bridge.characterLibrary(input),
+    listPositionTemplates: () => bridge.listPositionTemplates(),
+    readPositionTemplate: (input) => bridge.readPositionTemplate(input),
     listCharacterMarket: () => bridge.listCharacterMarket(),
     getCharacterWorkIcon: (input) => bridge.getCharacterWorkIcon(input),
     getCharacterMarketPreferences: () => bridge.getCharacterMarketPreferences(),

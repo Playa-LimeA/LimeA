@@ -30,6 +30,7 @@ import {
 } from './character-market-community.ts';
 import { createGitCodeMarketCommunity } from './character-market-gitcode-community.ts';
 import { readMarketResponse as readResponse } from './character-market-http.ts';
+import { createPositionTemplateMarket } from './position-template-market.ts';
 
 const CATALOG_LIMIT = 1024 * 1024;
 const TIMEOUT = 20_000;
@@ -134,6 +135,10 @@ export function createCharacterMarketService(options: {
     return { bytes, inspected, item, root, source };
   }
   return {
+    positions: createPositionTemplateMarket({
+      root: async () => (await resolveSource()).root,
+      download,
+    }),
     async list() {
       const [data, local, registry] = await Promise.all([
         resolveSource().then(({ root }) => catalog(root)),

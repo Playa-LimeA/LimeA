@@ -1392,6 +1392,118 @@ test('公司成员职位按角色保存本机草稿', { timeout: 90000 }, async 
   }
 });
 
+test('职位市场按需加载骨架屏并将选中的模板填回职位草稿', { timeout: 90000 }, async (t) => {
+  const profile = await mkdtemp(join(tmpdir(), 'limea-position-market-'));
+  const item = {
+    id: 'product-manager',
+    name: '产品经理',
+    description: '梳理需求。',
+    sha256: 'a'.repeat(64),
+  };
+  const template = { name: item.name, prompt: '梳理用户需求和验收条件。' };
+  let app: ElectronApplication | undefined;
+  let release: (() => Promise<unknown>) | undefined;
+  try {
+    app = await launchWithProfile(profile);
+    const page = await app.firstWindow();
+    const root = page.locator('.workspace-root:visible');
+    await root.getByRole('button', { name: '用户菜单' }).waitFor();
+    await page.evaluate(() =>
+      window.limea.characterLibrary({ type: 'create', name: '模板测试成员' }),
+    );
+    await root.locator('.cy-mode-switch').getByText('Team', { exact: true }).click();
+    await root.getByRole('textbox', { name: '公司名称' }).fill('模板测试公司');
+    await root.getByRole('button', { name: '创建公司' }).click();
+    const invite = page.getByRole('dialog', { name: '邀请成员' });
+    await invite.getByRole('checkbox', { name: '模板测试成员', exact: true }).check();
+    await invite.getByRole('button', { name: '确认邀请' }).click();
+
+    await app.evaluate(
+      ({ ipcMain }, { list, read, item, template }) => {
+        let listRequests = 0;
+        let reads = 0;
+        ipcMain.removeHandler(list);
+        ipcMain.handle(list, () => (++listRequests === 1 ? null : [item]));
+        ipcMain.removeHandler(read);
+        ipcMain.handle(read, (_event, input) => {
+          if (
+            input.id !== item.id ||
+            input.sha256 !== item.sha256 ||
+            Object.keys(input).length !== 2
+          )
+            throw new Error('Unexpected position selection');
+          if (++reads === 2) throw new Error('Template changed');
+          return template;
+        });
+      },
+      {
+        list: DESKTOP_IPC.positionTemplateList,
+        read: DESKTOP_IPC.positionTemplateRead,
+        item,
+        template,
+      },
+    );
+
+    await root.getByRole('button', { name: '编辑公司资料' }).click();
+    await root.getByRole('button', { name: /^公司成员/ }).click();
+    const member = root
+      .getByRole('region', { name: '公司成员' })
+      .getByRole('button', { name: /模板测试成员/ });
+    await member.click();
+    const title = root.getByRole('textbox', { name: '职位名称' });
+    const prompt = root.getByRole('textbox', { name: '职位提示词' });
+    await title.fill('原来的职位');
+    await prompt.fill('原来的草稿。');
+
+    const open = root.getByRole('button', { name: '职位市场', exact: true });
+    const use = root.getByRole('button', { name: '使用「产品经理」模板', exact: true });
+    const back = root.getByRole('button', { name: '返回职位编辑', exact: true });
+    const listGate = await holdNextInvoke(app, DESKTOP_IPC.positionTemplateList);
+    release = listGate.release;
+    await open.click();
+    await root.getByRole('heading', { name: '职位市场', exact: true }).waitFor();
+    await t.waitFor(async () => assert.equal(await listGate.entered(), true));
+    const loading = root.getByRole('status').filter({ hasText: '正在加载职位模板…' });
+    assert.equal(await loading.locator('[data-slot="skeleton"]').count(), 9);
+    await listGate.release();
+    release = undefined;
+    await root.getByText('当前下载源尚未发布职位模板。', { exact: true }).waitFor();
+    const refresh = root.getByRole('button', { name: '刷新列表', exact: true });
+    await refresh.click();
+    await use.waitFor();
+
+    const templateGate = await holdNextInvoke(app, DESKTOP_IPC.positionTemplateRead);
+    release = templateGate.release;
+    await use.click();
+    await t.waitFor(async () => assert.equal(await templateGate.entered(), true));
+    assert.equal(
+      await root.getByRole('button', { name: '正在下载…', exact: true }).isDisabled(),
+      true,
+    );
+    await back.click();
+    assert.equal(await prompt.inputValue(), '原来的草稿。');
+    await templateGate.release();
+    release = undefined;
+
+    await open.click();
+    await use.click();
+    await root.getByRole('alert').filter({ hasText: '模板读取失败' }).waitFor();
+    await refresh.click();
+    await use.click();
+    assert.equal(await title.inputValue(), template.name);
+    assert.equal(await prompt.inputValue(), template.prompt);
+    await title.fill('产品负责人');
+    await root.getByRole('button', { name: '保存更改', exact: true }).click();
+    await member.getByText('产品负责人', { exact: true }).waitFor();
+    await member.click();
+    assert.equal(await prompt.inputValue(), template.prompt);
+  } finally {
+    await release?.();
+    await app?.close();
+    await rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  }
+});
+
 test('Team 外部技能确认适用于未配置模型的成员私聊', { timeout: 90000 }, async () => {
   const profile = await mkdtemp(join(tmpdir(), 'limea-team-github-skill-'));
   const url = 'https://github.com/owner/repo/tree/main/skills/example';

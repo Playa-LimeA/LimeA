@@ -6,7 +6,11 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createCharacterMarketService } from './character-market-service.ts';
-import { characterMarketIssueUrl } from '../../shared/contracts/character-market.ts';
+import {
+  CHARACTER_MARKET_ROOTS,
+  characterMarketIssueUrl,
+  type CharacterMarketSource,
+} from '../../shared/contracts/character-market.ts';
 import { createCharacterLibraryService } from './character-library-service.ts';
 import { openDatabase } from '../../infrastructure/database/open-database.ts';
 import { writeCharacterArchive } from '../../infrastructure/filesystem/character-card.ts';
@@ -77,6 +81,107 @@ async function fixture() {
     },
   };
 }
+
+const positionPrompt = '# 产品经理\n梳理用户需求与验收条件。\n';
+const positionCatalogEntry = {
+  id: 'product-manager',
+  name: '产品经理',
+  description: '负责梳理用户需求。',
+  sha256: createHash('sha256').update(positionPrompt).digest('hex'),
+  path: 'positions/product-manager.md',
+  source: {
+    repository: 'jnMetaCode/agency-agents-zh',
+    commit: 'a'.repeat(40),
+    path: 'product/product-manager.md',
+  },
+};
+const positionSelection = { id: positionCatalogEntry.id, sha256: positionCatalogEntry.sha256 };
+const positionCatalog = (positions: (typeof positionCatalogEntry)[]) => ({
+  version: 1,
+  license: 'positions/LICENSE.agency-agents-zh',
+  positions,
+});
+
+test('职位市场进入时只读清单，选择后沿用同一个下载源读取正文', async () => {
+  const f = await fixture();
+  try {
+    let source: CharacterMarketSource = 'github';
+    let sourceReads = 0;
+    const requested: string[] = [];
+    const market = createCharacterMarketService({
+      library: f.library,
+      source: async () => {
+        sourceReads++;
+        return source;
+      },
+      fetch: async (url, init) => {
+        assert.equal(init?.redirect, 'error');
+        assert.ok(init?.signal);
+        requested.push(String(url));
+        return String(url).endsWith('/catalog.json')
+          ? Response.json(positionCatalog([positionCatalogEntry]))
+          : new Response(positionPrompt);
+      },
+    });
+    assert.deepEqual(await market.positions.list(), [
+      {
+        ...positionSelection,
+        name: positionCatalogEntry.name,
+        description: positionCatalogEntry.description,
+      },
+    ]);
+    assert.deepEqual(requested, [CHARACTER_MARKET_ROOTS.github + 'positions/catalog.json']);
+
+    source = 'gitcode';
+    assert.deepEqual(await market.positions.read(positionSelection), {
+      name: positionCatalogEntry.name,
+      prompt: positionPrompt,
+    });
+    assert.equal(sourceReads, 2);
+    assert.deepEqual(requested.slice(1), [
+      CHARACTER_MARKET_ROOTS.gitcode + 'positions/catalog.json',
+      CHARACTER_MARKET_ROOTS.gitcode + positionCatalogEntry.path,
+    ]);
+  } finally {
+    await f.close();
+  }
+});
+
+test('职位市场区分清单未发布并拒绝非法路径、过期选择和摘要不匹配', async () => {
+  const f = await fixture();
+  try {
+    let positions: (typeof positionCatalogEntry)[] | null = null;
+    let bodyRequests = 0;
+    const market = createCharacterMarketService({
+      library: f.library,
+      fetch: async (url) => {
+        if (String(url).endsWith('/catalog.json'))
+          return positions
+            ? Response.json(positionCatalog(positions))
+            : new Response(null, { status: 404 });
+        bodyRequests++;
+        return new Response('内容已被替换');
+      },
+    });
+    assert.equal(await market.positions.list(), null);
+    positions = [];
+    assert.deepEqual(await market.positions.list(), []);
+    positions = [{ ...positionCatalogEntry, path: 'positions/../README.md' }];
+    await assert.rejects(market.positions.read(positionSelection));
+    positions = [positionCatalogEntry, positionCatalogEntry];
+    await assert.rejects(market.positions.list());
+    positions = [positionCatalogEntry];
+    await assert.rejects(
+      market.positions.read({ ...positionSelection, sha256: 'b'.repeat(64) }),
+      /职位模板已变化/,
+    );
+    assert.equal(bodyRequests, 0);
+    await assert.rejects(market.positions.read(positionSelection), /摘要不匹配/);
+    assert.equal(bodyRequests, 1);
+  } finally {
+    await f.close();
+  }
+});
 
 test('商店隐藏空作品，安装后显示已安装并保护本地修改', async () => {
   const f = await fixture();

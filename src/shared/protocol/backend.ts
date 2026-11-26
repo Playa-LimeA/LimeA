@@ -74,6 +74,11 @@ export type BackendOperation =
       type: 'plugin-market-icon' | 'plugin-market-install';
       input: import('../contracts/plugin-market').PluginMarketSelection;
     }
+  | { type: 'position-template-list' }
+  | {
+      type: 'position-template-read';
+      input: import('../contracts/position-template-market').PositionTemplateSelection;
+    }
   | { type: 'character-market-list' }
   | { type: 'get-character-market-preferences' }
   | {

@@ -1,19 +1,23 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, Store } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import type { DesktopApi } from '../../../../shared/contracts/app';
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
 import { Textarea } from '../../components/ui/textarea';
 import { maxMemberPositionTitleLength, type MemberPosition } from '../team/team-company-store';
 import { TeamAvatar, type TeamPerson } from '../team/team-conversations';
+import { CompanyPositionMarket } from './company-position-market';
 
 export function CompanyMemberPositionEditor({
   person,
+  services,
   position,
   onBack,
   onSave,
 }: {
   person: TeamPerson;
+  services: DesktopApi;
   position: MemberPosition | undefined;
   onBack: () => void;
   onSave: (position: MemberPosition) => Promise<void>;
@@ -27,12 +31,13 @@ export function CompanyMemberPositionEditor({
   const [prompt, setPrompt] = useState(position?.prompt ?? '');
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [marketOpen, setMarketOpen] = useState(false);
   const dirty =
     title.trim() !== (position?.title ?? '') || prompt.trim() !== (position?.prompt ?? '');
 
   useEffect(() => {
-    heading.current?.focus();
-  }, []);
+    if (!marketOpen) heading.current?.focus();
+  }, [marketOpen]);
 
   async function save() {
     if (busy || !dirty) return;
@@ -47,19 +52,45 @@ export function CompanyMemberPositionEditor({
     }
   }
 
+  if (marketOpen)
+    return (
+      <CompanyPositionMarket
+        services={services}
+        onBack={() => setMarketOpen(false)}
+        onUse={({ name, prompt }) => {
+          setTitle(name);
+          setPrompt(prompt);
+          setFailed(false);
+          setMarketOpen(false);
+        }}
+      />
+    );
+
   return (
     <>
-      <Button
-        type="button"
-        className="company-settings-back"
-        variant="ghost"
-        size="sm"
-        disabled={busy}
-        onClick={onBack}
-      >
-        <ArrowLeft aria-hidden="true" />
-        {t('chat.team.backToCompanyMembers')}
-      </Button>
+      <div className="company-position-toolbar">
+        <Button
+          type="button"
+          className="company-settings-back"
+          variant="ghost"
+          size="sm"
+          disabled={busy}
+          onClick={onBack}
+        >
+          <ArrowLeft aria-hidden="true" />
+          {t('chat.team.backToCompanyMembers')}
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={busy}
+          onClick={() => setMarketOpen(true)}
+        >
+          <Store aria-hidden="true" />
+          {t('chat.team.positionMarket.title')}
+        </Button>
+      </div>
       <header className="settings-page-header company-position-header">
         <TeamAvatar people={[person]} />
         <h1 ref={heading} tabIndex={-1}>

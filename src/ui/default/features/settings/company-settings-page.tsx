@@ -77,6 +77,7 @@ export function CompanySettingsPage({
       <CompanyMemberPositionEditor
         key={editingMember.id}
         person={editingMember}
+        services={services}
         position={company.memberPositions[editingMember.id]}
         onBack={() => setView('members')}
         onSave={async (position) => {

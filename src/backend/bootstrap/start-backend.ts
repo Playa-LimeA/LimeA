@@ -245,6 +245,10 @@ export function startBackend(modelFetch: typeof fetch): void {
         return services.pluginMarket.icon(operation.input);
       case 'plugin-market-install':
         return services.pluginMarket.install(operation.input);
+      case 'position-template-list':
+        return services.characterMarket.positions.list();
+      case 'position-template-read':
+        return services.characterMarket.positions.read(operation.input);
       case 'character-market-list':
         return services.characterMarket.list();
       case 'get-character-market-preferences':

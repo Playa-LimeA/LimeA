@@ -7,6 +7,7 @@ import type { WindowManager } from '../windows/window-manager';
 import { readAvatarImage } from '../media/avatar-image';
 import type { ChooseAvatarResult } from '../../shared/contracts/avatars';
 import { z } from 'zod';
+import { positionTemplateSelectionSchema } from '../../shared/contracts/position-template-market';
 import { characterWorkIconInputSchema } from '../../shared/contracts/character-work';
 import {
   characterMarketInstallSchema,
@@ -47,6 +48,19 @@ export function registerCharacterIpc(options: {
     await options.backend.start();
     options.assertMainFrame(event);
     return options.backend.request({ type: 'character-library', input });
+  });
+  ipcMain.handle(DESKTOP_IPC.positionTemplateList, async (event) => {
+    options.assertMainFrame(event);
+    await options.backend.start();
+    options.assertMainFrame(event);
+    return options.backend.request({ type: 'position-template-list' });
+  });
+  ipcMain.handle(DESKTOP_IPC.positionTemplateRead, async (event, raw: unknown) => {
+    options.assertMainFrame(event);
+    const input = positionTemplateSelectionSchema.parse(raw);
+    await options.backend.start();
+    options.assertMainFrame(event);
+    return options.backend.request({ type: 'position-template-read', input });
   });
   ipcMain.handle(DESKTOP_IPC.characterMarketList, async (event) => {
     options.assertMainFrame(event);
@@ -168,6 +182,8 @@ export function registerCharacterIpc(options: {
   return () => {
     ipcMain.removeHandler(DESKTOP_IPC.chooseCharacterImage);
     ipcMain.removeHandler(DESKTOP_IPC.characterLibrary);
+    ipcMain.removeHandler(DESKTOP_IPC.positionTemplateList);
+    ipcMain.removeHandler(DESKTOP_IPC.positionTemplateRead);
     ipcMain.removeHandler(DESKTOP_IPC.characterMarketList);
     ipcMain.removeHandler(DESKTOP_IPC.getCharacterMarketPreferences);
     ipcMain.removeHandler(DESKTOP_IPC.saveCharacterMarketPreferences);
