@@ -1486,15 +1486,31 @@ test('公司成员职位按角色保存本机草稿', { timeout: 90000 }, async 
     await root.getByText('公司资料已保存', { exact: true }).waitFor();
     await root.getByRole('button', { name: '返回公司设置' }).click();
     await openMembers();
-    await first.getByText('助理', { exact: true }).waitFor();
-    await first.getByText(positionTitle, { exact: true }).waitFor();
+    const assistantRow = members.getByRole('listitem').filter({ hasText: names[0] });
+    await assistantRow.getByText('助理', { exact: true }).waitFor();
+    assert.equal(await assistantRow.getByRole('button').count(), 0);
+    assert.equal(await assistantRow.getByText(positionTitle, { exact: true }).count(), 0);
+    assert.equal(await assistantRow.getByText('普通员工', { exact: true }).count(), 0);
 
     await app.close();
     app = undefined;
     app = await launchWithProfile(profile);
-    const restored = await openSettings(await app.firstWindow());
+    const restoredPage = await app.firstWindow();
+    const restored = await openSettings(restoredPage);
     await restored.getByRole('button', { name: /^公司成员/ }).click();
     const restoredMembers = restored.getByRole('region', { name: '公司成员' });
+    const restoredAssistant = restoredMembers.getByRole('listitem').filter({ hasText: names[0] });
+    await restoredAssistant.getByText('助理', { exact: true }).waitFor();
+    assert.equal(await restoredAssistant.getByRole('button').count(), 0);
+
+    await restored.getByRole('button', { name: '返回公司设置' }).click();
+    await restored.getByRole('button', { name: /^公司资料/ }).click();
+    await restored.getByRole('combobox', { name: '选择助理' }).click();
+    await restoredPage.getByRole('option', { name: '默认助理', exact: true }).click();
+    await restored.getByRole('button', { name: '保存更改' }).click();
+    await restored.getByText('公司资料已保存', { exact: true }).waitFor();
+    await restored.getByRole('button', { name: '返回公司设置' }).click();
+    await restored.getByRole('button', { name: /^公司成员/ }).click();
     const restoredFirst = restoredMembers.getByRole('button', { name: /职位测试甲/ });
     const restoredSecond = restoredMembers.getByRole('button', { name: /职位测试乙/ });
     const restoredTitle = restored.getByRole('textbox', { name: '职位名称' });

@@ -134,6 +134,8 @@ export function saveCompanyMemberPosition(memberId: string, position: MemberPosi
   const next = memberPositionSchema.parse(position);
   return changeCompany((company) => {
     if (!company?.memberIds.includes(memberId)) throw new Error('Company member unavailable');
+    if (company.assistantMemberId === memberId)
+      throw new Error('The current assistant has a fixed position');
     const memberPositions = { ...company.memberPositions, [memberId]: next };
     if (!next.title && !next.prompt) delete memberPositions[memberId];
     return { ...company, memberPositions };

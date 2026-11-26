@@ -57,7 +57,9 @@ export function CompanySettingsPage({
   }
 
   const editingMember =
-    typeof view === 'object' ? members.find((member) => member.id === view.memberId) : undefined;
+    typeof view === 'object' && view.memberId !== company?.assistantMemberId
+      ? members.find((member) => member.id === view.memberId)
+      : undefined;
 
   let content: ReactNode;
   if (company === undefined) content = <TeamCompanyLoading failed={failed} />;
@@ -273,26 +275,31 @@ function CompanyMembers({
       ) : ordered.length ? (
         <ul className="settings-preference-group company-settings-list">
           {ordered.map((person) => {
-            const position = company.memberPositions[person.id]?.title;
+            const assistant = person.id === company.assistantMemberId;
+            const position = assistant
+              ? t('chat.team.assistantTag')
+              : company.memberPositions[person.id]?.title || t('chat.team.defaultMemberPosition');
+            const row = (
+              <>
+                <TeamAvatar people={[person]} />
+                <span className="company-member-name">{person.name}</span>
+                <small className="company-member-tag">{position}</small>
+              </>
+            );
             return (
               <li key={person.id}>
-                <button
-                  type="button"
-                  className="company-member-row"
-                  onClick={() => onOpenPosition(person.id)}
-                >
-                  <TeamAvatar people={[person]} />
-                  <span className="company-member-identity">
-                    <span>{person.name}</span>
-                    {person.id === company.assistantMemberId && (
-                      <small className="company-member-tag">{t('chat.team.assistantTag')}</small>
-                    )}
-                  </span>
-                  <span className="company-member-position" data-default={!position || undefined}>
-                    {position || t('chat.team.defaultMemberPosition')}
-                  </span>
-                  <ChevronRight className="company-overview-chevron" aria-hidden="true" />
-                </button>
+                {assistant ? (
+                  <div className="company-member-row">{row}</div>
+                ) : (
+                  <button
+                    type="button"
+                    className="company-member-row"
+                    onClick={() => onOpenPosition(person.id)}
+                  >
+                    {row}
+                    <ChevronRight className="company-overview-chevron" aria-hidden="true" />
+                  </button>
+                )}
               </li>
             );
           })}

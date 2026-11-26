@@ -270,7 +270,7 @@
 }
 .company-member-row {
   display: grid;
-  grid-template-columns: auto minmax(0, 3fr) minmax(0, 2fr) auto;
+  grid-template-columns: auto minmax(0, 3fr) minmax(0, 2fr) 16px;
   align-items: center;
   gap: var(--ui-space-3);
   width: 100%;
@@ -279,25 +279,12 @@
   color: var(--foreground);
   font-size: var(--ui-text-base);
 }
-.company-member-row:is(:hover, :focus-visible) {
+button.company-member-row:is(:hover, :focus-visible) {
   background: var(--surface-hover);
 }
-.company-member-identity {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--ui-space-1) var(--ui-space-2);
-}
-.company-member-identity > span,
-.company-member-position {
+.company-member-name {
   min-width: 0;
   overflow-wrap: anywhere;
-}
-.company-member-position {
-  text-align: end;
-}
-.company-member-position[data-default] {
-  color: var(--muted-foreground);
 }
 .company-member-row .team-avatar,
 .company-settings-list .team-department-link .team-avatar {
@@ -305,7 +292,11 @@
   height: 32px;
 }
 .company-member-tag {
-  flex: none;
+  justify-self: end;
+  min-width: 0;
+  max-inline-size: 100%;
+  text-align: center;
+  overflow-wrap: anywhere;
   padding: 1px 8px;
   border-radius: 999px;
   color: var(--primary-ink);
