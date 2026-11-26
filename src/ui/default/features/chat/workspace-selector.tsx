@@ -10,7 +10,7 @@ import {
   X,
 } from 'lucide-react';
 import { DropdownMenu } from 'radix-ui';
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { GitApi } from '../../../../shared/contracts/git';
 import {
@@ -61,6 +61,7 @@ export function WorkspaceSelector({
   onRefresh,
   projectsOnly = false,
   onClear,
+  menuDescription,
 }: {
   selection: WorkspaceSelection | null;
   selected: Workspace | null;
@@ -70,8 +71,10 @@ export function WorkspaceSelector({
   onRefresh: () => Promise<unknown>;
   projectsOnly?: boolean;
   onClear?: () => void;
+  menuDescription?: string | undefined;
 }) {
   const { t } = useTranslation('shell');
+  const descriptionId = useId();
   const [query, setQuery] = useState('');
   const search = useRef<HTMLInputElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -155,6 +158,7 @@ export function WorkspaceSelector({
           className="chat-model-menu-content workspace-choice-menu"
           role="dialog"
           aria-orientation={undefined}
+          aria-describedby={menuDescription ? descriptionId : undefined}
           side="top"
           align="start"
           sideOffset={8}
@@ -197,6 +201,11 @@ export function WorkspaceSelector({
               onKeyDown={handleSearchKey}
             />
           </div>
+          {menuDescription && (
+            <p className="workspace-choice-description" id={descriptionId}>
+              {menuDescription}
+            </p>
+          )}
           <div
             ref={menu}
             className="workspace-choice-options"

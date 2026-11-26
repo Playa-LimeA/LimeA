@@ -1,3 +1,4 @@
+import { ShieldCheck } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { DesktopApi } from '../../../../shared/contracts/app';
@@ -53,13 +54,16 @@ export function TeamReadPermission({
   return (
     <>
       {settings?.supported && (
-        <>
-          <div className="team-settings-row">
-            <span>{t('chat.team.readPermission')}</span>
+        <div className="team-settings-row">
+          <span>{t('chat.team.readPermission')}</span>
+          <div className="chat-composer-select" data-permission-mode={settings.mode ?? undefined}>
             <Select<PermissionMode | 'default'>
               aria-label={t('chat.team.readPermission')}
+              className="chat-composer-select-trigger"
+              contentClassName="chat-permission-select-content"
               value={settings.mode ?? 'default'}
               disabled={disabled || pending || failed}
+              icon={<ShieldCheck aria-hidden="true" className="size-icon-md" />}
               options={[
                 {
                   value: 'default',
@@ -79,10 +83,7 @@ export function TeamReadPermission({
               onValueChange={(value) => void change(value === 'default' ? null : value)}
             />
           </div>
-          {settings.mode === 'full' && (
-            <p className="team-read-scope">{t('chat.team.readFullScope')}</p>
-          )}
-        </>
+        </div>
       )}
       {failed && (
         <div role="alert" className="team-read-actions">

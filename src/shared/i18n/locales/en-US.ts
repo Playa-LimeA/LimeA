@@ -1638,8 +1638,6 @@ export const enUS = {
       readWorkspaceReconfirm:
         'Select this workspace again to let this role read its primary folder in direct chats.',
       readInherit: 'Follow defaults ({{mode}})',
-      readFullScope:
-        'Full access still allows this role to read local files after the workspace is cleared. Switch to a restricted level to turn it off.',
       readApprovalTitle: 'Read a local file',
       readApprovalScope:
         'Allow this run to read this file. Its text will be shared with the role’s current model.',

@@ -96,13 +96,17 @@ export function TeamWorkControls({
           onRefresh={refresh}
           projectsOnly
           onClear={() => void selectWorkspace(null)}
+          menuDescription={
+            readSettings
+              ? t(
+                  needsReadGrant
+                    ? 'chat.team.readWorkspaceReconfirm'
+                    : 'chat.team.readWorkspaceScope',
+                )
+              : undefined
+          }
         />
       </div>
-      {readSettings && (
-        <p className="team-read-scope">
-          {t(needsReadGrant ? 'chat.team.readWorkspaceReconfirm' : 'chat.team.readWorkspaceScope')}
-        </p>
-      )}
       {failed && (
         <button className="cy-composer__footer-button" type="button" onClick={() => void refresh()}>
           {t('chat.team.retryWorkProjects')}

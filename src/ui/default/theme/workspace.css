@@ -3616,6 +3616,12 @@ body[data-sidebar-resizing='true'] * {
 .workspace-choice-search:focus-within {
   color: var(--foreground);
 }
+.workspace-choice-description {
+  margin: 0;
+  padding: var(--ui-space-2);
+  color: var(--muted-foreground);
+  font-size: var(--ui-text-sm);
+}
 .workspace-choice-options {
   display: flex;
   min-height: 0;

@@ -1938,14 +1938,19 @@ test(
       await role(page, '读取甲');
       let panel = await readSettings(page);
       const selected = () => panel.getByRole('button', { name: /选择工作项目.*allowed/ });
-      await panel.getByText(/重新选择此工作区/).waitFor();
+      await selected().waitFor();
+      assert.equal(await panel.getByText(/重新选择此工作区/).count(), 0);
       assert.equal(
         (await page.evaluate((id) => window.limea.getTeamReadSettings(id), first)).directory,
         null,
       );
       await selected().click();
+      await page.getByText(/重新选择此工作区/).waitFor();
       await page.getByRole('menuitem', { name: 'allowed', exact: true }).click();
-      await panel.getByText(/选择工作区即允许/).waitFor();
+      await page.waitForFunction(
+        async ({ id, root }) => (await window.limea.getTeamReadSettings(id)).directory === root,
+        { id: first, root: project.root },
+      );
 
       await send(page, '读取甲', readRelative);
       await reply(page, readRelative);
@@ -2018,9 +2023,11 @@ test(
       await clearedApproval.getByText(join(folder, 'note.txt'), { exact: true }).first().waitFor();
       await clearedApproval.getByRole('button', { name: '拒绝', exact: true }).click();
       await reply(page, readAfterClear);
-      await panel.getByRole('combobox', { name: '角色文件权限' }).click();
+      const filePermission = panel.getByRole('combobox', { name: '角色文件权限' });
+      await filePermission.click();
       await page.getByRole('option', { name: '完全访问', exact: true }).click();
-      await panel.getByText(/清除工作区后，完全访问仍允许/).waitFor();
+      await filePermission.getByText('完全访问', { exact: true }).waitFor();
+      assert.equal(await panel.getByText(/清除工作区后，完全访问仍允许/).count(), 0);
       const saved = await page.evaluate((id) => window.limea.getTeamReadSettings(id), first);
       assert.equal(saved.directory, null);
       assert.equal(saved.mode, 'full');
