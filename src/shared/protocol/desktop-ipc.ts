@@ -170,6 +170,8 @@ export const DESKTOP_IPC = {
   teamWorkTasks: 'limea:team:work-tasks',
   teamReplyModel: 'limea:team:reply-model',
   teamWorkProjectGet: 'limea:team:get-work-project',
+  teamReadSettingsGet: 'limea:team:get-read-settings',
+  teamReadSettingsChange: 'limea:team:change-read-settings',
   teamWorkProjectSet: 'limea:team:set-work-project',
   teamLetters: 'limea:team:letters',
   teamDirectList: 'limea:team:list-direct-chats',

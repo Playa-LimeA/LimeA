@@ -1,6 +1,7 @@
 import type { TeamWorkStore } from '../../application/ports/team-work-store.ts';
 import type { TeamMessagingStore } from '../../application/ports/team-messaging-store.ts';
 import type { TeamSkillStore } from '../../application/ports/team-skill-store.ts';
+import type { TeamReadStore } from '../../application/ports/team-read-store.ts';
 import type { MomentsStore } from '../../application/ports/moments-store.ts';
 import type { ImageGenerationStore } from '../../application/ports/image-generation-store.ts';
 import type { McpStore } from '../../application/ports/mcp-store.ts';
@@ -47,6 +48,7 @@ export type StoreMethod = keyof (ConversationStore &
   TeamWorkStore &
   TeamMessagingStore &
   TeamSkillStore &
+  TeamReadStore &
   MomentsStore &
   MemoryStore &
   McpStore);
@@ -93,6 +95,10 @@ export const STORE_METHODS: StoreMethod[] = [
   'teamAddressBook',
   'listTeamMembers',
   'getTeamSkillRun',
+  'getTeamReadAccess',
+  'setTeamReadAccess',
+  'getTeamReadRunAccess',
+  'hasTeamReadResult',
   'listTeamSkillBindings',
   'isTeamSkillMember',
   'executeTeamSkillInstall',
@@ -482,6 +488,7 @@ export interface DatabaseMethods
     ContextCompactionProgressStore,
     TeamMessagingStore,
     TeamSkillStore,
+    TeamReadStore,
     TeamWorkStore,
     MomentsStore,
     MemoryStore,

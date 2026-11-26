@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { ArrowUpRight, BriefcaseBusiness, ShieldCheck } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { DesktopApi } from '../../../../shared/contracts/app';
-import type { TeamWorkTask } from '../../../../shared/contracts/team-work';
+import type { SetTeamWorkProject, TeamWorkTask } from '../../../../shared/contracts/team-work';
 import {
   permissionModeSchema,
   type PermissionMode,
@@ -11,11 +11,14 @@ import {
 } from '../../../../shared/contracts/workspaces';
 import { Select } from '../../components/ui/select';
 import { WorkspaceSelector } from '../chat/workspace-selector';
+import { TeamReadPermission, useTeamReadSettings } from './team-read-settings';
 
 export function TeamWorkControls({
   services,
+  characterId,
   active,
   disabled,
+  workspaceDisabled,
   workspace,
   permissionMode,
   projectError,
@@ -24,18 +27,29 @@ export function TeamWorkControls({
   onRetry,
 }: {
   services: DesktopApi;
+  characterId: string;
   active: boolean;
   disabled: boolean;
+  workspaceDisabled: boolean;
   workspace: Workspace | null;
   permissionMode: PermissionMode | null;
   projectError: 'load' | 'save' | null;
-  onSelect: (workspaceId: string | null) => Promise<void>;
+  onSelect: (input: SetTeamWorkProject) => Promise<void>;
   onPermissionChange: (mode: PermissionMode | null) => void;
   onRetry: () => Promise<void>;
 }) {
   const { t } = useTranslation('shell');
   const [selection, setSelection] = useState<WorkspaceSelection | null>(null);
   const [failed, setFailed] = useState(false);
+  const read = useTeamReadSettings(services, characterId);
+  const readSettings = read.settings?.supported && !read.failed ? read.settings : null;
+  const needsReadGrant = Boolean(workspace && readSettings && !readSettings.directory);
+  const choices =
+    workspace &&
+    selection &&
+    !selection.recent.some((item) => item.workspaceId === workspace.workspaceId)
+      ? { ...selection, recent: [workspace, ...selection.recent] }
+      : selection;
   const refresh = useCallback(async () => {
     try {
       setSelection(await services.getWorkspaces('work'));
@@ -47,23 +61,48 @@ export function TeamWorkControls({
   useEffect(() => {
     if (active) void refresh();
   }, [active, refresh]);
+  async function selectWorkspace(project: Workspace | null) {
+    const workspaceId = project?.workspaceId ?? null;
+    if (
+      workspace?.workspaceId === workspaceId &&
+      projectError !== 'save' &&
+      !(project && readSettings)
+    )
+      return;
+    await onSelect({
+      characterId,
+      workspaceId,
+      ...(project && readSettings
+        ? {
+            readProject: {
+              root: project.root,
+              revision: project.revision ?? 0,
+              accessRevision: readSettings.revision,
+            },
+          }
+        : {}),
+    });
+    await read.refresh();
+  }
   return (
     <>
       <div className="team-settings-row">
         <span>{t('chat.team.dispatchProject')}</span>
         <WorkspaceSelector
-          selection={selection}
+          selection={choices}
           selected={workspace}
-          disabled={disabled}
-          onSelect={async (workspaceId) => {
-            if (workspace?.workspaceId !== workspaceId || projectError === 'save')
-              await onSelect(workspaceId);
-          }}
+          disabled={workspaceDisabled || read.pending || (!read.settings && !read.failed)}
+          onSelect={(_id, project) => selectWorkspace(project)}
           onRefresh={refresh}
           projectsOnly
-          onClear={() => void onSelect(null)}
+          onClear={() => void selectWorkspace(null)}
         />
       </div>
+      {readSettings && (
+        <p className="team-read-scope">
+          {t(needsReadGrant ? 'chat.team.readWorkspaceReconfirm' : 'chat.team.readWorkspaceScope')}
+        </p>
+      )}
       {failed && (
         <button className="cy-composer__footer-button" type="button" onClick={() => void refresh()}>
           {t('chat.team.retryWorkProjects')}
@@ -75,6 +114,7 @@ export function TeamWorkControls({
         </button>
       )}
       {projectError === 'save' && <span role="status">{t('chat.team.workProjectSaveFailed')}</span>}
+      <TeamReadPermission read={read} disabled={workspaceDisabled} />
       {workspace && (
         <div className="team-settings-row">
           <span>{t('chat.team.workPermission')}</span>

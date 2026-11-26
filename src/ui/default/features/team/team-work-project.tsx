@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from 'react';
 import type { DesktopApi } from '../../../../shared/contracts/app';
+import type { SetTeamWorkProject } from '../../../../shared/contracts/team-work';
 import type { Workspace } from '../../../../shared/contracts/workspaces';
 
 interface ProjectChoice {
@@ -18,7 +19,7 @@ interface TeamWorkProject {
   choices: ReadonlyMap<string, ProjectChoice>;
   current: (characterId: string) => ProjectChoice | undefined;
   refresh: (characterId: string) => Promise<void>;
-  select: (characterId: string, workspaceId: string | null) => Promise<void>;
+  select: (input: SetTeamWorkProject) => Promise<void>;
   invalidate: (workspaceId: string) => void;
 }
 
@@ -87,10 +88,8 @@ export function TeamWorkProjectProvider({
         choices,
         current: (characterId) => latest.current.get(characterId),
         refresh,
-        select: (characterId, workspaceId) =>
-          update(characterId, 'save', () =>
-            services.setTeamWorkProject({ characterId, workspaceId }),
-          ),
+        select: (input) =>
+          update(input.characterId, 'save', () => services.setTeamWorkProject(input)),
         invalidate(workspaceId) {
           for (const invalidated of requests.current.values()) invalidated.add(workspaceId);
           for (const [characterId, choice] of latest.current) {

@@ -1,6 +1,7 @@
 import type { TeamWorkStore } from '../../application/ports/team-work-store.ts';
 import type { TeamMessagingStore } from '../../application/ports/team-messaging-store.ts';
 import type { TeamSkillStore } from '../../application/ports/team-skill-store.ts';
+import type { TeamReadStore } from '../../application/ports/team-read-store.ts';
 import type { MomentsStore } from '../../application/ports/moments-store.ts';
 import type { ImageGenerationStore } from '../../application/ports/image-generation-store.ts';
 import type { McpStore } from '../../application/ports/mcp-store.ts';
@@ -135,6 +136,7 @@ export function createDatabaseClient(options: {
     TeamWorkStore &
     TeamMessagingStore &
     TeamSkillStore &
+    TeamReadStore &
     MomentsStore &
     MemoryStore &
     McpStore = {
@@ -145,7 +147,7 @@ export function createDatabaseClient(options: {
     registerTeamWork: (...args) => invoke('registerTeamWork', ...args),
     listTeamWorkTasks: (...args) => invoke('listTeamWorkTasks', ...args),
     getTeamWorkProject: (characterId) => invoke('getTeamWorkProject', characterId),
-    setTeamWorkProject: (input) => invoke('setTeamWorkProject', input),
+    setTeamWorkProject: (...args) => invoke('setTeamWorkProject', ...args),
     pendingTeamWork: (...args) => invoke('pendingTeamWork', ...args),
     failTeamWork: (...args) => invoke('failTeamWork', ...args),
     teamWorkForRun: (...args) => invoke('teamWorkForRun', ...args),
@@ -158,6 +160,10 @@ export function createDatabaseClient(options: {
     teamAddressBook: (id) => invoke('teamAddressBook', id),
     listTeamMembers: (id) => invoke('listTeamMembers', id),
     getTeamSkillRun: (id) => invoke('getTeamSkillRun', id),
+    getTeamReadAccess: (id) => invoke('getTeamReadAccess', id),
+    setTeamReadAccess: (input) => invoke('setTeamReadAccess', input),
+    getTeamReadRunAccess: (id) => invoke('getTeamReadRunAccess', id),
+    hasTeamReadResult: (id) => invoke('hasTeamReadResult', id),
     isTeamSkillMember: (id) => invoke('isTeamSkillMember', id),
     listTeamSkillBindings: (id) => invoke('listTeamSkillBindings', id),
     executeTeamSkillInstall: (input) => invoke('executeTeamSkillInstall', input),

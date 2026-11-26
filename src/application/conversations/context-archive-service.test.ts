@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { openDatabase } from '../../infrastructure/database/open-database.ts';
+import { loadMigrations, migrateDatabase } from '../../infrastructure/database/migrations.ts';
+import { createRepositories } from '../../infrastructure/database/repositories.ts';
 import type {
   ContextArchiveStore,
   ContextCompactionProgressStore,
@@ -14,8 +17,23 @@ import type { ModelDriver, ModelEvent } from '../../harness/ports/model-driver.t
 import type { ContextArchivePage } from '../../shared/contracts/context-archive.ts';
 import type { ContextCompactionProgress } from '../../shared/contracts/context-compaction.ts';
 import type { ChatMessagePart } from '../../shared/contracts/chat.ts';
-import { createContextArchiveService } from './context-archive-service.ts';
+import { BLANK_CHARACTER_ID } from '../../shared/contracts/character-library.ts';
+import { teamReadReceipt } from '../../shared/contracts/team-read.ts';
+import {
+  createContextArchiveService,
+  CONTEXT_ARCHIVE_RULE_VERSION,
+} from './context-archive-service.ts';
 import { ContextCompactionError, ContextCompactionLimitError } from './context-compaction.ts';
+import { teamDirectSessionId } from './team-direct-session.ts';
+
+function asyncStore(raw: ReturnType<typeof createRepositories>) {
+  return Object.fromEntries(
+    Object.entries(raw).map(([name, method]) => [
+      name,
+      async (...args: unknown[]) => Reflect.apply(method, raw, args),
+    ]),
+  ) as unknown as ContextArchiveStore & ContextCompactionProgressStore & ConversationStore;
+}
 
 async function fixture() {
   const directory = await mkdtemp(join(tmpdir(), 'limea-context-archive-service-'));
@@ -25,12 +43,7 @@ async function fixture() {
     migrationsDirectory: resolve('src/infrastructure/database/migrations'),
   });
   const sql = new DatabaseSync(path, { readOnly: true });
-  const store = Object.fromEntries(
-    Object.entries(database.store).map(([name, method]) => [
-      name,
-      async (...args: unknown[]) => Reflect.apply(method, database.store, args),
-    ]),
-  ) as unknown as ContextArchiveStore & ContextCompactionProgressStore & ConversationStore;
+  const store = asyncStore(database.store);
   await store.createSession({ sessionId: 'archive-session', title: '私有归档测试' });
   let runIndex = 0;
   async function begin(content = '继续整理') {
@@ -123,6 +136,234 @@ function modelFixture(options: { window?: number; content?: string; failAt?: num
   };
   return { model, requests };
 }
+
+test('升级隔离旧团队文件索引，重建模型请求仅收到读取回执', async () => {
+  using db = new DatabaseSync(':memory:');
+  const migrations = loadMigrations(resolve('src/infrastructure/database/migrations'));
+  const upgrade = migrations.findIndex(({ id }) => id === '0108_team_read_archive_visibility');
+  assert.ok(upgrade > 0);
+  const migrate = (items: typeof migrations) =>
+    migrateDatabase(
+      db,
+      items,
+      () => {},
+      async () => {},
+    );
+  await migrate(migrations.slice(0, upgrade));
+  const raw = createRepositories(db);
+  const characterId = BLANK_CHARACTER_ID;
+  raw.initializeCharacterLibrary([
+    {
+      summary: {
+        characterId,
+        revision: 1,
+        name: '助理',
+        description: '',
+        version: '1',
+        avatar: null,
+        cover: null,
+        builtin: false,
+      },
+      runtime: { soul: '', worldbook: [] },
+      archive: new Uint8Array(),
+    },
+  ]);
+  const sessionId = teamDirectSessionId(characterId);
+  const start = (createSession: boolean) =>
+    raw.beginRun({
+      sessionId,
+      characterId,
+      conversationMode: 'chat',
+      createSession,
+      content: '检查项目记录',
+      runId: randomUUID(),
+      requestKey: randomUUID(),
+      inputMessageId: randomUUID(),
+      outputMessageId: randomUUID(),
+    });
+  const prior = start(true);
+  const original = 'team-private-file-original-line';
+  const input = { file_path: 'project.txt' };
+  const tool = {
+    executionId: 'read-project',
+    stepId: 'read-step',
+    callId: 'call-read',
+    name: 'Read',
+    status: 'input-streaming',
+    inputText: JSON.stringify(input),
+    startedAt: null,
+    finishedAt: null,
+  } as const;
+  raw.beginModelStep({ runId: prior.runId, stepId: tool.stepId, ordinal: 0 });
+  raw.beginTool({
+    ...tool,
+    runId: prior.runId,
+    messageId: prior.outputMessageId,
+    partId: 'read-part',
+    ordinal: 0,
+    revision: 1,
+    parts: [
+      {
+        partId: 'read-part',
+        kind: 'tool',
+        ordinal: 0,
+        text: tool.inputText,
+        state: 'complete',
+        startedAt: 1,
+        endedAt: 2,
+        tool,
+      },
+    ],
+  });
+  raw.finishModelStep(tool.stepId);
+  raw.queueTool({ executionId: tool.executionId, input });
+  raw.claimTool(tool.executionId);
+  raw.finishTool({
+    executionId: tool.executionId,
+    status: 'succeeded',
+    result: {
+      type: 'text',
+      filePath: input.file_path,
+      content: original,
+      startLine: 1,
+      endLine: 1,
+      nextOffset: null,
+      truncated: false,
+      truncationReason: null,
+      isPartialView: false,
+      sizeBytes: original.length,
+      mtimeMs: 1,
+    },
+  });
+  const reply = raw.getMessage(prior.outputMessageId)!;
+  raw.finishRun({
+    runId: prior.runId,
+    revision: reply.revision + 1,
+    status: 'completed',
+    parts: [
+      ...reply.parts,
+      {
+        partId: 'reply',
+        ordinal: 1,
+        kind: 'text',
+        text: '已读',
+        state: 'complete',
+        startedAt: 3,
+        endedAt: 4,
+      },
+    ],
+  });
+  const current = start(false);
+  const through = reply.sequence;
+  for (const [jobId, status] of [
+    ['legacy-published', 'published'],
+    ['legacy-draft', 'ready'],
+  ] as const)
+    db.prepare('INSERT INTO context_archive_jobs VALUES(?,?,?,1,?,0,?,?)').run(
+      jobId,
+      sessionId,
+      current.runId,
+      status,
+      through,
+      JSON.stringify({ ruleVersion: CONTEXT_ARCHIVE_RULE_VERSION, previousRootPageId: null }),
+    );
+  db.prepare('INSERT INTO context_archive_chunks VALUES(?,?,?,?,?,?,?)').run(
+    'legacy-source',
+    'legacy-published',
+    sessionId,
+    0,
+    original,
+    'legacy-hash',
+    '{}',
+  );
+  db.prepare(
+    `INSERT INTO context_compaction_attempts(attempt_id,session_id,run_id,model_id,status,started_at,finished_at)
+    VALUES('legacy-attempt',?,?,'test/model','succeeded',1,2)`,
+  ).run(sessionId, current.runId);
+  db.prepare('INSERT INTO context_archive_pages VALUES(?,?,?,?,?,?,?,?,?,?,?)').run(
+    'legacy-root',
+    'legacy-published',
+    sessionId,
+    '旧摘要',
+    1,
+    original,
+    'legacy-hash',
+    'legacy-input-hash',
+    '[]',
+    'legacy-attempt',
+    2,
+  );
+  db.prepare('INSERT INTO context_archive_heads VALUES(?,?,?,?,7)').run(
+    sessionId,
+    'legacy-published',
+    'legacy-root',
+    through,
+  );
+  db.prepare('INSERT INTO context_compactions VALUES(?,?,?,?,?,1)').run(
+    sessionId,
+    through,
+    original,
+    current.runId,
+    2,
+  );
+
+  await migrate(migrations);
+  const upgraded = createRepositories(db);
+  assert.equal(upgraded.getContextCompaction(sessionId), null);
+  assert.equal(upgraded.getContextArchiveHead({ runId: current.runId }), null);
+  assert.deepEqual(
+    upgraded.queryContextArchive({ runId: current.runId, action: 'search', query: original }).items,
+    [],
+  );
+  for (const [target, id] of [
+    ['source', 'legacy-source'],
+    ['page', 'legacy-root'],
+  ] as const)
+    assert.throws(
+      () => upgraded.queryContextArchive({ runId: current.runId, action: 'read', target, id }),
+      /不可访问/,
+    );
+  assert.throws(
+    () =>
+      upgraded.listContextArchiveChunks({
+        runId: current.runId,
+        jobId: 'legacy-draft',
+        generation: 1,
+      }),
+    /不可访问/,
+  );
+  assert.equal(
+    db
+      .prepare("SELECT status FROM context_compaction_attempts WHERE attempt_id='legacy-attempt'")
+      .get()?.status,
+    'succeeded',
+  );
+  assert.equal(
+    db.prepare("SELECT content FROM context_archive_chunks WHERE chunk_id='legacy-source'").get()
+      ?.content,
+    original,
+  );
+  assert.equal(upgraded.getToolExecution(tool.executionId)?.result?.type, 'text');
+
+  const model = modelFixture();
+  const head = await createContextArchiveService({ store: asyncStore(upgraded) }).compact({
+    runId: current.runId,
+    throughSequence: through,
+    expectedThroughSequence: 0,
+    model: model.model,
+    modelRef: 'test/model',
+    signal: new AbortController().signal,
+    requestBudget: { remaining: 64 },
+  });
+  assert.equal(head.revision, 8);
+  const requests = JSON.stringify(model.requests);
+  assert.ok(requests.includes(teamReadReceipt.type));
+  assert.ok(!requests.includes(original));
+  assert.deepEqual(
+    upgraded.queryContextArchive({ runId: current.runId, action: 'search', query: original }).items,
+    [],
+  );
+});
 
 test('小窗口分批生成材料和多层入口，原始记录完整保留并绑定真实请求', async () => {
   const f = await fixture();

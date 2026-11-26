@@ -6,7 +6,7 @@ import { confirmToolWrite } from '../../harness/tools/dispatcher.ts';
 import { FileReadError } from '../../harness/ports/file-reader.ts';
 import type { ConversationStore } from '../ports/conversation-store.ts';
 
-interface ApprovalTarget {
+export interface ApprovalTarget {
   path: string;
   automatic: boolean;
   kind: NonNullable<ToolApproval['kind']>;

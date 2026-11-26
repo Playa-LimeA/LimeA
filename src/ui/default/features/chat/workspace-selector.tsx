@@ -65,7 +65,7 @@ export function WorkspaceSelector({
   selection: WorkspaceSelection | null;
   selected: Workspace | null;
   disabled: boolean;
-  onSelect: (id: string) => Promise<void>;
+  onSelect: (id: string, workspace: Workspace) => Promise<void>;
   onEditProject?: ((project: Workspace | null, trigger: HTMLElement | null) => void) | undefined;
   onRefresh: () => Promise<unknown>;
   projectsOnly?: boolean;
@@ -235,7 +235,7 @@ export function WorkspaceSelector({
                       aria-current={current || undefined}
                       aria-description={description}
                       title={description}
-                      onSelect={() => void onSelect(item.workspaceId)}
+                      onSelect={() => void onSelect(item.workspaceId, item)}
                     >
                       <FolderOpen aria-hidden="true" className="workspace-choice-icon" />
                       <span className="workspace-choice-name">{workspaceName(item)}</span>
@@ -279,7 +279,7 @@ export function WorkspaceSelector({
                 {defaultWorkspace && (
                   <DropdownMenu.Item
                     className="chat-model-menu-item workspace-choice-row"
-                    onSelect={() => void onSelect(defaultWorkspace.workspaceId)}
+                    onSelect={() => void onSelect(defaultWorkspace.workspaceId, defaultWorkspace)}
                   >
                     <X aria-hidden="true" className="workspace-choice-icon" />
                     <span>{t('chat.workspaceNoProject')}</span>

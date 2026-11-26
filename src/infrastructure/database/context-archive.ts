@@ -14,6 +14,8 @@ import type {
 } from '../../shared/contracts/context-archive.ts';
 import type { ModelTokenUsage } from '../../shared/contracts/model-attempts.ts';
 import { sliceBoundedText } from '../../shared/bounded-text.ts';
+import { isTeamDirectSession } from '../../shared/contracts/team-direct.ts';
+import { teamReadReceipt } from '../../shared/contracts/team-read.ts';
 import { fail } from './errors.ts';
 import { modelMessagePredicate } from './conversation-command-messages.ts';
 import { completeContextCompactionProgress } from './context-compaction-progress.ts';
@@ -31,6 +33,12 @@ interface StoredJob extends ContextArchiveJob {
   rollingHash: string;
 }
 const hash = (value: string) => createHash('sha256').update(value).digest('hex');
+const archivedToolResult = `CASE WHEN ? AND name='Read' AND status='succeeded' AND json_extract(result_json,'$.type')='text'
+  THEN ? ELSE result_json END`;
+const toolResultProjection = (sessionId: string): SQLInputValue[] => [
+  Number(isTeamDirectSession(sessionId)),
+  JSON.stringify(teamReadReceipt),
+];
 const id = (value: string) => {
   if (typeof value !== 'string' || !value.length || value.length > 192)
     fail('context-archive-input', '归档标识无效');
@@ -108,7 +116,7 @@ export function createContextArchiveRepositories(
   const head = (sessionId: string): ContextArchiveHead | null => {
     const r = db
       .prepare(
-        "SELECT h.*,p.content FROM context_archive_heads h JOIN context_archive_pages p ON p.page_id=h.root_page_id AND p.session_id=h.session_id JOIN context_archive_jobs j ON j.job_id=h.job_id AND j.session_id=h.session_id AND j.status='published' WHERE h.session_id=?",
+        "SELECT h.*,p.content FROM context_archive_heads h JOIN context_archive_pages p ON p.page_id=h.root_page_id AND p.session_id=h.session_id JOIN context_archive_jobs j ON j.job_id=h.job_id AND j.session_id=h.session_id AND j.status='published' AND j.model_visible=1 WHERE h.session_id=?",
       )
       .get(sessionId);
     return r
@@ -131,7 +139,9 @@ export function createContextArchiveRepositories(
   const storedJob = (lease: ContextArchiveLease, active = true): StoredJob => {
     const r = run(lease.runId, active);
     const found = db
-      .prepare('SELECT payload FROM context_archive_jobs WHERE job_id=? AND session_id=?')
+      .prepare(
+        'SELECT payload FROM context_archive_jobs WHERE job_id=? AND session_id=? AND model_visible=1',
+      )
       .get(id(lease.jobId), String(r.session_id));
     if (!found) fail('context-archive-scope', '归档任务不可访问');
     const j = JSON.parse(String(found.payload)) as StoredJob;
@@ -170,7 +180,7 @@ export function createContextArchiveRepositories(
     )
       fail('context-archive-boundary', '归档范围不是完整的已结束历史前缀');
   };
-  const source = (record: Row): { sql: string; args: SQLInputValue[] } => {
+  const source = (record: Row, sessionId: string): { sql: string; args: SQLInputValue[] } => {
     const origin = JSON.parse(String(record.origin)) as ContextArchiveOrigin;
     const sourceId = String(record.source_id);
     const args: SQLInputValue[] = [sourceId];
@@ -191,8 +201,8 @@ export function createContextArchiveRepositories(
         };
       case 'tool':
         return {
-          sql: "SELECT json_object('executionId',execution_id,'toolCallId',call_id,'name',name,'status',status,'input',json(input_json),'result',json(result_json),'errorCode',error_code,'errorMessage',error_message,'startedAt',started_at,'finishedAt',finished_at) value FROM tool_executions WHERE execution_id=? AND message_id=?",
-          args: [sourceId, origin.messageId],
+          sql: `SELECT json_object('executionId',execution_id,'toolCallId',call_id,'name',name,'status',status,'input',json(input_json),'result',json(${archivedToolResult}),'errorCode',error_code,'errorMessage',error_message,'startedAt',started_at,'finishedAt',finished_at) value FROM tool_executions WHERE execution_id=? AND message_id=?`,
+          args: [...toolResultProjection(sessionId), sourceId, origin.messageId],
         };
       case 'subagent':
         return {
@@ -255,7 +265,7 @@ export function createContextArchiveRepositories(
         ...origin,
       };
       const record: Row = { source_kind: kind, source_id: sourceId, origin: JSON.stringify(full) };
-      const query = source(record);
+      const query = source(record, j.sessionId);
       const size = Number(
         db
           .prepare(`SELECT length(CAST(value AS BLOB)) bytes FROM (${query.sql})`)
@@ -415,7 +425,7 @@ export function createContextArchiveRepositories(
             .get(id(input.id), j.jobId, j.sessionId)
         : db
             .prepare(
-              "SELECT p.content,p.hash,p.level FROM context_archive_pages p JOIN context_archive_jobs a ON a.job_id=p.job_id AND a.session_id=p.session_id WHERE p.page_id=? AND p.session_id=? AND (p.job_id=? OR (p.page_id=? AND a.status='published'))",
+              "SELECT p.content,p.hash,p.level FROM context_archive_pages p JOIN context_archive_jobs a ON a.job_id=p.job_id AND a.session_id=p.session_id WHERE p.page_id=? AND p.session_id=? AND a.model_visible=1 AND (p.job_id=? OR (p.page_id=? AND a.status='published'))",
             )
             .get(id(input.id), j.sessionId, j.jobId, j.previousRootPageId);
     if (!row || row.hash !== input.hash)
@@ -472,11 +482,11 @@ export function createContextArchiveRepositories(
         .prepare(
           `SELECT count(*) n,coalesce(sum(length(CAST(m.content AS BLOB)) + 512 +
         coalesce((SELECT sum(length(CAST(p.content AS BLOB))+256) FROM message_parts p WHERE p.message_id=m.message_id),0)+
-        coalesce((SELECT sum(length(CAST(coalesce(t.input_json,'') AS BLOB))+length(CAST(coalesce(t.result_json,'') AS BLOB))+1024) FROM tool_executions t WHERE t.message_id=m.message_id),0)${attachmentBytes}+
+        coalesce((SELECT sum(length(CAST(coalesce(t.input_json,'') AS BLOB))+length(CAST(coalesce(${archivedToolResult},'') AS BLOB))+1024) FROM tool_executions t WHERE t.message_id=m.message_id),0)${attachmentBytes}+
         CASE WHEN m.role='assistant' THEN coalesce((SELECT sum(length(CAST(e.text AS BLOB))+256) FROM subagent_events e WHERE e.delivery_run_id=m.run_id AND e.delivered_step IS NOT NULL),0)+coalesce((SELECT sum(length(CAST(d.payload AS BLOB))+256) FROM command_result_deliveries d WHERE d.run_id=m.run_id AND d.source='observation'),0)${steerBytes} ELSE 0 END),0) bytes
         FROM messages m WHERE m.session_id=? AND m.sequence>? AND m.sequence<? AND ${modelMessagePredicate(db, 'm')}`,
         )
-        .get(String(r.session_id), after, before)!;
+        .get(...toolResultProjection(String(r.session_id)), String(r.session_id), after, before)!;
       const oldest = db
         .prepare(
           `SELECT max(sequence) sequence FROM (SELECT m.sequence,m.role,m.status,r.status run_status FROM messages m JOIN runs r ON r.run_id=m.run_id AND r.session_id=m.session_id WHERE m.session_id=? AND m.sequence>? AND m.sequence<? AND ${modelMessagePredicate(db, 'm')} ORDER BY m.sequence LIMIT 100) WHERE role='assistant' AND status<>'partial' AND run_status<>'running'`,
@@ -505,7 +515,7 @@ export function createContextArchiveRepositories(
         const priorHead = head(sessionId);
         const existing = db
           .prepare(
-            "SELECT payload FROM context_archive_jobs WHERE session_id=? AND status<>'published' AND expected_through=? AND through_sequence<=? AND json_extract(payload,'$.ruleVersion')=? AND json_extract(payload,'$.previousRootPageId') IS ? ORDER BY through_sequence,job_id LIMIT 1",
+            "SELECT payload FROM context_archive_jobs WHERE session_id=? AND model_visible=1 AND status<>'published' AND expected_through=? AND through_sequence<=? AND json_extract(payload,'$.ruleVersion')=? AND json_extract(payload,'$.previousRootPageId') IS ? ORDER BY through_sequence,job_id LIMIT 1",
           )
           .get(sessionId, expected, target, input.ruleVersion, priorHead?.rootPageId ?? null);
         if (existing) {
@@ -547,7 +557,9 @@ export function createContextArchiveRepositories(
           rollingHash: hash('context-archive-v1'),
         };
         checkBoundary(j, r);
-        db.prepare('INSERT INTO context_archive_jobs VALUES(?,?,?,?,?,?,?,?)').run(
+        db.prepare(
+          'INSERT INTO context_archive_jobs(job_id,session_id,owner_run_id,generation,status,expected_through,through_sequence,payload) VALUES(?,?,?,?,?,?,?,?)',
+        ).run(
           j.jobId,
           sessionId,
           input.runId,
@@ -603,7 +615,7 @@ export function createContextArchiveRepositories(
               .get(j.jobId, j.lastRecordKey);
             if (!record) fail('context-archive-source', '消息缺少可归档记录');
           }
-          const query = source(record);
+          const query = source(record, j.sessionId);
           const piece = db
             .prepare(
               `SELECT substr(CAST(value AS BLOB),?,8192) bytes,length(CAST(value AS BLOB)) size FROM (${query.sql})`,
@@ -687,7 +699,7 @@ export function createContextArchiveRepositories(
       const j = storedJob(input);
       const r = db
         .prepare(
-          "SELECT p.* FROM context_archive_pages p JOIN context_archive_jobs a ON a.job_id=p.job_id AND a.session_id=p.session_id WHERE p.page_id=? AND p.session_id=? AND (p.job_id=? OR (p.page_id=? AND a.status='published'))",
+          "SELECT p.* FROM context_archive_pages p JOIN context_archive_jobs a ON a.job_id=p.job_id AND a.session_id=p.session_id WHERE p.page_id=? AND p.session_id=? AND a.model_visible=1 AND (p.job_id=? OR (p.page_id=? AND a.status='published'))",
         )
         .get(id(input.pageId), j.sessionId, j.jobId, j.previousRootPageId);
       return r ? pageFrom(r) : null;
@@ -897,7 +909,10 @@ export function createContextArchiveRepositories(
         }
         if (j.previousRootPageId && !pageRanges.has(j.previousRootPageId))
           fail('context-archive-coverage', '新根页未包含前序归档入口');
-        const revision = (current?.revision ?? 0) + 1;
+        const previous = db
+          .prepare('SELECT revision FROM context_archive_heads WHERE session_id=?')
+          .get(j.sessionId);
+        const revision = Number(previous?.revision ?? 0) + 1;
         db.prepare(
           'INSERT INTO context_archive_heads VALUES(?,?,?,?,?) ON CONFLICT(session_id) DO UPDATE SET job_id=excluded.job_id,root_page_id=excluded.root_page_id,through_sequence=excluded.through_sequence,revision=excluded.revision',
         ).run(j.sessionId, j.jobId, input.rootPageId, j.throughSequence, revision);
@@ -935,7 +950,7 @@ export function createContextArchiveRepositories(
         const key = isPage ? 'page_id' : 'chunk_id';
         const entity = db
           .prepare(
-            `SELECT p.* FROM ${table} p JOIN context_archive_jobs j ON j.job_id=p.job_id AND j.session_id=p.session_id WHERE p.${key}=? AND p.session_id=? AND j.status='published'`,
+            `SELECT p.* FROM ${table} p JOIN context_archive_jobs j ON j.job_id=p.job_id AND j.session_id=p.session_id WHERE p.${key}=? AND p.session_id=? AND j.status='published' AND j.model_visible=1`,
           )
           .get(id(input.id), sessionId);
         if (!entity) fail('context-archive-scope', '归档内容不存在或不可访问');
@@ -989,7 +1004,7 @@ export function createContextArchiveRepositories(
           // The session/id indexes bound candidate iteration before substring work. No global FTS state is shared.
           const rows = db
             .prepare(
-              `SELECT p.${key} id,${title} title,${level} level,length(p.content) char_count,length(CAST(p.content AS BLOB)) byte_count,instr(lower(p.content),lower(?)) hit,substr(p.content,max(1,instr(lower(p.content),lower(?))-60),240) excerpt FROM ${table} p JOIN context_archive_jobs j ON j.job_id=p.job_id AND j.session_id=p.session_id WHERE p.session_id=? AND j.status='published' AND p.${key}>? ORDER BY p.${key} LIMIT 201`,
+              `SELECT p.${key} id,${title} title,${level} level,length(p.content) char_count,length(CAST(p.content AS BLOB)) byte_count,instr(lower(p.content),lower(?)) hit,substr(p.content,max(1,instr(lower(p.content),lower(?))-60),240) excerpt FROM ${table} p JOIN context_archive_jobs j ON j.job_id=p.job_id AND j.session_id=p.session_id WHERE p.session_id=? AND j.status='published' AND j.model_visible=1 AND p.${key}>? ORDER BY p.${key} LIMIT 201`,
             )
             .iterate(query, query, sessionId, afterId);
           for (const row of rows) {

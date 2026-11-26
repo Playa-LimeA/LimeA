@@ -263,6 +263,10 @@ export function createDesktopApi(): DesktopApi {
     removeTeamSkill: (input) => ipcRenderer.invoke(DESKTOP_IPC.teamSkillRemove, input),
     teamReplyModel: (input) => ipcRenderer.invoke(DESKTOP_IPC.teamReplyModel, input),
     listTeamWorkTasks: (characterId) => ipcRenderer.invoke(DESKTOP_IPC.teamWorkTasks, characterId),
+    getTeamReadSettings: (characterId) =>
+      ipcRenderer.invoke(DESKTOP_IPC.teamReadSettingsGet, characterId),
+    changeTeamReadSettings: (input) =>
+      ipcRenderer.invoke(DESKTOP_IPC.teamReadSettingsChange, input),
     getTeamWorkProject: (characterId) =>
       ipcRenderer.invoke(DESKTOP_IPC.teamWorkProjectGet, characterId),
     setTeamWorkProject: (input) => ipcRenderer.invoke(DESKTOP_IPC.teamWorkProjectSet, input),

@@ -515,6 +515,10 @@ export function startBackend(modelFetch: typeof fetch): void {
         return services.teamSkills.remove(operation.input);
       case 'list-team-work-tasks':
         return services.teamMessaging.listTeamWorkTasks(operation.characterId);
+      case 'get-team-read-settings':
+        return services.teamRead.get(operation.characterId);
+      case 'change-team-read-settings':
+        return services.teamRead.change(operation.input);
       case 'get-team-work-project':
         return services.teamMessaging.getTeamWorkProject(operation.characterId);
       case 'set-team-work-project':

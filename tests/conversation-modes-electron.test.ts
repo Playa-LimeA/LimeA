@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createServer, type ServerResponse } from 'node:http';
 import { once } from 'node:events';
-import { mkdir, mkdtemp, rm, writeFile, readFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rename, rm, writeFile, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createRequire } from 'node:module';
@@ -24,6 +24,7 @@ const teamDirectTools = [
   'InstallSkill',
   'ListSkills',
   'ListTeamMembers',
+  ...(process.platform === 'win32' && process.arch === 'x64' ? ['Read'] : []),
   'Skill',
   'TeamMessage',
   'TeamWorkStatus',
@@ -1806,6 +1807,240 @@ test('Team 外部技能确认适用于未配置模型的成员私聊', { timeout
     await rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   }
 });
+
+test(
+  'Team 私聊复用角色工作区，按档位读取且跨轮省略原文',
+  {
+    skip: process.platform !== 'win32' || process.arch !== 'x64',
+    timeout: 90000,
+  },
+  async () => {
+    const profile = await mkdtemp(join(tmpdir(), 'limea-team-read-profile-'));
+    const fixture = await mkdtemp(join(tmpdir(), 'limea-team-read-files-'));
+    const folder = join(fixture, 'allowed');
+    const outside = join(fixture, 'outside.txt');
+    await mkdir(folder);
+    await writeFile(join(folder, 'note.txt'), 'team-local-read-secret\n');
+    await writeFile(outside, 'team-local-outside-secret\n');
+
+    const readRelative = '请读取文件夹内的文本';
+    const followUp = '继续聊上一轮';
+    const readOutside = '请读取目录外的文本';
+    const readReplaced = '读取已替换的主文件夹';
+    const readReauthorized = '重新确认后读取新的主文件夹';
+    const readAfterClear = '清除工作区后读取原来的文本';
+    const readAsFull = '完全访问时读取目录外文本';
+    const messages: { input: string; body: string; results: string[]; tools: string[] }[] = [];
+    const server = createServer(async (request, response) => {
+      const chunks: Buffer[] = [];
+      for await (const chunk of request) chunks.push(Buffer.from(chunk));
+      const body = Buffer.concat(chunks).toString('utf8');
+      const model = JSON.parse(body) as {
+        messages: { role: string; content: string }[];
+        tools?: { function: { name: string } }[];
+      };
+      const position = model.messages.findLastIndex(({ role }) => role === 'user');
+      const input = model.messages[position]?.content ?? '';
+      const results = model.messages
+        .slice(position + 1)
+        .filter(({ role }) => role === 'tool')
+        .map(({ content }) => content);
+      messages.push({
+        input,
+        body,
+        results,
+        tools: model.tools?.map(({ function: tool }) => tool.name).sort() ?? [],
+      });
+      response.writeHead(200, { 'content-type': 'text/event-stream' });
+      if (input !== followUp && !results.length) {
+        response.end(
+          readProtocolStream(
+            'chat-completions',
+            {
+              file_path: [readRelative, readReplaced, readReauthorized].includes(input)
+                ? 'note.txt'
+                : input === readAfterClear
+                  ? join(folder, 'note.txt')
+                  : outside,
+            },
+            { name: 'Read', callId: 'team-local-read' },
+          ),
+        );
+      } else {
+        response.end(protocolStream('chat-completions', { chunks: ['已处理：' + input] }));
+      }
+    });
+    server.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    let app: ElectronApplication | undefined;
+    const launch = async () => {
+      app = await launchWithProfile(profile);
+      const page = await app.firstWindow();
+      await page
+        .locator('.workspace-root:visible')
+        .getByRole('button', { name: '用户菜单' })
+        .waitFor();
+      return page;
+    };
+    const scope = (page: Page) => page.locator('.workspace-root:visible');
+    const enterTeam = (page: Page) =>
+      scope(page).locator('.cy-mode-switch').getByText('Team', { exact: true }).click();
+    const role = (page: Page, name: string) =>
+      scope(page)
+        .getByRole('navigation', { name: '团队会话' })
+        .getByRole('button', { name, exact: true })
+        .click();
+    const readSettings = async (page: Page) =>
+      (await openDirectSettings(page)).getByRole('region', { name: '工作交办', exact: true });
+    async function send(page: Page, name: string, input: string) {
+      const root = scope(page);
+      const composer = root.getByRole('textbox', { name: '给' + name + '发消息' });
+      await composer.fill(input);
+      await root.locator('.team-send:enabled').waitFor();
+      await composer.press('Enter');
+    }
+    const reply = (page: Page, input: string) =>
+      scope(page)
+        .getByRole('log')
+        .getByText('已处理：' + input, { exact: true })
+        .waitFor();
+    try {
+      let page = await launch();
+      await configureDirectModels(page, server);
+      await app!.evaluate(({ dialog }, path) => {
+        dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] });
+      }, folder);
+      const project = await page.evaluate(() =>
+        window.limea.chooseWorkspace(crypto.randomUUID(), 'work'),
+      );
+      assert.ok(project);
+      const [first, second] = await page.evaluate(async () => {
+        await window.limea.saveDefaultPermission('full');
+        return Promise.all(
+          ['读取甲', '读取乙'].map(
+            async (name) =>
+              (await window.limea.characterLibrary({ type: 'create', name })).characterId,
+          ),
+        );
+      });
+      await enterTeam(page);
+      await scope(page).getByRole('textbox', { name: '公司名称' }).fill('文件测试');
+      await scope(page).getByRole('button', { name: '创建公司' }).click();
+      const invite = page.getByRole('dialog', { name: '邀请成员' });
+      for (const name of ['读取甲', '读取乙'])
+        await invite.getByRole('checkbox', { name, exact: true }).check();
+      await invite.getByRole('button', { name: '确认邀请' }).click();
+      await invite.waitFor({ state: 'hidden' });
+      await page.evaluate((selection) => window.limea.setTeamWorkProject(selection), {
+        characterId: first,
+        workspaceId: project.workspaceId,
+      });
+      await role(page, '读取甲');
+      let panel = await readSettings(page);
+      const selected = () => panel.getByRole('button', { name: /选择工作项目.*allowed/ });
+      await panel.getByText(/重新选择此工作区/).waitFor();
+      assert.equal(
+        (await page.evaluate((id) => window.limea.getTeamReadSettings(id), first)).directory,
+        null,
+      );
+      await selected().click();
+      await page.getByRole('menuitem', { name: 'allowed', exact: true }).click();
+      await panel.getByText(/选择工作区即允许/).waitFor();
+
+      await send(page, '读取甲', readRelative);
+      await reply(page, readRelative);
+      const firstRead = messages.find(
+        (item) => item.input === readRelative && item.results.length,
+      )!;
+      assert.match(firstRead.results[0]!, /team-local-read-secret/);
+      assert.deepEqual(firstRead.tools, ['Ask', 'Read']);
+      assert.ok(messages[0]?.body.includes('teamReadableDirectory'));
+      await send(page, '读取甲', followUp);
+      await reply(page, followUp);
+      const later = messages.find((item) => item.input === followUp)!;
+      assert.match(later.body, /team-read-receipt/);
+      assert.doesNotMatch(later.body, /team-local-read-secret/);
+
+      await role(page, '读取乙');
+      const other = await page.evaluate((id) => window.limea.getTeamReadSettings(id), second);
+      assert.equal(other.directory, null);
+      assert.equal(other.effectiveMode, 'request');
+      await send(page, '读取乙', readOutside);
+      const approval = scope(page).getByRole('region', { name: '待审批请求' });
+      await approval.getByText(outside, { exact: true }).first().waitFor();
+      await approval.getByText(/正文会交给当前角色使用的模型/).waitFor();
+      await approval.getByRole('button', { name: '拒绝', exact: true }).click();
+      await reply(page, readOutside);
+      const denied = messages.find((item) => item.input === readOutside && item.results.length)!;
+      assert.match(denied.results[0]!, /read-approval-denied/);
+      assert.doesNotMatch(denied.body, /team-local-outside-secret/);
+
+      await app!.close();
+      page = await launch();
+      await enterTeam(page);
+      await role(page, '读取甲');
+      panel = await readSettings(page);
+      await selected().waitFor();
+      const previous = await page.evaluate((id) => window.limea.getTeamReadSettings(id), first);
+      assert.equal(previous.directory, project.root);
+      await rename(folder, join(fixture, 'previous-folder'));
+      await mkdir(folder);
+      await writeFile(join(folder, 'note.txt'), 'team-local-replacement-secret\n');
+      await send(page, '读取甲', readReplaced);
+      await reply(page, readReplaced);
+      const rejected = messages.find((item) => item.input === readReplaced && item.results.length)!;
+      assert.match(rejected.results[0]!, /workspace-changed/);
+      assert.doesNotMatch(rejected.body, /team-local-replacement-secret/);
+
+      await selected().click();
+      await page.getByRole('menuitem', { name: 'allowed', exact: true }).click();
+      await page.waitForFunction(
+        async ({ id, revision }) =>
+          (await window.limea.getTeamReadSettings(id)).revision > revision,
+        { id: first, revision: previous.revision },
+      );
+      await send(page, '读取甲', readReauthorized);
+      await reply(page, readReauthorized);
+      const renewed = messages.find(
+        (item) => item.input === readReauthorized && item.results.length,
+      )!;
+      assert.match(renewed.results[0]!, /team-local-replacement-secret/);
+
+      await selected().click();
+      await page.getByRole('menuitem', { name: '移除项目' }).click();
+      await panel.getByRole('button', { name: '选择工作项目', exact: true }).waitFor();
+      assert.equal(
+        (await page.evaluate((id) => window.limea.getTeamReadSettings(id), first)).directory,
+        null,
+      );
+      await send(page, '读取甲', readAfterClear);
+      const clearedApproval = scope(page).getByRole('region', { name: '待审批请求' });
+      await clearedApproval.getByText(join(folder, 'note.txt'), { exact: true }).first().waitFor();
+      await clearedApproval.getByRole('button', { name: '拒绝', exact: true }).click();
+      await reply(page, readAfterClear);
+      await panel.getByRole('combobox', { name: '角色文件权限' }).click();
+      await page.getByRole('option', { name: '完全访问', exact: true }).click();
+      await panel.getByText(/清除工作区后，完全访问仍允许/).waitFor();
+      const saved = await page.evaluate((id) => window.limea.getTeamReadSettings(id), first);
+      assert.equal(saved.directory, null);
+      assert.equal(saved.mode, 'full');
+      await send(page, '读取甲', readAsFull);
+      await reply(page, readAsFull);
+      const full = messages.find((item) => item.input === readAsFull && item.results.length)!;
+      assert.match(full.results[0]!, /team-local-outside-secret/);
+      assert.equal(
+        (await page.evaluate((id) => window.limea.getTeamReadSettings(id), second)).effectiveMode,
+        'request',
+      );
+    } finally {
+      await app?.close();
+      server.closeAllConnections();
+      server.close();
+      await rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+      await rm(fixture, { recursive: true, force: true });
+    }
+  },
+);
 
 test('Team 私聊在当前会话审批联网，复用同站授权并阻止被拒请求', { timeout: 90000 }, async () => {
   const profile = await mkdtemp(join(tmpdir(), 'limea-team-web-'));

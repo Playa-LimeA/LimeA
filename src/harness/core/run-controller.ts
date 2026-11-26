@@ -2,6 +2,7 @@ import {
   isTeamHostInput,
   isTeamWorkTool,
   teamCanCall,
+  teamCanCallAfterRead,
 } from '../../shared/contracts/team-notice.ts';
 import { isTeamWorkQuestion } from '../../shared/contracts/team-work.ts';
 import { isTeamDirectSession } from '../../shared/contracts/team-direct.ts';
@@ -183,7 +184,11 @@ export function createRunController(options: RunControllerOptions) {
         });
         const allowsMemoryTool = (tool: ToolDefinition) =>
           !isMemoryWriteTool(tool.name) || tool.name === memoryWriteTool;
-        const enabledToolsFor = (driver: ModelDriver, imageTool?: ToolDefinition) =>
+        const enabledToolsFor = (
+          driver: ModelDriver,
+          imageTool: ToolDefinition | undefined,
+          teamReadResult: boolean,
+        ) =>
           driver.toolsSupported && options.tools
             ? {
                 ...options.tools,
@@ -193,6 +198,7 @@ export function createRunController(options: RunControllerOptions) {
                         (tool) =>
                           allowsMemoryTool(tool) &&
                           teamCanCall(record.requestKey, record.inputMessageId, tool.name) &&
+                          (!teamReadResult || teamCanCallAfterRead(tool.name)) &&
                           (tool.name !== 'WebSearch' || driver.searchPlan?.mode === 'external') &&
                           (tool.name !== 'TeamWorkDispatch' || input.teamWorkSelection),
                       )
@@ -200,6 +206,7 @@ export function createRunController(options: RunControllerOptions) {
                         if (tool.name === 'Ask' && isTeamWorkQuestion(record.inputMessageId))
                           return options.tools?.teamWorkAskDefinition ?? tool;
                         if (tool.name === 'Skill') return options.tools?.teamSkillDefinition;
+                        if (tool.name === 'Read') return options.tools?.teamReadDefinition;
                         return tool;
                       })
                       .filter((tool): tool is ToolDefinition => tool !== undefined)
@@ -303,6 +310,7 @@ export function createRunController(options: RunControllerOptions) {
             input.model.toolsSupported && !teamDirect
               ? await options.tools?.imageGenerationDefinition?.()
               : undefined,
+            teamDirect && Boolean(await options.tools?.teamReadResult?.(record)),
           );
           const interaction =
             (await options.tools?.interactionPolicy?.(record)) ??

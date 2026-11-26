@@ -411,13 +411,16 @@ export function TeamDirectChat({
             <section className="team-settings-section" aria-label={t('chat.team.dispatchSettings')}>
               <h3>{t('chat.team.dispatchSettings')}</h3>
               <TeamWorkControls
+                key={characterId}
                 services={services}
+                characterId={characterId}
                 active={active}
+                workspaceDisabled={!workChoice || workChoice.saving}
                 disabled={busy || controlsBusy || historyFailed}
                 workspace={workChoice?.workspace ?? null}
                 permissionMode={permission?.mode ?? null}
                 projectError={workChoice?.error ?? null}
-                onSelect={(workspaceId) => workProject.select(characterId, workspaceId)}
+                onSelect={workProject.select}
                 onPermissionChange={(mode) => {
                   if (workChoice?.workspace)
                     setPermissionOverride(mode ? { workspace: workChoice.workspace, mode } : null);

@@ -30,6 +30,8 @@ export const isTeamSkillTool = (tool: string) =>
 
 export const isTeamWebTool = (tool: string) => tool === 'WebSearch' || tool === 'WebFetch';
 
+export const teamCanCallAfterRead = (tool: string) => tool === 'Read' || tool === 'Ask';
+
 export const teamUserCanCall = (key: string, tool: string) =>
   isTeamUserRun(key) &&
   (isMemoryWriteTool(tool) ||
@@ -37,6 +39,7 @@ export const teamUserCanCall = (key: string, tool: string) =>
     tool === 'ListTeamMembers' ||
     isTeamSkillTool(tool) ||
     isTeamWebTool(tool) ||
+    tool === 'Read' ||
     tool === 'Automation' ||
     tool === 'Ask' ||
     tool === 'TeamWorkDispatch' ||
@@ -44,7 +47,10 @@ export const teamUserCanCall = (key: string, tool: string) =>
 
 export const teamCanCall = (key: string, inputId: string, tool: string) =>
   (teamUserCanCall(key, tool) &&
-    ((tool !== 'ListTeamMembers' && !isTeamSkillTool(tool) && !isTeamWebTool(tool)) ||
+    ((tool !== 'ListTeamMembers' &&
+      tool !== 'Read' &&
+      !isTeamSkillTool(tool) &&
+      !isTeamWebTool(tool)) ||
       !isTeamHostInput(inputId))) ||
   (!isTeamUserRun(key) &&
     isTeamWorkQuestion(inputId) &&

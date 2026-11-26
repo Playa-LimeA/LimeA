@@ -159,9 +159,7 @@ export async function createModelDriver(
     imageFiles?: ReturnType<typeof createDeepSeekImageFiles>;
     systemPrompts?: SystemPromptTexts;
     readModelPreferences?: () => Promise<ModelPreferences>;
-    projectTeamSkillHistory?: (
-      messages: readonly ModelMessage[],
-    ) => Promise<readonly ModelMessage[]>;
+    projectTeamHistory?: (messages: readonly ModelMessage[]) => Promise<readonly ModelMessage[]>;
   } = {},
   userProfile: UserProfile = DEFAULT_USER_PROFILE,
   shellSnapshot?: ShellSnapshot,
@@ -434,6 +432,7 @@ export async function createModelDriver(
                       listSkills: tools?.some((tool) => tool.name === 'ListSkills') ?? false,
                       installSkill: tools?.some((tool) => tool.name === 'InstallSkill') ?? false,
                       web: tools?.some((tool) => isTeamWebTool(tool.name)) ?? false,
+                      read: tools?.some((tool) => tool.name === 'Read') ?? false,
                     },
                   ),
                   userProfileInstruction,
@@ -566,8 +565,8 @@ export async function createModelDriver(
         },
         secrets: sensitive,
         async *runAttempt({ signal, timeoutMs, capture }) {
-          const messages = dependencies.projectTeamSkillHistory
-            ? await dependencies.projectTeamSkillHistory(request.messages)
+          const messages = dependencies.projectTeamHistory
+            ? await dependencies.projectTeamHistory(request.messages)
             : request.messages;
           for await (const event of streamModelText({
             binding:

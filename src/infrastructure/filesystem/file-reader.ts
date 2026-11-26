@@ -1,8 +1,13 @@
 import { open, stat } from 'node:fs/promises';
+import type { Stats } from 'node:fs';
 import { constants } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { extname } from 'node:path';
-import { FileReadError, type FileReader } from '../../harness/ports/file-reader.ts';
+import {
+  FileReadError,
+  type FileReader,
+  type FileReadScope,
+} from '../../harness/ports/file-reader.ts';
 import {
   READ_DEFAULT_LINES,
   READ_MAX_RESULT_BYTES,
@@ -24,8 +29,50 @@ function fileError(error: unknown): never {
         : 'read-io-failed',
   );
 }
+export type TextFileStat = Pick<Stats, 'size' | 'mtimeMs' | 'isFile'> & {
+  ino: number | bigint;
+  dev: number | bigint;
+};
+
+export interface TextFileSource {
+  path: string;
+  stat(): Promise<TextFileStat>;
+  currentStat(): Promise<TextFileStat>;
+  read(
+    buffer: Buffer,
+    offset: number,
+    length: number,
+    position: number,
+  ): Promise<{ bytesRead: number }>;
+  close(): Promise<void>;
+}
+
+type OpenTextFile = (
+  path: string,
+  scope: FileReadScope,
+  beforeOpen: (path: string) => void,
+) => Promise<TextFileSource>;
+
+const openWorkspaceTextFile: OpenTextFile = async (input, scope, beforeOpen) => {
+  const path = await resolveWorkspaceFile(scope.workspaceRoot, input, scope);
+  if (!(await stat(path)).isFile()) throw new FileReadError('read-not-regular-file');
+  beforeOpen(path);
+  const handle = await open(path, constants.O_RDONLY | constants.O_NONBLOCK);
+  return {
+    path,
+    stat: () => handle.stat(),
+    async currentStat() {
+      const current = await resolveWorkspaceFile(scope.workspaceRoot, input, scope);
+      if (current !== path) throw new FileReadError('read-file-changed');
+      return stat(current);
+    },
+    read: (buffer, offset, length, position) => handle.read(buffer, offset, length, position),
+    close: () => handle.close(),
+  };
+};
+
 /** 分块读取，不整文件载入；跳过的内容同样计入扫描预算。 */
-export function createFileReader(): FileReader {
+export function createFileReader(openFile: OpenTextFile = openWorkspaceTextFile): FileReader {
   return {
     async read(value, scope) {
       const input = readInputSchema.parse(value);
@@ -36,35 +83,35 @@ export function createFileReader(): FileReader {
           throw new FileReadError(scope.signal.aborted ? 'read-cancelled' : 'read-timeout');
       };
       check();
-      let handle: Awaited<ReturnType<typeof open>> | undefined;
+      let handle: TextFileSource | undefined;
       try {
-        const path = await resolveWorkspaceFile(scope.workspaceRoot, input.file_path, scope);
-        if (!(await stat(path)).isFile()) throw new FileReadError('read-not-regular-file');
-        if (
-          [
-            '.pdf',
-            '.png',
-            '.jpg',
-            '.jpeg',
-            '.gif',
-            '.webp',
-            '.mp4',
-            '.mov',
-            '.webm',
-            '.mp3',
-            '.wav',
-            '.zip',
-            '.exe',
-            '.dll',
-          ].includes(extname(path).toLowerCase())
-        )
-          throw new FileReadError('read-binary-file');
-        check();
-        handle = await open(path, constants.O_RDONLY | constants.O_NONBLOCK);
+        handle = await openFile(input.file_path, scope, (path) => {
+          if (
+            [
+              '.pdf',
+              '.png',
+              '.jpg',
+              '.jpeg',
+              '.gif',
+              '.webp',
+              '.mp4',
+              '.mov',
+              '.webm',
+              '.mp3',
+              '.wav',
+              '.zip',
+              '.exe',
+              '.dll',
+            ].includes(extname(path).toLowerCase())
+          )
+            throw new FileReadError('read-binary-file');
+          check();
+        });
+        const { path } = handle;
         const before = await handle.stat();
         if (!before.isFile()) throw new FileReadError('read-not-regular-file');
-        // 打开后再核对链接及文件身份，避免常见的路径替换竞态。
-        if ((await resolveWorkspaceFile(scope.workspaceRoot, input.file_path, scope)) !== path)
+        const opened = await handle.currentStat();
+        if (opened.ino !== before.ino || opened.dev !== before.dev)
           throw new FileReadError('read-file-changed');
         const target = input.offset ?? 1;
         const limit = input.limit ?? READ_DEFAULT_LINES;
@@ -148,10 +195,8 @@ export function createFileReader(): FileReader {
           }
         }
         const after = await handle.stat();
-        const actualPath = await resolveWorkspaceFile(scope.workspaceRoot, input.file_path, scope);
-        const current = await stat(actualPath);
+        const current = await handle.currentStat();
         if (
-          actualPath !== path ||
           current.ino !== before.ino ||
           current.dev !== before.dev ||
           before.size !== after.size ||
@@ -179,14 +224,8 @@ export function createFileReader(): FileReader {
           revision = hash.digest('hex');
         }
         const verifiedAfter = await handle.stat();
-        const verifiedPath = await resolveWorkspaceFile(
-          scope.workspaceRoot,
-          input.file_path,
-          scope,
-        );
-        const verifiedCurrent = await stat(verifiedPath);
+        const verifiedCurrent = await handle.currentStat();
         if (
-          verifiedPath !== path ||
           verifiedCurrent.ino !== before.ino ||
           verifiedCurrent.dev !== before.dev ||
           verifiedAfter.size !== before.size ||

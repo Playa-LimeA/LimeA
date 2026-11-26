@@ -1632,6 +1632,18 @@ export const enUS = {
       replyModel: 'Reply model',
       replyModelDefault: 'Follow global settings',
       replyModelFollowing: 'Global · {{model}}',
+      readPermission: 'Role file permissions',
+      readWorkspaceScope:
+        'Selecting a workspace lets this role read its primary folder in direct chats.',
+      readWorkspaceReconfirm:
+        'Select this workspace again to let this role read its primary folder in direct chats.',
+      readInherit: 'Follow defaults ({{mode}})',
+      readFullScope:
+        'Full access still allows this role to read local files after the workspace is cleared. Switch to a restricted level to turn it off.',
+      readApprovalTitle: 'Read a local file',
+      readApprovalScope:
+        'Allow this run to read this file. Its text will be shared with the role’s current model.',
+      readSettingsFailed: 'Could not load or save file reading settings.',
       dispatchSettings: 'Work delegation',
       dispatchProject: 'Default Work project',
       emptyLibrary: 'No materials yet',

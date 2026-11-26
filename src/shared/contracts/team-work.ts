@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { teamMemberId } from './team-messaging.ts';
 import type { AskInput } from './tools/ask.ts';
 import { todoSummarySchema } from './tools/todo.ts';
-import { permissionModeSchema, projectRevisionSchema } from './workspaces.ts';
+import { permissionModeSchema, projectBindingSchema, projectRevisionSchema } from './workspaces.ts';
 
 const id = z.string().min(1).max(128);
 
@@ -16,8 +16,13 @@ export const teamWorkSelectionSchema = z
 export type TeamWorkSelection = z.infer<typeof teamWorkSelectionSchema>;
 
 export const setTeamWorkProjectSchema = z
-  .object({ characterId: teamMemberId, workspaceId: id.nullable() })
-  .strict();
+  .object({
+    characterId: teamMemberId,
+    workspaceId: id.nullable(),
+    readProject: projectBindingSchema.extend({ accessRevision: projectRevisionSchema }).optional(),
+  })
+  .strict()
+  .refine(({ readProject, workspaceId }) => !readProject || workspaceId !== null);
 export type SetTeamWorkProject = z.infer<typeof setTeamWorkProjectSchema>;
 
 export const teamWorkDispatchInputSchema = z

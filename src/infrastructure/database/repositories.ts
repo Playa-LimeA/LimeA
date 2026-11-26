@@ -10,6 +10,8 @@ import {
 } from '../../shared/contracts/team-direct.ts';
 import { createTeamMessagingRepositories } from './team-messaging.ts';
 import { createTeamSkillRepositories } from './team-skills.ts';
+import { createTeamReadRepositories } from './team-read.ts';
+import type { TeamReadStore } from '../../application/ports/team-read-store.ts';
 import { createMomentsRepositories } from './moments.ts';
 import type { TeamMessagingStore } from '../../application/ports/team-messaging-store.ts';
 import type { TeamSkillStore } from '../../application/ports/team-skill-store.ts';
@@ -311,6 +313,7 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
       TeamWorkStore &
       TeamMessagingStore &
       TeamSkillStore &
+      TeamReadStore &
       MomentsStore &
       MemoryStore &
       McpStore)
@@ -336,6 +339,7 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
         TeamWorkStore &
         TeamMessagingStore &
         TeamSkillStore &
+        TeamReadStore &
         MomentsStore &
         MemoryStore &
         McpStore)[K]
@@ -362,6 +366,7 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
         TeamWorkStore &
         TeamMessagingStore &
         TeamSkillStore &
+        TeamReadStore &
         MomentsStore &
         MemoryStore &
         McpStore)[K]
@@ -797,6 +802,11 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
     ...createMessageImageRepositories(db, (action) => transaction(db, action)),
     ...createTeamMessagingRepositories(db, (action) => transaction(db, action)),
     ...createTeamSkillRepositories(db, (action) => transaction(db, action)),
+    ...createTeamReadRepositories(
+      db,
+      (action) => transaction(db, action),
+      commands.getDefaultPermission,
+    ),
     ...createMomentsRepositories(db, (action) => transaction(db, action)),
     ...memory,
     ...createMcpRepositories(db, (action) => transaction(db, action)),

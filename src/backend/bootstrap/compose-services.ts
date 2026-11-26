@@ -16,6 +16,7 @@ import {
   isTeamWebTool,
   isTeamWorkTool,
   teamCanCall,
+  teamCanCallAfterRead,
 } from '../../shared/contracts/team-notice.ts';
 import { isTeamWorkQuestion } from '../../shared/contracts/team-work.ts';
 import { isTeamDirectSession } from '../../shared/contracts/team-direct.ts';
@@ -117,6 +118,8 @@ import { createWorkspaceService } from '../../application/projects/workspaces';
 import { createSandboxSetup } from '../../application/projects/sandbox-setup';
 import { createSandboxSetupDriver } from '../../infrastructure/sandbox/setup-driver';
 import { createToolPermissions } from '../../application/conversations/tool-permissions';
+import { createTeamReadService } from '../../application/conversations/team-read.ts';
+import { createWindowsTeamReadFiles } from '../../infrastructure/filesystem/team-read-windows.ts';
 import { randomUUID } from 'node:crypto';
 import { finishToolServices } from './finish-tool-services.ts';
 import { createModelDiagnosticLogger } from './model-diagnostics';
@@ -318,6 +321,13 @@ export function composeServices(options: {
     images.resolvePath,
     browsers.permissionTarget,
     knowledge,
+  );
+  const teamRead = createTeamReadService(
+    database.store,
+    process.platform === 'win32' && process.arch === 'x64'
+      ? createWindowsTeamReadFiles()
+      : undefined,
+    permissions.approve,
   );
   const workspaces = createWorkspaceService(
     database.store,
@@ -835,6 +845,8 @@ export function composeServices(options: {
       ],
       teamWorkAskDefinition: createTeamWorkAskTool(questions),
       teamSkillDefinition: createSkillTool(teamSkills.reader),
+      ...(teamRead.definition ? { teamReadDefinition: teamRead.definition } : {}),
+      teamReadResult: (run) => database.store.hasTeamReadResult(run.runId),
       store: database.store,
       readConnectionWriteStatus: (executionId) =>
         database.store.getConnectionWriteStatus(executionId),
@@ -870,6 +882,7 @@ export function composeServices(options: {
           async () => memoryWrite.finished(run.runId),
           () => skills.release(run.runId),
           () => teamSkills.release(run.runId),
+          () => teamRead.release(run.runId),
           () => knowledge.finished(run),
           () => mcp.finished(run.runId),
           () => connections.finishRun(run.runId),
@@ -915,18 +928,26 @@ export function composeServices(options: {
         }
       },
       authorize: async (run, record, signal, pending, definition) => {
+        const teamDirect = isTeamDirectSession(run.sessionId);
+        if (
+          teamDirect &&
+          !teamCanCallAfterRead(record.name) &&
+          (await database.store.hasTeamReadResult(run.runId))
+        )
+          throw new FileReadError('team-tools-unavailable');
         if (isMemoryWriteTool(record.name)) {
           if ((await database.store.getMemoryWriteTool(run.runId)) !== record.name)
             throw new FileReadError('memory-write-not-authorized');
           return { workspaceRoot: '', signal };
         }
-        if (isTeamDirectSession(run.sessionId)) {
+        if (teamDirect) {
           if (
             teamCanCall(run.requestKey, run.inputMessageId, record.name) &&
             (!isTeamSkillTool(record.name) || (await database.store.getTeamSkillRun(run.runId))) &&
             (!isTeamWorkQuestion(run.inputMessageId) ||
               (await database.store.getTeamWorkNotice(run.inputMessageId, run.sessionId)))
           ) {
+            if (record.name === 'Read') return teamRead.authorization(run, record, signal, pending);
             if (isTeamWebTool(record.name))
               return permissions.authorize(run, record, signal, pending, definition);
             return { workspaceRoot: '', signal };
@@ -971,6 +992,7 @@ export function composeServices(options: {
             ? []
             : [
                 deviceTimeNotice(),
+                ...(await teamRead.context(run.runId, definitions)),
                 ...(await teamMessageContext(
                   database.store,
                   run.sessionId,
@@ -991,9 +1013,11 @@ export function composeServices(options: {
                   : []),
               ],
       prepareModelMessages: images.prepareModelMessages,
-      projectMessages: (run, messages) =>
+      projectMessages: async (run, messages) =>
         isTeamDirectSession(run.sessionId)
-          ? projectTeamSkillResults(messages, (name) => teamSkills.canReplay(run.runId, name))
+          ? projectTeamSkillResults(await teamRead.project(run.runId, messages), (name) =>
+              teamSkills.canReplay(run.runId, name),
+            )
           : knowledgeContext.project(run.runId, messages),
       modelAttempt: (run, attemptId, messages) =>
         knowledgeContext.delivered(run.runId, attemptId, messages),
@@ -1184,8 +1208,10 @@ export function composeServices(options: {
           readModelPreferences: modelPreferences.get,
           ...(teamReply && runId
             ? {
-                projectTeamSkillHistory: (messages) =>
-                  projectTeamSkillResults(messages, (name) => teamSkills.canReplay(runId, name)),
+                projectTeamHistory: async (messages) =>
+                  projectTeamSkillResults(await teamRead.project(runId, messages), (name) =>
+                    teamSkills.canReplay(runId, name),
+                  ),
               }
             : {}),
           ...(diagnose
@@ -1266,9 +1292,22 @@ export function composeServices(options: {
       listTeamWorkTasks: (characterId: string) =>
         database.store.listTeamWorkTasks(teamDirectSessionId(characterId)),
       getTeamWorkProject: database.store.getTeamWorkProject,
-      setTeamWorkProject: database.store.setTeamWorkProject,
+      async setTeamWorkProject(input: Parameters<typeof database.store.setTeamWorkProject>[0]) {
+        if (!input.readProject || !input.workspaceId)
+          return database.store.setTeamWorkProject(input);
+        const { root, revision } = input.readProject;
+        const workspace = await database.store.getWorkspace(input.workspaceId);
+        const verified =
+          workspace?.kind === 'project' &&
+          workspace.root === root &&
+          (workspace.revision ?? 0) === revision
+            ? await teamRead.captureDirectory(root)
+            : null;
+        return database.store.setTeamWorkProject(input, verified);
+      },
     },
     teamSkills,
+    teamRead,
     teamGithubSkills,
     mcp: mcp.api,
     knowledge: knowledgeManagement,

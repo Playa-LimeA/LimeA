@@ -344,6 +344,11 @@ export type BackendOperation =
   | { type: 'list-team-skills'; input: { characterId: string } }
   | { type: 'remove-team-skill'; input: { characterId: string; name: string } }
   | { type: 'list-team-work-tasks'; characterId: string }
+  | { type: 'get-team-read-settings'; characterId: string }
+  | {
+      type: 'change-team-read-settings';
+      input: import('../contracts/team-read').TeamReadSettingsRequest;
+    }
   | { type: 'get-team-work-project'; characterId: string }
   | { type: 'set-team-work-project'; input: import('../contracts/team-work').SetTeamWorkProject }
   | {

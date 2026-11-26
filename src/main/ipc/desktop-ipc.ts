@@ -26,6 +26,7 @@ import {
 } from '../../shared/contracts/team-direct';
 import { teamRosterRequest, teamMemberId } from '../../shared/contracts/team-messaging';
 import { setTeamWorkProjectSchema } from '../../shared/contracts/team-work';
+import { teamReadSettingsRequestSchema } from '../../shared/contracts/team-read';
 import {
   confirmGithubSkillSchema,
   previewGithubSkillSchema,
@@ -1087,6 +1088,18 @@ export function registerDesktopIpc(
     await backend.start();
     return backend.request({ type: 'list-team-work-tasks', characterId });
   });
+  ipcMain.handle(DESKTOP_IPC.teamReadSettingsGet, async (event, raw: unknown) => {
+    assertMainFrame(event);
+    const characterId = teamMemberId.parse(raw);
+    await backend.start();
+    return backend.request({ type: 'get-team-read-settings', characterId });
+  });
+  ipcMain.handle(DESKTOP_IPC.teamReadSettingsChange, async (event, raw: unknown) => {
+    assertMainFrame(event);
+    const input = teamReadSettingsRequestSchema.parse(raw);
+    await backend.start();
+    return backend.request({ type: 'change-team-read-settings', input });
+  });
   ipcMain.handle(DESKTOP_IPC.teamWorkProjectGet, async (event, raw: unknown) => {
     assertMainFrame(event);
     const characterId = teamMemberId.parse(raw);
@@ -1516,6 +1529,8 @@ export function registerDesktopIpc(
     ipcMain.removeHandler(DESKTOP_IPC.teamSkillList);
     ipcMain.removeHandler(DESKTOP_IPC.teamSkillRemove);
     ipcMain.removeHandler(DESKTOP_IPC.teamWorkTasks);
+    ipcMain.removeHandler(DESKTOP_IPC.teamReadSettingsGet);
+    ipcMain.removeHandler(DESKTOP_IPC.teamReadSettingsChange);
     ipcMain.removeHandler(DESKTOP_IPC.teamWorkProjectGet);
     ipcMain.removeHandler(DESKTOP_IPC.teamWorkProjectSet);
     ipcMain.removeHandler(DESKTOP_IPC.teamLetters);

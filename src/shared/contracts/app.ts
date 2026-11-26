@@ -10,6 +10,7 @@ import type { AskSettings } from './tools/ask';
 import type { ModelPreferences } from './model-preferences';
 import type { DatabaseProgress } from './database';
 import type { ChatApi } from './chat';
+import type { TeamReadApi } from './team-read';
 import type { SkillsApi } from './skills';
 import type { SpeechApi } from './speech';
 import type { ChooseAvatarResult, UserProfile } from './user-profile';
@@ -56,6 +57,7 @@ export interface DesktopApi
     TerminalApi,
     BrowserApi,
     ChatApi,
+    TeamReadApi,
     SearchSettingsApi,
     ImageGenerationApi,
     PluginManagementApi,

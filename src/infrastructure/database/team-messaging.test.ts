@@ -1042,6 +1042,97 @@ test('默认交办项目按角色保存并跨重启恢复，Work 登记失效后
   assert.equal(reopened.getTeamWorkProject('b'), null);
 });
 
+test('未创建公司时默认助理可在主动私聊中使用角色工作区授权', async (t) => {
+  const { store } = await fixture(t);
+  const characterId = BLANK_CHARACTER_ID;
+  const workspaceId = 'assistant-project';
+  const root = 'E:/assistant';
+  store.registerWorkspace({ workspaceId, root, kind: 'project', selected: true }, 'work');
+  const project = store.getWorkspace(workspaceId)!;
+  const directory = { path: root, identity: 'assistant-project-identity' };
+  store.setTeamWorkProject(
+    {
+      characterId,
+      workspaceId,
+      readProject: { root, revision: project.revision!, accessRevision: 0 },
+    },
+    directory,
+  );
+  const { runId } = store.beginRun({
+    sessionId: teamDirectSessionId(characterId),
+    characterId,
+    conversationMode: 'chat',
+    createSession: true,
+    runId: randomUUID(),
+    requestKey: randomUUID(),
+    inputMessageId: randomUUID(),
+    outputMessageId: randomUUID(),
+    content: '读一下当前项目的文件',
+  });
+  assert.deepEqual(store.getTeamReadAccess(characterId)?.directory, directory);
+  assert.deepEqual(store.getTeamReadRunAccess(runId)?.directory, directory);
+  assert.equal(store.getTeamReadAccess('outside'), null);
+});
+
+test('工作区读取授权核对两种修订，改根、撤销和归档后不会复活', async (t) => {
+  const { store, db } = await fixture(t);
+  store.teamRoster({ op: 'initialize', memberIds: ['a'], assistantMemberId: null });
+  const root = 'E:/primary';
+  const workspaceId = 'project';
+  const characterId = 'a';
+  const directory = { path: root, identity: 'verified-directory' };
+  store.registerWorkspace({ workspaceId, root, kind: 'project', selected: true }, 'work');
+  const select = { characterId, workspaceId };
+  const consent = () => ({
+    ...select,
+    readProject: {
+      root: store.getWorkspace(workspaceId)!.root,
+      revision: store.getWorkspace(workspaceId)!.revision!,
+      accessRevision: store.getTeamReadAccess(characterId)!.revision,
+    },
+  });
+  store.setTeamWorkProject(select);
+  assert.equal(store.getTeamReadAccess(characterId)?.directory, null);
+  store.setTeamWorkProject(consent(), directory);
+  assert.deepEqual(store.getTeamReadAccess(characterId)?.directory, directory);
+  const beforeReselect = consent();
+  store.setTeamWorkProject(beforeReselect, directory);
+  assert.deepEqual(consent(), beforeReselect);
+  const replacement = { ...directory, identity: 'new-native-directory' };
+  store.setTeamWorkProject(beforeReselect, replacement);
+  assert.deepEqual(store.getTeamReadAccess(characterId)?.directory, replacement);
+  assert.throws(() => store.setTeamWorkProject(beforeReselect, directory), /已变化/);
+
+  const beforeClear = consent();
+  store.setTeamWorkProject({ characterId, workspaceId: null });
+  store.setTeamWorkProject(select);
+  assert.equal(store.getTeamReadAccess(characterId)?.directory, null);
+  assert.throws(() => store.setTeamWorkProject(beforeClear, directory), /已变化/);
+
+  store.setTeamWorkProject(consent(), directory);
+  const beforeRootEdit = consent();
+  const move = db.prepare(
+    'UPDATE workspaces SET root=?,project_revision=project_revision+1 WHERE workspace_id=?',
+  );
+  move.run('E:/replacement', workspaceId);
+  assert.equal(store.getTeamReadAccess(characterId)?.directory, null);
+  move.run(root, workspaceId);
+  assert.equal(store.getTeamReadAccess(characterId)?.directory, null);
+  assert.throws(() => store.setTeamWorkProject(beforeRootEdit, directory), /已变化/);
+
+  store.setTeamWorkProject(consent(), directory);
+  store.setTeamReadAccess({
+    characterId,
+    revision: consent().readProject.accessRevision,
+    mode: 'full',
+  });
+  store.setWorkspaceArchived({ workspaceId, archived: true }, 'work');
+  store.setWorkspaceArchived({ workspaceId, archived: false }, 'work');
+  store.setTeamWorkProject(select);
+  assert.equal(store.getTeamReadAccess(characterId)?.directory, null);
+  assert.equal(store.getTeamReadAccess(characterId)?.effectiveMode, 'full');
+});
+
 test('交办转问的角色停止时回执说明处理中断，原题继续等待且不会重复投递', async (t) => {
   const { store, db } = await fixture(t);
   const characterId = 'a',

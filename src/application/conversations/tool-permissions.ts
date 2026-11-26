@@ -247,6 +247,7 @@ export function createToolPermissions(
         );
       return files.authorize(admitted, name, input, projectScope, approveTarget);
     },
+    approve,
     getPendingApproval: approvals.getPendingApproval,
     decide: approvals.decide,
     release(runId: string) {

@@ -488,5 +488,20 @@
     "id": "0105_team_skill_list",
     "file": "0105_team_skill_list.sql",
     "sha256": "4e8baf5aeb15090c10308e8f8fbf8ef37b123d3b573d174c1527169c45e99199"
+  },
+  {
+    "id": "0106_team_read_access",
+    "file": "0106_team_read_access.sql",
+    "sha256": "c97e809bdf28caa7b1b02a6a93d02dbad4adbb0c9242ee88f8eaac0d0644d40d"
+  },
+  {
+    "id": "0107_team_read_work_project",
+    "file": "0107_team_read_work_project.sql",
+    "sha256": "fcc95f4d9e461ddc6132e124a55e892cf2957c7a4d6ad5f9b2c6e710e397630c"
+  },
+  {
+    "id": "0108_team_read_archive_visibility",
+    "file": "0108_team_read_archive_visibility.sql",
+    "sha256": "e0a2203c500b8f375443a366cb2215edf74c493e95e86c4cf4457d930bae3652"
   }
 ]

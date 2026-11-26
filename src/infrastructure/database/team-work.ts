@@ -389,8 +389,8 @@ export function createTeamWorkRepositories(
         .get(characterId);
       return row ? getActiveProject(db, String(row.workspace_id), 'work') : null;
     },
-    setTeamWorkProject(raw) {
-      const { characterId, workspaceId } = setTeamWorkProjectSchema.parse(raw);
+    setTeamWorkProject(raw, verifiedDirectory) {
+      const { characterId, workspaceId, readProject } = setTeamWorkProjectSchema.parse(raw);
       return transact(() => {
         if (!availableScheduleOwner(db, characterId))
           fail('team-work-owner', '角色已不在公司名册中');
@@ -399,10 +399,31 @@ export function createTeamWorkRepositories(
           return null;
         }
         const project = assertProject(db, workspaceId);
+        if (readProject) {
+          const access = db
+            .prepare('SELECT revision FROM team_read_access WHERE character_id=?')
+            .get(characterId);
+          if (
+            readProject.root !== project.root ||
+            readProject.revision !== (project.revision ?? 0) ||
+            readProject.accessRevision !== (access?.revision ?? 0) ||
+            (verifiedDirectory && verifiedDirectory.path !== project.root)
+          )
+            fail('team-read-settings-changed', '角色工作区或文件权限已变化，请刷新后重试');
+        }
         db.prepare(
           `INSERT INTO team_work_projects(character_id,workspace_id) VALUES(?,?)
            ON CONFLICT(character_id) DO UPDATE SET workspace_id=excluded.workspace_id`,
         ).run(characterId, workspaceId);
+        if (readProject)
+          db.prepare(
+            `INSERT INTO team_read_access(character_id, directory, directory_identity, revision)
+             VALUES (?, ?, ?, 1) ON CONFLICT(character_id) DO UPDATE SET
+               directory=excluded.directory, directory_identity=excluded.directory_identity,
+               revision=team_read_access.revision+1
+             WHERE team_read_access.directory IS NOT excluded.directory
+                OR team_read_access.directory_identity IS NOT excluded.directory_identity`,
+          ).run(characterId, verifiedDirectory?.path ?? null, verifiedDirectory?.identity ?? null);
         return project;
       });
     },
