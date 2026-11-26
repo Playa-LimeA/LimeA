@@ -58,14 +58,7 @@ function ComposerAddMenuItems({
             ) : (
               <Icon aria-hidden="true" className="size-icon-md" />
             )}
-            {option.kind === 'skill' ? (
-              <span className="composer-skill-item-copy" title={description}>
-                <span>{option.label}</span>
-                <small>{description}</small>
-              </span>
-            ) : (
-              <span title={description}>{option.label}</span>
-            )}
+            <span title={description}>{option.label}</span>
           </DropdownItem>
         );
       })}

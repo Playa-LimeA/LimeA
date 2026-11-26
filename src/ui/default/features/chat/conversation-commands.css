@@ -158,19 +158,6 @@
   overscroll-behavior: contain;
   scrollbar-color: var(--ui-scrollbar-thumb) transparent;
 }
-.composer-skill-item-copy {
-  display: grid;
-  min-width: 0;
-  gap: var(--ui-space-0-5);
-}
-.composer-skill-item-copy > :is(span, small) {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.composer-skill-item-copy small {
-  color: var(--muted-foreground);
-  font-size: var(--ui-text-caption);
-}
 .conversation-command-empty,
 .conversation-command-feedback {
   margin: 4px 8px;
