@@ -1418,6 +1418,13 @@ test('职位市场按需加载骨架屏并将选中的模板填回职位草稿',
     const invite = page.getByRole('dialog', { name: '邀请成员' });
     await invite.getByRole('checkbox', { name: '模板测试成员', exact: true }).check();
     await invite.getByRole('button', { name: '确认邀请' }).click();
+    await root.locator('.team-row').filter({ hasText: '模板测试成员' }).click();
+    const details = root
+      .getByRole('heading', { name: '模板测试成员', exact: true })
+      .getByRole('button');
+    const badge = root.getByRole('group', { name: '模板测试成员的工牌', exact: true });
+    await details.click();
+    await badge.getByText('成员', { exact: true }).waitFor();
 
     await app.evaluate(
       ({ ipcMain }, { list, read, item, template }) => {
@@ -1538,6 +1545,10 @@ test('职位市场按需加载骨架屏并将选中的模板填回职位草稿',
     await member.getByText('产品负责人', { exact: true }).waitFor();
     await member.click();
     assert.equal(await prompt.inputValue(), template.prompt);
+
+    await root.getByRole('button', { name: '返回 Team', exact: true }).click();
+    if ((await details.getAttribute('aria-expanded')) === 'false') await details.click();
+    await badge.getByText('产品负责人', { exact: true }).waitFor({ timeout: 5000 });
   } finally {
     await release?.();
     await app?.close();

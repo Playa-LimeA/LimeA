@@ -9,7 +9,7 @@ import { Switch } from '../../components/ui/switch';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../components/ui/tabs';
 import { EmployeeBadge } from './employee-badge/EmployeeBadge';
 import type { TeamPerson } from './team-conversations';
-import type { CompanyProfile } from './team-company-store';
+import type { TeamCompany } from './team-company-store';
 import { TeamSkillLibrary } from './team-skill-library';
 
 export function TeamBadgePanel({
@@ -27,7 +27,7 @@ export function TeamBadgePanel({
 }: {
   name: string;
   person: TeamPerson | undefined;
-  company: CompanyProfile;
+  company: TeamCompany;
   characterId: string;
   sessionId: string | undefined;
   services: DesktopApi;
@@ -38,6 +38,11 @@ export function TeamBadgePanel({
   onTabChange: (tab: string) => void;
 }) {
   const { t } = useTranslation('shell');
+  const jobTitle =
+    person &&
+    (person.id === company.assistantMemberId
+      ? t('chat.assistantPage.title')
+      : company.memberPositions[person.id]?.title || t('chat.team.badgeMember'));
   const { items, error, refresh } = useAutomations(services, true);
   const [saving, setSaving] = useState<string | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
@@ -72,15 +77,7 @@ export function TeamBadgePanel({
     <>
       <EmployeeBadge
         name={name}
-        jobTitle={
-          person
-            ? t(
-                person.id === company.assistantMemberId
-                  ? 'chat.assistantPage.title'
-                  : 'chat.team.badgeMember',
-              )
-            : undefined
-        }
+        jobTitle={jobTitle}
         team={t('chat.modeGroup')}
         companyName={company.name}
         companyImageSrc={company.cover ?? undefined}
