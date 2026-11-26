@@ -465,7 +465,7 @@ export function TeamChat({
         {characterUpgrade}
         <div
           className={`team-compose-box${dropping && !attachmentEditingDisabled ? ' composer-drop-active' : ''}`}
-          data-attachments={attachments ? '' : undefined}
+          data-attachments={attachments?.items.length ? '' : undefined}
           onDragOver={(event) => {
             if (!attachments || !event.dataTransfer.types.includes('Files')) return;
             event.preventDefault();
