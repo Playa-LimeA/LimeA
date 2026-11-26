@@ -5,6 +5,8 @@ import { ConversationCharacterUpgrade } from '../chat/conversation-character-upg
 import type { TeamDirectSummary } from '../../../../shared/contracts/team-direct';
 import type { DesktopApi } from '../../../../shared/contracts/app';
 import { useSessionConversation } from '../chat/use-session-conversation';
+import { AttachmentServicesContext } from '../chat/composer-attachments';
+import type { ComposerAttachments } from '../chat/use-composer-attachments';
 import { TeamChat, type TeamMessage, type TeamPerson } from './team-conversations';
 import { useTeamLetters, teamTranscript, TeamLetterRow } from './team-letters';
 import { teamMemberMentions } from './team-member-mentions';
@@ -24,6 +26,7 @@ import { useTeamWorkProject } from './team-work-project';
 import type { PermissionMode, Workspace } from '../../../../shared/contracts/workspaces';
 
 interface DirectChatProps {
+  attachments: ComposerAttachments;
   composerRef?: React.Ref<HTMLTextAreaElement>;
   installGithubSkills?: boolean;
   onOpenAutomation: (id: string) => void;
@@ -65,6 +68,7 @@ export function TeamModelLoading({ failed, retry }: { failed: boolean; retry: ()
 }
 
 export function TeamDirectChat({
+  attachments,
   composerRef,
   installGithubSkills = false,
   services,
@@ -97,7 +101,11 @@ export function TeamDirectChat({
   );
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<
-    '' | 'chat.team.modelRequired' | 'chat.team.sessionBusy' | 'chat.team.sendFailed'
+    | ''
+    | 'chat.team.modelRequired'
+    | 'chat.team.sessionBusy'
+    | 'chat.team.sendFailed'
+    | 'chat.team.attachmentImageBudget'
   >('');
   const pending = useRef(false);
   const attempt = useRef<{
@@ -106,6 +114,7 @@ export function TeamDirectChat({
     projectRevision: number | undefined;
     permissionMode: PermissionMode | undefined;
     modelKey: string;
+    attachmentsKey: string | undefined;
     key: string;
   } | null>(null);
   const target = accepted?.sessionId ?? summary?.sessionId ?? null;
@@ -160,14 +169,24 @@ export function TeamDirectChat({
   const controlsBusy = picker.pending || choice?.saving || !workChoice || workChoice.saving;
   const githubSkillDialog = useRef<TeamGithubSkillDialogHandle | null>(null);
   const allowGithubSkills = active && installGithubSkills;
-  const githubSkillUrl = allowGithubSkills ? githubSkillDraftUrl(draft) : null;
+  const githubSkillUrl =
+    allowGithubSkills && !attachments.items.length ? githubSkillDraftUrl(draft) : null;
   async function send() {
+    if (attachments.uploading) return;
     if (githubSkillUrl) {
       githubSkillDialog.current?.open(githubSkillUrl, draft);
       return;
     }
     const text = draft.trim();
-    if (!text || pending.current || busy || controlsBusy || picker.isSaving() || historyFailed)
+    const submission = attachments.submission;
+    if (
+      (!text && !submission) ||
+      pending.current ||
+      busy ||
+      controlsBusy ||
+      picker.isSaving() ||
+      historyFailed
+    )
       return;
     const workSelection = workProject.current(characterId);
     if (!workSelection || workSelection !== workChoice || workSelection.saving) return;
@@ -184,12 +203,14 @@ export function TeamDirectChat({
     const permissionMode = permission?.mode;
     const chosenReasoning = showReasoning && reasoningLevel ? reasoningLevel : undefined;
     const modelKey = JSON.stringify([activeProfileId, offeringId, chosenReasoning]);
+    const attachmentsKey = submission ? JSON.stringify(submission) : undefined;
     if (
       attempt.current?.text !== text ||
       attempt.current.workspaceId !== workspaceId ||
       attempt.current.projectRevision !== projectRevision ||
       attempt.current.permissionMode !== permissionMode ||
-      attempt.current.modelKey !== modelKey
+      attempt.current.modelKey !== modelKey ||
+      attempt.current.attachmentsKey !== attachmentsKey
     )
       attempt.current = {
         text,
@@ -197,6 +218,7 @@ export function TeamDirectChat({
         projectRevision,
         permissionMode,
         modelKey,
+        attachmentsKey,
         key: crypto.randomUUID(),
       };
     try {
@@ -204,6 +226,7 @@ export function TeamDirectChat({
         characterId,
         requestKey: attempt.current.key,
         content: text,
+        ...submission,
         modelSelection: { profileId: activeProfileId, offeringId },
         ...(chosenReasoning ? { reasoningLevel: chosenReasoning } : {}),
         ...(workspaceId && {
@@ -218,6 +241,7 @@ export function TeamDirectChat({
       setAccepted({ sessionId: result.session.sessionId, runId: result.run.runId });
       preferences.admitted(characterId, result.session.reasoningLevel ?? null, choice);
       setPermissionOverride((current) => (current === permission ? null : current));
+      if (attachments.items.length) attachments.clear(attachments.sessionKey);
       onAccepted(draft);
       refresh();
     } catch (error) {
@@ -228,7 +252,9 @@ export function TeamDirectChat({
           ? 'chat.team.modelRequired'
           : code === 'session-busy'
             ? 'chat.team.sessionBusy'
-            : 'chat.team.sendFailed',
+            : code === 'attachment-image-budget-exceeded'
+              ? 'chat.team.attachmentImageBudget'
+              : 'chat.team.sendFailed',
       );
       refresh();
     } finally {
@@ -253,8 +279,11 @@ export function TeamDirectChat({
       (choice?.failed ? 'chat.errors.reasoningSaveFailed' : '') ||
       ((thread.error || interrupted) && !sending ? 'chat.team.replyFailed' : '');
   return (
-    <>
+    <AttachmentServicesContext.Provider value={services}>
       <TeamChat
+        attachments={attachments}
+        attachmentEditingDisabled={sending}
+        imageUnsupported={!model?.supportsVision}
         composerRef={composerRef}
         onOpenAutomation={onOpenAutomation}
         name={name}
@@ -391,6 +420,6 @@ export function TeamDirectChat({
           </div>,
           settingsTarget,
         )}
-    </>
+    </AttachmentServicesContext.Provider>
   );
 }

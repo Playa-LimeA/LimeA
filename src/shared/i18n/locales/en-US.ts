@@ -1845,6 +1845,10 @@ export const enUS = {
       welcomeNamed: 'Hi {{nickname}}, I’m {{name}}. What would you like to talk about?',
       messages: 'Conversation messages',
       messageTo: 'Message {{name}}',
+      attachmentPlaceholder: 'Write a message or drop a file',
+      attachmentReadyPlaceholder: 'Write a message or send as is',
+      attachmentImageBudget:
+        'These images exceed the model’s limit. Remove some attachments and try again.',
       send: 'Send preview message',
       local: 'Local preview · Messages stay in this window',
       chats: 'Team conversations',

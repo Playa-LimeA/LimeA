@@ -77,6 +77,20 @@ export function teamTranscript(
       continue;
     }
     if (message.teamReceiptOnly) continue;
+    if (message.role === 'user' && message.attachments?.length) {
+      rows.push({
+        id: message.messageId,
+        at: message.createdAt,
+        role: 'user',
+        text: message.content,
+        attachments: {
+          sessionId: message.sessionId,
+          messageId: message.messageId,
+          items: message.attachments,
+        },
+      });
+      continue;
+    }
     // 同毫秒内的前言、回执和后续回复按运行中实际分块的顺序出现。
     const parts =
       message.role === 'assistant' && message.parts.length

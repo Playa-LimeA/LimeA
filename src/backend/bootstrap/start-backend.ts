@@ -524,6 +524,7 @@ export function startBackend(modelFetch: typeof fetch): void {
           operation.input,
           operation.connection,
           operation.userProfile,
+          operation.attachmentOwnerKey,
         );
       case 'start-side-chat-run':
         return services.sideChat.startRun(

@@ -12,6 +12,9 @@ import { openDatabase } from '../../infrastructure/database/open-database.ts';
 import { createImageFiles } from '../../infrastructure/filesystem/image-files.ts';
 import type { ConversationStore } from '../ports/conversation-store.ts';
 import { createChatService } from '../conversations/chat-service.ts';
+import { teamDirectSessionId } from '../conversations/team-direct-session.ts';
+import { BLANK_CHARACTER_ID } from '../../shared/contracts/character-library.ts';
+import { DEFAULT_USER_PROFILE } from '../../shared/contracts/user-profile.ts';
 import { createAttachmentService } from './attachment-service.ts';
 import { protocolStream } from '../../../tests/fixtures/model-protocol-stream.ts';
 
@@ -116,7 +119,7 @@ async function setup(t: import('node:test').TestContext) {
     assert.equal(await waitRun(result.run.runId), 'completed');
     return result;
   };
-  return { store, bodies, sessionId, draft, stage, send, attachments };
+  return { store, bodies, sessionId, draft, stage, send, attachments, chat, database, waitRun };
 }
 
 const userMessages = (body: Body) => body.messages.filter((m) => m.role === 'user');
@@ -162,6 +165,82 @@ test('纯附件消息可以发送；没有正文也没有附件被拒', async (t
   await send('', { attachmentDraftId: draftId, attachmentIds: [log.attachmentId] });
   assert.match(textOf(userMessages(bodies[0]!).at(-1)!.content), /TypeError/);
   await assert.rejects(send(''), code('invalid-chat-input'));
+});
+
+test('Team 附件在首发前绑定到确切角色，已有私聊和同键重试都沿用该归属', async (t) => {
+  const { bodies, attachments, stage, draft, chat, database, store, waitRun } = await setup(t);
+  const characters = [BLANK_CHARACTER_ID, 'card:attachment-colleague'];
+  database.store.initializeCharacterLibrary(
+    characters.map((characterId) => ({
+      summary: {
+        characterId,
+        revision: 1,
+        name: characterId,
+        description: '',
+        version: '1',
+        avatar: null,
+        cover: null,
+        builtin: characterId === BLANK_CHARACTER_ID,
+      },
+      runtime: { worldbook: [] },
+      archive: new Uint8Array(),
+    })),
+  );
+  const { draftId } = await attachments.createDraft(
+    { ownerKey: owner },
+    { teamCharacterId: BLANK_CHARACTER_ID },
+  );
+  const file = await stage(draftId, 'budget.txt', text('预算 280 元'));
+  assert.deepEqual(await chat.listTeamDirectChats(), [], '草稿不会成为可见私聊');
+  const input = {
+    characterId: BLANK_CHARACTER_ID,
+    requestKey: randomUUID(),
+    content: '',
+    attachmentDraftId: draftId,
+    attachmentIds: [file.attachmentId],
+  };
+  await assert.rejects(
+    chat.startTeamDirectRun(input, connection, DEFAULT_USER_PROFILE),
+    code('attachment-unavailable'),
+  );
+  await assert.rejects(
+    chat.startTeamDirectRun(
+      { ...input, characterId: characters[1]! },
+      connection,
+      DEFAULT_USER_PROFILE,
+      owner,
+    ),
+    code('attachment-draft-unavailable'),
+  );
+  const unboundDraft = await draft(null);
+  const unboundFile = await stage(unboundDraft, 'other.txt', text('普通新会话'));
+  await assert.rejects(
+    chat.startTeamDirectRun(
+      { ...input, attachmentDraftId: unboundDraft, attachmentIds: [unboundFile.attachmentId] },
+      connection,
+      DEFAULT_USER_PROFILE,
+      owner,
+    ),
+    code('attachment-draft-unavailable'),
+  );
+  // 暂存之后，另一入口可以先开启同一角色的私聊。
+  const earlier = await chat.startTeamDirectRun(
+    { characterId: BLANK_CHARACTER_ID, content: '你好', requestKey: randomUUID() },
+    connection,
+    DEFAULT_USER_PROFILE,
+  );
+  assert.equal(await waitRun(earlier.run.runId), 'completed');
+  const sent = await chat.startTeamDirectRun(input, connection, DEFAULT_USER_PROFILE, owner);
+  assert.equal(await waitRun(sent.run.runId), 'completed');
+  assert.equal(sent.session.sessionId, teamDirectSessionId(BLANK_CHARACTER_ID));
+  assert.match(textOf(userMessages(bodies[1]!).at(-1)!.content), /预算 280 元/);
+  assert.deepEqual(
+    (await store.getMessage(sent.inputMessage.messageId))?.attachments?.map((item) => item.name),
+    ['budget.txt'],
+  );
+  const retry = await chat.startTeamDirectRun(input, connection, DEFAULT_USER_PROFILE, owner);
+  assert.equal(retry.run.runId, sent.run.runId);
+  assert.equal(bodies.length, 2);
 });
 
 test('同键重试按正文与附件一起判等；草稿归属与已用附件被拒', async (t) => {

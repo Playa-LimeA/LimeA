@@ -9,6 +9,7 @@ import { createRequire } from 'node:module';
 import type { AddressInfo } from 'node:net';
 import { _electron as electron, type ElectronApplication, type Page } from 'playwright';
 import type { IpcMainInvokeEvent } from 'electron';
+import sharp from 'sharp';
 import { DESKTOP_IPC } from '../src/shared/protocol/desktop-ipc.ts';
 import type { DesktopApi } from '../src/shared/contracts/app.ts';
 import { protocolStream } from './fixtures/model-protocol-stream.ts';
@@ -708,6 +709,131 @@ test('部门按公司名册加减成员，清空后仍可重新加入', { timeou
   } finally {
     await app?.close();
     await rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  }
+});
+
+test('Team 私聊在输入框内暂存附件，可只发附件，重启后可查阅', { timeout: 90000 }, async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'limea-team-attachments-'));
+  const profile = join(directory, 'profile');
+  const note = join(directory, '预算.txt');
+  await writeFile(note, '附件预算 280 元', 'utf8');
+  const image = await sharp({
+    create: { width: 64, height: 32, channels: 3, background: '#48684f' },
+  })
+    .png()
+    .toBuffer();
+  const requests: string[] = [];
+  const server = createServer(async (request, response) => {
+    let body = '';
+    for await (const chunk of request) body += chunk;
+    requests.push(body);
+    response.writeHead(200, { 'content-type': 'text/event-stream' });
+    response.end(protocolStream('chat-completions', { chunks: ['附件已收到'] }));
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  let app: ElectronApplication | undefined;
+  try {
+    app = await launchWithProfile(profile);
+    let page = await app.firstWindow();
+    const root = () => page.locator('.workspace-root:visible');
+    const enterTeam = () =>
+      root().locator('.cy-mode-switch').getByText('Team', { exact: true }).click();
+    const member = (name: string) =>
+      root()
+        .getByRole('navigation', { name: '团队会话' })
+        .getByRole('button', { name, exact: true });
+    const composer = () => root().locator('.team-compose-box');
+    const input = () => composer().getByRole('textbox');
+    const draftFile = () => composer().locator('.composer-attachment[data-status="ready"]');
+    const sentFile = () => root().locator('.message-attachments .composer-attachment');
+    await root().getByRole('button', { name: '用户菜单' }).waitFor();
+    const { plain } = await configureDirectModels(page, server);
+    await page.evaluate(
+      async ({ plain }) => {
+        await window.limea.selectModelProfile(plain.profileId, plain.offeringId);
+        for (const name of ['小舟', '小岛'])
+          await window.limea.characterLibrary({ type: 'create', name });
+      },
+      { plain },
+    );
+    await enterTeam();
+    await root().getByRole('textbox', { name: '公司名称' }).fill('附件工作室');
+    await root().getByRole('button', { name: '创建公司', exact: true }).click();
+    const invite = page.getByRole('dialog', { name: '邀请成员' });
+    for (const name of ['小舟', '小岛'])
+      await invite.getByRole('checkbox', { name, exact: true }).check();
+    await invite.getByRole('button', { name: '确认邀请' }).click();
+
+    await member('小舟').click();
+    await input().waitFor();
+    assert.equal(await composer().getByRole('button').count(), 1);
+    await app.evaluate(({ dialog }, path) => {
+      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] });
+    }, note);
+    await input().fill('选取附件期间按回车');
+    const gate = await holdNextInvoke(app, DESKTOP_IPC.attachmentPick);
+    try {
+      await input().click({ button: 'right' });
+      await page.getByRole('menuitem', { name: '上传附件', exact: true }).click();
+      assert.ok(await composer().getByRole('button', { name: '发送' }).isDisabled());
+      await input().press('Enter');
+      assert.equal(requests.length, 0);
+    } finally {
+      await gate.release();
+    }
+    await draftFile().filter({ hasText: '预算.txt' }).waitFor();
+    await input().fill('');
+    await member('小岛').click();
+    await root().getByRole('textbox', { name: '给小岛发消息' }).waitFor();
+    assert.equal(await draftFile().count(), 0);
+    await composer().evaluate((element) => {
+      const transfer = new DataTransfer();
+      transfer.items.add(new File(['移除这份'], '移除.txt', { type: 'text/plain' }));
+      element.dispatchEvent(
+        new DragEvent('drop', { dataTransfer: transfer, bubbles: true, cancelable: true }),
+      );
+    });
+    await draftFile()
+      .filter({ hasText: '移除.txt' })
+      .locator('.composer-attachment__remove')
+      .click();
+    await member('小舟').click();
+    await draftFile().filter({ hasText: '预算.txt' }).waitFor();
+    await input().evaluate(
+      (element, bytes) => {
+        const transfer = new DataTransfer();
+        transfer.items.add(new File([new Uint8Array(bytes)], '图例.png', { type: 'image/png' }));
+        element.dispatchEvent(
+          new ClipboardEvent('paste', { clipboardData: transfer, bubbles: true, cancelable: true }),
+        );
+      },
+      [...image],
+    );
+    await draftFile().filter({ hasText: '图例.png' }).waitFor();
+    await root().getByRole('button', { name: '发送', exact: true }).click();
+    await root().getByRole('log').getByText('附件已收到', { exact: true }).waitFor();
+    assert.equal(requests.length, 1);
+    assert.match(requests[0]!, /附件预算 280 元/);
+    assert.match(requests[0]!, /data:image\//);
+    assert.equal(await draftFile().count(), 0);
+    assert.equal(await sentFile().count(), 2);
+    await sentFile().filter({ hasText: '预算.txt' }).locator('.composer-attachment__main').click();
+    await page.getByRole('dialog').getByText('附件预算 280 元', { exact: true }).waitFor();
+    await page.keyboard.press('Escape');
+
+    await app.close();
+    app = await launchWithProfile(profile);
+    page = await app.firstWindow();
+    await root().getByRole('button', { name: '用户菜单' }).waitFor();
+    await enterTeam();
+    await member('小舟').click();
+    await sentFile().filter({ hasText: '预算.txt' }).waitFor();
+    await sentFile().filter({ hasText: '图例.png' }).waitFor();
+  } finally {
+    await app?.close().catch(() => {});
+    server.close();
+    await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   }
 });
 

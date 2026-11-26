@@ -725,6 +725,16 @@ button.team-title-pill[aria-expanded='true'] {
   background: var(--primary);
   color: var(--primary-foreground);
 }
+.team-user-message {
+  display: grid;
+  justify-self: end;
+  justify-items: end;
+  max-width: min(85%, 580px);
+  min-width: 0;
+}
+.team-user-message .team-bubble {
+  max-width: 100%;
+}
 .team-ask {
   width: min(560px, 100%);
   max-width: 100%;
@@ -945,6 +955,57 @@ button.team-title-pill[aria-expanded='true'] {
   font: inherit;
   color: var(--foreground);
   outline: none;
+}
+.team-compose-box[data-attachments] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+  padding: 7px;
+  border-radius: 18px;
+}
+.team-compose-box[data-attachments]:focus-within {
+  border-color: var(--muted-foreground);
+}
+.team-compose-box[data-attachments] textarea {
+  width: 100%;
+  padding: 5px;
+}
+.team-compose-box[data-attachments] textarea::placeholder {
+  color: var(--muted-foreground);
+}
+.team-compose-box[data-attachments] .team-send {
+  justify-self: end;
+}
+.team-compose-box .composer-attachments {
+  margin: 0;
+}
+.team-compose-box .composer-attachments__list {
+  max-height: min(180px, 26vh);
+  overflow: auto;
+}
+.team-compose-box .composer-attachment {
+  flex: 1 1 220px;
+  max-width: min(100%, 354px);
+  background: var(--surface-raised);
+}
+.team-compose-box .composer-attachment__main {
+  flex: 1;
+  min-height: 54px;
+  padding-inline-start: 10px;
+}
+.team-compose-box .composer-attachment__main > svg {
+  box-sizing: content-box;
+  padding: 7px;
+  border-radius: var(--ui-radius-sm);
+  background: var(--surface);
+  color: var(--muted-foreground);
+}
+.team-compose-box .composer-attachment__name {
+  font-weight: 600;
+}
+.team-compose-box .composer-attachment__remove:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 .team-send {
   width: 30px;

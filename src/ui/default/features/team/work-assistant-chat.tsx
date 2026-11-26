@@ -7,6 +7,7 @@ import { useTeamCompany } from './team-company-store';
 import { TeamAvatar } from './team-conversations';
 import { useTeamModelPicker } from './use-team-model-picker';
 import { TeamDirectChat, TeamModelLoading } from './team-direct-chat';
+import { useComposerAttachments } from '../chat/use-composer-attachments';
 import { TeamDetailsPanel } from './team-details-panel';
 import { useTeamDirectChats } from './use-team-direct-chats';
 import { useTeamMembers } from './use-team-members';
@@ -44,6 +45,7 @@ export function WorkAssistantChat({
   const settingsTrigger = useRef<HTMLButtonElement>(null);
   const member = members.find((person) => person.id === company?.assistantMemberId);
   const id = member?.id ?? BLANK_CHARACTER_ID;
+  const attachments = useComposerAttachments(services, null, id);
   const models = useTeamModelPicker(
     services,
     active && company !== undefined && (!company?.assistantMemberId || loadState === 'ready'),
@@ -102,6 +104,7 @@ export function WorkAssistantChat({
           </header>
           <section className="team-main" aria-label={t('chat.assistantPage.title')}>
             <TeamDirectChat
+              attachments={attachments}
               onOpenAutomation={onOpenAutomation}
               onOpenWork={onOpenWork}
               picker={models.picker}

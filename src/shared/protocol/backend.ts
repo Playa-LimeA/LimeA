@@ -351,6 +351,7 @@ export type BackendOperation =
       input: import('../contracts/team-direct').TeamDirectInput;
       userProfile: UserProfile;
       connection: BackendModelConnection;
+      attachmentOwnerKey?: string;
     }
   | {
       type: 'start-side-chat-run';

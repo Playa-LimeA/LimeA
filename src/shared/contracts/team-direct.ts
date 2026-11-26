@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { attachmentDraftIdSchema, attachmentIdsSchema } from './attachments.ts';
 import { teamWorkSelectionSchema } from './team-work.ts';
 import { teamMemberId } from './team-messaging.ts';
 
@@ -15,10 +16,16 @@ export const teamDirectInputSchema = z
       .regex(/^[a-zA-Z0-9][a-zA-Z0-9_-]*$/)
       .optional(),
     requestKey: z.string().uuid(),
-    content: z.string().trim().min(1).max(1_048_576),
+    content: z.string().trim().max(1_048_576),
+    attachmentDraftId: attachmentDraftIdSchema.optional(),
+    attachmentIds: attachmentIdsSchema.optional(),
     workDispatch: teamWorkSelectionSchema.optional(),
   })
-  .strict();
+  .strict()
+  .refine(({ content, attachmentDraftId, attachmentIds }) => {
+    const hasAttachments = Boolean(attachmentIds?.length);
+    return Boolean(attachmentDraftId) === hasAttachments && (content.length > 0 || hasAttachments);
+  });
 
 export type TeamDirectInput = z.infer<typeof teamDirectInputSchema>;
 export const teamReplyModelSelectionSchema = z
@@ -38,7 +45,7 @@ export const teamReplyModelRequestSchema = z.discriminatedUnion('op', [
 export type TeamReplyModelRequest = z.infer<typeof teamReplyModelRequestSchema>;
 
 // 主进程按本次确认的档案解析连接，只把消息和已解析的连接转交后台。
-export const teamDirectSubmissionSchema = teamDirectInputSchema.extend({
+export const teamDirectSubmissionSchema = teamDirectInputSchema.safeExtend({
   modelSelection: teamReplyModelSelectionSchema.optional(),
 });
 export type TeamDirectSubmission = z.infer<typeof teamDirectSubmissionSchema>;

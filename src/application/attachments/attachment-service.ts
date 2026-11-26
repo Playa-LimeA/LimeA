@@ -1,6 +1,7 @@
 import type { AttachmentStore, StagedAttachmentRecord } from '../ports/attachment-store.ts';
 import type { ImageFiles } from '../ports/image-files.ts';
 import { ChatServiceError } from '../conversations/errors.ts';
+import { teamDirectSessionId } from '../conversations/team-direct-session.ts';
 import {
   ATTACHMENT_MAX_COUNT,
   ATTACHMENT_STAGE_CONCURRENCY,
@@ -83,7 +84,12 @@ export function createAttachmentService(options: {
       await options.store.createAttachmentDraft({
         draftId,
         ownerKey: caller.ownerKey,
-        targetSessionId: input.sessionId,
+        ...('teamCharacterId' in input
+          ? {
+              teamCharacterId: input.teamCharacterId,
+              targetSessionId: teamDirectSessionId(input.teamCharacterId),
+            }
+          : { targetSessionId: input.sessionId }),
       });
       return { draftId };
     },

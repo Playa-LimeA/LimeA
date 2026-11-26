@@ -1,9 +1,13 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { ArrowUp, Check, SquareUserRound, UsersRound } from 'lucide-react';
+import { ContextMenu } from 'radix-ui';
 import { useTranslation } from 'react-i18next';
+import type { MessageAttachment } from '../../../../shared/contracts/attachments';
 import { CharacterAvatar } from '../../components/character-avatar';
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
+import { AttachmentList, ComposerAttachmentStrip } from '../chat/composer-attachments';
+import type { ComposerAttachments } from '../chat/use-composer-attachments';
 import { maxDepartmentNameLength } from './team-company-store';
 import {
   Dialog,
@@ -25,6 +29,7 @@ export interface TeamMessage {
   automationId?: string;
   letter?: import('../../../../shared/contracts/team-messaging').TeamLetter;
   workTask?: import('../../../../shared/contracts/team-work').TeamWorkTask;
+  attachments?: { sessionId: string; messageId: string; items: MessageAttachment[] };
   id: string;
   role: 'member' | 'user';
   text: string;
@@ -255,6 +260,9 @@ export function TeamPicker({
 }
 
 export function TeamChat({
+  attachments,
+  attachmentEditingDisabled = false,
+  imageUnsupported = false,
   composerRef,
   busy = false,
   feedback,
@@ -276,6 +284,9 @@ export function TeamChat({
   onPick,
   hasMembers,
 }: {
+  attachments?: ComposerAttachments;
+  attachmentEditingDisabled?: boolean;
+  imageUnsupported?: boolean;
   composerRef?: React.Ref<HTMLTextAreaElement> | undefined;
   name: string;
   assistant: boolean;
@@ -299,14 +310,61 @@ export function TeamChat({
 }) {
   const { t, i18n } = useTranslation('shell');
   const composing = useRef(false);
+  const [dropping, setDropping] = useState(false);
   const timeline = useRef<HTMLDivElement>(null);
   const follow = useRef(true);
   const last = messages.at(-1);
   const waiting = Boolean(replyIndicator);
+  const sendLabel = t(group ? 'chat.team.send' : 'chat.send');
+  const canSend =
+    !busy && !attachments?.uploading && Boolean(draft.trim() || attachments?.submission);
   useLayoutEffect(() => {
     if (timeline.current && follow.current)
       timeline.current.scrollTop = timeline.current.scrollHeight;
-  }, [last?.id, last?.text, last?.ask?.questionPending, last?.workTask?.updatedAt, waiting]);
+  }, [
+    last?.id,
+    last?.text,
+    last?.ask?.questionPending,
+    last?.workTask?.updatedAt,
+    waiting,
+    attachments?.items.length,
+  ]);
+  const textarea = (
+    <textarea
+      ref={composerRef}
+      rows={1}
+      value={draft}
+      aria-label={t('chat.team.messageTo', { name })}
+      placeholder={
+        attachments
+          ? t(
+              attachments.submission
+                ? 'chat.team.attachmentReadyPlaceholder'
+                : 'chat.team.attachmentPlaceholder',
+            )
+          : t('chat.team.messageTo', { name })
+      }
+      onChange={(event) => onDraft(event.target.value)}
+      onCompositionStart={() => {
+        composing.current = true;
+      }}
+      onCompositionEnd={() => {
+        composing.current = false;
+      }}
+      onKeyDown={(event) => {
+        if (
+          event.key !== 'Enter' ||
+          event.shiftKey ||
+          composing.current ||
+          event.nativeEvent.isComposing ||
+          event.nativeEvent.keyCode === 229
+        )
+          return;
+        event.preventDefault();
+        if (canSend) onSend();
+      }}
+    />
+  );
   return (
     <>
       <div
@@ -345,8 +403,28 @@ export function TeamChat({
           )}
           <div role="log" aria-label={t('chat.team.messages')} className="team-message-log">
             {older}
-            {messages.map((message) =>
-              message.ask && renderAsk ? (
+            {messages.map((message) => {
+              const sent = message.attachments;
+              if (sent)
+                return (
+                  <div className="team-user-message" key={message.id}>
+                    {message.text && (
+                      <p className="team-bubble team-bubble-self">
+                        {renderText ? renderText(message.text) : message.text}
+                      </p>
+                    )}
+                    <AttachmentList
+                      attachments={sent.items}
+                      scopeFor={({ attachmentId }) => ({
+                        scope: 'message',
+                        sessionId: sent.sessionId,
+                        messageId: sent.messageId,
+                        attachmentId,
+                      })}
+                    />
+                  </div>
+                );
+              return message.ask && renderAsk ? (
                 renderAsk(message.ask)
               ) : message.workTask && renderWorkTask ? (
                 renderWorkTask(message.workTask)
@@ -371,8 +449,8 @@ export function TeamChat({
                 >
                   {renderText ? renderText(message.text) : message.text}
                 </p>
-              ),
-            )}
+              );
+            })}
             {replyIndicator}
           </div>
         </div>
@@ -381,43 +459,67 @@ export function TeamChat({
         className="team-compose"
         onSubmit={(event) => {
           event.preventDefault();
-          if (!composing.current) onSend();
+          if (canSend && !composing.current) onSend();
         }}
       >
         {characterUpgrade}
-        <div className="team-compose-box">
-          <textarea
-            ref={composerRef}
-            rows={1}
-            value={draft}
-            aria-label={t('chat.team.messageTo', { name })}
-            placeholder={t('chat.team.messageTo', { name })}
-            onChange={(event) => onDraft(event.target.value)}
-            onCompositionStart={() => {
-              composing.current = true;
-            }}
-            onCompositionEnd={() => {
-              composing.current = false;
-            }}
-            onKeyDown={(event) => {
-              if (
-                event.key !== 'Enter' ||
-                event.shiftKey ||
-                composing.current ||
-                event.nativeEvent.isComposing ||
-                event.nativeEvent.keyCode === 229
-              )
-                return;
-              event.preventDefault();
-              onSend();
-            }}
-          />
+        <div
+          className={`team-compose-box${dropping && !attachmentEditingDisabled ? ' composer-drop-active' : ''}`}
+          data-attachments={attachments ? '' : undefined}
+          onDragOver={(event) => {
+            if (!attachments || !event.dataTransfer.types.includes('Files')) return;
+            event.preventDefault();
+            event.dataTransfer.dropEffect = attachmentEditingDisabled ? 'none' : 'copy';
+            setDropping(!attachmentEditingDisabled);
+          }}
+          onDragLeave={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget as Node)) setDropping(false);
+          }}
+          onDrop={(event) => {
+            setDropping(false);
+            if (!attachments || !event.dataTransfer.files.length) return;
+            event.preventDefault();
+            if (!attachmentEditingDisabled)
+              void attachments.addFiles([...event.dataTransfer.files]);
+          }}
+          onPasteCapture={(event) => {
+            if (!attachments || !event.clipboardData.files.length) return;
+            event.preventDefault();
+            if (!attachmentEditingDisabled)
+              void attachments.addFiles([...event.clipboardData.files]);
+          }}
+        >
+          {attachments ? (
+            <>
+              <ComposerAttachmentStrip
+                attachments={attachments}
+                imageUnsupported={imageUnsupported}
+                removalDisabled={attachmentEditingDisabled}
+              />
+              <ContextMenu.Root>
+                <ContextMenu.Trigger asChild>{textarea}</ContextMenu.Trigger>
+                <ContextMenu.Portal>
+                  <ContextMenu.Content className="sidebar-menu-content" collisionPadding={8}>
+                    <ContextMenu.Item
+                      className="sidebar-menu-item"
+                      disabled={attachmentEditingDisabled || attachments.uploading}
+                      onSelect={() => void attachments.pick()}
+                    >
+                      {t('chat.uploadAttachmentPlaceholder')}
+                    </ContextMenu.Item>
+                  </ContextMenu.Content>
+                </ContextMenu.Portal>
+              </ContextMenu.Root>
+            </>
+          ) : (
+            textarea
+          )}
           <button
             className="team-send"
             type="submit"
-            aria-label={t('chat.team.send')}
-            title={t('chat.team.send')}
-            disabled={!draft.trim() || busy}
+            aria-label={sendLabel}
+            title={sendLabel}
+            disabled={!canSend}
           >
             <ArrowUp aria-hidden="true" />
           </button>

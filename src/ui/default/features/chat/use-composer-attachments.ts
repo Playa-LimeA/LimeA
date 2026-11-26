@@ -19,6 +19,7 @@ export interface ComposerAttachmentItem {
 interface DraftState {
   draftId: string | null;
   items: ComposerAttachmentItem[];
+  picking?: boolean;
 }
 
 type AttachmentServices = Pick<
@@ -42,11 +43,16 @@ const errorCode = (cause: unknown) => {
  * 输入框附件草稿。每个会话（新会话记为 null）各自保留一份草稿，切换会话后切回仍在。
  * 渲染进程只持有附件标识和展示元数据；拖放与粘贴用浏览器 File 接口读取用户真实给出的文件。
  */
-export function useComposerAttachments(services: AttachmentServices, sessionId: string | null) {
+export function useComposerAttachments(
+  services: AttachmentServices,
+  sessionId: string | null,
+  teamCharacterId?: string,
+) {
   const drafts = useRef(new Map<string | null, DraftState>());
   const [, setVersion] = useState(0);
   const refresh = useCallback(() => setVersion((value) => value + 1), []);
-  const key = sessionId;
+  const key = teamCharacterId ?? sessionId;
+  const team = teamCharacterId !== undefined;
   const stateFor = useCallback((target: string | null): DraftState => {
     let state = drafts.current.get(target);
     if (!state) drafts.current.set(target, (state = { draftId: null, items: [] }));
@@ -61,7 +67,9 @@ export function useComposerAttachments(services: AttachmentServices, sessionId: 
       let pending = pendingDraft.current.get(target);
       if (!pending) {
         pending = services
-          .attachmentCreateDraft({ sessionId: target })
+          .attachmentCreateDraft(
+            team && target !== null ? { teamCharacterId: target } : { sessionId: target },
+          )
           .then(({ draftId }) => {
             stateFor(target).draftId = draftId;
             return draftId;
@@ -71,7 +79,7 @@ export function useComposerAttachments(services: AttachmentServices, sessionId: 
       }
       return pending;
     },
-    [services, stateFor],
+    [services, stateFor, team],
   );
   const update = useCallback(
     (target: string | null, attachmentId: string, patch: Partial<ComposerAttachmentItem>) => {
@@ -147,10 +155,13 @@ export function useComposerAttachments(services: AttachmentServices, sessionId: 
 
   const pick = useCallback(async () => {
     const target = key;
+    const state = stateFor(target);
+    if (state.picking) return;
+    state.picking = true;
+    refresh();
     try {
       const draftId = await ensureDraft(target);
       const result = await services.attachmentPick({ draftId });
-      const state = stateFor(target);
       state.items = [
         ...state.items,
         ...result.attachments.map((view) => ({
@@ -166,13 +177,13 @@ export function useComposerAttachments(services: AttachmentServices, sessionId: 
           error: failure.code,
         })),
       ];
-      refresh();
     } catch (cause) {
-      const state = stateFor(target);
       state.items = [
         ...state.items,
         { attachmentId: crypto.randomUUID(), name: '', status: 'error', error: errorCode(cause) },
       ];
+    } finally {
+      state.picking = false;
       refresh();
     }
   }, [ensureDraft, key, refresh, services, stateFor]);
@@ -216,7 +227,8 @@ export function useComposerAttachments(services: AttachmentServices, sessionId: 
   return {
     sessionKey: key,
     items: current.items,
-    uploading: current.items.some((item) => item.status === 'uploading'),
+    uploading:
+      Boolean(current.picking) || current.items.some((item) => item.status === 'uploading'),
     /** 可随消息提交的附件；有失败项时仍可发送其余附件，失败项需用户移除或忽略。 */
     submission:
       current.draftId && ready.length

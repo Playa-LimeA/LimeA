@@ -229,6 +229,7 @@ export function createAttachmentRepositories(
       draftId: string;
       ownerKey: string;
       targetSessionId: string | null;
+      teamCharacterId?: string;
     }): void {
       requireAvailable();
       transact(() => {
@@ -238,6 +239,20 @@ export function createAttachmentRepositories(
             .get(input.ownerKey)
         )
           fail('attachment-draft-unavailable', '页面已重新加载，请重新添加附件');
+        if (input.teamCharacterId) {
+          if (
+            !db
+              .prepare('SELECT 1 FROM character_library WHERE character_id=?')
+              .get(input.teamCharacterId)
+          )
+            fail('character-unavailable', '该角色不可用');
+          // First-send drafts need a precise target even if a background reply opens the chat first.
+          const now = Date.now();
+          db.prepare(
+            `INSERT INTO sessions(session_id,title,created_at,updated_at,conversation_mode)
+             VALUES (?,'新会话',?,?,'chat') ON CONFLICT(session_id) DO NOTHING`,
+          ).run(input.targetSessionId, now, now);
+        }
         if (
           input.targetSessionId !== null &&
           !db.prepare('SELECT 1 FROM sessions WHERE session_id=?').get(input.targetSessionId)

@@ -1103,6 +1103,9 @@ export function registerDesktopIpc(
     assertMainFrame(event);
     try {
       const { modelSelection, ...input } = teamDirectSubmissionSchema.parse(submission);
+      const attachmentOwnerKey = input.attachmentIds?.length
+        ? attachmentIpc.ownerKey(event)
+        : undefined;
       await backend.start();
       const selection =
         modelSelection ?? (await modelSettings.getTeamReplyModel(input.characterId));
@@ -1115,6 +1118,7 @@ export function registerDesktopIpc(
         input,
         connection,
         userProfile: profile,
+        ...(attachmentOwnerKey ? { attachmentOwnerKey } : {}),
       });
       return { ok: true, value };
     } catch (error) {

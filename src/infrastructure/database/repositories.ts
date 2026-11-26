@@ -1246,9 +1246,11 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
             ...input.attachments,
             sessionId: input.sessionId,
             messageId: input.inputMessageId,
-            newSession: !db
-              .prepare('SELECT 1 FROM messages WHERE session_id=? AND message_id<>? LIMIT 1')
-              .get(input.sessionId, input.inputMessageId),
+            newSession:
+              !isTeamDirectSession(input.sessionId) &&
+              !db
+                .prepare('SELECT 1 FROM messages WHERE session_id=? AND message_id<>? LIMIT 1')
+                .get(input.sessionId, input.inputMessageId),
           });
         if (commandsAvailable)
           db.prepare('UPDATE messages SET source=? WHERE message_id=?').run(

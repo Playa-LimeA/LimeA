@@ -16,6 +16,7 @@ import type { DesktopApi } from '../../../../shared/contracts/app';
 import type { ConversationMode } from '../../../../shared/conversation-modes';
 import { SidebarActionToast, SidebarUserFooter } from '../chat/sidebar-user-footer';
 import { UserProfileDialog } from '../chat/user-profile-dialog';
+import { useComposerAttachments } from '../chat/use-composer-attachments';
 import { WorkspaceTitlebar } from '../chat/workspace-titlebar';
 import { TeamBadgePanel } from './team-badge-panel';
 import { TeamDetailsPanel, teamDetailsPanelId } from './team-details-panel';
@@ -177,6 +178,7 @@ export function TeamWorkspace({
   const name = current?.name ?? assistantName;
   const group = current?.group ?? false;
   const characterId = current?.people[0]?.id ?? BLANK_CHARACTER_ID;
+  const attachments = useComposerAttachments(services, null, characterId);
   const models = useTeamModelPicker(
     services,
     active && !!company && !group && !awaitingAssistant,
@@ -528,6 +530,7 @@ export function TeamWorkspace({
                       <TeamModelLoading failed={models.failed} retry={models.retry} />
                     ) : (
                       <TeamDirectChat
+                        attachments={attachments}
                         installGithubSkills
                         composerRef={composerRef}
                         onOpenAutomation={onOpenAutomation}

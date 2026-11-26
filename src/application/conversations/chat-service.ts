@@ -231,11 +231,11 @@ export function createChatService(
         throw new ChatServiceError('knowledge-context-unavailable', '此入口不支持知识库任务');
     }
     const attachmentIds = input.attachmentIds ?? [];
-    // 普通发送的附件来自草稿并需要主进程给出的所有者键；队列派发的附件来自待发项。
+    // 手动发送的附件来自页面草稿；普通队列派发的附件来自待发项。
     const queuedAttachments = Boolean(queuedInput) && !input.attachmentDraftId;
     if (attachmentIds.length) {
       if (
-        internal ||
+        (internal && (!internal.teamDirect || queuedInput)) ||
         notificationExecutions ||
         (!queuedAttachments && (!attachmentOwnerKey || !input.attachmentDraftId))
       )
@@ -751,13 +751,23 @@ export function createChatService(
       value: TeamDirectInput,
       connection: ChatModelConnection,
       profile: UserProfile,
+      attachmentOwnerKey?: string,
     ) {
-      const { workDispatch, ...input } = teamDirectInputSchema.parse(value);
+      const { workDispatch, attachmentDraftId, attachmentIds, ...input } =
+        teamDirectInputSchema.parse(value);
       const sessionId = teamDirectSessionId(input.characterId);
-      return startRun({ ...input, sessionId, conversationMode: 'chat' }, connection, profile, {
-        teamDirect: true,
-        ...(workDispatch ? { teamWorkSelection: workDispatch } : {}),
-      });
+      return startRun(
+        {
+          ...input,
+          sessionId,
+          conversationMode: 'chat',
+          ...(attachmentDraftId && attachmentIds ? { attachmentDraftId, attachmentIds } : {}),
+        },
+        connection,
+        profile,
+        { teamDirect: true, ...(workDispatch ? { teamWorkSelection: workDispatch } : {}) },
+        attachmentOwnerKey,
+      );
     },
     startRun,
     /** 后台队列派发：与普通发送同一准入，领取队首与创建运行同事务。 */

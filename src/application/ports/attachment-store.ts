@@ -27,6 +27,7 @@ export interface AttachmentStore {
     draftId: string;
     ownerKey: string;
     targetSessionId: string | null;
+    teamCharacterId?: string;
   }): Promise<void>;
   revokeAttachmentOwner(input: { ownerKey: string }): Promise<void>;
   checkAttachmentDraft(input: {

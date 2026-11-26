@@ -101,9 +101,11 @@ export function AttachmentPreviewDialog({
 export function ComposerAttachmentStrip({
   attachments,
   imageUnsupported,
+  removalDisabled,
 }: {
   attachments: ComposerAttachments;
   imageUnsupported: boolean;
+  removalDisabled?: boolean;
 }) {
   const { t } = useTranslation('shell');
   const [open, setOpen] = useState<MessageAttachment | null>(null);
@@ -153,6 +155,7 @@ export function ComposerAttachmentStrip({
               className="composer-attachment__remove"
               aria-label={t('chat.attachments.remove', { name: item.name })}
               title={t('chat.attachments.remove', { name: item.name })}
+              disabled={removalDisabled}
               onClick={() => void attachments.remove(item.attachmentId)}
             >
               <X aria-hidden="true" className="size-icon-sm" />

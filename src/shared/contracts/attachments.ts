@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { teamMemberId } from './team-messaging.ts';
 
 /** 每条消息最多附件数；同时也是单个草稿的暂存上限。 */
 export const ATTACHMENT_MAX_COUNT = 10;
@@ -41,9 +42,10 @@ export const attachmentIdsSchema = z
   .refine((ids) => new Set(ids).size === ids.length, '附件不能重复');
 
 /** 渲染进程可见的附件请求；所有者键由主进程补上，不接受页面传入。 */
-export const createAttachmentDraftInputSchema = z
-  .object({ sessionId: z.string().min(1).max(192).nullable() })
-  .strict();
+export const createAttachmentDraftInputSchema = z.union([
+  z.object({ sessionId: z.string().min(1).max(192).nullable() }).strict(),
+  z.object({ teamCharacterId: teamMemberId }).strict(),
+]);
 export const stageAttachmentBytesInputSchema = z
   .object({
     draftId: attachmentDraftIdSchema,
