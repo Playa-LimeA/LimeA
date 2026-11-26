@@ -199,7 +199,6 @@ export function GeneralSettingsPage({
                 options={permissionModeSchema.options.map((mode) => ({
                   value: mode,
                   label: t(`chat.permission_${mode}`),
-                  description: t(`chat.permissionHint_${mode}`),
                   ...(mode === 'full' ? { className: 'ui-select-item-full-access' } : {}),
                 }))}
               />

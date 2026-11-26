@@ -456,12 +456,11 @@ export function ChatComposer({
                             options={(['request', 'auto', 'full'] as const).map((mode) => ({
                               value: mode,
                               label: t(`chat.permission_${mode}`),
-                              description: t(`chat.permissionHint_${mode}`),
                               ...(mode === 'full'
                                 ? { className: 'ui-select-item-full-access' }
                                 : {}),
                             }))}
-                            title={`${t(`chat.permission_${permissionMode}`)} · ${t(`chat.permissionHint_${permissionMode}`)}`}
+                            title={t(`chat.permission_${permissionMode}`)}
                             onValueChange={(mode) => void onPermissionChange(mode)}
                           />
                         </div>
