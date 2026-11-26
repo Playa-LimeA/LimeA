@@ -67,16 +67,16 @@ export interface MarkdownTypography {
 }
 
 export const DEFAULT_MARKDOWN_TYPOGRAPHY: MarkdownTypography = {
-  fontSize: 14,
+  fontSize: 15,
   lineHeight: 1.75,
-  letterSpacing: 0.025,
+  letterSpacing: 0,
   blockSpace: 16,
-  heading1Size: 18,
-  heading2Size: 16,
-  heading3Size: 14,
-  headingSpaceBefore: 24,
-  headingSpaceAfter: 16,
-  strongWeight: 500,
+  heading1Size: 22,
+  heading2Size: 19,
+  heading3Size: 16,
+  headingSpaceBefore: 28,
+  headingSpaceAfter: 10,
+  strongWeight: 600,
 };
 
 export const MARKDOWN_TYPOGRAPHY_LIMITS = {

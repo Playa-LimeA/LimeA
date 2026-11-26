@@ -220,6 +220,10 @@
 
   --font-ui: 'Segoe UI', 'Microsoft YaHei UI', system-ui, sans-serif;
   --font-code: 'Cascadia Code', 'JetBrains Mono', Consolas, monospace;
+  /* 长文阅读字体：雅黑 UI 变体纵向过紧，正文改用常规雅黑与各平台的正文黑体。 */
+  --font-prose:
+    'Segoe UI Variable Text', 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC',
+    'Noto Sans SC', system-ui, sans-serif;
 
   /* 界面文字统一从此基准派生；保留根字号，避免 rem 图标、间距和圆角一起缩放。 */
   --ui-font-size: 14px;
@@ -231,9 +235,6 @@
   --ui-text-lg: calc(var(--ui-font-size) + 4px);
   --ui-text-xl: calc(var(--ui-font-size) + 6px);
   --ui-text-title: calc(var(--ui-font-size) + 12px);
-  --ui-message-heading-1-size: calc(var(--ui-font-size) + 4px);
-  --ui-message-heading-2-size: calc(var(--ui-font-size) + 2px);
-  --ui-message-heading-3-6-size: var(--ui-text-base);
   --code-font-size: 13px;
 
   --ui-weight-normal: 400;
@@ -246,14 +247,25 @@
   --ui-leading-control: 1.5;
   --ui-leading-description: 1.6;
   --ui-leading-prose: 1.75;
-  --ui-message-font-size: var(--ui-text-base);
+  /*
+   * 聊天正文排版：默认值与 DEFAULT_MARKDOWN_TYPOGRAPHY 一一对应，外观设置只覆写这些变量。
+   * 标题上方留白大、下方小，让标题贴住它引出的内容；段距约一个字高，段落清楚分开。
+   * 粗体用 600：Segoe UI 有 Semibold，中文雅黑落到 Bold；500 在两者上都会回落为常规字重。
+   */
+  --ui-message-font-size: 15px;
   --ui-message-line-height: 1.75;
-  --ui-message-block-space: var(--ui-space-4);
-  --ui-message-strong-weight: var(--ui-weight-medium);
-  --ui-message-heading-space-before: var(--ui-space-6);
-  --ui-message-heading-space-after: var(--ui-space-4);
+  --ui-message-block-space: 16px;
+  --ui-message-strong-weight: 600;
+  --ui-message-heading-1-size: 22px;
+  --ui-message-heading-2-size: 19px;
+  --ui-message-heading-3-6-size: 16px;
+  --ui-message-heading-space-before: 28px;
+  --ui-message-heading-space-after: 10px;
+  --ui-message-heading-leading: 1.4;
+  --ui-message-list-gap: 0.5em;
+  --ui-message-code-size: 0.875em;
   --ui-tracking-heading: -0.02em;
-  --ui-tracking-prose: 0.025em;
+  --ui-tracking-prose: 0em;
   --ui-tracking-badge: 0.04em;
 }
 

@@ -1690,8 +1690,9 @@ body[data-sidebar-resizing='true'] * {
   max-width: min(78%, var(--ui-user-message-width));
 }
 .chat-message-bubble {
-  font-size: var(--ui-text-base);
-  line-height: var(--ui-leading-prose);
+  font-family: var(--font-prose);
+  font-size: var(--ui-message-font-size);
+  line-height: var(--ui-message-line-height);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -1760,20 +1761,25 @@ body[data-sidebar-resizing='true'] * {
   line-height: var(--ui-leading-control);
   font-variant-numeric: tabular-nums;
 }
+/*
+ * 聊天正文的唯一变量入口：字体、字号、行高、段距都从 tokens.css 的 --ui-message-* 取值。
+ * 助手正文经 Typeset 排版；文件预览、角色说明等未挂 typeset 的容器由下方兜底规则对齐同一组变量。
+ */
 .chat-assistant-content {
   max-width: var(--ui-message-width);
   color: var(--foreground);
+  font-family: var(--font-prose);
   font-size: var(--ui-message-font-size);
   line-height: var(--ui-message-line-height);
   letter-spacing: var(--ui-tracking-prose);
   overflow-wrap: anywhere;
 }
-:is(.chat-markdown, .settings-type-preview).typeset {
+:is(.chat-assistant-content .typeset, .chat-assistant-content.typeset) {
   --typeset-size: var(--ui-message-font-size);
   --typeset-leading: var(--ui-message-line-height);
   --typeset-flow: var(--ui-message-block-space);
-  --typeset-font-body: var(--font-ui);
-  --typeset-font-heading: var(--font-ui);
+  --typeset-font-body: var(--font-prose);
+  --typeset-font-heading: var(--font-prose);
 
   font-size: var(--typeset-size);
   overflow-wrap: anywhere;
@@ -1781,8 +1787,11 @@ body[data-sidebar-resizing='true'] * {
   & > :where(h1, h2, h3, h4, h5, h6):not(:first-child) {
     margin-block-start: var(--ui-message-heading-space-before);
   }
-  & > :where(h1, h2, h3, h4, h5, h6) + :where(p, ul, ol, blockquote) {
+  & > :where(h1, h2, h3, h4, h5, h6) + :where(*) {
     margin-block-start: var(--ui-message-heading-space-after);
+  }
+  & :where(li):not(:where([data-not-typeset] *)) {
+    margin-block-start: var(--ui-message-list-gap);
   }
   & :where(ul, ol) > li:first-child:not(:where([data-not-typeset] *)) {
     margin-block-start: 0;
@@ -1872,7 +1881,7 @@ body[data-sidebar-resizing='true'] * {
 }
 .chat-assistant-content :where(h1, h2, h3, h4, h5, h6) {
   font-weight: var(--ui-weight-semibold);
-  line-height: var(--ui-leading-label);
+  line-height: var(--ui-message-heading-leading);
   text-wrap: pretty;
 }
 .chat-assistant-content h1 {
@@ -1887,25 +1896,23 @@ body[data-sidebar-resizing='true'] * {
 .chat-assistant-content h6 {
   font-size: var(--ui-message-heading-3-6-size);
 }
-.chat-assistant-content h5 {
-  font-weight: var(--ui-weight-medium);
-}
-.chat-assistant-content h6 {
-  font-weight: var(--ui-weight-normal);
+/* 正文字体只有常规与粗体两档，低级标题用颜色而非字重区分层级。 */
+.chat-assistant-content :is(h5, h6) {
+  color: var(--muted-foreground);
 }
 /* 中文字体缺少原生斜体时，允许浏览器为正文的斜体标签合成倾斜。 */
 .chat-assistant-content :where(em, i) {
   font-style: italic;
   font-synthesis: style;
 }
-.chat-assistant-content :where(strong) {
+.chat-assistant-content :where(strong, b, [data-streamdown='strong']) {
   font-weight: var(--ui-message-strong-weight);
 }
 .chat-assistant-content :where(ul, ol):not(:where(.typeset *)) {
   padding-left: 1.5em;
 }
 .chat-assistant-content li + li:not(:where(.typeset *)) {
-  margin-top: var(--ui-space-1-5);
+  margin-top: var(--ui-message-list-gap);
 }
 .chat-assistant-content blockquote {
   padding-left: var(--ui-space-3);
@@ -1919,8 +1926,9 @@ body[data-sidebar-resizing='true'] * {
   background: color-mix(in oklch, var(--foreground) 7%, transparent);
   color: var(--primary-ink);
   font-family: var(--font-mono);
-  font-size: var(--code-font-size);
+  font-size: var(--ui-message-code-size);
   font-weight: inherit;
+  letter-spacing: 0;
   overflow-wrap: anywhere;
   -webkit-box-decoration-break: clone;
   box-decoration-break: clone;
