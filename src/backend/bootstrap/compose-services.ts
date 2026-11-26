@@ -42,6 +42,7 @@ import {
   GITHUB_PLUGIN_ID,
   TODOIST_PLUGIN_ID,
   DIDA365_PLUGIN_ID,
+  BAIDU_NETDISK_PLUGIN_ID,
   type Registration,
   type ConnectionRequest,
 } from '../../shared/contracts/connections.ts';
@@ -478,6 +479,7 @@ export function composeServices(options: {
   registerConnector(GITHUB_PLUGIN_ID, 'github');
   registerConnector(TODOIST_PLUGIN_ID, 'todoist');
   registerConnector(DIDA365_PLUGIN_ID, 'dida365');
+  registerConnector(BAIDU_NETDISK_PLUGIN_ID, 'baidu-netdisk');
   const allConnectors = [...connectors.values()];
   const connections = {
     requestForPlugin: (input: ConnectionRequest) =>

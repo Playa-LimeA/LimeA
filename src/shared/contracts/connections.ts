@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 export const NOTION_GATEWAY = 'https://oauth.playalimea.cn';
 export const NOTION_REGISTRATION = 'notion';
-export type Registration = 'notion' | 'google' | 'github' | 'todoist' | 'dida365';
+export type Registration = 'notion' | 'google' | 'github' | 'todoist' | 'dida365' | 'baidu-netdisk';
 export const GITHUB_CLIENT_ID = 'Iv23liVqyTYU12R0lEZo';
 export const GITHUB_INSTALL_URL = 'https://github.com/apps/limea-connector/installations/new';
 export const GITHUB_AUTHORIZATIONS_URL =
@@ -12,6 +12,7 @@ export const GMAIL_PLUGIN_ID = 'connectors.gmail';
 export const NOTION_PLUGIN_ID = 'connectors.notion';
 export const TODOIST_PLUGIN_ID = 'connectors.todoist';
 export const DIDA365_PLUGIN_ID = 'connectors.dida365';
+export const BAIDU_NETDISK_PLUGIN_ID = 'connectors.baidu-netdisk';
 export const connectionActionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('view') }).strict(),
   z.object({ action: z.literal('authorize') }).strict(),
@@ -116,7 +117,14 @@ export interface ConnectionApi {
 export const connectionSecretBindingSchema = z
   .object({
     gateway: z.enum([NOTION_GATEWAY, 'https://github.com']),
-    registration: z.enum([NOTION_REGISTRATION, 'google', 'github', 'todoist', 'dida365']),
+    registration: z.enum([
+      NOTION_REGISTRATION,
+      'google',
+      'github',
+      'todoist',
+      'dida365',
+      'baidu-netdisk',
+    ]),
     id: z.uuid(),
     generation: z.number().int().nonnegative(),
     version: z.number().int().nonnegative(),
@@ -134,7 +142,9 @@ export const connectionHostRequestSchema = z.discriminatedUnion('action', [
   z
     .object({
       action: z.literal('browse'),
-      registration: z.enum(['notion', 'google', 'github', 'todoist', 'dida365']).default('notion'),
+      registration: z
+        .enum(['notion', 'google', 'github', 'todoist', 'dida365', 'baidu-netdisk'])
+        .default('notion'),
       url: z.string().max(4096),
     })
     .strict(),

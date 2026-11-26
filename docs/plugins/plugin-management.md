@@ -65,6 +65,6 @@
 
 ## 外部账号连接
 
-接口版本 10 的 `connections` 支持 Notion 的 `notion-read` / `notion-read-write`、Gmail 的 `gmail-modify`、GitHub 的 `github-repository`、Todoist 的 `todoist-read-write` 和滴答清单的 `dida365-read-write`，连接能力仅在当前工具执行中可用。登录入口、状态展示、设置、官方客户端与业务数据整理归插件；宿主管理账号授权、系统加密凭据、刷新、断开、受限请求代理和运行绑定。新安装生成独立安装标识；更新保留标识，但产物摘要变化使旧许可失效，旧只读许可也不会自动升级为读写许可。GitHub 使用本地设备授权，接入与网关差异见 [GitHub 连接](./github-connector.md)。
+接口版本 10 的 `connections` 支持 Notion 的 `notion-read` / `notion-read-write`、Gmail 的 `gmail-modify`、GitHub 的 `github-repository`、Todoist 的 `todoist-read-write`、滴答清单的 `dida365-read-write` 和百度网盘的 `baidu-netdisk-read-write`，连接能力仅在当前工具执行中可用。登录入口、状态展示、设置、官方客户端与业务数据整理归插件；宿主管理账号授权、系统加密凭据、刷新、断开、受限请求代理和运行绑定。新安装生成独立安装标识；更新保留标识，但产物摘要变化使旧许可失效，旧只读许可也不会自动升级为读写许可。GitHub 使用本地设备授权，接入与网关差异见 [GitHub 连接](./github-connector.md)。
 
 连接成功后，宿主自动为当前安装创建许可；插件更新使产物摘要变化时旧许可失效，用户需在详情页重新允许，也可随时撤销。写入审批跟随会话档位：请求审批时在聊天卡片确认一次，自动审批和完全访问在已有连接许可内执行。宿主持久化批准内容和写入意图，校验实际请求后才派发；发送结果不确定时全局暂停新写入，用户到 Notion 核对后可在详情页显式解除阻断。声明本地读写许可不证明 Notion 服务方已启用对应能力；用户还需在 Notion 集成后台配置必要权限，必要时重新授权。具体边界见 [OAuth 网关](./oauth-gateway.md#桌面使用与插件边界)；版本 1–9 的输入和接口继续兼容。

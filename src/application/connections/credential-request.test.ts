@@ -193,3 +193,29 @@ test('oversized and cancelled responses are discarded', async () => {
   controller.abort();
   await assert.rejects(read(base, 'token', controller.signal));
 });
+
+test('Baidu Netdisk read injects query access_token without mutating input or leaking on errno failure', async () => {
+  const input: ConnectionHttpRequest = {
+    provider: 'baidu-netdisk',
+    method: 'GET',
+    url: 'https://pan.baidu.com/api/quota?checkfree=1',
+  };
+  const readOk = createCredentialRequester(async (url, init) => {
+    assert.equal(url, 'https://pan.baidu.com/api/quota?checkfree=1&access_token=baidu-read-secret');
+    const headers = new Headers(init?.headers);
+    assert.equal(headers.get('authorization'), null);
+    assert.equal(headers.get('content-type'), null);
+    assert.equal(headers.get('user-agent'), 'pan.baidu.com');
+    return Response.json({ errno: 0, total: 1000, used: 200 });
+  });
+  const ok = await readOk(input, 'baidu-read-secret', new AbortController().signal);
+  assert.equal(ok.status, 200);
+  assert.equal(input.url, 'https://pan.baidu.com/api/quota?checkfree=1');
+
+  const readExpired = createCredentialRequester(async () =>
+    Response.json({ errno: 31045, errmsg: 'user not exists' }),
+  );
+  await assert.rejects(readExpired(input, 'baidu-read-secret', new AbortController().signal), {
+    code: 'connection-reauthorization-required',
+  });
+});

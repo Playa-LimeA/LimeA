@@ -39,6 +39,7 @@ export function registerConnectionIpc(options: {
             'github-repository',
             'todoist-read-write',
             'dida365-read-write',
+            'baidu-netdisk-read-write',
           ].includes(access.permissionLabel)
         )
           throw new ConnectionError('connection-grant-unavailable');
@@ -58,6 +59,7 @@ export function registerConnectionIpc(options: {
         const github = access.permissionLabel === 'github-repository';
         const todoist = access.permissionLabel === 'todoist-read-write';
         const dida365 = access.permissionLabel === 'dida365-read-write';
+        const baiduNetdisk = access.permissionLabel === 'baidu-netdisk-read-write';
         const decision = await dialog.showMessageBox(window, {
           type: 'warning',
           title: github
@@ -68,7 +70,9 @@ export function registerConnectionIpc(options: {
                 ? '允许插件使用 Todoist / Allow Todoist access'
                 : dida365
                   ? '允许插件使用滴答清单 / Allow Dida365 access'
-                  : '允许插件使用 Notion / Allow Notion access',
+                  : baiduNetdisk
+                    ? '允许插件使用百度网盘 / Allow Baidu Netdisk access'
+                    : '允许插件使用 Notion / Allow Notion access',
           message: github
             ? `允许 ${plugin.name} 使用 GitHub 账号 ${connection.workspaceName}？`
             : gmail
@@ -77,7 +81,9 @@ export function registerConnectionIpc(options: {
                 ? `允许 ${plugin.name} 使用 Todoist 账号 ${connection.workspaceName}？`
                 : dida365
                   ? `允许 ${plugin.name} 使用滴答清单账号？`
-                  : `允许插件 ${plugin.name} 使用工作区“${connection.workspaceName}”？\nAllow ${plugin.name} to use workspace “${connection.workspaceName}”?`,
+                  : baiduNetdisk
+                    ? `允许 ${plugin.name} 使用百度网盘账号 ${connection.workspaceName}？`
+                    : `允许插件 ${plugin.name} 使用工作区“${connection.workspaceName}”？\nAllow ${plugin.name} to use workspace “${connection.workspaceName}”?`,
           detail: github
             ? '可操作你安装 LimeA Connector 时授权的仓库。写入确认跟随当前会话的权限设置，实际操作受 GitHub 授权权限限制。'
             : gmail
@@ -86,9 +92,11 @@ export function registerConnectionIpc(options: {
                 ? '可读取和筛选你的任务、项目、分区、标签与评论，并请求创建、修改、完成、重开或删除任务及新建项目与评论。写入确认跟随当前会话的权限设置。'
                 : dida365
                   ? '可读取你的清单与任务（含收集箱），并请求创建、修改、完成或删除任务及管理清单。写入确认跟随当前会话的权限设置。'
-                  : write
-                    ? '插件可读取授权的工作区成员及共享内容，并请求修改页面、数据库、视图和评论。每次修改还需单独确认。实际范围取决于 Notion 授权。\nThe plugin can read authorized workspace members and shared content and request changes; every write requires separate confirmation.'
-                    : '插件可读取你共享的页面、数据库和评论。实际范围取决于 Notion 授权。\nThe plugin can read shared content subject to Notion authorization.',
+                  : baiduNetdisk
+                    ? '可浏览和搜索你的百度网盘授权目录（个人应用默认位于 /apps/<应用名>/）、查看容量与文件元数据，并请求新建文件夹、重命名、移动、复制或删除文件。写入确认跟随当前会话的权限设置。'
+                    : write
+                      ? '插件可读取授权的工作区成员及共享内容，并请求修改页面、数据库、视图和评论。每次修改还需单独确认。实际范围取决于 Notion 授权。\nThe plugin can read authorized workspace members and shared content and request changes; every write requires separate confirmation.'
+                      : '插件可读取你共享的页面、数据库和评论。实际范围取决于 Notion 授权。\nThe plugin can read shared content subject to Notion authorization.',
           buttons: ['取消 / Cancel', '允许 / Allow'],
           defaultId: 0,
           cancelId: 0,

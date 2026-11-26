@@ -22,6 +22,7 @@ export const authorizationSchema = z.strictObject({
     'gmail-modify',
     'todoist-read-write',
     'dida365-read-write',
+    'baidu-netdisk-read-write',
   ]),
 });
 export const tokenOperationSchema = z.strictObject({
@@ -51,7 +52,11 @@ export interface TokenResult {
     emailAddress?: string;
   };
   requestedPermissionSet:
-    'notion-read' | 'gmail-modify' | 'todoist-read-write' | 'dida365-read-write';
+    | 'notion-read'
+    | 'gmail-modify'
+    | 'todoist-read-write'
+    | 'dida365-read-write'
+    | 'baidu-netdisk-read-write';
   capabilitiesVerified: false;
 }
 export type OperationResult = TokenResult | { revoked: true };

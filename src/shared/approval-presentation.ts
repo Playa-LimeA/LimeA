@@ -199,6 +199,70 @@ export function connectionApprovalPresentation(
       content: detailLines.join('\n').slice(0, 24000),
     };
   }
+  if (/^POST \/rest\/2\.0\/xpan\/file\/(create_dir|rename|move|copy|delete)$/.test(record.path)) {
+    const op = record.path.split('/').at(-1);
+    const action =
+      op === 'create_dir'
+        ? english
+          ? 'create a folder'
+          : '新建文件夹'
+        : op === 'rename'
+          ? english
+            ? 'rename files'
+            : '重命名文件'
+          : op === 'move'
+            ? english
+              ? 'move files'
+              : '移动文件'
+            : op === 'copy'
+              ? english
+                ? 'copy files'
+                : '复制文件'
+              : english
+                ? 'delete files'
+                : '删除文件';
+    const detailLines: string[] = [];
+    let summary = action;
+    if (op === 'create_dir' && typeof input['path'] === 'string') {
+      summary = `${action} · ${input['path']}`;
+      detailLines.push(input['path']);
+    } else if (op === 'delete' && Array.isArray(input['paths'])) {
+      const paths = (input['paths'] as unknown[]).filter(
+        (item): item is string => typeof item === 'string',
+      );
+      summary = english
+        ? `Delete ${paths.length} item(s)${paths[0] ? ` · ${paths[0]}` : ''}`
+        : `删除 ${paths.length} 项${paths[0] ? ` · ${paths[0]}` : ''}`;
+      detailLines.push(...paths);
+    } else if (Array.isArray(input['items'])) {
+      const items = (input['items'] as unknown[]).filter((item): item is Record<string, unknown> =>
+        Boolean(item && typeof item === 'object' && !Array.isArray(item)),
+      );
+      const firstPath = typeof items[0]?.['path'] === 'string' ? items[0]['path'] : '';
+      const ondup = typeof input['ondup'] === 'string' ? input['ondup'] : undefined;
+      summary = [
+        english ? `${action} (${items.length})` : `${action}（${items.length} 项）`,
+        firstPath,
+        ondup ? `ondup=${ondup}` : undefined,
+      ]
+        .filter(Boolean)
+        .join(' · ');
+      for (const item of items) {
+        const src = typeof item['path'] === 'string' ? item['path'] : '';
+        const dest = typeof item['dest'] === 'string' ? item['dest'] : '';
+        const newname = typeof item['newname'] === 'string' ? item['newname'] : '';
+        if (op === 'rename') detailLines.push(`${src} -> ${newname}`);
+        else detailLines.push(`${src} -> ${dest}${newname ? ` (${newname})` : ''}`);
+      }
+    }
+    return {
+      title: english
+        ? `${actor} requests to ${action} in Baidu Netdisk`
+        : `${actor}申请在百度网盘${action}`,
+      summary,
+      content: detailLines.join('\n').slice(0, 24000),
+    };
+  }
   const title = english
     ? `${actor} requests to ${trashing ? 'move content to trash in' : deleting ? 'remove content from' : creating ? 'create a page in' : commenting ? 'comment in' : 'modify'} your ${app}`
     : `${actor}申请${trashing ? `将你的 ${app} 内容移入回收站` : deleting ? `删除你的 ${app} 内容` : creating ? `在你的 ${app} 创建页面` : commenting ? `在你的 ${app} 发表评论` : `修改你的 ${app}`}`;

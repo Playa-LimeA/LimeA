@@ -11,6 +11,8 @@ export const testBindings = {
   TODOIST_CLIENT_SECRET: 'test-todoist-secret',
   DIDA365_CLIENT_ID: 'test-dida365-client',
   DIDA365_CLIENT_SECRET: 'test-dida365-secret',
+  BAIDU_NETDISK_CLIENT_ID: 'test-baidu-client',
+  BAIDU_NETDISK_CLIENT_SECRET: 'test-baidu-secret',
   DISPATCH_ENABLED: 'true',
   // Synthetic test keys. These values must never be used by a deployed service.
   RESULT_KEYRING: JSON.stringify({

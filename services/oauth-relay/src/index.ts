@@ -113,6 +113,8 @@ export default {
         if (config.REGISTRATION_ID === 'dida365')
           throw new RelayError('invalid_operation', 400, 'not_sent');
         const input = parse(tokenOperationSchema, body);
+        if (config.REGISTRATION_ID === 'baidu-netdisk' && input.operation === 'revoke')
+          throw new RelayError('invalid_operation', 400, 'not_sent');
         return await object(`t.${input.requestId}`).handle(
           { action: 'token', input },
           config.REGISTRATION_ID,

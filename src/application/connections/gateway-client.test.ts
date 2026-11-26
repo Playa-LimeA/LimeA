@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createGatewayClient } from './gateway-client.ts';
 
-test('Notion, Google, Todoist and Dida365 requests use the custom gateway origin without following redirects', async () => {
-  for (const registration of ['notion', 'google', 'todoist', 'dida365'] as const) {
+test('Notion, Google, Todoist, Dida365 and Baidu Netdisk requests use the custom gateway origin without following redirects', async () => {
+  for (const registration of ['notion', 'google', 'todoist', 'dida365', 'baidu-netdisk'] as const) {
     const path = `/v1/registrations/${registration}/authorizations`;
     const client = createGatewayClient(async (url, init) => {
       assert.equal(url, `https://oauth.playalimea.cn${path}`);

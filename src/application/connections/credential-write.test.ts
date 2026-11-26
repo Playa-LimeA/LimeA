@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { canonicalNotionWrite, createCredentialWriter } from './credential-write.ts';
 import { canonicalDida365Write } from './providers/dida365-operations.ts';
+import { canonicalBaiduNetdiskWrite } from './providers/baidu-netdisk-operations.ts';
 
 const id = '11111111-1111-4111-8111-111111111111';
 test('write policy allows only bounded Notion targets and hashes the approved request', () => {
@@ -125,4 +126,57 @@ test('writer accepts 200 OK empty body responses without marking the write unkno
   }, 'dida365');
   const result = await writer(operation, 'dida-token', new AbortController().signal);
   assert.deepEqual(result, { status: 200, headers: {}, body: '' });
+});
+
+test('Baidu Netdisk writer sends form body with query access_token, checks errno and redacts network errors', async () => {
+  const op = canonicalBaiduNetdiskWrite({
+    method: 'POST',
+    path: '/rest/2.0/xpan/file/create_dir',
+    body: { path: '/apps/LimeA/Docs' },
+  });
+  const okWriter = createCredentialWriter(async (url, init) => {
+    assert.equal(
+      url,
+      'https://pan.baidu.com/rest/2.0/xpan/file?method=create&access_token=baidu-secret-token',
+    );
+    const headers = new Headers(init?.headers);
+    assert.equal(headers.get('authorization'), null);
+    assert.equal(headers.get('user-agent'), 'pan.baidu.com');
+    assert.equal(headers.get('content-type'), 'application/x-www-form-urlencoded');
+    const form = new URLSearchParams(String(init?.body));
+    assert.equal(form.get('path'), '/apps/LimeA/Docs');
+    assert.equal(form.get('isdir'), '1');
+    return Response.json({ errno: 0, fs_id: 123456 });
+  }, 'baidu-netdisk');
+  const reply = await okWriter(op, 'baidu-secret-token', new AbortController().signal);
+  assert.equal(reply.status, 200);
+
+  const authFailWriter = createCredentialWriter(
+    async () => Response.json({ errno: 110, errmsg: 'invalid token' }),
+    'baidu-netdisk',
+  );
+  await assert.rejects(authFailWriter(op, 'baidu-secret-token', new AbortController().signal), {
+    code: 'connection-reauthorization-required',
+  });
+
+  const partialWriter = createCredentialWriter(
+    async () => Response.json({ errno: 12, info: [] }),
+    'baidu-netdisk',
+  );
+  await assert.rejects(partialWriter(op, 'baidu-secret-token', new AbortController().signal), {
+    code: 'connection-write-unknown',
+  });
+
+  const leakyWriter = createCredentialWriter(async (url) => {
+    throw new TypeError(`fetch failed for ${String(url)}`);
+  }, 'baidu-netdisk');
+  await assert.rejects(
+    leakyWriter(op, 'baidu-secret-token', new AbortController().signal),
+    (error: unknown) => {
+      assert.equal((error as { code?: string }).code, 'connection-write-unknown');
+      assert.doesNotMatch(String(error), /baidu-secret-token/);
+      assert.equal((error as { cause?: unknown }).cause, undefined);
+      return true;
+    },
+  );
 });

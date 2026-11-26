@@ -70,7 +70,8 @@ export function createCredentialLifecycle(options: {
 }) {
   const { gateway } = options;
   const github = options.registration === 'github';
-  const noRemoteRevoke = github || options.registration === 'dida365';
+  const noRemoteRevoke =
+    github || options.registration === 'dida365' || options.registration === 'baidu-netdisk';
   const revokeCredential = (token: ConnectionToken) =>
     options.registration === 'google'
       ? (token.refreshToken ?? token.accessToken)
@@ -387,7 +388,7 @@ export function createCredentialLifecycle(options: {
           generation: c.generation + 1,
           status: 'disconnected',
           credentials: null,
-          remoteRevocation: rotating || extra.length ? 'pending' : 'unknown',
+          remoteRevocation: (!noRemoteRevoke && rotating) || extra.length ? 'pending' : 'unknown',
           error: null,
           updatedAt: options.now(),
         },

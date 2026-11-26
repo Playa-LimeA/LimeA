@@ -109,3 +109,35 @@ test('Dida365 writes surface task title, priority label and target id in the app
   assert.match(card.summary, /提交报销单 · 高优先级 · 2026-12-01T18:00:00\+0800/);
   assert.match(card.content, /附上发票截图/);
 });
+
+test('Baidu Netdisk writes surface operation, target paths and conflict policy in the approval card', () => {
+  const moveCard = connectionApprovalPresentation(
+    {
+      path: 'POST /rest/2.0/xpan/file/move',
+      inputJson: JSON.stringify({
+        items: [{ path: '/apps/LimeA/report.pdf', dest: '/apps/LimeA/2026', newname: 'Q4.pdf' }],
+        ondup: 'newcopy',
+      }),
+      actorName: '西西',
+    } as ToolApproval,
+    false,
+    '百度网盘',
+    '移动文件',
+  );
+  assert.equal(moveCard.title, '西西申请在百度网盘移动文件');
+  assert.match(moveCard.summary, /移动文件（1 项） · \/apps\/LimeA\/report\.pdf · ondup=newcopy/);
+  assert.match(moveCard.content, /\/apps\/LimeA\/report\.pdf -> \/apps\/LimeA\/2026 \(Q4\.pdf\)/);
+
+  const deleteCard = connectionApprovalPresentation(
+    {
+      path: 'POST /rest/2.0/xpan/file/delete',
+      inputJson: JSON.stringify({ paths: ['/apps/LimeA/old.txt'] }),
+      actorName: 'Xixi',
+    } as ToolApproval,
+    true,
+    'Baidu Netdisk',
+    'Delete files',
+  );
+  assert.equal(deleteCard.title, 'Xixi requests to delete files in Baidu Netdisk');
+  assert.match(deleteCard.summary, /Delete 1 item\(s\) · \/apps\/LimeA\/old\.txt/);
+});

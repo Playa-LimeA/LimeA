@@ -71,6 +71,7 @@ export function createConnectionService(options: {
   const github = registration === 'github';
   const todoist = registration === 'todoist';
   const dida365 = registration === 'dida365';
+  const baiduNetdisk = registration === 'baidu-netdisk';
   const permissionSet = github
     ? 'github-repository'
     : google
@@ -79,7 +80,9 @@ export function createConnectionService(options: {
         ? 'todoist-read-write'
         : dida365
           ? 'dida365-read-write'
-          : 'notion-read';
+          : baiduNetdisk
+            ? 'baidu-netdisk-read-write'
+            : 'notion-read';
   const gateway = createGatewayTransactions(options.gateway, registration);
   const parseToken = (raw: unknown) => {
     const token = connectionTokenSchema.parse(raw);
@@ -336,7 +339,7 @@ export function createConnectionService(options: {
     await credentials.planRefresh();
     await drive();
     if (
-      (google || github || todoist) &&
+      (google || github || todoist || baiduNetdisk) &&
       state.operations.some((op) => op.kind === 'refresh' && op.status === 'committed')
     )
       await drive();

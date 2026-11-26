@@ -155,9 +155,10 @@ test('a grant captured for one connection cannot authorize a replacement', async
   assert.equal(f.service.view().plugin.allowed, false);
   await f.service.dispose();
 });
-function fixture(registration: 'google' | 'notion' | 'github' = 'notion') {
+function fixture(registration: 'google' | 'notion' | 'github' | 'baidu-netdisk' = 'notion') {
   const github = registration === 'github';
   const google = registration === 'google';
+  const baiduNetdisk = registration === 'baidu-netdisk';
   const deliveredToken = github
     ? {
         ...token,
@@ -172,7 +173,15 @@ function fixture(registration: 'google' | 'notion' | 'github' = 'notion') {
           requestedPermissionSet: 'gmail-modify',
           identity: { emailAddress: 'person@example.org' },
         }
-      : token;
+      : baiduNetdisk
+        ? {
+            ...token,
+            requestedPermissionSet: 'baidu-netdisk-read-write',
+            expiresAt: Date.now() + 2592000 * 1000,
+            expiryKnowledge: 'known',
+            identity: { userId: '987654', workspaceId: '987654', workspaceName: '测试网盘' },
+          }
+        : token;
   let state: ConnectionState = structuredClone(DEFAULT_CONNECTION_STATE);
   const bindings = new Map<string, ConnectionRunBinding>();
   const audit: { status: string }[] = [];
@@ -232,9 +241,10 @@ function fixture(registration: 'google' | 'notion' | 'github' = 'notion') {
     installationId: randomUUID(),
     digest: 'a'.repeat(64),
     active: true,
-    name: github ? 'GitHub' : google ? 'Gmail' : 'Notion',
+    name: github ? 'GitHub' : google ? 'Gmail' : baiduNetdisk ? '百度网盘' : 'Notion',
     ...(github ? { permissionSet: 'github-repository' } : {}),
     ...(google ? { permissionSet: 'gmail-modify' } : {}),
+    ...(baiduNetdisk ? { permissionSet: 'baidu-netdisk-read-write' } : {}),
   };
   let ready = false,
     loseAck = false,
@@ -351,7 +361,9 @@ function fixture(registration: 'google' | 'notion' | 'github' = 'notion') {
               ...reply,
               authorizationUrl: google
                 ? `https://accounts.google.com/o/oauth2/v2/auth?response_type=code&client_id=fixture&state=fixture&scope=https://www.googleapis.com/auth/gmail.modify&code_challenge_method=S256&code_challenge=${'a'.repeat(43)}&redirect_uri=${encodeURIComponent(NOTION_GATEWAY + '/v1/registrations/google/callback')}`
-                : `https://api.notion.com/v1/oauth/authorize?response_type=code&client_id=fixture&state=fixture&redirect_uri=${encodeURIComponent(NOTION_GATEWAY + '/v1/registrations/notion/callback')}`,
+                : baiduNetdisk
+                  ? `https://openapi.baidu.com/oauth/2.0/authorize?response_type=code&client_id=fixture&state=fixture&scope=${encodeURIComponent('basic,netdisk')}&display=page&redirect_uri=${encodeURIComponent(NOTION_GATEWAY + '/v1/registrations/baidu-netdisk/callback')}`
+                  : `https://api.notion.com/v1/oauth/authorize?response_type=code&client_id=fixture&state=fixture&redirect_uri=${encodeURIComponent(NOTION_GATEWAY + '/v1/registrations/notion/callback')}`,
             };
           if (id.startsWith('t.') && !remote.has(id))
             throw new ConnectionError('connection-record-unavailable');
@@ -1107,6 +1119,47 @@ test('Google consent, refresh and tool access remain bound to the Gmail registra
         url: 'https://gmail.googleapis.com/gmail/v1/users/me/labels',
       }),
       { code: 'connection-access-denied' },
+    );
+  } finally {
+    await f.service.dispose();
+  }
+});
+
+test('Baidu Netdisk connects, refreshes with consistent identity and settles disconnect during rotating refresh to unknown without remote revoke', async () => {
+  const f = fixture('baidu-netdisk');
+  try {
+    await f.service.initialize();
+    await f.connect();
+    assert.equal(f.service.view().connection?.workspaceName, '测试网盘');
+    assert.ok(
+      f.opened.some((url) => url.startsWith('https://openapi.baidu.com/oauth/2.0/authorize')),
+    );
+    await f.service.request({ action: 'refresh' });
+    assert.equal(f.service.view().connection?.status, 'connected');
+    assert.equal(f.service.view().connection?.workspaceName, '测试网盘');
+
+    const gate = Promise.withResolvers<void>();
+    f.setRefreshGate(gate.promise);
+    const beforeRefreshOps = f.requests.filter((r) => r.path.endsWith('/token-operations')).length;
+    const refreshing = f.service.request({ action: 'refresh' });
+    while (
+      f.requests.filter((r) => r.path.endsWith('/token-operations')).length <= beforeRefreshOps
+    )
+      await new Promise((resolve) => setImmediate(resolve));
+    const disconnecting = f.service.request({ action: 'disconnect' });
+    while (f.state().current?.status !== 'disconnected')
+      await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(f.state().current?.remoteRevocation, 'unknown');
+    gate.resolve();
+    await Promise.all([refreshing, disconnecting]);
+    await f.service.request({ action: 'resume' });
+    assert.equal(f.service.view().connection?.status, 'disconnected');
+    assert.equal(f.service.view().connection?.remoteRevocation, 'unknown');
+    assert.equal(
+      f.requests.some(
+        (req) => req.path.endsWith('/token-operations') && req.body['operation'] === 'revoke',
+      ),
+      false,
     );
   } finally {
     await f.service.dispose();

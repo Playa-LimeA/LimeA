@@ -170,6 +170,10 @@ const connectionPluginManifestSchema = toolPluginManifestBase
             provider: z.literal('dida365'),
             permissionSet: z.literal('dida365-read-write'),
           }),
+          z.strictObject({
+            provider: z.literal('baidu-netdisk'),
+            permissionSet: z.literal('baidu-netdisk-read-write'),
+          }),
         ]),
       )
       .max(1)

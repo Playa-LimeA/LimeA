@@ -317,9 +317,11 @@ export function PluginDetailPage({
                           ? 'pluginDetail.todoistScope'
                           : plugin.connectionAccess.permissionLabel === 'dida365-read-write'
                             ? 'pluginDetail.dida365Scope'
-                            : plugin.connectionAccess.permissionLabel === 'notion-read-write'
-                              ? 'pluginDetail.writeScope'
-                              : 'pluginDetail.readScope',
+                            : plugin.connectionAccess.permissionLabel === 'baidu-netdisk-read-write'
+                              ? 'pluginDetail.baiduNetdiskScope'
+                              : plugin.connectionAccess.permissionLabel === 'notion-read-write'
+                                ? 'pluginDetail.writeScope'
+                                : 'pluginDetail.readScope',
                   )}
                 </p>
                 <div className="plugin-detail-permission-action">

@@ -893,3 +893,176 @@ describe('Dida365 client', () => {
     });
   });
 });
+
+describe('Baidu Netdisk client', () => {
+  it('exchanges authorization codes, verifies uinfo on auth and refresh, rejects revoke with 400 and leaves cancel cleanup unconfirmed', async () => {
+    const reg = '/v1/registrations/baidu-netdisk';
+    const delivery = randomSecret();
+    const input = {
+      protocolVersion: 1,
+      requestId: crypto.randomUUID(),
+      createdAt: Date.now(),
+      deliveryChallenge: await digest(delivery),
+      permissionSet: 'baidu-netdisk-read-write',
+    };
+    expect(
+      (await post(reg + '/authorizations', { ...input, permissionSet: 'notion-read' })).status,
+    ).toBe(400);
+    const reply = await (
+      await post(reg + '/authorizations', input)
+    ).json<{ id: string; authorizationUrl: string; registrationId: string }>();
+    expect(reply.registrationId).toBe('baidu-netdisk');
+    const url = new URL(reply.authorizationUrl);
+    const state = url.searchParams.get('state')!;
+    expect(url.origin).toBe('https://openapi.baidu.com');
+    expect(url.pathname).toBe('/oauth/2.0/authorize');
+    expect(url.searchParams.get('client_id')).toBe('test-baidu-client');
+    expect(url.searchParams.get('response_type')).toBe('code');
+    expect(url.searchParams.get('scope')).toBe('basic,netdisk');
+    expect(url.searchParams.get('display')).toBe('page');
+    expect(url.searchParams.get('redirect_uri')).toBe(base + reg + '/callback');
+
+    expectedRequests += 2;
+    network.use(
+      http.post(
+        'https://openapi.baidu.com/oauth/2.0/token',
+        async ({ request }) => {
+          actualRequests++;
+          const form = new URLSearchParams(await request.text());
+          expect(form.get('grant_type')).toBe('authorization_code');
+          expect(form.get('code')).toBe('baidu-code');
+          expect(form.get('client_id')).toBe('test-baidu-client');
+          expect(form.get('client_secret')).toBe('test-baidu-secret');
+          expect(form.get('redirect_uri')).toBe(base + reg + '/callback');
+          return HttpResponse.json({
+            access_token: 'baidu-access-1',
+            refresh_token: 'baidu-refresh-1',
+            expires_in: 2592000,
+            scope: 'basic netdisk',
+          });
+        },
+        { once: true },
+      ),
+      http.get(
+        'https://pan.baidu.com/rest/2.0/xpan/nas',
+        ({ request }) => {
+          actualRequests++;
+          const reqUrl = new URL(request.url);
+          expect(reqUrl.searchParams.get('method')).toBe('uinfo');
+          expect(reqUrl.searchParams.get('access_token')).toBe('baidu-access-1');
+          expect(request.headers.get('User-Agent')).toBe('pan.baidu.com');
+          return HttpResponse.json({
+            errno: 0,
+            uk: 123456789,
+            baidu_name: 'baidu_user',
+            netdisk_name: '我的网盘',
+          });
+        },
+        { once: true },
+      ),
+    );
+    const cb = await exports.default.fetch(
+      `${base}${reg}/callback?${new URLSearchParams({ state, code: 'baidu-code' })}`,
+      { headers: headers() },
+    );
+    expect(cb.status).toBe(200);
+    const path = `${reg}/authorizations/${reply.id}/result`;
+    const authResult = await (await post(path, { deliveryVerifier: delivery })).json();
+    expect(authResult).toMatchObject({
+      registrationId: 'baidu-netdisk',
+      status: 'ready',
+      result: {
+        requestedPermissionSet: 'baidu-netdisk-read-write',
+        accessToken: 'baidu-access-1',
+        refreshToken: 'baidu-refresh-1',
+        expiryKnowledge: 'known',
+        tokenType: 'bearer',
+        identity: { userId: '123456789', workspaceId: '123456789', workspaceName: '我的网盘' },
+      },
+    });
+
+    const cancelled = await (
+      await post(`${reg}/authorizations/${reply.id}/cancel`, { deliveryVerifier: delivery })
+    ).json<{ status: string; cleanup: string }>();
+    expect(cancelled).toMatchObject({ status: 'cancelled', cleanup: 'unconfirmed' });
+
+    expectedRequests += 2;
+    network.use(
+      http.post(
+        'https://openapi.baidu.com/oauth/2.0/token',
+        async ({ request }) => {
+          actualRequests++;
+          const form = new URLSearchParams(await request.text());
+          expect(form.get('grant_type')).toBe('refresh_token');
+          expect(form.get('refresh_token')).toBe('baidu-refresh-1');
+          expect(form.get('client_id')).toBe('test-baidu-client');
+          expect(form.get('client_secret')).toBe('test-baidu-secret');
+          expect(form.get('redirect_uri')).toBeNull();
+          return HttpResponse.json({
+            access_token: 'baidu-access-2',
+            expires_in: 2592000,
+            scope: 'basic,netdisk',
+          });
+        },
+        { once: true },
+      ),
+      http.get(
+        'https://pan.baidu.com/rest/2.0/xpan/nas',
+        ({ request }) => {
+          actualRequests++;
+          const reqUrl = new URL(request.url);
+          expect(reqUrl.searchParams.get('method')).toBe('uinfo');
+          expect(reqUrl.searchParams.get('access_token')).toBe('baidu-access-2');
+          return HttpResponse.json({
+            errno: 0,
+            uk: 123456789,
+            baidu_name: 'baidu_user',
+            netdisk_name: '我的网盘',
+          });
+        },
+        { once: true },
+      ),
+    );
+    const refreshDelivery = randomSecret();
+    const refreshed = await (
+      await post(`${reg}/token-operations`, {
+        protocolVersion: 1,
+        requestId: crypto.randomUUID(),
+        createdAt: Date.now(),
+        deliveryChallenge: await digest(refreshDelivery),
+        operation: 'refresh',
+        token: 'baidu-refresh-1',
+      })
+    ).json<{ id: string }>();
+    expect(
+      await (
+        await post(`${reg}/token-operations/${refreshed.id}/result`, {
+          deliveryVerifier: refreshDelivery,
+        })
+      ).json(),
+    ).toMatchObject({
+      registrationId: 'baidu-netdisk',
+      status: 'ready',
+      result: {
+        accessToken: 'baidu-access-2',
+        refreshToken: 'baidu-refresh-1',
+        identity: { userId: '123456789', workspaceId: '123456789', workspaceName: '我的网盘' },
+      },
+    });
+
+    const revokeDelivery = randomSecret();
+    const revokeResponse = await post(`${reg}/token-operations`, {
+      protocolVersion: 1,
+      requestId: crypto.randomUUID(),
+      createdAt: Date.now(),
+      deliveryChallenge: await digest(revokeDelivery),
+      operation: 'revoke',
+      token: 'baidu-access-2',
+    });
+    expect(revokeResponse.status).toBe(400);
+    expect(await revokeResponse.json()).toMatchObject({
+      error: 'invalid_operation',
+      certainty: 'not_sent',
+    });
+  });
+});

@@ -170,7 +170,8 @@ export function createConnectionAuthorization(options: {
       const token = options.parseToken(reply.result);
       if (
         !reply.resultVersion ||
-        (options.registration === 'google' && !token.identity.emailAddress)
+        (options.registration === 'google' && !token.identity.emailAddress) ||
+        (options.registration === 'baidu-netdisk' && !token.identity.userId)
       )
         throw new ConnectionError('connection-gateway-invalid');
       await options.commit(f, token, reply.resultVersion);

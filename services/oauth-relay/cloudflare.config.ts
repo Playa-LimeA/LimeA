@@ -28,6 +28,8 @@ export default defineConfig(({ mode }) => ({
       TODOIST_CLIENT_SECRET: mode !== 'bootstrap' && bindings.secret(),
       DIDA365_CLIENT_ID: mode !== 'bootstrap' && bindings.secret(),
       DIDA365_CLIENT_SECRET: mode !== 'bootstrap' && bindings.secret(),
+      BAIDU_NETDISK_CLIENT_ID: mode !== 'bootstrap' && bindings.secret(),
+      BAIDU_NETDISK_CLIENT_SECRET: mode !== 'bootstrap' && bindings.secret(),
       RESULT_KEYRING: mode !== 'bootstrap' && bindings.secret(),
       FINGERPRINT_KEY: mode !== 'bootstrap' && bindings.secret(),
       DISPATCH_ENABLED: mode !== 'bootstrap' && bindings.secret(),

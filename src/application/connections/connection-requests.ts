@@ -7,6 +7,7 @@ import {
   NOTION_PLUGIN_ID,
   TODOIST_PLUGIN_ID,
   DIDA365_PLUGIN_ID,
+  BAIDU_NETDISK_PLUGIN_ID,
   connectionActionSchema,
   connectionRequestSchema,
   connectionViewSchema,
@@ -28,7 +29,8 @@ export interface ConnectorPlugin {
     | 'gmail-modify'
     | 'github-repository'
     | 'todoist-read-write'
-    | 'dida365-read-write';
+    | 'dida365-read-write'
+    | 'baidu-netdisk-read-write';
 }
 
 export function createConnectionRequests(options: {
@@ -59,6 +61,7 @@ export function createConnectionRequests(options: {
   const google = registration === 'google';
   const todoist = registration === 'todoist';
   const dida365 = registration === 'dida365';
+  const baiduNetdisk = registration === 'baidu-netdisk';
   const pluginId = github
     ? GITHUB_PLUGIN_ID
     : google
@@ -67,7 +70,9 @@ export function createConnectionRequests(options: {
         ? TODOIST_PLUGIN_ID
         : dida365
           ? DIDA365_PLUGIN_ID
-          : NOTION_PLUGIN_ID;
+          : baiduNetdisk
+            ? BAIDU_NETDISK_PLUGIN_ID
+            : NOTION_PLUGIN_ID;
   const providerName = github
     ? 'GitHub'
     : google
@@ -76,7 +81,9 @@ export function createConnectionRequests(options: {
         ? 'Todoist'
         : dida365
           ? '滴答清单'
-          : 'Notion';
+          : baiduNetdisk
+            ? '百度网盘'
+            : 'Notion';
   const defaultPluginName = registration === 'notion' ? 'Notion 只读' : providerName;
 
   function view() {

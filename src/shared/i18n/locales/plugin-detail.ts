@@ -15,6 +15,8 @@ export const zhPluginDetail = {
     '读取和筛选任务、项目、分区、标签与评论，创建、修改、完成、重开或删除任务及新建项目与评论。操作确认跟随当前会话的权限设置。',
   dida365Scope:
     '读取滴答清单中的清单与任务（含收集箱），创建、修改、完成或删除任务以及管理清单。操作确认跟随当前会话的权限设置。',
+  baiduNetdiskScope:
+    '浏览和搜索百度网盘授权目录（个人应用默认位于 /apps/<应用名>/）、查看容量配额与文件元数据，并新建文件夹、重命名、移动、复制或删除文件。操作确认跟随当前会话的权限设置。',
   readScope: '读取你在 Notion 中共享的页面：搜索页面标题、读取页面属性和内容块。不会写入内容。',
   writeScope:
     '读取你授权的 Notion 工作区成员及共享的页面、数据库、视图和评论，并可修改共享内容；操作权限跟随当前会话设置。实际范围取决于 Notion 集成授权。',
@@ -59,6 +61,8 @@ export const enPluginDetail: Record<keyof typeof zhPluginDetail, string> = {
     'Read and filter tasks, projects, sections, labels and comments, and create, update, complete, reopen or delete tasks as well as add projects and comments. Approvals follow the conversation permission mode.',
   dida365Scope:
     'Read Dida365 lists and tasks (including Inbox), and create, update, complete or delete tasks as well as manage lists. Approvals follow the conversation permission mode.',
+  baiduNetdiskScope:
+    'Browse and search your authorized Baidu Netdisk directory (personal apps default to /apps/<app>/), view quota and file metadata, and create folders, rename, move, copy or delete files. Approvals follow the conversation permission mode.',
   readScope:
     'Read pages shared in Notion: search page titles, read properties and content blocks. Does not write content.',
   writeScope:

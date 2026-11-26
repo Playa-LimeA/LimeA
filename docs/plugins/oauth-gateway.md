@@ -149,13 +149,13 @@ const createdAt = Date.now();
 
 文中尖括号内容都是占位符。时间使用实际生成请求时的毫秒时间戳，标识与秘密每次新操作重新生成，示例值不能直接作为真实请求使用。
 
-| 字段                | 约束                                                                                                                        |
-| ------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `protocolVersion`   | 必须为 `1`                                                                                                                  |
-| `requestId`         | 合法随机 UUID；作为本次创建请求的稳定标识                                                                                   |
-| `createdAt`         | 正整数毫秒时间戳；首次创建接纳过去 10 分钟内、最多超前 1 分钟的请求，同时受恢复时间门槛约束                                 |
-| `deliveryChallenge` | 43 字符无填充 Base64URL 摘要                                                                                                |
-| `permissionSet`     | Notion 使用 `notion-read`，Google 使用 `gmail-modify`，Todoist 使用 `todoist-read-write`，滴答清单使用 `dida365-read-write` |
+| 字段                | 约束                                                                                                                                                                 |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `protocolVersion`   | 必须为 `1`                                                                                                                                                           |
+| `requestId`         | 合法随机 UUID；作为本次创建请求的稳定标识                                                                                                                            |
+| `createdAt`         | 正整数毫秒时间戳；首次创建接纳过去 10 分钟内、最多超前 1 分钟的请求，同时受恢复时间门槛约束                                                                          |
+| `deliveryChallenge` | 43 字符无填充 Base64URL 摘要                                                                                                                                         |
+| `permissionSet`     | Notion 使用 `notion-read`，Google 使用 `gmail-modify`，Todoist 使用 `todoist-read-write`，滴答清单使用 `dida365-read-write`，百度网盘使用 `baidu-netdisk-read-write` |
 
 成功创建返回事务摘要，并仅在事务仍为 `pending` 时附带 `authorizationUrl（浏览器授权地址）`：
 
@@ -451,6 +451,12 @@ https://oauth.playalimea.cn/v1/registrations/dida365/callback
 桌面端以 `dida365-read-write` 请求 `/v1/registrations/dida365/authorizations`，事务结果、确认与取消均位于 `/v1/registrations/dida365/` 前缀下。授权请求 `tasks:read tasks:write` 范围，经 Basic 认证向 `https://dida365.com/oauth/token` 兑换访问令牌。滴答清单 Open API 不提供刷新令牌与远程撤销端点，网关对 `dida365` 的 `/token-operations` 直接返回 `400 invalid_operation`；断开连接时宿主清除本地加密凭据并撤销插件许可，用户可按需到滴答清单「设置 → 关联应用」手动移除授权。
 
 `connectors.dida365` 在清单中声明 `{"provider":"dida365","permissionSet":"dida365-read-write"}`，与 `0103_dida365_connections` 迁移配合隔离状态、运行绑定及待核对写入。插件通过宿主受限代理访问 `https://api.dida365.com/open/v1/` 读写清单与任务（含收集箱 `inbox`）。
+
+### 百度网盘（Baidu Netdisk）注册与插件边界
+
+桌面端以 `baidu-netdisk-read-write` 请求 `/v1/registrations/baidu-netdisk/authorizations`，事务结果、确认、取消与刷新均位于 `/v1/registrations/baidu-netdisk/` 前缀下。授权请求 `basic,netdisk` 范围，经 `https://openapi.baidu.com/oauth/2.0/token` 兑换与刷新访问令牌，并在授权及刷新阶段均通过 `/rest/2.0/xpan/nas?method=uinfo` 校验账号身份（`uk`）。因百度网盘开放平台无稳定标准远端撤销端点，网关对 `baidu-netdisk` 的 `revoke` 直接返回 `400 invalid_operation`；断开连接时宿主清除本地凭据并撤销插件许可，用户可按需到百度账号授权管理页面手动移除授权。
+
+`connectors.baidu-netdisk` 在清单中声明 `{"provider":"baidu-netdisk","permissionSet":"baidu-netdisk-read-write"}`，与 `0104_baidu_netdisk_connections` 迁移配合隔离状态、运行绑定及待核对写入。插件通过宿主受限代理访问 `https://pan.baidu.com`（由宿主在出站请求中注入 `access_token` 查询参数并统一校验 `errno` 业务码，不暴露 `dlink` 下载直链），支持目录浏览、搜索、容量配额与元数据读取以及新建文件夹、重命名、移动、复制与删除。
 
 ## 宿主凭据与恢复
 

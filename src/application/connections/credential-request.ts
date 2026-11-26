@@ -2,6 +2,10 @@ import { checkGithubRead } from './providers/github-operations.ts';
 import { checkGmailRead } from './providers/gmail-operations.ts';
 import { checkTodoistRead } from './providers/todoist-operations.ts';
 import { checkDida365Read } from './providers/dida365-operations.ts';
+import {
+  assertBaiduNetdiskErrno,
+  checkBaiduNetdiskRead,
+} from './providers/baidu-netdisk-operations.ts';
 import { z } from 'zod';
 import type { ConnectionHttpRequest, ConnectionHttpResponse } from '@limea/plugin-api';
 import { ConnectionError, type NotionRead } from '../../shared/contracts/connections.ts';
@@ -177,18 +181,29 @@ export function createCredentialRequester(fetcher: typeof fetch = fetch) {
     else if (input.provider === 'google') checkGmailRead(input);
     else if (input.provider === 'todoist') checkTodoistRead(input);
     else if (input.provider === 'dida365') checkDida365Read(input);
+    else if (input.provider === 'baidu-netdisk') checkBaiduNetdiskRead(input);
     else checkCredentialRequest(input);
     signal.throwIfAborted();
+    const baiduNetdisk = input.provider === 'baidu-netdisk';
     const headers = new Headers(input.headers);
-    headers.set('Authorization', `Bearer ${accessToken}`);
-    if (input.provider === 'notion') headers.set('Notion-Version', '2026-03-11');
-    headers.set('Content-Type', 'application/json');
-    if (input.provider === 'github') {
-      headers.set('Accept', 'application/vnd.github+json');
-      headers.set('X-GitHub-Api-Version', '2026-03-10');
+    let targetUrl = input.url;
+    if (baiduNetdisk) {
+      const cloned = new URL(input.url);
+      cloned.searchParams.set('access_token', accessToken);
+      targetUrl = cloned.href;
+      headers.set('Accept', 'application/json');
+      headers.set('User-Agent', 'pan.baidu.com');
+    } else {
+      headers.set('Authorization', `Bearer ${accessToken}`);
+      if (input.provider === 'notion') headers.set('Notion-Version', '2026-03-11');
+      headers.set('Content-Type', 'application/json');
+      if (input.provider === 'github') {
+        headers.set('Accept', 'application/vnd.github+json');
+        headers.set('X-GitHub-Api-Version', '2026-03-10');
+      }
     }
     try {
-      const response = await fetcher(input.url, {
+      const response = await fetcher(targetUrl, {
         method: input.method,
         headers,
         ...(input.body === undefined ? {} : { body: input.body }),
@@ -225,6 +240,8 @@ export function createCredentialRequester(fetcher: typeof fetch = fetch) {
         await reader.cancel().catch(() => {});
       }
       signal.throwIfAborted();
+      const bodyText = Buffer.concat(chunks).toString('utf8');
+      if (baiduNetdisk) assertBaiduNetdiskErrno(bodyText, 'read');
       return {
         status: response.status,
         headers: {
@@ -233,7 +250,7 @@ export function createCredentialRequester(fetcher: typeof fetch = fetch) {
             ? { link: response.headers.get('link')! }
             : {}),
         },
-        body: Buffer.concat(chunks).toString('utf8'),
+        body: bodyText,
       };
     } catch (error) {
       signal.throwIfAborted();

@@ -24,6 +24,7 @@ export const connectionTokenSchema = z
       'github-repository',
       'todoist-read-write',
       'dida365-read-write',
+      'baidu-netdisk-read-write',
     ]),
     capabilitiesVerified: z.literal(false),
   })
@@ -101,6 +102,7 @@ const grant = z
         'github-repository',
         'todoist-read-write',
         'dida365-read-write',
+        'baidu-netdisk-read-write',
       ])
       .optional(),
   })
@@ -122,6 +124,7 @@ export const connectionRunBindingSchema = z
         'github-repository',
         'todoist-read-write',
         'dida365-read-write',
+        'baidu-netdisk-read-write',
       ])
       .optional(),
   })

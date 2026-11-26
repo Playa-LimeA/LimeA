@@ -22,7 +22,9 @@ const stateTable = (registration?: Registration) =>
         ? 'todoist_connection_state'
         : registration === 'dida365'
           ? 'dida365_connection_state'
-          : 'connection_state';
+          : registration === 'baidu-netdisk'
+            ? 'baidu_netdisk_connection_state'
+            : 'connection_state';
 const bindingTable = (registration?: Registration) =>
   registration === 'github'
     ? 'github_connection_run_bindings'
@@ -32,7 +34,9 @@ const bindingTable = (registration?: Registration) =>
         ? 'todoist_connection_run_bindings'
         : registration === 'dida365'
           ? 'dida365_connection_run_bindings'
-          : 'connection_run_bindings';
+          : registration === 'baidu-netdisk'
+            ? 'baidu_netdisk_connection_run_bindings'
+            : 'connection_run_bindings';
 export function createConnectionRepositories(db: DatabaseSync): {
   [K in keyof ConnectionStore]: (
     ...args: Parameters<ConnectionStore[K]>

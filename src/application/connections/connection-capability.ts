@@ -26,6 +26,11 @@ import {
   checkDida365Read,
   dida365Origin,
 } from './providers/dida365-operations.ts';
+import {
+  baiduNetdiskOrigin,
+  canonicalBaiduNetdiskWrite,
+  checkBaiduNetdiskRead,
+} from './providers/baidu-netdisk-operations.ts';
 import { checkCredentialRequest } from './credential-request.ts';
 import { canonicalNotionWrite } from './providers/notion-write.ts';
 
@@ -41,7 +46,8 @@ export type ConnectionWriter = (
     | ReturnType<typeof canonicalNotionWrite>
     | ReturnType<typeof canonicalGithubWrite>
     | ReturnType<typeof canonicalTodoistWrite>
-    | ReturnType<typeof canonicalDida365Write>,
+    | ReturnType<typeof canonicalDida365Write>
+    | ReturnType<typeof canonicalBaiduNetdiskWrite>,
   token: string,
   signal: AbortSignal,
 ) => Promise<ConnectionHttpResponse>;
@@ -77,6 +83,7 @@ export function createConnectionCapability(options: {
   const github = registration === 'github';
   const todoist = registration === 'todoist';
   const dida365 = registration === 'dida365';
+  const baiduNetdisk = registration === 'baidu-netdisk';
   let calls = 0;
   async function write(input: ConnectionHttpRequest, url: URL): Promise<ConnectionHttpResponse> {
     if (
@@ -90,7 +97,9 @@ export function createConnectionCapability(options: {
               ? 'todoist-read-write'
               : dida365
                 ? 'dida365-read-write'
-                : 'notion-read-write') ||
+                : baiduNetdisk
+                  ? 'baidu-netdisk-read-write'
+                  : 'notion-read-write') ||
       url.origin !==
         (github
           ? githubOrigin
@@ -100,7 +109,9 @@ export function createConnectionCapability(options: {
               ? todoistOrigin
               : dida365
                 ? dida365Origin
-                : 'https://api.notion.com') ||
+                : baiduNetdisk
+                  ? baiduNetdiskOrigin
+                  : 'https://api.notion.com') ||
       url.username ||
       url.password ||
       url.hash ||
@@ -108,7 +119,7 @@ export function createConnectionCapability(options: {
       Object.keys(input.headers ?? {}).some(
         (key) =>
           !(
-            google || github || todoist || dida365
+            google || github || todoist || dida365 || baiduNetdisk
               ? ['content-type']
               : ['content-type', 'notion-version']
           ).includes(key.toLowerCase()),
@@ -130,7 +141,9 @@ export function createConnectionCapability(options: {
             ? canonicalTodoistWrite
             : dida365
               ? canonicalDida365Write
-              : canonicalNotionWrite
+              : baiduNetdisk
+                ? canonicalBaiduNetdiskWrite
+                : canonicalNotionWrite
     )({
       method: input.method,
       path: url.pathname,
@@ -139,7 +152,7 @@ export function createConnectionCapability(options: {
     if (++calls > 16) throw new ConnectionError('connection-read-budget');
     let c = await options.assertScope();
     if (
-      (google || github || todoist) &&
+      (google || github || todoist || baiduNetdisk) &&
       c.expiryKnowledge === 'known' &&
       c.expiresAt !== null &&
       c.expiresAt <= options.now() + 60_000
@@ -225,7 +238,9 @@ export function createConnectionCapability(options: {
           (dispatched &&
             [
               'connection-invalid-write',
-              ...(google || github || todoist || dida365 ? ['connection-write-rejected'] : []),
+              ...(google || github || todoist || dida365 || baiduNetdisk
+                ? ['connection-write-rejected']
+                : []),
               'connection-reauthorization-required',
               'connection-capability-denied',
               'connection-object-unavailable',
@@ -258,7 +273,9 @@ export function createConnectionCapability(options: {
           ? checkTodoistRead(input)
           : dida365
             ? checkDida365Read(input)
-            : checkCredentialRequest(input);
+            : baiduNetdisk
+              ? checkBaiduNetdiskRead(input)
+              : checkCredentialRequest(input);
     if (++calls > 16) throw new ConnectionError('connection-read-budget');
     const accessSignal = options.accessSignal();
     let c = await options.assertScope();

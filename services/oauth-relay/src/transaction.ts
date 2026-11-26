@@ -6,6 +6,7 @@ import { googleAuthorizationUrl, performGoogle } from './google.ts';
 import { authorizationUrl, performNotion } from './notion.ts';
 import { todoistAuthorizationUrl, performTodoist } from './todoist.ts';
 import { dida365AuthorizationUrl, performDida365 } from './dida365.ts';
+import { baiduNetdiskAuthorizationUrl, performBaiduNetdisk } from './baidu-netdisk.ts';
 import {
   AUTH_TTL,
   RESULT_TTL,
@@ -106,7 +107,10 @@ export class OAuthTransaction extends DurableObject<Env> {
 
   private async create(input: AuthorizationInput | TokenOperationInput, config: Settings) {
     const kind = 'operation' in input ? input.operation : 'authorization';
-    if (kind !== 'authorization' && config.REGISTRATION_ID === 'dida365')
+    if (
+      (kind !== 'authorization' && config.REGISTRATION_ID === 'dida365') ||
+      (kind === 'revoke' && config.REGISTRATION_ID === 'baidu-netdisk')
+    )
       throw new RelayError('invalid_operation', 400, 'not_sent');
     const stamp = await configStamp(config);
     const requestFingerprint = await fingerprint(config.FINGERPRINT_KEY, [stamp, input]);
@@ -146,7 +150,9 @@ export class OAuthTransaction extends DurableObject<Env> {
             ? todoistAuthorizationUrl(config, state)
             : config.REGISTRATION_ID === 'dida365'
               ? dida365AuthorizationUrl(config, state)
-              : authorizationUrl(config, state),
+              : config.REGISTRATION_ID === 'baidu-netdisk'
+                ? baiduNetdiskAuthorizationUrl(config, state)
+                : authorizationUrl(config, state),
         context(record, 'authorization-url'),
       );
     } else {
@@ -221,7 +227,9 @@ export class OAuthTransaction extends DurableObject<Env> {
             ? await performTodoist(config, record.kind, credential)
             : config.REGISTRATION_ID === 'dida365'
               ? await performDida365(config, record.kind, credential)
-              : await performNotion(config, record.kind, credential);
+              : config.REGISTRATION_ID === 'baidu-netdisk'
+                ? await performBaiduNetdisk(config, record.kind, credential)
+                : await performNotion(config, record.kind, credential);
     } catch (error) {
       const failure =
         error instanceof RelayError
@@ -273,7 +281,7 @@ export class OAuthTransaction extends DurableObject<Env> {
       record: record && { ...record, cleanup: 'unconfirmed' },
       value: undefined,
     }));
-    if (config.REGISTRATION_ID === 'dida365') return;
+    if (config.REGISTRATION_ID === 'dida365' || config.REGISTRATION_ID === 'baidu-netdisk') return;
     try {
       if (config.REGISTRATION_ID === 'google') await performGoogle(config, 'revoke', accessToken);
       else if (config.REGISTRATION_ID === 'todoist')

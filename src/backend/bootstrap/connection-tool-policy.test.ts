@@ -28,7 +28,9 @@ function registerTools(
                   ? { provider: 'todoist', permissionSet: 'todoist-read-write' }
                   : pluginId === 'connectors.dida365'
                     ? { provider: 'dida365', permissionSet: 'dida365-read-write' }
-                    : { provider: 'notion', permissionSet: 'notion-read-write' },
+                    : pluginId === 'connectors.baidu-netdisk'
+                      ? { provider: 'baidu-netdisk', permissionSet: 'baidu-netdisk-read-write' }
+                      : { provider: 'notion', permissionSet: 'notion-read-write' },
           ],
         }
       : {}),
@@ -79,6 +81,10 @@ for (const [pluginId, writeIds] of [
       'update_project',
       'delete_project',
     ],
+  ],
+  [
+    'connectors.baidu-netdisk',
+    ['create_folder', 'rename_file', 'move_files', 'copy_files', 'delete_files'],
   ],
 ] as const) {
   test(`${pluginId} 的实际注册工具由宿主识别写入，读取不查询写审计`, () => {
