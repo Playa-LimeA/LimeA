@@ -547,25 +547,18 @@ button.team-title-pill[aria-expanded='true'] {
   width: var(--ui-icon-lg);
   height: var(--ui-icon-lg);
 }
-.team-skill-list {
-  display: grid;
-  gap: 2px;
+.team-skill-empty {
+  text-align: center;
 }
-.team-skill-list li {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--ui-space-2);
-  min-height: 36px;
-  padding-inline: var(--ui-space-2);
+.team-skill-empty > span:first-of-type {
+  color: var(--foreground);
 }
 .team-skill-action {
   color: var(--muted-foreground);
 }
-@media (hover: hover) and (pointer: fine) {
-  .team-skill-list li:not(:hover, :focus-within) .team-skill-action[data-state='closed'] {
-    opacity: 0;
-  }
+.team-skill-action:is(:hover, :focus-visible, [data-state='open']) {
+  color: var(--foreground);
+  background-color: var(--surface-hover);
 }
 .team-follow-ups-heading {
   display: flex;
@@ -574,18 +567,23 @@ button.team-title-pill[aria-expanded='true'] {
   gap: var(--ui-space-2);
   margin-bottom: var(--ui-space-3);
 }
-.team-follow-ups h2 {
+.team-follow-ups h2,
+.team-skills > h2 {
   margin: 0;
   color: var(--foreground);
   font-size: var(--ui-text-base);
   font-weight: 600;
+}
+.team-skills > h2 {
+  margin-block-end: var(--ui-space-3);
 }
 .team-follow-ups small {
   display: block;
   color: var(--muted-foreground);
   font-size: var(--ui-text-sm);
 }
-.team-follow-up-list {
+.team-follow-up-list,
+.team-skill-list {
   list-style: none;
   margin: 0;
   padding: var(--ui-space-1) var(--ui-space-3);
@@ -609,7 +607,8 @@ button.team-title-pill[aria-expanded='true'] {
 .team-suggest-reminder svg {
   color: var(--muted-foreground);
 }
-.team-follow-up-list li {
+.team-follow-up-list li,
+.team-skill-list > li {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
@@ -618,7 +617,15 @@ button.team-title-pill[aria-expanded='true'] {
   line-height: 1.4;
   overflow-wrap: anywhere;
 }
-.team-follow-up-list svg {
+.team-skill-list > li {
+  min-height: var(--ui-control-md);
+  padding-block: var(--ui-space-1);
+}
+.team-skill-list > li + li {
+  border-block-start: 1px solid var(--border-subtle);
+}
+.team-follow-up-list svg,
+.team-skill-list > li > svg {
   width: var(--ui-icon-sm);
   height: var(--ui-icon-sm);
   color: var(--muted-foreground);

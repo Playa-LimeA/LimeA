@@ -1372,7 +1372,7 @@ test('Team 外部技能确认适用于未配置模型的成员私聊', { timeout
       .click();
     const panel = root.getByRole('complementary', { name: '工牌' });
     await panel.getByRole('tab', { name: '资料库' }).click();
-    await panel.getByText('暂无资料', { exact: true }).waitFor();
+    await panel.getByText('暂无已安装技能', { exact: true }).waitFor();
     const composer = root.getByRole('textbox', { name: '给外部技能成员发消息' });
     await composer.fill(command);
     await composer.press('Enter');
@@ -1381,13 +1381,15 @@ test('Team 外部技能确认适用于未配置模型的成员私聊', { timeout
     assert.equal(await dialog.getByText('外部技能成员', { exact: true }).count(), 1);
     await dialog.getByRole('button', { name: '取消' }).click();
     assert.equal(await composer.inputValue(), command);
-    await panel.getByText('暂无资料', { exact: true }).waitFor();
+    await panel.getByText('暂无已安装技能', { exact: true }).waitFor();
 
     await composer.press('Enter');
     await dialog.getByRole('button', { name: '确认安装' }).click();
     await dialog.getByText('已安装，可在该成员的资料库查看。').waitFor();
     await dialog.getByRole('button', { name: '完成' }).click();
     await panel.getByText(skill, { exact: true }).waitFor();
+    await panel.getByRole('heading', { name: '已安装技能' }).waitFor();
+    await panel.getByRole('button', { name: skill + '的操作' }).waitFor();
     assert.equal(await composer.inputValue(), '');
     assert.equal(await root.getByRole('log').locator('.team-bubble-self').count(), 0);
   } finally {
@@ -1484,7 +1486,7 @@ test('团队资料库显示角色技能名并可单独解除绑定', { timeout: 
     await failNextRead(app, DESKTOP_IPC.teamSkillList);
     const panel = await openLibrary(page, '技能甲');
     await panel.getByRole('button', { name: '技能加载失败，点击重试' }).click();
-    await panel.getByText('暂无资料', { exact: true }).waitFor();
+    await panel.getByText('暂无已安装技能', { exact: true }).waitFor();
     await send(page, '技能甲', '安装技能 ' + skill);
     await panel.getByText(skill, { exact: true }).waitFor();
     assert.deepEqual(await panel.getByRole('listitem').allTextContents(), [skill]);
@@ -1516,7 +1518,7 @@ test('团队资料库显示角色技能名并可单独解除绑定', { timeout: 
     await openLibrary(page, '技能甲');
     await t.waitFor(async () => assert.equal(await stale.entered(), true));
     await openLibrary(page, '技能乙');
-    await panel.getByText('暂无资料', { exact: true }).waitFor();
+    await panel.getByText('暂无已安装技能', { exact: true }).waitFor();
     await stale.release();
     releaseList = undefined;
     assert.equal(await panel.getByText(skill, { exact: true }).count(), 0);
@@ -1535,7 +1537,7 @@ test('团队资料库显示角色技能名并可单独解除绑定', { timeout: 
     await openLibrary(page, '技能甲');
     await panel.getByRole('button', { name: skill + '的操作' }).press('Enter');
     await page.getByRole('menuitem', { name: '移除', exact: true }).press('Enter');
-    await panel.getByText('暂无资料', { exact: true }).waitFor();
+    await panel.getByText('暂无已安装技能', { exact: true }).waitFor();
 
     const removedIndex = requests.length;
     await send(page, '技能甲', listPrompt);
@@ -1550,7 +1552,7 @@ test('团队资料库显示角色技能名并可单独解除绑定', { timeout: 
     );
 
     await openLibrary(page, '助理');
-    await panel.getByText('暂无资料', { exact: true }).waitFor();
+    await panel.getByText('暂无已安装技能', { exact: true }).waitFor();
     await send(page, '助理', '安装技能 ' + skill);
     await panel.getByText(skill, { exact: true }).waitFor();
 
@@ -1561,9 +1563,9 @@ test('团队资料库显示角色技能名并可单独解除绑定', { timeout: 
     const restoredPanel = await openLibrary(restored, '助理');
     await restoredPanel.getByRole('button', { name: skill + '的操作' }).press('Enter');
     await restored.getByRole('menuitem', { name: '移除', exact: true }).press('Enter');
-    await restoredPanel.getByText('暂无资料', { exact: true }).waitFor();
+    await restoredPanel.getByText('暂无已安装技能', { exact: true }).waitFor();
     await openLibrary(restored, '技能甲');
-    await restoredPanel.getByText('暂无资料', { exact: true }).waitFor();
+    await restoredPanel.getByText('暂无已安装技能', { exact: true }).waitFor();
     await openLibrary(restored, '技能乙');
     await restoredPanel.getByText(skill, { exact: true }).waitFor();
     assert.equal(

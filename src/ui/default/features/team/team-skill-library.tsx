@@ -1,10 +1,9 @@
-import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
-import { Ellipsis } from 'lucide-react';
+import { useCallback, useEffect, useId, useReducer, useRef, useState } from 'react';
+import { Ellipsis, Sparkle } from 'lucide-react';
 import { DropdownMenu } from 'radix-ui';
 import { useTranslation } from 'react-i18next';
 import type { DesktopApi } from '../../../../shared/contracts/app';
 import { Button } from '../../components/ui/button';
-import { TeamLibraryEmpty } from './team-details-panel';
 
 export function TeamSkillLibrary({
   services,
@@ -22,7 +21,8 @@ export function TeamSkillLibrary({
   const [removing, setRemoving] = useState(false);
   const [revision, nextRevision] = useReducer((value: number) => value + 1, 0);
   const requestGeneration = useRef(0);
-  const container = useRef<HTMLDivElement>(null);
+  const container = useRef<HTMLElement>(null);
+  const headingId = useId();
   const refresh = useCallback(() => {
     requestGeneration.current++;
     nextRevision();
@@ -79,24 +79,32 @@ export function TeamSkillLibrary({
   }
 
   return (
-    <div ref={container} tabIndex={-1}>
+    <section ref={container} tabIndex={-1} aria-labelledby={headingId} className="team-skills">
+      <h2 id={headingId}>{t('chat.team.installedSkills')}</h2>
       {names === null && !loadFailed && (
         <p className="team-library-empty" role="status">
           {t('chat.team.loadingSkills')}
         </p>
       )}
-      {names?.length === 0 && !loadFailed && <TeamLibraryEmpty />}
+      {names?.length === 0 && !loadFailed && (
+        <div className="team-library-empty team-skill-empty">
+          <Sparkle aria-hidden="true" />
+          <span>{t('chat.team.emptySkills')}</span>
+          <span>{t('chat.team.emptySkillsHint')}</span>
+        </div>
+      )}
       {names && names.length > 0 && (
         <ul className="team-skill-list">
           {names.map((name) => (
             <li key={name}>
+              <Sparkle aria-hidden="true" />
               <span className="team-roster-name">{name}</span>
               <DropdownMenu.Root modal={false}>
                 <DropdownMenu.Trigger asChild>
                   <Button
                     type="button"
                     variant="ghost"
-                    size="icon-xs"
+                    size="icon-sm"
                     className="team-skill-action"
                     aria-label={t('chat.team.skillActions', { name })}
                     data-skill-action={name}
@@ -130,6 +138,6 @@ export function TeamSkillLibrary({
           {t('chat.team.removeSkillFailed', { name: removeFailed })}
         </p>
       )}
-    </div>
+    </section>
   );
 }
