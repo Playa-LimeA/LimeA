@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { teamDirectSessionId } from '../../application/conversations/team-direct-session.ts';
 import type { BeginRun } from '../../harness/ports/run-store.ts';
 import { BLANK_CHARACTER_ID } from '../../shared/contracts/character-library.ts';
-import { teamNoticeInputId } from '../../shared/contracts/team-notice.ts';
+import { teamCanCall, teamNoticeInputId } from '../../shared/contracts/team-notice.ts';
 import { loadMigrations, migrateDatabase } from './migrations.ts';
 import { createRepositories } from './repositories.ts';
 
@@ -60,7 +60,7 @@ async function fixture(t: TestContext, history = migrations) {
   function claim(
     run: ReturnType<typeof begin>,
     input: object,
-    name: 'InstallSkill' | 'ListTeamMembers' = 'InstallSkill',
+    name: 'InstallSkill' | 'ListSkills' | 'ListTeamMembers' | 'Read' = 'InstallSkill',
     doClaim = true,
     stepOrdinal = 0,
   ) {
@@ -332,4 +332,44 @@ test('role skill migration keeps existing tool execution records and allows new 
   const modern = begin('a', '安装技能 pdf-tools');
   const executionId = claim(modern, { name: binding.name });
   assert.equal(store.executeTeamSkillInstall({ executionId, ...binding }).status, 'installed');
+});
+
+test('skill list migration preserves earlier executions and their approval records', async (t) => {
+  const { db, store, begin, claim, finish } = await fixture(
+    t,
+    migrations.filter(({ id }) => id !== '0105_team_skill_list'),
+  );
+  const read = begin('a', 'Read notes.txt', { sessionId: randomUUID(), conversationMode: 'work' });
+  const executionId = claim(read, { file_path: 'notes.txt' }, 'Read');
+  const approvalId = randomUUID();
+  store.createApproval({
+    approvalId,
+    executionId,
+    path: 'notes.txt',
+    inputJson: '{"file_path":"notes.txt"}',
+    automatic: true,
+    kind: 'file',
+    accessMode: 'read',
+  });
+  store.finishTool({ executionId, status: 'failed', errorCode: 'read-file-missing' });
+  finish(read);
+  const oldExecution = store.getToolExecution(executionId);
+  const oldApproval = store.getApproval(approvalId);
+  assert.ok(oldExecution);
+  assert.ok(oldApproval);
+
+  await migrate(db);
+
+  assert.deepEqual(store.getToolExecution(executionId), oldExecution);
+  assert.deepEqual(store.getApproval(approvalId), oldApproval);
+  assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
+
+  const lookup = begin('a', '有哪些技能可装？');
+  assert.equal(teamCanCall(lookup.requestKey, lookup.inputMessageId, 'ListSkills'), true);
+  assert.equal(teamCanCall(lookup.requestKey, teamNoticeInputId('note'), 'ListSkills'), false);
+  const listId = claim(lookup, { query: binding.name }, 'ListSkills');
+  const result = { type: 'team-skill-list' as const, skills: [], nextOffset: null };
+  store.finishTool({ executionId: listId, status: 'succeeded', result });
+  assert.deepEqual(store.getToolExecution(listId)?.result, result);
+  assert.equal(store.getTeamSkillRun(lookup.runId)?.installRequest, null);
 });

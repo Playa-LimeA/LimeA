@@ -12,10 +12,22 @@ import type { IpcMainInvokeEvent } from 'electron';
 import sharp from 'sharp';
 import { DESKTOP_IPC } from '../src/shared/protocol/desktop-ipc.ts';
 import type { DesktopApi } from '../src/shared/contracts/app.ts';
+import { teamSkillListResultSchema } from '../src/shared/contracts/team-skills.ts';
 import { protocolStream } from './fixtures/model-protocol-stream.ts';
 import { readProtocolStream } from './fixtures/read-protocol-stream.ts';
 
 declare const window: Window & { limea: DesktopApi };
+
+const teamDirectTools = [
+  'Ask',
+  'Automation',
+  'InstallSkill',
+  'ListSkills',
+  'ListTeamMembers',
+  'Skill',
+  'TeamMessage',
+  'TeamWorkStatus',
+];
 
 function launchWithProfile(profile: string) {
   const env: NodeJS.ProcessEnv = {
@@ -942,15 +954,7 @@ test('公司助理从已入职角色中选择，更换后私聊和草稿跟随�
     await indicator.waitFor({ state: 'detached' });
     finishFirst.resolve();
     await root.getByRole('log').getByText('角色回信1', { exact: true }).waitFor();
-    assert.deepEqual(calls[0]?.tools?.map((tool) => tool.function.name).sort(), [
-      'Ask',
-      'Automation',
-      'InstallSkill',
-      'ListTeamMembers',
-      'Skill',
-      'TeamMessage',
-      'TeamWorkStatus',
-    ]);
+    assert.deepEqual(calls[0]?.tools?.map((tool) => tool.function.name).sort(), teamDirectTools);
     assert.equal(calls[0]?.model, 'deepseek-flash');
     assert.equal(calls[0]?.reasoning_effort, 'max');
     const system = calls[0]!.messages
@@ -1395,12 +1399,7 @@ test(
       await log.getByText('该喝水啦。', { exact: true }).waitFor();
       assert.equal(await log.locator('.team-bubble-self').count(), 1);
       assert.equal(requests.length, 3);
-      assert.deepEqual(requests[0]?.tools?.map((x) => x.function.name).sort(), [
-        'Ask',
-        'Automation',
-        'TeamMessage',
-        'TeamWorkStatus',
-      ]);
+      assert.deepEqual(requests[0]?.tools?.map((x) => x.function.name).sort(), teamDirectTools);
       assert.equal(requests[2]?.tools?.length ?? 0, 0);
       assert.equal(
         (await page.evaluate(async () => (await window.limea.listTeamDirectChats())[0]))?.lastReply,
@@ -1796,6 +1795,8 @@ test('团队资料库显示角色技能名并可单独解除绑定', { timeout: 
   const skill = 'limea-guide';
   const readPrompt = '请读取已安装的技能';
   const listPrompt = '你现在有哪些可用技能？';
+  const discoverPrompt = '你有哪些技能可以安装？';
+  const discoverReply = '可以安装 limea-guide。选定后请单独发送安装技能 limea-guide。';
   const requests: {
     messages: { role: string; content: unknown }[];
     tools?: { function: { name: string; description?: string } }[];
@@ -1808,14 +1809,25 @@ test('团队资料库显示角色技能名并可单独解除绑定', { timeout: 
     const { messages } = body;
     const prompt = JSON.stringify(messages.findLast((item) => item.role === 'user')?.content) ?? '';
     const reading = prompt.includes(readPrompt);
+    const discovering = prompt.includes(discoverPrompt);
     res.writeHead(200, { 'content-type': 'text/event-stream' });
     if (messages.at(-1)?.role === 'tool' || prompt.includes(listPrompt)) {
       const reply = reading
         ? '技能已读取。'
-        : prompt.includes(listPrompt)
-          ? '暂无技能。'
-          : '安装好了。';
+        : discovering
+          ? discoverReply
+          : prompt.includes(listPrompt)
+            ? '暂无技能。'
+            : '安装好了。';
       res.end(protocolStream('chat-completions', { chunks: [reply] }));
+    } else if (discovering) {
+      res.end(
+        readProtocolStream(
+          'chat-completions',
+          { query: skill },
+          { name: 'ListSkills', callId: 'list-team-skills' },
+        ),
+      );
     } else {
       res.end(
         readProtocolStream(
@@ -1880,16 +1892,39 @@ test('团队资料库显示角色技能名并可单独解除绑定', { timeout: 
     const panel = await openLibrary(page, '技能甲');
     await panel.getByRole('button', { name: '技能加载失败，点击重试' }).click();
     await panel.getByText('暂无已安装技能', { exact: true }).waitFor();
+    const log = root.getByRole('log');
+    const discoverIndex = requests.length;
+    await send(page, '技能甲', discoverPrompt);
+    await log.getByText(discoverReply, { exact: true }).waitFor();
+    assert.ok(
+      requests[discoverIndex]?.tools?.some(({ function: tool }) => tool.name === 'ListSkills'),
+    );
+    assert.match(
+      JSON.stringify(requests[discoverIndex]?.messages.filter(({ role }) => role === 'system')),
+      /ListSkills/,
+    );
+    const discovery = requests[discoverIndex + 1]?.messages.at(-1);
+    assert.equal(discovery?.role, 'tool');
+    assert.ok(typeof discovery?.content === 'string');
+    const discovered = teamSkillListResultSchema.parse(JSON.parse(discovery.content));
+    assert.deepEqual(
+      discovered.skills.map(({ name, source, installed }) => ({ name, source, installed })),
+      [{ name: skill, source: 'official', installed: false }],
+    );
+    assert.match(discovered.skills[0]?.description ?? '', /LimeA/);
+    assert.equal(discovered.nextOffset, null);
+    await panel.getByText('暂无已安装技能', { exact: true }).waitFor();
+
+    const installIndex = requests.length;
     await send(page, '技能甲', '安装技能 ' + skill);
     await panel.getByText(skill, { exact: true }).waitFor();
     assert.deepEqual(await panel.getByRole('listitem').allTextContents(), [skill]);
 
-    const installTool = requests[0]?.tools?.find(
+    const installTool = requests[installIndex]?.tools?.find(
       ({ function: tool }) => tool.name === 'InstallSkill',
     );
     assert.match(installTool?.function.description ?? '', /GitHub.*Team/);
 
-    const log = root.getByRole('log');
     const readIndex = requests.length;
     await send(page, '技能甲', readPrompt);
     await log.getByText('技能已读取。', { exact: true }).waitFor();
@@ -2301,13 +2336,8 @@ test('成员留言唤醒私聊，忙碌时排队，重启和恢复模型后只�
     await log.getByText('已发消息给', { exact: false }).waitFor();
     const mention = log.getByRole('button', { name: '@小雨', exact: true });
     await mention.waitFor();
-    assert.deepEqual(requests[0]!.tools?.map((t) => t.function.name).sort(), [
-      'Ask',
-      'Automation',
-      'TeamMessage',
-      'TeamWorkStatus',
-    ]);
-    assert.ok(JSON.stringify(requests[0]!.messages).includes(recipientId));
+    assert.deepEqual(requests[0]!.tools?.map((t) => t.function.name).sort(), teamDirectTools);
+    assert.ok(!JSON.stringify(requests[0]!.messages).includes(recipientId));
     assert.ok(!JSON.stringify(requests[0]!.messages).includes(ids[2]!));
     await wakeStarted.promise;
     assert.equal((await page.evaluate(() => window.limea.listTeamDirectChats())).length, 2);

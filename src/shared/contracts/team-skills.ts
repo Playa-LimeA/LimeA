@@ -3,6 +3,45 @@ import { skillNameSchema } from './skills.ts';
 import { teamMemberId } from './team-messaging.ts';
 
 export const teamSkillNameSchema = skillNameSchema;
+export const teamSkillPageSize = 10;
+export const teamSkillListInputSchema = z
+  .object({
+    query: z
+      .string()
+      .trim()
+      .min(1)
+      .max(128)
+      .optional()
+      .describe('Search local skill names or descriptions'),
+    offset: z
+      .number()
+      .int()
+      .nonnegative()
+      .optional()
+      .describe('Next offset from the previous result'),
+  })
+  .strict();
+export const teamSkillListResultSchema = z
+  .object({
+    type: z.literal('team-skill-list'),
+    skills: z
+      .array(
+        z
+          .object({
+            name: teamSkillNameSchema,
+            description: z.string().max(1024),
+            source: z.enum(['official', 'user']),
+            installed: z.boolean(),
+          })
+          .strict(),
+      )
+      .max(teamSkillPageSize),
+    nextOffset: z.number().int().positive().nullable(),
+  })
+  .strict();
+export type TeamSkillListInput = z.infer<typeof teamSkillListInputSchema>;
+export type TeamSkillListResult = z.infer<typeof teamSkillListResultSchema>;
+
 export const teamSkillInstallInputSchema = z.object({ name: teamSkillNameSchema }).strict();
 export const teamSkillInstallResultSchema = z
   .object({

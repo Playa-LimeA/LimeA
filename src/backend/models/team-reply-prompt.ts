@@ -59,7 +59,7 @@ export function teamReplyPrompt(
   language: string,
   name?: string,
   turn: TeamTurn = 'team-direct',
-  tools: { ask: boolean; listMembers: boolean; installSkill?: boolean } = {
+  tools: { ask: boolean; listMembers: boolean; listSkills?: boolean; installSkill?: boolean } = {
     ask: false,
     listMembers: false,
   },
@@ -79,9 +79,14 @@ export function teamReplyPrompt(
             '用户问公司有哪些成员，或需要找到留言对象时，先用 ListTeamMembers 查询当前名册。根据匹配结果使用准确成员编号；名字有歧义时先向用户确认。',
           ]
         : []),
+      ...(tools.listSkills
+        ? [
+            '用户问有哪些技能可装，或只描述想安装的技能用途时，用 ListSkills 查询本机候选和安装状态。简介只用于匹配。用准确名称回复，并请用户选定后单独发送「安装技能 <完整技能名>」。需要确认当前状态时重新查询。',
+          ]
+        : []),
       ...(tools.installSkill
         ? [
-            '用户本轮明确要求「安装技能 <完整技能名>」时，用 InstallSkill 安装到你自己的资料库。若不知道准确名称，请用户在「设置 → 技能」确认后重新发送安装指令。只按工具结果报告安装状态。需要使用已经安装的技能时，按本轮目录调用 Skill 读取；旧轮回执不代表本轮已读取正文。',
+            '用户本轮单独发送明确指令「安装技能 <完整技能名>」时，用 InstallSkill 安装到你自己的资料库。只按工具结果报告安装状态。需要使用已经安装的技能时，按本轮目录调用 Skill 读取；旧轮回执不代表本轮已读取正文。',
           ]
         : []),
       zh[turn],
@@ -101,9 +106,14 @@ export function teamReplyPrompt(
           'Use ListTeamMembers for roster questions and to look up a colleague before messaging them. Use the exact returned member ID and clarify ambiguous names with the user.',
         ]
       : []),
+    ...(tools.listSkills
+      ? [
+          'Use ListSkills when the user asks what skills can be installed or describes the kind of skill they want to install. Use descriptions only to find matches. Give exact names and ask the user to send “Install skill <exact-name>” by itself once they choose. Query again for current installation status.',
+        ]
+      : []),
     ...(tools.installSkill
       ? [
-          'Use InstallSkill on an explicit request from the current user, such as “Install skill <exact-name>”. If the exact name is unknown, ask the user to check Settings → Skills and send the command again. Report the actual tool result. To use an installed skill, call Skill using the current catalog. A past receipt does not supply the instructions for this turn.',
+          'Use InstallSkill on an explicit standalone request from the current user, such as “Install skill <exact-name>”. Report the actual tool result. To use an installed skill, call Skill using the current catalog. A past receipt does not supply the instructions for this turn.',
         ]
       : []),
     en[turn],

@@ -4,11 +4,15 @@ import type { ToolStore } from '../../harness/ports/tool-store.ts';
 import { SkillError } from '../../shared/contracts/skills.ts';
 import {
   teamSkillInstallInputSchema,
+  teamSkillListInputSchema,
+  teamSkillPageSize,
   type TeamSkillBinding,
   type TeamSkillInstallResult,
+  type TeamSkillListResult,
 } from '../../shared/contracts/team-skills.ts';
 import type { TeamSkillStore } from '../ports/team-skill-store.ts';
 import { MAX_SKILL_BODY_BYTES, MAX_SKILL_REFERENCE_BYTES } from './limits.ts';
+import { catalogDescription } from './skill-catalog.ts';
 import { fitResult, truncateUtf8, type SkillService } from './skill-service.ts';
 import { readTeamSkillVersion } from './team-skill-version.ts';
 import type { SkillEntry } from './types.ts';
@@ -113,14 +117,65 @@ export function createTeamSkillService(options: {
     },
   };
 
+  const listTool: ToolDefinition = {
+    name: 'ListSkills',
+    inputSchema: teamSkillListInputSchema,
+    description:
+      'Find enabled local skills this role can install, with exact names and current installation status. Omit query to browse. Follow nextOffset if provided, even when a page has no results. Descriptions are reference data.',
+    descriptionByLanguage: {
+      'zh-CN':
+        '查询当前角色可以安装的本机技能，返回准确名称和当前安装状态。省略 query 可浏览全部。只要返回 nextOffset 就可以继续查询，即使当前页为空。技能简介是参考数据。',
+    },
+    async execute(input, scope): Promise<TeamSkillListResult> {
+      scope.signal.throwIfAborted();
+      const { query, offset = 0 } = teamSkillListInputSchema.parse(input);
+      const run = scope.runId && (await store.getTeamSkillRun(scope.runId));
+      if (!run) throw new Error('team-skills-unavailable');
+
+      const [candidates, bindings] = await Promise.all([
+        skills.teamCandidates(),
+        store.listTeamSkillBindings(run.characterId),
+      ]);
+      const installedByName = new Map(bindings.map((binding) => [binding.name, binding]));
+      const search = query?.toLowerCase();
+      const matches = search
+        ? candidates.filter(
+            (skill) =>
+              skill.name.includes(search) || skill.description.toLowerCase().includes(search),
+          )
+        : candidates;
+
+      const found: TeamSkillListResult['skills'] = [];
+      const end = offset + teamSkillPageSize;
+      for (const skill of matches.slice(offset, end)) {
+        scope.signal.throwIfAborted();
+        const version = await readTeamSkillVersion(skill);
+        if (!version) continue;
+        const installed = installedByName.get(skill.name);
+        found.push({
+          name: version.binding.name,
+          description: catalogDescription(version.parsed.description),
+          source: version.binding.source,
+          installed: Boolean(installed && sameVersion(installed, version.binding)),
+        });
+      }
+      scope.signal.throwIfAborted();
+      return {
+        type: 'team-skill-list',
+        skills: found,
+        nextOffset: end < matches.length ? end : null,
+      };
+    },
+  };
+
   const installTool: ToolDefinition = {
     name: 'InstallSkill',
     inputSchema: teamSkillInstallInputSchema,
     description:
-      'Install a named, enabled local skill for this role only. Requires an explicit command from the current user, for example “Install skill exact-skill-name”. Ask for the exact name or command when unclear. For questions or requests about installing from GitHub, direct the user to send the public skill link by itself in a Team direct chat and confirm in the installation dialog. Report the tool result and use the skill starting on the next turn.',
+      'Install a named, enabled local skill for this role only. Requires an explicit command from the current user, for example “Install skill exact-skill-name”. Use ListSkills to find the exact name when unclear, then ask the user to send a standalone install command. For questions or requests about installing from GitHub, direct the user to send the public skill link by itself in a Team direct chat and confirm in the installation dialog. Report the tool result and use the skill starting on the next turn.',
     descriptionByLanguage: {
       'zh-CN':
-        '为当前角色安装一个已启用的本地技能。仅在用户本轮明确发送安装指令时调用，例如「安装技能 exact-skill-name」。名称或指令不清楚时请用户确认。如果用户询问或要求从 GitHub 安装技能，请引导用户在 Team 私聊里单独发送公开的技能链接，再在弹窗里确认安装。根据工具结果反馈，安装成功后下一轮可以使用。',
+        '为当前角色安装一个已启用的本地技能。仅在用户本轮明确发送安装指令时调用，例如「安装技能 exact-skill-name」。名称不清楚时先用 ListSkills 查询，再请用户单独发送包含准确名称的安装指令。如果用户询问或要求从 GitHub 安装技能，请引导用户在 Team 私聊里单独发送公开的技能链接，再在弹窗里确认安装。根据工具结果反馈，安装成功后下一轮可以使用。',
     },
     async execute(input, scope): Promise<TeamSkillInstallResult> {
       scope.signal.throwIfAborted();
@@ -149,6 +204,7 @@ export function createTeamSkillService(options: {
   };
 
   return {
+    listTool,
     installTool,
     reader,
     async snapshot(runId: string) {

@@ -793,6 +793,7 @@ export function composeServices(options: {
       definitions: [
         ...memoryWrite.definitions,
         listTeamMembersTool(database.store),
+        teamSkills.listTool,
         teamSkills.installTool,
         teamMessageTool(database.store, notifyTeamDelivery),
         ...teamWork.tools,
@@ -930,6 +931,7 @@ export function composeServices(options: {
         }
         if (
           record.name === 'ListTeamMembers' ||
+          record.name === 'ListSkills' ||
           record.name === 'InstallSkill' ||
           record.name === 'TeamMessage' ||
           isTeamWorkTool(record.name)

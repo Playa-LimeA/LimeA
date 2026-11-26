@@ -483,5 +483,10 @@
     "id": "0104_baidu_netdisk_connections",
     "file": "0104_baidu_netdisk_connections.sql",
     "sha256": "69e40210ea25d61012704ee8b8f100aad31abd57435c74f3a40f1466e8e24bcf"
+  },
+  {
+    "id": "0105_team_skill_list",
+    "file": "0105_team_skill_list.sql",
+    "sha256": "4e8baf5aeb15090c10308e8f8fbf8ef37b123d3b573d174c1527169c45e99199"
   }
 ]

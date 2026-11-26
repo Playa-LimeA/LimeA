@@ -81,7 +81,11 @@ import {
 import {
   teamSkillInstallInputSchema,
   teamSkillInstallResultSchema,
+  teamSkillListInputSchema,
+  teamSkillListResultSchema,
   type TeamSkillInstallResult,
+  type TeamSkillListInput,
+  type TeamSkillListResult,
 } from '../team-skills.ts';
 import {
   teamWorkDispatchInputSchema,
@@ -203,6 +207,7 @@ const builtinToolNameSchema = z.enum([
   'WebSearch',
   'TeamMessage',
   'ListTeamMembers',
+  'ListSkills',
   'InstallSkill',
   'TeamWorkDispatch',
   'TeamWorkStatus',
@@ -235,6 +240,7 @@ export type BuiltinToolInput =
   | EditInput
   | WriteInput
   | TeamMemberQuery
+  | TeamSkillListInput
   | TeamLetterInput
   | TeamWorkDispatchInput
   | z.infer<typeof teamWorkAnswerInputSchema>
@@ -261,6 +267,7 @@ export type ToolResult =
   | SearchResult
   | FileMutationResult
   | TeamMemberList
+  | TeamSkillListResult
   | TeamSkillInstallResult
   | TeamReceipt
   | z.infer<typeof teamWorkReceiptSchema>
@@ -288,6 +295,7 @@ export type ToolResultSummary =
   | ImageReadResult
   | SearchResultSummary
   | TeamMemberList
+  | TeamSkillListResult
   | TeamSkillInstallResult
   | FileMutationResult
   | TeamReceipt
@@ -328,6 +336,7 @@ export function parseToolInput(name: ToolName, value: unknown): ToolInput {
   if (name === 'PopQuiz') return parsePopQuizInput(value);
   if (name === 'ReadImage') return imageReadInputSchema.parse(value);
   if (name === 'ListTeamMembers') return teamMemberQuery.parse(value);
+  if (name === 'ListSkills') return teamSkillListInputSchema.parse(value);
   if (name === 'InstallSkill') return teamSkillInstallInputSchema.parse(value);
   if (name === 'TeamMessage') return teamLetterInput.parse(value);
   if (name === 'TeamWorkDispatch') return teamWorkDispatchInputSchema.parse(value);
@@ -370,6 +379,7 @@ export function parseToolResult(name: ToolName, value: unknown): ToolResult {
   if (name === 'ReadImage') return imageReadResultSchema.parse(value);
   if (name === 'Todo') return todoResultSchema.parse(value);
   if (name === 'ListTeamMembers') return teamMemberList.parse(value);
+  if (name === 'ListSkills') return teamSkillListResultSchema.parse(value);
   if (name === 'InstallSkill') return teamSkillInstallResultSchema.parse(value);
   if (name === 'TeamMessage') return teamReceipt.parse(value);
   if (name === 'TeamWorkDispatch') return teamWorkReceiptSchema.parse(value);
@@ -421,6 +431,7 @@ export function summarizeToolResult(result: ToolResult): ToolResultSummary {
   if (
     result.type === 'team-letter' ||
     result.type === 'team-members' ||
+    result.type === 'team-skill-list' ||
     result.type === 'team-skill-install'
   )
     return result;

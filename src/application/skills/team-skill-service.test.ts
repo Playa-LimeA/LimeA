@@ -6,7 +6,12 @@ import test, { type TestContext } from 'node:test';
 import type { ModelMessage } from 'ai';
 import type { SkillPreference } from '../ports/skill-store.ts';
 import { SkillError } from '../../shared/contracts/skills.ts';
-import type { TeamSkillBinding } from '../../shared/contracts/team-skills.ts';
+import {
+  teamSkillListResultSchema,
+  teamSkillPageSize,
+  type TeamSkillBinding,
+  type TeamSkillListInput,
+} from '../../shared/contracts/team-skills.ts';
 import { createSkillService } from './skill-service.ts';
 import { createTeamSkillService } from './team-skill-service.ts';
 import { projectTeamSkillResults } from './team-skill-history.ts';
@@ -18,11 +23,11 @@ async function fixture(t: TestContext) {
   t.after(() => rm(directory, { recursive: true, force: true }));
   const officialDirectory = join(directory, 'official');
   const userDirectory = join(directory, 'user');
-  async function writeSkill(root: string, body: string) {
-    await mkdir(join(root, name), { recursive: true });
+  async function writeSkill(root: string, body: string, skillName = name, extraFrontmatter = '') {
+    await mkdir(join(root, skillName), { recursive: true });
     await writeFile(
-      join(root, name, 'SKILL.md'),
-      `---\nname: ${name}\ndescription: Role instruction\n---\n${body}`,
+      join(root, skillName, 'SKILL.md'),
+      `---\nname: ${skillName}\ndescription: Role instruction\n${extraFrontmatter}---\n${body}`,
     );
   }
   await writeSkill(officialDirectory, 'Official body');
@@ -83,8 +88,19 @@ async function fixture(t: TestContext) {
         signal: new AbortController().signal,
       },
     );
+  const listCandidates = async (
+    runId: string,
+    input: TeamSkillListInput = {},
+    signal = new AbortController().signal,
+  ) =>
+    teamSkillListResultSchema.parse(
+      await team.listTool.execute(input, { runId, workspaceRoot: '', signal }),
+    );
   return {
     skills,
+    listCandidates,
+    addUserSkill: (skillName: string, extraFrontmatter?: string) =>
+      writeSkill(userDirectory, 'User skill body', skillName, extraFrontmatter),
     team,
     run,
     install,
@@ -92,6 +108,50 @@ async function fixture(t: TestContext) {
     userDirectory,
   };
 }
+
+test('lists matching local installable skills and only the current role’s installed versions', async (t) => {
+  const { skills, team, run, install, listCandidates, addUserSkill, addOverride } =
+    await fixture(t);
+  await addUserSkill('hidden-skill', 'disable-model-invocation: true\n');
+  await addUserSkill('disabled-skill');
+  await skills.setEnabled({ name: 'disabled-skill', enabled: false });
+  const skillNames = Array.from({ length: teamSkillPageSize }, (_, index) => 'page-' + index);
+  for (const skillName of skillNames) await addUserSkill(skillName);
+
+  await run('find-a', 'a');
+  const first = await listCandidates('find-a', { query: 'ROLE INSTRUCTION' });
+  assert.deepEqual(
+    first.skills.map((skill) => skill.name),
+    skillNames,
+  );
+  assert.equal(first.nextOffset, teamSkillPageSize);
+  assert.ok(first.skills.every((skill) => skill.source === 'user' && !skill.installed));
+
+  const official = { name, description: 'Role instruction', source: 'official', installed: false };
+  const second = await listCandidates('find-a', {
+    query: 'role instruction',
+    offset: teamSkillPageSize,
+  });
+  assert.deepEqual(second.skills, [official]);
+  assert.equal(second.nextOffset, null);
+  assert.deepEqual(await team.list({ characterId: 'a' }), []);
+  assert.deepEqual((await listCandidates('find-a', { query: 'missing' })).skills, []);
+  await assert.rejects(listCandidates('host-run'), /team-skills-unavailable/);
+  await assert.rejects(listCandidates('find-a', {}, AbortSignal.abort()), { name: 'AbortError' });
+
+  await run('install-a', 'a', name);
+  await install('install-a');
+  await run('find-b', 'b');
+  assert.deepEqual((await listCandidates('find-a', { query: name })).skills, [
+    { ...official, installed: true },
+  ]);
+  assert.deepEqual((await listCandidates('find-b', { query: name })).skills, [official]);
+
+  await addOverride();
+  assert.deepEqual((await listCandidates('find-a', { query: name })).skills, [
+    { ...official, source: 'user' },
+  ]);
+});
 
 test('a role installation takes effect next turn without granting it to other roles or changing Work', async (t) => {
   const { skills, team, run, install } = await fixture(t);
@@ -146,7 +206,7 @@ test('a role installation takes effect next turn without granting it to other ro
 });
 
 test('an unreadable role skill directory leaves private chat available and the library retryable', async (t) => {
-  const { skills, team, run, install } = await fixture(t);
+  const { skills, team, run, install, listCandidates } = await fixture(t);
   await run('install', 'a', name);
   assert.equal((await install('install')).type, 'team-skill-install');
   const discover = skills.teamCandidates;
@@ -155,7 +215,9 @@ test('an unreadable role skill directory leaves private chat available and the l
   };
   assert.deepEqual(await run('read-during-failure', 'a'), []);
   await assert.rejects(team.list({ characterId: 'a' }), { code: 'skill-stale' });
+  await assert.rejects(listCandidates('install'), { code: 'skill-stale' });
   skills.teamCandidates = discover;
+  assert.equal((await listCandidates('install')).skills.length, 1);
   assert.deepEqual(
     (await run('retry', 'a')).map((skill) => skill.name),
     [name],
