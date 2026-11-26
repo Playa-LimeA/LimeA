@@ -291,7 +291,10 @@ test('a global disable hides bindings and blocks installation in the execution t
 test('role skill migration keeps existing tool execution records and allows new role installs', async (t) => {
   const { db, store, begin, claim, finish } = await fixture(
     t,
-    migrations.filter((migration) => migration.id !== migrationId),
+    migrations.slice(
+      0,
+      migrations.findIndex((migration) => migration.id === migrationId),
+    ),
   );
   const old = begin('a', '成员都有谁？');
   const oldId = claim(old, {}, 'ListTeamMembers');
