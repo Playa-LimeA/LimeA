@@ -1,7 +1,7 @@
 // 本文件由 scripts/build-catalog.ts 生成，请勿手工编辑。
 // 数据来源：https://models.dev/api.json（摘要 28faf15c）
 // 上游 models.dev 依 MIT License 分发，Copyright (c) 2025 models.dev
-// 生成时间：2026-11-26T17:23:49.737Z
+// 生成时间：2026-11-26T18:12:39.347Z
 import type { CatalogSnapshot } from '../schema.ts';
 
 /** 递归冻结，防止调用方改到全局快照 */
@@ -20,7 +20,7 @@ function freeze<T>(value: T): T {
 const raw: unknown = {
   "schemaVersion": 1,
   "snapshotVersion": "2026-11-26+28faf15c",
-  "generatedAt": "2026-11-26T17:23:49.737Z",
+  "generatedAt": "2026-11-26T18:12:39.347Z",
   "upstream": {
     "source": "https://models.dev/api.json",
     "digest": "28faf15c"
@@ -18376,9 +18376,10 @@ const raw: unknown = {
             "max"
           ],
           "forms": [
-            "effort"
+            "effort",
+            "toggle"
           ],
-          "canDisable": "unknown"
+          "canDisable": "yes"
         },
         "promptCaching": "supported",
         "sampling": {
@@ -18434,9 +18435,10 @@ const raw: unknown = {
             "max"
           ],
           "forms": [
-            "effort"
+            "effort",
+            "toggle"
           ],
-          "canDisable": "unknown"
+          "canDisable": "yes"
         },
         "promptCaching": "supported",
         "sampling": {
@@ -24303,9 +24305,10 @@ const raw: unknown = {
             "max"
           ],
           "forms": [
-            "effort"
+            "effort",
+            "toggle"
           ],
-          "canDisable": "unknown"
+          "canDisable": "yes"
         },
         "promptCaching": "supported",
         "sampling": {
@@ -24361,9 +24364,10 @@ const raw: unknown = {
             "max"
           ],
           "forms": [
-            "effort"
+            "effort",
+            "toggle"
           ],
-          "canDisable": "unknown"
+          "canDisable": "yes"
         },
         "promptCaching": "supported",
         "sampling": {

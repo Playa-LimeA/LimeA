@@ -132,10 +132,10 @@ export const OFFERING_RULES: OfferingRule[] = [
   {
     providerId: 'alibaba',
     match: /^kimi-k3\.1/,
-    patch: { reasoning: REASONING.effortUnknown },
-    confidence: 'inferred',
+    patch: { reasoning: REASONING.effortToggleYes },
+    confidence: 'verified',
     source:
-      '上游 models.dev 的百炼 kimi-k3.1 条目同时列出 toggle 与 reasoning_effort（low / medium / high / max），未说明关闭方式；主渠道同型号只提供 effort 档位，据此按档位式、关闭方式未知处理',
+      '百炼官方文档：Chat Completions 可用 enable_thinking=false 关闭思考；上游 models.dev 同时给出 reasoning_effort（low / medium / high / max）四档，按档位 + 开关组合处理',
   },
   {
     providerId: 'alibaba',

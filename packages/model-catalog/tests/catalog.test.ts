@@ -469,10 +469,13 @@ test('推理形态：glm-5.4、qwen4-max 与百炼 kimi-k3.1 为档位式', () =
   }
 
   for (const providerId of ['alibaba', 'alibaba-cn']) {
-    for (const offering of findOfferings({ providerId })) {
-      if (!/^kimi-k3\.1/.test(offering.apiModelId)) continue;
-      assert.deepEqual(offering.capabilities.reasoning.forms, ['effort'], offering.id);
-      assert.equal(offering.capabilities.reasoning.canDisable, 'unknown', offering.id);
+    const offerings = findOfferings({ providerId }).filter((offering) =>
+      /^kimi-k3\.1/.test(offering.apiModelId),
+    );
+    assert.ok(offerings.length > 0, `${providerId} 应提供 kimi-k3.1`);
+    for (const offering of offerings) {
+      assert.deepEqual(offering.capabilities.reasoning.forms, ['effort', 'toggle'], offering.id);
+      assert.equal(offering.capabilities.reasoning.canDisable, 'yes', offering.id);
     }
   }
 });

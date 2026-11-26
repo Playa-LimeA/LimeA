@@ -257,8 +257,8 @@
 | glm-5.2                | GLM-5.2                        | active   | 是   | high / max                                  | 可以（传 none/minimal 即关）  | 文字                      | 结构化输出、原生联网搜索 | 2026-06-13 |
 | glm-5.3-prime          | GLM-5.3                        | active   | 是   | low / high / max                            | 不可关                        | 文字                      | 原生联网搜索             | 2026-08-14 |
 | kimi-k3                | Kimi K3                        | active   | 是   | low / high / max                            | —                             | 文字、图片                | 结构化输出、原生联网搜索 | 2026-07-16 |
-| kimi-k3.1-pro          | Kimi K3.1 Pro                  | active   | 是   | low / medium / high / max                   | —                             | 文字、图片                | 结构化输出、原生联网搜索 | 2026-10-23 |
-| kimi-k3.1-pro-prime    | Kimi K3.1 Pro                  | active   | 是   | low / medium / high / max                   | —                             | 文字、图片                | 结构化输出、原生联网搜索 | 2026-10-23 |
+| kimi-k3.1-pro          | Kimi K3.1 Pro                  | active   | 是   | low / medium / high / max                   | 可以：`enable_thinking=false` | 文字、图片                | 结构化输出、原生联网搜索 | 2026-10-23 |
+| kimi-k3.1-pro-prime    | Kimi K3.1 Pro                  | active   | 是   | low / medium / high / max                   | 可以：`enable_thinking=false` | 文字、图片                | 结构化输出、原生联网搜索 | 2026-10-23 |
 | qwen-flash             | Qwen Flash                     | active   | 是   | 开关+预算：enable_thinking；thinking_budget | 可以：`enable_thinking=false` | 文字                      | 结构化输出、原生联网搜索 | 2025-07-28 |
 | qwen-max               | Qwen Max                       | active   | 否   | —                                           | —                             | 文字                      | 结构化输出、原生联网搜索 | 2025-01-25 |
 | qwen-mt-plus           | Qwen-MT Plus                   | active   | 否   | —                                           | —                             | 文字                      | 原生联网搜索             | 2025-01    |
@@ -304,8 +304,8 @@
 | kimi-k2.5                          | Moonshot Kimi K2.5                 | active   | 是   | 开关：enable_thinking                       | 可以：`enable_thinking=false` | 文字、图片、视频          | 原生联网搜索             | 2026-01-27 |
 | kimi-k2.6                          | Moonshot Kimi K2.6                 | active   | 是   | 开关：enable_thinking                       | 可以：`enable_thinking=false` | 文字、图片、视频          | 原生联网搜索             | 2026-04-21 |
 | kimi-k3                            | Kimi K3                            | active   | 是   | low / high / max                            | —                             | 文字、图片                | 结构化输出、原生联网搜索 | 2026-07-16 |
-| kimi-k3.1-pro                      | Kimi K3.1 Pro                      | active   | 是   | low / medium / high / max                   | —                             | 文字、图片                | 结构化输出、原生联网搜索 | 2026-10-23 |
-| kimi-k3.1-pro-prime                | Kimi K3.1 Pro                      | active   | 是   | low / medium / high / max                   | —                             | 文字、图片                | 结构化输出、原生联网搜索 | 2026-10-23 |
+| kimi-k3.1-pro                      | Kimi K3.1 Pro                      | active   | 是   | low / medium / high / max                   | 可以：`enable_thinking=false` | 文字、图片                | 结构化输出、原生联网搜索 | 2026-10-23 |
+| kimi-k3.1-pro-prime                | Kimi K3.1 Pro                      | active   | 是   | low / medium / high / max                   | 可以：`enable_thinking=false` | 文字、图片                | 结构化输出、原生联网搜索 | 2026-10-23 |
 | kimi/kimi-k2.5                     | kimi/kimi-k2.5                     | active   | 是   | 开关：enable_thinking                       | 可以：`enable_thinking=false` | 文字、图片、视频          | 结构化输出、原生联网搜索 | 2026-01-27 |
 | qwen-deep-research                 | Qwen Deep Research                 | active   | 否   | —                                           | —                             | 文字                      | 原生联网搜索             | 2024-01    |
 | qwen-doc-turbo                     | Qwen Doc Turbo                     | active   | 否   | —                                           | —                             | 文字                      | 原生联网搜索             | 2024-01    |
