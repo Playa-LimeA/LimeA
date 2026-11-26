@@ -1,0 +1,147 @@
+/* 移植自 LimeAui 的 Dropdown（react-aria-components 实现），按默认主题变量接入。 */
+.lui-dropdown-popover {
+  z-index: var(--ui-z-popover);
+  min-width: 180px;
+  border: 1px solid var(--border);
+  border-radius: var(--ui-radius-lg);
+  background: var(--popover);
+  color: var(--popover-foreground);
+  box-shadow: var(--ui-shadow-popover);
+  font-family: var(--font-ui);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  transform-origin: top left;
+}
+
+.lui-dropdown-popover[data-entering] {
+  animation: lui-dropdown-in 150ms ease;
+}
+
+.lui-dropdown-popover[data-exiting] {
+  animation: lui-dropdown-out 120ms ease forwards;
+}
+
+@keyframes lui-dropdown-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(-2px);
+    filter: blur(4px);
+  }
+
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+    filter: blur(0);
+  }
+}
+
+@keyframes lui-dropdown-out {
+  from {
+    opacity: 1;
+  }
+
+  to {
+    opacity: 0;
+    transform: scale(0.98);
+  }
+}
+
+.lui-dropdown-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: var(--ui-space-1);
+  outline: none;
+}
+
+.lui-dropdown-item {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-2);
+  padding: var(--ui-space-1) var(--ui-space-2);
+  border-radius: var(--ui-radius-sm);
+  color: var(--ui-command-menu-foreground);
+  font-size: var(--ui-text-base);
+  line-height: var(--ui-leading-control);
+  outline: none;
+  cursor: pointer;
+  user-select: none;
+}
+
+.lui-dropdown-item[data-hovered],
+.lui-dropdown-item[data-focused],
+.lui-dropdown-item[data-focus-visible] {
+  background: var(--surface-hover);
+}
+
+.lui-dropdown-item[data-disabled] {
+  color: var(--subtle-foreground);
+  cursor: not-allowed;
+}
+
+.lui-dropdown-divider {
+  margin: var(--ui-space-1) 0;
+  border: none;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.lui-dropdown-popover[data-appearance='composer'] {
+  box-sizing: border-box;
+  width: min(224px, calc(100vw - 24px));
+  min-width: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  border-radius: var(--ui-radius-lg);
+  background: var(--popover);
+  color: var(--popover-foreground);
+  box-shadow: var(--ui-shadow-popover);
+  font-size: var(--ui-text-base);
+  line-height: var(--ui-leading-control);
+}
+
+.lui-dropdown-popover[data-appearance='composer'] .lui-dropdown-menu {
+  gap: 1px;
+  padding: var(--ui-space-1);
+}
+
+.lui-dropdown-popover[data-appearance='composer'] .lui-dropdown-item {
+  box-sizing: border-box;
+  min-height: var(--ui-space-8);
+  gap: var(--ui-space-2);
+  padding: var(--ui-space-1) var(--ui-space-2);
+}
+
+.lui-dropdown-popover[data-appearance='composer']
+  .lui-dropdown-item:not([data-disabled]):is(
+    [data-hovered],
+    [data-focused],
+    [data-focus-visible],
+    [data-open]
+  ) {
+  background: var(--surface-hover);
+}
+
+.lui-dropdown-popover[data-appearance='composer'][data-entering] {
+  animation: lui-composer-menu-fade 100ms ease-out;
+}
+
+.lui-dropdown-popover[data-appearance='composer'][data-exiting] {
+  animation: lui-composer-menu-fade 80ms ease-in reverse;
+}
+
+@keyframes lui-composer-menu-fade {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lui-dropdown-popover[data-appearance]:is([data-entering], [data-exiting]) {
+    animation: none;
+  }
+}

@@ -78,37 +78,22 @@
   border-radius: var(--ui-radius-sm);
   color: var(--muted-foreground);
 }
-.composer-add-trigger:not(:disabled):is(:hover, [data-state='open']) {
+.composer-add-trigger:not(:disabled):is(:hover, [aria-expanded='true']) {
   background: var(--surface-hover);
   color: var(--foreground);
 }
-.ui-popover-content.composer-add-menu {
-  width: min(12rem, var(--radix-dropdown-menu-content-available-width, 100vw));
-  max-height: min(360px, var(--radix-dropdown-menu-content-available-height, 50vh));
-  padding: var(--ui-space-1-5);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-color: var(--ui-scrollbar-thumb) transparent;
-  background: var(--background);
+.composer-add-trigger > svg {
+  transition: transform 0.18s ease;
 }
-.ui-popover-content.composer-add-submenu {
-  width: min(17rem, var(--radix-dropdown-menu-content-available-width, 100vw));
+.composer-add-trigger[aria-expanded='true'] > svg {
+  transform: rotate(45deg);
 }
-.composer-add-item {
-  display: flex;
-  align-items: center;
-  gap: var(--ui-space-2);
-  min-height: var(--ui-space-8);
-  padding: var(--ui-space-1) var(--ui-space-2);
-  border-radius: var(--ui-radius-md);
-  color: var(--ui-command-menu-foreground);
-  font: var(--ui-weight-normal) var(--ui-text-base) / var(--ui-leading-control) var(--font-ui);
-  outline: none;
-  cursor: pointer;
-  user-select: none;
+.lui-dropdown-popover.composer-add-menu {
+  width: min(12rem, calc(100vw - 24px));
+  background: var(--popover);
 }
-.composer-add-item:not([data-disabled]):is([data-highlighted], [data-state='open']) {
-  background: var(--surface-hover);
+.lui-dropdown-popover.composer-add-submenu {
+  width: min(17rem, calc(100vw - 24px));
 }
 .composer-add-item[data-disabled] {
   color: var(--muted-foreground);
@@ -128,12 +113,11 @@
 .composer-add-chevron {
   color: var(--muted-foreground);
 }
-.composer-add-separator {
-  height: 1px;
-  margin: var(--ui-space-1) var(--ui-space-1);
-  background: var(--border-subtle);
+.composer-add-status {
+  color: var(--muted-foreground);
+  font-size: var(--ui-text-caption);
 }
-.ui-popover-content.composer-skill-menu {
+.lui-dropdown-popover[data-appearance='composer'].composer-skill-menu {
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -143,8 +127,7 @@
   flex: 0 0 auto;
   align-items: center;
   gap: var(--ui-space-2);
-  margin-bottom: var(--ui-space-1);
-  padding: 0 var(--ui-space-2) var(--ui-space-1);
+  padding: var(--ui-space-1) var(--ui-space-2);
   border-bottom: 1px solid var(--border-subtle);
   color: var(--muted-foreground);
 }
@@ -152,6 +135,8 @@
   flex: 0 0 auto;
 }
 .composer-skill-search > input {
+  min-width: 0;
+  flex: 1;
   height: var(--ui-space-8);
   padding: 0;
   border: 0;
@@ -159,6 +144,13 @@
   color: var(--foreground);
   font-size: var(--ui-text-base);
   box-shadow: none;
+  outline: none;
+}
+.composer-skill-list {
+  display: flex;
+  min-height: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
 }
 .composer-skill-results {
   min-height: 0;
@@ -168,6 +160,7 @@
 }
 .composer-skill-item-copy {
   display: grid;
+  min-width: 0;
   gap: var(--ui-space-0-5);
 }
 .composer-skill-item-copy > :is(span, small) {

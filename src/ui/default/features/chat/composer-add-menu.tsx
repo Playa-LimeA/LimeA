@@ -1,10 +1,16 @@
-import { useRef, useState, type KeyboardEvent, type RefObject } from 'react';
+import { useCallback, useRef, useState, type KeyboardEvent } from 'react';
+import { Input, Menu, Popover, SearchField, SubmenuTrigger } from 'react-aria-components';
 import { ChevronRight, Paperclip, Plus, Puzzle, Search, Sparkle, Zap } from 'lucide-react';
-import { DropdownMenu } from 'radix-ui';
 import { useTranslation } from 'react-i18next';
-import { Input } from '../../components/ui/input';
-import { conversationCommandIcons } from './conversation-command-chip';
+import {
+  Dropdown,
+  DropdownDivider,
+  DropdownItem,
+  DropdownMenu,
+  DropdownTrigger,
+} from '../../components/ui/dropdown';
 import { ComposerPluginIcon } from './composer-mention-chip';
+import { conversationCommandIcons } from './conversation-command-chip';
 import { filterComposerCommands, type ComposerMenuOption } from './composer-command';
 
 const groups = [
@@ -32,19 +38,20 @@ function ComposerAddMenuItems({
     <>
       {options.map((option) => {
         const Icon = option.kind === 'command' ? conversationCommandIcons[option.id] : Sparkle;
+        const description = option.disabled ?? option.description;
+        const searchText =
+          option.kind === 'skill'
+            ? [option.label, option.id, option.description].filter(Boolean).join(' ')
+            : option.label;
         return (
-          <DropdownMenu.Item
+          <DropdownItem
             key={option.id}
+            id={option.id}
             className="composer-add-item"
-            data-composer-choice
-            disabled={Boolean(option.disabled)}
+            isDisabled={Boolean(option.disabled)}
+            textValue={searchText}
             aria-label={option.label}
-            aria-description={
-              option.kind === 'skill' ? (option.disabled ?? option.description) : undefined
-            }
-            textValue={option.label}
-            title={option.disabled ?? option.description}
-            onSelect={() => onChoose(option)}
+            onAction={() => onChoose(option)}
           >
             {option.kind === 'plugin' ? (
               <ComposerPluginIcon name={option.name} className="size-icon-md" />
@@ -52,56 +59,73 @@ function ComposerAddMenuItems({
               <Icon aria-hidden="true" className="size-icon-md" />
             )}
             {option.kind === 'skill' ? (
-              <span className="composer-skill-item-copy">
+              <span className="composer-skill-item-copy" title={description}>
                 <span>{option.label}</span>
-                <small>{option.disabled ?? option.description}</small>
+                <small>{description}</small>
               </span>
             ) : (
-              <span>{option.label}</span>
+              <span title={description}>{option.label}</span>
             )}
-          </DropdownMenu.Item>
+          </DropdownItem>
         );
       })}
-      {status?.retry ? (
-        <DropdownMenu.Item
+      {status ? (
+        <DropdownItem
+          id="group-status"
           className="composer-add-item"
-          onSelect={(event) => {
-            event.preventDefault();
-            status.retry?.();
-          }}
+          textValue={status.label}
+          isDisabled={!status.retry}
+          shouldCloseOnSelect={!status.retry}
+          onAction={() => status.retry?.()}
         >
-          <span>{status.label}</span>
-        </DropdownMenu.Item>
+          <span className="composer-add-status">{status.label}</span>
+        </DropdownItem>
       ) : (
-        (status || !options.length) && (
-          <p className="conversation-command-empty" role="status">
-            {status?.label ?? t('chat.conversationCommands.noMatch')}
-          </p>
+        !options.length && (
+          <DropdownItem
+            id="group-empty"
+            className="composer-add-item"
+            textValue={t('chat.conversationCommands.noMatch')}
+            isDisabled
+          >
+            <span className="composer-add-status">{t('chat.conversationCommands.noMatch')}</span>
+          </DropdownItem>
         )
       )}
     </>
   );
 }
 
-function ComposerSkillSearch({
+function ComposerSkillMenu({
+  label,
   options,
   status,
   onChoose,
-  input,
 }: {
+  label: string;
   options: readonly ComposerMenuOption[];
   status: GroupStatus | undefined;
   onChoose(option: ComposerMenuOption): void;
-  input: RefObject<HTMLInputElement | null>;
 }) {
   const { t } = useTranslation('shell');
-  const [query, setQuery] = useState('');
   const composing = useRef(false);
+  const search = useRef<HTMLInputElement>(null);
+  const focusTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const list = useRef<HTMLDivElement>(null);
-  const label = t('skills.searchPlaceholder');
+  const [query, setQuery] = useState('');
+  const searchLabel = t('skills.searchPlaceholder');
   const matches = filterComposerCommands(options, query);
   const enabledItems = () =>
-    list.current?.querySelectorAll<HTMLElement>('[role="menuitem"]:not([data-disabled])');
+    list.current?.querySelectorAll<HTMLElement>('[role="menuitem"]:not([aria-disabled="true"])');
+
+  // 子菜单挂载后再延迟聚焦搜索框，等外层菜单的焦点范围稳定，避免它按失焦关闭。
+  const setSearchInput = useCallback((node: HTMLInputElement | null) => {
+    search.current = node;
+    if (focusTimer.current) clearTimeout(focusTimer.current);
+    if (node) {
+      focusTimer.current = setTimeout(() => node.focus({ preventScroll: true }), 60);
+    }
+  }, []);
 
   function handleSearchKey(event: KeyboardEvent<HTMLInputElement>) {
     const { key, currentTarget, nativeEvent } = event;
@@ -114,9 +138,8 @@ function ComposerSkillSearch({
     event.stopPropagation();
     if (key === 'Enter') {
       event.preventDefault();
-      list.current
-        ?.querySelector<HTMLElement>('[data-composer-choice]:not([data-disabled])')
-        ?.click();
+      const first = matches.find((option) => !option.disabled);
+      if (first) onChoose(first);
     } else if (key === 'ArrowDown' || (key === 'Tab' && !event.shiftKey)) {
       const first = enabledItems()?.[0];
       if (first) {
@@ -127,15 +150,22 @@ function ComposerSkillSearch({
   }
 
   return (
-    <>
-      <div className="composer-skill-search">
-        <Search aria-hidden="true" className="size-icon-sm" />
+    <Popover
+      placement="end top"
+      offset={5}
+      containerPadding={8}
+      maxHeight={320}
+      aria-label={label}
+      data-appearance="composer"
+      className="lui-dropdown-popover composer-add-submenu composer-skill-menu"
+    >
+      <SearchField aria-label={searchLabel} className="composer-skill-search">
+        <Search size={15} aria-hidden="true" />
         <Input
-          ref={input}
+          ref={setSearchInput}
           type="text"
-          aria-label={label}
-          placeholder={label}
           value={query}
+          placeholder={searchLabel}
           onCompositionStart={() => {
             composing.current = true;
           }}
@@ -148,26 +178,22 @@ function ComposerSkillSearch({
           }}
           onKeyDown={handleSearchKey}
         />
-      </div>
+      </SearchField>
       <div
-        ref={list}
-        className="composer-skill-results"
-        role="menu"
-        aria-label={t('settings.skills')}
+        className="composer-skill-list"
         onKeyDownCapture={(event) => {
-          if (
-            (event.key === 'ArrowUp' && event.target === enabledItems()?.[0]) ||
-            (event.key === 'Tab' && event.shiftKey)
-          ) {
-            event.preventDefault();
-            event.stopPropagation();
-            input.current?.focus();
-          }
+          if (event.key === 'ArrowUp' && event.target !== enabledItems()?.[0]) return;
+          if (event.key !== 'ArrowUp' && !(event.key === 'Tab' && event.shiftKey)) return;
+          event.preventDefault();
+          event.stopPropagation();
+          search.current?.focus();
         }}
       >
-        <ComposerAddMenuItems options={matches} status={status} onChoose={onChoose} />
+        <Menu ref={list} aria-label={label} className="lui-dropdown-menu composer-skill-results">
+          <ComposerAddMenuItems options={matches} status={status} onChoose={onChoose} />
+        </Menu>
       </div>
-    </>
+    </Popover>
   );
 }
 
@@ -193,126 +219,94 @@ export function ComposerAddMenu({
 }) {
   const { t } = useTranslation('shell');
   const chosen = useRef(false);
-  const skillInput = useRef<HTMLInputElement>(null);
-  const skillFocused = useRef(false);
   const label = t('chat.composerAdd');
+  const groupChoices = groups.map((group) => ({
+    ...group,
+    items: options.filter((option) => option.kind === group.kind),
+  }));
   const chooseOption = (option: ComposerMenuOption) => {
     chosen.current = onChoose(option);
   };
   return (
     <div className="cy-composer__prefix-actions">
-      <DropdownMenu.Root
-        modal={false}
+      <Dropdown
         open={open && !disabled}
         onOpenChange={(next) => {
           if (next) chosen.current = false;
           onOpenChange(next);
+          if (!next && chosen.current) {
+            chosen.current = false;
+            // 菜单关闭时 react-aria 会把焦点还给触发器，这里改回编辑器。
+            requestAnimationFrame(() => requestAnimationFrame(onRestoreFocus));
+          }
         }}
       >
-        <DropdownMenu.Trigger asChild disabled={disabled}>
-          <button
-            type="button"
-            className="cy-composer__icon-button composer-add-trigger"
-            aria-label={label}
+        <DropdownTrigger
+          className="cy-composer__icon-button composer-add-trigger"
+          aria-label={label}
+          isDisabled={disabled}
+        >
+          <Plus aria-hidden="true" className="size-icon-lg" />
+        </DropdownTrigger>
+        <DropdownMenu
+          aria-label={label}
+          appearance="composer"
+          className="composer-add-menu"
+          placement="top start"
+          maxHeight={320}
+        >
+          <DropdownItem
+            id="attachment"
+            className="composer-add-item"
+            isDisabled={!onPickAttachment}
+            textValue={t('chat.uploadAttachmentPlaceholder')}
+            onAction={() => onPickAttachment?.()}
           >
-            <Plus aria-hidden="true" className="size-icon-lg" />
-          </button>
-        </DropdownMenu.Trigger>
-        <DropdownMenu.Portal>
-          <DropdownMenu.Content
-            aria-label={label}
-            className="ui-popover-content composer-add-menu"
-            side="top"
-            align="start"
-            sideOffset={6}
-            collisionPadding={8}
-            onCloseAutoFocus={(event) => {
-              if (chosen.current) {
-                event.preventDefault();
-                onRestoreFocus();
-              }
-            }}
-          >
-            <DropdownMenu.Item
-              className="composer-add-item"
-              disabled={!onPickAttachment}
-              title={onPickAttachment ? undefined : t('chat.comingSoon')}
-              onSelect={() => onPickAttachment?.()}
-            >
-              <Paperclip aria-hidden="true" className="size-icon-md" />
-              <span>{t('chat.uploadAttachmentPlaceholder')}</span>
-            </DropdownMenu.Item>
-            <DropdownMenu.Separator className="composer-add-separator" />
-            {groups.map(({ kind, icon: Icon, label }) => {
-              const name = t(label);
-              const choices = options.filter((option) => option.kind === kind);
-              const state = kind !== 'command' ? status[kind] : undefined;
-              const search = kind === 'skill';
-              return (
-                <DropdownMenu.Sub
-                  key={kind}
-                  onOpenChange={() => {
-                    if (search) skillFocused.current = false;
-                  }}
-                >
-                  <DropdownMenu.SubTrigger
-                    className="composer-add-item"
-                    textValue={name}
-                    aria-haspopup={search ? 'dialog' : 'menu'}
+            <Paperclip aria-hidden="true" className="size-icon-md" />
+            <span title={onPickAttachment ? undefined : t('chat.comingSoon')}>
+              {t('chat.uploadAttachmentPlaceholder')}
+            </span>
+          </DropdownItem>
+          <DropdownDivider />
+          {groupChoices.map(({ kind, icon: Icon, label: groupLabel, items }) => {
+            const name = t(groupLabel);
+            const groupStatus = kind === 'command' ? undefined : status[kind];
+            return (
+              <SubmenuTrigger key={kind} delay={150}>
+                <DropdownItem id={kind} className="composer-add-item" textValue={name}>
+                  <Icon aria-hidden="true" className="size-icon-md" />
+                  <span>{name}</span>
+                  <ChevronRight aria-hidden="true" className="size-icon-sm composer-add-chevron" />
+                </DropdownItem>
+                {kind === 'skill' ? (
+                  <ComposerSkillMenu
+                    label={name}
+                    options={items}
+                    status={groupStatus}
+                    onChoose={chooseOption}
+                  />
+                ) : (
+                  <DropdownMenu
+                    aria-label={name}
+                    appearance="composer"
+                    className="composer-add-submenu"
+                    placement="end top"
+                    offset={5}
+                    containerPadding={8}
+                    maxHeight={320}
                   >
-                    <Icon aria-hidden="true" className="size-icon-md" />
-                    <span>{name}</span>
-                    <ChevronRight
-                      aria-hidden="true"
-                      className="size-icon-sm composer-add-chevron"
+                    <ComposerAddMenuItems
+                      options={items}
+                      status={groupStatus}
+                      onChoose={chooseOption}
                     />
-                  </DropdownMenu.SubTrigger>
-                  <DropdownMenu.Portal>
-                    <DropdownMenu.SubContent
-                      aria-label={name}
-                      role={search ? 'dialog' : 'menu'}
-                      aria-orientation={search ? undefined : 'vertical'}
-                      onFocus={
-                        search
-                          ? (event) => {
-                              if (
-                                !skillFocused.current &&
-                                event.target === event.currentTarget &&
-                                skillInput.current
-                              ) {
-                                skillFocused.current = true;
-                                event.preventDefault();
-                                skillInput.current.focus({ preventScroll: true });
-                              }
-                            }
-                          : undefined
-                      }
-                      className={`ui-popover-content composer-add-menu composer-add-submenu${search ? ' composer-skill-menu' : ''}`}
-                      sideOffset={6}
-                      collisionPadding={8}
-                    >
-                      {search ? (
-                        <ComposerSkillSearch
-                          options={choices}
-                          status={state}
-                          onChoose={chooseOption}
-                          input={skillInput}
-                        />
-                      ) : (
-                        <ComposerAddMenuItems
-                          options={choices}
-                          status={state}
-                          onChoose={chooseOption}
-                        />
-                      )}
-                    </DropdownMenu.SubContent>
-                  </DropdownMenu.Portal>
-                </DropdownMenu.Sub>
-              );
-            })}
-          </DropdownMenu.Content>
-        </DropdownMenu.Portal>
-      </DropdownMenu.Root>
+                  </DropdownMenu>
+                )}
+              </SubmenuTrigger>
+            );
+          })}
+        </DropdownMenu>
+      </Dropdown>
     </div>
   );
 }

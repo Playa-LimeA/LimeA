@@ -213,6 +213,7 @@
     "radix-ui": "1.7.0",
     "react": "19.3.0",
     "react-activity-calendar": "3.2.1",
+    "react-aria-components": "1.22.1",
     "react-colorful": "5.8.1",
     "react-day-picker": "10.0.2",
     "react-dom": "19.3.0",

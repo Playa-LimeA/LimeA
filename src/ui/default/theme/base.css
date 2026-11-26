@@ -11,6 +11,7 @@
 @import './files.css';
 @import './settings.css';
 @import './select.css';
+@import './dropdown.css';
 @import './wallpaper.css';
 @import '../features/chat/mode-switch.css';
 @import '../features/chat/sidebar-toggle.css';
