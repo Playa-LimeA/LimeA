@@ -118,19 +118,38 @@ test('职位市场进入时只读清单，选择后沿用同一个下载源读�
         assert.equal(init?.redirect, 'error');
         assert.ok(init?.signal);
         requested.push(String(url));
+        if (String(url).endsWith('/categories.json'))
+          return Response.json({
+            version: 1,
+            categories: [
+              {
+                id: 'product',
+                name: '产品',
+                positionIds: [positionCatalogEntry.id, 'unpublished'],
+              },
+              { id: 'unused', name: '无关', positionIds: ['unknown'] },
+            ],
+          });
         return String(url).endsWith('/catalog.json')
           ? Response.json(positionCatalog([positionCatalogEntry]))
           : new Response(positionPrompt);
       },
     });
-    assert.deepEqual(await market.positions.list(), [
-      {
-        ...positionSelection,
-        name: positionCatalogEntry.name,
-        description: positionCatalogEntry.description,
-      },
+    assert.deepEqual(await market.positions.list(), {
+      items: [
+        {
+          ...positionSelection,
+          name: positionCatalogEntry.name,
+          description: positionCatalogEntry.description,
+          categoryId: 'product',
+        },
+      ],
+      categories: [{ id: 'product', name: '产品' }],
+    });
+    assert.deepEqual(requested, [
+      CHARACTER_MARKET_ROOTS.github + 'positions/catalog.json',
+      CHARACTER_MARKET_ROOTS.github + 'positions/categories.json',
     ]);
-    assert.deepEqual(requested, [CHARACTER_MARKET_ROOTS.github + 'positions/catalog.json']);
 
     source = 'gitcode';
     assert.deepEqual(await market.positions.read(positionSelection), {
@@ -138,7 +157,7 @@ test('职位市场进入时只读清单，选择后沿用同一个下载源读�
       prompt: positionPrompt,
     });
     assert.equal(sourceReads, 2);
-    assert.deepEqual(requested.slice(1), [
+    assert.deepEqual(requested.slice(2), [
       CHARACTER_MARKET_ROOTS.gitcode + 'positions/catalog.json',
       CHARACTER_MARKET_ROOTS.gitcode + positionCatalogEntry.path,
     ]);
@@ -151,6 +170,7 @@ test('职位市场区分清单未发布并拒绝非法路径、过期选择和�
   const f = await fixture();
   try {
     let positions: (typeof positionCatalogEntry)[] | null = null;
+    let invalidCategories = false;
     let bodyRequests = 0;
     const market = createCharacterMarketService({
       library: f.library,
@@ -159,18 +179,41 @@ test('职位市场区分清单未发布并拒绝非法路径、过期选择和�
           return positions
             ? Response.json(positionCatalog(positions))
             : new Response(null, { status: 404 });
+        if (String(url).endsWith('/categories.json'))
+          return invalidCategories
+            ? Response.json({
+                version: 1,
+                categories: [
+                  { id: 'product', name: '产品', positionIds: [positionCatalogEntry.id] },
+                  { id: 'other', name: '其他', positionIds: [positionCatalogEntry.id] },
+                ],
+              })
+            : new Response(null, { status: 404 });
         bodyRequests++;
         return new Response('内容已被替换');
       },
     });
     assert.equal(await market.positions.list(), null);
     positions = [];
-    assert.deepEqual(await market.positions.list(), []);
+    assert.deepEqual(await market.positions.list(), { items: [], categories: [] });
     positions = [{ ...positionCatalogEntry, path: 'positions/../README.md' }];
     await assert.rejects(market.positions.read(positionSelection));
     positions = [positionCatalogEntry, positionCatalogEntry];
     await assert.rejects(market.positions.list());
     positions = [positionCatalogEntry];
+    const unclassified = {
+      items: [
+        {
+          ...positionSelection,
+          name: positionCatalogEntry.name,
+          description: positionCatalogEntry.description,
+        },
+      ],
+      categories: [],
+    };
+    assert.deepEqual(await market.positions.list(), unclassified);
+    invalidCategories = true;
+    assert.deepEqual(await market.positions.list(), unclassified);
     await assert.rejects(
       market.positions.read({ ...positionSelection, sha256: 'b'.repeat(64) }),
       /职位模板已变化/,

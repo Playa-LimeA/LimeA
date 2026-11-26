@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import type { DesktopApi } from '../../../../shared/contracts/app';
 import type {
   PositionTemplate,
+  PositionTemplateListing,
   PositionTemplateSummary,
 } from '../../../../shared/contracts/position-template-market';
 import { Button } from '../../components/ui/button';
@@ -11,7 +12,7 @@ import { Skeleton } from '../../components/ui/skeleton';
 
 type CatalogState =
   | { status: 'loading' | 'unpublished' | 'failed' }
-  | { status: 'ready'; items: PositionTemplateSummary[] };
+  | { status: 'ready'; listing: PositionTemplateListing };
 
 export function CompanyPositionMarket({
   services,
@@ -27,6 +28,7 @@ export function CompanyPositionMarket({
   const pending = useRef<PositionTemplateSummary | null>(null);
   const [revision, setRevision] = useState(0);
   const [catalog, setCatalog] = useState<CatalogState>({ status: 'loading' });
+  const [categoryId, setCategoryId] = useState<string | null>(null);
   const [downloading, setDownloading] = useState<string | null>(null);
   const [failedItem, setFailedItem] = useState<string | null>(null);
 
@@ -37,8 +39,10 @@ export function CompanyPositionMarket({
   useEffect(() => {
     let current = true;
     void services.listPositionTemplates().then(
-      (items) => {
-        if (current) setCatalog(items ? { status: 'ready', items } : { status: 'unpublished' });
+      (listing) => {
+        if (!current) return;
+        setCategoryId(null);
+        setCatalog(listing ? { status: 'ready', listing } : { status: 'unpublished' });
       },
       () => {
         if (current) setCatalog({ status: 'failed' });
@@ -73,6 +77,13 @@ export function CompanyPositionMarket({
       }
     }
   }
+
+  const visibleItems =
+    catalog.status === 'ready'
+      ? catalog.listing.items.filter(
+          (item) => categoryId === null || item.categoryId === categoryId,
+        )
+      : [];
 
   return (
     <>
@@ -124,10 +135,34 @@ export function CompanyPositionMarket({
           </Button>
         </div>
       )}
+      {catalog.status === 'ready' && catalog.listing.categories.length > 0 && (
+        <div
+          className="mb-3 flex flex-wrap gap-2"
+          role="group"
+          aria-label={t('chat.team.positionMarket.categoryFilters')}
+        >
+          {[
+            { id: null, name: t('chat.team.positionMarket.all') },
+            ...catalog.listing.categories,
+          ].map(({ id, name }) => (
+            <Button
+              key={id ?? ''}
+              type="button"
+              size="sm"
+              variant={categoryId === id ? 'secondary' : 'ghost'}
+              aria-pressed={categoryId === id}
+              disabled={downloading !== null}
+              onClick={() => setCategoryId(id)}
+            >
+              {name}
+            </Button>
+          ))}
+        </div>
+      )}
       {catalog.status === 'ready' &&
-        (catalog.items.length ? (
+        (visibleItems.length ? (
           <ul className="settings-preference-group company-settings-list">
-            {catalog.items.map((item) => (
+            {visibleItems.map((item) => (
               <li className="company-position-market-row" key={item.id}>
                 <div className="company-position-market-summary">
                   <h2>{item.name}</h2>

@@ -1399,6 +1399,7 @@ test('职位市场按需加载骨架屏并将选中的模板填回职位草稿',
     name: '产品经理',
     description: '梳理需求。',
     sha256: 'a'.repeat(64),
+    categoryId: 'product',
   };
   const template = { name: item.name, prompt: '梳理用户需求和验收条件。' };
   let app: ElectronApplication | undefined;
@@ -1423,7 +1424,32 @@ test('职位市场按需加载骨架屏并将选中的模板填回职位草稿',
         let listRequests = 0;
         let reads = 0;
         ipcMain.removeHandler(list);
-        ipcMain.handle(list, () => (++listRequests === 1 ? null : [item]));
+        ipcMain.handle(list, () =>
+          ++listRequests === 1
+            ? null
+            : {
+                items: [
+                  item,
+                  {
+                    id: 'bilibili-operator',
+                    name: 'B 站内容运营',
+                    description: '规划内容。',
+                    sha256: 'b'.repeat(64),
+                    categoryId: 'content-operations',
+                  },
+                  {
+                    id: 'uncategorized-role',
+                    name: '待归类职位',
+                    description: '协助处理公司事务。',
+                    sha256: 'c'.repeat(64),
+                  },
+                ],
+                categories: [
+                  { id: 'product', name: '产品' },
+                  { id: 'content-operations', name: '内容运营' },
+                ],
+              },
+        );
         ipcMain.removeHandler(read);
         ipcMain.handle(read, (_event, input) => {
           if (
@@ -1471,6 +1497,21 @@ test('职位市场按需加载骨架屏并将选中的模板填回职位草稿',
     const refresh = root.getByRole('button', { name: '刷新列表', exact: true });
     await refresh.click();
     await use.waitFor();
+
+    const filters = root.getByRole('group', { name: '职位分类' });
+    const all = filters.getByRole('button', { name: '全部', exact: true });
+    const content = filters.getByRole('button', { name: '内容运营', exact: true });
+    const uncategorizedItem = root.getByRole('heading', { name: '待归类职位', exact: true });
+    assert.equal(await all.getAttribute('aria-pressed'), 'true');
+    await uncategorizedItem.waitFor();
+    await content.click();
+    assert.equal(await content.getAttribute('aria-pressed'), 'true');
+    assert.equal(await use.count(), 0);
+    assert.equal(await uncategorizedItem.count(), 0);
+    await root.getByRole('heading', { name: 'B 站内容运营', exact: true }).waitFor();
+    await all.click();
+    await use.waitFor();
+    await uncategorizedItem.waitFor();
 
     const templateGate = await holdNextInvoke(app, DESKTOP_IPC.positionTemplateRead);
     release = templateGate.release;

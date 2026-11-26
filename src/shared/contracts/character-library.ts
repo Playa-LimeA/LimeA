@@ -231,7 +231,7 @@ export interface CharacterLibraryApi {
     input: T,
   ): Promise<CharacterLibraryResults[T['type']]>;
   listPositionTemplates(): Promise<
-    import('./position-template-market').PositionTemplateSummary[] | null
+    import('./position-template-market').PositionTemplateListing | null
   >;
   readPositionTemplate(
     input: import('./position-template-market').PositionTemplateSelection,

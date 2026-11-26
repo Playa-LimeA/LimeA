@@ -1748,6 +1748,8 @@ export const enUS = {
       memberPositionPromptHint: 'The prompt is saved as a local draft.',
       memberPositionSaveError: 'Could not save the position. Try again.',
       positionMarket: {
+        categoryFilters: 'Position categories',
+        all: 'All',
         title: 'Position market',
         back: 'Back to position editor',
         loading: 'Loading position templates…',
