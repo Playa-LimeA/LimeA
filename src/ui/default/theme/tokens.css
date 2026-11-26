@@ -180,7 +180,7 @@
   /* 聊天表格单独控制留白，避免调整全局间距时牵动侧栏。 */
   --ui-table-cell-padding-block: var(--ui-space-2-5);
   --ui-table-cell-padding-inline: calc(var(--ui-space-unit) * 3.5);
-  --ui-table-toolbar-gap: var(--ui-space-2);
+  --ui-table-toolbar-inset: var(--ui-space-1-5);
   --ui-reasoning-height: 240px;
   --ui-reasoning-icon-size: var(--ui-icon-md);
   --ui-reasoning-gap: var(--ui-space-2);

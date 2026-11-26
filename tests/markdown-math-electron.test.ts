@@ -190,12 +190,13 @@ test('数学公式与图片流式渲染、排版与持久历史回放', { timeou
           '- **09:30** 从车站出发，沿河步行到公园。\n' +
           '- **11:00** 找一家附近的咖啡店休息。\n' +
           '  - 下雨时可以直接去博物馆。\n\n' +
-          '出发前把 `trip/weekend.md` 下载到手机，再加上 `offline` 标记。\n\n',
+          '出发前把 `trip/weekend.md` 下载到手机，再加上 `offline` 标记。\n\n' +
+          '| 接口 | 单价 |\n| --- | --- |\n| 企业模糊搜索 | ¥0.10/次 |\n| 企业工商信息 | ¥0.20/次 |\n\n',
       );
       const reply = markdown();
       const title = reply.getByRole('heading', { name: '周末出行计划' });
       await title.waitFor();
-      await reply.getByText('offline', { exact: true }).waitFor();
+      await reply.getByText('企业工商信息', { exact: true }).waitFor();
       await page.emulateMedia({ reducedMotion: 'no-preference' });
       assert.equal(await reply.evaluate((element) => element.classList.contains('typeset')), true);
 
@@ -262,6 +263,30 @@ test('数学公式与图片流式渲染、排版与持久历史回放', { timeou
         })),
       });
       await mkdir(resolve('artifacts'), { recursive: true });
+      const tableWrapper = reply.locator('[data-streamdown="table-wrapper"]');
+      await page.mouse.move(4, 4);
+      const tableRest = await tableWrapper.evaluate(async (wrapper) => {
+        const toolbar = wrapper.querySelector<HTMLElement>(':scope > div:first-child')!;
+        const box = wrapper.querySelector<HTMLElement>(':scope > div:last-child')!;
+        const table = box.querySelector('table')!;
+        await Promise.all(toolbar.getAnimations().map((animation) => animation.finished));
+        return {
+          topOffset: box.getBoundingClientRect().top - wrapper.getBoundingClientRect().top,
+          innerTableOffset: table.getBoundingClientRect().top - box.getBoundingClientRect().top,
+          opacity: getComputedStyle(toolbar).opacity,
+        };
+      });
+      assert.equal(tableRest.topOffset, 0, '表格工具栏不占用表格上方的文档流高度');
+      assert.ok(tableRest.innerTableOffset <= 2, '表格外框内侧顶部不叠加段落外边距');
+      assert.equal(tableRest.opacity, '0');
+      await tableWrapper.hover();
+      await page.waitForFunction(() => {
+        const toolbar = document.querySelector(
+          '.chat-markdown [data-streamdown="table-wrapper"] > div:first-child',
+        );
+        return toolbar ? getComputedStyle(toolbar).opacity === '1' : false;
+      });
+      await page.mouse.move(4, 4);
       await reply.scrollIntoViewIfNeeded();
       const bounds = (await reply.boundingBox())!;
       const { y } = (await title.boundingBox())!;
@@ -393,6 +418,18 @@ test('数学公式与图片流式渲染、排版与持久历史回放', { timeou
         await page.getByRole('button', { name: '停止', exact: true }).waitFor({ state: 'hidden' });
       }
       await markdown().locator('[data-sd-animate]').first().waitFor({ state: 'detached' });
+      const completedTable = markdown().locator('[data-streamdown="table-wrapper"]');
+      await completedTable.scrollIntoViewIfNeeded();
+      await completedTable.hover();
+      await completedTable
+        .locator(':scope > div:first-child button[title="Download table"]')
+        .click();
+      await completedTable.getByRole('button', { name: 'CSV' }).waitFor();
+      await completedTable.screenshot({
+        animations: 'disabled',
+        path: resolve('artifacts/markdown-table-hover.png'),
+      });
+      await page.mouse.click(4, 4);
       assert.equal(await markdown().locator('.katex').count(), 6);
       await markdown()
         .getByRole('img', { name: 'LimeA 示例图片', exact: true })

@@ -2064,6 +2064,8 @@ body[data-sidebar-resizing='true'] * {
 .chat-assistant-content table {
   width: max-content;
   min-width: 100%;
+  margin-block: 0;
+  border: 0;
   border-collapse: collapse;
 }
 .chat-assistant-content th,
@@ -2079,18 +2081,70 @@ body[data-sidebar-resizing='true'] * {
 .chat-assistant-content tbody tr:last-child td {
   border-bottom: 0;
 }
-.chat-assistant-content [data-streamdown='table-wrapper'] {
-  gap: var(--ui-table-toolbar-gap);
-  margin-block: 0.8em;
+.chat-assistant-content :where([data-streamdown='table-wrapper']) {
+  position: relative;
+  gap: 0;
+  margin-block: var(--ui-message-block-space) 0;
   padding: 0;
   border: 0;
   border-radius: 0;
   background: transparent;
 }
+.chat-assistant-content :where([data-streamdown='table-wrapper']):first-child {
+  margin-block-start: 0;
+}
+/* 复制与下载收进表头右上角浮层，不独占整行把表格往下推。 */
 .chat-assistant-content [data-streamdown='table-wrapper'] > div:first-child {
-  min-height: var(--ui-control-sm);
+  position: absolute;
+  top: var(--ui-table-toolbar-inset);
+  right: var(--ui-table-toolbar-inset);
+  z-index: 2;
   align-items: center;
-  padding-inline: var(--ui-space-1);
+  gap: var(--ui-space-0-5);
+  padding: var(--ui-space-0-5);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--ui-radius-sm);
+  background: color-mix(in oklch, var(--surface-raised) 92%, transparent);
+  box-shadow: var(--ui-shadow-soft);
+  backdrop-filter: blur(6px);
+  transition: opacity 140ms ease-out;
+}
+.chat-assistant-content [data-streamdown='table-wrapper'] > div:first-child > div > button {
+  display: inline-flex;
+  width: var(--ui-control-xs);
+  height: var(--ui-control-xs);
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border-radius: var(--ui-radius-xs);
+}
+.chat-assistant-content
+  [data-streamdown='table-wrapper']
+  > div:first-child
+  > div
+  > button:is(:hover, :focus-visible):not(:disabled) {
+  background: var(--surface-hover);
+  color: var(--foreground);
+}
+@media (hover: hover) and (pointer: fine) {
+  .chat-assistant-content
+    [data-streamdown='table-wrapper']:not(
+      :hover,
+      :focus-within,
+      :has(> div:first-child > div > div)
+    )
+    > div:first-child {
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .chat-assistant-content [data-streamdown='table-wrapper'] > div:first-child {
+    transition: none;
+  }
+}
+.chat-assistant-content [data-streamdown='table-wrapper'] th:last-child {
+  padding-inline-end: calc(var(--ui-control-xs) * 2 + var(--ui-space-6));
 }
 .chat-assistant-content [data-streamdown='table-wrapper'] > div:last-child {
   max-width: 100%;
