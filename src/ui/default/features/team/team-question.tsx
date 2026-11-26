@@ -165,29 +165,42 @@ export function TeamQuestion({
               </button>
             ))}
             {q.type !== 'text' && (
-              <button
-                type="button"
-                className="team-ask-choice team-ask-other"
-                aria-pressed={draft.other}
-                onClick={() =>
-                  update(q.id, {
-                    ...(multi ? draft : empty()),
-                    other: !draft.other,
-                    custom: '',
-                    skipped: false,
-                  })
-                }
-              >
-                <ChoiceLetter index={q.options.length} />
-                {t('ask.otherLabel')}
-              </button>
+              <div className="team-ask-other-row">
+                <button
+                  type="button"
+                  className="team-ask-choice team-ask-other"
+                  aria-pressed={draft.other}
+                  onClick={() =>
+                    update(q.id, {
+                      ...(multi ? draft : empty()),
+                      other: !draft.other,
+                      custom: '',
+                      skipped: false,
+                    })
+                  }
+                >
+                  <ChoiceLetter index={q.options.length} />
+                  {t('ask.otherLabel')}
+                </button>
+                {draft.other && (
+                  <Textarea
+                    className="team-ask-other-answer"
+                    aria-label={t('ask.other')}
+                    placeholder={t('ask.textAnswer')}
+                    maxLength={2000}
+                    ref={focusAnswer}
+                    value={draft.custom}
+                    rows={1}
+                    onChange={(event) => update(q.id, { ...draft, custom: event.target.value })}
+                  />
+                )}
+              </div>
             )}
-            {(q.type === 'text' || draft.other) && (
+            {q.type === 'text' && (
               <Textarea
                 aria-label={q.question}
                 placeholder={t('ask.textAnswer')}
                 maxLength={2000}
-                ref={draft.other ? focusAnswer : undefined}
                 value={draft.custom}
                 rows={2}
                 onChange={(event) =>

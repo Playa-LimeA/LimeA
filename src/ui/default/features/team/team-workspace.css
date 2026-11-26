@@ -809,6 +809,32 @@ button.team-title-pill[aria-expanded='true'] {
 .team-ask button[type='submit'] {
   margin-top: 6px;
 }
+.team-ask-other-row {
+  display: flex;
+  align-items: start;
+  gap: 6px;
+  border-radius: 8px;
+}
+.team-ask-other-row:has(> .team-ask-other-answer) {
+  background: var(--muted);
+}
+.team-ask-other[aria-pressed='true'] {
+  flex-shrink: 0;
+  width: auto;
+}
+.team-ask .team-ask-other-answer {
+  flex: 1;
+  min-width: 0;
+  min-height: 22px;
+  max-height: var(--ui-tool-detail-max-height);
+  margin: 7px 0;
+  margin-inline-end: 8px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  resize: none;
+}
 .team-ask-skip {
   flex-shrink: 0;
   font-weight: normal;
