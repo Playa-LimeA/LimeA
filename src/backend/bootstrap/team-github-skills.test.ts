@@ -118,6 +118,8 @@ async function fixture(t: TestContext) {
 
 test('recognizes only standalone GitHub skill links and install commands', () => {
   assert.equal(githubSkillDraftUrl(url), url);
+  assert.equal(githubSkillDraftUrl('<' + url + '>'), url);
+  assert.equal(githubSkillDraftUrl('安装技能 <' + url + '>'), url);
   assert.equal(githubSkillDraftUrl('install skill ' + url), url);
   assert.equal(
     githubSkillDraftUrl('https://github.com/owner/repo/blob/main/SKILL.md'),
@@ -125,6 +127,11 @@ test('recognizes only standalone GitHub skill links and install commands', () =>
   );
   for (const input of [
     'read this ' + url,
+    'read this <' + url + '>',
+    '安装技能 <' + url,
+    '安装技能 ' + url + '>',
+    '安装技能 <<' + url + '>>',
+    '<https://other.example/owner/repo>',
     url + '?param=1',
     url + '/%2e%2e/example',
     url + '/..',

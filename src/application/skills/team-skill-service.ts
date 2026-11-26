@@ -117,10 +117,10 @@ export function createTeamSkillService(options: {
     name: 'InstallSkill',
     inputSchema: teamSkillInstallInputSchema,
     description:
-      'Install a named, enabled local skill for this role only. Requires an explicit command from the current user, for example “Install skill exact-skill-name”. Ask for the exact name or command when unclear. Report the result and use the skill starting on the next turn.',
+      'Install a named, enabled local skill for this role only. Requires an explicit command from the current user, for example “Install skill exact-skill-name”. Ask for the exact name or command when unclear. For questions or requests about installing from GitHub, direct the user to send the public skill link by itself in a Team direct chat and confirm in the installation dialog. Report the tool result and use the skill starting on the next turn.',
     descriptionByLanguage: {
       'zh-CN':
-        '为当前角色安装一个已启用的本地技能。仅在用户本轮明确发送安装指令时调用，例如「安装技能 exact-skill-name」。名称或指令不清楚时请用户确认。根据工具结果反馈，安装成功后下一轮可以使用。',
+        '为当前角色安装一个已启用的本地技能。仅在用户本轮明确发送安装指令时调用，例如「安装技能 exact-skill-name」。名称或指令不清楚时请用户确认。如果用户询问或要求从 GitHub 安装技能，请引导用户在 Team 私聊里单独发送公开的技能链接，再在弹窗里确认安装。根据工具结果反馈，安装成功后下一轮可以使用。',
     },
     async execute(input, scope): Promise<TeamSkillInstallResult> {
       scope.signal.throwIfAborted();

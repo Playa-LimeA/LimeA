@@ -25,7 +25,7 @@ export function teamSkillReceipt(name: string) {
 }
 
 export function githubSkillLink(value: string) {
-  const rawPath = /^https:\/\/github\.com\/([^?#]+)$/iu.exec(value)?.[1];
+  const rawPath = /^https:\/\/github\.com\/([^?#<>]+)$/iu.exec(value)?.[1];
   if (!rawPath || value.length > 1000 || /\s/u.test(value)) return null;
   try {
     const segments = rawPath.replace(/\/$/, '').split('/').map(decodeURIComponent);
@@ -70,7 +70,8 @@ export function githubSkillLink(value: string) {
 }
 
 export function githubSkillDraftUrl(text: string): string | null {
-  const url = text.trim().replace(/^(?:(?:安装(?:外部)?技能|install(?: github)? skill)\s+)/i, '');
+  const link = text.trim().replace(/^(?:(?:安装(?:外部)?技能|install(?: github)? skill)\s+)/i, '');
+  const url = /^<([^<>]+)>$/u.exec(link)?.[1] ?? link;
   return githubSkillLink(url) ? url : null;
 }
 

@@ -1292,6 +1292,7 @@ test(
 test('Team 外部技能确认适用于未配置模型的成员私聊', { timeout: 90000 }, async () => {
   const profile = await mkdtemp(join(tmpdir(), 'limea-team-github-skill-'));
   const url = 'https://github.com/owner/repo/tree/main/skills/example';
+  const command = '安装技能 <' + url + '>';
   const skill = 'example-skill';
   const commit = 'a'.repeat(40);
   const approvalId = '12345678-1234-4123-8123-123456789abc';
@@ -1373,13 +1374,13 @@ test('Team 外部技能确认适用于未配置模型的成员私聊', { timeout
     await panel.getByRole('tab', { name: '资料库' }).click();
     await panel.getByText('暂无资料', { exact: true }).waitFor();
     const composer = root.getByRole('textbox', { name: '给外部技能成员发消息' });
-    await composer.fill(url);
+    await composer.fill(command);
     await composer.press('Enter');
     const dialog = page.getByRole('dialog', { name: '安装外部技能' });
     await dialog.getByText(commit, { exact: true }).waitFor();
     assert.equal(await dialog.getByText('外部技能成员', { exact: true }).count(), 1);
     await dialog.getByRole('button', { name: '取消' }).click();
-    assert.equal(await composer.inputValue(), url);
+    assert.equal(await composer.inputValue(), command);
     await panel.getByText('暂无资料', { exact: true }).waitFor();
 
     await composer.press('Enter');
@@ -1402,7 +1403,7 @@ test('团队资料库显示角色技能名并可单独解除绑定', { timeout: 
   const listPrompt = '你现在有哪些可用技能？';
   const requests: {
     messages: { role: string; content: unknown }[];
-    tools?: { function: { name: string } }[];
+    tools?: { function: { name: string; description?: string } }[];
   }[] = [];
   const server = createServer(async (req, res) => {
     const chunks: Buffer[] = [];
@@ -1487,6 +1488,11 @@ test('团队资料库显示角色技能名并可单独解除绑定', { timeout: 
     await send(page, '技能甲', '安装技能 ' + skill);
     await panel.getByText(skill, { exact: true }).waitFor();
     assert.deepEqual(await panel.getByRole('listitem').allTextContents(), [skill]);
+
+    const installTool = requests[0]?.tools?.find(
+      ({ function: tool }) => tool.name === 'InstallSkill',
+    );
+    assert.match(installTool?.function.description ?? '', /GitHub.*Team/);
 
     const log = root.getByRole('log');
     const readIndex = requests.length;
