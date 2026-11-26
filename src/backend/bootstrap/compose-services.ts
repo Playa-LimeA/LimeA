@@ -13,6 +13,7 @@ import {
 import {
   isTeamSkillTool,
   isTeamUserRun,
+  isTeamLocalReadTool,
   isTeamWebTool,
   isTeamWorkTool,
   teamCanCall,
@@ -328,6 +329,7 @@ export function composeServices(options: {
       ? createWindowsTeamReadFiles()
       : undefined,
     permissions.approve,
+    snapshotFiles,
   );
   const workspaces = createWorkspaceService(
     database.store,
@@ -845,7 +847,7 @@ export function composeServices(options: {
       ],
       teamWorkAskDefinition: createTeamWorkAskTool(questions),
       teamSkillDefinition: createSkillTool(teamSkills.reader),
-      ...(teamRead.definition ? { teamReadDefinition: teamRead.definition } : {}),
+      teamReadDefinitions: teamRead.definitions,
       teamReadResult: (run) => database.store.hasTeamReadResult(run.runId),
       store: database.store,
       readConnectionWriteStatus: (executionId) =>
@@ -947,7 +949,8 @@ export function composeServices(options: {
             (!isTeamWorkQuestion(run.inputMessageId) ||
               (await database.store.getTeamWorkNotice(run.inputMessageId, run.sessionId)))
           ) {
-            if (record.name === 'Read') return teamRead.authorization(run, record, signal, pending);
+            if (isTeamLocalReadTool(record.name))
+              return teamRead.authorization(run, record, signal, pending);
             if (isTeamWebTool(record.name))
               return permissions.authorize(run, record, signal, pending, definition);
             return { workspaceRoot: '', signal };
@@ -1015,8 +1018,11 @@ export function composeServices(options: {
       prepareModelMessages: images.prepareModelMessages,
       projectMessages: async (run, messages) =>
         isTeamDirectSession(run.sessionId)
-          ? projectTeamSkillResults(await teamRead.project(run.runId, messages), (name) =>
-              teamSkills.canReplay(run.runId, name),
+          ? teamRead.project(
+              run.runId,
+              await projectTeamSkillResults(messages, (name) =>
+                teamSkills.canReplay(run.runId, name),
+              ),
             )
           : knowledgeContext.project(run.runId, messages),
       modelAttempt: (run, attemptId, messages) =>
@@ -1209,8 +1215,11 @@ export function composeServices(options: {
           ...(teamReply && runId
             ? {
                 projectTeamHistory: async (messages) =>
-                  projectTeamSkillResults(await teamRead.project(runId, messages), (name) =>
-                    teamSkills.canReplay(runId, name),
+                  teamRead.project(
+                    runId,
+                    await projectTeamSkillResults(messages, (name) =>
+                      teamSkills.canReplay(runId, name),
+                    ),
                   ),
               }
             : {}),

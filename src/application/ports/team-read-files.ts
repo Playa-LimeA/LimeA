@@ -1,4 +1,5 @@
 import type { ReadInput, ReadResult } from '../../shared/contracts/tools/read.ts';
+import type { GlobInput, GlobResult } from '../../shared/contracts/tools/search.ts';
 import type { TeamReadDirectory } from './team-read-store.ts';
 
 export interface TeamReadTarget {
@@ -21,4 +22,20 @@ export interface TeamReadFiles {
     directory: TeamReadDirectory | null,
     signal: AbortSignal,
   ): Promise<ReadResult>;
+  readImageBytes(
+    target: TeamReadTarget,
+    directory: TeamReadDirectory | null,
+    signal: AbortSignal,
+  ): Promise<Uint8Array>;
+  searchRoot(
+    path: string,
+    grant: TeamReadDirectory,
+    signal: AbortSignal,
+  ): Promise<TeamReadDirectory>;
+  glob(
+    input: GlobInput,
+    root: TeamReadDirectory,
+    grant: TeamReadDirectory,
+    signal: AbortSignal,
+  ): Promise<GlobResult>;
 }

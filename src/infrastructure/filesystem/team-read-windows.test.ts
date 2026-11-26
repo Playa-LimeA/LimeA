@@ -66,3 +66,63 @@ test('rejects an approved file or directory replaced at the same path', options,
   await writeFile(path, 'new directory');
   await assert.rejects(files.inspect(path, grant, signal), { code: 'workspace-changed' });
 });
+
+test(
+  'reads image bytes from the approved file and rejects a replaced identity',
+  options,
+  async (t) => {
+    const root = await mkdtemp(join(tmpdir(), 'limea-local-read-image-'));
+    t.after(() => rm(root, { recursive: true, force: true }));
+    const path = join(root, 'fixture.png');
+    const data = Buffer.from([137, 80, 78, 71, 0, 255]);
+    await writeFile(path, data);
+    const files = createWindowsTeamReadFiles();
+    const directory = await files.directory(root);
+    const signal = new AbortController().signal;
+    const target = await files.inspect(path, directory, signal);
+    assert.deepEqual(await files.readImageBytes(target, directory, signal), data);
+    await rename(path, join(root, 'previous.png'));
+    await writeFile(path, data);
+    await assert.rejects(files.readImageBytes(target, directory, signal), {
+      code: 'read-file-changed',
+    });
+  },
+);
+
+test(
+  'Glob lists only the approved root by handle, returning paths relative to the project',
+  options,
+  async (t) => {
+    const sandbox = await mkdtemp(join(tmpdir(), 'limea-local-glob-'));
+    t.after(() => rm(sandbox, { recursive: true, force: true }));
+    const root = join(sandbox, 'project');
+    const nested = join(root, 'nested');
+    const neighbor = join(sandbox, 'unapproved');
+    await mkdir(nested, { recursive: true });
+    await mkdir(neighbor);
+    await mkdir(join(nested, '.git'));
+    await Promise.all([
+      writeFile(join(nested, '项目.txt'), 'inside'),
+      writeFile(join(nested, '.hidden.txt'), 'inside'),
+      writeFile(join(nested, '.git', 'excluded.txt'), 'metadata'),
+      writeFile(join(neighbor, 'outside.txt'), 'outside'),
+    ]);
+    await symlink(neighbor, join(nested, 'escape'), 'junction');
+    const files = createWindowsTeamReadFiles();
+    const grant = await files.directory(root);
+    const signal = new AbortController().signal;
+    const scope = await files.searchRoot(nested, grant, signal);
+    const result = await files.glob({ pattern: '**/*.txt' }, scope, grant, signal);
+    assert.deepEqual(result.files.sort(), ['nested/.hidden.txt', 'nested/项目.txt']);
+    assert.equal(result.scanComplete, true);
+    await assert.rejects(files.searchRoot(neighbor, grant, signal), { code: 'search-path-denied' });
+    await assert.rejects(files.searchRoot(join(nested, 'escape'), grant, signal), {
+      code: 'read-path-denied',
+    });
+    await rename(nested, join(root, 'old-nested'));
+    await mkdir(nested);
+    await assert.rejects(files.glob({ pattern: '**/*' }, scope, grant, signal), {
+      code: 'workspace-changed',
+    });
+  },
+);

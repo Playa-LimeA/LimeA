@@ -21,10 +21,11 @@ declare const window: Window & { limea: DesktopApi };
 const teamDirectTools = [
   'Ask',
   'Automation',
+  ...(process.platform === 'win32' && process.arch === 'x64' ? ['Glob'] : []),
   'InstallSkill',
   'ListSkills',
   'ListTeamMembers',
-  ...(process.platform === 'win32' && process.arch === 'x64' ? ['Read'] : []),
+  ...(process.platform === 'win32' && process.arch === 'x64' ? ['Read', 'ReadImage'] : []),
   'Skill',
   'TeamMessage',
   'TeamWorkStatus',
@@ -66,9 +67,13 @@ async function configureLocalModel(page: Page, server: ReturnType<typeof createS
   );
 }
 
-async function configureDirectModels(page: Page, server: ReturnType<typeof createServer>) {
+async function configureDirectModels(
+  page: Page,
+  server: ReturnType<typeof createServer>,
+  options: { textOnlyReasoning?: boolean } = {},
+) {
   return page.evaluate(
-    async (baseURL) => {
+    async ({ baseURL, textOnlyReasoning }) => {
       const channels = (await window.limea.listModelServices()).flatMap(
         (vendor) => vendor.channels,
       );
@@ -83,7 +88,15 @@ async function configureDirectModels(page: Page, server: ReturnType<typeof creat
           protocol: 'chat-completions',
           baseURL,
           defaultOfferingId: model.offeringId,
-          models: [{ offeringId: model.offeringId, settings: { maxOutputTokens: 8192 } }],
+          models: [
+            {
+              offeringId: model.offeringId,
+              settings: { maxOutputTokens: 8192 },
+              ...(textOnlyReasoning && providerId === 'deepseek'
+                ? { metadata: { input: { image: false } } }
+                : {}),
+            },
+          ],
           makeActive: providerId === 'deepseek',
         });
         return {
@@ -95,7 +108,10 @@ async function configureDirectModels(page: Page, server: ReturnType<typeof creat
       const reasoning = await add('deepseek', 'deepseek-flash');
       return { plain, reasoning };
     },
-    'http://127.0.0.1:' + (server.address() as AddressInfo).port,
+    {
+      baseURL: 'http://127.0.0.1:' + (server.address() as AddressInfo).port,
+      textOnlyReasoning: options.textOnlyReasoning ?? false,
+    },
   );
 }
 
@@ -1821,10 +1837,23 @@ test(
     const outside = join(fixture, 'outside.txt');
     await mkdir(folder);
     await writeFile(join(folder, 'note.txt'), 'team-local-read-secret\n');
+    await writeFile(join(folder, 'discovered-local-name.txt'), 'fixture');
+    const picture = await sharp({
+      create: { width: 64, height: 64, channels: 3, background: '#26834b' },
+    })
+      .png()
+      .toBuffer();
+    await writeFile(join(folder, 'photo.png'), picture);
+    const outsidePicture = join(fixture, 'outside.png');
+    await writeFile(outsidePicture, picture);
     await writeFile(outside, 'team-local-outside-secret\n');
 
     const readRelative = '请读取文件夹内的文本';
     const followUp = '继续聊上一轮';
+    const findFiles = '查找当前目录中的文件';
+    const viewPicture = '查看当前目录中的图片';
+    const viewOutside = '查看目录外的图片';
+    const followAfterRestart = '重启后继续聊目录和图片';
     const readOutside = '请读取目录外的文本';
     const readReplaced = '读取已替换的主文件夹';
     const readReauthorized = '重新确认后读取新的主文件夹';
@@ -1839,7 +1868,9 @@ test(
         messages: { role: string; content: string }[];
         tools?: { function: { name: string } }[];
       };
-      const position = model.messages.findLastIndex(({ role }) => role === 'user');
+      const position = model.messages.findLastIndex(
+        ({ role, content }) => role === 'user' && typeof content === 'string',
+      );
       const input = model.messages[position]?.content ?? '';
       const results = model.messages
         .slice(position + 1)
@@ -1852,19 +1883,30 @@ test(
         tools: model.tools?.map(({ function: tool }) => tool.name).sort() ?? [],
       });
       response.writeHead(200, { 'content-type': 'text/event-stream' });
-      if (input !== followUp && !results.length) {
+      if (![followUp, followAfterRestart].includes(input) && !results.length) {
+        const request =
+          input === findFiles
+            ? { name: 'Glob', args: { pattern: '*.txt' } }
+            : [viewPicture, viewOutside].includes(input)
+              ? {
+                  name: 'ReadImage',
+                  args: { file_path: input === viewPicture ? 'photo.png' : outsidePicture },
+                }
+              : {
+                  name: 'Read',
+                  args: {
+                    file_path: [readRelative, readReplaced, readReauthorized].includes(input)
+                      ? 'note.txt'
+                      : input === readAfterClear
+                        ? join(folder, 'note.txt')
+                        : outside,
+                  },
+                };
         response.end(
-          readProtocolStream(
-            'chat-completions',
-            {
-              file_path: [readRelative, readReplaced, readReauthorized].includes(input)
-                ? 'note.txt'
-                : input === readAfterClear
-                  ? join(folder, 'note.txt')
-                  : outside,
-            },
-            { name: 'Read', callId: 'team-local-read' },
-          ),
+          readProtocolStream('chat-completions', request.args, {
+            name: request.name,
+            callId: 'team-local-read',
+          }),
         );
       } else {
         response.end(protocolStream('chat-completions', { chunks: ['已处理：' + input] }));
@@ -1906,7 +1948,7 @@ test(
         .waitFor();
     try {
       let page = await launch();
-      await configureDirectModels(page, server);
+      const { plain } = await configureDirectModels(page, server, { textOnlyReasoning: true });
       await app!.evaluate(({ dialog }, path) => {
         dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] });
       }, folder);
@@ -1958,13 +2000,41 @@ test(
         (item) => item.input === readRelative && item.results.length,
       )!;
       assert.match(firstRead.results[0]!, /team-local-read-secret/);
-      assert.deepEqual(firstRead.tools, ['Ask', 'Read']);
+      assert.deepEqual(firstRead.tools, ['Ask', 'Glob', 'Read']);
       assert.ok(messages[0]?.body.includes('teamReadableDirectory'));
+      assert.ok(!messages[0]?.tools.includes('ReadImage'));
       await send(page, '读取甲', followUp);
       await reply(page, followUp);
       const later = messages.find((item) => item.input === followUp)!;
       assert.match(later.body, /team-read-receipt/);
       assert.doesNotMatch(later.body, /team-local-read-secret/);
+
+      await send(page, '读取甲', findFiles);
+      await reply(page, findFiles);
+      const search = messages.find((item) => item.input === findFiles && item.results.length)!;
+      assert.match(search.results[0]!, /discovered-local-name\.txt/);
+      assert.deepEqual(search.tools, ['Ask', 'Glob', 'Read']);
+
+      await selectDirectModel(page, plain);
+      await send(page, '读取甲', viewPicture);
+      await reply(page, viewPicture);
+      const image = messages.find((item) => item.input === viewPicture && item.results.length)!;
+      assert.match(image.results[0]!, /image-reference/);
+      assert.match(image.body, /data:image\//);
+      assert.doesNotMatch(image.body, /discovered-local-name\.txt/);
+      assert.deepEqual(image.tools, ['Ask', 'Glob', 'Read', 'ReadImage']);
+
+      await send(page, '读取甲', viewOutside);
+      const imageApproval = scope(page).getByRole('region', { name: '待审批请求' });
+      await imageApproval.getByText(outsidePicture, { exact: true }).first().waitFor();
+      await imageApproval.getByText(/处理后的图片会交给当前角色使用的模型/).waitFor();
+      await imageApproval.getByRole('button', { name: '拒绝', exact: true }).click();
+      await reply(page, viewOutside);
+      const deniedImage = messages.find(
+        (item) => item.input === viewOutside && item.results.length,
+      )!;
+      assert.match(deniedImage.results[0]!, /read-approval-denied/);
+      assert.doesNotMatch(deniedImage.body, /data:image\//);
 
       await role(page, '读取乙');
       const other = await page.evaluate((id) => window.limea.getTeamReadSettings(id), second);
@@ -1984,6 +2054,14 @@ test(
       page = await launch();
       await enterTeam(page);
       await role(page, '读取甲');
+      await send(page, '读取甲', followAfterRestart);
+      await reply(page, followAfterRestart);
+      const restarted = messages.find((item) => item.input === followAfterRestart)!;
+      assert.match(restarted.body, /team-read-receipt/);
+      assert.doesNotMatch(
+        restarted.body,
+        /data:image\/|discovered-local-name\.txt|imageExecutionId/,
+      );
       panel = await readSettings(page);
       await selected().waitFor();
       const previous = await page.evaluate((id) => window.limea.getTeamReadSettings(id), first);

@@ -5,6 +5,7 @@ import type { HistoricalRunObservation } from '../../harness/ports/run-coordinat
 import type { ChatMessage } from '../../shared/contracts/chat.ts';
 import { isTeamDirectSession } from '../../shared/contracts/team-direct.ts';
 import { teamSkillReceipt } from '../../shared/contracts/team-skills.ts';
+import { isTeamLocalReadTool } from '../../shared/contracts/team-notice.ts';
 import { teamReadReceipt } from '../../shared/contracts/team-read.ts';
 import { modelVisibleToolResult } from '../../shared/contracts/tools/tool.ts';
 import { nativeSearchPartSchema } from '../../shared/contracts/tools/web-search.ts';
@@ -77,7 +78,7 @@ function toolResult({ record }: LoadedTool, teamDirect: boolean): ModelMessage {
               value: JSON.stringify(
                 teamDirect && record.result.type === 'skill'
                   ? teamSkillReceipt(record.result.name)
-                  : teamDirect && record.name === 'Read' && record.result.type === 'text'
+                  : teamDirect && isTeamLocalReadTool(record.name)
                     ? teamReadReceipt
                     : modelVisibleToolResult(record.result, record.executionId),
               ),

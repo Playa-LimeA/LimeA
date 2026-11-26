@@ -86,9 +86,11 @@ export function ToolApprovalPrompt({
         const isBrowserWrite = isBrowser && item.accessMode === 'write';
         const isSearch = item.toolName === 'Glob' || item.toolName === 'Grep';
         const isFileWrite = item.kind === 'file' && item.accessMode === 'write';
-        const isTeamRead = item.toolName === 'Read' && isTeamDirectSession(item.sessionId);
+        const isImageRead = item.toolName === 'ReadImage';
+        const isTeamRead =
+          (item.toolName === 'Read' || isImageRead) && isTeamDirectSession(item.sessionId);
         const title = isTeamRead
-          ? t('chat.team.readApprovalTitle')
+          ? t(isImageRead ? 'chat.team.readImageApprovalTitle' : 'chat.team.readApprovalTitle')
           : isKnowledge
             ? t(item.accessMode === 'write' ? 'knowledge.approvalWrite' : 'knowledge.approvalRead')
             : isBrowserWrite
@@ -109,7 +111,7 @@ export function ToolApprovalPrompt({
                           ? t('command.approvalDomainTitle')
                           : t('chat.approvalTitle');
         const scope = isTeamRead
-          ? t('chat.team.readApprovalScope')
+          ? t(isImageRead ? 'chat.team.readImageApprovalScope' : 'chat.team.readApprovalScope')
           : isKnowledge
             ? t(
                 item.accessMode === 'write'

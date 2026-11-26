@@ -42,6 +42,7 @@ import { createChatService } from '../conversations/chat-service.ts';
 import { createDatabaseClient } from '../../infrastructure/database/client.ts';
 import sharp from 'sharp';
 import { DEFAULT_IMAGE_REQUEST_POLICY } from '../../shared/contracts/image-policy.ts';
+import { teamReadReceipt } from '../../shared/contracts/team-read.ts';
 import { createDeepSeekImageFiles } from '../../integrations/models/deepseek-image-files.ts';
 
 const png = await sharp({ create: { width: 1, height: 1, channels: 3, background: 'white' } })
@@ -197,6 +198,65 @@ test('复用的最老图片省略算法同时处理数量、原始字节与边�
   );
   assert.equal(offloadedImagePrefixCount([6, 6, 6, 6], { maxBytes: 20, byteQuantum: 10 }), 2);
 });
+
+test('团队工具图片仅在读取当轮内联，归档回执不会触发加载或上传', async () =>
+  fixture(async ({ root, snapshots, store }) => {
+    const files = createImageFiles(snapshots);
+    const original = await imageRun(store, root);
+    const record = await saveImage(
+      store,
+      createImageService(store, files),
+      original,
+      0,
+      { file_path: 'image.png' },
+      join(root, 'image.png'),
+    );
+    const run = { ...original, sessionId: 'team-dm-image-fixture' };
+    const images = createImageService(
+      {
+        ...store,
+        getRun: async (runId) => (runId === run.runId ? run : store.getRun(runId)),
+        listImageOmissions: async () => [],
+      },
+      files,
+    );
+    let uploads = 0;
+    const route = {
+      policy: { ...DEFAULT_IMAGE_REQUEST_POLICY, maxFileBytes: 10_000_000 },
+      async resolveFiles() {
+        uploads++;
+        return new Map();
+      },
+    };
+    const messages = imageHistory([record]);
+    const prepared = await images.prepareModelMessages(run, messages, signal(), true, route);
+    assert.equal(imageCount(prepared), 1);
+    assert.equal(uploads, 0);
+    const later = { ...run, runId: randomUUID() };
+    await assert.rejects(images.prepareModelMessages(later, messages, signal(), true, route), {
+      code: 'image-reference-missing',
+    });
+    const withReceipt = messages.map((message): ModelMessage =>
+      message.role !== 'tool'
+        ? message
+        : {
+            ...message,
+            content: message.content.map((part) =>
+              part.type !== 'tool-result'
+                ? part
+                : {
+                    ...part,
+                    output: { type: 'text', value: JSON.stringify(teamReadReceipt) },
+                  },
+            ),
+          },
+    );
+    assert.deepEqual(
+      await images.prepareModelMessages(later, withReceipt, signal(), true, route),
+      withReceipt,
+    );
+    assert.equal(uploads, 0);
+  }));
 
 test('十张图片在默认预算内完整保留，三种 SDK 都发送全部图片像素', async () =>
   fixture(async ({ root, snapshots, store }) => {

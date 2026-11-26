@@ -1,5 +1,6 @@
 import {
   isTeamHostInput,
+  isTeamLocalReadTool,
   isTeamWorkTool,
   teamCanCall,
   teamCanCallAfterRead,
@@ -199,6 +200,7 @@ export function createRunController(options: RunControllerOptions) {
                           allowsMemoryTool(tool) &&
                           teamCanCall(record.requestKey, record.inputMessageId, tool.name) &&
                           (!teamReadResult || teamCanCallAfterRead(tool.name)) &&
+                          (tool.name !== 'ReadImage' || driver.imageInputSupported === true) &&
                           (tool.name !== 'WebSearch' || driver.searchPlan?.mode === 'external') &&
                           (tool.name !== 'TeamWorkDispatch' || input.teamWorkSelection),
                       )
@@ -206,7 +208,8 @@ export function createRunController(options: RunControllerOptions) {
                         if (tool.name === 'Ask' && isTeamWorkQuestion(record.inputMessageId))
                           return options.tools?.teamWorkAskDefinition ?? tool;
                         if (tool.name === 'Skill') return options.tools?.teamSkillDefinition;
-                        if (tool.name === 'Read') return options.tools?.teamReadDefinition;
+                        if (isTeamLocalReadTool(tool.name))
+                          return options.tools?.teamReadDefinitions?.[tool.name];
                         return tool;
                       })
                       .filter((tool): tool is ToolDefinition => tool !== undefined)

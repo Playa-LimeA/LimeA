@@ -15,6 +15,7 @@ import type {
 import type { ModelTokenUsage } from '../../shared/contracts/model-attempts.ts';
 import { sliceBoundedText } from '../../shared/bounded-text.ts';
 import { isTeamDirectSession } from '../../shared/contracts/team-direct.ts';
+import { teamLocalReadTools } from '../../shared/contracts/team-notice.ts';
 import { teamReadReceipt } from '../../shared/contracts/team-read.ts';
 import { fail } from './errors.ts';
 import { modelMessagePredicate } from './conversation-command-messages.ts';
@@ -33,7 +34,7 @@ interface StoredJob extends ContextArchiveJob {
   rollingHash: string;
 }
 const hash = (value: string) => createHash('sha256').update(value).digest('hex');
-const archivedToolResult = `CASE WHEN ? AND name='Read' AND status='succeeded' AND json_extract(result_json,'$.type')='text'
+const archivedToolResult = `CASE WHEN ? AND name IN (${teamLocalReadTools.map((name) => `'${name}'`).join(', ')}) AND status='succeeded'
   THEN ? ELSE result_json END`;
 const toolResultProjection = (sessionId: string): SQLInputValue[] => [
   Number(isTeamDirectSession(sessionId)),

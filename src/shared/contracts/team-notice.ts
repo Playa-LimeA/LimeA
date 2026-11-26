@@ -30,7 +30,12 @@ export const isTeamSkillTool = (tool: string) =>
 
 export const isTeamWebTool = (tool: string) => tool === 'WebSearch' || tool === 'WebFetch';
 
-export const teamCanCallAfterRead = (tool: string) => tool === 'Read' || tool === 'Ask';
+export const teamLocalReadTools = ['Read', 'ReadImage', 'Glob'] as const;
+export type TeamLocalReadTool = (typeof teamLocalReadTools)[number];
+export const isTeamLocalReadTool = (name: string): name is TeamLocalReadTool =>
+  teamLocalReadTools.some((tool) => tool === name);
+
+export const teamCanCallAfterRead = (tool: string) => isTeamLocalReadTool(tool) || tool === 'Ask';
 
 export const teamUserCanCall = (key: string, tool: string) =>
   isTeamUserRun(key) &&
@@ -39,7 +44,7 @@ export const teamUserCanCall = (key: string, tool: string) =>
     tool === 'ListTeamMembers' ||
     isTeamSkillTool(tool) ||
     isTeamWebTool(tool) ||
-    tool === 'Read' ||
+    isTeamLocalReadTool(tool) ||
     tool === 'Automation' ||
     tool === 'Ask' ||
     tool === 'TeamWorkDispatch' ||
@@ -48,7 +53,7 @@ export const teamUserCanCall = (key: string, tool: string) =>
 export const teamCanCall = (key: string, inputId: string, tool: string) =>
   (teamUserCanCall(key, tool) &&
     ((tool !== 'ListTeamMembers' &&
-      tool !== 'Read' &&
+      !isTeamLocalReadTool(tool) &&
       !isTeamSkillTool(tool) &&
       !isTeamWebTool(tool)) ||
       !isTeamHostInput(inputId))) ||

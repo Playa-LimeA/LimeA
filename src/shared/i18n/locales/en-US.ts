@@ -1641,6 +1641,9 @@ export const enUS = {
       readApprovalTitle: 'Read a local file',
       readApprovalScope:
         'Allow this run to read this file. Its text will be shared with the role’s current model.',
+      readImageApprovalTitle: 'Read a local image',
+      readImageApprovalScope:
+        'Allow this run to read this image. The processed image will be shared with the role’s current model.',
       readSettingsFailed: 'Could not load or save file reading settings.',
       dispatchSettings: 'Work delegation',
       dispatchProject: 'Default Work project',

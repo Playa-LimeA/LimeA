@@ -1,6 +1,7 @@
 import type { ModelMessage } from 'ai';
 import type { PermissionMode } from '../../shared/contracts/workspaces.ts';
 import type { ContextCompactionProgress } from '../../shared/contracts/context-compaction.ts';
+import type { TeamLocalReadTool } from '../../shared/contracts/team-notice.ts';
 import type { ModelDriver } from '../ports/model-driver.ts';
 import type { RunRecord, RunStore } from '../ports/run-store.ts';
 import type { RunCoordination } from '../ports/run-coordination.ts';
@@ -115,7 +116,7 @@ export interface RunControllerOptions {
     definitions: readonly ToolDefinition[];
     teamWorkAskDefinition?: ToolDefinition;
     teamSkillDefinition?: ToolDefinition;
-    teamReadDefinition?: ToolDefinition;
+    teamReadDefinitions?: Partial<Record<TeamLocalReadTool, ToolDefinition | undefined>>;
     teamReadResult?: (run: RunRecord) => Promise<boolean>;
     memoryWriteTool?: (
       run: RunRecord,

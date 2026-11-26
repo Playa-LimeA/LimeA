@@ -7,6 +7,8 @@ import type { ImageFiles } from '../ports/image-files.ts';
 import type { ModelImageRoute, RequestImage } from '../../harness/ports/image-request.ts';
 import type { ImageRequestPolicy } from '../../shared/contracts/image-policy.ts';
 import { DEFAULT_IMAGE_REQUEST_POLICY } from '../../shared/contracts/image-policy.ts';
+import { isTeamDirectSession } from '../../shared/contracts/team-direct.ts';
+import { teamReadReceipt } from '../../shared/contracts/team-read.ts';
 import { offloadedImagePrefixCount } from './image-budget.ts';
 import { runVisibleToSession } from '../conversations/branch-access.ts';
 import {
@@ -258,6 +260,7 @@ export function createImageService(
       imageInputSupported: boolean,
       route?: ModelImageRoute,
     ): Promise<readonly ModelMessage[]> {
+      const teamDirect = isTeamDirectSession(run.sessionId);
       type Occurrence =
         | { source: 'tool'; key: string; image: ImageReadResult; messageIndex: number }
         | {
@@ -296,6 +299,15 @@ export function createImageService(
           } catch {
             throw new FileReadError('image-reference-missing');
           }
+          if (
+            teamDirect &&
+            part.toolName === 'ReadImage' &&
+            value &&
+            typeof value === 'object' &&
+            'type' in value &&
+            value.type === teamReadReceipt.type
+          )
+            continue;
           const parsed = wireSchema.safeParse(value);
           if (!parsed.success) throw new FileReadError('image-reference-missing');
           const { imageExecutionId: executionId, ...image } = parsed.data;
@@ -305,6 +317,7 @@ export function createImageService(
             (record?.name !== 'ReadImage' && record?.name !== 'BrowserScreenshot') ||
             record.status !== 'succeeded' ||
             record.callId !== part.toolCallId ||
+            (teamDirect && (part.toolName !== 'ReadImage' || record.runId !== run.runId)) ||
             !(await runVisibleToSession(store, owner, run.sessionId)) ||
             JSON.stringify(imageReadResultSchema.parse(record.result)) !== JSON.stringify(image)
           )
@@ -397,7 +410,10 @@ export function createImageService(
           for (const item of chosen)
             (item.source === 'tool' ? omittedTools : omittedAttachments).add(item.key);
         };
-        const filesEnabled = route?.resolveFiles !== undefined && policy.maxFileBytes !== undefined;
+        const filesEnabled =
+          route?.resolveFiles !== undefined &&
+          policy.maxFileBytes !== undefined &&
+          !(teamDirect && occurrences.some((item) => item.source === 'tool'));
         await applyBudget(!filesEnabled);
         if (filesEnabled) {
           const retained = occurrences.filter((item) => !isOmitted(item));
@@ -449,7 +465,7 @@ export function createImageService(
         if (reason) {
           content.push({
             type: 'text',
-            text: `Runtime image notice (not a new user request): ${reason}: ${identity}. The image pixels are NOT present here; do not assume you can see or recall their details from this reference. ${imageInputSupported ? 'Call ReadImage with image_ref_id to inspect the saved image again.' : 'An image-capable model is required to inspect the saved image.'}`,
+            text: `Runtime image notice (not a new user request): ${reason}: ${identity}. The image pixels are NOT present here; do not assume you can see or recall their details from this reference. ${imageInputSupported ? (teamDirect ? 'Call ReadImage with file_path to read the image again.' : 'Call ReadImage with image_ref_id to inspect the saved image again.') : 'An image-capable model is required to inspect the saved image.'}`,
           });
           continue;
         }

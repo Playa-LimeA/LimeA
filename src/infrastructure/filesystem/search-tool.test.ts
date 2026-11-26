@@ -17,6 +17,7 @@ import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join, resolve, relative, isAbsolute } from 'node:path';
 import { createFileSearch } from '../../../out/execution/infrastructure/filesystem/file-search.js';
+import { searchGlob } from '../../../out/execution/infrastructure/filesystem/glob-search.js';
 import { createRipgrepResolver } from '../../../out/execution/infrastructure/filesystem/ripgrep-runtime.js';
 import {
   createGlobTool,
@@ -78,6 +79,96 @@ type SearchToolExecution = Omit<ToolExecution, 'result'> & {
 };
 
 type FixtureContext = { directory: string; root: string };
+
+test('Glob applies the scan deadline to preparing the root and verifying directories and paths', async (t) => {
+  const root = resolve('fixture-glob-deadline');
+  const candidate = join(root, 'file.txt');
+  let now = 0;
+  let inspections = 0;
+  t.mock.method(performance, 'now', () => now);
+  const signal = new AbortController().signal;
+  const source = {
+    async root() {
+      return root;
+    },
+    async *entries() {
+      yield {
+        name: 'file.txt',
+        isSymbolicLink: () => false,
+        isDirectory: () => false,
+        isFile: () => true,
+      };
+    },
+    async inspect(_root: string, path: string) {
+      const file = path === candidate;
+      if (file && ++inspections === 2) now = 11;
+      return { isDirectory: () => !file, isFile: () => file, mtimeMs: 0, identity: 'stable' };
+    },
+    display: (path: string) => relative(root, path),
+  };
+  await assert.rejects(searchGlob({ pattern: '*.txt' }, { signal }, source, { timeoutMs: 10 }), {
+    code: 'search-timeout',
+  });
+  assert.equal(inspections, 2);
+  await assert.rejects(
+    searchGlob(
+      { pattern: '*.txt' },
+      { signal },
+      {
+        ...source,
+        async root() {
+          now += 11;
+          return root;
+        },
+      },
+      { timeoutMs: 10 },
+    ),
+    { code: 'search-timeout' },
+  );
+  assert.equal(inspections, 2);
+
+  let directoryInspections = 0;
+  await assert.rejects(
+    searchGlob(
+      { pattern: '*.png' },
+      { signal },
+      {
+        ...source,
+        async inspect(searchRoot: string, path: string) {
+          if (path === root && ++directoryInspections === 2) now += 11;
+          return source.inspect(searchRoot, path);
+        },
+      },
+      { timeoutMs: 10 },
+    ),
+    { code: 'search-timeout' },
+  );
+  assert.equal(directoryInspections, 2);
+
+  inspections = 0;
+  const work = await searchGlob(
+    { pattern: '*.txt' },
+    { signal },
+    {
+      ...source,
+      async *entries() {
+        yield* source.entries();
+        now += 11;
+      },
+      async inspect(_root: string, path: string) {
+        const file = path === candidate;
+        if (file) inspections++;
+        return { isDirectory: () => !file, isFile: () => file, mtimeMs: 0, identity: 'stable' };
+      },
+    },
+    { timeoutMs: 10, verifyWithinDeadline: false },
+  );
+  assert.equal(inspections, 2);
+  assert.equal(work.scanComplete, false);
+  assert.equal(work.truncationReason, 'time-limit');
+  assert.deepEqual(work.files, ['file.txt']);
+});
+
 async function fixture(action: (context: FixtureContext) => Promise<void>): Promise<void> {
   const directory = await mkdtemp(join(tmpdir(), 'limea-search-'));
   const root = join(directory, 'workspace');

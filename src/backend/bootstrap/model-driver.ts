@@ -433,6 +433,8 @@ export async function createModelDriver(
                       installSkill: tools?.some((tool) => tool.name === 'InstallSkill') ?? false,
                       web: tools?.some((tool) => isTeamWebTool(tool.name)) ?? false,
                       read: tools?.some((tool) => tool.name === 'Read') ?? false,
+                      readImage: tools?.some((tool) => tool.name === 'ReadImage') ?? false,
+                      glob: tools?.some((tool) => tool.name === 'Glob') ?? false,
                     },
                   ),
                   userProfileInstruction,

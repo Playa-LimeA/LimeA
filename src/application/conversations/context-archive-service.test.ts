@@ -19,6 +19,7 @@ import type { ContextCompactionProgress } from '../../shared/contracts/context-c
 import type { ChatMessagePart } from '../../shared/contracts/chat.ts';
 import { BLANK_CHARACTER_ID } from '../../shared/contracts/character-library.ts';
 import { teamReadReceipt } from '../../shared/contracts/team-read.ts';
+import type { ToolName, ToolResult } from '../../shared/contracts/tools/tool.ts';
 import {
   createContextArchiveService,
   CONTEXT_ARCHIVE_RULE_VERSION,
@@ -235,6 +236,75 @@ test('升级隔离旧团队文件索引，重建模型请求仅收到读取回�
       mtimeMs: 1,
     },
   });
+  const imageId = randomUUID();
+  const imageDigest = 'd'.repeat(64);
+  const privateMatch = 'matches-only-in-tool-output.txt';
+  for (const [name, args, result] of [
+    [
+      'Glob',
+      { pattern: '**/*.txt' },
+      {
+        type: 'glob',
+        rootPath: 'E:/test-project',
+        files: [privateMatch],
+        visitedEntries: 5,
+        matchedFiles: 1,
+        scanComplete: true,
+        truncated: false,
+        truncationReason: null,
+      },
+    ],
+    [
+      'ReadImage',
+      { file_path: 'picture.png' },
+      {
+        type: 'image-reference',
+        imageRefId: imageId,
+        filePath: 'picture.png',
+        mediaType: 'image/png',
+        sizeBytes: 300,
+        sha256: imageDigest,
+      },
+    ],
+  ] satisfies [ToolName, unknown, ToolResult][]) {
+    const message = raw.getMessage(prior.outputMessageId)!;
+    const ordinal = message.parts.length;
+    const partId = `part-${name}`;
+    const next = {
+      ...tool,
+      name,
+      executionId: name === 'ReadImage' ? imageId : 'find-project',
+      stepId: `step-${name}`,
+      callId: `call-${name}`,
+      inputText: JSON.stringify(args),
+    };
+    raw.beginModelStep({ runId: prior.runId, stepId: next.stepId, ordinal });
+    raw.beginTool({
+      ...next,
+      runId: prior.runId,
+      messageId: prior.outputMessageId,
+      partId,
+      ordinal,
+      revision: message.revision + 1,
+      parts: [
+        ...message.parts,
+        {
+          partId,
+          kind: 'tool',
+          ordinal,
+          text: next.inputText,
+          state: 'complete',
+          startedAt: 1,
+          endedAt: 2,
+          tool: next,
+        },
+      ],
+    });
+    raw.finishModelStep(next.stepId);
+    raw.queueTool({ executionId: next.executionId, input: args });
+    raw.claimTool(next.executionId);
+    raw.finishTool({ executionId: next.executionId, status: 'succeeded', result });
+  }
   const reply = raw.getMessage(prior.outputMessageId)!;
   raw.finishRun({
     runId: prior.runId,
@@ -244,7 +314,7 @@ test('升级隔离旧团队文件索引，重建模型请求仅收到读取回�
       ...reply.parts,
       {
         partId: 'reply',
-        ordinal: 1,
+        ordinal: reply.parts.length,
         kind: 'text',
         text: '已读',
         state: 'complete',
@@ -359,6 +429,8 @@ test('升级隔离旧团队文件索引，重建模型请求仅收到读取回�
   const requests = JSON.stringify(model.requests);
   assert.ok(requests.includes(teamReadReceipt.type));
   assert.ok(!requests.includes(original));
+  assert.ok(!requests.includes(privateMatch));
+  assert.ok(!requests.includes(imageDigest));
   assert.deepEqual(
     upgraded.queryContextArchive({ runId: current.runId, action: 'search', query: original }).items,
     [],

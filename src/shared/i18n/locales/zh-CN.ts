@@ -1539,6 +1539,8 @@ export const zhCN = {
       readInherit: '默认权限 · {{mode}}',
       readApprovalTitle: '请求读取本机文件',
       readApprovalScope: '允许本次运行读取这个文件。正文会交给当前角色使用的模型。',
+      readImageApprovalTitle: '请求读取本机图片',
+      readImageApprovalScope: '允许本次运行读取这张图片。处理后的图片会交给当前角色使用的模型。',
       readSettingsFailed: '文件读取设置加载或保存失败。',
       dispatchSettings: '工作交办',
       dispatchProject: '默认工作项目',

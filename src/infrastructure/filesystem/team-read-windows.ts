@@ -3,7 +3,10 @@ import { createRequire } from 'node:module';
 import type { TeamReadFiles, TeamReadTarget } from '../../application/ports/team-read-files.ts';
 import type { TeamReadDirectory } from '../../application/ports/team-read-store.ts';
 import { FileReadError } from '../../harness/ports/file-reader.ts';
+import { FileSearchError } from '../../harness/ports/file-search.ts';
+import { IMAGE_MAX_FILE_BYTES } from '../../shared/contracts/tools/image-read.ts';
 import { createFileReader, type TextFileStat } from './file-reader.ts';
+import { searchGlob } from './glob-search.ts';
 
 const drivePath = /^[a-z]:[\\/]/i;
 const componentDenied = /[<>:"|?*]|[ .]$/;
@@ -12,6 +15,7 @@ const readAttributes = 0x00100080; // SYNCHRONIZE | FILE_READ_ATTRIBUTES
 const traverse = 0x20; // FILE_TRAVERSE
 const readData = 0x1; // FILE_READ_DATA
 const shareAll = 0x7; // FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE
+const shareWithoutDelete = 0x3;
 const openExisting = 0x3;
 const openDirectoryHandle = 0x02200000; // BACKUP_SEMANTICS | OPEN_REPARSE_POINT
 const openExistingObject = 0x1; // FILE_OPEN
@@ -19,6 +23,13 @@ const openObjectItself = 0x00200020; // FILE_OPEN_REPARSE_POINT | FILE_SYNCHRONO
 const unsafeAttributes = 0x441400; // REPARSE_POINT | OFFLINE | RECALL_ON_OPEN | RECALL_ON_DATA_ACCESS
 const directoryAttribute = 0x10;
 const fileIdInfo = 18;
+const fileDirectoryInformation = 1;
+const directoryEntryHeaderBytes = 64;
+const noMoreFiles = 0x80000006 | 0;
+const noSuchFile = 0xc000000f | 0;
+
+const forbiddenComponent = (part: string) =>
+  componentDenied.test(part) || [...part].some((char) => char.charCodeAt(0) < 32);
 
 function splitLocalPath(path: string) {
   if (path.length > 4096 || !drivePath.test(path)) throw new FileReadError('read-path-denied');
@@ -27,12 +38,7 @@ function splitLocalPath(path: string) {
     .slice(3)
     .split(/[\\/]/)
     .filter((part) => part && part !== '.');
-  if (
-    components.some(
-      (part) => componentDenied.test(part) || [...part].some((char) => char.charCodeAt(0) < 32),
-    )
-  )
-    throw new FileReadError('read-path-denied');
+  if (components.some(forbiddenComponent)) throw new FileReadError('read-path-denied');
   return { drive, components };
 }
 
@@ -93,6 +99,19 @@ function windowsFiles() {
     'void *',
     'uint32_t',
   ]);
+  const queryDirectory = ntdll.func('NtQueryDirectoryFile', 'int32_t', [
+    'void *',
+    'void *',
+    'void *',
+    'void *',
+    'void *',
+    'void *',
+    'uint32_t',
+    'int32_t',
+    'uint8_t',
+    'void *',
+    'uint8_t',
+  ]);
 
   function volumeFor(drive: string) {
     const buffer = Buffer.alloc(2048);
@@ -145,14 +164,21 @@ function windowsFiles() {
     return { identity, directory, stat };
   }
 
-  async function walk(path: string, withBytes: boolean, signal: AbortSignal) {
+  async function walk(
+    path: string,
+    withBytes: boolean,
+    signal: AbortSignal,
+    pinDirectories = false,
+  ) {
     signal.throwIfAborted();
     const { drive, components } = splitLocalPath(path);
     const volume = volumeFor(drive);
+    const sharing = pinDirectories ? shareWithoutDelete : shareAll;
+    const ancestors: unknown[] = [];
     let handle: unknown = openRoot(
       volume,
-      readAttributes | traverse,
-      shareAll,
+      readAttributes | traverse | (!components.length && withBytes ? readData : 0),
+      sharing,
       null,
       openExisting,
       openDirectoryHandle,
@@ -189,7 +215,7 @@ function windowsFiles() {
             Buffer.alloc(16),
             null,
             0,
-            shareAll,
+            sharing,
             openExistingObject,
             openObjectItself,
             null,
@@ -198,7 +224,8 @@ function windowsFiles() {
           );
         });
         if (status < 0 || !result[0]) throw new FileReadError('read-path-denied');
-        close(handle);
+        if (pinDirectories) ancestors.push(handle);
+        else close(handle);
         handle = result[0];
         target = info(handle, volume);
         identities.push(target.identity);
@@ -213,11 +240,15 @@ function windowsFiles() {
         handle: retained,
         close: () => {
           close(retained);
+          for (const ancestor of ancestors.reverse()) close(ancestor);
         },
         stat: () => info(retained, volume).stat,
       };
     } finally {
-      if (handle) close(handle);
+      if (handle) {
+        close(handle);
+        for (const ancestor of ancestors.reverse()) close(ancestor);
+      }
     }
   }
 
@@ -257,6 +288,114 @@ function windowsFiles() {
       throw new FileReadError('read-file-changed');
   }
 
+  async function readAt(handle: unknown, buffer: Buffer, position: number) {
+    if (!seek(handle, position, null, 0)) throw new FileReadError('read-io-failed');
+    const count = Buffer.alloc(4);
+    const success = await new Promise<boolean>((resolve, reject) => {
+      readFile.async(
+        handle,
+        buffer,
+        buffer.length,
+        count,
+        null,
+        (error: Error | null, value: boolean) => (error ? reject(error) : resolve(value)),
+      );
+    });
+    if (!success) throw new FileReadError('read-io-failed');
+    return count.readUInt32LE(0);
+  }
+
+  function assertWithin(path: string, directory: TeamReadDirectory) {
+    const child = win32.relative(directory.path, path);
+    if (win32.isAbsolute(child) || child === '..' || child.startsWith('..\\'))
+      throw new FileSearchError('search-path-denied');
+  }
+
+  function checkIdentity(opened: Awaited<ReturnType<typeof walk>>, directory: TeamReadDirectory) {
+    const depth = splitLocalPath(directory.path).components.length;
+    if (opened.identities[depth] !== directory.identity)
+      throw new FileReadError('workspace-changed');
+  }
+
+  async function openSearch(
+    path: string,
+    signal: AbortSignal,
+    grant: TeamReadDirectory,
+    root?: TeamReadDirectory,
+    enumerate = false,
+  ) {
+    assertWithin(path, grant);
+    if (root) assertWithin(path, root);
+    const opened = await walk(path, enumerate, signal, enumerate);
+    try {
+      checkIdentity(opened, grant);
+      if (root) checkIdentity(opened, root);
+      if (enumerate && !opened.target.directory) throw new FileSearchError('search-not-directory');
+      return opened;
+    } catch (error) {
+      opened.close();
+      throw error;
+    }
+  }
+
+  async function* entries(handle: unknown, signal: AbortSignal) {
+    const data = Buffer.alloc(64 * 1024);
+    const statusBlock = Buffer.alloc(16);
+    for (;;) {
+      signal.throwIfAborted();
+      const status = await new Promise<number>((resolve, reject) => {
+        queryDirectory.async(
+          handle,
+          null,
+          null,
+          null,
+          statusBlock,
+          data,
+          data.length,
+          fileDirectoryInformation,
+          0,
+          null,
+          0,
+          (error: Error | null, value: number) => (error ? reject(error) : resolve(value)),
+        );
+      });
+      signal.throwIfAborted();
+      if (status === noMoreFiles || status === noSuchFile) return;
+      const length = Number(statusBlock.readBigUInt64LE(8));
+      if (status !== 0 || length < directoryEntryHeaderBytes || length > data.length)
+        throw new FileSearchError('search-io-failed');
+      for (let offset = 0; ;) {
+        signal.throwIfAborted();
+        if (offset + directoryEntryHeaderBytes > length)
+          throw new FileSearchError('search-io-failed');
+        const next = data.readUInt32LE(offset);
+        const attrs = data.readUInt32LE(offset + 56);
+        const nameBytes = data.readUInt32LE(offset + 60);
+        const nameStart = offset + directoryEntryHeaderBytes;
+        if (
+          !nameBytes ||
+          nameBytes % 2 ||
+          nameStart + nameBytes > length ||
+          (next &&
+            (next % 8 || next < directoryEntryHeaderBytes + nameBytes || offset + next >= length))
+        )
+          throw new FileSearchError('search-io-failed');
+        const name = data.toString('utf16le', nameStart, nameStart + nameBytes);
+        if (name !== '.' && name !== '..') {
+          yield {
+            name,
+            isSymbolicLink: () =>
+              Boolean(attrs & unsafeAttributes) || /[\\/]/.test(name) || forbiddenComponent(name),
+            isDirectory: () => Boolean(attrs & directoryAttribute),
+            isFile: () => !(attrs & directoryAttribute),
+          };
+        }
+        if (!next) break;
+        offset += next;
+      }
+    }
+  }
+
   const files: Omit<TeamReadFiles, 'resolve'> = {
     async directory(path) {
       const normalized = normalizeTarget(path, null);
@@ -292,25 +431,91 @@ function windowsFiles() {
             }
           },
           async read(buffer, offset, length, position) {
-            if (!seek(opened.handle, position, null, 0)) throw new FileReadError('read-io-failed');
-            const count = Buffer.alloc(4);
-            const success = await new Promise<boolean>((resolve, reject) => {
-              readFile.async(
+            return {
+              bytesRead: await readAt(
                 opened.handle,
                 buffer.subarray(offset, offset + length),
-                length,
-                count,
-                null,
-                (error: Error | null, value: boolean) => (error ? reject(error) : resolve(value)),
-              );
-            });
-            if (!success) throw new FileReadError('read-io-failed');
-            return { bytesRead: count.readUInt32LE(0) };
+                position,
+              ),
+            };
           },
           close: async () => opened.close(),
         };
       });
       return reader.read({ ...input, file_path: target.path }, { workspaceRoot: '', signal });
+    },
+    async readImageBytes(target, directory, signal) {
+      const opened = await walk(target.path, true, signal);
+      try {
+        matchFile(target, validateFile(target.path, opened, directory));
+        const before = opened.target.stat;
+        if (!before.size || before.size > IMAGE_MAX_FILE_BYTES)
+          throw new FileReadError('image-size-exceeded');
+        const data = Buffer.alloc(before.size);
+        for (let offset = 0; offset < data.length;) {
+          signal.throwIfAborted();
+          const count = await readAt(
+            opened.handle,
+            data.subarray(offset, offset + 256 * 1024),
+            offset,
+          );
+          if (!count) throw new FileReadError('image-file-changed');
+          offset += count;
+        }
+        matchFile(target, await inspect(target.path, directory, signal));
+        const after = opened.stat();
+        if (after.size !== before.size || after.mtimeMs !== before.mtimeMs)
+          throw new FileReadError('image-file-changed');
+        return data;
+      } finally {
+        opened.close();
+      }
+    },
+    async searchRoot(path, grant, signal) {
+      const target = await openSearch(path, signal, grant, undefined, true);
+      try {
+        return { path, identity: target.target.identity };
+      } finally {
+        target.close();
+      }
+    },
+    async glob(input, root, grant, signal) {
+      let pinned: Awaited<ReturnType<typeof openSearch>> | undefined;
+      try {
+        return await searchGlob(
+          input,
+          { signal },
+          {
+            root: async () => {
+              pinned = await openSearch(root.path, signal, grant, root, true);
+              return root.path;
+            },
+            async *entries(_root, directory) {
+              const opened = await openSearch(directory, signal, grant, root, true);
+              try {
+                yield* entries(opened.handle, signal);
+              } finally {
+                opened.close();
+              }
+            },
+            async inspect(_root, path) {
+              const opened = await openSearch(path, signal, grant, root);
+              try {
+                return {
+                  ...opened.target.stat,
+                  identity: opened.target.identity,
+                  isDirectory: () => opened.target.directory,
+                };
+              } finally {
+                opened.close();
+              }
+            },
+            display: (path) => win32.relative(grant.path, path).replaceAll('\\', '/'),
+          },
+        );
+      } finally {
+        pinned?.close();
+      }
     },
   };
   return files;
@@ -324,5 +529,8 @@ export function createWindowsTeamReadFiles(): TeamReadFiles {
     directory: (path) => load().directory(path),
     inspect: (...args) => load().inspect(...args),
     read: (...args) => load().read(...args),
+    readImageBytes: (...args) => load().readImageBytes(...args),
+    searchRoot: (...args) => load().searchRoot(...args),
+    glob: (...args) => load().glob(...args),
   };
 }

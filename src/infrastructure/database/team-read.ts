@@ -3,6 +3,7 @@ import { teamDirectSessionId } from '../../application/conversations/team-direct
 import type { TeamReadAccess, TeamReadStore } from '../../application/ports/team-read-store.ts';
 import { isTeamDirectSession } from '../../shared/contracts/team-direct.ts';
 import { teamMemberId } from '../../shared/contracts/team-messaging.ts';
+import { teamLocalReadTools } from '../../shared/contracts/team-notice.ts';
 import { permissionModeSchema, type PermissionMode } from '../../shared/contracts/workspaces.ts';
 import { directUserInput } from './direct-user-input.ts';
 import { fail } from './errors.ts';
@@ -84,9 +85,9 @@ export function createTeamReadRepositories(
       return Boolean(
         db
           .prepare(
-            "SELECT 1 FROM tool_executions WHERE run_id=? AND name='Read' AND status='succeeded' LIMIT 1",
+            `SELECT 1 FROM tool_executions WHERE run_id=? AND name IN (${teamLocalReadTools.map(() => '?').join(', ')}) AND status='succeeded' LIMIT 1`,
           )
-          .get(runId),
+          .get(runId, ...teamLocalReadTools),
       );
     },
   };
