@@ -227,6 +227,8 @@ test('数学公式与图片流式渲染、排版与持久历史回放', { timeou
             paragraphAfterList: style('ul + p').marginBlockStart,
             itemPadding: style('li').paddingBlockStart,
             listPosition: style('ul').listStylePosition,
+            listMarker: style('ul').listStyleType,
+            listIndent: parseFloat(style('ul').paddingInlineStart),
             nestedMarker: style('ul ul').listStyleType,
             inlineCode: Array.from(element.querySelectorAll('code.chat-inline-code'), (code) => {
               const { backgroundColor, color, padding } = getComputedStyle(code);
@@ -250,6 +252,8 @@ test('数学公式与图片流式渲染、排版与持久历史回放', { timeou
         paragraphAfterList: '14px',
         itemPadding: '0px',
         listPosition: 'outside',
+        listMarker: 'disc',
+        listIndent: 30,
         nestedMarker: 'circle',
         inlineCode: Array.from({ length: 2 }, () => ({
           backgroundColor: 'rgba(0, 0, 0, 0)',

@@ -1,3 +1,5 @@
+// 必须在组件样式前建立 Tailwind 层级顺序（base -> components -> utilities），避免组件样式先把 components 注册在 base 之前。
+import './theme/base.css';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createTheme, MantineProvider } from '@mantine/core';
@@ -8,7 +10,6 @@ import { WorkspacePage } from './features/chat/workspace-page';
 import { AppearanceSettingsProvider } from './theme/appearance-settings-context';
 import { useColorScheme } from './theme/use-theme';
 import type { ReactNode } from 'react';
-import './theme/base.css';
 
 const theme = createTheme({ focusRing: 'never' });
 
