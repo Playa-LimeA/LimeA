@@ -1648,6 +1648,8 @@ export const zhCN = {
       memberPositionPromptHint: '职位提示词暂存为本机草稿。',
       memberPositionSaveError: '职位保存失败，请重试。',
       positionMarket: {
+        categoryFilters: '职位分类',
+        all: '全部',
         title: '职位市场',
         back: '返回职位编辑',
         loading: '正在加载职位模板…',
