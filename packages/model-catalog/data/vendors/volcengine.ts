@@ -62,7 +62,7 @@ export const OFFERING_RULES: OfferingRule[] = [
     patch: { reasoning: REASONING.effortNo },
     confidence: 'inferred',
     source:
-      '上游 models.dev 的火山托管 glm-5.4 只提供 reasoning_effort（low / high / max），没有关闭取值；沿用同形态 glm-5.3 的结论，暂记 inferred',
+      '上游 models.dev 的火山托管 glm-5.4 只提供 reasoning_effort（low / high / max），没有关闭取值；与智谱官方 glm-5.4 的档位一致，关闭语义沿用同形态 glm-5.3 的结论，暂记 inferred',
   },
   {
     providerId: 'volcengine',
