@@ -446,6 +446,56 @@ test('强制思考模型保留目录强度档位，忽略旧映射且拒绝关�
   }
 });
 
+test('百炼 Kimi K3.1 保留四档，关闭落到 enable_thinking', async () => {
+  const record = offering('alibaba-cn', 'kimi-k3.1-pro');
+  const controls = getModelReasoningControls(
+    getCatalogReasoning(record, getProvider('alibaba-cn')),
+    'chat-completions',
+  );
+  const levels = ['low', 'medium', 'high', 'max'];
+  assert.deepEqual(controls.levels, [...levels, 'off']);
+  const capture = requests('chat-completions');
+  for (const level of [...levels, 'off'])
+    await consume(
+      await createModelDriver(connection('chat-completions', record), level, capture.dependencies),
+    );
+  levels.forEach((level, index) => {
+    assert.equal(capture.values[index].body.enable_thinking, true, level);
+    assert.equal(capture.values[index].body.reasoning_effort, level, level);
+  });
+  assert.equal(capture.values[4].body.enable_thinking, false);
+  assert.equal(capture.values[4].body.reasoning_effort, undefined);
+});
+
+test('升级后已移除的调用记录提示重新选择模型，切换后恢复', async () => {
+  const capture = requests('chat-completions');
+  await assert.rejects(
+    createModelDriver(
+      {
+        ...connection('chat-completions', { id: 'volcengine-coding-plan/kimi-k2.7-code' }),
+      },
+      undefined,
+      capture.dependencies,
+    ),
+    (error: Error & { code?: string }) => {
+      assert.equal(error.code, 'unknown-offering');
+      assert.match(error.message, /重新选择模型/);
+      return true;
+    },
+  );
+  assert.equal(capture.values.length, 0);
+
+  const record = offering('volcengine-coding-plan', 'glm-5.3');
+  await consume(
+    await createModelDriver(
+      connection('chat-completions', record),
+      undefined,
+      capture.dependencies,
+    ),
+  );
+  assert.equal(capture.values.length, 1);
+});
+
 test('弃用型号仍可投影历史思考能力，但不能再发起模型请求', async () => {
   for (const [providerId, modelId, levels] of [
     ['minimax-cn', 'MiniMax-M2.7', []],
