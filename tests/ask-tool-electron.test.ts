@@ -331,12 +331,14 @@ test(
         .getByText('已收到完整答案，继续任务', { exact: true })
         .waitFor();
       await page.locator('.chat-process-trigger[aria-expanded="false"]').click();
+      await page.locator('.chat-summary[aria-expanded="false"]').click();
       await page.locator('.chat-tool[data-renderer="ask"] .chat-tool-trigger').click();
       await page.locator('.ask-history').getByText('仅在开发环境验证', { exact: false }).waitFor();
       await page.locator('.ask-history').getByText('其他观测', { exact: false }).waitFor();
       await page.reload();
       await page.locator('.sidebar-session').filter({ hasText: '桌面询问测试' }).click();
       await page.locator('.chat-process-trigger[aria-expanded="false"]').click();
+      await page.locator('.chat-summary[aria-expanded="false"]').click();
       await page.locator('.chat-tool[data-renderer="ask"][data-status="succeeded"]').waitFor();
       await page.locator('.chat-tool[data-renderer="ask"] .chat-tool-trigger').click();
       await page.locator('.ask-history').getByText('修复优先', { exact: false }).waitFor();
@@ -455,6 +457,7 @@ test(
       await card.waitFor({ state: 'hidden', timeout: 45000 });
       await page.getByTestId('chat').getByText('回答超时，继续任务', { exact: true }).waitFor();
       await page.locator('.chat-process-trigger[aria-expanded="false"]').last().click();
+      await page.locator('.chat-summary[aria-expanded="false"]').last().click();
       await page
         .locator('.chat-tool[data-renderer="ask"][data-status="succeeded"]')
         .last()

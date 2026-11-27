@@ -272,14 +272,28 @@ test('计划取最后一次成功的待办，失败的调用不覆盖上一份',
   assert.equal(latestTodo([tool('Todo', 'succeeded', { result: todo([]) })]), null);
 });
 
-test('待审批、待作答与问题卡常驻，普通失败工具收进时间线', () => {
-  assert.equal(isPinnedTool(tool('shell', 'running', { approvalPending: true }).tool!), true);
-  assert.equal(isPinnedTool(tool('Ask', 'succeeded').tool!), true);
-  assert.equal(isPinnedTool(tool('PopQuiz', 'running', { questionPending: true }).tool!), true);
-  assert.equal(isPinnedTool(tool('Todo', 'failed').tool!), false);
-  assert.equal(isPinnedTool(tool('Read', 'failed').tool!), false);
-  assert.equal(isPinnedTool(tool('shell', 'cancelled').tool!), false);
-  assert.equal(isPinnedTool(tool('shell', 'unknown').tool!), false);
-  assert.equal(isPinnedTool(tool('Read', 'succeeded').tool!), false);
-  assert.equal(isPinnedTool(tool('shell', 'running').tool!), false);
+test('待审批和待作答常驻，普通工具行收进时间线', () => {
+  assert.equal(
+    isPinnedTool(tool('shell', 'running', { approvalPending: true }).tool!, 'partial'),
+    true,
+  );
+  assert.equal(
+    isPinnedTool(tool('PopQuiz', 'running', { questionPending: true }).tool!, 'interrupted'),
+    true,
+  );
+  assert.equal(isPinnedTool(tool('Todo', 'failed').tool!, 'complete'), false);
+  assert.equal(isPinnedTool(tool('Read', 'failed').tool!, 'complete'), false);
+  assert.equal(isPinnedTool(tool('shell', 'cancelled').tool!, 'interrupted'), false);
+  assert.equal(isPinnedTool(tool('shell', 'unknown').tool!, 'interrupted'), false);
+  assert.equal(isPinnedTool(tool('Read', 'succeeded').tool!, 'complete'), false);
+  assert.equal(isPinnedTool(tool('shell', 'running').tool!, 'partial'), false);
+});
+
+test('询问和抽查历史随整轮完成收进时间线，活动与中断状态保留原展示', () => {
+  for (const name of ['Ask', 'PopQuiz']) {
+    const view = tool(name, 'succeeded').tool!;
+    assert.equal(isPinnedTool(view, 'partial'), true);
+    assert.equal(isPinnedTool(view, 'interrupted'), true);
+    assert.equal(isPinnedTool(view, 'complete'), false);
+  }
 });

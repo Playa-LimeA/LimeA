@@ -1,4 +1,4 @@
-import type { ChatMessagePart } from '../../../../shared/contracts/chat.ts';
+import type { ChatMessagePart, ChatMessageStatus } from '../../../../shared/contracts/chat.ts';
 import type { ChatToolView } from '../../../../shared/contracts/tools/tool.ts';
 import type { TodoItem } from '../../../../shared/contracts/tools/todo.ts';
 import { nativeSearchKey, readNativeSearchPart } from './native-search-parts.ts';
@@ -147,12 +147,11 @@ export function latestTodo(parts: readonly ChatMessagePart[]): TodoItem[] | null
   return null;
 }
 
-/** 待处理请求与问题卡在时间线折叠时仍可见。 */
-export function isPinnedTool(view: ChatToolView): boolean {
+/** 待处理请求保持可见，整轮完成后将问题工具的历史行收进时间线。 */
+export function isPinnedTool(view: ChatToolView, messageStatus: ChatMessageStatus): boolean {
   return (
     Boolean(view.approvalPending) ||
     Boolean(view.questionPending) ||
-    view.name === 'Ask' ||
-    view.name === 'PopQuiz'
+    (messageStatus !== 'complete' && (view.name === 'Ask' || view.name === 'PopQuiz'))
   );
 }

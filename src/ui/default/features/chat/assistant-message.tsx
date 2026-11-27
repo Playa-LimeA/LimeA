@@ -256,7 +256,7 @@ export const AssistantMessage = memo(function AssistantMessage({
     const node = renderPart(part);
     if (!node) continue;
     processNodes.push(node);
-    if (compact && part.tool && isPinnedTool(part.tool)) pinnedNodes.push(node);
+    if (compact && part.tool && isPinnedTool(part.tool, message.status)) pinnedNodes.push(node);
   }
   while (nextSteer < steers.length) processNodes.push(renderSteer(steers[nextSteer++]!));
 

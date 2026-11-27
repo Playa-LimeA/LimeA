@@ -485,3 +485,140 @@ test(
     assert.equal(await page.locator('.chat-process-timeline .chat-tool').count(), 0);
   },
 );
+
+test(
+  'Chat 和 Learn 的交互卡可直接操作，完成后的问答和抽查记录收进第二层',
+  { timeout: 90_000 },
+  async (context) => {
+    const directory = await mkdtemp(join(tmpdir(), 'limea-process-density-'));
+    const root = join(directory, 'workspace');
+    await mkdir(root);
+    const answerText = '这轮学习已完成';
+    const streams = [
+      readProtocolStream(
+        'chat-completions',
+        {
+          questions: [
+            {
+              id: 'topic',
+              question: '想聊什么？',
+              type: 'single',
+              options: [{ label: '函数' }, { label: '对象' }],
+            },
+          ],
+        },
+        { name: 'Ask', callId: 'chat-ask' },
+      ),
+      protocolStream('chat-completions', { chunks: ['收到，开始聊函数'] }),
+      readProtocolStream(
+        'chat-completions',
+        {
+          questions: [
+            {
+              id: 'object',
+              question: '哪个是对象？',
+              type: 'single',
+              options: [{ label: '有属性的值' }, { label: '数字字面量' }],
+            },
+          ],
+        },
+        { name: 'PopQuiz', callId: 'learn-quiz' },
+      ),
+    ];
+    let requests = 0;
+    const server = createServer(async (incoming, response) => {
+      const body = Buffer.concat(await Array.fromAsync(incoming)).toString('utf8');
+      const step = requests++;
+      if (step === 3) {
+        const { messages } = JSON.parse(body) as { messages: { role: string; content: string }[] };
+        const submitted = messages.findLast((message) => message.role === 'tool');
+        const { quizId } = JSON.parse(submitted?.content ?? '{}') as { quizId?: string };
+        if (!quizId) {
+          response.writeHead(400).end('Missing quiz answer');
+          return;
+        }
+        streams.push(
+          readProtocolStream(
+            'chat-completions',
+            {
+              action: 'grade',
+              quizId,
+              grades: [{ id: 'object', verdict: 'correct', explanation: '对象可以有属性。' }],
+            },
+            { name: 'PopQuiz', callId: 'learn-grade' },
+          ),
+          protocolStream('chat-completions', { chunks: [answerText] }),
+        );
+      }
+      response.writeHead(200, { 'content-type': 'text/event-stream' });
+      response.end(streams[step]);
+    });
+    const page = await launchProcessDensity(context, directory, root, server);
+    const workspace = () => page.locator('.workspace-root:visible');
+    const switchTo = async (name: 'Chat' | 'Learn') => {
+      await workspace().locator('.cy-mode-switch').getByText(name, { exact: true }).click();
+      await page
+        .locator(`.workspace-root[data-conversation-mode="${name.toLowerCase()}"]:visible`)
+        .waitFor();
+    };
+    const send = async (prompt: string) => {
+      const input = workspace().locator('.cy-composer textarea');
+      await input.fill(prompt);
+      await input.press('Enter');
+    };
+    const submit = async (question: string) => {
+      const card = workspace().locator('.ask-card');
+      const options = card.getByRole('group', { name: question, exact: true });
+      await options.waitFor();
+      assert.equal(await workspace().locator('.chat-process-timeline').count(), 0);
+      await options.getByRole('radio').first().check();
+      await card.getByRole('button', { name: '提交', exact: true }).click();
+    };
+    const openHistory = async (responseText: string, renderer: string) => {
+      const turn = workspace().locator('.chat-message-row[data-role="assistant"]');
+      const worked = turn.getByRole('button', { name: /^已工作/, expanded: false });
+      await worked.waitFor();
+      const answer = turn
+        .locator('.chat-assistant-content')
+        .getByText(responseText, { exact: true });
+      await answer.waitFor();
+      const history = turn.locator(renderer);
+      await history.waitFor({ state: 'hidden' });
+      await worked.click();
+      const summary = turn.getByRole('button', { name: /^查看过程/, expanded: false });
+      await summary.waitFor();
+      assert.equal(await history.count(), 0);
+      await summary.click();
+      return turn.locator('.chat-process-timeline');
+    };
+
+    await switchTo('Chat');
+    await send('先向我确认聊天主题');
+    await submit('想聊什么？');
+    const askRow = '[data-renderer="ask"]';
+    const chatHistory = await openHistory('收到，开始聊函数', askRow);
+    await chatHistory.locator(askRow).locator('.chat-tool-trigger').click();
+    await chatHistory.locator('.ask-history').getByText('函数', { exact: true }).waitFor();
+
+    await page.evaluate(() => window.limea.characterLibrary({ type: 'create', name: '学习搭档' }));
+    await switchTo('Learn');
+    await workspace().locator('.character-tile').filter({ hasText: '学习搭档' }).click();
+    await send('请抽查我对对象的理解');
+    await submit('哪个是对象？');
+    const review = workspace().locator('.quiz-review-card');
+    const resume = review.getByRole('button', { name: '继续学习', exact: true });
+    await resume.waitFor();
+    assert.equal(await workspace().locator('.chat-process-timeline').count(), 0);
+    assert.equal(requests, 4);
+    await resume.click();
+    await review.waitFor({ state: 'hidden' });
+
+    const quizRow = '[data-renderer="pop-quiz"]';
+    const gradeRow = '[data-renderer="pop-quiz-grading"]';
+    const learnHistory = await openHistory(answerText, `${quizRow}, ${gradeRow}`);
+    assert.equal(await learnHistory.locator(quizRow).count(), 1);
+    await learnHistory.locator(gradeRow).locator('.chat-tool-trigger').click();
+    await learnHistory.getByText('对象可以有属性。', { exact: true }).waitFor();
+    assert.equal(requests, 5);
+  },
+);
