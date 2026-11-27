@@ -9,9 +9,76 @@ import { BLANK_CHARACTER_ID } from '../../shared/contracts/character-library.ts'
 import type { CharacterLibraryStore } from '../../application/ports/character-library-store.ts';
 import sharp from 'sharp';
 import {
+  inspectCharacterFiles,
   readCharacterArchive,
   writeCharacterArchive,
 } from '../../infrastructure/filesystem/character-card.ts';
+
+test('旧版已导入的角色卡从会话绑定修订恢复参考原图', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'limea-character-reference-upgrade-'));
+  const database = await openDatabase({
+    databasePath: join(dir, 'test.sqlite'),
+    migrationsDirectory: resolve('src/infrastructure/database/migrations'),
+  });
+  t.after(async () => {
+    database.close();
+    await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  });
+  const service = createCharacterLibraryService({
+    store: database.store as unknown as CharacterLibraryStore,
+    legacy: async () => ({
+      state: { revision: 0, mode: 'none', soul: '', voiceExamples: '', avatar: null },
+      builtin: { soul: '', voiceExamples: '' },
+    }),
+  });
+  await service.initialize();
+  const image = await sharp({
+    create: { width: 64, height: 96, channels: 3, background: '#aaccee' },
+  })
+    .png()
+    .toBuffer();
+  const manifest = {
+    format: 'limea-character',
+    formatVersion: 1,
+    id: 'test.older-import',
+    version: '1.0.0',
+    name: '旧版导入',
+    files: [{ role: 'gallery', path: 'assets/front.png' }],
+    extensions: { 'limea.imageReferences': ['assets/front.png'] },
+  };
+  const files = new Map([
+    ['character.json', Buffer.from(JSON.stringify(manifest))],
+    ['assets/front.png', image],
+  ]);
+  const { summary } = await inspectCharacterFiles(files);
+  const archive = await writeCharacterArchive(files);
+  database.store.saveCharacterRevision({
+    summary,
+    archive,
+    runtime: { worldbook: [] },
+    expectedRevision: 0,
+  });
+  const { characterId, revision } = summary;
+  database.store.createSession({ sessionId: 'legacy-reference-session', title: '旧版导入' });
+  database.store.beginRun({
+    sessionId: 'legacy-reference-session',
+    runId: 'legacy-reference-run',
+    requestKey: 'legacy-reference-request',
+    inputMessageId: 'legacy-reference-input',
+    outputMessageId: 'legacy-reference-output',
+    modelRef: 'test',
+    content: '画一张你的全身照',
+    characterId,
+  });
+  assert.equal(
+    database.store.getRunCharacter('legacy-reference-run').imageReferencePaths,
+    undefined,
+  );
+  assert.equal((await service.request({ type: 'get', characterId })).referenceImages.length, 1);
+  const reference = await service.getGenerationReference('legacy-reference-run');
+  assert.deepEqual(reference, { characterId, revision });
+  assert.deepEqual(await service.loadGenerationReferences(reference!, 1), [image]);
+});
 
 test('library initializes once, creates editable cards, exports and reimports immutable revisions', async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'limea-character-library-'));
@@ -121,7 +188,7 @@ test('library initializes once, creates editable cards, exports and reimports im
   await writeFile(imagePath, image);
   const changed = await service.chooseImage(
     { characterId: created.characterId, expectedRevision: 2, role: 'cover' },
-    imagePath,
+    [imagePath],
   );
   assert.equal(changed.revision, 3);
   const imageExport = join(dir, 'image.limea');
@@ -130,6 +197,51 @@ test('library initializes once, creates editable cards, exports and reimports im
   const asset = changed.manifest.files.find((file) => file.role === 'cover')!;
   assert.ok(asset.path.endsWith('.webp'));
   assert.deepEqual(imageArchive.get(asset.path), image);
+  const referencePath = join(dir, 'reference.webp');
+  const otherImage = await sharp(image).flip().png().toBuffer();
+  const otherPath = join(dir, 'second.png');
+  const invalidPath = join(dir, 'invalid.png');
+  await writeFile(referencePath, image);
+  await writeFile(otherPath, otherImage);
+  await writeFile(invalidPath, 'invalid image');
+  const upload = {
+    characterId: created.characterId,
+    expectedRevision: 3,
+    role: 'reference',
+  } as const;
+  await assert.rejects(service.chooseImage(upload, [referencePath, invalidPath]));
+  assert.equal(
+    (await service.request({ type: 'get', characterId: created.characterId })).revision,
+    3,
+  );
+  await assert.rejects(
+    service.chooseImage(upload, Array(5).fill(referencePath)),
+    /最多可保存 4 张/,
+  );
+  const withReferences = await service.chooseImage(upload, [referencePath, otherPath]);
+  assert.equal(withReferences.revision, 4);
+  assert.deepEqual(
+    withReferences.referenceImages.map(({ name }) => name),
+    ['reference.webp', 'second.png'],
+  );
+  assert.deepEqual(await service.loadGenerationReferences(withReferences, 2), [image, otherImage]);
+  assert.deepEqual(await service.loadGenerationReferences(withReferences, 1), [image]);
+  await service.exportFile(created.characterId, imageExport);
+  const referencesExport = await readCharacterArchive(await readFile(imageExport));
+  assert.deepEqual(
+    withReferences.referenceImages.map(({ path }) => referencesExport.get(path)),
+    [image, otherImage],
+  );
+  assert.equal((await service.importFile(imageExport)).revision, 4);
+  await assert.rejects(service.chooseImage(upload, [referencePath]), /版本已变化/);
+  const removed = await service.request({
+    type: 'remove-reference-image',
+    characterId: created.characterId,
+    expectedRevision: 4,
+    path: withReferences.referenceImages[0]!.path,
+  });
+  assert.deepEqual(await service.loadGenerationReferences(removed, 2), [otherImage]);
+  assert.deepEqual(await service.loadGenerationReferences(withReferences, 2), [image, otherImage]);
   const unchanged = Buffer.from('\uFEFF原始台词\r\n');
   imageArchive.set('prompts/persona.md', unchanged);
   const bomPath = join(dir, 'bom.limea');
@@ -326,7 +438,13 @@ test('legacy custom persona becomes an independent roundtrippable card without s
     (c) => c.name === '自定义角色（旧版）',
   )!;
   const stored = database.store.getCharacterRevision({ characterId: card.characterId })!;
-  assert.deepEqual(Object.keys(stored.runtime).sort(), ['soul', 'voiceExamples', 'worldbook']);
+  assert.deepEqual(Object.keys(stored.runtime).sort(), [
+    'imageReferencePaths',
+    'soul',
+    'voiceExamples',
+    'worldbook',
+  ]);
+  assert.deepEqual(stored.runtime.imageReferencePaths, []);
   assert.equal(stored.runtime.soul, '旧人设');
   assert.ok(card.avatar?.kind === 'image');
   const preview = await sharp(Buffer.from(card.avatar.dataUrl.split(',')[1]!, 'base64')).metadata();

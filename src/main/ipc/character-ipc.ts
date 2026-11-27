@@ -29,7 +29,7 @@ export function registerCharacterIpc(options: {
     options.assertMainFrame(event);
     const input = characterImageInputSchema.parse(raw);
     const selected = await dialog.showOpenDialog(options.windows.getMainWindow()!, {
-      properties: ['openFile'],
+      properties: input.role === 'reference' ? ['openFile', 'multiSelections'] : ['openFile'],
       filters: [{ name: '图片', extensions: ['png', 'jpg', 'jpeg', 'webp'] }],
     });
     options.assertMainFrame(event);
@@ -39,7 +39,7 @@ export function registerCharacterIpc(options: {
     return options.backend.request({
       type: 'choose-character-image',
       input,
-      path: selected.filePaths[0],
+      paths: selected.filePaths,
     });
   });
   ipcMain.handle(DESKTOP_IPC.characterLibrary, async (event, raw: unknown) => {

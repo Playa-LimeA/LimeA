@@ -300,7 +300,7 @@ export function createRunController(options: RunControllerOptions) {
           let enabledTools = enabledToolsFor(
             input.model,
             input.model.toolsSupported && !teamDirect
-              ? await options.tools?.imageGenerationDefinition?.()
+              ? await options.tools?.imageGenerationDefinition?.(record.runId)
               : undefined,
           );
           const interaction =

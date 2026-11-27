@@ -2808,6 +2808,12 @@ export const enUS = {
     characterCard: 'Character cards',
     characterCardNew: 'New character',
     characterCardImport: 'Import card',
+    characterReferenceImages: 'Image references',
+    characterAddReferenceImages: 'Add reference images',
+    characterReferenceImagesDescription:
+      'Used when drawing this character. Save up to {{count}} images. Services that accept one image use the first.',
+    characterRemoveReferenceImage: 'Remove',
+    characterRemoveReferenceImageNamed: 'Remove reference image {{name}}',
     marketGoToLike: 'Go to like',
     marketLikeHint:
       'Sign in on the issue page and give it a thumbs up. The count refreshes when you return.',

@@ -6,7 +6,9 @@ import { parseDocument } from 'yaml';
 import {
   characterManifestSchema,
   characterDeclaredFiles,
+  characterImageReferencePaths,
   characterWork,
+  type CharacterDocument,
   type CharacterManifest,
   type CharacterRuntime,
   type CharacterSummary,
@@ -15,7 +17,8 @@ import { parseWorldbook } from '../../application/characters/worldbook.ts';
 
 export const CHARACTER_CARD_MAX_BYTES = 32 * 1024 * 1024;
 const MAX_EXPANDED = 64 * 1024 * 1024;
-const MAX_FILE = 16 * 1024 * 1024;
+export const CHARACTER_CARD_MAX_FILE_BYTES = 16 * 1024 * 1024;
+const MAX_ENTRIES = 256;
 export function safeCharacterPath(path: string): string {
   return safeArchivePath(path, '角色卡');
 }
@@ -24,11 +27,18 @@ export async function readCharacterArchive(bytes: Uint8Array): Promise<Map<strin
     label: '角色卡',
     maxBytes: CHARACTER_CARD_MAX_BYTES,
     maxExpanded: MAX_EXPANDED,
-    maxFile: MAX_FILE,
-    maxEntries: 256,
+    maxFile: CHARACTER_CARD_MAX_FILE_BYTES,
+    maxEntries: MAX_ENTRIES,
   });
 }
 export async function writeCharacterArchive(files: Map<string, Buffer>): Promise<Buffer> {
+  if (files.size > MAX_ENTRIES) throw new Error('角色卡文件数量超限');
+  let expanded = 0;
+  for (const bytes of files.values()) {
+    if (bytes.length > CHARACTER_CARD_MAX_FILE_BYTES) throw new Error('角色卡单个文件大小超限');
+    expanded += bytes.length;
+  }
+  if (expanded > MAX_EXPANDED) throw new Error('角色卡解压后总大小超限');
   const zip = new ZipFile();
   const done = new Promise<Buffer>((resolve, reject) => {
     const chunks: Buffer[] = [];
@@ -54,6 +64,16 @@ export function readCharacterText(bytes: Buffer, path: string): string {
     throw new Error(`${path}：文本必须使用 UTF-8 编码`, { cause });
   }
 }
+export function readCharacterManifest(files: ReadonlyMap<string, Buffer>): CharacterManifest {
+  const rawManifest = files.get('character.json');
+  if (!rawManifest) throw new Error('角色卡根目录缺少 character.json');
+  const manifestText = readCharacterText(rawManifest, 'character.json');
+  const parsedManifest: unknown = JSON.parse(manifestText);
+  // Reuse the existing syntax parser to reject duplicate keys, including escaped spellings.
+  const uniqueDocument = parseDocument(manifestText, { uniqueKeys: true, schema: 'json' });
+  if (uniqueDocument.errors.length) throw new Error('character.json 包含重复或无效的字段');
+  return characterManifestSchema.parse(parsedManifest);
+}
 export async function inspectCharacterFiles(
   files: Map<string, Buffer>,
   revision = 1,
@@ -62,17 +82,13 @@ export async function inspectCharacterFiles(
   runtime: CharacterRuntime;
   summary: CharacterSummary;
   texts: Record<string, string>;
+  referenceImages: CharacterDocument['referenceImages'];
 }> {
-  const rawManifest = files.get('character.json');
-  if (!rawManifest) throw new Error('角色卡根目录缺少 character.json');
-  const manifestText = readCharacterText(rawManifest, 'character.json');
-  const parsedManifest: unknown = JSON.parse(manifestText);
-  // Reuse the existing syntax parser to reject duplicate keys, including escaped spellings.
-  const uniqueDocument = parseDocument(manifestText, { uniqueKeys: true, schema: 'json' });
-  if (uniqueDocument.errors.length) throw new Error('character.json 包含重复或无效的字段');
-  const manifest = characterManifestSchema.parse(parsedManifest);
+  const manifest = readCharacterManifest(files);
+  const referencePaths = characterImageReferencePaths(manifest);
   const runtime: CharacterRuntime = {
     worldbook: [],
+    imageReferencePaths: referencePaths,
     ...(manifest.prompts || manifest.files.some((file) => file.role === 'fixed')
       ? { fixedPrompts: [] }
       : {}),
@@ -80,6 +96,7 @@ export async function inspectCharacterFiles(
   const texts = Object.create(null) as Record<string, string>;
   const roles = new Set<string>();
   const paths = new Set<string>();
+  const referencePreviews = new Map<string, CharacterDocument['referenceImages'][number]>();
   let avatar: CharacterSummary['avatar'] = null;
   let cover: string | null = null;
   const declarations = characterDeclaredFiles(manifest);
@@ -105,6 +122,18 @@ export async function inspectCharacterFiles(
         };
       if (file.role === 'cover')
         cover = `data:image/webp;base64,${(await image.rotate().resize(360, 480, { fit: 'cover' }).webp({ quality: 82 }).toBuffer()).toString('base64')}`;
+      if (referencePaths.includes(file.path)) {
+        const preview = await image
+          .rotate()
+          .resize(160, 160, { fit: 'inside', withoutEnlargement: true })
+          .webp()
+          .toBuffer();
+        referencePreviews.set(file.path, {
+          path: file.path,
+          name: file.description || file.path.split('/').at(-1)!,
+          preview: `data:image/webp;base64,${preview.toString('base64')}`,
+        });
+      }
     } else {
       const text = readCharacterText(bytes, file.path);
       texts[file.path] = text;
@@ -127,6 +156,7 @@ export async function inspectCharacterFiles(
     manifest,
     runtime,
     texts,
+    referenceImages: referencePaths.map((path) => referencePreviews.get(path)!),
     summary: {
       characterId: `card:${createHash('sha256').update(manifest.id).digest('hex').slice(0, 32)}`,
       revision,

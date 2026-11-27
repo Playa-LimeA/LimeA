@@ -7,6 +7,7 @@ import type {
 } from '../../../../shared/contracts/character-library';
 import {
   BLANK_CHARACTER_ID,
+  CHARACTER_IMAGE_REFERENCE_LIMIT,
   characterDeclaredFiles,
   characterExampleFiles,
 } from '../../../../shared/contracts/character-library';
@@ -138,6 +139,14 @@ export function CharacterLibraryPage({
     setDirty(false);
     setPendingDelete(false);
   };
+  const updateReferenceImages = (action: () => Promise<CharacterDocument | null>) =>
+    run(async () => {
+      const value = await action();
+      if (!value) return;
+      setDocument(value);
+      await refresh();
+      onChange();
+    });
   const isMarkdown = /\.(?:md|markdown|mdown|mkd|mkdn)$/i.test(activeFile);
   const previewing = !listMode && isMarkdown && markdownMode === 'preview';
   const files = document
@@ -410,6 +419,72 @@ export function CharacterLibraryPage({
                   />
                 </label>
               </div>
+            )}
+            {!document.builtin && (
+              <section
+                className="character-reference-images"
+                aria-labelledby="character-reference-images-heading"
+              >
+                <div className="character-file-group-heading">
+                  <h3 id="character-reference-images-heading">
+                    {t('settings.characterReferenceImages')}
+                  </h3>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={
+                      busy ||
+                      dirty ||
+                      entryEditing ||
+                      document.referenceImages.length >= CHARACTER_IMAGE_REFERENCE_LIMIT
+                    }
+                    onClick={() =>
+                      void updateReferenceImages(() =>
+                        services.chooseCharacterImage({
+                          characterId: document.characterId,
+                          expectedRevision: document.revision,
+                          role: 'reference',
+                        }),
+                      )
+                    }
+                  >
+                    {t('settings.characterAddReferenceImages')}
+                  </Button>
+                </div>
+                <p>
+                  {t('settings.characterReferenceImagesDescription', {
+                    count: CHARACTER_IMAGE_REFERENCE_LIMIT,
+                  })}
+                </p>
+                {document.referenceImages.length > 0 && (
+                  <ul>
+                    {document.referenceImages.map(({ path, name, preview }) => (
+                      <li key={path}>
+                        <img src={preview} alt="" />
+                        <span title={name}>{name}</span>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          disabled={busy || dirty || entryEditing}
+                          aria-label={t('settings.characterRemoveReferenceImageNamed', { name })}
+                          onClick={() =>
+                            void updateReferenceImages(() =>
+                              services.characterLibrary({
+                                type: 'remove-reference-image',
+                                characterId: document.characterId,
+                                expectedRevision: document.revision,
+                                path,
+                              }),
+                            )
+                          }
+                        >
+                          {t('settings.characterRemoveReferenceImage')}
+                        </Button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
             )}
             <CharacterSpeechBinding key={document.characterId} characterId={document.characterId} />
             <div className="character-file-groups" aria-label="角色卡文件">

@@ -2,11 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import sharp from 'sharp';
 import { createHash } from 'node:crypto';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
+import { setTimeout as delay } from 'node:timers/promises';
 import electronPath from 'electron';
 import { _electron as electron, type ElectronApplication } from 'playwright';
 import type { DesktopApi } from '../src/shared/contracts/app.ts';
@@ -586,3 +587,286 @@ for (const protocol of ['chat-completions', 'anthropic'] as const)
       await rm(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
     }
   });
+
+test('角色设定原图按会话修订读取，本次指定的图片优先', { timeout: 90_000 }, async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'limea-character-image-'));
+  const png = (background: string) =>
+    sharp({ create: { width: 240, height: 120, channels: 3, background } })
+      .png()
+      .toBuffer();
+  const originals = await Promise.all([png('#224466'), png('#996644')]);
+  const generated = await png('#8179bb');
+  const paths = [join(dir, 'front.png'), join(dir, 'back.png')];
+  await Promise.all(paths.map((path, index) => writeFile(path, originals[index]!)));
+  const hash = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex');
+  const protocol = 'chat-completions';
+  const calls: { route?: string; hashes: string[] }[] = [];
+  const errors: unknown[] = [];
+  let stage: 'default' | 'explicit' | 'unrelated' | 'blank' | 'missing' | 'text-only' = 'default';
+  let step = 0;
+  let turn = 0;
+  let explicitReference = '';
+  const server = createServer(async (req, res) => {
+    try {
+      const chunks: Buffer[] = [];
+      for await (const chunk of req) chunks.push(Buffer.from(chunk));
+      const body = Buffer.concat(chunks);
+      if (req.url?.includes('/images/')) {
+        const hashes: string[] = [];
+        if (req.url.endsWith('/edits')) {
+          const form = await new Response(Uint8Array.from(body), {
+            headers: { 'content-type': String(req.headers['content-type']) },
+          }).formData();
+          const files = [...form.getAll('image[]'), ...form.getAll('image')];
+          for (const file of files) {
+            assert.ok(file instanceof Blob);
+            hashes.push(hash(new Uint8Array(await file.arrayBuffer())));
+          }
+        }
+        calls.push({ route: req.url, hashes });
+        res.setHeader('content-type', 'application/json');
+        res.end(JSON.stringify({ data: [{ b64_json: generated.toString('base64') }] }));
+        return;
+      }
+      step++;
+      res.setHeader('content-type', 'text/event-stream');
+      if (step > 1) {
+        if (turn === 1)
+          explicitReference = body.toString().match(/generated:[a-f0-9-]{36}/)?.[0] ?? '';
+        if (stage === 'missing') assert.match(body.toString(), /image-reference-missing/);
+        res.end(protocolStream(protocol, { chunks: ['本轮完成'] }));
+        return;
+      }
+      const tool = JSON.parse(body.toString()).tools?.find(
+        (tool: { function: { name: string } }) => tool.function.name === 'GenerateImage',
+      );
+      assert.ok(tool);
+      assert.equal(
+        'useCharacterReferences' in tool.function.parameters.properties,
+        stage !== 'blank' && stage !== 'text-only',
+      );
+      if (stage === 'text-only') {
+        assert.match(tool.function.description, /saved character references|当前角色已保存设定图/);
+        res.end(protocolStream(protocol, { chunks: ['本服务只能按文字绘制，是否继续？'] }));
+        return;
+      }
+      for (const original of originals) assert.ok(!body.includes(original.toString('base64')));
+      const input = { prompt: 'Fixture image' };
+      const explicit = stage === 'explicit' || stage === 'missing';
+      res.end(
+        readProtocolStream(
+          protocol,
+          {
+            ...input,
+            ...(stage === 'default' || explicit ? { useCharacterReferences: true } : {}),
+            ...(explicit
+              ? {
+                  referenceImages: [
+                    stage === 'explicit'
+                      ? explicitReference
+                      : 'generated:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+                  ],
+                }
+              : {}),
+          },
+          { name: 'GenerateImage', callId: 'character-image-' + turn },
+        ),
+      );
+    } catch (error) {
+      errors.push(error);
+      res.writeHead(400).end();
+    }
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const address = server.address();
+  assert.ok(address && typeof address !== 'string');
+  const endpoint = `http://127.0.0.1:${address.port}/v1`;
+  let app: ElectronApplication | undefined;
+  try {
+    const env: NodeJS.ProcessEnv = {
+      ...process.env,
+      LIMEA_USER_DATA_DIR: dir,
+      LIMEA_DISABLE_SANDBOX_SETUP: '1',
+    };
+    delete env['ELECTRON_RUN_AS_NODE'];
+    delete env['ELECTRON_RENDERER_URL'];
+    app = await electron.launch({
+      executablePath: electronPath as unknown as string,
+      args: [resolve('.')],
+      env,
+    });
+    const page = await app.firstWindow();
+    page.setDefaultTimeout(15_000);
+    await page.waitForFunction(
+      async () =>
+        (await (window as unknown as { limea: DesktopApi }).limea.getStartupState()).phase ===
+        'shell-ready',
+    );
+    await page.evaluate(async (baseURL) => {
+      const api = (window as unknown as { limea: DesktopApi }).limea;
+      const channel = (await api.listModelServices())
+        .flatMap((p) => p.channels)
+        .find((c) => c.providerId === 'deepseek')!;
+      const model = channel.models.find((m) => m.apiModelId === 'deepseek-v4-pro')!;
+      await api.saveModelSettings({
+        name: 'Character image fixture',
+        makeActive: true,
+        providerId: channel.providerId,
+        protocol: 'chat-completions',
+        baseURL,
+        apiKey: 'fixture-chat',
+        defaultOfferingId: model.offeringId,
+        models: [{ offeringId: model.offeringId, settings: { maxOutputTokens: 512 } }],
+      });
+      await api.saveImageGenerationSettings({
+        enabled: true,
+        endpoint: baseURL,
+        model: 'fixture-image',
+        references: 'images',
+        expectedRevision: (await api.getImageGenerationSettings()).revision,
+        apiKey: 'fixture-image',
+      });
+    }, endpoint);
+    await page.reload();
+    await page.locator('.sidebar-settings').click();
+    await page.getByRole('button', { name: '角色管理', exact: true }).click();
+    await page.getByRole('button', { name: '新建角色', exact: true }).click();
+    const panel = page.getByRole('region', { name: '生图参考图' });
+    await app.evaluate(({ dialog }, filePaths) => {
+      dialog.showOpenDialog = async (windowOrOptions, options?) => {
+        const opened = options ?? windowOrOptions;
+        if (!('properties' in opened) || !opened.properties?.includes('multiSelections'))
+          throw new Error('Expected multiple files');
+        return { canceled: false, filePaths };
+      };
+    }, paths);
+    await panel.getByRole('button', { name: '添加参考图' }).click();
+    await panel.getByText('front.png').waitFor();
+    await panel.getByText('back.png').waitFor();
+    for (const image of await panel.locator('img').all())
+      assert.ok(
+        await image.evaluate(async (img: HTMLImageElement) => {
+          await img.decode();
+          return img.naturalWidth > 0;
+        }),
+      );
+    await Promise.all(paths.map((path) => rm(path)));
+    const role = await page.evaluate(async () =>
+      (
+        await (window as unknown as { limea: DesktopApi }).limea.characterLibrary({ type: 'list' })
+      ).find((c) => !c.builtin)!,
+    );
+    assert.equal(role.revision, 2);
+
+    const draw = async (
+      kind: typeof stage,
+      sessionId: string | null,
+      content: string,
+      characterId?: string,
+    ) => {
+      stage = kind;
+      step = 0;
+      turn++;
+      const result = await page.evaluate(
+        (input) =>
+          (window as unknown as { limea: DesktopApi }).limea.startRun({
+            ...input,
+            conversationMode: 'chat',
+            permissionMode: 'full',
+            requestKey: crypto.randomUUID(),
+          }),
+        { sessionId, content, ...(characterId ? { characterId } : {}) },
+      );
+      const deadline = Date.now() + 15_000;
+      let status = 'partial';
+      while (status === 'partial' && Date.now() < deadline) {
+        await delay(30);
+        status = await page.evaluate(
+          async ({ sessionId, messageId }) => {
+            const api = (window as unknown as { limea: DesktopApi }).limea;
+            return (
+              (await api.listMessages({ sessionId, limit: 2 })).items.find(
+                (m) => m.messageId === messageId,
+              )?.status ?? 'partial'
+            );
+          },
+          { sessionId: result.session.sessionId, messageId: result.outputMessage.messageId },
+        );
+      }
+      assert.deepEqual(errors, []);
+      const expectedSteps = kind === 'text-only' ? 1 : 2;
+      if (step !== expectedSteps) {
+        const outcome = await page.evaluate(
+          async ({ sessionId, runId }) => {
+            const api = (window as unknown as { limea: DesktopApi }).limea;
+            return {
+              attempts: await api.listModelAttempts({ sessionId, runId }),
+              message: (await api.listMessages({ sessionId, limit: 2 })).items.find(
+                (item) => item.role === 'assistant',
+              ),
+            };
+          },
+          { sessionId: result.session.sessionId, runId: result.run.runId },
+        );
+        assert.equal(step, expectedSteps, JSON.stringify(outcome));
+      }
+      assert.equal(status, 'complete');
+      return result;
+    };
+    const first = await draw('default', null, '画一张你的全身照', role.characterId);
+    const sessionId = first.session.sessionId;
+    assert.deepEqual(calls.at(-1), { route: '/v1/images/edits', hashes: [hash(originals[0]!)] });
+    assert.ok(explicitReference);
+    const snapshot = await page.evaluate(
+      async (request) =>
+        (await (window as unknown as { limea: DesktopApi }).limea.getGeneratedImage(request)).data,
+      {
+        sessionId,
+        messageId: first.outputMessage.messageId,
+        executionId: explicitReference.slice('generated:'.length),
+      },
+    );
+
+    await panel.getByRole('button', { name: '移除参考图 front.png' }).click();
+    await panel.getByText('front.png').waitFor({ state: 'detached' });
+    assert.equal(
+      (await draw('default', sessionId, '再画一张你的全身照')).session.characterRevision,
+      2,
+    );
+    assert.deepEqual(calls.at(-1)?.hashes, [hash(originals[0]!)]);
+    assert.equal(
+      (await draw('default', null, '画一张你的近照', role.characterId)).session.characterRevision,
+      3,
+    );
+    assert.deepEqual(calls.at(-1)?.hashes, [hash(originals[1]!)]);
+    await draw('explicit', sessionId, '以第一张生成图为参考画你自己');
+    assert.deepEqual(calls.at(-1)?.hashes, [hash(snapshot)]);
+    const count = calls.length;
+    await draw('missing', sessionId, '照着失效的指定图画你自己');
+    assert.equal(calls.length, count);
+    await draw('unrelated', sessionId, '画一个苹果');
+    assert.deepEqual(calls.at(-1), { route: '/v1/images/generations', hashes: [] });
+    await draw('blank', null, '画一个苹果', 'builtin:blank');
+    assert.deepEqual(calls.at(-1), { route: '/v1/images/generations', hashes: [] });
+    await page.evaluate(async () => {
+      const api = (window as unknown as { limea: DesktopApi }).limea;
+      const { enabled, endpoint, model, revision } = await api.getImageGenerationSettings();
+      await api.saveImageGenerationSettings({
+        enabled,
+        endpoint,
+        model,
+        references: 'text',
+        expectedRevision: revision,
+      });
+    });
+    const beforeTextOnly = calls.length;
+    await draw('text-only', sessionId, '画一张你的近照');
+    assert.equal(calls.length, beforeTextOnly);
+  } finally {
+    await app?.close();
+    server.closeAllConnections();
+    server.close();
+    await rm(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
+  }
+});

@@ -6,6 +6,7 @@ import { FileReadError } from '../../harness/ports/file-reader.ts';
 import {
   generateImageInput,
   generateTextImageInput,
+  imageInputWithCharacterReferences,
   imageInputWithReferences,
   IMAGE_SERVICE_ID,
   imageConfigSchema,
@@ -15,6 +16,7 @@ import {
   type ImageModelTestResult,
   type ImagePreviewRequest,
 } from '../../shared/contracts/image-generation.ts';
+import type { CharacterReference } from '../../shared/contracts/character-library.ts';
 import { attachmentImagePartId } from '../conversations/user-model-content.ts';
 import type {
   ImageGenerationProvider,
@@ -44,6 +46,7 @@ const imageFailureCodes = new Set([
   'image-generation-failed',
   'image-request-interrupted',
 ]);
+const MAX_REFERENCE_BYTES = 50 * 1024 * 1024;
 
 export function projectGenerationReferences(
   messages: readonly ModelMessage[],
@@ -66,6 +69,10 @@ export function createGenerationService(
   store: ImageGenerationStore,
   files: Pick<ImageFiles, 'load' | 'captureBytes'>,
   options: {
+    characterReferences: {
+      forRun: (runId: string) => Promise<CharacterReference | null>;
+      load: (reference: CharacterReference, limit: number) => Promise<Uint8Array[]>;
+    };
     referenceLimit: (
       endpoint: string,
       model: string,
@@ -171,29 +178,43 @@ export function createGenerationService(
         mediaType: image.mediaType,
       };
     },
-    async definition(): Promise<ToolDefinition | undefined> {
+    async definition(runId: string): Promise<ToolDefinition | undefined> {
       const record = await store.getImageService();
       if (!record.enabled || !record.credential) return;
       const { maxReferences } = view(record);
-      const schema = maxReferences
-        ? imageInputWithReferences(maxReferences)
-        : generateTextImageInput;
+      const character = await options.characterReferences.forRun(runId);
+      const hasCharacterReferences = maxReferences > 0 && character !== null;
+      const schema = hasCharacterReferences
+        ? imageInputWithCharacterReferences(maxReferences)
+        : maxReferences
+          ? imageInputWithReferences(maxReferences)
+          : generateTextImageInput;
       const references = maxReferences
         ? 'Use up to ' +
           maxReferences +
           ' references from user attachments or previous successful GenerateImage receipts. Only reference images relevant to the user request.'
-        : 'Text to image only. If the request requires using a supplied image, explain the limitation before drawing and ask whether to proceed from text.';
+        : 'Text to image only. If the request requires a reference image, including a saved character image, explain the limitation before drawing and ask whether to proceed from text.';
       return {
         name: 'GenerateImage',
         description:
           'Generate one image per call. Respect the requested number; for a set, plan each image and call again as needed. Results appear directly in the conversation gallery. ' +
-          references,
+          references +
+          (hasCharacterReferences
+            ? ' This conversation has saved reference images for its bound character. When the user asks to draw that character (including a self-portrait), set useCharacterReferences to true unless the user specifies a different reference or asks to draw without references. Reference images specified by the user take priority. For any other subject, omit useCharacterReferences. If the requested reference cannot be used, report the issue before trying a different approach.'
+            : character
+              ? ' This conversation has saved character references. When asked to draw that character, explain that the current service cannot use them and ask whether to proceed from text, unless the user already asked to draw without references.'
+              : ''),
         descriptionByLanguage: {
           'zh-CN':
             '每次调用生成一张图片。用户指定张数时遵循数量要求。用户需要一套图片时，按内容规划并逐张调用。图片会直接显示在会话图库。' +
             (maxReferences
               ? `每次最多引用 ${maxReferences} 张用户指定的附件或先前生成成功的图片。使用附件说明或工具结果中的引用标识。`
-              : '当前配置仅支持文生图。若用户要求参照图片，先说明限制，取得同意后再按文字绘制。'),
+              : '当前配置仅支持文生图。若用户要求使用参考图，包括角色设定图，先说明限制，取得同意后再按文字绘制。') +
+            (hasCharacterReferences
+              ? ' 当前会话绑定的角色已保存设定图。用户要求画该角色（包括让你画自己）时，将 useCharacterReferences 设为 true。用户指定其他参考图时优先使用指定图。用户要求不用参考图或要画其他主体时，省略该参数。若请求的参考图无法使用，先说明原因再尝试其他方式。'
+              : character
+                ? ' 当前角色已保存设定图。用户要求画该角色时，说明当前服务无法使用这些设定图，先确认是否改为文生图。用户已明确要求不使用参考图时，可以直接绘制。'
+                : ''),
         },
         generationAuthorization: {
           origin: new URL(record.endpoint).origin,
@@ -235,8 +256,25 @@ export function createGenerationService(
               });
               if (!image) throw new FileReadError('image-reference-missing');
               bytes += image.sizeBytes;
-              if (bytes > 50 * 1024 * 1024) throw new FileReadError('image-size-exceeded');
+              if (bytes > MAX_REFERENCE_BYTES) throw new FileReadError('image-size-exceeded');
               images.push(await files.load(image, signal));
+            }
+            if (!refs.length && input.useCharacterReferences) {
+              if (!maxReferences) throw new FileReadError('image-references-unsupported');
+              if (!character || scope.runId !== runId)
+                throw new FileReadError('image-reference-missing');
+              signal.throwIfAborted();
+              const originals = await abortable(
+                options.characterReferences.load(character, maxReferences),
+                signal,
+              );
+              if (!originals.length) throw new FileReadError('image-reference-missing');
+              if (
+                originals.reduce((total, image) => total + image.byteLength, 0) >
+                MAX_REFERENCE_BYTES
+              )
+                throw new FileReadError('image-size-exceeded');
+              images.push(...originals);
             }
             const apiKey = await options.resolveCredential({
               providerId: IMAGE_SERVICE_ID,

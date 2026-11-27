@@ -2639,6 +2639,12 @@ export const zhCN = {
     characterCard: '角色卡',
     characterCardNew: '新建角色',
     characterCardImport: '导入角色卡',
+    characterReferenceImages: '生图参考图',
+    characterAddReferenceImages: '添加参考图',
+    characterReferenceImagesDescription:
+      '角色画自己时默认使用，最多保存 {{count}} 张。服务每次只接收一张时使用第一张。',
+    characterRemoveReferenceImage: '移除',
+    characterRemoveReferenceImageNamed: '移除参考图 {{name}}',
     marketGoToLike: '前往点赞',
     marketLikeHint: '在议题页登录后点 👍，返回后刷新点赞数',
     marketLikeCount: '{{count}} 个赞',

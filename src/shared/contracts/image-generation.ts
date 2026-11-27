@@ -71,7 +71,12 @@ export function imageInputWithReferences(limit: number) {
     referenceImages: z.array(ref).min(1).max(limit).optional(),
   });
 }
-export const generateImageInput = imageInputWithReferences(16);
+export function imageInputWithCharacterReferences(limit: number) {
+  return imageInputWithReferences(limit).extend({
+    useCharacterReferences: z.literal(true).optional(),
+  });
+}
+export const generateImageInput = imageInputWithCharacterReferences(16);
 export type GenerateImageInput = z.infer<typeof generateImageInput>;
 export const generatedImageResult = z
   .object({ type: z.literal('generated-image'), image: imageReadResultSchema })

@@ -5,6 +5,8 @@ import { characterWorkSchema, type CharacterWork } from './character-work.ts';
 
 export const BLANK_CHARACTER_ID = 'builtin:blank';
 export const CHARACTER_AVATAR_BATCH_SIZE = 16;
+export const CHARACTER_IMAGE_REFERENCE_LIMIT = 4;
+export const CHARACTER_IMAGE_REFERENCE_EXTENSION = 'limea.imageReferences';
 export const characterReferenceSchema = z
   .object({
     characterId: z.string().min(1).max(128),
@@ -35,6 +37,9 @@ export const characterFileRoleSchema = z.enum([
   'fixed',
 ]);
 const characterFilePathSchema = z.string().min(1).max(240);
+const characterImageReferencePathsSchema = z
+  .array(characterFilePathSchema)
+  .max(CHARACTER_IMAGE_REFERENCE_LIMIT);
 export const characterManifestSchema = z
   .object({
     format: z.literal('limea-character'),
@@ -79,6 +84,22 @@ export const characterManifestSchema = z
   })
   .strict()
   .superRefine((manifest, context) => {
+    const references = manifest.extensions[CHARACTER_IMAGE_REFERENCE_EXTENSION];
+    if (references !== undefined) {
+      const parsed = characterImageReferencePathsSchema.safeParse(references);
+      if (
+        !parsed.success ||
+        new Set(parsed.data).size !== parsed.data.length ||
+        !parsed.data.every((path) =>
+          manifest.files.some((file) => file.path === path && file.role === 'gallery'),
+        )
+      )
+        context.addIssue({
+          code: 'custom',
+          message: '生图参考图必须指向角色卡中已声明且不重复的展示图片',
+          path: ['extensions', CHARACTER_IMAGE_REFERENCE_EXTENSION],
+        });
+    }
     const work = manifest.extensions['limea.work'];
     if (work !== undefined && !characterWorkSchema.safeParse(work).success)
       context.addIssue({
@@ -116,10 +137,16 @@ export function characterExampleFiles(manifest: CharacterManifest): string[] {
     ? value.filter((item): item is string => typeof item === 'string')
     : [];
 }
+export function characterImageReferencePaths(manifest: CharacterManifest): string[] {
+  return characterImageReferencePathsSchema.parse(
+    manifest.extensions[CHARACTER_IMAGE_REFERENCE_EXTENSION] ?? [],
+  );
+}
 /** 展开新旧声明，供导入校验和编辑界面使用；固定提示词顺序由清单决定。 */
 export function characterDeclaredFiles(manifest: CharacterManifest): Array<{
   path: string;
   role: z.infer<typeof characterFileRoleSchema> | 'fixed';
+  description?: string | undefined;
 }> {
   return [
     ...(manifest.prompts?.fixed.map((path) => ({ path, role: 'fixed' as const })) ?? []),
@@ -139,6 +166,7 @@ export interface CharacterRuntime extends CharacterPromptSections {
   system?: string;
   fixedPrompts?: string[];
   worldbook: WorldbookEntry[];
+  imageReferencePaths?: string[];
 }
 export interface CharacterSummary {
   work?: CharacterWork;
@@ -155,6 +183,7 @@ export interface CharacterDocument extends CharacterSummary {
   manifest: CharacterManifest;
   texts: Record<string, string>;
   entryCount: number;
+  referenceImages: { path: string; name: string; preview: string }[];
 }
 export interface ConversationCharacter {
   character: CharacterSummary;
@@ -173,6 +202,14 @@ export const characterLibraryRequestSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('list') }).strict(),
   z.object({ type: z.literal('get'), characterId: z.string().max(128) }).strict(),
   z.object({ type: z.literal('delete'), characterId: z.string().max(128) }).strict(),
+  z
+    .object({
+      type: z.literal('remove-reference-image'),
+      characterId: z.string().max(128),
+      expectedRevision: z.number().int().positive(),
+      path: characterFilePathSchema,
+    })
+    .strict(),
   z.object({ type: z.literal('binding'), sessionId: z.string().max(128) }).strict(),
   z
     .object({
@@ -208,7 +245,7 @@ export const characterImageInputSchema = z
   .object({
     characterId: z.string().min(1).max(128),
     expectedRevision: z.number().int().positive(),
-    role: z.enum(['avatar', 'cover']),
+    role: z.enum(['avatar', 'cover', 'reference']),
   })
   .strict();
 export type CharacterImageInput = z.infer<typeof characterImageInputSchema>;
@@ -219,6 +256,7 @@ export interface CharacterLibraryResults {
   list: CharacterSummary[];
   get: CharacterDocument;
   delete: null;
+  'remove-reference-image': CharacterDocument;
   binding: ConversationCharacter;
   upgrade: ConversationCharacter;
   save: CharacterDocument;

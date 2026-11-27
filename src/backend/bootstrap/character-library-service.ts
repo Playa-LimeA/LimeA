@@ -1,8 +1,12 @@
 import { open, writeFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
-import { extname } from 'node:path';
+import { basename, extname } from 'node:path';
+import { LRUCache } from 'lru-cache';
 import {
   BLANK_CHARACTER_ID,
+  CHARACTER_IMAGE_REFERENCE_EXTENSION,
+  CHARACTER_IMAGE_REFERENCE_LIMIT,
+  characterImageReferencePaths,
   characterLibraryRequestSchema,
   characterImageInputSchema,
   type CharacterImageInput,
@@ -10,6 +14,7 @@ import {
   type CharacterLibraryRequest,
   type CharacterLibraryResults,
   type CharacterManifest,
+  type CharacterReference,
 } from '../../shared/contracts/character-library.ts';
 import type {
   CharacterLibraryStore,
@@ -18,8 +23,10 @@ import type {
 import type { CharacterSettingsView } from '../../shared/contracts/characters.ts';
 import {
   CHARACTER_CARD_MAX_BYTES,
+  CHARACTER_CARD_MAX_FILE_BYTES,
   inspectCharacterFiles,
   readCharacterArchive,
+  readCharacterManifest,
   safeCharacterPath,
   writeCharacterArchive,
 } from '../../infrastructure/filesystem/character-card.ts';
@@ -29,6 +36,16 @@ export function createCharacterLibraryService(options: {
   legacy: () => Promise<CharacterSettingsView>;
   onDeleted?: () => void;
 }) {
+  const legacyReferencePaths = new LRUCache<string, string[], CharacterReference>({
+    max: 64,
+    async fetchMethod(_key, _previous, { context }) {
+      const stored = await options.store.getCharacterRevision(context);
+      if (!stored) return [];
+      if (stored.runtime.imageReferencePaths) return stored.runtime.imageReferencePaths;
+      const files = await readCharacterArchive(stored.archive);
+      return characterImageReferencePaths(readCharacterManifest(files));
+    },
+  });
   const readBounded = async (path: string, limit: number) => {
     const file = await open(path, 'r');
     try {
@@ -47,22 +64,51 @@ export function createCharacterLibraryService(options: {
       await file.close();
     }
   };
-  const document = async (stored: StoredCharacterRevision): Promise<CharacterDocument> => {
-    const inspected = await inspectCharacterFiles(
-      await readCharacterArchive(stored.archive),
-      stored.summary.revision,
+  const toDocument = (
+    stored: StoredCharacterRevision,
+    inspected: Awaited<ReturnType<typeof inspectCharacterFiles>>,
+  ): CharacterDocument => ({
+    ...stored.summary,
+    manifest: inspected.manifest,
+    texts: inspected.texts,
+    entryCount: stored.runtime.worldbook.length,
+    referenceImages: inspected.referenceImages,
+  });
+  const document = async (stored: StoredCharacterRevision) =>
+    toDocument(
+      stored,
+      await inspectCharacterFiles(
+        await readCharacterArchive(stored.archive),
+        stored.summary.revision,
+      ),
     );
-    return {
-      ...stored.summary,
-      manifest: inspected.manifest,
-      texts: inspected.texts,
-      entryCount: stored.runtime.worldbook.length,
-    };
-  };
   const get = async (characterId: string) => {
     const stored = await options.store.getCharacterRevision({ characterId });
     if (!stored) throw new Error('角色不存在');
     return stored;
+  };
+  const getEditable = async (input: { characterId: string; expectedRevision: number }) => {
+    const current = await get(input.characterId);
+    if (current.summary.builtin) throw new Error('内置角色不可编辑');
+    if (current.summary.revision !== input.expectedRevision)
+      throw new Error('角色版本已变化，请重新加载');
+    return current;
+  };
+  const saveRevision = async (
+    current: StoredCharacterRevision,
+    files: Map<string, Buffer>,
+    manifest: CharacterManifest,
+  ) => {
+    files.set('character.json', Buffer.from(JSON.stringify(manifest, null, 2)));
+    const expectedRevision = current.summary.revision;
+    const next = await inspectCharacterFiles(files, expectedRevision + 1);
+    const stored = {
+      summary: { ...next.summary, characterId: current.summary.characterId },
+      runtime: next.runtime,
+      archive: await writeCharacterArchive(files),
+    };
+    await options.store.saveCharacterRevision({ ...stored, expectedRevision });
+    return toDocument(stored, next);
   };
   const importBytes = async (bytes: Uint8Array, mustBeNew = false) => {
     const files = await readCharacterArchive(bytes);
@@ -80,7 +126,7 @@ export function createCharacterLibraryService(options: {
       archive: bytes,
     };
     await options.store.saveCharacterRevision({ ...stored, expectedRevision: revision - 1 });
-    return document(stored);
+    return toDocument(stored, inspected);
   };
   return {
     async initialize() {
@@ -193,9 +239,25 @@ export function createCharacterLibraryService(options: {
           break;
         case 'delete':
           await options.store.deleteCharacter(input.characterId);
+          for (const key of legacyReferencePaths.keys())
+            if (key.startsWith(`${input.characterId}\0`)) legacyReferencePaths.delete(key);
           options.onDeleted?.();
           result = null;
           break;
+        case 'remove-reference-image': {
+          const current = await getEditable(input);
+          const files = await readCharacterArchive(current.archive);
+          const { manifest } = await inspectCharacterFiles(files);
+          const paths = characterImageReferencePaths(manifest);
+          if (!paths.includes(input.path)) throw new Error('生图参考图不存在');
+          manifest.extensions[CHARACTER_IMAGE_REFERENCE_EXTENSION] = paths.filter(
+            (path) => path !== input.path,
+          );
+          manifest.files = manifest.files.filter((file) => file.path !== input.path);
+          files.delete(input.path);
+          result = await saveRevision(current, files, manifest);
+          break;
+        }
         case 'save': {
           const current = await get(input.characterId);
           if (current.summary.builtin) throw new Error('内置角色不可编辑，请导出后修改为独立角色');
@@ -247,18 +309,7 @@ export function createCharacterLibraryService(options: {
           }
           inspected.manifest.name = input.name;
           inspected.manifest.description = input.description;
-          files.set('character.json', Buffer.from(JSON.stringify(inspected.manifest, null, 2)));
-          const next = await inspectCharacterFiles(files, input.expectedRevision + 1);
-          const stored = {
-            summary: { ...next.summary, characterId: input.characterId },
-            runtime: next.runtime,
-            archive: await writeCharacterArchive(files),
-          };
-          await options.store.saveCharacterRevision({
-            ...stored,
-            expectedRevision: input.expectedRevision,
-          });
-          result = await document(stored);
+          result = await saveRevision(current, files, inspected.manifest);
           break;
         }
       }
@@ -270,37 +321,62 @@ export function createCharacterLibraryService(options: {
     async importFile(path: string) {
       return importBytes(await readBounded(path, CHARACTER_CARD_MAX_BYTES));
     },
-    async chooseImage(raw: CharacterImageInput, path: string) {
+    async chooseImage(raw: CharacterImageInput, paths: string[]) {
       const input = characterImageInputSchema.parse(raw);
-      const current = await get(input.characterId);
-      if (current.summary.builtin) throw new Error('内置角色不可编辑');
-      if (current.summary.revision !== input.expectedRevision)
-        throw new Error('角色版本已变化，请重新加载');
-      const bytes = await readBounded(path, 16 * 1024 * 1024);
+      const current = await getEditable(input);
       const files = await readCharacterArchive(current.archive);
       const { manifest } = await inspectCharacterFiles(files);
-      const existing = manifest.files.find((file) => file.role === input.role);
-      const extension = extname(path).toLowerCase();
-      if (!['.png', '.jpg', '.jpeg', '.webp'].includes(extension))
-        throw new Error('请选择 PNG、JPEG 或 WebP 图片');
-      const assetPath = `assets/${input.role}-${randomUUID()}${extension}`;
-      if (existing) {
-        files.delete(existing.path);
-        existing.path = assetPath;
-      } else manifest.files.push({ path: assetPath, role: input.role });
-      files.set(assetPath, bytes);
-      files.set('character.json', Buffer.from(JSON.stringify(manifest, null, 2)));
-      const next = await inspectCharacterFiles(files, input.expectedRevision + 1);
-      const stored = {
-        summary: { ...next.summary, characterId: input.characterId },
-        runtime: next.runtime,
-        archive: await writeCharacterArchive(files),
-      };
-      await options.store.saveCharacterRevision({
-        ...stored,
-        expectedRevision: input.expectedRevision,
-      });
-      return document(stored);
+      const references = characterImageReferencePaths(manifest);
+      if (!paths.length) throw new Error('请选择图片');
+      if (
+        input.role === 'reference' &&
+        references.length + paths.length > CHARACTER_IMAGE_REFERENCE_LIMIT
+      )
+        throw new Error(`最多可保存 ${CHARACTER_IMAGE_REFERENCE_LIMIT} 张生图参考图`);
+      if (input.role !== 'reference' && paths.length !== 1) throw new Error('请选择一张图片');
+      for (const path of paths) {
+        const extension = extname(path).toLowerCase();
+        if (!['.png', '.jpg', '.jpeg', '.webp'].includes(extension))
+          throw new Error('请选择 PNG、JPEG 或 WebP 图片');
+        const assetPath = `assets/${input.role}-${randomUUID()}${extension}`;
+        files.set(assetPath, await readBounded(path, CHARACTER_CARD_MAX_FILE_BYTES));
+        if (input.role === 'reference') {
+          manifest.files.push({ path: assetPath, role: 'gallery', description: basename(path) });
+          references.push(assetPath);
+        } else {
+          const existing = manifest.files.find((file) => file.role === input.role);
+          if (existing) {
+            files.delete(existing.path);
+            existing.path = assetPath;
+          } else manifest.files.push({ path: assetPath, role: input.role });
+        }
+      }
+      if (input.role === 'reference')
+        manifest.extensions[CHARACTER_IMAGE_REFERENCE_EXTENSION] = references;
+      return saveRevision(current, files, manifest);
+    },
+    async getGenerationReference(runId: string): Promise<CharacterReference | null> {
+      const snapshot = await options.store.getRunCharacter(runId);
+      if (snapshot.characterId === BLANK_CHARACTER_ID) return null;
+      const reference = { characterId: snapshot.characterId, revision: snapshot.revision };
+      // Older readers kept the archive extension without deriving its reference paths.
+      const paths =
+        snapshot.imageReferencePaths ??
+        (await legacyReferencePaths
+          .fetch(`${reference.characterId}\0${reference.revision}`, { context: reference })
+          .catch(() => undefined));
+      return paths?.length ? reference : null;
+    },
+    async loadGenerationReferences(reference: CharacterReference, limit: number) {
+      const stored = await options.store.getCharacterRevision(reference);
+      if (!stored) return [];
+      const files = await readCharacterArchive(stored.archive);
+      const paths = (
+        stored.runtime.imageReferencePaths ??
+        characterImageReferencePaths(readCharacterManifest(files))
+      ).slice(0, limit);
+      const images = paths.map((path) => files.get(path));
+      return images.every((image) => image !== undefined) ? images : [];
     },
     async exportFile(characterId: string, path: string) {
       await writeFile(path, (await get(characterId)).archive);
