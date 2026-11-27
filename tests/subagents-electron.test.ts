@@ -316,6 +316,7 @@ test(
       assert.equal(rootRequests, 4);
       await visible.locator('.cy-sidebar-toggle[data-side=right]').click();
       await visible.locator('.workspace-chat .chat-process-trigger').click();
+      await visible.locator('.workspace-chat button.chat-summary[aria-expanded="false"]').click();
       await visible.locator('[data-renderer="subagents"] .chat-tool-trigger').first().click();
       const detailsButton = visible.getByRole('button', { name: '查看详情', exact: true });
       await detailsButton.first().click();

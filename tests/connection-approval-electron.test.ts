@@ -310,9 +310,10 @@ test('聊天内宿主卡片一次确认，插件不能通过桥或模拟点击�
       .getByText('审批验证完成', { exact: true })
       .waitFor();
     const showDecision = async () => {
-      const toggle = page.locator('.chat-process-trigger').first();
+      const toggle = page.getByRole('button', { name: /^已工作/ }).first();
       await toggle.waitFor();
       if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
+      await page.locator('button.chat-summary[aria-expanded="false"]').first().click();
       await page.locator('.chat-tool-secondary').filter({ hasText: '已允许' }).first().waitFor();
     };
     await showDecision();

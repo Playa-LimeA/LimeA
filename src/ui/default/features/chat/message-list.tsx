@@ -27,7 +27,7 @@ import { Button } from '../../components/ui/button';
 import { Skeleton } from '../../components/ui/skeleton';
 import type { ChatMessage, ChatApi } from '../../../../shared/contracts/chat';
 import type { FileReference } from '../../../../shared/file-reference';
-import { AssistantMessage } from './assistant-message';
+import { AssistantMessage, type ProcessPreference } from './assistant-message';
 import { UserMessageContent } from './user-message-content';
 import { AttachmentList } from './composer-attachments';
 import { preloadAssistantMarkdown } from './assistant-markdown';
@@ -137,7 +137,7 @@ export function MessageList({
   const lastTail = useRef<ChatMessage | null>(null);
   const loadOlderLocked = useRef(false);
   const toolPreferences = useRef(new Map<string, boolean>());
-  const processPreferences = useRef(new Map<string, boolean>());
+  const processPreferences = useRef(new Map<string, ProcessPreference>());
   const fileChangePreferences = useRef(new Map<string, boolean>());
   const fileChangeCache = useRef<FileChangeCardCache>(new Map());
   const messageCount = useRef(messages.length);

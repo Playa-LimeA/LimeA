@@ -463,6 +463,7 @@ test(
         (await process.locator('.chat-process-trigger').getAttribute('aria-expanded')) === 'false'
       )
         await process.locator('.chat-process-trigger').click();
+      await process.locator('button.chat-summary[aria-expanded="false"]').click();
       const reopened = page.locator(`[data-execution-id="${successful.executionId}"]`);
       await reopened.waitFor();
       assert.match(await reopened.innerText(), /已移交后台，展开查看状态/);

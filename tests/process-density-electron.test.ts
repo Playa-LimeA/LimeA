@@ -173,6 +173,8 @@ test(
         { name: 'Todo', callId: 'todo-only-failure' },
       ),
       protocolStream('chat-completions', { chunks: ['没有成功更新'] }),
+      planStream('todo-only-success', 10),
+      protocolStream('chat-completions', { chunks: ['仅更新计划'] }),
       protocolStream('chat-completions', { chunks: ['详细模式正文'] }),
     ];
     const afterFirstRead = gate();
@@ -321,21 +323,32 @@ test(
     await assistant.getByText(finalText[0]!, { exact: true }).waitFor();
     assert.equal(await activity.count(), 1, '模型仍在运行时正文应已流式显示');
     finishFinal.open();
-    const summary = page.locator('.chat-summary');
-    await summary.waitFor();
-    await page.locator('.chat-process-trigger[aria-expanded="false"]').waitFor();
+    const firstTurn = assistant.filter({ hasText: finalText[0]! });
+    const worked = firstTurn.getByRole('button', { name: /^已工作/ });
+    const summary = firstTurn.locator('.chat-summary');
+    await worked.and(page.locator('[aria-expanded="false"]')).waitFor();
     assert.equal(await plan.count(), 0);
     assert.equal(await activity.count(), 0);
+    assert.equal(await summary.count(), 0);
+    assert.equal(await timeline.count(), 0);
+    const failedTodo = '.chat-tool[data-renderer="todo"][data-status="failed"]';
+    assert.equal(await page.locator(failedTodo).count(), 0);
+    if (process.env.LIMEA_DENSITY_SHOT)
+      await firstTurn.screenshot({ path: process.env.LIMEA_DENSITY_SHOT });
+
+    await worked.click();
+    await summary.and(page.locator('button[aria-expanded="false"]')).waitFor();
     assert.equal(
       await summary.locator('.chat-summary-text').innerText(),
       '已完成 10/10 步 · 读取 1 个文件，搜索 1 次文件',
     );
-    const failedTodo = '.chat-tool[data-renderer="todo"][data-status="failed"]';
-    assert.equal(await page.locator(failedTodo).count(), 0);
+    assert.equal(await timeline.count(), 0);
     if (process.env.LIMEA_DENSITY_SHOT)
-      await assistant.first().screenshot({ path: process.env.LIMEA_DENSITY_SHOT });
-
-    await summary.click();
+      await firstTurn.screenshot({
+        path: process.env.LIMEA_DENSITY_SHOT.replace('.png', '-summary.png'),
+        animations: 'disabled',
+      });
+    await summary.press('Enter');
     await timeline.locator(failedTodo).waitFor();
     await timeline.locator('.chat-tool[data-renderer="search"]').waitFor();
     assert.equal(await timeline.getByText('先整理计划', { exact: true }).count(), 0);
@@ -345,19 +358,42 @@ test(
         .evaluateAll((tools) => tools.map((tool) => tool.getAttribute('data-renderer'))),
       ['read', 'read', 'todo', 'search'],
     );
+    if (process.env.LIMEA_DENSITY_SHOT)
+      await firstTurn.screenshot({
+        path: process.env.LIMEA_DENSITY_SHOT.replace('.png', '-expanded.png'),
+        animations: 'disabled',
+      });
+    await worked.press('Enter');
+    await summary.waitFor({ state: 'hidden' });
+    await worked.click();
+    await timeline.locator(failedTodo).waitFor();
     await summary.click();
+    await timeline.waitFor({ state: 'hidden' });
+    await worked.click();
 
     await page.locator('.cy-composer textarea').fill('再试一次');
     await page.locator('.cy-composer textarea').press('Enter');
     const failedTurn = assistant.filter({ hasText: '没有成功更新' });
-    const viewProcess = failedTurn.getByRole('button', {
-      name: '查看过程 · 展开工作过程',
-      exact: true,
-    });
-    await viewProcess.waitFor();
+    const failedWorked = failedTurn.getByRole('button', { name: /^已工作/ });
+    await failedWorked.waitFor();
     assert.equal(await failedTurn.locator(failedTodo).count(), 0);
-    await viewProcess.click();
+    await failedWorked.click();
+    const failedSummary = failedTurn.getByRole('button', { name: /^查看过程/ });
+    await failedSummary.waitFor();
+    assert.equal(await failedTurn.locator(failedTodo).count(), 0);
+    await failedSummary.click();
     await failedTurn.locator('.chat-process-timeline').locator(failedTodo).waitFor();
+
+    await page.locator('.cy-composer textarea').fill('只更新待办');
+    await page.locator('.cy-composer textarea').press('Enter');
+    const planOnly = assistant.filter({ hasText: '仅更新计划' });
+    const planOnlyWorked = planOnly.getByRole('button', { name: /^已工作/ });
+    await planOnlyWorked.and(page.locator('[aria-expanded="false"]')).waitFor();
+    assert.equal(await planOnly.locator('.chat-summary').count(), 0);
+    await planOnlyWorked.press('Enter');
+    await planOnly.locator('.chat-summary').getByText('已完成 10/10 步', { exact: true }).waitFor();
+    assert.equal(await planOnly.locator('button.chat-summary').count(), 0);
+    assert.equal(await planOnly.locator('.chat-process-timeline').count(), 0);
 
     await page.getByRole('button', { name: '打开设置', exact: true }).first().click();
     await page.getByRole('button', { name: '外观', exact: true }).click();
@@ -367,7 +403,6 @@ test(
       async () => (await window.limea.getAppearanceSettings()).processDensity === 'detailed',
     );
     await page.getByRole('button', { name: '返回工作区', exact: true }).click();
-    const firstTurn = assistant.filter({ hasText: '全部完成🌱' });
     const trigger = firstTurn.locator('.chat-process-trigger');
     await trigger.waitFor();
     if ((await trigger.getAttribute('aria-expanded')) !== 'true') await trigger.click();
@@ -434,11 +469,15 @@ test(
     finishSearch.open();
 
     const summary = page.locator('.chat-summary');
-    await summary.getByText('搜索 1 次网页', { exact: true }).waitFor();
+    const worked = page.getByRole('button', { name: /^已工作/ });
+    await worked.and(page.locator('[aria-expanded="false"]')).waitFor();
+    assert.equal(await summary.count(), 0);
     await page.locator('.chat-assistant-content').getByText('结果', { exact: true }).waitFor();
-    assert.equal(await summary.getAttribute('aria-expanded'), 'false');
     const source = page.locator('.chat-native-sources').getByRole('link', { name: /官方来源/ });
     assert.equal(await source.getAttribute('href'), 'https://example.com/source');
+    await worked.click();
+    await summary.getByText('搜索 1 次网页', { exact: true }).waitFor();
+    assert.equal(await page.locator('.chat-process-timeline').count(), 0);
     await summary.click();
     const searchRow = page.locator('.chat-process-timeline .chat-native-search');
     await searchRow.getByText('已完成', { exact: true }).waitFor();

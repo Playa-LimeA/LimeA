@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { ChevronRight } from 'lucide-react';
+import { Collapsible } from 'radix-ui';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import type { ChatMessagePart } from '../../../../shared/contracts/chat';
@@ -23,8 +24,7 @@ function capitalize(text: string): string {
 }
 
 /**
- * 精简模式在折叠区外常驻的部分：计划卡片、活动行或计数摘要，以及需要用户关注的项。
- * 只做展示推导；展开后的时间线仍由调用方用原有分块组件渲染。
+ * 精简模式的计划卡片、活动行和计数摘要。调用方决定摘要位置并渲染时间线。
  */
 export function ProcessOverview({
   messageId,
@@ -34,6 +34,7 @@ export function ProcessOverview({
   complete,
   open,
   onToggle,
+  timelineTrigger,
   pinned,
   planPreferences,
 }: {
@@ -44,6 +45,7 @@ export function ProcessOverview({
   complete: boolean;
   open: boolean;
   onToggle: (() => void) | undefined;
+  timelineTrigger: boolean;
   pinned: ReactNode[];
   planPreferences: Map<string, boolean>;
 }) {
@@ -61,9 +63,39 @@ export function ProcessOverview({
       : t('chat.reasoningReceiving');
   const planProgress =
     complete && plan ? t('chat.process.planDone', { done: planDone, total: plan.length }) : '';
+  if (complete && !planProgress && !counts && !timelineTrigger) return null;
   const prefix = working ? activity : planProgress;
   const full = [prefix, counts].filter(Boolean).join(' · ') || t('chat.process.viewProcess');
-  const Row = onToggle ? 'button' : 'div';
+  const canToggle = Boolean(onToggle) || timelineTrigger;
+  const Row = canToggle ? 'button' : 'div';
+  const row = (
+    <Row
+      className={working ? 'chat-activity' : 'chat-summary'}
+      type={canToggle ? 'button' : undefined}
+      aria-expanded={canToggle ? open : undefined}
+      aria-label={canToggle ? `${full} · ${toggleLabel}` : undefined}
+      title={full}
+      onClick={onToggle}
+    >
+      {working ? (
+        <>
+          <ProcessActivityIndicator active={!waiting} />
+          <span className="chat-activity-body">
+            <TextShimmer className="chat-activity-text" active={!waiting}>
+              {activity}
+            </TextShimmer>
+            {counts && <span className="chat-activity-counts">{` · ${counts}`}</span>}
+          </span>
+        </>
+      ) : (
+        <span className="chat-summary-text">
+          {planProgress ? <span className="chat-summary-plan">{planProgress}</span> : null}
+          {planProgress ? (counts ? ` · ${counts}` : '') : full}
+        </span>
+      )}
+      {canToggle && <ChevronRight aria-hidden="true" className="chat-activity-chevron" />}
+    </Row>
+  );
 
   return (
     <div className="chat-process-overview" data-open={open || undefined}>
@@ -75,32 +107,7 @@ export function ProcessOverview({
           preferences={planPreferences}
         />
       )}
-      <Row
-        className={working ? 'chat-activity' : 'chat-summary'}
-        type={onToggle ? 'button' : undefined}
-        aria-expanded={onToggle ? open : undefined}
-        aria-label={onToggle ? `${full} · ${toggleLabel}` : undefined}
-        title={full}
-        onClick={onToggle}
-      >
-        {working ? (
-          <>
-            <ProcessActivityIndicator active={!waiting} />
-            <span className="chat-activity-body">
-              <TextShimmer className="chat-activity-text" active={!waiting}>
-                {activity}
-              </TextShimmer>
-              {counts && <span className="chat-activity-counts">{` · ${counts}`}</span>}
-            </span>
-          </>
-        ) : (
-          <span className="chat-summary-text">
-            {planProgress ? <span className="chat-summary-plan">{planProgress}</span> : null}
-            {planProgress ? (counts ? ` · ${counts}` : '') : full}
-          </span>
-        )}
-        {onToggle && <ChevronRight aria-hidden="true" className="chat-activity-chevron" />}
-      </Row>
+      {timelineTrigger ? <Collapsible.Trigger asChild>{row}</Collapsible.Trigger> : row}
       {!open && pinned.length > 0 && <div className="chat-process-pinned">{pinned}</div>}
     </div>
   );

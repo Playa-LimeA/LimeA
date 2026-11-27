@@ -250,9 +250,10 @@ test('桌面搜索设置、加密凭据、插件导入、工具审批与重启�
       .locator('.chat-assistant-content')
       .getByText('搜索已完成', { exact: true })
       .waitFor();
-    const process = page.locator('.chat-process-trigger');
-    await page.locator('.chat-process-trigger[aria-expanded="false"]').waitFor();
+    const process = page.getByRole('button', { name: /^已工作/ });
+    await process.and(page.locator('[aria-expanded="false"]')).waitFor();
     await process.click();
+    await page.locator('button.chat-summary[aria-expanded="false"]').click();
     const tool = page.locator('.chat-tool[data-renderer="web-search"]');
     await tool.waitFor();
     assert.equal(await tool.getAttribute('data-status'), 'succeeded');

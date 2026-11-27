@@ -39,6 +39,11 @@ const GeneratedImageGallery = lazy(() =>
 );
 const PROCESS_PREFERENCE_LIMIT = 256;
 
+export interface ProcessPreference {
+  open?: boolean;
+  timelineOpen?: boolean;
+}
+
 interface AssistantMessageProps {
   onOpenFileReference?: ((reference: FileReference, sessionId: string) => void) | undefined;
   avatarUrl: string | null;
@@ -47,7 +52,7 @@ interface AssistantMessageProps {
   getToolResult: ChatApi['getToolResult'];
   reasoningPreferences: Map<string, boolean>;
   toolPreferences: Map<string, boolean>;
-  processPreferences: Map<string, boolean>;
+  processPreferences: Map<string, ProcessPreference>;
 }
 
 /** 只改变展示分组：后台持久顺序、消息正文及下一轮上下文保持由原契约负责。 */
@@ -68,7 +73,18 @@ export const AssistantMessage = memo(function AssistantMessage({
     (reference: FileReference) => onOpenFileReference?.(reference, message.sessionId),
     [onOpenFileReference, message.sessionId],
   );
-  const [manualOpen, setManualOpen] = useState(() => processPreferences.get(message.messageId));
+  const [preference, setPreference] = useState(() => processPreferences.get(message.messageId));
+  const savePreference = useCallback(
+    (change: ProcessPreference) => {
+      const next = { ...processPreferences.get(message.messageId), ...change };
+      processPreferences.delete(message.messageId);
+      processPreferences.set(message.messageId, next);
+      while (processPreferences.size > PROCESS_PREFERENCE_LIMIT)
+        processPreferences.delete(processPreferences.keys().next().value!);
+      setPreference(next);
+    },
+    [message.messageId, processPreferences],
+  );
   useEffect(() => {
     if (
       !navigation ||
@@ -76,12 +92,8 @@ export const AssistantMessage = memo(function AssistantMessage({
       navigation.messageId !== message.messageId
     )
       return;
-    processPreferences.delete(message.messageId);
-    processPreferences.set(message.messageId, true);
-    while (processPreferences.size > PROCESS_PREFERENCE_LIMIT)
-      processPreferences.delete(processPreferences.keys().next().value!);
-    setManualOpen(true);
-  }, [navigation, message, processPreferences]);
+    savePreference({ open: true, timelineOpen: true });
+  }, [navigation, message.sessionId, message.messageId, savePreference]);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const focusWithinProcess = useRef(false);
   const sources = collectNativeSearchSources(message.parts);
@@ -112,18 +124,16 @@ export const AssistantMessage = memo(function AssistantMessage({
       ? []
       : message.parts.slice(answerIndex);
   // complete 来自已确认的整轮完成事件；单步结束、无新工具、失败或取消都不触发自动收起。
-  const autoCollapse = message.status === 'complete' && answerIndex >= 0;
+  const complete = message.status === 'complete';
+  const autoCollapse = complete && answerIndex >= 0;
   const working = message.status === 'partial' && isStreaming;
   // 运行中由活动行概括进度，时间线默认收起；中断或失败后与详细模式一样展开。
   const plan = compact ? latestTodo(processParts) : null;
-  const open = manualOpen ?? (compact ? !working && !autoCollapse : !autoCollapse);
-  const setProcessOpen = (next: boolean) => {
-    processPreferences.delete(message.messageId);
-    processPreferences.set(message.messageId, next);
-    while (processPreferences.size > PROCESS_PREFERENCE_LIMIT)
-      processPreferences.delete(processPreferences.keys().next().value!);
-    setManualOpen(next);
-  };
+  const summaryInside = compact && complete;
+  const open = preference?.open ?? (compact ? !working && !autoCollapse : !autoCollapse);
+  const timelineOpen = preference?.timelineOpen ?? false;
+  const setProcessOpen = (next: boolean) =>
+    savePreference(summaryInside ? { open: next } : { open: next, timelineOpen: next });
   const startedAt =
     processParts.reduce<number | null>(
       (earliest, part) => (earliest === null ? part.startedAt : Math.min(earliest, part.startedAt)),
@@ -269,15 +279,18 @@ export const AssistantMessage = memo(function AssistantMessage({
     </>
   );
   const hasTimeline = processNodes.length > 0;
+  const summaryTogglesTimeline = summaryInside && hasTimeline;
+  const canExpandProcess = hasTimeline || (summaryInside && plan !== null);
   const overview = compact && (hasTimeline || plan) && (
     <ProcessOverview
       messageId={message.messageId}
       processParts={processParts}
       plan={plan}
       working={working}
-      complete={message.status === 'complete'}
-      open={open}
-      onToggle={hasTimeline ? () => setProcessOpen(!open) : undefined}
+      complete={complete}
+      open={summaryInside ? timelineOpen : open}
+      onToggle={hasTimeline && !summaryInside ? () => setProcessOpen(!open) : undefined}
+      timelineTrigger={summaryTogglesTimeline}
       pinned={pinnedNodes}
       planPreferences={toolPreferences}
     />
@@ -285,7 +298,7 @@ export const AssistantMessage = memo(function AssistantMessage({
 
   return (
     <>
-      {hasTimeline ? (
+      {canExpandProcess ? (
         <Collapsible.Root
           className="chat-process"
           data-message-id={message.messageId}
@@ -297,7 +310,12 @@ export const AssistantMessage = memo(function AssistantMessage({
             {header}
             <ChevronRight aria-hidden="true" className="chat-process-chevron" />
           </Collapsible.Trigger>
-          {overview}
+          {!summaryInside && overview}
+          {summaryInside && !open && pinnedNodes.length > 0 && (
+            <div className="chat-process-overview">
+              <div className="chat-process-pinned">{pinnedNodes}</div>
+            </div>
+          )}
           <Collapsible.Content
             onFocusCapture={() => {
               focusWithinProcess.current = true;
@@ -306,13 +324,28 @@ export const AssistantMessage = memo(function AssistantMessage({
               focusWithinProcess.current = event.currentTarget.contains(event.relatedTarget);
             }}
           >
-            <div
-              className={
-                compact ? 'chat-process-content chat-process-timeline' : 'chat-process-content'
-              }
-            >
-              {processNodes}
-            </div>
+            {hasTimeline ? (
+              // 保持时间线容器位置，已有详情展开时跨到完成态仍保留焦点。
+              <Collapsible.Root
+                open={!summaryInside || timelineOpen}
+                onOpenChange={(next) => savePreference({ timelineOpen: next })}
+              >
+                {summaryInside && overview}
+                <Collapsible.Content>
+                  <div
+                    className={
+                      compact
+                        ? 'chat-process-content chat-process-timeline'
+                        : 'chat-process-content'
+                    }
+                  >
+                    {processNodes}
+                  </div>
+                </Collapsible.Content>
+              </Collapsible.Root>
+            ) : (
+              summaryInside && overview
+            )}
           </Collapsible.Content>
         </Collapsible.Root>
       ) : (

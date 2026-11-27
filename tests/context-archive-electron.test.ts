@@ -280,7 +280,11 @@ test('会话归档真实桌面工具、公共库隔离与异步详情不串台',
       await input.fill(`QUERY_${key}_CURRENT`);
       await input.press('Enter');
       await page.getByTestId('chat').getByText(`ARCHIVE_DONE_${key}`, { exact: true }).waitFor();
-      await page.locator('.chat-process-trigger').last().click();
+      await page
+        .getByRole('button', { name: /^已工作/ })
+        .last()
+        .click();
+      await page.locator('button.chat-summary[aria-expanded="false"]').last().click();
       const card = page.locator('[data-renderer="context-archive"]').last();
       await card.locator('.chat-tool-trigger').click();
       await card.getByText(seed.secret, { exact: false }).waitFor();
@@ -307,7 +311,11 @@ test('会话归档真实桌面工具、公共库隔离与异步详情不串台',
     await page.locator('.cy-composer textarea').fill('QUERY_B_FOREIGN');
     await page.locator('.cy-composer textarea').press('Enter');
     await page.getByTestId('chat').getByText('ARCHIVE_DONE_B_FOREIGN', { exact: true }).waitFor();
-    await page.locator('.chat-process-trigger').last().click();
+    await page
+      .getByRole('button', { name: /^已工作/ })
+      .last()
+      .click();
+    await page.locator('button.chat-summary[aria-expanded="false"]').last().click();
     const denied = page.locator('[data-renderer="context-archive"]').last();
     assert.equal(await denied.getAttribute('data-status'), 'failed');
     for (const request of requests) {
