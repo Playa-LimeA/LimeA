@@ -94,6 +94,8 @@ export interface TeamOfficeMember {
 }
 export interface TeamOfficeSnapshot {
   readonly companyName: string;
+  /** 当前办公室主动声明使用的本机用户头像；null 表示用户尚未设置。 */
+  readonly selfAvatar?: string | null;
   readonly rosterState: 'loading' | 'ready' | 'failed';
   readonly activityState: 'loading' | 'ready' | 'failed';
   readonly members: readonly TeamOfficeMember[];

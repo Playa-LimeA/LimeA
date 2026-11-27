@@ -1,10 +1,13 @@
 import { useEffect, useState } from 'react';
+import semver from 'semver';
 import type { PluginManagementApi } from '../../shared/contracts/plugin-management';
 import type { PluginPanelView } from '../../shared/contracts/plugin-panels';
 import { subscribePluginsChanged } from './plugin-events';
 
 export interface TeamOfficePanelView extends PluginPanelView {
   verified: boolean;
+  readsSelfAvatar: boolean;
+  inlineToolbar: boolean;
 }
 
 /** The Team workspace owns its sidebar independently of ordinary plugin tabs. */
@@ -31,7 +34,17 @@ export function useTeamOfficePanels(
                   ?.filter(
                     (panel) => panel.placement === 'teamOffice' && panel.modes.includes('group'),
                   )
-                  .map((panel) => ({ ...panel, verified: true })) ?? [])
+                  .map((panel) => {
+                    const standardOffice =
+                      plugin.id === 'team.office' && panel.id === 'team.office.floor';
+                    return {
+                      ...panel,
+                      verified: true,
+                      readsSelfAvatar:
+                        standardOffice && (plugin.permissions?.includes('profile:avatar') ?? false),
+                      inlineToolbar: standardOffice && semver.satisfies(plugin.version, '>=0.4.4'),
+                    };
+                  }) ?? [])
               : [],
           ),
         );

@@ -314,11 +314,13 @@ button.team-title-pill[aria-expanded='true'] {
   border-radius: 50%;
 }
 .team-badge-panel {
+  --team-badge-close-top: 10px;
+  --team-badge-inset: 16px;
   position: relative;
   height: 100%;
   min-height: 0;
   overflow: auto;
-  padding: 0 16px 16px;
+  padding: 0 var(--team-badge-inset) 16px;
   background: var(--panel);
 }
 .team-badge-panel:has(.team-office-slot) {
@@ -326,6 +328,12 @@ button.team-title-pill[aria-expanded='true'] {
   flex-direction: column;
   overflow: hidden;
   padding-block: calc(12px + var(--ui-control-sm)) 0;
+}
+.team-badge-panel:has(.team-office-slot[data-office-inline-toolbar]) {
+  --office-toolbar-top: var(--team-badge-close-top);
+  --office-toolbar-height: var(--ui-control-sm);
+  --office-toolbar-end: calc(var(--team-badge-inset) + var(--ui-control-sm) + 8px);
+  padding-block-start: 0;
 }
 .team-badge-panel:has(.team-office-slot[data-office-scene]) {
   --office-canvas: #cdcecb;
@@ -351,7 +359,7 @@ button.team-title-pill[aria-expanded='true'] {
 .team-office-slot {
   flex: 1;
   min-height: 0;
-  margin-inline: -16px;
+  margin-inline: calc(-1 * var(--team-badge-inset));
 }
 .team-office-content {
   display: flex;
@@ -369,8 +377,8 @@ button.team-title-pill[aria-expanded='true'] {
 }
 .team-badge-close {
   position: absolute;
-  inset-block-start: 10px;
-  inset-inline-end: 16px;
+  inset-block-start: var(--team-badge-close-top);
+  inset-inline-end: var(--team-badge-inset);
   z-index: 1;
   display: grid;
   place-items: center;

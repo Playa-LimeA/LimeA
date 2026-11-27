@@ -40,6 +40,7 @@ export function TeamOfficeSurface({
   panel,
   company,
   services,
+  avatarUrl,
   slot,
   refreshRef,
   onNavigate,
@@ -47,6 +48,7 @@ export function TeamOfficeSurface({
   panel: TeamOfficePanelView;
   company: TeamCompany;
   services: DesktopApi;
+  avatarUrl: string | null;
   slot: HTMLDivElement | null;
   refreshRef: RefObject<(() => void) | null>;
   onNavigate: (characterId: string, isCurrent: () => boolean) => Promise<boolean>;
@@ -149,12 +151,21 @@ export function TeamOfficeSurface({
     };
   }, [active, company.memberIds, company.assistantMemberId, services, refreshRef, acceptSnapshot]);
 
+  const selfAvatar = panel.verified && panel.readsSelfAvatar ? avatarUrl : undefined;
   const snapshot = useMemo<TeamOfficeSnapshot>(() => {
+    const profile = selfAvatar === undefined ? {} : { selfAvatar };
     if (!data || data === 'failed') {
       const state = data === 'failed' ? 'failed' : 'loading';
-      return { companyName: company.name, rosterState: state, activityState: state, members: [] };
+      return {
+        ...profile,
+        companyName: company.name,
+        rosterState: state,
+        activityState: state,
+        members: [],
+      };
     }
     return {
+      ...profile,
       companyName: company.name,
       rosterState: 'ready',
       activityState: data.activityState,
@@ -167,7 +178,7 @@ export function TeamOfficeSurface({
         activity,
       })),
     };
-  }, [company.name, data]);
+  }, [company.name, data, selfAvatar]);
 
   async function openMember(characterId: string, signal: AbortSignal) {
     const request = Symbol();

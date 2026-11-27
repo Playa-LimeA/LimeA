@@ -719,6 +719,7 @@ export function TeamWorkspace({
                           ref={setOfficeSlot}
                           data-testid="team-office-view"
                           data-office-scene={officePanel?.id === 'team.office.floor' || undefined}
+                          data-office-inline-toolbar={officePanel?.inlineToolbar || undefined}
                           className="team-office-slot"
                         />
                       ) : current?.department ? (
@@ -759,6 +760,7 @@ export function TeamWorkspace({
           panel={officePanel}
           company={company}
           services={services}
+          avatarUrl={avatarUrl}
           slot={showOffice ? officeSlot : null}
           refreshRef={refreshOffice}
           onNavigate={openOfficeMember}

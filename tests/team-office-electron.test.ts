@@ -37,6 +37,7 @@ test(
             apiVersion: 15,
             hostVersion: '>=0.1.0 <1',
             entry: 'backend.mjs',
+            permissions: ['profile:avatar'],
             panels: [
               {
                 id: pluginId + '.floor',
@@ -118,6 +119,18 @@ test(
       const firstSeat = office.getByRole('button', { name: first.name, exact: true });
       await firstSeat.waitFor();
       assert.equal(await firstSeat.getAttribute('data-activity'), 'idle');
+      assert.equal(
+        await page.evaluate(() => {
+          let includesAvatar: boolean | undefined;
+          const stop = window.officeInstances[0]!.context.subscribe((snapshot) => {
+            includesAvatar = Object.hasOwn(snapshot, 'selfAvatar');
+          });
+          stop();
+          return includesAvatar;
+        }),
+        false,
+        'unrelated office panels do not receive the local user avatar',
+      );
       assert.equal(
         await page.evaluate(() => 'startRun' in window.officeInstances[0]!.context),
         false,
