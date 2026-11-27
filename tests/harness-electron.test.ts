@@ -86,6 +86,7 @@ type BridgeSession = {
   workspaceRoot?: string;
   permissionMode?: string;
   reasoningLevel?: string | null;
+  preview: string;
 };
 type BridgeCommandRecord = {
   sessionId: string;
