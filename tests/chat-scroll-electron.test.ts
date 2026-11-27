@@ -368,10 +368,14 @@ test('输入框焦点与消息流阅读意图的桌面回归', { timeout: 60_000
       });
       response!.end(frame({}, 'stop') + 'data: [DONE]\n\n');
       await page.getByRole('button', { name: '停止', exact: true }).waitFor({ state: 'hidden' });
-      await currentSession
-        .locator('.sidebar-session-preview')
-        .filter({ hasText: /滚动段落/ })
-        .waitFor();
+      // 侧栏不再显示消息预览，改为等会话列表摘要写入最新回复，确认列表已刷新。
+      await page.waitForFunction(
+        async (id) =>
+          (await window.limea.listSessions()).items
+            .find((session) => session.sessionId === id)
+            ?.preview.includes('滚动段落') === true,
+        sessionId,
+      );
       assert.equal(await unreadProbe.evaluate((probe) => probe.stop()), false);
       await unreadProbe.dispose();
       assert.equal(await unreadDot.count(), 0);

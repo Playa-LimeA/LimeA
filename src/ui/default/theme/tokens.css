@@ -145,6 +145,7 @@
   --ui-icon-md: 18px;
   --ui-icon-lg: 20px;
   --ui-icon-xl: 24px;
+  --ui-sidebar-session-avatar: 20px;
   --ui-icon-brand: 32px;
   /* 三级图标：页面内分组标题，跨页面共用，独立于文字字号。 */
   --ui-icon-level-3: var(--ui-icon-md);

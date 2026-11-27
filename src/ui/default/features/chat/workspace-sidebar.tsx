@@ -435,9 +435,6 @@ const SessionRow = memo(function SessionRow({
                   </time>
                 )}
               </span>
-              {!compact && (
-                <span className="sidebar-session-preview">{session.preview || ' '}</span>
-              )}
             </span>
           </button>
         </ContextMenuPrimitive.Trigger>
