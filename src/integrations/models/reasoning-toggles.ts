@@ -44,6 +44,9 @@ export function getCatalogReasoning(
     (/^MiniMax-M2(?:[.-]|$)/i.test(offering.apiModelId) ||
       /^MiniMax-M3\.1-Flash-Preview$/i.test(offering.apiModelId));
   const canDisable = minimaxForced ? 'no' : reasoning.canDisable;
+  // 模型本身有可调档位时，固定档位的开关映射会盖掉用户选择，不能再用。
+  const selectableEfforts =
+    reasoning.forms.includes('effort') && (reasoning.efforts?.length ?? 0) > 0;
   const toggles: ReasoningView['reasoningToggles'] = {};
   if (
     reasoning.supported === 'supported' &&
@@ -53,6 +56,7 @@ export function getCatalogReasoning(
     for (const protocol of ['chat-completions', 'anthropic', 'responses'] as const) {
       if (!provider.protocolBaseURLs?.[protocol]) continue;
       const toggle = toggleFor(offering.apiModelId, provider.vendor, protocol);
+      if (selectableEfforts && toggle && 'reasoning' in toggle.on) continue;
       if (toggle && provider.vendor === 'google')
         toggle.customEndpointRequired = provider.protocolBaseURLs[protocol]!;
       if (toggle) toggles[protocol] = toggle;

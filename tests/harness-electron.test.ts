@@ -557,7 +557,7 @@ test(
           );
           const profiles = [];
           for (const [kind, name, providerId, apiModelId] of [
-            ['hidden', '没有思考能力', 'openai', 'gpt-4.1'],
+            ['hidden', '没有思考能力', 'xai', 'grok-4.20-0309-non-reasoning'],
             ['forced', '不能关闭思考', 'zhipuai', 'glm-5.3'],
             ['hidden', '固定思考模型', 'zhipuai', 'glm-4.7'],
           ] as const) {

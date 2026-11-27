@@ -19,6 +19,8 @@ export const REASONING = {
   effortYes: { forms: ['effort'], canDisable: 'yes' },
   /** 档位可调，但只能开启、不能关 */
   effortNo: { forms: ['effort'], canDisable: 'no' },
+  /** 档位可调，关闭走独立的开关参数 */
+  effortToggleYes: { forms: ['effort', 'toggle'], canDisable: 'yes' },
   /** 开关式，可关 */
   toggleYes: { forms: ['toggle'], canDisable: 'yes' },
   /** 开关叠预算，可关 */

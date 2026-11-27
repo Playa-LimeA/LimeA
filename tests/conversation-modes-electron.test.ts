@@ -18,6 +18,8 @@ import { readProtocolStream } from './fixtures/read-protocol-stream.ts';
 
 declare const window: Window & { limea: DesktopApi };
 
+const plainModelId = 'grok-4.20-0309-non-reasoning';
+
 const teamDirectTools = [
   'Ask',
   'Automation',
@@ -104,7 +106,7 @@ async function configureDirectModels(
           offeringId: model.offeringId,
         };
       }
-      const plain = await add('openai', 'gpt-4.1');
+      const plain = await add('xai', 'grok-4.20-0309-non-reasoning');
       const reasoning = await add('deepseek', 'deepseek-flash');
       return { plain, reasoning };
     },
@@ -317,7 +319,7 @@ test(
       await visible().getByRole('button', { name: '返回 Team' }).click();
       await openAssistantInTeam();
       await selectDirectModel(page, models.plain);
-      await (await openDirectSettings(page)).locator('button[title="gpt-4.1"]').waitFor();
+      await (await openDirectSettings(page)).locator(`button[title="${plainModelId}"]`).waitFor();
       assert.equal(
         await visible().locator('.team-compose .chat-composer-model-trigger').count(),
         0,
@@ -334,7 +336,7 @@ test(
       await visible()
         .getByRole('textbox', { name: '给' + assistant + '发消息' })
         .waitFor();
-      await (await openDirectSettings(page)).locator('button[title="gpt-4.1"]').waitFor();
+      await (await openDirectSettings(page)).locator(`button[title="${plainModelId}"]`).waitFor();
       await workProject(projects[0]).waitFor();
       await workPermission().getByText('默认权限 · 请求审批', { exact: true }).waitFor();
 
@@ -357,7 +359,7 @@ test(
       await openDirectSettings(page);
       await workProject(projects[1]).waitFor();
       await openAssistantInTeam();
-      await (await openDirectSettings(page)).locator('button[title="gpt-4.1"]').waitFor();
+      await (await openDirectSettings(page)).locator(`button[title="${plainModelId}"]`).waitFor();
       await workProject(projects[0]).waitFor();
 
       const composer = visible().getByRole('textbox', { name: '给' + assistant + '发消息' });
@@ -400,11 +402,11 @@ test(
       await t.waitFor(() => {
         const roleRequests = requests.filter(({ text }) => text === dispatchText);
         assert.ok(roleRequests.length >= 2);
-        assert.ok(roleRequests.every(({ model }) => model === 'gpt-4.1'));
+        assert.ok(roleRequests.every(({ model }) => model === plainModelId));
         assert.equal(requests.find(({ text }) => text === workText)?.model, 'deepseek-flash');
         assert.equal(
           requests.find(({ text }) => text.includes('team-work-result'))?.model,
-          'gpt-4.1',
+          plainModelId,
         );
       });
       await workProject(projects[1]).waitFor();
@@ -1159,13 +1161,13 @@ test('公司助理从已入职角色中选择，更换后私聊和草稿跟随�
     await sidebar.getByRole('button', { name: '知更鸟', exact: true }).waitFor();
     const assistantInput = root.getByRole('textbox', { name: '给助理发消息' });
     await selectDirectModel(page, models.plain);
-    await toolbar.locator('button[title="gpt-4.1"]').waitFor();
+    await toolbar.locator(`button[title="${plainModelId}"]`).waitFor();
     await effort.waitFor({ state: 'hidden' });
     await assistantInput.fill('你好助理');
     await assistantInput.press('Enter');
     await root.getByRole('log').getByText('角色回信4', { exact: true }).waitFor();
     assert.doesNotMatch(JSON.stringify(calls[3]!.messages), /角色回信1|首次提问/);
-    assert.equal(calls[3]?.model, 'gpt-4.1');
+    assert.equal(calls[3]?.model, plainModelId);
     assert.equal(calls[3]?.reasoning_effort, undefined);
     const mentionButton = root
       .getByRole('log')
@@ -1208,7 +1210,7 @@ test('公司助理从已入职角色中选择，更换后私聊和草稿跟随�
     await workAssistant.waitFor();
     await failNextRead(app, DESKTOP_IPC.teamDirectList);
     await workAssistant.click();
-    await (await openDirectSettings(reopened)).locator('button[title="gpt-4.1"]').waitFor();
+    await (await openDirectSettings(reopened)).locator(`button[title="${plainModelId}"]`).waitFor();
     await restarted.locator('.team-chat-settings .chat-composer-model-trigger').click();
     await reopened.getByRole('menuitem', { name: '跟随全局', exact: true }).click();
     await restarted.locator('.team-chat-settings button[title="deepseek-flash"]').waitFor();

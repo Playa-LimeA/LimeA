@@ -449,7 +449,7 @@ test('未知档位回退默认档位，协议不匹配的自动模式不带旧�
 
 test('不支持思考或没有可调映射时隐藏控件，旧覆盖不能开放关闭', async () => {
   for (const [providerId, modelId] of [
-    ['openai', 'gpt-4.1'],
+    ['zai', 'glm-4-32b-0414-128k'],
     ['zhipuai', 'glm-4.7'],
   ]) {
     const record = offering(providerId, modelId);
@@ -473,7 +473,7 @@ test('不支持思考或没有可调映射时隐藏控件，旧覆盖不能开�
 test('强制思考模型保留目录强度档位，忽略旧映射且拒绝关闭', async () => {
   for (const [providerId, modelId, levels] of [
     ['zhipuai', 'glm-5.3', ['low', 'high', 'max']],
-    ['zai-coding-plan', 'glm-5.3-highspeed', ['low', 'high', 'max']],
+    ['zai-coding-plan', 'glm-5.4', ['low', 'high', 'max']],
   ] as const) {
     const record = offering(providerId, modelId);
     const view = getCatalogReasoning(record, getProvider(providerId));
@@ -495,6 +495,70 @@ test('强制思考模型保留目录强度档位，忽略旧映射且拒绝关�
     assert.equal(capture.values[2].body.thinking, undefined);
     assert.deepEqual(capture.values[2].body.reasoning, { effort: 'high' });
   }
+});
+
+test('百炼 Kimi K3.1 保留四档，关闭落到 enable_thinking', async () => {
+  const record = offering('alibaba-cn', 'kimi-k3.1-pro');
+  const controls = getModelReasoningControls(
+    getCatalogReasoning(record, getProvider('alibaba-cn')),
+    'chat-completions',
+  );
+  const levels = ['low', 'medium', 'high', 'max'];
+  assert.deepEqual(controls.levels, [...levels, 'off']);
+  const capture = requests('chat-completions');
+  for (const level of [...levels, 'off'])
+    await consume(
+      await createModelDriver(connection('chat-completions', record), level, capture.dependencies),
+    );
+  levels.forEach((level, index) => {
+    assert.equal(capture.values[index].body.enable_thinking, true, level);
+    assert.equal(capture.values[index].body.reasoning_effort, level, level);
+  });
+  assert.equal(capture.values[4].body.enable_thinking, false);
+  assert.equal(capture.values[4].body.reasoning_effort, undefined);
+
+  // Responses 端点必须按用户选择的档位发送，不能被开关映射固定成 high。
+  const responsesCapture = requests('responses');
+  for (const level of levels)
+    await consume(
+      await createModelDriver(
+        connection('responses', record),
+        level,
+        responsesCapture.dependencies,
+      ),
+    );
+  levels.forEach((level, index) => {
+    assert.deepEqual(responsesCapture.values[index].body.reasoning, { effort: level }, level);
+  });
+});
+
+test('升级后已移除的调用记录提示重新选择模型，切换后恢复', async () => {
+  const capture = requests('chat-completions');
+  await assert.rejects(
+    createModelDriver(
+      {
+        ...connection('chat-completions', { id: 'volcengine-coding-plan/kimi-k2.7-code' }),
+      },
+      undefined,
+      capture.dependencies,
+    ),
+    (error: Error & { code?: string }) => {
+      assert.equal(error.code, 'unknown-offering');
+      assert.match(error.message, /重新选择模型/);
+      return true;
+    },
+  );
+  assert.equal(capture.values.length, 0);
+
+  const record = offering('volcengine-coding-plan', 'glm-5.3');
+  await consume(
+    await createModelDriver(
+      connection('chat-completions', record),
+      undefined,
+      capture.dependencies,
+    ),
+  );
+  assert.equal(capture.values.length, 1);
 });
 
 test('弃用型号仍可投影历史思考能力，但不能再发起模型请求', async () => {
@@ -526,14 +590,10 @@ test('厂商开关按渠道与协议进入真实 SDK 请求，二态不污染消
   for (const [providerId, modelId, chatType] of [
     ['minimax', 'MiniMax-M3', 'adaptive'],
     ['minimax-cn', 'MiniMax-M3', 'adaptive'],
-    ['minimax-coding-plan', 'MiniMax-M3', 'adaptive'],
-    ['minimax-cn-coding-plan', 'MiniMax-M3', 'adaptive'],
     ['zhipuai', 'glm-5.1', 'enabled'],
-    ['moonshotai-cn', 'kimi-k2.6', 'enabled'],
     ['xiaomi', 'mimo-v2.6-pro', 'enabled'],
-    ['alibaba-cn', 'qwen3.5-plus', 'boolean'],
+    ['alibaba-cn', 'qwen3.6-plus', 'boolean'],
     ['alibaba-coding-plan-cn', 'glm-5', 'boolean'],
-    ['volcengine-coding-plan', 'minimax-m3', 'adaptive'],
   ]) {
     const record = offering(providerId, modelId);
     const provider = getProvider(providerId);

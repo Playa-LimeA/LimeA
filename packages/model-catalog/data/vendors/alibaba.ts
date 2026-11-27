@@ -131,6 +131,14 @@ export const OFFERING_RULES: OfferingRule[] = [
   },
   {
     providerId: 'alibaba',
+    match: /^kimi-k3\.1/,
+    patch: { reasoning: REASONING.effortToggleYes },
+    confidence: 'verified',
+    source:
+      '百炼官方文档：Chat Completions 可用 enable_thinking=false 关闭思考；上游 models.dev 同时给出 reasoning_effort（low / medium / high / max）四档，按档位 + 开关组合处理',
+  },
+  {
+    providerId: 'alibaba',
     match: /MiniMax-M2\./,
     patch: { reasoning: REASONING.forcedNo },
     confidence: 'verified',
@@ -149,6 +157,14 @@ export const OFFERING_RULES: OfferingRule[] = [
     patch: { reasoning: REASONING.toggleYes },
     confidence: 'verified',
     source: '百炼 qwen3-max：thinking 开关式（兼容 API 用 enable_thinking），可关闭',
+  },
+  {
+    providerId: 'alibaba',
+    match: /^qwen4-max$/,
+    patch: { reasoning: REASONING.effortYes },
+    confidence: 'inferred',
+    source:
+      '上游 models.dev 的 qwen4-max 提供 reasoning_effort（none / low / high / xhigh）与 thinking_budget；none 即关闭思考，据此按档位式且可关闭处理',
   },
   {
     providerId: 'alibaba',

@@ -97,29 +97,11 @@ export const MANUAL_PROVIDERS: ManualProvider[] = [
   },
 ];
 
-export const MANUAL_MODELS: ManualModel[] = [
-  {
-    id: 'bytedance-seed/seed-2.1-lite',
-    name: 'Seed 2.1 Lite',
-    lab: 'bytedance-seed',
-    family: 'seed',
-    kind: 'language',
-    description: null,
-    // 上游没有这个模型。它能稳定承接会话、且同代的 Seed 2.1 都是文本/图片/视频进、文本出，
-    // 这里沿用同一套模态与工具结论；上下文与输出上限因尺寸不同会变化，无依据，留空。
-    // 推理形态沿用官方文档：以 thinking.type 开关控制思考，可关闭。
-    patch: planPatch({
-      input: ['text', 'image', 'video'],
-      output: ['text'],
-      reasoning: { supported: 'supported', forms: ['toggle'], canDisable: 'yes' },
-    }),
-    limits: { contextWindow: null, maxInputTokens: null, maxOutputTokens: null },
-    openWeights: false,
-    knowledge: null,
-    releasedAt: null,
-    updatedAt: null,
-  },
-];
+/**
+ * 目前 Agent Plan 用到的模型上游都已收录（Seed 2.1 Lite 已随 2026-11 快照进入 volcengine 渠道），
+ * 这里暂时为空；只有上游完全没有、又必须实测记录的模型才补进来。
+ */
+export const MANUAL_MODELS: ManualModel[] = [];
 
 export const MANUAL_OFFERINGS: ManualOffering[] = [
   {

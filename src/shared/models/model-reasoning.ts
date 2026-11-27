@@ -73,20 +73,6 @@ export function getModelReasoningControls(
         status: 'ready',
       };
   }
-  if (toggle)
-    return {
-      levels: ['on', 'off'],
-      defaultLevel: toggle.defaultLevel,
-      toggle: true,
-      source: 'catalog',
-      status: 'ready',
-    };
-  if (model?.reasoningSupport === 'supported' && !model.reasoningForms.includes('effort'))
-    return {
-      levels: [],
-      source: 'catalog',
-      status: model.reasoningForms.length ? 'mapping-required' : 'fixed',
-    };
   // Anthropic effort 有明确枚举；其他两个适配器接收厂商原始字符串。
   const allowed = ['none', 'low', 'medium', 'high', 'xhigh', 'max'];
   const levels =
@@ -102,6 +88,33 @@ export function getModelReasoningControls(
           ),
         ]
       : [];
+  if (toggle) {
+    // 档位与开关并存的模型（如百炼托管的 Kimi K3.1）：档位照常选择，关闭落到开关参数。
+    if (
+      model?.reasoningSupport === 'supported' &&
+      model.reasoningForms.includes('effort') &&
+      levels.length
+    )
+      return {
+        levels: [...levels, 'off'],
+        toggle: true,
+        source: 'catalog',
+        status: 'ready',
+      };
+    return {
+      levels: ['on', 'off'],
+      defaultLevel: toggle.defaultLevel,
+      toggle: true,
+      source: 'catalog',
+      status: 'ready',
+    };
+  }
+  if (model?.reasoningSupport === 'supported' && !model.reasoningForms.includes('effort'))
+    return {
+      levels: [],
+      source: 'catalog',
+      status: model.reasoningForms.length ? 'mapping-required' : 'fixed',
+    };
   return { levels, source: 'catalog', status: levels.length ? 'ready' : 'unknown' };
 }
 

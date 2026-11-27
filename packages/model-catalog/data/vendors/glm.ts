@@ -87,6 +87,14 @@ export const OFFERING_RULES: OfferingRule[] = [
   },
   {
     providerId: 'zai',
+    match: /^glm-5\.4/,
+    patch: { reasoning: REASONING.effortNo },
+    confidence: 'inferred',
+    source:
+      '智谱官方 glm-5.4 页面（docs.bigmodel.cn/cn/guide/models/glm-5.4）：模型仅向 GLM Coding Plan 开放，API 待安全评估后开放；编码工具配置给出 reasoning effort low 至 max 档位，没有关闭取值。关闭语义沿用同形态 glm-5.3 的结论，暂记 inferred',
+  },
+  {
+    providerId: 'zai',
     match: /^glm-5\.2$/,
     patch: { reasoning: REASONING.effortYes },
     confidence: 'verified',

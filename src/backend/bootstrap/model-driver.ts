@@ -246,7 +246,9 @@ export async function createModelDriver(
     controls.source === 'custom' && reasoningOverride && level !== undefined
       ? previewReasoningPatch(reasoningOverride, level, protocol)
       : controls.toggle && level !== undefined
-        ? (catalogReasoning?.reasoningToggles[protocol]?.[level === 'on' ? 'on' : 'off'] ?? null)
+        ? (catalogReasoning?.reasoningToggles[protocol]?.[
+            level === 'off' || level === 'none' ? 'off' : 'on'
+          ] ?? null)
         : null;
   if ((controls.source === 'custom' || controls.toggle) && level !== undefined && !patch)
     throw new ChatServiceError('invalid-reasoning-selection', '推理映射无法用于当前协议');
@@ -294,7 +296,9 @@ export async function createModelDriver(
         ...(patch ? { fetch: withReasoningRequestPatch(patch, fetch) } : {}),
       },
     );
-    return level !== undefined && controls.source === 'catalog' && !controls.toggle
+    return level !== undefined &&
+      controls.source === 'catalog' &&
+      catalogReasoning?.reasoningEfforts.includes(level)
       ? withModelReasoningEffort(baseBinding, offering!.providerId, level)
       : baseBinding;
   };

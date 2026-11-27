@@ -75,7 +75,7 @@ export function useComposerReasoning({
     });
   const reasoningHint =
     reasoning.status === 'ready'
-      ? reasoning.toggle
+      ? reasoning.toggle && reasoning.levels.length <= 2
         ? t('chat.reasoningToggle')
         : reasoning.defaultLevel
           ? t('chat.reasoningDefault', { level: reasoning.defaultLevel })

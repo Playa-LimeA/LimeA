@@ -152,7 +152,7 @@ export function createModelBinding(
   const config = parsed.data;
   const offering = getOffering(config.offeringId);
   if (!offering) {
-    throw new ModelConfigurationError('unknown-offering', '模型目录中没有对应调用记录', [
+    throw new ModelConfigurationError('unknown-offering', '所选模型已从目录移除，请重新选择模型', [
       'offeringId',
     ]);
   }
