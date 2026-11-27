@@ -1,0 +1,224 @@
+/* 过程区精简模式：计划卡片、活动行、计数摘要与竖线时间线。颜色、间距和圆角全部取自主题令牌。 */
+
+.chat-process-overview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-1-5);
+  padding-block-end: var(--ui-space-2);
+}
+
+/* 计划卡片 */
+.chat-plan {
+  max-width: min(100%, 480px);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--ui-radius-lg);
+  background: var(--card);
+  color: var(--card-foreground);
+  font-size: var(--ui-text-sm);
+}
+.chat-plan-header {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-2);
+  width: 100%;
+  min-height: var(--ui-control-sm);
+  padding: var(--ui-space-1-5) var(--ui-space-3);
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  color: var(--muted-foreground);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.chat-plan-header:hover {
+  color: var(--foreground);
+}
+.chat-plan-header-icon,
+.chat-plan-chevron {
+  width: var(--ui-icon-sm);
+  height: var(--ui-icon-sm);
+  flex: 0 0 auto;
+}
+.chat-plan-title {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.chat-plan-chevron {
+  transition: transform var(--ui-process-transition) ease-out;
+}
+.chat-plan-header[data-state='closed'] .chat-plan-chevron {
+  transform: rotate(-90deg);
+}
+.chat-plan-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-0-5);
+  max-height: calc(8 * (var(--ui-control-sm) + var(--ui-space-0-5)));
+  margin: 0;
+  padding: 0 var(--ui-space-1-5) var(--ui-space-1-5);
+  overflow-y: auto;
+  list-style: none;
+}
+.chat-plan-item {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-2);
+  min-height: var(--ui-control-sm);
+  padding: var(--ui-space-1) var(--ui-space-1-5);
+  border: 1px solid transparent;
+  border-radius: var(--ui-radius-md);
+  color: var(--muted-foreground);
+  transition:
+    color var(--ui-process-transition) ease-out,
+    border-color var(--ui-process-transition) ease-out,
+    background-color var(--ui-process-transition) ease-out;
+}
+.chat-plan-item-icon {
+  display: grid;
+  width: var(--ui-icon-sm);
+  height: var(--ui-icon-sm);
+  flex: 0 0 auto;
+  place-items: center;
+}
+.chat-plan-item-icon svg {
+  width: 100%;
+  height: 100%;
+}
+.chat-plan-item-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chat-plan-item[data-state='active'] {
+  border-color: var(--border-subtle);
+  background: var(--surface);
+  color: var(--foreground);
+}
+.chat-plan-item[data-state='active'] .chat-plan-item-icon {
+  color: var(--primary-ink);
+}
+.chat-plan-item[data-state='done'] {
+  color: var(--subtle-foreground);
+}
+.chat-plan-item[data-state='done'] .chat-plan-item-icon {
+  color: var(--success);
+}
+.chat-plan-spin {
+  animation: chat-process-spin 1.1s linear infinite;
+}
+/* 新出现的条目自上而下依次淡入；延迟由组件按序号写入。 */
+.chat-plan-item[data-enter] {
+  animation: chat-plan-enter 180ms ease-out both;
+}
+@keyframes chat-plan-enter {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* 活动行与计数摘要 */
+.chat-activity,
+.chat-summary {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-2);
+  width: 100%;
+  min-width: 0;
+  min-height: var(--ui-control-sm);
+  padding: var(--ui-space-0-5) 0;
+  border: 0;
+  border-radius: var(--ui-radius-sm);
+  background: transparent;
+  color: var(--muted-foreground);
+  font: inherit;
+  font-size: var(--ui-text-sm);
+  line-height: var(--ui-leading-control);
+  text-align: left;
+  cursor: pointer;
+}
+.chat-activity:hover,
+.chat-summary:hover {
+  color: var(--foreground);
+}
+.chat-activity-icon {
+  width: var(--ui-icon-md);
+  height: var(--ui-icon-md);
+  flex: 0 0 auto;
+  animation: chat-activity-pulse 1.6s ease-in-out infinite;
+}
+@keyframes chat-activity-pulse {
+  50% {
+    opacity: 0.45;
+  }
+}
+.chat-activity-body {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  min-width: 0;
+}
+.chat-activity-text,
+.chat-activity-counts,
+.chat-summary-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chat-activity-text {
+  color: var(--foreground);
+}
+.chat-activity-counts {
+  color: var(--subtle-foreground);
+  font-size: var(--ui-text-xs);
+}
+.chat-summary-plan {
+  color: var(--foreground);
+}
+.chat-summary-failed {
+  color: var(--warning);
+}
+.chat-activity-chevron {
+  width: var(--ui-icon-sm);
+  height: var(--ui-icon-sm);
+  flex: 0 0 auto;
+  transition: transform var(--ui-process-transition) ease-out;
+}
+.chat-activity[aria-expanded='true'] .chat-activity-chevron,
+.chat-summary[aria-expanded='true'] .chat-activity-chevron {
+  transform: rotate(90deg);
+}
+
+/* 需要处理或未成功的项：收起时仍单独显示 */
+.chat-process-pinned {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-1);
+}
+
+/* 竖线时间线：沿用各分块原组件，只加左侧竖线与缩进 */
+.chat-process-timeline {
+  margin-inline-start: calc(var(--ui-icon-md) / 2);
+  padding-inline-start: calc(var(--ui-icon-md) / 2 + var(--ui-space-2));
+  border-inline-start: 1px solid var(--border-subtle);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat-plan-item[data-enter],
+  .chat-plan-spin,
+  .chat-activity-icon {
+    animation: none;
+  }
+  .chat-plan-item,
+  .chat-plan-chevron,
+  .chat-activity-chevron {
+    transition: none;
+  }
+}

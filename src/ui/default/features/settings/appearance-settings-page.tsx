@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 import { HexColorPicker } from 'react-colorful';
-import { Palette, Type } from 'lucide-react';
+import { ListCollapse, Palette, Type } from 'lucide-react';
 import {
   ACCENT_COLORS,
   DEFAULT_APPEARANCE_SETTINGS,
@@ -12,6 +12,7 @@ import {
   type AccentColorId,
   type ColorScheme,
   type MarkdownTypography,
+  type ProcessDensity,
 } from '../../../../shared/contracts/appearance';
 import { useAppearanceSettings } from '../../theme/appearance-settings-context';
 import { Button } from '../../components/ui/button';
@@ -366,6 +367,34 @@ export function AppearanceSettingsPage() {
             title={t('settings.panelColorTitle')}
             value={themeColors.panelColor}
           />
+        </div>
+
+        <h2 className="settings-preference-heading">
+          <ListCollapse aria-hidden="true" />
+          {t('settings.processDensitySection')}
+        </h2>
+        <div className="settings-preference-group">
+          <div className="command-setting-row">
+            <div>
+              <h3 id="process-density-title">{t('settings.processDensityTitle')}</h3>
+              <p id="process-density-description">{t('settings.processDensityDescription')}</p>
+            </div>
+            <div className="command-setting-control">
+              <Select<ProcessDensity>
+                aria-labelledby="process-density-title"
+                aria-describedby="process-density-description"
+                disabled={!settings}
+                value={settings?.processDensity ?? DEFAULT_APPEARANCE_SETTINGS.processDensity}
+                onValueChange={(processDensity) =>
+                  update((current) => ({ ...current, processDensity }))
+                }
+                options={[
+                  { value: 'compact', label: t('settings.processDensityCompact') },
+                  { value: 'detailed', label: t('settings.processDensityDetailed') },
+                ]}
+              />
+            </div>
+          </div>
         </div>
 
         <h2 className="settings-preference-heading">

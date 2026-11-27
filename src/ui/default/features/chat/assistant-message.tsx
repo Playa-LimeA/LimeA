@@ -28,7 +28,11 @@ import { AssistantMarkdown } from './assistant-markdown';
 import { LocalImageMessageContext } from '../../components/ai-elements/local-image';
 import { CommandNavigationContext } from './tools/command-view-context';
 import type { DeliveredSteer } from '../../../../shared/contracts/session-inputs';
+import { useProcessDensity } from '../../theme/appearance-settings-context';
+import { ProcessOverview } from './process-overview';
+import { isPinnedTool, isUnsuccessfulTool, latestTodo } from './process-summary';
 import './input-queue.css';
+import './process-density.css';
 
 const GeneratedImageGallery = lazy(() =>
   import('./generated-image-gallery').then((module) => ({ default: module.GeneratedImageGallery })),
@@ -58,6 +62,7 @@ export const AssistantMessage = memo(function AssistantMessage({
   processPreferences,
 }: AssistantMessageProps) {
   const { t } = useTranslation('shell');
+  const density = useProcessDensity();
   const navigation = useContext(CommandNavigationContext);
   const openReference = useCallback(
     (reference: FileReference) => onOpenFileReference?.(reference, message.sessionId),
@@ -100,8 +105,19 @@ export const AssistantMessage = memo(function AssistantMessage({
       : message.parts.slice(answerIndex);
   // complete 来自已确认的整轮完成事件；单步结束、无新工具、失败或取消都不触发自动收起。
   const autoCollapse = message.status === 'complete' && answerIndex >= 0;
-  const open = manualOpen ?? !autoCollapse;
   const working = message.status === 'partial' && isStreaming;
+  // 精简模式只在本轮调用过工具时生效；纯思考的回复沿用原有展示。
+  // 运行中由活动行概括进度，时间线默认收起；中断或失败后与详细模式一样展开。
+  const compact = density === 'compact' && processParts.some((part) => part.kind === 'tool');
+  const plan = compact ? latestTodo(processParts) : null;
+  const open = manualOpen ?? (compact ? !working && !autoCollapse : !autoCollapse);
+  const setProcessOpen = (next: boolean) => {
+    processPreferences.delete(message.messageId);
+    processPreferences.set(message.messageId, next);
+    while (processPreferences.size > PROCESS_PREFERENCE_LIMIT)
+      processPreferences.delete(processPreferences.keys().next().value!);
+    setManualOpen(next);
+  };
   const startedAt =
     processParts.reduce<number | null>(
       (earliest, part) => (earliest === null ? part.startedAt : Math.min(earliest, part.startedAt)),
@@ -210,6 +226,7 @@ export const AssistantMessage = memo(function AssistantMessage({
     </div>
   );
   const processNodes: ReturnType<typeof renderPart>[] = [];
+  const pinnedNodes: ReturnType<typeof renderPart>[] = [];
   let nextSteer = 0;
   for (const part of processParts) {
     while (
@@ -217,8 +234,19 @@ export const AssistantMessage = memo(function AssistantMessage({
       (steers[nextSteer]!.beforePartOrdinal ?? Infinity) <= part.ordinal
     )
       processNodes.push(renderSteer(steers[nextSteer++]!));
+    // 精简模式下计划由卡片展示，时间线不再重复待办行。
+    if (compact && part.tool?.name === 'Todo') continue;
     const node = renderPart(part);
-    if (node) processNodes.push(node);
+    if (!node) continue;
+    processNodes.push(node);
+    // 等待处理的项与问题卡始终可见；失败项在运行结束后常驻，运行中由模型自行重试。
+    if (
+      compact &&
+      part.tool &&
+      isPinnedTool(part.tool) &&
+      (!working || !isUnsuccessfulTool(part.tool))
+    )
+      pinnedNodes.push(node);
   }
   while (nextSteer < steers.length) processNodes.push(renderSteer(steers[nextSteer++]!));
 
@@ -236,18 +264,13 @@ export const AssistantMessage = memo(function AssistantMessage({
 
   return (
     <>
-      {processNodes.length > 0 ? (
+      {processNodes.length > 0 || plan ? (
         <Collapsible.Root
           className="chat-process"
           data-message-id={message.messageId}
+          data-density={compact ? 'compact' : undefined}
           open={open}
-          onOpenChange={(next) => {
-            processPreferences.delete(message.messageId);
-            processPreferences.set(message.messageId, next);
-            while (processPreferences.size > PROCESS_PREFERENCE_LIMIT)
-              processPreferences.delete(processPreferences.keys().next().value!);
-            setManualOpen(next);
-          }}
+          onOpenChange={setProcessOpen}
         >
           <Collapsible.Trigger className="chat-process-trigger" type="button" ref={triggerRef}>
             {avatarSlot}
@@ -255,6 +278,19 @@ export const AssistantMessage = memo(function AssistantMessage({
             <span className="chat-process-label">{processLabel}</span>
             <ChevronRight aria-hidden="true" className="chat-process-chevron" />
           </Collapsible.Trigger>
+          {compact && (
+            <ProcessOverview
+              messageId={message.messageId}
+              processParts={processParts}
+              plan={plan}
+              working={working}
+              complete={message.status === 'complete'}
+              open={open}
+              onToggle={() => setProcessOpen(!open)}
+              pinned={pinnedNodes}
+              planPreferences={toolPreferences}
+            />
+          )}
           <Collapsible.Content
             onFocusCapture={() => {
               focusWithinProcess.current = true;
@@ -263,7 +299,13 @@ export const AssistantMessage = memo(function AssistantMessage({
               focusWithinProcess.current = event.currentTarget.contains(event.relatedTarget);
             }}
           >
-            <div className="chat-process-content">{processNodes}</div>
+            <div
+              className={
+                compact ? 'chat-process-content chat-process-timeline' : 'chat-process-content'
+              }
+            >
+              {processNodes}
+            </div>
           </Collapsible.Content>
         </Collapsible.Root>
       ) : (

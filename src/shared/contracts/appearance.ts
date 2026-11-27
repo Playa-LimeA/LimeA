@@ -145,6 +145,10 @@ export const markdownTypographySchema = z
   })
   .strict();
 
+/** 助手过程区的展示方式：精简按计划与计数汇总，详细逐条列出思考和工具。 */
+export type ProcessDensity = 'compact' | 'detailed';
+export const processDensitySchema = z.enum(['compact', 'detailed']);
+
 export const appearanceSettingsSchema = z
   .object({
     colorScheme: z.enum(['dark', 'light']).default('dark'),
@@ -163,6 +167,7 @@ export const appearanceSettingsSchema = z
     markdownTypography: markdownTypographySchema.default(() => ({
       ...DEFAULT_MARKDOWN_TYPOGRAPHY,
     })),
+    processDensity: processDensitySchema.default('compact'),
   })
   .strict();
 
@@ -175,6 +180,7 @@ export interface AppearanceSettings {
   panelColor: string;
   lightThemeColors: ThemeColors;
   markdownTypography: MarkdownTypography;
+  processDensity: ProcessDensity;
 }
 
 export const DEFAULT_APPEARANCE_SETTINGS: AppearanceSettings = {
@@ -186,6 +192,7 @@ export const DEFAULT_APPEARANCE_SETTINGS: AppearanceSettings = {
   panelColor: DEFAULT_PANEL_COLOR,
   lightThemeColors: { ...DEFAULT_LIGHT_THEME_COLORS },
   markdownTypography: { ...DEFAULT_MARKDOWN_TYPOGRAPHY },
+  processDensity: 'compact',
 };
 
 export function resolveThemeColors(settings: AppearanceSettings): ThemeColors {

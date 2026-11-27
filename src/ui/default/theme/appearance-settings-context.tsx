@@ -1,7 +1,11 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { DesktopApi } from '../../../shared/contracts/app';
-import type { AppearanceSettings } from '../../../shared/contracts/appearance';
+import {
+  DEFAULT_APPEARANCE_SETTINGS,
+  type AppearanceSettings,
+  type ProcessDensity,
+} from '../../../shared/contracts/appearance';
 import { applyAccentColor } from './accent-color';
 import { applyMarkdownTypography } from './markdown-typography';
 import { applyThemeColors } from './theme-colors';
@@ -140,4 +144,12 @@ export function useAppearanceSettings(): AppearanceState {
   const state = useContext(AppearanceContext);
   if (!state) throw new Error('AppearanceSettingsProvider is required');
   return state;
+}
+
+/** 读取过程区展示方式；设置尚未读到或不在外观上下文内时用默认值，不阻塞消息渲染。 */
+export function useProcessDensity(): ProcessDensity {
+  return (
+    useContext(AppearanceContext)?.settings?.processDensity ??
+    DEFAULT_APPEARANCE_SETTINGS.processDensity
+  );
 }
