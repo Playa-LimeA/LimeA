@@ -3,7 +3,11 @@ import { memoryDeclarationSchema } from './plugin-memory.ts';
 import { jsonValue } from './json.ts';
 import { pluginId, localAsset, pluginPermissionId } from './plugin-common.ts';
 import { speechDescriptorSchema } from './speech-channels.ts';
-import { pluginPanelDescriptorSchema, workspaceTabPanelDescriptorSchema } from './plugin-panels.ts';
+import {
+  pluginPanelDescriptorSchema,
+  workspaceTabPanelDescriptorSchema,
+  teamOfficePanelDescriptorSchema,
+} from './plugin-panels.ts';
 
 const legacySearchPluginManifestSchema = z
   .object({
@@ -218,6 +222,21 @@ const memoryPluginManifestSchema = canvasPluginManifestBase
     memory: memoryDeclarationSchema.optional(),
   })
   .refine(validToolContributions);
+const teamOfficePluginManifestSchema = canvasPluginManifestBase
+  .extend({
+    ...memoryPluginManifestSchema.shape,
+    apiVersion: z.literal(15),
+    panels: z.array(teamOfficePanelDescriptorSchema).max(32).default([]),
+  })
+  .refine(validToolContributions)
+  .refine(
+    ({ tools, panels }) =>
+      tools.every(
+        (tool) =>
+          !panels.some((panel) => panel.id === tool.panelId && panel.placement === 'teamOffice'),
+      ),
+    { path: ['tools'], message: 'tools cannot bind to teamOffice panels' },
+  );
 export const pluginManifestSchema = z.union([
   legacySearchPluginManifestSchema,
   abilityPluginManifestSchema,
@@ -233,6 +252,7 @@ export const pluginManifestSchema = z.union([
   toolAccessPluginManifestSchema,
   workspaceTabPluginManifestSchema,
   memoryPluginManifestSchema,
+  teamOfficePluginManifestSchema,
 ]);
 export type PluginManifest = z.infer<typeof pluginManifestSchema>;
 
@@ -251,6 +271,7 @@ const manifestSchemasByVersion = new Map<number, typeof pluginManifestSchema>([
   [12, toolAccessPluginManifestSchema],
   [13, workspaceTabPluginManifestSchema],
   [14, memoryPluginManifestSchema],
+  [15, teamOfficePluginManifestSchema],
 ] as unknown as [number, typeof pluginManifestSchema][]);
 
 /**

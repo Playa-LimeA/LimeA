@@ -77,13 +77,16 @@ async function readCompany() {
   return { ...local, ...roster };
 }
 
-export async function loadCompany() {
+export async function loadCompany({ preserveOnFailure = false } = {}) {
   if (snapshot.failed) publish({ company: undefined, failed: false });
-  await navigator.locks.request(companyLock, async () => {
+  return navigator.locks.request(companyLock, async () => {
     try {
-      publish({ company: await readCompany(), failed: false });
+      const company = await readCompany();
+      publish({ company, failed: false });
+      return company;
     } catch {
-      publish({ company: undefined, failed: true });
+      if (!preserveOnFailure || !snapshot.company) publish({ company: undefined, failed: true });
+      return undefined;
     }
   });
 }

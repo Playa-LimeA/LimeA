@@ -219,3 +219,7 @@ Notion 写入限于宿主登记的工具；宿主从操作及参数确定唯一�
 `connectors.gmail` 可声明 `connections: [{ provider: "google", permissionSet: "gmail-modify" }]`。宿主为各注册分别绑定账号与运行，通过 `context.connections.request` 转发受支持的邮箱操作。发送和草稿工具声明 `access: "write"`，使用与审批一致的收件人、主题和纯文本。`connectors.todoist` 可声明 `connections: [{ provider: "todoist", permissionSet: "todoist-read-write" }]`，通过宿主受限代理访问 Todoist API v1 任务、项目与评论读写。`connectors.dida365` 可声明 `connections: [{ provider: "dida365", permissionSet: "dida365-read-write" }]`，通过宿主受限代理访问滴答清单 Open API v1 清单与任务读写。`connectors.baidu-netdisk` 可声明 `connections: [{ provider: "baidu-netdisk", permissionSet: "baidu-netdisk-read-write" }]`，通过宿主受限代理访问百度网盘 Open API 授权目录读写与文件整理。详见[网关协议](../../docs/plugins/oauth-gateway.md)。
 
 工作区面板还可选使用 `insertPrompt({ label, content }): boolean` 向当前草稿追加紧凑提示，不自动发送。标签上限 40 字符、正文上限 6000 字符；失效、隐藏、忙碌或已切换草稿时拒绝。旧宿主无此方法时需提示升级。完整原文始终用于复制、持久化与模型输入，标签点击可查看正文。详见 [工作区插件](../../docs/plugins/workspace-plugins.md)。
+
+## 团队办公室（接口版本 15）
+
+声明 `placement: "teamOffice"` 和 `modes: ["group"]` 的面板使用 `@limea/plugin-api/browser` 导出的 `TeamOfficePanelModule`。宿主提供团队快照订阅和成员私聊导航。字段与生命周期见[工作区插件](../../docs/plugins/workspace-plugins.md)。

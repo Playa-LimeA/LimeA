@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { DesktopApi } from '../../../../shared/contracts/app';
 import { BLANK_CHARACTER_ID } from '../../../../shared/contracts/character-library';
 import { characterAvatarUrl } from '../../components/character-avatar';
@@ -7,34 +7,37 @@ import type { TeamPerson } from './team-conversations';
 export function useTeamMembers(services: DesktopApi, active: boolean, memberIds?: string[]) {
   const [installed, setInstalled] = useState<TeamPerson[]>([]);
   const [loadState, setLoadState] = useState<'loading' | 'ready' | 'failed'>('loading');
-  const [revision, setRevision] = useState(0);
-  useEffect(() => {
-    if (!active) return;
-    let current = true;
+  const generation = useRef<symbol | null>(null);
+  const refreshMembers = useCallback(async () => {
+    if (!active) return null;
+    const request = Symbol();
+    generation.current = request;
     setLoadState('loading');
-    void services
-      .characterLibrary({ type: 'list' })
-      .then((cards) => {
-        if (!current) return;
-        setInstalled(
-          cards
-            .filter((card) => card.characterId !== BLANK_CHARACTER_ID)
-            .map((card) => ({
-              id: card.characterId,
-              name: card.name,
-              avatar: characterAvatarUrl({ mode: 'custom', avatar: card.avatar }),
-              cover: card.cover,
-            })),
-        );
-        setLoadState('ready');
-      })
-      .catch(() => {
-        if (current) setLoadState('failed');
-      });
+    try {
+      const cards = await services.characterLibrary({ type: 'list' });
+      if (request !== generation.current) return null;
+      const people = cards
+        .filter((card) => card.characterId !== BLANK_CHARACTER_ID)
+        .map((card) => ({
+          id: card.characterId,
+          name: card.name,
+          avatar: characterAvatarUrl({ mode: 'custom', avatar: card.avatar }),
+          cover: card.cover,
+        }));
+      setInstalled(people);
+      setLoadState('ready');
+      return people;
+    } catch {
+      if (request === generation.current) setLoadState('failed');
+      return null;
+    }
+  }, [active, services]);
+  useEffect(() => {
+    void refreshMembers();
     return () => {
-      current = false;
+      generation.current = null;
     };
-  }, [active, services, revision]);
+  }, [refreshMembers]);
 
   const { members, candidates } = useMemo(() => {
     const joined = new Set(memberIds);
@@ -48,6 +51,7 @@ export function useTeamMembers(services: DesktopApi, active: boolean, memberIds?
     candidates,
     emptyLibrary: !installed.length,
     loadState,
-    reload: () => setRevision((value) => value + 1),
+    reload: () => void refreshMembers(),
+    refreshMembers,
   };
 }

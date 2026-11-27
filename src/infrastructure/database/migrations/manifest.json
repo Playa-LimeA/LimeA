@@ -503,5 +503,10 @@
     "id": "0108_team_read_archive_visibility",
     "file": "0108_team_read_archive_visibility.sql",
     "sha256": "e0a2203c500b8f375443a366cb2215edf74c493e95e86c4cf4457d930bae3652"
+  },
+  {
+    "id": "0109_team_office_seats",
+    "file": "0109_team_office_seats.sql",
+    "sha256": "8a25810f105a40b4368c54b0347e05524e5105813d0174d54539ef8bbef826ff"
   }
 ]

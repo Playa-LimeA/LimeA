@@ -325,6 +325,7 @@ export interface ChatStreamFrame {
 
 export type ChatEvent =
   | { type: 'team-notice-started'; sessionId: string; runId: string }
+  | { type: 'team-office-activity-changed'; sessionId: string }
   | { type: 'team-skills-changed'; sessionId: string; characterId: string }
   | { type: 'team-letter-delivered'; sessionId: string; senderId: string; recipientId: string }
   | ChatStreamFrame
@@ -363,6 +364,7 @@ export interface ChatApi {
     input: import('./team-messaging').TeamRosterRequest,
   ): Promise<import('./team-messaging').TeamRoster>;
   listTeamLetters(characterId: string): Promise<import('./team-messaging').TeamLetter[]>;
+  getTeamOfficeSnapshot(): Promise<import('./team-office').TeamOfficeSnapshot>;
   listTeamDirectChats(): Promise<import('./team-direct').TeamDirectSummary[]>;
   previewTeamGithubSkill(
     input: import('./team-skills').PreviewGithubSkillInput,

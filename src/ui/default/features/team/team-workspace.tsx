@@ -14,12 +14,14 @@ import { useTranslation } from 'react-i18next';
 import { Group, Panel, Separator, usePanelRef } from 'react-resizable-panels';
 import type { DesktopApi } from '../../../../shared/contracts/app';
 import type { ConversationMode } from '../../../../shared/conversation-modes';
+import { useTeamOfficePanels } from '../../../../plugins/renderer/use-team-office-panels';
 import { SidebarActionToast, SidebarUserFooter } from '../chat/sidebar-user-footer';
 import { UserProfileDialog } from '../chat/user-profile-dialog';
 import { useComposerAttachments } from '../chat/use-composer-attachments';
 import { WorkspaceTitlebar } from '../chat/workspace-titlebar';
 import { TeamBadgePanel } from './team-badge-panel';
 import { TeamDetailsPanel, teamDetailsPanelId } from './team-details-panel';
+import { TeamOfficeSurface } from './team-office-surface';
 import { TeamDepartmentPanel } from './team-department-panel';
 import { TeamCompanyForm, TeamCompanyLoading } from './team-company-form';
 import { useTeamMembers } from './use-team-members';
@@ -30,6 +32,7 @@ import { useTeamDirectChats } from './use-team-direct-chats';
 import {
   createCompanyDepartment,
   inviteToCompany,
+  loadCompany,
   useTeamCompany,
   saveCompanyProfile,
   type CompanyProfile,
@@ -85,11 +88,18 @@ export function TeamWorkspace({
     emptyLibrary,
     loadState,
     reload,
+    refreshMembers,
   } = useTeamMembers(services, active, company?.memberIds);
   const [profileOpen, setProfileOpen] = useState(false);
   const [profileContainer, setProfileContainer] = useState<HTMLDivElement | null>(null);
   const [detailsConversation, setDetailsConversation] = useState<string | null>(null);
   const [detailsOverlay, setDetailsOverlay] = useState(false);
+  const officePanels = useTeamOfficePanels(services, active && !!company);
+  const [office, setOffice] = useState<{ id: string; open: boolean } | null>(null);
+  const officePanel = officePanels.find((panel) => panel.id === office?.id);
+  const [officeSlot, setOfficeSlot] = useState<HTMLDivElement | null>(null);
+  const officeTrigger = useRef<HTMLButtonElement>(null);
+  const refreshOffice = useRef<(() => void) | null>(null);
   const sidebarRef = usePanelRef();
   const [initialSidebarWidth] = useState(() =>
     window.innerWidth <= 850 ? 190 : Math.min(300, Math.max(220, window.innerWidth * 0.18)),
@@ -187,13 +197,75 @@ export function TeamWorkspace({
   );
   const [settingsTarget, setSettingsTarget] = useState<HTMLDivElement | null>(null);
   const [badgeTab, setBadgeTab] = useState('activity');
-  const showDetails = active && !awaitingAssistant && detailsConversation === id;
+  const showOffice = !!(active && officePanel && office?.open);
+  const showDetails = active && !showOffice && !awaitingAssistant && detailsConversation === id;
   const detailsLabel = t(group ? 'chat.team.departmentDetails' : 'chat.team.badgePanelLabel');
+  useEffect(() => {
+    if (!office || (active && officePanel)) return;
+    if (active && office.open) setDetailsConversation(id);
+    setOffice(null);
+  }, [active, id, office, officePanel]);
+  function openOffice(panelId: string) {
+    setOffice({ id: panelId, open: true });
+    setDetailsConversation(null);
+  }
+  function openDetails() {
+    if (office) setOffice({ ...office, open: false });
+    setDetailsConversation(id);
+  }
+  function closeRightPanel() {
+    setOffice(null);
+    setDetailsConversation(null);
+    (showOffice ? officeTrigger : detailsTrigger).current?.focus();
+  }
+  async function openOfficeMember(memberId: string, isCurrent: () => boolean) {
+    // Another window may have invited this member since the chat directory was loaded.
+    if (!people.some((person) => person.id === memberId)) {
+      const [latestCompany, cards] = await Promise.all([
+        loadCompany({ preserveOnFailure: true }),
+        refreshMembers(),
+      ]);
+      if (
+        !latestCompany?.memberIds.includes(memberId) ||
+        !cards?.some((card) => card.id === memberId)
+      )
+        return false;
+    }
+    if (!isCurrent()) return false;
+    selectConversation(privateId(memberId));
+    if (detailsOverlay && office) {
+      setOffice({ ...office, open: false });
+      requestAnimationFrame(() => (composerRef.current ?? detailsTrigger.current)?.focus());
+    }
+    return true;
+  }
   const title = (
     <>
       <TeamAvatar assistant={!current} group={group} people={current?.people ?? []} />
       <span className="team-title-text">{name}</span>
     </>
+  );
+  const multipleOffices = officePanels.length > 1;
+  const officeButton = (
+    <button
+      ref={officeTrigger}
+      type="button"
+      className="team-office-trigger"
+      data-testid="team-office-trigger"
+      data-office-open={showOffice}
+      title={t('chat.team.office')}
+      aria-label={t('chat.team.office')}
+      aria-expanded={multipleOffices ? undefined : showOffice}
+      aria-controls={!multipleOffices && showOffice ? teamDetailsPanelId : undefined}
+      onClick={
+        multipleOffices
+          ? undefined
+          : () =>
+              showOffice ? closeRightPanel() : openOffice(officePanel?.id ?? officePanels[0]!.id)
+      }
+    >
+      <Building2 aria-hidden="true" />
+    </button>
   );
   const normalized = query.trim().toLocaleLowerCase();
   const rows = conversations
@@ -496,11 +568,41 @@ export function TeamWorkspace({
                         title={detailsLabel}
                         aria-expanded={showDetails}
                         aria-controls={showDetails ? teamDetailsPanelId : undefined}
-                        onClick={() => setDetailsConversation(showDetails ? null : id)}
+                        onClick={showDetails ? closeRightPanel : openDetails}
                       >
                         {title}
                       </button>
                     </h1>
+                    {multipleOffices ? (
+                      <DropdownMenu.Root modal={false}>
+                        <DropdownMenu.Trigger asChild>{officeButton}</DropdownMenu.Trigger>
+                        <DropdownMenu.Portal>
+                          <DropdownMenu.Content
+                            className="sidebar-menu-content"
+                            align="end"
+                            sideOffset={5}
+                            collisionPadding={8}
+                          >
+                            <DropdownMenu.RadioGroup
+                              value={showOffice ? office?.id : ''}
+                              onValueChange={openOffice}
+                            >
+                              {officePanels.map((panel) => (
+                                <DropdownMenu.RadioItem
+                                  key={panel.id}
+                                  className="sidebar-menu-item"
+                                  value={panel.id}
+                                >
+                                  {panel.name}
+                                </DropdownMenu.RadioItem>
+                              ))}
+                            </DropdownMenu.RadioGroup>
+                          </DropdownMenu.Content>
+                        </DropdownMenu.Portal>
+                      </DropdownMenu.Root>
+                    ) : officePanels.length === 1 ? (
+                      officeButton
+                    ) : null}
                   </header>
                   <section className="team-main" aria-label={name}>
                     {awaitingAssistant ? (
@@ -566,6 +668,7 @@ export function TeamWorkspace({
                         draft={draft}
                         onDraft={(text) => setDrafts((previous) => ({ ...previous, [id]: text }))}
                         onAccepted={(text) => {
+                          refreshOffice.current?.();
                           setDrafts((previous) =>
                             previous[id] === text ? { ...previous, [id]: '' } : previous,
                           );
@@ -580,31 +683,45 @@ export function TeamWorkspace({
                   </section>
                 </div>
               </Panel>
-              {showDetails && (
+              {(showDetails || showOffice) && (
                 <>
                   <Separator
                     className="workspace-separator team-badge-separator"
                     aria-label={t(
-                      group ? 'chat.team.resizeDepartmentPanel' : 'chat.team.resizeBadgePanel',
+                      showOffice
+                        ? 'chat.team.resizeOffice'
+                        : group
+                          ? 'chat.team.resizeDepartmentPanel'
+                          : 'chat.team.resizeBadgePanel',
                     )}
                   />
                   <Panel
                     id="team-badge-slot"
                     minSize={240}
-                    maxSize={680}
+                    maxSize={showOffice && !detailsOverlay ? 960 : 680}
                     defaultSize={detailsOverlay ? 380 : 420}
                     groupResizeBehavior="preserve-pixel-size"
                     style={{ overflow: 'visible' }}
                   >
                     <TeamDetailsPanel
-                      label={detailsLabel}
-                      closeLabel={t(group ? 'chat.team.closeDepartment' : 'chat.team.closeBadge')}
-                      onClose={() => {
-                        setDetailsConversation(null);
-                        detailsTrigger.current?.focus();
-                      }}
+                      label={showOffice ? t('chat.team.office') : detailsLabel}
+                      closeLabel={t(
+                        showOffice
+                          ? 'chat.team.closeOffice'
+                          : group
+                            ? 'chat.team.closeDepartment'
+                            : 'chat.team.closeBadge',
+                      )}
+                      onClose={closeRightPanel}
                     >
-                      {current?.department ? (
+                      {showOffice ? (
+                        <div
+                          ref={setOfficeSlot}
+                          data-testid="team-office-view"
+                          data-office-scene={officePanel?.id === 'team.office.floor' || undefined}
+                          className="team-office-slot"
+                        />
+                      ) : current?.department ? (
                         <TeamDepartmentPanel
                           key={id}
                           department={current.department}
@@ -635,6 +752,17 @@ export function TeamWorkspace({
             </Group>
           </Panel>
         </Group>
+      )}
+      {active && company && officePanel && (
+        <TeamOfficeSurface
+          key={officePanel.resourceBase + officePanel.id}
+          panel={officePanel}
+          company={company}
+          services={services}
+          slot={showOffice ? officeSlot : null}
+          refreshRef={refreshOffice}
+          onNavigate={openOfficeMember}
+        />
       )}
       {active && company && <SidebarActionToast />}
       <UserProfileDialog

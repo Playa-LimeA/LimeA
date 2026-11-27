@@ -75,6 +75,45 @@ export interface WorkspacePanelModule {
   ): void | (() => void) | Promise<void | (() => void)>;
 }
 
+export type TeamOfficeActivity =
+  | 'waiting-approval'
+  | 'waiting-user'
+  | 'waiting-role'
+  | 'working'
+  | 'replying'
+  | 'queued'
+  | 'idle'
+  | 'unknown';
+export interface TeamOfficeMember {
+  readonly characterId: string;
+  readonly name: string;
+  readonly avatar: string | null;
+  readonly seatIndex: number | null;
+  readonly isAssistant: boolean;
+  readonly activity: TeamOfficeActivity;
+}
+export interface TeamOfficeSnapshot {
+  readonly companyName: string;
+  readonly rosterState: 'loading' | 'ready' | 'failed';
+  readonly activityState: 'loading' | 'ready' | 'failed';
+  readonly members: readonly TeamOfficeMember[];
+}
+/** 接口版本 15，作用域为当前团队，成员快照仅在面板可见时推送。 */
+export interface TeamOfficePanelContext {
+  readonly language: string;
+  readonly resourceBase: string;
+  readonly signal: AbortSignal;
+  onVisibilityChange(listener: (visible: boolean) => void): () => void;
+  subscribe(listener: (snapshot: TeamOfficeSnapshot) => void): () => void;
+  openMember(characterId: string): Promise<boolean>;
+}
+export interface TeamOfficePanelModule {
+  mount(
+    container: HTMLElement,
+    context: TeamOfficePanelContext,
+  ): void | (() => void) | Promise<void | (() => void)>;
+}
+
 /** 插件管理页中的独立设置界面；不绑定聊天、不启动模型运行。 */
 export interface SettingsPanelContext {
   language: string;

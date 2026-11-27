@@ -373,6 +373,7 @@ export function RightWorkspacePanel({
         }
         if (
           !panel ||
+          panel.placement === 'teamOffice' ||
           !availableEntries.includes(panel.placement) ||
           !panel.modes.includes(conversationMode)
         )

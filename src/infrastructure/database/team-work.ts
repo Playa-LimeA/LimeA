@@ -163,6 +163,21 @@ export function bindTeamWorkRun(db: DatabaseSync, input: TeamWorkAdmission) {
   ).run(input.runId, input.sessionId, Date.now(), task.task_id!);
 }
 
+/** Shared by the full task detail and the office's content-free activity projection (task t, run r). */
+export const pendingRunApprovalSql = `EXISTS(
+  SELECT 1 FROM tool_approvals a JOIN tool_executions e USING(execution_id)
+  WHERE e.run_id=r.run_id AND a.status='pending')`;
+export const teamWorkStatusSql = `CASE
+  WHEN t.launch_error IS NOT NULL THEN 'failed' WHEN t.work_run_id IS NULL THEN 'queued'
+  WHEN r.run_id IS NULL THEN 'interrupted' WHEN r.status<>'running' THEN r.status
+  WHEN ${pendingRunApprovalSql} THEN 'waiting-approval'
+  WHEN EXISTS(SELECT 1 FROM team_work_questions wq JOIN tool_questions q ON q.question_id=wq.parent_question_id
+    JOIN tool_questions child ON child.question_id=wq.child_question_id
+    WHERE wq.task_id=t.task_id AND q.status='pending' AND child.status='pending') THEN 'waiting-user'
+  WHEN EXISTS(SELECT 1 FROM team_work_questions wq JOIN tool_questions q ON q.question_id=wq.parent_question_id
+    WHERE wq.task_id=t.task_id AND q.status='pending') THEN 'waiting-role'
+  ELSE 'running' END`;
+
 export function pendingTask(db: DatabaseSync, taskId: string): TeamWorkPending | null {
   const row = db
     .prepare(
@@ -170,12 +185,7 @@ export function pendingTask(db: DatabaseSync, taskId: string): TeamWorkPending |
     t.source_execution_id AS sourceExecutionId,t.character_id AS characterId,t.workspace_id AS workspaceId,t.permission_mode AS permissionMode,
     t.title,t.instructions,t.request_key AS requestKey,t.profile_id AS profileId,t.offering_id AS offeringId,t.work_session_id AS workSessionId,
     t.work_run_id AS workRunId,t.created_at AS createdAt,coalesce(r.finished_at,t.updated_at) AS updatedAt,
-    CASE WHEN t.launch_error IS NOT NULL THEN 'failed' WHEN t.work_run_id IS NULL THEN 'queued'
-      WHEN r.run_id IS NULL THEN 'interrupted' WHEN r.status<>'running' THEN r.status
-      WHEN EXISTS(SELECT 1 FROM tool_approvals a JOIN tool_executions e USING(execution_id) WHERE e.run_id=r.run_id AND a.status='pending') THEN 'waiting-approval'
-      WHEN EXISTS(SELECT 1 FROM team_work_questions wq JOIN tool_questions q ON q.question_id=wq.parent_question_id JOIN tool_questions child ON child.question_id=wq.child_question_id WHERE wq.task_id=t.task_id AND q.status='pending' AND child.status='pending') THEN 'waiting-user'
-      WHEN EXISTS(SELECT 1 FROM team_work_questions wq JOIN tool_questions q ON q.question_id=wq.parent_question_id WHERE wq.task_id=t.task_id AND q.status='pending') THEN 'waiting-role'
-      ELSE 'running' END AS status,
+    ${teamWorkStatusSql} AS status,
     CASE WHEN t.launch_error IS NOT NULL THEN t.launch_error WHEN r.status='completed' THEN
       (SELECT nullif(group_concat(content,''),'') FROM (
         SELECT p.content FROM message_parts p WHERE p.message_id=r.output_message_id AND p.kind='text'

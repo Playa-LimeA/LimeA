@@ -166,11 +166,15 @@ export function modeAllowsTool(mode: ConversationMode, name: string): boolean {
 
 /** 模式配置与插件声明取交集；插件安装本身不会新增模式能力。 */
 export function panelAvailableInMode(
-  panel: { placement: WorkspaceCapability | 'tab'; modes: readonly ConversationMode[] },
+  panel: {
+    placement: WorkspaceCapability | 'tab' | 'teamOffice';
+    modes: readonly ConversationMode[];
+  },
   mode: ConversationMode,
 ): boolean {
   const config = MODE_CONFIG[mode];
   return (
+    panel.placement !== 'teamOffice' &&
     config.available &&
     (panel.placement === 'tab' ? config.pluginTabs : config.panels.includes(panel.placement)) &&
     panel.modes.includes(mode)

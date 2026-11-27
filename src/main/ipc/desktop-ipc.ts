@@ -1046,6 +1046,12 @@ export function registerDesktopIpc(
     await backend.start();
     return backend.request({ type: 'list-team-letters', characterId });
   });
+  ipcMain.handle(DESKTOP_IPC.teamOfficeSnapshot, async (event) => {
+    assertMainFrame(event);
+    await backend.start();
+    assertMainFrame(event);
+    return backend.request({ type: 'get-team-office-snapshot' });
+  });
   ipcMain.handle(DESKTOP_IPC.teamDirectList, async (event) => {
     assertMainFrame(event);
     await backend.start();
@@ -1524,6 +1530,7 @@ export function registerDesktopIpc(
     ipcMain.removeHandler(DESKTOP_IPC.chatGetConversationBranch);
     ipcMain.removeHandler(DESKTOP_IPC.chatGetSideChat);
     ipcMain.removeHandler(DESKTOP_IPC.teamRoster);
+    ipcMain.removeHandler(DESKTOP_IPC.teamOfficeSnapshot);
     ipcMain.removeHandler(DESKTOP_IPC.teamGithubSkillPreview);
     ipcMain.removeHandler(DESKTOP_IPC.teamGithubSkillConfirm);
     ipcMain.removeHandler(DESKTOP_IPC.teamSkillList);

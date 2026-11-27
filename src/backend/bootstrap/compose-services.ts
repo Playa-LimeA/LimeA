@@ -1070,12 +1070,19 @@ export function composeServices(options: {
     },
     onRunAdmitted: async (run, connection, profile, internal) => {
       await connections.bindRun(run.runId, run.sessionId);
-      if (internal?.teamDirect && !isTeamUserRun(run.requestKey))
+      if (internal?.teamDirect && !isTeamUserRun(run.requestKey)) {
         options.onChatEvent({
           type: 'team-notice-started',
           sessionId: run.sessionId,
           runId: run.runId,
         });
+      } else if (internal?.teamDirect || internal?.teamWorkTaskId) {
+        // Office status also changes when that member's chat is not subscribed.
+        options.onChatEvent({
+          type: 'team-office-activity-changed',
+          sessionId: run.sessionId,
+        });
+      }
       if (internal?.agentTask) {
         await agents.bind(internal.agentTask, run);
         return;
@@ -1298,6 +1305,7 @@ export function composeServices(options: {
         return roster;
       },
       listTeamLetters: database.store.listTeamLetters,
+      getTeamOfficeSnapshot: database.store.getTeamOfficeSnapshot,
       listTeamWorkTasks: (characterId: string) =>
         database.store.listTeamWorkTasks(teamDirectSessionId(characterId)),
       getTeamWorkProject: database.store.getTeamWorkProject,

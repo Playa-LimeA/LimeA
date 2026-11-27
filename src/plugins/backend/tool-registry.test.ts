@@ -128,7 +128,7 @@ test('接口10连接句柄绑定真实工具执行，收尾和插件停用立即
   assert.equal(contexts.length, 1);
 });
 
-for (const apiVersion of [8, 11, 12, 13, 14]) {
+for (const apiVersion of [8, 11, 12, 13, 14, 15]) {
   test(`接口${apiVersion}私有模型能力只存在于本次工具执行，公开结果不带私有响应`, async () => {
     const registry = createPluginToolRegistry();
     const current = pluginManifestSchema.parse({

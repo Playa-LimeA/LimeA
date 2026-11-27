@@ -1,10 +1,6 @@
 import type { BackgroundModule } from '@limea/plugin-api/browser';
 import type { DesktopApi } from '../../shared/contracts/app';
-import { notifyPluginsChanged, subscribePluginsChanged } from './plugin-events';
-
-export function notifyBackgroundChanged(): void {
-  notifyPluginsChanged();
-}
+import { subscribePluginsChanged } from './plugin-events';
 
 /** 每个宿主独立持有状态；异步装载失效后只能清理自己的容器。 */
 export function mountBackgroundLayer(

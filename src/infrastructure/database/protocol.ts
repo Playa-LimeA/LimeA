@@ -91,6 +91,7 @@ export const STORE_METHODS: StoreMethod[] = [
   'getTeamWorkNotice',
   'answerTeamWorkQuestion',
   'teamRoster',
+  'getTeamOfficeSnapshot',
   'teamLetterStatus',
   'teamAddressBook',
   'listTeamMembers',

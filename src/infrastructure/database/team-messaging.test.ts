@@ -169,6 +169,105 @@ test('旧名册只导入一次，留言在同一事务核实身份、执行意�
   assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
 });
 
+test('办公室事务保留工位、过滤失效成员，并在席位写失败后独立恢复', async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), 'limea-team-office-'));
+  const path = join(directory, 'office.sqlite');
+  const firstConnection = new DatabaseSync(path);
+  t.after(async () => {
+    if (firstConnection.isOpen) firstConnection.close();
+    await rm(directory, { recursive: true, force: true });
+  });
+  const { store, db } = await fixture(t, firstConnection);
+  const seatMap = () =>
+    Object.fromEntries(
+      store.getTeamOfficeSnapshot().members.map((member) => [member.characterId, member.seatIndex]),
+    );
+  assert.throws(() => store.getTeamOfficeSnapshot(), /Company unavailable/);
+  store.teamRoster({ op: 'initialize', memberIds: [], assistantMemberId: null });
+  assert.deepEqual(store.getTeamOfficeSnapshot(), { members: [], activityState: 'ready' });
+  store.teamRoster({ op: 'invite', memberIds: ['a', 'b'] });
+  assert.deepEqual(seatMap(), { a: 0, b: 1 });
+  store.teamRoster({ op: 'assistant', assistantMemberId: 'a' });
+  store.teamRoster({ op: 'invite', memberIds: ['outside'] });
+  db.exec(
+    "CREATE TEMP TRIGGER office_failure BEFORE INSERT ON team_office_seats BEGIN SELECT RAISE(ABORT,'forced office failure'); END",
+  );
+  assert.throws(seatMap, /forced office failure/);
+  assert.equal(
+    db.prepare("SELECT seat_index FROM team_office_seats WHERE character_id='a'").get()?.seat_index,
+    0,
+  );
+  db.exec('DROP TRIGGER office_failure');
+  assert.deepEqual(seatMap(), { a: null, b: 1, outside: 0 });
+  store.deleteCharacter('a');
+  assert.deepEqual(seatMap(), { b: 1, outside: 0 });
+  store.deleteCharacter('outside');
+  assert.deepEqual(seatMap(), { b: 1 });
+  const anotherWindow = createRepositories(db);
+  assert.deepEqual(anotherWindow.getTeamOfficeSnapshot(), store.getTeamOfficeSnapshot());
+  const avatar =
+    'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aQ1sAAAAASUVORK5CYII=';
+  store.saveCharacterRevision({
+    expectedRevision: 0,
+    summary: {
+      characterId: 'outside',
+      revision: 1,
+      name: 'b',
+      description: '',
+      version: '1',
+      avatar: { kind: 'image', dataUrl: avatar },
+      cover: null,
+      builtin: false,
+    },
+    runtime: { worldbook: [] },
+    archive: new Uint8Array(),
+  });
+  assert.deepEqual(store.getTeamOfficeSnapshot().members.at(-1), {
+    characterId: 'outside',
+    name: 'b',
+    avatarUrl: avatar,
+    seatIndex: 0,
+    activity: 'idle',
+  });
+  assert.deepEqual(seatMap(), { b: 1, outside: 0 });
+  const saved = store.getTeamOfficeSnapshot();
+  db.close();
+  const reopened = new DatabaseSync(path);
+  try {
+    assert.deepEqual(createRepositories(reopened).getTeamOfficeSnapshot(), saved);
+  } finally {
+    reopened.close();
+  }
+});
+
+test('办公室仅投影真实团队私聊活动，待审批优先，取消后清除，查询故障显示未知', async (t) => {
+  const { db, store, claim } = await fixture(t);
+  store.teamRoster({ op: 'initialize', memberIds: ['a', 'b'], assistantMemberId: null });
+  await claim('b', 'a', 'ordinary-chat');
+  const { runId, executionId } = await claim('a', 'b');
+  const states = () => store.getTeamOfficeSnapshot().members.map((member) => member.activity);
+  assert.deepEqual(states(), ['replying', 'idle']);
+  db.prepare(
+    "INSERT INTO tool_approvals(approval_id,execution_id,path,kind,access_mode,input_json,status,automatic,created_at) VALUES('a',?,'private path','file','read','{}','pending',0,1)",
+  ).run(executionId);
+  assert.deepEqual(states(), ['waiting-approval', 'idle']);
+  assert.doesNotMatch(JSON.stringify(store.getTeamOfficeSnapshot()), /private path|转告/);
+  const output = store.getMessage(store.getRun(runId)!.outputMessageId)!;
+  store.finishRun({
+    runId,
+    revision: output.revision + 1,
+    status: 'cancelled',
+    parts: output.parts,
+  });
+  assert.deepEqual(states(), ['idle', 'idle']);
+  db.exec('ALTER TABLE team_work_questions RENAME TO unavailable_questions');
+  t.mock.method(console, 'warn', () => {});
+  assert.equal(store.getTeamOfficeSnapshot().activityState, 'failed');
+  assert.deepEqual(states(), ['unknown', 'unknown']);
+  db.exec('ALTER TABLE unavailable_questions RENAME TO team_work_questions');
+  assert.deepEqual(states(), ['idle', 'idle']);
+});
+
 test('成员查询按当前公司名册搜索和分页，保留同名记录且排除公司外部会话', async (t) => {
   const { store } = await fixture(t);
   const ids = Array.from({ length: teamMemberPageSize }, (_, index) => 'local-' + index);
@@ -190,6 +289,9 @@ test('成员查询按当前公司名册搜索和分页，保留同名记录且�
     });
   }
   store.teamRoster({ op: 'initialize', memberIds: ['a', 'b', ...ids], assistantMemberId: null });
+  const seats = store.getTeamOfficeSnapshot().members;
+  assert.equal(seats[12]?.seatIndex, 12);
+  assert.equal(seats.length, ids.length + 2);
   const sessionId = teamDirectSessionId('a');
   store.beginRun({
     sessionId,
@@ -805,6 +907,7 @@ test('交办登记冻结用户项目与档位，首次 Work 准入原子绑定�
   assert.equal(store.beginRun({ ...work, runId: randomUUID() }).runId, work.runId);
   store.failTeamWork(task.taskId, '丢失启动回执');
   assert.equal(store.teamWorkForRun(work.runId)?.status, 'running');
+  assert.equal(store.getTeamOfficeSnapshot().members[0]?.activity, 'working');
   assert.deepEqual(store.pendingTeamWork(), []);
   const workStep = randomUUID();
   store.beginModelStep({ runId: work.runId, stepId: workStep, ordinal: 0 });
@@ -1170,6 +1273,7 @@ test('交办转问的角色停止时回执说明处理中断，原题继续等�
     { profileId: 'profile', offeringId: 'model' },
   );
   store.finishRun({ runId: source.runId, status: 'completed', revision: 1, content: '已交办' });
+  assert.equal(store.getTeamOfficeSnapshot().members[0]?.activity, 'queued');
   const work = store.beginRun({
     ...runIds(),
     teamWorkTaskId: task.taskId,
@@ -1195,6 +1299,7 @@ test('交办转问的角色停止时回执说明处理中断，原题继续等�
     timeoutMs: null,
   });
   assert.equal(store.teamWorkForRun(work.runId)?.status, 'waiting-role');
+  assert.equal(store.getTeamOfficeSnapshot().members[0]?.activity, 'waiting-role');
   assert.deepEqual(store.enqueueTeamWorkNotices(), [sessionId]);
   const role = store.getRun(startNext(store, characterId).runId)!;
   assert.equal(store.teamWorkForRun(work.runId)?.deliveryIssue, undefined);
@@ -1213,6 +1318,7 @@ test('交办转问的角色停止时回执说明处理中断，原题继续等�
     timeoutMs: null,
   });
   assert.equal(store.teamWorkForRun(work.runId)?.status, 'waiting-user');
+  assert.equal(store.getTeamOfficeSnapshot().members[0]?.activity, 'waiting-user');
   store.settleQuestion({ questionId: childId, reason: 'cancelled' });
   store.finishRun({ runId: role.runId, status: 'cancelled', revision: 1, content: '' });
   assert.equal(store.getQuestion(originalId)?.status, 'pending');

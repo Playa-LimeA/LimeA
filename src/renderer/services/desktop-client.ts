@@ -189,6 +189,7 @@ export function createDesktopClient(i18n: i18n): DesktopApi {
     selectModelProfile: (profileId, offeringId) => bridge.selectModelProfile(profileId, offeringId),
     removeModelProfile: (profileId) => bridge.removeModelProfile(profileId),
     teamRoster: (input) => bridge.teamRoster(input),
+    getTeamOfficeSnapshot: () => bridge.getTeamOfficeSnapshot(),
     listTeamLetters: (id) => bridge.listTeamLetters(id),
     listTeamDirectChats: () => bridge.listTeamDirectChats(),
     previewTeamGithubSkill: (input) => bridge.previewTeamGithubSkill(input),

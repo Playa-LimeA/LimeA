@@ -73,6 +73,9 @@ test('面板声明与宿主模式取交集，拒绝越界入口、重复标识�
   assert.equal(panelAvailableInMode(tab, 'chat'), true);
   assert.equal(panelAvailableInMode(tab, 'learn'), false);
   assert.equal(panelAvailableInMode({ ...tab, modes: ['group'] }, 'group'), false);
+  const office = { placement: 'teamOffice' as const, modes: ['group'] as const };
+  for (const mode of ['chat', 'work', 'learn', 'group'] as const)
+    assert.equal(panelAvailableInMode(office, mode), false);
   for (const patch of [{ entry: '../bad.mjs' }, { id: 'another.game' }])
     assert.throws(() =>
       pluginManifestSchema.parse({

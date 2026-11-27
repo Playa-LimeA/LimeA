@@ -329,6 +329,7 @@ export type BackendOperation =
   | { type: 'get-side-chat'; parentSessionId: string }
   | { type: 'team-model-available' }
   | { type: 'team-roster'; input: import('../contracts/team-messaging').TeamRosterRequest }
+  | { type: 'get-team-office-snapshot' }
   | { type: 'list-team-letters'; characterId: string }
   | { type: 'list-team-direct-chats' }
   | {

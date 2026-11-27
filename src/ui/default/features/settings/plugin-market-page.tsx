@@ -133,7 +133,7 @@ export function PluginMarketPage({
             : 'pluginMarket.installedNotice',
         ),
       );
-      notifyPluginsChanged();
+      notifyPluginsChanged(item.id);
     } catch {
       setError(t('pluginMarket.installFailed'));
     } finally {

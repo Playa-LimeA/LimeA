@@ -69,6 +69,33 @@ const panel = {
   modes: ['work'],
 };
 const tool = { id: 'run', name: 'Run', description: 'Run tool', inputSchema: {}, modes: ['work'] };
+test('版本 15 的办公室面板专属团队，不接受模型工具绑定', () => {
+  const panel = {
+    id: base.id + '.office',
+    name: 'Office',
+    entry: 'office.mjs',
+    placement: 'teamOffice',
+    modes: ['group'],
+  };
+  const office = { ...base, apiVersion: 15, panels: [panel] };
+  assert.equal(pluginPanels(parsePluginManifest(office))[0]?.placement, 'teamOffice');
+  for (const apiVersion of [4, 12, 13, 14])
+    assert.throws(() => parsePluginManifest({ ...office, apiVersion }), /placement/);
+  for (const modes of [['work'], ['group', 'chat'], ['group', 'group']])
+    assert.throws(() => parsePluginManifest({ ...office, panels: [{ ...panel, modes }] }), /modes/);
+  assert.throws(
+    () =>
+      parsePluginManifest({ ...office, tools: [{ ...tool, access: 'read', panelId: panel.id }] }),
+    /tools/,
+  );
+  assert.doesNotThrow(() =>
+    parsePluginManifest({
+      ...office,
+      tools: [{ ...tool, access: 'read' }],
+      memory: { sources: ['profile'], suppress: [] },
+    }),
+  );
+});
 test('接口 11 允许无账号连接的工具或外观插件声明独立页面', () => {
   const page = { entry: 'page.mjs', description: 'Plugin page', author: 'Fixture' };
   const manifest = pluginManifestSchema.parse({

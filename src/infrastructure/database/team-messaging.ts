@@ -1,6 +1,7 @@
 import { closeUnavailableTeamWork } from './team-work-notices.ts';
 import { suspendUnavailableSchedules } from './team-automations.ts';
 import { teamDirectory, noticeEnvelope } from './team-notices.ts';
+import { getTeamOfficeSnapshot } from './team-office.ts';
 import { queueTeamReplies, listTeamReplyReceipts } from './team-replies.ts';
 import { enqueueSessionInput } from './session-inputs.ts';
 import { teamNoticeInputId, isTeamUserRun } from '../../shared/contracts/team-notice.ts';
@@ -35,6 +36,7 @@ export function createTeamMessagingRepositories(
     return members.some((member) => member.id === id) ? { id, members } : null;
   };
   return {
+    getTeamOfficeSnapshot: () => getTeamOfficeSnapshot(db, transact),
     teamRoster(raw) {
       const input = teamRosterRequest.parse(raw);
       return transact(() => {

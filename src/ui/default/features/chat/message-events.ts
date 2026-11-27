@@ -716,7 +716,8 @@ export function applyMessageEvent(event: ChatEvent, current: ChatMessage[]): Cha
     event.type === 'session-inputs-changed' ||
     event.type === 'team-letter-delivered' ||
     event.type === 'team-skills-changed' ||
-    event.type === 'team-notice-started'
+    event.type === 'team-notice-started' ||
+    event.type === 'team-office-activity-changed'
   )
     return current;
   return current.map((message) => {

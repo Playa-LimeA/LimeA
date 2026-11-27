@@ -6,6 +6,9 @@ import type {
 } from '../../shared/contracts/team-messaging.ts';
 
 export interface TeamMessagingStore {
+  getTeamOfficeSnapshot(): Promise<
+    import('../../shared/contracts/team-office.ts').TeamOfficeSnapshot
+  >;
   queueTeamReplies(sessionId?: string): Promise<{ senderId: string; recipientId: string }[]>;
   teamLetterStatus(executionId: string): Promise<'completed' | null>;
   resumeTeamNoticeQueues(reason: 'startup' | 'model-available'): Promise<string[]>;

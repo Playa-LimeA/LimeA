@@ -259,11 +259,35 @@
   overflow: hidden;
 }
 .team-header {
+  position: relative;
   grid-area: 1 / 1;
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 10px 18px 6px;
+}
+.team-office-trigger {
+  position: absolute;
+  inset-inline-end: 14px;
+  display: grid;
+  place-items: center;
+  width: var(--ui-control-sm);
+  height: var(--ui-control-sm);
+  color: var(--muted-foreground);
+  border-radius: 50%;
+}
+.team-header:has(.team-office-trigger) .team-title {
+  max-width: min(calc(100% - 78px), 500px);
+}
+.team-office-trigger:hover,
+.team-office-trigger[aria-expanded='true'],
+.team-office-trigger[data-office-open='true'] {
+  color: var(--foreground);
+  background: var(--surface-hover);
+}
+.team-office-trigger svg {
+  width: 17px;
+  height: 17px;
 }
 .team-title {
   max-width: min(80%, 500px);
@@ -296,6 +320,49 @@ button.team-title-pill[aria-expanded='true'] {
   overflow: auto;
   padding: 0 16px 16px;
   background: var(--panel);
+}
+.team-badge-panel:has(.team-office-slot) {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding-block: calc(12px + var(--ui-control-sm)) 0;
+}
+.team-badge-panel:has(.team-office-slot[data-office-scene]) {
+  --office-canvas: #cdcecb;
+  --office-ink: #26332e;
+  --office-muted: #4c5a53;
+  --office-line: #a2aaa2;
+  --office-hover: #293e3114;
+  --office-accent: #315940;
+  --foreground: var(--office-ink);
+  --muted-foreground: var(--office-muted);
+  --border-subtle: var(--office-line);
+  --surface: transparent;
+  --surface-raised: var(--office-hover);
+  --surface-hover: var(--office-hover);
+  color-scheme: light;
+  color: var(--office-ink);
+  background: var(--office-canvas);
+}
+.team-badge-panel:has(.team-office-slot[data-office-scene]) .team-badge-close:focus-visible {
+  outline: 2px solid var(--office-accent);
+  outline-offset: 2px;
+}
+.team-office-slot {
+  flex: 1;
+  min-height: 0;
+  margin-inline: -16px;
+}
+.team-office-content {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-width: 0;
+}
+.team-office-retry {
+  flex: none;
+  align-self: center;
+  margin: 8px;
 }
 .team-badge-separator:is(:focus-visible, [data-separator='hover']) {
   background: var(--primary);

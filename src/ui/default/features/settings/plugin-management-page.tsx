@@ -75,6 +75,7 @@ function marketCategoryOf(plugin: InstalledPlugin): MarketGroupCategory {
   if (stored) return stored;
   if (plugin.capabilities?.includes('miniGame')) return 'games';
   if (plugin.capabilities?.includes('background')) return 'appearance';
+  if (plugin.capabilities?.includes('teamOffice')) return 'social';
   if (
     plugin.connectionAccess ||
     plugin.capabilities?.includes('tools') ||

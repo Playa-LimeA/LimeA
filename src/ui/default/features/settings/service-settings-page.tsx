@@ -17,7 +17,7 @@ import { ImageGenerationSettings } from './image-generation-settings';
 import type { ImageGenerationApi } from '../../../../shared/contracts/image-generation';
 import { SearchSourceDialog } from './search-source-dialog';
 import { PluginManagementPage } from './plugin-management-page';
-import { notifyBackgroundChanged } from '../../../../plugins/renderer/background-layer';
+import { notifyPluginsChanged } from '../../../../plugins/renderer/plugin-events';
 
 export function ServiceSettingsPage({
   services,
@@ -66,7 +66,10 @@ export function ServiceSettingsPage({
   }, [services, t, loadRevision, page]);
   const provider = settings?.providers.find((p) => p.id === editing);
   const selectedProvider = settings?.providers.find((p) => p.id === selectedSource);
-  async function update(action: () => Promise<SearchSettingsView | PluginSettingsView | null>) {
+  async function update(
+    action: () => Promise<SearchSettingsView | PluginSettingsView | null>,
+    pluginId?: string,
+  ) {
     if (pendingRef.current) return;
     pendingRef.current = true;
     setPending(true);
@@ -80,12 +83,16 @@ export function ServiceSettingsPage({
           if (result.selectedProviderId) setSelectedSource(result.selectedProviderId);
         } else {
           setPlugins(result);
+          const added =
+            plugins &&
+            result.plugins.find(
+              (item) => !plugins.plugins.some((previous) => item.id === previous.id),
+            );
+          notifyPluginsChanged(pluginId ?? added?.id);
           // 切回服务页时由上方加载流程刷新来源可用性。
         }
         setMessage(t(page === 'plugins' ? 'pluginManager.saved' : 'webSearch.saved'));
       }
-      // 插件启停/移除/导入都会改变背景插件集合，让背景层重新对齐。
-      notifyBackgroundChanged();
     } catch (error) {
       setFailed(true);
       const message = error instanceof Error ? error.message : '';
@@ -112,11 +119,11 @@ export function ServiceSettingsPage({
         message={message}
         failed={failed}
         onOpenMarket={onOpenPluginMarket}
-        onImport={(id) => void update(() => services.importPlugin(id))}
+        onImport={(id) => void update(() => services.importPlugin(id), id)}
         onToggle={(pluginId, enabled) =>
-          void update(() => services.setPluginEnabled({ pluginId, enabled }))
+          void update(() => services.setPluginEnabled({ pluginId, enabled }), pluginId)
         }
-        onRemove={(id) => void update(() => services.removePlugin(id))}
+        onRemove={(id) => void update(() => services.removePlugin(id), id)}
         onRetry={() => setLoadRevision((revision) => revision + 1)}
       />
     );

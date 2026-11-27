@@ -501,6 +501,8 @@ export function startBackend(modelFetch: typeof fetch): void {
         return services.teamMessaging.modelAvailable();
       case 'team-roster':
         return services.teamMessaging.teamRoster(operation.input);
+      case 'get-team-office-snapshot':
+        return services.teamMessaging.getTeamOfficeSnapshot();
       case 'list-team-letters':
         return services.teamMessaging.listTeamLetters(operation.characterId);
       case 'list-team-direct-chats':

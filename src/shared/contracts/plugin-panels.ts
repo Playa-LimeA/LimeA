@@ -17,12 +17,22 @@ export const pluginPanelDescriptorSchema = z
   })
   .strict();
 /** 接口版本 13 起，面板可声明 tab，作为右侧工作区的独立标签打开。 */
-export const PLUGIN_PANEL_PLACEMENTS = ['miniGame', 'miniApp', 'tab'] as const;
-export type PluginPanelPlacement = (typeof PLUGIN_PANEL_PLACEMENTS)[number];
 export const workspaceTabPanelDescriptorSchema = pluginPanelDescriptorSchema.extend({
-  placement: z.enum(PLUGIN_PANEL_PLACEMENTS),
+  placement: z.enum(['miniGame', 'miniApp', 'tab']),
 });
-export type PluginPanelDescriptor = z.infer<typeof workspaceTabPanelDescriptorSchema>;
+export const PLUGIN_PANEL_PLACEMENTS = ['miniGame', 'miniApp', 'tab', 'teamOffice'] as const;
+export type PluginPanelPlacement = (typeof PLUGIN_PANEL_PLACEMENTS)[number];
+export const teamOfficePanelDescriptorSchema = workspaceTabPanelDescriptorSchema
+  .extend({ placement: z.enum(PLUGIN_PANEL_PLACEMENTS) })
+  .refine(
+    (panel) =>
+      panel.placement !== 'teamOffice' || (panel.modes.length === 1 && panel.modes[0] === 'group'),
+    {
+      path: ['modes'],
+      message: 'teamOffice panels require only the group mode',
+    },
+  );
+export type PluginPanelDescriptor = z.infer<typeof teamOfficePanelDescriptorSchema>;
 export interface PluginPanelView extends PluginPanelDescriptor {
   tools?: { id: string; name: string; title: string }[];
   pluginId: string;

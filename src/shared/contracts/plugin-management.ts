@@ -20,6 +20,7 @@ export type PluginCapability =
   | 'miniGame'
   | 'miniApp'
   | 'tab'
+  | 'teamOffice'
   | 'tools'
   | 'settings';
 /** 插件管理页视图偏好；auto 仍按插件数量自适应。 */
