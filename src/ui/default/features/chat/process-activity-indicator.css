@@ -1,0 +1,62 @@
+.chat-activity-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--ui-icon-md);
+  height: var(--ui-icon-md);
+  flex: none;
+}
+
+.chat-activity-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 4px);
+  grid-template-rows: repeat(3, 4px);
+  gap: 2px;
+}
+
+.chat-activity-grid-cell {
+  background-color: currentColor;
+  border-radius: 0.5px;
+}
+
+.chat-activity-mobius {
+  width: 100%;
+  height: 100%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .chat-activity-icon[data-animated] .chat-activity-grid-cell {
+    animation-name: chat-activity-grid-light;
+    animation-duration: 3.84s;
+    animation-iteration-count: infinite;
+  }
+
+  .chat-activity-icon[data-animated] .chat-activity-mobius path {
+    animation: chat-activity-mobius-travel 2.4s linear infinite;
+  }
+
+  .chat-activity-icon[data-animated] .boardui-spinner-orbit {
+    animation: chat-activity-ring-spin 900ms linear infinite;
+  }
+}
+
+@keyframes chat-activity-grid-light {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes chat-activity-mobius-travel {
+  to {
+    stroke-dashoffset: -100;
+  }
+}
+
+@keyframes chat-activity-ring-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

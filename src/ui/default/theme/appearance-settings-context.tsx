@@ -4,6 +4,7 @@ import type { DesktopApi } from '../../../shared/contracts/app';
 import {
   DEFAULT_APPEARANCE_SETTINGS,
   type AppearanceSettings,
+  type ProcessAnimation,
   type ProcessDensity,
 } from '../../../shared/contracts/appearance';
 import { applyAccentColor } from './accent-color';
@@ -151,5 +152,12 @@ export function useProcessDensity(): ProcessDensity {
   return (
     useContext(AppearanceContext)?.settings?.processDensity ??
     DEFAULT_APPEARANCE_SETTINGS.processDensity
+  );
+}
+
+export function useProcessAnimation(): ProcessAnimation {
+  return (
+    useContext(AppearanceContext)?.settings?.processAnimation ??
+    DEFAULT_APPEARANCE_SETTINGS.processAnimation
   );
 }

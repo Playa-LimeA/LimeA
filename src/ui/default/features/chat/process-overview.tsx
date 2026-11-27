@@ -1,48 +1,20 @@
 import type { ReactNode } from 'react';
-import { ChevronRight, Infinity as InfinityIcon } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import type { ChatMessagePart } from '../../../../shared/contracts/chat';
-import type { ModelRetryState } from '../../../../shared/contracts/model-attempts';
 import type { TodoItem } from '../../../../shared/contracts/tools/todo';
 import { TextShimmer } from '../../components/ui/text-shimmer';
+import { ProcessActivityIndicator } from './process-activity-indicator';
 import { ProcessPlanCard } from './process-plan-card';
-import {
-  currentActivity,
-  PROCESS_CATEGORIES,
-  summarizeProcess,
-  toolTarget,
-  type ProcessActivity,
-  type ProcessSummary,
-} from './process-summary';
+import { PROCESS_CATEGORIES, summarizeProcess, type ProcessSummary } from './process-summary';
 
 function summaryText(t: TFunction<'shell'>, summary: ProcessSummary): string {
   const items = PROCESS_CATEGORIES.flatMap((category) => {
-    const count = summary.counts[category];
+    const count = summary[category];
     return count ? [t(`chat.process.summary.${category}`, { count })] : [];
   });
   return items.join(t('chat.process.separator'));
-}
-
-function activityText(t: TFunction<'shell'>, activity: ProcessActivity): string {
-  switch (activity.kind) {
-    case 'approval': {
-      const target = activity.part.tool ? toolTarget(activity.part.tool) : '';
-      return t('chat.tools.awaitingApproval') + (target ? ` · ${target}` : '');
-    }
-    case 'question':
-      return t('ask.pending');
-    case 'text':
-      return activity.text;
-    case 'tool': {
-      const target = activity.part.tool ? toolTarget(activity.part.tool) : '';
-      return t(`chat.process.activity.${activity.category}`) + (target ? ` ${target}` : '');
-    }
-    case 'native-search':
-      return t('chat.process.activity.searchWeb') + (activity.query ? ` ${activity.query}` : '');
-    case 'thinking':
-      return t('chat.reasoningReceiving');
-  }
 }
 
 /** 英文摘要以小写动词开头，放在行首时首字母大写；中文不受影响。 */
@@ -57,7 +29,6 @@ function capitalize(text: string): string {
 export function ProcessOverview({
   messageId,
   processParts,
-  modelRequest,
   plan,
   working,
   complete,
@@ -68,84 +39,31 @@ export function ProcessOverview({
 }: {
   messageId: string;
   processParts: readonly ChatMessagePart[];
-  modelRequest: ModelRetryState | undefined;
   plan: readonly TodoItem[] | null;
   working: boolean;
   complete: boolean;
   open: boolean;
-  onToggle: () => void;
+  onToggle: (() => void) | undefined;
   pinned: ReactNode[];
   planPreferences: Map<string, boolean>;
 }) {
   const { t } = useTranslation('shell');
-  const summary = summarizeProcess(processParts);
-  const counts = summaryText(t, summary);
-  const failed = summary.unsuccessful
-    ? t('chat.process.summary.unsuccessful', { count: summary.unsuccessful })
-    : '';
+  const counts = capitalize(summaryText(t, summarizeProcess(processParts)));
   const planDone = plan?.filter((item) => item.state === 'done').length ?? 0;
   const toggleLabel = t(open ? 'chat.process.hideProcess' : 'chat.process.showProcess');
-
-  let row: ReactNode;
-  if (working) {
-    const activity = activityText(t, currentActivity(processParts, modelRequest));
-    row = (
-      <button
-        className="chat-activity"
-        type="button"
-        aria-expanded={open}
-        aria-label={`${activity} · ${toggleLabel}`}
-        onClick={onToggle}
-      >
-        <InfinityIcon aria-hidden="true" className="chat-activity-icon" />
-        <span className="chat-activity-body">
-          <TextShimmer className="chat-activity-text" active>
-            {activity}
-          </TextShimmer>
-          {(counts || failed) && (
-            <span className="chat-activity-counts">
-              {capitalize(counts)}
-              {failed && (
-                <span className="chat-summary-failed">
-                  {counts ? t('chat.process.separator') : ''}
-                  {failed}
-                </span>
-              )}
-            </span>
-          )}
-        </span>
-        <ChevronRight aria-hidden="true" className="chat-activity-chevron" />
-      </button>
-    );
-  } else {
-    const prefix =
-      complete && plan ? t('chat.process.planDone', { done: planDone, total: plan.length }) : '';
-    const body = capitalize(counts) || (prefix || failed ? '' : t('chat.process.viewProcess'));
-    const full = [prefix, body].filter(Boolean).join(' · ') + (failed ? ` · ${failed}` : '');
-    row = (
-      <button
-        className="chat-summary"
-        type="button"
-        aria-expanded={open}
-        aria-label={`${full} · ${toggleLabel}`}
-        title={full}
-        onClick={onToggle}
-      >
-        <span className="chat-summary-text">
-          {prefix && <span className="chat-summary-plan">{prefix}</span>}
-          {prefix && body ? ' · ' : ''}
-          {body}
-          {failed && (
-            <span className="chat-summary-failed">
-              {prefix || body ? ' · ' : ''}
-              {failed}
-            </span>
-          )}
-        </span>
-        <ChevronRight aria-hidden="true" className="chat-activity-chevron" />
-      </button>
-    );
-  }
+  const waiting = working
+    ? processParts.find((part) => part.tool?.approvalPending || part.tool?.questionPending)?.tool
+    : undefined;
+  const activity = waiting?.approvalPending
+    ? t('chat.tools.awaitingApproval')
+    : waiting?.questionPending
+      ? t('ask.pending')
+      : t('chat.reasoningReceiving');
+  const planProgress =
+    complete && plan ? t('chat.process.planDone', { done: planDone, total: plan.length }) : '';
+  const prefix = working ? activity : planProgress;
+  const full = [prefix, counts].filter(Boolean).join(' · ') || t('chat.process.viewProcess');
+  const Row = onToggle ? 'button' : 'div';
 
   return (
     <div className="chat-process-overview" data-open={open || undefined}>
@@ -157,7 +75,32 @@ export function ProcessOverview({
           preferences={planPreferences}
         />
       )}
-      {row}
+      <Row
+        className={working ? 'chat-activity' : 'chat-summary'}
+        type={onToggle ? 'button' : undefined}
+        aria-expanded={onToggle ? open : undefined}
+        aria-label={onToggle ? `${full} · ${toggleLabel}` : undefined}
+        title={full}
+        onClick={onToggle}
+      >
+        {working ? (
+          <>
+            <ProcessActivityIndicator active={!waiting} />
+            <span className="chat-activity-body">
+              <TextShimmer className="chat-activity-text" active={!waiting}>
+                {activity}
+              </TextShimmer>
+              {counts && <span className="chat-activity-counts">{` · ${counts}`}</span>}
+            </span>
+          </>
+        ) : (
+          <span className="chat-summary-text">
+            {planProgress ? <span className="chat-summary-plan">{planProgress}</span> : null}
+            {planProgress ? (counts ? ` · ${counts}` : '') : full}
+          </span>
+        )}
+        {onToggle && <ChevronRight aria-hidden="true" className="chat-activity-chevron" />}
+      </Row>
       {!open && pinned.length > 0 && <div className="chat-process-pinned">{pinned}</div>}
     </div>
   );

@@ -36,6 +36,9 @@ test('appearance settings reject unknown colors and corrupt files', async () => 
     await assert.rejects(store.save({ accentColorId: 'lime', colorScheme: 'sepia' }), {
       code: 'invalid-appearance-settings',
     });
+    await assert.rejects(store.save({ accentColorId: 'lime', processAnimation: 'unknown' }), {
+      code: 'invalid-appearance-settings',
+    });
     await assert.rejects(
       store.save({ accentColorId: 'lime', lightThemeColors: { panelColor: 'white' } }),
       {
@@ -49,6 +52,27 @@ test('appearance settings reject unknown colors and corrupt files', async () => 
     await assert.rejects(store.get(), { code: 'appearance-corrupt' });
   } finally {
     await store.dispose();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test('legacy appearance defaults to the grid and a selected animation survives reopening', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'limea-appearance-'));
+  const filePath = join(directory, 'appearance.json');
+  const store = createAppearanceSettingsStore({ filePath });
+  const reopened = createAppearanceSettingsStore({ filePath });
+  try {
+    await writeFile(
+      filePath,
+      JSON.stringify({ accentColorId: 'lime', processDensity: 'detailed' }),
+    );
+    const legacy = await store.get();
+    assert.equal(legacy.processAnimation, 'grid');
+    await store.save({ ...legacy, processAnimation: 'mobius' });
+    assert.deepEqual(await reopened.get(), { ...legacy, processAnimation: 'mobius' });
+  } finally {
+    await store.dispose();
+    await reopened.dispose();
     await rm(directory, { recursive: true, force: true });
   }
 });

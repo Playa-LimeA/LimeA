@@ -148,6 +148,9 @@ export const markdownTypographySchema = z
 /** 助手过程区的展示方式：精简按计划与计数汇总，详细逐条列出思考和工具。 */
 export type ProcessDensity = 'compact' | 'detailed';
 export const processDensitySchema = z.enum(['compact', 'detailed']);
+const processAnimationSchema = z.enum(['grid', 'mobius', 'ring']);
+export type ProcessAnimation = z.infer<typeof processAnimationSchema>;
+const defaultProcessAnimation: ProcessAnimation = 'grid';
 
 export const appearanceSettingsSchema = z
   .object({
@@ -168,6 +171,7 @@ export const appearanceSettingsSchema = z
       ...DEFAULT_MARKDOWN_TYPOGRAPHY,
     })),
     processDensity: processDensitySchema.default('compact'),
+    processAnimation: processAnimationSchema.default(defaultProcessAnimation),
   })
   .strict();
 
@@ -181,6 +185,7 @@ export interface AppearanceSettings {
   lightThemeColors: ThemeColors;
   markdownTypography: MarkdownTypography;
   processDensity: ProcessDensity;
+  processAnimation: ProcessAnimation;
 }
 
 export const DEFAULT_APPEARANCE_SETTINGS: AppearanceSettings = {
@@ -193,6 +198,7 @@ export const DEFAULT_APPEARANCE_SETTINGS: AppearanceSettings = {
   lightThemeColors: { ...DEFAULT_LIGHT_THEME_COLORS },
   markdownTypography: { ...DEFAULT_MARKDOWN_TYPOGRAPHY },
   processDensity: 'compact',
+  processAnimation: defaultProcessAnimation,
 };
 
 export function resolveThemeColors(settings: AppearanceSettings): ThemeColors {

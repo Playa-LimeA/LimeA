@@ -12,6 +12,7 @@ import {
   type AccentColorId,
   type ColorScheme,
   type MarkdownTypography,
+  type ProcessAnimation,
   type ProcessDensity,
 } from '../../../../shared/contracts/appearance';
 import { useAppearanceSettings } from '../../theme/appearance-settings-context';
@@ -391,6 +392,28 @@ export function AppearanceSettingsPage() {
                 options={[
                   { value: 'compact', label: t('settings.processDensityCompact') },
                   { value: 'detailed', label: t('settings.processDensityDetailed') },
+                ]}
+              />
+            </div>
+          </div>
+          <div className="command-setting-row">
+            <div>
+              <h3 id="process-animation-title">{t('settings.processAnimationTitle')}</h3>
+              <p id="process-animation-description">{t('settings.processAnimationDescription')}</p>
+            </div>
+            <div className="command-setting-control">
+              <Select<ProcessAnimation>
+                aria-labelledby="process-animation-title"
+                aria-describedby="process-animation-description"
+                disabled={!settings}
+                value={settings?.processAnimation ?? DEFAULT_APPEARANCE_SETTINGS.processAnimation}
+                onValueChange={(processAnimation) =>
+                  update((current) => ({ ...current, processAnimation }))
+                }
+                options={[
+                  { value: 'grid', label: t('settings.processAnimationGrid') },
+                  { value: 'mobius', label: t('settings.processAnimationMobius') },
+                  { value: 'ring', label: t('settings.processAnimationRing') },
                 ]}
               />
             </div>

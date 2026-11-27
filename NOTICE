@@ -105,6 +105,10 @@ Item、Separator 和 Bubble 源码来自 shadcn 官方注册表，使用上游 M
 本地文件位于 src/ui/default/components/ui/item.tsx、separator.tsx 和 bubble.tsx。
 Typeset 排版样式来自 https://ui.shadcn.com/typeset.css，保存在 src/ui/default/theme/typeset.css，
 完整许可声明见 LICENSES/shadcn-UI-LICENSE.txt。
+精简聊天活动行的圆环复用 BoardUI 的 SpinnerGlyph，使用上游 MIT 许可。
+源码: https://github.com/BoardUI/boardui/blob/c87984b6bb7cb691a1cd560e9ae2a75a7ffb6c89/components/base/spinner/spinner.tsx
+本地文件: src/ui/default/components/ui/boardui-spinner-glyph.tsx
+完整许可声明见 LICENSES/BoardUI-LICENSE.txt。
 模型请求退避复用 @ai-sdk/provider-utils 的公开函数，没有复制 ZCode 的重试运行器。
 ================================================================================
 8. Vercel AI Elements

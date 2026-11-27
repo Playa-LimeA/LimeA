@@ -142,30 +142,22 @@
   font-size: var(--ui-text-sm);
   line-height: var(--ui-leading-control);
   text-align: left;
+}
+button.chat-activity,
+button.chat-summary {
   cursor: pointer;
 }
-.chat-activity:hover,
-.chat-summary:hover {
+button.chat-activity:hover,
+button.chat-summary:hover {
   color: var(--foreground);
-}
-.chat-activity-icon {
-  width: var(--ui-icon-md);
-  height: var(--ui-icon-md);
-  flex: 0 0 auto;
-  animation: chat-activity-pulse 1.6s ease-in-out infinite;
-}
-@keyframes chat-activity-pulse {
-  50% {
-    opacity: 0.45;
-  }
 }
 .chat-activity-body {
   display: flex;
   flex: 0 1 auto;
-  flex-direction: column;
+  align-items: baseline;
+  column-gap: var(--ui-space-1);
   min-width: 0;
 }
-.chat-activity-text,
 .chat-activity-counts,
 .chat-summary-text {
   min-width: 0;
@@ -174,17 +166,12 @@
   white-space: nowrap;
 }
 .chat-activity-text {
+  flex: 0 0 auto;
+  white-space: nowrap;
   color: var(--foreground);
-}
-.chat-activity-counts {
-  color: var(--subtle-foreground);
-  font-size: var(--ui-text-xs);
 }
 .chat-summary-plan {
   color: var(--foreground);
-}
-.chat-summary-failed {
-  color: var(--warning);
 }
 .chat-activity-chevron {
   width: var(--ui-icon-sm);
@@ -197,7 +184,7 @@
   transform: rotate(90deg);
 }
 
-/* 需要处理或未成功的项：收起时仍单独显示 */
+/* 需要用户处理的项和问题卡在收起时仍可见 */
 .chat-process-pinned {
   display: flex;
   flex-direction: column;
@@ -213,8 +200,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .chat-plan-item[data-enter],
-  .chat-plan-spin,
-  .chat-activity-icon {
+  .chat-plan-spin {
     animation: none;
   }
   .chat-plan-item,

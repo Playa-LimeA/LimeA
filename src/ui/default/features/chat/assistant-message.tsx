@@ -30,7 +30,7 @@ import { CommandNavigationContext } from './tools/command-view-context';
 import type { DeliveredSteer } from '../../../../shared/contracts/session-inputs';
 import { useProcessDensity } from '../../theme/appearance-settings-context';
 import { ProcessOverview } from './process-overview';
-import { isPinnedTool, isUnsuccessfulTool, latestTodo } from './process-summary';
+import { isPinnedTool, latestTodo } from './process-summary';
 import './input-queue.css';
 import './process-density.css';
 
@@ -240,19 +240,13 @@ export const AssistantMessage = memo(function AssistantMessage({
       (steers[nextSteer]!.beforePartOrdinal ?? Infinity) <= part.ordinal
     )
       processNodes.push(renderSteer(steers[nextSteer++]!));
+    if (compact && part.kind === 'text') continue;
     // 成功的计划由卡片展示。异常终态和仍在运行的调用保留原始工具行。
     if (compact && part.tool?.name === 'Todo' && part.tool.status === 'succeeded') continue;
     const node = renderPart(part);
     if (!node) continue;
     processNodes.push(node);
-    // 等待处理的项与问题卡始终可见；失败项在运行结束后常驻，运行中由模型自行重试。
-    if (
-      compact &&
-      part.tool &&
-      isPinnedTool(part.tool) &&
-      (!working || !isUnsuccessfulTool(part.tool))
-    )
-      pinnedNodes.push(node);
+    if (compact && part.tool && isPinnedTool(part.tool)) pinnedNodes.push(node);
   }
   while (nextSteer < steers.length) processNodes.push(renderSteer(steers[nextSteer++]!));
 
@@ -267,10 +261,31 @@ export const AssistantMessage = memo(function AssistantMessage({
           : 'chat.process.interrupted',
       { seconds: elapsedSeconds },
     ) + (steers.length ? t('chat.queue.adjustments', { count: steers.length }) : '');
+  const header = (
+    <>
+      {avatarSlot}
+      {working ? <LoaderCircle aria-hidden="true" className="chat-process-spinner" /> : null}
+      <span className="chat-process-label">{processLabel}</span>
+    </>
+  );
+  const hasTimeline = processNodes.length > 0;
+  const overview = compact && (hasTimeline || plan) && (
+    <ProcessOverview
+      messageId={message.messageId}
+      processParts={processParts}
+      plan={plan}
+      working={working}
+      complete={message.status === 'complete'}
+      open={open}
+      onToggle={hasTimeline ? () => setProcessOpen(!open) : undefined}
+      pinned={pinnedNodes}
+      planPreferences={toolPreferences}
+    />
+  );
 
   return (
     <>
-      {processNodes.length > 0 || plan ? (
+      {hasTimeline ? (
         <Collapsible.Root
           className="chat-process"
           data-message-id={message.messageId}
@@ -279,25 +294,10 @@ export const AssistantMessage = memo(function AssistantMessage({
           onOpenChange={setProcessOpen}
         >
           <Collapsible.Trigger className="chat-process-trigger" type="button" ref={triggerRef}>
-            {avatarSlot}
-            {working ? <LoaderCircle aria-hidden="true" className="chat-process-spinner" /> : null}
-            <span className="chat-process-label">{processLabel}</span>
+            {header}
             <ChevronRight aria-hidden="true" className="chat-process-chevron" />
           </Collapsible.Trigger>
-          {compact && (
-            <ProcessOverview
-              messageId={message.messageId}
-              processParts={processParts}
-              modelRequest={message.modelRequest}
-              plan={plan}
-              working={working}
-              complete={message.status === 'complete'}
-              open={open}
-              onToggle={() => setProcessOpen(!open)}
-              pinned={pinnedNodes}
-              planPreferences={toolPreferences}
-            />
-          )}
+          {overview}
           <Collapsible.Content
             onFocusCapture={() => {
               focusWithinProcess.current = true;
@@ -317,11 +317,8 @@ export const AssistantMessage = memo(function AssistantMessage({
         </Collapsible.Root>
       ) : (
         <div className="chat-process">
-          <div className="chat-process-summary">
-            {avatarSlot}
-            {working ? <LoaderCircle aria-hidden="true" className="chat-process-spinner" /> : null}
-            <span className="chat-process-label">{processLabel}</span>
-          </div>
+          <div className="chat-process-summary">{header}</div>
+          {overview}
         </div>
       )}
       {answerParts.map((part) => (compact && part.kind === 'search' ? null : renderPart(part)))}

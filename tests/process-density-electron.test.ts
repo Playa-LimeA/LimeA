@@ -132,7 +132,7 @@ function planStream(callId: string, active: number) {
 }
 
 test(
-  '精简过程跟随当前活动与长计划，按真实路径计数并保留待办失败',
+  '精简过程将状态和成功计数放在同一行，展开时间线查看具体操作和失败，详细模式可查看中间正文',
   { timeout: 90_000 },
   async (context) => {
     const directory = await mkdtemp(join(tmpdir(), 'limea-process-density-'));
@@ -163,6 +163,12 @@ test(
       ),
       planStream('todo-3', 10),
       protocolStream('chat-completions', { chunks: ['全部完成🌱'] }),
+      readProtocolStream(
+        'chat-completions',
+        { items: [{ content: '另一条无效更新', status: 'invalid' }] },
+        { name: 'Todo', callId: 'todo-only-failure' },
+      ),
+      protocolStream('chat-completions', { chunks: ['没有成功更新'] }),
     ];
     const afterFirstRead = gate();
     const afterFailedUpdate = gate();
@@ -175,7 +181,7 @@ test(
       for await (const _ of incoming) void _;
       const index = request++;
       if (index === 2) await afterFirstRead.promise;
-      if (index === 5) await afterFailedUpdate.promise;
+      if (index === 6) await afterFailedUpdate.promise;
       response.writeHead(200, { 'content-type': 'text/event-stream' });
       response.end(steps[Math.min(index, steps.length - 1)]);
     });
@@ -183,22 +189,53 @@ test(
     await page.locator('.cy-composer textarea').fill('整理一下');
     await page.locator('.cy-composer textarea').press('Enter');
 
+    const assistant = page.locator('.chat-message-row[data-role="assistant"]');
     const plan = page.locator('.chat-plan');
     const active = plan.locator('.chat-plan-item[data-state="active"]');
     const activity = page.locator('.chat-activity');
+    const indicator = activity.locator('.chat-activity-icon');
     const timeline = page.locator('.chat-process-timeline');
-    await activity.getByText('读取 1 个文件', { exact: true }).waitFor();
-    await activity.getByText('正在思考', { exact: true }).waitFor();
+    await page
+      .getByRole('button', { name: '正在思考 · 读取 1 个文件 · 展开工作过程', exact: true })
+      .waitFor();
     assert.equal(await plan.locator('.chat-plan-title').innerText(), '还剩 10 步');
     assert.equal(await active.innerText(), '读取项目文件');
     assert.equal(await activity.getAttribute('aria-expanded'), 'false');
     assert.equal(await timeline.count(), 0);
+    await indicator.and(page.locator('[data-animation="grid"][data-animated]')).waitFor();
+    assert.equal(await indicator.getAttribute('aria-hidden'), 'true');
+    const gridRoute = await indicator.evaluate(async (icon) => {
+      const cells = [...icon.querySelectorAll('.chat-activity-grid-cell')];
+      const animations = icon.getAnimations({ subtree: true });
+      for (const animation of animations) animation.pause();
+      await Promise.all(animations.map((animation) => animation.ready));
+      const brightest = Array.from({ length: 17 }, (_, index) => {
+        for (const animation of animations) animation.currentTime = index * 240;
+        return cells.findIndex((cell) => Number(getComputedStyle(cell).opacity) > 0.98);
+      });
+      for (const animation of animations) animation.play();
+      return brightest;
+    });
+    assert.deepEqual(gridRoute, [6, 3, 0, 1, 4, 7, 8, 5, 2, 5, 8, 7, 4, 1, 0, 3, 6]);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    assert.equal(
+      await indicator.evaluate((icon) => icon.getAnimations({ subtree: true }).length),
+      0,
+    );
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
     afterFirstRead.open();
 
-    await activity.getByText('1 项未成功', { exact: false }).waitFor();
+    const line = '正在思考 · 读取 1 个文件，搜索 1 次文件';
+    await page.getByRole('button', { name: `${line} · 展开工作过程`, exact: true }).waitFor();
+    assert.equal(await activity.getAttribute('title'), line);
     assert.equal(
-      await activity.locator('.chat-activity-counts').innerText(),
-      '读取 1 个文件，1 项未成功',
+      await activity.evaluate((row) => {
+        const status = row.querySelector('.chat-activity-text')!.getBoundingClientRect();
+        const counts = row.querySelector('.chat-activity-counts')!.getBoundingClientRect();
+        return Math.abs(status.top - counts.top) <= 1 && status.right <= counts.left;
+      }),
+      true,
+      '状态和实时计数应横向排列',
     );
     assert.equal(await plan.locator('.chat-plan-title').innerText(), '还剩 1 步');
     assert.equal(await active.innerText(), '搜索文档');
@@ -216,10 +253,54 @@ test(
       '进行中的最后一项应自动滚进卡片视口',
     );
     assert.equal(await page.locator('.chat-process-pinned .chat-tool').count(), 0);
+    assert.equal(await page.getByText('先整理计划', { exact: true }).count(), 0);
+    assert.doesNotMatch(await activity.innerText(), /notes\.txt|\*\*\/\*\.md|未成功/);
     if (process.env.LIMEA_DENSITY_SHOT)
-      await page.screenshot({
+      await assistant.first().screenshot({
         path: process.env.LIMEA_DENSITY_SHOT.replace('.png', '-running.png'),
       });
+    for (const { label, animation, duration } of [
+      { label: '莫比乌斯环', animation: 'mobius', duration: 2400 },
+      { label: '圆环', animation: 'ring', duration: 900 },
+    ]) {
+      await page.getByRole('button', { name: '打开设置', exact: true }).first().click();
+      await page.getByRole('button', { name: '外观', exact: true }).click();
+      const select = page.getByRole('combobox', { name: '活动动画', exact: true });
+      if (animation === 'mobius') assert.equal(await select.innerText(), '九宫格');
+      await select.click();
+      await page.getByRole('option', { name: label, exact: true }).click();
+      await page.waitForFunction(
+        async (value) => (await window.limea.getAppearanceSettings()).processAnimation === value,
+        animation,
+      );
+      await page.getByRole('button', { name: '返回工作区', exact: true }).click();
+      await indicator.and(page.locator(`[data-animation="${animation}"][data-animated]`)).waitFor();
+      assert.deepEqual(
+        await indicator.evaluate((icon) =>
+          icon
+            .getAnimations({ subtree: true })
+            .filter(
+              (motion) =>
+                motion instanceof CSSAnimation && motion.animationName.startsWith('chat-activity-'),
+            )
+            .map((motion) => motion.effect?.getTiming().duration),
+        ),
+        [duration],
+      );
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      assert.equal(
+        await indicator.evaluate((icon) =>
+          icon
+            .getAnimations({ subtree: true })
+            .some(
+              (motion) =>
+                motion instanceof CSSAnimation && motion.animationName.startsWith('chat-activity-'),
+            ),
+        ),
+        false,
+      );
+      await page.emulateMedia({ reducedMotion: 'no-preference' });
+    }
     afterFailedUpdate.open();
 
     await page.getByText('全部完成🌱', { exact: true }).waitFor();
@@ -230,22 +311,36 @@ test(
     assert.equal(await activity.count(), 0);
     assert.equal(
       await summary.locator('.chat-summary-text').innerText(),
-      '已完成 10/10 步 · 读取 1 个文件，搜索 1 次文件 · 1 项未成功',
+      '已完成 10/10 步 · 读取 1 个文件，搜索 1 次文件',
     );
     const failedTodo = '.chat-tool[data-renderer="todo"][data-status="failed"]';
-    await page.locator('.chat-process-pinned').locator(failedTodo).waitFor();
+    assert.equal(await page.locator(failedTodo).count(), 0);
+    if (process.env.LIMEA_DENSITY_SHOT)
+      await assistant.first().screenshot({ path: process.env.LIMEA_DENSITY_SHOT });
 
     await summary.click();
     await timeline.locator(failedTodo).waitFor();
     await timeline.locator('.chat-tool[data-renderer="search"]').waitFor();
+    assert.equal(await timeline.getByText('先整理计划', { exact: true }).count(), 0);
     assert.deepEqual(
       await timeline
         .locator('.chat-tool')
         .evaluateAll((tools) => tools.map((tool) => tool.getAttribute('data-renderer'))),
       ['read', 'read', 'todo', 'search'],
     );
-    if (process.env.LIMEA_DENSITY_SHOT)
-      await page.screenshot({ path: process.env.LIMEA_DENSITY_SHOT });
+    await summary.click();
+
+    await page.locator('.cy-composer textarea').fill('再试一次');
+    await page.locator('.cy-composer textarea').press('Enter');
+    const failedTurn = assistant.filter({ hasText: '没有成功更新' });
+    const viewProcess = failedTurn.getByRole('button', {
+      name: '查看过程 · 展开工作过程',
+      exact: true,
+    });
+    await viewProcess.waitFor();
+    assert.equal(await failedTurn.locator(failedTodo).count(), 0);
+    await viewProcess.click();
+    await failedTurn.locator('.chat-process-timeline').locator(failedTodo).waitFor();
 
     await page.getByRole('button', { name: '打开设置', exact: true }).first().click();
     await page.getByRole('button', { name: '外观', exact: true }).click();
@@ -255,15 +350,28 @@ test(
       async () => (await window.limea.getAppearanceSettings()).processDensity === 'detailed',
     );
     await page.getByRole('button', { name: '返回工作区', exact: true }).click();
-    const trigger = page.locator('.chat-process-trigger');
+    const firstTurn = assistant.filter({ hasText: '全部完成🌱' });
+    const trigger = firstTurn.locator('.chat-process-trigger');
     await trigger.waitFor();
     if ((await trigger.getAttribute('aria-expanded')) !== 'true') await trigger.click();
-    await page.locator('.chat-tool[data-renderer="todo"]').first().waitFor();
+    await firstTurn.locator('.chat-tool[data-renderer="todo"]').first().waitFor();
+    await firstTurn.getByText('先整理计划', { exact: true }).waitFor();
     assert.equal(
       await page.locator('.chat-summary, .chat-plan, .chat-process-timeline').count(),
       0,
     );
-    assert.equal(await page.locator('.chat-tool').count(), 7);
+    assert.equal(await firstTurn.locator('.chat-tool').count(), 7);
+
+    await page.getByRole('button', { name: '打开设置', exact: true }).first().click();
+    await page.getByRole('button', { name: '外观', exact: true }).click();
+    await page.getByRole('button', { name: '恢复全部外观默认值', exact: true }).click();
+    await page.waitForFunction(
+      async () => (await window.limea.getAppearanceSettings()).processAnimation === 'grid',
+    );
+    assert.equal(
+      await page.getByRole('combobox', { name: '活动动画', exact: true }).innerText(),
+      '九宫格',
+    );
   },
 );
 
@@ -293,7 +401,7 @@ test(
     await page.locator('.cy-composer textarea').press('Enter');
 
     const activity = page.locator('.chat-activity');
-    await activity.getByText('正在搜索网页', { exact: true }).waitFor();
+    await activity.getByText('正在思考', { exact: true }).waitFor();
     assert.equal(receivedHostedSearch, true);
     assert.equal(await activity.locator('.chat-activity-counts').count(), 0);
     assert.equal(await activity.getAttribute('aria-expanded'), 'false');

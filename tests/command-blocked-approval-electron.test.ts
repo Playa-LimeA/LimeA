@@ -140,6 +140,16 @@ test(
       await page.locator('.cy-composer textarea').press('Enter');
       const prompt = page.locator('.tool-approval-prompt');
       await prompt.filter({ hasText: outside }).waitFor();
+      const waitingIcon = page
+        .locator('.chat-activity')
+        .filter({ hasText: '等待审批' })
+        .locator('.chat-activity-icon[data-animation="grid"]');
+      await waitingIcon.waitFor();
+      assert.equal(
+        await waitingIcon.getAttribute('data-animated'),
+        null,
+        '等待审批时保留图标并停止动画',
+      );
       assert.equal(await prompt.getByRole('group', { name: '请求读取目录' }).count(), 1);
       assert.match(await prompt.locator('.tool-approval-origin').innerText(), /命令被沙箱拦截/);
       await prompt.locator('.tool-approval-details summary').click();
