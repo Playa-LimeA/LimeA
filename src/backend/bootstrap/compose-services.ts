@@ -168,6 +168,7 @@ import {
 
 export function composeServices(options: {
   modelFetch: typeof fetch;
+  readProcessDensity?: () => Promise<import('../../shared/contracts/appearance.ts').ProcessDensity>;
   mcpHost?: (
     request: import('../../shared/contracts/mcp.ts').McpHostRequest,
   ) => Promise<import('../../shared/contracts/mcp.ts').McpHostReply>;
@@ -1222,6 +1223,7 @@ export function composeServices(options: {
           fetch: options.modelFetch,
           imageFiles,
           systemPrompts,
+          ...(options.readProcessDensity ? { readProcessDensity: options.readProcessDensity } : {}),
           readModelPreferences: modelPreferences.get,
           ...(teamReply && runId
             ? {

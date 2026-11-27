@@ -62,9 +62,11 @@ export function composeHost(disposeEarlyStartup: () => Promise<void>) {
       await backend.request({ type: 'browser-popup', input });
     },
   });
+  const appearanceSettingsPath = join(app.getPath('userData'), 'settings', 'appearance.json');
   const backend = createBackendHost({
     browserHost: browser,
     readAskSettings: askSettings.get,
+    appearanceSettingsPath,
     onSpeechEvent: (value) => {
       const window = windows.getMainWindow();
       if (window && !window.isDestroyed() && !window.webContents.isDestroyed())
@@ -123,7 +125,7 @@ export function composeHost(disposeEarlyStartup: () => Promise<void>) {
     },
   });
   const appearanceSettings = createAppearanceSettingsStore({
-    filePath: join(app.getPath('userData'), 'settings', 'appearance.json'),
+    filePath: appearanceSettingsPath,
   });
   const disposeIpc = registerDesktopIpc(
     windows,

@@ -39,6 +39,7 @@ import type { SystemPromptTexts } from '../../infrastructure/filesystem/system-p
 import { estimateRequestBreakdown } from '../models/context-breakdown.ts';
 import { outputCeiling, outputReserve, requestOutputBudget } from '../models/output-budget.ts';
 import type { ModelPreferences } from '../../shared/contracts/model-preferences.ts';
+import type { ProcessDensity } from '../../shared/contracts/appearance.ts';
 
 const hostOperatingSystem =
   process.platform === 'win32'
@@ -159,6 +160,7 @@ export async function createModelDriver(
     imageFiles?: ReturnType<typeof createDeepSeekImageFiles>;
     systemPrompts?: SystemPromptTexts;
     readModelPreferences?: () => Promise<ModelPreferences>;
+    readProcessDensity?: () => Promise<ProcessDensity>;
     projectTeamHistory?: (messages: readonly ModelMessage[]) => Promise<readonly ModelMessage[]>;
   } = {},
   userProfile: UserProfile = DEFAULT_USER_PROFILE,
@@ -412,6 +414,20 @@ export async function createModelDriver(
         tools?.some((tool) => tool.name === 'Skill') && skills
           ? buildSkillCatalog(skills, promptLanguage)
           : undefined;
+      const allowLocalTools = !sideChat && (!teamNotice || teamWorkQuestion);
+      const omitHostedTools = conversationOnly || contextSummary || privateTask || exclusiveTools;
+      const suppressToolPreamble =
+        !contextSummary &&
+        !privateTask &&
+        !conversationOnly &&
+        ((allowLocalTools && tools?.length && request.allowToolCalls !== false) ||
+          (binding.hostedTools && !omitHostedTools)) &&
+        (await dependencies.readProcessDensity?.()) === 'compact';
+      const compactToolInstruction = suppressToolPreamble
+        ? promptLanguage === 'zh-CN'
+          ? '当前步骤需要调用工具时，直接发出工具调用，省略计划、进度预告和过渡语。收到工具结果后，若还需要工具就直接继续调用。可以回答用户时，正常输出最终正文。'
+          : 'When this step needs a tool, call it directly. Omit plans, progress announcements, and transition text. After receiving results, call any further tools directly. When ready to answer the user, provide the final response normally.'
+        : undefined;
       let instructions = (
         contextSummary
           ? []
@@ -474,6 +490,7 @@ export async function createModelDriver(
                     ? fileReferenceInstruction(workspaceRoot, promptLanguage)
                     : undefined,
                   tools ? workspaceInstruction(workspaceRoot, promptLanguage) : undefined,
+                  compactToolInstruction,
                   interactionInstructions,
                   skillCatalog,
                 ]
@@ -575,12 +592,11 @@ export async function createModelDriver(
             ? await dependencies.projectTeamHistory(request.messages)
             : request.messages;
           for await (const event of streamModelText({
-            binding:
-              conversationOnly || contextSummary || privateTask || exclusiveTools
-                ? (({ hostedTools: _hostedTools, ...withoutTools }) => withoutTools)(
-                    createBinding(capture, maxOutputTokens, Boolean(privateTask)),
-                  )
-                : createBinding(capture, maxOutputTokens),
+            binding: omitHostedTools
+              ? (({ hostedTools: _hostedTools, ...withoutTools }) => withoutTools)(
+                  createBinding(capture, maxOutputTokens, Boolean(privateTask)),
+                )
+              : createBinding(capture, maxOutputTokens),
             ...request,
             messages,
             signal,
@@ -592,9 +608,7 @@ export async function createModelDriver(
             ...(dependencies.onDiagnostic && !privateTask
               ? { onDiagnostic: dependencies.onDiagnostic }
               : {}),
-            ...(tools && !sideChat && (!teamNotice || teamWorkQuestion)
-              ? { tools: createModelTools(tools, promptLanguage) }
-              : {}),
+            ...(tools && allowLocalTools ? { tools: createModelTools(tools, promptLanguage) } : {}),
             ...(instructions ? { instructions } : {}),
           })) {
             if (event.type === 'text-delta' || event.type === 'reasoning-delta')

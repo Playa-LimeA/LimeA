@@ -15,6 +15,8 @@ import type {
 } from '../../shared/contracts/plugin-management.ts';
 import { serializeFailure } from '../../infrastructure/database/errors';
 import { StorageError } from '../../infrastructure/database/errors';
+import { readAppearanceSettings } from '../../infrastructure/filesystem/appearance-settings.ts';
+import { DEFAULT_APPEARANCE_SETTINGS } from '../../shared/contracts/appearance.ts';
 import { ChatServiceError } from '../../application/conversations/chat-service';
 import { AutomationServiceError } from '../../application/automations/automation-service';
 import { HarnessError } from '../../harness';
@@ -48,6 +50,9 @@ export function startBackend(modelFetch: typeof fetch): void {
   const epoch = randomUUID();
   const port = process.parentPort;
   const dataDirectory = process.argv[2];
+  const appearanceSettingsPath = process.argv
+    .find((arg) => arg.startsWith('--appearance-settings='))
+    ?.slice('--appearance-settings='.length);
   if (!port || !dataDirectory || !isAbsolute(dataDirectory))
     throw new Error('后台需要父进程通信和绝对数据目录');
   const send = (message: BackendEvent): void => {
@@ -79,6 +84,16 @@ export function startBackend(modelFetch: typeof fetch): void {
   const browserHost = createBrowserHostPort(send);
   const services = composeServices({
     modelFetch,
+    ...(appearanceSettingsPath && isAbsolute(appearanceSettingsPath)
+      ? {
+          readProcessDensity: async () =>
+            (
+              await readAppearanceSettings(appearanceSettingsPath).catch(
+                () => DEFAULT_APPEARANCE_SETTINGS,
+              )
+            ).processDensity,
+        }
+      : {}),
     browserHost,
     mcpHost(request) {
       return new Promise((resolve) => {

@@ -22,6 +22,7 @@ import { StorageError } from '../../infrastructure/database/errors';
 export function createBackendHost(options: {
   browserHost?: BrowserHostPort;
   readAskSettings?: () => Promise<AskSettings>;
+  appearanceSettingsPath: string;
   dataDirectory: string;
   onProgress: (value: DatabaseProgress) => void;
   onChatEvent: (event: ChatEvent) => void;
@@ -116,6 +117,7 @@ export function createBackendHost(options: {
         join(__dirname, 'backend.cjs'),
         [
           options.dataDirectory,
+          `--appearance-settings=${options.appearanceSettingsPath}`,
           `--app-version=${app.getVersion()}`,
           ...(modelHttpDebug ? ['--model-http-debug'] : []),
           ...(!app.isPackaged && process.env['LIMEA_DISABLE_SANDBOX_SETUP'] === '1'

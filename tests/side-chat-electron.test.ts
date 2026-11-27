@@ -221,6 +221,10 @@ test(
       assert.match(transcript(second), /丁方案最便宜/);
       assert.match(transcript(second), /乙贵在额外的服务器/);
       assert.doesNotMatch(transcript(second), /继续展开丁方案/, '主聊进行中的一轮不进入引用');
+      assert.doesNotMatch(
+        transcript(second),
+        /省略计划、进度预告和过渡语|Omit plans, progress announcements, and transition text/,
+      );
       second.response.end(protocolStream('chat-completions', { chunks: ['丁最便宜但扩展性差'] }));
       await side.getByText('丁最便宜但扩展性差', { exact: true }).waitFor();
 

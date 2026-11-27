@@ -17,6 +17,8 @@ import type { DesktopApi } from '../src/shared/contracts/app.ts';
 declare const window: Window & { limea: DesktopApi };
 
 const electronExecutable: string = electronPath as unknown as string;
+const toolPreambleInstruction =
+  /省略计划、进度预告和过渡语|Omit plans, progress announcements, and transition text/;
 
 function gate() {
   let open!: () => void;
@@ -141,6 +143,8 @@ test(
     await writeFile(join(root, 'notes.txt'), 'hello\n');
     await writeFile(join(root, 'readme.md'), '# readme\n');
 
+    const finalText = ['全部完成🌱'];
+    const partialFinal = protocolStream('chat-completions', { chunks: finalText, finish: false });
     const steps = [
       protocolStream('chat-completions', { chunks: ['先整理计划'], finish: false }) +
         planStream('todo-1', 0),
@@ -162,28 +166,38 @@ test(
         { name: 'Glob', callId: 'glob-1' },
       ),
       planStream('todo-3', 10),
-      protocolStream('chat-completions', { chunks: ['全部完成🌱'] }),
+      protocolStream('chat-completions', { chunks: finalText }),
       readProtocolStream(
         'chat-completions',
         { items: [{ content: '另一条无效更新', status: 'invalid' }] },
         { name: 'Todo', callId: 'todo-only-failure' },
       ),
       protocolStream('chat-completions', { chunks: ['没有成功更新'] }),
+      protocolStream('chat-completions', { chunks: ['详细模式正文'] }),
     ];
     const afterFirstRead = gate();
     const afterFailedUpdate = gate();
+    const finishFinal = gate();
     context.after(() => {
       afterFirstRead.open();
       afterFailedUpdate.open();
+      finishFinal.open();
     });
-    let request = 0;
+    const requestPrompts: boolean[] = [];
     const server = createServer(async (incoming, response) => {
-      for await (const _ of incoming) void _;
-      const index = request++;
+      const body = Buffer.concat(await Array.fromAsync(incoming)).toString('utf8');
+      const index = requestPrompts.push(toolPreambleInstruction.test(body)) - 1;
       if (index === 2) await afterFirstRead.promise;
       if (index === 6) await afterFailedUpdate.promise;
       response.writeHead(200, { 'content-type': 'text/event-stream' });
-      response.end(steps[Math.min(index, steps.length - 1)]);
+      const stream = steps[Math.min(index, steps.length - 1)]!;
+      if (index === 7) {
+        response.write(partialFinal);
+        await finishFinal.promise;
+        response.end(stream.slice(partialFinal.length));
+      } else {
+        response.end(stream);
+      }
     });
     const page = await launchProcessDensity(context, directory, root, server);
     await page.locator('.cy-composer textarea').fill('整理一下');
@@ -198,6 +212,7 @@ test(
     await page
       .getByRole('button', { name: '正在思考 · 读取 1 个文件 · 展开工作过程', exact: true })
       .waitFor();
+    assert.equal(requestPrompts[0], true, '精简模式下发工具时应加入系统提示');
     assert.equal(await plan.locator('.chat-plan-title').innerText(), '还剩 10 步');
     assert.equal(await active.innerText(), '读取项目文件');
     assert.equal(await activity.getAttribute('aria-expanded'), 'false');
@@ -303,7 +318,9 @@ test(
     }
     afterFailedUpdate.open();
 
-    await page.getByText('全部完成🌱', { exact: true }).waitFor();
+    await assistant.getByText(finalText[0]!, { exact: true }).waitFor();
+    assert.equal(await activity.count(), 1, '模型仍在运行时正文应已流式显示');
+    finishFinal.open();
     const summary = page.locator('.chat-summary');
     await summary.waitFor();
     await page.locator('.chat-process-trigger[aria-expanded="false"]').waitFor();
@@ -362,6 +379,12 @@ test(
     );
     assert.equal(await firstTurn.locator('.chat-tool').count(), 7);
 
+    await page.locator('.cy-composer textarea').fill('验证详细模式');
+    await page.locator('.cy-composer textarea').press('Enter');
+    await assistant.getByText('详细模式正文', { exact: true }).waitFor();
+    assert.equal(requestPrompts.at(-1), false, '详细模式沿用原有系统提示');
+    await page.getByRole('button', { name: '停止', exact: true }).waitFor({ state: 'hidden' });
+
     await page.getByRole('button', { name: '打开设置', exact: true }).first().click();
     await page.getByRole('button', { name: '外观', exact: true }).click();
     await page.getByRole('button', { name: '恢复全部外观默认值', exact: true }).click();
@@ -386,11 +409,13 @@ test(
     const finishSearch = gate();
     context.after(() => finishSearch.open());
     let receivedHostedSearch = false;
+    let receivedPreambleInstruction = false;
     const server = createServer(async (incoming, response) => {
       let body = '';
       for await (const chunk of incoming) body += chunk.toString();
       const request = JSON.parse(body) as { tools: { type: string }[] };
       receivedHostedSearch = request.tools.some((tool) => tool.type.startsWith('web_search'));
+      receivedPreambleInstruction = toolPreambleInstruction.test(body);
       response.writeHead(200, { 'content-type': 'text/event-stream' });
       response.write(search.started);
       await finishSearch.promise;
@@ -403,6 +428,7 @@ test(
     const activity = page.locator('.chat-activity');
     await activity.getByText('正在思考', { exact: true }).waitFor();
     assert.equal(receivedHostedSearch, true);
+    assert.equal(receivedPreambleInstruction, true);
     assert.equal(await activity.locator('.chat-activity-counts').count(), 0);
     assert.equal(await activity.getAttribute('aria-expanded'), 'false');
     finishSearch.open();
