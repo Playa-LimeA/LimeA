@@ -2339,18 +2339,6 @@ body[data-sidebar-resizing='true'] * {
   color: var(--muted-foreground);
   font-size: var(--ui-text-caption);
 }
-.chat-thinking-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--success);
-  animation: thinking-pulse 1.2s ease-in-out infinite;
-}
-@keyframes thinking-pulse {
-  50% {
-    opacity: 0.35;
-  }
-}
 .chat-workspace-button .cy-composer__footer-button-label {
   max-width: 18ch;
   overflow: hidden;

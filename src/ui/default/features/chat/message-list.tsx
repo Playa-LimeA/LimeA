@@ -28,6 +28,7 @@ import { Skeleton } from '../../components/ui/skeleton';
 import type { ChatMessage, ChatApi } from '../../../../shared/contracts/chat';
 import type { FileReference } from '../../../../shared/file-reference';
 import { AssistantMessage, type ProcessPreference } from './assistant-message';
+import { ProcessActivityIndicator } from './process-activity-indicator';
 import { UserMessageContent } from './user-message-content';
 import { AttachmentList } from './composer-attachments';
 import { preloadAssistantMarkdown } from './assistant-markdown';
@@ -458,7 +459,7 @@ export function MessageList({
                         !message.parts.some((part) => part.kind === 'tool' || part.text.trim()) && (
                           <div className="chat-assistant-content">
                             <span className="chat-thinking">
-                              <span className="chat-thinking-dot" />
+                              <ProcessActivityIndicator active />
                               {t('chat.generating')}
                             </span>
                           </div>

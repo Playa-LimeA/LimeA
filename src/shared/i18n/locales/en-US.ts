@@ -2845,7 +2845,7 @@ export const enUS = {
     processDensityDetailed: 'Detailed',
     processAnimationTitle: 'Activity animation',
     processAnimationDescription:
-      'Choose the animation shown while the model is working in compact mode.',
+      'Choose the animation for the generating indicator and the compact activity row.',
     processAnimationGrid: 'Grid',
     processAnimationMobius: 'Möbius loop',
     processAnimationRing: 'Ring',

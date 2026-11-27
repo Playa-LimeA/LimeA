@@ -177,10 +177,14 @@ test(
       protocolStream('chat-completions', { chunks: ['仅更新计划'] }),
       protocolStream('chat-completions', { chunks: ['详细模式正文'] }),
     ];
+    const startCompactResponse = gate();
+    const startDetailedResponse = gate();
     const afterFirstRead = gate();
     const afterFailedUpdate = gate();
     const finishFinal = gate();
     context.after(() => {
+      startCompactResponse.open();
+      startDetailedResponse.open();
       afterFirstRead.open();
       afterFailedUpdate.open();
       finishFinal.open();
@@ -189,8 +193,10 @@ test(
     const server = createServer(async (incoming, response) => {
       const body = Buffer.concat(await Array.fromAsync(incoming)).toString('utf8');
       const index = requestPrompts.push(toolPreambleInstruction.test(body)) - 1;
+      if (index === 0) await startCompactResponse.promise;
       if (index === 2) await afterFirstRead.promise;
       if (index === 6) await afterFailedUpdate.promise;
+      if (index === steps.length - 1) await startDetailedResponse.promise;
       response.writeHead(200, { 'content-type': 'text/event-stream' });
       const stream = steps[Math.min(index, steps.length - 1)]!;
       if (index === 7) {
@@ -205,6 +211,11 @@ test(
     await page.locator('.cy-composer textarea').fill('整理一下');
     await page.locator('.cy-composer textarea').press('Enter');
 
+    const generating = page.locator('.chat-thinking');
+    await generating.locator('[data-animation="grid"][data-animated]').waitFor();
+    assert.equal(await generating.innerText(), '正在生成…');
+    startCompactResponse.open();
+
     const assistant = page.locator('.chat-message-row[data-role="assistant"]');
     const plan = page.locator('.chat-plan');
     const active = plan.locator('.chat-plan-item[data-state="active"]');
@@ -216,6 +227,7 @@ test(
       .waitFor();
     assert.equal(requestPrompts[0], true, '精简模式下发工具时应加入系统提示');
     assert.equal(await plan.locator('.chat-plan-title').innerText(), '还剩 10 步');
+    await generating.waitFor({ state: 'hidden' });
     assert.equal(await active.innerText(), '读取项目文件');
     assert.equal(await activity.getAttribute('aria-expanded'), 'false');
     assert.equal(await timeline.count(), 0);
@@ -416,7 +428,10 @@ test(
 
     await page.locator('.cy-composer textarea').fill('验证详细模式');
     await page.locator('.cy-composer textarea').press('Enter');
+    await generating.locator('[data-animation="ring"][data-animated]').waitFor();
+    startDetailedResponse.open();
     await assistant.getByText('详细模式正文', { exact: true }).waitFor();
+    await generating.waitFor({ state: 'hidden' });
     assert.equal(requestPrompts.at(-1), false, '详细模式沿用原有系统提示');
     await page.getByRole('button', { name: '停止', exact: true }).waitFor({ state: 'hidden' });
 

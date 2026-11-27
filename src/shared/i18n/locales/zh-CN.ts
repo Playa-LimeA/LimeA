@@ -2673,7 +2673,7 @@ export const zhCN = {
     processDensityCompact: '精简',
     processDensityDetailed: '详细',
     processAnimationTitle: '活动动画',
-    processAnimationDescription: '选择精简模式下，模型工作时活动行显示的动画。',
+    processAnimationDescription: '选择「正在生成」提示和精简活动行使用的动画。',
     processAnimationGrid: '九宫格',
     processAnimationMobius: '莫比乌斯环',
     processAnimationRing: '圆环',
