@@ -8,6 +8,9 @@ import {
   isLocalImageSource,
   LOCAL_IMAGE_PREFIX,
 } from '../../../../shared/local-image-reference.ts';
+import { stripLayoutWhitespace } from './streaming-markdown.ts';
+
+const INCOMPLETE_LINK = 'streamdown:incomplete-link';
 
 interface MarkdownElement {
   type?: string;
@@ -38,7 +41,14 @@ function fileReferencePlugin(options?: { gallerySources: readonly string[] }) {
           node.properties.href = formatKnowledgeReferenceHref(citationId);
           return node;
         }
-        if (typeof href === 'string' && !/^https?:\/\//i.test(href) && !href.startsWith('#')) {
+        // remend 给未写完的链接的占位地址交给 Streamdown 自己渲染；删掉它会被 harden 追加“[blocked]”，
+        // 链接写完后字数缩水，紧随其后的新字被流式动画当成旧字直接显示。
+        if (
+          typeof href === 'string' &&
+          !/^https?:\/\//i.test(href) &&
+          !href.startsWith('#') &&
+          !href.startsWith(INCOMPLETE_LINK)
+        ) {
           const reference = parseFileReference(href);
           if (reference) node.properties.href = formatFileReferenceHref(reference);
           else delete node.properties.href;
@@ -72,9 +82,10 @@ export function createFileReferenceMarkdownAdapter(
     : fileReferencePlugin;
   return {
     available: true,
-    rehypePlugins: entries.flatMap(([name, plugin]) =>
-      name === 'raw' ? [plugin, references] : [plugin],
-    ),
+    rehypePlugins: [
+      ...entries.flatMap(([name, plugin]) => (name === 'raw' ? [plugin, references] : [plugin])),
+      stripLayoutWhitespace,
+    ],
   };
 }
 
