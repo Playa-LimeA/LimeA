@@ -11,6 +11,7 @@ import electronPath from 'electron';
 import { _electron as electron } from 'playwright';
 import { protocolStream } from './fixtures/model-protocol-stream.ts';
 import { readProtocolStream } from './fixtures/read-protocol-stream.ts';
+import { useDetailedProcess } from './fixtures/process-density.ts';
 
 // electron 默认导出在类型上是跨进程导出对象，运行时才是可执行文件路径。
 const electronExecutable: string = electronPath as unknown as string;
@@ -20,6 +21,7 @@ test(
   { timeout: 60000, skip: process.platform !== 'win32' || process.arch !== 'x64' },
   async () => {
     const directory = await mkdtemp(join(tmpdir(), 'limea-command-sandbox-ui-'));
+    await useDetailedProcess(join(directory, 'user-data'));
     const root = join(directory, 'workspace'),
       outside = join(directory, 'outside');
     await mkdir(root);
@@ -331,6 +333,7 @@ test(
   { timeout: 45000, skip: process.platform !== 'win32' },
   async () => {
     const directory = await mkdtemp(join(tmpdir(), 'limea-command-ui-'));
+    await useDetailedProcess(directory);
     const command = [
       '[Console]::WriteLine("命令界面😀");',
       '# ' + '检查 Python 安装位置😀 '.repeat(40),

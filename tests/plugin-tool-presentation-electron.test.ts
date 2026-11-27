@@ -13,6 +13,7 @@ import { DESKTOP_IPC } from '../src/shared/protocol/desktop-ipc.ts';
 import { pluginToolName } from '../src/plugins/backend/tool-registry.ts';
 import { protocolStream } from './fixtures/model-protocol-stream.ts';
 import { readProtocolStream } from './fixtures/read-protocol-stream.ts';
+import { useDetailedProcess } from './fixtures/process-density.ts';
 
 declare const window: Window & { limea: DesktopApi };
 
@@ -21,6 +22,7 @@ test(
   { timeout: 90000 },
   async () => {
     const root = await mkdtemp(join(tmpdir(), 'limea-plugin-tool-ui-'));
+    await useDetailedProcess(join(root, 'profile'));
     const fixtureIcon =
       process.env['LIMEA_TEST_PLUGIN_ICON'] ?? resolve('tests/fixtures/test-image.png');
     const icon = await readFile(fixtureIcon);

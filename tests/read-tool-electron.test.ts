@@ -12,6 +12,7 @@ import electronPath from 'electron';
 import { _electron as electron } from 'playwright';
 import { protocolStream } from './fixtures/model-protocol-stream.ts';
 import { readProtocolStream } from './fixtures/read-protocol-stream.ts';
+import { useDetailedProcess } from './fixtures/process-density.ts';
 
 // electron 默认导出在类型上是跨进程导出对象，运行时才是可执行文件路径。
 const electronExecutable: string = electronPath as unknown as string;
@@ -31,6 +32,7 @@ test(
   { timeout: 60_000 },
   async () => {
     const directory = await mkdtemp(join(tmpdir(), 'limea-read-ui-'));
+    await useDetailedProcess(directory);
     const root = join(directory, 'workspace');
     await mkdir(root);
     await mkdir(join(root, 'src'));
