@@ -67,12 +67,12 @@ export interface MarkdownTypography {
 }
 
 export const DEFAULT_MARKDOWN_TYPOGRAPHY: MarkdownTypography = {
-  fontSize: 15,
-  lineHeight: 1.75,
+  fontSize: 16,
+  lineHeight: 1.7,
   letterSpacing: 0,
   blockSpace: 16,
   heading1Size: 22,
-  heading2Size: 19,
+  heading2Size: 18,
   heading3Size: 16,
   headingSpaceBefore: 28,
   headingSpaceAfter: 10,

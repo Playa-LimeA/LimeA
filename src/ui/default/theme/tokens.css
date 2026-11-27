@@ -1,3 +1,16 @@
+/* 破折号与省略号改用本机中文字体：Segoe UI 的 em dash 偏细且两段之间有断缝，和中文正文不协调。只取本机字体，不加载资源。 */
+@font-face {
+  font-family: 'LimeA CJK Punctuation';
+  src: local('Microsoft YaHei'), local('PingFang SC'), local('Noto Sans CJK SC');
+  unicode-range: U+2014, U+2026;
+}
+@font-face {
+  font-family: 'LimeA CJK Punctuation';
+  src: local('Microsoft YaHei Bold'), local('PingFang SC Semibold'), local('Noto Sans CJK SC Bold');
+  font-weight: 600 700;
+  unicode-range: U+2014, U+2026;
+}
+
 /* 夜间石墨与日间中性白共用语义色；素材、作品颜色不属于界面主题。 */
 :root {
   color-scheme: dark;
@@ -24,6 +37,8 @@
   --border-subtle: oklch(0.29 0.002 270);
   --muted-foreground: oklch(0.75 0.006 270);
   --subtle-foreground: oklch(0.67 0.006 270);
+  /* 长段正文比标题暗一档：深色底上的亮白细笔画在 ClearType 下发虚，标题靠亮度差而非只靠字重区分。 */
+  --ui-message-foreground: oklch(0.88 0.004 270);
   /* 命令候选用明度区分名称与说明，活动项只切换底色。 */
   --ui-command-menu-foreground: #e5e5e5;
   --ui-command-menu-heading: #737373;
@@ -222,8 +237,8 @@
   --font-code: 'Cascadia Code', 'JetBrains Mono', Consolas, monospace;
   /* 长文阅读字体：雅黑 UI 变体纵向过紧，正文改用常规雅黑与各平台的正文黑体。 */
   --font-prose:
-    'Segoe UI Variable Text', 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC',
-    'Noto Sans SC', system-ui, sans-serif;
+    'LimeA CJK Punctuation', 'Segoe UI Variable Text', 'Segoe UI', 'Microsoft YaHei',
+    'PingFang SC', 'Noto Sans CJK SC', 'Noto Sans SC', system-ui, sans-serif;
 
   /* 界面文字统一从此基准派生；保留根字号，避免 rem 图标、间距和圆角一起缩放。 */
   --ui-font-size: 14px;
@@ -252,12 +267,12 @@
    * 标题上方留白大、下方小，让标题贴住它引出的内容；段距约一个字高，段落清楚分开。
    * 粗体用 600：Segoe UI 有 Semibold，中文雅黑落到 Bold；500 在两者上都会回落为常规字重。
    */
-  --ui-message-font-size: 15px;
-  --ui-message-line-height: 1.75;
+  --ui-message-font-size: 16px;
+  --ui-message-line-height: 1.7;
   --ui-message-block-space: 16px;
   --ui-message-strong-weight: 600;
   --ui-message-heading-1-size: 22px;
-  --ui-message-heading-2-size: 19px;
+  --ui-message-heading-2-size: 18px;
   --ui-message-heading-3-6-size: 16px;
   --ui-message-heading-space-before: 28px;
   --ui-message-heading-space-after: 10px;
@@ -293,6 +308,7 @@
   --border-subtle: #dce0e6;
   --muted-foreground: #555b65;
   --subtle-foreground: #606671;
+  --ui-message-foreground: var(--foreground);
   --ui-command-menu-foreground: var(--foreground);
   --ui-command-menu-heading: var(--subtle-foreground);
   --ui-command-menu-description: var(--subtle-foreground);

@@ -23,11 +23,11 @@ test('markdown typography writes non-default values and clears defaults', () => 
   try {
     applyMarkdownTypography({
       ...DEFAULT_MARKDOWN_TYPOGRAPHY,
-      fontSize: 16,
+      fontSize: 17,
       letterSpacing: 0.05,
       strongWeight: 700,
     });
-    assert.equal(properties.get('--ui-message-font-size'), '16px');
+    assert.equal(properties.get('--ui-message-font-size'), '17px');
     assert.equal(properties.get('--ui-tracking-prose'), '0.05em');
     assert.equal(properties.get('--ui-message-strong-weight'), '700');
     assert.equal(properties.has('--ui-message-line-height'), false);
