@@ -271,6 +271,10 @@ export function composeServices(options: {
   const imageFiles = createDeepSeekImageFiles(database.store);
   const snapshotFiles = createImageFiles(join(options.dataDirectory, 'image-snapshots'));
   const generation = createGenerationService(database.store, snapshotFiles, {
+    characterReferences: {
+      forRun: characterLibrary.getGenerationReference,
+      load: characterLibrary.loadGenerationReferences,
+    },
     generate: generateServiceImage,
     lookupModel: lookupImageModel,
     ...(diagnose ? { diagnose } : {}),

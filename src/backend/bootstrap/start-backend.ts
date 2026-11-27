@@ -236,7 +236,7 @@ export function startBackend(modelFetch: typeof fetch): void {
       case 'save-model-preferences':
         return services.modelPreferences.save(operation.input);
       case 'choose-character-image':
-        return services.characterLibrary.chooseImage(operation.input, operation.path);
+        return services.characterLibrary.chooseImage(operation.input, operation.paths);
       case 'character-library':
         return services.characterLibrary.request(operation.input);
       case 'plugin-market-list':

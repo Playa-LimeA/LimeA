@@ -63,7 +63,7 @@ export type BackendOperation =
   | {
       type: 'choose-character-image';
       input: import('../contracts/character-library').CharacterImageInput;
-      path: string;
+      paths: string[];
     }
   | {
       type: 'character-library';

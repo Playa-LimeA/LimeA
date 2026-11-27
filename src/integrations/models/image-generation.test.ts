@@ -23,6 +23,14 @@ test('自定义地址及未知模型使用保守参考图能力，工具拒绝�
     false,
   );
   assert.equal(generateImageInput.safeParse({ prompt: 'x', n: 2 }).success, false);
+  assert.equal(
+    generateImageInput.safeParse({ prompt: 'x', useCharacterReferences: true }).success,
+    true,
+  );
+  assert.equal(
+    generateImageInput.safeParse({ prompt: 'x', useCharacterReferences: 'E:/image.png' }).success,
+    false,
+  );
   for (const endpoint of [
     'x',
     'file:///x',
@@ -94,18 +102,28 @@ test('查询只读已选模型，区分鉴权、模型不可见、端点不支�
 });
 test('编辑端点只收到选中的字节，生成请求在准入之前可撤销', async () => {
   let sends = 0;
+  const secondReference = Uint8Array.from([...reference, 5]);
   const options = request(async (url, init) => {
     sends++;
     assert.equal(String(url), service + '/images/edits');
     assert.equal(init?.redirect, 'error');
     const body = init?.body as FormData;
-    const file = body.get('image[]') ?? body.get('image');
-    assert.ok(file instanceof Blob);
-    assert.deepEqual(new Uint8Array(await file.arrayBuffer()), reference);
+    const files = body.getAll('image[]');
+    assert.equal(files.length, 2);
+    for (const [index, file] of files.entries()) {
+      assert.ok(file instanceof Blob);
+      assert.deepEqual(
+        new Uint8Array(await file.arrayBuffer()),
+        [reference, secondReference][index],
+      );
+    }
     assert.equal(body.get('n'), '1');
     return Response.json({ data: [{ b64_json: Buffer.from(reference).toString('base64') }] });
   });
-  assert.deepEqual(await generateServiceImage({ ...options, images: [reference] }), reference);
+  assert.deepEqual(
+    await generateServiceImage({ ...options, images: [reference, secondReference] }),
+    reference,
+  );
   await assert.rejects(
     generateServiceImage({
       ...options,

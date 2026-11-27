@@ -121,7 +121,7 @@ export interface RunControllerOptions {
     memoryWriteTool?: (
       run: RunRecord,
     ) => Promise<import('../../shared/contracts/tools/memory.ts').MemoryWriteTool | null>;
-    imageGenerationDefinition?: () => Promise<ToolDefinition | undefined>;
+    imageGenerationDefinition?: (runId: string) => Promise<ToolDefinition | undefined>;
     dynamicDefinitions?: (run: RunRecord) => readonly ToolDefinition[];
     interactionPolicy?: (run: RunRecord) => Promise<{
       revision: string;
