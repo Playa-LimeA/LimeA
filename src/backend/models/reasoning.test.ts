@@ -465,6 +465,20 @@ test('百炼 Kimi K3.1 保留四档，关闭落到 enable_thinking', async () =>
   });
   assert.equal(capture.values[4].body.enable_thinking, false);
   assert.equal(capture.values[4].body.reasoning_effort, undefined);
+
+  // Responses 端点必须按用户选择的档位发送，不能被开关映射固定成 high。
+  const responsesCapture = requests('responses');
+  for (const level of levels)
+    await consume(
+      await createModelDriver(
+        connection('responses', record),
+        level,
+        responsesCapture.dependencies,
+      ),
+    );
+  levels.forEach((level, index) => {
+    assert.deepEqual(responsesCapture.values[index].body.reasoning, { effort: level }, level);
+  });
 });
 
 test('升级后已移除的调用记录提示重新选择模型，切换后恢复', async () => {
