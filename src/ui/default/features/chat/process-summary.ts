@@ -1,7 +1,8 @@
 import type { ChatMessagePart } from '../../../../shared/contracts/chat.ts';
+import type { ModelRetryState } from '../../../../shared/contracts/model-attempts.ts';
 import type { ChatToolView } from '../../../../shared/contracts/tools/tool.ts';
 import type { TodoItem } from '../../../../shared/contracts/tools/todo.ts';
-import { nativeSearchObservationSchema } from '../../../../shared/contracts/tools/web-search.ts';
+import { nativeSearchKey, readNativeSearchPart } from './native-search-parts.ts';
 
 /**
  * 精简模式的展示推导：只读持久分块，不改变分块顺序、模型历史或工具状态。
@@ -93,7 +94,13 @@ function identity(view: ChatToolView, category: ProcessCategory): string | null 
       return path ? normalizePath(path) : null;
     }
     case 'read': {
-      const path = inputField(view, 'file_path');
+      const result = view.result;
+      if (result?.type === 'image-reference' && result.filePath.startsWith('browser-screenshot:'))
+        return result.imageRefId;
+      const path =
+        result?.type === 'text' || result?.type === 'image-reference'
+          ? result.filePath
+          : inputField(view, 'file_path');
       return path ? normalizePath(path) : (inputField(view, 'image_ref_id') ?? null);
     }
     case 'fetchWeb':
@@ -102,17 +109,6 @@ function identity(view: ChatToolView, category: ProcessCategory): string | null 
       return inputField(view, 'name') ?? null;
     default:
       return null;
-  }
-}
-
-function nativeSearchActivityId(part: ChatMessagePart): string | null {
-  if (part.kind !== 'search') return null;
-  try {
-    const parsed = JSON.parse(part.text) as { observation?: unknown };
-    const observation = nativeSearchObservationSchema.safeParse(parsed.observation);
-    return observation.success && observation.data.type === 'activity' ? observation.data.id : null;
-  } catch {
-    return null;
   }
 }
 
@@ -127,19 +123,19 @@ export function summarizeProcess(parts: readonly ChatMessagePart[]): ProcessSumm
   let unsuccessful = 0;
 
   for (const part of parts) {
-    const activity = nativeSearchActivityId(part);
-    if (activity) {
-      nativeSearches.add(activity);
+    const search = readNativeSearchPart(part);
+    if (search?.observation.type === 'activity' && search.observation.state === 'completed') {
+      nativeSearches.add(nativeSearchKey(search));
       continue;
     }
     const view = part.kind === 'tool' ? part.tool : undefined;
     if (!view || !isTerminalTool(view)) continue;
     const category = toolCategory(view);
-    if (!category) continue;
     if (isUnsuccessfulTool(view)) {
-      unsuccessful += 1;
+      if (category || view.name === 'Todo') unsuccessful += 1;
       continue;
     }
+    if (!category) continue;
     const key = identity(view, category);
     if (key === null) calls.set(category, (calls.get(category) ?? 0) + 1);
     else {
@@ -197,29 +193,56 @@ export type ProcessActivity =
   | { kind: 'question'; part: ChatMessagePart }
   | { kind: 'text'; text: string }
   | { kind: 'tool'; part: ChatMessagePart; category: ProcessCategory }
+  | { kind: 'native-search'; query: string | undefined }
   | { kind: 'thinking' };
 
-/**
- * 运行中活动行的内容。等待用户处理优先；其次是模型最近一段过程正文，
- * 它是模型自述的当前进度；没有正文时用正在执行的工具；都没有则是思考。
- */
-export function currentActivity(processParts: readonly ChatMessagePart[]): ProcessActivity {
+export function currentActivity(
+  processParts: readonly ChatMessagePart[],
+  request?: Pick<ModelRetryState, 'stepId' | 'attemptId'>,
+): ProcessActivity {
   for (const part of processParts) {
     if (part.tool?.approvalPending) return { kind: 'approval', part };
     if (part.tool?.questionPending) return { kind: 'question', part };
   }
-  for (let index = processParts.length - 1; index >= 0; index -= 1) {
+
+  const runningTools = processParts.filter((part) => {
+    const view = part.tool;
+    return view && !isTerminalTool(view) && (!request || view.stepId === request.stepId);
+  });
+  // 本步还有工具运行时保留同一尝试的前导正文。工具全部结束后，旧正文退出活动行。
+  const textBoundary =
+    request && runningTools.length
+      ? -1
+      : processParts.findLastIndex((part) => part.tool && isTerminalTool(part.tool));
+  for (let index = processParts.length - 1; index > textBoundary; index -= 1) {
     const part = processParts[index]!;
-    if (part.kind !== 'text') continue;
+    if (
+      part.kind !== 'text' ||
+      part.recoveryExcluded ||
+      (request && part.attemptId !== request.attemptId)
+    )
+      continue;
     const text = firstLine(part.text);
     if (text) return { kind: 'text', text };
   }
-  for (let index = processParts.length - 1; index >= 0; index -= 1) {
-    const part = processParts[index]!;
-    const view = part.tool;
-    if (!view || isTerminalTool(view)) continue;
-    const category = toolCategory(view);
+  for (let index = runningTools.length - 1; index >= 0; index -= 1) {
+    const part = runningTools[index]!;
+    const category = toolCategory(part.tool!);
     if (category) return { kind: 'tool', part, category };
+  }
+
+  const finishedSearches = new Set<string>();
+  for (let index = processParts.length - 1; index >= 0; index -= 1) {
+    const search = readNativeSearchPart(processParts[index]!);
+    if (
+      search?.observation.type !== 'activity' ||
+      (request && (search.stepId !== request.stepId || search.attemptId !== request.attemptId))
+    )
+      continue;
+    const key = nativeSearchKey(search);
+    if (search.observation.state === 'completed') finishedSearches.add(key);
+    else if (!finishedSearches.has(key))
+      return { kind: 'native-search', query: search.observation.query };
   }
   return { kind: 'thinking' };
 }

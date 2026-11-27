@@ -51,6 +51,7 @@
   transform: rotate(-90deg);
 }
 .chat-plan-list {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: var(--ui-space-0-5);

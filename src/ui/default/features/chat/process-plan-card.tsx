@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { Collapsible } from 'radix-ui';
 import { Check, ChevronDown, Circle, CircleDot, LoaderCircle } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -28,6 +28,18 @@ export function ProcessPlanCard({
   // 挂载时记下当时已有的条目；只有挂载后才出现的条目，或挂载时就在运行的整张卡片，才播放入场。
   const animateOnMount = useRef(running);
   const mountedIds = useRef<ReadonlySet<string>>(new Set(items.map((item) => item.id)));
+  const listRef = useRef<HTMLOListElement>(null);
+  const activeIndex = items.findIndex((item) => item.state === 'active');
+  useLayoutEffect(() => {
+    const list = listRef.current;
+    const item = list?.children[activeIndex];
+    if (!open || !running || !list || !(item instanceof HTMLElement)) return;
+    const top = item.offsetTop;
+    const bottom = top + item.offsetHeight;
+    if (top < list.scrollTop) list.scrollTop = top;
+    else if (bottom > list.scrollTop + list.clientHeight)
+      list.scrollTop = bottom - list.clientHeight;
+  }, [activeIndex, open, running]);
   const remaining = items.filter((item) => item.state !== 'done').length;
   const done = items.length - remaining;
   const title =
@@ -62,7 +74,7 @@ export function ProcessPlanCard({
         <ChevronDown aria-hidden="true" className="chat-plan-chevron" />
       </Collapsible.Trigger>
       <Collapsible.Content>
-        <ol className="chat-plan-list" aria-label={t('chat.process.plan')}>
+        <ol ref={listRef} className="chat-plan-list" aria-label={t('chat.process.plan')}>
           {items.map((item, index) => {
             const enter = animateOnMount.current || !mountedIds.current.has(item.id);
             const active = item.state === 'active';

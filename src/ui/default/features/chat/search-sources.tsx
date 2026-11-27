@@ -2,23 +2,11 @@ import { useState } from 'react';
 import { Search } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { SearchSource } from '../../../../shared/contracts/tools/web-search';
-import { nativeSearchObservationSchema } from '../../../../shared/contracts/tools/web-search';
 import type { ChatMessagePart } from '../../../../shared/contracts/chat';
 import { SiteIcon } from '../../components/site-icon';
+import { nativeSearchKey, readNativeSearchPart } from './native-search-parts';
 
 const VISIBLE_SOURCES = 5;
-
-/** 解析一条持久化的原生搜索观测；格式不符时按无观测处理，不让单条坏数据影响整段消息。 */
-export function readNativeSearchObservation(part: ChatMessagePart) {
-  if (part.kind !== 'search') return null;
-  try {
-    const parsed = JSON.parse(part.text) as { observation: unknown };
-    const observation = nativeSearchObservationSchema.safeParse(parsed.observation);
-    return observation.success ? observation.data : null;
-  } catch {
-    return null;
-  }
-}
 
 /** 去掉常见追踪参数后比较，既合并同一页面的重复结果，也不误删带业务参数的链接。 */
 const TRACKING_PARAM = /^(?:utm_.*|ref|from|spm|scene|share|share_token|fbclid|gclid)$/i;
@@ -39,7 +27,7 @@ export function collectNativeSearchSources(parts: readonly ChatMessagePart[]): S
   const seen = new Set<string>();
   const sources: SearchSource[] = [];
   for (const part of parts) {
-    const observation = readNativeSearchObservation(part);
+    const observation = readNativeSearchPart(part)?.observation;
     if (observation?.type !== 'source') continue;
     const key = sourceKey(observation.url);
     if (seen.has(key)) continue;
@@ -115,16 +103,6 @@ export function SearchSources({ sources }: { sources: readonly SearchSource[] })
   );
 }
 
-function readNativeSearchStepId(part: ChatMessagePart): string | null {
-  if (part.kind !== 'search') return null;
-  try {
-    const parsed = JSON.parse(part.text) as { stepId?: unknown };
-    return typeof parsed.stepId === 'string' ? parsed.stepId : null;
-  } catch {
-    return null;
-  }
-}
-
 export function NativeSearchPart({
   part,
   parts,
@@ -135,18 +113,16 @@ export function NativeSearchPart({
   running: boolean;
 }) {
   const { t } = useTranslation('shell');
-  const observation = readNativeSearchObservation(part);
-  if (!observation) return null;
-  if (observation.type === 'source') return null;
-  if (observation.state === 'completed') return null;
-  const stepId = readNativeSearchStepId(part);
+  const search = readNativeSearchPart(part);
+  if (search?.observation.type !== 'activity' || search.observation.state === 'completed')
+    return null;
+  const key = nativeSearchKey(search);
   const finished = parts.some((p) => {
-    const next = readNativeSearchObservation(p);
+    const next = readNativeSearchPart(p);
     return (
-      next?.type === 'activity' &&
-      next.id === observation.id &&
-      next.state === 'completed' &&
-      readNativeSearchStepId(p) === stepId
+      next?.observation.type === 'activity' &&
+      next.observation.state === 'completed' &&
+      nativeSearchKey(next) === key
     );
   });
   return (

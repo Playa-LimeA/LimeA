@@ -54,7 +54,11 @@ function text(content: string, kind: 'text' | 'reasoning' = 'text'): ChatMessage
   };
 }
 
-function nativeSearch(id: string, state: 'started' | 'completed'): ChatMessagePart {
+function nativeSearch(
+  id: string,
+  state: 'started' | 'completed',
+  { stepId = 's', attemptId = null }: { stepId?: string; attemptId?: string | null } = {},
+): ChatMessagePart {
   const index = ordinal++;
   return {
     partId: `p${index}`,
@@ -62,8 +66,8 @@ function nativeSearch(id: string, state: 'started' | 'completed'): ChatMessagePa
     ordinal: index,
     text: JSON.stringify({
       observation: { type: 'activity', id, state },
-      stepId: 's',
-      attemptId: null,
+      stepId,
+      attemptId,
     }),
     state: 'complete',
     startedAt: 0,
@@ -100,6 +104,56 @@ test('文件按路径去重，本轮新建后再改的文件只算创建', () =>
   assert.equal(summary.unsuccessful, 0);
 });
 
+test('读取按结果路径归并，浏览器截图按各自的引用标识归并', () => {
+  const image = (filePath: string, imageRefId: string): ChatToolView['result'] => ({
+    type: 'image-reference',
+    filePath,
+    imageRefId,
+    mediaType: 'image/png',
+    sizeBytes: 1,
+    sha256: 'a'.repeat(64),
+  });
+  const filePath = 'E:/project/notes.txt';
+  const result: ChatToolView['result'] = {
+    type: 'text',
+    filePath,
+    startLine: 1,
+    endLine: 1,
+    nextOffset: null,
+    truncated: false,
+    truncationReason: null,
+    isPartialView: false,
+    sizeBytes: 1,
+  };
+  assert.deepEqual(
+    summarizeProcess([
+      tool('Read', 'succeeded', { input: { file_path: 'notes.txt' }, result }),
+      tool('Read', 'succeeded', { input: { file_path: filePath }, result }),
+    ]).counts,
+    { read: 1 },
+  );
+  assert.deepEqual(
+    summarizeProcess([
+      tool('ReadImage', 'succeeded', {
+        input: { file_path: 'screen.png' },
+        result: image('E:/project/screen.png', 'image-file'),
+      }),
+      tool('ReadImage', 'succeeded', {
+        input: { image_ref_id: 'image-file' },
+        result: image('E:/project/screen.png', 'image-file'),
+      }),
+    ]).counts,
+    { read: 1 },
+  );
+  const screenshotReads = ['shot-1', 'shot-2', 'shot-1'].map((id) =>
+    tool('ReadImage', 'succeeded', {
+      input: { image_ref_id: id },
+      result: image('browser-screenshot:page', id),
+    }),
+  );
+  assert.deepEqual(summarizeProcess(screenshotReads).counts, { read: 2 });
+});
+
 test('搜索、命令和网页按调用次数，打开的网页按网址去重', () => {
   const summary = summarizeProcess([
     tool('Glob', 'succeeded', { input: { pattern: '**/*.ts' } }),
@@ -120,6 +174,29 @@ test('搜索、命令和网页按调用次数，打开的网页按网址去重',
     fetchWeb: 1,
     command: 2,
   });
+});
+
+test('原生搜索只统计完成记录，同一步重试或不同步骤复用调用标识时分开归并', () => {
+  const first = { stepId: 'first-step', attemptId: 'first-attempt' };
+  const retry = { ...first, attemptId: 'second-attempt' };
+  const next = { ...retry, stepId: 'second-step' };
+  const started = nativeSearch('search-id', 'started', first);
+  assert.deepEqual(summarizeProcess([started]).counts, {});
+  assert.deepEqual(currentActivity([started], first), { kind: 'native-search', query: undefined });
+  const completed = nativeSearch('search-id', 'completed', first);
+  assert.deepEqual(currentActivity([started, completed], first), { kind: 'thinking' });
+  assert.deepEqual(currentActivity([started], retry), { kind: 'thinking' });
+  assert.deepEqual(
+    summarizeProcess([
+      started,
+      completed,
+      completed,
+      nativeSearch('search-id', 'completed', retry),
+      nativeSearch('search-id', 'completed', next),
+      nativeSearch('unfinished', 'started', next),
+    ]).counts,
+    { searchWeb: 3 },
+  );
 });
 
 test('插件、MCP、技能、子代理、知识库和浏览器各成一类，类别顺序固定', () => {
@@ -168,6 +245,17 @@ test('待办、问题卡、抽查和生图不进入计数', () => {
     text('思考', 'reasoning'),
   ]);
   assert.deepEqual(summary, { counts: {}, unsuccessful: 0 });
+});
+
+test('未成功的待办单独计数，成功和运行中的待办不进摘要', () => {
+  const result = summarizeProcess([
+    tool('Todo', 'succeeded'),
+    tool('Todo', 'failed'),
+    tool('Todo', 'cancelled'),
+    tool('Todo', 'unknown'),
+    tool('Todo', 'running'),
+  ]);
+  assert.deepEqual(result, { counts: {}, unsuccessful: 3 });
 });
 
 test('计划取最后一次成功的待办，失败的调用不覆盖上一份', () => {
@@ -220,6 +308,37 @@ test('没有过程正文时显示正在执行的工具，再没有则是思考',
   assert.equal(activity.kind === 'tool' && activity.part, running);
   assert.equal(toolTarget(running.tool!), 'main.ts');
   assert.deepEqual(currentActivity([text('想一想', 'reasoning')]), { kind: 'thinking' });
+});
+
+test('活动行只用当前尝试的正文，工具结束后回退思考', () => {
+  const previous = { ...text('正在读旧文件'), attemptId: 'a1' };
+  const completed = tool('Read', 'succeeded', { stepId: 's1' });
+  const running = tool('Grep', 'running', { stepId: 's2' });
+  const current = { ...text('开始搜索'), attemptId: 'a2' };
+  const excluded = { ...text('中断的正文'), attemptId: 'a2', recoveryExcluded: true as const };
+  const activeRequest = { stepId: 's2', attemptId: 'a2' };
+  assert.deepEqual(currentActivity([previous, completed], activeRequest), { kind: 'thinking' });
+  assert.deepEqual(currentActivity([previous, completed, running], activeRequest), {
+    kind: 'tool',
+    part: running,
+    category: 'searchFiles',
+  });
+  const parallel = tool('Read', 'succeeded', { stepId: 's2' });
+  assert.deepEqual(
+    currentActivity([previous, completed, current, running, parallel, excluded], activeRequest),
+    {
+      kind: 'text',
+      text: '开始搜索',
+    },
+  );
+  assert.deepEqual(currentActivity([previous, completed, current, parallel], activeRequest), {
+    kind: 'thinking',
+  });
+  assert.deepEqual(currentActivity([previous, completed, running]), {
+    kind: 'tool',
+    part: running,
+    category: 'searchFiles',
+  });
 });
 
 test('正文首行去掉 Markdown 标记并截断', () => {

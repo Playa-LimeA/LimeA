@@ -19,8 +19,8 @@ import {
   collectNativeSearchSources,
   NativeSearchPart,
   NativeSearchSources,
-  readNativeSearchObservation,
 } from './search-sources';
+import { readNativeSearchPart } from './native-search-parts';
 import { ReasoningPart } from './reasoning-part';
 import { ToolPart } from './tool-part';
 import { findFinalAnswerIndex } from './message-events';
@@ -93,11 +93,19 @@ export const AssistantMessage = memo(function AssistantMessage({
       (part) => part.kind === 'tool' || part.kind === 'search' || part.kind === 'reasoning',
     );
   const answerIndex = findFinalAnswerIndex(message.parts, steers);
+  // 纯思考沿用原有展示。原生搜索事件可能晚于最终正文，精简模式仍将它们归入过程区。
+  const compact =
+    density === 'compact' &&
+    message.parts.some(
+      (part) => part.kind === 'tool' || readNativeSearchPart(part)?.observation.type === 'activity',
+    );
   const processParts = !hasProcessParts
     ? []
     : answerIndex < 0
       ? message.parts
-      : message.parts.slice(0, answerIndex);
+      : compact
+        ? message.parts.filter((part, index) => index < answerIndex || part.kind === 'search')
+        : message.parts.slice(0, answerIndex);
   const answerParts = !hasProcessParts
     ? message.parts
     : answerIndex < 0
@@ -106,9 +114,7 @@ export const AssistantMessage = memo(function AssistantMessage({
   // complete 来自已确认的整轮完成事件；单步结束、无新工具、失败或取消都不触发自动收起。
   const autoCollapse = message.status === 'complete' && answerIndex >= 0;
   const working = message.status === 'partial' && isStreaming;
-  // 精简模式只在本轮调用过工具时生效；纯思考的回复沿用原有展示。
   // 运行中由活动行概括进度，时间线默认收起；中断或失败后与详细模式一样展开。
-  const compact = density === 'compact' && processParts.some((part) => part.kind === 'tool');
   const plan = compact ? latestTodo(processParts) : null;
   const open = manualOpen ?? (compact ? !working && !autoCollapse : !autoCollapse);
   const setProcessOpen = (next: boolean) => {
@@ -163,7 +169,7 @@ export const AssistantMessage = memo(function AssistantMessage({
     .join(' ');
   const renderPart = (part: ChatMessagePart) => {
     if (part.tool?.name === 'GenerateImage') return null;
-    if (readNativeSearchObservation(part)?.type === 'source') return null;
+    if (readNativeSearchPart(part)?.observation.type === 'source') return null;
     return part.kind === 'search' ? (
       <NativeSearchPart key={part.partId} part={part} parts={message.parts} running={isStreaming} />
     ) : part.kind === 'tool' ? (
@@ -234,8 +240,8 @@ export const AssistantMessage = memo(function AssistantMessage({
       (steers[nextSteer]!.beforePartOrdinal ?? Infinity) <= part.ordinal
     )
       processNodes.push(renderSteer(steers[nextSteer++]!));
-    // 精简模式下计划由卡片展示，时间线不再重复待办行。
-    if (compact && part.tool?.name === 'Todo') continue;
+    // 成功的计划由卡片展示。异常终态和仍在运行的调用保留原始工具行。
+    if (compact && part.tool?.name === 'Todo' && part.tool.status === 'succeeded') continue;
     const node = renderPart(part);
     if (!node) continue;
     processNodes.push(node);
@@ -282,6 +288,7 @@ export const AssistantMessage = memo(function AssistantMessage({
             <ProcessOverview
               messageId={message.messageId}
               processParts={processParts}
+              modelRequest={message.modelRequest}
               plan={plan}
               working={working}
               complete={message.status === 'complete'}
@@ -317,7 +324,7 @@ export const AssistantMessage = memo(function AssistantMessage({
           </div>
         </div>
       )}
-      {answerParts.map(renderPart)}
+      {answerParts.map((part) => (compact && part.kind === 'search' ? null : renderPart(part)))}
       {sources.length > 0 && <NativeSearchSources sources={sources} />}
       {generated.length > 0 && (
         <Suspense fallback={null}>

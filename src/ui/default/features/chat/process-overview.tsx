@@ -3,6 +3,7 @@ import { ChevronRight, Infinity as InfinityIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import type { ChatMessagePart } from '../../../../shared/contracts/chat';
+import type { ModelRetryState } from '../../../../shared/contracts/model-attempts';
 import type { TodoItem } from '../../../../shared/contracts/tools/todo';
 import { TextShimmer } from '../../components/ui/text-shimmer';
 import { ProcessPlanCard } from './process-plan-card';
@@ -37,6 +38,8 @@ function activityText(t: TFunction<'shell'>, activity: ProcessActivity): string 
       const target = activity.part.tool ? toolTarget(activity.part.tool) : '';
       return t(`chat.process.activity.${activity.category}`) + (target ? ` ${target}` : '');
     }
+    case 'native-search':
+      return t('chat.process.activity.searchWeb') + (activity.query ? ` ${activity.query}` : '');
     case 'thinking':
       return t('chat.reasoningReceiving');
   }
@@ -54,6 +57,7 @@ function capitalize(text: string): string {
 export function ProcessOverview({
   messageId,
   processParts,
+  modelRequest,
   plan,
   working,
   complete,
@@ -64,6 +68,7 @@ export function ProcessOverview({
 }: {
   messageId: string;
   processParts: readonly ChatMessagePart[];
+  modelRequest: ModelRetryState | undefined;
   plan: readonly TodoItem[] | null;
   working: boolean;
   complete: boolean;
@@ -83,7 +88,7 @@ export function ProcessOverview({
 
   let row: ReactNode;
   if (working) {
-    const activity = activityText(t, currentActivity(processParts));
+    const activity = activityText(t, currentActivity(processParts, modelRequest));
     row = (
       <button
         className="chat-activity"
