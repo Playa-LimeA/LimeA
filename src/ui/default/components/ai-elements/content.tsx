@@ -7,6 +7,7 @@ import {
   useMemo,
   useState,
   type ComponentProps,
+  type CSSProperties,
   type ReactNode,
 } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -22,6 +23,7 @@ import {
   CodeBlockCopyButton,
   Streamdown,
   defaultComponents,
+  defaultRehypePlugins,
   parseMarkdownIntoBlocks,
   useIsCodeFenceIncomplete,
   type AnimateOptions,
@@ -30,6 +32,7 @@ import {
   type ControlsConfig,
 } from 'streamdown';
 import { FileIcon } from '../file-icon';
+import { holdBackPendingSyntax, stripLayoutWhitespace } from './streaming-markdown';
 import { SiteIcon } from '../site-icon';
 import { siteOrigin } from '../site-icon-cache';
 import {
@@ -88,12 +91,48 @@ function resolveCodeLanguage(className?: string) {
   return languageClass?.slice('language-'.length).toLowerCase() || 'text';
 }
 
+const ANIMATION_VARIABLES = ['--sd-duration', '--sd-easing', '--sd-delay'] as const;
+
+function animationVariables(style: unknown): CSSProperties | undefined {
+  const entries =
+    typeof style === 'string'
+      ? style.split(';').map((rule) => rule.split(':').map((part) => part.trim()))
+      : style && typeof style === 'object'
+        ? Object.entries(style)
+        : [];
+  const picked = entries.filter(
+    (entry): entry is [string, string] =>
+      ANIMATION_VARIABLES.includes(entry[0] as (typeof ANIMATION_VARIABLES)[number]) &&
+      typeof entry[1] === 'string',
+  );
+  return picked.length ? (Object.fromEntries(picked) as CSSProperties) : undefined;
+}
+
+/** Streamdown 只给文字包淡入 span；读出首个字的节奏，让行内代码的底色与它同时出现。 */
+function firstWordAnimation(children: ReactNode): CSSProperties | undefined {
+  for (const child of Children.toArray(children)) {
+    if (
+      !isValidElement<{ 'data-sd-animate'?: unknown; style?: unknown; children?: ReactNode }>(child)
+    )
+      continue;
+    if (child.props['data-sd-animate']) return animationVariables(child.props.style);
+    const nested = firstWordAnimation(child.props.children);
+    if (nested) return nested;
+  }
+  return undefined;
+}
+
 function MarkdownInlineCode({
   children,
   className,
   node: _node,
-  ...props
+  style,
+  ...rest
 }: ComponentProps<'code'> & { node?: unknown }) {
+  const animation = firstWordAnimation(children);
+  const props = animation
+    ? { ...rest, style: { ...style, ...animation }, 'data-sd-animate-box': true }
+    : { ...rest, style };
   const path = extractCodeText(children).trim();
   const looksLikeFile =
     path.length > 0 &&
@@ -101,14 +140,15 @@ function MarkdownInlineCode({
     !/[\s`]/.test(path) &&
     (path.includes('/') || path.includes('\\') || /\.[a-z0-9]{1,12}$/i.test(path));
 
-  return looksLikeFile ? (
-    <code {...props} className={`${className ?? ''} chat-inline-code chat-file-token`}>
-      <FileIcon path={path} size="var(--ui-icon-sm)" />
+  // 两种形态保持同一结构：流式输出到“content.t”时才认出是文件，换结构会让 React 重建文字节点，
+  // 重建的字被淡入动画当成旧字直接显示，抢在前面仍在淡入的字之前。
+  return (
+    <code
+      {...props}
+      className={`${className ?? ''} chat-inline-code${looksLikeFile ? ' chat-file-token' : ''}`}
+    >
+      {looksLikeFile ? <FileIcon path={path} size="var(--ui-icon-sm)" /> : null}
       <span>{children}</span>
-    </code>
-  ) : (
-    <code {...props} className={`${className ?? ''} chat-inline-code`}>
-      {children}
     </code>
   );
 }
@@ -321,13 +361,16 @@ const markdownControls: ControlsConfig = {
 let loadedHighlighter: CodeHighlighterPlugin | null = null;
 let loadingHighlighter: Promise<CodeHighlighterPlugin> | undefined;
 const plainMarkdownPlugins = { cjk, math };
+// 时长拉长并改为缓出，字从模糊的浅色柔和落定；积压上限略放宽，快速输出时少一些成批跳出。
 const streamingTextFade: AnimateOptions = {
   animation: 'fadeIn',
   sep: 'char',
-  duration: 160,
-  stagger: 32,
-  easing: 'linear',
+  duration: 300,
+  stagger: 24,
+  easing: 'cubic-bezier(0.22, 0.61, 0.36, 1)',
+  maxBacklogMs: 480,
 };
+const markdownRehypePlugins = [...Object.values(defaultRehypePlugins), stripLayoutWhitespace];
 const OutputStreamingContext = createContext(false);
 
 /** 库按块解析时缺少整篇的引用定义；前置定义保持引用式链接可用，也不会补写未闭合代码。 */
@@ -462,10 +505,10 @@ export function AssistantMarkdown({
                 }
               : {})}
             plugins={plugins}
-            {...(referencesAvailable ? { rehypePlugins: adapter.rehypePlugins } : {})}
+            rehypePlugins={referencesAvailable ? adapter.rehypePlugins : markdownRehypePlugins}
             tableMaxHeight="65vh"
           >
-            {content}
+            {streaming ? holdBackPendingSyntax(content) : content}
           </Streamdown>
         </OutputStreamingContext.Provider>
       </FileReferenceContext.Provider>

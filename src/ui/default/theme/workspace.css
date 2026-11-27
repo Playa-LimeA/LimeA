@@ -1813,7 +1813,15 @@ body[data-sidebar-resizing='true'] * {
     opacity: 0;
   }
 }
+/* 行内代码的底色和图标不属于文字 span，跟随首个字的节奏整体淡入，避免空底色先出现。 */
+.chat-assistant-content code[data-sd-animate-box] {
+  transition: opacity var(--sd-duration) var(--sd-easing) var(--sd-delay, 0ms);
+  @starting-style {
+    opacity: 0;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
+  .chat-assistant-content code[data-sd-animate-box],
   .chat-assistant-content [data-sd-animate],
   .chat-assistant-content [data-sd-animate-marker]::marker {
     animation: none;
