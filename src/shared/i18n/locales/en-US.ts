@@ -2878,7 +2878,6 @@ export const enUS = {
     },
     backToWorkspace: 'Back to workspace',
     backToTeam: 'Back to Team',
-    backToAssistant: 'Back to assistant',
     description: 'Manage model connections and interface preferences.',
     modelSection: 'Model service',
     modelDescription: 'Configure the model endpoint and credentials used on this device.',

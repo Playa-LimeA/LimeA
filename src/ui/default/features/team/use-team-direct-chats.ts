@@ -13,7 +13,7 @@ export function useTeamDirectChats(services: DesktopApi, active: boolean) {
   const refresh = useCallback(() => setRevision((value) => value + 1), []);
   useEffect(() => {
     if (!active) {
-      // 另一入口可能为同一个角色建立了首条会话；重新进入后以新摘要为准。
+      // 隐藏期间仍可能收到后台回复，重新进入时以最新摘要为准。
       setLoaded(false);
       setLoadError(false);
       return;

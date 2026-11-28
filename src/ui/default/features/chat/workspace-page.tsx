@@ -46,10 +46,8 @@ import { useWorkspaceSidebarLayout } from './use-workspace-sidebar-layout';
 import { WorkspaceTitlebar } from './workspace-titlebar';
 import { TeamReasoningProvider } from '../team/team-reasoning';
 import { TeamWorkProjectProvider, useTeamWorkProject } from '../team/team-work-project';
-import { WorkAssistantChat } from '../team/work-assistant-chat';
 import { TeamDesktopReminders } from '../team/team-desktop-reminders';
 import { TeamWorkspace } from '../team/team-workspace';
-import { BLANK_CHARACTER_ID } from '../../../../shared/contracts/character-library';
 import { assistantId, privateId } from '../team/team-conversations';
 import { SidebarToggle } from './sidebar-toggle';
 import {
@@ -120,7 +118,7 @@ import {
 const MomentsFeed = lazy(() =>
   import('../moments/moments-feed').then(({ MomentsFeed: component }) => ({ default: component })),
 );
-type ActiveView = 'workspace' | 'settings' | 'automations' | 'assistant' | 'moments';
+type ActiveView = 'workspace' | 'settings' | 'automations' | 'moments';
 type KnowledgeChatDraft = KnowledgeChatRequest & {
   id: string;
   mode: ActiveConversationMode;
@@ -160,7 +158,6 @@ export function WorkspacePage({ services }: { services: DesktopApi }) {
   }, []);
   const workAutomationEntry = useRef<((id: string) => void) | null>(null);
   const workSessionEntry = useRef<((id: string) => void) | null>(null);
-  const workAssistantEntry = useRef<(() => void) | null>(null);
   const teamSettingsEntry = useRef<((page?: 'company' | 'models') => void) | null>(null);
   const [visited, setVisited] = useState<readonly ActiveConversationMode[]>(['work']);
   const [knowledgeChat, setKnowledgeChat] = useState<KnowledgeChatDraft | null>(null);
@@ -174,17 +171,16 @@ export function WorkspacePage({ services }: { services: DesktopApi }) {
     setVisited((previous) => (previous.includes(next) ? previous : [...previous, next]));
     setMode(next);
   }, []);
-  const openReminderOwner = useCallback(
-    (id: string) => {
-      if (id === BLANK_CHARACTER_ID) {
-        workAssistantEntry.current?.();
-        changeMode('work');
-      } else {
-        selectTeamConversation(privateId(id));
-        changeMode('group');
-      }
+  const openTeamConversation = useCallback(
+    (id: string, messageId?: string) => {
+      selectTeamConversation(id, messageId);
+      changeMode('group');
     },
     [changeMode, selectTeamConversation],
+  );
+  const openReminderOwner = useCallback(
+    (id: string) => openTeamConversation(privateId(id)),
+    [openTeamConversation],
   );
   const openKnowledgeChat = useCallback(
     (request: KnowledgeChatRequest) => {
@@ -218,14 +214,10 @@ export function WorkspacePage({ services }: { services: DesktopApi }) {
                 conversationMode={item}
                 automationEntryRef={item === 'work' ? workAutomationEntry : null}
                 workSessionEntryRef={item === 'work' ? workSessionEntry : null}
-                workAssistantEntryRef={item === 'work' ? workAssistantEntry : null}
                 teamSettingsRef={mode === item ? teamSettingsEntry : null}
                 active={mode === item && teamView !== 'active'}
                 onModeChange={changeMode}
-                onOpenTeamConversation={(id, messageId) => {
-                  selectTeamConversation(id, messageId);
-                  changeMode('group');
-                }}
+                onOpenTeamConversation={openTeamConversation}
                 knowledgeChat={knowledgeChat?.mode === item ? knowledgeChat : null}
                 onKnowledgeChat={openKnowledgeChat}
                 onKnowledgeChatHandled={finishKnowledgeChat}
@@ -275,7 +267,6 @@ function WorkspaceContent({
   conversationMode,
   automationEntryRef,
   workSessionEntryRef,
-  workAssistantEntryRef,
   teamSettingsRef,
   active,
   onModeChange,
@@ -292,7 +283,6 @@ function WorkspaceContent({
   conversationMode: ActiveConversationMode;
   automationEntryRef: Ref<(id: string) => void>;
   workSessionEntryRef: Ref<(id: string) => void>;
-  workAssistantEntryRef: Ref<() => void>;
   teamSettingsRef: Ref<(page?: 'company' | 'models') => void>;
   active: boolean;
   onModeChange: (mode: ConversationMode) => void;
@@ -304,9 +294,7 @@ function WorkspaceContent({
   const modeConfig = MODE_CONFIG[conversationMode];
   const { t } = useTranslation('shell');
   const compactMain = useProcessDensity() === 'compact';
-  const [view, setActiveView] = useState<
-    ActiveView | { teamReturnView: ActiveView; fromTeam: boolean }
-  >('workspace');
+  const [view, setActiveView] = useState<ActiveView | { teamReturnView: ActiveView }>('workspace');
   const activeView = typeof view === 'string' ? view : 'settings';
   const chat = useChatWorkspace(services, conversationMode, active, activeView === 'workspace');
   const [projectEditor, setProjectEditor] = useState<{
@@ -413,7 +401,6 @@ function WorkspaceContent({
   );
   const [settingsPage, setSettingsPage] = useState<SettingsPageId>('models');
   const [hasOpenedSettings, setHasOpenedSettings] = useState(false);
-  const [hasOpenedAssistant, setHasOpenedAssistant] = useState(false);
   const [hasOpenedAutomations, setHasOpenedAutomations] = useState(false);
   const [settingsOpenRevision, setSettingsOpenRevision] = useState(0);
   const [characterLibraryRevision, setCharacterLibraryRevision] = useState(0);
@@ -807,9 +794,7 @@ function WorkspaceContent({
     setHasOpenedSettings(true);
     setSettingsOpenRevision((revision) => revision + 1);
     setActiveView((previous) =>
-      (fromTeam || previous === 'assistant') && typeof previous === 'string'
-        ? { teamReturnView: previous, fromTeam }
-        : 'settings',
+      fromTeam && typeof previous === 'string' ? { teamReturnView: previous } : 'settings',
     );
   }, []);
   const openSettings = useCallback(() => showSettings(false), [showSettings]);
@@ -856,14 +841,6 @@ function WorkspaceContent({
     [openAutomations],
   );
   useImperativeHandle(automationEntryRef, () => openAutomationDetail, [openAutomationDetail]);
-
-  const openAssistant = useCallback(() => {
-    setHasOpenedAssistant(true);
-    setFileNavigation(null);
-    setRequestDetails(null);
-    setActiveView('assistant');
-  }, []);
-  useImperativeHandle(workAssistantEntryRef, () => openAssistant, [openAssistant]);
 
   const startNewSession = useCallback(() => {
     setFileNavigation(null);
@@ -1379,9 +1356,7 @@ function WorkspaceContent({
               onModeChange={onModeChange}
               onToggleSidebar={sidebarLayout.toggleSidebar}
               services={services}
-              showModes={
-                activeView === 'workspace' || activeView === 'moments' || activeView === 'assistant'
-              }
+              showModes={activeView === 'workspace' || activeView === 'moments'}
               sidebarCollapsed={sidebarCollapsed}
             />
             <div
@@ -1403,18 +1378,14 @@ function WorkspaceContent({
                     onPageChange={setSettingsPage}
                     isSaving={isSavingModelSettings || isSavingCharacterSettings}
                     backLabel={t(
-                      typeof view === 'string'
-                        ? 'settings.backToWorkspace'
-                        : view.fromTeam
-                          ? 'settings.backToTeam'
-                          : 'settings.backToAssistant',
+                      typeof view === 'string' ? 'settings.backToWorkspace' : 'settings.backToTeam',
                     )}
                     onBack={() => {
                       if (typeof view === 'string') {
                         setActiveView('workspace');
                       } else {
                         setActiveView(view.teamReturnView);
-                        if (view.fromTeam) onModeChange('group');
+                        onModeChange('group');
                       }
                     }}
                   />
@@ -1436,8 +1407,6 @@ function WorkspaceContent({
                     onNewSession={startNewSession}
                     onOpenSettings={openSettings}
                     onOpenAutomations={openAutomations}
-                    onOpenAssistant={conversationMode === 'work' ? openAssistant : undefined}
-                    assistantActive={activeView === 'assistant'}
                     onOpenMoments={openMoments}
                     momentsActive={activeView === 'moments'}
                     onOpenProfile={openProfile}
@@ -1651,39 +1620,11 @@ function WorkspaceContent({
                     >
                       <AutomationsPage
                         requested={automationTarget}
-                        onOpenOwner={(id) =>
-                          id === BLANK_CHARACTER_ID
-                            ? openAssistant()
-                            : onOpenTeamConversation(privateId(id))
-                        }
+                        onOpenOwner={(id) => onOpenTeamConversation(privateId(id))}
                         onOpenGroupMessage={onOpenTeamConversation}
                         active={active && activeView === 'automations'}
                         onOpenSession={selectSession}
                         services={services}
-                      />
-                    </div>
-                  )}
-                  {hasOpenedAssistant && (
-                    <div
-                      className="workspace-single-surface team-assistant-surface"
-                      data-inactive={activeView !== 'assistant'}
-                      inert={activeView !== 'assistant'}
-                    >
-                      <WorkAssistantChat
-                        onOpenAutomation={openAutomationDetail}
-                        onOpenWork={selectSession}
-                        onOpenMember={(id) =>
-                          onOpenTeamConversation(
-                            id === BLANK_CHARACTER_ID ? assistantId : privateId(id),
-                          )
-                        }
-                        services={services}
-                        active={active && activeView === 'assistant'}
-                        nickname={nickname}
-                        onModelSettings={() => {
-                          setSettingsPage('models');
-                          openSettings();
-                        }}
                       />
                     </div>
                   )}
@@ -1777,11 +1718,7 @@ function WorkspaceContent({
                               onStopDelegated={() => void stopWorkSession()}
                               onActiveChange={setAskActive}
                               onQuizContinueChange={setQuizContinueRunId}
-                              onOpenDelegatedRole={(id) =>
-                                onOpenTeamConversation(
-                                  id === BLANK_CHARACTER_ID ? assistantId : privateId(id),
-                                )
-                              }
+                              onOpenDelegatedRole={(id) => onOpenTeamConversation(privateId(id))}
                             />
                           </div>
                           {requestDetails &&

@@ -50,6 +50,7 @@ import {
 import './team-workspace.css';
 
 const avatarRailWidth = 72;
+const defaultAssistantConversationId = privateId(BLANK_CHARACTER_ID);
 
 interface TeamWorkspaceProps {
   onOpenAutomation: (id: string) => void;
@@ -84,7 +85,9 @@ export function TeamWorkspace({
 }: TeamWorkspaceProps) {
   const { t } = useTranslation('shell');
   const { company, failed, departmentsFailed } = useTeamCompany();
-  const direct = useTeamDirectChats(services, active && !!company);
+  const showConversations =
+    !!company || (company === null && selected === defaultAssistantConversationId);
+  const direct = useTeamDirectChats(services, active && showConversations);
   const {
     members: people,
     candidates,
@@ -152,7 +155,7 @@ export function TeamWorkspace({
 
   const assistantName = t('chat.assistantPage.title');
   const assistant = people.find((person) => person.id === company?.assistantMemberId);
-  const pinnedId = assistant ? privateId(assistant.id) : assistantId;
+  const pinnedId = assistant ? privateId(assistant.id) : defaultAssistantConversationId;
   const pinnedLabel = assistant
     ? t('chat.team.namedAssistant', { name: assistant.name })
     : assistantName;
@@ -197,14 +200,14 @@ export function TeamWorkspace({
     !!company?.assistantMemberId &&
     loadState !== 'ready' &&
     (selected === assistantId || selected === privateId(company.assistantMemberId));
-  const id = current?.id ?? assistantId;
+  const id = current?.id ?? defaultAssistantConversationId;
   const name = current?.name ?? assistantName;
   const group = current?.group ?? false;
   const characterId = current?.people[0]?.id ?? BLANK_CHARACTER_ID;
   const attachments = useComposerAttachments(services, null, characterId);
   const models = useTeamModelPicker(
     services,
-    active && !!company && !group && !awaitingAssistant,
+    active && showConversations && !group && !awaitingAssistant,
     characterId,
     () => onOpenSettings('models'),
   );
@@ -291,6 +294,7 @@ export function TeamWorkspace({
     .sort((a, b) => b.lastActivity - a.lastActivity);
   const draft = drafts[id] ?? '';
   const messages = history[id] ?? [];
+  const companyAction = t(company ? 'chat.team.editCompany' : 'chat.team.createCompany');
   function suggestReminder() {
     const prompt = t('chat.team.reminderDraft');
     setDrafts((previous) => {
@@ -308,7 +312,8 @@ export function TeamWorkspace({
   }
   function selectConversation(next: string, isGroup = false) {
     onSelectConversation(next);
-    setDetailsConversation(showDetails && group === isGroup ? next : null);
+    const nextId = next === assistantId ? pinnedId : next;
+    setDetailsConversation(showDetails && group === isGroup ? nextId : null);
   }
   async function start(selection: TeamPerson[], departmentName: string) {
     if (!selection.length) return;
@@ -338,7 +343,7 @@ export function TeamWorkspace({
         showModes
         onModeChange={onModeChange}
         sidebarId="team-sidebar"
-        showSidebarToggle={!!company}
+        showSidebarToggle={showConversations}
         sidebarCollapsed={collapsed}
         onToggleSidebar={() => {
           if (collapsed) sidebarRef.current?.expand();
@@ -351,7 +356,7 @@ export function TeamWorkspace({
         <section className="team-company-page">
           <TeamCompanyLoading failed={failed} />
         </section>
-      ) : !company ? (
+      ) : !showConversations ? (
         <TeamCompanyForm profile={null} onSave={createCompany} />
       ) : (
         <Group
@@ -388,73 +393,75 @@ export function TeamWorkspace({
               <button
                 className="team-company-brand"
                 type="button"
-                title={t('chat.team.editCompany')}
-                aria-label={t('chat.team.editCompany')}
+                title={companyAction}
+                aria-label={companyAction}
                 onClick={() => onOpenSettings('company')}
               >
                 <span className="team-company-mark">
-                  {company.icon ? <img src={company.icon} alt="" /> : <Building2 />}
+                  {company?.icon ? <img src={company.icon} alt="" /> : <Building2 />}
                 </span>
-                <span className="team-label">{company.name}</span>
+                <span className="team-label">{company?.name ?? companyAction}</span>
               </button>
-              <div className="team-tools">
-                <button
-                  type="button"
-                  aria-label={t('chat.team.search')}
-                  title={t('chat.team.search')}
-                  aria-expanded={searching && !collapsed}
-                  onClick={() => {
-                    if (collapsed) sidebarRef.current?.expand();
-                    setSearching(collapsed || !searching);
-                    setQuery('');
-                  }}
-                >
-                  <Search />
-                </button>
-                <DropdownMenu.Root modal={false}>
-                  <DropdownMenu.Trigger asChild>
-                    <button
-                      ref={addTrigger}
-                      type="button"
-                      aria-label={t('chat.team.addMenu')}
-                      title={t('chat.team.addMenu')}
-                    >
-                      <Plus aria-hidden="true" />
-                    </button>
-                  </DropdownMenu.Trigger>
-                  <DropdownMenu.Portal container={profileContainer}>
-                    <DropdownMenu.Content
-                      className="sidebar-menu-content"
-                      align="end"
-                      sideOffset={5}
-                      collisionPadding={8}
-                      onCloseAutoFocus={(event) => {
-                        if (picking) event.preventDefault();
-                      }}
-                    >
-                      <DropdownMenu.Item
-                        className="sidebar-menu-item"
-                        onSelect={() => setPicking('invite')}
+              {company && (
+                <div className="team-tools">
+                  <button
+                    type="button"
+                    aria-label={t('chat.team.search')}
+                    title={t('chat.team.search')}
+                    aria-expanded={searching && !collapsed}
+                    onClick={() => {
+                      if (collapsed) sidebarRef.current?.expand();
+                      setSearching(collapsed || !searching);
+                      setQuery('');
+                    }}
+                  >
+                    <Search />
+                  </button>
+                  <DropdownMenu.Root modal={false}>
+                    <DropdownMenu.Trigger asChild>
+                      <button
+                        ref={addTrigger}
+                        type="button"
+                        aria-label={t('chat.team.addMenu')}
+                        title={t('chat.team.addMenu')}
                       >
-                        <UserRoundPlus aria-hidden="true" />
-                        {t('chat.team.inviteEmployees')}
-                      </DropdownMenu.Item>
-                      <DropdownMenu.Item className="sidebar-menu-item" disabled>
-                        <ContactRound aria-hidden="true" />
-                        {t('chat.team.createEmployee')}
-                      </DropdownMenu.Item>
-                      <DropdownMenu.Item
-                        className="sidebar-menu-item"
-                        disabled={departmentsFailed}
-                        onSelect={() => setPicking('group')}
+                        <Plus aria-hidden="true" />
+                      </button>
+                    </DropdownMenu.Trigger>
+                    <DropdownMenu.Portal container={profileContainer}>
+                      <DropdownMenu.Content
+                        className="sidebar-menu-content"
+                        align="end"
+                        sideOffset={5}
+                        collisionPadding={8}
+                        onCloseAutoFocus={(event) => {
+                          if (picking) event.preventDefault();
+                        }}
                       >
-                        <UsersRound aria-hidden="true" />
-                        {t('chat.team.startGroup')}
-                      </DropdownMenu.Item>
-                    </DropdownMenu.Content>
-                  </DropdownMenu.Portal>
-                </DropdownMenu.Root>
-              </div>
+                        <DropdownMenu.Item
+                          className="sidebar-menu-item"
+                          onSelect={() => setPicking('invite')}
+                        >
+                          <UserRoundPlus aria-hidden="true" />
+                          {t('chat.team.inviteEmployees')}
+                        </DropdownMenu.Item>
+                        <DropdownMenu.Item className="sidebar-menu-item" disabled>
+                          <ContactRound aria-hidden="true" />
+                          {t('chat.team.createEmployee')}
+                        </DropdownMenu.Item>
+                        <DropdownMenu.Item
+                          className="sidebar-menu-item"
+                          disabled={departmentsFailed}
+                          onSelect={() => setPicking('group')}
+                        >
+                          <UsersRound aria-hidden="true" />
+                          {t('chat.team.startGroup')}
+                        </DropdownMenu.Item>
+                      </DropdownMenu.Content>
+                    </DropdownMenu.Portal>
+                  </DropdownMenu.Root>
+                </div>
+              )}
             </div>
             {searching && !collapsed && (
               <div className="team-search">
@@ -484,7 +491,7 @@ export function TeamWorkspace({
                 </button>
               </div>
             )}
-            {departmentsFailed && (
+            {company && departmentsFailed && (
               <button
                 type="button"
                 className="team-note-button team-group-directory-error"
@@ -499,7 +506,7 @@ export function TeamWorkspace({
               title={pinnedLabel}
               aria-label={pinnedLabel}
               aria-pressed={id === pinnedId}
-              onClick={() => selectConversation(pinnedId)}
+              onClick={() => selectConversation(company && !assistant ? assistantId : pinnedId)}
             >
               <span className="team-pin-picture">
                 <TeamAvatar people={assistant ? [assistant] : []} assistant={!assistant} />
@@ -525,7 +532,7 @@ export function TeamWorkspace({
                   </span>
                 </button>
               ))}
-              {loadState === 'failed' && (
+              {company && loadState === 'failed' && (
                 <button
                   className="team-note-button"
                   type="button"
@@ -535,7 +542,7 @@ export function TeamWorkspace({
                   {t('chat.team.retry')}
                 </button>
               )}
-              {loadState === 'ready' && !rows.length && !collapsed && (
+              {company && loadState === 'ready' && !rows.length && !collapsed && (
                 <p className="team-list-note">
                   {t(
                     normalized
@@ -647,7 +654,7 @@ export function TeamWorkspace({
                     ) : (
                       <TeamDirectChat
                         attachments={attachments}
-                        installGithubSkills
+                        installGithubSkills={!!company}
                         composerRef={composerRef}
                         onOpenAutomation={onOpenAutomation}
                         onOpenWork={onOpenWork}
@@ -667,11 +674,7 @@ export function TeamWorkspace({
                                 },
                               ]
                         }
-                        onOpenMember={(memberId) =>
-                          selectConversation(
-                            memberId === BLANK_CHARACTER_ID ? assistantId : privateId(memberId),
-                          )
-                        }
+                        onOpenMember={(memberId) => selectConversation(privateId(memberId))}
                         key={characterId}
                         characterId={characterId}
                         services={services}
@@ -691,7 +694,9 @@ export function TeamWorkspace({
                         directoryFailed={direct.loadError}
                         refresh={direct.refresh}
                         hasMembers={people.length > 0}
-                        onPick={() => setPicking(people.length ? 'chat' : 'invite')}
+                        {...(company && {
+                          onPick: () => setPicking(people.length ? 'chat' : 'invite'),
+                        })}
                       />
                     )}
                   </section>

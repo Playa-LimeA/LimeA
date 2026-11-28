@@ -26,7 +26,7 @@ export function TeamBadgePanel({
 }: {
   name: string;
   person: TeamPerson | undefined;
-  company: TeamCompany;
+  company: TeamCompany | null;
   characterId: string;
   sessionId: string | undefined;
   services: DesktopApi;
@@ -38,10 +38,11 @@ export function TeamBadgePanel({
 }) {
   const { t } = useTranslation('shell');
   const jobTitle =
-    person &&
-    (person.id === company.assistantMemberId
-      ? t('chat.assistantPage.title')
-      : company.memberPositions[person.id]?.title || t('chat.team.badgeMember'));
+    person && company
+      ? person.id === company.assistantMemberId
+        ? t('chat.assistantPage.title')
+        : company.memberPositions[person.id]?.title || t('chat.team.badgeMember')
+      : undefined;
   const { items, error, refresh } = useAutomations(services, true);
   const [showSuggestion, setShowSuggestion] = useState(true);
   useEffect(
@@ -65,8 +66,8 @@ export function TeamBadgePanel({
         name={name}
         jobTitle={jobTitle}
         team={t('chat.modeGroup')}
-        companyName={company.name}
-        companyImageSrc={company.cover ?? undefined}
+        companyName={company?.name ?? 'LimeA'}
+        companyImageSrc={company?.cover ?? undefined}
         portraitSrc={person?.cover ?? undefined}
         avatarSrc={person?.avatar ?? undefined}
         portraitFallback={person ? undefined : <SquareUserRound />}
