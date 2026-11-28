@@ -1917,6 +1917,9 @@ export const enUS = {
         audienceChanged: 'The group membership changed. Review it and send again.',
         replyModeChanged: 'The group reply mode changed. Review it and try again.',
         invalidReference: 'The quoted message is unavailable. Remove the quote.',
+        inputTooLarge: 'The message exceeds the 1 MiB limit. Shorten it and try again.',
+        requestConflict:
+          'This send request conflicts with an earlier record. Refresh and try again.',
         replyTo: 'Reply to {{name}}',
         removeQuote: 'Remove quote',
         removeQuotedTarget: 'Remove suggested responder',

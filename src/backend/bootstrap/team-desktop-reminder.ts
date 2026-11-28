@@ -44,9 +44,9 @@ export async function publishTeamDesktopReminder(
     )
       return;
 
-    // 旧消息可以只有 content。带分块的回复只预览成功尝试留下的可见正文。
+    // 旧消息可以只有 content。带分块的回复只预览成功尝试留下的最后一段可见正文，避开工具调用前的过渡语。
     const text = message.parts.length
-      ? message.parts.find(
+      ? message.parts.findLast(
           (part) => part.kind === 'text' && !part.recoveryExcluded && part.text.trim(),
         )?.text
       : message.content;

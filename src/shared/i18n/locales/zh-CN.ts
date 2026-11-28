@@ -1807,6 +1807,8 @@ export const zhCN = {
         audienceChanged: '群成员已变化，请核对后重新发送。',
         replyModeChanged: '群回复模式已变更，请核对后重试。',
         invalidReference: '引用的消息已不可用，请移除引用。',
+        inputTooLarge: '消息超过 1 MiB 上限，请缩短后再发送。',
+        requestConflict: '这条消息的发送请求与之前的记录冲突，请刷新后重试。',
         replyTo: '回复{{name}}的消息',
         removeQuote: '移除引用',
         removeQuotedTarget: '移除预选回复者',
