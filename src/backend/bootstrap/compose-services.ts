@@ -6,6 +6,7 @@ import {
 import { deviceTimeNotice } from '../../application/conversations/command-authorization.ts';
 import { teamDirectSessionId } from '../../application/conversations/team-direct-session.ts';
 import { createTeamWorkService } from '../../application/conversations/team-work-service.ts';
+import { BLANK_CHARACTER_ID } from '../../shared/contracts/character-library.ts';
 import {
   createTeamWorkAnswerTool,
   createTeamWorkAskTool,
@@ -1212,10 +1213,16 @@ export function composeServices(options: {
           return skills.snapshot(runId);
         return [];
       };
-      const [skillSnapshot, systemPrompts] = await Promise.all([
+      const [skillSnapshot, systemPrompts, character] = await Promise.all([
         skillSnapshotForRun(),
         getSystemPrompts(),
+        runId ? database.store.getRunCharacter(runId) : undefined,
       ]);
+      const teamAssistant =
+        teamReply &&
+        !!character &&
+        (character.characterId === BLANK_CHARACTER_ID ||
+          character.characterId === (await database.store.getTeamAssistantMemberId()));
       return createModelDriver(
         connection,
         reasoningLevel,
@@ -1223,6 +1230,7 @@ export function composeServices(options: {
           fetch: options.modelFetch,
           imageFiles,
           systemPrompts,
+          teamAssistant,
           ...(options.readProcessDensity ? { readProcessDensity: options.readProcessDensity } : {}),
           readModelPreferences: modelPreferences.get,
           ...(teamReply && runId
@@ -1250,7 +1258,7 @@ export function composeServices(options: {
         userProfile,
         shellSnapshot,
         admittedSearchPlan ?? search.externalPlan(),
-        runId ? await database.store.getRunCharacter(runId) : undefined,
+        character,
         skillSnapshot,
         conversationMode,
         variant,

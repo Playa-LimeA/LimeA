@@ -19,6 +19,7 @@ import { readProtocolStream } from './fixtures/read-protocol-stream.ts';
 declare const window: Window & { limea: DesktopApi };
 
 const plainModelId = 'grok-4.20-0309-non-reasoning';
+const assistantRolePrompt = /在交办范围内|Within the assignment/;
 
 const teamDirectTools = [
   'Ask',
@@ -33,6 +34,13 @@ const teamDirectTools = [
   'TeamWorkStatus',
   'WebFetch',
 ];
+
+function systemPrompt(messages: { role: string; content: unknown }[]) {
+  return messages
+    .filter((message) => message.role === 'system')
+    .map((message) => message.content)
+    .join('\n');
+}
 
 function launchWithProfile(profile: string) {
   const env: NodeJS.ProcessEnv = {
@@ -894,7 +902,7 @@ test('公司助理从已入职角色中选择，更换后私聊和草稿跟随�
     }
     if (calls.length === 2) await secondText.promise;
     const mention =
-      calls.length === 4 ? '\n\n可以找 @知更鸟。@未入职角色 和 mail@知更鸟 是普通文字。' : '';
+      calls.length === 5 ? '\n\n可以找 @知更鸟。@未入职角色 和 mail@知更鸟 是普通文字。' : '';
     response.end(
       protocolStream('chat-completions', { chunks: ['角色回信', String(calls.length) + mention] }),
     );
@@ -977,14 +985,12 @@ test('公司助理从已入职角色中选择，更换后私聊和草稿跟随�
     assert.deepEqual(calls[0]?.tools?.map((tool) => tool.function.name).sort(), teamDirectTools);
     assert.equal(calls[0]?.model, 'deepseek-flash');
     assert.equal(calls[0]?.reasoning_effort, 'max');
-    const system = calls[0]!.messages
-      .filter((message) => message.role === 'system')
-      .map((message) => message.content)
-      .join('\n');
+    const system = systemPrompt(calls[0]!.messages);
     assert.match(system, /流萤/);
     assert.match(system, /纯文本|plain text/i);
     assert.match(system, /Markdown/);
     assert.doesNotMatch(system, /Current command environment|用户需要整理或保存文档时/);
+    assert.doesNotMatch(system, assistantRolePrompt);
     await composer.fill('流萤的草稿');
 
     const settings = root.getByRole('button', { name: '编辑公司资料' });
@@ -1080,10 +1086,9 @@ test('公司助理从已入职角色中选择，更换后私聊和草稿跟随�
     assert.equal(new Set(dotHeights).size, 1);
     secondText.resolve();
     await root.getByRole('log').getByText('角色回信2', { exact: true }).waitFor();
-    assert.match(
-      JSON.stringify(calls[1]!.messages.filter((message) => message.role === 'system')),
-      /回信时记住星海工作室/,
-    );
+    const appointedPrompt = systemPrompt(calls[1]!.messages);
+    assert.match(appointedPrompt, /回信时记住星海工作室/);
+    assert.match(appointedPrompt, assistantRolePrompt);
     assert.equal(calls[1]?.reasoning_effort, 'low');
     const timeNotices = calls[1]!.messages.filter(
       (message) =>
@@ -1128,6 +1133,7 @@ test('公司助理从已入职角色中选择，更换后私聊和草稿跟随�
     await root.getByRole('log').getByText('角色回信3', { exact: true }).waitFor();
     assert.doesNotMatch(JSON.stringify(calls[2]!.messages), /角色回信1|刚才说了什么/);
     assert.match(JSON.stringify(calls[2]!.messages), /知更鸟/);
+    assert.match(systemPrompt(calls[2]!.messages), assistantRolePrompt);
     assert.equal(calls[2]?.reasoning_effort, 'high');
     assert.equal(
       await page.evaluate(
@@ -1137,6 +1143,12 @@ test('公司助理从已入职角色中选择，更换后私聊和草稿跟随�
     );
     await fireflyRow.click();
     assert.equal(await composer.inputValue(), '流萤的草稿');
+    await composer.fill('卸任后的私聊');
+    await composer.press('Enter');
+    await root.getByRole('log').getByText('角色回信4', { exact: true }).waitFor();
+    const formerAssistantPrompt = systemPrompt(calls[3]!.messages);
+    assert.match(formerAssistantPrompt, /回信时记住星海工作室/);
+    assert.doesNotMatch(formerAssistantPrompt, assistantRolePrompt);
 
     await page.reload();
     await enterTeam();
@@ -1165,10 +1177,11 @@ test('公司助理从已入职角色中选择，更换后私聊和草稿跟随�
     await effort.waitFor({ state: 'hidden' });
     await assistantInput.fill('你好助理');
     await assistantInput.press('Enter');
-    await root.getByRole('log').getByText('角色回信4', { exact: true }).waitFor();
-    assert.doesNotMatch(JSON.stringify(calls[3]!.messages), /角色回信1|首次提问/);
-    assert.equal(calls[3]?.model, plainModelId);
-    assert.equal(calls[3]?.reasoning_effort, undefined);
+    await root.getByRole('log').getByText('角色回信5', { exact: true }).waitFor();
+    assert.doesNotMatch(JSON.stringify(calls[4]!.messages), /角色回信1|首次提问/);
+    assert.match(systemPrompt(calls[4]!.messages), assistantRolePrompt);
+    assert.equal(calls[4]?.model, plainModelId);
+    assert.equal(calls[4]?.reasoning_effort, undefined);
     const mentionButton = root
       .getByRole('log')
       .getByRole('button', { name: '@知更鸟', exact: true });
@@ -1197,7 +1210,7 @@ test('公司助理从已入职角色中选择，更换后私聊和草稿跟随�
     const reopened = await app.firstWindow();
     const restarted = reopened.locator('.workspace-root:visible');
     await restarted.locator('.cy-mode-switch').getByText('Team', { exact: true }).click();
-    await restarted.getByRole('log').getByText('角色回信4', { exact: true }).waitFor();
+    await restarted.getByRole('log').getByText('角色回信5', { exact: true }).waitFor();
     await restarted.getByRole('button', { name: '流萤', exact: true }).click();
     await restarted.getByRole('log').getByText('角色回信2', { exact: true }).waitFor();
     await (await openDirectSettings(reopened)).locator('button[title="deepseek-flash"]').waitFor();
@@ -1219,9 +1232,9 @@ test('公司助理从已入职角色中选择，更换后私聊和草稿跟随�
     const assistantEffort = restarted.getByRole('button', { name: /^推理强度:/ });
     assert.ok(await assistantEffort.isDisabled());
     await retryHistory.click();
-    await restarted.getByRole('log').getByText('角色回信4', { exact: true }).waitFor();
+    await restarted.getByRole('log').getByText('角色回信5', { exact: true }).waitFor();
     await restarted.locator('.cy-mode-switch').getByText('Team', { exact: true }).click();
-    await restarted.getByRole('log').getByText('角色回信4', { exact: true }).waitFor();
+    await restarted.getByRole('log').getByText('角色回信5', { exact: true }).waitFor();
     const directory = await app.evaluateHandle(({ ipcMain }, channel) => {
       const handlers = (
         ipcMain as unknown as {
@@ -1267,7 +1280,7 @@ test('公司助理从已入职角色中选择，更换后私聊和草稿跟随�
     await restarted.getByRole('log').getByRole('button', { name: '@知更鸟', exact: true }).click();
     await restarted.getByRole('textbox', { name: '给知更鸟发消息' }).waitFor();
     await restarted.getByRole('log').getByText('角色回信3', { exact: true }).waitFor();
-    assert.equal(calls.length, 4);
+    assert.equal(calls.length, 5);
   } finally {
     firstText.resolve();
     finishFirst.resolve();
