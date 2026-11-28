@@ -106,8 +106,11 @@ import { trimInputContext } from '../../../../shared/contracts/message-input-con
 import { ToolQuestionPrompt } from './tool-question';
 import { ToolApprovalPrompt } from './tool-approval';
 import { ChatErrorNotice } from './chat-notice';
+import { useProcessDensity } from '../../theme/appearance-settings-context';
+import { ownsCompactInterruption } from './process-summary';
 import { UserProfileDialog } from './user-profile-dialog';
 import {
+  isActiveModelRetry,
   ModelRequestNotice,
   ModelRequestDetails,
   type RequestDetailsIdentity,
@@ -273,6 +276,7 @@ function WorkspaceContent({
 }) {
   const modeConfig = MODE_CONFIG[conversationMode];
   const { t } = useTranslation('shell');
+  const compactMain = useProcessDensity() === 'compact';
   const [view, setActiveView] = useState<
     ActiveView | { teamReturnView: ActiveView; fromTeam: boolean }
   >('workspace');
@@ -365,8 +369,8 @@ function WorkspaceContent({
   const [settingsContainer, setSettingsContainer] = useState<HTMLDivElement | null>(null);
   const [profileOpen, setProfileOpen] = useState(false);
   const requestTrigger = useRef<HTMLElement | null>(null);
-  const latestRequest =
-    chat.messages.findLast((message) => message.role === 'assistant')?.modelRequest ?? null;
+  const latestAssistant = chat.messages.findLast((message) => message.role === 'assistant');
+  const latestRequest = latestAssistant?.modelRequest ?? null;
   const openRequestDetails = useCallback((identity: RequestDetailsIdentity) => {
     requestTrigger.current =
       document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -1085,16 +1089,35 @@ function WorkspaceContent({
     if (!chat.activeSessionId || !(await sessionInputs.act({ action: 'stop' })))
       await chat.stopRun();
   };
-  const composerError =
-    latestRequest &&
-    ['api-error', 'request-failed', 'invalid-response', 'model-timeout'].includes(chat.error ?? '')
+  const interruptionInMessage =
+    latestAssistant?.sessionId === chat.activeSessionId &&
+    ownsCompactInterruption(latestAssistant, compactMain);
+  const requestInMessage = interruptionInMessage && latestRequest?.runId === latestAssistant?.runId;
+  const activeRetry =
+    latestRequest?.runId === chat.activeRunId &&
+    latestAssistant?.runId === chat.activeRunId &&
+    latestAssistant?.sessionId === chat.activeSessionId &&
+    latestAssistant?.status === 'partial';
+  const noticeRequest =
+    requestInMessage || (compactMain && isActiveModelRetry(latestRequest) && !activeRetry)
       ? null
-      : chat.error;
+      : latestRequest;
+  const requestErrorAlreadyShown =
+    latestRequest &&
+    (['api-error', 'request-failed', 'invalid-response', 'model-timeout'].includes(
+      chat.error ?? '',
+    ) ||
+      (requestInMessage && chat.error === 'model-request-failed'));
+  const toolErrorInMessage =
+    interruptionInMessage &&
+    chat.error === 'tool-result-unknown' &&
+    latestAssistant?.parts.some((part) => part.tool?.status === 'unknown');
+  const composerError = requestErrorAlreadyShown || toolErrorInMessage ? null : chat.error;
   const composer = (
     <>
       <ModelRequestNotice
         services={services}
-        state={latestRequest}
+        state={noticeRequest}
         sessionId={chat.activeSessionId}
         onOpen={openRequestDetails}
       />

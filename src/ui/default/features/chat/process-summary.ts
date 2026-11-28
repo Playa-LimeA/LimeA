@@ -33,6 +33,20 @@ export type ProcessCategory = (typeof PROCESS_CATEGORIES)[number];
 
 export type ProcessSummary = Partial<Record<ProcessCategory, number>>;
 
+/** 只有正常渲染在精简主会话中的中断消息接管请求提示。 */
+export function ownsCompactInterruption(
+  message: Pick<ChatMessage, 'role' | 'status' | 'source' | 'command'> | undefined,
+  compactMain: boolean,
+): boolean {
+  return (
+    compactMain &&
+    message?.role === 'assistant' &&
+    message.status === 'interrupted' &&
+    message.source !== 'command-notification' &&
+    message.command?.modelVisible !== false
+  );
+}
+
 type RunningToolActivity =
   | 'reading'
   | 'writing'

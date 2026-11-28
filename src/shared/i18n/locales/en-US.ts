@@ -2145,6 +2145,7 @@ export const enUS = {
       elapsed: '{{seconds}}s elapsed',
       worked: 'Worked for {{seconds}}s',
       interrupted: 'Interrupted after {{seconds}}s',
+      interruptedStatus: 'Interrupted',
       plan: 'Plan for this turn',
       planRemaining: '{{count}} steps left',
       planRemaining_one: '{{count}} step left',
@@ -2180,7 +2181,7 @@ export const enUS = {
         awaitingAnswer: 'Waiting for an answer',
         awaitingQuizContinue: 'Waiting to continue',
         compacting: 'Compacting context',
-        retrying: 'Waiting to retry',
+        retrying: 'Waiting for the model',
       },
       separator: ', ',
       summary: {

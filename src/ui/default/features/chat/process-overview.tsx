@@ -1,5 +1,5 @@
 import { useMemo, type ReactNode } from 'react';
-import { ChevronRight } from 'lucide-react';
+import { ChevronRight, CircleAlert } from 'lucide-react';
 import { Collapsible } from 'radix-ui';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
@@ -46,18 +46,59 @@ export function UnifiedProcessActivity({
     () => getProcessActivity(message, { waitingForQuizContinue, waitingForCommand }),
     [message, waitingForQuizContinue, waitingForCommand],
   );
-  const counts = useMemo(
-    () => summaryText(t, summarizeProcess(message.parts), true),
-    [message.parts, t],
-  );
   const label =
     activity.kind === 'parallel'
       ? t('chat.process.activity.parallel', { count: activity.count })
       : t(`chat.process.activity.${activity.kind}`);
   const animated = !activity.kind.startsWith('awaiting');
   return (
+    <ProcessStatusLine
+      indicator={<ProcessActivityIndicator active={animated} />}
+      label={label}
+      animated={animated}
+      parts={message.parts}
+      elapsedSeconds={elapsedSeconds}
+    />
+  );
+}
+
+export function InterruptedProcessStatus({
+  parts,
+  elapsedSeconds,
+}: {
+  parts: readonly ChatMessagePart[];
+  elapsedSeconds: number;
+}) {
+  const { t } = useTranslation('shell');
+  return (
+    <ProcessStatusLine
+      indicator={<CircleAlert className="chat-activity-icon" aria-hidden="true" />}
+      label={t('chat.process.interruptedStatus')}
+      animated={false}
+      parts={parts}
+      elapsedSeconds={elapsedSeconds}
+    />
+  );
+}
+
+function ProcessStatusLine({
+  indicator,
+  label,
+  animated,
+  parts,
+  elapsedSeconds,
+}: {
+  indicator: ReactNode;
+  label: string;
+  animated: boolean;
+  parts: readonly ChatMessagePart[];
+  elapsedSeconds: number;
+}) {
+  const { t } = useTranslation('shell');
+  const counts = useMemo(() => summaryText(t, summarizeProcess(parts), true), [parts, t]);
+  return (
     <>
-      <ProcessActivityIndicator active={animated} />
+      {indicator}
       <span className="chat-activity-body">
         <TextShimmer className="chat-activity-text" active={animated}>
           {label}

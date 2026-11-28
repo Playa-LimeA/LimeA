@@ -7,7 +7,7 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import electronPath from 'electron';
-import { _electron as electron } from 'playwright';
+import { _electron as electron, type Locator } from 'playwright';
 import { protocolStream } from './fixtures/model-protocol-stream.ts';
 
 test('真实桌面模型经代理重试、流式恢复并拒绝重定向', { timeout: 90000 }, async () => {
@@ -19,11 +19,14 @@ test('真实桌面模型经代理重试、流式恢复并拒绝重定向', { tim
   let reasoningMode = false;
   let interruptedMode = false;
   let redirectMode = false;
+  let stopMode = false;
   const baseURL = 'http://limea-model.invalid/v1';
   const redirectTarget = 'http://limea-redirect.invalid/v1/responses';
   const proxyRequests: { url: string; authenticated: boolean }[] = [];
+  const releaseRetryAttempt = Promise.withResolvers<void>();
   const releaseReasoning = Promise.withResolvers<void>();
   const releaseAnswer = Promise.withResolvers<void>();
+  const releaseStoppedResponse = Promise.withResolvers<void>();
   const server = createServer(async (request, response) => {
     const url = request.url ?? '';
     if (!url.startsWith(baseURL + '/') && url !== redirectTarget) {
@@ -42,6 +45,13 @@ test('真实桌面模型经代理重试、流式恢复并拒绝重定向', { tim
     if (redirectMode) {
       if (url === redirectTarget) response.writeHead(400).end();
       else response.writeHead(307, { location: redirectTarget }).end();
+      return;
+    }
+    if (stopMode) {
+      response.writeHead(200, { 'content-type': 'text/event-stream' });
+      response.write(protocolStream('responses', { chunks: ['停止前的部分回答'], finish: false }));
+      await releaseStoppedResponse.promise;
+      response.end();
       return;
     }
     if (interruptedMode) {
@@ -74,6 +84,7 @@ test('真实桌面模型经代理重试、流式恢复并拒绝重定向', { tim
       }
       return;
     }
+    if (requests === 2) await releaseRetryAttempt.promise;
     response.writeHead(503, {
       'content-type': 'application/json',
       'x-request-id': `retry-test-${requests}`,
@@ -123,6 +134,32 @@ test('真实桌面模型经代理重试、流式恢复并拒绝重定向', { tim
     // 已在 listening 后取址，实际类型是 AddressInfo。
     proxyPort = (server.address() as AddressInfo).port;
     let page = await launch();
+    const turnFor = async (prompt: string) => {
+      const user = page.locator('.chat-message-row[data-role="user"]').filter({
+        has: page.getByText(prompt, { exact: true }),
+      });
+      await user.waitFor();
+      const runId = await user.getAttribute('data-run-id');
+      assert.ok(runId);
+      return page.locator(`.chat-message-row[data-role="assistant"][data-run-id="${runId}"]`);
+    };
+    const openInterruptedNotice = async (turn: Locator) => {
+      const process = turn.locator('.chat-process[data-interrupted]');
+      const trigger = process.locator('.chat-process-trigger[aria-expanded="false"]');
+      await trigger.getByText('已中断', { exact: true }).waitFor();
+      assert.equal(await process.count(), 1);
+      assert.equal(
+        await turn.locator('.chat-message-interrupted, .model-request-history').count(),
+        0,
+      );
+      await page.locator('.model-request-notice').waitFor({ state: 'hidden' });
+      const feedback = process.locator('.interrupted-request-notice');
+      assert.equal(await feedback.isVisible(), false, '终态原因与请求详情默认收起');
+      await trigger.click();
+      await feedback.getByRole('button', { name: '查看详情', exact: true }).waitFor();
+      assert.equal(await feedback.count(), 1);
+      return feedback;
+    };
     await application.evaluate(({ BrowserWindow }) =>
       BrowserWindow.getAllWindows()[0].setSize(1440, 1000),
     );
@@ -146,6 +183,7 @@ test('真实桌面模型经代理重试、流式恢复并拒绝重定向', { tim
     const input = page.locator('.cy-composer textarea');
     await input.fill('重试界面验证');
     await input.press('Enter');
+    const firstTurn = await turnFor('重试界面验证');
     const notice = page.locator('.model-request-notice');
     await notice.waitFor();
     assert.match(await notice.innerText(), /正在重试/);
@@ -162,7 +200,10 @@ test('真实桌面模型经代理重试、流式恢复并拒绝重定向', { tim
       .getByRole('button', { name: '浏览器', exact: true })
       .click();
     await details.waitFor({ state: 'hidden' });
-    await page.locator('.model-request-notice[data-state="failed"]').waitFor();
+    await page.locator('.model-request-notice[data-state="requesting"]').waitFor();
+    assert.equal(await firstTurn.locator('.model-request-history').count(), 0);
+    releaseRetryAttempt.resolve();
+    const failedNotice = await openInterruptedNotice(firstTurn);
     assert.equal(requests, 3);
     const identity = await page.evaluate(async () => {
       const session = (await window.limea.listSessions()).items[0];
@@ -181,7 +222,7 @@ test('真实桌面模型经代理重试、流式恢复并拒绝重定向', { tim
       [503, 503, 503],
     );
     assert.ok(!JSON.stringify(attempts).includes('response_body'));
-    await notice.getByRole('button', { name: '查看详情', exact: true }).click();
+    await failedNotice.getByRole('button', { name: '查看详情', exact: true }).click();
     await details.locator('pre').waitFor();
     await details
       .locator('.model-request-dialog-footer')
@@ -211,7 +252,8 @@ test('真实桌面模型经代理重试、流式恢复并拒绝重定向', { tim
     application = undefined;
     page = await launch();
     await page.locator('.sidebar-session-list .sidebar-session').first().click();
-    await page.locator('.model-request-history').first().click();
+    const savedFailure = await openInterruptedNotice(await turnFor('重试界面验证'));
+    await savedFailure.getByRole('button', { name: '查看详情', exact: true }).click();
     await page.locator('.model-request-dialog pre').waitFor();
     assert.equal(requests, 3, '重启只读诊断记录，不能自动重发模型请求');
     assert.equal(
@@ -247,6 +289,9 @@ test('真实桌面模型经代理重试、流式恢复并拒绝重定向', { tim
     const worked = recoveredTurn.getByRole('button', { name: /^已工作/ });
     await worked.waitFor();
     assert.equal(await worked.getAttribute('aria-expanded'), 'true', '完成后保留过程展开状态');
+    await page.locator('.model-request-notice').waitFor({ state: 'hidden' });
+    assert.equal(await recoveredTurn.locator('.chat-process[data-interrupted]').count(), 0);
+    assert.equal(await recoveredTurn.locator('.model-request-history').count(), 1);
     assert.equal(
       await recoveredTurn
         .locator('.chat-reasoning')
@@ -289,8 +334,9 @@ test('真实桌面模型经代理重试、流式恢复并拒绝重定向', { tim
     await page.reload();
     await page.locator('.cy-composer textarea').fill('断流恢复验证');
     await page.locator('.cy-composer textarea').press('Enter');
-    await page.locator('.model-request-notice[data-state="failed"]').waitFor();
-    await page.getByTestId('chat').getByText('中断前的部分回答', { exact: true }).waitFor();
+    const interruptedTurn = await turnFor('断流恢复验证');
+    await interruptedTurn.getByText('中断前的部分回答', { exact: true }).waitFor();
+    await openInterruptedNotice(interruptedTurn);
     const interruptedIdentity = await page.evaluate(async () => {
       const session = (await window.limea.listSessions()).items[0];
       const message = (await window.limea.listMessages({ sessionId: session.sessionId })).items.at(
@@ -311,7 +357,9 @@ test('真实桌面模型经代理重试、流式恢复并拒绝重定向', { tim
     application = undefined;
     page = await launch();
     await page.locator('.sidebar-session-list .sidebar-session').first().click();
-    await page.getByTestId('chat').getByText('中断前的部分回答', { exact: true }).waitFor();
+    const savedInterruption = await turnFor('断流恢复验证');
+    await savedInterruption.getByText('中断前的部分回答', { exact: true }).waitFor();
+    await openInterruptedNotice(savedInterruption);
     assert.deepEqual(
       await page.evaluate((input) => window.limea.listModelAttempts(input), interruptedIdentity),
       interruptedAttempts,
@@ -321,7 +369,7 @@ test('真实桌面模型经代理重试、流式恢复并拒绝重定向', { tim
     await page.reload();
     await page.locator('.cy-composer textarea').fill('重定向阻断验证');
     await page.locator('.cy-composer textarea').press('Enter');
-    await page.locator('.model-request-notice[data-state="failed"]').waitFor();
+    await openInterruptedNotice(await turnFor('重定向阻断验证'));
     assert.deepEqual(
       proxyRequests.map((request) => request.url),
       [
@@ -332,11 +380,28 @@ test('真实桌面模型经代理重试、流式恢复并拒绝重定向', { tim
       '模型请求必须经过代理，且不请求重定向目标',
     );
     assert.ok(proxyRequests.every((request) => request.authenticated));
+
+    redirectMode = false;
+    stopMode = true;
+    await page.locator('.cy-composer textarea').fill('用户停止验证');
+    await page.locator('.cy-composer textarea').press('Enter');
+    const stoppedTurn = await turnFor('用户停止验证');
+    await stoppedTurn.getByText('停止前的部分回答', { exact: true }).waitFor();
+    await stoppedTurn
+      .locator('.chat-activity-text')
+      .filter({ hasText: /^正在回复$/ })
+      .waitFor();
+    await page.getByRole('button', { name: '停止', exact: true }).click();
+    await openInterruptedNotice(stoppedTurn);
+    await stoppedTurn.getByText('停止前的部分回答', { exact: true }).waitFor();
+    assert.equal(requests, 8, '用户停止不重新发起模型请求');
   } catch (error) {
     throw new Error('桌面重试验收失败\n' + diagnostics.join('').slice(-6000), { cause: error });
   } finally {
+    releaseRetryAttempt.resolve();
     releaseReasoning.resolve();
     releaseAnswer.resolve();
+    releaseStoppedResponse.resolve();
     await application?.close().catch(() => {});
     server.closeAllConnections();
     await new Promise((resolve) => server.close(resolve));

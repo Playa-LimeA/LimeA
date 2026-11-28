@@ -3974,12 +3974,13 @@ test('模式侧栏、草稿、后台流式回复、共享面板与重启回放',
     assert.deepEqual(await restoredQuiz.locator('.quiz-verdict').allTextContents(), ['正确']);
     await page.waitForTimeout(750);
     assert.equal(requests.length, 8, '重启不得自动请求模型');
+    const interrupted = visible().locator('.chat-process[data-interrupted]').last();
+    const interruptedTrigger = interrupted.locator('.chat-process-trigger[aria-expanded="false"]');
+    await interruptedTrigger.waitFor();
     await restoredQuiz.getByRole('button', { name: '继续学习', exact: true }).click();
     await restoredQuiz.waitFor({ state: 'hidden' });
-    const processTrigger = visible().locator('.chat-process-trigger').last();
-    if ((await processTrigger.getAttribute('aria-expanded')) === 'false')
-      await processTrigger.click();
-    const savedGrading = visible().locator('[data-renderer="pop-quiz-grading"]').last();
+    await interruptedTrigger.click();
+    const savedGrading = interrupted.locator('[data-renderer="pop-quiz-grading"]').last();
     await savedGrading.waitFor();
     assert.equal(await savedGrading.getAttribute('data-status'), 'cancelled');
     await savedGrading.locator('.chat-tool-trigger').click();

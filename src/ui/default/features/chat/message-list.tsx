@@ -25,6 +25,7 @@ import { useTranslation } from 'react-i18next';
 import { Bubble, BubbleContent } from '../../components/ui/bubble';
 import { Button } from '../../components/ui/button';
 import { Skeleton } from '../../components/ui/skeleton';
+import { useProcessDensity } from '../../theme/appearance-settings-context';
 import type { ChatMessage, ChatApi } from '../../../../shared/contracts/chat';
 import type { FileReference } from '../../../../shared/file-reference';
 import { AssistantMessage, type ProcessPreference } from './assistant-message';
@@ -35,6 +36,7 @@ import { completedMessageActions } from './message-events';
 import { SpeechButton } from '../speech/speech-button';
 import { ConversationTurnNavigator } from './conversation-turn-navigator';
 import { modelRequestLabel, type RequestDetailsIdentity } from './model-request-feedback';
+import { ownsCompactInterruption } from './process-summary';
 import { ContextCompactionNotice } from './context-compaction-feedback';
 import { ChatErrorNotice } from './chat-notice';
 import { FileChangeTurn } from './file-change-turn';
@@ -118,6 +120,7 @@ export function MessageList({
   onClearError,
 }: MessageListProps) {
   const { t } = useTranslation('shell');
+  const compactMain = useProcessDensity() === 'compact' && activeMainRunId !== undefined;
   const messages = useMemo(
     () =>
       allMessages.filter(
@@ -386,6 +389,7 @@ export function MessageList({
             if (!message) return null;
             const isAssistant = message.role === 'assistant';
             const isStreaming = isAssistant && isRunning && message.status === 'partial';
+            const compactInterruption = ownsCompactInterruption(message, compactMain);
             const isLocalCompaction =
               message.command?.command === 'compact' && !message.command.modelVisible;
             const compactionNotice =
@@ -455,6 +459,8 @@ export function MessageList({
                           message={message}
                           isStreaming={isStreaming}
                           activeMainRunId={activeMainRunId}
+                          compactInterruption={compactInterruption}
+                          onOpenRequestDetails={onOpenRequestDetails}
                           waitingForQuizContinue={quizContinueRunId === message.runId}
                           waitingForCommand={commandWaitRunId === message.runId}
                           getToolResult={getToolResult}
@@ -463,7 +469,8 @@ export function MessageList({
                           processPreferences={processPreferences.current}
                         />
                       </CommandNavigationContext.Provider>
-                      {message.status === 'interrupted' &&
+                      {!compactInterruption &&
+                        message.status === 'interrupted' &&
                         !message.parts.some((part) => part.state === 'truncated') && (
                           <div className="chat-message-interrupted">
                             {message.modelRequest &&
@@ -474,7 +481,9 @@ export function MessageList({
                               : t('chat.runInterrupted')}
                           </div>
                         )}
-                      {message.modelRequest &&
+                      {!compactInterruption &&
+                        (!compactMain || message.status !== 'partial') &&
+                        message.modelRequest &&
                         (message.status === 'interrupted' || message.modelRequest.attempt > 1) && (
                           <button
                             type="button"

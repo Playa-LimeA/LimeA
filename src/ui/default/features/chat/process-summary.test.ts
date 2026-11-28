@@ -6,6 +6,7 @@ import {
   getProcessActivity,
   isPinnedTool,
   latestTodo,
+  ownsCompactInterruption,
   summarizeProcess,
 } from './process-summary.ts';
 
@@ -318,6 +319,29 @@ test('活动行区分等待首段、思考、回复与实际执行中的工具',
   assert.equal(current([tool('shell', 'succeeded'), tool('job', 'running')]), 'usingTool');
   assert.equal(current([tool('SpawnAgent', 'succeeded')]), 'generating');
   assert.equal(current([tool('WaitAgents', 'running')]), 'waitingForAgents');
+});
+
+test('仅精简主会话的普通助手中断消息接管请求提示', () => {
+  const interrupted = { role: 'assistant', status: 'interrupted' } as const;
+  assert.equal(ownsCompactInterruption(interrupted, true), true);
+  assert.equal(ownsCompactInterruption(interrupted, false), false);
+  assert.equal(ownsCompactInterruption({ ...interrupted, status: 'partial' }, true), false);
+  assert.equal(ownsCompactInterruption({ ...interrupted, role: 'user' }, true), false);
+  assert.equal(
+    ownsCompactInterruption({ ...interrupted, source: 'command-notification' }, true),
+    false,
+  );
+  assert.equal(
+    ownsCompactInterruption(
+      {
+        ...interrupted,
+        command: { command: 'compact', requestKey: 'request', modelVisible: false },
+      },
+      true,
+    ),
+    false,
+  );
+  assert.equal(ownsCompactInterruption(undefined, true), false);
 });
 
 test('真实等待优先于工具和回复，混合运行时汇总当前操作数', () => {

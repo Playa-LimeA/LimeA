@@ -2026,6 +2026,7 @@ export const zhCN = {
       elapsed: '已运行 {{seconds}} 秒',
       worked: '已工作 {{seconds}} 秒',
       interrupted: '工作已中断 · {{seconds}} 秒',
+      interruptedStatus: '已中断',
       plan: '本轮计划',
       planRemaining: '还剩 {{count}} 步',
       planRemaining_one: '还剩 {{count}} 步',
@@ -2061,7 +2062,7 @@ export const zhCN = {
         awaitingAnswer: '等待回答',
         awaitingQuizContinue: '等待继续学习',
         compacting: '正在压缩上下文',
-        retrying: '等待重试',
+        retrying: '等待模型',
       },
       separator: '，',
       summary: {

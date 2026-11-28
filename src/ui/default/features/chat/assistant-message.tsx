@@ -29,8 +29,14 @@ import { LocalImageMessageContext } from '../../components/ai-elements/local-ima
 import { CommandNavigationContext } from './tools/command-view-context';
 import type { DeliveredSteer } from '../../../../shared/contracts/session-inputs';
 import { useProcessDensity } from '../../theme/appearance-settings-context';
+import { ChatNotice } from './chat-notice';
+import { InterruptedRequestNotice, type RequestDetailsIdentity } from './model-request-feedback';
 import { ProcessActivityIndicator } from './process-activity-indicator';
-import { ProcessOverview, UnifiedProcessActivity } from './process-overview';
+import {
+  InterruptedProcessStatus,
+  ProcessOverview,
+  UnifiedProcessActivity,
+} from './process-overview';
 import { isPinnedTool, latestTodo } from './process-summary';
 import './input-queue.css';
 import './process-density.css';
@@ -51,6 +57,8 @@ interface AssistantMessageProps {
   message: ChatMessage;
   isStreaming: boolean;
   activeMainRunId?: string | null | undefined;
+  compactInterruption: boolean;
+  onOpenRequestDetails: (identity: RequestDetailsIdentity) => void;
   waitingForQuizContinue: boolean;
   waitingForCommand: boolean;
   getToolResult: ChatApi['getToolResult'];
@@ -66,6 +74,8 @@ export const AssistantMessage = memo(function AssistantMessage({
   message,
   isStreaming,
   activeMainRunId,
+  compactInterruption,
+  onOpenRequestDetails,
   waitingForQuizContinue,
   waitingForCommand,
   getToolResult,
@@ -135,12 +145,12 @@ export const AssistantMessage = memo(function AssistantMessage({
     : answerIndex < 0
       ? []
       : message.parts.slice(answerIndex);
-  // complete 来自已确认的整轮完成事件；单步结束、无新工具、失败或取消都不触发自动收起。
+  // 单步结束与重试不触发终态布局，手动开合优先于终态默认值。
   const complete = message.status === 'complete';
-  const autoCollapse = complete && answerIndex >= 0;
-  // 运行中由活动行概括进度，时间线默认收起；中断或失败后与详细模式一样展开。
+  const autoCollapse = compactInterruption || (complete && answerIndex >= 0);
   const plan = compact ? latestTodo(processParts) : null;
   const summaryInside = compact && complete;
+  const overviewInside = summaryInside || compactInterruption;
   const open = preference?.open ?? (compact ? !working && !autoCollapse : !autoCollapse);
   const timelineOpen = preference?.timelineOpen ?? false;
   const setProcessOpen = (next: boolean) =>
@@ -270,7 +280,14 @@ export const AssistantMessage = memo(function AssistantMessage({
     const node = renderPart(part);
     if (!node) continue;
     processNodes.push(node);
-    if (compact && part.tool && isPinnedTool(part.tool, message.status)) pinnedNodes.push(node);
+    if (
+      (compact || compactInterruption) &&
+      part.tool &&
+      (compactInterruption
+        ? part.tool.approvalPending || part.tool.questionPending
+        : isPinnedTool(part.tool, message.status))
+    )
+      pinnedNodes.push(node);
   }
   while (nextSteer < steers.length) processNodes.push(renderSteer(steers[nextSteer++]!));
 
@@ -295,6 +312,8 @@ export const AssistantMessage = memo(function AssistantMessage({
           waitingForQuizContinue={waitingForQuizContinue}
           waitingForCommand={waitingForCommand}
         />
+      ) : compactInterruption ? (
+        <InterruptedProcessStatus parts={processParts} elapsedSeconds={elapsedSeconds} />
       ) : (
         <>
           {working && <LoaderCircle aria-hidden="true" className="chat-process-spinner" />}
@@ -303,10 +322,16 @@ export const AssistantMessage = memo(function AssistantMessage({
       )}
     </>
   );
-  const activityClass = activityInHeader ? ' chat-activity chat-activity-live' : '';
+  const activityClass =
+    activityInHeader || compactInterruption ? ' chat-activity chat-activity-live' : '';
   const hasTimeline = processNodes.length > 0;
   const summaryTogglesTimeline = summaryInside && hasTimeline;
-  const canExpandProcess = hasTimeline || (summaryInside && plan !== null);
+  const interruptionRequest =
+    compactInterruption && message.modelRequest?.runId === message.runId
+      ? message.modelRequest
+      : null;
+  const canExpandProcess =
+    hasTimeline || (overviewInside && plan !== null) || Boolean(interruptionRequest);
   const overview = compact && (hasTimeline || plan) && (
     <ProcessOverview
       messageId={message.messageId}
@@ -317,7 +342,7 @@ export const AssistantMessage = memo(function AssistantMessage({
       open={summaryInside ? timelineOpen : open}
       onToggle={hasTimeline && !summaryInside ? () => setProcessOpen(!open) : undefined}
       timelineTrigger={summaryTogglesTimeline}
-      activityInHeader={activityInHeader}
+      activityInHeader={activityInHeader || compactInterruption}
       pinned={pinnedNodes}
       planPreferences={toolPreferences}
     />
@@ -330,6 +355,7 @@ export const AssistantMessage = memo(function AssistantMessage({
           className="chat-process"
           data-message-id={message.messageId}
           data-density={compact ? 'compact' : undefined}
+          data-interrupted={compactInterruption || undefined}
           open={open}
           onOpenChange={setProcessOpen}
         >
@@ -341,8 +367,8 @@ export const AssistantMessage = memo(function AssistantMessage({
             {header}
             <ChevronRight aria-hidden="true" className="chat-process-chevron" />
           </Collapsible.Trigger>
-          {!summaryInside && overview}
-          {summaryInside && !open && pinnedNodes.length > 0 && (
+          {!overviewInside && overview}
+          {overviewInside && !open && pinnedNodes.length > 0 && (
             <div className="chat-process-overview">
               <div className="chat-process-pinned">{pinnedNodes}</div>
             </div>
@@ -355,6 +381,14 @@ export const AssistantMessage = memo(function AssistantMessage({
               focusWithinProcess.current = event.currentTarget.contains(event.relatedTarget);
             }}
           >
+            {interruptionRequest && (
+              <InterruptedRequestNotice
+                sessionId={message.sessionId}
+                state={interruptionRequest}
+                onOpen={onOpenRequestDetails}
+              />
+            )}
+            {compactInterruption && overview}
             {hasTimeline ? (
               // 保持时间线容器位置，已有详情展开时跨到完成态仍保留焦点。
               <Collapsible.Root
@@ -365,7 +399,7 @@ export const AssistantMessage = memo(function AssistantMessage({
                 <Collapsible.Content>
                   <div
                     className={
-                      compact
+                      compact || compactInterruption
                         ? 'chat-process-content chat-process-timeline'
                         : 'chat-process-content'
                     }
@@ -380,10 +414,17 @@ export const AssistantMessage = memo(function AssistantMessage({
           </Collapsible.Content>
         </Collapsible.Root>
       ) : (
-        <div className="chat-process">
+        <div className="chat-process" data-interrupted={compactInterruption || undefined}>
           <div className={`chat-process-summary${activityClass}`}>{header}</div>
           {overview}
         </div>
+      )}
+      {compactInterruption && message.parts.some((part) => part.tool?.status === 'unknown') && (
+        <ChatNotice
+          className="chat-process-notice"
+          role="status"
+          title={t('chat.tools.errors.tool-result-unknown')}
+        />
       )}
       {answerParts.map((part) => (compact && part.kind === 'search' ? null : renderPart(part)))}
       {sources.length > 0 && <NativeSearchSources sources={sources} />}

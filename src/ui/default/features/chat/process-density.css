@@ -7,6 +7,12 @@
   padding-block-end: var(--ui-space-2);
 }
 
+.chat-request-notice.chat-process-notice {
+  width: 100%;
+  margin: var(--ui-space-2) 0;
+  color: var(--muted-foreground);
+}
+
 /* 计划卡片 */
 .chat-plan {
   max-width: min(100%, 480px);

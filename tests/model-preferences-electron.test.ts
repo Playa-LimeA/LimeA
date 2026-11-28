@@ -237,7 +237,15 @@ test(
       const input = page.locator('.cy-composer textarea');
       await input.fill('测试');
       await input.press('Enter');
-      await page.locator('.model-request-notice[data-state="failed"]').waitFor();
+      const interrupted = page.locator('.chat-process[data-interrupted]');
+      const trigger = interrupted.locator('.chat-process-trigger[aria-expanded="false"]');
+      await trigger.getByText('已中断', { exact: true }).waitFor();
+      await page.locator('.model-request-notice').waitFor({ state: 'hidden' });
+      await trigger.click();
+      await interrupted
+        .locator('.interrupted-request-notice')
+        .getByRole('button', { name: '查看详情' })
+        .waitFor();
       assert.equal(requests, 1);
       assert.deepEqual(budgets, [16384]);
       await page.getByRole('button', { name: '打开设置', exact: true }).first().click();
