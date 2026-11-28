@@ -10,9 +10,25 @@ function quoted(line: TeamGroupContextLine): string {
   return JSON.stringify({ speaker: line.speaker ?? 'User', text: line.text });
 }
 
+type RequiredGroupInput = Pick<TeamGroupClaim, 'content' | 'reference'>;
+
+export function requiredGroupInputTokens(claim: RequiredGroupInput) {
+  const reference = claim.reference ? `Quoted message: ${quoted(claim.reference)}` : '';
+  return estimateContextTokens(`${claim.content}\n${heading}\n${reference}`);
+}
+
+export interface GroupSchedulePromptContext {
+  members: NonNullable<TeamGroupClaim['scheduleMembers']>;
+  anchorAt: number;
+  requiredTokens: number;
+}
+
 export function teamGroupHistory(
   claim: Pick<TeamGroupClaim, 'content' | 'context' | 'reference'>,
-  model: Pick<ModelDriver, 'contextWindow' | 'contextOutputReserve' | 'maxOutputTokens'>,
+  model: Pick<
+    ModelDriver,
+    'contextWindow' | 'contextOutputReserve' | 'maxOutputTokens' | 'groupPromptTokens'
+  >,
 ): ModelMessage[] {
   const reference = claim.reference ? `Quoted message: ${quoted(claim.reference)}` : '';
   const budget = compactionThreshold(
@@ -20,7 +36,7 @@ export function teamGroupHistory(
     90,
     model.contextOutputReserve ?? model.maxOutputTokens ?? 0,
   );
-  let remaining = budget - estimateContextTokens(`${claim.content}\n${heading}\n${reference}`);
+  let remaining = budget - requiredGroupInputTokens(claim) - (model.groupPromptTokens ?? 0);
   if (remaining < 0) throw new ContextHistoryTooLargeError();
 
   const lines: string[] = [];

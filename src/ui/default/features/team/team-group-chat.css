@@ -108,9 +108,27 @@
 
 .team-group-user-row:hover .team-group-reply-button,
 .team-group-reply-row:hover .team-group-reply-button,
+.team-group-schedule-row:hover .team-group-reply-button,
 .team-group-reply-button:focus-visible {
   opacity: 1;
   pointer-events: auto;
+}
+
+.team-group-schedule-row {
+  display: inline-flex;
+  min-width: 0;
+  max-width: 100%;
+  justify-self: center;
+  align-items: center;
+  gap: var(--ui-space-1);
+}
+
+.team-group-schedule-row .team-group-reply-button {
+  margin-block-start: 0;
+}
+
+.team-group-reply-column > .team-letter-receipt {
+  justify-self: start;
 }
 
 .team-group-quote {

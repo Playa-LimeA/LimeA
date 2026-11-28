@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { teamMemberId } from './team-messaging.ts';
 import { permissionModeSchema, type PermissionMode, type ProjectBinding } from './workspaces.ts';
 
 /**
@@ -72,11 +73,21 @@ export type AutomationRunOutcome = 'running' | 'succeeded' | 'failed' | 'stopped
 /** 创建来源：管理页或会话内工具。 */
 export type AutomationOrigin = 'page' | 'chat';
 
+export const groupScheduleAudienceSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('self') }).strict(),
+  z.object({ kind: z.literal('members'), memberIds: z.array(teamMemberId).min(1) }).strict(),
+  z.object({ kind: z.literal('everyone') }).strict(),
+]);
+export type GroupScheduleAudience = z.infer<typeof groupScheduleAudienceSchema>;
+export type SavedGroupScheduleAudience = Exclude<GroupScheduleAudience, { kind: 'self' }>;
+
 /** 一条定时任务定义 + 调度状态。 */
 export interface Automation {
   /** A stable member identity for Team schedules. Missing for Work schedules. */
   ownerCharacterId?: string | undefined;
   ownerName?: string | undefined;
+  groupRoomId?: string | undefined;
+  groupAudience?: SavedGroupScheduleAudience | undefined;
   automationId: string;
   title: string;
   /** 5 段 cron，本地时区；展示兼容，调度以 scheduleRule 为权威。 */
@@ -118,6 +129,7 @@ export interface AutomationRun {
   outcome?: AutomationRunOutcome | undefined;
   /** 派发成功后回填，用于历史跳转。 */
   sessionId?: string | undefined;
+  groupMessageId?: string | undefined;
   error?: string | undefined;
   attempts: number;
   /** 正在等待下次重试的台账行，列表读取时由仓储判定。 */

@@ -150,6 +150,14 @@ export function WorkspacePage({ services }: { services: DesktopApi }) {
   const [mode, setMode] = useState<ActiveConversationMode>('work');
   const [teamView, setTeamView] = useState<'unvisited' | 'active' | 'hidden'>('unvisited');
   const [teamConversation, setTeamConversation] = useState(assistantId);
+  const [teamGroupNavigation, setTeamGroupNavigation] = useState<{
+    roomId: string;
+    messageId: string;
+  } | null>(null);
+  const selectTeamConversation = useCallback((id: string, messageId?: string) => {
+    setTeamConversation(id);
+    setTeamGroupNavigation(messageId ? { roomId: id, messageId } : null);
+  }, []);
   const workAutomationEntry = useRef<((id: string) => void) | null>(null);
   const workSessionEntry = useRef<((id: string) => void) | null>(null);
   const workAssistantEntry = useRef<(() => void) | null>(null);
@@ -172,11 +180,11 @@ export function WorkspacePage({ services }: { services: DesktopApi }) {
         workAssistantEntry.current?.();
         changeMode('work');
       } else {
-        setTeamConversation(privateId(id));
+        selectTeamConversation(privateId(id));
         changeMode('group');
       }
     },
-    [changeMode],
+    [changeMode, selectTeamConversation],
   );
   const openKnowledgeChat = useCallback(
     (request: KnowledgeChatRequest) => {
@@ -214,8 +222,8 @@ export function WorkspacePage({ services }: { services: DesktopApi }) {
                 teamSettingsRef={mode === item ? teamSettingsEntry : null}
                 active={mode === item && teamView !== 'active'}
                 onModeChange={changeMode}
-                onOpenTeamConversation={(id) => {
-                  setTeamConversation(id);
+                onOpenTeamConversation={(id, messageId) => {
+                  selectTeamConversation(id, messageId);
                   changeMode('group');
                 }}
                 knowledgeChat={knowledgeChat?.mode === item ? knowledgeChat : null}
@@ -235,7 +243,8 @@ export function WorkspacePage({ services }: { services: DesktopApi }) {
                 }}
                 active={teamView === 'active'}
                 selected={teamConversation}
-                onSelectConversation={setTeamConversation}
+                groupNavigation={teamGroupNavigation}
+                onSelectConversation={selectTeamConversation}
                 services={services}
                 nickname={nickname}
                 avatarUrl={avatarUrl}
@@ -287,7 +296,7 @@ function WorkspaceContent({
   teamSettingsRef: Ref<(page?: 'company' | 'models') => void>;
   active: boolean;
   onModeChange: (mode: ConversationMode) => void;
-  onOpenTeamConversation: (id: string) => void;
+  onOpenTeamConversation: (id: string, messageId?: string) => void;
   knowledgeChat: KnowledgeChatDraft | null;
   onKnowledgeChat(request: KnowledgeChatRequest): void;
   onKnowledgeChatHandled(id: string): void;
@@ -1649,6 +1658,7 @@ function WorkspaceContent({
                             ? openAssistant()
                             : onOpenTeamConversation(privateId(id))
                         }
+                        onOpenGroupMessage={onOpenTeamConversation}
                         active={active && activeView === 'automations'}
                         onOpenSession={selectSession}
                         services={services}

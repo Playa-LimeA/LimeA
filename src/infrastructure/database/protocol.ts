@@ -468,6 +468,7 @@ export const STORE_METHODS: StoreMethod[] = [
   'listAutomations',
   'getAutomation',
   'teamAutomationActor',
+  'groupScheduleActor',
   'insertAutomation',
   'updateAutomation',
   'restartAutomation',

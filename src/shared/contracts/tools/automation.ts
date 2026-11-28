@@ -3,8 +3,10 @@ import type { ToolPromptLanguage } from './tool-prompt-language.ts';
 import {
   AUTOMATION_CREATE_LIMIT,
   AUTOMATION_INTERVAL_MAX,
+  automationCreateInputSchema,
   automationScheduleRuleSchema,
   automationScheduleRuleUnitSchema,
+  groupScheduleAudienceSchema,
 } from '../automations.ts';
 
 /**
@@ -102,6 +104,21 @@ export const automationToolInputSchemaForLanguage = (language: ToolPromptLanguag
 
 export const automationToolInputSchema = automationToolInputSchemaForLanguage('en-US');
 export type AutomationToolInput = z.infer<typeof automationToolInputSchema>;
+
+export const groupScheduleToolInputSchema = automationCreateInputSchema
+  .pick({
+    title: true,
+    prompt: true,
+    cronExpr: true,
+    intervalUnit: true,
+    interval: true,
+    relativeDelayMinutes: true,
+    recurring: true,
+    maxRuns: true,
+    endAt: true,
+  })
+  .extend({ audience: groupScheduleAudienceSchema })
+  .strict();
 
 /** 给模型与聊天卡片看的任务摘要；调度短语由界面从 cron/scheduleRule 渲染。 */
 export const automationToolItemSchema = z

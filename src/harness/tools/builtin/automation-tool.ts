@@ -1,15 +1,18 @@
 import { isTeamDirectSession } from '../../../shared/contracts/team-direct.ts';
+import { isTeamGroupSessionId } from '../../../shared/contracts/team-group-session.ts';
 import type { ToolScope } from '../../ports/tool.ts';
 import {
   automationToolInputSchema,
   automationToolInputSchemaForLanguage,
   automationToolResultSchema,
+  groupScheduleToolInputSchema,
   type AutomationToolItem,
 } from '../../../shared/contracts/tools/automation.ts';
 import type {
   Automation,
   AutomationCreateInput,
   AutomationUpdateInput,
+  GroupScheduleAudience,
 } from '../../../shared/contracts/automations.ts';
 import type { PermissionMode, ProjectBinding } from '../../../shared/contracts/workspaces.ts';
 
@@ -56,6 +59,7 @@ export function createAutomationTool(options: {
       const parsed = automationToolInputSchema.parse(input);
       const sessionId = scope.sessionId;
       if (!sessionId) throw new Error('automation-session-missing');
+      if (isTeamGroupSessionId(sessionId)) throw new Error('team-group-tools-unavailable');
 
       let owner: string | undefined;
       if (isTeamDirectSession(sessionId)) {
@@ -66,7 +70,7 @@ export function createAutomationTool(options: {
       scope.signal.throwIfAborted();
       if (parsed.action === 'list') {
         const items = (await options.automations.list()).filter(
-          (item) => item.ownerCharacterId === owner,
+          (item) => !item.groupRoomId && item.ownerCharacterId === owner,
         );
         return automationToolResultSchema.parse({
           type: 'automation',
@@ -90,7 +94,7 @@ export function createAutomationTool(options: {
           maxRuns,
         } = parsed;
         const target = await options.automations.get(automationId!);
-        if (target.ownerCharacterId !== owner) throw new Error('任务不存在');
+        if (target.groupRoomId || target.ownerCharacterId !== owner) throw new Error('任务不存在');
         scope.signal.throwIfAborted();
         let changed = target;
         if (action === 'delete')
@@ -151,6 +155,38 @@ export function createAutomationTool(options: {
         message: `已创建定时任务「${created.title}」，下次运行：${
           created.nextRunAt == null ? '无' : new Date(created.nextRunAt).toLocaleString('zh-CN')
         }。`,
+      });
+    },
+  };
+}
+
+export function createGroupScheduleTool(
+  createSchedule: (
+    executionId: string,
+    input: AutomationCreateInput,
+    audience: GroupScheduleAudience,
+  ) => Promise<Automation>,
+) {
+  return {
+    name: 'GroupSchedule' as const,
+    description:
+      'Create a follow-up in this group when a concrete time and purpose emerge. Choose who speaks: self, members with ordered memberIds from the group roster, or everyone. Use relativeDelayMinutes for a one-time delay, cronExpr for a 5-field local schedule, or intervalUnit and interval for a recurring interval. Only announce the plan after receiving its receipt.',
+    descriptionByLanguage: {
+      'zh-CN':
+        '讨论中有明确时间和跟进事项时，可在本群建立计划。audience 指定到时发言的人：自己用 self，指定人用 members 和群名单中的有序 memberIds，全员逐位发言用 everyone。提醒全群但只由你发言时选 self。一次性延迟用 relativeDelayMinutes，按本地时间重复用五段 cronExpr，固定间隔用 intervalUnit 和 interval。收到回执后再告知已安排。',
+    },
+    inputSchema: groupScheduleToolInputSchema,
+    async execute(input: unknown, scope: ToolScope) {
+      if (!scope.executionId || !scope.sessionId || !isTeamGroupSessionId(scope.sessionId))
+        throw new Error('team-group-tools-unavailable');
+      const { audience, ...plan } = groupScheduleToolInputSchema.parse(input);
+      scope.signal.throwIfAborted();
+      const created = await createSchedule(scope.executionId, plan, audience);
+      return automationToolResultSchema.parse({
+        type: 'automation',
+        action: 'create',
+        automation: toToolItem(created),
+        message: `已安排群内跟进「${created.title}」。`,
       });
     },
   };

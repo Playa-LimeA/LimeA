@@ -56,6 +56,7 @@ interface TeamWorkspaceProps {
   onOpenWork: (id: string) => void;
   active: boolean;
   selected: string;
+  groupNavigation: { roomId: string; messageId: string } | null;
   onSelectConversation: (id: string) => void;
   services: DesktopApi;
   nickname: string;
@@ -71,6 +72,7 @@ export function TeamWorkspace({
   onOpenWork,
   active,
   selected,
+  groupNavigation,
   onSelectConversation,
   services,
   nickname,
@@ -636,6 +638,8 @@ export function TeamWorkspace({
                         chat={groupChat}
                         people={people}
                         positions={groupPositions}
+                        navigation={groupNavigation}
+                        onOpenAutomation={onOpenAutomation}
                         onOpenModels={() => onOpenSettings('models')}
                       />
                     ) : models.failed || !models.picker ? (
@@ -749,6 +753,8 @@ export function TeamWorkspace({
                           }
                           replyModeError={groupChat.replyModeError}
                           onReplyMode={groupChat.setReplyMode}
+                          services={services}
+                          onOpenAutomation={onOpenAutomation}
                         />
                       ) : (
                         <TeamBadgePanel

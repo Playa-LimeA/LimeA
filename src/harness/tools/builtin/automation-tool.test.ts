@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { Automation } from '../../../shared/contracts/automations.ts';
 import type { AutomationCreateInput } from '../../../shared/contracts/automations.ts';
-import { createAutomationTool } from './automation-tool.ts';
+import { createAutomationTool, createGroupScheduleTool } from './automation-tool.ts';
 
 function fakeServices() {
   const created: AutomationCreateInput[] = [];
@@ -146,6 +146,13 @@ test('工作会话、不同成员与宿主唤醒不能相互管理计划', async
     if (owner) plan.ownerCharacterId = owner;
   }
   const teamScope = { ...scope, sessionId: 'team-dm-a', executionId: 'human' };
+  const groupPlan = await services.create({
+    title: '群计划',
+    prompt: '发进展',
+    relativeDelayMinutes: 5,
+  });
+  groupPlan.ownerCharacterId = 'a';
+  groupPlan.groupRoomId = 'room:one';
   for (const [ctx, expected] of [
     [scope, '提醒undefined'],
     [teamScope, '提醒a'],
@@ -159,6 +166,8 @@ test('工作会话、不同成员与宿主唤醒不能相互管理计划', async
       [scope, store[1]!.automationId],
       [teamScope, store[2]!.automationId],
       [teamScope, store[0]!.automationId],
+      [teamScope, groupPlan.automationId],
+      [scope, groupPlan.automationId],
     ] as const)
       await assert.rejects(tool.execute({ action, automationId: id }, ctx), /任务不存在/);
   await assert.rejects(
@@ -166,4 +175,23 @@ test('工作会话、不同成员与宿主唤醒不能相互管理计划', async
     /宿主唤醒/,
   );
   assert.deepEqual(deleted, []);
+});
+
+test('群内创建只把当前执行标识、发言范围和计划内容交给持久准入', async () => {
+  const { services, created } = fakeServices();
+  const audience = { kind: 'members', memberIds: ['b', 'a'] };
+  const input = { title: '提进展', prompt: '各自发今天的进展', relativeDelayMinutes: 5 };
+  const groupScope = { ...scope, sessionId: 'team-group:reply', executionId: 'active-call' };
+  const group = createGroupScheduleTool(async (executionId, plan, speakers) => {
+    assert.equal(executionId, groupScope.executionId);
+    assert.deepEqual(speakers, audience);
+    return services.create(plan);
+  });
+  const args = { ...input, audience };
+  await assert.rejects(group.execute(args, scope), /team-group-tools-unavailable/);
+  await assert.rejects(group.execute({ ...args, roomId: 'room:other' }, groupScope), /roomId/);
+  await assert.rejects(group.execute({ ...args, action: 'delete' }, groupScope), /action/);
+  const result = await group.execute(args, groupScope);
+  assert.equal(result.automation?.automationId, 'automation-0');
+  assert.deepEqual(created, [input]);
 });

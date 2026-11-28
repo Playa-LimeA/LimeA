@@ -126,6 +126,8 @@ export interface ModelDriver {
   maxOutputTokens?: number | undefined;
   /** 压缩时预留的空间，与请求允许的最大输出分开。 */
   contextOutputReserve?: number;
+  /** Input budget occupied by the group's system instructions and available tool definition. */
+  groupPromptTokens?: number;
   searchPlan?: import('../../shared/contracts/web-search.ts').SearchPlan;
   supportsRequestRetry?: boolean;
   toolsSupported?: boolean;

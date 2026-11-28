@@ -383,6 +383,7 @@ export function createDatabaseClient(options: {
     listAutomations: () => invoke('listAutomations'),
     getAutomation: (automationId) => invoke('getAutomation', automationId),
     teamAutomationActor: (id) => invoke('teamAutomationActor', id),
+    groupScheduleActor: (id) => invoke('groupScheduleActor', id),
     insertAutomation: (input) => invoke('insertAutomation', input),
     updateAutomation: (input) => invoke('updateAutomation', input),
     restartAutomation: (input) => invoke('restartAutomation', input),

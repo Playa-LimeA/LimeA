@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Input } from '../../components/ui/input';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../components/ui/tabs';
+import type { DesktopApi } from '../../../../shared/contracts/app';
 import type { TeamGroupReplyMode } from '../../../../shared/contracts/team-group';
 import {
   maxDepartmentNameLength,
@@ -12,6 +13,7 @@ import { TeamAvatar, type TeamPerson } from './team-conversations';
 import { TeamLibraryEmpty } from './team-details-panel';
 import { TeamDepartmentMembers } from './team-department-members';
 import { TeamGroupReplyModeMenu } from './team-group-reply-mode-menu';
+import { TeamGroupFollowUps } from './team-group-follow-ups';
 
 export function TeamDepartmentPanel({
   department,
@@ -23,6 +25,8 @@ export function TeamDepartmentPanel({
   replyModeDisabled,
   replyModeError,
   onReplyMode,
+  services,
+  onOpenAutomation,
 }: {
   department: TeamDepartment;
   companyMembers: TeamPerson[];
@@ -33,6 +37,8 @@ export function TeamDepartmentPanel({
   replyModeDisabled: boolean;
   replyModeError: string | null;
   onReplyMode: (mode: TeamGroupReplyMode) => void;
+  services: DesktopApi;
+  onOpenAutomation: (id: string) => void;
 }) {
   const { t } = useTranslation('shell');
   const [draft, setDraft] = useState<string | null>(null);
@@ -192,6 +198,12 @@ export function TeamDepartmentPanel({
               </small>
             )}
           </div>
+          <TeamGroupFollowUps
+            department={department}
+            companyMembers={companyMembers}
+            services={services}
+            onOpenAutomation={onOpenAutomation}
+          />
         </TabsContent>
       </Tabs>
     </>

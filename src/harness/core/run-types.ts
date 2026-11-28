@@ -14,6 +14,8 @@ import type { ToolExecution, ToolStore } from '../ports/tool-store.ts';
 export interface StartRun {
   conversationCommand?: { requestKey: string; attempt: number };
   teamGroupReply?: import('../../shared/contracts/team-group.ts').TeamGroupRunRef;
+  /** Set only by the internal group admission path for a user-originated group message. */
+  allowGroupSchedule?: boolean;
   teamWorkSelection?: import('../../shared/contracts/team-work.ts').TeamWorkSelection;
   teamWorkTaskId?: string;
   inputContext?: import('../../shared/contracts/message-input-context.ts').MessageInputContext;
@@ -95,6 +97,7 @@ export interface StartRun {
 }
 
 export interface RunControllerOptions {
+  groupScheduleTool?: ToolDefinition;
   prepareModelContext?: (
     run: RunRecord,
     stepId: string,

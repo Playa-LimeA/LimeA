@@ -14,7 +14,11 @@ import { teamDirectSessionId } from './team-direct-session.ts';
 import { isTeamGroupSessionId } from '../../shared/contracts/team-group-session.ts';
 import type { TeamGroupRunRef } from '../../shared/contracts/team-group.ts';
 import type { TeamGroupClaim } from '../ports/team-group-store.ts';
-import { teamGroupHistory } from './team-group-history.ts';
+import {
+  teamGroupHistory,
+  requiredGroupInputTokens,
+  type GroupSchedulePromptContext,
+} from './team-group-history.ts';
 import { messageInputContextSchema } from '../../shared/contracts/message-input-context.ts';
 import { modelInputContent } from './message-input-context.ts';
 import { pluginToolNameSchema } from '../../shared/contracts/tools/plugin.ts';
@@ -193,6 +197,7 @@ export function createChatService(
       searchPlan?: import('../../shared/contracts/web-search.ts').SearchPlan,
       conversationMode?: ActiveConversationMode,
       variant?: ModelDriverVariant,
+      groupScheduleContext?: GroupSchedulePromptContext,
     ) => ModelDriver | Promise<ModelDriver>;
     characterSnapshots?: boolean;
     stream?: ConversationStream;
@@ -231,6 +236,14 @@ export function createChatService(
         attempt: claim.attempt,
         generation: claim.generation,
       };
+      const groupScheduleContext =
+        claim.scheduleMembers && claim.scheduleAnchorAt !== undefined
+          ? {
+              members: claim.scheduleMembers,
+              anchorAt: claim.scheduleAnchorAt,
+              requiredTokens: requiredGroupInputTokens(claim),
+            }
+          : undefined;
       const createDriver = (runId?: string) =>
         options.createModelDriver(
           connection,
@@ -241,10 +254,12 @@ export function createChatService(
           undefined,
           'chat',
           'team-group',
+          groupScheduleContext,
         );
       const model = await createDriver();
       return options.runs.start({
         teamGroupReply,
+        allowGroupSchedule: !!groupScheduleContext,
         sessionId: claim.sessionId,
         requestKey: claim.requestKey,
         content: claim.content,

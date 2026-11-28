@@ -1,16 +1,15 @@
 import { useEffect, useState } from 'react';
 import type { DesktopApi } from '../../../../shared/contracts/app';
 import { useAutomations } from '../automations/use-automations';
-import { describeAutomationCardSchedule, formatDateTime } from '../automations/automation-format';
 import { ChevronRight, Clock3, SquareUserRound } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '../../components/ui/button';
-import { Switch } from '../../components/ui/switch';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../components/ui/tabs';
 import { EmployeeBadge } from './employee-badge/EmployeeBadge';
 import type { TeamPerson } from './team-conversations';
 import type { TeamCompany } from './team-company-store';
 import { TeamSkillLibrary } from './team-skill-library';
+import { TeamFollowUpList } from './team-follow-up-list';
 
 export function TeamBadgePanel({
   name,
@@ -44,8 +43,6 @@ export function TeamBadgePanel({
       ? t('chat.assistantPage.title')
       : company.memberPositions[person.id]?.title || t('chat.team.badgeMember'));
   const { items, error, refresh } = useAutomations(services, true);
-  const [saving, setSaving] = useState<string | null>(null);
-  const [failed, setFailed] = useState<string | null>(null);
   const [showSuggestion, setShowSuggestion] = useState(true);
   useEffect(
     () =>
@@ -57,21 +54,10 @@ export function TeamBadgePanel({
   const plans = items?.filter(
     (item) =>
       item.ownerCharacterId === characterId &&
+      !item.groupRoomId &&
       (item.lifecycleStatus === 'active' || item.lifecycleStatus === 'paused'),
   );
   const suggest = !error && plans?.length === 0;
-  async function toggle(id: string, enabled: boolean) {
-    setSaving(id);
-    setFailed(null);
-    try {
-      await services.updateAutomation(id, enabled ? { resume: true } : { pause: true });
-    } catch {
-      setFailed(id);
-    } finally {
-      await refresh();
-      setSaving(null);
-    }
-  }
 
   return (
     <>
@@ -132,33 +118,12 @@ export function TeamBadgePanel({
               </div>
             )}
             {!!plans?.length && (
-              <ul className="team-follow-up-list">
-                {plans.map((plan) => (
-                  <li key={plan.automationId}>
-                    <Clock3 aria-hidden="true" />
-                    <div>
-                      <button type="button" onClick={() => onOpenAutomation(plan.automationId)}>
-                        {plan.title}
-                      </button>
-                      <small>
-                        {describeAutomationCardSchedule(plan, t)}
-                        {plan.nextRunAt && plan.lifecycleStatus === 'active'
-                          ? ' · ' + formatDateTime(plan.nextRunAt)
-                          : ''}
-                      </small>
-                      {failed === plan.automationId && (
-                        <small role="alert">{t('chat.automations.actionFailed')}</small>
-                      )}
-                    </div>
-                    <Switch
-                      aria-label={plan.title}
-                      checked={plan.lifecycleStatus === 'active'}
-                      disabled={saving !== null}
-                      onCheckedChange={(enabled) => void toggle(plan.automationId, enabled)}
-                    />
-                  </li>
-                ))}
-              </ul>
+              <TeamFollowUpList
+                plans={plans}
+                services={services}
+                refresh={refresh}
+                onOpenAutomation={onOpenAutomation}
+              />
             )}
           </section>
         </TabsContent>

@@ -301,6 +301,13 @@ export function createTeamGroupService(options: {
   return {
     recover,
     pause,
+    onScheduleChanged(roomId: string) {
+      changed({ roomId, plans: true });
+    },
+    async wakeScheduled(roomId: string) {
+      await recover();
+      wake(roomId);
+    },
     async request(raw: TeamGroupRequest): Promise<TeamGroupResult> {
       const command = teamGroupRequestSchema.parse(raw);
       await recover();

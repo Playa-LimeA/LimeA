@@ -15,6 +15,11 @@ import { SESSION_INPUT_LIMITS } from '../../shared/contracts/session-inputs.ts';
 import type { TeamWorkDispatchInput } from '../../shared/contracts/team-work.ts';
 import { RECENT_WORKSPACE_LIMIT } from '../../shared/contracts/workspaces.ts';
 import { enqueueSessionInput } from './session-inputs.ts';
+import type {
+  AutomationInsert,
+  AutomationStore,
+} from '../../application/ports/automation-store.ts';
+import { createAutomationService } from '../../application/automations/automation-service.ts';
 
 import {
   listTeamMembersTool,
@@ -642,6 +647,269 @@ test('收信队列随投递提交，收件人空闲后按序领取并校验身�
   assert.deepEqual(store.resumeTeamNoticeQueues('startup'), []);
   assert.equal(store.listTeamLetters('b').length, 2);
   assert.equal(store.listTeamLetters('a').length, 1);
+});
+
+test('群计划只认真实用户轮次，同轮等价意图跨成员去重，发言人离群撤回待发', async (t) => {
+  const { db, store } = await fixture(t);
+  const roomId = 'room:morning';
+  store.teamRoster({ op: 'initialize', memberIds: ['a', 'b', 'outside'], assistantMemberId: null });
+  store.teamGroupCommand({
+    op: 'initialize',
+    departments: [{ id: roomId, name: '早会', createdAt: 1, memberIds: ['a', 'b'] }],
+  });
+  store.teamGroupCommand({
+    op: 'send',
+    roomId,
+    requestKey: randomUUID(),
+    text: '明日早会',
+    audience: { kind: 'members', memberIds: ['a', 'b'] },
+  });
+
+  async function toolCall(runId: string, messageId: string) {
+    const executionId = randomUUID(),
+      stepId = randomUUID(),
+      partId = randomUUID();
+    await store.beginModelStep({ runId, stepId, ordinal: 0 });
+    const name = 'GroupSchedule' as const,
+      callId = 'create';
+    await store.beginTool({
+      runId,
+      stepId,
+      partId,
+      messageId,
+      executionId,
+      name,
+      callId,
+      ordinal: 0,
+      revision: 1,
+      parts: [
+        {
+          partId,
+          kind: 'tool',
+          ordinal: 0,
+          text: '',
+          state: 'complete',
+          startedAt: 1,
+          endedAt: 2,
+          tool: {
+            executionId,
+            stepId,
+            callId,
+            name,
+            status: 'input-streaming',
+            inputText: '',
+            startedAt: null,
+            finishedAt: null,
+          },
+        },
+      ],
+    });
+    await store.finishModelStep(stepId);
+    await store.queueTool({
+      executionId,
+      input: {
+        title: '早会',
+        prompt: '梳理待办',
+        relativeDelayMinutes: 10,
+        audience: { kind: 'members', memberIds: ['b'] },
+      },
+    });
+    assert.equal(store.claimTool(executionId).claimed, true);
+    return executionId;
+  }
+  async function startGroupReply() {
+    const claim = store.claimTeamGroupReply(roomId)!;
+    const runId = randomUUID(),
+      outputMessageId = randomUUID();
+    store.beginRun({
+      runId,
+      requestKey: claim.requestKey,
+      sessionId: claim.sessionId,
+      inputMessageId: randomUUID(),
+      outputMessageId,
+      createSession: true,
+      characterId: claim.characterId,
+      conversationMode: 'chat',
+      content: claim.content,
+      teamGroupReply: {
+        replyId: claim.replyId,
+        generation: claim.generation,
+        attempt: claim.attempt,
+      },
+    });
+    return { executionId: await toolCall(runId, outputMessageId), runId };
+  }
+  const first = await startGroupReply();
+  const actor = store.groupScheduleActor(first.executionId);
+  assert.equal(actor.characterId, 'a');
+  assert.equal(actor.roomId, roomId);
+  const now = Date.now();
+  const base: AutomationInsert = {
+    automationId: 'group-1',
+    ownerCharacterId: 'a',
+    title: '早会',
+    prompt: '梳理待办',
+    cronExpr: '0 9 * * *',
+    scheduleRule: {
+      unit: 'minute',
+      interval: 10,
+      once: true,
+      hour: 0,
+      minute: 0,
+      anchorAt: actor.anchorAt,
+    },
+    workspaceId: null,
+    permissionMode: 'request',
+    origin: 'chat',
+    recurring: false,
+    maxRuns: 1,
+    nextRunAt: now,
+    now,
+  };
+  const groupSchedule = {
+    executionId: first.executionId,
+    audience: { kind: 'members' as const, memberIds: ['b'] },
+  };
+  assert.throws(
+    () =>
+      store.insertAutomation({
+        ...base,
+        groupSchedule: { ...groupSchedule, audience: { kind: 'members', memberIds: ['outside'] } },
+      }),
+    /不可用/,
+  );
+  assert.throws(
+    () => store.insertAutomation({ ...base, ownerCharacterId: 'b', groupSchedule }),
+    /发起者/,
+  );
+  // The role only got its turn five minutes after the user spoke. Reject missed
+  // one-offs and recurring rules whose first future slot is past their deadline.
+  const late = actor.anchorAt + 5 * 60_000;
+  const service = createAutomationService({
+    store: store as unknown as AutomationStore,
+    now: () => late,
+    startRun: async () => {
+      throw new Error('unexpected Work run');
+    },
+    resolveModelConnection: async () => null,
+  });
+  try {
+    const followUp = { title: '跟进', prompt: '请同步进度' };
+    await assert.rejects(
+      service.createGroupSchedule(
+        first.executionId,
+        {
+          ...followUp,
+          relativeDelayMinutes: 2,
+        },
+        { kind: 'self' },
+      ),
+      /约定的时间已过/,
+    );
+    await assert.rejects(
+      service.createGroupSchedule(
+        first.executionId,
+        {
+          ...followUp,
+          intervalUnit: 'minute',
+          interval: 2,
+          endAt: late + 1,
+        },
+        { kind: 'self' },
+      ),
+      /截止前没有可执行的时间/,
+    );
+  } finally {
+    await service.dispose();
+  }
+  const plan = store.insertAutomation({ ...base, groupSchedule });
+  assert.equal(plan.groupRoomId, roomId);
+  assert.deepEqual(plan.groupAudience, groupSchedule.audience);
+  assert.equal(
+    store.insertAutomation({ ...base, automationId: 'replay', groupSchedule, now: late })
+      .automationId,
+    plan.automationId,
+  );
+  const output = store.getMessage(store.getRun(first.runId)!.outputMessageId)!;
+  store.finishRun({
+    runId: first.runId,
+    revision: output.revision + 1,
+    status: 'failed',
+    errorCode: 'no-text',
+    parts: output.parts,
+  });
+  const second = await startGroupReply();
+  assert.deepEqual(store.groupScheduleActor(second.executionId), { ...actor, characterId: 'b' });
+  assert.equal(
+    store.insertAutomation({
+      ...base,
+      automationId: 'duplicate',
+      ownerCharacterId: 'b',
+      title: '会议提醒',
+      groupSchedule: { executionId: second.executionId, audience: { kind: 'self' } },
+    }).automationId,
+    plan.automationId,
+  );
+  assert.equal(db.prepare('SELECT count(*) AS n FROM team_group_schedule_receipts').get()?.n, 1);
+  assert.equal(
+    store.claimDueAutomations({ now, misfireGraceMs: 60_000 })[0]?.automation.groupRoomId,
+    roomId,
+  );
+  assert.equal(store.claimDueAutomations({ now, misfireGraceMs: 60_000 }).length, 1);
+  assert.equal(store.nextSessionInput({ sessionId: teamDirectSessionId('a') }), null);
+  assert.throws(() => store.groupScheduleActor(first.executionId), /不能创建/);
+  // A tool persisted in a private conversation or an ordinary Work run cannot impersonate a group speaker.
+  for (const sessionId of [teamDirectSessionId('a'), 'work-source']) {
+    const runId = randomUUID(),
+      messageId = randomUUID();
+    store.beginRun({
+      runId,
+      requestKey: randomUUID(),
+      sessionId,
+      createSession: true,
+      inputMessageId: randomUUID(),
+      outputMessageId: messageId,
+      content: '创建计划',
+      characterId: 'a',
+      conversationMode: sessionId === 'work-source' ? 'work' : 'chat',
+    });
+    const invalid = await toolCall(runId, messageId);
+    assert.throws(() => store.groupScheduleActor(invalid), /不能创建/);
+  }
+  store.teamGroupCommand({ op: 'removeMember', roomId, memberId: 'b' });
+  assert.throws(() => store.groupScheduleActor(second.executionId), /不能创建/);
+  assert.equal(store.getAutomation(plan.automationId)?.lifecycleStatus, 'paused');
+  assert.equal(
+    store.listAutomationRuns({ automationId: plan.automationId, limit: 5 }).items[0]
+      ?.dispatchStatus,
+    'skipped',
+  );
+  assert.throws(
+    () =>
+      store.updateAutomation({ automationId: plan.automationId, lifecycleStatus: 'active', now }),
+    /不可用/,
+  );
+  for (const terminal of ['completed', 'failed'] as const) {
+    store.teamGroupCommand({ op: 'addMembers', roomId, memberIds: ['b'] });
+    db.prepare(
+      'UPDATE automations SET lifecycle_status=?,last_error=?,next_run_at=NULL WHERE automation_id=?',
+    ).run(terminal, terminal === 'failed' ? '原执行失败' : null, plan.automationId);
+    const runId = randomUUID();
+    assert.ok(store.insertManualRun({ automationId: plan.automationId, runId, now }));
+    store.teamGroupCommand({ op: 'removeMember', roomId, memberId: 'b' });
+    assert.equal(store.getAutomation(plan.automationId)?.lifecycleStatus, terminal);
+    assert.equal(
+      store.getAutomation(plan.automationId)?.lastError,
+      terminal === 'failed' ? '原执行失败' : undefined,
+    );
+    assert.equal(store.getAutomation(plan.automationId)?.nextRunAt, undefined);
+    assert.equal(
+      store
+        .listAutomationRuns({ automationId: plan.automationId, limit: 10 })
+        .items.find((item) => item.runId === runId)?.dispatchStatus,
+      'skipped',
+    );
+  }
 });
 
 test('私聊提醒按计划去重、按实际轮次计数和结算，重启恢复仍进入原私聊', async (t) => {

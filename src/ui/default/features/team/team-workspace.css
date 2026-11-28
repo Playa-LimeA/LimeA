@@ -576,6 +576,9 @@ button.team-title-pill[aria-expanded='true'] {
 .team-department-reply-setting [role='alert'] {
   color: var(--destructive);
 }
+.team-department-reply-setting + .team-follow-ups {
+  margin-block-start: var(--ui-space-5);
+}
 .ui-select-content.team-group-mode-menu {
   z-index: 80;
   width: min(232px, calc(100vw - 24px));

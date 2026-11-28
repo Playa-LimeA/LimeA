@@ -163,7 +163,10 @@ import { createFileChangeRecorder } from '../../infrastructure/filesystem/file-c
 import { createFileMutationStore } from '../../infrastructure/filesystem/file-mutation-store';
 import { createFileChangeRewindService } from '../../application/files/file-change-rewind';
 import { createAutomationService } from '../../application/automations/automation-service';
-import { createAutomationTool } from '../../harness/tools/builtin/automation-tool';
+import {
+  createAutomationTool,
+  createGroupScheduleTool,
+} from '../../harness/tools/builtin/automation-tool';
 import { createModelPreferencesStore } from '../models/model-preferences-store';
 import { createCharacterMarketPreferencesStore } from './character-market-preferences-store';
 import { coordinateSessionInputs } from '../../application/conversations/session-input-coordination';
@@ -617,6 +620,8 @@ export function composeServices(options: {
   const automations = createAutomationService({
     store: database.store,
     wakeTeam: (id) => sessionInputsRef.current!.wake(teamDirectSessionId(id)),
+    wakeGroup: (roomId) => teamGroup.wakeScheduled(roomId),
+    onGroupScheduleChanged: (roomId) => teamGroup.onScheduleChanged(roomId),
     startRun: (input, connection, profile, projectBinding) =>
       chat.startRun(input, connection, profile, {
         origin: 'automation',
@@ -787,6 +792,7 @@ export function composeServices(options: {
     changed: (change) => options.onTeamGroupChanged?.(change),
     onError: reportTeamGroupError,
   });
+  const groupScheduleTool = createGroupScheduleTool(automations.createGroupSchedule);
   const runs = createRunController({
     prepareModelContext: prepareMemoryContext,
     onModelContextPrepared: (run, stepId, receipt) =>
@@ -850,6 +856,7 @@ export function composeServices(options: {
       )
         cleanup.schedule();
     },
+    groupScheduleTool,
     tools: {
       memoryWriteTool: (run) => database.store.getMemoryWriteTool(run.runId),
       definitions: [
@@ -979,7 +986,11 @@ export function composeServices(options: {
         }
       },
       authorize: async (run, record, signal, pending, definition) => {
-        if (isTeamGroupSessionId(run.sessionId))
+        if (isTeamGroupSessionId(run.sessionId)) {
+          if (record.name === 'GroupSchedule') return { workspaceRoot: '', signal };
+          throw new FileReadError('team-group-tools-unavailable');
+        }
+        if (record.name === 'GroupSchedule')
           throw new FileReadError('team-group-tools-unavailable');
         const teamDirect = isTeamDirectSession(run.sessionId);
         if (
@@ -1253,6 +1264,7 @@ export function composeServices(options: {
       admittedSearchPlan,
       conversationMode,
       variant,
+      groupScheduleContext,
     ) => {
       const teamReply = variant === 'team-direct';
       const skillSnapshotForRun = () => {
@@ -1272,6 +1284,7 @@ export function composeServices(options: {
           fetch: options.modelFetch,
           imageFiles,
           systemPrompts,
+          ...(groupScheduleContext ? { groupScheduleContext, groupScheduleTool } : {}),
           ...(options.readProcessDensity ? { readProcessDensity: options.readProcessDensity } : {}),
           readModelPreferences: modelPreferences.get,
           ...(teamReply && runId

@@ -123,6 +123,7 @@ export type TeamGroupReplyStatus =
   | 'interrupted';
 
 export interface TeamGroupReply {
+  scheduleReceipts?: { automationId: string; title: string }[];
   id: string;
   characterId: string;
   authorName: string;
@@ -135,6 +136,7 @@ export interface TeamGroupReply {
 }
 
 export interface TeamGroupMessage {
+  schedule?: { automationId: string; title: string };
   id: string;
   text: string;
   createdAt: number;
@@ -164,6 +166,7 @@ export type TeamGroupResult =
   | { kind: 'error'; code: string };
 
 export interface TeamGroupChange {
+  plans?: boolean;
   roomId?: string;
   departments?: boolean;
 }

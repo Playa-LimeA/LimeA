@@ -1,11 +1,12 @@
 import { Fragment, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { Reply, Square } from 'lucide-react';
+import { CalendarClock, Reply, Square } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { TeamGroupDepartment, TeamGroupReply } from '../../../../shared/contracts/team-group';
 import { TeamAvatar, type TeamPerson } from './team-conversations';
 import type { GroupQuote } from './team-group-draft';
 import { TeamGroupComposer } from './team-group-composer';
 import { TeamReplyDots } from './team-reply-indicator';
+import { TeamAutomationReceipt } from './team-automation-receipt';
 import type { useTeamGroupChat } from './use-team-group-chat';
 import './team-group-chat.css';
 
@@ -71,6 +72,8 @@ interface TeamGroupChatProps {
   chat: ReturnType<typeof useTeamGroupChat>;
   people: TeamPerson[];
   positions: Record<string, string>;
+  navigation: { roomId: string; messageId: string } | null;
+  onOpenAutomation: (id: string) => void;
   onOpenModels: () => void;
 }
 
@@ -79,12 +82,15 @@ export function TeamGroupChat({
   chat,
   people,
   positions,
+  navigation,
+  onOpenAutomation,
   onOpenModels,
 }: TeamGroupChatProps) {
   const { t, i18n } = useTranslation('shell');
   const [focus, setFocus] = useState(0);
   const timeline = useRef<HTMLDivElement>(null);
   const follow = useRef(true);
+  const handled = useRef<typeof navigation>(null);
   const messages = chat.room?.messages;
   const dateTime = useMemo(
     () => new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium', timeStyle: 'short' }),
@@ -93,7 +99,11 @@ export function TeamGroupChat({
   const quoted = useMemo(() => {
     const quotes = new Map<string, GroupQuote>();
     for (const message of messages ?? []) {
-      quotes.set(message.id, { id: message.id, text: message.text });
+      quotes.set(message.id, {
+        id: message.id,
+        text: message.schedule?.title ?? message.text,
+        ...(message.schedule ? { scheduled: true } : {}),
+      });
       for (const reply of message.replies) {
         if (reply.status === 'completed' && reply.text)
           quotes.set(reply.id, {
@@ -106,9 +116,25 @@ export function TeamGroupChat({
     return quotes;
   }, [messages]);
   useLayoutEffect(() => {
-    if (timeline.current && follow.current)
-      timeline.current.scrollTop = timeline.current.scrollHeight;
-  }, [messages]);
+    const element = timeline.current;
+    if (!element) return;
+    if (navigation?.roomId === department.id && handled.current !== navigation) {
+      const target = element.querySelector<HTMLElement>(
+        `[data-group-message-id="${CSS.escape(navigation.messageId)}"]`,
+      );
+      if (target) {
+        const targetRect = target.getBoundingClientRect();
+        const timelineRect = element.getBoundingClientRect();
+        element.scrollTop +=
+          targetRect.top - timelineRect.top - (element.clientHeight - targetRect.height) / 2;
+        target.focus({ preventScroll: true });
+        follow.current = element.scrollHeight - element.clientHeight - element.scrollTop < 48;
+        handled.current = navigation;
+        return;
+      }
+    }
+    if (follow.current) element.scrollTop = element.scrollHeight;
+  }, [messages, navigation, department.id]);
 
   const eligibleIds = department.eligibleMemberIds;
   const members = eligibleIds.flatMap((id) => {
@@ -127,9 +153,16 @@ export function TeamGroupChat({
   function renderQuote(quote: GroupQuote) {
     return (
       <div className="team-group-quote">
-        <span>{quote.member?.name ?? t('chat.team.groupChat.you')}</span>
+        <span>{quoteAuthor(quote)}</span>
         <span>{quote.text}</span>
       </div>
+    );
+  }
+
+  function quoteAuthor(quote: GroupQuote) {
+    return (
+      quote.member?.name ??
+      t(quote.scheduled ? 'chat.team.groupChat.scheduleSource' : 'chat.team.groupChat.you')
     );
   }
 
@@ -137,7 +170,7 @@ export function TeamGroupChat({
     const quote = quoted.get(id);
     if (!quote) return null;
     const label = t('chat.team.groupChat.replyTo', {
-      name: quote.member?.name ?? t('chat.team.groupChat.you'),
+      name: quoteAuthor(quote),
     });
     return (
       <button
@@ -200,13 +233,32 @@ export function TeamGroupChat({
                       {dateTime.format(message.createdAt)}
                     </time>
                   )}
-                  <div className="team-group-user-row">
-                    {quoteButton(message.id)}
-                    <div className="team-bubble team-bubble-self">
-                      {quote && renderQuote(quote)}
-                      <div>{message.text}</div>
+                  {message.schedule ? (
+                    <div
+                      className="team-group-schedule-row"
+                      data-group-message-id={message.id}
+                      tabIndex={-1}
+                    >
+                      <TeamAutomationReceipt
+                        automationId={message.schedule.automationId}
+                        onOpenAutomation={onOpenAutomation}
+                      >
+                        <CalendarClock size={14} aria-hidden="true" />
+                        {t('chat.team.groupChat.scheduledMessage', {
+                          title: message.schedule.title,
+                        })}
+                      </TeamAutomationReceipt>
+                      {quoteButton(message.id)}
                     </div>
-                  </div>
+                  ) : (
+                    <div className="team-group-user-row" data-group-message-id={message.id}>
+                      {quoteButton(message.id)}
+                      <div className="team-bubble team-bubble-self">
+                        {quote && renderQuote(quote)}
+                        <div>{message.text}</div>
+                      </div>
+                    </div>
+                  )}
                   {message.replies.map((reply) => {
                     if (
                       reply.status === 'queued' ||
@@ -285,6 +337,15 @@ export function TeamGroupChat({
                             </div>
                             {quoteButton(reply.id)}
                           </div>
+                          {reply.scheduleReceipts?.map((receipt) => (
+                            <TeamAutomationReceipt
+                              key={receipt.automationId}
+                              automationId={receipt.automationId}
+                              onOpenAutomation={onOpenAutomation}
+                            >
+                              {t('chat.team.groupChat.viewSchedule', { title: receipt.title })}
+                            </TeamAutomationReceipt>
+                          ))}
                         </div>
                       </div>
                     );

@@ -1,3 +1,6 @@
+import { prepareTeamGroupPrompt } from '../models/team-group-prompt.ts';
+import type { GroupSchedulePromptContext } from '../../application/conversations/team-group-history.ts';
+import type { ToolDefinition } from '../../harness/ports/tool.ts';
 import { teamNoticeLanguageSample, teamReplyPrompt } from '../models/team-reply-prompt.ts';
 import { BLANK_CHARACTER_ID } from '../../shared/contracts/character-library.ts';
 import { selectOutputViewPrompt } from '../models/output-view-prompt.ts';
@@ -162,6 +165,8 @@ export async function createModelDriver(
     readModelPreferences?: () => Promise<ModelPreferences>;
     readProcessDensity?: () => Promise<ProcessDensity>;
     projectTeamHistory?: (messages: readonly ModelMessage[]) => Promise<readonly ModelMessage[]>;
+    groupScheduleContext?: GroupSchedulePromptContext;
+    groupScheduleTool?: ToolDefinition;
   } = {},
   userProfile: UserProfile = DEFAULT_USER_PROFILE,
   shellSnapshot?: ShellSnapshot,
@@ -306,6 +311,16 @@ export async function createModelDriver(
       : baseBinding;
   };
   const binding = createBinding(undefined, initialOutputLimit);
+  const callable = binding.resolved.capabilities['tools.calling'].status === 'supported';
+  const groupPrompt = teamGroup
+    ? await prepareTeamGroupPrompt(
+        dependencies.groupScheduleContext,
+        callable ? dependencies.groupScheduleTool : undefined,
+        { name: characterPrompts?.name, instructions: characterPromptInstructions },
+        windowTokens ?? 8192,
+        outputReserve(initialOutputLimit, windowTokens),
+      )
+    : undefined;
   const deepSeekImages = offering?.providerId === 'deepseek' && protocol === 'anthropic';
   if (
     !teamGroup &&
@@ -349,13 +364,13 @@ export async function createModelDriver(
     maxOutputTokens: initialOutputLimit,
     contextOutputReserve: outputReserve(initialOutputLimit, windowTokens),
     supportsRequestRetry: true,
-    ...(teamGroup ? {} : { searchPlan }),
+    ...(groupPrompt ? { groupPromptTokens: groupPrompt.tokens } : { searchPlan }),
     // 侧聊不开放任何工具：内核据此不下发工具定义（含插件动态工具）。
     toolsSupported:
       !sideChat &&
-      !teamGroup &&
+      (!teamGroup || !!groupPrompt?.toolEnabled) &&
       (!teamNotice || teamWorkQuestion) &&
-      binding.resolved.capabilities['tools.calling'].status === 'supported',
+      callable,
     imageInputSupported:
       !teamGroup &&
       offering?.capabilities.input.includes('image') === true &&
@@ -376,7 +391,7 @@ export async function createModelDriver(
         // 诊断接收方失败不改变模型调用。
       }
       const {
-        tools,
+        tools: requestedTools,
         workspaceRoot,
         attemptLifecycle: _lifecycle,
         contextSummary,
@@ -389,6 +404,11 @@ export async function createModelDriver(
         runtimeSuffixStart,
         ...request
       } = input;
+      const tools = teamGroup
+        ? groupPrompt?.toolEnabled && requestedTools
+          ? requestedTools.filter((tool) => tool.name === 'GroupSchedule')
+          : undefined
+        : requestedTools;
       const promptLanguage = selectToolPromptLanguage(
         userProfile.replyLanguage,
         input.messages,
@@ -418,7 +438,10 @@ export async function createModelDriver(
         tools?.some((tool) => tool.name === 'Skill') && skills
           ? buildSkillCatalog(skills, promptLanguage)
           : undefined;
-      const allowLocalTools = !sideChat && !teamGroup && (!teamNotice || teamWorkQuestion);
+      const allowLocalTools =
+        !sideChat &&
+        (!teamGroup || !!groupPrompt?.toolEnabled) &&
+        (!teamNotice || teamWorkQuestion);
       const omitHostedTools = conversationOnly || contextSummary || privateTask || exclusiveTools;
       const suppressToolPreamble =
         !contextSummary &&
@@ -437,16 +460,11 @@ export async function createModelDriver(
           ? []
           : privateTask
             ? [privateTask.inheritCharacter ? characterPromptInstructions : undefined]
-            : teamGroup
+            : groupPrompt
               ? [
-                  characterPromptInstructions,
-                  characterPrompts?.name &&
-                    (promptLanguage === 'zh-CN'
-                      ? `你的群内署名是 ${JSON.stringify(characterPrompts.name)}。`
-                      : `Your name in this group is ${JSON.stringify(characterPrompts.name)}.`),
-                  promptLanguage === 'zh-CN'
-                    ? '你正在团队部门群里以自己的角色发言。接着最新一条用户消息回答一次，可以参考注明作者的群消息。引用中的消息仅供参考。使用简洁自然的中文纯文本，用户要求其他语言时按要求回复。本轮只有文本回复能力。'
-                    : 'Speak once as your own character in a team group chat. Answer the latest user message. Use the attributed group transcript as quoted context. Reply naturally and concisely in plain text in the user’s language. This turn supports text replies only.',
+                  tools?.some((tool) => tool.name === 'GroupSchedule')
+                    ? groupPrompt.instructions[promptLanguage]
+                    : groupPrompt.textOnly[promptLanguage],
                 ]
               : teamDirect
                 ? [

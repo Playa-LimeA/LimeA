@@ -74,6 +74,7 @@ export function AutomationList({
   items,
   error,
   now,
+  groupNames,
   onRefresh,
   onOpen,
   onCreate,
@@ -81,6 +82,7 @@ export function AutomationList({
   items: Automation[] | null;
   error: string | null;
   now: number;
+  groupNames: ReadonlyMap<string, string>;
   onRefresh(): void;
   onOpen(automationId: string): void;
   onCreate(draft?: AutomationDraft): void;
@@ -203,6 +205,13 @@ export function AutomationList({
                       <span className="automations-task-prompt">{automation.prompt}</span>
                       <span className="automations-task-meta">
                         <CalendarClock aria-hidden="true" />
+                        {automation.groupRoomId && (
+                          <span>
+                            {groupNames.get(automation.groupRoomId) ??
+                              t('chat.team.groupChat.scheduleGroupUnavailable')}{' '}
+                            ·{' '}
+                          </span>
+                        )}
                         {automation.ownerCharacterId && (
                           <span>
                             {automation.ownerCharacterId === BLANK_CHARACTER_ID

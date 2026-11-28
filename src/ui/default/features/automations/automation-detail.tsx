@@ -1,11 +1,12 @@
 import { BLANK_CHARACTER_ID } from '../../../../shared/contracts/character-library';
 import { useTeamCompany } from '../team/team-company-store';
+import { useTeamMembers } from '../team/use-team-members';
 import { canOpenReminderOwner } from '../team/team-desktop-reminder-state';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ArrowLeft, CalendarClock, Pause, Pencil, Play, RotateCcw, Trash2 } from 'lucide-react';
 import type { DesktopApi } from '../../../../shared/contracts/app';
-import type { Automation } from '../../../../shared/contracts/automations.ts';
+import type { Automation, AutomationRun } from '../../../../shared/contracts/automations.ts';
 import { Button } from '../../components/ui/button';
 import { AutomationRuns } from './automation-runs';
 import {
@@ -25,6 +26,7 @@ export function AutomationDetail({
   onEdit,
   onDeleted,
   onOpenOwner,
+  onOpenGroupMessage,
   onOpenSession,
 }: {
   automation: Automation;
@@ -37,15 +39,19 @@ export function AutomationDetail({
   onEdit(): void;
   onDeleted(): void;
   onOpenOwner: (id: string) => void;
+  onOpenGroupMessage: (roomId: string, messageId: string) => void;
   onOpenSession(sessionId: string): void;
 }) {
-  const { t } = useTranslation('shell');
+  const { t, i18n } = useTranslation('shell');
   const [busy, setBusy] = useState(false);
   const acting = useRef(false);
   const [feedback, setFeedback] = useState<{ text: string; failed: boolean } | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [historyVersion, setHistoryVersion] = useState(0);
   const { company } = useTeamCompany();
+  const groupRoomId = automation.groupRoomId;
+  const group = company?.departments.find((department) => department.id === groupRoomId);
+  const { members } = useTeamMembers(services, active && !!groupRoomId, company?.memberIds);
   const [workspace, setWorkspace] = useState<string | null>(null);
   const executionRoot = automation.projectBinding?.root;
   useEffect(() => {
@@ -66,7 +72,14 @@ export function AutomationDetail({
       current = false;
     };
   }, [services, active, automation.workspaceId, executionRoot]);
-  async function openRun(sessionId: string) {
+  async function openRun(run: AutomationRun) {
+    if (groupRoomId) {
+      if (group && run.groupMessageId) onOpenGroupMessage(groupRoomId, run.groupMessageId);
+      else setFeedback({ failed: true, text: t('chat.team.groupChat.scheduleGroupUnavailable') });
+      return;
+    }
+    const { sessionId } = run;
+    if (!sessionId) return;
     const owner = automation.ownerCharacterId;
     if (!owner) return onOpenSession(sessionId);
     try {
@@ -100,6 +113,16 @@ export function AutomationDetail({
     }
   };
   const lifecycle = automation.lifecycleStatus;
+  const audience = automation.groupAudience;
+  const audienceLabel =
+    audience?.kind === 'everyone'
+      ? t('chat.team.groupChat.everyone')
+      : new Intl.ListFormat(i18n.language).format(
+          (audience?.memberIds ?? []).flatMap((id) => {
+            const member = members.find((person) => person.id === id);
+            return member ? [member.name] : [];
+          }),
+        );
   const canToggle = lifecycle === 'active' || lifecycle === 'paused';
   const nextRun =
     lifecycle === 'active' && automation.nextRunAt != null
@@ -230,7 +253,11 @@ export function AutomationDetail({
           </div>
           {automation.ownerCharacterId ? (
             <div>
-              <dt>{t('chat.team.reminderOwner')}</dt>
+              <dt>
+                {t(
+                  groupRoomId ? 'chat.team.groupChat.scheduleInitiator' : 'chat.team.reminderOwner',
+                )}
+              </dt>
               <dd>
                 {automation.ownerCharacterId === BLANK_CHARACTER_ID
                   ? t('chat.assistantPage.title')
@@ -253,6 +280,20 @@ export function AutomationDetail({
               </div>
             </>
           )}
+          {groupRoomId && (
+            <>
+              <div>
+                <dt>{t('chat.team.groupChat.scheduleGroup')}</dt>
+                <dd>{group?.name ?? t('chat.team.groupChat.scheduleGroupUnavailable')}</dd>
+              </div>
+              {audienceLabel && (
+                <div>
+                  <dt>{t('chat.team.groupChat.scheduleAudience')}</dt>
+                  <dd>{audienceLabel}</dd>
+                </div>
+              )}
+            </>
+          )}
           <div>
             <dt>{t('chat.automations.executions')}</dt>
             <dd>{t('chat.automations.runCount', { count: automation.runCount })}</dd>
@@ -262,11 +303,12 @@ export function AutomationDetail({
           <h2>{t('chat.automations.historyTitle')}</h2>
           <AutomationRuns
             services={services}
-            team={!!automation.ownerCharacterId}
+            scope={groupRoomId ? 'group' : automation.ownerCharacterId ? 'private' : 'work'}
+            groupRoomId={groupRoomId}
             automationId={automation.automationId}
             active={active}
             refreshVersion={historyVersion}
-            onOpenSession={(sessionId) => void openRun(sessionId)}
+            onOpenRun={(run) => void openRun(run)}
           />
         </section>
         <section className="automations-section">

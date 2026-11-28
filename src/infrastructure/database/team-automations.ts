@@ -5,6 +5,7 @@ import type { Automation } from '../../shared/contracts/automations.ts';
 import { isTeamUserRun, teamScheduleInputId } from '../../shared/contracts/team-notice.ts';
 import { enqueueSessionInput, afterInputRemoval } from './session-inputs.ts';
 import { teamDirectory } from './team-notices.ts';
+import { hasGroupSchedules, suspendUnavailableGroupSchedules } from './group-schedule-delivery.ts';
 
 export function availableScheduleOwner(db: DatabaseSync, id: string) {
   if (id === BLANK_CHARACTER_ID && !db.prepare('SELECT 1 FROM team_company_roster').get())
@@ -35,6 +36,13 @@ export function teamAutomationActor(db: DatabaseSync, executionId: string) {
 
 // Called inside the claim transaction. Admission and completion are recorded by migration 0094.
 export function queueTeamSchedule(db: DatabaseSync, plan: Automation, runId: string, now: number) {
+  if (plan.groupRoomId) {
+    db.prepare('UPDATE automation_runs SET team_content=? WHERE run_id=?').run(
+      JSON.stringify({ title: plan.title, prompt: plan.prompt }),
+      runId,
+    );
+    return;
+  }
   const id = plan.ownerCharacterId;
   if (!id) return;
   const sessionId = teamDirectSessionId(id);
@@ -104,9 +112,11 @@ export function scheduleRecipient(
 }
 
 export function suspendUnavailableSchedules(db: DatabaseSync, now: number) {
+  const privateOnly = hasGroupSchedules(db) ? 'AND group_room_id IS NULL' : '';
+  suspendUnavailableGroupSchedules(db, now);
   const owners = db
     .prepare(
-      "SELECT DISTINCT owner_character_id AS id FROM automations WHERE owner_character_id IS NOT NULL AND (lifecycle_status='active' OR dispatch_status='claimed')",
+      `SELECT DISTINCT owner_character_id AS id FROM automations WHERE owner_character_id IS NOT NULL ${privateOnly} AND (lifecycle_status='active' OR dispatch_status='claimed')`,
     )
     .all();
   for (const owner of owners) {
@@ -116,12 +126,12 @@ export function suspendUnavailableSchedules(db: DatabaseSync, now: number) {
     db.prepare(
       `UPDATE automations SET lifecycle_status='paused',updated_at=?,next_run_at=COALESCE(next_run_at,
       (SELECT scheduled_at FROM automation_runs r WHERE r.automation_id=automations.automation_id AND r.dispatch_status='claimed'))
-      WHERE owner_character_id=? AND (lifecycle_status='active' OR (lifecycle_status='paused' AND dispatch_status='claimed'))`,
+      WHERE owner_character_id=? ${privateOnly} AND (lifecycle_status='active' OR (lifecycle_status='paused' AND dispatch_status='claimed'))`,
     ).run(now, id);
     const withdrawn = db
       .prepare(
         `UPDATE session_inputs SET state='deleted',updated_at=?,version=version+1 WHERE state='queued' AND input_id IN
-      (SELECT team_input_id FROM automation_runs JOIN automations USING(automation_id) WHERE owner_character_id=? AND automation_runs.dispatch_status='claimed')`,
+      (SELECT team_input_id FROM automation_runs JOIN automations USING(automation_id) WHERE owner_character_id=? ${privateOnly} AND automation_runs.dispatch_status='claimed')`,
       )
       .run(now, id).changes;
     if (withdrawn) afterInputRemoval(db, teamDirectSessionId(id));

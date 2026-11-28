@@ -518,5 +518,10 @@
     "id": "0111_team_group_reply_modes",
     "file": "0111_team_group_reply_modes.sql",
     "sha256": "101cf439d5516af0222dbdf38a380f89bb4b50daaf4e3da9fdabd624ffd4f555"
+  },
+  {
+    "id": "0112_team_group_schedules",
+    "file": "0112_team_group_schedules.sql",
+    "sha256": "d1410af1951d4afdc38fedb2bbcdb530d6b7e0cfa6b7f76a93dd91f80a8f2356"
   }
 ]

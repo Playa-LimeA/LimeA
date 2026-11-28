@@ -75,8 +75,25 @@ export function createRunController(options: RunControllerOptions) {
     controller: AbortController,
     preferences?: import('../../shared/contracts/model-preferences.ts').ModelPreferences,
   ): Promise<void> => {
-    const { tools, coordination, prepareModelContext, onModelContextPrepared } =
-      input.teamGroupReply ? {} : options;
+    const {
+      tools: regularTools,
+      coordination,
+      prepareModelContext,
+      onModelContextPrepared,
+    } = input.teamGroupReply ? {} : options;
+    // Group replies must never load ordinary tool context, dynamic definitions or plugin lifecycle hooks.
+    const groupTools =
+      input.teamGroupReply &&
+      input.allowGroupSchedule &&
+      options.groupScheduleTool?.name === 'GroupSchedule' &&
+      options.tools?.authorize
+        ? {
+            definitions: [options.groupScheduleTool],
+            store: options.tools.store,
+            authorize: options.tools.authorize,
+          }
+        : undefined;
+    const tools: RunControllerOptions['tools'] = regularTools ?? groupTools;
     let outcome: ExecutionOutcome = failedOutcome('invalid-response');
     const identity = {
       sessionId: record.sessionId,
@@ -312,13 +329,16 @@ export function createRunController(options: RunControllerOptions) {
                 observedTokens - Math.max(0, previousEstimate - estimateContextTokens(messages)),
               );
           }
-          let enabledTools = enabledToolsFor(
-            input.model,
-            input.model.toolsSupported && !teamDirect
-              ? await tools?.imageGenerationDefinition?.(record.runId)
-              : undefined,
-            teamDirect && Boolean(await tools?.teamReadResult?.(record)),
-          );
+          let enabledTools: RunControllerOptions['tools'] =
+            groupTools && input.model.toolsSupported
+              ? groupTools
+              : enabledToolsFor(
+                  input.model,
+                  input.model.toolsSupported && !teamDirect
+                    ? await tools?.imageGenerationDefinition?.(record.runId)
+                    : undefined,
+                  teamDirect && Boolean(await tools?.teamReadResult?.(record)),
+                );
           const interaction =
             (await tools?.interactionPolicy?.(record)) ??
             (initialTool

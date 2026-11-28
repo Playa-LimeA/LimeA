@@ -7,6 +7,7 @@ import type {
   AutomationRunPage,
   AutomationScheduleRule,
   AutomationUpdateInput,
+  GroupScheduleAudience,
 } from '../../shared/contracts/automations.ts';
 import {
   AUTOMATION_NO_MODEL_ERROR,
@@ -26,6 +27,7 @@ import {
   isOneShotAutomation,
 } from '../../shared/automations/automation-schedule.ts';
 import {
+  AUTOMATION_MISFIRE_GRACE_MS,
   computeAutomationNextRunAt,
   computeInitialAutomationNextRunAt,
   isValidCronExpr,
@@ -48,8 +50,6 @@ export interface AutomationModelContext {
 
 /** 到期轮询间隔；手动操作后 wake() 立即补一轮。 */
 const TICK_MS = 30_000;
-/** 错过触发窗口的宽限；超窗记 skipped 不补跑。 */
-const MISFIRE_GRACE_MS = 60_000;
 /** 每个任务保留的台账行数。 */
 const RUNS_RETENTION = 100;
 const PRUNE_INTERVAL_MS = 3_600_000;
@@ -60,6 +60,8 @@ function errorMessage(error: unknown): string {
 
 export function createAutomationService(options: {
   store: AutomationStore;
+  wakeGroup?: (roomId: string) => Promise<void>;
+  onGroupScheduleChanged?: (roomId: string) => void;
   wakeTeam?: (id: string) => Promise<void>;
   startRun: (
     input: StartChatRunInput,
@@ -87,6 +89,11 @@ export function createAutomationService(options: {
   };
 
   const dispatchClaim = async (claim: DueAutomationClaim): Promise<boolean> => {
+    if (claim.automation.groupRoomId) {
+      if (claim.run.dispatchStatus === 'failed_to_dispatch' || !options.wakeGroup) return false;
+      await options.wakeGroup(claim.automation.groupRoomId);
+      return true;
+    }
     if (claim.automation.ownerCharacterId) {
       if (claim.run.dispatchStatus === 'failed_to_dispatch') return false;
       await options.wakeTeam?.(claim.automation.ownerCharacterId);
@@ -157,7 +164,7 @@ export function createAutomationService(options: {
     try {
       const claims = await options.store.claimDueAutomations({
         now: clock(),
-        misfireGraceMs: MISFIRE_GRACE_MS,
+        misfireGraceMs: AUTOMATION_MISFIRE_GRACE_MS,
       });
       for (const claim of claims) {
         try {
@@ -245,16 +252,19 @@ export function createAutomationService(options: {
     return { cronExpr, scheduleRule: input.scheduleRule, recurring, maxRuns };
   };
 
-  const initialNextRunAt = (definition: {
-    cronExpr: string;
-    recurring: boolean;
-    maxRuns: number | undefined;
-    scheduleRule: AutomationScheduleRule | undefined;
-  }): number => {
+  const initialNextRunAt = (
+    definition: {
+      cronExpr: string;
+      recurring: boolean;
+      maxRuns: number | undefined;
+      scheduleRule: AutomationScheduleRule | undefined;
+    },
+    at = clock(),
+  ): number => {
     if (definition.scheduleRule) assertValidAutomationScheduleRule(definition.scheduleRule);
     let nextRunAt: number | null;
     try {
-      nextRunAt = computeInitialAutomationNextRunAt(definition, clock());
+      nextRunAt = computeInitialAutomationNextRunAt(definition, at);
     } catch (error) {
       if (error instanceof StaleOneShotAutomationScheduleError)
         throw new AutomationServiceError('automation-schedule-stale', error.message);
@@ -264,6 +274,66 @@ export function createAutomationService(options: {
       throw new AutomationServiceError('automation-schedule-empty', '调度规则没有未来的触发时间');
     return nextRunAt;
   };
+
+  async function persistPlan(
+    input: AutomationCreateInput,
+    ownerCharacterId?: string,
+    teamExecutionId?: string,
+    projectBinding?: import('../../shared/contracts/workspaces.ts').ProjectBinding,
+    group?: { executionId: string; audience: GroupScheduleAudience; anchorAt: number },
+  ): Promise<Automation> {
+    let parsed: AutomationCreateInput;
+    try {
+      parsed = automationCreateInputSchema.parse(input);
+    } catch (error) {
+      throw new AutomationServiceError('automation-input', errorMessage(error));
+    }
+    const stamp = clock();
+    const schedule = normalizeCreateSchedule(parsed, group?.anchorAt ?? stamp);
+    // Relative definitions share the source message's anchor. Only a new repeating
+    // plan needs its first future slot relative to the actual time of creation.
+    const nextRunAt =
+      group && !isOneShotAutomation(schedule)
+        ? computeAutomationNextRunAt(schedule, stamp)
+        : initialNextRunAt(schedule, group?.anchorAt ?? stamp);
+    let created: Automation;
+    try {
+      created = await options.store.insertAutomation({
+        ...(group
+          ? { groupSchedule: { executionId: group.executionId, audience: group.audience } }
+          : {}),
+        ...(ownerCharacterId ? { ownerCharacterId } : {}),
+        ...(teamExecutionId ? { teamExecutionId } : {}),
+        automationId: `automation-${randomUUID()}`,
+        title: parsed.title,
+        prompt: parsed.prompt,
+        cronExpr: schedule.cronExpr,
+        ...(schedule.scheduleRule ? { scheduleRule: schedule.scheduleRule } : {}),
+        workspaceId: parsed.workspaceId ?? null,
+        ...(projectBinding ? { projectBinding } : {}),
+        permissionMode: parsed.permissionMode ?? 'auto',
+        origin: parsed.origin ?? 'page',
+        recurring: schedule.recurring,
+        ...(schedule.maxRuns != null ? { maxRuns: schedule.maxRuns } : {}),
+        ...(parsed.endAt != null ? { endAt: parsed.endAt } : {}),
+        nextRunAt,
+        now: stamp,
+      });
+    } catch (error) {
+      const detail = (error as { detail?: { code: string; message: string } } | null)?.detail;
+      if (
+        detail &&
+        (detail.code === 'automation-limit' ||
+          detail.code === 'automation-schedule-stale' ||
+          detail.code === 'automation-schedule-empty')
+      )
+        throw new AutomationServiceError(detail.code, detail.message, error);
+      throw error;
+    }
+    wake();
+    if (created.groupRoomId) options.onGroupScheduleChanged?.(created.groupRoomId);
+    return created;
+  }
 
   return {
     /** 启动核对遗留派发，然后进入轮询循环。 */
@@ -292,49 +362,27 @@ export function createAutomationService(options: {
       if (!automation) throw new AutomationServiceError('automation-missing', '任务不存在');
       return automation;
     },
-    async create(
+    create(
       input: AutomationCreateInput,
       ownerCharacterId?: string,
       teamExecutionId?: string,
       projectBinding?: import('../../shared/contracts/workspaces.ts').ProjectBinding,
-    ): Promise<Automation> {
-      let parsed: AutomationCreateInput;
-      try {
-        parsed = automationCreateInputSchema.parse(input);
-      } catch (error) {
-        throw new AutomationServiceError('automation-input', errorMessage(error));
-      }
-      const stamp = clock();
-      const schedule = normalizeCreateSchedule(parsed, stamp);
-      const nextRunAt = initialNextRunAt(schedule);
-      let created: Automation;
-      try {
-        created = await options.store.insertAutomation({
-          ...(ownerCharacterId ? { ownerCharacterId } : {}),
-          ...(teamExecutionId ? { teamExecutionId } : {}),
-          automationId: `automation-${randomUUID()}`,
-          title: parsed.title,
-          prompt: parsed.prompt,
-          cronExpr: schedule.cronExpr,
-          ...(schedule.scheduleRule ? { scheduleRule: schedule.scheduleRule } : {}),
-          workspaceId: parsed.workspaceId ?? null,
-          ...(projectBinding ? { projectBinding } : {}),
-          permissionMode: parsed.permissionMode ?? 'auto',
-          origin: parsed.origin ?? 'page',
-          recurring: schedule.recurring,
-          ...(schedule.maxRuns != null ? { maxRuns: schedule.maxRuns } : {}),
-          ...(parsed.endAt != null ? { endAt: parsed.endAt } : {}),
-          nextRunAt,
-          now: stamp,
-        });
-      } catch (error) {
-        const detail = (error as { detail?: { code: string; message: string } } | null)?.detail;
-        if (detail?.code === 'automation-limit')
-          throw new AutomationServiceError(detail.code, detail.message, error);
-        throw error;
-      }
-      wake();
-      return created;
+    ) {
+      return persistPlan(input, ownerCharacterId, teamExecutionId, projectBinding);
+    },
+    async createGroupSchedule(
+      executionId: string,
+      input: AutomationCreateInput,
+      audience: GroupScheduleAudience,
+    ) {
+      const actor = await options.store.groupScheduleActor(executionId);
+      return persistPlan(
+        { ...input, origin: 'chat', workspaceId: null, permissionMode: 'auto' },
+        actor.characterId,
+        undefined,
+        undefined,
+        { executionId, audience, anchorAt: actor.anchorAt },
+      );
     },
     async update(
       automationId: string,
@@ -467,6 +515,7 @@ export function createAutomationService(options: {
         now: stamp,
       });
       wake();
+      if (updated.groupRoomId) options.onGroupScheduleChanged?.(updated.groupRoomId);
       return updated;
     },
     async runNow(automationId: string): Promise<AutomationRunNowResult> {
@@ -502,12 +551,14 @@ export function createAutomationService(options: {
         now: stamp,
       });
       wake();
+      if (restarted.groupRoomId) options.onGroupScheduleChanged?.(restarted.groupRoomId);
       return restarted;
     },
     async delete(automationId: string, teamExecutionId?: string): Promise<void> {
-      await this.get(automationId);
+      const previous = await this.get(automationId);
       try {
         await options.store.deleteAutomation(automationId, teamExecutionId);
+        if (previous.groupRoomId) options.onGroupScheduleChanged?.(previous.groupRoomId);
       } catch (error) {
         // 并发删除（如派发失败路径刚收尾）以任务不存在收场即可。
         if (error instanceof Error && error.message.includes('任务不存在')) return;

@@ -198,7 +198,14 @@ export function TeamGroupComposer({
       {draft.quote && (
         <div className="team-group-quoted-draft">
           <span className="team-group-quote">
-            <span>{draft.quote.member?.name ?? t('chat.team.groupChat.you')}</span>
+            <span>
+              {draft.quote.member?.name ??
+                t(
+                  draft.quote.scheduled
+                    ? 'chat.team.groupChat.scheduleSource'
+                    : 'chat.team.groupChat.you',
+                )}
+            </span>
             <span>{draft.quote.text}</span>
           </span>
           {draft.quoteDelivery === 'member' && draft.quote.member && !draft.mentions.length && (

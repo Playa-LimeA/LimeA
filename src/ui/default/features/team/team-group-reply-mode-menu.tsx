@@ -41,6 +41,7 @@ export function TeamGroupReplyModeMenu({
 
   function change(selection: string) {
     if (disabled || selection === value) return;
+    setOpen(false);
     if (selection === 'mentions' || selection === 'everyone') onChange({ kind: selection });
     else if (selection === 'auto')
       onChange({ kind: 'auto', ...(leadId ? { fallbackMemberId: leadId } : {}) });

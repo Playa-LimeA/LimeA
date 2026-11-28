@@ -25,6 +25,12 @@ import {
   teamGroupSessionPrefix,
 } from '../../shared/contracts/team-group-session.ts';
 import { fail } from './errors.ts';
+import {
+  admitGroupSchedule,
+  pendingGroupSchedule,
+  settleGroupSchedule,
+  suspendUnavailableGroupSchedules,
+} from './group-schedule-delivery.ts';
 
 type GroupRow = {
   room_id: string;
@@ -100,8 +106,9 @@ type TerminalRun = {
 };
 
 const publicLines = `
-  SELECT room_id,message_id AS id,sequence,text,created_at,NULL AS speaker,NULL AS source_message_id,NULL AS ordinal
-  FROM team_group_messages
+  SELECT m.room_id,m.message_id AS id,m.sequence,m.text,m.created_at,
+    CASE WHEN s.message_id IS NOT NULL THEN 'Scheduled task' END AS speaker,NULL AS source_message_id,NULL AS ordinal
+  FROM team_group_messages m LEFT JOIN team_group_schedule_messages s ON s.message_id=m.message_id
   UNION ALL
   SELECT q.room_id,q.reply_id,q.published_sequence,o.content,q.published_at,q.character_name,q.message_id,q.ordinal
   FROM team_group_replies q JOIN messages o ON o.message_id=q.output_message_id
@@ -239,9 +246,20 @@ export function createTeamGroupRepositories(
         .map((member) => member.character_id),
     );
     const byMessage = new Map<string, TeamGroupReply[]>();
+    const receiptsByReply = new Map<string, NonNullable<TeamGroupReply['scheduleReceipts']>>();
+    for (const receipt of all<{ reply_id: string; automation_id: string; title: string }>(
+      'SELECT reply_id,automation_id,title FROM team_group_schedule_receipts WHERE room_id=? ORDER BY rowid',
+      roomId,
+    )) {
+      const values = receiptsByReply.get(receipt.reply_id) ?? [];
+      values.push({ automationId: receipt.automation_id, title: receipt.title });
+      receiptsByReply.set(receipt.reply_id, values);
+    }
     for (const item of replies) {
       const values = byMessage.get(item.message_id) ?? [];
+      const scheduleReceipts = receiptsByReply.get(item.reply_id);
       values.push({
+        ...(scheduleReceipts ? { scheduleReceipts } : {}),
         id: item.reply_id,
         characterId: item.character_id,
         authorName: item.character_name,
@@ -274,11 +292,16 @@ export function createTeamGroupRepositories(
                   : active.state,
           }
         : null,
-      messages: all<MessageRow>(
-        'SELECT message_id,text,reference_id,created_at FROM team_group_messages WHERE room_id=? ORDER BY sequence',
+      messages: all<MessageRow & { automation_id: string | null }>(
+        `SELECT m.message_id,m.text,m.reference_id,m.created_at,s.automation_id
+         FROM team_group_messages m LEFT JOIN team_group_schedule_messages s USING(message_id)
+         WHERE m.room_id=? ORDER BY m.sequence`,
         roomId,
       ).map((message) => ({
         id: message.message_id,
+        ...(message.automation_id
+          ? { schedule: { automationId: message.automation_id, title: message.text } }
+          : {}),
         text: message.text,
         createdAt: message.created_at,
         replyToId: message.reference_id,
@@ -341,10 +364,9 @@ export function createTeamGroupRepositories(
   }
 
   function settleBatch(roomId: string): boolean {
-    return Boolean(
-      db
-        .prepare(
-          `DELETE FROM team_group_batches WHERE room_id=? AND pending_route IS NULL
+    const settled = db
+      .prepare(
+        `DELETE FROM team_group_batches WHERE room_id=? AND pending_route IS NULL
        AND NOT EXISTS(
          SELECT 1 FROM team_group_replies q
          LEFT JOIN team_group_attempts t ON t.reply_id=q.reply_id AND t.attempt=q.attempt
@@ -352,10 +374,12 @@ export function createTeamGroupRepositories(
          WHERE q.message_id=team_group_batches.message_id
            AND (team_group_batches.reply_id IS NULL OR team_group_batches.reply_id=q.reply_id)
            AND (q.state IN ('waiting','claimed','running','unconfirmed') OR r.status='running')
-       )`,
-        )
-        .run(roomId).changes,
-    );
+       ) RETURNING message_id`,
+      )
+      .get(roomId);
+    if (!settled) return false;
+    settleGroupSchedule(db, roomId, String(settled.message_id), Date.now());
+    return true;
   }
 
   function revokeMember(roomId: string, characterId: string) {
@@ -657,8 +681,41 @@ export function createTeamGroupRepositories(
     if (input.op === 'stop') return 'stopped';
   }
 
+  function startWaitingSchedule(roomId: string): BatchRow | null {
+    const pending = pendingGroupSchedule(db, roomId);
+    if (!pending) return null;
+    const named = members(roomId).filter((member) => member.name !== null);
+    const names = new Map(named.map((member) => [member.character_id, member.name!]));
+    const targets =
+      pending.audience.kind === 'everyone' ? [...names.keys()] : pending.audience.memberIds;
+    if (
+      !names.has(pending.ownerCharacterId) ||
+      !targets.length ||
+      targets.some((id) => !names.has(id))
+    ) {
+      suspendUnavailableGroupSchedules(db, Date.now());
+      return null;
+    }
+    const messageId = randomUUID();
+    const now = Date.now();
+    db.prepare('INSERT INTO team_group_messages VALUES(?,?,?,?,?,NULL,?,?)').run(
+      messageId,
+      roomId,
+      pending.runId,
+      JSON.stringify({ scheduleRunId: pending.runId }),
+      pending.title,
+      allocateSequence(roomId),
+      now,
+    );
+    admitGroupSchedule(db, pending, roomId, messageId, now);
+    writeReplies(roomId, messageId, targets, names);
+    beginBatch(roomId, messageId, null);
+    touch(roomId);
+    return batch(roomId);
+  }
+
   function claim(roomId: string): TeamGroupClaim | null {
-    const active = batch(roomId);
+    const active = batch(roomId) ?? startWaitingSchedule(roomId);
     if (!active || active.state !== 'running') return null;
     const candidate = get<ReplyRow>(
       `SELECT q.* FROM team_group_replies q WHERE q.message_id=? AND (? IS NULL OR q.reply_id=?)
@@ -712,6 +769,10 @@ export function createTeamGroupRepositories(
       .reverse()
       .map(contextLine);
     const reference = source.reference_id && readPublicLine(roomId, source.reference_id);
+    const scheduled = get<{ prompt: string }>(
+      'SELECT prompt FROM team_group_schedule_messages WHERE message_id=?',
+      source.message_id,
+    );
     return {
       roomId,
       replyId: candidate.reply_id,
@@ -721,7 +782,15 @@ export function createTeamGroupRepositories(
       sessionId: candidate.session_id,
       requestKey,
       characterId: candidate.character_id,
-      content: source.text,
+      content: scheduled?.prompt ?? source.text,
+      ...(scheduled
+        ? {}
+        : {
+            scheduleAnchorAt: source.created_at,
+            scheduleMembers: members(roomId).flatMap((member) =>
+              member.name === null ? [] : [{ id: member.character_id, name: member.name }],
+            ),
+          }),
       context,
       ...(reference ? { reference: contextLine(reference) } : {}),
     };
@@ -863,6 +932,7 @@ export function createTeamGroupRepositories(
                 .run(roomId, input.memberId).changes
             ) {
               revokeMember(roomId, input.memberId);
+              suspendUnavailableGroupSchedules(db, Date.now());
               cancelRunIds.push(...liveRevokedRuns(roomId));
             }
             receipt = { kind: 'departments', departments: departments() };
@@ -1051,7 +1121,8 @@ export function createTeamGroupRepositories(
         current.candidate.character_id !== input.characterId ||
         current.admission.request_key !== input.requestKey ||
         get<MessageRow>(
-          'SELECT text FROM team_group_messages WHERE message_id=?',
+          `SELECT coalesce(s.prompt,m.text) AS text FROM team_group_messages m
+           LEFT JOIN team_group_schedule_messages s USING(message_id) WHERE m.message_id=?`,
           current.candidate.message_id,
         )?.text !== input.content
       )

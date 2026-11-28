@@ -30,3 +30,16 @@ test('群引用与当前问题超出上下文时报告超限', () => {
     { name: 'ContextHistoryTooLargeError' },
   );
 });
+
+test('群回复为模型实际开放的工具、名册及提示预留空间，保留触发消息和明确引用', () => {
+  const claim = {
+    content: '刚才谈的事情',
+    reference: { text: '一定保留' },
+    context: [{ text: '过往讨论'.repeat(60) }],
+  };
+  const model = { contextWindow: 1024, contextOutputReserve: 128 };
+  assert.match(JSON.stringify(teamGroupHistory(claim, model)), /过往讨论/);
+  const history = JSON.stringify(teamGroupHistory(claim, { ...model, groupPromptTokens: 700 }));
+  assert.doesNotMatch(history, /过往讨论/);
+  assert.match(history, /一定保留/);
+});

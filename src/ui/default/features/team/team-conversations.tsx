@@ -9,6 +9,7 @@ import { Input } from '../../components/ui/input';
 import { AttachmentList, ComposerAttachmentStrip } from '../chat/composer-attachments';
 import type { ComposerAttachments } from '../chat/use-composer-attachments';
 import { maxDepartmentNameLength } from './team-company-store';
+import { TeamAutomationReceipt } from './team-automation-receipt';
 import {
   Dialog,
   DialogContent,
@@ -430,15 +431,13 @@ export function TeamChat({
               ) : message.letter && renderLetter ? (
                 renderLetter(message.letter)
               ) : message.automationId && onOpenAutomation ? (
-                <div className="team-letter-receipt" key={message.id}>
-                  <button
-                    type="button"
-                    className="team-member-mention"
-                    onClick={() => onOpenAutomation(message.automationId!)}
-                  >
-                    {t('chat.tools.automationCreated', { title: message.text })}
-                  </button>
-                </div>
+                <TeamAutomationReceipt
+                  key={message.id}
+                  automationId={message.automationId}
+                  onOpenAutomation={onOpenAutomation}
+                >
+                  {t('chat.tools.automationCreated', { title: message.text })}
+                </TeamAutomationReceipt>
               ) : (
                 <p
                   className={

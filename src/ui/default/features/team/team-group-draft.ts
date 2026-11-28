@@ -12,6 +12,7 @@ export interface GroupQuote {
   id: string;
   text: string;
   member?: { id: string; name: string };
+  scheduled?: true;
 }
 
 export type TeamGroupReplyDefaults = Pick<TeamGroupRoom, 'replyMode' | 'replyModeRevision'>;

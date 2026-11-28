@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ArrowUpRight, RefreshCw, Trash2 } from 'lucide-react';
 import type { DesktopApi } from '../../../../shared/contracts/app';
-import type { AutomationRunPage } from '../../../../shared/contracts/automations.ts';
+import type { AutomationRun, AutomationRunPage } from '../../../../shared/contracts/automations.ts';
 import { Button } from '../../components/ui/button';
 import { formatDateTime } from './automation-format';
 
@@ -10,17 +10,19 @@ type Cursor = NonNullable<AutomationRunPage['nextCursor']>;
 export function AutomationRuns({
   services,
   automationId,
-  team,
+  scope,
+  groupRoomId,
   active,
   refreshVersion,
-  onOpenSession,
+  onOpenRun,
 }: {
   services: DesktopApi;
   automationId: string;
-  team: boolean;
+  scope: 'work' | 'private' | 'group';
+  groupRoomId?: string | undefined;
   active: boolean;
   refreshVersion: number;
-  onOpenSession(sessionId: string): void;
+  onOpenRun(run: AutomationRun): void;
 }) {
   const { t } = useTranslation('shell');
   const [page, setPage] = useState<AutomationRunPage | null>(null);
@@ -57,12 +59,18 @@ export function AutomationRuns({
     const onFocus = () => void load();
     const timer = window.setInterval(onFocus, 30_000);
     window.addEventListener('focus', onFocus);
+    const off = groupRoomId
+      ? services.onTeamGroupChanged((change) => {
+          if (change.roomId === groupRoomId && (change.plans || change.departments)) void load();
+        })
+      : undefined;
     return () => {
       current = false;
+      off?.();
       window.clearInterval(timer);
       window.removeEventListener('focus', onFocus);
     };
-  }, [services, automationId, active, cursor, refreshVersion, reload, t]);
+  }, [services, automationId, active, cursor, refreshVersion, reload, t, groupRoomId]);
   const deleteRun = async (runId: string) => {
     if (deleting.current) return;
     deleting.current = true;
@@ -119,8 +127,12 @@ export function AutomationRuns({
               >
                 {run.outcome != null
                   ? t(`chat.automations.runs.outcome.${run.outcome}`)
-                  : team && run.dispatchStatus === 'claimed'
-                    ? t('chat.team.reminderQueued')
+                  : scope !== 'work' && run.dispatchStatus === 'claimed'
+                    ? t(
+                        scope === 'group'
+                          ? 'chat.team.groupChat.scheduleQueued'
+                          : 'chat.team.reminderQueued',
+                      )
                     : t(`chat.automations.runs.dispatch.${run.dispatchStatus}`)}
               </span>
             </div>
@@ -128,9 +140,13 @@ export function AutomationRuns({
             {run.error && <p className="automations-run-error">{run.error}</p>}
           </div>
           <div className="automations-run-actions">
-            {run.sessionId && (
-              <Button variant="ghost" size="sm" onClick={() => onOpenSession(run.sessionId!)}>
-                {t('chat.automations.runs.openSession')}
+            {(scope === 'group' ? run.groupMessageId : run.sessionId) && (
+              <Button variant="ghost" size="sm" onClick={() => onOpenRun(run)}>
+                {t(
+                  scope === 'group'
+                    ? 'chat.team.groupChat.openScheduledGroup'
+                    : 'chat.automations.runs.openSession',
+                )}
                 <ArrowUpRight />
               </Button>
             )}

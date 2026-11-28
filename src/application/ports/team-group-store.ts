@@ -16,6 +16,8 @@ export interface TeamGroupRun extends TeamGroupRunRef {
 }
 
 export interface TeamGroupClaim extends TeamGroupRun {
+  scheduleMembers?: { id: string; name: string }[];
+  scheduleAnchorAt?: number;
   requestKey: string;
   characterId: string;
   content: string;

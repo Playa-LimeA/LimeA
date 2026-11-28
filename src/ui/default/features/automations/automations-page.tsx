@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import type { DesktopApi } from '../../../../shared/contracts/app';
 import type { Automation } from '../../../../shared/contracts/automations.ts';
 import { Button } from '../../components/ui/button';
+import { useTeamCompany } from '../team/team-company-store';
 import { useAutomations } from './use-automations';
 import { AutomationList } from './automation-list';
 import { AutomationDetail } from './automation-detail';
@@ -19,15 +20,18 @@ export function AutomationsPage({
   active,
   requested,
   onOpenOwner,
+  onOpenGroupMessage,
   onOpenSession,
 }: {
   services: DesktopApi;
   active: boolean;
   requested: { id: string } | null;
   onOpenOwner: (id: string) => void;
+  onOpenGroupMessage: (roomId: string, messageId: string) => void;
   onOpenSession(sessionId: string): void;
 }) {
   const { t } = useTranslation('shell');
+  const { company } = useTeamCompany();
   const { items, error, refresh, accept, remove } = useAutomations(services, active);
   const [view, setView] = useState<AutomationsView>({ mode: 'list' });
   const editorLeave = useRef<((next: () => void) => void) | null>(null);
@@ -104,6 +108,7 @@ export function AutomationsPage({
           setView({ mode: 'list' });
         }}
         onOpenOwner={onOpenOwner}
+        onOpenGroupMessage={onOpenGroupMessage}
         onOpenSession={onOpenSession}
       />
     );
@@ -112,6 +117,7 @@ export function AutomationsPage({
       items={items}
       error={error}
       now={now}
+      groupNames={new Map(company?.departments.map(({ id, name }) => [id, name]))}
       onRefresh={() => void refresh()}
       onOpen={(automationId) => setView({ mode: 'detail', automationId })}
       onCreate={(draft) => setView({ mode: 'edit', automation: null, draft })}

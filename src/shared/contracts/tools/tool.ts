@@ -155,6 +155,7 @@ import {
 import {
   automationToolInputSchema,
   automationToolResultSchema,
+  groupScheduleToolInputSchema,
   type AutomationToolInput,
   type AutomationToolResult,
   type AutomationToolResultSummary,
@@ -218,6 +219,7 @@ const builtinToolNameSchema = z.enum([
   'job',
   'Todo',
   'Automation',
+  'GroupSchedule',
 ]);
 export const toolNameSchema = z.union([
   builtinToolNameSchema,
@@ -252,7 +254,8 @@ export type BuiltinToolInput =
   | ShellInput
   | JobInput
   | TodoInput
-  | AutomationToolInput;
+  | AutomationToolInput
+  | z.infer<typeof groupScheduleToolInputSchema>;
 export type ToolInput = BuiltinToolInput | Record<string, import('@limea/plugin-api').JsonValue>;
 export type ToolResult =
   | ContextArchiveResult
@@ -350,6 +353,7 @@ export function parseToolInput(name: ToolName, value: unknown): ToolInput {
   if (name === 'Skill') return skillInputSchema.parse(value);
   if (name === 'Todo') return todoInputSchema.parse(value);
   if (name === 'Automation') return automationToolInputSchema.parse(value);
+  if (name === 'GroupSchedule') return groupScheduleToolInputSchema.parse(value);
   return name === 'Read'
     ? readInputSchema.parse(value)
     : name === 'Edit'
@@ -386,7 +390,8 @@ export function parseToolResult(name: ToolName, value: unknown): ToolResult {
   if (name === 'TeamWorkStatus') return teamWorkStatusResultSchema.parse(value);
   if (name === 'TeamWorkAnswer') return teamWorkAnswerResultSchema.parse(value);
   if (name === 'GenerateImage') return generatedImageResult.parse(value);
-  if (name === 'Automation') return automationToolResultSchema.parse(value);
+  if (name === 'Automation' || name === 'GroupSchedule')
+    return automationToolResultSchema.parse(value);
   const result =
     name === 'WebSearch'
       ? webSearchResultSchema.parse(value)

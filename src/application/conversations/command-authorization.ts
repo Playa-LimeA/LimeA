@@ -19,23 +19,14 @@ import type { PermissionMode } from '../../shared/contracts/workspaces.ts';
 import { isWithinGrant } from '../files/workspace-rules.ts';
 import type { ConversationStore } from '../ports/conversation-store.ts';
 import type { ApproveTarget } from './tool-approval.ts';
+import { formatDeviceLocalTime } from '../../shared/device-local-time.ts';
 import { type CommandPolicy, permissionModeFor, requireShellSnapshot } from './tool-policy.ts';
 
 /** 设备时间提示：模型没有时钟，用它对齐“今天/明天”等相对时间表达。 */
 export function deviceTimeNotice(): ModelMessage {
-  const now = new Date();
-  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  // en-CA 日期格式为 YYYY-MM-DD；en-GB 时刻为 24 小时制 HH:mm:ss。
-  const date = now.toLocaleDateString('en-CA', { timeZone });
-  const clock = now.toLocaleTimeString('en-GB', { timeZone, hour12: false });
-  const weekday = new Intl.DateTimeFormat('en-US', { weekday: 'long', timeZone }).format(now);
-  const offsetMinutes = -now.getTimezoneOffset();
-  const sign = offsetMinutes < 0 ? '-' : '+';
-  const absMinutes = Math.abs(offsetMinutes);
-  const offset = `${sign}${String(Math.floor(absMinutes / 60)).padStart(2, '0')}:${String(absMinutes % 60).padStart(2, '0')}`;
   return {
     role: 'user',
-    content: `Runtime notice (not from the user): Current device time is ${date} ${weekday} ${clock}, time zone ${timeZone} (UTC${offset}). Treat this as the reference for relative expressions like "today" or "tomorrow".`,
+    content: `Runtime notice (not from the user): Current device time is ${formatDeviceLocalTime(new Date())}. Treat this as the reference for relative expressions like "today" or "tomorrow".`,
   };
 }
 

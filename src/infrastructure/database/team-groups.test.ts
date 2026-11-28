@@ -4,6 +4,7 @@ import { DatabaseSync } from 'node:sqlite';
 import test, { type TestContext } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import type { TeamGroupClaim } from '../../application/ports/team-group-store.ts';
+import type { SavedGroupScheduleAudience } from '../../shared/contracts/automations.ts';
 import type {
   TeamGroupAudience,
   TeamGroupRequest,
@@ -117,6 +118,129 @@ function publish(store: Store, claim: TeamGroupClaim, content: string) {
   assert.equal(store.beginRun({ ...input, runId: randomUUID() }).runId, run.runId);
   return store.finishRun({ runId: run.runId, revision: 1, status: 'completed', content });
 }
+
+// Start with a persisted plan: these tests exercise scheduler admission and group recovery.
+function dueGroupPlan(
+  { db, store }: Awaited<ReturnType<typeof fixture>>,
+  audience: SavedGroupScheduleAudience,
+) {
+  const now = Date.now();
+  const plan = store.insertAutomation({
+    automationId: randomUUID(),
+    title: '同步进度',
+    prompt: 'internal-schedule-instruction',
+    cronExpr: '0 9 * * *',
+    nextRunAt: now,
+    now,
+    origin: 'chat',
+    recurring: true,
+    workspaceId: null,
+    permissionMode: 'auto',
+  });
+  db.prepare(
+    'UPDATE automations SET owner_character_id=?,group_room_id=?,group_audience=? WHERE automation_id=?',
+  ).run('a', mainRoom, JSON.stringify(audience), plan.automationId);
+  const [receipt] = store.claimDueAutomations({ now, misfireGraceMs: 60000 });
+  assert.ok(receipt);
+  return {
+    id: plan.automationId,
+    history: () => store.listAutomationRuns({ automationId: plan.automationId, limit: 10 }).items,
+  };
+}
+
+test('群计划等原轮结束后入场，重启及单成员补发均沿用同一触发消息', async (t) => {
+  const f = await fixture(t);
+  const { store, open, execute, send } = f;
+  send('先处理眼前的事', { kind: 'members', memberIds: ['b'] });
+  const ordinary = take(store);
+  const plan = dueGroupPlan(f, { kind: 'members', memberIds: ['a', 'b'] });
+  assert.equal(store.claimTeamGroupReply(otherRoom), null);
+  assert.equal(store.claimTeamGroupReply(mainRoom), null);
+  assert.equal(open().messages.length, 1);
+  publish(store, ordinary, '讨论已完成');
+  const first = take(store);
+  assert.equal(first.characterId, 'a');
+  assert.equal(first.content, 'internal-schedule-instruction');
+  assert.equal(first.scheduleMembers, undefined);
+  const timeline = open().messages;
+  assert.deepEqual(timeline[1]?.schedule, { automationId: plan.id, title: '同步进度' });
+  assert.ok(!JSON.stringify(timeline).includes(first.content));
+  assert.equal(plan.history()[0]?.groupMessageId, timeline[1]?.id);
+  assert.equal(plan.history()[0]?.outcome, 'running');
+  publish(store, first, '这里是公开进度');
+  store.recoverTeamGroupReplies();
+  const batch = open().batch!;
+  assert.equal(batch.status, 'paused');
+  assert.equal(store.claimTeamGroupReply(mainRoom), null);
+  execute({ op: 'continue', roomId: mainRoom, batchId: batch.id, generation: batch.generation });
+  const second = take(store);
+  assert.equal(second.characterId, 'b');
+  assert.ok(second.context.some((line) => line.text === '这里是公开进度'));
+  assert.ok(store.failTeamGroupReply({ ...second, errorCode: 'model-unavailable' }));
+  assert.equal(plan.history()[0]?.outcome, 'failed');
+  execute({ op: 'retry', roomId: mainRoom, replyId: second.replyId, attempt: second.attempt });
+  const retry = take(store);
+  assert.equal(retry.replyId, second.replyId);
+  publish(store, retry, '已补充');
+  assert.equal(plan.history().length, 1);
+  assert.equal(open().messages.length, 2);
+  send('继续聊', { kind: 'members', memberIds: ['c'] }, mainRoom, timeline[1]!.id);
+  const next = take(store);
+  assert.deepEqual(next.reference, { speaker: 'Scheduled task', text: '同步进度' });
+  assert.ok(next.scheduleMembers?.some((member) => member.id === 'a'));
+  assert.ok(!JSON.stringify(next.context).includes(first.content));
+  assert.ok(next.context.some((line) => line.text === '已补充'));
+});
+
+test('全员计划在入场时展开，已发布内容在停止及删除计划后可追溯', async (t) => {
+  const f = await fixture(t);
+  const { store, open, execute } = f;
+  const plan = dueGroupPlan(f, { kind: 'everyone' });
+  execute({ op: 'removeMember', roomId: mainRoom, memberId: 'c' });
+  const first = take(store);
+  assert.deepEqual(
+    open().messages[0]?.replies.map((item) => item.characterId),
+    ['a', 'b', 'd'],
+  );
+  publish(store, first, '已公开');
+  const batch = open().batch!;
+  execute({ op: 'stop', roomId: mainRoom, batchId: batch.id, generation: batch.generation });
+  assert.equal(plan.history()[0]?.outcome, 'stopped');
+  store.deleteAutomation(plan.id);
+  assert.equal(open().messages[0]?.schedule?.title, '同步进度');
+  assert.equal(open().messages[0]?.replies[0]?.text, '已公开');
+  assert.equal(store.claimTeamGroupReply(mainRoom), null);
+});
+
+test('同群两个到期计划依次交付各自的快照，暂停首个计划仍能收完已领取的一轮', async (t) => {
+  const f = await fixture(t);
+  const first = dueGroupPlan(f, { kind: 'members', memberIds: ['a'] });
+  const second = dueGroupPlan(f, { kind: 'members', memberIds: ['b'] });
+  f.store.updateAutomation({
+    automationId: first.id,
+    title: '明天的标题',
+    prompt: '明天的内容',
+    lifecycleStatus: 'paused',
+    now: Date.now(),
+  });
+  f.store.recoverAutomations({ now: Date.now() });
+  const firstClaim = take(f.store);
+  assert.equal(firstClaim.characterId, 'a');
+  assert.equal(firstClaim.content, 'internal-schedule-instruction');
+  assert.deepEqual(f.open().messages[0]?.schedule, { automationId: first.id, title: '同步进度' });
+  assert.equal(f.store.claimTeamGroupReply(mainRoom), null);
+  publish(f.store, firstClaim, '第一份');
+  assert.equal(f.store.getAutomation(first.id)?.lifecycleStatus, 'paused');
+  const secondClaim = take(f.store);
+  assert.equal(secondClaim.characterId, 'b');
+  publish(f.store, secondClaim, '第二份');
+  assert.deepEqual(
+    f.open().messages.map((message) => message.schedule?.automationId),
+    [first.id, second.id],
+  );
+  assert.equal(first.history()[0]?.outcome, 'succeeded');
+  assert.equal(second.history()[0]?.outcome, 'succeeded');
+});
 
 test('旧部门只在公司就绪后原子导入，保留空部门、缺卡成员和顺序', async (t) => {
   const { db, store, execute } = await fixture(t, false);

@@ -644,7 +644,10 @@ test(
     const defaultQuestion = '新群直接发消息';
     const automaticQuestion = '自动选择这条消息的回复成员';
     const invalidRouteQuestion = '验证无法识别的自动选择结果';
-    const requests: { messages: { role: string; content: unknown }[]; tools?: unknown[] }[] = [];
+    const requests: {
+      messages: { role: string; content: unknown }[];
+      tools?: { function: { name: string } }[];
+    }[] = [];
     const waiting = Promise.withResolvers<void>();
     const firstChunk = '群内第 1 位回复';
     const secondChunk = '，已核对计划。';
@@ -945,7 +948,10 @@ test(
       for (const [index, payload] of groupRequests.entries()) {
         const transcript = JSON.stringify(payload.messages);
         assert.ok(!transcript.includes(privateQuestion) && !transcript.includes('仅供私聊'));
-        assert.equal(payload.tools?.length ?? 0, 0);
+        assert.deepEqual(
+          payload.tools?.map((tool) => tool.function.name),
+          ['GroupSchedule'],
+        );
         assert.equal(transcript.split(sharedQuestion).length - 1, 1);
         if (index > 0) assert.ok(transcript.includes(`群内第 ${index} 位回复`));
       }
@@ -1069,6 +1075,237 @@ test(
     }
   },
 );
+
+test('群角色安排定时跟进并显示回执、受众头像、启停和群发言历史', { timeout: 150000 }, async (t) => {
+  const profile = await mkdtemp(join(tmpdir(), 'limea-group-schedules-'));
+  const employees = ['流萤', '知更鸟', '灯塔'];
+  const roomName = '群计划测试';
+  const titles = ['单人巡查', '多人接力', '全组同步'];
+  const privateInstruction = '定时私密指令测试标记';
+  const releaseFirst = Promise.withResolvers<void>();
+  const timeRequests: {
+    tools?: { function: { name: string } }[];
+    messages: { role: string; content: unknown }[];
+  }[] = [];
+  let automaticTools: string[] | undefined;
+  let eligible: { id: string; name: string }[] = [];
+  let toolsSawPrivateChat = false;
+  const server = createServer(async (request, response) => {
+    let contents = '';
+    for await (const chunk of request) contents += chunk;
+    const body = JSON.parse(contents) as (typeof timeRequests)[number];
+    const text = JSON.stringify(body.messages.findLast((message) => message.role === 'user'));
+    const index = titles.findIndex((title) => text?.includes(`创建${title}`));
+    const availableTools = body.tools?.map((tool) => tool.function.name) ?? [];
+    response.writeHead(200, { 'content-type': 'text/event-stream' });
+    if (index >= 0 && body.messages.some((message) => message.role === 'tool')) {
+      if (index === 0) await releaseFirst.promise;
+      response.end(protocolStream('chat-completions', { chunks: [`${titles[index]}已安排`] }));
+      return;
+    }
+    if (index >= 0 && availableTools.includes('GroupSchedule')) {
+      const audience =
+        index === 0
+          ? { kind: 'self' }
+          : index === 1
+            ? { kind: 'members', memberIds: [eligible[2]!.id, eligible[0]!.id] }
+            : { kind: 'everyone' };
+      response.end(
+        readProtocolStream(
+          'chat-completions',
+          {
+            title: titles[index],
+            prompt: `${privateInstruction} ${titles[index]}`,
+            relativeDelayMinutes: index === 0 ? 1 : 20,
+            audience,
+          },
+          { name: 'GroupSchedule', callId: `group-plan-${index}` },
+        ),
+      );
+      return;
+    }
+    const messages = JSON.stringify(body.messages);
+    if (messages.includes(`${privateInstruction} ${titles[0]}`)) {
+      automaticTools = availableTools;
+      response.end(protocolStream('chat-completions', { chunks: ['单人巡查到点'] }));
+      return;
+    }
+    if (messages.includes(privateInstruction)) {
+      timeRequests.push(body);
+      response.end(
+        protocolStream('chat-completions', { chunks: [`群提醒 ${timeRequests.length}`] }),
+      );
+      return;
+    }
+    if (text?.includes('普通私聊验证'))
+      toolsSawPrivateChat = availableTools.includes('GroupSchedule');
+    response.end(protocolStream('chat-completions', { chunks: ['正常回复'] }));
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  let app: ElectronApplication | undefined;
+  try {
+    app = await launchWithProfile(profile);
+    const page = await app.firstWindow();
+    const root = page.locator('.workspace-root:visible');
+    const modes = root.locator('.cy-mode-switch');
+    await modes.waitFor();
+    if (
+      (await page.evaluate(() => {
+        localStorage.setItem('limea.language', 'zh-CN');
+        return document.documentElement.lang;
+      })) !== 'zh-CN'
+    )
+      await page.reload();
+    await root.getByRole('button', { name: '用户菜单' }).waitFor();
+    await configureLocalModel(page, server);
+    await page.evaluate(async (names) => {
+      for (const name of names) await window.limea.characterLibrary({ type: 'create', name });
+    }, employees);
+    await modes.getByText('Team', { exact: true }).click();
+    await root.getByRole('textbox', { name: '公司名称' }).fill('群提醒测试公司');
+    await root.getByRole('button', { name: '创建公司' }).click();
+    const invite = page.getByRole('dialog', { name: '邀请成员' });
+    for (const name of employees) await invite.getByRole('checkbox', { name, exact: true }).check();
+    await invite.getByRole('button', { name: '确认邀请' }).click();
+    await root.getByRole('button', { name: '团队添加菜单' }).click();
+    await page.getByRole('menuitem', { name: '创建群聊' }).click();
+    const picker = page.getByRole('dialog', { name: '创建群聊' });
+    for (const name of employees) await picker.getByRole('checkbox', { name, exact: true }).check();
+    await picker.getByRole('textbox', { name: /部门名称/ }).fill(roomName);
+    await picker.getByRole('button', { name: '创建群聊' }).click();
+    const input = root.locator('.team-group-compose textarea');
+    await input.waitFor();
+    const room = await page.evaluate(async (name) => {
+      const groups = await window.limea.teamGroup({ op: 'list' });
+      if (groups.kind !== 'departments') throw new Error('Group directory unavailable');
+      const group = groups.departments.find((item) => item.name === name);
+      if (!group) throw new Error('Group was not created');
+      const cards = await window.limea.characterLibrary({ type: 'list' });
+      return {
+        id: group.id,
+        eligible: group.eligibleMemberIds.map((id) => ({
+          id,
+          name: cards.find((card) => card.characterId === id)!.name,
+        })),
+      };
+    }, roomName);
+    eligible = room.eligible;
+    const log = root.getByRole('log');
+    const groupPanel = root.getByRole('complementary', { name: '部门详情' });
+    const groupHeading = root.getByRole('heading', { name: roomName, level: 1 });
+    const openSettings = async () => {
+      await groupHeading.getByRole('button').click();
+      await groupPanel.getByRole('tab', { name: '群聊设置' }).click();
+    };
+    const closeSettings = () => groupPanel.getByRole('button', { name: '关闭部门详情' }).click();
+    for (const [index, title] of titles.entries()) {
+      await input.fill(`${index === 0 ? '一分钟' : '二十分钟'}后创建${title}`);
+      await root.locator('.team-group-compose .team-send').click();
+      await log.getByRole('button', { name: `查看计划 · ${title}` }).waitFor({ timeout: 15000 });
+      if (index === 0) {
+        assert.equal(await log.getByText(`${title}已安排`, { exact: true }).count(), 0);
+        await openSettings();
+        await groupPanel.getByRole('button', { name: title, exact: true }).waitFor();
+        await closeSettings();
+        releaseFirst.resolve();
+      }
+      await log.getByText(`${title}已安排`, { exact: true }).waitFor();
+      await t.waitFor(
+        async () => {
+          const snapshot = await page.evaluate(
+            (roomId) => window.limea.teamGroup({ op: 'open', roomId }),
+            room.id,
+          );
+          assert.equal(snapshot.kind, 'room');
+          assert.equal(snapshot.room.batch, null);
+        },
+        { timeout: 10000 },
+      );
+    }
+    const plans = await page.evaluate(() => window.limea.listAutomations());
+    const self = plans.find((plan) => plan.title === titles[0]);
+    assert.equal(self?.groupRoomId, room.id);
+    assert.equal(self.ownerCharacterId, eligible[0]?.id);
+
+    await openSettings();
+    await groupPanel.getByRole('heading', { name: '正在跟进' }).waitFor();
+    const rows = groupPanel.locator('.team-follow-up-list li');
+    for (const [index, title] of titles.entries()) {
+      const row = rows.filter({
+        has: page.getByRole('button', { name: title, exact: true }),
+      });
+      await row.waitFor({ timeout: 10000 });
+      assert.equal(await row.locator('.team-avatar .team-portrait').count(), index + 1);
+      if (index === 2) await row.getByText(/所有人参与/).waitFor();
+    }
+    const toggle = groupPanel.getByRole('switch', { name: titles[2]! });
+    await toggle.click();
+    await t.waitFor(async () => assert.equal(await toggle.getAttribute('aria-checked'), 'false'));
+    await toggle.click();
+    await t.waitFor(async () => assert.equal(await toggle.getAttribute('aria-checked'), 'true'));
+    await closeSettings();
+    await log.getByRole('button', { name: `查看计划 · ${titles[2]}` }).click();
+    const detail = root.locator('.automations-detail');
+    await detail.getByRole('heading', { name: titles[2]!, exact: true }).waitFor();
+    await detail.getByText(roomName, { exact: true }).waitFor();
+    await detail.getByRole('button', { name: '立即运行', exact: true }).click();
+    await detail.getByRole('button', { name: '打开群聊', exact: true }).click({ timeout: 18000 });
+    const marker = log.locator('.team-group-schedule-row', { hasText: titles[2] });
+    await marker.getByRole('button', { name: `定时任务 · ${titles[2]}` }).waitFor();
+    await log.getByText(`群提醒 ${employees.length}`, { exact: true }).waitFor();
+    assert.equal(await log.locator('.team-group-user-row').count(), titles.length);
+    assert.equal(await log.getByText(privateInstruction, { exact: false }).count(), 0);
+    assert.equal(timeRequests.length, employees.length);
+    assert.ok(timeRequests.every((request) => !request.tools?.length));
+
+    const initiator = eligible[0]!.name;
+    await root
+      .getByRole('navigation', { name: '团队会话' })
+      .getByRole('button', { name: initiator, exact: true })
+      .click();
+    const privateComposer = root.getByRole('textbox', { name: `给${initiator}发消息` });
+    await privateComposer.fill('普通私聊验证');
+    await privateComposer.press('Enter');
+    await log.getByText('正常回复', { exact: true }).waitFor();
+    assert.equal(toolsSawPrivateChat, false);
+    await root.getByRole('heading', { name: initiator, exact: true }).getByRole('button').click();
+    const badge = root.getByRole('complementary', { name: '工牌' });
+    await badge.getByRole('heading', { name: '建议', exact: true }).waitFor();
+    for (const title of titles)
+      assert.equal(await badge.getByRole('button', { name: title, exact: true }).count(), 0);
+
+    await t.waitFor(() => assert.deepEqual(automaticTools, []), {
+      timeout: 100000,
+      interval: 250,
+    });
+    await t.waitFor(
+      async () => {
+        const history = await page.evaluate(
+          (automationId) => window.limea.listAutomationRuns({ automationId }),
+          self.automationId,
+        );
+        const run = history.items.find((item) => item.trigger === 'schedule');
+        assert.equal(run?.outcome, 'succeeded');
+        assert.ok(run.groupMessageId);
+      },
+      { timeout: 15000 },
+    );
+    assert.ok(await privateComposer.isVisible());
+    await root
+      .getByRole('navigation', { name: '团队会话' })
+      .getByRole('button', { name: new RegExp(`^${roomName}`) })
+      .click();
+    await log.getByRole('button', { name: `定时任务 · ${titles[0]}` }).waitFor();
+    await log.getByText('单人巡查到点', { exact: true }).waitFor();
+  } finally {
+    releaseFirst.resolve();
+    await app?.close();
+    server.closeAllConnections();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    await rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  }
+});
 
 test('部门按公司名册加减成员，清空后仍可重新加入', { timeout: 60000 }, async () => {
   const profile = await mkdtemp(join(tmpdir(), 'limea-department-members-'));

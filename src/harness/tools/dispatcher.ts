@@ -103,7 +103,8 @@ export async function dispatchTool(options: {
                                     ? 'skill'
                                     : options.record.name === 'Todo'
                                       ? 'todo'
-                                      : options.record.name === 'Automation'
+                                      : options.record.name === 'Automation' ||
+                                          options.record.name === 'GroupSchedule'
                                         ? 'automation'
                                         : 'command';
   const queued = await confirmToolWrite(() =>
@@ -175,6 +176,13 @@ export async function dispatchTool(options: {
     );
   } catch (error) {
     if (error instanceof ToolStorageError) throw error;
+    const scheduleTimeCode =
+      options.record.name === 'GroupSchedule' &&
+      error instanceof Error &&
+      'code' in error &&
+      (error.code === 'automation-schedule-stale' || error.code === 'automation-schedule-empty')
+        ? error.code
+        : undefined;
     let code =
       error instanceof McpError ||
       error instanceof ContextArchiveError ||
@@ -186,6 +194,7 @@ export async function dispatchTool(options: {
       error instanceof AskError
         ? error.code
         : prefix + '-io-failed';
+    if (scheduleTimeCode) code = scheduleTimeCode;
     const requiresWriteConfirmation = options.definition.requiresWriteOutcomeConfirmation === true;
     let uncertainWrite =
       ['connection-write-unknown', 'mcp-result-unknown'].includes(code) &&
@@ -235,7 +244,8 @@ export async function dispatchTool(options: {
         ...(error instanceof FileReadError && error.detail
           ? { errorMessage: error.detail.slice(0, 2048) }
           : {}),
-        ...(error instanceof ContextArchiveError ||
+        ...((scheduleTimeCode && error instanceof Error) ||
+        error instanceof ContextArchiveError ||
         error instanceof KnowledgeError ||
         error instanceof CommandError ||
         error instanceof BrowserError ||

@@ -9,17 +9,104 @@ import type { CharacterPromptSections } from '../../shared/contracts/characters.
 import { protocolStream } from '../../../tests/fixtures/model-protocol-stream.ts';
 import { loadSystemPrompts } from '../../infrastructure/filesystem/system-prompts.ts';
 import { ACTIVE_CONVERSATION_MODES } from '../../shared/conversation-modes.ts';
+import { createGroupScheduleTool } from '../../harness/tools/builtin/automation-tool.ts';
+import { formatDeviceLocalTime } from '../../shared/device-local-time.ts';
 
 interface WireMessage {
   role: string;
   content: string | { text?: string }[];
 }
 interface WireRequest {
+  tools?: { function: { name: string } }[];
   instructions?: string;
   system?: { text?: string }[];
   messages?: WireMessage[];
   input?: WireMessage[];
 }
+
+test('群回复仅向用户发起的运行开放建计划，并提供稳定的本群发言人编号', async () => {
+  const members = [
+    { id: 'alpha', name: '小青' },
+    { id: 'beta', name: '小青' },
+  ];
+  const offering = getOfferingsOfProvider('deepseek').find(
+    (entry) => entry.apiModelId === 'deepseek-v4-pro',
+  )!;
+  const tool = createGroupScheduleTool(async () => {
+    throw new Error('unused');
+  });
+  const anchorAt = new Date(2024, 2, 7, 23, 59, 58).getTime();
+  for (const scenario of [
+    'automatic',
+    'eligible',
+    'crowded',
+    'large-input',
+    'unsupported',
+  ] as const) {
+    const userInitiated = scenario !== 'automatic';
+    const expectedTool = scenario === 'eligible';
+    const candidates =
+      scenario === 'crowded'
+        ? Array.from({ length: 5000 }, (_, i) => ({ id: `member-${i}`, name: '同名' }))
+        : members;
+    const requests: WireRequest[] = [];
+    const driver = await createModelDriver(
+      {
+        offeringId: offering.id,
+        apiKey: 'test',
+        protocol: 'chat-completions',
+        contextWindow: 8192,
+        ...(scenario === 'unsupported' ? { userDisabled: ['tools.calling' as const] } : {}),
+      },
+      undefined,
+      {
+        ...(userInitiated
+          ? {
+              groupScheduleContext: {
+                members: candidates,
+                anchorAt,
+                requiredTokens: scenario === 'large-input' ? 6500 : 20,
+              },
+              groupScheduleTool: tool,
+            }
+          : {}),
+        fetch: async (_url, init) => {
+          requests.push(JSON.parse(String(init?.body)));
+          return new Response(protocolStream('chat-completions'), {
+            headers: { 'content-type': 'text/event-stream' },
+          });
+        },
+      },
+      DEFAULT_USER_PROFILE,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      'chat',
+      'team-group',
+    );
+    assert.equal(driver.toolsSupported, expectedTool);
+    for await (const event of driver.stream({
+      messages: [{ role: 'user', content: '提醒大家发进展' }],
+      signal: new AbortController().signal,
+      tools: [tool, { ...tool, name: 'Read' }, { ...tool, name: 'Automation' }],
+    }))
+      assert.notEqual(event.type, 'error');
+    const request = requests[0]!;
+    assert.deepEqual(
+      (request.tools ?? []).map((t) => t.function.name),
+      expectedTool ? ['GroupSchedule'] : [],
+    );
+    const instructions = systemText(request);
+    assert.equal(instructions.includes(JSON.stringify(members)), expectedTool);
+    assert.equal(instructions.includes(formatDeviceLocalTime(new Date(anchorAt))), expectedTool);
+    assert.equal(
+      /已有的定时计划触发|triggered by an existing group schedule/.test(instructions),
+      !userInitiated,
+    );
+    if (scenario === 'crowded') assert.doesNotMatch(instructions, /member-4999/);
+  }
+});
 
 function systemText(body: WireRequest): string {
   if (typeof body['instructions'] === 'string') return body['instructions'];
