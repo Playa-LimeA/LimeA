@@ -181,6 +181,15 @@ export function TeamWorkspace({
   const selectedId = selected === assistantId ? pinnedId : selected;
   const current = conversations.find((item) => item.id === selectedId);
   const groupChat = useTeamGroupChat(services, active ? (current?.department?.id ?? null) : null);
+  const groupPositions =
+    current?.department && company
+      ? Object.fromEntries(
+          Object.entries(company.memberPositions).map(([memberId, position]) => [
+            memberId,
+            position.title,
+          ]),
+        )
+      : {};
   const awaitingAssistant =
     !assistant &&
     !!company?.assistantMemberId &&
@@ -626,12 +635,7 @@ export function TeamWorkspace({
                         department={current.department}
                         chat={groupChat}
                         people={people}
-                        positions={Object.fromEntries(
-                          Object.entries(company.memberPositions).map(([memberId, position]) => [
-                            memberId,
-                            position.title,
-                          ]),
-                        )}
+                        positions={groupPositions}
                         onOpenModels={() => onOpenSettings('models')}
                       />
                     ) : models.failed || !models.picker ? (
@@ -735,6 +739,16 @@ export function TeamWorkspace({
                           companyMembers={people}
                           loadState={loadState}
                           onRetry={reload}
+                          positions={groupPositions}
+                          replyMode={groupChat.room?.replyMode ?? current.department.replyMode}
+                          replyModeDisabled={
+                            !groupChat.room ||
+                            groupChat.pending ||
+                            groupChat.failed ||
+                            groupChat.error === 'send-unconfirmed'
+                          }
+                          replyModeError={groupChat.replyModeError}
+                          onReplyMode={groupChat.setReplyMode}
                         />
                       ) : (
                         <TeamBadgePanel

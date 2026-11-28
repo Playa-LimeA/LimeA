@@ -13,6 +13,25 @@ function phraseHash(value: string) {
   return hash >>> 0;
 }
 
+export function TeamReplyDots() {
+  const reduced = useReducedMotion();
+  return (
+    <span className="team-reply-dots" aria-hidden="true">
+      {[0, 1, 2].map((index) => (
+        <motion.span
+          key={index}
+          animate={{ y: reduced ? 0 : [0, -3, 0, 0] }}
+          transition={
+            reduced
+              ? { duration: 0 }
+              : { duration: 1.05, delay: index * 0.14, times: [0, 0.2, 0.4, 1], repeat: Infinity }
+          }
+        />
+      ))}
+    </span>
+  );
+}
+
 export function TeamReplyIndicator({ runId }: { runId: string }) {
   const { t } = useTranslation('shell');
   const reduced = useReducedMotion();
@@ -33,19 +52,7 @@ export function TeamReplyIndicator({ runId }: { runId: string }) {
   return (
     <div className="team-reply-indicator">
       <span className="sr-only">{t('chat.team.replying')}</span>
-      <span className="team-reply-dots" aria-hidden="true">
-        {[0, 1, 2].map((index) => (
-          <motion.span
-            key={index}
-            animate={{ y: reduced ? 0 : [0, -3, 0, 0] }}
-            transition={
-              reduced
-                ? { duration: 0 }
-                : { duration: 1.05, delay: index * 0.14, times: [0, 0.2, 0.4, 1], repeat: Infinity }
-            }
-          />
-        ))}
-      </span>
+      <TeamReplyDots />
       <motion.span
         key={step}
         aria-hidden="true"

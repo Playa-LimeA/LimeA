@@ -5,6 +5,7 @@ import type { TeamGroupDepartment, TeamGroupReply } from '../../../../shared/con
 import { TeamAvatar, type TeamPerson } from './team-conversations';
 import type { GroupQuote } from './team-group-draft';
 import { TeamGroupComposer } from './team-group-composer';
+import { TeamReplyDots } from './team-reply-indicator';
 import type { useTeamGroupChat } from './use-team-group-chat';
 import './team-group-chat.css';
 
@@ -24,8 +25,6 @@ const actionErrors = {
 } as const;
 
 const replyStates = {
-  queued: 'chat.team.groupChat.queued',
-  running: 'chat.team.replying',
   stopping: 'chat.team.groupChat.stopping',
   unconfirmed: 'chat.team.groupChat.unconfirmed',
   paused: 'chat.team.groupChat.paused',
@@ -41,7 +40,8 @@ function speakerColor(id: string): CSSProperties {
 }
 
 function replyStatus(reply: TeamGroupReply) {
-  if (reply.status === 'completed' || (reply.status === 'running' && reply.text)) return null;
+  if (reply.status === 'completed' || reply.status === 'running' || reply.status === 'queued')
+    return null;
   if (reply.status === 'failed') {
     if (
       reply.errorCode === 'team-group-model-unavailable' ||
@@ -208,6 +208,12 @@ export function TeamGroupChat({
                     </div>
                   </div>
                   {message.replies.map((reply) => {
+                    if (
+                      reply.status === 'queued' ||
+                      (reply.attempt === 0 &&
+                        (reply.status === 'paused' || reply.status === 'cancelled'))
+                    )
+                      return null;
                     const person = people.find((member) => member.id === reply.characterId);
                     const profile = {
                       id: reply.characterId,
@@ -216,6 +222,7 @@ export function TeamGroupChat({
                       cover: null,
                     };
                     const status = replyStatus(reply);
+                    const preparing = reply.status === 'running' && !reply.text?.trim();
                     return (
                       <div className="team-group-reply-row" key={reply.id}>
                         <TeamAvatar people={[profile]} />
@@ -228,7 +235,14 @@ export function TeamGroupChat({
                           </span>
                           <div className="team-group-bubble-actions">
                             <div className="team-bubble">
-                              {reply.text && <div>{reply.text}</div>}
+                              {preparing ? (
+                                <div className="team-group-reply-preparing">
+                                  <span className="sr-only">{t('chat.team.replying')}</span>
+                                  <TeamReplyDots />
+                                </div>
+                              ) : (
+                                reply.text && <div>{reply.text}</div>
+                              )}
                               {status && (
                                 <span className="team-group-reply-state">{t(status)}</span>
                               )}
@@ -340,11 +354,9 @@ export function TeamGroupChat({
         defaults={chat.room ?? department}
         draft={chat.draft}
         disabled={!chat.room || !!batch || chat.pending || chat.failed || verify}
-        replyModeDisabled={!chat.room || chat.pending || chat.failed || verify}
         promptFocus={focus}
         onDraft={chat.setDraft}
         onSend={chat.send}
-        onReplyMode={chat.setReplyMode}
       />
     </>
   );

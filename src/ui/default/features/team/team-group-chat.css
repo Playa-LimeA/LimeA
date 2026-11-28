@@ -63,6 +63,13 @@
   max-width: 100%;
 }
 
+.team-group-reply-preparing {
+  display: flex;
+  align-items: center;
+  min-block-size: 1lh;
+  color: var(--muted-foreground);
+}
+
 .team-group-reply-state {
   display: block;
   color: var(--muted-foreground);
@@ -91,13 +98,19 @@
 
 .team-group-reply-button {
   margin-block-start: 4px;
-  opacity: 0.55;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.team-group-user-row > .team-group-reply-button > svg {
+  transform: scaleX(-1);
 }
 
 .team-group-user-row:hover .team-group-reply-button,
 .team-group-reply-row:hover .team-group-reply-button,
 .team-group-reply-button:focus-visible {
   opacity: 1;
+  pointer-events: auto;
 }
 
 .team-group-quote {
@@ -241,85 +254,6 @@
 
 .team-group-mention-option > span:nth-child(3) {
   margin-inline-start: auto;
-  color: var(--muted-foreground);
-  font-size: var(--ui-text-xs);
-}
-
-.team-group-delivery-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: center;
-  gap: 0 var(--ui-space-2);
-  margin-block-start: 4px;
-}
-
-.team-group-compose .team-group-delivery-row small {
-  margin: 0;
-}
-
-.team-group-mode-trigger {
-  display: inline-flex;
-  min-height: 24px;
-  max-width: min(100%, 18rem);
-  align-items: center;
-  gap: var(--ui-space-1);
-  padding: 0 var(--ui-space-2);
-  border: 0;
-  border-radius: var(--ui-radius-sm);
-  background: transparent;
-  color: var(--muted-foreground);
-  font-size: var(--ui-text-xs);
-  cursor: pointer;
-}
-
-.team-group-mode-trigger:not(:disabled):is(:hover, [data-state='open']) {
-  background: var(--surface-hover);
-  color: var(--foreground);
-}
-
-.team-group-mode-trigger:disabled {
-  cursor: default;
-}
-
-.team-group-mode-trigger span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.team-group-mode-trigger svg {
-  flex: none;
-}
-
-.ui-select-content.team-group-mode-menu {
-  z-index: 80;
-  width: min(232px, calc(100vw - 24px));
-  max-height: min(280px, var(--radix-dropdown-menu-content-available-height, 50vh));
-  padding: var(--ui-space-1);
-  overflow: auto;
-  overscroll-behavior: contain;
-}
-
-.team-group-mode-menu .ui-select-item {
-  gap: var(--ui-space-2);
-  font-size: var(--ui-text-sm);
-}
-
-.team-group-mode-menu .team-avatar {
-  flex: none;
-  width: 20px;
-  height: 20px;
-}
-
-.team-group-mode-separator {
-  height: 1px;
-  margin-block: var(--ui-space-1);
-  background: var(--border);
-}
-
-.team-group-mode-label {
-  padding: var(--ui-space-1) var(--ui-space-2);
   color: var(--muted-foreground);
   font-size: var(--ui-text-xs);
 }

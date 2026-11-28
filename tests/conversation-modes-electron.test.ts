@@ -645,6 +645,12 @@ test(
     const invalidRouteQuestion = '验证无法识别的自动选择结果';
     const requests: { messages: { role: string; content: unknown }[]; tools?: unknown[] }[] = [];
     const waiting = Promise.withResolvers<void>();
+    const firstChunk = '群内第 1 位回复';
+    const secondChunk = '，已核对计划。';
+    const firstText = Promise.withResolvers<void>();
+    const secondText = Promise.withResolvers<void>();
+    const finishFirstReply = Promise.withResolvers<void>();
+    const startSecondReply = Promise.withResolvers<void>();
     const serverEvents = new EventEmitter();
     const server = createServer(async (request, response) => {
       let body = '';
@@ -662,6 +668,23 @@ test(
         return;
       }
       response.writeHead(200, { 'content-type': 'text/event-stream' });
+      if (prompt.includes(sharedQuestion) && requests.length === 2) {
+        const opening = protocolStream('chat-completions', { chunks: [], finish: false });
+        const partial = protocolStream('chat-completions', { chunks: [firstChunk], finish: false });
+        const chunks = [firstChunk, secondChunk];
+        const fullText = protocolStream('chat-completions', { chunks, finish: false });
+        response.write(opening);
+        await firstText.promise;
+        response.write(partial.slice(opening.length));
+        await secondText.promise;
+        response.write(fullText.slice(partial.length));
+        await finishFirstReply.promise;
+        response.end(protocolStream('chat-completions', { chunks }).slice(fullText.length));
+        return;
+      }
+      if (prompt.includes(sharedQuestion) && requests.length === 3) {
+        await startSecondReply.promise;
+      }
       response.end(
         protocolStream('chat-completions', {
           chunks: [
@@ -692,6 +715,13 @@ test(
       const input = () => root().locator('.team-group-compose textarea');
       const send = () => root().locator('.team-group-compose .team-send');
       const log = () => root().getByRole('log');
+      const replyRows = () => log().locator('.team-group-reply-row');
+      const details = () => root().getByRole('complementary', { name: '部门详情' });
+      const settings = () => details().getByRole('tabpanel', { name: '群聊设置' });
+      const expectDelivery = (text: string) =>
+        t.waitFor(async () =>
+          assert.equal(await root().locator('#team-group-delivery').textContent(), text),
+        );
       await root().locator('.cy-mode-switch').waitFor();
       const language = await page.evaluate(() => {
         localStorage.setItem('limea.language', 'zh-CN');
@@ -737,13 +767,24 @@ test(
       }, roomName);
       assert.deepEqual([...roster].sort(), [...employees].sort());
 
-      const openModeMenu = () =>
-        root()
-          .getByRole('button', { name: /^回复模式/ })
+      const openGroupSettings = async () => {
+        await root()
+          .getByRole('heading', { name: roomName, level: 1, exact: true })
+          .getByRole('button')
           .click();
-      const setMode = async (choice: string) => {
-        await openModeMenu();
-        await page.getByRole('menuitemradio', { name: choice, exact: true }).click();
+        await details().getByRole('tab', { name: '群聊设置', exact: true }).click();
+      };
+      const modeButton = (name: string | RegExp) => settings().getByRole('button', { name });
+      const setMode = async (choice: string, label = choice) => {
+        await openGroupSettings();
+        await modeButton(/^回复模式/).press('Enter');
+        await page.getByRole('menuitemradio', { name: choice, exact: true }).press('Enter');
+        const saved = modeButton(`回复模式：${label}`);
+        await saved.waitFor();
+        await t.waitFor(async () =>
+          assert.ok(await saved.evaluate((button) => button === document.activeElement)),
+        );
+        await details().getByRole('button', { name: '关闭部门详情' }).click();
       };
       const sendPlain = async (text: string) => {
         await input().fill(text);
@@ -773,13 +814,48 @@ test(
             : [];
         }, roomId);
 
+      assert.equal(
+        await root()
+          .locator('.team-group-compose')
+          .getByRole('button', { name: /^回复模式/ })
+          .count(),
+        0,
+      );
+      await expectDelivery(`请${roster[0]}回复`);
       await sendPlain(defaultQuestion);
       await waitForReplies(defaultQuestion);
       assert.deepEqual(await lastSpeakers(), [roster[0]]);
       assert.equal(requests.length, 1);
+
+      const userRow = log().locator('.team-group-user-row').last();
+      const memberRow = replyRows().last();
+      const userArrow = userRow.locator('.team-group-reply-button');
+      const memberArrow = memberRow.locator('.team-group-reply-button');
+      const opacity = (arrow: typeof userArrow) =>
+        arrow.evaluate((button) => getComputedStyle(button).opacity);
+      const direction = (arrow: typeof userArrow) =>
+        arrow.locator('svg').evaluate((icon) => getComputedStyle(icon).transform);
+      assert.equal(await direction(userArrow), 'matrix(-1, 0, 0, 1, 0, 0)');
+      assert.equal(await direction(memberArrow), 'none');
+      await input().hover();
+      assert.equal(await opacity(userArrow), '0');
+      assert.equal(await opacity(memberArrow), '0');
+      await userRow.locator('.team-bubble').hover();
+      assert.equal(await opacity(userArrow), '1');
+      assert.equal(await opacity(memberArrow), '0');
+      await memberRow.locator('.team-bubble').hover();
+      assert.equal(await opacity(userArrow), '0');
+      assert.equal(await opacity(memberArrow), '1');
+      await input().hover();
+      await userArrow.focus();
+      await page.keyboard.press('Tab');
+      assert.equal(await memberArrow.evaluate((button) => document.activeElement === button), true);
+      assert.equal(await opacity(memberArrow), '1');
+      await input().click();
+
       requests.length = 0;
       await setMode('仅在被提及时');
-      await root().getByRole('button', { name: '回复模式：仅在被提及时' }).waitFor();
+      await expectDelivery('发到群里');
       await input().fill('这是一条群公告');
       await send().click();
       await log().getByText('这是一条群公告', { exact: true }).waitFor();
@@ -819,7 +895,46 @@ test(
         await send().click();
         return sent;
       };
+      const earlierReplies = await replyRows().count();
       const sharedText = await addressEveryone(sharedQuestion);
+      const firstReply = replyRows().nth(earlierReplies);
+      const firstDots = firstReply.locator('.team-reply-dots');
+      await firstDots.waitFor();
+      assert.equal(await replyRows().count(), earlierReplies + 1);
+      assert.equal(await firstReply.locator('.team-group-speaker').textContent(), roster[0]);
+      assert.equal(await firstReply.locator('.team-avatar').count(), 1);
+      assert.equal(await firstDots.locator(':scope > span').count(), 3);
+
+      const firstBubble = firstReply.locator('.team-bubble');
+      const originalBubble = await firstBubble.elementHandle();
+      firstText.resolve();
+      await firstBubble.getByText(firstChunk, { exact: true }).waitFor();
+      assert.equal(await firstDots.count(), 0);
+      assert.equal(
+        await firstBubble.evaluate((bubble, original) => bubble === original, originalBubble),
+        true,
+      );
+      assert.equal(await replyRows().count(), earlierReplies + 1);
+
+      secondText.resolve();
+      await firstBubble.getByText(firstChunk + secondChunk, { exact: true }).waitFor();
+      assert.equal(
+        await firstBubble.evaluate((bubble, original) => bubble === original, originalBubble),
+        true,
+      );
+      assert.equal(await replyRows().count(), earlierReplies + 1);
+      await originalBubble.dispose();
+
+      finishFirstReply.resolve();
+      const secondReply = replyRows().nth(earlierReplies + 1);
+      const secondDots = secondReply.locator('.team-reply-dots');
+      await secondDots.waitFor();
+      assert.equal(await replyRows().count(), earlierReplies + 2);
+      assert.equal(await secondReply.locator('.team-group-speaker').textContent(), roster[1]);
+      assert.equal(await secondReply.locator('.team-avatar').count(), 1);
+      assert.equal(await secondDots.locator(':scope > span').count(), 3);
+      startSecondReply.resolve();
+
       await log().getByText('群内第 4 位回复', { exact: true }).waitFor();
       await waitForReplies(sharedText);
       assert.deepEqual(await lastSpeakers(), roster);
@@ -856,10 +971,13 @@ test(
         true,
       );
 
+      const beforeStop = await replyRows().count();
       await Promise.all([
         once(serverEvents, 'waiting', { signal: AbortSignal.timeout(12_000) }),
         addressEveryone(stopQuestion),
       ]);
+      await replyRows().nth(beforeStop).locator('.team-reply-dots').waitFor();
+      assert.equal(await replyRows().count(), beforeStop + 1);
       await root().getByRole('button', { name: '停止本轮', exact: true }).click();
       await t.waitFor(async () => {
         const result = await page.evaluate(
@@ -872,11 +990,16 @@ test(
           result.room.messages.at(-1)?.replies.every((reply) => reply.status === 'cancelled'),
         );
       });
+      await root()
+        .getByRole('button', { name: '停止本轮', exact: true })
+        .waitFor({ state: 'hidden' });
+      assert.equal(await replyRows().count(), beforeStop + 1);
+      assert.equal(await replyRows().nth(beforeStop).locator('.team-reply-dots').count(), 0);
       waiting.resolve();
       assert.equal(requests.length, 6, '停止后不启动等待中的其他成员');
 
       await setMode('所有人都回复');
-      await root().getByRole('button', { name: '回复模式：所有人都回复' }).waitFor();
+      await expectDelivery('请所有人回复（共 4 位）');
       await sendPlain('全员模式直接发');
       await waitForReplies('全员模式直接发');
       assert.deepEqual(await lastSpeakers(), roster);
@@ -894,16 +1017,14 @@ test(
       await waitForReplies(explicit);
       assert.deepEqual(await lastSpeakers(), [roster[1]]);
 
-      await setMode(roster[2]!);
-      await root()
-        .getByRole('button', { name: `回复模式：指定成员 · ${roster[2]}` })
-        .waitFor();
+      await setMode(roster[2]!, `指定成员 · ${roster[2]}`);
+      await expectDelivery(`请${roster[2]}回复`);
       await sendPlain('指定成员模式直接发');
       await waitForReplies('指定成员模式直接发');
       assert.deepEqual(await lastSpeakers(), [roster[2]]);
 
       await setMode('自动选择');
-      await root().getByRole('button', { name: '回复模式：自动选择' }).waitFor();
+      await expectDelivery('自动选择回复成员');
       const beforeRouting = requests.length;
       await sendPlain(automaticQuestion);
       await waitForReplies(automaticQuestion);
@@ -930,11 +1051,16 @@ test(
       await log().getByText('这是一条群公告', { exact: true }).waitFor();
       await log().getByText('群内第 4 位回复', { exact: true }).waitFor();
       await log().getByText(stopQuestion, { exact: false }).waitFor();
-      await root().getByRole('button', { name: '回复模式：自动选择' }).waitFor();
+      await openGroupSettings();
+      await modeButton('回复模式：自动选择').waitFor();
       await log().getByText(invalidRouteQuestion, { exact: true }).waitFor();
       assert.equal(requests.length, requestCount);
     } finally {
       waiting.resolve();
+      firstText.resolve();
+      secondText.resolve();
+      finishFirstReply.resolve();
+      startSecondReply.resolve();
       await app?.close();
       server.closeAllConnections();
       await new Promise<void>((resolve) => server.close(() => resolve()));

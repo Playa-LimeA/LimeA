@@ -18,7 +18,9 @@ type SetReplyMode = Extract<TeamGroupRequest, { op: 'setReplyMode' }>;
 
 export function useTeamGroupChat(services: DesktopApi, roomId: string | null) {
   const [drafts, setDrafts] = useState<Record<string, TeamGroupDraft>>({});
-  const [errors, setErrors] = useState<Record<string, string | null>>({});
+  const [errors, setErrors] = useState<
+    Record<string, { code: string; op: TeamGroupRequest['op'] } | null>
+  >({});
   const [pending, setPending] = useState<ReadonlySet<string>>(() => new Set());
   const [view, setView] = useState<{
     roomId: string;
@@ -139,7 +141,7 @@ export function useTeamGroupChat(services: DesktopApi, roomId: string | null) {
           });
       }
       if (result.kind === 'error') {
-        setErrors((previous) => ({ ...previous, [id]: result.code }));
+        setErrors((previous) => ({ ...previous, [id]: { code: result.code, op: input.op } }));
         if (
           result.code === 'team-group-audience-changed' ||
           result.code === 'team-group-invalid-member' ||
@@ -151,7 +153,10 @@ export function useTeamGroupChat(services: DesktopApi, roomId: string | null) {
     } catch {
       setErrors((previous) => ({
         ...previous,
-        [id]: input.op === 'send' ? 'send-unconfirmed' : 'team-group-unavailable',
+        [id]: {
+          code: input.op === 'send' ? 'send-unconfirmed' : 'team-group-unavailable',
+          op: input.op,
+        },
       }));
     } finally {
       requests.current.delete(id);
@@ -181,6 +186,7 @@ export function useTeamGroupChat(services: DesktopApi, roomId: string | null) {
   }
 
   const roomView = view?.roomId === roomId ? view : null;
+  const error = roomId ? errors[roomId] : null;
   return {
     draft,
     setDraft,
@@ -190,7 +196,8 @@ export function useTeamGroupChat(services: DesktopApi, roomId: string | null) {
       if (roomId) read(roomId);
     },
     pending: !!roomId && pending.has(roomId),
-    error: (roomId && errors[roomId]) || null,
+    error: error?.op === 'setReplyMode' ? null : (error?.code ?? null),
+    replyModeError: error?.op === 'setReplyMode' ? error.code : null,
     send,
     verifySend,
     act: (input: RoundAction) => void execute(input),

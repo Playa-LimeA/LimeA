@@ -1,13 +1,10 @@
 import { useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import * as Mention from '@diceui/mention';
-import { ArrowUp, AtSign, Check, ChevronDown, X } from 'lucide-react';
-import { DropdownMenu } from 'radix-ui';
+import { ArrowUp, AtSign, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import {
-  teamGroupDefaultMemberIds,
   teamGroupMentionLimit,
   type TeamGroupAudience,
-  type TeamGroupReplyMode,
 } from '../../../../shared/contracts/team-group';
 import { TeamAvatar, type TeamPerson } from './team-conversations';
 import {
@@ -26,123 +23,6 @@ interface MemberChoice extends TeamPerson {
   position?: string;
 }
 
-interface ReplyModeMenuProps {
-  mode: TeamGroupReplyMode;
-  members: MemberChoice[];
-  eligibleMemberIds: string[];
-  disabled: boolean;
-  onChange: (mode: TeamGroupReplyMode) => void;
-  focusInput: () => void;
-}
-
-function ReplyModeMenu({
-  mode,
-  members,
-  eligibleMemberIds,
-  disabled,
-  onChange,
-  focusInput,
-}: ReplyModeMenuProps) {
-  const { t } = useTranslation('shell');
-  const focusInputOnClose = useRef(false);
-  const labels = {
-    mentions: t('chat.team.groupChat.modeMentions'),
-    everyone: t('chat.team.groupChat.modeEveryone'),
-    auto: t('chat.team.groupChat.modeAuto'),
-  };
-  const leadId =
-    mode.kind === 'member' ? teamGroupDefaultMemberIds(mode, eligibleMemberIds)[0] : undefined;
-  const lead = members.find((member) => member.id === leadId);
-  const value = mode.kind === 'member' ? 'member:' + (mode.memberId ?? leadId ?? '') : mode.kind;
-  const label =
-    mode.kind === 'member'
-      ? lead
-        ? t('chat.team.groupChat.modeMemberName', { name: lead.name })
-        : t('chat.team.groupChat.modeMember')
-      : labels[mode.kind];
-
-  function change(selection: string) {
-    if (selection === value) return;
-    focusInputOnClose.current = true;
-    if (selection === 'mentions' || selection === 'everyone') onChange({ kind: selection });
-    else if (selection === 'auto')
-      onChange({ kind: 'auto', ...(leadId ? { fallbackMemberId: leadId } : {}) });
-    else {
-      const member = members.find((item) => 'member:' + item.id === selection);
-      if (member) onChange({ kind: 'member', memberId: member.id });
-    }
-  }
-
-  return (
-    <DropdownMenu.Root modal={false}>
-      <DropdownMenu.Trigger asChild>
-        <button
-          type="button"
-          className="team-group-mode-trigger"
-          aria-label={t('chat.team.groupChat.replyMode', { mode: label })}
-          disabled={disabled}
-        >
-          <span>{label}</span>
-          <ChevronDown size={12} aria-hidden="true" />
-        </button>
-      </DropdownMenu.Trigger>
-      <DropdownMenu.Portal>
-        <DropdownMenu.Content
-          className="ui-select-content team-group-mode-menu"
-          side="top"
-          align="end"
-          sideOffset={6}
-          collisionPadding={8}
-          onCloseAutoFocus={(event) => {
-            if (!focusInputOnClose.current) return;
-            focusInputOnClose.current = false;
-            event.preventDefault();
-            focusInput();
-          }}
-        >
-          <DropdownMenu.RadioGroup value={value} onValueChange={change}>
-            {Object.entries(labels).map(([value, label]) => (
-              <DropdownMenu.RadioItem className="ui-select-item" key={value} value={value}>
-                <span className="ui-select-item-label">{label}</span>
-                <DropdownMenu.ItemIndicator className="ui-select-item-indicator">
-                  <Check size={14} aria-hidden="true" />
-                </DropdownMenu.ItemIndicator>
-              </DropdownMenu.RadioItem>
-            ))}
-            {members.length > 0 && (
-              <>
-                <DropdownMenu.Separator className="team-group-mode-separator" />
-                <DropdownMenu.Label className="team-group-mode-label">
-                  {t('chat.team.groupChat.modeMember')}
-                </DropdownMenu.Label>
-                {members.map((member) => (
-                  <DropdownMenu.RadioItem
-                    className="ui-select-item"
-                    key={member.id}
-                    value={'member:' + member.id}
-                  >
-                    <TeamAvatar people={[member]} />
-                    <span className="ui-select-item-label">
-                      {member.name}
-                      {member.position &&
-                      members.some((other) => other.id !== member.id && other.name === member.name)
-                        ? ' · ' + member.position
-                        : ''}
-                    </span>
-                    <DropdownMenu.ItemIndicator className="ui-select-item-indicator">
-                      <Check size={14} aria-hidden="true" />
-                    </DropdownMenu.ItemIndicator>
-                  </DropdownMenu.RadioItem>
-                ))}
-              </>
-            )}
-          </DropdownMenu.RadioGroup>
-        </DropdownMenu.Content>
-      </DropdownMenu.Portal>
-    </DropdownMenu.Root>
-  );
-}
-
 interface TeamGroupComposerProps {
   name: string;
   members: MemberChoice[];
@@ -150,11 +30,9 @@ interface TeamGroupComposerProps {
   defaults: TeamGroupReplyDefaults;
   draft: TeamGroupDraft;
   disabled: boolean;
-  replyModeDisabled: boolean;
   promptFocus: number;
   onDraft: (draft: TeamGroupDraft) => void;
   onSend: (audience: TeamGroupAudience) => void;
-  onReplyMode: (mode: TeamGroupReplyMode) => void;
 }
 
 export function TeamGroupComposer({
@@ -164,11 +42,9 @@ export function TeamGroupComposer({
   defaults,
   draft,
   disabled,
-  replyModeDisabled,
   promptFocus,
   onDraft,
   onSend,
-  onReplyMode,
 }: TeamGroupComposerProps) {
   const { t } = useTranslation('shell');
   const input = useRef<HTMLTextAreaElement>(null);
@@ -466,19 +342,9 @@ export function TeamGroupComposer({
           <ArrowUp aria-hidden="true" />
         </button>
       </div>
-      <div className="team-group-delivery-row">
-        <small id="team-group-delivery" role={problem ? 'alert' : undefined}>
-          {problem ?? delivery}
-        </small>
-        <ReplyModeMenu
-          mode={defaults.replyMode}
-          members={members}
-          eligibleMemberIds={eligibleMemberIds}
-          disabled={replyModeDisabled}
-          onChange={onReplyMode}
-          focusInput={() => input.current?.focus({ preventScroll: true })}
-        />
-      </div>
+      <small id="team-group-delivery" role={problem ? 'alert' : undefined}>
+        {problem ?? delivery}
+      </small>
     </form>
   );
 }
