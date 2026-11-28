@@ -140,6 +140,7 @@
 | [MCP 服务](./plugins/mcp.md)                        | 使用与实现 | 远程工具、工作区选择、审批、加密凭据与未知调用核对。               |
 | [插件市场](./plugins/plugin-market.md)              | 使用与实现 | 社区插件浏览、安装更新、启停和发布来源。                           |
 | [工作区插件](./plugins/workspace-plugins.md)        | 开发约定   | 工作区面板、模型工具、私有模型任务和共享画板接口。                 |
+| [陪伴小镇住客入住](./plugins/town-residents.md)     | 设计与实施 | 小镇住客入住、职责边界、运行授权、代次校验、失败路径与验证。       |
 | [插件托管数据库](./plugins/plugin-storage.md)       | 开发约定   | 插件数据归属、数据库迁移、读写和生命周期。                         |
 | [联网搜索与来源插件](./plugins/search-plugins.md)   | 使用与实现 | 搜索配置、来源插件安装、编写和内置来源维护。                       |
 | [GitHub 连接](./plugins/github-connector.md)        | 使用与实现 | 应用安装、设备授权、插件工具及凭据和审批边界。                     |
