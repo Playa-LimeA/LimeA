@@ -116,6 +116,10 @@
 |  107 | `0107_team_read_work_project`          | 撤回独立目录授权，将私聊读取授权关联到角色现有工作区。   |
 |  108 | `0108_team_read_archive_visibility`    | 停止向模型提供可能含有团队私聊文件原文的旧索引与摘要。   |
 |  109 | `0109_team_office_seats`               | 为团队办公室保存普通成员的稳定工位编号。                 |
+|  110 | `0110_team_group_chats`                | 团队部门群聊、成员列表、群消息与回复状态。               |
+|  111 | `0111_team_group_reply_modes`          | 团队群聊回复模式配置。                                   |
+|  112 | `0112_team_group_schedules`            | 团队群聊定时跟进与听众范围。                             |
+|  113 | `0113_team_morning_brief`              | 为定时任务追加角色晨报预设标识与配置列。                 |
 |  110 | `0110_team_group_chats`                | 保存部门、群消息、成员回复及运行尝试。                   |
 |  111 | `0111_team_group_reply_modes`          | 保存每群的回复模式与尚待选择的自动回复批次。             |
 |  112 | `0112_team_group_schedules`            | 保存群聊定时计划的发言范围、创建回执和群消息来源。       |
