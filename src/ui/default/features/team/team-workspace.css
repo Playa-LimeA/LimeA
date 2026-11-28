@@ -438,8 +438,7 @@ button.team-title-pill[aria-expanded='true'] {
   border-top: 1px solid var(--border-subtle);
   padding-top: var(--ui-space-3);
 }
-.team-settings-section h3,
-.team-assistant-settings-panel h2 {
+.team-settings-section h3 {
   margin: 0;
   font-size: var(--ui-text-body);
   font-weight: 600;
@@ -474,42 +473,6 @@ button.team-title-pill[aria-expanded='true'] {
 .team-settings-row .chat-workspace-button:enabled:is(:hover, [data-state='open']) {
   background: color-mix(in oklch, var(--surface) 72%, transparent);
   color: var(--foreground);
-}
-.team-assistant-settings-shell {
-  height: 100%;
-  container-type: inline-size;
-}
-.team-assistant-settings-layout {
-  position: relative;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  height: 100%;
-}
-.team-assistant-settings-layout[data-settings-open='true'] {
-  grid-template-columns: minmax(0, 1fr) clamp(270px, 38%, 420px);
-}
-.team-assistant-settings-panel {
-  min-height: 0;
-  border-inline-start: 1px solid var(--border-subtle);
-}
-.team-assistant-settings-panel .team-badge-panel {
-  padding-top: 18px;
-}
-.team-assistant-settings-panel h2 {
-  margin-bottom: var(--ui-space-5);
-  padding-inline-end: var(--ui-control-sm);
-}
-@container (max-width: 660px) {
-  .team-assistant-settings-layout[data-settings-open='true'] {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .team-assistant-settings-panel {
-    position: absolute;
-    z-index: 5;
-    inset-block: 0;
-    inset-inline-end: 0;
-    width: min(380px, 100%);
-  }
 }
 .team-department-heading {
   display: grid;

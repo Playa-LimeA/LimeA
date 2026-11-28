@@ -12,6 +12,7 @@ import type { IpcMainInvokeEvent } from 'electron';
 import sharp from 'sharp';
 import { DESKTOP_IPC } from '../src/shared/protocol/desktop-ipc.ts';
 import type { DesktopApi } from '../src/shared/contracts/app.ts';
+import { BLANK_CHARACTER_ID } from '../src/shared/contracts/character-library.ts';
 import { teamSkillListResultSchema } from '../src/shared/contracts/team-skills.ts';
 import { protocolStream } from './fixtures/model-protocol-stream.ts';
 import { readProtocolStream } from './fixtures/read-protocol-stream.ts';
@@ -123,8 +124,7 @@ async function openDirectSettings(page: Page) {
   if (!(await toolbar.isVisible())) {
     const trigger = root.locator('.team-header button.team-title-pill:visible');
     if ((await trigger.getAttribute('aria-expanded')) !== 'true') await trigger.click();
-    if (!(await root.locator('.team-assistant-settings-shell:visible').count()))
-      await root.getByRole('tab', { name: '会话设置', exact: true }).click();
+    await root.getByRole('tab', { name: '会话设置', exact: true }).click();
   }
   await toolbar.waitFor();
   return toolbar;
@@ -197,7 +197,7 @@ async function holdNextInvoke(app: ElectronApplication, channel: string) {
 }
 
 test(
-  '团队默认交办项目跨入口保存，等待改选时拦截发送且临时权限只用一次',
+  '团队默认交办项目按角色保存，等待改选时拦截发送且临时权限只用一次',
   { timeout: 60000 },
   async (t) => {
     const profile = await mkdtemp(join(tmpdir(), 'limea-team-work-project-'));
@@ -332,16 +332,13 @@ test(
       await workProject(projects[0]).waitFor();
       await chooseTemporaryPermission();
       await mode('Work');
-      await visible().getByRole('button', { name: '助理', exact: true }).click();
+      await visible().getByRole('navigation', { name: '工作区入口', exact: true }).waitFor();
+      await mode('Team');
       await visible()
         .getByRole('textbox', { name: '给' + assistant + '发消息' })
         .waitFor();
       await (await openDirectSettings(page)).locator(`button[title="${plainModelId}"]`).waitFor();
       await workProject(projects[0]).waitFor();
-      await workPermission().getByText('默认权限 · 请求审批', { exact: true }).waitFor();
-
-      await mode('Team');
-      await openDirectSettings(page);
       await workPermission().getByText('自动审批', { exact: true }).waitFor();
       await openMember();
       await (await openDirectSettings(page)).getByRole('button', { name: /跟随全局/ }).waitFor();
@@ -432,16 +429,17 @@ test(
       });
       await (await openDirectSettings(page)).locator('.chat-composer-model-trigger').waitFor();
 
-      await mode('Work');
-      await visible().getByRole('button', { name: '助理', exact: true }).click();
       await chooseProject(projects[0]);
       await workProject(projects[0]).waitFor();
+      await mode('Work');
       await visible()
         .locator('.sidebar-project-row')
         .filter({ hasText: projects[0] })
         .getByRole('button', { name: '项目操作', exact: true })
         .click();
       await page.getByRole('menuitem', { name: '归档项目', exact: true }).click();
+      await mode('Team');
+      await openDirectSettings(page);
       await workProject().waitFor({ timeout: 5000 });
       await workPermission().waitFor({ state: 'hidden' });
     } finally {
@@ -869,7 +867,7 @@ test('Team 私聊在输入框内暂存附件，可只发附件，重启后可查
   }
 });
 
-test('公司助理从已入职角色中选择，更换后私聊和草稿跟随本人', { timeout: 60000 }, async () => {
+test('公司助理从已入职角色中选择，更换后私聊和草稿跟随本人', { timeout: 60000 }, async (t) => {
   const profile = await mkdtemp(join(tmpdir(), 'limea-team-assistant-'));
   const firstText = Promise.withResolvers<void>();
   const finishFirst = Promise.withResolvers<void>();
@@ -1048,15 +1046,13 @@ test('公司助理从已入职角色中选择，更换后私聊和草稿跟随�
         newFiles: [{ path: 'prompts/team.md', kind: 'fixed' }],
       });
     });
-    // Work 里的助理使用同一个角色私聊。
+    await composer.fill('助理私聊草稿');
     await root.locator('.cy-mode-switch').getByText('Work', { exact: true }).click();
-    await root.getByRole('button', { name: '助理', exact: true }).click();
-    await root.getByRole('log').getByText('角色回信1', { exact: true }).waitFor();
-    await composer.fill('工作侧栏草稿');
+    await root.getByRole('navigation', { name: '工作区入口', exact: true }).waitFor();
     await page.keyboard.press('Control+n');
-    await composer.waitFor({ state: 'hidden' });
-    await root.getByRole('button', { name: '助理', exact: true }).click();
-    assert.equal(await composer.inputValue(), '工作侧栏草稿');
+    await enterTeam();
+    await root.getByRole('log').getByText('角色回信1', { exact: true }).waitFor();
+    assert.equal(await composer.inputValue(), '助理私聊草稿');
     const upgrade = root.getByRole('button', { name: '升级至修订 2' });
     await upgrade.click();
     await upgrade.waitFor({ state: 'hidden' });
@@ -1068,7 +1064,7 @@ test('公司助理从已入职角色中选择，更换后私聊和草稿跟随�
     await toolbar.locator('.chat-composer-model-trigger').click();
     await page.getByRole('menuitem', { name: '添加模型' }).click();
     await root.getByRole('heading', { name: '模型设置', exact: true }).waitFor();
-    await root.getByRole('button', { name: '返回助理' }).click();
+    await back.click();
     assert.equal(await composer.inputValue(), '刚才说了什么？');
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await composer.press('Enter');
@@ -1107,8 +1103,7 @@ test('公司助理从已入职角色中选择，更换后私聊和草稿跟随�
         ['user', '刚才说了什么？'],
       ],
     );
-    await enterTeam();
-    await root.getByRole('log').getByText('角色回信2', { exact: true }).waitFor();
+    await composer.fill('流萤的草稿');
 
     await settings.click();
     await root.getByRole('button', { name: /^公司资料/ }).click();
@@ -1206,10 +1201,11 @@ test('公司助理从已入职角色中选择，更换后私聊和草稿跟随�
     // Work 项目列表暂时不可用时，助理仍按自己的模型目录显示当前选择。
     await failNextRead(app, DESKTOP_IPC.getWorkspaces);
     await reopened.reload();
-    const workAssistant = restarted.getByRole('button', { name: '助理', exact: true });
-    await workAssistant.waitFor();
+    await restarted.getByRole('navigation', { name: '工作区入口', exact: true }).waitFor();
+    const switchRestartedMode = (mode: string) =>
+      restarted.locator('.cy-mode-switch').getByText(mode, { exact: true }).click();
     await failNextRead(app, DESKTOP_IPC.teamDirectList);
-    await workAssistant.click();
+    await switchRestartedMode('Team');
     await (await openDirectSettings(reopened)).locator(`button[title="${plainModelId}"]`).waitFor();
     await restarted.locator('.team-chat-settings .chat-composer-model-trigger').click();
     await reopened.getByRole('menuitem', { name: '跟随全局', exact: true }).click();
@@ -1220,47 +1216,18 @@ test('公司助理从已入职角色中选择，更换后私聊和草稿跟随�
     assert.ok(await assistantEffort.isDisabled());
     await retryHistory.click();
     await restarted.getByRole('log').getByText('角色回信4', { exact: true }).waitFor();
-    await restarted.locator('.cy-mode-switch').getByText('Team', { exact: true }).click();
-    await restarted.getByRole('log').getByText('角色回信4', { exact: true }).waitFor();
-    const directory = await app.evaluateHandle(({ ipcMain }, channel) => {
-      const handlers = (
-        ipcMain as unknown as {
-          _invokeHandlers: Map<string, (event: IpcMainInvokeEvent, ...args: unknown[]) => unknown>;
-        }
-      )._invokeHandlers;
-      const read = handlers.get(channel)!;
-      let release!: () => void;
-      const pending = new Promise<void>((done) => {
-        release = done;
-      });
-      let started!: () => void;
-      const requested = new Promise<void>((done) => {
-        started = done;
-      });
-      ipcMain.removeHandler(channel);
-      ipcMain.handle(channel, async (event, ...args) => {
-        started();
-        await pending;
-        return read(event, ...args);
-      });
-      return {
-        requested,
-        resume() {
-          ipcMain.removeHandler(channel);
-          ipcMain.handle(channel, read);
-          release();
-        },
-      };
-    }, DESKTOP_IPC.teamDirectList);
+    await switchRestartedMode('Work');
+    await restarted.getByRole('navigation', { name: '工作区入口', exact: true }).waitFor();
+    const directory = await holdNextInvoke(app, DESKTOP_IPC.teamDirectList);
     try {
-      await restarted.locator('.cy-mode-switch').getByText('Work', { exact: true }).click();
-      await directory.evaluate((read) => read.requested);
+      await switchRestartedMode('Team');
+      await t.waitFor(async () => assert.ok(await directory.entered()));
       // 目录尚未返回时，即使模型菜单已可见，也不能修改会话的档位。
+      await openDirectSettings(reopened);
       await assistantEffort.waitFor();
       assert.ok(await assistantEffort.isDisabled());
     } finally {
-      await directory.evaluate((read) => read.resume());
-      await directory.dispose();
+      await directory.release();
     }
     await assistantEffort.click();
     await reopened.keyboard.press('Escape');
@@ -1391,7 +1358,7 @@ test(
       await detail.getByRole('heading', { name: '喝水时间', exact: true }).waitFor();
       await detail.getByRole('button', { name: '编辑任务', exact: true }).click();
       await detail.getByRole('textbox', { name: '标题', exact: true }).fill('未保存的标题');
-      await root.getByRole('button', { name: '助理', exact: true }).click();
+      await root.getByRole('button', { name: /^新建会话/ }).click();
       await root.locator('.cy-mode-switch').getByText('Team', { exact: true }).click();
       await receipt.click();
       await detail.getByRole('button', { name: '继续编辑', exact: true }).click();
@@ -1399,7 +1366,7 @@ test(
         await detail.getByRole('textbox', { name: '标题', exact: true }).inputValue(),
         '未保存的标题',
       );
-      await root.getByRole('button', { name: '助理', exact: true }).click();
+      await root.getByRole('button', { name: /^新建会话/ }).click();
       await root.locator('.cy-mode-switch').getByText('Team', { exact: true }).click();
       await receipt.click();
       await detail.getByRole('button', { name: '放弃修改', exact: true }).click();
@@ -1433,6 +1400,105 @@ test(
     }
   },
 );
+
+test('未创建公司时，默认助理的定时任务记录打开 Team 原私聊', { timeout: 60000 }, async (t) => {
+  const profile = await mkdtemp(join(tmpdir(), 'limea-default-assistant-reminder-'));
+  const title = '旧版助理提醒';
+  const confirmation = '我记下了旧版提醒。';
+  const reminder = '这是旧版提醒的回复。';
+  let requests = 0;
+  const server = createServer((request, response) => {
+    request.resume();
+    response.writeHead(200, { 'content-type': 'text/event-stream' });
+    requests++;
+    response.end(
+      requests === 1
+        ? readProtocolStream(
+            'chat-completions',
+            { action: 'create', title, prompt: '发送旧版助理提醒', relativeDelayMinutes: 30 },
+            { name: 'Automation', callId: 'create-default-assistant-reminder' },
+          )
+        : protocolStream('chat-completions', {
+            chunks: [requests === 2 ? confirmation : reminder],
+          }),
+    );
+  });
+  let app: ElectronApplication | undefined;
+  try {
+    server.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    app = await launchWithProfile(profile);
+    const page = await app.firstWindow();
+    const root = page.locator('.workspace-root:visible');
+    const mode = (name: string) =>
+      root.locator('.cy-mode-switch').getByText(name, { exact: true }).click();
+    const openAutomations = root.getByRole('button', { name: '定时任务', exact: true });
+    await openAutomations.waitFor();
+    await mode('Team');
+    await root.getByRole('textbox', { name: '公司名称' }).waitFor();
+    await mode('Work');
+    await configureDirectModels(page, server);
+
+    const { session } = await page.evaluate(
+      (characterId) =>
+        window.limea.startTeamDirectRun({
+          characterId,
+          requestKey: crypto.randomUUID(),
+          content: '三十分钟后提醒我',
+        }),
+      BLANK_CHARACTER_ID,
+    );
+    await t.waitFor(
+      async () => {
+        const direct = await page.evaluate(
+          async () => (await window.limea.listTeamDirectChats())[0],
+        );
+        assert.equal(direct?.lastReply, confirmation);
+      },
+      { timeout: 10000 },
+    );
+    const plan = await page.evaluate(async () => (await window.limea.listAutomations())[0]);
+    assert.ok(plan);
+    assert.equal(plan.ownerCharacterId, BLANK_CHARACTER_ID);
+    assert.equal(
+      await page.evaluate((id) => window.limea.runAutomationNow(id), plan.automationId),
+      'queued',
+    );
+    await t.waitFor(
+      async () => {
+        const run = await page.evaluate(
+          async (id) => (await window.limea.listAutomationRuns({ automationId: id })).items[0],
+          plan.automationId,
+        );
+        assert.equal(run?.outcome, 'succeeded');
+        assert.equal(run?.sessionId, session.sessionId);
+      },
+      { timeout: 10000 },
+    );
+
+    await openAutomations.click();
+    const detail = root.locator('.automations-page');
+    await detail.locator('.automations-task').filter({ hasText: title }).click();
+    await detail.getByRole('heading', { name: title, exact: true }).waitFor();
+    await detail.getByRole('button', { name: '打开会话', exact: true }).click();
+    const team = page.locator('[data-conversation-mode="team"]:visible');
+    const log = team.getByRole('log');
+    await log.getByText(confirmation, { exact: true }).waitFor();
+    await log.getByText(reminder, { exact: true }).waitFor();
+    const pinned = team
+      .getByRole('complementary', { name: '团队会话', exact: true })
+      .getByRole('button', { name: '助理', exact: true });
+    assert.equal(await pinned.getAttribute('aria-pressed'), 'true');
+    await pinned.click();
+    assert.equal(await log.getByText(reminder, { exact: true }).isVisible(), true);
+    assert.equal(await team.getByRole('textbox', { name: '公司名称' }).count(), 0);
+  } finally {
+    await app?.close();
+    server.closeAllConnections();
+    server.close();
+    await rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  }
+});
 
 test('公司成员职位按角色保存本机草稿', { timeout: 90000 }, async () => {
   const profile = await mkdtemp(join(tmpdir(), 'limea-team-positions-'));
@@ -2530,7 +2596,7 @@ test('团队资料库显示角色技能名并可单独解除绑定', { timeout: 
   }
 });
 
-test('团队私聊在问题气泡中作答，工作区助理与团队共享等待和答案', { timeout: 60000 }, async () => {
+test('团队私聊在问题气泡中作答，切换模式后可继续回答', { timeout: 60000 }, async () => {
   const profile = await mkdtemp(join(tmpdir(), 'limea-team-ask-'));
   const requests: { messages: { role: string; content: string }[] }[] = [];
   const pick = {
@@ -2591,10 +2657,10 @@ test('团队私聊在问题气泡中作答，工作区助理与团队共享等�
     assert.equal(await card.getByText('从一道练习题开始').count(), 0);
     assert.equal(await log.locator('.team-reply-indicator').count(), 0);
     await mode('Work');
-    await root.getByRole('button', { name: '助理', exact: true }).click();
+    await root.getByRole('navigation', { name: '工作区入口', exact: true }).waitFor();
+    await mode('Team');
     await card.getByRole('button', { name: '日常事务和提醒', exact: true }).click();
     await log.getByText('收到了2', { exact: true }).waitFor();
-    await mode('Team');
     const settled = log.locator('.team-ask-settled');
     await settled.getByText('日常事务和提醒', { exact: true }).waitFor();
     assert.deepEqual(await settled.locator('.team-ask-letter').allTextContents(), ['D']);
@@ -3279,9 +3345,12 @@ test('模式侧栏、草稿、后台流式回复、共享面板与重启回放',
     assert.equal(await visible().getByText('Craft', { exact: true }).count(), 0);
     assert.equal(await visible().getByRole('button', { name: '小游戏', exact: true }).count(), 0);
     // 先确认入口列表本身已渲染，负向断言才有意义。
-    await visible()
-      .getByRole('navigation', { name: '工作区入口', exact: true })
-      .waitFor({ state: 'visible' });
+    const workNavigation = visible().getByRole('navigation', { name: '工作区入口', exact: true });
+    await workNavigation.waitFor({ state: 'visible' });
+    assert.equal(
+      await workNavigation.getByRole('button', { name: '助理', exact: true }).count(),
+      0,
+    );
     assert.equal(await visible().getByRole('button', { name: 'Mini App', exact: true }).count(), 0);
     // 画布入口已移除；画布能力仍通过插件面板上下文提供，不再有宿主独立页。
     assert.equal(await visible().getByRole('button', { name: '画布', exact: true }).count(), 0);
