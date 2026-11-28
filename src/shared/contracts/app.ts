@@ -89,6 +89,10 @@ export interface DesktopApi
   clearUserAvatar(): Promise<void>;
   getAskSettings(): Promise<AskSettings>;
   saveAskSettings(settings: AskSettings): Promise<AskSettings>;
+  getMorningBriefSettings(): Promise<import('./automations').MorningBriefSettings>;
+  saveMorningBriefSettings(
+    settings: import('./automations').MorningBriefSettings,
+  ): Promise<import('./automations').MorningBriefSettings>;
   getModelPreferences(): Promise<ModelPreferences>;
   saveModelPreferences(settings: ModelPreferences): Promise<ModelPreferences>;
   getAppearanceSettings(): Promise<AppearanceSettings>;

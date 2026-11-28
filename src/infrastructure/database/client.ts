@@ -398,6 +398,7 @@ export function createDatabaseClient(options: {
     listAutomationRuns: (input) => invoke('listAutomationRuns', input),
     deleteAutomationRun: (runId) => invoke('deleteAutomationRun', runId),
     pruneAutomationRuns: (input) => invoke('pruneAutomationRuns', input),
+    getMorningBriefSnapshot: (input) => invoke('getMorningBriefSnapshot', input),
     listSkillPreferences: () => invoke('listSkillPreferences'),
     setSkillEnabled: (input) => invoke('setSkillEnabled', input),
     removeSkillPreference: (skillId) => invoke('removeSkillPreference', skillId),

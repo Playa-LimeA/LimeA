@@ -1,5 +1,6 @@
 import { createBrowserHost } from '../browser/browser-host';
 import { createAskSettingsStore } from '../settings/ask-settings-store';
+import { createMorningBriefSettingsStore } from '../settings/morning-brief-settings-store';
 import { createPluginResources } from '../plugins/plugin-resources';
 import {
   pluginDialogFiltersSchema,
@@ -58,6 +59,9 @@ export function composeHost(disposeEarlyStartup: () => Promise<void>) {
   const askSettings = createAskSettingsStore({
     filePath: join(app.getPath('userData'), 'settings', 'ask.json'),
   });
+  const morningBriefSettings = createMorningBriefSettingsStore({
+    filePath: join(app.getPath('userData'), 'settings', 'morning-brief.json'),
+  });
   const browser = createBrowserHost({
     window: windows.getMainWindow,
     changed: (page) => backend.browserChanged(page),
@@ -69,6 +73,16 @@ export function composeHost(disposeEarlyStartup: () => Promise<void>) {
   const backend = createBackendHost({
     browserHost: browser,
     readAskSettings: askSettings.get,
+    readMorningBriefRuntime: async () => {
+      const [settings, profile] = await Promise.all([
+        morningBriefSettings.get(),
+        userProfile.get(),
+      ]);
+      return {
+        weatherSearchAuthorized: settings.weatherSearchAuthorized,
+        defaultCity: profile.defaultCity,
+      };
+    },
     appearanceSettingsPath,
     onSpeechEvent: (value) => {
       const window = windows.getMainWindow();
@@ -144,6 +158,7 @@ export function composeHost(disposeEarlyStartup: () => Promise<void>) {
     userProfile,
     appearanceSettings,
     askSettings,
+    morningBriefSettings,
     browser,
   );
 
@@ -162,6 +177,7 @@ export function composeHost(disposeEarlyStartup: () => Promise<void>) {
         userProfile.dispose,
         appearanceSettings.dispose,
         askSettings.dispose,
+        morningBriefSettings.dispose,
         disposeIpc,
         // 插件会话注销是同步清理，包一层让它与其余异步清理成员同型。
         async () => resources.dispose(),

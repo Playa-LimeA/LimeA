@@ -9,13 +9,21 @@ import {
   AUTOMATION_CREATE_LIMIT,
   AUTOMATION_NO_MODEL_ERROR,
   AUTOMATION_RETRY_BACKOFF_MS,
+  DEFAULT_MORNING_BRIEF_PRESET_CONFIG,
   automationScheduleRuleSchema,
+  morningBriefPresetConfigSchema,
   type Automation,
+  type AutomationPresetKind,
   type AutomationRun,
   type AutomationRunOutcome,
   type AutomationRunPage,
   type AutomationScheduleRule,
 } from '../../shared/contracts/automations.ts';
+import {
+  getMorningBriefSnapshot,
+  hasMorningBriefPresetColumns,
+  hasUnreadMorningBrief,
+} from './morning-brief.ts';
 import { sessionIdForRequest } from '../../application/conversations/request-session-id.ts';
 import {
   AUTOMATION_MISFIRE_GRACE_MS,
@@ -77,18 +85,35 @@ interface PersistedDispatch {
   error: string | null;
 }
 
-interface AutomationRow extends Omit<Automation, 'scheduleRule' | 'projectBinding'> {
+interface AutomationRow extends Omit<
+  Automation,
+  'scheduleRule' | 'projectBinding' | 'presetKind' | 'presetConfig'
+> {
   groupAudienceJson?: string | null;
+  presetKind?: AutomationPresetKind | null;
+  presetConfigJson?: string | null;
   scheduleRuleJson: string | null;
   projectBindingJson?: string | null;
 }
 
 function decodeScheduleRule(row: AutomationRow): Automation {
-  const { scheduleRuleJson, projectBindingJson, groupAudienceJson, groupRoomId, ...rest } = row;
+  const {
+    scheduleRuleJson,
+    projectBindingJson,
+    groupAudienceJson,
+    groupRoomId,
+    presetKind,
+    presetConfigJson,
+    ...rest
+  } = row;
   return {
     ...rest,
     ...(groupRoomId && groupAudienceJson
       ? { groupRoomId, groupAudience: JSON.parse(groupAudienceJson) }
+      : {}),
+    ...(presetKind ? { presetKind } : {}),
+    ...(presetConfigJson
+      ? { presetConfig: morningBriefPresetConfigSchema.parse(JSON.parse(presetConfigJson)) }
       : {}),
     ...(projectBindingJson
       ? { projectBinding: projectBindingSchema.parse(JSON.parse(projectBindingJson)) }
@@ -145,10 +170,12 @@ export function createAutomationRepositories(
     .all()
     .some((column) => column['name'] === 'project_binding');
   const groupsEnabled = hasGroupSchedules(db);
+  const presetsEnabled = hasMorningBriefPresetColumns(db);
   const columns =
     AUTOMATION_COLUMNS +
     (projectBindings ? ', project_binding AS projectBindingJson' : '') +
-    (groupsEnabled ? ', group_room_id AS groupRoomId, group_audience AS groupAudienceJson' : '');
+    (groupsEnabled ? ', group_room_id AS groupRoomId, group_audience AS groupAudienceJson' : '') +
+    (presetsEnabled ? ', preset_kind AS presetKind, preset_config AS presetConfigJson' : '');
   const runColumns =
     RUN_COLUMNS +
     (groupsEnabled
@@ -329,6 +356,12 @@ export function createAutomationRepositories(
           AUTOMATION_CREATE_LIMIT
         )
           fail('automation-limit', `定时任务数量已达上限（${AUTOMATION_CREATE_LIMIT}）`);
+        if (input.presetKind === 'morning-brief') {
+          if (source || !input.ownerCharacterId)
+            fail('automation-input', '角色晨报必须绑定团队私聊成员且不能用于群聊');
+        } else if (input.presetConfig !== undefined) {
+          fail('automation-input', '仅晨报预设支持预设配置');
+        }
         if (
           !source &&
           input.ownerCharacterId &&
@@ -367,6 +400,14 @@ export function createAutomationRepositories(
           if (String(error).includes('UNIQUE constraint failed'))
             fail('automation-conflict', '任务标识已存在');
           throw error;
+        }
+        if (presetsEnabled && input.presetKind === 'morning-brief') {
+          const config = morningBriefPresetConfigSchema.parse(
+            input.presetConfig ?? DEFAULT_MORNING_BRIEF_PRESET_CONFIG,
+          );
+          db.prepare(
+            'UPDATE automations SET preset_kind=?, preset_config=? WHERE automation_id=?',
+          ).run(input.presetKind, JSON.stringify(config), input.automationId);
         }
         if (source) saveGroupScheduleReceipt(db, input, source);
         if (projectBindings && input.workspaceId) {
@@ -462,6 +503,16 @@ export function createAutomationRepositories(
         if (input.recurring !== undefined) set('recurring', input.recurring ? 1 : 0);
         if (input.maxRuns !== undefined) set('max_runs', input.maxRuns);
         if (input.endAt !== undefined) set('end_at', input.endAt);
+        if (input.presetConfig !== undefined) {
+          if (previous.presetKind !== 'morning-brief')
+            fail('automation-input', '仅晨报预设支持修改预设配置');
+          if (presetsEnabled) {
+            set(
+              'preset_config',
+              JSON.stringify(morningBriefPresetConfigSchema.parse(input.presetConfig)),
+            );
+          }
+        }
         if (input.lifecycleStatus !== undefined) set('lifecycle_status', input.lifecycleStatus);
         // 一次性槽可能在服务读取计划后已被认领；恢复不能把已消耗的槽写回来。
         if (
@@ -637,6 +688,29 @@ export function createAutomationRepositories(
 
           // 错过窗口：记 skipped 台账并推进，不补跑。
           if (scheduledAt < now - misfireGraceMs) {
+            db.prepare(
+              `INSERT INTO automation_runs (run_id, automation_id, trigger_kind, scheduled_at, dispatch_status, attempts, created_at, updated_at)
+               VALUES (?, ?, 'schedule', ?, 'skipped', 0, ?, ?) ON CONFLICT(run_id) DO NOTHING`,
+            ).run(
+              `${automation.automationId}:${scheduledAt}`,
+              automation.automationId,
+              scheduledAt,
+              now,
+              now,
+            );
+            const next = followupNextRunAt(automation, now);
+            db.prepare(
+              `UPDATE automations SET next_run_at=?, lifecycle_status=?, updated_at=? WHERE automation_id=?`,
+            ).run(next, next == null ? 'completed' : 'active', now, automation.automationId);
+            continue;
+          }
+
+          // 晨报未读防堆积：上一条晨报仍未查看且期间无其他对话时，记 skipped 并推进至下次。
+          if (
+            automation.presetKind === 'morning-brief' &&
+            automation.ownerCharacterId &&
+            hasUnreadMorningBrief(db, automation.automationId, automation.ownerCharacterId)
+          ) {
             db.prepare(
               `INSERT INTO automation_runs (run_id, automation_id, trigger_kind, scheduled_at, dispatch_status, attempts, created_at, updated_at)
                VALUES (?, ?, 'schedule', ?, 'skipped', 0, ?, ?) ON CONFLICT(run_id) DO NOTHING`,
@@ -940,6 +1014,9 @@ export function createAutomationRepositories(
         ) AND dispatch_status<>'claimed' AND coalesce(outcome,'')<>'running' AND run_id IS NOT ?`);
         for (const { id } of plans) prune.run(id, input.keepPerAutomation, pendingRetryId(id));
       });
+    },
+    getMorningBriefSnapshot(input) {
+      return getMorningBriefSnapshot(db, input);
     },
   };
 }

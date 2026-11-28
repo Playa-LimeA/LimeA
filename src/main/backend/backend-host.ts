@@ -23,6 +23,10 @@ import { StorageError } from '../../infrastructure/database/errors';
 export function createBackendHost(options: {
   browserHost?: BrowserHostPort;
   readAskSettings?: () => Promise<AskSettings>;
+  readMorningBriefRuntime?: () => Promise<{
+    weatherSearchAuthorized: boolean;
+    defaultCity: string;
+  }>;
   appearanceSettingsPath: string;
   dataDirectory: string;
   onProgress: (value: DatabaseProgress) => void;
@@ -184,6 +188,19 @@ export function createBackendHost(options: {
               /* 后台收到不可用，不能降级成不限时。 */
             }
             if (!closing && !exited) send({ type: 'ask-settings-response', id: message.id, value });
+          })();
+          return;
+        }
+        if (message.type === 'morning-brief-runtime-request') {
+          void (async () => {
+            let value: { weatherSearchAuthorized: boolean; defaultCity: string } | null = null;
+            try {
+              value = (await options.readMorningBriefRuntime?.()) ?? null;
+            } catch {
+              /* 读取失败时后台按未授权降级，绝不绕过授权发起天气搜索。 */
+            }
+            if (!closing && !exited)
+              send({ type: 'morning-brief-runtime-response', id: message.id, value });
           })();
           return;
         }

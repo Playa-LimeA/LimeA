@@ -130,6 +130,8 @@ export function createDesktopClient(i18n: i18n): DesktopApi {
     continuePopQuiz: (input) => bridge.continuePopQuiz(input),
     getAskSettings: () => bridge.getAskSettings(),
     saveAskSettings: (input) => bridge.saveAskSettings(input),
+    getMorningBriefSettings: () => bridge.getMorningBriefSettings(),
+    saveMorningBriefSettings: (input) => bridge.saveMorningBriefSettings(input),
     getModelPreferences: () => bridge.getModelPreferences(),
     saveModelPreferences: (input) => bridge.saveModelPreferences(input),
     listApprovals: (id) => bridge.listApprovals(id),

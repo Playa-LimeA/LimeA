@@ -288,6 +288,17 @@ export function createAutomationService(options: {
     } catch (error) {
       throw new AutomationServiceError('automation-input', errorMessage(error));
     }
+    const effectiveOwnerCharacterId = ownerCharacterId ?? parsed.ownerCharacterId;
+    if (parsed.presetKind === 'morning-brief') {
+      if (group || !effectiveOwnerCharacterId) {
+        throw new AutomationServiceError(
+          'automation-input',
+          '角色晨报必须绑定团队私聊成员且不能用于群聊',
+        );
+      }
+    } else if (parsed.presetConfig !== undefined) {
+      throw new AutomationServiceError('automation-input', '仅晨报预设支持预设配置');
+    }
     const stamp = clock();
     const schedule = normalizeCreateSchedule(parsed, group?.anchorAt ?? stamp);
     // Relative definitions share the source message's anchor. Only a new repeating
@@ -302,16 +313,18 @@ export function createAutomationService(options: {
         ...(group
           ? { groupSchedule: { executionId: group.executionId, audience: group.audience } }
           : {}),
-        ...(ownerCharacterId ? { ownerCharacterId } : {}),
+        ...(effectiveOwnerCharacterId ? { ownerCharacterId: effectiveOwnerCharacterId } : {}),
         ...(teamExecutionId ? { teamExecutionId } : {}),
+        ...(parsed.presetKind ? { presetKind: parsed.presetKind } : {}),
+        ...(parsed.presetConfig ? { presetConfig: parsed.presetConfig } : {}),
         automationId: `automation-${randomUUID()}`,
         title: parsed.title,
         prompt: parsed.prompt,
         cronExpr: schedule.cronExpr,
         ...(schedule.scheduleRule ? { scheduleRule: schedule.scheduleRule } : {}),
-        workspaceId: parsed.workspaceId ?? null,
+        workspaceId: effectiveOwnerCharacterId ? null : (parsed.workspaceId ?? null),
         ...(projectBinding ? { projectBinding } : {}),
-        permissionMode: parsed.permissionMode ?? 'auto',
+        permissionMode: effectiveOwnerCharacterId ? 'auto' : (parsed.permissionMode ?? 'auto'),
         origin: parsed.origin ?? 'page',
         recurring: schedule.recurring,
         ...(schedule.maxRuns != null ? { maxRuns: schedule.maxRuns } : {}),
@@ -509,6 +522,7 @@ export function createAutomationService(options: {
           ? { recurring, maxRuns: maxRuns ?? null }
           : {}),
         ...(parsed.endAt !== undefined ? { endAt: parsed.endAt } : {}),
+        ...(parsed.presetConfig !== undefined ? { presetConfig: parsed.presetConfig } : {}),
         ...(lifecycleStatus ? { lifecycleStatus } : {}),
         ...(nextRunAt !== previous.nextRunAt ? { nextRunAt: nextRunAt ?? null } : {}),
         scheduleChanged: scheduleTouched,

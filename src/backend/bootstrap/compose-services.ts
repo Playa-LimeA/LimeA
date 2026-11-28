@@ -172,6 +172,10 @@ import { createFileMutationStore } from '../../infrastructure/filesystem/file-mu
 import { createFileChangeRewindService } from '../../application/files/file-change-rewind';
 import { createAutomationService } from '../../application/automations/automation-service';
 import {
+  createMorningBriefContextService,
+  type MorningBriefRuntimeState,
+} from '../../application/automations/morning-brief-context';
+import {
   createAutomationTool,
   createGroupScheduleTool,
 } from '../../harness/tools/builtin/automation-tool';
@@ -193,6 +197,7 @@ export function composeServices(options: {
     request: import('../../shared/contracts/connections.ts').ConnectionHostRequest,
   ) => Promise<import('../../shared/contracts/connections.ts').ConnectionHostReply>;
   readAskSettings(signal: AbortSignal): Promise<AskSettings>;
+  readMorningBriefRuntime?: () => Promise<MorningBriefRuntimeState | null>;
   backendEpoch: string;
   onFileEvent: (event: import('../../shared/contracts/files').FileEvent) => void;
   browserHost?: import('../../shared/contracts/browser').BrowserHostPort;
@@ -593,6 +598,11 @@ export function composeServices(options: {
     store: database.store,
     resolveCredential: options.resolveSearchCredential ?? (async () => null),
     http: createSearchHttp,
+  });
+  const morningBriefContext = createMorningBriefContextService({
+    store: database.store,
+    readRuntime: options.readMorningBriefRuntime ?? (async () => null),
+    search,
   });
   const pluginMarket = createPluginMarketService({
     plugins,
@@ -1116,7 +1126,7 @@ export function composeServices(options: {
       modelContext: async (run, definitions) =>
         isTeamDirectSession(run.sessionId)
           ? !isTeamUserRun(run.requestKey)
-            ? []
+            ? await morningBriefContext.modelContext(run)
             : [
                 deviceTimeNotice(),
                 ...(await teamRead.context(run.runId, definitions)),

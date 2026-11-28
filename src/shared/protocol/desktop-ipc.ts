@@ -122,6 +122,8 @@ export const DESKTOP_IPC = {
   continuePopQuiz: 'limea:questions:continue-quiz',
   getAskSettings: 'limea:ask:settings:get',
   saveAskSettings: 'limea:ask:settings:save',
+  getMorningBriefSettings: 'limea:morning-brief:settings:get',
+  saveMorningBriefSettings: 'limea:morning-brief:settings:save',
   getModelPreferences: 'limea:preferences:model:get',
   saveModelPreferences: 'limea:preferences:model:save',
   listApprovals: 'limea:approvals:list',

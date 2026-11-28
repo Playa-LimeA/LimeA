@@ -12,6 +12,7 @@ import { agentRequestSchema } from '../../shared/contracts/subagents';
 import { ASK_ERROR_CODES, answerQuestionInputSchema } from '../../shared/contracts/tools/ask';
 import { continuePopQuizInputSchema } from '../../shared/contracts/tools/pop-quiz';
 import type { createAskSettingsStore } from '../settings/ask-settings-store';
+import type { createMorningBriefSettingsStore } from '../settings/morning-brief-settings-store';
 import { modelPreferencesSchema } from '../../shared/contracts/model-preferences';
 import { app, ipcMain, dialog, net, safeStorage, shell } from 'electron';
 import { registerSpeechIpc } from './speech-ipc';
@@ -125,6 +126,7 @@ export function registerDesktopIpc(
   userProfile: ReturnType<typeof createUserProfileStore>,
   appearanceSettings: ReturnType<typeof createAppearanceSettingsStore>,
   askSettings: ReturnType<typeof createAskSettingsStore>,
+  morningBriefSettings: ReturnType<typeof createMorningBriefSettingsStore>,
   browser: ReturnType<typeof createBrowserHost>,
 ): () => Promise<void> {
   const subscriptions = new Map<string, object>();
@@ -642,6 +644,14 @@ export function registerDesktopIpc(
   ipcMain.handle(DESKTOP_IPC.getAskSettings, (event) => {
     assertMainFrame(event);
     return askSettings.get();
+  });
+  ipcMain.handle(DESKTOP_IPC.getMorningBriefSettings, (event) => {
+    assertMainFrame(event);
+    return morningBriefSettings.get();
+  });
+  ipcMain.handle(DESKTOP_IPC.saveMorningBriefSettings, (event, raw: unknown) => {
+    assertMainFrame(event);
+    return morningBriefSettings.save(raw);
   });
   ipcMain.handle(DESKTOP_IPC.messageImage, (event, raw: unknown) => {
     assertMainFrame(event);
@@ -1502,6 +1512,8 @@ export function registerDesktopIpc(
     ipcMain.removeHandler(DESKTOP_IPC.continuePopQuiz);
     ipcMain.removeHandler(DESKTOP_IPC.getAskSettings);
     ipcMain.removeHandler(DESKTOP_IPC.saveAskSettings);
+    ipcMain.removeHandler(DESKTOP_IPC.getMorningBriefSettings);
+    ipcMain.removeHandler(DESKTOP_IPC.saveMorningBriefSettings);
     ipcMain.removeHandler(DESKTOP_IPC.getModelPreferences);
     ipcMain.removeHandler(DESKTOP_IPC.saveModelPreferences);
     ipcMain.removeHandler(DESKTOP_IPC.listApprovals);

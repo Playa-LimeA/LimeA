@@ -482,6 +482,7 @@ export const STORE_METHODS: StoreMethod[] = [
   'listAutomationRuns',
   'deleteAutomationRun',
   'pruneAutomationRuns',
+  'getMorningBriefSnapshot',
 ];
 export interface DatabaseMethods
   extends

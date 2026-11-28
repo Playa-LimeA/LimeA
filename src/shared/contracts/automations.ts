@@ -81,6 +81,32 @@ export const groupScheduleAudienceSchema = z.discriminatedUnion('kind', [
 export type GroupScheduleAudience = z.infer<typeof groupScheduleAudienceSchema>;
 export type SavedGroupScheduleAudience = Exclude<GroupScheduleAudience, { kind: 'self' }>;
 
+export const automationPresetKindSchema = z.literal('morning-brief');
+export type AutomationPresetKind = z.infer<typeof automationPresetKindSchema>;
+
+export const morningBriefPresetConfigSchema = z
+  .object({
+    includeWeather: z.boolean(),
+  })
+  .strict();
+export type MorningBriefPresetConfig = z.infer<typeof morningBriefPresetConfigSchema>;
+
+export const DEFAULT_MORNING_BRIEF_PRESET_CONFIG: MorningBriefPresetConfig = {
+  includeWeather: true,
+};
+
+/** 全局晨报设置（持久化于主进程设置存储，后台查询天气前必须复核）。 */
+export const morningBriefSettingsSchema = z
+  .object({
+    weatherSearchAuthorized: z.boolean(),
+  })
+  .strict();
+export type MorningBriefSettings = z.infer<typeof morningBriefSettingsSchema>;
+
+export const DEFAULT_MORNING_BRIEF_SETTINGS: MorningBriefSettings = {
+  weatherSearchAuthorized: false,
+};
+
 /** 一条定时任务定义 + 调度状态。 */
 export interface Automation {
   /** A stable member identity for Team schedules. Missing for Work schedules. */
@@ -88,6 +114,8 @@ export interface Automation {
   ownerName?: string | undefined;
   groupRoomId?: string | undefined;
   groupAudience?: SavedGroupScheduleAudience | undefined;
+  presetKind?: AutomationPresetKind | undefined;
+  presetConfig?: MorningBriefPresetConfig | undefined;
   automationId: string;
   title: string;
   /** 5 段 cron，本地时区；展示兼容，调度以 scheduleRule 为权威。 */
@@ -166,6 +194,9 @@ export const automationCreateInputSchema = z
     recurring: z.boolean().optional(),
     maxRuns: z.number().int().min(1).max(AUTOMATION_MAX_RUNS_LIMIT).nullable().optional(),
     endAt: z.number().int().positive().nullable().optional(),
+    ownerCharacterId: teamMemberId.optional(),
+    presetKind: automationPresetKindSchema.optional(),
+    presetConfig: morningBriefPresetConfigSchema.optional(),
   })
   .strict();
 export type AutomationCreateInput = z.infer<typeof automationCreateInputSchema>;
@@ -189,6 +220,7 @@ export const automationUpdateInputSchema = z
     endAt: z.number().int().positive().nullable().optional(),
     workspaceId: z.string().min(1).max(128).nullable().optional(),
     permissionMode: permissionModeSchema.optional(),
+    presetConfig: morningBriefPresetConfigSchema.optional(),
   })
   .strict();
 export type AutomationUpdateInput = z.infer<typeof automationUpdateInputSchema>;

@@ -456,6 +456,11 @@ export type BackendCommand =
       id: number;
       value: import('../contracts/tools/ask').AskSettings | null;
     }
+  | {
+      type: 'morning-brief-runtime-response';
+      id: number;
+      value: { weatherSearchAuthorized: boolean; defaultCity: string } | null;
+    }
   | { type: 'speech-credential-response'; id: number; value: string | null }
   | { type: 'search-credential-response'; id: number; value: string | null }
   | {
@@ -485,6 +490,7 @@ export type BackendEvent =
     }
   | { type: 'browser-cancel'; runId: string }
   | { type: 'ask-settings-request'; id: number }
+  | { type: 'morning-brief-runtime-request'; id: number }
   | {
       type: 'model-connection-request';
       id: number;

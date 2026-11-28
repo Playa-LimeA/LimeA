@@ -1,19 +1,54 @@
 import type {
   Automation,
   AutomationLifecycleStatus,
+  AutomationPresetKind,
   AutomationRun,
   AutomationRunOutcome,
   AutomationRunPage,
   AutomationScheduleRule,
   GroupScheduleAudience,
+  MorningBriefPresetConfig,
 } from '../../shared/contracts/automations.ts';
 import type { PermissionMode, ProjectBinding } from '../../shared/contracts/workspaces.ts';
+
+/** 晨报触发时从 SQLite 读取的最小只读元数据快照（绝不含会话正文、题面、命令或路径）。 */
+export interface MorningBriefSnapshot {
+  automationId: string;
+  ownerCharacterId: string;
+  presetConfig: MorningBriefPresetConfig;
+  todayAutomations: Array<{
+    title: string;
+    nextRunAt: number;
+    category: 'work' | 'self' | 'member' | 'group';
+    label?: string | undefined;
+  }>;
+  pendingQuestions: {
+    total: number;
+    sources: Array<{ kind: 'work' | 'member' | 'self'; label: string }>;
+  };
+  pendingApprovals: {
+    total: number;
+    byKind: Record<string, number>;
+    sources: Array<{ kind: 'work' | 'member' | 'self'; label: string }>;
+  };
+  teamWorkTasks: {
+    waitingUserTotal: number;
+    items: Array<{
+      title: string;
+      status: string;
+      isCurrentOwner: boolean;
+    }>;
+  };
+  queuedColleagueNotesCount: number;
+}
 
 /** 新任务落库入参；schedule/nextRunAt 由服务层归一化后传入。 */
 export interface AutomationInsert {
   groupSchedule?: { executionId: string; audience: GroupScheduleAudience };
   teamExecutionId?: string;
   ownerCharacterId?: string;
+  presetKind?: AutomationPresetKind;
+  presetConfig?: MorningBriefPresetConfig;
   automationId: string;
   title: string;
   prompt: string;
@@ -47,6 +82,7 @@ export interface AutomationUpdate {
   nextRunAt?: number | null;
   /** 修改调度需要事务内复核占用；恢复只调整未来槽位。 */
   scheduleChanged?: boolean;
+  presetConfig?: MorningBriefPresetConfig;
   now: number;
 }
 
@@ -124,4 +160,11 @@ export interface AutomationStore {
 
   /** 每个任务只保留最近 keepPerAutomation 条台账。 */
   pruneAutomationRuns(input: { keepPerAutomation: number }): Promise<void>;
+
+  /** 仅当 team-schedule 属于晨报预设时返回有界、隔离的只读元数据快照，否则返回 null。 */
+  getMorningBriefSnapshot(input: {
+    inputId: string;
+    sessionId: string;
+    now: number;
+  }): Promise<MorningBriefSnapshot | null>;
 }

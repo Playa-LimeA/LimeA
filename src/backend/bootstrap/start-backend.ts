@@ -69,6 +69,11 @@ export function startBackend(modelFetch: typeof fetch): void {
   };
   let askSettingsId = 0;
   const askSettingsRequests = new Map<number, (value: AskSettings | null) => void>();
+  let morningBriefRuntimeId = 0;
+  const morningBriefRuntimeRequests = new Map<
+    number,
+    (value: { weatherSearchAuthorized: boolean; defaultCity: string } | null) => void
+  >();
   let mcpId = 0;
   const mcpRequests = new Map<
     number,
@@ -153,6 +158,20 @@ export function startBackend(modelFetch: typeof fetch): void {
           else reject(new AskError('ask-io-failed'));
         });
         send({ type: 'ask-settings-request', id });
+      });
+    },
+    readMorningBriefRuntime() {
+      return new Promise((resolve) => {
+        const id = ++morningBriefRuntimeId;
+        const timer = setTimeout(() => {
+          morningBriefRuntimeRequests.delete(id);
+          resolve(null);
+        }, 5000);
+        morningBriefRuntimeRequests.set(id, (value) => {
+          clearTimeout(timer);
+          resolve(value);
+        });
+        send({ type: 'morning-brief-runtime-request', id });
       });
     },
     onFileEvent: (value) => send({ type: 'file-event', value }),
@@ -621,6 +640,12 @@ export function startBackend(modelFetch: typeof fetch): void {
       askSettingsRequests.get(data.id)?.(data.value);
       return;
     }
+    if (data.type === 'morning-brief-runtime-response') {
+      const reply = morningBriefRuntimeRequests.get(data.id);
+      morningBriefRuntimeRequests.delete(data.id);
+      reply?.(data.value ?? null);
+      return;
+    }
     if (data.type === 'search-credential-response' || data.type === 'speech-credential-response') {
       const reply = keyRequests.get(data.id);
       keyRequests.delete(data.id);
@@ -673,6 +698,8 @@ export function startBackend(modelFetch: typeof fetch): void {
     browserHost.close();
     for (const resolve of askSettingsRequests.values()) resolve(null);
     askSettingsRequests.clear();
+    for (const resolve of morningBriefRuntimeRequests.values()) resolve(null);
+    morningBriefRuntimeRequests.clear();
     for (const resolve of keyRequests.values()) resolve(null);
     keyRequests.clear();
     for (const resolve of modelConnectionRequests.values()) resolve(null);
