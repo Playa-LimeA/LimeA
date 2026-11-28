@@ -16,7 +16,7 @@ import { Textarea } from '../../components/ui/textarea';
 import { AssistantMarkdown } from './assistant-markdown';
 import { PopQuizReviewCard } from './pop-quiz-review';
 
-import { complete, draftAnswer, empty, type Draft } from './question-draft';
+import { complete, draftAnswer, empty, skipQuestion, type Draft } from './question-draft';
 
 function QuestionCard({
   item,
@@ -83,14 +83,17 @@ function QuestionCard({
       skipped: false,
     });
   };
-  const submit = async () => {
+  const submit = async (values: Map<string, Draft>) => {
     if (pending) return;
-    if (!allComplete) {
-      setIndex(item.questions.findIndex((q) => !complete(drafts.get(q.id) ?? empty(), q.type)));
+    const incomplete = item.questions.findIndex(
+      (q) => !complete(values.get(q.id) ?? empty(), q.type),
+    );
+    if (incomplete !== -1) {
+      setIndex(incomplete);
       return;
     }
     const answers: AskAnswer[] = item.questions.map((q) => {
-      const value = drafts.get(q.id)!;
+      const value = values.get(q.id)!;
       return draftAnswer(q, value, isQuiz);
     });
     setPending(true);
@@ -106,7 +109,7 @@ function QuestionCard({
   };
   const advance = () => {
     if (index === item.questions.length - 1) {
-      void submit();
+      void submit(drafts);
       return;
     }
     if (complete(draft, question.type)) setIndex((value) => value + 1);
@@ -417,8 +420,11 @@ function QuestionCard({
           variant="outline"
           disabled={pending}
           onClick={() => {
-            change({ ...empty(), skipped: true });
-            if (index < item.questions.length - 1) setIndex((value) => value + 1);
+            const result = skipQuestion(item.questions, drafts, index);
+            setFailed(false);
+            setDrafts(result.drafts);
+            if (result.outcome.kind === 'submit') void submit(result.drafts);
+            else setIndex(result.outcome.index);
           }}
         >
           {t('ask.skip')}
