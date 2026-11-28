@@ -10,6 +10,7 @@ import {
 import { app, dialog, safeStorage } from 'electron';
 import log from 'electron-log/main';
 import { createWindowManager } from '../windows/window-manager';
+import { registerTeamDesktopReminderIpc } from '../ipc/team-desktop-reminder-ipc';
 import { registerDesktopIpc } from '../ipc/desktop-ipc';
 import { registerLifecycle } from '../lifecycle/app-lifecycle';
 import { createAppTray } from '../lifecycle/app-tray';
@@ -36,10 +37,12 @@ export function composeHost(disposeEarlyStartup: () => Promise<void>) {
     stateFilePath: join(app.getPath('userData'), 'settings', 'window-state.json'),
     onStateError: (error) => log.warn('窗口偏好读写失败', error),
     iconPath,
+    onWindowCreated: (window) => reminders.attach(window),
     prepareSession: (session) => resources.register(session),
     readBackgroundColor: async () =>
       resolveThemeColors(await appearanceSettings.get()).shellCanvasColor,
   });
+  const reminders = registerTeamDesktopReminderIpc(windows);
   let disposal: Promise<void> | undefined;
   let failure: Promise<void> | undefined;
   let disposeTray: (() => void) | undefined;
@@ -74,6 +77,7 @@ export function composeHost(disposeEarlyStartup: () => Promise<void>) {
     },
     dataDirectory: join(app.getPath('userData'), 'storage'),
     onProgress: (value) => startup.setDatabase(value),
+    onTeamDesktopReminder: reminders.receive,
     onChatEvent: (event: ChatEvent) => {
       const window = windows.getMainWindow();
       if (window && !window.isDestroyed() && !window.webContents.isDestroyed())
@@ -149,6 +153,7 @@ export function composeHost(disposeEarlyStartup: () => Promise<void>) {
       const errors: unknown[] = [];
       // 后续后台、存储和插件清理放在 IPC 撤销之前；每步等待完成，窗口最后销毁。
       for (const cleanup of [
+        async () => reminders.dispose(),
         disposeEarlyStartup,
         async () => disposeTray?.(),
         backend.dispose,

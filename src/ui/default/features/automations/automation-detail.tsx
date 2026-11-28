@@ -1,5 +1,6 @@
 import { BLANK_CHARACTER_ID } from '../../../../shared/contracts/character-library';
 import { useTeamCompany } from '../team/team-company-store';
+import { canOpenReminderOwner } from '../team/team-desktop-reminder-state';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ArrowLeft, CalendarClock, Pause, Pencil, Play, RotateCcw, Trash2 } from 'lucide-react';
@@ -73,14 +74,7 @@ export function AutomationDetail({
         services.listTeamDirectChats(),
         services.characterLibrary({ type: 'list' }),
       ]);
-      const joined = cards.filter((card) => company?.memberIds.includes(card.characterId));
-      if (
-        !chats.some((chat) => chat.characterId === owner && chat.sessionId === sessionId) ||
-        (owner === BLANK_CHARACTER_ID
-          ? company === undefined ||
-            joined.some((card) => card.characterId === company?.assistantMemberId)
-          : !joined.some((card) => card.characterId === owner))
-      )
+      if (company === undefined || !canOpenReminderOwner(owner, sessionId, company, chats, cards))
         throw new Error('owner unavailable');
       onOpenOwner(owner);
     } catch {

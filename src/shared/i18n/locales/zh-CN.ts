@@ -5,6 +5,16 @@ import { momentsZh } from './moments';
 import { disclaimerZhCN } from './disclaimer-zh-CN';
 
 export const zhCN = {
+  teamDesktopReminder: {
+    nativeBody: '你有一条定时提醒',
+    label: '定时提醒',
+    multiple: '收到 {{count}} 条定时提醒',
+    member: '团队成员',
+    open: '查看',
+    close: '关闭提醒',
+    unavailable: '该提醒的会话已不可用',
+    loadFailed: '暂时无法打开提醒会话',
+  },
   imageGeneration: {
     title: '图像生成',
     enable: '启用生图工具',

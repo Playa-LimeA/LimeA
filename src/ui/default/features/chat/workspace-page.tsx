@@ -47,6 +47,7 @@ import { WorkspaceTitlebar } from './workspace-titlebar';
 import { TeamReasoningProvider } from '../team/team-reasoning';
 import { TeamWorkProjectProvider, useTeamWorkProject } from '../team/team-work-project';
 import { WorkAssistantChat } from '../team/work-assistant-chat';
+import { TeamDesktopReminders } from '../team/team-desktop-reminders';
 import { TeamWorkspace } from '../team/team-workspace';
 import { BLANK_CHARACTER_ID } from '../../../../shared/contracts/character-library';
 import { assistantId, privateId } from '../team/team-conversations';
@@ -151,6 +152,7 @@ export function WorkspacePage({ services }: { services: DesktopApi }) {
   const [teamConversation, setTeamConversation] = useState(assistantId);
   const workAutomationEntry = useRef<((id: string) => void) | null>(null);
   const workSessionEntry = useRef<((id: string) => void) | null>(null);
+  const workAssistantEntry = useRef<(() => void) | null>(null);
   const teamSettingsEntry = useRef<((page?: 'company' | 'models') => void) | null>(null);
   const [visited, setVisited] = useState<readonly ActiveConversationMode[]>(['work']);
   const [knowledgeChat, setKnowledgeChat] = useState<KnowledgeChatDraft | null>(null);
@@ -164,6 +166,18 @@ export function WorkspacePage({ services }: { services: DesktopApi }) {
     setVisited((previous) => (previous.includes(next) ? previous : [...previous, next]));
     setMode(next);
   }, []);
+  const openReminderOwner = useCallback(
+    (id: string) => {
+      if (id === BLANK_CHARACTER_ID) {
+        workAssistantEntry.current?.();
+        changeMode('work');
+      } else {
+        setTeamConversation(privateId(id));
+        changeMode('group');
+      }
+    },
+    [changeMode],
+  );
   const openKnowledgeChat = useCallback(
     (request: KnowledgeChatRequest) => {
       const selectedMode = request.mode ?? mode;
@@ -196,6 +210,7 @@ export function WorkspacePage({ services }: { services: DesktopApi }) {
                 conversationMode={item}
                 automationEntryRef={item === 'work' ? workAutomationEntry : null}
                 workSessionEntryRef={item === 'work' ? workSessionEntry : null}
+                workAssistantEntryRef={item === 'work' ? workAssistantEntry : null}
                 teamSettingsRef={mode === item ? teamSettingsEntry : null}
                 active={mode === item && teamView !== 'active'}
                 onModeChange={changeMode}
@@ -234,6 +249,7 @@ export function WorkspacePage({ services }: { services: DesktopApi }) {
                 onModeChange={changeMode}
               />
             )}
+            <TeamDesktopReminders services={services} onOpenOwner={openReminderOwner} />
           </KnowledgeReferenceProvider>
         </TeamReasoningProvider>
       </TeamWorkProjectProvider>
@@ -250,6 +266,7 @@ function WorkspaceContent({
   conversationMode,
   automationEntryRef,
   workSessionEntryRef,
+  workAssistantEntryRef,
   teamSettingsRef,
   active,
   onModeChange,
@@ -266,6 +283,7 @@ function WorkspaceContent({
   conversationMode: ActiveConversationMode;
   automationEntryRef: Ref<(id: string) => void>;
   workSessionEntryRef: Ref<(id: string) => void>;
+  workAssistantEntryRef: Ref<() => void>;
   teamSettingsRef: Ref<(page?: 'company' | 'models') => void>;
   active: boolean;
   onModeChange: (mode: ConversationMode) => void;
@@ -836,6 +854,7 @@ function WorkspaceContent({
     setRequestDetails(null);
     setActiveView('assistant');
   }, []);
+  useImperativeHandle(workAssistantEntryRef, () => openAssistant, [openAssistant]);
 
   const startNewSession = useCallback(() => {
     setFileNavigation(null);

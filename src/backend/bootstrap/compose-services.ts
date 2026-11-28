@@ -7,6 +7,8 @@ import { deviceTimeNotice } from '../../application/conversations/command-author
 import { teamDirectSessionId } from '../../application/conversations/team-direct-session.ts';
 import { createTeamGroupService } from '../../application/conversations/team-group-service.ts';
 import { createTeamWorkService } from '../../application/conversations/team-work-service.ts';
+import type { TeamDesktopReminder } from '../../shared/contracts/team-desktop-reminder.ts';
+import { publishTeamDesktopReminder } from './team-desktop-reminder.ts';
 import {
   createTeamWorkAnswerTool,
   createTeamWorkAskTool,
@@ -189,6 +191,7 @@ export function composeServices(options: {
   onProgress: (value: DatabaseProgress) => void;
   onFailure: (error: Error) => void;
   onChatEvent: (event: ChatEvent) => void;
+  onTeamDesktopReminder?: (value: TeamDesktopReminder) => void;
   onTeamGroupChanged?: (event: TeamGroupChange) => void;
   onSpeechEvent?: (value: SpeechEvent) => void;
   resolveSpeechCredential?: (request: {
@@ -838,6 +841,8 @@ export function composeServices(options: {
         automations.onRunFinished(event);
         sessionInputsRef.current?.onRunFinished(event);
         void reconcileTeamWork().catch(reportTeamWorkError);
+        if (options.onTeamDesktopReminder)
+          void publishTeamDesktopReminder(event, database.store, options.onTeamDesktopReminder);
       }
       if (
         event.type === 'run-finished' ||

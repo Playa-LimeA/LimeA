@@ -6,6 +6,16 @@ import { type TranslationShape, zhCN } from './zh-CN';
 import { disclaimerEnUS } from './disclaimer-en-US';
 
 export const enUS = {
+  teamDesktopReminder: {
+    nativeBody: 'You have a scheduled reminder',
+    label: 'Scheduled reminder',
+    multiple: '{{count}} scheduled reminders',
+    member: 'Team member',
+    open: 'View',
+    close: 'Dismiss reminder',
+    unavailable: 'This reminder’s conversation is no longer available',
+    loadFailed: 'Could not open the reminder’s conversation right now',
+  },
   imageGeneration: {
     title: 'Image generation',
     enable: 'Enable image generation',

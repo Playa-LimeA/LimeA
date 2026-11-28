@@ -1,4 +1,7 @@
 export const DESKTOP_IPC = {
+  teamReminderReady: 'limea:team-reminder:ready',
+  teamReminderOpened: 'limea:team-reminder:opened',
+  teamReminderEvent: 'limea:team-reminder:event',
   mcpRequest: 'limea:mcp:request',
   memoryRequest: 'limea:memory:request',
   momentsRequest: 'limea:moments:request',

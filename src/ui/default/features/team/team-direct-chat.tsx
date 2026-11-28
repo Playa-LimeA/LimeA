@@ -282,6 +282,7 @@ export function TeamDirectChat({
   return (
     <AttachmentServicesContext.Provider value={services}>
       <TeamChat
+        readingSession={active && !loading && !historyFailed ? target : null}
         attachments={attachments}
         attachmentEditingDisabled={sending}
         imageUnsupported={!model?.supportsVision}

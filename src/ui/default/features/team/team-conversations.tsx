@@ -260,6 +260,7 @@ export function TeamPicker({
 }
 
 export function TeamChat({
+  readingSession,
   attachments,
   attachmentEditingDisabled = false,
   imageUnsupported = false,
@@ -288,6 +289,7 @@ export function TeamChat({
   attachmentEditingDisabled?: boolean;
   imageUnsupported?: boolean;
   composerRef?: React.Ref<HTMLTextAreaElement> | undefined;
+  readingSession?: string | null;
   name: string;
   assistant: boolean;
   busy?: boolean;
@@ -369,6 +371,7 @@ export function TeamChat({
     <>
       <div
         className="team-timeline"
+        data-team-reading-session={readingSession || undefined}
         ref={timeline}
         onScroll={(event) => {
           const element = event.currentTarget;

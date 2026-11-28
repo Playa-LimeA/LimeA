@@ -11,9 +11,12 @@ void instance.init({
   initAsync: false,
 });
 
-// 原生菜单和错误窗口使用系统语言。
+// 原生菜单、错误窗口和桌面通知使用系统语言。
 export function tHost(
-  key: Extract<ParseKeys<'shell'>, `errors.${string}` | `appMenu.${string}`>,
+  key: Extract<
+    ParseKeys<'shell'>,
+    `errors.${string}` | `appMenu.${string}` | 'teamDesktopReminder.nativeBody'
+  >,
 ): string {
   const locale = app.isReady() ? app.getLocale() : Intl.DateTimeFormat().resolvedOptions().locale;
   return instance.t(key, { lng: resolveLanguage(locale) });

@@ -220,6 +220,7 @@ export function startBackend(modelFetch: typeof fetch): void {
     onProgress: (value) => send({ type: 'database-progress', value }),
     onFailure: notifyFailure,
     onChatEvent: (value) => send({ type: 'chat-event', value }),
+    onTeamDesktopReminder: (value) => send({ type: 'team-desktop-reminder', value }),
     onTeamGroupChanged: (value) => send({ type: 'team-group-changed', value }),
     skipSandboxSetup: process.argv.includes('--skip-sandbox-setup'),
     modelHttpDebug: process.argv.includes('--model-http-debug'),

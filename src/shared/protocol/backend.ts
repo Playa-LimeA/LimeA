@@ -520,4 +520,8 @@ export type BackendEvent =
   | { type: 'closed'; error?: StorageFailure }
   | { type: 'reply'; id: number; value?: unknown; error?: StorageFailure }
   | { type: 'chat-event'; value: ChatEvent }
+  | {
+      type: 'team-desktop-reminder';
+      value: import('../contracts/team-desktop-reminder').TeamDesktopReminder;
+    }
   | { type: 'team-group-changed'; value: import('../contracts/team-group').TeamGroupChange };

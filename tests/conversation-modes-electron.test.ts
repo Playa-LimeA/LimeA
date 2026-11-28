@@ -12,11 +12,12 @@ import type { IpcMainInvokeEvent } from 'electron';
 import sharp from 'sharp';
 import { DESKTOP_IPC } from '../src/shared/protocol/desktop-ipc.ts';
 import type { DesktopApi } from '../src/shared/contracts/app.ts';
+import type { TeamReminderBridge } from '../src/shared/contracts/team-desktop-reminder.ts';
 import { teamSkillListResultSchema } from '../src/shared/contracts/team-skills.ts';
 import { protocolStream } from './fixtures/model-protocol-stream.ts';
 import { readProtocolStream } from './fixtures/read-protocol-stream.ts';
 
-declare const window: Window & { limea: DesktopApi };
+declare const window: Window & { limea: DesktopApi; limeaReminders?: TeamReminderBridge };
 
 const plainModelId = 'grok-4.20-0309-non-reasoning';
 
@@ -1868,6 +1869,71 @@ test(
         (await page.evaluate(async () => (await window.limea.listTeamDirectChats())[0]))?.lastReply,
         '该喝水啦。',
       );
+
+      // 截住系统横幅，只替换显示，保留真实主进程的分流、通知对象和点击回调。
+      const native = await app.evaluateHandle(({ Notification }) => {
+        const shown: Electron.Notification[] = [];
+        Notification.isSupported = () => true;
+        Notification.prototype.show = function () {
+          shown.push(this);
+        };
+        return shown;
+      });
+      await receipt.click();
+      await detail.getByRole('heading', { name: '喝水时间', exact: true }).waitFor();
+      await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].focus());
+      await page.evaluate((id) => window.limea.runAutomationNow(id), plan.automationId);
+      const card = page.getByTestId('team-reminder-card');
+      await card.getByText('该喝水啦。', { exact: true }).waitFor();
+      await card.getByTestId('team-reminder-open').click();
+      await composer.waitFor();
+      await t.waitFor(async () =>
+        assert.equal(await log.getByText('该喝水啦。', { exact: true }).count(), 2),
+      );
+      assert.equal(await native.evaluate((notices) => notices.length), 0);
+
+      await receipt.click();
+      await detail.getByRole('heading', { name: '喝水时间', exact: true }).waitFor();
+      await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].close());
+      await page.evaluate((id) => window.limea.runAutomationNow(id), plan.automationId);
+      await t.waitFor(async () =>
+        assert.equal(await native.evaluate((notices) => notices.length), 1),
+      );
+      const banner = await native.evaluate((notices) => {
+        const [notice] = notices;
+        const result = { title: notice.title, body: notice.body, silent: notice.silent };
+        notice.emit('click', {});
+        return result;
+      });
+      assert.equal(banner.title, 'LimeA');
+      assert.equal(banner.silent, true);
+      assert.ok(banner.body && !banner.body.includes('喝水') && !banner.body.includes('流萤'));
+      await composer.waitFor();
+      await t.waitFor(async () =>
+        assert.equal(await log.getByText('该喝水啦。', { exact: true }).count(), 3),
+      );
+      assert.equal(
+        await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isVisible()),
+        true,
+      );
+      await page.locator('[data-team-reading-session]:visible').waitFor();
+      await page.evaluate(async (id) => {
+        const offered = new Promise<void>((resolve) => {
+          const stop = window.limeaReminders!.subscribe((event) => {
+            if (event.type !== 'card') return;
+            stop();
+            resolve();
+          });
+        });
+        await window.limea.runAutomationNow(id);
+        await offered;
+        await new Promise<void>((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+        );
+      }, plan.automationId);
+      assert.equal(await card.count(), 0);
+      assert.equal(await native.evaluate((notices) => notices.length), 1);
+      await native.dispose();
     } finally {
       await app?.close();
       server.closeAllConnections();

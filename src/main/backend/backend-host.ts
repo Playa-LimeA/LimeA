@@ -17,6 +17,7 @@ import type {
 } from '../../shared/protocol/backend';
 import type { DatabaseProgress } from '../../shared/contracts/database';
 import type { ChatEvent } from '../../shared/contracts/chat';
+import type { TeamDesktopReminder } from '../../shared/contracts/team-desktop-reminder';
 import { StorageError } from '../../infrastructure/database/errors';
 
 export function createBackendHost(options: {
@@ -26,6 +27,7 @@ export function createBackendHost(options: {
   dataDirectory: string;
   onProgress: (value: DatabaseProgress) => void;
   onChatEvent: (event: ChatEvent) => void;
+  onTeamDesktopReminder?: (value: TeamDesktopReminder) => void;
   onTeamGroupChanged?: (value: import('../../shared/contracts/team-group').TeamGroupChange) => void;
   onSpeechEvent?: (value: import('../../shared/contracts/speech').SpeechEvent) => void;
   onPluginDialog?: (
@@ -298,6 +300,16 @@ export function createBackendHost(options: {
         }
         if (message.type === 'team-group-changed') {
           options.onTeamGroupChanged?.(message.value);
+          return;
+        }
+        if (message.type === 'team-desktop-reminder') {
+          if (!closing) {
+            try {
+              options.onTeamDesktopReminder?.(message.value);
+            } catch {
+              console.warn('[LimeA] team-desktop-reminder', 'reminder-dispatch-failed');
+            }
+          }
           return;
         }
         if (message.type === 'reply') {

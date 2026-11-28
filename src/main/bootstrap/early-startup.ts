@@ -13,6 +13,11 @@ export interface EarlyStartup {
 export function prepareEarlyStartup(): EarlyStartup {
   registerPluginScheme();
   app.setName('LimeA');
+  if (process.platform === 'win32') {
+    // Keep the installed shortcut and notification activator stable across upgrades.
+    app.setAppUserModelId(app.isPackaged ? 'com.limea.desktop' : process.execPath);
+    if (app.isPackaged) app.setToastActivatorCLSID('{F9AC7B8D-D1CF-43CF-B4BA-86DE829D56AE}');
+  }
 
   // 开发和测试隔离数据目录；发布版始终使用 Electron 的标准目录。
   const userData = process.env['LIMEA_USER_DATA_DIR'];
