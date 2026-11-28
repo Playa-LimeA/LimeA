@@ -106,6 +106,7 @@ export function TeamDesktopReminders({
         },
         display(reminder, result) {
           if (result === 'available') {
+            // TODO(PR #78): feat/tts-per-part 合入后，点击未读晨报提醒跳转私聊时透传 reminder.messageId 触发自动补读。
             if (!readingSession(reminder.sessionId)) onOpenOwner(reminder.characterId);
           } else {
             hover.current = false;

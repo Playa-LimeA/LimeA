@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import type { DesktopApi } from '../../../../shared/contracts/app';
 import { useAutomations } from '../automations/use-automations';
-import { ChevronRight, Clock3, SquareUserRound } from 'lucide-react';
+import { ChevronRight, Clock3, SquareUserRound, Sunrise } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { AUTOMATION_CREATE_LIMIT } from '../../../../shared/contracts/automations';
 import { Button } from '../../components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../components/ui/tabs';
 import { EmployeeBadge } from './employee-badge/EmployeeBadge';
@@ -10,6 +11,7 @@ import type { TeamPerson } from './team-conversations';
 import type { TeamCompany } from './team-company-store';
 import { TeamSkillLibrary } from './team-skill-library';
 import { TeamFollowUpList } from './team-follow-up-list';
+import { TeamMorningBriefDialog } from './team-morning-brief-dialog';
 
 export function TeamBadgePanel({
   name,
@@ -45,6 +47,7 @@ export function TeamBadgePanel({
       : undefined;
   const { items, error, refresh } = useAutomations(services, true);
   const [showSuggestion, setShowSuggestion] = useState(true);
+  const [morningBriefOpen, setMorningBriefOpen] = useState(false);
   useEffect(
     () =>
       services.onChatEvent((event) => {
@@ -59,6 +62,8 @@ export function TeamBadgePanel({
       (item.lifecycleStatus === 'active' || item.lifecycleStatus === 'paused'),
   );
   const suggest = !error && plans?.length === 0;
+  const hasMorningBrief = Boolean(plans?.some((item) => item.presetKind === 'morning-brief'));
+  const atLimit = (items?.length ?? 0) >= AUTOMATION_CREATE_LIMIT;
 
   return (
     <>
@@ -110,6 +115,17 @@ export function TeamBadgePanel({
                   type="button"
                   variant="ghost"
                   className="team-suggest-reminder"
+                  disabled={atLimit}
+                  onClick={() => setMorningBriefOpen(true)}
+                >
+                  <Sunrise aria-hidden="true" />
+                  {t('chat.team.morningBrief.entry')}
+                  <ChevronRight className="ms-auto" aria-hidden="true" />
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="team-suggest-reminder"
                   onClick={onSuggestReminder}
                 >
                   <Clock3 aria-hidden="true" />
@@ -119,14 +135,36 @@ export function TeamBadgePanel({
               </div>
             )}
             {!!plans?.length && (
-              <TeamFollowUpList
-                plans={plans}
-                services={services}
-                refresh={refresh}
-                onOpenAutomation={onOpenAutomation}
-              />
+              <>
+                {!hasMorningBrief && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    className="team-suggest-reminder"
+                    disabled={atLimit}
+                    onClick={() => setMorningBriefOpen(true)}
+                  >
+                    <Sunrise aria-hidden="true" />
+                    {t('chat.team.morningBrief.entry')}
+                    <ChevronRight className="ms-auto" aria-hidden="true" />
+                  </Button>
+                )}
+                <TeamFollowUpList
+                  plans={plans}
+                  services={services}
+                  refresh={refresh}
+                  onOpenAutomation={onOpenAutomation}
+                />
+              </>
             )}
           </section>
+          <TeamMorningBriefDialog
+            open={morningBriefOpen}
+            onOpenChange={setMorningBriefOpen}
+            characterId={characterId}
+            services={services}
+            onCreated={refresh}
+          />
         </TabsContent>
         <TabsContent value="library">
           <TeamSkillLibrary services={services} characterId={characterId} sessionId={sessionId} />

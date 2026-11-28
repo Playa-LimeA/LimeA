@@ -1701,6 +1701,25 @@ export const enUS = {
       hideSuggestions: 'Hide',
       showSuggestions: 'Show',
       createReminder: 'Create a scheduled task',
+      morningBrief: {
+        entry: 'Set up daily morning brief',
+        defaultTitle: 'Daily Morning Brief',
+        defaultPrompt:
+          'Using today’s provided summary of weather, scheduled reminders, and pending items, send me a brief morning update in your own voice. Omit any unavailable items and end with a short morning greeting.',
+        dialogTitle: 'Set up daily morning brief',
+        dialogDescription:
+          'At the scheduled time, this character will send a private morning brief covering weather, today’s schedule, and pending items.',
+        frequency: 'Frequency',
+        time: 'Time',
+        includeWeather: 'Include today’s weather',
+        includeWeatherHint: 'Looks up a brief forecast using the default city in your profile.',
+        enable: 'Enable morning brief',
+        weatherAuthTitle: 'Allow morning briefs to check weather in the background?',
+        weatherAuthDescription:
+          'When allowed, scheduled morning briefs perform one read-only weather search using your configured search provider without per-run approval. This applies only to morning brief weather lookups and can be turned off anytime in Settings.',
+        weatherAuthAllow: 'Allow',
+        weatherAuthDeny: 'Don’t allow',
+      },
       reminderDraft: 'Help me set up a scheduled task',
       reminderQueued: 'Queued in private chat',
       reminderOwner: 'Owner',
@@ -3089,6 +3108,10 @@ export const enUS = {
     modelRetryDisabled: 'No retries',
     modelTimeoutMinutes: '{{count}} min',
     modelPreferencesFailed: 'Could not load or save preferences. Try again.',
+    morningBriefWeatherTitle: 'Background weather lookup for morning briefs',
+    morningBriefWeatherDescription:
+      'Allow scheduled morning briefs to perform one read-only weather query with your configured search provider. When off, weather is skipped and the rest of the brief is sent as usual.',
+    morningBriefWeatherFailed: 'Could not load or save morning brief weather authorization.',
     memory: 'Memory',
     plugins: 'Plugins',
     mcp: 'MCP',

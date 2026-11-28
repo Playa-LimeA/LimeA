@@ -7,8 +7,10 @@ import { AUTOMATION_INTERVAL_MAX } from '../../../../shared/contracts/automation
 import type { PermissionMode } from '../../../../shared/contracts/workspaces.ts';
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
+import { Switch } from '../../components/ui/switch';
 import { Textarea } from '../../components/ui/textarea';
 import { Select } from '../../components/ui/select';
+import { MorningBriefWeatherAuthDialog } from '../team/team-morning-brief-dialog';
 import { computeAutomationNextRunAt } from '../../../../shared/automations/automation-cron.ts';
 import {
   WEEKDAY_ORDER,
@@ -137,6 +139,13 @@ export function AutomationEdit({
     () => automation?.permissionMode ?? 'auto',
   );
   const [workspaceId, setWorkspaceId] = useState<string>(() => automation?.workspaceId ?? '');
+  const isMorningBrief = automation?.presetKind === 'morning-brief';
+  const [includeWeather, setIncludeWeather] = useState<boolean>(
+    () => automation?.presetConfig?.includeWeather ?? true,
+  );
+  const [weatherAuthorized, setWeatherAuthorized] = useState(false);
+  const [weatherAuthOpen, setWeatherAuthOpen] = useState(false);
+  const [weatherAuthSaving, setWeatherAuthSaving] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirmLeave, setConfirmLeave] = useState<(() => void) | null>(null);
@@ -144,6 +153,22 @@ export function AutomationEdit({
   const [workspaces, setWorkspaces] = useState<
     { workspaceId: string; root: string; kind: string }[] | null
   >(null);
+
+  useEffect(() => {
+    if (!active || !isMorningBrief) return;
+    let current = true;
+    void services
+      .getMorningBriefSettings()
+      .then((settings) => {
+        if (current) setWeatherAuthorized(settings.weatherSearchAuthorized);
+      })
+      .catch(() => {
+        if (current) setWeatherAuthorized(false);
+      });
+    return () => {
+      current = false;
+    };
+  }, [services, active, isMorningBrief]);
 
   useEffect(() => {
     if (!active || automation?.ownerCharacterId) return;
@@ -282,6 +307,9 @@ export function AutomationEdit({
         ...(JSON.stringify({ endKind, maxRuns, endDate }) !== initialEnds.current ? endsInput : {}),
         ...(permissionMode !== target.permissionMode ? { permissionMode } : {}),
         ...(workspaceId !== (target.workspaceId ?? '') ? { workspaceId: workspaceId || null } : {}),
+        ...(isMorningBrief && includeWeather !== (target.presetConfig?.includeWeather ?? true)
+          ? { presetConfig: { includeWeather } }
+          : {}),
       });
       dirty.current = false;
       onSaved(updated);
@@ -354,12 +382,60 @@ export function AutomationEdit({
           setPrompt={touch(setPrompt)}
           setTitle={touch(setTitle)}
           setWorkspaceId={touch(setWorkspaceId)}
+          isMorningBrief={isMorningBrief}
+          includeWeather={includeWeather}
+          onToggleIncludeWeather={(checked) => {
+            if (!checked) {
+              touch(setIncludeWeather)(false);
+              return;
+            }
+            if (weatherAuthorized) {
+              touch(setIncludeWeather)(true);
+              return;
+            }
+            setWeatherAuthOpen(true);
+          }}
           title={title}
           workspaceId={workspaceId}
           workspaces={workspaces}
           onCancel={requestBack}
           onSave={() => void save()}
           t={t}
+        />
+        <MorningBriefWeatherAuthDialog
+          open={weatherAuthOpen}
+          pending={weatherAuthSaving}
+          onAllow={() => {
+            setWeatherAuthSaving(true);
+            void services
+              .saveMorningBriefSettings({ weatherSearchAuthorized: true })
+              .then((saved) => {
+                setWeatherAuthorized(saved.weatherSearchAuthorized);
+                touch(setIncludeWeather)(saved.weatherSearchAuthorized);
+                setWeatherAuthOpen(false);
+              })
+              .catch(() => {
+                setError(t('settings.morningBriefWeatherFailed'));
+              })
+              .finally(() => setWeatherAuthSaving(false));
+          }}
+          onDeny={() => {
+            setWeatherAuthSaving(true);
+            void services
+              .saveMorningBriefSettings({ weatherSearchAuthorized: false })
+              .then((saved) => {
+                setWeatherAuthorized(saved.weatherSearchAuthorized);
+                touch(setIncludeWeather)(false);
+                setWeatherAuthOpen(false);
+              })
+              .catch(() => {
+                setError(t('settings.morningBriefWeatherFailed'));
+              })
+              .finally(() => setWeatherAuthSaving(false));
+          }}
+          onOpenChange={(next) => {
+            if (!weatherAuthSaving) setWeatherAuthOpen(next);
+          }}
         />
       </div>
     </div>
@@ -387,6 +463,9 @@ function AutomationEditForm(props: {
   setPermissionMode(value: PermissionMode): void;
   workspaceId: string;
   setWorkspaceId(value: string): void;
+  isMorningBrief: boolean;
+  includeWeather: boolean;
+  onToggleIncludeWeather(checked: boolean): void;
   workspaces: { workspaceId: string; root: string; kind: string }[] | null;
   preview: { cronExpr: string; nextRunAt: number | null; text: string };
   scheduleLocked: boolean;
@@ -414,6 +493,9 @@ function AutomationEditForm(props: {
     setPermissionMode,
     workspaceId,
     setWorkspaceId,
+    isMorningBrief,
+    includeWeather,
+    onToggleIncludeWeather,
     workspaces,
     preview,
     scheduleLocked,
@@ -476,6 +558,24 @@ function AutomationEditForm(props: {
             value={prompt}
           />
         </label>
+        {isMorningBrief && (
+          <div className="automations-field flex items-center justify-between gap-3">
+            <div>
+              <span id="automation-edit-include-weather">
+                {t('chat.team.morningBrief.includeWeather')}
+              </span>
+              <p className="text-xs text-muted-foreground">
+                {t('chat.team.morningBrief.includeWeatherHint')}
+              </p>
+            </div>
+            <Switch
+              aria-labelledby="automation-edit-include-weather"
+              checked={includeWeather}
+              disabled={saving}
+              onCheckedChange={onToggleIncludeWeather}
+            />
+          </div>
+        )}
       </fieldset>
       <fieldset className="automations-form-section" disabled={saving}>
         <legend>{t('chat.automations.scheduleSection')}</legend>

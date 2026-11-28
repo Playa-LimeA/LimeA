@@ -265,6 +265,26 @@ export function TeamDirectChat({
   }
   const messages = [...welcome, ...teamTranscript(thread.messages, inbox.letters, workTasks)];
   const lastReply = thread.messages.at(-1);
+  const lastClearedUnread = useRef('');
+  useEffect(() => {
+    if (!active || !target || loading || historyFailed) return;
+    const key =
+      lastReply?.role === 'assistant' && lastReply.status === 'complete'
+        ? `${target}:${lastReply.messageId}:complete`
+        : `${target}:open`;
+    if (lastClearedUnread.current === key) return;
+    lastClearedUnread.current = key;
+    void services.updateSessionSidebar({ sessionId: target, unread: false }).catch(() => {});
+  }, [
+    active,
+    target,
+    loading,
+    historyFailed,
+    lastReply?.messageId,
+    lastReply?.role,
+    lastReply?.status,
+    services,
+  ]);
   const interrupted = lastReply?.role === 'assistant' && lastReply.status === 'interrupted';
   const waitingForText =
     active &&

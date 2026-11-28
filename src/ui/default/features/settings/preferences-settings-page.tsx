@@ -16,6 +16,7 @@ import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
 import { Slider } from '../../components/ui/slider';
 import { AskSettingsSection } from './ask-settings-section';
+import { MorningBriefSettingsSection } from './morning-brief-settings-section';
 
 const DEFAULT_COMPACT_THRESHOLD = DEFAULT_MODEL_PREFERENCES.contextCompactThresholdPercent ?? 80;
 
@@ -24,7 +25,12 @@ export function PreferencesSettingsPage({
 }: {
   services: Pick<
     DesktopApi,
-    'getModelPreferences' | 'saveModelPreferences' | 'getAskSettings' | 'saveAskSettings'
+    | 'getModelPreferences'
+    | 'saveModelPreferences'
+    | 'getAskSettings'
+    | 'saveAskSettings'
+    | 'getMorningBriefSettings'
+    | 'saveMorningBriefSettings'
   >;
 }) {
   const { t } = useTranslation('shell');
@@ -267,6 +273,7 @@ export function PreferencesSettingsPage({
             </div>
           </div>
           <AskSettingsSection services={services} />
+          <MorningBriefSettingsSection services={services} />
         </div>
         {failed && (
           <p className="command-setting-note" role="alert">
