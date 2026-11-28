@@ -25,6 +25,7 @@ import {
   teamReplyModelRequestSchema,
 } from '../../shared/contracts/team-direct';
 import { teamRosterRequest, teamMemberId } from '../../shared/contracts/team-messaging';
+import { teamGroupRequestSchema, type TeamGroupResult } from '../../shared/contracts/team-group';
 import { setTeamWorkProjectSchema } from '../../shared/contracts/team-work';
 import { teamReadSettingsRequestSchema } from '../../shared/contracts/team-read';
 import {
@@ -1040,6 +1041,14 @@ export function registerDesktopIpc(
     await backend.start();
     return backend.request({ type: 'team-roster', input });
   });
+  ipcMain.handle(DESKTOP_IPC.teamGroup, async (event, raw: unknown): Promise<TeamGroupResult> => {
+    assertMainFrame(event);
+    const input = teamGroupRequestSchema.safeParse(raw);
+    if (!input.success) return { kind: 'error', code: 'team-group-invalid-request' };
+    await backend.start();
+    assertMainFrame(event);
+    return backend.request({ type: 'team-group', input: input.data });
+  });
   ipcMain.handle(DESKTOP_IPC.teamLetters, async (event, raw: unknown) => {
     assertMainFrame(event);
     const characterId = teamMemberId.parse(raw);
@@ -1530,6 +1539,7 @@ export function registerDesktopIpc(
     ipcMain.removeHandler(DESKTOP_IPC.chatGetConversationBranch);
     ipcMain.removeHandler(DESKTOP_IPC.chatGetSideChat);
     ipcMain.removeHandler(DESKTOP_IPC.teamRoster);
+    ipcMain.removeHandler(DESKTOP_IPC.teamGroup);
     ipcMain.removeHandler(DESKTOP_IPC.teamOfficeSnapshot);
     ipcMain.removeHandler(DESKTOP_IPC.teamGithubSkillPreview);
     ipcMain.removeHandler(DESKTOP_IPC.teamGithubSkillConfirm);

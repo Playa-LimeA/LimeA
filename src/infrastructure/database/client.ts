@@ -1,5 +1,6 @@
 import type { TeamWorkStore } from '../../application/ports/team-work-store.ts';
 import type { TeamMessagingStore } from '../../application/ports/team-messaging-store.ts';
+import type { TeamGroupStore } from '../../application/ports/team-group-store.ts';
 import type { TeamSkillStore } from '../../application/ports/team-skill-store.ts';
 import type { TeamReadStore } from '../../application/ports/team-read-store.ts';
 import type { MomentsStore } from '../../application/ports/moments-store.ts';
@@ -135,11 +136,23 @@ export function createDatabaseClient(options: {
     ContextCompactionProgressStore &
     TeamWorkStore &
     TeamMessagingStore &
+    TeamGroupStore &
     TeamSkillStore &
     TeamReadStore &
     MomentsStore &
     MemoryStore &
     McpStore = {
+    teamGroupCommand: (...args) => invoke('teamGroupCommand', ...args),
+    claimTeamGroupReply: (roomId) => invoke('claimTeamGroupReply', roomId),
+    failTeamGroupReply: (input) => invoke('failTeamGroupReply', input),
+    canStartTeamGroupReply: (input) => invoke('canStartTeamGroupReply', input),
+    recoverTeamGroupReplies: () => invoke('recoverTeamGroupReplies'),
+    teamGroupRun: (runId) => invoke('teamGroupRun', runId),
+    isTeamGroupSession: (sessionId) => invoke('isTeamGroupSession', sessionId),
+    markTeamGroupRunUnconfirmed: (runId) => invoke('markTeamGroupRunUnconfirmed', runId),
+    listRevokedTeamGroupRuns: () => invoke('listRevokedTeamGroupRuns'),
+    listTeamGroupRoomsForCharacter: (characterId) =>
+      invoke('listTeamGroupRoomsForCharacter', characterId),
     resumeTeamNoticeQueues: (reason) => invoke('resumeTeamNoticeQueues', reason),
     queueTeamReplies: (sessionId) => invoke('queueTeamReplies', sessionId),
     teamWorkEffectStatus: (id) => invoke('teamWorkEffectStatus', id),

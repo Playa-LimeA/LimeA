@@ -1,0 +1,442 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { DatabaseSync } from 'node:sqlite';
+import test, { type TestContext } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import type { TeamGroupClaim } from '../../application/ports/team-group-store.ts';
+import type {
+  TeamGroupAudience,
+  TeamGroupRequest,
+  TeamGroupResult,
+} from '../../shared/contracts/team-group.ts';
+import { BLANK_CHARACTER_ID } from '../../shared/contracts/character-library.ts';
+import { loadMigrations, migrateDatabase } from './migrations.ts';
+import { createRepositories } from './repositories.ts';
+
+const mainRoom = 'room:main';
+const otherRoom = 'room:other';
+const roster = ['a', 'b', 'c', 'd', 'ghost'];
+const revision = (id: string) => ({
+  summary: {
+    characterId: id,
+    revision: 1,
+    name: `角色 ${id}`,
+    description: '',
+    version: '1',
+    avatar: null,
+    cover: null,
+    builtin: false,
+  },
+  runtime: { soul: '', worldbook: [] },
+  archive: new Uint8Array(),
+});
+const oldDepartment = (id: string, memberIds = roster) => ({
+  id,
+  name: id,
+  createdAt: 5,
+  memberIds,
+});
+
+function roomResult(result: TeamGroupResult) {
+  assert.equal(result.kind, 'room');
+  return result.room;
+}
+
+function departmentResult(result: TeamGroupResult) {
+  assert.equal(result.kind, 'departments');
+  return result.departments;
+}
+
+async function fixture(t: TestContext, init = true) {
+  const db = new DatabaseSync(':memory:');
+  t.after(() => db.close());
+  const migrations = loadMigrations(fileURLToPath(new URL('./migrations', import.meta.url)));
+  await migrateDatabase(
+    db,
+    migrations,
+    () => {},
+    async () => {},
+  );
+  const store = createRepositories(db);
+  store.initializeCharacterLibrary(
+    [BLANK_CHARACTER_ID, 'a', 'b', 'c', 'd', 'outside'].map(revision),
+  );
+  const execute = (request: TeamGroupRequest) => store.teamGroupCommand(request).result;
+  const open = (roomId = mainRoom) => roomResult(execute({ op: 'open', roomId }));
+  if (init) {
+    store.teamRoster({ op: 'initialize', memberIds: roster, assistantMemberId: null });
+    execute({
+      op: 'initialize',
+      departments: [oldDepartment(mainRoom), oldDepartment(otherRoom, ['a'])],
+    });
+  }
+  const send = (
+    text: string,
+    audience: TeamGroupAudience = { kind: 'none' },
+    roomId = mainRoom,
+    replyToId?: string,
+  ) =>
+    execute({
+      op: 'send',
+      roomId,
+      requestKey: randomUUID(),
+      text,
+      audience,
+      ...(replyToId ? { replyToId } : {}),
+    });
+  return { db, store, execute, open, send };
+}
+
+type Store = Awaited<ReturnType<typeof fixture>>['store'];
+
+function take(store: Store, roomId = mainRoom) {
+  const claim = store.claimTeamGroupReply(roomId);
+  assert.ok(claim);
+  return claim;
+}
+
+function inputFor(claim: TeamGroupClaim) {
+  const { replyId, attempt, generation } = claim;
+  return {
+    teamGroupReply: { replyId, attempt, generation },
+    sessionId: claim.sessionId,
+    requestKey: claim.requestKey,
+    runId: randomUUID(),
+    inputMessageId: randomUUID(),
+    outputMessageId: randomUUID(),
+    conversationMode: 'chat' as const,
+    characterId: claim.characterId,
+    createSession: true,
+    content: claim.content,
+  };
+}
+
+function publish(store: Store, claim: TeamGroupClaim, content: string) {
+  const input = inputFor(claim);
+  const run = store.beginRun(input);
+  assert.equal(store.beginRun({ ...input, runId: randomUUID() }).runId, run.runId);
+  return store.finishRun({ runId: run.runId, revision: 1, status: 'completed', content });
+}
+
+test('旧部门只在公司就绪后原子导入，保留空部门、缺卡成员和顺序', async (t) => {
+  const { db, store, execute } = await fixture(t, false);
+  assert.deepEqual(execute({ op: 'initialize', departments: [] }), {
+    kind: 'error',
+    code: 'team-group-company-unavailable',
+  });
+  store.teamRoster({ op: 'initialize', memberIds: roster, assistantMemberId: null });
+  assert.throws(
+    () =>
+      execute({
+        op: 'initialize',
+        departments: [oldDepartment(mainRoom), oldDepartment(mainRoom)],
+      }),
+    /UNIQUE/,
+  );
+  assert.equal(db.prepare('SELECT * FROM team_groups').all().length, 0);
+  const departments = departmentResult(
+    execute({
+      op: 'initialize',
+      departments: [
+        oldDepartment(mainRoom, ['b', 'outside', 'ghost', 'c']),
+        oldDepartment(otherRoom, []),
+      ],
+    }),
+  );
+  const first = departments.find((department) => department.id === mainRoom);
+  assert.deepEqual(first?.memberIds, ['b', 'ghost', 'c']);
+  assert.deepEqual(first?.eligibleMemberIds, ['b', 'c']);
+  assert.equal(first?.createdAt, 5);
+  assert.deepEqual(departments.find((department) => department.id === otherRoom)?.memberIds, []);
+  assert.deepEqual(departmentResult(execute({ op: 'initialize', departments: [] })), departments);
+});
+
+test('全员发送原子校验预览，回执重试从已接收请求读回，后加角色不进入旧批次', async (t) => {
+  const { store, execute, open } = await fixture(t);
+  const request: TeamGroupRequest = {
+    op: 'send',
+    roomId: mainRoom,
+    requestKey: randomUUID(),
+    text: '给所有人',
+    audience: { kind: 'everyone', expectedMemberIds: ['a', 'b', 'c', 'd'] },
+  };
+  assert.deepEqual(
+    execute({
+      ...request,
+      audience: { kind: 'everyone', expectedMemberIds: ['b', 'a', 'c', 'd'] },
+    }),
+    { kind: 'error', code: 'team-group-members-changed' },
+  );
+  assert.equal(open().messages.length, 0);
+  const accepted = roomResult(execute(request));
+  assert.deepEqual(
+    accepted.messages[0]?.replies.map((reply) => reply.characterId),
+    ['a', 'b', 'c', 'd'],
+  );
+  store.saveCharacterRevision({ ...revision('ghost'), expectedRevision: 0 });
+  assert.equal(roomResult(execute(request)).messages[0]?.id, accepted.messages[0]?.id);
+  assert.deepEqual(execute({ ...request, text: '变更内容' }), {
+    kind: 'error',
+    code: 'team-group-request-conflict',
+  });
+  assert.equal(open().messages.length, 1);
+  assert.deepEqual(
+    open().messages[0]?.replies.map((reply) => reply.characterId),
+    ['a', 'b', 'c', 'd'],
+  );
+});
+
+test('分组运行及引用隔离，串行公开前序正文，内核运行不进入列表或记忆', async (t) => {
+  const { db, store, execute, open, send } = await fixture(t);
+  const foreign = roomResult(send('别群内容', { kind: 'none' }, otherRoom)).messages[0]!;
+  assert.deepEqual(send('越群引用', { kind: 'none' }, mainRoom, foreign.id), {
+    kind: 'error',
+    code: 'team-group-reference-invalid',
+  });
+  const note = roomResult(send('之前正文')).messages[0]!;
+  const first = roomResult(
+    send('问题', { kind: 'members', memberIds: ['b', 'a'] }, mainRoom, note.id),
+  );
+  const b = take(store);
+  assert.equal(b.characterId, 'b');
+  assert.deepEqual(b.context, []);
+  assert.deepEqual(b.reference, { text: '之前正文' });
+  assert.equal(store.claimTeamGroupReply(mainRoom), null);
+  assert.equal(
+    roomResult(send('别群并行', { kind: 'members', memberIds: ['a'] }, otherRoom)).batch?.status,
+    'running',
+  );
+  assert.equal(take(store, otherRoom).content, '别群并行');
+  assert.throws(() => {
+    const { teamGroupReply: _group, ...withoutClaim } = inputFor(b);
+    store.beginRun(withoutClaim);
+  }, /部门群回复已失效/);
+  const bRun = publish(store, b, '来自 B');
+  assert.equal(store.isTeamGroupSession(b.sessionId), true);
+  assert.equal(store.teamGroupRun(bRun.runId)?.replyId, b.replyId);
+  assert.equal(store.listSessions({ conversationMode: 'chat' }).items.length, 0);
+  assert.equal(
+    db.prepare('SELECT 1 FROM memory_run_scopes WHERE run_id=?').get(bRun.runId),
+    undefined,
+  );
+  const a = take(store);
+  assert.deepEqual(a.context, [{ speaker: '角色 b', text: '来自 B' }]);
+  publish(store, a, '来自 A');
+  const snapshot = open();
+  assert.equal(snapshot.batch, null);
+  assert.equal(snapshot.messages.length, 2);
+  assert.deepEqual(
+    snapshot.messages.at(-1)?.replies.map(({ text }) => text),
+    ['来自 B', '来自 A'],
+  );
+  assert.equal(snapshot.messages.at(-1)?.id, first.messages.at(-1)?.id);
+  assert.equal(
+    departmentResult(execute({ op: 'list' })).find(({ id }) => id === mainRoom)?.lastMessage?.text,
+    '来自 A',
+  );
+});
+
+test('单槽补发保留旧上下文，后续发送按实际发布时间读取', async (t) => {
+  const { store, execute, open, send } = await fixture(t);
+  roomResult(send('既有历史'));
+  roomResult(send('同轮', { kind: 'members', memberIds: ['a', 'b'] }));
+  const a = take(store);
+  assert.equal(store.failTeamGroupReply({ ...a, errorCode: 'team-group-model-unavailable' }), true);
+  const b = take(store);
+  assert.deepEqual(b.context, [{ text: '既有历史' }]);
+  publish(store, b, 'B 按当时的内容回答');
+  roomResult(send('补发之前新纪录'));
+  const retry = { op: 'retry', roomId: mainRoom, replyId: a.replyId, attempt: a.attempt } as const;
+  assert.equal(roomResult(execute(retry)).batch?.status, 'running');
+  assert.equal(roomResult(execute(retry)).batch?.status, 'running');
+  const backfill = take(store);
+  assert.deepEqual(backfill.context, a.context);
+  assert.equal(backfill.attempt, 2);
+  publish(store, backfill, 'A 后来补发');
+  assert.equal(roomResult(execute(retry)).batch, null);
+  assert.deepEqual(
+    open().messages[1]?.replies.map(({ text }) => text),
+    ['A 后来补发', 'B 按当时的内容回答'],
+  );
+  roomResult(send('观察发布时间', { kind: 'members', memberIds: ['c'] }));
+  assert.deepEqual(take(store).context, [
+    { text: '既有历史' },
+    { text: '同轮' },
+    { speaker: '角色 b', text: 'B 按当时的内容回答' },
+    { text: '补发之前新纪录' },
+    { speaker: '角色 a', text: 'A 后来补发' },
+  ]);
+});
+
+test('迟到控制、并发终态和成员变化不能发表被撤销的回复', async (t) => {
+  const { store, execute, open, send } = await fixture(t);
+  const first = roomResult(send('旧运行', { kind: 'members', memberIds: ['a'] })).batch!;
+  const previous = take(store);
+  const stop = {
+    op: 'stop',
+    roomId: mainRoom,
+    batchId: first.id,
+    generation: first.generation,
+  } as const;
+  assert.equal(roomResult(execute(stop)).batch, null);
+  assert.throws(() => store.beginRun(inputFor(previous)), /部门群回复已失效/);
+  const next = roomResult(send('新运行', { kind: 'members', memberIds: ['a', 'b'] })).batch!;
+  assert.equal(roomResult(execute(stop)).batch?.id, next.id);
+  const a = take(store);
+  const run = store.beginRun(inputFor(a));
+  store.deleteCharacter('a');
+  assert.deepEqual(store.listRevokedTeamGroupRuns(), [run.runId]);
+  assert.equal(store.canStartTeamGroupReply(a), false);
+  assert.equal(store.claimTeamGroupReply(mainRoom), null);
+  store.finishRun({ runId: run.runId, revision: 1, status: 'completed', content: '迟到结果' });
+  const after = open().messages.at(-1)?.replies[0];
+  assert.equal(after?.status, 'cancelled');
+  assert.equal(after?.text, null);
+  assert.equal(take(store).characterId, 'b');
+});
+
+test('重启区分已准入中断与未认领回复，继续使旧控制动作过期', async (t) => {
+  const { db, store, execute, send } = await fixture(t);
+  const old = roomResult(send('可恢复', { kind: 'members', memberIds: ['a', 'b'] })).batch!;
+  const a = take(store);
+  store.beginRun(inputFor(a));
+  store.interruptRuns('process-interrupted');
+  const reopened = createRepositories(db);
+  reopened.recoverTeamGroupReplies();
+  const group = roomResult(reopened.teamGroupCommand({ op: 'open', roomId: mainRoom }).result);
+  assert.equal(group.batch?.status, 'paused');
+  assert.deepEqual(
+    group.messages[0]?.replies.map((reply) => reply.status),
+    ['interrupted', 'paused'],
+  );
+  assert.equal(
+    roomResult(
+      execute({ op: 'continue', roomId: mainRoom, batchId: old.id, generation: old.generation }),
+    ).batch?.status,
+    'running',
+  );
+  const late = roomResult(
+    execute({ op: 'stop', roomId: mainRoom, batchId: old.id, generation: old.generation }),
+  );
+  assert.equal(late.batch?.status, 'running');
+  assert.equal(take(reopened).characterId, 'b');
+});
+
+test('内核终态与群公开正文一起提交，失败回滚后可核对并重试收尾', async (t) => {
+  const { db, store, open, send } = await fixture(t);
+  roomResult(send('原子公开', { kind: 'members', memberIds: ['a'] }));
+  const run = store.beginRun(inputFor(take(store)));
+  db.exec(`
+    CREATE TEMP TRIGGER reject_group_publish BEFORE UPDATE OF state ON team_group_replies
+      WHEN NEW.state='completed' BEGIN SELECT RAISE(ABORT,'blocked publication'); END;
+  `);
+  const finish = {
+    runId: run.runId,
+    revision: 1,
+    status: 'completed',
+    content: '唯一公开正文',
+  } as const;
+  assert.throws(() => store.finishRun(finish), /blocked publication/);
+  assert.equal(store.getRun(run.runId)?.status, 'running');
+  assert.equal(store.getMessage(run.outputMessageId)?.content, '');
+  assert.equal(open().messages[0]?.replies[0]?.text, null);
+
+  db.exec('DROP TRIGGER reject_group_publish');
+  assert.equal(store.finishRun(finish).status, 'completed');
+  const settled = open();
+  assert.equal(settled.messages[0]?.replies[0]?.text, finish.content);
+  assert.equal(store.finishRun(finish).status, 'completed');
+  assert.deepEqual(open(), settled);
+});
+
+test('组员移出再加入后，旧失败槽不可重跑，下一条消息仍可点名', async (t) => {
+  const { store, execute, open, send } = await fixture(t);
+  roomResult(send('旧请求', { kind: 'members', memberIds: ['a'] }));
+  const a = take(store);
+  assert.equal(store.failTeamGroupReply({ ...a, errorCode: 'model-unavailable' }), true);
+  assert.equal(open().messages[0]?.replies[0]?.retryable, true);
+  execute({ op: 'removeMember', roomId: mainRoom, memberId: 'a' });
+  execute({ op: 'addMembers', roomId: mainRoom, memberIds: ['a'] });
+  const restored = roomResult(
+    execute({ op: 'retry', roomId: mainRoom, replyId: a.replyId, attempt: a.attempt }),
+  );
+  assert.equal(restored.batch, null);
+  assert.equal(restored.messages[0]?.replies[0]?.status, 'failed');
+  assert.equal(restored.messages[0]?.replies[0]?.retryable, false);
+  roomResult(send('新的机会', { kind: 'members', memberIds: ['a'] }));
+  assert.equal(take(store).characterId, 'a');
+});
+
+test('运行准入暂停时照常对账已接收请求，保留查询、停止及普通群消息', async (t) => {
+  const { store, open } = await fixture(t);
+  const command: TeamGroupRequest = {
+    op: 'send',
+    roomId: mainRoom,
+    requestKey: randomUUID(),
+    text: '已有请求',
+    audience: { kind: 'members', memberIds: ['a'] },
+  };
+  const accepted = roomResult(store.teamGroupCommand(command).result);
+  const receipt = roomResult(store.teamGroupCommand(command, true).result);
+  assert.deepEqual(receipt, accepted);
+  assert.deepEqual(store.teamGroupCommand({ ...command, text: '换了正文' }, true).result, {
+    kind: 'error',
+    code: 'team-group-request-conflict',
+  });
+  assert.deepEqual(
+    store.teamGroupCommand({ ...command, roomId: otherRoom, requestKey: randomUUID() }, true)
+      .result,
+    { kind: 'error', code: 'conversation-storage-failed' },
+  );
+  assert.deepEqual(open(otherRoom).messages, []);
+  const note = roomResult(
+    store.teamGroupCommand(
+      { ...command, roomId: otherRoom, requestKey: randomUUID(), audience: { kind: 'none' } },
+      true,
+    ).result,
+  );
+  assert.equal(note.messages[0]?.text, command.text);
+  assert.deepEqual(note.messages[0]?.replies, []);
+  assert.equal(note.batch, null);
+  const { id: batchId, generation } = receipt.batch!;
+  const stopped = roomResult(
+    store.teamGroupCommand({ op: 'stop', roomId: mainRoom, batchId, generation }, true).result,
+  );
+  assert.equal(stopped.batch, null);
+  assert.equal(stopped.messages[0]?.replies[0]?.status, 'cancelled');
+});
+
+test('正常退出使仍有效的回复在恢复后可重试，准入暂停阻止继续和重试', async (t) => {
+  const { db, store, send } = await fixture(t);
+  roomResult(send('退出前正在回答', { kind: 'members', memberIds: ['a', 'b'] }));
+  const a = take(store);
+  const run = store.beginRun(inputFor(a));
+  store.finishRun({ runId: run.runId, revision: 1, status: 'cancelled', content: '' });
+
+  const reopened = createRepositories(db);
+  reopened.recoverTeamGroupReplies();
+  const recovered = roomResult(reopened.teamGroupCommand({ op: 'open', roomId: mainRoom }).result);
+  assert.equal(recovered.messages[0]?.replies[0]?.status, 'interrupted');
+  assert.equal(recovered.messages[0]?.replies[0]?.retryable, true);
+  assert.equal(recovered.messages[0]?.replies[1]?.status, 'paused');
+  const { id: batchId, generation } = recovered.batch!;
+  const resume = { op: 'continue', roomId: mainRoom, batchId, generation } as const;
+  const retry = { op: 'retry', roomId: mainRoom, replyId: a.replyId, attempt: a.attempt } as const;
+  for (const command of [resume, retry]) {
+    assert.deepEqual(reopened.teamGroupCommand(command, true).result, {
+      kind: 'error',
+      code: 'conversation-storage-failed',
+    });
+  }
+  assert.deepEqual(
+    roomResult(reopened.teamGroupCommand({ op: 'open', roomId: mainRoom }, true).result),
+    recovered,
+  );
+  const cancelled = roomResult(
+    reopened.teamGroupCommand({ ...resume, op: 'cancelRemaining' }, true).result,
+  );
+  assert.equal(cancelled.batch, null);
+  assert.equal(cancelled.messages[0]?.replies[1]?.status, 'cancelled');
+  assert.equal(roomResult(reopened.teamGroupCommand(retry).result).batch?.status, 'running');
+  assert.equal(take(reopened).attempt, a.attempt + 1);
+});

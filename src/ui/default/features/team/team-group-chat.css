@@ -1,0 +1,246 @@
+.team-group-transcript .team-message-log {
+  gap: 12px;
+}
+
+.team-group-directory-error {
+  margin-inline: 12px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.team-group-transcript .team-date {
+  justify-self: center;
+  color: var(--subtle-foreground);
+  font-size: var(--ui-text-xs);
+  padding-block: 8px;
+}
+
+.team-group-user-row,
+.team-group-bubble-actions {
+  display: flex;
+  align-items: flex-start;
+  gap: 5px;
+  min-width: 0;
+}
+
+.team-group-user-row {
+  justify-self: end;
+  max-width: min(90%, 600px);
+}
+
+.team-group-reply-row {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  gap: 9px;
+  min-width: 0;
+  max-width: min(90%, 636px);
+}
+
+.team-group-reply-row > .team-avatar {
+  width: 28px;
+  height: 28px;
+  margin-top: 4px;
+}
+
+.team-group-reply-column {
+  display: grid;
+  justify-items: start;
+  min-width: 0;
+  gap: 3px;
+}
+
+.team-group-speaker {
+  padding-inline-start: 3px;
+  color: color-mix(in srgb, hsl(var(--team-speaker-hue) 74% 57%), var(--foreground) 50%);
+  font-size: var(--ui-text-sm);
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.team-group-user-row .team-bubble,
+.team-group-bubble-actions .team-bubble {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.team-group-reply-state {
+  display: block;
+  color: var(--muted-foreground);
+  font-size: var(--ui-text-sm);
+}
+
+.team-group-bubble-actions .team-bubble > div + .team-group-reply-state {
+  margin-block-start: 4px;
+}
+
+.team-group-icon-button {
+  display: inline-grid;
+  flex: none;
+  width: 25px;
+  height: 25px;
+  place-items: center;
+  border-radius: var(--ui-radius-sm);
+  color: var(--muted-foreground);
+}
+
+.team-group-icon-button:hover,
+.team-group-icon-button:focus-visible {
+  color: var(--foreground);
+  background: var(--surface-raised);
+}
+
+.team-group-reply-button {
+  margin-block-start: 4px;
+  opacity: 0.55;
+}
+
+.team-group-user-row:hover .team-group-reply-button,
+.team-group-reply-row:hover .team-group-reply-button,
+.team-group-reply-button:focus-visible {
+  opacity: 1;
+}
+
+.team-group-quote {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  padding-inline-start: 8px;
+  border-inline-start: 2px solid currentColor;
+  font-size: var(--ui-text-sm);
+  line-height: 1.35;
+  margin-block-end: 5px;
+}
+
+.team-group-quote span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.team-group-quote span:first-child {
+  font-weight: 650;
+}
+
+.team-group-quote span + span {
+  opacity: 0.8;
+}
+
+.team-group-quoted-draft,
+.team-group-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-block-end: 6px;
+  color: var(--muted-foreground);
+  font-size: var(--ui-text-sm);
+}
+
+.team-group-quoted-draft > .team-group-quote {
+  flex: 1;
+  margin: 0;
+  padding-block: 4px;
+}
+
+.team-group-controls {
+  justify-content: center;
+  align-self: center;
+  width: min(100% - 48px, 960px);
+  margin-block: 0 2px;
+}
+
+.team-group-controls button,
+.team-group-text-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: var(--ui-radius-sm);
+  color: var(--foreground);
+  font-size: var(--ui-text-sm);
+}
+
+.team-group-controls button:not(:disabled),
+.team-group-text-button:not(:disabled) {
+  background: var(--surface-raised);
+}
+
+.team-group-controls button:disabled,
+.team-group-text-button:disabled {
+  color: var(--muted-foreground);
+}
+
+.team-group-controls button:hover:not(:disabled),
+.team-group-text-button:hover:not(:disabled) {
+  background: var(--accent);
+}
+
+.team-group-bubble-actions .team-group-text-button {
+  margin-block-start: 4px;
+  margin-inline-end: 4px;
+}
+
+.team-group-mention-root {
+  flex: 1;
+  min-width: 0;
+}
+
+.team-group-mention-root textarea {
+  display: block;
+  width: 100%;
+  border: 0;
+  background: transparent;
+}
+
+.team-group-mention-menu {
+  z-index: 80;
+  width: min(296px, calc(100vw - 40px));
+  max-height: min(270px, 50vh);
+  overflow: auto;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: var(--ui-radius-lg);
+  background: var(--popover);
+  color: var(--popover-foreground);
+  box-shadow: var(--ui-shadow-popover);
+}
+
+.team-group-mention-option {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-height: 32px;
+  padding: 3px 8px;
+  border-radius: var(--ui-radius-sm);
+  cursor: pointer;
+}
+
+.team-group-mention-option[data-highlighted],
+.team-group-mention-option:hover {
+  background: var(--accent);
+  color: var(--accent-foreground);
+}
+
+.team-group-mention-option > .team-avatar {
+  flex: none;
+  width: 21px;
+  height: 21px;
+}
+
+.team-group-mention-option > svg {
+  flex: none;
+  width: 21px;
+}
+
+.team-group-mention-option > span:not(.team-avatar) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.team-group-mention-option > span:nth-child(3) {
+  margin-inline-start: auto;
+  color: var(--muted-foreground);
+  font-size: var(--ui-text-xs);
+}

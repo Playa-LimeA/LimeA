@@ -1,4 +1,5 @@
 import type { TeamWorkStore } from '../../application/ports/team-work-store.ts';
+import type { TeamGroupStore } from '../../application/ports/team-group-store.ts';
 import type { TeamMessagingStore } from '../../application/ports/team-messaging-store.ts';
 import type { TeamSkillStore } from '../../application/ports/team-skill-store.ts';
 import type { TeamReadStore } from '../../application/ports/team-read-store.ts';
@@ -46,6 +47,7 @@ export type StoreMethod = keyof (ConversationStore &
   ContextArchiveStore &
   ContextCompactionProgressStore &
   TeamWorkStore &
+  TeamGroupStore &
   TeamMessagingStore &
   TeamSkillStore &
   TeamReadStore &
@@ -91,6 +93,16 @@ export const STORE_METHODS: StoreMethod[] = [
   'getTeamWorkNotice',
   'answerTeamWorkQuestion',
   'teamRoster',
+  'teamGroupCommand',
+  'claimTeamGroupReply',
+  'failTeamGroupReply',
+  'canStartTeamGroupReply',
+  'recoverTeamGroupReplies',
+  'teamGroupRun',
+  'isTeamGroupSession',
+  'markTeamGroupRunUnconfirmed',
+  'listRevokedTeamGroupRuns',
+  'listTeamGroupRoomsForCharacter',
   'getTeamOfficeSnapshot',
   'teamLetterStatus',
   'teamAddressBook',
@@ -488,6 +500,7 @@ export interface DatabaseMethods
     ContextArchiveStore,
     ContextCompactionProgressStore,
     TeamMessagingStore,
+    TeamGroupStore,
     TeamSkillStore,
     TeamReadStore,
     TeamWorkStore,

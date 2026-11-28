@@ -1,0 +1,329 @@
+import { useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
+import * as Mention from '@diceui/mention';
+import { ArrowUp, AtSign, X } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
+import {
+  teamGroupMentionLimit,
+  type TeamGroupAudience,
+} from '../../../../shared/contracts/team-group';
+import { TeamAvatar, type TeamPerson } from './team-conversations';
+import {
+  editGroupDraftText,
+  groupDraftAudience,
+  replaceGroupDraftText,
+  type GroupTarget,
+  type TeamGroupDraft,
+} from './team-group-draft';
+
+const noValues: string[] = [];
+const maxLength = 1_048_576;
+
+interface MemberChoice extends TeamPerson {
+  position?: string;
+}
+
+interface TeamGroupComposerProps {
+  name: string;
+  members: MemberChoice[];
+  eligibleMemberIds: string[];
+  draft: TeamGroupDraft;
+  disabled: boolean;
+  promptFocus: number;
+  onDraft: (draft: TeamGroupDraft) => void;
+  onSend: (audience: TeamGroupAudience) => void;
+}
+
+export function TeamGroupComposer({
+  name,
+  members,
+  eligibleMemberIds,
+  draft,
+  disabled,
+  promptFocus,
+  onDraft,
+  onSend,
+}: TeamGroupComposerProps) {
+  const { t } = useTranslation('shell');
+  const input = useRef<HTMLTextAreaElement>(null);
+  const composing = useRef(false);
+  const [menu, setMenu] = useState({ version: draft.inputVersion, open: false });
+  const open = menu.version === draft.inputVersion && menu.open;
+  const current = useRef(draft);
+  const caret = useRef(0);
+  const caretAfterReset = useRef<number | null>(null);
+  const nativeCaret = useRef<number | null>(null);
+  const deleteKey = useRef<{ key: string; start: number; end: number } | null>(null);
+  const lastEdit = useRef<{ before: TeamGroupDraft; caret: number; text: string } | null>(null);
+  const previousFocus = useRef(promptFocus);
+  useLayoutEffect(() => {
+    current.current = draft;
+  }, [draft]);
+  useLayoutEffect(() => {
+    const position = caretAfterReset.current;
+    if (position === null) return;
+    caretAfterReset.current = null;
+    input.current?.focus({ preventScroll: true });
+    input.current?.setSelectionRange(position, position);
+  }, [draft.inputVersion]);
+  useLayoutEffect(() => {
+    if (promptFocus === previousFocus.current) return;
+    previousFocus.current = promptFocus;
+    input.current?.focus();
+  }, [promptFocus]);
+
+  const audience = groupDraftAudience(draft, eligibleMemberIds);
+  const recipients = audience.kind === 'members' ? audience.memberIds : [];
+  const invalidMember = recipients.some((id) => !eligibleMemberIds.includes(id));
+  const unavailableEveryone = audience.kind === 'everyone' && !audience.expectedMemberIds.length;
+  const tooMany = recipients.length > teamGroupMentionLimit;
+  let delivery: string = t('chat.team.groupChat.postOnly');
+  if (audience.kind === 'everyone')
+    delivery = t('chat.team.groupChat.postEveryone', { count: audience.expectedMemberIds.length });
+  else if (recipients.length === 1) {
+    const member = members.find((member) => member.id === recipients[0]);
+    delivery = t('chat.team.groupChat.postMember', {
+      name: member?.name ?? draft.quote?.member?.name ?? t('chat.team.unavailableMember'),
+    });
+  } else if (recipients.length)
+    delivery = t('chat.team.groupChat.postMembers', { count: recipients.length });
+  const problem = invalidMember
+    ? t('chat.team.groupChat.invalidMember')
+    : unavailableEveryone
+      ? t('chat.team.groupChat.noRecipients')
+      : tooMany
+        ? t('chat.team.groupChat.tooMany', { count: teamGroupMentionLimit })
+        : null;
+  const canSend = !disabled && !problem && draft.text.length <= maxLength && !!draft.text.trim();
+  const allLabel = t('chat.team.groupChat.everyone');
+  const choices = [
+    ...(members.length
+      ? [{ key: 'everyone', name: allLabel, target: { kind: 'everyone' } as const }]
+      : []),
+    ...members.map((member) => ({
+      key: 'member:' + member.id,
+      name: member.name,
+      member,
+      target: { kind: 'member' as const, id: member.id },
+    })),
+  ];
+
+  function update(next: TeamGroupDraft) {
+    current.current = next;
+    onDraft(next);
+  }
+
+  function textChanged(text: string) {
+    const before = current.current;
+    const cursor = caret.current;
+    const deletion = deleteKey.current;
+    const removed = before.text.length - text.length;
+    const after =
+      nativeCaret.current ??
+      (deletion && removed > 0
+        ? deletion.start === deletion.end && deletion.key === 'Backspace'
+          ? Math.max(0, deletion.start - removed)
+          : deletion.start
+        : text.length);
+    nativeCaret.current = null;
+    deleteKey.current = null;
+    caret.current = after;
+    lastEdit.current = { before, caret: cursor, text };
+    if (text !== before.text) update(editGroupDraftText(before, text, after));
+  }
+
+  function selectTarget(target: GroupTarget, label: string) {
+    const edit = lastEdit.current;
+    lastEdit.current = null;
+    if (!edit) return;
+    const start = edit.before.text.lastIndexOf('@', edit.caret);
+    const mention = '@' + label;
+    const added = mention + ' ';
+    if (
+      start < 0 ||
+      edit.text !== edit.before.text.slice(0, start) + added + edit.before.text.slice(edit.caret)
+    )
+      return;
+    caret.current = start + added.length;
+    update(replaceGroupDraftText(edit.before, start, edit.caret, added, target, mention.length));
+  }
+
+  function handleKey(event: KeyboardEvent<HTMLTextAreaElement>) {
+    const { key, currentTarget } = event;
+    caret.current = currentTarget.selectionStart;
+    deleteKey.current =
+      key === 'Backspace' || key === 'Delete'
+        ? { key, start: currentTarget.selectionStart, end: currentTarget.selectionEnd }
+        : null;
+    if (composing.current || event.nativeEvent.isComposing || event.keyCode === 229) {
+      event.stopPropagation();
+      return;
+    }
+    if (key !== 'Enter' || event.shiftKey || open) return;
+    event.preventDefault();
+    if (canSend) {
+      caretAfterReset.current = 0;
+      onSend(audience);
+    }
+  }
+
+  return (
+    <form
+      className="team-compose team-group-compose"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (canSend && !composing.current) onSend(audience);
+      }}
+    >
+      {draft.quote && (
+        <div className="team-group-quoted-draft">
+          <span className="team-group-quote">
+            <span>{draft.quote.member?.name ?? t('chat.team.groupChat.you')}</span>
+            <span>{draft.quote.text}</span>
+          </span>
+          {draft.notifyQuotedMember && draft.quote.member && !draft.mentions.length && (
+            <button
+              type="button"
+              className="team-group-text-button"
+              onClick={() =>
+                update({ ...draft, notifyQuotedMember: false, revision: draft.revision + 1 })
+              }
+            >
+              {t('chat.team.groupChat.removeQuotedTarget')}
+            </button>
+          )}
+          <button
+            type="button"
+            className="team-group-icon-button"
+            aria-label={t('chat.team.groupChat.removeQuote')}
+            title={t('chat.team.groupChat.removeQuote')}
+            onClick={() =>
+              update({
+                ...draft,
+                quote: null,
+                notifyQuotedMember: false,
+                revision: draft.revision + 1,
+              })
+            }
+          >
+            <X size={15} aria-hidden="true" />
+          </button>
+        </div>
+      )}
+      <div className="team-compose-box">
+        <Mention.Root
+          key={draft.inputVersion}
+          className="team-group-mention-root"
+          inputValue={draft.text}
+          value={noValues}
+          onInputValueChange={textChanged}
+          onValueChange={(values) => {
+            const chosen = choices.find((choice) => choice.key === values.at(-1));
+            if (chosen) selectTarget(chosen.target, chosen.name);
+          }}
+          onOpenChange={(open) => setMenu({ version: draft.inputVersion, open })}
+          onFilter={(keys, term) => {
+            const query = term.trim().toLocaleLowerCase();
+            return keys.filter((key) =>
+              choices
+                .find((choice) => choice.key === key)
+                ?.name.toLocaleLowerCase()
+                .includes(query),
+            );
+          }}
+          loop
+        >
+          <Mention.Input
+            asChild
+            aria-label={t('chat.team.messageTo', { name })}
+            aria-describedby="team-group-delivery"
+            placeholder={t('chat.team.messageTo', { name })}
+            maxLength={maxLength}
+          >
+            <textarea
+              ref={input}
+              rows={1}
+              value={draft.text}
+              onCompositionStart={() => {
+                composing.current = true;
+              }}
+              onCompositionEnd={() => {
+                composing.current = false;
+              }}
+              onKeyDownCapture={handleKey}
+              onChangeCapture={(event) => {
+                nativeCaret.current = event.currentTarget.selectionStart;
+              }}
+              onSelect={(event) => {
+                caret.current = event.currentTarget.selectionStart;
+              }}
+              onClick={(event) => {
+                caret.current = event.currentTarget.selectionStart;
+              }}
+              onPaste={(event) => {
+                const field = event.currentTarget;
+                const before = current.current;
+                const { selectionStart, selectionEnd } = field;
+                const available = maxLength - before.text.length + selectionEnd - selectionStart;
+                const pasted = event.clipboardData
+                  .getData('text/plain')
+                  .replace(/\r\n?/g, '\n')
+                  .slice(0, Math.max(0, available));
+                event.preventDefault();
+                if (!pasted) return;
+                lastEdit.current = null;
+                caret.current = selectionStart + pasted.length;
+                caretAfterReset.current = caret.current;
+                update({
+                  ...replaceGroupDraftText(before, selectionStart, selectionEnd, pasted),
+                  inputVersion: before.inputVersion + 1,
+                });
+              }}
+            />
+          </Mention.Input>
+          <Mention.Portal>
+            <Mention.Content
+              className="team-group-mention-menu"
+              side="top"
+              align="start"
+              sideOffset={12}
+              aria-label={t('chat.team.groupChat.mention')}
+            >
+              {choices.map((choice) => {
+                const member = 'member' in choice ? choice.member : undefined;
+                const sameName = members.filter((peer) => peer.name === choice.name).length > 1;
+                return (
+                  <Mention.Item
+                    className="team-group-mention-option"
+                    key={choice.key}
+                    value={choice.key}
+                    label={choice.name}
+                  >
+                    {member ? (
+                      <TeamAvatar people={[member]} />
+                    ) : (
+                      <AtSign size={16} aria-hidden="true" />
+                    )}
+                    <span>{choice.name}</span>
+                    {sameName && member?.position && <span>{member.position}</span>}
+                  </Mention.Item>
+                );
+              })}
+            </Mention.Content>
+          </Mention.Portal>
+        </Mention.Root>
+        <button
+          className="team-send"
+          type="submit"
+          aria-label={t('chat.send')}
+          title={delivery}
+          disabled={!canSend}
+        >
+          <ArrowUp aria-hidden="true" />
+        </button>
+      </div>
+      <small id="team-group-delivery" role={problem ? 'alert' : undefined}>
+        {problem ?? delivery}
+      </small>
+    </form>
+  );
+}

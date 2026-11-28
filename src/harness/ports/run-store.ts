@@ -5,6 +5,7 @@ export type RunRecord = ChatRun;
 export type RunStatus = RunRecord['status'];
 
 export interface BeginRun {
+  teamGroupReply?: import('../../shared/contracts/team-group.ts').TeamGroupRunRef;
   teamWorkSelection?: import('../../shared/contracts/team-work.ts').TeamWorkSelection;
   teamWorkTaskId?: string;
   /**

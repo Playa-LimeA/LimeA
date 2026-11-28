@@ -45,7 +45,10 @@ export class HarnessError extends Error {
 }
 
 export function createRunController(options: RunControllerOptions) {
-  const active = new Map<string, { controller: AbortController; done: Promise<void> }>();
+  const active = new Map<
+    string,
+    { controller: AbortController; done: Promise<void>; teamGroup: boolean }
+  >();
   const admissions = new Set<Promise<RunRecord>>();
   let closed = false;
   let disposal: Promise<void> | undefined;
@@ -72,6 +75,8 @@ export function createRunController(options: RunControllerOptions) {
     controller: AbortController,
     preferences?: import('../../shared/contracts/model-preferences.ts').ModelPreferences,
   ): Promise<void> => {
+    const { tools, coordination, prepareModelContext, onModelContextPrepared } =
+      input.teamGroupReply ? {} : options;
     let outcome: ExecutionOutcome = failedOutcome('invalid-response');
     const identity = {
       sessionId: record.sessionId,
@@ -100,7 +105,7 @@ export function createRunController(options: RunControllerOptions) {
 
     try {
       await input.admitted?.(record);
-      await options.coordination?.started(record, controller.signal);
+      await coordination?.started(record, controller.signal);
       if (controller.signal.aborted) {
         outcome = { status: 'cancelled' };
       } else {
@@ -179,7 +184,7 @@ export function createRunController(options: RunControllerOptions) {
         // WebSearch 的开关与本步 Driver 的搜索计划同源（运行记录的 searchPlan 取自首步
         // Driver），换模型后搜索方式跟随新连接，工具列表与系统提示词不会各说各话。
         const teamDirect = isTeamDirectSession(record.sessionId);
-        const memoryWriteTool = await options.tools?.memoryWriteTool?.(record).catch((error) => {
+        const memoryWriteTool = await tools?.memoryWriteTool?.(record).catch((error) => {
           trace('run.memory-write-unavailable', { error });
           return null;
         });
@@ -190,11 +195,11 @@ export function createRunController(options: RunControllerOptions) {
           imageTool: ToolDefinition | undefined,
           teamReadResult: boolean,
         ) =>
-          driver.toolsSupported && options.tools
+          driver.toolsSupported && tools
             ? {
-                ...options.tools,
+                ...tools,
                 definitions: teamDirect
-                  ? options.tools.definitions
+                  ? tools.definitions
                       .filter(
                         (tool) =>
                           allowsMemoryTool(tool) &&
@@ -206,15 +211,15 @@ export function createRunController(options: RunControllerOptions) {
                       )
                       .map((tool) => {
                         if (tool.name === 'Ask' && isTeamWorkQuestion(record.inputMessageId))
-                          return options.tools?.teamWorkAskDefinition ?? tool;
-                        if (tool.name === 'Skill') return options.tools?.teamSkillDefinition;
+                          return tools.teamWorkAskDefinition ?? tool;
+                        if (tool.name === 'Skill') return tools.teamSkillDefinition;
                         if (isTeamLocalReadTool(tool.name))
-                          return options.tools?.teamReadDefinitions?.[tool.name];
+                          return tools.teamReadDefinitions?.[tool.name];
                         return tool;
                       })
                       .filter((tool): tool is ToolDefinition => tool !== undefined)
                   : [
-                      ...[...options.tools.definitions, ...(imageTool ? [imageTool] : [])].filter(
+                      ...[...tools.definitions, ...(imageTool ? [imageTool] : [])].filter(
                         (tool) =>
                           allowsMemoryTool(tool) &&
                           tool.name !== 'TeamMessage' &&
@@ -223,8 +228,7 @@ export function createRunController(options: RunControllerOptions) {
                             tool.name === 'GenerateImage' ||
                             isMemoryWriteTool(tool.name) ||
                             isBudgetedContextTool(tool.name)) &&
-                          (options.coordination?.permits(record, tool.name) ??
-                            !isAgentTool(tool.name)) &&
+                          (coordination?.permits(record, tool.name) ?? !isAgentTool(tool.name)) &&
                           modeAllowsTool(
                             record.conversationMode ?? input.conversationMode ?? 'work',
                             tool.name,
@@ -233,9 +237,9 @@ export function createRunController(options: RunControllerOptions) {
                           (tool.name !== 'ReadImage' || driver.imageInputSupported === true),
                       ),
                       ...(input.workspaceRoot
-                        ? (options.tools.dynamicDefinitions?.(record) ?? [])
+                        ? (tools.dynamicDefinitions?.(record) ?? [])
                         : []
-                      ).filter((tool) => options.coordination?.permits(record, tool.name) ?? true),
+                      ).filter((tool) => coordination?.permits(record, tool.name) ?? true),
                     ],
               }
             : undefined;
@@ -266,11 +270,11 @@ export function createRunController(options: RunControllerOptions) {
           if (controller.signal.aborted) break;
           const stepId = randomUUID();
           const observations =
-            (await options.coordination?.beforeStep(record, stepId, output.parts.length)) ?? [];
+            (await coordination?.beforeStep(record, stepId, output.parts.length)) ?? [];
           messages.push(...observations);
-          if (options.tools?.projectMessages) {
+          if (tools?.projectMessages) {
             const before = estimateContextTokens(messages);
-            const projected = await options.tools.projectMessages(record, messages);
+            const projected = await tools.projectMessages(record, messages);
             messages.splice(0, messages.length, ...projected);
             if (observedTokens !== undefined)
               observedTokens = Math.max(
@@ -311,12 +315,12 @@ export function createRunController(options: RunControllerOptions) {
           let enabledTools = enabledToolsFor(
             input.model,
             input.model.toolsSupported && !teamDirect
-              ? await options.tools?.imageGenerationDefinition?.(record.runId)
+              ? await tools?.imageGenerationDefinition?.(record.runId)
               : undefined,
-            teamDirect && Boolean(await options.tools?.teamReadResult?.(record)),
+            teamDirect && Boolean(await tools?.teamReadResult?.(record)),
           );
           const interaction =
-            (await options.tools?.interactionPolicy?.(record)) ??
+            (await tools?.interactionPolicy?.(record)) ??
             (initialTool
               ? {
                   revision: `initial:${initialTool}`,
@@ -353,26 +357,22 @@ export function createRunController(options: RunControllerOptions) {
             stepOrdinal,
             stepTools,
             options: {
-              ...(options.prepareModelContext
-                ? { prepareModelContext: options.prepareModelContext }
-                : {}),
-              ...(options.onModelContextPrepared
-                ? { onModelContextPrepared: options.onModelContextPrepared }
-                : {}),
+              ...(prepareModelContext ? { prepareModelContext } : {}),
+              ...(onModelContextPrepared ? { onModelContextPrepared } : {}),
               ...(options.attempts ? { attempts: options.attempts } : {}),
               ...(options.retryPolicy ? { retryPolicy: options.retryPolicy } : {}),
-              tools: options.tools,
+              tools,
             },
             messages,
             modelContext: async () => [
-              ...((await (teamDirect ? options.tools : stepTools)?.modelContext?.(
+              ...((await (teamDirect ? tools : stepTools)?.modelContext?.(
                 record,
                 stepTools?.definitions ?? [],
               )) ?? []),
-              ...((await options.coordination?.context?.(record)) ?? []),
+              ...((await coordination?.context?.(record)) ?? []),
             ],
-            ...(options.coordination?.requestStarting
-              ? { beforeRequest: () => options.coordination!.requestStarting!(record, stepId) }
+            ...(coordination?.requestStarting
+              ? { beforeRequest: () => coordination.requestStarting!(record, stepId) }
               : {}),
             interaction,
             consecutiveMissingToolCalls,
@@ -392,11 +392,11 @@ export function createRunController(options: RunControllerOptions) {
             break;
           }
           if (controller.signal.aborted) break;
-          await options.coordination?.afterStep(record, stepId);
+          await coordination?.afterStep(record, stepId);
           if (interaction?.required)
             consecutiveMissingToolCalls = step.calls.size ? 0 : consecutiveMissingToolCalls + 1;
           if (!step.calls.size) {
-            const latest = await options.tools?.interactionPolicy?.(record);
+            const latest = await tools?.interactionPolicy?.(record);
             const response = () =>
               step.responseMessages ?? [
                 {
@@ -412,7 +412,7 @@ export function createRunController(options: RunControllerOptions) {
               messages.push(...response());
               continue;
             }
-            if (await options.coordination?.beforeComplete(record, controller.signal)) {
+            if (await coordination?.beforeComplete(record, controller.signal)) {
               messages.push(...response());
               continue;
             }
@@ -465,8 +465,8 @@ export function createRunController(options: RunControllerOptions) {
         options: {
           store: options.store,
           ...(options.attempts ? { attempts: options.attempts } : {}),
-          ...(options.coordination ? { coordination: options.coordination } : {}),
-          tools: options.tools,
+          ...(coordination ? { coordination } : {}),
+          tools,
         },
         supportsRequestRetry: input.model.supportsRequestRetry,
         notify,
@@ -481,6 +481,7 @@ export function createRunController(options: RunControllerOptions) {
     const requestedRunId = randomUUID();
     const record = await options.store.beginRun({
       ...(input.conversationCommand ? { conversationCommand: input.conversationCommand } : {}),
+      ...(input.teamGroupReply ? { teamGroupReply: input.teamGroupReply } : {}),
       ...(input.teamWorkSelection ? { teamWorkSelection: input.teamWorkSelection } : {}),
       ...(input.teamWorkTaskId ? { teamWorkTaskId: input.teamWorkTaskId } : {}),
       ...(input.agentTaskId ? { agentTaskId: input.agentTaskId } : {}),
@@ -526,18 +527,19 @@ export function createRunController(options: RunControllerOptions) {
     if (record.runId !== requestedRunId || record.status !== 'running') return record;
     const controller = new AbortController();
     if (closed) controller.abort();
+    const tools = input.teamGroupReply ? undefined : options.tools;
     const done = Promise.resolve()
       .then(() => execute(input, record, controller, preferences))
       .finally(async () => {
         try {
-          await options.tools?.finished?.(record);
+          await tools?.finished?.(record);
         } catch (error) {
           diagnose('plugin.finish-error', { error });
         }
         active.delete(record.runId);
-        options.tools?.release?.(record.runId);
+        tools?.release?.(record.runId);
       });
-    active.set(record.runId, { controller, done });
+    active.set(record.runId, { controller, done, teamGroup: Boolean(input.teamGroupReply) });
     return record;
   };
 
@@ -552,10 +554,10 @@ export function createRunController(options: RunControllerOptions) {
       );
       return request;
     },
-    cancel(runId: string): boolean {
+    cancel(runId: string, policy?: { excludeTeamGroup: true }): boolean {
       diagnose('run.cancel-requested', { runId });
       const entry = active.get(runId);
-      if (!entry) return false;
+      if (!entry || (policy?.excludeTeamGroup && entry.teamGroup)) return false;
       entry.controller.abort();
       return true;
     },

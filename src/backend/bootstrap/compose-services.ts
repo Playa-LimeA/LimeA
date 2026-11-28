@@ -5,6 +5,7 @@ import {
 } from '../../application/conversations/team-messaging.ts';
 import { deviceTimeNotice } from '../../application/conversations/command-authorization.ts';
 import { teamDirectSessionId } from '../../application/conversations/team-direct-session.ts';
+import { createTeamGroupService } from '../../application/conversations/team-group-service.ts';
 import { createTeamWorkService } from '../../application/conversations/team-work-service.ts';
 import {
   createTeamWorkAnswerTool,
@@ -21,6 +22,8 @@ import {
 } from '../../shared/contracts/team-notice.ts';
 import { isTeamWorkQuestion } from '../../shared/contracts/team-work.ts';
 import { isTeamDirectSession } from '../../shared/contracts/team-direct.ts';
+import { isTeamGroupSessionId } from '../../shared/contracts/team-group-session.ts';
+import type { TeamGroupChange } from '../../shared/contracts/team-group.ts';
 import { createMcpService } from '../../application/mcp/mcp-service.ts';
 import { createFileBrowserSystem } from '../../infrastructure/filesystem/file-browser-system.ts';
 import { createMcpClient } from '../../integrations/mcp/client.ts';
@@ -185,6 +188,7 @@ export function composeServices(options: {
   onProgress: (value: DatabaseProgress) => void;
   onFailure: (error: Error) => void;
   onChatEvent: (event: ChatEvent) => void;
+  onTeamGroupChanged?: (event: TeamGroupChange) => void;
   onSpeechEvent?: (value: SpeechEvent) => void;
   resolveSpeechCredential?: (request: {
     providerId: string;
@@ -254,6 +258,8 @@ export function composeServices(options: {
     store: database.store,
     legacy: () => characters.settings(),
     onDeleted: () => void reconcileTeamWork().catch(reportTeamWorkError),
+    onChanged: (characterId) =>
+      void teamGroup.onCharacterChanged(characterId).catch(reportTeamGroupError),
   });
   const characterMarketPreferences = createCharacterMarketPreferencesStore(
     join(options.dataDirectory, 'character-market-preferences.json'),
@@ -753,6 +759,21 @@ export function composeServices(options: {
     const receipts = await database.store.queueTeamReplies(sessionId);
     for (const receipt of receipts) notifyTeamDelivery(receipt);
   }
+  function reportTeamGroupError(error: unknown) {
+    console.warn('[LimeA] 部门群聊待核对', error);
+  }
+  const teamGroup = createTeamGroupService({
+    store: database.store,
+    ready,
+    resolveModel: async (characterId) =>
+      (await options.resolveModelConnection?.(undefined, characterId)) ?? null,
+    start: (claim, model) => chat.startTeamGroupRun(claim, model.connection, model.userProfile),
+    cancel: (runId) => {
+      runs.cancel(runId);
+    },
+    changed: (change) => options.onTeamGroupChanged?.(change),
+    onError: reportTeamGroupError,
+  });
   const runs = createRunController({
     prepareModelContext: prepareMemoryContext,
     onModelContextPrepared: (run, stepId, receipt) =>
@@ -766,13 +787,15 @@ export function composeServices(options: {
       ...database.store,
       async saveOutput(input) {
         const saved = await database.store.saveOutput(input);
-        messageImages.schedule(saved.messageId);
+        if (!isTeamGroupSessionId(saved.sessionId)) messageImages.schedule(saved.messageId);
         return saved;
       },
       async finishRun(input) {
         const run = await database.store.finishRun(input);
-        memory.wake();
-        messageImages.schedule(run.outputMessageId);
+        if (!isTeamGroupSessionId(run.sessionId)) {
+          memory.wake();
+          messageImages.schedule(run.outputMessageId);
+        }
         return run;
       },
     },
@@ -780,6 +803,12 @@ export function composeServices(options: {
     readModelPreferences: modelPreferences.get,
     ...(diagnose ? { onDiagnostic: diagnose } : {}),
     emit: (event) => {
+      if (event.type === 'run-unconfirmed') teamGroup.pause();
+      if (isTeamGroupSessionId(event.sessionId)) {
+        teamGroup.onRunEvent(event);
+        if (event.type === 'run-finished') cleanup.schedule();
+        return;
+      }
       stream.apply(event);
       if (event.type === 'run-unconfirmed' && isTeamDirectSession(event.sessionId)) {
         const { type, sessionId, runId, messageId, errorCode } = event;
@@ -935,6 +964,8 @@ export function composeServices(options: {
         }
       },
       authorize: async (run, record, signal, pending, definition) => {
+        if (isTeamGroupSessionId(run.sessionId))
+          throw new FileReadError('team-group-tools-unavailable');
         const teamDirect = isTeamDirectSession(run.sessionId);
         if (
           teamDirect &&
@@ -1041,6 +1072,7 @@ export function composeServices(options: {
   // 子代理会话由主代理调度，侧聊会话只经侧聊服务运行；两者都不接受直接运行或分支。
   const isInternalSession = async (id: string) =>
     isTeamDirectSession(id) ||
+    isTeamGroupSessionId(id) ||
     Boolean(
       (await database.store.getAgentTask({ childSessionId: id })) ??
       (await database.store.getSideChatParent(id)),
@@ -1057,6 +1089,7 @@ export function composeServices(options: {
     projectToolHistory: knowledgeContext.project,
     conversations: database.store,
     isInternalSession,
+    canStartTeamGroupReply: database.store.canStartTeamGroupReply,
     // 分支运行的观察仍记在最初来源运行上，按来源运行读取，分支历史与分叉时一致。
     runtimeHistory: async (branchRunId) => {
       const runId = (await database.store.getBranchSourceRun(branchRunId)) ?? branchRunId;
@@ -1074,6 +1107,7 @@ export function composeServices(options: {
       ];
     },
     onRunAdmitted: async (run, connection, profile, internal) => {
+      if (isTeamGroupSessionId(run.sessionId)) return;
       await connections.bindRun(run.runId, run.sessionId);
       if (internal?.teamDirect && !isTeamUserRun(run.requestKey)) {
         options.onChatEvent({
@@ -1249,7 +1283,7 @@ export function composeServices(options: {
         },
         userProfile,
         shellSnapshot,
-        admittedSearchPlan ?? search.externalPlan(),
+        variant === 'team-group' ? undefined : (admittedSearchPlan ?? search.externalPlan()),
         runId ? await database.store.getRunCharacter(runId) : undefined,
         skillSnapshot,
         conversationMode,
@@ -1295,12 +1329,14 @@ export function composeServices(options: {
   void ready
     .then(() => resumeTeamNotices('startup'))
     .catch(() => console.warn('[LimeA] 成员留言待恢复'));
+  void teamGroup.recover().catch(reportTeamGroupError);
   const conversationCommands = createConversationCommandService({
     conversations: database.store,
     chat,
   });
   return {
     connections,
+    teamGroup,
     memory: memory.api,
     moments: moments.api,
     teamMessaging: {
@@ -1389,6 +1425,7 @@ export function composeServices(options: {
       try {
         await files.dispose();
         await automations.dispose();
+        await teamGroup.dispose();
         await teamWork.dispose();
         await sessionInputs.dispose();
         await chat.dispose();

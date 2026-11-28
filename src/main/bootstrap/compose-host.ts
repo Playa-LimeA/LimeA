@@ -79,6 +79,11 @@ export function composeHost(disposeEarlyStartup: () => Promise<void>) {
       if (window && !window.isDestroyed() && !window.webContents.isDestroyed())
         window.webContents.send(DESKTOP_IPC.chatEvent, event);
     },
+    onTeamGroupChanged: (value) => {
+      const window = windows.getMainWindow();
+      if (window && !window.isDestroyed() && !window.webContents.isDestroyed())
+        window.webContents.send(DESKTOP_IPC.teamGroupChanged, value);
+    },
     // 插件选文件走宿主内置对话框：路径只回给插件，不经过渲染进程（与头像同款安全模式）。
     onPluginDialog: async (request: PluginDialogRequest): Promise<PluginDialogResult> => {
       const window = windows.getMainWindow();

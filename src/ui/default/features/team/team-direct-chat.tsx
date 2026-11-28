@@ -289,7 +289,6 @@ export function TeamDirectChat({
         onOpenAutomation={onOpenAutomation}
         name={name}
         assistant={assistant}
-        group={false}
         messages={messages}
         renderText={renderText}
         renderAsk={(tool) => (

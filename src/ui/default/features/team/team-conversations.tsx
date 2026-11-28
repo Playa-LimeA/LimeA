@@ -277,7 +277,6 @@ export function TeamChat({
   older,
   name,
   assistant,
-  group,
   messages,
   draft,
   onDraft,
@@ -291,7 +290,6 @@ export function TeamChat({
   composerRef?: React.Ref<HTMLTextAreaElement> | undefined;
   name: string;
   assistant: boolean;
-  group: boolean;
   busy?: boolean;
   approval?: React.ReactNode;
   feedback?: React.ReactNode;
@@ -317,7 +315,7 @@ export function TeamChat({
   const follow = useRef(true);
   const last = messages.at(-1);
   const waiting = Boolean(replyIndicator);
-  const sendLabel = t(group ? 'chat.team.send' : 'chat.send');
+  const sendLabel = t('chat.send');
   const canSend =
     !busy && !attachments?.uploading && Boolean(draft.trim() || attachments?.submission);
   useLayoutEffect(() => {
@@ -385,7 +383,7 @@ export function TeamChat({
                 )
               : t('chat.team.today')}
           </div>
-          {assistant ? (
+          {assistant && (
             <>
               <p className="team-bubble">{t('chat.team.hello')}</p>
               {onPick && (
@@ -398,10 +396,6 @@ export function TeamChat({
                 </div>
               )}
             </>
-          ) : (
-            group && (
-              <p className="team-conversation-start">{t('chat.team.groupStart', { name })}</p>
-            )
           )}
           <div role="log" aria-label={t('chat.team.messages')} className="team-message-log">
             {older}
@@ -527,7 +521,7 @@ export function TeamChat({
             <ArrowUp aria-hidden="true" />
           </button>
         </div>
-        {(feedback || group) && <small>{group ? t('chat.team.local') : feedback}</small>}
+        {feedback && <small>{feedback}</small>}
       </form>
     </>
   );

@@ -35,6 +35,7 @@ export function createCharacterLibraryService(options: {
   store: CharacterLibraryStore;
   legacy: () => Promise<CharacterSettingsView>;
   onDeleted?: () => void;
+  onChanged?: (characterId: string) => void;
 }) {
   const legacyReferencePaths = new LRUCache<string, string[], CharacterReference>({
     max: 64,
@@ -108,6 +109,7 @@ export function createCharacterLibraryService(options: {
       archive: await writeCharacterArchive(files),
     };
     await options.store.saveCharacterRevision({ ...stored, expectedRevision });
+    options.onChanged?.(stored.summary.characterId);
     return toDocument(stored, next);
   };
   const importBytes = async (bytes: Uint8Array, mustBeNew = false) => {
@@ -126,6 +128,7 @@ export function createCharacterLibraryService(options: {
       archive: bytes,
     };
     await options.store.saveCharacterRevision({ ...stored, expectedRevision: revision - 1 });
+    options.onChanged?.(stored.summary.characterId);
     return toDocument(stored, inspected);
   };
   return {
@@ -242,6 +245,7 @@ export function createCharacterLibraryService(options: {
           for (const key of legacyReferencePaths.keys())
             if (key.startsWith(`${input.characterId}\0`)) legacyReferencePaths.delete(key);
           options.onDeleted?.();
+          options.onChanged?.(input.characterId);
           result = null;
           break;
         case 'remove-reference-image': {

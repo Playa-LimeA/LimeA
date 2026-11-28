@@ -11,6 +11,10 @@ import {
   type TeamDirectInput,
 } from '../../shared/contracts/team-direct.ts';
 import { teamDirectSessionId } from './team-direct-session.ts';
+import { isTeamGroupSessionId } from '../../shared/contracts/team-group-session.ts';
+import type { TeamGroupRunRef } from '../../shared/contracts/team-group.ts';
+import type { TeamGroupClaim } from '../ports/team-group-store.ts';
+import { teamGroupHistory } from './team-group-history.ts';
 import { messageInputContextSchema } from '../../shared/contracts/message-input-context.ts';
 import { modelInputContent } from './message-input-context.ts';
 import { pluginToolNameSchema } from '../../shared/contracts/tools/plugin.ts';
@@ -146,6 +150,7 @@ export interface InternalRunContext {
 export type ModelDriverVariant =
   | 'side-chat'
   | 'team-direct'
+  | 'team-group'
   | 'team-notice'
   | 'team-consult'
   | 'team-reply'
@@ -167,6 +172,7 @@ export function createChatService(
       internal?: InternalRunContext,
     ) => Promise<void>;
     isInternalSession?: (sessionId: string) => Promise<boolean>;
+    canStartTeamGroupReply?: (reply: TeamGroupRunRef) => Promise<boolean>;
     /** 发送前核对本条消息的附件图片并返回快照摘要；由图片服务实现。 */
     checkAttachmentImages?: (input: {
       draftId?: string;
@@ -198,7 +204,7 @@ export function createChatService(
     } | null>;
   },
 ) {
-  const pendingStarts = new Set<Promise<StartChatRunResult>>();
+  const pendingStarts = new Set<Promise<unknown>>();
   let disposed = false;
   let disposal: Promise<void> | undefined;
 
@@ -210,6 +216,64 @@ export function createChatService(
 
   const readHistory = createHistoryReader(options, loadMessage);
   const manualCompactor = createManualHistoryCompactor(options, loadMessage);
+
+  const startTeamGroupRun = (
+    claim: TeamGroupClaim,
+    connection: ChatModelConnection,
+    profile: UserProfile = DEFAULT_USER_PROFILE,
+  ) => {
+    const { canStartTeamGroupReply } = options;
+    const startReply = async () => {
+      if (disposed || !canStartTeamGroupReply || !isTeamGroupSessionId(claim.sessionId))
+        throw new ChatServiceError('team-group-unavailable', '群回复入口不可用');
+      const teamGroupReply = {
+        replyId: claim.replyId,
+        attempt: claim.attempt,
+        generation: claim.generation,
+      };
+      const createDriver = (runId?: string) =>
+        options.createModelDriver(
+          connection,
+          undefined,
+          profile,
+          undefined,
+          runId,
+          undefined,
+          'chat',
+          'team-group',
+        );
+      const model = await createDriver();
+      return options.runs.start({
+        teamGroupReply,
+        sessionId: claim.sessionId,
+        requestKey: claim.requestKey,
+        content: claim.content,
+        modelRef: connection.offeringId,
+        characterId: claim.characterId,
+        conversationMode: 'chat',
+        createSession: true,
+        title: titleFrom(claim.content),
+        model,
+        admitted: async (run) => {
+          if (!(await canStartTeamGroupReply(teamGroupReply))) options.runs.cancel(run.runId);
+        },
+        beforeReply: async () => ({
+          kind: (await canStartTeamGroupReply(teamGroupReply)) ? 'reply' : 'cancelled',
+        }),
+        ...(options.characterSnapshots
+          ? { prepareModel: (runId) => Promise.resolve(createDriver(runId)) }
+          : {}),
+        loadHistory: async (_inputId, context) => teamGroupHistory(claim, context.model),
+      });
+    };
+    const request = startReply();
+    pendingStarts.add(request);
+    void request.then(
+      () => pendingStarts.delete(request),
+      () => pendingStarts.delete(request),
+    );
+    return request;
+  };
 
   const start = async (
     input: StartChatRunInput,
@@ -253,7 +317,8 @@ export function createChatService(
       !internal?.agentTask &&
       !internal?.sideChat &&
       !internal?.teamDirect &&
-      (await options.isInternalSession?.(input.sessionId))
+      (isTeamGroupSessionId(input.sessionId) ||
+        (await options.isInternalSession?.(input.sessionId)))
     )
       throw new ChatServiceError('session-missing', '内部会话不接受直接运行');
     const conversationMode = input.conversationMode ?? existingSession?.conversationMode ?? 'work';
@@ -769,6 +834,7 @@ export function createChatService(
         attachmentOwnerKey,
       );
     },
+    startTeamGroupRun,
     startRun,
     /** 后台队列派发：与普通发送同一准入，领取队首与创建运行同事务。 */
     startQueuedRun(
@@ -798,7 +864,7 @@ export function createChatService(
       return request;
     },
     async cancelRun(runId: string): Promise<void> {
-      const stopped = options.runs.cancel(runId);
+      const stopped = options.runs.cancel(runId, { excludeTeamGroup: true });
       const owned = options.commands
         ? (await options.conversations.listCommands({ active: true })).some(
             (r) => r.originRunId === runId,

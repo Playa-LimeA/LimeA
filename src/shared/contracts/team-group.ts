@@ -1,0 +1,127 @@
+import { z } from 'zod';
+import { teamMemberId } from './team-messaging.ts';
+
+export const teamGroupMentionLimit = 3;
+export const teamGroupNameLimit = 80;
+
+const roomId = z.string().startsWith('room:').max(128);
+const recordId = z.string().uuid();
+const memberIds = z.array(teamMemberId);
+const name = z.string().trim().min(1).max(teamGroupNameLimit);
+const attempt = z.number().int().nonnegative();
+const roundTarget = { roomId, batchId: recordId, generation: attempt };
+
+export const legacyTeamGroupDepartment = z
+  .object({
+    id: roomId,
+    name: z.string().trim().min(1),
+    memberIds,
+    createdAt: z.number().int().nonnegative(),
+  })
+  .strict();
+
+export type LegacyTeamGroupDepartment = z.infer<typeof legacyTeamGroupDepartment>;
+
+export const teamGroupAudienceSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('none') }).strict(),
+  z
+    .object({ kind: z.literal('members'), memberIds: memberIds.min(1).max(teamGroupMentionLimit) })
+    .strict(),
+  z.object({ kind: z.literal('everyone'), expectedMemberIds: memberIds }).strict(),
+]);
+
+export type TeamGroupAudience = z.infer<typeof teamGroupAudienceSchema>;
+
+export const teamGroupRequestSchema = z.discriminatedUnion('op', [
+  z
+    .object({ op: z.literal('initialize'), departments: z.array(legacyTeamGroupDepartment) })
+    .strict(),
+  z.object({ op: z.literal('list') }).strict(),
+  z.object({ op: z.literal('create'), name, memberIds: memberIds.min(2) }).strict(),
+  z.object({ op: z.literal('rename'), roomId, name }).strict(),
+  z.object({ op: z.literal('addMembers'), roomId, memberIds: memberIds.min(1) }).strict(),
+  z.object({ op: z.literal('removeMember'), roomId, memberId: teamMemberId }).strict(),
+  z.object({ op: z.literal('open'), roomId }).strict(),
+  z
+    .object({
+      op: z.literal('send'),
+      roomId,
+      requestKey: recordId,
+      text: z.string().trim().min(1).max(1_048_576),
+      replyToId: recordId.optional(),
+      audience: teamGroupAudienceSchema,
+    })
+    .strict(),
+  z.object({ op: z.literal('stop'), ...roundTarget }).strict(),
+  z.object({ op: z.literal('continue'), ...roundTarget }).strict(),
+  z.object({ op: z.literal('cancelRemaining'), ...roundTarget }).strict(),
+  z.object({ op: z.literal('retry'), roomId, replyId: recordId, attempt }).strict(),
+]);
+
+export type TeamGroupRequest = z.infer<typeof teamGroupRequestSchema>;
+
+export const teamGroupRunRefSchema = z
+  .object({ replyId: recordId, attempt: attempt.min(1), generation: attempt })
+  .strict();
+
+export type TeamGroupRunRef = z.infer<typeof teamGroupRunRefSchema>;
+
+export interface TeamGroupDepartment extends LegacyTeamGroupDepartment {
+  eligibleMemberIds: string[];
+  lastMessage: { text: string; createdAt: number } | null;
+}
+
+export type TeamGroupReplyStatus =
+  | 'queued'
+  | 'running'
+  | 'stopping'
+  | 'unconfirmed'
+  | 'paused'
+  | 'completed'
+  | 'failed'
+  | 'cancelled'
+  | 'interrupted';
+
+export interface TeamGroupReply {
+  id: string;
+  characterId: string;
+  authorName: string;
+  status: TeamGroupReplyStatus;
+  attempt: number;
+  text: string | null;
+  publishedAt: number | null;
+  errorCode: string | null;
+  retryable: boolean;
+}
+
+export interface TeamGroupMessage {
+  id: string;
+  text: string;
+  createdAt: number;
+  replyToId: string | null;
+  replies: TeamGroupReply[];
+}
+
+export interface TeamGroupBatch {
+  id: string;
+  generation: number;
+  status: 'running' | 'paused' | 'stopping' | 'unconfirmed';
+}
+
+export interface TeamGroupRoom {
+  roomId: string;
+  batch: TeamGroupBatch | null;
+  messages: TeamGroupMessage[];
+  instanceId?: string;
+  version?: number;
+}
+
+export type TeamGroupResult =
+  | { kind: 'departments'; departments: TeamGroupDepartment[]; createdRoomId?: string }
+  | { kind: 'room'; room: TeamGroupRoom }
+  | { kind: 'error'; code: string };
+
+export interface TeamGroupChange {
+  roomId?: string;
+  departments?: boolean;
+}

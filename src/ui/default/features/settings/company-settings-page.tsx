@@ -15,6 +15,7 @@ import { TeamCompanyForm, TeamCompanyLoading } from '../team/team-company-form';
 import {
   createCompanyDepartment,
   inviteToCompany,
+  loadCompany,
   saveCompanyMemberPosition,
   saveCompanyProfile,
   useTeamCompany,
@@ -37,7 +38,7 @@ export function CompanySettingsPage({
   onOpenDepartment: (id: string) => void;
 }) {
   const { t } = useTranslation('shell');
-  const { company, failed } = useTeamCompany();
+  const { company, failed, departmentsFailed } = useTeamCompany();
   const team = useTeamMembers(services, !!company, company?.memberIds);
   const { members, candidates, emptyLibrary, loadState, reload } = team;
   const [view, setView] = useState<CompanyView>('overview');
@@ -119,6 +120,7 @@ export function CompanySettingsPage({
           <CompanyDepartments
             company={company}
             members={members}
+            failed={departmentsFailed}
             onCreate={() => setPicker('department')}
             onOpenDepartment={onOpenDepartment}
           />
@@ -314,11 +316,13 @@ function CompanyMembers({
 function CompanyDepartments({
   company,
   members,
+  failed,
   onCreate,
   onOpenDepartment,
 }: {
   company: TeamCompany;
   members: TeamPerson[];
+  failed: boolean;
   onCreate: () => void;
   onOpenDepartment: (id: string) => void;
 }) {
@@ -327,11 +331,21 @@ function CompanyDepartments({
     <section className="company-settings-section" aria-label={t('chat.team.departments')}>
       <header className="settings-page-header company-settings-title-row">
         <h1>{t('chat.team.departments')}</h1>
-        <Button type="button" size="sm" variant="outline" onClick={onCreate}>
+        <Button type="button" size="sm" variant="outline" onClick={onCreate} disabled={failed}>
           <Plus aria-hidden="true" />
           {t('chat.team.createDepartment')}
         </Button>
       </header>
+      {failed && (
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          onClick={() => void loadCompany({ preserveOnFailure: true })}
+        >
+          {t('chat.team.groupChat.retryDepartments')}
+        </Button>
+      )}
       {company.departments.length ? (
         <ul className="settings-preference-group company-settings-list">
           {company.departments.map((department) => (
@@ -356,9 +370,9 @@ function CompanyDepartments({
             </li>
           ))}
         </ul>
-      ) : (
+      ) : !failed ? (
         <p className="company-settings-empty">{t('chat.team.noDepartments')}</p>
-      )}
+      ) : null}
     </section>
   );
 }

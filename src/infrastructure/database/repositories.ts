@@ -1,6 +1,13 @@
 import { bindTeamWorkRun, checkTeamWorkRetry, createTeamWorkRepositories } from './team-work.ts';
 import { teamWorkSelectionSchema } from '../../shared/contracts/team-work.ts';
 import type { TeamWorkStore } from '../../application/ports/team-work-store.ts';
+import type { SyncTeamGroupStore } from '../../application/ports/team-group-store.ts';
+import { teamGroupRunRefSchema } from '../../shared/contracts/team-group.ts';
+import {
+  isTeamGroupSessionId,
+  teamGroupSessionPrefix,
+} from '../../shared/contracts/team-group-session.ts';
+import { createTeamGroupRepositories } from './team-groups.ts';
 import { noticeRecipient } from './team-notices.ts';
 import { teamNoticeInputId } from '../../shared/contracts/team-notice.ts';
 import {
@@ -169,6 +176,7 @@ const runInput = z
       .optional(),
     teamWorkSelection: teamWorkSelectionSchema.optional(),
     teamWorkTaskId: id.optional(),
+    teamGroupReply: teamGroupRunRefSchema.optional(),
     origin: z.enum(['automation', 'plugin']).optional(),
     agentTaskId: id.optional(),
     sessionId: id,
@@ -372,12 +380,17 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
         McpStore)[K]
     >
   >;
-} & { interruptRuns(reason: string): number } {
+} & SyncTeamGroupStore & { interruptRuns(reason: string): number } {
   const commands = createCommandRepositories(db, (action) =>
     db.isTransaction ? action() : transaction(db, action),
   );
   const memory = createMemoryRepositories(db, (action) => transaction(db, action));
-  const characterLibrary = createCharacterLibraryRepositories(db);
+  const teamGroups = createTeamGroupRepositories(db, (action) => transaction(db, action));
+  const characterLibrary = createCharacterLibraryRepositories(db, {
+    isTeamGroupSession: teamGroups.store.isTeamGroupSession,
+    onDeleted: teamGroups.revokeCharacter,
+    onInstalled: teamGroups.refreshCharacter,
+  });
   const agentsAvailable = Boolean(
     db.prepare("SELECT 1 FROM sqlite_schema WHERE name='subagent_tasks'").get(),
   );
@@ -801,6 +814,7 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
     ...createImageContextRepositories(db, (action) => transaction(db, action)),
     ...createMessageImageRepositories(db, (action) => transaction(db, action)),
     ...createTeamMessagingRepositories(db, (action) => transaction(db, action)),
+    ...teamGroups.store,
     ...createTeamSkillRepositories(db, (action) => transaction(db, action)),
     ...createTeamReadRepositories(
       db,
@@ -862,6 +876,8 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
     getMessage,
     createSession(value) {
       const input = sessionInput.parse(value);
+      if (isTeamGroupSessionId(input.sessionId))
+        fail('session-missing', '部门群回复只允许从群聊入口运行');
       return transaction(db, () => {
         const previous = getSession(input.sessionId);
         if (previous) {
@@ -913,6 +929,7 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
       const filters = [
         archiveFilter,
         `session_id NOT GLOB '${teamDirectPrefix}*'`,
+        `session_id NOT GLOB '${teamGroupSessionPrefix}*'`,
         ...(agentsAvailable
           ? [
               'NOT EXISTS(SELECT 1 FROM subagent_sessions a WHERE a.child_session_id=sessions.session_id)',
@@ -1019,6 +1036,23 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
             input.requestKey,
           ),
         );
+        teamGroups.checkRun(input, previous?.runId);
+        if (
+          input.teamGroupReply &&
+          (input.attachments ||
+            input.inputContext ||
+            input.workspaceId ||
+            input.workspaceRoot ||
+            input.searchPlan ||
+            input.teamWorkTaskId ||
+            input.teamWorkSelection ||
+            input.origin ||
+            input.agentTaskId ||
+            input.conversationCommand ||
+            input.queuedInput ||
+            input.notificationExecutions)
+        )
+          fail('team-group-admission', '部门群回复只能使用群聊文本');
         if (previous) {
           checkTeamWorkRetry(db, input, previous.runId);
           if (input.conversationMode && input.conversationMode !== previous.conversationMode)
@@ -1317,7 +1351,8 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
         if (readConversationCommandMessage(db, input.inputMessageId)?.modelVisible !== false)
           touchSession(input.sessionId, input.content, now);
         bindTeamWorkRun(db, input);
-        captureMemoryRunScopes(db, input.runId);
+        if (input.teamGroupReply) teamGroups.bindRun(input);
+        else captureMemoryRunScopes(db, input.runId);
         return requireRun(input.runId);
       });
     },
@@ -1393,7 +1428,16 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
         ).run(input.status, now, input.errorCode ?? null, input.runId);
         settleConversationCommandRun(db, input.runId, input.status, input.errorCode ?? null, now);
         if (inputsAvailable) settleRunInputs(db, run, input.status, now);
-        registerCompletedMemorySources(db, input.runId);
+        if (teamGroups.store.isTeamGroupSession(run.sessionId)) {
+          teamGroups.finishRun({
+            runId: input.runId,
+            status: input.status,
+            errorCode: input.errorCode ?? null,
+            outputMessageId: run.outputMessageId,
+            text: getMessage(run.outputMessageId)!.content,
+            finishedAt: now,
+          });
+        } else registerCompletedMemorySources(db, input.runId);
         if (readConversationCommandMessage(db, run.outputMessageId)?.modelVisible !== false)
           touchSession(run.sessionId, getMessage(run.outputMessageId)!.content, now);
         if (sidebarAvailable)

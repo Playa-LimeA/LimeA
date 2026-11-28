@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createServer, type ServerResponse } from 'node:http';
-import { once } from 'node:events';
+import { EventEmitter, once } from 'node:events';
 import { mkdir, mkdtemp, rename, rm, writeFile, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -139,22 +139,27 @@ async function selectDirectModel(page: Page, selection: { profileId: string; off
     .click();
 }
 
-async function failNextRead(app: ElectronApplication, channel: string) {
-  await app.evaluate(({ ipcMain }, key) => {
-    const handlers = (
-      ipcMain as unknown as {
-        _invokeHandlers: Map<string, (event: IpcMainInvokeEvent, ...args: unknown[]) => unknown>;
-      }
-    )._invokeHandlers;
-    const read = handlers.get(key);
-    if (!read) throw new Error('Missing test handler: ' + key);
-    ipcMain.removeHandler(key);
-    ipcMain.handle(key, () => {
+async function failNextRead(app: ElectronApplication, channel: string, operation?: string) {
+  await app.evaluate(
+    ({ ipcMain }, { key, operation }) => {
+      const handlers = (
+        ipcMain as unknown as {
+          _invokeHandlers: Map<string, (event: IpcMainInvokeEvent, ...args: unknown[]) => unknown>;
+        }
+      )._invokeHandlers;
+      const read = handlers.get(key);
+      if (!read) throw new Error('Missing test handler: ' + key);
       ipcMain.removeHandler(key);
-      ipcMain.handle(key, read);
-      throw new Error('Temporary read failure');
-    });
-  }, channel);
+      ipcMain.handle(key, (event, ...args) => {
+        if (operation && (args[0] as { op?: string } | undefined)?.op !== operation)
+          return read(event, ...args);
+        ipcMain.removeHandler(key);
+        ipcMain.handle(key, read);
+        throw new Error('Temporary read failure');
+      });
+    },
+    { key: channel, operation },
+  );
 }
 
 type InvokeGate = { entered: boolean; release: () => void };
@@ -536,7 +541,7 @@ test('从公司设置打开部门群聊，右栏改名后保留会话并同步�
     const message = root.locator('.team-compose textarea');
     assert.equal(await root.locator('.team-compose-controls:visible').count(), 0);
     await message.fill('Department message');
-    await message.press('Enter');
+    await root.locator('.team-group-compose .team-send').click();
     await message.fill('Department draft');
     const titleButton = root.getByRole('heading', { name: 'Design', level: 1 }).getByRole('button');
     await titleButton.press('Enter');
@@ -584,7 +589,7 @@ test('从公司设置打开部门群聊，右栏改名后保留会话并同步�
     await details.getByText('No materials yet').waitFor();
     await details.getByRole('button', { name: 'Design team', exact: true }).click();
     await nameField.fill('  设计部  ');
-    await failNextCompanyWrite(page);
+    await failNextRead(app, DESKTOP_IPC.teamGroup, 'rename');
     await nameField.press('Enter');
     await details.getByRole('alert').waitFor();
     assert.equal(await nameField.inputValue(), '  设计部  ');
@@ -618,10 +623,203 @@ test('从公司设置打开部门群聊，右栏改名后保留会话并同步�
     await page.reload();
     await root.locator('.cy-mode-switch').getByText('Team', { exact: true }).click();
     await root.getByRole('navigation').getByRole('button', { name: '设计部', exact: true }).click();
-    assert.equal(await root.getByRole('log').innerText(), '');
+    await root.getByRole('log').getByText('Department message', { exact: true }).waitFor();
     assert.equal(await message.inputValue(), '');
   } finally {
     await app?.close();
+    await rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  }
+});
+
+test('群聊点名全员按序回复并隔离私聊，停止和重启后恢复群记录', { timeout: 90000 }, async () => {
+  const profile = await mkdtemp(join(tmpdir(), 'limea-team-group-'));
+  const employees = ['产品甲', '开发乙', '测试丙', '评审丁'];
+  const sharedQuestion = '请核对上线计划';
+  const stopQuestion = '请等待停止本轮';
+  const privateQuestion = '私聊隔离标记';
+  const requests: { messages: { role: string; content: unknown }[]; tools?: unknown[] }[] = [];
+  const waiting = Promise.withResolvers<void>();
+  const serverEvents = new EventEmitter();
+  const server = createServer(async (request, response) => {
+    let body = '';
+    for await (const chunk of request) body += chunk;
+    const payload = JSON.parse(body) as (typeof requests)[number];
+    requests.push(payload);
+    if (JSON.stringify(payload.messages.at(-1)).includes(stopQuestion)) {
+      serverEvents.emit('waiting');
+      await waiting.promise;
+      response.destroy();
+      return;
+    }
+    response.writeHead(200, { 'content-type': 'text/event-stream' });
+    response.end(
+      protocolStream('chat-completions', {
+        chunks: [requests.length === 1 ? '仅供私聊' : `群内第 ${requests.length - 1} 位回复`],
+      }),
+    );
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+
+  let app: ElectronApplication | undefined;
+  try {
+    app = await launchWithProfile(profile);
+    let page = await app.firstWindow();
+    const root = () => page.locator('.workspace-root:visible');
+    const enterTeam = () =>
+      root().locator('.cy-mode-switch').getByText('Team', { exact: true }).click();
+    const roomName = '上线评审';
+    const input = () => root().locator('.team-group-compose textarea');
+    const send = () => root().locator('.team-group-compose .team-send');
+    const log = () => root().getByRole('log');
+    await root().locator('.cy-mode-switch').waitFor();
+    const language = await page.evaluate(() => {
+      localStorage.setItem('limea.language', 'zh-CN');
+      return document.documentElement.lang;
+    });
+    if (language !== 'zh-CN') await page.reload();
+    await root().getByRole('button', { name: '用户菜单' }).waitFor();
+    await configureLocalModel(page, server);
+    await page.evaluate(
+      async (names) => {
+        for (const name of names) await window.limea.characterLibrary({ type: 'create', name });
+      },
+      [...employees, '群外同事'],
+    );
+    await enterTeam();
+    await root().getByRole('textbox', { name: '公司名称' }).fill('评审工作室');
+    await root().getByRole('button', { name: '创建公司' }).click();
+    const invite = page.getByRole('dialog', { name: '邀请成员' });
+    for (const name of [...employees, '群外同事'])
+      await invite.getByRole('checkbox', { name, exact: true }).check();
+    await invite.getByRole('button', { name: '确认邀请' }).click();
+    await root().getByRole('button', { name: '团队添加菜单' }).click();
+    await page.getByRole('menuitem', { name: '创建群聊' }).click();
+    const picker = page.getByRole('dialog', { name: '创建群聊' });
+    for (const name of employees) await picker.getByRole('checkbox', { name, exact: true }).check();
+    await picker.getByRole('textbox', { name: /部门名称/ }).fill(roomName);
+    await picker.getByRole('button', { name: '创建群聊' }).click();
+    await input().waitFor();
+    const { roomId, firstCharacterId, roster } = await page.evaluate(async (name) => {
+      const result = await window.limea.teamGroup({ op: 'list' });
+      const room =
+        result.kind === 'departments' && result.departments.find((item) => item.name === name);
+      if (!room || !room.eligibleMemberIds[0]) throw new Error('Missing group or member');
+      const characters = await window.limea.characterLibrary({ type: 'list' });
+      return {
+        roomId: room.id,
+        firstCharacterId: room.eligibleMemberIds[0],
+        roster: room.eligibleMemberIds.map(
+          (id) => characters.find((member) => member.characterId === id)!.name,
+        ),
+      };
+    }, roomName);
+    assert.deepEqual([...roster].sort(), [...employees].sort());
+
+    await input().fill('这是一条群公告');
+    await send().click();
+    await log().getByText('这是一条群公告', { exact: true }).waitFor();
+    assert.equal(requests.length, 0);
+    await page.evaluate(
+      ({ characterId, content }) =>
+        window.limea.startTeamDirectRun({
+          characterId,
+          content,
+          requestKey: crypto.randomUUID(),
+        }),
+      { characterId: firstCharacterId, content: privateQuestion },
+    );
+    await page.waitForFunction(async () =>
+      (await window.limea.listTeamDirectChats()).some((entry) => entry.lastReply === '仅供私聊'),
+    );
+
+    const addressEveryone = async (text: string) => {
+      await input().fill('');
+      await input().pressSequentially('@');
+      const mention = page.locator('.team-group-mention-menu');
+      await mention.waitFor();
+      assert.equal(await mention.getByRole('option').count(), roster.length + 1);
+      for (const [index, name] of ['所有人', ...roster].entries())
+        await mention.getByRole('option').nth(index).getByText(name, { exact: true }).waitFor();
+      await mention.getByRole('option', { name: '所有人', exact: true }).click();
+      await input().press('End');
+      await input().pressSequentially(text);
+      await root().getByText('请所有人回复（共 4 位）', { exact: true }).waitFor();
+      await send().click();
+    };
+    await addressEveryone(sharedQuestion);
+    await log().getByText('群内第 4 位回复', { exact: true }).waitFor();
+    assert.deepEqual(await log().locator('.team-group-speaker').allTextContents(), roster);
+    assert.equal(await log().getByText(sharedQuestion, { exact: false }).count(), 1);
+    const groupRequests = requests.slice(1);
+    assert.equal(groupRequests.length, 4);
+    for (const [index, payload] of groupRequests.entries()) {
+      const transcript = JSON.stringify(payload.messages);
+      assert.ok(!transcript.includes(privateQuestion) && !transcript.includes('仅供私聊'));
+      assert.equal(payload.tools?.length ?? 0, 0);
+      assert.equal(transcript.split(sharedQuestion).length - 1, 1);
+      if (index > 0) assert.ok(transcript.includes(`群内第 ${index} 位回复`));
+    }
+    await page.waitForFunction(async (roomId) => {
+      const result = await window.limea.teamGroup({ op: 'open', roomId });
+      return result.kind === 'room' && !result.room.batch;
+    }, roomId);
+    const room = await page.evaluate(
+      (roomId) => window.limea.teamGroup({ op: 'open', roomId }),
+      roomId,
+    );
+    assert.equal(room.kind, 'room');
+    const replyId = room.room.messages.at(-1)?.replies[0]?.id;
+    assert.ok(replyId);
+    assert.equal(
+      await page.evaluate(async (sessionId) => {
+        const results = await Promise.allSettled([
+          window.limea.listMessages({ sessionId }),
+          window.limea.submitConversationCommand({
+            sourceSessionId: sessionId,
+            command: 'branch',
+            content: '',
+            requestKey: crypto.randomUUID(),
+          }),
+        ]);
+        return results.every((result) => result.status === 'rejected');
+      }, `team-group:${replyId}`),
+      true,
+    );
+
+    await Promise.all([
+      once(serverEvents, 'waiting', { signal: AbortSignal.timeout(12_000) }),
+      addressEveryone(stopQuestion),
+    ]);
+    await root().getByRole('button', { name: '停止本轮', exact: true }).click();
+    await page.waitForFunction(async (roomId) => {
+      const result = await window.limea.teamGroup({ op: 'open', roomId });
+      return (
+        result.kind === 'room' &&
+        !result.room.batch &&
+        result.room.messages.at(-1)?.replies.every((reply) => reply.status === 'cancelled')
+      );
+    }, roomId);
+    waiting.resolve();
+    assert.equal(requests.length, 6, '停止后不启动等待中的其他成员');
+    const requestCount = requests.length;
+    await app.close();
+    app = await launchWithProfile(profile);
+    page = await app.firstWindow();
+    await enterTeam();
+    await root()
+      .getByRole('navigation')
+      .getByRole('button', { name: roomName, exact: true })
+      .click();
+    await log().getByText('这是一条群公告', { exact: true }).waitFor();
+    await log().getByText('群内第 4 位回复', { exact: true }).waitFor();
+    await log().getByText(stopQuestion, { exact: false }).waitFor();
+    assert.equal(requests.length, requestCount);
+  } finally {
+    waiting.resolve();
+    await app?.close();
+    server.closeAllConnections();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
     await rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   }
 });
@@ -690,7 +888,7 @@ test('部门按公司名册加减成员，清空后仍可重新加入', { timeou
     assert.equal(await roster.getByRole('listitem').count(), 2);
     await add.click();
     for (const name of ['希儿', '昔涟']) await picker.getByRole('checkbox', { name }).check();
-    await failNextCompanyWrite(page);
+    await failNextRead(app, DESKTOP_IPC.teamGroup, 'addMembers');
     await confirm.click();
     await picker.getByRole('alert').waitFor();
     assert.ok(await picker.getByRole('checkbox', { name: '昔涟' }).isChecked());
@@ -701,7 +899,7 @@ test('部门按公司名册加减成员，清空后仍可重新加入', { timeou
     await picker.getByText('暂无可添加的公司成员。').waitFor();
     assert.ok(await confirm.isDisabled());
     await picker.getByRole('button', { name: '取消' }).click();
-    await failNextCompanyWrite(page);
+    await failNextRead(app, DESKTOP_IPC.teamGroup, 'removeMember');
     for (const name of employees) {
       const remove = roster.getByRole('button', { name: `将${name}移出部门` });
       await remove.focus();

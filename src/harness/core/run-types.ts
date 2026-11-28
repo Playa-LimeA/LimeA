@@ -13,6 +13,7 @@ import type { ToolExecution, ToolStore } from '../ports/tool-store.ts';
 
 export interface StartRun {
   conversationCommand?: { requestKey: string; attempt: number };
+  teamGroupReply?: import('../../shared/contracts/team-group.ts').TeamGroupRunRef;
   teamWorkSelection?: import('../../shared/contracts/team-work.ts').TeamWorkSelection;
   teamWorkTaskId?: string;
   inputContext?: import('../../shared/contracts/message-input-context.ts').MessageInputContext;

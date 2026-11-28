@@ -26,6 +26,7 @@ export function createBackendHost(options: {
   dataDirectory: string;
   onProgress: (value: DatabaseProgress) => void;
   onChatEvent: (event: ChatEvent) => void;
+  onTeamGroupChanged?: (value: import('../../shared/contracts/team-group').TeamGroupChange) => void;
   onSpeechEvent?: (value: import('../../shared/contracts/speech').SpeechEvent) => void;
   onPluginDialog?: (
     request: import('../../shared/contracts/plugin-management').PluginDialogRequest,
@@ -293,6 +294,10 @@ export function createBackendHost(options: {
         }
         if (message.type === 'chat-event') {
           options.onChatEvent(message.value);
+          return;
+        }
+        if (message.type === 'team-group-changed') {
+          options.onTeamGroupChanged?.(message.value);
           return;
         }
         if (message.type === 'reply') {

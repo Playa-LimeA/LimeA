@@ -23,12 +23,14 @@ import { TeamBadgePanel } from './team-badge-panel';
 import { TeamDetailsPanel, teamDetailsPanelId } from './team-details-panel';
 import { TeamOfficeSurface } from './team-office-surface';
 import { TeamDepartmentPanel } from './team-department-panel';
+import { TeamGroupChat } from './team-group-chat';
 import { TeamCompanyForm, TeamCompanyLoading } from './team-company-form';
 import { useTeamMembers } from './use-team-members';
 import { BLANK_CHARACTER_ID } from '../../../../shared/contracts/character-library';
 import { useTeamModelPicker } from './use-team-model-picker';
 import { TeamDirectChat, TeamModelLoading } from './team-direct-chat';
 import { useTeamDirectChats } from './use-team-direct-chats';
+import { useTeamGroupChat } from './use-team-group-chat';
 import {
   createCompanyDepartment,
   inviteToCompany,
@@ -41,7 +43,6 @@ import {
   assistantId,
   privateId,
   TeamAvatar,
-  TeamChat,
   TeamPicker,
   type TeamMessage,
   type TeamPerson,
@@ -80,7 +81,7 @@ export function TeamWorkspace({
   onModeChange,
 }: TeamWorkspaceProps) {
   const { t } = useTranslation('shell');
-  const { company, failed } = useTeamCompany();
+  const { company, failed, departmentsFailed } = useTeamCompany();
   const direct = useTeamDirectChats(services, active && !!company);
   const {
     members: people,
@@ -160,8 +161,8 @@ export function TeamWorkspace({
       group: true,
       name: room.name,
       people: people.filter((person) => room.memberIds.includes(person.id)),
-      preview: history[room.id]?.at(-1)?.text ?? t('chat.team.group'),
-      lastActivity: history[room.id]?.at(-1)?.at ?? room.createdAt,
+      preview: room.lastMessage?.text ?? t('chat.team.group'),
+      lastActivity: room.lastMessage?.createdAt ?? room.createdAt,
     })),
     ...people.map((person) => {
       const id = privateId(person.id);
@@ -179,6 +180,7 @@ export function TeamWorkspace({
   ];
   const selectedId = selected === assistantId ? pinnedId : selected;
   const current = conversations.find((item) => item.id === selectedId);
+  const groupChat = useTeamGroupChat(services, active ? (current?.department?.id ?? null) : null);
   const awaitingAssistant =
     !assistant &&
     !!company?.assistantMemberId &&
@@ -296,13 +298,6 @@ export function TeamWorkspace({
   function selectConversation(next: string, isGroup = false) {
     onSelectConversation(next);
     setDetailsConversation(showDetails && group === isGroup ? next : null);
-  }
-  function send() {
-    const text = draft.trim();
-    if (!text) return;
-    const message: TeamMessage = { id: crypto.randomUUID(), role: 'user', text, at: Date.now() };
-    setHistory((previous) => ({ ...previous, [id]: [...(previous[id] ?? []), message] }));
-    setDrafts((previous) => ({ ...previous, [id]: '' }));
   }
   async function start(selection: TeamPerson[], departmentName: string) {
     if (!selection.length) return;
@@ -439,6 +434,7 @@ export function TeamWorkspace({
                       </DropdownMenu.Item>
                       <DropdownMenu.Item
                         className="sidebar-menu-item"
+                        disabled={departmentsFailed}
                         onSelect={() => setPicking('group')}
                       >
                         <UsersRound aria-hidden="true" />
@@ -476,6 +472,15 @@ export function TeamWorkspace({
                   <X />
                 </button>
               </div>
+            )}
+            {departmentsFailed && (
+              <button
+                type="button"
+                className="team-note-button team-group-directory-error"
+                onClick={() => void loadCompany({ preserveOnFailure: true })}
+              >
+                {t('chat.team.groupChat.retryDepartments')}
+              </button>
             )}
             <button
               type="button"
@@ -615,18 +620,19 @@ export function TeamWorkspace({
                           t('chat.team.loading')
                         )}
                       </div>
-                    ) : group ? (
-                      <TeamChat
+                    ) : current?.department ? (
+                      <TeamGroupChat
                         key={id}
-                        name={name}
-                        assistant={!current}
-                        group={group}
-                        messages={messages}
-                        draft={draft}
-                        onDraft={(text) => setDrafts((previous) => ({ ...previous, [id]: text }))}
-                        onSend={send}
-                        hasMembers={people.length > 0}
-                        onPick={() => setPicking(people.length ? 'chat' : 'invite')}
+                        department={current.department}
+                        chat={groupChat}
+                        people={people}
+                        positions={Object.fromEntries(
+                          Object.entries(company.memberPositions).map(([memberId, position]) => [
+                            memberId,
+                            position.title,
+                          ]),
+                        )}
+                        onOpenModels={() => onOpenSettings('models')}
                       />
                     ) : models.failed || !models.picker ? (
                       <TeamModelLoading failed={models.failed} retry={models.retry} />

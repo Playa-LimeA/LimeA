@@ -329,6 +329,7 @@ export type BackendOperation =
   | { type: 'get-side-chat'; parentSessionId: string }
   | { type: 'team-model-available' }
   | { type: 'team-roster'; input: import('../contracts/team-messaging').TeamRosterRequest }
+  | { type: 'team-group'; input: import('../contracts/team-group').TeamGroupRequest }
   | { type: 'get-team-office-snapshot' }
   | { type: 'list-team-letters'; characterId: string }
   | { type: 'list-team-direct-chats' }
@@ -518,4 +519,5 @@ export type BackendEvent =
   | { type: 'fatal'; error: StorageFailure }
   | { type: 'closed'; error?: StorageFailure }
   | { type: 'reply'; id: number; value?: unknown; error?: StorageFailure }
-  | { type: 'chat-event'; value: ChatEvent };
+  | { type: 'chat-event'; value: ChatEvent }
+  | { type: 'team-group-changed'; value: import('../contracts/team-group').TeamGroupChange };
