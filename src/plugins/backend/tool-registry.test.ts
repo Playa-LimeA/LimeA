@@ -40,6 +40,63 @@ const runtimeContext = (run: RunRecord) => ({
 });
 const name = pluginToolName(manifest.id, 'start');
 
+test('小镇工具只接受宿主绑定的本轮住客与入住所代次', async () => {
+  const originalActor = { characterId: 'role-a', residentGeneration: 4 };
+  let actor: typeof originalActor | null = originalActor;
+  const registry = createPluginToolRegistry(undefined, async () => actor);
+  const permissions = ['character:town-state', 'character:town-residents'];
+  const town = pluginManifestSchema.parse({ ...manifest, id: 'chat.town', permissions });
+  const other = pluginManifestSchema.parse({ ...manifest, id: 'other.town', permissions });
+  registry
+    .facade(town, () => true)
+    .register('start', async (_input, execution) => ({
+      characterId: execution.characterId ?? null,
+      residentGeneration: execution.residentGeneration ?? null,
+      executionId: execution.executionId,
+    }));
+  registry
+    .facade(other, () => true)
+    .register('start', async (_input, execution) => ({
+      characterId: execution.characterId ?? null,
+      residentGeneration: execution.residentGeneration ?? null,
+    }));
+  const townName = pluginToolName(town.id, 'start');
+  assert.deepEqual(
+    registry.definitions(context).map((tool) => tool.name),
+    [pluginToolName(other.id, 'start')],
+  );
+  const tools = registry.definitions(context, originalActor);
+  const tool = tools.find((definition) => definition.name === townName)!;
+  const scope = {
+    workspaceRoot: resolve('.'),
+    ...context,
+    conversationMode: 'chat' as const,
+    executionId: 'execution',
+    signal: new AbortController().signal,
+  };
+  await assert.rejects(tool.execute({ characterId: 'forged' }, scope), /plugin-tool-invalid-input/);
+  assert.deepEqual(await tool.execute({}, scope), {
+    type: 'plugin',
+    pluginId: 'chat.town',
+    toolId: 'start',
+    title: '陪玩',
+    data: { ...originalActor, executionId: 'execution' },
+  });
+  const unrelated = await tools
+    .find((definition) => definition.name !== townName)!
+    .execute({}, scope);
+  assert.equal(unrelated.type, 'plugin');
+  assert.deepEqual(unrelated.data, { characterId: null, residentGeneration: null });
+  await assert.rejects(
+    tool.execute({}, { ...scope, runId: 'other-run' }),
+    /plugin-tool-unavailable/,
+  );
+  actor = null;
+  await assert.rejects(tool.execute({}, scope), /plugin-tool-unavailable/);
+  actor = { ...originalActor, residentGeneration: 5 };
+  await assert.rejects(tool.execute({}, scope), /plugin-tool-unavailable/);
+});
+
 test('插件写入声明交给宿主审批，插件停用撤销运行定义', () => {
   const registry = createPluginToolRegistry();
   assert.ok('tools' in manifest);

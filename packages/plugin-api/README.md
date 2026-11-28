@@ -18,6 +18,12 @@
 
 面板的只读 `characterName` 提供当前会话绑定版本的角色卡姓名；草稿使用所选角色，空白角色或尚未加载时为 `null`。它在每次读取时返回最新值，不会因为姓名变化重新挂载面板。兼容旧宿主时应处理该字段缺省的情况。
 
+陪伴小镇标签声明 `character:avatar` 后，可通过 `onCharacterChange(listener)` 在标签可见时接收当前角色的 `{ name, avatar }`。回调注册和恢复可见时提供当前快照，返回值用于取消订阅。没有角色或图片时，对应字段为 `null`。
+
+该标签同时声明 `character:town-state` 时，快照提供当前角色的 `characterId`，空白角色为 `null`。角色身份变化后，宿主撤销旧实例并重新挂载标签。
+
+陪伴小镇同时声明 `character:town-state` 和 `character:town-residents` 后，宿主在插件详情页提供入住选择。后台 `townCharacters.list(characterIds)` 仅接受指定角色标识，返回有效角色的标识和当前姓名。`townCharacters.onDeleted(listener)` 仅通知目录有变更，返回取消订阅函数。普通聊天里的小镇工具上下文会获得本轮绑定的 `characterId` 和 `residentGeneration`，同一轮只使用同一次入住的授权。此接口仅向声明这两项权限的 `chat.town` 提供。
+
 ### 自定义工具调用的图标与名称
 
 更新后的宿主允许接口版本 6 及以上的工具插件声明 `toolPresentation`。它只控制聊天中工具行的品牌名称与静态图标，功能名称继续来自 `tools[].name`：

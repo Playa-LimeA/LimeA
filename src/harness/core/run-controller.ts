@@ -207,7 +207,7 @@ export function createRunController(options: RunControllerOptions) {
         });
         const allowsMemoryTool = (tool: ToolDefinition) =>
           !isMemoryWriteTool(tool.name) || tool.name === memoryWriteTool;
-        const enabledToolsFor = (
+        const enabledToolsFor = async (
           driver: ModelDriver,
           imageTool: ToolDefinition | undefined,
           teamReadResult: boolean,
@@ -254,7 +254,7 @@ export function createRunController(options: RunControllerOptions) {
                           (tool.name !== 'ReadImage' || driver.imageInputSupported === true),
                       ),
                       ...(input.workspaceRoot
-                        ? (tools.dynamicDefinitions?.(record) ?? [])
+                        ? ((await tools.dynamicDefinitions?.(record)) ?? [])
                         : []
                       ).filter((tool) => coordination?.permits(record, tool.name) ?? true),
                     ],
@@ -332,7 +332,7 @@ export function createRunController(options: RunControllerOptions) {
           let enabledTools: RunControllerOptions['tools'] =
             groupTools && input.model.toolsSupported
               ? groupTools
-              : enabledToolsFor(
+              : await enabledToolsFor(
                   input.model,
                   input.model.toolsSupported && !teamDirect
                     ? await tools?.imageGenerationDefinition?.(record.runId)

@@ -792,12 +792,13 @@ export function useChatWorkspace(
       ? characterBinding?.character
       : null
     : characters.find((character) => character.characterId === characterId);
+  const activeCharacter =
+    currentCharacter?.characterId === BLANK_CHARACTER_ID ? null : currentCharacter;
 
   return {
-    activeCharacterName:
-      currentCharacter && currentCharacter.characterId !== BLANK_CHARACTER_ID
-        ? currentCharacter.name
-        : null,
+    activeCharacterId: activeCharacter?.characterId ?? null,
+    activeCharacterName: activeCharacter?.name ?? null,
+    activeCharacterAvatar: activeCharacter?.avatar ?? null,
     characters,
     sessionCharacterAvatars,
     characterId,

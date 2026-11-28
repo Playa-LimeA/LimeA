@@ -27,6 +27,7 @@ test(
         apiVersion: 13,
         hostVersion: '>=0.1.0 <1',
         entry: 'backend.mjs',
+        permissions: ['character:avatar', 'character:town-state'],
         panels: [
           {
             id: `${id}.notes`,
@@ -180,6 +181,26 @@ test(
         false,
       );
       await workspace().locator('.cy-mode-switch').getByText('Work', { exact: true }).click();
+
+      await workspace().locator('.cy-mode-switch').getByText('Chat', { exact: true }).click();
+      if (
+        (await workspace()
+          .locator('.workspace-content-layout')
+          .getAttribute('data-details-collapsed')) === 'true'
+      )
+        await workspace().locator('.cy-sidebar-toggle[data-side=right]').click();
+      const chatEntry = workspace().locator('.details-launcher').getByRole('button', {
+        name: '笔记标签',
+        exact: true,
+      });
+      if (await chatEntry.isVisible()) await chatEntry.click();
+      else await openFromMenu('笔记标签');
+      await visible.filter({ hasText: /^true$/ }).waitFor();
+      assert.equal(
+        await page.evaluate(() => window.__tabContexts.at(-1)?.onCharacterChange === undefined),
+        true,
+        '其他插件声明相同权限也不会收到角色快照接口',
+      );
 
       // 在设置中停用插件后，标签移出且实例被清理。
       await workspace().locator('.sidebar-settings').click();

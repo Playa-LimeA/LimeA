@@ -6,6 +6,11 @@ import { BLANK_CHARACTER_ID } from '../../shared/contracts/character-library.ts'
 import { selectOutputViewPrompt } from '../models/output-view-prompt.ts';
 import { finalizeModelContext } from '../models/prepare-model-context.ts';
 import {
+  townStateMessage,
+  townSystemInstruction,
+  type TownPromptState,
+} from '../models/town-context.ts';
+import {
   MODE_CONFIG,
   modeAllowsTool,
   type ActiveConversationMode,
@@ -167,6 +172,7 @@ export async function createModelDriver(
     projectTeamHistory?: (messages: readonly ModelMessage[]) => Promise<readonly ModelMessage[]>;
     groupScheduleContext?: GroupSchedulePromptContext;
     groupScheduleTool?: ToolDefinition;
+    townContext?: () => Promise<{ state: TownPromptState | null } | undefined>;
   } = {},
   userProfile: UserProfile = DEFAULT_USER_PROFILE,
   shellSnapshot?: ShellSnapshot,
@@ -409,9 +415,15 @@ export async function createModelDriver(
           ? requestedTools.filter((tool) => tool.name === 'GroupSchedule')
           : undefined
         : requestedTools;
+      const townContext =
+        !contextSummary && !privateTask && !variant && conversationMode === 'chat'
+          ? await dependencies.townContext?.()
+          : undefined;
       const promptLanguage = selectToolPromptLanguage(
         userProfile.replyLanguage,
-        input.messages,
+        townContext && runtimeSuffixStart !== undefined
+          ? input.messages.slice(0, runtimeSuffixStart)
+          : input.messages,
         teamNotice,
       );
       const userProfileInstruction = createUserProfilePrompt(userProfile, promptLanguage);
@@ -497,6 +509,7 @@ export async function createModelDriver(
                     characterPromptInstructions,
                     `${hostEnvironmentInstruction(promptLanguage)} ${shellInstruction}`,
                     systemInstruction,
+                    townContext ? townSystemInstruction(promptLanguage) : undefined,
                     variant === 'team-dispatched-work'
                       ? promptLanguage === 'zh-CN'
                         ? '本轮由团队角色派发。需要澄清任务内容时调用 Ask，由派发角色处理。按返回的答案来源理解答复；命令和文件权限仍由应用正常审批。完成后在最终回复中写明事实结果、已做的验证和未完成事项。'
@@ -534,8 +547,15 @@ export async function createModelDriver(
       )
         .filter((value): value is string => Boolean(value))
         .join('\n\n');
+      const unprepared = request.messages;
+      if (townContext?.state) {
+        request.messages = [
+          ...request.messages,
+          townStateMessage(townContext.state, promptLanguage),
+        ];
+      }
       let breakdown = await estimateRequestBreakdown({
-        messages: input.messages,
+        messages: request.messages,
         ...(tools ? { tools } : {}),
         language: promptLanguage,
         system: instructions.slice(
@@ -554,7 +574,6 @@ export async function createModelDriver(
             connection.settings?.maxOutputTokens,
             offering?.limits.maxOutputTokens,
           );
-      const unprepared = request.messages;
       if (
         prepareContext &&
         !contextSummary &&

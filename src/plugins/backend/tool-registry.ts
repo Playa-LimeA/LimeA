@@ -2,7 +2,7 @@ import { pluginToolName } from '../../harness/ports/plugin-tool-name.ts';
 export { pluginToolName } from '../../harness/ports/plugin-tool-name.ts';
 import { z } from 'zod';
 import type { PluginTools, PluginRunContext, PluginInteractionPolicy } from '@limea/plugin-api';
-import type { PluginManifest } from '../../shared/contracts/plugin-manifest.ts';
+import { pluginPermissions, type PluginManifest } from '../../shared/contracts/plugin-manifest.ts';
 import type { ToolDefinition } from '../../harness/ports/tool.ts';
 import { FileReadError } from '../../harness/ports/file-reader.ts';
 import { ConnectionError } from '../../shared/contracts/connections.ts';
@@ -47,7 +47,24 @@ export type PluginConnectionFactory = (
 ) => import('@limea/plugin-api').PluginConnections;
 /** 支持私有模型能力的接口版本；新增版本时同步补测试。 */
 const PRIVATE_MODEL_VERSIONS = new Set([8, 11, 12, 13, 14, 15]);
-export function createPluginToolRegistry(connections?: PluginConnectionFactory) {
+export const TOWN_PLUGIN_ID = 'chat.town';
+export function supportsTownResidents(manifest: PluginManifest): boolean {
+  const permissions = pluginPermissions(manifest);
+  return (
+    manifest.id === TOWN_PLUGIN_ID &&
+    permissions.includes('character:town-state') &&
+    permissions.includes('character:town-residents')
+  );
+}
+
+export type TownToolActor = Readonly<{ characterId: string; residentGeneration: number }>;
+type TownToolGrant = Readonly<{ context: PluginRunContext; actor: TownToolActor }>;
+export type TownToolActorResolver = (context: PluginRunContext) => Promise<TownToolActor | null>;
+
+export function createPluginToolRegistry(
+  connections?: PluginConnectionFactory,
+  resolveTownActor?: TownToolActorResolver,
+) {
   const entries = new Map<
     string,
     {
@@ -57,6 +74,7 @@ export function createPluginToolRegistry(connections?: PluginConnectionFactory) 
       access: 'read' | 'write' | 'local';
       schema: z.ZodType;
       definition: ToolDefinition;
+      townDefinition?: (grant: TownToolGrant) => ToolDefinition;
     }
   >();
   const interactions = new Map<string, Hooks>();
@@ -70,6 +88,7 @@ export function createPluginToolRegistry(connections?: PluginConnectionFactory) 
     ): PluginTools {
       const controller = new AbortController();
       controllers.set(manifest.id, controller);
+      const townTool = manifest.id === TOWN_PLUGIN_ID;
       return {
         register(id, handler) {
           const descriptor =
@@ -90,96 +109,118 @@ export function createPluginToolRegistry(connections?: PluginConnectionFactory) 
           if (descriptor.inputSchema.type !== 'object') throw new Error('plugin-tool-schema');
           // Reuse the installed schema converter. Unsupported schemas fail at registration.
           const schema = z.fromJSONSchema(descriptor.inputSchema);
+          const definition = (grant?: TownToolGrant): ToolDefinition => ({
+            name,
+            description: `Plugin: plugin://${manifest.id}. An @ mention requests this plugin for that message.\n${descriptor.description}`,
+            inputSchema: schema,
+            async execute(input, scope) {
+              const mode = scope.conversationMode ?? 'work';
+              if (
+                !alive() ||
+                !MODE_CONFIG[mode].available ||
+                !modes.includes(mode) ||
+                !scope.runId ||
+                !scope.sessionId ||
+                !scope.executionId
+              )
+                throw new FileReadError('plugin-tool-unavailable');
+              const context = { runId: scope.runId, sessionId: scope.sessionId, mode };
+              let actor: TownToolActor | undefined;
+              if (townTool) {
+                if (
+                  !grant ||
+                  mode !== 'chat' ||
+                  context.runId !== grant.context.runId ||
+                  context.sessionId !== grant.context.sessionId
+                )
+                  throw new FileReadError('plugin-tool-unavailable');
+                scope.signal.throwIfAborted();
+                const current = await resolveTownActor?.(context);
+                if (
+                  !current ||
+                  current.characterId !== grant.actor.characterId ||
+                  current.residentGeneration !== grant.actor.residentGeneration
+                )
+                  throw new FileReadError('plugin-tool-unavailable');
+                actor = current;
+              }
+              const owner = owners.get(context.runId);
+              if (owner && owner !== manifest.id)
+                throw new FileReadError('plugin-interaction-busy');
+              const policy = await interactions.get(manifest.id)?.policy(context);
+              if (policy && !policy.toolIds.includes(id))
+                throw new FileReadError('plugin-tool-out-of-turn');
+              const parsed = validatedInput(schema, input);
+              if (interactions.has(manifest.id)) owners.set(context.runId, manifest.id);
+              const signal = AbortSignal.any([scope.signal, controller.signal]);
+              signal.throwIfAborted();
+              const lifetime = new AbortController();
+              let data;
+              try {
+                data = await handler(parsed, {
+                  ...context,
+                  executionId: scope.executionId,
+                  signal,
+                  ...(actor ?? {}),
+                  ...(manifest.apiVersion === 10 &&
+                  manifest.connections.length > 0 &&
+                  connections &&
+                  record
+                    ? {
+                        connections: connections(record, {
+                          ...context,
+                          executionId: scope.executionId,
+                          signal: AbortSignal.any([signal, lifetime.signal]),
+                        }),
+                      }
+                    : {}),
+                  ...(PRIVATE_MODEL_VERSIONS.has(manifest.apiVersion) && scope.privateModel
+                    ? {
+                        privateModel: {
+                          imageInputSupported: scope.privateModel.imageInputSupported,
+                          request: (input, cancellation) =>
+                            scope.privateModel!.request(
+                              input,
+                              AbortSignal.any([
+                                signal,
+                                lifetime.signal,
+                                ...(cancellation ? [cancellation] : []),
+                              ]),
+                            ),
+                        },
+                      }
+                    : {}),
+                });
+              } catch (error) {
+                if (error instanceof ConnectionError)
+                  throw new FileReadError(error.code, connectionFailureDetails[error.code]);
+                if (
+                  manifest.apiVersion === 10 &&
+                  error instanceof Error &&
+                  /^connection-[a-z-]{1,64}$/.test(error.message)
+                )
+                  throw new FileReadError(error.message, connectionFailureDetails[error.message]);
+                throw error;
+              } finally {
+                lifetime.abort();
+              }
+              signal.throwIfAborted();
+              return pluginToolResultSchema.parse({
+                type: 'plugin',
+                pluginId: manifest.id,
+                toolId: id,
+                title: descriptor.name,
+                data,
+              });
+            },
+          });
           const entry = {
             pluginId: manifest.id,
             schema,
             access: descriptor.access ?? 'read',
             modes,
-            definition: {
-              name,
-              description: `Plugin: plugin://${manifest.id}. An @ mention requests this plugin for that message.\n${descriptor.description}`,
-              inputSchema: schema,
-              async execute(input, scope) {
-                const mode = scope.conversationMode ?? 'work';
-                if (
-                  !alive() ||
-                  !MODE_CONFIG[mode].available ||
-                  !modes.includes(mode) ||
-                  !scope.runId ||
-                  !scope.sessionId ||
-                  !scope.executionId
-                )
-                  throw new FileReadError('plugin-tool-unavailable');
-                const context = { runId: scope.runId, sessionId: scope.sessionId, mode };
-                const owner = owners.get(context.runId);
-                if (owner && owner !== manifest.id)
-                  throw new FileReadError('plugin-interaction-busy');
-                const policy = await interactions.get(manifest.id)?.policy(context);
-                if (policy && !policy.toolIds.includes(id))
-                  throw new FileReadError('plugin-tool-out-of-turn');
-                const parsed = validatedInput(schema, input);
-                if (interactions.has(manifest.id)) owners.set(context.runId, manifest.id);
-                const signal = AbortSignal.any([scope.signal, controller.signal]);
-                signal.throwIfAborted();
-                const lifetime = new AbortController();
-                let data;
-                try {
-                  data = await handler(parsed, {
-                    ...context,
-                    executionId: scope.executionId,
-                    signal,
-                    ...(manifest.apiVersion === 10 &&
-                    manifest.connections.length > 0 &&
-                    connections &&
-                    record
-                      ? {
-                          connections: connections(record, {
-                            ...context,
-                            executionId: scope.executionId,
-                            signal: AbortSignal.any([signal, lifetime.signal]),
-                          }),
-                        }
-                      : {}),
-                    ...(PRIVATE_MODEL_VERSIONS.has(manifest.apiVersion) && scope.privateModel
-                      ? {
-                          privateModel: {
-                            imageInputSupported: scope.privateModel.imageInputSupported,
-                            request: (input, cancellation) =>
-                              scope.privateModel!.request(
-                                input,
-                                AbortSignal.any([
-                                  signal,
-                                  lifetime.signal,
-                                  ...(cancellation ? [cancellation] : []),
-                                ]),
-                              ),
-                          },
-                        }
-                      : {}),
-                  });
-                } catch (error) {
-                  if (error instanceof ConnectionError)
-                    throw new FileReadError(error.code, connectionFailureDetails[error.code]);
-                  if (
-                    manifest.apiVersion === 10 &&
-                    error instanceof Error &&
-                    /^connection-[a-z-]{1,64}$/.test(error.message)
-                  )
-                    throw new FileReadError(error.message, connectionFailureDetails[error.message]);
-                  throw error;
-                } finally {
-                  lifetime.abort();
-                }
-                signal.throwIfAborted();
-                return pluginToolResultSchema.parse({
-                  type: 'plugin',
-                  pluginId: manifest.id,
-                  toolId: id,
-                  title: descriptor.name,
-                  data,
-                });
-              },
-            } satisfies ToolDefinition,
+            definition: definition(),
+            ...(supportsTownResidents(manifest) ? { townDefinition: definition } : {}),
           };
           entries.set(name, entry);
           return () => {
@@ -215,11 +256,15 @@ export function createPluginToolRegistry(connections?: PluginConnectionFactory) 
       if (!entry) throw new FileReadError('plugin-tool-unavailable');
       validatedInput(entry.schema, input);
     },
-    definitions(context: PluginRunContext) {
+    definitions(context: PluginRunContext, townActor?: TownToolActor | null) {
       return MODE_CONFIG[context.mode].available
         ? [...entries.values()]
             .filter((entry) => entry.modes.includes(context.mode))
-            .map((entry) => entry.definition)
+            .flatMap((entry) => {
+              if (entry.pluginId !== TOWN_PLUGIN_ID) return [entry.definition];
+              if (context.mode !== 'chat' || !townActor || !entry.townDefinition) return [];
+              return [entry.townDefinition({ context, actor: townActor })];
+            })
         : [];
     },
     async policy(context: PluginRunContext): Promise<InteractionPolicy | null> {

@@ -1,4 +1,8 @@
-import { createPluginToolRegistry } from './tool-registry.ts';
+import {
+  createPluginToolRegistry,
+  supportsTownResidents,
+  type TownToolActorResolver,
+} from './tool-registry.ts';
 import { createMemoryRegistry } from './memory-registry.ts';
 import { canvasDocumentSchema } from '../../shared/canvas.ts';
 import { Context, type Fiber } from '@deepseek-ai/cordis';
@@ -53,6 +57,8 @@ export function pluginDataDirectory(storageRoot: string, pluginId: string): stri
 export interface PluginHostBridge {
   connections?: import('./tool-registry.ts').PluginConnectionFactory;
   isSessionRunning?: (sessionId: string) => Promise<boolean>;
+  listTownCharacters?: NonNullable<AbilityPluginContext['townCharacters']>['list'];
+  resolveTownActor?: TownToolActorResolver;
   databaseWorkerPath?: string;
   /** 后台进程没有对话框能力，选择文件的请求经主进程桥接完成。 */
   dialog?: (request: PluginDialogRequest) => Promise<PluginDialogResult>;
@@ -83,7 +89,7 @@ export function createAbilityPluginHost(
   bridge: PluginHostBridge = {},
 ) {
   const context = new Context();
-  const tools = createPluginToolRegistry(bridge.connections);
+  const tools = createPluginToolRegistry(bridge.connections, bridge.resolveTownActor);
   const memory = createMemoryRegistry();
   const providers = new Map<string, RegisteredSearchProvider>();
   const speechProviders = new Map<string, RegisteredSpeechProvider>();
@@ -98,6 +104,7 @@ export function createAbilityPluginHost(
   const blocked = new Set<string>();
   const failures = new Map<string, string>();
   const listeners = new Set<(pluginId: string) => void>();
+  const townDeletionListeners = new Set<() => void | Promise<void>>();
   const register = (entry: RegisteredSearchProvider) => {
     if (providers.has(entry.provider.id)) throw searchError('search-duplicate-provider');
     providers.set(entry.provider.id, entry);
@@ -187,6 +194,37 @@ export function createAbilityPluginHost(
               },
               storage,
               tools: tools.facade(manifest, () => token.active, record),
+              ...(supportsTownResidents(manifest) && bridge.listTownCharacters
+                ? {
+                    townCharacters: {
+                      async list(characterIds) {
+                        if (!token.active) throw new Error('plugin-town-character-unavailable');
+                        if (
+                          !Array.isArray(characterIds) ||
+                          characterIds.some(
+                            (id) => typeof id !== 'string' || !id || id.length > 128,
+                          )
+                        )
+                          throw new Error('plugin-town-character-invalid');
+                        const characters = await bridge.listTownCharacters!(characterIds);
+                        if (!token.active) throw new Error('plugin-town-character-unavailable');
+                        return characters;
+                      },
+                      onDeleted(listener) {
+                        if (!token.active) throw new Error('plugin-town-character-unavailable');
+                        const notify = () => {
+                          if (token.active) return listener();
+                        };
+                        townDeletionListeners.add(notify);
+                        const unsubscribe = () => {
+                          townDeletionListeners.delete(notify);
+                        };
+                        ctx.effect(() => unsubscribe);
+                        return unsubscribe;
+                      },
+                    },
+                  }
+                : {}),
               sessions: {
                 isRunning: async (sessionId) => {
                   if (!token.active || !bridge.isSessionRunning)
@@ -431,6 +469,13 @@ export function createAbilityPluginHost(
       commands.clear();
       records.clear();
       active.clear();
+    },
+    notifyTownCharacterDeleted() {
+      for (const notify of townDeletionListeners) {
+        void Promise.resolve()
+          .then(notify)
+          .catch((error) => console.warn('[LimeA] 小镇删卡通知失败', error));
+      }
     },
     /** 调用已启用插件注册的命令；插件未注册、已停用或超时都按失败返回。 */
     async invokeCommand(

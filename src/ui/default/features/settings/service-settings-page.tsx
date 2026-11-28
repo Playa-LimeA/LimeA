@@ -4,6 +4,7 @@ import type {
 } from '../../../../shared/contracts/plugin-management';
 import { useEffect, useRef, useState } from 'react';
 import type { ConnectionApi } from '../../../../shared/contracts/connections';
+import type { CharacterLibraryApi } from '../../../../shared/contracts/character-library';
 import { Search } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type {
@@ -25,7 +26,11 @@ export function ServiceSettingsPage({
   onOpenPluginMarket,
   active = true,
 }: {
-  services: ImageGenerationApi & SearchSettingsApi & PluginManagementApi & ConnectionApi;
+  services: ImageGenerationApi &
+    SearchSettingsApi &
+    PluginManagementApi &
+    ConnectionApi &
+    Pick<CharacterLibraryApi, 'characterLibrary'>;
   page: 'services' | 'plugins';
   onOpenPluginMarket?: () => void;
   active?: boolean;

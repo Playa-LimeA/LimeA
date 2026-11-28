@@ -1010,9 +1010,7 @@ function WorkspaceContent({
   );
   const assistantAvatarUrl = characterAvatarUrl({
     mode: 'custom',
-    avatar: chat.activeSessionId
-      ? (chat.characterBinding?.character.avatar ?? null)
-      : (chat.selectedCharacter?.avatar ?? null),
+    avatar: chat.activeCharacterAvatar,
   });
   const messageList = (
     <CommandMessageProvider
@@ -1868,6 +1866,8 @@ function WorkspaceContent({
                           }}
                           busy={chat.isRunning || chat.isSending}
                           characterName={chat.activeCharacterName}
+                          characterAvatar={assistantAvatarUrl}
+                          characterId={chat.activeCharacterId}
                           onStartPluginRun={(toolName, message) =>
                             chat.sendMessage(message, undefined, toolName)
                           }

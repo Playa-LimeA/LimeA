@@ -1,4 +1,8 @@
-import type { PluginPromptDraft, WorkspacePanelContext } from '@limea/plugin-api/browser';
+import type {
+  PluginPromptDraft,
+  WorkspacePanelCharacter,
+  WorkspacePanelContext,
+} from '@limea/plugin-api/browser';
 import { useCallback, useEffect, useRef } from 'react';
 import type { PluginManagementApi } from '../../shared/contracts/plugin-management';
 import type { PluginPanelView } from '../../shared/contracts/plugin-panels';
@@ -9,6 +13,8 @@ export function PluginWorkspacePanel({
   panel,
   busy = false,
   characterName = null,
+  characterAvatar,
+  characterId,
   onStartRun,
   draftId,
   onInsertPrompt,
@@ -22,6 +28,8 @@ export function PluginWorkspacePanel({
   onInsertPrompt?: ((prompt: PluginPromptDraft, draftId: string) => boolean) | undefined;
   busy?: boolean;
   characterName?: string | null;
+  characterAvatar?: string | null;
+  characterId?: string | null;
   onStartRun?: (toolName: string, message: string) => Promise<boolean>;
   panel: PluginPanelView;
   services: PluginManagementApi;
@@ -31,16 +39,30 @@ export function PluginWorkspacePanel({
   active: boolean;
 }) {
   const runListeners = useRef(new Set<(running: boolean) => void>());
+  const characterListeners = useRef(new Set<() => void>());
+  const readsCharacterAvatar = characterAvatar !== undefined;
   const hostRef = useRef({
     busy,
     characterName,
+    characterAvatar,
+    characterId,
     onStartRun,
     panel,
     active,
     draftId,
     onInsertPrompt,
   });
-  hostRef.current = { busy, characterName, onStartRun, panel, active, draftId, onInsertPrompt };
+  hostRef.current = {
+    busy,
+    characterName,
+    characterAvatar,
+    characterId,
+    onStartRun,
+    panel,
+    active,
+    draftId,
+    onInsertPrompt,
+  };
   useEffect(() => {
     for (const listener of runListeners.current) {
       try {
@@ -50,9 +72,18 @@ export function PluginWorkspacePanel({
       }
     }
   }, [busy]);
+  useEffect(() => {
+    for (const emit of characterListeners.current) {
+      try {
+        emit();
+      } catch (error) {
+        console.warn('插件角色头像通知失败', error);
+      }
+    }
+  }, [characterName, characterAvatar]);
   const { pluginId } = panel;
   const createContext = useCallback<PanelContextFactory<WorkspacePanelContext>>(
-    (environment) => {
+    (environment, visible) => {
       const { signal } = environment;
       const ownRunListeners = new Set<(running: boolean) => void>();
       const registered = runListeners.current;
@@ -79,6 +110,39 @@ export function PluginWorkspacePanel({
         get characterName() {
           return hostRef.current.characterName;
         },
+        ...(readsCharacterAvatar && {
+          onCharacterChange(listener: (character: WorkspacePanelCharacter) => void) {
+            signal.throwIfAborted();
+            let last: WorkspacePanelCharacter | undefined;
+            const emit = () => {
+              const {
+                characterName: name,
+                characterAvatar: avatar,
+                characterId: currentId,
+              } = hostRef.current;
+              // The visibility callback can run before the old mount's effect cleanup.
+              if (!visible() || avatar === undefined || currentId !== characterId) return;
+              if (last && last.name === name && last.avatar === avatar) return;
+              last = { name, avatar };
+              listener({ name, avatar, ...(characterId !== undefined ? { characterId } : {}) });
+            };
+            const registered = characterListeners.current;
+            const remove = () => {
+              registered.delete(emit);
+            };
+            registered.add(emit);
+            signal.addEventListener('abort', remove, { once: true });
+            const unsubscribe = environment.onVisibilityChange((shown) => {
+              if (shown) emit();
+              else last = undefined;
+            });
+            return () => {
+              unsubscribe();
+              signal.removeEventListener('abort', remove);
+              remove();
+            };
+          },
+        }),
         insertPrompt(prompt) {
           const host = hostRef.current;
           if (
@@ -124,7 +188,7 @@ export function PluginWorkspacePanel({
         },
       };
     },
-    [pluginId, services, mode, sessionId, workspaceId, draftId],
+    [pluginId, services, mode, sessionId, workspaceId, draftId, readsCharacterAvatar, characterId],
   );
   return <PluginPanelSurface panel={panel} active={active} createContext={createContext} />;
 }

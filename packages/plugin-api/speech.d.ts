@@ -127,6 +127,11 @@ export interface AbilityPluginContext {
   images?: { thumbnail(source: Uint8Array): Promise<string | null> };
   tools: import('./tools.d.ts').PluginTools;
   sessions: { isRunning(sessionId: string): Promise<boolean> };
+  /** Host character metadata scoped to Companion Town's resident roster. */
+  townCharacters?: {
+    list(characterIds: readonly string[]): Promise<{ characterId: string; name: string }[]>;
+    onDeleted(listener: () => void | Promise<void>): () => void;
+  };
   /** 宿主管理的独立数据库、迁移和连接生命周期。 */
   storage: import('./storage.d.ts').PluginStorage;
   webSearch: import('./index.d.ts').SearchPluginContext['webSearch'];

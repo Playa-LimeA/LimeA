@@ -91,6 +91,8 @@ export function RightWorkspacePanel({
   onInsertDraftText,
   busy = false,
   characterName = null,
+  characterAvatar = null,
+  characterId = null,
   onStartPluginRun,
   draftId,
   onInsertPrompt,
@@ -124,6 +126,8 @@ export function RightWorkspacePanel({
   onInsertPrompt?: ((prompt: PluginPromptDraft, draftId: string) => boolean) | undefined;
   busy?: boolean;
   characterName?: string | null;
+  characterAvatar?: string | null;
+  characterId?: string | null;
   onStartPluginRun?: (toolName: string, message: string) => Promise<boolean>;
   onReveal?: () => void;
   conversationMode: ConversationMode;
@@ -845,6 +849,12 @@ export function RightWorkspacePanel({
                   panel={panel}
                   busy={busy}
                   characterName={characterName}
+                  {...(conversationMode === 'chat' && panel.readsCharacterAvatar
+                    ? { characterAvatar }
+                    : {})}
+                  {...(conversationMode === 'chat' && panel.readsCharacterTownState
+                    ? { characterId }
+                    : {})}
                   {...(onStartPluginRun ? { onStartRun: onStartPluginRun } : {})}
                   draftId={draftId}
                   onInsertPrompt={onInsertPrompt}

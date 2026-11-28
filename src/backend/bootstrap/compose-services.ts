@@ -56,7 +56,15 @@ import {
   type ConnectionRequest,
 } from '../../shared/contracts/connections.ts';
 import { createAbilityPluginHost } from '../../plugins/backend/plugin-host.ts';
+import {
+  supportsTownResidents,
+  TOWN_PLUGIN_ID,
+  type TownToolActor,
+} from '../../plugins/backend/tool-registry.ts';
 import { createPluginService } from '../../application/plugins/plugin-service.ts';
+import { BLANK_CHARACTER_ID } from '../../shared/contracts/character-library.ts';
+import { pluginPermissions } from '../../shared/contracts/plugin-manifest.ts';
+import { createTownRunAccess } from './town-run-access.ts';
 import { coordinateCommands } from '../../application/commands/command-coordination.ts';
 import { createUserTerminalService } from '../../application/commands/user-terminal-service.ts';
 import { spawnUserTerminal } from '../../infrastructure/commands/user-terminal-process.ts';
@@ -264,7 +272,10 @@ export function composeServices(options: {
   const characterLibrary = createCharacterLibraryService({
     store: database.store,
     legacy: () => characters.settings(),
-    onDeleted: () => void reconcileTeamWork().catch(reportTeamWorkError),
+    onDeleted: () => {
+      pluginHost.notifyTownCharacterDeleted();
+      void reconcileTeamWork().catch(reportTeamWorkError);
+    },
     onChanged: (characterId) =>
       void teamGroup.onCharacterChanged(characterId).catch(reportTeamGroupError),
   });
@@ -452,6 +463,16 @@ export function composeServices(options: {
     },
     databaseWorkerPath: join(options.entryDirectory, 'plugin-database-worker.cjs'),
     isSessionRunning: async (sessionId) => Boolean(await database.store.getActiveRun(sessionId)),
+    async listTownCharacters(characterIds) {
+      const requested = new Set(characterIds);
+      requested.delete(BLANK_CHARACTER_ID);
+      if (!requested.size) return [];
+      const characters = await database.store.listCharacters();
+      return characters.flatMap(({ characterId, name }) =>
+        requested.has(characterId) ? [{ characterId, name }] : [],
+      );
+    },
+    resolveTownActor: (context): Promise<TownToolActor | null> => townAccess.actor(context),
     dataRoot: options.dataDirectory,
     ...(options.pluginDialog ? { dialog: options.pluginDialog } : {}),
   });
@@ -460,6 +481,44 @@ export function composeServices(options: {
     store: database.store,
     dataDirectory: options.dataDirectory,
     ...(options.appVersion ? { hostVersion: options.appVersion } : {}),
+  });
+  function townInstallation() {
+    const town = plugins.resources().find(({ manifest }) => manifest.id === TOWN_PLUGIN_ID);
+    if (!town || !pluginPermissions(town.manifest).includes('character:town-state')) return;
+    return {
+      key: `${town.installationId ?? ''}:${town.digest}`,
+      residency: supportsTownResidents(town.manifest),
+    };
+  }
+  const townAccess = createTownRunAccess({
+    installation: townInstallation,
+    async role({ runId, sessionId }) {
+      const run = await database.store.getRun(runId);
+      if (
+        run?.status !== 'running' ||
+        run.sessionId !== sessionId ||
+        run.conversationMode !== 'chat' ||
+        (await isInternalSession(sessionId))
+      ) {
+        return null;
+      }
+      const [snapshot, binding] = await Promise.all([
+        database.store.getRunCharacter(runId),
+        database.store.getConversationCharacter(sessionId),
+      ]);
+      return snapshot.characterId !== BLANK_CHARACTER_ID &&
+        binding.character.characterId === snapshot.characterId
+        ? snapshot.characterId
+        : null;
+    },
+    async read(characterId) {
+      const { result } = await plugins.command({
+        pluginId: TOWN_PLUGIN_ID,
+        method: 'read-town-state',
+        payload: { characterId },
+      });
+      return result;
+    },
   });
   function registerConnector(pluginId: string, registration: Registration) {
     connectors.set(
@@ -917,16 +976,18 @@ export function composeServices(options: {
             : source === 'image-generation'
               ? database.store.getImageDispatchStatus(executionId)
               : database.store.getMcpCallStatus(executionId),
-      dynamicDefinitions: (run) => [
-        ...mcp.definitions(run),
-        ...applyConnectionToolPolicy(
-          plugins.tools.definitions({
-            runId: run.runId,
-            sessionId: run.sessionId,
-            mode: run.conversationMode ?? 'work',
-          }),
-        ),
-      ],
+      dynamicDefinitions: async (run) => {
+        const context = {
+          runId: run.runId,
+          sessionId: run.sessionId,
+          mode: run.conversationMode ?? 'work',
+        } as const;
+        const actor = await townAccess.actor(context);
+        return [
+          ...mcp.definitions(run),
+          ...applyConnectionToolPolicy(plugins.tools.definitions(context, actor)),
+        ];
+      },
       interactionPolicy: async (run) =>
         isTeamDirectSession(run.sessionId)
           ? null
@@ -937,6 +998,7 @@ export function composeServices(options: {
             }),
       finished: (run) =>
         finishToolServices([
+          () => townAccess.finished(run.runId),
           async () => memoryWrite.finished(run.runId),
           () => skills.release(run.runId),
           () => teamSkills.release(run.runId),
@@ -1273,10 +1335,28 @@ export function composeServices(options: {
           return skills.snapshot(runId);
         return [];
       };
-      const [skillSnapshot, systemPrompts] = await Promise.all([
+      const [skillSnapshot, systemPrompts, character] = await Promise.all([
         skillSnapshotForRun(),
         getSystemPrompts(),
+        runId ? database.store.getRunCharacter(runId) : undefined,
       ]);
+      const characterId = character?.characterId;
+      const townContext =
+        runId &&
+        conversationMode === 'chat' &&
+        !variant &&
+        characterId &&
+        characterId !== BLANK_CHARACTER_ID &&
+        townInstallation()
+          ? async () => {
+              const run = await database.store.getRun(runId).catch(() => null);
+              if (!run || run.status !== 'running') return undefined;
+              return townAccess.prompt(
+                { runId, sessionId: run.sessionId, mode: 'chat' },
+                characterId,
+              );
+            }
+          : undefined;
       return createModelDriver(
         connection,
         reasoningLevel,
@@ -1284,6 +1364,7 @@ export function composeServices(options: {
           fetch: options.modelFetch,
           imageFiles,
           systemPrompts,
+          ...(townContext ? { townContext } : {}),
           ...(groupScheduleContext ? { groupScheduleContext, groupScheduleTool } : {}),
           ...(options.readProcessDensity ? { readProcessDensity: options.readProcessDensity } : {}),
           readModelPreferences: modelPreferences.get,
@@ -1312,7 +1393,7 @@ export function composeServices(options: {
         userProfile,
         shellSnapshot,
         variant === 'team-group' ? undefined : (admittedSearchPlan ?? search.externalPlan()),
-        runId ? await database.store.getRunCharacter(runId) : undefined,
+        character,
         skillSnapshot,
         conversationMode,
         variant,

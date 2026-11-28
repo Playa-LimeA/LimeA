@@ -48,6 +48,56 @@ async function fixture(t: test.TestContext, body: string) {
   return { host, record };
 }
 
+test('小镇角色目录和删卡通知仅提供给启用且声明入住权限的陪伴小镇', async (t) => {
+  const host = createAbilityPluginHost('0.1.0', undefined, {
+    listTownCharacters: async (ids) =>
+      ids.includes('role-a') ? [{ characterId: 'role-a', name: '当前名字' }] : [],
+  });
+  t.after(() => host.dispose());
+  for (const id of ['chat.town', 'example.other-town']) {
+    const root = await mkdtemp(join(tmpdir(), 'limea-town-host-'));
+    t.after(() => rm(root, { recursive: true, force: true }));
+    await writeFile(
+      join(root, 'limea.plugin.json'),
+      JSON.stringify({
+        id,
+        name: 'Town',
+        version: '1.0.0',
+        apiVersion: 13,
+        hostVersion: '>=0.1.0 <1',
+        entry: 'backend.mjs',
+        permissions: ['character:town-state', 'character:town-residents'],
+      }),
+    );
+    await writeFile(
+      join(root, 'backend.mjs'),
+      `export function apply(context) {
+        const deleted = [];
+        context.townCharacters?.onDeleted((...args) => { deleted.push(args); });
+        context.commands.register('list', (ids) => context.townCharacters?.list(ids) ?? null);
+        context.commands.register('deleted', () => deleted);
+      }`,
+    );
+    const checked = await inspectPlugin(root);
+    await host.load({
+      manifest: checked.manifest,
+      directory: root,
+      digest: checked.digest,
+      enabled: true,
+      pendingUpdate: false,
+    });
+  }
+  assert.deepEqual(await host.invokeCommand('chat.town', 'list', ['role-a', 'removed']), [
+    { characterId: 'role-a', name: '当前名字' },
+  ]);
+  await assert.rejects(host.invokeCommand('chat.town', 'list'), /plugin-town-character-invalid/);
+  assert.equal(await host.invokeCommand('example.other-town', 'list', ['role-a']), null);
+  host.notifyTownCharacterDeleted();
+  await Promise.resolve();
+  assert.deepEqual(await host.invokeCommand('chat.town', 'deleted'), [[]]);
+  assert.deepEqual(await host.invokeCommand('example.other-town', 'deleted'), []);
+});
+
 test('初始化不结束时有界失败，撤销部分贡献并拒绝迟到注册', async (t) => {
   const marker = 'late_' + crypto.randomUUID().replaceAll('-', '');
   const f = await fixture(
