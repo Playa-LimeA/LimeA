@@ -282,7 +282,14 @@ export function TeamDirectChat({
       ((thread.error || interrupted) && !sending ? 'chat.team.replyFailed' : '');
   return (
     <AttachmentServicesContext.Provider value={services}>
-      {active && target && <SpeechAutoReader sessionId={target} messages={thread.messages} />}
+      {active && !historyFailed && (
+        <SpeechAutoReader
+          sessionId={target}
+          messages={thread.messages}
+          loading={loading}
+          freshRunId={accepted?.runId ?? null}
+        />
+      )}
       <TeamChat
         readingSession={active && !loading && !historyFailed ? target : null}
         attachments={attachments}

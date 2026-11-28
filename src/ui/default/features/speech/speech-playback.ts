@@ -50,6 +50,16 @@ export function createSpeechPlayback(api: SpeechApi, env: SpeechPlaybackEnvironm
   let pending: SpeechPlaybackInput[] = [];
   let starting = false;
   let currentAutomatic = false;
+  let cancelling: Promise<void> | undefined;
+  const cancelActive = (id: string | undefined) => {
+    if (!id) return cancelling;
+    const task = (cancelling ?? Promise.resolve()).then(() => api.cancelSpeech(id).catch(() => {}));
+    const tracked = task.finally(() => {
+      if (cancelling === tracked) cancelling = undefined;
+    });
+    cancelling = tracked;
+    return tracked;
+  };
   const advance = () => {
     const next = pending.shift();
     if (next && !disposed) void begin(next);
@@ -80,7 +90,7 @@ export function createSpeechPlayback(api: SpeechApi, env: SpeechPlaybackEnvironm
     requestId = undefined;
     generation++;
     release();
-    if (id) void api.cancelSpeech(id).catch(() => {});
+    void cancelActive(id);
     publish({ target: state.target, status: 'error', error: code });
     advance();
   };
@@ -100,6 +110,7 @@ export function createSpeechPlayback(api: SpeechApi, env: SpeechPlaybackEnvironm
     element.preload = 'auto';
     element.onended = () => {
       if (epoch === generation && audio === element) {
+        requestId = undefined;
         publish({ target: state.target, status: 'complete' });
         advance();
       }
@@ -194,7 +205,8 @@ export function createSpeechPlayback(api: SpeechApi, env: SpeechPlaybackEnvironm
     const previous = requestId;
     requestId = undefined;
     release();
-    if (previous) await api.cancelSpeech(previous).catch(() => {});
+    const pendingCancel = cancelActive(previous);
+    if (pendingCancel) await pendingCancel;
     if (epoch !== generation || disposed) {
       if (epoch === generation) starting = false;
       return;
@@ -238,7 +250,17 @@ export function createSpeechPlayback(api: SpeechApi, env: SpeechPlaybackEnvironm
     try {
       await api.startSpeech({ ...input, requestId });
     } catch (error) {
-      if (epoch === generation) fail(speechErrorCode(error));
+      if (epoch !== generation) return;
+      const code = speechErrorCode(error);
+      if (code === 'speech-cancelled') {
+        generation++;
+        requestId = undefined;
+        release();
+        publish({ target: null, status: 'idle' });
+        advance();
+      } else {
+        fail(code);
+      }
     }
   };
   /** 手动播放：取代自动队列。 */
@@ -295,7 +317,8 @@ export function createSpeechPlayback(api: SpeechApi, env: SpeechPlaybackEnvironm
       requestId = undefined;
       release();
       publish({ target: null, status: 'idle' });
-      if (id) await api.cancelSpeech(id).catch(() => {});
+      const pendingCancel = cancelActive(id);
+      if (pendingCancel) await pendingCancel;
     },
     async dispose() {
       disposed = true;

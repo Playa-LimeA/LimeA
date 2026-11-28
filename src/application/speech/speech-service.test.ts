@@ -9,6 +9,8 @@ import type { SpeechProvider } from '../ports/speech-provider.ts';
 import type { SpeechStore } from '../ports/speech-store.ts';
 import type { ConversationStore } from '../ports/conversation-store.ts';
 import { DEFAULT_SPEECH_CONFIG, type SpeechEvent } from '../../shared/contracts/speech.ts';
+import { BLANK_CHARACTER_ID } from '../../shared/contracts/character-library.ts';
+import { teamNoticeInputId } from '../../shared/contracts/team-notice.ts';
 import type { SpeechVoice } from '../../shared/contracts/speech-voices.ts';
 import { DatabaseSync } from 'node:sqlite';
 
@@ -452,6 +454,288 @@ test('按段朗读允许消息仍在生成，只读取已完成的正文段且�
       (error as { detail?: { code?: string } }).detail?.code === 'speech-request-exists',
   );
   assert.equal(spoken.length, 1);
+
+  // 分块仍在流式输出时进入短暂等待窗口；窗口内取消必须立即中止，不发起合成也不占用自动准入名额。
+  const cancelledId = crypto.randomUUID();
+  const waiting = f.service.start({
+    ...message,
+    partId: 'live',
+    automatic: true,
+    requestId: cancelledId,
+  });
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  await f.service.cancel(cancelledId);
+  await assert.rejects(waiting, bad('speech-cancelled'));
+  f.db.store.saveOutput({
+    runId: 'part-run',
+    revision: 2,
+    parts: [
+      {
+        ...base,
+        partId: 'think',
+        kind: 'reasoning',
+        ordinal: 0,
+        text: '思考',
+        state: 'complete',
+        endedAt: 2,
+      },
+      { ...base, partId: 'first', ordinal: 1, text: '工具前的正文', state: 'complete', endedAt: 3 },
+      {
+        ...base,
+        partId: 'live',
+        ordinal: 2,
+        text: '还在生成，刚落盘的正文',
+        state: 'complete',
+        endedAt: 4,
+      },
+      { ...base, partId: 'divider', ordinal: 3, text: '---', state: 'complete', endedAt: 5 },
+    ],
+  });
+  await new Promise((resolve) => setTimeout(resolve, 150));
+  assert.equal(spoken.length, 1, '已取消的等待请求在落盘后不会补发合成');
+
+  const retryLive = crypto.randomUUID();
+  await f.service.start({ ...message, partId: 'live', automatic: true, requestId: retryLive });
+  assert.equal((await f.terminal(retryLive)).type, 'complete');
+  assert.deepEqual(spoken, ['工具前的正文。', '还在生成，刚落盘的正文。']);
+
+  // 转换后没有可读正文的自动分块静默取消，不报错。
+  const dividerId = crypto.randomUUID();
+  const dividerDone = f.terminal(dividerId);
+  await f.service.start({ ...message, partId: 'divider', automatic: true, requestId: dividerId });
+  assert.equal((await dividerDone).type, 'cancelled');
+  assert.equal(spoken.length, 2);
+});
+
+test('拒绝同事内部回执与本地命令消息，群聊已发布回复合并全部正文分块朗读', async (t) => {
+  const spoken: string[] = [];
+  const f = await fixture(t, {
+    async synthesize(input) {
+      spoken.push(input.text);
+      return Uint8Array.of(1);
+    },
+  });
+  const profileId = crypto.randomUUID();
+  let view = await f.service.channels();
+  view = await f.service.saveChannel(
+    {
+      expectedRevision: view.revision,
+      providerId: 'limea.minimax',
+      enabled: true,
+      autoRead: true,
+      streaming: true,
+      options: view.channels[0]!.configuration.options,
+      secrets: {},
+      profile: { profileId, name: '群成员音色' },
+    },
+    {},
+  );
+  await f.service.profileCommand({
+    type: 'bind',
+    expectedRevision: view.revision,
+    characterId: 'test-character',
+    profileId,
+  });
+
+  // 同事内部普通来信处理轮次（teamReceiptOnly）在私聊界面不可见，后台拒绝朗读。
+  f.db.store.beginRun({
+    sessionId: 'team-dm-member',
+    createSession: true,
+    runId: 'receipt-run',
+    requestKey: 'receipt-key',
+    inputMessageId: teamNoticeInputId('exec-1'),
+    outputMessageId: 'receipt-answer',
+    content: '内部来信',
+  });
+  f.db.store.finishRun({
+    runId: 'receipt-run',
+    revision: 1,
+    status: 'completed',
+    parts: [
+      {
+        partId: 'receipt-p0',
+        kind: 'text',
+        ordinal: 0,
+        text: '内部处理内容',
+        state: 'complete',
+        startedAt: 1,
+        endedAt: 2,
+      },
+    ],
+  });
+  await assert.rejects(
+    f.service.start({
+      requestId: crypto.randomUUID(),
+      text: '内部处理内容',
+      sessionId: 'team-dm-member',
+      messageId: 'receipt-answer',
+      partId: 'receipt-p0',
+      automatic: true,
+    }),
+    (error: unknown) => (error as { code?: string }).code === 'speech-message-unavailable',
+  );
+
+  // 本地命令状态消息（command.modelVisible === false）不作为助手答复朗读。
+  f.db.store.createSession({ sessionId: 'main-session', title: '主会话' });
+  const acceptedCmd = f.db.store.acceptConversationCommand({
+    requestKey: 'compact-cmd',
+    sourceSessionId: 'main-session',
+    command: 'compact',
+    content: '',
+  });
+  const cmd = f.db.store.prepareConversationCommandTarget({
+    requestKey: acceptedCmd.requestKey,
+    attempt: acceptedCmd.attempt,
+  });
+  f.db.store.beginRun({
+    sessionId: 'main-session',
+    runId: 'compact-run',
+    requestKey: cmd.runRequestKey,
+    inputMessageId: 'compact-in',
+    outputMessageId: 'compact-out',
+    content: '',
+    conversationCommand: { requestKey: cmd.requestKey, attempt: cmd.attempt },
+  });
+  f.db.store.finishRun({
+    runId: 'compact-run',
+    revision: 1,
+    status: 'completed',
+    content: '上下文已压缩',
+  });
+  await assert.rejects(
+    f.service.start({
+      requestId: crypto.randomUUID(),
+      text: '上下文已压缩',
+      sessionId: 'main-session',
+      messageId: 'compact-out',
+      automatic: true,
+    }),
+    (error: unknown) => (error as { code?: string }).code === 'speech-message-unavailable',
+  );
+
+  // 部门群聊会话：即使尾部是工具调用且包含多段正文，仍按已发布气泡完整朗读正文。
+  f.db.store.initializeCharacterLibrary(
+    [BLANK_CHARACTER_ID, 'test-character'].map((characterId) => ({
+      summary: {
+        characterId,
+        revision: 1,
+        name: characterId,
+        description: '',
+        version: '1',
+        avatar: null,
+        cover: null,
+        builtin: false,
+      },
+      runtime: { soul: '', worldbook: [] },
+      archive: new Uint8Array(),
+    })),
+  );
+  f.db.store.teamRoster({
+    op: 'initialize',
+    memberIds: ['test-character'],
+    assistantMemberId: null,
+  });
+  f.db.store.teamGroupCommand({
+    op: 'initialize',
+    departments: [{ id: 'room:1', name: '测试群', createdAt: 1, memberIds: ['test-character'] }],
+  });
+  f.db.store.teamGroupCommand({
+    op: 'send',
+    roomId: 'room:1',
+    requestKey: crypto.randomUUID(),
+    text: '群提问',
+    audience: { kind: 'members', memberIds: ['test-character'] },
+  });
+  const claim = f.db.store.claimTeamGroupReply('room:1')!;
+  f.db.store.beginRun({
+    teamGroupReply: {
+      replyId: claim.replyId,
+      attempt: claim.attempt,
+      generation: claim.generation,
+    },
+    sessionId: claim.sessionId,
+    createSession: true,
+    characterId: claim.characterId,
+    conversationMode: 'chat',
+    runId: 'group-run',
+    requestKey: claim.requestKey,
+    inputMessageId: 'group-in',
+    outputMessageId: 'group-out',
+    content: claim.content,
+  });
+  f.db.store.beginModelStep({ runId: 'group-run', stepId: 'step-1', ordinal: 0 });
+  const preamble = {
+    partId: 'group-p0',
+    kind: 'text' as const,
+    ordinal: 0,
+    text: '我已安排好跟进计划',
+    state: 'complete' as const,
+    startedAt: 1,
+    endedAt: 2,
+  };
+  const toolPart = {
+    partId: 'group-tool-part',
+    kind: 'tool' as const,
+    ordinal: 1,
+    text: '{}',
+    state: 'streaming' as const,
+    startedAt: 3,
+    endedAt: null,
+    tool: {
+      executionId: 'group-exec',
+      stepId: 'step-1',
+      callId: 'call-1',
+      name: 'GroupSchedule' as const,
+      status: 'input-streaming' as const,
+      inputText: '{}',
+      startedAt: null,
+      finishedAt: null,
+    },
+  };
+  f.db.store.beginTool({
+    name: 'GroupSchedule',
+    executionId: 'group-exec',
+    runId: 'group-run',
+    stepId: 'step-1',
+    callId: 'call-1',
+    messageId: 'group-out',
+    partId: 'group-tool-part',
+    ordinal: 1,
+    revision: 1,
+    parts: [preamble, toolPart],
+  });
+  f.db.store.finishModelStep('step-1');
+  f.db.store.queueTool({ executionId: 'group-exec', errorCode: 'tool-failed' });
+  f.db.store.finishRun({
+    runId: 'group-run',
+    revision: 2,
+    status: 'completed',
+    parts: [
+      preamble,
+      {
+        ...toolPart,
+        state: 'complete',
+        endedAt: 4,
+        tool: {
+          ...toolPart.tool,
+          status: 'failed',
+          finishedAt: 4,
+          errorMessage: '略',
+          errorCode: 'tool-failed',
+        },
+      },
+    ],
+  });
+  const groupReq = crypto.randomUUID();
+  await f.service.start({
+    requestId: groupReq,
+    text: '占位',
+    sessionId: claim.sessionId,
+    messageId: 'group-out',
+    automatic: true,
+  });
+  assert.equal((await f.terminal(groupReq)).type, 'complete');
+  assert.deepEqual(spoken, ['我已安排好跟进计划。']);
 });
 
 test('角色只使用绑定的音色档案，未绑定、删除和重启均不回退到其他声音', async (t) => {

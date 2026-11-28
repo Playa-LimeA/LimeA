@@ -69,6 +69,7 @@ function needsTimestamp(time: number, previous: number | undefined) {
 }
 
 interface TeamGroupChatProps {
+  active?: boolean;
   department: TeamGroupDepartment;
   chat: ReturnType<typeof useTeamGroupChat>;
   people: TeamPerson[];
@@ -79,6 +80,7 @@ interface TeamGroupChatProps {
 }
 
 export function TeamGroupChat({
+  active = true,
   department,
   chat,
   people,
@@ -197,7 +199,7 @@ export function TeamGroupChat({
 
   return (
     <>
-      <SpeechGroupReader roomId={department.id} messages={messages} />
+      {active && <SpeechGroupReader roomId={department.id} messages={messages} />}
       <div
         className="team-timeline"
         ref={timeline}

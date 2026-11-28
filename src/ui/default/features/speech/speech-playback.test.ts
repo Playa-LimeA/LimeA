@@ -280,3 +280,62 @@ test('用户手动播放时丢弃自动入队', async () => {
   assert.equal(f.started.length, 1);
   await f.playback.dispose();
 });
+
+test('渲染端播放失败推进队列时先等待上一请求取消完成，避免并发撞上后台忙碌态', async () => {
+  const events: string[] = [];
+  let releaseCancel: (() => void) | undefined;
+  let listener: ((event: SpeechEvent) => void) | undefined;
+  let attempt = 0;
+  const api = {
+    async startSpeech(input: StartSpeechInput) {
+      events.push(`start:${input.partId}`);
+      return { requestId: input.requestId };
+    },
+    async cancelSpeech(id: string) {
+      events.push(`cancel:start:${id}`);
+      if (id === 'req-1')
+        await new Promise<void>((resolve) => {
+          releaseCancel = resolve;
+        });
+      events.push(`cancel:done:${id}`);
+    },
+    async getSpeechAudio() {
+      return { base64: 'AQID' };
+    },
+    onSpeechEvent(fn: (event: SpeechEvent) => void) {
+      listener = fn;
+      return () => {
+        listener = undefined;
+      };
+    },
+  } as unknown as SpeechApi;
+  let seq = 0;
+  const playback = createSpeechPlayback(api, {
+    source: () => null,
+    id: () => `req-${++seq}`,
+    url: () => 'blob:test',
+    revoke: () => {},
+    audio: () =>
+      ({
+        paused: true,
+        onended: null,
+        onerror: null,
+        preload: '',
+        async play() {
+          if (++attempt === 1) throw new Error('NotAllowedError');
+        },
+        pause() {},
+        removeAttribute() {},
+        load() {},
+      }) as unknown as HTMLAudioElement,
+  });
+  await playback.enqueue(part('a'));
+  await playback.enqueue(part('b'));
+  listener?.({ requestId: 'req-1', type: 'complete', cacheKey: '0'.repeat(64), cached: false });
+  await settle();
+  assert.deepEqual(events, ['start:a', 'cancel:start:req-1']);
+  releaseCancel?.();
+  await settle();
+  assert.deepEqual(events, ['start:a', 'cancel:start:req-1', 'cancel:done:req-1', 'start:b']);
+  await playback.dispose();
+});
