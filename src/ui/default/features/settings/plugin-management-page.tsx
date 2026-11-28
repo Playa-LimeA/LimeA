@@ -287,6 +287,8 @@ function PluginCard({
                         return t('pluginManager.characterTownState');
                       if (permission === 'character:town-residents')
                         return t('pluginManager.characterTownResidents');
+                      if (permission === 'character:town-resident-avatars')
+                        return t('pluginManager.characterTownResidentAvatars');
                       return permission;
                     })
                     .join(', '),

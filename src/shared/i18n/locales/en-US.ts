@@ -1198,6 +1198,7 @@ export const enUS = {
     },
     localData: 'Plugin data',
     characterAvatar: 'Current character avatar',
+    characterTownResidentAvatars: 'Avatars of town residents in the current scene',
     characterTownState: 'Current character’s town activity',
     characterTownResidents: 'Town resident names and activity',
     noPermissions: 'No additional permissions declared',

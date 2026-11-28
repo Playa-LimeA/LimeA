@@ -1123,6 +1123,7 @@ export const zhCN = {
     },
     localData: '插件数据',
     characterAvatar: '当前角色头像',
+    characterTownResidentAvatars: '同场小镇住客头像',
     characterTownState: '当前角色的小镇生活状态',
     characterTownResidents: '小镇住客姓名与生活状态',
     noPermissions: '未声明额外权限',

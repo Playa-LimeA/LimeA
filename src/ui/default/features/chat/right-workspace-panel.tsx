@@ -30,7 +30,9 @@ import { Button } from '../../components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '../../components/ui/popover';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../components/ui/tabs';
 import { FileIcon } from '../../components/file-icon';
+import { characterAvatarUrl } from '../../components/character-avatar';
 import type { DesktopApi } from '../../../../shared/contracts/app';
+import type { CharacterSummary } from '../../../../shared/contracts/character-library';
 import type { Workspace } from '../../../../shared/contracts/workspaces';
 import type { FileNavigationRequest } from '../../../../shared/file-reference';
 import type { MessageImageNavigation } from '../../../../shared/contracts/local-images';
@@ -93,6 +95,7 @@ export function RightWorkspacePanel({
   characterName = null,
   characterAvatar = null,
   characterId = null,
+  townCharacters,
   onStartPluginRun,
   draftId,
   onInsertPrompt,
@@ -128,6 +131,7 @@ export function RightWorkspacePanel({
   characterName?: string | null;
   characterAvatar?: string | null;
   characterId?: string | null;
+  townCharacters?: readonly CharacterSummary[];
   onStartPluginRun?: (toolName: string, message: string) => Promise<boolean>;
   onReveal?: () => void;
   conversationMode: ConversationMode;
@@ -163,6 +167,17 @@ export function RightWorkspacePanel({
   const files = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
   const [entries, setEntries] = useState<WorkspaceEntry[]>([]);
   const pluginPanels = usePluginTabPanels(services, conversationMode);
+  const townResidentAvatars = useMemo(() => {
+    if (!townCharacters || !pluginPanels.some((panel) => panel.readsTownResidentAvatars)) {
+      return undefined;
+    }
+    const avatars = new Map<string, string>();
+    for (const { characterId, avatar } of townCharacters) {
+      const source = characterAvatarUrl({ mode: 'custom', avatar });
+      if (source) avatars.set(characterId, source);
+    }
+    return avatars;
+  }, [pluginPanels, townCharacters]);
   const [pluginTabIds, setPluginTabIds] = useState<string[]>([]);
   // 主聊调用插件工具时，用户正在看其他标签则只标记更新，不抢焦点。
   const [updatedTabs, setUpdatedTabs] = useState<ReadonlySet<string>>(() => new Set());
@@ -854,6 +869,9 @@ export function RightWorkspacePanel({
                     : {})}
                   {...(conversationMode === 'chat' && panel.readsCharacterTownState
                     ? { characterId }
+                    : {})}
+                  {...(panel.readsTownResidentAvatars && townResidentAvatars
+                    ? { townResidentAvatars }
                     : {})}
                   {...(onStartPluginRun ? { onStartRun: onStartPluginRun } : {})}
                   draftId={draftId}

@@ -4,10 +4,36 @@ import type {
   WorkspacePanelContext,
 } from '@limea/plugin-api/browser';
 import { useCallback, useEffect, useRef } from 'react';
+import type { JsonValue } from '../../shared/contracts/json';
 import type { PluginManagementApi } from '../../shared/contracts/plugin-management';
 import type { PluginPanelView } from '../../shared/contracts/plugin-panels';
 import type { ConversationMode } from '../../shared/conversation-modes';
 import { PluginPanelSurface, type PanelContextFactory } from './panel-surface';
+
+function isJsonObject(value: JsonValue | undefined): value is Record<string, JsonValue> {
+  return value != null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function projectTownResidentAvatars(
+  result: JsonValue,
+  avatars: ReadonlyMap<string, string>,
+  selectedCharacterId: string | null,
+): JsonValue {
+  if (!isJsonObject(result) || !Array.isArray(result.occupants)) return result;
+  return {
+    ...result,
+    occupants: result.occupants.map((occupant) => {
+      if (
+        !isJsonObject(occupant) ||
+        typeof occupant.characterId !== 'string' ||
+        occupant.characterId === selectedCharacterId
+      )
+        return occupant;
+      const avatar = avatars.get(occupant.characterId);
+      return avatar ? { ...occupant, avatar } : occupant;
+    }),
+  };
+}
 
 export function PluginWorkspacePanel({
   panel,
@@ -15,6 +41,7 @@ export function PluginWorkspacePanel({
   characterName = null,
   characterAvatar,
   characterId,
+  townResidentAvatars,
   onStartRun,
   draftId,
   onInsertPrompt,
@@ -30,6 +57,7 @@ export function PluginWorkspacePanel({
   characterName?: string | null;
   characterAvatar?: string | null;
   characterId?: string | null;
+  townResidentAvatars?: ReadonlyMap<string, string>;
   onStartRun?: (toolName: string, message: string) => Promise<boolean>;
   panel: PluginPanelView;
   services: PluginManagementApi;
@@ -41,11 +69,18 @@ export function PluginWorkspacePanel({
   const runListeners = useRef(new Set<(running: boolean) => void>());
   const characterListeners = useRef(new Set<() => void>());
   const readsCharacterAvatar = characterAvatar !== undefined;
+  const { pluginId, id: panelId, resourceBase } = panel;
+  const readsTownResidentAvatars =
+    townResidentAvatars !== undefined &&
+    mode === 'chat' &&
+    pluginId === 'chat.town' &&
+    panelId === 'chat.town.map';
   const hostRef = useRef({
     busy,
     characterName,
     characterAvatar,
     characterId,
+    townResidentAvatars,
     onStartRun,
     panel,
     active,
@@ -57,6 +92,7 @@ export function PluginWorkspacePanel({
     characterName,
     characterAvatar,
     characterId,
+    townResidentAvatars,
     onStartRun,
     panel,
     active,
@@ -81,10 +117,28 @@ export function PluginWorkspacePanel({
       }
     }
   }, [characterName, characterAvatar]);
-  const { pluginId } = panel;
   const createContext = useCallback<PanelContextFactory<WorkspacePanelContext>>(
     (environment, visible) => {
       const { signal } = environment;
+      let visibilityRevision = 0;
+      if (readsTownResidentAvatars) {
+        environment.onVisibilityChange(() => {
+          visibilityRevision++;
+        });
+      }
+      function townAvatarSource() {
+        const host = hostRef.current;
+        if (
+          !host.active ||
+          !visible() ||
+          host.characterId !== characterId ||
+          host.panel.pluginId !== pluginId ||
+          host.panel.id !== panelId ||
+          host.panel.resourceBase !== resourceBase
+        )
+          return undefined;
+        return host.townResidentAvatars;
+      }
       const ownRunListeners = new Set<(running: boolean) => void>();
       const registered = runListeners.current;
       signal.addEventListener(
@@ -178,17 +232,41 @@ export function PluginWorkspacePanel({
         workspaceId,
         async command(method, payload) {
           signal.throwIfAborted();
+          const requestVisibility = visibilityRevision;
+          const readsOccupantAvatars =
+            readsTownResidentAvatars &&
+            method === 'read-town-window' &&
+            characterId !== undefined &&
+            isJsonObject(payload) &&
+            payload.characterId === characterId &&
+            townAvatarSource() !== undefined;
           const value = await services.pluginCommand({
             pluginId,
             method,
             ...(payload === undefined ? {} : { payload }),
           });
           signal.throwIfAborted();
+          if (readsOccupantAvatars && requestVisibility === visibilityRevision) {
+            const avatars = townAvatarSource();
+            if (avatars) return projectTownResidentAvatars(value.result, avatars, characterId);
+          }
           return value.result;
         },
       };
     },
-    [pluginId, services, mode, sessionId, workspaceId, draftId, readsCharacterAvatar, characterId],
+    [
+      pluginId,
+      panelId,
+      resourceBase,
+      services,
+      mode,
+      sessionId,
+      workspaceId,
+      draftId,
+      readsCharacterAvatar,
+      readsTownResidentAvatars,
+      characterId,
+    ],
   );
   return <PluginPanelSurface panel={panel} active={active} createContext={createContext} />;
 }

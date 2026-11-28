@@ -7,6 +7,7 @@ import { subscribePluginsChanged } from '../../../../plugins/renderer/plugin-eve
 type PluginTabPanel = PluginPanelView & {
   readsCharacterAvatar: boolean;
   readsCharacterTownState: boolean;
+  readsTownResidentAvatars: boolean;
 };
 
 /**
@@ -38,12 +39,17 @@ export function usePluginTabPanels(
                     plugin.enabled &&
                     plugin.status === 'active' &&
                     (plugin.permissions?.includes('character:avatar') ?? false);
+                  const readsCharacterTownState =
+                    readsCharacterAvatar &&
+                    (plugin.permissions?.includes('character:town-state') ?? false);
                   return {
                     ...panel,
                     readsCharacterAvatar,
-                    readsCharacterTownState:
-                      readsCharacterAvatar &&
-                      (plugin.permissions?.includes('character:town-state') ?? false),
+                    readsCharacterTownState,
+                    readsTownResidentAvatars:
+                      readsCharacterTownState &&
+                      (plugin.permissions?.includes('character:town-residents') ?? false) &&
+                      (plugin.permissions?.includes('character:town-resident-avatars') ?? false),
                   };
                 }),
               )
@@ -57,7 +63,12 @@ export function usePluginTabPanels(
         setPanels((current) =>
           current.map((panel) =>
             panel.readsCharacterAvatar
-              ? { ...panel, readsCharacterAvatar: false, readsCharacterTownState: false }
+              ? {
+                  ...panel,
+                  readsCharacterAvatar: false,
+                  readsCharacterTownState: false,
+                  readsTownResidentAvatars: false,
+                }
               : panel,
           ),
         );

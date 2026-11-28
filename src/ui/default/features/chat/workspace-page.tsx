@@ -1868,6 +1868,7 @@ function WorkspaceContent({
                           characterName={chat.activeCharacterName}
                           characterAvatar={assistantAvatarUrl}
                           characterId={chat.activeCharacterId}
+                          townCharacters={chat.characters}
                           onStartPluginRun={(toolName, message) =>
                             chat.sendMessage(message, undefined, toolName)
                           }
