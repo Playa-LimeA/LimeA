@@ -23,6 +23,23 @@ export interface TeamGroupClaim extends TeamGroupRun {
   reference?: TeamGroupContextLine;
 }
 
+export interface TeamGroupRoutingRef {
+  roomId: string;
+  batchId: string;
+  generation: number;
+}
+
+export interface TeamGroupRouting extends TeamGroupRoutingRef {
+  candidates: { id: string; name: string }[];
+  fallbackMemberId?: string;
+  content: string;
+  context: TeamGroupContextLine[];
+  fallbackOnly: boolean;
+}
+
+export type TeamGroupRoutingChoice =
+  { kind: 'member'; memberId: string } | { kind: 'everyone' } | { kind: 'fallback' };
+
 export interface TeamGroupStore {
   teamGroupCommand(
     command: TeamGroupRequest,
@@ -32,6 +49,11 @@ export interface TeamGroupStore {
     cancelRunIds: string[];
     changedRoomIds: string[];
   }>;
+  readTeamGroupRouting(roomId: string): Promise<TeamGroupRouting | null>;
+  claimTeamGroupRouting(input: TeamGroupRoutingRef): Promise<boolean>;
+  resolveTeamGroupRouting(
+    input: TeamGroupRoutingRef & { choice: TeamGroupRoutingChoice },
+  ): Promise<boolean>;
   claimTeamGroupReply(roomId: string): Promise<TeamGroupClaim | null>;
   failTeamGroupReply(input: TeamGroupRunRef & { errorCode: string }): Promise<boolean>;
   canStartTeamGroupReply(input: TeamGroupRunRef): Promise<boolean>;

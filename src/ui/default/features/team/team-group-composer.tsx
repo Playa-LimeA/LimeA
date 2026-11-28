@@ -1,10 +1,13 @@
 import { useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import * as Mention from '@diceui/mention';
-import { ArrowUp, AtSign, X } from 'lucide-react';
+import { ArrowUp, AtSign, Check, ChevronDown, X } from 'lucide-react';
+import { DropdownMenu } from 'radix-ui';
 import { useTranslation } from 'react-i18next';
 import {
+  teamGroupDefaultMemberIds,
   teamGroupMentionLimit,
   type TeamGroupAudience,
+  type TeamGroupReplyMode,
 } from '../../../../shared/contracts/team-group';
 import { TeamAvatar, type TeamPerson } from './team-conversations';
 import {
@@ -13,6 +16,7 @@ import {
   replaceGroupDraftText,
   type GroupTarget,
   type TeamGroupDraft,
+  type TeamGroupReplyDefaults,
 } from './team-group-draft';
 
 const noValues: string[] = [];
@@ -22,26 +26,149 @@ interface MemberChoice extends TeamPerson {
   position?: string;
 }
 
+interface ReplyModeMenuProps {
+  mode: TeamGroupReplyMode;
+  members: MemberChoice[];
+  eligibleMemberIds: string[];
+  disabled: boolean;
+  onChange: (mode: TeamGroupReplyMode) => void;
+  focusInput: () => void;
+}
+
+function ReplyModeMenu({
+  mode,
+  members,
+  eligibleMemberIds,
+  disabled,
+  onChange,
+  focusInput,
+}: ReplyModeMenuProps) {
+  const { t } = useTranslation('shell');
+  const focusInputOnClose = useRef(false);
+  const labels = {
+    mentions: t('chat.team.groupChat.modeMentions'),
+    everyone: t('chat.team.groupChat.modeEveryone'),
+    auto: t('chat.team.groupChat.modeAuto'),
+  };
+  const leadId =
+    mode.kind === 'member' ? teamGroupDefaultMemberIds(mode, eligibleMemberIds)[0] : undefined;
+  const lead = members.find((member) => member.id === leadId);
+  const value = mode.kind === 'member' ? 'member:' + (mode.memberId ?? leadId ?? '') : mode.kind;
+  const label =
+    mode.kind === 'member'
+      ? lead
+        ? t('chat.team.groupChat.modeMemberName', { name: lead.name })
+        : t('chat.team.groupChat.modeMember')
+      : labels[mode.kind];
+
+  function change(selection: string) {
+    if (selection === value) return;
+    focusInputOnClose.current = true;
+    if (selection === 'mentions' || selection === 'everyone') onChange({ kind: selection });
+    else if (selection === 'auto')
+      onChange({ kind: 'auto', ...(leadId ? { fallbackMemberId: leadId } : {}) });
+    else {
+      const member = members.find((item) => 'member:' + item.id === selection);
+      if (member) onChange({ kind: 'member', memberId: member.id });
+    }
+  }
+
+  return (
+    <DropdownMenu.Root modal={false}>
+      <DropdownMenu.Trigger asChild>
+        <button
+          type="button"
+          className="team-group-mode-trigger"
+          aria-label={t('chat.team.groupChat.replyMode', { mode: label })}
+          disabled={disabled}
+        >
+          <span>{label}</span>
+          <ChevronDown size={12} aria-hidden="true" />
+        </button>
+      </DropdownMenu.Trigger>
+      <DropdownMenu.Portal>
+        <DropdownMenu.Content
+          className="ui-select-content team-group-mode-menu"
+          side="top"
+          align="end"
+          sideOffset={6}
+          collisionPadding={8}
+          onCloseAutoFocus={(event) => {
+            if (!focusInputOnClose.current) return;
+            focusInputOnClose.current = false;
+            event.preventDefault();
+            focusInput();
+          }}
+        >
+          <DropdownMenu.RadioGroup value={value} onValueChange={change}>
+            {Object.entries(labels).map(([value, label]) => (
+              <DropdownMenu.RadioItem className="ui-select-item" key={value} value={value}>
+                <span className="ui-select-item-label">{label}</span>
+                <DropdownMenu.ItemIndicator className="ui-select-item-indicator">
+                  <Check size={14} aria-hidden="true" />
+                </DropdownMenu.ItemIndicator>
+              </DropdownMenu.RadioItem>
+            ))}
+            {members.length > 0 && (
+              <>
+                <DropdownMenu.Separator className="team-group-mode-separator" />
+                <DropdownMenu.Label className="team-group-mode-label">
+                  {t('chat.team.groupChat.modeMember')}
+                </DropdownMenu.Label>
+                {members.map((member) => (
+                  <DropdownMenu.RadioItem
+                    className="ui-select-item"
+                    key={member.id}
+                    value={'member:' + member.id}
+                  >
+                    <TeamAvatar people={[member]} />
+                    <span className="ui-select-item-label">
+                      {member.name}
+                      {member.position &&
+                      members.some((other) => other.id !== member.id && other.name === member.name)
+                        ? ' · ' + member.position
+                        : ''}
+                    </span>
+                    <DropdownMenu.ItemIndicator className="ui-select-item-indicator">
+                      <Check size={14} aria-hidden="true" />
+                    </DropdownMenu.ItemIndicator>
+                  </DropdownMenu.RadioItem>
+                ))}
+              </>
+            )}
+          </DropdownMenu.RadioGroup>
+        </DropdownMenu.Content>
+      </DropdownMenu.Portal>
+    </DropdownMenu.Root>
+  );
+}
+
 interface TeamGroupComposerProps {
   name: string;
   members: MemberChoice[];
   eligibleMemberIds: string[];
+  defaults: TeamGroupReplyDefaults;
   draft: TeamGroupDraft;
   disabled: boolean;
+  replyModeDisabled: boolean;
   promptFocus: number;
   onDraft: (draft: TeamGroupDraft) => void;
   onSend: (audience: TeamGroupAudience) => void;
+  onReplyMode: (mode: TeamGroupReplyMode) => void;
 }
 
 export function TeamGroupComposer({
   name,
   members,
   eligibleMemberIds,
+  defaults,
   draft,
   disabled,
+  replyModeDisabled,
   promptFocus,
   onDraft,
   onSend,
+  onReplyMode,
 }: TeamGroupComposerProps) {
   const { t } = useTranslation('shell');
   const input = useRef<HTMLTextAreaElement>(null);
@@ -71,14 +198,32 @@ export function TeamGroupComposer({
     input.current?.focus();
   }, [promptFocus]);
 
-  const audience = groupDraftAudience(draft, eligibleMemberIds);
-  const recipients = audience.kind === 'members' ? audience.memberIds : [];
-  const invalidMember = recipients.some((id) => !eligibleMemberIds.includes(id));
+  const audience = groupDraftAudience(draft, eligibleMemberIds, defaults);
+  const recipients =
+    audience.kind === 'members'
+      ? audience.memberIds
+      : audience.kind === 'default'
+        ? audience.expectedMemberIds
+        : [];
+  const invalidMember =
+    audience.kind === 'members' && recipients.some((id) => !eligibleMemberIds.includes(id));
   const unavailableEveryone = audience.kind === 'everyone' && !audience.expectedMemberIds.length;
-  const tooMany = recipients.length > teamGroupMentionLimit;
+  const tooMany = audience.kind === 'members' && recipients.length > teamGroupMentionLimit;
   let delivery: string = t('chat.team.groupChat.postOnly');
   if (audience.kind === 'everyone')
     delivery = t('chat.team.groupChat.postEveryone', { count: audience.expectedMemberIds.length });
+  else if (
+    audience.kind === 'default' &&
+    defaults.replyMode.kind === 'everyone' &&
+    recipients.length
+  )
+    delivery = t('chat.team.groupChat.postEveryone', { count: recipients.length });
+  else if (
+    audience.kind === 'default' &&
+    defaults.replyMode.kind === 'auto' &&
+    recipients.length > 1
+  )
+    delivery = t('chat.team.groupChat.postAuto');
   else if (recipients.length === 1) {
     const member = members.find((member) => member.id === recipients[0]);
     delivery = t('chat.team.groupChat.postMember', {
@@ -180,12 +325,12 @@ export function TeamGroupComposer({
             <span>{draft.quote.member?.name ?? t('chat.team.groupChat.you')}</span>
             <span>{draft.quote.text}</span>
           </span>
-          {draft.notifyQuotedMember && draft.quote.member && !draft.mentions.length && (
+          {draft.quoteDelivery === 'member' && draft.quote.member && !draft.mentions.length && (
             <button
               type="button"
               className="team-group-text-button"
               onClick={() =>
-                update({ ...draft, notifyQuotedMember: false, revision: draft.revision + 1 })
+                update({ ...draft, quoteDelivery: 'silent', revision: draft.revision + 1 })
               }
             >
               {t('chat.team.groupChat.removeQuotedTarget')}
@@ -200,7 +345,7 @@ export function TeamGroupComposer({
               update({
                 ...draft,
                 quote: null,
-                notifyQuotedMember: false,
+                quoteDelivery: 'default',
                 revision: draft.revision + 1,
               })
             }
@@ -321,9 +466,19 @@ export function TeamGroupComposer({
           <ArrowUp aria-hidden="true" />
         </button>
       </div>
-      <small id="team-group-delivery" role={problem ? 'alert' : undefined}>
-        {problem ?? delivery}
-      </small>
+      <div className="team-group-delivery-row">
+        <small id="team-group-delivery" role={problem ? 'alert' : undefined}>
+          {problem ?? delivery}
+        </small>
+        <ReplyModeMenu
+          mode={defaults.replyMode}
+          members={members}
+          eligibleMemberIds={eligibleMemberIds}
+          disabled={replyModeDisabled}
+          onChange={onReplyMode}
+          focusInput={() => input.current?.focus({ preventScroll: true })}
+        />
+      </div>
     </form>
   );
 }

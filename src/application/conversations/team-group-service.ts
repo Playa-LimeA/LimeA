@@ -8,15 +8,29 @@ import {
   type TeamGroupRoom,
 } from '../../shared/contracts/team-group.ts';
 import type { BackendModelContext } from '../../shared/protocol/backend.ts';
-import type { TeamGroupClaim, TeamGroupRun, TeamGroupStore } from '../ports/team-group-store.ts';
+import type {
+  TeamGroupClaim,
+  TeamGroupRouting,
+  TeamGroupRoutingChoice,
+  TeamGroupRoutingRef,
+  TeamGroupRun,
+  TeamGroupStore,
+} from '../ports/team-group-store.ts';
 import { errorCode } from './session-input-service.ts';
 
 const liveUpdateInterval = 80;
+const routingTimeoutMs = 5000;
+const fallbackRouting: TeamGroupRoutingChoice = { kind: 'fallback' };
 
 interface RoomDispatch {
   pending: boolean;
   task?: Promise<void>;
   preparation?: { claim: TeamGroupClaim; controller: AbortController };
+  routing?: { target: TeamGroupRoutingRef; controller: AbortController };
+}
+
+function sameRouting(current: TeamGroupRoutingRef | null, target: TeamGroupRoutingRef) {
+  return current?.batchId === target.batchId && current.generation === target.generation;
 }
 
 interface LiveReply {
@@ -30,6 +44,7 @@ export function createTeamGroupService(options: {
   store: TeamGroupStore;
   ready: Promise<unknown>;
   resolveModel(characterId: string): Promise<BackendModelContext | null>;
+  route?(input: TeamGroupRouting, signal: AbortSignal): Promise<TeamGroupRoutingChoice>;
   start(claim: TeamGroupClaim, model: BackendModelContext): Promise<{ runId: string }>;
   cancel(runId: string): void;
   changed(change: TeamGroupChange): void;
@@ -72,9 +87,71 @@ export function createTeamGroupService(options: {
     generation,
   });
 
+  async function routePending(
+    state: RoomDispatch,
+    { roomId, batchId, generation }: TeamGroupRoutingRef,
+  ) {
+    const target = { roomId, batchId, generation };
+    const controller = new AbortController();
+    state.routing = { target, controller };
+    try {
+      const current = await options.store.readTeamGroupRouting(roomId);
+      if (
+        !current ||
+        !sameRouting(current, target) ||
+        controller.signal.aborted ||
+        paused ||
+        closed
+      )
+        return;
+      let choice = fallbackRouting;
+      if (
+        options.route &&
+        !current.fallbackOnly &&
+        current.candidates.length > 1 &&
+        (await options.store.claimTeamGroupRouting(target)) &&
+        !controller.signal.aborted
+      ) {
+        const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(routingTimeoutMs)]);
+        const deadline = new Promise<TeamGroupRoutingChoice>((resolve) => {
+          signal.addEventListener('abort', () => resolve(fallbackRouting), { once: true });
+        });
+        choice = await Promise.race([
+          options.route(current, signal).catch(() => fallbackRouting),
+          deadline,
+        ]);
+      }
+      if (controller.signal.aborted || paused || closed) return;
+      const selection = { ...target, choice };
+      try {
+        await options.store.resolveTeamGroupRouting(selection);
+      } catch (error) {
+        options.onError(error);
+        if (controller.signal.aborted || paused || closed) return;
+        try {
+          await options.store.resolveTeamGroupRouting(selection);
+        } catch (retryError) {
+          options.onError(retryError);
+          pause();
+          return;
+        }
+      }
+      state.pending = true;
+      changed({ roomId });
+    } finally {
+      controller.abort();
+      delete state.routing;
+    }
+  }
+
   async function dispatch(roomId: string, state: RoomDispatch) {
     while (state.pending && !closed && !paused) {
       state.pending = false;
+      const routing = await options.store.readTeamGroupRouting(roomId);
+      if (routing) {
+        if (!closed && !paused) await routePending(state, routing);
+        continue;
+      }
       const claim = await options.store.claimTeamGroupReply(roomId);
       if (!claim || closed || paused) continue;
       const controller = new AbortController();
@@ -140,7 +217,17 @@ export function createTeamGroupService(options: {
     for (const runId of cancelRunIds) options.cancel(runId);
     for (const roomId of roomIds) {
       changed({ roomId, departments: true });
-      const prep = dispatches.get(roomId)?.preparation;
+      const dispatch = dispatches.get(roomId);
+      const routing = dispatch?.routing;
+      if (routing) {
+        try {
+          if (!sameRouting(await options.store.readTeamGroupRouting(roomId), routing.target))
+            routing.controller.abort();
+        } catch (error) {
+          options.onError(error);
+        }
+      }
+      const prep = dispatch?.preparation;
       if (prep) {
         try {
           if (!(await options.store.canStartTeamGroupReply(refOf(prep.claim))))
@@ -158,8 +245,8 @@ export function createTeamGroupService(options: {
     const uncertain = unconfirmed.get(room.roomId);
     const batch =
       room.batch &&
-      uncertain?.batchId === room.batch.id &&
-      uncertain.generation === room.batch.generation
+      ((paused && room.batch.status === 'routing') ||
+        (uncertain?.batchId === room.batch.id && uncertain.generation === room.batch.generation))
         ? { ...room.batch, status: 'unconfirmed' as const }
         : room.batch;
     const messages =
@@ -185,8 +272,13 @@ export function createTeamGroupService(options: {
   }
 
   function pause() {
+    if (paused) return;
     paused = true;
-    for (const state of dispatches.values()) state.preparation?.controller.abort();
+    for (const [roomId, state] of dispatches) {
+      state.preparation?.controller.abort();
+      state.routing?.controller.abort();
+      changed({ roomId });
+    }
   }
 
   async function terminal(event: RunEvent, owner?: TeamGroupRun) {

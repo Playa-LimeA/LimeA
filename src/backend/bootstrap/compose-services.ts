@@ -24,6 +24,7 @@ import { isTeamWorkQuestion } from '../../shared/contracts/team-work.ts';
 import { isTeamDirectSession } from '../../shared/contracts/team-direct.ts';
 import { isTeamGroupSessionId } from '../../shared/contracts/team-group-session.ts';
 import type { TeamGroupChange } from '../../shared/contracts/team-group.ts';
+import { routeTeamGroup } from './team-group-routing.ts';
 import { createMcpService } from '../../application/mcp/mcp-service.ts';
 import { createFileBrowserSystem } from '../../infrastructure/filesystem/file-browser-system.ts';
 import { createMcpClient } from '../../integrations/mcp/client.ts';
@@ -765,6 +766,15 @@ export function composeServices(options: {
   const teamGroup = createTeamGroupService({
     store: database.store,
     ready,
+    route: (input, signal) =>
+      routeTeamGroup(input, signal, async () => {
+        const current = await options.resolveModelConnection?.();
+        signal.throwIfAborted();
+        if (!current) return null;
+        return createModelDriver({ ...current.connection, nativeWebSearch: false }, 'off', {
+          fetch: options.modelFetch,
+        });
+      }),
     resolveModel: async (characterId) =>
       (await options.resolveModelConnection?.(undefined, characterId)) ?? null,
     start: (claim, model) => chat.startTeamGroupRun(claim, model.connection, model.userProfile),

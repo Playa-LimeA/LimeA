@@ -513,5 +513,10 @@
     "id": "0110_team_group_chats",
     "file": "0110_team_group_chats.sql",
     "sha256": "b30b20c60ef6670bbc4b7667c88adab9d685ab16ee739707b3aa8ebce0320ce5"
+  },
+  {
+    "id": "0111_team_group_reply_modes",
+    "file": "0111_team_group_reply_modes.sql",
+    "sha256": "101cf439d5516af0222dbdf38a380f89bb4b50daaf4e3da9fdabd624ffd4f555"
   }
 ]

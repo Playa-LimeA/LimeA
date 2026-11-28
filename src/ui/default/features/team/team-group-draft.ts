@@ -1,4 +1,8 @@
-import type { TeamGroupAudience } from '../../../../shared/contracts/team-group.ts';
+import {
+  teamGroupDefaultMemberIds,
+  type TeamGroupAudience,
+  type TeamGroupRoom,
+} from '../../../../shared/contracts/team-group.ts';
 
 export type GroupTarget = { kind: 'member'; id: string } | { kind: 'everyone' };
 
@@ -10,13 +14,15 @@ export interface GroupQuote {
   member?: { id: string; name: string };
 }
 
+export type TeamGroupReplyDefaults = Pick<TeamGroupRoom, 'replyMode' | 'replyModeRevision'>;
+
 export interface TeamGroupDraft {
   revision: number;
   inputVersion: number;
   text: string;
   mentions: readonly MentionSpan[];
   quote: GroupQuote | null;
-  notifyQuotedMember: boolean;
+  quoteDelivery: 'default' | 'member' | 'silent';
 }
 
 export const emptyTeamGroupDraft: TeamGroupDraft = {
@@ -25,7 +31,7 @@ export const emptyTeamGroupDraft: TeamGroupDraft = {
   text: '',
   mentions: [],
   quote: null,
-  notifyQuotedMember: false,
+  quoteDelivery: 'default',
 };
 
 export function replaceGroupDraftText(
@@ -76,6 +82,7 @@ export function editGroupDraftText(
 export function groupDraftAudience(
   draft: TeamGroupDraft,
   eligibleMemberIds: string[],
+  defaults: TeamGroupReplyDefaults,
 ): TeamGroupAudience {
   const memberIds = new Set<string>();
   for (const { target } of draft.mentions) {
@@ -83,7 +90,13 @@ export function groupDraftAudience(
       return { kind: 'everyone', expectedMemberIds: eligibleMemberIds };
     memberIds.add(target.id);
   }
-  if (!memberIds.size && draft.notifyQuotedMember && draft.quote?.member)
-    memberIds.add(draft.quote.member.id);
-  return memberIds.size ? { kind: 'members', memberIds: [...memberIds] } : { kind: 'none' };
+  if (memberIds.size) return { kind: 'members', memberIds: [...memberIds] };
+  if (draft.quote && draft.quoteDelivery === 'silent') return { kind: 'none' };
+  if (draft.quoteDelivery === 'member' && draft.quote?.member)
+    return { kind: 'members', memberIds: [draft.quote.member.id] };
+  return {
+    kind: 'default',
+    expectedRevision: defaults.replyModeRevision,
+    expectedMemberIds: teamGroupDefaultMemberIds(defaults.replyMode, eligibleMemberIds),
+  };
 }

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { DesktopApi } from '../../../../shared/contracts/app';
 import type {
   TeamGroupAudience,
+  TeamGroupReplyMode,
   TeamGroupRequest,
   TeamGroupRoom,
 } from '../../../../shared/contracts/team-group';
@@ -13,6 +14,7 @@ type RoundAction = Extract<
   TeamGroupRequest,
   { op: 'stop' | 'continue' | 'cancelRemaining' | 'retry' }
 >;
+type SetReplyMode = Extract<TeamGroupRequest, { op: 'setReplyMode' }>;
 
 export function useTeamGroupChat(services: DesktopApi, roomId: string | null) {
   const [drafts, setDrafts] = useState<Record<string, TeamGroupDraft>>({});
@@ -106,7 +108,7 @@ export function useTeamGroupChat(services: DesktopApi, roomId: string | null) {
     if (refresh.current?.roomId === target) refresh.current.read();
   };
 
-  async function execute(input: Send | RoundAction) {
+  async function execute(input: Send | RoundAction | SetReplyMode) {
     const id = input.roomId;
     if (requests.current.has(id)) return;
     requests.current.add(id);
@@ -114,7 +116,10 @@ export function useTeamGroupChat(services: DesktopApi, roomId: string | null) {
     setErrors((previous) => ({ ...previous, [id]: null }));
     try {
       const result = await services.teamGroup(input);
-      if (result.kind === 'departments' || (result.kind === 'room' && result.room.roomId !== id))
+      if (
+        (result.kind === 'departments' && input.op !== 'setReplyMode') ||
+        (result.kind === 'room' && (input.op === 'setReplyMode' || result.room.roomId !== id))
+      )
         throw new Error('Unexpected group operation result');
       if (input.op === 'send') {
         const submitted = sends.current.get(id);
@@ -141,7 +146,8 @@ export function useTeamGroupChat(services: DesktopApi, roomId: string | null) {
           result.code === 'team-group-members-changed'
         )
           await loadCompany({ preserveOnFailure: true }).catch(() => undefined);
-      } else if (refresh.current?.roomId === id) refresh.current.apply(result.room);
+      } else if (result.kind === 'room' && refresh.current?.roomId === id)
+        refresh.current.apply(result.room);
     } catch {
       setErrors((previous) => ({
         ...previous,
@@ -188,5 +194,14 @@ export function useTeamGroupChat(services: DesktopApi, roomId: string | null) {
     send,
     verifySend,
     act: (input: RoundAction) => void execute(input),
+    setReplyMode: (replyMode: TeamGroupReplyMode) => {
+      if (!roomView?.room || sends.current.has(roomView.room.roomId)) return;
+      void execute({
+        op: 'setReplyMode',
+        roomId: roomView.room.roomId,
+        replyMode,
+        expectedRevision: roomView.room.replyModeRevision,
+      });
+    },
   };
 }

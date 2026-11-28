@@ -3,13 +3,18 @@ import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
 import type {
   SyncTeamGroupStore,
   TeamGroupClaim,
+  TeamGroupRouting,
+  TeamGroupRoutingChoice,
+  TeamGroupRoutingRef,
   TeamGroupRun,
 } from '../../application/ports/team-group-store.ts';
 import {
+  teamGroupDefaultMemberIds,
   teamGroupRequestSchema,
   type LegacyTeamGroupDepartment,
   type TeamGroupDepartment,
   type TeamGroupReply,
+  type TeamGroupReplyMode,
   type TeamGroupRequest,
   type TeamGroupResult,
   type TeamGroupRoom,
@@ -21,7 +26,14 @@ import {
 } from '../../shared/contracts/team-group-session.ts';
 import { fail } from './errors.ts';
 
-type GroupRow = { room_id: string; name: string; created_at: number; version: number };
+type GroupRow = {
+  room_id: string;
+  name: string;
+  created_at: number;
+  version: number;
+  reply_mode: string;
+  reply_mode_revision: number;
+};
 type MemberRow = { character_id: string; name: string | null };
 type MessageRow = {
   message_id: string;
@@ -45,6 +57,13 @@ type BatchRow = {
   reply_id: string | null;
   generation: number;
   state: BatchState;
+  pending_route: string | null;
+};
+type PendingRoute = {
+  candidateIds: string[];
+  fallbackMemberId?: string;
+  fallbackOnly?: true;
+  attempted?: true;
 };
 type ReplyRow = {
   reply_id: string;
@@ -101,6 +120,10 @@ function replyStatus(
 
 function groupError(code: string): TeamGroupResult {
   return { kind: 'error', code };
+}
+
+function replyMode(row: GroupRow): TeamGroupReplyMode {
+  return JSON.parse(row.reply_mode) as TeamGroupReplyMode;
 }
 
 export function createTeamGroupRepositories(
@@ -189,6 +212,8 @@ export function createTeamGroupRepositories(
           eligibleMemberIds: listed
             .filter((member) => member.name !== null)
             .map((member) => member.character_id),
+          replyMode: replyMode(row),
+          replyModeRevision: row.reply_mode_revision,
           lastMessage: latest
             ? { text: latest.text.slice(0, 512), createdAt: latest.created_at }
             : null,
@@ -235,11 +260,18 @@ export function createTeamGroupRepositories(
     return {
       roomId,
       version: row.version,
+      replyMode: replyMode(row),
+      replyModeRevision: row.reply_mode_revision,
       batch: active
         ? {
             id: active.message_id,
             generation: active.generation,
-            status: active.state === 'recovery' ? 'paused' : active.state,
+            status:
+              active.state === 'recovery'
+                ? 'paused'
+                : active.state === 'running' && active.pending_route
+                  ? 'routing'
+                  : active.state,
           }
         : null,
       messages: all<MessageRow>(
@@ -281,11 +313,15 @@ export function createTeamGroupRepositories(
     return added;
   }
 
-  function insertDepartment({ id, name, createdAt, memberIds }: LegacyTeamGroupDepartment) {
-    db.prepare('INSERT INTO team_groups(room_id,name,created_at) VALUES(?,?,?)').run(
+  function insertDepartment(
+    { id, name, createdAt, memberIds }: LegacyTeamGroupDepartment,
+    mode: TeamGroupReplyMode = { kind: 'mentions' },
+  ) {
+    db.prepare('INSERT INTO team_groups(room_id,name,created_at,reply_mode) VALUES(?,?,?,?)').run(
       id,
       name,
       createdAt,
+      JSON.stringify(mode),
     );
     addMembers(id, memberIds);
   }
@@ -308,7 +344,7 @@ export function createTeamGroupRepositories(
     return Boolean(
       db
         .prepare(
-          `DELETE FROM team_group_batches WHERE room_id=?
+          `DELETE FROM team_group_batches WHERE room_id=? AND pending_route IS NULL
        AND NOT EXISTS(
          SELECT 1 FROM team_group_replies q
          LEFT JOIN team_group_attempts t ON t.reply_id=q.reply_id AND t.attempt=q.attempt
@@ -328,6 +364,17 @@ export function createTeamGroupRepositories(
        state=CASE WHEN state IN ('waiting','claimed','running','unconfirmed') THEN 'cancelled' ELSE state END
        WHERE room_id=? AND character_id=? AND state<>'completed'`,
     ).run(roomId, characterId);
+    const active = batch(roomId);
+    if (active?.pending_route) {
+      const pending = JSON.parse(active.pending_route) as PendingRoute;
+      const candidateIds = pending.candidateIds.filter((id) => id !== characterId);
+      if (candidateIds.length !== pending.candidateIds.length) {
+        db.prepare('UPDATE team_group_batches SET pending_route=? WHERE room_id=?').run(
+          candidateIds.length ? JSON.stringify({ ...pending, candidateIds }) : null,
+          roomId,
+        );
+      }
+    }
     settleBatch(roomId);
     touch(roomId);
   }
@@ -378,6 +425,7 @@ export function createTeamGroupRepositories(
 
   function send(
     input: Extract<TeamGroupRequest, { op: 'send' }>,
+    current: GroupRow,
     onlyExisting?: true,
   ): TeamGroupResult {
     const payload = JSON.stringify(input);
@@ -390,7 +438,8 @@ export function createTeamGroupRepositories(
       return existing.request_payload === payload
         ? roomResult(input.roomId)
         : groupError('team-group-request-conflict');
-    if (onlyExisting && input.audience.kind !== 'none')
+    const audience = input.audience;
+    if (onlyExisting && audience.kind !== 'none' && audience.kind !== 'default')
       return groupError('conversation-storage-failed');
     if (batch(input.roomId)) return groupError('team-group-busy');
     if (Buffer.byteLength(input.text, 'utf8') > 1_048_576)
@@ -398,21 +447,28 @@ export function createTeamGroupRepositories(
     if (input.replyToId && !readPublicLine(input.roomId, input.replyToId))
       return groupError('team-group-reference-invalid');
     const named = members(input.roomId).filter((member) => member.name !== null);
+    const eligibleIds = named.map((member) => member.character_id);
+    const mode = replyMode(current);
+    if (audience.kind === 'default' && audience.expectedRevision !== current.reply_mode_revision)
+      return groupError('team-group-reply-mode-changed');
     const expected =
-      input.audience.kind === 'members'
-        ? input.audience.memberIds
-        : input.audience.kind === 'everyone'
-          ? input.audience.expectedMemberIds
-          : [];
+      audience.kind === 'members'
+        ? audience.memberIds
+        : audience.kind === 'none'
+          ? []
+          : audience.expectedMemberIds;
     const targets =
-      input.audience.kind === 'everyone'
-        ? named.map((member) => member.character_id)
-        : [...new Set(expected)];
+      audience.kind === 'everyone'
+        ? eligibleIds
+        : audience.kind === 'default'
+          ? teamGroupDefaultMemberIds(mode, eligibleIds)
+          : [...new Set(expected)];
+    if (onlyExisting && targets.length) return groupError('conversation-storage-failed');
     const names = new Map(named.map((member) => [member.character_id, member.name!]));
     if (
-      (input.audience.kind === 'everyone' &&
-        (!targets.length ||
-          targets.length !== expected.length ||
+      (audience.kind === 'everyone' && !targets.length) ||
+      ((audience.kind === 'everyone' || audience.kind === 'default') &&
+        (targets.length !== expected.length ||
           targets.some((id, index) => id !== expected[index]))) ||
       targets.some((id) => !names.has(id))
     ) {
@@ -429,15 +485,36 @@ export function createTeamGroupRepositories(
       allocateSequence(input.roomId),
       Date.now(),
     );
-    const writeReply = db.prepare(
+    if (audience.kind === 'default' && mode.kind === 'auto' && targets.length > 1) {
+      beginBatch(input.roomId, messageId, null, {
+        candidateIds: targets,
+        ...(mode.fallbackMemberId && targets.includes(mode.fallbackMemberId)
+          ? { fallbackMemberId: mode.fallbackMemberId }
+          : {}),
+      });
+    } else if (targets.length) {
+      writeReplies(input.roomId, messageId, targets, names);
+      beginBatch(input.roomId, messageId, null);
+    }
+    touch(input.roomId);
+    return roomResult(input.roomId);
+  }
+
+  function writeReplies(
+    roomId: string,
+    messageId: string,
+    targets: readonly string[],
+    names: ReadonlyMap<string, string>,
+  ) {
+    const insert = db.prepare(
       `INSERT INTO team_group_replies(reply_id,room_id,message_id,character_id,character_name,ordinal,session_id,state)
        VALUES(?,?,?,?,?,?,?,'waiting')`,
     );
     for (const [ordinal, characterId] of targets.entries()) {
       const replyId = randomUUID();
-      writeReply.run(
+      insert.run(
         replyId,
-        input.roomId,
+        roomId,
         messageId,
         characterId,
         names.get(characterId)!,
@@ -445,18 +522,109 @@ export function createTeamGroupRepositories(
         teamGroupSessionPrefix + replyId,
       );
     }
-    if (targets.length) beginBatch(input.roomId, messageId, null);
-    touch(input.roomId);
-    return roomResult(input.roomId);
   }
 
-  function beginBatch(roomId: string, messageId: string, replyId: string | null) {
-    db.prepare("INSERT INTO team_group_batches VALUES(?,?,?,?,'running')").run(
+  function beginBatch(
+    roomId: string,
+    messageId: string,
+    replyId: string | null,
+    pending?: PendingRoute,
+  ) {
+    db.prepare(
+      `INSERT INTO team_group_batches(room_id,message_id,reply_id,generation,state,pending_route)
+       VALUES(?,?,?,?,'running',?)`,
+    ).run(
       roomId,
       messageId,
       replyId,
       group(roomId)!.version + 1,
+      pending ? JSON.stringify(pending) : null,
     );
+  }
+
+  function routingCandidates(roomId: string, pending: PendingRoute) {
+    const names = new Map(members(roomId).map((member) => [member.character_id, member.name]));
+    return pending.candidateIds.flatMap((id) => {
+      const name = names.get(id);
+      return name ? [{ id, name }] : [];
+    });
+  }
+
+  function readRouting(roomId: string): TeamGroupRouting | null {
+    const active = batch(roomId);
+    if (active?.state !== 'running' || !active.pending_route) return null;
+    const pending = JSON.parse(active.pending_route) as PendingRoute;
+    const source = get<MessageRow & { sequence: number }>(
+      'SELECT * FROM team_group_messages WHERE room_id=? AND message_id=?',
+      roomId,
+      active.message_id,
+    )!;
+    const context = all<PublicLine>(
+      `SELECT speaker, substr(text,1,2000) AS text FROM (${publicLines})
+       WHERE room_id=? AND sequence<? ORDER BY sequence DESC LIMIT 8`,
+      roomId,
+      source.sequence,
+    ).reverse();
+    const candidates = routingCandidates(roomId, pending);
+    const fallbackMemberId =
+      candidates.find(({ id }) => id === pending.fallbackMemberId)?.id ?? candidates[0]?.id;
+    return {
+      roomId,
+      batchId: active.message_id,
+      generation: active.generation,
+      candidates,
+      ...(fallbackMemberId === undefined ? {} : { fallbackMemberId }),
+      content: source.text,
+      context: context.map(contextLine),
+      fallbackOnly: pending.fallbackOnly === true || pending.attempted === true,
+    };
+  }
+
+  function claimRouting({ roomId, batchId, generation }: TeamGroupRoutingRef): boolean {
+    return Boolean(
+      db
+        .prepare(
+          `UPDATE team_group_batches SET pending_route=json_set(pending_route,'$.attempted',json('true'))
+           WHERE room_id=? AND message_id=? AND generation=? AND state='running'
+             AND pending_route IS NOT NULL
+             AND coalesce(json_extract(pending_route,'$.fallbackOnly'),0)=0
+             AND coalesce(json_extract(pending_route,'$.attempted'),0)=0`,
+        )
+        .run(roomId, batchId, generation).changes,
+    );
+  }
+
+  function resolveRouting(input: {
+    roomId: string;
+    batchId: string;
+    generation: number;
+    choice: TeamGroupRoutingChoice;
+  }): boolean {
+    const { roomId, batchId, generation, choice } = input;
+    const active = batch(roomId);
+    if (
+      active?.state !== 'running' ||
+      !active.pending_route ||
+      active.message_id !== batchId ||
+      active.generation !== generation
+    )
+      return false;
+    const pending = JSON.parse(active.pending_route) as PendingRoute;
+    const names = new Map(routingCandidates(roomId, pending).map(({ id, name }) => [id, name]));
+    const fallback =
+      (pending.fallbackMemberId && names.has(pending.fallbackMemberId)
+        ? pending.fallbackMemberId
+        : names.keys().next().value) ?? null;
+    let ids = fallback ? [fallback] : [];
+    if (!pending.fallbackOnly) {
+      if (choice.kind === 'everyone') ids = [...names.keys()];
+      if (choice.kind === 'member' && names.has(choice.memberId)) ids = [choice.memberId];
+    }
+    writeReplies(roomId, batchId, ids, names);
+    db.prepare('UPDATE team_group_batches SET pending_route=NULL WHERE room_id=?').run(roomId);
+    settleBatch(roomId);
+    touch(roomId);
+    return true;
   }
 
   function control(
@@ -477,7 +645,9 @@ export function createTeamGroupRepositories(
       return;
     }
     if (active.state !== (input.op === 'stop' ? 'running' : 'recovery')) return;
-    db.prepare("UPDATE team_group_batches SET state='stopping' WHERE room_id=?").run(input.roomId);
+    db.prepare(
+      "UPDATE team_group_batches SET state='stopping',pending_route=NULL WHERE room_id=?",
+    ).run(input.roomId);
     db.prepare(
       `UPDATE team_group_replies SET state='cancelled' WHERE message_id=?
        AND (? IS NULL OR reply_id=?) AND state IN ('waiting','claimed','running')`,
@@ -637,7 +807,10 @@ export function createTeamGroupRepositories(
           if (ids.length < 2 || ids.some((id) => !company.has(id)))
             return groupError('team-group-members-changed');
           const roomId = 'room:' + randomUUID();
-          insertDepartment({ id: roomId, name: input.name, memberIds: ids, createdAt: Date.now() });
+          insertDepartment(
+            { id: roomId, name: input.name, memberIds: ids, createdAt: Date.now() },
+            { kind: 'member' },
+          );
           changedRoomIds.push(roomId);
           return { kind: 'departments', departments: departments(), createdRoomId: roomId };
         }
@@ -653,6 +826,28 @@ export function createTeamGroupRepositories(
             }
             receipt = { kind: 'departments', departments: departments() };
             break;
+          case 'setReplyMode': {
+            if (input.expectedRevision !== before.reply_mode_revision)
+              return groupError('team-group-reply-mode-changed');
+            const mode = input.replyMode;
+            const selection =
+              mode.kind === 'member'
+                ? mode.memberId
+                : mode.kind === 'auto'
+                  ? mode.fallbackMemberId
+                  : undefined;
+            if (selection !== undefined && eligible(roomId, selection) === null)
+              return groupError('team-group-members-changed');
+            const encoded = JSON.stringify(mode);
+            if (encoded !== before.reply_mode) {
+              db.prepare(
+                'UPDATE team_groups SET reply_mode=?,reply_mode_revision=reply_mode_revision+1 WHERE room_id=?',
+              ).run(encoded, roomId);
+              touch(roomId);
+            }
+            receipt = { kind: 'departments', departments: departments() };
+            break;
+          }
           case 'addMembers': {
             const company = companyMemberIds();
             if (input.memberIds.some((id) => !company.has(id)))
@@ -673,7 +868,7 @@ export function createTeamGroupRepositories(
             receipt = { kind: 'departments', departments: departments() };
             break;
           case 'send':
-            receipt = send(input, onlyExisting);
+            receipt = send(input, before, onlyExisting);
             break;
           case 'retry': {
             const candidate = reply(input.replyId);
@@ -711,6 +906,15 @@ export function createTeamGroupRepositories(
       return { result, cancelRunIds, changedRoomIds };
     },
 
+    readTeamGroupRouting(roomId) {
+      return available ? readRouting(roomId) : null;
+    },
+    claimTeamGroupRouting(input) {
+      return available ? transaction(() => claimRouting(input)) : false;
+    },
+    resolveTeamGroupRouting(input) {
+      return available ? transaction(() => resolveRouting(input)) : false;
+    },
     claimTeamGroupReply(roomId) {
       return available ? transaction(() => claim(roomId)) : null;
     },
@@ -770,9 +974,11 @@ export function createTeamGroupRepositories(
             "UPDATE team_group_replies SET state='waiting' WHERE message_id=? AND state='claimed'",
           ).run(row.message_id);
           if (!settleBatch(row.room_id)) {
-            db.prepare("UPDATE team_group_batches SET state='recovery' WHERE room_id=?").run(
-              row.room_id,
-            );
+            db.prepare(
+              `UPDATE team_group_batches SET state='recovery',
+               pending_route=CASE WHEN pending_route IS NULL THEN NULL
+                 ELSE json_set(pending_route,'$.fallbackOnly',json('true')) END WHERE room_id=?`,
+            ).run(row.room_id);
           }
           touch(row.room_id);
         }

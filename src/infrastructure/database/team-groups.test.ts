@@ -186,6 +186,245 @@ test('全员发送原子校验预览，回执重试从已接收请求读回，�
   );
 });
 
+test('升级保留旧群的仅提及模式和历史，新群默认由首位可用成员回复', async (t) => {
+  const db = new DatabaseSync(':memory:');
+  t.after(() => db.close());
+  const migrations = loadMigrations(fileURLToPath(new URL('./migrations', import.meta.url)));
+  const migrate = (entries: typeof migrations) =>
+    migrateDatabase(
+      db,
+      entries,
+      () => {},
+      async () => {},
+    );
+  await migrate(migrations.filter(({ id }) => id <= '0110_team_group_chats'));
+  db.exec(`
+    INSERT INTO team_groups(room_id,name,created_at,next_sequence) VALUES('room:main','旧群',5,2);
+    INSERT INTO team_group_import VALUES(1);
+  `);
+  const oldSendKey = randomUUID();
+  const oldSend: TeamGroupRequest = {
+    op: 'send',
+    roomId: mainRoom,
+    requestKey: oldSendKey,
+    text: '旧消息',
+    audience: { kind: 'none' },
+  };
+  db.prepare('INSERT INTO team_group_messages VALUES(?,?,?,?,?,NULL,1,5)').run(
+    randomUUID(),
+    mainRoom,
+    oldSendKey,
+    JSON.stringify(oldSend),
+    oldSend.text,
+  );
+  await migrate(migrations);
+  const store = createRepositories(db);
+  store.initializeCharacterLibrary([BLANK_CHARACTER_ID, 'a', 'b'].map(revision));
+  store.teamRoster({ op: 'initialize', memberIds: ['ghost', 'b', 'a'], assistantMemberId: null });
+  const execute = (command: TeamGroupRequest) => store.teamGroupCommand(command).result;
+  const oldGroup = roomResult(execute(oldSend));
+  assert.deepEqual(oldGroup.replyMode, { kind: 'mentions' });
+  assert.equal(oldGroup.replyModeRevision, 0);
+  assert.deepEqual(
+    oldGroup.messages.map(({ text }) => text),
+    ['旧消息'],
+  );
+  assert.equal(oldGroup.batch, null);
+  const created = execute({
+    op: 'create',
+    name: '新群',
+    memberIds: ['ghost', 'b', 'a'],
+  });
+  assert.equal(created.kind, 'departments');
+  const group = created.departments.find(({ id }) => id === created.createdRoomId)!;
+  assert.deepEqual(group.replyMode, { kind: 'member' });
+  const posted = roomResult(
+    execute({
+      ...oldSend,
+      roomId: group.id,
+      requestKey: randomUUID(),
+      audience: {
+        kind: 'default',
+        expectedRevision: group.replyModeRevision,
+        expectedMemberIds: ['b'],
+      },
+    }),
+  );
+  assert.deepEqual(
+    posted.messages[0]?.replies.map(({ characterId }) => characterId),
+    ['b'],
+  );
+});
+
+test('默认收件意图检查群模式及名单，已有回执与显式点名不受模式变更影响', async (t) => {
+  const { execute, open, send } = await fixture(t);
+  const setEveryone = {
+    op: 'setReplyMode',
+    roomId: mainRoom,
+    expectedRevision: 0,
+    replyMode: { kind: 'everyone' },
+  } as const;
+  departmentResult(execute(setEveryone));
+  const stale = { kind: 'error', code: 'team-group-reply-mode-changed' };
+  assert.deepEqual(execute(setEveryone), stale);
+  assert.deepEqual(
+    send('旧窗口的草稿', { kind: 'default', expectedRevision: 0, expectedMemberIds: [] }),
+    stale,
+  );
+  const request: TeamGroupRequest = {
+    op: 'send',
+    roomId: mainRoom,
+    requestKey: randomUUID(),
+    text: '早上好',
+    audience: { kind: 'default', expectedRevision: 1, expectedMemberIds: ['a', 'b', 'c', 'd'] },
+  };
+  assert.deepEqual(
+    execute({
+      ...request,
+      audience: { kind: 'default', expectedRevision: 1, expectedMemberIds: ['a'] },
+    }),
+    { kind: 'error', code: 'team-group-members-changed' },
+  );
+  const accepted = roomResult(execute(request));
+  assert.deepEqual(
+    accepted.messages[0]?.replies.map(({ characterId }) => characterId),
+    ['a', 'b', 'c', 'd'],
+  );
+  departmentResult(
+    execute({ ...setEveryone, expectedRevision: 1, replyMode: { kind: 'member', memberId: 'c' } }),
+  );
+  assert.deepEqual(roomResult(execute(request)).messages, accepted.messages);
+  const { id: batchId, generation } = accepted.batch!;
+  roomResult(execute({ op: 'stop', roomId: mainRoom, batchId, generation }));
+  const explicit = roomResult(send('点名优先', { kind: 'members', memberIds: ['b'] }));
+  assert.deepEqual(
+    explicit.messages[1]?.replies.map(({ characterId }) => characterId),
+    ['b'],
+  );
+  assert.equal(open().replyModeRevision, 2);
+});
+
+test('自动选择占用批次并固定公开历史，移出再加入也无法进入原回复名单', async (t) => {
+  const { execute, open, send, store } = await fixture(t);
+  roomResult(send('另一个群的历史', { kind: 'none' }, otherRoom));
+  for (let line = 0; line < 10; line++) roomResult(send(`旧话 ${line}`));
+  roomResult(send('远'.repeat(2500)));
+  departmentResult(
+    execute({
+      op: 'setReplyMode',
+      roomId: mainRoom,
+      replyMode: { kind: 'auto' },
+      expectedRevision: 0,
+    }),
+  );
+  const submitted = roomResult(
+    send('请大家聊一下', {
+      kind: 'default',
+      expectedRevision: 1,
+      expectedMemberIds: ['a', 'b', 'c', 'd'],
+    }),
+  );
+  assert.equal(submitted.batch?.status, 'routing');
+  assert.equal(store.claimTeamGroupReply(mainRoom), null);
+  assert.deepEqual(send('并发提交'), { kind: 'error', code: 'team-group-busy' });
+  const routing = store.readTeamGroupRouting(mainRoom)!;
+  assert.deepEqual(
+    routing.candidates.map(({ id }) => id),
+    ['a', 'b', 'c', 'd'],
+  );
+  assert.deepEqual(
+    routing.context.map(({ text }) => text),
+    [...['3', '4', '5', '6', '7', '8', '9'].map((line) => `旧话 ${line}`), '远'.repeat(2000)],
+  );
+  assert.equal(routing.content, '请大家聊一下');
+  assert.equal(routing.fallbackOnly, false);
+  assert.equal(store.claimTeamGroupRouting(routing), true);
+  assert.equal(store.claimTeamGroupRouting(routing), false);
+  assert.equal(store.readTeamGroupRouting(mainRoom)?.fallbackOnly, true);
+  departmentResult(execute({ op: 'removeMember', roomId: mainRoom, memberId: 'b' }));
+  departmentResult(execute({ op: 'addMembers', roomId: mainRoom, memberIds: ['b'] }));
+  store.saveCharacterRevision({ ...revision('ghost'), expectedRevision: 0 });
+  assert.equal(store.resolveTeamGroupRouting({ ...routing, choice: { kind: 'everyone' } }), true);
+  assert.equal(store.resolveTeamGroupRouting({ ...routing, choice: { kind: 'everyone' } }), false);
+  assert.deepEqual(
+    open()
+      .messages.at(-1)
+      ?.replies.map(({ characterId }) => characterId),
+    ['a', 'c', 'd'],
+  );
+});
+
+test('停止拒绝迟到的自动选择，恢复继续只用发送时保存的兜底成员', async (t) => {
+  const { db, execute, open, send, store } = await fixture(t);
+  const selectAuto = {
+    op: 'setReplyMode',
+    roomId: mainRoom,
+    expectedRevision: 0,
+    replyMode: { kind: 'auto', fallbackMemberId: 'c' },
+  } as const;
+  departmentResult(execute(selectAuto));
+  const audience = {
+    kind: 'default',
+    expectedRevision: 1,
+    expectedMemberIds: ['a', 'b', 'c', 'd'],
+  } as const;
+  const first = roomResult(
+    send('停止此轮', { ...audience, expectedMemberIds: [...audience.expectedMemberIds] }),
+  );
+  const { id: batchId, generation } = first.batch!;
+  roomResult(execute({ op: 'stop', roomId: mainRoom, batchId, generation }));
+  assert.equal(store.readTeamGroupRouting(mainRoom), null);
+  assert.equal(
+    store.resolveTeamGroupRouting({
+      roomId: mainRoom,
+      batchId,
+      generation,
+      choice: { kind: 'everyone' },
+    }),
+    false,
+  );
+  assert.deepEqual(open().messages[0]?.replies, []);
+  roomResult(
+    send('重启后继续此轮', { ...audience, expectedMemberIds: [...audience.expectedMemberIds] }),
+  );
+  const pending = store.readTeamGroupRouting(mainRoom)!;
+  departmentResult(
+    execute({
+      ...selectAuto,
+      expectedRevision: 1,
+      replyMode: { kind: 'auto', fallbackMemberId: 'd' },
+    }),
+  );
+  const reopened = createRepositories(db);
+  reopened.recoverTeamGroupReplies();
+  assert.equal(open().batch?.status, 'paused');
+  assert.equal(reopened.readTeamGroupRouting(mainRoom), null);
+  assert.equal(
+    reopened.resolveTeamGroupRouting({ ...pending, choice: { kind: 'everyone' } }),
+    false,
+  );
+  roomResult(
+    execute({
+      op: 'continue',
+      roomId: mainRoom,
+      batchId: pending.batchId,
+      generation: pending.generation,
+    }),
+  );
+  const resumed = reopened.readTeamGroupRouting(mainRoom)!;
+  assert.equal(resumed.fallbackOnly, true);
+  assert.equal(resumed.fallbackMemberId, 'c');
+  assert.equal(reopened.claimTeamGroupRouting(resumed), false);
+  assert.equal(
+    reopened.resolveTeamGroupRouting({ ...resumed, choice: { kind: 'everyone' } }),
+    true,
+  );
+  assert.deepEqual(
+    open().messages[1]?.replies.map(({ characterId }) => characterId),
+    ['c'],
+  );
+});
+
 test('分组运行及引用隔离，串行公开前序正文，内核运行不进入列表或记忆', async (t) => {
   const { db, store, execute, open, send } = await fixture(t);
   const foreign = roomResult(send('别群内容', { kind: 'none' }, otherRoom)).messages[0]!;

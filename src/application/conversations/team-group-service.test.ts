@@ -5,10 +5,22 @@ import { setImmediate } from 'node:timers/promises';
 import { DEFAULT_USER_PROFILE } from '../../shared/contracts/user-profile.ts';
 import type { TeamGroupRoom } from '../../shared/contracts/team-group.ts';
 import type { BackendModelContext } from '../../shared/protocol/backend.ts';
-import type { TeamGroupClaim, TeamGroupStore } from '../ports/team-group-store.ts';
+import type {
+  TeamGroupClaim,
+  TeamGroupRouting,
+  TeamGroupRoutingChoice,
+  TeamGroupStore,
+} from '../ports/team-group-store.ts';
 import { createTeamGroupService } from './team-group-service.ts';
 
 const roomId = `room:${randomUUID()}`;
+const emptyRoom: TeamGroupRoom = {
+  roomId,
+  replyMode: { kind: 'mentions' },
+  replyModeRevision: 0,
+  batch: null,
+  messages: [],
+};
 const model: BackendModelContext = {
   connection: { offeringId: 'fixture-model', apiKey: 'fixture' },
   userProfile: DEFAULT_USER_PROFILE,
@@ -33,10 +45,13 @@ function claim(characterId: string): TeamGroupClaim {
 function makeStore(overrides: Partial<TeamGroupStore>): TeamGroupStore {
   return {
     teamGroupCommand: async () => ({
-      result: { kind: 'room', room: { roomId, batch: null, messages: [] } },
+      result: { kind: 'room', room: emptyRoom },
       changedRoomIds: [],
       cancelRunIds: [],
     }),
+    readTeamGroupRouting: async () => null,
+    claimTeamGroupRouting: async () => true,
+    resolveTeamGroupRouting: async () => false,
     claimTeamGroupReply: async () => null,
     failTeamGroupReply: async () => false,
     canStartTeamGroupReply: async () => true,
@@ -66,7 +81,7 @@ test('停止阻塞在模型解析的回复后，新批次无需等待旧连接�
         if (input.op === 'send') waiting = input.text === '第一条' ? first : second;
         if (input.op === 'stop') revoked = true;
         return {
-          result: { kind: 'room', room: { roomId, batch: null, messages: [] } },
+          result: { kind: 'room', room: emptyRoom },
           changedRoomIds: [roomId],
           cancelRunIds: [],
         };
@@ -135,7 +150,7 @@ test('群快照只叠加当前尝试的流式正文，迟到收尾不会清掉�
   const posted = Promise.withResolvers<void>();
   const errors: unknown[] = [];
   let saved: TeamGroupRoom = {
-    roomId,
+    ...emptyRoom,
     batch: { id: current.batchId, generation: current.generation, status: 'running' },
     messages: [
       {
@@ -225,6 +240,128 @@ test('群快照只叠加当前尝试的流式正文，迟到收尾不会清掉�
     assert.equal(stopped.kind, 'room');
     assert.equal(stopped.room.messages[0]?.replies[0]?.text, null);
     assert.deepEqual(errors, []);
+  } finally {
+    await service.dispose();
+  }
+});
+
+test('停止自动选择后忽略迟到决定，恢复时用兜底且无需再调用模型', { timeout: 5000 }, async () => {
+  const candidates = [
+    { id: 'member-1', name: '成员一' },
+    { id: 'member-2', name: '成员二' },
+  ];
+  const first: TeamGroupRouting = {
+    roomId,
+    batchId: randomUUID(),
+    generation: 1,
+    candidates,
+    fallbackMemberId: candidates[0]?.id,
+    content: '第一条',
+    context: [],
+    fallbackOnly: false,
+  };
+  const resumed = { ...first, batchId: randomUUID(), generation: 2, fallbackOnly: true };
+  const modelStarted = Promise.withResolvers<AbortSignal>();
+  const modelResult = Promise.withResolvers<TeamGroupRoutingChoice>();
+  const resolved = Promise.withResolvers<void>();
+  const errors: unknown[] = [];
+  const decisions: { batchId: string; choice: TeamGroupRoutingChoice }[] = [];
+  let pending: TeamGroupRouting | null = first;
+  let modelCalls = 0;
+  const service = createTeamGroupService({
+    store: makeStore({
+      async teamGroupCommand(input) {
+        if (input.op === 'stop') pending = null;
+        if (input.op === 'continue') pending = resumed;
+        return {
+          result: { kind: 'room', room: emptyRoom },
+          changedRoomIds: [roomId],
+          cancelRunIds: [],
+        };
+      },
+      readTeamGroupRouting: async () => pending,
+      async resolveTeamGroupRouting({ batchId, choice }) {
+        decisions.push({ batchId, choice });
+        pending = null;
+        resolved.resolve();
+        return true;
+      },
+    }),
+    ready: Promise.resolve(),
+    async route(_input, signal) {
+      modelCalls += 1;
+      modelStarted.resolve(signal);
+      return modelResult.promise;
+    },
+    resolveModel: async () => null,
+    start: async () => ({ runId: randomUUID() }),
+    cancel: () => {},
+    changed: () => {},
+    onError: (error) => errors.push(error),
+  });
+  try {
+    await service.request({ op: 'open', roomId });
+    const signal = await modelStarted.promise;
+    await service.request({ op: 'stop', roomId, batchId: first.batchId, generation: 1 });
+    assert.equal(signal.aborted, true);
+    await service.request({ op: 'continue', roomId, batchId: resumed.batchId, generation: 1 });
+    await resolved.promise;
+    modelResult.resolve({ kind: 'everyone' });
+    await setImmediate();
+    assert.equal(modelCalls, 1);
+    assert.deepEqual(decisions, [{ batchId: resumed.batchId, choice: { kind: 'fallback' } }]);
+    assert.deepEqual(errors, []);
+  } finally {
+    await service.dispose();
+  }
+});
+
+test('自动选择落库暂时失败时重新提交同一决定，模型只调用一次', { timeout: 5000 }, async () => {
+  const routing: TeamGroupRouting = {
+    roomId,
+    batchId: randomUUID(),
+    generation: 1,
+    candidates: [
+      { id: 'member-1', name: '成员一' },
+      { id: 'member-2', name: '成员二' },
+    ],
+    content: '群消息',
+    context: [],
+    fallbackOnly: false,
+  };
+  const ready = Promise.withResolvers<void>();
+  const writeError = new Error('temporary storage failure');
+  const choice = { kind: 'member', memberId: 'member-2' } as const;
+  const choices: TeamGroupRoutingChoice[] = [];
+  const errors: unknown[] = [];
+  let modelCalls = 0;
+  const service = createTeamGroupService({
+    store: makeStore({
+      readTeamGroupRouting: async () => (choices.length < 2 ? routing : null),
+      async resolveTeamGroupRouting(input) {
+        choices.push(input.choice);
+        if (choices.length === 1) throw writeError;
+        ready.resolve();
+        return true;
+      },
+    }),
+    ready: Promise.resolve(),
+    async route() {
+      modelCalls += 1;
+      return choice;
+    },
+    resolveModel: async () => null,
+    start: async () => ({ runId: randomUUID() }),
+    cancel: () => {},
+    changed: () => {},
+    onError: (error) => errors.push(error),
+  });
+  try {
+    await service.request({ op: 'open', roomId });
+    await ready.promise;
+    assert.equal(modelCalls, 1);
+    assert.deepEqual(choices, [choice, choice]);
+    assert.deepEqual(errors, [writeError]);
   } finally {
     await service.dispose();
   }

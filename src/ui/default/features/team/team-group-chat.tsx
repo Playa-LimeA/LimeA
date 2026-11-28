@@ -14,6 +14,7 @@ const speakerHues = [18, 38, 102, 162, 194, 233, 273, 323];
 const actionErrors = {
   'team-group-audience-changed': 'chat.team.groupChat.audienceChanged',
   'team-group-members-changed': 'chat.team.groupChat.audienceChanged',
+  'team-group-reply-mode-changed': 'chat.team.groupChat.replyModeChanged',
   'team-group-invalid-member': 'chat.team.groupChat.invalidMember',
   'team-group-invalid-reference': 'chat.team.groupChat.invalidReference',
   'team-group-reference-invalid': 'chat.team.groupChat.invalidReference',
@@ -148,10 +149,8 @@ export function TeamGroupChat({
           chat.setDraft({
             ...chat.draft,
             quote,
-            notifyQuotedMember:
-              !chat.draft.mentions.length &&
-              !!quote.member &&
-              eligibleIds.includes(quote.member.id),
+            quoteDelivery:
+              quote.member && eligibleIds.includes(quote.member.id) ? 'member' : 'default',
             revision: chat.draft.revision + 1,
           });
           setFocus((value) => value + 1);
@@ -284,7 +283,10 @@ export function TeamGroupChat({
       </div>
       {(batch || errorKey || (chat.room && chat.failed)) && (
         <div className="team-group-controls">
-          {batch?.status === 'running' && target && (
+          {batch?.status === 'routing' && (
+            <span role="status">{t('chat.team.groupChat.routing')}</span>
+          )}
+          {(batch?.status === 'running' || batch?.status === 'routing') && target && (
             <button
               type="button"
               disabled={chat.pending || chat.failed}
@@ -335,11 +337,14 @@ export function TeamGroupChat({
         name={department.name}
         members={members}
         eligibleMemberIds={eligibleIds}
+        defaults={chat.room ?? department}
         draft={chat.draft}
         disabled={!chat.room || !!batch || chat.pending || chat.failed || verify}
+        replyModeDisabled={!chat.room || chat.pending || chat.failed || verify}
         promptFocus={focus}
         onDraft={chat.setDraft}
         onSend={chat.send}
+        onReplyMode={chat.setReplyMode}
       />
     </>
   );

@@ -22,8 +22,38 @@ export const legacyTeamGroupDepartment = z
 
 export type LegacyTeamGroupDepartment = z.infer<typeof legacyTeamGroupDepartment>;
 
+export const teamGroupReplyModeSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('mentions') }).strict(),
+  z.object({ kind: z.literal('everyone') }).strict(),
+  z.object({ kind: z.literal('member'), memberId: teamMemberId.optional() }).strict(),
+  z.object({ kind: z.literal('auto'), fallbackMemberId: teamMemberId.optional() }).strict(),
+]);
+
+export type TeamGroupReplyMode = z.infer<typeof teamGroupReplyModeSchema>;
+
+export function teamGroupDefaultMemberIds(
+  mode: TeamGroupReplyMode,
+  eligible: readonly string[],
+): string[] {
+  switch (mode.kind) {
+    case 'mentions':
+      return [];
+    case 'everyone':
+    case 'auto':
+      return [...eligible];
+    case 'member': {
+      const chosen =
+        mode.memberId && eligible.includes(mode.memberId) ? mode.memberId : eligible[0];
+      return chosen ? [chosen] : [];
+    }
+  }
+}
+
 export const teamGroupAudienceSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('none') }).strict(),
+  z
+    .object({ kind: z.literal('default'), expectedRevision: attempt, expectedMemberIds: memberIds })
+    .strict(),
   z
     .object({ kind: z.literal('members'), memberIds: memberIds.min(1).max(teamGroupMentionLimit) })
     .strict(),
@@ -39,6 +69,14 @@ export const teamGroupRequestSchema = z.discriminatedUnion('op', [
   z.object({ op: z.literal('list') }).strict(),
   z.object({ op: z.literal('create'), name, memberIds: memberIds.min(2) }).strict(),
   z.object({ op: z.literal('rename'), roomId, name }).strict(),
+  z
+    .object({
+      op: z.literal('setReplyMode'),
+      roomId,
+      replyMode: teamGroupReplyModeSchema,
+      expectedRevision: attempt,
+    })
+    .strict(),
   z.object({ op: z.literal('addMembers'), roomId, memberIds: memberIds.min(1) }).strict(),
   z.object({ op: z.literal('removeMember'), roomId, memberId: teamMemberId }).strict(),
   z.object({ op: z.literal('open'), roomId }).strict(),
@@ -68,6 +106,8 @@ export type TeamGroupRunRef = z.infer<typeof teamGroupRunRefSchema>;
 
 export interface TeamGroupDepartment extends LegacyTeamGroupDepartment {
   eligibleMemberIds: string[];
+  replyMode: TeamGroupReplyMode;
+  replyModeRevision: number;
   lastMessage: { text: string; createdAt: number } | null;
 }
 
@@ -105,11 +145,13 @@ export interface TeamGroupMessage {
 export interface TeamGroupBatch {
   id: string;
   generation: number;
-  status: 'running' | 'paused' | 'stopping' | 'unconfirmed';
+  status: 'routing' | 'running' | 'paused' | 'stopping' | 'unconfirmed';
 }
 
 export interface TeamGroupRoom {
   roomId: string;
+  replyMode: TeamGroupReplyMode;
+  replyModeRevision: number;
   batch: TeamGroupBatch | null;
   messages: TeamGroupMessage[];
   instanceId?: string;

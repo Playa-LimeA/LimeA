@@ -143,6 +143,9 @@ export function createDatabaseClient(options: {
     MemoryStore &
     McpStore = {
     teamGroupCommand: (...args) => invoke('teamGroupCommand', ...args),
+    readTeamGroupRouting: (roomId) => invoke('readTeamGroupRouting', roomId),
+    claimTeamGroupRouting: (input) => invoke('claimTeamGroupRouting', input),
+    resolveTeamGroupRouting: (input) => invoke('resolveTeamGroupRouting', input),
     claimTeamGroupReply: (roomId) => invoke('claimTeamGroupReply', roomId),
     failTeamGroupReply: (input) => invoke('failTeamGroupReply', input),
     canStartTeamGroupReply: (input) => invoke('canStartTeamGroupReply', input),
