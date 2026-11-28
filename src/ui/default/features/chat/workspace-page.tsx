@@ -434,6 +434,7 @@ function WorkspaceContent({
   const [statusPanelOpen, setStatusPanelOpen] = useState(false);
   // 询问卡改为底部浮层：出现时收起输入框，卡片覆盖在消息上而不是把正文顶上去。
   const [askActive, setAskActive] = useState(false);
+  const [quizContinueRunId, setQuizContinueRunId] = useState<string | null>(null);
   // 老会话可能没有 workspaceRoot，回落到当前选择的工作区，和右侧栏用同一套口径。
   const statusWorkspaceRoot =
     chat.activeSession?.workspaceRoot ??
@@ -1021,6 +1022,9 @@ function WorkspaceContent({
             isLoading={chat.activeSessionId !== null && chat.isLoadingMessages}
             isLoadingOlder={chat.isLoadingOlder}
             isRunning={chat.isRunning}
+            activeMainRunId={chat.activeRunId}
+            quizContinueRunId={quizContinueRunId}
+            commandWaitRunId={commandRuntime.waiting ? commandRuntime.runId : null}
             messages={displayMessages}
             getToolResult={services.getToolResult}
             reasoningPreferences={chat.reasoningPreferences}
@@ -1722,6 +1726,7 @@ function WorkspaceContent({
                               }}
                               onStopDelegated={() => void stopWorkSession()}
                               onActiveChange={setAskActive}
+                              onQuizContinueChange={setQuizContinueRunId}
                               onOpenDelegatedRole={(id) =>
                                 onOpenTeamConversation(
                                   id === BLANK_CHARACTER_ID ? assistantId : privateId(id),

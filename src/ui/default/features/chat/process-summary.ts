@@ -1,4 +1,8 @@
-import type { ChatMessagePart, ChatMessageStatus } from '../../../../shared/contracts/chat.ts';
+import type {
+  ChatMessage,
+  ChatMessagePart,
+  ChatMessageStatus,
+} from '../../../../shared/contracts/chat.ts';
 import type { ChatToolView } from '../../../../shared/contracts/tools/tool.ts';
 import type { TodoItem } from '../../../../shared/contracts/tools/todo.ts';
 import { nativeSearchKey, readNativeSearchPart } from './native-search-parts.ts';
@@ -28,6 +32,136 @@ export const PROCESS_CATEGORIES = [
 export type ProcessCategory = (typeof PROCESS_CATEGORIES)[number];
 
 export type ProcessSummary = Partial<Record<ProcessCategory, number>>;
+
+type RunningToolActivity =
+  | 'reading'
+  | 'writing'
+  | 'editing'
+  | 'searchingFiles'
+  | 'searchingWeb'
+  | 'openingWeb'
+  | 'runningCommand'
+  | 'waitingForAgents'
+  | 'callingAgent'
+  | 'updatingPlan'
+  | 'usingBrowser'
+  | 'generatingImage'
+  | 'gradingQuiz'
+  | 'usingTool';
+
+type ProcessActivity =
+  | { kind: 'parallel'; count: number }
+  | {
+      kind:
+        | RunningToolActivity
+        | 'generating'
+        | 'thinking'
+        | 'replying'
+        | 'awaitingApproval'
+        | 'awaitingAnswer'
+        | 'awaitingQuizContinue'
+        | 'waitingForCommand'
+        | 'compacting'
+        | 'retrying';
+    };
+
+const TOOL_ACTIVITY_BY_CATEGORY: Partial<Record<ProcessCategory, RunningToolActivity>> = {
+  edited: 'editing',
+  read: 'reading',
+  searchFiles: 'searchingFiles',
+  searchWeb: 'searchingWeb',
+  fetchWeb: 'openingWeb',
+  command: 'runningCommand',
+  browser: 'usingBrowser',
+};
+
+function runningToolActivity(tool: ChatToolView): RunningToolActivity {
+  switch (tool.name) {
+    case 'Write':
+      return 'writing';
+    case 'WaitAgents':
+      return 'waitingForAgents';
+    case 'SpawnAgent':
+    case 'SendAgent':
+      return 'callingAgent';
+    case 'Todo':
+      return 'updatingPlan';
+    case 'GenerateImage':
+      return 'generatingImage';
+    case 'PopQuiz': {
+      const { input } = tool;
+      return input && 'action' in input && input.action === 'grade' ? 'gradingQuiz' : 'usingTool';
+    }
+    default: {
+      const category = toolCategory(tool);
+      return (category && TOOL_ACTIVITY_BY_CATEGORY[category]) || 'usingTool';
+    }
+  }
+}
+
+/** 只从当前轮已确认的事件推导活动，完成计数单独计算。 */
+export function getProcessActivity(
+  {
+    parts,
+    modelRequest,
+    contextCompaction,
+  }: Pick<ChatMessage, 'parts' | 'modelRequest' | 'contextCompaction'>,
+  {
+    waitingForQuizContinue,
+    waitingForCommand,
+  }: {
+    waitingForQuizContinue?: boolean;
+    waitingForCommand?: boolean;
+  } = {},
+): ProcessActivity {
+  if (parts.some((part) => part.tool?.approvalPending)) return { kind: 'awaitingApproval' };
+  if (parts.some((part) => part.tool?.questionPending)) return { kind: 'awaitingAnswer' };
+  if (waitingForQuizContinue) return { kind: 'awaitingQuizContinue' };
+  if (contextCompaction?.status === 'running') return { kind: 'compacting' };
+  if (modelRequest?.state === 'waiting') return { kind: 'retrying' };
+
+  const running = new Set<RunningToolActivity>();
+  const nativeSearches = new Set<string>();
+  let runningToolCount = 0;
+  for (const part of parts) {
+    if (part.tool?.status === 'running') {
+      running.add(runningToolActivity(part.tool));
+      runningToolCount += 1;
+    }
+    const search = readNativeSearchPart(part);
+    if (search?.observation.type !== 'activity') continue;
+    if (
+      modelRequest &&
+      (modelRequest.state !== 'requesting' ||
+        search.stepId !== modelRequest.stepId ||
+        search.attemptId !== modelRequest.attemptId)
+    )
+      continue;
+    const key = nativeSearchKey(search);
+    if (search.observation.state === 'started') nativeSearches.add(key);
+    else nativeSearches.delete(key);
+  }
+  if (nativeSearches.size) running.add('searchingWeb');
+  const [first] = running;
+  if (first) {
+    return running.size === 1
+      ? { kind: first }
+      : { kind: 'parallel', count: runningToolCount + nativeSearches.size };
+  }
+
+  const stream = parts.findLast(
+    (part) =>
+      (part.kind === 'text' || part.kind === 'reasoning') &&
+      part.state === 'streaming' &&
+      Boolean(part.text.trim()) &&
+      (!part.attemptId || !modelRequest || part.attemptId === modelRequest.attemptId),
+  );
+  if (stream) return { kind: stream.kind === 'text' ? 'replying' : 'thinking' };
+  if (waitingForCommand && modelRequest?.state !== 'requesting') {
+    return { kind: 'waitingForCommand' };
+  }
+  return { kind: 'generating' };
+}
 
 /** 计划卡片、交互卡片与图库各自展示，不进入计数。 */
 const EXCLUDED_TOOLS = new Set(['Todo', 'Ask', 'PopQuiz', 'GenerateImage']);

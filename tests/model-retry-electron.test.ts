@@ -222,6 +222,7 @@ test('真实桌面模型经代理重试、流式恢复并拒绝重定向', { tim
     await page.reload();
     await page.locator('.cy-composer textarea').fill('思考恢复验证');
     await page.locator('.cy-composer textarea').press('Enter');
+    await page.locator('.chat-process-trigger.chat-activity[aria-expanded="false"]').click();
     const oldReasoning = page.locator('.chat-reasoning').first();
     await oldReasoning.waitFor();
     await oldReasoning.locator('button').click();
@@ -240,16 +241,32 @@ test('真实桌面模型经代理重试、流式恢复并拒绝重定向', { tim
     );
     assert.equal(await page.locator('.chat-reasoning').count(), 2);
     releaseAnswer.resolve();
-    await page.getByTestId('chat').getByText('恢复回答', { exact: true }).waitFor();
-    await page.locator('.chat-process-trigger[aria-expanded="false"]').last().click();
+    const recoveredTurn = page.locator('.chat-message-row[data-role="assistant"]').filter({
+      has: page.getByText('恢复回答', { exact: true }),
+    });
+    const worked = recoveredTurn.getByRole('button', { name: /^已工作/ });
+    await worked.waitFor();
+    assert.equal(await worked.getAttribute('aria-expanded'), 'true', '完成后保留过程展开状态');
+    assert.equal(
+      await recoveredTurn
+        .locator('.chat-reasoning')
+        .first()
+        .locator('button')
+        .getAttribute('aria-expanded'),
+      'true',
+    );
     await page.screenshot({ path: resolve('artifacts/model-reasoning-recovered.png') });
     await page.reload();
     await page.locator('.sidebar-session-list .sidebar-session').first().click();
-    await page.locator('.chat-process-trigger[aria-expanded="false"]').last().click();
-    await page.locator('.chat-reasoning[data-recovery-excluded="true"]').waitFor();
-    assert.equal(await page.locator('.chat-reasoning').count(), 2);
+    await worked.and(page.locator('[aria-expanded="false"]')).click();
+    await recoveredTurn.locator('.chat-reasoning[data-recovery-excluded="true"]').waitFor();
+    assert.equal(await recoveredTurn.locator('.chat-reasoning').count(), 2);
     assert.equal(
-      await page.locator('.chat-reasoning').first().locator('button').getAttribute('aria-expanded'),
+      await recoveredTurn
+        .locator('.chat-reasoning')
+        .first()
+        .locator('button')
+        .getAttribute('aria-expanded'),
       'false',
     );
     assert.equal(requests, 5);

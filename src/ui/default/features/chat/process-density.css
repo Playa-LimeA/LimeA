@@ -170,6 +170,18 @@ button.chat-summary:hover {
   white-space: nowrap;
   color: var(--foreground);
 }
+.chat-activity-live .chat-activity-body {
+  column-gap: 0;
+}
+.chat-activity-time {
+  flex: none;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.chat-activity-time::before {
+  content: ' · ';
+  white-space: pre;
+}
 .chat-summary-plan {
   color: var(--foreground);
 }

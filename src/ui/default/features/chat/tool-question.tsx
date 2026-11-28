@@ -451,6 +451,7 @@ export function ToolQuestionPrompt({
   runId,
   onStop,
   onActiveChange,
+  onQuizContinueChange,
   onOpenDelegatedRole,
   onStopDelegated,
 }: {
@@ -460,6 +461,7 @@ export function ToolQuestionPrompt({
   runId: string | null;
   onStop(): void;
   onActiveChange?: (active: boolean) => void;
+  onQuizContinueChange?: (runId: string | null) => void;
   onOpenDelegatedRole: (characterId: string) => void;
   onStopDelegated: () => void;
 }) {
@@ -525,6 +527,13 @@ export function ToolQuestionPrompt({
     onActiveChange?.(visible.length > 0);
   }, [onActiveChange, visible.length]);
   useEffect(() => () => onActiveChange?.(false), [onActiveChange]);
+  const quizContinueRunId =
+    running && visible.some((item) => item.runId === runId && item.review?.awaitingContinue)
+      ? runId
+      : null;
+  useEffect(() => {
+    onQuizContinueChange?.(quizContinueRunId);
+  }, [onQuizContinueChange, quizContinueRunId]);
   if (!visible.length) return null;
   return (
     <section

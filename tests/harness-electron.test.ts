@@ -1025,6 +1025,9 @@ for (const protocol of ['anthropic', 'chat-completions', 'responses'] as const) 
         await page.emulateMedia({ reducedMotion: 'no-preference', forcedColors: 'none' });
         await page.locator('.cy-composer textarea').fill('推理展示快照测试');
         await page.locator('.cy-composer textarea').press('Enter');
+        const activity = page.locator('.chat-process-trigger.chat-activity');
+        const closedActivity = activity.and(page.locator('[aria-expanded="false"]'));
+        await closedActivity.click();
         await page.waitForFunction(() =>
           document
             .querySelector('.chat-reasoning-summary')
@@ -1141,6 +1144,8 @@ for (const protocol of ['anthropic', 'chat-completions', 'responses'] as const) 
         assert.equal(closedEarly, false);
         const session = page.locator('.sidebar-session[title="推理展示快照测试"]');
         await session.click();
+        await activity.waitFor();
+        if ((await activity.getAttribute('aria-expanded')) === 'false') await activity.click();
         await page.waitForFunction(() =>
           document.querySelector('.chat-reasoning-content')?.textContent?.includes('第二段推理🌱'),
         );
@@ -1150,6 +1155,7 @@ for (const protocol of ['anthropic', 'chat-completions', 'responses'] as const) 
         await page.reload();
         await waitForReady(page);
         await session.click();
+        await closedActivity.click();
         await page.waitForFunction(() =>
           document.querySelector('.chat-reasoning-summary')?.textContent?.includes('第二段推理🌱'),
         );
@@ -1173,13 +1179,9 @@ for (const protocol of ['anthropic', 'chat-completions', 'responses'] as const) 
         assert.equal(closedEarly, false, '展示订阅关闭不得取消运行中的模型请求');
         assert.equal(requests.length, 1);
         finish.resolve();
-        // 整轮完成后过程栏自动收起、过程内容随之卸载；重新展开后才能校验思考终态。
-        await page.waitForFunction(
-          () =>
-            document.querySelector('.chat-process-trigger')?.getAttribute('aria-expanded') ===
-            'false',
-        );
-        await page.locator('.chat-process-trigger').click();
+        const worked = page.getByRole('button', { name: /^已工作/ });
+        await worked.waitFor();
+        assert.equal(await worked.getAttribute('aria-expanded'), 'true', '完成后保留过程展开状态');
         await page.waitForFunction(
           () =>
             document.querySelector('.chat-reasoning')?.getAttribute('data-state') === 'complete',
@@ -1192,6 +1194,11 @@ for (const protocol of ['anthropic', 'chat-completions', 'responses'] as const) 
           await trigger.getAttribute('aria-expanded'),
           'true',
           '完成不能覆盖用户手动展开',
+        );
+        assert.equal(
+          await trigger.evaluate((element) => document.activeElement === element),
+          true,
+          '完成后保留思考按钮上的键盘焦点',
         );
         assert.equal(await reasoning.getAttribute('data-active'), 'false');
         assert.equal((await labelAnimation()).name, 'none');

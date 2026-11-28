@@ -1,19 +1,26 @@
-import type { ReactNode } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { Collapsible } from 'radix-ui';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
-import type { ChatMessagePart } from '../../../../shared/contracts/chat';
+import type { ChatMessage, ChatMessagePart } from '../../../../shared/contracts/chat';
 import type { TodoItem } from '../../../../shared/contracts/tools/todo';
 import { TextShimmer } from '../../components/ui/text-shimmer';
 import { ProcessActivityIndicator } from './process-activity-indicator';
 import { ProcessPlanCard } from './process-plan-card';
-import { PROCESS_CATEGORIES, summarizeProcess, type ProcessSummary } from './process-summary';
+import {
+  getProcessActivity,
+  PROCESS_CATEGORIES,
+  summarizeProcess,
+  type ProcessSummary,
+} from './process-summary';
 
-function summaryText(t: TFunction<'shell'>, summary: ProcessSummary): string {
+function summaryText(t: TFunction<'shell'>, summary: ProcessSummary, running = false): string {
   const items = PROCESS_CATEGORIES.flatMap((category) => {
     const count = summary[category];
-    return count ? [t(`chat.process.summary.${category}`, { count })] : [];
+    if (!count) return [];
+    const label = t(`chat.process.summary.${category}`, { count });
+    return [running ? t('chat.process.activityCount', { label }) : label];
   });
   return items.join(t('chat.process.separator'));
 }
@@ -21,6 +28,51 @@ function summaryText(t: TFunction<'shell'>, summary: ProcessSummary): string {
 /** 英文摘要以小写动词开头，放在行首时首字母大写；中文不受影响。 */
 function capitalize(text: string): string {
   return text ? text[0]!.toUpperCase() + text.slice(1) : text;
+}
+
+export function UnifiedProcessActivity({
+  message,
+  elapsedSeconds,
+  waitingForQuizContinue,
+  waitingForCommand,
+}: {
+  message: ChatMessage;
+  elapsedSeconds: number;
+  waitingForQuizContinue: boolean;
+  waitingForCommand: boolean;
+}) {
+  const { t } = useTranslation('shell');
+  const activity = useMemo(
+    () => getProcessActivity(message, { waitingForQuizContinue, waitingForCommand }),
+    [message, waitingForQuizContinue, waitingForCommand],
+  );
+  const counts = useMemo(
+    () => summaryText(t, summarizeProcess(message.parts), true),
+    [message.parts, t],
+  );
+  const label =
+    activity.kind === 'parallel'
+      ? t('chat.process.activity.parallel', { count: activity.count })
+      : t(`chat.process.activity.${activity.kind}`);
+  const animated = !activity.kind.startsWith('awaiting');
+  return (
+    <>
+      <ProcessActivityIndicator active={animated} />
+      <span className="chat-activity-body">
+        <TextShimmer className="chat-activity-text" active={animated}>
+          {label}
+        </TextShimmer>
+        {counts && (
+          <span className="chat-activity-counts" title={counts}>
+            {`\u00a0· ${counts}`}
+          </span>
+        )}
+        <span className="chat-activity-time">
+          {t('chat.process.elapsed', { seconds: elapsedSeconds })}
+        </span>
+      </span>
+    </>
+  );
 }
 
 /**
@@ -35,6 +87,7 @@ export function ProcessOverview({
   open,
   onToggle,
   timelineTrigger,
+  activityInHeader,
   pinned,
   planPreferences,
 }: {
@@ -46,11 +99,12 @@ export function ProcessOverview({
   open: boolean;
   onToggle: (() => void) | undefined;
   timelineTrigger: boolean;
+  activityInHeader: boolean;
   pinned: ReactNode[];
   planPreferences: Map<string, boolean>;
 }) {
   const { t } = useTranslation('shell');
-  const counts = capitalize(summaryText(t, summarizeProcess(processParts)));
+  const counts = activityInHeader ? '' : capitalize(summaryText(t, summarizeProcess(processParts)));
   const planDone = plan?.filter((item) => item.state === 'done').length ?? 0;
   const toggleLabel = t(open ? 'chat.process.hideProcess' : 'chat.process.showProcess');
   const waiting = working
@@ -64,6 +118,7 @@ export function ProcessOverview({
   const planProgress =
     complete && plan ? t('chat.process.planDone', { done: planDone, total: plan.length }) : '';
   if (complete && !planProgress && !counts && !timelineTrigger) return null;
+  if (activityInHeader && !plan && (open || pinned.length === 0)) return null;
   const prefix = working ? activity : planProgress;
   const full = [prefix, counts].filter(Boolean).join(' · ') || t('chat.process.viewProcess');
   const canToggle = Boolean(onToggle) || timelineTrigger;
@@ -107,7 +162,8 @@ export function ProcessOverview({
           preferences={planPreferences}
         />
       )}
-      {timelineTrigger ? <Collapsible.Trigger asChild>{row}</Collapsible.Trigger> : row}
+      {!activityInHeader &&
+        (timelineTrigger ? <Collapsible.Trigger asChild>{row}</Collapsible.Trigger> : row)}
       {!open && pinned.length > 0 && <div className="chat-process-pinned">{pinned}</div>}
     </div>
   );

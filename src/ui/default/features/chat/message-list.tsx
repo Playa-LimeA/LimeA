@@ -28,7 +28,6 @@ import { Skeleton } from '../../components/ui/skeleton';
 import type { ChatMessage, ChatApi } from '../../../../shared/contracts/chat';
 import type { FileReference } from '../../../../shared/file-reference';
 import { AssistantMessage, type ProcessPreference } from './assistant-message';
-import { ProcessActivityIndicator } from './process-activity-indicator';
 import { UserMessageContent } from './user-message-content';
 import { AttachmentList } from './composer-attachments';
 import { preloadAssistantMarkdown } from './assistant-markdown';
@@ -58,6 +57,10 @@ interface MessageListProps {
   isLoadingOlder: boolean;
   hasOlder: boolean;
   isRunning: boolean;
+  /** 主会话提供当前轮次，侧聊和子代理面板沿用原有过程标题。 */
+  activeMainRunId?: string | null;
+  quizContinueRunId?: string | null;
+  commandWaitRunId?: string | null;
   error?: string | null;
   /** 从已完成的助手消息分出新会话；未提供时不显示分支操作。 */
   onBranch?: (messageId: string) => void;
@@ -103,6 +106,9 @@ export function MessageList({
   isLoadingOlder,
   hasOlder,
   isRunning,
+  activeMainRunId,
+  quizContinueRunId,
+  commandWaitRunId,
   error,
   onBranch,
   onAskSide,
@@ -448,22 +454,15 @@ export function MessageList({
                           key={message.messageId}
                           message={message}
                           isStreaming={isStreaming}
+                          activeMainRunId={activeMainRunId}
+                          waitingForQuizContinue={quizContinueRunId === message.runId}
+                          waitingForCommand={commandWaitRunId === message.runId}
                           getToolResult={getToolResult}
                           reasoningPreferences={reasoningPreferences}
                           toolPreferences={toolPreferences.current}
                           processPreferences={processPreferences.current}
                         />
                       </CommandNavigationContext.Provider>
-                      {isStreaming &&
-                        message.contextCompaction?.status !== 'running' &&
-                        !message.parts.some((part) => part.kind === 'tool' || part.text.trim()) && (
-                          <div className="chat-assistant-content">
-                            <span className="chat-thinking">
-                              <ProcessActivityIndicator active />
-                              {t('chat.generating')}
-                            </span>
-                          </div>
-                        )}
                       {message.status === 'interrupted' &&
                         !message.parts.some((part) => part.state === 'truncated') && (
                           <div className="chat-message-interrupted">
