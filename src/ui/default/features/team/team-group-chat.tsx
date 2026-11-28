@@ -8,6 +8,7 @@ import { TeamGroupComposer } from './team-group-composer';
 import { TeamReplyDots } from './team-reply-indicator';
 import { TeamAutomationReceipt } from './team-automation-receipt';
 import type { useTeamGroupChat } from './use-team-group-chat';
+import { SpeechGroupReader } from '../speech/speech-group-reader';
 import './team-group-chat.css';
 
 const fifteenMinutes = 15 * 60 * 1000;
@@ -196,6 +197,7 @@ export function TeamGroupChat({
 
   return (
     <>
+      <SpeechGroupReader roomId={department.id} messages={messages} />
       <div
         className="team-timeline"
         ref={timeline}

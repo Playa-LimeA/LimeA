@@ -353,6 +353,107 @@ test('消息朗读从数据库提取最终答复，同一消息不会重复自�
   assert.deepEqual(spoken.slice(1), ['最终答复。 请查看下面的 JavaScript 代码块。']);
 });
 
+test('按段朗读允许消息仍在生成，只读取已完成的正文段且每段至多自动准入一次', async (t) => {
+  const spoken: string[] = [];
+  const f = await fixture(t, {
+    async synthesize(input) {
+      spoken.push(input.text);
+      return Uint8Array.of(1);
+    },
+  });
+  const profileId = crypto.randomUUID();
+  let view = await f.service.channels();
+  view = await f.service.saveChannel(
+    {
+      expectedRevision: view.revision,
+      providerId: 'limea.minimax',
+      enabled: true,
+      autoRead: true,
+      streaming: true,
+      options: view.channels[0]!.configuration.options,
+      secrets: {},
+      profile: { profileId, name: '测试音色' },
+    },
+    {},
+  );
+  await f.service.profileCommand({
+    type: 'bind',
+    expectedRevision: view.revision,
+    characterId: 'test-character',
+    profileId,
+  });
+  f.db.store.beginRun({
+    sessionId: 'speech-session',
+    createSession: true,
+    runId: 'part-run',
+    requestKey: 'part-request',
+    inputMessageId: 'part-user',
+    outputMessageId: 'part-answer',
+    content: '测试',
+  });
+  const base = { kind: 'text' as const, startedAt: 1 };
+  f.db.store.saveOutput({
+    runId: 'part-run',
+    revision: 1,
+    parts: [
+      {
+        ...base,
+        partId: 'think',
+        kind: 'reasoning',
+        ordinal: 0,
+        text: '思考',
+        state: 'complete',
+        endedAt: 2,
+      },
+      { ...base, partId: 'first', ordinal: 1, text: '工具前的正文', state: 'complete', endedAt: 3 },
+      { ...base, partId: 'live', ordinal: 2, text: '还在生成', state: 'streaming', endedAt: null },
+    ],
+  });
+  const message = { text: '界面文字', sessionId: 'speech-session', messageId: 'part-answer' };
+  const bad = (code: string) => (error: unknown) =>
+    Boolean(
+      error &&
+      typeof error === 'object' &&
+      'code' in error &&
+      (error as { code: string }).code === code,
+    );
+  await assert.rejects(
+    f.service.start({ ...message, partId: 'think', requestId: crypto.randomUUID() }),
+    bad('speech-message-unavailable'),
+  );
+  await assert.rejects(
+    f.service.start({ ...message, partId: 'live', requestId: crypto.randomUUID() }),
+    bad('speech-message-unavailable'),
+  );
+  await assert.rejects(
+    f.service.start({ ...message, partId: 'missing', requestId: crypto.randomUUID() }),
+    bad('speech-message-unavailable'),
+  );
+  await assert.rejects(
+    f.service.start({ text: '无消息', partId: 'first', requestId: crypto.randomUUID() }),
+  );
+  await assert.rejects(
+    f.service.start({ ...message, requestId: crypto.randomUUID() }),
+    bad('speech-message-unavailable'),
+    '未指定段落时仍要求整条消息已完成',
+  );
+  const first = crypto.randomUUID();
+  await f.service.start({ ...message, partId: 'first', automatic: true, requestId: first });
+  assert.equal((await f.terminal(first)).type, 'complete');
+  assert.deepEqual(spoken, ['工具前的正文。']);
+  await assert.rejects(
+    f.service.start({
+      ...message,
+      partId: 'first',
+      automatic: true,
+      requestId: crypto.randomUUID(),
+    }),
+    (error: unknown) =>
+      (error as { detail?: { code?: string } }).detail?.code === 'speech-request-exists',
+  );
+  assert.equal(spoken.length, 1);
+});
+
 test('角色只使用绑定的音色档案，未绑定、删除和重启均不回退到其他声音', async (t) => {
   const voices: string[] = [];
   const f = await fixture(t, {

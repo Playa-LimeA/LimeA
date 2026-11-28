@@ -46,6 +46,14 @@ export function createSpeechPlayback(api: SpeechApi, env: SpeechPlaybackEnvironm
   let started = false;
   let fullPlayback = false;
   let disposed = false;
+  // 自动朗读的顺序队列：仅自动条目入队；任何手动操作、停止或销毁都会清空。
+  let pending: SpeechPlaybackInput[] = [];
+  let starting = false;
+  let currentAutomatic = false;
+  const advance = () => {
+    const next = pending.shift();
+    if (next && !disposed) void begin(next);
+  };
   const publish = (value: SpeechPlaybackState) => {
     state = value;
     for (const listener of listeners) listener();
@@ -74,6 +82,7 @@ export function createSpeechPlayback(api: SpeechApi, env: SpeechPlaybackEnvironm
     release();
     if (id) void api.cancelSpeech(id).catch(() => {});
     publish({ target: state.target, status: 'error', error: code });
+    advance();
   };
   const playAudio = async (element: HTMLAudioElement, epoch: number) => {
     try {
@@ -90,8 +99,10 @@ export function createSpeechPlayback(api: SpeechApi, env: SpeechPlaybackEnvironm
     audio = element;
     element.preload = 'auto';
     element.onended = () => {
-      if (epoch === generation && audio === element)
+      if (epoch === generation && audio === element) {
         publish({ target: state.target, status: 'complete' });
+        advance();
+      }
     };
     element.onerror = () => {
       if (epoch !== generation || audio !== element) return;
@@ -156,6 +167,7 @@ export function createSpeechPlayback(api: SpeechApi, env: SpeechPlaybackEnvironm
       requestId = undefined;
       release();
       publish({ target: null, status: 'idle' });
+      advance();
       return;
     }
     if (event.type === 'complete') {
@@ -175,18 +187,24 @@ export function createSpeechPlayback(api: SpeechApi, env: SpeechPlaybackEnvironm
     queue.push(chunk);
     pump(epoch);
   };
-  const play = async (input: SpeechPlaybackInput) => {
+  const begin = async (input: SpeechPlaybackInput) => {
     const epoch = ++generation;
+    starting = true;
+    currentAutomatic = Boolean(input.automatic);
     const previous = requestId;
     requestId = undefined;
     release();
     if (previous) await api.cancelSpeech(previous).catch(() => {});
-    if (epoch !== generation || disposed) return;
+    if (epoch !== generation || disposed) {
+      if (epoch === generation) starting = false;
+      return;
+    }
     off ??= api.onSpeechEvent(receive);
     requestId = env.id();
     completeKey = undefined;
     started = false;
     fullPlayback = false;
+    starting = false;
     publish({ target: input.messageId ?? 'preview', status: 'synthesizing' });
     source = env.source();
     streaming = Boolean(source);
@@ -223,6 +241,11 @@ export function createSpeechPlayback(api: SpeechApi, env: SpeechPlaybackEnvironm
       if (epoch === generation) fail(speechErrorCode(error));
     }
   };
+  /** 手动播放：取代自动队列。 */
+  const play = (input: SpeechPlaybackInput) => {
+    pending = [];
+    return begin(input);
+  };
   return {
     connect() {
       disposed = false;
@@ -235,6 +258,17 @@ export function createSpeechPlayback(api: SpeechApi, env: SpeechPlaybackEnvironm
       };
     },
     play,
+    /** 自动朗读入队：空闲时立即播放，否则排在当前自动朗读之后；用户手动播放时丢弃。 */
+    async enqueue(input: SpeechPlaybackInput): Promise<boolean> {
+      const idle = !starting && ['idle', 'complete', 'error'].includes(state.status);
+      if (idle) {
+        await begin({ ...input, automatic: true });
+        return true;
+      }
+      if (!currentAutomatic) return false;
+      pending.push({ ...input, automatic: true });
+      return true;
+    },
     async toggle(input: SpeechPlaybackInput) {
       if (state.target === (input.messageId ?? 'preview')) {
         if (state.status === 'synthesizing') {
@@ -254,6 +288,8 @@ export function createSpeechPlayback(api: SpeechApi, env: SpeechPlaybackEnvironm
       await play(input);
     },
     async stop() {
+      pending = [];
+      starting = false;
       const id = requestId;
       generation++;
       requestId = undefined;

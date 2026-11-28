@@ -581,22 +581,37 @@ export function createSpeechService(options: {
       let text = input.text;
       if (input.messageId) {
         if (profileId) throw speechError('speech-invalid-input');
-        const message = await store.getMessage(input.messageId);
+        let message = await store.getMessage(input.messageId);
+        // 持久化约每 250ms 落盘一次，界面可能先于数据库看到段落完成；按段朗读时短暂等待落盘。
+        for (let attempt = 0; input.partId && attempt < 6; attempt++) {
+          const part = message?.parts.find((p) => p.partId === input.partId);
+          if (!message || message.status !== 'partial' || part?.state === 'complete') break;
+          await new Promise((resolve) => setTimeout(resolve, 100));
+          message = await store.getMessage(input.messageId);
+        }
         if (
           !message ||
           message.sessionId !== input.sessionId ||
           message.role !== 'assistant' ||
-          message.status !== 'complete'
+          (!input.partId && message.status !== 'complete')
         )
           throw speechError('speech-message-unavailable');
-        const last = message.parts.findLast(
-          (part) =>
-            part.kind !== 'search' &&
-            (part.kind === 'tool' || part.text.trim() || part.state === 'truncated'),
-        );
-        if (!last || last.kind !== 'text' || last.state !== 'complete')
-          throw speechError('speech-message-unavailable');
-        text = last.text;
+        if (input.partId) {
+          // 按段朗读允许消息仍在生成；文字只取自已完成的正文段，不信任界面文字。
+          const part = message.parts.find((p) => p.partId === input.partId);
+          if (!part || part.kind !== 'text' || part.state !== 'complete' || !part.text.trim())
+            throw speechError('speech-message-unavailable');
+          text = part.text;
+        } else {
+          const last = message.parts.findLast(
+            (part) =>
+              part.kind !== 'search' &&
+              (part.kind === 'tool' || part.text.trim() || part.state === 'truncated'),
+          );
+          if (!last || last.kind !== 'text' || last.state !== 'complete')
+            throw speechError('speech-message-unavailable');
+          text = last.text;
+        }
         const characterId = await options.characterForSession?.(message.sessionId);
         profileId = characterId ? channels.state.characterBindings[characterId] : undefined;
         if (!profileId) {

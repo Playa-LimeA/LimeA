@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { ConversationCharacterUpgrade } from '../chat/conversation-character-upgrade';
 import type { TeamDirectSummary } from '../../../../shared/contracts/team-direct';
 import type { DesktopApi } from '../../../../shared/contracts/app';
+import { SpeechAutoReader } from '../speech/speech-auto-reader';
 import { useSessionConversation } from '../chat/use-session-conversation';
 import { AttachmentServicesContext } from '../chat/composer-attachments';
 import type { ComposerAttachments } from '../chat/use-composer-attachments';
@@ -281,6 +282,7 @@ export function TeamDirectChat({
       ((thread.error || interrupted) && !sending ? 'chat.team.replyFailed' : '');
   return (
     <AttachmentServicesContext.Provider value={services}>
+      {active && target && <SpeechAutoReader sessionId={target} messages={thread.messages} />}
       <TeamChat
         readingSession={active && !loading && !historyFailed ? target : null}
         attachments={attachments}
