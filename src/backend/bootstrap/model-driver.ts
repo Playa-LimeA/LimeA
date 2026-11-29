@@ -185,12 +185,14 @@ export async function createModelDriver(
   const sideChat = variant === 'side-chat';
   const teamGroup = variant === 'team-group';
   const teamWorkQuestion = variant === 'team-work-question';
+  const teamOnboarding = variant === 'team-onboarding';
   const teamNotice =
     variant === 'team-notice' ||
     variant === 'team-consult' ||
     variant === 'team-reply' ||
     variant === 'team-schedule' ||
     teamWorkQuestion ||
+    teamOnboarding ||
     variant === 'team-work-result';
   const teamDirect = teamNotice || variant === 'team-direct';
   const conversationOnly = sideChat || teamDirect || teamGroup;
@@ -375,7 +377,7 @@ export async function createModelDriver(
     toolsSupported:
       !sideChat &&
       (!teamGroup || !!groupPrompt?.toolEnabled) &&
-      (!teamNotice || teamWorkQuestion) &&
+      (!teamNotice || teamWorkQuestion || teamOnboarding) &&
       callable,
     imageInputSupported:
       !teamGroup &&
@@ -419,13 +421,18 @@ export async function createModelDriver(
         !contextSummary && !privateTask && !variant && conversationMode === 'chat'
           ? await dependencies.townContext?.()
           : undefined;
-      const promptLanguage = selectToolPromptLanguage(
-        userProfile.replyLanguage,
-        townContext && runtimeSuffixStart !== undefined
-          ? input.messages.slice(0, runtimeSuffixStart)
-          : input.messages,
-        teamNotice,
-      );
+      const promptLanguage =
+        teamOnboarding && userProfile.replyLanguage === 'auto'
+          ? detectReplyLocale(
+              characterPrompts?.soul || characterPrompts?.name || userProfile.nickname || '',
+            )
+          : selectToolPromptLanguage(
+              userProfile.replyLanguage,
+              townContext && runtimeSuffixStart !== undefined
+                ? input.messages.slice(0, runtimeSuffixStart)
+                : input.messages,
+              teamNotice,
+            );
       const userProfileInstruction = createUserProfilePrompt(userProfile, promptLanguage);
       const shellInstruction =
         !sideChat && modeAllowsTool(conversationMode, 'shell')
@@ -453,7 +460,7 @@ export async function createModelDriver(
       const allowLocalTools =
         !sideChat &&
         (!teamGroup || !!groupPrompt?.toolEnabled) &&
-        (!teamNotice || teamWorkQuestion);
+        (!teamNotice || teamWorkQuestion || teamOnboarding);
       const omitHostedTools = conversationOnly || contextSummary || privateTask || exclusiveTools;
       const suppressToolPreamble =
         !contextSummary &&
@@ -489,7 +496,7 @@ export async function createModelDriver(
                       teamNotice ? variant : 'team-direct',
                       {
                         ask:
-                          variant === 'team-direct' &&
+                          (variant === 'team-direct' || teamOnboarding) &&
                           (tools?.some((tool) => tool.name === 'Ask') ?? false),
                         listMembers:
                           variant === 'team-direct' &&

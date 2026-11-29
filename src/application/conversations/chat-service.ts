@@ -1,6 +1,7 @@
 import { pluginPromptDisplayText } from '../../shared/plugin-prompt.ts';
 import {
   isTeamHostInput,
+  isTeamOnboardingInput,
   isTeamScheduleInput,
   teamNoticeKind,
 } from '../../shared/contracts/team-notice.ts';
@@ -160,6 +161,7 @@ export type ModelDriverVariant =
   | 'team-reply'
   | 'team-schedule'
   | 'team-work-question'
+  | 'team-onboarding'
   | 'team-work-result'
   | 'team-dispatched-work';
 const teamNoticeVariants = {
@@ -361,9 +363,11 @@ export function createChatService(
           ? isTeamWorkQuestion(queuedInput.inputId)
             ? 'team-work-question'
             : 'team-work-result'
-          : isTeamScheduleInput(queuedInput.inputId)
-            ? 'team-schedule'
-            : teamNoticeVariants[teamNoticeKind(queuedInput.inputId)]
+          : isTeamOnboardingInput(queuedInput.inputId)
+            ? 'team-onboarding'
+            : isTeamScheduleInput(queuedInput.inputId)
+              ? 'team-schedule'
+              : teamNoticeVariants[teamNoticeKind(queuedInput.inputId)]
         : 'team-direct'
       : internal?.teamWorkTaskId
         ? 'team-dispatched-work'
@@ -384,7 +388,10 @@ export function createChatService(
       conversationMode,
       variant,
     );
-    if (variant === 'team-work-question' && !model.toolsSupported)
+    if (
+      (variant === 'team-work-question' || variant === 'team-onboarding') &&
+      !model.toolsSupported
+    )
       throw new ChatServiceError('team-work-model-unavailable', '当前角色模型不支持回答交办提问');
     if (disposed) throw new ChatServiceError('chat-service-closed', '聊天服务正在关闭');
     const sessionId =

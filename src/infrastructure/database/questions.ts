@@ -1,4 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
+import { isTeamOnboardingInput } from '../../shared/contracts/team-notice.ts';
 import { browserAssistanceQuestion } from '../../shared/contracts/browser-assistance.ts';
 import { z } from 'zod';
 import {
@@ -305,7 +306,7 @@ export function createQuestionRepositories(db: DatabaseSync, transact: <T>(actio
         }
         const deadlineAt = source
           ? source.parent.deadlineAt
-          : timeoutMs === null
+          : isTeamOnboardingInput(inputId) || timeoutMs === null
             ? null
             : now + timeoutMs;
         db.prepare(

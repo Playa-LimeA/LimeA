@@ -1,5 +1,6 @@
 import {
   isTeamHostInput,
+  isTeamOnboardingInput,
   isTeamLocalReadTool,
   isTeamWorkTool,
   teamCanCall,
@@ -221,6 +222,14 @@ export function createRunController(options: RunControllerOptions) {
                         (tool) =>
                           allowsMemoryTool(tool) &&
                           teamCanCall(record.requestKey, record.inputMessageId, tool.name) &&
+                          !(
+                            isTeamOnboardingInput(record.inputMessageId) &&
+                            tool.name === 'Ask' &&
+                            output.parts.some(
+                              (part) =>
+                                part.tool?.name === 'Ask' && part.tool.status === 'succeeded',
+                            )
+                          ) &&
                           (!teamReadResult || teamCanCallAfterRead(tool.name)) &&
                           (tool.name !== 'ReadImage' || driver.imageInputSupported === true) &&
                           (tool.name !== 'WebSearch' || driver.searchPlan?.mode === 'external') &&
