@@ -59,11 +59,14 @@ export const startSpeechSchema = z
     text: z.string().trim().min(1).max(SPEECH_MAX_TEXT_CHARS),
     sessionId: z.string().min(1).max(192).optional(),
     messageId: z.string().min(1).max(192).optional(),
+    /** 指定朗读助手消息中的某个已完成正文段；省略时朗读完整消息的最终答复。 */
+    partId: z.string().min(1).max(192).optional(),
     automatic: z.boolean().optional(),
     profileId: z.string().uuid().optional(),
   })
   .strict()
-  .refine((v) => Boolean(v.sessionId) === Boolean(v.messageId));
+  .refine((v) => Boolean(v.sessionId) === Boolean(v.messageId))
+  .refine((v) => !v.partId || Boolean(v.messageId));
 export type StartSpeechInput = z.infer<typeof startSpeechSchema>;
 export type SpeechTextPreferences = Pick<
   import('./user-profile').UserProfile,

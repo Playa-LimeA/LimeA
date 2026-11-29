@@ -1342,7 +1342,13 @@ function WorkspaceContent({
               }}
             />
           )}
-        {active && <SpeechAutoReader sessionId={chat.activeSessionId} messages={chat.messages} />}
+        {active && (
+          <SpeechAutoReader
+            sessionId={chat.activeSessionId}
+            messages={chat.messages}
+            loading={chat.activeSessionId !== null && chat.isLoadingMessages}
+          />
+        )}
         <TooltipProvider>
           <main
             className="workspace-root"
