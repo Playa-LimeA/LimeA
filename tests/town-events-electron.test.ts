@@ -12,7 +12,7 @@ declare const window: Window & { limea: DesktopApi };
 test(
   '小镇随机事件：接口 16 夹具插件支持详情页开关、每日润色上限、清空日志与润色降级',
   { timeout: 60000 },
-  async () => {
+  async (t) => {
     const root = await mkdtemp(join(tmpdir(), 'limea-town-events-'));
     const source = join(root, 'plugin');
     await mkdir(source);
@@ -186,10 +186,13 @@ test(
       assert.equal(await toggle.isChecked(), false);
       assert.equal(await limitSelect.inputValue(), '3');
 
-      await toggle.check();
+      // 开关是受控组件，保存回来后才变为勾选，不能用 check() 的即时断言。
+      await toggle.click();
       await section.getByText('小镇随机事件设置已保存。').waitFor();
+      await t.waitFor(async () => assert.equal(await toggle.isChecked(), true));
       await limitSelect.selectOption('5');
-      await section.getByText('小镇随机事件设置已保存。').waitFor();
+      await t.waitFor(async () => assert.equal(await limitSelect.inputValue(), '5'));
+      await t.waitFor(async () => assert.equal(await limitSelect.isEnabled(), true));
 
       // 无模型配置时调用 polish 应安全降级为 no-model
       const afterEnable = await page.evaluate(async (characterId) => {
