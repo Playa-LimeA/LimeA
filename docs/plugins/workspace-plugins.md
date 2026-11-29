@@ -1,5 +1,11 @@
 # 工作区插件
 
+## 陪伴小镇随机事件（接口版本 16）
+
+接口版本 16 在版本 15 基础上新增权限 `character:town-events`（旧版本声明该权限时清单校验拒绝）。仅当插件标识为 `chat.town`、版本为 16 及以上，且同时声明 `character:town-state`、`character:town-residents` 与 `character:town-events` 时，宿主才向后台上下文注入受限的 `AbilityPluginContext.townEvents`（包含 `polish(input)` 与 `getSettings()`），并在插件详情页「入住角色」下方提供总开关（默认关闭）、每日润色上限（默认 3 次，可选 0 / 1 / 3 / 5）与「清空小镇日志」（转发 `clear-town-events`）入口。
+
+宿主主库（迁移 `0114_town_events`）仅保存开关、每日润色上限与润色意图台账；事件日志与住客关系保留在插件托管数据库中。润色前在单事务内完成 `eventKey` 幂等检查、开关与当日配额（`claimed`、`polished`、`unknown` 合计）校验并写入意图，启动恢复将遗留 `claimed` 结算为 `unknown` 且不重放。润色提示词只读取 `character_library` 与 `character_revisions` 的公开卡面字段，不读取私聊、记忆或团队消息。普通 `chat` 模式下，当总开关开启且本轮住客代次有效时，宿主会校验并截断 `read-town-state` 中的可选 `recentEvents`（最多 2 条，每条不超过 120 字符）附在【当前小镇状态】末尾；Team 模式不注入。面板可见且声明 `character:town-resident-avatars` 时，宿主对 `read-town-events` 返回按已入住名单补充参与住客头像。详见[陪伴小镇随机事件](./town-events.md)。
+
 ## 团队右栏办公室（接口版本 15）
 
 启用办公室插件后，在团队聊天标题旁点击办公楼图标打开右栏。办公室插件 0.4.1 起，点击左上角楼层标题展开楼栋图，可点击图中的楼层切换。通用办公层每层容纳 12 位普通成员，超出后增加楼层。已指定的助理显示在顶层的助理办公室。从 0.4.2 起，总裁办公室使用当前用户的头像，头顶固定显示「总裁」。

@@ -229,3 +229,12 @@ Notion 写入限于宿主登记的工具；宿主从操作及参数确定唯一�
 ## 团队办公室（接口版本 15）
 
 声明 `placement: "teamOffice"` 和 `modes: ["group"]` 的面板使用 `@limea/plugin-api/browser` 导出的 `TeamOfficePanelModule`。宿主提供团队快照订阅和成员私聊导航。字段与生命周期见[工作区插件](../../docs/plugins/workspace-plugins.md)。
+
+## 陪伴小镇随机事件（接口版本 16）
+
+接口版本 16 允许 `chat.town` 在同时具备 `character:town-state` 和 `character:town-residents` 的前提下声明 `character:town-events`（旧版本声明会被清单校验拒绝）。宿主向后台上下文注入可选的 `AbilityPluginContext.townEvents`（类型见 `town-events.d.ts`）：
+
+- `getSettings()`：读取宿主托管的总开关与每日润色上限（默认关闭，默认上限 3，可选 0 / 1 / 3 / 5）。
+- `polish(input)`：对插件生成的公开事件模板做单次受控润色（输出 1–2 句、不超过 200 字符、`maxOutputTokens <= 256`、15 秒超时），按 `eventKey` 幂等并受宿主每日配额硬上限约束；超额、关闭、无模型、住客无效或失败时返回明确降级状态，不抛出未处理异常。
+
+详见[陪伴小镇随机事件](../../docs/plugins/town-events.md)与[工作区插件](../../docs/plugins/workspace-plugins.md)。
