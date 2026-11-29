@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { extractTownResidentIds, projectTownEventAvatars } from './town-avatar-projection.ts';
+import {
+  extractTownResidentIds,
+  projectTownDirectoryAvatars,
+  projectTownEventAvatars,
+  townDirectoryRosterLookup,
+} from './town-avatar-projection.ts';
 
 test('read-town-events 只为已入住角色补充头像，过滤未入住角色且不暴露磁盘路径', () => {
   const avatars = new Map<string, string>([
@@ -52,4 +57,43 @@ test('read-town-events 只为已入住角色补充头像，过滤未入住角色
   assert.equal(participants[2]?.avatar, undefined);
   // 非 data:/blob: 路径不会暴露
   assert.equal(participants[3]?.avatar, undefined);
+});
+
+test('住客目录仅复核当前页，并且只给仍入住的角色补充安全头像', () => {
+  const result = {
+    revision: 14,
+    rows: [
+      { characterId: 'alice' },
+      { characterId: 'departed', avatar: 'file:///private/old.png' },
+      { characterId: 'unsafe' },
+    ],
+  };
+  assert.deepEqual(townDirectoryRosterLookup(result), {
+    revision: 14,
+    characterIds: ['alice', 'departed', 'unsafe'],
+  });
+  assert.equal(
+    townDirectoryRosterLookup({ ...result, rows: Array(25).fill(result.rows[0]) }),
+    undefined,
+  );
+  assert.equal(townDirectoryRosterLookup({ ...result, revision: '14' }), undefined);
+  assert.deepEqual(
+    projectTownDirectoryAvatars(
+      result,
+      new Map([
+        ['alice', 'data:image/webp;base64,QUxJQ0U='],
+        ['departed', 'data:image/png;base64,T0xE'],
+        ['unsafe', 'file:///private/unsafe.png'],
+      ]),
+      new Set(['alice', 'unsafe']),
+    ),
+    {
+      revision: 14,
+      rows: [
+        { characterId: 'alice', avatar: 'data:image/webp;base64,QUxJQ0U=' },
+        { characterId: 'departed' },
+        { characterId: 'unsafe' },
+      ],
+    },
+  );
 });

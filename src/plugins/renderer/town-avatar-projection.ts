@@ -1,5 +1,7 @@
 import type { JsonValue } from '../../shared/contracts/json';
 
+const TOWN_DIRECTORY_PAGE_SIZE = 24;
+
 function isJsonObject(value: JsonValue | undefined): value is Record<string, JsonValue> {
   return value != null && typeof value === 'object' && !Array.isArray(value);
 }
@@ -18,6 +20,47 @@ export function extractTownResidentIds(value: JsonValue): ReadonlySet<string> {
     }
   }
   return ids;
+}
+
+export function townDirectoryRosterLookup(result: JsonValue) {
+  if (!isJsonObject(result) || !Array.isArray(result.rows)) return undefined;
+  const { revision, rows } = result;
+  if (
+    typeof revision !== 'number' ||
+    !Number.isSafeInteger(revision) ||
+    revision < 0 ||
+    rows.length > TOWN_DIRECTORY_PAGE_SIZE
+  )
+    return undefined;
+
+  const characterIds = new Set<string>();
+  for (const row of rows) {
+    if (
+      isJsonObject(row) &&
+      typeof row.characterId === 'string' &&
+      row.characterId.length > 0 &&
+      row.characterId.length <= 128
+    )
+      characterIds.add(row.characterId);
+  }
+  return characterIds.size ? { revision, characterIds: [...characterIds] } : undefined;
+}
+
+export function projectTownDirectoryAvatars(
+  result: JsonValue,
+  avatars: ReadonlyMap<string, string>,
+  residentIds: ReadonlySet<string>,
+): JsonValue {
+  if (!isJsonObject(result) || !Array.isArray(result.rows)) return result;
+  return {
+    ...result,
+    rows: result.rows.map((row) => {
+      if (!isJsonObject(row) || typeof row.characterId !== 'string') return row;
+      const { avatar: _ignoredAvatar, ...rest } = row;
+      const avatar = residentIds.has(row.characterId) ? avatars.get(row.characterId) : undefined;
+      return isSafeAvatarUrl(avatar) ? { ...rest, avatar } : rest;
+    }),
+  };
 }
 
 export function projectTownResidentAvatars(

@@ -11,8 +11,10 @@ import type { ConversationMode } from '../../shared/conversation-modes';
 import { PluginPanelSurface, type PanelContextFactory } from './panel-surface';
 import {
   extractTownResidentIds,
+  projectTownDirectoryAvatars,
   projectTownEventAvatars,
   projectTownResidentAvatars,
+  townDirectoryRosterLookup,
 } from './town-avatar-projection';
 
 function isJsonObject(value: JsonValue | undefined): value is Record<string, JsonValue> {
@@ -228,6 +230,13 @@ export function PluginWorkspacePanel({
             readsTownResidentAvatars &&
             method === 'read-town-events' &&
             townAvatarSource() !== undefined;
+          const readsDirectoryAvatars =
+            readsTownResidentAvatars &&
+            method === 'read-town-resident-directory' &&
+            characterId !== undefined &&
+            isJsonObject(payload) &&
+            payload.characterId === characterId &&
+            townAvatarSource() !== undefined;
           const value = await services.pluginCommand({
             pluginId,
             method,
@@ -238,20 +247,34 @@ export function PluginWorkspacePanel({
             const avatars = townAvatarSource();
             if (avatars) return projectTownResidentAvatars(value.result, avatars, characterId);
           }
-          if (readsEventAvatars && requestVisibility === visibilityRevision) {
+          if (
+            (readsEventAvatars || readsDirectoryAvatars) &&
+            requestVisibility === visibilityRevision
+          ) {
             const avatars = townAvatarSource();
             if (avatars) {
+              const lookup = readsDirectoryAvatars
+                ? townDirectoryRosterLookup(value.result)
+                : undefined;
+              if (readsDirectoryAvatars && !lookup) return value.result;
               const roster = await services
-                .pluginCommand({ pluginId, method: 'list-town-residents' })
+                .pluginCommand({
+                  pluginId,
+                  method: 'list-town-residents',
+                  ...(lookup ? { payload: lookup } : {}),
+                })
                 .catch(() => null);
               signal.throwIfAborted();
               const refreshedAvatars =
                 requestVisibility === visibilityRevision ? townAvatarSource() : undefined;
               if (roster && refreshedAvatars) {
+                const residentIds = extractTownResidentIds(roster.result);
+                if (readsDirectoryAvatars)
+                  return projectTownDirectoryAvatars(value.result, refreshedAvatars, residentIds);
                 return projectTownEventAvatars(
                   value.result,
                   refreshedAvatars,
-                  extractTownResidentIds(roster.result),
+                  residentIds,
                   characterId ?? null,
                   hostRef.current.characterAvatar ?? null,
                 );
