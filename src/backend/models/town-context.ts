@@ -2,6 +2,29 @@ import type { ModelMessage } from 'ai';
 import { z } from 'zod';
 import { abortable } from '../../shared/abortable.ts';
 import type { ToolPromptLanguage } from '../../shared/contracts/tools/tool-prompt-language.ts';
+import {
+  MAX_TOWN_EVENT_RECENT_COUNT,
+  MAX_TOWN_EVENT_RECENT_LENGTH,
+} from '../../shared/contracts/town-events.ts';
+
+const recentEventsSchema = z.array(z.string());
+
+function parseRecentEvents(raw: unknown): string[] | undefined {
+  const parsed = recentEventsSchema.safeParse(raw);
+  if (!parsed.success) return undefined;
+  const items = parsed.data
+    .map((entry) => entry.replace(/\s+/g, ' ').trim())
+    .filter((entry) => entry.length > 0)
+    .slice(0, MAX_TOWN_EVENT_RECENT_COUNT)
+    .map((entry) => {
+      const chars = [...entry];
+      return chars.length <= MAX_TOWN_EVENT_RECENT_LENGTH
+        ? entry
+        : chars.slice(0, MAX_TOWN_EVENT_RECENT_LENGTH).join('').trim();
+    })
+    .filter((entry) => entry.length > 0);
+  return items.length > 0 ? items : undefined;
+}
 
 const scenes = {
   home: ['家', 'Home'],
@@ -39,6 +62,10 @@ const snapshot = z.strictObject({
   updatedAt: z.int().nonnegative(),
   residentGeneration: z.int().positive().optional(),
   paused: z.boolean().optional(),
+  recentEvents: z
+    .array(z.string().min(1).max(MAX_TOWN_EVENT_RECENT_LENGTH))
+    .max(MAX_TOWN_EVENT_RECENT_COUNT)
+    .optional(),
 });
 
 export type TownPromptState = z.infer<typeof snapshot>;
@@ -63,9 +90,19 @@ const activityStops = {
 
 export async function readTownPromptState(
   read: () => Promise<unknown>,
+  options?: { includeRecentEvents?: boolean },
 ): Promise<TownPromptState | null> {
   try {
-    const parsed = snapshot.safeParse(await abortable(read(), AbortSignal.timeout(300)));
+    const raw = await abortable(read(), AbortSignal.timeout(300));
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+    const { recentEvents: rawRecentEvents, ...restRaw } = raw as Record<string, unknown>;
+    const recentEvents = options?.includeRecentEvents
+      ? parseRecentEvents(rawRecentEvents)
+      : undefined;
+    const parsed = snapshot.safeParse({
+      ...restRaw,
+      ...(recentEvents ? { recentEvents } : {}),
+    });
     if (!parsed.success) return null;
     const state = parsed.data;
     if (state.activity === 'crossing' && state.scene !== 'street_corner') return null;
@@ -137,6 +174,12 @@ export function townStateMessage(
     browsing_bread: zh ? '在面包店看今天的面包' : 'Looking at the bread on display',
     browsing_furniture: zh ? '在家具店看沙发样品' : 'Looking at sofas in the furniture shop',
   };
+  const recentLines = state.recentEvents?.length
+    ? [
+        zh ? '近期小镇见闻：' : 'Recent town events:',
+        ...state.recentEvents.map((item) => `- ${item}`),
+      ]
+    : [];
   const lines = zh
     ? [
         '【当前小镇状态】',
@@ -144,6 +187,7 @@ export function townStateMessage(
         `动作：${actions[state.activity]}`,
         `阶段：${state.paused ? '已暂停' : walking ? '在路上' : '已到达'}`,
         ...(walking && destination && destination !== place ? [`目的地：${destination}`] : []),
+        ...recentLines,
       ]
     : [
         '[Current Town State]',
@@ -151,6 +195,7 @@ export function townStateMessage(
         `Activity: ${actions[state.activity]}`,
         `Phase: ${state.paused ? 'Paused' : walking ? 'On the way' : 'Arrived'}`,
         ...(walking && destination && destination !== place ? [`Destination: ${destination}`] : []),
+        ...recentLines,
       ];
   return { role: 'user', content: lines.join('\n') };
 }

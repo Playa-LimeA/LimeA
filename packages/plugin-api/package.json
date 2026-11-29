@@ -25,6 +25,8 @@
     "tools.d.ts",
     "private-model.d.ts",
     "canvas.d.ts",
-    "connections.d.ts"
+    "connections.d.ts",
+    "memory.d.ts",
+    "town-events.d.ts"
   ]
 }

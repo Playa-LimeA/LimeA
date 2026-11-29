@@ -124,6 +124,9 @@ export function createDesktopApi(): DesktopApi {
     setPluginViewMode: (input) => ipcRenderer.invoke(DESKTOP_IPC.setPluginViewMode, input),
     removePlugin: (input) => ipcRenderer.invoke(DESKTOP_IPC.removePlugin, input),
     pluginCommand: (input) => ipcRenderer.invoke(DESKTOP_IPC.pluginCommand, input),
+    getTownEventSettings: () => ipcRenderer.invoke(DESKTOP_IPC.getTownEventSettings),
+    updateTownEventSettings: (input) =>
+      ipcRenderer.invoke(DESKTOP_IPC.updateTownEventSettings, input),
     getCommandSettings: (refresh) => ipcRenderer.invoke(DESKTOP_IPC.getCommandSettings, refresh),
     saveCommandSettings: (selected) =>
       ipcRenderer.invoke(DESKTOP_IPC.saveCommandSettings, selected),

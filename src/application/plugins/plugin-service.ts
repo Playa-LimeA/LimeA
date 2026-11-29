@@ -8,6 +8,7 @@ import {
   PLUGIN_STARTUP_BUDGET_MS,
   type PluginHost,
 } from '../../plugins/backend/plugin-host.ts';
+import { supportsTownEvents } from '../../plugins/backend/tool-registry.ts';
 import { FileReadError } from '../../harness/ports/file-reader.ts';
 import {
   pluginId as pluginIdSchema,
@@ -110,6 +111,7 @@ export function createPluginService(options: {
           ? { backgroundUrl: `limea-plugin://${p.digest}/${background}` }
           : {}),
         permissions: pluginPermissions(p.manifest),
+        ...(supportsTownEvents(p.manifest) ? { supportsTownEvents: true } : {}),
         ...(page
           ? {
               page: {

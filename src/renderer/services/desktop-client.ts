@@ -87,6 +87,8 @@ export function createDesktopClient(i18n: i18n): DesktopApi {
     setPluginViewMode: (input) => bridge.setPluginViewMode(input),
     removePlugin: (id) => bridge.removePlugin(id),
     pluginCommand: (input) => bridge.pluginCommand(input),
+    getTownEventSettings: () => bridge.getTownEventSettings(),
+    updateTownEventSettings: (input) => bridge.updateTownEventSettings(input),
     getCommandSettings: (refresh) => bridge.getCommandSettings(refresh),
     saveCommandSettings: (value) => bridge.saveCommandSettings(value),
     saveDefaultPermission: (mode) => bridge.saveDefaultPermission(mode),

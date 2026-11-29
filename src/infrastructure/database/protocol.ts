@@ -4,6 +4,7 @@ import type { TeamMessagingStore } from '../../application/ports/team-messaging-
 import type { TeamSkillStore } from '../../application/ports/team-skill-store.ts';
 import type { TeamReadStore } from '../../application/ports/team-read-store.ts';
 import type { MomentsStore } from '../../application/ports/moments-store.ts';
+import type { TownEventsStore } from '../../application/ports/town-events-store.ts';
 import type { ImageGenerationStore } from '../../application/ports/image-generation-store.ts';
 import type { McpStore } from '../../application/ports/mcp-store.ts';
 import type { MemoryStore } from '../../application/ports/memory-store.ts';
@@ -52,6 +53,7 @@ export type StoreMethod = keyof (ConversationStore &
   TeamSkillStore &
   TeamReadStore &
   MomentsStore &
+  TownEventsStore &
   MemoryStore &
   McpStore);
 export const STORE_METHODS: StoreMethod[] = [
@@ -127,6 +129,13 @@ export const STORE_METHODS: StoreMethod[] = [
   'validateMomentAction',
   'settleMomentAction',
   'recoverMomentActions',
+  'getTownEventSettings',
+  'updateTownEventSettings',
+  'claimTownEventPolish',
+  'startTownEventPolishJob',
+  'settleTownEventPolishJob',
+  'skipClaimedTownEventPolishJobs',
+  'recoverTownEventPolishJobs',
   'trimMemoryJob',
   'deferMemoryJob',
   'failMemoryJob',
@@ -509,6 +518,7 @@ export interface DatabaseMethods
     TeamReadStore,
     TeamWorkStore,
     MomentsStore,
+    TownEventsStore,
     MemoryStore,
     McpStore {
   backup(path: string): Promise<void>;

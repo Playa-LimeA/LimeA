@@ -20,9 +20,11 @@ import { createTeamSkillRepositories } from './team-skills.ts';
 import { createTeamReadRepositories } from './team-read.ts';
 import type { TeamReadStore } from '../../application/ports/team-read-store.ts';
 import { createMomentsRepositories } from './moments.ts';
+import { createTownEventsRepositories } from './town-events.ts';
 import type { TeamMessagingStore } from '../../application/ports/team-messaging-store.ts';
 import type { TeamSkillStore } from '../../application/ports/team-skill-store.ts';
 import type { MomentsStore } from '../../application/ports/moments-store.ts';
+import type { TownEventsStore } from '../../application/ports/town-events-store.ts';
 import { pluginPromptDisplayText } from '../../shared/plugin-prompt.ts';
 import { createMessageInputContexts } from './message-input-contexts.ts';
 import { messageInputContextSchema } from '../../shared/contracts/message-input-context.ts';
@@ -323,6 +325,7 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
       TeamSkillStore &
       TeamReadStore &
       MomentsStore &
+      TownEventsStore &
       MemoryStore &
       McpStore)
   ]: (
@@ -349,6 +352,7 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
         TeamSkillStore &
         TeamReadStore &
         MomentsStore &
+        TownEventsStore &
         MemoryStore &
         McpStore)[K]
     >
@@ -376,6 +380,7 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
         TeamSkillStore &
         TeamReadStore &
         MomentsStore &
+        TownEventsStore &
         MemoryStore &
         McpStore)[K]
     >
@@ -822,6 +827,7 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
       commands.getDefaultPermission,
     ),
     ...createMomentsRepositories(db, (action) => transaction(db, action)),
+    ...createTownEventsRepositories(db, (action) => transaction(db, action)),
     ...memory,
     ...createMcpRepositories(db, (action) => transaction(db, action)),
     ...createImageAnnotationRepositories(db, (action) => transaction(db, action)),

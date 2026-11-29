@@ -152,6 +152,11 @@ export type BackendOperation =
     }
   | { type: 'get-plugin-resources' }
   | { type: 'plugin-command'; input: import('../contracts/plugin-management').PluginCommandInput }
+  | { type: 'get-town-event-settings' }
+  | {
+      type: 'update-town-event-settings';
+      input: import('../contracts/town-events').UpdateTownEventSettingsInput;
+    }
   | { type: 'get-speech-voices' }
   | { type: 'refresh-speech-voices'; requestId?: string }
   | { type: 'get-speech-settings' }

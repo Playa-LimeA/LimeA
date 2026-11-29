@@ -6,6 +6,7 @@ import { readTownPromptState } from '../models/town-context.ts';
 interface TownInstallation {
   key: string;
   residency: boolean;
+  events?: boolean;
 }
 
 interface TownGrant {
@@ -17,6 +18,7 @@ export function createTownRunAccess(options: {
   installation: () => TownInstallation | undefined;
   role: (context: PluginRunContext) => Promise<string | null>;
   read: (characterId: string) => Promise<unknown>;
+  eventsEnabled?: () => Promise<boolean>;
 }) {
   const grants = new Map<string, TownGrant | null>();
 
@@ -65,15 +67,27 @@ export function createTownRunAccess(options: {
   return {
     actor: async (context: PluginRunContext) => (await current(context))?.grant.actor ?? null,
     async prompt(context: PluginRunContext, characterId: string) {
+      if (context.mode !== 'chat') return undefined;
       const installation = options.installation();
       if (!installation) return undefined;
       if (!installation.residency) {
         // Older versions predate resident enrollment and keep their existing prompt behavior.
-        return { state: await readTownPromptState(() => options.read(characterId)) };
+        return {
+          state: await readTownPromptState(() => options.read(characterId), {
+            includeRecentEvents: false,
+          }),
+        };
       }
       const resident = await current(context);
       if (!resident) return undefined;
-      return { state: await readTownPromptState(async () => resident.state) };
+      const includeRecentEvents = Boolean(
+        installation.events && (await options.eventsEnabled?.().catch(() => false)),
+      );
+      return {
+        state: await readTownPromptState(async () => resident.state, {
+          includeRecentEvents,
+        }),
+      };
     },
     finished(runId: string) {
       grants.delete(runId);

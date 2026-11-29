@@ -48,6 +48,7 @@ import {
 } from '../../shared/contracts/image-generation';
 import { saveSearchSourceSchema, searchProviderId } from '../../shared/contracts/web-search';
 import { pluginCommandInputSchema, pluginViewMode } from '../../shared/contracts/plugin-management';
+import { updateTownEventSettingsSchema } from '../../shared/contracts/town-events';
 import { removeSkillInputSchema, setSkillEnabledInputSchema } from '../../shared/contracts/skills';
 import { usageStatsRangeSchema, type UsageStatsRequest } from '../../shared/contracts/usage-stats';
 import { fileChangeDiffRequestSchema } from '../../shared/contracts/file-change-diff';
@@ -416,6 +417,15 @@ export function registerDesktopIpc(
     assertMainFrame(event);
     const input = pluginCommandInputSchema.parse(raw);
     return backend.request({ type: 'plugin-command', input });
+  });
+  ipcMain.handle(DESKTOP_IPC.getTownEventSettings, (event) => {
+    assertMainFrame(event);
+    return backend.request({ type: 'get-town-event-settings' });
+  });
+  ipcMain.handle(DESKTOP_IPC.updateTownEventSettings, (event, raw: unknown) => {
+    assertMainFrame(event);
+    const input = updateTownEventSettingsSchema.parse(raw);
+    return backend.request({ type: 'update-town-event-settings', input });
   });
   ipcMain.handle(DESKTOP_IPC.getCommandSettings, (event, refresh?: boolean) => {
     assertMainFrame(event);
@@ -1480,6 +1490,8 @@ export function registerDesktopIpc(
       DESKTOP_IPC.setPluginViewMode,
       DESKTOP_IPC.removePlugin,
       DESKTOP_IPC.pluginCommand,
+      DESKTOP_IPC.getTownEventSettings,
+      DESKTOP_IPC.updateTownEventSettings,
       DESKTOP_IPC.getCommandSettings,
       DESKTOP_IPC.saveCommandSettings,
       DESKTOP_IPC.saveDefaultPermission,
