@@ -92,8 +92,8 @@
 
 | 测试文件                                                                                     | 运行入口                     | 覆盖内容                                                                                                                       |
 | -------------------------------------------------------------------------------------------- | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| [town-run-access.test.ts](../../src/backend/bootstrap/town-run-access.test.ts)               | `node --test` 直接运行       | `residentGeneration` 首次绑定、退住与重入使旧运行失效、新运行绑定新代次、未入住隐藏提示且不中途提权、旧版状态接口兼容。        |
-| [town-context.test.ts](../../src/backend/models/town-context.test.ts)                        | `node --test` 直接运行       | 过街与到达提示、移动超 15 秒降级为 `idle`、公园/咖啡厅/家中点位与活动一致性、暂停态保留点位与代次、非法或多余字段返回 `null`。 |
+| [town-run-access.test.ts](../../src/backend/bootstrap/town-run-access.test.ts)               | `pnpm test:plugins`          | `residentGeneration` 首次绑定、退住与重入使旧运行失效、新运行绑定新代次、未入住隐藏提示且不中途提权、旧版状态接口兼容。        |
+| [town-context.test.ts](../../src/backend/models/town-context.test.ts)                        | `pnpm test:plugins`          | 过街与到达提示、移动超 15 秒降级为 `idle`、公园/咖啡厅/家中点位与活动一致性、暂停态保留点位与代次、非法或多余字段返回 `null`。 |
 | [plugin-host.test.ts](../../src/plugins/backend/plugin-host.test.ts)                         | `pnpm test:plugins`          | `townCharacters.list` 过滤无效角色与非法入参校验、`onDeleted` 仅通知 `chat.town`、其他插件无法获得接口与通知。                 |
 | [tool-registry.test.ts](../../src/plugins/backend/tool-registry.test.ts)                     | `pnpm test:plugins`          | 无 `townActor` 时隐藏 `chat.town` 工具、注入宿主身份、拒绝伪造入参、无关插件无住客字段、跨运行/退住/代次变更拒执行。           |
 | [town-residents-electron.test.ts](../../tests/town-residents-electron.test.ts)               | `pnpm test:plugins:electron` | 真实 Electron（跨平台桌面应用框架）窗口中详情页排除空白助手、搜索、多选保存、外部修改触发 `conflict` 后刷新名单与新角色。      |
@@ -103,18 +103,8 @@
 
 以下行为当前没有自动化测试覆盖（仅列出缺口，本次不补充测试）：
 
-1. **脚本接入**：`town-run-access.test.ts` 与 `town-context.test.ts` 尚未加入 `package.json` 的 `pnpm test:plugins` 或其他命名脚本。
-2. **300ms 超时路径**：尚未测试 `read-town-state` 超时导致首次锁定为 `null`，以及工具执行期复核超时拒绝执行。
-3. **同场住客头像投影**：`workspace-panel.tsx` 中 `read-town-window` 为 `occupants` 注入头像、跳过当前聊天角色、以及切换可见性或角色时丢弃过期返回，尚无自动化测试。
-4. **删卡端到端联动**：从角色库删卡触发 `notifyTownCharacterDeleted` 到插件停止日程及详情页名单更新，尚无桌面测试。
-5. **运行中停用插件与完整模型链路**：运行中停用或更新 `chat.town`、以及 `compose-services.ts` 与 `model-driver.ts` 联合校验（内部会话排除、角色绑定不一致、运行时消息追加）尚无集成或桌面测试。
-6. **详情页读写失败恢复**：`TownResidentsSection` 处于 `loadFailed`、`saveFailed` 状态以及点击「重新读取」恢复的交互尚未在桌面测试中覆盖。
-
-## 待确认
-
-以下行为在当前代码中存在边界或意图不明确之处，需进一步确认：
-
-1. **两个单元测试未接入 `package.json` 脚本**：`src/backend/bootstrap/town-run-access.test.ts` 和 `src/backend/models/town-context.test.ts` 未登记在 `pnpm test:plugins`（或其他脚本）中，这是有意独立运行还是遗漏登记？
-2. **`town-context.ts` 中 `residentGeneration` 的保留用途**：`town-run-access.ts` 在调用 `readTownPromptState` 前已经剥离了 `residentGeneration`，且 `townStateMessage` 不输出该字段，但 `town-context.ts` 的 `snapshot` 仍声明了可选的 `residentGeneration`。它仅用于兼容旧路径和单元测试，还是计划后续在状态提示中使用？
-3. **首次探测 300ms 超时后整轮锁定为 `null`**：当新版插件在运行首次探测时偶发超时，`town-run-access.ts` 会把该 `runId` 永久记为 `null`，后续步骤不再重试。这是为了保证本轮授权严格单调（不在运行中途新增工具），还是希望允许瞬时超时后在同轮重试？
-4. **详情页与后台权限判断不完全一致**：`plugin-detail-page.tsx` 显示「入住角色」区块只检查 `chat.town` 与 `character:town-residents`，而后台 `supportsTownResidents` 要求同时声明 `character:town-state` 和 `character:town-residents`。两者是否需要保持完全一致的权限条件？
+1. **300ms 超时路径**：尚未测试 `read-town-state` 超时导致首次锁定为 `null`，以及工具执行期复核超时拒绝执行。
+2. **同场住客头像投影**：`workspace-panel.tsx` 中 `read-town-window` 为 `occupants` 注入头像、跳过当前聊天角色、以及切换可见性或角色时丢弃过期返回，尚无自动化测试。
+3. **删卡端到端联动**：从角色库删卡触发 `notifyTownCharacterDeleted` 到插件停止日程及详情页名单更新，尚无桌面测试。
+4. **运行中停用插件与完整模型链路**：运行中停用或更新 `chat.town`、以及 `compose-services.ts` 与 `model-driver.ts` 联合校验（内部会话排除、角色绑定不一致、运行时消息追加）尚无集成或桌面测试。
+5. **详情页读写失败恢复**：`TownResidentsSection` 处于 `loadFailed`、`saveFailed` 状态以及点击「重新读取」恢复的交互尚未在桌面测试中覆盖。
