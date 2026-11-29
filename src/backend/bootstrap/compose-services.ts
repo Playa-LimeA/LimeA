@@ -57,11 +57,14 @@ import {
 } from '../../shared/contracts/connections.ts';
 import { createAbilityPluginHost } from '../../plugins/backend/plugin-host.ts';
 import {
+  supportsTownEvents,
   supportsTownResidents,
   TOWN_PLUGIN_ID,
   type TownToolActor,
 } from '../../plugins/backend/tool-registry.ts';
 import { createPluginService } from '../../application/plugins/plugin-service.ts';
+import { createTownEventService } from '../../application/town/town-event-service.ts';
+import { abortable } from '../../shared/abortable.ts';
 import { BLANK_CHARACTER_ID } from '../../shared/contracts/character-library.ts';
 import { pluginPermissions } from '../../shared/contracts/plugin-manifest.ts';
 import { createTownRunAccess } from './town-run-access.ts';
@@ -272,8 +275,9 @@ export function composeServices(options: {
   const characterLibrary = createCharacterLibraryService({
     store: database.store,
     legacy: () => characters.settings(),
-    onDeleted: () => {
+    onDeleted: (characterId) => {
       pluginHost.notifyTownCharacterDeleted();
+      void townEvents.onCharacterDeleted(characterId).catch(() => {});
       void reconcileTeamWork().catch(reportTeamWorkError);
     },
     onChanged: (characterId) =>
@@ -473,6 +477,10 @@ export function composeServices(options: {
       );
     },
     resolveTownActor: (context): Promise<TownToolActor | null> => townAccess.actor(context),
+    townEvents: {
+      polish: (pluginDigest, input, signal) => townEvents.polish(pluginDigest, input, signal),
+      getSettings: () => townEvents.getPluginSettings(),
+    },
     dataRoot: options.dataDirectory,
     ...(options.pluginDialog ? { dialog: options.pluginDialog } : {}),
   });
@@ -488,10 +496,58 @@ export function composeServices(options: {
     return {
       key: `${town.installationId ?? ''}:${town.digest}`,
       residency: supportsTownResidents(town.manifest),
+      events: supportsTownEvents(town.manifest),
     };
   }
+  const townEvents = createTownEventService({
+    store: database.store,
+    async getModel() {
+      const current = await options.resolveModelConnection?.();
+      if (!current) return null;
+      return createModelDriver({ ...current.connection, nativeWebSearch: false }, undefined, {
+        fetch: options.modelFetch,
+      });
+    },
+    async getReplyLanguage() {
+      const current = await options.resolveModelConnection?.();
+      return current?.userProfile.replyLanguage ?? 'auto';
+    },
+    async verifyResident(characterId, residentGeneration) {
+      const installation = townInstallation();
+      if (!installation?.events) return false;
+      const response = await abortable(
+        plugins.command({
+          pluginId: TOWN_PLUGIN_ID,
+          method: 'read-town-state',
+          payload: { characterId },
+        }),
+        AbortSignal.timeout(300),
+      ).catch(() => null);
+      if (
+        !response?.result ||
+        typeof response.result !== 'object' ||
+        Array.isArray(response.result)
+      ) {
+        return false;
+      }
+      const actual = (response.result as Record<string, unknown>).residentGeneration;
+      return (
+        typeof actual === 'number' &&
+        Number.isSafeInteger(actual) &&
+        actual >= 1 &&
+        actual === residentGeneration &&
+        townInstallation()?.key === installation.key
+      );
+    },
+  });
+  pluginHost.onDisable((pluginId) => {
+    if (pluginId === TOWN_PLUGIN_ID) {
+      void townEvents.onPluginDisabled().catch(() => {});
+    }
+  });
   const townAccess = createTownRunAccess({
     installation: townInstallation,
+    eventsEnabled: async () => (await townEvents.getSettings()).enabled,
     async role({ runId, sessionId }) {
       const run = await database.store.getRun(runId);
       if (
@@ -664,6 +720,7 @@ export function composeServices(options: {
     .then(() => database.store.recoverImageUploads())
     .then(() => cleanup.start())
     .then(() => commands.initialize())
+    .then(() => townEvents.recover())
     .then(() => plugins.initialize())
     .then(() => connections.initialize())
     .then(() => search.initialize())
@@ -1448,6 +1505,11 @@ export function composeServices(options: {
     teamGroup,
     memory: memory.api,
     moments: moments.api,
+    townEvents: {
+      getSettings: () => townEvents.getSettings(),
+      updateSettings: (input: Parameters<typeof townEvents.updateSettings>[0]) =>
+        townEvents.updateSettings(input),
+    },
     teamMessaging: {
       modelAvailable: () => resumeTeamNotices('model-available'),
       async teamRoster(input: Parameters<typeof database.store.teamRoster>[0]) {

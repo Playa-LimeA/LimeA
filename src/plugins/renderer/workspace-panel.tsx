@@ -9,30 +9,14 @@ import type { PluginManagementApi } from '../../shared/contracts/plugin-manageme
 import type { PluginPanelView } from '../../shared/contracts/plugin-panels';
 import type { ConversationMode } from '../../shared/conversation-modes';
 import { PluginPanelSurface, type PanelContextFactory } from './panel-surface';
+import {
+  extractTownResidentIds,
+  projectTownEventAvatars,
+  projectTownResidentAvatars,
+} from './town-avatar-projection';
 
 function isJsonObject(value: JsonValue | undefined): value is Record<string, JsonValue> {
   return value != null && typeof value === 'object' && !Array.isArray(value);
-}
-
-function projectTownResidentAvatars(
-  result: JsonValue,
-  avatars: ReadonlyMap<string, string>,
-  selectedCharacterId: string | null,
-): JsonValue {
-  if (!isJsonObject(result) || !Array.isArray(result.occupants)) return result;
-  return {
-    ...result,
-    occupants: result.occupants.map((occupant) => {
-      if (
-        !isJsonObject(occupant) ||
-        typeof occupant.characterId !== 'string' ||
-        occupant.characterId === selectedCharacterId
-      )
-        return occupant;
-      const avatar = avatars.get(occupant.characterId);
-      return avatar ? { ...occupant, avatar } : occupant;
-    }),
-  };
 }
 
 export function PluginWorkspacePanel({
@@ -240,6 +224,10 @@ export function PluginWorkspacePanel({
             isJsonObject(payload) &&
             payload.characterId === characterId &&
             townAvatarSource() !== undefined;
+          const readsEventAvatars =
+            readsTownResidentAvatars &&
+            method === 'read-town-events' &&
+            townAvatarSource() !== undefined;
           const value = await services.pluginCommand({
             pluginId,
             method,
@@ -249,6 +237,26 @@ export function PluginWorkspacePanel({
           if (readsOccupantAvatars && requestVisibility === visibilityRevision) {
             const avatars = townAvatarSource();
             if (avatars) return projectTownResidentAvatars(value.result, avatars, characterId);
+          }
+          if (readsEventAvatars && requestVisibility === visibilityRevision) {
+            const avatars = townAvatarSource();
+            if (avatars) {
+              const roster = await services
+                .pluginCommand({ pluginId, method: 'list-town-residents' })
+                .catch(() => null);
+              signal.throwIfAborted();
+              const refreshedAvatars =
+                requestVisibility === visibilityRevision ? townAvatarSource() : undefined;
+              if (roster && refreshedAvatars) {
+                return projectTownEventAvatars(
+                  value.result,
+                  refreshedAvatars,
+                  extractTownResidentIds(roster.result),
+                  characterId ?? null,
+                  hostRef.current.characterAvatar ?? null,
+                );
+              }
+            }
           }
           return value.result;
         },

@@ -331,6 +331,10 @@ export function startBackend(modelFetch: typeof fetch): void {
         return services.plugins.resources({ includeInactiveIcons: true });
       case 'plugin-command':
         return services.plugins.command(operation.input);
+      case 'get-town-event-settings':
+        return services.townEvents.getSettings();
+      case 'update-town-event-settings':
+        return services.townEvents.updateSettings(operation.input);
       case 'get-speech-voices':
         return services.speech.getVoices();
       case 'refresh-speech-voices':
