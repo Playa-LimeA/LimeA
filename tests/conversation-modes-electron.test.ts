@@ -16,6 +16,7 @@ import type { TeamReminderBridge } from '../src/shared/contracts/team-desktop-re
 import { teamSkillListResultSchema } from '../src/shared/contracts/team-skills.ts';
 import { protocolStream } from './fixtures/model-protocol-stream.ts';
 import { readProtocolStream } from './fixtures/read-protocol-stream.ts';
+import { selectCarouselCharacter } from './fixtures/select-carousel-character.ts';
 
 declare const window: Window & { limea: DesktopApi; limeaReminders?: TeamReminderBridge };
 
@@ -4479,17 +4480,7 @@ test('模式侧栏、草稿、后台流式回复、共享面板与重启回放',
     assert.equal(requests.length, 4);
     await page.evaluate(() => window.limea.characterLibrary({ type: 'create', name: '学习搭档' }));
     await switchTo('Learn');
-    const partner = visible().locator('.character-tile').filter({ hasText: '学习搭档' });
-    await partner.waitFor({ state: 'attached' });
-    // Team 预览添加的两张角色卡可能把学习搭档排到轮播首屏之外。
-    if (!(await partner.isVisible())) {
-      await visible().getByRole('button', { name: '下一个角色', exact: true }).click();
-    }
-    await partner.click();
-    await visible()
-      .locator('.character-tile[aria-pressed=true]')
-      .filter({ hasText: '学习搭档' })
-      .waitFor();
+    await selectCarouselCharacter(visible(), '学习搭档');
     await textarea().fill('抽查数据库知识');
     await textarea().press('Enter');
     for (let attempt = 0; pending.length < 5 && attempt < 150; attempt++)
@@ -4545,7 +4536,6 @@ test('模式侧栏、草稿、后台流式回复、共享面板与重启回放',
     await quiz.locator('textarea').fill('只能用来编辑图片');
     await quiz.getByRole('button', { name: '继续', exact: true }).click();
     await quiz.getByRole('button', { name: '暂不回答', exact: true }).click();
-    await quiz.getByRole('button', { name: '提交', exact: true }).click();
     for (let attempt = 0; pending.length < 6 && attempt < 150; attempt++)
       await page.waitForTimeout(100);
     assert.equal(pending.length, 6);
