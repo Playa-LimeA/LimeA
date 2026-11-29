@@ -72,7 +72,13 @@ function branchData(db: DatabaseSync, tip: Branch) {
               'SELECT id,enabled,pace,revision,status,next_at FROM moments_settings ORDER BY id',
             )
             .all()
-        : rows(db, table),
+        : table === 'moments_comments'
+          ? db
+              .prepare(
+                'SELECT id,post_id,author_id,author_name,text,reply_to,created_at,request_hash FROM moments_comments ORDER BY id',
+              )
+              .all()
+          : rows(db, table),
     ]),
   );
 }
@@ -180,6 +186,89 @@ test('补齐 0089 时账本写入失败，附件表和新列一起回滚，原�
       .prepare("SELECT name FROM pragma_table_info('session_inputs') WHERE name='attachment_ids'")
       .get(),
     undefined,
+  );
+});
+
+test('0115 preserves existing posts, comments and reaction IDs while rebuilding the queue', async (t) => {
+  const db = new DatabaseSync(':memory:');
+  t.after(() => db.close());
+  const preInteraction = migrations.filter((m) => m.id < '0115');
+  await migrateDatabase(
+    db,
+    preInteraction,
+    () => {},
+    async () => {},
+  );
+  db.exec(`
+    INSERT INTO character_library(character_id,latest_revision) VALUES('friend',1);
+    INSERT INTO moments_members VALUES('friend',1);
+    INSERT INTO moments_posts VALUES('p:old','$user','Me','old post',10,'[]',NULL);
+    INSERT INTO moments_comments VALUES('c%old','p:old','$user','Me','old comment',NULL,20,NULL);
+    INSERT INTO moments_reactions VALUES(17,'friend','like','p:old',NULL),(24,'friend','comment','p:old','c%old');
+  `);
+  const before = branchData(db, moments);
+  await migrateDatabase(
+    db,
+    migrations,
+    () => {},
+    async () => {},
+  );
+  assert.deepEqual(branchData(db, moments), before);
+  assert.equal(
+    db.prepare('SELECT character_interaction_enabled FROM moments_settings').get()
+      ?.character_interaction_enabled,
+    null,
+  );
+  const migrated = db
+    .prepare(
+      'SELECT id,character_id,action,post_id,reply_to,state,due_at,expires_at,dedup_key FROM moments_reactions ORDER BY id',
+    )
+    .all();
+  assert.deepEqual(
+    migrated.map((row) => ({ ...row })),
+    [
+      {
+        id: 17,
+        character_id: 'friend',
+        action: 'like',
+        post_id: 'p:old',
+        reply_to: null,
+        state: 'pending',
+        due_at: 10,
+        expires_at: 1800010,
+        dedup_key: 'user-post:p%3Aold:friend:like',
+      },
+      {
+        id: 24,
+        character_id: 'friend',
+        action: 'comment',
+        post_id: 'p:old',
+        reply_to: 'c%old',
+        state: 'pending',
+        due_at: 20,
+        expires_at: 1800020,
+        dedup_key: 'user-comment-reply:p%3Aold:c%25old:friend',
+      },
+    ],
+  );
+  assert.deepEqual(
+    db
+      .prepare("PRAGMA foreign_key_list('moments_reactions')")
+      .all()
+      .map((row) => row.table)
+      .sort(),
+    ['moments_comments', 'moments_jobs', 'moments_members', 'moments_posts'],
+  );
+  assert.equal(db.prepare('PRAGMA foreign_key_check').get(), undefined);
+  const indexes = db.prepare("PRAGMA index_list('moments_reactions')").all();
+  assert.ok(indexes.some((row) => row.name === 'moments_reactions_due'));
+  assert.ok(indexes.some((row) => row.name === 'moments_reactions_job' && row.unique === 1));
+  assert.throws(
+    () =>
+      db.exec(
+        'INSERT INTO moments_reactions SELECT 25,character_id,action,post_id,reply_to,trigger_kind,dedup_key,due_at,expires_at,state,job_id,error_code,attempt FROM moments_reactions WHERE id=24',
+      ),
+    /UNIQUE/,
   );
 });
 

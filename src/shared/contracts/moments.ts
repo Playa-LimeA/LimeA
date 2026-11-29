@@ -46,11 +46,19 @@ export interface MomentPost {
   mentions: Actor[];
   likes: Actor[];
   replies: MomentReply[];
+  replyNotices?: MomentReplyNotice[];
+}
+export interface MomentReplyNotice {
+  id: number;
+  name: string;
+  state: 'pending' | 'failed' | 'no-model' | 'unknown' | 'daily-cap';
+  retryable: boolean;
 }
 const cursor = z.object({ at: z.number().int().nonnegative(), id }).strict();
 export type MomentsCursor = z.infer<typeof cursor>;
 export interface MomentsState {
   enabled: boolean;
+  characterInteractionEnabled: boolean | null;
   pace: InteractionMode;
   members: Record<string, MemberPrefs>;
   posts: MomentPost[];
@@ -63,6 +71,10 @@ export interface MomentsState {
 export const momentsRequestSchema = z.discriminatedUnion('op', [
   z.object({ op: z.literal('read'), before: cursor.optional() }).strict(),
   z.object({ op: z.literal('enable'), enabled: z.boolean() }).strict(),
+  z.object({ op: z.literal('character-interaction'), enabled: z.boolean() }).strict(),
+  z
+    .object({ op: z.literal('retry-reply'), postId: id, reactionId: z.number().int().positive() })
+    .strict(),
   z.object({ op: z.literal('pace'), pace: z.enum(interactionModes) }).strict(),
   z
     .object({
@@ -86,6 +98,7 @@ export const momentsRequestSchema = z.discriminatedUnion('op', [
       postId: id,
       text: z.string().trim().min(1).max(500),
       replyTo: id.optional(),
+      mentions: z.array(id).max(16).optional(),
     })
     .strict(),
   z.object({ op: z.literal('like'), postId: id, liked: z.boolean() }).strict(),

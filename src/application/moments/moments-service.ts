@@ -21,6 +21,7 @@ export function createMomentsService(options: {
   let timer: ReturnType<typeof setInterval> | undefined;
   let starting: Promise<void> | undefined;
   let busy: Promise<void> | undefined;
+  let nudged = false;
   let active: { id: string; controller: AbortController } | undefined;
 
   async function decide(job: MomentJob, signal: AbortSignal): Promise<Settlement> {
@@ -30,6 +31,7 @@ export function createMomentsService(options: {
     if (!current) return { outcome: 'no-model' };
     let started = false;
     let stale = false;
+    let capped = false;
     try {
       return await generateMoment({
         source: job,
@@ -38,17 +40,21 @@ export function createMomentsService(options: {
         userNickname: current.nickname,
         signal,
         beforeSend: async () => {
-          if (!(await store.validateMomentAction({ id: job.id }))) {
-            stale = true;
-            throw new Error('moment-action-stale');
-          }
           signal.throwIfAborted();
+          const admission = await store.beginMomentInvocation({ id: job.id, now: Date.now() });
+          if (admission !== 'ready') {
+            stale = admission === 'stale';
+            capped = admission === 'daily-cap';
+            throw new Error('moment-action-rejected');
+          }
           started = true;
+          signal.throwIfAborted();
         },
       });
     } catch (error) {
       // Once dispatched an incomplete response may already have incurred usage. Never replay it.
       if (started && !(error instanceof InvalidMomentResult)) return { outcome: 'unknown' };
+      if (capped) return { outcome: 'failed', errorCode: 'daily-cap' };
       return { outcome: stale || signal.aborted ? 'skip' : 'failed' };
     }
   }
@@ -76,6 +82,10 @@ export function createMomentsService(options: {
       .catch(() => options.onError?.())
       .finally(() => {
         busy = undefined;
+        if (nudged) {
+          nudged = false;
+          void run();
+        }
       });
     return busy;
   }
@@ -92,7 +102,12 @@ export function createMomentsService(options: {
     api: {
       async request(input: MomentsRequest) {
         const state = await store.momentsRequest(input);
-        if (input.op === 'enable' || input.op === 'member' || input.op === 'pace') {
+        if (
+          input.op === 'enable' ||
+          input.op === 'member' ||
+          input.op === 'pace' ||
+          input.op === 'character-interaction'
+        ) {
           const pending = active;
           if (
             pending &&
@@ -102,6 +117,10 @@ export function createMomentsService(options: {
             }))
           )
             pending.controller.abort();
+        }
+        if (input.op === 'post' || input.op === 'comment' || input.op === 'retry-reply') {
+          if (busy) nudged = true;
+          else void run();
         }
         return state;
       },

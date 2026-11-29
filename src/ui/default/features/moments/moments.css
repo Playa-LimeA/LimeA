@@ -303,6 +303,9 @@
   font-size: 13px;
   line-height: 1.65;
 }
+.mom-reply-notice button {
+  margin-inline-start: 0.5em;
+}
 .mom-comment button,
 .mom-comment b {
   color: var(--primary-ink);

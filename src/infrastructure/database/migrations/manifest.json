@@ -523,5 +523,10 @@
     "id": "0112_team_group_schedules",
     "file": "0112_team_group_schedules.sql",
     "sha256": "d1410af1951d4afdc38fedb2bbcdb530d6b7e0cfa6b7f76a93dd91f80a8f2356"
+  },
+  {
+    "id": "0115_moments_interaction",
+    "file": "0115_moments_interaction.sql",
+    "sha256": "b17ac7501bb6dc9424a77592292dfb6b11649abfd19edeab06ca8f28d761a484"
   }
 ]
