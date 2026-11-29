@@ -21,6 +21,8 @@ const actionErrors = {
   'team-group-invalid-member': 'chat.team.groupChat.invalidMember',
   'team-group-invalid-reference': 'chat.team.groupChat.invalidReference',
   'team-group-reference-invalid': 'chat.team.groupChat.invalidReference',
+  'team-group-input-too-large': 'chat.team.groupChat.inputTooLarge',
+  'team-group-request-conflict': 'chat.team.groupChat.requestConflict',
   'team-group-busy': 'chat.team.groupChat.busy',
   'conversation-storage-failed': 'chat.team.groupChat.unconfirmed',
   'send-unconfirmed': 'chat.team.groupChat.sendUnconfirmed',
@@ -51,10 +53,7 @@ function replyStatus(reply: TeamGroupReply) {
       reply.errorCode === 'model-not-configured'
     )
       return 'chat.team.groupChat.modelUnavailable';
-    if (
-      reply.errorCode === 'team-group-context-too-large' ||
-      reply.errorCode === 'context-history-too-large'
-    )
+    if (reply.errorCode === 'context-history-too-large')
       return 'chat.team.groupChat.contextTooLarge';
   }
   return replyStates[reply.status];

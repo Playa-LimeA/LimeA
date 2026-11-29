@@ -106,8 +106,12 @@ export function TeamOfficeSurface({
     return () => document.removeEventListener('visibilitychange', visibility);
   }, []);
 
+  // 名册变化或可见性恢复时保留上一份快照，避免闪回加载态；只有换了服务来源才清空。
   useEffect(() => {
     setData(null);
+  }, [services]);
+
+  useEffect(() => {
     if (!active) return;
     let alive = true;
     let running = false;
