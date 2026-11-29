@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import type { AskQuestionView } from '../../../../shared/contracts/tools/ask.ts';
 import { complete, draftAnswer, empty, skipQuestion, type Draft } from './question-draft.ts';
 
 const q = (id: string, type: 'single' | 'multi' | 'text' = 'single') =>
-  ({ id, type, question: id, options: [] }) as never;
+  ({ id, type, question: id, options: [] }) as unknown as AskQuestionView;
 
 test('只有一题时暂不回答直接提交，答案标记为跳过', () => {
   const questions = [q('a')];
