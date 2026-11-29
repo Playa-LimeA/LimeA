@@ -132,7 +132,7 @@ export const STORE_METHODS: StoreMethod[] = [
   'getTownEventSettings',
   'updateTownEventSettings',
   'claimTownEventPolish',
-  'validateTownEventPolishJob',
+  'startTownEventPolishJob',
   'settleTownEventPolishJob',
   'skipClaimedTownEventPolishJobs',
   'recoverTownEventPolishJobs',

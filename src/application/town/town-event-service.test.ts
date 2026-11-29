@@ -9,7 +9,7 @@ import type { ModelDriver } from '../../harness/ports/model-driver.ts';
 import { openDatabase } from '../../infrastructure/database/open-database.ts';
 import { BLANK_CHARACTER_ID } from '../../shared/contracts/character-library.ts';
 import type { StoredCharacterRevision } from '../ports/character-library-store.ts';
-import type { TownEventsStore } from '../ports/town-events-store.ts';
+import type { SyncTownEventsStore, TownEventsStore } from '../ports/town-events-store.ts';
 import { createTownEventService } from './town-event-service.ts';
 
 const migrationsDirectory = resolve('src/infrastructure/database/migrations');
@@ -36,12 +36,12 @@ function card(id: string): StoredCharacterRevision {
   };
 }
 
-function asyncTownStore(syncStore: ReturnType<typeof Object.assign>): TownEventsStore {
+function asyncTownStore(syncStore: SyncTownEventsStore): TownEventsStore {
   return {
     getTownEventSettings: async () => syncStore.getTownEventSettings(),
     updateTownEventSettings: async (input) => syncStore.updateTownEventSettings(input),
     claimTownEventPolish: async (input) => syncStore.claimTownEventPolish(input),
-    validateTownEventPolishJob: async (input) => syncStore.validateTownEventPolishJob(input),
+    startTownEventPolishJob: async (input) => syncStore.startTownEventPolishJob(input),
     settleTownEventPolishJob: async (input) => syncStore.settleTownEventPolishJob(input),
     skipClaimedTownEventPolishJobs: async (input) =>
       syncStore.skipClaimedTownEventPolishJobs(input),
@@ -75,13 +75,13 @@ function createFakeModel(
   };
 }
 
-function sampleInput(eventKey: string): TownEventPolishInput {
+function sampleInput(eventKey: string, aliceGeneration = 2): TownEventPolishInput {
   return {
     eventKey,
     eventType: 'encounter',
     scene: 'cafe',
     participants: [
-      { characterId: 'alice', residentGeneration: 2 },
+      { characterId: 'alice', residentGeneration: aliceGeneration },
       { characterId: 'bob', residentGeneration: 3 },
     ],
     templateText: '住客alice 和住客bob 在咖啡厅门口偶遇，顺口聊了几句。',
@@ -221,20 +221,19 @@ test('隐私断言：提示词绝不包含私聊消息、记忆表、团队来�
 
 test('关闭开关、删除角色与插件停用中止信号均将进行中任务标为 skip 并丢弃文本', async (t) => {
   const env = await setupDb(t);
-  await env.store.updateTownEventSettings({ enabled: true, dailyPolishLimit: 5 });
+  await env.store.updateTownEventSettings({ enabled: true, dailyPolishLimit: 1 });
 
   // 1) 关闭开关取消进行中的任务
-  let releaseFirst!: () => void;
+  let calls = 0;
+  const releaseFirst = Promise.withResolvers<void>();
   const firstStarted = Promise.withResolvers<void>();
   const service = createTownEventService({
     store: env.store,
     getModel: async () =>
-      createFakeModel(async ({ signal }) => {
+      createFakeModel(async () => {
+        calls++;
         firstStarted.resolve();
-        await new Promise<void>((resolveWait) => {
-          releaseFirst = resolveWait;
-          signal.addEventListener('abort', () => resolveWait(), { once: true });
-        });
+        await releaseFirst.promise;
         return JSON.stringify({ text: '应该被丢弃的文本' });
       }),
     verifyResident: async () => true,
@@ -244,21 +243,26 @@ test('关闭开关、删除角色与插件停用中止信号均将进行中任�
   const pendingDisable = service.polish('digest-1', sampleInput('k-cancel-disable'));
   await firstStarted.promise;
   await service.updateSettings({ enabled: false });
-  releaseFirst();
+  releaseFirst.resolve();
   assert.deepEqual(await pendingDisable, { status: 'disabled' });
+  await service.updateSettings({ enabled: true });
   assert.deepEqual(
     await env.store.claimTownEventPolish({
       eventKey: 'k-cancel-disable',
       pluginDigest: 'digest-1',
-      participantIds: ['alice', 'bob'],
+      participants: sampleInput('k-cancel-disable').participants,
       localDay: '2026-04-01',
       now: Date.UTC(2026, 3, 1, 10, 0, 1),
     }),
     { status: 'existing', state: 'skip', polishedText: null },
   );
+  assert.deepEqual(await service.polish('digest-1', sampleInput('k-after-cancel')), {
+    status: 'quota-exceeded',
+  });
+  assert.equal(calls, 1);
 
   // 2) 插件停用 AbortSignal 取消
-  await service.updateSettings({ enabled: true });
+  await service.updateSettings({ dailyPolishLimit: 5 });
   const pluginAbort = new AbortController();
   const secondStarted = Promise.withResolvers<void>();
   const service2 = createTownEventService({
@@ -286,7 +290,7 @@ test('关闭开关、删除角色与插件停用中止信号均将进行中任�
     await env.store.claimTownEventPolish({
       eventKey: 'k-cancel-abort',
       pluginDigest: 'digest-1',
-      participantIds: ['alice', 'bob'],
+      participants: sampleInput('k-cancel-abort').participants,
       localDay: '2026-04-01',
       now: Date.UTC(2026, 3, 1, 10, 0, 3),
     }),
@@ -317,12 +321,109 @@ test('关闭开关、删除角色与插件停用中止信号均将进行中任�
     await env.store.claimTownEventPolish({
       eventKey: 'k-cancel-delete',
       pluginDigest: 'digest-1',
-      participantIds: ['alice', 'bob'],
+      participants: sampleInput('k-cancel-delete').participants,
       localDay: '2026-04-01',
       now: Date.UTC(2026, 3, 1, 10, 0, 5),
     }),
     { status: 'existing', state: 'skip', polishedText: null },
   );
+});
+
+test('等待模型配置期间切换到纯模板模式会阻止已有预约发出请求', async (t) => {
+  const env = await setupDb(t);
+  const preparing = Promise.withResolvers<void>();
+  const modelReady = Promise.withResolvers<void>();
+  let calls = 0;
+  const service = createTownEventService({
+    store: env.store,
+    getModel: async () => {
+      preparing.resolve();
+      await modelReady.promise;
+      return createFakeModel(async () => {
+        calls++;
+        return '{"text":"已润色"}';
+      });
+    },
+    verifyResident: async () => true,
+  });
+
+  await service.updateSettings({ enabled: true });
+  const pending = service.polish('digest-1', sampleInput('k-template-only'));
+  await preparing.promise;
+  await service.updateSettings({ dailyPolishLimit: 0 });
+  modelReady.resolve();
+  assert.deepEqual(await pending, { status: 'quota-exceeded' });
+  assert.equal(calls, 0);
+});
+
+test('发送前和返回文案前都会复核参与角色原来的入住代次', async (t) => {
+  const env = await setupDb(t);
+  const preparing = Promise.withResolvers<void>();
+  const modelReady = Promise.withResolvers<void>();
+  let aliceGeneration: number | undefined = 2;
+  let calls = 0;
+  let model = createFakeModel(async () => {
+    calls++;
+    return '{"text":"旧住客事件"}';
+  });
+  const service = createTownEventService({
+    store: env.store,
+    getModel: async () => {
+      preparing.resolve();
+      await modelReady.promise;
+      return model;
+    },
+    verifyResident: async (characterId, generation) =>
+      characterId === 'alice' ? generation === aliceGeneration : generation === 3,
+  });
+
+  await service.updateSettings({ enabled: true });
+  const beforeDispatch = service.polish('digest-1', sampleInput('k-before-dispatch'));
+  await preparing.promise;
+  aliceGeneration = 3;
+  modelReady.resolve();
+  assert.deepEqual(await beforeDispatch, { status: 'invalid-resident' });
+  assert.equal(calls, 0);
+
+  const started = Promise.withResolvers<void>();
+  const finished = Promise.withResolvers<void>();
+  model = createFakeModel(async () => {
+    calls++;
+    started.resolve();
+    await finished.promise;
+    return '{"text":"退出后应该丢弃的文案"}';
+  });
+  const inFlight = service.polish('digest-1', sampleInput('k-resident-left', 3));
+  await started.promise;
+  aliceGeneration = undefined;
+  finished.resolve();
+  assert.deepEqual(await inFlight, { status: 'invalid-resident' });
+  assert.equal(calls, 1);
+});
+
+test('最后写入前关闭开关时，未成功保存的润色文案不会返回给插件', async (t) => {
+  const env = await setupDb(t);
+  const store = env.store;
+  let committed: boolean | undefined;
+  const service = createTownEventService({
+    store: {
+      ...store,
+      async settleTownEventPolishJob(input) {
+        if (input.state !== 'polished') return store.settleTownEventPolishJob(input);
+        await store.updateTownEventSettings({ enabled: false });
+        committed = await store.settleTownEventPolishJob(input);
+        return committed;
+      },
+    },
+    getModel: async () => createFakeModel(async () => '{"text":"不会交付"}'),
+    verifyResident: async () => true,
+  });
+
+  await service.updateSettings({ enabled: true });
+  assert.deepEqual(await service.polish('digest-1', sampleInput('k-settle-race')), {
+    status: 'disabled',
+  });
+  assert.equal(committed, false);
 });
 
 test('模型不可用、非法 JSON、模型抛错与住客代次校验失败均安全降级', async (t) => {

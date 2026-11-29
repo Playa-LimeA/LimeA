@@ -34,11 +34,11 @@ export interface PluginTownEvents {
 ## 配额、意图优先与重启恢复
 
 - **默认值**：总开关默认关闭（`enabled = 0`）；每日 AI（人工智能）润色上限默认 `3` 次，可选 `0 / 1 / 3 / 5`（设为 `0` 即纯模板模式，零模型调用）。
-- **调用前校验**：宿主依次校验输入格式、总开关已开启、参与角色均经 `read-town-state` 复核为当前住客（`residentGeneration` 匹配），随后在**单个 SQLite（嵌入式关系数据库）事务**内检查 `eventKey` 幂等、当日已占用配额与角色仍在 `character_library` 且非空白助手，并先写入 `state = 'claimed'` 的意图记录，再发起模型请求。
-- **当日配额统计**：按设备本地自然日（`local_day`）统计 `state IN ('claimed', 'polished', 'failed', 'unknown')` 的记录数（润色失败同样占用配额，避免插件换 `eventKey` 反复调用模型），达到 `daily_polish_limit` 后拒绝继续调用模型并返回 `quota-exceeded`。并发请求在单事务串行占位下不会超额。
-- **`eventKey` 幂等**：相同 `eventKey` 再次请求直接返回既有结果或状态，不重复扣除当日配额。
-- **重启恢复**：应用启动、插件加载前执行 `recoverTownEventPolishJobs()`，将遗留的 `claimed` 一律结算为 `unknown`，**绝不自动重放**，且 `unknown` 仍计入当日配额。
-- **取消与丢弃**：关闭总开关、停用插件、删除参与角色或触发 15 秒超时（`AbortSignal`）时，进行中的润色任务中止；关闭开关、停用插件或删卡触发的中止会将任务标为 `skip` 并丢弃返回文本，已发出后的超时记为 `unknown`。
+- **调用前校验**：宿主通过 `read-town-state` 核对参与者的入住代次，在 SQLite（嵌入式关系数据库）事务中预占配额并保存 `claimed` 意图。紧接模型调用前再次核对入住代次，用一个事务复核开关、发送日配额和角色卡版本，写入持久化的 `dispatch_day`，再发起请求。
+- **当日配额**：未发送的预约按预约日占位。已登记的请求归入登记时设备的本地自然日，跨午夜会按新一天的限额复核。取消、失败或超时后仍保留已登记的用量。上限降到 0 时释放未发送的预约，已登记的请求可完成。
+- **结果提交**：宿主在交付文案前再次核对参与者的入住代次。最后一个数据库事务核对任务有效、总开关开启和角色卡版本一致，保存成功后才向插件返回润色文案。
+- **`eventKey` 幂等**：相同事件标识不会重复发送。缓存文案仅返回给同一插件版本及同一组入住代次仍有效的参与者。
+- **重启和取消**：重启将已登记发送的遗留任务结算为 `unknown`，未登记的结算为 `skip`，两者均不会重放。关闭开关、停用插件或删卡会取消任务并丢弃文案。迁移 `0115_event_polish_dispatch` 将旧台账中可能已经发出的请求保守计入原预约日期。
 - **输出预算**：润色输出限定为 1–2 句、不超过 200 字符，`maxOutputTokens` 不超过 256。
 
 ## 隐私与人设边界
@@ -52,6 +52,8 @@ export interface PluginTownEvents {
 ## 离线补算约定（插件侧）
 
 应用关闭超过一定时长后重新打开时，由 `chat.town` 插件按自身游标轻量补算 1–2 条「离开期间发生的小事」。离线补算**约定只使用内置模板（零模型调用）**，避免长时间离线后突发模型费用；宿主不单独实现离线补算逻辑。
+
+实时润色应在插件串行队列外等待 `townEvents.polish()`，给宿主复核住客的 `read-town-state` 留出执行机会。写入事件日志时，在队列内再次核对原始参与者的入住代次。
 
 ## 普通聊天注入规则
 
@@ -69,7 +71,7 @@ export interface PluginTownEvents {
 
 ## 验证
 
-- `pnpm check:database-migrations`：验证 `0114_town_events.sql` 与冻结迁移清单。
+- `pnpm check:database-migrations`：验证 `0114_town_events.sql`、`0115_event_polish_dispatch.sql` 与冻结迁移清单。
 - `pnpm test:database`：覆盖 `town-events.test.ts`（默认关闭、配额、幂等、重启恢复与取消）。
 - `pnpm test:plugins`：覆盖清单版本 16 校验、能力隔离、并发配额、隐私断言、异常降级、`town-context` 注入与头像投影。
 - `pnpm test:plugins:electron`：包含 `tests/town-events-electron.test.ts`（`apiVersion: 16` 内联夹具插件端到端验证）。

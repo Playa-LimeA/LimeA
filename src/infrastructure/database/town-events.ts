@@ -20,6 +20,27 @@ export type TownEventsTransact = <T>(operation: () => T) => T;
 interface ParticipantStamp {
   characterId: string;
   cardRevision: number;
+  residentGeneration?: number;
+}
+
+function readParticipantStamps(stored: unknown): ParticipantStamp[] {
+  const stamps = JSON.parse(String(stored)) as ParticipantStamp[];
+  return Array.isArray(stamps) ? stamps : [];
+}
+
+function participantsUnchanged(db: DatabaseSync, stored: unknown): boolean {
+  const stamps = readParticipantStamps(stored);
+  const latestRevision = db.prepare(
+    'SELECT latest_revision FROM character_library WHERE character_id = ?',
+  );
+  return (
+    stamps.length > 0 &&
+    stamps.every((stamp) => {
+      if (!stamp?.characterId || stamp.characterId === BLANK_CHARACTER_ID) return false;
+      const current = latestRevision.get(stamp.characterId);
+      return current !== undefined && Number(current.latest_revision) === stamp.cardRevision;
+    })
+  );
 }
 
 function readSettings(db: DatabaseSync): TownEventSettingsState {
@@ -85,10 +106,11 @@ export function createTownEventsRepositories(
           db.prepare(
             'UPDATE town_event_settings SET enabled = ?, daily_polish_limit = ?, revision = revision + 1 WHERE id = 1',
           ).run(nextEnabled ? 1 : 0, nextLimit);
-          if (!nextEnabled) {
+          if (!nextEnabled || nextLimit === 0) {
             db.prepare(
-              "UPDATE town_event_polish_jobs SET state = 'skip' WHERE state = 'claimed'",
-            ).run();
+              `UPDATE town_event_polish_jobs SET state = 'skip'
+               WHERE state = 'claimed' AND (dispatch_day IS NULL OR ?)`,
+            ).run(nextEnabled ? 0 : 1);
           }
         }
         return readSettings(db);
@@ -98,50 +120,70 @@ export function createTownEventsRepositories(
     claimTownEventPolish({
       eventKey,
       pluginDigest,
-      participantIds,
+      participants: requested,
       localDay,
       now,
     }): ClaimTownEventPolishResult {
       return transact(() => {
+        const settings = readSettings(db);
+        if (!settings.enabled) return { status: 'disabled' };
+        const generations = new Map<string, number>();
+        for (const { characterId, residentGeneration } of requested) {
+          const seen = generations.get(characterId);
+          if (seen !== undefined && seen !== residentGeneration) {
+            return { status: 'invalid-resident' };
+          }
+          generations.set(characterId, residentGeneration);
+        }
+        if (generations.size === 0) return { status: 'invalid-resident' };
+
         const existing = db
-          .prepare('SELECT state, polished_text FROM town_event_polish_jobs WHERE event_key = ?')
+          .prepare(
+            `SELECT state, polished_text, plugin_digest, participant_stamps
+             FROM town_event_polish_jobs WHERE event_key = ?`,
+          )
           .get(eventKey);
         if (existing) {
+          const state = String(existing.state) as TownEventPolishJobState;
+          if (state !== 'polished') return { status: 'existing', state, polishedText: null };
+          const stamps = readParticipantStamps(existing.participant_stamps);
+          if (
+            existing.plugin_digest !== pluginDigest ||
+            stamps.length !== generations.size ||
+            !stamps.every(
+              (stamp) =>
+                stamp?.residentGeneration !== undefined &&
+                generations.get(stamp.characterId) === stamp.residentGeneration,
+            )
+          ) {
+            return { status: 'existing', state: 'skip', polishedText: null };
+          }
           return {
             status: 'existing',
-            state: String(existing.state) as TownEventPolishJobState,
+            state,
             polishedText: existing.polished_text === null ? null : String(existing.polished_text),
           };
         }
-        const settings = readSettings(db);
-        if (!settings.enabled) {
-          return { status: 'disabled' };
-        }
         const usedRow = db
           .prepare(
-            "SELECT COUNT(*) AS count FROM town_event_polish_jobs WHERE local_day = ? AND state IN ('claimed', 'polished', 'failed', 'unknown')",
+            `SELECT COUNT(*) AS count FROM town_event_polish_jobs
+             WHERE dispatch_day = ? OR (state = 'claimed' AND dispatch_day IS NULL AND local_day = ?)`,
           )
-          .get(localDay);
+          .get(localDay, localDay);
         const usedCount = Number(usedRow?.count ?? 0);
         if (usedCount >= settings.dailyPolishLimit) {
           return { status: 'quota-exceeded' };
         }
-        const uniqueIds = [...new Set(participantIds)];
-        if (uniqueIds.length === 0) {
-          return { status: 'invalid-resident' };
-        }
         const participants: TownEventParticipantProfile[] = [];
-        for (const characterId of uniqueIds) {
+        const stamps: ParticipantStamp[] = [];
+        for (const [characterId, residentGeneration] of generations) {
           const profile = loadParticipantProfile(db, characterId);
           if (!profile) {
             return { status: 'invalid-resident' };
           }
           participants.push(profile);
+          stamps.push({ characterId, cardRevision: profile.cardRevision, residentGeneration });
         }
-        const stamps: ParticipantStamp[] = participants.map((participant) => ({
-          characterId: participant.characterId,
-          cardRevision: participant.cardRevision,
-        }));
         const jobId = randomUUID();
         db.prepare(
           `INSERT INTO town_event_polish_jobs
@@ -157,37 +199,55 @@ export function createTownEventsRepositories(
       });
     },
 
-    validateTownEventPolishJob({ jobId }) {
-      const settings = readSettings(db);
-      if (!settings.enabled) return false;
-      const row = db
-        .prepare(
-          "SELECT participant_stamps FROM town_event_polish_jobs WHERE id = ? AND state = 'claimed'",
-        )
-        .get(jobId);
-      if (!row) return false;
-      let stamps: ParticipantStamp[];
-      try {
-        stamps = JSON.parse(String(row.participant_stamps)) as ParticipantStamp[];
-      } catch {
-        return false;
-      }
-      if (!Array.isArray(stamps) || stamps.length === 0) return false;
-      for (const stamp of stamps) {
-        if (!stamp.characterId || stamp.characterId === BLANK_CHARACTER_ID) return false;
-        const current = db
-          .prepare('SELECT latest_revision FROM character_library WHERE character_id = ?')
-          .get(stamp.characterId);
-        if (!current || Number(current.latest_revision) !== stamp.cardRevision) return false;
-      }
-      return true;
+    startTownEventPolishJob({ jobId, localDay }) {
+      return transact(() => {
+        const settings = readSettings(db);
+        if (!settings.enabled) return 'disabled';
+        const usedRow = db
+          .prepare('SELECT COUNT(*) AS count FROM town_event_polish_jobs WHERE dispatch_day = ?')
+          .get(localDay);
+        if (Number(usedRow?.count ?? 0) >= settings.dailyPolishLimit) return 'quota-exceeded';
+        const row = db
+          .prepare(
+            `SELECT participant_stamps FROM town_event_polish_jobs
+             WHERE id = ? AND state = 'claimed' AND dispatch_day IS NULL`,
+          )
+          .get(jobId);
+        if (!row) return 'disabled';
+        if (!participantsUnchanged(db, row.participant_stamps)) return 'invalid-resident';
+        db.prepare('UPDATE town_event_polish_jobs SET dispatch_day = ? WHERE id = ?').run(
+          localDay,
+          jobId,
+        );
+        return 'started';
+      });
     },
 
     settleTownEventPolishJob({ jobId, state, polishedText = null }) {
-      transact(() => {
-        db.prepare(
-          "UPDATE town_event_polish_jobs SET state = ?, polished_text = ? WHERE id = ? AND state = 'claimed'",
-        ).run(state, state === 'polished' ? polishedText : null, jobId);
+      return transact(() => {
+        const settle = db.prepare(
+          `UPDATE town_event_polish_jobs SET state = ?, polished_text = ?
+           WHERE id = ? AND state = 'claimed'`,
+        );
+        if (state === 'polished') {
+          const row = db
+            .prepare(
+              `SELECT participant_stamps FROM town_event_polish_jobs
+               WHERE id = ? AND state = 'claimed' AND dispatch_day IS NOT NULL`,
+            )
+            .get(jobId);
+          if (
+            !row ||
+            !readSettings(db).enabled ||
+            !participantsUnchanged(db, row.participant_stamps)
+          ) {
+            settle.run('skip', null, jobId);
+            return false;
+          }
+        }
+        return (
+          Number(settle.run(state, state === 'polished' ? polishedText : null, jobId).changes) === 1
+        );
       });
     },
 
@@ -211,13 +271,12 @@ export function createTownEventsRepositories(
           "UPDATE town_event_polish_jobs SET state = 'skip' WHERE id = ? AND state = 'claimed'",
         );
         for (const row of rows) {
-          try {
-            const stamps = JSON.parse(String(row.participant_stamps)) as ParticipantStamp[];
-            if (stamps.some((stamp) => stamp.characterId === characterId)) {
-              skipped += Number(update.run(String(row.id)).changes);
-            }
-          } catch {
-            // ignore malformed row
+          if (
+            readParticipantStamps(row.participant_stamps).some(
+              (stamp) => stamp?.characterId === characterId,
+            )
+          ) {
+            skipped += Number(update.run(String(row.id)).changes);
           }
         }
         return skipped;
@@ -228,7 +287,11 @@ export function createTownEventsRepositories(
       return transact(() => {
         return Number(
           db
-            .prepare("UPDATE town_event_polish_jobs SET state = 'unknown' WHERE state = 'claimed'")
+            .prepare(
+              `UPDATE town_event_polish_jobs
+               SET state = CASE WHEN dispatch_day IS NULL THEN 'skip' ELSE 'unknown' END
+               WHERE state = 'claimed'`,
+            )
             .run().changes,
         );
       });

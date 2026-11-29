@@ -16,8 +16,10 @@ import {
 import type { UserProfile } from '../../shared/contracts/user-profile.ts';
 import { summarizeContextPage } from '../conversations/context-compaction.ts';
 import type {
+  StartTownEventPolishResult,
   TownEventParticipantProfile,
   TownEventPolishJobState,
+  TownEventResident,
   TownEventsStore,
 } from '../ports/town-events-store.ts';
 
@@ -127,6 +129,7 @@ type CancelReason = 'disabled' | 'plugin-stopped' | 'character-deleted' | 'timeo
 interface ActiveJob {
   controller: AbortController;
   participantIds: Set<string>;
+  settingsRevision: number;
   cancelReason: CancelReason | null;
 }
 
@@ -141,6 +144,15 @@ export function createTownEventService(options: {
   const now = options.now ?? (() => Date.now());
   const timeoutMs = options.timeoutMs ?? TOWN_EVENT_POLISH_TIMEOUT_MS;
   const activeJobs = new Map<string, ActiveJob>();
+
+  async function residentsAreCurrent(participants: readonly TownEventResident[]): Promise<boolean> {
+    const results = await Promise.all(
+      participants.map(({ characterId, residentGeneration }) =>
+        options.verifyResident(characterId, residentGeneration).catch(() => false),
+      ),
+    );
+    return results.every(Boolean);
+  }
 
   function cancelJobs(reason: CancelReason, filter?: (job: ActiveJob) => boolean) {
     for (const job of activeJobs.values()) {
@@ -172,8 +184,7 @@ export function createTownEventService(options: {
     async updateSettings(input: UpdateTownEventSettingsInput): Promise<TownEventSettingsState> {
       const updated = await options.store.updateTownEventSettings(input);
       if (!updated.enabled) {
-        cancelJobs('disabled');
-        await options.store.skipClaimedTownEventPolishJobs();
+        cancelJobs('disabled', (job) => job.settingsRevision < updated.revision);
       }
       return updated;
     },
@@ -211,29 +222,31 @@ export function createTownEventService(options: {
           return { status: 'disabled' };
         }
 
-        // 先按 residentGeneration 复核每位参与角色都是当前住客，再进入事务占用配额。
-        for (const participant of request.participants) {
-          const valid = await options
-            .verifyResident(participant.characterId, participant.residentGeneration)
-            .catch(() => false);
-          if (!valid) {
-            return { status: 'invalid-resident' };
-          }
-          if (pluginSignal?.aborted) {
-            return { status: 'disabled' };
-          }
+        if (!(await residentsAreCurrent(request.participants))) {
+          return { status: 'invalid-resident' };
+        }
+        if (pluginSignal?.aborted) {
+          return { status: 'disabled' };
         }
 
         const timestamp = now();
         const claimed = await options.store.claimTownEventPolish({
           eventKey: request.eventKey,
           pluginDigest,
-          participantIds: request.participants.map((item) => item.characterId),
+          participants: request.participants,
           localDay: formatLocalDay(timestamp),
           now: timestamp,
         });
 
         if (claimed.status === 'existing') {
+          if (claimed.state === 'polished') {
+            if (!(await residentsAreCurrent(request.participants))) {
+              return { status: 'invalid-resident' };
+            }
+            if (!(await options.store.getTownEventSettings()).enabled)
+              return { status: 'disabled' };
+          }
+          if (pluginSignal?.aborted) return { status: 'disabled' };
           return mapExistingResult(claimed.state, claimed.polishedText);
         }
         if (claimed.status !== 'claimed') {
@@ -245,6 +258,7 @@ export function createTownEventService(options: {
         const activeJob: ActiveJob = {
           controller,
           participantIds: new Set(participants.map((item) => item.characterId)),
+          settingsRevision: claimed.revision,
           cancelReason: null,
         };
         activeJobs.set(jobId, activeJob);
@@ -269,18 +283,17 @@ export function createTownEventService(options: {
         );
 
         let attemptStarted = false;
+        let admissionFailure: Exclude<StartTownEventPolishResult, 'started'> | undefined;
         try {
-          if (controller.signal.aborted) {
-            await options.store.settleTownEventPolishJob({ jobId, state: 'skip' });
-            return activeJob.cancelReason === 'character-deleted'
-              ? { status: 'invalid-resident' }
-              : { status: 'disabled' };
-          }
-
+          controller.signal.throwIfAborted();
           const model = await options.getModel().catch(() => null);
+          controller.signal.throwIfAborted();
           if (!model) {
-            await options.store.settleTownEventPolishJob({ jobId, state: 'no-model' });
-            return { status: 'no-model' };
+            const settled = await options.store.settleTownEventPolishJob({
+              jobId,
+              state: 'no-model',
+            });
+            return { status: settled ? 'no-model' : 'disabled' };
           }
 
           const language: ReplyLanguage =
@@ -307,49 +320,58 @@ export function createTownEventService(options: {
             retryCount: 0,
             timeoutMs,
             onAttemptStart: async () => {
-              const valid = await options.store.validateTownEventPolishJob({ jobId });
-              if (!valid || controller.signal.aborted) {
-                activeJob.cancelReason ??= 'disabled';
+              if (!(await residentsAreCurrent(request.participants))) {
+                admissionFailure = 'invalid-resident';
+                throw new Error('town-event-polish-invalid-resident');
+              }
+              controller.signal.throwIfAborted();
+              const start = await options.store.startTownEventPolishJob({
+                jobId,
+                localDay: formatLocalDay(now()),
+              });
+              if (start !== 'started') {
+                admissionFailure = start;
                 throw new Error('town-event-polish-skipped');
               }
               attemptStarted = true;
+              controller.signal.throwIfAborted();
             },
           });
 
-          const stillValid =
-            !controller.signal.aborted &&
-            (await options.store.validateTownEventPolishJob({ jobId }));
-          if (!stillValid) {
-            await options.store.settleTownEventPolishJob({ jobId, state: 'skip' });
-            return activeJob.cancelReason === 'character-deleted'
-              ? { status: 'invalid-resident' }
-              : { status: 'disabled' };
-          }
-
+          controller.signal.throwIfAborted();
           const text = parsePolishedText(response.text);
           if (!text) {
-            await options.store.settleTownEventPolishJob({ jobId, state: 'failed' });
-            return { status: 'failed' };
+            const settled = await options.store.settleTownEventPolishJob({
+              jobId,
+              state: 'failed',
+            });
+            return { status: settled ? 'failed' : 'disabled' };
           }
-
-          await options.store.settleTownEventPolishJob({
+          if (!(await residentsAreCurrent(request.participants))) {
+            await options.store.settleTownEventPolishJob({ jobId, state: 'skip' });
+            return { status: 'invalid-resident' };
+          }
+          controller.signal.throwIfAborted();
+          const committed = await options.store.settleTownEventPolishJob({
             jobId,
             state: 'polished',
             polishedText: text,
           });
-          return { status: 'polished', text };
+          controller.signal.throwIfAborted();
+          return committed ? { status: 'polished', text } : { status: 'disabled' };
         } catch {
           if (
             activeJob.cancelReason === 'disabled' ||
             activeJob.cancelReason === 'plugin-stopped' ||
-            activeJob.cancelReason === 'character-deleted'
+            activeJob.cancelReason === 'character-deleted' ||
+            admissionFailure
           ) {
             await options.store
               .settleTownEventPolishJob({ jobId, state: 'skip' })
               .catch(() => undefined);
             return activeJob.cancelReason === 'character-deleted'
               ? { status: 'invalid-resident' }
-              : { status: 'disabled' };
+              : { status: activeJob.cancelReason ? 'disabled' : (admissionFailure ?? 'disabled') };
           }
           if (activeJob.cancelReason === 'timeout' && attemptStarted) {
             await options.store
@@ -357,13 +379,10 @@ export function createTownEventService(options: {
               .catch(() => undefined);
             return { status: 'unknown' };
           }
-          const stillValid = await options.store
-            .validateTownEventPolishJob({ jobId })
+          const settled = await options.store
+            .settleTownEventPolishJob({ jobId, state: 'failed' })
             .catch(() => false);
-          await options.store
-            .settleTownEventPolishJob({ jobId, state: stillValid ? 'failed' : 'skip' })
-            .catch(() => undefined);
-          return stillValid ? { status: 'failed' } : { status: 'disabled' };
+          return { status: settled ? 'failed' : 'disabled' };
         } finally {
           clearTimeout(timer);
           pluginSignal?.removeEventListener('abort', onPluginAbort);

@@ -197,7 +197,7 @@ export function createDatabaseClient(options: {
     getTownEventSettings: () => invoke('getTownEventSettings'),
     updateTownEventSettings: (input) => invoke('updateTownEventSettings', input),
     claimTownEventPolish: (input) => invoke('claimTownEventPolish', input),
-    validateTownEventPolishJob: (input) => invoke('validateTownEventPolishJob', input),
+    startTownEventPolishJob: (input) => invoke('startTownEventPolishJob', input),
     settleTownEventPolishJob: (input) => invoke('settleTownEventPolishJob', input),
     skipClaimedTownEventPolishJobs: (input) => invoke('skipClaimedTownEventPolishJobs', input),
     recoverTownEventPolishJobs: () => invoke('recoverTownEventPolishJobs'),

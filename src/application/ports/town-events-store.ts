@@ -16,6 +16,14 @@ export interface TownEventParticipantProfile {
   voiceExamples: string;
 }
 
+export interface TownEventResident {
+  characterId: string;
+  residentGeneration: number;
+}
+
+export type StartTownEventPolishResult =
+  'started' | 'disabled' | 'quota-exceeded' | 'invalid-resident';
+
 export type ClaimTownEventPolishResult =
   | {
       status: 'claimed';
@@ -38,16 +46,19 @@ export interface TownEventsStore {
   claimTownEventPolish(input: {
     eventKey: string;
     pluginDigest: string;
-    participantIds: readonly string[];
+    participants: readonly TownEventResident[];
     localDay: string;
     now: number;
   }): Promise<ClaimTownEventPolishResult>;
-  validateTownEventPolishJob(input: { jobId: string }): Promise<boolean>;
+  startTownEventPolishJob(input: {
+    jobId: string;
+    localDay: string;
+  }): Promise<StartTownEventPolishResult>;
   settleTownEventPolishJob(input: {
     jobId: string;
     state: Exclude<TownEventPolishJobState, 'claimed'>;
     polishedText?: string | null;
-  }): Promise<void>;
+  }): Promise<boolean>;
   skipClaimedTownEventPolishJobs(input?: { characterId?: string }): Promise<number>;
   recoverTownEventPolishJobs(): Promise<number>;
 }
