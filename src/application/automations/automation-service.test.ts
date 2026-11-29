@@ -214,6 +214,24 @@ test('定时任务服务：创建上限、非法 cron 与过期一次性目标',
   });
 });
 
+test('定时任务服务：页面只能为晨报预设指定团队成员', async () => {
+  await withService(async ({ service }) => {
+    await assert.rejects(
+      service.create({
+        title: '冒充成员的提醒',
+        prompt: '占位',
+        cronExpr: '0 9 * * *',
+        ownerCharacterId: 'member-a',
+      }),
+      (error: unknown) =>
+        error instanceof AutomationServiceError &&
+        error.code === 'automation-input' &&
+        /仅晨报预设/.test(error.message),
+    );
+    assert.equal((await service.list()).length, 0);
+  });
+});
+
 test('定时任务服务：暂停恢复与派发中的调度编辑被拒绝', async () => {
   await withService(async ({ service, release }) => {
     const created = await service.create({

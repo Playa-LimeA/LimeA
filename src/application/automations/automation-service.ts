@@ -298,6 +298,9 @@ export function createAutomationService(options: {
       }
     } else if (parsed.presetConfig !== undefined) {
       throw new AutomationServiceError('automation-input', '仅晨报预设支持预设配置');
+    } else if (parsed.ownerCharacterId !== undefined) {
+      // 页面入参只为晨报预设指定成员；其他团队提醒仍由成员本人在私聊中创建。
+      throw new AutomationServiceError('automation-input', '仅晨报预设可从页面指定团队成员');
     }
     const stamp = clock();
     const schedule = normalizeCreateSchedule(parsed, group?.anchorAt ?? stamp);
