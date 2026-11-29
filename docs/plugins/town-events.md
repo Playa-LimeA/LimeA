@@ -63,6 +63,7 @@ export interface PluginTownEvents {
   2. 插件满足 `supportsTownEvents`；
   3. 宿主「小镇随机事件」总开关已开启；
   4. 本轮 `residentGeneration` 住客代次校验通过。
+- 近期事件与地点、活动及小镇时钟分别校验。可用的近期事件在地点或活动无法识别时仍可传入模型。事件读取或校验失败时，其他有效的小镇信息照常传入。[工作区插件](./workspace-plugins.md)
 
 ## 设置入口与日志头像投影
 

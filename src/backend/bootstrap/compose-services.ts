@@ -495,6 +495,7 @@ export function composeServices(options: {
     if (!town || !pluginPermissions(town.manifest).includes('character:town-state')) return;
     return {
       key: `${town.installationId ?? ''}:${town.digest}`,
+      instance: town,
       residency: supportsTownResidents(town.manifest),
       events: supportsTownEvents(town.manifest),
     };
@@ -572,6 +573,13 @@ export function composeServices(options: {
         pluginId: TOWN_PLUGIN_ID,
         method: 'read-town-state',
         payload: { characterId },
+      });
+      return result;
+    },
+    async readClock() {
+      const { result } = await plugins.command({
+        pluginId: TOWN_PLUGIN_ID,
+        method: 'read-town-clock',
       });
       return result;
     },

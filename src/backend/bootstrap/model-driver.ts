@@ -8,7 +8,7 @@ import { finalizeModelContext } from '../models/prepare-model-context.ts';
 import {
   townStateMessage,
   townSystemInstruction,
-  type TownPromptState,
+  type TownPromptContext,
 } from '../models/town-context.ts';
 import {
   MODE_CONFIG,
@@ -172,7 +172,7 @@ export async function createModelDriver(
     projectTeamHistory?: (messages: readonly ModelMessage[]) => Promise<readonly ModelMessage[]>;
     groupScheduleContext?: GroupSchedulePromptContext;
     groupScheduleTool?: ToolDefinition;
-    townContext?: () => Promise<{ state: TownPromptState | null } | undefined>;
+    townContext?: () => Promise<TownPromptContext | undefined>;
   } = {},
   userProfile: UserProfile = DEFAULT_USER_PROFILE,
   shellSnapshot?: ShellSnapshot,
@@ -548,11 +548,11 @@ export async function createModelDriver(
         .filter((value): value is string => Boolean(value))
         .join('\n\n');
       const unprepared = request.messages;
-      if (townContext?.state) {
-        request.messages = [
-          ...request.messages,
-          townStateMessage(townContext.state, promptLanguage),
-        ];
+      if (
+        townContext &&
+        (townContext.state || townContext.clock || townContext.recentEvents?.length)
+      ) {
+        request.messages = [...request.messages, townStateMessage(townContext, promptLanguage)];
       }
       let breakdown = await estimateRequestBreakdown({
         messages: request.messages,
