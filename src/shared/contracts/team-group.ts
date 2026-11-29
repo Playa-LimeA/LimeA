@@ -130,6 +130,9 @@ export interface TeamGroupReply {
   status: TeamGroupReplyStatus;
   attempt: number;
   text: string | null;
+  /** 已发布回复的后台会话与输出消息，仅用于语音朗读由后台取文字。 */
+  sessionId?: string;
+  messageId?: string;
   publishedAt: number | null;
   errorCode: string | null;
   retryable: boolean;

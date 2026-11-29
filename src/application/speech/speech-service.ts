@@ -36,6 +36,7 @@ import type {
   SaveSpeechChannelInput,
   SpeechSelection,
 } from '../../shared/contracts/speech-channels.ts';
+import { isTeamGroupSessionId } from '../../shared/contracts/team-group-session.ts';
 import type { JsonValue } from '@limea/plugin-api';
 
 async function untilAborted<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
@@ -47,6 +48,20 @@ async function untilAborted<T>(work: Promise<T>, signal: AbortSignal): Promise<T
     return await Promise.race([work, cancelled.promise]);
   } finally {
     signal.removeEventListener('abort', abort);
+  }
+}
+
+async function delay(ms: number, signal: AbortSignal): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await untilAborted(
+      new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, ms);
+      }),
+      signal,
+    );
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -577,151 +592,192 @@ export function createSpeechService(options: {
     },
     async start(raw: StartSpeechInput, textPreferences?: SpeechTextPreferences) {
       const input = startSpeechSchema.parse(raw);
-      let profileId = input.profileId;
-      let text = input.text;
-      if (input.messageId) {
-        if (profileId) throw speechError('speech-invalid-input');
-        const message = await store.getMessage(input.messageId);
-        if (
-          !message ||
-          message.sessionId !== input.sessionId ||
-          message.role !== 'assistant' ||
-          message.status !== 'complete'
-        )
-          throw speechError('speech-message-unavailable');
-        const last = message.parts.findLast(
-          (part) =>
-            part.kind !== 'search' &&
-            (part.kind === 'tool' || part.text.trim() || part.state === 'truncated'),
-        );
-        if (!last || last.kind !== 'text' || last.state !== 'complete')
-          throw speechError('speech-message-unavailable');
-        text = last.text;
-        const characterId = await options.characterForSession?.(message.sessionId);
-        profileId = characterId ? channels.state.characterBindings[characterId] : undefined;
-        if (!profileId) {
+      return subscribed(input.requestId, async (caller) => {
+        if (disposed) throw speechError('speech-closed');
+        caller.signal.throwIfAborted();
+        let profileId = input.profileId;
+        let text = input.text;
+        if (input.messageId) {
+          if (profileId) throw speechError('speech-invalid-input');
+          let message = await store.getMessage(input.messageId);
+          caller.signal.throwIfAborted();
+          // 持久化约每 250ms 落盘一次，界面可能先于数据库看到分块完成；按段朗读时可取消地短暂等待落盘。
+          for (let attempt = 0; input.partId && attempt < 6; attempt++) {
+            const part = message?.parts.find((p) => p.partId === input.partId);
+            if (!message || message.status !== 'partial' || part?.state === 'complete') break;
+            await delay(100, caller.signal);
+            message = await store.getMessage(input.messageId);
+            caller.signal.throwIfAborted();
+          }
+          if (
+            !message ||
+            message.sessionId !== input.sessionId ||
+            message.role !== 'assistant' ||
+            message.teamReceiptOnly ||
+            message.command?.modelVisible === false ||
+            (!input.partId && message.status !== 'complete')
+          )
+            throw speechError('speech-message-unavailable');
+          if (input.partId) {
+            // 按段朗读允许消息仍在生成；文字只取自已完成的正文分块，不信任界面文字。
+            const part = message.parts.find((p) => p.partId === input.partId);
+            if (!part || part.kind !== 'text' || part.state !== 'complete' || !part.text.trim())
+              throw speechError('speech-message-unavailable');
+            text = part.text;
+          } else if (isTeamGroupSessionId(message.sessionId)) {
+            // 群聊已发布气泡展示整条回复的全部正文分块（含工具调用前的正文）。
+            const textParts = message.parts.filter(
+              (part) => part.kind === 'text' && part.state === 'complete' && part.text.trim(),
+            );
+            if (textParts.length > 0) text = textParts.map((part) => part.text).join('\n\n');
+            else if (!message.parts.length && message.content.trim()) text = message.content;
+            else throw speechError('speech-message-unavailable');
+          } else {
+            const last = message.parts.findLast(
+              (part) =>
+                part.kind !== 'search' &&
+                (part.kind === 'tool' || part.text.trim() || part.state === 'truncated'),
+            );
+            if (!last || last.kind !== 'text' || last.state !== 'complete')
+              throw speechError('speech-message-unavailable');
+            text = last.text;
+          }
+          const characterId = await options.characterForSession?.(message.sessionId);
+          caller.signal.throwIfAborted();
+          profileId = characterId ? channels.state.characterBindings[characterId] : undefined;
+          if (!profileId) {
+            if (input.automatic) {
+              emit({ requestId: input.requestId, type: 'cancelled' });
+              return { requestId: input.requestId };
+            }
+            throw speechError('speech-character-unbound');
+          }
+        }
+        if (input.automatic && !input.messageId) throw speechError('speech-invalid-input');
+        const captured = await checked(profileId);
+        caller.signal.throwIfAborted();
+        if (!captured.enabled || (input.automatic && !captured.autoRead))
+          throw speechError('speech-disabled');
+        channels.requireReady(captured.entry, captured.configuration);
+        const converted = markdownToSpeechText(text, input.messageId ? textPreferences : undefined);
+        if (!converted.text) {
           if (input.automatic) {
             emit({ requestId: input.requestId, type: 'cancelled' });
             return { requestId: input.requestId };
           }
-          throw speechError('speech-character-unbound');
+          throw speechError('speech-text-invalid');
         }
-      }
-      if (input.automatic && !input.messageId) throw speechError('speech-invalid-input');
-      const captured = await checked(profileId);
-      if (!captured.enabled || (input.automatic && !captured.autoRead))
-        throw speechError('speech-disabled');
-      channels.requireReady(captured.entry, captured.configuration);
-      const converted = markdownToSpeechText(text, input.messageId ? textPreferences : undefined);
-      if (!converted.text || converted.text.length > 8000) throw speechError('speech-text-invalid');
-      const sound = Object.fromEntries(
-        Object.entries(captured.configuration.options).sort(([a], [b]) => a.localeCompare(b)),
-      );
-      const scope = channels.scope(captured.entry, captured.configuration);
-      const cacheKey = createHash('sha256')
-        .update(
-          JSON.stringify({
-            provider: captured.entry.provider.id,
-            profileId: captured.profileId,
-            configurationId: captured.configuration.configurationId,
-            version: captured.entry.version,
-            digest: captured.entry.digest,
-            sound,
-            text: converted.text,
-            converter: converted.converterVersion,
-            scope,
-            formats: 1,
-          }),
-        )
-        .digest('hex');
-      // start 先准入并保存意图，音频事件可能先于返回回执到达；客户端以 requestId 对齐。
-      assertActive(captured);
-      const started = Promise.withResolvers<void>();
-      void admitted(
-        input.requestId,
-        'synthesis',
-        {
-          ...input,
-          text: converted.text,
-          sound,
-          settingsRevision: captured.revision,
-          providerId: captured.entry.provider.id,
-          pluginId: captured.entry.pluginId,
-          configurationId: captured.configuration.configurationId,
-          configurationRevision: captured.configuration.revision,
-          ...(captured.profileId
-            ? { profileId: captured.profileId, profileRevision: captured.profileRevision }
-            : {}),
-          pluginVersion: captured.entry.version,
-          pluginDigest: captured.entry.digest,
-          cacheKey,
-        },
-        async (signal) => {
-          started.resolve();
-          const cached = await readAudio(cacheKey);
-          if (cached) return { cacheKey, cached: true };
-          let streamedBytes = 0;
-          const audioResult = await captured.entry.provider.synthesize(
-            {
+        if (converted.text.length > 8000) throw speechError('speech-text-invalid');
+        const sound = Object.fromEntries(
+          Object.entries(captured.configuration.options).sort(([a], [b]) => a.localeCompare(b)),
+        );
+        const scope = channels.scope(captured.entry, captured.configuration);
+        const cacheKey = createHash('sha256')
+          .update(
+            JSON.stringify({
+              provider: captured.entry.provider.id,
+              profileId: captured.profileId,
+              configurationId: captured.configuration.configurationId,
+              version: captured.entry.version,
+              digest: captured.entry.digest,
+              sound,
               text: converted.text,
-              streaming: captured.streaming && captured.entry.descriptor.capabilities.streaming,
-              onChunk(chunk) {
-                if (signal.aborted) return;
-                if (!(chunk instanceof Uint8Array)) {
-                  const error = speechError('speech-invalid-response');
-                  current?.controller.abort(error);
-                  throw error;
-                }
-                streamedBytes += chunk.byteLength;
-                if (streamedBytes > SPEECH_MAX_AUDIO_BYTES) {
-                  const error = speechError('speech-response-too-large');
-                  current?.controller.abort(error);
-                  throw error;
-                }
-                if (!captured.entry.descriptor.capabilities.streaming) {
-                  const error = speechError('speech-operation-unsupported');
-                  current?.controller.abort(error);
-                  throw error;
-                }
-                if (captured.streaming)
-                  emit({
-                    requestId: input.requestId,
-                    type: 'chunk',
-                    base64: Buffer.from(chunk).toString('base64'),
-                  });
-              },
-            },
-            channels.context(captured.entry, captured.configuration, signal),
-          );
-          signal.throwIfAborted();
-          if (
-            !audioResult ||
-            !['mp3', 'wav'].includes(audioResult.format) ||
-            !(audioResult.audio instanceof Uint8Array)
+              converter: converted.converterVersion,
+              scope,
+              formats: 1,
+            }),
           )
-            throw speechError('speech-audio-format-unsupported');
-          if (streamedBytes && audioResult.format !== 'mp3')
-            throw speechError('speech-audio-format-unsupported');
-          await persistAudio(cacheKey, audioResult.audio, audioResult.format, signal);
-          return { cacheKey, cached: false };
-        },
-        captured.entry.provider.id,
-      )
-        .then((result) => {
-          const value = result as { cacheKey: string; cached: boolean };
-          emit({ requestId: input.requestId, type: 'complete', ...value });
-        })
-        .catch((error: unknown) => {
-          started.reject(error);
-          const code = speechErrorCode(error);
-          emit(
-            code === 'speech-cancelled'
-              ? { requestId: input.requestId, type: 'cancelled' }
-              : { requestId: input.requestId, type: 'error', code },
-          );
-        });
-      await started.promise;
-      return { requestId: input.requestId };
+          .digest('hex');
+        // start 先准入并保存意图，音频事件可能先于返回回执到达；客户端以 requestId 对齐。
+        assertActive(captured);
+        caller.signal.throwIfAborted();
+        const started = Promise.withResolvers<void>();
+        void admitted(
+          input.requestId,
+          'synthesis',
+          {
+            ...input,
+            text: converted.text,
+            sound,
+            settingsRevision: captured.revision,
+            providerId: captured.entry.provider.id,
+            pluginId: captured.entry.pluginId,
+            configurationId: captured.configuration.configurationId,
+            configurationRevision: captured.configuration.revision,
+            ...(captured.profileId
+              ? { profileId: captured.profileId, profileRevision: captured.profileRevision }
+              : {}),
+            pluginVersion: captured.entry.version,
+            pluginDigest: captured.entry.digest,
+            cacheKey,
+          },
+          async (signal) => {
+            started.resolve();
+            const cached = await readAudio(cacheKey);
+            if (cached) return { cacheKey, cached: true };
+            let streamedBytes = 0;
+            const audioResult = await captured.entry.provider.synthesize(
+              {
+                text: converted.text,
+                streaming: captured.streaming && captured.entry.descriptor.capabilities.streaming,
+                onChunk(chunk) {
+                  if (signal.aborted) return;
+                  if (!(chunk instanceof Uint8Array)) {
+                    const error = speechError('speech-invalid-response');
+                    current?.controller.abort(error);
+                    throw error;
+                  }
+                  streamedBytes += chunk.byteLength;
+                  if (streamedBytes > SPEECH_MAX_AUDIO_BYTES) {
+                    const error = speechError('speech-response-too-large');
+                    current?.controller.abort(error);
+                    throw error;
+                  }
+                  if (!captured.entry.descriptor.capabilities.streaming) {
+                    const error = speechError('speech-operation-unsupported');
+                    current?.controller.abort(error);
+                    throw error;
+                  }
+                  if (captured.streaming)
+                    emit({
+                      requestId: input.requestId,
+                      type: 'chunk',
+                      base64: Buffer.from(chunk).toString('base64'),
+                    });
+                },
+              },
+              channels.context(captured.entry, captured.configuration, signal),
+            );
+            signal.throwIfAborted();
+            if (
+              !audioResult ||
+              !['mp3', 'wav'].includes(audioResult.format) ||
+              !(audioResult.audio instanceof Uint8Array)
+            )
+              throw speechError('speech-audio-format-unsupported');
+            if (streamedBytes && audioResult.format !== 'mp3')
+              throw speechError('speech-audio-format-unsupported');
+            await persistAudio(cacheKey, audioResult.audio, audioResult.format, signal);
+            return { cacheKey, cached: false };
+          },
+          captured.entry.provider.id,
+        )
+          .then((result) => {
+            const value = result as { cacheKey: string; cached: boolean };
+            emit({ requestId: input.requestId, type: 'complete', ...value });
+          })
+          .catch((error: unknown) => {
+            started.reject(error);
+            const code = speechErrorCode(error);
+            emit(
+              code === 'speech-cancelled'
+                ? { requestId: input.requestId, type: 'cancelled' }
+                : { requestId: input.requestId, type: 'error', code },
+            );
+          });
+        await started.promise;
+        return { requestId: input.requestId };
+      });
     },
     async cancel(requestId?: string) {
       if (requestId) subscriptions.get(requestId)?.abort(speechError('speech-cancelled'));

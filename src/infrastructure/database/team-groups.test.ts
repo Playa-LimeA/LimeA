@@ -192,6 +192,22 @@ test('群计划等原轮结束后入场，重启及单成员补发均沿用同�
   assert.ok(next.context.some((line) => line.text === '已补充'));
 });
 
+test('群聊只为已发布回复暴露朗读引用，引用指向该成员的输出消息', async (t) => {
+  const f = await fixture(t);
+  const { store, open, send } = f;
+  send('大家好', { kind: 'members', memberIds: ['a', 'b'] });
+  const first = take(store);
+  assert.equal(open().messages[0]?.replies[0]?.messageId, undefined);
+  const input = inputFor(first);
+  publish(store, first, '已公开');
+  const [reply, other] = open().messages[0]!.replies;
+  assert.equal(reply?.sessionId, first.sessionId);
+  assert.ok(reply?.messageId);
+  assert.equal(store.getMessage(reply.messageId)?.content, '已公开');
+  assert.equal(store.getMessage(reply.messageId)?.sessionId, input.sessionId);
+  assert.equal(other?.messageId, undefined);
+});
+
 test('全员计划在入场时展开，已发布内容在停止及删除计划后可追溯', async (t) => {
   const f = await fixture(t);
   const { store, open, execute } = f;
