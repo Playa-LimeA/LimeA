@@ -8,6 +8,7 @@ import type {
 } from '../../../../shared/contracts/team-group';
 import { emptyTeamGroupDraft, type TeamGroupDraft } from './team-group-draft';
 import { loadCompany } from './team-company-store';
+import { abandonGroupSend, prepareGroupSend, type TeamGroupSend } from './team-group-send';
 
 type Send = Extract<TeamGroupRequest, { op: 'send' }>;
 type RoundAction = Extract<
@@ -28,7 +29,7 @@ export function useTeamGroupChat(services: DesktopApi, roomId: string | null) {
     failed: boolean;
   } | null>(null);
   const requests = useRef(new Set<string>());
-  const sends = useRef(new Map<string, { input: Send; revision: number }>());
+  const sends = useRef<ReadonlyMap<string, TeamGroupSend>>(new Map());
   const refresh = useRef<{
     roomId: string;
     read: () => void;
@@ -125,7 +126,9 @@ export function useTeamGroupChat(services: DesktopApi, roomId: string | null) {
         throw new Error('Unexpected group operation result');
       if (input.op === 'send') {
         const submitted = sends.current.get(id);
-        sends.current.delete(id);
+        const next = new Map(sends.current);
+        next.delete(id);
+        sends.current = next;
         if (result.kind === 'room' && submitted)
           setDrafts((previous) => {
             const current = previous[id];
@@ -166,18 +169,24 @@ export function useTeamGroupChat(services: DesktopApi, roomId: string | null) {
   }
 
   function send(audience: TeamGroupAudience) {
-    if (!roomId || !draft.text.trim() || requests.current.has(roomId) || sends.current.has(roomId))
-      return;
-    const input: Send = {
-      op: 'send',
+    if (!roomId || requests.current.has(roomId)) return;
+    const submitted = prepareGroupSend(sends.current, roomId, draft, audience);
+    if (!submitted) return;
+    sends.current = new Map(sends.current).set(roomId, submitted);
+    void execute(submitted.input);
+  }
+
+  function abandonSend() {
+    if (!roomId) return;
+    const next = abandonGroupSend(
+      sends.current,
       roomId,
-      requestKey: crypto.randomUUID(),
-      text: draft.text.trim(),
-      audience,
-      ...(draft.quote ? { replyToId: draft.quote.id } : {}),
-    };
-    sends.current.set(roomId, { input, revision: draft.revision });
-    void execute(input);
+      requests.current.has(roomId),
+      errors[roomId]?.code ?? null,
+    );
+    if (next === sends.current) return;
+    sends.current = next;
+    setErrors((previous) => ({ ...previous, [roomId]: null }));
   }
 
   function verifySend() {
@@ -200,6 +209,7 @@ export function useTeamGroupChat(services: DesktopApi, roomId: string | null) {
     replyModeError: error?.op === 'setReplyMode' ? error.code : null,
     send,
     verifySend,
+    abandonSend,
     act: (input: RoundAction) => void execute(input),
     setReplyMode: (replyMode: TeamGroupReplyMode) => {
       if (!roomView?.room || sends.current.has(roomView.room.roomId)) return;

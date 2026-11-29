@@ -402,9 +402,21 @@ export function TeamGroupChat({
           )}
           {errorKey && <span role="alert">{t(errorKey)}</span>}
           {verify && (
-            <button type="button" disabled={chat.pending} onClick={chat.verifySend}>
-              {t('chat.team.groupChat.verifySend')}
-            </button>
+            <>
+              <button type="button" disabled={chat.pending} onClick={chat.verifySend}>
+                {t('chat.team.groupChat.verifySend')}
+              </button>
+              <button
+                type="button"
+                disabled={chat.pending}
+                onClick={() => {
+                  chat.abandonSend();
+                  setFocus((previous) => previous + 1);
+                }}
+              >
+                {t('chat.team.groupChat.abandonSend')}
+              </button>
+            </>
           )}
         </div>
       )}
@@ -414,7 +426,7 @@ export function TeamGroupChat({
         eligibleMemberIds={eligibleIds}
         defaults={chat.room ?? department}
         draft={chat.draft}
-        disabled={!chat.room || !!batch || chat.pending || chat.failed || verify}
+        disabled={!chat.room || !!batch || chat.pending || verify}
         promptFocus={focus}
         onDraft={chat.setDraft}
         onSend={chat.send}

@@ -1043,6 +1043,21 @@ test(
       await waitForReplies(invalidRouteQuestion);
       assert.deepEqual(await lastSpeakers(), [roster[2]]);
 
+      await setMode('仅在被提及时');
+      await input().fill('待放弃的发送');
+      await failNextRead(app, DESKTOP_IPC.teamGroup, 'send');
+      await send().click();
+      const abandon = root().getByRole('button', { name: '放弃并编辑', exact: true });
+      await abandon.waitFor();
+      assert.ok(await send().isDisabled());
+      await abandon.click();
+      await t.waitFor(async () => assert.ok(await send().isEnabled()));
+      assert.equal(await input().inputValue(), '待放弃的发送');
+      await sendPlain('放弃后修改并发送');
+      await t.waitFor(async () => assert.equal(await input().inputValue(), ''));
+      assert.equal(await log().getByText('待放弃的发送', { exact: true }).count(), 0);
+      await setMode('自动选择');
+
       const requestCount = requests.length;
       await app.close();
       app = await launchWithProfile(profile);
