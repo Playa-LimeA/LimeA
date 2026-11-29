@@ -35,7 +35,7 @@ export interface PluginTownEvents {
 
 - **默认值**：总开关默认关闭（`enabled = 0`）；每日 AI（人工智能）润色上限默认 `3` 次，可选 `0 / 1 / 3 / 5`（设为 `0` 即纯模板模式，零模型调用）。
 - **调用前校验**：宿主依次校验输入格式、总开关已开启、参与角色均经 `read-town-state` 复核为当前住客（`residentGeneration` 匹配），随后在**单个 SQLite（嵌入式关系数据库）事务**内检查 `eventKey` 幂等、当日已占用配额与角色仍在 `character_library` 且非空白助手，并先写入 `state = 'claimed'` 的意图记录，再发起模型请求。
-- **当日配额统计**：按设备本地自然日（`local_day`）统计 `state IN ('claimed', 'polished', 'unknown')` 的记录数，达到 `daily_polish_limit` 后拒绝继续调用模型并返回 `quota-exceeded`。并发请求在单事务串行占位下不会超额。
+- **当日配额统计**：按设备本地自然日（`local_day`）统计 `state IN ('claimed', 'polished', 'failed', 'unknown')` 的记录数（润色失败同样占用配额，避免插件换 `eventKey` 反复调用模型），达到 `daily_polish_limit` 后拒绝继续调用模型并返回 `quota-exceeded`。并发请求在单事务串行占位下不会超额。
 - **`eventKey` 幂等**：相同 `eventKey` 再次请求直接返回既有结果或状态，不重复扣除当日配额。
 - **重启恢复**：应用启动、插件加载前执行 `recoverTownEventPolishJobs()`，将遗留的 `claimed` 一律结算为 `unknown`，**绝不自动重放**，且 `unknown` 仍计入当日配额。
 - **取消与丢弃**：关闭总开关、停用插件、删除参与角色或触发 15 秒超时（`AbortSignal`）时，进行中的润色任务中止；关闭开关、停用插件或删卡触发的中止会将任务标为 `skip` 并丢弃返回文本，已发出后的超时记为 `unknown`。

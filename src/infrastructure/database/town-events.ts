@@ -119,7 +119,7 @@ export function createTownEventsRepositories(
         }
         const usedRow = db
           .prepare(
-            "SELECT COUNT(*) AS count FROM town_event_polish_jobs WHERE local_day = ? AND state IN ('claimed', 'polished', 'unknown')",
+            "SELECT COUNT(*) AS count FROM town_event_polish_jobs WHERE local_day = ? AND state IN ('claimed', 'polished', 'failed', 'unknown')",
           )
           .get(localDay);
         const usedCount = Number(usedRow?.count ?? 0);

@@ -176,6 +176,31 @@ test('重启恢复将遗留 claimed 置为 unknown、不重放且继续计入当
   );
 });
 
+test('润色失败同样计入当日配额，避免换 eventKey 反复调用模型', async (t) => {
+  const f = await createFixture(t);
+  f.store.updateTownEventSettings({ enabled: true, dailyPolishLimit: 1 });
+  const claimed = f.store.claimTownEventPolish({
+    eventKey: 'k-failed',
+    pluginDigest: 'digest-1',
+    participantIds: ['alice'],
+    localDay: '2026-04-01',
+    now: 1_700_000_000_000,
+  });
+  assert.equal(claimed.status, 'claimed');
+  if (claimed.status !== 'claimed') return;
+  f.store.settleTownEventPolishJob({ jobId: claimed.jobId, state: 'failed' });
+  assert.deepEqual(
+    f.store.claimTownEventPolish({
+      eventKey: 'k-next',
+      pluginDigest: 'digest-1',
+      participantIds: ['alice'],
+      localDay: '2026-04-01',
+      now: 1_700_000_001_000,
+    }),
+    { status: 'quota-exceeded' },
+  );
+});
+
 test('关闭开关或删除角色时使进行中的 claimed 任务失效并标为 skip', async (t) => {
   const f = await createFixture(t);
   f.store.updateTownEventSettings({ enabled: true, dailyPolishLimit: 3 });
