@@ -1142,6 +1142,7 @@ export const zhCN = {
     loading: '正在加载插件…',
     failed: '插件暂时无法打开',
     retry: '重试',
+    seatsUnavailable: '席位暂不可用',
     back: '返回列表',
     manage: '管理插件',
     add: '添加插件',

@@ -197,10 +197,27 @@ test('办公室事务保留工位、过滤失效成员，并在席位写失败�
   db.exec(
     "CREATE TEMP TRIGGER office_failure BEFORE INSERT ON team_office_seats BEGIN SELECT RAISE(ABORT,'forced office failure'); END",
   );
-  assert.throws(seatMap, /forced office failure/);
-  assert.equal(
-    db.prepare("SELECT seat_index FROM team_office_seats WHERE character_id='a'").get()?.seat_index,
-    0,
+  const degraded = store.getTeamOfficeSnapshot();
+  assert.equal(degraded.seatsUnavailable, true);
+  assert.equal(degraded.activityState, 'ready');
+  assert.deepEqual(
+    degraded.members.map((member) => [member.characterId, member.seatIndex]),
+    [
+      ['a', null],
+      ['b', null],
+      ['outside', null],
+    ],
+  );
+  // The failed seat transaction rolled back: the earlier seats are intact and nothing partial remains.
+  assert.deepEqual(
+    db
+      .prepare('SELECT character_id AS id, seat_index AS seat FROM team_office_seats ORDER BY id')
+      .all()
+      .map((row) => ({ ...row })),
+    [
+      { id: 'a', seat: 0 },
+      { id: 'b', seat: 1 },
+    ],
   );
   db.exec('DROP TRIGGER office_failure');
   assert.deepEqual(seatMap(), { a: null, b: 1, outside: 0 });

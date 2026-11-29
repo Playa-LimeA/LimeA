@@ -367,6 +367,13 @@ button.team-title-pill[aria-expanded='true'] {
   height: 100%;
   min-width: 0;
 }
+.team-office-seats-note {
+  flex: none;
+  margin: 8px;
+  color: var(--muted-foreground);
+  font-size: 12px;
+  text-align: center;
+}
 .team-office-retry {
   flex: none;
   align-self: center;

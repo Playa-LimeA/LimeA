@@ -68,6 +68,7 @@ export function TeamOfficeSurface({
         !previous ||
         previous === 'failed' ||
         previous.activityState !== next.activityState ||
+        previous.seatsUnavailable !== next.seatsUnavailable ||
         previous.members.length !== next.members.length
       )
         return next;
@@ -169,16 +170,19 @@ export function TeamOfficeSurface({
       companyName: company.name,
       rosterState: 'ready',
       activityState: data.activityState,
+      ...(data.seatsUnavailable ? { seatsUnavailable: true } : {}),
       members: data.members.map(({ characterId, name, avatarUrl, seatIndex, activity }) => ({
         characterId,
         name,
         avatar: avatarUrl,
         seatIndex,
-        isAssistant: seatIndex === null,
+        isAssistant: data.seatsUnavailable
+          ? characterId === company.assistantMemberId
+          : seatIndex === null,
         activity,
       })),
     };
-  }, [company.name, data, selfAvatar]);
+  }, [company.name, company.assistantMemberId, data, selfAvatar]);
 
   async function openMember(characterId: string, signal: AbortSignal) {
     const request = Symbol();
@@ -208,6 +212,11 @@ export function TeamOfficeSurface({
         snapshot={snapshot}
         onOpenMember={openMember}
       />
+      {data !== 'failed' && data?.seatsUnavailable && (
+        <p className="team-office-seats-note" role="status">
+          {t('pluginPanels.seatsUnavailable')}
+        </p>
+      )}
       {(data === 'failed' || data?.activityState === 'failed') && (
         <button
           type="button"

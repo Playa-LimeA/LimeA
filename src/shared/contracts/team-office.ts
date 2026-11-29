@@ -14,4 +14,6 @@ export interface TeamOfficeMember {
 export interface TeamOfficeSnapshot {
   members: TeamOfficeMember[];
   activityState: 'ready' | 'failed';
+  /** 席位写入失败时为 true：名册与活动照常返回，所有 seatIndex 为 null。 */
+  seatsUnavailable?: true;
 }
