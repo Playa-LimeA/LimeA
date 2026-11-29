@@ -45,6 +45,27 @@ test('expired travel uses the most recently reached scene without a destination'
   assert.doesNotMatch(String(text), /Crossing|Destination/);
 });
 
+test('expanded streets report a crossing and the destination without trusting input labels', async () => {
+  const recorded = {
+    scene: 'east_junction',
+    point: 'east_crosswalk_wait',
+    activity: 'crossing',
+    destination: 'riverside_plaza',
+    updatedAt: Date.now(),
+  };
+  const crossing = await readTownPromptState(async () => recorded);
+  assert.ok(crossing);
+  assert.equal(
+    townStateMessage(crossing, 'zh-CN').content,
+    '【当前小镇状态】\n地点：东街口 · 斑马线\n动作：正在过街\n阶段：在路上\n目的地：滨河广场',
+  );
+  assert.equal(await readTownPromptState(async () => ({ ...recorded, scene: 'cinema' })), null);
+  assert.equal(
+    await readTownPromptState(async () => ({ ...recorded, location: 'unverified text' })),
+    null,
+  );
+});
+
 test('park and café activities are projected only at their confirmed visit points', async () => {
   for (const [scene, point, activity, place, label] of [
     ['park', 'park_lookout', 'watching_water', '公园 · 木平台', '在水边看看'],
@@ -61,6 +82,26 @@ test('park and café activities are projected only at their confirmed visit poin
       null,
     );
   }
+});
+
+test('an expanded activity requires its confirmed scene and point', async () => {
+  const recorded = {
+    scene: 'cinema',
+    point: 'cinema_watch',
+    activity: 'watching_film',
+    updatedAt: Date.now(),
+  };
+  const state = await readTownPromptState(async () => recorded);
+  assert.ok(state);
+  assert.equal(
+    townStateMessage(state, 'en-US').content,
+    '[Current Town State]\nLocation: Breeze Cinema · Screen One\nActivity: Watching a movie\nPhase: Arrived',
+  );
+  assert.equal(
+    await readTownPromptState(async () => ({ ...recorded, point: 'cinema_ticket' })),
+    null,
+  );
+  assert.equal(await readTownPromptState(async () => ({ ...recorded, scene: 'arcade' })), null);
 });
 
 test('home activities use the appropriate furniture area and agree with the panel status', async () => {
