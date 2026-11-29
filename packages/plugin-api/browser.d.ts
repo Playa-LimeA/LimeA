@@ -107,7 +107,7 @@ export interface TeamOfficeSnapshot {
   readonly selfAvatar?: string | null;
   readonly rosterState: 'loading' | 'ready' | 'failed';
   readonly activityState: 'loading' | 'ready' | 'failed';
-  /** 为 true 时宿主暂时无法写入席位：成员的 seatIndex 均为 null，且不视为助理。旧插件可忽略。 */
+  /** 为 true 时宿主暂时无法写入席位：普通成员的 seatIndex 亦为 null，助理身份按 member.isAssistant 区分。旧插件可忽略。 */
   readonly seatsUnavailable?: boolean;
   readonly members: readonly TeamOfficeMember[];
 }

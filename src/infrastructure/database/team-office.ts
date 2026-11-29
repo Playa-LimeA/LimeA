@@ -55,7 +55,11 @@ function reconcileSeats(db: DatabaseSync): SeatedMember[] {
     assign.run(id, next);
     seats.set(id, next++);
   }
-  return cards.map((card) => ({ ...card, seatIndex: seats.get(card.characterId) ?? null }));
+  return cards.map((card) => ({
+    ...card,
+    seatIndex: seats.get(card.characterId) ?? null,
+    isAssistant: card.characterId === assistantId,
+  }));
 }
 
 const priority = {
@@ -110,16 +114,21 @@ export function getTeamOfficeSnapshot(
   transact: <T>(fn: () => T) => T,
 ): TeamOfficeSnapshot {
   // Run separately from invitations, role changes and the read-only activity query.
-  // The roster is read first so an unavailable company still fails the request;
-  // only the seat write is allowed to degrade.
+  // Re-reading the roster on failure lets an unavailable company or broken roster
+  // still fail the request without logging a misleading seat-write warning.
   let members: SeatedMember[];
   let seatsUnavailable = false;
   try {
     members = transact(() => reconcileSeats(db));
   } catch (error) {
+    const { cards, assistantId } = loadRoster(db);
     console.warn('团队办公室席位写入失败', error);
     seatsUnavailable = true;
-    members = loadRoster(db).cards.map((card) => ({ ...card, seatIndex: null }));
+    members = cards.map((card) => ({
+      ...card,
+      seatIndex: null,
+      isAssistant: card.characterId === assistantId,
+    }));
   }
   const seatFlag = seatsUnavailable ? { seatsUnavailable: true as const } : {};
   let activities: Map<string, TeamOfficeActivity>;

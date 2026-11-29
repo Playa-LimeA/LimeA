@@ -10,7 +10,7 @@
 
 宿主仅向声明 `profile:avatar` 且通过验证的「团队办公室」插件面板 `team.office.floor` 提供可选的 `selfAvatar`。该字段来自当前窗口使用的本机头像，用户尚未设置时为 `null`。总裁头像不参与成员工位分配或办公活动。
 
-面板导出 `mount(container, context)`，专用上下文类型为 `TeamOfficePanelContext`。调用 `context.subscribe(listener)` 在面板可见时接收公司的显示名、名册和活动加载状态、成员标识、姓名、头像、席位与粗粒度活动状态。收到成功的空名册时展示空席，活动未知用 `unknown` 表达。点击工位时调用 `await context.openMember(characterId)`，宿主复核当前成员并选择私聊，成功时返回 `true`。面板同时获得语言、资源基址、撤销信号和可见性订阅。
+面板导出 `mount(container, context)`，专用上下文类型为 `TeamOfficePanelContext`。调用 `context.subscribe(listener)` 在面板可见时接收公司的显示名、名册和活动加载状态、成员标识、姓名、头像、席位与粗粒度活动状态。收到成功的空名册时展示空席，活动未知用 `unknown` 表达；席位暂时无法写入时快照附带 `seatsUnavailable: true`，普通成员的 `seatIndex` 亦为 `null`，助理身份按 `isAssistant` 区分。点击工位时调用 `await context.openMember(characterId)`，宿主复核当前成员并选择私聊，成功时返回 `true`。面板同时获得语言、资源基址、撤销信号和可见性订阅。
 
 切换左侧聊天时楼层继续显示。面板暂时隐藏后暂停推送，重新可见时恢复快照。其他窗口启停无关插件时会更新右栏可选面板，当前办公室保留所在楼层。收到范围未知的插件变更时，宿主保留实例并暂停其数据和导航，重新核实启用状态与资源版本后再恢复。显式关闭或办公室插件失效时，宿主卸载模块并清理订阅。
 

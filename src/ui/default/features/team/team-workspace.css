@@ -379,6 +379,9 @@ button.team-title-pill[aria-expanded='true'] {
   align-self: center;
   margin: 8px;
 }
+.team-office-seats-note + .team-office-retry {
+  margin-top: 0;
+}
 .team-badge-separator:is(:focus-visible, [data-separator='hover']) {
   background: var(--primary);
 }
