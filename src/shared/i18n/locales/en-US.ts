@@ -2807,6 +2807,8 @@ export const enUS = {
       favoriteCharacters: 'Favorite characters',
       favoritePlugins: 'Top plugins',
       unknownPlugin: 'Unknown plugin',
+      pluginCalls_one: '{{count}} call',
+      pluginCalls_other: '{{count}} calls',
       characterTokens: 'Lifetime tokens',
       deletedCharacter: 'Deleted character',
       title: 'Personal profile',
