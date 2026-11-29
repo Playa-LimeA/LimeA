@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { createTownRunAccess } from '../bootstrap/town-run-access.ts';
 import { readTownPromptState, townStateMessage, townSystemInstruction } from './town-context.ts';
 
 test('town prompt reports the crossing before the destination and the activity after arrival', async () => {
@@ -118,4 +119,100 @@ test('unavailable or inconsistent data supplies no activity to the model', async
     }),
     null,
   );
+});
+
+const baseEventSnapshot = {
+  scene: 'cafe',
+  point: 'order_at_counter',
+  activity: 'browsing_cafe',
+  updatedAt: Date.now(),
+  residentGeneration: 2,
+};
+
+test('readTownPromptState 严格校验并截断 recentEvents（最多 2 条、每条 ≤ 120 字符）', async () => {
+  const longText = '早'.repeat(150);
+  const state = await readTownPromptState(
+    async () => ({
+      ...baseEventSnapshot,
+      recentEvents: ['  在咖啡厅偶遇朋友  ', longText, '第三条应被丢弃'],
+    }),
+    { includeRecentEvents: true },
+  );
+  assert.ok(state);
+  assert.equal(state.recentEvents?.length, 2);
+  assert.equal(state.recentEvents?.[0], '在咖啡厅偶遇朋友');
+  assert.equal([...state.recentEvents![1]!].length, 120);
+
+  const zhMsg = townStateMessage(state, 'zh-CN');
+  assert.equal(zhMsg.role, 'user');
+  assert.ok(typeof zhMsg.content === 'string');
+  assert.ok(zhMsg.content.includes('【当前小镇状态】'));
+  assert.ok(zhMsg.content.includes('近期小镇见闻：'));
+  assert.ok(zhMsg.content.includes('- 在咖啡厅偶遇朋友'));
+  assert.equal(zhMsg.content.includes('第三条应被丢弃'), false);
+
+  const enMsg = townStateMessage(state, 'en-US');
+  assert.ok(typeof enMsg.content === 'string' && enMsg.content.includes('Recent town events:'));
+});
+
+test('开关关闭或字段非法时忽略 recentEvents，基础小镇状态照常保留', async () => {
+  const withoutFlag = await readTownPromptState(async () => ({
+    ...baseEventSnapshot,
+    recentEvents: ['不应该注入的事件'],
+  }));
+  assert.ok(withoutFlag);
+  assert.equal(withoutFlag.recentEvents, undefined);
+
+  const malformed = await readTownPromptState(
+    async () => ({
+      ...baseEventSnapshot,
+      recentEvents: [123, { bad: true }],
+    }),
+    { includeRecentEvents: true },
+  );
+  assert.ok(malformed);
+  assert.equal(malformed.recentEvents, undefined);
+});
+
+test('createTownRunAccess 仅在 chat 模式、支持事件且开关开启时注入 recentEvents，Team 模式绝不注入', async () => {
+  let enabled = false;
+  let eventsCapable = true;
+  const access = createTownRunAccess({
+    installation: () => ({ key: 'inst:1', residency: true, events: eventsCapable }),
+    role: async () => 'alice',
+    read: async () => ({
+      ...baseEventSnapshot,
+      recentEvents: ['在公园偶遇了老朋友。'],
+    }),
+    eventsEnabled: async () => enabled,
+  });
+
+  const disabledPrompt = await access.prompt(
+    { mode: 'chat', runId: 'run-1', sessionId: 's1' },
+    'alice',
+  );
+  assert.ok(disabledPrompt?.state);
+  assert.equal(disabledPrompt.state.recentEvents, undefined);
+
+  enabled = true;
+  const enabledPrompt = await access.prompt(
+    { mode: 'chat', runId: 'run-2', sessionId: 's1' },
+    'alice',
+  );
+  assert.deepEqual(enabledPrompt?.state?.recentEvents, ['在公园偶遇了老朋友。']);
+
+  eventsCapable = false;
+  const incapablePrompt = await access.prompt(
+    { mode: 'chat', runId: 'run-3', sessionId: 's1' },
+    'alice',
+  );
+  assert.ok(incapablePrompt?.state);
+  assert.equal(incapablePrompt.state.recentEvents, undefined);
+
+  eventsCapable = true;
+  const teamPrompt = await access.prompt(
+    { mode: 'group', runId: 'run-4', sessionId: 'team:g1' },
+    'alice',
+  );
+  assert.equal(teamPrompt, undefined);
 });
