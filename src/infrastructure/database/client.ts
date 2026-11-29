@@ -4,6 +4,7 @@ import type { TeamGroupStore } from '../../application/ports/team-group-store.ts
 import type { TeamSkillStore } from '../../application/ports/team-skill-store.ts';
 import type { TeamReadStore } from '../../application/ports/team-read-store.ts';
 import type { MomentsStore } from '../../application/ports/moments-store.ts';
+import type { TownEventsStore } from '../../application/ports/town-events-store.ts';
 import type { ImageGenerationStore } from '../../application/ports/image-generation-store.ts';
 import type { McpStore } from '../../application/ports/mcp-store.ts';
 import type { MemoryStore } from '../../application/ports/memory-store.ts';
@@ -140,6 +141,7 @@ export function createDatabaseClient(options: {
     TeamSkillStore &
     TeamReadStore &
     MomentsStore &
+    TownEventsStore &
     MemoryStore &
     McpStore = {
     teamGroupCommand: (...args) => invoke('teamGroupCommand', ...args),
@@ -192,6 +194,13 @@ export function createDatabaseClient(options: {
     validateMomentAction: (input) => invoke('validateMomentAction', input),
     settleMomentAction: (input) => invoke('settleMomentAction', input),
     recoverMomentActions: (input) => invoke('recoverMomentActions', input),
+    getTownEventSettings: () => invoke('getTownEventSettings'),
+    updateTownEventSettings: (input) => invoke('updateTownEventSettings', input),
+    claimTownEventPolish: (input) => invoke('claimTownEventPolish', input),
+    validateTownEventPolishJob: (input) => invoke('validateTownEventPolishJob', input),
+    settleTownEventPolishJob: (input) => invoke('settleTownEventPolishJob', input),
+    skipClaimedTownEventPolishJobs: (input) => invoke('skipClaimedTownEventPolishJobs', input),
+    recoverTownEventPolishJobs: () => invoke('recoverTownEventPolishJobs'),
     listMcpServers: (...args) => invoke('listMcpServers', ...args),
     saveMcpServer: (...args) => invoke('saveMcpServer', ...args),
     publishMcpCatalog: (...args) => invoke('publishMcpCatalog', ...args),

@@ -523,5 +523,10 @@
     "id": "0112_team_group_schedules",
     "file": "0112_team_group_schedules.sql",
     "sha256": "d1410af1951d4afdc38fedb2bbcdb530d6b7e0cfa6b7f76a93dd91f80a8f2356"
+  },
+  {
+    "id": "0114_town_events",
+    "file": "0114_town_events.sql",
+    "sha256": "b2f9349f3ae00662f8d72fc526f4e9567f24a38bea9acc99c73bcb6541f2596b"
   }
 ]
