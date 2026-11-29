@@ -1,5 +1,6 @@
 import {
   createPluginToolRegistry,
+  supportsTownEvents,
   supportsTownResidents,
   type TownToolActorResolver,
 } from './tool-registry.ts';
@@ -58,6 +59,14 @@ export interface PluginHostBridge {
   connections?: import('./tool-registry.ts').PluginConnectionFactory;
   isSessionRunning?: (sessionId: string) => Promise<boolean>;
   listTownCharacters?: NonNullable<AbilityPluginContext['townCharacters']>['list'];
+  townEvents?: {
+    polish: (
+      pluginDigest: string,
+      input: import('@limea/plugin-api').TownEventPolishInput,
+      signal: AbortSignal,
+    ) => Promise<import('@limea/plugin-api').TownEventPolishResult>;
+    getSettings: () => Promise<import('@limea/plugin-api').TownEventSettings>;
+  };
   resolveTownActor?: TownToolActorResolver;
   databaseWorkerPath?: string;
   /** 后台进程没有对话框能力，选择文件的请求经主进程桥接完成。 */
@@ -181,6 +190,8 @@ export function createAbilityPluginHost(
               ...(bridge.databaseWorkerPath ? { workerPath: bridge.databaseWorkerPath } : {}),
             });
             ctx.effect(() => () => storage.dispose());
+            const pluginAbortController = new AbortController();
+            ctx.effect(() => () => pluginAbortController.abort());
             const facade: AbilityPluginContext = {
               ...(memoryFacade ? { memory: memoryFacade } : {}),
               canvas: { validate: (value) => canvasDocumentSchema.parse(value) },
@@ -221,6 +232,36 @@ export function createAbilityPluginHost(
                         };
                         ctx.effect(() => unsubscribe);
                         return unsubscribe;
+                      },
+                    },
+                  }
+                : {}),
+              ...(supportsTownEvents(manifest) && bridge.townEvents
+                ? {
+                    townEvents: {
+                      async polish(input) {
+                        if (!token.active || pluginAbortController.signal.aborted) {
+                          return { status: 'disabled' };
+                        }
+                        try {
+                          const result = await bridge.townEvents!.polish(
+                            record.digest,
+                            input,
+                            pluginAbortController.signal,
+                          );
+                          if (!token.active || pluginAbortController.signal.aborted) {
+                            return { status: 'disabled' };
+                          }
+                          return result;
+                        } catch {
+                          return { status: 'failed' };
+                        }
+                      },
+                      async getSettings() {
+                        if (!token.active || pluginAbortController.signal.aborted) {
+                          return { enabled: false, dailyPolishLimit: 0 };
+                        }
+                        return bridge.townEvents!.getSettings();
                       },
                     },
                   }
