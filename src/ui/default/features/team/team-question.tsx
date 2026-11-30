@@ -169,6 +169,7 @@ export function TeamQuestion({
                 <button
                   type="button"
                   className="team-ask-choice team-ask-other"
+                  aria-label={t('ask.otherLabel')}
                   aria-pressed={draft.other}
                   onClick={() =>
                     update(q.id, {
@@ -180,13 +181,13 @@ export function TeamQuestion({
                   }
                 >
                   <ChoiceLetter index={q.options.length} />
-                  {t('ask.otherLabel')}
+                  {!draft.other && t('ask.otherLabel')}
                 </button>
                 {draft.other && (
                   <Textarea
                     className="team-ask-other-answer"
                     aria-label={t('ask.other')}
-                    placeholder={t('ask.textAnswer')}
+                    placeholder={t('ask.otherLabel')}
                     maxLength={2000}
                     ref={focusAnswer}
                     value={draft.custom}
