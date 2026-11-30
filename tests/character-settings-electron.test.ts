@@ -1,4 +1,5 @@
 import { createProjectFromOpenMenu } from './fixtures/create-project.ts';
+import { selectCarouselCharacter } from './fixtures/select-carousel-character.ts';
 import { setTimeout as delay } from 'node:timers/promises';
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -265,10 +266,7 @@ test(
         );
       });
       assert.ok(fits, 'expanded role picker must remain inside the chat pane');
-      await page
-        .locator('.conversation-character-picker .character-tile')
-        .filter({ hasText: '昔涟' })
-        .click();
+      await selectCarouselCharacter(page, '昔涟');
       await page.locator('.character-carousel-details').filter({ hasText: '昔涟' }).waitFor();
       await page.waitForFunction(
         () =>

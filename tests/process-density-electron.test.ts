@@ -12,6 +12,7 @@ import { protocolStream } from './fixtures/model-protocol-stream.ts';
 import { nativeSearchStream } from './fixtures/native-search-stream.ts';
 import { readProtocolStream } from './fixtures/read-protocol-stream.ts';
 import { createProjectFromOpenMenu } from './fixtures/create-project.ts';
+import { selectCarouselCharacter } from './fixtures/select-carousel-character.ts';
 import type { DesktopApi } from '../src/shared/contracts/app.ts';
 
 declare const window: Window & { limea: DesktopApi };
@@ -703,7 +704,7 @@ test(
 
     await page.evaluate(() => window.limea.characterLibrary({ type: 'create', name: '学习搭档' }));
     await switchTo('Learn');
-    await workspace().locator('.character-tile').filter({ hasText: '学习搭档' }).click();
+    await selectCarouselCharacter(workspace(), '学习搭档');
     await send('请抽查我对对象的理解');
     await submit('哪个是对象？');
     const review = workspace().locator('.quiz-review-card');
