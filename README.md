@@ -7,6 +7,10 @@
   <a href="https://gitcode.com/Playa-LimeA/LimeA"><img src="./docs/assets/readme/icon/gitcode-badge.svg" alt="GitCode"></a>
 </p>
 
+<p align="center">
+  <a href="./README.md">简体中文</a> | <a href="./README.en.md">English</a>
+</p>
+
 你是否想过，让喜欢的角色们住进你的电脑陪你工作，陪你学习、整理笔记，陪你聊天，也能一起玩游戏？
 
 LimeA 在具备主流 Coding Agent 能力的基础上，让角色更有陪伴感——不只是聊天，还能帮你工作、陪你学习、陪你玩，帮你成长。

@@ -7,6 +7,10 @@
   <a href="https://gitcode.com/Playa-LimeA/LimeA"><img src="./docs/assets/readme/icon/gitcode-badge.svg" alt="GitCode"></a>
 </p>
 
+<p align="center">
+  <a href="./README.md">简体中文</a> | <a href="./README.en.md">English</a>
+</p>
+
 Have you ever imagined your favorite characters living on your computer, working alongside you, helping you study and organize your notes, chatting with you, and even playing games together?
 
 LimeA combines the capabilities of modern coding agents with a more personal sense of companionship. Your characters are more than someone to chat with — they can work with you, learn with you, play with you, and help you grow.
