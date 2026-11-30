@@ -23,11 +23,11 @@ jobs:
     # 元数据缓存未命中时（lockfile 变更那一次）install 仍要联网核对发布时间，镜像变慢会明显拉长该步骤，留出余量。
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           # 迁移冻结检查通过 Git 读取历史迁移清单，浅克隆会缺少对象。
           fetch-depth: 0
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
           node-version-file: '.node-version'
       - name: Install pnpm
@@ -73,11 +73,11 @@ jobs:
     env:
       NODE_OPTIONS: --max-old-space-size=4096
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           # 迁移审计会读取 Git 历史。
           fetch-depth: 0
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
           node-version-file: '.node-version'
       - name: Install pnpm
