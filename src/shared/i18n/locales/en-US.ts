@@ -1224,6 +1224,7 @@ export const enUS = {
     loading: 'Loading plugin…',
     failed: 'The plugin could not be opened',
     retry: 'Retry',
+    seatsUnavailable: 'Seats are temporarily unavailable',
     back: 'Back to list',
     manage: 'Manage plugins',
     add: 'Add plugins',

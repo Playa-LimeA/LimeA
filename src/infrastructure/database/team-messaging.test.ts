@@ -324,11 +324,13 @@ test('办公室事务保留工位、过滤失效成员，并在席位写失败�
     await rm(directory, { recursive: true, force: true });
   });
   const { store, db } = await fixture(t, firstConnection);
+  const warnings = t.mock.method(console, 'warn', () => {});
   const seatMap = () =>
     Object.fromEntries(
       store.getTeamOfficeSnapshot().members.map((member) => [member.characterId, member.seatIndex]),
     );
   assert.throws(() => store.getTeamOfficeSnapshot(), /Company unavailable/);
+  assert.equal(warnings.mock.callCount(), 0);
   store.teamRoster({ op: 'initialize', memberIds: [], assistantMemberId: null });
   assert.deepEqual(store.getTeamOfficeSnapshot(), { members: [], activityState: 'ready' });
   store.teamRoster({ op: 'invite', memberIds: ['a', 'b'] });
@@ -338,10 +340,28 @@ test('办公室事务保留工位、过滤失效成员，并在席位写失败�
   db.exec(
     "CREATE TEMP TRIGGER office_failure BEFORE INSERT ON team_office_seats BEGIN SELECT RAISE(ABORT,'forced office failure'); END",
   );
-  assert.throws(seatMap, /forced office failure/);
-  assert.equal(
-    db.prepare("SELECT seat_index FROM team_office_seats WHERE character_id='a'").get()?.seat_index,
-    0,
+  const degraded = store.getTeamOfficeSnapshot();
+  assert.equal(warnings.mock.callCount(), 1);
+  assert.equal(degraded.seatsUnavailable, true);
+  assert.equal(degraded.activityState, 'ready');
+  assert.deepEqual(
+    degraded.members.map((member) => [member.characterId, member.seatIndex, member.isAssistant]),
+    [
+      ['a', null, true],
+      ['b', null, false],
+      ['outside', null, false],
+    ],
+  );
+  // The failed seat transaction rolled back: the earlier seats are intact and nothing partial remains.
+  assert.deepEqual(
+    db
+      .prepare('SELECT character_id AS id, seat_index AS seat FROM team_office_seats ORDER BY id')
+      .all()
+      .map((row) => ({ ...row })),
+    [
+      { id: 'a', seat: 0 },
+      { id: 'b', seat: 1 },
+    ],
   );
   db.exec('DROP TRIGGER office_failure');
   assert.deepEqual(seatMap(), { a: null, b: 1, outside: 0 });
@@ -373,6 +393,7 @@ test('办公室事务保留工位、过滤失效成员，并在席位写失败�
     name: 'b',
     avatarUrl: avatar,
     seatIndex: 0,
+    isAssistant: false,
     activity: 'idle',
   });
   assert.deepEqual(seatMap(), { b: 1, outside: 0 });
