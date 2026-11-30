@@ -5,16 +5,17 @@ import type { Locator, Page } from 'playwright';
  * 并等待该卡片可见且进入选中态（aria-pressed="true"）。
  */
 export async function selectCarouselCharacter(scope: Locator | Page, name: string) {
-  const carousel = scope.locator('.character-carousel');
+  const carousel = scope.locator('.character-carousel:visible');
   await carousel.waitFor();
   const cards = carousel.locator('.character-tile');
-  await cards.filter({ hasText: name }).first().waitFor({ state: 'attached' });
+  await carousel
+    .getByRole('button', { name: `选择角色：${name}`, exact: true, includeHidden: true })
+    .waitFor({ state: 'attached' });
   const { total, targetIndex, currentIndex } = await cards.evaluateAll((elements, expected) => {
     const names = elements.map(
       (element) => element.querySelector('.character-tile-name')?.textContent?.trim() ?? '',
     );
-    const exact = names.indexOf(expected);
-    const targetIndex = exact >= 0 ? exact : names.findIndex((text) => text.includes(expected));
+    const targetIndex = names.indexOf(expected);
     const currentIndex = elements.findIndex((element) => element.getAttribute('tabindex') === '0');
     return { total: elements.length, targetIndex, currentIndex };
   }, name);
