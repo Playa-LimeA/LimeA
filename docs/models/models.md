@@ -80,7 +80,7 @@ AI SDK 7.0.171 对部分缺少协议终态的响应返回 `interrupted`（响应
 
 ### 聊天推理强度
 
-“思考”使用现有 Radix Popover（浮层组件）与浏览器原生范围滑块，只显示模型实际支持的档位，不提供额外的“自动”选项；单一档位只显示当前值，不绘制不可调节的滑杆。目录提供 `reasoning.supported`、可选 `reasoning.efforts`、控制形态 `reasoning.forms` 与关闭结论 `reasoning.canDisable`。用户在 2026-10-13 确认由 LimeA 的 [reasoning-toggles.ts](../../src/integrations/models/reasoning-toggles.ts) 维护必要的开关映射，按当前渠道、模型和协议投影成 `reasoningToggles`，界面和后台共用同一结论。开关式只显示开启/关闭两项；切换模型或协议后，仍受支持的会话档位继续使用，否则回退对应默认值。目录不支持推理或当前协议没有可用控制方式时，输入框不渲染思考控件及其容器。不能关闭思考只会排除 `none` / `off`，不会隐藏目录提供的 effort 档位。
+“思考”使用现有 Radix Popover（浮层组件）与浏览器原生范围滑块，只显示模型实际支持的档位，不提供额外的“自动”选项；单一档位只显示当前值，不绘制不可调节的滑杆。档位名称在界面上按语言显示（中文为 `minimal` 极简、`low` 低、`medium` 中、`high` 高、`xhigh` 超高、`max` 极致，`none` / `off` 为“关闭”，`on` 为“开启”），发送给模型的仍是原始档位字符串；自定义映射中未收录的档位直接显示原文，不随厂商更新维护固定映射表。目录提供 `reasoning.supported`、可选 `reasoning.efforts`、控制形态 `reasoning.forms` 与关闭结论 `reasoning.canDisable`。用户在 2026-10-13 确认由 LimeA 的 [reasoning-toggles.ts](../../src/integrations/models/reasoning-toggles.ts) 维护必要的开关映射，按当前渠道、模型和协议投影成 `reasoningToggles`，界面和后台共用同一结论。开关式只显示开启/关闭两项；切换模型或协议后，仍受支持的会话档位继续使用，否则回退对应默认值。目录不支持推理或当前协议没有可用控制方式时，输入框不渲染思考控件及其容器。不能关闭思考只会排除 `none` / `off`，不会隐藏目录提供的 effort 档位。
 
 已核实映射：
 

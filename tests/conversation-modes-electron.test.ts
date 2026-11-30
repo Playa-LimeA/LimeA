@@ -1676,14 +1676,14 @@ test('公司助理从已入职角色中选择，更换后私聊和草稿跟随�
     await onboarding.settle(2);
     await root.getByRole('button', { name: '返回 Team' }).click();
     await openDirectSettings(page);
-    await effort.filter({ hasText: '思考 high' }).click();
+    await effort.filter({ hasText: '思考 高' }).click();
     const slider = page.getByRole('slider', { name: '推理强度' });
     await slider.press('End');
     await slider.press('Escape');
     await sidebar.getByRole('button', { name: '知更鸟', exact: true }).click();
-    await effort.filter({ hasText: 'high' }).waitFor();
+    await effort.filter({ hasText: '高' }).waitFor();
     await fireflyRow.click();
-    await effort.filter({ hasText: 'max' }).waitFor();
+    await effort.filter({ hasText: '极致' }).waitFor();
     assert.equal(await composer.inputValue(), '私聊消息');
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await page.clock.install();
@@ -1799,7 +1799,7 @@ test('公司助理从已入职角色中选择，更换后私聊和草稿跟随�
     await upgrade.click();
     await upgrade.waitFor({ state: 'hidden' });
     await openDirectSettings(page);
-    await effort.filter({ hasText: 'max' }).click();
+    await effort.filter({ hasText: '极致' }).click();
     await slider.press('Home');
     await slider.press('Escape');
     await composer.fill('刚才说了什么？');
@@ -1944,7 +1944,7 @@ test('公司助理从已入职角色中选择，更换后私聊和草稿跟随�
     await restarted.getByRole('log').getByText('角色回信2', { exact: true }).waitFor();
     await (await openDirectSettings(reopened)).locator('button[title="deepseek-flash"]').waitFor();
     await selectDirectModel(reopened, models.reasoning);
-    await restarted.getByRole('button', { name: /^推理强度: low$/ }).waitFor();
+    await restarted.getByRole('button', { name: /^推理强度: 低$/ }).waitFor();
     // Work 项目列表暂时不可用时，助理仍按自己的模型目录显示当前选择。
     await failNextRead(app, DESKTOP_IPC.getWorkspaces);
     await reopened.reload();

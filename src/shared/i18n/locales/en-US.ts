@@ -2159,6 +2159,12 @@ export const enUS = {
       'Enable or disable thinking for this model; model or protocol changes restore its default',
     reasoningDefault: 'Custom mapping default level: {{level}}',
     reasoningCatalog: 'Use the levels supported by this channel model; initial level: {{level}}',
+    reasoningLevelMinimal: 'Minimal',
+    reasoningLevelLow: 'Low',
+    reasoningLevelMedium: 'Medium',
+    reasoningLevelHigh: 'High',
+    reasoningLevelXhigh: 'Extra high',
+    reasoningLevelMax: 'Max',
     copyMessage: 'Copy message',
     branch: {
       action: 'Branch from here',

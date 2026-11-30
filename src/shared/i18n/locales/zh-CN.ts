@@ -2040,6 +2040,12 @@ export const zhCN = {
     reasoningToggle: '只控制当前模型是否思考，切换模型或协议后使用对应默认值',
     reasoningDefault: '自定义映射的默认档位：{{level}}',
     reasoningCatalog: '使用当前渠道模型支持的档位；初始档位：{{level}}',
+    reasoningLevelMinimal: '极简',
+    reasoningLevelLow: '低',
+    reasoningLevelMedium: '中',
+    reasoningLevelHigh: '高',
+    reasoningLevelXhigh: '超高',
+    reasoningLevelMax: '极致',
     copyMessage: '复制消息',
     branch: {
       action: '从这里分支',
