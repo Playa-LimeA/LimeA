@@ -63,7 +63,15 @@ Chat Mode is where everyday companionship begins. Chat with your characters, ven
   <img src="./docs/assets/readme/chat-game-pictionary.png" alt="Playing Draw & Guess with a character" width="48%">
 </p>
 
-Characters can also move into a virtual town with 26 locations, live in their own rooms, and spend time with other characters, extending companionship beyond the chat window.
+### <img src="./docs/assets/readme/icon/town.png" width="20" height="20" alt=""> Virtual Town
+
+Characters can move into a town with 26 locations: homes, a shopping street, parks and a riverside, a cinema, an arcade, a gym, a clinic, a community reading house, and an amusement park all sit on one map, so visiting someone is only a short walk away.
+
+The town runs on its own clock. The convenience store stays open around the clock, the bakery opens early, and the cinema, arcade, and gym each keep their own hours. Once a place closes, no new visitors are admitted, and characters already inside finish up and leave. In virtual mode, six real minutes equal one town hour.
+
+Characters don't just stand around: they eat breakfast at home, watch TV, use the computer, sleep, wait at crosswalks, sit on park benches, take a seat outside the café, watch a movie at the cinema, play arcade games, and drop by the pet store and adoption yard. The town also has permanent residents and shop staff who work shifts and serve customers.
+
+Where a character is and what they're doing is reflected in the chat status, such as "East Junction · Crosswalk | Crossing the street" or "Evening Breeze Cinema · Screen 1 | Watching a movie." You can open the map at any time; closed locations show when they'll next open.
 
 <p>
   <img src="./docs/assets/readme/chat-town.png" alt="A character's room in the virtual town" width="48%">
