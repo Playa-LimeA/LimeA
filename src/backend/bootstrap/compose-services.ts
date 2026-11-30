@@ -1,3 +1,4 @@
+import { createTeamNoticeWake, onboardingContext } from './team-onboarding.ts';
 import {
   teamMessageTool,
   listTeamMembersTool,
@@ -20,6 +21,7 @@ import {
   isTeamWebTool,
   isTeamWorkTool,
   teamCanCall,
+  isTeamOnboardingInput,
   teamCanCallAfterRead,
 } from '../../shared/contracts/team-notice.ts';
 import { isTeamWorkQuestion } from '../../shared/contracts/team-work.ts';
@@ -1113,6 +1115,11 @@ export function composeServices(options: {
         }
       },
       authorize: async (run, record, signal, pending, definition) => {
+        if (isTeamOnboardingInput(run.inputMessageId)) {
+          if (!teamCanCall(run.requestKey, run.inputMessageId, record.name))
+            throw new FileReadError('team-tools-unavailable');
+          return { workspaceRoot: '', signal };
+        }
         if (isTeamGroupSessionId(run.sessionId)) {
           if (record.name === 'GroupSchedule') return { workspaceRoot: '', signal };
           throw new FileReadError('team-group-tools-unavailable');
@@ -1181,7 +1188,12 @@ export function composeServices(options: {
       modelContext: async (run, definitions) =>
         isTeamDirectSession(run.sessionId)
           ? !isTeamUserRun(run.requestKey)
-            ? []
+            ? isTeamOnboardingInput(run.inputMessageId)
+              ? [
+                  deviceTimeNotice(),
+                  onboardingContext(await database.store.listTeamMembers(run.sessionId)),
+                ]
+              : []
             : [
                 deviceTimeNotice(),
                 ...(await teamRead.context(run.runId, definitions)),
@@ -1492,13 +1504,14 @@ export function composeServices(options: {
       (await options.resolveModelConnection?.(selection, teamCharacterId)) ?? null,
     changed: inputsChanged,
   }));
+  const wakeTeamNotices = createTeamNoticeWake(sessionInputs.wake);
   async function resumeTeamNotices(reason: 'startup' | 'model-available') {
     if (reason === 'model-available') sessionInputs.onModelChange();
     await deliverTeamReplies();
     await reconcileTeamWork();
     await teamWork.recover();
     const sessions = await database.store.resumeTeamNoticeQueues(reason);
-    await Promise.all(sessions.map(sessionInputs.wake));
+    await wakeTeamNotices(sessions);
   }
   void ready
     .then(() => resumeTeamNotices('startup'))
@@ -1523,6 +1536,10 @@ export function composeServices(options: {
       async teamRoster(input: Parameters<typeof database.store.teamRoster>[0]) {
         const roster = await database.store.teamRoster(input);
         await reconcileTeamWork();
+        if (input.op === 'invite')
+          void wakeTeamNotices([...new Set(input.memberIds)].map(teamDirectSessionId)).catch(() =>
+            console.warn('[LimeA] 入驻询问待恢复'),
+          );
         return roster;
       },
       listTeamLetters: database.store.listTeamLetters,

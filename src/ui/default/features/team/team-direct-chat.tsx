@@ -12,6 +12,8 @@ import { TeamChat, type TeamMessage, type TeamPerson } from './team-conversation
 import { useTeamLetters, teamTranscript, TeamLetterRow } from './team-letters';
 import { teamMemberMentions } from './team-member-mentions';
 import { TeamQuestion } from './team-question';
+import { onboardingView } from './team-onboarding';
+import { draftAnswer, empty } from '../chat/question-draft';
 import { TeamReplyIndicator } from './team-reply-indicator';
 import { ToolApprovalPrompt } from '../chat/tool-approval';
 import { ModelProfileSelector } from '../chat/model-profile-selector';
@@ -135,7 +137,9 @@ export function TeamDirectChat({
   const inbox = useTeamLetters(services, characterId, active);
   const workTasks = useTeamWorkTasks(services, characterId, target, active, thread.running);
   const historyFailed = inbox.failed || directoryFailed || thread.error === 'messages-load-failed';
+  const onboarding = onboardingView(thread.messages, thread.running);
   const busy = sending || loading || (!!target && thread.running);
+  const answerBlocked = sending || loading || historyFailed;
   const workProject = useTeamWorkProject();
   const workChoice = workProject.choices.get(characterId);
   const [permissionOverride, setPermissionOverride] = useState<{
@@ -174,6 +178,32 @@ export function TeamDirectChat({
   const githubSkillUrl =
     allowGithubSkills && !attachments.items.length ? githubSkillDraftUrl(draft) : null;
   async function send() {
+    if (onboarding.directAnswer) {
+      const text = draft.trim();
+      if (!text || pending.current || answerBlocked) return;
+      if (text.length > 2000) {
+        setSendError('chat.team.sendFailed');
+        return;
+      }
+      pending.current = true;
+      setSending(true);
+      setSendError('');
+      try {
+        const { questionId, question } = onboarding.directAnswer;
+        await services.answerQuestion({
+          questionId,
+          answers: [draftAnswer(question, { ...empty(), other: true, custom: text })],
+        });
+        onAccepted(draft);
+      } catch {
+        setSendError('chat.team.sendFailed');
+      } finally {
+        pending.current = false;
+        setSending(false);
+      }
+      return;
+    }
+    if (onboarding.waitingForAnswer) return;
     if (attachments.uploading) return;
     if (githubSkillUrl) {
       githubSkillDialog.current?.open(githubSkillUrl, draft);
@@ -264,7 +294,8 @@ export function TeamDirectChat({
       setSending(false);
     }
   }
-  const messages = [...welcome, ...teamTranscript(thread.messages, inbox.letters, workTasks)];
+  const transcript = teamTranscript(thread.messages, inbox.letters, workTasks);
+  const messages = [...(onboarding.hideWelcome || transcript.length ? [] : welcome), ...transcript];
   const lastReply = thread.messages.at(-1);
   const interrupted = lastReply?.role === 'assistant' && lastReply.status === 'interrupted';
   const waitingForText =
@@ -279,7 +310,9 @@ export function TeamDirectChat({
     ? 'chat.team.historyFailed'
     : sendError ||
       (choice?.failed ? 'chat.errors.reasoningSaveFailed' : '') ||
-      ((thread.error || interrupted) && !sending ? 'chat.team.replyFailed' : '');
+      ((thread.error || interrupted) && !sending && !onboarding.quietFailure
+        ? 'chat.team.replyFailed'
+        : '');
   return (
     <AttachmentServicesContext.Provider value={services}>
       {active && !historyFailed && (
@@ -291,9 +324,10 @@ export function TeamDirectChat({
         />
       )}
       <TeamChat
+        answeringOnboarding={!!onboarding.directAnswer}
         readingSession={active && !loading && !historyFailed ? target : null}
         attachments={attachments}
-        attachmentEditingDisabled={sending}
+        attachmentEditingDisabled={sending || onboarding.waitingForAnswer}
         imageUnsupported={!model?.supportsVision}
         composerRef={composerRef}
         onOpenAutomation={onOpenAutomation}
@@ -336,7 +370,11 @@ export function TeamDirectChat({
         onSend={() => void send()}
         hasMembers={hasMembers}
         {...(onPick ? { onPick } : {})}
-        busy={!githubSkillUrl && (busy || controlsBusy || historyFailed)}
+        busy={
+          onboarding.waitingForAnswer
+            ? !onboarding.directAnswer || answerBlocked
+            : !githubSkillUrl && (busy || controlsBusy || historyFailed)
+        }
         characterUpgrade={
           summary && (
             <ConversationCharacterUpgrade

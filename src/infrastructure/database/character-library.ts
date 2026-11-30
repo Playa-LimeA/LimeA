@@ -1,5 +1,6 @@
 import { closeUnavailableTeamWork } from './team-work-notices.ts';
 import { suspendUnavailableSchedules } from './team-automations.ts';
+import { withdrawTeamOnboarding } from './team-onboarding.ts';
 import { isTeamDirectSession } from '../../shared/contracts/team-direct.ts';
 import { isTeamGroupSessionId } from '../../shared/contracts/team-group-session.ts';
 import type { DatabaseSync } from 'node:sqlite';
@@ -182,6 +183,7 @@ export function createCharacterLibraryRepositories(
         )
           fail('session-busy', '角色仍有运行中的会话，请停止后重试');
         if (!get(characterId)) fail('character-missing', '角色不存在');
+        withdrawTeamOnboarding(db, characterId, Date.now());
         db.prepare(
           "UPDATE conversation_characters SET character_id=?,revision=1,activated='[]' WHERE character_id=?",
         ).run(BLANK_CHARACTER_ID, characterId);

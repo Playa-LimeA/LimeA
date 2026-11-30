@@ -1,5 +1,7 @@
 import { isTeamWorkInput } from '../../shared/contracts/team-work.ts';
 import { readWorkNotice } from './team-work-notices.ts';
+import { onboardingRecipient } from './team-onboarding.ts';
+import { isTeamOnboardingInput } from '../../shared/contracts/team-notice.ts';
 import type { DatabaseSync } from 'node:sqlite';
 import { BLANK_CHARACTER_ID } from '../../shared/contracts/character-library.ts';
 import { teamDirectSessionId } from '../../application/conversations/team-direct-session.ts';
@@ -49,6 +51,10 @@ export function noticeRecipient(
   inputId: string,
   content: string,
 ) {
+  if (isTeamOnboardingInput(inputId)) {
+    const id = onboardingRecipient(db, sessionId, inputId, content);
+    return id && teamDirectory(db).some((member) => member.id === id) ? id : null;
+  }
   if (isTeamWorkInput(inputId))
     return readWorkNotice(db, inputId, sessionId, content)?.task.characterId ?? null;
   if (isTeamScheduleInput(inputId)) return scheduleRecipient(db, sessionId, inputId, content);

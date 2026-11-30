@@ -46,6 +46,8 @@
 
 ## 会话与上下文（conversation/）
 
+成员首次加入团队后的私聊询问、直接输入作答与恢复规则见[成员入驻询问](./conversation/team-onboarding-ask.md)。
+
 定时任务的总览、单任务管理、编辑和执行记录见[定时任务](./conversation/automations.md)。团队私聊定时回复的前后台展示与点击导航见[桌面提醒设计](./conversation/team-desktop-reminders-design.md)。
 
 有界长期偏好、工作区约定和角色互动记忆见[记忆](./conversation/memory.md)，包含开关、删除截止、按轮数整理、用量统计、来源继承和插件接口版本 14。
