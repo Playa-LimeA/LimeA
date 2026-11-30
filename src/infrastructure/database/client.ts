@@ -177,6 +177,7 @@ export function createDatabaseClient(options: {
     getTeamWorkNotice: (...args) => invoke('getTeamWorkNotice', ...args),
     answerTeamWorkQuestion: (...args) => invoke('answerTeamWorkQuestion', ...args),
     teamRoster: (input) => invoke('teamRoster', input),
+    getTeamAssistantMemberId: () => invoke('getTeamAssistantMemberId'),
     getTeamOfficeSnapshot: () => invoke('getTeamOfficeSnapshot'),
     listTeamLetters: (id) => invoke('listTeamLetters', id),
     teamLetterStatus: (id) => invoke('teamLetterStatus', id),

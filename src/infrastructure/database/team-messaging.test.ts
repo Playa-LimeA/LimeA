@@ -275,6 +275,7 @@ test('入驻：队列跨关库恢复，已进入 Ask 的运行重启后不重放
 test('旧名册只导入一次，留言在同一事务核实身份、执行意图并去重', async (t) => {
   const { store, db, claim } = await fixture(t);
   const roster = { memberIds: ['a', 'b'], assistantMemberId: null };
+  assert.equal(store.getTeamAssistantMemberId(), null);
   assert.deepEqual(store.teamRoster({ op: 'initialize', ...roster }), roster);
   assert.deepEqual(
     store.teamRoster({ op: 'initialize', memberIds: ['outside'], assistantMemberId: 'outside' }),
@@ -303,9 +304,13 @@ test('旧名册只导入一次，留言在同一事务核实身份、执行意�
   assert.throws((await claim('b', 'a', 'ordinary-chat')).deliver);
   const blank = await claim(BLANK_CHARACTER_ID, 'b');
   store.teamRoster({ op: 'assistant', assistantMemberId: 'a' });
+  assert.equal(store.getTeamAssistantMemberId(), 'a');
   assert.throws(blank.deliver);
   assert.equal(store.teamLetterStatus(blank.executionId), null);
+  store.teamRoster({ op: 'assistant', assistantMemberId: 'b' });
+  assert.equal(store.getTeamAssistantMemberId(), 'b');
   store.teamRoster({ op: 'assistant', assistantMemberId: null });
+  assert.equal(store.getTeamAssistantMemberId(), null);
   assert.equal(blank.deliver().senderId, BLANK_CHARACTER_ID);
   assert.deepEqual(
     store.teamAddressBook(teamDirectSessionId('b')).received.map((r) => r.senderId),

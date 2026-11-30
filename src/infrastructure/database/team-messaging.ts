@@ -27,7 +27,8 @@ export function createTeamMessagingRepositories(
   transact: <T>(fn: () => T) => T,
 ): SyncTeamMessagingStore {
   const company = () =>
-    db.prepare('SELECT assistant_id FROM team_company_roster WHERE singleton=1').get();
+    db.prepare('SELECT assistant_id FROM team_company_roster WHERE singleton=1').get() as
+      { assistant_id: string | null } | undefined;
   const memberDirectory = (sessionId: string) => {
     const id = db
       .prepare('SELECT character_id FROM conversation_characters WHERE session_id=?')
@@ -37,6 +38,7 @@ export function createTeamMessagingRepositories(
     return members.some((member) => member.id === id) ? { id, members } : null;
   };
   return {
+    getTeamAssistantMemberId: () => company()?.assistant_id ?? null,
     getTeamOfficeSnapshot: () => getTeamOfficeSnapshot(db, transact),
     teamRoster(raw) {
       const input = teamRosterRequest.parse(raw);
@@ -79,7 +81,7 @@ export function createTeamMessagingRepositories(
             .prepare('SELECT character_id FROM team_company_members ORDER BY rowid')
             .all()
             .map((row) => String(row.character_id)),
-          assistantMemberId: company()!.assistant_id as string | null,
+          assistantMemberId: company()!.assistant_id,
         };
       });
     },

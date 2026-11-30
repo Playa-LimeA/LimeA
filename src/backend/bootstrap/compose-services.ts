@@ -1480,6 +1480,11 @@ export function composeServices(options: {
         getSystemPrompts(),
         runId ? database.store.getRunCharacter(runId) : undefined,
       ]);
+      const teamAssistant =
+        teamReply &&
+        !!character &&
+        (character.characterId === BLANK_CHARACTER_ID ||
+          character.characterId === (await database.store.getTeamAssistantMemberId()));
       const characterId = character?.characterId;
       const townContext =
         runId &&
@@ -1504,6 +1509,7 @@ export function composeServices(options: {
           fetch: options.modelFetch,
           imageFiles,
           systemPrompts,
+          teamAssistant,
           ...(townContext ? { townContext } : {}),
           ...(groupScheduleContext ? { groupScheduleContext, groupScheduleTool } : {}),
           ...(options.readProcessDensity ? { readProcessDensity: options.readProcessDensity } : {}),

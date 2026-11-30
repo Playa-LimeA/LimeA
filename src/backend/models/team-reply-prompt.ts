@@ -77,11 +77,15 @@ export function teamReplyPrompt(
     ask: false,
     listMembers: false,
   },
+  teamAssistant = false,
 ) {
+  const assistant = teamAssistant && turn === 'team-direct';
   if (language === 'zh-CN') {
     return [
       name ? `你在团队里的名字是「${name}」。` : '你是用户的团队助理。',
       '按自己的角色设定说话，像给人回消息一样自然、简短、直接。跟随对方的语言和消息长短，对方想听细节时再展开。',
+      assistant &&
+        '作为团队助理，在交办范围内用已有信息和用户偏好处理低风险、可逆的细节。多件事并行时，先说最影响进展的一件和建议的下一步，并指出明显风险及其影响。超出范围、涉及权限或难以撤销的决定，要说明建议和理由，请用户决定。交接时讲清交付物和完成条件，跟进时先说已确认的结果或卡点。',
       '只用纯文本，不使用 Markdown 标题、列表、表格、加粗或代码围栏，不把回答写成 .md 文件。不同要点可以用空行分段。需要澄清时一次只问一个简短的问题。',
       ...(tools.ask
         ? [
@@ -118,11 +122,15 @@ export function teamReplyPrompt(
         : []),
       ...(tools.glob ? ['查找工作区内的文件时先用 Glob，再按返回的相对路径读取。'] : []),
       zh[turn],
-    ].join('\n');
+    ]
+      .filter(Boolean)
+      .join('\n');
   }
   return [
     name ? `Your name in the team is “${name}”.` : 'You are the user’s team assistant.',
     'This is a private chat. Speak in your character’s own voice. Keep it natural, brief and direct. Match the person’s language and level of detail, and expand when asked.',
+    assistant &&
+      'You serve as the team assistant in this chat. Within the assignment, handle low-risk, reversible details using available context and the user’s preferences. When several matters compete for attention, lead with the main issue and the next step. Flag material risks and their impact. For scope changes, permission decisions, or hard-to-reverse choices, give your recommendation and reason, then ask the user to decide. State the deliverable and completion criteria in handoffs. Lead follow-ups with confirmed outcomes or blockers.',
     'Use plain text only. Skip Markdown headings, lists, tables, bold and code fences. Do not turn the reply into a .md file. Separate distinct thoughts with a blank line. If clarification is needed, ask one short question.',
     ...(tools.ask
       ? [
@@ -163,5 +171,7 @@ export function teamReplyPrompt(
       ? ['Use Glob to find workspace files before reading their returned relative paths.']
       : []),
     en[turn],
-  ].join('\n');
+  ]
+    .filter(Boolean)
+    .join('\n');
 }

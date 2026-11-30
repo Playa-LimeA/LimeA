@@ -176,6 +176,7 @@ export async function createModelDriver(
     systemPrompts?: SystemPromptTexts;
     readModelPreferences?: () => Promise<ModelPreferences>;
     readProcessDensity?: () => Promise<ProcessDensity>;
+    teamAssistant?: boolean;
     projectTeamHistory?: (messages: readonly ModelMessage[]) => Promise<readonly ModelMessage[]>;
     groupScheduleContext?: GroupSchedulePromptContext;
     groupScheduleTool?: ToolDefinition;
@@ -516,6 +517,7 @@ export async function createModelDriver(
                         readImage: tools?.some((tool) => tool.name === 'ReadImage') ?? false,
                         glob: tools?.some((tool) => tool.name === 'Glob') ?? false,
                       },
+                      dependencies.teamAssistant,
                     ),
                     userProfileInstruction,
                     skillCatalog,
