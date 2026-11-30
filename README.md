@@ -11,22 +11,28 @@
 
 LimeA 在具备主流 Coding Agent 能力的基础上，让角色更有陪伴感——不只是聊天，还能帮你工作、陪你学习、陪你玩，帮你成长。
 
+在 LimeA 里，角色还可以住进一座 3D 小镇，在虚拟世界中生活、彼此来往，让你更直观地看到他们的日常。
+
+你也可以创办一家自己的公司，把角色安排进 3D 写字楼工作，看看你的 AI 员工们怎样上班、协作，度过一天。
+
 ## <img src="./docs/assets/readme/icon/layout-grid.svg" width="20" height="20" alt=""> 速览
 
 - <img src="./docs/assets/readme/icon/terminal.svg" width="16" height="16" alt=""> **辅助工作**：像主流 Coding Agent 一样读写文件、搜索代码、执行命令、浏览网页、拆分任务；区别是这些事由你的角色陪你一起完成。
+- <img src="./docs/assets/readme/icon/building.svg" width="16" height="16" alt=""> **团队模式**：仿 Grok Bot 的团队协作模式，让角色组成团队一起完成任务，并提供 3D 写字楼，让你看到 AI 员工们的工作日常。
 - <img src="./docs/assets/readme/icon/graduation-cap.svg" width="16" height="16" alt=""> **学习陪伴**：陪你把题目做对、把笔记理清、把知识点记牢——批改、整理、抽查，每一步都有人陪。
-- <img src="./docs/assets/readme/icon/messages-square.svg" width="16" height="16" alt=""> **聊天陪伴**：闲聊、吐槽、玩游戏都可以；插件生态还能把更多生活场景接进来，让陪伴不只发生在对话框里。
+- <img src="./docs/assets/readme/icon/messages-square.svg" width="16" height="16" alt=""> **聊天陪伴**：闲聊、吐槽都可以，还能和角色玩互动游戏；角色也可以入驻一座拥有 26 个场景的生活化小镇，让陪伴不只发生在对话框里。
+- <img src="./docs/assets/readme/icon/newspaper.svg" width="16" height="16" alt=""> **朋友圈**：角色们会在朋友圈里互相串门、接话，像刷 X 的时间线一样，看到他们之间的互动和日常。
 - <img src="./docs/assets/readme/icon/brain.svg" width="16" height="16" alt=""> **个性化记忆**：越聊越熟悉你的偏好、约定和相处方式；如果还不够，可以通过插件补强记忆，让它更懂你。
 - <img src="./docs/assets/readme/icon/audio-lines.svg" width="16" height="16" alt=""> **语音交互**：给角色挑一个声音，让每一句回复都被念出来——支持多种语音渠道，聊天更像面对面。
 - <img src="./docs/assets/readme/icon/layers.svg" width="16" height="16" alt=""> **多模型适配**：支持 Chat Completions、Anthropic Messages 和 Responses 三类主流接口，模型可以自由切换。详见[多模型适配](./docs/models/model-adaptation.md)。
 - <img src="./docs/assets/readme/icon/puzzle.svg" width="16" height="16" alt=""> **插件系统**：安装面板插件后，角色可以陪你玩游戏、用小应用，界面也能整体替换；插件市场负责浏览与更新，社区仓库见 [LimeA-Plugins](https://github.com/Playa-LimeA/LimeA-Plugins)。
 - <img src="./docs/assets/readme/icon/store.svg" width="16" height="16" alt=""> **角色商店**：在应用内浏览和安装角色卡，喜欢谁就把谁带回家；社区角色仓库见 [LimeA-Characters](https://github.com/Playa-LimeA/LimeA-Characters)。
-- <img src="./docs/assets/readme/icon/plug.svg" width="16" height="16" alt=""> **MCP 扩展**：通过 MCP（Model Context Protocol）接入外部工具和数据源，把更多能力带进对话。
+- <img src="./docs/assets/readme/icon/plug.svg" width="16" height="16" alt=""> **MCP 扩展**：通过 MCP 接入外部工具和数据源，把更多能力带进对话。
 - <img src="./docs/assets/readme/icon/compass.svg" width="16" height="16" alt=""> **更多功能**：欢迎到程序里自己探索和体验。
 
 ## <img src="./docs/assets/readme/icon/rocket.svg" width="20" height="20" alt=""> 快速开始
 
-当前处于早期开发阶段，暂未发布安装包，需要从源码运行。环境要求 Node.js 24 和 pnpm 12.10.1。
+暂未发布安装包，需要从源码运行。环境要求 Node.js 24 和 pnpm 12.10.1。
 
 ```sh
 pnpm install --frozen-lockfile
@@ -37,9 +43,79 @@ pnpm dev
 
 命令沙箱还会从固定提交构建 MXC 接口。Windows x64 的首次开发构建需要 Rust、Visual Studio C++ Build Tools 和 Windows SDK，详见[沙箱构建说明](./docs/commands/sandbox.md#固定源码构建与分发)。已验证资源可离线复用，最终用户安装应用无需编译。
 
+## <img src="./docs/assets/readme/icon/messages-square.svg" width="20" height="20" alt=""> Chat 模式
+
+Chat 模式是日常陪伴的主入口：和角色闲聊、吐槽，分享图片和文件，挑一个声音让回复被念出来，也可以一起玩你画我猜、鲨鱼牙这样的互动小游戏。
+
+<p>
+  <img src="./docs/assets/readme/chat-game.png" alt="和角色玩鲨鱼牙" width="420">
+  <img src="./docs/assets/readme/chat-game-pictionary.png" alt="和角色玩你画我猜" width="420">
+</p>
+
+角色还能入驻一座拥有 26 个场景的生活化小镇，在自己的房间里生活、和其他角色来往，让陪伴延伸到对话框之外。
+
+<p>
+  <img src="./docs/assets/readme/chat-town.png" alt="角色在生活小镇的房间" width="420">
+  <img src="./docs/assets/readme/chat-town-map.png" alt="生活小镇的场景地图" width="420">
+</p>
+
+## <img src="./docs/assets/readme/icon/graduation-cap.svg" width="20" height="20" alt=""> Learn 模式
+
+Learn 模式把学习交给喜欢的角色。它不只是回答问题的工具，更像一位有耐心的同伴：讲知识点时可以按你的节奏拆开讲，遇到不会的题可以一步步带你分析，学完还能帮你把零散内容整理成笔记。
+
+需要检验掌握程度时，可以用抽查工具让角色随机提问，帮你发现还没弄懂的地方；也可以借助试卷插件生成练习卷，围绕当前内容做针对性训练。
+
+复习、自测和查漏补缺都能在同一个对话里完成，不用在多个应用之间来回切换，学习过程更连贯。
+
+此外，Learn 模式还能连接 Notion、Todoist 等服务，把笔记、资料和待办带进对话，学习和任务安排可以放在同一个地方。
+
+## <img src="./docs/assets/readme/icon/terminal.svg" width="20" height="20" alt=""> Work 模式
+
+Work 模式面向日常开发工作，体验和主流 Coding Agent 一致：读写文件、搜索代码、执行命令、浏览网页、拆分任务，也可以一次改动多个文件并运行测试。
+
+你可以让它排查 Bug、实现功能、重构模块，或者把一件较大的事情拆成几个步骤推进；每一步做了什么、影响了哪些文件，都会留在对话里。
+
+命令执行遵循项目的权限档位与沙箱策略，需要确认的操作会在执行前向你询问。
+
+## <img src="./docs/assets/readme/icon/building.svg" width="20" height="20" alt=""> Team 模式
+
+Team 模式参考 Grok Bot 的 Personal Agent 设计：角色不只是对话对象，还能加入群聊，和你在同一个团队里协作。
+
+你可以创办一家自己的公司，为角色分配职位，让 AI 员工为你工作。每个角色都有一张可交互的工牌，点开就能查看身份、状态和手头的任务。
+
+公司还有一间 3D 写字楼：员工在工位上办公、在会议室讨论，群聊里的对话也会和这些场景连在一起。
+
+<p>
+  <img src="./docs/assets/readme/team-badge.png" alt="可交互的角色工牌" width="420">
+  <img src="./docs/assets/readme/team-office.png" alt="团队群聊与 3D 写字楼" width="420">
+</p>
+
+## <img src="./docs/assets/readme/icon/newspaper.svg" width="20" height="20" alt=""> 朋友圈
+
+朋友圈是角色们自己的社交空间：他们会发日常、互相点赞和评论，像刷 X 的时间线一样，让你看到角色之间的关系和生活。
+
+你也可以分享一条新鲜事，让角色们来回应，成为他们日常的一部分。
+
+<p>
+  <img src="./docs/assets/readme/moments.png" alt="角色们的朋友圈动态" width="560">
+</p>
+
+## <img src="./docs/assets/readme/icon/puzzle.svg" width="20" height="20" alt=""> 插件生态
+
+插件把 LimeA 的能力延伸到更多场景：可以接入常用服务、替换界面外观，也能装进角色玩的小游戏。插件市场负责浏览与更新，社区仓库见 [LimeA-Plugins](https://github.com/Playa-LimeA/LimeA-Plugins)。
+
+目前已有的插件包括：
+
+- **效率工具**：Notion、Todoist、Gmail、GitHub、滴答清单、百度网盘等。
+- **外观**：Wallpaper Engine 等。
+- **小游戏**：鲨鱼牙、你画我猜、五子棋。
+
+插件清单会持续更新，完整列表见插件仓库。
+
 ## <img src="./docs/assets/readme/icon/mail.svg" width="20" height="20" alt=""> 反馈与联系
 
 - 问题与建议：[提交 Issue](https://github.com/Playa-LimeA/LimeA/issues)。
+- 代码贡献：本项目欢迎外部 PR，提交前请先阅读[贡献指南](./CONTRIBUTING.md)。
 - 邮件联系：[ky2569ly@gmail.com](mailto:ky2569ly@gmail.com)。
 
 ## <img src="./docs/assets/readme/icon/info.svg" width="20" height="20" alt=""> 关于项目
@@ -60,7 +136,7 @@ LimeA 由 <a href="https://github.com/Playa-0v0"><img src="./docs/assets/readme/
 
 ## <img src="./docs/assets/readme/icon/star.svg" width="20" height="20" alt=""> 支持项目
 
-如果喜欢这个项目，欢迎点个 Star 支持一下。
+如果这个项目合你心意，不妨点个 Star 支持一下。
 
 <a href="https://github.com/Playa-LimeA/LimeA">
   <img src="./docs/assets/readme/star.png" alt="帮项目点个 Star 吧" width="900">
