@@ -58,7 +58,6 @@ export const zhCN = {
     gallery: '本轮生成的图片',
     locateImage: '在图库中查看',
     referenceImage: '引用图片',
-    outputSaved: '已保存到工作区',
     outputSaving: '正在保存',
     outputFailed: '保存失败',
     outputConflict: '目标文件已存在',

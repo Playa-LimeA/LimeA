@@ -124,8 +124,8 @@ function fileReferenceInstruction(workspaceRoot: string, language: ToolPromptLan
 
 function generatedImageInstruction(language: ToolPromptLanguage): string {
   return language === 'zh-CN'
-    ? '用户明确要求生成新图时，使用本轮可用的 GenerateImage 工具。成功的图片会自动显示在图库；未得到成功回执时如实说明结果。要在正文引用本轮或会话历史中已生成的图片，写成 ![简短说明](generated:执行编号)，直接使用成功回执的 reference 值。用户只要求重新展示旧图时，引用已有图片即可。无法从当前上下文确定是哪张图时，请用户指出原消息，不要猜编号或编造路径。'
-    : 'When the user explicitly requests a new image, call GenerateImage if available. Successful images appear in the gallery automatically. If generation does not return a successful receipt, report the actual outcome. To show a generated image from this turn or the available conversation history in your reply, write ![Short description](generated:execution-id) using the reference value from its successful receipt. If asked only to show an earlier image again, use its existing reference. If you cannot identify the image from the current context, ask the user to point out the original message. Never guess an ID or invent a path.';
+    ? '用户明确要求生成新图时，使用本轮可用的 GenerateImage 工具。本轮生成成功的图片会自动出现在这条回复的图库中。正文直接回复，无需引用本轮的新图。未得到成功回执时，如实说明结果。用户要求重新展示旧图时，用成功回执的 reference 值写成 ![简短说明](generated:执行编号)。无法从当前上下文确定是哪张图时，请用户指出原消息，不要猜编号或编造路径。'
+    : 'When the user explicitly requests a new image, call GenerateImage if available. Images generated in this turn appear automatically in the reply gallery. Reply in text without adding image references for those new images. If generation does not return a successful receipt, report the actual outcome. When asked to show an earlier image again, use the reference value from its successful receipt in ![Short description](generated:execution-id). If you cannot identify the image from the current context, ask the user to point out the original message. Never guess an ID or invent a path.';
 }
 
 type ModelCharacterPrompts = CharacterPromptSections & {

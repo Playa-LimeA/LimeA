@@ -3,11 +3,9 @@ import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import type { ChatToolView } from '../../../../shared/contracts/tools/tool';
 import type {
-  GeneratedImageOutput,
   GeneratedImageOutputView,
   ImageGenerationApi,
 } from '../../../../shared/contracts/image-generation';
-import { parseFileReference, type FileReference } from '../../../../shared/file-reference';
 import { LocalImageHostContext } from '../../components/ai-elements/local-image';
 import { imagePreviewUrl } from '../../components/image-preview-url';
 import {
@@ -54,13 +52,11 @@ export function GeneratedImageGallery({
   sessionId,
   messageId,
   selection,
-  openFile,
 }: {
   views: ChatToolView[];
   sessionId: string;
   messageId: string;
   selection?: { id: string } | undefined;
-  openFile?: ((reference: FileReference) => void) | undefined;
 }) {
   const { t } = useTranslation('shell');
   const host = useContext(LocalImageHostContext);
@@ -168,15 +164,10 @@ export function GeneratedImageGallery({
       {views.map((view) => {
         const id = view.executionId;
         const current = outputs[id];
-        const output: GeneratedImageOutput | undefined =
+        const output =
           current ?? (view.result?.type === 'generated-image' ? view.result.output : undefined);
-        if (!output) return null;
-        const reference =
-          output.status === 'saved'
-            ? parseFileReference(output.path.split('/').map(encodeURIComponent).join('/'))
-            : null;
+        if (!output || output.status === 'saved') return null;
         const label = {
-          saved: 'imageGeneration.outputSaved',
           saving: 'imageGeneration.outputSaving',
           unknown: 'imageGeneration.outputUnknown',
           failed:
@@ -187,17 +178,7 @@ export function GeneratedImageGallery({
         return (
           <div key={id} className="mt-2 flex flex-wrap items-center gap-x-2 text-sm">
             <span role="status">{t(label[output.status])}</span>
-            {reference && openFile ? (
-              <button
-                className="break-all underline"
-                type="button"
-                onClick={() => openFile(reference)}
-              >
-                {output.path}
-              </button>
-            ) : (
-              <span className="break-all">{output.path}</span>
-            )}
+            <span className="break-all">{output.path}</span>
             {retry &&
               current?.canRetry &&
               (output.status === 'failed' || output.status === 'unknown') && (

@@ -212,7 +212,7 @@ export function createGenerationService(
       return {
         name: 'GenerateImage',
         description:
-          'Generate one image per call. Respect the requested number; for a set, plan each image and call again as needed. Results appear in the gallery and, with a workspace, are saved under images/ by default. For a requested filename, set outputPath to a workspace-relative path with an existing parent folder. Use only confirmed saved paths in file links. If saving fails after generation, tell the user the image is available in the gallery. The gallery can retry saving while the original is available. ' +
+          'Generate one image per call. Respect the requested number; for a set, plan each image and call again as needed. New images appear automatically in the reply gallery. Reply in text without adding image references for those new images. With a workspace, images are saved under images/ by default. For a requested filename, set outputPath to a workspace-relative path with an existing parent folder. Mention the path only if the user asks for it or specifies a save location, and only after saving is confirmed. If saving fails after generation, tell the user the image is available in the gallery. The gallery can retry saving while the original is available. ' +
           references +
           (hasCharacterReferences
             ? ' This conversation has saved reference images for its bound character. When the user asks to draw that character (including a self-portrait), set useCharacterReferences to true unless the user specifies a different reference or asks to draw without references. Reference images specified by the user take priority. For any other subject, omit useCharacterReferences. If the requested reference cannot be used, report the issue before trying a different approach.'
@@ -221,7 +221,7 @@ export function createGenerationService(
               : ''),
         descriptionByLanguage: {
           'zh-CN':
-            '每次调用生成一张图片。用户指定张数时遵循数量要求。用户需要一套图片时，按内容规划并逐张调用。图片显示在会话图库，有工作区时还会默认保存到 images/。用户指定文件名时，用 outputPath 传入父目录已存在的工作区相对路径。只链接回执中确认已保存的路径。出图后保存失败时，提示可在图库里重试保存同一张图。' +
+            '每次调用生成一张图片。用户指定张数时遵循数量要求。用户需要一套图片时，按内容规划并逐张调用。本轮新图自动出现在回复的图库中。正文直接回复，无需引用本轮的新图。有工作区时默认保存到 images/。用户指定文件名时，用 outputPath 传入父目录已存在的工作区相对路径。用户询问路径或指定保存位置时，在确认保存成功后告知路径。出图后保存失败时，告诉用户仍可在图库查看。原图仍在时，可以在图库重试保存。' +
             (maxReferences
               ? `每次最多引用 ${maxReferences} 张用户指定的附件或先前生成成功的图片。使用附件说明或工具结果中的引用标识。`
               : '当前配置仅支持文生图。若用户要求使用参考图，包括角色设定图，先说明限制，取得同意后再按文字绘制。') +

@@ -60,7 +60,6 @@ export const enUS = {
     gallery: 'Generated images',
     locateImage: 'Show in gallery',
     referenceImage: 'Referenced image',
-    outputSaved: 'Saved to workspace',
     outputSaving: 'Saving',
     outputFailed: 'Could not save image',
     outputConflict: 'The destination file already exists',

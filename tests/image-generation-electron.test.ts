@@ -190,15 +190,26 @@ for (const protocol of ['chat-completions', 'anthropic'] as const)
           );
           return;
         }
-        assert.ok(
-          parsed.tools.some(
-            (tool: { name?: string; function?: { name: string } }) =>
-              (tool.name ?? tool.function?.name) === 'GenerateImage',
-          ),
+        const imageTool = parsed.tools.find(
+          (tool: { name?: string; function?: { name: string } }) =>
+            (tool.name ?? tool.function?.name) === 'GenerateImage',
         );
+        assert.ok(imageTool);
         step++;
         res.setHeader('content-type', 'text/event-stream');
         if (step === 1) {
+          const noNewImageReference =
+            /无需引用本轮的新图|without adding image references for those new images/;
+          assert.match(
+            imageTool.description ?? imageTool.function?.description,
+            noNewImageReference,
+          );
+          if (chatReferences) {
+            const system = parsed.messages.filter(
+              (message: { role: string }) => message.role === 'system',
+            );
+            assert.match(JSON.stringify(system), noNewImageReference);
+          }
           const attachment = payload.match(/attachment:[a-f0-9-]{36}/)?.[0];
           if (count === 4) assert.ok(attachment, '应向聊天模型公开已绑定图片的引用');
           res.end(
@@ -264,9 +275,7 @@ for (const protocol of ['chat-completions', 'anthropic'] as const)
           }
           if (chatReferences) assert.match(payload, /file-write-conflict/);
           await finish.promise;
-          res.end(
-            protocolStream(protocol, { chunks: ['套图已完成\n\n![商品主图](' + firstRef + ')'] }),
-          );
+          res.end(protocolStream(protocol, { chunks: ['套图已完成'] }));
         }
       } catch (e) {
         errors.push(String(e));
@@ -457,7 +466,6 @@ for (const protocol of ['chat-completions', 'anthropic'] as const)
         .waitFor();
       finish.resolve();
       await page.getByTestId('chat').getByText('套图已完成', { exact: true }).waitFor();
-      await page.getByTestId('chat').getByText('商品主图', { exact: true }).waitFor();
       const reply = page.locator('article').filter({ has: gallery });
       await reply.locator('.chat-message-actions').waitFor({ state: 'attached' });
       assert.ok(
@@ -550,13 +558,18 @@ for (const protocol of ['chat-completions', 'anthropic'] as const)
         const originals = await readdir(join(workspace, 'images'));
         assert.deepEqual(originals, ['image-' + firstRef.slice('generated:'.length) + '.png']);
         assert.deepEqual(await readFile(join(workspace, 'images', originals[0]!)), portrait);
+        assert.equal(await reply.getByText('images/' + originals[0]!, { exact: true }).count(), 0);
+        assert.equal(await reply.getByText('已保存到工作区', { exact: true }).count(), 0);
         assert.equal(await readFile(join(workspace, explicitPath), 'utf8'), conflict);
+        const failedPath = reply.getByText(explicitPath, { exact: true });
+        await failedPath.waitFor({ state: 'visible' });
         await unlink(join(workspace, explicitPath));
         await reply.getByRole('button', { name: '重试保存', exact: true }).click();
-        await reply.getByRole('button', { name: explicitPath, exact: true }).waitFor();
+        await failedPath.waitFor({ state: 'hidden' });
+        assert.equal(await reply.getByText('已保存到工作区', { exact: true }).count(), 0);
         assert.deepEqual(await readFile(join(workspace, explicitPath)), landscape);
         assert.equal(calls.length, count);
-        await reply.getByRole('button', { name: /商品主图/ }).click();
+        await gallery.getByRole('tab', { name: /^1 ·/ }).click();
         await gallery.getByRole('tab', { selected: true, name: /^1 ·/ }).waitFor();
         assert.deepEqual(await frame.evaluate(decodedSize), [120, 900]);
       }
@@ -649,7 +662,7 @@ for (const protocol of ['chat-completions', 'anthropic'] as const)
         await restored.locator('.thumbnail img').last().evaluate(decodedSize),
         [1200, 90],
       );
-      await restored.getByTestId('chat').getByText('商品主图', { exact: true }).waitFor();
+      await restored.getByTestId('chat').getByText('套图已完成', { exact: true }).waitFor();
       if (chatReferences)
         assert.deepEqual(
           await restored
