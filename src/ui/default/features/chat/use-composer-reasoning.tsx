@@ -7,6 +7,18 @@ import {
 } from '../../../../shared/models/model-reasoning';
 import { ReasoningSlider } from './reasoning-slider';
 
+// 档位显示名只作用于界面；发送给模型的仍是原始档位，未收录的档位回退原文。
+const LEVEL_LABEL_KEYS = {
+  minimal: 'chat.reasoningLevelMinimal',
+  low: 'chat.reasoningLevelLow',
+  medium: 'chat.reasoningLevelMedium',
+  high: 'chat.reasoningLevelHigh',
+  xhigh: 'chat.reasoningLevelXhigh',
+  max: 'chat.reasoningLevelMax',
+} as const;
+const isLabeledLevel = (level: string): level is keyof typeof LEVEL_LABEL_KEYS =>
+  level in LEVEL_LABEL_KEYS;
+
 export interface ComposerReasoningSelection {
   key: string;
   level: string;
@@ -64,6 +76,8 @@ export function useComposerReasoning({
       : sessionReasoningLevel && reasoning.levels.includes(sessionReasoningLevel)
         ? sessionReasoningLevel
         : (getDefaultReasoningLevel(reasoning) ?? '');
+  const levelLabel = (level: string) =>
+    isLabeledLevel(level) ? t(LEVEL_LABEL_KEYS[level]) : level;
   const reasoningLabel = (level: string) =>
     t('chat.reasoningValue', {
       level:
@@ -71,15 +85,17 @@ export function useComposerReasoning({
           ? t('chat.reasoningOff')
           : level === 'on'
             ? t('chat.reasoningOn')
-            : level || '—',
+            : levelLabel(level) || '—',
     });
   const reasoningHint =
     reasoning.status === 'ready'
       ? reasoning.toggle && reasoning.levels.length <= 2
         ? t('chat.reasoningToggle')
         : reasoning.defaultLevel
-          ? t('chat.reasoningDefault', { level: reasoning.defaultLevel })
-          : t('chat.reasoningCatalog', { level: getDefaultReasoningLevel(reasoning) ?? '—' })
+          ? t('chat.reasoningDefault', { level: levelLabel(reasoning.defaultLevel) })
+          : t('chat.reasoningCatalog', {
+              level: levelLabel(getDefaultReasoningLevel(reasoning) ?? '—'),
+            })
       : t(`chat.reasoning_${reasoning.status}`);
 
   return {

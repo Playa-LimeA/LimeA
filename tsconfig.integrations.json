@@ -39,6 +39,7 @@
     "src/shared/contracts/json.ts",
     "src/shared/contracts/plugin-common.ts",
     "src/shared/contracts/plugin-management.ts",
+    "src/shared/contracts/town-events.ts",
     "src/shared/contracts/plugin-manifest.ts",
     "src/shared/contracts/plugin-memory.ts",
     "src/shared/contracts/memory.ts",

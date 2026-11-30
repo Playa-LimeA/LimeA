@@ -1,4 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
+import { isTeamOnboardingInput } from '../../shared/contracts/team-notice.ts';
 import { browserAssistanceQuestion } from '../../shared/contracts/browser-assistance.ts';
 import { z } from 'zod';
 import {
@@ -276,6 +277,17 @@ export function createQuestionRepositories(db: DatabaseSync, transact: <T>(actio
           .prepare('SELECT question_id FROM tool_questions WHERE execution_id=?')
           .get(executionId);
         if (previous) return getQuestion(String(previous['question_id']))!;
+        const onboarding = isTeamOnboardingInput(inputId);
+        if (
+          onboarding &&
+          toolName === 'Ask' &&
+          db
+            .prepare(
+              "SELECT 1 FROM tool_executions t JOIN tool_questions q ON q.execution_id=t.execution_id WHERE t.run_id=? AND t.name='Ask' LIMIT 1",
+            )
+            .get(String(execution['run_id']))
+        )
+          fail('ask-onboarding-already-issued', '本轮入驻询问已发出');
         const now = Date.now();
         const source = forwarded ? parentForRole(String(execution['run_id']), inputId) : null;
         let delegatedAnswers: AskAnswer[] | undefined;
@@ -305,7 +317,7 @@ export function createQuestionRepositories(db: DatabaseSync, transact: <T>(actio
         }
         const deadlineAt = source
           ? source.parent.deadlineAt
-          : timeoutMs === null
+          : onboarding || timeoutMs === null
             ? null
             : now + timeoutMs;
         db.prepare(

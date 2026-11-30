@@ -46,9 +46,8 @@ import { useWorkspaceSidebarLayout } from './use-workspace-sidebar-layout';
 import { WorkspaceTitlebar } from './workspace-titlebar';
 import { TeamReasoningProvider } from '../team/team-reasoning';
 import { TeamWorkProjectProvider, useTeamWorkProject } from '../team/team-work-project';
-import { WorkAssistantChat } from '../team/work-assistant-chat';
+import { TeamDesktopReminders } from '../team/team-desktop-reminders';
 import { TeamWorkspace } from '../team/team-workspace';
-import { BLANK_CHARACTER_ID } from '../../../../shared/contracts/character-library';
 import { assistantId, privateId } from '../team/team-conversations';
 import { SidebarToggle } from './sidebar-toggle';
 import {
@@ -60,6 +59,7 @@ import {
 } from '../../../../shared/conversation-modes';
 import { MessageList } from './message-list';
 import { ChatComposer } from './chat-composer';
+import { useNextMessageSuggestion } from './use-next-message-suggestion';
 import type { ComposerReasoningSelection } from './use-composer-reasoning';
 import { ContextUsage } from './context-usage';
 import { RightWorkspacePanel } from './right-workspace-panel';
@@ -106,8 +106,11 @@ import { trimInputContext } from '../../../../shared/contracts/message-input-con
 import { ToolQuestionPrompt } from './tool-question';
 import { ToolApprovalPrompt } from './tool-approval';
 import { ChatErrorNotice } from './chat-notice';
+import { useProcessDensity } from '../../theme/appearance-settings-context';
+import { ownsCompactInterruption } from './process-summary';
 import { UserProfileDialog } from './user-profile-dialog';
 import {
+  isActiveModelRetry,
   ModelRequestNotice,
   ModelRequestDetails,
   type RequestDetailsIdentity,
@@ -116,7 +119,7 @@ import {
 const MomentsFeed = lazy(() =>
   import('../moments/moments-feed').then(({ MomentsFeed: component }) => ({ default: component })),
 );
-type ActiveView = 'workspace' | 'settings' | 'automations' | 'assistant' | 'moments';
+type ActiveView = 'workspace' | 'settings' | 'automations' | 'moments';
 type KnowledgeChatDraft = KnowledgeChatRequest & {
   id: string;
   mode: ActiveConversationMode;
@@ -146,6 +149,14 @@ export function WorkspacePage({ services }: { services: DesktopApi }) {
   const [mode, setMode] = useState<ActiveConversationMode>('work');
   const [teamView, setTeamView] = useState<'unvisited' | 'active' | 'hidden'>('unvisited');
   const [teamConversation, setTeamConversation] = useState(assistantId);
+  const [teamGroupNavigation, setTeamGroupNavigation] = useState<{
+    roomId: string;
+    messageId: string;
+  } | null>(null);
+  const selectTeamConversation = useCallback((id: string, messageId?: string) => {
+    setTeamConversation(id);
+    setTeamGroupNavigation(messageId ? { roomId: id, messageId } : null);
+  }, []);
   const workAutomationEntry = useRef<((id: string) => void) | null>(null);
   const workSessionEntry = useRef<((id: string) => void) | null>(null);
   const teamSettingsEntry = useRef<((page?: 'company' | 'models') => void) | null>(null);
@@ -161,6 +172,17 @@ export function WorkspacePage({ services }: { services: DesktopApi }) {
     setVisited((previous) => (previous.includes(next) ? previous : [...previous, next]));
     setMode(next);
   }, []);
+  const openTeamConversation = useCallback(
+    (id: string, messageId?: string) => {
+      selectTeamConversation(id, messageId);
+      changeMode('group');
+    },
+    [changeMode, selectTeamConversation],
+  );
+  const openReminderOwner = useCallback(
+    (id: string) => openTeamConversation(privateId(id)),
+    [openTeamConversation],
+  );
   const openKnowledgeChat = useCallback(
     (request: KnowledgeChatRequest) => {
       const selectedMode = request.mode ?? mode;
@@ -196,10 +218,7 @@ export function WorkspacePage({ services }: { services: DesktopApi }) {
                 teamSettingsRef={mode === item ? teamSettingsEntry : null}
                 active={mode === item && teamView !== 'active'}
                 onModeChange={changeMode}
-                onOpenTeamConversation={(id) => {
-                  setTeamConversation(id);
-                  changeMode('group');
-                }}
+                onOpenTeamConversation={openTeamConversation}
                 knowledgeChat={knowledgeChat?.mode === item ? knowledgeChat : null}
                 onKnowledgeChat={openKnowledgeChat}
                 onKnowledgeChatHandled={finishKnowledgeChat}
@@ -217,7 +236,8 @@ export function WorkspacePage({ services }: { services: DesktopApi }) {
                 }}
                 active={teamView === 'active'}
                 selected={teamConversation}
-                onSelectConversation={setTeamConversation}
+                groupNavigation={teamGroupNavigation}
+                onSelectConversation={selectTeamConversation}
                 services={services}
                 nickname={nickname}
                 avatarUrl={avatarUrl}
@@ -231,6 +251,7 @@ export function WorkspacePage({ services }: { services: DesktopApi }) {
                 onModeChange={changeMode}
               />
             )}
+            <TeamDesktopReminders services={services} onOpenOwner={openReminderOwner} />
           </KnowledgeReferenceProvider>
         </TeamReasoningProvider>
       </TeamWorkProjectProvider>
@@ -266,16 +287,15 @@ function WorkspaceContent({
   teamSettingsRef: Ref<(page?: 'company' | 'models') => void>;
   active: boolean;
   onModeChange: (mode: ConversationMode) => void;
-  onOpenTeamConversation: (id: string) => void;
+  onOpenTeamConversation: (id: string, messageId?: string) => void;
   knowledgeChat: KnowledgeChatDraft | null;
   onKnowledgeChat(request: KnowledgeChatRequest): void;
   onKnowledgeChatHandled(id: string): void;
 }) {
   const modeConfig = MODE_CONFIG[conversationMode];
   const { t } = useTranslation('shell');
-  const [view, setActiveView] = useState<
-    ActiveView | { teamReturnView: ActiveView; fromTeam: boolean }
-  >('workspace');
+  const compactMain = useProcessDensity() === 'compact';
+  const [view, setActiveView] = useState<ActiveView | { teamReturnView: ActiveView }>('workspace');
   const activeView = typeof view === 'string' ? view : 'settings';
   const chat = useChatWorkspace(services, conversationMode, active, activeView === 'workspace');
   const [projectEditor, setProjectEditor] = useState<{
@@ -365,8 +385,8 @@ function WorkspaceContent({
   const [settingsContainer, setSettingsContainer] = useState<HTMLDivElement | null>(null);
   const [profileOpen, setProfileOpen] = useState(false);
   const requestTrigger = useRef<HTMLElement | null>(null);
-  const latestRequest =
-    chat.messages.findLast((message) => message.role === 'assistant')?.modelRequest ?? null;
+  const latestAssistant = chat.messages.findLast((message) => message.role === 'assistant');
+  const latestRequest = latestAssistant?.modelRequest ?? null;
   const openRequestDetails = useCallback((identity: RequestDetailsIdentity) => {
     requestTrigger.current =
       document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -382,7 +402,6 @@ function WorkspaceContent({
   );
   const [settingsPage, setSettingsPage] = useState<SettingsPageId>('models');
   const [hasOpenedSettings, setHasOpenedSettings] = useState(false);
-  const [hasOpenedAssistant, setHasOpenedAssistant] = useState(false);
   const [hasOpenedAutomations, setHasOpenedAutomations] = useState(false);
   const [settingsOpenRevision, setSettingsOpenRevision] = useState(0);
   const [characterLibraryRevision, setCharacterLibraryRevision] = useState(0);
@@ -434,6 +453,7 @@ function WorkspaceContent({
   const [statusPanelOpen, setStatusPanelOpen] = useState(false);
   // 询问卡改为底部浮层：出现时收起输入框，卡片覆盖在消息上而不是把正文顶上去。
   const [askActive, setAskActive] = useState(false);
+  const [quizContinueRunId, setQuizContinueRunId] = useState<string | null>(null);
   // 老会话可能没有 workspaceRoot，回落到当前选择的工作区，和右侧栏用同一套口径。
   const statusWorkspaceRoot =
     chat.activeSession?.workspaceRoot ??
@@ -597,10 +617,38 @@ function WorkspaceContent({
   }, [chat.activeSessionId]);
   const commandRuntime = useCommandRuntime(services, chat.activeSessionId, active, chat.isRunning);
   // 后台派发开启的新一轮不由本窗口发起；看到新的运行时重开展示订阅取得运行与消息。
-  const composerAttachments = useComposerAttachments(services, chat.activeSessionId);
+  const composerAttachments = useComposerAttachments(
+    services,
+    chat.activeSessionId,
+    undefined,
+    chat.markSuggestionActivity,
+  );
   const sessionInputs = useSessionInputs(services, chat.activeSessionId, active, (queue) => {
     if (queue.activeRunId && queue.activeRunId !== chat.activeRunId)
       void chat.refreshConversation();
+  });
+  const suggestion = useNextMessageSuggestion({
+    services,
+    target: chat.suggestionTarget,
+    isNativeWindowVisible: chat.isNativeWindowVisible,
+    markEditorActivity: chat.markSuggestionActivity,
+    blocked:
+      !active ||
+      activeView !== 'workspace' ||
+      chat.workspaceChoice.draft.content !== '' ||
+      Boolean(
+        chat.workspaceChoice.draft.command ||
+        chat.workspaceChoice.draft.inputContext ||
+        composerAttachments.items.length ||
+        composerAttachments.uploading ||
+        sessionInputs.queue?.items.length ||
+        projectEditor,
+      ),
+    ready:
+      !chat.isRunning &&
+      !chat.isSending &&
+      !chat.isLoadingMessages &&
+      sessionInputs.queue?.sessionId === chat.activeSessionId,
   });
   const queueRequest = useRef<{
     draftId: string;
@@ -775,9 +823,7 @@ function WorkspaceContent({
     setHasOpenedSettings(true);
     setSettingsOpenRevision((revision) => revision + 1);
     setActiveView((previous) =>
-      (fromTeam || previous === 'assistant') && typeof previous === 'string'
-        ? { teamReturnView: previous, fromTeam }
-        : 'settings',
+      fromTeam && typeof previous === 'string' ? { teamReturnView: previous } : 'settings',
     );
   }, []);
   const openSettings = useCallback(() => showSettings(false), [showSettings]);
@@ -824,13 +870,6 @@ function WorkspaceContent({
     [openAutomations],
   );
   useImperativeHandle(automationEntryRef, () => openAutomationDetail, [openAutomationDetail]);
-
-  const openAssistant = useCallback(() => {
-    setHasOpenedAssistant(true);
-    setFileNavigation(null);
-    setRequestDetails(null);
-    setActiveView('assistant');
-  }, []);
 
   const startNewSession = useCallback(() => {
     setFileNavigation(null);
@@ -958,6 +997,10 @@ function WorkspaceContent({
   const imageHost = useMemo(
     () => ({
       generated: services.getGeneratedImage,
+      retryGeneratedImageOutput: services.retryGeneratedImageOutput,
+      ...(conversationMode === 'chat'
+        ? { generatedMessageReferences: { active: active && activeView === 'workspace' } }
+        : {}),
       get: services.getMessageImage,
       open: (
         input: MessageImageNavigation['input'],
@@ -973,13 +1016,11 @@ function WorkspaceContent({
           detailsPanelRef.current.resize(`${lastDetailsSize.current}%`);
       },
     }),
-    [services, detailsPanelRef],
+    [services, detailsPanelRef, conversationMode, active, activeView],
   );
   const assistantAvatarUrl = characterAvatarUrl({
     mode: 'custom',
-    avatar: chat.activeSessionId
-      ? (chat.characterBinding?.character.avatar ?? null)
-      : (chat.selectedCharacter?.avatar ?? null),
+    avatar: chat.activeCharacterAvatar,
   });
   const messageList = (
     <CommandMessageProvider
@@ -1021,6 +1062,9 @@ function WorkspaceContent({
             isLoading={chat.activeSessionId !== null && chat.isLoadingMessages}
             isLoadingOlder={chat.isLoadingOlder}
             isRunning={chat.isRunning}
+            activeMainRunId={chat.activeRunId}
+            quizContinueRunId={quizContinueRunId}
+            commandWaitRunId={commandRuntime.waiting ? commandRuntime.runId : null}
             messages={displayMessages}
             getToolResult={services.getToolResult}
             reasoningPreferences={chat.reasoningPreferences}
@@ -1081,16 +1125,35 @@ function WorkspaceContent({
     if (!chat.activeSessionId || !(await sessionInputs.act({ action: 'stop' })))
       await chat.stopRun();
   };
-  const composerError =
-    latestRequest &&
-    ['api-error', 'request-failed', 'invalid-response', 'model-timeout'].includes(chat.error ?? '')
+  const interruptionInMessage =
+    latestAssistant?.sessionId === chat.activeSessionId &&
+    ownsCompactInterruption(latestAssistant, compactMain);
+  const requestInMessage = interruptionInMessage && latestRequest?.runId === latestAssistant?.runId;
+  const activeRetry =
+    latestRequest?.runId === chat.activeRunId &&
+    latestAssistant?.runId === chat.activeRunId &&
+    latestAssistant?.sessionId === chat.activeSessionId &&
+    latestAssistant?.status === 'partial';
+  const noticeRequest =
+    requestInMessage || (compactMain && isActiveModelRetry(latestRequest) && !activeRetry)
       ? null
-      : chat.error;
+      : latestRequest;
+  const requestErrorAlreadyShown =
+    latestRequest &&
+    (['api-error', 'request-failed', 'invalid-response', 'model-timeout'].includes(
+      chat.error ?? '',
+    ) ||
+      (requestInMessage && chat.error === 'model-request-failed'));
+  const toolErrorInMessage =
+    interruptionInMessage &&
+    chat.error === 'tool-result-unknown' &&
+    latestAssistant?.parts.some((part) => part.tool?.status === 'unknown');
+  const composerError = requestErrorAlreadyShown || toolErrorInMessage ? null : chat.error;
   const composer = (
     <>
       <ModelRequestNotice
         services={services}
-        state={latestRequest}
+        state={noticeRequest}
         sessionId={chat.activeSessionId}
         onOpen={openRequestDetails}
       />
@@ -1118,6 +1181,7 @@ function WorkspaceContent({
         }
       />
       <ChatComposer
+        suggestion={suggestion}
         notice={<ChatErrorNotice error={composerError} onDismiss={chat.clearError} />}
         skillsServices={services}
         skillsAllowed={modeConfig.tools.includes('Skill')}
@@ -1312,7 +1376,13 @@ function WorkspaceContent({
               }}
             />
           )}
-        {active && <SpeechAutoReader sessionId={chat.activeSessionId} messages={chat.messages} />}
+        {active && (
+          <SpeechAutoReader
+            sessionId={chat.activeSessionId}
+            messages={chat.messages}
+            loading={chat.activeSessionId !== null && chat.isLoadingMessages}
+          />
+        )}
         <TooltipProvider>
           <main
             className="workspace-root"
@@ -1326,9 +1396,7 @@ function WorkspaceContent({
               onModeChange={onModeChange}
               onToggleSidebar={sidebarLayout.toggleSidebar}
               services={services}
-              showModes={
-                activeView === 'workspace' || activeView === 'moments' || activeView === 'assistant'
-              }
+              showModes={activeView === 'workspace' || activeView === 'moments'}
               sidebarCollapsed={sidebarCollapsed}
             />
             <div
@@ -1350,18 +1418,14 @@ function WorkspaceContent({
                     onPageChange={setSettingsPage}
                     isSaving={isSavingModelSettings || isSavingCharacterSettings}
                     backLabel={t(
-                      typeof view === 'string'
-                        ? 'settings.backToWorkspace'
-                        : view.fromTeam
-                          ? 'settings.backToTeam'
-                          : 'settings.backToAssistant',
+                      typeof view === 'string' ? 'settings.backToWorkspace' : 'settings.backToTeam',
                     )}
                     onBack={() => {
                       if (typeof view === 'string') {
                         setActiveView('workspace');
                       } else {
                         setActiveView(view.teamReturnView);
-                        if (view.fromTeam) onModeChange('group');
+                        onModeChange('group');
                       }
                     }}
                   />
@@ -1383,8 +1447,6 @@ function WorkspaceContent({
                     onNewSession={startNewSession}
                     onOpenSettings={openSettings}
                     onOpenAutomations={openAutomations}
-                    onOpenAssistant={conversationMode === 'work' ? openAssistant : undefined}
-                    assistantActive={activeView === 'assistant'}
                     onOpenMoments={openMoments}
                     momentsActive={activeView === 'moments'}
                     onOpenProfile={openProfile}
@@ -1547,6 +1609,11 @@ function WorkspaceContent({
                       ) : settingsPage === 'general' ? (
                         <GeneralSettingsPage
                           services={services}
+                          active={active && activeView === 'settings'}
+                          modelSettings={chat.modelSettings}
+                          modelServices={chat.modelServices}
+                          loadingModels={chat.isLoading}
+                          onOpenModelSettings={() => setSettingsPage('models')}
                           onDefaultPermissionChange={chat.updateDefaultPermission}
                         />
                       ) : settingsPage === 'memory' ? (
@@ -1598,38 +1665,11 @@ function WorkspaceContent({
                     >
                       <AutomationsPage
                         requested={automationTarget}
-                        onOpenOwner={(id) =>
-                          id === BLANK_CHARACTER_ID
-                            ? openAssistant()
-                            : onOpenTeamConversation(privateId(id))
-                        }
+                        onOpenOwner={(id) => onOpenTeamConversation(privateId(id))}
+                        onOpenGroupMessage={onOpenTeamConversation}
                         active={active && activeView === 'automations'}
                         onOpenSession={selectSession}
                         services={services}
-                      />
-                    </div>
-                  )}
-                  {hasOpenedAssistant && (
-                    <div
-                      className="workspace-single-surface team-assistant-surface"
-                      data-inactive={activeView !== 'assistant'}
-                      inert={activeView !== 'assistant'}
-                    >
-                      <WorkAssistantChat
-                        onOpenAutomation={openAutomationDetail}
-                        onOpenWork={selectSession}
-                        onOpenMember={(id) =>
-                          onOpenTeamConversation(
-                            id === BLANK_CHARACTER_ID ? assistantId : privateId(id),
-                          )
-                        }
-                        services={services}
-                        active={active && activeView === 'assistant'}
-                        nickname={nickname}
-                        onModelSettings={() => {
-                          setSettingsPage('models');
-                          openSettings();
-                        }}
                       />
                     </div>
                   )}
@@ -1722,11 +1762,8 @@ function WorkspaceContent({
                               }}
                               onStopDelegated={() => void stopWorkSession()}
                               onActiveChange={setAskActive}
-                              onOpenDelegatedRole={(id) =>
-                                onOpenTeamConversation(
-                                  id === BLANK_CHARACTER_ID ? assistantId : privateId(id),
-                                )
-                              }
+                              onQuizContinueChange={setQuizContinueRunId}
+                              onOpenDelegatedRole={(id) => onOpenTeamConversation(privateId(id))}
                             />
                           </div>
                           {requestDetails &&
@@ -1811,6 +1848,9 @@ function WorkspaceContent({
                           }}
                           busy={chat.isRunning || chat.isSending}
                           characterName={chat.activeCharacterName}
+                          characterAvatar={assistantAvatarUrl}
+                          characterId={chat.activeCharacterId}
+                          townCharacters={chat.characters}
                           onStartPluginRun={(toolName, message) =>
                             chat.sendMessage(message, undefined, toolName)
                           }

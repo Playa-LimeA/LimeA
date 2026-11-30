@@ -60,6 +60,20 @@ export type BackendOperation =
       type: 'save-model-preferences';
       input: import('../contracts/model-preferences').ModelPreferences;
     }
+  | { type: 'get-model-assistance-settings' }
+  | {
+      type: 'save-model-assistance-settings';
+      input: import('../contracts/model-assistance').ModelAssistanceSettingsPatch;
+    }
+  | {
+      type: 'next-message-suggestion';
+      input: import('../contracts/next-message-suggestion').NextMessageSuggestionRequest;
+    }
+  | {
+      type: 'begin-model-assistance-profile-edit' | 'end-model-assistance-profile-edit';
+      profileId: string;
+      editId: string;
+    }
   | {
       type: 'choose-character-image';
       input: import('../contracts/character-library').CharacterImageInput;
@@ -152,6 +166,11 @@ export type BackendOperation =
     }
   | { type: 'get-plugin-resources' }
   | { type: 'plugin-command'; input: import('../contracts/plugin-management').PluginCommandInput }
+  | { type: 'get-town-event-settings' }
+  | {
+      type: 'update-town-event-settings';
+      input: import('../contracts/town-events').UpdateTownEventSettingsInput;
+    }
   | { type: 'get-speech-voices' }
   | { type: 'refresh-speech-voices'; requestId?: string }
   | { type: 'get-speech-settings' }
@@ -187,6 +206,10 @@ export type BackendOperation =
   | {
       type: 'get-generated-image';
       input: import('../contracts/image-generation').ImagePreviewRequest;
+    }
+  | {
+      type: 'retry-generated-image-output';
+      input: import('../contracts/image-generation').ImageOutputRequest;
     }
   | { type: 'get-search-settings' }
   | { type: 'select-search-provider'; providerId: string | null }
@@ -329,6 +352,7 @@ export type BackendOperation =
   | { type: 'get-side-chat'; parentSessionId: string }
   | { type: 'team-model-available' }
   | { type: 'team-roster'; input: import('../contracts/team-messaging').TeamRosterRequest }
+  | { type: 'team-group'; input: import('../contracts/team-group').TeamGroupRequest }
   | { type: 'get-team-office-snapshot' }
   | { type: 'list-team-letters'; characterId: string }
   | { type: 'list-team-direct-chats' }
@@ -518,4 +542,9 @@ export type BackendEvent =
   | { type: 'fatal'; error: StorageFailure }
   | { type: 'closed'; error?: StorageFailure }
   | { type: 'reply'; id: number; value?: unknown; error?: StorageFailure }
-  | { type: 'chat-event'; value: ChatEvent };
+  | { type: 'chat-event'; value: ChatEvent }
+  | {
+      type: 'team-desktop-reminder';
+      value: import('../contracts/team-desktop-reminder').TeamDesktopReminder;
+    }
+  | { type: 'team-group-changed'; value: import('../contracts/team-group').TeamGroupChange };

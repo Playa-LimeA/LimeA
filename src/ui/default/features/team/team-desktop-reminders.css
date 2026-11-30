@@ -1,0 +1,90 @@
+/* The compositor positions the viewport against the visible chat's composer, including after a panel resize. */
+.workspace-root:not([hidden]) [data-inactive='false'] .workspace-chat .chat-composer-area,
+.workspace-root:not([hidden]) [data-inactive='false'] .team-main .team-compose,
+.team-root:not([hidden]) .team-main .team-compose {
+  anchor-name: --team-reminder-composer;
+}
+
+.team-reminder-viewport {
+  position: fixed;
+  /* A named default anchor suppresses hit testing on pages without a composer. */
+  position-anchor: none;
+  z-index: 85;
+  right: calc(anchor(--team-reminder-composer right, 0px) + 12px);
+  bottom: calc(anchor(--team-reminder-composer top, 0px) + 12px);
+  width: min(340px, calc(100vw - 24px));
+  max-width: max(180px, anchor-size(--team-reminder-composer width, 100vw));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  outline: none;
+  pointer-events: none;
+}
+
+.team-reminder-card {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface-raised);
+  color: var(--foreground);
+  box-shadow: 0 4px 18px color-mix(in srgb, var(--foreground) 13%, transparent);
+  pointer-events: auto;
+}
+
+.team-reminder-avatar {
+  display: grid;
+  flex: 0 0 32px;
+  height: 32px;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 50%;
+  background: var(--muted);
+  color: var(--muted-foreground);
+}
+
+.team-reminder-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.team-reminder-copy,
+.team-reminder-error {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+}
+.team-reminder-copy > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.team-reminder-copy > :first-child {
+  font-weight: 600;
+}
+.team-reminder-copy > :last-child {
+  margin-top: 2px;
+  color: var(--muted-foreground);
+}
+.team-reminder-card button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  min-height: 26px;
+  padding: 0 5px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.team-reminder-card button:hover {
+  background: var(--muted);
+}
+.team-reminder-card button:focus-visible {
+  outline: 2px solid var(--ring);
+}

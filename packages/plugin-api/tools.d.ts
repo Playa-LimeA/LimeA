@@ -7,6 +7,10 @@ export interface PluginRunContext {
 export interface PluginToolContext extends PluginRunContext {
   executionId: string;
   signal: AbortSignal;
+  /** Host-projected actor for an admitted Companion Town tool call. */
+  characterId?: string;
+  /** The residency generation admitted for this run. */
+  residentGeneration?: number;
   /** Interface 10: credential-injected requests, scoped to this admitted tool call. */
   connections?: import('./connections.d.ts').PluginConnections;
   /** Interface 8: isolated, host-managed model calls; never written to public chat. */

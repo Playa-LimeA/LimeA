@@ -9,7 +9,7 @@ interface TeamReasoning {
 }
 const Context = createContext<TeamReasoning | null>(null);
 
-// 两个入口共享首条消息前的选择；已有私聊的档位写入会话。
+// 按角色保留首条消息前的选择；已有私聊的档位写入会话。
 export function TeamReasoningProvider({
   services,
   children,

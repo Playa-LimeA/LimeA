@@ -21,7 +21,10 @@ import type {
   ConnectionView,
 } from '../../../../shared/contracts/connections';
 import { PluginSurface } from '../../../../plugins/renderer/plugin-surface';
+import type { CharacterLibraryApi } from '../../../../shared/contracts/character-library';
 import { PluginTierBadge } from './plugin-tier-badge';
+import { TownResidentsSection } from './town-residents-section';
+import { TownEventsSection } from './town-events-section';
 import { Button } from '../../components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '../../components/ui/popover';
 import './plugin-detail-page.css';
@@ -38,7 +41,7 @@ export function PluginDetailPage({
   onRemove,
 }: {
   plugin: PluginView;
-  services: PluginManagementApi & ConnectionApi;
+  services: PluginManagementApi & ConnectionApi & Pick<CharacterLibraryApi, 'characterLibrary'>;
   pending: boolean;
   message: string;
   failed: boolean;
@@ -276,6 +279,11 @@ export function PluginDetailPage({
               services={services}
               connections={connectionApi}
             />
+            {plugin.id === 'chat.town' &&
+              plugin.permissions?.includes('character:town-residents') && (
+                <TownResidentsSection services={services} />
+              )}
+            {plugin.supportsTownEvents && <TownEventsSection services={services} />}
             {plugin.tools && plugin.tools.length > 0 && (
               <section className="plugin-detail-permission" aria-labelledby="plugin-tools-title">
                 <h2 id="plugin-tools-title">

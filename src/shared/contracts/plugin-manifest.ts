@@ -222,57 +222,74 @@ const memoryPluginManifestSchema = canvasPluginManifestBase
     memory: memoryDeclarationSchema.optional(),
   })
   .refine(validToolContributions);
-const teamOfficePluginManifestSchema = canvasPluginManifestBase
+const noTeamOfficeToolBinding = ({
+  tools,
+  panels,
+}: {
+  tools: readonly { panelId?: string | undefined }[];
+  panels: readonly { id: string; placement: string }[];
+}) =>
+  tools.every(
+    (tool) =>
+      !panels.some((panel) => panel.id === tool.panelId && panel.placement === 'teamOffice'),
+  );
+export const TOWN_EVENTS_PERMISSION = 'character:town-events';
+const forbidTownEventsPermission = (value: { permissions?: readonly string[] }) =>
+  !(value.permissions ?? []).includes(TOWN_EVENTS_PERMISSION);
+const townEventsPermissionIssue = {
+  path: ['permissions'],
+  message: `${TOWN_EVENTS_PERMISSION} requires apiVersion 16 or higher`,
+};
+const teamOfficePluginManifestBase = canvasPluginManifestBase.extend({
+  ...memoryPluginManifestSchema.shape,
+  apiVersion: z.literal(15),
+  panels: z.array(teamOfficePanelDescriptorSchema).max(32).default([]),
+});
+const teamOfficePluginManifestSchema = teamOfficePluginManifestBase
+  .refine(validToolContributions)
+  .refine(noTeamOfficeToolBinding, {
+    path: ['tools'],
+    message: 'tools cannot bind to teamOffice panels',
+  })
+  .refine(forbidTownEventsPermission, townEventsPermissionIssue);
+/** 接口版本 16 允许 chat.town 声明 character:town-events 并获得受限事件润色扩展点。 */
+const townEventsPluginManifestSchema = canvasPluginManifestBase
   .extend({
-    ...memoryPluginManifestSchema.shape,
-    apiVersion: z.literal(15),
-    panels: z.array(teamOfficePanelDescriptorSchema).max(32).default([]),
+    ...teamOfficePluginManifestBase.shape,
+    apiVersion: z.literal(16),
   })
   .refine(validToolContributions)
-  .refine(
-    ({ tools, panels }) =>
-      tools.every(
-        (tool) =>
-          !panels.some((panel) => panel.id === tool.panelId && panel.placement === 'teamOffice'),
-      ),
-    { path: ['tools'], message: 'tools cannot bind to teamOffice panels' },
-  );
-export const pluginManifestSchema = z.union([
+  .refine(noTeamOfficeToolBinding, {
+    path: ['tools'],
+    message: 'tools cannot bind to teamOffice panels',
+  });
+const legacyManifests = [
   legacySearchPluginManifestSchema,
   abilityPluginManifestSchema,
-  backgroundPluginManifestSchema,
-  panelPluginManifestSchema,
-  storagePluginManifestSchema,
-  toolPluginManifestSchema,
-  settingsPluginManifestSchema,
-  canvasPluginManifestSchema,
-  appearancePluginManifestSchema,
-  connectionPluginManifestSchema,
-  pageToolPluginManifestSchema,
-  toolAccessPluginManifestSchema,
-  workspaceTabPluginManifestSchema,
-  memoryPluginManifestSchema,
+  backgroundPluginManifestSchema.refine(forbidTownEventsPermission, townEventsPermissionIssue),
+  panelPluginManifestSchema.refine(forbidTownEventsPermission, townEventsPermissionIssue),
+  storagePluginManifestSchema.refine(forbidTownEventsPermission, townEventsPermissionIssue),
+  toolPluginManifestSchema.refine(forbidTownEventsPermission, townEventsPermissionIssue),
+  settingsPluginManifestSchema.refine(forbidTownEventsPermission, townEventsPermissionIssue),
+  canvasPluginManifestSchema.refine(forbidTownEventsPermission, townEventsPermissionIssue),
+  appearancePluginManifestSchema.refine(forbidTownEventsPermission, townEventsPermissionIssue),
+  connectionPluginManifestSchema.refine(forbidTownEventsPermission, townEventsPermissionIssue),
+  pageToolPluginManifestSchema.refine(forbidTownEventsPermission, townEventsPermissionIssue),
+  toolAccessPluginManifestSchema.refine(forbidTownEventsPermission, townEventsPermissionIssue),
+  workspaceTabPluginManifestSchema.refine(forbidTownEventsPermission, townEventsPermissionIssue),
+  memoryPluginManifestSchema.refine(forbidTownEventsPermission, townEventsPermissionIssue),
   teamOfficePluginManifestSchema,
-]);
+  townEventsPluginManifestSchema,
+] as const;
+export const pluginManifestSchema = z.union(legacyManifests);
 export type PluginManifest = z.infer<typeof pluginManifestSchema>;
 
-const manifestSchemasByVersion = new Map<number, typeof pluginManifestSchema>([
-  [1, legacySearchPluginManifestSchema],
-  [2, abilityPluginManifestSchema],
-  [3, backgroundPluginManifestSchema],
-  [4, panelPluginManifestSchema],
-  [5, storagePluginManifestSchema],
-  [6, toolPluginManifestSchema],
-  [7, settingsPluginManifestSchema],
-  [8, canvasPluginManifestSchema],
-  [9, appearancePluginManifestSchema],
-  [10, connectionPluginManifestSchema],
-  [11, pageToolPluginManifestSchema],
-  [12, toolAccessPluginManifestSchema],
-  [13, workspaceTabPluginManifestSchema],
-  [14, memoryPluginManifestSchema],
-  [15, teamOfficePluginManifestSchema],
-] as unknown as [number, typeof pluginManifestSchema][]);
+const manifestSchemasByVersion = new Map<number, typeof pluginManifestSchema>(
+  legacyManifests.map((schema, index) => [
+    index + 1,
+    schema as unknown as typeof pluginManifestSchema,
+  ]),
+);
 
 /**
  * 清单解析入口：先按 apiVersion 选分支再校验，避免联合类型把错误折叠成根节点，

@@ -16,7 +16,7 @@ import {
  * 几分钟到几十分钟。窗口内的过期目标视为模型算错、而非用户真想约到下一年：
  * <1min 立即补执行，其余在写库前拒绝并提示改用相对延迟；超过窗口才保留下一年语义。 */
 const ONE_SHOT_STALE_TARGET_WINDOW_MS = 30 * 60 * 1_000;
-const ONE_SHOT_MISSED_RUN_GRACE_MS = 60 * 1_000;
+export const AUTOMATION_MISFIRE_GRACE_MS = 60 * 1_000;
 const FIXED_CALENDAR_CRON = /^\d+\s+\d+\s+\d+\s+\d+\s+\*$/;
 
 /** 校验 cron 表达式是否合法（5 段，本地时区）；croner 构造时即解析，非法表达式会抛错。 */
@@ -74,7 +74,7 @@ export function computeInitialAutomationNextRunAt(
   const rolledToNextCalendarOccurrence =
     nextRunAt === null || nextRunAt - from > ONE_SHOT_STALE_TARGET_WINDOW_MS;
   if (targetAge !== undefined && rolledToNextCalendarOccurrence) {
-    if (targetAge < ONE_SHOT_MISSED_RUN_GRACE_MS) return from;
+    if (targetAge < AUTOMATION_MISFIRE_GRACE_MS) return from;
     // 把任意过去时间都当作「刚跨分钟」会让算错的相对时间创建后立即执行；
     // 超过一分钟已不能安全推断用户仍想补执行，必须在写库前拒绝。
     throw new StaleOneShotAutomationScheduleError(from - targetAge);

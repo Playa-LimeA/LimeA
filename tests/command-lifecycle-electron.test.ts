@@ -244,6 +244,10 @@ test(
         sessionId,
       );
       assert.equal((await snapshot()).runId, initial.runId);
+      await page
+        .locator('.chat-activity-text')
+        .filter({ hasText: /^等待后台命令$/ })
+        .waitFor();
       assert.equal(
         await page.locator('.cy-composer textarea').inputValue(),
         '回执期间输入的新内容',

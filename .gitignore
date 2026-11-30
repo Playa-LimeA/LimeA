@@ -28,6 +28,9 @@ node_modules/
 # TRAE 本机工作目录
 /.trae/
 
+# Claude Code 本机工作目录
+/.claude/
+
 # 参考用的外部项目副本
 /.reference-project/
 

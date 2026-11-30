@@ -1,6 +1,13 @@
 import { bindTeamWorkRun, checkTeamWorkRetry, createTeamWorkRepositories } from './team-work.ts';
 import { teamWorkSelectionSchema } from '../../shared/contracts/team-work.ts';
 import type { TeamWorkStore } from '../../application/ports/team-work-store.ts';
+import type { SyncTeamGroupStore } from '../../application/ports/team-group-store.ts';
+import { teamGroupRunRefSchema } from '../../shared/contracts/team-group.ts';
+import {
+  isTeamGroupSessionId,
+  teamGroupSessionPrefix,
+} from '../../shared/contracts/team-group-session.ts';
+import { createTeamGroupRepositories } from './team-groups.ts';
 import { noticeRecipient } from './team-notices.ts';
 import { teamNoticeInputId } from '../../shared/contracts/team-notice.ts';
 import {
@@ -13,9 +20,11 @@ import { createTeamSkillRepositories } from './team-skills.ts';
 import { createTeamReadRepositories } from './team-read.ts';
 import type { TeamReadStore } from '../../application/ports/team-read-store.ts';
 import { createMomentsRepositories } from './moments.ts';
+import { createTownEventsRepositories } from './town-events.ts';
 import type { TeamMessagingStore } from '../../application/ports/team-messaging-store.ts';
 import type { TeamSkillStore } from '../../application/ports/team-skill-store.ts';
 import type { MomentsStore } from '../../application/ports/moments-store.ts';
+import type { TownEventsStore } from '../../application/ports/town-events-store.ts';
 import { pluginPromptDisplayText } from '../../shared/plugin-prompt.ts';
 import { createMessageInputContexts } from './message-input-contexts.ts';
 import { messageInputContextSchema } from '../../shared/contracts/message-input-context.ts';
@@ -54,6 +63,7 @@ import type { SpeechStore } from '../../application/ports/speech-store.ts';
 import type { CharacterStore } from '../../application/ports/character-store.ts';
 import { createCharacterRepositories } from './characters.ts';
 import { createImageGenerationRepositories } from './image-generation.ts';
+import { createImageOutputRepositories } from './image-outputs.ts';
 import { createSpeechRepositories } from './speech.ts';
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
 import { randomUUID } from 'node:crypto';
@@ -161,6 +171,10 @@ const sessionSidebarInput = z
       ),
     '会话操作不能为空',
   );
+const autoSessionTitleInput = z.object({ sessionId: id, inputMessageId: id }).strict();
+const autoSessionTitleCommit = autoSessionTitleInput.extend({
+  title: z.string().trim().min(1).max(256),
+});
 const runInput = z
   .object({
     conversationCommand: z
@@ -169,6 +183,7 @@ const runInput = z
       .optional(),
     teamWorkSelection: teamWorkSelectionSchema.optional(),
     teamWorkTaskId: id.optional(),
+    teamGroupReply: teamGroupRunRefSchema.optional(),
     origin: z.enum(['automation', 'plugin']).optional(),
     agentTaskId: id.optional(),
     sessionId: id,
@@ -315,6 +330,7 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
       TeamSkillStore &
       TeamReadStore &
       MomentsStore &
+      TownEventsStore &
       MemoryStore &
       McpStore)
   ]: (
@@ -341,6 +357,7 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
         TeamSkillStore &
         TeamReadStore &
         MomentsStore &
+        TownEventsStore &
         MemoryStore &
         McpStore)[K]
     >
@@ -368,16 +385,26 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
         TeamSkillStore &
         TeamReadStore &
         MomentsStore &
+        TownEventsStore &
         MemoryStore &
         McpStore)[K]
     >
   >;
-} & { interruptRuns(reason: string): number } {
+} & SyncTeamGroupStore &
+  ReturnType<typeof createImageOutputRepositories> & {
+    interruptRuns(reason: string): number;
+    recoverAutoSessionTitles(): void;
+  } {
   const commands = createCommandRepositories(db, (action) =>
     db.isTransaction ? action() : transaction(db, action),
   );
   const memory = createMemoryRepositories(db, (action) => transaction(db, action));
-  const characterLibrary = createCharacterLibraryRepositories(db);
+  const teamGroups = createTeamGroupRepositories(db, (action) => transaction(db, action));
+  const characterLibrary = createCharacterLibraryRepositories(db, {
+    isTeamGroupSession: teamGroups.store.isTeamGroupSession,
+    onDeleted: teamGroups.revokeCharacter,
+    onInstalled: teamGroups.refreshCharacter,
+  });
   const agentsAvailable = Boolean(
     db.prepare("SELECT 1 FROM sqlite_schema WHERE name='subagent_tasks'").get(),
   );
@@ -405,6 +432,15 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
   const projectsAvailable = columns.some((column) => column['name'] === 'workspace_id');
   const projectFoldersAvailable = columns.some((column) => column['name'] === 'project_revision');
   const sidebarAvailable = columns.some((column) => column['name'] === 'pinned_at');
+  const autoTitleAvailable = columns.some((column) => column['name'] === 'auto_title_state');
+  const hasAutoTitleSource = `EXISTS (
+    SELECT 1 FROM messages m
+    JOIN runs r ON r.run_id=m.run_id AND r.session_id=m.session_id AND r.input_message_id=m.message_id
+    WHERE m.session_id=sessions.session_id AND m.sequence=1 AND m.message_id=?
+      AND m.role='user' AND m.status='complete' AND m.content<>'' AND r.source='user'
+      AND NOT EXISTS (SELECT 1 FROM run_origins o WHERE o.run_id=r.run_id)
+      AND NOT EXISTS (SELECT 1 FROM conversation_command_messages c WHERE c.message_id=m.message_id)
+  )`;
   const reasoningAvailable = columns.some((column) => column['name'] === 'reasoning_level');
   const characterBindingsAvailable = Boolean(
     db.prepare("SELECT 1 FROM sqlite_schema WHERE name='conversation_characters'").get(),
@@ -744,6 +780,7 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
     ...createSkillRepositories(db),
     ...createSpeechRepositories(db),
     ...createImageGenerationRepositories(db, (action) => transaction(db, action)),
+    ...createImageOutputRepositories(db),
     ...createCharacterRepositories(db),
     ...characterLibrary,
     ...attempts,
@@ -801,6 +838,7 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
     ...createImageContextRepositories(db, (action) => transaction(db, action)),
     ...createMessageImageRepositories(db, (action) => transaction(db, action)),
     ...createTeamMessagingRepositories(db, (action) => transaction(db, action)),
+    ...teamGroups.store,
     ...createTeamSkillRepositories(db, (action) => transaction(db, action)),
     ...createTeamReadRepositories(
       db,
@@ -808,6 +846,7 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
       commands.getDefaultPermission,
     ),
     ...createMomentsRepositories(db, (action) => transaction(db, action)),
+    ...createTownEventsRepositories(db, (action) => transaction(db, action)),
     ...memory,
     ...createMcpRepositories(db, (action) => transaction(db, action)),
     ...createImageAnnotationRepositories(db, (action) => transaction(db, action)),
@@ -862,6 +901,8 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
     getMessage,
     createSession(value) {
       const input = sessionInput.parse(value);
+      if (isTeamGroupSessionId(input.sessionId))
+        fail('session-missing', '部门群回复只允许从群聊入口运行');
       return transaction(db, () => {
         const previous = getSession(input.sessionId);
         if (previous) {
@@ -913,6 +954,7 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
       const filters = [
         archiveFilter,
         `session_id NOT GLOB '${teamDirectPrefix}*'`,
+        `session_id NOT GLOB '${teamGroupSessionPrefix}*'`,
         ...(agentsAvailable
           ? [
               'NOT EXISTS(SELECT 1 FROM subagent_sessions a WHERE a.child_session_id=sessions.session_id)',
@@ -978,6 +1020,8 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
           assignments.push('archived_at=?');
           values.push(input.archived ? Date.now() : null);
         }
+        if (autoTitleAvailable && (input.title !== undefined || input.archived === true))
+          assignments.push("auto_title_state='unavailable'");
         if (input.unread !== undefined) {
           assignments.push('is_unread=?');
           values.push(Number(input.unread));
@@ -988,6 +1032,36 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
         );
         return getSession(input.sessionId)!;
       });
+    },
+    claimAutoSessionTitle(value) {
+      const { sessionId, inputMessageId } = autoSessionTitleInput.parse(value);
+      if (!autoTitleAvailable) return false;
+      const { changes } = db
+        .prepare(
+          `UPDATE sessions SET auto_title_state='claimed'
+           WHERE session_id=? AND auto_title_state='available' AND archived_at IS NULL
+             AND ${hasAutoTitleSource}`,
+        )
+        .run(sessionId, inputMessageId);
+      return changes === 1;
+    },
+    commitAutoSessionTitle(value) {
+      const { sessionId, inputMessageId, title } = autoSessionTitleCommit.parse(value);
+      if (!autoTitleAvailable) return false;
+      const { changes } = db
+        .prepare(
+          `UPDATE sessions SET title=?, auto_title_state='unavailable'
+           WHERE session_id=? AND auto_title_state='claimed' AND archived_at IS NULL
+             AND ${hasAutoTitleSource}`,
+        )
+        .run(title, sessionId, inputMessageId);
+      return changes === 1;
+    },
+    recoverAutoSessionTitles() {
+      if (autoTitleAvailable)
+        db.exec(
+          "UPDATE sessions SET auto_title_state='unavailable' WHERE auto_title_state<>'unavailable'",
+        );
     },
     beginRun(value) {
       const input = runInput.parse(value);
@@ -1019,6 +1093,23 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
             input.requestKey,
           ),
         );
+        teamGroups.checkRun(input, previous?.runId);
+        if (
+          input.teamGroupReply &&
+          (input.attachments ||
+            input.inputContext ||
+            input.workspaceId ||
+            input.workspaceRoot ||
+            input.searchPlan ||
+            input.teamWorkTaskId ||
+            input.teamWorkSelection ||
+            input.origin ||
+            input.agentTaskId ||
+            input.conversationCommand ||
+            input.queuedInput ||
+            input.notificationExecutions)
+        )
+          fail('team-group-admission', '部门群回复只能使用群聊文本');
         if (previous) {
           checkTeamWorkRetry(db, input, previous.runId);
           if (input.conversationMode && input.conversationMode !== previous.conversationMode)
@@ -1070,6 +1161,20 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
           db.prepare(
             'INSERT INTO sessions(session_id,title,created_at,updated_at) VALUES (?,?,?,?)',
           ).run(input.sessionId, input.title ?? '新会话', now, now);
+          if (
+            autoTitleAvailable &&
+            input.content.trim() &&
+            !input.conversationCommand &&
+            !input.origin &&
+            !input.agentTaskId &&
+            !input.teamWorkTaskId &&
+            !input.teamGroupReply &&
+            !isTeamDirectSession(input.sessionId) &&
+            input.source !== 'command-notification'
+          )
+            db.prepare("UPDATE sessions SET auto_title_state='available' WHERE session_id=?").run(
+              input.sessionId,
+            );
           if (modesAvailable)
             db.prepare('UPDATE sessions SET conversation_mode=? WHERE session_id=?').run(
               input.conversationMode ?? 'work',
@@ -1317,7 +1422,8 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
         if (readConversationCommandMessage(db, input.inputMessageId)?.modelVisible !== false)
           touchSession(input.sessionId, input.content, now);
         bindTeamWorkRun(db, input);
-        captureMemoryRunScopes(db, input.runId);
+        if (input.teamGroupReply) teamGroups.bindRun(input);
+        else captureMemoryRunScopes(db, input.runId);
         return requireRun(input.runId);
       });
     },
@@ -1393,7 +1499,16 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
         ).run(input.status, now, input.errorCode ?? null, input.runId);
         settleConversationCommandRun(db, input.runId, input.status, input.errorCode ?? null, now);
         if (inputsAvailable) settleRunInputs(db, run, input.status, now);
-        registerCompletedMemorySources(db, input.runId);
+        if (teamGroups.store.isTeamGroupSession(run.sessionId)) {
+          teamGroups.finishRun({
+            runId: input.runId,
+            status: input.status,
+            errorCode: input.errorCode ?? null,
+            outputMessageId: run.outputMessageId,
+            text: getMessage(run.outputMessageId)!.content,
+            finishedAt: now,
+          });
+        } else registerCompletedMemorySources(db, input.runId);
         if (readConversationCommandMessage(db, run.outputMessageId)?.modelVisible !== false)
           touchSession(run.sessionId, getMessage(run.outputMessageId)!.content, now);
         if (sidebarAvailable)

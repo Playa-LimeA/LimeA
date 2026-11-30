@@ -32,6 +32,7 @@ import type {
 } from '../../../../shared/contracts/plugin-management';
 import { PluginSettingsDialog } from '../../../../plugins/renderer/settings-dialog';
 import type { ConnectionApi } from '../../../../shared/contracts/connections';
+import type { CharacterLibraryApi } from '../../../../shared/contracts/character-library';
 import { PluginDetailPage } from './plugin-detail-page';
 import { PluginTierBadge } from './plugin-tier-badge';
 import { InstalledPluginIcon } from './installed-plugin-icon';
@@ -278,9 +279,18 @@ function PluginCard({
             : plugin.permissions?.length
               ? t('pluginPanels.permissions', {
                   permissions: plugin.permissions
-                    .map((permission) =>
-                      permission === 'fs:plugin-data' ? t('pluginManager.localData') : permission,
-                    )
+                    .map((permission) => {
+                      if (permission === 'fs:plugin-data') return t('pluginManager.localData');
+                      if (permission === 'character:avatar')
+                        return t('pluginManager.characterAvatar');
+                      if (permission === 'character:town-state')
+                        return t('pluginManager.characterTownState');
+                      if (permission === 'character:town-residents')
+                        return t('pluginManager.characterTownResidents');
+                      if (permission === 'character:town-resident-avatars')
+                        return t('pluginManager.characterTownResidentAvatars');
+                      return permission;
+                    })
                     .join(', '),
                 })
               : t('pluginManager.noPermissions')}
@@ -468,7 +478,7 @@ export function PluginManagementPage({
   active,
 }: {
   settings: PluginSettingsView | null;
-  services: PluginManagementApi & ConnectionApi;
+  services: PluginManagementApi & ConnectionApi & Pick<CharacterLibraryApi, 'characterLibrary'>;
   active: boolean;
   pending: boolean;
   message: string;

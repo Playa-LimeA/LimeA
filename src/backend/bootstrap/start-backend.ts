@@ -18,6 +18,7 @@ import { StorageError } from '../../infrastructure/database/errors';
 import { readAppearanceSettings } from '../../infrastructure/filesystem/appearance-settings.ts';
 import { DEFAULT_APPEARANCE_SETTINGS } from '../../shared/contracts/appearance.ts';
 import { ChatServiceError } from '../../application/conversations/chat-service';
+import { isTeamGroupSessionId } from '../../shared/contracts/team-group-session.ts';
 import { AutomationServiceError } from '../../application/automations/automation-service';
 import { HarnessError } from '../../harness';
 import { composeServices } from './compose-services';
@@ -219,6 +220,8 @@ export function startBackend(modelFetch: typeof fetch): void {
     onProgress: (value) => send({ type: 'database-progress', value }),
     onFailure: notifyFailure,
     onChatEvent: (value) => send({ type: 'chat-event', value }),
+    onTeamDesktopReminder: (value) => send({ type: 'team-desktop-reminder', value }),
+    onTeamGroupChanged: (value) => send({ type: 'team-group-changed', value }),
     skipSandboxSetup: process.argv.includes('--skip-sandbox-setup'),
     modelHttpDebug: process.argv.includes('--model-http-debug'),
   });
@@ -228,6 +231,14 @@ export function startBackend(modelFetch: typeof fetch): void {
     })
     .catch(notifyFailure);
   const handleOperation = async (operation: BackendOperation): Promise<unknown> => {
+    for (const target of [operation, 'input' in operation ? operation.input : null]) {
+      if (!target || typeof target !== 'object') continue;
+      for (const key of ['sessionId', 'sourceSessionId', 'parentSessionId']) {
+        const sessionId: unknown = Reflect.get(target, key);
+        if (typeof sessionId === 'string' && isTeamGroupSessionId(sessionId))
+          throw new ChatServiceError('session-missing', '群回复只能从团队群聊入口访问');
+      }
+    }
     switch (operation.type) {
       case 'mcp':
         return services.mcp.request(operation.input);
@@ -250,6 +261,16 @@ export function startBackend(modelFetch: typeof fetch): void {
         return services.modelPreferences.get();
       case 'save-model-preferences':
         return services.modelPreferences.save(operation.input);
+      case 'get-model-assistance-settings':
+        return services.modelAssistance.get();
+      case 'save-model-assistance-settings':
+        return services.modelAssistance.save(operation.input);
+      case 'next-message-suggestion':
+        return services.nextMessageSuggestions.request(operation.input);
+      case 'begin-model-assistance-profile-edit':
+        return services.modelAssistance.beginSelectionEdit(operation.profileId, operation.editId);
+      case 'end-model-assistance-profile-edit':
+        return services.modelAssistance.endSelectionEdit(operation.profileId, operation.editId);
       case 'choose-character-image':
         return services.characterLibrary.chooseImage(operation.input, operation.paths);
       case 'character-library':
@@ -320,6 +341,10 @@ export function startBackend(modelFetch: typeof fetch): void {
         return services.plugins.resources({ includeInactiveIcons: true });
       case 'plugin-command':
         return services.plugins.command(operation.input);
+      case 'get-town-event-settings':
+        return services.townEvents.getSettings();
+      case 'update-town-event-settings':
+        return services.townEvents.updateSettings(operation.input);
       case 'get-speech-voices':
         return services.speech.getVoices();
       case 'refresh-speech-voices':
@@ -348,6 +373,8 @@ export function startBackend(modelFetch: typeof fetch): void {
         return services.generation.save(operation.input, operation.credential);
       case 'get-generated-image':
         return services.generation.preview(operation.input);
+      case 'retry-generated-image-output':
+        return services.generation.retryOutput(operation.input);
       case 'get-search-settings':
         return services.search.settings();
       case 'select-search-provider':
@@ -516,6 +543,8 @@ export function startBackend(modelFetch: typeof fetch): void {
         return services.teamMessaging.modelAvailable();
       case 'team-roster':
         return services.teamMessaging.teamRoster(operation.input);
+      case 'team-group':
+        return services.teamGroup.request(operation.input);
       case 'get-team-office-snapshot':
         return services.teamMessaging.getTeamOfficeSnapshot();
       case 'list-team-letters':

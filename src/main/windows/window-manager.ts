@@ -26,6 +26,7 @@ export function createWindowManager(options: {
   stateFilePath: string;
   onStateError: (error: unknown) => void;
   iconPath?: string;
+  onWindowCreated?: (window: BrowserWindow) => void;
   prepareSession?: (session: Electron.Session) => void;
   readBackgroundColor?: () => Promise<string>;
 }): WindowManager {
@@ -137,6 +138,7 @@ export function createWindowManager(options: {
     });
     options.prepareSession?.(window.webContents.session);
     mainWindow = window;
+    options.onWindowCreated?.(window);
     geometryReady = false;
     lastMaximized = placement.isMaximized;
     window.on('move', rememberWindow);

@@ -25,10 +25,10 @@ import { useTranslation } from 'react-i18next';
 import { Bubble, BubbleContent } from '../../components/ui/bubble';
 import { Button } from '../../components/ui/button';
 import { Skeleton } from '../../components/ui/skeleton';
+import { useProcessDensity } from '../../theme/appearance-settings-context';
 import type { ChatMessage, ChatApi } from '../../../../shared/contracts/chat';
 import type { FileReference } from '../../../../shared/file-reference';
 import { AssistantMessage, type ProcessPreference } from './assistant-message';
-import { ProcessActivityIndicator } from './process-activity-indicator';
 import { UserMessageContent } from './user-message-content';
 import { AttachmentList } from './composer-attachments';
 import { preloadAssistantMarkdown } from './assistant-markdown';
@@ -36,6 +36,7 @@ import { completedMessageActions } from './message-events';
 import { SpeechButton } from '../speech/speech-button';
 import { ConversationTurnNavigator } from './conversation-turn-navigator';
 import { modelRequestLabel, type RequestDetailsIdentity } from './model-request-feedback';
+import { ownsCompactInterruption } from './process-summary';
 import { ContextCompactionNotice } from './context-compaction-feedback';
 import { ChatErrorNotice } from './chat-notice';
 import { FileChangeTurn } from './file-change-turn';
@@ -58,6 +59,10 @@ interface MessageListProps {
   isLoadingOlder: boolean;
   hasOlder: boolean;
   isRunning: boolean;
+  /** 主会话提供当前轮次，侧聊和子代理面板沿用原有过程标题。 */
+  activeMainRunId?: string | null;
+  quizContinueRunId?: string | null;
+  commandWaitRunId?: string | null;
   error?: string | null;
   /** 从已完成的助手消息分出新会话；未提供时不显示分支操作。 */
   onBranch?: (messageId: string) => void;
@@ -103,6 +108,9 @@ export function MessageList({
   isLoadingOlder,
   hasOlder,
   isRunning,
+  activeMainRunId,
+  quizContinueRunId,
+  commandWaitRunId,
   error,
   onBranch,
   onAskSide,
@@ -112,6 +120,7 @@ export function MessageList({
   onClearError,
 }: MessageListProps) {
   const { t } = useTranslation('shell');
+  const compactMain = useProcessDensity() === 'compact' && activeMainRunId !== undefined;
   const messages = useMemo(
     () =>
       allMessages.filter(
@@ -380,6 +389,7 @@ export function MessageList({
             if (!message) return null;
             const isAssistant = message.role === 'assistant';
             const isStreaming = isAssistant && isRunning && message.status === 'partial';
+            const compactInterruption = ownsCompactInterruption(message, compactMain);
             const isLocalCompaction =
               message.command?.command === 'compact' && !message.command.modelVisible;
             const compactionNotice =
@@ -448,23 +458,19 @@ export function MessageList({
                           key={message.messageId}
                           message={message}
                           isStreaming={isStreaming}
+                          activeMainRunId={activeMainRunId}
+                          compactInterruption={compactInterruption}
+                          onOpenRequestDetails={onOpenRequestDetails}
+                          waitingForQuizContinue={quizContinueRunId === message.runId}
+                          waitingForCommand={commandWaitRunId === message.runId}
                           getToolResult={getToolResult}
                           reasoningPreferences={reasoningPreferences}
                           toolPreferences={toolPreferences.current}
                           processPreferences={processPreferences.current}
                         />
                       </CommandNavigationContext.Provider>
-                      {isStreaming &&
-                        message.contextCompaction?.status !== 'running' &&
-                        !message.parts.some((part) => part.kind === 'tool' || part.text.trim()) && (
-                          <div className="chat-assistant-content">
-                            <span className="chat-thinking">
-                              <ProcessActivityIndicator active />
-                              {t('chat.generating')}
-                            </span>
-                          </div>
-                        )}
-                      {message.status === 'interrupted' &&
+                      {!compactInterruption &&
+                        message.status === 'interrupted' &&
                         !message.parts.some((part) => part.state === 'truncated') && (
                           <div className="chat-message-interrupted">
                             {message.modelRequest &&
@@ -475,7 +481,9 @@ export function MessageList({
                               : t('chat.runInterrupted')}
                           </div>
                         )}
-                      {message.modelRequest &&
+                      {!compactInterruption &&
+                        (!compactMain || message.status !== 'partial') &&
+                        message.modelRequest &&
                         (message.status === 'interrupted' || message.modelRequest.attempt > 1) && (
                           <button
                             type="button"

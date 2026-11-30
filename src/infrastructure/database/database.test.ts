@@ -701,6 +701,128 @@ test('工作线程排空已接受写入，拒绝新操作，重复关闭共用�
   });
 });
 
+test('后台标题一次领取，核对首条输入，手动同名和归档均使结果失效', async () => {
+  await temporary(async (_directory, databasePath) => {
+    let client = createDatabaseClient({ workerPath, databasePath, migrationsDirectory: resources });
+    const start = async (index: number, options: Partial<BeginRun> = {}) => {
+      const input = {
+        ...runInput(index),
+        sessionId: `title-session-${index}`,
+        createSession: true,
+        title: '本地标题',
+        ...options,
+      };
+      await client.store.beginRun(input);
+      return { sessionId: input.sessionId, inputMessageId: input.inputMessageId };
+    };
+    const finish = (index: number) =>
+      client.store.finishRun({
+        runId: `run-${index}`,
+        revision: 1,
+        content: '回复',
+        status: 'completed',
+      });
+    try {
+      await client.ready;
+      const first = await start(1);
+      const wrongMessage = { ...first, inputMessageId: 'assistant-1' };
+      assert.equal(await client.store.claimAutoSessionTitle(wrongMessage), false);
+      assert.equal(await client.store.commitAutoSessionTitle({ ...first, title: '未领取' }), false);
+      assert.deepEqual(
+        await Promise.all([
+          client.store.claimAutoSessionTitle(first),
+          client.store.claimAutoSessionTitle(first),
+        ]),
+        [true, false],
+      );
+      await finish(1);
+      const before = await client.store.updateSessionSidebar({
+        sessionId: first.sessionId,
+        pinned: true,
+        unread: true,
+      });
+      assert.equal(
+        await client.store.commitAutoSessionTitle({ ...wrongMessage, title: '错误' }),
+        false,
+      );
+      assert.equal(
+        await client.store.commitAutoSessionTitle({ ...first, title: '生成标题' }),
+        true,
+      );
+      assert.deepEqual(await client.store.getSession(first.sessionId), {
+        ...before,
+        title: '生成标题',
+      });
+      assert.equal(await client.store.commitAutoSessionTitle({ ...first, title: '重复' }), false);
+      assert.equal(await client.store.claimAutoSessionTitle(first), false);
+
+      const renamed = await start(2);
+      assert.equal(await client.store.claimAutoSessionTitle(renamed), true);
+      await client.store.updateSessionSidebar({ sessionId: renamed.sessionId, title: '本地标题' });
+      assert.equal(await client.store.commitAutoSessionTitle({ ...renamed, title: '迟到' }), false);
+      assert.equal(await client.store.claimAutoSessionTitle(renamed), false);
+
+      const archived = await start(3);
+      await finish(3);
+      assert.equal(await client.store.claimAutoSessionTitle(archived), true);
+      await client.store.updateSessionSidebar({ sessionId: archived.sessionId, archived: true });
+      await client.store.updateSessionSidebar({ sessionId: archived.sessionId, archived: false });
+      assert.equal(
+        await client.store.commitAutoSessionTitle({ ...archived, title: '迟到' }),
+        false,
+      );
+      assert.equal(await client.store.claimAutoSessionTitle(archived), false);
+
+      assert.equal(
+        await client.store.claimAutoSessionTitle(await start(4, { origin: 'plugin' })),
+        false,
+      );
+      assert.equal(
+        await client.store.claimAutoSessionTitle(await start(5, { content: ' \n ' })),
+        false,
+      );
+      const claimed = await start(6);
+      assert.equal(await client.store.claimAutoSessionTitle(claimed), true);
+      const unclaimed = await start(7);
+      await client.close();
+      client = createDatabaseClient({ workerPath, databasePath, migrationsDirectory: resources });
+      await client.ready;
+      assert.equal(
+        await client.store.commitAutoSessionTitle({ ...claimed, title: '重启后' }),
+        false,
+      );
+      assert.equal(await client.store.claimAutoSessionTitle(claimed), false);
+      assert.equal(await client.store.claimAutoSessionTitle(unclaimed), false);
+      assert.equal((await client.store.getSession(claimed.sessionId))?.title, '本地标题');
+    } finally {
+      await client.close();
+    }
+  });
+});
+
+test('标题生成迁移保留历史会话标题，升级后不领取历史首条消息', async () => {
+  await temporary(async (directory, databasePath) => {
+    const oldResources = await migrationFixture(directory);
+    const manifestFile = join(oldResources, 'manifest.json');
+    const manifest = JSON.parse(await readFile(manifestFile, 'utf8')) as { id: string }[];
+    await writeFile(manifestFile, JSON.stringify(manifest.filter((row) => row.id < '0118')));
+    const input = { ...runInput(), createSession: true, title: '历史标题' };
+    const { sessionId, inputMessageId } = input;
+    const claim = { sessionId, inputMessageId };
+    let database = await openDatabase({ databasePath, migrationsDirectory: oldResources });
+    try {
+      database.store.beginRun(input);
+      assert.equal(database.store.claimAutoSessionTitle(claim), false);
+      database.close();
+      database = await openDatabase({ databasePath, migrationsDirectory: resources });
+      assert.equal(database.store.getSession(sessionId)?.title, '历史标题');
+      assert.equal(database.store.claimAutoSessionTitle(claim), false);
+    } finally {
+      database.close();
+    }
+  });
+});
+
 test('最终消息与运行终态写入失败时一起回滚，保留上一次输出快照', async () => {
   await temporary(async (_directory, databasePath) => {
     const database = await openDatabase({ databasePath, migrationsDirectory: resources });

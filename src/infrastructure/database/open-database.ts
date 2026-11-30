@@ -12,6 +12,7 @@ import {
 } from './migrations.ts';
 import type { Migration } from './migrations.ts';
 import { createRepositories } from './repositories.ts';
+import { recoverImageOutputs } from './image-outputs.ts';
 import { fail, serializeFailure, StorageError } from './errors.ts';
 
 export interface DatabaseOptions {
@@ -91,6 +92,8 @@ export async function openDatabase(options: DatabaseOptions) {
     report({ ...progress, phase: 'recovering' });
     const repositories = createRepositories(db);
     const recoveredRuns = repositories.interruptRuns('process-interrupted');
+    repositories.recoverAutoSessionTitles();
+    recoverImageOutputs(db);
     repositories.recoverConversationCommands();
     if (db.prepare("SELECT 1 FROM sqlite_schema WHERE name='subagent_tasks'").get())
       repositories.recoverAgentTasks();

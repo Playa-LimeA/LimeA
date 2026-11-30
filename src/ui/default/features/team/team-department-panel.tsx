@@ -2,6 +2,8 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Input } from '../../components/ui/input';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../components/ui/tabs';
+import type { DesktopApi } from '../../../../shared/contracts/app';
+import type { TeamGroupReplyMode } from '../../../../shared/contracts/team-group';
 import {
   maxDepartmentNameLength,
   renameCompanyDepartment,
@@ -10,17 +12,33 @@ import {
 import { TeamAvatar, type TeamPerson } from './team-conversations';
 import { TeamLibraryEmpty } from './team-details-panel';
 import { TeamDepartmentMembers } from './team-department-members';
+import { TeamGroupReplyModeMenu } from './team-group-reply-mode-menu';
+import { TeamGroupFollowUps } from './team-group-follow-ups';
 
 export function TeamDepartmentPanel({
   department,
   companyMembers,
   loadState,
   onRetry,
+  positions,
+  replyMode,
+  replyModeDisabled,
+  replyModeError,
+  onReplyMode,
+  services,
+  onOpenAutomation,
 }: {
   department: TeamDepartment;
   companyMembers: TeamPerson[];
   loadState: 'loading' | 'ready' | 'failed';
   onRetry: () => void;
+  positions: Record<string, string>;
+  replyMode: TeamGroupReplyMode;
+  replyModeDisabled: boolean;
+  replyModeError: string | null;
+  onReplyMode: (mode: TeamGroupReplyMode) => void;
+  services: DesktopApi;
+  onOpenAutomation: (id: string) => void;
 }) {
   const { t } = useTranslation('shell');
   const [draft, setDraft] = useState<string | null>(null);
@@ -31,6 +49,10 @@ export function TeamDepartmentPanel({
   const restoreFocus = useRef(false);
   const settled = useRef(false);
   const editing = draft !== null;
+  const eligibleMembers = department.eligibleMemberIds.flatMap((id) => {
+    const person = companyMembers.find((member) => member.id === id);
+    return person ? [{ ...person, position: positions[id] ?? '' }] : [];
+  });
 
   useLayoutEffect(() => {
     if (editing) {
@@ -138,6 +160,7 @@ export function TeamDepartmentPanel({
           <TabsTrigger value="details">{t('chat.team.detailsTab')}</TabsTrigger>
           <TabsTrigger value="library">{t('chat.team.libraryTab')}</TabsTrigger>
           <TabsTrigger value="members">{t('chat.team.membersTab')}</TabsTrigger>
+          <TabsTrigger value="settings">{t('chat.team.groupSettingsTab')}</TabsTrigger>
         </TabsList>
         <TabsContent value="details">
           <p className="team-department-summary">
@@ -153,6 +176,33 @@ export function TeamDepartmentPanel({
             companyMembers={companyMembers}
             loadState={loadState}
             onRetry={onRetry}
+          />
+        </TabsContent>
+        <TabsContent value="settings">
+          <div className="team-department-reply-setting">
+            <span>{t('chat.team.groupChat.replyModeLabel')}</span>
+            <TeamGroupReplyModeMenu
+              mode={replyMode}
+              members={eligibleMembers}
+              eligibleMemberIds={department.eligibleMemberIds}
+              disabled={replyModeDisabled}
+              onChange={onReplyMode}
+            />
+            {replyModeError && (
+              <small role="alert">
+                {t(
+                  replyModeError === 'team-group-reply-mode-changed'
+                    ? 'chat.team.groupChat.replyModeChanged'
+                    : 'chat.team.groupChat.actionError',
+                )}
+              </small>
+            )}
+          </div>
+          <TeamGroupFollowUps
+            department={department}
+            companyMembers={companyMembers}
+            services={services}
+            onOpenAutomation={onOpenAutomation}
           />
         </TabsContent>
       </Tabs>

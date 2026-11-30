@@ -148,7 +148,7 @@ Typeset 排版样式来自 https://ui.shadcn.com/typeset.css，保存在 src/ui/
                   https://github.com/BurntSushi/ripgrep/tree/15.0.0
 完整声明:         LICENSES/Picomatch-LICENSE.txt、VSCode-Ripgrep-LICENSE.txt、Ripgrep-LICENSE-MIT.txt
 分发:             原生引擎随应用资源打包，不从用户 PATH 选择，不在运行时下载
-所含组件:         PCRE2 10.45 使用 BSD 许可，完整声明在 LICENSES/PCRE2-LICENCE.md；LimeA 未开放其正则模式
+所含组件:         PCRE2 10.45 使用 BSD 许可，完整声明在 LICENSES/PCRE2-BSD.txt；LimeA 未开放其正则模式
 
 ================================================================================
 11. Cyrene-Agent 语音合成模块

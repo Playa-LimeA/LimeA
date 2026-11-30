@@ -4,6 +4,7 @@ import { teamDirectory, noticeEnvelope } from './team-notices.ts';
 import { getTeamOfficeSnapshot } from './team-office.ts';
 import { queueTeamReplies, listTeamReplyReceipts } from './team-replies.ts';
 import { enqueueSessionInput } from './session-inputs.ts';
+import { enqueueTeamOnboarding } from './team-onboarding.ts';
 import { teamNoticeInputId, isTeamUserRun } from '../../shared/contracts/team-notice.ts';
 import type { DatabaseSync } from 'node:sqlite';
 import { teamDirectSessionId } from '../../application/conversations/team-direct-session.ts';
@@ -54,7 +55,10 @@ export function createTeamMessagingRepositories(
                 !db.prepare('SELECT 1 FROM character_library WHERE character_id=?').get(id)
               )
                 throw new Error('Character unavailable');
-              db.prepare('INSERT OR IGNORE INTO team_company_members VALUES(?)').run(id);
+              const added = db
+                .prepare('INSERT OR IGNORE INTO team_company_members VALUES(?)')
+                .run(id);
+              if (input.op === 'invite' && added.changes) enqueueTeamOnboarding(db, id, Date.now());
             }
           }
           if (input.op !== 'invite') {
@@ -100,7 +104,7 @@ export function createTeamMessagingRepositories(
           .prepare(
             `SELECT DISTINCT q.session_id FROM session_input_queues q
           JOIN session_inputs i ON q.session_id=i.session_id
-          WHERE i.state='queued' AND (i.input_id GLOB 'team-letter:*' OR i.input_id GLOB 'team-schedule:*' OR i.input_id GLOB 'team-work:*') AND q.session_id GLOB 'team-dm-*'
+          WHERE i.state='queued' AND (i.input_id GLOB 'team-letter:*' OR i.input_id GLOB 'team-schedule:*' OR i.input_id GLOB 'team-work:*' OR i.input_id GLOB 'team-onboarding:*') AND q.session_id GLOB 'team-dm-*'
           AND (q.paused=0 OR q.pause_reason IN ('model-unavailable','dispatch-failed') OR (?='startup' AND q.pause_reason='restart'))`,
           )
           .all(reason);

@@ -11,6 +11,7 @@ export interface GalleryItem {
 export function ImageGallery(props: {
   items: GalleryItem[];
   initialIndex?: number;
+  selection?: { id: GalleryItem['id'] } | undefined;
   onSelect?: (index: number) => void;
   labels?: Record<
     | 'gallery'

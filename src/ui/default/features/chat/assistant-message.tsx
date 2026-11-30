@@ -6,6 +6,7 @@ import {
   useContext,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from 'react';
@@ -25,11 +26,23 @@ import { ReasoningPart } from './reasoning-part';
 import { ToolPart } from './tool-part';
 import { findFinalAnswerIndex } from './message-events';
 import { AssistantMarkdown } from './assistant-markdown';
-import { LocalImageMessageContext } from '../../components/ai-elements/local-image';
+import {
+  LocalImageHostContext,
+  LocalImageMessageContext,
+} from '../../components/ai-elements/local-image';
+import { createGeneratedImagePreviewLoader } from '../../components/ai-elements/generated-image-preview-loader';
+import { imagePreviewUrl } from '../../components/image-preview-url';
 import { CommandNavigationContext } from './tools/command-view-context';
 import type { DeliveredSteer } from '../../../../shared/contracts/session-inputs';
 import { useProcessDensity } from '../../theme/appearance-settings-context';
-import { ProcessOverview } from './process-overview';
+import { ChatNotice } from './chat-notice';
+import { InterruptedRequestNotice, type RequestDetailsIdentity } from './model-request-feedback';
+import { ProcessActivityIndicator } from './process-activity-indicator';
+import {
+  InterruptedProcessStatus,
+  ProcessOverview,
+  UnifiedProcessActivity,
+} from './process-overview';
 import { isPinnedTool, latestTodo } from './process-summary';
 import './input-queue.css';
 import './process-density.css';
@@ -49,6 +62,11 @@ interface AssistantMessageProps {
   avatarUrl: string | null;
   message: ChatMessage;
   isStreaming: boolean;
+  activeMainRunId?: string | null | undefined;
+  compactInterruption: boolean;
+  onOpenRequestDetails: (identity: RequestDetailsIdentity) => void;
+  waitingForQuizContinue: boolean;
+  waitingForCommand: boolean;
   getToolResult: ChatApi['getToolResult'];
   reasoningPreferences: Map<string, boolean>;
   toolPreferences: Map<string, boolean>;
@@ -61,6 +79,11 @@ export const AssistantMessage = memo(function AssistantMessage({
   avatarUrl,
   message,
   isStreaming,
+  activeMainRunId,
+  compactInterruption,
+  onOpenRequestDetails,
+  waitingForQuizContinue,
+  waitingForCommand,
   getToolResult,
   reasoningPreferences,
   toolPreferences,
@@ -69,6 +92,24 @@ export const AssistantMessage = memo(function AssistantMessage({
   const { t } = useTranslation('shell');
   const density = useProcessDensity();
   const navigation = useContext(CommandNavigationContext);
+  const imageHost = useContext(LocalImageHostContext);
+  const generatedReferences = Boolean(imageHost?.generatedMessageReferences);
+  const readGeneratedImage = imageHost?.generated;
+  const { sessionId, messageId } = message;
+  const loadGeneratedImage = useMemo(() => {
+    if (!generatedReferences || !readGeneratedImage) return undefined;
+    return createGeneratedImagePreviewLoader(async (executionId) => {
+      const { data, mediaType } = await readGeneratedImage({
+        sessionId,
+        messageId,
+        executionId,
+        reference: 'message',
+      });
+      return imagePreviewUrl(data, mediaType);
+    });
+  }, [generatedReferences, readGeneratedImage, sessionId, messageId]);
+  const [gallerySelection, setGallerySelection] = useState<{ id: string }>();
+  const locateGeneratedImage = useCallback((id: string) => setGallerySelection({ id }), []);
   const openReference = useCallback(
     (reference: FileReference) => onOpenFileReference?.(reference, message.sessionId),
     [onOpenFileReference, message.sessionId],
@@ -105,12 +146,17 @@ export const AssistantMessage = memo(function AssistantMessage({
       (part) => part.kind === 'tool' || part.kind === 'search' || part.kind === 'reasoning',
     );
   const answerIndex = findFinalAnswerIndex(message.parts, steers);
-  // 纯思考沿用原有展示。原生搜索事件可能晚于最终正文，精简模式仍将它们归入过程区。
+  const working = message.status === 'partial' && isStreaming;
+  const primaryCompact = density === 'compact' && activeMainRunId !== undefined;
+  const activityInHeader = density === 'compact' && working && activeMainRunId === message.runId;
+  // 原生搜索事件可能晚于最终正文，精简模式仍将它们归入过程区。
   const compact =
     density === 'compact' &&
-    message.parts.some(
-      (part) => part.kind === 'tool' || readNativeSearchPart(part)?.observation.type === 'activity',
-    );
+    (activityInHeader ||
+      message.parts.some(
+        (part) =>
+          part.kind === 'tool' || readNativeSearchPart(part)?.observation.type === 'activity',
+      ));
   const processParts = !hasProcessParts
     ? []
     : answerIndex < 0
@@ -123,22 +169,23 @@ export const AssistantMessage = memo(function AssistantMessage({
     : answerIndex < 0
       ? []
       : message.parts.slice(answerIndex);
-  // complete 来自已确认的整轮完成事件；单步结束、无新工具、失败或取消都不触发自动收起。
+  // 单步结束与重试不触发终态布局，手动开合优先于终态默认值。
   const complete = message.status === 'complete';
-  const autoCollapse = complete && answerIndex >= 0;
-  const working = message.status === 'partial' && isStreaming;
-  // 运行中由活动行概括进度，时间线默认收起；中断或失败后与详细模式一样展开。
+  const autoCollapse = compactInterruption || (complete && answerIndex >= 0);
   const plan = compact ? latestTodo(processParts) : null;
   const summaryInside = compact && complete;
+  const overviewInside = summaryInside || compactInterruption;
   const open = preference?.open ?? (compact ? !working && !autoCollapse : !autoCollapse);
   const timelineOpen = preference?.timelineOpen ?? false;
   const setProcessOpen = (next: boolean) =>
     savePreference(summaryInside ? { open: next } : { open: next, timelineOpen: next });
-  const startedAt =
-    processParts.reduce<number | null>(
-      (earliest, part) => (earliest === null ? part.startedAt : Math.min(earliest, part.startedAt)),
-      null,
-    ) ?? message.createdAt;
+  const startedAt = primaryCompact
+    ? message.createdAt
+    : (processParts.reduce<number | null>(
+        (earliest, part) =>
+          earliest === null ? part.startedAt : Math.min(earliest, part.startedAt),
+        null,
+      ) ?? message.createdAt);
   const finishedAt = message.parts.reduce<number | null>(
     (latest, part) =>
       part.endedAt === null
@@ -148,17 +195,18 @@ export const AssistantMessage = memo(function AssistantMessage({
           : Math.max(latest, part.endedAt),
     null,
   );
-  const [now, setNow] = useState(() => Date.now());
-  const elapsedSeconds = Math.max(
-    1,
-    Math.floor(
-      (Math.max(startedAt, working ? now : (finishedAt ?? message.updatedAt)) - startedAt) / 1_000,
-    ),
-  );
+  const [clock, setClock] = useState(() => ({ sampledAt: Date.now(), duringRun: working }));
+  let elapsedAt = finishedAt ?? message.updatedAt;
+  if (working) elapsedAt = clock.sampledAt;
+  else if (primaryCompact) {
+    // 终态分块可能早于等待结束，实时回执至少保留已显示的运行耗时。
+    elapsedAt = Math.max(elapsedAt, message.updatedAt, clock.duringRun ? clock.sampledAt : 0);
+  }
+  const elapsedSeconds = Math.max(1, Math.floor((elapsedAt - startedAt) / 1_000));
 
   useEffect(() => {
     if (!working) return;
-    const interval = setInterval(() => setNow(Date.now()), 1_000);
+    const interval = setInterval(() => setClock({ sampledAt: Date.now(), duringRun: true }), 1_000);
     return () => clearInterval(interval);
   }, [working]);
 
@@ -212,6 +260,8 @@ export const AssistantMessage = memo(function AssistantMessage({
                 sessionId: message.sessionId,
                 messageId: message.messageId,
                 streaming: isStreaming,
+                ...(generatedReferences ? { locateGeneratedImage } : {}),
+                ...(loadGeneratedImage ? { loadGeneratedImage } : {}),
               }}
             >
               <AssistantMarkdown
@@ -256,7 +306,14 @@ export const AssistantMessage = memo(function AssistantMessage({
     const node = renderPart(part);
     if (!node) continue;
     processNodes.push(node);
-    if (compact && part.tool && isPinnedTool(part.tool, message.status)) pinnedNodes.push(node);
+    if (
+      (compact || compactInterruption) &&
+      part.tool &&
+      (compactInterruption
+        ? part.tool.approvalPending || part.tool.questionPending
+        : isPinnedTool(part.tool, message.status))
+    )
+      pinnedNodes.push(node);
   }
   while (nextSteer < steers.length) processNodes.push(renderSteer(steers[nextSteer++]!));
 
@@ -274,13 +331,33 @@ export const AssistantMessage = memo(function AssistantMessage({
   const header = (
     <>
       {avatarSlot}
-      {working ? <LoaderCircle aria-hidden="true" className="chat-process-spinner" /> : null}
-      <span className="chat-process-label">{processLabel}</span>
+      {activityInHeader ? (
+        <UnifiedProcessActivity
+          message={message}
+          elapsedSeconds={elapsedSeconds}
+          waitingForQuizContinue={waitingForQuizContinue}
+          waitingForCommand={waitingForCommand}
+        />
+      ) : compactInterruption ? (
+        <InterruptedProcessStatus parts={processParts} elapsedSeconds={elapsedSeconds} />
+      ) : (
+        <>
+          {working && <LoaderCircle aria-hidden="true" className="chat-process-spinner" />}
+          <span className="chat-process-label">{processLabel}</span>
+        </>
+      )}
     </>
   );
+  const activityClass =
+    activityInHeader || compactInterruption ? ' chat-activity chat-activity-live' : '';
   const hasTimeline = processNodes.length > 0;
   const summaryTogglesTimeline = summaryInside && hasTimeline;
-  const canExpandProcess = hasTimeline || (summaryInside && plan !== null);
+  const interruptionRequest =
+    compactInterruption && message.modelRequest?.runId === message.runId
+      ? message.modelRequest
+      : null;
+  const canExpandProcess =
+    hasTimeline || (overviewInside && plan !== null) || Boolean(interruptionRequest);
   const overview = compact && (hasTimeline || plan) && (
     <ProcessOverview
       messageId={message.messageId}
@@ -291,6 +368,7 @@ export const AssistantMessage = memo(function AssistantMessage({
       open={summaryInside ? timelineOpen : open}
       onToggle={hasTimeline && !summaryInside ? () => setProcessOpen(!open) : undefined}
       timelineTrigger={summaryTogglesTimeline}
+      activityInHeader={activityInHeader || compactInterruption}
       pinned={pinnedNodes}
       planPreferences={toolPreferences}
     />
@@ -303,15 +381,20 @@ export const AssistantMessage = memo(function AssistantMessage({
           className="chat-process"
           data-message-id={message.messageId}
           data-density={compact ? 'compact' : undefined}
+          data-interrupted={compactInterruption || undefined}
           open={open}
           onOpenChange={setProcessOpen}
         >
-          <Collapsible.Trigger className="chat-process-trigger" type="button" ref={triggerRef}>
+          <Collapsible.Trigger
+            className={`chat-process-trigger${activityClass}`}
+            type="button"
+            ref={triggerRef}
+          >
             {header}
             <ChevronRight aria-hidden="true" className="chat-process-chevron" />
           </Collapsible.Trigger>
-          {!summaryInside && overview}
-          {summaryInside && !open && pinnedNodes.length > 0 && (
+          {!overviewInside && overview}
+          {overviewInside && !open && pinnedNodes.length > 0 && (
             <div className="chat-process-overview">
               <div className="chat-process-pinned">{pinnedNodes}</div>
             </div>
@@ -324,6 +407,14 @@ export const AssistantMessage = memo(function AssistantMessage({
               focusWithinProcess.current = event.currentTarget.contains(event.relatedTarget);
             }}
           >
+            {interruptionRequest && (
+              <InterruptedRequestNotice
+                sessionId={message.sessionId}
+                state={interruptionRequest}
+                onOpen={onOpenRequestDetails}
+              />
+            )}
+            {compactInterruption && overview}
             {hasTimeline ? (
               // 保持时间线容器位置，已有详情展开时跨到完成态仍保留焦点。
               <Collapsible.Root
@@ -334,7 +425,7 @@ export const AssistantMessage = memo(function AssistantMessage({
                 <Collapsible.Content>
                   <div
                     className={
-                      compact
+                      compact || compactInterruption
                         ? 'chat-process-content chat-process-timeline'
                         : 'chat-process-content'
                     }
@@ -349,10 +440,17 @@ export const AssistantMessage = memo(function AssistantMessage({
           </Collapsible.Content>
         </Collapsible.Root>
       ) : (
-        <div className="chat-process">
-          <div className="chat-process-summary">{header}</div>
+        <div className="chat-process" data-interrupted={compactInterruption || undefined}>
+          <div className={`chat-process-summary${activityClass}`}>{header}</div>
           {overview}
         </div>
+      )}
+      {compactInterruption && message.parts.some((part) => part.tool?.status === 'unknown') && (
+        <ChatNotice
+          className="chat-process-notice"
+          role="status"
+          title={t('chat.tools.errors.tool-result-unknown')}
+        />
       )}
       {answerParts.map((part) => (compact && part.kind === 'search' ? null : renderPart(part)))}
       {sources.length > 0 && <NativeSearchSources sources={sources} />}
@@ -362,9 +460,21 @@ export const AssistantMessage = memo(function AssistantMessage({
             views={generated}
             sessionId={message.sessionId}
             messageId={message.messageId}
+            selection={gallerySelection}
           />
         </Suspense>
       )}
+      {!activityInHeader &&
+        working &&
+        message.contextCompaction?.status !== 'running' &&
+        !message.parts.some((part) => part.kind === 'tool' || part.text.trim()) && (
+          <div className="chat-assistant-content">
+            <span className="chat-thinking">
+              <ProcessActivityIndicator active />
+              {t('chat.generating')}
+            </span>
+          </div>
+        )}
     </>
   );
 });

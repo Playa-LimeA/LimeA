@@ -13,6 +13,9 @@ import type { ToolExecution, ToolStore } from '../ports/tool-store.ts';
 
 export interface StartRun {
   conversationCommand?: { requestKey: string; attempt: number };
+  teamGroupReply?: import('../../shared/contracts/team-group.ts').TeamGroupRunRef;
+  /** Set only by the internal group admission path for a user-originated group message. */
+  allowGroupSchedule?: boolean;
   teamWorkSelection?: import('../../shared/contracts/team-work.ts').TeamWorkSelection;
   teamWorkTaskId?: string;
   inputContext?: import('../../shared/contracts/message-input-context.ts').MessageInputContext;
@@ -45,6 +48,8 @@ export interface StartRun {
   /** 普通用户发送：会话已有排队消息时拒绝越过队列。 */
   queueGate?: true;
   admitted?: (run: RunRecord) => Promise<void>;
+  /** 正式历史准备完成后可读取本轮项目约定，独立模型任务不继承。 */
+  getProjectInstructions?: () => Promise<string | undefined> | undefined;
   /** 已取得运行权后的应用前置步骤；本地完成无需进入普通模型循环。 */
   beforeReply?: (
     run: RunRecord,
@@ -94,6 +99,7 @@ export interface StartRun {
 }
 
 export interface RunControllerOptions {
+  groupScheduleTool?: ToolDefinition;
   prepareModelContext?: (
     run: RunRecord,
     stepId: string,
@@ -122,7 +128,9 @@ export interface RunControllerOptions {
       run: RunRecord,
     ) => Promise<import('../../shared/contracts/tools/memory.ts').MemoryWriteTool | null>;
     imageGenerationDefinition?: (runId: string) => Promise<ToolDefinition | undefined>;
-    dynamicDefinitions?: (run: RunRecord) => readonly ToolDefinition[];
+    dynamicDefinitions?: (
+      run: RunRecord,
+    ) => readonly ToolDefinition[] | Promise<readonly ToolDefinition[]>;
     interactionPolicy?: (run: RunRecord) => Promise<{
       revision: string;
       toolNames: string[];

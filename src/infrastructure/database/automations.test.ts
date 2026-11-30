@@ -994,6 +994,22 @@ test('0030 升到 0031：重建 tool_executions 后旧数据保留，Automation 
       assert.equal(store.getToolExecution('execution-1')?.name, 'Todo');
       assert.equal(store.listAutomations().length, 1);
       assert.equal(store.getAutomation('legacy')?.ownerCharacterId, undefined);
+      assert.equal(store.getAutomation('legacy')?.groupRoomId, undefined);
+      const check = new DatabaseSync(databasePath);
+      try {
+        assert.deepEqual(check.prepare('PRAGMA foreign_key_check').all(), []);
+        assert.deepEqual(
+          check
+            .prepare(
+              'SELECT execution_id FROM tool_executions INDEXED BY tool_executions_execution_run WHERE run_id=?',
+            )
+            .all('run-1')
+            .map((row) => row.execution_id),
+          ['execution-1'],
+        );
+      } finally {
+        check.close();
+      }
 
       // 新工具名在枚举里可以写入。
       store.beginRun({

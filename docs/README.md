@@ -46,14 +46,19 @@
 
 ## 会话与上下文（conversation/）
 
-定时任务的总览、单任务管理、编辑和执行记录见[定时任务](./conversation/automations.md)。
+成员首次加入团队后的私聊询问、直接输入作答与恢复规则见[成员入驻询问](./conversation/team-onboarding-ask.md)。
+
+定时任务的总览、单任务管理、编辑和执行记录见[定时任务](./conversation/automations.md)。团队私聊定时回复的前后台展示与点击导航见[桌面提醒设计](./conversation/team-desktop-reminders-design.md)。
 
 有界长期偏好、工作区约定和角色互动记忆见[记忆](./conversation/memory.md)，包含开关、删除截止、按轮数整理、用量统计、来源继承和插件接口版本 14。
 
 | 文档                                                                                           | 性质       | 内容                                                                   |
 | ---------------------------------------------------------------------------------------------- | ---------- | ---------------------------------------------------------------------- |
 | [会话模式](./conversation/conversation-modes.md)                                               | 使用与实现 | 各模式的开放能力、共享逻辑和生命周期。                                 |
+| [团队部门群聊](./conversation/team-group-chat-design.md)                                       | 设计与实施 | 持久群历史、消息区布局、点名全员和多人顺序发言。                       |
+| [群角色发起定时跟进](./conversation/team-group-schedules.md)                                   | 使用与设计 | 角色主动发起计划、群内交付及右栏管理。                                 |
 | [输入框斜杠命令](./conversation/slash-commands-design.md)                                      | 设计与实施 | 压缩、分支与侧边对话的输入、路由、持久回执和恢复规则。                 |
+| [输入框下一句建议](./conversation/next-message-suggestions.md)                                 | 设计与实施 | 下一条消息的生成、记忆读取、浅色预览、接受和取消。                     |
 | [会话历史职责拆分](./conversation/chat-history-design.md)                                      | 设计与实施 | 历史选取、消息还原与压缩落库的职责和验收用例。                         |
 | [消息队列与运行中引导](./conversation/message-queue-design.md)                                 | 设计与实施 | 运行后排队发送、不中断引导、持久投递与整轮过程折叠。                   |
 | [跨轮历史形态一致](./conversation/history-shape-design.md)                                     | 设计与实施 | 历史重建按模型步骤还原工具调用，与轮内续传形态一致，保证跨轮缓存命中。 |
@@ -138,6 +143,7 @@
 | [MCP 服务](./plugins/mcp.md)                        | 使用与实现 | 远程工具、工作区选择、审批、加密凭据与未知调用核对。               |
 | [插件市场](./plugins/plugin-market.md)              | 使用与实现 | 社区插件浏览、安装更新、启停和发布来源。                           |
 | [工作区插件](./plugins/workspace-plugins.md)        | 开发约定   | 工作区面板、模型工具、私有模型任务和共享画板接口。                 |
+| [陪伴小镇随机事件](./plugins/town-events.md)        | 使用与实现 | 小镇随机事件的宿主扩展点、润色配额、隐私边界、聊天注入与头像投影。 |
 | [插件托管数据库](./plugins/plugin-storage.md)       | 开发约定   | 插件数据归属、数据库迁移、读写和生命周期。                         |
 | [联网搜索与来源插件](./plugins/search-plugins.md)   | 使用与实现 | 搜索配置、来源插件安装、编写和内置来源维护。                       |
 | [GitHub 连接](./plugins/github-connector.md)        | 使用与实现 | 应用安装、设备授权、插件工具及凭据和审批边界。                     |

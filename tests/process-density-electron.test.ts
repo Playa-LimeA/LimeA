@@ -12,6 +12,7 @@ import { protocolStream } from './fixtures/model-protocol-stream.ts';
 import { nativeSearchStream } from './fixtures/native-search-stream.ts';
 import { readProtocolStream } from './fixtures/read-protocol-stream.ts';
 import { createProjectFromOpenMenu } from './fixtures/create-project.ts';
+import { selectCarouselCharacter } from './fixtures/select-carousel-character.ts';
 import type { DesktopApi } from '../src/shared/contracts/app.ts';
 
 declare const window: Window & { limea: DesktopApi };
@@ -211,23 +212,42 @@ test(
     await page.locator('.cy-composer textarea').fill('整理一下');
     await page.locator('.cy-composer textarea').press('Enter');
 
+    const assistant = page.locator('.chat-message-row[data-role="assistant"]');
+    const processRows = assistant.locator('.chat-process-trigger, .chat-process-summary');
     const generating = page.locator('.chat-thinking');
-    await generating.locator('[data-animation="grid"][data-animated]').waitFor();
-    assert.equal(await generating.innerText(), '正在生成…');
+    const compactWaiting = page.locator('.chat-process-summary.chat-activity');
+    await compactWaiting.locator('[data-animation="grid"][data-animated]').waitFor();
+    await compactWaiting.getByText('正在生成', { exact: true }).waitFor();
+    assert.match(
+      await compactWaiting.locator('.chat-activity-time').innerText(),
+      /^已运行 \d+ 秒$/,
+    );
+    assert.ok(
+      await compactWaiting.evaluate((row) => {
+        const status = row.querySelector('.chat-activity-text')!.getBoundingClientRect();
+        const elapsed = row.querySelector('.chat-activity-time')!.getBoundingClientRect();
+        return Math.abs(status.right - elapsed.left) <= 1;
+      }),
+      '没有计数时耗时应紧跟状态',
+    );
+    assert.equal(await compactWaiting.locator('.chat-process-chevron').count(), 0);
+    assert.equal(await compactWaiting.locator('.chat-activity-counts').count(), 0);
+    assert.equal(await processRows.count(), 1);
+    assert.equal(await generating.count(), 0, '精简模式首包前只有一个状态行');
     startCompactResponse.open();
 
-    const assistant = page.locator('.chat-message-row[data-role="assistant"]');
     const plan = page.locator('.chat-plan');
     const active = plan.locator('.chat-plan-item[data-state="active"]');
-    const activity = page.locator('.chat-activity');
+    const activity = page.locator('.chat-process-trigger.chat-activity');
     const indicator = activity.locator('.chat-activity-icon');
+    const status = activity.locator('.chat-activity-text');
+    const counts = activity.locator('.chat-activity-counts');
     const timeline = page.locator('.chat-process-timeline');
-    await page
-      .getByRole('button', { name: '正在思考 · 读取 1 个文件 · 展开工作过程', exact: true })
-      .waitFor();
+    await counts.filter({ hasText: '已读取 1 个文件' }).waitFor();
+    await status.filter({ hasText: /^正在生成$/ }).waitFor();
+    assert.equal(await processRows.count(), 1);
     assert.equal(requestPrompts[0], true, '精简模式下发工具时应加入系统提示');
     assert.equal(await plan.locator('.chat-plan-title').innerText(), '还剩 10 步');
-    await generating.waitFor({ state: 'hidden' });
     assert.equal(await active.innerText(), '读取项目文件');
     assert.equal(await activity.getAttribute('aria-expanded'), 'false');
     assert.equal(await timeline.count(), 0);
@@ -254,19 +274,75 @@ test(
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     afterFirstRead.open();
 
-    const line = '正在思考 · 读取 1 个文件，搜索 1 次文件';
-    await page.getByRole('button', { name: `${line} · 展开工作过程`, exact: true }).waitFor();
-    assert.equal(await activity.getAttribute('title'), line);
-    assert.equal(
-      await activity.evaluate((row) => {
-        const status = row.querySelector('.chat-activity-text')!.getBoundingClientRect();
-        const counts = row.querySelector('.chat-activity-counts')!.getBoundingClientRect();
-        return Math.abs(status.top - counts.top) <= 1 && status.right <= counts.left;
-      }),
-      true,
-      '状态和实时计数应横向排列',
-    );
+    await counts.filter({ hasText: '已读取 1 个文件，已搜索 1 次文件' }).waitFor();
+    await status.filter({ hasText: /^正在生成$/ }).waitFor();
+    const activityLayout = await activity.evaluate((row) => {
+      const status = row.querySelector<HTMLElement>('.chat-activity-text')!;
+      const counts = row.querySelector<HTMLElement>('.chat-activity-counts')!;
+      const elapsed = row.querySelector<HTMLElement>('.chat-activity-time')!;
+      const arrow = row.querySelector<SVGElement>('.chat-process-chevron')!;
+      const parts = [status, elapsed, arrow];
+      const initialWidths = parts.map((part) => part.getBoundingClientRect().width);
+      const rowBounds = row.getBoundingClientRect();
+      const wideElapsed = elapsed.getBoundingClientRect();
+      const wideArrow = arrow.getBoundingClientRect();
+      const countText = document.createRange();
+      countText.selectNodeContents(counts);
+      const wideCounts = countText.getBoundingClientRect();
+      const elapsedFollowsCounts = Math.abs(wideCounts.right - wideElapsed.left) <= 1;
+      const arrowFollowsElapsed =
+        Math.abs(
+          wideArrow.left - wideElapsed.right - parseFloat(getComputedStyle(row).columnGap),
+        ) <= 1;
+      const wideHasSpareSpace = rowBounds.right - wideArrow.right > 24;
+      const occupiedWidth = wideArrow.right - rowBounds.left;
+      const countsWidth = counts.getBoundingClientRect().width;
+      const originalWidth = row.style.inlineSize;
+      // 固定区域按实际字体测量，让中间计数只余 24 像素，避免依赖测试机的窗口和字体。
+      row.style.inlineSize = `${occupiedWidth - countsWidth + 24}px`;
+      try {
+        const bounds = row.getBoundingClientRect();
+        const statusBounds = status.getBoundingClientRect();
+        const elapsedBounds = elapsed.getBoundingClientRect();
+        const arrowBounds = arrow.getBoundingClientRect();
+        const countsBounds = counts.getBoundingClientRect();
+        const centerY = (rect: DOMRect) => rect.top + rect.height / 2;
+        return {
+          elapsedFollowsCounts,
+          arrowFollowsElapsed,
+          wideHasSpareSpace,
+          countsEllipsized:
+            counts.clientWidth > 0 &&
+            counts.scrollWidth > counts.clientWidth &&
+            getComputedStyle(counts).textOverflow === 'ellipsis',
+          fixedPartsFit: [statusBounds, elapsedBounds, arrowBounds].every(
+            (rect, index) =>
+              Math.abs(rect.width - initialWidths[index]!) <= 1 &&
+              rect.left >= bounds.left - 1 &&
+              rect.right <= bounds.right + 1 &&
+              Math.abs(centerY(rect) - centerY(bounds)) <= 1,
+          ),
+          partsInOrder:
+            statusBounds.right <= countsBounds.left + 1 &&
+            Math.abs(countsBounds.right - elapsedBounds.left) <= 1 &&
+            elapsedBounds.right <= arrowBounds.left + 1,
+        };
+      } finally {
+        row.style.inlineSize = originalWidth;
+      }
+    });
+    assert.deepEqual(activityLayout, {
+      elapsedFollowsCounts: true,
+      arrowFollowsElapsed: true,
+      wideHasSpareSpace: true,
+      countsEllipsized: true,
+      fixedPartsFit: true,
+      partsInOrder: true,
+    });
     assert.equal(await plan.locator('.chat-plan-title').innerText(), '还剩 1 步');
+    const rowBounds = await activity.boundingBox();
+    const planBounds = await plan.boundingBox();
+    assert.ok(rowBounds && planBounds && planBounds.y >= rowBounds.y + rowBounds.height);
     assert.equal(await active.innerText(), '搜索文档');
     assert.equal(await active.locator('.text-shimmer').count(), 1);
     assert.equal(
@@ -288,6 +364,12 @@ test(
       await assistant.first().screenshot({
         path: process.env.LIMEA_DENSITY_SHOT.replace('.png', '-running.png'),
       });
+    await activity.press('Enter');
+    await timeline.locator('.chat-tool[data-renderer="search"]').waitFor();
+    assert.equal(await plan.isVisible(), true);
+    await activity.press('Enter');
+    await timeline.waitFor({ state: 'hidden' });
+    assert.equal(await plan.isVisible(), true, '收起时间线时仍显示计划卡');
     for (const { label, animation, duration } of [
       { label: '莫比乌斯环', animation: 'mobius', duration: 2400 },
       { label: '圆环', animation: 'ring', duration: 900 },
@@ -333,6 +415,7 @@ test(
     afterFailedUpdate.open();
 
     await assistant.getByText(finalText[0]!, { exact: true }).waitFor();
+    await status.filter({ hasText: /^正在回复$/ }).waitFor();
     assert.equal(await activity.count(), 1, '模型仍在运行时正文应已流式显示');
     finishFinal.open();
     const firstTurn = assistant.filter({ hasText: finalText[0]! });
@@ -475,8 +558,8 @@ test(
     await page.locator('.cy-composer textarea').fill('搜索资料');
     await page.locator('.cy-composer textarea').press('Enter');
 
-    const activity = page.locator('.chat-activity');
-    await activity.getByText('正在思考', { exact: true }).waitFor();
+    const activity = page.locator('.chat-process-trigger.chat-activity');
+    await activity.getByText('正在搜索网页', { exact: true }).waitFor();
     assert.equal(receivedHostedSearch, true);
     assert.equal(receivedPreambleInstruction, true);
     assert.equal(await activity.locator('.chat-activity-counts').count(), 0);
@@ -585,6 +668,10 @@ test(
       const card = workspace().locator('.ask-card');
       const options = card.getByRole('group', { name: question, exact: true });
       await options.waitFor();
+      await workspace()
+        .locator('.chat-activity-text')
+        .filter({ hasText: /^等待回答$/ })
+        .waitFor();
       assert.equal(await workspace().locator('.chat-process-timeline').count(), 0);
       await options.getByRole('radio').first().check();
       await card.getByRole('button', { name: '提交', exact: true }).click();
@@ -617,12 +704,16 @@ test(
 
     await page.evaluate(() => window.limea.characterLibrary({ type: 'create', name: '学习搭档' }));
     await switchTo('Learn');
-    await workspace().locator('.character-tile').filter({ hasText: '学习搭档' }).click();
+    await selectCarouselCharacter(workspace(), '学习搭档');
     await send('请抽查我对对象的理解');
     await submit('哪个是对象？');
     const review = workspace().locator('.quiz-review-card');
     const resume = review.getByRole('button', { name: '继续学习', exact: true });
     await resume.waitFor();
+    await workspace()
+      .locator('.chat-activity-text')
+      .filter({ hasText: /^等待继续学习$/ })
+      .waitFor();
     assert.equal(await workspace().locator('.chat-process-timeline').count(), 0);
     assert.equal(requests, 4);
     await resume.click();

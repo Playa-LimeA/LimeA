@@ -17,7 +17,10 @@ import {
   type AutomationScheduleRule,
 } from '../../shared/contracts/automations.ts';
 import { sessionIdForRequest } from '../../application/conversations/request-session-id.ts';
-import { computeFollowupAutomationNextRunAt } from '../../shared/automations/automation-cron.ts';
+import {
+  AUTOMATION_MISFIRE_GRACE_MS,
+  computeFollowupAutomationNextRunAt,
+} from '../../shared/automations/automation-cron.ts';
 import {
   teamAutomationActor,
   availableScheduleOwner,
@@ -25,6 +28,14 @@ import {
   suspendUnavailableSchedules,
 } from './team-automations.ts';
 import { afterInputRemoval } from './session-inputs.ts';
+import {
+  assertGroupScheduleAvailable,
+  groupScheduleActor,
+  hasGroupSchedules,
+  prepareGroupSchedule,
+  saveGroupScheduleReceipt,
+  settleGroupSchedule,
+} from './group-schedule-delivery.ts';
 import { fail } from './errors.ts';
 import { currentProjectBinding } from './workspaces.ts';
 import { projectBindingSchema } from '../../shared/contracts/workspaces.ts';
@@ -67,14 +78,18 @@ interface PersistedDispatch {
 }
 
 interface AutomationRow extends Omit<Automation, 'scheduleRule' | 'projectBinding'> {
+  groupAudienceJson?: string | null;
   scheduleRuleJson: string | null;
   projectBindingJson?: string | null;
 }
 
 function decodeScheduleRule(row: AutomationRow): Automation {
-  const { scheduleRuleJson, projectBindingJson, ...rest } = row;
+  const { scheduleRuleJson, projectBindingJson, groupAudienceJson, groupRoomId, ...rest } = row;
   return {
     ...rest,
+    ...(groupRoomId && groupAudienceJson
+      ? { groupRoomId, groupAudience: JSON.parse(groupAudienceJson) }
+      : {}),
     ...(projectBindingJson
       ? { projectBinding: projectBindingSchema.parse(JSON.parse(projectBindingJson)) }
       : {}),
@@ -98,8 +113,10 @@ function decodeScheduleRule(row: AutomationRow): Automation {
 
 /** SQLite 的 NULL 统一归一为契约里的 undefined 可选字段。 */
 function decodeRun(row: AutomationRun): AutomationRun {
+  const { groupMessageId, ...fields } = row;
   return {
-    ...row,
+    ...fields,
+    ...(groupMessageId ? { groupMessageId } : {}),
     scheduledAt: row.scheduledAt ?? undefined,
     outcome: row.outcome ?? undefined,
     sessionId: row.sessionId ?? undefined,
@@ -127,8 +144,16 @@ export function createAutomationRepositories(
     .prepare('PRAGMA table_info(automations)')
     .all()
     .some((column) => column['name'] === 'project_binding');
+  const groupsEnabled = hasGroupSchedules(db);
   const columns =
-    AUTOMATION_COLUMNS + (projectBindings ? ', project_binding AS projectBindingJson' : '');
+    AUTOMATION_COLUMNS +
+    (projectBindings ? ', project_binding AS projectBindingJson' : '') +
+    (groupsEnabled ? ', group_room_id AS groupRoomId, group_audience AS groupAudienceJson' : '');
+  const runColumns =
+    RUN_COLUMNS +
+    (groupsEnabled
+      ? ', (SELECT message_id FROM team_group_schedule_messages s WHERE s.run_id=automation_runs.run_id) AS groupMessageId'
+      : '');
   const getAutomationRow = (automationId: string): AutomationRow | null =>
     (db
       .prepare(`SELECT ${columns} FROM automations WHERE automation_id = ?`)
@@ -139,7 +164,7 @@ export function createAutomationRepositories(
   };
   const getRun = (runId: string): AutomationRun | null => {
     const row = db
-      .prepare(`SELECT ${RUN_COLUMNS} FROM automation_runs WHERE run_id = ?`)
+      .prepare(`SELECT ${runColumns} FROM automation_runs WHERE run_id = ?`)
       .get(runId) as unknown as AutomationRun | undefined;
     return row ? decodeRun(row) : null;
   };
@@ -263,6 +288,10 @@ export function createAutomationRepositories(
       .changes > 0;
 
   return {
+    groupScheduleActor: (id) => {
+      const { roomId, characterId, anchorAt } = groupScheduleActor(db, id);
+      return { roomId, characterId, anchorAt };
+    },
     teamAutomationActor: (id) => teamAutomationActor(db, id),
     listAutomations() {
       return (
@@ -280,12 +309,31 @@ export function createAutomationRepositories(
     },
     insertAutomation(input: AutomationInsert) {
       return transact(() => {
+        const source = prepareGroupSchedule(db, input);
+        if (source?.existingId) {
+          const existing = getAutomation(source.existingId);
+          if (!existing) fail('automation-missing', '本轮创建的群聊计划已被删除');
+          return existing;
+        }
+        if (source) {
+          if (
+            input.nextRunAt === null ||
+            (input.endAt != null && Math.max(input.nextRunAt, input.now) > input.endAt)
+          )
+            fail('automation-schedule-empty', '计划在截止前没有可执行的时间，请重新约定时间');
+          if (input.nextRunAt < input.now - AUTOMATION_MISFIRE_GRACE_MS)
+            fail('automation-schedule-stale', '约定的时间已过，请重新约定提醒时间');
+        }
         if (
           Number(db.prepare('SELECT count(*) AS count FROM automations').get()!.count) >=
           AUTOMATION_CREATE_LIMIT
         )
           fail('automation-limit', `定时任务数量已达上限（${AUTOMATION_CREATE_LIMIT}）`);
-        if (input.ownerCharacterId && !availableScheduleOwner(db, input.ownerCharacterId))
+        if (
+          !source &&
+          input.ownerCharacterId &&
+          !availableScheduleOwner(db, input.ownerCharacterId)
+        )
           fail('automation-owner', '成员不在公司');
         if (
           input.teamExecutionId &&
@@ -320,6 +368,7 @@ export function createAutomationRepositories(
             fail('automation-conflict', '任务标识已存在');
           throw error;
         }
+        if (source) saveGroupScheduleReceipt(db, input, source);
         if (projectBindings && input.workspaceId) {
           const binding = input.projectBinding ?? currentProjectBinding(db, input.workspaceId);
           if (binding)
@@ -336,14 +385,28 @@ export function createAutomationRepositories(
         const previous = getAutomation(input.automationId);
         if (!previous) fail('automation-missing', '任务不存在');
         if (
+          !previous.groupRoomId &&
           previous.ownerCharacterId &&
           input.lifecycleStatus === 'active' &&
           !availableScheduleOwner(db, previous.ownerCharacterId)
         )
           fail('automation-owner', '成员不在公司');
         if (
+          previous.groupRoomId &&
+          previous.ownerCharacterId &&
+          previous.groupAudience &&
+          input.lifecycleStatus === 'active'
+        )
+          assertGroupScheduleAvailable(
+            db,
+            previous.groupRoomId,
+            previous.ownerCharacterId,
+            previous.groupAudience,
+          );
+        if (
           input.teamExecutionId &&
-          teamAutomationActor(db, input.teamExecutionId) !== previous.ownerCharacterId
+          (previous.groupRoomId ||
+            teamAutomationActor(db, input.teamExecutionId) !== previous.ownerCharacterId)
         )
           fail('automation-owner', '成员已变化');
         if (
@@ -417,7 +480,17 @@ export function createAutomationRepositories(
       return transact(() => {
         const previous = getAutomation(input.automationId);
         if (!previous) fail('automation-missing', '任务不存在');
-        if (previous.ownerCharacterId && !availableScheduleOwner(db, previous.ownerCharacterId))
+        if (previous.groupRoomId && previous.ownerCharacterId && previous.groupAudience)
+          assertGroupScheduleAvailable(
+            db,
+            previous.groupRoomId,
+            previous.ownerCharacterId,
+            previous.groupAudience,
+          );
+        else if (
+          previous.ownerCharacterId &&
+          !availableScheduleOwner(db, previous.ownerCharacterId)
+        )
           fail('automation-owner', '成员不在公司');
         if (previous.lifecycleStatus !== 'failed')
           fail('automation-restart', '只有失败的任务可以重新排队');
@@ -432,7 +505,9 @@ export function createAutomationRepositories(
       return transact(() => {
         if (
           teamExecutionId &&
-          teamAutomationActor(db, teamExecutionId) !== getAutomation(automationId)?.ownerCharacterId
+          (getAutomation(automationId)?.groupRoomId ||
+            teamAutomationActor(db, teamExecutionId) !==
+              getAutomation(automationId)?.ownerCharacterId)
         )
           fail('automation-owner', '成员已变化');
         const pending = db
@@ -453,11 +528,27 @@ export function createAutomationRepositories(
       return transact(() => {
         const claims: DueAutomationClaim[] = [];
         suspendUnavailableSchedules(db, now);
+        if (groupsEnabled) {
+          const waiting = db
+            .prepare(
+              `SELECT r.run_id AS runId,a.automation_id AS automationId
+            FROM automation_runs r JOIN automations a USING(automation_id) WHERE a.group_room_id IS NOT NULL
+            AND r.dispatch_status='claimed' ORDER BY r.created_at,r.rowid`,
+            )
+            .all();
+          for (const row of waiting)
+            claims.push({
+              run: getRun(String(row.runId))!,
+              automation: getAutomation(String(row.automationId))!,
+            });
+        }
         // A run can finish between polls, after the next slot already passed.
         const overlaps = db
           .prepare(
             `SELECT ${columns},(SELECT max(r.updated_at) FROM automation_runs r
-          WHERE r.automation_id=automations.automation_id AND r.team_run_id IS NOT NULL AND r.created_at<=automations.next_run_at AND r.updated_at>=automations.next_run_at) AS finishedAt
+          WHERE r.automation_id=automations.automation_id AND (r.team_run_id IS NOT NULL
+            ${groupsEnabled ? 'OR EXISTS(SELECT 1 FROM team_group_schedule_messages s WHERE s.run_id=r.run_id)' : ''})
+            AND r.created_at<=automations.next_run_at AND r.updated_at>=automations.next_run_at) AS finishedAt
           FROM automations WHERE owner_character_id IS NOT NULL AND lifecycle_status='active' AND dispatch_status='idle' AND next_run_at<=?`,
           )
           .all(now) as unknown as (AutomationRow & { finishedAt: number | null })[];
@@ -615,7 +706,17 @@ export function createAutomationRepositories(
         db.prepare(
           `UPDATE automations SET dispatch_status='claimed', updated_at=? WHERE automation_id=?`,
         ).run(input.now, input.automationId);
-        if (automation.ownerCharacterId && !availableScheduleOwner(db, automation.ownerCharacterId))
+        if (automation.groupRoomId && automation.ownerCharacterId && automation.groupAudience)
+          assertGroupScheduleAvailable(
+            db,
+            automation.groupRoomId,
+            automation.ownerCharacterId,
+            automation.groupAudience,
+          );
+        else if (
+          automation.ownerCharacterId &&
+          !availableScheduleOwner(db, automation.ownerCharacterId)
+        )
           fail('automation-owner', '成员不在公司');
         queueTeamSchedule(db, automation, input.runId, input.now);
         return getRun(input.runId)!;
@@ -660,6 +761,16 @@ export function createAutomationRepositories(
       const { now } = input;
       return transact(() => {
         suspendUnavailableSchedules(db, now);
+        if (groupsEnabled) {
+          const admitted = db
+            .prepare(
+              `SELECT s.room_id,s.message_id FROM team_group_schedule_messages s
+            JOIN automation_runs r USING(run_id) WHERE r.outcome='running'`,
+            )
+            .all();
+          for (const row of admitted)
+            settleGroupSchedule(db, String(row.room_id), String(row.message_id), now);
+        }
         const plans = db
           .prepare('SELECT automation_id AS id FROM automations WHERE owner_character_id IS NULL')
           .all() as {
@@ -738,7 +849,8 @@ export function createAutomationRepositories(
       return transact(() => {
         const run = db
           .prepare(
-            `SELECT ${RUN_COLUMNS} FROM automation_runs WHERE team_input_id IS NULL AND session_id=? AND outcome='running'
+            `SELECT ${runColumns} FROM automation_runs WHERE team_input_id IS NULL AND session_id=? AND outcome='running'
+             ${groupsEnabled ? 'AND NOT EXISTS(SELECT 1 FROM team_group_schedule_messages s WHERE s.run_id=automation_runs.run_id)' : ''}
              ORDER BY created_at DESC, run_id DESC LIMIT 1`,
           )
           .get(input.sessionId) as unknown as AutomationRun | undefined;
@@ -783,7 +895,7 @@ export function createAutomationRepositories(
       const cursor = input.before ?? null;
       const rows = db
         .prepare(
-          `SELECT ${RUN_COLUMNS} FROM automation_runs WHERE automation_id = ?
+          `SELECT ${runColumns} FROM automation_runs WHERE automation_id = ?
            ${cursor ? 'AND (created_at, run_id) < (?, ?)' : ''}
            ORDER BY created_at DESC, run_id DESC LIMIT ?`,
         )

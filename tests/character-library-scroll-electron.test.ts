@@ -71,6 +71,7 @@ test('角色管理在卡片列表与编辑区域都能用滚轮上下滚动', { 
     );
     await panel.locator('.character-tile').filter({ hasText: '滚动角色 0' }).click();
     await panel.locator('.character-document').waitFor();
+    await panel.getByRole('tab', { name: '设定', exact: true }).click();
     await panel
       .getByRole('region', { name: '固定提示词' })
       .getByRole('button', { name: '新建文件' })

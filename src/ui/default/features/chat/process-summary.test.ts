@@ -2,7 +2,13 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { ChatMessagePart } from '../../../../shared/contracts/chat.ts';
 import type { ChatToolView } from '../../../../shared/contracts/tools/tool.ts';
-import { isPinnedTool, latestTodo, summarizeProcess } from './process-summary.ts';
+import {
+  getProcessActivity,
+  isPinnedTool,
+  latestTodo,
+  ownsCompactInterruption,
+  summarizeProcess,
+} from './process-summary.ts';
 
 let ordinal = 0;
 
@@ -296,4 +302,96 @@ test('询问和抽查历史随整轮完成收进时间线，活动与中断状�
     assert.equal(isPinnedTool(view, 'interrupted'), true);
     assert.equal(isPinnedTool(view, 'complete'), false);
   }
+});
+
+test('活动行区分等待首段、思考、回复与实际执行中的工具', () => {
+  const current = (parts: ChatMessagePart[]) => getProcessActivity({ parts }).kind;
+  const reasoning = { ...text('正在分析', 'reasoning'), state: 'streaming' as const };
+  const reply = { ...text('开始回复'), state: 'streaming' as const };
+  assert.equal(current([]), 'generating');
+  assert.equal(current([reasoning]), 'thinking');
+  assert.equal(current([reasoning, reply]), 'replying');
+  assert.equal(current([text('上一模型步骤已完成'), tool('Edit', 'queued')]), 'generating');
+  assert.equal(current([tool('shell', 'input-streaming')]), 'generating');
+  assert.equal(current([tool('shell', 'running')]), 'runningCommand');
+  assert.equal(current([tool('Write', 'running')]), 'writing');
+  assert.equal(current([tool('Edit', 'running')]), 'editing');
+  assert.equal(current([tool('shell', 'succeeded'), tool('job', 'running')]), 'usingTool');
+  assert.equal(current([tool('SpawnAgent', 'succeeded')]), 'generating');
+  assert.equal(current([tool('WaitAgents', 'running')]), 'waitingForAgents');
+});
+
+test('仅精简主会话的普通助手中断消息接管请求提示', () => {
+  const interrupted = { role: 'assistant', status: 'interrupted' } as const;
+  assert.equal(ownsCompactInterruption(interrupted, true), true);
+  assert.equal(ownsCompactInterruption(interrupted, false), false);
+  assert.equal(ownsCompactInterruption({ ...interrupted, status: 'partial' }, true), false);
+  assert.equal(ownsCompactInterruption({ ...interrupted, role: 'user' }, true), false);
+  assert.equal(
+    ownsCompactInterruption({ ...interrupted, source: 'command-notification' }, true),
+    false,
+  );
+  assert.equal(
+    ownsCompactInterruption(
+      {
+        ...interrupted,
+        command: { command: 'compact', requestKey: 'request', modelVisible: false },
+      },
+      true,
+    ),
+    false,
+  );
+  assert.equal(ownsCompactInterruption(undefined, true), false);
+});
+
+test('真实等待优先于工具和回复，混合运行时汇总当前操作数', () => {
+  const parts = [tool('Read', 'running'), tool('Edit', 'running'), tool('shell', 'succeeded')];
+  assert.deepEqual(getProcessActivity({ parts }), { kind: 'parallel', count: 2 });
+  assert.deepEqual(
+    getProcessActivity({ parts: [tool('Read', 'running'), tool('Read', 'running')] }),
+    {
+      kind: 'reading',
+    },
+  );
+  const waitingForQuizContinue = { waitingForQuizContinue: true };
+  assert.equal(getProcessActivity({ parts }, waitingForQuizContinue).kind, 'awaitingQuizContinue');
+  parts.push(tool('Ask', 'running', { questionPending: true }));
+  assert.equal(getProcessActivity({ parts }, waitingForQuizContinue).kind, 'awaitingAnswer');
+  parts.push(tool('shell', 'running', { approvalPending: true }));
+  assert.equal(getProcessActivity({ parts }, waitingForQuizContinue).kind, 'awaitingApproval');
+});
+
+test('仅在当前轮实际等待时呈现后台命令，下一段回复优先', () => {
+  const waiting = { waitingForCommand: true };
+  const parts = [tool('shell', 'succeeded')];
+  assert.equal(getProcessActivity({ parts }, waiting).kind, 'waitingForCommand');
+  parts.push({ ...text('命令结果已返回'), state: 'streaming' });
+  assert.equal(getProcessActivity({ parts }, waiting).kind, 'replying');
+});
+
+test('原生搜索只追踪当前请求同调用的最新状态，回复流可与搜索完成衔接', () => {
+  const options = { stepId: 's', attemptId: 'active' };
+  const modelRequest = {
+    runId: 'run',
+    ...options,
+    attempt: 2,
+    maxAttempts: 3,
+    state: 'requesting' as const,
+    category: null,
+    statusCode: null,
+    stopReason: null,
+    nextAttemptAt: null,
+    revision: 2,
+  };
+  const parts = [nativeSearch('call', 'started', { ...options, attemptId: 'previous' })];
+  assert.equal(getProcessActivity({ parts, modelRequest }).kind, 'generating');
+  parts.push(nativeSearch('call', 'started', options));
+  assert.equal(getProcessActivity({ parts, modelRequest }).kind, 'searchingWeb');
+  assert.equal(
+    getProcessActivity({ parts, modelRequest: { ...modelRequest, state: 'waiting' } }).kind,
+    'retrying',
+  );
+  parts.push({ ...text('结果'), state: 'streaming', attemptId: 'active' });
+  parts.push(nativeSearch('call', 'completed', options));
+  assert.equal(getProcessActivity({ parts, modelRequest }).kind, 'replying');
 });

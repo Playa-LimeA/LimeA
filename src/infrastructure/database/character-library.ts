@@ -1,6 +1,8 @@
 import { closeUnavailableTeamWork } from './team-work-notices.ts';
 import { suspendUnavailableSchedules } from './team-automations.ts';
+import { withdrawTeamOnboarding } from './team-onboarding.ts';
 import { isTeamDirectSession } from '../../shared/contracts/team-direct.ts';
+import { isTeamGroupSessionId } from '../../shared/contracts/team-group-session.ts';
 import type { DatabaseSync } from 'node:sqlite';
 import { teamDirectSessionId } from '../../application/conversations/team-direct-session.ts';
 import type {
@@ -20,7 +22,14 @@ import { activateWorldbook } from '../../shared/contracts/character-worldbook.ts
 import { transaction } from './repositories.ts';
 import { fail } from './errors.ts';
 
-export function createCharacterLibraryRepositories(db: DatabaseSync): {
+export function createCharacterLibraryRepositories(
+  db: DatabaseSync,
+  groups?: {
+    isTeamGroupSession(sessionId: string): boolean;
+    onDeleted(characterId: string): void;
+    onInstalled(characterId: string): void;
+  },
+): {
   [K in keyof CharacterLibraryStore]: (
     ...args: Parameters<CharacterLibraryStore[K]>
   ) => Awaited<ReturnType<CharacterLibraryStore[K]>>;
@@ -157,6 +166,7 @@ export function createCharacterLibraryRepositories(db: DatabaseSync): {
           db.prepare(
             "UPDATE conversation_characters SET character_id=?,revision=?,activated='[]' WHERE session_id=? AND character_id=?",
           ).run(characterId, revision, teamDirectSessionId(characterId), BLANK_CHARACTER_ID);
+          groups?.onInstalled(characterId);
         }
       });
     },
@@ -166,12 +176,14 @@ export function createCharacterLibraryRepositories(db: DatabaseSync): {
         if (
           db
             .prepare(
-              "SELECT 1 FROM runs r JOIN conversation_characters c USING(session_id) WHERE c.character_id=? AND r.status='running'",
+              "SELECT r.session_id FROM runs r JOIN conversation_characters c USING(session_id) WHERE c.character_id=? AND r.status='running'",
             )
-            .get(characterId)
+            .all(characterId)
+            .some((row) => !groups?.isTeamGroupSession(String(row['session_id'])))
         )
           fail('session-busy', '角色仍有运行中的会话，请停止后重试');
         if (!get(characterId)) fail('character-missing', '角色不存在');
+        withdrawTeamOnboarding(db, characterId, Date.now());
         db.prepare(
           "UPDATE conversation_characters SET character_id=?,revision=1,activated='[]' WHERE character_id=?",
         ).run(BLANK_CHARACTER_ID, characterId);
@@ -180,6 +192,7 @@ export function createCharacterLibraryRepositories(db: DatabaseSync): {
           "UPDATE run_characters SET snapshot=json_object('characterId',json_extract(snapshot,'$.characterId'),'revision',json_extract(snapshot,'$.revision'),'worldbook',json('[]')) WHERE json_extract(snapshot,'$.characterId')=?",
         ).run(characterId);
         db.prepare('DELETE FROM character_library WHERE character_id=?').run(characterId);
+        groups?.onDeleted(characterId);
         if (db.prepare("SELECT 1 FROM sqlite_schema WHERE name='automation_team_inputs'").get())
           suspendUnavailableSchedules(db, Date.now());
         closeUnavailableTeamWork(db);
@@ -241,7 +254,9 @@ export function createCharacterLibraryRepositories(db: DatabaseSync): {
       );
       const snapshot: CharacterSnapshot = {
         ...selected.runtime,
-        ...(isTeamDirectSession(input.sessionId) ? { name: selected.summary.name } : {}),
+        ...(isTeamDirectSession(input.sessionId) || isTeamGroupSessionId(input.sessionId)
+          ? { name: selected.summary.name }
+          : {}),
         characterId: selected.summary.characterId,
         revision: selected.summary.revision,
         worldbook: selected.runtime.worldbook.filter((e) => e.permanent || ids.includes(e.id)),

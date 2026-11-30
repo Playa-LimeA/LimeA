@@ -13,6 +13,8 @@ import { ASK_ERROR_CODES, answerQuestionInputSchema } from '../../shared/contrac
 import { continuePopQuizInputSchema } from '../../shared/contracts/tools/pop-quiz';
 import type { createAskSettingsStore } from '../settings/ask-settings-store';
 import { modelPreferencesSchema } from '../../shared/contracts/model-preferences';
+import { modelAssistanceSettingsPatchSchema } from '../../shared/contracts/model-assistance';
+import { nextMessageSuggestionRequestSchema } from '../../shared/contracts/next-message-suggestion';
 import { app, ipcMain, dialog, net, safeStorage, shell } from 'electron';
 import { registerSpeechIpc } from './speech-ipc';
 import { registerCharacterIpc } from './character-ipc';
@@ -25,6 +27,7 @@ import {
   teamReplyModelRequestSchema,
 } from '../../shared/contracts/team-direct';
 import { teamRosterRequest, teamMemberId } from '../../shared/contracts/team-messaging';
+import { teamGroupRequestSchema, type TeamGroupResult } from '../../shared/contracts/team-group';
 import { setTeamWorkProjectSchema } from '../../shared/contracts/team-work';
 import { teamReadSettingsRequestSchema } from '../../shared/contracts/team-read';
 import {
@@ -44,9 +47,11 @@ import {
   saveImageConfigSchema,
   IMAGE_SERVICE_ID,
   imagePreviewRequest,
+  imageOutputRequest,
 } from '../../shared/contracts/image-generation';
 import { saveSearchSourceSchema, searchProviderId } from '../../shared/contracts/web-search';
 import { pluginCommandInputSchema, pluginViewMode } from '../../shared/contracts/plugin-management';
+import { updateTownEventSettingsSchema } from '../../shared/contracts/town-events';
 import { removeSkillInputSchema, setSkillEnabledInputSchema } from '../../shared/contracts/skills';
 import { usageStatsRangeSchema, type UsageStatsRequest } from '../../shared/contracts/usage-stats';
 import { fileChangeDiffRequestSchema } from '../../shared/contracts/file-change-diff';
@@ -56,6 +61,7 @@ import {
   fileChangeRewindRequestSchema,
   latestFileChangesRequestSchema,
 } from '../../shared/contracts/file-changes';
+import { randomUUID } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
 import { emptyGitStatus, readGitStatus } from '../git/git-status';
@@ -289,6 +295,13 @@ export function registerDesktopIpc(
     assertMainFrame(event);
     return backend.request({ type: 'get-generated-image', input: imagePreviewRequest.parse(raw) });
   });
+  ipcMain.handle(DESKTOP_IPC.retryGeneratedImageOutput, (event, raw: unknown) => {
+    assertMainFrame(event);
+    return backend.request({
+      type: 'retry-generated-image-output',
+      input: imageOutputRequest.parse(raw),
+    });
+  });
   ipcMain.handle(DESKTOP_IPC.getSearchSettings, async (event) => {
     assertMainFrame(event);
     await backend.start();
@@ -415,6 +428,15 @@ export function registerDesktopIpc(
     assertMainFrame(event);
     const input = pluginCommandInputSchema.parse(raw);
     return backend.request({ type: 'plugin-command', input });
+  });
+  ipcMain.handle(DESKTOP_IPC.getTownEventSettings, (event) => {
+    assertMainFrame(event);
+    return backend.request({ type: 'get-town-event-settings' });
+  });
+  ipcMain.handle(DESKTOP_IPC.updateTownEventSettings, (event, raw: unknown) => {
+    assertMainFrame(event);
+    const input = updateTownEventSettingsSchema.parse(raw);
+    return backend.request({ type: 'update-town-event-settings', input });
   });
   ipcMain.handle(DESKTOP_IPC.getCommandSettings, (event, refresh?: boolean) => {
     assertMainFrame(event);
@@ -1040,6 +1062,14 @@ export function registerDesktopIpc(
     await backend.start();
     return backend.request({ type: 'team-roster', input });
   });
+  ipcMain.handle(DESKTOP_IPC.teamGroup, async (event, raw: unknown): Promise<TeamGroupResult> => {
+    assertMainFrame(event);
+    const input = teamGroupRequestSchema.safeParse(raw);
+    if (!input.success) return { kind: 'error', code: 'team-group-invalid-request' };
+    await backend.start();
+    assertMainFrame(event);
+    return backend.request({ type: 'team-group', input: input.data });
+  });
   ipcMain.handle(DESKTOP_IPC.teamLetters, async (event, raw: unknown) => {
     assertMainFrame(event);
     const characterId = teamMemberId.parse(raw);
@@ -1227,6 +1257,55 @@ export function registerDesktopIpc(
     if (!canCallModelProfile(profile, channel, offeringId?.trim() ?? profile.defaultOfferingId))
       throw new Error('模型已不可用或所选协议缺少接口地址');
   }
+  // 档案校验在主进程等待文件读取。后到的设置读取也要等已接收的保存，避免切页读回旧档案。
+  let pendingModelAssistanceSave = Promise.resolve();
+  ipcMain.handle(DESKTOP_IPC.getModelAssistanceSettings, async (event) => {
+    assertMainFrame(event);
+    await pendingModelAssistanceSave;
+    assertMainFrame(event);
+    return backend.request({ type: 'get-model-assistance-settings' });
+  });
+  ipcMain.handle(DESKTOP_IPC.saveModelAssistanceSettings, (event, raw: unknown) => {
+    assertMainFrame(event);
+    const input = modelAssistanceSettingsPatchSchema.parse(raw);
+    const save = pendingModelAssistanceSave.then(async () => {
+      if (input.selection) {
+        const { profileId, offeringId } = input.selection;
+        const [latest, catalog] = await Promise.all([modelSettings.getView(), listModelServices()]);
+        validateModelSelection(latest, catalog, profileId, offeringId);
+      }
+      assertMainFrame(event);
+      return backend.request({ type: 'save-model-assistance-settings', input });
+    });
+    pendingModelAssistanceSave = save.then(
+      () => undefined,
+      () => undefined,
+    );
+    return save;
+  });
+  ipcMain.handle(DESKTOP_IPC.nextMessageSuggestion, (event, raw: unknown) => {
+    assertMainFrame(event);
+    return backend.request({
+      type: 'next-message-suggestion',
+      input: nextMessageSuggestionRequestSchema.parse(raw),
+    });
+  });
+  async function editModelProfile<T>(profileId: string | undefined, edit: () => Promise<T>) {
+    if (typeof profileId !== 'string' || !profileId.trim()) return edit();
+    const id = profileId.trim();
+    const editId = randomUUID();
+    // 档案在主进程写入。后台在编辑期间暂停使用该档案，并取消使用旧连接的辅助请求。
+    await backend
+      .request({ type: 'begin-model-assistance-profile-edit', profileId: id, editId })
+      .catch(() => {});
+    try {
+      return await edit();
+    } finally {
+      await backend
+        .request({ type: 'end-model-assistance-profile-edit', profileId: id, editId })
+        .catch(() => {});
+    }
+  }
   ipcMain.handle(DESKTOP_IPC.teamReplyModel, (event, raw: unknown) => {
     assertMainFrame(event);
     const input = teamReplyModelRequestSchema.parse(raw);
@@ -1253,50 +1332,54 @@ export function registerDesktopIpc(
         Boolean(getModelEndpoint({ ...input, protocol }, channel));
       const current = await modelSettings.getView();
       const makeActive = input.makeActive ?? (runnable && !current.activeProfileId);
-      return modelSettings
-        .save({ ...input, protocol, name: input.name ?? channel.name, makeActive }, (latest) => {
-          const previous = latest.profiles.find(
-            (profile) => profile.profileId === input.profileId?.trim(),
-          );
-          if (
-            !Array.isArray(input.models) ||
-            input.models.some(
-              (selected) =>
-                !channel.models.some((model) => model.offeringId === selected.offeringId),
-            )
-          ) {
-            throw new Error('模型必须属于当前服务商的模型目录');
-          }
-          if (
-            input.models.some((selected) => {
-              const model = channel.models.find(
-                (candidate) => candidate.offeringId === selected.offeringId,
-              );
-              return (
-                selected.settings.maxOutputTokens !== undefined &&
-                model?.maxOutputTokens != null &&
-                selected.settings.maxOutputTokens > model.maxOutputTokens
-              );
-            })
-          ) {
-            throw new Error('模型输出预算超过当前渠道的目录上限');
-          }
-          const deactivatingProtocolChange =
-            !makeActive &&
-            previous?.profileId === latest.activeProfileId &&
-            previous?.protocol !== protocol;
-          if (
-            (makeActive || previous?.profileId === latest.activeProfileId) &&
-            !runnable &&
-            !deactivatingProtocolChange
-          ) {
-            throw new Error('所选协议缺少接口地址，请填写后再设为当前');
-          }
-          if (previous && !input.apiKey?.trim() && previous.providerId !== channel.providerId) {
-            throw new Error('切换模型渠道需要填写对应的密钥');
-          }
-        })
-        .then(notifyTeamModelChange);
+      return editModelProfile(input.profileId, () => {
+        assertMainFrame(event);
+        return modelSettings.save(
+          { ...input, protocol, name: input.name ?? channel.name, makeActive },
+          (latest) => {
+            const previous = latest.profiles.find(
+              (profile) => profile.profileId === input.profileId?.trim(),
+            );
+            if (
+              !Array.isArray(input.models) ||
+              input.models.some(
+                (selected) =>
+                  !channel.models.some((model) => model.offeringId === selected.offeringId),
+              )
+            ) {
+              throw new Error('模型必须属于当前服务商的模型目录');
+            }
+            if (
+              input.models.some((selected) => {
+                const model = channel.models.find(
+                  (candidate) => candidate.offeringId === selected.offeringId,
+                );
+                return (
+                  selected.settings.maxOutputTokens !== undefined &&
+                  model?.maxOutputTokens != null &&
+                  selected.settings.maxOutputTokens > model.maxOutputTokens
+                );
+              })
+            ) {
+              throw new Error('模型输出预算超过当前渠道的目录上限');
+            }
+            const deactivatingProtocolChange =
+              !makeActive &&
+              previous?.profileId === latest.activeProfileId &&
+              previous?.protocol !== protocol;
+            if (
+              (makeActive || previous?.profileId === latest.activeProfileId) &&
+              !runnable &&
+              !deactivatingProtocolChange
+            ) {
+              throw new Error('所选协议缺少接口地址，请填写后再设为当前');
+            }
+            if (previous && !input.apiKey?.trim() && previous.providerId !== channel.providerId) {
+              throw new Error('切换模型渠道需要填写对应的密钥');
+            }
+          },
+        );
+      }).then(notifyTeamModelChange);
     },
   );
   ipcMain.handle(
@@ -1313,7 +1396,10 @@ export function registerDesktopIpc(
   );
   ipcMain.handle(DESKTOP_IPC.modelRemoveProfile, (event, profileId: string) => {
     assertMainFrame(event);
-    return modelSettings.removeProfile(profileId).then(notifyTeamModelChange);
+    return editModelProfile(profileId, () => {
+      assertMainFrame(event);
+      return modelSettings.removeProfile(profileId);
+    }).then(notifyTeamModelChange);
   });
   ipcMain.handle(DESKTOP_IPC.getUserProfile, (event) => {
     assertMainFrame(event);
@@ -1461,6 +1547,7 @@ export function registerDesktopIpc(
       DESKTOP_IPC.testImageGenerationModel,
       DESKTOP_IPC.saveImageGenerationSettings,
       DESKTOP_IPC.getGeneratedImage,
+      DESKTOP_IPC.retryGeneratedImageOutput,
       DESKTOP_IPC.getSearchSettings,
       DESKTOP_IPC.getPluginSettings,
       DESKTOP_IPC.selectSearchProvider,
@@ -1471,6 +1558,8 @@ export function registerDesktopIpc(
       DESKTOP_IPC.setPluginViewMode,
       DESKTOP_IPC.removePlugin,
       DESKTOP_IPC.pluginCommand,
+      DESKTOP_IPC.getTownEventSettings,
+      DESKTOP_IPC.updateTownEventSettings,
       DESKTOP_IPC.getCommandSettings,
       DESKTOP_IPC.saveCommandSettings,
       DESKTOP_IPC.saveDefaultPermission,
@@ -1495,6 +1584,9 @@ export function registerDesktopIpc(
     ipcMain.removeHandler(DESKTOP_IPC.saveAskSettings);
     ipcMain.removeHandler(DESKTOP_IPC.getModelPreferences);
     ipcMain.removeHandler(DESKTOP_IPC.saveModelPreferences);
+    ipcMain.removeHandler(DESKTOP_IPC.getModelAssistanceSettings);
+    ipcMain.removeHandler(DESKTOP_IPC.saveModelAssistanceSettings);
+    ipcMain.removeHandler(DESKTOP_IPC.nextMessageSuggestion);
     ipcMain.removeHandler(DESKTOP_IPC.listApprovals);
     ipcMain.removeHandler(DESKTOP_IPC.listModelAttempts);
     ipcMain.removeHandler(DESKTOP_IPC.getModelAttempt);
@@ -1530,6 +1622,7 @@ export function registerDesktopIpc(
     ipcMain.removeHandler(DESKTOP_IPC.chatGetConversationBranch);
     ipcMain.removeHandler(DESKTOP_IPC.chatGetSideChat);
     ipcMain.removeHandler(DESKTOP_IPC.teamRoster);
+    ipcMain.removeHandler(DESKTOP_IPC.teamGroup);
     ipcMain.removeHandler(DESKTOP_IPC.teamOfficeSnapshot);
     ipcMain.removeHandler(DESKTOP_IPC.teamGithubSkillPreview);
     ipcMain.removeHandler(DESKTOP_IPC.teamGithubSkillConfirm);

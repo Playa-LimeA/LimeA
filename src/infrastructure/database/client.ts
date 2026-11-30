@@ -1,9 +1,14 @@
 import type { TeamWorkStore } from '../../application/ports/team-work-store.ts';
 import type { TeamMessagingStore } from '../../application/ports/team-messaging-store.ts';
+import type { TeamGroupStore } from '../../application/ports/team-group-store.ts';
 import type { TeamSkillStore } from '../../application/ports/team-skill-store.ts';
 import type { TeamReadStore } from '../../application/ports/team-read-store.ts';
 import type { MomentsStore } from '../../application/ports/moments-store.ts';
-import type { ImageGenerationStore } from '../../application/ports/image-generation-store.ts';
+import type { TownEventsStore } from '../../application/ports/town-events-store.ts';
+import type {
+  ImageGenerationStore,
+  ImageOutputStore,
+} from '../../application/ports/image-generation-store.ts';
 import type { McpStore } from '../../application/ports/mcp-store.ts';
 import type { MemoryStore } from '../../application/ports/memory-store.ts';
 import type { ConnectionStore } from '../../application/ports/connection-store.ts';
@@ -122,6 +127,7 @@ export function createDatabaseClient(options: {
     SkillStore &
     SpeechStore &
     ImageGenerationStore &
+    ImageOutputStore &
     UsageStore &
     CharacterStore &
     CharacterLibraryStore &
@@ -135,11 +141,27 @@ export function createDatabaseClient(options: {
     ContextCompactionProgressStore &
     TeamWorkStore &
     TeamMessagingStore &
+    TeamGroupStore &
     TeamSkillStore &
     TeamReadStore &
     MomentsStore &
+    TownEventsStore &
     MemoryStore &
     McpStore = {
+    teamGroupCommand: (...args) => invoke('teamGroupCommand', ...args),
+    readTeamGroupRouting: (roomId) => invoke('readTeamGroupRouting', roomId),
+    claimTeamGroupRouting: (input) => invoke('claimTeamGroupRouting', input),
+    resolveTeamGroupRouting: (input) => invoke('resolveTeamGroupRouting', input),
+    claimTeamGroupReply: (roomId) => invoke('claimTeamGroupReply', roomId),
+    failTeamGroupReply: (input) => invoke('failTeamGroupReply', input),
+    canStartTeamGroupReply: (input) => invoke('canStartTeamGroupReply', input),
+    recoverTeamGroupReplies: () => invoke('recoverTeamGroupReplies'),
+    teamGroupRun: (runId) => invoke('teamGroupRun', runId),
+    isTeamGroupSession: (sessionId) => invoke('isTeamGroupSession', sessionId),
+    markTeamGroupRunUnconfirmed: (runId) => invoke('markTeamGroupRunUnconfirmed', runId),
+    listRevokedTeamGroupRuns: () => invoke('listRevokedTeamGroupRuns'),
+    listTeamGroupRoomsForCharacter: (characterId) =>
+      invoke('listTeamGroupRoomsForCharacter', characterId),
     resumeTeamNoticeQueues: (reason) => invoke('resumeTeamNoticeQueues', reason),
     queueTeamReplies: (sessionId) => invoke('queueTeamReplies', sessionId),
     teamWorkEffectStatus: (id) => invoke('teamWorkEffectStatus', id),
@@ -177,6 +199,13 @@ export function createDatabaseClient(options: {
     validateMomentAction: (input) => invoke('validateMomentAction', input),
     settleMomentAction: (input) => invoke('settleMomentAction', input),
     recoverMomentActions: (input) => invoke('recoverMomentActions', input),
+    getTownEventSettings: () => invoke('getTownEventSettings'),
+    updateTownEventSettings: (input) => invoke('updateTownEventSettings', input),
+    claimTownEventPolish: (input) => invoke('claimTownEventPolish', input),
+    startTownEventPolishJob: (input) => invoke('startTownEventPolishJob', input),
+    settleTownEventPolishJob: (input) => invoke('settleTownEventPolishJob', input),
+    skipClaimedTownEventPolishJobs: (input) => invoke('skipClaimedTownEventPolishJobs', input),
+    recoverTownEventPolishJobs: () => invoke('recoverTownEventPolishJobs'),
     listMcpServers: (...args) => invoke('listMcpServers', ...args),
     saveMcpServer: (...args) => invoke('saveMcpServer', ...args),
     publishMcpCatalog: (...args) => invoke('publishMcpCatalog', ...args),
@@ -368,6 +397,7 @@ export function createDatabaseClient(options: {
     listAutomations: () => invoke('listAutomations'),
     getAutomation: (automationId) => invoke('getAutomation', automationId),
     teamAutomationActor: (id) => invoke('teamAutomationActor', id),
+    groupScheduleActor: (id) => invoke('groupScheduleActor', id),
     insertAutomation: (input) => invoke('insertAutomation', input),
     updateAutomation: (input) => invoke('updateAutomation', input),
     restartAutomation: (input) => invoke('restartAutomation', input),
@@ -415,6 +445,12 @@ export function createDatabaseClient(options: {
     recordImageResponse: (...args) => invoke('recordImageResponse', ...args),
     getImageDispatchStatus: (...args) => invoke('getImageDispatchStatus', ...args),
     resolveGenerationReference: (...args) => invoke('resolveGenerationReference', ...args),
+    stageImageOutput: (...args) => invoke('stageImageOutput', ...args),
+    readImageOutput: (...args) => invoke('readImageOutput', ...args),
+    claimImageOutput: (...args) => invoke('claimImageOutput', ...args),
+    setImageOutputDigest: (...args) => invoke('setImageOutputDigest', ...args),
+    finishImageOutput: (...args) => invoke('finishImageOutput', ...args),
+    imageOutputSourceRetained: (...args) => invoke('imageOutputSourceRetained', ...args),
     getSpeechState: () => invoke('getSpeechState'),
     getSpeechVoiceCatalog: (input) => invoke('getSpeechVoiceCatalog', input),
     replaceSpeechVoices: (input) => invoke('replaceSpeechVoices', input),
@@ -566,6 +602,8 @@ export function createDatabaseClient(options: {
     listSessions: (input) => invoke('listSessions', input),
     listTeamDirectChats: () => invoke('listTeamDirectChats'),
     updateSessionSidebar: (input) => invoke('updateSessionSidebar', input),
+    claimAutoSessionTitle: (input) => invoke('claimAutoSessionTitle', input),
+    commitAutoSessionTitle: (input) => invoke('commitAutoSessionTitle', input),
     beginRun: (input) => invoke('beginRun', input),
     acceptConversationCommand: (input) => invoke('acceptConversationCommand', input),
     prepareConversationCommandTarget: (input) => invoke('prepareConversationCommandTarget', input),

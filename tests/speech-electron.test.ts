@@ -84,7 +84,6 @@ test('语音桌面设置保存、密钥加密、文件选择取消与重启恢�
       .click();
     await page.getByRole('combobox', { name: '朗读音色', exact: true }).click();
     await page.getByRole('option', { name: '昔涟', exact: true }).click();
-    await page.getByRole('button', { name: '保存音色绑定', exact: true }).click();
     await page.getByRole('status').filter({ hasText: '音色绑定已保存' }).waitFor();
     assert.equal(
       (await page.evaluate(() => (window.limea as unknown as DesktopApi).getSpeechChannels()))

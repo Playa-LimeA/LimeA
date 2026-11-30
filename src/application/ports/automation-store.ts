@@ -5,11 +5,13 @@ import type {
   AutomationRunOutcome,
   AutomationRunPage,
   AutomationScheduleRule,
+  GroupScheduleAudience,
 } from '../../shared/contracts/automations.ts';
 import type { PermissionMode, ProjectBinding } from '../../shared/contracts/workspaces.ts';
 
 /** 新任务落库入参；schedule/nextRunAt 由服务层归一化后传入。 */
 export interface AutomationInsert {
+  groupSchedule?: { executionId: string; audience: GroupScheduleAudience };
   teamExecutionId?: string;
   ownerCharacterId?: string;
   automationId: string;
@@ -55,6 +57,9 @@ export interface DueAutomationClaim {
 }
 
 export interface AutomationStore {
+  groupScheduleActor(
+    executionId: string,
+  ): Promise<{ roomId: string; characterId: string; anchorAt: number }>;
   teamAutomationActor(executionId: string): Promise<string>;
   listAutomations(): Promise<Automation[]>;
   getAutomation(automationId: string): Promise<Automation | null>;

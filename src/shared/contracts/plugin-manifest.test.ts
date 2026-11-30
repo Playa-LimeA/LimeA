@@ -373,3 +373,32 @@ test('接口版本 14 继承标签与工具能力，记忆声明不会改变版�
   assert.throws(() => parsePluginManifest({ ...base, apiVersion: 13, memory }), /memory/);
   assert.throws(() => parsePluginManifest({ ...base, apiVersion: 14, tools: [tool] }), /access/);
 });
+
+test('接口版本 16 允许声明 character:town-events，旧版本声明时被拒绝', () => {
+  const manifest = parsePluginManifest({
+    ...base,
+    id: 'chat.town',
+    apiVersion: 16,
+    permissions: ['character:town-state', 'character:town-residents', 'character:town-events'],
+  });
+  assert.equal(manifest.apiVersion, 16);
+  assert.ok(manifest.permissions.includes('character:town-events'));
+  for (const apiVersion of [3, 13, 14, 15]) {
+    assert.throws(
+      () =>
+        parsePluginManifest({
+          ...base,
+          id: 'chat.town',
+          apiVersion,
+          ...(apiVersion === 3 ? { background: 'bg.mjs' } : {}),
+          permissions: [
+            'character:town-state',
+            'character:town-residents',
+            'character:town-events',
+          ],
+        }),
+      /character:town-events/,
+      `apiVersion ${apiVersion} should reject character:town-events`,
+    );
+  }
+});

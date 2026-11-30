@@ -115,6 +115,8 @@ export function createDesktopApi(): DesktopApi {
     saveImageGenerationSettings: (input) =>
       ipcRenderer.invoke(DESKTOP_IPC.saveImageGenerationSettings, input),
     getGeneratedImage: (input) => ipcRenderer.invoke(DESKTOP_IPC.getGeneratedImage, input),
+    retryGeneratedImageOutput: (input) =>
+      ipcRenderer.invoke(DESKTOP_IPC.retryGeneratedImageOutput, input),
     getSearchSettings: () => ipcRenderer.invoke(DESKTOP_IPC.getSearchSettings),
     selectSearchProvider: (input) => ipcRenderer.invoke(DESKTOP_IPC.selectSearchProvider, input),
     saveSearchSource: (input) => ipcRenderer.invoke(DESKTOP_IPC.saveSearchSource, input),
@@ -124,6 +126,9 @@ export function createDesktopApi(): DesktopApi {
     setPluginViewMode: (input) => ipcRenderer.invoke(DESKTOP_IPC.setPluginViewMode, input),
     removePlugin: (input) => ipcRenderer.invoke(DESKTOP_IPC.removePlugin, input),
     pluginCommand: (input) => ipcRenderer.invoke(DESKTOP_IPC.pluginCommand, input),
+    getTownEventSettings: () => ipcRenderer.invoke(DESKTOP_IPC.getTownEventSettings),
+    updateTownEventSettings: (input) =>
+      ipcRenderer.invoke(DESKTOP_IPC.updateTownEventSettings, input),
     getCommandSettings: (refresh) => ipcRenderer.invoke(DESKTOP_IPC.getCommandSettings, refresh),
     saveCommandSettings: (selected) =>
       ipcRenderer.invoke(DESKTOP_IPC.saveCommandSettings, selected),
@@ -178,6 +183,10 @@ export function createDesktopApi(): DesktopApi {
     saveAskSettings: (input) => ipcRenderer.invoke(DESKTOP_IPC.saveAskSettings, input),
     getModelPreferences: () => ipcRenderer.invoke(DESKTOP_IPC.getModelPreferences),
     saveModelPreferences: (input) => ipcRenderer.invoke(DESKTOP_IPC.saveModelPreferences, input),
+    getModelAssistanceSettings: () => ipcRenderer.invoke(DESKTOP_IPC.getModelAssistanceSettings),
+    saveModelAssistanceSettings: (input) =>
+      ipcRenderer.invoke(DESKTOP_IPC.saveModelAssistanceSettings, input),
+    nextMessageSuggestion: (input) => ipcRenderer.invoke(DESKTOP_IPC.nextMessageSuggestion, input),
     listApprovals: (sessionId) => ipcRenderer.invoke(DESKTOP_IPC.listApprovals, sessionId),
     decideApproval: (input) => ipcRenderer.invoke(DESKTOP_IPC.decideApproval, input),
     mountApprovalCard: (input) => ipcRenderer.invoke(DESKTOP_IPC.mountApprovalCard, input),
@@ -253,6 +262,15 @@ export function createDesktopApi(): DesktopApi {
       ipcRenderer.invoke(DESKTOP_IPC.chatGetSideChat, parentSessionId),
     startSideChatRun: (input) => ipcRenderer.invoke(DESKTOP_IPC.chatStartSideChatRun, input),
     teamRoster: (input) => ipcRenderer.invoke(DESKTOP_IPC.teamRoster, input),
+    teamGroup: (input) => ipcRenderer.invoke(DESKTOP_IPC.teamGroup, input),
+    onTeamGroupChanged(listener) {
+      const onEvent = (_event: IpcRendererEvent, value: Parameters<typeof listener>[0]): void =>
+        listener(value);
+      ipcRenderer.on(DESKTOP_IPC.teamGroupChanged, onEvent);
+      return () => {
+        ipcRenderer.removeListener(DESKTOP_IPC.teamGroupChanged, onEvent);
+      };
+    },
     getTeamOfficeSnapshot: () => ipcRenderer.invoke(DESKTOP_IPC.teamOfficeSnapshot),
     listTeamLetters: (id) => ipcRenderer.invoke(DESKTOP_IPC.teamLetters, id),
     listTeamDirectChats: () => ipcRenderer.invoke(DESKTOP_IPC.teamDirectList),

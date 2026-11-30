@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path';
 import semver from 'semver';
 import sharp from 'sharp';
 import { readBoundedArchive } from '../../infrastructure/filesystem/bounded-archive.ts';
-import { inspectPlugin } from '../../plugins/backend/plugin-host.ts';
+import { inspectPlugin, PLUGIN_PACKAGE_LIMITS } from '../../plugins/backend/plugin-host.ts';
 import { pluginPermissions } from '../../shared/contracts/plugin-manifest.ts';
 import {
   PLUGIN_MARKET_CATALOGS,
@@ -18,7 +18,7 @@ import {
 import type { CharacterMarketSource } from '../../shared/contracts/character-market.ts';
 import type { createPluginService } from '../../application/plugins/plugin-service.ts';
 
-const PACKAGE_LIMIT = 32 * 1024 * 1024;
+const PACKAGE_DOWNLOAD_LIMIT = 32 * 1024 * 1024;
 const digest = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex');
 type Plugins = Pick<ReturnType<typeof createPluginService>, 'settings' | 'import'>;
 
@@ -162,15 +162,13 @@ export function createPluginMarketService(options: {
         if (!local && input.update) throw new Error('待升级的插件已移除，请重新安装');
         if (local && semver.valid(local.version) && semver.lt(item.version, local.version))
           throw new Error('已安装更新版本，无需降级');
-        const bytes = await download(source, item.archive, PACKAGE_LIMIT);
+        const bytes = await download(source, item.archive, PACKAGE_DOWNLOAD_LIMIT);
         if (!bytes || digest(bytes) !== item.sha256)
           throw new Error('插件安装包校验失败，请刷新后重试');
         const files = await readBoundedArchive(bytes, {
           label: '插件安装包',
-          maxBytes: PACKAGE_LIMIT,
-          maxExpanded: PACKAGE_LIMIT,
-          maxFile: PACKAGE_LIMIT,
-          maxEntries: 5000,
+          maxBytes: PACKAGE_DOWNLOAD_LIMIT,
+          ...PLUGIN_PACKAGE_LIMITS,
         });
         directory = await mkdtemp(join(tmpdir(), 'limea-plugin-market-'));
         for (const [path, content] of files) {

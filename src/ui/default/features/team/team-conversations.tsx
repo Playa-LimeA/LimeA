@@ -9,6 +9,7 @@ import { Input } from '../../components/ui/input';
 import { AttachmentList, ComposerAttachmentStrip } from '../chat/composer-attachments';
 import type { ComposerAttachments } from '../chat/use-composer-attachments';
 import { maxDepartmentNameLength } from './team-company-store';
+import { TeamAutomationReceipt } from './team-automation-receipt';
 import {
   Dialog,
   DialogContent,
@@ -260,6 +261,8 @@ export function TeamPicker({
 }
 
 export function TeamChat({
+  answeringOnboarding = false,
+  readingSession,
   attachments,
   attachmentEditingDisabled = false,
   imageUnsupported = false,
@@ -277,7 +280,6 @@ export function TeamChat({
   older,
   name,
   assistant,
-  group,
   messages,
   draft,
   onDraft,
@@ -285,13 +287,14 @@ export function TeamChat({
   onPick,
   hasMembers,
 }: {
+  answeringOnboarding?: boolean;
   attachments?: ComposerAttachments;
   attachmentEditingDisabled?: boolean;
   imageUnsupported?: boolean;
   composerRef?: React.Ref<HTMLTextAreaElement> | undefined;
+  readingSession?: string | null;
   name: string;
   assistant: boolean;
-  group: boolean;
   busy?: boolean;
   approval?: React.ReactNode;
   feedback?: React.ReactNode;
@@ -311,15 +314,19 @@ export function TeamChat({
   hasMembers: boolean;
 }) {
   const { t, i18n } = useTranslation('shell');
+  const { t: onboardingT } = useTranslation('teamOnboarding');
   const composing = useRef(false);
   const [dropping, setDropping] = useState(false);
   const timeline = useRef<HTMLDivElement>(null);
   const follow = useRef(true);
   const last = messages.at(-1);
   const waiting = Boolean(replyIndicator);
-  const sendLabel = t(group ? 'chat.team.send' : 'chat.send');
+  const sendLabel = t('chat.send');
   const canSend =
-    !busy && !attachments?.uploading && Boolean(draft.trim() || attachments?.submission);
+    !busy &&
+    (answeringOnboarding
+      ? Boolean(draft.trim())
+      : !attachments?.uploading && Boolean(draft.trim() || attachments?.submission));
   useLayoutEffect(() => {
     if (timeline.current && follow.current)
       timeline.current.scrollTop = timeline.current.scrollHeight;
@@ -338,13 +345,15 @@ export function TeamChat({
       value={draft}
       aria-label={t('chat.team.messageTo', { name })}
       placeholder={
-        attachments
-          ? t(
-              attachments.submission
-                ? 'chat.team.attachmentReadyPlaceholder'
-                : 'chat.team.attachmentPlaceholder',
-            )
-          : t('chat.team.messageTo', { name })
+        answeringOnboarding
+          ? onboardingT('answerPlaceholder')
+          : attachments
+            ? t(
+                attachments.submission
+                  ? 'chat.team.attachmentReadyPlaceholder'
+                  : 'chat.team.attachmentPlaceholder',
+              )
+            : t('chat.team.messageTo', { name })
       }
       onChange={(event) => onDraft(event.target.value)}
       onCompositionStart={() => {
@@ -371,6 +380,7 @@ export function TeamChat({
     <>
       <div
         className="team-timeline"
+        data-team-reading-session={readingSession || undefined}
         ref={timeline}
         onScroll={(event) => {
           const element = event.currentTarget;
@@ -385,7 +395,7 @@ export function TeamChat({
                 )
               : t('chat.team.today')}
           </div>
-          {assistant ? (
+          {assistant && (
             <>
               <p className="team-bubble">{t('chat.team.hello')}</p>
               {onPick && (
@@ -398,10 +408,6 @@ export function TeamChat({
                 </div>
               )}
             </>
-          ) : (
-            group && (
-              <p className="team-conversation-start">{t('chat.team.groupStart', { name })}</p>
-            )
           )}
           <div role="log" aria-label={t('chat.team.messages')} className="team-message-log">
             {older}
@@ -433,15 +439,13 @@ export function TeamChat({
               ) : message.letter && renderLetter ? (
                 renderLetter(message.letter)
               ) : message.automationId && onOpenAutomation ? (
-                <div className="team-letter-receipt" key={message.id}>
-                  <button
-                    type="button"
-                    className="team-member-mention"
-                    onClick={() => onOpenAutomation(message.automationId!)}
-                  >
-                    {t('chat.tools.automationCreated', { title: message.text })}
-                  </button>
-                </div>
+                <TeamAutomationReceipt
+                  key={message.id}
+                  automationId={message.automationId}
+                  onOpenAutomation={onOpenAutomation}
+                >
+                  {t('chat.tools.automationCreated', { title: message.text })}
+                </TeamAutomationReceipt>
               ) : (
                 <p
                   className={
@@ -527,7 +531,7 @@ export function TeamChat({
             <ArrowUp aria-hidden="true" />
           </button>
         </div>
-        {(feedback || group) && <small>{group ? t('chat.team.local') : feedback}</small>}
+        {feedback && <small>{feedback}</small>}
       </form>
     </>
   );

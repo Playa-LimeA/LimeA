@@ -14,11 +14,15 @@ import { ChatNotice } from './chat-notice';
 export type RequestDetailsIdentity = { sessionId: string; runId: string };
 type RequestServices = Pick<ChatApi, 'listModelAttempts' | 'getModelAttempt'>;
 
+export function isActiveModelRetry(state: ModelRetryState | null | undefined): boolean {
+  return state?.state === 'waiting' || (state?.state === 'requesting' && state.attempt > 1);
+}
+
 export function modelRequestLabel(
   state: ModelRetryState,
   t: (key: string, options?: Record<string, unknown>) => string,
 ): string {
-  if (state.state === 'waiting' || (state.state === 'requesting' && state.attempt > 1))
+  if (isActiveModelRetry(state))
     return t(
       state.category === 'rate-limit'
         ? 'chat.modelRequest.retryRateLimit'
@@ -112,7 +116,7 @@ export function ModelRequestNotice({
       generation.current = current + 1;
     };
   }, [state?.runId, sessionId]);
-  const active = state?.state === 'waiting' || (state?.state === 'requesting' && state.attempt > 1);
+  const active = isActiveModelRetry(state);
   const visible = state && (active || ['failed', 'timeout', 'interrupted'].includes(state.state));
   if (!visible || !sessionId || dismissed === state.runId) return null;
   const copy = async () => {
@@ -176,6 +180,31 @@ export function ModelRequestNotice({
         </>
       }
       onDismiss={active ? undefined : () => setDismissed(state.runId)}
+    />
+  );
+}
+
+export function InterruptedRequestNotice({
+  sessionId,
+  state,
+  onOpen,
+}: {
+  sessionId: string;
+  state: ModelRetryState;
+  onOpen: (identity: RequestDetailsIdentity) => void;
+}) {
+  const { t } = useTranslation('shell');
+  const terminal = ['failed', 'timeout', 'interrupted', 'cancelled'].includes(state.state);
+  return (
+    <ChatNotice
+      className="chat-process-notice interrupted-request-notice"
+      role="status"
+      title={terminal ? modelRequestLabel(state, t) : t('chat.modelRequest.title')}
+      actions={
+        <Button size="xs" variant="ghost" onClick={() => onOpen({ sessionId, runId: state.runId })}>
+          {t('chat.modelRequest.details')}
+        </Button>
+      }
     />
   );
 }

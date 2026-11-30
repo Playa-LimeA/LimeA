@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
 import { z } from 'zod';
+import { isTeamGroupSessionId } from '../../shared/contracts/team-group-session.ts';
 import type {
   ConversationBranchSource,
   ConversationBranchStore,
@@ -78,6 +79,7 @@ export function createConversationBranchRepositories(
   return {
     createConversationBranch(value) {
       const input = branchInput.parse(value);
+      if (isTeamGroupSessionId(input.sessionId)) fail('branch-unavailable', '群回复不能分支');
       return transact(() => {
         const previous = db
           .prepare(
