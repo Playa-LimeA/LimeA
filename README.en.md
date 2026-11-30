@@ -11,14 +11,16 @@
   </p>
 </div>
 
+---
+
 > [!TIP]
 > Have you ever imagined your favorite characters living on your computer, working alongside you, helping you study and organize your notes, chatting with you, and even playing games together?
-
-LimeA combines the capabilities of modern coding agents with a more personal sense of companionship. Your characters are more than someone to chat with — they can work with you, learn with you, play with you, and help you grow.
-
-In LimeA, characters can also move into a 3D town, live their own lives, and interact with one another in a virtual world where you can see their everyday activities unfold.
-
-You can even start your own company, give your characters a place to work in a 3D office, and watch how your AI employees work, collaborate, and spend their day.
+>
+> LimeA combines the capabilities of modern coding agents with a more personal sense of companionship. Your characters are more than someone to chat with — they can work with you, learn with you, play with you, and help you grow.
+>
+> In LimeA, characters can also move into a 3D town, live their own lives, and interact with one another in a virtual world where you can see their everyday activities unfold.
+>
+> You can even start your own company, give your characters a place to work in a 3D office, and watch how your AI employees work, collaborate, and spend their day.
 
 ## <img src="./docs/assets/readme/icon/layout-grid.svg" width="20" height="20" alt=""> At a Glance
 
@@ -53,15 +55,15 @@ The command sandbox also builds the MXC interface from a pinned source commit. T
 Chat Mode is where everyday companionship begins. Chat with your characters, vent about your day, share images and files, choose a voice to hear their replies, or play interactive mini-games together, such as Draw & Guess and Shark Bite.
 
 <p>
-  <img src="./docs/assets/readme/chat-game.png" alt="Playing Shark Bite with a character" width="420">
-  <img src="./docs/assets/readme/chat-game-pictionary.png" alt="Playing Draw & Guess with a character" width="420">
+  <img src="./docs/assets/readme/chat-game.png" alt="Playing Shark Bite with a character" width="48%">
+  <img src="./docs/assets/readme/chat-game-pictionary.png" alt="Playing Draw & Guess with a character" width="48%">
 </p>
 
 Characters can also move into a virtual town with 26 locations, live in their own rooms, and spend time with other characters, extending companionship beyond the chat window.
 
 <p>
-  <img src="./docs/assets/readme/chat-town.png" alt="A character's room in the virtual town" width="420">
-  <img src="./docs/assets/readme/chat-town-map.png" alt="Map of the virtual town" width="420">
+  <img src="./docs/assets/readme/chat-town.png" alt="A character's room in the virtual town" width="48%">
+  <img src="./docs/assets/readme/chat-town-map.png" alt="Map of the virtual town" width="48%">
 </p>
 
 ## <img src="./docs/assets/readme/icon/graduation-cap.svg" width="20" height="20" alt=""> Learn Mode
@@ -91,8 +93,8 @@ Start your own company, assign positions to your characters, and have your AI em
 Your company also has a 3D office where employees work at their desks and hold discussions in meeting rooms. Group chat conversations are connected to these virtual spaces.
 
 <p>
-  <img src="./docs/assets/readme/team-badge.png" alt="Interactive character employee badge" width="420">
-  <img src="./docs/assets/readme/team-office.png" alt="Team group chat and 3D office" width="420">
+  <img src="./docs/assets/readme/team-badge.png" alt="Interactive character employee badge" width="48%">
+  <img src="./docs/assets/readme/team-office.png" alt="Team group chat and 3D office" width="48%">
 </p>
 
 ## <img src="./docs/assets/readme/icon/newspaper.svg" width="20" height="20" alt=""> Moments

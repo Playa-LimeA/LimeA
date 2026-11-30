@@ -11,6 +11,8 @@
   </p>
 </div>
 
+---
+
 > [!TIP]
 > 你是否想过，让喜欢的角色们住进你的电脑陪你工作，陪你学习、整理笔记，陪你聊天，也能一起玩游戏？
 >
@@ -53,15 +55,15 @@ pnpm dev
 Chat 模式是日常陪伴的主入口：和角色闲聊、吐槽，分享图片和文件，挑一个声音让回复被念出来，也可以一起玩你画我猜、鲨鱼牙这样的互动小游戏。
 
 <p>
-  <img src="./docs/assets/readme/chat-game.png" alt="和角色玩鲨鱼牙" width="420">
-  <img src="./docs/assets/readme/chat-game-pictionary.png" alt="和角色玩你画我猜" width="420">
+  <img src="./docs/assets/readme/chat-game.png" alt="和角色玩鲨鱼牙" width="48%">
+  <img src="./docs/assets/readme/chat-game-pictionary.png" alt="和角色玩你画我猜" width="48%">
 </p>
 
 角色还能入驻一座拥有 26 个场景的生活化小镇，在自己的房间里生活、和其他角色来往，让陪伴延伸到对话框之外。
 
 <p>
-  <img src="./docs/assets/readme/chat-town.png" alt="角色在生活小镇的房间" width="420">
-  <img src="./docs/assets/readme/chat-town-map.png" alt="生活小镇的场景地图" width="420">
+  <img src="./docs/assets/readme/chat-town.png" alt="角色在生活小镇的房间" width="48%">
+  <img src="./docs/assets/readme/chat-town-map.png" alt="生活小镇的场景地图" width="48%">
 </p>
 
 ## <img src="./docs/assets/readme/icon/graduation-cap.svg" width="20" height="20" alt=""> Learn 模式
@@ -91,8 +93,8 @@ Team 模式参考 Grok Bot 的 Personal Agent 设计：角色不只是对话对�
 公司还有一间 3D 写字楼：员工在工位上办公、在会议室讨论，群聊里的对话也会和这些场景连在一起。
 
 <p>
-  <img src="./docs/assets/readme/team-badge.png" alt="可交互的角色工牌" width="420">
-  <img src="./docs/assets/readme/team-office.png" alt="团队群聊与 3D 写字楼" width="420">
+  <img src="./docs/assets/readme/team-badge.png" alt="可交互的角色工牌" width="48%">
+  <img src="./docs/assets/readme/team-office.png" alt="团队群聊与 3D 写字楼" width="48%">
 </p>
 
 ## <img src="./docs/assets/readme/icon/newspaper.svg" width="20" height="20" alt=""> 朋友圈
