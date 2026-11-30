@@ -20,7 +20,11 @@ function bounded(value: string, bytes: number): string {
   return normalized.slice(0, length);
 }
 
-export function createModelFailureCapture(secrets: readonly string[]) {
+export function createModelFailureCapture(
+  secrets: readonly string[],
+  detail: 'full' | 'metadata-only' = 'full',
+) {
+  const metadataOnly = detail === 'metadata-only';
   const redact = (text: string): string => {
     let result = redactImageData(text);
     for (const secret of secrets)
@@ -51,19 +55,16 @@ export function createModelFailureCapture(secrets: readonly string[]) {
             : after
               ? Date.parse(after) - Date.now()
               : NaN;
+      const requestId = response.headers.get('x-request-id') ?? response.headers.get('request-id');
       this.response = {
         ...this.response,
         method: bounded(method, 16),
         url: bounded(redact(parsed.origin + parsed.pathname), 4096),
         statusCode: response.status,
-        requestId:
-          bounded(
-            redact(
-              response.headers.get('x-request-id') ?? response.headers.get('request-id') ?? '',
-            ),
-            256,
-          ) || null,
-        contentType: bounded(redact(response.headers.get('content-type') ?? ''), 256) || null,
+        requestId: metadataOnly ? null : bounded(redact(requestId ?? ''), 256) || null,
+        contentType: metadataOnly
+          ? null
+          : bounded(redact(response.headers.get('content-type') ?? ''), 256) || null,
         retryAfterMs: Number.isFinite(milliseconds) && milliseconds >= 0 ? milliseconds : null,
         respondedAt: Date.now(),
       };
@@ -107,7 +108,9 @@ export function createModelFailureCapture(secrets: readonly string[]) {
       const rawProviderCode = String(data['code'] ?? data['type'] ?? '');
       const providerCode = rawProviderCode.toLowerCase();
       const message =
-        typeof data['message'] === 'string' ? bounded(redact(data['message']), 2048) : null;
+        !metadataOnly && typeof data['message'] === 'string'
+          ? bounded(redact(data['message']), 2048)
+          : null;
       const code = String(
         records.map((value) => value['code']).find((value) => typeof value === 'string') ??
           records
@@ -219,18 +222,22 @@ export function createModelFailureCapture(secrets: readonly string[]) {
                   : 'stream',
         category,
         retryable,
-        providerCode: rawProviderCode ? bounded(redact(rawProviderCode), 256) : null,
+        providerCode:
+          !metadataOnly && rawProviderCode ? bounded(redact(rawProviderCode), 256) : null,
         message,
-        causeType: (() => {
-          const cause = records.findLast((value) => typeof value['name'] === 'string');
-          return cause ? bounded(redact(String(cause['name'])), 128) : null;
-        })(),
-        causeCode: code ? bounded(redact(code), 256) : null,
       };
+      this.response.bodySource = body === null ? 'client' : 'provider';
+      if (metadataOnly) {
+        // 错误正文可能只回显提示中的一段，不能通过字符串脱敏完整移除。
+        this.response.bodyOmitted = true;
+        return this.failure;
+      }
+      const cause = records.findLast((value) => typeof value['name'] === 'string');
+      this.failure.causeType = cause ? bounded(redact(String(cause['name'])), 128) : null;
+      this.failure.causeCode = code ? bounded(redact(code), 256) : null;
       const raw =
         body ??
         (message ? JSON.stringify({ error: { code: this.failure.providerCode, message } }) : null);
-      this.response.bodySource = body === null ? 'client' : 'provider';
       if (raw && raw.length <= 65536) {
         const safe = redact(
           parsed

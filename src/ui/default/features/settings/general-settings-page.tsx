@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Download, RefreshCw, SquareTerminal } from 'lucide-react';
 import type { DesktopApi } from '../../../../shared/contracts/app';
 import type { CommandSettings } from '../../../../shared/contracts/commands';
+import type { ModelServiceVendor, ModelSettingsView } from '../../../../shared/contracts/chat';
 import {
   characterMarketSourceSchema,
   DEFAULT_CHARACTER_MARKET_PREFERENCES,
@@ -12,9 +13,15 @@ import { permissionModeSchema, type PermissionMode } from '../../../../shared/co
 import { shellLabel, shellPriority } from '../../../../shared/commands/shell-choice';
 import { Button } from '../../components/ui/button';
 import { Select } from '../../components/ui/select';
+import { ModelAssistanceSettingsSection } from './model-assistance-settings-section';
 
 export function GeneralSettingsPage({
   services,
+  active,
+  modelSettings,
+  modelServices,
+  loadingModels,
+  onOpenModelSettings,
   onDefaultPermissionChange,
 }: {
   services: Pick<
@@ -24,7 +31,14 @@ export function GeneralSettingsPage({
     | 'saveDefaultPermission'
     | 'getCharacterMarketPreferences'
     | 'saveCharacterMarketPreferences'
+    | 'getModelAssistanceSettings'
+    | 'saveModelAssistanceSettings'
   >;
+  active: boolean;
+  modelSettings: ModelSettingsView;
+  modelServices: ModelServiceVendor[];
+  loadingModels: boolean;
+  onOpenModelSettings: () => void;
   onDefaultPermissionChange?: (mode: PermissionMode) => void;
 }) {
   const { t } = useTranslation('shell');
@@ -213,6 +227,15 @@ export function GeneralSettingsPage({
         )}
         {settings?.refreshFailed && (
           <p className="command-setting-note">{t('command.settings.refreshFailed')}</p>
+        )}
+        {active && (
+          <ModelAssistanceSettingsSection
+            services={services}
+            profiles={modelSettings.profiles}
+            vendors={modelServices}
+            loadingModels={loadingModels}
+            onOpenModelSettings={onOpenModelSettings}
+          />
         )}
         <h2 className="settings-preference-heading">
           <Download aria-hidden="true" />

@@ -109,6 +109,7 @@ export interface PluginView {
   };
   connectionAccess?: { installationId: string; digest: string; permissionLabel: string };
   permissions?: string[];
+  supportsTownEvents?: boolean;
 }
 
 export const pluginStateSchema = z
@@ -138,4 +139,8 @@ export interface PluginManagementApi {
   setPluginViewMode(input: { viewMode: PluginViewMode }): Promise<PluginSettingsView>;
   removePlugin(pluginId: string): Promise<PluginSettingsView>;
   pluginCommand(input: PluginCommandInput): Promise<{ result: JsonValue }>;
+  getTownEventSettings(): Promise<import('./town-events.ts').TownEventSettingsState>;
+  updateTownEventSettings(
+    input: import('./town-events.ts').UpdateTownEventSettingsInput,
+  ): Promise<import('./town-events.ts').TownEventSettingsState>;
 }

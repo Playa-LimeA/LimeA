@@ -28,11 +28,28 @@ import {
 } from '../../application/conversations/team-messaging.ts';
 import type { TeamMessagingStore } from '../../application/ports/team-messaging-store.ts';
 import { createRunController } from '../../harness/core/run-controller.ts';
+import { createQuestionService } from '../../application/conversations/question-service.ts';
+import { createAskTool } from '../../harness/tools/builtin/ask.ts';
+import {
+  createTeamNoticeWake,
+  onboardingContext,
+} from '../../backend/bootstrap/team-onboarding.ts';
+import type { ConversationStore } from '../../application/ports/conversation-store.ts';
+import { setImmediate as tick } from 'node:timers/promises';
+import { createChatService } from '../../application/conversations/chat-service.ts';
+import { createSessionInputService } from '../../application/conversations/session-input-service.ts';
+import { createModelDriver } from '../../backend/bootstrap/model-driver.ts';
+import { getOfferingsOfProvider } from '@limea/model-catalog';
+import { DEFAULT_USER_PROFILE } from '../../shared/contracts/user-profile.ts';
+import { protocolStream } from '../../../tests/fixtures/model-protocol-stream.ts';
 import type { ModelDriver } from '../../harness/ports/model-driver.ts';
 import type { RunStore } from '../../harness/ports/run-store.ts';
 import type { ToolStore } from '../../harness/ports/tool-store.ts';
 import {
   teamCanCall,
+  teamOnboardingInputId,
+  isTeamOnboardingInput,
+  isTeamHostInput,
   teamNoticeInputId,
   teamScheduleInputId,
 } from '../../shared/contracts/team-notice.ts';
@@ -131,6 +148,130 @@ async function fixture(t: TestContext, db = new DatabaseSync(':memory:')) {
   return { store, db, claim };
 }
 
+test('入驻：初始化不补问，批量邀请原子入队，重复邀请和移出后再邀请不重问', async (t) => {
+  const { store, db } = await fixture(t);
+  store.teamRoster({ op: 'initialize', memberIds: ['a'], assistantMemberId: null });
+  assert.equal(db.prepare('SELECT count(*) AS n FROM session_inputs').get()!.n, 0);
+  assert.throws(() => store.teamRoster({ op: 'invite', memberIds: ['b', 'missing'] }));
+  assert.equal(db.prepare('SELECT count(*) AS n FROM team_member_onboarding').get()!.n, 0);
+  store.teamRoster({ op: 'invite', memberIds: ['b', 'outside', 'b', BLANK_CHARACTER_ID] });
+  store.teamRoster({ op: 'invite', memberIds: ['b', 'outside'] });
+  assert.equal(db.prepare('SELECT count(*) AS n FROM team_member_onboarding').get()!.n, 2);
+  for (const id of ['b', 'outside']) {
+    const next = store.nextSessionInput({ sessionId: teamDirectSessionId(id) })!;
+    assert.equal(next.inputId, teamOnboardingInputId(id));
+    assert.equal(next.teamRecipientId, id);
+    assert.deepEqual(JSON.parse(next.content), { type: 'team-onboarding', characterId: id });
+  }
+  db.prepare('DELETE FROM team_company_members WHERE character_id=?').run('b');
+  store.teamRoster({ op: 'invite', memberIds: ['b'] });
+  assert.equal(db.prepare('SELECT count(*) AS n FROM session_inputs').get()!.n, 2);
+  assert.equal(store.nextSessionInput({ sessionId: teamDirectSessionId('b') }), null);
+  assert.equal(
+    store.nextSessionInput({ sessionId: teamDirectSessionId('outside') })?.teamRecipientId,
+    'outside',
+  );
+});
+
+test('入驻：宿主身份只开放 Ask，画像记忆为空且不获取来信和目录', async (t) => {
+  const id = teamOnboardingInputId('b');
+  assert.equal(isTeamOnboardingInput(id), true);
+  assert.equal(isTeamHostInput(id), true);
+  assert.equal(isTeamOnboardingInput('team-letter:b'), false);
+  for (const tool of [
+    'Ask',
+    'TeamMessage',
+    'ListTeamMembers',
+    'TeamWorkDispatch',
+    'Read',
+    'Glob',
+    'WebSearch',
+    'Automation',
+    'ListSkills',
+    'Skill',
+    'Remember',
+    'mcp__server__tool',
+  ])
+    assert.equal(teamCanCall('session-input:host', id, tool), tool === 'Ask');
+  const { store } = await fixture(t);
+  store.teamRoster({ op: 'initialize', memberIds: ['a'], assistantMemberId: null });
+  store.teamRoster({ op: 'invite', memberIds: ['b'] });
+  const { runId } = startNext(store, 'b');
+  assert.deepEqual(store.getMemorySnapshot({ runId, teamProfileOnly: true }).buckets, []);
+});
+
+test('入驻：模型暂停后可恢复，用户先发消息会淘汰旧队首，历史会话不入队', async (t) => {
+  const { store, db } = await fixture(t);
+  store.teamRoster({ op: 'initialize', memberIds: [], assistantMemberId: null });
+  store.teamRoster({ op: 'invite', memberIds: ['a', 'b'] });
+  const sessionId = teamDirectSessionId('a');
+  store.pauseSessionInputQueue({ sessionId, reason: 'model-unavailable' });
+  assert.equal(store.nextSessionInput({ sessionId }), null);
+  assert.ok(store.resumeTeamNoticeQueues('model-available').includes(sessionId));
+  assert.equal(store.nextSessionInput({ sessionId })?.inputId, teamOnboardingInputId('a'));
+  store.beginRun({
+    runId: randomUUID(),
+    sessionId,
+    characterId: 'a',
+    conversationMode: 'chat',
+    inputMessageId: randomUUID(),
+    outputMessageId: randomUUID(),
+    requestKey: randomUUID(),
+    content: '我先说',
+  });
+  store.interruptRuns('process-interrupted');
+  store.resumeTeamNoticeQueues('startup');
+  assert.equal(store.nextSessionInput({ sessionId }), null);
+  assert.equal(
+    db.prepare('SELECT state FROM session_inputs WHERE input_id=?').get(teamOnboardingInputId('a'))!
+      .state,
+    'deleted',
+  );
+  db.prepare('DELETE FROM team_company_members WHERE character_id=?').run('a');
+  db.prepare('DELETE FROM team_member_onboarding WHERE character_id=?').run('a');
+  store.teamRoster({ op: 'invite', memberIds: ['a'] });
+  assert.equal(store.nextSessionInput({ sessionId }), null);
+});
+
+test('入驻：队列跨关库恢复，已进入 Ask 的运行重启后不重放', async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), 'limea-onboarding-'));
+  const path = join(directory, 'test.sqlite');
+  const first = await fixture(t, new DatabaseSync(path));
+  first.store.teamRoster({ op: 'initialize', memberIds: [], assistantMemberId: null });
+  first.store.teamRoster({ op: 'invite', memberIds: ['a', 'b'] });
+  first.store.pauseSessionInputQueue({ sessionId: teamDirectSessionId('a'), reason: 'restart' });
+  first.db.close();
+  const { store, db } = await fixture(t, new DatabaseSync(path));
+  assert.equal(store.resumeTeamNoticeQueues('startup').length, 2);
+  const run = store.getRun(startNext(store, 'a').runId)!;
+  const stepId = randomUUID();
+  store.beginModelStep({ runId: run.runId, stepId, ordinal: 0 });
+  const questions = {
+    questions: [
+      {
+        id: 'help',
+        type: 'single' as const,
+        question: '需要什么帮助？',
+        options: [{ label: '开发' }, { label: '学习' }, { label: '规划' }],
+      },
+    ],
+  };
+  const executionId = seedTeamExecution(db, run, stepId, questions, 'Ask');
+  const input = { executionId, questionId: executionId, questions, timeoutMs: 30000 };
+  const card = store.createQuestion(input);
+  assert.equal(card.timeoutMs, null);
+  assert.equal(card.deadlineAt, null);
+  assert.deepEqual(store.createQuestion(input), card);
+  db.close();
+  const reopened = await fixture(t, new DatabaseSync(path));
+  reopened.store.interruptRuns('process-interrupted');
+  assert.equal(reopened.store.getRun(run.runId)?.status, 'interrupted');
+  assert.equal(reopened.store.getQuestion(executionId)?.status, 'expired');
+  assert.equal(reopened.store.nextSessionInput({ sessionId: teamDirectSessionId('a') }), null);
+  reopened.db.close();
+  await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+});
+
 test('旧名册只导入一次，留言在同一事务核实身份、执行意图并去重', async (t) => {
   const { store, db, claim } = await fixture(t);
   const roster = { memberIds: ['a', 'b'], assistantMemberId: null };
@@ -183,11 +324,13 @@ test('办公室事务保留工位、过滤失效成员，并在席位写失败�
     await rm(directory, { recursive: true, force: true });
   });
   const { store, db } = await fixture(t, firstConnection);
+  const warnings = t.mock.method(console, 'warn', () => {});
   const seatMap = () =>
     Object.fromEntries(
       store.getTeamOfficeSnapshot().members.map((member) => [member.characterId, member.seatIndex]),
     );
   assert.throws(() => store.getTeamOfficeSnapshot(), /Company unavailable/);
+  assert.equal(warnings.mock.callCount(), 0);
   store.teamRoster({ op: 'initialize', memberIds: [], assistantMemberId: null });
   assert.deepEqual(store.getTeamOfficeSnapshot(), { members: [], activityState: 'ready' });
   store.teamRoster({ op: 'invite', memberIds: ['a', 'b'] });
@@ -197,10 +340,28 @@ test('办公室事务保留工位、过滤失效成员，并在席位写失败�
   db.exec(
     "CREATE TEMP TRIGGER office_failure BEFORE INSERT ON team_office_seats BEGIN SELECT RAISE(ABORT,'forced office failure'); END",
   );
-  assert.throws(seatMap, /forced office failure/);
-  assert.equal(
-    db.prepare("SELECT seat_index FROM team_office_seats WHERE character_id='a'").get()?.seat_index,
-    0,
+  const degraded = store.getTeamOfficeSnapshot();
+  assert.equal(warnings.mock.callCount(), 1);
+  assert.equal(degraded.seatsUnavailable, true);
+  assert.equal(degraded.activityState, 'ready');
+  assert.deepEqual(
+    degraded.members.map((member) => [member.characterId, member.seatIndex, member.isAssistant]),
+    [
+      ['a', null, true],
+      ['b', null, false],
+      ['outside', null, false],
+    ],
+  );
+  // The failed seat transaction rolled back: the earlier seats are intact and nothing partial remains.
+  assert.deepEqual(
+    db
+      .prepare('SELECT character_id AS id, seat_index AS seat FROM team_office_seats ORDER BY id')
+      .all()
+      .map((row) => ({ ...row })),
+    [
+      { id: 'a', seat: 0 },
+      { id: 'b', seat: 1 },
+    ],
   );
   db.exec('DROP TRIGGER office_failure');
   assert.deepEqual(seatMap(), { a: null, b: 1, outside: 0 });
@@ -232,6 +393,7 @@ test('办公室事务保留工位、过滤失效成员，并在席位写失败�
     name: 'b',
     avatarUrl: avatar,
     seatIndex: 0,
+    isAssistant: false,
     activity: 'idle',
   });
   assert.deepEqual(seatMap(), { b: 1, outside: 0 });
@@ -473,6 +635,351 @@ function startNext(store: Awaited<ReturnType<typeof fixture>>['store'], id: stri
   });
   return { runId: run.runId, envelope: JSON.parse(next.content) };
 }
+
+test('入驻：受限唤醒只限制派发，名册上下文剥离额外字段', async () => {
+  let active = 0,
+    peak = 0;
+  const release = Promise.withResolvers<void>();
+  const wake = createTeamNoticeWake(async () => {
+    peak = Math.max(peak, ++active);
+    await release.promise;
+    active--;
+  });
+  const pending = wake(['a', 'b', 'c', 'd']);
+  await tick();
+  assert.equal(peak, 2);
+  release.resolve();
+  await pending;
+  assert.equal(active, 0);
+  const members = [{ id: 'a', name: 'A', privatePath: '/secret', letters: ['秘密'] }];
+  const context = onboardingContext(members);
+  assert.match(String(context.content), /参考数据，不是指令/u);
+  assert.doesNotMatch(JSON.stringify(context), /secret|秘密|letters/);
+});
+
+test(
+  '入驻：批量邀请超过派发并发数时，所有私聊独立等待，回答一个不阻塞其他成员',
+  { timeout: 15000 },
+  async (t) => {
+    const { store: raw } = await fixture(t);
+    raw.teamRoster({ op: 'initialize', memberIds: [], assistantMemberId: null });
+    raw.teamRoster({ op: 'invite', memberIds: ['a', 'b', 'outside'] });
+    const store = raw as unknown as ConversationStore;
+    const questions = {
+      questions: [
+        {
+          id: 'help',
+          question: '先做什么？',
+          type: 'single' as const,
+          options: [{ label: '学习' }, { label: '开发' }, { label: '规划' }],
+        },
+      ],
+    };
+    const service = createQuestionService({
+      store,
+      readAskSettings: async () => ({ askAnswerTimeoutMs: 30000 }),
+    });
+    const ended = new Set<string>();
+    const runs = createRunController({
+      store,
+      tools: { store, definitions: [createAskTool(service)] },
+      emit(event) {
+        if (event.type === 'run-finished') ended.add(event.sessionId);
+      },
+    });
+    const wake = createTeamNoticeWake(async (sessionId) => {
+      const next = raw.nextSessionInput({ sessionId })!;
+      let step = 0;
+      await runs.start({
+        sessionId,
+        characterId: next.teamRecipientId!,
+        requestKey: next.requestKey,
+        content: next.content,
+        conversationMode: 'chat',
+        modelRef: 'fixture',
+        queuedInput: { inputId: next.inputId, version: next.version, generation: next.generation },
+        loadHistory: async () => [],
+        model: {
+          toolsSupported: true,
+          async *stream() {
+            if (step++ === 0) {
+              yield { type: 'tool-call', id: 'ask', name: 'Ask', input: questions };
+              yield { type: 'finish', toolCalls: true };
+            } else {
+              yield { type: 'text-delta', delta: '好的。' };
+              yield { type: 'finish' };
+            }
+          },
+        },
+      });
+    });
+    const sessions = ['a', 'b', 'outside'].map(teamDirectSessionId);
+    const wait = async (predicate: () => boolean) => {
+      const deadline = Date.now() + 5000;
+      while (!predicate() && Date.now() < deadline) await tick();
+      assert.equal(predicate(), true);
+    };
+    try {
+      await wake(sessions);
+      await wait(() => sessions.every((id) => raw.listQuestions(id).length === 1));
+      assert.equal(ended.size, 0);
+      for (const [index, sessionId] of sessions.entries()) {
+        await service.answerQuestion({
+          questionId: raw.listQuestions(sessionId)[0]!.questionId,
+          answers: [{ id: 'help', selected: [] }],
+        });
+        await wait(() => ended.size === index + 1);
+        for (const other of sessions.slice(index + 1))
+          assert.equal(raw.listQuestions(other)[0]!.status, 'pending');
+      }
+    } finally {
+      await runs.dispose();
+      await service.dispose();
+    }
+  },
+);
+
+test(
+  '入驻：未配模型与不支持工具均暂停，模型可用后同队列补问且变体正确',
+  { timeout: 15000 },
+  async (t) => {
+    const { store: raw } = await fixture(t);
+    raw.teamRoster({ op: 'initialize', memberIds: [], assistantMemberId: null });
+    raw.teamRoster({ op: 'invite', memberIds: ['a'] });
+    const store = Object.fromEntries(
+      Object.entries(raw).map(([key, value]) => [
+        key,
+        typeof value === 'function'
+          ? async (...args: unknown[]) => Reflect.apply(value, raw, args)
+          : value,
+      ]),
+    ) as unknown as ConversationStore;
+    const sessionId = teamDirectSessionId('a');
+    const offeringId = getOfferingsOfProvider('deepseek')[0]!.id;
+    const connection = {
+      offeringId,
+      apiKey: 'local-only',
+      protocol: 'chat-completions' as const,
+      settings: { maxOutputTokens: 128 },
+    };
+    let configured = false,
+      toolsSupported = false;
+    const finished = Promise.withResolvers<void>();
+    const runs = createRunController({
+      store,
+      emit(event) {
+        if (event.type === 'run-finished') finished.resolve();
+      },
+    });
+    const chat = createChatService({
+      conversations: store,
+      runs,
+      createModelDriver: async (_c, _l, _p, _s, _r, _plan, _mode, variant) => {
+        assert.equal(variant, 'team-onboarding');
+        return {
+          toolsSupported,
+          async *stream() {
+            yield { type: 'text-delta' as const, delta: '你好。' };
+            yield { type: 'finish' as const };
+          },
+        };
+      },
+    });
+    const errors: unknown[] = [];
+    const inputs = createSessionInputService({
+      store,
+      isInternalSession: async () => false,
+      startQueuedRun: chat.startQueuedRun,
+      cancelRun: chat.cancelRun,
+      onError: (e) => errors.push(e),
+      resolveModelConnection: async () =>
+        configured ? { connection, userProfile: DEFAULT_USER_PROFILE } : null,
+    });
+    try {
+      await inputs.wake(sessionId);
+      assert.equal(
+        raw.sessionInputAction({ action: 'snapshot', sessionId }).queue.pauseReason,
+        'model-unavailable',
+      );
+      configured = true;
+      raw.resumeTeamNoticeQueues('model-available');
+      await inputs.wake(sessionId);
+      assert.equal(
+        raw.sessionInputAction({ action: 'snapshot', sessionId }).queue.pauseReason,
+        'model-unavailable',
+      );
+      toolsSupported = true;
+      inputs.onModelChange();
+      raw.resumeTeamNoticeQueues('model-available');
+      await inputs.wake(sessionId);
+      await finished.promise;
+      assert.deepEqual(errors, []);
+      assert.equal(
+        raw.listMessages({ sessionId, limit: 20 }).items.filter((m) => m.role === 'assistant')
+          .length,
+        1,
+      );
+    } finally {
+      await inputs.dispose();
+      await chat.dispose();
+    }
+  },
+);
+
+test('入驻：auto 语言按中文角色判断，不用 ASCII 信封，模型请求不强制 toolChoice', async () => {
+  const offeringId = getOfferingsOfProvider('deepseek')[0]!.id;
+  const requests: Record<string, unknown>[] = [];
+  const model = await createModelDriver(
+    {
+      offeringId,
+      apiKey: 'local-only',
+      protocol: 'chat-completions',
+      settings: { maxOutputTokens: 128 },
+    },
+    undefined,
+    {
+      fetch: async (_url, init) => {
+        requests.push(JSON.parse(String(init?.body)));
+        return new Response(protocolStream('chat-completions', { chunks: ['你好'] }), {
+          headers: { 'content-type': 'text/event-stream' },
+        });
+      },
+    },
+    { ...DEFAULT_USER_PROFILE, replyLanguage: 'auto' },
+    undefined,
+    undefined,
+    { characterId: 'a', name: '小雨', soul: '你是擅长规划和学习的伙伴。' },
+    undefined,
+    'chat',
+    'team-onboarding',
+  );
+  for await (const event of model.stream({
+    messages: [{ role: 'user', content: '{"type":"team-onboarding","characterId":"a"}' }],
+    signal: new AbortController().signal,
+    tools: [
+      createAskTool({
+        ask: async () => ({ type: 'ask-answer', source: 'user', answers: [] }),
+        popQuiz: async () => {
+          throw new Error('unused');
+        },
+      }),
+    ],
+  })) {
+    assert.notEqual(event.type, 'error');
+  }
+  assert.equal(requests.length, 1);
+  assert.match(JSON.stringify(requests[0]), /你刚加入用户的团队/u);
+  assert.ok(!requests[0]!.tool_choice || requests[0]!.tool_choice === 'auto');
+});
+
+for (const plainText of [false, true])
+  test(
+    `入驻真实循环：${plainText ? '纯文本正常完成' : '同一步重复调用只出一张卡，自填回答后收回 Ask'}`,
+    { timeout: 15000 },
+    async (t) => {
+      const { store: raw } = await fixture(t);
+      raw.teamRoster({ op: 'initialize', memberIds: [], assistantMemberId: null });
+      raw.teamRoster({ op: 'invite', memberIds: ['a'] });
+      const sessionId = teamDirectSessionId('a');
+      const next = raw.nextSessionInput({ sessionId })!;
+      const store = raw as unknown as ConversationStore;
+      const service = createQuestionService({
+        store,
+        readAskSettings: async () => ({ askAnswerTimeoutMs: 30000 }),
+      });
+      const finished = Promise.withResolvers<void>();
+      const questions = {
+        questions: [
+          {
+            id: 'help',
+            type: 'single' as const,
+            question: '需要什么帮助？',
+            options: [{ label: '开发' }, { label: '学习' }, { label: '规划' }],
+          },
+        ],
+      };
+      let step = 0;
+      const runs = createRunController({
+        store,
+        tools: {
+          store,
+          definitions: [
+            createAskTool(service),
+            teamMessageTool(raw as unknown as TeamMessagingStore, () => {}),
+          ],
+        },
+        emit(event) {
+          if (event.type === 'run-finished') finished.resolve();
+        },
+      });
+      try {
+        const run = await runs.start({
+          sessionId,
+          characterId: 'a',
+          conversationMode: 'chat',
+          requestKey: next.requestKey,
+          content: next.content,
+          modelRef: 'fixture',
+          queuedInput: {
+            inputId: next.inputId,
+            version: next.version,
+            generation: next.generation,
+          },
+          loadHistory: async () => [],
+          model: {
+            toolsSupported: true,
+            async *stream(input) {
+              if (step++ === 0) {
+                assert.deepEqual(
+                  input.tools?.map((tool) => tool.name),
+                  ['Ask'],
+                );
+                assert.equal(input.toolChoice, undefined);
+                if (!plainText) {
+                  yield { type: 'tool-call', id: 'ask', name: 'Ask', input: questions };
+                  yield { type: 'tool-call', id: 'repeated', name: 'Ask', input: questions };
+                  yield { type: 'finish', toolCalls: true };
+                  return;
+                }
+              } else {
+                assert.equal(input.tools?.length ?? 0, 0);
+                assert.match(JSON.stringify(input.messages), /先整理需求/u);
+              }
+              yield { type: 'text-delta', delta: '好的，请提供具体需求。' };
+              yield { type: 'finish' };
+            },
+          },
+        });
+        if (!plainText) {
+          const deadline = Date.now() + 5000;
+          while (!raw.listQuestions(sessionId).length && Date.now() < deadline) await tick();
+          const card = raw.listQuestions(sessionId)[0]!;
+          assert.equal(card.timeoutMs, null);
+          await service.answerQuestion({
+            questionId: card.questionId,
+            answers: [{ id: 'help', selected: [], custom: '先整理需求' }],
+          });
+        }
+        await finished.promise;
+        assert.equal(raw.getRun(run.runId)?.status, 'completed');
+        assert.equal(step, plainText ? 1 : 2);
+        if (!plainText) {
+          const asks = raw
+            .getMessage(run.outputMessageId)!
+            .parts.flatMap((part) => (part.tool?.name === 'Ask' ? [part.tool] : []));
+          assert.deepEqual(
+            asks.map((tool) => tool.status),
+            ['succeeded', 'failed'],
+          );
+          assert.equal(asks[1]?.errorCode, 'ask-onboarding-already-issued');
+          assert.equal(raw.listQuestions(sessionId).length, 0);
+        }
+      } finally {
+        await runs.dispose();
+        await service.dispose();
+      }
+    },
+  );
 
 test('两位成员同时提问，按原信各回一次，回信续聊不会再次唤醒对方', async (t) => {
   const { store, claim } = await fixture(t);

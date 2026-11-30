@@ -6,6 +6,7 @@ import {
   useContext,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from 'react';
@@ -25,7 +26,12 @@ import { ReasoningPart } from './reasoning-part';
 import { ToolPart } from './tool-part';
 import { findFinalAnswerIndex } from './message-events';
 import { AssistantMarkdown } from './assistant-markdown';
-import { LocalImageMessageContext } from '../../components/ai-elements/local-image';
+import {
+  LocalImageHostContext,
+  LocalImageMessageContext,
+} from '../../components/ai-elements/local-image';
+import { createGeneratedImagePreviewLoader } from '../../components/ai-elements/generated-image-preview-loader';
+import { imagePreviewUrl } from '../../components/image-preview-url';
 import { CommandNavigationContext } from './tools/command-view-context';
 import type { DeliveredSteer } from '../../../../shared/contracts/session-inputs';
 import { useProcessDensity } from '../../theme/appearance-settings-context';
@@ -86,6 +92,24 @@ export const AssistantMessage = memo(function AssistantMessage({
   const { t } = useTranslation('shell');
   const density = useProcessDensity();
   const navigation = useContext(CommandNavigationContext);
+  const imageHost = useContext(LocalImageHostContext);
+  const generatedReferences = Boolean(imageHost?.generatedMessageReferences);
+  const readGeneratedImage = imageHost?.generated;
+  const { sessionId, messageId } = message;
+  const loadGeneratedImage = useMemo(() => {
+    if (!generatedReferences || !readGeneratedImage) return undefined;
+    return createGeneratedImagePreviewLoader(async (executionId) => {
+      const { data, mediaType } = await readGeneratedImage({
+        sessionId,
+        messageId,
+        executionId,
+        reference: 'message',
+      });
+      return imagePreviewUrl(data, mediaType);
+    });
+  }, [generatedReferences, readGeneratedImage, sessionId, messageId]);
+  const [gallerySelection, setGallerySelection] = useState<{ id: string }>();
+  const locateGeneratedImage = useCallback((id: string) => setGallerySelection({ id }), []);
   const openReference = useCallback(
     (reference: FileReference) => onOpenFileReference?.(reference, message.sessionId),
     [onOpenFileReference, message.sessionId],
@@ -236,6 +260,8 @@ export const AssistantMessage = memo(function AssistantMessage({
                 sessionId: message.sessionId,
                 messageId: message.messageId,
                 streaming: isStreaming,
+                ...(generatedReferences ? { locateGeneratedImage } : {}),
+                ...(loadGeneratedImage ? { loadGeneratedImage } : {}),
               }}
             >
               <AssistantMarkdown
@@ -434,6 +460,7 @@ export const AssistantMessage = memo(function AssistantMessage({
             views={generated}
             sessionId={message.sessionId}
             messageId={message.messageId}
+            selection={gallerySelection}
           />
         </Suspense>
       )}

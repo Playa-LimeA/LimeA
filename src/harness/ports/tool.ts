@@ -13,6 +13,7 @@ export interface ToolScope
   searchLanguage?: string;
   latestReadSnapshot?: ReadResult | null;
   approvedWebOrigin?: string;
+  imageOutputTarget?: import('../../shared/contracts/image-generation.ts').ImageOutputTarget;
   browserOrigins?: string[];
   browserInteractive?: boolean;
   /** Canonical source path admitted for this knowledge import operation. */

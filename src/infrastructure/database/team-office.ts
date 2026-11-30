@@ -11,7 +11,7 @@ import { pendingRunApprovalSql, teamWorkStatusSql } from './team-work.ts';
 type Card = Pick<TeamOfficeMember, 'characterId' | 'name' | 'avatarUrl'>;
 type SeatedMember = Omit<TeamOfficeMember, 'activity'>;
 
-function reconcileSeats(db: DatabaseSync): SeatedMember[] {
+function loadRoster(db: DatabaseSync) {
   const company = db
     .prepare('SELECT assistant_id FROM team_company_roster WHERE singleton=1')
     .get();
@@ -25,10 +25,13 @@ function reconcileSeats(db: DatabaseSync): SeatedMember[] {
     WHERE m.character_id<>? ORDER BY m.rowid`,
     )
     .all(BLANK_CHARACTER_ID) as Card[];
+  return { cards, assistantId: company.assistant_id as string | null };
+}
+
+function reconcileSeats(db: DatabaseSync): SeatedMember[] {
+  const { cards, assistantId } = loadRoster(db);
   const ordinary = new Set(
-    cards
-      .filter((card) => card.characterId !== company.assistant_id)
-      .map((card) => card.characterId),
+    cards.filter((card) => card.characterId !== assistantId).map((card) => card.characterId),
   );
   const saved = db
     .prepare('SELECT character_id AS id,seat_index AS seat FROM team_office_seats')
@@ -52,7 +55,11 @@ function reconcileSeats(db: DatabaseSync): SeatedMember[] {
     assign.run(id, next);
     seats.set(id, next++);
   }
-  return cards.map((card) => ({ ...card, seatIndex: seats.get(card.characterId) ?? null }));
+  return cards.map((card) => ({
+    ...card,
+    seatIndex: seats.get(card.characterId) ?? null,
+    isAssistant: card.characterId === assistantId,
+  }));
 }
 
 const priority = {
@@ -107,7 +114,23 @@ export function getTeamOfficeSnapshot(
   transact: <T>(fn: () => T) => T,
 ): TeamOfficeSnapshot {
   // Run separately from invitations, role changes and the read-only activity query.
-  const members = transact(() => reconcileSeats(db));
+  // Re-reading the roster on failure lets an unavailable company or broken roster
+  // still fail the request without logging a misleading seat-write warning.
+  let members: SeatedMember[];
+  let seatsUnavailable = false;
+  try {
+    members = transact(() => reconcileSeats(db));
+  } catch (error) {
+    const { cards, assistantId } = loadRoster(db);
+    console.warn('团队办公室席位写入失败', error);
+    seatsUnavailable = true;
+    members = cards.map((card) => ({
+      ...card,
+      seatIndex: null,
+      isAssistant: card.characterId === assistantId,
+    }));
+  }
+  const seatFlag = seatsUnavailable ? { seatsUnavailable: true as const } : {};
   let activities: Map<string, TeamOfficeActivity>;
   try {
     activities = memberActivities(db, members);
@@ -116,6 +139,7 @@ export function getTeamOfficeSnapshot(
     return {
       members: members.map((member) => ({ ...member, activity: 'unknown' })),
       activityState: 'failed',
+      ...seatFlag,
     };
   }
   return {
@@ -124,5 +148,6 @@ export function getTeamOfficeSnapshot(
       activity: activities.get(member.characterId) ?? 'idle',
     })),
     activityState: 'ready',
+    ...seatFlag,
   };
 }

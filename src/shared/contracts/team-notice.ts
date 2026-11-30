@@ -14,10 +14,16 @@ export function teamNoticeKind(inputId: string): TeamNoticeKind {
 export const isTeamNoticeInput = (inputId: string) => inputId.startsWith(noticePrefix);
 
 const schedulePrefix = 'team-schedule:';
+const onboardingPrefix = 'team-onboarding:';
+export const teamOnboardingInputId = (characterId: string) => onboardingPrefix + characterId;
+export const isTeamOnboardingInput = (id: string) => id.startsWith(onboardingPrefix);
 export const teamScheduleInputId = (slot: string) => schedulePrefix + slot;
 export const isTeamScheduleInput = (id: string) => id.startsWith(schedulePrefix);
 export const isTeamHostInput = (id: string) =>
-  isTeamScheduleInput(id) || isTeamNoticeInput(id) || isTeamWorkInput(id);
+  isTeamScheduleInput(id) ||
+  isTeamNoticeInput(id) ||
+  isTeamWorkInput(id) ||
+  isTeamOnboardingInput(id);
 // The public direct-chat API admits only UUID request keys. Host wakeups always use a queue key.
 export const isTeamUserRun = (key: string) =>
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(key);
@@ -59,4 +65,5 @@ export const teamCanCall = (key: string, inputId: string, tool: string) =>
       !isTeamHostInput(inputId))) ||
   (!isTeamUserRun(key) &&
     isTeamWorkQuestion(inputId) &&
-    (tool === 'Ask' || tool === 'TeamWorkAnswer'));
+    (tool === 'Ask' || tool === 'TeamWorkAnswer')) ||
+  (!isTeamUserRun(key) && isTeamOnboardingInput(inputId) && tool === 'Ask');

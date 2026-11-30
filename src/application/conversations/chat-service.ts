@@ -1,6 +1,7 @@
 import { pluginPromptDisplayText } from '../../shared/plugin-prompt.ts';
 import {
   isTeamHostInput,
+  isTeamOnboardingInput,
   isTeamScheduleInput,
   teamNoticeKind,
 } from '../../shared/contracts/team-notice.ts';
@@ -160,6 +161,7 @@ export type ModelDriverVariant =
   | 'team-reply'
   | 'team-schedule'
   | 'team-work-question'
+  | 'team-onboarding'
   | 'team-work-result'
   | 'team-dispatched-work';
 const teamNoticeVariants = {
@@ -175,6 +177,14 @@ export function createChatService(
       profile: UserProfile,
       internal?: InternalRunContext,
     ) => Promise<void>;
+    prepareAutoTitle?: (
+      content: string,
+    ) => ((run: import('../../harness/ports/run-store.ts').RunRecord) => void) | undefined;
+    onSuggestionRunAdmitted?: (run: import('../../harness/ports/run-store.ts').RunRecord) => void;
+    loadProjectInstructions?: (
+      workspaceRoot: string,
+      signal: AbortSignal,
+    ) => Promise<string | undefined>;
     isInternalSession?: (sessionId: string) => Promise<boolean>;
     canStartTeamGroupReply?: (reply: TeamGroupRunRef) => Promise<boolean>;
     /** 发送前核对本条消息的附件图片并返回快照摘要；由图片服务实现。 */
@@ -305,6 +315,10 @@ export function createChatService(
       throw new ChatServiceError('invalid-chat-input', '消息不能为空或超过 1 MiB');
     // 宽松空值检查下 zod 推断会把可空输入字段标成可选，断言回契约类型，运行时不变。
     input = parsed.data as StartChatRunInput;
+    const requestAutoTitle =
+      !input.sessionId && !internal && !queuedInput && !notificationExecutions && !input.pluginTool
+        ? options.prepareAutoTitle?.(input.content)
+        : undefined;
     if (input.inputContext) {
       if (internal || notificationExecutions || input.pluginTool)
         throw new ChatServiceError('knowledge-context-unavailable', '此入口不支持知识库任务');
@@ -361,9 +375,11 @@ export function createChatService(
           ? isTeamWorkQuestion(queuedInput.inputId)
             ? 'team-work-question'
             : 'team-work-result'
-          : isTeamScheduleInput(queuedInput.inputId)
-            ? 'team-schedule'
-            : teamNoticeVariants[teamNoticeKind(queuedInput.inputId)]
+          : isTeamOnboardingInput(queuedInput.inputId)
+            ? 'team-onboarding'
+            : isTeamScheduleInput(queuedInput.inputId)
+              ? 'team-schedule'
+              : teamNoticeVariants[teamNoticeKind(queuedInput.inputId)]
         : 'team-direct'
       : internal?.teamWorkTaskId
         ? 'team-dispatched-work'
@@ -384,7 +400,10 @@ export function createChatService(
       conversationMode,
       variant,
     );
-    if (variant === 'team-work-question' && !model.toolsSupported)
+    if (
+      (variant === 'team-work-question' || variant === 'team-onboarding') &&
+      !model.toolsSupported
+    )
       throw new ChatServiceError('team-work-model-unavailable', '当前角色模型不支持回答交办提问');
     if (disposed) throw new ChatServiceError('chat-service-closed', '聊天服务正在关闭');
     const sessionId =
@@ -440,6 +459,18 @@ export function createChatService(
     const projectRevision = bound
       ? (session?.projectRevision ?? undefined)
       : (projectBinding?.revision ?? input.projectRevision ?? workspace?.revision);
+    const loadProjectInstructions =
+      conversationMode === 'work' &&
+      !variant &&
+      !internal?.agentTask &&
+      !internal?.origin &&
+      (!internal || command) &&
+      !input.pluginTool &&
+      !notificationExecutions
+        ? options.loadProjectInstructions
+        : undefined;
+    let projectInstructionsRoot: string | undefined;
+    let projectInstructions: Promise<string | undefined> | undefined;
     // step 边界重解析跟踪的首步基线：提交时的连接与档位。
     let stepConnection = connection;
     let stepLevel = reasoningLevel ?? null;
@@ -476,6 +507,12 @@ export function createChatService(
         : {}),
       ...(input.pluginTool ? { requiredTool: input.pluginTool } : {}),
       admitted: async (run) => {
+        if (
+          loadProjectInstructions &&
+          run.workspaceRoot &&
+          run.projectRoots?.includes(run.workspaceRoot)
+        )
+          projectInstructionsRoot = run.workspaceRoot;
         if (command) {
           const receipt = await options.conversations.getConversationCommand(command.requestKey);
           if (receipt?.cancelRequestedAt !== null && receipt?.cancelRequestedAt !== undefined) {
@@ -490,6 +527,17 @@ export function createChatService(
             runId: run.runId,
             sideSessionId: run.sessionId,
           });
+        requestAutoTitle?.(run);
+        if (
+          !internal &&
+          !queuedInput &&
+          !notificationExecutions &&
+          !input.pluginTool &&
+          !input.inputContext &&
+          !attachmentIds.length &&
+          input.content.trim()
+        )
+          options.onSuggestionRunAdmitted?.(run);
         await options.onRunAdmitted?.(
           run,
           connection,
@@ -561,8 +609,13 @@ export function createChatService(
           modelRef: connection.offeringId,
           compactionBudget,
         });
+        if (loadProjectInstructions && projectInstructionsRoot) {
+          projectInstructions ??= loadProjectInstructions(projectInstructionsRoot, context.signal);
+          await projectInstructions;
+        }
         return reference?.messages.length ? [...own, ...reference.messages] : own;
       },
+      ...(loadProjectInstructions ? { getProjectInstructions: () => projectInstructions } : {}),
       model,
       ...(reasoningLevel ? { reasoningLevel } : {}),
       ...(input.characterId ? { characterId: input.characterId } : {}),

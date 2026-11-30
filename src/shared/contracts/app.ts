@@ -8,6 +8,8 @@ import type { BrowserApi } from './browser';
 import type { SubagentApi } from './subagents';
 import type { AskSettings } from './tools/ask';
 import type { ModelPreferences } from './model-preferences';
+import type { ModelAssistanceSettings, ModelAssistanceSettingsPatch } from './model-assistance';
+import type { NextMessageSuggestionRequest } from './next-message-suggestion';
 import type { DatabaseProgress } from './database';
 import type { ChatApi } from './chat';
 import type { TeamReadApi } from './team-read';
@@ -91,6 +93,11 @@ export interface DesktopApi
   saveAskSettings(settings: AskSettings): Promise<AskSettings>;
   getModelPreferences(): Promise<ModelPreferences>;
   saveModelPreferences(settings: ModelPreferences): Promise<ModelPreferences>;
+  getModelAssistanceSettings(): Promise<ModelAssistanceSettings>;
+  saveModelAssistanceSettings(
+    patch: ModelAssistanceSettingsPatch,
+  ): Promise<ModelAssistanceSettings>;
+  nextMessageSuggestion(input: NextMessageSuggestionRequest): Promise<string | null>;
   getAppearanceSettings(): Promise<AppearanceSettings>;
   saveAppearanceSettings(settings: AppearanceSettings): Promise<AppearanceSettings>;
   /** 按 origin 取一次站点 favicon，返回 data URL；不可用时为 null。 */

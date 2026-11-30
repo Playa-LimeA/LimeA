@@ -1,3 +1,4 @@
+import { createTeamNoticeWake, onboardingContext } from './team-onboarding.ts';
 import {
   teamMessageTool,
   listTeamMembersTool,
@@ -20,6 +21,7 @@ import {
   isTeamWebTool,
   isTeamWorkTool,
   teamCanCall,
+  isTeamOnboardingInput,
   teamCanCallAfterRead,
 } from '../../shared/contracts/team-notice.ts';
 import { isTeamWorkQuestion } from '../../shared/contracts/team-work.ts';
@@ -33,6 +35,7 @@ import { createMcpClient } from '../../integrations/mcp/client.ts';
 import { isMcpToolName } from '../../shared/contracts/mcp.ts';
 import { createGithubDeviceProvider } from '../../application/connections/github-device.ts';
 import { createWorkspacePaths } from '../../infrastructure/filesystem/workspace-paths.ts';
+import { loadProjectInstructions } from '../../infrastructure/filesystem/project-instructions.ts';
 import { createMemoryService } from '../../application/memory/memory-service.ts';
 import { createMomentsService } from '../../application/moments/moments-service.ts';
 import { createMemoryWriteTools } from '../../application/memory/memory-tools.ts';
@@ -57,11 +60,14 @@ import {
 } from '../../shared/contracts/connections.ts';
 import { createAbilityPluginHost } from '../../plugins/backend/plugin-host.ts';
 import {
+  supportsTownEvents,
   supportsTownResidents,
   TOWN_PLUGIN_ID,
   type TownToolActor,
 } from '../../plugins/backend/tool-registry.ts';
 import { createPluginService } from '../../application/plugins/plugin-service.ts';
+import { createTownEventService } from '../../application/town/town-event-service.ts';
+import { abortable } from '../../shared/abortable.ts';
 import { BLANK_CHARACTER_ID } from '../../shared/contracts/character-library.ts';
 import { pluginPermissions } from '../../shared/contracts/plugin-manifest.ts';
 import { createTownRunAccess } from './town-run-access.ts';
@@ -107,6 +113,8 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { createDatabaseClient } from '../../infrastructure/database/client';
 import { createChatService } from '../../application/conversations/chat-service';
+import { createAutoSessionTitleService } from '../../application/conversations/auto-session-title.ts';
+import { createNextMessageSuggestions } from '../../application/conversations/next-message-suggestions.ts';
 import { createSearchHttp } from '../../infrastructure/web/search-http.ts';
 import {
   createSideChatService,
@@ -150,6 +158,8 @@ import { createAttachmentService } from '../../application/attachments/attachmen
 import { createMessageImageService } from '../../application/images/message-image-service.ts';
 import { createImageAnnotationService } from '../../application/images/image-annotation-service.ts';
 import { createImageFiles } from '../../infrastructure/filesystem/image-files';
+import { createImageOutputFiles } from '../../infrastructure/filesystem/image-output-files';
+import { createImageOutputService } from '../../application/images/image-output-service';
 import { createDeepSeekImageFiles } from '../../integrations/models/deepseek-image-files';
 import { createTeamGithubSkills } from './team-github-skills';
 import { createSkillService } from '../../application/skills/skill-service';
@@ -176,6 +186,11 @@ import {
   createGroupScheduleTool,
 } from '../../harness/tools/builtin/automation-tool';
 import { createModelPreferencesStore } from '../models/model-preferences-store';
+import { createModelAssistanceStore } from '../models/model-assistance-store.ts';
+import {
+  createNextMessageSuggestionAttemptStore,
+  createNextMessageSuggestionModel,
+} from '../models/next-message-suggestion-runtime.ts';
 import { createCharacterMarketPreferencesStore } from './character-market-preferences-store';
 import { coordinateSessionInputs } from '../../application/conversations/session-input-coordination';
 import {
@@ -272,8 +287,9 @@ export function composeServices(options: {
   const characterLibrary = createCharacterLibraryService({
     store: database.store,
     legacy: () => characters.settings(),
-    onDeleted: () => {
+    onDeleted: (characterId) => {
       pluginHost.notifyTownCharacterDeleted();
+      void townEvents.onCharacterDeleted(characterId).catch(() => {});
       void reconcileTeamWork().catch(reportTeamWorkError);
     },
     onChanged: (characterId) =>
@@ -295,7 +311,16 @@ export function composeServices(options: {
   });
   const imageFiles = createDeepSeekImageFiles(database.store);
   const snapshotFiles = createImageFiles(join(options.dataDirectory, 'image-snapshots'));
+  const imageOutputFiles = createImageOutputFiles(
+    join(options.dataDirectory, 'pending-image-outputs'),
+  );
+  const imageOutput = createImageOutputService(
+    database.store,
+    imageOutputFiles,
+    async (sessionId) => (await database.store.getBoundWorkspace(sessionId))?.root ?? null,
+  );
   const generation = createGenerationService(database.store, snapshotFiles, {
+    imageOutput,
     characterReferences: {
       forRun: characterLibrary.getGenerationReference,
       load: characterLibrary.loadGenerationReferences,
@@ -351,6 +376,7 @@ export function composeServices(options: {
     images.resolvePath,
     browsers.permissionTarget,
     knowledge,
+    imageOutputFiles,
   );
   const teamRead = createTeamReadService(
     database.store,
@@ -473,6 +499,10 @@ export function composeServices(options: {
       );
     },
     resolveTownActor: (context): Promise<TownToolActor | null> => townAccess.actor(context),
+    townEvents: {
+      polish: (pluginDigest, input, signal) => townEvents.polish(pluginDigest, input, signal),
+      getSettings: () => townEvents.getPluginSettings(),
+    },
     dataRoot: options.dataDirectory,
     ...(options.pluginDialog ? { dialog: options.pluginDialog } : {}),
   });
@@ -487,11 +517,60 @@ export function composeServices(options: {
     if (!town || !pluginPermissions(town.manifest).includes('character:town-state')) return;
     return {
       key: `${town.installationId ?? ''}:${town.digest}`,
+      instance: town,
       residency: supportsTownResidents(town.manifest),
+      events: supportsTownEvents(town.manifest),
     };
   }
+  const townEvents = createTownEventService({
+    store: database.store,
+    async getModel() {
+      const current = await options.resolveModelConnection?.();
+      if (!current) return null;
+      return createModelDriver({ ...current.connection, nativeWebSearch: false }, undefined, {
+        fetch: options.modelFetch,
+      });
+    },
+    async getReplyLanguage() {
+      const current = await options.resolveModelConnection?.();
+      return current?.userProfile.replyLanguage ?? 'auto';
+    },
+    async verifyResident(characterId, residentGeneration) {
+      const installation = townInstallation();
+      if (!installation?.events) return false;
+      const response = await abortable(
+        plugins.command({
+          pluginId: TOWN_PLUGIN_ID,
+          method: 'read-town-state',
+          payload: { characterId },
+        }),
+        AbortSignal.timeout(300),
+      ).catch(() => null);
+      if (
+        !response?.result ||
+        typeof response.result !== 'object' ||
+        Array.isArray(response.result)
+      ) {
+        return false;
+      }
+      const actual = (response.result as Record<string, unknown>).residentGeneration;
+      return (
+        typeof actual === 'number' &&
+        Number.isSafeInteger(actual) &&
+        actual >= 1 &&
+        actual === residentGeneration &&
+        townInstallation()?.key === installation.key
+      );
+    },
+  });
+  pluginHost.onDisable((pluginId) => {
+    if (pluginId === TOWN_PLUGIN_ID) {
+      void townEvents.onPluginDisabled().catch(() => {});
+    }
+  });
   const townAccess = createTownRunAccess({
     installation: townInstallation,
+    eventsEnabled: async () => (await townEvents.getSettings()).enabled,
     async role({ runId, sessionId }) {
       const run = await database.store.getRun(runId);
       if (
@@ -516,6 +595,13 @@ export function composeServices(options: {
         pluginId: TOWN_PLUGIN_ID,
         method: 'read-town-state',
         payload: { characterId },
+      });
+      return result;
+    },
+    async readClock() {
+      const { result } = await plugins.command({
+        pluginId: TOWN_PLUGIN_ID,
+        method: 'read-town-clock',
       });
       return result;
     },
@@ -660,10 +746,12 @@ export function composeServices(options: {
     .then(() => fileChanges.reconcile())
     .then(() => workspaces.initialize())
     .then(() => images.initialize())
+    .then(() => imageOutput.initialize())
     .then(() => attachments.initialize())
     .then(() => database.store.recoverImageUploads())
     .then(() => cleanup.start())
     .then(() => commands.initialize())
+    .then(() => townEvents.recover())
     .then(() => plugins.initialize())
     .then(() => connections.initialize())
     .then(() => search.initialize())
@@ -713,6 +801,37 @@ export function composeServices(options: {
   const modelPreferences = createModelPreferencesStore(
     join(options.dataDirectory, 'model-preferences.json'),
   );
+  const modelAssistance = createModelAssistanceStore(
+    join(options.dataDirectory, 'model-assistance.json'),
+  );
+  const autoSessionTitle = createAutoSessionTitleService({
+    snapshot: modelAssistance.snapshot,
+    commitIfCurrent: modelAssistance.commitIfCurrent,
+    async resolveModel(selection) {
+      const selected = await options.resolveModelConnection?.(selection);
+      if (!selected) return null;
+      return createModelDriver({ ...selected.connection, nativeWebSearch: false }, 'off', {
+        fetch: options.modelFetch,
+      });
+    },
+    store: database.store,
+    changed: (sessionId, conversationMode) =>
+      options.onChatEvent({ type: 'session-title-changed', sessionId, conversationMode }),
+  });
+  const nextMessageSuggestions = createNextMessageSuggestions({
+    store: database.store,
+    readMemory: database.store.getMemorySnapshot,
+    snapshot: modelAssistance.snapshot,
+    async resolveModel(selection) {
+      const selected = await options.resolveModelConnection?.(selection);
+      return selected
+        ? createNextMessageSuggestionModel(selected.connection, options.modelFetch)
+        : null;
+    },
+    saveAttempt: createNextMessageSuggestionAttemptStore(options.dataDirectory),
+    invalidate: (request) =>
+      options.onChatEvent({ type: 'next-message-suggestion-invalidated', ...request }),
+  });
   const messageImages = createMessageImageService(database.store, {
     previews: fileSystem,
     paths: createWorkspacePaths(),
@@ -882,6 +1001,11 @@ export function composeServices(options: {
     ...(diagnose ? { onDiagnostic: diagnose } : {}),
     emit: (event) => {
       if (event.type === 'run-unconfirmed') teamGroup.pause();
+      if (event.type === 'run-finished' || event.type === 'run-unconfirmed')
+        nextMessageSuggestions.finish(
+          event.runId,
+          event.type === 'run-finished' && event.status === 'completed',
+        );
       if (isTeamGroupSessionId(event.sessionId)) {
         teamGroup.onRunEvent(event);
         if (event.type === 'run-finished') cleanup.schedule();
@@ -1048,6 +1172,11 @@ export function composeServices(options: {
         }
       },
       authorize: async (run, record, signal, pending, definition) => {
+        if (isTeamOnboardingInput(run.inputMessageId)) {
+          if (!teamCanCall(run.requestKey, run.inputMessageId, record.name))
+            throw new FileReadError('team-tools-unavailable');
+          return { workspaceRoot: '', signal };
+        }
         if (isTeamGroupSessionId(run.sessionId)) {
           if (record.name === 'GroupSchedule') return { workspaceRoot: '', signal };
           throw new FileReadError('team-group-tools-unavailable');
@@ -1116,7 +1245,12 @@ export function composeServices(options: {
       modelContext: async (run, definitions) =>
         isTeamDirectSession(run.sessionId)
           ? !isTeamUserRun(run.requestKey)
-            ? []
+            ? isTeamOnboardingInput(run.inputMessageId)
+              ? [
+                  deviceTimeNotice(),
+                  onboardingContext(await database.store.listTeamMembers(run.sessionId)),
+                ]
+              : []
             : [
                 deviceTimeNotice(),
                 ...(await teamRead.context(run.runId, definitions)),
@@ -1166,6 +1300,12 @@ export function composeServices(options: {
       (await database.store.getSideChatParent(id)),
     );
   const chat = createChatService({
+    prepareAutoTitle: autoSessionTitle.prepare,
+    onSuggestionRunAdmitted: nextMessageSuggestions.admit,
+    loadProjectInstructions: (root, signal) =>
+      loadProjectInstructions(root, signal, (reason) =>
+        diagnose?.('run.project-instructions-skipped', { reason }),
+      ),
     checkAttachmentImages: images.checkAttachmentImages,
     previewRetainedAttachmentImages: images.previewRetainedAttachmentImages,
     measureHistory: database.store.measureContextArchiveHistory,
@@ -1427,13 +1567,14 @@ export function composeServices(options: {
       (await options.resolveModelConnection?.(selection, teamCharacterId)) ?? null,
     changed: inputsChanged,
   }));
+  const wakeTeamNotices = createTeamNoticeWake(sessionInputs.wake);
   async function resumeTeamNotices(reason: 'startup' | 'model-available') {
     if (reason === 'model-available') sessionInputs.onModelChange();
     await deliverTeamReplies();
     await reconcileTeamWork();
     await teamWork.recover();
     const sessions = await database.store.resumeTeamNoticeQueues(reason);
-    await Promise.all(sessions.map(sessionInputs.wake));
+    await wakeTeamNotices(sessions);
   }
   void ready
     .then(() => resumeTeamNotices('startup'))
@@ -1448,11 +1589,20 @@ export function composeServices(options: {
     teamGroup,
     memory: memory.api,
     moments: moments.api,
+    townEvents: {
+      getSettings: () => townEvents.getSettings(),
+      updateSettings: (input: Parameters<typeof townEvents.updateSettings>[0]) =>
+        townEvents.updateSettings(input),
+    },
     teamMessaging: {
       modelAvailable: () => resumeTeamNotices('model-available'),
       async teamRoster(input: Parameters<typeof database.store.teamRoster>[0]) {
         const roster = await database.store.teamRoster(input);
         await reconcileTeamWork();
+        if (input.op === 'invite')
+          void wakeTeamNotices([...new Set(input.memberIds)].map(teamDirectSessionId)).catch(() =>
+            console.warn('[LimeA] 入驻询问待恢复'),
+          );
         return roster;
       },
       listTeamLetters: database.store.listTeamLetters,
@@ -1481,6 +1631,8 @@ export function composeServices(options: {
     knowledge: knowledgeManagement,
     agents,
     modelPreferences,
+    modelAssistance,
+    nextMessageSuggestions,
     generation,
     messageImages,
     imageAnnotations,
@@ -1526,6 +1678,8 @@ export function composeServices(options: {
     async dispose() {
       memory.stop();
       let failure: unknown;
+      await autoSessionTitle.dispose();
+      await nextMessageSuggestions.dispose();
       try {
         await moments.dispose();
       } catch (error) {
@@ -1540,6 +1694,7 @@ export function composeServices(options: {
         await chat.dispose();
         await agents.dispose();
         await modelPreferences.dispose();
+        await modelAssistance.dispose();
         await characterMarketPreferences.dispose();
       } catch (error) {
         failure ??= error;

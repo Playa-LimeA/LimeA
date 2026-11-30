@@ -1,5 +1,6 @@
 import {
   isTeamHostInput,
+  isTeamOnboardingInput,
   isTeamLocalReadTool,
   isTeamWorkTool,
   teamCanCall,
@@ -29,7 +30,7 @@ import {
   RunBoundaryError,
   type ExecutionOutcome,
 } from './run-outcome.ts';
-import { executeModelStep } from './model-step.ts';
+import { executeModelStep, projectInstructionsUserMessage } from './model-step.ts';
 import { executeToolRound } from './tool-round.ts';
 import { finishRun } from './finish-run.ts';
 import type { StartRun, RunControllerOptions, RunTrace } from './run-types.ts';
@@ -156,6 +157,7 @@ export function createRunController(options: RunControllerOptions) {
         }
         // 先取得同会话运行权，再读历史，避免读完历史后才抢占运行导致上下文陈旧。
         let history: readonly ModelMessage[];
+        let projectInstructions: string | undefined;
         let inputContent: import('ai').UserModelMessage['content'] =
           input.modelContent ?? input.content;
         if (input.loadInputMessage) {
@@ -184,6 +186,7 @@ export function createRunController(options: RunControllerOptions) {
               notify({ ...identity, type: 'context-compaction-updated', state }),
             ...(preferences ? { preferences } : {}),
           });
+          projectInstructions = await input.getProjectInstructions?.();
         } catch (error) {
           if (controller.signal.aborted) {
             outcome = { status: 'cancelled' };
@@ -194,7 +197,11 @@ export function createRunController(options: RunControllerOptions) {
           return;
         }
         if (controller.signal.aborted) return;
-        const messages: ModelMessage[] = [...history, { role: 'user', content: inputContent }];
+        const userMessage: Extract<ModelMessage, { role: 'user' }> & {
+          [projectInstructionsUserMessage]?: true;
+        } = { role: 'user', content: inputContent };
+        if (projectInstructions) userMessage[projectInstructionsUserMessage] = true;
+        const messages: ModelMessage[] = [...history, userMessage];
         let historyLength = history.length;
         let observedTokens: number | undefined;
         // 特性过滤跟随当前 Driver：轮中换模型后，工具与图片输入能力在下一个 step 重判。
@@ -221,6 +228,14 @@ export function createRunController(options: RunControllerOptions) {
                         (tool) =>
                           allowsMemoryTool(tool) &&
                           teamCanCall(record.requestKey, record.inputMessageId, tool.name) &&
+                          !(
+                            isTeamOnboardingInput(record.inputMessageId) &&
+                            tool.name === 'Ask' &&
+                            output.parts.some(
+                              (part) =>
+                                part.tool?.name === 'Ask' && part.tool.status === 'succeeded',
+                            )
+                          ) &&
                           (!teamReadResult || teamCanCallAfterRead(tool.name)) &&
                           (tool.name !== 'ReadImage' || driver.imageInputSupported === true) &&
                           (tool.name !== 'WebSearch' || driver.searchPlan?.mode === 'external') &&
@@ -384,6 +399,7 @@ export function createRunController(options: RunControllerOptions) {
               tools,
             },
             messages,
+            ...(projectInstructions ? { projectInstructions } : {}),
             modelContext: async () => [
               ...((await (teamDirect ? tools : stepTools)?.modelContext?.(
                 record,

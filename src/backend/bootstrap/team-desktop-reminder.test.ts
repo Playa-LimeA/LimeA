@@ -83,6 +83,27 @@ test('成功持久化的定时回复从本轮角色快照和最终正文生成�
   assert.equal(replies[1]?.preview, message.content);
 });
 
+test('工具调用前的过渡语不作为预览，取最后一段可见正文', async () => {
+  const replies: TeamDesktopReminder[] = [];
+  await publishTeamDesktopReminder(
+    event,
+    {
+      ...store,
+      getMessage: async () => ({
+        ...message,
+        parts: [
+          part('text', '我先查一下'),
+          part('tool', '工具参数'),
+          part('text', '查到了，会议改到三点'),
+          { ...part('text', '被排除的尝试'), recoveryExcluded: true },
+        ],
+      }),
+    },
+    (value) => replies.push(value),
+  );
+  assert.equal(replies[0]?.preview, '查到了，会议改到三点');
+});
+
 test('非成功的定时回复、普通私聊、回执与失配身份均不会发出提醒', async () => {
   const sent: TeamDesktopReminder[] = [];
   const send = (value: TeamDesktopReminder) => sent.push(value);

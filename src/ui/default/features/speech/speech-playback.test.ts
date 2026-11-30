@@ -191,3 +191,151 @@ test('分块播放按序追加，解码失败回退同一请求的完整缓存',
   assert.equal(f.playback.getSnapshot().status, 'playing');
   await f.playback.dispose();
 });
+
+const done = (f: ReturnType<typeof fixture>, index: number) => {
+  f.emit({
+    requestId: f.started[index].requestId,
+    type: 'complete',
+    cacheKey: String(index).repeat(64),
+    cached: false,
+  });
+};
+const part = (partId: string) => ({
+  text: partId,
+  sessionId: 'session',
+  messageId: 'message',
+  partId,
+  automatic: true,
+});
+
+test('自动朗读按入队顺序逐段播放，前一段播完才请求下一段', async () => {
+  const f = fixture();
+  await f.playback.enqueue(part('a'));
+  await f.playback.enqueue(part('b'));
+  await f.playback.enqueue(part('c'));
+  assert.deepEqual(
+    f.started.map((s) => s.partId),
+    ['a'],
+  );
+  done(f, 0);
+  await settle();
+  f.audios[0].onended?.();
+  await settle();
+  assert.deepEqual(
+    f.started.map((s) => s.partId),
+    ['a', 'b'],
+  );
+  done(f, 1);
+  await settle();
+  f.audios[1].onended?.();
+  await settle();
+  assert.deepEqual(
+    f.started.map((s) => s.partId),
+    ['a', 'b', 'c'],
+  );
+  await f.playback.dispose();
+});
+
+test('自动朗读中某段失败时跳到下一段', async () => {
+  const f = fixture();
+  await f.playback.enqueue(part('a'));
+  await f.playback.enqueue(part('b'));
+  f.emit({ requestId: f.started[0].requestId, type: 'error', code: 'speech-timeout' });
+  await settle();
+  assert.deepEqual(
+    f.started.map((s) => s.partId),
+    ['a', 'b'],
+  );
+  assert.equal(f.playback.getSnapshot().status, 'synthesizing');
+  await f.playback.dispose();
+});
+
+test('停止和手动播放清空自动队列，旧请求事件不影响新音频', async () => {
+  const f = fixture();
+  await f.playback.enqueue(part('a'));
+  await f.playback.enqueue(part('b'));
+  await f.playback.stop();
+  await settle();
+  assert.equal(f.started.length, 1);
+  assert.equal(f.playback.getSnapshot().status, 'idle');
+
+  await f.playback.enqueue(part('c'));
+  await f.playback.enqueue(part('d'));
+  const first = f.started[1].requestId;
+  await f.playback.play({ text: '手动', sessionId: 'session', messageId: 'other' });
+  assert.equal(f.started[2].messageId, 'other');
+  f.emit({ requestId: first, type: 'error', code: 'speech-timeout' });
+  done(f, 2);
+  await settle();
+  f.audios.at(-1)?.onended?.();
+  await settle();
+  assert.equal(f.started.length, 3, '被清空的自动队列不再请求');
+  await f.playback.dispose();
+});
+
+test('用户手动播放时丢弃自动入队', async () => {
+  const f = fixture();
+  await f.playback.play({ text: '手动', sessionId: 'session', messageId: 'manual' });
+  assert.equal(await f.playback.enqueue(part('a')), false);
+  assert.equal(f.started.length, 1);
+  await f.playback.dispose();
+});
+
+test('渲染端播放失败推进队列时先等待上一请求取消完成，避免并发撞上后台忙碌态', async () => {
+  const events: string[] = [];
+  let releaseCancel: (() => void) | undefined;
+  let listener: ((event: SpeechEvent) => void) | undefined;
+  let attempt = 0;
+  const api = {
+    async startSpeech(input: StartSpeechInput) {
+      events.push(`start:${input.partId}`);
+      return { requestId: input.requestId };
+    },
+    async cancelSpeech(id: string) {
+      events.push(`cancel:start:${id}`);
+      if (id === 'req-1')
+        await new Promise<void>((resolve) => {
+          releaseCancel = resolve;
+        });
+      events.push(`cancel:done:${id}`);
+    },
+    async getSpeechAudio() {
+      return { base64: 'AQID' };
+    },
+    onSpeechEvent(fn: (event: SpeechEvent) => void) {
+      listener = fn;
+      return () => {
+        listener = undefined;
+      };
+    },
+  } as unknown as SpeechApi;
+  let seq = 0;
+  const playback = createSpeechPlayback(api, {
+    source: () => null,
+    id: () => `req-${++seq}`,
+    url: () => 'blob:test',
+    revoke: () => {},
+    audio: () =>
+      ({
+        paused: true,
+        onended: null,
+        onerror: null,
+        preload: '',
+        async play() {
+          if (++attempt === 1) throw new Error('NotAllowedError');
+        },
+        pause() {},
+        removeAttribute() {},
+        load() {},
+      }) as unknown as HTMLAudioElement,
+  });
+  await playback.enqueue(part('a'));
+  await playback.enqueue(part('b'));
+  listener?.({ requestId: 'req-1', type: 'complete', cacheKey: '0'.repeat(64), cached: false });
+  await settle();
+  assert.deepEqual(events, ['start:a', 'cancel:start:req-1']);
+  releaseCancel?.();
+  await settle();
+  assert.deepEqual(events, ['start:a', 'cancel:start:req-1', 'cancel:done:req-1', 'start:b']);
+  await playback.dispose();
+});

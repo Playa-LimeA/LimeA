@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createServer, type ServerResponse } from 'node:http';
 import { EventEmitter, once } from 'node:events';
+import { setTimeout as delay } from 'node:timers/promises';
 import { mkdir, mkdtemp, rename, rm, writeFile, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -16,6 +17,7 @@ import type { TeamReminderBridge } from '../src/shared/contracts/team-desktop-re
 import { teamSkillListResultSchema } from '../src/shared/contracts/team-skills.ts';
 import { protocolStream } from './fixtures/model-protocol-stream.ts';
 import { readProtocolStream } from './fixtures/read-protocol-stream.ts';
+import { selectCarouselCharacter } from './fixtures/select-carousel-character.ts';
 
 declare const window: Window & { limea: DesktopApi; limeaReminders?: TeamReminderBridge };
 
@@ -34,6 +36,54 @@ const teamDirectTools = [
   'TeamWorkStatus',
   'WebFetch',
 ];
+
+/**
+ * Inviting a member queues one onboarding model call in that member's private chat.
+ * Mock servers hand those requests to `answer` so they never reach the test's own request log.
+ */
+function createOnboardingTally(options: { fail?: boolean } = {}) {
+  let count = 0;
+  return {
+    get count() {
+      return count;
+    },
+    answer(body: string, response: ServerResponse) {
+      const payload = JSON.parse(body) as {
+        messages?: { role: string; content: unknown }[];
+        tools?: { function: { name: string } }[];
+      };
+      // Later private-chat runs replay the onboarding envelope as history, but they carry
+      // the full tool set; the onboarding run itself only opens Ask.
+      const onboarding =
+        payload.messages?.some(
+          ({ role, content }) =>
+            role === 'user' &&
+            typeof content === 'string' &&
+            content.startsWith('{"type":"team-onboarding"'),
+        ) &&
+        !!payload.tools?.length &&
+        payload.tools.every(({ function: tool }) => tool.name === 'Ask');
+      if (!onboarding) return false;
+      count += 1;
+      if (options.fail) {
+        // Non-retryable failure: no visible content, so the static welcome stays in place.
+        response.writeHead(400, { 'content-type': 'application/json' });
+        response.end(JSON.stringify({ error: { message: 'onboarding unavailable' } }));
+        return true;
+      }
+      response.writeHead(200, { 'content-type': 'text/event-stream' });
+      response.end(protocolStream('chat-completions', { chunks: ['入驻问候'] }));
+      return true;
+    },
+    /** Wait until every newly invited member has sent exactly one onboarding request. */
+    async settle(expected: number) {
+      for (let i = 0; i < 150 && count < expected; i += 1) await delay(100);
+      assert.equal(count, expected, '每位新邀请成员只发出一次入驻模型请求');
+      await delay(500);
+      assert.equal(count, expected);
+    },
+  };
+}
 
 function launchWithProfile(profile: string) {
   const env: NodeJS.ProcessEnv = {
@@ -215,9 +265,11 @@ test(
     const taskTitle = '项目权限检查';
     const result = '项目检查完成。';
     const requests: { text: string; tools: string[]; model: string }[] = [];
+    const onboarding = createOnboardingTally();
     const server = createServer(async (request, response) => {
       let chunks = '';
       for await (const chunk of request) chunks += chunk;
+      if (onboarding.answer(chunks, response)) return;
       const body = JSON.parse(chunks) as {
         messages: { role: string; content: unknown }[];
         tools?: { function: { name: string } }[];
@@ -313,6 +365,7 @@ test(
       for (const name of [assistant, member])
         await invite.getByRole('checkbox', { name, exact: true }).check();
       await invite.getByRole('button', { name: '确认邀请' }).click();
+      await onboarding.settle(2);
       await visible().getByRole('button', { name: '编辑公司资料' }).click();
       await visible()
         .getByRole('button', { name: /^公司资料/ })
@@ -645,6 +698,7 @@ test(
       messages: { role: string; content: unknown }[];
       tools?: { function: { name: string } }[];
     }[] = [];
+    const onboarding = createOnboardingTally();
     const waiting = Promise.withResolvers<void>();
     const firstChunk = '群内第 1 位回复';
     const secondChunk = '，已核对计划。';
@@ -656,6 +710,7 @@ test(
     const server = createServer(async (request, response) => {
       let body = '';
       for await (const chunk of request) body += chunk;
+      if (onboarding.answer(body, response)) return;
       const payload = JSON.parse(body) as (typeof requests)[number];
       requests.push(payload);
       const prompt = JSON.stringify(payload.messages.at(-1));
@@ -744,6 +799,7 @@ test(
       for (const name of [...employees, '群外同事'])
         await invite.getByRole('checkbox', { name, exact: true }).check();
       await invite.getByRole('button', { name: '确认邀请' }).click();
+      await onboarding.settle(employees.length + 1);
       await root().getByRole('button', { name: '团队添加菜单' }).click();
       await page.getByRole('menuitem', { name: '创建群聊' }).click();
       const picker = page.getByRole('dialog', { name: '创建群聊' });
@@ -1433,9 +1489,11 @@ test('Team 私聊在输入框内暂存附件，可只发附件，重启后可查
     .png()
     .toBuffer();
   const requests: string[] = [];
+  const onboarding = createOnboardingTally();
   const server = createServer(async (request, response) => {
     let body = '';
     for await (const chunk of request) body += chunk;
+    if (onboarding.answer(body, response)) return;
     requests.push(body);
     response.writeHead(200, { 'content-type': 'text/event-stream' });
     response.end(protocolStream('chat-completions', { chunks: ['附件已收到'] }));
@@ -1474,6 +1532,7 @@ test('Team 私聊在输入框内暂存附件，可只发附件，重启后可查
     for (const name of ['小舟', '小岛'])
       await invite.getByRole('checkbox', { name, exact: true }).check();
     await invite.getByRole('button', { name: '确认邀请' }).click();
+    await onboarding.settle(2);
 
     await member('小舟').click();
     await input().waitFor();
@@ -1558,9 +1617,11 @@ test('公司助理从已入职角色中选择，更换后私聊和草稿跟随�
     messages: { role: string; content: string }[];
     tools?: { function: { name: string } }[];
   }[] = [];
+  const onboarding = createOnboardingTally();
   const server = createServer(async (request, response) => {
     let body = '';
     for await (const chunk of request) body += chunk;
+    if (onboarding.answer(body, response)) return;
     calls.push(JSON.parse(body));
     response.writeHead(200, { 'content-type': 'text/event-stream' });
     if (calls.length === 1) {
@@ -1612,16 +1673,17 @@ test('公司助理从已入职角色中选择，更换后私聊和草稿跟随�
     await toolbar.locator('.chat-composer-model-trigger').click();
     await page.getByRole('menuitem', { name: '添加模型' }).click();
     const models = await configureDirectModels(page, server);
+    await onboarding.settle(2);
     await root.getByRole('button', { name: '返回 Team' }).click();
     await openDirectSettings(page);
-    await effort.filter({ hasText: '思考 high' }).click();
+    await effort.filter({ hasText: '思考 高' }).click();
     const slider = page.getByRole('slider', { name: '推理强度' });
     await slider.press('End');
     await slider.press('Escape');
     await sidebar.getByRole('button', { name: '知更鸟', exact: true }).click();
-    await effort.filter({ hasText: 'high' }).waitFor();
+    await effort.filter({ hasText: '高' }).waitFor();
     await fireflyRow.click();
-    await effort.filter({ hasText: 'max' }).waitFor();
+    await effort.filter({ hasText: '极致' }).waitFor();
     assert.equal(await composer.inputValue(), '私聊消息');
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await page.clock.install();
@@ -1737,7 +1799,7 @@ test('公司助理从已入职角色中选择，更换后私聊和草稿跟随�
     await upgrade.click();
     await upgrade.waitFor({ state: 'hidden' });
     await openDirectSettings(page);
-    await effort.filter({ hasText: 'max' }).click();
+    await effort.filter({ hasText: '极致' }).click();
     await slider.press('Home');
     await slider.press('Escape');
     await composer.fill('刚才说了什么？');
@@ -1776,8 +1838,13 @@ test('公司助理从已入职角色中选择，更换后私聊和草稿跟随�
             !timeNotices.includes(message) &&
             !message.content.startsWith('Company roster and recent incoming member notes'),
         )
-        .map((message) => [message.role, message.content]),
+        .map((message) => [
+          message.role,
+          message.content.startsWith('{"type":"team-onboarding"') ? '入驻信封' : message.content,
+        ]),
       [
+        ['user', '入驻信封'],
+        ['assistant', '入驻问候'],
         ['user', '私聊消息'],
         ['assistant', '角色回信1'],
         ['user', '刚才说了什么？'],
@@ -1877,7 +1944,7 @@ test('公司助理从已入职角色中选择，更换后私聊和草稿跟随�
     await restarted.getByRole('log').getByText('角色回信2', { exact: true }).waitFor();
     await (await openDirectSettings(reopened)).locator('button[title="deepseek-flash"]').waitFor();
     await selectDirectModel(reopened, models.reasoning);
-    await restarted.getByRole('button', { name: /^推理强度: low$/ }).waitFor();
+    await restarted.getByRole('button', { name: /^推理强度: 低$/ }).waitFor();
     // Work 项目列表暂时不可用时，助理仍按自己的模型目录显示当前选择。
     await failNextRead(app, DESKTOP_IPC.getWorkspaces);
     await reopened.reload();
@@ -1935,10 +2002,13 @@ test(
       tools?: { function: { name: string } }[];
       messages: { role: string; content: unknown }[];
     }[] = [];
+    const onboarding = createOnboardingTally();
     const server = createServer(async (req, res) => {
       const chunks: Buffer[] = [];
       for await (const chunk of req) chunks.push(Buffer.from(chunk));
-      const body = JSON.parse(Buffer.concat(chunks).toString()) as (typeof requests)[number];
+      const text = Buffer.concat(chunks).toString();
+      if (onboarding.answer(text, res)) return;
+      const body = JSON.parse(text) as (typeof requests)[number];
       requests.push(body);
       res.writeHead(200, { 'content-type': 'text/event-stream' });
       if (requests.length === 1)
@@ -1980,6 +2050,7 @@ test(
       const invite = page.getByRole('dialog', { name: '邀请成员' });
       await invite.getByRole('checkbox', { name: '流萤', exact: true }).check();
       await invite.getByRole('button', { name: '确认邀请' }).click();
+      await onboarding.settle(1);
       await root
         .getByRole('navigation', { name: '团队会话' })
         .getByRole('button', { name: '流萤', exact: true })
@@ -2574,10 +2645,12 @@ test(
     const readAfterClear = '清除工作区后读取原来的文本';
     const readAsFull = '完全访问时读取目录外文本';
     const messages: { input: string; body: string; results: string[]; tools: string[] }[] = [];
+    const onboarding = createOnboardingTally();
     const server = createServer(async (request, response) => {
       const chunks: Buffer[] = [];
       for await (const chunk of request) chunks.push(Buffer.from(chunk));
       const body = Buffer.concat(chunks).toString('utf8');
+      if (onboarding.answer(body, response)) return;
       const model = JSON.parse(body) as {
         messages: { role: string; content: string }[];
         tools?: { function: { name: string } }[];
@@ -2687,6 +2760,7 @@ test(
         await invite.getByRole('checkbox', { name, exact: true }).check();
       await invite.getByRole('button', { name: '确认邀请' }).click();
       await invite.waitFor({ state: 'hidden' });
+      await onboarding.settle(2);
       await page.evaluate((selection) => window.limea.setTeamWorkProject(selection), {
         characterId: first,
         workspaceId: project.workspaceId,
@@ -2853,6 +2927,7 @@ test('Team 私聊在当前会话审批联网，复用同站授权并阻止被拒
   const searchRequests: string[] = [];
   const pageRequests: string[] = [];
   const calls: { input: string; tools: string[]; results: string[] }[] = [];
+  const onboarding = createOnboardingTally();
 
   const server = createServer(async (request, response) => {
     if (request.url === '/article') {
@@ -2871,7 +2946,9 @@ test('Team 私聊在当前会话审批联网，复用同站授权并阻止被拒
       );
       return;
     }
-    const body = JSON.parse(Buffer.concat(chunks).toString('utf8')) as {
+    const text = Buffer.concat(chunks).toString('utf8');
+    if (onboarding.answer(text, response)) return;
+    const body = JSON.parse(text) as {
       messages: { role: string; content: string }[];
       tools?: { function: { name: string } }[];
     };
@@ -2938,6 +3015,7 @@ test('Team 私聊在当前会话审批联网，复用同站授权并阻止被拒
     for (const name of ['联网甲', '联网乙'])
       await invite.getByRole('checkbox', { name, exact: true }).check();
     await invite.getByRole('button', { name: '确认邀请' }).click();
+    await onboarding.settle(2);
 
     const members = root.getByRole('navigation', { name: '团队会话' });
     await members.getByRole('button', { name: '联网甲', exact: true }).click();
@@ -3930,9 +4008,11 @@ test('模式侧栏、草稿、后台流式回复、共享面板与重启回放',
     messages: { role?: string; content: unknown }[];
   }[] = [];
   const pending: ServerResponse[] = [];
+  const onboarding = createOnboardingTally({ fail: true });
   const server = createServer(async (request, response) => {
     let body = '';
     for await (const chunk of request) body += chunk;
+    if (onboarding.answer(body, response)) return;
     const data = JSON.parse(body) as (typeof requests)[number];
     response.writeHead(200, { 'content-type': 'text/event-stream' });
     if (
@@ -4215,6 +4295,7 @@ test('模式侧栏、草稿、后台流式回复、共享面板与重启回放',
     await inviteDialog().getByRole('checkbox', { name: '流萤', exact: true }).check();
     await inviteDialog().getByRole('button', { name: '确认邀请' }).click();
     await fireflyRow.waitFor();
+    await onboarding.settle(1);
     await addMenu.click();
     await menu.getByRole('menuitem', { name: '创建群聊' }).click();
     const chatPicker = page.getByRole('dialog', { name: '创建群聊' });
@@ -4233,6 +4314,7 @@ test('模式侧栏、草稿、后台流式回复、共享面板与重启回放',
     await inviteDialog().getByRole('checkbox', { name: '知更鸟' }).check();
     await inviteDialog().getByRole('button', { name: '确认邀请' }).click();
     await companyMembers.getByText('知更鸟', { exact: true }).waitFor();
+    await onboarding.settle(2);
     await backToTeam.click();
     const welcome = '你好，我是流萤。今天想聊些什么？';
     await fireflyRow.getByText(welcome, { exact: true }).waitFor();
@@ -4256,9 +4338,10 @@ test('模式侧栏、草稿、后台流式回复、共享面板与重启回放',
     await fireflyRow.getByText('私聊回复', { exact: true }).waitFor();
     await switchTo('Work');
     await switchTo('Team');
-    await memberWelcome.waitFor();
     await visible().getByRole('log').getByText('私聊回复', { exact: true }).waitFor();
-    assert.equal(await visible().getByRole('log').locator('.team-bubble').count(), 3);
+    // 静态欢迎语只在尚无真实私聊内容时显示，有对话后不再保留。
+    assert.equal(await memberWelcome.count(), 0);
+    assert.equal(await visible().getByRole('log').locator('.team-bubble').count(), 2);
     await visible().getByRole('heading', { name: '流萤', exact: true }).getByRole('button').click();
     await addMenu.click();
     await menu.getByRole('menuitem', { name: '创建群聊' }).click();
@@ -4479,17 +4562,7 @@ test('模式侧栏、草稿、后台流式回复、共享面板与重启回放',
     assert.equal(requests.length, 4);
     await page.evaluate(() => window.limea.characterLibrary({ type: 'create', name: '学习搭档' }));
     await switchTo('Learn');
-    const partner = visible().locator('.character-tile').filter({ hasText: '学习搭档' });
-    await partner.waitFor({ state: 'attached' });
-    // Team 预览添加的两张角色卡可能把学习搭档排到轮播首屏之外。
-    if (!(await partner.isVisible())) {
-      await visible().getByRole('button', { name: '下一个角色', exact: true }).click();
-    }
-    await partner.click();
-    await visible()
-      .locator('.character-tile[aria-pressed=true]')
-      .filter({ hasText: '学习搭档' })
-      .waitFor();
+    await selectCarouselCharacter(visible(), '学习搭档');
     await textarea().fill('抽查数据库知识');
     await textarea().press('Enter');
     for (let attempt = 0; pending.length < 5 && attempt < 150; attempt++)
@@ -4545,7 +4618,6 @@ test('模式侧栏、草稿、后台流式回复、共享面板与重启回放',
     await quiz.locator('textarea').fill('只能用来编辑图片');
     await quiz.getByRole('button', { name: '继续', exact: true }).click();
     await quiz.getByRole('button', { name: '暂不回答', exact: true }).click();
-    await quiz.getByRole('button', { name: '提交', exact: true }).click();
     for (let attempt = 0; pending.length < 6 && attempt < 150; attempt++)
       await page.waitForTimeout(100);
     assert.equal(pending.length, 6);

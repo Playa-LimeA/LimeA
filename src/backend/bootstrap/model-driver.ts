@@ -8,7 +8,7 @@ import { finalizeModelContext } from '../models/prepare-model-context.ts';
 import {
   townStateMessage,
   townSystemInstruction,
-  type TownPromptState,
+  type TownPromptContext,
 } from '../models/town-context.ts';
 import {
   MODE_CONFIG,
@@ -46,6 +46,7 @@ import type { CharacterPromptSections } from '../../shared/contracts/characters.
 import type { SystemPromptTexts } from '../../infrastructure/filesystem/system-prompts.ts';
 import { estimateRequestBreakdown } from '../models/context-breakdown.ts';
 import { outputCeiling, outputReserve, requestOutputBudget } from '../models/output-budget.ts';
+import { placeProjectInstructions } from '../models/project-instructions.ts';
 import type { ModelPreferences } from '../../shared/contracts/model-preferences.ts';
 import type { ProcessDensity } from '../../shared/contracts/appearance.ts';
 
@@ -122,6 +123,12 @@ function fileReferenceInstruction(workspaceRoot: string, language: ToolPromptLan
     : `File reference rules: the current conversation workspace root is ${root}. Reference known workspace files with Markdown links: [file name](workspace-relative-path), a specific location as [file name:line](relative-path#L42), and a range as [file name:start–end](relative-path#L42-L60). Resolve paths against this conversation's workspace root and use / separators; percent-encode spaces, #, ?, %, and parentheses within path segments. Do not use absolute paths, .., file://, or external editor protocols. Lines are 1-based. Cite locations only when confirmed by actual read or search results already available; never invent files, line numbers, or ranges. References open the current file, not a historical snapshot. This format rule still applies when tools are unavailable, but it does not mean you have read files or gained tool access: answer only from available results and never claim a read or search you did not perform. Keep ordinary web references as full web Markdown links.`;
 }
 
+function generatedImageInstruction(language: ToolPromptLanguage): string {
+  return language === 'zh-CN'
+    ? '用户明确要求生成新图时，使用本轮可用的 GenerateImage 工具。本轮生成成功的图片会自动出现在这条回复的图库中。正文直接回复，无需引用本轮的新图。未得到成功回执时，如实说明结果。用户要求重新展示旧图时，用成功回执的 reference 值写成 ![简短说明](generated:执行编号)。无法从当前上下文确定是哪张图时，请用户指出原消息，不要猜编号或编造路径。'
+    : 'When the user explicitly requests a new image, call GenerateImage if available. Images generated in this turn appear automatically in the reply gallery. Reply in text without adding image references for those new images. If generation does not return a successful receipt, report the actual outcome. When asked to show an earlier image again, use the reference value from its successful receipt in ![Short description](generated:execution-id). If you cannot identify the image from the current context, ask the user to point out the original message. Never guess an ID or invent a path.';
+}
+
 type ModelCharacterPrompts = CharacterPromptSections & {
   name?: string;
   characterId?: string;
@@ -172,7 +179,7 @@ export async function createModelDriver(
     projectTeamHistory?: (messages: readonly ModelMessage[]) => Promise<readonly ModelMessage[]>;
     groupScheduleContext?: GroupSchedulePromptContext;
     groupScheduleTool?: ToolDefinition;
-    townContext?: () => Promise<{ state: TownPromptState | null } | undefined>;
+    townContext?: () => Promise<TownPromptContext | undefined>;
   } = {},
   userProfile: UserProfile = DEFAULT_USER_PROFILE,
   shellSnapshot?: ShellSnapshot,
@@ -185,12 +192,14 @@ export async function createModelDriver(
   const sideChat = variant === 'side-chat';
   const teamGroup = variant === 'team-group';
   const teamWorkQuestion = variant === 'team-work-question';
+  const teamOnboarding = variant === 'team-onboarding';
   const teamNotice =
     variant === 'team-notice' ||
     variant === 'team-consult' ||
     variant === 'team-reply' ||
     variant === 'team-schedule' ||
     teamWorkQuestion ||
+    teamOnboarding ||
     variant === 'team-work-result';
   const teamDirect = teamNotice || variant === 'team-direct';
   const conversationOnly = sideChat || teamDirect || teamGroup;
@@ -270,7 +279,7 @@ export async function createModelDriver(
   const createBinding = (
     capture?: ModelFailureCapture,
     maxOutputTokens?: number,
-    privateRequest = false,
+    omitDiagnostics = false,
   ) => {
     const underlyingFetch = imageFiles?.fetch ?? dependencies.fetch ?? globalThis.fetch;
     const observe: NonNullable<ModelFactoryDependencies['fetch']> = async (input, init) => {
@@ -293,7 +302,7 @@ export async function createModelDriver(
       return response;
     };
     const fetch =
-      dependencies.onDiagnostic && !privateRequest
+      dependencies.onDiagnostic && !omitDiagnostics
         ? withModelHttpDiagnostics(observe, dependencies.onDiagnostic)
         : observe;
     const baseBinding = createModelBinding(
@@ -375,7 +384,7 @@ export async function createModelDriver(
     toolsSupported:
       !sideChat &&
       (!teamGroup || !!groupPrompt?.toolEnabled) &&
-      (!teamNotice || teamWorkQuestion) &&
+      (!teamNotice || teamWorkQuestion || teamOnboarding) &&
       callable,
     imageInputSupported:
       !teamGroup &&
@@ -408,6 +417,7 @@ export async function createModelDriver(
         prepareContext,
         onContextPrepared,
         runtimeSuffixStart,
+        projectInstructions,
         ...request
       } = input;
       const tools = teamGroup
@@ -419,13 +429,18 @@ export async function createModelDriver(
         !contextSummary && !privateTask && !variant && conversationMode === 'chat'
           ? await dependencies.townContext?.()
           : undefined;
-      const promptLanguage = selectToolPromptLanguage(
-        userProfile.replyLanguage,
-        townContext && runtimeSuffixStart !== undefined
-          ? input.messages.slice(0, runtimeSuffixStart)
-          : input.messages,
-        teamNotice,
-      );
+      const promptLanguage =
+        teamOnboarding && userProfile.replyLanguage === 'auto'
+          ? detectReplyLocale(
+              characterPrompts?.soul || characterPrompts?.name || userProfile.nickname || '',
+            )
+          : selectToolPromptLanguage(
+              userProfile.replyLanguage,
+              townContext && runtimeSuffixStart !== undefined
+                ? input.messages.slice(0, runtimeSuffixStart)
+                : input.messages,
+              teamNotice,
+            );
       const userProfileInstruction = createUserProfilePrompt(userProfile, promptLanguage);
       const shellInstruction =
         !sideChat && modeAllowsTool(conversationMode, 'shell')
@@ -453,7 +468,7 @@ export async function createModelDriver(
       const allowLocalTools =
         !sideChat &&
         (!teamGroup || !!groupPrompt?.toolEnabled) &&
-        (!teamNotice || teamWorkQuestion);
+        (!teamNotice || teamWorkQuestion || teamOnboarding);
       const omitHostedTools = conversationOnly || contextSummary || privateTask || exclusiveTools;
       const suppressToolPreamble =
         !contextSummary &&
@@ -489,7 +504,7 @@ export async function createModelDriver(
                       teamNotice ? variant : 'team-direct',
                       {
                         ask:
-                          variant === 'team-direct' &&
+                          (variant === 'team-direct' || teamOnboarding) &&
                           (tools?.some((tool) => tool.name === 'Ask') ?? false),
                         listMembers:
                           variant === 'team-direct' &&
@@ -539,6 +554,9 @@ export async function createModelDriver(
                     workspaceRoot
                       ? fileReferenceInstruction(workspaceRoot, promptLanguage)
                       : undefined,
+                    conversationMode === 'chat' && !sideChat
+                      ? generatedImageInstruction(promptLanguage)
+                      : undefined,
                     tools ? workspaceInstruction(workspaceRoot, promptLanguage) : undefined,
                     compactToolInstruction,
                     interactionInstructions,
@@ -548,11 +566,11 @@ export async function createModelDriver(
         .filter((value): value is string => Boolean(value))
         .join('\n\n');
       const unprepared = request.messages;
-      if (townContext?.state) {
-        request.messages = [
-          ...request.messages,
-          townStateMessage(townContext.state, promptLanguage),
-        ];
+      if (
+        townContext &&
+        (townContext.state || townContext.clock || townContext.recentEvents?.length)
+      ) {
+        request.messages = [...request.messages, townStateMessage(townContext, promptLanguage)];
       }
       let breakdown = await estimateRequestBreakdown({
         messages: request.messages,
@@ -574,6 +592,7 @@ export async function createModelDriver(
             connection.settings?.maxOutputTokens,
             offering?.limits.maxOutputTokens,
           );
+      const reserve = outputReserve(limit, windowTokens);
       if (
         prepareContext &&
         !contextSummary &&
@@ -591,7 +610,7 @@ export async function createModelDriver(
           language: promptLanguage,
           skills: skillCatalog,
           contextWindow: windowTokens,
-          outputReserve: outputReserve(limit, windowTokens),
+          outputReserve: reserve,
           signal: input.signal,
         });
         instructions = prepared.instructions;
@@ -599,6 +618,40 @@ export async function createModelDriver(
         breakdown = prepared.breakdown ?? breakdown;
         if (prepared.receipt)
           onContextPrepared?.({ messages: prepared.messages, receipt: prepared.receipt });
+      }
+      // 项目约定只进入当前请求的副本，不交给历史投影和记忆回执。
+      let projectIncluded = false;
+      if (
+        projectInstructions &&
+        workspaceRoot &&
+        conversationMode === 'work' &&
+        !variant &&
+        !contextSummary &&
+        !privateTask &&
+        !exclusiveTools
+      ) {
+        const project = placeProjectInstructions({
+          project: projectInstructions,
+          messages: request.messages,
+          breakdown,
+          window: windowTokens,
+          outputReserve: reserve,
+          language: promptLanguage,
+        });
+        if (project.omitted) {
+          try {
+            dependencies.onDiagnostic?.('run.project-instructions-skipped', {
+              reason: project.omitted,
+            });
+          } catch {
+            // 诊断接收方失败不改变模型调用。
+          }
+        } else {
+          request.messages = project.messages;
+          instructions += project.guidance;
+          breakdown = project.breakdown;
+          projectIncluded = true;
+        }
       }
       // 侧聊、摘要和私有任务也经运行内核，但不放缓存断点；断点不越过运行时提示或本次改写的消息。
       if (
@@ -626,6 +679,7 @@ export async function createModelDriver(
         return;
       }
       const sensitive = [connection.apiKey, ...(instructions ? [instructions] : [])];
+      if (projectIncluded && projectInstructions) sensitive.push(projectInstructions.text);
       const collect = (value: unknown): void => {
         if (ArrayBuffer.isView(value) || value instanceof ArrayBuffer) return;
         if (typeof value === 'string') sensitive.push(value);
@@ -635,6 +689,7 @@ export async function createModelDriver(
             if (!['type', 'role', 'id', 'toolCallId', 'toolName'].includes(key)) collect(child);
       };
       for (const message of request.messages) collect(message.content);
+      const omitDiagnostics = Boolean(privateTask || projectIncluded);
       yield* retryModelStream({
         input: { ...input, messages: request.messages },
         model: {
@@ -650,6 +705,7 @@ export async function createModelDriver(
           ...(breakdown ? { contextBreakdown: breakdown } : {}),
         },
         secrets: sensitive,
+        ...(projectIncluded ? { failureDetail: 'metadata-only' as const } : {}),
         async *runAttempt({ signal, timeoutMs, capture }) {
           const messages = dependencies.projectTeamHistory
             ? await dependencies.projectTeamHistory(request.messages)
@@ -657,9 +713,9 @@ export async function createModelDriver(
           for await (const event of streamModelText({
             binding: omitHostedTools
               ? (({ hostedTools: _hostedTools, ...withoutTools }) => withoutTools)(
-                  createBinding(capture, maxOutputTokens, Boolean(privateTask)),
+                  createBinding(capture, maxOutputTokens, omitDiagnostics),
                 )
-              : createBinding(capture, maxOutputTokens),
+              : createBinding(capture, maxOutputTokens, omitDiagnostics),
             ...request,
             messages,
             signal,
@@ -668,7 +724,7 @@ export async function createModelDriver(
             onFailure: (error, code) => {
               capture.inspect(error, code);
             },
-            ...(dependencies.onDiagnostic && !privateTask
+            ...(dependencies.onDiagnostic && !omitDiagnostics
               ? { onDiagnostic: dependencies.onDiagnostic }
               : {}),
             ...(tools && allowLocalTools ? { tools: createModelTools(tools, promptLanguage) } : {}),
@@ -688,7 +744,9 @@ export async function createModelDriver(
               yield {
                 type: 'finish',
                 finishReason: event.finishReason,
-                ...(event.rawFinishReason ? { rawFinishReason: event.rawFinishReason } : {}),
+                ...(event.rawFinishReason && !projectIncluded
+                  ? { rawFinishReason: event.rawFinishReason }
+                  : {}),
                 usage: event.usage,
                 ...(tools
                   ? {
@@ -711,7 +769,7 @@ export async function createModelDriver(
                   phase: 'stream',
                   category: 'protocol',
                   retryable: false,
-                  providerCode: event.rawFinishReason ?? null,
+                  providerCode: projectIncluded ? null : (event.rawFinishReason ?? null),
                   message: null,
                 };
               yield {
@@ -719,7 +777,7 @@ export async function createModelDriver(
                 code: event.code,
                 retryable: capture.failure?.retryable ?? false,
                 ...(event.finishReason === undefined ? {} : { finishReason: event.finishReason }),
-                ...(event.rawFinishReason === undefined
+                ...(event.rawFinishReason === undefined || projectIncluded
                   ? {}
                   : { rawFinishReason: event.rawFinishReason }),
                 ...(event.usage === undefined ? {} : { usage: event.usage }),

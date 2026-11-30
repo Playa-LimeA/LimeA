@@ -261,6 +261,16 @@ export function startBackend(modelFetch: typeof fetch): void {
         return services.modelPreferences.get();
       case 'save-model-preferences':
         return services.modelPreferences.save(operation.input);
+      case 'get-model-assistance-settings':
+        return services.modelAssistance.get();
+      case 'save-model-assistance-settings':
+        return services.modelAssistance.save(operation.input);
+      case 'next-message-suggestion':
+        return services.nextMessageSuggestions.request(operation.input);
+      case 'begin-model-assistance-profile-edit':
+        return services.modelAssistance.beginSelectionEdit(operation.profileId, operation.editId);
+      case 'end-model-assistance-profile-edit':
+        return services.modelAssistance.endSelectionEdit(operation.profileId, operation.editId);
       case 'choose-character-image':
         return services.characterLibrary.chooseImage(operation.input, operation.paths);
       case 'character-library':
@@ -331,6 +341,10 @@ export function startBackend(modelFetch: typeof fetch): void {
         return services.plugins.resources({ includeInactiveIcons: true });
       case 'plugin-command':
         return services.plugins.command(operation.input);
+      case 'get-town-event-settings':
+        return services.townEvents.getSettings();
+      case 'update-town-event-settings':
+        return services.townEvents.updateSettings(operation.input);
       case 'get-speech-voices':
         return services.speech.getVoices();
       case 'refresh-speech-voices':
@@ -359,6 +373,8 @@ export function startBackend(modelFetch: typeof fetch): void {
         return services.generation.save(operation.input, operation.credential);
       case 'get-generated-image':
         return services.generation.preview(operation.input);
+      case 'retry-generated-image-output':
+        return services.generation.retryOutput(operation.input);
       case 'get-search-settings':
         return services.search.settings();
       case 'select-search-provider':

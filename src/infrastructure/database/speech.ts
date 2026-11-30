@@ -158,18 +158,22 @@ export function createSpeechRepositories(db: DatabaseSync): SyncSpeechStore {
     prepareSpeechTask(task) {
       if (task.status !== 'running' || Buffer.byteLength(task.input) > 262144)
         fail('speech-task-invalid', '语音请求无效');
-      const input = JSON.parse(task.input) as { automatic?: boolean; messageId?: string };
+      const input = JSON.parse(task.input) as {
+        automatic?: boolean;
+        messageId?: string;
+        partId?: string;
+      };
       if (
         task.kind === 'synthesis' &&
         input.automatic &&
         input.messageId &&
         db
           .prepare(
-            "SELECT 1 FROM speech_tasks WHERE kind='synthesis' AND json_extract(input,'$.automatic')=1 AND json_extract(input,'$.messageId')=?",
+            "SELECT 1 FROM speech_tasks WHERE kind='synthesis' AND json_extract(input,'$.automatic')=1 AND json_extract(input,'$.messageId')=? AND COALESCE(json_extract(input,'$.partId'),'')=?",
           )
-          .get(input.messageId)
+          .get(input.messageId, input.partId ?? '')
       )
-        fail('speech-request-exists', '该答复已有自动朗读记录');
+        fail('speech-request-exists', '该答复或段落已有自动朗读记录');
       db.prepare('INSERT INTO speech_tasks VALUES(?,?,?,?,?,?,?)').run(
         task.requestId,
         task.kind,
