@@ -1,15 +1,15 @@
 <div align="center">
-  <h1><img src="./docs/assets/readme/logo.png" width="140" height="140" alt="LimeA"></h1>
+  <img src="./docs/assets/readme/cover.webp" alt="LimeA" width="100%">
+
+  <p>
+    <a href="https://github.com/Playa-LimeA/LimeA"><img src="https://img.shields.io/badge/GitHub-181717?style=flat-square&logo=github&logoColor=white" alt="GitHub"></a>
+    <a href="https://gitcode.com/Playa-LimeA/LimeA"><img src="./docs/assets/readme/icon/gitcode-badge.svg" alt="GitCode"></a>
+  </p>
+
+  <p>
+    <a href="./README.md">简体中文</a> | <a href="./README.en.md">English</a>
+  </p>
 </div>
-
-<p align="center">
-  <a href="https://github.com/Playa-LimeA/LimeA"><img src="https://img.shields.io/badge/GitHub-181717?style=flat-square&logo=github&logoColor=white" alt="GitHub"></a>
-  <a href="https://gitcode.com/Playa-LimeA/LimeA"><img src="./docs/assets/readme/icon/gitcode-badge.svg" alt="GitCode"></a>
-</p>
-
-<p align="center">
-  <a href="./README.md">简体中文</a> | <a href="./README.en.md">English</a>
-</p>
 
 你是否想过，让喜欢的角色们住进你的电脑陪你工作，陪你学习、整理笔记，陪你聊天，也能一起玩游戏？
 

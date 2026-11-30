@@ -1,15 +1,15 @@
 <div align="center">
-  <h1><img src="./docs/assets/readme/logo.png" width="140" height="140" alt="LimeA"></h1>
+  <img src="./docs/assets/readme/cover.webp" alt="LimeA" width="100%">
+
+  <p>
+    <a href="https://github.com/Playa-LimeA/LimeA"><img src="https://img.shields.io/badge/GitHub-181717?style=flat-square&logo=github&logoColor=white" alt="GitHub"></a>
+    <a href="https://gitcode.com/Playa-LimeA/LimeA"><img src="./docs/assets/readme/icon/gitcode-badge.svg" alt="GitCode"></a>
+  </p>
+
+  <p>
+    <a href="./README.md">简体中文</a> | <a href="./README.en.md">English</a>
+  </p>
 </div>
-
-<p align="center">
-  <a href="https://github.com/Playa-LimeA/LimeA"><img src="https://img.shields.io/badge/GitHub-181717?style=flat-square&logo=github&logoColor=white" alt="GitHub"></a>
-  <a href="https://gitcode.com/Playa-LimeA/LimeA"><img src="./docs/assets/readme/icon/gitcode-badge.svg" alt="GitCode"></a>
-</p>
-
-<p align="center">
-  <a href="./README.md">简体中文</a> | <a href="./README.en.md">English</a>
-</p>
 
 Have you ever imagined your favorite characters living on your computer, working alongside you, helping you study and organize your notes, chatting with you, and even playing games together?
 
