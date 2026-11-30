@@ -1,7 +1,7 @@
 <div align="center">
   <img src="./docs/assets/readme/cover.webp" alt="LimeA" width="100%">
 
-  <h1>LimeA</h1>
+  <p><strong>LimeA</strong></p>
 
   <p>More than intelligence — built for companionship.</p>
 
