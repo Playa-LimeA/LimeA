@@ -597,6 +597,7 @@ test('Read 复用同一运行的目录审批，下一运行不继承授权', asy
     const scope = await permissions.authorize(
       {
         runId: 'current',
+        sessionId: 'session',
         workspaceRoot: workspace,
         permissionMode: 'auto',
       } as unknown as AuthorizeRun,
@@ -611,6 +612,7 @@ test('Read 复用同一运行的目录审批，下一运行不继承授权', asy
       permissions.authorize(
         {
           runId: 'next',
+          sessionId: 'session',
           workspaceRoot: workspace,
           permissionMode: 'auto',
         } as unknown as AuthorizeRun,
