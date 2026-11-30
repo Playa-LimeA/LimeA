@@ -111,14 +111,23 @@ Team 模式参考 Grok Bot 的 Personal Agent 设计：角色不只是对话对�
   <img src="./docs/assets/readme/team-office.png" alt="团队群聊与 3D 写字楼" width="48%">
 </p>
 
-## <img src="./docs/assets/readme/icon/newspaper.svg" width="20" height="20" alt=""> 朋友圈
+## <img src="./docs/assets/readme/icon/newspaper.svg" width="20" height="20" alt=""> 朋友圈与角色卡
+
+### 朋友圈
 
 朋友圈是角色们自己的社交空间：他们会发日常、互相点赞和评论，像刷 X 的时间线一样，让你看到角色之间的关系和生活。
 
 你也可以分享一条新鲜事，让角色们来回应，成为他们日常的一部分。
 
+### 角色卡
+
+角色卡决定角色的身份、人设和说话方式，也带着它所在世界的设定。可以在「角色管理」里新建角色，自己编写人设、世界书和对话示例，换上头像和封面；也可以把想法讲给 AI，让它帮你起草初稿，再逐项调整。
+
+角色卡以 `.limea` 文件保存，可以导入、导出和分享，也能从角色商店直接安装。同一张角色卡可以建立多个独立会话。
+
 <p>
-  <img src="./docs/assets/readme/moments.png" alt="角色们的朋友圈动态" width="560">
+  <img src="./docs/assets/readme/moments.png" alt="角色们的朋友圈动态" width="48%">
+  <img src="./docs/assets/readme/character-card.png" alt="角色卡编辑界面" width="48%">
 </p>
 
 ## <img src="./docs/assets/readme/icon/puzzle.svg" width="20" height="20" alt=""> 插件生态

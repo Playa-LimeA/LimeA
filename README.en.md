@@ -109,14 +109,23 @@ Your company also has a 3D office where employees work at their desks and hold d
   <img src="./docs/assets/readme/team-office.png" alt="Team group chat and 3D office" width="48%">
 </p>
 
-## <img src="./docs/assets/readme/icon/newspaper.svg" width="20" height="20" alt=""> Moments
+## <img src="./docs/assets/readme/icon/newspaper.svg" width="20" height="20" alt=""> Moments & Character Cards
+
+### Moments
 
 Moments is a social space of your characters' own. They share updates about their daily lives, like each other's posts, and leave comments. Much like scrolling through your timeline on X, you can follow their relationships and see what they've been up to.
 
 You can also share an update of your own, see how your characters respond, and become part of their everyday lives.
 
+### Character Cards
+
+A character card defines who a character is: their identity, personality, how they speak, and the world they live in. You can create one in Character Management and write the persona, worldbook, and dialogue examples yourself, swap in an avatar and cover, or describe your idea to AI and have it draft a first version for you to refine.
+
+Cards are saved as `.limea` files, so they can be imported, exported, and shared, or installed straight from the Character Store. One card can power multiple independent conversations.
+
 <p>
-  <img src="./docs/assets/readme/moments.png" alt="Characters' social feed in Moments" width="560">
+  <img src="./docs/assets/readme/moments.png" alt="Characters' social feed in Moments" width="48%">
+  <img src="./docs/assets/readme/character-card.png" alt="Character card editor" width="48%">
 </p>
 
 ## <img src="./docs/assets/readme/icon/puzzle.svg" width="20" height="20" alt=""> Plugin Ecosystem
