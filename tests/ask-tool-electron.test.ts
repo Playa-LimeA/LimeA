@@ -33,6 +33,147 @@ const input = {
 };
 
 test(
+  '真实桌面入驻询问：邀请后显示卡片，输入框自填作答并在同轮结束',
+  { timeout: 90000 },
+  async (t) => {
+    const directory = await mkdtemp(join(tmpdir(), 'limea-onboarding-desktop-'));
+    const requests: {
+      tools?: { function: { name: string } }[];
+      messages: { role: string; content: string }[];
+    }[] = [];
+    const errors: unknown[] = [];
+    const questions = {
+      questions: [
+        {
+          id: 'help',
+          question: '希望我先帮你做什么？',
+          type: 'single',
+          options: [{ label: '规划' }, { label: '学习' }, { label: '开发' }],
+        },
+      ],
+    };
+    const server = createServer(async (request, response) => {
+      try {
+        let text = '';
+        for await (const chunk of request) text += chunk;
+        const body = JSON.parse(text);
+        requests.push(body);
+        response.writeHead(200, { 'content-type': 'text/event-stream' });
+        if (requests.length === 1) {
+          assert.deepEqual(
+            body.tools.map((tool: { function: { name: string } }) => tool.function.name),
+            ['Ask'],
+          );
+          assert.ok(!body.tool_choice || body.tool_choice === 'auto');
+          response.end(
+            readProtocolStream('chat-completions', questions, {
+              name: 'Ask',
+              callId: 'onboarding',
+            }),
+          );
+        } else {
+          assert.equal(body.tools?.length ?? 0, 0);
+          const answer = JSON.parse(
+            body.messages.findLast((m: { role: string }) => m.role === 'tool').content,
+          );
+          assert.deepEqual(answer.answers, [
+            { id: 'help', selected: [], custom: '先帮我整理下周计划' },
+          ]);
+          response.end(protocolStream('chat-completions', { chunks: ['好的，请提供下周安排。'] }));
+        }
+      } catch (error) {
+        errors.push(error);
+        response.writeHead(500);
+        response.end('fixture failed');
+      }
+    });
+    let app: Awaited<ReturnType<typeof electron.launch>> | undefined;
+    try {
+      server.listen(0, '127.0.0.1');
+      await once(server, 'listening');
+      const env: NodeJS.ProcessEnv = {
+        ...process.env,
+        LIMEA_DISABLE_SANDBOX_SETUP: '1',
+        LIMEA_USER_DATA_DIR: directory,
+      };
+      delete env.ELECTRON_RUN_AS_NODE;
+      delete env.ELECTRON_RENDERER_URL;
+      app = await electron.launch({
+        executablePath: electronPath as unknown as string,
+        args: [resolve('.')],
+        env,
+      });
+      const page = await app.firstWindow();
+      page.setDefaultTimeout(15000);
+      await page.waitForFunction(
+        async () => (await window.limea.getStartupState()).phase === 'shell-ready',
+        undefined,
+        { timeout: 30000 },
+      );
+      await page.evaluate(
+        async (baseURL) => {
+          const api = window.limea as unknown as DesktopApi;
+          localStorage.setItem('limea.language', 'zh-CN');
+          const channel = (await window.limea.listModelServices())
+            .flatMap((v) => v.channels)
+            .find((c) => c.providerId === 'minimax-cn')!;
+          const model = channel.models.find((m) => m.apiModelId === 'MiniMax-M3')!;
+          await window.limea.saveModelSettings({
+            name: 'onboarding-local',
+            providerId: channel.providerId,
+            protocol: 'chat-completions',
+            baseURL,
+            makeActive: true,
+            apiKey: 'local-only',
+            defaultOfferingId: model.offeringId,
+            models: [{ offeringId: model.offeringId, settings: { maxOutputTokens: 256 } }],
+          });
+          await api.saveAskSettings({ askAnswerTimeoutMs: 30000 });
+          await api.characterLibrary({ type: 'create', name: '入驻伙伴' });
+        },
+        `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1`,
+      );
+      await page.reload();
+      const root = page.locator('.workspace-root:visible');
+      await root.getByRole('button', { name: '用户菜单' }).waitFor();
+      await root.locator('.cy-mode-switch').getByText('Team', { exact: true }).click();
+      await root.getByRole('textbox', { name: '公司名称' }).fill('入驻测试');
+      await root.getByRole('button', { name: '创建公司' }).click();
+      const invite = page.getByRole('dialog', { name: '邀请成员' });
+      await invite.getByRole('checkbox', { name: '入驻伙伴', exact: true }).check();
+      await invite.getByRole('button', { name: '确认邀请' }).click();
+      await root
+        .getByRole('navigation', { name: '团队会话' })
+        .getByRole('button', { name: '入驻伙伴', exact: true })
+        .click();
+      await root.locator('.team-ask').waitFor();
+      const composer = root.getByPlaceholder('也可以直接输入回答');
+      assert.equal(await composer.isDisabled(), false);
+      await composer.fill('先帮我整理下周计划');
+      await composer.press('Enter');
+      await root.getByRole('log').getByText('好的，请提供下周安排。', { exact: true }).waitFor();
+      await t.waitFor(async () => assert.equal(await root.locator('.team-ask').count(), 0));
+      const messages = await page.evaluate(async () => {
+        const api = window.limea as unknown as DesktopApi;
+        const room = (await api.listTeamDirectChats()).find(
+          (c) => c.characterId !== 'builtin:blank',
+        )!;
+        return (await api.listMessages({ sessionId: room.sessionId, limit: 20 })).items;
+      });
+      assert.equal(new Set(messages.map((m) => m.runId)).size, 1);
+      assert.equal(messages.filter((m) => m.role === 'user').length, 1);
+      assert.equal(requests.length, 2);
+      assert.deepEqual(errors, []);
+    } finally {
+      await app?.close();
+      server.closeAllConnections();
+      server.close();
+      await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    }
+  },
+);
+
+test(
   '真实桌面 Ask 重载、Esc 回退、整批提交、设置失败、倒计时、停止与超时回显',
   { timeout: 120000 },
   async () => {

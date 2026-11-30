@@ -2,6 +2,101 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { AskQuestionView } from '../../../../shared/contracts/tools/ask.ts';
 import { complete, draftAnswer, empty, skipQuestion, type Draft } from './question-draft.ts';
+import { onboardingView, onboardingCustomAnswers } from '../team/team-onboarding.ts';
+import type { ChatMessage } from '../../../../shared/contracts/chat.ts';
+import type { ChatToolView } from '../../../../shared/contracts/tools/tool.ts';
+
+function onboardingMessages(
+  content = '',
+  tool?: ChatToolView,
+  inputId = 'team-onboarding:a',
+): ChatMessage[] {
+  return [
+    { messageId: inputId, role: 'user', content: '{"type":"team-onboarding"}', parts: [] },
+    {
+      messageId: 'assistant',
+      role: 'assistant',
+      content,
+      parts: tool ? [{ kind: 'tool', tool }] : [],
+    },
+  ].map((message, sequence) => ({
+    sessionId: 'team-dm-a',
+    runId: 'run',
+    sequence,
+    status: 'partial',
+    revision: 1,
+    preview: '',
+    contentLength: message.content.length,
+    createdAt: 1,
+    updatedAt: 1,
+    ...message,
+  })) as ChatMessage[];
+}
+
+test('入驻展示：无模型或空失败保留欢迎语，生成中及真实正文出现后不重复欢迎', () => {
+  assert.equal(onboardingView([], false).hideWelcome, false);
+  assert.equal(onboardingView(onboardingMessages(), true).hideWelcome, true);
+  const failed = onboardingView(onboardingMessages(), false);
+  assert.equal(failed.hideWelcome, false);
+  assert.equal(failed.quietFailure, true);
+  const text = onboardingView(onboardingMessages('你好。'), false);
+  assert.equal(text.hideWelcome, true);
+  assert.equal(text.quietFailure, false);
+});
+
+test('入驻输入框：仅识别当前待答入驻卡，普通 Ask 和 work-question 不改行为', () => {
+  const tool = {
+    executionId: 'ask',
+    name: 'Ask',
+    status: 'running',
+    questionPending: true,
+  } as ChatToolView;
+  const view = onboardingView(onboardingMessages('', tool), true);
+  assert.equal(view.question, tool);
+  assert.equal(view.hideWelcome, true);
+  assert.equal(onboardingView(onboardingMessages('', tool), false).question, undefined);
+  assert.equal(
+    onboardingView(onboardingMessages('', tool, 'team-work:question:1'), true).question,
+    undefined,
+  );
+  assert.equal(
+    onboardingView(onboardingMessages('', tool, 'user-message'), true).question,
+    undefined,
+  );
+  assert.equal(
+    onboardingView(
+      onboardingMessages('', {
+        ...tool,
+        savedAskResult: {
+          type: 'ask-answer',
+          source: 'user',
+          answers: [],
+        },
+      }),
+      true,
+    ).question,
+    undefined,
+  );
+});
+
+test('入驻输入框文字复用卡片其他答案，保留原题标识和自填文字', () => {
+  assert.deepEqual(
+    onboardingCustomAnswers(
+      {
+        questions: [
+          {
+            id: 'help',
+            question: '先做什么？',
+            type: 'single',
+            options: [{ label: '学习' }, { label: '开发' }, { label: '规划' }],
+          },
+        ],
+      },
+      '先帮我整理需求',
+    ),
+    [{ id: 'help', selected: [], custom: '先帮我整理需求' }],
+  );
+});
 
 const q = (id: string, type: 'single' | 'multi' | 'text' = 'single') =>
   ({ id, type, question: id, options: [] }) as unknown as AskQuestionView;
