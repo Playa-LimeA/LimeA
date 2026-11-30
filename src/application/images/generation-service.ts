@@ -166,11 +166,12 @@ export function createGenerationService(
         }),
       ),
     async preview(raw: ImagePreviewRequest) {
-      const input = imagePreviewRequest.parse(raw);
+      const { sessionId, messageId, executionId, reference } = imagePreviewRequest.parse(raw);
       const image = await store.resolveGenerationReference({
-        ...input,
-        reference: 'generated:' + input.executionId,
-        preview: true,
+        sessionId,
+        messageId,
+        reference: 'generated:' + executionId,
+        preview: reference ?? 'gallery',
       });
       if (!image) throw new FileReadError('image-reference-missing');
       return {

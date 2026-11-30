@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import type { ChatToolView } from '../../../../shared/contracts/tools/tool';
 import type { ImageGenerationApi } from '../../../../shared/contracts/image-generation';
 import { LocalImageHostContext } from '../../components/ai-elements/local-image';
-import { imagePreviewUrl } from './image-preview-url';
+import { imagePreviewUrl } from '../../components/image-preview-url';
 import {
   ImageGallery,
   type GalleryItem,
@@ -48,10 +48,12 @@ export function GeneratedImageGallery({
   views,
   sessionId,
   messageId,
+  selection,
 }: {
   views: ChatToolView[];
   sessionId: string;
   messageId: string;
+  selection?: { id: string } | undefined;
 }) {
   const { t } = useTranslation('shell');
   const read = useContext(LocalImageHostContext)?.generated;
@@ -133,7 +135,8 @@ export function GeneratedImageGallery({
               loaded={loaded}
             />
           ))}
-      {shadow && createPortal(<ImageGallery items={items} labels={labels} />, shadow)}
+      {shadow &&
+        createPortal(<ImageGallery items={items} labels={labels} selection={selection} />, shadow)}
     </div>
   );
 }

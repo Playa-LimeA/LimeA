@@ -58,6 +58,8 @@ export const enUS = {
     loadError: 'Could not load image settings',
     reload: 'Reload',
     gallery: 'Generated images',
+    locateImage: 'Show in gallery',
+    referenceImage: 'Referenced image',
     generating: 'Generating',
     complete: 'Complete',
     refining: 'Loading image',

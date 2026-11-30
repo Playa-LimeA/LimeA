@@ -18,6 +18,6 @@ export interface ImageGenerationStore {
     sessionId: string;
     messageId: string;
     reference: string;
-    preview?: boolean;
+    preview?: 'gallery' | 'message';
   }): Promise<ImageReadResult | null>;
 }

@@ -56,6 +56,8 @@ export const zhCN = {
     loadError: '无法加载生图设置',
     reload: '重新载入',
     gallery: '本轮生成的图片',
+    locateImage: '在图库中查看',
+    referenceImage: '引用图片',
     generating: '生成中',
     complete: '已完成',
     refining: '正在显图',

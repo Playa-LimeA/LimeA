@@ -122,6 +122,12 @@ function fileReferenceInstruction(workspaceRoot: string, language: ToolPromptLan
     : `File reference rules: the current conversation workspace root is ${root}. Reference known workspace files with Markdown links: [file name](workspace-relative-path), a specific location as [file name:line](relative-path#L42), and a range as [file name:start–end](relative-path#L42-L60). Resolve paths against this conversation's workspace root and use / separators; percent-encode spaces, #, ?, %, and parentheses within path segments. Do not use absolute paths, .., file://, or external editor protocols. Lines are 1-based. Cite locations only when confirmed by actual read or search results already available; never invent files, line numbers, or ranges. References open the current file, not a historical snapshot. This format rule still applies when tools are unavailable, but it does not mean you have read files or gained tool access: answer only from available results and never claim a read or search you did not perform. Keep ordinary web references as full web Markdown links.`;
 }
 
+function generatedImageInstruction(language: ToolPromptLanguage): string {
+  return language === 'zh-CN'
+    ? '用户明确要求生成新图时，使用本轮可用的 GenerateImage 工具。成功的图片会自动显示在图库；未得到成功回执时如实说明结果。要在正文引用本轮或会话历史中已生成的图片，写成 ![简短说明](generated:执行编号)，直接使用成功回执的 reference 值。用户只要求重新展示旧图时，引用已有图片即可。无法从当前上下文确定是哪张图时，请用户指出原消息，不要猜编号或编造路径。'
+    : 'When the user explicitly requests a new image, call GenerateImage if available. Successful images appear in the gallery automatically. If generation does not return a successful receipt, report the actual outcome. To show a generated image from this turn or the available conversation history in your reply, write ![Short description](generated:execution-id) using the reference value from its successful receipt. If asked only to show an earlier image again, use its existing reference. If you cannot identify the image from the current context, ask the user to point out the original message. Never guess an ID or invent a path.';
+}
+
 type ModelCharacterPrompts = CharacterPromptSections & {
   name?: string;
   characterId?: string;
@@ -538,6 +544,9 @@ export async function createModelDriver(
                         : undefined,
                     workspaceRoot
                       ? fileReferenceInstruction(workspaceRoot, promptLanguage)
+                      : undefined,
+                    conversationMode === 'chat' && !sideChat
+                      ? generatedImageInstruction(promptLanguage)
                       : undefined,
                     tools ? workspaceInstruction(workspaceRoot, promptLanguage) : undefined,
                     compactToolInstruction,

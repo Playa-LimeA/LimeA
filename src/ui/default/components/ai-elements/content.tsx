@@ -46,9 +46,15 @@ import { parseRenderedKnowledgeReference } from '../../../../shared/knowledge-re
 import {
   createFileReferenceMarkdownAdapter,
   fileReferenceMarkdownAdapter,
+  GENERATED_IMAGE_GALLERY_PREFIX,
+  GENERATED_IMAGE_PREVIEW_PREFIX,
 } from './file-reference-markdown';
-import { LocalImage, LocalImageMessageContext } from './local-image';
-import { LOCAL_IMAGE_PREFIX } from '../../../../shared/local-image-reference';
+import { LocalImage, LocalImageHostContext, LocalImageMessageContext } from './local-image';
+import { GeneratedImageReference } from './generated-image-reference';
+import {
+  generatedImageSources,
+  LOCAL_IMAGE_PREFIX,
+} from '../../../../shared/local-image-reference';
 import { math } from './markdown-math';
 import { readOutputViewBlock } from '../../../../shared/output-view-markdown';
 import { parseOutputView } from '../../../../shared/contracts/output-view';
@@ -311,6 +317,19 @@ const MarkdownImage: NonNullable<Components['img']> = (props) => {
   const { t } = useTranslation('shell');
   const source = typeof props.src === 'string' ? props.src : '';
   if (!externalMedia) return <span>{props.alt || t('knowledge.imageOmitted')}</span>;
+  const generatedPrefix = source.startsWith(GENERATED_IMAGE_GALLERY_PREFIX)
+    ? GENERATED_IMAGE_GALLERY_PREFIX
+    : source.startsWith(GENERATED_IMAGE_PREVIEW_PREFIX)
+      ? GENERATED_IMAGE_PREVIEW_PREFIX
+      : null;
+  if (generatedPrefix)
+    return (
+      <GeneratedImageReference
+        executionId={source.slice(generatedPrefix.length)}
+        alt={props.alt ?? ''}
+        inGallery={generatedPrefix === GENERATED_IMAGE_GALLERY_PREFIX}
+      />
+    );
   if (source.startsWith(LOCAL_IMAGE_PREFIX)) {
     try {
       return (
@@ -459,12 +478,22 @@ export function AssistantMarkdown({
     [highlighter],
   );
   const localImages = useContext(LocalImageMessageContext);
+  const imageHost = useContext(LocalImageHostContext);
+  const generatedReferences = Boolean(localImages && imageHost?.generatedMessageReferences);
+  const generatedReferencesKey = useMemo(
+    () => (generatedReferences ? generatedImageSources(content).join(' ') : undefined),
+    [content, generatedReferences],
+  );
   const adapter = useMemo(
     () =>
-      gallerySources
-        ? createFileReferenceMarkdownAdapter(undefined, gallerySources.split(' '))
+      gallerySources || generatedReferencesKey !== undefined
+        ? createFileReferenceMarkdownAdapter(
+            undefined,
+            gallerySources.split(' '),
+            generatedReferencesKey?.split(' ').filter(Boolean),
+          )
         : fileReferenceMarkdownAdapter,
-    [gallerySources],
+    [gallerySources, generatedReferencesKey],
   );
   const knowledgeReferences = useContext(KnowledgeReferenceContext);
   const referencesAvailable =
@@ -487,7 +516,11 @@ export function AssistantMarkdown({
         <OutputStreamingContext.Provider value={streaming}>
           <Streamdown
             // Streamdown 的 memo 不比较 rehypePlugins；上下文启停必须重建清理配置。
-            key={referencesAvailable ? 'file-references:' + gallerySources : 'markdown'}
+            key={
+              referencesAvailable
+                ? `file-references:${gallerySources}:${generatedReferencesKey ?? '-'}`
+                : 'markdown'
+            }
             className={cn('chat-markdown', className)}
             codeBlockMaxHeight="min(80vh, 720px)"
             components={markdownComponents}

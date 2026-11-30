@@ -6,6 +6,7 @@ import type {
 import { imageReadResultSchema } from '../../shared/contracts/tools/image-read.ts';
 import { modelMessagePredicate } from './conversation-command-messages.ts';
 import { generatedImageResult } from '../../shared/contracts/image-generation.ts';
+import { generatedImageSources } from '../../shared/local-image-reference.ts';
 
 export function createImageGenerationRepositories(
   db: DatabaseSync,
@@ -100,10 +101,29 @@ export function createImageGenerationRepositories(
         .prepare(
           `SELECT t.result_json AS result FROM tool_executions t JOIN message_parts p ON p.tool_execution_id=t.execution_id
         JOIN messages m ON m.message_id=p.message_id JOIN messages anchor ON anchor.message_id=? AND anchor.session_id=m.session_id
-        WHERE t.execution_id=? AND t.name='GenerateImage' AND t.status='succeeded' AND m.session_id=? AND m.sequence<=anchor.sequence AND ${modelMessagePredicate(db, 'm')} AND (?=0 OR m.message_id=anchor.message_id)`,
+        WHERE t.execution_id=? AND t.name='GenerateImage' AND t.status='succeeded' AND m.session_id=? AND m.sequence<=anchor.sequence AND ${modelMessagePredicate(db, 'm')}
+          AND (?=0 OR m.message_id=anchor.message_id)
+          AND (?=0 OR (
+            anchor.role='assistant' AND ${modelMessagePredicate(db, 'anchor')}
+            AND EXISTS (SELECT 1 FROM sessions s WHERE s.session_id=anchor.session_id AND s.conversation_mode='chat')
+          ))`,
         )
-        .get(messageId, id, sessionId, Number(!!preview));
-      return row?.result ? generatedImageResult.parse(JSON.parse(String(row.result))).image : null;
+        .get(
+          messageId,
+          id,
+          sessionId,
+          Number(preview === 'gallery'),
+          Number(preview === 'message'),
+        );
+      if (!row?.result) return null;
+      if (preview === 'message') {
+        const parts = db
+          .prepare("SELECT content FROM message_parts WHERE message_id=? AND kind='text'")
+          .all(messageId);
+        if (!parts.some((part) => generatedImageSources(String(part.content)).includes(reference)))
+          return null;
+      }
+      return generatedImageResult.parse(JSON.parse(String(row.result))).image;
     },
   };
 }

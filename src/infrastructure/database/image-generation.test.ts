@@ -29,7 +29,14 @@ async function fixture(t: TestContext) {
   return { db, store, config };
 }
 type Store = ReturnType<typeof createRepositories>;
-async function running(store: Store, sessionId: string, runId: string) {
+type RunMode = 'work' | 'chat';
+function beginRun(
+  store: Store,
+  sessionId: string,
+  runId: string,
+  conversationMode: RunMode = 'work',
+  content = '生成图片',
+) {
   const messageId = runId + '-out';
   store.beginRun({
     sessionId,
@@ -38,11 +45,26 @@ async function running(store: Store, sessionId: string, runId: string) {
     inputMessageId: runId + '-in',
     outputMessageId: messageId,
     createSession: true,
-    content: '生成图片',
+    conversationMode,
+    content,
   });
-  const stepId = runId + '-step',
+  return messageId;
+}
+async function running(
+  store: Store,
+  sessionId: string,
+  runId: string,
+  {
     executionId = randomUUID(),
-    partId = randomUUID();
+    conversationMode = 'work',
+  }: {
+    executionId?: string;
+    conversationMode?: RunMode;
+  } = {},
+) {
+  const messageId = beginRun(store, sessionId, runId, conversationMode);
+  const stepId = runId + '-step';
+  const partId = randomUUID();
   await store.beginModelStep({ runId, stepId, ordinal: 0 });
   await store.beginTool({
     name: 'GenerateImage',
@@ -91,6 +113,31 @@ const snapshot = (id: string): ImageReadResult => ({
   width: 50,
   height: 32,
 });
+const imageLink = (executionId: string) => `![商品图](generated:${executionId})`;
+
+function succeed(store: Store, executionId: string, revision: number) {
+  assert.equal(store.beginImageDispatch({ executionId, revision }), true);
+  store.finishTool({
+    executionId,
+    status: 'succeeded',
+    result: { type: 'generated-image', image: snapshot(executionId) },
+  });
+}
+
+function finish(store: Store, run: Awaited<ReturnType<typeof running>>, text?: string) {
+  const parts = store.getMessage(run.messageId)!.parts;
+  if (text)
+    parts.push({
+      partId: randomUUID(),
+      kind: 'text',
+      ordinal: parts.length,
+      state: 'complete',
+      text,
+      startedAt: 1,
+      endedAt: 2,
+    });
+  store.finishRun({ runId: run.runId, revision: 2, parts, status: 'completed' });
+}
 
 for (const stop of ['process-interrupted', 'app-shutdown'])
   test('按发送和提交事实恢复生图 ' + stop, async (t) => {
@@ -174,51 +221,183 @@ test('密钥与根地址绑定，关闭、换模型与重复保存使旧调用�
 
 test('分支只引用分叉点以前的成功结果与自己绑定的附件', async (t) => {
   const { db, store, config } = await fixture(t);
-  async function finish(runId: string) {
-    const run = await running(store, 'source', runId);
-    store.beginImageDispatch({ revision: config.revision, executionId: run.executionId });
-    await store.finishTool({
-      executionId: run.executionId,
-      status: 'succeeded',
-      result: { type: 'generated-image', image: snapshot(run.executionId) },
-    });
-    store.finishRun({
-      runId,
-      revision: 2,
-      parts: store.getMessage(run.messageId)!.parts,
-      status: 'completed',
-    });
+  async function draw(runId: string) {
+    const run = await running(store, 'source', runId, { conversationMode: 'chat' });
+    succeed(store, run.executionId, config.revision);
+    finish(store, run, imageLink(run.executionId));
     return run;
   }
-  const first = await finish('one');
+  const first = await draw('one');
   const attachment = randomUUID();
   db.prepare(
     "INSERT INTO message_attachments(attachment_id,state,session_id,message_id,ordinal,kind,name,media_type,bytes,image_json,created_at) VALUES(?,'bound','source','one-in',0,'image','商品.png','image/png',300,?,1)",
   ).run(attachment, JSON.stringify(snapshot(attachment)));
-  const later = await finish('two');
+  const later = await draw('two');
   store.createConversationBranch({
     sessionId: 'source',
     messageId: first.messageId,
     branchSessionId: 'branch',
     title: '分支',
   });
-  const branch = await running(store, 'branch', 'followup');
+  const branchMessageId = beginRun(store, 'branch', 'followup', 'chat');
+  store.saveOutput({
+    runId: 'followup',
+    revision: 1,
+    content: [imageLink(first.executionId), imageLink(later.executionId)].join('\n\n'),
+  });
   const other = await running(store, 'other', 'unrelated');
-  const read = (sessionId: string, messageId: string, reference: string, preview = false) =>
-    store.resolveGenerationReference({ sessionId, messageId, reference, preview });
+  const read = (
+    sessionId: string,
+    messageId: string,
+    reference: string,
+    preview?: 'gallery' | 'message',
+  ) =>
+    store.resolveGenerationReference({
+      sessionId,
+      messageId,
+      reference,
+      ...(preview && { preview }),
+    });
   const ref = 'generated:' + first.executionId;
-  assert.equal(read('branch', branch.messageId, ref)?.imageRefId, first.executionId);
-  assert.equal(read('branch', branch.messageId, 'generated:' + later.executionId), null);
+  const laterRef = 'generated:' + later.executionId;
+  assert.equal(read('branch', branchMessageId, ref)?.imageRefId, first.executionId);
+  assert.equal(read('branch', branchMessageId, ref, 'message')?.imageRefId, first.executionId);
+  assert.equal(read('branch', branchMessageId, laterRef), null);
+  assert.equal(read('branch', branchMessageId, laterRef, 'message'), null);
   assert.equal(read('source', 'one-in', ref), null);
   assert.equal(read('other', other.messageId, ref), null);
-  assert.equal(read('branch', branch.messageId, ref, true), null);
-  assert.equal(read('source', first.messageId, ref, true)?.imageRefId, first.executionId);
+  assert.equal(read('branch', branchMessageId, ref, 'gallery'), null);
+  assert.equal(read('source', first.messageId, ref, 'gallery')?.imageRefId, first.executionId);
+  assert.equal(read('source', first.messageId, ref, 'message')?.imageRefId, first.executionId);
+  const copiedMessage = db
+    .prepare(
+      'SELECT b.message_id FROM conversation_branch_messages b JOIN messages m USING (message_id) WHERE m.session_id=? AND b.source_message_id=?',
+    )
+    .get('branch', first.messageId)!;
+  assert.equal(
+    read('branch', String(copiedMessage.message_id), ref, 'message')?.imageRefId,
+    first.executionId,
+  );
   const copy = db
     .prepare("SELECT attachment_id FROM message_attachments WHERE session_id='branch'")
     .get()!;
-  assert.equal(read('branch', branch.messageId, 'attachment:' + attachment), null);
+  assert.equal(read('branch', branchMessageId, 'attachment:' + attachment), null);
   assert.equal(
-    read('branch', branch.messageId, 'attachment:' + copy.attachment_id)?.imageRefId,
+    read('branch', branchMessageId, 'attachment:' + copy.attachment_id)?.imageRefId,
     attachment,
+  );
+});
+
+test('正文预览只允许助手已保存的显式图片和当时可见的成功来源', async (t) => {
+  const { db, store, config } = await fixture(t);
+  async function settle(sessionId: string, runId: string, options?: Parameters<typeof running>[3]) {
+    const run = await running(store, sessionId, runId, { conversationMode: 'chat', ...options });
+    succeed(store, run.executionId, config.revision);
+    finish(store, run);
+    return run;
+  }
+
+  const first = await settle('source', 'first');
+  const outside = await settle('work', 'outside', { conversationMode: 'work' });
+  const unsuccessful = [];
+  for (const status of ['cancelled', 'failed', 'unknown'] as const) {
+    const run = await running(store, 'source', status, { conversationMode: 'chat' });
+    store.finishTool({ executionId: run.executionId, status });
+    finish(store, run);
+    unsuccessful.push(run.executionId);
+  }
+
+  const messageId = beginRun(store, 'source', 'anchor', 'chat', imageLink(first.executionId));
+  const read = (executionId: string, anchor = messageId) =>
+    store.resolveGenerationReference({
+      sessionId: 'source',
+      messageId: anchor,
+      reference: 'generated:' + executionId,
+      preview: 'message',
+    });
+  assert.equal(read(first.executionId), null);
+  assert.equal(read(first.executionId, 'anchor-in'), null);
+  const reason = {
+    partId: randomUUID(),
+    kind: 'reasoning' as const,
+    ordinal: 0,
+    state: 'complete' as const,
+    text: imageLink(first.executionId),
+    startedAt: 1,
+    endedAt: 2,
+  };
+  const textPart = {
+    partId: randomUUID(),
+    kind: 'text' as const,
+    ordinal: 1,
+    state: 'streaming' as const,
+    text: [
+      `\`${imageLink(first.executionId)}\``,
+      `[普通链接](generated:${first.executionId})`,
+      imageLink(first.executionId).slice(0, -1),
+      '![引用式图片][reference]',
+      `[reference]: generated:${first.executionId}`,
+    ].join('\n\n'),
+    startedAt: 2,
+    endedAt: null,
+  };
+  store.saveOutput({ runId: 'anchor', revision: 1, parts: [reason, textPart] });
+  assert.equal(read(first.executionId), null);
+
+  const futureId = randomUUID();
+  const ids = [first.executionId, outside.executionId, futureId, ...unsuccessful];
+  store.finishRun({
+    runId: 'anchor',
+    revision: 2,
+    status: 'completed',
+    parts: [
+      reason,
+      {
+        ...textPart,
+        state: 'complete',
+        text: [textPart.text, ...ids.map(imageLink)].join('\n\n'),
+        endedAt: 3,
+      },
+    ],
+  });
+  await settle('source', 'future', { executionId: futureId });
+  assert.equal(read(first.executionId)?.imageRefId, first.executionId);
+  for (const id of ids.slice(1)) assert.equal(read(id), null);
+
+  const hide = db.prepare(
+    "INSERT INTO conversation_command_messages (message_id,request_key,command,model_visible) VALUES (?,'test','compact',0)",
+  );
+  hide.run(messageId);
+  assert.equal(read(first.executionId), null);
+  db.prepare('DELETE FROM conversation_command_messages WHERE message_id=?').run(messageId);
+  hide.run(first.messageId);
+  assert.equal(read(first.executionId), null);
+
+  const workMessageId = beginRun(store, 'work', 'work-anchor', 'work');
+  store.saveOutput({
+    runId: 'work-anchor',
+    revision: 1,
+    content: imageLink(outside.executionId),
+  });
+  const workReference = { sessionId: 'work', reference: 'generated:' + outside.executionId };
+  assert.equal(
+    store.resolveGenerationReference({
+      ...workReference,
+      messageId: workMessageId,
+      preview: 'message',
+    }),
+    null,
+  );
+  assert.equal(
+    store.resolveGenerationReference({ ...workReference, messageId: workMessageId })?.imageRefId,
+    outside.executionId,
+  );
+  assert.equal(
+    store.resolveGenerationReference({
+      ...workReference,
+      messageId: outside.messageId,
+      preview: 'gallery',
+    })?.imageRefId,
+    outside.executionId,
   );
 });
