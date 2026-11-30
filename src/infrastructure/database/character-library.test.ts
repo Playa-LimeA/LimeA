@@ -12,6 +12,7 @@ import {
   BLANK_CHARACTER_ID,
   type WorldbookEntry,
 } from '../../shared/contracts/character-library.ts';
+import { teamOnboardingInputId } from '../../shared/contracts/team-notice.ts';
 import type { StoredCharacterRevision } from '../../application/ports/character-library-store.ts';
 
 const migrationsDirectory = resolve('src/infrastructure/database/migrations');
@@ -233,6 +234,46 @@ test('reinstalling a character restores only its team direct conversation and hi
   const upgraded = store.listTeamDirectChats().find((chat) => chat.sessionId === memberChat)!;
   assert.equal(upgraded.characterRevision, 2);
   assert.equal(upgraded.latestCharacterRevision, 2);
+});
+
+test('删除角色时撤销暂停的入驻询问，重装同一身份后不会补发', async (t) => {
+  const db = new DatabaseSync(':memory:');
+  t.after(() => db.close());
+  db.exec('PRAGMA foreign_keys=ON');
+  await migrateDatabase(
+    db,
+    loadMigrations(migrationsDirectory),
+    () => {},
+    async () => {},
+  );
+  const store = createRepositories(db);
+  const characterId = 'card:member';
+  const card = revision(characterId);
+  const sessionId = teamDirectSessionId(characterId);
+  const inputId = teamOnboardingInputId(characterId);
+  store.initializeCharacterLibrary([revision(BLANK_CHARACTER_ID, 1, []), card]);
+  store.teamRoster({ op: 'initialize', memberIds: [], assistantMemberId: null });
+  store.teamRoster({ op: 'invite', memberIds: [characterId] });
+  assert.equal(store.nextSessionInput({ sessionId })?.inputId, inputId);
+  store.pauseSessionInputQueue({ sessionId, reason: 'model-unavailable' });
+
+  store.deleteCharacter(characterId);
+  assert.equal(
+    db.prepare('SELECT state FROM session_inputs WHERE input_id=?').get(inputId)?.state,
+    'deleted',
+  );
+  assert.equal(store.sessionInputAction({ action: 'snapshot', sessionId }).queue.pauseReason, null);
+
+  store.saveCharacterRevision({ ...card, expectedRevision: 0 });
+  assert.equal(store.getConversationCharacter(sessionId).character.characterId, characterId);
+  store.teamRoster({ op: 'invite', memberIds: [characterId] });
+  assert.deepEqual(store.resumeTeamNoticeQueues('model-available'), []);
+  assert.equal(store.nextSessionInput({ sessionId }), null);
+  assert.equal(
+    db.prepare('SELECT input_id FROM team_member_onboarding WHERE character_id=?').get(characterId)
+      ?.input_id,
+    inputId,
+  );
 });
 
 test('older development sessions migrate to the blank character before library initialization', async () => {

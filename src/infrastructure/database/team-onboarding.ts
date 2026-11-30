@@ -1,10 +1,23 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { teamDirectSessionId } from '../../application/conversations/team-direct-session.ts';
 import { teamOnboardingInputId } from '../../shared/contracts/team-notice.ts';
-import { enqueueSessionInput } from './session-inputs.ts';
+import { afterInputRemoval, enqueueSessionInput } from './session-inputs.ts';
 
 export const onboardingEnvelope = (characterId: string) =>
   JSON.stringify({ type: 'team-onboarding', characterId });
+
+/** Called inside the mutation transaction; keep the marker and any dispatched run. */
+export function withdrawTeamOnboarding(db: DatabaseSync, characterId: string, now: number) {
+  if (!db.prepare("SELECT 1 FROM sqlite_schema WHERE name='team_member_onboarding'").get()) return;
+  const sessionId = teamDirectSessionId(characterId);
+  const { changes } = db
+    .prepare(
+      `UPDATE session_inputs SET state='deleted',updated_at=?,version=version+1
+       WHERE session_id=? AND input_id=? AND state='queued'`,
+    )
+    .run(now, sessionId, teamOnboardingInputId(characterId));
+  if (changes) afterInputRemoval(db, sessionId);
+}
 
 /** Called inside the roster transaction; the marker survives membership removal. */
 export function enqueueTeamOnboarding(db: DatabaseSync, characterId: string, now: number) {
@@ -12,7 +25,11 @@ export function enqueueTeamOnboarding(db: DatabaseSync, characterId: string, now
   const added = db
     .prepare('INSERT OR IGNORE INTO team_member_onboarding VALUES(?,?,?)')
     .run(characterId, inputId, now);
-  if (!added.changes) return;
+  if (!added.changes) {
+    // A rejoining member must not inherit an old, undispatched onboarding input.
+    withdrawTeamOnboarding(db, characterId, now);
+    return;
+  }
   const sessionId = teamDirectSessionId(characterId);
   db.prepare(
     `INSERT INTO sessions(session_id,title,created_at,updated_at,conversation_mode)

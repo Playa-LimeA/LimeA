@@ -1,8 +1,4 @@
-import {
-  createTeamNoticeWake,
-  onboardingContext,
-  onboardingCanExecute,
-} from './team-onboarding.ts';
+import { createTeamNoticeWake, onboardingContext } from './team-onboarding.ts';
 import {
   teamMessageTool,
   listTeamMembersTool,
@@ -1120,13 +1116,7 @@ export function composeServices(options: {
       },
       authorize: async (run, record, signal, pending, definition) => {
         if (isTeamOnboardingInput(run.inputMessageId)) {
-          if (
-            !onboardingCanExecute(
-              run,
-              record.name,
-              await database.store.listQuestions(run.sessionId),
-            )
-          )
+          if (!teamCanCall(run.requestKey, run.inputMessageId, record.name))
             throw new FileReadError('team-tools-unavailable');
           return { workspaceRoot: '', signal };
         }

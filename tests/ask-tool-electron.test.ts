@@ -65,20 +65,29 @@ test(
             ['Ask'],
           );
           assert.ok(!body.tool_choice || body.tool_choice === 'auto');
+          const repeated = {
+            questions: [{ ...questions.questions[0]!, question: '这道重复的题不应显示' }],
+          };
           response.end(
             readProtocolStream('chat-completions', questions, {
               name: 'Ask',
               callId: 'onboarding',
-            }),
+              finish: false,
+            }) +
+              readProtocolStream('chat-completions', repeated, {
+                name: 'Ask',
+                callId: 'onboarding-repeated',
+                chatToolIndex: 1,
+              }),
           );
         } else {
           assert.equal(body.tools?.length ?? 0, 0);
-          const answer = JSON.parse(
-            body.messages.findLast((m: { role: string }) => m.role === 'tool').content,
-          );
-          assert.deepEqual(answer.answers, [
+          const results = body.messages.filter((m: { role: string }) => m.role === 'tool');
+          assert.equal(results.length, 2);
+          assert.deepEqual(JSON.parse(results[0].content).answers, [
             { id: 'help', selected: [], custom: '先帮我整理下周计划' },
           ]);
+          assert.match(results[1].content, /ask-onboarding-already-issued/u);
           response.end(protocolStream('chat-completions', { chunks: ['好的，请提供下周安排。'] }));
         }
       } catch (error) {
@@ -110,7 +119,7 @@ test(
         undefined,
         { timeout: 30000 },
       );
-      await page.evaluate(
+      const characterId = await page.evaluate(
         async (baseURL) => {
           const api = window.limea as unknown as DesktopApi;
           localStorage.setItem('limea.language', 'zh-CN');
@@ -129,7 +138,7 @@ test(
             models: [{ offeringId: model.offeringId, settings: { maxOutputTokens: 256 } }],
           });
           await api.saveAskSettings({ askAnswerTimeoutMs: 30000 });
-          await api.characterLibrary({ type: 'create', name: '入驻伙伴' });
+          return (await api.characterLibrary({ type: 'create', name: '入驻伙伴' })).characterId;
         },
         `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1`,
       );
@@ -142,17 +151,42 @@ test(
       const invite = page.getByRole('dialog', { name: '邀请成员' });
       await invite.getByRole('checkbox', { name: '入驻伙伴', exact: true }).check();
       await invite.getByRole('button', { name: '确认邀请' }).click();
-      await root
+      const member = root
         .getByRole('navigation', { name: '团队会话' })
-        .getByRole('button', { name: '入驻伙伴', exact: true })
-        .click();
+        .getByRole('button', { name: '入驻伙伴', exact: true });
+      await member.click();
       await root.locator('.team-ask').waitFor();
+      await page.evaluate(async (id) => {
+        const api = window.limea as unknown as DesktopApi;
+        const character = await api.characterLibrary({ type: 'get', characterId: id });
+        await api.characterLibrary({
+          type: 'save',
+          characterId: id,
+          expectedRevision: character.revision,
+          name: character.name,
+          description: '等待入驻作答时保存的新修订',
+          texts: character.texts,
+        });
+      }, characterId);
+      const modes = root.locator('.cy-mode-switch');
+      await modes.getByText('Work', { exact: true }).click();
+      await modes.getByText('Team', { exact: true }).click();
+      await member.click();
+      await root.locator('.team-ask').waitFor();
+      const upgrade = root.getByRole('button', { name: '升级至修订 2' });
+      await upgrade.waitFor();
+      assert.equal(await upgrade.isDisabled(), true);
       const composer = root.getByPlaceholder('也可以直接输入回答');
       assert.equal(await composer.isDisabled(), false);
       await composer.fill('先帮我整理下周计划');
       await composer.press('Enter');
       await root.getByRole('log').getByText('好的，请提供下周安排。', { exact: true }).waitFor();
       await t.waitFor(async () => assert.equal(await root.locator('.team-ask').count(), 0));
+      await t.waitFor(async () => assert.equal(await upgrade.isEnabled(), true));
+      const settled = root.locator('.team-ask-settled');
+      assert.equal(await settled.count(), 1);
+      await settled.getByText('希望我先帮你做什么？', { exact: true }).waitFor();
+      await settled.getByText('先帮我整理下周计划', { exact: true }).waitFor();
       const messages = await page.evaluate(async () => {
         const api = window.limea as unknown as DesktopApi;
         const room = (await api.listTeamDirectChats()).find(

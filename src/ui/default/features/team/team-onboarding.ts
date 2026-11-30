@@ -1,7 +1,6 @@
 import type { ChatMessage } from '../../../../shared/contracts/chat.ts';
 import { isTeamOnboardingInput } from '../../../../shared/contracts/team-notice.ts';
-import { askQuestionViews, type AskInput } from '../../../../shared/contracts/tools/ask.ts';
-import { draftAnswer, empty } from '../chat/question-draft.ts';
+import { askInputSchema, askQuestionViews } from '../../../../shared/contracts/tools/ask.ts';
 
 export function onboardingView(messages: ChatMessage[], running: boolean) {
   const last = messages.at(-1);
@@ -10,7 +9,7 @@ export function onboardingView(messages: ChatMessage[], running: boolean) {
     messages.some(
       (m) => m.runId === last.runId && m.role === 'user' && isTeamOnboardingInput(m.messageId),
     );
-  const question =
+  const pendingAsk =
     onboarding && running
       ? last?.parts.find(
           (p) =>
@@ -20,18 +19,22 @@ export function onboardingView(messages: ChatMessage[], running: boolean) {
             !p.tool.savedAskResult,
         )?.tool
       : undefined;
+  const input = pendingAsk ? askInputSchema.safeParse(pendingAsk.input) : undefined;
+  const question =
+    input?.success && input.data.questions.length === 1
+      ? askQuestionViews(input.data)[0]
+      : undefined;
   const visible = messages.some(
     (m) =>
       m.role === 'assistant' &&
       (m.content.trim() ||
         m.parts.some((p) => (p.kind === 'text' && p.text.trim()) || p.tool?.name === 'Ask')),
   );
-  return { question, hideWelcome: visible || running, quietFailure: onboarding && !visible };
-}
-
-/** Use exactly the card's custom-answer format, including IDs and empty selections. */
-export function onboardingCustomAnswers(input: AskInput, text: string) {
-  return askQuestionViews(input).map((q) =>
-    draftAnswer(q, { ...empty(), other: true, custom: text }),
-  );
+  return {
+    waitingForAnswer: !!pendingAsk,
+    directAnswer:
+      pendingAsk && question ? { questionId: pendingAsk.executionId, question } : undefined,
+    hideWelcome: visible || running,
+    quietFailure: onboarding && !visible,
+  };
 }

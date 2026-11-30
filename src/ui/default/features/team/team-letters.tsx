@@ -107,6 +107,7 @@ export function teamTranscript(
     for (const part of parts) {
       const tool = part.tool;
       if (tool?.name === 'Ask') {
+        if (tool.errorCode === 'ask-onboarding-already-issued') continue;
         rows.push({
           id: tool.executionId,
           at: part.startedAt,

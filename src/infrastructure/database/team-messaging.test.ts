@@ -33,7 +33,6 @@ import { createAskTool } from '../../harness/tools/builtin/ask.ts';
 import {
   createTeamNoticeWake,
   onboardingContext,
-  onboardingCanExecute,
 } from '../../backend/bootstrap/team-onboarding.ts';
 import type { ConversationStore } from '../../application/ports/conversation-store.ts';
 import { setImmediate as tick } from 'node:timers/promises';
@@ -167,6 +166,11 @@ test('入驻：初始化不补问，批量邀请原子入队，重复邀请和�
   db.prepare('DELETE FROM team_company_members WHERE character_id=?').run('b');
   store.teamRoster({ op: 'invite', memberIds: ['b'] });
   assert.equal(db.prepare('SELECT count(*) AS n FROM session_inputs').get()!.n, 2);
+  assert.equal(store.nextSessionInput({ sessionId: teamDirectSessionId('b') }), null);
+  assert.equal(
+    store.nextSessionInput({ sessionId: teamDirectSessionId('outside') })?.teamRecipientId,
+    'outside',
+  );
 });
 
 test('入驻：宿主身份只开放 Ask，画像记忆为空且不获取来信和目录', async (t) => {
@@ -253,18 +257,11 @@ test('入驻：队列跨关库恢复，已进入 Ask 的运行重启后不重放
     ],
   };
   const executionId = seedTeamExecution(db, run, stepId, questions, 'Ask');
-  const card = store.createQuestion({
-    executionId,
-    questionId: executionId,
-    questions,
-    timeoutMs: 30000,
-  });
+  const input = { executionId, questionId: executionId, questions, timeoutMs: 30000 };
+  const card = store.createQuestion(input);
   assert.equal(card.timeoutMs, null);
-  assert.equal(onboardingCanExecute(run, 'Ask', [card]), true);
-  for (const tool of ['Read', 'TeamMessage', 'Remember', 'TeamWorkDispatch', 'WebSearch'])
-    assert.equal(onboardingCanExecute(run, tool, [card]), false);
-  assert.equal(onboardingCanExecute(run, 'Ask', [{ ...card, status: 'answered' }]), false);
   assert.equal(card.deadlineAt, null);
+  assert.deepEqual(store.createQuestion(input), card);
   db.close();
   const reopened = await fixture(t, new DatabaseSync(path));
   reopened.store.interruptRuns('process-interrupted');
@@ -376,7 +373,7 @@ test('办公室事务保留工位、过滤失效成员，并在席位写失败�
     name: 'b',
     avatarUrl: avatar,
     seatIndex: 0,
-    activity: 'queued',
+    activity: 'idle',
   });
   assert.deepEqual(seatMap(), { b: 1, outside: 0 });
   const saved = store.getTeamOfficeSnapshot();
@@ -856,7 +853,7 @@ test('入驻：auto 语言按中文角色判断，不用 ASCII 信封，模型�
 
 for (const plainText of [false, true])
   test(
-    `入驻真实循环：${plainText ? '纯文本正常完成' : 'Ask 自填答案同轮继续，续步收回 Ask'}`,
+    `入驻真实循环：${plainText ? '纯文本正常完成' : '同一步重复调用只出一张卡，自填回答后收回 Ask'}`,
     { timeout: 15000 },
     async (t) => {
       const { store: raw } = await fixture(t);
@@ -919,6 +916,7 @@ for (const plainText of [false, true])
                 assert.equal(input.toolChoice, undefined);
                 if (!plainText) {
                   yield { type: 'tool-call', id: 'ask', name: 'Ask', input: questions };
+                  yield { type: 'tool-call', id: 'repeated', name: 'Ask', input: questions };
                   yield { type: 'finish', toolCalls: true };
                   return;
                 }
@@ -944,6 +942,17 @@ for (const plainText of [false, true])
         await finished.promise;
         assert.equal(raw.getRun(run.runId)?.status, 'completed');
         assert.equal(step, plainText ? 1 : 2);
+        if (!plainText) {
+          const asks = raw
+            .getMessage(run.outputMessageId)!
+            .parts.flatMap((part) => (part.tool?.name === 'Ask' ? [part.tool] : []));
+          assert.deepEqual(
+            asks.map((tool) => tool.status),
+            ['succeeded', 'failed'],
+          );
+          assert.equal(asks[1]?.errorCode, 'ask-onboarding-already-issued');
+          assert.equal(raw.listQuestions(sessionId).length, 0);
+        }
       } finally {
         await runs.dispose();
         await service.dispose();

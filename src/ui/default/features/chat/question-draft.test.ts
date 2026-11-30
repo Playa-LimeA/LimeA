@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import type { AskQuestionView } from '../../../../shared/contracts/tools/ask.ts';
+import type { AskInput, AskQuestionView } from '../../../../shared/contracts/tools/ask.ts';
 import { complete, draftAnswer, empty, skipQuestion, type Draft } from './question-draft.ts';
-import { onboardingView, onboardingCustomAnswers } from '../team/team-onboarding.ts';
+import { onboardingView } from '../team/team-onboarding.ts';
 import type { ChatMessage } from '../../../../shared/contracts/chat.ts';
 import type { ChatToolView } from '../../../../shared/contracts/tools/tool.ts';
 
@@ -44,24 +44,34 @@ test('入驻展示：无模型或空失败保留欢迎语，生成中及真实�
   assert.equal(text.quietFailure, false);
 });
 
+const helpQuestion: AskInput['questions'][number] = {
+  id: 'help',
+  question: '先做什么？',
+  type: 'single',
+  options: [{ label: '学习' }, { label: '开发' }, { label: '规划' }],
+};
+const onboardingAsk = {
+  executionId: 'ask',
+  name: 'Ask',
+  status: 'running',
+  questionPending: true,
+  input: { questions: [helpQuestion] },
+} as ChatToolView;
+
 test('入驻输入框：仅识别当前待答入驻卡，普通 Ask 和 work-question 不改行为', () => {
-  const tool = {
-    executionId: 'ask',
-    name: 'Ask',
-    status: 'running',
-    questionPending: true,
-  } as ChatToolView;
+  const tool = onboardingAsk;
   const view = onboardingView(onboardingMessages('', tool), true);
-  assert.equal(view.question, tool);
+  assert.equal(view.waitingForAnswer, true);
+  assert.equal(view.directAnswer?.questionId, tool.executionId);
   assert.equal(view.hideWelcome, true);
-  assert.equal(onboardingView(onboardingMessages('', tool), false).question, undefined);
+  assert.equal(onboardingView(onboardingMessages('', tool), false).waitingForAnswer, false);
   assert.equal(
-    onboardingView(onboardingMessages('', tool, 'team-work:question:1'), true).question,
-    undefined,
+    onboardingView(onboardingMessages('', tool, 'team-work:question:1'), true).waitingForAnswer,
+    false,
   );
   assert.equal(
-    onboardingView(onboardingMessages('', tool, 'user-message'), true).question,
-    undefined,
+    onboardingView(onboardingMessages('', tool, 'user-message'), true).waitingForAnswer,
+    false,
   );
   assert.equal(
     onboardingView(
@@ -74,28 +84,33 @@ test('入驻输入框：仅识别当前待答入驻卡，普通 Ask 和 work-que
         },
       }),
       true,
-    ).question,
-    undefined,
+    ).waitingForAnswer,
+    false,
   );
 });
 
 test('入驻输入框文字复用卡片其他答案，保留原题标识和自填文字', () => {
+  const { directAnswer } = onboardingView(onboardingMessages('', onboardingAsk), true);
+  assert.ok(directAnswer);
   assert.deepEqual(
-    onboardingCustomAnswers(
-      {
-        questions: [
-          {
-            id: 'help',
-            question: '先做什么？',
-            type: 'single',
-            options: [{ label: '学习' }, { label: '开发' }, { label: '规划' }],
-          },
-        ],
-      },
-      '先帮我整理需求',
-    ),
-    [{ id: 'help', selected: [], custom: '先帮我整理需求' }],
+    draftAnswer(directAnswer.question, { ...empty(), other: true, custom: '先帮我整理需求' }),
+    { id: 'help', selected: [], custom: '先帮我整理需求' },
   );
+});
+
+test('多题入驻询问保留卡片作答，输入框不代答整批', () => {
+  const tool: ChatToolView = {
+    ...onboardingAsk,
+    input: {
+      questions: [
+        helpQuestion,
+        { id: 'name', question: '如何称呼你？', type: 'text', options: [] },
+      ],
+    },
+  };
+  const view = onboardingView(onboardingMessages('', tool), true);
+  assert.equal(view.waitingForAnswer, true);
+  assert.equal(view.directAnswer, undefined);
 });
 
 const q = (id: string, type: 'single' | 'multi' | 'text' = 'single') =>
