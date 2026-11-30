@@ -21,7 +21,8 @@
 > Have you ever imagined your favorite characters living on your computer, working alongside you, helping you study and organize your notes, chatting with you, and even playing games together?
 >
 > LimeA combines the capabilities of modern coding agents with a more personal sense of companionship. Your characters are more than someone to chat with — they can work with you, learn with you, play with you, and help you grow.
->
+
+> [!NOTE]
 > In LimeA, characters can also move into a 3D town, live their own lives, and interact with one another in a virtual world where you can see their everyday activities unfold.
 >
 > You can even start your own company, give your characters a place to work in a 3D office, and watch how your AI employees work, collaborate, and spend their day.
