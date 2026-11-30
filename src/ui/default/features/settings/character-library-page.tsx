@@ -1,5 +1,6 @@
-import { Suspense, useCallback, useEffect, useState, type ComponentProps } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ComponentProps } from 'react';
 import { useTranslation } from 'react-i18next';
+import { ArrowLeft, Camera, Copy, Download, Ellipsis, Search, Trash2 } from 'lucide-react';
 import type {
   CharacterDocument,
   CharacterLibraryApi,
@@ -7,19 +8,22 @@ import type {
 } from '../../../../shared/contracts/character-library';
 import {
   BLANK_CHARACTER_ID,
-  CHARACTER_IMAGE_REFERENCE_LIMIT,
-  characterDeclaredFiles,
   characterExampleFiles,
 } from '../../../../shared/contracts/character-library';
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
-import { Textarea } from '../../components/ui/textarea';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../components/ui/tabs';
+import {
+  Dropdown,
+  DropdownDivider,
+  DropdownItem,
+  DropdownMenu,
+  DropdownTrigger,
+} from '../../components/ui/dropdown';
 import { CharacterAvatar, characterAvatarUrl } from '../../components/character-avatar';
-import { MarkdownViewToggle } from '../../components/markdown-view-toggle';
-import { AssistantMarkdown } from '../chat/assistant-markdown';
-import { CharacterEntryEditor } from './character-entry-editor';
-import { CharacterSpeechBinding } from './character-speech-binding';
 import { CharacterWorkIcon } from '../../components/character-work-icon';
+import { CharacterFilesPanel, type CharacterNewFile } from './character-files-panel';
+import { CharacterProfilePanel } from './character-profile-panel';
 import './character-library.css';
 
 export function CharacterTile({
@@ -64,6 +68,10 @@ export function CharacterTile({
     </button>
   );
 }
+
+const ALL_WORKS = '';
+const UNCATEGORIZED = '\0uncategorized';
+
 export function CharacterLibraryPage({
   services,
   onChange,
@@ -78,20 +86,18 @@ export function CharacterLibraryPage({
   const { t } = useTranslation('shell');
   const [characters, setCharacters] = useState<CharacterSummary[]>([]);
   const [document, setDocument] = useState<CharacterDocument | null>(null);
-  const [activeFile, setActiveFile] = useState('');
-  const [markdownMode, setMarkdownMode] = useState<'preview' | 'code'>('code');
-  const [listMode, setListMode] = useState(false);
-  const [newFiles, setNewFiles] = useState<
-    Array<{ path: string; kind: 'fixed' | 'worldbook' | 'examples' }>
-  >([]);
-  const [creatingKind, setCreatingKind] = useState<'fixed' | 'worldbook' | 'examples' | null>(null);
-  const [fileName, setFileName] = useState('');
+  const [tab, setTab] = useState<'profile' | 'files'>('profile');
+  const [newFiles, setNewFiles] = useState<CharacterNewFile[]>([]);
+  const [filesKey, setFilesKey] = useState(0);
   const [entryEditing, setEntryEditing] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [pendingDelete, setPendingDelete] = useState(false);
+  const [pendingLeave, setPendingLeave] = useState(false);
+  const [query, setQuery] = useState('');
+  const [workFilter, setWorkFilter] = useState(ALL_WORKS);
   const refresh = useCallback(
     async () => setCharacters(await services.characterLibrary({ type: 'list' })),
     [services],
@@ -124,201 +130,295 @@ export function CharacterLibraryPage({
       onSavingChange(false);
     }
   };
-  const openDocument = (value: CharacterDocument) => {
+  /** 打开角色或载入新修订。`keepView` 用于保存后留在当前标签和文件。 */
+  const openDocument = (value: CharacterDocument, keepView = false) => {
     setDocument(value);
-    const first = characterDeclaredFiles(value.manifest).find((file) => file.path in value.texts);
-    setActiveFile(first?.path ?? '');
-    setListMode(
-      first?.role === 'worldbook' ||
-        first?.role === 'voiceExamples' ||
-        characterExampleFiles(value.manifest).includes(first?.path ?? ''),
-    );
+    if (!keepView) {
+      setTab('profile');
+      setFilesKey((key) => key + 1);
+    }
     setNewFiles([]);
-    setCreatingKind(null);
     setEntryEditing(false);
     setDirty(false);
     setPendingDelete(false);
+    setPendingLeave(false);
   };
-  const updateReferenceImages = (action: () => Promise<CharacterDocument | null>) =>
+  const closeDocument = () => {
+    setDocument(null);
+    setDirty(false);
+    setEntryEditing(false);
+    setPendingDelete(false);
+    setPendingLeave(false);
+    setNewFiles([]);
+  };
+  const requestClose = () => {
+    if (dirty || entryEditing) setPendingLeave(true);
+    else closeDocument();
+  };
+  const afterLibraryChange = async () => {
+    await refresh();
+    onChange();
+  };
+  const updateImmediately = (action: () => Promise<CharacterDocument | null>, message = '') =>
     run(async () => {
       const value = await action();
       if (!value) return;
-      setDocument(value);
-      await refresh();
-      onChange();
+      openDocument(value, true);
+      await afterLibraryChange();
+      if (message) setNotice(message);
     });
-  const isMarkdown = /\.(?:md|markdown|mdown|mkd|mkdn)$/i.test(activeFile);
-  const previewing = !listMode && isMarkdown && markdownMode === 'preview';
-  const files = document
-    ? characterDeclaredFiles(document.manifest).filter((file) => file.path in document.texts)
-    : [];
-  const examples = document ? characterExampleFiles(document.manifest) : [];
-  const kindOf = (file: (typeof files)[number]) =>
-    file.role === 'worldbook'
-      ? 'worldbook'
-      : file.role === 'voiceExamples' || examples.includes(file.path)
-        ? 'examples'
-        : ['fixed', 'system', 'soul'].includes(file.role)
-          ? 'fixed'
-          : 'other';
-  const activeKind = files.find((file) => file.path === activeFile);
-  const entryKind = activeKind && kindOf(activeKind);
-  const fileLabel = (file: (typeof files)[number]) => {
-    const name = file.path.split('/').at(-1) ?? file.path;
-    const sameName = files.filter(
-      (other) =>
-        kindOf(other) === kindOf(file) &&
-        other.path.split('/').at(-1)?.toLowerCase() === name.toLowerCase(),
-    );
-    return sameName.length > 1
-      ? `${name} (${sameName.findIndex((other) => other.path === file.path) + 1})`
-      : name;
-  };
-  const selectFile = (file: (typeof files)[number]) => {
-    setActiveFile(file.path);
-    setListMode(kindOf(file) === 'worldbook' || kindOf(file) === 'examples');
-  };
-  const createFile = () => {
-    if (!document || !creatingKind) return;
-    const name = fileName.trim().normalize('NFC');
-    if (
-      !name ||
-      name.length > 120 ||
-      /[\\/:*?"<>|]/.test(name) ||
-      [...name].some((character) => character.charCodeAt(0) < 32) ||
-      /[ .]$/.test(name) ||
-      /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(name)
-    ) {
-      setError('请输入有效的文件名，不能包含路径或特殊字符');
-      return;
+  const works = useMemo(() => {
+    const byId = new Map<string, string>();
+    let uncategorized = false;
+    for (const character of characters) {
+      if (character.builtin) continue;
+      if (character.work) byId.set(character.work.id, character.work.name);
+      else uncategorized = true;
     }
-    const path = `${creatingKind === 'worldbook' ? 'worldbook' : 'prompts'}/${/\.md$/i.test(name) ? name : `${name}.md`}`;
-    if (files.some((file) => file.path.toLowerCase() === path.toLowerCase())) {
-      setError('文件名已存在');
-      return;
-    }
-    const manifest = structuredClone(document.manifest);
-    if (manifest.prompts)
-      (creatingKind === 'worldbook' ? manifest.prompts.worldbooks : manifest.prompts.fixed).push(
-        path,
-      );
-    else manifest.files.push({ path, role: creatingKind === 'worldbook' ? 'worldbook' : 'fixed' });
-    if (creatingKind === 'examples')
-      manifest.extensions['limea.dialogueExamples'] = [...characterExampleFiles(manifest), path];
-    setDocument({ ...document, manifest, texts: { ...document.texts, [path]: '' } });
-    setNewFiles([...newFiles, { path, kind: creatingKind }]);
-    setActiveFile(path);
-    setListMode(creatingKind !== 'fixed');
-    setMarkdownMode('code');
-    setCreatingKind(null);
-    setFileName('');
-    setError('');
-    setDirty(true);
-  };
+    return { list: [...byId].map(([id, name]) => ({ id, name })), uncategorized };
+  }, [characters]);
+  const visibleCharacters = useMemo(() => {
+    const words = query.trim().toLowerCase();
+    return characters.filter((character) => {
+      if (workFilter === UNCATEGORIZED && (character.builtin || character.work)) return false;
+      if (workFilter && workFilter !== UNCATEGORIZED && character.work?.id !== workFilter)
+        return false;
+      if (!words) return true;
+      return [character.name, character.description, character.work?.name ?? '']
+        .join('\n')
+        .toLowerCase()
+        .includes(words);
+    });
+  }, [characters, query, workFilter]);
+  const locked = busy || dirty || entryEditing;
+  const header = (
+    <header className="settings-page-header character-library-heading">
+      <div>
+        <h1>{t('settings.characterCard')}</h1>
+        <p className="text-ui-sm leading-relaxed">{t('settings.roleManagementDescription')}</p>
+      </div>
+      <div className="character-library-actions">
+        <Button
+          disabled={locked}
+          variant="outline"
+          onClick={() =>
+            void run(async () => {
+              const value = await services.characterLibrary({ type: 'create', name: '新角色' });
+              openDocument(value);
+              await afterLibraryChange();
+            })
+          }
+        >
+          {t('settings.characterCardNew')}
+        </Button>
+        <Button
+          disabled={locked}
+          onClick={() =>
+            void run(async () => {
+              const value = await services.importCharacterCard();
+              if (value) {
+                openDocument(value);
+                await afterLibraryChange();
+                setNotice('角色卡已导入；已有会话保留原版本');
+              }
+            })
+          }
+        >
+          {t('settings.characterCardImport')}
+        </Button>
+      </div>
+    </header>
+  );
+  const feedback = (
+    <>
+      {error && (
+        <p role="alert" className="character-library-error">
+          {error}
+        </p>
+      )}
+      {notice && (
+        <p role="status" className="character-library-notice">
+          {notice}
+        </p>
+      )}
+    </>
+  );
   return (
     <section
       className="settings-page character-library-page"
       aria-label={t('settings.characterCard')}
     >
       <div className="settings-page-content character-library-content">
-        <header className="settings-page-header character-library-heading">
-          <div>
-            <h1>{t('settings.characterCard')}</h1>
-            <p className="text-ui-sm leading-relaxed">{t('settings.roleManagementDescription')}</p>
-          </div>
-          <div className="character-library-actions">
-            <Button
-              disabled={busy || dirty || entryEditing}
-              variant="outline"
-              onClick={() =>
-                void run(async () => {
-                  const value = await services.characterLibrary({ type: 'create', name: '新角色' });
-                  openDocument(value);
-                  await refresh();
-                  onChange();
-                })
-              }
-            >
-              {t('settings.characterCardNew')}
-            </Button>
-            <Button
-              disabled={busy || dirty || entryEditing}
-              onClick={() =>
-                void run(async () => {
-                  const value = await services.importCharacterCard();
-                  if (value) {
-                    openDocument(value);
-                    await refresh();
-                    onChange();
-                    setNotice('角色卡已导入；已有会话保留原版本');
-                  }
-                })
-              }
-            >
-              {t('settings.characterCardImport')}
-            </Button>
-          </div>
-        </header>
-        {error && (
-          <p role="alert" className="character-library-error">
-            {error}
-          </p>
-        )}
-        {notice && <p role="status">{notice}</p>}
-        <div className="character-library-grid">
-          {characters.map((character) => (
-            <CharacterTile
-              services={services}
-              key={character.characterId}
-              character={character}
-              selected={document?.characterId === character.characterId}
-              onClick={() => {
-                if (busy || dirty || entryEditing) return;
-                void run(async () =>
-                  openDocument(
-                    await services.characterLibrary({
-                      type: 'get',
-                      characterId: character.characterId,
-                    }),
-                  ),
-                );
-              }}
-            />
-          ))}
-        </div>
-        {document && (
+        {!document ? (
+          <>
+            {header}
+            {feedback}
+            <div className="character-library-toolbar">
+              <div className="character-library-search">
+                <Search aria-hidden="true" />
+                <Input
+                  type="search"
+                  aria-label="搜索角色"
+                  placeholder="搜索角色、作品或简介"
+                  value={query}
+                  onChange={(event) => setQuery(event.target.value)}
+                />
+              </div>
+              {works.list.length > 0 && (
+                <div className="character-library-works" role="group" aria-label="按作品筛选">
+                  {[
+                    { id: ALL_WORKS, name: '全部' },
+                    ...works.list,
+                    ...(works.uncategorized ? [{ id: UNCATEGORIZED, name: '未分类' }] : []),
+                  ].map((work) => (
+                    <Button
+                      key={work.id}
+                      size="xs"
+                      variant={workFilter === work.id ? 'secondary' : 'ghost'}
+                      aria-pressed={workFilter === work.id}
+                      onClick={() => setWorkFilter(work.id)}
+                    >
+                      {work.name}
+                    </Button>
+                  ))}
+                </div>
+              )}
+            </div>
+            {visibleCharacters.length ? (
+              <div className="character-library-grid">
+                {visibleCharacters.map((character) => (
+                  <CharacterTile
+                    services={services}
+                    key={character.characterId}
+                    character={character}
+                    onClick={() => {
+                      if (busy) return;
+                      void run(async () =>
+                        openDocument(
+                          await services.characterLibrary({
+                            type: 'get',
+                            characterId: character.characterId,
+                          }),
+                        ),
+                      );
+                    }}
+                  />
+                ))}
+              </div>
+            ) : (
+              characters.length > 0 && (
+                <p className="character-library-empty">没有符合条件的角色。</p>
+              )
+            )}
+          </>
+        ) : (
           <div className="character-document">
-            <div className="character-library-heading">
-              <div>
-                <h2>{document.name}</h2>
-                <p>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="character-document-back"
+              disabled={busy}
+              onClick={requestClose}
+            >
+              <ArrowLeft aria-hidden="true" />
+              {t('settings.characterCard')}
+            </Button>
+            {pendingLeave && (
+              <div className="character-delete-confirm" role="alert">
+                <p>有未保存的修改，离开后会丢失。</p>
+                <Button variant="outline" size="sm" onClick={() => setPendingLeave(false)}>
+                  继续编辑
+                </Button>
+                <Button variant="destructive" size="sm" onClick={closeDocument}>
+                  放弃并离开
+                </Button>
+              </div>
+            )}
+            <div className="character-document-hero">
+              <div className="character-document-portrait">
+                <span className="character-document-cover">
+                  {document.cover ? (
+                    <img src={document.cover} alt="" draggable={false} />
+                  ) : (
+                    <CharacterAvatar
+                      src={characterAvatarUrl({ mode: 'custom', avatar: document.avatar })}
+                      className="character-avatar"
+                    />
+                  )}
+                  {!document.builtin && (
+                    <button
+                      type="button"
+                      className="character-document-image-action"
+                      aria-label="更换封面"
+                      title="更换封面（3:4）"
+                      disabled={locked}
+                      onClick={() =>
+                        void updateImmediately(
+                          () =>
+                            services.chooseCharacterImage({
+                              characterId: document.characterId,
+                              expectedRevision: document.revision,
+                              role: 'cover',
+                            }),
+                          '封面已更新为 3:4',
+                        )
+                      }
+                    >
+                      <Camera aria-hidden="true" />
+                    </button>
+                  )}
+                </span>
+                <span className="character-document-avatar">
+                  <CharacterAvatar
+                    src={characterAvatarUrl({ mode: 'custom', avatar: document.avatar })}
+                    className="character-avatar"
+                  />
+                  {!document.builtin && (
+                    <button
+                      type="button"
+                      className="character-document-image-action"
+                      aria-label="更换头像"
+                      title="更换头像（1:1）"
+                      disabled={locked}
+                      onClick={() =>
+                        void updateImmediately(
+                          () =>
+                            services.chooseCharacterImage({
+                              characterId: document.characterId,
+                              expectedRevision: document.revision,
+                              role: 'avatar',
+                            }),
+                          '头像已更新为 1:1',
+                        )
+                      }
+                    >
+                      <Camera aria-hidden="true" />
+                    </button>
+                  )}
+                </span>
+              </div>
+              <div className="character-document-title">
+                <h2>{document.name || '未命名角色'}</h2>
+                {!document.builtin && (
+                  <span className="character-tile-work">
+                    <CharacterWorkIcon services={services} workId={document.work?.id} />
+                    {document.work?.name ?? '未分类'}
+                  </span>
+                )}
+                <p className="character-document-meta">
                   版本 {document.version} · 修订 {document.revision} · {document.entryCount}{' '}
                   个世界书条目
+                  {document.builtin && ' · 内置'}
                 </p>
+                {document.description && (
+                  <p className="character-document-description">{document.description}</p>
+                )}
               </div>
-              <div className="character-library-actions">
+              <div className="character-library-actions character-document-actions">
                 <Button
                   variant="outline"
-                  disabled={busy || dirty || entryEditing}
-                  onClick={() =>
-                    void run(async () => {
-                      const value = await services.characterLibrary({
-                        type: 'duplicate',
-                        characterId: document.characterId,
-                      });
-                      openDocument(value);
-                      await refresh();
-                      onChange();
-                      setNotice('已复制为独立角色，可以编辑');
-                    })
-                  }
-                >
-                  复制为新角色
-                </Button>
-
-                <Button
-                  variant="outline"
-                  disabled={busy || dirty || entryEditing}
+                  size="sm"
+                  disabled={locked}
                   onClick={() =>
                     void run(async () => {
                       if (await services.exportCharacterCard(document.characterId))
@@ -326,17 +426,50 @@ export function CharacterLibraryPage({
                     })
                   }
                 >
+                  <Download aria-hidden="true" />
                   导出
                 </Button>
-                {document.characterId !== BLANK_CHARACTER_ID && (
-                  <Button
-                    variant="outline"
-                    disabled={busy || dirty || entryEditing}
-                    onClick={() => setPendingDelete(true)}
+                <Dropdown>
+                  <DropdownTrigger
+                    className="character-document-more"
+                    aria-label="更多操作"
+                    isDisabled={locked}
                   >
-                    删除
-                  </Button>
-                )}
+                    <Ellipsis aria-hidden="true" />
+                  </DropdownTrigger>
+                  <DropdownMenu aria-label="更多操作" placement="bottom end">
+                    <DropdownItem
+                      id="duplicate"
+                      textValue="复制为新角色"
+                      onAction={() =>
+                        void run(async () => {
+                          const value = await services.characterLibrary({
+                            type: 'duplicate',
+                            characterId: document.characterId,
+                          });
+                          openDocument(value);
+                          await afterLibraryChange();
+                          setNotice('已复制为独立角色，可以编辑');
+                        })
+                      }
+                    >
+                      <Copy aria-hidden="true" className="size-icon-md" />
+                      复制为新角色
+                    </DropdownItem>
+                    {document.characterId !== BLANK_CHARACTER_ID && <DropdownDivider />}
+                    {document.characterId !== BLANK_CHARACTER_ID && (
+                      <DropdownItem
+                        id="delete"
+                        textValue="删除"
+                        className="character-document-danger"
+                        onAction={() => setPendingDelete(true)}
+                      >
+                        <Trash2 aria-hidden="true" className="size-icon-md" />
+                        删除
+                      </DropdownItem>
+                    )}
+                  </DropdownMenu>
+                </Dropdown>
               </div>
             </div>
             {pendingDelete && (
@@ -346,6 +479,7 @@ export function CharacterLibraryPage({
                   取消
                 </Button>
                 <Button
+                  variant="destructive"
                   disabled={busy}
                   onClick={() =>
                     void run(async () => {
@@ -353,10 +487,8 @@ export function CharacterLibraryPage({
                         type: 'delete',
                         characterId: document.characterId,
                       });
-                      setDocument(null);
-                      setPendingDelete(false);
-                      await refresh();
-                      onChange();
+                      closeDocument();
+                      await afterLibraryChange();
                     })
                   }
                 >
@@ -364,295 +496,117 @@ export function CharacterLibraryPage({
                 </Button>
               </div>
             )}
-            {!document.builtin && (
-              <div className="character-library-actions">
-                {(['avatar', 'cover'] as const).map((role) => (
-                  <Button
-                    key={role}
-                    variant="outline"
-                    disabled={busy || dirty || entryEditing}
-                    onClick={() =>
-                      void run(async () => {
-                        const value = await services.chooseCharacterImage({
-                          characterId: document.characterId,
-                          expectedRevision: document.revision,
-                          role,
-                        });
-                        if (value) {
-                          openDocument(value);
-                          await refresh();
-                          onChange();
-                          setNotice(role === 'avatar' ? '头像已更新为 1:1' : '封面已更新为 3:4');
-                        }
-                      })
-                    }
-                  >
-                    {role === 'avatar' ? '更换头像' : '更换封面'}
-                  </Button>
-                ))}
-              </div>
-            )}
-            {!document.builtin && (
-              <div className="character-document-fields">
-                <label>
-                  名称
-                  <input
-                    value={document.name}
-                    maxLength={80}
-                    disabled={busy}
-                    onChange={(e) => {
-                      setDocument({ ...document, name: e.target.value });
-                      setDirty(true);
-                    }}
-                  />
-                </label>
-                <label>
-                  简介
-                  <input
-                    value={document.description}
-                    maxLength={2000}
-                    disabled={busy}
-                    onChange={(e) => {
-                      setDocument({ ...document, description: e.target.value });
-                      setDirty(true);
-                    }}
-                  />
-                </label>
-              </div>
-            )}
-            {!document.builtin && (
-              <section
-                className="character-reference-images"
-                aria-labelledby="character-reference-images-heading"
-              >
-                <div className="character-file-group-heading">
-                  <h3 id="character-reference-images-heading">
-                    {t('settings.characterReferenceImages')}
-                  </h3>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={
-                      busy ||
-                      dirty ||
-                      entryEditing ||
-                      document.referenceImages.length >= CHARACTER_IMAGE_REFERENCE_LIMIT
-                    }
-                    onClick={() =>
-                      void updateReferenceImages(() =>
-                        services.chooseCharacterImage({
-                          characterId: document.characterId,
-                          expectedRevision: document.revision,
-                          role: 'reference',
-                        }),
-                      )
-                    }
-                  >
-                    {t('settings.characterAddReferenceImages')}
-                  </Button>
-                </div>
-                <p>
-                  {t('settings.characterReferenceImagesDescription', {
-                    count: CHARACTER_IMAGE_REFERENCE_LIMIT,
-                  })}
-                </p>
-                {document.referenceImages.length > 0 && (
-                  <ul>
-                    {document.referenceImages.map(({ path, name, preview }) => (
-                      <li key={path}>
-                        <img src={preview} alt="" />
-                        <span title={name}>{name}</span>
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          disabled={busy || dirty || entryEditing}
-                          aria-label={t('settings.characterRemoveReferenceImageNamed', { name })}
-                          onClick={() =>
-                            void updateReferenceImages(() =>
-                              services.characterLibrary({
-                                type: 'remove-reference-image',
-                                characterId: document.characterId,
-                                expectedRevision: document.revision,
-                                path,
-                              }),
-                            )
-                          }
-                        >
-                          {t('settings.characterRemoveReferenceImage')}
-                        </Button>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </section>
-            )}
-            <CharacterSpeechBinding key={document.characterId} characterId={document.characterId} />
-            <div className="character-file-groups" aria-label="角色卡文件">
-              {(['fixed', 'worldbook', 'examples', 'other'] as const).map((kind) => {
-                const group = files.filter((file) => kindOf(file) === kind);
-                if (kind === 'other' && !group.length) return null;
-                const title = {
-                  fixed: '固定提示词',
-                  worldbook: '世界书',
-                  examples: '对话示例',
-                  other: '其他文件',
-                }[kind];
-                return (
-                  <section className="character-file-group" key={kind} aria-label={title}>
-                    <div className="character-file-group-heading">
-                      <strong>{title}</strong>
-                      {kind !== 'other' && !document.builtin && (
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          disabled={busy || entryEditing}
-                          onClick={() => {
-                            setCreatingKind(kind);
-                            setFileName('');
-                            setError('');
-                          }}
-                        >
-                          新建文件
-                        </Button>
-                      )}
-                    </div>
-                    {group.length ? (
-                      <div className="character-file-list">
-                        {group.map((file) => (
-                          <button
-                            type="button"
-                            key={file.path}
-                            className="character-file-item"
-                            data-character-file={file.path}
-                            aria-pressed={activeFile === file.path}
-                            disabled={busy || entryEditing}
-                            onClick={() => selectFile(file)}
-                          >
-                            <span>{fileLabel(file)}</span>
-                          </button>
-                        ))}
-                      </div>
-                    ) : (
-                      <p className="character-file-empty">暂无文件</p>
-                    )}
-                    {creatingKind === kind && (
-                      <div className="character-file-create">
-                        <Input
-                          autoFocus
-                          aria-label={`${title}文件名`}
-                          placeholder="输入文件名"
-                          value={fileName}
-                          maxLength={120}
-                          onChange={(event) => setFileName(event.target.value)}
-                          onKeyDown={(event) => {
-                            if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
-                              event.preventDefault();
-                              createFile();
-                            }
-                            if (event.key === 'Escape') setCreatingKind(null);
-                          }}
-                        />
-                        <Button size="sm" onClick={createFile}>
-                          创建
-                        </Button>
-                        <Button size="sm" variant="ghost" onClick={() => setCreatingKind(null)}>
-                          取消
-                        </Button>
-                      </div>
-                    )}
-                  </section>
-                );
-              })}
-            </div>
-            {activeFile && (
-              <div className="character-file-select">
-                <span className="character-current-file">
-                  {activeKind ? fileLabel(activeKind) : ''}
-                </span>
-                {(entryKind === 'worldbook' || entryKind === 'examples') && (
-                  <Button
-                    size="xs"
-                    variant={listMode ? 'secondary' : 'ghost'}
-                    disabled={entryEditing}
-                    onClick={() => setListMode(true)}
-                  >
-                    列表
-                  </Button>
-                )}
-                {isMarkdown && (
-                  <MarkdownViewToggle
-                    className="character-markdown-toggle"
-                    label={`${t('settings.roleManagement')} · ${t('files.markdownView')}`}
-                    value={listMode ? '' : markdownMode}
-                    disabled={entryEditing}
-                    onValueChange={(value) => {
-                      setMarkdownMode(value);
-                      setListMode(false);
-                    }}
-                  />
-                )}
-              </div>
-            )}
-            {activeFile && (
-              <>
-                {listMode && (entryKind === 'worldbook' || entryKind === 'examples') && (
-                  <CharacterEntryEditor
-                    key={`${document.characterId}:${document.revision}:${activeFile}`}
-                    kind={entryKind}
-                    path={activeFile}
-                    source={document.texts[activeFile] ?? ''}
-                    readOnly={document.builtin}
-                    disabled={busy}
-                    onEditingChange={setEntryEditing}
-                    onChange={(content) => {
-                      setDocument({
-                        ...document,
-                        texts: { ...document.texts, [activeFile]: content },
+            {feedback}
+            <Tabs
+              value={tab}
+              onValueChange={(value) => setTab(value === 'files' ? 'files' : 'profile')}
+              className="character-document-tabs"
+            >
+              <TabsList variant="line" className="character-document-tablist">
+                <TabsTrigger value="profile" disabled={entryEditing}>
+                  资料
+                </TabsTrigger>
+                <TabsTrigger value="files" disabled={entryEditing}>
+                  设定
+                </TabsTrigger>
+              </TabsList>
+              <TabsContent value="profile">
+                <CharacterProfilePanel
+                  document={document}
+                  busy={busy}
+                  locked={dirty || entryEditing}
+                  onFieldChange={(field, value) => {
+                    setDocument({ ...document, [field]: value });
+                    setDirty(true);
+                  }}
+                  onAddReference={() =>
+                    void updateImmediately(() =>
+                      services.chooseCharacterImage({
+                        characterId: document.characterId,
+                        expectedRevision: document.revision,
+                        role: 'reference',
+                      }),
+                    )
+                  }
+                  onRemoveReference={(path) =>
+                    void updateImmediately(() =>
+                      services.characterLibrary({
+                        type: 'remove-reference-image',
+                        characterId: document.characterId,
+                        expectedRevision: document.revision,
+                        path,
+                      }),
+                    )
+                  }
+                />
+              </TabsContent>
+              <TabsContent value="files" forceMount className="character-document-files-tab">
+                <CharacterFilesPanel
+                  key={`${document.characterId}:${filesKey}`}
+                  document={document}
+                  busy={busy}
+                  entryEditing={entryEditing}
+                  onEntryEditingChange={setEntryEditing}
+                  onTextChange={(path, content) => {
+                    setDocument({ ...document, texts: { ...document.texts, [path]: content } });
+                    setDirty(true);
+                  }}
+                  onCreateFile={({ path, kind }) => {
+                    const manifest = structuredClone(document.manifest);
+                    if (manifest.prompts)
+                      (kind === 'worldbook'
+                        ? manifest.prompts.worldbooks
+                        : manifest.prompts.fixed
+                      ).push(path);
+                    else
+                      manifest.files.push({
+                        path,
+                        role: kind === 'worldbook' ? 'worldbook' : 'fixed',
                       });
-                      setDirty(true);
-                    }}
-                  />
-                )}
-                <Textarea
-                  aria-label="角色卡文件内容"
-                  className="character-document-editor"
-                  style={{ display: previewing || listMode ? 'none' : undefined }}
-                  value={document.texts[activeFile] ?? ''}
-                  readOnly={document.builtin}
-                  disabled={busy}
-                  maxLength={1024 * 1024}
-                  onChange={(e) => {
+                    if (kind === 'examples')
+                      manifest.extensions['limea.dialogueExamples'] = [
+                        ...characterExampleFiles(manifest),
+                        path,
+                      ];
                     setDocument({
                       ...document,
-                      texts: { ...document.texts, [activeFile]: e.target.value },
+                      manifest,
+                      texts: { ...document.texts, [path]: '' },
                     });
+                    setNewFiles([...newFiles, { path, kind }]);
+                    setError('');
                     setDirty(true);
                   }}
                 />
-                {previewing && (
-                  <div
-                    className="character-document-preview chat-assistant-content"
-                    role="region"
-                    aria-label={t('files.previewMode')}
-                  >
-                    <Suspense fallback={<div role="status">{t('files.loading')}</div>}>
-                      <AssistantMarkdown
-                        content={document.texts[activeFile] ?? ''}
-                        streaming={false}
-                      />
-                    </Suspense>
-                  </div>
-                )}
-              </>
-            )}
-            <p className="character-document-help">
-              {document.builtin
-                ? '内置角色可导出查看。'
-                : '文件和条目修改会在保存新修订后生效，已有会话保持原版本。'}
-            </p>
-            {!document.builtin && (
-              <div className="character-library-actions">
+              </TabsContent>
+            </Tabs>
+            {!document.builtin && (dirty || entryEditing) && (
+              <div className="character-save-bar" role="region" aria-label="未保存的修改">
+                <p>
+                  {entryEditing
+                    ? '先完成或取消正在编辑的条目，再保存修订。'
+                    : '有未保存的修改。保存为新修订后，已有会话保持原版本。'}
+                </p>
                 <Button
+                  variant="ghost"
+                  size="sm"
+                  disabled={busy || entryEditing || !dirty}
+                  onClick={() =>
+                    void run(async () =>
+                      openDocument(
+                        await services.characterLibrary({
+                          type: 'get',
+                          characterId: document.characterId,
+                        }),
+                        true,
+                      ),
+                    )
+                  }
+                >
+                  放弃修改
+                </Button>
+                <Button
+                  size="sm"
                   disabled={busy || entryEditing || !dirty || !document.name.trim()}
                   onClick={() =>
                     void run(async () => {
@@ -665,33 +619,13 @@ export function CharacterLibraryPage({
                         texts: document.texts,
                         newFiles,
                       });
-                      const file = activeFile;
-                      openDocument(value);
-                      setActiveFile(file);
-                      setListMode(listMode);
-                      await refresh();
-                      onChange();
+                      openDocument(value, true);
+                      await afterLibraryChange();
                       setNotice('已保存新修订，已有会话可以手动升级');
                     })
                   }
                 >
                   保存新修订
-                </Button>
-                <Button
-                  variant="outline"
-                  disabled={busy || entryEditing || !dirty}
-                  onClick={() =>
-                    void run(async () =>
-                      openDocument(
-                        await services.characterLibrary({
-                          type: 'get',
-                          characterId: document.characterId,
-                        }),
-                      ),
-                    )
-                  }
-                >
-                  放弃修改
                 </Button>
               </div>
             )}

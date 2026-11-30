@@ -118,6 +118,8 @@ test(
     async function openLibrary(page: Page) {
       await page.locator('.sidebar-settings').click();
       await page.getByRole('button', { name: '角色管理', exact: true }).click();
+      const back = page.locator('.character-library-page:visible .character-document-back');
+      if (await back.isVisible()) await back.click();
       await page.getByRole('heading', { name: '角色卡', exact: true }).waitFor();
     }
     async function waitIdle(page: Page) {
@@ -235,6 +237,7 @@ test(
       }, cardPath);
       await page.getByRole('button', { name: '导入角色卡', exact: true }).click();
       await page.getByRole('heading', { name: '昔涟', exact: true }).waitFor();
+      await page.locator('.character-document-back').click();
       const role = await page.evaluate(async () =>
         (
           await (window as unknown as { limea: DesktopApi }).limea.characterLibrary({
@@ -391,6 +394,7 @@ test(
         .locator('.character-library-grid .character-tile')
         .filter({ hasText: '昔涟' })
         .click();
+      await page.getByRole('tab', { name: '设定', exact: true }).click();
       await page.locator('.character-file-item').filter({ hasText: 'soul.md' }).click();
       await page.getByLabel('角色卡文件内容', { exact: true }).fill('你是昔涟，人设标记 V2');
       await page.getByRole('button', { name: '保存新修订', exact: true }).click();
@@ -453,7 +457,8 @@ test(
         (await readCharacterArchive(await readFile(exportPath))).get('cover.jpg'),
         image,
       );
-      await page.getByRole('button', { name: '删除', exact: true }).click();
+      await page.getByRole('button', { name: '更多操作', exact: true }).click();
+      await page.getByRole('menuitem', { name: '删除', exact: true }).click();
       await page.getByRole('button', { name: '确认删除', exact: true }).click();
       await page.getByRole('heading', { name: '昔涟', exact: true }).waitFor({ state: 'detached' });
       const afterDelete = await send(page, { sessionId, content: '星穹' });

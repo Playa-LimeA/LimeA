@@ -114,6 +114,7 @@ test('桌面导入多文件角色卡，编辑固定提示词并按会话触发�
     await page.getByRole('button', { name: '角色管理', exact: true }).click();
     await page.getByRole('button', { name: '导入角色卡', exact: true }).click();
     await page.getByRole('heading', { name: '多文件角色', exact: true }).waitFor();
+    await page.getByRole('tab', { name: '设定', exact: true }).click();
     const file = (path: string) => page.locator(`[data-character-file="${path}"]`);
     const editor = page.getByLabel('角色卡文件内容', { exact: true });
     const toggle = page.getByRole('radiogroup', { name: '角色管理 · Markdown 显示方式' });
@@ -247,14 +248,12 @@ test('桌面导入多文件角色卡，编辑固定提示词并按会话触发�
     ]);
     assert.match(savedDocument.texts['worldbook/地点.md']!, /列车是旅行的家/);
     assert.match(savedDocument.texts['prompts/语录.md']!, /审美 \/ 粉色的爱/);
-    await page
-      .locator('.character-library-grid .character-tile')
-      .filter({ hasText: '空白助手' })
-      .click();
+    await page.locator('.character-document-back').click();
     await page
       .locator('.character-library-grid .character-tile')
       .filter({ hasText: '多文件角色' })
       .click();
+    await page.getByRole('tab', { name: '设定', exact: true }).click();
     await file('prompts/语录.md').click();
     await page.locator('.character-entry-row').filter({ hasText: '审美 / 粉色的爱' }).waitFor();
     await file('worldbook/地点.md').click();
