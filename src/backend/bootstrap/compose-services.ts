@@ -113,6 +113,7 @@ import { join } from 'node:path';
 import { createDatabaseClient } from '../../infrastructure/database/client';
 import { createChatService } from '../../application/conversations/chat-service';
 import { createAutoSessionTitleService } from '../../application/conversations/auto-session-title.ts';
+import { createNextMessageSuggestions } from '../../application/conversations/next-message-suggestions.ts';
 import { createSearchHttp } from '../../infrastructure/web/search-http.ts';
 import {
   createSideChatService,
@@ -185,6 +186,10 @@ import {
 } from '../../harness/tools/builtin/automation-tool';
 import { createModelPreferencesStore } from '../models/model-preferences-store';
 import { createModelAssistanceStore } from '../models/model-assistance-store.ts';
+import {
+  createNextMessageSuggestionAttemptStore,
+  createNextMessageSuggestionModel,
+} from '../models/next-message-suggestion-runtime.ts';
 import { createCharacterMarketPreferencesStore } from './character-market-preferences-store';
 import { coordinateSessionInputs } from '../../application/conversations/session-input-coordination';
 import {
@@ -812,6 +817,20 @@ export function composeServices(options: {
     changed: (sessionId, conversationMode) =>
       options.onChatEvent({ type: 'session-title-changed', sessionId, conversationMode }),
   });
+  const nextMessageSuggestions = createNextMessageSuggestions({
+    store: database.store,
+    readMemory: database.store.getMemorySnapshot,
+    snapshot: modelAssistance.snapshot,
+    async resolveModel(selection) {
+      const selected = await options.resolveModelConnection?.(selection);
+      return selected
+        ? createNextMessageSuggestionModel(selected.connection, options.modelFetch)
+        : null;
+    },
+    saveAttempt: createNextMessageSuggestionAttemptStore(options.dataDirectory),
+    invalidate: (request) =>
+      options.onChatEvent({ type: 'next-message-suggestion-invalidated', ...request }),
+  });
   const messageImages = createMessageImageService(database.store, {
     previews: fileSystem,
     paths: createWorkspacePaths(),
@@ -981,6 +1000,11 @@ export function composeServices(options: {
     ...(diagnose ? { onDiagnostic: diagnose } : {}),
     emit: (event) => {
       if (event.type === 'run-unconfirmed') teamGroup.pause();
+      if (event.type === 'run-finished' || event.type === 'run-unconfirmed')
+        nextMessageSuggestions.finish(
+          event.runId,
+          event.type === 'run-finished' && event.status === 'completed',
+        );
       if (isTeamGroupSessionId(event.sessionId)) {
         teamGroup.onRunEvent(event);
         if (event.type === 'run-finished') cleanup.schedule();
@@ -1276,6 +1300,7 @@ export function composeServices(options: {
     );
   const chat = createChatService({
     prepareAutoTitle: autoSessionTitle.prepare,
+    onSuggestionRunAdmitted: nextMessageSuggestions.admit,
     checkAttachmentImages: images.checkAttachmentImages,
     previewRetainedAttachmentImages: images.previewRetainedAttachmentImages,
     measureHistory: database.store.measureContextArchiveHistory,
@@ -1602,6 +1627,7 @@ export function composeServices(options: {
     agents,
     modelPreferences,
     modelAssistance,
+    nextMessageSuggestions,
     generation,
     messageImages,
     imageAnnotations,
@@ -1648,6 +1674,7 @@ export function composeServices(options: {
       memory.stop();
       let failure: unknown;
       await autoSessionTitle.dispose();
+      await nextMessageSuggestions.dispose();
       try {
         await moments.dispose();
       } catch (error) {

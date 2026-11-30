@@ -58,6 +58,7 @@
 | [团队部门群聊](./conversation/team-group-chat-design.md)                                       | 设计与实施 | 持久群历史、消息区布局、点名全员和多人顺序发言。                       |
 | [群角色发起定时跟进](./conversation/team-group-schedules.md)                                   | 使用与设计 | 角色主动发起计划、群内交付及右栏管理。                                 |
 | [输入框斜杠命令](./conversation/slash-commands-design.md)                                      | 设计与实施 | 压缩、分支与侧边对话的输入、路由、持久回执和恢复规则。                 |
+| [输入框下一句建议](./conversation/next-message-suggestions.md)                                 | 设计与实施 | 下一条消息的生成、记忆读取、浅色预览、接受和取消。                     |
 | [会话历史职责拆分](./conversation/chat-history-design.md)                                      | 设计与实施 | 历史选取、消息还原与压缩落库的职责和验收用例。                         |
 | [消息队列与运行中引导](./conversation/message-queue-design.md)                                 | 设计与实施 | 运行后排队发送、不中断引导、持久投递与整轮过程折叠。                   |
 | [跨轮历史形态一致](./conversation/history-shape-design.md)                                     | 设计与实施 | 历史重建按模型步骤还原工具调用，与轮内续传形态一致，保证跨轮缓存命中。 |

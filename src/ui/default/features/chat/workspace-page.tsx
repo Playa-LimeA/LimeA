@@ -59,6 +59,7 @@ import {
 } from '../../../../shared/conversation-modes';
 import { MessageList } from './message-list';
 import { ChatComposer } from './chat-composer';
+import { useNextMessageSuggestion } from './use-next-message-suggestion';
 import type { ComposerReasoningSelection } from './use-composer-reasoning';
 import { ContextUsage } from './context-usage';
 import { RightWorkspacePanel } from './right-workspace-panel';
@@ -616,10 +617,38 @@ function WorkspaceContent({
   }, [chat.activeSessionId]);
   const commandRuntime = useCommandRuntime(services, chat.activeSessionId, active, chat.isRunning);
   // 后台派发开启的新一轮不由本窗口发起；看到新的运行时重开展示订阅取得运行与消息。
-  const composerAttachments = useComposerAttachments(services, chat.activeSessionId);
+  const composerAttachments = useComposerAttachments(
+    services,
+    chat.activeSessionId,
+    undefined,
+    chat.markSuggestionActivity,
+  );
   const sessionInputs = useSessionInputs(services, chat.activeSessionId, active, (queue) => {
     if (queue.activeRunId && queue.activeRunId !== chat.activeRunId)
       void chat.refreshConversation();
+  });
+  const suggestion = useNextMessageSuggestion({
+    services,
+    target: chat.suggestionTarget,
+    isNativeWindowVisible: chat.isNativeWindowVisible,
+    markEditorActivity: chat.markSuggestionActivity,
+    blocked:
+      !active ||
+      activeView !== 'workspace' ||
+      chat.workspaceChoice.draft.content !== '' ||
+      Boolean(
+        chat.workspaceChoice.draft.command ||
+        chat.workspaceChoice.draft.inputContext ||
+        composerAttachments.items.length ||
+        composerAttachments.uploading ||
+        sessionInputs.queue?.items.length ||
+        projectEditor,
+      ),
+    ready:
+      !chat.isRunning &&
+      !chat.isSending &&
+      !chat.isLoadingMessages &&
+      sessionInputs.queue?.sessionId === chat.activeSessionId,
   });
   const queueRequest = useRef<{
     draftId: string;
@@ -1152,6 +1181,7 @@ function WorkspaceContent({
         }
       />
       <ChatComposer
+        suggestion={suggestion}
         notice={<ChatErrorNotice error={composerError} onDismiss={chat.clearError} />}
         skillsServices={services}
         skillsAllowed={modeConfig.tools.includes('Skill')}

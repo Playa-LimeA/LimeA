@@ -11,6 +11,7 @@ import { composerPluginOptions } from '../chat/composer-plugins';
 import { ComposerAddMenu } from '../chat/composer-add-menu';
 import { ComposerMentionChip, ComposerPluginIcon } from '../chat/composer-mention-chip';
 import { useComposerSkills } from '../chat/use-composer-skills';
+import type { ComposerSuggestion } from '../chat/use-next-message-suggestion';
 import {
   COMMAND_SLOT_KEY,
   composerSlashQuery,
@@ -29,6 +30,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useId,
   useLayoutEffect,
   useRef,
   useState,
@@ -158,6 +160,7 @@ type Props = Omit<SenderProps, 'footer' | 'prefix' | 'suffix'> & {
   command?: ConversationCommandId | undefined;
   commandOptions?: readonly ComposerCommandOption[] | undefined;
   focusRequest?: string | undefined;
+  suggestion?: ComposerSuggestion;
   onRestoreDraft(value: ComposerHistoryValue): void;
   onPickAttachment?: (() => void) | undefined;
   renderToolbar(addMenu: ReactNode, actions: Parameters<SenderFooter>[1]): ReactNode;
@@ -173,11 +176,13 @@ export function KnowledgeMessageSender({
   pluginMode,
   onRestoreDraft,
   focusRequest,
+  suggestion,
   onPickAttachment,
   renderToolbar,
   ...props
 }: Props) {
   const { t } = useTranslation('shell');
+  const suggestionDescriptionId = useId();
   const [menu, setMenu] = useState<{ query: SlashQuery } | null>(null);
   const [addMenuOpen, setAddMenuOpen] = useState(false);
   const [activeOption, setActiveOption] = useState(0);
@@ -224,6 +229,8 @@ export function KnowledgeMessageSender({
     return () => cancelAnimationFrame(frame);
   }, [focusRequest, props.disabled, props.readOnly, value]);
   const inline = Boolean(command) || Boolean(task) || composerDraftBlocks(value).length > 0;
+  const suggestionText =
+    !inline && !disabled && !menuOpen && value === '' ? suggestion?.text : null;
   const history = useComposerHistory({
     value,
     command,
@@ -310,7 +317,7 @@ export function KnowledgeMessageSender({
               }
             : undefined,
       },
-      { start: start + replacement.length, end: start + replacement.length },
+      { selection: { start: start + replacement.length, end: start + replacement.length } },
     );
   }
   function chooseOption(option: ComposerMenuOption, query?: SlashQuery) {
@@ -401,12 +408,27 @@ export function KnowledgeMessageSender({
       onPickAttachment={onPickAttachment}
       onOpenChange={(open) => {
         if (open && (disabled || composing.current)) return;
-        if (open) setMenu(null);
+        if (open) {
+          suggestion?.dismiss();
+          setMenu(null);
+        }
         setAddMenuOpen(open);
       }}
     />
   );
-  const footer: SenderFooter = (_actions, info) => renderToolbar(addMenu, info);
+  const footer: SenderFooter = (_actions, info) =>
+    renderToolbar(
+      <>
+        {addMenu}
+        {suggestionText && (
+          <span id={suggestionDescriptionId} className="next-message-suggestion-hint">
+            <span className="sr-only">{suggestionText}</span>
+            <kbd>Tab</kbd> {t('chat.nextMessageSuggestion.use')}
+          </span>
+        )}
+      </>,
+      info,
+    );
   return (
     <Popover
       open={Boolean(menu)}
@@ -418,9 +440,14 @@ export function KnowledgeMessageSender({
         <div
           ref={history.scope}
           className="composer-history-scope"
+          onBeforeInputCapture={(event) => {
+            if (sender.current?.inputElement?.contains(event.target as Node)) suggestion?.dismiss();
+          }}
           onCompositionStartCapture={(event) => {
-            if (sender.current?.inputElement?.contains(event.target as Node))
+            if (sender.current?.inputElement?.contains(event.target as Node)) {
+              suggestion?.dismiss();
               composing.current = true;
+            }
           }}
           onCompositionEndCapture={(event) => {
             if (!sender.current?.inputElement?.contains(event.target as Node)) return;
@@ -465,6 +492,36 @@ export function KnowledgeMessageSender({
               return;
             }
             if (!menu) {
+              if (
+                suggestion &&
+                !event.defaultPrevented &&
+                editor instanceof HTMLTextAreaElement &&
+                editor === document.activeElement &&
+                editor.value === '' &&
+                !event.ctrlKey &&
+                !event.metaKey &&
+                !event.altKey &&
+                !event.shiftKey &&
+                !event.repeat
+              ) {
+                if (event.key === 'Escape') {
+                  suggestion.dismiss();
+                  if (suggestionText) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    return;
+                  }
+                } else if (event.key === 'Tab' && suggestionText) {
+                  const accepted = suggestion.accept();
+                  if (accepted) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    // 受控草稿替换不会进入浏览器的原生撤销栈。
+                    history.replace({ value: accepted }, { trackPlainText: true });
+                    return;
+                  }
+                }
+              }
               if (command && event.key === 'Enter' && !event.shiftKey) {
                 event.preventDefault();
                 event.stopPropagation();
@@ -504,6 +561,9 @@ export function KnowledgeMessageSender({
             }
           }}
           onBlurCapture={(event) => {
+            const editor = sender.current?.inputElement;
+            if (editor?.contains(event.target as Node) && !editor.contains(event.relatedTarget))
+              suggestion?.hide();
             if (
               !sender.current?.inputElement?.contains(event.relatedTarget as Node | null) &&
               !menuElement.current?.contains(event.relatedTarget as Node | null)
@@ -623,10 +683,14 @@ export function KnowledgeMessageSender({
           ) : (
             <Sender
               {...props}
+              aria-label={props.placeholder}
+              aria-describedby={suggestionText ? suggestionDescriptionId : undefined}
+              placeholder={suggestionText ?? props.placeholder}
               footer={footer}
               suffix={false}
               ref={sender}
               onChange={(next, event, slots, skill) => {
+                suggestion?.dismiss();
                 const input = sender.current?.inputElement;
                 if (
                   composerDraftBlocks(next).length > 0 &&

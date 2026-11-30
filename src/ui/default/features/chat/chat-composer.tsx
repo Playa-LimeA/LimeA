@@ -7,6 +7,7 @@ import { KnowledgeMessageSender } from '../knowledge/knowledge-message-sender';
 import type { MessageInputContext } from '../../../../shared/contracts/message-input-context';
 import type { KnowledgeApi } from '../../../../shared/contracts/knowledge-api';
 import type { ComposerHistoryValue } from './composer-history';
+import type { ComposerSuggestion } from './use-next-message-suggestion';
 import type { SkillsApi } from '../../../../shared/contracts/skills';
 import type { GitApi } from '../../../../shared/contracts/git';
 import { composerDraftBlocks } from './composer-annotation';
@@ -44,6 +45,7 @@ interface ChatComposerProps {
   onSendCommand?: ((content: string, reasoningLevel?: string) => Promise<boolean>) | undefined;
   draftId: string;
   focusRequest?: string | undefined;
+  suggestion: ComposerSuggestion;
   onRestoreDraft(value: ComposerHistoryValue): void;
   inputContext?: MessageInputContext | undefined;
   knowledgeServices?: KnowledgeApi;
@@ -154,6 +156,7 @@ export function ChatComposer({
   sideChatAllowed = false,
   onSendCommand,
   focusRequest,
+  suggestion,
   onRestoreDraft,
   inputContext,
   knowledgeServices,
@@ -393,6 +396,7 @@ export function ChatComposer({
                   onPickAttachment={attachable ? () => void attachments!.pick() : undefined}
                   key={draftId}
                   focusRequest={focusRequest}
+                  suggestion={suggestion}
                   onRestoreDraft={onRestoreDraft}
                   command={command}
                   commandOptions={commandOptions}

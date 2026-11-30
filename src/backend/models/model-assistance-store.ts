@@ -8,6 +8,10 @@ import {
   type ModelAssistanceSettings,
 } from '../../shared/contracts/model-assistance.ts';
 
+const savedModelAssistanceSettingsSchema = modelAssistanceSettingsSchema.extend({
+  nextMessageSuggestions: modelAssistanceSettingsSchema.shape.nextMessageSuggestions.default(false),
+});
+
 export function createModelAssistanceStore(filePath: string) {
   let pending: Promise<void> = Promise.resolve();
   let closed = false;
@@ -24,7 +28,7 @@ export function createModelAssistanceStore(filePath: string) {
         return { ...DEFAULT_MODEL_ASSISTANCE_SETTINGS };
       throw error;
     }
-    return modelAssistanceSettingsSchema.parse(JSON.parse(raw));
+    return savedModelAssistanceSettingsSchema.parse(JSON.parse(raw));
   }
 
   async function write(settings: ModelAssistanceSettings): Promise<void> {
@@ -66,10 +70,12 @@ export function createModelAssistanceStore(filePath: string) {
           enabled: patch.enabled ?? previous.enabled,
           selection: patch.selection === undefined ? previous.selection : patch.selection,
           autoTitle: patch.autoTitle ?? previous.autoTitle,
+          nextMessageSuggestions: patch.nextMessageSuggestions ?? previous.nextMessageSuggestions,
         };
         if (
           settings.enabled !== previous.enabled ||
           settings.autoTitle !== previous.autoTitle ||
+          settings.nextMessageSuggestions !== previous.nextMessageSuggestions ||
           settings.selection?.profileId !== previous.selection?.profileId ||
           settings.selection?.offeringId !== previous.selection?.offeringId
         ) {

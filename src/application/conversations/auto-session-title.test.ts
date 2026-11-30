@@ -30,6 +30,7 @@ async function requestTitle(
       settings: {
         enabled: true,
         autoTitle: true,
+        nextMessageSuggestions: false,
         selection: { profileId: 'fast-profile', offeringId: 'fast-model' },
       },
       signal,

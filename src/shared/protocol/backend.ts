@@ -66,6 +66,10 @@ export type BackendOperation =
       input: import('../contracts/model-assistance').ModelAssistanceSettingsPatch;
     }
   | {
+      type: 'next-message-suggestion';
+      input: import('../contracts/next-message-suggestion').NextMessageSuggestionRequest;
+    }
+  | {
       type: 'begin-model-assistance-profile-edit' | 'end-model-assistance-profile-edit';
       profileId: string;
       editId: string;

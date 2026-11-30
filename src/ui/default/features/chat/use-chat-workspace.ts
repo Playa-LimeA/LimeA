@@ -19,6 +19,7 @@ import { preloadAssistantMarkdown } from './assistant-markdown';
 import { useWorkspaceChoice } from './use-workspace-choice';
 import { useSessionCharacterAvatars } from './use-session-character-avatars';
 import type { PermissionMode } from '../../../../shared/contracts/workspaces';
+import type { NextMessageSuggestionTarget } from './use-next-message-suggestion';
 
 const MESSAGE_PAGE_SIZE = 32;
 const LAST_USED_CHARACTER_KEY = 'limea.last-used-character';
@@ -80,6 +81,15 @@ export function useChatWorkspace(
   }, [sessions]);
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [suggestionTarget, setSuggestionTarget] = useState<NextMessageSuggestionTarget | null>(
+    null,
+  );
+  const suggestionActivity = useRef(0);
+  const markSuggestionActivity = useCallback(() => {
+    suggestionActivity.current++;
+    setSuggestionTarget(null);
+  }, []);
+  const isNativeWindowVisible = useCallback(() => nativeWindowVisible.current, []);
   const [modelOptions, setModelOptions] = useState<ChatModelOption[]>([]);
   const [modelServices, setModelServices] = useState<ModelServiceVendor[]>([]);
   const [modelSettings, setModelSettings] = useState<ModelSettingsView>({
@@ -239,6 +249,7 @@ export function useChatWorkspace(
       if (nativeWindowVisible.current === visible) return;
       nativeWindowVisible.current = visible;
       if (visible) readOnReturn();
+      else setSuggestionTarget(null);
     };
     const unsubscribe = services.onWindowStateChanged((state) => {
       receivedWindowState = true;
@@ -277,7 +288,10 @@ export function useChatWorkspace(
     const previous = subscriptionRef.current;
     subscriptionRef.current = null;
     olderRequest.current = null;
-    if (mounted.current) setIsLoadingOlder(false);
+    if (mounted.current) {
+      setIsLoadingOlder(false);
+      setSuggestionTarget(null);
+    }
     if (previous) {
       previous.close();
       void services.closeConversation(previous.subscriptionId).catch(() => {});
@@ -285,13 +299,42 @@ export function useChatWorkspace(
   }, [services]);
 
   const openSession = useCallback(
-    async (sessionId: string, clear: boolean) => {
+    async (
+      sessionId: string,
+      clear: boolean,
+      suggestionRun?: { runId: string; outputMessageId: string; activity: number },
+    ) => {
       closeSubscription();
       const currentGeneration = generation.current;
       activeSessionRef.current = sessionId;
       setActiveSessionId(sessionId);
       const session = sessionsRef.current.find((item) => item.sessionId === sessionId);
       choiceRef.current.open(sessionId, session);
+      const openedDraft = choiceRef.current.current.current;
+      let offeredSuggestion = false;
+      const offerSuggestion = (message: ChatMessage | undefined) => {
+        if (
+          !suggestionRun ||
+          offeredSuggestion ||
+          message?.status !== 'complete' ||
+          message.messageId !== suggestionRun.outputMessageId ||
+          message.runId !== suggestionRun.runId
+        )
+          return;
+        offeredSuggestion = true;
+        if (
+          readingRef.current &&
+          nativeWindowVisible.current &&
+          document.hasFocus() &&
+          !document.hidden &&
+          suggestionActivity.current === suggestionRun.activity &&
+          choiceRef.current.current.current === openedDraft &&
+          openedDraft.content === '' &&
+          !openedDraft.command &&
+          !openedDraft.inputContext
+        )
+          setSuggestionTarget({ sessionId, runId: suggestionRun.runId });
+      };
       setIsLoadingMessages(true);
       setOlderCursor(null);
       if (clear) setMessages([]);
@@ -316,6 +359,10 @@ export function useChatWorkspace(
                 ? 'run-state-unconfirmed'
                 : snapshot.errorCode,
             );
+          if (!snapshot.errorCode && !snapshot.activeRun && suggestionRun)
+            offerSuggestion(
+              currentMessages.find((item) => item.messageId === suggestionRun.outputMessageId),
+            );
           setIsLoadingMessages(false);
         },
         onChange(currentMessages, frame) {
@@ -331,6 +378,8 @@ export function useChatWorkspace(
                   ? 'run-state-unconfirmed'
                   : frame.errorCode,
               );
+            if (!frame.errorCode && frame.status === 'complete')
+              offerSuggestion(currentMessages.find((item) => item.messageId === frame.messageId));
             void refreshFinishedSession(sessionId, confirmed).catch(() => {});
           }
         },
@@ -713,6 +762,7 @@ export function useChatWorkspace(
         (targetSession && runningBySession[targetSession])
       )
         return false;
+      const suggestionActivityAtSend = suggestionActivity.current;
       sending.current = true;
       submittingDraftId.current = selectedDraft.id;
       setIsSending(true);
@@ -747,6 +797,20 @@ export function useChatWorkspace(
         // 记住实际受理的会话角色；浏览卡片、打开旧会话和后台任务不更新这个界面偏好。
         rememberLastUsedCharacter(result.session.characterId ?? BLANK_CHARACTER_ID);
         if (!mounted.current) return true;
+        const suggestionRun =
+          !pluginTool &&
+          !requestKey &&
+          !options?.preserveDraft &&
+          !selectedDraft.command &&
+          !selectedDraft.inputContext &&
+          !attachments?.attachmentIds.length &&
+          choiceRef.current.current.current === selectedDraft
+            ? {
+                runId: result.run.runId,
+                outputMessageId: result.run.outputMessageId,
+                activity: suggestionActivityAtSend,
+              }
+            : undefined;
         if (!pluginTool && !options?.preserveDraft && selectedDraft.content.trim() === text)
           choiceRef.current.clearSubmittedDraft(selectedDraft);
         choiceRef.current.update(selectedDraft.id, { accepted: true });
@@ -772,7 +836,7 @@ export function useChatWorkspace(
           result.inputMessage,
           result.outputMessage,
         ]);
-        await openSession(result.session.sessionId, false);
+        await openSession(result.session.sessionId, false, suggestionRun);
         return true;
       } catch (cause) {
         if (mounted.current && generation.current === requestGeneration) {
@@ -857,6 +921,9 @@ export function useChatWorkspace(
     activeSession: sessions.find((session) => session.sessionId === activeSessionId) ?? null,
     runningBySession,
     messages,
+    suggestionTarget,
+    markSuggestionActivity,
+    isNativeWindowVisible,
     reasoningPreferences,
     modelOptions,
     modelServices,
@@ -875,7 +942,9 @@ export function useChatWorkspace(
     refreshSessions,
     refreshArchivedSessions,
     refreshConversation: useCallback(async () => {
-      if (activeSessionRef.current) await openSession(activeSessionRef.current, false);
+      // 手动发送即将自己刷新订阅。队列通知不能抢先改变本次发送的会话代次。
+      if (!sending.current && activeSessionRef.current)
+        await openSession(activeSessionRef.current, false);
     }, [openSession]),
     startNewSession,
     loadOlderMessages,

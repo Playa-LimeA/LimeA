@@ -180,6 +180,7 @@ export function createChatService(
     prepareAutoTitle?: (
       content: string,
     ) => ((run: import('../../harness/ports/run-store.ts').RunRecord) => void) | undefined;
+    onSuggestionRunAdmitted?: (run: import('../../harness/ports/run-store.ts').RunRecord) => void;
     isInternalSession?: (sessionId: string) => Promise<boolean>;
     canStartTeamGroupReply?: (reply: TeamGroupRunRef) => Promise<boolean>;
     /** 发送前核对本条消息的附件图片并返回快照摘要；由图片服务实现。 */
@@ -505,6 +506,16 @@ export function createChatService(
             sideSessionId: run.sessionId,
           });
         requestAutoTitle?.(run);
+        if (
+          !internal &&
+          !queuedInput &&
+          !notificationExecutions &&
+          !input.pluginTool &&
+          !input.inputContext &&
+          !attachmentIds.length &&
+          input.content.trim()
+        )
+          options.onSuggestionRunAdmitted?.(run);
         await options.onRunAdmitted?.(
           run,
           connection,

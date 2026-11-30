@@ -36,6 +36,7 @@ export function ModelAssistanceSettingsSection({
   const enabledId = `${sectionId}-enabled`;
   const modelId = `${sectionId}-model`;
   const autoTitleId = `${sectionId}-auto-title`;
+  const nextMessageId = `${sectionId}-next-message`;
   const [settings, setSettings] = useState<ModelAssistanceSettings>();
   const [pending, setPending] = useState(false);
   const [loadRevision, setLoadRevision] = useState(0);
@@ -177,6 +178,23 @@ export function ModelAssistanceSettingsSection({
                 checked={settings.autoTitle}
                 disabled={pending || (!selected && !settings.autoTitle)}
                 onCheckedChange={(autoTitle) => void save({ autoTitle })}
+              />
+            </div>
+            <div className="command-setting-row">
+              <div>
+                <label htmlFor={nextMessageId}>
+                  {t('settings.modelAssistance.nextMessageSuggestions')}
+                </label>
+                <p id={`${nextMessageId}-description`}>
+                  {t('settings.modelAssistance.nextMessageSuggestionsDescription')}
+                </p>
+              </div>
+              <Switch
+                id={nextMessageId}
+                aria-describedby={`${nextMessageId}-description`}
+                checked={settings.nextMessageSuggestions}
+                disabled={pending || (!selected && !settings.nextMessageSuggestions)}
+                onCheckedChange={(nextMessageSuggestions) => void save({ nextMessageSuggestions })}
               />
             </div>
           </>

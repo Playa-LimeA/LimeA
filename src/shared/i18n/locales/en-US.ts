@@ -2032,6 +2032,7 @@ export const enUS = {
     modelOfferingUnavailable: 'The configured model is unavailable',
     noSearchMatches: 'No matching conversations',
     messagePlaceholder: 'Ask LimeA…',
+    nextMessageSuggestion: { use: 'to fill' },
     setupPlaceholder: 'Configure a model to start chatting',
     send: 'Send',
     stop: 'Stop',
@@ -2935,6 +2936,9 @@ export const enUS = {
       autoTitle: 'Generate conversation titles automatically',
       autoTitleDescription:
         'Generate titles for new Work, Chat, and Learn conversations. This sends part of the first message to the selected provider and may incur a request charge.',
+      nextMessageSuggestions: 'Next message suggestions',
+      nextMessageSuggestionsDescription:
+        'Suggest a draft in the empty composer after a reply. This may send excerpts from sent messages and relevant enabled memories to the selected provider. Generating a suggestion may incur a request charge.',
       loadFailed: 'Could not load model assistance settings.',
       saveFailed: 'Could not save model assistance settings.',
       retry: 'Retry',

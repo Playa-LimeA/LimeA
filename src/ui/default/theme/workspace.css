@@ -2867,6 +2867,20 @@ body[data-sidebar-resizing='true'] * {
 .cy-composer .ant-sender-input::placeholder {
   color: var(--muted-foreground);
 }
+.next-message-suggestion-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ui-space-1);
+  color: var(--muted-foreground);
+  font-size: var(--ui-text-caption);
+  white-space: nowrap;
+}
+.next-message-suggestion-hint kbd {
+  font: inherit;
+  padding-inline: var(--ui-space-1);
+  border: 1px solid var(--border);
+  border-radius: var(--ui-radius-sm);
+}
 @supports (field-sizing: content) {
   .cy-composer textarea.ant-sender-input {
     field-sizing: content;

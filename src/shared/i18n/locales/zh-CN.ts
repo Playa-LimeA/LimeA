@@ -1920,6 +1920,7 @@ export const zhCN = {
     modelOfferingUnavailable: '当前模型不在可用列表中',
     noSearchMatches: '没有匹配的会话',
     messagePlaceholder: '向 LimeA 提问…',
+    nextMessageSuggestion: { use: '填入建议' },
     setupPlaceholder: '配置模型后即可开始对话',
     send: '发送',
     stop: '停止',
@@ -2766,6 +2767,9 @@ export const zhCN = {
       autoTitle: '自动生成会话标题',
       autoTitleDescription:
         '为工作、聊天和学习模式的新会话生成标题。会把首条消息的部分正文发送给所选服务商，可能产生一次调用费用。',
+      nextMessageSuggestions: '下一句建议',
+      nextMessageSuggestionsDescription:
+        '回复结束后在空输入框显示建议。已发送对话的片段和启用的相关记忆可能发送给所选服务商，生成建议可能计费。',
       loadFailed: '无法读取模型辅助设置。',
       saveFailed: '无法保存模型辅助设置。',
       retry: '重试',

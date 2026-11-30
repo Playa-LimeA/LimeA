@@ -117,6 +117,13 @@ test('模型辅助设置跨模式刷新，局部修改保留已关闭的总开�
 
     await enabled.click();
     await waitForEnabledState(true);
+    const nextMessage = settings.getByRole('switch', { name: '下一句建议', exact: true });
+    assert.equal(await nextMessage.getAttribute('aria-checked'), 'false');
+    await nextMessage.click();
+    await page.waitForFunction(
+      async () => (await window.limea.getModelAssistanceSettings()).nextMessageSuggestions,
+    );
+    await waitForEnabledState(true);
     // A separate writer saves while the view still displays the previous record.
     await page.evaluate(() => window.limea.saveModelAssistanceSettings({ enabled: false }));
     await model.click();
@@ -130,6 +137,7 @@ test('模型辅助设置跨模式刷新，局部修改保留已关闭的总开�
     const saved = await page.evaluate(() => window.limea.getModelAssistanceSettings());
     assert.equal(saved.enabled, false);
     assert.equal(saved.autoTitle, true);
+    assert.equal(saved.nextMessageSuggestions, true);
 
     const overlappingRead = await page.evaluate(async () => {
       const api = window.limea;

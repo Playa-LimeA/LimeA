@@ -67,6 +67,8 @@
     "test:model-settings": "pnpm build:model-catalog && node --test src/main/settings/model-settings-store.test.ts",
     "test:model-assistance": "node --test src/backend/models/model-assistance-store.test.ts src/application/conversations/auto-session-title.test.ts",
     "test:model-assistance:electron": "pnpm build && node --test --test-concurrency=1 tests/model-assistance-electron.test.ts tests/model-assistance-settings-electron.test.ts",
+    "test:next-message-suggestions": "node --test src/application/conversations/next-message-suggestions.test.ts src/backend/models/next-message-suggestion-runtime.test.ts",
+    "test:next-message-suggestions:electron": "pnpm build && node --test tests/next-message-suggestions-electron.test.ts",
     "test:user-profile": "node --test src/main/settings/user-profile.test.ts",
     "test:appearance": "node --test src/main/settings/appearance-settings-store.test.ts src/ui/default/theme/accent-color.test.ts src/ui/default/theme/markdown-typography.test.ts src/ui/default/theme/theme-colors.test.ts",
     "test:appearance:electron": "pnpm build && node --test tests/appearance-electron.test.ts",

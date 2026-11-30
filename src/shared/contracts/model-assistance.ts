@@ -9,6 +9,7 @@ export const modelAssistanceSettingsSchema = z.strictObject({
     })
     .nullable(),
   autoTitle: z.boolean(),
+  nextMessageSuggestions: z.boolean(),
 });
 
 export type ModelAssistanceSettings = z.infer<typeof modelAssistanceSettingsSchema>;
@@ -16,8 +17,11 @@ export type ModelAssistanceSettings = z.infer<typeof modelAssistanceSettingsSche
 export const modelAssistanceSettingsPatchSchema = modelAssistanceSettingsSchema
   .partial()
   .refine(
-    ({ enabled, selection, autoTitle }) =>
-      enabled !== undefined || selection !== undefined || autoTitle !== undefined,
+    ({ enabled, selection, autoTitle, nextMessageSuggestions }) =>
+      enabled !== undefined ||
+      selection !== undefined ||
+      autoTitle !== undefined ||
+      nextMessageSuggestions !== undefined,
   );
 
 export type ModelAssistanceSettingsPatch = z.infer<typeof modelAssistanceSettingsPatchSchema>;
@@ -26,4 +30,5 @@ export const DEFAULT_MODEL_ASSISTANCE_SETTINGS: ModelAssistanceSettings = {
   enabled: false,
   selection: null,
   autoTitle: false,
+  nextMessageSuggestions: false,
 };

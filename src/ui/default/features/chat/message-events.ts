@@ -20,6 +20,8 @@ import {
   type ContextCompactionProgress,
 } from '../../../../shared/contracts/context-compaction.ts';
 import { outputViewsToMarkdown } from '../../../../shared/output-view-markdown.ts';
+import { findFinalAnswerIndex } from '../../../../shared/final-chat-answer.ts';
+export { findFinalAnswerIndex } from '../../../../shared/final-chat-answer.ts';
 import type { SkillResultSummary } from '../../../../shared/contracts/tools/skill.ts';
 import { popQuizGradesSchema } from '../../../../shared/contracts/tools/pop-quiz.ts';
 
@@ -59,26 +61,6 @@ export function reasoningSummary(text: string): string {
     .slice(trimmed.lastIndexOf('\n') + 1)
     .trim()
     .slice(0, 160);
-}
-
-/** 尾部仍是工具、推理或截断内容时，较早的说明不作为最终答复。 */
-export function findFinalAnswerIndex(
-  parts: readonly ChatMessagePart[],
-  steers: readonly { beforePartOrdinal: number | null }[] = [],
-): number {
-  const index = parts.findLastIndex(
-    (part) =>
-      part.kind !== 'search' &&
-      (part.kind === 'tool' || part.text.trim() || part.state === 'truncated'),
-  );
-  const part = parts[index];
-  if (part?.kind !== 'text' || !part.text.trim()) return -1;
-  // 用户调整之后的正文才是最终回复；此前的回复保留为过程内容。
-  const lastSteer = steers.reduce(
-    (max, steer) => Math.max(max, steer.beforePartOrdinal ?? Infinity),
-    -Infinity,
-  );
-  return part.ordinal >= lastSteer ? index : -1;
 }
 
 /** 整轮确认完成后才展示操作；助手时间取持久正文结束时刻，刷新不重新计时。 */
@@ -714,6 +696,7 @@ export function applyMessageEvent(event: ChatEvent, current: ChatMessage[]): Cha
   if (
     event.type === 'message-stream' ||
     event.type === 'session-title-changed' ||
+    event.type === 'next-message-suggestion-invalidated' ||
     event.type === 'session-inputs-changed' ||
     event.type === 'team-letter-delivered' ||
     event.type === 'team-skills-changed' ||

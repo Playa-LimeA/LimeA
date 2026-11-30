@@ -265,6 +265,8 @@ export function startBackend(modelFetch: typeof fetch): void {
         return services.modelAssistance.get();
       case 'save-model-assistance-settings':
         return services.modelAssistance.save(operation.input);
+      case 'next-message-suggestion':
+        return services.nextMessageSuggestions.request(operation.input);
       case 'begin-model-assistance-profile-edit':
         return services.modelAssistance.beginSelectionEdit(operation.profileId, operation.editId);
       case 'end-model-assistance-profile-edit':

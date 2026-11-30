@@ -112,6 +112,7 @@ test('常规设置选用独立模型，辅助标题异步更新真实会话', { 
       enabled: false,
       selection: null,
       autoTitle: false,
+      nextMessageSuggestions: false,
     });
     const defaultSessionId = await page.evaluate(async () => {
       const started = await window.limea.startRun({

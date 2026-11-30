@@ -186,6 +186,7 @@ export function createDesktopApi(): DesktopApi {
     getModelAssistanceSettings: () => ipcRenderer.invoke(DESKTOP_IPC.getModelAssistanceSettings),
     saveModelAssistanceSettings: (input) =>
       ipcRenderer.invoke(DESKTOP_IPC.saveModelAssistanceSettings, input),
+    nextMessageSuggestion: (input) => ipcRenderer.invoke(DESKTOP_IPC.nextMessageSuggestion, input),
     listApprovals: (sessionId) => ipcRenderer.invoke(DESKTOP_IPC.listApprovals, sessionId),
     decideApproval: (input) => ipcRenderer.invoke(DESKTOP_IPC.decideApproval, input),
     mountApprovalCard: (input) => ipcRenderer.invoke(DESKTOP_IPC.mountApprovalCard, input),

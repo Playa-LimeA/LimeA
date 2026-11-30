@@ -14,6 +14,7 @@ import { continuePopQuizInputSchema } from '../../shared/contracts/tools/pop-qui
 import type { createAskSettingsStore } from '../settings/ask-settings-store';
 import { modelPreferencesSchema } from '../../shared/contracts/model-preferences';
 import { modelAssistanceSettingsPatchSchema } from '../../shared/contracts/model-assistance';
+import { nextMessageSuggestionRequestSchema } from '../../shared/contracts/next-message-suggestion';
 import { app, ipcMain, dialog, net, safeStorage, shell } from 'electron';
 import { registerSpeechIpc } from './speech-ipc';
 import { registerCharacterIpc } from './character-ipc';
@@ -1282,6 +1283,13 @@ export function registerDesktopIpc(
     );
     return save;
   });
+  ipcMain.handle(DESKTOP_IPC.nextMessageSuggestion, (event, raw: unknown) => {
+    assertMainFrame(event);
+    return backend.request({
+      type: 'next-message-suggestion',
+      input: nextMessageSuggestionRequestSchema.parse(raw),
+    });
+  });
   async function editModelProfile<T>(profileId: string | undefined, edit: () => Promise<T>) {
     if (typeof profileId !== 'string' || !profileId.trim()) return edit();
     const id = profileId.trim();
@@ -1578,6 +1586,7 @@ export function registerDesktopIpc(
     ipcMain.removeHandler(DESKTOP_IPC.saveModelPreferences);
     ipcMain.removeHandler(DESKTOP_IPC.getModelAssistanceSettings);
     ipcMain.removeHandler(DESKTOP_IPC.saveModelAssistanceSettings);
+    ipcMain.removeHandler(DESKTOP_IPC.nextMessageSuggestion);
     ipcMain.removeHandler(DESKTOP_IPC.listApprovals);
     ipcMain.removeHandler(DESKTOP_IPC.listModelAttempts);
     ipcMain.removeHandler(DESKTOP_IPC.getModelAttempt);

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -10,6 +10,7 @@ const selected = {
   enabled: true,
   selection: { profileId: 'fast', offeringId: 'service/fast-model' },
   autoTitle: true,
+  nextMessageSuggestions: false,
 };
 
 test('辅助设置语义变化取消旧快照，切回相同选择也不会恢复旧快照', async (t) => {
@@ -115,10 +116,45 @@ test('不同控制项并发更新时仅覆盖明确修改的字段', async (t) =
   const closing = store.save({ enabled: false });
   const selecting = store.save({ selection });
   assert.deepEqual(await closing, { ...selected, enabled: false });
-  assert.deepEqual(await selecting, { enabled: false, autoTitle: true, selection });
+  assert.deepEqual(await selecting, { ...selected, enabled: false, selection });
   assert.deepEqual(await store.save({ selection: null }), {
+    ...selected,
     enabled: false,
-    autoTitle: true,
     selection: null,
   });
+});
+
+test('旧设置只读补默认关闭，建议开关的变更作废在途快照', async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), 'limea-model-assistance-'));
+  const file = join(directory, 'model-assistance.json');
+  const store = createModelAssistanceStore(file);
+  t.after(async () => {
+    await store.dispose();
+    await rm(directory, { recursive: true, force: true });
+  });
+
+  const legacyText = JSON.stringify({
+    enabled: selected.enabled,
+    selection: selected.selection,
+    autoTitle: selected.autoTitle,
+  });
+  await writeFile(file, legacyText, 'utf8');
+  const old = await store.snapshot();
+  assert.deepEqual(old.settings, selected);
+  await store.save({ autoTitle: true });
+  assert.equal(await readFile(file, 'utf8'), legacyText);
+  assert.equal(old.signal.aborted, false);
+
+  assert.deepEqual(await store.save({ nextMessageSuggestions: true }), {
+    ...selected,
+    nextMessageSuggestions: true,
+  });
+  assert.equal(old.signal.aborted, true);
+  const enabled = await store.snapshot();
+  assert.equal(enabled.settings.nextMessageSuggestions, true);
+  assert.equal(enabled.signal.aborted, false);
+  assert.equal((await store.save({ autoTitle: false })).nextMessageSuggestions, true);
+  const beforeDisable = await store.snapshot();
+  assert.equal((await store.save({ nextMessageSuggestions: false })).autoTitle, false);
+  assert.equal(beforeDisable.signal.aborted, true);
 });

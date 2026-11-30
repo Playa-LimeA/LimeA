@@ -333,6 +333,7 @@ export type ChatEvent =
       sessionId: string;
       conversationMode: import('../conversation-modes').ActiveConversationMode;
     }
+  | { type: 'next-message-suggestion-invalidated'; sessionId: string; requestId: string }
   | ChatStreamFrame
   | {
       type: 'output-delta';
