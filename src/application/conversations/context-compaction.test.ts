@@ -182,6 +182,31 @@ test('历史摘要仍拒绝不足 2048 词元的窗口', async () => {
   assert.equal(calls, 0);
 });
 
+test('摘要失败回执保留模型同时报告的用量', async () => {
+  const usage = {
+    inputTokens: 100,
+    outputTokens: 20,
+    totalTokens: 120,
+    reasoningTokens: null,
+    cacheReadTokens: null,
+    cacheWriteTokens: null,
+  };
+  await assert.rejects(
+    summarizeContextPage({
+      model: {
+        async *stream() {
+          yield { type: 'error', code: 'model-output-blocked', usage };
+        },
+      },
+      prompt: '历史摘要',
+      maxOutputTokens: 16,
+      maxOutputBytes: 64,
+      signal: new AbortController().signal,
+    }),
+    (error) => error instanceof ContextCompactionError && error.usage === usage,
+  );
+});
+
 test('长历史按模型窗口分段摘要，逐段传递摘要并记账', async () => {
   const requests: Array<{ text: string; output: number | undefined }> = [];
   let intermediate = 0;

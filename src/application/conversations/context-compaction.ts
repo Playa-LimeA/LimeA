@@ -140,7 +140,7 @@ export async function summarizeContextPage(input: {
             throw new ContextCompactionError(event.finishReason === 'length', usage);
           finished = true;
         } else if (event.type === 'error') {
-          throw new ContextCompactionError(event.retryable === true, usage);
+          throw new ContextCompactionError(event.retryable === true, event.usage ?? usage);
         } else if (
           event.type === 'aborted' ||
           event.type === 'tool-call' ||
