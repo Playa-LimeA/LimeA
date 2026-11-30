@@ -46,6 +46,7 @@ import type { CharacterPromptSections } from '../../shared/contracts/characters.
 import type { SystemPromptTexts } from '../../infrastructure/filesystem/system-prompts.ts';
 import { estimateRequestBreakdown } from '../models/context-breakdown.ts';
 import { outputCeiling, outputReserve, requestOutputBudget } from '../models/output-budget.ts';
+import { placeProjectInstructions } from '../models/project-instructions.ts';
 import type { ModelPreferences } from '../../shared/contracts/model-preferences.ts';
 import type { ProcessDensity } from '../../shared/contracts/appearance.ts';
 
@@ -278,7 +279,7 @@ export async function createModelDriver(
   const createBinding = (
     capture?: ModelFailureCapture,
     maxOutputTokens?: number,
-    privateRequest = false,
+    omitDiagnostics = false,
   ) => {
     const underlyingFetch = imageFiles?.fetch ?? dependencies.fetch ?? globalThis.fetch;
     const observe: NonNullable<ModelFactoryDependencies['fetch']> = async (input, init) => {
@@ -301,7 +302,7 @@ export async function createModelDriver(
       return response;
     };
     const fetch =
-      dependencies.onDiagnostic && !privateRequest
+      dependencies.onDiagnostic && !omitDiagnostics
         ? withModelHttpDiagnostics(observe, dependencies.onDiagnostic)
         : observe;
     const baseBinding = createModelBinding(
@@ -416,6 +417,7 @@ export async function createModelDriver(
         prepareContext,
         onContextPrepared,
         runtimeSuffixStart,
+        projectInstructions,
         ...request
       } = input;
       const tools = teamGroup
@@ -590,6 +592,7 @@ export async function createModelDriver(
             connection.settings?.maxOutputTokens,
             offering?.limits.maxOutputTokens,
           );
+      const reserve = outputReserve(limit, windowTokens);
       if (
         prepareContext &&
         !contextSummary &&
@@ -607,7 +610,7 @@ export async function createModelDriver(
           language: promptLanguage,
           skills: skillCatalog,
           contextWindow: windowTokens,
-          outputReserve: outputReserve(limit, windowTokens),
+          outputReserve: reserve,
           signal: input.signal,
         });
         instructions = prepared.instructions;
@@ -615,6 +618,40 @@ export async function createModelDriver(
         breakdown = prepared.breakdown ?? breakdown;
         if (prepared.receipt)
           onContextPrepared?.({ messages: prepared.messages, receipt: prepared.receipt });
+      }
+      // 项目约定只进入当前请求的副本，不交给历史投影和记忆回执。
+      let projectIncluded = false;
+      if (
+        projectInstructions &&
+        workspaceRoot &&
+        conversationMode === 'work' &&
+        !variant &&
+        !contextSummary &&
+        !privateTask &&
+        !exclusiveTools
+      ) {
+        const project = placeProjectInstructions({
+          project: projectInstructions,
+          messages: request.messages,
+          breakdown,
+          window: windowTokens,
+          outputReserve: reserve,
+          language: promptLanguage,
+        });
+        if (project.omitted) {
+          try {
+            dependencies.onDiagnostic?.('run.project-instructions-skipped', {
+              reason: project.omitted,
+            });
+          } catch {
+            // 诊断接收方失败不改变模型调用。
+          }
+        } else {
+          request.messages = project.messages;
+          instructions += project.guidance;
+          breakdown = project.breakdown;
+          projectIncluded = true;
+        }
       }
       // 侧聊、摘要和私有任务也经运行内核，但不放缓存断点；断点不越过运行时提示或本次改写的消息。
       if (
@@ -642,6 +679,7 @@ export async function createModelDriver(
         return;
       }
       const sensitive = [connection.apiKey, ...(instructions ? [instructions] : [])];
+      if (projectIncluded && projectInstructions) sensitive.push(projectInstructions.text);
       const collect = (value: unknown): void => {
         if (ArrayBuffer.isView(value) || value instanceof ArrayBuffer) return;
         if (typeof value === 'string') sensitive.push(value);
@@ -651,6 +689,7 @@ export async function createModelDriver(
             if (!['type', 'role', 'id', 'toolCallId', 'toolName'].includes(key)) collect(child);
       };
       for (const message of request.messages) collect(message.content);
+      const omitDiagnostics = Boolean(privateTask || projectIncluded);
       yield* retryModelStream({
         input: { ...input, messages: request.messages },
         model: {
@@ -666,6 +705,7 @@ export async function createModelDriver(
           ...(breakdown ? { contextBreakdown: breakdown } : {}),
         },
         secrets: sensitive,
+        ...(projectIncluded ? { failureDetail: 'metadata-only' as const } : {}),
         async *runAttempt({ signal, timeoutMs, capture }) {
           const messages = dependencies.projectTeamHistory
             ? await dependencies.projectTeamHistory(request.messages)
@@ -673,9 +713,9 @@ export async function createModelDriver(
           for await (const event of streamModelText({
             binding: omitHostedTools
               ? (({ hostedTools: _hostedTools, ...withoutTools }) => withoutTools)(
-                  createBinding(capture, maxOutputTokens, Boolean(privateTask)),
+                  createBinding(capture, maxOutputTokens, omitDiagnostics),
                 )
-              : createBinding(capture, maxOutputTokens),
+              : createBinding(capture, maxOutputTokens, omitDiagnostics),
             ...request,
             messages,
             signal,
@@ -684,7 +724,7 @@ export async function createModelDriver(
             onFailure: (error, code) => {
               capture.inspect(error, code);
             },
-            ...(dependencies.onDiagnostic && !privateTask
+            ...(dependencies.onDiagnostic && !omitDiagnostics
               ? { onDiagnostic: dependencies.onDiagnostic }
               : {}),
             ...(tools && allowLocalTools ? { tools: createModelTools(tools, promptLanguage) } : {}),
@@ -704,7 +744,9 @@ export async function createModelDriver(
               yield {
                 type: 'finish',
                 finishReason: event.finishReason,
-                ...(event.rawFinishReason ? { rawFinishReason: event.rawFinishReason } : {}),
+                ...(event.rawFinishReason && !projectIncluded
+                  ? { rawFinishReason: event.rawFinishReason }
+                  : {}),
                 usage: event.usage,
                 ...(tools
                   ? {
@@ -727,7 +769,7 @@ export async function createModelDriver(
                   phase: 'stream',
                   category: 'protocol',
                   retryable: false,
-                  providerCode: event.rawFinishReason ?? null,
+                  providerCode: projectIncluded ? null : (event.rawFinishReason ?? null),
                   message: null,
                 };
               yield {
@@ -735,7 +777,7 @@ export async function createModelDriver(
                 code: event.code,
                 retryable: capture.failure?.retryable ?? false,
                 ...(event.finishReason === undefined ? {} : { finishReason: event.finishReason }),
-                ...(event.rawFinishReason === undefined
+                ...(event.rawFinishReason === undefined || projectIncluded
                   ? {}
                   : { rawFinishReason: event.rawFinishReason }),
                 ...(event.usage === undefined ? {} : { usage: event.usage }),

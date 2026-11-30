@@ -55,6 +55,7 @@ export async function* retryModelStream(options: {
     | 'reasoningRecoveryAllowed'
   >;
   secrets: readonly string[];
+  failureDetail?: 'metadata-only';
   runAttempt: (request: {
     signal: AbortSignal;
     timeoutMs: number;
@@ -62,11 +63,12 @@ export async function* retryModelStream(options: {
   }) => AsyncIterable<ModelEvent>;
 }): AsyncGenerator<ModelEvent> {
   const lifecycle = options.input.attemptLifecycle;
+  const captureAttempt = () => createModelFailureCapture(options.secrets, options.failureDetail);
   if (!lifecycle) {
     yield* options.runAttempt({
       signal: options.input.signal,
       timeoutMs: options.input.timeoutMs ?? MODEL_STEP_TIMEOUT_MS,
-      capture: createModelFailureCapture(options.secrets),
+      capture: captureAttempt(),
     });
     return;
   }
@@ -111,7 +113,7 @@ export async function* retryModelStream(options: {
         if (signal.aborted) throw new AttemptAbort();
         const grant = await lifecycle.beforeAttempt(++attempt, options.model);
         await send({ type: 'model-attempt-started', state: grant.state });
-        const capture = createModelFailureCapture(options.secrets);
+        const capture = captureAttempt();
         let hasText = false;
         let hasToolCalls = false;
         let ended = false;
