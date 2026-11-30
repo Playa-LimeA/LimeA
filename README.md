@@ -1,6 +1,12 @@
 <div align="center">
   <img src="./docs/assets/readme/cover.webp" alt="LimeA" width="100%">
 
+  <h1>LimeA</h1>
+
+  <p>让 AI 不止于智能，更在于陪伴。</p>
+
+  <p>More than intelligence — built for companionship.</p>
+
   <p>
     <a href="https://github.com/Playa-LimeA/LimeA"><img src="https://img.shields.io/badge/GitHub-181717?style=flat-square&logo=github&logoColor=white" alt="GitHub"></a>
     <a href="https://gitcode.com/Playa-LimeA/LimeA"><img src="./docs/assets/readme/icon/gitcode-badge.svg" alt="GitCode"></a>
