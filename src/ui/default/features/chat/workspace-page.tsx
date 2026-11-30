@@ -968,6 +968,9 @@ function WorkspaceContent({
   const imageHost = useMemo(
     () => ({
       generated: services.getGeneratedImage,
+      ...(conversationMode === 'chat'
+        ? { generatedMessageReferences: { active: active && activeView === 'workspace' } }
+        : {}),
       get: services.getMessageImage,
       open: (
         input: MessageImageNavigation['input'],
@@ -983,7 +986,7 @@ function WorkspaceContent({
           detailsPanelRef.current.resize(`${lastDetailsSize.current}%`);
       },
     }),
-    [services, detailsPanelRef],
+    [services, detailsPanelRef, conversationMode, active, activeView],
   );
   const assistantAvatarUrl = characterAvatarUrl({
     mode: 'custom',

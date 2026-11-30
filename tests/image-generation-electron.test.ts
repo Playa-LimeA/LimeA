@@ -9,7 +9,7 @@ import { createServer } from 'node:http';
 import { once } from 'node:events';
 import { setTimeout as delay } from 'node:timers/promises';
 import electronPath from 'electron';
-import { _electron as electron, type ElectronApplication } from 'playwright';
+import { _electron as electron, type ElectronApplication, type Page } from 'playwright';
 import type { DesktopApi } from '../src/shared/contracts/app.ts';
 import { readProtocolStream } from './fixtures/read-protocol-stream.ts';
 import { protocolStream } from './fixtures/model-protocol-stream.ts';
@@ -18,6 +18,7 @@ for (const protocol of ['chat-completions', 'anthropic'] as const)
   test('生图设置、逐张调用、参考图和历史图库 ' + protocol, { timeout: 90000 }, async () => {
     const dir = await mkdtemp(join(tmpdir(), 'limea-image-generation-'));
     const count = protocol === 'anthropic' ? 4 : 2;
+    const chatReferences = protocol === 'chat-completions';
     const imageModel = protocol === 'anthropic' ? 'storefront-image-v2' : 'gpt-image-1';
     const question =
       count === 4
@@ -35,6 +36,9 @@ for (const protocol of ['chat-completions', 'anthropic'] as const)
       .toBuffer();
     const editHashes: string[] = [];
     let firstRef = '';
+    let repeatingImage = false;
+    const repeatedImageAlt = '上一轮的商品主图';
+    const duplicateImageAlt = '同一张商品主图';
     const finish = Promise.withResolvers<void>();
     const calls: string[] = [];
     let lookups = 0;
@@ -147,6 +151,30 @@ for (const protocol of ['chat-completions', 'anthropic'] as const)
           }
           return;
         }
+        if (repeatingImage) {
+          assert.match(
+            JSON.stringify(
+              parsed.messages.filter((message: { role: string }) => message.role === 'system'),
+            ),
+            /\]\(generated:/,
+          );
+          assert.ok(
+            parsed.messages.some(
+              (message: { role: string; content: unknown }) =>
+                message.role === 'tool' && JSON.stringify(message.content).includes(firstRef),
+            ),
+            '跨轮模型历史应包含生图回执',
+          );
+          res.setHeader('content-type', 'text/event-stream');
+          res.end(
+            protocolStream(protocol, {
+              chunks: [
+                `这是上一轮保存的图。\n\n![${repeatedImageAlt}](${firstRef})\n\n![${duplicateImageAlt}](${firstRef})`,
+              ],
+            }),
+          );
+          return;
+        }
         assert.ok(
           parsed.tools.some(
             (tool: { name?: string; function?: { name: string } }) =>
@@ -238,6 +266,14 @@ for (const protocol of ['chat-completions', 'anthropic'] as const)
           'shell-ready',
       );
       return page;
+    }
+    async function selectChatMode(page: Page) {
+      if (!chatReferences) return;
+      await page
+        .locator('.workspace-root:visible .cy-mode-switch')
+        .getByText('Chat', { exact: true })
+        .click();
+      await page.locator('.workspace-root[data-conversation-mode="chat"]:visible').waitFor();
     }
     try {
       const page = await launch(count === 2 ? '1' : 'verbose');
@@ -352,7 +388,8 @@ for (const protocol of ['chat-completions', 'anthropic'] as const)
         { base, protocol },
       );
       await page.reload();
-      const composer = page.locator('.cy-composer textarea');
+      await selectChatMode(page);
+      const composer = page.locator('.workspace-root:visible .cy-composer textarea');
       if (count === 4) {
         await app!.evaluate(({ dialog }, path) => {
           dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] });
@@ -461,6 +498,11 @@ for (const protocol of ['chat-completions', 'anthropic'] as const)
               '/v1/images/generations',
             ],
       );
+      if (chatReferences) {
+        await reply.getByRole('button', { name: /商品主图/ }).click();
+        await gallery.getByRole('tab', { selected: true, name: /^1 ·/ }).waitFor();
+        assert.deepEqual(await frame.evaluate(decodedSize), [120, 900]);
+      }
       await page.evaluate(async () => {
         const api = (window as unknown as { limea: DesktopApi }).limea,
           c = await api.getImageGenerationSettings();
@@ -472,6 +514,34 @@ for (const protocol of ['chat-completions', 'anthropic'] as const)
           expectedRevision: c.revision,
         });
       });
+      if (chatReferences) {
+        await page.evaluate(() => {
+          const { dataset } = document.body;
+          dataset.previewConversions = '0';
+          const convert = FileReader.prototype.readAsDataURL;
+          FileReader.prototype.readAsDataURL = function (blob) {
+            dataset.previewConversions = String(Number(dataset.previewConversions) + 1);
+            return convert.call(this, blob);
+          };
+        });
+        repeatingImage = true;
+        await composer.fill('把刚才那张商品主图再发一次');
+        await composer.press('Enter');
+        const repeatedImage = page.getByRole('img', { name: repeatedImageAlt, exact: true });
+        assert.deepEqual(await repeatedImage.evaluate(decodedSize), [120, 900]);
+        const duplicateImage = page.getByRole('img', { name: duplicateImageAlt, exact: true });
+        assert.deepEqual(await duplicateImage.evaluate(decodedSize), [120, 900]);
+        assert.equal(await page.evaluate(() => document.body.dataset.previewConversions), '1');
+        await repeatedImage.click();
+        const preview = page.getByRole('dialog', { name: repeatedImageAlt, exact: true });
+        await preview.waitFor();
+        assert.deepEqual(await preview.getByRole('img').evaluate(decodedSize), [120, 900]);
+        await page.keyboard.press('Escape');
+        await preview.waitFor({ state: 'hidden' });
+        assert.equal(await gallery.count(), 1);
+        assert.equal(calls.length, count);
+        repeatingImage = false;
+      }
       await app!.close();
       app = undefined;
       const lines = imageLogLines();
@@ -501,7 +571,14 @@ for (const protocol of ['chat-completions', 'anthropic'] as const)
       );
       assert.equal(restoredSettings.enabled, false);
       assert.equal(restoredSettings.model, imageModel);
-      await restored.locator('.sidebar-session').filter({ hasText: question }).first().click();
+      await selectChatMode(restored);
+      const restoreSession = () =>
+        restored
+          .locator('.workspace-root:visible .sidebar-session')
+          .filter({ hasText: question })
+          .first()
+          .click();
+      await restoreSession();
       await restored.getByRole('tablist', { name: '切换图片' }).getByRole('tab').last().click();
       assert.deepEqual(
         await restored.locator('.original-image img').evaluate(decodedSize),
@@ -512,6 +589,13 @@ for (const protocol of ['chat-completions', 'anthropic'] as const)
         [1200, 90],
       );
       await restored.getByTestId('chat').getByText('商品主图', { exact: true }).waitFor();
+      if (chatReferences)
+        assert.deepEqual(
+          await restored
+            .getByRole('img', { name: repeatedImageAlt, exact: true })
+            .evaluate(decodedSize),
+          [120, 900],
+        );
       assert.equal(calls.length, count);
       async function configure(enabled: boolean) {
         await restored.evaluate(async (enabled) => {
@@ -528,7 +612,7 @@ for (const protocol of ['chat-completions', 'anthropic'] as const)
       }
       await configure(true);
       negativeStep = 0;
-      const next = restored.locator('.cy-composer textarea');
+      const next = restored.locator('.workspace-root:visible .cy-composer textarea');
       await next.fill('生成一张海报');
       await next.press('Enter');
       const approve = restored.getByRole('button', { name: '允许本次运行', exact: true });
@@ -560,7 +644,8 @@ for (const protocol of ['chat-completions', 'anthropic'] as const)
       if (count === 4)
         await restored.getByRole('status').filter({ hasText: 'req-unconfirmed' }).waitFor();
       await restored.reload();
-      await restored.locator('.sidebar-session').filter({ hasText: question }).first().click();
+      await selectChatMode(restored);
+      await restoreSession();
       await restored.getByRole('status').filter({ hasText: '结果待核对' }).waitFor();
       assert.equal(calls.length, count + 1);
       assert.equal(uncertainSteps, 1);

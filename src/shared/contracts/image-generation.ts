@@ -35,7 +35,12 @@ export type ImageConfig = Omit<ImageConfigWrite, 'expectedRevision'> & {
   maxReferences: number;
 };
 export const imagePreviewRequest = z
-  .object({ sessionId: z.string().min(1), messageId: z.string().min(1), executionId: z.uuid() })
+  .object({
+    sessionId: z.string().min(1),
+    messageId: z.string().min(1),
+    executionId: z.uuid(),
+    reference: z.literal('message').optional(),
+  })
   .strict();
 export type ImagePreviewRequest = z.infer<typeof imagePreviewRequest>;
 export type ImageModelTestOutcome =

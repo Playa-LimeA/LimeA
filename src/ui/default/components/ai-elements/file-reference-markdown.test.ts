@@ -8,16 +8,28 @@ import {
   parseRenderedFileReference,
   type FileReference,
 } from '../../../../shared/file-reference.ts';
-import { createFileReferenceMarkdownAdapter } from './file-reference-markdown.ts';
+import {
+  generatedImageSources,
+  LOCAL_IMAGE_PREFIX,
+} from '../../../../shared/local-image-reference.ts';
+import {
+  createFileReferenceMarkdownAdapter,
+  GENERATED_IMAGE_GALLERY_PREFIX,
+  GENERATED_IMAGE_PREVIEW_PREFIX,
+} from './file-reference-markdown.ts';
 
-function render(source: string, rehypePlugins?: StreamdownProps['rehypePlugins']) {
+function render(
+  source: string,
+  rehypePlugins?: StreamdownProps['rehypePlugins'],
+  mode: 'static' | 'streaming' = 'static',
+) {
   const hrefs: (string | null)[] = [];
   const references: FileReference[] = [];
   const html = renderToStaticMarkup(
     createElement(
       Streamdown,
       {
-        mode: 'static',
+        mode,
         linkSafety: { enabled: false },
         ...(rehypePlugins ? { rehypePlugins } : {}),
         components: {
@@ -152,6 +164,76 @@ test('图库中已成功的图片引用显示标题，其他消息、普通图�
     render('![封面](https://example.com/cover.png)', gallery).html,
     /src="https:\/\/example.com\/cover.png"/,
   );
+});
+
+test('聊天正文内的显式生图引用按所属消息路由到图库或历史预览', () => {
+  const current = '7a2b6833-dfb4-4313-bcda-6cb25006f9b0';
+  const history = 'b634fae4-572e-43b7-980f-cd93f8277453';
+  const gallery = ['generated:' + current];
+  const source = `![刚生成的窗景](generated:${current})\n\n![之前的封面](generated:${history})`;
+  const plugins = createFileReferenceMarkdownAdapter(
+    undefined,
+    gallery,
+    generatedImageSources(source),
+  ).rehypePlugins;
+  const html = render(source, plugins).html;
+  assert.ok(html.includes(GENERATED_IMAGE_GALLERY_PREFIX + current));
+  assert.ok(html.includes(GENERATED_IMAGE_PREVIEW_PREFIX + history));
+  assert.doesNotMatch(html, /generated:|Image blocked/i);
+  const linkedImage = render(
+    `[![链接中的生图](generated:${history})](https://example.com)`,
+    plugins,
+  );
+  assert.ok(linkedImage.html.includes(GENERATED_IMAGE_PREVIEW_PREFIX + history));
+  assert.deepEqual(linkedImage.hrefs, []);
+
+  for (const invalid of [
+    '![尚未闭合](generated:' + current,
+    '<img alt="原始 HTML" src="generated:' + current + '">',
+    '[普通链接](generated:' + current + ')',
+    '`![代码](generated:' + current + ')`',
+  ]) {
+    const invalidPlugins = createFileReferenceMarkdownAdapter(
+      undefined,
+      gallery,
+      generatedImageSources(invalid),
+    ).rehypePlugins;
+    const rejected = render(invalid, invalidPlugins).html;
+    assert.equal(rejected.includes(GENERATED_IMAGE_GALLERY_PREFIX), false, invalid);
+    assert.equal(rejected.includes(GENERATED_IMAGE_PREVIEW_PREFIX), false, invalid);
+  }
+
+  const forged = `![非工具结果](${GENERATED_IMAGE_PREVIEW_PREFIX}${history})`;
+  assert.ok(
+    render(forged, plugins).html.includes(
+      LOCAL_IMAGE_PREFIX + encodeURIComponent(GENERATED_IMAGE_PREVIEW_PREFIX + history),
+    ),
+  );
+});
+
+test('同编号的原始 HTML 和引用式图片不能借用显式生图引用', () => {
+  const id = 'b634fae4-572e-43b7-980f-cd93f8277453';
+  const reference = 'generated:' + id;
+  const source = [
+    `![直接图片](${reference})`,
+    `<a href="https://example.com/source"><img alt="原始图片" src="${reference}"></a>`,
+    '![引用式图片][previous]',
+    `[previous]: ${reference}`,
+  ].join('\n\n');
+  const plugins = createFileReferenceMarkdownAdapter(
+    undefined,
+    [],
+    generatedImageSources(source),
+  ).rehypePlugins;
+  const { hrefs, html } = render(source, plugins);
+  const preview = `src="${GENERATED_IMAGE_PREVIEW_PREFIX}${id}"`;
+  assert.equal(html.split(preview).length - 1, 1);
+  assert.match(html, /alt="直接图片"/);
+  assert.deepEqual(hrefs, ['https://example.com/source']);
+
+  const streaming = `![直接图片](${reference})\n\n![未闭合](${reference}`;
+  const streamingResult = render(streaming, plugins, 'streaming');
+  assert.equal(streamingResult.html.split(preview).length - 1, 1);
 });
 
 test('知识引用经过真实清理链保留身份，伪造路径不能成为文件引用', () => {
