@@ -11,7 +11,8 @@
   </p>
 </div>
 
-Have you ever imagined your favorite characters living on your computer, working alongside you, helping you study and organize your notes, chatting with you, and even playing games together?
+> [!TIP]
+> Have you ever imagined your favorite characters living on your computer, working alongside you, helping you study and organize your notes, chatting with you, and even playing games together?
 
 LimeA combines the capabilities of modern coding agents with a more personal sense of companionship. Your characters are more than someone to chat with — they can work with you, learn with you, play with you, and help you grow.
 

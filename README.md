@@ -11,13 +11,14 @@
   </p>
 </div>
 
-你是否想过，让喜欢的角色们住进你的电脑陪你工作，陪你学习、整理笔记，陪你聊天，也能一起玩游戏？
-
-LimeA 在具备主流 Coding Agent 能力的基础上，让角色更有陪伴感——不只是聊天，还能帮你工作、陪你学习、陪你玩，帮你成长。
-
-在 LimeA 里，角色还可以住进一座 3D 小镇，在虚拟世界中生活、彼此来往，让你更直观地看到他们的日常。
-
-你也可以创办一家自己的公司，把角色安排进 3D 写字楼工作，看看你的 AI 员工们怎样上班、协作，度过一天。
+> [!TIP]
+> 你是否想过，让喜欢的角色们住进你的电脑陪你工作，陪你学习、整理笔记，陪你聊天，也能一起玩游戏？
+>
+> LimeA 在具备主流 Coding Agent 能力的基础上，让角色更有陪伴感——不只是聊天，还能帮你工作、陪你学习、陪你玩，帮你成长。
+>
+> 在 LimeA 里，角色还可以住进一座 3D 小镇，在虚拟世界中生活、彼此来往，让你更直观地看到他们的日常。
+>
+> 你也可以创办一家自己的公司，把角色安排进 3D 写字楼工作，看看你的 AI 员工们怎样上班、协作，度过一天。
 
 ## <img src="./docs/assets/readme/icon/layout-grid.svg" width="20" height="20" alt=""> 速览
 
@@ -120,7 +121,7 @@ Team 模式参考 Grok Bot 的 Personal Agent 设计：角色不只是对话对�
 
 - 问题与建议：[提交 Issue](https://github.com/Playa-LimeA/LimeA/issues)。
 - 代码贡献：本项目欢迎外部 PR，提交前请先阅读[贡献指南](./CONTRIBUTING.md)。
-- 邮件联系：[ky2569ly@gmail.com](mailto:ky2569ly@gmail.com)。
+- 邮件联系：<ky2569ly@gmail.com>。
 
 ## <img src="./docs/assets/readme/icon/info.svg" width="20" height="20" alt=""> 关于项目
 
