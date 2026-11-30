@@ -112,6 +112,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { createDatabaseClient } from '../../infrastructure/database/client';
 import { createChatService } from '../../application/conversations/chat-service';
+import { createAutoSessionTitleService } from '../../application/conversations/auto-session-title.ts';
 import { createSearchHttp } from '../../infrastructure/web/search-http.ts';
 import {
   createSideChatService,
@@ -183,6 +184,7 @@ import {
   createGroupScheduleTool,
 } from '../../harness/tools/builtin/automation-tool';
 import { createModelPreferencesStore } from '../models/model-preferences-store';
+import { createModelAssistanceStore } from '../models/model-assistance-store.ts';
 import { createCharacterMarketPreferencesStore } from './character-market-preferences-store';
 import { coordinateSessionInputs } from '../../application/conversations/session-input-coordination';
 import {
@@ -793,6 +795,23 @@ export function composeServices(options: {
   const modelPreferences = createModelPreferencesStore(
     join(options.dataDirectory, 'model-preferences.json'),
   );
+  const modelAssistance = createModelAssistanceStore(
+    join(options.dataDirectory, 'model-assistance.json'),
+  );
+  const autoSessionTitle = createAutoSessionTitleService({
+    snapshot: modelAssistance.snapshot,
+    commitIfCurrent: modelAssistance.commitIfCurrent,
+    async resolveModel(selection) {
+      const selected = await options.resolveModelConnection?.(selection);
+      if (!selected) return null;
+      return createModelDriver({ ...selected.connection, nativeWebSearch: false }, 'off', {
+        fetch: options.modelFetch,
+      });
+    },
+    store: database.store,
+    changed: (sessionId, conversationMode) =>
+      options.onChatEvent({ type: 'session-title-changed', sessionId, conversationMode }),
+  });
   const messageImages = createMessageImageService(database.store, {
     previews: fileSystem,
     paths: createWorkspacePaths(),
@@ -1256,6 +1275,7 @@ export function composeServices(options: {
       (await database.store.getSideChatParent(id)),
     );
   const chat = createChatService({
+    prepareAutoTitle: autoSessionTitle.prepare,
     checkAttachmentImages: images.checkAttachmentImages,
     previewRetainedAttachmentImages: images.previewRetainedAttachmentImages,
     measureHistory: database.store.measureContextArchiveHistory,
@@ -1581,6 +1601,7 @@ export function composeServices(options: {
     knowledge: knowledgeManagement,
     agents,
     modelPreferences,
+    modelAssistance,
     generation,
     messageImages,
     imageAnnotations,
@@ -1626,6 +1647,7 @@ export function composeServices(options: {
     async dispose() {
       memory.stop();
       let failure: unknown;
+      await autoSessionTitle.dispose();
       try {
         await moments.dispose();
       } catch (error) {
@@ -1640,6 +1662,7 @@ export function composeServices(options: {
         await chat.dispose();
         await agents.dispose();
         await modelPreferences.dispose();
+        await modelAssistance.dispose();
         await characterMarketPreferences.dispose();
       } catch (error) {
         failure ??= error;

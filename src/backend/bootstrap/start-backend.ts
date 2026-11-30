@@ -261,6 +261,14 @@ export function startBackend(modelFetch: typeof fetch): void {
         return services.modelPreferences.get();
       case 'save-model-preferences':
         return services.modelPreferences.save(operation.input);
+      case 'get-model-assistance-settings':
+        return services.modelAssistance.get();
+      case 'save-model-assistance-settings':
+        return services.modelAssistance.save(operation.input);
+      case 'begin-model-assistance-profile-edit':
+        return services.modelAssistance.beginSelectionEdit(operation.profileId, operation.editId);
+      case 'end-model-assistance-profile-edit':
+        return services.modelAssistance.endSelectionEdit(operation.profileId, operation.editId);
       case 'choose-character-image':
         return services.characterLibrary.chooseImage(operation.input, operation.paths);
       case 'character-library':

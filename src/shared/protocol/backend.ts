@@ -60,6 +60,16 @@ export type BackendOperation =
       type: 'save-model-preferences';
       input: import('../contracts/model-preferences').ModelPreferences;
     }
+  | { type: 'get-model-assistance-settings' }
+  | {
+      type: 'save-model-assistance-settings';
+      input: import('../contracts/model-assistance').ModelAssistanceSettingsPatch;
+    }
+  | {
+      type: 'begin-model-assistance-profile-edit' | 'end-model-assistance-profile-edit';
+      profileId: string;
+      editId: string;
+    }
   | {
       type: 'choose-character-image';
       input: import('../contracts/character-library').CharacterImageInput;

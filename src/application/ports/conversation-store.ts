@@ -201,6 +201,12 @@ export interface ConversationStore
     archived?: boolean;
     unread?: boolean;
   }): Promise<SessionSummary>;
+  claimAutoSessionTitle(input: { sessionId: string; inputMessageId: string }): Promise<boolean>;
+  commitAutoSessionTitle(input: {
+    sessionId: string;
+    inputMessageId: string;
+    title: string;
+  }): Promise<boolean>;
   getRun(runId: string): Promise<RunRecord | null>;
   getActiveRun(sessionId: string): Promise<RunRecord | null>;
   saveOutput(input: SaveOutput): Promise<MessageSummary>;

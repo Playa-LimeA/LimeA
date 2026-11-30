@@ -713,6 +713,7 @@ export class ConversationViewSubscription {
 export function applyMessageEvent(event: ChatEvent, current: ChatMessage[]): ChatMessage[] {
   if (
     event.type === 'message-stream' ||
+    event.type === 'session-title-changed' ||
     event.type === 'session-inputs-changed' ||
     event.type === 'team-letter-delivered' ||
     event.type === 'team-skills-changed' ||

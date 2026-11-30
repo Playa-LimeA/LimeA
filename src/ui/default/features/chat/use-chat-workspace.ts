@@ -102,6 +102,8 @@ export function useChatWorkspace(
   const readableSession = useRef<string | null>(null);
   const pendingReads = useRef(new Map<string, symbol>());
   const listRequests = useRef({ active: 0, archived: 0 });
+  // 侧栏写入会废弃旧列表回执，请继续读取未同步的自动标题。
+  const pendingTitleRefresh = useRef(false);
   const generation = useRef(0);
   const mounted = useRef(true);
   const sending = useRef(false);
@@ -164,6 +166,7 @@ export function useChatWorkspace(
         ...(archived ? { archived: true } : {}),
       });
       if (!mounted.current || listRequests.current[list] !== request) return;
+      if (!archived) pendingTitleRefresh.current = false;
       const updateList = archived ? setArchivedSessions : setSessions;
       updateList(applyPendingReads(page.items));
     },
@@ -206,13 +209,14 @@ export function useChatWorkspace(
           );
         setSessions(updateUnread);
         setArchivedSessions(updateUnread);
+        if (pendingTitleRefresh.current) void refreshSessions().catch(() => {});
       } catch {
         // 打开对话不因未读标记保存失败而失败；下一次刷新会从数据库恢复状态。
       } finally {
         if (pendingReads.current.get(sessionId) === request) pendingReads.current.delete(sessionId);
       }
     },
-    [services],
+    [services, refreshSessions],
   );
   const refreshFinishedSession = useCallback(
     async (sessionId: string, confirmed: boolean) => {
@@ -395,9 +399,10 @@ export function useChatWorkspace(
       ])
         .then(([sessionPage, options, settings, catalog, workspaceChoices, archivedPage]) => {
           if (disposed) return;
-          if (sessionRequest === listRequests.current.active)
+          if (sessionRequest === listRequests.current.active) {
+            pendingTitleRefresh.current = false;
             setSessions(applyPendingReads(sessionPage.items));
-          else void refreshSessions().catch(() => {});
+          } else void refreshSessions().catch(() => {});
           if (archivedRequest === listRequests.current.archived)
             setArchivedSessions(applyPendingReads(archivedPage.items));
           else void refreshArchivedSessions().catch(() => {});
@@ -436,6 +441,12 @@ export function useChatWorkspace(
           return next;
         });
         void refreshFinishedSession(event.sessionId, true).catch(() => {});
+      } else if (
+        event.type === 'session-title-changed' &&
+        event.conversationMode === conversationMode
+      ) {
+        pendingTitleRefresh.current = true;
+        void refreshSessions().catch(() => {});
       }
     });
     const unsubscribeStartup = services.onStartupStateChanged(onStartupState);
@@ -521,12 +532,20 @@ export function useChatWorkspace(
       } else {
         listRequests.current.active += 1;
         listRequests.current.archived += 1;
-        setSessions((previous) =>
-          previous.map((item) => (item.sessionId === session.sessionId ? session : item)),
-        );
-        setArchivedSessions((previous) =>
-          previous.map((item) => (item.sessionId === session.sessionId ? session : item)),
-        );
+        const applyPatch = (previous: ChatSession[]) =>
+          previous.map((item) =>
+            item.sessionId === session.sessionId
+              ? {
+                  ...item,
+                  ...(input.title === undefined ? {} : { title: session.title }),
+                  ...(input.pinned === undefined ? {} : { pinnedAt: session.pinnedAt ?? null }),
+                  ...(input.unread === undefined ? {} : { isUnread: session.isUnread ?? false }),
+                }
+              : item,
+          );
+        setSessions(applyPatch);
+        setArchivedSessions(applyPatch);
+        if (pendingTitleRefresh.current) void refreshSessions().catch(() => {});
       }
       return session;
     },
@@ -575,7 +594,11 @@ export function useChatWorkspace(
       try {
         const session = await services.setPermission({ sessionId: target, mode });
         setSessions((previous) =>
-          previous.map((item) => (item.sessionId === session.sessionId ? session : item)),
+          previous.map((item) =>
+            item.sessionId === session.sessionId
+              ? { ...item, permissionMode: session.permissionMode ?? mode }
+              : item,
+          ),
         );
         choiceRef.current.update(draftId, { mode });
       } catch {
@@ -621,7 +644,11 @@ export function useChatWorkspace(
               level: next.level,
             });
             setSessions((previous) =>
-              previous.map((item) => (item.sessionId === session.sessionId ? session : item)),
+              previous.map((item) =>
+                item.sessionId === session.sessionId
+                  ? { ...item, reasoningLevel: session.reasoningLevel ?? null }
+                  : item,
+              ),
             );
           } catch {
             pendingReasoning.current = null;
@@ -723,10 +750,17 @@ export function useChatWorkspace(
         if (!pluginTool && !options?.preserveDraft && selectedDraft.content.trim() === text)
           choiceRef.current.clearSubmittedDraft(selectedDraft);
         choiceRef.current.update(selectedDraft.id, { accepted: true });
-        setSessions((previous) => [
-          result.session,
-          ...previous.filter((session) => session.sessionId !== result.session.sessionId),
-        ]);
+        setSessions((previous) => {
+          const current = previous.find(
+            (session) => session.sessionId === result.session.sessionId,
+          );
+          // 首发回执可能晚于标题刷新或手动改名，保留已显示的新标题。
+          const session =
+            current && current.title !== boundSession?.title
+              ? { ...result.session, title: current.title }
+              : result.session;
+          return [session, ...previous.filter((item) => item.sessionId !== session.sessionId)];
+        });
         setRunning(
           result.session.sessionId,
           result.run.status === 'running' ? result.run.runId : null,

@@ -601,6 +601,8 @@ export function createDatabaseClient(options: {
     listSessions: (input) => invoke('listSessions', input),
     listTeamDirectChats: () => invoke('listTeamDirectChats'),
     updateSessionSidebar: (input) => invoke('updateSessionSidebar', input),
+    claimAutoSessionTitle: (input) => invoke('claimAutoSessionTitle', input),
+    commitAutoSessionTitle: (input) => invoke('commitAutoSessionTitle', input),
     beginRun: (input) => invoke('beginRun', input),
     acceptConversationCommand: (input) => invoke('acceptConversationCommand', input),
     prepareConversationCommandTarget: (input) => invoke('prepareConversationCommandTarget', input),

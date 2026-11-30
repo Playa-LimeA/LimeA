@@ -1579,6 +1579,11 @@ function WorkspaceContent({
                       ) : settingsPage === 'general' ? (
                         <GeneralSettingsPage
                           services={services}
+                          active={active && activeView === 'settings'}
+                          modelSettings={chat.modelSettings}
+                          modelServices={chat.modelServices}
+                          loadingModels={chat.isLoading}
+                          onOpenModelSettings={() => setSettingsPage('models')}
                           onDefaultPermissionChange={chat.updateDefaultPermission}
                         />
                       ) : settingsPage === 'memory' ? (

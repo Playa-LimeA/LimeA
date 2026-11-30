@@ -157,9 +157,14 @@ function snapshot57(db: DatabaseSync) {
     plugins: has('plugin_settings') ? rows('plugin_settings') : null,
     facts: {
       sessions: rows('sessions').map(
-        ({ project_revision: projectRevision = null, ...session }) => ({
+        ({
+          project_revision: projectRevision = null,
+          auto_title_state: autoTitleState = 'unavailable',
+          ...session
+        }) => ({
           ...session,
           project_revision: projectRevision,
+          auto_title_state: autoTitleState,
         }),
       ),
       runs: rows('runs').map(({ project_roots: projectRoots = null, ...run }) => ({

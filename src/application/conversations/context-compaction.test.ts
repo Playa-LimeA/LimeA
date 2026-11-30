@@ -5,6 +5,7 @@ import {
   ContextCompactionLimitError,
   MAX_CONTEXT_COMPACTION_REQUESTS,
   summarizeContext,
+  summarizeContextPage,
 } from './context-compaction.ts';
 import { compactionThreshold } from '../../harness/core/context-usage.ts';
 
@@ -157,6 +158,28 @@ test('摘要结束后立即取消，仍保留已报告的用量', async () => {
     }),
     (error) => error instanceof ContextCompactionError && error.usage?.totalTokens === 120,
   );
+});
+
+test('历史摘要仍拒绝不足 2048 词元的窗口', async () => {
+  let calls = 0;
+  await assert.rejects(
+    summarizeContextPage({
+      model: {
+        contextWindow: 1536,
+        async *stream() {
+          calls++;
+          yield { type: 'text-delta', delta: '摘要结果' };
+          yield { type: 'finish', finishReason: 'stop' };
+        },
+      },
+      prompt: '历史摘要',
+      maxOutputTokens: 16,
+      maxOutputBytes: 64,
+      signal: new AbortController().signal,
+    }),
+    ContextCompactionError,
+  );
+  assert.equal(calls, 0);
 });
 
 test('长历史按模型窗口分段摘要，逐段传递摘要并记账', async () => {

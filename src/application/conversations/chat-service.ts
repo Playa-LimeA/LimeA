@@ -177,6 +177,9 @@ export function createChatService(
       profile: UserProfile,
       internal?: InternalRunContext,
     ) => Promise<void>;
+    prepareAutoTitle?: (
+      content: string,
+    ) => ((run: import('../../harness/ports/run-store.ts').RunRecord) => void) | undefined;
     isInternalSession?: (sessionId: string) => Promise<boolean>;
     canStartTeamGroupReply?: (reply: TeamGroupRunRef) => Promise<boolean>;
     /** 发送前核对本条消息的附件图片并返回快照摘要；由图片服务实现。 */
@@ -307,6 +310,10 @@ export function createChatService(
       throw new ChatServiceError('invalid-chat-input', '消息不能为空或超过 1 MiB');
     // 宽松空值检查下 zod 推断会把可空输入字段标成可选，断言回契约类型，运行时不变。
     input = parsed.data as StartChatRunInput;
+    const requestAutoTitle =
+      !input.sessionId && !internal && !queuedInput && !notificationExecutions && !input.pluginTool
+        ? options.prepareAutoTitle?.(input.content)
+        : undefined;
     if (input.inputContext) {
       if (internal || notificationExecutions || input.pluginTool)
         throw new ChatServiceError('knowledge-context-unavailable', '此入口不支持知识库任务');
@@ -497,6 +504,7 @@ export function createChatService(
             runId: run.runId,
             sideSessionId: run.sessionId,
           });
+        requestAutoTitle?.(run);
         await options.onRunAdmitted?.(
           run,
           connection,

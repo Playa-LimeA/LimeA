@@ -328,6 +328,11 @@ export type ChatEvent =
   | { type: 'team-office-activity-changed'; sessionId: string }
   | { type: 'team-skills-changed'; sessionId: string; characterId: string }
   | { type: 'team-letter-delivered'; sessionId: string; senderId: string; recipientId: string }
+  | {
+      type: 'session-title-changed';
+      sessionId: string;
+      conversationMode: import('../conversation-modes').ActiveConversationMode;
+    }
   | ChatStreamFrame
   | {
       type: 'output-delta';

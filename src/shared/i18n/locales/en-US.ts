@@ -2913,7 +2913,8 @@ export const enUS = {
     voiceGroup: 'Voice capabilities',
     dataGroup: 'Data and statistics',
     general: 'General',
-    generalDescription: 'Choose the command shell, default permissions and market download source.',
+    generalDescription:
+      'Set the command shell, default permissions, model assistance and market download source.',
     marketSourceSection: 'Download source',
     marketSource: 'Market download source',
     marketSourceDescription:
@@ -2921,6 +2922,23 @@ export const enUS = {
     marketSource_github: 'GitHub',
     marketSource_gitcode: 'GitCode (China)',
     marketSourceSaved: 'Download source saved.',
+    modelAssistance: {
+      heading: 'Model assistance',
+      enabled: 'Enable model assistance',
+      description: 'Use a separate model for the assistance features you enable.',
+      model: 'Assistance model',
+      modelDescription: 'Choose a model from your configured profiles.',
+      modelOption: '{{profile}} · {{model}}',
+      chooseModel: 'Choose a model',
+      noModels: 'Add an available model in Model Settings first.',
+      unavailable: 'Your previous selection is unavailable. Choose another model.',
+      autoTitle: 'Generate conversation titles automatically',
+      autoTitleDescription:
+        'Generate titles for new Work, Chat, and Learn conversations. This sends part of the first message to the selected provider and may incur a request charge.',
+      loadFailed: 'Could not load model assistance settings.',
+      saveFailed: 'Could not save model assistance settings.',
+      retry: 'Retry',
+    },
     marketSourceReadFailed: 'Failed to load the download source.',
     appearance: 'Appearance',
     appearanceDescription: 'Customize interface colors and message typography.',

@@ -171,6 +171,10 @@ const sessionSidebarInput = z
       ),
     '会话操作不能为空',
   );
+const autoSessionTitleInput = z.object({ sessionId: id, inputMessageId: id }).strict();
+const autoSessionTitleCommit = autoSessionTitleInput.extend({
+  title: z.string().trim().min(1).max(256),
+});
 const runInput = z
   .object({
     conversationCommand: z
@@ -387,7 +391,10 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
     >
   >;
 } & SyncTeamGroupStore &
-  ReturnType<typeof createImageOutputRepositories> & { interruptRuns(reason: string): number } {
+  ReturnType<typeof createImageOutputRepositories> & {
+    interruptRuns(reason: string): number;
+    recoverAutoSessionTitles(): void;
+  } {
   const commands = createCommandRepositories(db, (action) =>
     db.isTransaction ? action() : transaction(db, action),
   );
@@ -425,6 +432,15 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
   const projectsAvailable = columns.some((column) => column['name'] === 'workspace_id');
   const projectFoldersAvailable = columns.some((column) => column['name'] === 'project_revision');
   const sidebarAvailable = columns.some((column) => column['name'] === 'pinned_at');
+  const autoTitleAvailable = columns.some((column) => column['name'] === 'auto_title_state');
+  const hasAutoTitleSource = `EXISTS (
+    SELECT 1 FROM messages m
+    JOIN runs r ON r.run_id=m.run_id AND r.session_id=m.session_id AND r.input_message_id=m.message_id
+    WHERE m.session_id=sessions.session_id AND m.sequence=1 AND m.message_id=?
+      AND m.role='user' AND m.status='complete' AND m.content<>'' AND r.source='user'
+      AND NOT EXISTS (SELECT 1 FROM run_origins o WHERE o.run_id=r.run_id)
+      AND NOT EXISTS (SELECT 1 FROM conversation_command_messages c WHERE c.message_id=m.message_id)
+  )`;
   const reasoningAvailable = columns.some((column) => column['name'] === 'reasoning_level');
   const characterBindingsAvailable = Boolean(
     db.prepare("SELECT 1 FROM sqlite_schema WHERE name='conversation_characters'").get(),
@@ -1004,6 +1020,8 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
           assignments.push('archived_at=?');
           values.push(input.archived ? Date.now() : null);
         }
+        if (autoTitleAvailable && (input.title !== undefined || input.archived === true))
+          assignments.push("auto_title_state='unavailable'");
         if (input.unread !== undefined) {
           assignments.push('is_unread=?');
           values.push(Number(input.unread));
@@ -1014,6 +1032,36 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
         );
         return getSession(input.sessionId)!;
       });
+    },
+    claimAutoSessionTitle(value) {
+      const { sessionId, inputMessageId } = autoSessionTitleInput.parse(value);
+      if (!autoTitleAvailable) return false;
+      const { changes } = db
+        .prepare(
+          `UPDATE sessions SET auto_title_state='claimed'
+           WHERE session_id=? AND auto_title_state='available' AND archived_at IS NULL
+             AND ${hasAutoTitleSource}`,
+        )
+        .run(sessionId, inputMessageId);
+      return changes === 1;
+    },
+    commitAutoSessionTitle(value) {
+      const { sessionId, inputMessageId, title } = autoSessionTitleCommit.parse(value);
+      if (!autoTitleAvailable) return false;
+      const { changes } = db
+        .prepare(
+          `UPDATE sessions SET title=?, auto_title_state='unavailable'
+           WHERE session_id=? AND auto_title_state='claimed' AND archived_at IS NULL
+             AND ${hasAutoTitleSource}`,
+        )
+        .run(title, sessionId, inputMessageId);
+      return changes === 1;
+    },
+    recoverAutoSessionTitles() {
+      if (autoTitleAvailable)
+        db.exec(
+          "UPDATE sessions SET auto_title_state='unavailable' WHERE auto_title_state<>'unavailable'",
+        );
     },
     beginRun(value) {
       const input = runInput.parse(value);
@@ -1113,6 +1161,20 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
           db.prepare(
             'INSERT INTO sessions(session_id,title,created_at,updated_at) VALUES (?,?,?,?)',
           ).run(input.sessionId, input.title ?? '新会话', now, now);
+          if (
+            autoTitleAvailable &&
+            input.content.trim() &&
+            !input.conversationCommand &&
+            !input.origin &&
+            !input.agentTaskId &&
+            !input.teamWorkTaskId &&
+            !input.teamGroupReply &&
+            !isTeamDirectSession(input.sessionId) &&
+            input.source !== 'command-notification'
+          )
+            db.prepare("UPDATE sessions SET auto_title_state='available' WHERE session_id=?").run(
+              input.sessionId,
+            );
           if (modesAvailable)
             db.prepare('UPDATE sessions SET conversation_mode=? WHERE session_id=?').run(
               input.conversationMode ?? 'work',

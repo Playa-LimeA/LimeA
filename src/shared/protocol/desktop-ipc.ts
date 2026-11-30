@@ -127,6 +127,8 @@ export const DESKTOP_IPC = {
   saveAskSettings: 'limea:ask:settings:save',
   getModelPreferences: 'limea:preferences:model:get',
   saveModelPreferences: 'limea:preferences:model:save',
+  getModelAssistanceSettings: 'limea:preferences:model-assistance:get',
+  saveModelAssistanceSettings: 'limea:preferences:model-assistance:save',
   listApprovals: 'limea:approvals:list',
   decideApproval: 'limea:approvals:decide',
   getWorkspaces: 'limea:workspaces:list',

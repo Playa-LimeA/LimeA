@@ -443,6 +443,8 @@ export const STORE_METHODS: StoreMethod[] = [
   'getSession',
   'listSessions',
   'updateSessionSidebar',
+  'claimAutoSessionTitle',
+  'commitAutoSessionTitle',
   'beginRun',
   'getRun',
   'getActiveRun',

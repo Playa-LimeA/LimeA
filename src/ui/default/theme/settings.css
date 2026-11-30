@@ -1479,6 +1479,13 @@
   width: 10rem;
   max-width: 100%;
 }
+.command-setting-control .model-assistance-select {
+  width: 14rem;
+}
+.model-assistance-select-content .ui-select-item-label {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 @container (max-width: 540px) {
   .command-setting-row {
     gap: var(--ui-space-4);

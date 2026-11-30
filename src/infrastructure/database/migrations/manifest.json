@@ -548,5 +548,10 @@
     "id": "0117_generated_image_outputs",
     "file": "0117_generated_image_outputs.sql",
     "sha256": "63a4cc9df361e341fd9f08c87d0197ef3e7eaf8fd49a58dd3e4b060a04290157"
+  },
+  {
+    "id": "0118_session_auto_titles",
+    "file": "0118_session_auto_titles.sql",
+    "sha256": "a3f9167ad8487e12060683cdeae37928ac30f8c224e701792f20ee301f542589"
   }
 ]
