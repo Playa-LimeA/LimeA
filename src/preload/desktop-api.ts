@@ -115,6 +115,8 @@ export function createDesktopApi(): DesktopApi {
     saveImageGenerationSettings: (input) =>
       ipcRenderer.invoke(DESKTOP_IPC.saveImageGenerationSettings, input),
     getGeneratedImage: (input) => ipcRenderer.invoke(DESKTOP_IPC.getGeneratedImage, input),
+    retryGeneratedImageOutput: (input) =>
+      ipcRenderer.invoke(DESKTOP_IPC.retryGeneratedImageOutput, input),
     getSearchSettings: () => ipcRenderer.invoke(DESKTOP_IPC.getSearchSettings),
     selectSearchProvider: (input) => ipcRenderer.invoke(DESKTOP_IPC.selectSearchProvider, input),
     saveSearchSource: (input) => ipcRenderer.invoke(DESKTOP_IPC.saveSearchSource, input),

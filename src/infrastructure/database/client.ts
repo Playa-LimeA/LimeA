@@ -5,7 +5,10 @@ import type { TeamSkillStore } from '../../application/ports/team-skill-store.ts
 import type { TeamReadStore } from '../../application/ports/team-read-store.ts';
 import type { MomentsStore } from '../../application/ports/moments-store.ts';
 import type { TownEventsStore } from '../../application/ports/town-events-store.ts';
-import type { ImageGenerationStore } from '../../application/ports/image-generation-store.ts';
+import type {
+  ImageGenerationStore,
+  ImageOutputStore,
+} from '../../application/ports/image-generation-store.ts';
 import type { McpStore } from '../../application/ports/mcp-store.ts';
 import type { MemoryStore } from '../../application/ports/memory-store.ts';
 import type { ConnectionStore } from '../../application/ports/connection-store.ts';
@@ -124,6 +127,7 @@ export function createDatabaseClient(options: {
     SkillStore &
     SpeechStore &
     ImageGenerationStore &
+    ImageOutputStore &
     UsageStore &
     CharacterStore &
     CharacterLibraryStore &
@@ -440,6 +444,12 @@ export function createDatabaseClient(options: {
     recordImageResponse: (...args) => invoke('recordImageResponse', ...args),
     getImageDispatchStatus: (...args) => invoke('getImageDispatchStatus', ...args),
     resolveGenerationReference: (...args) => invoke('resolveGenerationReference', ...args),
+    stageImageOutput: (...args) => invoke('stageImageOutput', ...args),
+    readImageOutput: (...args) => invoke('readImageOutput', ...args),
+    claimImageOutput: (...args) => invoke('claimImageOutput', ...args),
+    setImageOutputDigest: (...args) => invoke('setImageOutputDigest', ...args),
+    finishImageOutput: (...args) => invoke('finishImageOutput', ...args),
+    imageOutputSourceRetained: (...args) => invoke('imageOutputSourceRetained', ...args),
     getSpeechState: () => invoke('getSpeechState'),
     getSpeechVoiceCatalog: (input) => invoke('getSpeechVoiceCatalog', input),
     replaceSpeechVoices: (input) => invoke('replaceSpeechVoices', input),

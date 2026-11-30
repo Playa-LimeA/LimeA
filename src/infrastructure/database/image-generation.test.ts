@@ -5,6 +5,8 @@ import test, { type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { migrateDatabase, loadMigrations } from './migrations.ts';
 import { createRepositories } from './repositories.ts';
+import { recoverImageOutputs } from './image-outputs.ts';
+import { createHistoryProjector } from '../../application/conversations/history-projection.ts';
 import type { ImageReadResult } from '../../shared/contracts/tools/image-read.ts';
 
 async function fixture(t: TestContext) {
@@ -36,6 +38,7 @@ function beginRun(
   runId: string,
   conversationMode: RunMode = 'work',
   content = '生成图片',
+  workspaceRoot?: string,
 ) {
   const messageId = runId + '-out';
   store.beginRun({
@@ -47,6 +50,7 @@ function beginRun(
     createSession: true,
     conversationMode,
     content,
+    ...(workspaceRoot ? { workspaceRoot } : {}),
   });
   return messageId;
 }
@@ -57,12 +61,14 @@ async function running(
   {
     executionId = randomUUID(),
     conversationMode = 'work',
+    workspaceRoot,
   }: {
     executionId?: string;
     conversationMode?: RunMode;
+    workspaceRoot?: string;
   } = {},
 ) {
-  const messageId = beginRun(store, sessionId, runId, conversationMode);
+  const messageId = beginRun(store, sessionId, runId, conversationMode, '生成图片', workspaceRoot);
   const stepId = runId + '-step';
   const partId = randomUUID();
   await store.beginModelStep({ runId, stepId, ordinal: 0 });
@@ -138,6 +144,101 @@ function finish(store: Store, run: Awaited<ReturnType<typeof running>>, text?: s
     });
   store.finishRun({ runId: run.runId, revision: 2, parts, status: 'completed' });
 }
+
+test('重启恢复已生成图片，并保留同会话写盘核对和排他重试', async (t) => {
+  const { db, store, config } = await fixture(t);
+  const root = process.platform === 'win32' ? 'C:\\fixture' : '/fixture';
+  const run = await running(store, 'image-workspace', 'saving', { workspaceRoot: root });
+  const id = run.executionId;
+  const image = snapshot(id);
+  const target = { root, rootIdentity: '1:2', path: 'images/cover.png' };
+  assert.equal(store.beginImageDispatch({ executionId: id, revision: config.revision }), true);
+  assert.equal(
+    store.stageImageOutput({ executionId: id, target, image, sourceDigest: image.sha256 }),
+    true,
+  );
+  assert.equal(store.claimImageOutput(id, 'ready'), true);
+  assert.equal(store.claimImageOutput(id, 'ready'), false);
+  assert.equal(store.setImageOutputDigest(id, image.sha256), true);
+  store.interruptRuns('process-interrupted');
+
+  assert.equal(store.getToolExecution(id)?.status, 'succeeded');
+  assert.equal(store.getImageDispatchStatus(id), 'completed');
+  assert.equal(store.readImageOutput({ ...run, sessionId: 'other' }), null);
+  assert.equal(store.readImageOutput({ ...run, messageId: 'other' }), null);
+  assert.equal(store.readImageOutput(run)?.status, 'unknown');
+  assert.equal(store.imageOutputSourceRetained(id), true);
+  assert.equal(store.claimImageOutput(id, 'unknown'), true);
+  recoverImageOutputs(db);
+  assert.equal(store.readImageOutput(run)?.status, 'unknown');
+  assert.equal(
+    store.finishImageOutput({ executionId: id, from: 'unknown', status: 'saved' }),
+    true,
+  );
+  assert.equal(store.imageOutputSourceRetained(id), false);
+});
+
+test('原图还未暂存时恢复图库，保存状态只投影到原会话原消息的模型历史', async (t) => {
+  const { store, config } = await fixture(t);
+  const root = process.platform === 'win32' ? 'C:\\fixture' : '/fixture';
+  const run = await running(store, 'image-workspace', 'staging', { workspaceRoot: root });
+  const id = run.executionId;
+  const image = snapshot(id);
+  const target = { root, rootIdentity: '1:2', path: 'images/cover.png' };
+  assert.equal(store.beginImageDispatch({ executionId: id, revision: config.revision }), true);
+  assert.equal(
+    store.stageImageOutput({ executionId: id, target, image, sourceDigest: image.sha256 }),
+    true,
+  );
+  store.interruptRuns('process-interrupted');
+  assert.deepEqual(
+    store.resolveGenerationReference({
+      sessionId: run.sessionId,
+      messageId: run.messageId,
+      reference: image.filePath,
+      preview: 'gallery',
+    }),
+    image,
+  );
+  const original = store.getToolExecution(id)?.result;
+  assert.equal(original?.type, 'generated-image');
+  assert.deepEqual(original.output, { path: target.path, status: 'failed' });
+
+  assert.equal(store.claimImageOutput(id, 'failed'), true);
+  assert.equal(store.setImageOutputDigest(id, image.sha256), true);
+  assert.equal(
+    store.finishImageOutput({ executionId: id, from: 'writing', status: 'saved' }),
+    true,
+  );
+  let lookupUnavailable = false;
+  const project = createHistoryProjector(
+    {
+      conversations: {
+        getToolExecution: async (executionId) => store.getToolExecution(executionId),
+        getQuestion: async (executionId) => store.getQuestion(executionId),
+        readImageOutput: async (input) => {
+          if (lookupUnavailable) throw new Error('current save status unavailable');
+          return store.readImageOutput(input);
+        },
+      },
+    },
+    'next',
+  );
+  const message = store.getMessage(run.messageId)!;
+  for (const [scope, expected, unavailable] of [
+    [message, 'saved', false],
+    [{ ...message, sessionId: 'another-session' }, 'failed', false],
+    [{ ...message, messageId: 'another-message' }, 'failed', false],
+    [message, 'failed', true],
+  ] as const) {
+    lookupUnavailable = unavailable;
+    const result = (await project(scope)).messages.find((entry) => entry.role === 'tool');
+    const output = result?.content.find((part) => part.type === 'tool-result')?.output;
+    assert.equal(output?.type, 'text');
+    assert.deepEqual(JSON.parse(output.value).output, { path: target.path, status: expected });
+  }
+  assert.deepEqual(store.getToolExecution(id)?.result, original);
+});
 
 for (const stop of ['process-interrupted', 'app-shutdown'])
   test('按发送和提交事实恢复生图 ' + stop, async (t) => {

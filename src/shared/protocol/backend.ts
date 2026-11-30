@@ -193,6 +193,10 @@ export type BackendOperation =
       type: 'get-generated-image';
       input: import('../contracts/image-generation').ImagePreviewRequest;
     }
+  | {
+      type: 'retry-generated-image-output';
+      input: import('../contracts/image-generation').ImageOutputRequest;
+    }
   | { type: 'get-search-settings' }
   | { type: 'select-search-provider'; providerId: string | null }
   | {

@@ -63,6 +63,7 @@ import type { SpeechStore } from '../../application/ports/speech-store.ts';
 import type { CharacterStore } from '../../application/ports/character-store.ts';
 import { createCharacterRepositories } from './characters.ts';
 import { createImageGenerationRepositories } from './image-generation.ts';
+import { createImageOutputRepositories } from './image-outputs.ts';
 import { createSpeechRepositories } from './speech.ts';
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
 import { randomUUID } from 'node:crypto';
@@ -385,7 +386,8 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
         McpStore)[K]
     >
   >;
-} & SyncTeamGroupStore & { interruptRuns(reason: string): number } {
+} & SyncTeamGroupStore &
+  ReturnType<typeof createImageOutputRepositories> & { interruptRuns(reason: string): number } {
   const commands = createCommandRepositories(db, (action) =>
     db.isTransaction ? action() : transaction(db, action),
   );
@@ -762,6 +764,7 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
     ...createSkillRepositories(db),
     ...createSpeechRepositories(db),
     ...createImageGenerationRepositories(db, (action) => transaction(db, action)),
+    ...createImageOutputRepositories(db),
     ...createCharacterRepositories(db),
     ...characterLibrary,
     ...attempts,

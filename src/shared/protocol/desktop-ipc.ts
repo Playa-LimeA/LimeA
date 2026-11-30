@@ -67,6 +67,7 @@ export const DESKTOP_IPC = {
   testImageGenerationModel: 'limea:generation:test-model',
   saveImageGenerationSettings: 'limea:generation:save',
   getGeneratedImage: 'limea:generation:preview',
+  retryGeneratedImageOutput: 'limea:generation:retry-output',
   getSearchSettings: 'limea:search:getSearchSettings',
   selectSearchProvider: 'limea:search:selectSearchProvider',
   saveSearchSource: 'limea:search:saveSearchSource',

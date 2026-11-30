@@ -155,6 +155,8 @@ import { createAttachmentService } from '../../application/attachments/attachmen
 import { createMessageImageService } from '../../application/images/message-image-service.ts';
 import { createImageAnnotationService } from '../../application/images/image-annotation-service.ts';
 import { createImageFiles } from '../../infrastructure/filesystem/image-files';
+import { createImageOutputFiles } from '../../infrastructure/filesystem/image-output-files';
+import { createImageOutputService } from '../../application/images/image-output-service';
 import { createDeepSeekImageFiles } from '../../integrations/models/deepseek-image-files';
 import { createTeamGithubSkills } from './team-github-skills';
 import { createSkillService } from '../../application/skills/skill-service';
@@ -301,7 +303,16 @@ export function composeServices(options: {
   });
   const imageFiles = createDeepSeekImageFiles(database.store);
   const snapshotFiles = createImageFiles(join(options.dataDirectory, 'image-snapshots'));
+  const imageOutputFiles = createImageOutputFiles(
+    join(options.dataDirectory, 'pending-image-outputs'),
+  );
+  const imageOutput = createImageOutputService(
+    database.store,
+    imageOutputFiles,
+    async (sessionId) => (await database.store.getBoundWorkspace(sessionId))?.root ?? null,
+  );
   const generation = createGenerationService(database.store, snapshotFiles, {
+    imageOutput,
     characterReferences: {
       forRun: characterLibrary.getGenerationReference,
       load: characterLibrary.loadGenerationReferences,
@@ -357,6 +368,7 @@ export function composeServices(options: {
     images.resolvePath,
     browsers.permissionTarget,
     knowledge,
+    imageOutputFiles,
   );
   const teamRead = createTeamReadService(
     database.store,
@@ -726,6 +738,7 @@ export function composeServices(options: {
     .then(() => fileChanges.reconcile())
     .then(() => workspaces.initialize())
     .then(() => images.initialize())
+    .then(() => imageOutput.initialize())
     .then(() => attachments.initialize())
     .then(() => database.store.recoverImageUploads())
     .then(() => cleanup.start())

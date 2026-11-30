@@ -363,6 +363,8 @@ export function startBackend(modelFetch: typeof fetch): void {
         return services.generation.save(operation.input, operation.credential);
       case 'get-generated-image':
         return services.generation.preview(operation.input);
+      case 'retry-generated-image-output':
+        return services.generation.retryOutput(operation.input);
       case 'get-search-settings':
         return services.search.settings();
       case 'select-search-provider':

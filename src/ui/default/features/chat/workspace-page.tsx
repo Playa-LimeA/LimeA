@@ -968,6 +968,7 @@ function WorkspaceContent({
   const imageHost = useMemo(
     () => ({
       generated: services.getGeneratedImage,
+      retryGeneratedImageOutput: services.retryGeneratedImageOutput,
       ...(conversationMode === 'chat'
         ? { generatedMessageReferences: { active: active && activeView === 'workspace' } }
         : {}),

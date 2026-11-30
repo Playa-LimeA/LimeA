@@ -45,6 +45,7 @@ import {
   saveImageConfigSchema,
   IMAGE_SERVICE_ID,
   imagePreviewRequest,
+  imageOutputRequest,
 } from '../../shared/contracts/image-generation';
 import { saveSearchSourceSchema, searchProviderId } from '../../shared/contracts/web-search';
 import { pluginCommandInputSchema, pluginViewMode } from '../../shared/contracts/plugin-management';
@@ -290,6 +291,13 @@ export function registerDesktopIpc(
   ipcMain.handle(DESKTOP_IPC.getGeneratedImage, (event, raw: unknown) => {
     assertMainFrame(event);
     return backend.request({ type: 'get-generated-image', input: imagePreviewRequest.parse(raw) });
+  });
+  ipcMain.handle(DESKTOP_IPC.retryGeneratedImageOutput, (event, raw: unknown) => {
+    assertMainFrame(event);
+    return backend.request({
+      type: 'retry-generated-image-output',
+      input: imageOutputRequest.parse(raw),
+    });
   });
   ipcMain.handle(DESKTOP_IPC.getSearchSettings, async (event) => {
     assertMainFrame(event);
@@ -1480,6 +1488,7 @@ export function registerDesktopIpc(
       DESKTOP_IPC.testImageGenerationModel,
       DESKTOP_IPC.saveImageGenerationSettings,
       DESKTOP_IPC.getGeneratedImage,
+      DESKTOP_IPC.retryGeneratedImageOutput,
       DESKTOP_IPC.getSearchSettings,
       DESKTOP_IPC.getPluginSettings,
       DESKTOP_IPC.selectSearchProvider,

@@ -29,6 +29,8 @@ import {
 } from './network-authorization.ts';
 import { confirmToolWrite } from '../../harness/tools/dispatcher.ts';
 import { resolveConnectionToolWrite } from '../connections/providers/connection-operations.ts';
+import { join } from 'node:path';
+import type { ImageOutputFiles } from '../ports/image-output-files.ts';
 
 const toolsUsingBaseScope: ReadonlySet<ToolName> = new Set([
   'Ask',
@@ -71,6 +73,7 @@ export function createToolPermissions(
     ReturnType<typeof import('../knowledge/knowledge-service.ts').createKnowledgeService>,
     'authorize'
   >,
+  imageOutputs?: Pick<ImageOutputFiles, 'plan'>,
 ) {
   const approvals = createToolApprovals(store);
   const { approve } = approvals;
@@ -211,9 +214,24 @@ export function createToolPermissions(
       if (name === 'GenerateImage') {
         const generationOrigin = definition?.generationAuthorization?.origin;
         if (!generationOrigin) throw new FileReadError('image-config-changed');
+        const outputPath = 'outputPath' in input ? input.outputPath : undefined;
+        if ((outputPath && !run.workspaceRoot) || run.projectRoots?.length === 0)
+          throw new FileReadError('workspace-invalid');
+        const target =
+          run.workspaceRoot && imageOutputs
+            ? await imageOutputs.plan(run.workspaceRoot, execution.executionId, outputPath)
+            : undefined;
+        if (target)
+          await approveTarget({
+            path: join(target.root, target.path),
+            automatic: policy.permissionMode !== 'request',
+            kind: 'file',
+            accessMode: 'write',
+          });
         return {
           ...base,
           workspaceRoot: run.workspaceRoot ?? '',
+          ...(target ? { imageOutputTarget: target } : {}),
           ...(await approveWebOrigin(store, admitted, generationOrigin, approveTarget)),
         };
       }

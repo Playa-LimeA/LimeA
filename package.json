@@ -131,7 +131,7 @@
     "test:plugin-market:electron": "pnpm build && node --test --test-concurrency=1 tests/plugin-market-electron.test.ts tests/plugin-management-electron.test.ts",
     "test:output-views": "pnpm build:model-catalog && node --test --test-concurrency=1 src/shared/output-view-markdown.test.ts src/backend/models/output-view-prompt.test.ts src/backend/models/characters.test.ts src/infrastructure/filesystem/system-prompts.test.ts",
     "test:output-views:electron": "pnpm build && node --test --test-concurrency=1 tests/output-views-electron.test.ts tests/markdown-math-electron.test.ts",
-    "test:image-generation": "node --test src/infrastructure/database/image-generation.test.ts src/integrations/models/image-generation.test.ts",
+    "test:image-generation": "node --test src/application/images/image-output-service.test.ts src/infrastructure/database/image-generation.test.ts src/infrastructure/filesystem/image-output-files.test.ts src/integrations/models/image-generation.test.ts",
     "test:image-generation:electron": "pnpm build && node --test tests/image-generation-electron.test.ts",
     "test:local-images": "node --test src/application/images/message-image-service.test.ts src/ui/default/components/image-viewport.test.ts",
     "test:local-images:electron": "pnpm build && node --test --test-concurrency=1 tests/local-images-electron.test.ts tests/annotation-label-electron.test.ts",

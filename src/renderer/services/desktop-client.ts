@@ -78,6 +78,7 @@ export function createDesktopClient(i18n: i18n): DesktopApi {
     testImageGenerationModel: (revision) => bridge.testImageGenerationModel(revision),
     saveImageGenerationSettings: (input) => bridge.saveImageGenerationSettings(input),
     getGeneratedImage: (input) => bridge.getGeneratedImage(input),
+    retryGeneratedImageOutput: (input) => bridge.retryGeneratedImageOutput(input),
     getSearchSettings: () => bridge.getSearchSettings(),
     selectSearchProvider: (id) => bridge.selectSearchProvider(id),
     saveSearchSource: (input) => bridge.saveSearchSource(input),

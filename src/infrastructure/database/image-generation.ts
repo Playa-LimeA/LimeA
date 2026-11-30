@@ -7,6 +7,7 @@ import { imageReadResultSchema } from '../../shared/contracts/tools/image-read.t
 import { modelMessagePredicate } from './conversation-command-messages.ts';
 import { generatedImageResult } from '../../shared/contracts/image-generation.ts';
 import { generatedImageSources } from '../../shared/local-image-reference.ts';
+import { recoverStagedGeneratedImages } from './image-outputs.ts';
 
 export function createImageGenerationRepositories(
   db: DatabaseSync,
@@ -141,6 +142,7 @@ export function confirmGeneratedImage(db: DatabaseSync, id: string, imageId: str
 export function settleGeneratedImages(db: DatabaseSync, runId: string) {
   if (!db.prepare("SELECT 1 FROM sqlite_schema WHERE name='image_generation_dispatch'").get())
     return;
+  recoverStagedGeneratedImages(db, runId);
   db.prepare(
     `UPDATE tool_executions SET status='unknown',error_code='image-result-unknown',finished_at=? WHERE run_id=? AND name='GenerateImage' AND status='running' AND EXISTS(SELECT 1 FROM image_generation_dispatch d WHERE d.execution_id=tool_executions.execution_id AND d.status='pending')`,
   ).run(Date.now(), runId);

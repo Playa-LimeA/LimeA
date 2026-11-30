@@ -10,6 +10,7 @@ import '../image-viewer.css';
 
 export const LocalImageHostContext = createContext<{
   generated?: import('../../../../shared/contracts/image-generation').ImageGenerationApi['getGeneratedImage'];
+  retryGeneratedImageOutput?: import('../../../../shared/contracts/image-generation').ImageGenerationApi['retryGeneratedImageOutput'];
   generatedMessageReferences?: { active: boolean };
   get: LocalImagesApi['getMessageImage'];
   open: (input: MessageImageInput, snapshot: MessageImage) => void;

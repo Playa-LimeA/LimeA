@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import sharp from 'sharp';
 import { createHash } from 'node:crypto';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rm, unlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createServer } from 'node:http';
@@ -17,8 +17,12 @@ import { protocolStream } from './fixtures/model-protocol-stream.ts';
 for (const protocol of ['chat-completions', 'anthropic'] as const)
   test('生图设置、逐张调用、参考图和历史图库 ' + protocol, { timeout: 90000 }, async () => {
     const dir = await mkdtemp(join(tmpdir(), 'limea-image-generation-'));
+    const workspace = join(dir, 'storage', 'conversation-files');
+    const explicitPath = 'exports/场景.png';
+    const conflict = 'created after admission';
     const count = protocol === 'anthropic' ? 4 : 2;
     const chatReferences = protocol === 'chat-completions';
+    const galleryCount = count + (chatReferences ? 2 : 0);
     const imageModel = protocol === 'anthropic' ? 'storefront-image-v2' : 'gpt-image-1';
     const question =
       count === 4
@@ -103,6 +107,8 @@ for (const protocol of ['chat-completions', 'anthropic'] as const)
           }
           res.setHeader('content-type', 'application/json');
           res.setHeader('x-request-id', 'req-fixture-image-end');
+          if (chatReferences && calls.length === 2)
+            await writeFile(join(workspace, explicitPath), conflict, { flag: 'wx' });
           res.end(
             JSON.stringify({
               data: [{ b64_json: (calls.length % 2 ? portrait : landscape).toString('base64') }],
@@ -165,6 +171,15 @@ for (const protocol of ['chat-completions', 'anthropic'] as const)
             ),
             '跨轮模型历史应包含生图回执',
           );
+          const retried = parsed.messages.find(
+            (message: { role: string; tool_call_id?: string }) =>
+              message.role === 'tool' && message.tool_call_id === 'image-second',
+          );
+          assert.equal(typeof retried?.content, 'string');
+          assert.deepEqual(JSON.parse(retried.content).output, {
+            path: explicitPath,
+            status: 'saved',
+          });
           res.setHeader('content-type', 'text/event-stream');
           res.end(
             protocolStream(protocol, {
@@ -203,7 +218,11 @@ for (const protocol of ['chat-completions', 'anthropic'] as const)
           res.end(
             readProtocolStream(
               protocol,
-              { prompt: 'Keep the product and change the scene', referenceImages: [ref] },
+              {
+                prompt: 'Keep the product and change the scene',
+                referenceImages: [ref],
+                ...(chatReferences ? { outputPath: explicitPath } : {}),
+              },
               { name: 'GenerateImage', callId: 'image-second' },
             ),
           );
@@ -216,6 +235,34 @@ for (const protocol of ['chat-completions', 'anthropic'] as const)
             ),
           );
         else {
+          if (chatReferences && step === count + 1) {
+            res.end(
+              readProtocolStream(
+                protocol,
+                {
+                  prompt: 'Reject traversal before any image request',
+                  outputPath: '../escape.png',
+                },
+                { name: 'GenerateImage', callId: 'image-path-outside' },
+              ),
+            );
+            return;
+          }
+          if (chatReferences && step === count + 2) {
+            assert.match(payload, /file-write-path-denied/);
+            res.end(
+              readProtocolStream(
+                protocol,
+                {
+                  prompt: 'Reject a pre-existing file before any image request',
+                  outputPath: explicitPath,
+                },
+                { name: 'GenerateImage', callId: 'image-path-conflict' },
+              ),
+            );
+            return;
+          }
+          if (chatReferences) assert.match(payload, /file-write-conflict/);
           await finish.promise;
           res.end(
             protocolStream(protocol, { chunks: ['套图已完成\n\n![商品主图](' + firstRef + ')'] }),
@@ -389,6 +436,7 @@ for (const protocol of ['chat-completions', 'anthropic'] as const)
       );
       await page.reload();
       await selectChatMode(page);
+      if (chatReferences) await mkdir(join(workspace, 'exports'));
       const composer = page.locator('.workspace-root:visible .cy-composer textarea');
       if (count === 4) {
         await app!.evaluate(({ dialog }, path) => {
@@ -428,7 +476,7 @@ for (const protocol of ['chat-completions', 'anthropic'] as const)
         }),
       );
       await gallery.getByRole('tab', { selected: true, name: /^2 ·/ }).waitFor();
-      assert.equal(await gallery.getByRole('tab').count(), count);
+      assert.equal(await gallery.getByRole('tab').count(), galleryCount);
       const frame = gallery.locator('.original-image img');
       await frame.waitFor();
       const decodedSize = async (image: HTMLImageElement) => {
@@ -463,7 +511,7 @@ for (const protocol of ['chat-completions', 'anthropic'] as const)
         overflow: rail.scrollWidth > rail.clientWidth,
       }));
       assert.ok(Math.abs(3 * layout.tab + 2 * layout.gap - layout.width) < 2);
-      assert.equal(layout.overflow, count > 3);
+      assert.equal(layout.overflow, galleryCount > 3);
       const firstHash = await page.evaluate(
         async ({ ref }) => {
           const api = (window as unknown as { limea: DesktopApi }).limea;
@@ -499,6 +547,15 @@ for (const protocol of ['chat-completions', 'anthropic'] as const)
             ],
       );
       if (chatReferences) {
+        const originals = await readdir(join(workspace, 'images'));
+        assert.deepEqual(originals, ['image-' + firstRef.slice('generated:'.length) + '.png']);
+        assert.deepEqual(await readFile(join(workspace, 'images', originals[0]!)), portrait);
+        assert.equal(await readFile(join(workspace, explicitPath), 'utf8'), conflict);
+        await unlink(join(workspace, explicitPath));
+        await reply.getByRole('button', { name: '重试保存', exact: true }).click();
+        await reply.getByRole('button', { name: explicitPath, exact: true }).waitFor();
+        assert.deepEqual(await readFile(join(workspace, explicitPath)), landscape);
+        assert.equal(calls.length, count);
         await reply.getByRole('button', { name: /商品主图/ }).click();
         await gallery.getByRole('tab', { selected: true, name: /^1 ·/ }).waitFor();
         assert.deepEqual(await frame.evaluate(decodedSize), [120, 900]);
@@ -579,7 +636,11 @@ for (const protocol of ['chat-completions', 'anthropic'] as const)
           .first()
           .click();
       await restoreSession();
-      await restored.getByRole('tablist', { name: '切换图片' }).getByRole('tab').last().click();
+      await restored
+        .getByRole('tablist', { name: '切换图片' })
+        .getByRole('tab')
+        .nth(count - 1)
+        .click();
       assert.deepEqual(
         await restored.locator('.original-image img').evaluate(decodedSize),
         [1200, 90],

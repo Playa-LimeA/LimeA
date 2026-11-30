@@ -461,6 +461,7 @@ export const AssistantMessage = memo(function AssistantMessage({
             sessionId={message.sessionId}
             messageId={message.messageId}
             selection={gallerySelection}
+            openFile={onOpenFileReference ? openReference : undefined}
           />
         </Suspense>
       )}
