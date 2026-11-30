@@ -35,6 +35,7 @@ import { createMcpClient } from '../../integrations/mcp/client.ts';
 import { isMcpToolName } from '../../shared/contracts/mcp.ts';
 import { createGithubDeviceProvider } from '../../application/connections/github-device.ts';
 import { createWorkspacePaths } from '../../infrastructure/filesystem/workspace-paths.ts';
+import { loadProjectInstructions } from '../../infrastructure/filesystem/project-instructions.ts';
 import { createMemoryService } from '../../application/memory/memory-service.ts';
 import { createMomentsService } from '../../application/moments/moments-service.ts';
 import { createMemoryWriteTools } from '../../application/memory/memory-tools.ts';
@@ -1276,6 +1277,10 @@ export function composeServices(options: {
     );
   const chat = createChatService({
     prepareAutoTitle: autoSessionTitle.prepare,
+    loadProjectInstructions: (root, signal) =>
+      loadProjectInstructions(root, signal, (reason) =>
+        diagnose?.('run.project-instructions-skipped', { reason }),
+      ),
     checkAttachmentImages: images.checkAttachmentImages,
     previewRetainedAttachmentImages: images.previewRetainedAttachmentImages,
     measureHistory: database.store.measureContextArchiveHistory,

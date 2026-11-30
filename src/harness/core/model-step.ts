@@ -52,6 +52,9 @@ export interface ModelStepResult {
   callCount: number;
 }
 
+/** 当前输入的内存标记，可随图片或工具投影的消息浅拷贝保留。 */
+export const projectInstructionsUserMessage = Symbol('projectInstructionsUserMessage');
+
 /** Consumes one response; its completion is not the whole run's completion. */
 export async function executeModelStep(args: {
   input: { model: ModelDriver; workspaceRoot?: string | undefined };
@@ -66,6 +69,7 @@ export async function executeModelStep(args: {
     tools?: Pick<RunTools, 'prepareModelMessages' | 'modelAttempt'> | undefined;
   };
   messages: readonly ModelMessage[];
+  projectInstructions?: string;
   modelContext: () => Promise<readonly ModelMessage[]>;
   /** 本步输入固定后、发起请求前提交请求意图；失败时不发出请求。 */
   beforeRequest?: (() => Promise<void>) | undefined;
@@ -227,6 +231,22 @@ export async function executeModelStep(args: {
       ? [...modelContext, ...preparedMessages]
       : [...preparedMessages, ...modelContext]
     : preparedMessages;
+  let projectUserMessageIndex: number | undefined;
+  if (args.projectInstructions) {
+    const marked = modelMessages.flatMap((message, index) =>
+      projectInstructionsUserMessage in message ? [index] : [],
+    );
+    const [index] = marked;
+    if (marked.length === 1 && index !== undefined && modelMessages[index]?.role === 'user')
+      projectUserMessageIndex = index;
+    else trace('run.project-instructions-skipped', { reason: 'user-message-unavailable' });
+    if (marked.length)
+      modelMessages = modelMessages.map((message) => {
+        if (!(projectInstructionsUserMessage in message)) return message;
+        const { [projectInstructionsUserMessage]: _marker, ...unmarked } = message;
+        return unmarked;
+      });
+  }
   // Knowledge is admitted only after image preparation and all runtime context have been added.
   const hasKnowledge = knowledgeMessageBytes(modelMessages) > 0;
   let knowledgeToolTokens = 0;
@@ -301,6 +321,14 @@ export async function executeModelStep(args: {
   for await (const event of input.model.stream({
     messages: modelMessages,
     runtimeSuffixStart: preparedMessages.length,
+    ...(args.projectInstructions && projectUserMessageIndex !== undefined
+      ? {
+          projectInstructions: {
+            text: args.projectInstructions,
+            userMessageIndex: projectUserMessageIndex,
+          },
+        }
+      : {}),
     ...(options.prepareModelContext
       ? {
           prepareContext: options.prepareModelContext(record, stepId),

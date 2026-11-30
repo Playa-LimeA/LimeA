@@ -48,6 +48,8 @@ export interface StartRun {
   /** 普通用户发送：会话已有排队消息时拒绝越过队列。 */
   queueGate?: true;
   admitted?: (run: RunRecord) => Promise<void>;
+  /** 正式历史准备完成后可读取本轮项目约定，独立模型任务不继承。 */
+  getProjectInstructions?: () => Promise<string | undefined> | undefined;
   /** 已取得运行权后的应用前置步骤；本地完成无需进入普通模型循环。 */
   beforeReply?: (
     run: RunRecord,

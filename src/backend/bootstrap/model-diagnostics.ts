@@ -114,6 +114,9 @@ function createCompactFormatter(context: Record<string, unknown>) {
       case 'reasoning.selection':
         text = `思考选择 · ${String(detail.model)} · ${String(detail.protocol)} · 界面提交=${String(detail.requestedLevel ?? '未指定')} → 应用档位=${String(detail.level ?? '接口默认')} · ${detail.source === 'custom' ? '自定义映射' : '模型目录'}`;
         break;
+      case 'run.project-instructions-skipped':
+        text = `项目约定未加入请求 · ${String(detail.reason)}`;
+        break;
       case 'http.reasoning':
         text = `实际思考参数 · ${String(detail.model ?? context.model ?? '未知模型')} · ${JSON.stringify(detail.parameters)}`;
         break;

@@ -180,6 +180,10 @@ export function createChatService(
     prepareAutoTitle?: (
       content: string,
     ) => ((run: import('../../harness/ports/run-store.ts').RunRecord) => void) | undefined;
+    loadProjectInstructions?: (
+      workspaceRoot: string,
+      signal: AbortSignal,
+    ) => Promise<string | undefined>;
     isInternalSession?: (sessionId: string) => Promise<boolean>;
     canStartTeamGroupReply?: (reply: TeamGroupRunRef) => Promise<boolean>;
     /** 发送前核对本条消息的附件图片并返回快照摘要；由图片服务实现。 */
@@ -454,6 +458,18 @@ export function createChatService(
     const projectRevision = bound
       ? (session?.projectRevision ?? undefined)
       : (projectBinding?.revision ?? input.projectRevision ?? workspace?.revision);
+    const loadProjectInstructions =
+      conversationMode === 'work' &&
+      !variant &&
+      !internal?.agentTask &&
+      !internal?.origin &&
+      (!internal || command) &&
+      !input.pluginTool &&
+      !notificationExecutions
+        ? options.loadProjectInstructions
+        : undefined;
+    let projectInstructionsRoot: string | undefined;
+    let projectInstructions: Promise<string | undefined> | undefined;
     // step 边界重解析跟踪的首步基线：提交时的连接与档位。
     let stepConnection = connection;
     let stepLevel = reasoningLevel ?? null;
@@ -490,6 +506,12 @@ export function createChatService(
         : {}),
       ...(input.pluginTool ? { requiredTool: input.pluginTool } : {}),
       admitted: async (run) => {
+        if (
+          loadProjectInstructions &&
+          run.workspaceRoot &&
+          run.projectRoots?.includes(run.workspaceRoot)
+        )
+          projectInstructionsRoot = run.workspaceRoot;
         if (command) {
           const receipt = await options.conversations.getConversationCommand(command.requestKey);
           if (receipt?.cancelRequestedAt !== null && receipt?.cancelRequestedAt !== undefined) {
@@ -576,8 +598,13 @@ export function createChatService(
           modelRef: connection.offeringId,
           compactionBudget,
         });
+        if (loadProjectInstructions && projectInstructionsRoot) {
+          projectInstructions ??= loadProjectInstructions(projectInstructionsRoot, context.signal);
+          await projectInstructions;
+        }
         return reference?.messages.length ? [...own, ...reference.messages] : own;
       },
+      ...(loadProjectInstructions ? { getProjectInstructions: () => projectInstructions } : {}),
       model,
       ...(reasoningLevel ? { reasoningLevel } : {}),
       ...(input.characterId ? { characterId: input.characterId } : {}),
