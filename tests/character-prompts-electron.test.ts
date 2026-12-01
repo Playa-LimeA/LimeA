@@ -19,6 +19,7 @@ test('桌面导入多文件角色卡，编辑固定提示词并按会话触发�
   const env: NodeJS.ProcessEnv = {
     ...process.env,
     LIMEA_USER_DATA_DIR: directory,
+    LIMEA_SKIP_FIRST_LAUNCH: '1',
     LIMEA_DISABLE_SANDBOX_SETUP: '1',
   };
   delete env.ELECTRON_RUN_AS_NODE;

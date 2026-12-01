@@ -6,6 +6,7 @@ import type {
   SpeechChannelsView,
   SpeechChannelView,
 } from '../../../../shared/contracts/speech-channels';
+import { MIMO_PROVIDER_ID, MIMO_REFERENCE_FIELD } from '../../../../shared/contracts/mimo-speech';
 import { speechErrorCode, speechError } from '../../../../shared/contracts/speech-error';
 import { SpeechPanel } from '../../../../plugins/renderer/speech-panel';
 import { Button } from '../../components/ui/button';
@@ -28,6 +29,8 @@ function SpeechChannelIcon({ channel: c }: { channel: SpeechChannelView }) {
   const [failed, setFailed] = useState('');
   if (c.descriptor.id === 'limea.minimax')
     return <ModelVendorIcon vendorId="minimax" size="var(--ui-icon-lg)" />;
+  if (c.descriptor.id === MIMO_PROVIDER_ID)
+    return <ModelVendorIcon vendorId="xiaomi" size="var(--ui-icon-lg)" />;
   const url =
     c.descriptor.icon && c.resourceBase ? new URL(c.descriptor.icon, c.resourceBase).href : '';
   return url && url !== failed ? (
@@ -52,6 +55,7 @@ export function SpeechSettingsPage() {
     streaming: true,
   });
   const [pending, setPending] = useState(false),
+    [choosingReference, setChoosingReference] = useState(false),
     [error, setError] = useState(''),
     [saved, setSaved] = useState(false),
     [fallback, setFallback] = useState(false);
@@ -59,18 +63,14 @@ export function SpeechSettingsPage() {
     [models, setModels] = useState<{ value: string; label: string }[]>([]);
   const language = i18n.resolvedLanguage ?? i18n.language;
   const channel = view?.channels.find((c) => c.descriptor.id === selected);
-  const selectedScope = useRef('');
+  const editingMimo = selected === MIMO_PROVIDER_ID;
+  const editGeneration = useRef(0);
   const apply = (value: SpeechChannelsView, preferred?: string) => {
     const profile =
       value.profiles.find((item) => item.profileId === preferred) ?? value.profiles[0];
     const providerId = profile?.providerId ?? value.selectedProviderId;
     const editorProfileId = profile?.profileId ?? crypto.randomUUID();
-    selectedScope.current =
-      editorProfileId +
-      ':' +
-      providerId +
-      ':' +
-      (value.channels.find((c) => c.descriptor.id === providerId)?.configuration.revision ?? 0);
+    editGeneration.current++;
     setView(value);
     setSelected(providerId);
     setProfileId(editorProfileId);
@@ -105,6 +105,7 @@ export function SpeechSettingsPage() {
       });
     return () => {
       active = false;
+      editGeneration.current += 1;
     };
   }, [api]);
   const changed = Boolean(
@@ -126,7 +127,7 @@ export function SpeechSettingsPage() {
     view &&
     channel &&
     (selected !== view.selectedProviderId ||
-      JSON.stringify(draft) !== JSON.stringify(channel.configuration.options)),
+      (!editingMimo && JSON.stringify(draft) !== JSON.stringify(channel.configuration.options))),
   );
   const select = (id: string) => {
     if (id.startsWith('profile:')) {
@@ -136,16 +137,19 @@ export function SpeechSettingsPage() {
         .catch((cause: unknown) => setError(speechErrorCode(cause)));
       return;
     }
-    selectedScope.current =
-      profileId +
-      ':' +
-      id +
-      ':' +
-      (view?.channels.find((c) => c.descriptor.id === id)?.configuration.revision ?? 0);
+    editGeneration.current++;
     setSelected(id);
+    const mimoProfile =
+      id === MIMO_PROVIDER_ID
+        ? view?.profiles.find(
+            (profile) => profile.profileId === profileId && profile.providerId === id,
+          )
+        : undefined;
     setDraft(
       structuredClone(
-        view?.channels.find((c) => c.descriptor.id === id)?.configuration.options ?? {},
+        mimoProfile?.options ??
+          view?.channels.find((c) => c.descriptor.id === id)?.configuration.options ??
+          {},
       ),
     );
     setSecrets({});
@@ -189,6 +193,26 @@ export function SpeechSettingsPage() {
   const edit = (key: string, value: JsonValue) => {
     setDraft((v) => ({ ...v, [key]: value }));
     setSaved(false);
+  };
+  const chooseFile = async (key: string) => {
+    if (!view || !channel) return;
+    const generation = editGeneration.current;
+    if (editingMimo) {
+      setChoosingReference(true);
+      setError('');
+    }
+    try {
+      const reference = await api.chooseSpeechFile(
+        editingMimo
+          ? { providerId: MIMO_PROVIDER_ID, profileId, expectedRevision: view.revision }
+          : { providerId: selected, revision: channel.configuration.revision },
+      );
+      if (reference && editGeneration.current === generation) edit(key, reference);
+    } catch (cause) {
+      if (editGeneration.current === generation) setError(speechErrorCode(cause));
+    } finally {
+      if (editingMimo) setChoosingReference(false);
+    }
   };
   const editSecret = (key: string, value: string | null) => {
     setSecrets((old) => {
@@ -301,7 +325,7 @@ export function SpeechSettingsPage() {
                       }
                       const nextProfileId = crypto.randomUUID();
                       setProfileId(nextProfileId);
-                      selectedScope.current = `${nextProfileId}:${selected}:${channel?.configuration.revision ?? 0}`;
+                      editGeneration.current++;
                       setProfileName('');
                       setSecrets({});
                       setDraft(structuredClone(channel?.configuration.options ?? {}));
@@ -335,7 +359,10 @@ export function SpeechSettingsPage() {
                               view.channels.find(
                                 (item) => item.descriptor.id === profile.providerId,
                               )?.descriptor.modelField ?? 'model'
-                            ] ?? profile.providerId,
+                            ] ??
+                              (profile.providerId === MIMO_PROVIDER_ID
+                                ? 'MiMo'
+                                : profile.providerId),
                           )}
                         </small>
                         <small>
@@ -477,11 +504,13 @@ export function SpeechSettingsPage() {
                       {speechLabelText(channel.descriptor.name, language)}{' '}
                       {t('speechPlugins.configuration')}
                     </h2>
-                    <p className="search-setting-note">
-                      {channel.pluginId === 'limea.builtin'
-                        ? t('speech.minimaxDescription')
-                        : `${channel.pluginId} · ${channel.version}`}
-                    </p>
+                    {!editingMimo && (
+                      <p className="search-setting-note">
+                        {channel.pluginId === 'limea.builtin'
+                          ? t('speech.minimaxDescription')
+                          : `${channel.pluginId} · ${channel.version}`}
+                      </p>
+                    )}
                   </div>
                   {['missing', 'disabled', 'failed'].includes(channel.status) ? (
                     <div>
@@ -559,28 +588,21 @@ export function SpeechSettingsPage() {
                           language={language}
                           disabled={pending}
                           canAct={canAct}
+                          canChooseFile={editingMimo ? !choosingReference : canAct}
                           models={models}
                           onEdit={edit}
                           onSecret={editSecret}
-                          onChooseFile={(key) => {
-                            const scope = selectedScope.current;
-                            void api
-                              .chooseSpeechFile({
-                                providerId: selected,
-                                revision: channel.configuration.revision,
-                              })
-                              .then((ref) => {
-                                if (ref && selectedScope.current === scope) edit(key, ref);
-                              })
-                              .catch((e: unknown) => setError(speechErrorCode(e)));
-                          }}
+                          onChooseFile={(key) => void chooseFile(key)}
                         />
                       )}
                       <div className="speech-save-row">
                         <Button
                           type="submit"
                           disabled={
-                            pending || (!changed && !needsActivation) || !profileName.trim()
+                            pending ||
+                            (editingMimo && choosingReference) ||
+                            (!changed && !needsActivation) ||
+                            !profileName.trim()
                           }
                         >
                           {t('webSearch.save')}
@@ -610,6 +632,7 @@ export function SpeechSettingsPage() {
                 }
                 canPreview={
                   !changed &&
+                  (!editingMimo || Boolean(draft[MIMO_REFERENCE_FIELD])) &&
                   view.profiles.some((profile) => profile.profileId === profileId) &&
                   view.enabled &&
                   channel.status === 'ready'

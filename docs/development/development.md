@@ -283,6 +283,8 @@ Windows、macOS 和 Linux 共用关闭策略。关闭按钮收起主窗口并保
 
 开发与测试可以用绝对路径 `LIMEA_USER_DATA_DIR` 隔离数据目录。发布模式忽略此变量，使用 Electron 的标准数据目录。自动测试只清理自己创建的临时目录。
 
+空数据目录首次启动会先显示首次配置页。需要直接进入工作区的 Electron 用例同时设置 `LIMEA_SKIP_FIRST_LAUNCH=1`：没有首次配置标记的新目录直接记为已跳过，已有标记和已有安装的判定不受影响。发布模式同样忽略此变量。[首次启动配置](./first-launch-setup.md)
+
 可选角色提示词文件的位置和加载规则见[角色提示词说明](../characters/character-prompts.md)。
 
 单轮文本执行已迁入 `src/harness`，由后台注入模型驱动和运行仓储，聊天服务保留会话查询与历史组装。运行、取消、写入失败和关闭边界见[单轮运行内核](../harness/harness.md)，专项验证使用 `pnpm test:harness`。

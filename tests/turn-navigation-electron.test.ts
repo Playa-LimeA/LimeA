@@ -39,24 +39,27 @@ async function assertAssistantAvatarGutter(message: Locator, size: number) {
   const geometry = await message.evaluate((row) => {
     const conversation = row.closest('.chat-conversation')!;
     const rail = conversation.querySelector('.chat-turn-rail')?.getBoundingClientRect();
-    const avatar = row.querySelector('.chat-process .chat-message-avatar')!.getBoundingClientRect();
+    const avatarElement = row.querySelector('.chat-message-avatar')!;
+    const avatar = avatarElement.getBoundingClientRect();
     const content = row.querySelector('.chat-assistant-content')!.getBoundingClientRect();
-    const process = row.querySelector('.chat-process')!.getBoundingClientRect();
-    const label = row.querySelector('.chat-process-label')!.getBoundingClientRect();
+    const header = avatarElement.closest('.chat-process, .chat-process-summary')!;
+    const process = header.getBoundingClientRect();
+    const label = header.querySelector('.chat-process-label, .chat-activity-text');
     return {
       avatarLeft: avatar.left,
       avatarRight: avatar.right,
       avatarWidth: avatar.width,
       contentLeft: content.left,
       processLeft: process.left,
-      labelLeft: label.left,
+      labelLeft: label?.getBoundingClientRect().left ?? null,
       gutterLeft: rail?.width ? rail.right : conversation.getBoundingClientRect().left,
     };
   });
   assert.equal(geometry.avatarWidth, size);
   assert.ok(geometry.avatarLeft >= geometry.gutterLeft, '头像在滚动边缘和轮次导航右侧');
   assert.ok(geometry.avatarRight < geometry.contentLeft, '头像留在正文列左侧');
-  assert.ok(Math.abs(geometry.labelLeft - geometry.contentLeft) < 1, '「已工作」与正文左对齐');
+  if (geometry.labelLeft !== null)
+    assert.ok(Math.abs(geometry.labelLeft - geometry.contentLeft) < 1, '过程标题与正文左对齐');
   assert.ok(Math.abs(geometry.processLeft - geometry.contentLeft) < 1, '分隔线与正文左对齐');
 }
 
@@ -173,6 +176,7 @@ test('轮次悬停预览、虚拟列表跳转、历史前插、窄视口和键�
     ...process.env,
     LIMEA_DISABLE_SANDBOX_SETUP: '1',
     LIMEA_USER_DATA_DIR: directory,
+    LIMEA_SKIP_FIRST_LAUNCH: '1',
   };
   delete environment.ELECTRON_RUN_AS_NODE;
   delete environment.ELECTRON_RENDERER_URL;
@@ -406,6 +410,7 @@ test('轮次悬停预览、虚拟列表跳转、历史前插、窄视口和键�
       });
     };
     await assertAssistantAvatarGutter(shortReply, 28);
+    assert.equal(await shortReply.locator('.chat-process').count(), 0);
     await assertUserAvatarAlignment(shortPrompt, 28);
     await captureChatPane('chat-avatar-narrow.png');
 
@@ -418,7 +423,7 @@ test('轮次悬停预览、虚拟列表跳转、历史前插、窄视口和键�
     await page.mouse.move(handle.x - 160, handle.y + handle.height / 2, { steps: 6 });
     await page.mouse.up();
     await chatPane.locator('.chat-header-avatar').waitFor({ state: 'visible' });
-    await shortReply.locator('.chat-process .chat-message-avatar').waitFor({ state: 'hidden' });
+    await shortReply.locator('.chat-message-avatar').waitFor({ state: 'hidden' });
     await assertUserAvatarAlignment(shortPrompt, 28);
     const chatScroll = chatPane.locator('.chat-scroll');
     assert.equal(

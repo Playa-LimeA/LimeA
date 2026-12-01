@@ -33,7 +33,7 @@ import {
 import { executeModelStep, projectInstructionsUserMessage } from './model-step.ts';
 import { executeToolRound } from './tool-round.ts';
 import { finishRun } from './finish-run.ts';
-import type { StartRun, RunControllerOptions, RunTrace } from './run-types.ts';
+import type { StartExternalRun, StartRun, RunControllerOptions, RunTrace } from './run-types.ts';
 export type { StartRun } from './run-types.ts';
 
 export class HarnessError extends Error {
@@ -46,10 +46,7 @@ export class HarnessError extends Error {
 }
 
 export function createRunController(options: RunControllerOptions) {
-  const active = new Map<
-    string,
-    { controller: AbortController; done: Promise<void>; teamGroup: boolean }
-  >();
+  const active = new Map<string, { stop: () => void; done: Promise<void>; teamGroup: boolean }>();
   const admissions = new Set<Promise<RunRecord>>();
   let closed = false;
   let disposal: Promise<void> | undefined;
@@ -68,6 +65,33 @@ export function createRunController(options: RunControllerOptions) {
     } catch {
       // 订阅方断开不改变数据库事实；重新连接后从仓储读取结果。
     }
+  };
+
+  const createOutput = (record: RunRecord, abort: () => void) => {
+    const identity = {
+      sessionId: record.sessionId,
+      runId: record.runId,
+      messageId: record.outputMessageId,
+    };
+    const trace: RunTrace = (event, detail = {}) => diagnose(event, { ...identity, ...detail });
+    const output = createRunOutput(identity, notify);
+    const persistence = createRunOutputPersistence({
+      runId: record.runId,
+      store: options.store,
+      output,
+      abort,
+      trace,
+    });
+    const notifyUnconfirmed = () => {
+      unconfirmed = true;
+      notify({
+        ...identity,
+        type: 'run-unconfirmed',
+        errorCode: 'conversation-storage-failed',
+        parts: output.snapshot(),
+      });
+    };
+    return { identity, trace, output, persistence, notifyUnconfirmed };
   };
 
   const execute = async (
@@ -96,30 +120,10 @@ export function createRunController(options: RunControllerOptions) {
         : undefined;
     const tools: RunControllerOptions['tools'] = regularTools ?? groupTools;
     let outcome: ExecutionOutcome = failedOutcome('invalid-response');
-    const identity = {
-      sessionId: record.sessionId,
-      runId: record.runId,
-      messageId: record.outputMessageId,
-    };
-    const trace: RunTrace = (event, detail = {}) => diagnose(event, { ...identity, ...detail });
+    const { identity, trace, output, persistence, notifyUnconfirmed } = createOutput(record, () =>
+      controller.abort(),
+    );
     trace('run.start', { model: input.modelRef });
-    const output = createRunOutput(identity, notify);
-    const persistence = createRunOutputPersistence({
-      runId: record.runId,
-      store: options.store,
-      output,
-      abort: () => controller.abort(),
-      trace,
-    });
-    const notifyUnconfirmed = () => {
-      unconfirmed = true;
-      notify({
-        ...identity,
-        type: 'run-unconfirmed',
-        errorCode: 'conversation-storage-failed',
-        parts: output.snapshot(),
-      });
-    };
 
     try {
       await input.admitted?.(record);
@@ -520,6 +524,9 @@ export function createRunController(options: RunControllerOptions) {
       ...(input.teamGroupReply ? { teamGroupReply: input.teamGroupReply } : {}),
       ...(input.teamWorkSelection ? { teamWorkSelection: input.teamWorkSelection } : {}),
       ...(input.teamWorkTaskId ? { teamWorkTaskId: input.teamWorkTaskId } : {}),
+      ...(input.externalAuthorizationId
+        ? { externalAuthorizationId: input.externalAuthorizationId }
+        : {}),
       ...(input.agentTaskId ? { agentTaskId: input.agentTaskId } : {}),
       ...(input.origin ? { origin: input.origin } : {}),
       ...(input.queuedInput ? { queuedInput: input.queuedInput } : {}),
@@ -575,37 +582,157 @@ export function createRunController(options: RunControllerOptions) {
         active.delete(record.runId);
         tools?.release?.(record.runId);
       });
-    active.set(record.runId, { controller, done, teamGroup: Boolean(input.teamGroupReply) });
+    active.set(record.runId, {
+      stop: () => controller.abort(),
+      done,
+      teamGroup: Boolean(input.teamGroupReply),
+    });
     return record;
   };
 
+  const admitExternal = async (input: StartExternalRun): Promise<RunRecord> => {
+    const requestedRunId = randomUUID();
+    const { workspaceId, workspaceRoot, projectRevision } = input.externalWorkBinding;
+    const record = await options.store.beginRun({
+      runId: requestedRunId,
+      inputMessageId: randomUUID(),
+      outputMessageId: randomUUID(),
+      sessionId: input.sessionId,
+      requestKey: input.requestKey,
+      content: input.content,
+      conversationMode: 'work',
+      permissionMode: 'full',
+      workspaceId,
+      workspaceRoot,
+      projectRevision,
+      externalWorkBinding: input.externalWorkBinding,
+      ...(input.title ? { title: input.title } : {}),
+      ...(input.teamWorkTaskId ? { teamWorkTaskId: input.teamWorkTaskId } : {}),
+      ...(input.externalAuthorizationId
+        ? { externalAuthorizationId: input.externalAuthorizationId }
+        : {}),
+      ...(input.createSession ? { createSession: true, pinnedProject: true } : { queueGate: true }),
+      ...(unconfirmed ? { onlyExisting: true } : {}),
+    });
+    if (record.runId !== requestedRunId || record.status !== 'running') return record;
+
+    const controller = new AbortController();
+    const stopPending = new AbortController();
+    const integrityLost = new AbortController();
+    let storageUnknown = false;
+    const { output, persistence, trace, notifyUnconfirmed } = createOutput(record, () => {
+      storageUnconfirmed();
+    });
+    function storageUnconfirmed() {
+      if (storageUnknown) return;
+      storageUnknown = true;
+      stopPending.abort();
+      integrityLost.abort();
+      controller.abort('external-storage-unconfirmed');
+      persistence.markFailed();
+      notifyUnconfirmed();
+    }
+    let stopWrite: Promise<void> | undefined;
+    function stop() {
+      if (stopWrite || storageUnknown) return;
+      stopPending.abort();
+      stopWrite = Promise.resolve()
+        .then(() => input.requestStop(record.runId))
+        .then((result) => {
+          if (result === 'stop') controller.abort('external-stop');
+        }, storageUnconfirmed);
+    }
+    let part: ReturnType<typeof output.startPart> | undefined;
+    function append(kind: 'text' | 'reasoning', text: string) {
+      if (controller.signal.aborted || !text) return;
+      if (part?.kind !== kind) {
+        if (part) {
+          output.flushTrailing(part);
+          output.endPart(part, 'complete');
+        }
+        part = output.startPart(kind, randomUUID());
+      }
+      if (!output.appendDelta(part, text)) throw new RunBoundaryError('model-output-too-large');
+    }
+    const run = async () => {
+      let candidate: ExecutionOutcome;
+      try {
+        await stopWrite;
+        candidate = controller.signal.aborted
+          ? { status: 'cancelled' }
+          : await input.execute({
+              run: record,
+              content: input.content,
+              signal: controller.signal,
+              stopPending: stopPending.signal,
+              integrityLost: integrityLost.signal,
+              appendText: (text) => append('text', text),
+              appendReasoning: (text) => append('reasoning', text),
+              storageUnconfirmed,
+            });
+      } catch (error) {
+        candidate = failedOutcome(runErrorCode(error, output.boundaryError));
+      }
+      await stopWrite;
+      if (storageUnknown) {
+        persistence.stop();
+        await persistence.wait();
+        return;
+      }
+      await finishRun({
+        candidate,
+        record,
+        controller,
+        output,
+        persistence,
+        options: { store: options.store },
+        supportsRequestRetry: false,
+        useSignalForOutcome: false,
+        notify,
+        trace,
+        notifyUnconfirmed,
+      });
+    };
+    const done = Promise.resolve()
+      .then(run)
+      .finally(() => {
+        active.delete(record.runId);
+      });
+    active.set(record.runId, { stop, done, teamGroup: false });
+    if (closed) stop();
+    return record;
+  };
+
+  function startAdmission(run: () => Promise<RunRecord>): Promise<RunRecord> {
+    if (closed) return Promise.reject(new HarnessError('harness-closed'));
+    const request = run();
+    admissions.add(request);
+    void request.then(
+      () => admissions.delete(request),
+      () => admissions.delete(request),
+    );
+    return request;
+  }
+
   return {
-    start(input: StartRun): Promise<RunRecord> {
-      if (closed) return Promise.reject(new HarnessError('harness-closed'));
-      const request = admit(input);
-      admissions.add(request);
-      void request.then(
-        () => admissions.delete(request),
-        () => admissions.delete(request),
-      );
-      return request;
-    },
+    start: (input: StartRun) => startAdmission(() => admit(input)),
+    startExternal: (input: StartExternalRun) => startAdmission(() => admitExternal(input)),
     cancel(runId: string, policy?: { excludeTeamGroup: true }): boolean {
       diagnose('run.cancel-requested', { runId });
       const entry = active.get(runId);
       if (!entry || (policy?.excludeTeamGroup && entry.teamGroup)) return false;
-      entry.controller.abort();
+      entry.stop();
       return true;
     },
     dispose(): Promise<void> {
       diagnose('run.shutdown', { activeRunIds: [...active.keys()] });
       if (disposal) return disposal;
       closed = true;
-      for (const entry of active.values()) entry.controller.abort();
+      for (const entry of active.values()) entry.stop();
       disposal = (async () => {
         await Promise.allSettled([...admissions]);
         const entries = [...active.values()];
-        for (const entry of entries) entry.controller.abort();
+        for (const entry of entries) entry.stop();
         await Promise.all(entries.map((entry) => entry.done));
         if (unconfirmed) throw new HarnessError('conversation-storage-failed');
       })();

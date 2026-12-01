@@ -11,7 +11,12 @@ import type { CharacterLibraryApi } from '../src/shared/contracts/character-libr
 
 test('角色商店展示封面、组合筛选并保留详情返回与安装状态', { timeout: 90_000 }, async () => {
   const directory = await mkdtemp(join(tmpdir(), 'limea-market-ui-'));
-  const env = { ...process.env, LIMEA_USER_DATA_DIR: directory, LIMEA_DISABLE_SANDBOX_SETUP: '1' };
+  const env = {
+    ...process.env,
+    LIMEA_USER_DATA_DIR: directory,
+    LIMEA_SKIP_FIRST_LAUNCH: '1',
+    LIMEA_DISABLE_SANDBOX_SETUP: '1',
+  };
   delete env['ELECTRON_RUN_AS_NODE'];
   delete env['ELECTRON_RENDERER_URL'];
   let app: ElectronApplication | undefined;
@@ -446,6 +451,7 @@ test(
     const env: NodeJS.ProcessEnv = {
       ...process.env,
       LIMEA_USER_DATA_DIR: directory,
+      LIMEA_SKIP_FIRST_LAUNCH: '1',
       LIMEA_DISABLE_SANDBOX_SETUP: '1',
     };
     delete env.ELECTRON_RUN_AS_NODE;

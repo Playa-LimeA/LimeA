@@ -68,7 +68,11 @@ test(
     });
     server.listen(0, '127.0.0.1');
     await once(server, 'listening');
-    const env: NodeJS.ProcessEnv = { ...process.env, LIMEA_USER_DATA_DIR: join(area, 'user-data') };
+    const env: NodeJS.ProcessEnv = {
+      ...process.env,
+      LIMEA_USER_DATA_DIR: join(area, 'user-data'),
+      LIMEA_SKIP_FIRST_LAUNCH: '1',
+    };
     delete env.ELECTRON_RUN_AS_NODE;
     delete env.ELECTRON_RENDERER_URL;
     delete env.LIMEA_DISABLE_SANDBOX_SETUP;

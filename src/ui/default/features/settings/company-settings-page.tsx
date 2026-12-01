@@ -2,6 +2,7 @@ import { useCallback, useState, type ReactNode } from 'react';
 import { ArrowLeft, ChevronRight, Plus, UserRoundPlus } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { DesktopApi } from '../../../../shared/contracts/app';
+import type { ExternalAgentId } from '../../../../shared/contracts/external-agents';
 import { Button } from '../../components/ui/button';
 import {
   Dialog,
@@ -24,10 +25,17 @@ import {
 import { TeamAvatar, TeamPicker, type TeamPerson } from '../team/team-conversations';
 import { useTeamMembers } from '../team/use-team-members';
 import { CompanyMemberPositionEditor } from './company-member-position-editor';
+import { CompanyExternalAgentDetails, CompanyExternalAgents } from './company-external-agents';
 import { CompanyBadgePreview, CompanyProfileEditor } from './company-profile-editor';
 import './company-settings-page.css';
 
-type CompanyView = 'overview' | 'profile' | 'members' | 'departments' | { memberId: string };
+type CompanyView =
+  | 'overview'
+  | 'profile'
+  | 'members'
+  | 'departments'
+  | { memberId: string }
+  | { engine: ExternalAgentId };
 type MembersState = ReturnType<typeof useTeamMembers>;
 
 export function CompanySettingsPage({
@@ -58,7 +66,7 @@ export function CompanySettingsPage({
   }
 
   const editingMember =
-    typeof view === 'object' && view.memberId !== company?.assistantMemberId
+    typeof view === 'object' && 'memberId' in view && view.memberId !== company?.assistantMemberId
       ? members.find((member) => member.id === view.memberId)
       : undefined;
 
@@ -109,6 +117,8 @@ export function CompanySettingsPage({
               onDirtyChange={onDirtyChange}
             />
           </>
+        ) : typeof view === 'object' && 'engine' in view ? (
+          <CompanyExternalAgentDetails key={view.engine} engine={view.engine} services={services} />
         ) : view !== 'departments' ? (
           <CompanyMembers
             company={company}
@@ -236,6 +246,7 @@ function CompanyOverview({
           <ChevronRight className="company-overview-chevron" aria-hidden="true" />
         </button>
       </div>
+      <CompanyExternalAgents onOpen={(engine) => onOpen({ engine })} />
     </>
   );
 }

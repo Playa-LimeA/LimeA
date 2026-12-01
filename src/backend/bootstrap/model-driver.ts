@@ -471,18 +471,33 @@ export async function createModelDriver(
         (!teamGroup || !!groupPrompt?.toolEnabled) &&
         (!teamNotice || teamWorkQuestion || teamOnboarding);
       const omitHostedTools = conversationOnly || contextSummary || privateTask || exclusiveTools;
-      const suppressToolPreamble =
+      const localToolsAvailable =
+        allowLocalTools && (tools?.length ?? 0) > 0 && request.allowToolCalls !== false;
+      const processDensity =
         !contextSummary &&
         !privateTask &&
         !conversationOnly &&
-        ((allowLocalTools && tools?.length && request.allowToolCalls !== false) ||
-          (binding.hostedTools && !omitHostedTools)) &&
-        (await dependencies.readProcessDensity?.()) === 'compact';
-      const compactToolInstruction = suppressToolPreamble
-        ? promptLanguage === 'zh-CN'
-          ? '当前步骤需要调用工具时，直接发出工具调用，省略计划、进度预告和过渡语。收到工具结果后，若还需要工具就直接继续调用。可以回答用户时，正常输出最终正文。'
-          : 'When this step needs a tool, call it directly. Omit plans, progress announcements, and transition text. After receiving results, call any further tools directly. When ready to answer the user, provide the final response normally.'
-        : undefined;
+        (localToolsAvailable || (binding.hostedTools && !omitHostedTools))
+          ? await dependencies.readProcessDensity?.()
+          : undefined;
+      const todoAvailable =
+        localToolsAvailable && !exclusiveTools && tools?.some((tool) => tool.name === 'Todo');
+      const todoInstruction =
+        todoAvailable && (processDensity === 'compact' || processDensity === 'standard')
+          ? promptLanguage === 'zh-CN'
+            ? '需要调用工具完成任务时，开工前先用 Todo 写一份简短、可核对的待办，将第一项标为 in_progress。等写入成功后再执行实际工作。本轮已有计划时沿用它。每确认完成一项，就用 Todo 提交完整列表，将该项标为 completed；还有下一项时，将下一项标为 in_progress。'
+            : 'Before starting work, use Todo to write a short list of verifiable outcomes for any task that requires tools. Mark the first item in_progress and wait for Todo to succeed before doing the work. Continue the existing plan if this turn already has one. As each item is verified complete, submit the full list through Todo, mark that item completed, and mark the next item in_progress if one remains.'
+          : undefined;
+      const processToolInstruction =
+        processDensity === 'compact'
+          ? promptLanguage === 'zh-CN'
+            ? '当前步骤需要调用工具时，直接发出工具调用，省略计划、进度预告和过渡语等说明性正文。收到工具结果后，若还需要工具就直接继续调用。可以回答用户时，正常输出最终正文。'
+            : 'When this step needs a tool, call it directly. Omit plans, progress announcements, and transition text from ordinary assistant text. After receiving results, call any further tools directly. When ready to answer the user, provide the final response normally.'
+          : processDensity === 'standard' && todoAvailable
+            ? promptLanguage === 'zh-CN'
+              ? '一项待办完成并通过 Todo 更新后，如果还有下一项，可以随下一次实际工作的工具调用附上一句普通正文，简要说明刚得到的结果或接下来要做什么。待办项执行期间直接调用工具。可以回答用户时，正常输出最终正文。'
+              : 'After finishing a todo item and updating Todo, if another item remains, you may include one short line of ordinary assistant text with the next work tool call. Say what you found or what you will do next. Call tools directly while working through an item. When ready to answer the user, provide the final response normally.'
+            : undefined;
       let instructions = (
         contextSummary
           ? []
@@ -560,7 +575,8 @@ export async function createModelDriver(
                       ? generatedImageInstruction(promptLanguage)
                       : undefined,
                     tools ? workspaceInstruction(workspaceRoot, promptLanguage) : undefined,
-                    compactToolInstruction,
+                    todoInstruction,
+                    processToolInstruction,
                     interactionInstructions,
                     skillCatalog,
                   ]

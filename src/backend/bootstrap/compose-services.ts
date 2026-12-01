@@ -158,6 +158,7 @@ import { createAttachmentService } from '../../application/attachments/attachmen
 import { createMessageImageService } from '../../application/images/message-image-service.ts';
 import { createImageAnnotationService } from '../../application/images/image-annotation-service.ts';
 import { createImageFiles } from '../../infrastructure/filesystem/image-files';
+import { readMimoReferenceAudio } from '../../infrastructure/filesystem/mimo-reference-audio';
 import { createImageOutputFiles } from '../../infrastructure/filesystem/image-output-files';
 import { createImageOutputService } from '../../application/images/image-output-service';
 import { createDeepSeekImageFiles } from '../../integrations/models/deepseek-image-files';
@@ -197,6 +198,10 @@ import {
   createSessionInputService,
   type SessionInputService,
 } from '../../application/conversations/session-input-service';
+
+import { createExternalAgentSettings } from '../../integrations/external-agents/settings.ts';
+import { createExternalWorkRuntime } from '../../integrations/external-agents/runtime.ts';
+import { createExternalAgentProbe } from '../../integrations/external-agents/probe.ts';
 
 export function composeServices(options: {
   modelFetch: typeof fetch;
@@ -439,6 +444,22 @@ export function composeServices(options: {
   const cleanup = createModelAttemptCleanup(database.store, () =>
     console.error('[LimeA] 模型响应正文清理失败，下次维护时继续核对'),
   );
+  const externalAgentResources = {
+    controlDirectory: join(options.dataDirectory, 'external-agent-control'),
+    nativeResources: join(options.entryDirectory, 'sandbox-resources', 'command-native'),
+  };
+  const probeExternalAgent = createExternalAgentProbe(externalAgentResources);
+  const externalAgentSettings = createExternalAgentSettings(options.dataDirectory, {
+    probe: probeExternalAgent,
+  });
+  const externalWork = createExternalWorkRuntime({
+    store: database.store,
+    settings: externalAgentSettings,
+    probe: probeExternalAgent,
+    ...externalAgentResources,
+  });
+  void externalWork.recover().catch(() => console.warn('[LimeA] 外部进程退场待核对'));
+
   const controlDirectory = join(options.dataDirectory, 'command-control');
   const commands = createCommandService({
     store: database.store,
@@ -719,6 +740,7 @@ export function composeServices(options: {
     store: database.store,
     dataDirectory: options.dataDirectory,
     provider: createMiniMaxProvider(),
+    readMimoReference: readMimoReferenceAudio,
     host: pluginHost,
     emit: options.onSpeechEvent ?? (() => {}),
     resolveCredential: (ciphertext, binding) =>
@@ -925,6 +947,7 @@ export function composeServices(options: {
   const teamWork = createTeamWorkService({
     store: database.store,
     resolveModel: options.resolveModelConnection ?? (async () => null),
+    startExternalWork: (task) => chat.startExternalTeamWorkRun(task),
     startWork: (taskId, input, model, projectBinding) =>
       chat.startRun(input, model.connection, model.userProfile, {
         teamWorkTaskId: taskId,
@@ -1309,6 +1332,7 @@ export function composeServices(options: {
       (await database.store.getSideChatParent(id)),
     );
   const chat = createChatService({
+    externalWork,
     prepareAutoTitle: autoSessionTitle.prepare,
     onSuggestionRunAdmitted: nextMessageSuggestions.admit,
     loadProjectInstructions: (root, signal) =>
@@ -1613,6 +1637,9 @@ export function composeServices(options: {
     },
     connections,
     teamGroup,
+    externalAgentSettings,
+    externalWork,
+    externalWorkStore: database.store,
     memory: memory.api,
     moments: moments.api,
     townEvents: {

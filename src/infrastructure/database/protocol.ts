@@ -1,4 +1,5 @@
 import type { TeamWorkStore } from '../../application/ports/team-work-store.ts';
+import type { ExternalWorkStore } from '../../application/ports/external-work-store.ts';
 import type { TeamGroupStore } from '../../application/ports/team-group-store.ts';
 import type { TeamMessagingStore } from '../../application/ports/team-messaging-store.ts';
 import type { TeamSkillStore } from '../../application/ports/team-skill-store.ts';
@@ -52,6 +53,7 @@ export type StoreMethod = keyof (ConversationStore &
   ContextArchiveStore &
   ContextCompactionProgressStore &
   TeamWorkStore &
+  ExternalWorkStore &
   TeamGroupStore &
   TeamMessagingStore &
   TeamSkillStore &
@@ -88,6 +90,28 @@ export const STORE_METHODS: StoreMethod[] = [
   'queueTeamReplies',
   'teamWorkEffectStatus',
   'invalidTeamWorkWaits',
+  'getTeamWorkExternalSelection',
+  'findExternalTeamWorkRun',
+  'getTeamWorkExternalDefault',
+  'setTeamWorkExternalDefault',
+  'getExternalWorkBinding',
+  'findExternalWorkRun',
+  'claimExternalRun',
+  'listExternalRunClaims',
+  'recordExternalActivity',
+  'listExternalActivities',
+  'recordExternalProcess',
+  'recordExternalPrompt',
+  'recordExternalTurn',
+  'recordExternalTerminal',
+  'recordExternalExit',
+  'requestExternalRunStop',
+  'createExternalApproval',
+  'listExternalApprovals',
+  'getExternalApproval',
+  'decideExternalApproval',
+  'claimExternalApprovalResponse',
+  'settleExternalApproval',
   'registerTeamWork',
   'listTeamWorkTasks',
   'getTeamWorkProject',
@@ -301,6 +325,8 @@ export const STORE_METHODS: StoreMethod[] = [
   'omitImageOccurrences',
   'saveSpeechFile',
   'getSpeechFile',
+  'getSpeechReferenceAudio',
+  'pruneSpeechReferenceAudio',
   'getSpeechLibrary',
   'saveSpeechLibrary',
   'getSpeechVoiceCatalog',
@@ -532,6 +558,7 @@ export interface DatabaseMethods
     TeamSkillStore,
     TeamReadStore,
     TeamWorkStore,
+    ExternalWorkStore,
     MomentsStore,
     TownEventsStore,
     MemoryStore,

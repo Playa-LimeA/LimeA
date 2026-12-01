@@ -1,9 +1,13 @@
-import { join } from 'node:path';
-import { BrowserWindow, nativeImage, screen, shell } from 'electron';
+import { BrowserWindow, screen } from 'electron';
 import { resolveWindowPlacement } from './window-placement.ts';
 import type { SavedWindowState } from './window-placement.ts';
 import { createWindowStateStore } from './window-state-store.ts';
-import { DEFAULT_SHELL_CANVAS_COLOR } from '../../shared/contracts/appearance.ts';
+import {
+  loadRendererWindow,
+  readRendererBackgroundColor,
+  readRendererWindowState,
+  rendererWindowOptions,
+} from './renderer-window.ts';
 
 export interface WindowManager {
   getMainWindow(): BrowserWindow | undefined;
@@ -12,7 +16,7 @@ export interface WindowManager {
   toggleMaximize(): WindowState;
   close(): void;
   onWindowStateChanged(listener: (state: WindowState) => void): () => void;
-  openOrFocus(): Promise<void>;
+  openOrFocus(options?: { waitUntilReadyToShow?: boolean }): Promise<void>;
   dispose(): Promise<void>;
 }
 
@@ -34,21 +38,14 @@ export function createWindowManager(options: {
   const stateStore = createWindowStateStore(options.stateFilePath, options.onStateError);
   let mainWindow: BrowserWindow | undefined;
   let opening: Promise<void> | undefined;
+  let readyToShow: Promise<void> | undefined;
   let disposed = false;
   let disposal: Promise<void> | undefined;
   let geometryReady = false;
   let lastMaximized = false;
   let hiddenByClose = false;
   const stateListeners = new Set<(state: WindowState) => void>();
-  const getWindowState = (): WindowState => ({
-    isMaximized: Boolean(mainWindow && !mainWindow.isDestroyed() && mainWindow.isMaximized()),
-    isVisible: Boolean(
-      mainWindow &&
-      !mainWindow.isDestroyed() &&
-      mainWindow.isVisible() &&
-      !mainWindow.isMinimized(),
-    ),
-  });
+  const getWindowState = (): WindowState => readRendererWindowState(mainWindow);
   const publishWindowState = (): void => {
     const state = getWindowState();
     for (const listener of stateListeners) listener(state);
@@ -112,33 +109,20 @@ export function createWindowManager(options: {
   const openNewWindow = async (): Promise<void> => {
     const [saved, backgroundColor] = await Promise.all([
       stateStore.read(),
-      options.readBackgroundColor?.().catch(() => DEFAULT_SHELL_CANVAS_COLOR) ??
-        Promise.resolve(DEFAULT_SHELL_CANVAS_COLOR),
+      readRendererBackgroundColor(options.readBackgroundColor),
     ]);
     if (disposed || isQuitting()) return;
     const placement = resolvePlacement(saved);
-    // 图标资源缺失或解不出图像时不传，回退到 Electron 默认图标。
-    const icon = iconPath ? nativeImage.createFromPath(iconPath) : undefined;
     const window = new BrowserWindow({
-      title: 'LimeA',
-      ...(icon && !icon.isEmpty() ? { icon } : {}),
+      ...rendererWindowOptions(backgroundColor, iconPath),
       ...placement.bounds,
       minWidth: placement.minWidth,
       minHeight: placement.minHeight,
-      show: false,
-      frame: false,
-      backgroundColor,
-      autoHideMenuBar: true,
-      webPreferences: {
-        preload: join(__dirname, '../preload/index.cjs'),
-        nodeIntegration: false,
-        contextIsolation: true,
-        sandbox: true,
-      },
     });
-    options.prepareSession?.(window.webContents.session);
     mainWindow = window;
-    options.onWindowCreated?.(window);
+    const ready = Promise.withResolvers<void>();
+    readyToShow = ready.promise;
+    void ready.promise.catch(() => {});
     geometryReady = false;
     lastMaximized = placement.isMaximized;
     window.on('move', rememberWindow);
@@ -163,8 +147,11 @@ export function createWindowManager(options: {
     });
 
     window.once('ready-to-show', () => {
-      if (disposed || isQuitting() || window.isDestroyed() || hiddenByClose) return;
-      showWindow(window);
+      if (!disposed && !isQuitting() && !window.isDestroyed() && !hiddenByClose) showWindow(window);
+      ready.resolve();
+    });
+    window.webContents.once('render-process-gone', () => {
+      ready.reject(new Error('主窗口渲染进程在显示前退出'));
     });
     window.on('close', (event) => {
       event.preventDefault();
@@ -176,32 +163,19 @@ export function createWindowManager(options: {
       void stateStore.flush();
     });
     window.once('closed', () => {
+      if (disposed || isQuitting()) ready.resolve();
+      else ready.reject(new Error('主窗口在显示前关闭'));
       if (mainWindow === window) {
         mainWindow = undefined;
+        readyToShow = undefined;
         geometryReady = false;
       }
       void stateStore.flush();
     });
-    window.webContents.setWindowOpenHandler(({ url }) => {
-      try {
-        const target = new URL(url);
-        if (['https:', 'http:'].includes(target.protocol) && !target.username && !target.password)
-          void shell.openExternal(target.href).catch(() => {});
-      } catch {
-        /* 非网页地址不交给系统。 */
-      }
-      return { action: 'deny' };
-    });
-    window.webContents.on('will-navigate', (event, url) => {
-      // 允许当前页面重载；Vite 更新预加载脚本时会触发这条路径。
-      if (url.split('#')[0] !== window.webContents.getURL().split('#')[0]) event.preventDefault();
-    });
-
-    const rendererUrl = process.env['ELECTRON_RENDERER_URL'];
     try {
-      if (process.env['NODE_ENV'] === 'development' && rendererUrl)
-        await window.loadURL(rendererUrl);
-      else await window.loadFile(join(__dirname, '../renderer/index.html'));
+      options.prepareSession?.(window.webContents.session);
+      options.onWindowCreated?.(window);
+      await loadRendererWindow(window);
     } catch (error) {
       if (!window.isDestroyed()) window.destroy();
       throw error;
@@ -228,12 +202,16 @@ export function createWindowManager(options: {
       stateListeners.add(listener);
       return () => stateListeners.delete(listener);
     },
-    async openOrFocus() {
+    async openOrFocus({ waitUntilReadyToShow = false } = {}) {
       if (disposed || isQuitting()) return;
       hiddenByClose = false;
       if (opening) {
         await opening;
         // 等待窗口加载期间，用户可能又关了窗。
+        if (disposed || isQuitting() || hiddenByClose) return;
+      }
+      if (waitUntilReadyToShow && mainWindow && !mainWindow.isDestroyed()) {
+        await readyToShow;
         if (disposed || isQuitting() || hiddenByClose) return;
       }
       if (mainWindow && !mainWindow.isDestroyed()) {
@@ -246,6 +224,7 @@ export function createWindowManager(options: {
       opening = openNewWindow();
       try {
         await opening;
+        if (waitUntilReadyToShow) await readyToShow;
       } finally {
         opening = undefined;
       }

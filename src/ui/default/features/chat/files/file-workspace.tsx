@@ -11,6 +11,7 @@ import {
 } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ChevronRight, FolderTree, Info, RefreshCw, Search, X } from 'lucide-react';
+import type { FileExternalOpenIcons } from '../../../../../shared/contracts/files';
 import type { Workspace } from '../../../../../shared/contracts/workspaces';
 import type { FileNavigationRequest } from '../../../../../shared/file-reference';
 import { FileIcon } from '../../../components/file-icon';
@@ -19,6 +20,7 @@ import { Button } from '../../../components/ui/button';
 import { Input } from '../../../components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '../../../components/ui/popover';
 import type { FileViewController } from './file-view-controller';
+import { FileExternalOpen } from './file-external-open';
 import { FilePreview } from './file-preview';
 import { ImageViewer } from '../../../components/image-viewer';
 import { SnapshotImage } from './snapshot-image';
@@ -36,11 +38,13 @@ export function FileWorkspace({
   active,
   mode,
   controller,
+  selectedFilePath,
   onOpenFile,
   workspace,
   pendingNavigation,
   onNavigationComplete,
   snapshot,
+  getExternalOpenIcons,
   getMessageImage,
   annotations,
   onInsertText,
@@ -49,11 +53,13 @@ export function FileWorkspace({
   active: boolean;
   mode: 'browser' | 'preview';
   controller: FileViewController;
+  selectedFilePath: string | null;
   onOpenFile: (path: string, reveal?: boolean) => void;
   workspace: Workspace | null;
   pendingNavigation: Omit<FileNavigationRequest, 'sessionId'> | null;
   onNavigationComplete: (navigationId: string) => void;
   snapshot?: Extract<WorkspacePanelTab, { kind: 'image' }> | undefined;
+  getExternalOpenIcons?: (() => Promise<FileExternalOpenIcons>) | undefined;
   getMessageImage?: LocalImagesApi['getMessageImage'];
   annotations?: ImageAnnotationsApi | undefined;
   onInsertText?: ((text: string, sessionId: string) => boolean) | undefined;
@@ -69,9 +75,22 @@ export function FileWorkspace({
   const markdownMode =
     state.codeOverride?.canonicalPath === currentPath ? 'code' : state.markdownMode;
   const treeId = useId(),
-    searchId = useId();
+    searchId = useId(),
+    externalOpenErrorId = useId();
   const workspaceId = workspace?.workspaceId ?? null;
   const workspaceRoot = workspace?.root ?? null;
+  const externalTarget =
+    active && workspace && !snapshot
+      ? mode === 'browser'
+        ? '.'
+        : selectedFilePath === '.'
+          ? null
+          : selectedFilePath
+      : null;
+  const externalError =
+    externalTarget && state.externalOpenError?.relativePath === externalTarget
+      ? state.externalOpenError.code
+      : null;
   const snapshotPath =
     snapshot?.snapshot.workspaceId === workspaceId ? snapshot?.snapshot.relativePath : undefined;
   useEffect(() => {
@@ -230,6 +249,16 @@ export function FileWorkspace({
               <RefreshCw className="size-icon-sm" />
             </Button>
           )}
+          {externalTarget && (
+            <FileExternalOpen
+              directory={mode === 'browser'}
+              ready={controller.canOpenExternally(externalTarget)}
+              pending={state.openingExternally}
+              errorId={externalError ? externalOpenErrorId : undefined}
+              getExternalOpenIcons={getExternalOpenIcons}
+              open={(application) => controller.openExternally(externalTarget, application)}
+            />
+          )}
           {!snapshot && mode === 'preview' && isMarkdown && preview && 'content' in preview && (
             <MarkdownViewToggle onValueChange={controller.setMarkdownMode} value={markdownMode} />
           )}
@@ -248,6 +277,13 @@ export function FileWorkspace({
           )}
         </div>
       </div>
+      {externalError && (
+        <div id={externalOpenErrorId} className="file-external-open-error" role="alert">
+          {t(`files.errors.${externalError}`, {
+            defaultValue: t('files.errors.external-open-failed'),
+          })}
+        </div>
+      )}
       <div
         className="file-workspace-body"
         data-tree-visible={

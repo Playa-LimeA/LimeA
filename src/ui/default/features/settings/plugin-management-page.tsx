@@ -35,6 +35,7 @@ import type { ConnectionApi } from '../../../../shared/contracts/connections';
 import type { CharacterLibraryApi } from '../../../../shared/contracts/character-library';
 import { PluginDetailPage } from './plugin-detail-page';
 import { PluginTierBadge } from './plugin-tier-badge';
+import { pluginPermissionLabel } from './plugin-permission-label';
 import { InstalledPluginIcon } from './installed-plugin-icon';
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
@@ -279,18 +280,7 @@ function PluginCard({
             : plugin.permissions?.length
               ? t('pluginPanels.permissions', {
                   permissions: plugin.permissions
-                    .map((permission) => {
-                      if (permission === 'fs:plugin-data') return t('pluginManager.localData');
-                      if (permission === 'character:avatar')
-                        return t('pluginManager.characterAvatar');
-                      if (permission === 'character:town-state')
-                        return t('pluginManager.characterTownState');
-                      if (permission === 'character:town-residents')
-                        return t('pluginManager.characterTownResidents');
-                      if (permission === 'character:town-resident-avatars')
-                        return t('pluginManager.characterTownResidentAvatars');
-                      return permission;
-                    })
+                    .map((permission) => pluginPermissionLabel(t, permission))
                     .join(', '),
                 })
               : t('pluginManager.noPermissions')}

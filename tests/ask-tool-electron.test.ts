@@ -11,6 +11,7 @@ import electronPath from 'electron';
 import { _electron as electron } from 'playwright';
 import { protocolStream, stripRuntimeNotices } from './fixtures/model-protocol-stream.ts';
 import { readProtocolStream } from './fixtures/read-protocol-stream.ts';
+import { seedProcessDensity } from './fixtures/process-density.ts';
 import type { DesktopApi } from '../src/shared/contracts/app';
 import { DESKTOP_IPC } from '../src/shared/protocol/desktop-ipc.ts';
 
@@ -104,6 +105,7 @@ test(
         ...process.env,
         LIMEA_DISABLE_SANDBOX_SETUP: '1',
         LIMEA_USER_DATA_DIR: directory,
+        LIMEA_SKIP_FIRST_LAUNCH: '1',
       };
       delete env.ELECTRON_RUN_AS_NODE;
       delete env.ELECTRON_RENDERER_URL;
@@ -212,6 +214,7 @@ test(
   { timeout: 120000 },
   async () => {
     const directory = await mkdtemp(join(tmpdir(), 'limea-ask-desktop-'));
+    await seedProcessDensity(directory, 'compact');
     const releaseFirstQuestion = Promise.withResolvers<void>();
     const requests: unknown[] = [];
     const errors: Error[] = [];
@@ -271,6 +274,7 @@ test(
         ...process.env,
         LIMEA_DISABLE_SANDBOX_SETUP: '1',
         LIMEA_USER_DATA_DIR: directory,
+        LIMEA_SKIP_FIRST_LAUNCH: '1',
       };
       delete environment.ELECTRON_RUN_AS_NODE;
       delete environment.ELECTRON_RENDERER_URL;

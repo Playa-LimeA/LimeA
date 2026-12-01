@@ -7,9 +7,5 @@ export const resources = {
   'en-US': { shell: enUS, teamOnboarding: teamOnboardingEn },
 } as const;
 
-export const supportedLanguages = ['zh-CN', 'en-US'] as const;
+export { resolveLanguage, supportedLanguages } from '../contracts/interface-language';
 export const fallbackLanguage = 'en-US';
-
-export function resolveLanguage(language: string): (typeof supportedLanguages)[number] {
-  return language.toLowerCase().startsWith('zh') ? 'zh-CN' : 'en-US';
-}

@@ -12,11 +12,13 @@ import type { DesktopApi } from '../src/shared/contracts/app.ts';
 import { pluginToolName } from '../src/plugins/backend/tool-registry.ts';
 import { protocolStream } from './fixtures/model-protocol-stream.ts';
 import { readProtocolStream } from './fixtures/read-protocol-stream.ts';
+import { seedProcessDensity } from './fixtures/process-density.ts';
 
 declare const window: Window & { limea: DesktopApi };
 
 test('聊天内宿主卡片一次确认，插件不能通过桥或模拟点击自行批准', { timeout: 90000 }, async () => {
   const root = await mkdtemp(join(tmpdir(), 'limea-approval-electron-'));
+  await seedProcessDensity(join(root, 'profile'), 'compact');
   const plugin = join(root, 'plugin');
   await mkdir(join(plugin, 'skills', 'notion-workspace', 'references'), { recursive: true });
   await writeFile(
@@ -152,6 +154,7 @@ test('聊天内宿主卡片一次确认，插件不能通过桥或模拟点击�
   const env: NodeJS.ProcessEnv = {
     ...process.env,
     LIMEA_USER_DATA_DIR: join(root, 'profile'),
+    LIMEA_SKIP_FIRST_LAUNCH: '1',
     LIMEA_DISABLE_SANDBOX_SETUP: '1',
   };
   delete env.ELECTRON_RUN_AS_NODE;

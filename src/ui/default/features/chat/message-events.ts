@@ -21,6 +21,7 @@ import {
 } from '../../../../shared/contracts/context-compaction.ts';
 import { outputViewsToMarkdown } from '../../../../shared/output-view-markdown.ts';
 import { findFinalAnswerIndex } from '../../../../shared/final-chat-answer.ts';
+import { getStandardAnswerParts } from './standard-process.ts';
 export { findFinalAnswerIndex } from '../../../../shared/final-chat-answer.ts';
 import type { SkillResultSummary } from '../../../../shared/contracts/tools/skill.ts';
 import { popQuizGradesSchema } from '../../../../shared/contracts/tools/pop-quiz.ts';
@@ -66,12 +67,22 @@ export function reasoningSummary(text: string): string {
 /** 整轮确认完成后才展示操作；助手时间取持久正文结束时刻，刷新不重新计时。 */
 export function completedMessageActions(
   message: ChatMessage,
+  standard = false,
 ): { content: string; completedAt: number } | null {
   if (message.status !== 'complete') return null;
   if (message.role === 'user')
     return message.content.trim()
       ? { content: message.content, completedAt: message.createdAt }
       : null;
+  if (standard) {
+    const answers = getStandardAnswerParts(message);
+    const completedAt = answers.at(-1)?.endedAt;
+    if (completedAt == null || answers.some((part) => part.state !== 'complete')) return null;
+    return {
+      content: answers.map((part) => outputViewsToMarkdown(part.text)).join('\n\n'),
+      completedAt,
+    };
+  }
   const answer = message.parts[findFinalAnswerIndex(message.parts, message.steers)];
   if (!answer || answer.state !== 'complete' || answer.endedAt === null) return null;
   return { content: outputViewsToMarkdown(answer.text), completedAt: answer.endedAt };

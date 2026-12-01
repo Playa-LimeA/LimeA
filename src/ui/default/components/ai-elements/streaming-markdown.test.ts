@@ -14,6 +14,13 @@ test('流式期间暂扣行尾未写完的语法标记，正文保持原样', ()
   assert.equal(holdBackPendingSyntax('a * b = c'), 'a * b = c');
 });
 
+test('暂扣链接标签尾部未成对的标记，保留已经闭合的格式', () => {
+  assert.equal(holdBackPendingSyntax('见 [**网页文字**'), '见 [**网页文字**');
+  assert.equal(holdBackPendingSyntax('见 [带 `行内代码`'), '见 [带 `行内代码`');
+  assert.equal(holdBackPendingSyntax('见 [网页文字 **'), '见 [网页文字 ');
+  assert.equal(holdBackPendingSyntax(String.raw`见 \[**普通文字**`), String.raw`见 \[**普通文字`);
+});
+
 type Node = { type: string; tagName?: string; value?: string; children?: Node[] };
 const el = (tagName: string, children: Node[]): Node => ({ type: 'element', tagName, children });
 const text = (value: string): Node => ({ type: 'text', value });

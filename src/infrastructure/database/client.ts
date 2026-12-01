@@ -1,4 +1,5 @@
 import type { TeamWorkStore } from '../../application/ports/team-work-store.ts';
+import type { ExternalWorkStore } from '../../application/ports/external-work-store.ts';
 import type { TeamMessagingStore } from '../../application/ports/team-messaging-store.ts';
 import type { TeamGroupStore } from '../../application/ports/team-group-store.ts';
 import type { TeamSkillStore } from '../../application/ports/team-skill-store.ts';
@@ -156,6 +157,7 @@ export function createDatabaseClient(options: {
     ContextArchiveStore &
     ContextCompactionProgressStore &
     TeamWorkStore &
+    ExternalWorkStore &
     TeamMessagingStore &
     TeamGroupStore &
     TeamSkillStore &
@@ -182,6 +184,28 @@ export function createDatabaseClient(options: {
     queueTeamReplies: (sessionId) => invoke('queueTeamReplies', sessionId),
     teamWorkEffectStatus: (id) => invoke('teamWorkEffectStatus', id),
     invalidTeamWorkWaits: () => invoke('invalidTeamWorkWaits'),
+    getTeamWorkExternalSelection: (runId) => invoke('getTeamWorkExternalSelection', runId),
+    findExternalTeamWorkRun: (input) => invoke('findExternalTeamWorkRun', input),
+    getTeamWorkExternalDefault: (characterId) => invoke('getTeamWorkExternalDefault', characterId),
+    setTeamWorkExternalDefault: (...args) => invoke('setTeamWorkExternalDefault', ...args),
+    getExternalWorkBinding: (sessionId) => invoke('getExternalWorkBinding', sessionId),
+    findExternalWorkRun: (input) => invoke('findExternalWorkRun', input),
+    claimExternalRun: (input) => invoke('claimExternalRun', input),
+    listExternalRunClaims: () => invoke('listExternalRunClaims'),
+    recordExternalActivity: (input) => invoke('recordExternalActivity', input),
+    listExternalActivities: (sessionId) => invoke('listExternalActivities', sessionId),
+    recordExternalProcess: (input) => invoke('recordExternalProcess', input),
+    recordExternalPrompt: (input) => invoke('recordExternalPrompt', input),
+    recordExternalTurn: (input) => invoke('recordExternalTurn', input),
+    recordExternalTerminal: (input) => invoke('recordExternalTerminal', input),
+    recordExternalExit: (input) => invoke('recordExternalExit', input),
+    requestExternalRunStop: (runId) => invoke('requestExternalRunStop', runId),
+    createExternalApproval: (input) => invoke('createExternalApproval', input),
+    listExternalApprovals: (sessionId) => invoke('listExternalApprovals', sessionId),
+    getExternalApproval: (approvalId) => invoke('getExternalApproval', approvalId),
+    decideExternalApproval: (input) => invoke('decideExternalApproval', input),
+    claimExternalApprovalResponse: (input) => invoke('claimExternalApprovalResponse', input),
+    settleExternalApproval: (input) => invoke('settleExternalApproval', input),
     registerTeamWork: (...args) => invoke('registerTeamWork', ...args),
     listTeamWorkTasks: (...args) => invoke('listTeamWorkTasks', ...args),
     getTeamWorkProject: (characterId) => invoke('getTeamWorkProject', characterId),
@@ -455,6 +479,8 @@ export function createDatabaseClient(options: {
     saveSpeechLibrary: (input) => invoke('saveSpeechLibrary', input),
     saveSpeechFile: (input) => invoke('saveSpeechFile', input),
     getSpeechFile: (id) => invoke('getSpeechFile', id),
+    getSpeechReferenceAudio: (id, profileId) => invoke('getSpeechReferenceAudio', id, profileId),
+    pruneSpeechReferenceAudio: () => invoke('pruneSpeechReferenceAudio'),
     getImageService: (...args) => invoke('getImageService', ...args),
     saveImageService: (...args) => invoke('saveImageService', ...args),
     beginImageDispatch: (...args) => invoke('beginImageDispatch', ...args),

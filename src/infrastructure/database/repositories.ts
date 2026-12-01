@@ -1,6 +1,19 @@
 import { bindTeamWorkRun, checkTeamWorkRetry, createTeamWorkRepositories } from './team-work.ts';
-import { teamWorkSelectionSchema } from '../../shared/contracts/team-work.ts';
+import {
+  externalWorkBindingSchema,
+  teamWorkSelectionSchema,
+} from '../../shared/contracts/team-work.ts';
 import type { TeamWorkStore } from '../../application/ports/team-work-store.ts';
+import type { ExternalWorkStore } from '../../application/ports/external-work-store.ts';
+import {
+  bindExternalWorkRun,
+  checkExternalWorkAuthorizationRetry,
+  createExternalWorkRepositories,
+  finishExternalWorkRun,
+  getExternalWorkBinding,
+  interruptExternalWorkRun,
+  verifyExternalWorkAdmission,
+} from './external-work.ts';
 import type { SyncTeamGroupStore } from '../../application/ports/team-group-store.ts';
 import { teamGroupRunRefSchema } from '../../shared/contracts/team-group.ts';
 import {
@@ -184,6 +197,8 @@ const runInput = z
       .optional(),
     teamWorkSelection: teamWorkSelectionSchema.optional(),
     teamWorkTaskId: id.optional(),
+    externalAuthorizationId: id.optional(),
+    externalWorkBinding: externalWorkBindingSchema.optional(),
     teamGroupReply: teamGroupRunRefSchema.optional(),
     origin: z.enum(['automation', 'plugin']).optional(),
     agentTaskId: id.optional(),
@@ -327,6 +342,7 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
       ContextArchiveStore &
       ContextCompactionProgressStore &
       TeamWorkStore &
+      ExternalWorkStore &
       TeamMessagingStore &
       TeamSkillStore &
       TeamReadStore &
@@ -354,6 +370,7 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
         ContextArchiveStore &
         ContextCompactionProgressStore &
         TeamWorkStore &
+        ExternalWorkStore &
         TeamMessagingStore &
         TeamSkillStore &
         TeamReadStore &
@@ -382,6 +399,7 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
         ContextArchiveStore &
         ContextCompactionProgressStore &
         TeamWorkStore &
+        ExternalWorkStore &
         TeamMessagingStore &
         TeamSkillStore &
         TeamReadStore &
@@ -813,6 +831,7 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
       (action) => transaction(db, action),
       commands.getDefaultPermission,
     ),
+    ...createExternalWorkRepositories(db, (action) => transaction(db, action)),
     ...createApprovalRepositories(db, (action) => transaction(db, action)),
     ...createQuestionRepositories(db, (action) => transaction(db, action)),
     ...createContextArchiveRepositories(db, (action) =>
@@ -1135,6 +1154,7 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
             input.requestKey,
           ),
         );
+        verifyExternalWorkAdmission(db, input, previous?.runId);
         teamGroups.checkRun(input, previous?.runId);
         if (
           input.teamGroupReply &&
@@ -1154,6 +1174,7 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
           fail('team-group-admission', '部门群回复只能使用群聊文本');
         if (previous) {
           checkTeamWorkRetry(db, input, previous.runId);
+          checkExternalWorkAuthorizationRetry(db, input, previous.runId);
           if (input.conversationMode && input.conversationMode !== previous.conversationMode)
             fail('conversation-mode-conflict', '会话模式不能更改');
           characterLibrary.checkCharacterRetry(previous.runId, input.characterId);
@@ -1464,8 +1485,9 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
         if (readConversationCommandMessage(db, input.inputMessageId)?.modelVisible !== false)
           touchSession(input.sessionId, input.content, now);
         bindTeamWorkRun(db, input);
+        bindExternalWorkRun(db, input);
         if (input.teamGroupReply) teamGroups.bindRun(input);
-        else captureMemoryRunScopes(db, input.runId);
+        else if (!input.externalWorkBinding) captureMemoryRunScopes(db, input.runId);
         return requireRun(input.runId);
       });
     },
@@ -1520,6 +1542,7 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
             return run;
           fail('run-finished', '运行已结束，不能改写终态');
         }
+        finishExternalWorkRun(db, input);
         writeMessageParts(db, run.outputMessageId, input.revision, parts, {
           legacyTextReplacement: 'content' in input,
         });
@@ -1550,7 +1573,8 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
             text: getMessage(run.outputMessageId)!.content,
             finishedAt: now,
           });
-        } else registerCompletedMemorySources(db, input.runId);
+        } else if (!getExternalWorkBinding(db, run.sessionId))
+          registerCompletedMemorySources(db, input.runId);
         if (readConversationCommandMessage(db, run.outputMessageId)?.modelVisible !== false)
           touchSession(run.sessionId, getMessage(run.outputMessageId)!.content, now);
         if (sidebarAvailable)
@@ -1629,6 +1653,7 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
           .all() as unknown as RunRecord[];
         if (inputsAvailable) pauseAllSessionInputs(db, now);
         for (const run of running) {
+          interruptExternalWorkRun(db, run.runId);
           settleConversationCommandRun(db, run.runId, 'interrupted', reason, now);
           attempts.interruptModelAttempts(run.runId, now);
           if (toolsAvailable) settleToolRecords(db, run.runId);

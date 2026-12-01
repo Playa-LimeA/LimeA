@@ -47,6 +47,7 @@ export type TeamReplyModelRequest = z.infer<typeof teamReplyModelRequestSchema>;
 // 主进程按本次确认的档案解析连接，只把消息和已解析的连接转交后台。
 export const teamDirectSubmissionSchema = teamDirectInputSchema.safeExtend({
   modelSelection: teamReplyModelSelectionSchema.optional(),
+  externalWorkRequested: z.literal(true).optional(),
 });
 export type TeamDirectSubmission = z.infer<typeof teamDirectSubmissionSchema>;
 
