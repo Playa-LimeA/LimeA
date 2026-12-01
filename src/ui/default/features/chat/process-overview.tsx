@@ -86,13 +86,15 @@ export function ProcessStatusLine({
   label,
   animated,
   completed = false,
+  adjustments = 0,
   parts,
   elapsedSeconds,
 }: {
   indicator: ReactNode;
-  label: string;
+  label?: string | undefined;
   animated: boolean;
   completed?: boolean;
+  adjustments?: number;
   parts: readonly ChatMessagePart[];
   elapsedSeconds: number;
 }) {
@@ -101,16 +103,22 @@ export function ProcessStatusLine({
     () => summaryText(t, summarizeProcess(parts), !completed),
     [completed, parts, t],
   );
+  const heading = label ?? (counts ? undefined : t('chat.process.viewProcess'));
+  const details =
+    (heading ? counts : capitalize(counts)) +
+    (adjustments ? t('chat.queue.adjustments', { count: adjustments }) : '');
   return (
     <>
       {indicator}
       <span className="chat-activity-body">
-        <TextShimmer className="chat-activity-text" active={animated}>
-          {label}
-        </TextShimmer>
-        {counts && (
-          <span className="chat-activity-counts" title={counts}>
-            {`\u00a0· ${counts}`}
+        {heading && (
+          <TextShimmer className="chat-activity-text" active={animated}>
+            {heading}
+          </TextShimmer>
+        )}
+        {details && (
+          <span className="chat-activity-counts" title={details}>
+            {heading && counts ? `\u00a0· ${details}` : details}
           </span>
         )}
         <span className="chat-activity-time">

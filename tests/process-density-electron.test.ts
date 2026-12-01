@@ -7,7 +7,7 @@ import type { AddressInfo } from 'node:net';
 import { createServer, type Server } from 'node:http';
 import { once } from 'node:events';
 import electronPath from 'electron';
-import { _electron as electron, type Page } from 'playwright';
+import { _electron as electron, type Locator, type Page } from 'playwright';
 import { protocolStream } from './fixtures/model-protocol-stream.ts';
 import { nativeSearchStream } from './fixtures/native-search-stream.ts';
 import { readProtocolStream } from './fixtures/read-protocol-stream.ts';
@@ -835,6 +835,18 @@ test(
             item.hasAttribute('data-standard-group') ? '过程组件' : item.textContent,
           ),
         );
+    const expectCompletedCounts = async (row: Locator) => {
+      const counts = '.chat-activity-body > .chat-activity-counts:first-child';
+      await row
+        .locator(counts)
+        .filter({ hasText: /^读取 2 个文件$/ })
+        .waitFor();
+      assert.match(
+        (await row.locator(counts + ' + .chat-activity-time').innerText()).trim(),
+        /^(?:·\s*)?\d+ 秒$/,
+      );
+      assert.equal(await row.locator('.chat-activity-text, .chat-activity-icon').count(), 0);
+    };
 
     await composer.fill(prompt);
     await composer.press('Enter');
@@ -856,7 +868,7 @@ test(
     finishFirstTools.open();
 
     await nextPreamble.waitFor();
-    await firstStatus.filter({ hasText: /已完成.*读取 2 个文件/ }).waitFor();
+    await expectCompletedCounts(firstStatus);
     assert.deepEqual(await order(), [firstNote, '过程组件', secondNote]);
     secondTool.open();
 
@@ -873,7 +885,7 @@ test(
 
     const summaryTrigger = summary.locator(':scope > .chat-process-trigger');
     await summaryTrigger.and(page.locator('[aria-expanded="false"]')).waitFor();
-    assert.match(await summaryTrigger.innerText(), /已完成.*读取 2 个文件/s);
+    await expectCompletedCounts(summaryTrigger);
     assert.equal(
       await summaryTrigger.evaluate((button) => document.activeElement === button),
       true,
@@ -900,6 +912,7 @@ test(
     });
     if (!(await summaryTrigger.isVisible())) await session.click();
     await summaryTrigger.and(page.locator('[aria-expanded="false"]')).waitFor();
+    await expectCompletedCounts(summaryTrigger);
     await summaryTrigger.click();
     await preamble.waitFor();
     assert.deepEqual(await order(), [firstNote, '过程组件', secondNote, '过程组件', answer]);
@@ -942,7 +955,7 @@ test(
     const interruptedHeader = interruptedTurn
       .locator('.chat-process[data-interrupted]')
       .locator(':scope > .chat-process-trigger');
-    await interruptedHeader.waitFor();
+    await interruptedHeader.getByText('已中断', { exact: true }).waitFor();
     assert.equal(
       await interruptedHeader.evaluate((button) => document.activeElement === button),
       false,
@@ -950,13 +963,6 @@ test(
     );
     await partialAnswer.waitFor();
     assert.equal(requestPrompts.length, 6);
-    assert.equal(
-      await interruptedTurn
-        .locator('.chat-process[data-density="standard"]:not([data-standard-group])')
-        .getByRole('button', { name: /^已完成/ })
-        .count(),
-      0,
-    );
     finishInterrupted.open();
   },
 );

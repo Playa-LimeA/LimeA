@@ -7,7 +7,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { Check, ChevronRight, CircleAlert } from 'lucide-react';
+import { ChevronRight, CircleAlert } from 'lucide-react';
 import { Collapsible } from 'radix-ui';
 import { useTranslation } from 'react-i18next';
 import type { ChatMessage, ChatMessagePart } from '../../../../shared/contracts/chat';
@@ -111,13 +111,11 @@ function ProcessGroup({
     1,
     Math.floor(((active ? elapsedAt : endedAt) - group.parts[0]!.startedAt) / 1_000),
   );
-  const label = pending ? t('chat.process.interruptedStatus') : t(`chat.tools.status_${outcome}`);
-  const indicator =
-    pending || outcome !== 'succeeded' ? (
-      <CircleAlert className="chat-activity-icon" aria-hidden="true" />
-    ) : (
-      <Check className="chat-activity-icon" aria-hidden="true" />
-    );
+  const label = pending
+    ? t('chat.process.interruptedStatus')
+    : outcome === 'succeeded'
+      ? undefined
+      : t(`chat.tools.status_${outcome}`);
   const status = active ? (
     <UnifiedProcessActivity
       message={{ ...message, parts: group.parts }}
@@ -127,7 +125,7 @@ function ProcessGroup({
     />
   ) : (
     <ProcessStatusLine
-      indicator={indicator}
+      indicator={label && <CircleAlert className="chat-activity-icon" aria-hidden="true" />}
       label={label}
       animated={false}
       completed
@@ -149,6 +147,9 @@ function ProcessGroup({
     'data-standard-group': group.key,
   };
   const activityClass = 'chat-activity chat-activity-live';
+
+  // 无可展开详情的成功待办和生图结果由各自的卡片呈现。
+  if (!active && !label && !details.length) return null;
 
   return details.length ? (
     <Collapsible.Root
@@ -305,10 +306,8 @@ export function StandardProcessView({
             {avatar}
             <ProcessStatusLine
               indicator={null}
-              label={
-                t(interrupted ? 'chat.process.interruptedStatus' : 'chat.tools.status_succeeded') +
-                (adjustments ? t('chat.queue.adjustments', { count: adjustments }) : '')
-              }
+              label={interrupted ? t('chat.process.interruptedStatus') : undefined}
+              adjustments={adjustments}
               animated={false}
               completed
               parts={message.parts}
