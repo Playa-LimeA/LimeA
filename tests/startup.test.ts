@@ -38,7 +38,10 @@ async function chooseNewModelService(page, vendorId, providerId) {
     '选择页应展示目录维护的 11 个厂商',
   );
   await page.locator(`.settings-vendor-card[data-vendor-id="${vendorId}"]`).click();
-  await page.locator(`.settings-channel-card[data-provider-id="${providerId}"]`).click();
+  // 只有一个渠道的厂商直接进入编辑，多渠道厂商再选套餐或接口。
+  await page.locator('.settings-model-detail, .settings-channel-card').first().waitFor();
+  if ((await page.locator('.settings-model-detail').count()) === 0)
+    await page.locator(`.settings-channel-card[data-provider-id="${providerId}"]`).click();
   await page.locator('.settings-model-detail').waitFor();
 }
 
@@ -1406,9 +1409,17 @@ test('真实 Electron 冷启动、桥接、单实例、两段式退出与正常�
           const firstCardBounds = await cards[0].boundingBox();
           const secondCardBounds = await cards[1].boundingBox();
           assert.ok(
-            Math.abs(firstCardBounds.y - secondCardBounds.y) < 2 &&
-              secondCardBounds.x > firstCardBounds.x + firstCardBounds.width,
-            '两套配置应在独立的两列卡片中展示',
+            Math.abs(firstCardBounds.x - secondCardBounds.x) < 2 &&
+              secondCardBounds.y >= firstCardBounds.y + firstCardBounds.height,
+            '多套配置应按单列紧凑列表依次展示',
+          );
+          assert.equal(
+            await page
+              .locator('.settings-profile-card[data-current="true"]')
+              .getByRole('button', { name: '设为当前', exact: true })
+              .count(),
+            0,
+            '当前档案不再显示设为当前',
           );
           const persistedText = await readFile(
             join(userData, 'settings/model-profile.json'),

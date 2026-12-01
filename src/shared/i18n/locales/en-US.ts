@@ -2962,7 +2962,6 @@ export const enUS = {
     currentModel: 'Current model',
     noModelConfigured: 'No model configured',
     configureModel: 'Configure model',
-    modelReady: 'Configured',
     modelNeeded: 'Needs setup',
     preferencesSection: 'App preferences',
     languageDescription: 'Choose the language used in LimeA.',
@@ -3251,9 +3250,13 @@ export const enUS = {
       'Use “Add model provider” above to choose a vendor and plan and configure a connection.',
     chooseVendor: 'Choose a vendor',
     chooseChannel: 'Choose a plan or endpoint',
+    channelCount: '{{count}} plans or endpoints',
+    existingProfiles: '{{count}} existing profiles',
+    protocolPreset: 'The catalog has an endpoint for this protocol',
+    protocolPresetShort: 'Preset',
+    reasoningTag: 'Supports reasoning',
     channelsDescription:
       'Configure API services, regional endpoints and plans separately with their own keys.',
-    chooseVendorHint: 'Choose a vendor to see its plans and endpoints.',
     availableModels: '{{count}} models',
     backToServices: 'Back to model services',
     backToSelection: 'Back to selection',
@@ -3269,11 +3272,6 @@ export const enUS = {
     noProfiles: 'No model profiles yet',
     editProfile: 'Edit model profile',
     profileSettings: 'Model profile settings',
-    profileEditorDescription:
-      'Edit this connection and save a model profile you can choose in chat.',
-    providerAndProfile: 'Provider and profile',
-    providerAndProfileDescription: 'Name this connection for your selected provider or plan.',
-    connectionDescription: 'Use the details supplied by your provider and select its API protocol.',
     apiProtocol: 'API protocol',
     protocolHint: 'Choose a protocol supported by your provider and endpoint.',
     deepseekImageUpload:
@@ -3288,16 +3286,14 @@ export const enUS = {
     endpointInputPlaceholder: 'Enter the API base URL supplied by your provider',
     endpointPresetMissing:
       'No preset endpoint for this protocol. Enter the address supplied by your provider.',
-    endpointNotConfigured: 'No endpoint configured',
     visionSupported: 'Configured image input support (runtime pending)',
     contextWindow: 'Context window',
     modelProfileName: 'Profile name',
     backToProfiles: 'Back to model profiles',
     removeProfileQuestion: 'Delete this model profile?',
-    sharedKeyHint: 'All models in this profile share this API key.',
     profileModels: 'Model list',
     profileModelsHint:
-      'Choose a default, use the pencil to edit parameters in a dialog, and switch between models in chat.',
+      'Choose a default and use the pencil to edit parameters. Switch models in chat.',
     addModels: 'Add models',
     selectModelsDescription:
       'Choose models from this provider’s catalog, then click Done to update the model list.',
