@@ -12,7 +12,10 @@ import { teamDirectSessionId } from '../../application/conversations/team-direct
 import { sessionIdForRequest } from '../../application/conversations/request-session-id.ts';
 import { BLANK_CHARACTER_ID } from '../../shared/contracts/character-library.ts';
 import { SESSION_INPUT_LIMITS } from '../../shared/contracts/session-inputs.ts';
-import type { TeamWorkDispatchInput } from '../../shared/contracts/team-work.ts';
+import {
+  teamWorkResultPrefix,
+  type TeamWorkDispatchInput,
+} from '../../shared/contracts/team-work.ts';
 import { RECENT_WORKSPACE_LIMIT } from '../../shared/contracts/workspaces.ts';
 import { enqueueSessionInput } from './session-inputs.ts';
 import type {
@@ -1778,6 +1781,421 @@ test('交办登记冻结用户项目与档位，首次 Work 准入原子绑定�
   assert.equal(store.nextSessionInput({ sessionId })?.inputId, resultId);
   db.prepare('UPDATE session_inputs SET content=? WHERE input_id=?').run('篡改交办通知', resultId);
   assert.equal(store.nextSessionInput({ sessionId }), null);
+});
+
+test('外部交办冻结来源授权并保留项目认领，停止与失联不重放', async (t) => {
+  const { store, db } = await fixture(t);
+  const workspaceId = 'external-project';
+  const root = 'E:/fixture-external-work';
+  const input = { title: '核对', instructions: '检查项目并报告结果' };
+  const selection = { agentId: 'codex', profileId: 'profile', profileRevision: '3' } as const;
+  store.teamRoster({ op: 'initialize', memberIds: ['a', 'b'], assistantMemberId: null });
+  store.registerWorkspace({ workspaceId, root, kind: 'project', selected: true }, 'work');
+  const revision =
+    store.getTeamWorkProject('a')?.revision ?? store.getWorkspace(workspaceId)?.revision;
+  assert.notEqual(revision, undefined);
+  const projectRevision = revision!;
+  store.setTeamWorkExternalDefault('a', { agentId: 'codex', profileId: 'profile' });
+  assert.deepEqual(store.getTeamWorkExternalDefault('a'), {
+    agentId: 'codex',
+    profileId: 'profile',
+  });
+  assert.equal(store.getTeamWorkExternalDefault('b'), null);
+  const binding = {
+    selection,
+    workspaceId,
+    workspaceRoot: root,
+    projectRevision,
+    projectKey: 'canonical-project',
+    nativeSessionId: null,
+    accountId: null,
+  };
+  function dispatch(characterId: string) {
+    const source = {
+      sessionId: teamDirectSessionId(characterId),
+      runId: randomUUID(),
+      requestKey: randomUUID(),
+      createSession: true,
+      characterId,
+      conversationMode: 'chat' as const,
+      inputMessageId: randomUUID(),
+      outputMessageId: randomUUID(),
+      content: '检查项目',
+      teamWorkSelection: {
+        workspaceId,
+        projectRevision,
+        permissionMode: 'full' as const,
+        external: selection,
+      },
+    };
+    assert.throws(() => store.beginRun(source), /外部工作交办需要确认/);
+    store.beginRun({ ...source, externalAuthorizationId: randomUUID() });
+    assert.deepEqual(store.getTeamWorkExternalSelection(source.runId), selection);
+    const receiptInput = {
+      characterId,
+      requestKey: source.requestKey,
+      content: source.content,
+      workspaceId,
+      projectRevision,
+    };
+    assert.equal(store.findExternalTeamWorkRun(receiptInput), source.runId);
+    assert.throws(
+      () =>
+        store.findExternalTeamWorkRun({ ...receiptInput, projectRevision: projectRevision + 1 }),
+      /重复请求/,
+    );
+    assert.throws(
+      () => store.findExternalTeamWorkRun({ ...receiptInput, workspaceId: 'wrong-workspace' }),
+      /重复请求/,
+    );
+    assert.throws(
+      () => store.findExternalTeamWorkRun({ ...receiptInput, content: '不一致的正文' }),
+      /重复请求/,
+    );
+    assert.equal(store.findExternalTeamWorkRun({ ...receiptInput, characterId: 'outside' }), null);
+    assert.equal(
+      store.beginRun({ ...source, externalAuthorizationId: randomUUID() }).runId,
+      source.runId,
+    );
+    assert.throws(() => store.beginRun(source), /重复请求/);
+    assert.throws(
+      () =>
+        store.beginRun({
+          ...source,
+          externalAuthorizationId: randomUUID(),
+          teamWorkSelection: { ...source.teamWorkSelection, projectRevision: projectRevision + 1 },
+        }),
+      /外部工作项目版本不一致/,
+    );
+    const stepId = randomUUID();
+    store.beginModelStep({ runId: source.runId, stepId, ordinal: 0 });
+    const executionId = seedTeamExecution(db, source, stepId, input);
+    const task = store.registerTeamWork(executionId, input, { profileId: null, offeringId: null });
+    const admission = {
+      teamWorkTaskId: task.taskId,
+      sessionId: sessionIdForRequest(task.requestKey),
+      requestKey: task.requestKey,
+      createSession: true,
+      pinnedProject: true as const,
+      runId: randomUUID(),
+      inputMessageId: randomUUID(),
+      outputMessageId: randomUUID(),
+      conversationMode: 'work' as const,
+      workspaceId,
+      workspaceRoot: root,
+      projectRevision,
+      permissionMode: 'full' as const,
+      content: task.instructions,
+      externalWorkBinding: binding,
+    };
+    const work = store.beginRun(admission);
+    return { ...work, admission, generation: randomUUID(), taskId: task.taskId };
+  }
+  const first = dispatch('a');
+  const second = dispatch('b');
+  const firstScope = { runId: first.runId, generation: first.generation };
+  const secondScope = { runId: second.runId, generation: second.generation };
+  assert.equal(store.claimExternalRun(firstScope), true);
+  assert.equal(store.claimExternalRun(firstScope), false);
+  assert.equal(store.claimExternalRun(secondScope), false);
+  assert.equal(store.recordExternalProcess({ ...firstScope, identity: 'target-1' }), true);
+  assert.ok(
+    store.recordExternalPrompt({
+      ...firstScope,
+      nativeSessionId: 'thread-1',
+      accountId: 'account-1',
+    }),
+  );
+  assert.equal(store.getExternalWorkBinding(first.sessionId)?.accountId, 'account-1');
+  const firstRetry = {
+    ...first.admission,
+    runId: randomUUID(),
+    inputMessageId: randomUUID(),
+    outputMessageId: randomUUID(),
+  };
+  assert.equal(firstRetry.externalWorkBinding.nativeSessionId, null);
+  assert.equal(store.beginRun(firstRetry).runId, first.runId);
+  assert.equal(store.getRun(firstRetry.runId), null);
+  assert.throws(() => store.beginRun({ ...firstRetry, teamWorkTaskId: second.taskId }), /重复请求/);
+  assert.equal(
+    store.recordExternalActivity({
+      ...secondScope,
+      itemId: 'activity-0',
+      summary: '没有启动的操作',
+      status: 'started',
+    }),
+    false,
+  );
+  assert.equal(
+    store.recordExternalActivity({
+      ...firstScope,
+      itemId: 'activity-1',
+      summary: '核对项目',
+      status: 'started',
+    }),
+    true,
+  );
+  const [runningActivity] = store.listExternalActivities(first.sessionId);
+  assert.equal(runningActivity?.status, 'started');
+  assert.equal(
+    store.recordExternalActivity({
+      ...firstScope,
+      itemId: 'activity-1',
+      summary: '核对完成',
+      status: 'completed',
+    }),
+    true,
+  );
+  assert.equal(
+    store.recordExternalActivity({
+      ...firstScope,
+      itemId: 'activity-1',
+      summary: '迟到状态',
+      status: 'started',
+    }),
+    false,
+  );
+  assert.deepEqual(store.listExternalActivities(first.sessionId), [
+    { id: runningActivity?.id, summary: '核对完成', status: 'completed' },
+  ]);
+  const approval = store.createExternalApproval({
+    ...firstScope,
+    requestId: 'permission-1',
+    kind: 'command',
+    summary: '运行项目测试',
+    digest: 'digest',
+    expiresAt: Date.now() + 60_000,
+  })!;
+  assert.equal(store.teamWorkForRun(first.runId)?.status, 'waiting-approval');
+  assert.throws(
+    () =>
+      store.decideExternalApproval({
+        approvalId: approval.approvalId,
+        generation: first.generation,
+        digest: 'different',
+        decision: 'allow',
+      }),
+    /已失效/,
+  );
+  store.decideExternalApproval({
+    approvalId: approval.approvalId,
+    generation: first.generation,
+    digest: 'digest',
+    decision: 'allow',
+  });
+  assert.equal(
+    store.claimExternalApprovalResponse({ ...firstScope, approvalId: approval.approvalId }),
+    'allow',
+  );
+  assert.equal(
+    store.claimExternalApprovalResponse({ ...firstScope, approvalId: approval.approvalId }),
+    null,
+  );
+  assert.equal(store.requestExternalRunStop(first.runId), 'stop');
+  assert.equal(store.getExternalApproval(approval.approvalId)?.state, 'unknown');
+  assert.equal(store.recordExternalTerminal({ ...firstScope, terminal: 'completed' }), 'cancelled');
+  assert.equal(
+    store.recordExternalActivity({
+      ...firstScope,
+      itemId: 'activity-late',
+      summary: '运行已结束',
+      status: 'started',
+    }),
+    false,
+  );
+  assert.throws(
+    () => store.finishRun({ runId: first.runId, revision: 1, content: '', status: 'cancelled' }),
+    /退场/,
+  );
+  store.recordExternalExit({ ...firstScope, evidence: 'tree-exited' });
+  assert.equal(
+    store.finishRun({ runId: first.runId, revision: 1, content: '', status: 'cancelled' }).status,
+    'cancelled',
+  );
+  const hostId = 'machine-1';
+  const bootedAt = Date.now() - 60_000;
+  assert.equal(store.claimExternalRun({ ...secondScope, hostId, bootedAt }), true);
+  assert.equal(store.interruptRuns('process-interrupted') > 0, true);
+  assert.equal(store.teamWorkForRun(second.runId)?.status, 'interrupted');
+  assert.deepEqual(store.pendingTeamWork(), []);
+  assert.deepEqual(
+    store.listExternalRunClaims().map((claim) => claim.runId),
+    [second.runId],
+  );
+  const follow = {
+    sessionId: first.sessionId,
+    requestKey: randomUUID(),
+    runId: randomUUID(),
+    inputMessageId: randomUUID(),
+    outputMessageId: randomUUID(),
+    conversationMode: 'work' as const,
+    workspaceId,
+    workspaceRoot: root,
+    projectRevision,
+    permissionMode: 'full' as const,
+    content: '继续核对',
+  };
+  assert.throws(() => store.beginRun({ ...follow, modelRef: 'model' }), /外部执行器/);
+  const followWork = {
+    ...follow,
+    externalWorkBinding: store.getExternalWorkBinding(first.sessionId)!,
+    externalAuthorizationId: 'follow-confirmation',
+  };
+  assert.equal(store.beginRun(followWork).runId, follow.runId);
+  const followRetry = {
+    ...followWork,
+    runId: randomUUID(),
+    inputMessageId: randomUUID(),
+    outputMessageId: randomUUID(),
+    externalWorkBinding: binding,
+    externalAuthorizationId: 'authorization-not-consumed-by-receipt',
+  };
+  assert.equal(store.beginRun(followRetry).runId, follow.runId);
+  assert.equal(store.getRun(followRetry.runId), null);
+  assert.equal(
+    db
+      .prepare('SELECT 1 FROM external_work_authorizations WHERE authorization_id=?')
+      .get(followRetry.externalAuthorizationId),
+    undefined,
+  );
+  for (const changedBinding of [
+    { ...binding, selection: { ...selection, agentId: 'claude' as const } },
+    { ...binding, selection: { ...selection, profileId: 'changed-profile' } },
+    { ...binding, selection: { ...selection, profileRevision: '4' } },
+    { ...binding, projectKey: 'different-project' },
+    { ...binding, workspaceId: 'different-workspace' },
+    { ...binding, workspaceRoot: 'E:/different-root' },
+    { ...binding, projectRevision: projectRevision + 1 },
+  ]) {
+    assert.throws(
+      () =>
+        store.beginRun({
+          ...followRetry,
+          externalWorkBinding: changedBinding,
+          workspaceId: changedBinding.workspaceId,
+          workspaceRoot: changedBinding.workspaceRoot,
+          projectRevision: changedBinding.projectRevision,
+        }),
+      /重复请求/,
+    );
+  }
+  assert.throws(() => store.beginRun({ ...followRetry, content: '不同的正文' }), /重复请求/);
+  assert.throws(
+    () => store.beginRun({ ...followRetry, source: 'command-notification' }),
+    /外部执行授权/,
+  );
+  assert.throws(() => store.beginRun({ ...followRetry, requestKey: randomUUID() }), /外部执行授权/);
+  assert.equal(
+    store.findExternalWorkRun({
+      sessionId: follow.sessionId,
+      requestKey: follow.requestKey,
+      content: follow.content,
+    }),
+    follow.runId,
+  );
+  assert.throws(
+    () =>
+      store.sessionInputAction({
+        action: 'enqueue',
+        sessionId: follow.sessionId,
+        requestKey: 'queue',
+        content: '禁止',
+      }),
+    /不开放排队/,
+  );
+  const followScope = { runId: follow.runId, generation: randomUUID() };
+  assert.equal(store.claimExternalRun(followScope), false);
+  const claim = store.listExternalRunClaims().find((entry) => entry.runId === second.runId)!;
+  assert.equal(claim.hostId, hostId);
+  assert.equal(claim.bootedAt, bootedAt);
+  assert.throws(
+    () =>
+      store.recordExternalExit({ ...secondScope, evidence: 'system-restarted', hostId, bootedAt }),
+    /退场证据/,
+  );
+  assert.throws(
+    () =>
+      store.recordExternalExit({
+        ...secondScope,
+        evidence: 'system-restarted',
+        hostId: 'different-host',
+        bootedAt: claim.launchIntendedAt + 1,
+      }),
+    /退场证据/,
+  );
+  store.recordExternalExit({
+    ...secondScope,
+    evidence: 'system-restarted',
+    hostId,
+    bootedAt: claim.launchIntendedAt + 1,
+  });
+  assert.equal(store.claimExternalRun(followScope), true);
+  assert.equal(store.recordExternalProcess({ ...followScope, identity: 'target-2' }), true);
+  assert.equal(
+    store.recordExternalPrompt({
+      ...followScope,
+      nativeSessionId: 'thread-1',
+      accountId: 'different',
+    }),
+    false,
+  );
+  assert.equal(
+    store.recordExternalPrompt({
+      ...followScope,
+      nativeSessionId: 'thread-1',
+      accountId: 'account-1',
+    }),
+    true,
+  );
+  assert.equal(
+    store.recordExternalTerminal({ ...followScope, terminal: 'completed' }),
+    'completed',
+  );
+  assert.equal(store.requestExternalRunStop(follow.runId), 'terminal');
+  store.recordExternalExit({ ...followScope, evidence: 'tree-exited' });
+  assert.equal(
+    store.finishRun({ runId: follow.runId, revision: 1, content: '新结果', status: 'completed' })
+      .status,
+    'completed',
+  );
+  assert.equal(store.teamWorkForRun(first.runId)?.status, 'cancelled');
+
+  const third = dispatch('b');
+  const finalScope = { runId: third.runId, generation: third.generation };
+  assert.equal(store.claimExternalRun(finalScope), true);
+  assert.equal(store.recordExternalProcess({ ...finalScope, identity: 'target-3' }), true);
+  assert.equal(store.recordExternalPrompt({ ...finalScope, nativeSessionId: 'thread-3' }), true);
+  assert.equal(store.recordExternalTerminal({ ...finalScope, terminal: 'completed' }), 'completed');
+  store.recordExternalExit({ ...finalScope, evidence: 'tree-exited' });
+  store.finishRun({
+    runId: third.runId,
+    revision: 1,
+    content: '外部项目已经核对。',
+    status: 'completed',
+  });
+  const privateSessionId = teamDirectSessionId('b');
+  assert.ok(store.enqueueTeamWorkNotices().includes(privateSessionId));
+  const notice = store.getTeamWorkNotice(
+    `${teamWorkResultPrefix}${third.taskId}`,
+    privateSessionId,
+  );
+  assert.equal(notice?.type, 'team-work-result');
+  assert.equal(notice.task.result, '外部项目已经核对。');
+  assert.equal(notice.task.externalAgentId, 'codex');
+
+  store.setWorkspaceArchived({ workspaceId, archived: true }, 'work');
+  assert.equal(store.beginRun(followRetry).runId, follow.runId);
+  assert.throws(
+    () =>
+      store.beginRun({
+        ...followRetry,
+        requestKey: randomUUID(),
+        externalWorkBinding: followWork.externalWorkBinding,
+      }),
+    /项目已变化/,
+  );
+  db.prepare('DELETE FROM external_work_authorizations WHERE run_id=?').run(follow.runId);
+  assert.throws(() => store.beginRun(followRetry), /重复请求/);
 });
 
 test('助理交办采用默认或本次确认的档位，失去身份后不会向替任或恢复后的助理补发', async (t) => {

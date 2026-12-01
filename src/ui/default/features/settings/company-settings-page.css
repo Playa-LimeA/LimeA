@@ -396,3 +396,17 @@ button.company-member-row:is(:hover, :focus-visible) {
 .company-position-market-error {
   grid-column: 1 / -1;
 }
+
+.company-external-agent-list .company-overview-row {
+  justify-content: space-between;
+}
+.company-external-agent-list .company-overview-row:focus-visible {
+  outline-offset: -3px;
+}
+.company-external-agent-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--ui-space-2);
+  margin-block-start: var(--ui-space-4);
+}

@@ -14,6 +14,19 @@ async function invokeCoded<T>(channel: string, input?: unknown): Promise<T> {
 
 export function createDesktopApi(): DesktopApi {
   return {
+    getExternalWorkState: (sessionId) =>
+      ipcRenderer.invoke(DESKTOP_IPC.getExternalWorkState, sessionId),
+    reviewExternalWorkApproval: (id) =>
+      ipcRenderer.invoke(DESKTOP_IPC.reviewExternalWorkApproval, id),
+    getExternalAgents: () => ipcRenderer.invoke(DESKTOP_IPC.getExternalAgents),
+    chooseExternalAgentExecutable: (engine) =>
+      ipcRenderer.invoke(DESKTOP_IPC.chooseExternalAgentExecutable, engine),
+    refreshExternalAgent: (engine) => ipcRenderer.invoke(DESKTOP_IPC.refreshExternalAgent, engine),
+    clearExternalAgentExecutable: (engine) =>
+      ipcRenderer.invoke(DESKTOP_IPC.clearExternalAgentExecutable, engine),
+    getTeamWorkAgent: (characterId) =>
+      ipcRenderer.invoke(DESKTOP_IPC.getTeamWorkAgent, characterId),
+    setTeamWorkAgent: (input) => ipcRenderer.invoke(DESKTOP_IPC.setTeamWorkAgent, input),
     momentsRequest: (input) => invokeCoded(DESKTOP_IPC.momentsRequest, input),
     mcp: { request: (input) => invokeCoded(DESKTOP_IPC.mcpRequest, input) },
     memory: {

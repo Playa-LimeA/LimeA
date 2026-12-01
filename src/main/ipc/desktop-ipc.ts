@@ -1,4 +1,9 @@
 import { registerMcpIpc } from './mcp-ipc';
+import { registerExternalAgentsIpc } from './external-agents-ipc';
+import {
+  createExternalWorkConfirmation,
+  type ExternalWorkLaunchConfirmation,
+} from './external-work-confirmation';
 import { registerConnectionIpc } from './connection-ipc';
 import { createConnectionApprovalCards } from './connection-approval-card';
 import { z } from 'zod';
@@ -132,6 +137,7 @@ export function registerDesktopIpc(
   askSettings: ReturnType<typeof createAskSettingsStore>,
   browser: ReturnType<typeof createBrowserHost>,
 ): () => Promise<void> {
+  const confirmExternalWork = createExternalWorkConfirmation();
   const subscriptions = new Map<string, object>();
   let subscriptionOwner: WebContents | undefined;
   let ownerGeneration = 0;
@@ -242,6 +248,11 @@ export function registerDesktopIpc(
   const disposeKnowledge = registerKnowledgeIpc({ backend, assertMainFrame });
   const disposeMcp = registerMcpIpc({ backend, assertMainFrame });
   const disposeMemory = registerMemoryIpc({ backend, assertMainFrame });
+  const disposeExternalAgents = registerExternalAgentsIpc({
+    backend,
+    assertMainFrame,
+    window: () => windows.getMainWindow(),
+  });
   ipcMain.handle(DESKTOP_IPC.momentsRequest, async (event, raw: unknown) => {
     assertMainFrame(event);
     const parsed = momentsRequestSchema.safeParse(raw);
@@ -1151,11 +1162,81 @@ export function registerDesktopIpc(
   ipcMain.handle(DESKTOP_IPC.teamDirectStart, async (event, submission: unknown) => {
     assertMainFrame(event);
     try {
-      const { modelSelection, ...input } = teamDirectSubmissionSchema.parse(submission);
+      const { modelSelection, externalWorkRequested, ...input } =
+        teamDirectSubmissionSchema.parse(submission);
+      if (input.workDispatch?.external) throw new Error('Unexpected renderer external selection');
       const attachmentOwnerKey = input.attachmentIds?.length
         ? attachmentIpc.ownerKey(event)
         : undefined;
       await backend.start();
+      let authorizationId: string | undefined;
+      if (
+        !externalWorkRequested &&
+        input.workDispatch &&
+        (await backend.request({ type: 'get-team-work-agent', characterId: input.characterId }))
+      )
+        delete input.workDispatch;
+      if (externalWorkRequested && !input.workDispatch)
+        throw Object.assign(new Error('external-work-binding'), { code: 'external-work-binding' });
+      if (input.workDispatch && externalWorkRequested) {
+        if (input.attachmentIds?.length)
+          throw Object.assign(new Error('external-work-text-only'), {
+            code: 'external-work-text-only',
+          });
+        if (input.workDispatch.permissionMode && input.workDispatch.permissionMode !== 'full')
+          throw Object.assign(new Error('external-work-permission-required'), {
+            code: 'external-work-permission-required',
+          });
+        const projectRevision = input.workDispatch.projectRevision;
+        if (projectRevision === undefined)
+          throw Object.assign(new Error('team-work-project'), { code: 'team-work-project' });
+        bindOwner(event.sender);
+        const generation = ownerGeneration;
+        const receipt = await backend.request<StartChatRunResult | null>({
+          type: 'get-external-work-receipt',
+          source: 'team',
+          input: {
+            characterId: input.characterId,
+            requestKey: input.requestKey,
+            content: input.content,
+            workspaceId: input.workDispatch.workspaceId,
+            projectRevision,
+            ...(modelSelection ? { modelRef: modelSelection.offeringId } : {}),
+          },
+        });
+        if (generation !== ownerGeneration) throw new Error('External work requester changed');
+        assertMainFrame(event);
+        if (receipt) return { ok: true, value: receipt };
+        const launch = await backend.request<ExternalWorkLaunchConfirmation | null>({
+          type: 'get-team-work-launch',
+          characterId: input.characterId,
+          workspaceId: input.workDispatch.workspaceId,
+        });
+        if (!launch)
+          throw Object.assign(new Error('external-work-unavailable'), {
+            code: 'external-work-unavailable',
+          });
+        if (projectRevision !== launch.revision)
+          throw Object.assign(new Error('team-work-project'), { code: 'team-work-project' });
+        if (generation !== ownerGeneration) throw new Error('External work requester changed');
+        assertMainFrame(event);
+        const parent = windows.getMainWindow();
+        if (!parent) throw new Error('External work parent is missing');
+        authorizationId = await confirmExternalWork(parent, {
+          target: input.characterId,
+          key: input.requestKey,
+          content: input.content,
+          launch,
+        });
+        if (generation !== ownerGeneration) throw new Error('External work requester changed');
+        assertMainFrame(event);
+        input.workDispatch = {
+          ...input.workDispatch,
+          projectRevision,
+          permissionMode: 'full',
+          external: launch.selection,
+        };
+      }
       const selection =
         modelSelection ?? (await modelSettings.getTeamReplyModel(input.characterId));
       const [connection, profile] = await Promise.all([
@@ -1165,6 +1246,7 @@ export function registerDesktopIpc(
       const value = await backend.request<StartChatRunResult>({
         type: 'start-team-direct-run',
         input,
+        ...(authorizationId ? { authorizationId } : {}),
         connection,
         userProfile: profile,
         ...(attachmentOwnerKey ? { attachmentOwnerKey } : {}),
@@ -1480,6 +1562,56 @@ export function registerDesktopIpc(
       : undefined;
     // Electron 丢弃抛出错误上的自定义属性；沿用受限入口的编码回执，保留可翻译的失败原因。
     try {
+      if (input?.sessionId) {
+        const sessionId = z.string().min(1).max(128).parse(input.sessionId);
+        const route = await backend.request<{
+          external: boolean;
+          receipt: StartChatRunResult | null;
+        }>({
+          type: 'get-external-work-receipt',
+          source: 'work',
+          input,
+        });
+        if (route.receipt) {
+          assertMainFrame(event);
+          return { ok: true, value: route.receipt };
+        }
+        if (route.external) {
+          if (input.permissionMode && input.permissionMode !== 'full')
+            throw Object.assign(new Error('external-work-permission-required'), {
+              code: 'external-work-permission-required',
+            });
+          const parent = windows.getMainWindow();
+          if (!parent) throw new Error('External work parent is missing');
+          bindOwner(event.sender);
+          const generation = ownerGeneration;
+          const launch = await backend.request<ExternalWorkLaunchConfirmation | null>({
+            type: 'get-external-work-launch',
+            sessionId,
+          });
+          if (!launch || generation !== ownerGeneration)
+            throw Object.assign(new Error('external-work-binding'), {
+              code: 'external-work-binding',
+            });
+          assertMainFrame(event);
+          const authorizationId = await confirmExternalWork(parent, {
+            target: sessionId,
+            key: z.string().uuid().parse(input.requestKey),
+            content: z.string().max(1048576).parse(input.content),
+            launch,
+          });
+          if (generation !== ownerGeneration) throw new Error('External work requester changed');
+          assertMainFrame(event);
+          return {
+            ok: true,
+            value: await backend.request<StartChatRunResult>({
+              type: 'start-external-work-run',
+              input,
+              authorizationId,
+            }),
+          };
+        }
+      }
       const [connection, profile] = await Promise.all([
         modelSettings.getConnection(),
         userProfile.get(),
@@ -1526,6 +1658,7 @@ export function registerDesktopIpc(
     disposeKnowledge();
     disposeMcp();
     disposeMemory();
+    disposeExternalAgents();
     ipcMain.removeHandler(DESKTOP_IPC.momentsRequest);
     disposeConversationCommands();
     disposeSpeech();

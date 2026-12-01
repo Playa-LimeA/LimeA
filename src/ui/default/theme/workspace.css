@@ -2223,6 +2223,39 @@ body[data-sidebar-resizing='true'] * {
 .chat-process-summary {
   cursor: default;
 }
+.external-work-activity {
+  width: min(100%, var(--ui-message-width));
+  margin-inline: auto;
+  padding-inline: var(--ui-space-3);
+}
+.external-work-activity .chat-process-summary {
+  margin: 0;
+  font-weight: var(--ui-weight-medium);
+}
+.external-work-activity-list {
+  display: grid;
+  gap: var(--ui-space-1);
+  margin: 0 0 var(--ui-space-2);
+  padding: 0;
+  list-style: none;
+}
+.external-work-activity-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--ui-space-3);
+  min-width: 0;
+  color: var(--muted-foreground);
+  font-size: var(--ui-text-caption);
+}
+.external-work-activity-summary {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.external-work-activity-status {
+  flex: none;
+}
 .chat-process-trigger:hover {
   color: var(--foreground);
 }
@@ -2904,6 +2937,13 @@ body[data-sidebar-resizing='true'] * {
 .cy-composer__footer {
   justify-content: space-between;
   flex-wrap: wrap;
+}
+.chat-composer-execution-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted-foreground);
+  font-size: var(--ui-text-caption);
 }
 .chat-composer-controls {
   max-width: 100%;
@@ -3863,6 +3903,10 @@ body[data-sidebar-resizing='true'] * {
   white-space: nowrap;
   font-family: var(--font-mono);
   color: var(--foreground);
+}
+.tool-approval-target[data-external] {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .tool-approval-scope {
   margin: 0;

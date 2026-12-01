@@ -1,5 +1,6 @@
 import type { ChatRun, ChatMessagePart } from '../../shared/contracts/chat.ts';
 import type { PermissionMode } from '../../shared/contracts/workspaces.ts';
+import type { ExternalWorkBinding } from '../../shared/contracts/team-work.ts';
 
 export type RunRecord = ChatRun;
 export type RunStatus = RunRecord['status'];
@@ -8,6 +9,8 @@ export interface BeginRun {
   teamGroupReply?: import('../../shared/contracts/team-group.ts').TeamGroupRunRef;
   teamWorkSelection?: import('../../shared/contracts/team-work.ts').TeamWorkSelection;
   teamWorkTaskId?: string;
+  externalAuthorizationId?: string;
+  externalWorkBinding?: ExternalWorkBinding;
   /**
    * 与用户消息同事务绑定的附件：普通发送来自草稿（所有者键由主进程给出），
    * 队列派发来自待发项（与领取队首同事务）。

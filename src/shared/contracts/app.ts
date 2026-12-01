@@ -1,4 +1,5 @@
 import type { ConnectionApi } from './connections';
+import type { ExternalAgentsApi } from './external-agents';
 import type { ImageGenerationApi } from './image-generation';
 import type { SearchSettingsApi } from './web-search';
 import type { PluginManagementApi } from './plugin-management';
@@ -56,6 +57,7 @@ export interface WindowState {
 export interface DesktopApi
   extends
     ConnectionApi,
+    ExternalAgentsApi,
     CommandRuntimeApi,
     TerminalApi,
     BrowserApi,

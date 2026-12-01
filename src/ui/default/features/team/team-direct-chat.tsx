@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
+import { Terminal } from 'lucide-react';
 import { ConversationCharacterUpgrade } from '../chat/conversation-character-upgrade';
 import type { TeamDirectSummary } from '../../../../shared/contracts/team-direct';
 import type { DesktopApi } from '../../../../shared/contracts/app';
@@ -20,7 +21,12 @@ import { ModelProfileSelector } from '../chat/model-profile-selector';
 import { useComposerReasoning } from '../chat/use-composer-reasoning';
 import { useTeamReasoning } from './team-reasoning';
 import type { TeamModelPicker } from './use-team-model-picker';
-import { TeamWorkControls, TeamWorkReceipt, useTeamWorkTasks } from './team-work-dispatch';
+import {
+  TeamWorkControls,
+  TeamWorkReceipt,
+  useTeamWorkAgent,
+  useTeamWorkTasks,
+} from './team-work-dispatch';
 import { githubSkillDraftUrl } from '../../../../shared/contracts/team-skills';
 import {
   TeamGithubSkillDialog,
@@ -110,6 +116,7 @@ export function TeamDirectChat({
     | 'chat.team.sessionBusy'
     | 'chat.team.sendFailed'
     | 'chat.team.attachmentImageBudget'
+    | 'chat.team.externalAgents.dispatchTextOnly'
   >('');
   const pending = useRef(false);
   const attempt = useRef<{
@@ -119,6 +126,8 @@ export function TeamDirectChat({
     permissionMode: PermissionMode | undefined;
     modelKey: string;
     attachmentsKey: string | undefined;
+    agentRevision: number;
+    externalWorkRequested: boolean;
     key: string;
   } | null>(null);
   const target = accepted?.sessionId ?? summary?.sessionId ?? null;
@@ -172,11 +181,27 @@ export function TeamDirectChat({
     onReasoningSelectionChange: ({ level }) => preferences.change(characterId, target, level),
     triggerLabel: t('chat.team.thinkingLabel'),
   });
-  const controlsBusy = picker.pending || choice?.saving || !workChoice || workChoice.saving;
+  const workAgent = useTeamWorkAgent(services, characterId, active);
+  const [externalRequest, setExternalRequest] = useState<string | null>(null);
+  const externalRequestKey =
+    workAgent.agentId && workChoice?.workspace
+      ? JSON.stringify([
+          workAgent.agentId,
+          workAgent.changed,
+          workChoice.workspace.workspaceId,
+          workChoice.workspace.revision,
+        ])
+      : null;
+  const externalWorkRequested =
+    externalRequestKey !== null && externalRequest === externalRequestKey;
+  const controlsBusy =
+    picker.pending || choice?.saving || !workChoice || workChoice.saving || workAgent.saving;
   const githubSkillDialog = useRef<TeamGithubSkillDialogHandle | null>(null);
   const allowGithubSkills = active && installGithubSkills;
   const githubSkillUrl =
-    allowGithubSkills && !attachments.items.length ? githubSkillDraftUrl(draft) : null;
+    !externalWorkRequested && allowGithubSkills && !attachments.items.length
+      ? githubSkillDraftUrl(draft)
+      : null;
   async function send() {
     if (onboarding.directAnswer) {
       const text = draft.trim();
@@ -217,6 +242,7 @@ export function TeamDirectChat({
       busy ||
       controlsBusy ||
       picker.isSaving() ||
+      workAgent.isSaving() ||
       historyFailed
     )
       return;
@@ -226,13 +252,19 @@ export function TeamDirectChat({
       setSendError('chat.team.modelRequired');
       return;
     }
+    if (externalWorkRequested && (!text || attachments.items.length)) {
+      setSendError('chat.team.externalAgents.dispatchTextOnly');
+      return;
+    }
     pending.current = true;
     setSending(true);
     setSendError('');
     thread.clearError();
-    const workspaceId = workSelection.workspace?.workspaceId;
-    const projectRevision = workSelection.workspace?.revision;
-    const permissionMode = permission?.mode;
+    // With an external default, ordinary conversation carries no Work dispatch authority.
+    const dispatch = externalWorkRequested || workAgent.agentId === null;
+    const workspaceId = dispatch ? workSelection.workspace?.workspaceId : undefined;
+    const projectRevision = dispatch ? workSelection.workspace?.revision : undefined;
+    const permissionMode = dispatch && !externalWorkRequested ? permission?.mode : undefined;
     const chosenReasoning = showReasoning && reasoningLevel ? reasoningLevel : undefined;
     const modelKey = JSON.stringify([activeProfileId, offeringId, chosenReasoning]);
     const attachmentsKey = submission ? JSON.stringify(submission) : undefined;
@@ -242,7 +274,9 @@ export function TeamDirectChat({
       attempt.current.projectRevision !== projectRevision ||
       attempt.current.permissionMode !== permissionMode ||
       attempt.current.modelKey !== modelKey ||
-      attempt.current.attachmentsKey !== attachmentsKey
+      attempt.current.attachmentsKey !== attachmentsKey ||
+      attempt.current.agentRevision !== workAgent.changed ||
+      attempt.current.externalWorkRequested !== externalWorkRequested
     )
       attempt.current = {
         text,
@@ -251,6 +285,8 @@ export function TeamDirectChat({
         permissionMode,
         modelKey,
         attachmentsKey,
+        agentRevision: workAgent.changed,
+        externalWorkRequested,
         key: crypto.randomUUID(),
       };
     try {
@@ -261,6 +297,7 @@ export function TeamDirectChat({
         ...submission,
         modelSelection: { profileId: activeProfileId, offeringId },
         ...(chosenReasoning ? { reasoningLevel: chosenReasoning } : {}),
+        ...(externalWorkRequested ? { externalWorkRequested: true as const } : {}),
         ...(workspaceId && {
           workDispatch: {
             workspaceId,
@@ -270,6 +307,7 @@ export function TeamDirectChat({
         }),
       });
       attempt.current = null;
+      setExternalRequest((current) => (current === externalRequest ? null : current));
       setAccepted({ sessionId: result.session.sessionId, runId: result.run.runId });
       preferences.admitted(characterId, result.session.reasoningLevel ?? null, choice);
       setPermissionOverride((current) => (current === permission ? null : current));
@@ -278,6 +316,7 @@ export function TeamDirectChat({
       refresh();
     } catch (error) {
       const code = error instanceof Error ? ('code' in error ? error.code : error.message) : '';
+      if (code === 'external-work-confirmation-cancelled') return;
       if (code === 'team-work-project') void refreshWorkProject(characterId);
       setSendError(
         code === 'model-not-configured'
@@ -327,7 +366,30 @@ export function TeamDirectChat({
         answeringOnboarding={!!onboarding.directAnswer}
         readingSession={active && !loading && !historyFailed ? target : null}
         attachments={attachments}
-        attachmentEditingDisabled={sending || onboarding.waitingForAnswer}
+        attachmentEditingDisabled={sending || onboarding.waitingForAnswer || externalWorkRequested}
+        dispatchAction={
+          externalRequestKey &&
+          !onboarding.waitingForAnswer && (
+            <button
+              type="button"
+              className="team-external-dispatch-toggle"
+              aria-pressed={externalWorkRequested}
+              disabled={
+                busy ||
+                controlsBusy ||
+                historyFailed ||
+                (!externalWorkRequested && (attachments.items.length > 0 || attachments.uploading))
+              }
+              onClick={() => {
+                setExternalRequest(externalWorkRequested ? null : externalRequestKey);
+                setSendError('');
+              }}
+            >
+              <Terminal aria-hidden="true" className="size-icon-sm" />
+              {t('chat.team.externalAgents.dispatchMessage')}
+            </button>
+          )
+        }
         imageUnsupported={!model?.supportsVision}
         composerRef={composerRef}
         onOpenAutomation={onOpenAutomation}
@@ -473,6 +535,7 @@ export function TeamDirectChat({
                     setPermissionOverride(mode ? { workspace: workChoice.workspace, mode } : null);
                 }}
                 onRetry={() => refreshWorkProject(characterId)}
+                agent={workAgent}
               />
             </section>
           </div>,
