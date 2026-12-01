@@ -97,13 +97,20 @@ test('朋友圈：后台设置、点名、点赞、回复、跨模式、持久�
       '适中',
       '热闹',
     ]);
-    await modes.getByRole('button', { name: '只回应我' }).click();
-    await modes.getByRole('button', { name: '只回应我', pressed: true }).waitFor();
+    // Automatic paces ask once before characters may react to each other.
     await settings.getByRole('button', { name: '查看朋友圈' }).click();
     const consent = page.getByRole('dialog', { name: '允许角色互相点赞与评论' });
     await consent.getByText(/每天最多调用模型 30 次/).waitFor();
     await consent.getByRole('button', { name: '暂不开启' }).click();
     await consent.waitFor({ state: 'hidden' });
+    await feed.getByRole('button', { name: '管理成员' }).click();
+    await backToOverview(settings);
+    await modes.getByRole('button', { name: '只回应我' }).click();
+    await modes.getByRole('button', { name: '只回应我', pressed: true }).waitFor();
+    // Respond-only never produces character interaction, so the feed opens without asking.
+    await settings.getByRole('button', { name: '查看朋友圈' }).click();
+    await feed.getByRole('heading', { name: '这里还没有动态' }).waitFor();
+    assert.equal(await consent.count(), 0);
     await feed.getByRole('button', { name: '管理成员' }).click();
     await settings.getByRole('heading', { name: '管理入圈角色' }).waitFor();
     assert.equal(await springPosts.isDisabled(), true);
@@ -235,10 +242,8 @@ test('朋友圈：后台设置、点名、点赞、回复、跨模式、持久�
     await restoredSettings.getByRole('button', { name: '只回应我', pressed: true }).waitFor();
     const interaction = restoredSettings.getByRole('switch', { name: '允许角色互相点赞与评论' });
     assert.equal(await interaction.isChecked(), false);
-    await interaction.click();
-    await restoredSettings
-      .getByRole('switch', { name: '允许角色互相点赞与评论', checked: true })
-      .waitFor();
+    // Respond-only cannot turn on character interaction.
+    assert.equal(await interaction.isDisabled(), true);
     await restoredSettings.getByText('已入圈 2 位', { exact: true }).waitFor();
     await restoredSettings.getByRole('button', { name: '查看朋友圈' }).click();
     await restoredFeed.getByRole('button', { name: '2 位圈内角色' }).click();
@@ -251,6 +256,10 @@ test('朋友圈：后台设置、点名、点赞、回复、跨模式、持久�
     await backToOverview(restoredSettings);
     await restoredSettings.getByRole('button', { name: '安静' }).click();
     await restoredSettings.getByRole('button', { name: '安静', pressed: true }).waitFor();
+    await interaction.click();
+    await restoredSettings
+      .getByRole('switch', { name: '允许角色互相点赞与评论', checked: true })
+      .waitFor();
     await openMembers(restoredSettings);
     await restoredSettings
       .getByRole('combobox', { name: '春芽的发圈活跃度', disabled: false })

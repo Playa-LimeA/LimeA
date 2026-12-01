@@ -97,7 +97,10 @@ test('已发出的请求在关圈后中断，保留未知状态且重启不会�
     characterId: '小雨',
     change: { joined: true, post: 'off', comment: 'off', like: 'high' },
   });
+  // Pin the responder draw: a 'high' like level still skips the post 20% of the time.
+  const draw = t.mock.method(Math, 'random', () => 0);
   s.momentsRequest({ op: 'post', id: 'target', text: '第一场雪', mentions: [] });
+  draw.mock.restore();
   const now = Date.now() + minute;
   const job = s.claimMomentAction({ now })!;
   assert.ok(s.validateMomentAction(job));
@@ -886,6 +889,8 @@ test('pure role prompts read neither private conversation tables nor the actor m
     `INSERT INTO moments_reactions(character_id,action,post_id,trigger_kind,dedup_key,due_at,expires_at,state)
     VALUES('云','comment','public','character-post','auto-post-comment:public:云',?,?,'pending')`,
   ).run(now, now + minute);
+  // Enabling stamps next_at with a later clock reading than `now`; open the window explicitly.
+  db.exec('UPDATE moments_settings SET next_at=0 WHERE id=1');
   db.setAuthorizer((action, table) =>
     action === constants.SQLITE_READ && table && blocked.test(table)
       ? constants.SQLITE_DENY
