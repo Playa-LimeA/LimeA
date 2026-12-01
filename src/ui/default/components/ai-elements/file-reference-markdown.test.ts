@@ -17,11 +17,13 @@ import {
   GENERATED_IMAGE_GALLERY_PREFIX,
   GENERATED_IMAGE_PREVIEW_PREFIX,
 } from './file-reference-markdown.ts';
+import { INCOMPLETE_LINK, streamingRemendOptions } from './streaming-markdown.ts';
 
 function render(
   source: string,
   rehypePlugins?: StreamdownProps['rehypePlugins'],
   mode: 'static' | 'streaming' = 'static',
+  parseMarkdownIntoBlocksFn?: StreamdownProps['parseMarkdownIntoBlocksFn'],
 ) {
   const hrefs: (string | null)[] = [];
   const references: FileReference[] = [];
@@ -31,7 +33,9 @@ function render(
       {
         mode,
         linkSafety: { enabled: false },
+        remend: streamingRemendOptions,
         ...(rehypePlugins ? { rehypePlugins } : {}),
+        ...(parseMarkdownIntoBlocksFn ? { parseMarkdownIntoBlocksFn } : {}),
         components: {
           a: ({ href, children }) => {
             hrefs.push(typeof href === 'string' ? href : null);
@@ -50,6 +54,40 @@ function render(
   );
   return { hrefs, references, html };
 }
+
+test('流式未完成链接在标签闭合与地址补齐之间保留占位', () => {
+  const { rehypePlugins } = createFileReferenceMarkdownAdapter();
+  for (const source of [
+    '见 [界面契约',
+    '见 [界面契约]',
+    '见 [界面契约](',
+    '见 [界面契约](./docs/',
+  ]) {
+    assert.deepEqual(render(source, rehypePlugins, 'streaming').hrefs, [INCOMPLETE_LINK], source);
+  }
+  assert.deepEqual(render('见 [界面契约]', rehypePlugins).hrefs, []);
+  assert.deepEqual(render('见 [界面契约](./docs/contract.md)', rehypePlugins, 'streaming').hrefs, [
+    '/docs/contract.md',
+  ]);
+});
+
+test('流式链接占位跳过代码、图片、转义、脚注和已有定义的引用', () => {
+  for (const source of [
+    '见 `[代码]',
+    '```txt\n[代码]',
+    '见 ![图片]',
+    String.raw`见 \[括号]`,
+    '见 [^脚注]',
+    '见 [文档][未定义]',
+  ]) {
+    assert.deepEqual(render(source, undefined, 'streaming').hrefs, [], source);
+  }
+  assert.deepEqual(
+    render('[文档]: https://example.org\n\n见 [文档]', undefined, 'streaming', (source) => [source])
+      .hrefs,
+    ['https://example.org/'],
+  );
+});
 
 test('真实 Streamdown 清理链保留文件地址、范围及目标标签', () => {
   const adapter = createFileReferenceMarkdownAdapter();

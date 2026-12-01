@@ -436,6 +436,7 @@ export function useChatWorkspace(
     const loadWorkspace = (): void => {
       if (disposed || loading) return;
       loading = true;
+      const draftId = choiceRef.current.current.current.id;
       const sessionRequest = ++listRequests.current.active;
       const archivedRequest = ++listRequests.current.archived;
       void Promise.all([
@@ -458,7 +459,7 @@ export function useChatWorkspace(
           setModelOptions(options);
           setModelSettings(settings);
           setModelServices(catalog);
-          choiceRef.current.applySelection(workspaceChoices);
+          choiceRef.current.applySelection(workspaceChoices, draftId);
           setIsLoading(false);
         })
         .catch(() => {
@@ -601,33 +602,35 @@ export function useChatWorkspace(
     [refreshArchivedSessions, refreshSessions, services],
   );
 
-  const startNewSession = useCallback(async () => {
-    setCharacterId(readLastUsedCharacter(characters.length ? characters : undefined));
-    setCharacterBinding(null);
-    closeSubscription();
-    activeSessionRef.current = null;
-    setActiveSessionId(null);
-    setMessages([]);
-    setOlderCursor(null);
-    setError(null);
-    choiceRef.current.startNew();
-    const captured = generation.current;
-    setIsLoadingMessages(true);
-    try {
-      // 草稿立即创建；异步默认值只补齐权限，不能覆盖用户随后选中的目录。
-      const selection = await services.getWorkspaces(conversationMode);
-      if (!mounted.current || captured !== generation.current) return;
-      choiceRef.current.applySelection(selection);
-      setIsLoadingMessages(false);
-    } catch {
-      if (mounted.current && captured === generation.current) {
-        // 失败也要解除加载状态，否则 sendMessage 的守卫会一直拒绝发送。
+  const startNewSession = useCallback(
+    async (restoreProject = true) => {
+      setCharacterId(readLastUsedCharacter(characters.length ? characters : undefined));
+      setCharacterBinding(null);
+      closeSubscription();
+      activeSessionRef.current = null;
+      setActiveSessionId(null);
+      setMessages([]);
+      setOlderCursor(null);
+      setError(null);
+      choiceRef.current.startNew(restoreProject);
+      const draftId = choiceRef.current.current.current.id;
+      const captured = generation.current;
+      setIsLoadingMessages(true);
+      try {
+        const selection = await services.getWorkspaces(conversationMode);
+        if (!mounted.current || captured !== generation.current) return;
+        choiceRef.current.applySelection(selection, draftId);
         setIsLoadingMessages(false);
-        setError('chat-service-unavailable');
+      } catch {
+        if (mounted.current && captured === generation.current) {
+          // 失败也要解除加载状态，否则 sendMessage 的守卫会一直拒绝发送。
+          setIsLoadingMessages(false);
+          setError('chat-service-unavailable');
+        }
       }
-      return;
-    }
-  }, [characters, closeSubscription, services, conversationMode]);
+    },
+    [characters, closeSubscription, services, conversationMode],
+  );
 
   const setPermission = useCallback(
     async (mode: PermissionMode) => {
@@ -745,17 +748,21 @@ export function useChatWorkspace(
       requestKey?: string,
       options?: {
         preserveDraft?: boolean;
+        externalExecution?: boolean;
         /** 已就绪的附件草稿；正文为空时也可以发送。 */
         attachments?: { attachmentDraftId: string; attachmentIds: string[] } | undefined;
       },
     ) => {
       const text = content.trim();
-      const attachments = options?.attachments;
+      const externalExecution = options?.externalExecution === true;
+      const attachments = externalExecution ? undefined : options?.attachments;
       const targetSession = activeSessionRef.current;
       const selectedDraft = choiceRef.current.current.current;
       const boundSession = sessions.find((session) => session.sessionId === targetSession);
       if (
         (!text && !attachments?.attachmentIds.length) ||
+        (externalExecution && (!targetSession || conversationMode !== 'work')) ||
+        selectedDraft.workspaceRequest ||
         isLoadingMessages ||
         sending.current ||
         savingPermission.current ||
@@ -778,26 +785,42 @@ export function useChatWorkspace(
           requestKey: requestKey ?? crypto.randomUUID(),
           content: text,
           ...(attachments ?? {}),
-          ...(!pluginTool && !requestKey && !options?.preserveDraft && selectedDraft.inputContext
+          ...(!externalExecution &&
+          !pluginTool &&
+          !requestKey &&
+          !options?.preserveDraft &&
+          selectedDraft.inputContext
             ? { inputContext: trimInputContext(content, selectedDraft.inputContext) }
             : {}),
-          ...(boundSession?.workspaceBoundAt != null
-            ? { permissionMode: boundSession.permissionMode ?? 'request' }
-            : {
-                workspaceId: (
-                  selectedDraft.workspace ?? choiceRef.current.selection?.defaultWorkspace
-                )?.workspaceId,
-                ...(selectedDraft.workspace?.revision === undefined
-                  ? {}
-                  : { projectRevision: selectedDraft.workspace.revision }),
-                permissionMode: selectedDraft.mode,
-              }),
-          ...(reasoningLevel === undefined ? {} : { reasoningLevel }),
+          ...(externalExecution
+            ? { permissionMode: 'full' as const }
+            : boundSession?.workspaceBoundAt != null
+              ? { permissionMode: boundSession.permissionMode ?? 'request' }
+              : {
+                  workspaceId: (
+                    selectedDraft.workspace ?? choiceRef.current.selection?.defaultWorkspace
+                  )?.workspaceId,
+                  ...(selectedDraft.workspace?.revision === undefined
+                    ? {}
+                    : { projectRevision: selectedDraft.workspace.revision }),
+                  permissionMode: selectedDraft.mode,
+                }),
+          ...(externalExecution || reasoningLevel === undefined ? {} : { reasoningLevel }),
         });
         // 记住实际受理的会话角色；浏览卡片、打开旧会话和后台任务不更新这个界面偏好。
-        rememberLastUsedCharacter(result.session.characterId ?? BLANK_CHARACTER_ID);
+        if (!externalExecution)
+          rememberLastUsedCharacter(result.session.characterId ?? BLANK_CHARACTER_ID);
         if (!mounted.current) return true;
+        if (
+          generation.current === requestGeneration &&
+          !externalExecution &&
+          !pluginTool &&
+          !requestKey &&
+          !options?.preserveDraft
+        )
+          choiceRef.current.rememberUsedProject(result.session.workspaceId);
         const suggestionRun =
+          !externalExecution &&
           !pluginTool &&
           !requestKey &&
           !options?.preserveDraft &&

@@ -277,6 +277,7 @@ export function TeamChat({
   renderWorkTask,
   onOpenAutomation,
   characterUpgrade,
+  dispatchAction,
   older,
   name,
   assistant,
@@ -305,6 +306,7 @@ export function TeamChat({
   renderWorkTask?: (task: NonNullable<TeamMessage['workTask']>) => React.ReactNode;
   renderText?: (text: string) => React.ReactNode;
   characterUpgrade?: React.ReactNode;
+  dispatchAction?: React.ReactNode;
   older?: React.ReactNode;
   messages: TeamMessage[];
   draft: string;
@@ -470,6 +472,7 @@ export function TeamChat({
         }}
       >
         {characterUpgrade}
+        {dispatchAction}
         <div
           className={`team-compose-box${dropping && !attachmentEditingDisabled ? ' composer-drop-active' : ''}`}
           data-attachments={attachments?.items.length ? '' : undefined}

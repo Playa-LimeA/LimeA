@@ -5,7 +5,9 @@ import type { WindowManager } from '../windows/window-manager';
 import { createTeamDesktopReminders } from '../windows/team-desktop-reminders';
 import { createTeamReminderNotification } from '../windows/team-reminder-notification';
 
-export function registerTeamDesktopReminderIpc(windows: WindowManager) {
+export function registerTeamDesktopReminderIpc(
+  windows: Pick<WindowManager, 'getMainWindow' | 'openOrFocus'>,
+) {
   let subscribed: WebFrameMain | undefined;
   const reminders = createTeamDesktopReminders({
     isForeground: () => {

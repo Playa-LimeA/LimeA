@@ -1,5 +1,6 @@
 import type { ChatMessage } from '../../../../shared/contracts/chat.ts';
 import { findFinalAnswerIndex } from './message-events.ts';
+import { getStandardAnswerParts } from './standard-process.ts';
 
 export const TURN_PREVIEW_CHAR_LIMIT = 220;
 const TURN_PREVIEW_PARAGRAPH_LIMIT = 2;
@@ -32,7 +33,10 @@ export function turnPreview(text: string): string {
 }
 
 /** 一条用户提问对应一个刻度；前插分页改变索引，但不改变消息身份。 */
-export function conversationTurns(messages: readonly ChatMessage[]): ConversationTurn[] {
+export function conversationTurns(
+  messages: readonly ChatMessage[],
+  standard = false,
+): ConversationTurn[] {
   const turns: ConversationTurn[] = [];
   for (const [messageIndex, message] of messages.entries()) {
     if (message.source === 'command-notification') continue;
@@ -50,8 +54,12 @@ export function conversationTurns(messages: readonly ChatMessage[]): Conversatio
     const turn = turns.at(-1);
     // 分页可能从一条助手消息开始，它不能借用下一轮提问的刻度。
     if (!turn) continue;
-    const answer = message.parts[findFinalAnswerIndex(message.parts)];
-    turn.assistantPreview = turnPreview(answer?.text ?? '');
+    const answer = standard
+      ? getStandardAnswerParts(message)
+          .map((part) => part.text)
+          .join('\n\n')
+      : message.parts[findFinalAnswerIndex(message.parts)]?.text;
+    turn.assistantPreview = turnPreview(answer ?? '');
     turn.isRunning = message.status === 'partial';
   }
   return turns;

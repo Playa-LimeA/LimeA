@@ -3,16 +3,43 @@ import { teamMemberId } from './team-messaging.ts';
 import type { AskInput } from './tools/ask.ts';
 import { todoSummarySchema } from './tools/todo.ts';
 import { permissionModeSchema, projectBindingSchema, projectRevisionSchema } from './workspaces.ts';
+import { externalAgentIdSchema } from './external-agents.ts';
 
 const id = z.string().min(1).max(128);
+
+export const externalTeamWorkSelectionSchema = z
+  .object({ agentId: externalAgentIdSchema, profileId: id, profileRevision: id })
+  .strict();
+export type ExternalTeamWorkSelection = z.infer<typeof externalTeamWorkSelectionSchema>;
+export const externalTeamWorkDefaultSchema = externalTeamWorkSelectionSchema.omit({
+  profileRevision: true,
+});
+export type ExternalTeamWorkDefault = z.infer<typeof externalTeamWorkDefaultSchema>;
+
+export const externalWorkBindingSchema = z
+  .object({
+    selection: externalTeamWorkSelectionSchema,
+    projectKey: z.string().min(1).max(2048),
+    workspaceId: id,
+    workspaceRoot: z.string().min(1).max(32768),
+    projectRevision: projectRevisionSchema,
+    accountId: z.string().min(1).max(512).nullable(),
+    nativeSessionId: z.string().min(1).max(512).nullable(),
+  })
+  .strict();
+export type ExternalWorkBinding = z.infer<typeof externalWorkBindingSchema>;
+export type ExternalStopDisposition = 'stop' | 'terminal';
+export type ExternalTerminal = 'completed' | 'cancelled' | 'failed';
 
 export const teamWorkSelectionSchema = z
   .object({
     workspaceId: id,
     permissionMode: permissionModeSchema.optional(),
     projectRevision: projectRevisionSchema.optional(),
+    external: externalTeamWorkSelectionSchema.optional(),
   })
-  .strict();
+  .strict()
+  .refine((selection) => !selection.external || selection.permissionMode === 'full');
 export type TeamWorkSelection = z.infer<typeof teamWorkSelectionSchema>;
 
 export const setTeamWorkProjectSchema = z
@@ -45,6 +72,7 @@ export const teamWorkTaskSchema = z.object({
   title: z.string(),
   workspaceId: id,
   permissionMode: permissionModeSchema,
+  externalAgentId: externalAgentIdSchema.optional(),
   status: z.enum([
     'queued',
     'running',
@@ -81,6 +109,7 @@ export interface TeamWorkPending extends TeamWorkTask {
   requestKey: string;
   profileId: string | null;
   offeringId: string | null;
+  external?: ExternalTeamWorkSelection;
 }
 
 export type TeamWorkNotice =

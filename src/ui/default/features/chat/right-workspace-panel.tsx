@@ -662,11 +662,13 @@ export function RightWorkspacePanel({
                   controller={controller}
                   active={fileActive}
                   mode={fileSurface.current.mode}
+                  selectedFilePath={selectedPath}
                   onOpenFile={openFile}
                   workspace={workspace}
                   pendingNavigation={navigation}
                   onNavigationComplete={finishNavigation}
                   snapshot={selected?.kind === 'image' ? selected : undefined}
+                  getExternalOpenIcons={services.files.getExternalOpenIcons}
                   getMessageImage={services.getMessageImage}
                   annotations={annotationApi}
                   onInsertText={onInsertDraftText}

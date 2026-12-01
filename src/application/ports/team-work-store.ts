@@ -1,5 +1,7 @@
 import type {
   SetTeamWorkProject,
+  ExternalTeamWorkSelection,
+  ExternalTeamWorkDefault,
   TeamWorkDispatchInput,
   TeamWorkNotice,
   TeamWorkPending,
@@ -11,6 +13,20 @@ import type { TeamReadDirectory } from './team-read-store.ts';
 export interface TeamWorkStore {
   teamWorkEffectStatus(executionId: string): Promise<'completed' | null>;
   invalidTeamWorkWaits(): Promise<string[]>;
+  getTeamWorkExternalSelection(runId: string): Promise<ExternalTeamWorkSelection | null>;
+  findExternalTeamWorkRun(input: {
+    characterId: string;
+    requestKey: string;
+    content: string;
+    workspaceId: string;
+    projectRevision: number;
+    modelRef?: string;
+  }): Promise<string | null>;
+  getTeamWorkExternalDefault(characterId: string): Promise<ExternalTeamWorkDefault | null>;
+  setTeamWorkExternalDefault(
+    characterId: string,
+    selection: ExternalTeamWorkDefault | null,
+  ): Promise<ExternalTeamWorkDefault | null>;
   registerTeamWork(
     executionId: string,
     input: TeamWorkDispatchInput,

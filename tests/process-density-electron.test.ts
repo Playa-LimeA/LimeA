@@ -7,12 +7,13 @@ import type { AddressInfo } from 'node:net';
 import { createServer, type Server } from 'node:http';
 import { once } from 'node:events';
 import electronPath from 'electron';
-import { _electron as electron, type Page } from 'playwright';
+import { _electron as electron, type Locator, type Page } from 'playwright';
 import { protocolStream } from './fixtures/model-protocol-stream.ts';
 import { nativeSearchStream } from './fixtures/native-search-stream.ts';
 import { readProtocolStream } from './fixtures/read-protocol-stream.ts';
 import { createProjectFromOpenMenu } from './fixtures/create-project.ts';
 import { selectCarouselCharacter } from './fixtures/select-carousel-character.ts';
+import { seedProcessDensity } from './fixtures/process-density.ts';
 import type { DesktopApi } from '../src/shared/contracts/app.ts';
 
 declare const window: Window & { limea: DesktopApi };
@@ -48,12 +49,14 @@ async function launchProcessDensity(
   directory: string,
   root: string,
   server: Server,
-  nativeSearch = false,
+  { nativeSearch = false, compact = false }: { nativeSearch?: boolean; compact?: boolean } = {},
 ) {
+  if (compact) await seedProcessDensity(directory, 'compact');
   const env: NodeJS.ProcessEnv = {
     ...process.env,
     LIMEA_DISABLE_SANDBOX_SETUP: '1',
     LIMEA_USER_DATA_DIR: directory,
+    LIMEA_SKIP_FIRST_LAUNCH: '1',
   };
   delete env.ELECTRON_RUN_AS_NODE;
   delete env.ELECTRON_RENDERER_URL;
@@ -81,7 +84,7 @@ async function launchProcessDensity(
   await ready(page);
   assert.equal(
     (await page.evaluate(() => window.limea.getAppearanceSettings())).processDensity,
-    'compact',
+    compact ? 'compact' : 'standard',
   );
   await page.evaluate(
     async ({ baseURL, nativeSearch }) => {
@@ -208,7 +211,7 @@ test(
         response.end(stream);
       }
     });
-    const page = await launchProcessDensity(context, directory, root, server);
+    const page = await launchProcessDensity(context, directory, root, server, { compact: true });
     await page.locator('.cy-composer textarea').fill('整理一下');
     await page.locator('.cy-composer textarea').press('Enter');
 
@@ -521,9 +524,10 @@ test(
     await page.getByRole('button', { name: '打开设置', exact: true }).first().click();
     await page.getByRole('button', { name: '外观', exact: true }).click();
     await page.getByRole('button', { name: '恢复全部外观默认值', exact: true }).click();
-    await page.waitForFunction(
-      async () => (await window.limea.getAppearanceSettings()).processAnimation === 'grid',
-    );
+    await page.waitForFunction(async () => {
+      const appearance = await window.limea.getAppearanceSettings();
+      return appearance.processAnimation === 'grid' && appearance.processDensity === 'standard';
+    });
     assert.equal(
       await page.getByRole('combobox', { name: '活动动画', exact: true }).innerText(),
       '九宫格',
@@ -554,7 +558,10 @@ test(
       await finishSearch.promise;
       response.end(search.remaining);
     });
-    const page = await launchProcessDensity(context, directory, root, server, true);
+    const page = await launchProcessDensity(context, directory, root, server, {
+      compact: true,
+      nativeSearch: true,
+    });
     await page.locator('.cy-composer textarea').fill('搜索资料');
     await page.locator('.cy-composer textarea').press('Enter');
 
@@ -651,7 +658,7 @@ test(
       response.writeHead(200, { 'content-type': 'text/event-stream' });
       response.end(streams[step]);
     });
-    const page = await launchProcessDensity(context, directory, root, server);
+    const page = await launchProcessDensity(context, directory, root, server, { compact: true });
     const workspace = () => page.locator('.workspace-root:visible');
     const switchTo = async (name: 'Chat' | 'Learn') => {
       await workspace().locator('.cy-mode-switch').getByText(name, { exact: true }).click();
@@ -726,5 +733,248 @@ test(
     await learnHistory.locator(gradeRow).locator('.chat-tool-trigger').click();
     await learnHistory.getByText('对象可以有属性。', { exact: true }).waitFor();
     assert.equal(requests, 5);
+  },
+);
+
+test(
+  '标准档先流式显示普通文字，按工具分组，收起过程时保留已显示的答复',
+  { timeout: 90_000 },
+  async (context) => {
+    const directory = await mkdtemp(join(tmpdir(), 'limea-process-density-'));
+    const root = join(directory, 'workspace');
+    await mkdir(root);
+    await writeFile(join(root, 'notes.txt'), '笔记内容\n');
+    await writeFile(join(root, 'reference.md'), '参考内容\n');
+
+    const prompt = '核对笔记和引用';
+    const firstNote = '我先读取笔记和引用。';
+    const secondNote = '我再核对一遍笔记。';
+    const answerStart = '两份文件均已核对。';
+    const answer = answerStart + '没有发现缺项。';
+    const firstTool = gate();
+    const finishFirstTools = gate();
+    const secondTool = gate();
+    const finishAnswer = gate();
+    const finishInterrupted = gate();
+    context.after(() => {
+      firstTool.open();
+      finishFirstTools.open();
+      secondTool.open();
+      finishAnswer.open();
+      finishInterrupted.open();
+    });
+
+    const protocol = 'chat-completions';
+    const read = (file: string, callId: string, chatToolIndex = 0, finish = true) =>
+      readProtocolStream(protocol, { file_path: file }, { callId, chatToolIndex, finish });
+    const secondRead = read('reference.md', 'reference', 1);
+    const secondReadPartial = read('reference.md', 'reference', 1, false);
+    const finalPartial = protocolStream(protocol, { chunks: [answerStart], finish: false });
+    const finalStream = protocolStream(protocol, {
+      chunks: [answerStart, '没有发现缺项。'],
+    });
+    const requestPrompts: unknown[][] = [];
+    const server = createServer(async (incoming, response) => {
+      const body = Buffer.concat(await Array.fromAsync(incoming)).toString('utf8');
+      const { messages } = JSON.parse(body) as { messages: { role: string; content: unknown }[] };
+      const instructions = messages
+        .filter(({ role }) => role === 'system' || role === 'developer')
+        .map(({ content }) => content);
+      const step = requestPrompts.push(instructions) - 1;
+      response.writeHead(200, { 'content-type': 'text/event-stream' });
+      switch (step) {
+        case 0:
+          response.write(protocolStream(protocol, { chunks: [firstNote], finish: false }));
+          await firstTool.promise;
+          response.write(read('notes.txt', 'notes-first', 0, false) + secondReadPartial);
+          await finishFirstTools.promise;
+          response.end(secondRead.slice(secondReadPartial.length));
+          break;
+        case 1:
+          response.write(protocolStream(protocol, { chunks: [secondNote], finish: false }));
+          await secondTool.promise;
+          response.end(read('notes.txt', 'notes-second'));
+          break;
+        case 2:
+          response.write(finalPartial);
+          await finishAnswer.promise;
+          response.end(finalStream.slice(finalPartial.length));
+          break;
+        case 3:
+          response.end(protocolStream(protocol, { chunks: ['详细档对照答复'] }));
+          break;
+        case 4:
+          response.end(read('notes.txt', 'notes-without-preamble'));
+          break;
+        case 5:
+          response.write(
+            protocolStream(protocol, { chunks: ['中断前的文字保留。'], finish: false }),
+          );
+          await finishInterrupted.promise;
+          response.end();
+          break;
+        default:
+          response.end(protocolStream(protocol, { chunks: ['多余请求'] }));
+      }
+    });
+    const page = await launchProcessDensity(context, directory, root, server);
+    const composer = page.locator('.cy-composer textarea');
+    const turn = page.locator('.chat-message-row[data-role="assistant"]').first();
+    const groupSelector = '.chat-process[data-density="standard"][data-standard-group]';
+    const groups = turn.locator(groupSelector);
+    const summary = turn.locator(
+      '.chat-process[data-density="standard"]:not([data-standard-group])',
+    );
+    const preamble = turn.getByText(firstNote, { exact: true });
+    const nextPreamble = turn.getByText(secondNote, { exact: true });
+    const order = () =>
+      turn
+        .locator('.chat-assistant-content[data-part-id], ' + groupSelector)
+        .evaluateAll((items) =>
+          items.map((item) =>
+            item.hasAttribute('data-standard-group') ? '过程组件' : item.textContent,
+          ),
+        );
+    const expectCompletedCounts = async (row: Locator) => {
+      const counts = '.chat-activity-body > .chat-activity-counts:first-child';
+      await row
+        .locator(counts)
+        .filter({ hasText: /^读取 2 个文件$/ })
+        .waitFor();
+      assert.match(
+        (await row.locator(counts + ' + .chat-activity-time').innerText()).trim(),
+        /^(?:·\s*)?\d+ 秒$/,
+      );
+      assert.equal(await row.locator('.chat-activity-text, .chat-activity-icon').count(), 0);
+    };
+
+    await composer.fill(prompt);
+    await composer.press('Enter');
+    await preamble.waitFor();
+    const workingStatus = turn.locator('.chat-standard-avatar').getByRole('status');
+    await workingStatus.getByText('正在工作', { exact: true }).waitFor();
+    await workingStatus.locator('[data-animation="ring"]').waitFor();
+    assert.equal(await groups.count(), 0, '工具增量尚未到达时应已显示文字');
+    assert.equal(await summary.count(), 0);
+    assert.ok(requestPrompts[0]?.length, '对照系统提示应来自真实模型请求');
+    assert.doesNotMatch(JSON.stringify(requestPrompts[0]), toolPreambleInstruction);
+
+    firstTool.open();
+    const firstStatus = groups.first().locator('.chat-process-trigger');
+    await firstStatus.waitFor();
+    assert.doesNotMatch(
+      await firstStatus.innerText(),
+      /正在读取|读取 [12] 个文件|已完成/,
+      '仅收到工具参数时还没有执行工具',
+    );
+    assert.deepEqual(await order(), [firstNote, '过程组件']);
+    finishFirstTools.open();
+
+    await nextPreamble.waitFor();
+    await expectCompletedCounts(firstStatus);
+    assert.deepEqual(await order(), [firstNote, '过程组件', secondNote]);
+    secondTool.open();
+
+    const finalBlock = turn.locator('.chat-assistant-content[data-part-id]').filter({
+      has: page.getByText(answerStart, { exact: true }),
+    });
+    await finalBlock.waitFor();
+    const finalNode = await finalBlock.elementHandle();
+    assert.ok(finalNode);
+    assert.equal(await summary.count(), 0, '收到正文增量时还不能收起这轮过程');
+    assert.deepEqual(await order(), [firstNote, '过程组件', secondNote, '过程组件', answerStart]);
+    await firstStatus.focus();
+    finishAnswer.open();
+
+    const summaryTrigger = summary.locator(':scope > .chat-process-trigger');
+    await summaryTrigger.and(page.locator('[aria-expanded="false"]')).waitFor();
+    await expectCompletedCounts(summaryTrigger);
+    await workingStatus.waitFor({ state: 'hidden' });
+    assert.equal(
+      await summaryTrigger.evaluate((button) => document.activeElement === button),
+      true,
+      '自动折叠移除过程按钮时应将键盘焦点交给汇总按钮',
+    );
+    assert.equal(await preamble.count(), 0);
+    assert.equal(await nextPreamble.count(), 0);
+    assert.equal(
+      await finalNode.evaluate(
+        (node, expected) => node.isConnected && node.textContent === expected,
+        answer,
+      ),
+      true,
+      '折叠前序过程时应保留已显示的答复节点',
+    );
+    await summaryTrigger.click();
+    await preamble.waitFor();
+    assert.deepEqual(await order(), [firstNote, '过程组件', secondNote, '过程组件', answer]);
+
+    await page.reload();
+    await ready(page);
+    const session = page.locator('.sidebar-project-session').filter({
+      has: page.locator('.sidebar-session-title').filter({ hasText: prompt }),
+    });
+    if (!(await summaryTrigger.isVisible())) await session.click();
+    await summaryTrigger.and(page.locator('[aria-expanded="false"]')).waitFor();
+    await expectCompletedCounts(summaryTrigger);
+    await summaryTrigger.click();
+    await preamble.waitFor();
+    assert.deepEqual(await order(), [firstNote, '过程组件', secondNote, '过程组件', answer]);
+
+    const changeDensity = async (density: 'standard' | 'detailed') => {
+      await page.getByRole('button', { name: '打开设置', exact: true }).first().click();
+      await page.getByRole('button', { name: '外观', exact: true }).click();
+      await page.locator('[aria-labelledby="process-density-title"]').click();
+      await page
+        .getByRole('option', { name: density === 'standard' ? '标准' : '详细', exact: true })
+        .click();
+      await page.waitForFunction(
+        async (value) => (await window.limea.getAppearanceSettings()).processDensity === value,
+        density,
+      );
+      await page.getByRole('button', { name: '返回工作区', exact: true }).click();
+    };
+    await changeDensity('detailed');
+    await composer.fill('对照详细档提示词');
+    await composer.press('Enter');
+    await page.getByText('详细档对照答复', { exact: true }).waitFor();
+    await page.getByRole('button', { name: '停止', exact: true }).waitFor({ state: 'hidden' });
+    assert.equal(requestPrompts.length, 4);
+    const standardPrompt = JSON.stringify(requestPrompts[0]);
+    const detailedPrompt = JSON.stringify(requestPrompts[3]);
+    const todoPlan = /开工前先用 Todo|Before starting work, use Todo/;
+    const todoProgress =
+      /一项待办完成并通过 Todo 更新后|After finishing a todo item and updating Todo/;
+    assert.match(standardPrompt, todoPlan);
+    assert.match(standardPrompt, todoProgress);
+    assert.doesNotMatch(detailedPrompt, todoPlan);
+    assert.doesNotMatch(detailedPrompt, todoProgress);
+
+    await changeDensity('standard');
+    await composer.fill('这次直接读取文件');
+    await composer.press('Enter');
+    const interruptedTurn = page.locator('.chat-message-row[data-role="assistant"]').last();
+    const partialAnswer = interruptedTurn.getByText('中断前的文字保留。', { exact: true });
+    await partialAnswer.waitFor();
+    const stoppedGroupTrigger = interruptedTurn.locator(groupSelector + ' .chat-process-trigger');
+    await stoppedGroupTrigger.focus();
+    await partialAnswer.click();
+    assert.equal(
+      await stoppedGroupTrigger.evaluate((button) => document.activeElement === button),
+      false,
+    );
+    await page.getByRole('button', { name: '停止', exact: true }).dispatchEvent('click');
+    const interruptedHeader = interruptedTurn
+      .locator('.chat-process[data-interrupted]')
+      .locator(':scope > .chat-process-trigger');
+    await interruptedHeader.getByText('已中断', { exact: true }).waitFor();
+    assert.equal(
+      await interruptedHeader.evaluate((button) => document.activeElement === button),
+      false,
+      '用户点击正文离开过程按钮后，收尾不应抢走焦点',
+    );
+    await partialAnswer.waitFor();
+    assert.equal(requestPrompts.length, 6);
+    finishInterrupted.open();
   },
 );

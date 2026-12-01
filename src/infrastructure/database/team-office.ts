@@ -81,13 +81,13 @@ function memberActivities(db: DatabaseSync, members: SeatedMember[]) {
       `WITH members AS (
       SELECT key AS session_id,value AS character_id FROM json_each(?)
     )
-    SELECT t.character_id AS id,${teamWorkStatusSql} AS activity
+    SELECT t.character_id AS id,${teamWorkStatusSql(db)} AS activity
     FROM team_work_tasks t JOIN members m USING(character_id)
     LEFT JOIN runs r ON r.run_id=t.work_run_id AND r.session_id=t.work_session_id
     WHERE t.delivery_closed=0 AND t.launch_error IS NULL AND (t.work_run_id IS NULL OR r.status='running')
     UNION ALL
     SELECT m.character_id AS id, CASE
-      WHEN ${pendingRunApprovalSql} THEN 'waiting-approval'
+      WHEN ${pendingRunApprovalSql(db)} THEN 'waiting-approval'
       WHEN EXISTS(SELECT 1 FROM tool_questions q WHERE q.run_id=r.run_id AND q.status='pending') THEN 'waiting-user'
       ELSE 'replying' END AS activity
     FROM members m JOIN conversation_characters c USING(session_id,character_id)

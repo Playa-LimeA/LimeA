@@ -20,6 +20,14 @@ import {
   memoryRequestHash,
 } from './memory-request.ts';
 
+export class MemoryConnectionError extends Error {
+  readonly code = 'memory-connection-changed';
+
+  constructor() {
+    super('请选择可用的整理模型');
+  }
+}
+
 export function createMemoryService(options: {
   store: MemoryStore;
   resolveConnection: (selection: MemorySelection) => Promise<ChatModelConnection | null>;
@@ -221,7 +229,7 @@ export function createMemoryService(options: {
       if (replay) return replay;
       const connection = input.modelSelection ? await resolve(input.modelSelection) : null;
       if (input.enabled && connection?.resolution.status !== 'resolved')
-        throw new Error('memory-connection-changed');
+        throw new MemoryConnectionError();
       const receipt = await store.updateMemorySettings({
         ...input,
         fingerprint:

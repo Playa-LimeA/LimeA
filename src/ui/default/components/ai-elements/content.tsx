@@ -32,7 +32,11 @@ import {
   type ControlsConfig,
 } from 'streamdown';
 import { FileIcon } from '../file-icon';
-import { holdBackPendingSyntax, stripLayoutWhitespace } from './streaming-markdown';
+import {
+  holdBackPendingSyntax,
+  streamingRemendOptions,
+  stripLayoutWhitespace,
+} from './streaming-markdown';
 import { SiteIcon } from '../site-icon';
 import { siteOrigin } from '../site-icon-cache';
 import {
@@ -69,6 +73,7 @@ import {
 // 正文和工具代码共享一个延迟入口，复用 Streamdown，避免分包把共同依赖拉进主入口。
 export { CodeBlock } from 'streamdown';
 const ExternalMediaContext = createContext(true);
+const OutputStreamingContext = createContext(false);
 
 const codeIconExtensions: Record<string, string> = {
   bash: 'sh',
@@ -98,8 +103,10 @@ function resolveCodeLanguage(className?: string) {
 }
 
 const ANIMATION_VARIABLES = ['--sd-duration', '--sd-easing', '--sd-delay'] as const;
+type TextAnimationStyle = CSSProperties &
+  Partial<Record<(typeof ANIMATION_VARIABLES)[number], string>>;
 
-function animationVariables(style: unknown): CSSProperties | undefined {
+function animationVariables(style: unknown): TextAnimationStyle | undefined {
   const entries =
     typeof style === 'string'
       ? style.split(';').map((rule) => rule.split(':').map((part) => part.trim()))
@@ -111,18 +118,25 @@ function animationVariables(style: unknown): CSSProperties | undefined {
       ANIMATION_VARIABLES.includes(entry[0] as (typeof ANIMATION_VARIABLES)[number]) &&
       typeof entry[1] === 'string',
   );
-  return picked.length ? (Object.fromEntries(picked) as CSSProperties) : undefined;
+  return picked.length ? (Object.fromEntries(picked) as TextAnimationStyle) : undefined;
 }
 
-/** Streamdown 只给文字包淡入 span；读出首个字的节奏，让行内代码的底色与它同时出现。 */
-function firstWordAnimation(children: ReactNode): CSSProperties | undefined {
+/** 用库安排的文字时序淡入额外内容。新识别出的链接可跟随首个还在排队的字。 */
+function firstWordAnimation(
+  children: ReactNode,
+  pendingOnly = false,
+): TextAnimationStyle | undefined {
   for (const child of Children.toArray(children)) {
     if (
       !isValidElement<{ 'data-sd-animate'?: unknown; style?: unknown; children?: ReactNode }>(child)
     )
       continue;
-    if (child.props['data-sd-animate']) return animationVariables(child.props.style);
-    const nested = firstWordAnimation(child.props.children);
+    if (child.props['data-sd-animate']) {
+      const animation = animationVariables(child.props.style);
+      if (!pendingOnly || (animation?.['--sd-duration'] && animation['--sd-duration'] !== '0ms'))
+        return animation;
+    }
+    const nested = firstWordAnimation(child.props.children, pendingOnly);
     if (nested) return nested;
   }
   return undefined;
@@ -210,6 +224,8 @@ function MarkdownLink({
 }: ComponentProps<'a'> & { node?: unknown }) {
   const { t } = useTranslation('shell');
   const [copied, setCopied] = useState(false);
+  const streaming = useContext(OutputStreamingContext);
+  const [decorationAnimation, setDecorationAnimation] = useState<TextAnimationStyle>();
   const fileReferences = useContext(FileReferenceContext);
   const knowledgeReferences = useContext(KnowledgeReferenceContext);
   const externalMedia = useContext(ExternalMediaContext);
@@ -222,6 +238,12 @@ function MarkdownLink({
   const sourceLabel = extractCodeText(children);
   const referenceTitle =
     referencePath + (sourceLabel && sourceLabel !== label ? ` (${sourceLabel})` : '');
+
+  // 占位链接补齐后，库会把原标签视为旧字。保留占位开始时的过渡，供后来填入的图标和文件名使用。
+  if (streaming && !decorationAnimation) {
+    const animation = firstWordAnimation(children, true);
+    if (animation) setDecorationAnimation(animation);
+  }
 
   function openReference() {
     if (citationId) {
@@ -272,17 +294,22 @@ function MarkdownLink({
             }
           }}
         >
-          {reference ? (
-            <>
-              <FileIcon path={reference.relativePath} size="var(--ui-icon-sm)" />
-              <span>{label}</span>
-            </>
-          ) : (
-            <>
-              {externalMedia && <SiteIcon url={url} />}
-              {children}
-            </>
-          )}
+          <span
+            className="chat-link-decoration"
+            data-sd-animate-box={streaming && decorationAnimation ? true : undefined}
+            data-sd-pending-link={streaming && !decorationAnimation ? true : undefined}
+            style={streaming ? decorationAnimation : undefined}
+          >
+            {reference ? (
+              <>
+                <FileIcon path={reference.relativePath} size="var(--ui-icon-sm)" />
+                <span>{label}</span>
+              </>
+            ) : externalMedia && isExternal ? (
+              <SiteIcon url={url} />
+            ) : null}
+          </span>
+          {reference ? null : children}
         </a>
       </ContextMenuTrigger>
       <ContextMenuContent>
@@ -390,7 +417,6 @@ const streamingTextFade: AnimateOptions = {
   maxBacklogMs: 480,
 };
 const markdownRehypePlugins = [...Object.values(defaultRehypePlugins), stripLayoutWhitespace];
-const OutputStreamingContext = createContext(false);
 
 /** 库按块解析时缺少整篇的引用定义；前置定义保持引用式链接可用，也不会补写未闭合代码。 */
 function parseOutputMarkdownIntoBlocks(content: string): string[] {
@@ -529,6 +555,7 @@ export function AssistantMarkdown({
             // 自定义 BlockComponent 仅在 streaming 模式被库调用；静态回放关闭未完成文本补全。
             mode={streaming || useOutputBlocks ? 'streaming' : 'static'}
             parseIncompleteMarkdown={streaming}
+            remend={streamingRemendOptions}
             isAnimating={streaming}
             animated={streaming && streamingTextFade}
             {...(useOutputBlocks

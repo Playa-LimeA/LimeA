@@ -11,6 +11,7 @@ import electronPath from 'electron';
 import { _electron as electron } from 'playwright';
 import { protocolStream } from './fixtures/model-protocol-stream.ts';
 import { readProtocolStream } from './fixtures/read-protocol-stream.ts';
+import { seedProcessDensity } from './fixtures/process-density.ts';
 
 const electronExecutable: string = electronPath as unknown as string;
 
@@ -26,6 +27,7 @@ test(
     const cache = resolve('node_modules/.cache');
     await mkdir(cache, { recursive: true });
     const area = await mkdtemp(join(cache, 'limea-blocked-ui-'));
+    await seedProcessDensity(join(area, 'user-data'), 'compact');
     const root = join(area, 'workspace');
     await mkdir(root);
     const outside = await mkdtemp(join(linux ? homedir() : tmpdir(), '.limea-blocked-outside-'));
@@ -83,7 +85,11 @@ test(
     });
     server.listen(0, '127.0.0.1');
     await once(server, 'listening');
-    const env: NodeJS.ProcessEnv = { ...process.env, LIMEA_USER_DATA_DIR: join(area, 'user-data') };
+    const env: NodeJS.ProcessEnv = {
+      ...process.env,
+      LIMEA_USER_DATA_DIR: join(area, 'user-data'),
+      LIMEA_SKIP_FIRST_LAUNCH: '1',
+    };
     delete env.ELECTRON_RUN_AS_NODE;
     delete env.ELECTRON_RENDERER_URL;
     delete env.LIMEA_DISABLE_SANDBOX_SETUP;

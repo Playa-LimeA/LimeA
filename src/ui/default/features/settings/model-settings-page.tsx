@@ -1,17 +1,17 @@
-import { useEffect, useState } from 'react';
-import { ArrowLeft, Check, ChevronRight, Pencil, Plus, Trash2 } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { ArrowLeft, Plus } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type {
-  ModelServiceProfile,
   ModelServiceVendor,
   ModelSettingsView,
   SaveModelSettingsInput,
 } from '../../../../shared/contracts/chat';
-import { canCallModelProfile, getModelEndpoint } from '../../../../shared/models/model-endpoint';
 import { Button } from '../../components/ui/button';
-import { ModelVendorIcon } from '../../components/model-vendor-icon';
+import { indexChannels } from './model-channel-index';
 import { ModelProfileForm } from './model-profile-form';
-import type { ModelProfileDraft } from './model-profile-form';
+import { ModelProfileList } from './model-profile-list';
+import { ModelServicePicker } from './model-service-picker';
+import { createProfileDraft, type ModelProfileDraft } from './model-profile-draft';
 
 interface ModelSettingsPageProps {
   vendors: ModelServiceVendor[];
@@ -23,10 +23,20 @@ interface ModelSettingsPageProps {
   onSelect: (profileId: string, offeringId?: string) => Promise<void>;
   onRemove: (profileId: string) => Promise<void>;
 }
-interface Editor {
-  providerId: string;
-  profileId: string | null;
-}
+
+type PageView =
+  | { kind: 'list' }
+  | { kind: 'choose'; vendorId: string | null }
+  /** from 记录返回目标：从选择页进入的新档案返回选择页并保留已选厂商。 */
+  | {
+      kind: 'edit';
+      providerId: string;
+      profileId: string | null;
+      from: { kind: 'list' } | { kind: 'choose'; vendorId: string | null };
+    };
+
+const draftKey = (view: Extract<PageView, { kind: 'edit' }>) =>
+  view.profileId ? `profile:${view.profileId}` : `new:${view.providerId}`;
 
 export function ModelSettingsPage({
   vendors,
@@ -39,88 +49,54 @@ export function ModelSettingsPage({
   onRemove,
 }: ModelSettingsPageProps) {
   const { t } = useTranslation('shell');
-  const [view, setView] = useState<'list' | 'choose' | 'edit'>('list');
-  const [vendorId, setVendorId] = useState('');
-  const [editor, setEditor] = useState<Editor | null>(null);
+  const [view, setView] = useState<PageView>({ kind: 'list' });
   const [drafts, setDrafts] = useState<Record<string, ModelProfileDraft>>({});
-  const [pendingDelete, setPendingDelete] = useState<string | null>(null);
   const [message, setMessage] = useState<'saved' | 'failed' | null>(null);
-  const channels = vendors.flatMap((vendor) => vendor.channels);
-  const selectedVendor = vendors.find((vendor) => vendor.vendorId === vendorId);
-  const editedChannel = channels.find((channel) => channel.providerId === editor?.providerId);
-  const editedVendor = vendors.find((vendor) =>
-    vendor.channels.some((channel) => channel.providerId === editor?.providerId),
-  );
-  const editedProfile = settings.profiles.find(
-    (profile) => profile.profileId === editor?.profileId,
-  );
-  const showingEditor = !isLoading && view === 'edit' && Boolean(editedChannel && editor);
-  const draftId = editor
-    ? editor.profileId
-      ? `profile:${editor.profileId}`
-      : `new:${editor.providerId}`
-    : '';
+  const channels = useMemo(() => indexChannels(vendors), [vendors]);
   useEffect(() => {
-    setView('list');
+    setView({ kind: 'list' });
     setMessage(null);
-    setPendingDelete(null);
   }, [openRevision]);
 
-  const openAdd = () => {
-    setVendorId('');
-    setEditor(null);
-    setView('choose');
+  const go = (next: PageView) => {
+    setView(next);
     setMessage(null);
   };
-  const changeProfile = async (action: () => Promise<void>) => {
+  const runAction = async (action: () => Promise<void>) => {
     setMessage(null);
     try {
       await action();
-      setPendingDelete(null);
+      return true;
     } catch {
       setMessage('failed');
+      return false;
     }
   };
-  const initialDraft = (profile: ModelServiceProfile | undefined): ModelProfileDraft => {
-    const initialOfferingId = editedChannel?.defaultOfferingId ?? '';
-    const protocol = profile?.protocol ?? editedChannel?.defaultProtocol ?? 'chat-completions';
-    return {
-      name: profile?.name ?? editedChannel?.name ?? '',
-      protocol,
-      apiKey: '',
-      baseURL: profile?.baseURL ?? editedChannel?.protocolBaseURLs[protocol] ?? '',
-      defaultOfferingId: profile?.defaultOfferingId ?? initialOfferingId,
-      models:
-        profile?.models ??
-        (initialOfferingId ? [{ offeringId: initialOfferingId, settings: {} }] : []),
-    };
-  };
+
+  const editing = view.kind === 'edit' ? view : null;
+  const editedEntry = editing ? channels.get(editing.providerId) : undefined;
+  const editedProfile = editing?.profileId
+    ? settings.profiles.find((profile) => profile.profileId === editing.profileId)
+    : undefined;
+  const showingEditor = !isLoading && Boolean(editing && editedEntry);
 
   return (
     <section aria-labelledby="model-settings-heading" className="settings-page">
-      <div className="settings-page-content" data-view={view}>
+      <div className="settings-page-content" data-view={view.kind}>
         {!showingEditor && (
           <header className="settings-page-header">
             <div className="settings-model-heading-row">
               <div>
                 <h1 id="model-settings-heading">
-                  {view === 'list'
-                    ? t('chat.modelSettings')
-                    : editor?.profileId && view === 'edit'
-                      ? t('settings.editProfile')
-                      : t('settings.addService')}
+                  {view.kind === 'list' ? t('chat.modelSettings') : t('settings.addService')}
                 </h1>
-                {view === 'list' && (
-                  <p className="mt-2 text-ui-sm leading-relaxed text-muted-foreground">
-                    {t('settings.modelSettingsDescription')}
-                  </p>
-                )}
+                {view.kind === 'list' && <p>{t('settings.modelSettingsDescription')}</p>}
               </div>
-              {view === 'list' && (
+              {view.kind === 'list' && (
                 <Button
                   className="settings-add-service"
                   disabled={isSaving || isLoading}
-                  onClick={openAdd}
+                  onClick={() => go({ kind: 'choose', vendorId: null })}
                   size="sm"
                 >
                   <Plus aria-hidden="true" className="size-icon-md" />
@@ -146,277 +122,94 @@ export function ModelSettingsPage({
           <p className="settings-model-empty" role="status">
             {t('settings.modelsLoading')}
           </p>
-        ) : view === 'list' ? (
-          <>
-            <h2 className="settings-profile-list-heading">
-              {t('settings.configuredProfiles')}
-              <span>{settings.profiles.length}</span>
-            </h2>
-            {settings.profiles.length === 0 ? (
-              <div className="settings-services-empty">
-                <Plus aria-hidden="true" className="size-icon-xl" strokeWidth={1.3} />
-                <h3>{t('settings.noProfiles')}</h3>
-                <p>{t('settings.noServicesDescription')}</p>
-              </div>
-            ) : (
-              <div
-                aria-label={t('settings.configuredProfiles')}
-                className="settings-profiles"
-                role="list"
-              >
-                {settings.profiles.map((profile) => {
-                  const channel = channels.find(
-                    (candidate) => candidate.providerId === profile.providerId,
-                  );
-                  const vendor = vendors.find((candidate) =>
-                    candidate.channels.some((item) => item.providerId === profile.providerId),
-                  );
-                  const model = channel?.models.find(
-                    (candidate) => candidate.offeringId === profile.defaultOfferingId,
-                  );
-                  const baseURL = getModelEndpoint(profile, channel);
-                  const isCurrent = settings.activeProfileId === profile.profileId;
-                  const canSelect = canCallModelProfile(profile, channel);
-                  return (
-                    <article
-                      className="settings-profile-card"
-                      key={profile.profileId}
-                      role="listitem"
-                    >
-                      <div className="settings-profile-card-header">
-                        <ModelVendorIcon
-                          vendorId={vendor?.vendorId ?? ''}
-                          size="var(--ui-icon-xl)"
-                        />
-                        <h3 title={profile.name}>
-                          {profile.name === profile.defaultOfferingId
-                            ? (channel?.name ?? profile.name)
-                            : profile.name}
-                        </h3>
-                        <span className={`settings-status${isCurrent ? ' is-ready' : ''}`}>
-                          {isCurrent && <Check aria-hidden="true" className="size-icon-xs" />}
-                          {isCurrent
-                            ? t('settings.currentConnection')
-                            : canSelect
-                              ? t('settings.modelReady')
-                              : t(
-                                  baseURL
-                                    ? 'chat.modelOfferingUnavailable'
-                                    : 'settings.endpointRequired',
-                                )}
-                        </span>
-                      </div>
-                      <p className="settings-profile-channel">
-                        {channel?.name ?? t('chat.modelOfferingUnavailable')}
-                        <span>
-                          {t('settings.availableModels', { count: profile.models.length })}
-                        </span>
-                      </p>
-                      <p className="settings-profile-model">
-                        {t('settings.defaultModel')}:{' '}
-                        {model?.modelName ?? profile.defaultOfferingId}
-                      </p>
-                      <p className="settings-profile-endpoint" title={baseURL}>
-                        {baseURL ?? t('settings.endpointNotConfigured')}
-                      </p>
-                      <div className="settings-profile-model-tags">
-                        {profile.models.slice(0, 3).map((item) => (
-                          <span key={item.offeringId}>
-                            {channel?.models.find(
-                              (candidate) => candidate.offeringId === item.offeringId,
-                            )?.modelName ?? item.offeringId}
-                          </span>
-                        ))}
-                        {profile.models.length > 3 && <span>+{profile.models.length - 3}</span>}
-                      </div>
-                      <div className="settings-profile-actions">
-                        {pendingDelete === profile.profileId ? (
-                          <>
-                            <span>{t('settings.removeProfileQuestion')}</span>
-                            <Button
-                              disabled={isSaving}
-                              onClick={() => void changeProfile(() => onRemove(profile.profileId))}
-                              size="xs"
-                              variant="destructive"
-                            >
-                              {t('settings.removeService')}
-                            </Button>
-                            <Button
-                              disabled={isSaving}
-                              onClick={() => setPendingDelete(null)}
-                              size="xs"
-                              variant="ghost"
-                            >
-                              {t('chat.cancel')}
-                            </Button>
-                          </>
-                        ) : (
-                          <>
-                            <Button
-                              disabled={isSaving || !channel}
-                              onClick={() => {
-                                if (channel) {
-                                  setEditor({
-                                    profileId: profile.profileId,
-                                    providerId: channel.providerId,
-                                  });
-                                  setView('edit');
-                                  setMessage(null);
-                                }
-                              }}
-                              size="xs"
-                              variant="outline"
-                            >
-                              <Pencil aria-hidden="true" className="size-icon-sm" />
-                              {t('settings.editServiceAction')}
-                            </Button>
-                            <Button
-                              disabled={isSaving || isCurrent || !canSelect}
-                              onClick={() => void changeProfile(() => onSelect(profile.profileId))}
-                              size="xs"
-                              variant="ghost"
-                            >
-                              {t('settings.useService')}
-                            </Button>
-                            <Button
-                              aria-label={`${t('settings.removeService')} ${profile.name}`}
-                              className="settings-remove-service"
-                              disabled={isSaving}
-                              onClick={() => setPendingDelete(profile.profileId)}
-                              size="icon-xs"
-                              variant="ghost"
-                            >
-                              <Trash2 aria-hidden="true" className="size-icon-sm" />
-                            </Button>
-                          </>
-                        )}
-                      </div>
-                    </article>
-                  );
-                })}
-              </div>
-            )}
-          </>
-        ) : view === 'choose' ? (
+        ) : view.kind === 'list' ? (
+          <ModelProfileList
+            channels={channels}
+            isSaving={isSaving}
+            onEdit={(profile) =>
+              go({
+                kind: 'edit',
+                providerId: profile.providerId,
+                profileId: profile.profileId,
+                from: { kind: 'list' },
+              })
+            }
+            onRemove={(profileId) => runAction(() => onRemove(profileId))}
+            onSelect={(profileId) => runAction(() => onSelect(profileId))}
+            settings={settings}
+          />
+        ) : view.kind === 'choose' ? (
           <>
             <Button
               className="settings-model-back"
               disabled={isSaving}
-              onClick={() => setView('list')}
+              onClick={() => go({ kind: 'list' })}
               size="sm"
               variant="ghost"
             >
               <ArrowLeft aria-hidden="true" />
               {t('settings.backToProfiles')}
             </Button>
-            <div className="settings-service-picker">
-              <h2>{t('settings.chooseVendor')}</h2>
-              <div
-                aria-label={t('settings.chooseVendor')}
-                className="settings-vendor-grid"
-                role="group"
-              >
-                {vendors.map((vendor) => (
-                  <Button
-                    aria-pressed={vendor.vendorId === vendorId}
-                    className="settings-vendor-card"
-                    data-vendor-id={vendor.vendorId}
-                    key={vendor.vendorId}
-                    onClick={() => setVendorId(vendor.vendorId)}
-                    variant="outline"
-                  >
-                    <ModelVendorIcon vendorId={vendor.vendorId} size="var(--ui-icon-brand)" />
-                    <span>{vendor.name}</span>
-                    <ChevronRight
-                      aria-hidden="true"
-                      className="settings-vendor-chevron size-icon-md"
-                    />
-                  </Button>
-                ))}
-              </div>
-              {selectedVendor ? (
-                <section className="settings-channel-picker">
-                  <h2>{t('settings.chooseChannel')}</h2>
-                  <p>{t('settings.channelsDescription')}</p>
-                  <div
-                    aria-label={t('settings.chooseChannel')}
-                    className="settings-channel-grid"
-                    role="group"
-                  >
-                    {selectedVendor.channels.map((channel) => (
-                      <Button
-                        className="settings-channel-card"
-                        data-provider-id={channel.providerId}
-                        disabled={channel.models.length === 0}
-                        key={channel.providerId}
-                        onClick={() => {
-                          setEditor({ providerId: channel.providerId, profileId: null });
-                          setView('edit');
-                        }}
-                        variant="outline"
-                      >
-                        <ModelVendorIcon
-                          vendorId={selectedVendor.vendorId}
-                          size="var(--ui-icon-xl)"
-                        />
-                        <span className="settings-channel-card-copy">
-                          <span>{channel.name}</span>
-                          <small>
-                            {t('settings.availableModels', { count: channel.models.length })}
-                          </small>
-                        </span>
-                        <ChevronRight
-                          aria-hidden="true"
-                          className="settings-vendor-chevron size-icon-md"
-                        />
-                      </Button>
-                    ))}
-                  </div>
-                </section>
-              ) : (
-                <p className="settings-select-vendor-hint">{t('settings.chooseVendorHint')}</p>
-              )}
-            </div>
+            <ModelServicePicker
+              onChannelChoose={(providerId) =>
+                go({
+                  kind: 'edit',
+                  providerId,
+                  profileId: null,
+                  from: { kind: 'choose', vendorId: view.vendorId },
+                })
+              }
+              onVendorChange={(vendorId) => setView({ kind: 'choose', vendorId })}
+              profiles={settings.profiles}
+              vendorId={view.vendorId}
+              vendors={vendors}
+            />
           </>
-        ) : editor && editedChannel ? (
+        ) : editing && editedEntry ? (
           <>
             <Button
               className="settings-model-back"
               disabled={isSaving}
-              onClick={() => setView(editor.profileId ? 'list' : 'choose')}
+              onClick={() => go(editing.from)}
               size="sm"
               variant="ghost"
             >
               <ArrowLeft aria-hidden="true" />
-              {t(editor.profileId ? 'settings.backToProfiles' : 'settings.backToSelection')}
+              {t(
+                editing.from.kind === 'list'
+                  ? 'settings.backToProfiles'
+                  : 'settings.backToSelection',
+              )}
             </Button>
             <ModelProfileForm
-              channel={editedChannel}
-              draft={drafts[draftId] ?? initialDraft(editedProfile)}
-              vendorId={editedVendor?.vendorId ?? ''}
+              channel={editedEntry.channel}
+              draft={
+                drafts[draftKey(editing)] ?? createProfileDraft(editedEntry.channel, editedProfile)
+              }
               isActive={Boolean(
                 editedProfile && settings.activeProfileId === editedProfile.profileId,
               )}
               isSaving={isSaving}
-              key={draftId}
-              profile={editedProfile}
+              key={draftKey(editing)}
               makeActive={
-                editedChannel.runnable &&
-                (settings.activeProfileId === editor.profileId || !settings.activeProfileId)
+                editedEntry.channel.runnable &&
+                (settings.activeProfileId === editing.profileId || !settings.activeProfileId)
               }
               onDraftChange={(draft) =>
-                setDrafts((previous) => ({ ...previous, [draftId]: draft }))
+                setDrafts((previous) => ({ ...previous, [draftKey(editing)]: draft }))
               }
               onSave={onSave}
               onSaved={() => {
                 setDrafts((previous) => {
                   const next = { ...previous };
-                  delete next[draftId];
+                  delete next[draftKey(editing)];
                   return next;
                 });
-                setView('list');
+                setView({ kind: 'list' });
                 setMessage('saved');
               }}
+              profile={editedProfile}
+              vendorId={editedEntry.vendorId}
             />
           </>
         ) : null}

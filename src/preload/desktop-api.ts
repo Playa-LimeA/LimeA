@@ -14,6 +14,19 @@ async function invokeCoded<T>(channel: string, input?: unknown): Promise<T> {
 
 export function createDesktopApi(): DesktopApi {
   return {
+    getExternalWorkState: (sessionId) =>
+      ipcRenderer.invoke(DESKTOP_IPC.getExternalWorkState, sessionId),
+    reviewExternalWorkApproval: (id) =>
+      ipcRenderer.invoke(DESKTOP_IPC.reviewExternalWorkApproval, id),
+    getExternalAgents: () => ipcRenderer.invoke(DESKTOP_IPC.getExternalAgents),
+    chooseExternalAgentExecutable: (engine) =>
+      ipcRenderer.invoke(DESKTOP_IPC.chooseExternalAgentExecutable, engine),
+    refreshExternalAgent: (engine) => ipcRenderer.invoke(DESKTOP_IPC.refreshExternalAgent, engine),
+    clearExternalAgentExecutable: (engine) =>
+      ipcRenderer.invoke(DESKTOP_IPC.clearExternalAgentExecutable, engine),
+    getTeamWorkAgent: (characterId) =>
+      ipcRenderer.invoke(DESKTOP_IPC.getTeamWorkAgent, characterId),
+    setTeamWorkAgent: (input) => ipcRenderer.invoke(DESKTOP_IPC.setTeamWorkAgent, input),
     momentsRequest: (input) => invokeCoded(DESKTOP_IPC.momentsRequest, input),
     mcp: { request: (input) => invokeCoded(DESKTOP_IPC.mcpRequest, input) },
     memory: {
@@ -58,6 +71,7 @@ export function createDesktopApi(): DesktopApi {
     importCharacterCard: () => ipcRenderer.invoke(DESKTOP_IPC.importCharacterCard),
     exportCharacterCard: (id) => ipcRenderer.invoke(DESKTOP_IPC.exportCharacterCard, id),
     files: {
+      getExternalOpenIcons: () => ipcRenderer.invoke(DESKTOP_IPC.filesExternalOpenIcons),
       requestSerialized: (input) => ipcRenderer.invoke(DESKTOP_IPC.filesRequest, input),
       async request(input) {
         const reply = JSON.parse(
@@ -191,12 +205,19 @@ export function createDesktopApi(): DesktopApi {
     decideApproval: (input) => ipcRenderer.invoke(DESKTOP_IPC.decideApproval, input),
     mountApprovalCard: (input) => ipcRenderer.invoke(DESKTOP_IPC.mountApprovalCard, input),
     getAppInfo: () => ipcRenderer.invoke(DESKTOP_IPC.getAppInfo),
+    getSystemLanguage: () => ipcRenderer.invoke(DESKTOP_IPC.getSystemLanguage),
     getStartupState: () => ipcRenderer.invoke(DESKTOP_IPC.getStartupState),
     getUserProfile: () => ipcRenderer.invoke(DESKTOP_IPC.getUserProfile),
     saveUserProfile: (profile) => ipcRenderer.invoke(DESKTOP_IPC.saveUserProfile, profile),
     getUserAvatar: () => ipcRenderer.invoke(DESKTOP_IPC.getUserAvatar),
     chooseUserAvatar: () => ipcRenderer.invoke(DESKTOP_IPC.chooseUserAvatar),
     clearUserAvatar: () => ipcRenderer.invoke(DESKTOP_IPC.clearUserAvatar),
+    getFirstLaunchState: () => ipcRenderer.invoke(DESKTOP_IPC.getFirstLaunchState),
+    chooseFirstLaunchAvatar: () => ipcRenderer.invoke(DESKTOP_IPC.chooseFirstLaunchAvatar),
+    completeFirstLaunch: (input, deferHandoff) =>
+      ipcRenderer.invoke(DESKTOP_IPC.completeFirstLaunch, input, deferHandoff),
+    skipFirstLaunch: () => ipcRenderer.invoke(DESKTOP_IPC.skipFirstLaunch),
+    enterFirstLaunchWorkspace: () => ipcRenderer.invoke(DESKTOP_IPC.enterFirstLaunchWorkspace),
     getAppearanceSettings: () => ipcRenderer.invoke(DESKTOP_IPC.getAppearanceSettings),
     saveAppearanceSettings: (settings) =>
       ipcRenderer.invoke(DESKTOP_IPC.saveAppearanceSettings, settings),

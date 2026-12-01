@@ -145,13 +145,24 @@ The plugin collection will continue to grow. See the plugin repository for the f
 
 - Bugs and suggestions: [Open an issue](https://github.com/Playa-LimeA/LimeA/issues).
 - Code contributions: Pull requests from the community are welcome. Please read the [Contributing Guide](./CONTRIBUTING.md) before submitting a PR.
+- What we need most:
+  - macOS support (top priority)
+  - UI polish
+  - Model provider integration and testing
+  - 3D scene improvements
+  - See the [Contributing Guide](./CONTRIBUTING.md#当前最需要的贡献) for other areas.
 - Email: [ky2569ly@gmail.com](mailto:ky2569ly@gmail.com).
 
 ## <img src="./docs/assets/readme/icon/info.svg" width="20" height="20" alt=""> About the Project
 
 LimeA was founded in September 2026 by <a href="https://github.com/Playa-0v0"><img src="./docs/assets/readme/avatar/playa.png" width="20" height="20" alt=""> Playa</a>, with early development carried out jointly by Playa and <a href="https://github.com/Serendipity-wu02"><img src="./docs/assets/readme/avatar/hotaru.png" width="20" height="20" alt=""> hotaru</a>.
 
-See the [Documentation Index](./docs/README.md) for the full documentation, organized into development fundamentals, runtime core, sessions and context, models, workspaces, commands, web access, knowledge bases, characters, voice, plugins and skills, and message rendering.
+- Full documentation is in the [Documentation Index](./docs/README.md), grouped by module:
+  - Development fundamentals
+  - Runtime core
+  - Sessions and context
+  - Models
+  - And more
 
 For development environment setup, pre-submission checks, and branch conventions, see the [Contributing Guide](./CONTRIBUTING.md).
 

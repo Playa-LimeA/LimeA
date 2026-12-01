@@ -8,6 +8,7 @@ import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { spawn } from 'node:child_process';
 import { createFileBrowserService } from './file-browser-service.ts';
+import type { FileBrowserSystem } from '../ports/file-browser-system.ts';
 import { createFileNameSearch } from '../../infrastructure/filesystem/file-name-search.ts';
 import { createFileHighlighter } from '../../infrastructure/filesystem/file-highlight.ts';
 import { readBrowserPreview } from '../../infrastructure/filesystem/file-browser-io.ts';
@@ -34,15 +35,17 @@ async function eventually(check: () => boolean, timeout = 5000) {
     await delay(20);
   }
 }
-async function fixture() {
+async function fixture(wrapSystem = (system: FileBrowserSystem) => system) {
   const root = await mkdtemp(join(tmpdir(), 'limea-file-browser-'));
   const events: FileEvent[] = [];
   let available = true;
   const service = createFileBrowserService({
-    system: createFileBrowserSystem({
-      highlightWorkerPath: resolve('out/main/highlight-worker.cjs'),
-      searchResourcesDirectory: resolve('out/main/search-resources'),
-    }),
+    system: wrapSystem(
+      createFileBrowserSystem({
+        highlightWorkerPath: resolve('out/main/highlight-worker.cjs'),
+        searchResourcesDirectory: resolve('out/main/search-resources'),
+      }),
+    ),
     epoch: 'test-epoch',
     resolveWorkspace: async () => {
       if (!available) throw new Error('workspace revoked');
@@ -79,6 +82,79 @@ async function fixture() {
     },
   };
 }
+
+test('外部打开只解析当前工作区根与真实普通文件', async () => {
+  const f = await fixture();
+  try {
+    const folder = join(f.root, '文档');
+    const path = join(folder, '说明 #%.md');
+    await mkdir(folder);
+    await writeFile(path, '文件');
+    await symlink(
+      folder,
+      join(f.root, 'linked'),
+      process.platform === 'win32' ? 'junction' : 'dir',
+    );
+    const active = await f.open();
+    await active.request('ackSnapshot', {
+      initialSnapshotId: active.view.initialSnapshotId,
+      initialSequence: 0,
+    });
+    const open = (relativePath: string, application = 'file-manager') =>
+      active.request('openExternally', { relativePath, application });
+    assert.deepEqual(await open('.'), { path: f.root, kind: 'directory' });
+    assert.deepEqual(await open('文档/说明 #%.md', 'vscode'), { path, kind: 'file' });
+    await assert.rejects(open('文档'), { code: 'not-regular-file' });
+    await assert.rejects(open('linked/说明 #%.md'), { code: 'path-denied' });
+    await assert.rejects(open('../outside.txt'), { code: 'invalid-input' });
+    await assert.rejects(open('.', 'other-app'), { code: 'invalid-input' });
+    await rm(path);
+    await assert.rejects(open('文档/说明 #%.md'), { code: 'entry-missing' });
+  } finally {
+    await f.close();
+  }
+});
+
+test('外部打开在解析期间拒绝被替换的文件和已关闭的视图', async () => {
+  let onInspection: (() => Promise<void> | void) | undefined;
+  const f = await fixture((system) => ({
+    ...system,
+    async inspectExternalTarget(root, relativePath) {
+      const inspection = await system.inspectExternalTarget(root, relativePath);
+      const change = onInspection;
+      onInspection = undefined;
+      await change?.();
+      return inspection;
+    },
+  }));
+  try {
+    const target = join(f.root, 'file.txt');
+    await writeFile(target, 'first');
+    const active = await f.open();
+    await active.request('ackSnapshot', {
+      initialSnapshotId: active.view.initialSnapshotId,
+      initialSequence: 0,
+    });
+    const open = () =>
+      active.request('openExternally', { relativePath: 'file.txt', application: 'file-manager' });
+
+    onInspection = async () => {
+      await rename(target, join(f.root, 'previous.txt'));
+      await writeFile(target, 'second');
+    };
+    await assert.rejects(open(), { code: 'version-changed' });
+
+    let disposed: Promise<unknown> | undefined;
+    onInspection = () => {
+      disposed = active.request('disposeView');
+    };
+    await assert.rejects(open(), { code: 'view-closed' });
+    assert.ok(disposed);
+    await disposed;
+  } finally {
+    await f.close();
+  }
+});
 
 test('文件视图撤权后停止监听且不转发原目录的文件名', async () => {
   const f = await fixture();

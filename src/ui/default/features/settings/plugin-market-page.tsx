@@ -1,70 +1,67 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Blocks, Download, RefreshCw, Search, Settings2 } from 'lucide-react';
+import { Blocks, RefreshCw, Settings2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { CharacterLibraryApi } from '../../../../shared/contracts/character-library';
 import type { CharacterMarketSource } from '../../../../shared/contracts/character-market';
+import type { PluginManagementApi } from '../../../../shared/contracts/plugin-management';
 import {
   PLUGIN_MARKET_GITCODE_REPOSITORY,
   PLUGIN_MARKET_REPOSITORY,
-  pluginMarketCategories,
   type PluginMarketApi,
   type PluginMarketItem,
 } from '../../../../shared/contracts/plugin-market';
 import { notifyPluginsChanged } from '../../../../plugins/renderer/plugin-events';
-import { PluginTierBadge } from './plugin-tier-badge';
 import { Button } from '../../components/ui/button';
-import { Input } from '../../components/ui/input';
 import { Skeleton } from '../../components/ui/skeleton';
 import { GitHubIcon } from '../../components/github-icon';
 import gitcodeLogo from '../../assets/gitcode.png?url';
-import './character-market.css';
+import { PluginMarketAction } from './plugin-market-action';
+import { PluginMarketCard } from './plugin-market-card';
+import { PluginMarketDetail } from './plugin-market-detail';
+import { PluginMarketToolbar } from './plugin-market-toolbar';
+import {
+  countUpdates,
+  filterMarketItems,
+  marketItemState,
+  mergeInstalledPlugins,
+  type MarketTab,
+} from './plugin-market-state';
 import './plugin-market.css';
 
-function PluginIcon({ item, services }: { item: PluginMarketItem; services: PluginMarketApi }) {
-  const [src, setSrc] = useState<string | null>(null);
-  const target = useRef<HTMLSpanElement>(null);
-  useEffect(() => {
-    let active = true;
-    const element = target.current;
-    if (!element || !item.icon) return;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (!entries.some((entry) => entry.isIntersecting)) return;
-        observer.disconnect();
-        void services
-          .getPluginMarketIcon({ id: item.id, sha256: item.sha256 })
-          .then((value) => {
-            if (active) setSrc(value);
-          })
-          .catch(() => {});
-      },
-      { rootMargin: '160px' },
-    );
-    observer.observe(element);
-    return () => {
-      active = false;
-      observer.disconnect();
-    };
-  }, [services, item.id, item.sha256, item.icon]);
-  return (
-    <span className="plugin-market-icon" ref={target}>
-      {src ? <img src={src} alt="" /> : <Blocks aria-hidden="true" />}
-    </span>
-  );
-}
+type MarketServices = PluginMarketApi &
+  Pick<PluginManagementApi, 'setPluginEnabled'> &
+  Pick<CharacterLibraryApi, 'getCharacterMarketPreferences'>;
+
+type Feedback = { kind: 'error' | 'notice'; key: FeedbackKey } | null;
+type FeedbackKey =
+  | 'pluginMarket.loadFailed'
+  | 'pluginMarket.installFailed'
+  | 'pluginMarket.enableFailed'
+  | 'pluginMarket.installedNotice'
+  | 'pluginMarket.updated'
+  | 'pluginMarket.enabledNotice';
 
 export function PluginMarketPage({
   services,
   onManage,
 }: {
-  services: PluginMarketApi & Pick<CharacterLibraryApi, 'getCharacterMarketPreferences'>;
+  services: MarketServices;
   onManage: () => void;
 }) {
   const { t } = useTranslation('shell');
   const [source, setSource] = useState<CharacterMarketSource>('github');
   const [items, setItems] = useState<PluginMarketItem[]>([]);
   const [loading, setLoading] = useState(true);
-  const [busy, setBusy] = useState<string | null>(null);
+  /** 同一时间只处理一个插件；ref 防止同一帧内的重复点击。 */
+  const [working, setWorking] = useState<string | null>(null);
+  const workingRef = useRef(false);
+  const request = useRef(0);
+  const [feedback, setFeedback] = useState<Feedback>(null);
+  const [query, setQuery] = useState('');
+  const [tab, setTab] = useState<MarketTab>('all');
+  const [category, setCategory] = useState('all');
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+
   useEffect(() => {
     let active = true;
     void services
@@ -77,117 +74,89 @@ export function PluginMarketPage({
       active = false;
     };
   }, [services]);
-  const busyRef = useRef(false);
-  const request = useRef(0);
-  const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
-  const [query, setQuery] = useState('');
-  const [category, setCategory] = useState('all');
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+
   const load = useCallback(async () => {
     const revision = ++request.current;
     setLoading(true);
-    setError('');
+    setFeedback(null);
     try {
       const entries = await services.listPluginMarket();
       if (revision === request.current) setItems(entries);
     } catch {
-      if (revision === request.current) setError(t('pluginMarket.loadFailed'));
+      if (revision === request.current)
+        setFeedback({ kind: 'error', key: 'pluginMarket.loadFailed' });
     } finally {
       if (revision === request.current) setLoading(false);
     }
-  }, [services, t]);
+  }, [services]);
   useEffect(() => {
     void load();
   }, [load]);
-  const install = async (item: PluginMarketItem) => {
-    if (loading || busyRef.current) return;
-    busyRef.current = true;
-    setBusy(item.id);
-    setError('');
-    setNotice('');
+
+  const run = async (
+    item: PluginMarketItem,
+    action: () => Promise<Parameters<typeof mergeInstalledPlugins>[1]>,
+    success: (status: string | undefined) => FeedbackKey,
+    failure: FeedbackKey,
+  ) => {
+    if (loading || workingRef.current) return;
+    workingRef.current = true;
+    setWorking(item.id);
+    setFeedback(null);
     try {
-      const settings = await services.installMarketPlugin({
-        id: item.id,
-        sha256: item.sha256,
-        update: item.updateAvailable,
-      });
-      setItems((current) =>
-        current.map((entry) => {
-          const local = settings.plugins.find((plugin) => plugin.id === entry.id);
-          return local
-            ? {
-                ...entry,
-                installedVersion: local.version,
-                installedStatus: local.status,
-                updateAvailable: entry.version === local.version ? false : entry.updateAvailable,
-              }
-            : entry;
-        }),
-      );
+      const settings = await action();
+      setItems((current) => mergeInstalledPlugins(current, settings));
       const local = settings.plugins.find((plugin) => plugin.id === item.id);
-      setNotice(
-        t(
-          local?.status === 'pending-restart'
-            ? 'pluginMarket.updated'
-            : 'pluginMarket.installedNotice',
-        ),
-      );
+      setFeedback({ kind: 'notice', key: success(local?.status) });
       notifyPluginsChanged(item.id);
     } catch {
-      setError(t('pluginMarket.installFailed'));
+      setFeedback({ kind: 'error', key: failure });
     } finally {
-      busyRef.current = false;
-      setBusy(null);
+      workingRef.current = false;
+      setWorking(null);
     }
   };
-  const selected = items.find((item) => item.id === selectedId);
-  const visible = items.filter(
-    (item) =>
-      (category === 'all' ||
-        (category === 'installed' ? item.installedVersion : item.category === category)) &&
-      `${item.name} ${item.description} ${item.author}`
-        .toLocaleLowerCase()
-        .includes(query.trim().toLocaleLowerCase()),
-  );
-  const action = (item: PluginMarketItem) => {
-    if (item.installedStatus === 'pending-restart')
-      return (
-        <Button variant="outline" size="sm" disabled>
-          {t('pluginMarket.pendingRestart')}
-        </Button>
-      );
-    if (item.installedVersion && !item.updateAvailable)
-      return (
-        <Button variant="outline" size="sm" onClick={onManage}>
-          {t('pluginMarket.manage')}
-        </Button>
-      );
-    return (
-      <Button
-        size="sm"
-        disabled={loading || Boolean(busy) || !item.compatible}
-        onClick={() => void install(item)}
-      >
-        {busy === item.id ? (
-          <RefreshCw className="animate-spin" aria-hidden="true" />
-        ) : (
-          <Download aria-hidden="true" />
-        )}
-        {busy === item.id
-          ? t('pluginMarket.installing')
-          : !item.compatible
-            ? t('pluginMarket.incompatible')
-            : item.updateAvailable
-              ? t('pluginMarket.update')
-              : t('pluginMarket.install')}
-      </Button>
+  const install = (item: PluginMarketItem) =>
+    run(
+      item,
+      () =>
+        services.installMarketPlugin({
+          id: item.id,
+          sha256: item.sha256,
+          update: item.updateAvailable,
+        }),
+      (status) =>
+        status === 'pending-restart' ? 'pluginMarket.updated' : 'pluginMarket.installedNotice',
+      'pluginMarket.installFailed',
     );
-  };
+  const enable = (item: PluginMarketItem) =>
+    run(
+      item,
+      () => services.setPluginEnabled({ pluginId: item.id, enabled: true }),
+      (status) =>
+        status === 'pending-restart' ? 'pluginMarket.updated' : 'pluginMarket.enabledNotice',
+      'pluginMarket.enableFailed',
+    );
+
+  const renderAction = (item: PluginMarketItem) => (
+    <PluginMarketAction
+      locked={loading || Boolean(working)}
+      onEnable={() => void enable(item)}
+      onInstall={() => void install(item)}
+      onManage={onManage}
+      state={marketItemState(item)}
+      working={working === item.id}
+    />
+  );
+  const selected = items.find((item) => item.id === selectedId);
+  const visible = filterMarketItems(items, { query, tab, category });
+  const repository =
+    source === 'gitcode' ? PLUGIN_MARKET_GITCODE_REPOSITORY : PLUGIN_MARKET_REPOSITORY;
+
   return (
     <section className="settings-page plugin-market-page" aria-labelledby="plugin-market-heading">
       <div className="settings-page-content">
-        <header className="settings-page-header character-market-header">
+        <header className="settings-page-header plugin-market-header">
           <div>
             <h1 id="plugin-market-heading">{t('chat.pluginMarket')}</h1>
             <p>{t('pluginMarket.description')}</p>
@@ -195,9 +164,7 @@ export function PluginMarketPage({
           <div className="plugin-market-actions">
             <Button variant="outline" size="sm" asChild>
               <a
-                href={
-                  source === 'gitcode' ? PLUGIN_MARKET_GITCODE_REPOSITORY : PLUGIN_MARKET_REPOSITORY
-                }
+                href={repository}
                 target="_blank"
                 rel="noreferrer"
                 title={source === 'gitcode' ? 'GitCode · LimeA-Plugins' : 'GitHub · LimeA-Plugins'}
@@ -215,92 +182,44 @@ export function PluginMarketPage({
               {t('pluginMarket.manage')}
             </Button>
             <Button
-              variant="outline"
-              size="sm"
-              disabled={loading || Boolean(busy)}
+              aria-label={t('settings.marketRefresh')}
+              disabled={loading || Boolean(working)}
               onClick={() => void load()}
+              size="icon-sm"
+              title={t('settings.marketRefresh')}
+              variant="outline"
             >
-              <RefreshCw aria-hidden="true" />
-              {t('settings.marketRefresh')}
+              <RefreshCw aria-hidden="true" className={loading ? 'animate-spin' : undefined} />
             </Button>
           </div>
         </header>
-        {error && (
-          <p role="alert" className="character-library-error">
-            {error}
-          </p>
-        )}
-        {notice && (
-          <p role="status" className="character-market-notice">
-            {notice}
+        {feedback && (
+          <p
+            className={feedback.kind === 'error' ? 'plugin-market-error' : 'plugin-market-notice'}
+            role={feedback.kind === 'error' ? 'alert' : 'status'}
+          >
+            {t(feedback.key)}
           </p>
         )}
         {selected ? (
-          <>
-            <Button
-              variant="ghost"
-              size="sm"
-              className="character-market-back"
-              onClick={() => setSelectedId(null)}
-            >
-              <ArrowLeft aria-hidden="true" />
-              {t('pluginMarket.back')}
-            </Button>
-            <article className="plugin-market-detail">
-              <div className="plugin-market-detail-heading">
-                <PluginIcon key={selected.sha256} item={selected} services={services} />
-                <div>
-                  <div className="plugin-market-title">
-                    <h2>{selected.name}</h2>
-                    <PluginTierBadge tier={selected.tier} />
-                  </div>
-                  <p>
-                    {selected.author} · v{selected.version}
-                  </p>
-                </div>
-                {action(selected)}
-              </div>
-              <p className="plugin-market-description">{selected.description}</p>
-              <dl>
-                <dt>{t('pluginMarket.compatibility')}</dt>
-                <dd>LimeA {selected.hostVersion}</dd>
-                <dt>{t('pluginMarket.currentVersion')}</dt>
-                <dd>{selected.installedVersion ?? t('pluginMarket.notInstalled')}</dd>
-                <dt>{t('pluginMarket.permissions')}</dt>
-                <dd>{selected.permissions.join('、') || t('pluginMarket.noPermissions')}</dd>
-              </dl>
-              <p className="plugin-market-trust">{t('pluginMarket.trust')}</p>
-            </article>
-          </>
+          <PluginMarketDetail
+            action={renderAction(selected)}
+            item={selected}
+            onBack={() => setSelectedId(null)}
+            services={services}
+            state={marketItemState(selected)}
+          />
         ) : (
           <>
-            <div className="plugin-market-search">
-              <Search aria-hidden="true" />
-              <Input
-                type="search"
-                aria-label={t('pluginMarket.search')}
-                placeholder={t('pluginMarket.search')}
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-              />
-            </div>
-            <div
-              className="plugin-market-filters"
-              role="group"
-              aria-label={t('pluginMarket.categories')}
-            >
-              {(['all', 'installed', ...pluginMarketCategories] as const).map((value) => (
-                <Button
-                  key={value}
-                  size="sm"
-                  variant={category === value ? 'secondary' : 'ghost'}
-                  aria-pressed={category === value}
-                  onClick={() => setCategory(value)}
-                >
-                  {t(`pluginMarket.${value}`)}
-                </Button>
-              ))}
-            </div>
+            <PluginMarketToolbar
+              category={category}
+              onCategoryChange={setCategory}
+              onQueryChange={setQuery}
+              onTabChange={setTab}
+              query={query}
+              tab={tab}
+              updates={countUpdates(items)}
+            />
             {loading && !items.length ? (
               <div aria-busy="true">
                 <span className="sr-only" role="status">
@@ -308,9 +227,9 @@ export function PluginMarketPage({
                 </span>
                 <div aria-hidden="true" className="plugin-market-grid plugin-market-skeletons">
                   {[0, 1, 2].map((key) => (
-                    <div className="plugin-market-card gap-4" key={key}>
-                      <div className="flex items-center gap-3.5">
-                        <Skeleton className="size-15 shrink-0 rounded-[15px]" />
+                    <div className="plugin-market-card" key={key}>
+                      <div className="plugin-market-summary">
+                        <Skeleton className="plugin-market-icon" />
                         <div className="flex flex-1 flex-col gap-2">
                           <Skeleton className="h-4 w-3/5" />
                           <Skeleton className="h-3 w-2/5" />
@@ -325,8 +244,8 @@ export function PluginMarketPage({
                   ))}
                 </div>
               </div>
-            ) : !visible.length && !error ? (
-              <div className="character-market-empty">
+            ) : !visible.length && feedback?.kind !== 'error' ? (
+              <div className="plugin-market-empty">
                 <Blocks aria-hidden="true" />
                 <h2>{t(items.length ? 'pluginMarket.noMatches' : 'pluginMarket.empty')}</h2>
                 <p>{t(items.length ? 'pluginMarket.searchHint' : 'pluginMarket.emptyHint')}</p>
@@ -334,33 +253,14 @@ export function PluginMarketPage({
             ) : (
               <div className="plugin-market-grid" aria-busy={loading}>
                 {visible.map((item) => (
-                  <article key={item.id} className="plugin-market-card">
-                    <button
-                      type="button"
-                      className="plugin-market-summary"
-                      onClick={() => setSelectedId(item.id)}
-                      aria-label={t('pluginMarket.details', { name: item.name })}
-                    >
-                      <PluginIcon key={item.sha256} item={item} services={services} />
-                      <span>
-                        <span className="plugin-market-title">
-                          <strong>{item.name}</strong>
-                          <PluginTierBadge tier={item.tier} />
-                        </span>
-                        <small>
-                          {item.author} · v{item.version}
-                        </small>
-                      </span>
-                    </button>
-                    <p>{item.description}</p>
-                    <footer>
-                      <span>
-                        {t(`pluginMarket.${item.category}`)}
-                        {item.installedVersion ? ` · ${t('pluginMarket.installed')}` : ''}
-                      </span>
-                      {action(item)}
-                    </footer>
-                  </article>
+                  <PluginMarketCard
+                    action={renderAction(item)}
+                    item={item}
+                    key={item.id}
+                    onOpen={() => setSelectedId(item.id)}
+                    services={services}
+                    showCategory={category === 'all'}
+                  />
                 ))}
               </div>
             )}

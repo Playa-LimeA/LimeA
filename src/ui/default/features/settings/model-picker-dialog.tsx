@@ -1,7 +1,8 @@
 import { useId, useState } from 'react';
-import { Search, X } from 'lucide-react';
+import { Brain, Image, Search, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { ChatModelOption, ModelProfileModel } from '../../../../shared/contracts/chat';
+import { formatContextTokens } from '../../../../shared/models/model-metadata';
 import { Button } from '../../components/ui/button';
 import {
   Dialog,
@@ -124,6 +125,23 @@ export function ModelPickerDialog({
                     <small id={`${controlId}-api`} title={model.apiModelId}>
                       {model.apiModelId}
                     </small>
+                  </span>
+                  <span className="settings-catalog-model-tags">
+                    {model.inputModalities.includes('image') && (
+                      <span title={t('settings.modality_image')}>
+                        <Image aria-hidden="true" className="size-icon-sm" />
+                      </span>
+                    )}
+                    {model.reasoningSupport === 'supported' && (
+                      <span title={t('settings.reasoningTag')}>
+                        <Brain aria-hidden="true" className="size-icon-sm" />
+                      </span>
+                    )}
+                    {model.contextWindow != null && (
+                      <span title={t('settings.contextWindow')}>
+                        {formatContextTokens(model.contextWindow)}
+                      </span>
+                    )}
                   </span>
                   <Switch
                     aria-labelledby={`${controlId}-name`}
