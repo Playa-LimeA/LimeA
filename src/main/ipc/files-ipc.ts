@@ -1,4 +1,4 @@
-import { ipcMain, type IpcMainInvokeEvent, type WebContents } from 'electron';
+import { app, ipcMain, shell, type IpcMainInvokeEvent, type WebContents } from 'electron';
 import { randomUUID } from 'node:crypto';
 import type { createBackendHost } from '../backend/backend-host';
 import {
@@ -8,7 +8,10 @@ import {
   type OpenFileView,
   type FileContext,
 } from '../../shared/contracts/files';
+import { fileExternalOpenTargetSchema } from '../../shared/protocol/backend';
 import { DESKTOP_IPC } from '../../shared/protocol/desktop-ipc';
+import { openExternalFile, resolveVSCodeLauncher } from './file-external-open';
+import { loadExternalOpenIcons } from './file-external-open-icons';
 
 export function registerFilesIpc(options: {
   backend: ReturnType<typeof createBackendHost>;
@@ -143,6 +146,10 @@ export function registerFilesIpc(options: {
       if (context.generation !== input.generation)
         return { ok: false, error: { code: 'stale-generation', retryable: false } };
       if (input.type === 'disposeView') owned.delete(input.viewId);
+      const editor =
+        input.type === 'openExternally' && input.application === 'vscode'
+          ? await resolveVSCodeLauncher(app)
+          : null;
       const value = await backend.request({
         type: 'file-browser',
         input,
@@ -151,6 +158,15 @@ export function registerFilesIpc(options: {
       if (generation !== navigationGeneration || disposed)
         return { ok: false, error: { code: 'view-closed', retryable: true } };
       assertMainFrame(event);
+      if (input.type === 'openExternally') {
+        if (owner !== event.sender || owned.get(input.viewId) !== context)
+          return { ok: false, error: { code: 'view-closed', retryable: true } };
+        if (backend.getEpoch() !== context.backendEpoch)
+          return { ok: false, error: { code: 'backend-restarted', retryable: true } };
+        const target = fileExternalOpenTargetSchema.parse(value);
+        await openExternalFile(target, input.application, { editor, shell });
+        return { ok: true, value: null };
+      }
       return { ok: true, value };
     } catch (error) {
       const parsed = fileErrorCodeSchema.safeParse(
@@ -169,12 +185,18 @@ export function registerFilesIpc(options: {
   ipcMain.handle(DESKTOP_IPC.filesRequest, async (event, raw: unknown) =>
     JSON.stringify(await handleRequest(event, raw)),
   );
+  let externalOpenIcons: ReturnType<typeof loadExternalOpenIcons> | undefined;
+  ipcMain.handle(DESKTOP_IPC.filesExternalOpenIcons, (event) => {
+    assertMainFrame(event);
+    return (externalOpenIcons ??= loadExternalOpenIcons(app));
+  });
   return async () => {
     disposed = true;
     unbind();
     unsubscribe();
     unsubscribeInvalidation();
     ipcMain.removeHandler(DESKTOP_IPC.filesRequest);
+    ipcMain.removeHandler(DESKTOP_IPC.filesExternalOpenIcons);
     await clear();
   };
 }

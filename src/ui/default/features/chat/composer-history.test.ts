@@ -117,6 +117,17 @@ test('普通草稿继续原生撤销，知识库默认偏移零不产生伪历�
   );
 });
 
+test('程序填入普通建议后一次撤销恢复空草稿及选区', () => {
+  const empty = checkpoint('');
+  const suggestion = checkpoint('检查现有测试');
+  const history = new ComposerHistory(empty);
+  history.prepare(empty);
+  history.record(suggestion, { trackPlainText: true });
+  assert.equal(history.enabled, true);
+  assert.deepEqual(history.move(-1), empty);
+  assert.deepEqual(history.move(1), suggestion);
+});
+
 test('历史最多保留50次撤销，截断旧记录仍能完整恢复与重做', () => {
   const history = new ComposerHistory(checkpoint(raw));
   for (let index = 0; index < COMPOSER_UNDO_LIMIT + 20; index++)

@@ -1,7 +1,10 @@
 import type { WebContents } from 'electron';
 import { randomUUID } from 'node:crypto';
 import { chromium, type Page, type Frame, type Locator, type ElementHandle } from 'playwright-core';
-import { createBrowserPlaywrightTransport } from './browser-playwright-transport';
+import {
+  createBrowserPlaywrightTransport,
+  type BrowserViewport,
+} from './browser-playwright-transport';
 import { bindBrowserGuard } from './browser-playwright-guard';
 import { formatBrowserInspection } from './browser-inspection';
 import { formatBrowserReading, type ReadingSnapshot, type ReadingNode } from './browser-reading';
@@ -54,6 +57,7 @@ export class BrowserPageController {
         refs: Map<string, ElementRef>;
         allRefs: Map<string, ElementRef>;
         reading: ReadingSnapshot;
+        viewport: BrowserViewport | undefined;
       }
     | undefined;
   private observationRevision = 0;
@@ -61,13 +65,15 @@ export class BrowserPageController {
   private active = false;
   private page!: Page;
   private readonly connection;
+  private readonly webview: boolean;
   private origins = new Set<string>();
   private full = false;
   private readonly frames = new Map<string, Frame>();
   private pointer = false;
   private pointerTimer: ReturnType<typeof setTimeout> | undefined;
   constructor(readonly contents: WebContents) {
-    this.connection = createBrowserPlaywrightTransport(contents);
+    this.webview = contents.getType() === 'webview';
+    this.connection = createBrowserPlaywrightTransport(contents, () => this.invalidate());
     contents.debugger.on('detach', () => this.revoke());
     contents.on('did-start-navigation', () => this.invalidate());
     contents.on('render-process-gone', () => this.revoke());
@@ -99,6 +105,18 @@ export class BrowserPageController {
     this.observation = undefined;
     this.readings.clear();
   }
+  private async checkViewport(expected: BrowserViewport, check: () => void) {
+    check();
+    const actual = await this.connection.readViewport().catch((error: unknown) => {
+      this.invalidate();
+      throw error;
+    });
+    check();
+    if (actual.revision !== expected.revision || actual.dimensions !== expected.dimensions) {
+      this.invalidate();
+      throw new BrowserError('browser-observation-stale');
+    }
+  }
   authorize(origins: string[], full: boolean) {
     this.origins = new Set(origins);
     this.full = full;
@@ -121,6 +139,7 @@ export class BrowserPageController {
   }
   private async releasePointer(force = false) {
     clearTimeout(this.pointerTimer);
+    this.pointerTimer = undefined;
     if (this.pointer || force) {
       this.pointer = false;
       await this.page?.mouse.up().catch(() => {});
@@ -229,6 +248,7 @@ export class BrowserPageController {
       if (selected && !this.allowed(selected))
         throw new BrowserError('browser-origin-approval-required');
       if (query.observationId) {
+        if (this.observation?.viewport) await this.checkViewport(this.observation.viewport, check);
         const retained = this.readings.get(query.observationId);
         if (!retained) throw new BrowserError('browser-observation-stale');
         if (query.ref) {
@@ -242,6 +262,7 @@ export class BrowserPageController {
       this.observation = undefined;
       this.observationRevision++;
       const revision = this.observationRevision;
+      const viewport = this.webview ? await this.connection.readViewport() : undefined;
       const snapshot = (await this.page.ariaSnapshotJSON({
         mode: 'ai',
         depth: 40,
@@ -362,6 +383,7 @@ export class BrowserPageController {
         }
       };
       for (const node of snapshot) await walk(node, this.page.mainFrame());
+      if (viewport) await this.checkViewport(viewport, check);
       check();
       if (revision !== this.observationRevision)
         throw new BrowserError('browser-observation-stale');
@@ -369,6 +391,7 @@ export class BrowserPageController {
         id: randomUUID(),
         refs: new Map(),
         allRefs: refs,
+        viewport,
         reading: {
           nodes,
           limitations: [...limitations],
@@ -466,8 +489,10 @@ export class BrowserPageController {
       throw new BrowserError('browser-observation-stale');
   }
   async inspect(runId: string, input: BrowserInput): Promise<BrowserResult> {
-    return this.execute(runId, async () => {
+    return this.execute(runId, async (_send, check) => {
       const element = this.reference(input, 'ref' in input ? input.ref : undefined);
+      const viewport = this.observation?.viewport;
+      if (viewport) await this.checkViewport(viewport, check);
       const guard = await this.bind(element, {
         allowed: DEFAULT_BROWSER_SENSITIVE_ACTIONS,
         protect: false,
@@ -476,6 +501,7 @@ export class BrowserPageController {
         await this.verifyIdentity(element, guard);
         const query = browserToolSchemas.BrowserInspect.parse(input);
         const styles = await guard.styles(query.section);
+        if (viewport) await this.checkViewport(viewport, check);
         const content = formatBrowserInspection(
           styles,
           { ...guard.identity, ref: element.ref, role: element.role, name: element.name },
@@ -512,13 +538,33 @@ export class BrowserPageController {
       throw new BrowserError('browser-invalid-input');
     return this.execute(runId, async (_send, check) => {
       const element = this.reference(input, input.ref);
+      const viewport = this.observation?.viewport;
       let effect = false;
+      let stale = false;
       const guards: Guard[] = [];
+      const beforeEffect = viewport
+        ? async () => {
+            try {
+              await this.checkViewport(viewport, check);
+              if (this.observation?.id !== input.observationId)
+                throw new BrowserError('browser-observation-stale');
+            } catch (error) {
+              if (error instanceof BrowserError && error.code === 'browser-observation-stale')
+                stale = true;
+              throw error;
+            }
+          }
+        : undefined;
       this.connection.setEffects(() => {
         check();
+        if (viewport && this.observation?.id !== input.observationId) {
+          stale = true;
+          throw new BrowserError('browser-observation-stale');
+        }
         effect = true;
-      });
+      }, beforeEffect);
       try {
+        if (beforeEffect) await beforeEffect();
         const keyboard = ['fill', 'append', 'clear', 'press'].includes(input.action);
         const guard = await this.bind(element, {
           allowed,
@@ -534,7 +580,9 @@ export class BrowserPageController {
         if (target !== guard) guards.push(target);
         await this.verifyIdentity(element, guard);
         if (target !== guard) await this.verifyIdentity(destination, target);
+        if (beforeEffect) await beforeEffect();
         if (keyboard) await guard.prepare();
+        if (keyboard && beforeEffect) await beforeEffect();
         check();
         const locator = guard.handle;
         const options = { timeout: 8000 };
@@ -594,17 +642,28 @@ export class BrowserPageController {
           }
           if (this.pointer) {
             clearTimeout(this.pointerTimer);
-            this.pointerTimer = setTimeout(() => {
-              void this.releasePointer();
+            const expire = () => {
+              if (this.pointerTimer !== timer) return;
+              const released = this.releasePointer();
               this.invalidate();
+              return released;
+            };
+            const timer = setTimeout(() => {
+              // Avoid running cleanup through an unrelated action's viewport check.
+              if (this.webview) this.tail = this.tail.then(expire).catch(() => {});
+              else void expire();
             }, 15000);
+            this.pointerTimer = timer;
           }
         } else throw new BrowserError('browser-action-unsupported');
         await guard.verify();
+        if (viewport) await this.checkViewport(viewport, check);
         check();
       } catch (error) {
+        if (viewport) this.connection.setEffects();
         await this.releasePointer(effect);
         if (effect) throw new BrowserError('browser-result-unknown', true);
+        if (stale) throw new BrowserError('browser-observation-stale');
         throw error;
       } finally {
         this.connection.setEffects();

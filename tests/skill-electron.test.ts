@@ -35,6 +35,7 @@ This body is imported by the desktop test.
     ...process.env,
     LIMEA_DISABLE_SANDBOX_SETUP: '1',
     LIMEA_USER_DATA_DIR: directory,
+    LIMEA_SKIP_FIRST_LAUNCH: '1',
   };
   delete environment.ELECTRON_RUN_AS_NODE;
   delete environment.ELECTRON_RENDERER_URL;
@@ -196,6 +197,7 @@ test('桌面模型请求带技能目录并真实执行 Skill 工具', { timeout:
       ...process.env,
       LIMEA_DISABLE_SANDBOX_SETUP: '1',
       LIMEA_USER_DATA_DIR: directory,
+      LIMEA_SKIP_FIRST_LAUNCH: '1',
     };
     delete environment.ELECTRON_RUN_AS_NODE;
     delete environment.ELECTRON_RENDERER_URL;

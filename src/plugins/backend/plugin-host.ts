@@ -1,5 +1,6 @@
 import {
   createPluginToolRegistry,
+  supportsTownEvents,
   supportsTownResidents,
   type TownToolActorResolver,
 } from './tool-registry.ts';
@@ -50,6 +51,11 @@ export interface RegisteredSpeechProvider {
 }
 /** 插件命令单次调用的超时上限：对话框选择属于用户交互，需要比生命周期更宽的预算。 */
 export const PLUGIN_COMMAND_TIMEOUT_MS = 120_000;
+export const PLUGIN_PACKAGE_LIMITS = {
+  maxExpanded: 40 * 1024 * 1024,
+  maxFile: 32 * 1024 * 1024,
+  maxEntries: 5000,
+} as const;
 /** 插件数据目录：storage 根下按插件 ID 隔离；ID 已由清单校验，不含路径分隔符。 */
 export function pluginDataDirectory(storageRoot: string, pluginId: string): string {
   return join(storageRoot, 'plugin-data', pluginStorageId.parse(pluginId));
@@ -58,6 +64,14 @@ export interface PluginHostBridge {
   connections?: import('./tool-registry.ts').PluginConnectionFactory;
   isSessionRunning?: (sessionId: string) => Promise<boolean>;
   listTownCharacters?: NonNullable<AbilityPluginContext['townCharacters']>['list'];
+  townEvents?: {
+    polish: (
+      pluginDigest: string,
+      input: import('@limea/plugin-api').TownEventPolishInput,
+      signal: AbortSignal,
+    ) => Promise<import('@limea/plugin-api').TownEventPolishResult>;
+    getSettings: () => Promise<import('@limea/plugin-api').TownEventSettings>;
+  };
   resolveTownActor?: TownToolActorResolver;
   databaseWorkerPath?: string;
   /** 后台进程没有对话框能力，选择文件的请求经主进程桥接完成。 */
@@ -181,6 +195,8 @@ export function createAbilityPluginHost(
               ...(bridge.databaseWorkerPath ? { workerPath: bridge.databaseWorkerPath } : {}),
             });
             ctx.effect(() => () => storage.dispose());
+            const pluginAbortController = new AbortController();
+            ctx.effect(() => () => pluginAbortController.abort());
             const facade: AbilityPluginContext = {
               ...(memoryFacade ? { memory: memoryFacade } : {}),
               canvas: { validate: (value) => canvasDocumentSchema.parse(value) },
@@ -221,6 +237,36 @@ export function createAbilityPluginHost(
                         };
                         ctx.effect(() => unsubscribe);
                         return unsubscribe;
+                      },
+                    },
+                  }
+                : {}),
+              ...(supportsTownEvents(manifest) && bridge.townEvents
+                ? {
+                    townEvents: {
+                      async polish(input) {
+                        if (!token.active || pluginAbortController.signal.aborted) {
+                          return { status: 'disabled' };
+                        }
+                        try {
+                          const result = await bridge.townEvents!.polish(
+                            record.digest,
+                            input,
+                            pluginAbortController.signal,
+                          );
+                          if (!token.active || pluginAbortController.signal.aborted) {
+                            return { status: 'disabled' };
+                          }
+                          return result;
+                        } catch {
+                          return { status: 'failed' };
+                        }
+                      },
+                      async getSettings() {
+                        if (!token.active || pluginAbortController.signal.aborted) {
+                          return { enabled: false, dailyPolishLimit: 0 };
+                        }
+                        return bridge.townEvents!.getSettings();
                       },
                     },
                   }
@@ -552,13 +598,15 @@ export async function inspectPlugin(directory: string) {
     for (const item of (await readdir(path, { withFileTypes: true })).sort((a, b) =>
       a.name.localeCompare(b.name),
     )) {
-      if (++entries > 5000 || item.isSymbolicLink())
+      if (++entries > PLUGIN_PACKAGE_LIMITS.maxEntries || item.isSymbolicLink())
         throw searchError('search-plugin-invalid-files');
       const full = join(path, item.name);
       if (item.isDirectory()) await walk(full);
       else if (item.isFile()) {
-        bytes += (await lstat(full)).size;
-        if (bytes > 32 * 1024 * 1024) throw searchError('search-plugin-too-large');
+        const { size } = await lstat(full);
+        bytes += size;
+        if (size > PLUGIN_PACKAGE_LIMITS.maxFile || bytes > PLUGIN_PACKAGE_LIMITS.maxExpanded)
+          throw searchError('search-plugin-too-large');
         files.push(relative(root, full));
       } else throw searchError('search-plugin-invalid-files');
     }

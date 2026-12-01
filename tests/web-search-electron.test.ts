@@ -10,12 +10,15 @@ import { _electron as electron, type ElectronApplication, type Page } from 'play
 import type { DesktopApi } from '../src/shared/contracts/app.ts';
 import { protocolStream } from './fixtures/model-protocol-stream.ts';
 import { readProtocolStream } from './fixtures/read-protocol-stream.ts';
+import { seedProcessDensity } from './fixtures/process-density.ts';
 
 test('桌面搜索设置、加密凭据、插件导入、工具审批与重启恢复', { timeout: 120000 }, async () => {
   const directory = await mkdtemp(join(tmpdir(), 'limea-web-search-ui-'));
+  await seedProcessDensity(directory, 'compact');
   const environment: Record<string, string | undefined> = {
     ...process.env,
     LIMEA_USER_DATA_DIR: directory,
+    LIMEA_SKIP_FIRST_LAUNCH: '1',
     LIMEA_DISABLE_SANDBOX_SETUP: '1',
     LIMEA_MODEL_HTTP_DEBUG: '0',
   };
@@ -23,6 +26,8 @@ test('桌面搜索设置、加密凭据、插件导入、工具审批与重启�
   delete environment['ELECTRON_RENDERER_URL'];
   let application: ElectronApplication | undefined;
   let searches = 0;
+  let holdApprovedSearch = false;
+  const releaseApprovedSearch = Promise.withResolvers<void>();
   const pageErrors: string[] = [];
   const server = createServer(async (request, response) => {
     const chunks: Buffer[] = [];
@@ -31,6 +36,7 @@ test('桌面搜索设置、加密凭据、插件导入、工具审批与重启�
       messages?: { role: string }[];
     };
     if (request.url === '/v1/search') {
+      if (holdApprovedSearch) await releaseApprovedSearch.promise;
       searches++;
       assert.equal(request.headers.authorization, 'Bearer web-search-test-key');
       response.setHeader('content-type', 'application/json');
@@ -245,7 +251,15 @@ test('桌面搜索设置、加密凭据、插件导入、工具审批与重启�
     await page.locator('.cy-composer textarea').fill('搜索一次');
     await page.locator('.cy-composer textarea').press('Enter');
     await page.locator('.tool-approval-prompt').waitFor();
+    const waitingForApproval = page
+      .locator('.sidebar-session[data-selected="true"]')
+      .locator('.sidebar-session-attention')
+      .filter({ hasText: /^待审批$/ });
+    await waitingForApproval.waitFor();
+    holdApprovedSearch = true;
     await page.getByRole('button', { name: '允许本次运行', exact: true }).click();
+    await waitingForApproval.waitFor({ state: 'hidden' });
+    releaseApprovedSearch.resolve();
     await page
       .locator('.chat-assistant-content')
       .getByText('搜索已完成', { exact: true })
@@ -313,6 +327,7 @@ test('桌面搜索设置、加密凭据、插件导入、工具审批与重启�
     assert.equal(tested.sourceCount, 1);
     assert.deepEqual(pageErrors, []);
   } finally {
+    releaseApprovedSearch.resolve();
     await application?.close();
     server.closeAllConnections();
     await new Promise<void>((done) => server.close(() => done()));

@@ -11,6 +11,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import electronPath from 'electron';
 import { _electron as electron } from 'playwright';
 import type { Page } from 'playwright';
+import { seedProcessDensity } from './fixtures/process-density.ts';
 
 // electron 默认导出在类型上是跨进程导出对象，运行时才是可执行文件路径。
 const electronExecutable: string = electronPath as unknown as string;
@@ -251,6 +252,7 @@ test(
         ...process.env,
         LIMEA_DISABLE_SANDBOX_SETUP: '1',
         LIMEA_USER_DATA_DIR: directory,
+        LIMEA_SKIP_FIRST_LAUNCH: '1',
       };
       delete environment.ELECTRON_RUN_AS_NODE;
       delete environment.ELECTRON_RENDERER_URL;
@@ -362,7 +364,7 @@ test(
         return requests.at(-1)!.body;
       };
       await chooseProfile(profiles[0]);
-      await effort.filter({ hasText: 'high' }).waitFor();
+      await effort.filter({ hasText: '高' }).waitFor();
       const slider = page.getByRole('slider', { name: '推理强度', exact: true });
       const originalWidth = await page.evaluate(() => innerWidth);
       const size = await application.evaluate(({ BrowserWindow }) => {
@@ -393,15 +395,15 @@ test(
         'high',
         'max',
       ]);
-      assert.equal(await slider.getAttribute('aria-valuetext'), 'high');
+      assert.equal(await slider.getAttribute('aria-valuetext'), '高');
       assert.equal(
         await page.getByRole('button', { name: '使用模型默认', exact: true }).count(),
         0,
       );
       await slider.press('Home');
-      assert.match(await effort.textContent(), /low/, 'Home 选择首个真实档位');
+      assert.match(await effort.textContent(), /低/, 'Home 选择首个真实档位');
       await slider.press('End');
-      assert.match(await effort.textContent(), /max/);
+      assert.match(await effort.textContent(), /极致/);
       assert.equal(await page.locator('.reasoning-slider-fill').getAttribute('data-max'), 'true');
       await mkdir(resolve('artifacts'), { recursive: true });
       await slider.press('Escape');
@@ -426,14 +428,14 @@ test(
         steps: 8,
       });
       await page.mouse.up();
-      assert.equal(await slider.getAttribute('aria-valuetext'), 'high', '实际拖动吸附到模型档位');
+      assert.equal(await slider.getAttribute('aria-valuetext'), '高', '实际拖动吸附到模型档位');
       await selectReasoningLevel(page, 'low');
-      assert.match(await effort.textContent(), /low/, '点击首格选择最低档');
+      assert.match(await effort.textContent(), /低/, '点击首格选择最低档');
       await selectReasoningLevel(page, 'high');
       assert.equal((await send()).reasoning_effort, 'high');
-      assert.match(await effort.textContent(), /high/, '首次发送后保持显式档位');
+      assert.match(await effort.textContent(), /高/, '首次发送后保持显式档位');
       assert.equal((await send()).reasoning_effort, 'high', '下一轮继续使用已选择的档位');
-      assert.match(await effort.textContent(), /high/);
+      assert.match(await effort.textContent(), /高/);
       await selectReasoningLevel(page, 'low');
       await page.waitForFunction(async () => {
         const sessions = await window.limea.listSessions();
@@ -447,8 +449,8 @@ test(
         anotherModel,
       );
       // 后台已提交不代表渲染进程已完成更新，等待用户实际看到的菜单状态。
-      await effort.filter({ hasText: 'low' }).waitFor();
-      assert.match(await effort.textContent(), /low/, '切换模型后保留新模型支持的会话档位');
+      await effort.filter({ hasText: '低' }).waitFor();
+      assert.match(await effort.textContent(), /低/, '切换模型后保留新模型支持的会话档位');
       assert.equal((await send()).reasoning_effort, 'low');
       await chooseProfile(profiles[1]);
       await page.locator('.sidebar-action-primary').click();
@@ -631,7 +633,7 @@ test(
         'max',
       ]);
       await selectReasoningLevel(page, 'high');
-      assert.match(await effort.textContent(), /high/);
+      assert.match(await effort.textContent(), /高/);
       await chooseProfile(profiles[1]);
       assert.match(await effort.textContent(), /关闭/, '切回 M3 使用当前协议默认值');
       await page.locator('.sidebar-settings').click();
@@ -741,6 +743,7 @@ test(
         ...process.env,
         LIMEA_DISABLE_SANDBOX_SETUP: '1',
         LIMEA_USER_DATA_DIR: directory,
+        LIMEA_SKIP_FIRST_LAUNCH: '1',
       };
       delete environment.ELECTRON_RUN_AS_NODE;
       delete environment.ELECTRON_RENDERER_URL;
@@ -925,6 +928,7 @@ for (const protocol of ['anthropic', 'chat-completions', 'responses'] as const) 
     { timeout: 90000 },
     async () => {
       const directory = await mkdtemp(join(tmpdir(), 'limea-reasoning-view-'));
+      await seedProcessDensity(directory, 'compact');
       const nextReasoning = Promise.withResolvers<void>();
       const finish = Promise.withResolvers<void>();
       const requests: unknown[] = [];
@@ -966,6 +970,7 @@ for (const protocol of ['anthropic', 'chat-completions', 'responses'] as const) 
           ...process.env,
           LIMEA_DISABLE_SANDBOX_SETUP: '1',
           LIMEA_USER_DATA_DIR: directory,
+          LIMEA_SKIP_FIRST_LAUNCH: '1',
         };
         delete environment.ELECTRON_RUN_AS_NODE;
         delete environment.ELECTRON_RENDERER_URL;
@@ -1018,7 +1023,7 @@ for (const protocol of ['anthropic', 'chat-completions', 'responses'] as const) 
         const effort = page.getByRole('button', { name: /^推理强度:/ });
         assert.match(
           await effort.textContent(),
-          protocol === 'anthropic' ? /关闭/ : /high/,
+          protocol === 'anthropic' ? /关闭/ : /高/,
           '新窗口的思考选择应使用模型默认值',
         );
         await selectReasoningLevel(page, protocol === 'anthropic' ? 'on' : 'max');
@@ -1036,7 +1041,7 @@ for (const protocol of ['anthropic', 'chat-completions', 'responses'] as const) 
         assert.equal(await effort.isDisabled(), false, '运行中允许调整后续模型步骤的思考设置');
         assert.match(
           await effort.textContent(),
-          protocol === 'anthropic' ? /开启/ : /max/,
+          protocol === 'anthropic' ? /开启/ : /极致/,
           '首次发送切换布局时不能丢失思考选择',
         );
         const nextLevel = protocol === 'anthropic' ? 'off' : 'low';
@@ -1045,7 +1050,7 @@ for (const protocol of ['anthropic', 'chat-completions', 'responses'] as const) 
           const sessions = await window.limea.listSessions();
           return sessions.items[0]?.reasoningLevel === level;
         }, nextLevel);
-        assert.match(await effort.textContent(), protocol === 'anthropic' ? /关闭/ : /low/);
+        assert.match(await effort.textContent(), protocol === 'anthropic' ? /关闭/ : /低/);
         assert.equal(requests.length, 1, '改档位不重发已经开始的模型请求');
         assert.equal(closedEarly, false, '改档位不取消当前请求');
         const reasoning = page.locator('.chat-reasoning');
@@ -1161,7 +1166,7 @@ for (const protocol of ['anthropic', 'chat-completions', 'responses'] as const) 
         );
         assert.match(
           await effort.textContent(),
-          protocol === 'anthropic' ? /关闭/ : /low/,
+          protocol === 'anthropic' ? /关闭/ : /低/,
           '刷新后从会话恢复轮中保存的档位',
         );
         assert.equal(await reasoning.getAttribute('data-part-id'), partId);
@@ -1282,6 +1287,7 @@ test(
         ...process.env,
         LIMEA_DISABLE_SANDBOX_SETUP: '1',
         LIMEA_USER_DATA_DIR: directory,
+        LIMEA_SKIP_FIRST_LAUNCH: '1',
       };
       delete environment.ELECTRON_RUN_AS_NODE;
       delete environment.ELECTRON_RENDERER_URL;

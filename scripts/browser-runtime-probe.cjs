@@ -170,6 +170,61 @@ const main = async () => {
     );
   };
   try {
+    await check('manual-takeover-revokes-a-run-waiting-for-webview-input-lock', async () => {
+      const lockRequested = Promise.withResolvers();
+      const delayedAck = Promise.withResolvers();
+      let firstLock = true;
+      const candidate = page('pending-input-lock', 'e5ea69ad-21ec-40a6-9514-664da5b7dd0b');
+      const gatedHost = createBrowserHost({
+        window: () => window,
+        changed() {},
+        webview: {
+          async attach({ session: browserSession }) {
+            const view = new WebContentsView({ webPreferences: { session: browserSession } });
+            view.setBounds({ x: 0, y: 0, width: 1200, height: 800 });
+            view.setVisible(false);
+            window.contentView.addChildView(view);
+            return view.webContents;
+          },
+          async setInputBlocked(_pageId, blocked) {
+            if (!blocked || !firstLock) return;
+            firstLock = false;
+            lockRequested.resolve();
+            await delayedAck.promise;
+          },
+          async cancelPending() {},
+          show() {},
+          async dispose() {},
+        },
+      });
+      const select = (runId) =>
+        gatedHost.request({
+          action: 'execute',
+          sessionId: candidate.sessionId,
+          runId,
+          tool: 'BrowserControl',
+          input: { action: 'select', pageId: candidate.pageId },
+          origins: [],
+          full: false,
+          interactive: false,
+        });
+      try {
+        await gatedHost.request({ action: 'create', page: candidate });
+        const attempt = assert.rejects(select('pending-run'), /browser-control-revoked/);
+        await Promise.race([
+          lockRequested.promise,
+          attempt.then(() => assert.fail('control request ended before the input-lock request')),
+        ]);
+        await gatedHost.request({ action: 'revoke', sessionId: candidate.sessionId, manual: true });
+        delayedAck.resolve();
+        await attempt;
+        await assert.rejects(select('pending-run'), /browser-control-revoked/);
+        assert.equal((await select('new-run')).result.outcome, 'completed');
+      } finally {
+        delayedAck.resolve();
+        await gatedHost.dispose();
+      }
+    });
     await check('worker-startup-does-not-crash-host-or-acquire-worker-targets', async () => {
       const previous = new Set(webContents.getAllWebContents().map((w) => w.id));
       await host.request({ action: 'create', page: page('workers') });

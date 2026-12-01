@@ -1,7 +1,12 @@
-import { useCallback, useEffect, useState } from 'react';
-import { ArrowUpRight, BriefcaseBusiness, ShieldCheck } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ArrowUpRight, BriefcaseBusiness, ShieldCheck, Terminal } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { DesktopApi } from '../../../../shared/contracts/app';
+import {
+  EXTERNAL_AGENTS,
+  type ExternalAgentId,
+  type ExternalAgentStatus,
+} from '../../../../shared/contracts/external-agents';
 import type { SetTeamWorkProject, TeamWorkTask } from '../../../../shared/contracts/team-work';
 import {
   permissionModeSchema,
@@ -12,6 +17,49 @@ import {
 import { Select } from '../../components/ui/select';
 import { WorkspaceSelector } from '../chat/workspace-selector';
 import { TeamReadPermission, useTeamReadSettings } from './team-read-settings';
+
+export function useTeamWorkAgent(services: DesktopApi, characterId: string, active: boolean) {
+  const [agentId, setAgentId] = useState<ExternalAgentId | null>();
+  const [activity, setActivity] = useState<'load' | 'save' | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [changed, setChanged] = useState(0);
+  const inFlight = useRef<'load' | 'save' | null>(null);
+  const request = useCallback(
+    async (operation: 'load' | 'save', next?: ExternalAgentId | null) => {
+      if (inFlight.current) return;
+      inFlight.current = operation;
+      setActivity(operation);
+      setFailed(false);
+      try {
+        const result =
+          operation === 'save'
+            ? await services.setTeamWorkAgent({ characterId, agentId: next ?? null })
+            : await services.getTeamWorkAgent(characterId);
+        setAgentId(result);
+        if (operation === 'save') setChanged((revision) => revision + 1);
+      } catch {
+        setFailed(true);
+      } finally {
+        inFlight.current = null;
+        setActivity(null);
+      }
+    },
+    [characterId, services],
+  );
+  useEffect(() => {
+    if (active) void request('load');
+  }, [active, request]);
+  return {
+    agentId,
+    busy: activity !== null,
+    saving: activity === 'save',
+    failed,
+    changed,
+    isSaving: () => inFlight.current === 'save',
+    retry: () => void request('load'),
+    select: (value: ExternalAgentId | null) => void request('save', value),
+  };
+}
 
 export function TeamWorkControls({
   services,
@@ -25,6 +73,7 @@ export function TeamWorkControls({
   onSelect,
   onPermissionChange,
   onRetry,
+  agent,
 }: {
   services: DesktopApi;
   characterId: string;
@@ -37,10 +86,12 @@ export function TeamWorkControls({
   onSelect: (input: SetTeamWorkProject) => Promise<void>;
   onPermissionChange: (mode: PermissionMode | null) => void;
   onRetry: () => Promise<void>;
+  agent: ReturnType<typeof useTeamWorkAgent>;
 }) {
   const { t } = useTranslation('shell');
   const [selection, setSelection] = useState<WorkspaceSelection | null>(null);
   const [failed, setFailed] = useState(false);
+  const [agents, setAgents] = useState<ExternalAgentStatus[]>([]);
   const read = useTeamReadSettings(services, characterId);
   const readSettings = read.settings?.supported && !read.failed ? read.settings : null;
   const needsReadGrant = Boolean(workspace && readSettings && !readSettings.directory);
@@ -61,6 +112,22 @@ export function TeamWorkControls({
   useEffect(() => {
     if (active) void refresh();
   }, [active, refresh]);
+  useEffect(() => {
+    if (!active) return;
+    let current = true;
+    void services.getExternalAgents().then(
+      (result) => {
+        if (current) setAgents(result);
+      },
+      () => {
+        if (current) setAgents([]);
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [active, services]);
+
   async function selectWorkspace(project: Workspace | null) {
     const workspaceId = project?.workspaceId ?? null;
     if (
@@ -119,7 +186,7 @@ export function TeamWorkControls({
       )}
       {projectError === 'save' && <span role="status">{t('chat.team.workProjectSaveFailed')}</span>}
       <TeamReadPermission read={read} disabled={workspaceDisabled} />
-      {workspace && (
+      {workspace && agent.agentId === null && (
         <div className="team-settings-row">
           <span>{t('chat.team.workPermission')}</span>
           <div className="chat-composer-select" data-permission-mode={permissionMode ?? undefined}>
@@ -150,6 +217,46 @@ export function TeamWorkControls({
           </div>
         </div>
       )}
+      <div className="team-settings-row">
+        <span>{t('chat.team.dispatchAgent')}</span>
+        <div className="chat-composer-select">
+          <Select<ExternalAgentId | 'limea'>
+            aria-label={t('chat.team.dispatchAgent')}
+            className="chat-composer-select-trigger"
+            contentClassName="chat-permission-select-content"
+            value={agent.agentId === null ? 'limea' : agent.agentId}
+            placeholder={t(
+              agent.failed ? 'chat.team.externalAgents.unknownSelection' : 'chat.team.loading',
+            )}
+            disabled={disabled || agent.busy || agent.agentId === undefined}
+            icon={<Terminal aria-hidden="true" className="size-icon-md" />}
+            options={[
+              { value: 'limea', label: 'LimeA' },
+              ...EXTERNAL_AGENTS.map(({ id, name }) => {
+                const status = agents.find((item) => item.engine === id);
+                return {
+                  value: id,
+                  label: name,
+                  description:
+                    status?.availability === 'available'
+                      ? t(`chat.team.externalAgents.authentication.${status.authentication}`)
+                      : t(
+                          `chat.team.externalAgents.availability.${status?.availability ?? 'unchecked'}`,
+                        ),
+                };
+              }),
+            ]}
+            onValueChange={(value) => agent.select(value === 'limea' ? null : value)}
+          />
+        </div>
+      </div>
+      {agent.failed ? (
+        <button className="cy-composer__footer-button" type="button" onClick={agent.retry}>
+          {t('chat.team.externalAgents.retrySelection')}
+        </button>
+      ) : agent.agentId ? (
+        <p className="team-settings-agent-note">{t('chat.team.externalAgents.requiresFull')}</p>
+      ) : null}
     </>
   );
 }
@@ -190,7 +297,7 @@ export function useTeamWorkTasks(
         timer = setTimeout(() => void refresh(), 1000);
     };
     const unsubscribe = services.onChatEvent((event) => {
-      if (event.sessionId === sessionId && event.type === 'session-inputs-changed') void refresh();
+      if (event.type === 'session-inputs-changed' && event.sessionId === sessionId) void refresh();
     });
     void refresh();
     return () => {
@@ -230,6 +337,9 @@ export function TeamWorkReceipt({
       <p className="team-work-receipt-status">
         <span>{t(`chat.team.workStatus.${task.status}`)}</span>
         <span>{t(`chat.permission_${task.permissionMode}`)}</span>
+        {task.externalAgentId && (
+          <span>{EXTERNAL_AGENTS.find(({ id }) => id === task.externalAgentId)?.name}</span>
+        )}
       </p>
       {task.progress && (
         <p className="team-work-receipt-status">

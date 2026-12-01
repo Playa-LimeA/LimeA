@@ -16,7 +16,7 @@ import type { SessionInputStore } from './session-input-store.ts';
 import type { AttachmentStore } from './attachment-store.ts';
 import type { ModelRetryState } from '../../shared/contracts/model-attempts.ts';
 import type { ContextCompactionProgress } from '../../shared/contracts/context-compaction.ts';
-import type { ChatMessagePart } from '../../shared/contracts/chat.ts';
+import type { ChatMessagePart, WorkSessionAttentionKind } from '../../shared/contracts/chat.ts';
 import type {
   PermissionMode,
   Workspace,
@@ -89,6 +89,11 @@ export interface SessionCursor {
 export interface MessageCursor {
   sequence: number;
   messageId: string;
+}
+export interface WorkSessionAttentionRecord {
+  sessionId: string;
+  runId: string;
+  kind: WorkSessionAttentionKind;
 }
 export interface CreateSession {
   conversationMode?: import('../../shared/conversation-modes.ts').ActiveConversationMode;
@@ -194,6 +199,7 @@ export interface ConversationStore
     before?: SessionCursor;
     archived?: boolean;
   }): Promise<Page<SessionSummary, SessionCursor>>;
+  listWorkSessionAttention(): Promise<WorkSessionAttentionRecord[]>;
   updateSessionSidebar(input: {
     sessionId: string;
     pinned?: boolean;
@@ -201,6 +207,12 @@ export interface ConversationStore
     archived?: boolean;
     unread?: boolean;
   }): Promise<SessionSummary>;
+  claimAutoSessionTitle(input: { sessionId: string; inputMessageId: string }): Promise<boolean>;
+  commitAutoSessionTitle(input: {
+    sessionId: string;
+    inputMessageId: string;
+    title: string;
+  }): Promise<boolean>;
   getRun(runId: string): Promise<RunRecord | null>;
   getActiveRun(sessionId: string): Promise<RunRecord | null>;
   saveOutput(input: SaveOutput): Promise<MessageSummary>;

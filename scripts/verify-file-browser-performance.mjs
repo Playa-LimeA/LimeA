@@ -8,7 +8,12 @@ import { resolve, join, relative, isAbsolute } from 'node:path';
 
 // Run after pnpm build. Isolated data only; no user workspace is inspected or changed.
 const profile = await mkdtemp(join(tmpdir(), 'limea-files-perf-'));
-const env = { ...process.env, LIMEA_USER_DATA_DIR: profile, LIMEA_DISABLE_SANDBOX_SETUP: '1' };
+const env = {
+  ...process.env,
+  LIMEA_USER_DATA_DIR: profile,
+  LIMEA_SKIP_FIRST_LAUNCH: '1',
+  LIMEA_DISABLE_SANDBOX_SETUP: '1',
+};
 delete env.ELECTRON_RUN_AS_NODE;
 delete env.ELECTRON_RENDERER_URL;
 let application;

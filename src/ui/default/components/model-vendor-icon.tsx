@@ -1,5 +1,4 @@
-import type { CSSProperties } from 'react';
-import { Box } from 'lucide-react';
+import { BrandIcon, type BrandIconAppearance, type BrandIconAsset } from './brand-icon';
 import openai from '../assets/model-vendors/openai.svg?url';
 import anthropic from '../assets/model-vendors/anthropic.svg?url';
 import glm from '../assets/model-vendors/zai.svg?url';
@@ -21,7 +20,7 @@ import mistral from '../assets/model-vendors/mistral-color.svg?url';
 import cohere from '../assets/model-vendors/cohere-color.svg?url';
 import yi from '../assets/model-vendors/yi-color.svg?url';
 
-const brandIcons: Record<string, { src: string; monochrome?: boolean }> = {
+const brandIcons: Record<string, BrandIconAsset> = {
   openai: { src: openai, monochrome: true },
   anthropic: { src: anthropic, monochrome: true },
   glm: { src: glm, monochrome: true },
@@ -44,56 +43,10 @@ const brandIcons: Record<string, { src: string; monochrome?: boolean }> = {
   yi: { src: yi },
 };
 
-export interface ModelVendorIconProps {
+export interface ModelVendorIconProps extends BrandIconAppearance {
   vendorId: string;
-  size?: number | string;
-  className?: string;
 }
 
-export function ModelVendorIcon({
-  vendorId,
-  size = 'var(--ui-icon-brand)',
-  className,
-}: ModelVendorIconProps) {
-  const icon = brandIcons[vendorId];
-  const style: CSSProperties = {
-    display: 'inline-block',
-    width: size,
-    height: size,
-    flexShrink: 0,
-    verticalAlign: 'middle',
-  };
-
-  if (!icon)
-    return (
-      <Box aria-hidden="true" className={className} size={size} strokeWidth={1.6} style={style} />
-    );
-
-  // 外部 SVG 的 currentColor 不继承宿主颜色；使用原图轮廓作遮罩，让单色品牌适配现有主题。
-  if (icon.monochrome) {
-    const maskStyle: CSSProperties = {
-      ...style,
-      backgroundColor: 'currentColor',
-      maskImage: `url("${icon.src}")`,
-      maskPosition: 'center',
-      maskRepeat: 'no-repeat',
-      maskSize: 'contain',
-      WebkitMaskImage: `url("${icon.src}")`,
-      WebkitMaskPosition: 'center',
-      WebkitMaskRepeat: 'no-repeat',
-      WebkitMaskSize: 'contain',
-    };
-    return <span aria-hidden="true" className={className} style={maskStyle} />;
-  }
-
-  return (
-    <img
-      alt=""
-      aria-hidden="true"
-      className={className}
-      draggable={false}
-      src={icon.src}
-      style={{ ...style, objectFit: 'contain' }}
-    />
-  );
+export function ModelVendorIcon({ vendorId, ...appearance }: ModelVendorIconProps) {
+  return <BrandIcon asset={brandIcons[vendorId]} {...appearance} />;
 }

@@ -6,6 +6,7 @@ import {
   useContext,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from 'react';
@@ -25,7 +26,12 @@ import { ReasoningPart } from './reasoning-part';
 import { ToolPart } from './tool-part';
 import { findFinalAnswerIndex } from './message-events';
 import { AssistantMarkdown } from './assistant-markdown';
-import { LocalImageMessageContext } from '../../components/ai-elements/local-image';
+import {
+  LocalImageHostContext,
+  LocalImageMessageContext,
+} from '../../components/ai-elements/local-image';
+import { createGeneratedImagePreviewLoader } from '../../components/ai-elements/generated-image-preview-loader';
+import { imagePreviewUrl } from '../../components/image-preview-url';
 import { CommandNavigationContext } from './tools/command-view-context';
 import type { DeliveredSteer } from '../../../../shared/contracts/session-inputs';
 import { useProcessDensity } from '../../theme/appearance-settings-context';
@@ -38,6 +44,7 @@ import {
   UnifiedProcessActivity,
 } from './process-overview';
 import { isPinnedTool, latestTodo } from './process-summary';
+import { StandardProcessView } from './standard-process-view';
 import './input-queue.css';
 import './process-density.css';
 
@@ -85,7 +92,27 @@ export const AssistantMessage = memo(function AssistantMessage({
 }: AssistantMessageProps) {
   const { t } = useTranslation('shell');
   const density = useProcessDensity();
+  const standard = density === 'standard' && activeMainRunId !== undefined;
+  const compactDensity = density === 'compact' || (density === 'standard' && !standard);
   const navigation = useContext(CommandNavigationContext);
+  const imageHost = useContext(LocalImageHostContext);
+  const generatedReferences = Boolean(imageHost?.generatedMessageReferences);
+  const readGeneratedImage = imageHost?.generated;
+  const { sessionId, messageId } = message;
+  const loadGeneratedImage = useMemo(() => {
+    if (!generatedReferences || !readGeneratedImage) return undefined;
+    return createGeneratedImagePreviewLoader(async (executionId) => {
+      const { data, mediaType } = await readGeneratedImage({
+        sessionId,
+        messageId,
+        executionId,
+        reference: 'message',
+      });
+      return imagePreviewUrl(data, mediaType);
+    });
+  }, [generatedReferences, readGeneratedImage, sessionId, messageId]);
+  const [gallerySelection, setGallerySelection] = useState<{ id: string }>();
+  const locateGeneratedImage = useCallback((id: string) => setGallerySelection({ id }), []);
   const openReference = useCallback(
     (reference: FileReference) => onOpenFileReference?.(reference, message.sessionId),
     [onOpenFileReference, message.sessionId],
@@ -123,23 +150,24 @@ export const AssistantMessage = memo(function AssistantMessage({
     );
   const answerIndex = findFinalAnswerIndex(message.parts, steers);
   const working = message.status === 'partial' && isStreaming;
-  const primaryCompact = density === 'compact' && activeMainRunId !== undefined;
-  const activityInHeader = density === 'compact' && working && activeMainRunId === message.runId;
+  const primaryCompact = compactDensity && activeMainRunId !== undefined;
+  const activityInHeader = compactDensity && working && activeMainRunId === message.runId;
   // 原生搜索事件可能晚于最终正文，精简模式仍将它们归入过程区。
   const compact =
-    density === 'compact' &&
+    compactDensity &&
     (activityInHeader ||
       message.parts.some(
         (part) =>
           part.kind === 'tool' || readNativeSearchPart(part)?.observation.type === 'activity',
       ));
-  const processParts = !hasProcessParts
-    ? []
-    : answerIndex < 0
-      ? message.parts
-      : compact
-        ? message.parts.filter((part, index) => index < answerIndex || part.kind === 'search')
-        : message.parts.slice(0, answerIndex);
+  const processParts =
+    standard || !hasProcessParts
+      ? []
+      : answerIndex < 0
+        ? message.parts
+        : compact
+          ? message.parts.filter((part, index) => index < answerIndex || part.kind === 'search')
+          : message.parts.slice(0, answerIndex);
   const answerParts = !hasProcessParts
     ? message.parts
     : answerIndex < 0
@@ -155,13 +183,14 @@ export const AssistantMessage = memo(function AssistantMessage({
   const timelineOpen = preference?.timelineOpen ?? false;
   const setProcessOpen = (next: boolean) =>
     savePreference(summaryInside ? { open: next } : { open: next, timelineOpen: next });
-  const startedAt = primaryCompact
-    ? message.createdAt
-    : (processParts.reduce<number | null>(
-        (earliest, part) =>
-          earliest === null ? part.startedAt : Math.min(earliest, part.startedAt),
-        null,
-      ) ?? message.createdAt);
+  const startedAt =
+    primaryCompact || standard
+      ? message.createdAt
+      : (processParts.reduce<number | null>(
+          (earliest, part) =>
+            earliest === null ? part.startedAt : Math.min(earliest, part.startedAt),
+          null,
+        ) ?? message.createdAt);
   const finishedAt = message.parts.reduce<number | null>(
     (latest, part) =>
       part.endedAt === null
@@ -174,7 +203,7 @@ export const AssistantMessage = memo(function AssistantMessage({
   const [clock, setClock] = useState(() => ({ sampledAt: Date.now(), duringRun: working }));
   let elapsedAt = finishedAt ?? message.updatedAt;
   if (working) elapsedAt = clock.sampledAt;
-  else if (primaryCompact) {
+  else if (primaryCompact || standard) {
     // 终态分块可能早于等待结束，实时回执至少保留已显示的运行耗时。
     elapsedAt = Math.max(elapsedAt, message.updatedAt, clock.duringRun ? clock.sampledAt : 0);
   }
@@ -236,6 +265,8 @@ export const AssistantMessage = memo(function AssistantMessage({
                 sessionId: message.sessionId,
                 messageId: message.messageId,
                 streaming: isStreaming,
+                ...(generatedReferences ? { locateGeneratedImage } : {}),
+                ...(loadGeneratedImage ? { loadGeneratedImage } : {}),
               }}
             >
               <AssistantMarkdown
@@ -350,7 +381,24 @@ export const AssistantMessage = memo(function AssistantMessage({
 
   return (
     <>
-      {canExpandProcess ? (
+      {standard ? (
+        <StandardProcessView
+          message={message}
+          avatar={avatarSlot}
+          working={working}
+          elapsedAt={elapsedAt}
+          elapsedSeconds={elapsedSeconds}
+          interrupted={compactInterruption}
+          waitingForQuizContinue={waitingForQuizContinue}
+          waitingForCommand={waitingForCommand}
+          open={preference?.open ?? false}
+          onOpenChange={(next) => savePreference({ open: next })}
+          onOpenRequestDetails={onOpenRequestDetails}
+          preferences={toolPreferences}
+          renderPart={renderPart}
+          renderSteer={renderSteer}
+        />
+      ) : canExpandProcess ? (
         <Collapsible.Root
           className="chat-process"
           data-message-id={message.messageId}
@@ -426,7 +474,8 @@ export const AssistantMessage = memo(function AssistantMessage({
           title={t('chat.tools.errors.tool-result-unknown')}
         />
       )}
-      {answerParts.map((part) => (compact && part.kind === 'search' ? null : renderPart(part)))}
+      {!standard &&
+        answerParts.map((part) => (compact && part.kind === 'search' ? null : renderPart(part)))}
       {sources.length > 0 && <NativeSearchSources sources={sources} />}
       {generated.length > 0 && (
         <Suspense fallback={null}>
@@ -434,10 +483,12 @@ export const AssistantMessage = memo(function AssistantMessage({
             views={generated}
             sessionId={message.sessionId}
             messageId={message.messageId}
+            selection={gallerySelection}
           />
         </Suspense>
       )}
       {!activityInHeader &&
+        !standard &&
         working &&
         message.contextCompaction?.status !== 'running' &&
         !message.parts.some((part) => part.kind === 'tool' || part.text.trim()) && (

@@ -23,6 +23,9 @@ import type { DatabaseProgress, StorageFailure } from '../../shared/contracts/da
 import type { DatabaseEvent, StoreMethod } from './protocol.ts';
 import type { BeginRun, FinishRun } from '../../harness/ports/run-store.ts';
 import type { ChatMessagePart, ChatMessagePartState } from '../../shared/contracts/chat.ts';
+import { browserAssistanceQuestion } from '../../shared/contracts/browser-assistance.ts';
+import type { AskInput } from '../../shared/contracts/tools/ask.ts';
+import type { ToolInput } from '../../shared/contracts/tools/tool.ts';
 import { emptyModelResponse } from '../../shared/contracts/model-attempts.ts';
 import type { FileChangeCard, FileChangePreview } from '../../shared/contracts/file-changes.ts';
 import {
@@ -491,6 +494,211 @@ test('长运行的步骤和请求超过旧上限后仍完整保存，重启查�
     }
   }));
 
+test('Work 待处理摘要覆盖后台询问、浏览器协助及可操作审批，更新不受通知故障影响', async () =>
+  temporary(async (_directory, databasePath) => {
+    let invalidations = 0;
+    const client = createDatabaseClient({
+      databasePath,
+      migrationsDirectory: resources,
+      workerPath,
+      onWorkSessionAttentionChanged() {
+        invalidations++;
+        throw Error('侧栏事件暂不可用');
+      },
+    });
+    const { store } = client;
+    const prepare = async (
+      index: number,
+      sessionId: string,
+      name: 'Ask' | 'Read' | 'BrowserControl',
+      input: ToolInput,
+      conversationMode: 'work' | 'chat' = 'work',
+    ) => {
+      const { runId, outputMessageId } = runInput(index);
+      const executionId = `execution-${index}`;
+      const stepId = `step-${index}`;
+      await store.createSession({ sessionId, title: sessionId, conversationMode });
+      await store.beginRun({ ...runInput(index), sessionId, conversationMode });
+      await store.beginModelStep({ runId, stepId, ordinal: 0 });
+      await store.beginTool({
+        name,
+        executionId,
+        runId,
+        stepId,
+        callId: executionId,
+        messageId: outputMessageId,
+        partId: executionId,
+        ordinal: 0,
+        revision: 1,
+        parts: [
+          {
+            ...part(executionId, 'tool', 0, ''),
+            tool: {
+              executionId,
+              stepId,
+              callId: executionId,
+              name,
+              status: 'input-streaming',
+              inputText: '',
+              startedAt: null,
+              finishedAt: null,
+            },
+          },
+        ],
+      });
+      await store.finishModelStep(stepId);
+      await store.queueTool({ executionId, input });
+      if (name !== 'Read') await store.claimTool(executionId);
+      return { sessionId, runId, outputMessageId, executionId };
+    };
+    const questions: AskInput = {
+      questions: [
+        {
+          id: 'confirm',
+          question: '确认选项',
+          type: 'single',
+          options: [{ label: '继续' }, { label: '返回' }],
+        },
+      ],
+    };
+    const assist = { action: 'assist' as const, pageId: 'page', reason: '需要操作网页' };
+    const read = { file_path: 'notes.txt' };
+    try {
+      await client.ready;
+      const approval = await prepare(1, 'approval', 'Read', read);
+      const ask = await prepare(2, 'ask', 'Ask', questions);
+      const browser = await prepare(3, 'browser', 'BrowserControl', assist);
+      const chat = await prepare(4, 'chat', 'Ask', questions, 'chat');
+      const delegated = await prepare(5, 'delegated', 'Ask', questions);
+      const askQuestion = (executionId: string) =>
+        store.createQuestion({ questionId: executionId, executionId, questions, timeoutMs: null });
+      const createApproval = (
+        approvalId: string,
+        path: string,
+        automatic = false,
+        kind: 'file' | 'connection-write' | 'mcp-tool' = 'file',
+      ) =>
+        store.createApproval({
+          approvalId,
+          executionId: approval.executionId,
+          path,
+          inputJson: JSON.stringify(read),
+          automatic,
+          kind,
+        });
+      const expectAttention = (sessionId: string, runId: string, kind: string) => ({
+        sessionId,
+        runId,
+        kind,
+      });
+      const approvalAttention = expectAttention(approval.sessionId, approval.runId, 'approval');
+      const askAttention = expectAttention(ask.sessionId, ask.runId, 'question');
+      const browserAttention = expectAttention(
+        browser.sessionId,
+        browser.runId,
+        'browser-assistance',
+      );
+
+      assert.deepEqual(await store.listWorkSessionAttention(), []);
+      assert.equal((await createApproval('auto', 'notes.txt', true)).status, 'approved');
+      assert.equal(invalidations, 0);
+      await createApproval('connection-write', 'POST /resource', false, 'connection-write');
+      await askQuestion(ask.executionId);
+      await store.createQuestion({
+        questionId: browser.executionId,
+        executionId: browser.executionId,
+        toolName: 'BrowserControl',
+        questions: browserAssistanceQuestion(assist),
+        timeoutMs: null,
+      });
+      assert.equal(invalidations, 3);
+      await askQuestion(chat.executionId);
+      inspect(databasePath, (db) => {
+        db.prepare('INSERT INTO team_work_selections(source_run_id,workspace_id) VALUES(?,?)').run(
+          chat.runId,
+          'project',
+        );
+        db.prepare(
+          `INSERT INTO team_work_tasks(task_id,source_run_id,source_session_id,source_execution_id,
+          character_id,workspace_id,permission_mode,title,instructions,request_key,work_session_id,
+          work_run_id,created_at,updated_at) VALUES('task',?,?,?,'role','project','request','标题','任务说明',?,?,?,1,1)`,
+        ).run(
+          chat.runId,
+          chat.sessionId,
+          'dispatch',
+          'delegated-request',
+          delegated.sessionId,
+          delegated.runId,
+        );
+      });
+      assert.ok((await askQuestion(delegated.executionId)).delegatedTo);
+      assert.deepEqual(await store.listWorkSessionAttention(), [
+        approvalAttention,
+        askAttention,
+        browserAttention,
+      ]);
+
+      const denied = await store.decideApproval({
+        approvalId: 'connection-write',
+        approved: false,
+      });
+      assert.equal(denied.status, 'denied');
+      assert.equal(
+        await store.getActiveRun(approval.sessionId).then((run) => run?.runId),
+        approval.runId,
+      );
+      assert.deepEqual(await store.listWorkSessionAttention(), [askAttention, browserAttention]);
+      await store.answerQuestion({
+        questionId: ask.executionId,
+        answers: [{ id: 'confirm', selected: ['继续'] }],
+      });
+      await store.finishRun({
+        runId: browser.runId,
+        revision: 2,
+        status: 'cancelled',
+        parts: (await store.getMessage(browser.outputMessageId))!.parts.map((item) => ({
+          ...item,
+          state: 'cancelled',
+          endedAt: Date.now(),
+        })),
+      });
+      assert.deepEqual(await store.listWorkSessionAttention(), []);
+
+      const server = {
+        serverId: 'ed436de5-1515-46ef-a6f8-f1657037fcdb',
+        name: '服务',
+        url: 'https://example.com/mcp',
+        revision: 1,
+        credentialVersion: 0,
+        catalogRevision: 0,
+        generation: null,
+        encryptedHeaders: null,
+        removed: false,
+        timeoutMs: 5000,
+        tools: [],
+      };
+      await store.saveMcpServer({ server, expectedRevision: 0 });
+      await createApproval('mcp', JSON.stringify({ serverId: server.serverId }), false, 'mcp-tool');
+      assert.deepEqual(await store.listWorkSessionAttention(), [approvalAttention]);
+      const beforeRevocation = invalidations;
+      await store.saveMcpServer({
+        server: { ...server, revision: 2, removed: true },
+        expectedRevision: 1,
+      });
+      assert.equal(invalidations, beforeRevocation + 1);
+      assert.deepEqual(await store.listWorkSessionAttention(), []);
+
+      await createApproval('interrupted-tool', 'other.txt');
+      assert.deepEqual(await store.listWorkSessionAttention(), [approvalAttention]);
+      const beforeToolEnded = invalidations;
+      await store.finishTool({ executionId: approval.executionId, status: 'cancelled' });
+      assert.equal(invalidations, beforeToolEnded + 1);
+      assert.deepEqual(await store.listWorkSessionAttention(), []);
+    } finally {
+      await client.close();
+    }
+  }));
+
 test('文件工具迁移保留旧工具、审批和执行策略记录', async () =>
   temporary(async (directory, databasePath) => {
     const migrationsDirectory = await migrationFixture(directory);
@@ -697,6 +905,128 @@ test('工作线程排空已接受写入，拒绝新操作，重复关闭共用�
       assert.equal(await client.store.getSession('late'), null);
     } finally {
       await client.close();
+    }
+  });
+});
+
+test('后台标题一次领取，核对首条输入，手动同名和归档均使结果失效', async () => {
+  await temporary(async (_directory, databasePath) => {
+    let client = createDatabaseClient({ workerPath, databasePath, migrationsDirectory: resources });
+    const start = async (index: number, options: Partial<BeginRun> = {}) => {
+      const input = {
+        ...runInput(index),
+        sessionId: `title-session-${index}`,
+        createSession: true,
+        title: '本地标题',
+        ...options,
+      };
+      await client.store.beginRun(input);
+      return { sessionId: input.sessionId, inputMessageId: input.inputMessageId };
+    };
+    const finish = (index: number) =>
+      client.store.finishRun({
+        runId: `run-${index}`,
+        revision: 1,
+        content: '回复',
+        status: 'completed',
+      });
+    try {
+      await client.ready;
+      const first = await start(1);
+      const wrongMessage = { ...first, inputMessageId: 'assistant-1' };
+      assert.equal(await client.store.claimAutoSessionTitle(wrongMessage), false);
+      assert.equal(await client.store.commitAutoSessionTitle({ ...first, title: '未领取' }), false);
+      assert.deepEqual(
+        await Promise.all([
+          client.store.claimAutoSessionTitle(first),
+          client.store.claimAutoSessionTitle(first),
+        ]),
+        [true, false],
+      );
+      await finish(1);
+      const before = await client.store.updateSessionSidebar({
+        sessionId: first.sessionId,
+        pinned: true,
+        unread: true,
+      });
+      assert.equal(
+        await client.store.commitAutoSessionTitle({ ...wrongMessage, title: '错误' }),
+        false,
+      );
+      assert.equal(
+        await client.store.commitAutoSessionTitle({ ...first, title: '生成标题' }),
+        true,
+      );
+      assert.deepEqual(await client.store.getSession(first.sessionId), {
+        ...before,
+        title: '生成标题',
+      });
+      assert.equal(await client.store.commitAutoSessionTitle({ ...first, title: '重复' }), false);
+      assert.equal(await client.store.claimAutoSessionTitle(first), false);
+
+      const renamed = await start(2);
+      assert.equal(await client.store.claimAutoSessionTitle(renamed), true);
+      await client.store.updateSessionSidebar({ sessionId: renamed.sessionId, title: '本地标题' });
+      assert.equal(await client.store.commitAutoSessionTitle({ ...renamed, title: '迟到' }), false);
+      assert.equal(await client.store.claimAutoSessionTitle(renamed), false);
+
+      const archived = await start(3);
+      await finish(3);
+      assert.equal(await client.store.claimAutoSessionTitle(archived), true);
+      await client.store.updateSessionSidebar({ sessionId: archived.sessionId, archived: true });
+      await client.store.updateSessionSidebar({ sessionId: archived.sessionId, archived: false });
+      assert.equal(
+        await client.store.commitAutoSessionTitle({ ...archived, title: '迟到' }),
+        false,
+      );
+      assert.equal(await client.store.claimAutoSessionTitle(archived), false);
+
+      assert.equal(
+        await client.store.claimAutoSessionTitle(await start(4, { origin: 'plugin' })),
+        false,
+      );
+      assert.equal(
+        await client.store.claimAutoSessionTitle(await start(5, { content: ' \n ' })),
+        false,
+      );
+      const claimed = await start(6);
+      assert.equal(await client.store.claimAutoSessionTitle(claimed), true);
+      const unclaimed = await start(7);
+      await client.close();
+      client = createDatabaseClient({ workerPath, databasePath, migrationsDirectory: resources });
+      await client.ready;
+      assert.equal(
+        await client.store.commitAutoSessionTitle({ ...claimed, title: '重启后' }),
+        false,
+      );
+      assert.equal(await client.store.claimAutoSessionTitle(claimed), false);
+      assert.equal(await client.store.claimAutoSessionTitle(unclaimed), false);
+      assert.equal((await client.store.getSession(claimed.sessionId))?.title, '本地标题');
+    } finally {
+      await client.close();
+    }
+  });
+});
+
+test('标题生成迁移保留历史会话标题，升级后不领取历史首条消息', async () => {
+  await temporary(async (directory, databasePath) => {
+    const oldResources = await migrationFixture(directory);
+    const manifestFile = join(oldResources, 'manifest.json');
+    const manifest = JSON.parse(await readFile(manifestFile, 'utf8')) as { id: string }[];
+    await writeFile(manifestFile, JSON.stringify(manifest.filter((row) => row.id < '0118')));
+    const input = { ...runInput(), createSession: true, title: '历史标题' };
+    const { sessionId, inputMessageId } = input;
+    const claim = { sessionId, inputMessageId };
+    let database = await openDatabase({ databasePath, migrationsDirectory: oldResources });
+    try {
+      database.store.beginRun(input);
+      assert.equal(database.store.claimAutoSessionTitle(claim), false);
+      database.close();
+      database = await openDatabase({ databasePath, migrationsDirectory: resources });
+      assert.equal(database.store.getSession(sessionId)?.title, '历史标题');
+      assert.equal(database.store.claimAutoSessionTitle(claim), false);
+    } finally {
+      database.close();
     }
   });
 });

@@ -4,6 +4,7 @@ import {
   browserFailure,
   browserRootIdentity,
   fileIdentity,
+  inspectBrowserExternalTarget,
   readBrowserDirectory,
   readBrowserPreview,
   relativeBrowserPath,
@@ -30,6 +31,7 @@ export function createFileBrowserSystem(options: {
     relativePath: relativeBrowserPath,
     resolvePath: resolveBrowserPath,
     pathIdentity: async (path) => fileIdentity(await stat(path)),
+    inspectExternalTarget: inspectBrowserExternalTarget,
     readDirectory: readBrowserDirectory,
     async readPreview(root, requested, position, signal, { owner, ...rest } = {}) {
       const lease =

@@ -7,12 +7,14 @@ import { createRunController } from '../../harness/core/run-controller.ts';
 import type { ModelPreferences } from '../../shared/contracts/model-preferences.ts';
 import type { ModelDriver } from '../../harness/ports/model-driver.ts';
 import { openDatabase } from '../../infrastructure/database/open-database.ts';
+import { canonicalWorkspace } from '../../infrastructure/filesystem/workspace-path.ts';
 import type { ConversationCommandReceipt } from '../../shared/contracts/conversation-commands.ts';
 import type { ConversationStore } from '../ports/conversation-store.ts';
 import type {
   ContextArchiveStore,
   ContextCompactionProgressStore,
 } from '../ports/context-archive-store.ts';
+import { createWorkspaceService } from '../projects/workspaces.ts';
 import { createChatService } from './chat-service.ts';
 import { createContextArchiveService } from './context-archive-service.ts';
 import { createConversationCommandService } from './conversation-command-service.ts';
@@ -28,6 +30,7 @@ async function fixture(
     smallBatches?: boolean;
     pauseAdmission?: Promise<void>;
     preferences?: () => ModelPreferences;
+    projectInstructions?: string;
   } = {},
 ) {
   const directory = await mkdtemp(join(tmpdir(), 'limea-conversation-commands-'));
@@ -41,6 +44,12 @@ async function fixture(
       async (...args: unknown[]) => Reflect.apply(method, db.store, args),
     ]),
   ) as unknown as ConversationStore & ContextArchiveStore & ContextCompactionProgressStore;
+  const workspaces = options.projectInstructions
+    ? createWorkspaceService(store, join(directory, 'data'), canonicalWorkspace)
+    : undefined;
+  await workspaces?.initialize();
+  const project = await workspaces?.register(directory);
+  const instructionReads: string[] = [];
   const finished = new Map<string, PromiseWithResolvers<void>>();
   const completion = (runId: string) => {
     let value = finished.get(runId);
@@ -82,6 +91,13 @@ async function fixture(
         }
       : store,
     runs,
+    ...(workspaces ? { workspaces } : {}),
+    ...(options.projectInstructions && {
+      async loadProjectInstructions(workspaceRoot: string) {
+        instructionReads.push(workspaceRoot);
+        return options.projectInstructions;
+      },
+    }),
     measureHistory: options.smallBatches
       ? async (input) => {
           const size = await store.measureContextArchiveHistory(input);
@@ -97,7 +113,7 @@ async function fixture(
       return {
         contextWindow: 100_000,
         maxOutputTokens: 1000,
-        toolsSupported: variant !== 'side-chat',
+        toolsSupported: !project && variant !== 'side-chat',
         async *stream(input) {
           requests.push({ ...input, messages: structuredClone(input.messages) });
           if (stream) {
@@ -133,6 +149,12 @@ async function fixture(
       inputMessageId: `${id}-input`,
       outputMessageId: `${id}-output`,
       content,
+      ...(project && {
+        workspaceId: project.workspaceId,
+        workspaceRoot: project.root,
+        projectRevision: project.revision,
+        permissionMode: 'auto' as const,
+      }),
     });
     await store.finishRun({ runId: id, revision: 1, status, content: answer });
     return run;
@@ -147,7 +169,7 @@ async function fixture(
     assert.ok(directory.startsWith(join(tmpdir(), 'limea-conversation-commands-')));
     await rm(directory, { recursive: true, force: true, maxRetries: 5 });
   });
-  return { store, commands, chat, seed, settle, requests, variants };
+  return { store, commands, chat, seed, settle, requests, variants, project, instructionReads };
 }
 
 test('纯分支和侧聊无需模型，重复请求固定目标和锚点', async (t) => {
@@ -244,6 +266,44 @@ test('带正文压缩先整理再普通回答，命令重试不重新派发已�
     done.targetRunId,
   );
   assert.equal(f.requests.length, count);
+});
+
+test('压缩只在项目正文确实进入正式回复时读取约定，模型不支持工具也可接收', async (t) => {
+  const instructions = '请使用项目验收脚本';
+  const f = await fixture(t, undefined, { projectInstructions: instructions });
+  await f.seed('最早一轮');
+  await f.seed('最近一轮');
+  const command = { sourceSessionId, command: 'compact' as const };
+  const compactOnly = await f.settle(
+    await f.commands.submit({ ...command, requestKey: 'project-compact', content: '' }, connection),
+  );
+  assert.equal(compactOnly.stage, 'completed');
+  assert.deepEqual(f.instructionReads, []);
+  assert.ok(f.requests.length > 0 && f.requests.every((request) => request.contextSummary));
+
+  await f.seed('新增一轮');
+  const content = '回答项目问题';
+  const withReply = await f.settle(
+    await f.commands.submit(
+      { ...command, requestKey: 'project-compact-with-text', content },
+      connection,
+    ),
+  );
+  assert.equal(withReply.stage, 'completed');
+  assert.ok(withReply.bodyDispatched);
+  assert.deepEqual(f.instructionReads, [f.project!.root]);
+  assert.ok(
+    f.requests
+      .filter((request) => request.contextSummary)
+      .every((request) => request.projectInstructions === undefined),
+  );
+  const [reply, ...otherReplies] = f.requests.filter((request) => !request.contextSummary);
+  assert.deepEqual(otherReplies, []);
+  assert.equal(reply?.projectInstructions?.text, instructions);
+  assert.deepEqual(reply.messages[reply.projectInstructions.userMessageIndex], {
+    role: 'user',
+    content,
+  });
 });
 
 test('压缩失败留下未派发正文，显式重试仅派发一次且历史不重复旧正文', async (t) => {

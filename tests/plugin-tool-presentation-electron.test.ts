@@ -106,6 +106,7 @@ test(
     const env: NodeJS.ProcessEnv = {
       ...process.env,
       LIMEA_USER_DATA_DIR: join(root, 'profile'),
+      LIMEA_SKIP_FIRST_LAUNCH: '1',
       LIMEA_DISABLE_SANDBOX_SETUP: '1',
     };
     delete env.ELECTRON_RUN_AS_NODE;
@@ -322,7 +323,10 @@ test(
         await icons.evaluateAll((items) => items.map((item) => item.getAttribute('aria-label'))),
         ['Notion 只读', 'Broken plugin'],
       );
-      assert.equal(await ranking.innerText(), '热门插件');
+      const rankingText = await ranking.innerText();
+      assert.match(rankingText, /^热门插件\n/);
+      assert.match(rankingText, /Notion 只读\s+\d+ 次/);
+      assert.match(rankingText, /Broken plugin\s+\d+ 次/);
       assert.equal(await icons.first().getAttribute('title'), 'Notion 只读');
       const firstIcon = await icons.first().boundingBox();
       const secondIcon = await icons.nth(1).boundingBox();

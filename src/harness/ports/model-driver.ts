@@ -140,6 +140,8 @@ export interface ModelDriver {
      * 只说明之前的消息不含每步重新生成的内容，不承诺与上次请求一致。
      */
     runtimeSuffixStart?: number;
+    /** 本轮项目约定及当前用户输入在请求副本中的位置。 */
+    projectInstructions?: { text: string; userMessageIndex: number };
     signal: AbortSignal;
     /** 内核按本次请求内容确定的总时限，包含连接、输出与重试等待。 */
     timeoutMs?: number;

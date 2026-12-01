@@ -1,6 +1,10 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import type { PublicSpeechConfiguration, SpeechOperationContext } from '@limea/plugin-api';
-import type { SpeechStore } from '../ports/speech-store.ts';
+import type {
+  SpeechReferenceAudio,
+  SpeechReferenceAudioReader,
+  SpeechStore,
+} from '../ports/speech-store.ts';
 import type {
   createAbilityPluginHost,
   RegisteredSpeechProvider,
@@ -17,7 +21,9 @@ import {
   type StoredSpeechConfiguration,
   speechProfileCommandSchema,
   type SpeechProfileCommand,
+  type MimoReferenceSelection,
 } from '../../shared/contracts/speech-channels.ts';
+import { MIMO_PROVIDER_ID, MIMO_REFERENCE_FIELD } from '../../shared/contracts/mimo-speech.ts';
 import { speechError } from '../../shared/contracts/speech-error.ts';
 import {
   checkedValidation,
@@ -43,19 +49,24 @@ export function createSpeechChannels(options: {
     binding?: Omit<SpeechCredentialRequest, 'ciphertext'>,
   ): Promise<string | null>;
   readFile(reference: string, providerId: string): Promise<{ bytes: Uint8Array; name: string }>;
+  readMimoReference: SpeechReferenceAudioReader;
 }) {
   let library: SpeechLibrary;
   let writes: Promise<unknown> = Promise.resolve();
   const failures = new Map<string, string>();
+  let draftReference:
+    { selection: MimoReferenceSelection; sample: SpeechReferenceAudio } | undefined;
+  let readingReference: AbortController | undefined;
   const mutate = <T>(action: () => Promise<T>) => {
     const task = writes.then(action);
     writes = task.catch(() => {});
     return task;
   };
-  const persist = async (next: SpeechLibrary) => {
+  const persist = async (next: SpeechLibrary, referenceAudio?: SpeechReferenceAudio) => {
     library = await options.store.saveSpeechLibrary({
       expectedRevision: library.revision,
       state: { ...next, revision: library.revision + 1 },
+      ...(referenceAudio ? { referenceAudio } : {}),
     });
   };
   const configFor = (entry: RegisteredSpeechProvider) =>
@@ -157,6 +168,7 @@ export function createSpeechChannels(options: {
         }
     const order = [
       'limea.minimax',
+      MIMO_PROVIDER_ID,
       ...[...options.host.installations.values()].flatMap((r) =>
         'speech' in r.manifest ? r.manifest.speech.map((d) => d.id) : [],
       ),
@@ -214,6 +226,31 @@ export function createSpeechChannels(options: {
       characterBindings: { ...library.characterBindings },
     };
   };
+  const requireMimoReferenceSelection = (input: MimoReferenceSelection) => {
+    if (!options.host.speechProviders.has(MIMO_PROVIDER_ID))
+      throw speechError('speech-provider-unavailable');
+    if (input.expectedRevision !== library.revision) throw speechError('speech-settings-conflict');
+  };
+  const prepareMimoAudio = (input: SaveSpeechChannelInput) => {
+    if (input.providerId !== MIMO_PROVIDER_ID) return undefined;
+    const reference = input.options[MIMO_REFERENCE_FIELD];
+    if (!input.profile || typeof reference !== 'string')
+      throw speechError('speech-reference-invalid');
+    const { profileId } = input.profile;
+    const previous = library.profiles[profileId];
+    if (
+      previous?.providerId === MIMO_PROVIDER_ID &&
+      previous.options[MIMO_REFERENCE_FIELD] === reference
+    )
+      return undefined;
+    if (
+      draftReference?.sample.reference !== reference ||
+      draftReference.selection.profileId !== profileId ||
+      draftReference.selection.expectedRevision !== input.expectedRevision
+    )
+      throw speechError('speech-reference-invalid');
+    return draftReference.sample;
+  };
   const prepare = (input: SaveSpeechChannelInput, credentials?: Record<string, string | null>) => {
     if (input.expectedRevision !== library.revision) throw speechError('speech-settings-conflict');
     const entry = options.host.speechProviders.get(input.providerId);
@@ -233,12 +270,14 @@ export function createSpeechChannels(options: {
         ...credentials,
       },
     };
+    const referenceAudio = prepareMimoAudio(input);
+    if (input.providerId === MIMO_PROVIDER_ID) delete next.options[MIMO_REFERENCE_FIELD];
     const publicConfig = publicSpeechConfig(next);
     for (const [name, value] of Object.entries(input.secrets))
       publicConfig.credentials = { ...publicConfig.credentials, [name]: Boolean(value) };
     const result = validate(entry, publicConfig, true);
     if (result.status === 'invalid') throw speechError('speech-config-invalid');
-    return { entry, next };
+    return { entry, next, referenceAudio };
   };
   return {
     get state() {
@@ -275,6 +314,31 @@ export function createSpeechChannels(options: {
       await reconcile();
       return view();
     },
+    requireMimoReferenceSelection,
+    async stageMimoReference(input: MimoReferenceSelection, path: string) {
+      requireMimoReferenceSelection(input);
+      readingReference?.abort(speechError('speech-cancelled'));
+      const reading = new AbortController();
+      readingReference = reading;
+      try {
+        const sample = await options.readMimoReference(path, reading.signal);
+        reading.signal.throwIfAborted();
+        requireMimoReferenceSelection(input);
+        const reference = randomUUID();
+        draftReference = {
+          selection: input,
+          sample: { ...sample, reference, profileId: input.profileId },
+        };
+        return reference;
+      } finally {
+        if (readingReference === reading) readingReference = undefined;
+      }
+    },
+    clearMimoReference() {
+      readingReference?.abort(speechError('speech-cancelled'));
+      readingReference = undefined;
+      draftReference = undefined;
+    },
     prepare(raw: SaveSpeechChannelInput) {
       const input = saveSpeechChannelSchema.parse(raw);
       const { entry, next } = prepare(input);
@@ -294,7 +358,14 @@ export function createSpeechChannels(options: {
         if (input.expectedRevision !== library.revision)
           throw speechError('speech-settings-conflict');
         const { expectedRevision: _revision, ...preferences } = input;
+        const staged = draftReference;
         await persist({ ...library, ...preferences });
+        if (
+          staged &&
+          draftReference === staged &&
+          staged.selection.expectedRevision === input.expectedRevision
+        )
+          staged.selection = { ...staged.selection, expectedRevision: library.revision };
         return view();
       });
     },
@@ -303,7 +374,7 @@ export function createSpeechChannels(options: {
         const input = saveSpeechChannelSchema.parse(raw);
         if (Object.keys(credentials).some((k) => !Object.hasOwn(input.secrets, k)))
           throw speechError('speech-config-invalid');
-        const { next } = prepare(input, credentials);
+        const { next, referenceAudio } = prepare(input, credentials);
         const profiles = { ...library.profiles };
         if (input.profile) {
           const previous = profiles[input.profile.profileId];
@@ -312,18 +383,22 @@ export function createSpeechChannels(options: {
             providerId: input.providerId,
             revision: (previous?.revision ?? 0) + 1,
             schemaVersion: next.schemaVersion,
-            options: structuredClone(next.options),
+            options: structuredClone(input.options),
           };
         }
-        await persist({
-          ...library,
-          profiles,
-          selectedProviderId: input.providerId,
-          enabled: input.enabled,
-          autoRead: input.autoRead,
-          streaming: input.streaming,
-          configurations: { ...library.configurations, [input.providerId]: next },
-        });
+        await persist(
+          {
+            ...library,
+            profiles,
+            selectedProviderId: input.providerId,
+            enabled: input.enabled,
+            autoRead: input.autoRead,
+            streaming: input.streaming,
+            configurations: { ...library.configurations, [input.providerId]: next },
+          },
+          referenceAudio,
+        );
+        if (referenceAudio && draftReference?.sample === referenceAudio) draftReference = undefined;
         return view();
       });
     },
@@ -405,6 +480,7 @@ export function createSpeechChannels(options: {
       entry: RegisteredSpeechProvider,
       c: StoredSpeechConfiguration,
       signal: AbortSignal,
+      profileId?: string,
     ): SpeechOperationContext {
       return {
         signal,
@@ -427,7 +503,19 @@ export function createSpeechChannels(options: {
             return value;
           },
         },
-        files: { read: (reference) => options.readFile(reference, entry.provider.id) },
+        files: {
+          async read(reference) {
+            if (entry.provider.id !== MIMO_PROVIDER_ID)
+              return options.readFile(reference, entry.provider.id);
+            signal.throwIfAborted();
+            if (!profileId || c.options[MIMO_REFERENCE_FIELD] !== reference)
+              throw speechError('speech-reference-invalid');
+            const sample = await options.store.getSpeechReferenceAudio(reference, profileId);
+            signal.throwIfAborted();
+            if (!sample) throw speechError('speech-reference-invalid');
+            return { bytes: sample.audio, name: `reference.${sample.format}` };
+          },
+        },
       };
     },
     legacy() {

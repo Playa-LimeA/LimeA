@@ -641,6 +641,7 @@ export function TeamWorkspace({
                     ) : current?.department ? (
                       <TeamGroupChat
                         key={id}
+                        active={active}
                         department={current.department}
                         chat={groupChat}
                         people={people}

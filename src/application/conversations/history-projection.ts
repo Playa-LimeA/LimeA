@@ -11,6 +11,7 @@ import { modelVisibleToolResult } from '../../shared/contracts/tools/tool.ts';
 import { nativeSearchPartSchema } from '../../shared/contracts/tools/web-search.ts';
 import { knowledgeErrorReference } from '../../shared/contracts/tools/knowledge.ts';
 import type { ConversationStore } from '../ports/conversation-store.ts';
+import type { ImageOutputStore } from '../ports/image-generation-store.ts';
 import { ChatServiceError } from './errors.ts';
 import { historicalToolObservation, unfinishedTextObservation } from './history-observations.ts';
 
@@ -27,7 +28,9 @@ export interface HistoryGroup extends Pick<ChatMessage, 'sequence' | 'role' | 's
   bytes: number;
 }
 type ProjectionStore = Pick<ConversationStore, 'getToolExecution' | 'getQuestion'> &
-  Partial<Pick<ConversationStore, 'listMessageAttachments'>>;
+  Partial<
+    Pick<ConversationStore, 'listMessageAttachments'> & Pick<ImageOutputStore, 'readImageOutput'>
+  >;
 
 type ToolRecord = NonNullable<Awaited<ReturnType<ProjectionStore['getToolExecution']>>>;
 interface LoadedTool {
@@ -38,13 +41,39 @@ interface LoadedTool {
 
 async function loadTool(
   store: ProjectionStore,
+  message: ChatMessage,
   executionId: string,
   fragment: string,
 ): Promise<LoadedTool> {
   const record = await store.getToolExecution(executionId);
   if (!record) throw new ChatServiceError('tool-record-missing', '历史工具执行记录不存在');
+  // Preserve the execution receipt. Only its model projection follows a confirmed local save.
+  let projected = record;
+  if (
+    record.status === 'succeeded' &&
+    record.result?.type === 'generated-image' &&
+    record.result.output &&
+    record.result.output.status !== 'saved'
+  ) {
+    const output = await store
+      .readImageOutput?.({
+        executionId,
+        sessionId: message.sessionId,
+        messageId: message.messageId,
+      })
+      .catch(() => null);
+    if (output?.status === 'saved') {
+      projected = {
+        ...record,
+        result: {
+          ...record.result,
+          output: { path: output.target.path, status: 'saved' },
+        },
+      };
+    }
+  }
   return {
-    record,
+    record: projected,
     observation: await historicalToolObservation(store, record, fragment),
     fragment,
   };
@@ -202,7 +231,9 @@ async function restoreMessage(
       const tools = interrupted
         ? []
         : await Promise.all(
-            span.map((at) => loadTool(store, parts[at]!.tool!.executionId, parts[at]!.text)),
+            span.map((at) =>
+              loadTool(store, message, parts[at]!.tool!.executionId, parts[at]!.text),
+            ),
           );
       // 有未正常结束的工具、工具自身的历史观察或插入组内的运行时观察时，整组保持逐个还原。
       if (tools.length && tools.every((tool) => terminal(tool) && !tool.observation)) {
@@ -224,7 +255,12 @@ async function restoreMessage(
       }
       singleUntil = span.at(-1)!;
     }
-    appendTool(group, await loadTool(store, part.tool.executionId, part.text), text, teamDirect);
+    appendTool(
+      group,
+      await loadTool(store, message, part.tool.executionId, part.text),
+      text,
+      teamDirect,
+    );
     text = '';
   }
   if (text) group.push({ role: 'assistant', content: text });

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { resolve } from 'node:path';
 import { getOfferingsOfProvider } from '@limea/model-catalog';
+import type { ModelDriverVariant } from '../../application/conversations/chat-service.ts';
 import { createModelDriver } from '../bootstrap/model-driver.ts';
 import { DEFAULT_USER_PROFILE } from '../../shared/contracts/user-profile.ts';
 import type { ModelApiProtocol } from '../../shared/contracts/chat.ts';
@@ -120,6 +121,82 @@ function systemText(body: WireRequest): string {
     )
     .join('\n\n');
 }
+
+test('助理职责按回复语言进入主动私聊的模型请求，并保留角色语气', async () => {
+  const protocol = 'chat-completions';
+  const offering = getOfferingsOfProvider('deepseek').find(
+    (record) => record.apiModelId === 'deepseek-v4-pro',
+  );
+  assert.ok(offering);
+  const saved = {
+    offeringId: offering.id,
+    apiKey: 'team-assistant-test-only',
+    protocol,
+    baseURL: 'http://127.0.0.1:8199/custom',
+    settings: { maxOutputTokens: 128 },
+  } as const;
+  const voice = '好呀，一起看看。';
+  const request = async (
+    variant: ModelDriverVariant,
+    teamAssistant: boolean,
+    replyLanguage: 'zh-CN' | 'en-US' = 'zh-CN',
+  ) => {
+    const requests: WireRequest[] = [];
+    const driver = await createModelDriver(
+      saved,
+      undefined,
+      {
+        teamAssistant,
+        fetch: async (_url, init) => {
+          requests.push(JSON.parse(String(init?.body)));
+          return new Response(protocolStream(protocol), {
+            headers: { 'content-type': 'text/event-stream' },
+          });
+        },
+      },
+      { ...DEFAULT_USER_PROFILE, replyLanguage },
+      undefined,
+      undefined,
+      { name: '小柠', voiceExamples: voice },
+      undefined,
+      'chat',
+      variant,
+    );
+    const events = await Array.fromAsync(
+      driver.stream({
+        messages: [{ role: 'user', content: replyLanguage === 'zh-CN' ? '你好' : 'Hello' }],
+        signal: new AbortController().signal,
+      }),
+    );
+    assert.equal(events.at(-1)?.type, 'finish');
+    assert.equal(requests.length, 1);
+    return systemText(requests[0]!);
+  };
+
+  for (const [language, duties, otherLanguage] of [
+    ['zh-CN', /在交办范围内/, /Within the assignment/],
+    ['en-US', /Within the assignment/, /在交办范围内/],
+  ] as const) {
+    const instructions = await request('team-direct', true, language);
+    assert.match(instructions, duties);
+    assert.doesNotMatch(instructions, otherLanguage);
+    assert.ok(instructions.includes(voice));
+  }
+
+  const duties = /在交办范围内|Within the assignment/;
+  assert.doesNotMatch(await request('team-direct', false), duties);
+  for (const variant of [
+    'team-notice',
+    'team-consult',
+    'team-reply',
+    'team-schedule',
+    'team-work-question',
+    'team-work-result',
+    'team-dispatched-work',
+  ] as const) {
+    assert.doesNotMatch(await request(variant, true), duties, variant);
+  }
+});
 
 for (const protocol of ['chat-completions', 'anthropic', 'responses'] as const) {
   test(
