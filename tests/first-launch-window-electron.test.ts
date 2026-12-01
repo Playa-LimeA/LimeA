@@ -147,7 +147,7 @@ test(
       firstLaunch: { status: 'pending' },
       nickname: '',
       avatar: null,
-      density: 'compact',
+      density: 'standard',
       permission: 'auto',
       source: 'github',
       models: 0,

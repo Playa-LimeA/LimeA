@@ -15,10 +15,28 @@ test('appearance settings fall back to defaults and persist atomically', async (
   const store = createAppearanceSettingsStore({ filePath });
   try {
     assert.deepEqual(await store.get(), DEFAULT_APPEARANCE_SETTINGS);
+    assert.equal((await store.get()).processDensity, 'standard');
     const saved = await store.save({ accentColorId: 'indigo' });
     assert.deepEqual(saved, { ...DEFAULT_APPEARANCE_SETTINGS, accentColorId: 'indigo' });
     assert.deepEqual(JSON.parse(await readFile(filePath, 'utf8')), saved);
     assert.deepEqual(await store.get(), saved);
+  } finally {
+    await store.dispose();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test('files without a process density use standard and existing choices are retained', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'limea-appearance-'));
+  const filePath = join(directory, 'appearance.json');
+  const store = createAppearanceSettingsStore({ filePath });
+  try {
+    await writeFile(filePath, JSON.stringify({ accentColorId: 'lime' }));
+    assert.equal((await store.get()).processDensity, 'standard');
+    for (const processDensity of ['compact', 'detailed']) {
+      await writeFile(filePath, JSON.stringify({ accentColorId: 'lime', processDensity }));
+      assert.equal((await store.get()).processDensity, processDensity);
+    }
   } finally {
     await store.dispose();
     await rm(directory, { recursive: true, force: true });

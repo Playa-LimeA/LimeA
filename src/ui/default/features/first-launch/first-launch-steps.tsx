@@ -13,6 +13,7 @@ import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
 import { Select } from '../../components/ui/select';
 import { Switch } from '../../components/ui/switch';
+import { getProcessDensityOptions } from '../../theme/process-density-options';
 import { ProcessActivityIndicator } from '../chat/process-activity-indicator';
 import type { FirstLaunchDraft, FirstLaunchProfileDraft } from './first-launch-draft';
 import type { BackendFieldState, MemoryModelOption } from './use-first-launch-initial-values';
@@ -223,10 +224,7 @@ export function InterfaceStep({
             aria-labelledby="first-launch-density"
             aria-describedby="first-launch-density-hint"
             disabled={disabled || !draft.processDensity}
-            options={[
-              { value: 'compact', label: t('settings.processDensityCompact') },
-              { value: 'detailed', label: t('settings.processDensityDetailed') },
-            ]}
+            options={getProcessDensityOptions(t)}
             value={draft.processDensity ?? undefined}
             onValueChange={(processDensity) =>
               setDraft((current) => ({ ...current, processDensity }))

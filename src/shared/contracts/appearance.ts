@@ -145,9 +145,10 @@ export const markdownTypographySchema = z
   })
   .strict();
 
-/** 助手过程区的展示方式：精简按计划与计数汇总，详细逐条列出思考和工具。 */
-export type ProcessDensity = 'compact' | 'detailed';
-export const processDensitySchema = z.enum(['compact', 'detailed']);
+/** 按外观设置和首次启动使用的顺序排列。 */
+export const processDensitySchema = z.enum(['compact', 'standard', 'detailed']);
+export type ProcessDensity = z.infer<typeof processDensitySchema>;
+const defaultProcessDensity: ProcessDensity = 'standard';
 export const processAnimationSchema = z.enum(['grid', 'mobius', 'ring']);
 export type ProcessAnimation = z.infer<typeof processAnimationSchema>;
 const defaultProcessAnimation: ProcessAnimation = 'grid';
@@ -170,7 +171,7 @@ export const appearanceSettingsSchema = z
     markdownTypography: markdownTypographySchema.default(() => ({
       ...DEFAULT_MARKDOWN_TYPOGRAPHY,
     })),
-    processDensity: processDensitySchema.default('compact'),
+    processDensity: processDensitySchema.default(defaultProcessDensity),
     processAnimation: processAnimationSchema.default(defaultProcessAnimation),
   })
   .strict();
@@ -197,7 +198,7 @@ export const DEFAULT_APPEARANCE_SETTINGS: AppearanceSettings = {
   panelColor: DEFAULT_PANEL_COLOR,
   lightThemeColors: { ...DEFAULT_LIGHT_THEME_COLORS },
   markdownTypography: { ...DEFAULT_MARKDOWN_TYPOGRAPHY },
-  processDensity: 'compact',
+  processDensity: defaultProcessDensity,
   processAnimation: defaultProcessAnimation,
 };
 

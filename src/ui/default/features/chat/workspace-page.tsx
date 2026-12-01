@@ -300,7 +300,7 @@ function WorkspaceContent({
 }) {
   const modeConfig = MODE_CONFIG[conversationMode];
   const { t } = useTranslation('shell');
-  const compactMain = useProcessDensity() === 'compact';
+  const summarizedMain = useProcessDensity() !== 'detailed';
   const [view, setActiveView] = useState<ActiveView | { teamReturnView: ActiveView }>('workspace');
   const activeView = typeof view === 'string' ? view : 'settings';
   const chat = useChatWorkspace(services, conversationMode, active, activeView === 'workspace');
@@ -1159,7 +1159,7 @@ function WorkspaceContent({
   };
   const interruptionInMessage =
     latestAssistant?.sessionId === chat.activeSessionId &&
-    ownsCompactInterruption(latestAssistant, compactMain);
+    ownsCompactInterruption(latestAssistant, summarizedMain);
   const requestInMessage = interruptionInMessage && latestRequest?.runId === latestAssistant?.runId;
   const activeRetry =
     latestRequest?.runId === chat.activeRunId &&
@@ -1167,7 +1167,7 @@ function WorkspaceContent({
     latestAssistant?.sessionId === chat.activeSessionId &&
     latestAssistant?.status === 'partial';
   const noticeRequest =
-    requestInMessage || (compactMain && isActiveModelRetry(latestRequest) && !activeRetry)
+    requestInMessage || (summarizedMain && isActiveModelRetry(latestRequest) && !activeRetry)
       ? null
       : latestRequest;
   const requestErrorAlreadyShown =

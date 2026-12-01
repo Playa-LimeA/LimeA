@@ -36,7 +36,7 @@ export function UnifiedProcessActivity({
   waitingForQuizContinue,
   waitingForCommand,
 }: {
-  message: ChatMessage;
+  message: Pick<ChatMessage, 'parts' | 'modelRequest' | 'contextCompaction'>;
   elapsedSeconds: number;
   waitingForQuizContinue: boolean;
   waitingForCommand: boolean;
@@ -81,21 +81,26 @@ export function InterruptedProcessStatus({
   );
 }
 
-function ProcessStatusLine({
+export function ProcessStatusLine({
   indicator,
   label,
   animated,
+  completed = false,
   parts,
   elapsedSeconds,
 }: {
   indicator: ReactNode;
   label: string;
   animated: boolean;
+  completed?: boolean;
   parts: readonly ChatMessagePart[];
   elapsedSeconds: number;
 }) {
   const { t } = useTranslation('shell');
-  const counts = useMemo(() => summaryText(t, summarizeProcess(parts), true), [parts, t]);
+  const counts = useMemo(
+    () => summaryText(t, summarizeProcess(parts), !completed),
+    [completed, parts, t],
+  );
   return (
     <>
       {indicator}
@@ -109,7 +114,9 @@ function ProcessStatusLine({
           </span>
         )}
         <span className="chat-activity-time">
-          {t('chat.process.elapsed', { seconds: elapsedSeconds })}
+          {t(completed ? 'chat.tools.duration' : 'chat.process.elapsed', {
+            seconds: elapsedSeconds,
+          })}
         </span>
       </span>
     </>

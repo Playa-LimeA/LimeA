@@ -16,6 +16,7 @@ import {
   type ProcessDensity,
 } from '../../../../shared/contracts/appearance';
 import { useAppearanceSettings } from '../../theme/appearance-settings-context';
+import { getProcessDensityOptions } from '../../theme/process-density-options';
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '../../components/ui/popover';
@@ -389,10 +390,7 @@ export function AppearanceSettingsPage() {
                 onValueChange={(processDensity) =>
                   update((current) => ({ ...current, processDensity }))
                 }
-                options={[
-                  { value: 'compact', label: t('settings.processDensityCompact') },
-                  { value: 'detailed', label: t('settings.processDensityDetailed') },
-                ]}
+                options={getProcessDensityOptions(t)}
               />
             </div>
           </div>

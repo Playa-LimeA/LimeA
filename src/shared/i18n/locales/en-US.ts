@@ -3053,12 +3053,13 @@ export const enUS = {
     processDensitySection: 'Process display',
     processDensityTitle: 'Model work process',
     processDensityDescription:
-      'Compact summarizes the plan and what was done, with the full process one click away; detailed lists every thinking step and tool call.',
+      'Compact summarizes plans and actions. Standard shows model updates and activity summaries as they happen. Detailed lists each thinking step and tool call.',
     processDensityCompact: 'Compact',
+    processDensityStandard: 'Standard',
     processDensityDetailed: 'Detailed',
     processAnimationTitle: 'Activity animation',
     processAnimationDescription:
-      'Choose the animation for the generating indicator and the compact activity row.',
+      'Choose the animation for the generating indicator and process status.',
     processAnimationGrid: 'Grid',
     processAnimationMobius: 'Möbius loop',
     processAnimationRing: 'Ring',

@@ -69,14 +69,16 @@
 | `profile.gender`              | `unspecified`（未指定）、`male`（男）、`female`（女）                   | `unspecified` |
 | `profile.replyLanguage`       | `auto`（跟随对话）、`zh-CN`（简体中文）、`en-US`（英语）                | `auto`        |
 | `interfaceLanguage`           | `zh-CN`（简体中文）、`en-US`（英语）                                    | 当前界面语言  |
-| `appearance.processDensity`   | `compact`（精简）、`detailed`（详细）                                   | `compact`     |
+| `appearance.processDensity`   | `compact`（精简）、`standard`（标准）、`detailed`（详细）               | `standard`    |
 | `appearance.processAnimation` | `grid`（九宫格）、`mobius`（莫比乌斯环）、`ring`（圆环）                | `grid`        |
 | `permissionMode`              | `request`（请求审批）、`auto`（自动审批）、`full`（完全访问）           | `auto`        |
 | `marketSource`                | `github`（GitHub 代码托管源）、`gitcode`（GitCode 国内镜像）            | `github`      |
 | `avatar`                      | `{ action: 'use', token }` 保存所选头像，`{ action: 'clear' }` 清除头像 | 无头像        |
 | `memory`                      | `{ enabled: false }` 关闭，或 `{ enabled: true, modelSelection }` 开启  | 关闭          |
 
-新建工作会话读取这个默认档位，已有工作会话保留自身档位。档位选项和说明沿用常规设置，保留完全访问的显式选择。[工作区与会话绑定](../workspace/workspaces.md#7-权限档位)
+首次启动与外观设置共用过程展示选项。首次启动从外观设置读取当前值，缺少档位时默认使用标准。[过程展示中间档](../chat/process-progress-design.md#首次启动与默认档位)
+
+新建工作会话读取默认权限档位，已有工作会话保留自身档位。权限档位选项和说明沿用常规设置，保留完全访问的显式选择。[工作区与会话绑定](../workspace/workspaces.md#7-权限档位)
 
 商店下载源复用「设置 → 常规」里的 `settings.marketSource` 和 `settings.marketSource_*` 翻译键。初始值取 `(await services.getCharacterMarketPreferences()).source`。保存选择本身无需联网，后续角色商店、插件市场和职位模板下载按所选来源发出请求。[角色商店](../characters/character-market.md) · [插件市场](../plugins/plugin-market.md)
 
@@ -86,7 +88,7 @@
 const result = await services.completeFirstLaunch({
   interfaceLanguage: 'en-US',
   profile: { nickname: '小林', callPreference: '林同学', replyLanguage: 'zh-CN' },
-  appearance: { processDensity: 'compact', processAnimation: 'ring' },
+  appearance: { processDensity: 'standard', processAnimation: 'ring' },
   permissionMode: 'request',
   marketSource: 'gitcode',
   memory: { enabled: false },
@@ -139,6 +141,7 @@ node --test --test-concurrency=1 tests/first-launch-electron.test.ts tests/first
 - 用空的测试用户目录启动，等待首启状态后显示配置页。关闭应用再启动，仍显示配置页。用已有用户目录启动时，直接进入工作区。
 - 使用独立的测试用户目录分别完成和跳过。两种操作都应直接进入工作区，重启后不再显示配置页。提交失败时留在配置页，按错误码给出相应反馈并允许重试。
 - 选图只更新预览，取消选图保留当前草稿。完成后检查个人头像、昵称和称呼。检查工作区的过程展示、活动动画和新会话的默认权限与提交值一致。
+- 过程展示默认选中标准。确认首次启动与外观设置的选项一致，完成设置后能从外观设置读回所选档位。
 - 没有已配置的整理模型时，用户仍可保持记忆关闭并完成。配置有效模型后确认显式开启可以保存，选择已失效的模型时提示重新选择。
 - 选择 `gitcode` 后完成，在常规设置中确认下载源，重启后继续保留。通过常规设置改回 `github` 后重启，确认较新的选择生效。
 - 选择与当前不同的界面语言，与回复语言分别检查。完成后界面立即切换，重启仍使用该语言。随后在菜单中切换语言并重启，确认菜单中的新选择生效。

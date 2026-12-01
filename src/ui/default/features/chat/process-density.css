@@ -216,6 +216,14 @@ button.chat-summary:hover {
   border-inline-start: 1px solid var(--border-subtle);
 }
 
+.chat-standard-process > .chat-plan {
+  margin-block: var(--ui-space-2);
+}
+
+.chat-standard-process > .chat-assistant-content + .chat-assistant-content {
+  margin-block-start: var(--ui-message-block-space);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .chat-plan-item[data-enter],
   .chat-plan-spin {

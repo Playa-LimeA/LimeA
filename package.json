@@ -91,7 +91,7 @@
     "test:file-rewinds": "pnpm build:harness && pnpm build:database && node --test src/application/files/file-change-rewind.test.ts",
     "test:file-rewinds:electron": "pnpm build && node --test tests/file-change-electron.test.ts",
     "test:read-tools:electron": "pnpm build && node --test tests/read-tool-electron.test.ts",
-    "test:process-density": "node --test src/ui/default/features/chat/process-summary.test.ts",
+    "test:process-density": "node --test src/ui/default/features/chat/process-summary.test.ts src/ui/default/features/chat/standard-process.test.ts",
     "test:process-density:electron": "pnpm build && node --test tests/process-density-electron.test.ts",
     "test:turn-navigation:electron": "pnpm build && node --test tests/turn-navigation-electron.test.ts",
     "test:message-queue:electron": "pnpm build && node --test --test-concurrency=1 tests/message-queue-electron.test.ts",

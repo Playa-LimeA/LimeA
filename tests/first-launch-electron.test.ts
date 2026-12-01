@@ -175,13 +175,21 @@ test('首次配置跨重启保留待完成状态，提交后从各设置入口�
     );
     await writeFile(
       join(userData, 'settings', 'appearance.json'),
-      JSON.stringify({ ...DEFAULT_APPEARANCE_SETTINGS, colorScheme: 'light' }),
+      JSON.stringify({
+        ...DEFAULT_APPEARANCE_SETTINGS,
+        colorScheme: 'light',
+        processDensity: 'compact',
+      }),
     );
     current = await launch(userData);
     const { page } = current;
     assert.deepEqual(await page.evaluate(() => window.limea.getFirstLaunchState()), {
       status: 'pending',
     });
+    assert.equal(
+      (await page.evaluate(() => window.limea.getAppearanceSettings())).processDensity,
+      'compact',
+    );
     assert.deepEqual(
       await page.evaluate(
         (token) => window.limea.completeFirstLaunch({ avatar: { action: 'use', token } }),
@@ -221,7 +229,7 @@ test('首次配置跨重启保留待完成状态，提交后从各设置入口�
               gender: 'female',
               replyLanguage,
             },
-            appearance: { processDensity: 'detailed', processAnimation: 'ring' },
+            appearance: { processDensity: 'standard', processAnimation: 'ring' },
             avatar: { action: 'use', token },
             permissionMode: 'request',
             marketSource: 'gitcode',
@@ -271,7 +279,7 @@ test('首次配置跨重启保留待完成状态，提交后从各设置入口�
     });
     assert.equal(settings.avatar, avatar.avatarUrl);
     assert.equal(settings.appearance.colorScheme, 'light');
-    assert.equal(settings.appearance.processDensity, 'detailed');
+    assert.equal(settings.appearance.processDensity, 'standard');
     assert.equal(settings.appearance.processAnimation, 'ring');
     assert.equal(settings.permission, 'request');
     assert.deepEqual(settings.market, { source: 'gitcode' });
@@ -414,6 +422,10 @@ test('引导窗口：重启仍显示欢迎页，跳过后进入工作区且不�
     assert.deepEqual(await current.page.evaluate(() => window.limea.getFirstLaunchState()), {
       status: 'skipped',
     });
+    assert.equal(
+      (await current.page.evaluate(() => window.limea.getAppearanceSettings())).processDensity,
+      'standard',
+    );
   } finally {
     await current?.application.close();
     assert.ok(userData.startsWith(join(tmpdir(), 'limea-first-launch-skip-')));
@@ -455,6 +467,18 @@ test(
       await button(page, /^(上一步|Back)$/).click();
       assert.equal(await page.locator('#first-launch-nickname').inputValue(), '小林');
       await button(page, STEP_NEXT).click();
+      const densityLabels =
+        (await page.evaluate(() => document.documentElement.lang)) === 'zh-CN'
+          ? (['精简', '标准', '详细'] as const)
+          : (['Compact', 'Standard', 'Detailed'] as const);
+      const densityName = /^(模型工作过程|Model work process)$/;
+      const firstLaunchDensity = page.getByRole('combobox', { name: densityName });
+      await firstLaunchDensity.getByText(densityLabels[1], { exact: true }).waitFor();
+      await firstLaunchDensity.click();
+      const firstLaunchDensityOptions = page.getByRole('listbox').getByRole('option');
+      await firstLaunchDensityOptions.last().waitFor();
+      assert.deepEqual(await firstLaunchDensityOptions.allTextContents(), [...densityLabels]);
+      await page.getByRole('option', { name: densityLabels[2], exact: true }).click();
       await page.getByRole('radio', { name: /^(莫比乌斯环|Möbius loop)$/ }).click();
       await button(page, STEP_NEXT).click();
 
@@ -499,10 +523,28 @@ test(
       assert.equal(settings.profile.nickname, '小林');
       assert.equal(settings.profile.callPreference, '林同学');
       assert.match(settings.avatar ?? '', /^data:image\/png;base64,/);
+      assert.equal(settings.appearance.processDensity, 'detailed');
       assert.equal(settings.appearance.processAnimation, 'mobius');
       assert.equal(settings.permission, 'request');
       assert.equal(settings.memory, false);
       await mainPage.locator('.sidebar-profile img').waitFor();
+
+      await button(mainPage, /^(打开设置|Open settings)$/)
+        .first()
+        .click();
+      await button(mainPage, /^(外观|Appearance)$/).click();
+      const settingsDensity = mainPage.getByRole('combobox', { name: densityName });
+      await settingsDensity.getByText(densityLabels[2], { exact: true }).waitFor();
+      await settingsDensity.click();
+      const settingsDensityOptions = mainPage.getByRole('listbox').getByRole('option');
+      await settingsDensityOptions.last().waitFor();
+      assert.deepEqual(await settingsDensityOptions.allTextContents(), [...densityLabels]);
+      await mainPage.keyboard.press('Escape');
+      await button(mainPage, /^(恢复全部外观默认值|Reset all appearance settings)$/).click();
+      await settingsDensity.getByText(densityLabels[1], { exact: true }).waitFor();
+      await mainPage.waitForFunction(
+        async () => (await window.limea.getAppearanceSettings()).processDensity === 'standard',
+      );
     } finally {
       await current?.application.close();
       assert.ok(userData.startsWith(join(tmpdir(), 'limea-first-launch-form-')));

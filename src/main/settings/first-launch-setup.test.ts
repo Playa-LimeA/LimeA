@@ -96,7 +96,11 @@ test('合并资料和外观指定字段，省略值保留各自当前设置', as
     birthday: '2000-01-02',
     defaultCity: '上海',
   });
-  await f.appearance.save({ ...DEFAULT_APPEARANCE_SETTINGS, colorScheme: 'light' });
+  await f.appearance.save({
+    ...DEFAULT_APPEARANCE_SETTINGS,
+    colorScheme: 'light',
+    processDensity: 'compact',
+  });
   assert.deepEqual(
     await f.setup.complete(
       {
@@ -117,6 +121,7 @@ test('合并资料和外观指定字段，省略值保留各自当前设置', as
   assert.deepEqual(await f.appearance.get(), {
     ...DEFAULT_APPEARANCE_SETTINGS,
     colorScheme: 'light',
+    processDensity: 'compact',
     processAnimation: 'mobius',
   });
 });
