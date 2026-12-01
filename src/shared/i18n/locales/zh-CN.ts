@@ -3134,6 +3134,10 @@ export const zhCN = {
   appMenu: {
     open: '打开 LimeA',
     quit: '退出 LimeA',
+    cut: '剪切',
+    copy: '复制',
+    paste: '粘贴',
+    selectAll: '全选',
   },
   windowControls: {
     label: '窗口控制',

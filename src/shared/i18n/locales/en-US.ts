@@ -3338,6 +3338,10 @@ export const enUS = {
   appMenu: {
     open: 'Open LimeA',
     quit: 'Quit LimeA',
+    cut: 'Cut',
+    copy: 'Copy',
+    paste: 'Paste',
+    selectAll: 'Select All',
   },
   windowControls: {
     label: 'Window controls',
