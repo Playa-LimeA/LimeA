@@ -907,7 +907,10 @@ body[data-sidebar-resizing='true'] * {
   line-height: var(--ui-leading-label);
 }
 .sidebar-session-attention {
-  color: var(--warning);
+  padding: 1px var(--ui-space-1-5);
+  border: 1px solid currentColor;
+  border-radius: var(--ui-radius-pill);
+  color: var(--primary-ink);
   white-space: nowrap;
 }
 .sidebar-session-running {
