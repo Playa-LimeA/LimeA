@@ -1,8 +1,6 @@
 /* 首次配置引导窗口：固定约 960×640。整体以车窗旅程为隐喻：欢迎页是车窗外的风景和出发站，
-   四个配置步骤是沿途的四站，进度画成一段铁轨。 */
+   配置步骤是沿途停靠站，保存后抵达终点。 */
 .first-launch-root {
-  --first-launch-lime: oklch(0.86 0.17 128);
-  --first-launch-lime-ink: var(--primary-ink);
   --first-launch-dusk: oklch(0.62 0.13 300);
   --first-launch-frame: color-mix(in oklch, var(--surface) 70%, var(--border));
   position: relative;
@@ -20,7 +18,7 @@
     ),
     radial-gradient(
       90% 50% at 90% 100%,
-      color-mix(in oklch, var(--first-launch-lime) 8%, transparent),
+      color-mix(in oklch, var(--primary) 8%, transparent),
       transparent 70%
     ),
     var(--background);
@@ -128,7 +126,7 @@
   padding-right: var(--ui-space-12);
 }
 
-/* 铁轨进度：两条钢轨中间是枕木，已行驶的部分亮成青柠色。 */
+/* 铁轨进度：两条钢轨中间是枕木，已行驶部分随重点色变化。 */
 .first-launch-rail {
   --rail-stop-size: 12px;
   position: relative;
@@ -148,10 +146,10 @@
   position: absolute;
   inset: -1px auto -1px 0;
   width: var(--first-launch-rail-progress, 0%);
-  border-block: 1px solid var(--first-launch-lime-ink);
+  border-block: 1px solid var(--primary-ink);
   background: repeating-linear-gradient(
     90deg,
-    color-mix(in oklch, var(--first-launch-lime-ink) 70%, transparent) 0 2px,
+    color-mix(in oklch, var(--primary-ink) 70%, transparent) 0 2px,
     transparent 2px 10px
   );
   transition: width 420ms cubic-bezier(0.22, 1, 0.36, 1);
@@ -185,17 +183,17 @@
     box-shadow 200ms ease;
 }
 .first-launch-rail li[data-state='done'] .first-launch-rail-stop {
-  border-color: var(--first-launch-lime-ink);
-  background: var(--first-launch-lime-ink);
+  border-color: var(--primary-ink);
+  background: var(--primary-ink);
 }
 .first-launch-rail li[data-state='current'] {
   color: var(--foreground);
   font-weight: var(--ui-weight-medium);
 }
 .first-launch-rail li[data-state='current'] .first-launch-rail-stop {
-  border-color: var(--first-launch-lime-ink);
+  border-color: var(--primary-ink);
   background: var(--background);
-  box-shadow: 0 0 0 4px color-mix(in oklch, var(--first-launch-lime) 22%, transparent);
+  box-shadow: 0 0 0 4px color-mix(in oklch, var(--primary) 22%, transparent);
 }
 .first-launch-rail-label {
   max-width: 100%;
@@ -245,9 +243,6 @@
 .first-launch-root[data-step='work'] {
   --first-launch-window-x: 62%;
 }
-.first-launch-root[data-step='memory'] {
-  --first-launch-window-x: 92%;
-}
 .first-launch-step-header .first-launch-rail {
   grid-area: rail;
   margin-bottom: var(--ui-space-4);
@@ -267,6 +262,64 @@
   color: var(--muted-foreground);
   font-size: var(--ui-text-sm);
   line-height: var(--ui-leading-prose);
+}
+
+.first-launch-arrival-rail {
+  flex: 0 0 auto;
+  padding: var(--ui-space-12) var(--ui-space-12) 0;
+}
+.first-launch-arrival {
+  display: grid;
+  min-height: 0;
+  flex: 1 1 auto;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 0.87fr);
+  align-items: center;
+  align-content: center;
+  gap: var(--ui-space-10);
+  overflow: auto;
+  padding: var(--ui-space-6) var(--ui-space-12);
+}
+.first-launch-arrival-window {
+  height: clamp(160px, 43dvh, 300px);
+}
+.first-launch-arrival-window .first-launch-window-view {
+  object-position: 84% 45%;
+}
+.first-launch-arrival-copy {
+  display: grid;
+  justify-items: start;
+  gap: var(--ui-space-3);
+}
+.first-launch-arrival-icon {
+  width: 32px;
+  height: 32px;
+  margin-bottom: var(--ui-space-1);
+  color: var(--primary-ink);
+}
+.first-launch-arrival-copy h1 {
+  margin: 0;
+  font-size: var(--ui-text-title);
+  font-weight: var(--ui-weight-semibold);
+  letter-spacing: var(--ui-tracking-heading);
+  text-wrap: balance;
+  outline: none;
+}
+.first-launch-arrival-copy p {
+  max-width: 38ch;
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: var(--ui-text-base);
+  line-height: var(--ui-leading-prose);
+}
+@media (max-width: 680px) {
+  .first-launch-arrival {
+    grid-template-columns: 1fr;
+    align-content: start;
+    gap: var(--ui-space-6);
+  }
+  .first-launch-arrival-window {
+    height: clamp(144px, 32dvh, 224px);
+  }
 }
 
 /* 入场：车窗先亮起，铁轨与文字依次浮现。系统开启减少动态效果时直接显示。 */
@@ -336,7 +389,7 @@
 }
 
 .first-launch-step-content {
-  /* Radix 为单选组和开关生成绝对定位的隐藏输入框，须限制在滚动区内。 */
+  /* Radix 为单选组生成绝对定位的隐藏输入框，须限制在滚动区内。 */
   position: relative;
   min-height: 0;
   flex: 1 1 auto;
@@ -375,16 +428,10 @@
 .first-launch-row-note {
   margin-top: var(--ui-space-1);
 }
-.first-launch-section-note {
-  margin: var(--ui-space-3) 0 0;
-}
 .first-launch-field-error {
   margin: var(--ui-space-3) 0 0;
   color: var(--destructive);
   font-size: var(--ui-text-sm);
-}
-.first-launch-step-content .memory-policy-details {
-  margin-top: var(--ui-space-4);
 }
 
 .first-launch-animation-options {
@@ -440,7 +487,8 @@
   gap: var(--ui-space-2);
   padding: var(--ui-space-4) var(--ui-space-8) var(--ui-space-6);
 }
-.first-launch-step .first-launch-actions {
+.first-launch-step .first-launch-actions,
+.first-launch-root[data-step='arrival'] .first-launch-actions {
   margin: 0 var(--ui-space-12);
   padding-right: 0;
   padding-left: 0;

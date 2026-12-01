@@ -1,21 +1,24 @@
 import { RadioGroup as RadioGroupPrimitive } from 'radix-ui';
 import { Mars, Shield, UserRound, Venus } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import type { ProcessAnimation, ProcessDensity } from '../../../../shared/contracts/appearance';
+import type {
+  AccentColorId,
+  ProcessAnimation,
+  ProcessDensity,
+} from '../../../../shared/contracts/appearance';
 import { characterMarketSourceSchema } from '../../../../shared/contracts/character-market';
 import {
   interfaceLanguageSchema,
   type InterfaceLanguage,
 } from '../../../../shared/contracts/interface-language';
-import { memorySelectionSchema } from '../../../../shared/contracts/memory';
 import { permissionModeSchema } from '../../../../shared/contracts/workspaces';
+import { AccentColorSwatches } from '../../components/accent-color-swatches';
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
 import { Select } from '../../components/ui/select';
-import { Switch } from '../../components/ui/switch';
 import { ProcessActivityIndicator } from '../chat/process-activity-indicator';
 import type { FirstLaunchDraft, FirstLaunchProfileDraft } from './first-launch-draft';
-import type { BackendFieldState, MemoryModelOption } from './use-first-launch-initial-values';
+import type { BackendFieldState } from './use-first-launch-initial-values';
 
 type SetDraft = (change: (draft: FirstLaunchDraft) => FirstLaunchDraft) => void;
 
@@ -181,11 +184,13 @@ export function InterfaceStep({
   draft,
   setDraft,
   disabled,
+  savedAccentColorId,
   onLanguageChange,
 }: {
   draft: FirstLaunchDraft;
   setDraft: SetDraft;
   disabled: boolean;
+  savedAccentColorId: AccentColorId | undefined;
   onLanguageChange: (language: InterfaceLanguage) => void;
 }) {
   const { t } = useTranslation('shell');
@@ -212,6 +217,19 @@ export function InterfaceStep({
             onValueChange={onLanguageChange}
           />
         </div>
+      </div>
+      <div className="command-setting-row">
+        <div>
+          <h3 id="first-launch-accent">{t('settings.accentColorTitle')}</h3>
+          <p id="first-launch-accent-hint">{t('settings.accentColorDescription')}</p>
+        </div>
+        <AccentColorSwatches
+          aria-labelledby="first-launch-accent"
+          aria-describedby="first-launch-accent-hint"
+          disabled={disabled || !savedAccentColorId}
+          value={draft.accentColorId ?? savedAccentColorId}
+          onChange={(accentColorId) => setDraft((current) => ({ ...current, accentColorId }))}
+        />
       </div>
       <div className="command-setting-row">
         <div>
@@ -337,105 +355,5 @@ export function WorkStep({
         </div>
       </div>
     </div>
-  );
-}
-
-export function MemoryStep({
-  draft,
-  setDraft,
-  disabled,
-  backend,
-  models,
-  notice,
-  onNoticeClear,
-}: {
-  draft: FirstLaunchDraft;
-  setDraft: SetDraft;
-  disabled: boolean;
-  backend: BackendFieldState;
-  models: MemoryModelOption[];
-  notice: 'changed' | 'conflict' | null;
-  onNoticeClear: () => void;
-}) {
-  const { t } = useTranslation('shell');
-  const memory = draft.memory;
-  const ready = backend === 'ready';
-  const missingModel = memory?.enabled === true && !memory.modelSelection;
-  return (
-    <>
-      <div className="settings-preference-group first-launch-group">
-        <div className="command-setting-row">
-          <div>
-            <label htmlFor="first-launch-memory-enabled">{t('memory.enabled')}</label>
-            <p id="first-launch-memory-enabled-hint">{t('memory.enabledHint')}</p>
-            <BackendNote state={backend} />
-          </div>
-          <Switch
-            aria-describedby="first-launch-memory-enabled-hint"
-            checked={memory?.enabled ?? false}
-            disabled={disabled || !ready || !memory || (!memory.enabled && models.length === 0)}
-            id="first-launch-memory-enabled"
-            onCheckedChange={(enabled) => {
-              onNoticeClear();
-              setDraft((current) =>
-                current.memory ? { ...current, memory: { ...current.memory, enabled } } : current,
-              );
-            }}
-          />
-        </div>
-        {memory?.enabled && (
-          <div className="command-setting-row">
-            <div>
-              <h3 id="first-launch-memory-model">{t('memory.model')}</h3>
-              <p id="first-launch-memory-model-hint">{t('memory.modelHint')}</p>
-            </div>
-            <div className="command-setting-control">
-              <Select
-                aria-labelledby="first-launch-memory-model"
-                aria-describedby="first-launch-memory-model-hint"
-                aria-invalid={missingModel || notice === 'changed'}
-                className="model-assistance-select"
-                disabled={disabled || models.length === 0}
-                options={models}
-                placeholder={t('memory.chooseModel')}
-                value={memory.modelSelection ? JSON.stringify(memory.modelSelection) : undefined}
-                onValueChange={(value) => {
-                  onNoticeClear();
-                  const modelSelection = memorySelectionSchema.parse(JSON.parse(value));
-                  setDraft((current) => ({
-                    ...current,
-                    memory: { enabled: true, modelSelection },
-                  }));
-                }}
-              />
-            </div>
-          </div>
-        )}
-      </div>
-      {ready && models.length === 0 && (
-        <p className="command-setting-note first-launch-section-note">
-          {t('firstLaunch.memoryNoModels')}
-        </p>
-      )}
-      {notice === 'changed' && (
-        <p className="first-launch-field-error" role="alert">
-          {t('firstLaunch.memoryModelChanged')}
-        </p>
-      )}
-      {notice === 'conflict' && (
-        <p className="first-launch-field-error" role="alert">
-          {t('firstLaunch.memoryConflict')}
-        </p>
-      )}
-      {missingModel && notice === null && models.length > 0 && (
-        <p className="command-setting-note first-launch-section-note">
-          {t('firstLaunch.memoryModelRequired')}
-        </p>
-      )}
-      <details className="memory-settings-details memory-policy-details">
-        <summary>{t('memory.learningDetails')}</summary>
-        <p className="command-setting-note">{t('memory.consent')}</p>
-      </details>
-    </>
   );
 }

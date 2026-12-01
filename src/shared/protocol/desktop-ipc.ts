@@ -168,6 +168,7 @@ export const DESKTOP_IPC = {
   chooseFirstLaunchAvatar: 'limea:first-launch:avatar:choose',
   completeFirstLaunch: 'limea:first-launch:complete',
   skipFirstLaunch: 'limea:first-launch:skip',
+  enterFirstLaunchWorkspace: 'limea:first-launch:enter-workspace',
   startupStateChanged: 'limea:app:startup-state-changed',
   windowGetState: 'limea:window:get-state',
   windowMinimize: 'limea:window:minimize',

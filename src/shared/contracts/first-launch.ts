@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { processAnimationSchema, processDensitySchema } from './appearance.ts';
+import { accentColorIdSchema, processAnimationSchema, processDensitySchema } from './appearance.ts';
 import type { ChooseAvatarResult } from './avatars.ts';
 import { characterMarketSourceSchema } from './character-market.ts';
 import { interfaceLanguageSchema, type InterfaceLanguage } from './interface-language.ts';
@@ -23,6 +23,7 @@ export const completeFirstLaunchSchema = z.strictObject({
   profile: firstLaunchProfileSchema.optional(),
   appearance: z
     .strictObject({
+      accentColorId: accentColorIdSchema.exclude(['custom']).optional(),
       processDensity: processDensitySchema.optional(),
       processAnimation: processAnimationSchema.optional(),
     })

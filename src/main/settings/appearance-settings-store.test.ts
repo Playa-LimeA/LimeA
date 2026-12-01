@@ -8,6 +8,7 @@ import {
   DEFAULT_APPEARANCE_SETTINGS,
   DEFAULT_MARKDOWN_TYPOGRAPHY,
 } from '../../shared/contracts/appearance.ts';
+import { completeFirstLaunchSchema } from '../../shared/contracts/first-launch.ts';
 
 test('appearance settings fall back to defaults and persist atomically', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'limea-appearance-'));
@@ -178,6 +179,37 @@ test('custom accent color validates and round-trips', async () => {
     await store.dispose();
     await rm(directory, { recursive: true, force: true });
   }
+});
+
+test('first-launch appearance patch saves a preset and preserves other theme settings', async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), 'limea-appearance-'));
+  const filePath = join(directory, 'appearance.json');
+  const store = createAppearanceSettingsStore({ filePath });
+  t.after(async () => {
+    await store.dispose();
+    await rm(directory, { recursive: true, force: true });
+  });
+
+  const before = await store.save({
+    accentColorId: 'custom',
+    customAccentColor: '#ff8800',
+    colorScheme: 'light',
+  });
+  assert.equal(
+    completeFirstLaunchSchema.safeParse({ appearance: { accentColorId: 'custom' } }).success,
+    false,
+  );
+  assert.equal(
+    completeFirstLaunchSchema.safeParse({ appearance: { accentColorId: 'unknown' } }).success,
+    false,
+  );
+  assert.deepEqual(await store.patch({}), before);
+
+  const { appearance } = completeFirstLaunchSchema.parse({ appearance: { accentColorId: 'rose' } });
+  assert.ok(appearance);
+  const expected = { ...before, accentColorId: 'rose' };
+  assert.deepEqual(await store.patch(appearance), expected);
+  assert.deepEqual(JSON.parse(await readFile(filePath, 'utf8')), expected);
 });
 
 test('markdown typography rejects out-of-range and unknown fields', async () => {

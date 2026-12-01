@@ -62,10 +62,16 @@ export function composeHost(
     },
   });
   let handoff: Promise<void> | undefined;
+  let deferredHandoffWindow: Electron.BrowserWindow | undefined;
   function openOrFocus(): Promise<void> {
     if (windowOptions.isQuitting()) return Promise.resolve();
-    if (firstLaunchState.get().status === 'pending') return firstLaunchWindow.openOrFocus();
-    if (!firstLaunchWindow.getWindow()) return windows.openOrFocus();
+    const setupWindow = firstLaunchWindow.getWindow();
+    if (
+      firstLaunchState.get().status === 'pending' ||
+      (setupWindow && setupWindow === deferredHandoffWindow)
+    )
+      return firstLaunchWindow.openOrFocus();
+    if (!setupWindow) return windows.openOrFocus();
     handoff ??= windows
       .openOrFocus({ waitUntilReadyToShow: true })
       .then(() => {
@@ -202,7 +208,11 @@ export function composeHost(
     {
       setup: firstLaunch,
       window: firstLaunchWindow,
+      onDeferred: (window) => {
+        deferredHandoffWindow = window;
+      },
       onFinished: () => {
+        deferredHandoffWindow = undefined;
         void openOrFocus().catch(fail);
       },
     },

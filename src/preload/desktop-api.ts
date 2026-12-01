@@ -214,8 +214,10 @@ export function createDesktopApi(): DesktopApi {
     clearUserAvatar: () => ipcRenderer.invoke(DESKTOP_IPC.clearUserAvatar),
     getFirstLaunchState: () => ipcRenderer.invoke(DESKTOP_IPC.getFirstLaunchState),
     chooseFirstLaunchAvatar: () => ipcRenderer.invoke(DESKTOP_IPC.chooseFirstLaunchAvatar),
-    completeFirstLaunch: (input) => ipcRenderer.invoke(DESKTOP_IPC.completeFirstLaunch, input),
+    completeFirstLaunch: (input, deferHandoff) =>
+      ipcRenderer.invoke(DESKTOP_IPC.completeFirstLaunch, input, deferHandoff),
     skipFirstLaunch: () => ipcRenderer.invoke(DESKTOP_IPC.skipFirstLaunch),
+    enterFirstLaunchWorkspace: () => ipcRenderer.invoke(DESKTOP_IPC.enterFirstLaunchWorkspace),
     getAppearanceSettings: () => ipcRenderer.invoke(DESKTOP_IPC.getAppearanceSettings),
     saveAppearanceSettings: (settings) =>
       ipcRenderer.invoke(DESKTOP_IPC.saveAppearanceSettings, settings),

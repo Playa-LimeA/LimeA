@@ -63,6 +63,7 @@ export function createAppearanceSettingsStore(options: { filePath: string }) {
         const current = await readAppearanceSettings(options.filePath);
         return save({
           ...current,
+          accentColorId: input.accentColorId ?? current.accentColorId,
           processDensity: input.processDensity ?? current.processDensity,
           processAnimation: input.processAnimation ?? current.processAnimation,
         });
