@@ -261,6 +261,7 @@ export function TeamPicker({
 }
 
 export function TeamChat({
+  answeringOnboarding = false,
   readingSession,
   attachments,
   attachmentEditingDisabled = false,
@@ -276,6 +277,7 @@ export function TeamChat({
   renderWorkTask,
   onOpenAutomation,
   characterUpgrade,
+  dispatchAction,
   older,
   name,
   assistant,
@@ -286,6 +288,7 @@ export function TeamChat({
   onPick,
   hasMembers,
 }: {
+  answeringOnboarding?: boolean;
   attachments?: ComposerAttachments;
   attachmentEditingDisabled?: boolean;
   imageUnsupported?: boolean;
@@ -303,6 +306,7 @@ export function TeamChat({
   renderWorkTask?: (task: NonNullable<TeamMessage['workTask']>) => React.ReactNode;
   renderText?: (text: string) => React.ReactNode;
   characterUpgrade?: React.ReactNode;
+  dispatchAction?: React.ReactNode;
   older?: React.ReactNode;
   messages: TeamMessage[];
   draft: string;
@@ -312,6 +316,7 @@ export function TeamChat({
   hasMembers: boolean;
 }) {
   const { t, i18n } = useTranslation('shell');
+  const { t: onboardingT } = useTranslation('teamOnboarding');
   const composing = useRef(false);
   const [dropping, setDropping] = useState(false);
   const timeline = useRef<HTMLDivElement>(null);
@@ -320,7 +325,10 @@ export function TeamChat({
   const waiting = Boolean(replyIndicator);
   const sendLabel = t('chat.send');
   const canSend =
-    !busy && !attachments?.uploading && Boolean(draft.trim() || attachments?.submission);
+    !busy &&
+    (answeringOnboarding
+      ? Boolean(draft.trim())
+      : !attachments?.uploading && Boolean(draft.trim() || attachments?.submission));
   useLayoutEffect(() => {
     if (timeline.current && follow.current)
       timeline.current.scrollTop = timeline.current.scrollHeight;
@@ -339,13 +347,15 @@ export function TeamChat({
       value={draft}
       aria-label={t('chat.team.messageTo', { name })}
       placeholder={
-        attachments
-          ? t(
-              attachments.submission
-                ? 'chat.team.attachmentReadyPlaceholder'
-                : 'chat.team.attachmentPlaceholder',
-            )
-          : t('chat.team.messageTo', { name })
+        answeringOnboarding
+          ? onboardingT('answerPlaceholder')
+          : attachments
+            ? t(
+                attachments.submission
+                  ? 'chat.team.attachmentReadyPlaceholder'
+                  : 'chat.team.attachmentPlaceholder',
+              )
+            : t('chat.team.messageTo', { name })
       }
       onChange={(event) => onDraft(event.target.value)}
       onCompositionStart={() => {
@@ -462,6 +472,7 @@ export function TeamChat({
         }}
       >
         {characterUpgrade}
+        {dispatchAction}
         <div
           className={`team-compose-box${dropping && !attachmentEditingDisabled ? ' composer-drop-active' : ''}`}
           data-attachments={attachments?.items.length ? '' : undefined}

@@ -4,7 +4,7 @@ import type { StartupStateStore } from './startup-state';
 
 interface LifecycleOptions {
   app: Pick<App, 'on' | 'removeListener' | 'quit'>;
-  windows: WindowManager;
+  windows: Pick<WindowManager, 'openOrFocus'>;
   startup: StartupStateStore;
   disposeHost: () => Promise<void>;
   onActivationFailure: (error: unknown) => Promise<void>;
@@ -15,6 +15,7 @@ export function registerLifecycle(options: LifecycleOptions) {
   const { app, windows, startup, disposeHost, onActivationFailure, onShutdownFailure } = options;
   let finalQuitAllowed = false;
   let cleanup: Promise<void> | undefined;
+  let finalAction: (() => Promise<void>) | undefined;
 
   const activate = (): void => {
     if (startup.getSnapshot().phase === 'quitting') return;
@@ -32,7 +33,8 @@ export function registerLifecycle(options: LifecycleOptions) {
     cleanup = Promise.resolve().then(disposeHost);
     startup.setPhase('quitting');
     void cleanup
-      .then(() => {
+      .then(async () => {
+        if (finalAction) await finalAction();
         finalQuitAllowed = true;
         app.quit();
       })
@@ -51,5 +53,14 @@ export function registerLifecycle(options: LifecycleOptions) {
   };
   // before-quit 的守卫一直保留到最终退出，不能混入宿主的异步清理步骤。
   app.on('will-quit', unregister);
-  return { activate, unregister };
+  return {
+    activate,
+    unregister,
+    quitForUpdate(afterCleanup: () => Promise<void>): boolean {
+      if (cleanup || finalAction || startup.getSnapshot().phase !== 'shell-ready') return false;
+      finalAction = afterCleanup;
+      app.quit();
+      return true;
+    },
+  };
 }

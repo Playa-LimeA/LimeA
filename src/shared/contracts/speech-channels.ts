@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { localAsset } from './plugin-common.ts';
 import type { JsonValue, PublicSpeechConfiguration } from '@limea/plugin-api';
+import { MIMO_PROVIDER_ID } from './mimo-speech.ts';
 export const channelId = z
   .string()
   .regex(/^[a-z][a-z0-9]*(?:[.-][a-z0-9-]+)+$/)
@@ -209,6 +210,14 @@ export const speechSelectionSchema = z
   .object({ providerId: channelId, revision: z.number().int().nonnegative() })
   .strict();
 export type SpeechSelection = z.infer<typeof speechSelectionSchema>;
+export const mimoReferenceSelectionSchema = z
+  .object({
+    providerId: z.literal(MIMO_PROVIDER_ID),
+    profileId: z.string().uuid(),
+    expectedRevision: z.number().int().nonnegative(),
+  })
+  .strict();
+export type MimoReferenceSelection = z.infer<typeof mimoReferenceSelectionSchema>;
 export interface SpeechChannelsApi {
   speechProfileCommand(input: SpeechProfileCommand): Promise<SpeechChannelsView>;
   saveSpeechPreferences(input: SaveSpeechPreferencesInput): Promise<SpeechChannelsView>;
@@ -221,5 +230,5 @@ export interface SpeechChannelsApi {
     name: string;
     input: JsonValue;
   }): Promise<JsonValue>;
-  chooseSpeechFile(selection?: SpeechSelection): Promise<string | null>;
+  chooseSpeechFile(selection?: SpeechSelection | MimoReferenceSelection): Promise<string | null>;
 }

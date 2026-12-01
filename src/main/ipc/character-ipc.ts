@@ -14,6 +14,8 @@ import {
   characterMarketCommentsSchema,
   characterMarketLikesSchema,
   characterMarketPreferencesSchema,
+  type CharacterMarketPreferences,
+  type CharacterMarketSource,
 } from '../../shared/contracts/character-market';
 import {
   characterLibraryRequestSchema,
@@ -24,6 +26,8 @@ export function registerCharacterIpc(options: {
   backend: ReturnType<typeof createBackendHost>;
   windows: WindowManager;
   assertMainFrame: (event: IpcMainInvokeEvent) => void;
+  assertMarketPreferencesFrame: (event: IpcMainInvokeEvent) => void;
+  onMarketSourceChanged: (source: CharacterMarketSource) => void;
 }) {
   ipcMain.handle(DESKTOP_IPC.chooseCharacterImage, async (event, raw: unknown) => {
     options.assertMainFrame(event);
@@ -69,9 +73,9 @@ export function registerCharacterIpc(options: {
     return options.backend.request({ type: 'character-market-list' });
   });
   ipcMain.handle(DESKTOP_IPC.getCharacterMarketPreferences, async (event) => {
-    options.assertMainFrame(event);
+    options.assertMarketPreferencesFrame(event);
     await options.backend.start();
-    options.assertMainFrame(event);
+    options.assertMarketPreferencesFrame(event);
     return options.backend.request({ type: 'get-character-market-preferences' });
   });
   ipcMain.handle(DESKTOP_IPC.saveCharacterMarketPreferences, async (event, raw: unknown) => {
@@ -79,7 +83,12 @@ export function registerCharacterIpc(options: {
     const input = characterMarketPreferencesSchema.parse(raw);
     await options.backend.start();
     options.assertMainFrame(event);
-    return options.backend.request({ type: 'save-character-market-preferences', input });
+    const saved = await options.backend.request<CharacterMarketPreferences>({
+      type: 'save-character-market-preferences',
+      input,
+    });
+    options.onMarketSourceChanged(saved.source);
+    return saved;
   });
   ipcMain.handle(DESKTOP_IPC.characterWorkIcon, async (event, raw: unknown) => {
     options.assertMainFrame(event);

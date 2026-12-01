@@ -50,12 +50,21 @@ export class ContextOutputLimitError extends Error {
   }
 }
 
+export function modelTextPromptByteLimit(
+  model: Pick<ModelDriver, 'contextWindow'>,
+  maxOutputTokens: number,
+): number {
+  return Math.floor((model.contextWindow ?? 8192) * 0.8) - maxOutputTokens;
+}
+
 /** One complete, tool-free page. Persistence callbacks own the real attempt records. */
 export async function summarizeContextPage(input: {
   model: ModelDriver;
   prompt: string;
   maxOutputTokens: number;
   maxOutputBytes: number;
+  /** Short standalone requests may use a smaller window than history compaction. */
+  minimumContextWindow?: number;
   /** Optional streaming bound; existing archive callers retain their current behavior. */
   maxStreamingBytes?: number;
   signal: AbortSignal;
@@ -97,10 +106,11 @@ export async function summarizeContextPage(input: {
       const prompt = attempts > 1 ? `${input.prompt}\n请进一步缩短摘要。` : input.prompt;
       if (
         signal.aborted ||
-        window < 2048 ||
+        window < (input.minimumContextWindow ?? 2048) ||
         input.maxOutputTokens < 1 ||
         input.maxOutputBytes < 1 ||
-        Buffer.byteLength(prompt, 'utf8') + input.maxOutputTokens > Math.floor(window * 0.8)
+        Buffer.byteLength(prompt, 'utf8') >
+          modelTextPromptByteLimit(input.model, input.maxOutputTokens)
       )
         throw new ContextCompactionError();
       await input.onAttemptStart?.();
@@ -130,7 +140,7 @@ export async function summarizeContextPage(input: {
             throw new ContextCompactionError(event.finishReason === 'length', usage);
           finished = true;
         } else if (event.type === 'error') {
-          throw new ContextCompactionError(event.retryable === true, usage);
+          throw new ContextCompactionError(event.retryable === true, event.usage ?? usage);
         } else if (
           event.type === 'aborted' ||
           event.type === 'tool-call' ||

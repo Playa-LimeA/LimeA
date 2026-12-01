@@ -2,6 +2,7 @@ import {
   saveSpeechChannelSchema,
   speechProfileCommandSchema,
   channelId,
+  mimoReferenceSelectionSchema,
   speechPreferencesSchema,
   speechSelectionSchema,
   type SpeechSelection,
@@ -33,6 +34,7 @@ export function registerSpeechIpc(options: {
   const channels: string[] = [];
   let owner: WebContents | undefined;
   let generation = 0;
+  let choosingMimoReference = false;
   const pendingStarts = new Map<string, symbol>();
   const cancel = () => {
     generation++;
@@ -63,6 +65,7 @@ export function registerSpeechIpc(options: {
       try {
         options.assertMainFrame(event);
         if (owner !== event.sender) {
+          if (owner) cancel();
           unbind();
           owner = event.sender;
           owner.on('did-start-navigation', navigation);
@@ -167,14 +170,50 @@ export function registerSpeechIpc(options: {
     return current;
   };
   handle(DESKTOP_IPC.chooseSpeechFile, async (event, raw) => {
-    const selection = await captureSelection(raw);
+    const selection =
+      raw === undefined
+        ? undefined
+        : z.union([speechSelectionSchema, mimoReferenceSelectionSchema]).parse(raw);
+    if (selection && 'profileId' in selection) {
+      if (choosingMimoReference) throw speechError('speech-busy');
+      choosingMimoReference = true;
+      const requestedGeneration = generation;
+      try {
+        await backend.request({ type: 'prepare-mimo-reference', input: selection });
+        if (requestedGeneration !== generation) return null;
+        options.assertMainFrame(event);
+        const result = await dialog.showOpenDialog(options.windows.getMainWindow()!, {
+          properties: ['openFile'],
+          filters: [{ name: 'MP3 / WAV', extensions: ['mp3', 'wav'] }],
+        });
+        if (requestedGeneration !== generation || result.canceled || !result.filePaths[0]) {
+          return null;
+        }
+        options.assertMainFrame(event);
+        const reference = await backend.request<string>({
+          type: 'stage-mimo-reference',
+          input: selection,
+          path: result.filePaths[0],
+        });
+        if (requestedGeneration !== generation) return null;
+        options.assertMainFrame(event);
+        return reference;
+      } finally {
+        choosingMimoReference = false;
+      }
+    }
+    const current = await captureSelection(selection);
     const requestedGeneration = generation;
     const result = await dialog.showOpenDialog(options.windows.getMainWindow()!, {
       properties: ['openFile'],
     });
     options.assertMainFrame(event);
     if (requestedGeneration !== generation || result.canceled || !result.filePaths[0]) return null;
-    return backend.request({ type: 'choose-speech-file', path: result.filePaths[0], selection });
+    return backend.request({
+      type: 'choose-speech-file',
+      path: result.filePaths[0],
+      selection: current,
+    });
   });
   handle(DESKTOP_IPC.getSpeechSettings, () => backend.request({ type: 'get-speech-settings' }));
   handle(DESKTOP_IPC.getSpeechVoices, () => backend.request({ type: 'get-speech-voices' }));

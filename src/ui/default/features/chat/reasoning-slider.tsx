@@ -7,11 +7,18 @@ import { useTranslation } from 'react-i18next';
 import { Popover, PopoverContent, PopoverTrigger } from '../../components/ui/popover';
 import './reasoning-slider.css';
 
-const bubbles = Array.from({ length: 12 }, (_, index) => ({
+const bubbles = Array.from({ length: 24 }, (_, index) => ({
   top: `${12 + ((index * 19) % 72)}%`,
   size: `${2 + (index % 3)}px`,
-  duration: `${2.6 + (index % 4) * 0.3}s`,
+  duration: `${2.1 + (index % 4) * 0.24}s`,
   delay: `${-index * 0.37}s`,
+  drift: `${(index % 2 === 0 ? -1 : 1) * (4 + ((index * 3) % 5))}px`,
+}));
+const speedLines = Array.from({ length: 4 }, (_, index) => ({
+  top: `${24 + index * 17}%`,
+  width: `${10 + (index % 2) * 6}px`,
+  duration: `${1.25 + (index % 3) * 0.18}s`,
+  delay: `${-index * 0.43}s`,
 }));
 const isOff = (level: string) => level === 'off' || level === 'none';
 
@@ -107,6 +114,25 @@ export function ReasoningSlider({
                               '--bubble-size': bubble.size,
                               '--bubble-duration': bubble.duration,
                               '--bubble-delay': bubble.delay,
+                              '--bubble-drift': bubble.drift,
+                            } as CSSProperties
+                          }
+                        >
+                          <span />
+                        </span>
+                      ))}
+                    {maximum &&
+                      !disabled &&
+                      speedLines.map((line, number) => (
+                        <span
+                          className="reasoning-slider-speed-line"
+                          key={number}
+                          style={
+                            {
+                              '--line-top': line.top,
+                              '--line-width': line.width,
+                              '--line-duration': line.duration,
+                              '--line-delay': line.delay,
                             } as CSSProperties
                           }
                         >
@@ -115,7 +141,7 @@ export function ReasoningSlider({
                       ))}
                   </div>
                 </div>
-                <div className="reasoning-slider-stops">
+                <div className="reasoning-slider-stops" data-max={maximum}>
                   {stops.map((level, position) => (
                     <span
                       key={level}

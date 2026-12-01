@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { z } from 'zod';
 import { fail } from './errors.ts';
+import { getExternalWorkBinding } from './external-work.ts';
 import {
   attachmentView,
   attachmentsAvailable,
@@ -306,6 +307,7 @@ export function enqueueSessionInput(
   },
   now: number,
 ) {
+  if (getExternalWorkBinding(db, input.sessionId)) return false;
   ensureQueue(db, input.sessionId);
   if (!sessionInputFits(db, input.sessionId, input.content)) return false;
   const sequence = Number(
@@ -401,6 +403,8 @@ export function createSessionInputRepositories(
         const now = Date.now();
         if (!db.prepare('SELECT 1 FROM sessions WHERE session_id=?').get(input.sessionId))
           fail('session-missing', '会话不存在');
+        if (input.action !== 'snapshot' && getExternalWorkBinding(db, input.sessionId))
+          fail('external-work-queue-unavailable', '外部工作会话不开放排队和引导');
         ensureQueue(db, input.sessionId);
         const done = (outcome: SessionInputResult['outcome'], inputId?: string) => ({
           queue: snapshot(input.sessionId),
@@ -543,7 +547,7 @@ export function createSessionInputRepositories(
     /** 跳过已经失去收件资格的留言，返回可派发的队首。正式领取与创建运行同事务。 */
     nextSessionInput(value: { sessionId: string }): SessionInputCandidate | null {
       const sessionId = id.parse(value.sessionId);
-      if (!available()) return null;
+      if (!available() || getExternalWorkBinding(db, sessionId)) return null;
       const queue = db
         .prepare('SELECT paused,generation FROM session_input_queues WHERE session_id=?')
         .get(sessionId);

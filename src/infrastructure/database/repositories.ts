@@ -1,6 +1,19 @@
 import { bindTeamWorkRun, checkTeamWorkRetry, createTeamWorkRepositories } from './team-work.ts';
-import { teamWorkSelectionSchema } from '../../shared/contracts/team-work.ts';
+import {
+  externalWorkBindingSchema,
+  teamWorkSelectionSchema,
+} from '../../shared/contracts/team-work.ts';
 import type { TeamWorkStore } from '../../application/ports/team-work-store.ts';
+import type { ExternalWorkStore } from '../../application/ports/external-work-store.ts';
+import {
+  bindExternalWorkRun,
+  checkExternalWorkAuthorizationRetry,
+  createExternalWorkRepositories,
+  finishExternalWorkRun,
+  getExternalWorkBinding,
+  interruptExternalWorkRun,
+  verifyExternalWorkAdmission,
+} from './external-work.ts';
 import type { SyncTeamGroupStore } from '../../application/ports/team-group-store.ts';
 import { teamGroupRunRefSchema } from '../../shared/contracts/team-group.ts';
 import {
@@ -20,9 +33,11 @@ import { createTeamSkillRepositories } from './team-skills.ts';
 import { createTeamReadRepositories } from './team-read.ts';
 import type { TeamReadStore } from '../../application/ports/team-read-store.ts';
 import { createMomentsRepositories } from './moments.ts';
+import { createTownEventsRepositories } from './town-events.ts';
 import type { TeamMessagingStore } from '../../application/ports/team-messaging-store.ts';
 import type { TeamSkillStore } from '../../application/ports/team-skill-store.ts';
 import type { MomentsStore } from '../../application/ports/moments-store.ts';
+import type { TownEventsStore } from '../../application/ports/town-events-store.ts';
 import { pluginPromptDisplayText } from '../../shared/plugin-prompt.ts';
 import { createMessageInputContexts } from './message-input-contexts.ts';
 import { messageInputContextSchema } from '../../shared/contracts/message-input-context.ts';
@@ -61,6 +76,7 @@ import type { SpeechStore } from '../../application/ports/speech-store.ts';
 import type { CharacterStore } from '../../application/ports/character-store.ts';
 import { createCharacterRepositories } from './characters.ts';
 import { createImageGenerationRepositories } from './image-generation.ts';
+import { createImageOutputRepositories } from './image-outputs.ts';
 import { createSpeechRepositories } from './speech.ts';
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
 import { randomUUID } from 'node:crypto';
@@ -73,6 +89,7 @@ import type {
   SessionSummary,
   SyncConversationStore,
   SaveOutput,
+  WorkSessionAttentionRecord,
 } from '../../application/ports/conversation-store.ts';
 import type { ChatMessagePart } from '../../shared/contracts/chat.ts';
 import { MAX_MESSAGE_OUTPUT_BYTES } from '../../shared/contracts/message-limits.ts';
@@ -168,6 +185,10 @@ const sessionSidebarInput = z
       ),
     '会话操作不能为空',
   );
+const autoSessionTitleInput = z.object({ sessionId: id, inputMessageId: id }).strict();
+const autoSessionTitleCommit = autoSessionTitleInput.extend({
+  title: z.string().trim().min(1).max(256),
+});
 const runInput = z
   .object({
     conversationCommand: z
@@ -176,6 +197,8 @@ const runInput = z
       .optional(),
     teamWorkSelection: teamWorkSelectionSchema.optional(),
     teamWorkTaskId: id.optional(),
+    externalAuthorizationId: id.optional(),
+    externalWorkBinding: externalWorkBindingSchema.optional(),
     teamGroupReply: teamGroupRunRefSchema.optional(),
     origin: z.enum(['automation', 'plugin']).optional(),
     agentTaskId: id.optional(),
@@ -319,10 +342,12 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
       ContextArchiveStore &
       ContextCompactionProgressStore &
       TeamWorkStore &
+      ExternalWorkStore &
       TeamMessagingStore &
       TeamSkillStore &
       TeamReadStore &
       MomentsStore &
+      TownEventsStore &
       MemoryStore &
       McpStore)
   ]: (
@@ -345,10 +370,12 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
         ContextArchiveStore &
         ContextCompactionProgressStore &
         TeamWorkStore &
+        ExternalWorkStore &
         TeamMessagingStore &
         TeamSkillStore &
         TeamReadStore &
         MomentsStore &
+        TownEventsStore &
         MemoryStore &
         McpStore)[K]
     >
@@ -372,15 +399,21 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
         ContextArchiveStore &
         ContextCompactionProgressStore &
         TeamWorkStore &
+        ExternalWorkStore &
         TeamMessagingStore &
         TeamSkillStore &
         TeamReadStore &
         MomentsStore &
+        TownEventsStore &
         MemoryStore &
         McpStore)[K]
     >
   >;
-} & SyncTeamGroupStore & { interruptRuns(reason: string): number } {
+} & SyncTeamGroupStore &
+  ReturnType<typeof createImageOutputRepositories> & {
+    interruptRuns(reason: string): number;
+    recoverAutoSessionTitles(): void;
+  } {
   const commands = createCommandRepositories(db, (action) =>
     db.isTransaction ? action() : transaction(db, action),
   );
@@ -412,12 +445,34 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
   const sideChatsAvailable = Boolean(
     db.prepare("SELECT 1 FROM sqlite_schema WHERE name='side_chats'").get(),
   );
+  const listedSessionFilters = [
+    `sessions.session_id NOT GLOB '${teamDirectPrefix}*'`,
+    `sessions.session_id NOT GLOB '${teamGroupSessionPrefix}*'`,
+    ...(agentsAvailable
+      ? [
+          'NOT EXISTS(SELECT 1 FROM subagent_sessions a WHERE a.child_session_id=sessions.session_id)',
+        ]
+      : []),
+    // 侧聊会话只经主会话的侧边对话标签访问，不进入会话列表。
+    ...(sideChatsAvailable
+      ? ['NOT EXISTS(SELECT 1 FROM side_chats c WHERE c.side_session_id=sessions.session_id)']
+      : []),
+  ];
   const columns = db.prepare('PRAGMA table_info(sessions)').all();
   const modesAvailable = columns.some((column) => column['name'] === 'conversation_mode');
   const workspaceAvailable = columns.some((column) => column['name'] === 'workspace_root');
   const projectsAvailable = columns.some((column) => column['name'] === 'workspace_id');
   const projectFoldersAvailable = columns.some((column) => column['name'] === 'project_revision');
   const sidebarAvailable = columns.some((column) => column['name'] === 'pinned_at');
+  const autoTitleAvailable = columns.some((column) => column['name'] === 'auto_title_state');
+  const hasAutoTitleSource = `EXISTS (
+    SELECT 1 FROM messages m
+    JOIN runs r ON r.run_id=m.run_id AND r.session_id=m.session_id AND r.input_message_id=m.message_id
+    WHERE m.session_id=sessions.session_id AND m.sequence=1 AND m.message_id=?
+      AND m.role='user' AND m.status='complete' AND m.content<>'' AND r.source='user'
+      AND NOT EXISTS (SELECT 1 FROM run_origins o WHERE o.run_id=r.run_id)
+      AND NOT EXISTS (SELECT 1 FROM conversation_command_messages c WHERE c.message_id=m.message_id)
+  )`;
   const reasoningAvailable = columns.some((column) => column['name'] === 'reasoning_level');
   const characterBindingsAvailable = Boolean(
     db.prepare("SELECT 1 FROM sqlite_schema WHERE name='conversation_characters'").get(),
@@ -473,6 +528,14 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
   );
   const toolsAvailable = Boolean(
     db.prepare("SELECT 1 FROM sqlite_schema WHERE name = 'tool_executions'").get(),
+  );
+  const attentionTables = new Set(
+    db
+      .prepare(
+        "SELECT name FROM sqlite_schema WHERE name IN ('tool_questions','tool_approvals','team_work_questions')",
+      )
+      .all()
+      .map((row) => row['name']),
   );
   const one = <T>(sql: string, ...args: SQLInputValue[]): T | null =>
     (db.prepare(sql).get(...args) as unknown as T | undefined) ?? null;
@@ -757,6 +820,7 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
     ...createSkillRepositories(db),
     ...createSpeechRepositories(db),
     ...createImageGenerationRepositories(db, (action) => transaction(db, action)),
+    ...createImageOutputRepositories(db),
     ...createCharacterRepositories(db),
     ...characterLibrary,
     ...attempts,
@@ -767,6 +831,7 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
       (action) => transaction(db, action),
       commands.getDefaultPermission,
     ),
+    ...createExternalWorkRepositories(db, (action) => transaction(db, action)),
     ...createApprovalRepositories(db, (action) => transaction(db, action)),
     ...createQuestionRepositories(db, (action) => transaction(db, action)),
     ...createContextArchiveRepositories(db, (action) =>
@@ -822,6 +887,7 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
       commands.getDefaultPermission,
     ),
     ...createMomentsRepositories(db, (action) => transaction(db, action)),
+    ...createTownEventsRepositories(db, (action) => transaction(db, action)),
     ...memory,
     ...createMcpRepositories(db, (action) => transaction(db, action)),
     ...createImageAnnotationRepositories(db, (action) => transaction(db, action)),
@@ -928,17 +994,7 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
           : '1';
       const filters = [
         archiveFilter,
-        `session_id NOT GLOB '${teamDirectPrefix}*'`,
-        `session_id NOT GLOB '${teamGroupSessionPrefix}*'`,
-        ...(agentsAvailable
-          ? [
-              'NOT EXISTS(SELECT 1 FROM subagent_sessions a WHERE a.child_session_id=sessions.session_id)',
-            ]
-          : []),
-        // 侧聊会话只经主会话的侧边对话标签访问，不进入会话列表。
-        ...(sideChatsAvailable
-          ? ['NOT EXISTS(SELECT 1 FROM side_chats c WHERE c.side_session_id=sessions.session_id)']
-          : []),
+        ...listedSessionFilters,
         modesAvailable ? 'conversation_mode = ?' : input.conversationMode === 'work' ? '1' : '0',
         ...(cursor ? ['(updated_at, session_id) < (?, ?)'] : []),
       ];
@@ -958,6 +1014,36 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
         items,
         nextCursor: more && last ? { updatedAt: last.updatedAt, sessionId: last.sessionId } : null,
       };
+    },
+    listWorkSessionAttention() {
+      if (!toolsAvailable) return [];
+      const waiting = [];
+      if (attentionTables.has('tool_questions')) {
+        const ownQuestions = attentionTables.has('team_work_questions')
+          ? 'AND NOT EXISTS(SELECT 1 FROM team_work_questions w WHERE w.parent_question_id=q.question_id)'
+          : '';
+        waiting.push(`
+          SELECT t.run_id, CASE t.name WHEN 'BrowserControl' THEN 'browser-assistance' ELSE 'question' END AS kind
+          FROM tool_questions q JOIN tool_executions t ON t.execution_id=q.execution_id AND t.run_id=q.run_id
+          WHERE q.status='pending' AND t.status='running' AND t.name IN ('Ask','BrowserControl') ${ownQuestions}`);
+      }
+      if (attentionTables.has('tool_approvals')) {
+        // 权限确认可能发生在工具领取前；单个工具也可能先于整轮停止。
+        waiting.push(`
+          SELECT t.run_id, 'approval' AS kind FROM tool_approvals a JOIN tool_executions t USING(execution_id)
+          WHERE a.status='pending' AND a.automatic=0 AND t.status IN ('queued','running')`);
+      }
+      if (!waiting.length) return [];
+      return db
+        .prepare(
+          `WITH waiting AS (${waiting.join(' UNION ALL ')})
+           SELECT DISTINCT sessions.session_id AS sessionId, r.run_id AS runId, waiting.kind
+           FROM waiting JOIN runs r USING(run_id) JOIN sessions ON sessions.session_id=r.session_id
+           WHERE r.status='running' AND ${listedSessionFilters.join(' AND ')}
+             ${modesAvailable ? "AND sessions.conversation_mode='work'" : ''}
+           ORDER BY sessionId, waiting.kind`,
+        )
+        .all() as unknown as WorkSessionAttentionRecord[];
     },
     updateSessionSidebar(value) {
       const input = sessionSidebarInput.parse(value);
@@ -995,6 +1081,8 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
           assignments.push('archived_at=?');
           values.push(input.archived ? Date.now() : null);
         }
+        if (autoTitleAvailable && (input.title !== undefined || input.archived === true))
+          assignments.push("auto_title_state='unavailable'");
         if (input.unread !== undefined) {
           assignments.push('is_unread=?');
           values.push(Number(input.unread));
@@ -1005,6 +1093,36 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
         );
         return getSession(input.sessionId)!;
       });
+    },
+    claimAutoSessionTitle(value) {
+      const { sessionId, inputMessageId } = autoSessionTitleInput.parse(value);
+      if (!autoTitleAvailable) return false;
+      const { changes } = db
+        .prepare(
+          `UPDATE sessions SET auto_title_state='claimed'
+           WHERE session_id=? AND auto_title_state='available' AND archived_at IS NULL
+             AND ${hasAutoTitleSource}`,
+        )
+        .run(sessionId, inputMessageId);
+      return changes === 1;
+    },
+    commitAutoSessionTitle(value) {
+      const { sessionId, inputMessageId, title } = autoSessionTitleCommit.parse(value);
+      if (!autoTitleAvailable) return false;
+      const { changes } = db
+        .prepare(
+          `UPDATE sessions SET title=?, auto_title_state='unavailable'
+           WHERE session_id=? AND auto_title_state='claimed' AND archived_at IS NULL
+             AND ${hasAutoTitleSource}`,
+        )
+        .run(title, sessionId, inputMessageId);
+      return changes === 1;
+    },
+    recoverAutoSessionTitles() {
+      if (autoTitleAvailable)
+        db.exec(
+          "UPDATE sessions SET auto_title_state='unavailable' WHERE auto_title_state<>'unavailable'",
+        );
     },
     beginRun(value) {
       const input = runInput.parse(value);
@@ -1036,6 +1154,7 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
             input.requestKey,
           ),
         );
+        verifyExternalWorkAdmission(db, input, previous?.runId);
         teamGroups.checkRun(input, previous?.runId);
         if (
           input.teamGroupReply &&
@@ -1055,6 +1174,7 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
           fail('team-group-admission', '部门群回复只能使用群聊文本');
         if (previous) {
           checkTeamWorkRetry(db, input, previous.runId);
+          checkExternalWorkAuthorizationRetry(db, input, previous.runId);
           if (input.conversationMode && input.conversationMode !== previous.conversationMode)
             fail('conversation-mode-conflict', '会话模式不能更改');
           characterLibrary.checkCharacterRetry(previous.runId, input.characterId);
@@ -1104,6 +1224,20 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
           db.prepare(
             'INSERT INTO sessions(session_id,title,created_at,updated_at) VALUES (?,?,?,?)',
           ).run(input.sessionId, input.title ?? '新会话', now, now);
+          if (
+            autoTitleAvailable &&
+            input.content.trim() &&
+            !input.conversationCommand &&
+            !input.origin &&
+            !input.agentTaskId &&
+            !input.teamWorkTaskId &&
+            !input.teamGroupReply &&
+            !isTeamDirectSession(input.sessionId) &&
+            input.source !== 'command-notification'
+          )
+            db.prepare("UPDATE sessions SET auto_title_state='available' WHERE session_id=?").run(
+              input.sessionId,
+            );
           if (modesAvailable)
             db.prepare('UPDATE sessions SET conversation_mode=? WHERE session_id=?').run(
               input.conversationMode ?? 'work',
@@ -1351,8 +1485,9 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
         if (readConversationCommandMessage(db, input.inputMessageId)?.modelVisible !== false)
           touchSession(input.sessionId, input.content, now);
         bindTeamWorkRun(db, input);
+        bindExternalWorkRun(db, input);
         if (input.teamGroupReply) teamGroups.bindRun(input);
-        else captureMemoryRunScopes(db, input.runId);
+        else if (!input.externalWorkBinding) captureMemoryRunScopes(db, input.runId);
         return requireRun(input.runId);
       });
     },
@@ -1407,6 +1542,7 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
             return run;
           fail('run-finished', '运行已结束，不能改写终态');
         }
+        finishExternalWorkRun(db, input);
         writeMessageParts(db, run.outputMessageId, input.revision, parts, {
           legacyTextReplacement: 'content' in input,
         });
@@ -1437,7 +1573,8 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
             text: getMessage(run.outputMessageId)!.content,
             finishedAt: now,
           });
-        } else registerCompletedMemorySources(db, input.runId);
+        } else if (!getExternalWorkBinding(db, run.sessionId))
+          registerCompletedMemorySources(db, input.runId);
         if (readConversationCommandMessage(db, run.outputMessageId)?.modelVisible !== false)
           touchSession(run.sessionId, getMessage(run.outputMessageId)!.content, now);
         if (sidebarAvailable)
@@ -1516,6 +1653,7 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
           .all() as unknown as RunRecord[];
         if (inputsAvailable) pauseAllSessionInputs(db, now);
         for (const run of running) {
+          interruptExternalWorkRun(db, run.runId);
           settleConversationCommandRun(db, run.runId, 'interrupted', reason, now);
           attempts.interruptModelAttempts(run.runId, now);
           if (toolsAvailable) settleToolRecords(db, run.runId);

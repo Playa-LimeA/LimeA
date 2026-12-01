@@ -1,7 +1,8 @@
 import { app } from 'electron';
 import { createInstance } from 'i18next';
 import type { ParseKeys } from 'i18next';
-import { fallbackLanguage, resolveLanguage, resources } from '../../shared/i18n/resources';
+import { resolveLanguage, type InterfaceLanguage } from '../../shared/contracts/interface-language';
+import { fallbackLanguage, resources } from '../../shared/i18n/resources';
 
 const instance = createInstance();
 void instance.init({
@@ -12,12 +13,23 @@ void instance.init({
 });
 
 // 原生菜单、错误窗口和桌面通知使用系统语言。
+export function getSystemLanguage(): InterfaceLanguage {
+  return resolveLanguage(
+    app.isReady() ? app.getLocale() : Intl.DateTimeFormat().resolvedOptions().locale,
+  );
+}
+
 export function tHost(
   key: Extract<
     ParseKeys<'shell'>,
-    `errors.${string}` | `appMenu.${string}` | 'teamDesktopReminder.nativeBody'
+    | `errors.${string}`
+    | `appMenu.${string}`
+    | 'appUpdates.confirmTitle'
+    | 'appUpdates.confirmDetail'
+    | 'appUpdates.later'
+    | 'appUpdates.restartInstall'
+    | 'teamDesktopReminder.nativeBody'
   >,
 ): string {
-  const locale = app.isReady() ? app.getLocale() : Intl.DateTimeFormat().resolvedOptions().locale;
-  return instance.t(key, { lng: resolveLanguage(locale) });
+  return instance.t(key, { lng: getSystemLanguage() });
 }

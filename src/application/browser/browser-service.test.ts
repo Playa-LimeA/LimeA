@@ -204,6 +204,52 @@ test('manual stop interrupts a queued agent operation before waiting for its com
   assert.equal(db.store.listBrowserPages('A')[0]?.status, 'live');
 });
 
+test('page zoom keeps existing control and returns the live page state without saving it', async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), 'limea-browser-zoom-'));
+  const db = await openDatabase({
+    databasePath: join(directory, 'limea.sqlite'),
+    migrationsDirectory,
+  });
+  t.after(async () => {
+    await db.close();
+    await rm(directory, { recursive: true, force: true });
+  });
+  db.store.createSession({ sessionId: 'A', title: 'A' });
+  db.store.getBrowserProfile('A');
+  const savedPage: BrowserPage = {
+    sessionId: 'A',
+    pageId: 'page',
+    profileId: 'shared',
+    status: 'live',
+    url: 'https://example.com/',
+    title: 'Example',
+  };
+  db.store.saveBrowserPage(savedPage);
+  const request = { action: 'zoom', sessionId: 'A', pageId: 'page', zoomPercent: 67 } as const;
+  const calls: BrowserHostRequest[] = [];
+  const states = [{ pageId: 'page', controlled: false, loading: false, zoomPercent: 67 }];
+  let controlled = true;
+  const service = createBrowserService({
+    store: db.store as unknown as BrowserStore & ConversationStore,
+    host: {
+      async request(input) {
+        calls.push(input);
+        if (input.action === 'zoom' && controlled) throw new BrowserError('browser-control-busy');
+        return { states };
+      },
+    },
+    screenshot: async () => {
+      throw Error('unused');
+    },
+  });
+
+  await assert.rejects(service.request(request), /browser-control-busy/);
+  controlled = false;
+  assert.deepEqual(await service.request(request), { states });
+  assert.deepEqual(calls, [request, request]);
+  assert.deepEqual(db.store.listBrowserPages('A'), [savedPage]);
+});
+
 test('popup creates a durable same-session page before host consumption; expired tickets leave no open tab', async (t) => {
   const directory = await mkdtemp(join(tmpdir(), 'limea-browser-popup-'));
   const db = await openDatabase({

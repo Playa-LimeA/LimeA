@@ -85,6 +85,12 @@ export interface StartSideChatRunInput {
   focusMessageId?: string;
   reasoningLevel?: string;
 }
+export type WorkSessionAttentionKind = 'question' | 'approval' | 'browser-assistance';
+export interface WorkSessionAttention {
+  sessionId: string;
+  kinds: WorkSessionAttentionKind[];
+}
+
 export interface ChatSessionCursor {
   updatedAt: number;
   sessionId: string;
@@ -324,10 +330,17 @@ export interface ChatStreamFrame {
 }
 
 export type ChatEvent =
+  | { type: 'work-session-attention-changed' }
   | { type: 'team-notice-started'; sessionId: string; runId: string }
   | { type: 'team-office-activity-changed'; sessionId: string }
   | { type: 'team-skills-changed'; sessionId: string; characterId: string }
   | { type: 'team-letter-delivered'; sessionId: string; senderId: string; recipientId: string }
+  | {
+      type: 'session-title-changed';
+      sessionId: string;
+      conversationMode: import('../conversation-modes').ActiveConversationMode;
+    }
+  | { type: 'next-message-suggestion-invalidated'; sessionId: string; requestId: string }
   | ChatStreamFrame
   | {
       type: 'output-delta';
@@ -505,6 +518,7 @@ export interface ChatApi {
     before?: ChatSessionCursor;
     archived?: boolean;
   }): Promise<ChatPage<ChatSession, ChatSessionCursor>>;
+  listWorkSessionAttention(): Promise<WorkSessionAttention[]>;
   updateSessionSidebar(input: {
     sessionId: string;
     pinned?: boolean;

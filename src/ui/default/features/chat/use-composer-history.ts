@@ -206,11 +206,14 @@ export function useComposerHistory({
   };
   function replace(
     next: ComposerHistoryValue,
-    selection: ComposerSelection = { start: next.value.length, end: next.value.length },
+    {
+      selection = { start: next.value.length, end: next.value.length },
+      trackPlainText = false,
+    }: { selection?: ComposerSelection; trackPlainText?: boolean } = {},
   ) {
     prepare();
     const checkpoint = { ...next, selection };
-    history.current!.record(checkpoint);
+    history.current!.record(checkpoint, { trackPlainText });
     pending.current = checkpoint;
     restoreCursor.current = checkpoint.selection;
     onRestoreDraft(next);

@@ -4,7 +4,7 @@ import { join, relative, sep, extname } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { fileTypeFromBuffer } from 'file-type';
 import { preparePreviewImage } from '../images/preview-image.ts';
-import { canonicalWorkspace, resolveWorkspaceFile } from './workspace-path.ts';
+import { canonicalWorkspace, fileIdentity, resolveWorkspaceFile } from './workspace-path.ts';
 import {
   FileBrowserError,
   FILE_LIMITS,
@@ -16,6 +16,8 @@ import {
   type PreviewResult,
 } from '../../shared/contracts/files.ts';
 import { createFileLineIndex, type FileLineIndex } from './file-line-seek.ts';
+
+export { fileIdentity } from './workspace-path.ts';
 
 export function browserFailure(error: unknown): FileBrowserError {
   if (error instanceof FileBrowserError) return error;
@@ -48,20 +50,26 @@ export async function resolveBrowserPath(root: string, path: string): Promise<st
     }
   return resolveWorkspaceFile(root, path);
 }
-export function fileIdentity(info: {
-  dev: number;
-  ino: number;
-  size: number;
-  mtimeMs: number;
-  ctimeMs: number;
-}): string {
-  return `${info.dev}:${info.ino}:${info.size}:${info.mtimeMs}:${info.ctimeMs}`;
-}
 export async function browserRootIdentity(root: string): Promise<string> {
   if ((await canonicalWorkspace(root)) !== root) throw new FileBrowserError('workspace-changed');
   const info = await stat(root);
   return `${info.dev}:${info.ino}`;
 }
+
+export async function inspectBrowserExternalTarget(root: string, requested: string) {
+  const path = await resolveBrowserPath(root, requested);
+  // 外部应用会重新按路径打开。拒绝逐段检查后又被改指向的路径，包括改指向同一工作区内。
+  if (path !== join(root, requested)) throw new FileBrowserError('path-denied');
+  const info = await lstat(path);
+  if (info.isSymbolicLink()) throw new FileBrowserError('path-denied');
+  if (requested === '.') {
+    if (!info.isDirectory()) throw new FileBrowserError('workspace-changed');
+    return { path, kind: 'directory' as const, identity: `${info.dev}:${info.ino}` };
+  }
+  if (!info.isFile()) throw new FileBrowserError('not-regular-file');
+  return { path, kind: 'file' as const, identity: fileIdentity(info) };
+}
+
 const collator = new Intl.Collator('en', { numeric: true, sensitivity: 'base', usage: 'sort' });
 export async function readBrowserDirectory(root: string, requested: string, signal: AbortSignal) {
   signal.throwIfAborted();

@@ -5,10 +5,13 @@ import type {
   MessageImage,
   MessageImageInput,
 } from '../../../../shared/contracts/local-images';
+import type { GeneratedImagePreviewLoader } from './generated-image-preview-loader';
 import '../image-viewer.css';
 
 export const LocalImageHostContext = createContext<{
   generated?: import('../../../../shared/contracts/image-generation').ImageGenerationApi['getGeneratedImage'];
+  retryGeneratedImageOutput?: import('../../../../shared/contracts/image-generation').ImageGenerationApi['retryGeneratedImageOutput'];
+  generatedMessageReferences?: { active: boolean };
   get: LocalImagesApi['getMessageImage'];
   open: (input: MessageImageInput, snapshot: MessageImage) => void;
 } | null>(null);
@@ -16,25 +19,28 @@ export const LocalImageMessageContext = createContext<{
   sessionId: string;
   messageId: string;
   streaming: boolean;
+  locateGeneratedImage?: (executionId: string) => void;
+  loadGeneratedImage?: GeneratedImagePreviewLoader;
 } | null>(null);
 
 export function LocalImage({ source, alt }: { source: string; alt: string }) {
   const { t } = useTranslation('shell');
   const host = useContext(LocalImageHostContext);
   const message = useContext(LocalImageMessageContext);
+  const get = host?.get;
   const [value, setValue] = useState<MessageImage | null>(null);
   const sessionId = message?.sessionId,
     messageId = message?.messageId,
     streaming = message?.streaming;
   useEffect(() => {
     setValue(null);
-    if (!host || !sessionId || !messageId) return;
+    if (!get || !sessionId || !messageId) return;
     let active = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let attempts = 0;
     const load = async () => {
       try {
-        const result = await host.get({ sessionId, messageId, source });
+        const result = await get({ sessionId, messageId, source });
         if (active) setValue(result);
       } catch {
         if (!active) return;
@@ -50,7 +56,7 @@ export function LocalImage({ source, alt }: { source: string; alt: string }) {
       active = false;
       clearTimeout(timer);
     };
-  }, [host, sessionId, messageId, source, streaming]);
+  }, [get, sessionId, messageId, source, streaming]);
   if (!host || !message) return <span>{alt}</span>;
   return (
     <button

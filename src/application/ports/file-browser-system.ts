@@ -57,6 +57,10 @@ export interface FileBrowserSystem extends FilePreviews {
   relativePath(root: string, path: string): string;
   /** 文件当前的身份，与预览读取返回的身份可比较。 */
   pathIdentity(path: string): Promise<string>;
+  inspectExternalTarget(
+    root: string,
+    requested: string,
+  ): Promise<{ path: string; kind: 'file' | 'directory'; identity: string }>;
   readDirectory(
     root: string,
     requested: string,

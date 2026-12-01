@@ -14,6 +14,16 @@ export async function canonicalWorkspace(path: string): Promise<string> {
   return root;
 }
 
+export function fileIdentity(info: {
+  dev: number;
+  ino: number;
+  size: number;
+  mtimeMs: number;
+  ctimeMs: number;
+}): string {
+  return `${info.dev}:${info.ino}:${info.size}:${info.mtimeMs}:${info.ctimeMs}`;
+}
+
 async function inProject(roots: readonly string[], requested: string, actual: string) {
   for (const root of roots) {
     if (

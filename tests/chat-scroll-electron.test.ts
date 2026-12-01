@@ -87,7 +87,12 @@ test('输入框焦点与消息流阅读意图的桌面回归', { timeout: 60_000
   await once(server, 'listening');
   const frame = (delta: Record<string, string>, finish: string | null = null) =>
     `data: ${JSON.stringify({ id: 'scroll-regression', object: 'chat.completion.chunk', created: 1, model: 'local', choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`;
-  const env = { ...process.env, LIMEA_DISABLE_SANDBOX_SETUP: '1', LIMEA_USER_DATA_DIR: profile };
+  const env = {
+    ...process.env,
+    LIMEA_DISABLE_SANDBOX_SETUP: '1',
+    LIMEA_USER_DATA_DIR: profile,
+    LIMEA_SKIP_FIRST_LAUNCH: '1',
+  };
   delete env['ELECTRON_RUN_AS_NODE'];
   delete env['ELECTRON_RENDERER_URL'];
   let app;

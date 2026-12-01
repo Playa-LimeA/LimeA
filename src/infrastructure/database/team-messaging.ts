@@ -4,6 +4,7 @@ import { teamDirectory, noticeEnvelope } from './team-notices.ts';
 import { getTeamOfficeSnapshot } from './team-office.ts';
 import { queueTeamReplies, listTeamReplyReceipts } from './team-replies.ts';
 import { enqueueSessionInput } from './session-inputs.ts';
+import { enqueueTeamOnboarding } from './team-onboarding.ts';
 import { teamNoticeInputId, isTeamUserRun } from '../../shared/contracts/team-notice.ts';
 import type { DatabaseSync } from 'node:sqlite';
 import { teamDirectSessionId } from '../../application/conversations/team-direct-session.ts';
@@ -26,7 +27,8 @@ export function createTeamMessagingRepositories(
   transact: <T>(fn: () => T) => T,
 ): SyncTeamMessagingStore {
   const company = () =>
-    db.prepare('SELECT assistant_id FROM team_company_roster WHERE singleton=1').get();
+    db.prepare('SELECT assistant_id FROM team_company_roster WHERE singleton=1').get() as
+      { assistant_id: string | null } | undefined;
   const memberDirectory = (sessionId: string) => {
     const id = db
       .prepare('SELECT character_id FROM conversation_characters WHERE session_id=?')
@@ -36,6 +38,7 @@ export function createTeamMessagingRepositories(
     return members.some((member) => member.id === id) ? { id, members } : null;
   };
   return {
+    getTeamAssistantMemberId: () => company()?.assistant_id ?? null,
     getTeamOfficeSnapshot: () => getTeamOfficeSnapshot(db, transact),
     teamRoster(raw) {
       const input = teamRosterRequest.parse(raw);
@@ -52,7 +55,10 @@ export function createTeamMessagingRepositories(
                 !db.prepare('SELECT 1 FROM character_library WHERE character_id=?').get(id)
               )
                 throw new Error('Character unavailable');
-              db.prepare('INSERT OR IGNORE INTO team_company_members VALUES(?)').run(id);
+              const added = db
+                .prepare('INSERT OR IGNORE INTO team_company_members VALUES(?)')
+                .run(id);
+              if (input.op === 'invite' && added.changes) enqueueTeamOnboarding(db, id, Date.now());
             }
           }
           if (input.op !== 'invite') {
@@ -75,7 +81,7 @@ export function createTeamMessagingRepositories(
             .prepare('SELECT character_id FROM team_company_members ORDER BY rowid')
             .all()
             .map((row) => String(row.character_id)),
-          assistantMemberId: company()!.assistant_id as string | null,
+          assistantMemberId: company()!.assistant_id,
         };
       });
     },
@@ -98,7 +104,7 @@ export function createTeamMessagingRepositories(
           .prepare(
             `SELECT DISTINCT q.session_id FROM session_input_queues q
           JOIN session_inputs i ON q.session_id=i.session_id
-          WHERE i.state='queued' AND (i.input_id GLOB 'team-letter:*' OR i.input_id GLOB 'team-schedule:*' OR i.input_id GLOB 'team-work:*') AND q.session_id GLOB 'team-dm-*'
+          WHERE i.state='queued' AND (i.input_id GLOB 'team-letter:*' OR i.input_id GLOB 'team-schedule:*' OR i.input_id GLOB 'team-work:*' OR i.input_id GLOB 'team-onboarding:*') AND q.session_id GLOB 'team-dm-*'
           AND (q.paused=0 OR q.pause_reason IN ('model-unavailable','dispatch-failed') OR (?='startup' AND q.pause_reason='restart'))`,
           )
           .all(reason);

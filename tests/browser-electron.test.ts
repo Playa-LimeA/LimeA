@@ -10,6 +10,7 @@ import type { AddressInfo } from 'node:net';
 import { _electron as electron, type ElectronApplication } from 'playwright';
 import type { ChatEvent } from '../src/shared/contracts/chat.ts';
 import type { DesktopApi } from '../src/shared/contracts/app.ts';
+import { DESKTOP_IPC } from '../src/shared/protocol/desktop-ipc.ts';
 import { protocolStream } from './fixtures/model-protocol-stream.ts';
 import { readProtocolStream } from './fixtures/read-protocol-stream.ts';
 import { ConversationView } from '../src/ui/default/features/chat/message-events.ts';
@@ -91,6 +92,7 @@ for (const permissionMode of ['full', 'request', 'auto'] as const)
                   pageId?: string;
                   observationId?: string;
                   content?: string;
+                  outcome?: string;
                 })
               : {};
           if (value.pageId) pageIds.set(tag, value.pageId);
@@ -108,6 +110,8 @@ for (const permissionMode of ['full', 'request', 'auto'] as const)
             readProtocolStream('chat-completions', args, { name, callId: `${tag}-${step}` });
           let response: string;
           if (tag === 'Assist') {
+            if (count >= 5 && count <= 7) assert.equal(value.outcome, 'completed');
+            if (count === 6) assert.match(value.content ?? '', /Fixture title/);
             if (count === 1) response = call('BrowserControl', { action: 'start' });
             else if (count === 2)
               response = call('BrowserNavigate', {
@@ -208,6 +212,7 @@ for (const permissionMode of ['full', 'request', 'auto'] as const)
       const env: NodeJS.ProcessEnv = {
         ...process.env,
         LIMEA_USER_DATA_DIR: profile,
+        LIMEA_SKIP_FIRST_LAUNCH: '1',
         LIMEA_DISABLE_SANDBOX_SETUP: '1',
         LIMEA_MODEL_HTTP_DEBUG: '0',
       };
@@ -331,7 +336,7 @@ for (const permissionMode of ['full', 'request', 'auto'] as const)
         );
         if (permissionMode === 'full') {
           // Start with another visible tab, then let the model select a new one.
-          // Watching the same native page must show its live edits without takeover.
+          // Watching the controlled page must show its live edits without takeover.
           await page.locator(`[data-session-id="${runs[0]!.session.sessionId}"]`).click();
           await page.locator('.details-launcher-entry').filter({ hasText: '浏览器' }).click();
           const spare = await page.evaluate(
@@ -347,16 +352,14 @@ for (const permissionMode of ['full', 'request', 'auto'] as const)
                 '.workspace-root:not([hidden]) .browser-panel [role="tab"][aria-selected="true"]',
               )?.textContent === '/A',
           );
+          await page
+            .locator('#limea-browser-webviews > [data-limea-browser-guest-active]')
+            .waitFor();
           const shown = await app!.evaluate(
-            ({ BrowserWindow }, url) =>
-              BrowserWindow.getAllWindows().some((w) =>
-                w.contentView.children.some(
-                  (v) =>
-                    'webContents' in v &&
-                    (v as Electron.WebContentsView).webContents.getURL() === url &&
-                    v.getVisible(),
-                ),
-              ),
+            ({ webContents }, url) =>
+              webContents
+                .getAllWebContents()
+                .some((contents) => contents.getType() === 'webview' && contents.getURL() === url),
             `${origin}/A`,
           );
           assert.equal(shown, true);
@@ -579,28 +582,16 @@ for (const permissionMode of ['full', 'request', 'auto'] as const)
         );
         assert.notEqual(pages[0]!.pages![0]!.pageId, pages[1]!.pages![0]!.pageId);
         assert.equal(pages[0]!.pages![0]!.profileId, pages[1]!.pages![0]!.profileId);
-        await page.reload();
         await page.locator(`[data-session-id="${ids[0]}"]`).click();
-        await page.locator('.details-launcher-entry').filter({ hasText: '浏览器' }).click();
+        if (!(await page.locator('.workspace-root:visible .browser-panel').isVisible()))
+          await page.locator('.details-launcher-entry').filter({ hasText: '浏览器' }).click();
         await page.locator('.browser-address input').waitFor();
         const visiblePage = async (tag: string, expected: boolean) => {
-          for (let attempt = 0; attempt < 100; attempt++) {
-            const visible = await app!.evaluate(
-              ({ BrowserWindow }, url) =>
-                BrowserWindow.getAllWindows().some((w) =>
-                  w.contentView.children.some(
-                    (v) =>
-                      'webContents' in v &&
-                      (v as Electron.WebContentsView).webContents.getURL() === url &&
-                      v.getVisible(),
-                  ),
-                ),
-              `${origin}/${tag}`,
-            );
-            if (visible === expected) return;
-            await page.waitForTimeout(50);
-          }
-          assert.fail(`page ${tag} visible=${expected} not observed`);
+          const pageId = pageIds.get(tag);
+          assert.ok(pageId);
+          await page
+            .locator(`[data-limea-browser-guest="${pageId}"][data-limea-browser-guest-active]`)
+            .waitFor({ state: expected ? 'visible' : 'detached' });
         };
         await visiblePage('A', true);
         await visiblePage('B', false);
@@ -649,28 +640,7 @@ for (const permissionMode of ['full', 'request', 'auto'] as const)
           );
           assert.ok(mountError);
           await visiblePage('A', true);
-          // Inject one native mount failure and one status-read failure. Both are
-          // recoverable without changing the selected tab or remounting React.
-          await app!.evaluate(({ BrowserWindow }, url) => {
-            const view = BrowserWindow.getAllWindows()
-              .flatMap((w) => w.contentView.children)
-              .find(
-                (v) =>
-                  'webContents' in v &&
-                  (v as Electron.WebContentsView).webContents.getURL() === url,
-              )!;
-            const original = view.setBounds.bind(view);
-            view.setBounds = (bounds) => {
-              view.setBounds = original;
-              throw new Error(`fixture mount failure: ${bounds.width}`);
-            };
-          }, `${origin}/A`);
-          await page.locator('.browser-surface').evaluate((el) => {
-            (el as HTMLElement).style.width = 'calc(100% - 2px)';
-          });
-          await page.waitForTimeout(1000);
-          await visiblePage('A', true);
-          await page.locator('.browser-panel [role="alert"]').waitFor({ state: 'hidden' });
+          // A transient status failure can recover without changing the selected tab.
           await app!.evaluate(({ webContents }, url) => {
             const target = webContents.getAllWebContents().find((w) => w.getURL() === url)!;
             const original = target.isLoadingMainFrame.bind(target);
@@ -708,7 +678,57 @@ for (const permissionMode of ['full', 'request', 'auto'] as const)
         await page.locator('.details-launcher-entry').filter({ hasText: '浏览器' }).click();
         await visiblePage('B', true);
         await visiblePage('A', false);
+        await page.reload();
+        await page.waitForFunction(async (sessionIds) => {
+          const replies = await Promise.all(
+            sessionIds.map((sessionId) =>
+              window.limea.browserRequest({ action: 'list', sessionId }),
+            ),
+          );
+          return replies.every(
+            (reply) =>
+              reply.pages?.length &&
+              reply.pages.every((entry) => entry.status === 'suspended') &&
+              reply.states?.length === 0,
+          );
+        }, ids);
+        const remaining = await app.evaluate(
+          ({ webContents }) =>
+            webContents.getAllWebContents().filter((contents) => contents.getType() === 'webview')
+              .length,
+        );
+        assert.equal(remaining, 0);
         if (permissionMode === 'full') {
+          await app.evaluate(({ ipcMain }, channel) => {
+            type ListHandler = (
+              event: Electron.IpcMainInvokeEvent,
+              input: Parameters<DesktopApi['listSessions']>[0],
+            ) => ReturnType<DesktopApi['listSessions']>;
+            const original = (
+              Reflect.get(ipcMain, '_invokeHandlers') as Map<string, ListHandler>
+            ).get(channel);
+            if (!original) throw new Error('Missing session list handler');
+            const started = Promise.withResolvers<void>();
+            const release = Promise.withResolvers<void>();
+            Reflect.set(process, 'workAttentionListGate', {
+              started: started.promise,
+              release: release.resolve,
+            });
+            let held = false;
+            ipcMain.removeHandler(channel);
+            ipcMain.handle(
+              channel,
+              async (event, input: Parameters<DesktopApi['listSessions']>[0]) => {
+                const listing = await original(event, input);
+                if (!held && listing.items.some((item) => item.title === 'browser-assist')) {
+                  held = true;
+                  started.resolve();
+                  await release.promise;
+                }
+                return listing;
+              },
+            );
+          }, DESKTOP_IPC.chatListSessions);
           const assistRun = await page.evaluate(() =>
             window.limea.startRun({
               sessionId: null,
@@ -718,8 +738,34 @@ for (const permissionMode of ['full', 'request', 'auto'] as const)
               permissionMode: 'full',
             }),
           );
-          await page.reload();
-          await page.locator(`[data-session-id="${assistRun.session.sessionId}"]`).click();
+          const sessionRow = page.locator(
+            `.sidebar-session[data-session-id="${assistRun.session.sessionId}"]`,
+          );
+          const waitingForAssistance = sessionRow
+            .locator('.sidebar-session-attention')
+            .filter({ hasText: /^待协助$/ });
+          try {
+            await app.evaluate(async () => {
+              const gate = Reflect.get(process, 'workAttentionListGate') as {
+                started: Promise<void>;
+              };
+              await gate.started;
+            });
+            assert.equal(await sessionRow.count(), 0);
+            // 置顶回执废弃尚未返回的首页读取，待处理的新会话仍应补读进列表。
+            await page
+              .locator(`.sidebar-session[data-session-id="${ids[1]}"]`)
+              .click({ button: 'right' });
+            await page.getByRole('menuitem', { name: '置顶会话', exact: true }).click();
+            await waitingForAssistance.waitFor();
+          } finally {
+            await app.evaluate(() => {
+              const gate = Reflect.get(process, 'workAttentionListGate') as { release: () => void };
+              gate.release();
+            });
+          }
+          assert.equal(await sessionRow.getAttribute('data-selected'), 'false');
+          await sessionRow.click();
           await page.getByText('浏览器等待人工操作', { exact: true }).waitFor();
           assert.equal(counts.get('Assist'), 3);
           const state = await page.evaluate(
@@ -727,6 +773,8 @@ for (const permissionMode of ['full', 'request', 'auto'] as const)
             assistRun.session.sessionId,
           );
           assert.equal(state.states?.[0]?.controlled, false);
+          const assistPageId = state.pages?.[0]?.pageId;
+          assert.ok(assistPageId);
           const questions = await page.evaluate(
             (id) => window.limea.listQuestions(id),
             assistRun.session.sessionId,
@@ -734,11 +782,32 @@ for (const permissionMode of ['full', 'request', 'auto'] as const)
           assert.equal(questions[0]?.runId, assistRun.run.runId);
           assert.equal(questions[0]?.deadlineAt, null);
           await page.reload();
-          await page.locator(`[data-session-id="${assistRun.session.sessionId}"]`).click();
+          await waitingForAssistance.waitFor();
+          await sessionRow.click();
           await page.getByText('浏览器等待人工操作', { exact: true }).waitFor();
+          const browser = page.locator('.workspace-root:visible .browser-panel');
+          if (!(await browser.isVisible()))
+            await page.locator('.details-launcher-entry').filter({ hasText: '浏览器' }).click();
+          const address = browser.getByRole('textbox', { name: '网页地址' });
+          const assistUrl = `${origin}/Assist`;
+          await address.fill(assistUrl);
+          await address.press('Enter');
+          await page.waitForFunction(
+            async ({ sessionId, pageId, url }) => {
+              const reply = await window.limea.browserRequest({ action: 'list', sessionId });
+              return (
+                reply.pages?.some(
+                  (entry) =>
+                    entry.pageId === pageId && entry.url === url && entry.status === 'live',
+                ) && reply.states?.some((entry) => entry.pageId === pageId && !entry.loading)
+              );
+            },
+            { sessionId: assistRun.session.sessionId, pageId: assistPageId, url: assistUrl },
+          );
           await mkdir(resolve('artifacts/browser-ui'), { recursive: true });
           await page.screenshot({ path: resolve('artifacts/browser-ui/assistance.png') });
           await page.getByRole('button', { name: '已完成，继续任务', exact: true }).click();
+          await waitingForAssistance.waitFor({ state: 'hidden' });
           await page
             .getByTestId('chat')
             .getByText('browser-assist-done', { exact: true })

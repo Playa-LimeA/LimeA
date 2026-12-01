@@ -20,7 +20,7 @@ test('controlled page wins over display hint; release falls back to real page', 
   const reply = {
     pages: [page('visible'), page('controlled')],
     display: { pageId: 'visible', revision: 1 },
-    states: [{ pageId: 'controlled', controlled: true, loading: false }],
+    states: [{ pageId: 'controlled', controlled: true, loading: false, zoomPercent: 100 }],
   };
   assert.equal(browserStatus(reply, 's')?.pageId, 'controlled');
   assert.equal(browserStatus(reply, 's')?.controlled, true);
@@ -36,7 +36,7 @@ test('closed and foreign pages are excluded; restored pages never claim live con
       page('closed', 'closed'),
       page('restored', 'suspended'),
     ],
-    states: [{ pageId: 'restored', controlled: true, loading: false }],
+    states: [{ pageId: 'restored', controlled: true, loading: false, zoomPercent: 100 }],
   };
   assert.deepEqual(browserStatus(reply, 's'), {
     pageId: 'restored',

@@ -3,10 +3,33 @@ import test from 'node:test';
 import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { basename, delimiter, dirname, join, resolve } from 'node:path';
 import { _electron as electron, type ElectronApplication, type Page } from 'playwright';
 import type { DesktopApi } from '../src/shared/contracts/app.ts';
 declare const window: Window & { limea: DesktopApi };
+
+function launchFileApplication(profile: string, environment?: NodeJS.ProcessEnv) {
+  const env: NodeJS.ProcessEnv = {
+    ...process.env,
+    ...environment,
+    LIMEA_USER_DATA_DIR: profile,
+    LIMEA_SKIP_FIRST_LAUNCH: '1',
+    LIMEA_DISABLE_SANDBOX_SETUP: '1',
+  };
+  delete env.ELECTRON_RUN_AS_NODE;
+  delete env.ELECTRON_RENDERER_URL;
+  return electron.launch({
+    executablePath:
+      process.env['LIMEA_FILE_TEST_EXECUTABLE'] ??
+      (createRequire(import.meta.url)('electron') as string),
+    args: process.env['LIMEA_FILE_TEST_EXECUTABLE']
+      ? [`--user-data-dir=${profile}`]
+      : [resolve(process.env['LIMEA_FILE_TEST_APP'] ?? '.')],
+    env: Object.fromEntries(
+      Object.entries(env).filter((entry): entry is [string, string] => entry[1] !== undefined),
+    ),
+  });
+}
 
 async function assertWrappedPreview(page: Page) {
   await page.waitForFunction(
@@ -83,26 +106,7 @@ test('真实桌面文件树按需展开、预览与搜索，返回后重建视�
   const profile = await mkdtemp(join(tmpdir(), 'limea-files-electron-'));
   let application: ElectronApplication | undefined;
   try {
-    const env: Record<string, string> = {
-      ...Object.fromEntries(
-        Object.entries(process.env).filter(
-          (entry): entry is [string, string] => entry[1] !== undefined,
-        ),
-      ),
-      LIMEA_USER_DATA_DIR: profile,
-      LIMEA_DISABLE_SANDBOX_SETUP: '1',
-    };
-    delete env.ELECTRON_RUN_AS_NODE;
-    delete env.ELECTRON_RENDERER_URL;
-    application = await electron.launch({
-      executablePath:
-        process.env['LIMEA_FILE_TEST_EXECUTABLE'] ??
-        (createRequire(import.meta.url)('electron') as string),
-      args: process.env['LIMEA_FILE_TEST_EXECUTABLE']
-        ? [`--user-data-dir=${profile}`]
-        : [resolve(process.env['LIMEA_FILE_TEST_APP'] ?? '.')],
-      env,
-    });
+    application = await launchFileApplication(profile);
     const page = await application.firstWindow();
     const errors: string[] = [];
     page.on('pageerror', (error) => {
@@ -456,3 +460,221 @@ test('真实桌面文件树按需展开、预览与搜索，返回后重建视�
     await rm(profile, { recursive: true, force: true });
   }
 });
+
+type FileOpenCall =
+  | ['directory' | 'reveal', string]
+  | ['editor', command: string, args: string[], windowsHide: boolean];
+type FileOpenProbe = { calls: FileOpenCall[]; failEditorLaunch: boolean };
+
+async function prepareEditorExecutable(profile: string) {
+  if (process.platform === 'darwin') return { executable: '/usr/bin/open' };
+  const localAppData = join(profile, 'editor-data');
+  const executable =
+    process.platform === 'win32'
+      ? join(localAppData, 'Programs', 'Microsoft VS Code', 'Code.exe')
+      : join(profile, 'bin', 'code');
+  await mkdir(dirname(executable), { recursive: true });
+  await writeFile(executable, '', { mode: 0o755 });
+  return {
+    executable,
+    environment:
+      process.platform === 'win32'
+        ? { LOCALAPPDATA: localAppData }
+        : { PATH: [dirname(executable), process.env.PATH].filter(Boolean).join(delimiter) },
+  };
+}
+
+async function observeExternalFileCalls(application: ElectronApplication, executable: string) {
+  await application.evaluate(
+    ({ app, nativeImage, shell, BrowserWindow }, { executable, editorName }) => {
+      const probe: FileOpenProbe = { calls: [], failEditorLaunch: false };
+      Object.defineProperty(globalThis, 'fileOpenProbe', { value: probe });
+      shell.openPath = async (path) => {
+        probe.calls.push(['directory', path]);
+        return '';
+      };
+      shell.showItemInFolder = (path) => {
+        probe.calls.push(['reveal', path]);
+      };
+
+      const childProcess = process.getBuiltinModule('node:child_process');
+      const { EventEmitter } = process.getBuiltinModule('node:events');
+      const { syncBuiltinESMExports } = process.getBuiltinModule('node:module');
+      const { basename } = process.getBuiltinModule('node:path');
+      if (process.platform === 'win32') {
+        const getFileIcon = app.getFileIcon.bind(app);
+        app.getFileIcon = async (path, options) => {
+          const name = basename(path).toLowerCase();
+          const color =
+            name === 'explorer.exe'
+              ? [0, 165, 255, 255]
+              : name === editorName
+                ? [255, 120, 0, 255]
+                : null;
+          return color
+            ? nativeImage.createFromBitmap(Buffer.from(color), { width: 1, height: 1 })
+            : getFileIcon(path, options);
+        };
+      }
+      const spawn = childProcess.spawn;
+      childProcess.spawn = ((command: string, ...parameters: unknown[]) => {
+        const argv = Array.isArray(parameters[0]) ? (parameters[0] as string[]) : [];
+        const editorCommand =
+          process.platform === 'darwin'
+            ? command === executable && argv[0] === '-b' && argv[1] === 'com.microsoft.VSCode'
+            : basename(command).toLowerCase() === editorName;
+        if (!editorCommand) return Reflect.apply(spawn, childProcess, [command, ...parameters]);
+        const options = parameters[1] as { windowsHide?: boolean } | undefined;
+        probe.calls.push(['editor', command, argv, options?.windowsHide ?? false]);
+        const child = Object.assign(new EventEmitter(), { unref() {} });
+        process.nextTick(() => {
+          if (probe.failEditorLaunch) {
+            child.emit(
+              'error',
+              Object.assign(new Error('editor launch failed'), { code: 'EACCES' }),
+            );
+          } else {
+            child.emit('spawn');
+            setImmediate(() => child.emit('exit', 0, null));
+          }
+        });
+        return child;
+      }) as typeof childProcess.spawn;
+      syncBuiltinESMExports();
+      BrowserWindow.getAllWindows()[0]?.setSize(1700, 1000);
+    },
+    { executable, editorName: basename(executable).toLowerCase() },
+  );
+}
+
+function waitForExternalFileCalls(application: ElectronApplication, count: number) {
+  return application.evaluate(async (_, count) => {
+    const probe = (globalThis as typeof globalThis & { fileOpenProbe: FileOpenProbe })
+      .fileOpenProbe;
+    const deadline = Date.now() + 5000;
+    while (probe.calls.length < count && Date.now() < deadline)
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    return probe.calls;
+  }, count);
+}
+
+test(
+  '文件区外部打开定位当前文件、反馈失败并在重启后保留应用选择',
+  { timeout: 60_000 },
+  async () => {
+    const profile = await mkdtemp(join(tmpdir(), 'limea-external-file-test-'));
+    const manager =
+      process.platform === 'win32'
+        ? '文件资源管理器'
+        : process.platform === 'darwin'
+          ? '访达'
+          : '文件管理器';
+    const filename = '预览 #100%.md';
+    let application: ElectronApplication | undefined;
+    try {
+      const { executable, environment } = await prepareEditorExecutable(profile);
+      const editorCall = (path: string): FileOpenCall => [
+        'editor',
+        executable,
+        process.platform === 'darwin' ? ['-b', 'com.microsoft.VSCode', '--', path] : [path],
+        false,
+      ];
+      application = await launchFileApplication(profile, environment);
+      const page = await application.firstWindow();
+      await observeExternalFileCalls(application, executable);
+      await page.waitForFunction(
+        async () => (await window.limea.getStartupState()).phase === 'shell-ready',
+      );
+      await page.evaluate(() => window.limea.getSkills());
+      const root = await page.evaluate(
+        async () => (await window.limea.getWorkspaces()).defaultWorkspace.root,
+      );
+      const path = join(root, filename);
+      await writeFile(path, '# 外部打开验证\n');
+      await page.getByRole('button', { name: '文件', exact: true }).click();
+      const folderAction = process.platform === 'darwin' ? '定位' : '打开';
+      const folderCall = process.platform === 'darwin' ? 'reveal' : 'directory';
+      await page.getByRole('button', { name: `在${manager}中${folderAction}工作区文件夹` }).click();
+      assert.deepEqual(await waitForExternalFileCalls(application, 1), [[folderCall, root]]);
+
+      await page.locator(`[data-key="${filename}"]`).click();
+      await page.getByRole('heading', { name: '外部打开验证' }).waitFor();
+      const reveal = page.getByRole('button', { name: `在${manager}中定位当前文件` });
+      await reveal.click();
+      assert.deepEqual(await waitForExternalFileCalls(application, 2), [
+        [folderCall, root],
+        ['reveal', path],
+      ]);
+
+      const choose = page.getByRole('button', { name: '选择当前文件的打开方式' });
+      const useEditor = page.getByRole('menuitemradio', { name: 'VS Code', exact: true });
+      const useManager = page.getByRole('menuitemradio', { name: manager, exact: true });
+      await application.evaluate(() => {
+        const probe = (globalThis as typeof globalThis & { fileOpenProbe: FileOpenProbe })
+          .fileOpenProbe;
+        probe.failEditorLaunch = true;
+      });
+      await choose.click();
+      await useManager.waitFor();
+      const pngIcon = 'img[src^="data:image/png;base64,"]';
+      let editorIcon: string | null = null;
+      if (process.platform === 'win32') {
+        await useEditor.locator(pngIcon).waitFor();
+        await useManager.locator(pngIcon).waitFor();
+        editorIcon = await useEditor.locator(pngIcon).getAttribute('src');
+        const managerIcon = await useManager.locator(pngIcon).getAttribute('src');
+        assert.notEqual(editorIcon, managerIcon);
+        assert.equal(await reveal.locator(pngIcon).getAttribute('src'), managerIcon);
+      }
+      await useEditor.click();
+      await page.getByRole('alert').filter({ hasText: '系统无法在外部应用中打开此项目' }).waitFor();
+      assert.equal(await reveal.isVisible(), true);
+      assert.deepEqual(await waitForExternalFileCalls(application, 3), [
+        [folderCall, root],
+        ['reveal', path],
+        editorCall(path),
+      ]);
+
+      await application.evaluate(() => {
+        const probe = (globalThis as typeof globalThis & { fileOpenProbe: FileOpenProbe })
+          .fileOpenProbe;
+        probe.failEditorLaunch = false;
+      });
+      await reveal.focus();
+      await page.keyboard.press('Tab');
+      assert.equal(
+        await choose.evaluate(
+          (button) =>
+            button === document.activeElement && getComputedStyle(button).outlineStyle === 'solid',
+        ),
+        true,
+      );
+      await choose.press('Enter');
+      await useEditor.click();
+      const editorButton = page.getByRole('button', { name: '用 VS Code 打开当前文件' });
+      await editorButton.waitFor();
+      if (editorIcon)
+        assert.equal(await editorButton.locator(pngIcon).getAttribute('src'), editorIcon);
+      assert.deepEqual((await waitForExternalFileCalls(application, 4)).at(-1), editorCall(path));
+
+      await application.close();
+      application = await launchFileApplication(profile, environment);
+      const reopened = await application.firstWindow();
+      await observeExternalFileCalls(application, executable);
+      await reopened.waitForFunction(
+        async () => (await window.limea.getStartupState()).phase === 'shell-ready',
+      );
+      await reopened.evaluate(() => window.limea.getSkills());
+      assert.equal(
+        await reopened.evaluate(() => localStorage.getItem('limea.files.external-open-app')),
+        'vscode',
+      );
+      await reopened.getByRole('button', { name: '文件', exact: true }).click();
+      await reopened.getByRole('button', { name: '用 VS Code 打开工作区文件夹' }).click();
+      assert.deepEqual(await waitForExternalFileCalls(application, 1), [editorCall(root)]);
+    } finally {
+      await application?.close();
+      await rm(profile, { recursive: true, force: true });
+    }
+  },
+);

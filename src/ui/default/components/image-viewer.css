@@ -209,6 +209,25 @@
   font-size: var(--ui-text-caption);
   overflow-wrap: anywhere;
 }
+.chat-markdown .chat-generated-image-locate {
+  color: var(--foreground);
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+  cursor: pointer;
+}
+.chat-generated-image-reference:disabled {
+  cursor: default;
+}
+.generated-image-preview-dialog {
+  display: flex;
+  flex-direction: column;
+  height: min(76dvh, 48rem);
+  max-width: min(calc(100% - 2rem), 64rem);
+}
+.generated-image-preview-title {
+  padding-inline-end: var(--ui-space-7);
+  overflow-wrap: anywhere;
+}
 .image-snapshot-header {
   display: flex;
   flex-wrap: wrap;
