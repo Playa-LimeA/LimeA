@@ -27,6 +27,7 @@ import { registerPluginMarketIpc } from './plugin-market-ipc';
 import { registerFilesIpc } from './files-ipc';
 import { registerKnowledgeIpc } from './knowledge-ipc';
 import { registerMemoryIpc } from './memory-ipc';
+import { registerFirstLaunchIpc } from './first-launch-ipc';
 import {
   teamDirectSubmissionSchema,
   teamReplyModelRequestSchema,
@@ -47,7 +48,7 @@ import {
   imageAnnotationInputSchema,
   imageAnnotationSaveSchema,
 } from '../../shared/contracts/image-annotation';
-import type { IpcMainInvokeEvent, WebContents } from 'electron';
+import type { BrowserWindow, IpcMainInvokeEvent, WebContents } from 'electron';
 import {
   saveImageConfigSchema,
   IMAGE_SERVICE_ID,
@@ -80,14 +81,14 @@ import type {
   GitPushInput,
   GitSwitchBranchInput,
 } from '../../shared/contracts/git';
-import { readAvatarImage, toAvatarDataUrl } from '../media/avatar-image';
+import { chooseAvatarImage, toAvatarDataUrl } from '../media/avatar-image';
 import { createSiteIconLoader } from '../../infrastructure/web/site-icon';
-import type { AppInfo } from '../../shared/contracts/app';
+import type { AppInfo, WindowState } from '../../shared/contracts/app';
 import { MAX_CONVERSATION_SUBSCRIPTIONS } from '../../shared/contracts/message-limits';
 import { DESKTOP_IPC } from '../../shared/protocol/desktop-ipc';
 import { registerProjectEditorIpc } from './project-editor-ipc';
 import type { WindowManager } from '../windows/window-manager';
-import { tHost } from '../i18n/host-i18n';
+import { getSystemLanguage, tHost } from '../i18n/host-i18n';
 import { canCallModelProfile, getModelEndpoint } from '../../shared/models/model-endpoint';
 import type { StartupStateStore } from '../lifecycle/startup-state';
 import type { Workspace, PermissionMode } from '../../shared/contracts/workspaces';
@@ -97,6 +98,8 @@ import type { createBackendHost } from '../backend/backend-host';
 import type { createModelSettingsStore } from '../settings/model-settings-store';
 import type { createUserProfileStore } from '../settings/user-profile-store';
 import type { createAppearanceSettingsStore } from '../settings/appearance-settings-store';
+import type { createFirstLaunchSetup } from '../settings/first-launch-setup';
+import type { createFirstLaunchWindow } from '../windows/first-launch-window';
 import { resolveThemeColors } from '../../shared/contracts/appearance';
 import type {
   ChatMessage,
@@ -136,13 +139,16 @@ export function registerDesktopIpc(
   appearanceSettings: ReturnType<typeof createAppearanceSettingsStore>,
   askSettings: ReturnType<typeof createAskSettingsStore>,
   browser: ReturnType<typeof createBrowserHost>,
+  firstLaunch: {
+    setup: ReturnType<typeof createFirstLaunchSetup>;
+    window: ReturnType<typeof createFirstLaunchWindow>;
+    onFinished: () => void;
+  },
 ): () => Promise<void> {
   const confirmExternalWork = createExternalWorkConfirmation();
   const subscriptions = new Map<string, object>();
-  let subscriptionOwner: WebContents | undefined;
-  let ownerGeneration = 0;
+  const owners = new Map<WebContents, { generation: number; dispose: () => Promise<void> }>();
   const clearSubscriptions = (): Promise<void> => {
-    ownerGeneration++;
     const owned = [...subscriptions.keys()];
     subscriptions.clear();
     return Promise.allSettled(
@@ -151,53 +157,83 @@ export function registerDesktopIpc(
       ),
     ).then(() => undefined);
   };
-  const onOwnerGone = (): void => {
-    void clearSubscriptions();
-  };
-  const onNavigation = (
-    _event: Electron.Event,
-    _url: string,
-    inPlace: boolean,
-    isMainFrame: boolean,
-  ): void => {
-    if (isMainFrame && !inPlace) onOwnerGone();
-  };
-  const unbindOwner = (): void => {
-    subscriptionOwner?.off('did-start-navigation', onNavigation);
-    subscriptionOwner?.off('render-process-gone', onOwnerGone);
-    subscriptionOwner?.off('destroyed', onOwnerGone);
-    subscriptionOwner = undefined;
-  };
-  const bindOwner = (sender: WebContents): void => {
-    if (subscriptionOwner === sender) return;
-    onOwnerGone();
-    unbindOwner();
-    subscriptionOwner = sender;
-    sender.on('did-start-navigation', onNavigation);
-    sender.on('render-process-gone', onOwnerGone);
-    sender.on('destroyed', onOwnerGone);
-  };
-  const assertMainFrame = (event: IpcMainInvokeEvent): void => {
-    const window = windows.getMainWindow();
-    if (
-      !window ||
-      event.sender !== window.webContents ||
-      event.senderFrame !== window.webContents.mainFrame
-    ) {
-      throw new Error(tHost('errors.requestSource'));
+  function assertFrame(event: IpcMainInvokeEvent, allowFirstLaunch: boolean): BrowserWindow {
+    const candidates = [windows.getMainWindow()];
+    if (allowFirstLaunch) candidates.push(firstLaunch.window.getWindow());
+    for (const window of candidates) {
+      if (
+        window &&
+        !window.isDestroyed() &&
+        event.sender === window.webContents &&
+        event.senderFrame === window.webContents.mainFrame
+      )
+        return window;
     }
-  };
+    throw new Error(tHost('errors.requestSource'));
+  }
+  const assertMainFrame = (event: IpcMainInvokeEvent) => assertFrame(event, false);
+  const assertFirstLaunchFrame = (event: IpcMainInvokeEvent) => assertFrame(event, true);
+
+  function ownWindowRequest(event: IpcMainInvokeEvent, window: BrowserWindow): () => boolean {
+    const sender = event.sender;
+    let owner = owners.get(sender);
+    if (!owner) {
+      const isMain = window === windows.getMainWindow();
+      const invalidate = (): Promise<void> => {
+        record.generation++;
+        return isMain ? clearSubscriptions() : Promise.resolve();
+      };
+      const onOwnerGone = () => {
+        void invalidate();
+      };
+      const onNavigation = (event: { isMainFrame: boolean; isSameDocument: boolean }) => {
+        if (event.isMainFrame && !event.isSameDocument) onOwnerGone();
+      };
+      const onDestroyed = () => {
+        owners.delete(sender);
+        onOwnerGone();
+      };
+      const record = {
+        generation: 0,
+        dispose() {
+          sender.off('did-start-navigation', onNavigation);
+          sender.off('render-process-gone', onOwnerGone);
+          sender.off('destroyed', onDestroyed);
+          return invalidate();
+        },
+      };
+      sender.on('did-start-navigation', onNavigation);
+      sender.on('render-process-gone', onOwnerGone);
+      sender.once('destroyed', onDestroyed);
+      owners.set(sender, record);
+      owner = record;
+    }
+    const frame = event.senderFrame;
+    const generation = owner.generation;
+    return () =>
+      owners.get(sender)?.generation === generation &&
+      !sender.isDestroyed() &&
+      sender.mainFrame === frame;
+  }
+
+  const ownRequest = (event: IpcMainInvokeEvent) => ownWindowRequest(event, assertMainFrame(event));
   const disposeTerminalIpc = registerTerminalIpc(backend, assertMainFrame);
   const attachmentIpc = registerAttachmentIpc({ backend, assertMainFrame });
   const disposeBrowserIpc = registerBrowserIpc({ browser, backend, assertMainFrame });
   const disposeProjectEditor = registerProjectEditorIpc({
     backend,
     windows,
+    ownRequest,
+  });
+  const disposeFirstLaunch = registerFirstLaunchIpc({
+    setup: firstLaunch.setup,
+    assertMainFrame: assertFirstLaunchFrame,
     ownRequest(event) {
-      assertMainFrame(event);
-      bindOwner(event.sender);
-      const generation = ownerGeneration;
-      return () => generation === ownerGeneration;
+      const isCurrent = ownWindowRequest(event, assertFirstLaunchFrame(event));
+      return () => startup.getSnapshot().phase !== 'quitting' && isCurrent();
+    },
+    onFinished(window) {
+      if (window === firstLaunch.window.getWindow()) firstLaunch.onFinished();
     },
   });
   /**
@@ -242,12 +278,21 @@ export function registerDesktopIpc(
     readUserProfile: userProfile.get,
   });
   const disposePluginMarket = registerPluginMarketIpc({ backend, assertMainFrame });
-  const disposeCharacters = registerCharacterIpc({ windows, backend, assertMainFrame });
+  const disposeCharacters = registerCharacterIpc({
+    windows,
+    backend,
+    assertMainFrame,
+    assertMarketPreferencesFrame: assertFirstLaunchFrame,
+  });
   const disposeFiles = registerFilesIpc({ backend, assertMainFrame });
   const disposeConnections = registerConnectionIpc({ backend, assertMainFrame });
   const disposeKnowledge = registerKnowledgeIpc({ backend, assertMainFrame });
   const disposeMcp = registerMcpIpc({ backend, assertMainFrame });
-  const disposeMemory = registerMemoryIpc({ backend, assertMainFrame });
+  const disposeMemory = registerMemoryIpc({
+    backend,
+    assertMainFrame,
+    assertOverviewFrame: assertFirstLaunchFrame,
+  });
   const disposeExternalAgents = registerExternalAgentsIpc({
     backend,
     assertMainFrame,
@@ -450,8 +495,9 @@ export function registerDesktopIpc(
     return backend.request({ type: 'update-town-event-settings', input });
   });
   ipcMain.handle(DESKTOP_IPC.getCommandSettings, (event, refresh?: boolean) => {
-    assertMainFrame(event);
+    const window = assertFirstLaunchFrame(event);
     if (refresh !== undefined && typeof refresh !== 'boolean') throw new Error('Invalid refresh');
+    if (refresh && window === firstLaunch.window.getWindow()) assertMainFrame(event);
     return backend.request({ type: 'get-command-settings', ...(refresh ? { refresh: true } : {}) });
   });
   ipcMain.handle(DESKTOP_IPC.saveCommandSettings, (event, selected: string) => {
@@ -860,14 +906,12 @@ export function registerDesktopIpc(
       assertMainFrame(event);
       if (typeof draftId !== 'string' || !draftId || draftId.length > 128)
         throw new Error('会话参数无效');
-      bindOwner(event.sender);
-      const generation = ownerGeneration;
+      const isCurrent = ownRequest(event);
       const selected = await dialog.showOpenDialog(windows.getMainWindow()!, {
         properties: ['openDirectory'],
       });
       assertMainFrame(event);
-      if (generation !== ownerGeneration || selected.canceled || !selected.filePaths[0])
-        return null;
+      if (!isCurrent() || selected.canceled || !selected.filePaths[0]) return null;
       return backend.request<Workspace>({
         type: 'register-workspace',
         path: selected.filePaths[0],
@@ -961,25 +1005,29 @@ export function registerDesktopIpc(
       },
     };
   });
+  ipcMain.handle(DESKTOP_IPC.getSystemLanguage, (event) => {
+    assertFirstLaunchFrame(event);
+    return getSystemLanguage();
+  });
   ipcMain.handle(DESKTOP_IPC.getStartupState, (event) => {
-    assertMainFrame(event);
+    assertFirstLaunchFrame(event);
     return startup.getSnapshot();
   });
   ipcMain.handle(DESKTOP_IPC.windowGetState, (event) => {
-    assertMainFrame(event);
-    return windows.getWindowState();
+    const window = assertFirstLaunchFrame(event);
+    return window === firstLaunch.window.getWindow()
+      ? firstLaunch.window.getWindowState()
+      : windows.getWindowState();
   });
   ipcMain.handle(DESKTOP_IPC.windowMinimize, (event) => {
-    assertMainFrame(event);
-    windows.minimize();
+    assertFirstLaunchFrame(event).minimize();
   });
   ipcMain.handle(DESKTOP_IPC.windowToggleMaximize, (event) => {
     assertMainFrame(event);
     return windows.toggleMaximize();
   });
   ipcMain.handle(DESKTOP_IPC.windowClose, (event) => {
-    assertMainFrame(event);
-    windows.close();
+    assertFirstLaunchFrame(event).close();
   });
   ipcMain.handle(DESKTOP_IPC.appQuit, (event) => {
     assertMainFrame(event);
@@ -1003,8 +1051,7 @@ export function registerDesktopIpc(
         input.subscriptionId.length > 128
       )
         throw new Error('会话订阅参数无效');
-      bindOwner(event.sender);
-      const generation = ownerGeneration;
+      const isCurrent = ownRequest(event);
       const token = {};
       if (subscriptions.has(input.subscriptionId)) throw new Error('会话订阅标识已使用');
       if (subscriptions.size >= MAX_CONVERSATION_SUBSCRIPTIONS)
@@ -1015,7 +1062,7 @@ export function registerDesktopIpc(
           type: 'open-conversation',
           input,
         });
-        if (generation !== ownerGeneration || subscriptions.get(input.subscriptionId) !== token) {
+        if (!isCurrent() || subscriptions.get(input.subscriptionId) !== token) {
           if (!subscriptions.has(input.subscriptionId))
             await backend.request<void>({
               type: 'close-conversation',
@@ -1190,8 +1237,7 @@ export function registerDesktopIpc(
         const projectRevision = input.workDispatch.projectRevision;
         if (projectRevision === undefined)
           throw Object.assign(new Error('team-work-project'), { code: 'team-work-project' });
-        bindOwner(event.sender);
-        const generation = ownerGeneration;
+        const isCurrent = ownRequest(event);
         const receipt = await backend.request<StartChatRunResult | null>({
           type: 'get-external-work-receipt',
           source: 'team',
@@ -1204,7 +1250,7 @@ export function registerDesktopIpc(
             ...(modelSelection ? { modelRef: modelSelection.offeringId } : {}),
           },
         });
-        if (generation !== ownerGeneration) throw new Error('External work requester changed');
+        if (!isCurrent()) throw new Error('External work requester changed');
         assertMainFrame(event);
         if (receipt) return { ok: true, value: receipt };
         const launch = await backend.request<ExternalWorkLaunchConfirmation | null>({
@@ -1218,7 +1264,7 @@ export function registerDesktopIpc(
           });
         if (projectRevision !== launch.revision)
           throw Object.assign(new Error('team-work-project'), { code: 'team-work-project' });
-        if (generation !== ownerGeneration) throw new Error('External work requester changed');
+        if (!isCurrent()) throw new Error('External work requester changed');
         assertMainFrame(event);
         const parent = windows.getMainWindow();
         if (!parent) throw new Error('External work parent is missing');
@@ -1228,7 +1274,7 @@ export function registerDesktopIpc(
           content: input.content,
           launch,
         });
-        if (generation !== ownerGeneration) throw new Error('External work requester changed');
+        if (!isCurrent()) throw new Error('External work requester changed');
         assertMainFrame(event);
         input.workDispatch = {
           ...input.workDispatch,
@@ -1311,7 +1357,7 @@ export function registerDesktopIpc(
     return backend.request<ChatModelOption[]>({ type: 'list-chat-models' });
   });
   ipcMain.handle(DESKTOP_IPC.chatGetModelSettings, (event) => {
-    assertMainFrame(event);
+    assertFirstLaunchFrame(event);
     return modelSettings.getView();
   });
   const listModelServices = () =>
@@ -1484,7 +1530,7 @@ export function registerDesktopIpc(
     }).then(notifyTeamModelChange);
   });
   ipcMain.handle(DESKTOP_IPC.getUserProfile, (event) => {
-    assertMainFrame(event);
+    assertFirstLaunchFrame(event);
     return userProfile.get();
   });
   ipcMain.handle(DESKTOP_IPC.saveUserProfile, (event, input: unknown) => {
@@ -1492,26 +1538,17 @@ export function registerDesktopIpc(
     return userProfile.save(input);
   });
   ipcMain.handle(DESKTOP_IPC.getUserAvatar, async (event) => {
-    assertMainFrame(event);
+    assertFirstLaunchFrame(event);
     const avatar = await userProfile.readAvatar();
     return avatar ? toAvatarDataUrl(avatar) : null;
   });
   ipcMain.handle(DESKTOP_IPC.chooseUserAvatar, async (event): Promise<ChooseAvatarResult> => {
-    assertMainFrame(event);
-    bindOwner(event.sender);
-    const generation = ownerGeneration;
-    // 渲染进程只能请求弹框，路径只能来自 dialog，不接受渲染进程传入的路径，
-    // 否则被篡改的界面就能诱导主进程读取任意本地文件。
-    const selected = await dialog.showOpenDialog(windows.getMainWindow()!, {
-      properties: ['openFile'],
-      filters: [{ name: '图片', extensions: ['png', 'jpg', 'jpeg', 'webp'] }],
+    const isCurrent = ownRequest(event);
+    const result = await chooseAvatarImage(windows.getMainWindow()!, () => {
+      assertMainFrame(event);
+      return isCurrent();
     });
-    assertMainFrame(event);
-    if (generation !== ownerGeneration || selected.canceled || !selected.filePaths[0])
-      return { status: 'canceled' };
-    const result = await readAvatarImage(selected.filePaths[0]);
-    assertMainFrame(event);
-    if (generation !== ownerGeneration) return { status: 'canceled' };
+    if (!isCurrent()) return { status: 'canceled' };
     if (result.status !== 'selected') return result;
     await userProfile.writeAvatar(result.png);
     return { status: 'selected', avatarUrl: result.avatarUrl };
@@ -1521,7 +1558,7 @@ export function registerDesktopIpc(
     return userProfile.removeAvatar();
   });
   ipcMain.handle(DESKTOP_IPC.getAppearanceSettings, (event) => {
-    assertMainFrame(event);
+    assertFirstLaunchFrame(event);
     return appearanceSettings.get();
   });
   ipcMain.handle(DESKTOP_IPC.saveAppearanceSettings, async (event, input: unknown) => {
@@ -1583,13 +1620,12 @@ export function registerDesktopIpc(
             });
           const parent = windows.getMainWindow();
           if (!parent) throw new Error('External work parent is missing');
-          bindOwner(event.sender);
-          const generation = ownerGeneration;
+          const isCurrent = ownRequest(event);
           const launch = await backend.request<ExternalWorkLaunchConfirmation | null>({
             type: 'get-external-work-launch',
             sessionId,
           });
-          if (!launch || generation !== ownerGeneration)
+          if (!launch || !isCurrent())
             throw Object.assign(new Error('external-work-binding'), {
               code: 'external-work-binding',
             });
@@ -1600,7 +1636,7 @@ export function registerDesktopIpc(
             content: z.string().max(1048576).parse(input.content),
             launch,
           });
-          if (generation !== ownerGeneration) throw new Error('External work requester changed');
+          if (!isCurrent()) throw new Error('External work requester changed');
           assertMainFrame(event);
           return {
             ok: true,
@@ -1639,20 +1675,26 @@ export function registerDesktopIpc(
     return backend.request<void>({ type: 'cancel-run', runId });
   });
   const unsubscribe = startup.onChanged((state) => {
-    const window = windows.getMainWindow();
-    if (window && !window.isDestroyed() && !window.webContents.isDestroyed()) {
-      window.webContents.send(DESKTOP_IPC.startupStateChanged, state);
+    for (const window of [windows.getMainWindow(), firstLaunch.window.getWindow()]) {
+      if (window && !window.isDestroyed() && !window.webContents.isDestroyed())
+        window.webContents.send(DESKTOP_IPC.startupStateChanged, state);
     }
   });
-  const unsubscribeWindowState = windows.onWindowStateChanged((state) => {
-    const window = windows.getMainWindow();
+  function sendWindowState(window: BrowserWindow | undefined, state: WindowState) {
     if (window && !window.isDestroyed() && !window.webContents.isDestroyed()) {
       window.webContents.send(DESKTOP_IPC.windowStateChanged, state);
     }
-  });
+  }
+  const unsubscribeWindowState = windows.onWindowStateChanged((state) =>
+    sendWindowState(windows.getMainWindow(), state),
+  );
+  const unsubscribeFirstLaunchWindowState = firstLaunch.window.onWindowStateChanged((state) =>
+    sendWindowState(firstLaunch.window.getWindow(), state),
+  );
 
   return async () => {
     disposeProjectEditor();
+    disposeFirstLaunch();
     await disposeFiles();
     disposeConnections();
     disposeKnowledge();
@@ -1664,10 +1706,11 @@ export function registerDesktopIpc(
     disposeSpeech();
     disposeCharacters();
     disposePluginMarket();
-    unbindOwner();
-    await clearSubscriptions();
+    await Promise.all([...owners.values()].map((owner) => owner.dispose()));
+    owners.clear();
     unsubscribe();
     unsubscribeWindowState();
+    unsubscribeFirstLaunchWindowState();
     ipcMain.removeHandler(DESKTOP_IPC.chatChooseWorkspace);
     for (const name of [
       DESKTOP_IPC.getSkills,
@@ -1743,6 +1786,7 @@ export function registerDesktopIpc(
     ipcMain.removeHandler(DESKTOP_IPC.imageAnnotationSave);
     ipcMain.removeHandler(DESKTOP_IPC.imageAnnotationPlan);
     ipcMain.removeHandler(DESKTOP_IPC.getAppInfo);
+    ipcMain.removeHandler(DESKTOP_IPC.getSystemLanguage);
     ipcMain.removeHandler(DESKTOP_IPC.getStartupState);
     ipcMain.removeHandler(DESKTOP_IPC.windowGetState);
     ipcMain.removeHandler(DESKTOP_IPC.windowMinimize);

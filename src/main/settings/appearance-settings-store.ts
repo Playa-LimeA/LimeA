@@ -9,6 +9,7 @@ import {
   AppearanceSettingsStoreError,
   readAppearanceSettings,
 } from '../../infrastructure/filesystem/appearance-settings.ts';
+import type { CompleteFirstLaunchInput } from '../../shared/contracts/first-launch.ts';
 
 // 主进程是外观设置文件的唯一写入者。
 export function createAppearanceSettingsStore(options: { filePath: string }) {
@@ -25,6 +26,14 @@ export function createAppearanceSettingsStore(options: { filePath: string }) {
       await rm(temporaryPath, { force: true }).catch(() => {});
       throw new AppearanceSettingsStoreError('appearance-write-failed', '无法保存外观设置');
     }
+  };
+
+  const save = async (input: unknown): Promise<AppearanceSettings> => {
+    const parsed = appearanceSettingsSchema.safeParse(input);
+    if (!parsed.success)
+      throw new AppearanceSettingsStoreError('invalid-appearance-settings', '外观设置字段无效');
+    await write(parsed.data);
+    return parsed.data;
   };
 
   function mutate(operation: () => Promise<AppearanceSettings>): Promise<AppearanceSettings> {
@@ -47,12 +56,16 @@ export function createAppearanceSettingsStore(options: { filePath: string }) {
       return readAppearanceSettings(options.filePath);
     },
     save(input: unknown): Promise<AppearanceSettings> {
+      return mutate(() => save(input));
+    },
+    patch(input: NonNullable<CompleteFirstLaunchInput['appearance']>) {
       return mutate(async () => {
-        const parsed = appearanceSettingsSchema.safeParse(input);
-        if (!parsed.success)
-          throw new AppearanceSettingsStoreError('invalid-appearance-settings', '外观设置字段无效');
-        await write(parsed.data);
-        return parsed.data;
+        const current = await readAppearanceSettings(options.filePath);
+        return save({
+          ...current,
+          processDensity: input.processDensity ?? current.processDensity,
+          processAnimation: input.processAnimation ?? current.processAnimation,
+        });
       });
     },
     dispose(): Promise<void> {

@@ -51,6 +51,7 @@ test('本地图片流式展示、右栏缩放、文件树当前版本与历史�
   const env: NodeJS.ProcessEnv = {
     ...process.env,
     LIMEA_USER_DATA_DIR: profile,
+    LIMEA_SKIP_FIRST_LAUNCH: '1',
     LIMEA_DISABLE_SANDBOX_SETUP: '1',
   };
   delete env.ELECTRON_RUN_AS_NODE;

@@ -49,6 +49,7 @@ test('背景接口9：就绪激活、原生隐藏通知、停用清理与重新�
   const env: NodeJS.ProcessEnv = {
     ...process.env,
     LIMEA_USER_DATA_DIR: join(root, 'profile'),
+    LIMEA_SKIP_FIRST_LAUNCH: '1',
     LIMEA_DISABLE_SANDBOX_SETUP: '1',
   };
   delete env.ELECTRON_RUN_AS_NODE;

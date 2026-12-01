@@ -7,6 +7,7 @@ import { I18nextProvider } from 'react-i18next';
 import type { UiPlugin } from '../../plugins/renderer/ui-plugin';
 import { PluginToolPresentationProvider } from '../../plugins/renderer/tool-presentation';
 import { WorkspacePage } from './features/chat/workspace-page';
+import { FirstLaunchWizard } from './features/first-launch/first-launch-wizard';
 import { AppearanceSettingsProvider } from './theme/appearance-settings-context';
 import { useColorScheme } from './theme/use-theme';
 import type { ReactNode } from 'react';
@@ -22,6 +23,11 @@ function ThemeProvider({ children }: { children: ReactNode }) {
   );
 }
 
+/** 主进程以 `?surface=first-launch` 打开首次配置引导窗口，其余入口为工作区主窗口。 */
+function isFirstLaunchSurface(): boolean {
+  return new URLSearchParams(window.location.search).get('surface') === 'first-launch';
+}
+
 export const defaultUi: UiPlugin = {
   id: 'limea.default-ui',
   mount({ container, services, i18n }) {
@@ -31,9 +37,14 @@ export const defaultUi: UiPlugin = {
         <I18nextProvider i18n={i18n}>
           <AppearanceSettingsProvider services={services}>
             <ThemeProvider>
-              <PluginToolPresentationProvider services={services}>
-                <WorkspacePage services={services} />
-              </PluginToolPresentationProvider>
+              {isFirstLaunchSurface() ? (
+                // 引导窗口只能调用首次配置所需的接口，不挂载依赖插件通道的工具展示。
+                <FirstLaunchWizard services={services} />
+              ) : (
+                <PluginToolPresentationProvider services={services}>
+                  <WorkspacePage services={services} />
+                </PluginToolPresentationProvider>
+              )}
             </ThemeProvider>
           </AppearanceSettingsProvider>
         </I18nextProvider>

@@ -302,6 +302,7 @@ for (const protocol of ['chat-completions', 'anthropic'] as const)
       const env = {
         ...process.env,
         LIMEA_USER_DATA_DIR: dir,
+        LIMEA_SKIP_FIRST_LAUNCH: '1',
         LIMEA_DISABLE_SANDBOX_SETUP: '1',
         LIMEA_MODEL_HTTP_DEBUG: debug,
       };
@@ -846,6 +847,7 @@ test('角色设定原图按会话修订读取，本次指定的图片优先', { 
     const env: NodeJS.ProcessEnv = {
       ...process.env,
       LIMEA_USER_DATA_DIR: dir,
+      LIMEA_SKIP_FIRST_LAUNCH: '1',
       LIMEA_DISABLE_SANDBOX_SETUP: '1',
     };
     delete env['ELECTRON_RUN_AS_NODE'];

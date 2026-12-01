@@ -70,6 +70,8 @@
     "test:next-message-suggestions": "node --test src/application/conversations/next-message-suggestions.test.ts src/backend/models/next-message-suggestion-runtime.test.ts",
     "test:next-message-suggestions:electron": "pnpm build && node --test tests/next-message-suggestions-electron.test.ts",
     "test:user-profile": "node --test src/main/settings/user-profile.test.ts",
+    "test:first-launch": "node --test src/main/settings/first-launch-setup.test.ts src/ui/default/features/first-launch/first-launch-draft.test.ts",
+    "test:first-launch:electron": "pnpm build && node --test --test-concurrency=1 tests/first-launch-electron.test.ts tests/first-launch-window-electron.test.ts",
     "test:appearance": "node --test src/main/settings/appearance-settings-store.test.ts src/ui/default/theme/accent-color.test.ts src/ui/default/theme/markdown-typography.test.ts src/ui/default/theme/theme-colors.test.ts",
     "test:appearance:electron": "pnpm build && node --test tests/appearance-electron.test.ts",
     "test:files": "pnpm build && node --test --test-concurrency=1 src/application/files/file-browser.test.ts src/application/files/file-browser-load.test.ts src/ui/default/features/chat/files/file-view-controller.test.ts src/ui/default/features/chat/workspace-panel-tabs.test.ts src/application/files/file-reference-location.test.ts src/main/ipc/file-external-open.test.ts",

@@ -4,7 +4,7 @@ import type { StartupStateStore } from './startup-state';
 
 interface LifecycleOptions {
   app: Pick<App, 'on' | 'removeListener' | 'quit'>;
-  windows: WindowManager;
+  windows: Pick<WindowManager, 'openOrFocus'>;
   startup: StartupStateStore;
   disposeHost: () => Promise<void>;
   onActivationFailure: (error: unknown) => Promise<void>;

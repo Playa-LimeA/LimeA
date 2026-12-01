@@ -23,6 +23,7 @@ import { StorageError } from '../../infrastructure/database/errors';
 import { readAppearanceSettings } from '../../infrastructure/filesystem/appearance-settings.ts';
 import { DEFAULT_APPEARANCE_SETTINGS } from '../../shared/contracts/appearance.ts';
 import { ChatServiceError } from '../../application/conversations/chat-service';
+import { MemoryConnectionError } from '../../application/memory/memory-service.ts';
 import { isTeamGroupSessionId } from '../../shared/contracts/team-group-session.ts';
 import { AutomationServiceError } from '../../application/automations/automation-service';
 import { HarnessError } from '../../harness';
@@ -41,6 +42,7 @@ function serializeOperationFailure(error: unknown) {
     error instanceof CommandError ||
     error instanceof SkillError ||
     error instanceof ChatServiceError ||
+    error instanceof MemoryConnectionError ||
     error instanceof AutomationServiceError ||
     error instanceof HarnessError ||
     (error instanceof Error && error.name === 'ModelConfigurationError' && 'code' in error) ||
