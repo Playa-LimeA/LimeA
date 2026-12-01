@@ -157,9 +157,14 @@ function snapshot57(db: DatabaseSync) {
     plugins: has('plugin_settings') ? rows('plugin_settings') : null,
     facts: {
       sessions: rows('sessions').map(
-        ({ project_revision: projectRevision = null, ...session }) => ({
+        ({
+          project_revision: projectRevision = null,
+          auto_title_state: autoTitleState = 'unavailable',
+          ...session
+        }) => ({
           ...session,
           project_revision: projectRevision,
+          auto_title_state: autoTitleState,
         }),
       ),
       runs: rows('runs').map(({ project_roots: projectRoots = null, ...run }) => ({
@@ -520,6 +525,117 @@ for (const tip of [todoistTip, teamSkillTip]) {
     db.exec('ROLLBACK TO altered_ledger; RELEASE altered_ledger');
     db.prepare('DELETE FROM _limea_migrations WHERE id=?').run(
       tip === todoistTip ? '0099_project_dispatch_bindings' : teamMemberTip,
+    );
+    assert.throws(() => checkLedger(db, migrations), /迁移历史不兼容/);
+  });
+}
+
+const speechReferenceTip = '0119_speech_reference_audio';
+const externalWorkActivityTip = '0120_external_work_activity';
+const externalWorkBootTip = '0121_external_work_host_boot';
+const branch119 = (tip: string) =>
+  migrations.filter(
+    ({ id }) =>
+      id < '0119' ||
+      (tip === speechReferenceTip
+        ? id === speechReferenceTip
+        : id !== speechReferenceTip && id <= tip),
+  );
+
+async function seed119(db: DatabaseSync, tip: string) {
+  db.exec('PRAGMA foreign_keys=ON');
+  await migrateDatabase(
+    db,
+    branch119(tip),
+    () => {},
+    async () => {},
+  );
+  if (tip === speechReferenceTip) {
+    db.prepare(
+      'INSERT INTO speech_reference_audio(reference, profile_id, format, audio) VALUES (?,?,?,?)',
+    ).run('ref-1', 'profile-1', 'wav', new Uint8Array([1, 2, 3, 4]));
+  }
+}
+
+function snapshot119(db: DatabaseSync, tip: string) {
+  return {
+    ledger: db.prepare('SELECT * FROM _limea_migrations ORDER BY id').all(),
+    speechAudio:
+      tip === speechReferenceTip
+        ? db
+            .prepare(
+              'SELECT reference, profile_id, format, length(audio) AS bytes FROM speech_reference_audio',
+            )
+            .all()
+        : null,
+  };
+}
+
+for (const tip of [speechReferenceTip, externalWorkActivityTip, externalWorkBootTip]) {
+  test('双 0119：' + tip + ' 备份并升级，保留原账本和参考音频数据', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'limea-dual119-upgrade-'));
+    const databasePath = join(directory, 'limea.sqlite');
+    try {
+      const old = new DatabaseSync(databasePath);
+      let before: ReturnType<typeof snapshot119>;
+      try {
+        await seed119(old, tip);
+        before = snapshot119(old, tip);
+      } finally {
+        old.close();
+      }
+      const open = () => openDatabase({ databasePath, migrationsDirectory: resources });
+      (await open()).close();
+      const backups = await readdir(join(directory, 'backups'));
+      assert.equal(backups.length, 1);
+      using backup = new DatabaseSync(join(directory, 'backups', backups[0]!), { readOnly: true });
+      assert.deepEqual(snapshot119(backup, tip), before);
+      assert.deepEqual(
+        checkLedger(backup, migrations).map(({ id }) => id),
+        branch119(tip).map(({ id }) => id),
+      );
+
+      function verify() {
+        using db = new DatabaseSync(databasePath, { readOnly: true });
+        const current = snapshot119(db, tip);
+        assert.deepEqual(current.speechAudio, before.speechAudio);
+        assert.deepEqual(
+          current.ledger.filter(({ id }) => before.ledger.some((old) => old['id'] === id)),
+          before.ledger,
+        );
+        assert.deepEqual(
+          checkLedger(db, migrations).map(({ id }) => id),
+          migrations.map(({ id }) => id),
+        );
+        assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
+        return current;
+      }
+      const after = verify();
+      (await open()).close();
+      assert.deepEqual(verify(), after);
+      assert.deepEqual(await readdir(join(directory, 'backups')), backups);
+    } finally {
+      assert.ok(resolve(directory).startsWith(resolve(join(tmpdir(), 'limea-dual119-upgrade-'))));
+      await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    }
+  });
+}
+
+for (const tip of [speechReferenceTip, externalWorkBootTip]) {
+  test('双 0119：' + tip + ' 拒绝未核实资源、缺号及账本摘要变化', async () => {
+    using db = new DatabaseSync(':memory:');
+    await seed119(db, tip);
+    const companion = tip === speechReferenceTip ? externalWorkBootTip : speechReferenceTip;
+    const changed = migrations.map((entry) =>
+      entry.id === companion ? { ...entry, checksum: '0'.repeat(64) } : entry,
+    );
+    assert.throws(() => checkLedger(db, changed), /迁移历史不兼容/);
+    db.exec('SAVEPOINT altered_ledger');
+    db.prepare('UPDATE _limea_migrations SET checksum=? WHERE id=?').run('0'.repeat(64), tip);
+    assert.throws(() => checkLedger(db, migrations), /迁移历史不兼容/);
+    db.exec('ROLLBACK TO altered_ledger; RELEASE altered_ledger');
+    db.prepare('DELETE FROM _limea_migrations WHERE id=?').run(
+      tip === speechReferenceTip ? '0118_session_auto_titles' : externalWorkActivityTip,
     );
     assert.throws(() => checkLedger(db, migrations), /迁移历史不兼容/);
   });

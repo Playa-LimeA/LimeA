@@ -8,6 +8,7 @@ import { activeConversationTurn, conversationTurns } from './turn-navigation';
 interface ConversationTurnNavigatorProps {
   messages: readonly ChatMessage[];
   isRunning: boolean;
+  standard?: boolean;
   scrollElementRef: RefObject<HTMLDivElement | null>;
   getVisibleMessages: () => readonly { index: number; start: number; size: number }[];
   onJump: (messageId: string) => void;
@@ -17,12 +18,13 @@ interface ConversationTurnNavigatorProps {
 export const ConversationTurnNavigator = memo(function ConversationTurnNavigator({
   messages,
   isRunning,
+  standard = false,
   scrollElementRef,
   getVisibleMessages,
   onJump,
 }: ConversationTurnNavigatorProps) {
   const { t } = useTranslation('shell');
-  const turns = useMemo(() => conversationTurns(messages), [messages]);
+  const turns = useMemo(() => conversationTurns(messages, standard), [messages, standard]);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const [focusedId, setFocusedId] = useState<string | null>(null);

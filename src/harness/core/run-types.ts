@@ -10,6 +10,9 @@ import type { ModelAttemptStore } from '../ports/model-attempt-store.ts';
 import type { ModelImageRoute } from '../ports/image-request.ts';
 import type { ToolDefinition, ToolScope } from '../ports/tool.ts';
 import type { ToolExecution, ToolStore } from '../ports/tool-store.ts';
+import type { ExternalStopDisposition } from '../../shared/contracts/team-work.ts';
+import type { BeginRun } from '../ports/run-store.ts';
+import type { ExecutionOutcome } from './run-outcome.ts';
 
 export interface StartRun {
   conversationCommand?: { requestKey: string; attempt: number };
@@ -18,6 +21,7 @@ export interface StartRun {
   allowGroupSchedule?: boolean;
   teamWorkSelection?: import('../../shared/contracts/team-work.ts').TeamWorkSelection;
   teamWorkTaskId?: string;
+  externalAuthorizationId?: string;
   inputContext?: import('../../shared/contracts/message-input-context.ts').MessageInputContext;
   /** 应用层从可见正文和持久任务上下文生成的模型输入。 */
   modelContent?: string;
@@ -48,6 +52,8 @@ export interface StartRun {
   /** 普通用户发送：会话已有排队消息时拒绝越过队列。 */
   queueGate?: true;
   admitted?: (run: RunRecord) => Promise<void>;
+  /** 正式历史准备完成后可读取本轮项目约定，独立模型任务不继承。 */
+  getProjectInstructions?: () => Promise<string | undefined> | undefined;
   /** 已取得运行权后的应用前置步骤；本地完成无需进入普通模型循环。 */
   beforeReply?: (
     run: RunRecord,
@@ -95,6 +101,32 @@ export interface StartRun {
   permissionMode?: PermissionMode;
   createSession?: boolean;
 }
+
+export interface ExternalExecutionContext {
+  run: RunRecord;
+  content: string;
+  signal: AbortSignal;
+  stopPending: AbortSignal;
+  integrityLost: AbortSignal;
+  appendText(text: string): void;
+  appendReasoning(text: string): void;
+  storageUnconfirmed(): void;
+}
+
+export type StartExternalRun = Pick<
+  BeginRun,
+  | 'sessionId'
+  | 'requestKey'
+  | 'content'
+  | 'title'
+  | 'teamWorkTaskId'
+  | 'externalAuthorizationId'
+  | 'createSession'
+> & {
+  externalWorkBinding: NonNullable<BeginRun['externalWorkBinding']>;
+  execute(context: ExternalExecutionContext): Promise<ExecutionOutcome>;
+  requestStop(runId: string): Promise<ExternalStopDisposition>;
+};
 
 export interface RunControllerOptions {
   groupScheduleTool?: ToolDefinition;

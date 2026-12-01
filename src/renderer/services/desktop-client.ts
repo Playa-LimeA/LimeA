@@ -1,5 +1,6 @@
 import type { DesktopApi } from '../../shared/contracts/app';
 import type { i18n } from 'i18next';
+import { applyFirstLaunchInterfaceLanguage } from '../i18n/create-renderer-i18n';
 
 export function createDesktopClient(i18n: i18n): DesktopApi {
   const bridge = window.limea;
@@ -35,6 +36,7 @@ export function createDesktopClient(i18n: i18n): DesktopApi {
     importCharacterCard: () => bridge.importCharacterCard(),
     exportCharacterCard: (id) => bridge.exportCharacterCard(id),
     files: {
+      getExternalOpenIcons: () => bridge.files.getExternalOpenIcons?.() ?? Promise.resolve({}),
       async request(input) {
         if (!bridge.files.requestSerialized) return bridge.files.request(input);
         const reply = JSON.parse(
@@ -78,6 +80,7 @@ export function createDesktopClient(i18n: i18n): DesktopApi {
     testImageGenerationModel: (revision) => bridge.testImageGenerationModel(revision),
     saveImageGenerationSettings: (input) => bridge.saveImageGenerationSettings(input),
     getGeneratedImage: (input) => bridge.getGeneratedImage(input),
+    retryGeneratedImageOutput: (input) => bridge.retryGeneratedImageOutput(input),
     getSearchSettings: () => bridge.getSearchSettings(),
     selectSearchProvider: (id) => bridge.selectSearchProvider(id),
     saveSearchSource: (input) => bridge.saveSearchSource(input),
@@ -87,6 +90,8 @@ export function createDesktopClient(i18n: i18n): DesktopApi {
     setPluginViewMode: (input) => bridge.setPluginViewMode(input),
     removePlugin: (id) => bridge.removePlugin(id),
     pluginCommand: (input) => bridge.pluginCommand(input),
+    getTownEventSettings: () => bridge.getTownEventSettings(),
+    updateTownEventSettings: (input) => bridge.updateTownEventSettings(input),
     getCommandSettings: (refresh) => bridge.getCommandSettings(refresh),
     saveCommandSettings: (value) => bridge.saveCommandSettings(value),
     saveDefaultPermission: (mode) => bridge.saveDefaultPermission(mode),
@@ -132,16 +137,32 @@ export function createDesktopClient(i18n: i18n): DesktopApi {
     saveAskSettings: (input) => bridge.saveAskSettings(input),
     getModelPreferences: () => bridge.getModelPreferences(),
     saveModelPreferences: (input) => bridge.saveModelPreferences(input),
+    getModelAssistanceSettings: () => bridge.getModelAssistanceSettings(),
+    saveModelAssistanceSettings: (input) => bridge.saveModelAssistanceSettings(input),
+    nextMessageSuggestion: (input) => bridge.nextMessageSuggestion(input),
     listApprovals: (id) => bridge.listApprovals(id),
     decideApproval: (input) => bridge.decideApproval(input),
     mountApprovalCard: (input) => bridge.mountApprovalCard(input),
     getAppInfo: () => bridge.getAppInfo(),
+    getAppUpdateState: () => bridge.getAppUpdateState(),
+    onAppUpdateStateChanged: (listener) => bridge.onAppUpdateStateChanged(listener),
+    requestAppUpdate: (action) => bridge.requestAppUpdate(action),
+    getSystemLanguage: () => bridge.getSystemLanguage(),
     getStartupState: () => bridge.getStartupState(),
     getUserProfile: () => bridge.getUserProfile(),
     saveUserProfile: (profile) => bridge.saveUserProfile(profile),
     getUserAvatar: () => bridge.getUserAvatar(),
     chooseUserAvatar: () => bridge.chooseUserAvatar(),
     clearUserAvatar: () => bridge.clearUserAvatar(),
+    getFirstLaunchState: () => bridge.getFirstLaunchState(),
+    chooseFirstLaunchAvatar: () => bridge.chooseFirstLaunchAvatar(),
+    async completeFirstLaunch(input, deferHandoff) {
+      const result = await bridge.completeFirstLaunch(input, deferHandoff);
+      if (result.ok) await applyFirstLaunchInterfaceLanguage(i18n, result.value);
+      return result;
+    },
+    skipFirstLaunch: () => bridge.skipFirstLaunch(),
+    enterFirstLaunchWorkspace: () => bridge.enterFirstLaunchWorkspace(),
     onStartupStateChanged: (listener) => bridge.onStartupStateChanged(listener),
     getWindowState: () => bridge.getWindowState(),
     minimizeWindow: () => bridge.minimizeWindow(),
@@ -171,6 +192,7 @@ export function createDesktopClient(i18n: i18n): DesktopApi {
     saveImageAnnotation: (input) => bridge.saveImageAnnotation(input),
     planImageAnnotationInsert: (input) => bridge.planImageAnnotationInsert(input),
     listSessions: (input) => bridge.listSessions(input),
+    listWorkSessionAttention: () => bridge.listWorkSessionAttention(),
     updateSessionSidebar: (input) => bridge.updateSessionSidebar(input),
     branchConversation: (input) => bridge.branchConversation(input),
     submitConversationCommand: (input) => bridge.submitConversationCommand(input),
@@ -202,6 +224,14 @@ export function createDesktopClient(i18n: i18n): DesktopApi {
     listTeamWorkTasks: (characterId) => bridge.listTeamWorkTasks(characterId),
     getTeamReadSettings: (characterId) => bridge.getTeamReadSettings(characterId),
     changeTeamReadSettings: (input) => bridge.changeTeamReadSettings(input),
+    getExternalAgents: () => bridge.getExternalAgents(),
+    chooseExternalAgentExecutable: (engine) => bridge.chooseExternalAgentExecutable(engine),
+    refreshExternalAgent: (engine) => bridge.refreshExternalAgent(engine),
+    clearExternalAgentExecutable: (engine) => bridge.clearExternalAgentExecutable(engine),
+    getExternalWorkState: (sessionId) => bridge.getExternalWorkState(sessionId),
+    reviewExternalWorkApproval: (id) => bridge.reviewExternalWorkApproval(id),
+    getTeamWorkAgent: (characterId) => bridge.getTeamWorkAgent(characterId),
+    setTeamWorkAgent: (input) => bridge.setTeamWorkAgent(input),
     getTeamWorkProject: (characterId) => bridge.getTeamWorkProject(characterId),
     setTeamWorkProject: (input) => bridge.setTeamWorkProject(input),
     startTeamDirectRun: (input) => bridge.startTeamDirectRun(input),

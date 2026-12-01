@@ -8,6 +8,7 @@ import { TeamGroupComposer } from './team-group-composer';
 import { TeamReplyDots } from './team-reply-indicator';
 import { TeamAutomationReceipt } from './team-automation-receipt';
 import type { useTeamGroupChat } from './use-team-group-chat';
+import { SpeechGroupReader } from '../speech/speech-group-reader';
 import './team-group-chat.css';
 
 const fifteenMinutes = 15 * 60 * 1000;
@@ -20,6 +21,8 @@ const actionErrors = {
   'team-group-invalid-member': 'chat.team.groupChat.invalidMember',
   'team-group-invalid-reference': 'chat.team.groupChat.invalidReference',
   'team-group-reference-invalid': 'chat.team.groupChat.invalidReference',
+  'team-group-input-too-large': 'chat.team.groupChat.inputTooLarge',
+  'team-group-request-conflict': 'chat.team.groupChat.requestConflict',
   'team-group-busy': 'chat.team.groupChat.busy',
   'conversation-storage-failed': 'chat.team.groupChat.unconfirmed',
   'send-unconfirmed': 'chat.team.groupChat.sendUnconfirmed',
@@ -50,10 +53,7 @@ function replyStatus(reply: TeamGroupReply) {
       reply.errorCode === 'model-not-configured'
     )
       return 'chat.team.groupChat.modelUnavailable';
-    if (
-      reply.errorCode === 'team-group-context-too-large' ||
-      reply.errorCode === 'context-history-too-large'
-    )
+    if (reply.errorCode === 'context-history-too-large')
       return 'chat.team.groupChat.contextTooLarge';
   }
   return replyStates[reply.status];
@@ -68,6 +68,7 @@ function needsTimestamp(time: number, previous: number | undefined) {
 }
 
 interface TeamGroupChatProps {
+  active?: boolean;
   department: TeamGroupDepartment;
   chat: ReturnType<typeof useTeamGroupChat>;
   people: TeamPerson[];
@@ -78,6 +79,7 @@ interface TeamGroupChatProps {
 }
 
 export function TeamGroupChat({
+  active = true,
   department,
   chat,
   people,
@@ -196,6 +198,7 @@ export function TeamGroupChat({
 
   return (
     <>
+      {active && <SpeechGroupReader roomId={department.id} messages={messages} />}
       <div
         className="team-timeline"
         ref={timeline}

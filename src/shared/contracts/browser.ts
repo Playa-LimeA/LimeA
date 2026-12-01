@@ -38,10 +38,13 @@ export const browserPageSchema = z
   })
   .strict();
 export type BrowserPage = z.infer<typeof browserPageSchema>;
+export const BROWSER_ZOOM_PERCENTAGES = [50, 67, 80, 90, 100] as const;
+const browserZoomPercentSchema = z.literal(BROWSER_ZOOM_PERCENTAGES);
 export interface BrowserPageState {
   pageId: string;
   controlled: boolean;
   loading: boolean;
+  zoomPercent: number;
   error?: 'load-failed' | 'popup-blocked' | 'popup-failed';
 }
 export interface BrowserDisplayHint {
@@ -208,6 +211,14 @@ export const browserUiRequestSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('close'), sessionId: id, pageId: id }).strict(),
   z.object({ action: z.literal('stop'), sessionId: id, pageId: id }).strict(),
   z
+    .object({
+      action: z.literal('zoom'),
+      sessionId: id,
+      pageId: id,
+      zoomPercent: browserZoomPercentSchema,
+    })
+    .strict(),
+  z
     .object({ action: z.literal('navigate'), sessionId: id, pageId: id, url: z.string().max(8192) })
     .strict(),
   z.object({ action: z.literal('takeover'), sessionId: id }).strict(),
@@ -253,6 +264,12 @@ export type BrowserHostRequest =
   | { action: 'popup'; page: BrowserPage; token: string }
   | { action: 'close'; sessionId: string; pageId: string; runId?: string }
   | { action: 'stop'; sessionId: string; pageId: string }
+  | {
+      action: 'zoom';
+      sessionId: string;
+      pageId: string;
+      zoomPercent: z.infer<typeof browserZoomPercentSchema>;
+    }
   | {
       action: 'revoke';
       sessionId?: string;

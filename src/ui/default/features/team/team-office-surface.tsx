@@ -68,6 +68,7 @@ export function TeamOfficeSurface({
         !previous ||
         previous === 'failed' ||
         previous.activityState !== next.activityState ||
+        previous.seatsUnavailable !== next.seatsUnavailable ||
         previous.members.length !== next.members.length
       )
         return next;
@@ -78,6 +79,7 @@ export function TeamOfficeSurface({
           old.name === member.name &&
           old.avatarUrl === member.avatarUrl &&
           old.seatIndex === member.seatIndex &&
+          old.isAssistant === member.isAssistant &&
           old.activity === member.activity
         );
       });
@@ -106,8 +108,12 @@ export function TeamOfficeSurface({
     return () => document.removeEventListener('visibilitychange', visibility);
   }, []);
 
+  // 名册变化或可见性恢复时保留上一份快照，避免闪回加载态；只有换了服务来源才清空。
   useEffect(() => {
     setData(null);
+  }, [services]);
+
+  useEffect(() => {
     if (!active) return;
     let alive = true;
     let running = false;
@@ -169,14 +175,17 @@ export function TeamOfficeSurface({
       companyName: company.name,
       rosterState: 'ready',
       activityState: data.activityState,
-      members: data.members.map(({ characterId, name, avatarUrl, seatIndex, activity }) => ({
-        characterId,
-        name,
-        avatar: avatarUrl,
-        seatIndex,
-        isAssistant: seatIndex === null,
-        activity,
-      })),
+      ...(data.seatsUnavailable ? { seatsUnavailable: true } : {}),
+      members: data.members.map(
+        ({ characterId, name, avatarUrl, seatIndex, isAssistant, activity }) => ({
+          characterId,
+          name,
+          avatar: avatarUrl,
+          seatIndex,
+          isAssistant,
+          activity,
+        }),
+      ),
     };
   }, [company.name, data, selfAvatar]);
 
@@ -208,7 +217,12 @@ export function TeamOfficeSurface({
         snapshot={snapshot}
         onOpenMember={openMember}
       />
-      {(data === 'failed' || data?.activityState === 'failed') && (
+      {data !== 'failed' && data?.seatsUnavailable && (
+        <p className="team-office-seats-note" role="status">
+          {t('pluginPanels.seatsUnavailable')}
+        </p>
+      )}
+      {(data === 'failed' || data?.activityState === 'failed' || data?.seatsUnavailable) && (
         <button
           type="button"
           className="team-note-button team-office-retry"

@@ -51,6 +51,7 @@ test('数学公式与图片流式渲染、排版与持久历史回放', { timeou
   const env: NodeJS.ProcessEnv = {
     ...process.env,
     LIMEA_USER_DATA_DIR: profile,
+    LIMEA_SKIP_FIRST_LAUNCH: '1',
     LIMEA_DISABLE_SANDBOX_SETUP: '1',
   };
   delete env.ELECTRON_RUN_AS_NODE;

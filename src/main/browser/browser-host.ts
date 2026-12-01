@@ -6,6 +6,7 @@ import {
   type WebContents,
 } from 'electron';
 import { BrowserPageController } from './browser-page';
+import type { createBrowserWebviewHost } from './browser-webview-host';
 import { randomUUID } from 'node:crypto';
 import {
   BrowserError,
@@ -21,7 +22,7 @@ import {
 
 interface LivePage {
   page: BrowserPage;
-  view: WebContentsView;
+  view: WebContentsView | undefined;
   controller: BrowserPageController;
   origins: Set<string>;
   full: boolean;
@@ -37,11 +38,17 @@ interface LivePage {
 }
 export function createBrowserHost(options: {
   window: () => BrowserWindow | undefined;
+  webview?: ReturnType<typeof createBrowserWebviewHost>;
   changed: (page: BrowserPage) => void;
   popup?: (input: BrowserPopupRequest) => Promise<void>;
 }) {
   const pages = new Map<string, LivePage>();
   const profiles = new Map<string, Session>();
+  const creating = new Map<string, { sessionId: string; task: Promise<BrowserHostReply> }>();
+  const pendingControl = new Map<string, { runId: string; entry: LivePage }>();
+  const unlockWebview = (entry: LivePage) => {
+    void options.webview?.setInputBlocked(entry.page.pageId, false).catch(() => {});
+  };
   const selected = new Map<string, { runId: string; pageId: string }>();
   const displayHints = new Map<string, BrowserDisplayHint>();
   let displayRevision = 0;
@@ -80,7 +87,7 @@ export function createBrowserHost(options: {
     if (!display || display.window.isDestroyed()) return;
     const entry = pages.get(display.pageId);
     if (shield) display.window.contentView.removeChildView(shield);
-    if (!entry?.controller.owner) return;
+    if (!entry?.controller.owner || !entry.view) return;
     // 原生事件拦截也会拦住协议输入。独立透明展示层只接收人的输入，网页继续后台运行。
     if (!shield || shield.webContents.isDestroyed()) {
       shield = new WebContentsView({
@@ -95,12 +102,12 @@ export function createBrowserHost(options: {
     }
     shield.setBounds(entry.view.getBounds());
     display.window.contentView.addChildView(shield);
-    if (entry.view.webContents.isFocused()) shield.webContents.focus();
+    if (entry.controller.contents.isFocused()) shield.webContents.focus();
   };
   const snapshot = (entry: LivePage): BrowserPage => ({
     ...entry.page,
-    url: entry.navigationUrl ?? (entry.view.webContents.getURL() || entry.page.url),
-    title: entry.view.webContents.getTitle().slice(0, 512),
+    url: entry.navigationUrl ?? (entry.controller.contents.getURL() || entry.page.url),
+    title: entry.controller.contents.getTitle().slice(0, 512),
     status: 'live',
   });
   const publish = (entry: LivePage) => {
@@ -112,7 +119,8 @@ export function createBrowserHost(options: {
   const detach = () => {
     if (display) {
       const entry = pages.get(display.pageId);
-      if (entry && !display.window.isDestroyed()) entry.view.setVisible(false);
+      if (entry && !display.window.isDestroyed()) entry.view?.setVisible(false);
+      options.webview?.show(null);
       if (shield && !display.window.isDestroyed())
         display.window.contentView.removeChildView(shield);
       display = undefined;
@@ -131,7 +139,8 @@ export function createBrowserHost(options: {
     pages.delete(entry.page.pageId);
     entry.controller.revoke();
     const window = options.window();
-    if (window && !window.isDestroyed()) window.contentView.removeChildView(entry.view);
+    if (entry.view && window && !window.isDestroyed())
+      window.contentView.removeChildView(entry.view);
     if (!contents.isDestroyed()) contents.close({ waitForBeforeUnload: false });
     if (selected.get(entry.page.sessionId)?.pageId === entry.page.pageId)
       selected.delete(entry.page.sessionId);
@@ -145,7 +154,7 @@ export function createBrowserHost(options: {
     const version = ++entry.navigationVersion;
     // Manual navigation acknowledges dispatch, not page load. Chromium's events
     // own loading/error state; a slow server never locks the surrounding UI.
-    void entry.view.webContents.loadURL(url).catch((error: unknown) => {
+    void entry.controller.contents.loadURL(url).catch((error: unknown) => {
       if (pages.get(entry.page.pageId) !== entry || version !== entry.navigationVersion) return;
       if (!(error instanceof Error && 'code' in error && error.code === 'ERR_ABORTED'))
         entry.error = 'load-failed';
@@ -177,7 +186,7 @@ export function createBrowserHost(options: {
         return;
       }
       const entry = [...pages.values()].find(
-        (p) => p.view.webContents.id === details.webContentsId,
+        (p) => p.controller.contents.id === details.webContentsId,
       );
       let allowed = false;
       try {
@@ -203,6 +212,197 @@ export function createBrowserHost(options: {
     profiles.set(profileId, value);
     return value;
   };
+  async function createPage(
+    input: Extract<BrowserHostRequest, { action: 'create' }>,
+  ): Promise<BrowserHostReply> {
+    const existing = pages.get(input.page.pageId);
+    if (existing) {
+      if (existing.page.sessionId !== input.page.sessionId)
+        throw new BrowserError('browser-owner-mismatch');
+      return { page: snapshot(existing) };
+    }
+    if (
+      pages.size >= 12 ||
+      [...pages.values()].filter((p) => p.page.sessionId === input.page.sessionId).length >= 4
+    )
+      throw new BrowserError('browser-page-limit');
+    const owner = options.window();
+    if (!owner || owner.isDestroyed()) throw new BrowserError('browser-window-unavailable');
+    const browserSession = profile(input.page.profileId);
+    let view: WebContentsView | undefined;
+    let contents: WebContents;
+    if (options.webview) {
+      const generation = networkGeneration;
+      contents = await options.webview.attach({
+        pageId: input.page.pageId,
+        sessionId: input.page.sessionId,
+        ...(input.runId ? { runId: input.runId } : {}),
+        partition: `persist:limea-browser-${input.page.profileId}`,
+        session: browserSession,
+      });
+      if (
+        generation !== networkGeneration ||
+        clearing ||
+        owner.isDestroyed() ||
+        options.window() !== owner ||
+        contents.isDestroyed() ||
+        (input.runId && revokedRuns.has(input.runId))
+      ) {
+        const closed = destruction(contents);
+        if (!contents.isDestroyed()) contents.close({ waitForBeforeUnload: false });
+        await closed;
+        throw new BrowserError('browser-page-unavailable');
+      }
+    } else {
+      view = new WebContentsView({
+        webPreferences: {
+          session: browserSession,
+          sandbox: true,
+          nodeIntegration: false,
+          contextIsolation: true,
+          backgroundThrottling: false,
+          webSecurity: true,
+          safeDialogs: true,
+          navigateOnDragDrop: false,
+          zoomMode: 'isolated',
+        },
+      });
+      view.setBounds({ x: 0, y: 0, width: 1200, height: 800 });
+      view.setVisible(false);
+      owner.contentView.addChildView(view);
+      contents = view.webContents;
+    }
+    let controller: BrowserPageController;
+    try {
+      controller = new BrowserPageController(contents);
+    } catch (error) {
+      const closed = destruction(contents);
+      if (view && !owner.isDestroyed()) owner.contentView.removeChildView(view);
+      if (!contents.isDestroyed()) contents.close({ waitForBeforeUnload: false });
+      await closed;
+      throw error;
+    }
+    const entry: LivePage = {
+      page: input.page,
+      view,
+      controller,
+      origins: new Set(),
+      full: false,
+      touched: Date.now(),
+      authorizationRunId: input.runId,
+      authorizationVersion: 0,
+      navigationVersion: 0,
+    };
+    pages.set(input.page.pageId, entry);
+    contents.setWindowOpenHandler(({ url, postBody, disposition }) => {
+      let allowed = false;
+      try {
+        const origin = browserOrigin(url);
+        allowed =
+          origin !== 'about:blank' &&
+          !postBody &&
+          Boolean(options.popup) &&
+          !clearing &&
+          (entry.full || (entry.manual && !entry.controller.owner) || entry.origins.has(origin));
+      } catch {
+        /* unsupported URL */
+      }
+      if (!allowed || popups.size >= 12) {
+        entry.blocked = url.slice(0, 8192);
+        entry.error = 'popup-blocked';
+        return { action: 'deny' };
+      }
+      const token = randomUUID();
+      popups.set(token, {
+        source: entry,
+        version: entry.authorizationVersion,
+        generation: networkGeneration,
+        url,
+        foreground: disposition !== 'background-tab',
+      });
+      entry.popupRequested = url.slice(0, 8192);
+      entry.error = undefined;
+      // Never create an unmanaged BrowserWindow. The backend persists the new
+      // page before the host consumes this ticket and starts the request.
+      void options.popup!({
+        sessionId: entry.page.sessionId,
+        sourcePageId: entry.page.pageId,
+        token,
+        url,
+      })
+        .catch(() => {
+          if (pages.get(entry.page.pageId) === entry) entry.error = 'popup-failed';
+        })
+        .finally(() => popups.delete(token));
+      return { action: 'deny' };
+    });
+    const guardNavigation = (event: Electron.Event, url: string) => {
+      try {
+        const origin = browserOrigin(url);
+        if (
+          origin !== 'about:blank' &&
+          !entry.full &&
+          !(entry.manual && !entry.controller.owner) &&
+          !entry.origins.has(origin)
+        ) {
+          entry.blocked = url.slice(0, 8192);
+          event.preventDefault();
+        }
+      } catch {
+        event.preventDefault();
+      }
+    };
+    contents.on('will-navigate', guardNavigation);
+    contents.on('will-redirect', guardNavigation);
+    contents.on('will-attach-webview', (event) => event.preventDefault());
+    contents.on('page-title-updated', () => publish(entry));
+    contents.on('did-start-navigation', (_event, url, _inPlace, isMainFrame) => {
+      if (!isMainFrame) return;
+      entry.navigationUrl = url;
+      entry.error = undefined;
+      publish(entry);
+    });
+    contents.on('did-navigate', () => {
+      entry.navigationUrl = undefined;
+      publish(entry);
+    });
+    contents.on('did-fail-load', (_event, code, _description, _url, isMainFrame) => {
+      if (!isMainFrame || code === -3) return;
+      entry.error = 'load-failed';
+      publish(entry);
+    });
+    contents.on('did-navigate-in-page', (_event, _url, isMainFrame) => {
+      if (!isMainFrame) return;
+      entry.navigationUrl = undefined;
+      publish(entry);
+    });
+    contents.on('destroyed', () => {
+      if (pages.get(input.page.pageId) !== entry) return;
+      if (display?.pageId === input.page.pageId) detach();
+      pages.delete(input.page.pageId);
+      if (selected.get(input.page.sessionId)?.pageId === input.page.pageId)
+        selected.delete(input.page.sessionId);
+      options.changed({ ...entry.page, status: 'suspended' });
+    });
+    try {
+      const creatingRun = input.runId ?? `create:${input.page.pageId}`;
+      controller.acquire(creatingRun);
+      await controller.execute(creatingRun, async (_send, check) => {
+        await contents.loadURL('about:blank');
+        check();
+        await controller.initialize();
+        check();
+      });
+      if (!displayHints.has(input.page.sessionId)) suggestDisplay(entry);
+      return { page: snapshot(entry) };
+    } catch (error) {
+      await close(entry);
+      throw error;
+    } finally {
+      controller.revoke();
+    }
+  }
+
   async function request(input: BrowserHostRequest): Promise<BrowserHostReply> {
     if (input.action === 'control-state') {
       if (revokedRuns.has(input.runId)) return { control: { state: 'revoked' } };
@@ -229,6 +429,7 @@ export function createBrowserHost(options: {
             pageId: entry.page.pageId,
             controlled: Boolean(entry.controller.owner),
             loading: entry.controller.contents.isLoadingMainFrame(),
+            zoomPercent: Math.round(entry.controller.contents.getZoomFactor() * 100),
             ...(entry.error ? { error: entry.error } : {}),
           })),
       };
@@ -247,6 +448,7 @@ export function createBrowserHost(options: {
       entry.origins.clear();
       entry.authorizationRunId = undefined;
       entry.manual = true;
+      unlockWebview(entry);
       selected.delete(input.sessionId);
       suggestDisplay(entry);
       updateShield();
@@ -256,6 +458,23 @@ export function createBrowserHost(options: {
       const fences: Promise<void>[] = [];
       if (input.permanent && input.runId)
         revokedRuns.set(input.runId, input.finished ? Date.now() + 60_000 : Infinity);
+      if (options.webview) {
+        fences.push(
+          options.webview.cancelPending({
+            ...(input.sessionId ? { sessionId: input.sessionId } : {}),
+            ...(input.runId ? { runId: input.runId } : {}),
+          }),
+        );
+        for (const [sessionId, lock] of pendingControl)
+          if (
+            (!input.sessionId || input.sessionId === sessionId) &&
+            (!input.runId || input.runId === lock.runId)
+          ) {
+            pendingControl.delete(sessionId);
+            if (input.manual) revokedRuns.set(lock.runId, Infinity);
+            unlockWebview(lock.entry);
+          }
+      }
       for (const entry of pages.values())
         if (
           (!input.sessionId || entry.page.sessionId === input.sessionId) &&
@@ -269,13 +488,15 @@ export function createBrowserHost(options: {
           }
           if (entry.controller.executing) fences.push(destruction(entry.controller.contents));
           entry.controller.revoke();
+          unlockWebview(entry);
           entry.authorizationVersion++;
           entry.full = false;
           entry.origins.clear();
           entry.authorizationRunId = undefined;
           entry.manual = input.manual ?? false;
           entry.touched = Date.now();
-          selected.delete(entry.page.sessionId);
+          if (selected.get(entry.page.sessionId)?.pageId === entry.page.pageId)
+            selected.delete(entry.page.sessionId);
         }
       updateShield();
       await Promise.all(fences);
@@ -289,7 +510,10 @@ export function createBrowserHost(options: {
       networkGeneration++;
       popups.clear();
       try {
-        await Promise.all([...pages.values()].map(close));
+        await Promise.all([
+          ...[...pages.values()].map(close),
+          ...(options.webview ? [options.webview.cancelPending()] : []),
+        ]);
         for (const profileId of input.profileIds) {
           const value = profile(profileId);
           await value.closeAllConnections();
@@ -332,165 +556,38 @@ export function createBrowserHost(options: {
       return { page: snapshot(entry) };
     }
     if (input.action === 'create') {
-      const existing = pages.get(input.page.pageId);
-      if (existing) {
-        if (existing.page.sessionId !== input.page.sessionId)
+      if (!options.webview) return createPage(input);
+      const pending = creating.get(input.page.pageId);
+      if (pending) {
+        if (pending.sessionId !== input.page.sessionId)
           throw new BrowserError('browser-owner-mismatch');
-        return { page: snapshot(existing) };
+        return pending.task;
       }
-      if (
-        pages.size >= 12 ||
-        [...pages.values()].filter((p) => p.page.sessionId === input.page.sessionId).length >= 4
-      )
-        throw new BrowserError('browser-page-limit');
-      const view = new WebContentsView({
-        webPreferences: {
-          session: profile(input.page.profileId),
-          sandbox: true,
-          nodeIntegration: false,
-          contextIsolation: true,
-          backgroundThrottling: false,
-          webSecurity: true,
-          safeDialogs: true,
-          navigateOnDragDrop: false,
-        },
-      });
-      view.setBounds({ x: 0, y: 0, width: 1200, height: 800 });
-      view.setVisible(false);
-      const owner = options.window();
-      if (!owner || owner.isDestroyed()) {
-        view.webContents.close({ waitForBeforeUnload: false });
-        throw new BrowserError('browser-window-unavailable');
-      }
-      owner.contentView.addChildView(view);
-      const controller = new BrowserPageController(view.webContents);
-      const entry: LivePage = {
-        page: input.page,
-        view,
-        controller,
-        origins: new Set(),
-        full: false,
-        touched: Date.now(),
-        authorizationRunId: input.runId,
-        authorizationVersion: 0,
-        navigationVersion: 0,
-      };
-      pages.set(input.page.pageId, entry);
-      view.webContents.setWindowOpenHandler(({ url, postBody, disposition }) => {
-        let allowed = false;
-        try {
-          const origin = browserOrigin(url);
-          allowed =
-            origin !== 'about:blank' &&
-            !postBody &&
-            Boolean(options.popup) &&
-            !clearing &&
-            (entry.full || (entry.manual && !entry.controller.owner) || entry.origins.has(origin));
-        } catch {
-          /* unsupported URL */
-        }
-        if (!allowed || popups.size >= 12) {
-          entry.blocked = url.slice(0, 8192);
-          entry.error = 'popup-blocked';
-          return { action: 'deny' };
-        }
-        const token = randomUUID();
-        popups.set(token, {
-          source: entry,
-          version: entry.authorizationVersion,
-          generation: networkGeneration,
-          url,
-          foreground: disposition !== 'background-tab',
-        });
-        entry.popupRequested = url.slice(0, 8192);
-        entry.error = undefined;
-        // Never create an unmanaged BrowserWindow. The backend persists the new
-        // page before the host consumes this ticket and starts the request.
-        void options.popup!({
-          sessionId: entry.page.sessionId,
-          sourcePageId: entry.page.pageId,
-          token,
-          url,
-        })
-          .catch(() => {
-            if (pages.get(entry.page.pageId) === entry) entry.error = 'popup-failed';
-          })
-          .finally(() => popups.delete(token));
-        return { action: 'deny' };
-      });
-      const guardNavigation = (event: Electron.Event, url: string) => {
-        try {
-          const origin = browserOrigin(url);
-          if (
-            origin !== 'about:blank' &&
-            !entry.full &&
-            !(entry.manual && !entry.controller.owner) &&
-            !entry.origins.has(origin)
-          ) {
-            entry.blocked = url.slice(0, 8192);
-            event.preventDefault();
-          }
-        } catch {
-          event.preventDefault();
-        }
-      };
-      view.webContents.on('will-navigate', guardNavigation);
-      view.webContents.on('will-redirect', guardNavigation);
-      view.webContents.on('will-attach-webview', (event) => event.preventDefault());
-      view.webContents.on('page-title-updated', () => publish(entry));
-      view.webContents.on('did-start-navigation', (_event, url, _inPlace, isMainFrame) => {
-        if (!isMainFrame) return;
-        entry.navigationUrl = url;
-        entry.error = undefined;
-        publish(entry);
-      });
-      view.webContents.on('did-navigate', () => {
-        entry.navigationUrl = undefined;
-        publish(entry);
-      });
-      view.webContents.on('did-fail-load', (_event, code, _description, _url, isMainFrame) => {
-        if (!isMainFrame || code === -3) return;
-        entry.error = 'load-failed';
-        publish(entry);
-      });
-      view.webContents.on('did-navigate-in-page', (_event, _url, isMainFrame) => {
-        if (!isMainFrame) return;
-        entry.navigationUrl = undefined;
-        publish(entry);
-      });
-      view.webContents.on('destroyed', () => {
-        if (pages.get(input.page.pageId) !== entry) return;
-        pages.delete(input.page.pageId);
-        selected.delete(input.page.sessionId);
-        options.changed({ ...entry.page, status: 'suspended' });
-      });
+      const task = createPage(input);
+      creating.set(input.page.pageId, { sessionId: input.page.sessionId, task });
       try {
-        const creatingRun = input.runId ?? `create:${input.page.pageId}`;
-        controller.acquire(creatingRun);
-        await controller.execute(creatingRun, async (_send, check) => {
-          await view.webContents.loadURL('about:blank');
-          check();
-          await controller.initialize();
-          check();
-        });
-        if (!displayHints.has(input.page.sessionId)) suggestDisplay(entry);
-        return { page: snapshot(entry) };
-      } catch (error) {
-        await close(entry);
-        throw error;
+        return await task;
       } finally {
-        controller.revoke();
+        creating.delete(input.page.pageId);
       }
     }
     if (input.action === 'close') {
+      await options.webview?.cancelPending({ pageId: input.pageId, sessionId: input.sessionId });
       if (pages.has(input.pageId)) await close(required(input.sessionId, input.pageId));
       return {};
+    }
+    if (input.action === 'zoom') {
+      const entry = required(input.sessionId, input.pageId);
+      if (entry.controller.owner) throw new BrowserError('browser-control-busy');
+      entry.controller.contents.setZoomFactor(input.zoomPercent / 100);
+      entry.controller.invalidate();
+      return request({ action: 'state', sessionId: input.sessionId });
     }
     if (input.action === 'stop') {
       if (!pages.has(input.pageId)) return {};
       const entry = required(input.sessionId, input.pageId);
       entry.navigationVersion++;
-      entry.view.webContents.stop();
+      entry.controller.contents.stop();
       entry.navigationUrl = undefined;
       entry.error = undefined;
       entry.controller.invalidate();
@@ -517,7 +614,7 @@ export function createBrowserHost(options: {
       entry.controller.acquire(temporaryRun);
       try {
         await entry.controller.execute(temporaryRun, async (_send, check) => {
-          await entry.view.webContents.loadURL(input.url);
+          await entry.controller.contents.loadURL(input.url);
           check();
         });
         return { page: snapshot(entry) };
@@ -550,8 +647,44 @@ export function createBrowserHost(options: {
     const controls = tool === 'BrowserControl';
     if (controls) {
       if (binding && binding.runId !== runId) throw new BrowserError('browser-control-busy');
-      if (binding && binding.pageId !== pageId) pages.get(binding.pageId)?.controller.revoke();
-      entry.controller.acquire(runId);
+      if (options.webview && entry.controller.owner !== runId) {
+        const checkOrigin = () => {
+          const origin = browserOrigin(entry.controller.contents.getURL() || 'about:blank');
+          if (origin !== 'about:blank' && !input.full && !input.origins.includes(origin))
+            throw new BrowserError('browser-origin-approval-required');
+        };
+        checkOrigin();
+        if (entry.controller.owner || pendingControl.has(sessionId))
+          throw new BrowserError('browser-control-busy');
+        // A lease can start only after the trusted preload has fenced human input.
+        const lock = { runId, entry };
+        pendingControl.set(sessionId, lock);
+        try {
+          await options.webview.setInputBlocked(pageId, true);
+          if (
+            pendingControl.get(sessionId) !== lock ||
+            clearing ||
+            revokedRuns.has(runId) ||
+            pages.get(pageId) !== entry ||
+            entry.controller.contents.isDestroyed()
+          )
+            throw new BrowserError('browser-control-revoked');
+          checkOrigin();
+          entry.controller.acquire(runId);
+        } catch (error) {
+          if (pendingControl.get(sessionId) === lock) unlockWebview(entry);
+          throw error;
+        } finally {
+          if (pendingControl.get(sessionId) === lock) pendingControl.delete(sessionId);
+        }
+      } else {
+        entry.controller.acquire(runId);
+      }
+      if (binding && binding.pageId !== pageId) {
+        const previous = pages.get(binding.pageId);
+        previous?.controller.revoke();
+        if (previous) unlockWebview(previous);
+      }
       selected.set(sessionId, { runId, pageId });
       suggestDisplay(entry);
       updateShield();
@@ -564,7 +697,7 @@ export function createBrowserHost(options: {
     entry.controller.authorize(input.origins, input.full);
     entry.popupRequested = undefined;
     entry.manual = false;
-    const origin = browserOrigin(entry.view.webContents.getURL() || 'about:blank');
+    const origin = browserOrigin(entry.controller.contents.getURL() || 'about:blank');
     if (origin !== 'about:blank' && !input.full && !entry.origins.has(origin))
       throw new BrowserError('browser-origin-approval-required');
     if (controls)
@@ -589,15 +722,15 @@ export function createBrowserHost(options: {
           const target = browserOrigin(args.url);
           if (target !== 'about:blank' && !input.full && !entry.origins.has(target))
             throw new BrowserError('browser-origin-approval-required');
-          await entry.view.webContents.loadURL(args.url);
-        } else if (args.action === 'reload') entry.view.webContents.reload();
-        else if (args.action === 'back' && entry.view.webContents.navigationHistory.canGoBack())
-          entry.view.webContents.navigationHistory.goBack();
+          await entry.controller.contents.loadURL(args.url);
+        } else if (args.action === 'reload') entry.controller.contents.reload();
+        else if (args.action === 'back' && entry.controller.contents.navigationHistory.canGoBack())
+          entry.controller.contents.navigationHistory.goBack();
         else if (
           args.action === 'forward' &&
-          entry.view.webContents.navigationHistory.canGoForward()
+          entry.controller.contents.navigationHistory.canGoForward()
         )
-          entry.view.webContents.navigationHistory.goForward();
+          entry.controller.contents.navigationHistory.goForward();
         else throw new BrowserError('browser-navigation-unavailable');
         check();
       });
@@ -618,10 +751,10 @@ export function createBrowserHost(options: {
     else if (tool === 'BrowserWait' && 'condition' in args) {
       const deadline = Date.now() + args.timeoutMs;
       while (true) {
-        const value = entry.view.webContents.getURL();
+        const value = entry.controller.contents.getURL();
         const ready =
           args.condition === 'loaded'
-            ? !entry.view.webContents.isLoadingMainFrame()
+            ? !entry.controller.contents.isLoadingMainFrame()
             : args.condition === 'text'
               ? args.value && (await entry.controller.containsText(runId, args.value))
               : args.value && value.includes(args.value);
@@ -675,7 +808,9 @@ export function createBrowserHost(options: {
       if (retiredMounts.has(input.mountId)) return;
       if (mount?.id === input.mountId && input.sequence <= mount.sequence) return;
       const entry =
-        input.pageId && input.bounds ? required(input.sessionId, input.pageId) : undefined;
+        input.pageId && (input.bounds || options.webview)
+          ? required(input.sessionId, input.pageId)
+          : undefined;
       const window = options.window();
       if (entry && input.bounds && window && !window.isDestroyed()) {
         const [width = 0, height = 0] = window.getContentSize();
@@ -692,7 +827,13 @@ export function createBrowserHost(options: {
       }
       mount = { id: input.mountId, sequence: input.sequence };
       detach();
-      if (!input.pageId || !input.bounds || !entry || !window || window.isDestroyed()) return;
+      if (!input.pageId || !entry || !window || window.isDestroyed()) return;
+      if (options.webview) {
+        options.webview.show(input.pageId);
+        display = { pageId: input.pageId, window };
+        return;
+      }
+      if (!entry.view || !input.bounds) return;
       const old = entry.view.getBounds();
       if (old.width !== input.bounds.width || old.height !== input.bounds.height)
         entry.controller.invalidate();
@@ -706,7 +847,10 @@ export function createBrowserHost(options: {
     async dispose() {
       clearInterval(idleTimer);
       detach();
-      await Promise.all([...pages.values()].map(close));
+      await Promise.all([
+        ...[...pages.values()].map(close),
+        ...(options.webview ? [options.webview.dispose()] : []),
+      ]);
       if (shield && !shield.webContents.isDestroyed())
         shield.webContents.close({ waitForBeforeUnload: false });
       profiles.clear();

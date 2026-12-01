@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { getOfferingsOfProvider } from '@limea/model-catalog';
@@ -9,9 +9,11 @@ import { createRunController } from '../../harness/core/run-controller.ts';
 import type { RunCoordination } from '../../harness/ports/run-coordination.ts';
 import { createReadTool } from '../../harness/tools/builtin/read.ts';
 import { createFileReader } from '../../infrastructure/filesystem/file-reader.ts';
+import { canonicalWorkspace } from '../../infrastructure/filesystem/workspace-path.ts';
 import { createWorkspacePaths } from '../../infrastructure/filesystem/workspace-paths.ts';
 import { openDatabase } from '../../infrastructure/database/open-database.ts';
 import type { ConversationStore } from '../ports/conversation-store.ts';
+import { createWorkspaceService } from '../projects/workspaces.ts';
 import { createChatService } from './chat-service.ts';
 import { createCommandAuthorization } from './command-authorization.ts';
 import { createToolPermissions } from './tool-permissions.ts';
@@ -21,6 +23,9 @@ import { protocolStream } from '../../../tests/fixtures/model-protocol-stream.ts
 
 const offering = getOfferingsOfProvider('deepseek').find(
   (record) => record.apiModelId === 'deepseek-v4-pro',
+)!;
+const alternateOffering = getOfferingsOfProvider('deepseek').find(
+  (record) => record.apiModelId === 'deepseek-flash',
 )!;
 const connection = {
   offeringId: offering.id,
@@ -47,10 +52,16 @@ const readCall = (path: string) =>
   'data: [DONE]\n\n';
 const text = (value: string) => protocolStream('chat-completions', { chunks: [value] });
 
-type Body = { messages: { role: string; content: unknown }[] };
+type Body = { model: string; messages: { role: string; content: unknown }[] };
 type Reply = { body: string; gate?: Promise<void> };
 
-async function setup(t: import('node:test').TestContext) {
+async function setup(
+  t: import('node:test').TestContext,
+  projectInstructions?: {
+    workspace: 'project' | 'conversation';
+    read: (signal: AbortSignal) => string | undefined | Promise<string | undefined>;
+  },
+) {
   const directory = await mkdtemp(join(tmpdir(), 'limea-session-inputs-'));
   await writeFile(join(directory, 'alpha.md'), 'alpha');
   const database = await openDatabase({
@@ -58,6 +69,27 @@ async function setup(t: import('node:test').TestContext) {
     migrationsDirectory: resolve('src/infrastructure/database/migrations'),
   });
   const store = database.store as unknown as ConversationStore;
+  const workspaces = projectInstructions
+    ? createWorkspaceService(store, join(directory, 'data'), canonicalWorkspace)
+    : undefined;
+  await workspaces?.initialize();
+  const secondaryPath = join(directory, 'secondary');
+  const root = await canonicalWorkspace(directory);
+  const project =
+    projectInstructions?.workspace === 'project'
+      ? await workspaces!.saveProject(
+          {
+            name: '规则测试',
+            primary: root,
+            folders: [
+              root,
+              await mkdir(secondaryPath).then(() => canonicalWorkspace(secondaryPath)),
+            ],
+          },
+          'work',
+        )
+      : undefined;
+  const instructionReads: string[] = [];
   const bodies: Body[] = [];
   const replies: Reply[] = [];
   const requested: (() => void)[] = [];
@@ -93,6 +125,15 @@ async function setup(t: import('node:test').TestContext) {
       authorize: (run, execution, signal, pending) =>
         permissions.authorize(run, execution, signal, pending),
       modelContext: (run) => commandAuthorization.modelContext(run),
+      ...(project && {
+        // 历史图片投影也可能在当前用户消息前插入一条用户角色的上下文。
+        async prepareModelMessages(_run, messages) {
+          return [
+            { role: 'user', content: '图片投影参考' },
+            ...messages.map((message) => ({ ...message })),
+          ];
+        },
+      }),
     },
     emit(event) {
       if (event.type === 'run-finished' || event.type === 'run-unconfirmed') {
@@ -107,6 +148,19 @@ async function setup(t: import('node:test').TestContext) {
   const chat = createChatService({
     conversations: store,
     runs,
+    ...(workspaces ? { workspaces } : {}),
+    ...(projectInstructions && {
+      async loadProjectInstructions(workspaceRoot: string, signal: AbortSignal) {
+        instructionReads.push(workspaceRoot);
+        return projectInstructions.read(signal);
+      },
+    }),
+    ...(project && {
+      characterSnapshots: true,
+      async resolveStepModel() {
+        return { connection: { ...connection, offeringId: alternateOffering.id } };
+      },
+    }),
     // 与后台装配一致：已进入请求的引导按运行与位置还原到历史。
     runtimeHistory: async (runId) =>
       (await store.sessionSteerHistory(runId)).map((o) => ({
@@ -154,10 +208,20 @@ async function setup(t: import('node:test').TestContext) {
   });
   const sessionId = `queue-${Math.random().toString(36).slice(2)}`;
   await store.createSession({ sessionId, title: sessionId });
-  database.store.setSessionWorkspace({ sessionId, workspaceRoot: directory });
+  if (!workspaces) database.store.setSessionWorkspace({ sessionId, workspaceRoot: directory });
   const start = async (content: string, requestKey = crypto.randomUUID()) =>
-    (await chat.startRun({ sessionId, requestKey, content, permissionMode: 'full' }, connection))
-      .run;
+    (
+      await chat.startRun(
+        {
+          sessionId,
+          requestKey,
+          content,
+          permissionMode: 'full',
+          ...(project ? { workspaceId: project.workspaceId } : {}),
+        },
+        connection,
+      )
+    ).run;
   const enqueue = (content: string, steerRunId?: string) =>
     inputs.action({
       action: 'enqueue',
@@ -183,11 +247,106 @@ async function setup(t: import('node:test').TestContext) {
     start,
     enqueue,
     runsOf,
+    root,
+    instructionReads,
   };
 }
 
 const userTexts = (body: Body) =>
   body.messages.filter((m) => m.role === 'user').map((m) => JSON.stringify(m.content));
+
+test('项目约定跟随真实用户输入，同轮复用快照，普通排队在下一轮重新读取', async (t) => {
+  let instructions = '项目约定第一版';
+  const ctx = await setup(t, { workspace: 'project', read: () => instructions });
+  const release = Promise.withResolvers<void>();
+  ctx.replies.push(
+    { body: readCall(join(ctx.root, 'alpha.md')), gate: release.promise },
+    { body: text('已按约定完成') },
+    { body: text('已按新约定完成') },
+  );
+  const firstRequested = ctx.nextRequest();
+  const toolFollowupRequested = ctx.nextRequest();
+  const queuedRequested = ctx.nextRequest();
+  const run = await ctx.start('读取项目文件');
+  const expectRequest = async (request: Promise<void>) => {
+    const received = await Promise.race([
+      request.then(() => true),
+      ctx.waitRun(run.runId).then(() => false),
+    ]);
+    if (!received) assert.fail((await ctx.store.getRun(run.runId))?.errorCode ?? '模型请求未发送');
+  };
+  try {
+    await expectRequest(firstRequested);
+    assert.deepEqual(ctx.instructionReads, [ctx.root]);
+    assert.equal(run.projectRoots?.length, 2);
+    instructions = '项目约定第二版';
+    assert.equal((await ctx.enqueue('补充引导', run.runId)).outcome, 'ok');
+    assert.equal((await ctx.enqueue('排队的工作')).outcome, 'ok');
+  } finally {
+    release.resolve();
+  }
+  await expectRequest(toolFollowupRequested);
+  assert.equal(await ctx.waitRun(run.runId), 'completed');
+  await queuedRequested;
+  const queued = (await ctx.runsOf()).find((message) => message.preview === '排队的工作')!;
+  assert.equal(await ctx.waitRun(queued.runId), 'completed');
+  assert.deepEqual(ctx.instructionReads, [ctx.root, ctx.root]);
+  assert.deepEqual(
+    ctx.bodies.map((body) => body.model),
+    [offering.apiModelId, alternateOffering.apiModelId, offering.apiModelId],
+    '续调切换模型，下一轮仍从自己准入的连接开始',
+  );
+
+  const [first, followup, next] = ctx.bodies.map(userTexts);
+  for (const messages of [first!, followup!]) {
+    assert.ok(messages.some((message) => message.includes('图片投影参考')));
+    assert.deepEqual(
+      messages
+        .filter((message) => message.includes('项目约定第一版'))
+        .map((message) => message.includes('读取项目文件')),
+      [true],
+      '只随原始用户正文，不交给投影消息或后续引导',
+    );
+    assert.ok(messages.every((message) => !message.includes('项目约定第二版')));
+  }
+  assert.ok(followup!.some((message) => message.includes('补充引导')));
+  assert.ok(next!.every((message) => !message.includes('项目约定第一版')));
+  assert.ok(
+    next!.some((message) => message.includes('排队的工作') && message.includes('项目约定第二版')),
+  );
+});
+
+test('普通托管工作区发送不会读取项目约定', async (t) => {
+  const ctx = await setup(t, { workspace: 'conversation', read: () => '不得发送的文本' });
+  ctx.replies.push({ body: text('普通答复') });
+  const run = await ctx.start('普通消息');
+  assert.ok(run.workspaceRoot);
+  assert.equal(await ctx.waitRun(run.runId), 'completed');
+  assert.deepEqual(ctx.instructionReads, []);
+  assert.doesNotMatch(JSON.stringify(ctx.bodies), /不得发送的文本/);
+});
+
+test('读取项目约定时取消运行会阻止模型请求', async (t) => {
+  const reading = Promise.withResolvers<void>();
+  const ctx = await setup(t, {
+    workspace: 'project',
+    async read(signal) {
+      reading.resolve();
+      if (!signal.aborted)
+        await new Promise<void>((done) =>
+          signal.addEventListener('abort', () => done(), { once: true }),
+        );
+      signal.throwIfAborted();
+      return undefined;
+    },
+  });
+  const run = await ctx.start('取消的项目消息');
+  await reading.promise;
+  await ctx.chat.cancelRun(run.runId);
+  assert.equal(await ctx.waitRun(run.runId), 'cancelled');
+  assert.deepEqual(ctx.instructionReads, [ctx.root]);
+  assert.deepEqual(ctx.bodies, []);
+});
 
 test('运行中普通排队不影响当前运行，正常完成后按先后逐条开启下一轮', async (t) => {
   const ctx = await setup(t);

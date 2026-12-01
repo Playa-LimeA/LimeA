@@ -19,6 +19,7 @@ import { preloadAssistantMarkdown } from './assistant-markdown';
 import { useWorkspaceChoice } from './use-workspace-choice';
 import { useSessionCharacterAvatars } from './use-session-character-avatars';
 import type { PermissionMode } from '../../../../shared/contracts/workspaces';
+import type { NextMessageSuggestionTarget } from './use-next-message-suggestion';
 
 const MESSAGE_PAGE_SIZE = 32;
 const LAST_USED_CHARACTER_KEY = 'limea.last-used-character';
@@ -80,6 +81,15 @@ export function useChatWorkspace(
   }, [sessions]);
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [suggestionTarget, setSuggestionTarget] = useState<NextMessageSuggestionTarget | null>(
+    null,
+  );
+  const suggestionActivity = useRef(0);
+  const markSuggestionActivity = useCallback(() => {
+    suggestionActivity.current++;
+    setSuggestionTarget(null);
+  }, []);
+  const isNativeWindowVisible = useCallback(() => nativeWindowVisible.current, []);
   const [modelOptions, setModelOptions] = useState<ChatModelOption[]>([]);
   const [modelServices, setModelServices] = useState<ModelServiceVendor[]>([]);
   const [modelSettings, setModelSettings] = useState<ModelSettingsView>({
@@ -102,6 +112,8 @@ export function useChatWorkspace(
   const readableSession = useRef<string | null>(null);
   const pendingReads = useRef(new Map<string, symbol>());
   const listRequests = useRef({ active: 0, archived: 0 });
+  // 侧栏写入会废弃旧列表回执，需要补读尚未同步的列表变化。
+  const pendingSessionListRefresh = useRef(false);
   const generation = useRef(0);
   const mounted = useRef(true);
   const sending = useRef(false);
@@ -164,6 +176,7 @@ export function useChatWorkspace(
         ...(archived ? { archived: true } : {}),
       });
       if (!mounted.current || listRequests.current[list] !== request) return;
+      if (!archived) pendingSessionListRefresh.current = false;
       const updateList = archived ? setArchivedSessions : setSessions;
       updateList(applyPendingReads(page.items));
     },
@@ -171,6 +184,10 @@ export function useChatWorkspace(
   );
   const refreshSessions = useCallback(() => refreshSessionList(false), [refreshSessionList]);
   const refreshArchivedSessions = useCallback(() => refreshSessionList(true), [refreshSessionList]);
+  const invalidateSessions = useCallback(() => {
+    pendingSessionListRefresh.current = true;
+    return refreshSessions();
+  }, [refreshSessions]);
   const refreshCharacters = useCallback(async () => {
     const value = await services.characterLibrary({ type: 'list' });
     if (!mounted.current) return;
@@ -206,13 +223,14 @@ export function useChatWorkspace(
           );
         setSessions(updateUnread);
         setArchivedSessions(updateUnread);
+        if (pendingSessionListRefresh.current) void refreshSessions().catch(() => {});
       } catch {
         // 打开对话不因未读标记保存失败而失败；下一次刷新会从数据库恢复状态。
       } finally {
         if (pendingReads.current.get(sessionId) === request) pendingReads.current.delete(sessionId);
       }
     },
-    [services],
+    [services, refreshSessions],
   );
   const refreshFinishedSession = useCallback(
     async (sessionId: string, confirmed: boolean) => {
@@ -235,6 +253,7 @@ export function useChatWorkspace(
       if (nativeWindowVisible.current === visible) return;
       nativeWindowVisible.current = visible;
       if (visible) readOnReturn();
+      else setSuggestionTarget(null);
     };
     const unsubscribe = services.onWindowStateChanged((state) => {
       receivedWindowState = true;
@@ -273,7 +292,10 @@ export function useChatWorkspace(
     const previous = subscriptionRef.current;
     subscriptionRef.current = null;
     olderRequest.current = null;
-    if (mounted.current) setIsLoadingOlder(false);
+    if (mounted.current) {
+      setIsLoadingOlder(false);
+      setSuggestionTarget(null);
+    }
     if (previous) {
       previous.close();
       void services.closeConversation(previous.subscriptionId).catch(() => {});
@@ -281,13 +303,42 @@ export function useChatWorkspace(
   }, [services]);
 
   const openSession = useCallback(
-    async (sessionId: string, clear: boolean) => {
+    async (
+      sessionId: string,
+      clear: boolean,
+      suggestionRun?: { runId: string; outputMessageId: string; activity: number },
+    ) => {
       closeSubscription();
       const currentGeneration = generation.current;
       activeSessionRef.current = sessionId;
       setActiveSessionId(sessionId);
       const session = sessionsRef.current.find((item) => item.sessionId === sessionId);
       choiceRef.current.open(sessionId, session);
+      const openedDraft = choiceRef.current.current.current;
+      let offeredSuggestion = false;
+      const offerSuggestion = (message: ChatMessage | undefined) => {
+        if (
+          !suggestionRun ||
+          offeredSuggestion ||
+          message?.status !== 'complete' ||
+          message.messageId !== suggestionRun.outputMessageId ||
+          message.runId !== suggestionRun.runId
+        )
+          return;
+        offeredSuggestion = true;
+        if (
+          readingRef.current &&
+          nativeWindowVisible.current &&
+          document.hasFocus() &&
+          !document.hidden &&
+          suggestionActivity.current === suggestionRun.activity &&
+          choiceRef.current.current.current === openedDraft &&
+          openedDraft.content === '' &&
+          !openedDraft.command &&
+          !openedDraft.inputContext
+        )
+          setSuggestionTarget({ sessionId, runId: suggestionRun.runId });
+      };
       setIsLoadingMessages(true);
       setOlderCursor(null);
       if (clear) setMessages([]);
@@ -312,6 +363,10 @@ export function useChatWorkspace(
                 ? 'run-state-unconfirmed'
                 : snapshot.errorCode,
             );
+          if (!snapshot.errorCode && !snapshot.activeRun && suggestionRun)
+            offerSuggestion(
+              currentMessages.find((item) => item.messageId === suggestionRun.outputMessageId),
+            );
           setIsLoadingMessages(false);
         },
         onChange(currentMessages, frame) {
@@ -327,6 +382,8 @@ export function useChatWorkspace(
                   ? 'run-state-unconfirmed'
                   : frame.errorCode,
               );
+            if (!frame.errorCode && frame.status === 'complete')
+              offerSuggestion(currentMessages.find((item) => item.messageId === frame.messageId));
             void refreshFinishedSession(sessionId, confirmed).catch(() => {});
           }
         },
@@ -383,6 +440,7 @@ export function useChatWorkspace(
     const loadWorkspace = (): void => {
       if (disposed || loading) return;
       loading = true;
+      const draftId = choiceRef.current.current.current.id;
       const sessionRequest = ++listRequests.current.active;
       const archivedRequest = ++listRequests.current.archived;
       void Promise.all([
@@ -395,16 +453,17 @@ export function useChatWorkspace(
       ])
         .then(([sessionPage, options, settings, catalog, workspaceChoices, archivedPage]) => {
           if (disposed) return;
-          if (sessionRequest === listRequests.current.active)
+          if (sessionRequest === listRequests.current.active) {
+            pendingSessionListRefresh.current = false;
             setSessions(applyPendingReads(sessionPage.items));
-          else void refreshSessions().catch(() => {});
+          } else void refreshSessions().catch(() => {});
           if (archivedRequest === listRequests.current.archived)
             setArchivedSessions(applyPendingReads(archivedPage.items));
           else void refreshArchivedSessions().catch(() => {});
           setModelOptions(options);
           setModelSettings(settings);
           setModelServices(catalog);
-          choiceRef.current.applySelection(workspaceChoices);
+          choiceRef.current.applySelection(workspaceChoices, draftId);
           setIsLoading(false);
         })
         .catch(() => {
@@ -436,6 +495,11 @@ export function useChatWorkspace(
           return next;
         });
         void refreshFinishedSession(event.sessionId, true).catch(() => {});
+      } else if (
+        event.type === 'session-title-changed' &&
+        event.conversationMode === conversationMode
+      ) {
+        void invalidateSessions().catch(() => {});
       }
     });
     const unsubscribeStartup = services.onStartupStateChanged(onStartupState);
@@ -459,6 +523,7 @@ export function useChatWorkspace(
   }, [
     closeSubscription,
     applyPendingReads,
+    invalidateSessions,
     refreshFinishedSession,
     refreshSessions,
     refreshArchivedSessions,
@@ -521,45 +586,55 @@ export function useChatWorkspace(
       } else {
         listRequests.current.active += 1;
         listRequests.current.archived += 1;
-        setSessions((previous) =>
-          previous.map((item) => (item.sessionId === session.sessionId ? session : item)),
-        );
-        setArchivedSessions((previous) =>
-          previous.map((item) => (item.sessionId === session.sessionId ? session : item)),
-        );
+        const applyPatch = (previous: ChatSession[]) =>
+          previous.map((item) =>
+            item.sessionId === session.sessionId
+              ? {
+                  ...item,
+                  ...(input.title === undefined ? {} : { title: session.title }),
+                  ...(input.pinned === undefined ? {} : { pinnedAt: session.pinnedAt ?? null }),
+                  ...(input.unread === undefined ? {} : { isUnread: session.isUnread ?? false }),
+                }
+              : item,
+          );
+        setSessions(applyPatch);
+        setArchivedSessions(applyPatch);
+        if (pendingSessionListRefresh.current) void refreshSessions().catch(() => {});
       }
       return session;
     },
     [refreshArchivedSessions, refreshSessions, services],
   );
 
-  const startNewSession = useCallback(async () => {
-    setCharacterId(readLastUsedCharacter(characters.length ? characters : undefined));
-    setCharacterBinding(null);
-    closeSubscription();
-    activeSessionRef.current = null;
-    setActiveSessionId(null);
-    setMessages([]);
-    setOlderCursor(null);
-    setError(null);
-    choiceRef.current.startNew();
-    const captured = generation.current;
-    setIsLoadingMessages(true);
-    try {
-      // 草稿立即创建；异步默认值只补齐权限，不能覆盖用户随后选中的目录。
-      const selection = await services.getWorkspaces(conversationMode);
-      if (!mounted.current || captured !== generation.current) return;
-      choiceRef.current.applySelection(selection);
-      setIsLoadingMessages(false);
-    } catch {
-      if (mounted.current && captured === generation.current) {
-        // 失败也要解除加载状态，否则 sendMessage 的守卫会一直拒绝发送。
+  const startNewSession = useCallback(
+    async (restoreProject = true) => {
+      setCharacterId(readLastUsedCharacter(characters.length ? characters : undefined));
+      setCharacterBinding(null);
+      closeSubscription();
+      activeSessionRef.current = null;
+      setActiveSessionId(null);
+      setMessages([]);
+      setOlderCursor(null);
+      setError(null);
+      choiceRef.current.startNew(restoreProject);
+      const draftId = choiceRef.current.current.current.id;
+      const captured = generation.current;
+      setIsLoadingMessages(true);
+      try {
+        const selection = await services.getWorkspaces(conversationMode);
+        if (!mounted.current || captured !== generation.current) return;
+        choiceRef.current.applySelection(selection, draftId);
         setIsLoadingMessages(false);
-        setError('chat-service-unavailable');
+      } catch {
+        if (mounted.current && captured === generation.current) {
+          // 失败也要解除加载状态，否则 sendMessage 的守卫会一直拒绝发送。
+          setIsLoadingMessages(false);
+          setError('chat-service-unavailable');
+        }
       }
-      return;
-    }
-  }, [characters, closeSubscription, services, conversationMode]);
+    },
+    [characters, closeSubscription, services, conversationMode],
+  );
 
   const setPermission = useCallback(
     async (mode: PermissionMode) => {
@@ -575,7 +650,11 @@ export function useChatWorkspace(
       try {
         const session = await services.setPermission({ sessionId: target, mode });
         setSessions((previous) =>
-          previous.map((item) => (item.sessionId === session.sessionId ? session : item)),
+          previous.map((item) =>
+            item.sessionId === session.sessionId
+              ? { ...item, permissionMode: session.permissionMode ?? mode }
+              : item,
+          ),
         );
         choiceRef.current.update(draftId, { mode });
       } catch {
@@ -621,7 +700,11 @@ export function useChatWorkspace(
               level: next.level,
             });
             setSessions((previous) =>
-              previous.map((item) => (item.sessionId === session.sessionId ? session : item)),
+              previous.map((item) =>
+                item.sessionId === session.sessionId
+                  ? { ...item, reasoningLevel: session.reasoningLevel ?? null }
+                  : item,
+              ),
             );
           } catch {
             pendingReasoning.current = null;
@@ -669,23 +752,28 @@ export function useChatWorkspace(
       requestKey?: string,
       options?: {
         preserveDraft?: boolean;
+        externalExecution?: boolean;
         /** 已就绪的附件草稿；正文为空时也可以发送。 */
         attachments?: { attachmentDraftId: string; attachmentIds: string[] } | undefined;
       },
     ) => {
       const text = content.trim();
-      const attachments = options?.attachments;
+      const externalExecution = options?.externalExecution === true;
+      const attachments = externalExecution ? undefined : options?.attachments;
       const targetSession = activeSessionRef.current;
       const selectedDraft = choiceRef.current.current.current;
       const boundSession = sessions.find((session) => session.sessionId === targetSession);
       if (
         (!text && !attachments?.attachmentIds.length) ||
+        (externalExecution && (!targetSession || conversationMode !== 'work')) ||
+        selectedDraft.workspaceRequest ||
         isLoadingMessages ||
         sending.current ||
         savingPermission.current ||
         (targetSession && runningBySession[targetSession])
       )
         return false;
+      const suggestionActivityAtSend = suggestionActivity.current;
       sending.current = true;
       submittingDraftId.current = selectedDraft.id;
       setIsSending(true);
@@ -701,32 +789,69 @@ export function useChatWorkspace(
           requestKey: requestKey ?? crypto.randomUUID(),
           content: text,
           ...(attachments ?? {}),
-          ...(!pluginTool && !requestKey && !options?.preserveDraft && selectedDraft.inputContext
+          ...(!externalExecution &&
+          !pluginTool &&
+          !requestKey &&
+          !options?.preserveDraft &&
+          selectedDraft.inputContext
             ? { inputContext: trimInputContext(content, selectedDraft.inputContext) }
             : {}),
-          ...(boundSession?.workspaceBoundAt != null
-            ? { permissionMode: boundSession.permissionMode ?? 'request' }
-            : {
-                workspaceId: (
-                  selectedDraft.workspace ?? choiceRef.current.selection?.defaultWorkspace
-                )?.workspaceId,
-                ...(selectedDraft.workspace?.revision === undefined
-                  ? {}
-                  : { projectRevision: selectedDraft.workspace.revision }),
-                permissionMode: selectedDraft.mode,
-              }),
-          ...(reasoningLevel === undefined ? {} : { reasoningLevel }),
+          ...(externalExecution
+            ? { permissionMode: 'full' as const }
+            : boundSession?.workspaceBoundAt != null
+              ? { permissionMode: boundSession.permissionMode ?? 'request' }
+              : {
+                  workspaceId: (
+                    selectedDraft.workspace ?? choiceRef.current.selection?.defaultWorkspace
+                  )?.workspaceId,
+                  ...(selectedDraft.workspace?.revision === undefined
+                    ? {}
+                    : { projectRevision: selectedDraft.workspace.revision }),
+                  permissionMode: selectedDraft.mode,
+                }),
+          ...(externalExecution || reasoningLevel === undefined ? {} : { reasoningLevel }),
         });
         // 记住实际受理的会话角色；浏览卡片、打开旧会话和后台任务不更新这个界面偏好。
-        rememberLastUsedCharacter(result.session.characterId ?? BLANK_CHARACTER_ID);
+        if (!externalExecution)
+          rememberLastUsedCharacter(result.session.characterId ?? BLANK_CHARACTER_ID);
         if (!mounted.current) return true;
+        if (
+          generation.current === requestGeneration &&
+          !externalExecution &&
+          !pluginTool &&
+          !requestKey &&
+          !options?.preserveDraft
+        )
+          choiceRef.current.rememberUsedProject(result.session.workspaceId);
+        const suggestionRun =
+          !externalExecution &&
+          !pluginTool &&
+          !requestKey &&
+          !options?.preserveDraft &&
+          !selectedDraft.command &&
+          !selectedDraft.inputContext &&
+          !attachments?.attachmentIds.length &&
+          choiceRef.current.current.current === selectedDraft
+            ? {
+                runId: result.run.runId,
+                outputMessageId: result.run.outputMessageId,
+                activity: suggestionActivityAtSend,
+              }
+            : undefined;
         if (!pluginTool && !options?.preserveDraft && selectedDraft.content.trim() === text)
           choiceRef.current.clearSubmittedDraft(selectedDraft);
         choiceRef.current.update(selectedDraft.id, { accepted: true });
-        setSessions((previous) => [
-          result.session,
-          ...previous.filter((session) => session.sessionId !== result.session.sessionId),
-        ]);
+        setSessions((previous) => {
+          const current = previous.find(
+            (session) => session.sessionId === result.session.sessionId,
+          );
+          // 首发回执可能晚于标题刷新或手动改名，保留已显示的新标题。
+          const session =
+            current && current.title !== boundSession?.title
+              ? { ...result.session, title: current.title }
+              : result.session;
+          return [session, ...previous.filter((item) => item.sessionId !== session.sessionId)];
+        });
         setRunning(
           result.session.sessionId,
           result.run.status === 'running' ? result.run.runId : null,
@@ -738,7 +863,7 @@ export function useChatWorkspace(
           result.inputMessage,
           result.outputMessage,
         ]);
-        await openSession(result.session.sessionId, false);
+        await openSession(result.session.sessionId, false, suggestionRun);
         return true;
       } catch (cause) {
         if (mounted.current && generation.current === requestGeneration) {
@@ -823,6 +948,9 @@ export function useChatWorkspace(
     activeSession: sessions.find((session) => session.sessionId === activeSessionId) ?? null,
     runningBySession,
     messages,
+    suggestionTarget,
+    markSuggestionActivity,
+    isNativeWindowVisible,
     reasoningPreferences,
     modelOptions,
     modelServices,
@@ -838,10 +966,13 @@ export function useChatWorkspace(
     clearError: () => setError(null),
     selectSession,
     updateSessionSidebar,
+    invalidateSessions,
     refreshSessions,
     refreshArchivedSessions,
     refreshConversation: useCallback(async () => {
-      if (activeSessionRef.current) await openSession(activeSessionRef.current, false);
+      // 手动发送即将自己刷新订阅。队列通知不能抢先改变本次发送的会话代次。
+      if (!sending.current && activeSessionRef.current)
+        await openSession(activeSessionRef.current, false);
     }, [openSession]),
     startNewSession,
     loadOlderMessages,

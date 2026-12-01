@@ -523,5 +523,55 @@
     "id": "0112_team_group_schedules",
     "file": "0112_team_group_schedules.sql",
     "sha256": "d1410af1951d4afdc38fedb2bbcdb530d6b7e0cfa6b7f76a93dd91f80a8f2356"
+  },
+  {
+    "id": "0113_speech_auto_part",
+    "file": "0113_speech_auto_part.sql",
+    "sha256": "c2bc1a2a3d6c6d72140af9fb5fdb17db453d22f4b75f25e2914b647858b41067"
+  },
+  {
+    "id": "0114_town_events",
+    "file": "0114_town_events.sql",
+    "sha256": "b2f9349f3ae00662f8d72fc526f4e9567f24a38bea9acc99c73bcb6541f2596b"
+  },
+  {
+    "id": "0115_event_polish_dispatch",
+    "file": "0115_event_polish_dispatch.sql",
+    "sha256": "5b5b08ada4ce12ad23bf5f75dfe6fee333a9b119562f5884635d43b2424f65ce"
+  },
+  {
+    "id": "0116_team_member_onboarding",
+    "file": "0116_team_member_onboarding.sql",
+    "sha256": "8cd39e3ac5f23f21945cc9c126e2db5e01b276d35a8effc94dbabc85e1d1c5f9"
+  },
+  {
+    "id": "0117_generated_image_outputs",
+    "file": "0117_generated_image_outputs.sql",
+    "sha256": "63a4cc9df361e341fd9f08c87d0197ef3e7eaf8fd49a58dd3e4b060a04290157"
+  },
+  {
+    "id": "0118_session_auto_titles",
+    "file": "0118_session_auto_titles.sql",
+    "sha256": "a3f9167ad8487e12060683cdeae37928ac30f8c224e701792f20ee301f542589"
+  },
+  {
+    "id": "0119_external_work_runs",
+    "file": "0119_external_work_runs.sql",
+    "sha256": "ccf0fd2690bfa71c121d8b1094f96017b529a15378769a185615dd8d6bca2876"
+  },
+  {
+    "id": "0119_speech_reference_audio",
+    "file": "0119_speech_reference_audio.sql",
+    "sha256": "01845faaa6f87ad2207191aff6366d22bfa70f8aa3c3c4de904d2d360ce34801"
+  },
+  {
+    "id": "0120_external_work_activity",
+    "file": "0120_external_work_activity.sql",
+    "sha256": "80f5f325e974e82532bb1fb5eec7b1d017ecd6873598605106f1b5afb15a01f7"
+  },
+  {
+    "id": "0121_external_work_host_boot",
+    "file": "0121_external_work_host_boot.sql",
+    "sha256": "778319684e5e82570d16feb81fdb8532051c93004122c018877234dc7f6cc1a8"
   }
 ]

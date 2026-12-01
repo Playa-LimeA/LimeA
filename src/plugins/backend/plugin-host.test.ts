@@ -138,3 +138,90 @@ test('浏览器外后台模块的顶层等待不会无限阻塞插件装载', as
   assert.equal(f.host.speechProviders.size, 0);
   assert.equal(f.host.failures.get(f.record.manifest.id), 'search-plugin-restart-required');
 });
+
+test('只有声明全部三项权限的 chat.town 接口 16 插件才能获得 townEvents 能力，停用时中止信号', async (t) => {
+  const signals: AbortSignal[] = [];
+  const host = createAbilityPluginHost('0.1.1', 500, {
+    townEvents: {
+      async polish(_digest, input, signal) {
+        signals.push(signal);
+        return { status: 'polished', text: `润色:${input.templateText}` };
+      },
+      async getSettings() {
+        return { enabled: true, dailyPolishLimit: 3 };
+      },
+    },
+  });
+  const cases = [
+    {
+      id: 'chat.town',
+      apiVersion: 16,
+      permissions: ['character:town-state', 'character:town-residents', 'character:town-events'],
+      expected: true,
+    },
+    {
+      id: 'example.other-town',
+      apiVersion: 16,
+      permissions: ['character:town-state', 'character:town-residents', 'character:town-events'],
+      expected: false,
+    },
+    {
+      id: 'chat.town-missing-perm',
+      apiVersion: 16,
+      permissions: ['character:town-state', 'character:town-events'],
+      expected: false,
+    },
+  ];
+  for (const item of cases) {
+    const root = await mkdtemp(join(tmpdir(), 'limea-town-events-host-'));
+    t.after(() => rm(root, { recursive: true, force: true }));
+    await writeFile(
+      join(root, 'limea.plugin.json'),
+      JSON.stringify({
+        id: item.id,
+        name: 'Town Events',
+        version: '1.0.0',
+        apiVersion: item.apiVersion,
+        hostVersion: '>=0.1.0 <1',
+        entry: 'backend.mjs',
+        permissions: item.permissions,
+      }),
+    );
+    await writeFile(
+      join(root, 'backend.mjs'),
+      `export function apply(context) {
+        context.commands.register('has-events', () => Boolean(context.townEvents));
+        context.commands.register('get-settings', () => context.townEvents?.getSettings() ?? null);
+        context.commands.register('polish', (input) => context.townEvents?.polish(input) ?? null);
+      }`,
+    );
+    const checked = await inspectPlugin(root);
+    await host.load({
+      manifest: checked.manifest,
+      directory: root,
+      digest: checked.digest,
+      enabled: true,
+      pendingUpdate: false,
+    });
+    assert.equal(await host.invokeCommand(item.id, 'has-events'), item.expected);
+  }
+  assert.deepEqual(await host.invokeCommand('chat.town', 'get-settings'), {
+    enabled: true,
+    dailyPolishLimit: 3,
+  });
+  assert.deepEqual(
+    await host.invokeCommand('chat.town', 'polish', {
+      eventKey: '2026-01-01:cafe:a:t1',
+      eventType: 'encounter',
+      scene: 'cafe',
+      participants: [{ characterId: 'a', residentGeneration: 1 }],
+      templateText: '在咖啡厅偶遇。',
+      recentPublicSummaries: [],
+    }),
+    { status: 'polished', text: '润色:在咖啡厅偶遇。' },
+  );
+  assert.equal(signals.length, 1);
+  assert.equal(signals[0]?.aborted, false);
+  await host.unload('chat.town');
+  assert.equal(signals[0]?.aborted, true);
+});

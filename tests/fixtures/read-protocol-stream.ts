@@ -6,6 +6,7 @@ export interface ReadProtocolStreamOptions {
   reasoning?: boolean;
   name?: string;
   finish?: boolean;
+  chatToolIndex?: number;
 }
 
 /** 与真实 SDK 适配器对接的三协议工具参数流，不调用在线厂商。 */
@@ -17,6 +18,7 @@ export function readProtocolStream(
     reasoning = false,
     name = 'Read',
     finish = true,
+    chatToolIndex = 0,
   }: ReadProtocolStreamOptions = {},
 ): string {
   const args = JSON.stringify(input),
@@ -31,18 +33,20 @@ export function readProtocolStream(
         choices: [{ index: 0, delta, finish_reason }],
       });
     return (
-      frame({ role: 'assistant' }) +
+      (chatToolIndex === 0 ? frame({ role: 'assistant' }) : '') +
       frame({
         tool_calls: [
           {
-            index: 0,
+            index: chatToolIndex,
             id: callId,
             type: 'function',
             function: { name, arguments: args.slice(0, split) },
           },
         ],
       }) +
-      frame({ tool_calls: [{ index: 0, function: { arguments: args.slice(split) } }] }) +
+      frame({
+        tool_calls: [{ index: chatToolIndex, function: { arguments: args.slice(split) } }],
+      }) +
       (finish ? frame({}, 'tool_calls') + 'data: [DONE]\n\n' : '')
     );
   }

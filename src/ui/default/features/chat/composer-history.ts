@@ -76,9 +76,14 @@ export class ComposerHistory {
     this.checkpoints[this.index] = before;
   }
 
-  record(next: ComposerCheckpoint) {
+  record(next: ComposerCheckpoint, { trackPlainText = false } = {}) {
     if (sameComposerValue(next, this.current)) return;
-    if (!this.active && !next.command && !composerDraftBlocks(next.value).length) {
+    if (
+      !this.active &&
+      !trackPlainText &&
+      !next.command &&
+      !composerDraftBlocks(next.value).length
+    ) {
       this.reset(next);
       return;
     }

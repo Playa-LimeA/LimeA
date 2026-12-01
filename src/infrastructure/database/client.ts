@@ -1,10 +1,15 @@
 import type { TeamWorkStore } from '../../application/ports/team-work-store.ts';
+import type { ExternalWorkStore } from '../../application/ports/external-work-store.ts';
 import type { TeamMessagingStore } from '../../application/ports/team-messaging-store.ts';
 import type { TeamGroupStore } from '../../application/ports/team-group-store.ts';
 import type { TeamSkillStore } from '../../application/ports/team-skill-store.ts';
 import type { TeamReadStore } from '../../application/ports/team-read-store.ts';
 import type { MomentsStore } from '../../application/ports/moments-store.ts';
-import type { ImageGenerationStore } from '../../application/ports/image-generation-store.ts';
+import type { TownEventsStore } from '../../application/ports/town-events-store.ts';
+import type {
+  ImageGenerationStore,
+  ImageOutputStore,
+} from '../../application/ports/image-generation-store.ts';
 import type { McpStore } from '../../application/ports/mcp-store.ts';
 import type { MemoryStore } from '../../application/ports/memory-store.ts';
 import type { ConnectionStore } from '../../application/ports/connection-store.ts';
@@ -37,6 +42,7 @@ export function createDatabaseClient(options: {
   migrationsDirectory: string;
   onProgress?: (progress: DatabaseProgress) => void;
   onFailure?: (error: Error) => void;
+  onWorkSessionAttentionChanged?: () => void;
 }) {
   const worker = new Worker(options.workerPath, {
     workerData: {
@@ -116,6 +122,21 @@ export function createDatabaseClient(options: {
     method: Key,
     ...args: Parameters<DatabaseMethods[Key]>
   ): ReturnType<DatabaseMethods[Key]> => request(method, args) as ReturnType<DatabaseMethods[Key]>;
+  function notifyWorkSessionAttentionAfter<Value>(
+    operation: Promise<Value>,
+    changed?: (value: Value) => boolean,
+  ): Promise<Value> {
+    const notify = options.onWorkSessionAttentionChanged;
+    if (!notify) return operation;
+    return operation.then((value) => {
+      try {
+        if (!changed || changed(value)) notify();
+      } catch {
+        // 侧栏失效通知不能改变已提交操作的回执。
+      }
+      return value;
+    });
+  }
   const store: ConversationStore &
     SearchStore &
     PluginStore &
@@ -123,6 +144,7 @@ export function createDatabaseClient(options: {
     SkillStore &
     SpeechStore &
     ImageGenerationStore &
+    ImageOutputStore &
     UsageStore &
     CharacterStore &
     CharacterLibraryStore &
@@ -135,11 +157,13 @@ export function createDatabaseClient(options: {
     ContextArchiveStore &
     ContextCompactionProgressStore &
     TeamWorkStore &
+    ExternalWorkStore &
     TeamMessagingStore &
     TeamGroupStore &
     TeamSkillStore &
     TeamReadStore &
     MomentsStore &
+    TownEventsStore &
     MemoryStore &
     McpStore = {
     teamGroupCommand: (...args) => invoke('teamGroupCommand', ...args),
@@ -160,6 +184,28 @@ export function createDatabaseClient(options: {
     queueTeamReplies: (sessionId) => invoke('queueTeamReplies', sessionId),
     teamWorkEffectStatus: (id) => invoke('teamWorkEffectStatus', id),
     invalidTeamWorkWaits: () => invoke('invalidTeamWorkWaits'),
+    getTeamWorkExternalSelection: (runId) => invoke('getTeamWorkExternalSelection', runId),
+    findExternalTeamWorkRun: (input) => invoke('findExternalTeamWorkRun', input),
+    getTeamWorkExternalDefault: (characterId) => invoke('getTeamWorkExternalDefault', characterId),
+    setTeamWorkExternalDefault: (...args) => invoke('setTeamWorkExternalDefault', ...args),
+    getExternalWorkBinding: (sessionId) => invoke('getExternalWorkBinding', sessionId),
+    findExternalWorkRun: (input) => invoke('findExternalWorkRun', input),
+    claimExternalRun: (input) => invoke('claimExternalRun', input),
+    listExternalRunClaims: () => invoke('listExternalRunClaims'),
+    recordExternalActivity: (input) => invoke('recordExternalActivity', input),
+    listExternalActivities: (sessionId) => invoke('listExternalActivities', sessionId),
+    recordExternalProcess: (input) => invoke('recordExternalProcess', input),
+    recordExternalPrompt: (input) => invoke('recordExternalPrompt', input),
+    recordExternalTurn: (input) => invoke('recordExternalTurn', input),
+    recordExternalTerminal: (input) => invoke('recordExternalTerminal', input),
+    recordExternalExit: (input) => invoke('recordExternalExit', input),
+    requestExternalRunStop: (runId) => invoke('requestExternalRunStop', runId),
+    createExternalApproval: (input) => invoke('createExternalApproval', input),
+    listExternalApprovals: (sessionId) => invoke('listExternalApprovals', sessionId),
+    getExternalApproval: (approvalId) => invoke('getExternalApproval', approvalId),
+    decideExternalApproval: (input) => invoke('decideExternalApproval', input),
+    claimExternalApprovalResponse: (input) => invoke('claimExternalApprovalResponse', input),
+    settleExternalApproval: (input) => invoke('settleExternalApproval', input),
     registerTeamWork: (...args) => invoke('registerTeamWork', ...args),
     listTeamWorkTasks: (...args) => invoke('listTeamWorkTasks', ...args),
     getTeamWorkProject: (characterId) => invoke('getTeamWorkProject', characterId),
@@ -171,6 +217,7 @@ export function createDatabaseClient(options: {
     getTeamWorkNotice: (...args) => invoke('getTeamWorkNotice', ...args),
     answerTeamWorkQuestion: (...args) => invoke('answerTeamWorkQuestion', ...args),
     teamRoster: (input) => invoke('teamRoster', input),
+    getTeamAssistantMemberId: () => invoke('getTeamAssistantMemberId'),
     getTeamOfficeSnapshot: () => invoke('getTeamOfficeSnapshot'),
     listTeamLetters: (id) => invoke('listTeamLetters', id),
     teamLetterStatus: (id) => invoke('teamLetterStatus', id),
@@ -192,8 +239,15 @@ export function createDatabaseClient(options: {
     validateMomentAction: (input) => invoke('validateMomentAction', input),
     settleMomentAction: (input) => invoke('settleMomentAction', input),
     recoverMomentActions: (input) => invoke('recoverMomentActions', input),
+    getTownEventSettings: () => invoke('getTownEventSettings'),
+    updateTownEventSettings: (input) => invoke('updateTownEventSettings', input),
+    claimTownEventPolish: (input) => invoke('claimTownEventPolish', input),
+    startTownEventPolishJob: (input) => invoke('startTownEventPolishJob', input),
+    settleTownEventPolishJob: (input) => invoke('settleTownEventPolishJob', input),
+    skipClaimedTownEventPolishJobs: (input) => invoke('skipClaimedTownEventPolishJobs', input),
+    recoverTownEventPolishJobs: () => invoke('recoverTownEventPolishJobs'),
     listMcpServers: (...args) => invoke('listMcpServers', ...args),
-    saveMcpServer: (...args) => invoke('saveMcpServer', ...args),
+    saveMcpServer: (...args) => notifyWorkSessionAttentionAfter(invoke('saveMcpServer', ...args)),
     publishMcpCatalog: (...args) => invoke('publishMcpCatalog', ...args),
     disconnectMcpServer: (...args) => invoke('disconnectMcpServer', ...args),
     listMcpBindings: (...args) => invoke('listMcpBindings', ...args),
@@ -425,12 +479,20 @@ export function createDatabaseClient(options: {
     saveSpeechLibrary: (input) => invoke('saveSpeechLibrary', input),
     saveSpeechFile: (input) => invoke('saveSpeechFile', input),
     getSpeechFile: (id) => invoke('getSpeechFile', id),
+    getSpeechReferenceAudio: (id, profileId) => invoke('getSpeechReferenceAudio', id, profileId),
+    pruneSpeechReferenceAudio: () => invoke('pruneSpeechReferenceAudio'),
     getImageService: (...args) => invoke('getImageService', ...args),
     saveImageService: (...args) => invoke('saveImageService', ...args),
     beginImageDispatch: (...args) => invoke('beginImageDispatch', ...args),
     recordImageResponse: (...args) => invoke('recordImageResponse', ...args),
     getImageDispatchStatus: (...args) => invoke('getImageDispatchStatus', ...args),
     resolveGenerationReference: (...args) => invoke('resolveGenerationReference', ...args),
+    stageImageOutput: (...args) => invoke('stageImageOutput', ...args),
+    readImageOutput: (...args) => invoke('readImageOutput', ...args),
+    claimImageOutput: (...args) => invoke('claimImageOutput', ...args),
+    setImageOutputDigest: (...args) => invoke('setImageOutputDigest', ...args),
+    finishImageOutput: (...args) => invoke('finishImageOutput', ...args),
+    imageOutputSourceRetained: (...args) => invoke('imageOutputSourceRetained', ...args),
     getSpeechState: () => invoke('getSpeechState'),
     getSpeechVoiceCatalog: (input) => invoke('getSpeechVoiceCatalog', input),
     replaceSpeechVoices: (input) => invoke('replaceSpeechVoices', input),
@@ -527,7 +589,11 @@ export function createDatabaseClient(options: {
     queryUsageBuckets: (offsetMs) => invoke('queryUsageBuckets', offsetMs),
     queryProfileUsage: (offsetMs, includePluginCalls) =>
       invoke('queryProfileUsage', offsetMs, includePluginCalls),
-    createQuestion: (input) => invoke('createQuestion', input),
+    createQuestion: (input) =>
+      notifyWorkSessionAttentionAfter(
+        invoke('createQuestion', input),
+        (record) => record.status === 'pending',
+      ),
     getQuestion: (input) => invoke('getQuestion', input),
     gradePopQuiz: (input) => invoke('gradePopQuiz', input),
     continuePopQuiz: (input) => invoke('continuePopQuiz', input),
@@ -545,12 +611,20 @@ export function createDatabaseClient(options: {
     listSideChatTurns: (sessionId) => invoke('listSideChatTurns', sessionId),
     readSideChatSource: (input) => invoke('readSideChatSource', input),
     listSessionTodos: (sessionId) => invoke('listSessionTodos', sessionId),
-    answerQuestion: (input) => invoke('answerQuestion', input),
-    settleQuestion: (input) => invoke('settleQuestion', input),
-    createApproval: (input) => invoke('createApproval', input),
+    answerQuestion: (input) => notifyWorkSessionAttentionAfter(invoke('answerQuestion', input)),
+    settleQuestion: (input) =>
+      notifyWorkSessionAttentionAfter(
+        invoke('settleQuestion', input),
+        (record) => record.status !== 'pending',
+      ),
+    createApproval: (input) =>
+      notifyWorkSessionAttentionAfter(
+        invoke('createApproval', input),
+        (record) => record.status === 'pending',
+      ),
     getApproval: (input) => invoke('getApproval', input),
     listApprovals: (input) => invoke('listApprovals', input),
-    decideApproval: (input) => invoke('decideApproval', input),
+    decideApproval: (input) => notifyWorkSessionAttentionAfter(invoke('decideApproval', input)),
     registerWorkspace: (input, mode) => invoke('registerWorkspace', input, mode),
     getWorkspace: (input) => invoke('getWorkspace', input),
     findProjectByPrimary: (root) => invoke('findProjectByPrimary', root),
@@ -574,14 +648,20 @@ export function createDatabaseClient(options: {
     captureToolPolicy: (input) => invoke('captureToolPolicy', input),
     queueTool: (input) => invoke('queueTool', input),
     claimTool: (input) => invoke('claimTool', input),
-    finishTool: (input) => invoke('finishTool', input),
+    finishTool: (input) =>
+      notifyWorkSessionAttentionAfter(invoke('finishTool', input), (record) =>
+        Boolean(record.approvalPending || record.questionPending),
+      ),
     getToolExecution: (input) => invoke('getToolExecution', input),
     getLatestReadSnapshot: (input) => invoke('getLatestReadSnapshot', input),
     createSession: (input) => invoke('createSession', input),
     getSession: (id) => invoke('getSession', id),
     listSessions: (input) => invoke('listSessions', input),
+    listWorkSessionAttention: () => invoke('listWorkSessionAttention'),
     listTeamDirectChats: () => invoke('listTeamDirectChats'),
     updateSessionSidebar: (input) => invoke('updateSessionSidebar', input),
+    claimAutoSessionTitle: (input) => invoke('claimAutoSessionTitle', input),
+    commitAutoSessionTitle: (input) => invoke('commitAutoSessionTitle', input),
     beginRun: (input) => invoke('beginRun', input),
     acceptConversationCommand: (input) => invoke('acceptConversationCommand', input),
     prepareConversationCommandTarget: (input) => invoke('prepareConversationCommandTarget', input),
@@ -597,7 +677,7 @@ export function createDatabaseClient(options: {
     getRun: (id) => invoke('getRun', id),
     getActiveRun: (id) => invoke('getActiveRun', id),
     saveOutput: (input) => invoke('saveOutput', input),
-    finishRun: (input) => invoke('finishRun', input),
+    finishRun: (input) => notifyWorkSessionAttentionAfter(invoke('finishRun', input)),
     listMessages: (input) => invoke('listMessages', input),
     listOldestMessages: (input) => invoke('listOldestMessages', input),
     getMessage: (id) => invoke('getMessage', id),

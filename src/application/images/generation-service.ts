@@ -10,11 +10,13 @@ import {
   imageInputWithReferences,
   IMAGE_SERVICE_ID,
   imageConfigSchema,
+  imageOutputRequest,
   imagePreviewRequest,
   type ImageConfig,
   type ImageConfigWrite,
   type ImageModelTestResult,
   type ImagePreviewRequest,
+  type ImageOutputRequest,
 } from '../../shared/contracts/image-generation.ts';
 import type { CharacterReference } from '../../shared/contracts/character-library.ts';
 import { attachmentImagePartId } from '../conversations/user-model-content.ts';
@@ -23,6 +25,7 @@ import type {
   ImageModelLookup,
 } from '../ports/image-generation-provider.ts';
 import { abortable } from '../../shared/abortable.ts';
+import type { createImageOutputService } from './image-output-service.ts';
 
 interface ImageTraceDetail {
   route?: 'GET /models/{id}' | 'POST /images/generations' | 'POST /images/edits';
@@ -78,6 +81,7 @@ export function createGenerationService(
       model: string,
       mode: ImageServiceRecord['references'],
     ) => number;
+    imageOutput?: ReturnType<typeof createImageOutputService>;
     generate: ImageGenerationProvider;
     lookupModel: ImageModelLookup;
     fetch: typeof fetch;
@@ -166,17 +170,28 @@ export function createGenerationService(
         }),
       ),
     async preview(raw: ImagePreviewRequest) {
-      const input = imagePreviewRequest.parse(raw);
+      const { sessionId, messageId, executionId, reference } = imagePreviewRequest.parse(raw);
       const image = await store.resolveGenerationReference({
-        ...input,
-        reference: 'generated:' + input.executionId,
-        preview: true,
+        sessionId,
+        messageId,
+        reference: 'generated:' + executionId,
+        preview: reference ?? 'gallery',
       });
       if (!image) throw new FileReadError('image-reference-missing');
+      const output = !reference
+        ? await options.imageOutput
+            ?.status({ sessionId, messageId, executionId })
+            .catch(() => undefined)
+        : undefined;
       return {
         data: await files.load(image, AbortSignal.timeout(15000)),
         mediaType: image.mediaType,
+        ...(output ? { output } : {}),
       };
+    },
+    async retryOutput(raw: ImageOutputRequest) {
+      if (!options.imageOutput) throw new FileReadError('file-write-path-denied');
+      return options.imageOutput.retry(imageOutputRequest.parse(raw));
     },
     async definition(runId: string): Promise<ToolDefinition | undefined> {
       const record = await store.getImageService();
@@ -197,7 +212,7 @@ export function createGenerationService(
       return {
         name: 'GenerateImage',
         description:
-          'Generate one image per call. Respect the requested number; for a set, plan each image and call again as needed. Results appear directly in the conversation gallery. ' +
+          'Generate one image per call. Respect the requested number; for a set, plan each image and call again as needed. New images appear automatically in the reply gallery. Reply in text without adding image references for those new images. With a workspace, images are saved under images/ by default. For a requested filename, set outputPath to a workspace-relative path with an existing parent folder. Mention the path only if the user asks for it or specifies a save location, and only after saving is confirmed. If saving fails after generation, tell the user the image is available in the gallery. The gallery can retry saving while the original is available. ' +
           references +
           (hasCharacterReferences
             ? ' This conversation has saved reference images for its bound character. When the user asks to draw that character (including a self-portrait), set useCharacterReferences to true unless the user specifies a different reference or asks to draw without references. Reference images specified by the user take priority. For any other subject, omit useCharacterReferences. If the requested reference cannot be used, report the issue before trying a different approach.'
@@ -206,7 +221,7 @@ export function createGenerationService(
               : ''),
         descriptionByLanguage: {
           'zh-CN':
-            '每次调用生成一张图片。用户指定张数时遵循数量要求。用户需要一套图片时，按内容规划并逐张调用。图片会直接显示在会话图库。' +
+            '每次调用生成一张图片。用户指定张数时遵循数量要求。用户需要一套图片时，按内容规划并逐张调用。本轮新图自动出现在回复的图库中。正文直接回复，无需引用本轮的新图。有工作区时默认保存到 images/。用户指定文件名时，用 outputPath 传入父目录已存在的工作区相对路径。用户询问路径或指定保存位置时，在确认保存成功后告知路径。出图后保存失败时，告诉用户仍可在图库查看。原图仍在时，可以在图库重试保存。' +
             (maxReferences
               ? `每次最多引用 ${maxReferences} 张用户指定的附件或先前生成成功的图片。使用附件说明或工具结果中的引用标识。`
               : '当前配置仅支持文生图。若用户要求使用参考图，包括角色设定图，先说明限制，取得同意后再按文字绘制。') +
@@ -296,6 +311,8 @@ export function createGenerationService(
                 fetch: options.fetch,
                 beforeSend: async () => {
                   signal.throwIfAborted();
+                  if (scope.imageOutputTarget)
+                    await options.imageOutput?.checkDestination(scope.imageOutputTarget);
                   if (
                     !(await store.beginImageDispatch({ executionId, revision: record.revision }))
                   ) {
@@ -332,7 +349,15 @@ export function createGenerationService(
                 signal,
               );
               report('saved', { width: image.width, height: image.height });
-              return { type: 'generated-image', image };
+              const output = scope.imageOutputTarget
+                ? await options.imageOutput?.afterGeneration(
+                    scope.imageOutputTarget,
+                    image,
+                    data,
+                    scope.signal,
+                  )
+                : undefined;
+              return { type: 'generated-image', image, ...(output ? { output } : {}) };
             } catch (error) {
               if (sendUnavailable) throw new FileReadError('image-config-changed');
               const code =

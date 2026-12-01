@@ -103,14 +103,14 @@ export function ProfileSettingsPage({
                 <UsageHeatmap days={days} />
               </>
             )}
+            {snapshot?.favoriteCharacters && snapshot.favoriteCharacters.length > 0 && (
+              <FavoriteCharacters characters={snapshot.favoriteCharacters} services={services} />
+            )}
+            {snapshot?.pluginUsage && snapshot.pluginUsage.length > 0 && (
+              <FavoritePlugins plugins={snapshot.pluginUsage} />
+            )}
           </div>
         </div>
-        {snapshot?.favoriteCharacters && snapshot.favoriteCharacters.length > 0 && (
-          <FavoriteCharacters characters={snapshot.favoriteCharacters} services={services} />
-        )}
-        {snapshot?.pluginUsage && snapshot.pluginUsage.length > 0 && (
-          <FavoritePlugins plugins={snapshot.pluginUsage} />
-        )}
       </div>
     </section>
   );

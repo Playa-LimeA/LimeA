@@ -17,7 +17,12 @@ async function launch(directory: string) {
   const application = await electron.launch({
     executablePath: createRequire(import.meta.url)('electron') as string,
     args: [resolve('.')],
-    env: { ...env, LIMEA_USER_DATA_DIR: directory, LIMEA_DISABLE_SANDBOX_SETUP: '1' },
+    env: {
+      ...env,
+      LIMEA_USER_DATA_DIR: directory,
+      LIMEA_SKIP_FIRST_LAUNCH: '1',
+      LIMEA_DISABLE_SANDBOX_SETUP: '1',
+    },
   });
   const page = await application.firstWindow();
   await page.waitForFunction(

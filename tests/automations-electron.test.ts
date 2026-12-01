@@ -42,7 +42,12 @@ test('定时任务真实窗口：总览、管理、编辑、重启历史与失�
       executablePath,
       args: [resolve('.'), `--user-data-dir=${profile}`],
       timeout: 20_000,
-      env: { ...env, LIMEA_USER_DATA_DIR: profile, LIMEA_DISABLE_SANDBOX_SETUP: '1' },
+      env: {
+        ...env,
+        LIMEA_USER_DATA_DIR: profile,
+        LIMEA_SKIP_FIRST_LAUNCH: '1',
+        LIMEA_DISABLE_SANDBOX_SETUP: '1',
+      },
     });
     const page = await app.firstWindow();
     page.setDefaultTimeout(15_000);
@@ -300,6 +305,7 @@ test('关窗后继续执行定时任务，重开原窗口后可主动退出', { 
     const env: NodeJS.ProcessEnv = {
       ...process.env,
       LIMEA_USER_DATA_DIR: profile,
+      LIMEA_SKIP_FIRST_LAUNCH: '1',
       LIMEA_DISABLE_SANDBOX_SETUP: '1',
     };
     delete env.ELECTRON_RUN_AS_NODE;

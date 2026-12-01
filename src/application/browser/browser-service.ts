@@ -375,7 +375,7 @@ export function createBrowserService(options: {
       }
       // Interrupt first: a slow tool navigation/wait must not hold the queue
       // ahead of the user's stop/close/navigation request.
-      if (input.action !== 'create') {
+      if (input.action !== 'create' && input.action !== 'zoom') {
         await page(input.sessionId, input.pageId);
         await host.request({ action: 'revoke', sessionId: input.sessionId, manual: true });
       }
@@ -387,6 +387,10 @@ export function createBrowserService(options: {
           return { pages: await store.listBrowserPages(input.sessionId) };
         }
         const found = await page(input.sessionId, input.pageId);
+        if (input.action === 'zoom') {
+          const runtime = await host.request(input);
+          return { states: runtime.states ?? [] };
+        }
         if (input.action === 'close') {
           await store.saveBrowserPage({ ...found, status: 'unknown' });
           await host.request({

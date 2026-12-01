@@ -20,6 +20,7 @@ import { emptyModelResponse } from '../../../out/execution/shared/contracts/mode
 import type { ModelAttempt } from '../../../out/execution/shared/contracts/model-attempts.js';
 import { createModelFailureCapture } from '../../../out/execution/integrations/models/model-failure.js';
 import { createPrivateModel } from '../../../out/execution/harness/core/private-model.js';
+import { createModelDiagnosticLogger } from '../bootstrap/model-diagnostics.ts';
 
 type OpenedDatabase = Awaited<ReturnType<typeof openDatabase>>;
 // fixture 仓储把数据库的同步方法包成异步转发，键与签名同数据库仓储一一对应。
@@ -648,6 +649,94 @@ test('503 两次后成功，同一步记录三次尝试，正文不重复且安�
       2,
     );
   }));
+
+test('项目约定参与重试时隔离供应商响应片段和调试日志', async () => {
+  const lines: string[] = [];
+  const rules = 'PROJECT-RULE-INPUT\nproject-echo-body project-echo-status project-echo-id';
+  await fixture(
+    async ({ start, end, store, directory }) => {
+      const requests: string[] = [];
+      const run = await start(
+        async (_url, request) => {
+          requests.push(String(request?.body));
+          return requests.length === 1
+            ? new Response(
+                JSON.stringify({
+                  error: { code: 'server_error', message: 'Echo: project-echo-body' },
+                }),
+                {
+                  status: 503,
+                  statusText: 'project-echo-status',
+                  headers: {
+                    'content-type': 'application/json',
+                    'x-request-id': 'project-echo-id',
+                  },
+                },
+              )
+            : new Response(protocolStream('chat-completions', { chunks: ['恢复完成'] }), {
+                headers: { 'content-type': 'text/event-stream' },
+              });
+        },
+        { contextWindow: 64_000 },
+        { workspaceRoot: directory, getProjectInstructions: () => Promise.resolve(rules) },
+      );
+      assert.equal((await end).status, 'completed');
+      assert.equal(requests.length, 2);
+      assert.equal(requests[0], requests[1]);
+      assert.match(requests[0]!, /PROJECT-RULE-INPUT/);
+      assert.equal((await store.getMessage(run.outputMessageId)).content, '恢复完成');
+
+      const reopened = await openDatabase({
+        databasePath: join(directory, 'test.sqlite'),
+        migrationsDirectory: resolve('src/infrastructure/database/migrations'),
+      });
+      try {
+        const attempts = reopened.store.listModelAttempts({
+          sessionId: 'session',
+          runId: run.runId,
+        });
+        assert.deepEqual(
+          attempts.map(({ status }) => status),
+          ['failed', 'succeeded'],
+        );
+        const failed = reopened.store.getModelAttempt({
+          sessionId: 'session',
+          attemptId: attempts[0]!.attemptId,
+        });
+        assert.ok(failed);
+        assert.equal(failed.failure?.category, 'server');
+        assert.equal(failed.failure?.retryable, true);
+        assert.equal(failed.failure?.providerCode, null);
+        assert.equal(failed.failure?.message, null);
+        assert.equal(failed.response.statusCode, 503);
+        assert.equal(failed.response.body, null);
+        assert.equal(failed.response.bodyOmitted, true);
+        assert.equal(failed.response.requestId, null);
+        assert.equal(attempts[1]!.finishReason, 'stop');
+        assert.equal(attempts[1]!.rawFinishReason ?? null, null);
+        assert.doesNotMatch(
+          JSON.stringify({ failed, attempts }),
+          /project-echo|PROJECT-RULE-INPUT/,
+        );
+        assert.doesNotMatch(
+          lines.join('\n'),
+          /project-echo|PROJECT-RULE-INPUT|http\.body|sdk\.error/,
+        );
+        assert.ok(
+          lines.some((line) => line.includes('reasoning.selection')),
+          '调试已启用',
+        );
+      } finally {
+        reopened.close();
+      }
+    },
+    { baseDelayMs: 1, timeoutMs: 2000 },
+    undefined,
+    () => ({
+      onDiagnostic: createModelDiagnosticLogger([], {}, (line) => lines.push(line), 'verbose'),
+    }),
+  );
+});
 
 test('次数耗尽仍保存第三次失败；最后一次认证失败保留真实分类', async () =>
   fixture(async ({ start, end, store }) => {

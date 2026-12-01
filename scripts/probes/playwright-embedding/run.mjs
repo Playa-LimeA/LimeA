@@ -9,9 +9,11 @@ const source = fileURLToPath(new URL('.', import.meta.url));
 const profile = await mkdtemp(join(tmpdir(), 'limea-pw-assessment-'));
 const packaged = process.argv.includes('--asar');
 const webview = process.argv.includes('--webview');
-if (packaged && webview)
-  throw new Error('The webview probe currently supports unpacked execution only.');
-let entry = join(source, webview ? 'webview.cjs' : 'probe.cjs');
+const retained = process.argv.includes('--retained-webview');
+if (webview && retained) throw new Error('Select one webview probe.');
+if (packaged && (webview || retained))
+  throw new Error('The webview probes currently support unpacked execution only.');
+let entry = join(source, retained ? 'retained-webview.cjs' : webview ? 'webview.cjs' : 'probe.cjs');
 if (packaged) {
   const root = await mkdtemp(join(tmpdir(), 'limea-pw-assessment-package-'));
   for (const file of ['probe.cjs', 'transport.cjs']) await cp(join(source, file), join(root, file));
@@ -30,7 +32,7 @@ if (packaged) {
 }
 const output = resolve(
   'artifacts/playwright-assessment',
-  webview ? 'webview' : packaged ? 'asar' : 'unpacked',
+  retained ? 'retained-webview' : webview ? 'webview' : packaged ? 'asar' : 'unpacked',
 );
 await mkdir(output, { recursive: true });
 const env = {

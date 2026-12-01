@@ -1,10 +1,8 @@
 import { useEffect, useState } from 'react';
-import type { CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 import { HexColorPicker } from 'react-colorful';
 import { ListCollapse, Palette, Type } from 'lucide-react';
 import {
-  ACCENT_COLORS,
   DEFAULT_APPEARANCE_SETTINGS,
   DEFAULT_LIGHT_THEME_COLORS,
   resolveThemeColors,
@@ -16,6 +14,8 @@ import {
   type ProcessDensity,
 } from '../../../../shared/contracts/appearance';
 import { useAppearanceSettings } from '../../theme/appearance-settings-context';
+import { getProcessDensityOptions } from '../../theme/process-density-options';
+import { AccentColorSwatches } from '../../components/accent-color-swatches';
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '../../components/ui/popover';
@@ -314,26 +314,13 @@ export function AppearanceSettingsPage() {
               <h3 id="accent-color-title">{t('settings.accentColorTitle')}</h3>
               <p id="accent-color-description">{t('settings.accentColorDescription')}</p>
             </div>
-            <div
-              className="settings-accent-colors"
-              role="radiogroup"
+            <AccentColorSwatches
               aria-labelledby="accent-color-title"
               aria-describedby="accent-color-description"
-            >
-              {ACCENT_COLORS.map((color) => (
-                <button
-                  key={color.id}
-                  type="button"
-                  role="radio"
-                  aria-checked={settings?.accentColorId === color.id}
-                  className="settings-accent-swatch"
-                  data-selected={settings?.accentColorId === color.id ? 'true' : undefined}
-                  style={{ '--swatch-color': color.primary } as CSSProperties}
-                  title={t(`settings.accentColor_${color.id}`)}
-                  onClick={() => selectAccentColor(color.id)}
-                />
-              ))}
-            </div>
+              disabled={!settings}
+              value={settings?.accentColorId}
+              onChange={selectAccentColor}
+            />
           </div>
           <ColorSettingRow
             description={t('settings.customAccentDescription')}
@@ -389,10 +376,7 @@ export function AppearanceSettingsPage() {
                 onValueChange={(processDensity) =>
                   update((current) => ({ ...current, processDensity }))
                 }
-                options={[
-                  { value: 'compact', label: t('settings.processDensityCompact') },
-                  { value: 'detailed', label: t('settings.processDensityDetailed') },
-                ]}
+                options={getProcessDensityOptions(t)}
               />
             </div>
           </div>

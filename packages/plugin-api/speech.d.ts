@@ -132,6 +132,8 @@ export interface AbilityPluginContext {
     list(characterIds: readonly string[]): Promise<{ characterId: string; name: string }[]>;
     onDeleted(listener: () => void | Promise<void>): () => void;
   };
+  /** Interface version 16, only for chat.town declaring character:town-events. */
+  townEvents?: import('./town-events.d.ts').PluginTownEvents;
   /** 宿主管理的独立数据库、迁移和连接生命周期。 */
   storage: import('./storage.d.ts').PluginStorage;
   webSearch: import('./index.d.ts').SearchPluginContext['webSearch'];

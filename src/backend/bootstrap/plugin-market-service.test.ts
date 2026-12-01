@@ -13,7 +13,11 @@ import { openDatabase } from '../../infrastructure/database/open-database.ts';
 import { pluginMarketCatalogSchema } from '../../shared/contracts/plugin-market.ts';
 import type { SearchStore } from '../../application/ports/search-store.ts';
 
-async function archive(version = '1.0.0', permissions = ['fs:plugin-data']) {
+async function archive(
+  version = '1.0.0',
+  permissions = ['fs:plugin-data'],
+  assetSizes: number[] = [],
+) {
   const manifest = {
     id: 'fixture.market',
     name: '市场测试',
@@ -39,6 +43,9 @@ async function archive(version = '1.0.0', permissions = ['fs:plugin-data']) {
     'backend.mjs',
   );
   zip.addBuffer(Buffer.from('export function mount() {}'), 'panel.mjs');
+  for (const [index, size] of assetSizes.entries()) {
+    zip.addBuffer(Buffer.alloc(size), `assets/${index}.bin`);
+  }
   zip.end();
   const chunks = [];
   for await (const chunk of zip.outputStream) chunks.push(chunk as Buffer);
@@ -204,6 +211,31 @@ test('GitCode 下载源读取插件清单与二进制安装包', async () => {
     assert.equal(installed.plugins[0]?.status, 'disabled');
     assert.ok(paths.includes('/api/v5/repos/Playa-LimeA/LimeA-Plugins/raw/catalog.json'));
     assert.ok(paths.includes(`/api/v5/repos/Playa-LimeA/LimeA-Plugins/raw/${entry.archive}`));
+  } finally {
+    await f.close();
+  }
+});
+
+test('市场接受超过 32 MiB 的解压总量，并拒绝超限的总量或单文件', async () => {
+  const f = await fixture();
+  try {
+    const market = f.market();
+    const mib = 1024 * 1024;
+    const install = async (...assetSizes: number[]) => {
+      const bytes = await archive(f.entry.version, f.entry.permissions, assetSizes);
+      f.bytes(bytes);
+      f.entry.sha256 = createHash('sha256').update(bytes).digest('hex');
+      return market.install({ id: f.entry.id, sha256: f.entry.sha256 });
+    };
+
+    await assert.rejects(() => install(20 * mib, 21 * mib), /解压大小超过限制/);
+    await assert.rejects(() => install(32 * mib + 1), /解压大小超过限制/);
+    assert.equal(f.plugins().settings().plugins.length, 0);
+
+    const result = await install(32 * mib, mib);
+    assert.equal(result.plugins[0]?.status, 'disabled');
+    await f.plugins().enable(f.entry.id, true);
+    assert.equal(f.plugins().settings().plugins[0]?.status, 'active');
   } finally {
     await f.close();
   }

@@ -2,7 +2,11 @@ import { pluginToolName } from '../../harness/ports/plugin-tool-name.ts';
 export { pluginToolName } from '../../harness/ports/plugin-tool-name.ts';
 import { z } from 'zod';
 import type { PluginTools, PluginRunContext, PluginInteractionPolicy } from '@limea/plugin-api';
-import { pluginPermissions, type PluginManifest } from '../../shared/contracts/plugin-manifest.ts';
+import {
+  pluginPermissions,
+  TOWN_EVENTS_PERMISSION,
+  type PluginManifest,
+} from '../../shared/contracts/plugin-manifest.ts';
 import type { ToolDefinition } from '../../harness/ports/tool.ts';
 import { FileReadError } from '../../harness/ports/file-reader.ts';
 import { ConnectionError } from '../../shared/contracts/connections.ts';
@@ -46,7 +50,7 @@ export type PluginConnectionFactory = (
   scope: { runId: string; sessionId: string; executionId: string; signal: AbortSignal },
 ) => import('@limea/plugin-api').PluginConnections;
 /** 支持私有模型能力的接口版本；新增版本时同步补测试。 */
-const PRIVATE_MODEL_VERSIONS = new Set([8, 11, 12, 13, 14, 15]);
+const PRIVATE_MODEL_VERSIONS = new Set([8, 11, 12, 13, 14, 15, 16]);
 export const TOWN_PLUGIN_ID = 'chat.town';
 export function supportsTownResidents(manifest: PluginManifest): boolean {
   const permissions = pluginPermissions(manifest);
@@ -54,6 +58,14 @@ export function supportsTownResidents(manifest: PluginManifest): boolean {
     manifest.id === TOWN_PLUGIN_ID &&
     permissions.includes('character:town-state') &&
     permissions.includes('character:town-residents')
+  );
+}
+export function supportsTownEvents(manifest: PluginManifest): boolean {
+  const permissions = pluginPermissions(manifest);
+  return (
+    manifest.apiVersion >= 16 &&
+    supportsTownResidents(manifest) &&
+    permissions.includes(TOWN_EVENTS_PERMISSION)
   );
 }
 

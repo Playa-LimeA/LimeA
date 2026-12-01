@@ -238,8 +238,8 @@
   --font-code: 'Cascadia Code', 'JetBrains Mono', Consolas, monospace;
   /* 长文阅读字体：雅黑 UI 变体纵向过紧，正文改用常规雅黑与各平台的正文黑体。 */
   --font-prose:
-    'LimeA CJK Punctuation', 'Segoe UI Variable Text', 'Segoe UI', 'Microsoft YaHei',
-    'PingFang SC', 'Noto Sans CJK SC', 'Noto Sans SC', system-ui, sans-serif;
+    'LimeA CJK Punctuation', 'Segoe UI Variable Text', 'Segoe UI', 'Microsoft YaHei', 'PingFang SC',
+    'Noto Sans CJK SC', 'Noto Sans SC', system-ui, sans-serif;
 
   /* 界面文字统一从此基准派生；保留根字号，避免 rem 图标、间距和圆角一起缩放。 */
   --ui-font-size: 14px;

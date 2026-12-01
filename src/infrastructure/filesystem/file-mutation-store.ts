@@ -49,6 +49,56 @@ function digest(bytes: Uint8Array): string {
   return createHash('sha256').update(bytes).digest('hex');
 }
 
+export function isFileMutationTemporaryName(name: string): boolean {
+  return /^\.limea-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.tmp$/.test(
+    name,
+  );
+}
+
+async function commitFileBytes(
+  path: string,
+  bytes: Uint8Array,
+  mode: number,
+  signal: AbortSignal,
+  commit: (temporary: string) => Promise<void>,
+  cleanup: (path: string) => Promise<void> = unlink,
+): Promise<void> {
+  const temporary = join(dirname(path), `.limea-${randomUUID()}.tmp`);
+  let handle: Awaited<ReturnType<typeof open>> | undefined;
+  let created = false;
+  try {
+    if (signal.aborted) throw new FileReadError('file-write-cancelled');
+    handle = await open(temporary, constants.O_CREAT | constants.O_EXCL | constants.O_WRONLY, mode);
+    created = true;
+    await handle.chmod(mode);
+    await handle.writeFile(bytes);
+    await handle.sync();
+    await handle.close();
+    handle = undefined;
+    if (signal.aborted) throw new FileReadError('file-write-cancelled');
+    await commit(temporary);
+  } catch (error) {
+    mapError(error);
+  } finally {
+    await handle?.close().catch(() => undefined);
+    if (created) await cleanup(temporary).catch(() => undefined);
+  }
+}
+
+export async function createNewFileBytes(
+  path: string,
+  bytes: Uint8Array,
+  signal: AbortSignal,
+  checkTarget: () => Promise<void>,
+): Promise<void> {
+  await checkTarget();
+  return commitFileBytes(path, bytes, 0o666, signal, async (temporary) => {
+    await checkTarget();
+    if (signal.aborted) throw new FileReadError('file-write-cancelled');
+    await link(temporary, path);
+  });
+}
+
 /** 文件操作依赖，测试可注入故障；生产环境使用 node:fs/promises 默认实现。 */
 export interface FileMutationStoreOptions {
   link?: (existingPath: string, newPath: string) => Promise<void>;
@@ -141,40 +191,25 @@ export function createFileMutationStore(options: FileMutationStoreOptions = {}):
       if (scope.signal.aborted) throw new FileReadError('file-write-cancelled');
 
       const mode = current ? (await lstat(target.path)).mode & 0o777 : 0o666;
-      const temporary = join(
-        dirname(target.path),
-        `.${basename(target.path)}.limea-${randomUUID()}.tmp`,
+      await commitFileBytes(
+        target.path,
+        bytes,
+        mode,
+        scope.signal,
+        async (temporary) => {
+          if (input.expectedRevision === null) {
+            await linkFile(temporary, target.path);
+            await unlinkFile(temporary);
+          } else {
+            const latest = await read(target.path, scope);
+            if (!latest || latest.revision !== input.expectedRevision)
+              throw new FileReadError('file-write-conflict');
+            await renameFile(temporary, target.path);
+          }
+        },
+        unlinkFile,
       );
-      let handle: Awaited<ReturnType<typeof open>> | undefined;
-      try {
-        handle = await open(
-          temporary,
-          constants.O_CREAT | constants.O_EXCL | constants.O_WRONLY,
-          mode,
-        ).catch(mapError);
-        await handle.chmod(mode);
-        await handle.writeFile(bytes);
-        await handle.sync();
-        await handle.close();
-        handle = undefined;
-        if (scope.signal.aborted) throw new FileReadError('file-write-cancelled');
-
-        if (input.expectedRevision === null) {
-          await linkFile(temporary, target.path).catch(mapError);
-          await unlinkFile(temporary);
-        } else {
-          const latest = await read(target.path, scope);
-          if (!latest || latest.revision !== input.expectedRevision)
-            throw new FileReadError('file-write-conflict');
-          await renameFile(temporary, target.path).catch(mapError);
-        }
-        return { filePath: target.path, bytesWritten: bytes.byteLength };
-      } catch (error) {
-        return mapError(error);
-      } finally {
-        await handle?.close().catch(() => undefined);
-        await unlinkFile(temporary).catch(() => undefined);
-      }
+      return { filePath: target.path, bytesWritten: bytes.byteLength };
     },
     async delete(input, scope) {
       const target = await resolveWorkspaceTarget(scope.workspaceRoot, input.path, scope);

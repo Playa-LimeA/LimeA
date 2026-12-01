@@ -6,7 +6,22 @@ import { chmodSync, existsSync, readFileSync, readdirSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { rgPath } from '@vscode/ripgrep';
 import { build } from 'vite';
-import { migrationBuildGuard } from './scripts/migration-build-guard';
+import { migrationBuildGuard } from './scripts/migration-build-guard.ts';
+import { parseUpdateTrust } from './src/main/updates/update-manifest.ts';
+
+function appUpdateTrust(): string {
+  const configured = process.env.LIMEA_APP_UPDATE_TRUST;
+  if (!configured?.trim()) return '';
+  try {
+    const { publicKey, ...sources } = parseUpdateTrust(JSON.parse(configured));
+    return JSON.stringify({
+      publicKey: publicKey.export({ type: 'spki', format: 'der' }).toString('base64'),
+      ...sources,
+    });
+  } catch {
+    throw new Error('LIMEA_APP_UPDATE_TRUST 需要包含有效的更新公钥和公开发行仓配置');
+  }
+}
 
 function knowledgePdfResources(includeParser: boolean) {
   return {
@@ -46,6 +61,9 @@ function knowledgePdfResources(includeParser: boolean) {
 
 export default defineConfig({
   main: {
+    define: {
+      __LIMEA_APP_UPDATE_TRUST__: JSON.stringify(appUpdateTrust()),
+    },
     plugins: [
       migrationBuildGuard(),
       knowledgePdfResources(true),
@@ -185,7 +203,12 @@ export default defineConfig({
               'sandbox-resources/mxc/native',
             );
           if (process.platform === 'win32')
-            for (const file of ['console-launch.exe', 'manifest.json'])
+            for (const file of [
+              'console-launch.exe',
+              'manifest.json',
+              'external-agent-launch.exe',
+              'external-agent-launch.json',
+            ])
               this.emitFile({
                 type: 'asset',
                 fileName: `sandbox-resources/command-native/${file}`,

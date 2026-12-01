@@ -21,7 +21,7 @@ function hasImage(item) {
   return item.status === 'complete' || item.status === 'refining';
 }
 
-function Carousel({ items, initialIndex, labels, onSelect }) {
+function Carousel({ items, initialIndex, labels, onSelect, selection }) {
   const [startIndex] = useState(() => Math.min(initialIndex, items.length - 1));
   const [viewport, api] = useEmblaCarousel({
     startIndex,
@@ -44,8 +44,19 @@ function Carousel({ items, initialIndex, labels, onSelect }) {
     onSelect?.(index);
   }, [index, onSelect]);
   const current = items[index] ?? items[0];
+  const selectedId = selection?.id;
+  const requestedIndex =
+    selectedId === undefined ? -1 : items.findIndex((item) => item.id === selectedId);
+  const section = useRef(null);
   const rail = useRef(null);
   const id = useId();
+
+  useEffect(() => {
+    if (!api || requestedIndex < 0) return;
+    api.scrollTo(requestedIndex, true);
+    section.current?.scrollIntoView({ block: 'nearest' });
+    rail.current?.children[requestedIndex]?.focus({ preventScroll: true });
+  }, [api, requestedIndex, selection]);
 
   useEffect(() => {
     const list = rail.current;
@@ -91,6 +102,7 @@ function Carousel({ items, initialIndex, labels, onSelect }) {
 
   return (
     <section
+      ref={section}
       className="generation-gallery"
       aria-label={labels.gallery}
       aria-roledescription={labels.carousel}
@@ -197,8 +209,20 @@ function Carousel({ items, initialIndex, labels, onSelect }) {
   );
 }
 
-export function ImageGallery({ items, initialIndex = 0, labels = defaultLabels, onSelect }) {
+export function ImageGallery({
+  items,
+  initialIndex = 0,
+  labels = defaultLabels,
+  onSelect,
+  selection,
+}) {
   return items.length > 0 ? (
-    <Carousel items={items} initialIndex={initialIndex} labels={labels} onSelect={onSelect} />
+    <Carousel
+      items={items}
+      initialIndex={initialIndex}
+      labels={labels}
+      onSelect={onSelect}
+      selection={selection}
+    />
   ) : null;
 }
