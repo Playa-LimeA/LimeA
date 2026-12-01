@@ -59,6 +59,12 @@ import {
 } from '../../../../shared/conversation-modes';
 import { MessageList } from './message-list';
 import { ChatComposer } from './chat-composer';
+import {
+  ExternalWorkActivity,
+  ExternalWorkApprovals,
+  useExternalWork,
+} from './external-work-controls';
+import { EXTERNAL_AGENTS } from '../../../../shared/contracts/external-agents';
 import { useNextMessageSuggestion } from './use-next-message-suggestion';
 import type { ComposerReasoningSelection } from './use-composer-reasoning';
 import { ContextUsage } from './context-usage';
@@ -298,6 +304,18 @@ function WorkspaceContent({
   const [view, setActiveView] = useState<ActiveView | { teamReturnView: ActiveView }>('workspace');
   const activeView = typeof view === 'string' ? view : 'settings';
   const chat = useChatWorkspace(services, conversationMode, active, activeView === 'workspace');
+  const externalWork = useExternalWork(
+    services,
+    conversationMode === 'work' ? chat.activeSessionId : null,
+    active && activeView === 'workspace',
+    chat.isRunning,
+  );
+  const executionBlocked = externalWork.checking || externalWork.failed;
+  const nativeWorkControls = !externalWork.state && !executionBlocked;
+  const externalAgent = EXTERNAL_AGENTS.find(({ id }) => id === externalWork.state?.agentId);
+  const externalSendRequest = useRef<{ sessionId: string; content: string; key: string } | null>(
+    null,
+  );
   const [projectEditor, setProjectEditor] = useState<{
     draftId: string;
     project: Workspace | null;
@@ -623,16 +641,22 @@ function WorkspaceContent({
     undefined,
     chat.markSuggestionActivity,
   );
-  const sessionInputs = useSessionInputs(services, chat.activeSessionId, active, (queue) => {
-    if (queue.activeRunId && queue.activeRunId !== chat.activeRunId)
-      void chat.refreshConversation();
-  });
+  const sessionInputs = useSessionInputs(
+    services,
+    chat.activeSessionId,
+    active && nativeWorkControls,
+    (queue) => {
+      if (queue.activeRunId && queue.activeRunId !== chat.activeRunId)
+        void chat.refreshConversation();
+    },
+  );
   const suggestion = useNextMessageSuggestion({
     services,
     target: chat.suggestionTarget,
     isNativeWindowVisible: chat.isNativeWindowVisible,
     markEditorActivity: chat.markSuggestionActivity,
     blocked:
+      !nativeWorkControls ||
       !active ||
       activeView !== 'workspace' ||
       chat.workspaceChoice.draft.content !== '' ||
@@ -657,8 +681,8 @@ function WorkspaceContent({
     requestKey: string;
   } | null>(null);
   const displayMessages = useMemo(
-    () => withSteers(chat.messages, sessionInputs.queue?.steers),
-    [chat.messages, sessionInputs.queue?.steers],
+    () => withSteers(chat.messages, nativeWorkControls ? sessionInputs.queue?.steers : undefined),
+    [chat.messages, nativeWorkControls, sessionInputs.queue?.steers],
   );
   const commandReleaseRequest = useRef<{
     sessionId: string;
@@ -1046,14 +1070,18 @@ function WorkspaceContent({
     >
       <LocalImageHostContext.Provider value={imageHost}>
         <SubagentUiContext.Provider value={{ snapshot: agents, open: openAgent }}>
-          <ConversationBranchNotice
-            services={services}
-            sessionId={chat.activeSessionId}
-            onOpenSource={(sessionId) => void chat.selectSession(sessionId)}
-          />
+          {nativeWorkControls && (
+            <ConversationBranchNotice
+              services={services}
+              sessionId={chat.activeSessionId}
+              onOpenSource={(sessionId) => void chat.selectSession(sessionId)}
+            />
+          )}
           <MessageList
-            onBranch={(messageId) => void branchFrom(messageId)}
-            {...(modeConfig.sideChat ? { onAskSide: askSide } : {})}
+            {...(nativeWorkControls
+              ? { onBranch: (messageId: string) => void branchFrom(messageId) }
+              : {})}
+            {...(nativeWorkControls && modeConfig.sideChat ? { onAskSide: askSide } : {})}
             fileChangeServices={services}
             onOpenChanges={openChanges}
             onOpenFileReference={chat.activeSession?.workspaceId ? openFileReference : undefined}
@@ -1122,7 +1150,11 @@ function WorkspaceContent({
   };
   const stopWorkSession = async () => {
     // 会话级停止：先暂停队列再取消运行，避免下一条刚好开始。
-    if (!chat.activeSessionId || !(await sessionInputs.act({ action: 'stop' })))
+    if (
+      !nativeWorkControls ||
+      !chat.activeSessionId ||
+      !(await sessionInputs.act({ action: 'stop' }))
+    )
       await chat.stopRun();
   };
   const interruptionInMessage =
@@ -1157,11 +1189,44 @@ function WorkspaceContent({
         sessionId={chat.activeSessionId}
         onOpen={openRequestDetails}
       />
-      <ToolApprovalPrompt
-        services={services}
-        sessionId={chat.activeSessionId}
-        running={chat.isRunning}
-      />
+      {nativeWorkControls && (
+        <ToolApprovalPrompt
+          services={services}
+          sessionId={chat.activeSessionId}
+          running={chat.isRunning}
+        />
+      )}
+      {externalWork.state && externalAgent && (
+        <ExternalWorkActivity
+          engineName={externalAgent.name}
+          activities={externalWork.state.activities}
+        />
+      )}
+      {externalWork.state && (
+        <ExternalWorkApprovals
+          key={chat.activeSessionId}
+          services={services}
+          approvals={externalWork.state.approvals}
+          onReviewed={externalWork.refresh}
+        />
+      )}
+      {(executionBlocked ||
+        (externalWork.state && !externalWork.state.canResume && !chat.isRunning)) && (
+        <p className="conversation-command-feedback" role="status">
+          {t(
+            externalWork.failed
+              ? 'chat.team.externalAgents.workLookupFailed'
+              : externalWork.checking
+                ? 'chat.team.externalAgents.checkingWork'
+                : 'chat.team.externalAgents.resumeUnavailable',
+          )}{' '}
+          {!externalWork.checking && (
+            <button type="button" onClick={externalWork.refresh}>
+              {t('chat.team.retry')}
+            </button>
+          )}
+        </p>
+      )}
       {branchError && <p role="alert">{t('chat.branch.failed')}</p>}
       <ConversationCommandFeedback
         error={conversationCommands.error}
@@ -1172,27 +1237,31 @@ function WorkspaceContent({
         onRetry={() => void conversationCommands.retry()}
       />
       {commandNavigationError && <p role="alert">{t('command.navigationFailed')}</p>}
-      <CommandRunActions
-        key={chat.activeSessionId}
-        snapshot={commandRuntime}
-        onReleaseEnd={releaseCommandRun}
-        onSendQueued={(content, requestId) =>
-          chat.sendMessage(content, undefined, undefined, requestId, { preserveDraft: true })
-        }
-      />
+      {nativeWorkControls && (
+        <CommandRunActions
+          key={chat.activeSessionId}
+          snapshot={commandRuntime}
+          onReleaseEnd={releaseCommandRun}
+          onSendQueued={(content, requestId) =>
+            chat.sendMessage(content, undefined, undefined, requestId, { preserveDraft: true })
+          }
+        />
+      )}
       <ChatComposer
         suggestion={suggestion}
         notice={<ChatErrorNotice error={composerError} onDismiss={chat.clearError} />}
         skillsServices={services}
-        skillsAllowed={modeConfig.tools.includes('Skill')}
+        skillsAllowed={nativeWorkControls && modeConfig.tools.includes('Skill')}
         pluginMode={
-          active && activeView === 'workspace' && statusWorkspaceRoot ? conversationMode : undefined
+          nativeWorkControls && active && activeView === 'workspace' && statusWorkspaceRoot
+            ? conversationMode
+            : undefined
         }
-        command={chat.workspaceChoice.draft.command}
+        command={nativeWorkControls ? chat.workspaceChoice.draft.command : undefined}
         commandSessionId={chat.activeSessionId}
-        commandUnconfirmed={Boolean(conversationCommands.unknown)}
-        sideChatAllowed={modeConfig.sideChat}
-        onSendCommand={conversationCommands.submit}
+        commandUnconfirmed={nativeWorkControls && Boolean(conversationCommands.unknown)}
+        sideChatAllowed={nativeWorkControls && modeConfig.sideChat}
+        onSendCommand={nativeWorkControls ? conversationCommands.submit : undefined}
         draftId={chat.workspaceChoice.draft.id}
         focusRequest={
           active && promptFocus?.draftId === chat.workspaceChoice.draft.id
@@ -1202,11 +1271,20 @@ function WorkspaceContent({
         onRestoreDraft={({ value, inputContext, command }) =>
           chat.workspaceChoice.update(chat.workspaceChoice.current.current.id, {
             content: value,
-            inputContext,
-            command,
+            inputContext: nativeWorkControls ? inputContext : undefined,
+            command: nativeWorkControls ? command : undefined,
           })
         }
-        showWorkspaceSelector={modeConfig.projects}
+        showWorkspaceSelector={nativeWorkControls && modeConfig.projects}
+        externalExecution={
+          externalWork.state && externalAgent
+            ? {
+                name: externalAgent.name,
+                ready: externalWork.state.canResume && !executionBlocked,
+              }
+            : undefined
+        }
+        checkingExecution={executionBlocked || Boolean(externalWork.state && !externalAgent)}
         contextUsage={
           <ContextUsage
             services={services}
@@ -1231,29 +1309,33 @@ function WorkspaceContent({
           />
         }
         characterControl={
-          <ConversationCharacterPicker
-            key={chat.activeSessionId ?? 'draft'}
-            services={services}
-            sessionId={chat.activeSessionId}
-            characters={chat.characters}
-            selectedId={chat.characterId}
-            nickname={nickname}
-            binding={chat.characterBinding}
-            busy={chat.isRunning || chat.isSending}
-            onSelect={chat.setCharacterId}
-            onRefresh={chat.refreshCharacters}
-          />
+          nativeWorkControls && (
+            <ConversationCharacterPicker
+              key={chat.activeSessionId ?? 'draft'}
+              services={services}
+              sessionId={chat.activeSessionId}
+              characters={chat.characters}
+              selectedId={chat.characterId}
+              nickname={nickname}
+              binding={chat.characterBinding}
+              busy={chat.isRunning || chat.isSending}
+              onSelect={chat.setCharacterId}
+              onRefresh={chat.refreshCharacters}
+            />
+          )
         }
         centered={isWelcome}
         isRunning={chat.isRunning}
-        queueing={Boolean(chat.activeSessionId)}
+        queueing={nativeWorkControls && Boolean(chat.activeSessionId)}
         queuePanel={
-          <InputQueue
-            queue={sessionInputs.queue}
-            runId={chat.activeRunId}
-            act={sessionInputs.act}
-            failed={sessionInputs.failed}
-          />
+          nativeWorkControls && (
+            <InputQueue
+              queue={sessionInputs.queue}
+              runId={chat.activeRunId}
+              act={sessionInputs.act}
+              failed={sessionInputs.failed}
+            />
+          )
         }
         isSending={chat.isSending || conversationCommands.sending}
         reasoningSelection={reasoningSelection}
@@ -1282,7 +1364,7 @@ function WorkspaceContent({
         isSavingPermission={chat.isSavingPermission}
         onPermissionChange={chat.setPermission}
         value={chat.workspaceChoice.draft.content}
-        inputContext={chat.workspaceChoice.draft.inputContext}
+        inputContext={nativeWorkControls ? chat.workspaceChoice.draft.inputContext : undefined}
         knowledgeServices={services}
         onInputContextChange={chat.workspaceChoice.setInputContext}
         onRemoveInputContext={() => chat.workspaceChoice.setInputContext(undefined)}
@@ -1290,14 +1372,30 @@ function WorkspaceContent({
         isChoosingWorkspace={projectEditor?.draftId === chat.workspaceChoice.draft.id}
         onEditProject={openProjectEditor}
         vendors={chat.modelServices}
-        isSelectingModel={isSavingModelSettings}
+        isSelectingModel={nativeWorkControls && isSavingModelSettings}
         onSelectModel={(profileId, offeringId) =>
           mutateModelSettings(() => services.selectModelProfile(profileId, offeringId))
         }
         selectedModel={selectedModel}
         onOpenSettings={openSettings}
-        attachments={composerAttachments}
+        attachments={nativeWorkControls ? composerAttachments : undefined}
         onSend={async (content, reasoning) => {
+          if (executionBlocked) return false;
+          if (externalWork.state) {
+            const sessionId = chat.activeSessionId;
+            if (!sessionId || !externalWork.state.canResume || chat.isRunning) return false;
+            if (
+              externalSendRequest.current?.sessionId !== sessionId ||
+              externalSendRequest.current.content !== content
+            )
+              externalSendRequest.current = { sessionId, content, key: crypto.randomUUID() };
+            const request = externalSendRequest.current;
+            const sent = await chat.sendMessage(content, undefined, undefined, request.key, {
+              externalExecution: true,
+            });
+            if (sent && externalSendRequest.current === request) externalSendRequest.current = null;
+            return sent;
+          }
           const attached = composerAttachments.submission;
           const attachmentSession = composerAttachments.sessionKey;
           // 运行中或已有排队消息时进入会话队列；空闲且队列为空时照常开始。
@@ -1723,7 +1821,7 @@ function WorkspaceContent({
                               </span>
                             </div>
                             <div className="chat-header-status">
-                              {modeConfig.sessionStatus && (
+                              {nativeWorkControls && modeConfig.sessionStatus && (
                                 <SandboxStatus
                                   services={services}
                                   active={active && activeView === 'workspace'}
@@ -1731,7 +1829,7 @@ function WorkspaceContent({
                               )}
                             </div>
                             <div className="chat-header-actions">
-                              {modeConfig.sessionStatus && (
+                              {nativeWorkControls && modeConfig.sessionStatus && (
                                 <SessionStatusToggle
                                   active={hasSessionStatusActivity}
                                   onToggle={() => setStatusPanelOpen((value) => !value)}
@@ -1785,7 +1883,7 @@ function WorkspaceContent({
                                 onClose={() => setRequestDetails(null)}
                               />
                             )}
-                          {active && statusPanelOpen && !isWelcome && (
+                          {nativeWorkControls && active && statusPanelOpen && !isWelcome && (
                             <SessionStatusPanel
                               branchActions={branchActions}
                               commitActions={commitActions}

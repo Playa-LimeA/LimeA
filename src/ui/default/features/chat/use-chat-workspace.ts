@@ -745,17 +745,20 @@ export function useChatWorkspace(
       requestKey?: string,
       options?: {
         preserveDraft?: boolean;
+        externalExecution?: boolean;
         /** 已就绪的附件草稿；正文为空时也可以发送。 */
         attachments?: { attachmentDraftId: string; attachmentIds: string[] } | undefined;
       },
     ) => {
       const text = content.trim();
-      const attachments = options?.attachments;
+      const externalExecution = options?.externalExecution === true;
+      const attachments = externalExecution ? undefined : options?.attachments;
       const targetSession = activeSessionRef.current;
       const selectedDraft = choiceRef.current.current.current;
       const boundSession = sessions.find((session) => session.sessionId === targetSession);
       if (
         (!text && !attachments?.attachmentIds.length) ||
+        (externalExecution && (!targetSession || conversationMode !== 'work')) ||
         isLoadingMessages ||
         sending.current ||
         savingPermission.current ||
@@ -778,26 +781,34 @@ export function useChatWorkspace(
           requestKey: requestKey ?? crypto.randomUUID(),
           content: text,
           ...(attachments ?? {}),
-          ...(!pluginTool && !requestKey && !options?.preserveDraft && selectedDraft.inputContext
+          ...(!externalExecution &&
+          !pluginTool &&
+          !requestKey &&
+          !options?.preserveDraft &&
+          selectedDraft.inputContext
             ? { inputContext: trimInputContext(content, selectedDraft.inputContext) }
             : {}),
-          ...(boundSession?.workspaceBoundAt != null
-            ? { permissionMode: boundSession.permissionMode ?? 'request' }
-            : {
-                workspaceId: (
-                  selectedDraft.workspace ?? choiceRef.current.selection?.defaultWorkspace
-                )?.workspaceId,
-                ...(selectedDraft.workspace?.revision === undefined
-                  ? {}
-                  : { projectRevision: selectedDraft.workspace.revision }),
-                permissionMode: selectedDraft.mode,
-              }),
-          ...(reasoningLevel === undefined ? {} : { reasoningLevel }),
+          ...(externalExecution
+            ? { permissionMode: 'full' as const }
+            : boundSession?.workspaceBoundAt != null
+              ? { permissionMode: boundSession.permissionMode ?? 'request' }
+              : {
+                  workspaceId: (
+                    selectedDraft.workspace ?? choiceRef.current.selection?.defaultWorkspace
+                  )?.workspaceId,
+                  ...(selectedDraft.workspace?.revision === undefined
+                    ? {}
+                    : { projectRevision: selectedDraft.workspace.revision }),
+                  permissionMode: selectedDraft.mode,
+                }),
+          ...(externalExecution || reasoningLevel === undefined ? {} : { reasoningLevel }),
         });
         // 记住实际受理的会话角色；浏览卡片、打开旧会话和后台任务不更新这个界面偏好。
-        rememberLastUsedCharacter(result.session.characterId ?? BLANK_CHARACTER_ID);
+        if (!externalExecution)
+          rememberLastUsedCharacter(result.session.characterId ?? BLANK_CHARACTER_ID);
         if (!mounted.current) return true;
         const suggestionRun =
+          !externalExecution &&
           !pluginTool &&
           !requestKey &&
           !options?.preserveDraft &&
