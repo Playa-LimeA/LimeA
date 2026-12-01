@@ -1813,15 +1813,20 @@ body[data-sidebar-resizing='true'] * {
     opacity: 0;
   }
 }
-/* 行内代码的底色和图标不属于文字 span，跟随首个字的节奏整体淡入，避免空底色先出现。 */
-.chat-assistant-content code[data-sd-animate-box] {
+/* 行内代码底色和链接附加内容跟随文字的入场时序。 */
+.chat-assistant-content [data-sd-animate-box] {
   transition: opacity var(--sd-duration) var(--sd-easing) var(--sd-delay, 0ms);
   @starting-style {
     opacity: 0;
   }
 }
+@media (prefers-reduced-motion: no-preference) {
+  .chat-assistant-content [data-sd-pending-link] {
+    opacity: 0;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
-  .chat-assistant-content code[data-sd-animate-box],
+  .chat-assistant-content [data-sd-animate-box],
   .chat-assistant-content [data-sd-animate],
   .chat-assistant-content [data-sd-animate-marker]::marker {
     animation: none;
@@ -2048,14 +2053,6 @@ body[data-sidebar-resizing='true'] * {
   overflow-wrap: anywhere;
   transition: background-color 120ms ease-out;
 }
-.chat-assistant-content a.chat-file-token {
-  padding: 0.12em 0.32em;
-  background: color-mix(in oklch, var(--foreground) 7%, transparent);
-  text-decoration: none;
-}
-.chat-assistant-content a.chat-file-token:hover {
-  background: color-mix(in oklch, var(--foreground) 12%, transparent);
-}
 /* 表格按内容宽度排开，超出正文宽度时才换行；单元格与正文同字号，表头小一号并用次级色区分。 */
 .chat-assistant-content table {
   width: auto;
@@ -2165,7 +2162,8 @@ body[data-sidebar-resizing='true'] * {
   display: inline;
   white-space: normal;
 }
-.chat-file-token > :is(img, svg, .file-icon-fallback) {
+:is(.chat-file-token, .chat-file-token > .chat-link-decoration)
+  > :is(img, svg, .file-icon-fallback) {
   display: inline-block;
   margin-inline-end: 0.3em;
   vertical-align: -0.12em;

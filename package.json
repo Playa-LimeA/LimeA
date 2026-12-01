@@ -63,7 +63,7 @@
     "test:database:electron": "pnpm build && node --test tests/database-electron.test.ts",
     "test:models": "pnpm build:model-catalog && pnpm build:models && node --test src/integrations/models/models.test.ts src/integrations/models/model-stream.test.ts",
     "test:ui-message-stream": "node --test src/ui/default/features/chat/ui-message-stream.test.ts",
-    "test:markdown:electron": "pnpm build && node --test tests/markdown-math-electron.test.ts tests/markdown-xss-electron.test.ts tests/streaming-inline-code-electron.test.ts",
+    "test:markdown:electron": "pnpm build && node --test tests/markdown-math-electron.test.ts tests/markdown-xss-electron.test.ts tests/streaming-inline-code-electron.test.ts tests/streaming-link-appearance-electron.test.ts",
     "test:model-settings": "pnpm build:model-catalog && node --test src/main/settings/model-settings-store.test.ts src/ui/default/features/settings/model-profile-draft.test.ts",
     "test:model-assistance": "node --test src/backend/models/model-assistance-store.test.ts src/application/conversations/auto-session-title.test.ts",
     "test:model-assistance:electron": "pnpm build && node --test --test-concurrency=1 tests/model-assistance-electron.test.ts tests/model-assistance-settings-electron.test.ts",
