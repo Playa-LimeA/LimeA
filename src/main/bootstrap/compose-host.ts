@@ -11,6 +11,7 @@ import { app, dialog, safeStorage } from 'electron';
 import log from 'electron-log/main';
 import { createWindowManager } from '../windows/window-manager';
 import { createFirstLaunchWindow } from '../windows/first-launch-window';
+import { attachTextContextMenu } from '../windows/text-context-menu';
 import { registerTeamDesktopReminderIpc } from '../ipc/team-desktop-reminder-ipc';
 import { registerDesktopIpc } from '../ipc/desktop-ipc';
 import { registerLifecycle } from '../lifecycle/app-lifecycle';
@@ -51,7 +52,10 @@ export function composeHost(
     ...windowOptions,
     stateFilePath: join(app.getPath('userData'), 'settings', 'window-state.json'),
     onStateError: (error) => log.warn('窗口偏好读写失败', error),
-    onWindowCreated: (window) => reminders.attach(window),
+    onWindowCreated(window) {
+      attachTextContextMenu(window);
+      reminders.attach(window);
+    },
   });
   const firstLaunchWindow = createFirstLaunchWindow({
     ...windowOptions,
