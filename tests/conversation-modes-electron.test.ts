@@ -224,6 +224,34 @@ async function failNextRead(app: ElectronApplication, channel: string, operation
   );
 }
 
+/** Fails the given operations in order; unrelated calls pass through until the sequence ends. */
+async function failReadSequence(app: ElectronApplication, channel: string, operations: string[]) {
+  await app.evaluate(
+    ({ ipcMain }, { key, operations }) => {
+      const handlers = (
+        ipcMain as unknown as {
+          _invokeHandlers: Map<string, (event: IpcMainInvokeEvent, ...args: unknown[]) => unknown>;
+        }
+      )._invokeHandlers;
+      const read = handlers.get(key);
+      if (!read) throw new Error('Missing test handler: ' + key);
+      let next = 0;
+      ipcMain.removeHandler(key);
+      ipcMain.handle(key, (event, ...args) => {
+        if ((args[0] as { op?: string } | undefined)?.op !== operations[next])
+          return read(event, ...args);
+        next += 1;
+        if (next === operations.length) {
+          ipcMain.removeHandler(key);
+          ipcMain.handle(key, read);
+        }
+        throw new Error('Temporary read failure');
+      });
+    },
+    { key: channel, operations },
+  );
+}
+
 type InvokeGate = { entered: boolean; release: () => void };
 
 async function holdNextInvoke(app: ElectronApplication, channel: string) {
@@ -1117,11 +1145,10 @@ test(
 
       await setMode('仅在被提及时');
       await input().fill('待放弃的发送');
-      // The later wrapper fires first: the send fails, then the follow-up open read fails too.
-      await failNextRead(app, DESKTOP_IPC.teamGroup, 'open');
-      await failNextRead(app, DESKTOP_IPC.teamGroup, 'send');
+      // The send fails, then the follow-up open read fails too, so the room stays failed.
+      await failReadSequence(app, DESKTOP_IPC.teamGroup, ['send', 'open']);
       await send().click();
-      await root().getByRole('button', { name: '重试', exact: true }).first().waitFor();
+      await root().getByRole('button', { name: '重试加载成员', exact: true }).waitFor();
       const abandon = root().getByRole('button', { name: '放弃并编辑', exact: true });
       await abandon.waitFor();
       assert.ok(await send().isDisabled());
