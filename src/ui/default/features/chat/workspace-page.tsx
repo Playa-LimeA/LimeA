@@ -895,13 +895,17 @@ function WorkspaceContent({
   );
   useImperativeHandle(automationEntryRef, () => openAutomationDetail, [openAutomationDetail]);
 
-  const startNewSession = useCallback(() => {
-    setFileNavigation(null);
-    setRequestDetails(null);
-    if (modelSavePending.current || characterSavePending.current) return;
-    setActiveView('workspace');
-    void startChatSession();
-  }, [startChatSession]);
+  const startNewSession = useCallback(
+    (restoreProject = true) => {
+      setFileNavigation(null);
+      setRequestDetails(null);
+      if (modelSavePending.current || characterSavePending.current) return false;
+      setActiveView('workspace');
+      void startChatSession(restoreProject);
+      return true;
+    },
+    [startChatSession],
+  );
 
   const selectSession = useCallback(
     (sessionId: string) => {
@@ -1344,6 +1348,7 @@ function WorkspaceContent({
         modelSettings={chat.modelSettings}
         workspaceBound={chat.activeSession?.workspaceBoundAt != null}
         workspaceSelection={chat.workspaceChoice.selection}
+        workspaceSelectionPending={Boolean(chat.workspaceChoice.draft.workspaceRequest)}
         selectedWorkspace={chat.workspaceChoice.draft.workspace}
         listWorkspaceBranches={
           active && activeView === 'workspace' ? services.listBranches : undefined
@@ -1461,13 +1466,14 @@ function WorkspaceContent({
               onSaved={(workspace) => {
                 const draft = chat.workspaceChoice.current.current;
                 if (projectEditor.startFresh && draft.id === projectEditor.draftId) {
-                  startNewSession();
-                  const next = chat.workspaceChoice.current.current;
-                  if (next.id !== draft.id) chat.workspaceChoice.update(next.id, { workspace });
-                } else if (
-                  !projectEditor.project ||
-                  draft.workspace?.workspaceId === workspace.workspaceId
-                )
+                  if (startNewSession(false))
+                    chat.workspaceChoice.setWorkspace(
+                      chat.workspaceChoice.current.current.id,
+                      workspace,
+                    );
+                } else if (!projectEditor.project)
+                  chat.workspaceChoice.setWorkspace(projectEditor.draftId, workspace);
+                else if (draft.workspace?.workspaceId === workspace.workspaceId)
                   chat.workspaceChoice.update(projectEditor.draftId, { workspace });
                 setProjectEditor((current) => (current === projectEditor ? null : current));
                 void chat.workspaceChoice.refresh().catch(() => {});
@@ -1542,7 +1548,7 @@ function WorkspaceContent({
                     isLoading={chat.isLoading}
                     nickname={nickname}
                     runningBySession={chat.runningBySession}
-                    onNewSession={startNewSession}
+                    onNewSession={() => startNewSession()}
                     onOpenSettings={openSettings}
                     onOpenAutomations={openAutomations}
                     onOpenMoments={openMoments}
@@ -1554,8 +1560,8 @@ function WorkspaceContent({
                     workspaces={chat.workspaceChoice.selection?.recent ?? []}
                     onUpdateSession={chat.updateSessionSidebar}
                     onSelectWorkspace={(id) => {
-                      startNewSession();
-                      void chat.workspaceChoice.select(id).catch(() => chat.setWorkspaceError());
+                      if (startNewSession(false))
+                        void chat.workspaceChoice.select(id).catch(() => chat.setWorkspaceError());
                     }}
                     onAddWorkspace={() => {
                       openProjectEditor(

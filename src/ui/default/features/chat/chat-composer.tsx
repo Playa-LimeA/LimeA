@@ -58,6 +58,7 @@ interface ChatComposerProps {
   modelSettings: ModelSettingsView;
   workspaceBound: boolean;
   workspaceSelection: WorkspaceSelection | null;
+  workspaceSelectionPending: boolean;
   selectedWorkspace: Workspace | null;
   listWorkspaceBranches?: GitApi['listBranches'] | undefined;
   onSelectWorkspace: (id: string) => Promise<void>;
@@ -171,6 +172,7 @@ export function ChatComposer({
   showWorkspaceSelector = true,
   workspaceBound,
   workspaceSelection,
+  workspaceSelectionPending,
   selectedWorkspace,
   listWorkspaceBranches,
   onSelectWorkspace,
@@ -280,6 +282,7 @@ export function ChatComposer({
     isSending ||
     isSelectingModel ||
     isChoosingWorkspace ||
+    workspaceSelectionPending ||
     isSavingPermission ||
     (command ? commandBlocked : !executionReady || senderLoading);
   // Invalidate pending directory reads when the draft or its destination changes, including unmount.

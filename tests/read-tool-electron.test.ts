@@ -668,6 +668,8 @@ test(
           '完全访问',
         );
       }
+      const lateProject = join(directory, 'late-project');
+      await mkdir(lateProject);
       await page.getByRole('button', { name: /^新建会话/ }).click();
       await application.evaluate(({ dialog }) => {
         dialog.showOpenDialog = () =>
@@ -684,16 +686,13 @@ test(
       await application.evaluate(
         (_electron, path) =>
           globalThis.resolveWorkspacePicker({ canceled: false, filePaths: [path] }),
-        root,
+        lateProject,
       );
       await page.waitForFunction(
         () => !document.querySelector<HTMLTextAreaElement>('.cy-composer textarea')?.disabled,
       );
-      assert.match(
-        await page.locator('.chat-workspace-button').textContent(),
-        /打开项目/,
-        '迟到目录结果不得覆盖新草稿',
-      );
+      // 新草稿应恢复上次实际选择的项目，关闭的目录选择器不能覆盖它。
+      await page.getByRole('button', { name: '选择目录: workspace', exact: true }).waitFor();
       const diagnostics = diagnosticOutput.join('');
       assert.match(diagnostics, /HTTP 500/);
       assert.match(diagnostics, /test continuation failure/);

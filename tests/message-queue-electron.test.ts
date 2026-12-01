@@ -16,6 +16,144 @@ import { createProjectFromOpenMenu } from './fixtures/create-project.ts';
 declare const window: Window & { limea: DesktopApi };
 
 test(
+  '工作模式新会话在重启后记住项目，尊重显式选择并跳过失效项目',
+  { timeout: 60000 },
+  async (t) => {
+    const directory = await mkdtemp(join(tmpdir(), 'limea-last-work-project-'));
+    const firstProject = 'workspace-one';
+    const secondProject = 'workspace-two';
+    const learnProject = 'learn-project';
+    const env: NodeJS.ProcessEnv = {
+      ...process.env,
+      LIMEA_USER_DATA_DIR: join(directory, 'profile'),
+      LIMEA_SKIP_FIRST_LAUNCH: '1',
+      LIMEA_DISABLE_SANDBOX_SETUP: '1',
+    };
+    delete env.ELECTRON_RUN_AS_NODE;
+    delete env.ELECTRON_RENDERER_URL;
+    const launch = () =>
+      electron.launch({
+        executablePath: createRequire(import.meta.url)('electron') as string,
+        args: [resolve('.')],
+        env,
+      });
+    let app: ElectronApplication | undefined;
+    try {
+      app = await launch();
+      let page = await app.firstWindow();
+      const visible = () => page.locator('.workspace-root:visible');
+      await visible().waitFor();
+      if (await page.evaluate(() => document.documentElement.lang !== 'zh-CN')) {
+        await page.evaluate(() => localStorage.setItem('limea.language', 'zh-CN'));
+        await page.reload();
+      }
+      const projectSelector = () => visible().getByRole('button', { name: /^选择目录:/ });
+      const expectProject = (name: string) =>
+        visible()
+          .getByRole('button', { name: `选择目录: ${name}`, exact: true })
+          .and(page.locator(':enabled'))
+          .waitFor({ timeout: 15000 });
+      const chooseProject = async (name: string) => {
+        await projectSelector().click();
+        await page.getByRole('menuitem', { name, exact: true }).click();
+      };
+      const newSession = async (shortcut = false) => {
+        const composer = visible().locator('.cy-composer textarea');
+        await composer.fill('新建会话应清空当前草稿');
+        if (shortcut) await composer.press('ControlOrMeta+n');
+        else
+          await visible()
+            .getByRole('button', { name: /^新建会话/ })
+            .click();
+        await t.waitFor(async () => assert.equal(await composer.inputValue(), ''));
+        await visible().locator('.chat-header[data-welcome="true"]').waitFor({ state: 'attached' });
+      };
+      const chooseDirectory = async (project: string) => {
+        const path = join(directory, project);
+        await mkdir(path);
+        await app!.evaluate(({ dialog }, path) => {
+          dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] });
+        }, path);
+      };
+      const projectRow = (name: string) =>
+        visible().locator('.sidebar-project-row').filter({ hasText: name });
+      const switchTo = async (mode: 'Work' | 'Learn') => {
+        await visible().locator('.cy-mode-switch').getByText(mode, { exact: true }).click();
+        await visible()
+          .and(page.locator(`[data-conversation-mode="${mode.toLowerCase()}"]`))
+          .waitFor();
+      };
+
+      await expectProject('打开项目');
+      await chooseDirectory(firstProject);
+      await projectSelector().click();
+      await createProjectFromOpenMenu(page);
+      await expectProject(firstProject);
+      await newSession();
+      await expectProject(firstProject);
+      await newSession(true);
+      await expectProject(firstProject);
+
+      await chooseDirectory(secondProject);
+      await page.evaluate(() => window.limea.chooseWorkspace(crypto.randomUUID(), 'work'));
+      await newSession();
+      await expectProject(firstProject);
+      const secondProjectRow = projectRow(secondProject);
+      await secondProjectRow
+        .locator('.sidebar-project-folder-toggle[aria-expanded="true"]')
+        .click();
+      await secondProjectRow.locator('.sidebar-project-open').click();
+      await expectProject(secondProject);
+
+      await chooseDirectory(learnProject);
+      await page.evaluate(() => window.limea.chooseWorkspace(crypto.randomUUID(), 'learn'));
+      await switchTo('Learn');
+      await expectProject('打开项目');
+      await chooseProject(learnProject);
+      await expectProject(learnProject);
+      await switchTo('Work');
+      await newSession();
+      await expectProject(secondProject);
+
+      await app.close();
+      app = undefined;
+      app = await launch();
+      page = await app.firstWindow();
+      await expectProject(secondProject);
+
+      await chooseProject('不在项目中工作');
+      await expectProject('打开项目');
+      await newSession();
+      await expectProject('打开项目');
+
+      await chooseProject(secondProject);
+      await expectProject(secondProject);
+      await projectRow(secondProject)
+        .getByRole('button', { name: '项目操作', exact: true })
+        .click();
+      await page.getByRole('menuitem', { name: '归档项目', exact: true }).click();
+      await projectRow(secondProject).waitFor({ state: 'hidden' });
+      await newSession();
+      await expectProject('打开项目');
+
+      await chooseProject(firstProject);
+      await expectProject(firstProject);
+      await app.close();
+      app = undefined;
+      await rename(join(directory, firstProject), join(directory, 'moved-workspace'));
+      app = await launch();
+      page = await app.firstWindow();
+      await expectProject('打开项目');
+      await newSession();
+      await expectProject('打开项目');
+    } finally {
+      await app?.close();
+      await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    }
+  },
+);
+
+test(
   '输入框组字不误发，运行中入队和引导，编辑队首阻止派发，停止保留草稿并显式继续',
   { timeout: 120000 },
   async (t) => {
