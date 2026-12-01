@@ -1,110 +1,127 @@
-# 陪伴小镇住客入住设计说明
+# 陪伴小镇住客入住宿主契约
 
-陪伴小镇（`chat.town`）支持用户在设置中选择多位本地角色卡入住小镇。入住后，角色在小镇按日程活动，并在普通 Chat（聊天模式）中获得小镇状态提示与聊天工具。本文以当前实现为准，说明界面行为、职责划分、授权边界、入住代次校验、失败路径与验证现状。[工作区插件](./workspace-plugins.md) · [插件托管数据库](./plugin-storage.md)
+本文说明 LimeA 为 `chat.town` 提供的入住界面、角色目录、运行授权、聊天上下文与头像投影契约。[工作区插件](./workspace-plugins.md) · [插件接口说明](../../packages/plugin-api/README.md)
 
-## 用户会看到什么
+插件侧的入住管理、住客目录、同场与全镇浏览、场景、日程和存储实现见[陪伴小镇插件文档](https://github.com/Playa-LimeA/LimeA-Plugins/blob/dev/plugins_dev/chat.town/README.md)。
 
-### 入住与退住
+## 宿主侧用户行为
 
-- 入口位于「设置 → 插件 → 陪伴小镇」详情页。该功能需要 LimeA 0.1.1 或更新的 0.x 版本。
-- 仅当插件标识为 `chat.town`、状态为已启用（`active`）且声明 `character:town-residents` 权限时，详情页才显示「入住角色」区块。
-- 列表展示本地角色库中的可用角色，自动排除「空白助手」。支持按角色名搜索（不区分大小写）。角色库为空或无搜索结果时显示对应提示。
-- 用户通过复选框多选或取消勾选角色。名单有改动时，「保存入住名单」按钮才可点击；保存中禁用按钮，保存成功后提示「入住名单已保存。」。取消勾选并保存即完成退住。
-- 在 Chat 右侧工作区打开独立标签 `chat.town.map` 时，用户仅浏览小镇画面与住客活动，不在此处编辑入住名单。
+- 在「设置 → 插件 → 陪伴小镇」详情页，插件状态为 `active` 且声明 `character:town-residents` 时显示「入住角色」。这是界面入口条件；后台住客能力还要求 `character:town-state`。
+- 列表读取本地角色库并排除「空白助手」，支持忽略大小写的姓名搜索、多选和取消勾选。名单变化后才能保存；保存期间禁用复选框和保存按钮。成功后采用返回名单并显示保存成功提示。
+- 普通 Chat（聊天模式）按本轮运行绑定的角色获取小镇上下文。宿主提供小镇系统指引；地点、动作、阶段、目的地、小镇时间和近期见闻中通过校验的内容，以一条「当前小镇状态」用户消息追加到本次模型请求末尾。
+- `chat.town.map` 标签通过受限桥接接收角色资料和命令结果；入住选择在详情页完成。宿主不定义插件的目录布局、导航或日程规则。
 
-### 同场住客与头像
+入口见 [plugin-detail-page.tsx](../../src/ui/default/features/settings/plugin-detail-page.tsx) 和 [town-residents-section.tsx](../../src/ui/default/features/settings/town-residents-section.tsx)；模型请求组装见 [model-driver.ts](../../src/backend/bootstrap/model-driver.ts)。
 
-- 声明 `character:avatar` 时，可见的 `chat.town.map` 标签通过 `onCharacterChange` 接收当前会话绑定版本（或草稿所选）角色的姓名与头像；隐藏标签暂停推送，再次可见时下发最新资料。
-- 同时声明 `character:town-state` 时，上述快照附带当前角色的稳定标识 `characterId`（空白角色为 `null`）。切换角色身份时，宿主撤销旧面板实例并重新挂载。
-- 陪伴小镇 0.2.3 额外声明 `character:town-resident-avatars`（且已同时具备前三项权限）时，标签在可见期间读取场景快照 `read-town-window`，宿主只在渲染层为快照 `occupants` 中的同场住客补充本地角色卡头像。当前聊天角色沿用会话绑定版本，未设置头像的住客由插件以姓名首字显示。
+## 能力、权限与职责
 
-### 聊天提示与工具
+`supportsTownResidents(manifest)` 仅在插件标识为 `chat.town`，且同时声明 `character:town-state` 与 `character:town-residents` 时成立。相同权限不会让其他插件获得小镇专用后台目录或住客工具身份。
 
-- 普通 Chat 中，宿主按本轮绑定角色读取小镇快照。系统提示向模型说明角色在 LimeA 小镇的日常规则；运行时状态消息以用户消息形式附在请求末尾，包含地点（含具体区域或斑马线）、动作、阶段（已暂停、在路上、已到达）以及在路上的目的地。
-- 普通 Chat 为已入住角色提供小镇聊天工具（公开说明中为列出住客、查询住客状态、查看地点与活动、前往地点、安排活动五项；具体工具定义与业务规则由 `chat.town` 注册，宿主不硬编码工具清单）。
-- 角色出发后，下一站先显示为目的地，抵达并开始动作后才显示实际活动。收起右栏时，插件后台继续推进日程。
+| 权限                              | 宿主提供的能力与限制                                                                                                                                                                                        |
+| --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `character:town-residents`        | 配合小镇标识开放详情页入住入口；与状态权限组合后开放后台目录和本轮住客工具身份。                                                                                                                            |
+| `character:town-state`            | 允许宿主读取小镇状态；在已获得头像权限的小镇标签角色通知中附加稳定 `characterId`，空白角色为 `null`。                                                                                                       |
+| `character:avatar`                | 仅在聊天模式中，向已启用且状态为 `active` 的 `chat.town.map` 提供 `onCharacterChange`，内容为会话绑定版本或草稿所选角色的姓名与头像。隐藏时暂停通知，再次可见时发送最新资料；角色身份变化会撤销并重挂实例。 |
+| `character:town-resident-avatars` | 上述三项权限齐备时，为可见小镇面板的同场快照、住客目录当前页和事件参与者补充头像，不向后台目录开放头像。                                                                                                    |
 
-## 职责划分与数据归属
+宿主维护角色库、会话绑定和运行角色快照，不保存插件的入住名册和行程。后台 `context.townCharacters` 提供：
 
-| 位置     | 职责                                                                                                                                                                                                  | 数据存放位置                                               |
-| -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
-| 宿主后端 | 维护角色库、会话与运行的角色绑定；按权限提供受限目录接口 `townCharacters`；解析并锁定本轮住客授权；校验状态快照并拼装模型提示；在工具暴露与执行前复核授权并注入身份字段。                             | 宿主 SQLite（嵌入式关系数据库）保存角色卡与会话/运行快照。 |
-| 宿主前端 | 详情页提供「入住角色」多选、搜索、保存与冲突刷新；Chat 右栏标签按权限与可见性推送当前角色快照，并在 `read-town-window` 返回时为同场住客补充头像。                                                     | 仅持有界面草稿、搜索词与当前快照，不持久化住客名单。       |
-| 小镇插件 | 注册 `list-town-residents`、`set-town-residents`、`read-town-state`、`read-town-window` 命令与聊天工具；管理入住名单、版本号 `revision` 与入住代次 `residentGeneration`；推进后台日程并渲染右栏地图。 | 插件托管数据库保存入住名单、行程、点位与当前活动。         |
+- `list(characterIds)`：接受字符串数组，可为空；每项必须是非空字符串且不超过 128 字符。宿主按标识筛选仍存在的角色并排除空白角色，仅返回 `{ characterId, name }`，不返回角色卡正文、头像或会话记录。它不是全量枚举接口。
+- `onDeleted(listener)`：角色删除时发送无参目录变更通知，返回取消订阅函数。监听随插件生命周期清理；通知本身不保证插件已完成名册清理。
 
-宿主不建立小镇专用表，也不向插件后台开放全量角色库。仅当插件满足 `supportsTownResidents`（标识为 `chat.town` 且同时声明 `character:town-state` 与 `character:town-residents`）时，宿主才向插件后台提供 `context.townCharacters`：
+实现见 [tool-registry.ts](../../src/plugins/backend/tool-registry.ts)、[plugin-host.ts](../../src/plugins/backend/plugin-host.ts)、[compose-services.ts](../../src/backend/bootstrap/compose-services.ts) 和 [use-plugin-tab-panels.ts](../../src/ui/default/features/chat/use-plugin-tab-panels.ts)。
 
-- `list(characterIds)`：只接受非空字符串数组（单项长度不超过 128 字符），自动剔除空白角色，仅返回匹配且仍存在的 `{ characterId, name }`，不暴露角色卡正文、头像或会话记录。
-- `onDeleted(listener)`：角色库删除任意角色时触发无参通知，仅告知目录有变更；插件停用或卸载时自动注销监听。
+## 入住界面命令契约
 
-[插件接口说明](../../packages/plugin-api/README.md) · [插件宿主](../../src/plugins/backend/plugin-host.ts) · [详情页入住组件](../../src/ui/default/features/settings/town-residents-section.tsx) · [工作区面板桥接](../../src/plugins/renderer/workspace-panel.tsx)
+宿主详情页通过通用插件命令桥调用以下方法，方法由插件注册：
 
-## 住客的运行授权边界
+| 方法                  | 请求                                           | 宿主使用的响应                                     |
+| --------------------- | ---------------------------------------------- | -------------------------------------------------- |
+| `list-town-residents` | 无载荷                                         | `{ revision, residents: [{ characterId, name }] }` |
+| `set-town-residents`  | `{ revision, characterIds }`，版本来自上次响应 | 同上，可附 `conflict: true`                        |
 
-### 准入条件
+界面要求 `revision` 为非负整数，住客标识和姓名为字符串。保存成功或冲突时均采用返回名单。冲突时提示按最新名单重新选择，并重新读取角色库；宿主不自动合并选择或重放保存。
 
-一轮运行必须同时满足以下条件，才能以住客身份获得小镇提示与聊天工具：
+## 运行授权与分层校验
 
-1. 已启用的 `chat.town` 插件同时声明 `character:town-state` 与 `character:town-residents`。其他插件即使声明相同权限，也不会获得 `townCharacters`、角色快照接口或住客工具身份。
-2. 会话模式为 `chat`，且不是内部会话，也不是上下文摘要、私有模型任务或带特殊 `variant`（运行变体）的运行。
-3. 运行记录状态为 `running`，且 `run.sessionId` 与当前 `sessionId` 一致。
-4. 运行绑定的角色快照不是空白角色，且与当前会话绑定的角色标识一致。
-5. 调用插件命令 `read-town-state` 在 300ms 内返回有效对象，包含正安全整数 `residentGeneration`（`>= 1`），且读取完成时插件安装标识 `installation.key`（`${installationId}:${digest}`）未变化。
+### 运行准入
 
-旧版未声明 `character:town-residents`、只声明 `character:town-state` 的 `chat.town` 保留原有提示行为，但不会暴露任何小镇工具。
+[compose-services.ts](../../src/backend/bootstrap/compose-services.ts) 从当前可用插件资源中寻找声明状态权限的 `chat.town`，以 `${installationId}:${digest}` 生成安装键，并保留资源实例用于提示读取期间的有效性检查。
 
-### 工具可见范围与校验层级
+具备入住能力时，[town-run-access.ts](../../src/backend/bootstrap/town-run-access.ts) 的探测要求：
 
-| 校验层             | 所在模块                                                                                                                                             | 校验内容                                                                                                                                                                           |
-| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 插件与界面准入层   | [plugin-host.ts](../../src/plugins/backend/plugin-host.ts) · [use-plugin-tab-panels.ts](../../src/ui/default/features/chat/use-plugin-tab-panels.ts) | 按 `chat.town` 标识与权限组合决定是否提供 `townCharacters`、详情页入住区块与标签头像投影。                                                                                         |
-| 运行准入层         | [compose-services.ts](../../src/backend/bootstrap/compose-services.ts) · [town-run-access.ts](../../src/backend/bootstrap/town-run-access.ts)        | 在构造动态工具定义与小镇提示时校验运行状态、会话角色一致性和插件安装标识，并按 `runId` 记录本轮授权 `TownGrant`；运行结束时由 `finished(runId)` 清理。                             |
-| 工具注册与执行层   | [tool-registry.ts](../../src/plugins/backend/tool-registry.ts)                                                                                       | 仅在 `chat` 模式且存在有效 `townActor` 时暴露 `chat.town` 工具；每次执行前复核插件存活、模式、`runId`/`sessionId` 匹配、未中止信号，并重新调用 `resolveTownActor` 复核身份与代次。 |
-| 快照投影与参数校验 | [town-context.ts](../../src/backend/models/town-context.ts) · [tool-registry.ts](../../src/plugins/backend/tool-registry.ts)                         | 用 Zod（数据结构校验库）严格校验状态快照、点位与活动匹配关系（移动状态超 15 秒且未暂停时降级为 `idle`）；工具入参按 JSON Schema（JSON 数据结构规范）校验，模型无法伪造上下文身份。 |
+1. 上下文模式为 `chat`；数据库中的运行仍为 `running`，所属会话与请求一致，运行记录模式也是 `chat`，且会话不是内部会话。
+2. 运行角色快照不是空白角色，角色标识与当前会话绑定一致。
+3. `read-town-state({ characterId })` 返回非数组对象，含正安全整数 `residentGeneration`，读取后的安装键仍相同。角色解析与读取共受默认 300ms 超时约束。
 
-通过复核后，宿主将本轮确定的 `characterId` 与 `residentGeneration` 注入工具处理器上下文 `PluginToolContext`。工具审批继续沿用通用插件规则：`access` 为 `write` 在「请求审批」档位确认，`read` 与 `local` 不弹确认。
+这是身份与代次检查，**不等于位置快照已通过校验**。动态工具定义使用探测出的 `townActor`；提示随后独立解析状态。
 
-## `residentGeneration` 校验
+模型上下文另有入口限制：普通聊天、有效运行标识、非空白角色、无特殊 `variant`（运行变体）；模型驱动还排除上下文摘要和私有模型任务。只声明状态权限、未声明入住权限的旧版小镇保留原有状态提示路径，不获得住客工具。
 
-`town-run-access.ts` 为每个 `runId` 维护一条内存授权记录 `grants`。本轮首次调用 `current(context)` 时，宿主把探测得到的 `{ installation, actor: { characterId, residentGeneration } }` 写入 `grants`；若首次探测未通过，则将该 `runId` 锁定为 `null`。本轮后续每次读取提示或执行工具时，都会重新探测并与首次记录逐项比对。
+### 工具暴露与执行
 
-这套校验防范五类越权与错位问题：
+[tool-registry.ts](../../src/plugins/backend/tool-registry.ts) 仅在聊天模式、工具声明支持该模式且有有效 `townActor` 时暴露小镇工具。宿主不硬编码工具数量或业务清单。
 
-1. **运行中途退住**：运行开始时角色已入住，运行中用户取消入住，后续 `read-town-state` 不再返回有效 `residentGeneration`，该轮剩余工具调用立即被拒绝（`plugin-tool-unavailable`）并隐藏提示。
-2. **退住后重新入住复用旧轮次**：角色退住后再次入住，插件递增 `residentGeneration`。旧运行持有的旧代次不再匹配，无法借新入住继续执行，只有新发起的运行才会绑定新代次。
-3. **本轮中途入住导致中途提权**：运行开始时角色未入住（或首次探测失败），`grants` 已将该 `runId` 锁定为 `null`，本轮内即使角色随后入住也不会突然获得小镇提示或工具。
-4. **插件热更新或重装**：`installation.key` 包含安装标识与摘要，插件替换后旧运行的授权自动失效。
-5. **跨运行复用工具闭包**：工具执行时同时校验 `context.runId` 与 `context.sessionId` 必须等于生成定义时绑定的 `grant.context`。
+每次执行前检查插件存活、模式、`runId`、`sessionId`、`executionId` 和取消信号。小镇工具还须匹配生成定义时绑定的运行与会话，并通过 `resolveTownActor` 重新核对角色和入住代次。通过后，宿主将 `characterId`、`residentGeneration` 注入 `PluginToolContext`（插件工具上下文），身份不取自模型入参；入参仍按声明的 JSON Schema（JSON 数据结构规范）校验。
+
+工具沿用通用写入审批：`access: write` 进入写入审批路径，`read` 与 `local` 不要求写入确认。停用插件会撤销工具并中止其执行信号。
+
+### 入住代次与授权生命周期
+
+`town-run-access.ts` 的内存映射 `grants` 按 `runId` 保存本轮授权，持久角色事实仍来自宿主数据库与插件响应：
+
+- 首次探测成功时绑定安装键、角色标识和代次；首次失败记为 `null`，本轮不会因中途入住而获得授权。
+- 后续探测必须与首次绑定逐项一致。退住后无有效代次，或重新入住返回新代次时，旧运行的提示与工具复核不通过；新运行可以绑定新代次。宿主核对代次，不负责生成代次。
+- 后续一次超时或读取失败使该次复核失败，但不会把已成功绑定的授权永久改为 `null`；再次读取仍按首次授权核对。
+- 安装键变化使旧授权不匹配。提示读取还在异步读取前后比较插件资源实例，即使安装键相同，实例被替换也丢弃该次上下文。工具授权探测本身按安装键、角色与代次比较，不以实例身份作额外条件。
+- 运行结束时由 `finished(runId)` 删除授权；工具定义中的绑定同时阻止跨运行或跨会话复用。
+
+## 聊天状态的校验与降级
+
+[town-context.ts](../../src/backend/models/town-context.ts) 严格校验状态字段，使用宿主自己的地点和活动标签，不信任插件传入的展示文案：
+
+- 状态包含 `scene`、`point`、`activity`、`updatedAt`，以及可选的 `destination`、`paused`、`residentGeneration`；`recentEvents` 在位置解析前分离。场景须在宿主目录内，点位和活动标识须满足格式；已知活动须匹配确认的场景与点位，过街仅允许在受支持街道中出现。不一致或额外字段使位置状态返回 `null`。
+- 格式合法但未知的活动只保留已知地点，不补写动作与阶段；未知的可选目的地被丢弃。
+- 未暂停的行走或过街状态超过 15 秒未更新时改为 `idle` 并删除目的地；暂停状态保留最近点位。
+- 住客授权通过后，宿主单独调用无载荷 `read-town-clock`，严格接受 `{ mode: 'real' | 'virtual', at }`，`at` 为非负整数且不超过 `8.64e15`，按设备本地时区显示到分钟。
+- 提示中的住客探测、时钟读取和事件开关读取共用本次 300ms 信号。工具身份探测不读取时钟。
+- 地点、时钟和近期见闻独立校验，单项失败仍保留其他有效信息。`recentEvents` 需要事件权限及宿主总开关，最多两条，每条最多 120 个 Unicode（统一字符编码）码点；其余边界见[随机事件宿主扩展点](./town-events.md)。
+
+## 面板头像投影
+
+[workspace-panel.tsx](../../src/plugins/renderer/workspace-panel.tsx) 仅在面板有效、可见、角色与资源仍匹配时补充头像，并核对异步请求的可见性代次，忽略过期投影：
+
+- `read-town-window` 要求载荷角色与面板角色一致，为 `occupants` 中其他住客补图；当前聊天角色由角色通知提供会话绑定头像。
+- `read-town-resident-directory` 同样要求载荷角色一致。宿主从响应提取非负安全整数 `revision` 和当前页至多 24 行中的有效角色标识，以 `{ revision, characterIds }` 调用 `list-town-residents` 复核，再为返回的住客补图，不为目录补图读取全量名册。
+- 目录投影会去掉原行的 `avatar`，只对复核返回的住客附加宿主提供的 `data:image/` 或 `blob:` 地址。复核失败或投影条件失效时返回原命令结果。
+- 事件参与者也按仍入住的名册过滤头像，见[随机事件文档](./town-events.md)。
+
+纯投影函数见 [town-avatar-projection.ts](../../src/plugins/renderer/town-avatar-projection.ts)。缺图后的界面占位由插件负责。
 
 ## 失败路径
 
-| 场景                   | 当前处理方式                                                                                                                                                                                                                                                 |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 300ms 超时             | `town-run-access.ts` 与 `town-context.ts` 均对 `read-town-state` 加 300ms `AbortSignal.timeout(300)`。超时或抛错时返回 `null`，普通聊天照常发送。若本轮首次探测即超时，`grants` 锁定该 `runId` 为 `null`；工具执行期复核超时则抛 `plugin-tool-unavailable`。 |
-| 名册冲突（`conflict`） | 保存名单时携带上次读取的 `revision`。插件发现版本不匹配时返回最新名单、最新 `revision` 与 `conflict: true`。详情页覆盖本地勾选并禁用保存按钮，提示「入住名单已在其他地方更新，请按当前名单重新选择。」，提供「重新读取」按钮，并重新拉取角色库。             |
-| 读写名单失败           | 读取或保存命令抛错，或返回结果不符合预期结构时，界面分别提示「暂时无法读取入住名单，请重试。」或「入住名单未能保存，请重试。」，并显示「重新读取」按钮。                                                                                                     |
-| 角色卡被删除           | 角色库 `onDeleted` 触发 `pluginHost.notifyTownCharacterDeleted()`，异步通知 `chat.town` 核对名单并停止已删角色日程；通知异常只记警告日志，不阻断删卡。会话绑定与运行快照不一致时，运行准入返回 `null`。                                                      |
-| 插件被停用或卸载       | 后台置 `token.active = false`、注销删卡监听、`tools.remove('chat.town')` 中止并移除工具，后续 `townCharacters` 调用抛 `plugin-town-character-unavailable`。详情页隐藏入住区块；右栏立即关闭头像/状态权限并移出标签。                                         |
+| 情况                                   | 宿主行为                                                                                                                               |
+| -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| 名册读写抛错或响应不合法               | 显示读取或保存失败提示及「重新读取」按钮；界面卸载后丢弃迟到响应。                                                                     |
+| 名册版本冲突                           | 采用返回名单，提示冲突并刷新角色库，等待用户重新选择。                                                                                 |
+| 首次探测超时、抛错或无有效代次         | 本轮授权锁定为 `null`，不提供住客提示和工具；普通聊天继续。                                                                            |
+| 已授权工具执行前复核失败               | 抛 `plugin-tool-unavailable`，不调用插件处理器；取消信号按取消路径中止。                                                               |
+| 位置不合法，或时钟方法缺失、抛错、超时 | 丢弃对应字段，保留本轮其他已校验信息，不阻止普通聊天发送。                                                                             |
+| 角色删除                               | 发出无参目录变更通知；通知异常只记警告，不阻断删除。后续目录查询不再返回该角色；插件清理进度不由通知确认。                             |
+| 插件停用或卸载                         | 撤销工具与相关监听；失活目录调用抛 `plugin-town-character-unavailable`。前端撤销小镇资料读取资格，重新读取可用面板并移除不再可用标签。 |
 
-## 验证
+## 宿主侧测试
 
-### 现有测试覆盖
+以下为当前测试源码覆盖范围，不表示这些测试已在本文更新时运行。
 
-| 测试文件                                                                                     | 运行入口                     | 覆盖内容                                                                                                                       |
-| -------------------------------------------------------------------------------------------- | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| [town-run-access.test.ts](../../src/backend/bootstrap/town-run-access.test.ts)               | `pnpm test:plugins`          | `residentGeneration` 首次绑定、退住与重入使旧运行失效、新运行绑定新代次、未入住隐藏提示且不中途提权、旧版状态接口兼容。        |
-| [town-context.test.ts](../../src/backend/models/town-context.test.ts)                        | `pnpm test:plugins`          | 过街与到达提示、移动超 15 秒降级为 `idle`、公园/咖啡厅/家中点位与活动一致性、暂停态保留点位与代次、非法或多余字段返回 `null`。 |
-| [plugin-host.test.ts](../../src/plugins/backend/plugin-host.test.ts)                         | `pnpm test:plugins`          | `townCharacters.list` 过滤无效角色与非法入参校验、`onDeleted` 仅通知 `chat.town`、其他插件无法获得接口与通知。                 |
-| [tool-registry.test.ts](../../src/plugins/backend/tool-registry.test.ts)                     | `pnpm test:plugins`          | 无 `townActor` 时隐藏 `chat.town` 工具、注入宿主身份、拒绝伪造入参、无关插件无住客字段、跨运行/退住/代次变更拒执行。           |
-| [town-residents-electron.test.ts](../../tests/town-residents-electron.test.ts)               | `pnpm test:plugins:electron` | 真实 Electron（跨平台桌面应用框架）窗口中详情页排除空白助手、搜索、多选保存、外部修改触发 `conflict` 后刷新名单与新角色。      |
-| [workspace-plugin-tabs-electron.test.ts](../../tests/workspace-plugin-tabs-electron.test.ts) | `pnpm test:plugins:electron` | 非 `chat.town` 插件声明相同权限时在 Chat 模式下仍不获得 `onCharacterChange`。                                                  |
+| 测试                                                                                         | 覆盖范围                                                                                                                                       |
+| -------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| [town-run-access.test.ts](../../src/backend/bootstrap/town-run-access.test.ts)               | 首次绑定、退住重入、新运行授权、不在本轮中途提权、旧版兼容；扩展状态、时钟与事件组合及独立降级；时钟超时保留有效字段；同键实例替换丢弃上下文。 |
+| [town-context.test.ts](../../src/backend/models/town-context.test.ts)                        | 扩展场景和活动点位、过街、过期移动与暂停；未知活动/目的地降级；时钟格式与单独显示；事件数量与长度限制。                                        |
+| [plugin-host.test.ts](../../src/plugins/backend/plugin-host.test.ts)                         | 小镇专用目录、非法参数、无参删卡通知及其他插件隔离。                                                                                           |
+| [tool-registry.test.ts](../../src/plugins/backend/tool-registry.test.ts)                     | 无身份隐藏工具、身份注入、伪造参数拒绝、无关插件无住客身份、跨运行/退住/代次变化拒执行、写入声明与停用撤销。                                   |
+| [town-avatar-projection.test.ts](../../src/plugins/renderer/town-avatar-projection.test.ts)  | 事件头像过滤、会话头像与安全地址；目录当前页复核、24 行上限、非法版本与退住角色头像剥离。                                                      |
+| [town-residents-electron.test.ts](../../tests/town-residents-electron.test.ts)               | 用测试插件在真实 Electron（桌面应用框架）窗口中验证排除空白助手、搜索、多选保存、外部修改后冲突刷新与新角色显示。                              |
+| [workspace-plugin-tabs-electron.test.ts](../../tests/workspace-plugin-tabs-electron.test.ts) | 其他插件声明相同权限仍无法获得小镇角色通知。                                                                                                   |
 
-### 现有缺口
-
-以下行为当前没有自动化测试覆盖（仅列出缺口，本次不补充测试）：
-
-1. **300ms 超时路径**：尚未测试 `read-town-state` 超时导致首次锁定为 `null`，以及工具执行期复核超时拒绝执行。
-2. **同场住客头像投影**：`workspace-panel.tsx` 中 `read-town-window` 为 `occupants` 注入头像、跳过当前聊天角色、以及切换可见性或角色时丢弃过期返回，尚无自动化测试。
-3. **删卡端到端联动**：从角色库删卡触发 `notifyTownCharacterDeleted` 到插件停止日程及详情页名单更新，尚无桌面测试。
-4. **运行中停用插件与完整模型链路**：运行中停用或更新 `chat.town`、以及 `compose-services.ts` 与 `model-driver.ts` 联合校验（内部会话排除、角色绑定不一致、运行时消息追加）尚无集成或桌面测试。
-5. **详情页读写失败恢复**：`TownResidentsSection` 处于 `loadFailed`、`saveFailed` 状态以及点击「重新读取」恢复的交互尚未在桌面测试中覆盖。
+单测入口为 `pnpm test:plugins`；桌面测试入口为 `pnpm test:plugins:electron`，脚本先执行构建。纯头像投影测试不覆盖真实窗口中的隐藏、角色切换和迟到请求；入住桌面测试不使用正式小镇插件，也不覆盖删卡联动及详情页读写失败恢复。
