@@ -1,10 +1,15 @@
 import type { TeamWorkStore } from '../../application/ports/team-work-store.ts';
+import type { ExternalWorkStore } from '../../application/ports/external-work-store.ts';
 import type { TeamGroupStore } from '../../application/ports/team-group-store.ts';
 import type { TeamMessagingStore } from '../../application/ports/team-messaging-store.ts';
 import type { TeamSkillStore } from '../../application/ports/team-skill-store.ts';
 import type { TeamReadStore } from '../../application/ports/team-read-store.ts';
 import type { MomentsStore } from '../../application/ports/moments-store.ts';
-import type { ImageGenerationStore } from '../../application/ports/image-generation-store.ts';
+import type { TownEventsStore } from '../../application/ports/town-events-store.ts';
+import type {
+  ImageGenerationStore,
+  ImageOutputStore,
+} from '../../application/ports/image-generation-store.ts';
 import type { McpStore } from '../../application/ports/mcp-store.ts';
 import type { MemoryStore } from '../../application/ports/memory-store.ts';
 import type { ConnectionStore } from '../../application/ports/connection-store.ts';
@@ -35,6 +40,7 @@ export type StoreMethod = keyof (ConversationStore &
   SkillStore &
   SpeechStore &
   ImageGenerationStore &
+  ImageOutputStore &
   UsageStore &
   CharacterStore &
   CharacterLibraryStore &
@@ -47,11 +53,13 @@ export type StoreMethod = keyof (ConversationStore &
   ContextArchiveStore &
   ContextCompactionProgressStore &
   TeamWorkStore &
+  ExternalWorkStore &
   TeamGroupStore &
   TeamMessagingStore &
   TeamSkillStore &
   TeamReadStore &
   MomentsStore &
+  TownEventsStore &
   MemoryStore &
   McpStore);
 export const STORE_METHODS: StoreMethod[] = [
@@ -82,6 +90,28 @@ export const STORE_METHODS: StoreMethod[] = [
   'queueTeamReplies',
   'teamWorkEffectStatus',
   'invalidTeamWorkWaits',
+  'getTeamWorkExternalSelection',
+  'findExternalTeamWorkRun',
+  'getTeamWorkExternalDefault',
+  'setTeamWorkExternalDefault',
+  'getExternalWorkBinding',
+  'findExternalWorkRun',
+  'claimExternalRun',
+  'listExternalRunClaims',
+  'recordExternalActivity',
+  'listExternalActivities',
+  'recordExternalProcess',
+  'recordExternalPrompt',
+  'recordExternalTurn',
+  'recordExternalTerminal',
+  'recordExternalExit',
+  'requestExternalRunStop',
+  'createExternalApproval',
+  'listExternalApprovals',
+  'getExternalApproval',
+  'decideExternalApproval',
+  'claimExternalApprovalResponse',
+  'settleExternalApproval',
   'registerTeamWork',
   'listTeamWorkTasks',
   'getTeamWorkProject',
@@ -93,6 +123,7 @@ export const STORE_METHODS: StoreMethod[] = [
   'getTeamWorkNotice',
   'answerTeamWorkQuestion',
   'teamRoster',
+  'getTeamAssistantMemberId',
   'teamGroupCommand',
   'readTeamGroupRouting',
   'claimTeamGroupRouting',
@@ -127,6 +158,13 @@ export const STORE_METHODS: StoreMethod[] = [
   'validateMomentAction',
   'settleMomentAction',
   'recoverMomentActions',
+  'getTownEventSettings',
+  'updateTownEventSettings',
+  'claimTownEventPolish',
+  'startTownEventPolishJob',
+  'settleTownEventPolishJob',
+  'skipClaimedTownEventPolishJobs',
+  'recoverTownEventPolishJobs',
   'trimMemoryJob',
   'deferMemoryJob',
   'failMemoryJob',
@@ -287,6 +325,8 @@ export const STORE_METHODS: StoreMethod[] = [
   'omitImageOccurrences',
   'saveSpeechFile',
   'getSpeechFile',
+  'getSpeechReferenceAudio',
+  'pruneSpeechReferenceAudio',
   'getSpeechLibrary',
   'saveSpeechLibrary',
   'getSpeechVoiceCatalog',
@@ -297,6 +337,12 @@ export const STORE_METHODS: StoreMethod[] = [
   'recordImageResponse',
   'getImageDispatchStatus',
   'resolveGenerationReference',
+  'stageImageOutput',
+  'readImageOutput',
+  'claimImageOutput',
+  'setImageOutputDigest',
+  'finishImageOutput',
+  'imageOutputSourceRetained',
   'getSpeechState',
   'saveSpeechState',
   'prepareSpeechTask',
@@ -423,7 +469,10 @@ export const STORE_METHODS: StoreMethod[] = [
   'createSession',
   'getSession',
   'listSessions',
+  'listWorkSessionAttention',
   'updateSessionSidebar',
+  'claimAutoSessionTitle',
+  'commitAutoSessionTitle',
   'beginRun',
   'getRun',
   'getActiveRun',
@@ -492,6 +541,7 @@ export interface DatabaseMethods
     SkillStore,
     SpeechStore,
     ImageGenerationStore,
+    ImageOutputStore,
     UsageStore,
     CharacterStore,
     CharacterLibraryStore,
@@ -508,7 +558,9 @@ export interface DatabaseMethods
     TeamSkillStore,
     TeamReadStore,
     TeamWorkStore,
+    ExternalWorkStore,
     MomentsStore,
+    TownEventsStore,
     MemoryStore,
     McpStore {
   backup(path: string): Promise<void>;

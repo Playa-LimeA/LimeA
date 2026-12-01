@@ -68,6 +68,9 @@ export const fileLocationSchema = z
   })
   .refine((location) => location.endLine === undefined || location.endLine >= location.line);
 export type FileLocation = z.infer<typeof fileLocationSchema>;
+const externalFileApplicationSchema = z.enum(['file-manager', 'vscode']);
+export type ExternalFileApplication = z.infer<typeof externalFileApplicationSchema>;
+export type FileExternalOpenIcons = Partial<Record<ExternalFileApplication, string>>;
 export const fileRequestSchema = z.discriminatedUnion('type', [
   z.strictObject({
     type: z.literal('openView'),
@@ -113,6 +116,12 @@ export const fileRequestSchema = z.discriminatedUnion('type', [
     .refine((input) => !(input.cursor && input.location)),
   z.strictObject({ type: z.literal('highlightPreview'), ...context, previewId: id }),
   z.strictObject({
+    type: z.literal('openExternally'),
+    ...context,
+    relativePath: relativePathSchema,
+    application: externalFileApplicationSchema,
+  }),
+  z.strictObject({
     type: z.literal('searchFiles'),
     ...context,
     query: z.string().trim().min(1).max(256),
@@ -143,6 +152,8 @@ export const fileErrorCodeSchema = z.enum([
   'stale-generation',
   'backend-restarted',
   'io-failed',
+  'external-app-unavailable',
+  'external-open-failed',
 ]);
 export type FileErrorCode = z.infer<typeof fileErrorCodeSchema>;
 export class FileBrowserError extends Error {
@@ -305,12 +316,14 @@ export interface FileResults {
   listDirectory: DirectorySnapshot;
   readPreview: PreviewResult;
   highlightPreview: HighlightResult;
+  openExternally: null;
   searchFiles: FileSearchResult;
   cancelRequest: null;
   disposeView: null;
 }
 export interface FilesApi {
   files: {
+    getExternalOpenIcons?(): Promise<FileExternalOpenIcons>;
     /** 预加载的批量传输通道：字符串跨 contextBridge，领域对象在界面线程解析，避免逐对象冻结。 */
     requestSerialized?: (input: FileRequest) => Promise<string>;
     request<K extends FileRequest['type']>(input: FileCall<K>): Promise<FileResults[K]>;
@@ -454,6 +467,7 @@ export const fileResultSchemas = {
   listDirectory: directorySnapshotSchema,
   readPreview: previewResultSchema,
   highlightPreview: highlightResultSchema,
+  openExternally: z.null(),
   searchFiles: fileSearchResultSchema,
   cancelRequest: z.null(),
   disposeView: z.null(),

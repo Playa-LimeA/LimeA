@@ -1,10 +1,20 @@
 import { pluginPromptDisplayText } from '../../shared/plugin-prompt.ts';
 import {
   isTeamHostInput,
+  isTeamOnboardingInput,
   isTeamScheduleInput,
   teamNoticeKind,
 } from '../../shared/contracts/team-notice.ts';
-import { isTeamWorkInput, isTeamWorkQuestion } from '../../shared/contracts/team-work.ts';
+import {
+  externalWorkBindingSchema,
+  isTeamWorkInput,
+  isTeamWorkQuestion,
+  type ExternalTeamWorkSelection,
+  type ExternalWorkBinding,
+  type TeamWorkPending,
+} from '../../shared/contracts/team-work.ts';
+import type { ExternalWorkStore } from '../ports/external-work-store.ts';
+import type { StartExternalRun } from '../../harness/core/run-types.ts';
 import {
   isTeamDirectSession,
   teamDirectInputSchema,
@@ -145,6 +155,7 @@ export interface InternalRunContext {
   teamDirect?: true;
   teamWorkSelection?: import('../../shared/contracts/team-work.ts').TeamWorkSelection;
   teamWorkTaskId?: string;
+  externalAuthorizationId?: string;
   conversationCommand?: import('../ports/conversation-command-store.ts').ConversationCommandAttempt;
   agentTask?: import('../../shared/contracts/subagents.ts').AgentTask;
   origin?: 'automation';
@@ -161,6 +172,7 @@ export type ModelDriverVariant =
   | 'team-reply'
   | 'team-schedule'
   | 'team-work-question'
+  | 'team-onboarding'
   | 'team-work-result'
   | 'team-dispatched-work';
 const teamNoticeVariants = {
@@ -168,6 +180,21 @@ const teamNoticeVariants = {
   ask: 'team-consult',
   reply: 'team-reply',
 } as const;
+
+export interface ExternalWorkPreparation {
+  selection: ExternalTeamWorkSelection;
+  binding: ExternalWorkBinding | null;
+  workspaceId: string;
+  workspaceRoot: string;
+  projectRevision: number;
+}
+
+export interface ExternalRunExecution {
+  projectKey: string;
+  accountId: string | null;
+  execute: StartExternalRun['execute'];
+}
+
 export function createChatService(
   options: HistoryReaderOptions & {
     onRunAdmitted?: (
@@ -176,6 +203,14 @@ export function createChatService(
       profile: UserProfile,
       internal?: InternalRunContext,
     ) => Promise<void>;
+    prepareAutoTitle?: (
+      content: string,
+    ) => ((run: import('../../harness/ports/run-store.ts').RunRecord) => void) | undefined;
+    onSuggestionRunAdmitted?: (run: import('../../harness/ports/run-store.ts').RunRecord) => void;
+    loadProjectInstructions?: (
+      workspaceRoot: string,
+      signal: AbortSignal,
+    ) => Promise<string | undefined>;
     isInternalSession?: (sessionId: string) => Promise<boolean>;
     canStartTeamGroupReply?: (reply: TeamGroupRunRef) => Promise<boolean>;
     /** 发送前核对本条消息的附件图片并返回快照摘要；由图片服务实现。 */
@@ -203,6 +238,13 @@ export function createChatService(
     characterSnapshots?: boolean;
     stream?: ConversationStream;
     workspaces?: WorkspaceService;
+    externalWork?: {
+      store: Pick<
+        ExternalWorkStore,
+        'getExternalWorkBinding' | 'findExternalWorkRun' | 'requestExternalRunStop'
+      >;
+      prepare(input: ExternalWorkPreparation): Promise<ExternalRunExecution>;
+    };
     /** step 边界现读模型连接与会话思考档位；宿主注入，未注入时整轮复用首步 Driver。 */
     resolveStepModel?: (sessionId: string) => Promise<{
       connection: ChatModelConnection;
@@ -308,6 +350,15 @@ export function createChatService(
       throw new ChatServiceError('invalid-chat-input', '消息不能为空或超过 1 MiB');
     // 宽松空值检查下 zod 推断会把可空输入字段标成可选，断言回契约类型，运行时不变。
     input = parsed.data as StartChatRunInput;
+    if (
+      input.sessionId &&
+      (await options.externalWork?.store.getExternalWorkBinding(input.sessionId))
+    )
+      throw new ChatServiceError('external-work-route-required', '该会话需要绑定的外部执行器');
+    const requestAutoTitle =
+      !input.sessionId && !internal && !queuedInput && !notificationExecutions && !input.pluginTool
+        ? options.prepareAutoTitle?.(input.content)
+        : undefined;
     if (input.inputContext) {
       if (internal || notificationExecutions || input.pluginTool)
         throw new ChatServiceError('knowledge-context-unavailable', '此入口不支持知识库任务');
@@ -364,9 +415,11 @@ export function createChatService(
           ? isTeamWorkQuestion(queuedInput.inputId)
             ? 'team-work-question'
             : 'team-work-result'
-          : isTeamScheduleInput(queuedInput.inputId)
-            ? 'team-schedule'
-            : teamNoticeVariants[teamNoticeKind(queuedInput.inputId)]
+          : isTeamOnboardingInput(queuedInput.inputId)
+            ? 'team-onboarding'
+            : isTeamScheduleInput(queuedInput.inputId)
+              ? 'team-schedule'
+              : teamNoticeVariants[teamNoticeKind(queuedInput.inputId)]
         : 'team-direct'
       : internal?.teamWorkTaskId
         ? 'team-dispatched-work'
@@ -387,7 +440,10 @@ export function createChatService(
       conversationMode,
       variant,
     );
-    if (variant === 'team-work-question' && !model.toolsSupported)
+    if (
+      (variant === 'team-work-question' || variant === 'team-onboarding') &&
+      !model.toolsSupported
+    )
       throw new ChatServiceError('team-work-model-unavailable', '当前角色模型不支持回答交办提问');
     if (disposed) throw new ChatServiceError('chat-service-closed', '聊天服务正在关闭');
     const sessionId =
@@ -443,6 +499,18 @@ export function createChatService(
     const projectRevision = bound
       ? (session?.projectRevision ?? undefined)
       : (projectBinding?.revision ?? input.projectRevision ?? workspace?.revision);
+    const loadProjectInstructions =
+      conversationMode === 'work' &&
+      !variant &&
+      !internal?.agentTask &&
+      !internal?.origin &&
+      (!internal || command) &&
+      !input.pluginTool &&
+      !notificationExecutions
+        ? options.loadProjectInstructions
+        : undefined;
+    let projectInstructionsRoot: string | undefined;
+    let projectInstructions: Promise<string | undefined> | undefined;
     // step 边界重解析跟踪的首步基线：提交时的连接与档位。
     let stepConnection = connection;
     let stepLevel = reasoningLevel ?? null;
@@ -479,6 +547,12 @@ export function createChatService(
         : {}),
       ...(input.pluginTool ? { requiredTool: input.pluginTool } : {}),
       admitted: async (run) => {
+        if (
+          loadProjectInstructions &&
+          run.workspaceRoot &&
+          run.projectRoots?.includes(run.workspaceRoot)
+        )
+          projectInstructionsRoot = run.workspaceRoot;
         if (command) {
           const receipt = await options.conversations.getConversationCommand(command.requestKey);
           if (receipt?.cancelRequestedAt !== null && receipt?.cancelRequestedAt !== undefined) {
@@ -493,6 +567,17 @@ export function createChatService(
             runId: run.runId,
             sideSessionId: run.sessionId,
           });
+        requestAutoTitle?.(run);
+        if (
+          !internal &&
+          !queuedInput &&
+          !notificationExecutions &&
+          !input.pluginTool &&
+          !input.inputContext &&
+          !attachmentIds.length &&
+          input.content.trim()
+        )
+          options.onSuggestionRunAdmitted?.(run);
         await options.onRunAdmitted?.(
           run,
           connection,
@@ -507,6 +592,9 @@ export function createChatService(
           : {}),
       ...(internal?.teamWorkSelection ? { teamWorkSelection: internal.teamWorkSelection } : {}),
       ...(internal?.teamWorkTaskId ? { teamWorkTaskId: internal.teamWorkTaskId } : {}),
+      ...(internal?.externalAuthorizationId
+        ? { externalAuthorizationId: internal.externalAuthorizationId }
+        : {}),
       ...(internal?.agentTask ? { agentTaskId: internal.agentTask.taskId } : {}),
       // 普通用户发送不越过已有排队消息；排队派发自身携带领取条件。
       ...(queuedInput
@@ -564,8 +652,13 @@ export function createChatService(
           modelRef: connection.offeringId,
           compactionBudget,
         });
+        if (loadProjectInstructions && projectInstructionsRoot) {
+          projectInstructions ??= loadProjectInstructions(projectInstructionsRoot, context.signal);
+          await projectInstructions;
+        }
         return reference?.messages.length ? [...own, ...reference.messages] : own;
       },
+      ...(loadProjectInstructions ? { getProjectInstructions: () => projectInstructions } : {}),
       model,
       ...(reasoningLevel ? { reasoningLevel } : {}),
       ...(input.characterId ? { characterId: input.characterId } : {}),
@@ -649,24 +742,10 @@ export function createChatService(
   // Kept as a no-op for callers compiled against the previous application port.
   const notifyCommands = (_sessionId: string): void => {};
 
-  function startRun(
-    input: StartChatRunInput,
-    connection: ChatModelConnection,
-    userProfile?: UserProfile,
-    internal?: InternalRunContext,
-    attachmentOwnerKey?: string,
-  ): Promise<StartChatRunResult> {
+  function trackStart(run: () => Promise<StartChatRunResult>): Promise<StartChatRunResult> {
     if (disposed)
       return Promise.reject(new ChatServiceError('chat-service-closed', '聊天服务正在关闭'));
-    const request = start(
-      input,
-      connection,
-      userProfile,
-      undefined,
-      internal,
-      undefined,
-      attachmentOwnerKey,
-    );
+    const request = run();
     pendingStarts.add(request);
     void request.then(
       () => pendingStarts.delete(request),
@@ -675,8 +754,160 @@ export function createChatService(
     return request;
   }
 
+  function startRun(
+    input: StartChatRunInput,
+    connection: ChatModelConnection,
+    userProfile?: UserProfile,
+    internal?: InternalRunContext,
+    attachmentOwnerKey?: string,
+  ): Promise<StartChatRunResult> {
+    return trackStart(() =>
+      start(input, connection, userProfile, undefined, internal, undefined, attachmentOwnerKey),
+    );
+  }
+
+  function parseExternalWorkInput(raw: StartChatRunInput) {
+    const input = startMessageInputSchema.parse(raw);
+    if (
+      (input.conversationMode && input.conversationMode !== 'work') ||
+      input.attachmentIds ||
+      input.inputContext ||
+      input.pluginTool ||
+      input.characterId ||
+      input.reasoningLevel ||
+      (input.permissionMode && input.permissionMode !== 'full') ||
+      !input.content.trim()
+    )
+      throw new ChatServiceError('external-work-text-only', '外部工作会话只支持确认后的普通文本');
+    return input;
+  }
+
+  async function priorExternalRun(
+    input: ReturnType<typeof parseExternalWorkInput>,
+    binding: ExternalWorkBinding,
+  ) {
+    if (
+      (input.workspaceId && input.workspaceId !== binding.workspaceId) ||
+      (input.projectRevision !== undefined && input.projectRevision !== binding.projectRevision)
+    )
+      throw new ChatServiceError('external-work-binding', '外部执行器或项目绑定已变化');
+    const runId = await options.externalWork!.store.findExternalWorkRun({
+      sessionId: input.sessionId!,
+      requestKey: input.requestKey,
+      content: input.content,
+    });
+    return runId ? acceptedRunResult(runId) : null;
+  }
+
+  async function startExternalWork(
+    raw: StartChatRunInput,
+    authorizationId?: string,
+    task?: TeamWorkPending,
+  ): Promise<StartChatRunResult> {
+    const service = options.externalWork;
+    if (!service || !options.workspaces)
+      throw new ChatServiceError('external-work-unavailable', '外部执行入口不可用');
+    const input = parseExternalWorkInput(raw);
+    const sessionId = task ? sessionIdForRequest(task.requestKey) : input.sessionId;
+    if (!sessionId || (!task && !authorizationId))
+      throw new ChatServiceError(
+        'external-work-confirmation-invalid',
+        '请选择工作会话并确认本轮执行权限',
+      );
+    const existing = await service.store.getExternalWorkBinding(sessionId);
+    if (!task && authorizationId && existing) {
+      const receipt = await priorExternalRun(input, existing);
+      if (receipt) return receipt;
+    }
+    const selection = task?.external ?? existing?.selection;
+    const project =
+      task?.projectBinding ??
+      (existing ? { root: existing.workspaceRoot, revision: existing.projectRevision } : null);
+    const workspaceId = task?.workspaceId ?? existing?.workspaceId;
+    if (
+      !selection ||
+      !project ||
+      !workspaceId ||
+      (input.workspaceId && input.workspaceId !== workspaceId) ||
+      (input.projectRevision !== undefined && input.projectRevision !== project.revision)
+    )
+      throw new ChatServiceError('external-work-binding', '外部执行器或项目绑定已变化');
+    if (existing?.nativeSessionId && !existing.accountId)
+      throw new ChatServiceError(
+        'external-work-account-unverified',
+        '无法核对旧会话所属账号，请另开工作会话',
+      );
+    const workspace = await options.workspaces.resolve(workspaceId);
+    if (workspace.root !== project.root || workspace.revision !== project.revision)
+      throw new ChatServiceError('team-work-project', '项目目录或版本已变化');
+    const prepared = await service.prepare({
+      selection,
+      binding: existing,
+      workspaceId,
+      workspaceRoot: project.root,
+      projectRevision: project.revision,
+    });
+    if (
+      existing &&
+      (existing.projectKey !== prepared.projectKey ||
+        (existing.accountId && prepared.accountId && existing.accountId !== prepared.accountId))
+    )
+      throw new ChatServiceError('external-work-binding', '工作目录身份或执行账号已变化');
+    const binding =
+      existing ??
+      externalWorkBindingSchema.parse({
+        selection,
+        workspaceId,
+        workspaceRoot: project.root,
+        projectRevision: project.revision,
+        projectKey: prepared.projectKey,
+        accountId: prepared.accountId,
+        nativeSessionId: null,
+      });
+    const run = await options.runs.startExternal({
+      sessionId,
+      requestKey: input.requestKey,
+      content: input.content,
+      ...(task
+        ? { teamWorkTaskId: task.taskId, createSession: true, title: titleFrom(task.title) }
+        : {}),
+      ...(authorizationId ? { externalAuthorizationId: authorizationId } : {}),
+      externalWorkBinding: binding,
+      requestStop: service.store.requestExternalRunStop,
+      execute: prepared.execute,
+    });
+    return externalRunResult(run);
+  }
+
+  async function externalRunResult(run: import('../../harness/ports/run-store.ts').RunRecord) {
+    const [inputMessage, outputMessage, currentSession] = await Promise.all([
+      loadMessage(run.inputMessageId),
+      loadMessage(run.outputMessageId),
+      options.conversations.getSession(run.sessionId),
+    ]);
+    if (!currentSession) throw new ChatServiceError('session-missing', '目标会话不存在');
+    return { session: currentSession, run, inputMessage, outputMessage };
+  }
+
+  async function acceptedRunResult(runId: string) {
+    const run = await options.conversations.getRun(runId);
+    if (!run) throw new ChatServiceError('run-missing', '运行不存在');
+    return externalRunResult(run);
+  }
+
   return {
     notifyCommands,
+    acceptedRunResult,
+    async getExternalWorkReceipt(raw: StartChatRunInput) {
+      const sessionId = z.string().min(1).max(128).parse(raw.sessionId);
+      const binding = await options.externalWork?.store.getExternalWorkBinding(sessionId);
+      return binding
+        ? {
+            external: true as const,
+            receipt: await priorExternalRun(parseExternalWorkInput(raw), binding),
+          }
+        : { external: false as const, receipt: null };
+    },
     getWorkspaces(mode: ActiveConversationMode) {
       return options.workspaces!.getSelection(mode);
     },
@@ -835,10 +1066,21 @@ export function createChatService(
       connection: ChatModelConnection,
       profile: UserProfile,
       attachmentOwnerKey?: string,
+      trustedAuthorizationId?: string,
     ) {
       const { workDispatch, attachmentDraftId, attachmentIds, ...input } =
         teamDirectInputSchema.parse(value);
       const sessionId = teamDirectSessionId(input.characterId);
+      if (
+        workDispatch?.external &&
+        (!trustedAuthorizationId || !input.content || attachmentIds?.length)
+      )
+        return Promise.reject(
+          new ChatServiceError(
+            'external-work-confirmation-invalid',
+            '外部工作交办须确认本轮文本任务与执行权限',
+          ),
+        );
       return startRun(
         {
           ...input,
@@ -848,8 +1090,32 @@ export function createChatService(
         },
         connection,
         profile,
-        { teamDirect: true, ...(workDispatch ? { teamWorkSelection: workDispatch } : {}) },
+        {
+          teamDirect: true,
+          ...(workDispatch ? { teamWorkSelection: workDispatch } : {}),
+          ...(workDispatch?.external && trustedAuthorizationId
+            ? { externalAuthorizationId: trustedAuthorizationId }
+            : {}),
+        },
         attachmentOwnerKey,
+      );
+    },
+    startExternalWorkRun(input: StartChatRunInput, trustedAuthorizationId: string) {
+      return trackStart(() => startExternalWork(input, trustedAuthorizationId));
+    },
+    startExternalTeamWorkRun(task: TeamWorkPending) {
+      return trackStart(() =>
+        startExternalWork(
+          {
+            sessionId: null,
+            requestKey: task.requestKey,
+            content: task.instructions,
+            workspaceId: task.workspaceId,
+            permissionMode: task.permissionMode,
+          },
+          undefined,
+          task,
+        ),
       );
     },
     startTeamGroupRun,

@@ -1,7 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { editGroupDraftText, emptyTeamGroupDraft } from './team-group-draft.ts';
-import { abandonGroupSend, prepareGroupSend, type TeamGroupSend } from './team-group-send.ts';
+import {
+  abandonGroupSend,
+  isGroupSendUnconfirmed,
+  markGroupSendUnconfirmed,
+  prepareGroupSend,
+  settleGroupSend,
+  type TeamGroupSend,
+} from './team-group-send.ts';
 
 const audience = { kind: 'none' } as const;
 const draft = {
@@ -13,9 +20,11 @@ const draft = {
 test('abandoning unlocks the retained draft and the next submission has a new request key', () => {
   const original = structuredClone(draft);
   const first = prepareGroupSend(new Map(), 'room:a', draft, audience)!;
-  const sends = new Map([['room:a', first]]);
+  const sends = new Map([
+    ['room:a', markGroupSendUnconfirmed(new Map([['room:a', first]]), 'room:a').get('room:a')!],
+  ]);
   assert.equal(prepareGroupSend(sends, 'room:a', draft, audience), null);
-  const abandoned = abandonGroupSend(sends, 'room:a', false, 'send-unconfirmed');
+  const abandoned = abandonGroupSend(sends, 'room:a', false);
   assert.equal(abandoned.has('room:a'), false);
   assert.deepEqual(draft, original);
   const unchanged = prepareGroupSend(abandoned, 'room:a', draft, audience)!;
@@ -34,7 +43,8 @@ test('abandoning one room leaves other pending and unconfirmed sends intact', ()
   const sends = new Map<string, TeamGroupSend>();
   for (const id of ['room:a', 'room:pending', 'room:unconfirmed'])
     sends.set(id, prepareGroupSend(sends, id, draft, audience)!);
-  const next = abandonGroupSend(sends, 'room:a', false, 'send-unconfirmed');
+  sends.set('room:a', { ...sends.get('room:a')!, status: 'unconfirmed' });
+  const next = abandonGroupSend(sends, 'room:a', false);
   assert.equal(next.size, 2);
   for (const id of ['room:pending', 'room:unconfirmed']) {
     assert.equal(next.get(id), sends.get(id));
@@ -43,14 +53,28 @@ test('abandoning one room leaves other pending and unconfirmed sends intact', ()
   assert.equal(sends.size, 3);
 });
 
-test('in-flight verification, confirmed errors and missing sends cannot be abandoned', () => {
+test('in-flight sends, definite sends and missing sends cannot be abandoned', () => {
   const submitted = prepareGroupSend(new Map(), 'room:a', draft, audience)!;
-  const sends = new Map([['room:a', submitted]]);
-  assert.equal(abandonGroupSend(sends, 'room:a', true, 'send-unconfirmed'), sends);
-  assert.equal(abandonGroupSend(sends, 'room:a', false, 'team-group-busy'), sends);
-  assert.equal(abandonGroupSend(sends, 'room:a', false, null), sends);
-  assert.equal(abandonGroupSend(sends, 'room:other', false, 'send-unconfirmed'), sends);
-  assert.equal(sends.get('room:a'), submitted);
+  const sending = new Map([['room:a', submitted]]);
+  assert.equal(abandonGroupSend(sending, 'room:a', false), sending);
+  const sends = markGroupSendUnconfirmed(sending, 'room:a');
+  assert.equal(abandonGroupSend(sends, 'room:a', true), sends);
+  assert.equal(abandonGroupSend(sends, 'room:other', false), sends);
+  assert.equal(abandonGroupSend(new Map(), 'room:a', false).size, 0);
+});
+
+test('an unconfirmed send keeps its verify and abandon exit through unrelated group actions', () => {
+  const submitted = prepareGroupSend(new Map(), 'room:a', draft, audience)!;
+  const sends = markGroupSendUnconfirmed(new Map([['room:a', submitted]]), 'room:a');
+  assert.equal(isGroupSendUnconfirmed(sends, 'room:a'), true);
+  // Other groups settling, and repeated unconfirmed marks, leave the record untouched.
+  assert.equal(settleGroupSend(sends, 'room:other'), sends);
+  assert.equal(markGroupSendUnconfirmed(sends, 'room:a'), sends);
+  assert.equal(isGroupSendUnconfirmed(sends, 'room:a'), true);
+  assert.equal(prepareGroupSend(sends, 'room:a', draft, audience), null);
+  const abandoned = abandonGroupSend(sends, 'room:a', false);
+  assert.equal(isGroupSendUnconfirmed(abandoned, 'room:a'), false);
+  assert.ok(prepareGroupSend(abandoned, 'room:a', draft, audience));
 });
 
 test('plainText option forces none audience and omits replyToId even when quote exists', () => {

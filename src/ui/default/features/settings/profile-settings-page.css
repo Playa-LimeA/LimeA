@@ -1,11 +1,8 @@
-.profile-card,
-.profile-favorites {
+.profile-card {
+  overflow: hidden;
   border: 1px solid var(--border-subtle);
   border-radius: var(--ui-radius-lg);
   background: var(--settings-card-background);
-}
-.profile-card {
-  overflow: hidden;
 }
 
 .profile-cover {
@@ -18,7 +15,7 @@
   object-fit: cover;
 }
 .profile-card-body {
-  padding: 0 clamp(16px, 3cqi, 30px) var(--ui-space-6);
+  padding: 0 clamp(16px, 3cqi, 30px) var(--ui-space-7);
 }
 .profile-identity-row {
   display: flex;
@@ -53,10 +50,12 @@
   font-weight: var(--ui-weight-semibold);
   letter-spacing: var(--ui-tracking-heading);
 }
+
+/* 指标去掉灰底块，用细竖线分组，和热力图的轻量风格一致。 */
 .profile-metrics {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: var(--ui-space-2);
+  row-gap: var(--ui-space-4);
   margin: 0;
 }
 .profile-metrics > div {
@@ -64,9 +63,13 @@
   flex-direction: column-reverse;
   justify-content: flex-end;
   gap: var(--ui-space-1);
-  border-radius: var(--ui-radius-md);
-  padding: var(--ui-space-3) var(--ui-space-4);
-  background: var(--surface);
+  min-width: 0;
+  padding-inline: var(--ui-space-5);
+  border-inline-start: 1px solid var(--border-subtle);
+}
+.profile-metrics > div:first-child {
+  padding-inline-start: 0;
+  border-inline-start: 0;
 }
 .profile-metrics dt {
   color: var(--muted-foreground);
@@ -78,12 +81,12 @@
   white-space: nowrap;
   margin: 0;
   color: var(--foreground);
-  font-size: var(--ui-text-lg);
+  font-size: var(--ui-text-xl);
   font-weight: var(--ui-weight-semibold);
   font-variant-numeric: tabular-nums;
 }
 .profile-page .usage-heatmap-section {
-  margin-top: var(--ui-space-6);
+  margin-top: var(--ui-space-7);
   padding: 0;
   border: 0;
   background: transparent;
@@ -95,129 +98,147 @@
   color: var(--muted-foreground);
 }
 
-.profile-favorites {
-  margin-top: var(--ui-space-5);
-  padding: var(--ui-space-5) clamp(16px, 3cqi, 30px) var(--ui-space-2);
-}
-.profile-favorites header,
-.profile-favorites li,
-.profile-favorite-work {
+/* 角色和插件与热力图同级，沿用同一标题样式。 */
+.profile-section {
   display: flex;
-  align-items: center;
-}
-.profile-favorites header {
-  justify-content: space-between;
+  flex-direction: column;
   gap: var(--ui-space-3);
-  margin-bottom: var(--ui-space-1);
+  margin-top: var(--ui-space-7);
 }
-.profile-favorites h2,
-.profile-plugins h2 {
-  margin: 0;
-  font-size: var(--ui-text-base);
-  font-weight: var(--ui-weight-semibold);
-}
-.profile-favorites header > span,
-.profile-favorite-rank,
-.profile-favorite-work {
-  color: var(--muted-foreground);
-  font-size: var(--ui-text-caption);
-}
-.profile-favorites ol {
+.profile-characters,
+.profile-plugins {
   margin: 0;
   padding: 0;
   list-style: none;
 }
-.profile-favorites li {
-  gap: var(--ui-space-4);
-  padding-block: var(--ui-space-3);
-}
-.profile-favorites li + li {
-  border-top: 1px solid var(--border-subtle);
-}
-.profile-favorite-rank {
-  min-width: 1ch;
-  font-variant-numeric: tabular-nums;
-}
-.profile-favorite-avatar {
+
+.profile-characters {
   display: grid;
-  flex: none;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--ui-space-4);
+}
+.profile-character {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-1);
+  min-width: 0;
+}
+.profile-character-avatar {
+  display: grid;
   place-items: center;
-  width: 58px;
   aspect-ratio: 1;
+  margin-bottom: var(--ui-space-1-5);
   overflow: hidden;
   border-radius: var(--ui-radius-lg);
+  outline: 1px solid var(--border-subtle);
+  outline-offset: -1px;
   background: var(--surface-raised);
   color: var(--muted-foreground);
 }
-.profile-favorite-avatar img {
+.profile-character-avatar img {
   width: 100%;
   height: 100%;
   object-fit: cover;
 }
-.profile-favorite-identity {
-  display: grid;
-  flex: 1;
-  min-width: 0;
-  gap: var(--ui-space-1);
-  overflow-wrap: anywhere;
+.profile-character-avatar svg {
+  width: 36%;
+  height: 36%;
 }
-.profile-favorite-identity strong,
-.profile-favorite-usage {
+.profile-character-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   color: var(--foreground);
-  font-size: var(--ui-text-lg);
+  font-size: var(--ui-text-base);
   font-weight: var(--ui-weight-semibold);
 }
-.profile-favorite-work {
-  gap: var(--ui-space-1-5);
+.profile-character-meta,
+.profile-character-work {
+  display: flex;
+  align-items: center;
+  min-width: 0;
 }
-.profile-favorite-work :is(svg, img) {
-  width: 16px;
-  height: 16px;
-  flex: none;
-  border-radius: var(--ui-radius-sm);
+.profile-character-meta {
+  gap: var(--ui-space-2);
+  color: var(--muted-foreground);
+  font-size: var(--ui-text-caption);
 }
-.profile-favorite-usage {
+.profile-character-work {
+  flex: 1;
+  gap: var(--ui-space-1);
+}
+.profile-character-work bdi {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.profile-character-work :is(svg, img) {
+  width: 14px;
+  height: 14px;
   flex: none;
+  border-radius: var(--ui-radius-xs);
+}
+.profile-character-tokens {
+  flex: none;
+  margin-inline-start: auto;
   font-variant-numeric: tabular-nums;
 }
+
 .profile-plugins {
-  margin-top: var(--ui-space-5);
-  padding: var(--ui-space-5) clamp(16px, 3cqi, 30px);
-}
-.profile-plugins ol {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--ui-space-4);
-  margin: var(--ui-space-4) 0 0;
-  padding: 0;
-  list-style: none;
+  gap: var(--ui-space-2);
+}
+.profile-plugin {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-2);
+  min-width: 0;
+  padding: var(--ui-space-1-5) var(--ui-space-3) var(--ui-space-1-5) var(--ui-space-1-5);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--ui-radius-lg);
+  background: var(--surface);
 }
 .profile-plugin-icon {
   display: grid;
+  flex: none;
   place-items: center;
-  width: 56px;
-  height: 56px;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--ui-radius-lg);
+  width: 28px;
+  height: 28px;
+  overflow: hidden;
+  border-radius: var(--ui-radius-md);
   color: var(--muted-foreground);
 }
 .profile-plugin-icon img {
-  width: 40px;
-  height: 40px;
+  width: 100%;
+  height: 100%;
   object-fit: contain;
 }
 .profile-plugin-icon svg {
-  width: 28px;
-  height: 28px;
+  width: 18px;
+  height: 18px;
 }
+.profile-plugin-name {
+  overflow: hidden;
+  max-width: 16em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--foreground);
+}
+.profile-plugin-calls {
+  flex: none;
+  color: var(--muted-foreground);
+  font-size: var(--ui-text-caption);
+  font-variant-numeric: tabular-nums;
+}
+
 @container (max-width: 560px) {
-  .profile-favorites li {
-    gap: var(--ui-space-2);
-  }
-  .profile-favorite-avatar {
-    width: 46px;
-  }
-  .profile-metrics {
+  .profile-metrics,
+  .profile-characters {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .profile-metrics > div:nth-child(odd) {
+    padding-inline-start: 0;
+    border-inline-start: 0;
   }
 }

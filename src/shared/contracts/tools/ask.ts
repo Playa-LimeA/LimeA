@@ -154,6 +154,7 @@ export const askResultSchema = z
 
 export const ASK_ERROR_CODES = [
   'ask-invalid-input',
+  'ask-onboarding-already-issued',
   'ask-cancelled',
   'ask-expired',
   'ask-answer-invalid',

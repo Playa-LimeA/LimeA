@@ -2,24 +2,30 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createServer, type ServerResponse } from 'node:http';
 import { EventEmitter, once } from 'node:events';
-import { mkdir, mkdtemp, rename, rm, writeFile, readFile } from 'node:fs/promises';
+import { setTimeout as delay } from 'node:timers/promises';
+import { copyFile, mkdir, mkdtemp, rename, rm, writeFile, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createRequire } from 'node:module';
 import type { AddressInfo } from 'node:net';
+import { randomUUID } from 'node:crypto';
+import { DatabaseSync } from 'node:sqlite';
 import { _electron as electron, type ElectronApplication, type Page } from 'playwright';
 import type { IpcMainInvokeEvent } from 'electron';
 import sharp from 'sharp';
 import { DESKTOP_IPC } from '../src/shared/protocol/desktop-ipc.ts';
+import { BLANK_CHARACTER_ID } from '../src/shared/contracts/character-library.ts';
 import type { DesktopApi } from '../src/shared/contracts/app.ts';
 import type { TeamReminderBridge } from '../src/shared/contracts/team-desktop-reminder.ts';
 import { teamSkillListResultSchema } from '../src/shared/contracts/team-skills.ts';
 import { protocolStream } from './fixtures/model-protocol-stream.ts';
 import { readProtocolStream } from './fixtures/read-protocol-stream.ts';
+import { selectCarouselCharacter } from './fixtures/select-carousel-character.ts';
 
 declare const window: Window & { limea: DesktopApi; limeaReminders?: TeamReminderBridge };
 
 const plainModelId = 'grok-4.20-0309-non-reasoning';
+const assistantRolePrompt = /在交办范围内|Within the assignment/;
 
 const teamDirectTools = [
   'Ask',
@@ -35,10 +41,66 @@ const teamDirectTools = [
   'WebFetch',
 ];
 
+function systemPrompt(messages: { role: string; content: unknown }[]) {
+  return messages
+    .filter((message) => message.role === 'system')
+    .map((message) => message.content)
+    .join('\n');
+}
+
+/**
+ * Inviting a member queues one onboarding model call in that member's private chat.
+ * Mock servers hand those requests to `answer` so they never reach the test's own request log.
+ */
+function createOnboardingTally(options: { fail?: boolean } = {}) {
+  let count = 0;
+  return {
+    get count() {
+      return count;
+    },
+    answer(body: string, response: ServerResponse) {
+      const payload = JSON.parse(body) as {
+        messages?: { role: string; content: unknown }[];
+        tools?: { function: { name: string } }[];
+      };
+      // Later private-chat runs replay the onboarding envelope as history, but they carry
+      // the full tool set; the onboarding run itself only opens Ask.
+      const onboarding =
+        payload.messages?.some(
+          ({ role, content }) =>
+            role === 'user' &&
+            typeof content === 'string' &&
+            content.startsWith('{"type":"team-onboarding"'),
+        ) &&
+        !!payload.tools?.length &&
+        payload.tools.every(({ function: tool }) => tool.name === 'Ask');
+      if (!onboarding) return false;
+      count += 1;
+      if (options.fail) {
+        // Non-retryable failure: no visible content, so the static welcome stays in place.
+        response.writeHead(400, { 'content-type': 'application/json' });
+        response.end(JSON.stringify({ error: { message: 'onboarding unavailable' } }));
+        return true;
+      }
+      response.writeHead(200, { 'content-type': 'text/event-stream' });
+      response.end(protocolStream('chat-completions', { chunks: ['入驻问候'] }));
+      return true;
+    },
+    /** Wait until every newly invited member has sent exactly one onboarding request. */
+    async settle(expected: number) {
+      for (let i = 0; i < 150 && count < expected; i += 1) await delay(100);
+      assert.equal(count, expected, '每位新邀请成员只发出一次入驻模型请求');
+      await delay(500);
+      assert.equal(count, expected);
+    },
+  };
+}
+
 function launchWithProfile(profile: string) {
   const env: NodeJS.ProcessEnv = {
     ...process.env,
     LIMEA_USER_DATA_DIR: profile,
+    LIMEA_SKIP_FIRST_LAUNCH: '1',
     LIMEA_DISABLE_SANDBOX_SETUP: '1',
   };
   delete env.ELECTRON_RUN_AS_NODE;
@@ -162,6 +224,34 @@ async function failNextRead(app: ElectronApplication, channel: string, operation
   );
 }
 
+/** Fails the given operations in order; unrelated calls pass through until the sequence ends. */
+async function failReadSequence(app: ElectronApplication, channel: string, operations: string[]) {
+  await app.evaluate(
+    ({ ipcMain }, { key, operations }) => {
+      const handlers = (
+        ipcMain as unknown as {
+          _invokeHandlers: Map<string, (event: IpcMainInvokeEvent, ...args: unknown[]) => unknown>;
+        }
+      )._invokeHandlers;
+      const read = handlers.get(key);
+      if (!read) throw new Error('Missing test handler: ' + key);
+      let next = 0;
+      ipcMain.removeHandler(key);
+      ipcMain.handle(key, (event, ...args) => {
+        if ((args[0] as { op?: string } | undefined)?.op !== operations[next])
+          return read(event, ...args);
+        next += 1;
+        if (next === operations.length) {
+          ipcMain.removeHandler(key);
+          ipcMain.handle(key, read);
+        }
+        throw new Error('Temporary read failure');
+      });
+    },
+    { key: channel, operations },
+  );
+}
+
 type InvokeGate = { entered: boolean; release: () => void };
 
 async function holdNextInvoke(app: ElectronApplication, channel: string) {
@@ -215,9 +305,11 @@ test(
     const taskTitle = '项目权限检查';
     const result = '项目检查完成。';
     const requests: { text: string; tools: string[]; model: string }[] = [];
+    const onboarding = createOnboardingTally();
     const server = createServer(async (request, response) => {
       let chunks = '';
       for await (const chunk of request) chunks += chunk;
+      if (onboarding.answer(chunks, response)) return;
       const body = JSON.parse(chunks) as {
         messages: { role: string; content: unknown }[];
         tools?: { function: { name: string } }[];
@@ -286,12 +378,17 @@ test(
 
       await visible().getByRole('button', { name: '用户菜单' }).waitFor();
       const models = await configureDirectModels(page, server);
-      await page.evaluate(
-        async (names) => {
+      const assistantId = await page.evaluate(
+        async ({ assistantName, memberName }) => {
           await window.limea.saveDefaultPermission('request');
-          for (const name of names) await window.limea.characterLibrary({ type: 'create', name });
+          const created = await window.limea.characterLibrary({
+            type: 'create',
+            name: assistantName,
+          });
+          await window.limea.characterLibrary({ type: 'create', name: memberName });
+          return created.characterId;
         },
-        [assistant, member],
+        { assistantName: assistant, memberName: member },
       );
       const projectIds: string[] = [];
       for (const project of projects) {
@@ -313,6 +410,7 @@ test(
       for (const name of [assistant, member])
         await invite.getByRole('checkbox', { name, exact: true }).check();
       await invite.getByRole('button', { name: '确认邀请' }).click();
+      await onboarding.settle(2);
       await visible().getByRole('button', { name: '编辑公司资料' }).click();
       await visible()
         .getByRole('button', { name: /^公司资料/ })
@@ -395,10 +493,9 @@ test(
         .catch(async () => {
           assert.fail(JSON.stringify({ receipt: await receipt.innerText(), requests }));
         });
-      const task = await page.evaluate(async () => {
-        const [direct] = await window.limea.listTeamDirectChats();
-        return (await window.limea.listTeamWorkTasks(direct!.characterId))[0];
-      });
+      const task = await page.evaluate(async (characterId) => {
+        return (await window.limea.listTeamWorkTasks(characterId))[0];
+      }, assistantId);
       assert.equal(task?.workspaceId, projectIds[1]);
       assert.equal(task?.permissionMode, 'auto');
       await t.waitFor(() => {
@@ -645,6 +742,7 @@ test(
       messages: { role: string; content: unknown }[];
       tools?: { function: { name: string } }[];
     }[] = [];
+    const onboarding = createOnboardingTally();
     const waiting = Promise.withResolvers<void>();
     const firstChunk = '群内第 1 位回复';
     const secondChunk = '，已核对计划。';
@@ -656,6 +754,7 @@ test(
     const server = createServer(async (request, response) => {
       let body = '';
       for await (const chunk of request) body += chunk;
+      if (onboarding.answer(body, response)) return;
       const payload = JSON.parse(body) as (typeof requests)[number];
       requests.push(payload);
       const prompt = JSON.stringify(payload.messages.at(-1));
@@ -744,6 +843,7 @@ test(
       for (const name of [...employees, '群外同事'])
         await invite.getByRole('checkbox', { name, exact: true }).check();
       await invite.getByRole('button', { name: '确认邀请' }).click();
+      await onboarding.settle(employees.length + 1);
       await root().getByRole('button', { name: '团队添加菜单' }).click();
       await page.getByRole('menuitem', { name: '创建群聊' }).click();
       const picker = page.getByRole('dialog', { name: '创建群聊' });
@@ -1045,13 +1145,16 @@ test(
 
       await setMode('仅在被提及时');
       await input().fill('待放弃的发送');
-      await failNextRead(app, DESKTOP_IPC.teamGroup, 'send');
+      // The send fails, then the follow-up open read fails too, so the room stays failed.
+      await failReadSequence(app, DESKTOP_IPC.teamGroup, ['send', 'open']);
       await send().click();
+      await root().getByRole('button', { name: '重试加载成员', exact: true }).waitFor();
       const abandon = root().getByRole('button', { name: '放弃并编辑', exact: true });
       await abandon.waitFor();
       assert.ok(await send().isDisabled());
       await abandon.click();
       await t.waitFor(async () => assert.ok(await send().isEnabled()));
+      assert.ok(await input().evaluate((element) => element === document.activeElement));
       assert.equal(await input().inputValue(), '待放弃的发送');
       await sendPlain('放弃后修改并发送');
       await t.waitFor(async () => assert.equal(await input().inputValue(), ''));
@@ -1655,9 +1758,11 @@ test('Team 私聊在输入框内暂存附件，可只发附件，重启后可查
     .png()
     .toBuffer();
   const requests: string[] = [];
+  const onboarding = createOnboardingTally();
   const server = createServer(async (request, response) => {
     let body = '';
     for await (const chunk of request) body += chunk;
+    if (onboarding.answer(body, response)) return;
     requests.push(body);
     response.writeHead(200, { 'content-type': 'text/event-stream' });
     response.end(protocolStream('chat-completions', { chunks: ['附件已收到'] }));
@@ -1696,6 +1801,7 @@ test('Team 私聊在输入框内暂存附件，可只发附件，重启后可查
     for (const name of ['小舟', '小岛'])
       await invite.getByRole('checkbox', { name, exact: true }).check();
     await invite.getByRole('button', { name: '确认邀请' }).click();
+    await onboarding.settle(2);
 
     await member('小舟').click();
     await input().waitFor();
@@ -1780,9 +1886,11 @@ test('公司助理从已入职角色中选择，更换后私聊和草稿跟随�
     messages: { role: string; content: string }[];
     tools?: { function: { name: string } }[];
   }[] = [];
+  const onboarding = createOnboardingTally();
   const server = createServer(async (request, response) => {
     let body = '';
     for await (const chunk of request) body += chunk;
+    if (onboarding.answer(body, response)) return;
     calls.push(JSON.parse(body));
     response.writeHead(200, { 'content-type': 'text/event-stream' });
     if (calls.length === 1) {
@@ -1794,7 +1902,7 @@ test('公司助理从已入职角色中选择，更换后私聊和草稿跟随�
     }
     if (calls.length === 2) await secondText.promise;
     const mention =
-      calls.length === 4 ? '\n\n可以找 @知更鸟。@未入职角色 和 mail@知更鸟 是普通文字。' : '';
+      calls.length === 5 ? '\n\n可以找 @知更鸟。@未入职角色 和 mail@知更鸟 是普通文字。' : '';
     response.end(
       protocolStream('chat-completions', { chunks: ['角色回信', String(calls.length) + mention] }),
     );
@@ -1834,16 +1942,17 @@ test('公司助理从已入职角色中选择，更换后私聊和草稿跟随�
     await toolbar.locator('.chat-composer-model-trigger').click();
     await page.getByRole('menuitem', { name: '添加模型' }).click();
     const models = await configureDirectModels(page, server);
+    await onboarding.settle(2);
     await root.getByRole('button', { name: '返回 Team' }).click();
     await openDirectSettings(page);
-    await effort.filter({ hasText: '思考 high' }).click();
+    await effort.filter({ hasText: '思考 高' }).click();
     const slider = page.getByRole('slider', { name: '推理强度' });
     await slider.press('End');
     await slider.press('Escape');
     await sidebar.getByRole('button', { name: '知更鸟', exact: true }).click();
-    await effort.filter({ hasText: 'high' }).waitFor();
+    await effort.filter({ hasText: '高' }).waitFor();
     await fireflyRow.click();
-    await effort.filter({ hasText: 'max' }).waitFor();
+    await effort.filter({ hasText: '极致' }).waitFor();
     assert.equal(await composer.inputValue(), '私聊消息');
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await page.clock.install();
@@ -1877,14 +1986,12 @@ test('公司助理从已入职角色中选择，更换后私聊和草稿跟随�
     assert.deepEqual(calls[0]?.tools?.map((tool) => tool.function.name).sort(), teamDirectTools);
     assert.equal(calls[0]?.model, 'deepseek-flash');
     assert.equal(calls[0]?.reasoning_effort, 'max');
-    const system = calls[0]!.messages
-      .filter((message) => message.role === 'system')
-      .map((message) => message.content)
-      .join('\n');
+    const system = systemPrompt(calls[0]!.messages);
     assert.match(system, /流萤/);
     assert.match(system, /纯文本|plain text/i);
     assert.match(system, /Markdown/);
     assert.doesNotMatch(system, /Current command environment|用户需要整理或保存文档时/);
+    assert.doesNotMatch(system, assistantRolePrompt);
     await composer.fill('流萤的草稿');
 
     const settings = root.getByRole('button', { name: '编辑公司资料' });
@@ -1959,7 +2066,7 @@ test('公司助理从已入职角色中选择，更换后私聊和草稿跟随�
     await upgrade.click();
     await upgrade.waitFor({ state: 'hidden' });
     await openDirectSettings(page);
-    await effort.filter({ hasText: 'max' }).click();
+    await effort.filter({ hasText: '极致' }).click();
     await slider.press('Home');
     await slider.press('Escape');
     await composer.fill('刚才说了什么？');
@@ -1978,10 +2085,9 @@ test('公司助理从已入职角色中选择，更换后私聊和草稿跟随�
     assert.equal(new Set(dotHeights).size, 1);
     secondText.resolve();
     await root.getByRole('log').getByText('角色回信2', { exact: true }).waitFor();
-    assert.match(
-      JSON.stringify(calls[1]!.messages.filter((message) => message.role === 'system')),
-      /回信时记住星海工作室/,
-    );
+    const appointedPrompt = systemPrompt(calls[1]!.messages);
+    assert.match(appointedPrompt, /回信时记住星海工作室/);
+    assert.match(appointedPrompt, assistantRolePrompt);
     assert.equal(calls[1]?.reasoning_effort, 'low');
     const timeNotices = calls[1]!.messages.filter(
       (message) =>
@@ -1998,8 +2104,13 @@ test('公司助理从已入职角色中选择，更换后私聊和草稿跟随�
             !timeNotices.includes(message) &&
             !message.content.startsWith('Company roster and recent incoming member notes'),
         )
-        .map((message) => [message.role, message.content]),
+        .map((message) => [
+          message.role,
+          message.content.startsWith('{"type":"team-onboarding"') ? '入驻信封' : message.content,
+        ]),
       [
+        ['user', '入驻信封'],
+        ['assistant', '入驻问候'],
         ['user', '私聊消息'],
         ['assistant', '角色回信1'],
         ['user', '刚才说了什么？'],
@@ -2025,6 +2136,7 @@ test('公司助理从已入职角色中选择，更换后私聊和草稿跟随�
     await root.getByRole('log').getByText('角色回信3', { exact: true }).waitFor();
     assert.doesNotMatch(JSON.stringify(calls[2]!.messages), /角色回信1|刚才说了什么/);
     assert.match(JSON.stringify(calls[2]!.messages), /知更鸟/);
+    assert.match(systemPrompt(calls[2]!.messages), assistantRolePrompt);
     assert.equal(calls[2]?.reasoning_effort, 'high');
     assert.equal(
       await page.evaluate(
@@ -2034,6 +2146,12 @@ test('公司助理从已入职角色中选择，更换后私聊和草稿跟随�
     );
     await fireflyRow.click();
     assert.equal(await composer.inputValue(), '流萤的草稿');
+    await composer.fill('卸任后的私聊');
+    await composer.press('Enter');
+    await root.getByRole('log').getByText('角色回信4', { exact: true }).waitFor();
+    const formerAssistantPrompt = systemPrompt(calls[3]!.messages);
+    assert.match(formerAssistantPrompt, /回信时记住星海工作室/);
+    assert.doesNotMatch(formerAssistantPrompt, assistantRolePrompt);
 
     await page.reload();
     await enterTeam();
@@ -2062,10 +2180,11 @@ test('公司助理从已入职角色中选择，更换后私聊和草稿跟随�
     await effort.waitFor({ state: 'hidden' });
     await assistantInput.fill('你好助理');
     await assistantInput.press('Enter');
-    await root.getByRole('log').getByText('角色回信4', { exact: true }).waitFor();
-    assert.doesNotMatch(JSON.stringify(calls[3]!.messages), /角色回信1|首次提问/);
-    assert.equal(calls[3]?.model, plainModelId);
-    assert.equal(calls[3]?.reasoning_effort, undefined);
+    await root.getByRole('log').getByText('角色回信5', { exact: true }).waitFor();
+    assert.doesNotMatch(JSON.stringify(calls[4]!.messages), /角色回信1|首次提问/);
+    assert.match(systemPrompt(calls[4]!.messages), assistantRolePrompt);
+    assert.equal(calls[4]?.model, plainModelId);
+    assert.equal(calls[4]?.reasoning_effort, undefined);
     const mentionButton = root
       .getByRole('log')
       .getByRole('button', { name: '@知更鸟', exact: true });
@@ -2094,12 +2213,12 @@ test('公司助理从已入职角色中选择，更换后私聊和草稿跟随�
     const reopened = await app.firstWindow();
     const restarted = reopened.locator('.workspace-root:visible');
     await restarted.locator('.cy-mode-switch').getByText('Team', { exact: true }).click();
-    await restarted.getByRole('log').getByText('角色回信4', { exact: true }).waitFor();
+    await restarted.getByRole('log').getByText('角色回信5', { exact: true }).waitFor();
     await restarted.getByRole('button', { name: '流萤', exact: true }).click();
     await restarted.getByRole('log').getByText('角色回信2', { exact: true }).waitFor();
     await (await openDirectSettings(reopened)).locator('button[title="deepseek-flash"]').waitFor();
     await selectDirectModel(reopened, models.reasoning);
-    await restarted.getByRole('button', { name: /^推理强度: low$/ }).waitFor();
+    await restarted.getByRole('button', { name: /^推理强度: 低$/ }).waitFor();
     // Work 项目列表暂时不可用时，助理仍按自己的模型目录显示当前选择。
     await failNextRead(app, DESKTOP_IPC.getWorkspaces);
     await reopened.reload();
@@ -2117,7 +2236,7 @@ test('公司助理从已入职角色中选择，更换后私聊和草稿跟随�
     const assistantEffort = restarted.getByRole('button', { name: /^推理强度:/ });
     assert.ok(await assistantEffort.isDisabled());
     await retryHistory.click();
-    await restarted.getByRole('log').getByText('角色回信4', { exact: true }).waitFor();
+    await restarted.getByRole('log').getByText('角色回信5', { exact: true }).waitFor();
     await switchRestartedMode('Work');
     await restarted.getByRole('navigation', { name: '工作区入口', exact: true }).waitFor();
     const directory = await holdNextInvoke(app, DESKTOP_IPC.teamDirectList);
@@ -2136,7 +2255,7 @@ test('公司助理从已入职角色中选择，更换后私聊和草稿跟随�
     await restarted.getByRole('log').getByRole('button', { name: '@知更鸟', exact: true }).click();
     await restarted.getByRole('textbox', { name: '给知更鸟发消息' }).waitFor();
     await restarted.getByRole('log').getByText('角色回信3', { exact: true }).waitFor();
-    assert.equal(calls.length, 4);
+    assert.equal(calls.length, 5);
   } finally {
     firstText.resolve();
     finishFirst.resolve();
@@ -2157,10 +2276,13 @@ test(
       tools?: { function: { name: string } }[];
       messages: { role: string; content: unknown }[];
     }[] = [];
+    const onboarding = createOnboardingTally();
     const server = createServer(async (req, res) => {
       const chunks: Buffer[] = [];
       for await (const chunk of req) chunks.push(Buffer.from(chunk));
-      const body = JSON.parse(Buffer.concat(chunks).toString()) as (typeof requests)[number];
+      const text = Buffer.concat(chunks).toString();
+      if (onboarding.answer(text, res)) return;
+      const body = JSON.parse(text) as (typeof requests)[number];
       requests.push(body);
       res.writeHead(200, { 'content-type': 'text/event-stream' });
       if (requests.length === 1)
@@ -2202,6 +2324,7 @@ test(
       const invite = page.getByRole('dialog', { name: '邀请成员' });
       await invite.getByRole('checkbox', { name: '流萤', exact: true }).check();
       await invite.getByRole('button', { name: '确认邀请' }).click();
+      await onboarding.settle(1);
       await root
         .getByRole('navigation', { name: '团队会话' })
         .getByRole('button', { name: '流萤', exact: true })
@@ -2364,6 +2487,336 @@ test(
       server.closeAllConnections();
       server.close();
       await rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    }
+  },
+);
+
+test('公司七个本地编程智能体子页可以返回，角色执行渠道重启后保留', { timeout: 90000 }, async () => {
+  const profile = await mkdtemp(join(tmpdir(), 'limea-external-agent-settings-'));
+  const names = ['渠道测试甲', '渠道测试乙'];
+  const agentNames = [
+    'DeepSeek Harness',
+    'Codex',
+    'Claude Code',
+    'Google Antigravity',
+    'Cursor',
+    'OpenCode',
+    'Qwen Code',
+  ];
+  let app: ElectronApplication | undefined;
+
+  const visible = (page: Page) => page.locator('.workspace-root:visible');
+  const enterTeam = (page: Page) =>
+    visible(page).locator('.cy-mode-switch').getByText('Team', { exact: true }).click();
+  async function roleChannel(page: Page, name: string) {
+    await visible(page)
+      .getByRole('navigation', { name: '团队会话' })
+      .getByRole('button', { name, exact: true })
+      .click();
+    return (await openDirectSettings(page)).getByRole('combobox', {
+      name: '执行渠道',
+      exact: true,
+    });
+  }
+
+  try {
+    app = await launchWithProfile(profile);
+    let page = await app.firstWindow();
+    await visible(page).getByRole('button', { name: '用户菜单' }).waitFor();
+    const ids = await page.evaluate(async (names) => {
+      const ids = [];
+      for (const name of names)
+        ids.push((await window.limea.characterLibrary({ type: 'create', name })).characterId);
+      return ids;
+    }, names);
+    await enterTeam(page);
+    await visible(page).getByRole('textbox', { name: '公司名称' }).fill('渠道测试公司');
+    await visible(page).getByRole('button', { name: '创建公司' }).click();
+    const invite = page.getByRole('dialog', { name: '邀请成员' });
+    for (const name of names) await invite.getByRole('checkbox', { name, exact: true }).check();
+    await invite.getByRole('button', { name: '确认邀请' }).click();
+    await invite.waitFor({ state: 'hidden' });
+
+    await visible(page).getByRole('button', { name: '编辑公司资料' }).click();
+    const company = visible(page).locator('.company-settings-page');
+    const overview = company.locator('.company-external-agent-list').getByRole('button');
+    await company.getByRole('heading', { name: '本地编程智能体', exact: true }).waitFor();
+    assert.deepEqual(await overview.locator('strong').allTextContents(), agentNames);
+    for (const name of agentNames) {
+      const channel = company.getByRole('button', { name, exact: true });
+      assert.equal(await channel.getByText('CLI', { exact: true }).count(), 1);
+      await channel.click();
+      await company.getByRole('heading', { level: 1, name, exact: true }).waitFor();
+      for (const heading of ['检测状态', '程序路径', '版本', '登录状态'])
+        await company.getByRole('heading', { name: heading, exact: true }).waitFor();
+      await company.getByText('暂无程序路径', { exact: true }).waitFor();
+      await company.getByRole('button', { name: '返回公司设置' }).click();
+    }
+
+    await visible(page).getByRole('button', { name: '返回 Team', exact: true }).click();
+    const first = await roleChannel(page, names[0]!);
+    await first.getByText('LimeA', { exact: true }).waitFor();
+    await first.click();
+    await page.getByRole('option', { name: 'Codex', exact: true }).click();
+    await first.getByText('Codex', { exact: true }).waitFor();
+    assert.deepEqual(
+      await page.evaluate(
+        (ids) => Promise.all(ids.map((id) => window.limea.getTeamWorkAgent(id))),
+        ids,
+      ),
+      ['codex', null],
+    );
+
+    await app.close();
+    app = await launchWithProfile(profile);
+    page = await app.firstWindow();
+    await visible(page).getByRole('button', { name: '用户菜单' }).waitFor();
+    await enterTeam(page);
+    await (await roleChannel(page, names[0]!)).getByText('Codex', { exact: true }).waitFor();
+    await (await roleChannel(page, names[1]!)).getByText('LimeA', { exact: true }).waitFor();
+  } finally {
+    await app?.close();
+    await rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  }
+});
+
+test(
+  'Team 经原生完全访问确认后通过假 Codex 交办并保存 Work 结果',
+  { skip: process.platform !== 'win32' || process.arch !== 'x64', timeout: 90_000 },
+  async () => {
+    const profile = await mkdtemp(join(tmpdir(), 'limea-external-codex-ui-'));
+    const project = join(profile, '受控测试项目');
+    const executable = join(profile, 'codex.exe');
+    const requestEnd = '请在结论中标明核对日期 <临时记录>。';
+    const request = '把记录核对交给外部执行器。\n' + '保留原始内容。\n'.repeat(170) + requestEnd;
+    const title = '外部记录核对';
+    const instructions = '只读取临时测试记录。';
+    const result = '临时记录核对完成。';
+    const followup =
+      '继续核对记录。\n' + '保留记录内容以便逐行核对。\n'.repeat(18_000) + '确认最后一行。';
+    const followupResult = '已返回本轮临时记录。';
+    const command = 'Get-Content notes.txt';
+    const launches = join(profile, 'external-launches.log');
+    const server = createServer(async (req, res) => {
+      let input = '';
+      for await (const chunk of req) input += chunk;
+      const { messages } = JSON.parse(input) as {
+        messages: { role: string; content: string }[];
+      };
+      const index = messages.findLastIndex(
+        ({ role, content }) => role === 'user' && content === request,
+      );
+      res.writeHead(200, { 'content-type': 'text/event-stream' });
+      if (index === messages.length - 1)
+        res.end(
+          readProtocolStream(
+            'chat-completions',
+            { title, instructions },
+            {
+              name: 'TeamWorkDispatch',
+              callId: 'external-test-dispatch',
+            },
+          ),
+        );
+      else res.end(protocolStream('chat-completions', { chunks: ['已记录外部交办。'] }));
+    });
+    let app: ElectronApplication | undefined;
+    try {
+      await mkdir(project);
+      await copyFile(process.execPath, executable);
+      await writeFile(
+        join(profile, 'login'),
+        "if (process.argv[2] === 'status') console.log('Logged in');",
+      );
+      await writeFile(
+        join(project, 'app-server'),
+        `
+        require('node:fs').appendFileSync(${JSON.stringify(launches)}, 'started' + String.fromCharCode(10));
+        const { createInterface } = require('node:readline');
+        const send = (value) => console.log(JSON.stringify(value));
+        const threadId = 'fixture-thread';
+        const turnId = 'fixture-turn';
+        const complete = (response) => {
+          send({ method: 'item/agentMessage/delta', params: { threadId, turnId, delta: response } });
+          send({ method: 'turn/completed', params: { threadId, turn: { id: turnId, status: 'completed' } } });
+        };
+        let awaitsApproval = false;
+        createInterface({ input: process.stdin }).on('line', (line) => {
+          const { id, method, params, result: reply } = JSON.parse(line);
+          if (!id) return;
+          if (id === 'fixture-approval') {
+            if (!awaitsApproval || reply?.decision !== 'accept') process.exit(8);
+            awaitsApproval = false;
+            complete(${JSON.stringify(result)});
+            return;
+          }
+          if (method === 'initialize') send({ id, result: {} });
+          if (method === 'account/read') send({ id, result: { account: { type: 'chatgpt', email: 'fixture@example.invalid' } } });
+          if (method === 'thread/start' || method === 'thread/resume') send({ id, result: { thread: { id: threadId } } });
+          if (method !== 'turn/start') return;
+          const content = params.input[0].text;
+          send({ id, result: { turn: { id: turnId } } });
+          send({ method: 'turn/started', params: { threadId, turn: { id: turnId } } });
+          if (content === ${JSON.stringify(followup)}) complete(${JSON.stringify(followupResult)});
+          else if (content === ${JSON.stringify(instructions)}) {
+            awaitsApproval = true;
+            send({
+              id: 'fixture-approval',
+              method: 'item/commandExecution/requestApproval',
+              params: { threadId, turnId, command: ${JSON.stringify(command)}, cwd: process.cwd() },
+            });
+          } else process.exit(7);
+        });
+      `,
+      );
+      server.listen(0, '127.0.0.1');
+      await once(server, 'listening');
+      app = await launchWithProfile(profile);
+      await app.evaluate(({ dialog }, executable) => {
+        dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [executable] });
+        dialog.showMessageBox = async () => ({ response: 1, checkboxChecked: false });
+      }, executable);
+      const page = await app.firstWindow();
+      const root = page.locator('.workspace-root:visible');
+      await root.getByRole('button', { name: '用户菜单' }).waitFor();
+      await configureLocalModel(page, server);
+      const registered = await page.evaluate(() =>
+        window.limea.chooseExternalAgentExecutable('codex'),
+      );
+      assert.equal(registered?.availability, 'available');
+      await app.evaluate(({ dialog }, project) => {
+        dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [project] });
+      }, project);
+      assert.ok(
+        await page.evaluate(() => window.limea.chooseWorkspace(crypto.randomUUID(), 'work')),
+      );
+      await root.locator('.cy-mode-switch').getByText('Team', { exact: true }).click();
+      await root.getByRole('textbox', { name: '公司名称' }).fill('外部交办测试公司');
+      await root.getByRole('button', { name: '创建公司' }).click();
+      await page.getByRole('dialog').getByRole('button', { name: '稍后邀请' }).click();
+      const settings = await openDirectSettings(page);
+      await settings.getByRole('combobox', { name: '执行渠道' }).click();
+      await page.getByRole('option', { name: 'Codex', exact: true }).click();
+      await root.getByRole('button', { name: '选择工作项目' }).click();
+      await page.getByText('受控测试项目', { exact: true }).click();
+      await root.getByRole('button', { name: '外部交办', exact: true }).click();
+      const composer = root.getByRole('textbox', { name: '给助理发消息' });
+      let reviewWindowCount = 0;
+      app.on('window', () => reviewWindowCount++);
+      async function allow(review: Page, expected: string, label: RegExp) {
+        const detail = review.locator('#request');
+        const operation = review.getByRole('button', { name: label });
+        await detail.waitFor();
+        const text = await detail.textContent();
+        assert.ok(text?.includes(project) && text.includes(expected));
+        assert.equal(await operation.isDisabled(), true);
+        await detail.evaluate((element) => {
+          element.scrollTop = element.scrollHeight;
+        });
+        await review.getByRole('checkbox').check();
+        await operation.click();
+      }
+      await composer.fill(request);
+      const launchReview = app.waitForEvent('window');
+      await composer.press('Enter');
+      await allow(await launchReview, requestEnd, /允许本次|Allow this turn/);
+      const receipt = root.getByRole('article', { name: title });
+      await receipt.getByText('Codex', { exact: true }).waitFor();
+      await receipt.getByRole('button', { name: '查看工作会话' }).click();
+      const operationReview = app.waitForEvent('window');
+      await root.getByRole('button', { name: '查看并决定' }).click();
+      const operation = await operationReview;
+      await operation.getByRole('heading', { name: /^Codex / }).waitFor();
+      await allow(operation, command, /允许一次|Allow once/);
+      await root.getByTestId('chat').getByText(result, { exact: true }).waitFor();
+      await page.waitForFunction(
+        async (characterId) =>
+          (await window.limea.listTeamWorkTasks(characterId))[0]?.status === 'completed',
+        BLANK_CHARACTER_ID,
+        { polling: 100 },
+      );
+
+      const task = await page.evaluate(async (characterId) => {
+        return (await window.limea.listTeamWorkTasks(characterId))[0];
+      }, BLANK_CHARACTER_ID);
+      const workspace = await page.evaluate(
+        (characterId) => window.limea.getTeamWorkProject(characterId),
+        BLANK_CHARACTER_ID,
+      );
+      assert.ok(task?.workSessionId && workspace?.revision !== undefined);
+      const manual = { sessionId: task.workSessionId, requestKey: randomUUID(), content: followup };
+      const followupReview = app.waitForEvent('window');
+      await page.evaluate((input) => {
+        void window.limea.startRun(input);
+      }, manual);
+      await allow(await followupReview, followup, /允许本次|Allow this turn/);
+      await root.getByTestId('chat').getByText(followupResult, { exact: true }).waitFor();
+      let sourceRequestKey: string;
+      let workRunId: string;
+      // Read the durable identity because the renderer above deliberately drops the launch receipt.
+      const database = new DatabaseSync(join(profile, 'storage', 'limea.sqlite'), {
+        readOnly: true,
+      });
+      try {
+        const source = database
+          .prepare('SELECT request_key FROM runs WHERE run_id=?')
+          .get(task.sourceRunId);
+        const lookupWork = database.prepare(
+          'SELECT run_id,status FROM runs WHERE session_id=? AND request_key=?',
+        );
+        let work = lookupWork.get(manual.sessionId, manual.requestKey);
+        for (let i = 0; work?.status === 'running' && i < 40; i++) {
+          await delay(50);
+          work = lookupWork.get(manual.sessionId, manual.requestKey);
+        }
+        assert.equal(typeof source?.request_key, 'string');
+        assert.equal(typeof work?.run_id, 'string');
+        assert.equal(work?.status, 'completed');
+        sourceRequestKey = String(source?.request_key);
+        workRunId = String(work?.run_id);
+      } finally {
+        database.close();
+      }
+      await rm(executable, { force: true, maxRetries: 10, retryDelay: 50 });
+      const team = {
+        characterId: BLANK_CHARACTER_ID,
+        requestKey: sourceRequestKey,
+        content: request,
+        externalWorkRequested: true as const,
+        workDispatch: { workspaceId: workspace.workspaceId, projectRevision: workspace.revision },
+      };
+      assert.equal(reviewWindowCount, 3);
+      const recovered = await page.evaluate(
+        async ({ team, manual }) => ({
+          team: (await window.limea.startTeamDirectRun(team)).run.runId,
+          manual: (await window.limea.startRun(manual)).run.runId,
+          changed: await window.limea
+            .startTeamDirectRun({
+              ...team,
+              workDispatch: {
+                ...team.workDispatch,
+                projectRevision: team.workDispatch.projectRevision + 1,
+              },
+            })
+            .then(
+              () => 'accepted',
+              (reason: { code?: string; message?: string }) => reason.code ?? reason.message,
+            ),
+        }),
+        { team, manual },
+      );
+      assert.deepEqual(recovered, {
+        team: task.sourceRunId,
+        manual: workRunId,
+        changed: 'request-key-conflict',
+      });
+      assert.equal(reviewWindowCount, 3);
+      assert.equal((await readFile(launches, 'utf8')).trim().split('\n').length, 2);
+    } finally {
+      await app?.close();
+      server.closeAllConnections();
+      server.close();
+      await rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
     }
   },
 );
@@ -2796,10 +3249,12 @@ test(
     const readAfterClear = '清除工作区后读取原来的文本';
     const readAsFull = '完全访问时读取目录外文本';
     const messages: { input: string; body: string; results: string[]; tools: string[] }[] = [];
+    const onboarding = createOnboardingTally();
     const server = createServer(async (request, response) => {
       const chunks: Buffer[] = [];
       for await (const chunk of request) chunks.push(Buffer.from(chunk));
       const body = Buffer.concat(chunks).toString('utf8');
+      if (onboarding.answer(body, response)) return;
       const model = JSON.parse(body) as {
         messages: { role: string; content: string }[];
         tools?: { function: { name: string } }[];
@@ -2909,6 +3364,7 @@ test(
         await invite.getByRole('checkbox', { name, exact: true }).check();
       await invite.getByRole('button', { name: '确认邀请' }).click();
       await invite.waitFor({ state: 'hidden' });
+      await onboarding.settle(2);
       await page.evaluate((selection) => window.limea.setTeamWorkProject(selection), {
         characterId: first,
         workspaceId: project.workspaceId,
@@ -3075,6 +3531,7 @@ test('Team 私聊在当前会话审批联网，复用同站授权并阻止被拒
   const searchRequests: string[] = [];
   const pageRequests: string[] = [];
   const calls: { input: string; tools: string[]; results: string[] }[] = [];
+  const onboarding = createOnboardingTally();
 
   const server = createServer(async (request, response) => {
     if (request.url === '/article') {
@@ -3093,7 +3550,9 @@ test('Team 私聊在当前会话审批联网，复用同站授权并阻止被拒
       );
       return;
     }
-    const body = JSON.parse(Buffer.concat(chunks).toString('utf8')) as {
+    const text = Buffer.concat(chunks).toString('utf8');
+    if (onboarding.answer(text, response)) return;
+    const body = JSON.parse(text) as {
       messages: { role: string; content: string }[];
       tools?: { function: { name: string } }[];
     };
@@ -3160,6 +3619,7 @@ test('Team 私聊在当前会话审批联网，复用同站授权并阻止被拒
     for (const name of ['联网甲', '联网乙'])
       await invite.getByRole('checkbox', { name, exact: true }).check();
     await invite.getByRole('button', { name: '确认邀请' }).click();
+    await onboarding.settle(2);
 
     const members = root.getByRole('navigation', { name: '团队会话' });
     await members.getByRole('button', { name: '联网甲', exact: true }).click();
@@ -4152,9 +4612,11 @@ test('模式侧栏、草稿、后台流式回复、共享面板与重启回放',
     messages: { role?: string; content: unknown }[];
   }[] = [];
   const pending: ServerResponse[] = [];
+  const onboarding = createOnboardingTally({ fail: true });
   const server = createServer(async (request, response) => {
     let body = '';
     for await (const chunk of request) body += chunk;
+    if (onboarding.answer(body, response)) return;
     const data = JSON.parse(body) as (typeof requests)[number];
     response.writeHead(200, { 'content-type': 'text/event-stream' });
     if (
@@ -4437,6 +4899,7 @@ test('模式侧栏、草稿、后台流式回复、共享面板与重启回放',
     await inviteDialog().getByRole('checkbox', { name: '流萤', exact: true }).check();
     await inviteDialog().getByRole('button', { name: '确认邀请' }).click();
     await fireflyRow.waitFor();
+    await onboarding.settle(1);
     await addMenu.click();
     await menu.getByRole('menuitem', { name: '创建群聊' }).click();
     const chatPicker = page.getByRole('dialog', { name: '创建群聊' });
@@ -4455,6 +4918,7 @@ test('模式侧栏、草稿、后台流式回复、共享面板与重启回放',
     await inviteDialog().getByRole('checkbox', { name: '知更鸟' }).check();
     await inviteDialog().getByRole('button', { name: '确认邀请' }).click();
     await companyMembers.getByText('知更鸟', { exact: true }).waitFor();
+    await onboarding.settle(2);
     await backToTeam.click();
     const welcome = '你好，我是流萤。今天想聊些什么？';
     await fireflyRow.getByText(welcome, { exact: true }).waitFor();
@@ -4478,9 +4942,10 @@ test('模式侧栏、草稿、后台流式回复、共享面板与重启回放',
     await fireflyRow.getByText('私聊回复', { exact: true }).waitFor();
     await switchTo('Work');
     await switchTo('Team');
-    await memberWelcome.waitFor();
     await visible().getByRole('log').getByText('私聊回复', { exact: true }).waitFor();
-    assert.equal(await visible().getByRole('log').locator('.team-bubble').count(), 3);
+    // 静态欢迎语只在尚无真实私聊内容时显示，有对话后不再保留。
+    assert.equal(await memberWelcome.count(), 0);
+    assert.equal(await visible().getByRole('log').locator('.team-bubble').count(), 2);
     await visible().getByRole('heading', { name: '流萤', exact: true }).getByRole('button').click();
     await addMenu.click();
     await menu.getByRole('menuitem', { name: '创建群聊' }).click();
@@ -4701,17 +5166,7 @@ test('模式侧栏、草稿、后台流式回复、共享面板与重启回放',
     assert.equal(requests.length, 4);
     await page.evaluate(() => window.limea.characterLibrary({ type: 'create', name: '学习搭档' }));
     await switchTo('Learn');
-    const partner = visible().locator('.character-tile').filter({ hasText: '学习搭档' });
-    await partner.waitFor({ state: 'attached' });
-    // Team 预览添加的两张角色卡可能把学习搭档排到轮播首屏之外。
-    if (!(await partner.isVisible())) {
-      await visible().getByRole('button', { name: '下一个角色', exact: true }).click();
-    }
-    await partner.click();
-    await visible()
-      .locator('.character-tile[aria-pressed=true]')
-      .filter({ hasText: '学习搭档' })
-      .waitFor();
+    await selectCarouselCharacter(visible(), '学习搭档');
     await textarea().fill('抽查数据库知识');
     await textarea().press('Enter');
     for (let attempt = 0; pending.length < 5 && attempt < 150; attempt++)
@@ -4767,7 +5222,6 @@ test('模式侧栏、草稿、后台流式回复、共享面板与重启回放',
     await quiz.locator('textarea').fill('只能用来编辑图片');
     await quiz.getByRole('button', { name: '继续', exact: true }).click();
     await quiz.getByRole('button', { name: '暂不回答', exact: true }).click();
-    await quiz.getByRole('button', { name: '提交', exact: true }).click();
     for (let attempt = 0; pending.length < 6 && attempt < 150; attempt++)
       await page.waitForTimeout(100);
     assert.equal(pending.length, 6);

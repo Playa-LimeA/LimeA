@@ -77,9 +77,9 @@ Microsoft MXC
 ================================================================================
 许可 / License:   MIT License
 版权 / Copyright: Copyright (c) 2023 LobeHub
-引入范围:         21 个官方静态厂商、模型及 ModelContextProtocol SVG，随默认界面打包；未引入 LobeHub 界面组件。
+引入范围:         26 个官方静态厂商、模型、编程智能体及 ModelContextProtocol SVG，随默认界面打包；未引入 LobeHub 界面组件。
 资源目录:         src/ui/default/assets/model-vendors
-组件:             src/ui/default/components/model-vendor-icon.tsx、model-icon.tsx
+组件:             src/ui/default/components/brand-icon.tsx、model-vendor-icon.tsx、model-icon.tsx
 来源包:           @lobehub/icons-static-svg 1.95.1
 上游提交:         49a2130df7bfa5eb1b088261bff20a37e2967789
 源码:             https://github.com/lobehub/lobe-icons
@@ -88,7 +88,8 @@ Microsoft MXC
 说明:             除下述主题适配外保留 SVG 原始内容；GLM 和智谱统一使用 Z.ai 标识，小米使用 XiaomiMiMo 标识。
                   阿里云百炼使用 alibabacloud-color.svg，火山方舟使用 volcengine-color.svg，
                   模型使用 Claude、Qwen、Doubao、Gemma、Grok、Meta、Mistral、Cohere、Yi 的独立标识。
-                  21 个资源均取自上述固定版本，包校验不变；MCP 导航使用 mcp.svg。
+                  26 个资源均取自上述固定版本；MCP 导航使用 mcp.svg。
+                  编程智能体列表使用 DeepSeek、Codex、Claude Code、Antigravity、Cursor、OpenCode 标识。
                   单色 SVG 通过遮罩继承界面文字颜色，彩色 SVG 保留上游配色。
                   Kimi 图标在原始路径上增加宿主主题适配：浅色使用黑色 K，深色使用白色 K，蓝色点缀保留原色。
                   model-brand.ts 参考同一上游提交 src/features/modelConfig.ts 的家族别名，
@@ -148,7 +149,7 @@ Typeset 排版样式来自 https://ui.shadcn.com/typeset.css，保存在 src/ui/
                   https://github.com/BurntSushi/ripgrep/tree/15.0.0
 完整声明:         LICENSES/Picomatch-LICENSE.txt、VSCode-Ripgrep-LICENSE.txt、Ripgrep-LICENSE-MIT.txt
 分发:             原生引擎随应用资源打包，不从用户 PATH 选择，不在运行时下载
-所含组件:         PCRE2 10.45 使用 BSD 许可，完整声明在 LICENSES/PCRE2-LICENCE.md；LimeA 未开放其正则模式
+所含组件:         PCRE2 10.45 使用 BSD 许可，完整声明在 LICENSES/PCRE2-BSD.txt；LimeA 未开放其正则模式
 
 ================================================================================
 11. Cyrene-Agent 语音合成模块
@@ -258,3 +259,12 @@ Typeset 排版样式来自 https://ui.shadcn.com/typeset.css，保存在 src/ui/
 来源:             https://github.com/primer/octicons
 复用范围:         插件市场仓库入口的 mark-github-16 图标；以 currentColor 适配主题色
 完整声明:         LICENSES/GitHub-Octicons-LICENSE.txt
+
+================================================================================
+22. Qwen Code Desktop Shell 图标
+================================================================================
+许可 / License:   Apache License 2.0
+版权 / Copyright: Copyright 2026 Qwen Team
+来源:             https://github.com/QwenLM/qwen-code/blob/82d9ac31f8676f2bb01d50887fe99ebd8b6ce314/packages/desktop/bootstrap/qwen-code-logo.svg
+复用范围:         src/ui/default/assets/model-vendors/qwen-code.svg，用于编程智能体列表的 Qwen Code 标识，保留原始内容。
+完整声明:         LICENSES/Qwen-Code-LICENSE.txt

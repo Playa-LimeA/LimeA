@@ -17,6 +17,7 @@ import type { DesktopApi } from '../src/shared/contracts/app.ts';
 import type { ContextArchivePage } from '../src/shared/contracts/context-archive.ts';
 import { protocolStream } from './fixtures/model-protocol-stream.ts';
 import { readProtocolStream } from './fixtures/read-protocol-stream.ts';
+import { seedProcessDensity } from './fixtures/process-density.ts';
 
 declare const window: Window & {
   limea: DesktopApi;
@@ -134,6 +135,7 @@ async function seedArchive(database: Awaited<ReturnType<typeof openDatabase>>, s
 
 test('会话归档真实桌面工具、公共库隔离与异步详情不串台', { timeout: 180000 }, async (t) => {
   const profile = await mkdtemp(join(tmpdir(), 'limea-context-archive-ui-'));
+  await seedProcessDensity(profile, 'compact');
   let app: ElectronApplication | undefined;
   const requests: Array<{ key: string; text: string }> = [];
   const seen = new Map<string, number>();
@@ -225,6 +227,7 @@ test('会话归档真实桌面工具、公共库隔离与异步详情不串台',
     const env: NodeJS.ProcessEnv = {
       ...process.env,
       LIMEA_USER_DATA_DIR: profile,
+      LIMEA_SKIP_FIRST_LAUNCH: '1',
       LIMEA_DISABLE_SANDBOX_SETUP: '1',
     };
     delete env.ELECTRON_RUN_AS_NODE;

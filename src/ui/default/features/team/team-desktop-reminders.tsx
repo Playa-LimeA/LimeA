@@ -1,9 +1,12 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Toast } from 'radix-ui';
 import { SquareUserRound, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { DesktopApi } from '../../../../shared/contracts/app';
-import { BLANK_CHARACTER_ID } from '../../../../shared/contracts/character-library';
+import {
+  BLANK_CHARACTER_ID,
+  type CharacterSummary,
+} from '../../../../shared/contracts/character-library';
 import {
   finishTeamReminderOpen,
   onTeamDesktopReminder,
@@ -20,6 +23,8 @@ import {
 } from './team-desktop-reminder-state';
 import './team-desktop-reminders.css';
 
+const memberCacheMs = 30_000;
+
 function readingSession(sessionId: string) {
   return [...document.querySelectorAll<HTMLElement>('[data-team-reading-session]')].some(
     (timeline) =>
@@ -29,7 +34,15 @@ function readingSession(sessionId: string) {
   );
 }
 
-function ReminderContent({ services, card }: { services: DesktopApi; card: ReminderCard }) {
+type MemberCards = CharacterSummary[];
+
+function ReminderContent({
+  loadMembers,
+  card,
+}: {
+  loadMembers: () => Promise<MemberCards>;
+  card: ReminderCard;
+}) {
   const { t } = useTranslation('shell');
   const { characterId, characterName, preview } = card.reminder;
   const [identity, setIdentity] = useState<{ name: string; avatar: string | null } | null>(null);
@@ -37,8 +50,7 @@ function ReminderContent({ services, card }: { services: DesktopApi; card: Remin
   useEffect(() => {
     if (assistant) return;
     let active = true;
-    void services
-      .characterLibrary({ type: 'list' })
+    void loadMembers()
       .then((cards) => {
         const person = cards.find((item) => item.characterId === characterId);
         if (active && person)
@@ -51,7 +63,7 @@ function ReminderContent({ services, card }: { services: DesktopApi; card: Remin
     return () => {
       active = false;
     };
-  }, [assistant, characterId, services]);
+  }, [assistant, characterId, loadMembers]);
   const name = assistant
     ? t('chat.assistantPage.title')
     : characterName || identity?.name || t('teamDesktopReminder.member');
@@ -84,6 +96,18 @@ export function TeamDesktopReminders({
   const [error, setError] = useState<'unavailable' | 'loadFailed' | null>(null);
   const hover = useRef(false);
   const focus = useRef(false);
+  // 同一时间只显示一张卡片，但每张新卡都会重新挂载；短时间内共享一次名册读取。
+  const members = useRef<{ at: number; promise: Promise<MemberCards> } | null>(null);
+  const loadMembers = useCallback(() => {
+    const cached = members.current;
+    if (cached && Date.now() - cached.at < memberCacheMs) return cached.promise;
+    const promise: Promise<MemberCards> = services.characterLibrary({ type: 'list' });
+    members.current = { at: Date.now(), promise };
+    promise.catch(() => {
+      if (members.current?.promise === promise) members.current = null;
+    });
+    return promise;
+  }, [services]);
   const navigation = useMemo(
     () =>
       createReminderNavigation({
@@ -185,7 +209,7 @@ export function TeamDesktopReminders({
           }
         }}
       >
-        {card && <ReminderContent services={services} card={card} />}
+        {card && <ReminderContent loadMembers={loadMembers} card={card} />}
         {error && (
           <Toast.Description className="team-reminder-error">
             {t(`teamDesktopReminder.${error}`)}

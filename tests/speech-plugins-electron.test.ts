@@ -15,7 +15,12 @@ test(
   { timeout: 90000 },
   async () => {
     const root = await mkdtemp(join(tmpdir(), 'limea-speech-plugin-ui-'));
-    const env = { ...process.env, LIMEA_USER_DATA_DIR: root, LIMEA_DISABLE_SANDBOX_SETUP: '1' };
+    const env = {
+      ...process.env,
+      LIMEA_USER_DATA_DIR: root,
+      LIMEA_SKIP_FIRST_LAUNCH: '1',
+      LIMEA_DISABLE_SANDBOX_SETUP: '1',
+    };
     delete env['ELECTRON_RUN_AS_NODE'];
     delete env['ELECTRON_RENDERER_URL'];
     const app = await electron.launch({

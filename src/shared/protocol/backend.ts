@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import type {
   ChatEvent,
   ChatMessageCursor,
@@ -7,6 +8,7 @@ import type {
   StartChatRunInput,
 } from '../contracts/chat';
 import type { DatabaseProgress, StorageFailure } from '../contracts/database';
+import type { ExternalAgentId } from '../contracts/external-agents';
 import type { PermissionMode } from '../contracts/workspaces';
 import type { ActiveConversationMode } from '../conversation-modes';
 import type { UserProfile } from '../contracts/user-profile';
@@ -32,7 +34,49 @@ export interface BackendModelContext {
   selection?: { profileId: string; offeringId: string };
 }
 
+/** 仅由后台和桌面主进程交换，文件视图对渲染进程只返回提交状态。 */
+export const fileExternalOpenTargetSchema = z.strictObject({
+  path: z.string().min(1),
+  kind: z.enum(['file', 'directory']),
+});
+export type FileExternalOpenTarget = z.infer<typeof fileExternalOpenTargetSchema>;
+
 export type BackendOperation =
+  | { type: 'external-agent-settings'; action: 'list' }
+  | {
+      type: 'external-agent-settings';
+      action: 'select';
+      engine: ExternalAgentId;
+      executable: string;
+    }
+  | { type: 'external-agent-settings'; action: 'refresh' | 'clear'; engine: ExternalAgentId }
+  | { type: 'get-team-work-agent'; characterId: string }
+  | { type: 'get-team-work-launch'; characterId: string; workspaceId: string }
+  | { type: 'get-external-work-receipt'; source: 'work'; input: StartChatRunInput }
+  | {
+      type: 'get-external-work-receipt';
+      source: 'team';
+      input: {
+        characterId: string;
+        requestKey: string;
+        content: string;
+        workspaceId: string;
+        projectRevision: number;
+        modelRef?: string;
+      };
+    }
+  | { type: 'get-external-work-launch'; sessionId: string }
+  | { type: 'get-external-work-state'; sessionId: string }
+  | { type: 'get-external-work-approval'; approvalId: string }
+  | {
+      type: 'decide-external-work-approval';
+      approvalId: string;
+      generation: string;
+      digest: string;
+      decision: 'allow' | 'deny' | 'cancel';
+    }
+  | { type: 'start-external-work-run'; input: StartChatRunInput; authorizationId: string }
+  | { type: 'set-team-work-agent'; characterId: string; agentId: ExternalAgentId | null }
   | { type: 'mcp'; input: import('../contracts/mcp').McpRequest }
   | { type: 'memory'; input: import('../contracts/memory-api').MemoryUiRequest }
   | { type: 'moments'; input: import('../contracts/moments').MomentsRequest }
@@ -59,6 +103,20 @@ export type BackendOperation =
   | {
       type: 'save-model-preferences';
       input: import('../contracts/model-preferences').ModelPreferences;
+    }
+  | { type: 'get-model-assistance-settings' }
+  | {
+      type: 'save-model-assistance-settings';
+      input: import('../contracts/model-assistance').ModelAssistanceSettingsPatch;
+    }
+  | {
+      type: 'next-message-suggestion';
+      input: import('../contracts/next-message-suggestion').NextMessageSuggestionRequest;
+    }
+  | {
+      type: 'begin-model-assistance-profile-edit' | 'end-model-assistance-profile-edit';
+      profileId: string;
+      editId: string;
     }
   | {
       type: 'choose-character-image';
@@ -150,8 +208,22 @@ export type BackendOperation =
       path: string;
       selection?: import('../contracts/speech-channels').SpeechSelection;
     }
+  | {
+      type: 'prepare-mimo-reference';
+      input: import('../contracts/speech-channels').MimoReferenceSelection;
+    }
+  | {
+      type: 'stage-mimo-reference';
+      input: import('../contracts/speech-channels').MimoReferenceSelection;
+      path: string;
+    }
   | { type: 'get-plugin-resources' }
   | { type: 'plugin-command'; input: import('../contracts/plugin-management').PluginCommandInput }
+  | { type: 'get-town-event-settings' }
+  | {
+      type: 'update-town-event-settings';
+      input: import('../contracts/town-events').UpdateTownEventSettingsInput;
+    }
   | { type: 'get-speech-voices' }
   | { type: 'refresh-speech-voices'; requestId?: string }
   | { type: 'get-speech-settings' }
@@ -187,6 +259,10 @@ export type BackendOperation =
   | {
       type: 'get-generated-image';
       input: import('../contracts/image-generation').ImagePreviewRequest;
+    }
+  | {
+      type: 'retry-generated-image-output';
+      input: import('../contracts/image-generation').ImageOutputRequest;
     }
   | { type: 'get-search-settings' }
   | { type: 'select-search-provider'; providerId: string | null }
@@ -297,6 +373,7 @@ export type BackendOperation =
       };
     }
   | { type: 'close-conversation'; subscriptionId: string }
+  | { type: 'list-work-session-attention' }
   | {
       type: 'list-sessions';
       input?: {
@@ -356,6 +433,7 @@ export type BackendOperation =
   | {
       type: 'start-team-direct-run';
       input: import('../contracts/team-direct').TeamDirectInput;
+      authorizationId?: string;
       userProfile: UserProfile;
       connection: BackendModelConnection;
       attachmentOwnerKey?: string;

@@ -135,3 +135,41 @@ test('同步抛错和异步清理失败均走失败处理，不放行成功退�
     }
   }
 });
+
+test('explicit update quit runs once after successful cleanup; normal quit wins a late request', async () => {
+  for (const explicit of [true, false]) {
+    const app = new TestApp() as TestApp & Pick<App, 'on' | 'removeListener' | 'quit'>;
+    const startup = createStartupState();
+    startup.setPhase('shell-ready');
+    const cleanup = Promise.withResolvers<void>();
+    const steps: string[] = [];
+    const lifecycle = registerLifecycle({
+      app,
+      startup,
+      windows: createWindowManager(async () => {}),
+      async disposeHost() {
+        steps.push('cleanup');
+        await cleanup.promise;
+      },
+      onActivationFailure: async (error) => assert.fail(String(error)),
+      onShutdownFailure: (error) => assert.fail(String(error)),
+    });
+    try {
+      const handoff = async () => {
+        steps.push('install');
+      };
+      if (explicit) assert.equal(lifecycle.quitForUpdate(handoff), true);
+      else app.quit();
+      assert.equal(lifecycle.quitForUpdate(handoff), false);
+      await setImmediate();
+      assert.deepEqual(steps, ['cleanup']);
+      cleanup.resolve();
+      await setImmediate();
+      assert.deepEqual(steps, explicit ? ['cleanup', 'install'] : ['cleanup']);
+      assert.equal(app.finalQuits, 1);
+    } finally {
+      cleanup.resolve();
+      lifecycle.unregister();
+    }
+  }
+});

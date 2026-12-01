@@ -1,5 +1,5 @@
 import { createPortal } from 'react-dom';
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -46,7 +46,7 @@ import {
   TreePalm,
   X,
 } from 'lucide-react';
-import type { ChatSession } from '../../../../shared/contracts/chat';
+import type { ChatSession, WorkSessionAttentionKind } from '../../../../shared/contracts/chat';
 import type { CharacterAvatar as CharacterAvatarData } from '../../../../shared/contracts/characters';
 import {
   BLANK_CHARACTER_ID,
@@ -259,6 +259,7 @@ interface WorkspaceSidebarProps {
   sessionCharacterAvatars: ReadonlyMap<string, CharacterAvatarData | null>;
   activeSessionId: string | null;
   runningBySession: Readonly<Record<string, string>>;
+  attentionBySession: ReadonlyMap<string, readonly WorkSessionAttentionKind[]>;
   isLoading: boolean;
   onNewSession: () => void;
   onSelectSession: (sessionId: string) => void;
@@ -338,6 +339,7 @@ const SessionRow = memo(function SessionRow({
   avatar,
   selected,
   isRunning,
+  attention,
   compact,
   formatSessionTime,
   onSelectSession,
@@ -347,12 +349,25 @@ const SessionRow = memo(function SessionRow({
   avatar: CharacterAvatarData | null;
   selected: boolean;
   isRunning: boolean;
+  attention: readonly WorkSessionAttentionKind[] | undefined;
   compact?: boolean;
   formatSessionTime: (updatedAt: number) => string;
   onSelectSession: (sessionId: string) => void;
   onAction: (session: ChatSession, action: SessionAction) => void;
 }) {
-  const { t } = useTranslation('shell');
+  const { i18n, t } = useTranslation('shell');
+  const attentionId = useId();
+  const firstAttention = attention?.[0];
+  const multipleAttention = Boolean(attention && attention.length > 1);
+  const attentionLabel = firstAttention
+    ? t(`chat.sessionAttention.${multipleAttention ? 'multiple' : firstAttention}`)
+    : undefined;
+  const attentionDescription =
+    attention && multipleAttention
+      ? new Intl.ListFormat(i18n.resolvedLanguage).format(
+          attention.map((kind) => t(`chat.sessionAttention.${kind}`)),
+        )
+      : attentionLabel;
   const archived = session.archivedAt != null;
   const avatarSrc =
     session.characterId === BLANK_CHARACTER_ID
@@ -390,6 +405,7 @@ const SessionRow = memo(function SessionRow({
         <ContextMenuPrimitive.Trigger asChild>
           <button
             aria-current={selected ? 'page' : undefined}
+            aria-describedby={attentionDescription ? attentionId : undefined}
             className={`sidebar-session${compact ? ' sidebar-project-session' : ''}`}
             data-selected={selected}
             data-session-id={session.sessionId}
@@ -412,7 +428,20 @@ const SessionRow = memo(function SessionRow({
                   <span aria-label={t('chat.unreadConversation')} className="sidebar-unread-dot" />
                 )}
                 <span className="sidebar-session-title-text">{session.title}</span>
-                {isRunning ? (
+                {attentionLabel ? (
+                  <>
+                    <span
+                      className="sidebar-session-attention"
+                      aria-hidden="true"
+                      title={multipleAttention ? attentionDescription : undefined}
+                    >
+                      {attentionLabel}
+                    </span>
+                    <span id={attentionId} hidden>
+                      {attentionDescription}
+                    </span>
+                  </>
+                ) : isRunning ? (
                   <RunningIndicator label={t('chat.sessionRunning')} />
                 ) : (
                   <time
@@ -483,6 +512,7 @@ export function WorkspaceSidebar({
   sessionCharacterAvatars,
   activeSessionId,
   runningBySession,
+  attentionBySession,
   isLoading,
   onNewSession,
   onSelectSession,
@@ -844,6 +874,7 @@ export function WorkspaceSidebar({
             compact
             formatSessionTime={formatSessionTime}
             isRunning={Boolean(runningBySession[session.sessionId])}
+            attention={attentionBySession.get(session.sessionId)}
             key={session.sessionId}
             onAction={updateSessionAction}
             onSelectSession={onSelectSession}
@@ -1115,6 +1146,7 @@ export function WorkspaceSidebar({
                           selected={session.sessionId === activeSessionId}
                           formatSessionTime={formatSessionTime}
                           isRunning={Boolean(runningBySession[session.sessionId])}
+                          attention={attentionBySession.get(session.sessionId)}
                           key={session.sessionId}
                           onAction={updateSessionAction}
                           onSelectSession={onSelectSession}
@@ -1140,6 +1172,7 @@ export function WorkspaceSidebar({
                               selected={session.sessionId === activeSessionId}
                               formatSessionTime={formatSessionTime}
                               isRunning={Boolean(runningBySession[session.sessionId])}
+                              attention={attentionBySession.get(session.sessionId)}
                               key={session.sessionId}
                               onAction={updateSessionAction}
                               onSelectSession={onSelectSession}

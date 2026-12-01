@@ -9,7 +9,7 @@ import type {
 } from '../../../../shared/contracts/attachments';
 import { Dialog, DialogContent, DialogTitle } from '../../components/ui/dialog';
 import type { ComposerAttachments } from './use-composer-attachments';
-import { imagePreviewUrl } from './image-preview-url';
+import { imagePreviewUrl } from '../../components/image-preview-url';
 import './composer-attachments.css';
 
 /** 附件预览只经主进程读取应用快照；不接受任何路径。 */

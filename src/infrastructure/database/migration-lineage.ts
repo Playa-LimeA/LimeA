@@ -105,5 +105,38 @@ export function migrationHistoryCandidates<T extends { id: string; checksum: str
     if (lastApplied === '0101_team_member_list' || lastApplied === '0102_team_character_skills')
       candidates.push(migrations.filter((entry) => entry.id !== todoistId));
   }
+
+  // MiMo 参考音频与外部编程智能体工作流从 0118 并行开发。仅接受已核实的独立分支账本。
+  const speechReferenceId = '0119_speech_reference_audio';
+  const externalWorkMigrations = [
+    ['0119_external_work_runs', 'ccf0fd2690bfa71c121d8b1094f96017b529a15378769a185615dd8d6bca2876'],
+    [
+      '0120_external_work_activity',
+      '80f5f325e974e82532bb1fb5eec7b1d017ecd6873598605106f1b5afb15a01f7',
+    ],
+    [
+      '0121_external_work_host_boot',
+      '778319684e5e82570d16feb81fdb8532051c93004122c018877234dc7f6cc1a8',
+    ],
+  ] as const;
+  const parallel0119 = [
+    [speechReferenceId, '01845faaa6f87ad2207191aff6366d22bfa70f8aa3c3c4de904d2d360ce34801'],
+    ...externalWorkMigrations,
+  ] as const;
+  if (
+    parallel0119.every(([id, checksum]) =>
+      migrations.some((entry) => entry.id === id && entry.checksum === checksum),
+    )
+  ) {
+    if (lastApplied === speechReferenceId)
+      candidates.push(
+        migrations.filter((entry) => !externalWorkMigrations.some(([id]) => id === entry.id)),
+      );
+    if (
+      lastApplied === '0120_external_work_activity' ||
+      lastApplied === '0121_external_work_host_boot'
+    )
+      candidates.push(migrations.filter((entry) => entry.id !== speechReferenceId));
+  }
   return candidates;
 }

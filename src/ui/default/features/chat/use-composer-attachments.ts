@@ -47,6 +47,7 @@ export function useComposerAttachments(
   services: AttachmentServices,
   sessionId: string | null,
   teamCharacterId?: string,
+  onDraftActivity?: () => void,
 ) {
   const drafts = useRef(new Map<string | null, DraftState>());
   const [, setVersion] = useState(0);
@@ -94,6 +95,7 @@ export function useComposerAttachments(
 
   const addFiles = useCallback(
     async (files: readonly File[]) => {
+      if (files.length) onDraftActivity?.();
       const target = key;
       const state = stateFor(target);
       const room = ATTACHMENT_MAX_COUNT - state.items.length;
@@ -150,13 +152,14 @@ export function useComposerAttachments(
       }
       refresh();
     },
-    [ensureDraft, key, refresh, services, stateFor, update],
+    [ensureDraft, key, onDraftActivity, refresh, services, stateFor, update],
   );
 
   const pick = useCallback(async () => {
     const target = key;
     const state = stateFor(target);
     if (state.picking) return;
+    onDraftActivity?.();
     state.picking = true;
     refresh();
     try {
@@ -186,19 +189,20 @@ export function useComposerAttachments(
       state.picking = false;
       refresh();
     }
-  }, [ensureDraft, key, refresh, services, stateFor]);
+  }, [ensureDraft, key, onDraftActivity, refresh, services, stateFor]);
 
   const remove = useCallback(
     async (attachmentId: string) => {
       const target = key;
       const state = stateFor(target);
       const item = state.items.find((entry) => entry.attachmentId === attachmentId);
+      if (item) onDraftActivity?.();
       state.items = state.items.filter((entry) => entry.attachmentId !== attachmentId);
       refresh();
       if (item && item.status !== 'error' && state.draftId)
         await services.attachmentCancel({ draftId: state.draftId, attachmentId }).catch(() => {});
     },
-    [key, refresh, services, stateFor],
+    [key, onDraftActivity, refresh, services, stateFor],
   );
 
   /** 发送或入队成功后：附件已绑定，草稿作废，下一条消息使用新草稿。 */

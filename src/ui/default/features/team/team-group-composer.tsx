@@ -17,7 +17,26 @@ import {
 } from './team-group-draft';
 
 const noValues: string[] = [];
-const maxLength = 1_048_576;
+// 与后端 team-groups 的 UTF-8 字节上限一致；UTF-16 长度只会小于等于字节数。
+const maxBytes = 1_048_576;
+const encoder = new TextEncoder();
+
+function utf8Bytes(text: string) {
+  return encoder.encode(text).length;
+}
+
+// 按码点截断到字节预算内，不拆开代理对。
+function takeUtf8Bytes(text: string, budget: number) {
+  let used = 0;
+  let end = 0;
+  for (const char of text) {
+    const size = utf8Bytes(char);
+    if (used + size > budget) break;
+    used += size;
+    end += char.length;
+  }
+  return text.slice(0, end);
+}
 
 interface MemberChoice extends TeamPerson {
   position?: string;
@@ -88,6 +107,7 @@ export function TeamGroupComposer({
   const invalidMember =
     audience.kind === 'members' && recipients.some((id) => !eligibleMemberIds.includes(id));
   const unavailableEveryone = audience.kind === 'everyone' && !audience.expectedMemberIds.length;
+  const tooLarge = utf8Bytes(draft.text) > maxBytes;
   const tooMany = audience.kind === 'members' && recipients.length > teamGroupMentionLimit;
   let delivery: string = guidanceMode
     ? t('chat.team.groupChat.guidanceDelivery')
@@ -114,15 +134,19 @@ export function TeamGroupComposer({
   } else if (recipients.length)
     delivery = t('chat.team.groupChat.postMembers', { count: recipients.length });
   const problem = guidanceMode
-    ? null
+    ? tooLarge
+      ? t('chat.team.groupChat.inputTooLarge')
+      : null
     : invalidMember
       ? t('chat.team.groupChat.invalidMember')
       : unavailableEveryone
         ? t('chat.team.groupChat.noRecipients')
         : tooMany
           ? t('chat.team.groupChat.tooMany', { count: teamGroupMentionLimit })
-          : null;
-  const canSend = !disabled && !problem && draft.text.length <= maxLength && !!draft.text.trim();
+          : tooLarge
+            ? t('chat.team.groupChat.inputTooLarge')
+            : null;
+  const canSend = !disabled && !problem && !!draft.text.trim();
   const allLabel = t('chat.team.groupChat.everyone');
   const choices = guidanceMode
     ? []
@@ -281,7 +305,6 @@ export function TeamGroupComposer({
               guidanceMode ? 'chat.team.groupChat.guidancePlaceholder' : 'chat.team.messageTo',
               { name },
             )}
-            maxLength={maxLength}
           >
             <textarea
               ref={input}
@@ -307,11 +330,14 @@ export function TeamGroupComposer({
                 const field = event.currentTarget;
                 const before = current.current;
                 const { selectionStart, selectionEnd } = field;
-                const available = maxLength - before.text.length + selectionEnd - selectionStart;
-                const pasted = event.clipboardData
-                  .getData('text/plain')
-                  .replace(/\r\n?/g, '\n')
-                  .slice(0, Math.max(0, available));
+                const available =
+                  maxBytes -
+                  utf8Bytes(before.text) +
+                  utf8Bytes(before.text.slice(selectionStart, selectionEnd));
+                const pasted = takeUtf8Bytes(
+                  event.clipboardData.getData('text/plain').replace(/\r\n?/g, '\n'),
+                  Math.max(0, available),
+                );
                 event.preventDefault();
                 if (!pasted) return;
                 lastEdit.current = null;
@@ -365,7 +391,11 @@ export function TeamGroupComposer({
           <ArrowUp aria-hidden="true" />
         </button>
       </div>
-      <small id="team-group-delivery" role={problem ? 'alert' : undefined}>
+      <small
+        id="team-group-delivery"
+        role={problem ? 'alert' : undefined}
+        aria-live={problem ? undefined : 'polite'}
+      >
         {problem ?? delivery}
       </small>
     </form>

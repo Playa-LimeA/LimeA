@@ -78,6 +78,7 @@ type ReplyRow = {
   character_id: string;
   character_name: string;
   session_id: string;
+  output_message_id: string | null;
   ordinal: number;
   state: ReplyState;
   attempt: number;
@@ -268,6 +269,10 @@ export function createTeamGroupRepositories(
         attempt: item.attempt,
         text: item.text,
         publishedSequence: item.published_sequence,
+        // 朗读按会话与输出消息在后台取文字；仅已发布的回复暴露引用。
+        ...(item.state === 'completed' && item.output_message_id && !item.revoked
+          ? { sessionId: item.session_id, messageId: item.output_message_id }
+          : {}),
         publishedAt: item.published_at,
         errorCode: item.error_code,
         retryable:

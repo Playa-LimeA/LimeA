@@ -2,14 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import sharp from 'sharp';
 import { createHash } from 'node:crypto';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rm, unlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
 import { setTimeout as delay } from 'node:timers/promises';
 import electronPath from 'electron';
-import { _electron as electron, type ElectronApplication } from 'playwright';
+import { _electron as electron, type ElectronApplication, type Page } from 'playwright';
 import type { DesktopApi } from '../src/shared/contracts/app.ts';
 import { readProtocolStream } from './fixtures/read-protocol-stream.ts';
 import { protocolStream } from './fixtures/model-protocol-stream.ts';
@@ -17,7 +17,12 @@ import { protocolStream } from './fixtures/model-protocol-stream.ts';
 for (const protocol of ['chat-completions', 'anthropic'] as const)
   test('生图设置、逐张调用、参考图和历史图库 ' + protocol, { timeout: 90000 }, async () => {
     const dir = await mkdtemp(join(tmpdir(), 'limea-image-generation-'));
+    const workspace = join(dir, 'storage', 'conversation-files');
+    const explicitPath = 'exports/场景.png';
+    const conflict = 'created after admission';
     const count = protocol === 'anthropic' ? 4 : 2;
+    const chatReferences = protocol === 'chat-completions';
+    const galleryCount = count + (chatReferences ? 2 : 0);
     const imageModel = protocol === 'anthropic' ? 'storefront-image-v2' : 'gpt-image-1';
     const question =
       count === 4
@@ -35,6 +40,9 @@ for (const protocol of ['chat-completions', 'anthropic'] as const)
       .toBuffer();
     const editHashes: string[] = [];
     let firstRef = '';
+    let repeatingImage = false;
+    const repeatedImageAlt = '上一轮的商品主图';
+    const duplicateImageAlt = '同一张商品主图';
     const finish = Promise.withResolvers<void>();
     const calls: string[] = [];
     let lookups = 0;
@@ -99,6 +107,8 @@ for (const protocol of ['chat-completions', 'anthropic'] as const)
           }
           res.setHeader('content-type', 'application/json');
           res.setHeader('x-request-id', 'req-fixture-image-end');
+          if (chatReferences && calls.length === 2)
+            await writeFile(join(workspace, explicitPath), conflict, { flag: 'wx' });
           res.end(
             JSON.stringify({
               data: [{ b64_json: (calls.length % 2 ? portrait : landscape).toString('base64') }],
@@ -147,15 +157,59 @@ for (const protocol of ['chat-completions', 'anthropic'] as const)
           }
           return;
         }
-        assert.ok(
-          parsed.tools.some(
-            (tool: { name?: string; function?: { name: string } }) =>
-              (tool.name ?? tool.function?.name) === 'GenerateImage',
-          ),
+        if (repeatingImage) {
+          assert.match(
+            JSON.stringify(
+              parsed.messages.filter((message: { role: string }) => message.role === 'system'),
+            ),
+            /\]\(generated:/,
+          );
+          assert.ok(
+            parsed.messages.some(
+              (message: { role: string; content: unknown }) =>
+                message.role === 'tool' && JSON.stringify(message.content).includes(firstRef),
+            ),
+            '跨轮模型历史应包含生图回执',
+          );
+          const retried = parsed.messages.find(
+            (message: { role: string; tool_call_id?: string }) =>
+              message.role === 'tool' && message.tool_call_id === 'image-second',
+          );
+          assert.equal(typeof retried?.content, 'string');
+          assert.deepEqual(JSON.parse(retried.content).output, {
+            path: explicitPath,
+            status: 'saved',
+          });
+          res.setHeader('content-type', 'text/event-stream');
+          res.end(
+            protocolStream(protocol, {
+              chunks: [
+                `这是上一轮保存的图。\n\n![${repeatedImageAlt}](${firstRef})\n\n![${duplicateImageAlt}](${firstRef})`,
+              ],
+            }),
+          );
+          return;
+        }
+        const imageTool = parsed.tools.find(
+          (tool: { name?: string; function?: { name: string } }) =>
+            (tool.name ?? tool.function?.name) === 'GenerateImage',
         );
+        assert.ok(imageTool);
         step++;
         res.setHeader('content-type', 'text/event-stream');
         if (step === 1) {
+          const noNewImageReference =
+            /无需引用本轮的新图|without adding image references for those new images/;
+          assert.match(
+            imageTool.description ?? imageTool.function?.description,
+            noNewImageReference,
+          );
+          if (chatReferences) {
+            const system = parsed.messages.filter(
+              (message: { role: string }) => message.role === 'system',
+            );
+            assert.match(JSON.stringify(system), noNewImageReference);
+          }
           const attachment = payload.match(/attachment:[a-f0-9-]{36}/)?.[0];
           if (count === 4) assert.ok(attachment, '应向聊天模型公开已绑定图片的引用');
           res.end(
@@ -175,7 +229,11 @@ for (const protocol of ['chat-completions', 'anthropic'] as const)
           res.end(
             readProtocolStream(
               protocol,
-              { prompt: 'Keep the product and change the scene', referenceImages: [ref] },
+              {
+                prompt: 'Keep the product and change the scene',
+                referenceImages: [ref],
+                ...(chatReferences ? { outputPath: explicitPath } : {}),
+              },
               { name: 'GenerateImage', callId: 'image-second' },
             ),
           );
@@ -188,10 +246,36 @@ for (const protocol of ['chat-completions', 'anthropic'] as const)
             ),
           );
         else {
+          if (chatReferences && step === count + 1) {
+            res.end(
+              readProtocolStream(
+                protocol,
+                {
+                  prompt: 'Reject traversal before any image request',
+                  outputPath: '../escape.png',
+                },
+                { name: 'GenerateImage', callId: 'image-path-outside' },
+              ),
+            );
+            return;
+          }
+          if (chatReferences && step === count + 2) {
+            assert.match(payload, /file-write-path-denied/);
+            res.end(
+              readProtocolStream(
+                protocol,
+                {
+                  prompt: 'Reject a pre-existing file before any image request',
+                  outputPath: explicitPath,
+                },
+                { name: 'GenerateImage', callId: 'image-path-conflict' },
+              ),
+            );
+            return;
+          }
+          if (chatReferences) assert.match(payload, /file-write-conflict/);
           await finish.promise;
-          res.end(
-            protocolStream(protocol, { chunks: ['套图已完成\n\n![商品主图](' + firstRef + ')'] }),
-          );
+          res.end(protocolStream(protocol, { chunks: ['套图已完成'] }));
         }
       } catch (e) {
         errors.push(String(e));
@@ -218,6 +302,7 @@ for (const protocol of ['chat-completions', 'anthropic'] as const)
       const env = {
         ...process.env,
         LIMEA_USER_DATA_DIR: dir,
+        LIMEA_SKIP_FIRST_LAUNCH: '1',
         LIMEA_DISABLE_SANDBOX_SETUP: '1',
         LIMEA_MODEL_HTTP_DEBUG: debug,
       };
@@ -238,6 +323,14 @@ for (const protocol of ['chat-completions', 'anthropic'] as const)
           'shell-ready',
       );
       return page;
+    }
+    async function selectChatMode(page: Page) {
+      if (!chatReferences) return;
+      await page
+        .locator('.workspace-root:visible .cy-mode-switch')
+        .getByText('Chat', { exact: true })
+        .click();
+      await page.locator('.workspace-root[data-conversation-mode="chat"]:visible').waitFor();
     }
     try {
       const page = await launch(count === 2 ? '1' : 'verbose');
@@ -352,7 +445,9 @@ for (const protocol of ['chat-completions', 'anthropic'] as const)
         { base, protocol },
       );
       await page.reload();
-      const composer = page.locator('.cy-composer textarea');
+      await selectChatMode(page);
+      if (chatReferences) await mkdir(join(workspace, 'exports'));
+      const composer = page.locator('.workspace-root:visible .cy-composer textarea');
       if (count === 4) {
         await app!.evaluate(({ dialog }, path) => {
           dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] });
@@ -372,7 +467,6 @@ for (const protocol of ['chat-completions', 'anthropic'] as const)
         .waitFor();
       finish.resolve();
       await page.getByTestId('chat').getByText('套图已完成', { exact: true }).waitFor();
-      await page.getByTestId('chat').getByText('商品主图', { exact: true }).waitFor();
       const reply = page.locator('article').filter({ has: gallery });
       await reply.locator('.chat-message-actions').waitFor({ state: 'attached' });
       assert.ok(
@@ -391,7 +485,7 @@ for (const protocol of ['chat-completions', 'anthropic'] as const)
         }),
       );
       await gallery.getByRole('tab', { selected: true, name: /^2 ·/ }).waitFor();
-      assert.equal(await gallery.getByRole('tab').count(), count);
+      assert.equal(await gallery.getByRole('tab').count(), galleryCount);
       const frame = gallery.locator('.original-image img');
       await frame.waitFor();
       const decodedSize = async (image: HTMLImageElement) => {
@@ -426,7 +520,7 @@ for (const protocol of ['chat-completions', 'anthropic'] as const)
         overflow: rail.scrollWidth > rail.clientWidth,
       }));
       assert.ok(Math.abs(3 * layout.tab + 2 * layout.gap - layout.width) < 2);
-      assert.equal(layout.overflow, count > 3);
+      assert.equal(layout.overflow, galleryCount > 3);
       const firstHash = await page.evaluate(
         async ({ ref }) => {
           const api = (window as unknown as { limea: DesktopApi }).limea;
@@ -461,6 +555,25 @@ for (const protocol of ['chat-completions', 'anthropic'] as const)
               '/v1/images/generations',
             ],
       );
+      if (chatReferences) {
+        const originals = await readdir(join(workspace, 'images'));
+        assert.deepEqual(originals, ['image-' + firstRef.slice('generated:'.length) + '.png']);
+        assert.deepEqual(await readFile(join(workspace, 'images', originals[0]!)), portrait);
+        assert.equal(await reply.getByText('images/' + originals[0]!, { exact: true }).count(), 0);
+        assert.equal(await reply.getByText('已保存到工作区', { exact: true }).count(), 0);
+        assert.equal(await readFile(join(workspace, explicitPath), 'utf8'), conflict);
+        const failedPath = reply.getByText(explicitPath, { exact: true });
+        await failedPath.waitFor({ state: 'visible' });
+        await unlink(join(workspace, explicitPath));
+        await reply.getByRole('button', { name: '重试保存', exact: true }).click();
+        await failedPath.waitFor({ state: 'hidden' });
+        assert.equal(await reply.getByText('已保存到工作区', { exact: true }).count(), 0);
+        assert.deepEqual(await readFile(join(workspace, explicitPath)), landscape);
+        assert.equal(calls.length, count);
+        await gallery.getByRole('tab', { name: /^1 ·/ }).click();
+        await gallery.getByRole('tab', { selected: true, name: /^1 ·/ }).waitFor();
+        assert.deepEqual(await frame.evaluate(decodedSize), [120, 900]);
+      }
       await page.evaluate(async () => {
         const api = (window as unknown as { limea: DesktopApi }).limea,
           c = await api.getImageGenerationSettings();
@@ -472,6 +585,34 @@ for (const protocol of ['chat-completions', 'anthropic'] as const)
           expectedRevision: c.revision,
         });
       });
+      if (chatReferences) {
+        await page.evaluate(() => {
+          const { dataset } = document.body;
+          dataset.previewConversions = '0';
+          const convert = FileReader.prototype.readAsDataURL;
+          FileReader.prototype.readAsDataURL = function (blob) {
+            dataset.previewConversions = String(Number(dataset.previewConversions) + 1);
+            return convert.call(this, blob);
+          };
+        });
+        repeatingImage = true;
+        await composer.fill('把刚才那张商品主图再发一次');
+        await composer.press('Enter');
+        const repeatedImage = page.getByRole('img', { name: repeatedImageAlt, exact: true });
+        assert.deepEqual(await repeatedImage.evaluate(decodedSize), [120, 900]);
+        const duplicateImage = page.getByRole('img', { name: duplicateImageAlt, exact: true });
+        assert.deepEqual(await duplicateImage.evaluate(decodedSize), [120, 900]);
+        assert.equal(await page.evaluate(() => document.body.dataset.previewConversions), '1');
+        await repeatedImage.click();
+        const preview = page.getByRole('dialog', { name: repeatedImageAlt, exact: true });
+        await preview.waitFor();
+        assert.deepEqual(await preview.getByRole('img').evaluate(decodedSize), [120, 900]);
+        await page.keyboard.press('Escape');
+        await preview.waitFor({ state: 'hidden' });
+        assert.equal(await gallery.count(), 1);
+        assert.equal(calls.length, count);
+        repeatingImage = false;
+      }
       await app!.close();
       app = undefined;
       const lines = imageLogLines();
@@ -501,8 +642,19 @@ for (const protocol of ['chat-completions', 'anthropic'] as const)
       );
       assert.equal(restoredSettings.enabled, false);
       assert.equal(restoredSettings.model, imageModel);
-      await restored.locator('.sidebar-session').filter({ hasText: question }).first().click();
-      await restored.getByRole('tablist', { name: '切换图片' }).getByRole('tab').last().click();
+      await selectChatMode(restored);
+      const restoreSession = () =>
+        restored
+          .locator('.workspace-root:visible .sidebar-session')
+          .filter({ hasText: question })
+          .first()
+          .click();
+      await restoreSession();
+      await restored
+        .getByRole('tablist', { name: '切换图片' })
+        .getByRole('tab')
+        .nth(count - 1)
+        .click();
       assert.deepEqual(
         await restored.locator('.original-image img').evaluate(decodedSize),
         [1200, 90],
@@ -511,7 +663,14 @@ for (const protocol of ['chat-completions', 'anthropic'] as const)
         await restored.locator('.thumbnail img').last().evaluate(decodedSize),
         [1200, 90],
       );
-      await restored.getByTestId('chat').getByText('商品主图', { exact: true }).waitFor();
+      await restored.getByTestId('chat').getByText('套图已完成', { exact: true }).waitFor();
+      if (chatReferences)
+        assert.deepEqual(
+          await restored
+            .getByRole('img', { name: repeatedImageAlt, exact: true })
+            .evaluate(decodedSize),
+          [120, 900],
+        );
       assert.equal(calls.length, count);
       async function configure(enabled: boolean) {
         await restored.evaluate(async (enabled) => {
@@ -528,7 +687,7 @@ for (const protocol of ['chat-completions', 'anthropic'] as const)
       }
       await configure(true);
       negativeStep = 0;
-      const next = restored.locator('.cy-composer textarea');
+      const next = restored.locator('.workspace-root:visible .cy-composer textarea');
       await next.fill('生成一张海报');
       await next.press('Enter');
       const approve = restored.getByRole('button', { name: '允许本次运行', exact: true });
@@ -560,7 +719,8 @@ for (const protocol of ['chat-completions', 'anthropic'] as const)
       if (count === 4)
         await restored.getByRole('status').filter({ hasText: 'req-unconfirmed' }).waitFor();
       await restored.reload();
-      await restored.locator('.sidebar-session').filter({ hasText: question }).first().click();
+      await selectChatMode(restored);
+      await restoreSession();
       await restored.getByRole('status').filter({ hasText: '结果待核对' }).waitFor();
       assert.equal(calls.length, count + 1);
       assert.equal(uncertainSteps, 1);
@@ -687,6 +847,7 @@ test('角色设定原图按会话修订读取，本次指定的图片优先', { 
     const env: NodeJS.ProcessEnv = {
       ...process.env,
       LIMEA_USER_DATA_DIR: dir,
+      LIMEA_SKIP_FIRST_LAUNCH: '1',
       LIMEA_DISABLE_SANDBOX_SETUP: '1',
     };
     delete env['ELECTRON_RUN_AS_NODE'];

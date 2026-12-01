@@ -3,6 +3,7 @@ import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import {
   DEFAULT_USER_PROFILE,
+  type FirstLaunchProfileInput,
   userProfileSchema,
   type UserProfile,
 } from '../../shared/contracts/user-profile.ts';
@@ -46,6 +47,14 @@ export function createUserProfileStore(options: { filePath: string; avatarPath: 
       await rm(temporaryPath, { force: true }).catch(() => {});
       throw new UserProfileStoreError('user-profile-write-failed', '无法保存本地用户信息');
     }
+  };
+
+  const save = async (input: unknown): Promise<UserProfile> => {
+    const parsed = userProfileSchema.safeParse(input);
+    if (!parsed.success)
+      throw new UserProfileStoreError('invalid-user-profile', '用户信息字段无效');
+    await write(parsed.data);
+    return parsed.data;
   };
 
   // 头像只在这一层做二进制读写，避免依赖 Electron，node 测试可直接覆盖。
@@ -98,12 +107,13 @@ export function createUserProfileStore(options: { filePath: string; avatarPath: 
       return read();
     },
     save(input: unknown): Promise<UserProfile> {
+      return mutate(() => save(input));
+    },
+    patch(input: FirstLaunchProfileInput): Promise<UserProfile> {
       return mutate(async () => {
-        const parsed = userProfileSchema.safeParse(input);
-        if (!parsed.success)
-          throw new UserProfileStoreError('invalid-user-profile', '用户信息字段无效');
-        await write(parsed.data);
-        return parsed.data;
+        const current = await read();
+        const overrides = Object.entries(input).filter(([, value]) => value !== undefined);
+        return overrides.length ? save({ ...current, ...Object.fromEntries(overrides) }) : current;
       });
     },
     async readAvatar(): Promise<Buffer | null> {

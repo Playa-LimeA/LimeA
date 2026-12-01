@@ -2,9 +2,12 @@ import { useCallback, useContext, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import type { ChatToolView } from '../../../../shared/contracts/tools/tool';
-import type { ImageGenerationApi } from '../../../../shared/contracts/image-generation';
+import type {
+  GeneratedImageOutputView,
+  ImageGenerationApi,
+} from '../../../../shared/contracts/image-generation';
 import { LocalImageHostContext } from '../../components/ai-elements/local-image';
-import { imagePreviewUrl } from './image-preview-url';
+import { imagePreviewUrl } from '../../components/image-preview-url';
 import {
   ImageGallery,
   type GalleryItem,
@@ -25,15 +28,15 @@ function ImageLoader({
   sessionId: string;
   messageId: string;
   read: ImageGenerationApi['getGeneratedImage'];
-  loaded: (id: string, value: string | null) => void;
+  loaded: (id: string, value: string | null, output?: GeneratedImageOutputView) => void;
 }) {
   useEffect(() => {
     let active = true;
     void read({ executionId: id, sessionId, messageId })
-      .then(async ({ data, mediaType }) => {
+      .then(async ({ data, mediaType, output }) => {
         if (!active) return;
         const url = await imagePreviewUrl(data, mediaType);
-        if (active) loaded(id, url);
+        if (active) loaded(id, url, output);
       })
       .catch(() => {
         if (active) loaded(id, null);
@@ -48,14 +51,19 @@ export function GeneratedImageGallery({
   views,
   sessionId,
   messageId,
+  selection,
 }: {
   views: ChatToolView[];
   sessionId: string;
   messageId: string;
+  selection?: { id: string } | undefined;
 }) {
   const { t } = useTranslation('shell');
-  const read = useContext(LocalImageHostContext)?.generated;
+  const host = useContext(LocalImageHostContext);
+  const read = host?.generated;
+  const retry = host?.retryGeneratedImageOutput;
   const [sources, setSources] = useState<Record<string, string | null>>({});
+  const [outputs, setOutputs] = useState<Record<string, GeneratedImageOutputView>>({});
   const [shadow, setShadow] = useState<ShadowRoot | null>(null);
   const mount = useCallback((node: HTMLDivElement | null) => {
     if (!node) return;
@@ -64,9 +72,20 @@ export function GeneratedImageGallery({
     setShadow(root);
   }, []);
   const loaded = useCallback(
-    (id: string, value: string | null) => setSources((prev) => ({ ...prev, [id]: value })),
+    (id: string, value: string | null, output?: GeneratedImageOutputView) => {
+      setSources((prev) => ({ ...prev, [id]: value }));
+      if (output) setOutputs((prev) => ({ ...prev, [id]: output }));
+    },
     [],
   );
+  async function retryOutput(executionId: string, output: GeneratedImageOutputView) {
+    if (!retry) return;
+    setOutputs((previous) => ({ ...previous, [executionId]: { ...output, status: 'saving' } }));
+    const result = await retry({ executionId, sessionId, messageId }).catch(
+      (): GeneratedImageOutputView => ({ ...output, status: 'failed' }),
+    );
+    setOutputs((previous) => ({ ...previous, [executionId]: result }));
+  }
   const items = views.map((view, index): GalleryItem => {
     const id = view.executionId;
     const image = view.result?.type === 'generated-image' ? view.result.image : undefined;
@@ -86,15 +105,17 @@ export function GeneratedImageGallery({
     else if (view.status === 'failed') {
       const code = view.errorCode ?? '';
       notice = t(
-        code.includes('denied')
-          ? 'imageGeneration.denied'
-          : code === 'image-config-changed'
-            ? 'imageGeneration.changed'
-            : code.includes('reference')
-              ? 'imageGeneration.badRef'
-              : code === 'image-provider-rejected'
-                ? 'imageGeneration.rejected'
-                : 'imageGeneration.error',
+        code === 'file-write-conflict'
+          ? 'imageGeneration.outputConflict'
+          : code.includes('denied')
+            ? 'imageGeneration.denied'
+            : code === 'image-config-changed'
+              ? 'imageGeneration.changed'
+              : code.includes('reference')
+                ? 'imageGeneration.badRef'
+                : code === 'image-provider-rejected'
+                  ? 'imageGeneration.rejected'
+                  : 'imageGeneration.error',
       );
       if (code === 'image-provider-rejected' && view.errorMessage)
         notice += ' · ' + view.errorMessage;
@@ -119,7 +140,7 @@ export function GeneratedImageGallery({
     error: t('imageGeneration.error'),
   };
   return (
-    <div ref={mount} className="chat-generation-gallery">
+    <div>
       {read &&
         views
           .filter((v) => v.result?.type === 'generated-image')
@@ -133,7 +154,45 @@ export function GeneratedImageGallery({
               loaded={loaded}
             />
           ))}
-      {shadow && createPortal(<ImageGallery items={items} labels={labels} />, shadow)}
+      <div ref={mount} className="chat-generation-gallery">
+        {shadow &&
+          createPortal(
+            <ImageGallery items={items} labels={labels} selection={selection} />,
+            shadow,
+          )}
+      </div>
+      {views.map((view) => {
+        const id = view.executionId;
+        const current = outputs[id];
+        const output =
+          current ?? (view.result?.type === 'generated-image' ? view.result.output : undefined);
+        if (!output || output.status === 'saved') return null;
+        const label = {
+          saving: 'imageGeneration.outputSaving',
+          unknown: 'imageGeneration.outputUnknown',
+          failed:
+            output.errorCode === 'file-write-conflict'
+              ? 'imageGeneration.outputConflict'
+              : 'imageGeneration.outputFailed',
+        } as const;
+        return (
+          <div key={id} className="mt-2 flex flex-wrap items-center gap-x-2 text-sm">
+            <span role="status">{t(label[output.status])}</span>
+            <span className="break-all">{output.path}</span>
+            {retry &&
+              current?.canRetry &&
+              (output.status === 'failed' || output.status === 'unknown') && (
+                <button
+                  className="underline"
+                  type="button"
+                  onClick={() => void retryOutput(id, current)}
+                >
+                  {t('imageGeneration.retryOutput')}
+                </button>
+              )}
+          </div>
+        );
+      })}
     </div>
   );
 }

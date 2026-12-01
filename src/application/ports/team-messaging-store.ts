@@ -6,6 +6,7 @@ import type {
 } from '../../shared/contracts/team-messaging.ts';
 
 export interface TeamMessagingStore {
+  getTeamAssistantMemberId(): Promise<string | null>;
   getTeamOfficeSnapshot(): Promise<
     import('../../shared/contracts/team-office.ts').TeamOfficeSnapshot
   >;

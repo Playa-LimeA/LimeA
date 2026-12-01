@@ -34,7 +34,7 @@ import {
 export function createCharacterLibraryService(options: {
   store: CharacterLibraryStore;
   legacy: () => Promise<CharacterSettingsView>;
-  onDeleted?: () => void;
+  onDeleted?: (characterId: string) => void;
   onChanged?: (characterId: string) => void;
 }) {
   const legacyReferencePaths = new LRUCache<string, string[], CharacterReference>({
@@ -244,7 +244,7 @@ export function createCharacterLibraryService(options: {
           await options.store.deleteCharacter(input.characterId);
           for (const key of legacyReferencePaths.keys())
             if (key.startsWith(`${input.characterId}\0`)) legacyReferencePaths.delete(key);
-          options.onDeleted?.();
+          options.onDeleted?.(input.characterId);
           options.onChanged?.(input.characterId);
           result = null;
           break;

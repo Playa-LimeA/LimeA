@@ -120,7 +120,9 @@ export function MessageList({
   onClearError,
 }: MessageListProps) {
   const { t } = useTranslation('shell');
-  const compactMain = useProcessDensity() === 'compact' && activeMainRunId !== undefined;
+  const density = useProcessDensity();
+  const standardMain = density === 'standard' && activeMainRunId !== undefined;
+  const summarizedMain = density !== 'detailed' && activeMainRunId !== undefined;
   const messages = useMemo(
     () =>
       allMessages.filter(
@@ -332,6 +334,7 @@ export function MessageList({
     >
       <ConversationTurnNavigator
         messages={messages}
+        standard={standardMain}
         isRunning={isRunning}
         scrollElementRef={scrollElementRef}
         getVisibleMessages={getVisibleMessages}
@@ -389,7 +392,7 @@ export function MessageList({
             if (!message) return null;
             const isAssistant = message.role === 'assistant';
             const isStreaming = isAssistant && isRunning && message.status === 'partial';
-            const compactInterruption = ownsCompactInterruption(message, compactMain);
+            const compactInterruption = ownsCompactInterruption(message, summarizedMain);
             const isLocalCompaction =
               message.command?.command === 'compact' && !message.command.modelVisible;
             const compactionNotice =
@@ -403,7 +406,7 @@ export function MessageList({
             const actions =
               message.source === 'command-notification' || message.command?.modelVisible === false
                 ? null
-                : completedMessageActions(message);
+                : completedMessageActions(message, standardMain);
             return (
               <article
                 aria-label={t(
@@ -482,7 +485,7 @@ export function MessageList({
                           </div>
                         )}
                       {!compactInterruption &&
-                        (!compactMain || message.status !== 'partial') &&
+                        (!summarizedMain || message.status !== 'partial') &&
                         message.modelRequest &&
                         (message.status === 'interrupted' || message.modelRequest.attempt > 1) && (
                           <button
