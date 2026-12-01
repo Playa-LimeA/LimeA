@@ -1,4 +1,12 @@
 export const DESKTOP_IPC = {
+  getExternalWorkState: 'limea:external-work:state',
+  reviewExternalWorkApproval: 'limea:external-work:review-approval',
+  getExternalAgents: 'limea:external-agents:list',
+  chooseExternalAgentExecutable: 'limea:external-agents:choose',
+  refreshExternalAgent: 'limea:external-agents:refresh',
+  clearExternalAgentExecutable: 'limea:external-agents:clear',
+  getTeamWorkAgent: 'limea:team-work:agent:get',
+  setTeamWorkAgent: 'limea:team-work:agent:set',
   teamReminderReady: 'limea:team-reminder:ready',
   teamReminderOpened: 'limea:team-reminder:opened',
   teamReminderEvent: 'limea:team-reminder:event',

@@ -23,6 +23,7 @@ export async function finishRun(args: {
     tools?: { store: Pick<ToolStore, 'getToolExecution'> } | undefined;
   };
   supportsRequestRetry: boolean | undefined;
+  useSignalForOutcome?: boolean;
   notify: (event: RunEvent) => void;
   trace: RunTrace;
   notifyUnconfirmed: () => void;
@@ -56,7 +57,7 @@ export async function finishRun(args: {
   const outcome = resolveRunOutcome({
     candidate,
     storageFailed: persistence.failed,
-    aborted: controller.signal.aborted,
+    aborted: args.useSignalForOutcome !== false && controller.signal.aborted,
     boundaryError: output.boundaryError,
   });
   const { status, errorCode } = outcome;

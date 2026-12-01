@@ -239,6 +239,12 @@ export function startBackend(modelFetch: typeof fetch): void {
           throw new ChatServiceError('session-missing', '群回复只能从团队群聊入口访问');
       }
     }
+    const assertLocalWork = async (sessionId: string) => {
+      if (await services.externalWork.store.getExternalWorkBinding(sessionId))
+        throw Object.assign(new Error('external-work-text-only'), {
+          code: 'external-work-text-only',
+        });
+    };
     switch (operation.type) {
       case 'mcp':
         return services.mcp.request(operation.input);
@@ -437,6 +443,7 @@ export function startBackend(modelFetch: typeof fetch): void {
       case 'get-session-cache-usage':
         return services.conversations.getSessionCacheUsage(operation.input);
       case 'session-input':
+        if (operation.input.action !== 'snapshot') await assertLocalWork(operation.input.sessionId);
         return services.sessionInputs.action(
           operation.input,
           operation.modelSelection,
@@ -516,10 +523,12 @@ export function startBackend(modelFetch: typeof fetch): void {
       case 'update-session-sidebar':
         return services.chat.updateSessionSidebar(operation.input);
       case 'branch-conversation':
+        await assertLocalWork(operation.input.sessionId);
         return services.chat.branchConversation(operation.input);
       case 'get-conversation-branch':
         return services.chat.getConversationBranch(operation.sessionId);
       case 'submit-conversation-command':
+        await assertLocalWork(operation.input.sourceSessionId);
         return services.conversationCommands.submit(
           operation.input,
           operation.connection,
@@ -565,6 +574,108 @@ export function startBackend(modelFetch: typeof fetch): void {
         return services.teamRead.get(operation.characterId);
       case 'change-team-read-settings':
         return services.teamRead.change(operation.input);
+      case 'external-agent-settings': {
+        const settings = services.externalAgentSettings;
+        if (operation.action === 'list') return settings.list();
+        if (operation.action === 'select')
+          return settings.update(operation.engine, operation.executable);
+        if (operation.action === 'clear') return settings.update(operation.engine);
+        return settings.refresh(operation.engine);
+      }
+      case 'get-team-work-agent':
+        return (
+          (await services.externalWorkStore.getTeamWorkExternalDefault(operation.characterId))
+            ?.agentId ?? null
+        );
+      case 'set-team-work-agent':
+        return (
+          (
+            await services.externalWorkStore.setTeamWorkExternalDefault(
+              operation.characterId,
+              operation.agentId
+                ? { agentId: operation.agentId, profileId: operation.agentId }
+                : null,
+            )
+          )?.agentId ?? null
+        );
+      case 'get-team-work-launch': {
+        const config = await services.externalWorkStore.getTeamWorkExternalDefault(
+          operation.characterId,
+        );
+        if (!config) return null;
+        const workspace = await services.externalWorkStore.getWorkspace(operation.workspaceId);
+        if (
+          !workspace ||
+          workspace.kind !== 'project' ||
+          !workspace.visible ||
+          workspace.revision == null
+        )
+          throw new Error('external-agent-invalid-project');
+        const selected = await services.externalAgentSettings.resolve(config.agentId);
+        return {
+          selection: { ...config, profileRevision: selected.revision },
+          root: workspace.root,
+          revision: workspace.revision,
+          executable: [selected.launch.executable, ...selected.launch.prefix].join(' '),
+        };
+      }
+      case 'get-external-work-receipt': {
+        if (operation.source === 'work')
+          return services.chat.getExternalWorkReceipt(operation.input);
+        const runId = await services.externalWorkStore.findExternalTeamWorkRun(operation.input);
+        return runId ? services.chat.acceptedRunResult(runId) : null;
+      }
+      case 'get-external-work-launch': {
+        const binding = await services.externalWork.store.getExternalWorkBinding(
+          operation.sessionId,
+        );
+        if (!binding) return null;
+        const selected = await services.externalAgentSettings.resolve(
+          binding.selection.agentId,
+          binding.selection.profileRevision,
+        );
+        return {
+          selection: binding.selection,
+          root: binding.workspaceRoot,
+          revision: binding.projectRevision,
+          executable: [selected.launch.executable, ...selected.launch.prefix].join(' '),
+        };
+      }
+      case 'get-external-work-state': {
+        const binding = await services.externalWork.store.getExternalWorkBinding(
+          operation.sessionId,
+        );
+        if (!binding) return null;
+        const [approvals, activities] = await Promise.all([
+          services.externalWork.store.listExternalApprovals(operation.sessionId),
+          services.externalWork.store.listExternalActivities(operation.sessionId),
+        ]);
+        return {
+          agentId: binding.selection.agentId,
+          activities,
+          canResume:
+            (!binding.nativeSessionId || !!binding.accountId) &&
+            (await services.externalAgentSettings.hasRevision(
+              binding.selection.agentId,
+              binding.selection.profileRevision,
+            )),
+          approvals: approvals
+            .filter(({ state, expiresAt }) => state === 'pending' && expiresAt > Date.now())
+            .map(({ approvalId, summary, kind }) => ({ id: approvalId, summary, kind })),
+        };
+      }
+      case 'get-external-work-approval':
+        return services.externalWork.store.getExternalApproval(operation.approvalId);
+      case 'decide-external-work-approval':
+        await services.externalWork.store.decideExternalApproval({
+          approvalId: operation.approvalId,
+          generation: operation.generation,
+          digest: operation.digest,
+          decision: operation.decision,
+        });
+        return;
+      case 'start-external-work-run':
+        return services.chat.startExternalWorkRun(operation.input, operation.authorizationId);
       case 'get-team-work-project':
         return services.teamMessaging.getTeamWorkProject(operation.characterId);
       case 'set-team-work-project':
@@ -575,8 +686,10 @@ export function startBackend(modelFetch: typeof fetch): void {
           operation.connection,
           operation.userProfile,
           operation.attachmentOwnerKey,
+          operation.authorizationId,
         );
       case 'start-side-chat-run':
+        await assertLocalWork(operation.input.parentSessionId);
         return services.sideChat.startRun(
           operation.input,
           operation.connection,
@@ -597,8 +710,10 @@ export function startBackend(modelFetch: typeof fetch): void {
       case 'get-file-change-diff':
         return services.conversations.queryFileChangeDiff(operation.input);
       case 'preview-file-changes-rewind':
+        await assertLocalWork(operation.input.sessionId);
         return services.fileChanges.preview(operation.input);
       case 'rewind-file-changes':
+        await assertLocalWork(operation.input.sessionId);
         return services.fileChanges.apply(operation.input);
       case 'start-run':
         return services.chat.startRun(

@@ -21,6 +21,7 @@ export function createTeamWorkService(options: {
     model: BackendModelContext,
     projectBinding?: import('../../shared/contracts/workspaces.ts').ProjectBinding,
   ) => Promise<unknown>;
+  startExternalWork?: (task: TeamWorkPending) => Promise<unknown>;
   changed: (sessionId: string) => void;
   wake: (sessionId: string) => void;
 }) {
@@ -39,6 +40,15 @@ export function createTeamWorkService(options: {
     const current = await options.store.teamWorkForRun(task.sourceRunId);
     if (!current || current.taskId !== task.taskId || current.status !== 'queued') return;
     try {
+      if (current.external) {
+        if (closed) return;
+        if (!options.startExternalWork) {
+          await options.store.failTeamWork(task.taskId, 'external-work-unavailable');
+          return;
+        }
+        await options.startExternalWork(current);
+        return;
+      }
       const model =
         prepared === undefined
           ? await options.resolveModel(
@@ -77,7 +87,9 @@ export function createTeamWorkService(options: {
           ? 'project-unavailable'
           : code === 'model-not-configured' || code === 'model-unavailable'
             ? 'model-unavailable'
-            : 'dispatch-failed';
+            : code.startsWith('external-work-')
+              ? code
+              : 'dispatch-failed';
       await options.store.failTeamWork(task.taskId, reason);
     } finally {
       options.changed(task.sourceSessionId);
@@ -106,7 +118,10 @@ export function createTeamWorkService(options: {
         if (!scope.executionId) throw new Error('team-work-execution-missing');
         scope.signal.throwIfAborted();
         const input = teamWorkDispatchInputSchema.parse(raw);
-        const model = await options.resolveModel().catch(() => null);
+        const external = scope.runId
+          ? await options.store.getTeamWorkExternalSelection(scope.runId)
+          : null;
+        const model = external ? null : await options.resolveModel().catch(() => null);
         scope.signal.throwIfAborted();
         const task = await options.store.registerTeamWork(scope.executionId, input, {
           profileId: model?.selection?.profileId ?? null,

@@ -107,6 +107,7 @@
     "test:commands:sandbox": "pnpm build && pnpm build:harness && node --test src/infrastructure/commands/command-sandbox.test.ts",
     "test:search-tools": "pnpm build:harness && pnpm build:database && node --test src/infrastructure/filesystem/search-tool.test.ts",
     "test:search-tools:electron": "pnpm build && node --test tests/search-tool-electron.test.ts",
+    "test:external-agents": "node scripts/prepare-command-native.mjs && node --test --test-concurrency=1 src/infrastructure/external-agents/windows-process.test.ts src/integrations/external-agents/protocol.test.ts src/integrations/external-agents/settings.test.ts",
     "test:tool-permissions": "node --test src/application/conversations/tool-permissions.test.ts src/application/conversations/tool-authorization.test.ts",
     "test:web-fetch": "node --test src/application/conversations/tool-permissions.test.ts src/infrastructure/web/web-fetcher.test.ts src/infrastructure/web/site-icon.test.ts",
     "probe:search-engines": "node scripts/probe-search-engines.mjs",
@@ -158,6 +159,7 @@
     "test:packaged": "node --test src/infrastructure/commands/command-sandbox-packaged.test.ts"
   },
   "dependencies": {
+    "@agentclientprotocol/sdk": "2.12.0",
     "@ai-sdk/anthropic": "4.0.103",
     "@ai-sdk/openai": "4.0.116",
     "@ai-sdk/openai-compatible": "3.0.91",
@@ -175,6 +177,7 @@
     "@heroui/styles": "3.2.8",
     "@mantine/core": "^9.7.1",
     "@modelcontextprotocol/client": "2.4.0",
+    "@modelcontextprotocol/server": "2.4.0",
     "@mozilla/readability": "0.6.0",
     "@octokit/oauth-methods": "6.0.5",
     "@octokit/request": "10.0.16",

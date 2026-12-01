@@ -32,7 +32,44 @@ export interface BackendModelContext {
   selection?: { profileId: string; offeringId: string };
 }
 
+import type { ExternalAgentId } from '../contracts/external-agents';
+
 export type BackendOperation =
+  | { type: 'external-agent-settings'; action: 'list' }
+  | {
+      type: 'external-agent-settings';
+      action: 'select';
+      engine: ExternalAgentId;
+      executable: string;
+    }
+  | { type: 'external-agent-settings'; action: 'refresh' | 'clear'; engine: ExternalAgentId }
+  | { type: 'get-team-work-agent'; characterId: string }
+  | { type: 'get-team-work-launch'; characterId: string; workspaceId: string }
+  | { type: 'get-external-work-receipt'; source: 'work'; input: StartChatRunInput }
+  | {
+      type: 'get-external-work-receipt';
+      source: 'team';
+      input: {
+        characterId: string;
+        requestKey: string;
+        content: string;
+        workspaceId: string;
+        projectRevision: number;
+        modelRef?: string;
+      };
+    }
+  | { type: 'get-external-work-launch'; sessionId: string }
+  | { type: 'get-external-work-state'; sessionId: string }
+  | { type: 'get-external-work-approval'; approvalId: string }
+  | {
+      type: 'decide-external-work-approval';
+      approvalId: string;
+      generation: string;
+      digest: string;
+      decision: 'allow' | 'deny' | 'cancel';
+    }
+  | { type: 'start-external-work-run'; input: StartChatRunInput; authorizationId: string }
+  | { type: 'set-team-work-agent'; characterId: string; agentId: ExternalAgentId | null }
   | { type: 'mcp'; input: import('../contracts/mcp').McpRequest }
   | { type: 'memory'; input: import('../contracts/memory-api').MemoryUiRequest }
   | { type: 'moments'; input: import('../contracts/moments').MomentsRequest }
@@ -379,6 +416,7 @@ export type BackendOperation =
   | {
       type: 'start-team-direct-run';
       input: import('../contracts/team-direct').TeamDirectInput;
+      authorizationId?: string;
       userProfile: UserProfile;
       connection: BackendModelConnection;
       attachmentOwnerKey?: string;
