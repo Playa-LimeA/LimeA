@@ -1871,6 +1871,14 @@ test('真实 Electron 冷启动、桥接、单实例、两段式退出与正常�
         assert.equal(info.versions.electron, manifest.devDependencies.electron);
         assert.equal(await page.evaluate(() => typeof window.require), 'undefined');
         assert.deepEqual(await page.evaluate(() => Object.keys(window.limea)), [
+          'getExternalWorkState',
+          'reviewExternalWorkApproval',
+          'getExternalAgents',
+          'chooseExternalAgentExecutable',
+          'refreshExternalAgent',
+          'clearExternalAgentExecutable',
+          'getTeamWorkAgent',
+          'setTeamWorkAgent',
           'momentsRequest',
           'mcp',
           'memory',
