@@ -229,6 +229,7 @@ export function createBrowserHost(options: {
             pageId: entry.page.pageId,
             controlled: Boolean(entry.controller.owner),
             loading: entry.controller.contents.isLoadingMainFrame(),
+            zoomPercent: Math.round(entry.controller.contents.getZoomFactor() * 100),
             ...(entry.error ? { error: entry.error } : {}),
           })),
       };
@@ -353,6 +354,7 @@ export function createBrowserHost(options: {
           webSecurity: true,
           safeDialogs: true,
           navigateOnDragDrop: false,
+          zoomMode: 'isolated',
         },
       });
       view.setBounds({ x: 0, y: 0, width: 1200, height: 800 });
@@ -485,6 +487,13 @@ export function createBrowserHost(options: {
     if (input.action === 'close') {
       if (pages.has(input.pageId)) await close(required(input.sessionId, input.pageId));
       return {};
+    }
+    if (input.action === 'zoom') {
+      const entry = required(input.sessionId, input.pageId);
+      if (entry.controller.owner) throw new BrowserError('browser-control-busy');
+      entry.controller.contents.setZoomFactor(input.zoomPercent / 100);
+      entry.controller.invalidate();
+      return request({ action: 'state', sessionId: input.sessionId });
     }
     if (input.action === 'stop') {
       if (!pages.has(input.pageId)) return {};

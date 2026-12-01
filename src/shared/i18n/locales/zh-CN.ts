@@ -324,6 +324,7 @@ export const zhCN = {
     close: '关闭网页',
     newTab: '新建网页',
     address: '网页地址',
+    zoom: '网页缩放',
     go: '打开网址',
     stop: '停止加载',
     loadFailed: '网页加载失败。可以修改地址后重新打开，或关闭此标签。',

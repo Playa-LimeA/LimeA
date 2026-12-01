@@ -2,11 +2,12 @@ import type { BrowserNavigation } from './browser-status';
 import { useEffect, useRef, useState } from 'react';
 import { Globe2, Plus, X, ArrowRight, Hand, LoaderCircle, Square } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import type {
-  BrowserApi,
-  BrowserPage,
-  BrowserPageState,
-  BrowserUiRequest,
+import {
+  BROWSER_ZOOM_PERCENTAGES,
+  type BrowserApi,
+  type BrowserPage,
+  type BrowserPageState,
+  type BrowserUiRequest,
 } from '../../../../../shared/contracts/browser';
 import { Button } from '../../../components/ui/button';
 import { Input } from '../../../components/ui/input';
@@ -46,6 +47,7 @@ export function BrowserPanel({
   const current = pages.find((p) => p.pageId === selected && p.sessionId === sessionId);
   const currentState = states.find((state) => state.pageId === current?.pageId);
   const loading = currentState?.loading || pending.has(`navigate:${current?.pageId}`);
+  const zoomPercent = currentState?.zoomPercent ?? 100;
   const mountedPageId = current?.pageId;
   const mountedStatus = current?.status;
   useEffect(() => {
@@ -222,13 +224,14 @@ export function BrowserPanel({
     setError('');
     try {
       const value = await services.browserRequest(input);
-      if (identity.current === owner && version === revision.current && value.pages) {
+      if (identity.current !== owner || version !== revision.current) return;
+      if (value.states) setStates(value.states);
+      if (value.pages) {
         if (input.action === 'navigate' && address.current.pageId === input.pageId) {
           address.current.dirty = false;
           setUrl(value.pages.find((page) => page.pageId === input.pageId)?.url ?? url);
         }
         setPages(value.pages);
-        if (value.states) setStates(value.states);
         if (input.action === 'create') setSelected(value.pages.at(-1)?.pageId);
         else
           setSelected((old) =>
@@ -372,6 +375,42 @@ export function BrowserPanel({
                 <ArrowRight />
               </Button>
             )}
+            <select
+              className="ui-select-trigger browser-zoom"
+              aria-label={t('browser.zoom')}
+              title={t('browser.zoom')}
+              value={zoomPercent}
+              disabled={
+                !sessionId ||
+                current?.status !== 'live' ||
+                !currentState ||
+                currentState.controlled ||
+                pending.has(`zoom:${current.pageId}`)
+              }
+              onChange={(event) => {
+                const percent = BROWSER_ZOOM_PERCENTAGES.find(
+                  (level) => level === Number(event.target.value),
+                );
+                if (sessionId && current && percent !== undefined)
+                  void action({
+                    action: 'zoom',
+                    sessionId,
+                    pageId: current.pageId,
+                    zoomPercent: percent,
+                  });
+              }}
+            >
+              {!BROWSER_ZOOM_PERCENTAGES.some((level) => level === zoomPercent) && (
+                <option value={zoomPercent} hidden>
+                  {zoomPercent}%
+                </option>
+              )}
+              {BROWSER_ZOOM_PERCENTAGES.map((percent) => (
+                <option key={percent} value={percent}>
+                  {percent}%
+                </option>
+              ))}
+            </select>
             <Button
               variant="outline"
               type="button"

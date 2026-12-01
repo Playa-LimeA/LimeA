@@ -6,12 +6,23 @@ import { mkdtemp, mkdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve, relative, isAbsolute } from 'node:path';
 import { createRequire } from 'node:module';
+import { setTimeout } from 'node:timers/promises';
 import type { AddressInfo } from 'node:net';
 import { _electron as electron, type ElectronApplication } from 'playwright';
 import { openDatabase } from '../src/infrastructure/database/open-database.ts';
 import type { DesktopApi } from '../src/shared/contracts/app.ts';
 
 declare const window: Window & { limea: DesktopApi };
+
+async function readUntil<T>(read: () => Promise<T>, matches: (value: T) => boolean): Promise<T> {
+  const deadline = Date.now() + 2000;
+  let value = await read();
+  while (!matches(value) && Date.now() < deadline) {
+    await setTimeout(16);
+    value = await read();
+  }
+  return value;
+}
 
 test(
   'sidebar navigation stays interruptible, opens links in session tabs and uses the full preview',
@@ -117,11 +128,55 @@ test(
       );
       await address.fill(`${origin}/parent`);
       await address.press('Enter');
-      await panel.getByRole('tab', { name: '链接测试', exact: true }).waitFor();
+      const parent = panel.getByRole('tab', { name: '链接测试', exact: true });
+      await parent.waitFor();
+      const parentUrl = `${origin}/parent`;
+      const childUrl = `${origin}/child`;
+      const zoom = panel.getByRole('combobox', { name: '网页缩放' });
+      const readZoom = (url: string) =>
+        app!.evaluate(async ({ webContents }, url) => {
+          const contents = webContents
+            .getAllWebContents()
+            .find((contents) => contents.getURL() === url)!;
+          const viewport = (await contents.executeJavaScript(
+            '({ width: innerWidth, scrollWidth: document.scrollingElement.scrollWidth })',
+          )) as { width: number; scrollWidth: number };
+          return { id: contents.id, factor: contents.getZoomFactor(), ...viewport };
+        }, url);
+      const waitForZoom = async (url: string, factor: number, width: number) => {
+        const actual = await readUntil(
+          () => readZoom(url),
+          (value) => Math.abs(value.factor - factor) < 0.001 && Math.abs(value.width - width) <= 2,
+        );
+        assert.ok(Math.abs(actual.factor - factor) < 0.001, `expected page zoom ${factor}`);
+        assert.ok(Math.abs(actual.width - width) <= 2, `expected a CSS viewport near ${width}px`);
+        return actual;
+      };
+      const surfaceWidth = await panel
+        .locator('.browser-surface')
+        .evaluate((element) => Math.round(element.getBoundingClientRect().width));
+      const initialZoom = await waitForZoom(parentUrl, 1, surfaceWidth);
+      assert.equal(await zoom.inputValue(), '100');
+      // Set a fixed pixel width after measuring the pane so the fixture overflows at 100% on any display.
+      await app.evaluate(
+        async ({ webContents }, { url, minWidth }) => {
+          const contents = webContents
+            .getAllWebContents()
+            .find((contents) => contents.getURL() === url)!;
+          await contents.executeJavaScript(`document.body.style.minWidth = '${minWidth}px'`);
+        },
+        { url: parentUrl, minWidth: Math.ceil(initialZoom.width * 1.4) },
+      );
+      const overflowing = await readZoom(parentUrl);
+      assert.ok(overflowing.scrollWidth > overflowing.width);
+      await zoom.selectOption('50');
+      const shrunk = await waitForZoom(parentUrl, 0.5, initialZoom.width * 2);
+      assert.equal(shrunk.id, initialZoom.id);
+      assert.ok(shrunk.scrollWidth <= shrunk.width, 'the wide page should fit at 50%');
       await app.evaluate(async ({ webContents }, url) => {
         const contents = webContents.getAllWebContents().find((w) => w.getURL() === url)!;
         await contents.executeJavaScript('document.querySelector("a").click(); true', true);
-      }, `${origin}/parent`);
+      }, parentUrl);
       const child = panel.getByRole('tab', { name: '新标签内容', exact: true });
       await child.waitFor();
       await page.waitForFunction(
@@ -131,7 +186,9 @@ test(
           )?.textContent === '新标签内容',
       );
       assert.equal(await child.getAttribute('aria-selected'), 'true');
-      assert.equal(await address.inputValue(), `${origin}/child`);
+      assert.equal(await address.inputValue(), childUrl);
+      await waitForZoom(childUrl, 1, surfaceWidth);
+      assert.equal(await zoom.inputValue(), '100', 'the new same-origin tab should start at 100%');
       const records = await page.evaluate(() =>
         window.limea.browserRequest({ action: 'list', sessionId: 'navigation' }),
       );
@@ -139,7 +196,18 @@ test(
       assert.ok(
         records.pages?.every((p) => p.sessionId === 'navigation' && p.profileId === 'shared'),
       );
-      await panel.getByRole('tab', { name: '链接测试', exact: true }).click();
+      await parent.click();
+      assert.equal(
+        await zoom.inputValue(),
+        '50',
+        'returning to the original tab should show its zoom',
+      );
+      assert.equal((await waitForZoom(parentUrl, 0.5, initialZoom.width * 2)).id, initialZoom.id);
+      await zoom.selectOption('100');
+      const restoredZoom = await waitForZoom(parentUrl, 1, initialZoom.width);
+      assert.equal(restoredZoom.id, initialZoom.id);
+      assert.ok(restoredZoom.scrollWidth > restoredZoom.width);
+      await zoom.locator('option[value="100"]:checked').waitFor({ state: 'attached' });
       await page.getByRole('button', { name: '收起右侧栏', exact: true }).click();
       await page.getByRole('button', { name: '打开会话状态', exact: true }).click();
       const statusPanel = page.locator('#session-status-panel');

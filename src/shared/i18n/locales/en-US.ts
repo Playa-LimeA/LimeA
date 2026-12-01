@@ -369,6 +369,7 @@ export const enUS = {
     close: 'Close page',
     newTab: 'New page',
     address: 'Web address',
+    zoom: 'Page zoom',
     go: 'Open URL',
     stop: 'Stop loading',
     loadFailed: 'Page failed to load. Edit the address to open it again, or close this tab.',

@@ -39,6 +39,11 @@
   min-width: 0;
   flex: 1;
 }
+.browser-address .browser-zoom {
+  flex: 0 0 auto;
+  width: auto;
+  padding-inline: var(--ui-space-2);
+}
 .browser-surface {
   flex: 1;
   min-height: 80px;
