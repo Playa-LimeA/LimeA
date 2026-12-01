@@ -84,6 +84,8 @@ import type {
 import { chooseAvatarImage, toAvatarDataUrl } from '../media/avatar-image';
 import { createSiteIconLoader } from '../../infrastructure/web/site-icon';
 import type { AppInfo, WindowState } from '../../shared/contracts/app';
+import { appUpdateActionSchema } from '../../shared/contracts/app-updates';
+import type { createAppUpdateHost } from '../updates/app-update-host';
 import { MAX_CONVERSATION_SUBSCRIPTIONS } from '../../shared/contracts/message-limits';
 import { DESKTOP_IPC } from '../../shared/protocol/desktop-ipc';
 import { registerProjectEditorIpc } from './project-editor-ipc';
@@ -146,6 +148,7 @@ export function registerDesktopIpc(
     onDeferred: (window: BrowserWindow) => void;
     onFinished: () => void;
   },
+  appUpdates: ReturnType<typeof createAppUpdateHost>,
 ): () => Promise<void> {
   const confirmExternalWork = createExternalWorkConfirmation();
   const subscriptions = new Map<string, object>();
@@ -293,6 +296,18 @@ export function registerDesktopIpc(
     backend,
     assertMainFrame,
     assertMarketPreferencesFrame: assertFirstLaunchFrame,
+    onMarketSourceChanged: appUpdates.sourceChanged,
+  });
+  ipcMain.handle(DESKTOP_IPC.getAppUpdateState, (event) => {
+    assertMainFrame(event);
+    return appUpdates.getState();
+  });
+  ipcMain.handle(DESKTOP_IPC.requestAppUpdate, (event, raw: unknown) => {
+    const isCurrent = ownRequest(event);
+    return appUpdates.request(
+      appUpdateActionSchema.parse(raw),
+      () => startup.getSnapshot().phase === 'shell-ready' && isCurrent(),
+    );
   });
   const disposeFiles = registerFilesIpc({ backend, assertMainFrame });
   const disposeConnections = registerConnectionIpc({ backend, assertMainFrame });
@@ -1719,6 +1734,8 @@ export function registerDesktopIpc(
     disposeConversationCommands();
     disposeSpeech();
     disposeCharacters();
+    ipcMain.removeHandler(DESKTOP_IPC.getAppUpdateState);
+    ipcMain.removeHandler(DESKTOP_IPC.requestAppUpdate);
     disposePluginMarket();
     await Promise.all([...owners.values()].map((owner) => owner.dispose()));
     owners.clear();

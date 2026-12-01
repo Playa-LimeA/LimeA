@@ -423,7 +423,7 @@ test('角色商店展示封面、组合筛选并保留详情返回与安装状�
       .locator('.settings-navigation:visible')
       .getByRole('button', { name: '常规', exact: true })
       .click();
-    const source = page.getByRole('combobox', { name: '商店下载源', exact: true });
+    const source = page.getByRole('combobox', { name: '下载来源', exact: true });
     await source.getByText('GitHub').waitFor();
     await source.click();
     await page.getByRole('option', { name: 'GitCode（国内）', exact: true }).click();

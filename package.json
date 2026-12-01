@@ -201,6 +201,7 @@
     "devignerui": "1.9.0",
     "diff": "8.0.4",
     "electron-log": "5.4.4",
+    "electron-updater": "6.8.12",
     "embla-carousel-react": "8.6.0",
     "file-type": "22.3.0",
     "i18next": "26.7.1",

@@ -13,6 +13,7 @@ import { permissionModeSchema, type PermissionMode } from '../../../../shared/co
 import { shellLabel, shellPriority } from '../../../../shared/commands/shell-choice';
 import { Button } from '../../components/ui/button';
 import { Select } from '../../components/ui/select';
+import { AppUpdatesSettingsSection } from './app-updates-settings-section';
 import { ModelAssistanceSettingsSection } from './model-assistance-settings-section';
 
 export function GeneralSettingsPage({
@@ -33,6 +34,9 @@ export function GeneralSettingsPage({
     | 'saveCharacterMarketPreferences'
     | 'getModelAssistanceSettings'
     | 'saveModelAssistanceSettings'
+    | 'getAppUpdateState'
+    | 'onAppUpdateStateChanged'
+    | 'requestAppUpdate'
   >;
   active: boolean;
   modelSettings: ModelSettingsView;
@@ -267,6 +271,7 @@ export function GeneralSettingsPage({
         <p role="status" className="command-setting-note">
           {message}
         </p>
+        {active && <AppUpdatesSettingsSection services={services} />}
       </div>
     </section>
   );

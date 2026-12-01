@@ -22,7 +22,13 @@ export function getSystemLanguage(): InterfaceLanguage {
 export function tHost(
   key: Extract<
     ParseKeys<'shell'>,
-    `errors.${string}` | `appMenu.${string}` | 'teamDesktopReminder.nativeBody'
+    | `errors.${string}`
+    | `appMenu.${string}`
+    | 'appUpdates.confirmTitle'
+    | 'appUpdates.confirmDetail'
+    | 'appUpdates.later'
+    | 'appUpdates.restartInstall'
+    | 'teamDesktopReminder.nativeBody'
   >,
 ): string {
   return instance.t(key, { lng: getSystemLanguage() });

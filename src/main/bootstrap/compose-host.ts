@@ -20,6 +20,8 @@ import { handleStartupFailure } from './startup-failure';
 import { createStartupState } from '../lifecycle/startup-state';
 import { join } from 'node:path';
 import { createBackendHost } from '../backend/backend-host';
+import { createAppUpdateHost } from '../updates/app-update-host';
+import type { CharacterMarketPreferences } from '../../shared/contracts/character-market';
 import { createModelSettingsStore } from '../settings/model-settings-store';
 import { createAppearanceSettingsStore } from '../settings/appearance-settings-store';
 import { createUserProfileStore } from '../settings/user-profile-store';
@@ -184,6 +186,22 @@ export function composeHost(
   const appearanceSettings = createAppearanceSettingsStore({
     filePath: appearanceSettingsPath,
   });
+  const appUpdates = createAppUpdateHost({
+    getWindow: windows.getMainWindow,
+    async readSource() {
+      await backend.start();
+      const preferences = await backend.request<CharacterMarketPreferences>({
+        type: 'get-character-market-preferences',
+      });
+      return preferences.source;
+    },
+    quitForUpdate: (action) => lifecycle.quitForUpdate(action),
+    publish(snapshot) {
+      const window = windows.getMainWindow();
+      if (window && !window.isDestroyed() && !window.webContents.isDestroyed())
+        window.webContents.send(DESKTOP_IPC.appUpdateStateChanged, snapshot);
+    },
+  });
   const firstLaunch = createFirstLaunchSetup({
     state: firstLaunchState,
     profile: userProfile,
@@ -220,6 +238,7 @@ export function composeHost(
         void openOrFocus().catch(fail);
       },
     },
+    appUpdates,
   );
 
   const dispose = (): Promise<void> => {
@@ -228,6 +247,7 @@ export function composeHost(
       const errors: unknown[] = [];
       // 后续后台、存储和插件清理放在 IPC 撤销之前；每步等待完成，窗口最后销毁。
       for (const cleanup of [
+        appUpdates.dispose,
         async () => reminders.dispose(),
         disposeEarlyStartup,
         async () => disposeTray?.(),
@@ -266,13 +286,13 @@ export function composeHost(
       } catch (cleanupError) {
         log.error('启动失败后的清理失败', cleanupError);
       }
-      disposeLifecycle();
+      lifecycle.unregister();
       handleStartupFailure(error);
     })();
     return failure;
   };
 
-  const { activate, unregister: disposeLifecycle } = registerLifecycle({
+  const lifecycle = registerLifecycle({
     app,
     windows: { openOrFocus },
     startup,
@@ -280,12 +300,13 @@ export function composeHost(
     onActivationFailure: fail,
     onShutdownFailure(error) {
       log.error('退出清理失败', error);
-      disposeLifecycle();
+      lifecycle.unregister();
       // 所有清理步骤已经尝试；失败不能伪装成一次成功退出。
-      app.exit(1);
+      void appUpdates.recordShutdownFailure().finally(() => app.exit(1));
     },
   });
 
+  const { activate } = lifecycle;
   try {
     disposeTray = createAppTray(iconPath, activate);
   } catch (error) {

@@ -35,6 +35,12 @@ extraResources:
     to: icon.png
 win:
   target: nsis
+  # 仅用于生成 app-update.yml 和 latest.yml。运行时始终使用签名清单提供者。
+  publish:
+    provider: generic
+    url: https://github.com/Playa-LimeA/LimeA/releases/latest/download
+nsis:
+  artifactName: LimeA-Setup-${version}-${arch}.${ext}
 mac:
   target: dmg
 linux:
