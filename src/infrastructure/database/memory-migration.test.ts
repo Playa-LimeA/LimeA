@@ -20,11 +20,16 @@ const rows = (db: DatabaseSync, table: string) =>
   db.prepare(`SELECT * FROM ${table} ORDER BY 1`).all();
 function snapshotRows(db: DatabaseSync, table: string) {
   const values = rows(db, table);
-  const added =
-    table === 'sessions' ? 'project_revision' : table === 'runs' ? 'project_roots' : null;
+  // Columns added by later migrations, with the values historical rows must receive.
+  const added: Record<string, unknown> | null =
+    table === 'sessions'
+      ? // No project binding; old sessions are not offered an automatic title.
+        { project_revision: null, auto_title_state: 'unavailable' }
+      : table === 'runs'
+        ? { project_roots: null }
+        : null;
   if (!added) return values;
-  // These historical fixtures have no project binding; the new columns must remain NULL.
-  return values.map((row) => ({ [added]: null, ...row }));
+  return values.map((row) => ({ ...added, ...row }));
 }
 const snapshot = (db: DatabaseSync) =>
   Object.fromEntries(
