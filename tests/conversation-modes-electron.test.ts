@@ -1117,13 +1117,17 @@ test(
 
       await setMode('仅在被提及时');
       await input().fill('待放弃的发送');
+      // The later wrapper fires first: the send fails, then the follow-up open read fails too.
+      await failNextRead(app, DESKTOP_IPC.teamGroup, 'open');
       await failNextRead(app, DESKTOP_IPC.teamGroup, 'send');
       await send().click();
+      await root().getByRole('button', { name: '重试', exact: true }).first().waitFor();
       const abandon = root().getByRole('button', { name: '放弃并编辑', exact: true });
       await abandon.waitFor();
       assert.ok(await send().isDisabled());
       await abandon.click();
       await t.waitFor(async () => assert.ok(await send().isEnabled()));
+      assert.ok(await input().evaluate((element) => element === document.activeElement));
       assert.equal(await input().inputValue(), '待放弃的发送');
       await sendPlain('放弃后修改并发送');
       await t.waitFor(async () => assert.equal(await input().inputValue(), ''));

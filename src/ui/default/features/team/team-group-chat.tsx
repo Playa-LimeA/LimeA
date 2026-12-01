@@ -147,7 +147,7 @@ export function TeamGroupChat({
   const target = batch
     ? { roomId: department.id, batchId: batch.id, generation: batch.generation }
     : null;
-  const verify = chat.error === 'send-unconfirmed';
+  const verify = chat.unconfirmed;
   const errorKey = chat.error
     ? (actionErrors[chat.error as keyof typeof actionErrors] ?? 'chat.team.groupChat.actionError')
     : null;
@@ -399,7 +399,7 @@ export function TeamGroupChat({
             <span role="status">{t('chat.team.groupChat.unconfirmed')}</span>
           )}
           {chat.failed && (
-            <button type="button" onClick={chat.refresh}>
+            <button type="button" disabled={chat.pending} onClick={chat.refresh}>
               {t('chat.team.retry')}
             </button>
           )}
@@ -413,8 +413,7 @@ export function TeamGroupChat({
                 type="button"
                 disabled={chat.pending}
                 onClick={() => {
-                  chat.abandonSend();
-                  setFocus((previous) => previous + 1);
+                  if (chat.abandonSend()) setFocus((previous) => previous + 1);
                 }}
               >
                 {t('chat.team.groupChat.abandonSend')}
