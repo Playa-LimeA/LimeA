@@ -29,6 +29,7 @@ test('角色商店展示封面、组合筛选并保留详情返回与安装状�
         Object.entries(env).filter((item): item is [string, string] => item[1] !== undefined),
       ),
     });
+    const page = await app.firstWindow();
     const catalogRead = await app.evaluateHandle(({ ipcMain, BrowserWindow, shell }) => {
       shell.openExternal = async (url) => {
         Reflect.set(globalThis, '__marketOpenedUrl', url);
@@ -164,7 +165,6 @@ test('角色商店展示封面、组合筛选并保留详情返回与安装状�
       });
       return { release: pending.resolve, releaseCover: coverPending.resolve };
     });
-    const page = await app.firstWindow();
     page.on('pageerror', (error) => errors.push(error.message));
     await page.locator('.sidebar-settings').click();
     const nav = page.locator('.settings-navigation');
@@ -485,6 +485,7 @@ test(
           args: [resolve(process.env['LIMEA_TEST_APP_DIR'] ?? '.')],
           env,
         });
+        const page = await app.firstWindow();
         await app.evaluate(({ ipcMain, dialog, BrowserWindow }, card) => {
           BrowserWindow.getAllWindows()[0]!.setBounds({ width: 1280, height: 960 });
           dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [card] });
@@ -497,7 +498,6 @@ test(
             if (input.workId !== 'future-work') throw new Error('wrong work');
           }
         }, card);
-        const page = await app.firstWindow();
         await page.waitForFunction(
           async () => (await window.limea.getStartupState()).phase === 'shell-ready',
         );

@@ -44,6 +44,7 @@ export function useExternalWork(
     };
     const unsubscribe = services.onChatEvent((event) => {
       if (
+        'sessionId' in event &&
         event.sessionId === sessionId &&
         ['run-finished', 'run-unconfirmed', 'session-inputs-changed'].includes(event.type)
       )
