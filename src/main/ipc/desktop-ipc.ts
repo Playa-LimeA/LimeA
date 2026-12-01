@@ -27,6 +27,7 @@ import { registerPluginMarketIpc } from './plugin-market-ipc';
 import { registerFilesIpc } from './files-ipc';
 import { registerKnowledgeIpc } from './knowledge-ipc';
 import { registerMemoryIpc } from './memory-ipc';
+import { registerFirstLaunchIpc } from './first-launch-ipc';
 import {
   teamDirectSubmissionSchema,
   teamReplyModelRequestSchema,
@@ -80,7 +81,7 @@ import type {
   GitPushInput,
   GitSwitchBranchInput,
 } from '../../shared/contracts/git';
-import { readAvatarImage, toAvatarDataUrl } from '../media/avatar-image';
+import { chooseAvatarImage, toAvatarDataUrl } from '../media/avatar-image';
 import { createSiteIconLoader } from '../../infrastructure/web/site-icon';
 import type { AppInfo } from '../../shared/contracts/app';
 import { MAX_CONVERSATION_SUBSCRIPTIONS } from '../../shared/contracts/message-limits';
@@ -97,6 +98,7 @@ import type { createBackendHost } from '../backend/backend-host';
 import type { createModelSettingsStore } from '../settings/model-settings-store';
 import type { createUserProfileStore } from '../settings/user-profile-store';
 import type { createAppearanceSettingsStore } from '../settings/appearance-settings-store';
+import type { createFirstLaunchSetup } from '../settings/first-launch-setup';
 import { resolveThemeColors } from '../../shared/contracts/appearance';
 import type {
   ChatMessage,
@@ -136,6 +138,7 @@ export function registerDesktopIpc(
   appearanceSettings: ReturnType<typeof createAppearanceSettingsStore>,
   askSettings: ReturnType<typeof createAskSettingsStore>,
   browser: ReturnType<typeof createBrowserHost>,
+  firstLaunch: ReturnType<typeof createFirstLaunchSetup>,
 ): () => Promise<void> {
   const confirmExternalWork = createExternalWorkConfirmation();
   const subscriptions = new Map<string, object>();
@@ -187,18 +190,25 @@ export function registerDesktopIpc(
       throw new Error(tHost('errors.requestSource'));
     }
   };
+  const ownRequest = (event: IpcMainInvokeEvent): (() => boolean) => {
+    assertMainFrame(event);
+    bindOwner(event.sender);
+    const generation = ownerGeneration;
+    return () => generation === ownerGeneration;
+  };
   const disposeTerminalIpc = registerTerminalIpc(backend, assertMainFrame);
   const attachmentIpc = registerAttachmentIpc({ backend, assertMainFrame });
   const disposeBrowserIpc = registerBrowserIpc({ browser, backend, assertMainFrame });
   const disposeProjectEditor = registerProjectEditorIpc({
     backend,
     windows,
-    ownRequest(event) {
-      assertMainFrame(event);
-      bindOwner(event.sender);
-      const generation = ownerGeneration;
-      return () => generation === ownerGeneration;
-    },
+    ownRequest,
+  });
+  const disposeFirstLaunch = registerFirstLaunchIpc({
+    setup: firstLaunch,
+    window: windows.getMainWindow,
+    assertMainFrame,
+    ownRequest,
   });
   /**
    * git 通道只允许作用于已登记的工作区。
@@ -1497,21 +1507,12 @@ export function registerDesktopIpc(
     return avatar ? toAvatarDataUrl(avatar) : null;
   });
   ipcMain.handle(DESKTOP_IPC.chooseUserAvatar, async (event): Promise<ChooseAvatarResult> => {
-    assertMainFrame(event);
-    bindOwner(event.sender);
-    const generation = ownerGeneration;
-    // 渲染进程只能请求弹框，路径只能来自 dialog，不接受渲染进程传入的路径，
-    // 否则被篡改的界面就能诱导主进程读取任意本地文件。
-    const selected = await dialog.showOpenDialog(windows.getMainWindow()!, {
-      properties: ['openFile'],
-      filters: [{ name: '图片', extensions: ['png', 'jpg', 'jpeg', 'webp'] }],
+    const isCurrent = ownRequest(event);
+    const result = await chooseAvatarImage(windows.getMainWindow()!, () => {
+      assertMainFrame(event);
+      return isCurrent();
     });
-    assertMainFrame(event);
-    if (generation !== ownerGeneration || selected.canceled || !selected.filePaths[0])
-      return { status: 'canceled' };
-    const result = await readAvatarImage(selected.filePaths[0]);
-    assertMainFrame(event);
-    if (generation !== ownerGeneration) return { status: 'canceled' };
+    if (!isCurrent()) return { status: 'canceled' };
     if (result.status !== 'selected') return result;
     await userProfile.writeAvatar(result.png);
     return { status: 'selected', avatarUrl: result.avatarUrl };
@@ -1653,6 +1654,7 @@ export function registerDesktopIpc(
 
   return async () => {
     disposeProjectEditor();
+    disposeFirstLaunch();
     await disposeFiles();
     disposeConnections();
     disposeKnowledge();

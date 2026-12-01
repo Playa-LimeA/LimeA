@@ -148,7 +148,7 @@ export const markdownTypographySchema = z
 /** 助手过程区的展示方式：精简按计划与计数汇总，详细逐条列出思考和工具。 */
 export type ProcessDensity = 'compact' | 'detailed';
 export const processDensitySchema = z.enum(['compact', 'detailed']);
-const processAnimationSchema = z.enum(['grid', 'mobius', 'ring']);
+export const processAnimationSchema = z.enum(['grid', 'mobius', 'ring']);
 export type ProcessAnimation = z.infer<typeof processAnimationSchema>;
 const defaultProcessAnimation: ProcessAnimation = 'grid';
 

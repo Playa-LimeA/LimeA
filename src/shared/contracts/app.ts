@@ -19,6 +19,12 @@ import type { SkillsApi } from './skills';
 import type { SpeechApi } from './speech';
 import type { ChooseAvatarResult, UserProfile } from './user-profile';
 import type { AppearanceSettings } from './appearance';
+import type {
+  ChooseFirstLaunchAvatarResult,
+  CompleteFirstLaunchInput,
+  FirstLaunchSaveResult,
+  FirstLaunchState,
+} from './first-launch';
 import type { CharacterApi } from './characters';
 import type { CharacterLibraryApi } from './character-library';
 import type { FilesApi } from './files';
@@ -91,6 +97,10 @@ export interface DesktopApi
   getUserAvatar(): Promise<string | null>;
   chooseUserAvatar(): Promise<ChooseAvatarResult>;
   clearUserAvatar(): Promise<void>;
+  getFirstLaunchState(): Promise<FirstLaunchState>;
+  chooseFirstLaunchAvatar(): Promise<ChooseFirstLaunchAvatarResult>;
+  completeFirstLaunch(input: CompleteFirstLaunchInput): Promise<FirstLaunchSaveResult>;
+  skipFirstLaunch(): Promise<FirstLaunchSaveResult>;
   getAskSettings(): Promise<AskSettings>;
   saveAskSettings(settings: AskSettings): Promise<AskSettings>;
   getModelPreferences(): Promise<ModelPreferences>;

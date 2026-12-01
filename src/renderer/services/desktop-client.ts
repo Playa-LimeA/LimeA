@@ -1,5 +1,6 @@
 import type { DesktopApi } from '../../shared/contracts/app';
 import type { i18n } from 'i18next';
+import { applyFirstLaunchInterfaceLanguage } from '../i18n/create-renderer-i18n';
 
 export function createDesktopClient(i18n: i18n): DesktopApi {
   const bridge = window.limea;
@@ -149,6 +150,14 @@ export function createDesktopClient(i18n: i18n): DesktopApi {
     getUserAvatar: () => bridge.getUserAvatar(),
     chooseUserAvatar: () => bridge.chooseUserAvatar(),
     clearUserAvatar: () => bridge.clearUserAvatar(),
+    getFirstLaunchState: () => bridge.getFirstLaunchState(),
+    chooseFirstLaunchAvatar: () => bridge.chooseFirstLaunchAvatar(),
+    async completeFirstLaunch(input) {
+      const result = await bridge.completeFirstLaunch(input);
+      if (result.ok) await applyFirstLaunchInterfaceLanguage(i18n, result.value);
+      return result;
+    },
+    skipFirstLaunch: () => bridge.skipFirstLaunch(),
     onStartupStateChanged: (listener) => bridge.onStartupStateChanged(listener),
     getWindowState: () => bridge.getWindowState(),
     minimizeWindow: () => bridge.minimizeWindow(),

@@ -21,12 +21,19 @@ import { createBackendHost } from '../backend/backend-host';
 import { createModelSettingsStore } from '../settings/model-settings-store';
 import { createAppearanceSettingsStore } from '../settings/appearance-settings-store';
 import { createUserProfileStore } from '../settings/user-profile-store';
+import { createFirstLaunchSetup } from '../settings/first-launch-setup';
+import type { openFirstLaunchState } from '../settings/first-launch-state';
 import type { ChatEvent } from '../../shared/contracts/chat';
+import type { MemoryOverview } from '../../shared/contracts/memory';
+import { memoryConnectionFingerprint } from '../../application/memory/memory-request';
 import { DESKTOP_IPC } from '../../shared/protocol/desktop-ipc';
 import { getOffering } from '../../integrations/models/catalog';
 import { resolveThemeColors } from '../../shared/contracts/appearance';
 
-export function composeHost(disposeEarlyStartup: () => Promise<void>) {
+export function composeHost(
+  disposeEarlyStartup: () => Promise<void>,
+  firstLaunchState: Awaited<ReturnType<typeof openFirstLaunchState>>,
+) {
   const startup = createStartupState();
   // 打包后从应用资源目录读取，开发时使用仓库里的同一张图。
   const iconPath = app.isPackaged
@@ -136,6 +143,22 @@ export function composeHost(disposeEarlyStartup: () => Promise<void>) {
   const appearanceSettings = createAppearanceSettingsStore({
     filePath: appearanceSettingsPath,
   });
+  const firstLaunch = createFirstLaunchSetup({
+    state: firstLaunchState,
+    profile: userProfile,
+    appearance: appearanceSettings,
+    startBackend: backend.start,
+    getMemorySettings: async () =>
+      (await backend.request<MemoryOverview>({ type: 'memory', input: { op: 'overview' } }))
+        .settings,
+    getMemoryFingerprint: (selection) =>
+      modelSettings.getConnection(selection).then(memoryConnectionFingerprint, () => undefined),
+    saveMemorySettings: (input) =>
+      backend.request({ type: 'memory', input: { op: 'settings', input } }),
+    saveMarketSource: (source) =>
+      backend.request({ type: 'save-character-market-preferences', input: { source } }),
+    savePermission: (mode) => backend.request({ type: 'save-default-permission', mode }),
+  });
   const disposeIpc = registerDesktopIpc(
     windows,
     startup,
@@ -145,6 +168,7 @@ export function composeHost(disposeEarlyStartup: () => Promise<void>) {
     appearanceSettings,
     askSettings,
     browser,
+    firstLaunch,
   );
 
   const dispose = (): Promise<void> => {
@@ -156,6 +180,7 @@ export function composeHost(disposeEarlyStartup: () => Promise<void>) {
         async () => reminders.dispose(),
         disposeEarlyStartup,
         async () => disposeTray?.(),
+        firstLaunch.dispose,
         backend.dispose,
         async () => browser.dispose(),
         modelSettings.dispose,
