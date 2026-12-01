@@ -7,6 +7,7 @@ import {
 import type { SpeechStore } from '../../application/ports/speech-store.ts';
 import { fail } from './errors.ts';
 import { speechLibrarySchema } from '../../shared/contracts/speech-channels.ts';
+import { MIMO_PROVIDER_ID, MIMO_REFERENCE_FIELD } from '../../shared/contracts/mimo-speech.ts';
 import {
   replaceSpeechVoicesSchema,
   speechVoiceSchema,
@@ -42,11 +43,31 @@ export function createSpeechRepositories(db: DatabaseSync): SyncSpeechStore {
         .get(reference);
       return row ? (row as unknown as Awaited<ReturnType<SpeechStore['getSpeechFile']>>) : null;
     },
+    getSpeechReferenceAudio(reference, profileId) {
+      const row = db
+        .prepare(
+          'SELECT format,audio FROM speech_reference_audio WHERE reference=? AND profile_id=?',
+        )
+        .get(reference, profileId);
+      return (row as ReturnType<SyncSpeechStore['getSpeechReferenceAudio']> | undefined) ?? null;
+    },
+    pruneSpeechReferenceAudio() {
+      db.prepare(
+        `DELETE FROM speech_reference_audio
+         WHERE NOT EXISTS (
+           SELECT 1
+           FROM speech_channel_settings s, json_each(s.payload, '$.profiles') p
+           WHERE s.singleton=1 AND p.key=speech_reference_audio.profile_id
+             AND json_extract(p.value, '$.providerId')=?
+             AND json_extract(p.value, ?)=speech_reference_audio.reference
+         )`,
+      ).run(MIMO_PROVIDER_ID, `$.options.${MIMO_REFERENCE_FIELD}`);
+    },
     getSpeechLibrary() {
       const row = db.prepare('SELECT payload FROM speech_channel_settings WHERE singleton=1').get();
       return row ? speechLibrarySchema.parse(JSON.parse(String(row['payload']))) : null;
     },
-    saveSpeechLibrary({ expectedRevision, state: raw }) {
+    saveSpeechLibrary({ expectedRevision, state: raw, referenceAudio }) {
       const state = speechLibrarySchema.parse(raw);
       if (state.revision !== expectedRevision + 1)
         fail('speech-config-invalid', '语音配置版本无效');
@@ -59,6 +80,22 @@ export function createSpeechRepositories(db: DatabaseSync): SyncSpeechStore {
           ? Number(JSON.parse(String(row['payload'])).revision)
           : getSpeechState().revision;
         if (revision !== expectedRevision) fail('speech-settings-conflict', '语音配置已变化');
+        if (referenceAudio) {
+          const profile = state.profiles[referenceAudio.profileId];
+          if (
+            profile?.providerId !== MIMO_PROVIDER_ID ||
+            profile.options[MIMO_REFERENCE_FIELD] !== referenceAudio.reference
+          )
+            fail('speech-reference-invalid', '参考音频与音色档案不匹配');
+          db.prepare(
+            'INSERT INTO speech_reference_audio(reference,profile_id,format,audio) VALUES(?,?,?,?)',
+          ).run(
+            referenceAudio.reference,
+            referenceAudio.profileId,
+            referenceAudio.format,
+            referenceAudio.audio,
+          );
+        }
         db.prepare(
           'INSERT INTO speech_channel_settings VALUES(1,?) ON CONFLICT(singleton) DO UPDATE SET payload=excluded.payload',
         ).run(JSON.stringify(state));

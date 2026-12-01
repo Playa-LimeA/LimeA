@@ -553,5 +553,10 @@
     "id": "0118_session_auto_titles",
     "file": "0118_session_auto_titles.sql",
     "sha256": "a3f9167ad8487e12060683cdeae37928ac30f8c224e701792f20ee301f542589"
+  },
+  {
+    "id": "0119_speech_reference_audio",
+    "file": "0119_speech_reference_audio.sql",
+    "sha256": "01845faaa6f87ad2207191aff6366d22bfa70f8aa3c3c4de904d2d360ce34801"
   }
 ]

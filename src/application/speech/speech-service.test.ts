@@ -4,6 +4,7 @@ import { mkdtemp, rm, readdir, writeFile, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { openDatabase } from '../../infrastructure/database/open-database.ts';
+import { readMimoReferenceAudio } from '../../infrastructure/filesystem/mimo-reference-audio.ts';
 import { createSpeechService } from './speech-service.ts';
 import type { SpeechProvider } from '../ports/speech-provider.ts';
 import type { SpeechStore } from '../ports/speech-store.ts';
@@ -63,6 +64,7 @@ async function fixture(t: test.TestContext, changes: Partial<SpeechProvider> = {
     characterExists: async (id: string) => ['test-other', 'test-character'].includes(id),
     store,
     provider,
+    readMimoReference: readMimoReferenceAudio,
     dataDirectory: directory,
     resolveCredential: async (value: string) => {
       assert.equal(value, 'encrypted-test-key');

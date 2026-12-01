@@ -301,6 +301,8 @@ export const STORE_METHODS: StoreMethod[] = [
   'omitImageOccurrences',
   'saveSpeechFile',
   'getSpeechFile',
+  'getSpeechReferenceAudio',
+  'pruneSpeechReferenceAudio',
   'getSpeechLibrary',
   'saveSpeechLibrary',
   'getSpeechVoiceCatalog',

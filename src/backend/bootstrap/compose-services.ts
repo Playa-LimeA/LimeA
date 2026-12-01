@@ -158,6 +158,7 @@ import { createAttachmentService } from '../../application/attachments/attachmen
 import { createMessageImageService } from '../../application/images/message-image-service.ts';
 import { createImageAnnotationService } from '../../application/images/image-annotation-service.ts';
 import { createImageFiles } from '../../infrastructure/filesystem/image-files';
+import { readMimoReferenceAudio } from '../../infrastructure/filesystem/mimo-reference-audio';
 import { createImageOutputFiles } from '../../infrastructure/filesystem/image-output-files';
 import { createImageOutputService } from '../../application/images/image-output-service';
 import { createDeepSeekImageFiles } from '../../integrations/models/deepseek-image-files';
@@ -711,6 +712,7 @@ export function composeServices(options: {
     store: database.store,
     dataDirectory: options.dataDirectory,
     provider: createMiniMaxProvider(),
+    readMimoReference: readMimoReferenceAudio,
     host: pluginHost,
     emit: options.onSpeechEvent ?? (() => {}),
     resolveCredential: (ciphertext, binding) =>

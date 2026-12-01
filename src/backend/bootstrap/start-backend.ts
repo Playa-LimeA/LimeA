@@ -337,6 +337,10 @@ export function startBackend(modelFetch: typeof fetch): void {
         return services.speech.action(operation.input);
       case 'choose-speech-file':
         return services.speech.chooseFile(operation.path, operation.selection);
+      case 'prepare-mimo-reference':
+        return services.speech.prepareMimoReference(operation.input);
+      case 'stage-mimo-reference':
+        return services.speech.stageMimoReference(operation.input, operation.path);
       case 'get-plugin-resources':
         return services.plugins.resources({ includeInactiveIcons: true });
       case 'plugin-command':

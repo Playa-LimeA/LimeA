@@ -164,6 +164,15 @@ export type BackendOperation =
       path: string;
       selection?: import('../contracts/speech-channels').SpeechSelection;
     }
+  | {
+      type: 'prepare-mimo-reference';
+      input: import('../contracts/speech-channels').MimoReferenceSelection;
+    }
+  | {
+      type: 'stage-mimo-reference';
+      input: import('../contracts/speech-channels').MimoReferenceSelection;
+      path: string;
+    }
   | { type: 'get-plugin-resources' }
   | { type: 'plugin-command'; input: import('../contracts/plugin-management').PluginCommandInput }
   | { type: 'get-town-event-settings' }

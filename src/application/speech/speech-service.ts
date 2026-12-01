@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, readFile, writeFile, rename, readdir, unlink, lstat } from 'node:fs/promises';
 import { join, basename } from 'node:path';
-import type { SpeechStore } from '../ports/speech-store.ts';
+import type { SpeechReferenceAudioReader, SpeechStore } from '../ports/speech-store.ts';
 import type { ConversationStore } from '../ports/conversation-store.ts';
 import type { SpeechProvider } from '../ports/speech-provider.ts';
 import { markdownToSpeechText } from '../../integrations/speech/markdown-to-speech-text.ts';
@@ -31,8 +31,11 @@ import {
   createMiniMaxChannel,
   minimaxDescriptor,
 } from '../../integrations/speech/minimax-channel.ts';
+import { createMimoChannel, mimoDescriptor } from '../../integrations/speech/mimo-channel.ts';
+import { MIMO_PROVIDER_ID, MIMO_REFERENCE_FIELD } from '../../shared/contracts/mimo-speech.ts';
 import { createAbilityPluginHost } from '../../plugins/backend/plugin-host.ts';
 import type {
+  MimoReferenceSelection,
   SaveSpeechChannelInput,
   SpeechSelection,
 } from '../../shared/contracts/speech-channels.ts';
@@ -71,6 +74,8 @@ export function createSpeechService(options: {
   store: SpeechStore & Pick<ConversationStore, 'getMessage'>;
   dataDirectory: string;
   provider: SpeechProvider;
+  mimoFetch?: typeof fetch;
+  readMimoReference: SpeechReferenceAudioReader;
   resolveCredential: (
     ciphertext: string,
     binding?: Omit<SpeechCredentialRequest, 'ciphertext'>,
@@ -83,6 +88,7 @@ export function createSpeechService(options: {
   let disposed = false;
   const host = options.host ?? createAbilityPluginHost();
   host.registerSpeechBuiltin(createMiniMaxChannel(options.provider), minimaxDescriptor);
+  host.registerSpeechBuiltin(createMimoChannel(options.mimoFetch), mimoDescriptor);
   let current:
     | { id: string; providerId: string; controller: AbortController; completion: Promise<unknown> }
     | undefined;
@@ -111,6 +117,7 @@ export function createSpeechService(options: {
     store,
     host,
     resolveCredential: options.resolveCredential,
+    readMimoReference: options.readMimoReference,
     readFile: async (reference, providerId) => {
       const record = await store.getSpeechFile(reference);
       if (!record || record.providerId !== providerId)
@@ -535,6 +542,14 @@ export function createSpeechService(options: {
       if (disposed) throw speechError('speech-closed');
       return channels.save(input, credentials);
     },
+    prepareMimoReference(input: MimoReferenceSelection) {
+      if (disposed) throw speechError('speech-closed');
+      channels.requireMimoReferenceSelection(input);
+    },
+    stageMimoReference(input: MimoReferenceSelection, path: string) {
+      if (disposed) throw speechError('speech-closed');
+      return channels.stageMimoReference(input, path);
+    },
     getVoices,
     refreshVoices(requestId: string = randomUUID()): Promise<SpeechVoiceCatalog> {
       return subscribed(requestId, async (caller) => {
@@ -545,6 +560,7 @@ export function createSpeechService(options: {
     },
     async initialize() {
       await channels.initialize(await store.getSpeechState());
+      await store.pruneSpeechReferenceAudio();
       await store.recoverSpeechTasks();
       await mkdir(directory, { recursive: true });
       const entries = await store.listSpeechCache();
@@ -658,6 +674,12 @@ export function createSpeechService(options: {
         caller.signal.throwIfAborted();
         if (!captured.enabled || (input.automatic && !captured.autoRead))
           throw speechError('speech-disabled');
+        if (
+          captured.entry.provider.id === MIMO_PROVIDER_ID &&
+          (!captured.profileId ||
+            typeof captured.configuration.options[MIMO_REFERENCE_FIELD] !== 'string')
+        )
+          throw speechError('speech-reference-invalid');
         channels.requireReady(captured.entry, captured.configuration);
         const converted = markdownToSpeechText(text, input.messageId ? textPreferences : undefined);
         if (!converted.text) {
@@ -746,7 +768,7 @@ export function createSpeechService(options: {
                     });
                 },
               },
-              channels.context(captured.entry, captured.configuration, signal),
+              channels.context(captured.entry, captured.configuration, signal, captured.profileId),
             );
             signal.throwIfAborted();
             if (
@@ -783,6 +805,7 @@ export function createSpeechService(options: {
       if (requestId) subscriptions.get(requestId)?.abort(speechError('speech-cancelled'));
       else for (const c of subscriptions.values()) c.abort(speechError('speech-cancelled'));
       if (!requestId) {
+        channels.clearMimoReference();
         voiceQuery?.controller.abort(speechError('speech-cancelled'));
         await voiceQuery?.completion.catch(() => {});
       }
@@ -800,6 +823,8 @@ export function createSpeechService(options: {
     },
     async chooseFile(path: string, selection?: SpeechSelection) {
       const c = await checked();
+      if (c.entry.provider.id === MIMO_PROVIDER_ID)
+        throw speechError('speech-operation-unsupported');
       if (
         selection &&
         (selection.providerId !== c.entry.provider.id ||
@@ -979,6 +1004,7 @@ export function createSpeechService(options: {
     },
     async dispose() {
       disposed = true;
+      channels.clearMimoReference();
       for (const c of subscriptions.values()) c.abort(speechError('speech-cancelled'));
       offDisable();
       current?.controller.abort(speechError('speech-cancelled'));
