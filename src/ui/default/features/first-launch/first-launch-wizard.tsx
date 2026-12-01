@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { Minus, X } from 'lucide-react';
+import { Minus, PartyPopper, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { DesktopApi } from '../../../../shared/contracts/app';
 import {
@@ -10,19 +10,18 @@ import {
 import bannerUrl from '../../assets/first-launch/twilight-train.webp?url';
 import limeaLightLogo from '../../assets/limea-logo-light.png?url';
 import limeaLogo from '../../assets/limea-logo.png?url';
+import { applyAccentColor } from '../../theme/accent-color';
+import { useAppearanceSettings } from '../../theme/appearance-settings-context';
 import { useColorScheme } from '../../theme/use-theme';
 import { Button } from '../../components/ui/button';
 import {
   FIRST_LAUNCH_STEPS,
   buildFirstLaunchInput,
-  canSubmitFirstLaunch,
   classifyFirstLaunchFailure,
-  stepForFailure,
   type FirstLaunchDraft,
-  type FirstLaunchFailure,
 } from './first-launch-draft';
 import { FirstLaunchRail } from './first-launch-rail';
-import { InterfaceStep, MemoryStep, ProfileStep, WorkStep } from './first-launch-steps';
+import { InterfaceStep, ProfileStep, WorkStep } from './first-launch-steps';
 import { useFirstLaunchInitialValues } from './use-first-launch-initial-values';
 import './first-launch.css';
 
@@ -32,11 +31,13 @@ const FAILURE_MESSAGES = {
   closed: 'firstLaunch.closed',
   'state-write': 'firstLaunch.stateWriteFailed',
   save: 'firstLaunch.saveFailed',
+  'open-workspace': 'firstLaunch.openWorkspaceFailed',
 } as const;
 
 type PageNotice = keyof typeof FAILURE_MESSAGES;
 /** -1 为欢迎页，0 起为配置步骤。 */
-type StepIndex = -1 | 0 | 1 | 2 | 3;
+type StepIndex = -1 | 0 | 1 | 2;
+type WizardStatus = 'checking' | 'pending' | 'completed' | 'handoff';
 
 /** 引导窗口固定尺寸，只提供拖动区、最小化和关闭（关闭即退出应用）。 */
 function WizardWindowBar({ services }: { services: DesktopApi }) {
@@ -89,40 +90,62 @@ function ActionBar({
 export function FirstLaunchWizard({ services }: { services: DesktopApi }) {
   const { t, i18n } = useTranslation('shell');
   const colorScheme = useColorScheme();
+  const { settings: appearance } = useAppearanceSettings();
   const [draft, setDraftState] = useState<FirstLaunchDraft>(() => ({
     interfaceLanguage: resolveLanguage(i18n.resolvedLanguage ?? i18n.language),
     interfaceLanguageChosen: false,
     profile: null,
     avatar: { action: 'keep' },
+    accentColorId: null,
     processDensity: null,
     processAnimation: null,
     permissionMode: null,
     marketSource: null,
-    memory: null,
   }));
   const setDraft = useCallback(
     (change: (current: FirstLaunchDraft) => FirstLaunchDraft) => setDraftState(change),
     [],
   );
-  const { backend, memoryModels, savedAvatar, loadModels, loadMemory } =
-    useFirstLaunchInitialValues(services, setDraft);
+  const { backend, savedAvatar } = useFirstLaunchInitialValues(services, setDraft);
   const [step, setStep] = useState<StepIndex>(-1);
-  const [submitting, setSubmitting] = useState<'complete' | 'skip' | null>(null);
-  // 成功后由主进程打开工作区并关闭本窗口；在此期间保持禁用，避免重复提交。
-  const [finished, setFinished] = useState(false);
+  const [status, setStatus] = useState<WizardStatus>('checking');
+  const [submitting, setSubmitting] = useState<'complete' | 'skip' | 'enter' | null>(null);
   const [closed, setClosed] = useState(false);
   const [notice, setNotice] = useState<PageNotice | null>(null);
   const [avatarBusy, setAvatarBusy] = useState(false);
   const [avatarNotice, setAvatarNotice] = useState<string | null>(null);
-  const [memoryNotice, setMemoryNotice] = useState<'changed' | 'conflict' | null>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
+
+  useEffect(() => {
+    let active = true;
+    void services
+      .getFirstLaunchState()
+      .then(({ status }) => {
+        if (!active) return;
+        setStatus(status === 'pending' || status === 'completed' ? status : 'handoff');
+      })
+      .catch(() => {
+        if (active) setStatus('pending');
+      });
+    return () => {
+      active = false;
+    };
+  }, [services]);
+
+  useEffect(() => {
+    if (appearance && draft.accentColorId)
+      applyAccentColor({
+        accentColorId: draft.accentColorId,
+        customAccentColor: appearance.customAccentColor,
+      });
+  }, [appearance, draft.accentColorId]);
 
   // 切换步骤后把焦点移到标题，读屏和键盘用户能感知页面变化。
   useEffect(() => {
     headingRef.current?.focus();
-  }, [step]);
+  }, [step, status]);
 
-  const disabled = submitting !== null || finished || closed;
+  const disabled = submitting !== null || status !== 'pending' || closed;
   const avatarUrl =
     draft.avatar.action === 'use'
       ? draft.avatar.url
@@ -170,35 +193,20 @@ export function FirstLaunchWizard({ services }: { services: DesktopApi }) {
   };
 
   const handleFailure = async (code: string): Promise<void> => {
-    const failure: FirstLaunchFailure = classifyFirstLaunchFailure(code);
-    const target = stepForFailure(failure);
-    if (target) setStep(FIRST_LAUNCH_STEPS.indexOf(target) as StepIndex);
+    const failure = classifyFirstLaunchFailure(code);
     switch (failure) {
       case 'avatar-expired':
+        setStep(0);
         setDraft((current) => ({ ...current, avatar: { action: 'keep' } }));
         setAvatarNotice(t('firstLaunch.avatarExpired'));
         return;
-      case 'memory-model': {
-        setMemoryNotice('changed');
-        const options = await loadModels().catch(() => memoryModels);
-        setDraft((current) => {
-          if (!current.memory?.modelSelection) return current;
-          const selected = JSON.stringify(current.memory.modelSelection);
-          return options.some((option) => option.value === selected)
-            ? current
-            : { ...current, memory: { ...current.memory, modelSelection: null } };
-        });
-        return;
-      }
-      case 'memory-conflict':
-        setMemoryNotice('conflict');
-        await loadMemory(true).catch(() => undefined);
-        return;
       case 'reread-state': {
         setNotice('reread-state');
-        // 另一操作已结束首次配置时，主进程会自行切换窗口。
         const state = await services.getFirstLaunchState().catch(() => undefined);
-        if (state && state.status !== 'pending') setFinished(true);
+        if (state && state.status !== 'pending') {
+          setNotice(null);
+          setStatus(state.status === 'completed' ? 'completed' : 'handoff');
+        }
         return;
       }
       case 'closed':
@@ -211,19 +219,18 @@ export function FirstLaunchWizard({ services }: { services: DesktopApi }) {
   };
 
   const submit = async (kind: 'complete' | 'skip'): Promise<void> => {
-    if (disabled || (kind === 'complete' && !canSubmitFirstLaunch(draft))) return;
+    if (disabled) return;
     setSubmitting(kind);
     setNotice(null);
-    setMemoryNotice(null);
     if (kind === 'complete') setAvatarNotice(null);
     try {
       const result =
         kind === 'complete'
-          ? await services.completeFirstLaunch(buildFirstLaunchInput(draft))
+          ? await services.completeFirstLaunch(buildFirstLaunchInput(draft), true)
           : await services.skipFirstLaunch();
       if (!result.ok) await handleFailure(result.code);
       else if (result.value.status === 'pending') setNotice('save');
-      else setFinished(true);
+      else setStatus(result.value.status === 'completed' ? 'completed' : 'handoff');
     } catch {
       setNotice('save');
     } finally {
@@ -231,16 +238,67 @@ export function FirstLaunchWizard({ services }: { services: DesktopApi }) {
     }
   };
 
-  const noticeText = finished
-    ? t('firstLaunch.opening')
-    : notice
-      ? t(FAILURE_MESSAGES[notice])
-      : '';
+  const enterWorkspace = async (): Promise<void> => {
+    if (submitting || closed) return;
+    setSubmitting('enter');
+    setNotice(null);
+    try {
+      await services.enterFirstLaunchWorkspace();
+    } catch {
+      setSubmitting(null);
+      setNotice('open-workspace');
+    }
+  };
+
+  const noticeText =
+    status === 'handoff' || submitting === 'enter'
+      ? t('firstLaunch.opening')
+      : notice
+        ? t(FAILURE_MESSAGES[notice])
+        : '';
   const skipButton = (
     <Button disabled={disabled} onClick={() => void submit('skip')} type="button" variant="ghost">
       {t('firstLaunch.skip')}
     </Button>
   );
+
+  if (status === 'checking')
+    return (
+      <main className="first-launch-root">
+        <WizardWindowBar services={services} />
+      </main>
+    );
+
+  if (status === 'completed')
+    return (
+      <main className="first-launch-root" data-step="arrival">
+        <WizardWindowBar services={services} />
+        <div className="first-launch-arrival-rail">
+          <FirstLaunchRail current={FIRST_LAUNCH_STEPS.length} />
+        </div>
+        <section className="first-launch-arrival" aria-labelledby="first-launch-arrival-title">
+          <div className="first-launch-window-frame first-launch-arrival-window">
+            <img alt="" className="first-launch-window-view" draggable={false} src={bannerUrl} />
+          </div>
+          <div className="first-launch-arrival-copy">
+            <PartyPopper
+              aria-hidden="true"
+              className="first-launch-arrival-icon"
+              strokeWidth={1.6}
+            />
+            <h1 id="first-launch-arrival-title" ref={headingRef} tabIndex={-1}>
+              {t('firstLaunch.arrivalTitle')}
+            </h1>
+            <p>{t('firstLaunch.arrivalHint')}</p>
+          </div>
+        </section>
+        <ActionBar error={notice !== null} notice={noticeText}>
+          <Button disabled={submitting !== null || closed} onClick={() => void enterWorkspace()}>
+            {t('firstLaunch.enterWorkspace')}
+          </Button>
+        </ActionBar>
+      </main>
+    );
 
   if (step === -1)
     return (
@@ -269,7 +327,7 @@ export function FirstLaunchWizard({ services }: { services: DesktopApi }) {
             </p>
           </div>
         </section>
-        <ActionBar error={!finished && notice !== null} notice={noticeText}>
+        <ActionBar error={notice !== null} notice={noticeText}>
           {skipButton}
           <Button disabled={disabled} onClick={() => setStep(0)} type="button">
             {t('firstLaunch.start')}
@@ -319,6 +377,7 @@ export function FirstLaunchWizard({ services }: { services: DesktopApi }) {
             <InterfaceStep
               disabled={disabled}
               draft={draft}
+              savedAccentColorId={appearance?.accentColorId}
               setDraft={setDraft}
               onLanguageChange={changeInterfaceLanguage}
             />
@@ -326,19 +385,8 @@ export function FirstLaunchWizard({ services }: { services: DesktopApi }) {
           {key === 'work' && (
             <WorkStep backend={backend} disabled={disabled} draft={draft} setDraft={setDraft} />
           )}
-          {key === 'memory' && (
-            <MemoryStep
-              backend={backend}
-              disabled={disabled}
-              draft={draft}
-              models={memoryModels}
-              notice={memoryNotice}
-              setDraft={setDraft}
-              onNoticeClear={() => setMemoryNotice(null)}
-            />
-          )}
         </div>
-        <ActionBar error={!finished && notice !== null} notice={noticeText}>
+        <ActionBar error={notice !== null} notice={noticeText}>
           {skipButton}
           <Button
             disabled={disabled}
@@ -348,7 +396,7 @@ export function FirstLaunchWizard({ services }: { services: DesktopApi }) {
           >
             {t('firstLaunch.back')}
           </Button>
-          <Button disabled={disabled || (last && !canSubmitFirstLaunch(draft))} type="submit">
+          <Button disabled={disabled} type="submit">
             {last
               ? submitting === 'complete'
                 ? t('firstLaunch.completing')

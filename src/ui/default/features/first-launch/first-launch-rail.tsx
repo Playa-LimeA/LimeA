@@ -3,12 +3,11 @@ import { useTranslation } from 'react-i18next';
 import { FIRST_LAUNCH_STEPS } from './first-launch-draft';
 
 /**
- * 引导进度画成一段铁轨：出发站是欢迎页，后面四站对应四个配置步骤。
- * `current` 为 -1 表示停在出发站。
+ * `current` 为 -1 表示出发，配置步骤之后是抵达。
  */
 export function FirstLaunchRail({ current }: { current: number }) {
   const { t } = useTranslation('shell');
-  const stations = ['departure', ...FIRST_LAUNCH_STEPS] as const;
+  const stations = ['departure', ...FIRST_LAUNCH_STEPS, 'arrival'] as const;
   // 轨道上的已行驶比例：出发站在 0%，终点站在 100%。
   const progress = ((current + 1) / (stations.length - 1)) * 100;
   return (
@@ -16,7 +15,9 @@ export function FirstLaunchRail({ current }: { current: number }) {
       aria-label={
         current < 0
           ? t('firstLaunch.steps.departure')
-          : t('firstLaunch.stepLabel', { current: current + 1, total: FIRST_LAUNCH_STEPS.length })
+          : current === FIRST_LAUNCH_STEPS.length
+            ? t('firstLaunch.steps.arrival')
+            : t('firstLaunch.stepLabel', { current: current + 1, total: FIRST_LAUNCH_STEPS.length })
       }
       className="first-launch-rail"
       style={{ '--first-launch-rail-progress': `${progress}%` } as CSSProperties}

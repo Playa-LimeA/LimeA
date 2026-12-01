@@ -100,8 +100,12 @@ export interface DesktopApi
   clearUserAvatar(): Promise<void>;
   getFirstLaunchState(): Promise<FirstLaunchState>;
   chooseFirstLaunchAvatar(): Promise<ChooseFirstLaunchAvatarResult>;
-  completeFirstLaunch(input: CompleteFirstLaunchInput): Promise<FirstLaunchSaveResult>;
+  completeFirstLaunch(
+    input: CompleteFirstLaunchInput,
+    deferHandoff?: boolean,
+  ): Promise<FirstLaunchSaveResult>;
   skipFirstLaunch(): Promise<FirstLaunchSaveResult>;
+  enterFirstLaunchWorkspace(): Promise<void>;
   getAskSettings(): Promise<AskSettings>;
   saveAskSettings(settings: AskSettings): Promise<AskSettings>;
   getModelPreferences(): Promise<ModelPreferences>;

@@ -11,7 +11,9 @@ import type { createFirstLaunchSetup } from '../settings/first-launch-setup';
 export function registerFirstLaunchIpc(options: {
   setup: ReturnType<typeof createFirstLaunchSetup>;
   assertMainFrame: (event: IpcMainInvokeEvent) => BrowserWindow;
+  assertSetupFrame: (event: IpcMainInvokeEvent) => BrowserWindow;
   ownRequest: (event: IpcMainInvokeEvent) => () => boolean;
+  onDeferred: (window: BrowserWindow) => void;
   onFinished: (window: BrowserWindow) => void;
 }) {
   const { setup } = options;
@@ -20,13 +22,18 @@ export function registerFirstLaunchIpc(options: {
   async function reply(
     event: IpcMainInvokeEvent,
     operation: (isCurrent: () => boolean) => Promise<FirstLaunchState>,
+    deferHandoff?: unknown,
   ): Promise<FirstLaunchSaveResult> {
     const window = options.assertMainFrame(event);
+    if (deferHandoff !== undefined && typeof deferHandoff !== 'boolean')
+      return { ok: false, code: 'first-launch-invalid-input' };
     const isCurrent = options.ownRequest(event);
     try {
+      const wasPending = setup.get().status === 'pending';
       const value = await operation(isCurrent);
-      // 先结算请求，窗口交接独立于已经保存的配置结果。
-      if (value.status === 'completed' || value.status === 'skipped')
+      if (wasPending && value.status === 'completed' && deferHandoff) options.onDeferred(window);
+      // 终态重放只读回执。自动交接在完成回执发出后开始。
+      else if (wasPending && (value.status === 'completed' || value.status === 'skipped'))
         setImmediate(() => options.onFinished(window));
       return { ok: true, value };
     } catch (error) {
@@ -63,15 +70,22 @@ export function registerFirstLaunchIpc(options: {
       }
     },
   );
-  ipcMain.handle(DESKTOP_IPC.completeFirstLaunch, (event, input: unknown) =>
-    reply(event, (isCurrent) => setup.complete(input, isCurrent)),
+  ipcMain.handle(DESKTOP_IPC.completeFirstLaunch, (event, input: unknown, deferHandoff?: unknown) =>
+    reply(event, (isCurrent) => setup.complete(input, isCurrent), deferHandoff),
   );
   ipcMain.handle(DESKTOP_IPC.skipFirstLaunch, (event) => reply(event, setup.skip));
+  ipcMain.handle(DESKTOP_IPC.enterFirstLaunchWorkspace, (event) => {
+    const window = options.assertSetupFrame(event);
+    if (setup.get().status !== 'completed') throw new Error('first-launch-not-completed');
+    if (!options.ownRequest(event)()) throw new Error('first-launch-request-expired');
+    setImmediate(() => options.onFinished(window));
+  });
 
   return () => {
     ipcMain.removeHandler(DESKTOP_IPC.getFirstLaunchState);
     ipcMain.removeHandler(DESKTOP_IPC.chooseFirstLaunchAvatar);
     ipcMain.removeHandler(DESKTOP_IPC.completeFirstLaunch);
     ipcMain.removeHandler(DESKTOP_IPC.skipFirstLaunch);
+    ipcMain.removeHandler(DESKTOP_IPC.enterFirstLaunchWorkspace);
   };
 }

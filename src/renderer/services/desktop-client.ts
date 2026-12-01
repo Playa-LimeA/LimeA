@@ -153,12 +153,13 @@ export function createDesktopClient(i18n: i18n): DesktopApi {
     clearUserAvatar: () => bridge.clearUserAvatar(),
     getFirstLaunchState: () => bridge.getFirstLaunchState(),
     chooseFirstLaunchAvatar: () => bridge.chooseFirstLaunchAvatar(),
-    async completeFirstLaunch(input) {
-      const result = await bridge.completeFirstLaunch(input);
+    async completeFirstLaunch(input, deferHandoff) {
+      const result = await bridge.completeFirstLaunch(input, deferHandoff);
       if (result.ok) await applyFirstLaunchInterfaceLanguage(i18n, result.value);
       return result;
     },
     skipFirstLaunch: () => bridge.skipFirstLaunch(),
+    enterFirstLaunchWorkspace: () => bridge.enterFirstLaunchWorkspace(),
     onStartupStateChanged: (listener) => bridge.onStartupStateChanged(listener),
     getWindowState: () => bridge.getWindowState(),
     minimizeWindow: () => bridge.minimizeWindow(),

@@ -142,6 +142,7 @@ export function registerDesktopIpc(
   firstLaunch: {
     setup: ReturnType<typeof createFirstLaunchSetup>;
     window: ReturnType<typeof createFirstLaunchWindow>;
+    onDeferred: (window: BrowserWindow) => void;
     onFinished: () => void;
   },
 ): () => Promise<void> {
@@ -228,9 +229,17 @@ export function registerDesktopIpc(
   const disposeFirstLaunch = registerFirstLaunchIpc({
     setup: firstLaunch.setup,
     assertMainFrame: assertFirstLaunchFrame,
+    assertSetupFrame(event) {
+      const window = assertFirstLaunchFrame(event);
+      if (window !== firstLaunch.window.getWindow()) throw new Error(tHost('errors.requestSource'));
+      return window;
+    },
     ownRequest(event) {
       const isCurrent = ownWindowRequest(event, assertFirstLaunchFrame(event));
       return () => startup.getSnapshot().phase !== 'quitting' && isCurrent();
+    },
+    onDeferred(window) {
+      if (window === firstLaunch.window.getWindow()) firstLaunch.onDeferred(window);
     },
     onFinished(window) {
       if (window === firstLaunch.window.getWindow()) firstLaunch.onFinished();
