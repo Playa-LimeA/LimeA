@@ -70,6 +70,7 @@
     "src/shared/contracts/team-office.ts",
     "src/shared/contracts/team-notice.ts",
     "src/shared/contracts/team-work.ts",
+    "src/shared/contracts/external-agents.ts",
     "src/shared/contracts/team-messaging.ts",
     "src/shared/contracts/conversation-commands.ts",
     "src/shared/contracts/message-input-context.ts",
@@ -93,5 +94,5 @@
     "src/shared/contracts/tools/automation.ts",
     "src/shared/contracts/tools/skill.ts"
   ],
-  "exclude": ["**/*.test.ts"]
+  "exclude": ["**/*.test.ts", "src/integrations/external-agents/**"]
 }

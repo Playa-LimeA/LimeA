@@ -123,6 +123,112 @@ test('收起时尚未返回的 openView 会释放迟到视图，不提交后续�
   assert.equal(controller.getSnapshot().status, 'idle');
 });
 
+test('外部打开固定本次目标并合并在途点击，切换视图后忽略迟到错误', async () => {
+  const requests: FileRequest[] = [];
+  let pending = Promise.withResolvers<never>();
+  const controller = new FileViewController({
+    async request(input: FileRequest) {
+      requests.push(input);
+      if (input.type === 'openView') return { ...root, generation: input.generation } as never;
+      if (input.type === 'syncSubscriptions')
+        return { appliedRevision: input.subscriptionRevision, watchStatuses: [] } as never;
+      if (input.type === 'openExternally') return pending.promise;
+      return null as never;
+    },
+    onEvent: () => () => {},
+  });
+  controller.setActive(true, 'workspace');
+  await delay(0);
+  assert.equal(await controller.openExternally('unselected.ts', 'file-manager'), false);
+  const openRoot = controller.openExternally('.', 'vscode');
+  assert.equal(controller.getSnapshot().openingExternally, true);
+  assert.equal(await controller.openExternally('.', 'file-manager'), false);
+  const opens = () => requests.filter((input) => input.type === 'openExternally');
+  assert.deepEqual(
+    opens().map(({ relativePath, application }) => ({ relativePath, application })),
+    [{ relativePath: '.', application: 'vscode' }],
+  );
+  pending.reject(Object.assign(new Error('no handler'), { code: 'external-app-unavailable' }));
+  assert.equal(await openRoot, false);
+  assert.deepEqual(controller.getSnapshot().externalOpenError, {
+    relativePath: '.',
+    code: 'external-app-unavailable',
+  });
+
+  pending = Promise.withResolvers<never>();
+  const oldRequest = pending;
+  const interrupted = controller.openExternally('.', 'file-manager');
+  controller.setActive(true, 'other-workspace');
+  await delay(0);
+  pending = Promise.withResolvers<never>();
+  const newViewRequest = controller.openExternally('.', 'file-manager');
+  oldRequest.reject(Object.assign(new Error('view closed'), { code: 'view-closed' }));
+  assert.equal(await interrupted, false);
+  assert.equal(controller.getSnapshot().externalOpenError, null);
+  assert.equal(controller.getSnapshot().openingExternally, true);
+  pending.resolve(null as never);
+  assert.equal(await newViewRequest, true);
+  assert.equal(controller.getSnapshot().openingExternally, false);
+  controller.dispose();
+});
+
+test('外部打开使用已核对的文件路径，适用于二进制和其他编码的预览', async () => {
+  const requests: string[] = [];
+  let pending = Promise.withResolvers<PreviewResult>();
+  const controller = new FileViewController({
+    async request(input: FileRequest) {
+      if (input.type === 'openView') return { ...root, generation: input.generation } as never;
+      if (input.type === 'syncSubscriptions')
+        return { appliedRevision: input.subscriptionRevision, watchStatuses: [] } as never;
+      if (input.type === 'readPreview') return pending.promise as Promise<never>;
+      if (input.type === 'openExternally') requests.push(input.relativePath);
+      return null as never;
+    },
+    onEvent: () => () => {},
+  });
+  controller.setActive(true, 'workspace');
+  await delay(0);
+
+  const first = controller.openFile('ASSET.BIN');
+  assert.equal(await controller.openExternally('ASSET.BIN', 'vscode'), false);
+  const binary: PreviewResult = {
+    previewId: 'asset',
+    fileVersion: 'asset-version',
+    relativePath: 'Asset.bin',
+    kind: 'binary',
+    reason: 'nul',
+    size: 8,
+  };
+  pending.resolve(binary);
+  await first;
+  assert.equal(await controller.openExternally('ASSET.BIN', 'vscode'), true);
+
+  pending = Promise.withResolvers<PreviewResult>();
+  const refresh = controller.openFile('Asset.bin');
+  assert.equal(controller.getSnapshot().previewLoading, true);
+  assert.equal(await controller.openExternally('Asset.bin', 'file-manager'), true);
+  pending.resolve(binary);
+  await refresh;
+
+  pending = Promise.withResolvers<PreviewResult>();
+  const next = controller.openFile('NOTES.TXT');
+  assert.equal(controller.canOpenExternally('Asset.bin'), false);
+  assert.equal(await controller.openExternally('NOTES.TXT', 'vscode'), false);
+  pending.resolve({
+    previewId: 'notes',
+    fileVersion: 'notes-version',
+    relativePath: 'Notes.txt',
+    kind: 'unsupported',
+    encodingHint: 'UTF-16',
+    supportedEncodings: ['UTF-8'],
+    size: 8,
+  });
+  await next;
+  assert.equal(await controller.openExternally('NOTES.TXT', 'vscode'), true);
+  assert.deepEqual(requests, ['Asset.bin', 'Asset.bin', 'Notes.txt']);
+  controller.dispose();
+});
+
 test('折叠后移除旧监听降级状态，不能持续误报自动刷新受限', async () => {
   const controller = new FileViewController({
     async request(input: FileRequest) {

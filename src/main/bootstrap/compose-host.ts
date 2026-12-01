@@ -10,6 +10,8 @@ import {
 import { app, dialog, safeStorage } from 'electron';
 import log from 'electron-log/main';
 import { createWindowManager } from '../windows/window-manager';
+import { createFirstLaunchWindow } from '../windows/first-launch-window';
+import { attachTextContextMenu } from '../windows/text-context-menu';
 import { registerTeamDesktopReminderIpc } from '../ipc/team-desktop-reminder-ipc';
 import { registerDesktopIpc } from '../ipc/desktop-ipc';
 import { registerLifecycle } from '../lifecycle/app-lifecycle';
@@ -21,28 +23,74 @@ import { createBackendHost } from '../backend/backend-host';
 import { createModelSettingsStore } from '../settings/model-settings-store';
 import { createAppearanceSettingsStore } from '../settings/appearance-settings-store';
 import { createUserProfileStore } from '../settings/user-profile-store';
+import { createFirstLaunchSetup } from '../settings/first-launch-setup';
+import type { openFirstLaunchState } from '../settings/first-launch-state';
 import type { ChatEvent } from '../../shared/contracts/chat';
+import type { MemoryOverview } from '../../shared/contracts/memory';
+import { memoryConnectionFingerprint } from '../../application/memory/memory-request';
 import { DESKTOP_IPC } from '../../shared/protocol/desktop-ipc';
 import { getOffering } from '../../integrations/models/catalog';
 import { resolveThemeColors } from '../../shared/contracts/appearance';
 
-export function composeHost(disposeEarlyStartup: () => Promise<void>) {
+export function composeHost(
+  disposeEarlyStartup: () => Promise<void>,
+  firstLaunchState: Awaited<ReturnType<typeof openFirstLaunchState>>,
+) {
   const startup = createStartupState();
   // 打包后从应用资源目录读取，开发时使用仓库里的同一张图。
   const iconPath = app.isPackaged
     ? join(process.resourcesPath, 'icon.png')
     : join(app.getAppPath(), 'resources', 'icon.png');
-  const windows = createWindowManager({
+  const windowOptions = {
     isQuitting: () => startup.getSnapshot().phase === 'quitting',
-    stateFilePath: join(app.getPath('userData'), 'settings', 'window-state.json'),
-    onStateError: (error) => log.warn('窗口偏好读写失败', error),
     iconPath,
-    onWindowCreated: (window) => reminders.attach(window),
-    prepareSession: (session) => resources.register(session),
+    prepareSession: (session: Electron.Session) => resources.register(session),
     readBackgroundColor: async () =>
       resolveThemeColors(await appearanceSettings.get()).shellCanvasColor,
+  };
+  const windows = createWindowManager({
+    ...windowOptions,
+    stateFilePath: join(app.getPath('userData'), 'settings', 'window-state.json'),
+    onStateError: (error) => log.warn('窗口偏好读写失败', error),
+    onWindowCreated(window) {
+      attachTextContextMenu(window);
+      reminders.attach(window);
+    },
   });
-  const reminders = registerTeamDesktopReminderIpc(windows);
+  const firstLaunchWindow = createFirstLaunchWindow({
+    ...windowOptions,
+    onClose() {
+      startup.setPhase('quitting');
+      // 等原生 close 事件退出再调用 quit，避免嵌套关闭流程互相取消。
+      setImmediate(() => app.quit());
+    },
+  });
+  let handoff: Promise<void> | undefined;
+  let deferredHandoffWindow: Electron.BrowserWindow | undefined;
+  function openOrFocus(): Promise<void> {
+    if (windowOptions.isQuitting()) return Promise.resolve();
+    const setupWindow = firstLaunchWindow.getWindow();
+    if (
+      firstLaunchState.get().status === 'pending' ||
+      (setupWindow && setupWindow === deferredHandoffWindow)
+    )
+      return firstLaunchWindow.openOrFocus();
+    if (!setupWindow) return windows.openOrFocus();
+    handoff ??= windows
+      .openOrFocus({ waitUntilReadyToShow: true })
+      .then(() => {
+        if (!windowOptions.isQuitting() && windows.getWindowState().isVisible)
+          firstLaunchWindow.dispose();
+      })
+      .finally(() => {
+        handoff = undefined;
+      });
+    return handoff;
+  }
+  const reminders = registerTeamDesktopReminderIpc({
+    getMainWindow: windows.getMainWindow,
+    openOrFocus,
+  });
   let disposal: Promise<void> | undefined;
   let failure: Promise<void> | undefined;
   let disposeTray: (() => void) | undefined;
@@ -136,6 +184,22 @@ export function composeHost(disposeEarlyStartup: () => Promise<void>) {
   const appearanceSettings = createAppearanceSettingsStore({
     filePath: appearanceSettingsPath,
   });
+  const firstLaunch = createFirstLaunchSetup({
+    state: firstLaunchState,
+    profile: userProfile,
+    appearance: appearanceSettings,
+    startBackend: backend.start,
+    getMemorySettings: async () =>
+      (await backend.request<MemoryOverview>({ type: 'memory', input: { op: 'overview' } }))
+        .settings,
+    getMemoryFingerprint: (selection) =>
+      modelSettings.getConnection(selection).then(memoryConnectionFingerprint, () => undefined),
+    saveMemorySettings: (input) =>
+      backend.request({ type: 'memory', input: { op: 'settings', input } }),
+    saveMarketSource: (source) =>
+      backend.request({ type: 'save-character-market-preferences', input: { source } }),
+    savePermission: (mode) => backend.request({ type: 'save-default-permission', mode }),
+  });
   const disposeIpc = registerDesktopIpc(
     windows,
     startup,
@@ -145,6 +209,17 @@ export function composeHost(disposeEarlyStartup: () => Promise<void>) {
     appearanceSettings,
     askSettings,
     browser,
+    {
+      setup: firstLaunch,
+      window: firstLaunchWindow,
+      onDeferred: (window) => {
+        deferredHandoffWindow = window;
+      },
+      onFinished: () => {
+        deferredHandoffWindow = undefined;
+        void openOrFocus().catch(fail);
+      },
+    },
   );
 
   const dispose = (): Promise<void> => {
@@ -156,6 +231,7 @@ export function composeHost(disposeEarlyStartup: () => Promise<void>) {
         async () => reminders.dispose(),
         disposeEarlyStartup,
         async () => disposeTray?.(),
+        firstLaunch.dispose,
         backend.dispose,
         async () => browser.dispose(),
         modelSettings.dispose,
@@ -165,6 +241,7 @@ export function composeHost(disposeEarlyStartup: () => Promise<void>) {
         disposeIpc,
         // 插件会话注销是同步清理，包一层让它与其余异步清理成员同型。
         async () => resources.dispose(),
+        async () => firstLaunchWindow.dispose(),
         windows.dispose,
       ]) {
         try {
@@ -197,7 +274,7 @@ export function composeHost(disposeEarlyStartup: () => Promise<void>) {
 
   const { activate, unregister: disposeLifecycle } = registerLifecycle({
     app,
-    windows,
+    windows: { openOrFocus },
     startup,
     disposeHost: dispose,
     onActivationFailure: fail,
@@ -215,5 +292,5 @@ export function composeHost(disposeEarlyStartup: () => Promise<void>) {
     log.warn('系统托盘初始化失败', error);
   }
 
-  return { windows, startup, backend, activate, dispose, fail };
+  return { openOrFocus, startup, backend, activate, dispose, fail };
 }

@@ -9,9 +9,8 @@ import {
   isLocalImageSource,
   LOCAL_IMAGE_PREFIX,
 } from '../../../../shared/local-image-reference.ts';
-import { stripLayoutWhitespace } from './streaming-markdown.ts';
+import { INCOMPLETE_LINK, stripLayoutWhitespace } from './streaming-markdown.ts';
 
-const INCOMPLETE_LINK = 'streamdown:incomplete-link';
 export const GENERATED_IMAGE_PREVIEW_PREFIX = '/__limea_generated_image_preview__/';
 export const GENERATED_IMAGE_GALLERY_PREFIX = '/__limea_generated_image_gallery__/';
 

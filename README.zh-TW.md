@@ -147,13 +147,24 @@ Team 模式參考 Grok Bot 的 Personal Agent 設計：角色不只是對話對�
 
 - 問題與建議：[提交 Issue](https://github.com/Playa-LimeA/LimeA/issues)。
 - 程式貢獻：本專案歡迎外部 PR，提交前請先閱讀[貢獻指南](./CONTRIBUTING.md)。
+- 目前最需要的貢獻：
+  - macOS 支援（最優先）
+  - UI 優化
+  - 模型管道適配與實測
+  - 3D 場景優化
+  - 其他方向詳見[貢獻指南](./CONTRIBUTING.md#當前最需要的貢獻)。
 - 電子郵件：<ky2569ly@gmail.com>。
 
 ## <img src="./docs/assets/readme/icon/info.svg" width="20" height="20" alt=""> 關於專案
 
 LimeA 由 <a href="https://github.com/Playa-0v0"><img src="./docs/assets/readme/avatar/playa.png" width="20" height="20" alt=""> Playa</a> 發起於 2026 年 9 月，早期開發由 Playa 與 <a href="https://github.com/Serendipity-wu02"><img src="./docs/assets/readme/avatar/hotaru.png" width="20" height="20" alt=""> hotaru</a> 共同完成。
 
-完整文件見[文件目錄](./docs/README.md)，按開發基礎、執行核心、會話與上下文、模型、工作區、指令、連網、知識庫、角色、語音、外掛與技能、訊息呈現等模組分類。
+- 完整文件見[文件目錄](./docs/README.md)，按模組分類：
+  - 開發基礎
+  - 執行核心
+  - 會話與上下文
+  - 模型
+  - 等等
 
 開發環境、提交前檢查和分支規範見[貢獻指南](./CONTRIBUTING.md)。
 

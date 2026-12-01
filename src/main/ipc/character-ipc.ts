@@ -24,6 +24,7 @@ export function registerCharacterIpc(options: {
   backend: ReturnType<typeof createBackendHost>;
   windows: WindowManager;
   assertMainFrame: (event: IpcMainInvokeEvent) => void;
+  assertMarketPreferencesFrame: (event: IpcMainInvokeEvent) => void;
 }) {
   ipcMain.handle(DESKTOP_IPC.chooseCharacterImage, async (event, raw: unknown) => {
     options.assertMainFrame(event);
@@ -69,9 +70,9 @@ export function registerCharacterIpc(options: {
     return options.backend.request({ type: 'character-market-list' });
   });
   ipcMain.handle(DESKTOP_IPC.getCharacterMarketPreferences, async (event) => {
-    options.assertMainFrame(event);
+    options.assertMarketPreferencesFrame(event);
     await options.backend.start();
-    options.assertMainFrame(event);
+    options.assertMarketPreferencesFrame(event);
     return options.backend.request({ type: 'get-character-market-preferences' });
   });
   ipcMain.handle(DESKTOP_IPC.saveCharacterMarketPreferences, async (event, raw: unknown) => {

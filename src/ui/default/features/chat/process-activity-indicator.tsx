@@ -1,6 +1,7 @@
 import { useRef } from 'react';
 import { useInView } from 'motion/react';
 import { useProcessAnimation } from '../../theme/appearance-settings-context';
+import type { ProcessAnimation } from '../../../../shared/contracts/appearance';
 import { BoardUiSpinnerGlyph } from '../../components/ui/boardui-spinner-glyph';
 import './process-activity-indicator.css';
 
@@ -25,8 +26,16 @@ const gridCells = GRID_LAYOUT.map((cell) => {
   };
 });
 
-export function ProcessActivityIndicator({ active }: { active: boolean }) {
-  const animation = useProcessAnimation();
+/** `animation` 用于预览指定样式；省略时跟随外观设置。 */
+export function ProcessActivityIndicator({
+  active,
+  animation: preview,
+}: {
+  active: boolean;
+  animation?: ProcessAnimation;
+}) {
+  const configured = useProcessAnimation();
+  const animation = preview ?? configured;
   const icon = useRef<HTMLSpanElement>(null);
   const inView = useInView(icon);
 

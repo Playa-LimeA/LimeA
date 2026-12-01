@@ -9,15 +9,19 @@ import type { createBackendHost } from '../backend/backend-host';
 export function registerMemoryIpc(options: {
   backend: ReturnType<typeof createBackendHost>;
   assertMainFrame: (event: IpcMainInvokeEvent) => void;
+  assertOverviewFrame: (event: IpcMainInvokeEvent) => void;
 }) {
   ipcMain.handle(DESKTOP_IPC.memoryRequest, async (event, raw: unknown) => {
     try {
-      options.assertMainFrame(event);
+      options.assertOverviewFrame(event);
       const request = memoryUiRequestSchema.parse(raw);
+      const assertFrame =
+        request.op === 'overview' ? options.assertOverviewFrame : options.assertMainFrame;
+      assertFrame(event);
       if (Buffer.byteLength(JSON.stringify(request), 'utf8') > 16 * 1024)
         return { ok: false, code: 'memory-invalid-input' };
       await options.backend.start();
-      options.assertMainFrame(event);
+      assertFrame(event);
       return { ok: true, value: await options.backend.request({ type: 'memory', input: request }) };
     } catch (error) {
       return {

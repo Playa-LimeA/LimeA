@@ -3,15 +3,18 @@ import test from 'node:test';
 import { createServer, type ServerResponse } from 'node:http';
 import { EventEmitter, once } from 'node:events';
 import { setTimeout as delay } from 'node:timers/promises';
-import { mkdir, mkdtemp, rename, rm, writeFile, readFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, rename, rm, writeFile, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createRequire } from 'node:module';
 import type { AddressInfo } from 'node:net';
+import { randomUUID } from 'node:crypto';
+import { DatabaseSync } from 'node:sqlite';
 import { _electron as electron, type ElectronApplication, type Page } from 'playwright';
 import type { IpcMainInvokeEvent } from 'electron';
 import sharp from 'sharp';
 import { DESKTOP_IPC } from '../src/shared/protocol/desktop-ipc.ts';
+import { BLANK_CHARACTER_ID } from '../src/shared/contracts/character-library.ts';
 import type { DesktopApi } from '../src/shared/contracts/app.ts';
 import type { TeamReminderBridge } from '../src/shared/contracts/team-desktop-reminder.ts';
 import { teamSkillListResultSchema } from '../src/shared/contracts/team-skills.ts';
@@ -97,6 +100,7 @@ function launchWithProfile(profile: string) {
   const env: NodeJS.ProcessEnv = {
     ...process.env,
     LIMEA_USER_DATA_DIR: profile,
+    LIMEA_SKIP_FIRST_LAUNCH: '1',
     LIMEA_DISABLE_SANDBOX_SETUP: '1',
   };
   delete env.ELECTRON_RUN_AS_NODE;
@@ -346,12 +350,17 @@ test(
 
       await visible().getByRole('button', { name: '用户菜单' }).waitFor();
       const models = await configureDirectModels(page, server);
-      await page.evaluate(
-        async (names) => {
+      const assistantId = await page.evaluate(
+        async ({ assistantName, memberName }) => {
           await window.limea.saveDefaultPermission('request');
-          for (const name of names) await window.limea.characterLibrary({ type: 'create', name });
+          const created = await window.limea.characterLibrary({
+            type: 'create',
+            name: assistantName,
+          });
+          await window.limea.characterLibrary({ type: 'create', name: memberName });
+          return created.characterId;
         },
-        [assistant, member],
+        { assistantName: assistant, memberName: member },
       );
       const projectIds: string[] = [];
       for (const project of projects) {
@@ -456,10 +465,9 @@ test(
         .catch(async () => {
           assert.fail(JSON.stringify({ receipt: await receipt.innerText(), requests }));
         });
-      const task = await page.evaluate(async () => {
-        const [direct] = await window.limea.listTeamDirectChats();
-        return (await window.limea.listTeamWorkTasks(direct!.characterId))[0];
-      });
+      const task = await page.evaluate(async (characterId) => {
+        return (await window.limea.listTeamWorkTasks(characterId))[0];
+      }, assistantId);
       assert.equal(task?.workspaceId, projectIds[1]);
       assert.equal(task?.permissionMode, 'auto');
       await t.waitFor(() => {
@@ -2226,6 +2234,336 @@ test(
       server.closeAllConnections();
       server.close();
       await rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    }
+  },
+);
+
+test('公司七个本地编程智能体子页可以返回，角色执行渠道重启后保留', { timeout: 90000 }, async () => {
+  const profile = await mkdtemp(join(tmpdir(), 'limea-external-agent-settings-'));
+  const names = ['渠道测试甲', '渠道测试乙'];
+  const agentNames = [
+    'DeepSeek Harness',
+    'Codex',
+    'Claude Code',
+    'Google Antigravity',
+    'Cursor',
+    'OpenCode',
+    'Qwen Code',
+  ];
+  let app: ElectronApplication | undefined;
+
+  const visible = (page: Page) => page.locator('.workspace-root:visible');
+  const enterTeam = (page: Page) =>
+    visible(page).locator('.cy-mode-switch').getByText('Team', { exact: true }).click();
+  async function roleChannel(page: Page, name: string) {
+    await visible(page)
+      .getByRole('navigation', { name: '团队会话' })
+      .getByRole('button', { name, exact: true })
+      .click();
+    return (await openDirectSettings(page)).getByRole('combobox', {
+      name: '执行渠道',
+      exact: true,
+    });
+  }
+
+  try {
+    app = await launchWithProfile(profile);
+    let page = await app.firstWindow();
+    await visible(page).getByRole('button', { name: '用户菜单' }).waitFor();
+    const ids = await page.evaluate(async (names) => {
+      const ids = [];
+      for (const name of names)
+        ids.push((await window.limea.characterLibrary({ type: 'create', name })).characterId);
+      return ids;
+    }, names);
+    await enterTeam(page);
+    await visible(page).getByRole('textbox', { name: '公司名称' }).fill('渠道测试公司');
+    await visible(page).getByRole('button', { name: '创建公司' }).click();
+    const invite = page.getByRole('dialog', { name: '邀请成员' });
+    for (const name of names) await invite.getByRole('checkbox', { name, exact: true }).check();
+    await invite.getByRole('button', { name: '确认邀请' }).click();
+    await invite.waitFor({ state: 'hidden' });
+
+    await visible(page).getByRole('button', { name: '编辑公司资料' }).click();
+    const company = visible(page).locator('.company-settings-page');
+    const overview = company.locator('.company-external-agent-list').getByRole('button');
+    await company.getByRole('heading', { name: '本地编程智能体', exact: true }).waitFor();
+    assert.deepEqual(await overview.locator('strong').allTextContents(), agentNames);
+    for (const name of agentNames) {
+      const channel = company.getByRole('button', { name, exact: true });
+      assert.equal(await channel.getByText('CLI', { exact: true }).count(), 1);
+      await channel.click();
+      await company.getByRole('heading', { level: 1, name, exact: true }).waitFor();
+      for (const heading of ['检测状态', '程序路径', '版本', '登录状态'])
+        await company.getByRole('heading', { name: heading, exact: true }).waitFor();
+      await company.getByText('暂无程序路径', { exact: true }).waitFor();
+      await company.getByRole('button', { name: '返回公司设置' }).click();
+    }
+
+    await visible(page).getByRole('button', { name: '返回 Team', exact: true }).click();
+    const first = await roleChannel(page, names[0]!);
+    await first.getByText('LimeA', { exact: true }).waitFor();
+    await first.click();
+    await page.getByRole('option', { name: 'Codex', exact: true }).click();
+    await first.getByText('Codex', { exact: true }).waitFor();
+    assert.deepEqual(
+      await page.evaluate(
+        (ids) => Promise.all(ids.map((id) => window.limea.getTeamWorkAgent(id))),
+        ids,
+      ),
+      ['codex', null],
+    );
+
+    await app.close();
+    app = await launchWithProfile(profile);
+    page = await app.firstWindow();
+    await visible(page).getByRole('button', { name: '用户菜单' }).waitFor();
+    await enterTeam(page);
+    await (await roleChannel(page, names[0]!)).getByText('Codex', { exact: true }).waitFor();
+    await (await roleChannel(page, names[1]!)).getByText('LimeA', { exact: true }).waitFor();
+  } finally {
+    await app?.close();
+    await rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  }
+});
+
+test(
+  'Team 经原生完全访问确认后通过假 Codex 交办并保存 Work 结果',
+  { skip: process.platform !== 'win32' || process.arch !== 'x64', timeout: 90_000 },
+  async () => {
+    const profile = await mkdtemp(join(tmpdir(), 'limea-external-codex-ui-'));
+    const project = join(profile, '受控测试项目');
+    const executable = join(profile, 'codex.exe');
+    const requestEnd = '请在结论中标明核对日期 <临时记录>。';
+    const request = '把记录核对交给外部执行器。\n' + '保留原始内容。\n'.repeat(170) + requestEnd;
+    const title = '外部记录核对';
+    const instructions = '只读取临时测试记录。';
+    const result = '临时记录核对完成。';
+    const followup =
+      '继续核对记录。\n' + '保留记录内容以便逐行核对。\n'.repeat(18_000) + '确认最后一行。';
+    const followupResult = '已返回本轮临时记录。';
+    const command = 'Get-Content notes.txt';
+    const launches = join(profile, 'external-launches.log');
+    const server = createServer(async (req, res) => {
+      let input = '';
+      for await (const chunk of req) input += chunk;
+      const { messages } = JSON.parse(input) as {
+        messages: { role: string; content: string }[];
+      };
+      const index = messages.findLastIndex(
+        ({ role, content }) => role === 'user' && content === request,
+      );
+      res.writeHead(200, { 'content-type': 'text/event-stream' });
+      if (index === messages.length - 1)
+        res.end(
+          readProtocolStream(
+            'chat-completions',
+            { title, instructions },
+            {
+              name: 'TeamWorkDispatch',
+              callId: 'external-test-dispatch',
+            },
+          ),
+        );
+      else res.end(protocolStream('chat-completions', { chunks: ['已记录外部交办。'] }));
+    });
+    let app: ElectronApplication | undefined;
+    try {
+      await mkdir(project);
+      await copyFile(process.execPath, executable);
+      await writeFile(
+        join(profile, 'login'),
+        "if (process.argv[2] === 'status') console.log('Logged in');",
+      );
+      await writeFile(
+        join(project, 'app-server'),
+        `
+        require('node:fs').appendFileSync(${JSON.stringify(launches)}, 'started' + String.fromCharCode(10));
+        const { createInterface } = require('node:readline');
+        const send = (value) => console.log(JSON.stringify(value));
+        const threadId = 'fixture-thread';
+        const turnId = 'fixture-turn';
+        const complete = (response) => {
+          send({ method: 'item/agentMessage/delta', params: { threadId, turnId, delta: response } });
+          send({ method: 'turn/completed', params: { threadId, turn: { id: turnId, status: 'completed' } } });
+        };
+        let awaitsApproval = false;
+        createInterface({ input: process.stdin }).on('line', (line) => {
+          const { id, method, params, result: reply } = JSON.parse(line);
+          if (!id) return;
+          if (id === 'fixture-approval') {
+            if (!awaitsApproval || reply?.decision !== 'accept') process.exit(8);
+            awaitsApproval = false;
+            complete(${JSON.stringify(result)});
+            return;
+          }
+          if (method === 'initialize') send({ id, result: {} });
+          if (method === 'account/read') send({ id, result: { account: { type: 'chatgpt', email: 'fixture@example.invalid' } } });
+          if (method === 'thread/start' || method === 'thread/resume') send({ id, result: { thread: { id: threadId } } });
+          if (method !== 'turn/start') return;
+          const content = params.input[0].text;
+          send({ id, result: { turn: { id: turnId } } });
+          send({ method: 'turn/started', params: { threadId, turn: { id: turnId } } });
+          if (content === ${JSON.stringify(followup)}) complete(${JSON.stringify(followupResult)});
+          else if (content === ${JSON.stringify(instructions)}) {
+            awaitsApproval = true;
+            send({
+              id: 'fixture-approval',
+              method: 'item/commandExecution/requestApproval',
+              params: { threadId, turnId, command: ${JSON.stringify(command)}, cwd: process.cwd() },
+            });
+          } else process.exit(7);
+        });
+      `,
+      );
+      server.listen(0, '127.0.0.1');
+      await once(server, 'listening');
+      app = await launchWithProfile(profile);
+      await app.evaluate(({ dialog }, executable) => {
+        dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [executable] });
+        dialog.showMessageBox = async () => ({ response: 1, checkboxChecked: false });
+      }, executable);
+      const page = await app.firstWindow();
+      const root = page.locator('.workspace-root:visible');
+      await root.getByRole('button', { name: '用户菜单' }).waitFor();
+      await configureLocalModel(page, server);
+      const registered = await page.evaluate(() =>
+        window.limea.chooseExternalAgentExecutable('codex'),
+      );
+      assert.equal(registered?.availability, 'available');
+      await app.evaluate(({ dialog }, project) => {
+        dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [project] });
+      }, project);
+      assert.ok(
+        await page.evaluate(() => window.limea.chooseWorkspace(crypto.randomUUID(), 'work')),
+      );
+      await root.locator('.cy-mode-switch').getByText('Team', { exact: true }).click();
+      await root.getByRole('textbox', { name: '公司名称' }).fill('外部交办测试公司');
+      await root.getByRole('button', { name: '创建公司' }).click();
+      await page.getByRole('dialog').getByRole('button', { name: '稍后邀请' }).click();
+      const settings = await openDirectSettings(page);
+      await settings.getByRole('combobox', { name: '执行渠道' }).click();
+      await page.getByRole('option', { name: 'Codex', exact: true }).click();
+      await root.getByRole('button', { name: '选择工作项目' }).click();
+      await page.getByText('受控测试项目', { exact: true }).click();
+      await root.getByRole('button', { name: '外部交办', exact: true }).click();
+      const composer = root.getByRole('textbox', { name: '给助理发消息' });
+      let reviewWindowCount = 0;
+      app.on('window', () => reviewWindowCount++);
+      async function allow(review: Page, expected: string, label: RegExp) {
+        const detail = review.locator('#request');
+        const operation = review.getByRole('button', { name: label });
+        await detail.waitFor();
+        const text = await detail.textContent();
+        assert.ok(text?.includes(project) && text.includes(expected));
+        assert.equal(await operation.isDisabled(), true);
+        await detail.evaluate((element) => {
+          element.scrollTop = element.scrollHeight;
+        });
+        await review.getByRole('checkbox').check();
+        await operation.click();
+      }
+      await composer.fill(request);
+      const launchReview = app.waitForEvent('window');
+      await composer.press('Enter');
+      await allow(await launchReview, requestEnd, /允许本次|Allow this turn/);
+      const receipt = root.getByRole('article', { name: title });
+      await receipt.getByText('Codex', { exact: true }).waitFor();
+      await receipt.getByRole('button', { name: '查看工作会话' }).click();
+      const operationReview = app.waitForEvent('window');
+      await root.getByRole('button', { name: '查看并决定' }).click();
+      const operation = await operationReview;
+      await operation.getByRole('heading', { name: /^Codex / }).waitFor();
+      await allow(operation, command, /允许一次|Allow once/);
+      await root.getByTestId('chat').getByText(result, { exact: true }).waitFor();
+      await page.waitForFunction(
+        async (characterId) =>
+          (await window.limea.listTeamWorkTasks(characterId))[0]?.status === 'completed',
+        BLANK_CHARACTER_ID,
+        { polling: 100 },
+      );
+
+      const task = await page.evaluate(async (characterId) => {
+        return (await window.limea.listTeamWorkTasks(characterId))[0];
+      }, BLANK_CHARACTER_ID);
+      const workspace = await page.evaluate(
+        (characterId) => window.limea.getTeamWorkProject(characterId),
+        BLANK_CHARACTER_ID,
+      );
+      assert.ok(task?.workSessionId && workspace?.revision !== undefined);
+      const manual = { sessionId: task.workSessionId, requestKey: randomUUID(), content: followup };
+      const followupReview = app.waitForEvent('window');
+      await page.evaluate((input) => {
+        void window.limea.startRun(input);
+      }, manual);
+      await allow(await followupReview, followup, /允许本次|Allow this turn/);
+      await root.getByTestId('chat').getByText(followupResult, { exact: true }).waitFor();
+      let sourceRequestKey: string;
+      let workRunId: string;
+      // Read the durable identity because the renderer above deliberately drops the launch receipt.
+      const database = new DatabaseSync(join(profile, 'storage', 'limea.sqlite'), {
+        readOnly: true,
+      });
+      try {
+        const source = database
+          .prepare('SELECT request_key FROM runs WHERE run_id=?')
+          .get(task.sourceRunId);
+        const lookupWork = database.prepare(
+          'SELECT run_id,status FROM runs WHERE session_id=? AND request_key=?',
+        );
+        let work = lookupWork.get(manual.sessionId, manual.requestKey);
+        for (let i = 0; work?.status === 'running' && i < 40; i++) {
+          await delay(50);
+          work = lookupWork.get(manual.sessionId, manual.requestKey);
+        }
+        assert.equal(typeof source?.request_key, 'string');
+        assert.equal(typeof work?.run_id, 'string');
+        assert.equal(work?.status, 'completed');
+        sourceRequestKey = String(source?.request_key);
+        workRunId = String(work?.run_id);
+      } finally {
+        database.close();
+      }
+      await rm(executable, { force: true, maxRetries: 10, retryDelay: 50 });
+      const team = {
+        characterId: BLANK_CHARACTER_ID,
+        requestKey: sourceRequestKey,
+        content: request,
+        externalWorkRequested: true as const,
+        workDispatch: { workspaceId: workspace.workspaceId, projectRevision: workspace.revision },
+      };
+      assert.equal(reviewWindowCount, 3);
+      const recovered = await page.evaluate(
+        async ({ team, manual }) => ({
+          team: (await window.limea.startTeamDirectRun(team)).run.runId,
+          manual: (await window.limea.startRun(manual)).run.runId,
+          changed: await window.limea
+            .startTeamDirectRun({
+              ...team,
+              workDispatch: {
+                ...team.workDispatch,
+                projectRevision: team.workDispatch.projectRevision + 1,
+              },
+            })
+            .then(
+              () => 'accepted',
+              (reason: { code?: string; message?: string }) => reason.code ?? reason.message,
+            ),
+        }),
+        { team, manual },
+      );
+      assert.deepEqual(recovered, {
+        team: task.sourceRunId,
+        manual: workRunId,
+        changed: 'request-key-conflict',
+      });
+      assert.equal(reviewWindowCount, 3);
+      assert.equal((await readFile(launches, 'utf8')).trim().split('\n').length, 2);
+    } finally {
+      await app?.close();
+      server.closeAllConnections();
+      server.close();
+      await rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
     }
   },
 );

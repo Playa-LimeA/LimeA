@@ -12,7 +12,12 @@ import { DESKTOP_IPC } from '../src/shared/protocol/desktop-ipc.ts';
 
 test('语音桌面设置保存、密钥加密、文件选择取消与重启恢复', { timeout: 90_000 }, async () => {
   const directory = await mkdtemp(join(tmpdir(), 'limea-speech-ui-'));
-  const env = { ...process.env, LIMEA_USER_DATA_DIR: directory, LIMEA_DISABLE_SANDBOX_SETUP: '1' };
+  const env = {
+    ...process.env,
+    LIMEA_USER_DATA_DIR: directory,
+    LIMEA_SKIP_FIRST_LAUNCH: '1',
+    LIMEA_DISABLE_SANDBOX_SETUP: '1',
+  };
   delete env['ELECTRON_RUN_AS_NODE'];
   delete env['ELECTRON_RENDERER_URL'];
   let app: ElectronApplication | undefined;
@@ -170,7 +175,12 @@ test('语音桌面设置保存、密钥加密、文件选择取消与重启恢�
 
 test('MiMo 在首次保存前选择参考音频并在重启后恢复档案', { timeout: 90_000 }, async () => {
   const directory = await mkdtemp(join(tmpdir(), 'limea-mimo-speech-ui-'));
-  const env = { ...process.env, LIMEA_USER_DATA_DIR: directory, LIMEA_DISABLE_SANDBOX_SETUP: '1' };
+  const env = {
+    ...process.env,
+    LIMEA_USER_DATA_DIR: directory,
+    LIMEA_SKIP_FIRST_LAUNCH: '1',
+    LIMEA_DISABLE_SANDBOX_SETUP: '1',
+  };
   delete env['ELECTRON_RUN_AS_NODE'];
   delete env['ELECTRON_RENDERER_URL'];
   const path = join(directory, 'source.wav');

@@ -10,12 +10,15 @@ import { _electron as electron, type ElectronApplication, type Page } from 'play
 import type { DesktopApi } from '../src/shared/contracts/app.ts';
 import { protocolStream } from './fixtures/model-protocol-stream.ts';
 import { readProtocolStream } from './fixtures/read-protocol-stream.ts';
+import { seedProcessDensity } from './fixtures/process-density.ts';
 
 test('桌面搜索设置、加密凭据、插件导入、工具审批与重启恢复', { timeout: 120000 }, async () => {
   const directory = await mkdtemp(join(tmpdir(), 'limea-web-search-ui-'));
+  await seedProcessDensity(directory, 'compact');
   const environment: Record<string, string | undefined> = {
     ...process.env,
     LIMEA_USER_DATA_DIR: directory,
+    LIMEA_SKIP_FIRST_LAUNCH: '1',
     LIMEA_DISABLE_SANDBOX_SETUP: '1',
     LIMEA_MODEL_HTTP_DEBUG: '0',
   };

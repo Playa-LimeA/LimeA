@@ -63,6 +63,7 @@ test('技能菜单保留目录、紧凑引用、撤销草稿、能力限制及�
   const environment: NodeJS.ProcessEnv = {
     ...process.env,
     LIMEA_USER_DATA_DIR: directory,
+    LIMEA_SKIP_FIRST_LAUNCH: '1',
     LIMEA_DISABLE_SANDBOX_SETUP: '1',
   };
   delete environment.ELECTRON_RUN_AS_NODE;

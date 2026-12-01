@@ -1813,15 +1813,20 @@ body[data-sidebar-resizing='true'] * {
     opacity: 0;
   }
 }
-/* 行内代码的底色和图标不属于文字 span，跟随首个字的节奏整体淡入，避免空底色先出现。 */
-.chat-assistant-content code[data-sd-animate-box] {
+/* 行内代码底色和链接附加内容跟随文字的入场时序。 */
+.chat-assistant-content [data-sd-animate-box] {
   transition: opacity var(--sd-duration) var(--sd-easing) var(--sd-delay, 0ms);
   @starting-style {
     opacity: 0;
   }
 }
+@media (prefers-reduced-motion: no-preference) {
+  .chat-assistant-content [data-sd-pending-link] {
+    opacity: 0;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
-  .chat-assistant-content code[data-sd-animate-box],
+  .chat-assistant-content [data-sd-animate-box],
   .chat-assistant-content [data-sd-animate],
   .chat-assistant-content [data-sd-animate-marker]::marker {
     animation: none;
@@ -2048,14 +2053,6 @@ body[data-sidebar-resizing='true'] * {
   overflow-wrap: anywhere;
   transition: background-color 120ms ease-out;
 }
-.chat-assistant-content a.chat-file-token {
-  padding: 0.12em 0.32em;
-  background: color-mix(in oklch, var(--foreground) 7%, transparent);
-  text-decoration: none;
-}
-.chat-assistant-content a.chat-file-token:hover {
-  background: color-mix(in oklch, var(--foreground) 12%, transparent);
-}
 /* 表格按内容宽度排开，超出正文宽度时才换行；单元格与正文同字号，表头小一号并用次级色区分。 */
 .chat-assistant-content table {
   width: auto;
@@ -2165,7 +2162,8 @@ body[data-sidebar-resizing='true'] * {
   display: inline;
   white-space: normal;
 }
-.chat-file-token > :is(img, svg, .file-icon-fallback) {
+:is(.chat-file-token, .chat-file-token > .chat-link-decoration)
+  > :is(img, svg, .file-icon-fallback) {
   display: inline-block;
   margin-inline-end: 0.3em;
   vertical-align: -0.12em;
@@ -2222,6 +2220,39 @@ body[data-sidebar-resizing='true'] * {
 /* 无工具调用时同一行摘要不可展开，不显示可点击反馈。 */
 .chat-process-summary {
   cursor: default;
+}
+.external-work-activity {
+  width: min(100%, var(--ui-message-width));
+  margin-inline: auto;
+  padding-inline: var(--ui-space-3);
+}
+.external-work-activity .chat-process-summary {
+  margin: 0;
+  font-weight: var(--ui-weight-medium);
+}
+.external-work-activity-list {
+  display: grid;
+  gap: var(--ui-space-1);
+  margin: 0 0 var(--ui-space-2);
+  padding: 0;
+  list-style: none;
+}
+.external-work-activity-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--ui-space-3);
+  min-width: 0;
+  color: var(--muted-foreground);
+  font-size: var(--ui-text-caption);
+}
+.external-work-activity-summary {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.external-work-activity-status {
+  flex: none;
 }
 .chat-process-trigger:hover {
   color: var(--foreground);
@@ -2904,6 +2935,13 @@ body[data-sidebar-resizing='true'] * {
 .cy-composer__footer {
   justify-content: space-between;
   flex-wrap: wrap;
+}
+.chat-composer-execution-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted-foreground);
+  font-size: var(--ui-text-caption);
 }
 .chat-composer-controls {
   max-width: 100%;
@@ -3863,6 +3901,10 @@ body[data-sidebar-resizing='true'] * {
   white-space: nowrap;
   font-family: var(--font-mono);
   color: var(--foreground);
+}
+.tool-approval-target[data-external] {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .tool-approval-scope {
   margin: 0;

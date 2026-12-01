@@ -555,8 +555,23 @@
     "sha256": "a3f9167ad8487e12060683cdeae37928ac30f8c224e701792f20ee301f542589"
   },
   {
+    "id": "0119_external_work_runs",
+    "file": "0119_external_work_runs.sql",
+    "sha256": "ccf0fd2690bfa71c121d8b1094f96017b529a15378769a185615dd8d6bca2876"
+  },
+  {
     "id": "0119_speech_reference_audio",
     "file": "0119_speech_reference_audio.sql",
     "sha256": "01845faaa6f87ad2207191aff6366d22bfa70f8aa3c3c4de904d2d360ce34801"
+  },
+  {
+    "id": "0120_external_work_activity",
+    "file": "0120_external_work_activity.sql",
+    "sha256": "80f5f325e974e82532bb1fb5eec7b1d017ecd6873598605106f1b5afb15a01f7"
+  },
+  {
+    "id": "0121_external_work_host_boot",
+    "file": "0121_external_work_host_boot.sql",
+    "sha256": "778319684e5e82570d16feb81fdb8532051c93004122c018877234dc7f6cc1a8"
   }
 ]

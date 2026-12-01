@@ -36,7 +36,7 @@ export function UnifiedProcessActivity({
   waitingForQuizContinue,
   waitingForCommand,
 }: {
-  message: ChatMessage;
+  message: Pick<ChatMessage, 'parts' | 'modelRequest' | 'contextCompaction'>;
   elapsedSeconds: number;
   waitingForQuizContinue: boolean;
   waitingForCommand: boolean;
@@ -81,35 +81,50 @@ export function InterruptedProcessStatus({
   );
 }
 
-function ProcessStatusLine({
+export function ProcessStatusLine({
   indicator,
   label,
   animated,
+  completed = false,
+  adjustments = 0,
   parts,
   elapsedSeconds,
 }: {
   indicator: ReactNode;
-  label: string;
+  label?: string | undefined;
   animated: boolean;
+  completed?: boolean;
+  adjustments?: number;
   parts: readonly ChatMessagePart[];
   elapsedSeconds: number;
 }) {
   const { t } = useTranslation('shell');
-  const counts = useMemo(() => summaryText(t, summarizeProcess(parts), true), [parts, t]);
+  const counts = useMemo(
+    () => summaryText(t, summarizeProcess(parts), !completed),
+    [completed, parts, t],
+  );
+  const heading = label ?? (counts ? undefined : t('chat.process.viewProcess'));
+  const details =
+    (heading ? counts : capitalize(counts)) +
+    (adjustments ? t('chat.queue.adjustments', { count: adjustments }) : '');
   return (
     <>
       {indicator}
       <span className="chat-activity-body">
-        <TextShimmer className="chat-activity-text" active={animated}>
-          {label}
-        </TextShimmer>
-        {counts && (
-          <span className="chat-activity-counts" title={counts}>
-            {`\u00a0· ${counts}`}
+        {heading && (
+          <TextShimmer className="chat-activity-text" active={animated}>
+            {heading}
+          </TextShimmer>
+        )}
+        {details && (
+          <span className="chat-activity-counts" title={details}>
+            {heading && counts ? `\u00a0· ${details}` : details}
           </span>
         )}
         <span className="chat-activity-time">
-          {t('chat.process.elapsed', { seconds: elapsedSeconds })}
+          {t(completed ? 'chat.tools.duration' : 'chat.process.elapsed', {
+            seconds: elapsedSeconds,
+          })}
         </span>
       </span>
     </>

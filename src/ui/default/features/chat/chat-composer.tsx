@@ -58,6 +58,7 @@ interface ChatComposerProps {
   modelSettings: ModelSettingsView;
   workspaceBound: boolean;
   workspaceSelection: WorkspaceSelection | null;
+  workspaceSelectionPending: boolean;
   selectedWorkspace: Workspace | null;
   listWorkspaceBranches?: GitApi['listBranches'] | undefined;
   onSelectWorkspace: (id: string) => Promise<void>;
@@ -78,6 +79,8 @@ interface ChatComposerProps {
   /** 运行中发送进入会话队列；队列面板紧贴输入框上方。 */
   queueing?: boolean;
   queuePanel?: ReactNode;
+  externalExecution?: { name: string; ready: boolean } | undefined;
+  checkingExecution?: boolean;
   reasoningSelection: ComposerReasoningSelection;
   onReasoningSelectionChange: (selection: ComposerReasoningSelection) => void;
   /** 会话固化的思考档位活值；轮中切换模型后档位失效时由 levels 判定自然回退默认档位。 */
@@ -169,6 +172,7 @@ export function ChatComposer({
   showWorkspaceSelector = true,
   workspaceBound,
   workspaceSelection,
+  workspaceSelectionPending,
   selectedWorkspace,
   listWorkspaceBranches,
   onSelectWorkspace,
@@ -188,6 +192,8 @@ export function ChatComposer({
   acceptingSteer = false,
   queueing = false,
   queuePanel,
+  externalExecution,
+  checkingExecution = false,
   reasoningSelection,
   onReasoningSelectionChange,
   sessionReasoningLevel = null,
@@ -199,6 +205,8 @@ export function ChatComposer({
   onSelectModel,
 }: ChatComposerProps) {
   const { t } = useTranslation('shell');
+  const nativeExecution = !externalExecution && !checkingExecution;
+  const executionReady = externalExecution?.ready ?? (nativeExecution && modelSettings.configured);
   const themeSnapshot = useThemeSnapshot();
   const composerTheme = useMemo(buildComposerTheme, [themeSnapshot]);
   const { reasoningLevel, showReasoning, control } = useComposerReasoning({
@@ -212,17 +220,19 @@ export function ChatComposer({
 
   const catalog = useContext(PluginCatalogContext);
   const availableMode =
-    modelSettings.configured && selectedModel?.supportsToolCalling ? pluginMode : undefined;
+    nativeExecution && modelSettings.configured && selectedModel?.supportsToolCalling
+      ? pluginMode
+      : undefined;
   const draftBlocks = useMemo(
     () => composerDraftBlocks(value, inputContext),
     [value, inputContext],
   );
   const pluginMentions = draftBlocks.filter((block) => block.kind === 'plugin');
   const pluginOptions = composerPluginOptions(catalog.plugins, availableMode);
-  const missingPlugin = pluginMentions.find(
-    (item) => !pluginOptions.some((option) => option.name === item.name),
-  );
-  const commandOptions = COMPOSER_COMMANDS.map((id) => ({
+  const missingPlugin = nativeExecution
+    ? pluginMentions.find((item) => !pluginOptions.some((option) => option.name === item.name))
+    : undefined;
+  const commandOptions = (nativeExecution ? COMPOSER_COMMANDS : []).map((id) => ({
     id,
     label: t(`chat.conversationCommands.${id}`),
     description: t(`chat.conversationCommands.${id}Description`),
@@ -272,8 +282,9 @@ export function ChatComposer({
     isSending ||
     isSelectingModel ||
     isChoosingWorkspace ||
+    workspaceSelectionPending ||
     isSavingPermission ||
-    (command ? commandBlocked : !modelSettings.configured || senderLoading);
+    (command ? commandBlocked : !executionReady || senderLoading);
   // Invalidate pending directory reads when the draft or its destination changes, including unmount.
   const draftRevision = useRef(0);
   useLayoutEffect(
@@ -312,7 +323,7 @@ export function ChatComposer({
       (!command && !content.trim() && !hasAttachments)
     )
       return;
-    if (content.includes('](plugin://')) {
+    if (nativeExecution && content.includes('](plugin://')) {
       const mentions = composerDraftBlocks(content, inputContext).filter(
         (block) => block.kind === 'plugin',
       );
@@ -331,7 +342,10 @@ export function ChatComposer({
       }
     }
     const send = command ? onSendCommand : onSend;
-    await send?.(content, showReasoning && reasoningLevel ? reasoningLevel : undefined);
+    await send?.(
+      content,
+      nativeExecution && showReasoning && reasoningLevel ? reasoningLevel : undefined,
+    );
   };
 
   return (
@@ -436,7 +450,7 @@ export function ChatComposer({
                         ? t('chat.queue.placeholder')
                         : acceptingSteer
                           ? t('subagents.steer')
-                          : modelSettings.configured
+                          : executionReady || !nativeExecution
                             ? t('chat.messagePlaceholder')
                             : t('chat.setupPlaceholder')
                   }
@@ -448,37 +462,52 @@ export function ChatComposer({
                       role="group"
                     >
                       <div className="chat-composer-tools">
-                        {addMenu}
-                        <div className="chat-composer-select" data-permission-mode={permissionMode}>
-                          <Select
-                            aria-label={`${t('chat.permissionPlaceholder')}: ${t(`chat.permission_${permissionMode}`)}`}
-                            className="chat-composer-select-trigger"
-                            contentClassName="chat-permission-select-content"
-                            value={permissionMode}
-                            disabled={isSending || isSavingPermission}
-                            icon={<Shield aria-hidden="true" className="size-icon-md" />}
-                            options={(['request', 'auto', 'full'] as const).map((mode) => ({
-                              value: mode,
-                              label: t(`chat.permission_${mode}`),
-                              ...(mode === 'full'
-                                ? { className: 'ui-select-item-full-access' }
-                                : {}),
-                            }))}
-                            title={t(`chat.permission_${permissionMode}`)}
-                            onValueChange={(mode) => void onPermissionChange(mode)}
-                          />
-                        </div>
+                        {nativeExecution && addMenu}
+                        {nativeExecution && (
+                          <div
+                            className="chat-composer-select"
+                            data-permission-mode={permissionMode}
+                          >
+                            <Select
+                              aria-label={`${t('chat.permissionPlaceholder')}: ${t(`chat.permission_${permissionMode}`)}`}
+                              className="chat-composer-select-trigger"
+                              contentClassName="chat-permission-select-content"
+                              value={permissionMode}
+                              disabled={isSending || isSavingPermission}
+                              icon={<Shield aria-hidden="true" className="size-icon-md" />}
+                              options={(['request', 'auto', 'full'] as const).map((mode) => ({
+                                value: mode,
+                                label: t(`chat.permission_${mode}`),
+                                ...(mode === 'full'
+                                  ? { className: 'ui-select-item-full-access' }
+                                  : {}),
+                              }))}
+                              title={t(`chat.permission_${permissionMode}`)}
+                              onValueChange={(mode) => void onPermissionChange(mode)}
+                            />
+                          </div>
+                        )}
+                        {externalExecution && (
+                          <span
+                            className="chat-composer-execution-label"
+                            title={externalExecution.name}
+                          >
+                            {externalExecution.name}
+                          </span>
+                        )}
                       </div>
                       <div className="chat-composer-controls">
-                        {contextUsage}
-                        <ModelProfileSelector
-                          disabled={isSelectingModel || isSending}
-                          onSelect={onSelectModel}
-                          onOpenSettings={onOpenSettings}
-                          settings={modelSettings}
-                          vendors={vendors}
-                        />
-                        {control}
+                        {nativeExecution && contextUsage}
+                        {nativeExecution && (
+                          <ModelProfileSelector
+                            disabled={isSelectingModel || isSending}
+                            onSelect={onSelectModel}
+                            onOpenSettings={onOpenSettings}
+                            settings={modelSettings}
+                            vendors={vendors}
+                          />
+                        )}
+                        {nativeExecution && control}
                         <div className="cy-composer__actions">
                           {command ? (
                             <button
@@ -504,7 +533,7 @@ export function ChatComposer({
                               <components.SendButton
                                 icon={<ArrowUp aria-hidden="true" />}
                                 disabled={
-                                  !modelSettings.configured ||
+                                  !executionReady ||
                                   commandUnconfirmed ||
                                   isSending ||
                                   attachmentsBusy ||

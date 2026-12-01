@@ -1,4 +1,5 @@
 import type { ConnectionApi } from './connections';
+import type { ExternalAgentsApi } from './external-agents';
 import type { ImageGenerationApi } from './image-generation';
 import type { SearchSettingsApi } from './web-search';
 import type { PluginManagementApi } from './plugin-management';
@@ -18,6 +19,13 @@ import type { SkillsApi } from './skills';
 import type { SpeechApi } from './speech';
 import type { ChooseAvatarResult, UserProfile } from './user-profile';
 import type { AppearanceSettings } from './appearance';
+import type { InterfaceLanguage } from './interface-language';
+import type {
+  ChooseFirstLaunchAvatarResult,
+  CompleteFirstLaunchInput,
+  FirstLaunchSaveResult,
+  FirstLaunchState,
+} from './first-launch';
 import type { CharacterApi } from './characters';
 import type { CharacterLibraryApi } from './character-library';
 import type { FilesApi } from './files';
@@ -56,6 +64,7 @@ export interface WindowState {
 export interface DesktopApi
   extends
     ConnectionApi,
+    ExternalAgentsApi,
     CommandRuntimeApi,
     TerminalApi,
     BrowserApi,
@@ -89,6 +98,14 @@ export interface DesktopApi
   getUserAvatar(): Promise<string | null>;
   chooseUserAvatar(): Promise<ChooseAvatarResult>;
   clearUserAvatar(): Promise<void>;
+  getFirstLaunchState(): Promise<FirstLaunchState>;
+  chooseFirstLaunchAvatar(): Promise<ChooseFirstLaunchAvatarResult>;
+  completeFirstLaunch(
+    input: CompleteFirstLaunchInput,
+    deferHandoff?: boolean,
+  ): Promise<FirstLaunchSaveResult>;
+  skipFirstLaunch(): Promise<FirstLaunchSaveResult>;
+  enterFirstLaunchWorkspace(): Promise<void>;
   getAskSettings(): Promise<AskSettings>;
   saveAskSettings(settings: AskSettings): Promise<AskSettings>;
   getModelPreferences(): Promise<ModelPreferences>;
@@ -103,6 +120,7 @@ export interface DesktopApi
   /** 按 origin 取一次站点 favicon，返回 data URL；不可用时为 null。 */
   getSiteIcon(url: string): Promise<string | null>;
   getAppInfo(): Promise<AppInfo>;
+  getSystemLanguage(): Promise<InterfaceLanguage>;
   getStartupState(): Promise<StartupState>;
   onStartupStateChanged(listener: (state: StartupState) => void): () => void;
   getWindowState(): Promise<WindowState>;

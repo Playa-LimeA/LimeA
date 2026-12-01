@@ -485,6 +485,20 @@ export function createFileBrowserService(options: {
       case 'listDirectory':
         if (input.refresh) system.invalidateSearch(view.searchKey);
         return snapshot(view, input.relativePath, signal);
+      case 'openExternally': {
+        await verifyRoot(view);
+        const before = await system.inspectExternalTarget(view.root, input.relativePath);
+        signal.throwIfAborted();
+        await verifyRoot(view);
+        const after = await system.inspectExternalTarget(view.root, input.relativePath);
+        if (
+          before.path !== after.path ||
+          before.kind !== after.kind ||
+          before.identity !== after.identity
+        )
+          throw new FileBrowserError('version-changed');
+        return { path: after.path, kind: after.kind };
+      }
       case 'readPreview': {
         await verifyRoot(view);
         const cursor = input.cursor ? view.cursors.get(input.cursor) : undefined;

@@ -1,7 +1,6 @@
 import { canAttemptNativeWebSearch } from '../../../../shared/models/native-web-search';
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import {
-  Cpu,
   Eye,
   EyeOff,
   Image,
@@ -16,7 +15,6 @@ import {
 import { useTranslation } from 'react-i18next';
 import type {
   ModelApiProtocol,
-  ModelProfileModel,
   ModelServiceChannel,
   ModelServiceProfile,
   SaveModelSettingsInput,
@@ -24,50 +22,42 @@ import type {
 import {
   effectiveInputSupport,
   formatContextTokens,
-  modelMetadataSchema,
 } from '../../../../shared/models/model-metadata';
 import { getModelEndpoint } from '../../../../shared/models/model-endpoint';
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
 import { ModelVendorIcon } from '../../components/model-vendor-icon';
 import { ModelIcon } from '../../components/model-icon';
+import { indexModels } from './model-channel-index';
 import { ModelProtocolSelector } from './model-protocol-selector';
 import { ModelParametersDialog } from './model-parameters-dialog';
 import { ModelPickerDialog } from './model-picker-dialog';
+import {
+  endpointPreview,
+  modelDisplayName,
+  orderProfileModels,
+  replaceDraftModels,
+  switchDraftProtocol,
+  validateProfileDraft,
+  type ModelProfileDraft,
+} from './model-profile-draft';
 
-export interface ModelProfileDraft {
-  name: string;
-  protocol: ModelApiProtocol;
-  defaultOfferingId: string;
-  models: ModelProfileModel[];
-  apiKey: string;
-  baseURL: string;
-}
+type Feedback =
+  | 'api-key-required'
+  | 'models-required'
+  | 'invalid-model-parameters'
+  | 'output-limit-exceeded'
+  | 'secure-storage-unavailable'
+  | 'failed';
 
-function endpointPreview(baseURL: string, protocol: ModelApiProtocol): string {
-  if (!baseURL.trim()) return '';
-  try {
-    const url = new URL(baseURL.trim());
-    if (
-      !['https:', 'http:'].includes(url.protocol) ||
-      url.username ||
-      url.password ||
-      url.search ||
-      url.hash
-    )
-      return '';
-    const base = url.href.replace(/\/+$/, '');
-    const path =
-      protocol === 'anthropic'
-        ? '/messages'
-        : protocol === 'responses'
-          ? '/responses'
-          : '/chat/completions';
-    return base + path;
-  } catch {
-    return '';
-  }
-}
+const feedbackMessages = {
+  'api-key-required': 'chat.apiKeyRequired',
+  'models-required': 'settings.modelsRequired',
+  'invalid-model-parameters': 'settings.invalidModelParameters',
+  'output-limit-exceeded': 'settings.outputLimitExceeded',
+  'secure-storage-unavailable': 'chat.secureStorageUnavailable',
+  failed: 'chat.modelSettingError',
+} as const satisfies Record<Feedback, string>;
 
 export function ModelProfileForm({
   channel,
@@ -98,86 +88,23 @@ export function ModelProfileForm({
   const [editingModel, setEditingModel] = useState<string | null>(null);
   const editButton = useRef<HTMLButtonElement | null>(null);
   const addModelsButton = useRef<HTMLButtonElement | null>(null);
-  const [feedback, setFeedback] = useState<
-    | 'api-key-required'
-    | 'models-required'
-    | 'invalid-model-parameters'
-    | 'output-limit-exceeded'
-    | 'secure-storage-unavailable'
-    | 'failed'
-    | null
-  >(null);
+  const [feedback, setFeedback] = useState<Feedback | null>(null);
+  const catalog = useMemo(() => indexModels(channel), [channel]);
   const presetBaseURL = channel.protocolBaseURLs[draft.protocol] ?? '';
-  const modelOrder = new Map(channel.models.map((model, index) => [model.offeringId, index]));
-  const orderedModels = draft.models.toSorted(
-    (left, right) =>
-      (modelOrder.get(left.offeringId) ?? channel.models.length) -
-      (modelOrder.get(right.offeringId) ?? channel.models.length),
-  );
+  const orderedModels = orderProfileModels(draft.models, channel.models);
   const canCall =
     channel.runnableProtocols.includes(draft.protocol) && Boolean(getModelEndpoint(draft, channel));
   const preview = endpointPreview(draft.baseURL.trim() || presetBaseURL, draft.protocol);
   const selectProtocol = (protocol: ModelApiProtocol) => {
-    const currentURL = draft.baseURL.trim().replace(/\/+$/, '');
-    const isPreset = Object.values(channel.protocolBaseURLs).some(
-      (value) => value.replace(/\/+$/, '') === currentURL,
-    );
     setFeedback(null);
-    onDraftChange({
-      ...draft,
-      protocol,
-      baseURL: !currentURL || isPreset ? (channel.protocolBaseURLs[protocol] ?? '') : draft.baseURL,
-    });
+    onDraftChange(switchDraftProtocol(draft, channel, protocol));
   };
-  const changeModels = (models: ModelProfileModel[]) =>
-    onDraftChange({
-      ...draft,
-      models,
-      defaultOfferingId: models.some((model) => model.offeringId === draft.defaultOfferingId)
-        ? draft.defaultOfferingId
-        : (models[0]?.offeringId ?? ''),
-    });
   const save = async () => {
     if (isSaving) return;
-    if (
-      !draft.models.length ||
-      !draft.models.some((model) => model.offeringId === draft.defaultOfferingId)
-    ) {
-      setFeedback('models-required');
-      return;
-    }
-    const invalidModel = draft.models.find(
-      ({ settings, metadata }) =>
-        (settings.maxOutputTokens !== undefined &&
-          (!Number.isSafeInteger(settings.maxOutputTokens) || settings.maxOutputTokens <= 0)) ||
-        (settings.temperature !== undefined &&
-          (!Number.isFinite(settings.temperature) ||
-            settings.temperature < 0 ||
-            settings.temperature > 2)) ||
-        (metadata !== undefined && !modelMetadataSchema.safeParse(metadata).success),
-    );
-    if (invalidModel) {
-      setEditingModel(invalidModel.offeringId);
-      setFeedback('invalid-model-parameters');
-      return;
-    }
-    const outputLimitModel = draft.models.find((selected) => {
-      const model = channel.models.find(
-        (candidate) => candidate.offeringId === selected.offeringId,
-      );
-      return (
-        selected.settings.maxOutputTokens !== undefined &&
-        model?.maxOutputTokens != null &&
-        selected.settings.maxOutputTokens > model.maxOutputTokens
-      );
-    });
-    if (outputLimitModel) {
-      setEditingModel(outputLimitModel.offeringId);
-      setFeedback('output-limit-exceeded');
-      return;
-    }
-    if (!draft.apiKey.trim() && !profile) {
-      setFeedback('api-key-required');
+    const issue = validateProfileDraft(draft, channel, Boolean(profile));
+    if (issue) {
+      if ('offeringId' in issue) setEditingModel(issue.offeringId);
+      setFeedback(issue.code);
       return;
     }
     setFeedback(null);
@@ -204,10 +131,8 @@ export function ModelProfileForm({
     }
   };
   const editingModelItem = draft.models.find((model) => model.offeringId === editingModel);
-  const editingCatalogModel = channel.models.find((model) => model.offeringId === editingModel);
-  const parameterDialogOpen = Boolean(editingModelItem);
   const parameterError =
-    parameterDialogOpen &&
+    editingModelItem &&
     (feedback === 'invalid-model-parameters' || feedback === 'output-limit-exceeded')
       ? feedback
       : null;
@@ -227,7 +152,7 @@ export function ModelProfileForm({
         </div>
         <div className="settings-profile-title-copy">
           <h1 id="model-settings-heading">{draft.name.trim() || channel.name}</h1>
-          <p>{t('settings.profileEditorDescription')}</p>
+          {draft.name.trim() && draft.name.trim() !== channel.name && <p>{channel.name}</p>}
         </div>
         {isActive && canCall ? (
           <span className="settings-profile-badge">{t('settings.currentConnection')}</span>
@@ -239,35 +164,6 @@ export function ModelProfileForm({
       </header>
       <fieldset className="model-form" disabled={isSaving}>
         <div className="settings-profile-sections">
-          <section className="settings-profile-section" aria-labelledby="profile-identity-heading">
-            <header className="settings-profile-section-heading">
-              <h3 id="profile-identity-heading">
-                <Cpu aria-hidden="true" />
-                {t('settings.providerAndProfile')}
-              </h3>
-              <p>{t('settings.providerAndProfileDescription')}</p>
-            </header>
-            <div className="settings-profile-identity">
-              <div className="model-form-field">
-                <span className="settings-field-label" id="profile-provider-label">
-                  {t('chat.provider')}
-                </span>
-                <div aria-labelledby="profile-provider-label" className="settings-provider-value">
-                  <ModelVendorIcon vendorId={vendorId} size="var(--ui-icon-lg)" />
-                  <span title={channel.name}>{channel.name}</span>
-                </div>
-              </div>
-              <div className="model-form-field">
-                <label htmlFor="model-service-name">{t('settings.modelProfileName')}</label>
-                <Input
-                  id="model-service-name"
-                  maxLength={100}
-                  onChange={(event) => onDraftChange({ ...draft, name: event.currentTarget.value })}
-                  value={draft.name}
-                />
-              </div>
-            </div>
-          </section>
           <section
             className="settings-profile-section"
             aria-labelledby="profile-connection-heading"
@@ -277,39 +173,30 @@ export function ModelProfileForm({
                 <Wrench aria-hidden="true" />
                 {t('settings.connectionSettings')}
               </h3>
-              <p>{t('settings.connectionDescription')}</p>
             </header>
             <div className="settings-profile-fields">
               <div className="model-form-field">
-                <label htmlFor="model-api-key">{t('chat.apiKey')}</label>
-                <div className="settings-key-input">
-                  <Input
-                    aria-describedby="model-key-hint"
-                    aria-invalid={feedback === 'api-key-required'}
-                    autoComplete="new-password"
-                    id="model-api-key"
-                    maxLength={4096}
-                    onChange={(event) =>
-                      onDraftChange({ ...draft, apiKey: event.currentTarget.value })
-                    }
-                    placeholder={profile ? t('chat.apiKeyKeep') : t('chat.apiKeyPlaceholder')}
-                    type={showKey ? 'text' : 'password'}
-                    value={draft.apiKey}
-                  />
-                  <Button
-                    aria-label={t(showKey ? 'settings.hideKey' : 'settings.showKey')}
-                    aria-pressed={showKey}
-                    onClick={() => setShowKey(!showKey)}
-                    size="icon-sm"
-                    type="button"
-                    variant="ghost"
-                  >
-                    {showKey ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
-                  </Button>
-                </div>
-                <span className="model-form-hint" id="model-key-hint">
-                  {profile ? t('chat.apiKeyKeep') : t('settings.sharedKeyHint')}
-                </span>
+                <label htmlFor="model-service-name">{t('settings.modelProfileName')}</label>
+                <Input
+                  id="model-service-name"
+                  maxLength={100}
+                  onChange={(event) => onDraftChange({ ...draft, name: event.currentTarget.value })}
+                  placeholder={channel.name}
+                  value={draft.name}
+                />
+              </div>
+              <div className="model-form-field">
+                <span className="settings-field-label">{t('settings.apiProtocol')}</span>
+                <ModelProtocolSelector
+                  onChange={selectProtocol}
+                  presets={channel.protocolBaseURLs}
+                  value={draft.protocol}
+                />
+                <span className="model-form-hint">{t('settings.protocolHint')}</span>
+                {/* DeepSeek 的 Anthropic 接口按文件上传图片，附件图片会传到服务商的文件存储。 */}
+                {channel.providerId === 'deepseek' && draft.protocol === 'anthropic' && (
+                  <span className="model-form-hint">{t('settings.deepseekImageUpload')}</span>
+                )}
               </div>
               <div className="model-form-field">
                 <label htmlFor="model-base-url">{t('chat.baseURL')}</label>
@@ -350,13 +237,36 @@ export function ModelProfileForm({
                 </span>
               </div>
               <div className="model-form-field">
-                <span className="settings-field-label">{t('settings.apiProtocol')}</span>
-                <ModelProtocolSelector onChange={selectProtocol} value={draft.protocol} />
-                <span className="model-form-hint">{t('settings.protocolHint')}</span>
-                {/* DeepSeek 的 Anthropic 接口按文件上传图片，附件图片会传到服务商的文件存储。 */}
-                {channel.providerId === 'deepseek' && draft.protocol === 'anthropic' && (
-                  <span className="model-form-hint">{t('settings.deepseekImageUpload')}</span>
-                )}
+                <label htmlFor="model-api-key">{t('chat.apiKey')}</label>
+                <div className="settings-key-input">
+                  <Input
+                    aria-describedby="model-key-hint"
+                    aria-invalid={feedback === 'api-key-required'}
+                    autoComplete="new-password"
+                    id="model-api-key"
+                    maxLength={4096}
+                    onChange={(event) =>
+                      onDraftChange({ ...draft, apiKey: event.currentTarget.value })
+                    }
+                    placeholder={profile ? t('chat.apiKeyKeep') : t('chat.apiKeyPlaceholder')}
+                    type={showKey ? 'text' : 'password'}
+                    value={draft.apiKey}
+                  />
+                  <Button
+                    aria-label={t(showKey ? 'settings.hideKey' : 'settings.showKey')}
+                    aria-pressed={showKey}
+                    onClick={() => setShowKey(!showKey)}
+                    size="icon-sm"
+                    type="button"
+                    variant="ghost"
+                  >
+                    {showKey ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
+                  </Button>
+                </div>
+                <span className="model-form-hint settings-key-note" id="model-key-hint">
+                  <KeyRound aria-hidden="true" className="size-icon-sm" />
+                  {t('settings.keyStorageHint')}
+                </span>
               </div>
             </div>
           </section>
@@ -377,10 +287,9 @@ export function ModelProfileForm({
                 <p className="settings-select-vendor-hint">{t('settings.modelsRequired')}</p>
               ) : (
                 orderedModels.map((item) => {
-                  const model = channel.models.find(
-                    (candidate) => candidate.offeringId === item.offeringId,
-                  );
-                  const modelName = model?.modelName ?? item.offeringId;
+                  const model = catalog.get(item.offeringId);
+                  const modelName = modelDisplayName(item.offeringId, channel.providerId, model);
+                  const apiModelId = model?.apiModelId;
                   const contextWindow = item.metadata?.contextWindow ?? model?.contextWindow;
                   const isDefault = item.offeringId === draft.defaultOfferingId;
                   const expanded = editingModel === item.offeringId;
@@ -394,7 +303,7 @@ export function ModelProfileForm({
                       <div className="settings-model-row-heading">
                         <label
                           className="settings-model-radio"
-                          title={model?.apiModelId ?? item.offeringId}
+                          title={apiModelId ?? item.offeringId}
                         >
                           <input
                             aria-label={t('settings.setDefaultModel') + ' ' + modelName}
@@ -406,15 +315,11 @@ export function ModelProfileForm({
                             type="radio"
                           />
                           <ModelIcon model={model} size="var(--ui-icon-md)" />
-                          <span className="settings-model-name">
-                            {model?.apiModelId ?? item.offeringId}
+                          <span className="settings-model-copy">
+                            <span className="settings-model-name">{modelName}</span>
+                            {apiModelId && apiModelId !== modelName && <small>{apiModelId}</small>}
                           </span>
                         </label>
-                        {isDefault && (
-                          <span className="settings-model-default-tag">
-                            {t('settings.defaultModel')}
-                          </span>
-                        )}
                         {model &&
                           effectiveInputSupport(model, item.metadata, 'image') === 'supported' && (
                             <span
@@ -458,9 +363,12 @@ export function ModelProfileForm({
                           aria-label={t('settings.removeModel') + ' ' + modelName}
                           disabled={draft.models.length <= 1}
                           onClick={() =>
-                            changeModels(
-                              draft.models.filter(
-                                (selected) => selected.offeringId !== item.offeringId,
+                            onDraftChange(
+                              replaceDraftModels(
+                                draft,
+                                draft.models.filter(
+                                  (selected) => selected.offeringId !== item.offeringId,
+                                ),
                               ),
                             )
                           }
@@ -501,25 +409,9 @@ export function ModelProfileForm({
                 )}
               </p>
             )}
-            <div className="settings-key-note">
-              <KeyRound aria-hidden="true" className="size-icon-sm" />
-              <p>{t('settings.keyStorageHint')}</p>
-            </div>
             {feedback && !parameterError && (
               <div className="model-form-error" role="alert">
-                {t(
-                  feedback === 'api-key-required'
-                    ? 'chat.apiKeyRequired'
-                    : feedback === 'models-required'
-                      ? 'settings.modelsRequired'
-                      : feedback === 'invalid-model-parameters'
-                        ? 'settings.invalidModelParameters'
-                        : feedback === 'output-limit-exceeded'
-                          ? 'settings.outputLimitExceeded'
-                          : feedback === 'secure-storage-unavailable'
-                            ? 'chat.secureStorageUnavailable'
-                            : 'chat.modelSettingError',
-                )}
+                {t(feedbackMessages[feedback])}
               </div>
             )}
             <div className="model-form-actions">
@@ -533,15 +425,20 @@ export function ModelProfileForm({
       {editingModelItem && (
         <ModelParametersDialog
           key={editingModelItem.offeringId}
-          catalog={editingCatalogModel}
+          catalog={catalog.get(editingModelItem.offeringId)}
           disabled={isSaving}
           item={editingModelItem}
           protocol={draft.protocol}
           nativeSearchProtocolAvailable={canAttemptNativeWebSearch(draft.protocol)}
           onApply={(value) => {
             setFeedback(null);
-            changeModels(
-              draft.models.map((model) => (model.offeringId === value.offeringId ? value : model)),
+            onDraftChange(
+              replaceDraftModels(
+                draft,
+                draft.models.map((model) =>
+                  model.offeringId === value.offeringId ? value : model,
+                ),
+              ),
             );
           }}
           onClose={() => setEditingModel(null)}
@@ -555,7 +452,7 @@ export function ModelProfileForm({
           selectedModels={draft.models}
           onApply={(models) => {
             setFeedback(null);
-            changeModels(models);
+            onDraftChange(replaceDraftModels(draft, models));
           }}
           onClose={() => setAddingModels(false)}
           onReturnFocus={() => addModelsButton.current?.focus()}

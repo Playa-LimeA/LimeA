@@ -29,7 +29,12 @@ async function launchWorkspace(t: TestContext) {
     }
     assert.deepEqual(errors, []);
   });
-  const env = { ...process.env, LIMEA_USER_DATA_DIR: profile, LIMEA_DISABLE_SANDBOX_SETUP: '1' };
+  const env = {
+    ...process.env,
+    LIMEA_USER_DATA_DIR: profile,
+    LIMEA_SKIP_FIRST_LAUNCH: '1',
+    LIMEA_DISABLE_SANDBOX_SETUP: '1',
+  };
   delete env['ELECTRON_RUN_AS_NODE'];
   delete env['ELECTRON_RENDERER_URL'];
   app = await electron.launch({

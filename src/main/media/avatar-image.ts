@@ -1,3 +1,4 @@
+import { dialog, type BrowserWindow } from 'electron';
 import { open } from 'node:fs/promises';
 import { requireSharp } from '../../infrastructure/images/dsh/sharp';
 import {
@@ -12,6 +13,20 @@ export const toAvatarDataUrl = (png: Buffer): string =>
 type AvatarImageResult =
   | Exclude<ChooseAvatarResult, { status: 'selected' }>
   | { status: 'selected'; avatarUrl: string; png: Buffer };
+
+export async function chooseAvatarImage(
+  window: BrowserWindow,
+  isCurrent: () => boolean,
+): Promise<AvatarImageResult> {
+  const selected = await dialog.showOpenDialog(window, {
+    properties: ['openFile'],
+    filters: [{ name: '图片', extensions: ['png', 'jpg', 'jpeg', 'webp'] }],
+  });
+  // 只读取系统对话框返回的路径，且窗口刷新或销毁后丢弃迟到结果。
+  if (!isCurrent() || selected.canceled || !selected.filePaths[0]) return { status: 'canceled' };
+  const image = await readAvatarImage(selected.filePaths[0]);
+  return isCurrent() ? image : { status: 'canceled' };
+}
 
 /** 路径只能来自主进程原生文件选择器；统一输出有尺寸和体积上限的 PNG。 */
 export async function readAvatarImage(sourcePath: string): Promise<AvatarImageResult> {
