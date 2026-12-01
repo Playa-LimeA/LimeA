@@ -936,7 +936,15 @@ test(
     await page.getByText('详细档对照答复', { exact: true }).waitFor();
     await page.getByRole('button', { name: '停止', exact: true }).waitFor({ state: 'hidden' });
     assert.equal(requestPrompts.length, 4);
-    assert.deepEqual(requestPrompts[3], requestPrompts[0]);
+    const standardPrompt = JSON.stringify(requestPrompts[0]);
+    const detailedPrompt = JSON.stringify(requestPrompts[3]);
+    const todoPlan = /开工前先用 Todo|Before starting work, use Todo/;
+    const todoProgress =
+      /一项待办完成并通过 Todo 更新后|After finishing a todo item and updating Todo/;
+    assert.match(standardPrompt, todoPlan);
+    assert.match(standardPrompt, todoProgress);
+    assert.doesNotMatch(detailedPrompt, todoPlan);
+    assert.doesNotMatch(detailedPrompt, todoProgress);
 
     await changeDensity('standard');
     await composer.fill('这次直接读取文件');
