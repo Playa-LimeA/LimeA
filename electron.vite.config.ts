@@ -185,7 +185,12 @@ export default defineConfig({
               'sandbox-resources/mxc/native',
             );
           if (process.platform === 'win32')
-            for (const file of ['console-launch.exe', 'manifest.json'])
+            for (const file of [
+              'console-launch.exe',
+              'manifest.json',
+              'external-agent-launch.exe',
+              'external-agent-launch.json',
+            ])
               this.emitFile({
                 type: 'asset',
                 fileName: `sandbox-resources/command-native/${file}`,
