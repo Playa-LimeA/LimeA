@@ -1922,6 +1922,8 @@ export const enUS = {
         removeQuotedTarget: 'Remove suggested responder',
         retryDepartments: 'Reload departments',
         busy: 'This round is still running. You can edit your draft.',
+        guidancePlaceholder: 'Add guidance (applies before the next member replies)',
+        guidanceDelivery: 'Insert guidance for upcoming replies',
         sendUnconfirmed: 'Delivery is unconfirmed. Check the send or abandon it to edit.',
         verifySend: 'Check send',
         abandonSend: 'Abandon and edit',

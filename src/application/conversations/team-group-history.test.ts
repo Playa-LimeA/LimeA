@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { teamGroupHistory } from './team-group-history.ts';
+import {
+  requiredGroupInputTokens,
+  teamGroupHistory,
+  teamGroupModelContent,
+} from './team-group-history.ts';
 
 test('群历史优先保留引用与最近回复，当前输入由内核另行追加', () => {
   const history = teamGroupHistory(
@@ -42,4 +46,26 @@ test('群回复为模型实际开放的工具、名册及提示预留空间，�
   const history = JSON.stringify(teamGroupHistory(claim, { ...model, groupPromptTokens: 700 }));
   assert.doesNotMatch(history, /过往讨论/);
   assert.match(history, /一定保留/);
+});
+
+test('追加引导通过 modelContent 拼在原消息后并计入必要输入预算', () => {
+  const claim = {
+    content: '原问题',
+    guidance: ['第一条引导', '第二条引导'],
+    context: [{ text: '过往讨论' }],
+  };
+  const modelContent = teamGroupModelContent(claim);
+  assert.match(modelContent, /^原问题\n\n本轮进行中用户追加的引导：\n第一条引导\n第二条引导$/);
+  assert.ok(
+    requiredGroupInputTokens(claim) >
+      requiredGroupInputTokens({ content: claim.content, guidance: [] }),
+  );
+  assert.throws(
+    () =>
+      teamGroupHistory(
+        { content: '原问题', guidance: ['超长引导'.repeat(1000)], context: [] },
+        { contextWindow: 1024, contextOutputReserve: 256 },
+      ),
+    { name: 'ContextHistoryTooLargeError' },
+  );
 });

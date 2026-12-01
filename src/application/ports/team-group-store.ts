@@ -21,6 +21,7 @@ export interface TeamGroupClaim extends TeamGroupRun {
   requestKey: string;
   characterId: string;
   content: string;
+  guidance?: string[];
   context: TeamGroupContextLine[];
   reference?: TeamGroupContextLine;
 }

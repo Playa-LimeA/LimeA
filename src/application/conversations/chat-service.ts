@@ -16,6 +16,7 @@ import type { TeamGroupRunRef } from '../../shared/contracts/team-group.ts';
 import type { TeamGroupClaim } from '../ports/team-group-store.ts';
 import {
   teamGroupHistory,
+  teamGroupModelContent,
   requiredGroupInputTokens,
   type GroupSchedulePromptContext,
 } from './team-group-history.ts';
@@ -256,6 +257,7 @@ export function createChatService(
           'team-group',
           groupScheduleContext,
         );
+      const modelContent = teamGroupModelContent(claim);
       const model = await createDriver();
       return options.runs.start({
         teamGroupReply,
@@ -263,6 +265,7 @@ export function createChatService(
         sessionId: claim.sessionId,
         requestKey: claim.requestKey,
         content: claim.content,
+        ...(modelContent !== claim.content ? { modelContent } : {}),
         modelRef: connection.offeringId,
         characterId: claim.characterId,
         conversationMode: 'chat',

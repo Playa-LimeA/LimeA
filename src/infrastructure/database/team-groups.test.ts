@@ -450,7 +450,10 @@ test('自动选择占用批次并固定公开历史，移出再加入也无法�
   );
   assert.equal(submitted.batch?.status, 'routing');
   assert.equal(store.claimTeamGroupReply(mainRoom), null);
-  assert.deepEqual(send('并发提交'), { kind: 'error', code: 'team-group-busy' });
+  assert.deepEqual(send('并发提交', { kind: 'members', memberIds: ['a'] }), {
+    kind: 'error',
+    code: 'team-group-busy',
+  });
   const routing = store.readTeamGroupRouting(mainRoom)!;
   assert.deepEqual(
     routing.candidates.map(({ id }) => id),
@@ -802,4 +805,112 @@ test('正常退出使仍有效的回复在恢复后可重试，准入暂停阻�
   assert.equal(cancelled.messages[0]?.replies[1]?.status, 'cancelled');
   assert.equal(roomResult(reopened.teamGroupCommand(retry).result).batch?.status, 'running');
   assert.equal(take(reopened).attempt, a.attempt + 1);
+});
+
+test('批次进行中只接受纯文本 none 引导且保持 request_key 幂等，不新建批次', async (t) => {
+  const { store, open, execute, send } = await fixture(t);
+  execute({
+    op: 'setReplyMode',
+    roomId: mainRoom,
+    replyMode: { kind: 'auto', fallbackMemberId: 'a' },
+    expectedRevision: 0,
+  });
+  const routingRoom = roomResult(
+    send('请自动路由并接收引导', {
+      kind: 'default',
+      expectedRevision: 1,
+      expectedMemberIds: ['a', 'b', 'c', 'd'],
+    }),
+  );
+  assert.equal(routingRoom.batch?.status, 'routing');
+  const routingGuidance = roomResult(send('路由期引导', { kind: 'none' }));
+  assert.deepEqual(routingGuidance.batch, routingRoom.batch);
+  assert.equal(routingGuidance.messages.length, 2);
+  assert.deepEqual(routingGuidance.messages[1]?.replies, []);
+  execute({
+    op: 'stop',
+    roomId: mainRoom,
+    batchId: routingRoom.batch!.id,
+    generation: routingRoom.batch!.generation,
+  });
+
+  const start = roomResult(send('请按计划讨论', { kind: 'members', memberIds: ['a', 'b'] }));
+  const batch = start.batch!;
+  const a = take(store);
+  assert.deepEqual(a.guidance, []);
+
+  assert.deepEqual(send('想点名插入', { kind: 'members', memberIds: ['b'] }), {
+    kind: 'error',
+    code: 'team-group-busy',
+  });
+  assert.deepEqual(send('想引用插入', { kind: 'none' }, mainRoom, start.messages[2]!.id), {
+    kind: 'error',
+    code: 'team-group-busy',
+  });
+
+  const guidanceKey = randomUUID();
+  const guidanceRequest: TeamGroupRequest = {
+    op: 'send',
+    roomId: mainRoom,
+    requestKey: guidanceKey,
+    text: '先给一个简化结论',
+    audience: { kind: 'none' },
+  };
+  const inserted = roomResult(execute(guidanceRequest));
+  assert.deepEqual(inserted.batch, batch);
+  assert.equal(inserted.messages.length, 4);
+  assert.equal(inserted.messages[3]?.text, '先给一个简化结论');
+  assert.deepEqual(inserted.messages[3]?.replies, []);
+  assert.ok(inserted.messages[3]!.sequence > inserted.messages[2]!.sequence);
+
+  const idempotent = roomResult(execute(guidanceRequest));
+  assert.deepEqual(idempotent, inserted);
+  assert.deepEqual(execute({ ...guidanceRequest, text: '不同载荷' }), {
+    kind: 'error',
+    code: 'team-group-request-conflict',
+  });
+  assert.equal(open().messages.length, 4);
+});
+
+test('后续成员 claim 读得到引导，已开口成员与重新认领沿用首次 context_through', async (t) => {
+  const { store, open, execute, send } = await fixture(t);
+  roomResult(send('原定讨论', { kind: 'members', memberIds: ['a', 'b', 'c'] }));
+  const a = take(store);
+  assert.deepEqual(a.guidance, []);
+
+  roomResult(send('引导 1'));
+  assert.equal(store.failTeamGroupReply({ ...a, errorCode: 'model-unavailable' }), true);
+
+  const b = take(store);
+  assert.equal(b.characterId, 'b');
+  assert.deepEqual(b.guidance, ['引导 1']);
+
+  roomResult(send('引导 2'));
+  store.recoverTeamGroupReplies();
+  const pausedBatch = open().batch!;
+  assert.equal(pausedBatch.status, 'paused');
+  execute({
+    op: 'continue',
+    roomId: mainRoom,
+    batchId: pausedBatch.id,
+    generation: pausedBatch.generation,
+  });
+
+  const bReclaimed = take(store);
+  assert.equal(bReclaimed.replyId, b.replyId);
+  assert.equal(bReclaimed.attempt, 2);
+  assert.deepEqual(bReclaimed.guidance, b.guidance);
+  publish(store, bReclaimed, 'B 已按引导 1 回复');
+
+  const c = take(store);
+  assert.equal(c.characterId, 'c');
+  assert.deepEqual(c.guidance, ['引导 1', '引导 2']);
+  publish(store, c, 'C 已按两条引导回复');
+  assert.equal(open().batch, null);
+
+  execute({ op: 'retry', roomId: mainRoom, replyId: a.replyId, attempt: a.attempt });
+  const aRetry = take(store);
+  assert.equal(aRetry.replyId, a.replyId);
+  assert.equal(aRetry.attempt, 2);
+  assert.deepEqual(aRetry.guidance, []);
 });

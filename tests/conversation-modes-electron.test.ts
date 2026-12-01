@@ -1088,6 +1088,213 @@ test(
   },
 );
 
+test(
+  '群聊回复期间插入引导注入后续成员请求，并按 sequence 渲染在对应回复之间',
+  { timeout: 90000 },
+  async (t) => {
+    const profile = await mkdtemp(join(tmpdir(), 'limea-team-group-guidance-'));
+    const employees = ['策划甲', '研发乙', '测试丙'];
+    const roomName = '引导测试群';
+    const initialQuestion = '请评估新版本发布';
+    const firstGuidance = '@所有人 引导一：只列核心风险';
+    const secondGuidance = '引导二：附带回滚方案';
+    const requests: {
+      system?: string;
+      messages: { role: string; content: unknown }[];
+    }[] = [];
+    const serverEvents = new EventEmitter();
+    const finishFirst = Promise.withResolvers<void>();
+    const finishSecond = Promise.withResolvers<void>();
+    const server = createServer(async (request, response) => {
+      let body = '';
+      for await (const chunk of request) body += chunk;
+      const payload = JSON.parse(body) as (typeof requests)[number];
+      requests.push(payload);
+      const turn = requests.length;
+      response.writeHead(200, { 'content-type': 'text/event-stream' });
+      if (turn === 1) {
+        const opening = protocolStream('chat-completions', {
+          chunks: ['第 1 位开始响应'],
+          finish: false,
+        });
+        response.write(opening);
+        serverEvents.emit('first-streaming');
+        await finishFirst.promise;
+        response.end(
+          protocolStream('chat-completions', {
+            chunks: ['第 1 位开始响应', '完成'],
+          }).slice(opening.length),
+        );
+        return;
+      }
+      if (turn === 2) {
+        const opening = protocolStream('chat-completions', {
+          chunks: ['第 2 位收到'],
+          finish: false,
+        });
+        response.write(opening);
+        serverEvents.emit('second-streaming');
+        await finishSecond.promise;
+        response.end(
+          protocolStream('chat-completions', {
+            chunks: ['第 2 位收到', '完成'],
+          }).slice(opening.length),
+        );
+        return;
+      }
+      response.end(protocolStream('chat-completions', { chunks: ['第 3 位回复完成'] }));
+    });
+    server.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+
+    let app: ElectronApplication | undefined;
+    try {
+      app = await launchWithProfile(profile);
+      const page = await app.firstWindow();
+      const root = () => page.locator('.workspace-root:visible');
+      const input = () => root().locator('.team-group-compose textarea');
+      const send = () => root().locator('.team-group-compose .team-send');
+      const log = () => root().getByRole('log');
+      const details = () => root().getByRole('complementary', { name: '部门详情' });
+
+      await root().locator('.cy-mode-switch').waitFor();
+      const language = await page.evaluate(() => {
+        localStorage.setItem('limea.language', 'zh-CN');
+        return document.documentElement.lang;
+      });
+      if (language !== 'zh-CN') await page.reload();
+      await root().getByRole('button', { name: '用户菜单' }).waitFor();
+      await configureLocalModel(page, server);
+      await page.evaluate(async (names) => {
+        for (const name of names) await window.limea.characterLibrary({ type: 'create', name });
+      }, employees);
+
+      await root().locator('.cy-mode-switch').getByText('Team', { exact: true }).click();
+      await root().getByRole('textbox', { name: '公司名称' }).fill('引导工作室');
+      await root().getByRole('button', { name: '创建公司' }).click();
+      const invite = page.getByRole('dialog', { name: '邀请成员' });
+      for (const name of employees)
+        await invite.getByRole('checkbox', { name, exact: true }).check();
+      await invite.getByRole('button', { name: '确认邀请' }).click();
+      await root().getByRole('button', { name: '团队添加菜单' }).click();
+      await page.getByRole('menuitem', { name: '创建群聊' }).click();
+      const picker = page.getByRole('dialog', { name: '创建群聊' });
+      for (const name of employees)
+        await picker.getByRole('checkbox', { name, exact: true }).check();
+      await picker.getByRole('textbox', { name: /部门名称/ }).fill(roomName);
+      await picker.getByRole('button', { name: '创建群聊' }).click();
+      await input().waitFor();
+
+      const roomId = await page.evaluate(async (name) => {
+        const result = await window.limea.teamGroup({ op: 'list' });
+        const room =
+          result.kind === 'departments' && result.departments.find((item) => item.name === name);
+        if (!room) throw new Error('Missing group');
+        return room.id;
+      }, roomName);
+
+      await root()
+        .getByRole('heading', { name: roomName, level: 1, exact: true })
+        .getByRole('button')
+        .click();
+      await details().getByRole('tab', { name: '群聊设置', exact: true }).click();
+      await details()
+        .getByRole('tabpanel', { name: '群聊设置' })
+        .getByRole('button', { name: /^回复模式/ })
+        .press('Enter');
+      await page.getByRole('menuitemradio', { name: '所有人都回复', exact: true }).press('Enter');
+      await details()
+        .getByRole('tabpanel', { name: '群聊设置' })
+        .getByRole('button', { name: '回复模式：所有人都回复' })
+        .waitFor();
+      await details().getByRole('button', { name: '关闭部门详情' }).click();
+
+      await input().fill(initialQuestion);
+      await Promise.all([
+        once(serverEvents, 'first-streaming', { signal: AbortSignal.timeout(12_000) }),
+        send().click(),
+      ]);
+      await log().getByText('第 1 位开始响应', { exact: false }).waitFor();
+
+      assert.equal(await input().isDisabled(), false);
+      assert.equal(await input().getAttribute('placeholder'), '插入引导，下一位成员回复前生效');
+      assert.equal(await log().locator('.team-group-reply-button').count(), 0);
+
+      await input().fill('');
+      await input().pressSequentially('@策划');
+      assert.equal(await page.locator('.team-group-mention-menu').count(), 0);
+
+      await input().fill(firstGuidance);
+      await input().press('Enter');
+      await log().getByText(firstGuidance, { exact: true }).waitFor();
+
+      await Promise.all([
+        once(serverEvents, 'second-streaming', { signal: AbortSignal.timeout(12_000) }),
+        Promise.resolve().then(() => finishFirst.resolve()),
+      ]);
+      await log().getByText('第 2 位收到', { exact: false }).waitFor();
+
+      await input().fill(secondGuidance);
+      await send().click();
+      await log().getByText(secondGuidance, { exact: true }).waitFor();
+      finishSecond.resolve();
+
+      await log().getByText('第 3 位回复完成', { exact: true }).waitFor();
+      await t.waitFor(async () => {
+        const result = await page.evaluate(
+          (id) => window.limea.teamGroup({ op: 'open', roomId: id }),
+          roomId,
+        );
+        assert.equal(result.kind, 'room');
+        assert.equal(result.room.batch, null);
+        assert.equal(result.room.messages.length, 3);
+        assert.deepEqual(
+          result.room.messages.map((message) => message.sequence),
+          [1, 2, 4],
+        );
+        assert.deepEqual(
+          result.room.messages[0]?.replies.map((reply) => reply.publishedSequence),
+          [3, 5, 6],
+        );
+      });
+
+      assert.equal(requests.length, 3);
+      const firstRequest = JSON.stringify(requests[0]);
+      const secondRequest = JSON.stringify(requests[1]);
+      const thirdRequest = JSON.stringify(requests[2]);
+      assert.ok(firstRequest.includes('遇到「本轮进行中用户追加的引导」，优先按它调整'));
+      assert.ok(!firstRequest.includes(firstGuidance));
+      assert.ok(!firstRequest.includes(secondGuidance));
+      assert.ok(secondRequest.includes('本轮进行中用户追加的引导'));
+      assert.ok(secondRequest.includes(firstGuidance));
+      assert.ok(!secondRequest.includes(secondGuidance));
+      assert.ok(thirdRequest.includes(firstGuidance));
+      assert.ok(thirdRequest.includes(secondGuidance));
+
+      const renderedTexts = await log()
+        .locator(
+          '.team-group-user-row .team-bubble > div:last-child, .team-group-reply-row .team-bubble > div:first-child',
+        )
+        .allTextContents();
+      assert.deepEqual(renderedTexts, [
+        initialQuestion,
+        firstGuidance,
+        '第 1 位开始响应完成',
+        secondGuidance,
+        '第 2 位收到完成',
+        '第 3 位回复完成',
+      ]);
+    } finally {
+      finishFirst.resolve();
+      finishSecond.resolve();
+      await app?.close();
+      server.closeAllConnections();
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+      await rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    }
+  },
+);
+
 test('群角色安排定时跟进并显示回执、受众头像、启停和群发言历史', { timeout: 150000 }, async (t) => {
   const profile = await mkdtemp(join(tmpdir(), 'limea-group-schedules-'));
   const employees = ['流萤', '知更鸟', '灯塔'];

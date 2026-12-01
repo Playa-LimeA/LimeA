@@ -1812,6 +1812,8 @@ export const zhCN = {
         removeQuotedTarget: '移除预选回复者',
         retryDepartments: '重新加载部门',
         busy: '本轮回复还在进行，可以先编辑草稿。',
+        guidancePlaceholder: '插入引导，下一位成员回复前生效',
+        guidanceDelivery: '插入引导，下一位成员回复前生效',
         sendUnconfirmed: '消息发送状态未确认，可核对发送或放弃并编辑。',
         verifySend: '核对发送',
         abandonSend: '放弃并编辑',

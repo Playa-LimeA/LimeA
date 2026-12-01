@@ -10,11 +10,17 @@ function quoted(line: TeamGroupContextLine): string {
   return JSON.stringify({ speaker: line.speaker ?? 'User', text: line.text });
 }
 
-type RequiredGroupInput = Pick<TeamGroupClaim, 'content' | 'reference'>;
+type RequiredGroupInput = Pick<TeamGroupClaim, 'content' | 'reference' | 'guidance'>;
+
+export function teamGroupModelContent(claim: Pick<TeamGroupClaim, 'content' | 'guidance'>): string {
+  const guidance = claim.guidance?.filter((text) => text.length > 0) ?? [];
+  if (!guidance.length) return claim.content;
+  return `${claim.content}\n\n本轮进行中用户追加的引导：\n${guidance.join('\n')}`;
+}
 
 export function requiredGroupInputTokens(claim: RequiredGroupInput) {
   const reference = claim.reference ? `Quoted message: ${quoted(claim.reference)}` : '';
-  return estimateContextTokens(`${claim.content}\n${heading}\n${reference}`);
+  return estimateContextTokens(`${teamGroupModelContent(claim)}\n${heading}\n${reference}`);
 }
 
 export interface GroupSchedulePromptContext {
@@ -24,7 +30,7 @@ export interface GroupSchedulePromptContext {
 }
 
 export function teamGroupHistory(
-  claim: Pick<TeamGroupClaim, 'content' | 'context' | 'reference'>,
+  claim: Pick<TeamGroupClaim, 'content' | 'context' | 'reference' | 'guidance'>,
   model: Pick<
     ModelDriver,
     'contextWindow' | 'contextOutputReserve' | 'maxOutputTokens' | 'groupPromptTokens'

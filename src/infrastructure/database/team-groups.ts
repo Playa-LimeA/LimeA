@@ -83,6 +83,7 @@ type ReplyRow = {
   attempt: number;
   revoked: number;
   context_through: number | null;
+  published_sequence: number | null;
   published_at: number | null;
   error_code: string | null;
 };
@@ -266,6 +267,7 @@ export function createTeamGroupRepositories(
         status: replyStatus(item, active, !!item.live),
         attempt: item.attempt,
         text: item.text,
+        publishedSequence: item.published_sequence,
         publishedAt: item.published_at,
         errorCode: item.error_code,
         retryable:
@@ -292,13 +294,14 @@ export function createTeamGroupRepositories(
                   : active.state,
           }
         : null,
-      messages: all<MessageRow & { automation_id: string | null }>(
-        `SELECT m.message_id,m.text,m.reference_id,m.created_at,s.automation_id
+      messages: all<MessageRow & { sequence: number; automation_id: string | null }>(
+        `SELECT m.message_id,m.text,m.reference_id,m.created_at,m.sequence,s.automation_id
          FROM team_group_messages m LEFT JOIN team_group_schedule_messages s USING(message_id)
          WHERE m.room_id=? ORDER BY m.sequence`,
         roomId,
       ).map((message) => ({
         id: message.message_id,
+        sequence: message.sequence,
         ...(message.automation_id
           ? { schedule: { automationId: message.automation_id, title: message.text } }
           : {}),
@@ -465,7 +468,8 @@ export function createTeamGroupRepositories(
     const audience = input.audience;
     if (onlyExisting && audience.kind !== 'none' && audience.kind !== 'default')
       return groupError('conversation-storage-failed');
-    if (batch(input.roomId)) return groupError('team-group-busy');
+    if (batch(input.roomId) && (audience.kind !== 'none' || input.replyToId))
+      return groupError('team-group-busy');
     if (Buffer.byteLength(input.text, 'utf8') > 1_048_576)
       return groupError('team-group-input-too-large');
     if (input.replyToId && !readPublicLine(input.roomId, input.replyToId))
@@ -768,6 +772,15 @@ export function createTeamGroupRepositories(
     )
       .reverse()
       .map(contextLine);
+    const guidance = all<{ text: string }>(
+      `SELECT m.text FROM team_group_messages m
+       LEFT JOIN team_group_schedule_messages s ON s.message_id=m.message_id
+       WHERE m.room_id=? AND s.message_id IS NULL AND m.sequence>? AND m.sequence<=?
+       ORDER BY m.sequence`,
+      roomId,
+      source.sequence,
+      boundary,
+    ).map(({ text }) => text);
     const reference = source.reference_id && readPublicLine(roomId, source.reference_id);
     const scheduled = get<{ prompt: string }>(
       'SELECT prompt FROM team_group_schedule_messages WHERE message_id=?',
@@ -783,6 +796,7 @@ export function createTeamGroupRepositories(
       requestKey,
       characterId: candidate.character_id,
       content: scheduled?.prompt ?? source.text,
+      guidance,
       ...(scheduled
         ? {}
         : {

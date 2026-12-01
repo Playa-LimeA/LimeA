@@ -142,10 +142,17 @@ export function TeamGroupChat({
     return person ? [{ ...person, position: positions[id] ?? '' }] : [];
   });
   const batch = chat.room?.batch;
+  const verify = chat.error === 'send-unconfirmed';
+  const guidanceMode = !!batch;
+  const composerDisabled =
+    !chat.room ||
+    chat.pending ||
+    verify ||
+    batch?.status === 'stopping' ||
+    batch?.status === 'unconfirmed';
   const target = batch
     ? { roomId: department.id, batchId: batch.id, generation: batch.generation }
     : null;
-  const verify = chat.error === 'send-unconfirmed';
   const errorKey = chat.error
     ? (actionErrors[chat.error as keyof typeof actionErrors] ?? 'chat.team.groupChat.actionError')
     : null;
@@ -168,7 +175,7 @@ export function TeamGroupChat({
 
   function quoteButton(id: string) {
     const quote = quoted.get(id);
-    if (!quote) return null;
+    if (!quote || guidanceMode) return null;
     const label = t('chat.team.groupChat.replyTo', {
       name: quoteAuthor(quote),
     });
@@ -193,6 +200,69 @@ export function TeamGroupChat({
       </button>
     );
   }
+
+  const timelineEntries = useMemo(() => {
+    if (!messages?.length) return [];
+    type Entry =
+      | {
+          kind: 'message';
+          sortKey: number;
+          messageIndex: number;
+          replyIndex: number;
+          message: (typeof messages)[number];
+          previousMessageAt?: number | undefined;
+        }
+      | {
+          kind: 'reply';
+          sortKey: number;
+          messageIndex: number;
+          replyIndex: number;
+          reply: TeamGroupReply;
+        };
+    const items: Entry[] = [];
+    for (const [messageIndex, message] of messages.entries()) {
+      items.push({
+        kind: 'message',
+        sortKey: message.sequence,
+        messageIndex,
+        replyIndex: -1,
+        message,
+      });
+      for (const [replyIndex, reply] of message.replies.entries()) {
+        if (
+          reply.status === 'queued' ||
+          (reply.attempt === 0 && (reply.status === 'paused' || reply.status === 'cancelled'))
+        )
+          continue;
+        let sortKey = reply.publishedSequence;
+        if (sortKey === null) {
+          const nextPublished = message.replies
+            .slice(replyIndex + 1)
+            .find((sibling) => sibling.publishedSequence !== null);
+          if (nextPublished) sortKey = nextPublished.publishedSequence! - 0.5;
+          else {
+            const nextBatch = messages
+              .slice(messageIndex + 1)
+              .find((other) => other.replies.length > 0);
+            sortKey = nextBatch ? nextBatch.sequence - 0.5 : Number.MAX_SAFE_INTEGER;
+          }
+        }
+        items.push({ kind: 'reply', sortKey, messageIndex, replyIndex, reply });
+      }
+    }
+    items.sort(
+      (a, b) =>
+        a.sortKey - b.sortKey || a.messageIndex - b.messageIndex || a.replyIndex - b.replyIndex,
+    );
+    let previousMessageAt: number | undefined;
+    for (const item of items) {
+      if (item.kind === 'message') {
+        item.previousMessageAt = previousMessageAt;
+        previousMessageAt = item.message.createdAt;
+      }
+    }
+    return items;
+  }, [messages]);
 
   return (
     <>
@@ -221,136 +291,127 @@ export function TeamGroupChat({
             </p>
           ) : null}
           <div role="log" aria-label={t('chat.team.messages')} className="team-message-log">
-            {messages?.map((message, index) => {
-              const quote = message.replyToId ? quoted.get(message.replyToId) : undefined;
-              return (
-                <Fragment key={message.id}>
-                  {needsTimestamp(message.createdAt, messages[index - 1]?.createdAt) && (
-                    <time
-                      className="team-date"
-                      dateTime={new Date(message.createdAt).toISOString()}
-                    >
-                      {dateTime.format(message.createdAt)}
-                    </time>
-                  )}
-                  {message.schedule ? (
-                    <div
-                      className="team-group-schedule-row"
-                      data-group-message-id={message.id}
-                      tabIndex={-1}
-                    >
-                      <TeamAutomationReceipt
-                        automationId={message.schedule.automationId}
-                        onOpenAutomation={onOpenAutomation}
+            {timelineEntries.map((entry) => {
+              if (entry.kind === 'message') {
+                const { message, previousMessageAt } = entry;
+                const quote = message.replyToId ? quoted.get(message.replyToId) : undefined;
+                return (
+                  <Fragment key={message.id}>
+                    {needsTimestamp(message.createdAt, previousMessageAt) && (
+                      <time
+                        className="team-date"
+                        dateTime={new Date(message.createdAt).toISOString()}
                       >
-                        <CalendarClock size={14} aria-hidden="true" />
-                        {t('chat.team.groupChat.scheduledMessage', {
-                          title: message.schedule.title,
-                        })}
-                      </TeamAutomationReceipt>
-                      {quoteButton(message.id)}
-                    </div>
-                  ) : (
-                    <div className="team-group-user-row" data-group-message-id={message.id}>
-                      {quoteButton(message.id)}
-                      <div className="team-bubble team-bubble-self">
-                        {quote && renderQuote(quote)}
-                        <div>{message.text}</div>
+                        {dateTime.format(message.createdAt)}
+                      </time>
+                    )}
+                    {message.schedule ? (
+                      <div
+                        className="team-group-schedule-row"
+                        data-group-message-id={message.id}
+                        tabIndex={-1}
+                      >
+                        <TeamAutomationReceipt
+                          automationId={message.schedule.automationId}
+                          onOpenAutomation={onOpenAutomation}
+                        >
+                          <CalendarClock size={14} aria-hidden="true" />
+                          {t('chat.team.groupChat.scheduledMessage', {
+                            title: message.schedule.title,
+                          })}
+                        </TeamAutomationReceipt>
+                        {quoteButton(message.id)}
                       </div>
-                    </div>
-                  )}
-                  {message.replies.map((reply) => {
-                    if (
-                      reply.status === 'queued' ||
-                      (reply.attempt === 0 &&
-                        (reply.status === 'paused' || reply.status === 'cancelled'))
-                    )
-                      return null;
-                    const person = people.find((member) => member.id === reply.characterId);
-                    const profile = {
-                      id: reply.characterId,
-                      name: reply.authorName,
-                      avatar: person?.avatar ?? null,
-                      cover: null,
-                    };
-                    const status = replyStatus(reply);
-                    const preparing = reply.status === 'running' && !reply.text?.trim();
-                    return (
-                      <div className="team-group-reply-row" key={reply.id}>
-                        <TeamAvatar people={[profile]} />
-                        <div className="team-group-reply-column">
-                          <span
-                            className="team-group-speaker"
-                            style={speakerColor(reply.characterId)}
-                          >
-                            {reply.authorName}
-                          </span>
-                          <div className="team-group-bubble-actions">
-                            <div className="team-bubble">
-                              {preparing ? (
-                                <div className="team-group-reply-preparing">
-                                  <span className="sr-only">{t('chat.team.replying')}</span>
-                                  <TeamReplyDots />
-                                </div>
-                              ) : (
-                                reply.text && <div>{reply.text}</div>
-                              )}
-                              {status && (
-                                <span className="team-group-reply-state">{t(status)}</span>
-                              )}
-                              {reply.attempt > 1 && reply.publishedAt !== null && (
-                                <time
-                                  className="team-group-reply-state"
-                                  dateTime={new Date(reply.publishedAt).toISOString()}
-                                >
-                                  {t('chat.team.groupChat.retried', {
-                                    time: dateTime.format(reply.publishedAt),
-                                  })}
-                                </time>
-                              )}
-                              {status === 'chat.team.groupChat.modelUnavailable' && (
-                                <button
-                                  className="team-group-text-button"
-                                  type="button"
-                                  onClick={onOpenModels}
-                                >
-                                  {t('chat.team.groupChat.modelSettings')}
-                                </button>
-                              )}
-                              {reply.retryable && (
-                                <button
-                                  className="team-group-text-button"
-                                  type="button"
-                                  disabled={!!batch || chat.pending || chat.failed}
-                                  onClick={() =>
-                                    chat.act({
-                                      op: 'retry',
-                                      roomId: department.id,
-                                      replyId: reply.id,
-                                      attempt: reply.attempt,
-                                    })
-                                  }
-                                >
-                                  {t('chat.team.retry')}
-                                </button>
-                              )}
-                            </div>
-                            {quoteButton(reply.id)}
-                          </div>
-                          {reply.scheduleReceipts?.map((receipt) => (
-                            <TeamAutomationReceipt
-                              key={receipt.automationId}
-                              automationId={receipt.automationId}
-                              onOpenAutomation={onOpenAutomation}
-                            >
-                              {t('chat.team.groupChat.viewSchedule', { title: receipt.title })}
-                            </TeamAutomationReceipt>
-                          ))}
+                    ) : (
+                      <div className="team-group-user-row" data-group-message-id={message.id}>
+                        {quoteButton(message.id)}
+                        <div className="team-bubble team-bubble-self">
+                          {quote && renderQuote(quote)}
+                          <div>{message.text}</div>
                         </div>
                       </div>
-                    );
-                  })}
-                </Fragment>
+                    )}
+                  </Fragment>
+                );
+              }
+              const { reply } = entry;
+              const person = people.find((member) => member.id === reply.characterId);
+              const profile = {
+                id: reply.characterId,
+                name: reply.authorName,
+                avatar: person?.avatar ?? null,
+                cover: null,
+              };
+              const status = replyStatus(reply);
+              const preparing = reply.status === 'running' && !reply.text?.trim();
+              return (
+                <div className="team-group-reply-row" key={reply.id}>
+                  <TeamAvatar people={[profile]} />
+                  <div className="team-group-reply-column">
+                    <span className="team-group-speaker" style={speakerColor(reply.characterId)}>
+                      {reply.authorName}
+                    </span>
+                    <div className="team-group-bubble-actions">
+                      <div className="team-bubble">
+                        {preparing ? (
+                          <div className="team-group-reply-preparing">
+                            <span className="sr-only">{t('chat.team.replying')}</span>
+                            <TeamReplyDots />
+                          </div>
+                        ) : (
+                          reply.text && <div>{reply.text}</div>
+                        )}
+                        {status && <span className="team-group-reply-state">{t(status)}</span>}
+                        {reply.attempt > 1 && reply.publishedAt !== null && (
+                          <time
+                            className="team-group-reply-state"
+                            dateTime={new Date(reply.publishedAt).toISOString()}
+                          >
+                            {t('chat.team.groupChat.retried', {
+                              time: dateTime.format(reply.publishedAt),
+                            })}
+                          </time>
+                        )}
+                        {status === 'chat.team.groupChat.modelUnavailable' && (
+                          <button
+                            className="team-group-text-button"
+                            type="button"
+                            onClick={onOpenModels}
+                          >
+                            {t('chat.team.groupChat.modelSettings')}
+                          </button>
+                        )}
+                        {reply.retryable && (
+                          <button
+                            className="team-group-text-button"
+                            type="button"
+                            disabled={!!batch || chat.pending || chat.failed}
+                            onClick={() =>
+                              chat.act({
+                                op: 'retry',
+                                roomId: department.id,
+                                replyId: reply.id,
+                                attempt: reply.attempt,
+                              })
+                            }
+                          >
+                            {t('chat.team.retry')}
+                          </button>
+                        )}
+                      </div>
+                      {quoteButton(reply.id)}
+                    </div>
+                    {reply.scheduleReceipts?.map((receipt) => (
+                      <TeamAutomationReceipt
+                        key={receipt.automationId}
+                        automationId={receipt.automationId}
+                        onOpenAutomation={onOpenAutomation}
+                      >
+                        {t('chat.team.groupChat.viewSchedule', { title: receipt.title })}
+                      </TeamAutomationReceipt>
+                    ))}
+                  </div>
+                </div>
               );
             })}
           </div>
@@ -426,10 +487,11 @@ export function TeamGroupChat({
         eligibleMemberIds={eligibleIds}
         defaults={chat.room ?? department}
         draft={chat.draft}
-        disabled={!chat.room || !!batch || chat.pending || verify}
+        disabled={composerDisabled}
+        guidanceMode={guidanceMode}
         promptFocus={focus}
         onDraft={chat.setDraft}
-        onSend={chat.send}
+        onSend={(audience) => chat.send(audience, { plainText: guidanceMode })}
       />
     </>
   );

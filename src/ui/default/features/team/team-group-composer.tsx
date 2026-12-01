@@ -30,6 +30,7 @@ interface TeamGroupComposerProps {
   defaults: TeamGroupReplyDefaults;
   draft: TeamGroupDraft;
   disabled: boolean;
+  guidanceMode?: boolean;
   promptFocus: number;
   onDraft: (draft: TeamGroupDraft) => void;
   onSend: (audience: TeamGroupAudience) => void;
@@ -42,6 +43,7 @@ export function TeamGroupComposer({
   defaults,
   draft,
   disabled,
+  guidanceMode = false,
   promptFocus,
   onDraft,
   onSend,
@@ -50,7 +52,7 @@ export function TeamGroupComposer({
   const input = useRef<HTMLTextAreaElement>(null);
   const composing = useRef(false);
   const [menu, setMenu] = useState({ version: draft.inputVersion, open: false });
-  const open = menu.version === draft.inputVersion && menu.open;
+  const open = !guidanceMode && menu.version === draft.inputVersion && menu.open;
   const current = useRef(draft);
   const caret = useRef(0);
   const caretAfterReset = useRef<number | null>(null);
@@ -74,7 +76,9 @@ export function TeamGroupComposer({
     input.current?.focus();
   }, [promptFocus]);
 
-  const audience = groupDraftAudience(draft, eligibleMemberIds, defaults);
+  const audience = guidanceMode
+    ? ({ kind: 'none' } as const)
+    : groupDraftAudience(draft, eligibleMemberIds, defaults);
   const recipients =
     audience.kind === 'members'
       ? audience.memberIds
@@ -85,7 +89,9 @@ export function TeamGroupComposer({
     audience.kind === 'members' && recipients.some((id) => !eligibleMemberIds.includes(id));
   const unavailableEveryone = audience.kind === 'everyone' && !audience.expectedMemberIds.length;
   const tooMany = audience.kind === 'members' && recipients.length > teamGroupMentionLimit;
-  let delivery: string = t('chat.team.groupChat.postOnly');
+  let delivery: string = guidanceMode
+    ? t('chat.team.groupChat.guidanceDelivery')
+    : t('chat.team.groupChat.postOnly');
   if (audience.kind === 'everyone')
     delivery = t('chat.team.groupChat.postEveryone', { count: audience.expectedMemberIds.length });
   else if (
@@ -107,26 +113,30 @@ export function TeamGroupComposer({
     });
   } else if (recipients.length)
     delivery = t('chat.team.groupChat.postMembers', { count: recipients.length });
-  const problem = invalidMember
-    ? t('chat.team.groupChat.invalidMember')
-    : unavailableEveryone
-      ? t('chat.team.groupChat.noRecipients')
-      : tooMany
-        ? t('chat.team.groupChat.tooMany', { count: teamGroupMentionLimit })
-        : null;
+  const problem = guidanceMode
+    ? null
+    : invalidMember
+      ? t('chat.team.groupChat.invalidMember')
+      : unavailableEveryone
+        ? t('chat.team.groupChat.noRecipients')
+        : tooMany
+          ? t('chat.team.groupChat.tooMany', { count: teamGroupMentionLimit })
+          : null;
   const canSend = !disabled && !problem && draft.text.length <= maxLength && !!draft.text.trim();
   const allLabel = t('chat.team.groupChat.everyone');
-  const choices = [
-    ...(members.length
-      ? [{ key: 'everyone', name: allLabel, target: { kind: 'everyone' } as const }]
-      : []),
-    ...members.map((member) => ({
-      key: 'member:' + member.id,
-      name: member.name,
-      member,
-      target: { kind: 'member' as const, id: member.id },
-    })),
-  ];
+  const choices = guidanceMode
+    ? []
+    : [
+        ...(members.length
+          ? [{ key: 'everyone', name: allLabel, target: { kind: 'everyone' } as const }]
+          : []),
+        ...members.map((member) => ({
+          key: 'member:' + member.id,
+          name: member.name,
+          member,
+          target: { kind: 'member' as const, id: member.id },
+        })),
+      ];
 
   function update(next: TeamGroupDraft) {
     current.current = next;
@@ -155,7 +165,7 @@ export function TeamGroupComposer({
   function selectTarget(target: GroupTarget, label: string) {
     const edit = lastEdit.current;
     lastEdit.current = null;
-    if (!edit) return;
+    if (guidanceMode || !edit) return;
     const start = edit.before.text.lastIndexOf('@', edit.caret);
     const mention = '@' + label;
     const added = mention + ' ';
@@ -195,7 +205,7 @@ export function TeamGroupComposer({
         if (canSend && !composing.current) onSend(audience);
       }}
     >
-      {draft.quote && (
+      {!guidanceMode && draft.quote && (
         <div className="team-group-quoted-draft">
           <span className="team-group-quote">
             <span>
@@ -243,12 +253,15 @@ export function TeamGroupComposer({
           className="team-group-mention-root"
           inputValue={draft.text}
           value={noValues}
+          open={open}
           onInputValueChange={textChanged}
           onValueChange={(values) => {
             const chosen = choices.find((choice) => choice.key === values.at(-1));
             if (chosen) selectTarget(chosen.target, chosen.name);
           }}
-          onOpenChange={(open) => setMenu({ version: draft.inputVersion, open })}
+          onOpenChange={(open) =>
+            setMenu({ version: draft.inputVersion, open: !guidanceMode && open })
+          }
           onFilter={(keys, term) => {
             const query = term.trim().toLocaleLowerCase();
             return keys.filter((key) =>
@@ -264,7 +277,10 @@ export function TeamGroupComposer({
             asChild
             aria-label={t('chat.team.messageTo', { name })}
             aria-describedby="team-group-delivery"
-            placeholder={t('chat.team.messageTo', { name })}
+            placeholder={t(
+              guidanceMode ? 'chat.team.groupChat.guidancePlaceholder' : 'chat.team.messageTo',
+              { name },
+            )}
             maxLength={maxLength}
           >
             <textarea

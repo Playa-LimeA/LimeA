@@ -130,6 +130,7 @@ export interface TeamGroupReply {
   status: TeamGroupReplyStatus;
   attempt: number;
   text: string | null;
+  publishedSequence: number | null;
   publishedAt: number | null;
   errorCode: string | null;
   retryable: boolean;
@@ -138,6 +139,7 @@ export interface TeamGroupReply {
 export interface TeamGroupMessage {
   schedule?: { automationId: string; title: string };
   id: string;
+  sequence: number;
   text: string;
   createdAt: number;
   replyToId: string | null;

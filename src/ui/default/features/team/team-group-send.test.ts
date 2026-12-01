@@ -52,3 +52,16 @@ test('in-flight verification, confirmed errors and missing sends cannot be aband
   assert.equal(abandonGroupSend(sends, 'room:other', false, 'send-unconfirmed'), sends);
   assert.equal(sends.get('room:a'), submitted);
 });
+
+test('plainText option forces none audience and omits replyToId even when quote exists', () => {
+  const prepared = prepareGroupSend(
+    new Map(),
+    'room:a',
+    draft,
+    { kind: 'members', memberIds: ['member-1'] },
+    { plainText: true },
+  )!;
+  assert.deepEqual(prepared.input.audience, { kind: 'none' });
+  assert.equal(prepared.input.replyToId, undefined);
+  assert.equal(prepared.input.text, '原文');
+});

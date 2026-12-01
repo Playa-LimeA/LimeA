@@ -168,9 +168,9 @@ export function useTeamGroupChat(services: DesktopApi, roomId: string | null) {
     }
   }
 
-  function send(audience: TeamGroupAudience) {
+  function send(audience: TeamGroupAudience, options?: { plainText?: boolean }) {
     if (!roomId || requests.current.has(roomId)) return;
-    const submitted = prepareGroupSend(sends.current, roomId, draft, audience);
+    const submitted = prepareGroupSend(sends.current, roomId, draft, audience, options);
     if (!submitted) return;
     sends.current = new Map(sends.current).set(roomId, submitted);
     void execute(submitted.input);
