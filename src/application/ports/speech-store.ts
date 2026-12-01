@@ -12,13 +12,29 @@ export interface SpeechFileReference {
   bytes: number;
   modifiedAt: number;
 }
+export interface SpeechReferenceAudio {
+  reference: string;
+  profileId: string;
+  format: 'mp3' | 'wav';
+  audio: Uint8Array;
+}
+export type SpeechReferenceAudioReader = (
+  path: string,
+  signal: AbortSignal,
+) => Promise<Pick<SpeechReferenceAudio, 'format' | 'audio'>>;
 export interface SpeechStore {
   saveSpeechFile(input: SpeechFileReference): Promise<void>;
   getSpeechFile(reference: string): Promise<SpeechFileReference | null>;
+  getSpeechReferenceAudio(
+    reference: string,
+    profileId: string,
+  ): Promise<Pick<SpeechReferenceAudio, 'format' | 'audio'> | null>;
+  pruneSpeechReferenceAudio(): Promise<void>;
   getSpeechLibrary(): Promise<SpeechLibrary | null>;
   saveSpeechLibrary(input: {
     expectedRevision: number;
     state: SpeechLibrary;
+    referenceAudio?: SpeechReferenceAudio;
   }): Promise<SpeechLibrary>;
   getSpeechVoiceCatalog(input: {
     providerId: string;

@@ -6,9 +6,18 @@ import { mkdtemp, rm, readFile, writeFile, mkdir, copyFile } from 'node:fs/promi
 import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { openDatabase } from '../../infrastructure/database/open-database.ts';
+import { readMimoReferenceAudio } from '../../infrastructure/filesystem/mimo-reference-audio.ts';
 import { createSpeechService } from './speech-service.ts';
 import { createPluginSearchFixture } from '../../../tests/fixtures/plugin-search.ts';
-import { speechDescriptorSchema } from '../../shared/contracts/speech-channels.ts';
+import {
+  speechDescriptorSchema,
+  type MimoReferenceSelection,
+} from '../../shared/contracts/speech-channels.ts';
+import {
+  MIMO_MAX_REFERENCE_BYTES,
+  MIMO_PROVIDER_ID,
+  MIMO_REFERENCE_FIELD,
+} from '../../shared/contracts/mimo-speech.ts';
 import {
   DEFAULT_SPEECH_CONFIG,
   SPEECH_MAX_AUDIO_BYTES,
@@ -19,7 +28,7 @@ import type { SpeechProvider } from '../ports/speech-provider.ts';
 import type { SpeechStore } from '../ports/speech-store.ts';
 import type { ConversationStore } from '../ports/conversation-store.ts';
 
-async function fixture(t: test.TestContext) {
+async function fixture(t: test.TestContext, mimoFetch?: typeof fetch) {
   const root = await mkdtemp(join(tmpdir(), 'limea-speech-channels-'));
   const db = await openDatabase({
     databasePath: join(root, 'limea.sqlite'),
@@ -49,8 +58,11 @@ async function fixture(t: test.TestContext) {
     store,
     host: services.host,
     provider,
+    readMimoReference: readMimoReferenceAudio,
+    ...(mimoFetch ? { mimoFetch } : {}),
     dataDirectory: root,
-    resolveCredential: async () => null,
+    resolveCredential: async (ciphertext, binding) =>
+      binding?.providerId === MIMO_PROVIDER_ID && ciphertext === 'sealed-mimo' ? 'test-mimo' : null,
     emit: (e) => events.push(e),
   });
   await service.initialize();
@@ -110,17 +122,17 @@ async function fixture(t: test.TestContext) {
     }
     throw new Error('Missing terminal event');
   };
-  return { root, db, service, services, events, register, select, terminal };
+  return { root, db, store, service, services, events, register, select, terminal };
 }
 
 test('真实安装包贡献两个渠道，重启元数据一致，停用保留选中占位且不回退', async (t) => {
   const f = await fixture(t);
   const imported = await f.services.plugins.import(resolve('examples/speech-plugin'));
   assert.equal(imported.plugins.length, 1);
-  assert.equal(f.services.host.speechProviders.size, 1);
+  assert.equal(f.services.host.speechProviders.size, 2);
   await f.services.plugins.enable('example.speech', true);
   let view = await f.service.channels();
-  assert.equal(view.channels.length, 3);
+  assert.equal(view.channels.length, 4);
   assert.equal(f.services.plugins.resources().length, 1);
   await f.select('example.speech.form', { frequency: 440, duration: 0.2, model: 'sine' });
   const id = crypto.randomUUID();
@@ -803,4 +815,186 @@ test('未知插件错误即使符合命名格式也不回显，专属动作不�
     input: { unknownSecret: 'do-not-save-this' },
   });
   assert.equal(f.db.store.getSpeechTask(actionId)!.input.includes('do-not-save-this'), false);
+});
+
+function referenceWave(value: number) {
+  // One 16-bit, 24 kHz sample in a complete WAV container.
+  const bytes = Buffer.from(
+    'UklGRiYAAABXQVZFZm10IBAAAAABAAEAwF0AAIC7AAACABAAZGF0YQIAAAAAAA==',
+    'base64',
+  );
+  bytes.writeInt16LE(value, 44);
+  return bytes;
+}
+
+test('MiMo 样本随档案保存和备份，替换后避开旧缓存并保护在途快照', async (t) => {
+  const firstAudio = referenceWave(100);
+  const secondAudio = referenceWave(200);
+  const sent: string[] = [];
+  const f = await fixture(t, async (_url, init) => {
+    const payload = JSON.parse(String(init?.body));
+    sent.push(payload.audio.voice);
+    return Response.json({
+      choices: [
+        { finish_reason: 'stop', message: { audio: { data: firstAudio.toString('base64') } } },
+      ],
+    });
+  });
+  const profileId = crypto.randomUUID();
+  const path = join(f.root, 'voice.wav');
+  await writeFile(path, firstAudio);
+  const initial = await f.service.channels();
+  const scope: MimoReferenceSelection = {
+    providerId: MIMO_PROVIDER_ID,
+    expectedRevision: initial.revision,
+    profileId,
+  };
+  f.service.prepareMimoReference(scope);
+  const first = await f.service.stageMimoReference(scope, path);
+  const save = (reference: string, expectedRevision: number, id = profileId, withKey = false) =>
+    f.service.saveChannel(
+      {
+        providerId: MIMO_PROVIDER_ID,
+        expectedRevision,
+        enabled: true,
+        autoRead: false,
+        streaming: true,
+        options: { [MIMO_REFERENCE_FIELD]: reference },
+        profile: { profileId: id, name: '本地录音' },
+        secrets: withKey ? { apiKey: 'configured' } : {},
+      },
+      withKey ? { apiKey: 'sealed-mimo' } : {},
+    );
+  await assert.rejects(save(first, initial.revision, crypto.randomUUID()), {
+    code: 'speech-reference-invalid',
+  });
+  assert.equal(f.db.store.getSpeechReferenceAudio(first, profileId), null);
+
+  const view = await save(first, initial.revision, profileId, true);
+  const channel = view.channels.find((entry) => entry.descriptor.id === MIMO_PROVIDER_ID)!;
+  assert.equal(channel.status, 'ready');
+  assert.equal(channel.configuration.options[MIMO_REFERENCE_FIELD], undefined);
+  assert.equal(view.profiles[0]?.options[MIMO_REFERENCE_FIELD], first);
+  assert.deepEqual(
+    f.db.store.getSpeechReferenceAudio(first, profileId)?.audio,
+    Uint8Array.from(firstAudio),
+  );
+  assert.equal(f.db.store.getSpeechReferenceAudio(first, crypto.randomUUID()), null);
+  await rm(path);
+
+  const backup = join(f.root, 'speech-backup.sqlite');
+  await f.db.backup(backup);
+  const restored = await openDatabase({
+    databasePath: backup,
+    migrationsDirectory: resolve('src/infrastructure/database/migrations'),
+  });
+  try {
+    assert.equal(
+      restored.store.getSpeechLibrary()?.profiles[profileId]?.options[MIMO_REFERENCE_FIELD],
+      first,
+    );
+    assert.deepEqual(
+      restored.store.getSpeechReferenceAudio(first, profileId)?.audio,
+      Uint8Array.from(firstAudio),
+    );
+  } finally {
+    restored.close();
+  }
+  await f.service.initialize();
+  const noProfile = crypto.randomUUID();
+  await assert.rejects(f.service.start({ requestId: noProfile, text: '试音' }), {
+    code: 'speech-reference-invalid',
+  });
+  assert.equal(f.db.store.getSpeechTask(noProfile), null);
+
+  const reading = Promise.withResolvers<void>();
+  const resume = Promise.withResolvers<void>();
+  t.after(() => resume.resolve());
+  const originalRead = f.store.getSpeechReferenceAudio;
+  f.store.getSpeechReferenceAudio = async (reference, owner) => {
+    if (reference === first) {
+      reading.resolve();
+      await resume.promise;
+    }
+    return originalRead(reference, owner);
+  };
+  const speak = async (requestId = crypto.randomUUID()) => {
+    await f.service.start({ requestId, profileId, text: '试音' });
+    const event = await f.terminal(requestId);
+    assert.ok(event.type === 'complete', JSON.stringify(event));
+    return event;
+  };
+  const active = speak();
+  try {
+    await Promise.race([reading.promise, active.then(() => assert.fail('请求应读取参考音频'))]);
+    await writeFile(path, secondAudio);
+    const second = await f.service.stageMimoReference(
+      { ...scope, expectedRevision: view.revision },
+      path,
+    );
+    const changed = await save(second, view.revision);
+    assert.equal(changed.profiles[0]?.options[MIMO_REFERENCE_FIELD], second);
+  } finally {
+    resume.resolve();
+  }
+  const oldResult = await active;
+  const newResult = await speak();
+  assert.notEqual(oldResult.cacheKey, newResult.cacheKey);
+  assert.deepEqual(
+    sent,
+    [firstAudio, secondAudio].map((bytes) => 'data:audio/wav;base64,' + bytes.toString('base64')),
+  );
+  assert.equal((await speak()).cached, true);
+  assert.equal(sent.length, 2);
+  await f.service.initialize();
+  assert.equal(f.db.store.getSpeechReferenceAudio(first, profileId), null);
+});
+
+test('MiMo 拒绝非法音频，窗口取消使暂存与迟到选择都失效', async (t) => {
+  const f = await fixture(t);
+  const initial = await f.service.channels();
+  const profileId = crypto.randomUUID();
+  const scope: MimoReferenceSelection = {
+    providerId: MIMO_PROVIDER_ID,
+    expectedRevision: initial.revision,
+    profileId,
+  };
+  const path = join(f.root, 'reference.wav');
+  await writeFile(path, 'not a wave');
+  await assert.rejects(f.service.stageMimoReference(scope, path), {
+    code: 'speech-reference-invalid',
+  });
+  await writeFile(path, referenceWave(100).subarray(0, -1));
+  await assert.rejects(f.service.stageMimoReference(scope, path), {
+    code: 'speech-reference-invalid',
+  });
+  await writeFile(path, Buffer.alloc(MIMO_MAX_REFERENCE_BYTES + 1));
+  await assert.rejects(f.service.stageMimoReference(scope, path), {
+    code: 'speech-reference-invalid',
+  });
+  await writeFile(path, referenceWave(100));
+  const selected = await f.service.stageMimoReference(scope, path);
+  const late = assert.rejects(f.service.stageMimoReference(scope, path), {
+    code: 'speech-cancelled',
+  });
+  await f.service.cancel();
+  await late;
+  await assert.rejects(
+    f.service.saveChannel(
+      {
+        providerId: MIMO_PROVIDER_ID,
+        expectedRevision: initial.revision,
+        enabled: true,
+        autoRead: false,
+        streaming: true,
+        options: { [MIMO_REFERENCE_FIELD]: selected },
+        profile: { profileId, name: '已过期样本' },
+        secrets: {},
+      },
+      {},
+    ),
+    { code: 'speech-reference-invalid' },
+  );
+  assert.equal(f.db.store.getSpeechReferenceAudio(selected, profileId), null);
+  assert.deepEqual((await f.service.channels()).profiles, []);
 });

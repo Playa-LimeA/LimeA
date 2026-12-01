@@ -463,6 +463,8 @@ export function createDatabaseClient(options: {
     saveSpeechLibrary: (input) => invoke('saveSpeechLibrary', input),
     saveSpeechFile: (input) => invoke('saveSpeechFile', input),
     getSpeechFile: (id) => invoke('getSpeechFile', id),
+    getSpeechReferenceAudio: (id, profileId) => invoke('getSpeechReferenceAudio', id, profileId),
+    pruneSpeechReferenceAudio: () => invoke('pruneSpeechReferenceAudio'),
     getImageService: (...args) => invoke('getImageService', ...args),
     saveImageService: (...args) => invoke('saveImageService', ...args),
     beginImageDispatch: (...args) => invoke('beginImageDispatch', ...args),

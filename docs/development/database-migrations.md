@@ -127,3 +127,4 @@
 |  116 | `0116_team_member_onboarding`          | 保存成员首次入驻询问标记，防止重复邀请后重复发问。       |
 |  117 | `0117_generated_image_outputs`         | 保存图片工作区写入意图、已生成快照及写入恢复状态。       |
 |  118 | `0118_session_auto_titles`             | 保存会话标题生成的领取状态，避免覆盖手动标题或重启重发。 |
+|  119 | `0119_speech_reference_audio`          | 保存音色档案的参考音频二进制数据。                       |

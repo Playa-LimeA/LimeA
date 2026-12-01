@@ -43,6 +43,7 @@ export function SpeechChannelForm({
   language,
   disabled,
   canAct,
+  canChooseFile,
   models,
   onEdit,
   onSecret,
@@ -54,6 +55,7 @@ export function SpeechChannelForm({
   language: string;
   disabled: boolean;
   canAct: boolean;
+  canChooseFile: boolean;
   models: { value: string; label: string }[];
   onEdit: (key: string, value: JsonValue) => void;
   onSecret: (key: string, value: string | null) => void;
@@ -116,7 +118,9 @@ export function SpeechChannelForm({
               <div className="command-setting-row">
                 <div>
                   <h3 id={id + '-label'}>{label}</h3>
-                  {field.description && <p>{speechLabelText(field.description, language)}</p>}
+                  {field.description && (
+                    <p id={id + '-description'}>{speechLabelText(field.description, language)}</p>
+                  )}
                   {field.type === 'secret' && (
                     <p>
                       {t(
@@ -157,7 +161,8 @@ export function SpeechChannelForm({
                     <Button
                       type="button"
                       variant="outline"
-                      disabled={disabled || !canAct}
+                      aria-describedby={field.description ? id + '-description' : undefined}
+                      disabled={disabled || !canChooseFile}
                       onClick={() => onChooseFile(field.key)}
                     >
                       {t(value ? 'speechPlugins.fileSelected' : 'speechPlugins.chooseFile')}

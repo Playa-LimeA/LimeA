@@ -560,6 +560,11 @@
     "sha256": "ccf0fd2690bfa71c121d8b1094f96017b529a15378769a185615dd8d6bca2876"
   },
   {
+    "id": "0119_speech_reference_audio",
+    "file": "0119_speech_reference_audio.sql",
+    "sha256": "01845faaa6f87ad2207191aff6366d22bfa70f8aa3c3c4de904d2d360ce34801"
+  },
+  {
     "id": "0120_external_work_activity",
     "file": "0120_external_work_activity.sql",
     "sha256": "80f5f325e974e82532bb1fb5eec7b1d017ecd6873598605106f1b5afb15a01f7"
