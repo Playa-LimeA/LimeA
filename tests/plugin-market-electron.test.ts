@@ -104,6 +104,26 @@ test('设置页插件市场支持失败重试、筛选详情、安装更新及�
             })),
         };
       });
+      const view = () => ({
+        revision: 1,
+        plugins: entries
+          .filter((entry) => entry.installedVersion)
+          .map((entry) => ({
+            id: entry.id,
+            name: entry.name,
+            version: entry.installedVersion,
+            enabled: entry.installedStatus !== 'disabled',
+            status: entry.installedStatus,
+          })),
+      });
+      // 市场内启用复用插件管理的启停接口；替换为夹具，避免真实加载插件代码。
+      ipcMain.removeHandler('limea:plugin:enabled');
+      ipcMain.handle('limea:plugin:enabled', (_event, input) => {
+        const item = entries.find((entry) => entry.id === input.pluginId);
+        if (!item?.installedVersion) throw new Error('not installed');
+        item.installedStatus = input.enabled ? 'active' : 'disabled';
+        return view();
+      });
       return { releaseInitial: initial.resolve, releaseRefresh: refresh.resolve };
     }, base);
     const page = await app.firstWindow();
@@ -160,11 +180,24 @@ test('设置页插件市场支持失败重试、筛选详情、安装更新及�
     await market.getByRole('button', { name: '小游戏', exact: true }).click();
     await market.getByRole('button', { name: '查看 测试小游戏 详情' }).click();
     await market.getByText('fs:plugin-data', { exact: true }).waitFor();
+    await mkdir(resolve('artifacts'), { recursive: true });
+    await market.screenshot({ path: resolve('artifacts/plugin-market-detail.png') });
     await market.getByRole('button', { name: '安装', exact: true }).click();
     await market.getByRole('alert').waitFor();
     await market.getByRole('button', { name: '安装', exact: true }).click();
-    await market.getByText('安装完成，到“管理插件”启用后即可使用。').waitFor();
+    await market.getByText('安装完成。插件默认停用，点击“启用”即可使用。').waitFor();
+    assert.match(
+      await market.locator('.plugin-market-trust').first().textContent(),
+      /启用即信任插件代码/,
+      '启用前应在操作旁提示信任插件代码',
+    );
+    await market.getByRole('button', { name: '启用', exact: true }).click();
+    await market.getByText('已启用，可以开始使用。').waitFor();
+    assert.equal(await market.locator('.plugin-market-trust').count(), 0);
+    await market.locator('.plugin-market-installed').waitFor();
     await market.getByRole('button', { name: '返回插件列表' }).click();
+    assert.equal(await market.locator('.plugin-market-count').textContent(), '1');
+    await market.getByRole('button', { name: '全部分类', exact: true }).click();
     await market.getByRole('button', { name: '已安装', exact: true }).click();
     assert.equal(await market.locator('.plugin-market-card').count(), 2);
     await market.getByRole('button', { name: '更新', exact: true }).click();
