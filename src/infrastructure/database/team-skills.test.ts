@@ -335,9 +335,13 @@ test('role skill migration keeps existing tool execution records and allows new 
 });
 
 test('skill list migration preserves earlier executions and their approval records', async (t) => {
+  // An old database stops right before 0105; the ledger must stay a prefix of the list.
   const { db, store, begin, claim, finish } = await fixture(
     t,
-    migrations.filter(({ id }) => id !== '0105_team_skill_list'),
+    migrations.slice(
+      0,
+      migrations.findIndex(({ id }) => id === '0105_team_skill_list'),
+    ),
   );
   const read = begin('a', 'Read notes.txt', { sessionId: randomUUID(), conversationMode: 'work' });
   const executionId = claim(read, { file_path: 'notes.txt' }, 'Read');
