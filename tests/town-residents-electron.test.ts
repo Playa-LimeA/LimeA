@@ -87,13 +87,14 @@ async function withTownApp(
     env,
   });
   try {
+    // The main window may not exist yet when the process starts; wait for it before resizing.
+    const page = await app.firstWindow();
     await app.evaluate(({ BrowserWindow, dialog }, directory) => {
       const window = BrowserWindow.getAllWindows()[0]!;
       window.setBounds({ width: 1300, height: 900 });
       window.setOpacity(0);
       dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [directory] });
     }, source);
-    const page = await app.firstWindow();
     await page.waitForFunction(
       async () => (await window.limea?.getStartupState())?.phase === 'shell-ready',
     );
