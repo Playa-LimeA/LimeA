@@ -349,12 +349,17 @@ test(
 
       await visible().getByRole('button', { name: '用户菜单' }).waitFor();
       const models = await configureDirectModels(page, server);
-      await page.evaluate(
-        async (names) => {
+      const assistantId = await page.evaluate(
+        async ({ assistantName, memberName }) => {
           await window.limea.saveDefaultPermission('request');
-          for (const name of names) await window.limea.characterLibrary({ type: 'create', name });
+          const created = await window.limea.characterLibrary({
+            type: 'create',
+            name: assistantName,
+          });
+          await window.limea.characterLibrary({ type: 'create', name: memberName });
+          return created.characterId;
         },
-        [assistant, member],
+        { assistantName: assistant, memberName: member },
       );
       const projectIds: string[] = [];
       for (const project of projects) {
@@ -459,10 +464,9 @@ test(
         .catch(async () => {
           assert.fail(JSON.stringify({ receipt: await receipt.innerText(), requests }));
         });
-      const task = await page.evaluate(async () => {
-        const [direct] = await window.limea.listTeamDirectChats();
-        return (await window.limea.listTeamWorkTasks(direct!.characterId))[0];
-      });
+      const task = await page.evaluate(async (characterId) => {
+        return (await window.limea.listTeamWorkTasks(characterId))[0];
+      }, assistantId);
       assert.equal(task?.workspaceId, projectIds[1]);
       assert.equal(task?.permissionMode, 'auto');
       await t.waitFor(() => {
