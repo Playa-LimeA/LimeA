@@ -50,6 +50,8 @@ export function BrowserPanel({
   const zoomPercent = currentState?.zoomPercent ?? 100;
   const mountedPageId = current?.pageId;
   const mountedStatus = current?.status;
+  const webview = document.documentElement.hasAttribute('data-limea-browser-webview');
+  const anchorPageId = webview && active && mountedStatus === 'live' ? mountedPageId : undefined;
   useEffect(() => {
     setPending(new Set());
     revision.current++;
@@ -153,6 +155,10 @@ export function BrowserPanel({
     };
     const update = () => {
       if (!live) return;
+      if (webview) {
+        send(anchorPageId ?? null);
+        return;
+      }
       const rect = surface.current?.getBoundingClientRect();
       const popup = [...document.querySelectorAll(popupSelector)].some(
         (el) => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden',
@@ -180,6 +186,16 @@ export function BrowserPanel({
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(update);
     };
+    const cleanup = () => {
+      live = false;
+      cancelAnimationFrame(frame);
+      clearTimeout(retry);
+      send(null);
+    };
+    if (webview) {
+      update();
+      return cleanup;
+    }
     const resize = new ResizeObserver(schedule);
     if (surface.current) resize.observe(surface.current);
     const affectsPopup = (node: Node) =>
@@ -205,16 +221,13 @@ export function BrowserPanel({
     window.addEventListener('scroll', schedule, true);
     update();
     return () => {
-      live = false;
-      cancelAnimationFrame(frame);
-      clearTimeout(retry);
       resize.disconnect();
       observer.disconnect();
       window.removeEventListener('resize', schedule);
       window.removeEventListener('scroll', schedule, true);
-      send(null);
+      cleanup();
     };
-  }, [active, mountedPageId, mountedStatus, services, sessionId, t]);
+  }, [active, anchorPageId, mountedPageId, mountedStatus, services, sessionId, t, webview]);
   async function action(input: BrowserUiRequest) {
     const owner = sessionId;
     const key = `${input.action}:${'pageId' in input ? input.pageId : ''}`;
@@ -438,7 +451,7 @@ export function BrowserPanel({
                     : t('browser.popupFailed'))}
             </p>
           )}
-          <div className="browser-surface" ref={surface}>
+          <div className="browser-surface" ref={surface} data-limea-browser-anchor={anchorPageId}>
             {(!current || current.status !== 'live') && (
               <div className="browser-empty">
                 <Globe2 />

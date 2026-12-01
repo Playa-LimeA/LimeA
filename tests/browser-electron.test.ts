@@ -16,9 +16,10 @@ import { readProtocolStream } from './fixtures/read-protocol-stream.ts';
 import { ConversationView } from '../src/ui/default/features/chat/message-events.ts';
 declare const window: Window & { limea: DesktopApi; browserEvents: ChatEvent[] };
 
+const embedded = process.env['LIMEA_TEST_BROWSER_WEBVIEW'] === '1';
 for (const permissionMode of ['full', 'request', 'auto'] as const)
   test(
-    `${permissionMode}: two model runs use separate background browsers, signed-in approvals, settings and persisted history`,
+    `${embedded ? 'embedded ' : ''}${permissionMode}: two model runs use separate background browsers, signed-in approvals, settings and persisted history`,
     { timeout: 120000 },
     async () => {
       const profile = await mkdtemp(join(tmpdir(), 'limea-browser-ui-'));
@@ -212,6 +213,7 @@ for (const permissionMode of ['full', 'request', 'auto'] as const)
         LIMEA_SKIP_FIRST_LAUNCH: '1',
         LIMEA_DISABLE_SANDBOX_SETUP: '1',
         LIMEA_MODEL_HTTP_DEBUG: '0',
+        LIMEA_BROWSER_WEBVIEW: embedded ? '1' : '0',
       };
       delete env.ELECTRON_RUN_AS_NODE;
       delete env.ELECTRON_RENDERER_URL;
@@ -349,19 +351,35 @@ for (const permissionMode of ['full', 'request', 'auto'] as const)
                 '.workspace-root:not([hidden]) .browser-panel [role="tab"][aria-selected="true"]',
               )?.textContent === '/A',
           );
-          const shown = await app!.evaluate(
-            ({ BrowserWindow }, url) =>
-              BrowserWindow.getAllWindows().some((w) =>
-                w.contentView.children.some(
-                  (v) =>
-                    'webContents' in v &&
-                    (v as Electron.WebContentsView).webContents.getURL() === url &&
-                    v.getVisible(),
+          if (embedded) {
+            await page
+              .locator('#limea-browser-webviews > [data-limea-browser-guest-active]')
+              .waitFor();
+            const shown = await app!.evaluate(
+              ({ webContents }, url) =>
+                webContents
+                  .getAllWebContents()
+                  .some(
+                    (contents) => contents.getType() === 'webview' && contents.getURL() === url,
+                  ),
+              `${origin}/A`,
+            );
+            assert.equal(shown, true);
+          } else {
+            const shown = await app!.evaluate(
+              ({ BrowserWindow }, url) =>
+                BrowserWindow.getAllWindows().some((w) =>
+                  w.contentView.children.some(
+                    (v) =>
+                      'webContents' in v &&
+                      (v as Electron.WebContentsView).webContents.getURL() === url &&
+                      v.getVisible(),
+                  ),
                 ),
-              ),
-            `${origin}/A`,
-          );
-          assert.equal(shown, true);
+              `${origin}/A`,
+            );
+            assert.equal(shown, true);
+          }
           pageVisible.resolve();
           for (let attempt = 0; attempt < 200; attempt++) {
             if ((counts.get('A') ?? 0) >= 7) break;
@@ -582,6 +600,29 @@ for (const permissionMode of ['full', 'request', 'auto'] as const)
         assert.notEqual(pages[0]!.pages![0]!.pageId, pages[1]!.pages![0]!.pageId);
         assert.equal(pages[0]!.pages![0]!.profileId, pages[1]!.pages![0]!.profileId);
         await page.reload();
+        if (embedded) {
+          await page.waitForFunction(async (sessionIds) => {
+            const replies = await Promise.all(
+              sessionIds.map((sessionId) =>
+                window.limea.browserRequest({ action: 'list', sessionId }),
+              ),
+            );
+            return replies.every(
+              (reply) =>
+                reply.pages?.length &&
+                reply.pages.every((entry) => entry.status !== 'live') &&
+                reply.states?.length === 0,
+            );
+          }, ids);
+          const remaining = await app.evaluate(
+            ({ webContents }) =>
+              webContents.getAllWebContents().filter((contents) => contents.getType() === 'webview')
+                .length,
+          );
+          assert.equal(remaining, 0);
+          assert.deepEqual(errors, []);
+          return;
+        }
         await page.locator(`[data-session-id="${ids[0]}"]`).click();
         await page.locator('.details-launcher-entry').filter({ hasText: '浏览器' }).click();
         await page.locator('.browser-address input').waitFor();

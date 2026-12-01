@@ -49,6 +49,9 @@
   min-height: 80px;
   position: relative;
 }
+.browser-surface[data-limea-browser-anchor] {
+  anchor-name: --limea-browser-preview;
+}
 .browser-empty {
   display: flex;
   height: 100%;

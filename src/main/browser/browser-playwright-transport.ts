@@ -19,6 +19,10 @@ interface TargetInfo {
   title?: string;
   browserContextId?: string;
 }
+export interface BrowserViewport {
+  revision: number;
+  dimensions: string;
+}
 // Only the protocol surface used by the public page APIs is exposed. In
 // particular Browser/Storage/context and global target operations never pass.
 const pageMethods = new Set([
@@ -73,17 +77,24 @@ const pageMethods = new Set([
 ]);
 
 /** Public Playwright transport, restricted to one host-owned page and its frames. */
-export function createBrowserPlaywrightTransport(contents: WebContents) {
+export function createBrowserPlaywrightTransport(
+  contents: WebContents,
+  onViewportChange?: () => void,
+) {
   const debuggerApi = contents.debugger;
   debuggerApi.attach('1.3');
   const rootId = contents.getOrCreateDevToolsTargetId();
+  const webview = contents.getType() === 'webview';
   const contextId = randomUUID();
   const sessions = new Map<string, { targetId: string; parent?: string }>();
   const targets = new Map<string, TargetInfo>();
   const pending = new Map<number, Message>();
   let attachment: Promise<unknown> | undefined;
+  let rootSessionId: string | undefined;
+  let viewportRevision = 0;
   let closed = false;
   let effects: (() => void) | undefined;
+  let beforeEffect: (() => Promise<void>) | undefined;
   const rootInfo = (): TargetInfo => ({
     targetId: rootId,
     type: 'page',
@@ -126,6 +137,7 @@ export function createBrowserPlaywrightTransport(contents: WebContents) {
         targetId: target.targetId,
         ...(sessionId ? { parent: sessionId } : {}),
       });
+      if (!sessionId && target.targetId === rootId) rootSessionId = child;
       targets.set(target.targetId, target);
       params = {
         ...params,
@@ -141,9 +153,14 @@ export function createBrowserPlaywrightTransport(contents: WebContents) {
       const target = sessions.get(child)!.targetId;
       sessions.delete(child);
       targets.delete(target);
+      if (rootSessionId === child) rootSessionId = undefined;
     } else if (!sessionId) {
       // Electron can emit notifications about unrelated application targets.
       return;
+    }
+    if (webview && sessionId === rootSessionId && method === 'Page.frameResized') {
+      viewportRevision++;
+      onViewportChange?.();
     }
     emit({ method, params, ...(sessionId ? { sessionId } : {}) });
   };
@@ -246,8 +263,16 @@ export function createBrowserPlaywrightTransport(contents: WebContents) {
     }
     if (!method || !pageMethods.has(method))
       throw new BrowserError(`browser-protocol-not-supported:${method}`);
-    if (method.startsWith('Input.')) effects?.();
-    if (method === 'Input.insertText' && contents.getType() === 'webview') {
+    if (method.startsWith('Input.')) {
+      const recordEffect = effects;
+      if (beforeEffect) {
+        await beforeEffect();
+        if (closed || contents.isDestroyed()) throw new BrowserError('browser-control-revoked');
+        if (!sessions.has(sessionId)) throw new BrowserError('browser-target-out-of-scope');
+      }
+      recordEffect?.();
+    }
+    if (method === 'Input.insertText' && webview) {
       await contents.insertText(String(params['text'] ?? ''));
       return {};
     }
@@ -287,8 +312,43 @@ export function createBrowserPlaywrightTransport(contents: WebContents) {
       }
       throw new BrowserError('browser-element-missing');
     },
-    setEffects(listener?: () => void) {
+    setEffects(listener?: () => void, check?: () => Promise<void>) {
       effects = listener;
+      beforeEffect = check;
+    },
+    async readViewport(): Promise<BrowserViewport> {
+      const sessionId = rootSessionId;
+      if (closed || !sessionId) throw new BrowserError('browser-observation-stale');
+      const revision = viewportRevision;
+      const metrics: Record<string, unknown> = await debuggerApi
+        .sendCommand('Page.getLayoutMetrics', {}, sessionId)
+        .catch(() => {
+          throw new BrowserError('browser-observation-stale');
+        });
+      const layout = metrics['cssLayoutViewport'] as
+        { clientWidth?: number; clientHeight?: number } | undefined;
+      const visual = metrics['cssVisualViewport'] as
+        { clientWidth?: number; clientHeight?: number; scale?: number; zoom?: number } | undefined;
+      // Scroll positions can change during actionability checks. Compare only
+      // the viewport geometry, and let resize events catch A → B → A changes.
+      const dimensions = [
+        layout?.clientWidth,
+        layout?.clientHeight,
+        visual?.clientWidth,
+        visual?.clientHeight,
+        visual?.scale,
+        visual?.zoom ?? 1,
+      ];
+      if (
+        closed ||
+        sessionId !== rootSessionId ||
+        revision !== viewportRevision ||
+        !dimensions.every(
+          (value) => typeof value === 'number' && Number.isFinite(value) && value > 0,
+        )
+      )
+        throw new BrowserError('browser-observation-stale');
+      return { revision, dimensions: dimensions.join('/') };
     },
     async focus() {
       await debuggerApi.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: true });

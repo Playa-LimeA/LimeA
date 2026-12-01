@@ -31,6 +31,7 @@ export function createWindowManager(options: {
   onStateError: (error: unknown) => void;
   iconPath?: string;
   onWindowCreated?: (window: BrowserWindow) => void;
+  browserWebviewArgument?: string;
   prepareSession?: (session: Electron.Session) => void;
   readBackgroundColor?: () => Promise<string>;
 }): WindowManager {
@@ -113,8 +114,18 @@ export function createWindowManager(options: {
     ]);
     if (disposed || isQuitting()) return;
     const placement = resolvePlacement(saved);
+    const renderer = rendererWindowOptions(backgroundColor, iconPath);
     const window = new BrowserWindow({
-      ...rendererWindowOptions(backgroundColor, iconPath),
+      ...renderer,
+      ...(options.browserWebviewArgument
+        ? {
+            webPreferences: {
+              ...renderer.webPreferences,
+              webviewTag: true,
+              additionalArguments: [options.browserWebviewArgument],
+            },
+          }
+        : {}),
       ...placement.bounds,
       minWidth: placement.minWidth,
       minHeight: placement.minHeight,

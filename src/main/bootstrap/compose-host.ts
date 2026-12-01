@@ -1,4 +1,6 @@
 import { createBrowserHost } from '../browser/browser-host';
+import { createBrowserWebviewHost } from '../browser/browser-webview-host';
+import { BROWSER_GUEST_WEBVIEW_ARG } from '../../shared/protocol/browser-guest-ipc';
 import { createAskSettingsStore } from '../settings/ask-settings-store';
 import { createPluginResources } from '../plugins/plugin-resources';
 import {
@@ -50,11 +52,17 @@ export function composeHost(
     readBackgroundColor: async () =>
       resolveThemeColors(await appearanceSettings.get()).shellCanvasColor,
   };
+  const browserWebview =
+    !app.isPackaged && process.env['LIMEA_BROWSER_WEBVIEW'] === '1'
+      ? createBrowserWebviewHost()
+      : undefined;
   const windows = createWindowManager({
     ...windowOptions,
+    ...(browserWebview ? { browserWebviewArgument: BROWSER_GUEST_WEBVIEW_ARG } : {}),
     stateFilePath: join(app.getPath('userData'), 'settings', 'window-state.json'),
     onStateError: (error) => log.warn('窗口偏好读写失败', error),
     onWindowCreated(window) {
+      browserWebview?.bind(window);
       attachTextContextMenu(window);
       reminders.attach(window);
     },
@@ -110,6 +118,7 @@ export function composeHost(
   });
   const browser = createBrowserHost({
     window: windows.getMainWindow,
+    ...(browserWebview ? { webview: browserWebview } : {}),
     changed: (page) => backend.browserChanged(page),
     popup: async (input) => {
       await backend.request({ type: 'browser-popup', input });
