@@ -237,6 +237,7 @@ export function createDatabaseClient(options: {
     momentsRequest: (input) => invoke('momentsRequest', input),
     claimMomentAction: (input) => invoke('claimMomentAction', input),
     validateMomentAction: (input) => invoke('validateMomentAction', input),
+    beginMomentInvocation: (input) => invoke('beginMomentInvocation', input),
     settleMomentAction: (input) => invoke('settleMomentAction', input),
     recoverMomentActions: (input) => invoke('recoverMomentActions', input),
     getTownEventSettings: () => invoke('getTownEventSettings'),

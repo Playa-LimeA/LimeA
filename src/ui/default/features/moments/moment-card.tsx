@@ -6,12 +6,14 @@ import { CharacterAvatar, characterAvatarUrl } from '../../components/character-
 import type { CharacterSummary } from '../../../../shared/contracts/character-library';
 import { userId, type MomentPost, type Actor } from '../../../../shared/contracts/moments';
 import type { MomentsWrite } from './use-moments';
+import { MomentMentionInput, selectedMomentMentions } from './moment-mention-input';
 
 export function MomentCard({
   post,
   user,
   avatarUrl,
   cards,
+  members,
   write,
   busy,
 }: {
@@ -19,6 +21,7 @@ export function MomentCard({
   user: Actor;
   avatarUrl: string | null;
   cards: CharacterSummary[];
+  members: CharacterSummary[];
   write(request: MomentsWrite): Promise<boolean>;
   busy: boolean;
 }) {
@@ -26,6 +29,7 @@ export function MomentCard({
   const [expanded, setExpanded] = useState(false);
   const [replyTo, setReplyTo] = useState<{ actor: Actor; id: string } | null>();
   const [draft, setDraft] = useState('');
+  const [mentionIds, setMentionIds] = useState<string[]>([]);
   const attempt = useRef<{ payload: string; id: string } | null>(null);
   const reduceMotion = useReducedMotion();
   const mine = post.likes.some((actor) => actor.id === userId);
@@ -63,7 +67,8 @@ export function MomentCard({
     post.likes.slice(0, 2).map(name),
   );
   async function reply() {
-    const payload = JSON.stringify([replyTo?.id, draft]);
+    const mentions = selectedMomentMentions(members, mentionIds, draft).slice(0, 16);
+    const payload = JSON.stringify([replyTo?.id, draft, mentions]);
     if (attempt.current?.payload !== payload)
       attempt.current = { payload, id: crypto.randomUUID() };
     if (
@@ -73,11 +78,13 @@ export function MomentCard({
         postId: post.id,
         text: draft,
         replyTo: replyTo?.id,
+        mentions,
       }))
     )
       return;
     attempt.current = null;
     setDraft('');
+    setMentionIds([]);
     setExpanded(true);
     setReplyTo(undefined);
   }
@@ -120,7 +127,7 @@ export function MomentCard({
           {t('moments.addComment')}
         </button>
       </div>
-      {(post.likes.length > 0 || post.replies.length > 0) && (
+      {(post.likes.length > 0 || post.replies.length > 0 || !!post.replyNotices?.length) && (
         <div className="mom-thread">
           {post.likes.length > 0 && (
             <div className="mom-liked">
@@ -164,24 +171,45 @@ export function MomentCard({
               {comment.text}
             </div>
           ))}
+          {post.replyNotices?.map((notice) => (
+            <div key={notice.id} className="mom-comment mom-reply-notice">
+              <span role="status">
+                {t(`moments.replyNotice.${notice.state}`, { name: notice.name })}
+              </span>
+              {notice.retryable && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() =>
+                    void write({ op: 'retry-reply', postId: post.id, reactionId: notice.id })
+                  }
+                >
+                  {t('moments.retryReply')}
+                </button>
+              )}
+            </div>
+          ))}
         </div>
       )}
       {replyTo !== undefined && (
         <div className="mom-reply-box">
-          <textarea
+          <MomentMentionInput
             key={replyTo?.id ?? 'root'}
+            members={members}
+            ids={mentionIds}
+            onIdsChange={setMentionIds}
+            text={draft}
+            onTextChange={setDraft}
             autoFocus
             rows={1}
             maxLength={500}
-            aria-label={t('moments.replyPlaceholder')}
+            label={t('moments.replyPlaceholder')}
             placeholder={
               replyTo
                 ? t('moments.respondTo', { name: name(replyTo.actor) })
                 : t('moments.replyPlaceholder')
             }
-            value={draft}
             disabled={busy}
-            onChange={(e) => setDraft(e.target.value)}
           />
           <button
             className="mom-icon"

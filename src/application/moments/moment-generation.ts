@@ -36,7 +36,7 @@ const clipped = (text: string, budget: number) => sliceBoundedText(text, 0, budg
 
 function parseDecision(input: MomentGenerationInput, text: string): MomentDecision {
   const value: unknown = JSON.parse(text);
-  if (skip.safeParse(value).success) return { outcome: 'skip' };
+  if (!input.replyTo && skip.safeParse(value).success) return { outcome: 'skip' };
   if (input.action === 'like') {
     publish.parse(value);
     return { outcome: 'publish' };
@@ -63,7 +63,7 @@ function promptFor(
     input.action === 'post'
       ? '以自己的口吻写一条简短的朋友圈动态，从角色日常、兴趣或当下感想里选一个具体细节。避免重复近期动态。'
       : input.action === 'comment'
-        ? '以自己的口吻回应目标动态；有指定评论时直接回复那句话。让对方听得出你在回应什么，避免空泛附和。'
+        ? '以自己的口吻回应目标动态；有指定评论时直接回复那句话，即使它在较早的评论里。让对方听得出你在回应什么，避免空泛附和。'
         : '按你的性格与喜好，决定是否赞同、欣赏或支持这条动态。点赞不带文字。';
   const format = input.action === 'like' ? '{"publish":true}' : '{"publish":true,"text":"正文"}';
   const header = [
@@ -74,7 +74,9 @@ function promptFor(
       : language === 'zh-CN'
         ? '使用简体中文。'
         : '跟随目标动态的语言；发动态时沿用角色惯用的语言。',
-    `只输出 ${format}，或在不合适互动时输出 {"publish":false}。不要代码围栏、说明或其他字段。`,
+    input.replyTo
+      ? `只输出 ${format}。不要代码围栏、说明或其他字段。`
+      : `只输出 ${format}，或在不合适互动时输出 {"publish":false}。不要代码围栏、说明或其他字段。`,
   ].join('\n');
   const fixed = (runtime.fixedPrompts ?? []).join('\n');
   const lore = runtime.worldbook
@@ -104,7 +106,7 @@ function promptFor(
       ...(target && {
         target: publicText(target, 1600),
         mentioned: target.mentions.slice(0, 8).map((actor) => cut(displayName(actor), 160)),
-        recentComments: target.replies.slice(-4).map((item) => ({
+        recentComments: target.replies.slice(-8).map((item) => ({
           ...publicText(item, 380),
           ...(item.target && { replyingTo: cut(displayName(item.target), 160) }),
         })),

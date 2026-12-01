@@ -1,8 +1,14 @@
 export const momentsZh = {
-  hint: '动态保存在这台设备上。角色互动时，当前选用的模型会参考角色卡、已启用的本角色相处记忆和相关动态，可能产生模型费用。',
+  hint: '动态保存在这台设备上。角色会参考角色卡及相关动态。主动发圈或回应你时，也可参考已启用的相处记忆。调用模型可能产生费用。',
   enable: '启用朋友圈',
+  characterInteraction: '允许角色互相点赞与评论',
+  characterInteractionRespondOnlyHint: '当前为“只回应我”，角色之间不会互动；切换到自动档位后生效。',
+  characterInteractionIntro:
+    '角色发布动态后，其他入圈角色可以点赞或评论。自主互动每天最多调用模型 30 次，并为回应你额外保留 10 次。你可以随时在朋友圈设置中修改这个选择。',
+  characterInteractionOn: '开启',
+  characterInteractionLater: '暂不开启',
   pace: '互动方式',
-  paceHint: '角色会主动发圈、评论和点赞，活跃度越高，互动机会越频繁。',
+  paceHint: '角色可以主动发圈。启用角色互评后，他们也能评论或点赞其他角色的新动态。',
   'respond-only': '只回应我',
   respondOnlyHint: '只有你可以发动态。入圈角色可以给你点赞、评论，也可以在你回复时接着聊。',
   quiet: '安静',
@@ -46,6 +52,14 @@ export const momentsZh = {
   respondTo: '回复 {{name}}…',
   replyPlaceholder: '写下你的评论…',
   sendReply: '发送评论',
+  retryReply: '重试',
+  replyNotice: {
+    pending: '正在等待 {{name}} 回应…',
+    failed: '{{name}} 回应失败。',
+    'no-model': '未配置可用模型，{{name}} 暂时无法回应。',
+    unknown: '{{name}} 上次回应的结果未确认。',
+    'daily-cap': '今日朋友圈调用已达上限，{{name}} 明天可以重试。',
+  },
   cancel: '取消',
   likeAction: '赞',
   unlike: '取消赞',
@@ -63,11 +77,18 @@ export const momentsZh = {
 } as const;
 
 export const momentsEn = {
-  hint: 'Posts are saved on this device. When a character interacts, the selected model uses their character card, enabled memories and relevant posts. Model charges may apply.',
+  hint: 'Posts are saved on this device. Characters use their card and relevant posts. They may also use enabled memories when posting or responding to you. Model charges may apply.',
   enable: 'Enable Moments',
+  characterInteraction: 'Allow characters to like and comment on each other’s posts',
+  characterInteractionRespondOnlyHint:
+    'Moments is set to respond only to you, so characters will not interact with each other until you switch to an automatic pace.',
+  characterInteractionIntro:
+    'When a character posts, other members can like or comment. Moments allows up to 30 model calls a day for autonomous activity and reserves 10 more for responses to you. You can change this choice in Moments settings.',
+  characterInteractionOn: 'Enable',
+  characterInteractionLater: 'Not now',
   pace: 'Interaction mode',
   paceHint:
-    'Characters can post, comment and like on their own. A livelier pace gives them more opportunities.',
+    'Characters can post on their own. When character interactions are enabled, they can also comment on or like new posts by other characters.',
   'respond-only': 'Only respond to me',
   respondOnlyHint:
     'Only you can post. Members can like or comment on your posts and respond when you reply to them.',
@@ -113,6 +134,14 @@ export const momentsEn = {
   respondTo: 'Reply to {{name}}…',
   replyPlaceholder: 'Write your comment…',
   sendReply: 'Send comment',
+  retryReply: 'Retry',
+  replyNotice: {
+    pending: 'Waiting for {{name}} to respond…',
+    failed: '{{name}} could not respond.',
+    'no-model': '{{name}} cannot respond until a model is configured.',
+    unknown: '{{name}}’s last response could not be confirmed.',
+    'daily-cap': 'Moments has reached today’s call limit. {{name}} can retry tomorrow.',
+  },
   cancel: 'Cancel',
   likeAction: 'Like',
   unlike: 'Unlike',

@@ -1,9 +1,14 @@
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
-import type { Actor, MomentPost, MomentsCursor } from '../../shared/contracts/moments.ts';
+import type {
+  Actor,
+  MomentPost,
+  MomentReplyNotice,
+  MomentsCursor,
+} from '../../shared/contracts/moments.ts';
 
 export function selectMomentPosts(
   db: DatabaseSync,
-  options: { before?: MomentsCursor; id?: string; limit: number },
+  options: { before?: MomentsCursor; id?: string; limit: number; includeNotices?: boolean },
 ): MomentPost[] {
   let where = '';
   const args: SQLInputValue[] = [];
@@ -62,6 +67,38 @@ export function selectMomentPosts(
           }
         : {}),
     });
+  }
+  if (options.includeNotices) {
+    const notices = db
+      .prepare(
+        `SELECT * FROM (
+         SELECT q.id,q.post_id,q.state,q.error_code,json_extract(r.summary,'$.name') AS name,
+           row_number() OVER (PARTITION BY q.post_id ORDER BY q.id DESC) AS rank
+         FROM moments_reactions q JOIN character_library c ON c.character_id=q.character_id
+         JOIN character_revisions r ON r.character_id=c.character_id AND r.revision=c.latest_revision
+         WHERE q.post_id IN (${slots}) AND q.trigger_kind<>'character-post'
+           AND (q.reply_to IS NOT NULL OR q.trigger_kind='user-mention' OR (q.action='comment'
+             AND EXISTS(SELECT 1 FROM moments_posts p, json_each(p.mentions) m
+               WHERE p.id=q.post_id AND json_extract(m.value,'$.id')=q.character_id)))
+           AND q.state IN ('pending','claimed','failed','no-model','unknown')
+       ) WHERE rank<=2 ORDER BY post_id,rank`,
+      )
+      .all(...ids);
+    for (const row of notices) {
+      const post = byId.get(String(row.post_id))!;
+      const state =
+        row.error_code === 'daily-cap'
+          ? 'daily-cap'
+          : row.state === 'claimed'
+            ? 'pending'
+            : (row.state as MomentReplyNotice['state']);
+      (post.replyNotices ??= []).push({
+        id: Number(row.id),
+        name: String(row.name),
+        state,
+        retryable: row.state === 'failed' || row.state === 'no-model',
+      });
+    }
   }
   return posts;
 }

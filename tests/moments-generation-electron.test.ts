@@ -15,7 +15,7 @@ import { protocolStream } from './fixtures/model-protocol-stream.ts';
 declare const window: Window & { limea: DesktopApi };
 
 test(
-  '聊天页后台按角色卡和本人记忆发圈，切换只回应我后仅评论用户的点名帖',
+  '聊天页后台按角色卡和本人记忆发圈，只回应用户的点名帖及评论插话',
   { timeout: 160_000 },
   async () => {
     const directory = await mkdtemp(join(tmpdir(), 'limea-moments-model-'));
@@ -169,6 +169,27 @@ test(
         { actorId, postText },
       );
       await waitForPost((post) => post.id === postId && post.replies.length > 0, 40_000);
+      const followup = '@小望 现在风小了吗？';
+      const commentId = await page.evaluate(
+        async ({ actorId, postId, followup }) => {
+          const id = crypto.randomUUID();
+          await window.limea.momentsRequest({
+            op: 'comment',
+            postId,
+            id,
+            text: followup,
+            mentions: [actorId],
+          });
+          return id;
+        },
+        { actorId, postId, followup },
+      );
+      await waitForPost(
+        (post) =>
+          post.id === postId &&
+          post.replies.some((reply) => reply.author.id === actorId && reply.replyTo === commentId),
+        15_000,
+      );
       const circle = await page.evaluate(() =>
         window.limea.momentsRequest({ op: 'enable', enabled: false }),
       );
@@ -177,14 +198,19 @@ test(
         ['$user', actorId],
       );
       assert.deepEqual(
-        circle.posts[0]!.replies.map((reply) => [reply.author.id, reply.text]),
-        [[actorId, comment]],
+        circle.posts[0]!.replies.map((reply) => [reply.author.id, reply.text, reply.replyTo]),
+        [
+          [actorId, comment, undefined],
+          ['$user', followup, undefined],
+          [actorId, comment, commentId],
+        ],
       );
-      assert.equal(requests.length, 2);
+      assert.equal(requests.length, 3);
       assert.match(requests[1]!, /屋顶天文台的值班员/);
       assert.match(requests[1]!, /熟悉铜制望远镜/);
       assert.ok(requests[1]!.includes(postText));
       assert.doesNotMatch(requests[1]!, /私下练习海潮曲|全局偏好折纸|约定文档编码/);
+      assert.ok(requests[2]!.includes(followup));
     } finally {
       try {
         await app?.close();

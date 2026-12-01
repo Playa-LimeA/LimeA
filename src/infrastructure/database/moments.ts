@@ -19,9 +19,13 @@ import {
   nextMomentDueAt,
   nextMomentWindowAt,
 } from '../../application/moments/activity-schedule.ts';
-import { createMomentJobs } from './moments-jobs.ts';
+import { createMomentJobs, momentBudget } from './moments-jobs.ts';
 import { selectMomentPosts } from './moments-feed.ts';
-import { enqueuePostReactions, enqueueReplyReaction } from './moments-reactions.ts';
+import {
+  enqueuePostReactions,
+  enqueueCommentReactions,
+  retryReaction,
+} from './moments-reactions.ts';
 import { createHash } from 'node:crypto';
 
 const pageSize = 20;
@@ -45,11 +49,19 @@ function memberPrefs(db: DatabaseSync): Record<string, MemberPrefs> {
 
 function readState(db: DatabaseSync, before?: MomentsCursor): MomentsState {
   const row = db.prepare('SELECT * FROM moments_settings WHERE id=1').get()!;
-  const posts = selectMomentPosts(db, { limit: pageSize + 1, ...(before ? { before } : {}) });
+  const posts = selectMomentPosts(db, {
+    limit: pageSize + 1,
+    includeNotices: true,
+    ...(before ? { before } : {}),
+  });
   const next = posts.length > pageSize ? posts[pageSize - 1] : null;
   return {
     revision: Number(row.revision),
     enabled: Boolean(row.enabled),
+    characterInteractionEnabled:
+      row.character_interaction_enabled === null
+        ? null
+        : Boolean(row.character_interaction_enabled),
     pace: row.respond_only ? 'respond-only' : (row.pace as Pace),
     members: memberPrefs(db),
     status: row.status as MomentsState['status'],
@@ -60,12 +72,10 @@ function readState(db: DatabaseSync, before?: MomentsCursor): MomentsState {
 
 function updateSettings(
   db: DatabaseSync,
-  request: Extract<MomentsRequest, { op: 'enable' | 'pace' | 'member' }>,
+  request: Extract<MomentsRequest, { op: 'enable' | 'pace' | 'member' | 'character-interaction' }>,
   now: number,
 ): boolean {
-  const settings = db
-    .prepare('SELECT enabled,pace,respond_only,next_at FROM moments_settings WHERE id=1')
-    .get()!;
+  const settings = db.prepare('SELECT * FROM moments_settings WHERE id=1').get()!;
   const enabled = Boolean(settings.enabled),
     pace = settings.pace as Pace;
   const respondOnly = Boolean(settings.respond_only);
@@ -79,7 +89,7 @@ function updateSettings(
     first: boolean,
   ) {
     const due =
-      on && member.joined
+      on && member.joined && action === 'post'
         ? nextMomentDueAt({
             now,
             action,
@@ -92,6 +102,21 @@ function updateSettings(
     db.prepare(
       'INSERT INTO moments_cadences(character_id,action,level,due_at) VALUES(?,?,?,?) ON CONFLICT(character_id,action) DO UPDATE SET level=excluded.level,due_at=excluded.due_at',
     ).run(id, action, member[action], due);
+  }
+  if (request.op === 'character-interaction') {
+    if (settings.character_interaction_enabled === Number(request.enabled)) return false;
+    db.prepare('UPDATE moments_settings SET character_interaction_enabled=? WHERE id=1').run(
+      Number(request.enabled),
+    );
+    if (!request.enabled) {
+      db.prepare(
+        "UPDATE moments_jobs SET state='skip' WHERE state='claimed' AND trigger_kind='character-post'",
+      ).run();
+      db.prepare(
+        "UPDATE moments_reactions SET state='cancelled' WHERE trigger_kind='character-post' AND state IN ('pending','claimed')",
+      ).run();
+    }
+    return true;
   }
   if (request.op === 'member') {
     const id = request.characterId;
@@ -114,10 +139,14 @@ function updateSettings(
     ).run(id, Number(member.joined));
     for (const action of actions) {
       if (members[id] && old.joined === member.joined && old[action] === member[action]) continue;
-      db.prepare(
-        "UPDATE moments_jobs SET state='skip' WHERE state='claimed' AND character_id=? AND action=?",
-      ).run(id, action);
-      db.prepare('DELETE FROM moments_reactions WHERE character_id=? AND action=?').run(id, action);
+      if (!member.joined || member[action] === 'off') {
+        db.prepare(
+          "UPDATE moments_jobs SET state='skip' WHERE state='claimed' AND character_id=? AND action=?",
+        ).run(id, action);
+        db.prepare(
+          "UPDATE moments_reactions SET state='cancelled' WHERE character_id=? AND action=? AND state IN ('pending','claimed','failed','no-model')",
+        ).run(id, action);
+      }
       schedule(
         id,
         action,
@@ -148,8 +177,19 @@ function updateSettings(
   db.prepare(
     "UPDATE moments_settings SET enabled=?,pace=?,respond_only=?,next_at=?,status='ready' WHERE id=1",
   ).run(Number(on), nextPace, Number(nextRespondOnly), nextAt);
-  db.prepare("UPDATE moments_jobs SET state='skip' WHERE state='claimed'").run();
-  db.prepare('DELETE FROM moments_reactions').run();
+  if (!on) {
+    db.prepare("UPDATE moments_jobs SET state='skip' WHERE state='claimed'").run();
+    db.prepare(
+      "UPDATE moments_reactions SET state='cancelled' WHERE state IN ('pending','claimed','failed','no-model')",
+    ).run();
+  } else if (nextRespondOnly) {
+    db.prepare(
+      "UPDATE moments_jobs SET state='skip' WHERE state='claimed' AND trigger_kind IN ('cadence','character-post')",
+    ).run();
+    db.prepare(
+      "UPDATE moments_reactions SET state='cancelled' WHERE trigger_kind='character-post' AND state IN ('pending','claimed')",
+    ).run();
+  }
   for (const [id, member] of Object.entries(members)) {
     for (const action of actions)
       schedule(
@@ -169,9 +209,7 @@ function userInteraction(
   request: Extract<MomentsRequest, { op: 'post' | 'comment' | 'like' }>,
   now: number,
 ): boolean {
-  const settings = db
-    .prepare('SELECT enabled,respond_only FROM moments_settings WHERE id=1')
-    .get()!;
+  const settings = db.prepare('SELECT enabled FROM moments_settings WHERE id=1').get()!;
   const enabled = Boolean(settings.enabled);
   if (request.op === 'like') {
     if (!enabled) throw new Error('朋友圈已关闭');
@@ -188,7 +226,12 @@ function userInteraction(
           .run(request.postId, userId);
     return Number(result.changes) > 0;
   }
-  const hash = createHash('sha256').update(JSON.stringify(request)).digest('hex');
+  // An empty mentions list uses the same idempotency hash as pre-upgrade comments.
+  const hashInput =
+    request.op === 'comment' && !request.mentions?.length
+      ? { ...request, mentions: undefined }
+      : request;
+  const hash = createHash('sha256').update(JSON.stringify(hashInput)).digest('hex');
   const prior = db
     .prepare(
       request.op === 'post'
@@ -201,16 +244,16 @@ function userInteraction(
     return false;
   }
   if (!enabled) throw new Error('朋友圈已关闭');
+  const mentions: Actor[] = [];
+  const lookup = db.prepare(
+    "SELECT json_extract(r.summary,'$.name') AS name FROM moments_members m JOIN character_library c USING(character_id) JOIN character_revisions r ON r.character_id=c.character_id AND r.revision=c.latest_revision WHERE m.character_id=? AND m.joined=1",
+  );
+  for (const id of new Set(request.mentions ?? [])) {
+    const card = lookup.get(id);
+    if (card && request.text.includes('@' + String(card.name)))
+      mentions.push({ id, name: String(card.name) });
+  }
   if (request.op === 'post') {
-    const mentions: Actor[] = [];
-    const lookup = db.prepare(
-      "SELECT json_extract(r.summary,'$.name') AS name FROM moments_members m JOIN character_library c USING(character_id) JOIN character_revisions r ON r.character_id=c.character_id AND r.revision=c.latest_revision WHERE m.character_id=? AND m.joined=1",
-    );
-    for (const id of new Set(request.mentions)) {
-      const card = lookup.get(id);
-      if (card && request.text.includes('@' + String(card.name)))
-        mentions.push({ id, name: String(card.name) });
-    }
     db.prepare('INSERT INTO moments_posts VALUES(?,?,?,?,?,?,?)').run(
       request.id,
       userId,
@@ -220,7 +263,7 @@ function userInteraction(
       JSON.stringify(mentions),
       hash,
     );
-    if (settings.respond_only) enqueuePostReactions(db, request.id, mentions);
+    enqueuePostReactions(db, request.id, mentions, now);
   } else {
     const post = db.prepare('SELECT author_id FROM moments_posts WHERE id=?').get(request.postId);
     if (!post) throw new Error('动态已不存在');
@@ -230,7 +273,9 @@ function userInteraction(
           .get(request.postId, request.replyTo)
       : post;
     if (!parent) throw new Error('回复目标不属于当前动态');
-    db.prepare('INSERT INTO moments_comments VALUES(?,?,?,?,?,?,?,?)').run(
+    db.prepare(
+      'INSERT INTO moments_comments(id,post_id,author_id,author_name,text,reply_to,created_at,request_hash,mentions) VALUES(?,?,?,?,?,?,?,?,?)',
+    ).run(
       request.id,
       request.postId,
       userId,
@@ -239,9 +284,14 @@ function userInteraction(
       request.replyTo ?? null,
       now,
       hash,
+      JSON.stringify(mentions),
     );
-    if (settings.respond_only && parent.author_id !== userId)
-      enqueueReplyReaction(db, request.postId, request.id, String(parent.author_id));
+    // Direct replies take precedence. A plain comment on a character post still addresses its author.
+    const recipient =
+      parent.author_id !== userId && (request.replyTo || !mentions.length)
+        ? String(parent.author_id)
+        : null;
+    enqueueCommentReactions(db, request.postId, request.id, recipient, mentions, now);
   }
   return true;
 }
@@ -255,9 +305,20 @@ export function createMomentsRepositories(db: DatabaseSync, transact: Transact):
       return transact(() => {
         const now = Date.now();
         const changed =
-          request.op === 'enable' || request.op === 'member' || request.op === 'pace'
+          request.op === 'enable' ||
+          request.op === 'member' ||
+          request.op === 'pace' ||
+          request.op === 'character-interaction'
             ? updateSettings(db, request, now)
-            : userInteraction(db, request, now);
+            : request.op === 'retry-reply'
+              ? retryReaction(
+                  db,
+                  request.postId,
+                  request.reactionId,
+                  now,
+                  momentBudget(db, now).user,
+                )
+              : userInteraction(db, request, now);
         if (changed) db.prepare('UPDATE moments_settings SET revision=revision+1 WHERE id=1').run();
         return readState(db);
       });

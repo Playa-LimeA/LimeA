@@ -24,10 +24,15 @@ export interface MomentsStore {
   momentsRequest(request: MomentsRequest): Promise<MomentsState>;
   claimMomentAction(input: { now: number; random?: number }): Promise<MomentJob | null>;
   validateMomentAction(input: { id: string }): Promise<boolean>;
+  beginMomentInvocation(input: {
+    id: string;
+    now: number;
+  }): Promise<'ready' | 'stale' | 'daily-cap'>;
   settleMomentAction(input: {
     id: string;
-    outcome: 'publish' | 'skip' | 'no-model' | 'failed' | 'unknown';
+    outcome: 'publish' | 'skip' | 'interrupted' | 'no-model' | 'failed' | 'unknown';
     text?: string;
+    errorCode?: 'daily-cap';
   }): Promise<void>;
   recoverMomentActions(input: { now: number }): Promise<void>;
 }

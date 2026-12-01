@@ -9,7 +9,15 @@ import type { CharacterRuntime } from '../../shared/contracts/character-library.
 import type { CircleAction, Level, Pace } from '../../shared/contracts/moments.ts';
 import { readMemoryBucket, readMemorySettings } from './memory-common.ts';
 import { selectMomentPosts } from './moments-feed.ts';
-import { expireReactionsBefore, isUserReaction, takeReaction } from './moments-reactions.ts';
+import {
+  bumpMomentRevision,
+  enqueuePostReactions,
+  expireReactions,
+  reactionAvailable,
+  selectReaction,
+  type MomentReaction,
+  type ReactionTrigger,
+} from './moments-reactions.ts';
 import type { Transact } from './moments.ts';
 
 const idleLimit = 30 * 60_000;
@@ -35,56 +43,39 @@ function memoryScope(db: DatabaseSync, characterId: string) {
   };
 }
 
-function chooseTarget(
-  db: DatabaseSync,
-  action: CircleAction,
-  actor: string,
-): { postId: string; replyTo?: string } | null {
-  // First answer the most recent direct reply or comment addressed to this character.
-  if (action === 'comment') {
-    const directed = db
-      .prepare(
-        `SELECT c.id,c.post_id FROM (SELECT id,author_id FROM moments_posts ORDER BY created_at DESC,id DESC LIMIT 40) p
-      JOIN moments_comments c ON c.post_id=p.id LEFT JOIN moments_comments parent ON parent.id=c.reply_to
-      WHERE c.author_id<>? AND (parent.author_id=? OR (c.reply_to IS NULL AND p.author_id=?))
-        AND NOT EXISTS(SELECT 1 FROM moments_comments answer WHERE answer.reply_to=c.id AND answer.author_id=?)
-        AND c.id NOT IN (SELECT reply_to FROM moments_jobs WHERE character_id=? AND action='comment'
-          AND reply_to IS NOT NULL AND state IN ('skip','unknown'))
-        AND (c.author_id='$user' OR (SELECT count(*) FROM moments_comments a WHERE a.post_id=p.id AND a.author_id=?)<2)
-      ORDER BY (c.author_id='$user') DESC,c.created_at DESC,c.rowid DESC LIMIT 1`,
-      )
-      .get(actor, actor, actor, actor, actor, actor);
-    if (directed) return { postId: String(directed.post_id), replyTo: String(directed.id) };
-  }
-  // One first-level comment or like per actor per post. Prefer a current mention.
-  const eligibility =
-    action === 'like'
-      ? 'NOT EXISTS(SELECT 1 FROM moments_likes a WHERE a.post_id=p.id AND a.author_id=:actor)'
-      : `NOT EXISTS(SELECT 1 FROM moments_comments a WHERE a.post_id=p.id AND a.author_id=:actor AND a.reply_to IS NULL)
-         AND (SELECT count(*) FROM moments_comments a WHERE a.post_id=p.id AND a.author_id=:actor)<2`;
-  const row = db
+const autonomousLimit = 30;
+const userReserve = 10;
+
+function dateKey(now: number) {
+  const date = new Date(now);
+  return [date.getFullYear(), date.getMonth() + 1, date.getDate()]
+    .map((part) => String(part).padStart(2, '0'))
+    .join('-');
+}
+
+export function momentBudget(db: DatabaseSync, now: number) {
+  const spent = db
     .prepare(
-      `SELECT id FROM (SELECT * FROM moments_posts ORDER BY created_at DESC,id DESC LIMIT 40) p
-    WHERE p.author_id<>:actor AND p.id NOT IN (SELECT post_id FROM moments_jobs WHERE character_id=:actor
-      AND action=:action AND post_id IS NOT NULL AND reply_to IS NULL AND state IN ('skip','unknown')) AND ` +
-        eligibility +
-        `
-    ORDER BY EXISTS(SELECT 1 FROM json_each(p.mentions) WHERE json_extract(value,'$.id')=:actor) DESC,
-             p.created_at DESC,p.id DESC LIMIT 1`,
+      "SELECT COUNT(*) AS total, SUM(trigger_kind IN ('cadence','character-post')) AS autonomous FROM moments_jobs WHERE date_key=? AND model_invoked=1",
     )
-    .get({ actor, action });
-  return row ? { postId: String(row.id) } : null;
+    .get(dateKey(now))!;
+  const user = Number(spent.total) < autonomousLimit + userReserve;
+  return {
+    user,
+    autonomous: user && Number(spent.autonomous) < autonomousLimit,
+  };
 }
 
 function validClaim(db: DatabaseSync, id: string) {
   const job = db
     .prepare(
-      `SELECT j.*,s.respond_only,json_extract(r.summary,'$.name') AS name FROM moments_jobs j
+      `SELECT j.*,s.respond_only,s.pace,s.character_interaction_enabled,rq.id AS reaction_id,rq.state AS reaction_state,json_extract(r.summary,'$.name') AS name FROM moments_jobs j
     JOIN moments_settings s ON s.id=1 AND s.enabled=1
     JOIN moments_members m ON m.character_id=j.character_id AND m.joined=1
     JOIN moments_cadences a ON a.character_id=m.character_id AND a.action=j.action AND a.level<>'off'
     JOIN character_library c ON c.character_id=m.character_id AND c.latest_revision=j.card_revision
     JOIN character_revisions r ON r.character_id=c.character_id AND r.revision=c.latest_revision
+    LEFT JOIN moments_reactions rq ON rq.job_id=j.id
     WHERE j.id=? AND j.state='claimed'
       AND (j.post_id IS NULL OR EXISTS(SELECT 1 FROM moments_posts WHERE id=j.post_id))
       AND (j.reply_to IS NULL OR EXISTS(SELECT 1 FROM moments_comments WHERE id=j.reply_to AND post_id=j.post_id))`,
@@ -92,25 +83,29 @@ function validClaim(db: DatabaseSync, id: string) {
     .get(id);
   if (!job) return null;
   const actor = String(job.character_id);
+  if (job.trigger_kind === 'cadence')
+    return !job.respond_only && job.memory_stamp === memoryScope(db, actor).stamp ? job : null;
   if (
-    job.respond_only &&
-    (job.post_id === null ||
-      !isUserReaction(
-        db,
-        actor,
-        String(job.action),
-        String(job.post_id),
-        job.reply_to === null ? null : String(job.reply_to),
-      ))
+    job.reaction_state !== 'claimed' ||
+    !reactionAvailable(db, {
+      id: Number(job.reaction_id),
+      actor,
+      action: job.action as MomentReaction['action'],
+      postId: String(job.post_id),
+      replyTo: job.reply_to === null ? null : String(job.reply_to),
+      trigger: job.trigger_kind as ReactionTrigger,
+      key: String(job.dedup_key),
+    })
   )
     return null;
+  if (job.trigger_kind === 'character-post') return job;
   return job.memory_stamp === memoryScope(db, actor).stamp ? job : null;
 }
 
 function rebaseOverdue(db: DatabaseSync, now: number, pace: Pace) {
   const overdue = db
     .prepare(
-      'SELECT character_id,action,level FROM moments_cadences WHERE due_at<=? ORDER BY due_at,character_id,action',
+      "SELECT character_id,action,level FROM moments_cadences WHERE action='post' AND due_at<=? ORDER BY due_at,character_id",
     )
     .all(now);
   const update = db.prepare(
@@ -134,7 +129,7 @@ function recordClaim(
   now: number,
   actor: string,
   action: CircleAction,
-  target: { postId: string; replyTo?: string } | null,
+  reaction: MomentReaction | null,
 ): MomentJob {
   const card = db
     .prepare(
@@ -144,19 +139,28 @@ function recordClaim(
        WHERE c.character_id=?`,
     )
     .get(actor)!;
-  const memory = memoryScope(db, actor);
+  const pure = reaction?.trigger === 'character-post';
+  const memory = pure ? { bucketId: null, stamp: '' } : memoryScope(db, actor);
   const id = randomUUID();
-  db.prepare('INSERT INTO moments_jobs VALUES(?,?,?,?,?,?,?,?,?)').run(
+  db.prepare(
+    'INSERT INTO moments_jobs(id,character_id,action,post_id,reply_to,card_revision,memory_stamp,state,created_at,trigger_kind,dedup_key) VALUES(?,?,?,?,?,?,?,?,?,?,?)',
+  ).run(
     id,
     actor,
     action,
-    target?.postId ?? null,
-    target?.replyTo ?? null,
+    reaction?.postId ?? null,
+    reaction?.replyTo ?? null,
     card.revision!,
     memory.stamp,
     'claimed',
     now,
+    reaction?.trigger ?? 'cadence',
+    reaction?.key ?? null,
   );
+  if (reaction)
+    db.prepare(
+      "UPDATE moments_reactions SET state='claimed',attempt=attempt+1,job_id=? WHERE id=?",
+    ).run(id, reaction.id);
   const contextPosts = db
     .prepare(
       'SELECT author_id,author_name,text FROM moments_posts ORDER BY created_at DESC,id DESC LIMIT 5',
@@ -176,10 +180,66 @@ function recordClaim(
     memories: memory.bucketId
       ? readMemoryBucket(db, memory.bucketId).entries.map((entry) => entry.text)
       : [],
-    target: target ? selectMomentPosts(db, { id: target.postId, limit: 1 })[0]! : null,
-    ...(target?.replyTo ? { replyTo: target.replyTo } : {}),
+    target: reaction ? selectMomentPosts(db, { id: reaction.postId, limit: 1 })[0]! : null,
+    ...(reaction?.replyTo ? { replyTo: reaction.replyTo } : {}),
     contextPosts,
   };
+}
+
+/**
+ * A claim that never reached the model and is interrupted by shutdown or a refreshed memory
+ * snapshot gives its opportunity back. Explicit revocations (left circle, toggle off) are not
+ * handled here and fall through to the 'skip' path. The unsent job becomes 'failed', which
+ * does not occupy moments_jobs_dedup, so the reaction can be claimed again.
+ */
+function releaseInterrupted(db: DatabaseSync, id: string, now: number) {
+  const job = db
+    .prepare("SELECT model_invoked FROM moments_jobs WHERE id=? AND state='claimed'")
+    .get(id);
+  if (!job) return true;
+  if (job.model_invoked) {
+    db.prepare("UPDATE moments_jobs SET state='unknown' WHERE id=?").run(id);
+    const changed = db
+      .prepare("UPDATE moments_reactions SET state='unknown' WHERE job_id=? AND state='claimed'")
+      .run(id).changes;
+    if (changed) bumpMomentRevision(db);
+    return true;
+  }
+  const row = db
+    .prepare("SELECT * FROM moments_reactions WHERE job_id=? AND state='claimed'")
+    .get(id);
+  if (!row) {
+    const cadence = db
+      .prepare(
+        `SELECT 1 FROM moments_jobs j JOIN moments_settings s ON s.id=1 AND s.enabled=1 AND s.respond_only=0
+         JOIN moments_members m ON m.character_id=j.character_id AND m.joined=1
+         JOIN moments_cadences a ON a.character_id=m.character_id AND a.action=j.action AND a.level<>'off'
+         WHERE j.id=? AND j.trigger_kind='cadence'`,
+      )
+      .get(id);
+    if (!cadence) return false;
+    db.prepare("UPDATE moments_jobs SET state='failed' WHERE id=?").run(id);
+    return true;
+  }
+  if (
+    !reactionAvailable(db, {
+      id: Number(row.id),
+      actor: String(row.character_id),
+      action: row.action as MomentReaction['action'],
+      postId: String(row.post_id),
+      replyTo: row.reply_to === null ? null : String(row.reply_to),
+      trigger: row.trigger_kind as ReactionTrigger,
+      key: String(row.dedup_key),
+    })
+  )
+    return false;
+  db.prepare("UPDATE moments_jobs SET state='failed' WHERE id=?").run(id);
+  db.prepare(
+    `UPDATE moments_reactions SET job_id=NULL,attempt=MAX(attempt-1,0),
+     state=CASE WHEN expires_at<=? THEN 'expired' ELSE 'pending' END WHERE id=?`,
+  ).run(now, row.id!);
+  bumpMomentRevision(db);
+  return true;
 }
 
 export function createMomentJobs(
@@ -190,103 +250,122 @@ export function createMomentJobs(
   return {
     recoverMomentActions({ now }) {
       transact(() => {
-        const unknown = db
-          .prepare("UPDATE moments_jobs SET state='unknown' WHERE state='claimed'")
-          .run().changes;
-        if (unknown)
+        const autonomous = db
+          .prepare(
+            "SELECT 1 FROM moments_jobs WHERE state='claimed' AND trigger_kind IN ('cadence','character-post')",
+          )
+          .get();
+        db.prepare("UPDATE moments_jobs SET state='unknown' WHERE state='claimed'").run();
+        if (autonomous)
           db.prepare(
             "UPDATE moments_settings SET status='failed',revision=revision+1 WHERE id=1",
           ).run();
-        db.prepare('DELETE FROM moments_reactions').run();
+        const reactions = db
+          .prepare("UPDATE moments_reactions SET state='unknown' WHERE state='claimed'")
+          .run().changes;
+        const expired = expireReactions(db, now);
+        if (reactions || expired) bumpMomentRevision(db);
         const settings = db
           .prepare('SELECT enabled,respond_only,pace FROM moments_settings WHERE id=1')
           .get()!;
         if (settings.enabled && !settings.respond_only)
           rebaseOverdue(db, now, settings.pace as Pace);
-        db.prepare("DELETE FROM moments_jobs WHERE state<>'claimed' AND created_at<?").run(
-          now - 30 * 86400_000,
-        );
+        db.prepare(
+          "DELETE FROM moments_jobs WHERE state<>'claimed' AND post_id IS NULL AND created_at<?",
+        ).run(now - 30 * 86400_000);
         lastPoll = now;
       });
     },
     claimMomentAction({ now, random = Math.random() }) {
-      const settings = db
-        .prepare('SELECT enabled,respond_only,pace,next_at FROM moments_settings WHERE id=1')
-        .get()!;
       const previous = lastPoll;
       lastPoll = now;
-      if (!settings.enabled) return null;
-      if (settings.respond_only) {
-        if (!db.prepare('SELECT 1 FROM moments_reactions LIMIT 1').get()) return null;
-      } else if (
-        Number(settings.next_at) > now ||
-        !db.prepare('SELECT 1 FROM moments_cadences WHERE due_at<=? LIMIT 1').get(now)
-      )
-        return null;
-      const pace = settings.pace as Pace;
       return transact(() => {
-        const resumed = previous !== undefined && now - previous > idleLimit;
-        if (resumed) {
-          if (settings.respond_only) expireReactionsBefore(db, now - idleLimit);
-          else rebaseOverdue(db, now, pace);
+        if (expireReactions(db, now)) bumpMomentRevision(db);
+        const settings = db.prepare('SELECT * FROM moments_settings WHERE id=1').get()!;
+        if (
+          !settings.enabled ||
+          db.prepare("SELECT 1 FROM moments_jobs WHERE state='claimed'").get()
+        )
+          return null;
+        const pace = settings.pace as Pace;
+        if (!settings.respond_only && previous !== undefined && now - previous > idleLimit)
+          rebaseOverdue(db, now, pace);
+        const budget = momentBudget(db, now);
+        if (budget.user) {
+          const reaction = selectReaction(db, now, false);
+          if (reaction) return recordClaim(db, now, reaction.actor, reaction.action, reaction);
+        } else {
+          const capped = db
+            .prepare(
+              "UPDATE moments_reactions SET state='failed',error_code='daily-cap' WHERE state='pending' AND trigger_kind<>'character-post' AND due_at<=?",
+            )
+            .run(now).changes;
+          if (capped) bumpMomentRevision(db);
         }
-        if (db.prepare("SELECT 1 FROM moments_jobs WHERE state='claimed'").get()) return null;
-        if (settings.respond_only) {
-          const reaction = takeReaction(db);
-          return reaction
-            ? recordClaim(db, now, reaction.actor, reaction.action, reaction.target)
-            : null;
-        }
-        const due = db
-          .prepare(
-            `SELECT a.character_id,a.action,a.level FROM moments_cadences a
-          JOIN moments_members m USING(character_id)
-          WHERE m.joined=1 AND a.due_at<=? AND a.level<>'off'
-          ORDER BY a.due_at,a.character_id,a.action`,
-          )
-          .all(now);
-        const update = db.prepare(
-          'UPDATE moments_cadences SET due_at=? WHERE character_id=? AND action=?',
+        if (settings.respond_only) return null;
+        if (!budget.autonomous || Number(settings.next_at) > now) return null;
+        const reaction =
+          settings.character_interaction_enabled === 1 ? selectReaction(db, now, true) : null;
+        const due = reaction
+          ? undefined
+          : db
+              .prepare(
+                `SELECT a.character_id,a.level FROM moments_cadences a JOIN moments_members m USING(character_id)
+           WHERE m.joined=1 AND a.action='post' AND a.due_at<=? AND a.level<>'off'
+           ORDER BY a.due_at,a.character_id LIMIT 1`,
+              )
+              .get(now);
+        if (!reaction && !due) return null;
+        db.prepare('UPDATE moments_settings SET next_at=? WHERE id=1').run(
+          nextMomentWindowAt(now, pace),
         );
-        for (const row of due) {
-          const actor = String(row.character_id),
-            action = row.action as CircleAction;
-          const target = action === 'post' ? null : chooseTarget(db, action, actor);
-          if (action !== 'post' && !target) {
-            update.run(now + 60_000, actor, action);
-            continue;
-          }
-          update.run(
-            nextMomentDueAt({ now, action, level: row.level as Level, pace, random }),
-            actor,
-            action,
-          );
-          db.prepare('UPDATE moments_settings SET next_at=? WHERE id=1').run(
-            nextMomentWindowAt(now, pace),
-          );
-          return recordClaim(db, now, actor, action, target);
-        }
-        return null;
+        if (reaction) return recordClaim(db, now, reaction.actor, reaction.action, reaction);
+        const actor = String(due!.character_id);
+        db.prepare(
+          "UPDATE moments_cadences SET due_at=? WHERE character_id=? AND action='post'",
+        ).run(
+          nextMomentDueAt({ now, action: 'post', level: due!.level as Level, pace, random }),
+          actor,
+        );
+        return recordClaim(db, now, actor, 'post', null);
       });
     },
     validateMomentAction({ id }) {
       return Boolean(validClaim(db, id));
     },
-    settleMomentAction({ id, outcome, text }) {
+    beginMomentInvocation({ id, now }) {
+      return transact(() => {
+        const job = validClaim(db, id);
+        if (!job || job.model_invoked) return 'stale';
+        const budget = momentBudget(db, now);
+        const autonomous = job.trigger_kind === 'character-post' || job.trigger_kind === 'cadence';
+        if (!(autonomous ? budget.autonomous : budget.user)) return 'daily-cap';
+        db.prepare('UPDATE moments_jobs SET model_invoked=1,date_key=? WHERE id=?').run(
+          dateKey(now),
+          id,
+        );
+        return 'ready';
+      });
+    },
+    settleMomentAction({ id, outcome: requested, text, errorCode }) {
       transact(() => {
+        let outcome: Exclude<typeof requested, 'interrupted'>;
+        if (requested === 'interrupted') {
+          if (releaseInterrupted(db, id, Date.now())) return;
+          outcome = 'skip';
+        } else outcome = requested;
         const job = validClaim(db, id);
         if (!job) {
-          // Eligibility may be revoked while a dispatched provider request is still in flight.
-          // Keep its eventual uncertainty without changing the current feed or reviving the claim.
-          if (outcome === 'unknown') {
-            db.prepare(
-              "UPDATE moments_jobs SET state='unknown' WHERE id=? AND state IN ('claimed','skip')",
-            ).run(id);
-          } else {
-            db.prepare("UPDATE moments_jobs SET state='skip' WHERE id=? AND state='claimed'").run(
-              id,
-            );
-          }
+          const terminal = outcome === 'unknown' ? 'unknown' : 'skip';
+          db.prepare(
+            "UPDATE moments_jobs SET state=? WHERE id=? AND (state='claimed' OR (state='skip' AND ?='unknown'))",
+          ).run(terminal, id, terminal);
+          const changed = db
+            .prepare(
+              "UPDATE moments_reactions SET state=? WHERE job_id=? AND (state='claimed' OR (state='cancelled' AND ?='unknown'))",
+            )
+            .run(outcome === 'unknown' ? 'unknown' : 'cancelled', id, outcome).changes;
+          if (changed) bumpMomentRevision(db);
           return;
         }
         const actor = String(job.character_id),
@@ -307,16 +386,12 @@ export function createMomentJobs(
               body!,
               now,
             );
+            if (job.character_interaction_enabled === 1)
+              enqueuePostReactions(db, id, [], now, { author: actor, pace: job.pace as Pace });
           } else if (job.action === 'comment') {
-            db.prepare('INSERT INTO moments_comments VALUES(?,?,?,?,?,?,?,NULL)').run(
-              id,
-              job.post_id!,
-              actor,
-              name,
-              body!,
-              job.reply_to ?? null,
-              now,
-            );
+            db.prepare(
+              'INSERT INTO moments_comments(id,post_id,author_id,author_name,text,reply_to,created_at,request_hash) VALUES(?,?,?,?,?,?,?,NULL)',
+            ).run(id, job.post_id!, actor, name, body!, job.reply_to ?? null, now);
           } else {
             db.prepare(
               'INSERT INTO moments_likes VALUES(?,?,?,?) ON CONFLICT(post_id,author_id) DO NOTHING',
@@ -324,6 +399,16 @@ export function createMomentJobs(
           }
         }
         db.prepare('UPDATE moments_jobs SET state=? WHERE id=?').run(outcome, id);
+        if (job.reaction_id !== null) {
+          const state = outcome === 'publish' || outcome === 'skip' ? 'done' : outcome;
+          db.prepare(
+            "UPDATE moments_reactions SET state=?,error_code=? WHERE job_id=? AND state='claimed'",
+          ).run(state, errorCode ?? null, id);
+        }
+        if (job.trigger_kind !== 'cadence' && job.trigger_kind !== 'character-post') {
+          bumpMomentRevision(db);
+          return;
+        }
         const status =
           outcome === 'no-model'
             ? 'no-model'
@@ -332,7 +417,7 @@ export function createMomentJobs(
               : 'ready';
         db.prepare(
           'UPDATE moments_settings SET status=?,revision=revision+1 WHERE id=1 AND (status<>? OR ?=1)',
-        ).run(status, status, Number(outcome === 'publish'));
+        ).run(status, status, Number(outcome === 'publish' || job.reaction_id !== null));
       });
     },
   };

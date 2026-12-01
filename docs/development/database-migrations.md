@@ -128,3 +128,4 @@
 |  117 | `0117_generated_image_outputs`         | 保存图片工作区写入意图、已生成快照及写入恢复状态。       |
 |  118 | `0118_session_auto_titles`             | 保存会话标题生成的领取状态，避免覆盖手动标题或重启重发。 |
 |  119 | `0119_speech_reference_audio`          | 保存音色档案的参考音频二进制数据。                       |
+|  122 | `0122_moments_interaction`             | 保存角色互评选择、点名、持久反应队列与每日调用账本。     |

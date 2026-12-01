@@ -2,14 +2,53 @@ import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
+import { DatabaseSync, constants } from 'node:sqlite';
 import test, { type TestContext } from 'node:test';
 import { openDatabase } from './open-database.ts';
 import { BLANK_CHARACTER_ID } from '../../shared/contracts/character-library.ts';
 import type { StoredCharacterRevision } from '../../application/ports/character-library-store.ts';
+import { generateMoment } from '../../application/moments/moment-generation.ts';
+import { createMomentsService } from '../../application/moments/moments-service.ts';
+import { createMomentsRepositories } from './moments.ts';
 
 const minute = 60_000;
 const migrationsDirectory = resolve('src/infrastructure/database/migrations');
+
+test('comment mentions bypass cooldown in both modes and wake at most two members', async (t) => {
+  const f = await fixture(t, ['第三位']);
+  const s = f.store;
+  using db = new DatabaseSync(f.databasePath);
+  s.momentsRequest({ op: 'enable', enabled: true });
+  s.momentsRequest({ op: 'post', id: 'thread', text: '公开动态', mentions: [] });
+  for (const characterId of ['小雨', '云', '第三位']) {
+    s.momentsRequest({ op: 'member', characterId, change: { joined: true, post: 'off' } });
+  }
+  for (const pace of ['regular', 'respond-only'] as const) {
+    s.momentsRequest({ op: 'pace', pace });
+    s.momentsRequest({ op: 'post', id: pace + '-older', text: '@云', mentions: ['云'] });
+    db.prepare('UPDATE moments_settings SET next_at=?').run(Date.now() + 10 * minute);
+    const comment = {
+      op: 'comment' as const,
+      postId: 'thread',
+      id: pace,
+      text: '@小雨 @云 @第三位',
+      mentions: ['小雨', '云', '第三位'],
+    };
+    s.momentsRequest(comment);
+    for (const actor of ['小雨', '云']) {
+      const claim = s.claimMomentAction({ now: Date.now() });
+      assert.equal(claim?.actor.id, actor);
+      assert.equal(claim.replyTo, pace);
+      s.settleMomentAction({ id: claim.id, outcome: 'publish', text: '在这里' });
+    }
+    while (true) {
+      const older = s.claimMomentAction({ now: Date.now() });
+      if (!older) break;
+      assert.equal(older.target?.id, pace + '-older');
+      s.settleMomentAction({ id: older.id, outcome: 'skip' });
+    }
+  }
+});
 function card(id: string, revision = 1): StoredCharacterRevision {
   return {
     summary: {
@@ -216,31 +255,40 @@ test('角色实际发帖、按点名评论、点赞，关闭单项及全圈间�
     change: { joined: true, post: 'off', comment: 'high', like: 'off' },
   });
   s.momentsRequest({ op: 'post', id: 'user-post', text: '@云 有空吗', mentions: ['云'] });
-  assert.equal(s.claimMomentAction({ now: start + minute }), null);
-  const comment = s.claimMomentAction({ now: start + 5 * minute })!;
+
+  const comment = s.claimMomentAction({ now: start + minute })!;
   assert.equal(comment.action, 'comment');
   assert.equal(comment.target?.id, 'user-post');
   s.settleMomentAction({ id: comment.id, outcome: 'publish', text: '我刚好在这' });
   s.momentsRequest({
     op: 'comment',
-    id: 'reply',
+    id: 'cancelled-reply',
     postId: 'user-post',
     replyTo: comment.id,
     text: '真的吗？',
   });
   s.momentsRequest({ op: 'member', characterId: '云', change: { like: 'high', comment: 'off' } });
-  const like = s.claimMomentAction({ now: start + 10 * minute })!;
+  assert.equal(s.claimMomentAction({ now: start + minute }), null);
+  s.momentsRequest({ op: 'post', id: 'like-post', text: '@云 看看这条', mentions: ['云'] });
+  const like = s.claimMomentAction({ now: start + minute })!;
   assert.equal(like.action, 'like');
   s.settleMomentAction({ id: like.id, outcome: 'publish' });
   s.momentsRequest({ op: 'member', characterId: '云', change: { like: 'off', comment: 'high' } });
-  const answer = s.claimMomentAction({ now: start + 15 * minute })!;
+  s.momentsRequest({
+    op: 'comment',
+    id: 'reply',
+    postId: 'user-post',
+    replyTo: comment.id,
+    text: '再问一次',
+  });
+  const answer = s.claimMomentAction({ now: start + minute })!;
   assert.equal(answer.replyTo, 'reply');
   s.settleMomentAction({ id: answer.id, outcome: 'publish', text: '真的呀' });
   const feed = s.momentsRequest({ op: 'read' }).posts,
     p = feed.find((p) => p.id === 'user-post')!;
-  assert.equal(feed.length, 2);
-  assert.equal(p.likes[0]!.name, '云');
-  assert.equal(p.replies[2]!.target?.id, '$user');
+  assert.equal(feed.length, 3);
+  assert.equal(feed.find((post) => post.id === 'like-post')?.likes[0]?.name, '云');
+  assert.equal(p.replies.at(-1)?.target?.id, '$user');
   s.deleteCharacter('云');
   assert.equal(s.momentsRequest({ op: 'read' }).members['云'], undefined);
   assert.equal(
@@ -284,43 +332,55 @@ test('可见性关闭再开、退圈再入及动作关闭再开都永久使旧�
   assert.equal(s.momentsRequest({ op: 'read' }).posts.length, 0);
 });
 
-test('同帖角色间互评有上限，用户新的直接回复仍可得到回应', async (t) => {
-  const { store: s } = await fixture(t);
+test('角色新动态只抽样最多两名，一级评论不会唤起其他角色接话', async (t) => {
+  const { store: s } = await fixture(t, ['阿青', '小林']);
+  t.mock.method(Math, 'random', () => 0.6);
+  const start = Date.now();
+  t.mock.timers.enable({ apis: ['Date'], now: start });
   s.momentsRequest({ op: 'enable', enabled: true });
-  s.momentsRequest({
-    op: 'member',
-    characterId: '小雨',
-    change: { joined: true, post: 'high', comment: 'off', like: 'off' },
-  });
-  const start = Date.now() + minute;
-  const step = (minutes: number, author: string, action: string) => {
-    const job = s.claimMomentAction({ now: start + minutes * minute, random: 0.5 });
-    assert.equal(job?.actor.id, author);
-    assert.equal(job.action, action);
-    s.settleMomentAction({ id: job.id, outcome: 'publish', text: '角色发言' + minutes });
-    return job;
-  };
-  const post = step(0, '小雨', 'post');
+  s.momentsRequest({ op: 'character-interaction', enabled: true });
+  for (const characterId of ['小雨', '云', '阿青', '小林']) {
+    s.momentsRequest({
+      op: 'member',
+      characterId,
+      change: {
+        joined: true,
+        post: characterId === '小雨' ? 'high' : 'off',
+        comment: 'high',
+        like: 'off',
+      },
+    });
+  }
+  t.mock.timers.tick(minute);
+  const claim = () => s.claimMomentAction({ now: Date.now() });
+  const post = claim()!;
+  s.settleMomentAction({ id: post.id, outcome: 'publish', text: '角色动态' });
   s.momentsRequest({ op: 'member', characterId: '小雨', change: { post: 'off' } });
-  s.momentsRequest({
-    op: 'member',
-    characterId: '云',
-    change: { joined: true, post: 'off', like: 'off', comment: 'high' },
-  });
-  const first = step(5, '云', 'comment');
-  s.momentsRequest({ op: 'member', characterId: '小雨', change: { comment: 'high' } });
-  assert.equal(step(10, '小雨', 'comment').replyTo, first.id);
-  step(25, '云', 'comment');
-  const fourth = step(30, '小雨', 'comment');
-  assert.equal(s.claimMomentAction({ now: start + 50 * minute, random: 0.5 }), null);
+  assert.equal(claim(), null);
+  const actors = new Set<string>();
+  for (let i = 0; i < 2; i++) {
+    t.mock.timers.tick(5 * minute);
+    const job = claim()!;
+    assert.equal(job.target?.id, post.id);
+    assert.equal(job.replyTo, undefined);
+    assert.equal(job.action, 'comment');
+    assert.notEqual(job.actor.id, '小雨');
+    actors.add(job.actor.id);
+    s.settleMomentAction({ id: job.id, outcome: 'publish', text: '角色发言' });
+  }
+  assert.equal(actors.size, 2);
+  t.mock.timers.tick(5 * minute);
+  assert.equal(claim(), null);
+  const first = s.momentsRequest({ op: 'read' }).posts[0]!.replies[0]!;
   s.momentsRequest({
     op: 'comment',
-    id: '用户直接回复',
+    id: 'direct',
     postId: post.id,
-    replyTo: fourth.id,
-    text: '我想接着问',
+    text: '@小林 我想接着问',
+    replyTo: first.id,
+    mentions: ['小林'],
   });
-  assert.equal(step(52, '小雨', 'comment').replyTo, '用户直接回复');
+  assert.equal(claim()?.actor.id, first.author.id);
 });
 
 test('跳过或结果未知的点赞机会不会反复向模型提交同一条动态', async (t) => {
@@ -331,12 +391,13 @@ test('跳过或结果未知的点赞机会不会反复向模型提交同一条�
     characterId: '小雨',
     change: { joined: true, post: 'off', comment: 'off', like: 'high' },
   });
-  s.momentsRequest({ op: 'post', id: 'other', text: '下雨了', mentions: [] });
+  t.mock.method(Math, 'random', () => 0.1);
   s.momentsRequest({ op: 'post', id: 'mentioned', text: '@小雨 来看看', mentions: ['小雨'] });
   const start = Date.now() + minute;
   const first = s.claimMomentAction({ now: start, random: 0.5 })!;
   assert.equal(first.target?.id, 'mentioned');
   s.settleMomentAction({ id: first.id, outcome: 'skip' });
+  s.momentsRequest({ op: 'post', id: 'other', text: '下雨了', mentions: [] });
   const second = s.claimMomentAction({ now: start + 10 * minute, random: 0.5 })!;
   assert.equal(second.target?.id, 'other');
   s.settleMomentAction({ id: second.id, outcome: 'unknown' });
@@ -471,18 +532,20 @@ test('只回应我在旧角色帖上只将用户的话交给对方，关闭评�
     characterId: '小雨',
     change: { joined: true, post: 'high', comment: 'off', like: 'off' },
   });
+  s.momentsRequest({ op: 'character-interaction', enabled: true });
   const now = Date.now() + 6 * minute;
   const old = s.claimMomentAction({ now: now - 5 * minute });
   assert.equal(old?.action, 'post');
-  s.settleMomentAction({ id: old.id, outcome: 'publish', text: '角色原来的动态' });
   s.momentsRequest({
     op: 'member',
     characterId: '云',
     change: { joined: true, post: 'off', comment: 'high', like: 'off' },
   });
+  s.settleMomentAction({ id: old.id, outcome: 'publish', text: '角色原来的动态' });
   const oldComment = s.claimMomentAction({ now });
   assert.equal(oldComment?.actor.id, '云');
   s.settleMomentAction({ id: oldComment.id, outcome: 'publish', text: '另一位角色的评论' });
+  t.mock.method(Math, 'random', () => 0.99);
   for (let i = 0; i < 41; i++) {
     s.momentsRequest({ op: 'post', id: '较新' + i, text: '较新的动态', mentions: [] });
   }
@@ -521,39 +584,523 @@ test('只回应我在旧角色帖上只将用户的话交给对方，关闭评�
   assert.equal(s.claimMomentAction({ now: now + minute }), null);
 });
 
-test('只回应我的待处理与在途回应在退圈、切档和重启后都不会补发', async (t) => {
+test('退圈及关闭动作取消用户任务，切档及重启保留仍有效的插话', async (t) => {
   const f = await fixture(t);
   const member = { op: 'member' as const, characterId: '小雨' };
-  f.store.momentsRequest({
+  const s = f.store;
+  s.momentsRequest({ op: 'enable', enabled: true });
+  s.momentsRequest({ op: 'post', id: 'post', text: '公开内容', mentions: [] });
+  s.momentsRequest({
     ...member,
-    change: { joined: true, post: 'high', comment: 'high', like: 'off' },
+    change: { joined: true, post: 'off', comment: 'high', like: 'off' },
   });
-  f.store.momentsRequest({ op: 'enable', enabled: true });
-  f.store.momentsRequest({ op: 'pace', pace: 'respond-only' });
-  const now = Date.now() + minute;
-  for (const change of ['leave', 'turn-off-comment', 'mode', 'restart']) {
-    const s = f.store;
-    for (const state of ['在途', '待处理']) {
-      s.momentsRequest({ op: 'post', id: change + state, text: '@小雨 早', mentions: ['小雨'] });
-    }
-    const claim = s.claimMomentAction({ now });
-    assert.equal(claim?.action, 'comment');
-    if (change === 'leave') {
-      s.momentsRequest({ ...member, change: { joined: false } });
-      s.momentsRequest({ ...member, change: { joined: true } });
-    } else if (change === 'turn-off-comment') {
-      s.momentsRequest({ ...member, change: { comment: 'off' } });
-      s.momentsRequest({ ...member, change: { comment: 'high' } });
-    } else if (change === 'mode') {
-      s.momentsRequest({ op: 'pace', pace: 'regular' });
-      s.momentsRequest({ op: 'pace', pace: 'respond-only' });
-    } else {
+  const comment = (id: string) =>
+    f.store.momentsRequest({
+      op: 'comment',
+      postId: 'post',
+      id,
+      text: '@小雨 好吗',
+      mentions: ['小雨'],
+    });
+  const claim = () => f.store.claimMomentAction({ now: Date.now() });
+  for (const change of [{ joined: false }, { comment: 'off' }] as const) {
+    comment(JSON.stringify(change));
+    const job = claim()!;
+    s.momentsRequest({ ...member, change });
+    s.momentsRequest({ ...member, change: { joined: true, comment: 'high' } });
+    assert.equal(s.validateMomentAction(job), false);
+    s.settleMomentAction({ id: job.id, outcome: 'publish', text: '过期回应' });
+    assert.equal(claim(), null);
+  }
+  comment('in-flight');
+  comment('pending');
+  const first = claim()!;
+  assert.equal(s.beginMomentInvocation({ id: first.id, now: Date.now() }), 'ready');
+  assert.equal(s.beginMomentInvocation({ id: first.id, now: Date.now() }), 'stale');
+  s.momentsRequest({ op: 'pace', pace: 'respond-only' });
+  assert.equal(s.validateMomentAction(first), true);
+  await f.restart();
+  f.store.recoverMomentActions({ now: Date.now() });
+  const unknown = f.store
+    .momentsRequest({ op: 'read' })
+    .posts[0]!.replyNotices!.find((notice) => notice.state === 'unknown')!;
+  assert.equal(unknown.retryable, false);
+  assert.throws(() =>
+    f.store.momentsRequest({ op: 'retry-reply', postId: 'post', reactionId: unknown.id }),
+  );
+  const pending = claim()!;
+  assert.equal(pending.replyTo, 'pending');
+  f.store.settleMomentAction({ id: pending.id, outcome: 'skip' });
+  f.store.settleMomentAction({ id: first.id, outcome: 'publish', text: '过期回应' });
+  assert.equal(f.store.momentsRequest({ op: 'read' }).posts[0]?.replies.length, 4);
+  comment('expired');
+  f.store.recoverMomentActions({ now: Date.now() + 31 * minute });
+  using db = new DatabaseSync(f.databasePath, { readOnly: true });
+  assert.equal(
+    db.prepare("SELECT state FROM moments_reactions WHERE reply_to='expired'").get()?.state,
+    'expired',
+  );
+});
+
+test('failed and no-model replies may retry the same key; unknown stays terminal across restart', async (t) => {
+  const f = await fixture(t);
+  const s = f.store;
+  s.momentsRequest({ op: 'enable', enabled: true });
+  s.momentsRequest({ op: 'post', id: 'thread', text: '话题', mentions: [] });
+  s.momentsRequest({ op: 'member', characterId: '云', change: { joined: true, post: 'off' } });
+  const comment = {
+    op: 'comment' as const,
+    postId: 'thread',
+    id: 'question',
+    text: '@云 问题',
+    mentions: ['云'],
+  };
+  s.momentsRequest(comment);
+  const claim = () => f.store.claimMomentAction({ now: Date.now() });
+  const notice = () => f.store.momentsRequest({ op: 'read' }).posts[0]!.replyNotices![0]!;
+  const first = claim()!;
+  const retry = () =>
+    f.store.momentsRequest({ op: 'retry-reply', postId: 'thread', reactionId: notice().id });
+  let job = first;
+  for (const outcome of ['failed', 'no-model'] as const) {
+    s.settleMomentAction({ id: job.id, outcome });
+    assert.equal(notice().retryable, true);
+    assert.equal(notice().state, outcome);
+    assert.equal(claim(), null);
+    retry();
+    job = claim()!;
+    assert.notEqual(job.id, first.id);
+    assert.equal(job.replyTo, 'question');
+  }
+  assert.equal(s.beginMomentInvocation({ id: job.id, now: Date.now() }), 'ready');
+  s.settleMomentAction({ id: job.id, outcome: 'unknown' });
+  await f.restart();
+  f.store.recoverMomentActions({ now: Date.now() });
+  assert.equal(notice().retryable, false);
+  assert.throws(retry);
+  f.store.momentsRequest(comment);
+  assert.equal(claim(), null);
+  using db = new DatabaseSync(f.databasePath, { readOnly: true });
+  const keys = db.prepare('SELECT dedup_key FROM moments_jobs').all();
+  assert.equal(keys.length, 3);
+  assert.ok(keys.every((row) => row.dedup_key === 'user-comment-reply:thread:question:云'));
+});
+
+test('the 30 autonomous calls leave 10 user calls and the local day resets the budget', async (t) => {
+  const f = await fixture(t);
+  const s = f.store;
+  const now = new Date(2026, 8, 15, 23, 45).getTime();
+  t.mock.timers.enable({ apis: ['Date'], now });
+  using db = new DatabaseSync(f.databasePath);
+  s.momentsRequest({ op: 'enable', enabled: true });
+  s.momentsRequest({ op: 'post', id: 'thread', text: '话题', mentions: [] });
+  s.momentsRequest({ op: 'member', characterId: '云', change: { joined: true, post: 'high' } });
+  const makePostDue = () =>
+    db.exec(
+      "UPDATE moments_cadences SET due_at=0 WHERE action='post'; UPDATE moments_settings SET next_at=0",
+    );
+  const claim = () => f.store.claimMomentAction({ now: Date.now() });
+  const invoke = (job: NonNullable<ReturnType<typeof claim>>) =>
+    f.store.beginMomentInvocation({ id: job.id, now: Date.now() });
+  for (let i = 0; i < 30; i++) {
+    makePostDue();
+    const job = claim()!;
+    assert.equal(job.action, 'post');
+    assert.equal(invoke(job), 'ready');
+    if (i === 29) {
       await f.restart();
       f.store.recoverMomentActions({ now });
+    } else f.store.settleMomentAction({ id: job.id, outcome: 'skip' });
+  }
+  makePostDue();
+  assert.equal(claim(), null);
+  for (let i = 0; i <= 10; i++) {
+    f.store.momentsRequest({
+      op: 'comment',
+      postId: 'thread',
+      id: 'q' + i,
+      text: '@云',
+      mentions: ['云'],
+    });
+    const job = claim();
+    if (i === 10) {
+      assert.equal(job, null);
+    } else {
+      assert.equal(job?.replyTo, 'q' + i);
+      assert.equal(invoke(job), 'ready');
+      f.store.settleMomentAction({ id: job.id, outcome: 'skip' });
     }
-    assert.equal(f.store.validateMomentAction(claim), false);
-    f.store.settleMomentAction({ id: claim.id, outcome: 'publish', text: '过期回应' });
-    assert.equal(f.store.claimMomentAction({ now }), null);
-    assert.ok(f.store.momentsRequest({ op: 'read' }).posts.every((p) => p.replies.length === 0));
+  }
+  const capped = f.store.momentsRequest({ op: 'read' }).posts[0]!.replyNotices![0]!;
+  assert.equal(capped.state, 'daily-cap');
+  assert.equal(
+    db
+      .prepare(
+        "SELECT COUNT(*) AS total FROM moments_jobs WHERE model_invoked=1 AND date_key='2026-09-15'",
+      )
+      .get()?.total,
+    40,
+  );
+  t.mock.timers.tick(16 * minute);
+  f.store.momentsRequest({ op: 'retry-reply', postId: 'thread', reactionId: capped.id });
+  const next = claim()!;
+  assert.equal(next.replyTo, 'q10');
+  assert.equal(invoke(next), 'ready');
+  assert.equal(
+    db.prepare('SELECT date_key FROM moments_jobs WHERE id=?').get(next.id)?.date_key,
+    '2026-09-16',
+  );
+});
+
+test('an unset or disabled switch prevents role reactions, and turning it off revokes in-flight work', async (t) => {
+  const { store: s } = await fixture(t);
+  t.mock.method(Math, 'random', () => 0.1);
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+  s.momentsRequest({ op: 'enable', enabled: true });
+  s.momentsRequest({ op: 'member', characterId: '云', change: { joined: true, post: 'off' } });
+  const post = (level: 'high' | 'off') =>
+    s.momentsRequest({
+      op: 'member',
+      characterId: '小雨',
+      change: { joined: true, post: level, comment: 'off', like: 'off' },
+    });
+  const claim = () => s.claimMomentAction({ now: Date.now() });
+  for (const enabled of [null, false, true]) {
+    if (enabled !== null) s.momentsRequest({ op: 'character-interaction', enabled });
+    assert.equal(s.momentsRequest({ op: 'read' }).characterInteractionEnabled, enabled);
+    post('high');
+    t.mock.timers.tick(minute);
+    const job = claim()!;
+    assert.equal(job.action, 'post');
+    s.settleMomentAction({ id: job.id, outcome: 'publish', text: '角色动态' });
+    post('off');
+    t.mock.timers.tick(5 * minute);
+    const reaction = claim();
+    if (!enabled) assert.equal(reaction, null);
+    else {
+      assert.equal(reaction?.target?.id, job.id);
+      s.momentsRequest({ op: 'character-interaction', enabled: false });
+      s.momentsRequest({ op: 'character-interaction', enabled: true });
+      assert.equal(s.validateMomentAction(reaction), false);
+      s.settleMomentAction({ id: reaction.id, outcome: 'publish', text: '不应出现' });
+    }
+  }
+  assert.ok(
+    s
+      .momentsRequest({ op: 'read' })
+      .posts.every((post) => !post.replies.length && !post.likes.length),
+  );
+});
+
+test('role reactions respect existing per-post totals and per-role limits even from the queue', async (t) => {
+  const f = await fixture(t, ['c1', 'c2', 'c3', 'c4']);
+  const s = f.store;
+  const now = Date.now();
+  s.momentsRequest({ op: 'enable', enabled: true });
+  s.momentsRequest({ op: 'character-interaction', enabled: true });
+  for (const characterId of ['云', 'c1']) {
+    s.momentsRequest({ op: 'member', characterId, change: { joined: true, post: 'off' } });
+  }
+  using db = new DatabaseSync(f.databasePath);
+  for (const action of ['like', 'comment'] as const) {
+    for (const variant of ['total', 'duplicate']) {
+      const id = action + variant;
+      db.prepare("INSERT INTO moments_posts VALUES(?,'小雨','小雨','旧动态',?,'[]',NULL)").run(
+        id,
+        now,
+      );
+      const count = variant === 'duplicate' ? 1 : action === 'like' ? 4 : 2;
+      for (let i = 1; i <= count; i++) {
+        if (action === 'like')
+          db.prepare('INSERT INTO moments_likes VALUES(?,?,?,?)').run(id, 'c' + i, '角色', now);
+        else
+          db.prepare(
+            "INSERT INTO moments_comments(id,post_id,author_id,author_name,text,created_at) VALUES(?,?,?,'角色','旧评论',?)",
+          ).run(id + i, id, 'c' + i, now);
+      }
+      const actor = variant === 'total' ? '云' : 'c1';
+      db.prepare(
+        `INSERT INTO moments_reactions(character_id,action,post_id,trigger_kind,dedup_key,due_at,expires_at,state)
+       VALUES(?,?,?,'character-post',?,?,?,'pending')`,
+      ).run(actor, action, id, `auto-post-${action}:${id}:${actor}`, now, now + minute);
+    }
+  }
+  assert.equal(s.claimMomentAction({ now }), null);
+  assert.equal(
+    db.prepare("SELECT COUNT(*) AS total FROM moments_reactions WHERE state='cancelled'").get()
+      ?.total,
+    4,
+  );
+});
+
+test('pure role prompts read neither private conversation tables nor the actor memory bucket', async (t) => {
+  const f = await fixture(t);
+  using db = new DatabaseSync(f.databasePath);
+  const s = f.store;
+  db.exec(
+    "INSERT INTO sessions(session_id,title,created_at,updated_at) VALUES('private','private-title',1,1)",
+  );
+  s.beginRun({
+    sessionId: 'private',
+    runId: 'private-run',
+    requestKey: 'private-key',
+    inputMessageId: 'private-input',
+    outputMessageId: 'private-output',
+    content: 'PRIVATE_CHAT_SENTINEL',
+  });
+  s.updateMemorySettings({
+    requestKey: 'private-memory-enable',
+    expectedRevision: 0,
+    enabled: true,
+    profileEnabled: true,
+    workspaceEnabled: true,
+    characterEnabled: true,
+    pluginsEnabled: false,
+    modelSelection: { profileId: 'test', offeringId: 'model' },
+    fingerprint: 'c'.repeat(64),
+  });
+  const bucket = s.ensureMemoryBucket({ kind: 'character', scopeKey: '云' });
+  s.mutateMemory({
+    requestKey: 'private-memory-entry',
+    bucketId: bucket.bucketId,
+    expectedVersion: bucket.version,
+    op: 'add',
+    text: 'PRIVATE_MEMORY_SENTINEL',
+    classification: 'fact',
+  });
+  const now = Date.now();
+  const blocked =
+    /^(sessions|messages|message_parts|conversation_characters|run_characters|context_archive_.*|team_letters|team_group_messages|memory_buckets)$/;
+  s.momentsRequest({ op: 'enable', enabled: true });
+  s.momentsRequest({ op: 'character-interaction', enabled: true });
+  s.momentsRequest({
+    op: 'member',
+    characterId: '云',
+    change: { joined: true, post: 'off', comment: 'high' },
+  });
+  db.exec("INSERT INTO team_company_members VALUES('小雨'),('云')");
+  db.prepare(
+    "INSERT INTO moments_posts VALUES('public','小雨','小雨','PUBLIC_POST',?,'[]',NULL)",
+  ).run(now);
+  db.prepare(
+    `INSERT INTO moments_reactions(character_id,action,post_id,trigger_kind,dedup_key,due_at,expires_at,state)
+    VALUES('云','comment','public','character-post','auto-post-comment:public:云',?,?,'pending')`,
+  ).run(now, now + minute);
+  db.setAuthorizer((action, table) =>
+    action === constants.SQLITE_READ && table && blocked.test(table)
+      ? constants.SQLITE_DENY
+      : constants.SQLITE_OK,
+  );
+  const store = createMomentsRepositories(db, (operation) => {
+    db.exec('BEGIN');
+    try {
+      const result = operation();
+      db.exec('COMMIT');
+      return result;
+    } catch (error) {
+      db.exec('ROLLBACK');
+      throw error;
+    }
+  });
+  const claim = store.claimMomentAction({ now })!;
+  assert.deepEqual(claim.memories, []);
+  let prompt = '';
+  const result = await generateMoment({
+    source: claim,
+    signal: new AbortController().signal,
+    beforeSend: async () => {
+      assert.equal(store.beginMomentInvocation({ id: claim.id, now }), 'ready');
+    },
+    model: {
+      async *stream(input) {
+        prompt = String(input.messages[0]?.content);
+        yield { type: 'text-delta', delta: '{"publish":true,"text":"公开回应"}' };
+        yield { type: 'finish', finishReason: 'stop' };
+      },
+    },
+  });
+  assert.equal(result.outcome, 'publish');
+  assert.match(prompt, /PUBLIC_POST/);
+  assert.doesNotMatch(prompt, /同在当前团队/);
+  assert.doesNotMatch(prompt, /PRIVATE_CHAT_SENTINEL|PRIVATE_MEMORY_SENTINEL/);
+});
+
+async function interjectionFixture(t: TestContext) {
+  const f = await fixture(t);
+  f.store.momentsRequest({ op: 'enable', enabled: true });
+  f.store.momentsRequest({ op: 'post', id: 'thread', text: '话题', mentions: [] });
+  f.store.momentsRequest({
+    op: 'member',
+    characterId: '云',
+    change: { joined: true, post: 'off' },
+  });
+  f.store.momentsRequest({
+    op: 'comment',
+    postId: 'thread',
+    id: 'question',
+    text: '@云 问题',
+    mentions: ['云'],
+  });
+  const store = {
+    momentsRequest: async (request: Parameters<typeof f.store.momentsRequest>[0]) =>
+      f.store.momentsRequest(request),
+    claimMomentAction: async (input: { now: number }) => f.store.claimMomentAction(input),
+    validateMomentAction: async (input: { id: string }) => f.store.validateMomentAction(input),
+    beginMomentInvocation: async (input: { id: string; now: number }) =>
+      f.store.beginMomentInvocation(input),
+    settleMomentAction: async (input: Parameters<typeof f.store.settleMomentAction>[0]) =>
+      f.store.settleMomentAction(input),
+    recoverMomentActions: async (input: { now: number }) => f.store.recoverMomentActions(input),
+  };
+  const rows = () => {
+    using db = new DatabaseSync(f.databasePath, { readOnly: true });
+    return {
+      jobs: db
+        .prepare('SELECT state,model_invoked FROM moments_jobs')
+        .all()
+        .map((row) => ({ ...row })),
+      reaction: {
+        ...db
+          .prepare('SELECT state,job_id FROM moments_reactions WHERE reply_to IS NOT NULL')
+          .get()!,
+      },
+    };
+  };
+  return { f, store, rows };
+}
+
+test('normal shutdown before the model is called returns the @ interjection to pending and restart retries it', async (t) => {
+  const { f, store, rows } = await interjectionFixture(t);
+  const gate = Promise.withResolvers<void>();
+  const entered = Promise.withResolvers<void>();
+  let sends = 0;
+  const service = createMomentsService({
+    store,
+    currentModel: async () => {
+      entered.resolve();
+      await gate.promise;
+      return {
+        model: {
+          async *stream() {
+            sends++;
+            yield { type: 'finish', finishReason: 'stop' };
+          },
+        },
+        replyLanguage: 'auto',
+        nickname: '小林',
+      };
+    },
+  });
+  await service.start();
+  await entered.promise;
+  const closing = service.dispose();
+  gate.resolve();
+  await closing;
+  assert.equal(sends, 0);
+  const after = rows();
+  assert.deepEqual(after.reaction, { state: 'pending', job_id: null });
+  assert.deepEqual(after.jobs, [{ state: 'failed', model_invoked: 0 }]);
+  const notice = f.store.momentsRequest({ op: 'read' }).posts[0]!.replyNotices![0]!;
+  assert.equal(notice.state, 'pending');
+  await f.restart();
+  f.store.recoverMomentActions({ now: Date.now() });
+  const retry = f.store.claimMomentAction({ now: Date.now() });
+  assert.equal(retry?.replyTo, 'question');
+  assert.equal(f.store.beginMomentInvocation({ id: retry!.id, now: Date.now() }), 'ready');
+  f.store.settleMomentAction({ id: retry!.id, outcome: 'publish', text: '收到' });
+  assert.equal(rows().reaction.state, 'done');
+});
+
+test('a memory snapshot refreshed between claim and send retries the interjection instead of skipping it', async (t) => {
+  const { f, store, rows } = await interjectionFixture(t);
+  let sends = 0;
+  const service = createMomentsService({
+    store,
+    currentModel: async () => {
+      using db = new DatabaseSync(f.databasePath);
+      db.prepare(
+        "UPDATE moments_jobs SET memory_stamp='refreshed-after-claim' WHERE state='claimed'",
+      ).run();
+      return {
+        model: {
+          async *stream() {
+            sends++;
+            yield { type: 'finish', finishReason: 'stop' };
+          },
+        },
+        replyLanguage: 'auto',
+        nickname: '小林',
+      };
+    },
+  });
+  try {
+    await service.start();
+    await service.run();
+    assert.equal(sends, 0);
+    assert.deepEqual(rows().reaction, { state: 'pending', job_id: null });
+    assert.deepEqual(rows().jobs, [{ state: 'failed', model_invoked: 0 }]);
+    const retry = f.store.claimMomentAction({ now: Date.now() });
+    assert.equal(retry?.replyTo, 'question');
+    assert.equal(f.store.beginMomentInvocation({ id: retry!.id, now: Date.now() }), 'ready');
+  } finally {
+    await service.dispose();
+  }
+});
+
+test('shutdown after the model was called records unknown and never retries', async (t) => {
+  const { f, store, rows } = await interjectionFixture(t);
+  const entered = Promise.withResolvers<void>();
+  const service = createMomentsService({
+    store,
+    currentModel: async () => ({
+      model: {
+        async *stream({ signal }) {
+          entered.resolve();
+          await new Promise<void>((resolve) =>
+            signal.addEventListener('abort', () => resolve(), { once: true }),
+          );
+          yield { type: 'aborted', reason: 'cancelled' };
+        },
+      },
+      replyLanguage: 'auto',
+      nickname: '小林',
+    }),
+  });
+  await service.start();
+  await entered.promise;
+  await service.dispose();
+  assert.deepEqual(rows().reaction, { state: 'unknown', job_id: rows().reaction.job_id });
+  assert.deepEqual(rows().jobs, [{ state: 'unknown', model_invoked: 1 }]);
+  await f.restart();
+  f.store.recoverMomentActions({ now: Date.now() });
+  assert.equal(f.store.claimMomentAction({ now: Date.now() }), null);
+});
+
+test('character-interaction off and respond-only also end in-flight character-post jobs', async (t) => {
+  for (const change of [
+    { op: 'character-interaction', enabled: false },
+    { op: 'pace', pace: 'respond-only' },
+  ] as const) {
+    const f = await fixture(t);
+    const s = f.store;
+    s.momentsRequest({ op: 'enable', enabled: true });
+    s.momentsRequest({ op: 'character-interaction', enabled: true });
+    s.momentsRequest({ op: 'member', characterId: '云', change: { joined: true, post: 'off' } });
+    s.momentsRequest({ op: 'member', characterId: '小雨', change: { joined: true, post: 'off' } });
+    using db = new DatabaseSync(f.databasePath);
+    db.prepare(
+      "INSERT INTO moments_posts VALUES('autopost','小雨','小雨','自发动态',?,'[]',NULL)",
+    ).run(Date.now());
+    db.prepare(
+      `INSERT INTO moments_reactions(character_id,action,post_id,reply_to,trigger_kind,dedup_key,due_at,expires_at,state)
+       VALUES('云','like','autopost',NULL,'character-post','auto-post-like:autopost:云',0,?,'pending')`,
+    ).run(Date.now() + 30 * minute);
+    const claim = s.claimMomentAction({ now: Date.now() });
+    assert.equal(claim?.target?.id, 'autopost');
+    s.momentsRequest(change);
+    assert.equal(
+      db.prepare('SELECT state FROM moments_jobs WHERE id=?').get(claim!.id)?.state,
+      'skip',
+    );
   }
 });
