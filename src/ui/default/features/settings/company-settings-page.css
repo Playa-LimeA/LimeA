@@ -398,7 +398,24 @@ button.company-member-row:is(:hover, :focus-visible) {
 }
 
 .company-external-agent-list .company-overview-row {
-  justify-content: space-between;
+  gap: var(--ui-gap-icon);
+}
+.company-external-agent-list .company-overview-row > strong {
+  flex: 1;
+  min-width: 0;
+}
+.company-external-agent-kind {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  min-height: var(--ui-icon-lg);
+  padding-inline: var(--ui-space-2);
+  border: 1px solid currentColor;
+  border-radius: var(--ui-radius-pill);
+  color: var(--primary-ink);
+  font-size: var(--ui-text-caption);
+  font-weight: var(--ui-weight-medium);
+  line-height: 1;
 }
 .company-external-agent-list .company-overview-row:focus-visible {
   outline-offset: -3px;

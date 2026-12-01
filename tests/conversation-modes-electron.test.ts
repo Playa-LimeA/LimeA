@@ -2287,9 +2287,11 @@ test('公司七个本地编程智能体子页可以返回，角色执行渠道�
     const company = visible(page).locator('.company-settings-page');
     const overview = company.locator('.company-external-agent-list').getByRole('button');
     await company.getByRole('heading', { name: '本地编程智能体', exact: true }).waitFor();
-    assert.deepEqual(await overview.allTextContents(), agentNames);
+    assert.deepEqual(await overview.locator('strong').allTextContents(), agentNames);
     for (const name of agentNames) {
-      await company.getByRole('button', { name, exact: true }).click();
+      const channel = company.getByRole('button', { name, exact: true });
+      assert.equal(await channel.getByText('CLI', { exact: true }).count(), 1);
+      await channel.click();
       await company.getByRole('heading', { level: 1, name, exact: true }).waitFor();
       for (const heading of ['检测状态', '程序路径', '版本', '登录状态'])
         await company.getByRole('heading', { name: heading, exact: true }).waitFor();

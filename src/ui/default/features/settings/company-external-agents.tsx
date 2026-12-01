@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { ChevronRight, Terminal } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { DesktopApi } from '../../../../shared/contracts/app';
@@ -7,10 +7,29 @@ import {
   type ExternalAgentId,
   type ExternalAgentStatus,
 } from '../../../../shared/contracts/external-agents';
+import antigravity from '../../assets/model-vendors/antigravity-color.svg?url';
+import claudeCode from '../../assets/model-vendors/claudecode-color.svg?url';
+import codex from '../../assets/model-vendors/codex-color.svg?url';
+import cursor from '../../assets/model-vendors/cursor.svg?url';
+import deepseek from '../../assets/model-vendors/deepseek-color.svg?url';
+import openCode from '../../assets/model-vendors/opencode.svg?url';
+import qwenCode from '../../assets/model-vendors/qwen-code.svg?url';
+import { BrandIcon, type BrandIconAsset } from '../../components/brand-icon';
 import { Button } from '../../components/ui/button';
+
+const externalAgentIcons: Record<ExternalAgentId, BrandIconAsset> = {
+  deepseek: { src: deepseek },
+  codex: { src: codex },
+  claude: { src: claudeCode },
+  antigravity: { src: antigravity },
+  cursor: { src: cursor, monochrome: true },
+  opencode: { src: openCode, monochrome: true },
+  qwen: { src: qwenCode },
+};
 
 export function CompanyExternalAgents({ onOpen }: { onOpen: (engine: ExternalAgentId) => void }) {
   const { t } = useTranslation('shell');
+  const kindId = useId();
   return (
     <>
       <h2 className="settings-preference-heading">
@@ -23,9 +42,15 @@ export function CompanyExternalAgents({ onOpen }: { onOpen: (engine: ExternalAge
             key={id}
             type="button"
             className="company-overview-row"
+            aria-label={name}
+            aria-describedby={`${kindId}-${id}`}
             onClick={() => onOpen(id)}
           >
+            <BrandIcon asset={externalAgentIcons[id]} size="var(--ui-icon-md)" />
             <strong>{name}</strong>
+            <span id={`${kindId}-${id}`} className="company-external-agent-kind">
+              CLI
+            </span>
             <ChevronRight className="company-overview-chevron" aria-hidden="true" />
           </button>
         ))}
