@@ -120,6 +120,7 @@ export function createFirstLaunchSetup(options: {
           input.interfaceLanguage
             ? { status: 'completed', interfaceLanguage: input.interfaceLanguage }
             : { status: 'completed' },
+          isCurrent,
         );
       });
     },
@@ -127,7 +128,7 @@ export function createFirstLaunchSetup(options: {
       return finish(() => {
         if (!isCurrent())
           throw new FirstLaunchError('first-launch-request-expired', '首次配置请求已失效');
-        return options.state.finish({ status: 'skipped' });
+        return options.state.finish({ status: 'skipped' }, isCurrent);
       });
     },
     async dispose(): Promise<void> {

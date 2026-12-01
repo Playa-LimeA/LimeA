@@ -173,6 +173,7 @@ test('轮次悬停预览、虚拟列表跳转、历史前插、窄视口和键�
     ...process.env,
     LIMEA_DISABLE_SANDBOX_SETUP: '1',
     LIMEA_USER_DATA_DIR: directory,
+    LIMEA_SKIP_FIRST_LAUNCH: '1',
   };
   delete environment.ELECTRON_RUN_AS_NODE;
   delete environment.ELECTRON_RENDERER_URL;

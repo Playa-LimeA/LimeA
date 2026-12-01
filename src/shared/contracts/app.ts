@@ -19,6 +19,7 @@ import type { SkillsApi } from './skills';
 import type { SpeechApi } from './speech';
 import type { ChooseAvatarResult, UserProfile } from './user-profile';
 import type { AppearanceSettings } from './appearance';
+import type { InterfaceLanguage } from './interface-language';
 import type {
   ChooseFirstLaunchAvatarResult,
   CompleteFirstLaunchInput,
@@ -115,6 +116,7 @@ export interface DesktopApi
   /** 按 origin 取一次站点 favicon，返回 data URL；不可用时为 null。 */
   getSiteIcon(url: string): Promise<string | null>;
   getAppInfo(): Promise<AppInfo>;
+  getSystemLanguage(): Promise<InterfaceLanguage>;
   getStartupState(): Promise<StartupState>;
   onStartupStateChanged(listener: (state: StartupState) => void): () => void;
   getWindowState(): Promise<WindowState>;

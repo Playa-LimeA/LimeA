@@ -9,7 +9,12 @@ import type { DesktopApi } from '../src/shared/contracts/app.ts';
 
 test('语音桌面设置保存、密钥加密、文件选择取消与重启恢复', { timeout: 90_000 }, async () => {
   const directory = await mkdtemp(join(tmpdir(), 'limea-speech-ui-'));
-  const env = { ...process.env, LIMEA_USER_DATA_DIR: directory, LIMEA_DISABLE_SANDBOX_SETUP: '1' };
+  const env = {
+    ...process.env,
+    LIMEA_USER_DATA_DIR: directory,
+    LIMEA_SKIP_FIRST_LAUNCH: '1',
+    LIMEA_DISABLE_SANDBOX_SETUP: '1',
+  };
   delete env['ELECTRON_RUN_AS_NODE'];
   delete env['ELECTRON_RENDERER_URL'];
   let app: ElectronApplication | undefined;

@@ -82,6 +82,7 @@ test('后台就绪时保留激活后关闭的窗口，沙箱查询随启动状�
     ...process.env,
     LIMEA_DISABLE_SANDBOX_SETUP: '1',
     LIMEA_USER_DATA_DIR: userData,
+    LIMEA_SKIP_FIRST_LAUNCH: '1',
   };
   delete environment.ELECTRON_RUN_AS_NODE;
   delete environment.ELECTRON_RENDERER_URL;
@@ -169,6 +170,7 @@ test('V4 Pro Responses 官方与自定义地址均允许显式开启原生搜索
     ...process.env,
     LIMEA_DISABLE_SANDBOX_SETUP: '1',
     LIMEA_USER_DATA_DIR: userData,
+    LIMEA_SKIP_FIRST_LAUNCH: '1',
   };
   delete environment.ELECTRON_RUN_AS_NODE;
   delete environment.ELECTRON_RENDERER_URL;
@@ -252,6 +254,7 @@ test('真实 Electron 冷启动、桥接、单实例、两段式退出与正常�
     ...process.env,
     LIMEA_DISABLE_SANDBOX_SETUP: '1',
     LIMEA_USER_DATA_DIR: userData,
+    LIMEA_SKIP_FIRST_LAUNCH: '1',
   };
   delete environment.ELECTRON_RUN_AS_NODE;
   delete environment.ELECTRON_RENDERER_URL;
@@ -2012,6 +2015,7 @@ test('真实 Electron 冷启动、桥接、单实例、两段式退出与正常�
           'decideApproval',
           'mountApprovalCard',
           'getAppInfo',
+          'getSystemLanguage',
           'getStartupState',
           'getUserProfile',
           'saveUserProfile',

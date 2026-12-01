@@ -54,6 +54,7 @@ async function launchProcessDensity(
     ...process.env,
     LIMEA_DISABLE_SANDBOX_SETUP: '1',
     LIMEA_USER_DATA_DIR: directory,
+    LIMEA_SKIP_FIRST_LAUNCH: '1',
   };
   delete env.ELECTRON_RUN_AS_NODE;
   delete env.ELECTRON_RENDERER_URL;

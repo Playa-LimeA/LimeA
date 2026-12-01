@@ -1,0 +1,463 @@
+/* 首次配置引导窗口：固定约 960×640。整体以车窗旅程为隐喻：欢迎页是车窗外的风景和出发站，
+   四个配置步骤是沿途的四站，进度画成一段铁轨。 */
+.first-launch-root {
+  --first-launch-lime: oklch(0.86 0.17 128);
+  --first-launch-lime-ink: var(--primary-ink);
+  --first-launch-dusk: oklch(0.62 0.13 300);
+  --first-launch-frame: color-mix(in oklch, var(--surface) 70%, var(--border));
+  position: relative;
+  display: flex;
+  height: 100dvh;
+  width: 100vw;
+  min-width: 0;
+  flex-direction: column;
+  overflow: hidden;
+  background:
+    radial-gradient(
+      120% 60% at 15% 0%,
+      color-mix(in oklch, var(--first-launch-dusk) 16%, transparent),
+      transparent 70%
+    ),
+    radial-gradient(
+      90% 50% at 90% 100%,
+      color-mix(in oklch, var(--first-launch-lime) 8%, transparent),
+      transparent 70%
+    ),
+    var(--background);
+}
+
+.first-launch-windowbar {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 3;
+  display: flex;
+  height: var(--ui-titlebar-height);
+  justify-content: flex-end;
+  user-select: none;
+  app-region: drag;
+  -webkit-app-region: drag;
+}
+
+/* 车窗：圆角厚框、内侧阴影与一道斜向玻璃反光。 */
+.first-launch-window-frame {
+  position: relative;
+  flex: 0 0 auto;
+  overflow: hidden;
+  border: 6px solid var(--first-launch-frame);
+  border-radius: 28px;
+  background: var(--surface);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in oklch, white 10%, transparent),
+    0 18px 40px -18px oklch(0 0 0 / 0.55);
+  isolation: isolate;
+}
+.first-launch-window-frame::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  background:
+    linear-gradient(115deg, transparent 38%, oklch(1 0 0 / 0.1) 44%, transparent 52%),
+    linear-gradient(to bottom, oklch(1 0 0 / 0.06), transparent 30%);
+  box-shadow: inset 0 0 24px oklch(0 0 0 / 0.35);
+  pointer-events: none;
+}
+.first-launch-window-view {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+/* 欢迎页 */
+.first-launch-root[data-step='welcome'] .first-launch-window-frame {
+  height: 52%;
+  margin: var(--ui-space-12) var(--ui-space-10) 0;
+}
+.first-launch-root[data-step='welcome'] .first-launch-window-view {
+  object-position: 60% 32%;
+}
+.first-launch-root[data-step='welcome'] .first-launch-rail {
+  margin: var(--ui-space-6) var(--ui-space-12) 0;
+}
+.first-launch-welcome {
+  display: flex;
+  min-height: 0;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: var(--ui-space-6);
+  padding: var(--ui-space-5) var(--ui-space-12) 0;
+}
+.first-launch-welcome h1 {
+  flex: 0 0 auto;
+  margin: 0;
+  outline: none;
+}
+.first-launch-logo {
+  display: block;
+  height: 44px;
+  width: auto;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+.first-launch-taglines {
+  display: grid;
+  min-width: 0;
+  gap: var(--ui-space-1);
+  padding-left: var(--ui-space-6);
+  border-left: 1px solid var(--border-subtle);
+}
+.first-launch-tagline {
+  margin: 0;
+  color: var(--foreground);
+  font-size: var(--ui-text-lg);
+  font-weight: var(--ui-weight-medium);
+  letter-spacing: 0.02em;
+  line-height: 1.4;
+}
+.first-launch-tagline-secondary {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: var(--ui-text-sm);
+  line-height: 1.5;
+}
+.first-launch-root[data-step='welcome'] .first-launch-actions {
+  padding-right: var(--ui-space-12);
+}
+
+/* 铁轨进度：两条钢轨中间是枕木，已行驶的部分亮成青柠色。 */
+.first-launch-rail {
+  --rail-stop-size: 12px;
+  position: relative;
+  flex: 0 0 auto;
+}
+.first-launch-rail-track {
+  position: absolute;
+  top: calc(var(--rail-stop-size) / 2 - 3px);
+  right: 10%;
+  left: 10%;
+  height: 6px;
+  border-block: 1px solid var(--border);
+  background: repeating-linear-gradient(90deg, var(--border) 0 2px, transparent 2px 10px);
+}
+.first-launch-rail-track::after {
+  content: '';
+  position: absolute;
+  inset: -1px auto -1px 0;
+  width: var(--first-launch-rail-progress, 0%);
+  border-block: 1px solid var(--first-launch-lime-ink);
+  background: repeating-linear-gradient(
+    90deg,
+    color-mix(in oklch, var(--first-launch-lime-ink) 70%, transparent) 0 2px,
+    transparent 2px 10px
+  );
+  transition: width 420ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.first-launch-rail ol {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.first-launch-rail li {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--ui-space-2);
+  color: var(--subtle-foreground);
+  font-size: var(--ui-text-caption);
+}
+.first-launch-rail-stop {
+  width: var(--rail-stop-size);
+  height: var(--rail-stop-size);
+  border: 2px solid var(--border);
+  border-radius: 50%;
+  background: var(--background);
+  transition:
+    border-color 200ms ease,
+    background-color 200ms ease,
+    box-shadow 200ms ease;
+}
+.first-launch-rail li[data-state='done'] .first-launch-rail-stop {
+  border-color: var(--first-launch-lime-ink);
+  background: var(--first-launch-lime-ink);
+}
+.first-launch-rail li[data-state='current'] {
+  color: var(--foreground);
+  font-weight: var(--ui-weight-medium);
+}
+.first-launch-rail li[data-state='current'] .first-launch-rail-stop {
+  border-color: var(--first-launch-lime-ink);
+  background: var(--background);
+  box-shadow: 0 0 0 4px color-mix(in oklch, var(--first-launch-lime) 22%, transparent);
+}
+.first-launch-rail-label {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 配置步骤 */
+.first-launch-step {
+  --settings-card-background: color-mix(in oklch, var(--surface) 45%, var(--background));
+  display: flex;
+  min-height: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+}
+.first-launch-step-header {
+  display: grid;
+  flex: 0 0 auto;
+  grid-template-columns: 168px minmax(0, 1fr);
+  grid-template-areas:
+    'window rail'
+    'window title'
+    'window hint';
+  column-gap: var(--ui-space-8);
+  align-items: end;
+  padding: var(--ui-space-12) var(--ui-space-12) var(--ui-space-5);
+}
+/* 每一站的车窗小景：同一张图按站点平移，像列车在前进。 */
+.first-launch-window-strip {
+  grid-area: window;
+  align-self: stretch;
+  height: 104px;
+  border-width: 4px;
+  border-radius: 18px;
+}
+.first-launch-window-strip .first-launch-window-view {
+  object-position: var(--first-launch-window-x, 20%) 40%;
+  transition: object-position 620ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.first-launch-root[data-step='profile'] {
+  --first-launch-window-x: 8%;
+}
+.first-launch-root[data-step='interface'] {
+  --first-launch-window-x: 34%;
+}
+.first-launch-root[data-step='work'] {
+  --first-launch-window-x: 62%;
+}
+.first-launch-root[data-step='memory'] {
+  --first-launch-window-x: 92%;
+}
+.first-launch-step-header .first-launch-rail {
+  grid-area: rail;
+  margin-bottom: var(--ui-space-4);
+}
+.first-launch-step-header h1 {
+  grid-area: title;
+  margin: 0;
+  color: var(--foreground);
+  font-size: var(--ui-text-title);
+  font-weight: var(--ui-weight-semibold);
+  letter-spacing: var(--ui-tracking-heading);
+  outline: none;
+}
+.first-launch-step-header p {
+  grid-area: hint;
+  margin: var(--ui-space-1) 0 0;
+  color: var(--muted-foreground);
+  font-size: var(--ui-text-sm);
+  line-height: var(--ui-leading-prose);
+}
+
+/* 入场：车窗先亮起，铁轨与文字依次浮现。系统开启减少动态效果时直接显示。 */
+@media (prefers-reduced-motion: no-preference) {
+  .first-launch-root[data-step='welcome'] .first-launch-window-frame {
+    animation: first-launch-window-in 900ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+  .first-launch-root[data-step='welcome'] .first-launch-window-view {
+    animation: first-launch-window-drift 18s ease-in-out infinite alternate;
+  }
+  .first-launch-root[data-step='welcome'] .first-launch-rail,
+  .first-launch-root[data-step='welcome'] .first-launch-welcome h1,
+  .first-launch-root[data-step='welcome'] .first-launch-taglines,
+  .first-launch-root[data-step='welcome'] .first-launch-actions {
+    animation: first-launch-rise 640ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+  .first-launch-root[data-step='welcome'] .first-launch-rail {
+    animation-delay: 240ms;
+  }
+  .first-launch-root[data-step='welcome'] .first-launch-welcome h1 {
+    animation-delay: 360ms;
+  }
+  .first-launch-root[data-step='welcome'] .first-launch-taglines {
+    animation-delay: 460ms;
+  }
+  .first-launch-root[data-step='welcome'] .first-launch-actions {
+    animation-delay: 580ms;
+  }
+  .first-launch-step-content {
+    animation: first-launch-rise 360ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .first-launch-rail-track::after,
+  .first-launch-rail-stop,
+  .first-launch-window-strip .first-launch-window-view {
+    transition: none;
+  }
+}
+@keyframes first-launch-window-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes first-launch-window-drift {
+  from {
+    transform: scale(1.04) translateX(0.8%);
+  }
+  to {
+    transform: scale(1.04) translateX(-0.8%);
+  }
+}
+@keyframes first-launch-rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.first-launch-step-content {
+  /* Radix 为单选组和开关生成绝对定位的隐藏输入框，须限制在滚动区内。 */
+  position: relative;
+  min-height: 0;
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: 0 var(--ui-space-12) var(--ui-space-4);
+}
+.first-launch-group {
+  margin: 0;
+}
+.first-launch-step-body {
+  display: grid;
+  gap: var(--ui-space-4);
+}
+.first-launch-identity {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ui-space-4);
+}
+.first-launch-avatar {
+  width: 64px;
+  height: 64px;
+}
+.first-launch-identity .first-launch-field-error {
+  flex-basis: 100%;
+  margin: 0;
+}
+.first-launch-avatar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ui-space-2);
+}
+.first-launch-step-body .user-profile-select {
+  width: 100%;
+}
+.first-launch-row-note {
+  margin-top: var(--ui-space-1);
+}
+.first-launch-section-note {
+  margin: var(--ui-space-3) 0 0;
+}
+.first-launch-field-error {
+  margin: var(--ui-space-3) 0 0;
+  color: var(--destructive);
+  font-size: var(--ui-text-sm);
+}
+.first-launch-step-content .memory-policy-details {
+  margin-top: var(--ui-space-4);
+}
+
+.first-launch-animation-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ui-space-2);
+}
+.first-launch-animation-option {
+  display: inline-flex;
+  min-width: 88px;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--ui-space-2);
+  padding: var(--ui-space-3) var(--ui-space-3) var(--ui-space-2);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--ui-radius-md);
+  background: transparent;
+  color: var(--muted-foreground);
+  font: var(--ui-weight-normal) var(--ui-text-sm) / var(--ui-leading-control) var(--font-ui);
+  cursor: pointer;
+}
+.first-launch-animation-option:hover:not(:disabled) {
+  border-color: var(--border);
+  color: var(--foreground);
+}
+.first-launch-animation-option[data-state='checked'] {
+  border-color: var(--primary-ink);
+  background: color-mix(in oklch, var(--primary) 12%, transparent);
+  color: var(--foreground);
+}
+.first-launch-animation-option:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.first-launch-animation-option:disabled {
+  cursor: not-allowed;
+  opacity: 0.62;
+}
+.first-launch-animation-preview {
+  display: grid;
+  width: var(--ui-control-md);
+  height: var(--ui-control-md);
+  place-items: center;
+  color: var(--primary-ink);
+}
+
+/* 底部操作栏：欢迎页与配置步骤共用 */
+.first-launch-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--ui-space-2);
+  padding: var(--ui-space-4) var(--ui-space-8) var(--ui-space-6);
+}
+.first-launch-step .first-launch-actions {
+  margin: 0 var(--ui-space-12);
+  padding-right: 0;
+  padding-left: 0;
+  border-top: 1px solid var(--border-subtle);
+}
+.first-launch-notice {
+  min-width: 0;
+  flex: 1 1 auto;
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: var(--ui-text-sm);
+}
+.first-launch-actions .ui-button,
+.first-launch-actions button {
+  min-width: 88px;
+}
+
+.first-launch-notice[data-error='true'] {
+  color: var(--destructive);
+}

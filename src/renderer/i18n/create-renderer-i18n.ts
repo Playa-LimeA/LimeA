@@ -2,6 +2,7 @@ import { createInstance } from 'i18next';
 import type { i18n } from 'i18next';
 import LanguageDetector from 'i18next-browser-languagedetector';
 import type { FirstLaunchState } from '../../shared/contracts/first-launch';
+import type { InterfaceLanguage } from '../../shared/contracts/interface-language';
 import {
   fallbackLanguage,
   resolveLanguage,
@@ -31,6 +32,28 @@ export async function applyFirstLaunchInterfaceLanguage(
   }
 }
 
+/** 首次配置引导窗口由主进程以 `?surface=first-launch` 打开。 */
+export function isFirstLaunchSurface(): boolean {
+  return new URLSearchParams(window.location.search).get('surface') === 'first-launch';
+}
+
+function readStoredLanguage(): string | null {
+  try {
+    return localStorage.getItem(languageKey);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 引导窗口在没有已选语言时跟随系统语言。必须在 i18next 初始化前读取：
+ * 语言检测器初始化时会把检测结果写入 `limea.language`，之后就无法区分“用户已选”。
+ */
+async function readFirstLaunchLanguage(): Promise<InterfaceLanguage | undefined> {
+  if (!isFirstLaunchSurface() || readStoredLanguage()) return undefined;
+  return window.limea?.getSystemLanguage?.().catch(() => undefined);
+}
+
 export function createRendererI18n(): { instance: i18n; ready: Promise<void>; dispose(): void } {
   const detector = new LanguageDetector();
   const cacheUserLanguage = detector.cacheUserLanguage.bind(detector);
@@ -47,23 +70,26 @@ export function createRendererI18n(): { instance: i18n; ready: Promise<void>; di
   };
 
   instance.on('languageChanged', syncDocumentLanguage);
-  const ready = instance
-    .init({
-      resources,
-      defaultNS: 'shell',
-      fallbackLng: fallbackLanguage,
-      supportedLngs: [...supportedLanguages],
-      load: 'currentOnly',
-      initAsync: false,
-      returnNull: false,
-      interpolation: { escapeValue: false },
-      detection: {
-        order: ['localStorage', 'navigator'],
-        caches: ['localStorage'],
-        lookupLocalStorage: languageKey,
-        convertDetectedLanguage: resolveLanguage,
-      },
-    })
+  const ready = readFirstLaunchLanguage()
+    .then((systemLanguage) =>
+      instance.init({
+        ...(systemLanguage ? { lng: systemLanguage } : {}),
+        resources,
+        defaultNS: 'shell',
+        fallbackLng: fallbackLanguage,
+        supportedLngs: [...supportedLanguages],
+        load: 'currentOnly',
+        initAsync: false,
+        returnNull: false,
+        interpolation: { escapeValue: false },
+        detection: {
+          order: ['localStorage', 'navigator'],
+          caches: ['localStorage'],
+          lookupLocalStorage: languageKey,
+          convertDetectedLanguage: resolveLanguage,
+        },
+      }),
+    )
     .then(async () => {
       syncDocumentLanguage();
       const state = await window.limea?.getFirstLaunchState?.().catch(() => undefined);

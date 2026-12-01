@@ -157,6 +157,7 @@ export const DESKTOP_IPC = {
   saveProject: 'limea:project:save',
   chatGetToolResult: 'limea:chat:get-tool-result',
   getAppInfo: 'limea:app:get-info',
+  getSystemLanguage: 'limea:app:get-system-language',
   getStartupState: 'limea:app:get-startup-state',
   getUserProfile: 'limea:user-profile:get',
   saveUserProfile: 'limea:user-profile:save',

@@ -10,16 +10,25 @@ import type { createFirstLaunchSetup } from '../settings/first-launch-setup';
 
 export function registerFirstLaunchIpc(options: {
   setup: ReturnType<typeof createFirstLaunchSetup>;
-  window: () => BrowserWindow | undefined;
-  assertMainFrame: (event: IpcMainInvokeEvent) => void;
+  assertMainFrame: (event: IpcMainInvokeEvent) => BrowserWindow;
   ownRequest: (event: IpcMainInvokeEvent) => () => boolean;
+  onFinished: (window: BrowserWindow) => void;
 }) {
   const { setup } = options;
   let picking = false;
 
-  async function reply(operation: () => Promise<FirstLaunchState>): Promise<FirstLaunchSaveResult> {
+  async function reply(
+    event: IpcMainInvokeEvent,
+    operation: (isCurrent: () => boolean) => Promise<FirstLaunchState>,
+  ): Promise<FirstLaunchSaveResult> {
+    const window = options.assertMainFrame(event);
+    const isCurrent = options.ownRequest(event);
     try {
-      return { ok: true, value: await operation() };
+      const value = await operation(isCurrent);
+      // 先结算请求，窗口交接独立于已经保存的配置结果。
+      if (value.status === 'completed' || value.status === 'skipped')
+        setImmediate(() => options.onFinished(window));
+      return { ok: true, value };
     } catch (error) {
       return {
         ok: false,
@@ -38,9 +47,9 @@ export function registerFirstLaunchIpc(options: {
   ipcMain.handle(
     DESKTOP_IPC.chooseFirstLaunchAvatar,
     async (event): Promise<ChooseFirstLaunchAvatarResult> => {
+      const window = options.assertMainFrame(event);
       const isCurrent = options.ownRequest(event);
-      const window = options.window();
-      if (!window || picking || !setup.canChooseAvatar()) return { status: 'canceled' };
+      if (picking || !setup.canChooseAvatar()) return { status: 'canceled' };
       picking = true;
       try {
         const image = await chooseAvatarImage(window, () => isCurrent() && setup.canChooseAvatar());
@@ -54,14 +63,10 @@ export function registerFirstLaunchIpc(options: {
       }
     },
   );
-  ipcMain.handle(DESKTOP_IPC.completeFirstLaunch, (event, input: unknown) => {
-    const isCurrent = options.ownRequest(event);
-    return reply(() => setup.complete(input, isCurrent));
-  });
-  ipcMain.handle(DESKTOP_IPC.skipFirstLaunch, (event) => {
-    const isCurrent = options.ownRequest(event);
-    return reply(() => setup.skip(isCurrent));
-  });
+  ipcMain.handle(DESKTOP_IPC.completeFirstLaunch, (event, input: unknown) =>
+    reply(event, (isCurrent) => setup.complete(input, isCurrent)),
+  );
+  ipcMain.handle(DESKTOP_IPC.skipFirstLaunch, (event) => reply(event, setup.skip));
 
   return () => {
     ipcMain.removeHandler(DESKTOP_IPC.getFirstLaunchState);

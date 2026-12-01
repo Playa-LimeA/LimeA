@@ -10,6 +10,7 @@ import {
 import { app, dialog, safeStorage } from 'electron';
 import log from 'electron-log/main';
 import { createWindowManager } from '../windows/window-manager';
+import { createFirstLaunchWindow } from '../windows/first-launch-window';
 import { registerTeamDesktopReminderIpc } from '../ipc/team-desktop-reminder-ipc';
 import { registerDesktopIpc } from '../ipc/desktop-ipc';
 import { registerLifecycle } from '../lifecycle/app-lifecycle';
@@ -39,17 +40,47 @@ export function composeHost(
   const iconPath = app.isPackaged
     ? join(process.resourcesPath, 'icon.png')
     : join(app.getAppPath(), 'resources', 'icon.png');
-  const windows = createWindowManager({
+  const windowOptions = {
     isQuitting: () => startup.getSnapshot().phase === 'quitting',
-    stateFilePath: join(app.getPath('userData'), 'settings', 'window-state.json'),
-    onStateError: (error) => log.warn('窗口偏好读写失败', error),
     iconPath,
-    onWindowCreated: (window) => reminders.attach(window),
-    prepareSession: (session) => resources.register(session),
+    prepareSession: (session: Electron.Session) => resources.register(session),
     readBackgroundColor: async () =>
       resolveThemeColors(await appearanceSettings.get()).shellCanvasColor,
+  };
+  const windows = createWindowManager({
+    ...windowOptions,
+    stateFilePath: join(app.getPath('userData'), 'settings', 'window-state.json'),
+    onStateError: (error) => log.warn('窗口偏好读写失败', error),
+    onWindowCreated: (window) => reminders.attach(window),
   });
-  const reminders = registerTeamDesktopReminderIpc(windows);
+  const firstLaunchWindow = createFirstLaunchWindow({
+    ...windowOptions,
+    onClose() {
+      startup.setPhase('quitting');
+      // 等原生 close 事件退出再调用 quit，避免嵌套关闭流程互相取消。
+      setImmediate(() => app.quit());
+    },
+  });
+  let handoff: Promise<void> | undefined;
+  function openOrFocus(): Promise<void> {
+    if (windowOptions.isQuitting()) return Promise.resolve();
+    if (firstLaunchState.get().status === 'pending') return firstLaunchWindow.openOrFocus();
+    if (!firstLaunchWindow.getWindow()) return windows.openOrFocus();
+    handoff ??= windows
+      .openOrFocus({ waitUntilReadyToShow: true })
+      .then(() => {
+        if (!windowOptions.isQuitting() && windows.getWindowState().isVisible)
+          firstLaunchWindow.dispose();
+      })
+      .finally(() => {
+        handoff = undefined;
+      });
+    return handoff;
+  }
+  const reminders = registerTeamDesktopReminderIpc({
+    getMainWindow: windows.getMainWindow,
+    openOrFocus,
+  });
   let disposal: Promise<void> | undefined;
   let failure: Promise<void> | undefined;
   let disposeTray: (() => void) | undefined;
@@ -168,7 +199,13 @@ export function composeHost(
     appearanceSettings,
     askSettings,
     browser,
-    firstLaunch,
+    {
+      setup: firstLaunch,
+      window: firstLaunchWindow,
+      onFinished: () => {
+        void openOrFocus().catch(fail);
+      },
+    },
   );
 
   const dispose = (): Promise<void> => {
@@ -190,6 +227,7 @@ export function composeHost(
         disposeIpc,
         // 插件会话注销是同步清理，包一层让它与其余异步清理成员同型。
         async () => resources.dispose(),
+        async () => firstLaunchWindow.dispose(),
         windows.dispose,
       ]) {
         try {
@@ -222,7 +260,7 @@ export function composeHost(
 
   const { activate, unregister: disposeLifecycle } = registerLifecycle({
     app,
-    windows,
+    windows: { openOrFocus },
     startup,
     disposeHost: dispose,
     onActivationFailure: fail,
@@ -240,5 +278,5 @@ export function composeHost(
     log.warn('系统托盘初始化失败', error);
   }
 
-  return { windows, startup, backend, activate, dispose, fail };
+  return { openOrFocus, startup, backend, activate, dispose, fail };
 }

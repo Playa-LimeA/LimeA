@@ -16,6 +16,7 @@ test('桌面搜索设置、加密凭据、插件导入、工具审批与重启�
   const environment: Record<string, string | undefined> = {
     ...process.env,
     LIMEA_USER_DATA_DIR: directory,
+    LIMEA_SKIP_FIRST_LAUNCH: '1',
     LIMEA_DISABLE_SANDBOX_SETUP: '1',
     LIMEA_MODEL_HTTP_DEBUG: '0',
   };

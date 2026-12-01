@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { _electron as electron, type ElectronApplication, type Page } from 'playwright';
 import type { DesktopApi } from '../src/shared/contracts/app.ts';
+import { DEFAULT_APPEARANCE_SETTINGS } from '../src/shared/contracts/appearance.ts';
 import type { CompleteFirstLaunchInput } from '../src/shared/contracts/first-launch.ts';
 import { DEFAULT_USER_PROFILE } from '../src/shared/contracts/user-profile.ts';
 
@@ -24,6 +25,7 @@ async function launch(userData: string) {
   };
   delete env.ELECTRON_RUN_AS_NODE;
   delete env.ELECTRON_RENDERER_URL;
+  delete env.LIMEA_SKIP_FIRST_LAUNCH;
   const application = await electron.launch({ executablePath, args: [project], env });
   try {
     const page = await application.firstWindow();
@@ -67,24 +69,41 @@ async function chooseAvatar({
   return avatar;
 }
 
-async function addMemoryModel(page: Page) {
-  return page.evaluate(async () => {
-    const channel = (await window.limea.listModelServices())
-      .flatMap((vendor) => vendor.channels)
-      .find((item) => item.providerId === 'deepseek')!;
-    const offeringId = channel.defaultOfferingId;
-    const result = await window.limea.saveModelSettings({
-      name: 'First-launch memory test',
-      providerId: channel.providerId,
-      protocol: 'chat-completions',
-      defaultOfferingId: offeringId,
-      models: [{ offeringId, settings: {} }],
-      apiKey: 'test-only',
-      baseURL: 'http://127.0.0.1:1',
-    });
-    const profile = result.profiles.find((item) => item.name === 'First-launch memory test')!;
-    return { profileId: profile.profileId, offeringId };
-  });
+async function writeMemoryModel(application: ElectronApplication, userData: string) {
+  const profileId = 'first-launch-memory-test';
+  const offeringId = 'deepseek/deepseek-v4-pro';
+  const encryptedApiKey = await application.evaluate(({ safeStorage }) =>
+    safeStorage.encryptString('test-only').toString('base64'),
+  );
+  const settingsDirectory = join(userData, 'settings');
+  await mkdir(settingsDirectory, { recursive: true });
+  await writeFile(
+    join(settingsDirectory, 'model-profile.json'),
+    JSON.stringify({
+      version: 4,
+      activeProfileId: null,
+      activeOfferingId: null,
+      profiles: [
+        {
+          profileId,
+          name: 'First-launch memory test',
+          providerId: 'deepseek',
+          protocol: 'chat-completions',
+          defaultOfferingId: offeringId,
+          models: [{ offeringId, settings: {} }],
+          encryptedApiKey,
+          baseURL: 'http://127.0.0.1:1',
+        },
+      ],
+    }),
+  );
+  return { profileId, offeringId };
+}
+
+async function waitForMainWindow(application: ElectronApplication): Promise<Page> {
+  const page = await application.waitForEvent('window');
+  await page.locator('button.sidebar-profile').waitFor();
+  return page;
 }
 
 async function switchInterfaceLanguage(page: Page, locale: 'zh-CN' | 'en-US') {
@@ -106,6 +125,7 @@ test('首次配置跨重启保留待完成状态，提交后从各设置入口�
   let current: Awaited<ReturnType<typeof launch>> | undefined;
   try {
     current = await launch(userData);
+    assert.equal(new URL(current.page.url()).searchParams.get('surface'), 'first-launch');
     assert.deepEqual(await current.page.evaluate(() => window.limea.getFirstLaunchState()), {
       status: 'pending',
     });
@@ -144,9 +164,19 @@ test('首次配置跨重启保留待完成状态，提交后从各设置入口�
     assert.deepEqual(await current.page.evaluate(() => window.limea.getFirstLaunchState()), {
       status: 'pending',
     });
+    const modelSelection = await writeMemoryModel(current.application, userData);
     await current.application.close();
     current = undefined;
 
+    // 保留首次配置范围之外的城市和主题。引导窗口只通过受限接口读取已有设置。
+    await writeFile(
+      join(userData, 'settings', 'user-profile.json'),
+      JSON.stringify({ ...DEFAULT_USER_PROFILE, defaultCity: '杭州' }),
+    );
+    await writeFile(
+      join(userData, 'settings', 'appearance.json'),
+      JSON.stringify({ ...DEFAULT_APPEARANCE_SETTINGS, colorScheme: 'light' }),
+    );
     current = await launch(userData);
     const { page } = current;
     assert.deepEqual(await page.evaluate(() => window.limea.getFirstLaunchState()), {
@@ -174,25 +204,14 @@ test('首次配置跨重启保留待完成状态，提交后从各设置入口�
       status: 'pending',
     });
 
-    // 首次配置只修改它所管理的字段，保留从原有设置入口保存的城市和主题。
-    await page.evaluate(async () => {
-      await window.limea.saveUserProfile({
-        ...(await window.limea.getUserProfile()),
-        defaultCity: '杭州',
-      });
-      await window.limea.saveAppearanceSettings({
-        ...(await window.limea.getAppearanceSettings()),
-        colorScheme: 'light',
-      });
-    });
-    const modelSelection = await addMemoryModel(page);
     const avatar = await chooseAvatar(current);
-    await page.locator('button.sidebar-profile').waitFor();
+    await page.locator('#app > *').first().waitFor({ state: 'attached' });
     const originalLanguage = await page.evaluate(() => document.documentElement.lang);
     assert.ok(originalLanguage === 'zh-CN' || originalLanguage === 'en-US');
     const interfaceLanguage = originalLanguage === 'zh-CN' ? 'en-US' : 'zh-CN';
-    assert.deepEqual(
-      await page.evaluate(
+    const [mainPage, result] = await Promise.all([
+      waitForMainWindow(current.application),
+      page.evaluate(
         ({ token, modelSelection, interfaceLanguage, replyLanguage }) =>
           window.limea.completeFirstLaunch({
             interfaceLanguage,
@@ -215,8 +234,14 @@ test('首次配置跨重启保留待完成状态，提交后从各设置入口�
           replyLanguage: originalLanguage,
         } as const,
       ),
-      { ok: true, value: { status: 'completed', interfaceLanguage } },
-    );
+      page.waitForEvent('close'),
+    ]);
+    assert.deepEqual(result, { ok: true, value: { status: 'completed', interfaceLanguage } });
+    assert.notEqual(new URL(mainPage.url()).searchParams.get('surface'), 'first-launch');
+    assert.deepEqual(await mainPage.evaluate(() => window.limea.getFirstLaunchState()), {
+      status: 'completed',
+      interfaceLanguage,
+    });
     await current.application.close();
     current = undefined;
 
@@ -310,6 +335,7 @@ test('已有安装保留设置，首次配置入口不会覆盖资料', { timeou
     await writeFile(join(userData, 'settings', 'user-profile.json'), JSON.stringify(profile));
 
     current = await launch(userData);
+    assert.notEqual(new URL(current.page.url()).searchParams.get('surface'), 'first-launch');
     assert.deepEqual(
       await current.page.evaluate(async () => ({
         initial: await window.limea.getFirstLaunchState(),
@@ -330,3 +356,157 @@ test('已有安装保留设置，首次配置入口不会覆盖资料', { timeou
     await rm(userData, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
 });
+
+const button = (page: Page, name: RegExp) => page.getByRole('button', { name });
+const STEP_NEXT = /^(下一步|Next)$/;
+const FINISH = /^(完成|Finish)$/;
+
+async function waitForWelcome(page: Page) {
+  await page.locator('.first-launch-root[data-step="welcome"]').waitFor();
+}
+
+/** 等待主窗口出现并显示工作区，同时确认引导窗口已关闭。 */
+async function handOffToWorkspace(
+  application: ElectronApplication,
+  guide: Page,
+  action: () => Promise<void>,
+) {
+  const [mainPage] = await Promise.all([
+    waitForMainWindow(application),
+    guide.waitForEvent('close'),
+    action(),
+  ]);
+  assert.notEqual(new URL(mainPage.url()).searchParams.get('surface'), 'first-launch');
+  return mainPage;
+}
+
+test('引导窗口：重启仍显示欢迎页，跳过后进入工作区且不再出现', { timeout: 90_000 }, async () => {
+  const userData = await mkdtemp(join(tmpdir(), 'limea-first-launch-skip-'));
+  let current: Awaited<ReturnType<typeof launch>> | undefined;
+  try {
+    current = await launch(userData);
+    await waitForWelcome(current.page);
+    assert.equal(await current.page.locator('.first-launch-window-view').count(), 1);
+    await current.page.getByRole('heading', { name: 'LimeA' }).waitFor();
+    assert.equal(
+      await current.page.locator('.first-launch-rail [aria-current="step"]').textContent(),
+      await current.page.evaluate(() =>
+        document.documentElement.lang === 'zh-CN' ? '出发' : 'Depart',
+      ),
+    );
+    await current.application.close();
+    current = undefined;
+
+    current = await launch(userData);
+    await waitForWelcome(current.page);
+    // 进入第一步再跳过：任一步都能结束首次配置。
+    await button(current.page, /^(配置基础项|Set up basics)$/).click();
+    await current.page.locator('.first-launch-root[data-step="profile"]').waitFor();
+    const guide = current.page;
+    await handOffToWorkspace(current.application, guide, () =>
+      button(guide, /^(跳过|Skip)$/).click(),
+    );
+    await current.application.close();
+    current = undefined;
+
+    current = await launch(userData);
+    await current.page.locator('button.sidebar-profile').waitFor();
+    assert.deepEqual(await current.page.evaluate(() => window.limea.getFirstLaunchState()), {
+      status: 'skipped',
+    });
+  } finally {
+    await current?.application.close();
+    assert.ok(userData.startsWith(join(tmpdir(), 'limea-first-launch-skip-')));
+    await rm(userData, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+});
+
+test(
+  '引导窗口：分步填写并完成，失效模型回到记忆步骤提示重新选择',
+  { timeout: 120_000 },
+  async () => {
+    const userData = await mkdtemp(join(tmpdir(), 'limea-first-launch-form-'));
+    let current: Awaited<ReturnType<typeof launch>> | undefined;
+    try {
+      // 引导窗口不能写模型设置；先启动一次写入模型档案再重启。
+      current = await launch(userData);
+      await writeMemoryModel(current.application, userData);
+      await current.application.close();
+      current = undefined;
+
+      current = await launch(userData);
+      const { application, page } = current;
+      await waitForWelcome(page);
+      await button(page, /^(配置基础项|Set up basics)$/).click();
+
+      // 第 1 步：关于你
+      await application.evaluate(({ dialog }, path) => {
+        dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] });
+      }, avatarPath);
+      await button(page, /^(选择头像|Choose avatar)$/).click();
+      await page.locator('.first-launch-identity img').waitFor();
+      assert.equal(await page.evaluate(() => window.limea.getUserAvatar()), null);
+      await page.locator('#first-launch-nickname').fill('小林');
+      await page.locator('#first-launch-call-preference').fill('林同学');
+      await button(page, STEP_NEXT).click();
+
+      // 第 2 步：界面。返回上一步后草稿仍在。
+      await page.locator('.first-launch-root[data-step="interface"]').waitFor();
+      await button(page, /^(上一步|Back)$/).click();
+      assert.equal(await page.locator('#first-launch-nickname').inputValue(), '小林');
+      await button(page, STEP_NEXT).click();
+      await page.getByRole('radio', { name: /^(莫比乌斯环|Möbius loop)$/ }).click();
+      await button(page, STEP_NEXT).click();
+
+      // 第 3 步：工作方式
+      await page.locator('.first-launch-root[data-step="work"]').waitFor();
+      const permission = page.getByRole('combobox', { name: /^(默认权限档位|Default permission)/ });
+      await page.waitForFunction(
+        () =>
+          !document.querySelector<HTMLButtonElement>('[aria-labelledby="first-launch-permission"]')
+            ?.disabled,
+      );
+      await permission.click();
+      await page.getByRole('option', { name: /^(请求审批|Request approval)$/ }).click();
+      await button(page, STEP_NEXT).click();
+
+      // 第 4 步：记忆。删除模型文件让所选模型失效，验证提示后关闭记忆完成。
+      await page.locator('.first-launch-root[data-step="memory"]').waitFor();
+      await page.locator('#first-launch-memory-enabled').click();
+      await page.getByRole('combobox', { name: /^(整理模型|Organization model)/ }).click();
+      await page.getByRole('option').first().click();
+      await rm(join(userData, 'settings', 'model-profile.json'));
+      await button(page, FINISH).click();
+      await page.locator('.first-launch-field-error[role="alert"]').waitFor();
+      assert.equal(await page.locator('.first-launch-root').getAttribute('data-step'), 'memory');
+      assert.deepEqual(await page.evaluate(() => window.limea.getFirstLaunchState()), {
+        status: 'pending',
+      });
+      await page.locator('#first-launch-memory-enabled').click();
+      const mainPage = await handOffToWorkspace(application, page, () =>
+        button(page, FINISH).click(),
+      );
+
+      const settings = await mainPage.evaluate(async () => ({
+        state: await window.limea.getFirstLaunchState(),
+        profile: await window.limea.getUserProfile(),
+        avatar: await window.limea.getUserAvatar(),
+        appearance: await window.limea.getAppearanceSettings(),
+        permission: (await window.limea.getCommandSettings()).defaultPermissionMode,
+        memory: (await window.limea.memory.getOverview()).settings.enabled,
+      }));
+      assert.deepEqual(settings.state, { status: 'completed' });
+      assert.equal(settings.profile.nickname, '小林');
+      assert.equal(settings.profile.callPreference, '林同学');
+      assert.match(settings.avatar ?? '', /^data:image\/png;base64,/);
+      assert.equal(settings.appearance.processAnimation, 'mobius');
+      assert.equal(settings.permission, 'request');
+      assert.equal(settings.memory, false);
+      await mainPage.locator('.sidebar-profile img').waitFor();
+    } finally {
+      await current?.application.close();
+      assert.ok(userData.startsWith(join(tmpdir(), 'limea-first-launch-form-')));
+      await rm(userData, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    }
+  },
+);

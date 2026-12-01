@@ -51,6 +51,7 @@ test(
       LIMEA_DISABLE_SANDBOX_SETUP: '1',
       LIMEA_MODEL_HTTP_DEBUG: '1',
       LIMEA_USER_DATA_DIR: directory,
+      LIMEA_SKIP_FIRST_LAUNCH: '1',
     };
     delete environment.ELECTRON_RUN_AS_NODE;
     delete environment.ELECTRON_RENDERER_URL;

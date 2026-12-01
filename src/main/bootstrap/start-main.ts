@@ -15,10 +15,13 @@ export async function startMain(): Promise<void> {
   try {
     await app.whenReady();
     // 新安装的待配置状态必须先于 SQLite 初始化持久化。
-    const firstLaunchState = await openFirstLaunchState(app.getPath('userData'));
+    const firstLaunchState = await openFirstLaunchState(app.getPath('userData'), {
+      // 自动测试默认绕过首次配置页；发布版忽略此变量。
+      skipForNewInstall: !app.isPackaged && process.env['LIMEA_SKIP_FIRST_LAUNCH'] === '1',
+    });
     host = composeHost(early.dispose, firstLaunchState);
     early.setActivationHandler(host.activate);
-    await host.windows.openOrFocus();
+    await host.openOrFocus();
     if (host.startup.getSnapshot().phase === 'quitting') return;
     await host.backend.start();
     if (host.startup.getSnapshot().phase === 'quitting') return;

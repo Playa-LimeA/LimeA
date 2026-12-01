@@ -63,6 +63,7 @@ test(
     const env: NodeJS.ProcessEnv = {
       ...process.env,
       LIMEA_USER_DATA_DIR: profile,
+      LIMEA_SKIP_FIRST_LAUNCH: '1',
       LIMEA_DISABLE_SANDBOX_SETUP: '1',
       LIMEA_MODEL_HTTP_DEBUG: '0',
     };

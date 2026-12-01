@@ -28,12 +28,22 @@ function missing(error: unknown): boolean {
   return (error as NodeJS.ErrnoException).code === 'ENOENT';
 }
 
-export async function openFirstLaunchState(userData: string) {
+/**
+ * `skipForNewInstall` 只供开发模式的自动测试使用：无标记的新目录直接记为已跳过，
+ * 不影响已有标记和已有安装的判定。
+ */
+export async function openFirstLaunchState(
+  userData: string,
+  options: { skipForNewInstall?: boolean } = {},
+) {
   const settingsDirectory = join(userData, 'settings');
   const filePath = join(settingsDirectory, 'first-launch.json');
   let state: FirstLaunchState;
 
-  async function write(next: FinishedState | { status: 'pending' }): Promise<void> {
+  async function write(
+    next: FinishedState | { status: 'pending' },
+    isCurrent?: () => boolean,
+  ): Promise<void> {
     const temporary = `${filePath}.${randomUUID()}.tmp`;
     try {
       await mkdir(settingsDirectory, { recursive: true });
@@ -43,10 +53,13 @@ export async function openFirstLaunchState(userData: string) {
         flag: 'wx',
         flush: true,
       });
+      if (isCurrent && !isCurrent())
+        throw new FirstLaunchError('first-launch-request-expired', '首次配置请求已失效');
       await rename(temporary, filePath);
       state = next;
     } catch (error) {
       await rm(temporary, { force: true }).catch(() => {});
+      if (error instanceof FirstLaunchError) throw error;
       throw new FirstLaunchError('first-launch-state-write-failed', '无法保存首次配置状态', error);
     }
   }
@@ -88,12 +101,12 @@ export async function openFirstLaunchState(userData: string) {
   const saved = await read();
   if (saved) state = saved;
   else if (await hasExistingData()) state = { status: 'existing' };
-  else await write({ status: 'pending' });
+  else await write({ status: options.skipForNewInstall ? 'skipped' : 'pending' });
 
   return {
     get: (): FirstLaunchState => ({ ...state }),
-    async finish(next: FinishedState): Promise<FirstLaunchState> {
-      if (state.status === 'pending') await write(next);
+    async finish(next: FinishedState, isCurrent: () => boolean): Promise<FirstLaunchState> {
+      if (state.status === 'pending') await write(next, isCurrent);
       return { ...state };
     },
   };

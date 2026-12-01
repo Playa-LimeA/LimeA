@@ -13,6 +13,7 @@ function launchFileApplication(profile: string, environment?: NodeJS.ProcessEnv)
     ...process.env,
     ...environment,
     LIMEA_USER_DATA_DIR: profile,
+    LIMEA_SKIP_FIRST_LAUNCH: '1',
     LIMEA_DISABLE_SANDBOX_SETUP: '1',
   };
   delete env.ELECTRON_RUN_AS_NODE;

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test, { type TestContext } from 'node:test';
@@ -74,6 +74,18 @@ test('跳过持久化，并丢弃未提交的头像', async (t) => {
   });
   assert.deepEqual(await f.profile.get(), DEFAULT_USER_PROFILE);
   assert.equal(await f.profile.readAvatar(), null);
+});
+
+test('跳过标记提交前归属失效，保留待配置并清理临时文件', async (t) => {
+  const directory = await dataDirectory(t);
+  const state = await openFirstLaunchState(directory);
+  await assert.rejects(
+    state.finish({ status: 'skipped' }, () => false),
+    { code: 'first-launch-request-expired' },
+  );
+  assert.deepEqual(await readdir(join(directory, 'settings')), ['first-launch.json']);
+  assert.deepEqual((await openFirstLaunchState(directory)).get(), { status: 'pending' });
+  assert.deepEqual(await state.finish({ status: 'skipped' }, currentWindow), { status: 'skipped' });
 });
 
 test('合并资料和外观指定字段，省略值保留各自当前设置', async (t) => {
@@ -218,6 +230,33 @@ test('完成失败可重试，关机等待进行中的保存', async (t) => {
   assert.deepEqual((await openFirstLaunchState(f.directory)).get(), { status: 'completed' });
   assert.deepEqual(await f.setup.complete(input, currentWindow), { status: 'completed' });
   assert.equal(saves, 2);
+});
+
+test('已接纳的提交在写入完成标记前失去归属时，保留待配置和已保存的资料', async (t) => {
+  const savingPermission = Promise.withResolvers<void>();
+  const releasePermission = Promise.withResolvers<void>();
+  const f = await fixture(t, {
+    async savePermission() {
+      savingPermission.resolve();
+      await releasePermission.promise;
+    },
+  });
+  let isOwner = true;
+  const submitted = assert.rejects(
+    f.setup.complete({ profile: { nickname: '青柠' }, permissionMode: 'request' }, () => isOwner),
+    { code: 'first-launch-request-expired' },
+  );
+  await savingPermission.promise;
+  isOwner = false;
+  releasePermission.resolve();
+  await submitted;
+
+  assert.deepEqual(f.setup.get(), { status: 'pending' });
+  assert.deepEqual((await openFirstLaunchState(f.directory)).get(), { status: 'pending' });
+  assert.equal((await f.profile.get()).nickname, '青柠');
+  assert.deepEqual(await f.setup.complete({}, currentWindow), { status: 'completed' });
+  assert.deepEqual((await openFirstLaunchState(f.directory)).get(), { status: 'completed' });
+  assert.equal((await f.profile.get()).nickname, '青柠');
 });
 
 const modelSelection = { profileId: 'profile', offeringId: 'offering' };

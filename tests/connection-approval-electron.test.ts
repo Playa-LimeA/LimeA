@@ -152,6 +152,7 @@ test('聊天内宿主卡片一次确认，插件不能通过桥或模拟点击�
   const env: NodeJS.ProcessEnv = {
     ...process.env,
     LIMEA_USER_DATA_DIR: join(root, 'profile'),
+    LIMEA_SKIP_FIRST_LAUNCH: '1',
     LIMEA_DISABLE_SANDBOX_SETUP: '1',
   };
   delete env.ELECTRON_RUN_AS_NODE;
