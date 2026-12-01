@@ -320,6 +320,7 @@ export type BackendOperation =
       };
     }
   | { type: 'close-conversation'; subscriptionId: string }
+  | { type: 'list-work-session-attention' }
   | {
       type: 'list-sessions';
       input?: {

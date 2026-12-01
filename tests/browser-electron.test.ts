@@ -10,6 +10,7 @@ import type { AddressInfo } from 'node:net';
 import { _electron as electron, type ElectronApplication } from 'playwright';
 import type { ChatEvent } from '../src/shared/contracts/chat.ts';
 import type { DesktopApi } from '../src/shared/contracts/app.ts';
+import { DESKTOP_IPC } from '../src/shared/protocol/desktop-ipc.ts';
 import { protocolStream } from './fixtures/model-protocol-stream.ts';
 import { readProtocolStream } from './fixtures/read-protocol-stream.ts';
 import { ConversationView } from '../src/ui/default/features/chat/message-events.ts';
@@ -709,6 +710,36 @@ for (const permissionMode of ['full', 'request', 'auto'] as const)
         await visiblePage('B', true);
         await visiblePage('A', false);
         if (permissionMode === 'full') {
+          await app.evaluate(({ ipcMain }, channel) => {
+            type ListHandler = (
+              event: Electron.IpcMainInvokeEvent,
+              input: Parameters<DesktopApi['listSessions']>[0],
+            ) => ReturnType<DesktopApi['listSessions']>;
+            const original = (
+              Reflect.get(ipcMain, '_invokeHandlers') as Map<string, ListHandler>
+            ).get(channel);
+            if (!original) throw new Error('Missing session list handler');
+            const started = Promise.withResolvers<void>();
+            const release = Promise.withResolvers<void>();
+            Reflect.set(process, 'workAttentionListGate', {
+              started: started.promise,
+              release: release.resolve,
+            });
+            let held = false;
+            ipcMain.removeHandler(channel);
+            ipcMain.handle(
+              channel,
+              async (event, input: Parameters<DesktopApi['listSessions']>[0]) => {
+                const listing = await original(event, input);
+                if (!held && listing.items.some((item) => item.title === 'browser-assist')) {
+                  held = true;
+                  started.resolve();
+                  await release.promise;
+                }
+                return listing;
+              },
+            );
+          }, DESKTOP_IPC.chatListSessions);
           const assistRun = await page.evaluate(() =>
             window.limea.startRun({
               sessionId: null,
@@ -718,8 +749,34 @@ for (const permissionMode of ['full', 'request', 'auto'] as const)
               permissionMode: 'full',
             }),
           );
-          await page.reload();
-          await page.locator(`[data-session-id="${assistRun.session.sessionId}"]`).click();
+          const sessionRow = page.locator(
+            `.sidebar-session[data-session-id="${assistRun.session.sessionId}"]`,
+          );
+          const waitingForAssistance = sessionRow
+            .locator('.sidebar-session-attention')
+            .filter({ hasText: /^待协助$/ });
+          try {
+            await app.evaluate(async () => {
+              const gate = Reflect.get(process, 'workAttentionListGate') as {
+                started: Promise<void>;
+              };
+              await gate.started;
+            });
+            assert.equal(await sessionRow.count(), 0);
+            // 置顶回执废弃尚未返回的首页读取，待处理的新会话仍应补读进列表。
+            await page
+              .locator(`.sidebar-session[data-session-id="${ids[1]}"]`)
+              .click({ button: 'right' });
+            await page.getByRole('menuitem', { name: '置顶会话', exact: true }).click();
+            await waitingForAssistance.waitFor();
+          } finally {
+            await app.evaluate(() => {
+              const gate = Reflect.get(process, 'workAttentionListGate') as { release: () => void };
+              gate.release();
+            });
+          }
+          assert.equal(await sessionRow.getAttribute('data-selected'), 'false');
+          await sessionRow.click();
           await page.getByText('浏览器等待人工操作', { exact: true }).waitFor();
           assert.equal(counts.get('Assist'), 3);
           const state = await page.evaluate(
@@ -734,11 +791,13 @@ for (const permissionMode of ['full', 'request', 'auto'] as const)
           assert.equal(questions[0]?.runId, assistRun.run.runId);
           assert.equal(questions[0]?.deadlineAt, null);
           await page.reload();
-          await page.locator(`[data-session-id="${assistRun.session.sessionId}"]`).click();
+          await waitingForAssistance.waitFor();
+          await sessionRow.click();
           await page.getByText('浏览器等待人工操作', { exact: true }).waitFor();
           await mkdir(resolve('artifacts/browser-ui'), { recursive: true });
           await page.screenshot({ path: resolve('artifacts/browser-ui/assistance.png') });
           await page.getByRole('button', { name: '已完成，继续任务', exact: true }).click();
+          await waitingForAssistance.waitFor({ state: 'hidden' });
           await page
             .getByTestId('chat')
             .getByText('browser-assist-done', { exact: true })

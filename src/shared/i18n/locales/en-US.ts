@@ -1982,6 +1982,12 @@ export const enUS = {
     addProjectPlaceholder: 'Add project',
     recentSessions: 'Recent conversations',
     sessionRunning: 'Conversation is running',
+    sessionAttention: {
+      question: 'Reply needed',
+      approval: 'Approval needed',
+      'browser-assistance': 'Help needed',
+      multiple: 'Action needed',
+    },
     justNow: 'Just now',
     minuteAgo: '1 minute ago',
     minutesAgo: '{{count}} minutes ago',

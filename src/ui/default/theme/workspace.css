@@ -897,6 +897,7 @@ body[data-sidebar-resizing='true'] * {
 }
 .sidebar-session-time,
 .sidebar-project-last-activity,
+.sidebar-session-attention,
 .sidebar-session-running {
   flex: 0 0 auto;
   margin-left: auto;
@@ -904,6 +905,10 @@ body[data-sidebar-resizing='true'] * {
   font-size: var(--ui-text-caption);
   font-weight: var(--ui-weight-normal);
   line-height: var(--ui-leading-label);
+}
+.sidebar-session-attention {
+  color: var(--warning);
+  white-space: nowrap;
 }
 .sidebar-session-running {
   display: inline-flex;

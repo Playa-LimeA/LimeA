@@ -132,7 +132,7 @@ import { createRunController } from '../../harness';
 import { createModelDriver, resolveCallCapabilities } from './model-driver';
 import { createConversationStream } from '../../application/conversations/conversation-stream';
 import type { DatabaseProgress } from '../../shared/contracts/database';
-import type { ChatEvent } from '../../shared/contracts/chat';
+import type { ChatEvent, WorkSessionAttention } from '../../shared/contracts/chat';
 import type { BackendModelContext } from '../../shared/protocol/backend';
 
 import { createBuiltinTools } from './builtin-tools';
@@ -246,12 +246,20 @@ export function composeServices(options: {
 }) {
   const diagnose = options.modelHttpDebug ? createModelDiagnosticLogger() : undefined;
   diagnose?.('backend.ready-for-diagnostics', { pid: process.pid, bodyLogLimitBytes: 65536 });
+  const workSessionAttentionChanged = () => {
+    try {
+      options.onChatEvent({ type: 'work-session-attention-changed' });
+    } catch {
+      // 侧栏恢复时会重读，广播失败不影响运行和数据库写入。
+    }
+  };
   const database = createDatabaseClient({
     databasePath: join(options.dataDirectory, 'limea.sqlite'),
     migrationsDirectory: join(options.entryDirectory, 'database-migrations'),
     workerPath: join(options.entryDirectory, 'database-worker.cjs'),
     onProgress: options.onProgress,
     onFailure: options.onFailure,
+    onWorkSessionAttentionChanged: workSessionAttentionChanged,
   });
   let terminalShells: ReturnType<typeof discoverShells> | undefined;
   const userTerminals = createUserTerminalService({
@@ -1012,6 +1020,7 @@ export function composeServices(options: {
         return;
       }
       stream.apply(event);
+      if (event.type === 'run-unconfirmed') workSessionAttentionChanged();
       if (event.type === 'run-unconfirmed' && isTeamDirectSession(event.sessionId)) {
         const { type, sessionId, runId, messageId, errorCode } = event;
         options.onChatEvent({ type, sessionId, runId, messageId, errorCode });
@@ -1591,6 +1600,17 @@ export function composeServices(options: {
     chat,
   });
   return {
+    async listWorkSessionAttention(): Promise<WorkSessionAttention[]> {
+      const records = await database.store.listWorkSessionAttention();
+      const sessions = new Map<string, WorkSessionAttention>();
+      for (const { sessionId, runId, kind } of records) {
+        if (stream.isRunUnconfirmed(sessionId, runId)) continue;
+        const existing = sessions.get(sessionId);
+        if (existing) existing.kinds.push(kind);
+        else sessions.set(sessionId, { sessionId, kinds: [kind] });
+      }
+      return [...sessions.values()];
+    },
     connections,
     teamGroup,
     memory: memory.api,

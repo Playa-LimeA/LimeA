@@ -103,6 +103,7 @@ import type {
   ChatSideChat,
   StartSideChatRunInput,
   ChatSessionCursor,
+  WorkSessionAttention,
   ChatModelOption,
   ModelServiceVendor,
   ModelSettingsView,
@@ -1045,6 +1046,10 @@ export function registerDesktopIpc(
       });
     },
   );
+  ipcMain.handle(DESKTOP_IPC.chatListWorkSessionAttention, (event) => {
+    assertMainFrame(event);
+    return backend.request<WorkSessionAttention[]>({ type: 'list-work-session-attention' });
+  });
   ipcMain.handle(
     DESKTOP_IPC.chatBranchConversation,
     (event, input: { sessionId: string; messageId: string; title: string }) => {
@@ -1617,6 +1622,7 @@ export function registerDesktopIpc(
     ipcMain.removeHandler(DESKTOP_IPC.windowClose);
     ipcMain.removeHandler(DESKTOP_IPC.appQuit);
     ipcMain.removeHandler(DESKTOP_IPC.chatListSessions);
+    ipcMain.removeHandler(DESKTOP_IPC.chatListWorkSessionAttention);
     ipcMain.removeHandler(DESKTOP_IPC.chatUpdateSessionSidebar);
     ipcMain.removeHandler(DESKTOP_IPC.chatBranchConversation);
     ipcMain.removeHandler(DESKTOP_IPC.chatGetConversationBranch);

@@ -162,6 +162,7 @@ export const DESKTOP_IPC = {
   appQuit: 'limea:app:quit',
   windowStateChanged: 'limea:window:state-changed',
   chatListSessions: 'limea:chat:list-sessions',
+  chatListWorkSessionAttention: 'limea:chat:list-work-session-attention',
   chatUpdateSessionSidebar: 'limea:chat:update-sidebar',
   chatBranchConversation: 'limea:chat:branch-conversation',
   chatSubmitConversationCommand: 'limea:chat:submit-conversation-command',

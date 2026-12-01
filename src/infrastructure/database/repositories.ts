@@ -76,6 +76,7 @@ import type {
   SessionSummary,
   SyncConversationStore,
   SaveOutput,
+  WorkSessionAttentionRecord,
 } from '../../application/ports/conversation-store.ts';
 import type { ChatMessagePart } from '../../shared/contracts/chat.ts';
 import { MAX_MESSAGE_OUTPUT_BYTES } from '../../shared/contracts/message-limits.ts';
@@ -426,6 +427,19 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
   const sideChatsAvailable = Boolean(
     db.prepare("SELECT 1 FROM sqlite_schema WHERE name='side_chats'").get(),
   );
+  const listedSessionFilters = [
+    `sessions.session_id NOT GLOB '${teamDirectPrefix}*'`,
+    `sessions.session_id NOT GLOB '${teamGroupSessionPrefix}*'`,
+    ...(agentsAvailable
+      ? [
+          'NOT EXISTS(SELECT 1 FROM subagent_sessions a WHERE a.child_session_id=sessions.session_id)',
+        ]
+      : []),
+    // 侧聊会话只经主会话的侧边对话标签访问，不进入会话列表。
+    ...(sideChatsAvailable
+      ? ['NOT EXISTS(SELECT 1 FROM side_chats c WHERE c.side_session_id=sessions.session_id)']
+      : []),
+  ];
   const columns = db.prepare('PRAGMA table_info(sessions)').all();
   const modesAvailable = columns.some((column) => column['name'] === 'conversation_mode');
   const workspaceAvailable = columns.some((column) => column['name'] === 'workspace_root');
@@ -496,6 +510,14 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
   );
   const toolsAvailable = Boolean(
     db.prepare("SELECT 1 FROM sqlite_schema WHERE name = 'tool_executions'").get(),
+  );
+  const attentionTables = new Set(
+    db
+      .prepare(
+        "SELECT name FROM sqlite_schema WHERE name IN ('tool_questions','tool_approvals','team_work_questions')",
+      )
+      .all()
+      .map((row) => row['name']),
   );
   const one = <T>(sql: string, ...args: SQLInputValue[]): T | null =>
     (db.prepare(sql).get(...args) as unknown as T | undefined) ?? null;
@@ -953,17 +975,7 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
           : '1';
       const filters = [
         archiveFilter,
-        `session_id NOT GLOB '${teamDirectPrefix}*'`,
-        `session_id NOT GLOB '${teamGroupSessionPrefix}*'`,
-        ...(agentsAvailable
-          ? [
-              'NOT EXISTS(SELECT 1 FROM subagent_sessions a WHERE a.child_session_id=sessions.session_id)',
-            ]
-          : []),
-        // 侧聊会话只经主会话的侧边对话标签访问，不进入会话列表。
-        ...(sideChatsAvailable
-          ? ['NOT EXISTS(SELECT 1 FROM side_chats c WHERE c.side_session_id=sessions.session_id)']
-          : []),
+        ...listedSessionFilters,
         modesAvailable ? 'conversation_mode = ?' : input.conversationMode === 'work' ? '1' : '0',
         ...(cursor ? ['(updated_at, session_id) < (?, ?)'] : []),
       ];
@@ -983,6 +995,36 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
         items,
         nextCursor: more && last ? { updatedAt: last.updatedAt, sessionId: last.sessionId } : null,
       };
+    },
+    listWorkSessionAttention() {
+      if (!toolsAvailable) return [];
+      const waiting = [];
+      if (attentionTables.has('tool_questions')) {
+        const ownQuestions = attentionTables.has('team_work_questions')
+          ? 'AND NOT EXISTS(SELECT 1 FROM team_work_questions w WHERE w.parent_question_id=q.question_id)'
+          : '';
+        waiting.push(`
+          SELECT t.run_id, CASE t.name WHEN 'BrowserControl' THEN 'browser-assistance' ELSE 'question' END AS kind
+          FROM tool_questions q JOIN tool_executions t ON t.execution_id=q.execution_id AND t.run_id=q.run_id
+          WHERE q.status='pending' AND t.status='running' AND t.name IN ('Ask','BrowserControl') ${ownQuestions}`);
+      }
+      if (attentionTables.has('tool_approvals')) {
+        // 权限确认可能发生在工具领取前；单个工具也可能先于整轮停止。
+        waiting.push(`
+          SELECT t.run_id, 'approval' AS kind FROM tool_approvals a JOIN tool_executions t USING(execution_id)
+          WHERE a.status='pending' AND a.automatic=0 AND t.status IN ('queued','running')`);
+      }
+      if (!waiting.length) return [];
+      return db
+        .prepare(
+          `WITH waiting AS (${waiting.join(' UNION ALL ')})
+           SELECT DISTINCT sessions.session_id AS sessionId, r.run_id AS runId, waiting.kind
+           FROM waiting JOIN runs r USING(run_id) JOIN sessions ON sessions.session_id=r.session_id
+           WHERE r.status='running' AND ${listedSessionFilters.join(' AND ')}
+             ${modesAvailable ? "AND sessions.conversation_mode='work'" : ''}
+           ORDER BY sessionId, waiting.kind`,
+        )
+        .all() as unknown as WorkSessionAttentionRecord[];
     },
     updateSessionSidebar(value) {
       const input = sessionSidebarInput.parse(value);

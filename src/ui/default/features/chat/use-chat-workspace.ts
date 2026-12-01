@@ -112,8 +112,8 @@ export function useChatWorkspace(
   const readableSession = useRef<string | null>(null);
   const pendingReads = useRef(new Map<string, symbol>());
   const listRequests = useRef({ active: 0, archived: 0 });
-  // 侧栏写入会废弃旧列表回执，请继续读取未同步的自动标题。
-  const pendingTitleRefresh = useRef(false);
+  // 侧栏写入会废弃旧列表回执，需要补读尚未同步的列表变化。
+  const pendingSessionListRefresh = useRef(false);
   const generation = useRef(0);
   const mounted = useRef(true);
   const sending = useRef(false);
@@ -176,7 +176,7 @@ export function useChatWorkspace(
         ...(archived ? { archived: true } : {}),
       });
       if (!mounted.current || listRequests.current[list] !== request) return;
-      if (!archived) pendingTitleRefresh.current = false;
+      if (!archived) pendingSessionListRefresh.current = false;
       const updateList = archived ? setArchivedSessions : setSessions;
       updateList(applyPendingReads(page.items));
     },
@@ -184,6 +184,10 @@ export function useChatWorkspace(
   );
   const refreshSessions = useCallback(() => refreshSessionList(false), [refreshSessionList]);
   const refreshArchivedSessions = useCallback(() => refreshSessionList(true), [refreshSessionList]);
+  const invalidateSessions = useCallback(() => {
+    pendingSessionListRefresh.current = true;
+    return refreshSessions();
+  }, [refreshSessions]);
   const refreshCharacters = useCallback(async () => {
     const value = await services.characterLibrary({ type: 'list' });
     if (!mounted.current) return;
@@ -219,7 +223,7 @@ export function useChatWorkspace(
           );
         setSessions(updateUnread);
         setArchivedSessions(updateUnread);
-        if (pendingTitleRefresh.current) void refreshSessions().catch(() => {});
+        if (pendingSessionListRefresh.current) void refreshSessions().catch(() => {});
       } catch {
         // 打开对话不因未读标记保存失败而失败；下一次刷新会从数据库恢复状态。
       } finally {
@@ -449,7 +453,7 @@ export function useChatWorkspace(
         .then(([sessionPage, options, settings, catalog, workspaceChoices, archivedPage]) => {
           if (disposed) return;
           if (sessionRequest === listRequests.current.active) {
-            pendingTitleRefresh.current = false;
+            pendingSessionListRefresh.current = false;
             setSessions(applyPendingReads(sessionPage.items));
           } else void refreshSessions().catch(() => {});
           if (archivedRequest === listRequests.current.archived)
@@ -494,8 +498,7 @@ export function useChatWorkspace(
         event.type === 'session-title-changed' &&
         event.conversationMode === conversationMode
       ) {
-        pendingTitleRefresh.current = true;
-        void refreshSessions().catch(() => {});
+        void invalidateSessions().catch(() => {});
       }
     });
     const unsubscribeStartup = services.onStartupStateChanged(onStartupState);
@@ -519,6 +522,7 @@ export function useChatWorkspace(
   }, [
     closeSubscription,
     applyPendingReads,
+    invalidateSessions,
     refreshFinishedSession,
     refreshSessions,
     refreshArchivedSessions,
@@ -594,7 +598,7 @@ export function useChatWorkspace(
           );
         setSessions(applyPatch);
         setArchivedSessions(applyPatch);
-        if (pendingTitleRefresh.current) void refreshSessions().catch(() => {});
+        if (pendingSessionListRefresh.current) void refreshSessions().catch(() => {});
       }
       return session;
     },
@@ -939,6 +943,7 @@ export function useChatWorkspace(
     clearError: () => setError(null),
     selectSession,
     updateSessionSidebar,
+    invalidateSessions,
     refreshSessions,
     refreshArchivedSessions,
     refreshConversation: useCallback(async () => {

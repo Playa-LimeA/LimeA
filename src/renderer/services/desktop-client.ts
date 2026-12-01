@@ -177,6 +177,7 @@ export function createDesktopClient(i18n: i18n): DesktopApi {
     saveImageAnnotation: (input) => bridge.saveImageAnnotation(input),
     planImageAnnotationInsert: (input) => bridge.planImageAnnotationInsert(input),
     listSessions: (input) => bridge.listSessions(input),
+    listWorkSessionAttention: () => bridge.listWorkSessionAttention(),
     updateSessionSidebar: (input) => bridge.updateSessionSidebar(input),
     branchConversation: (input) => bridge.branchConversation(input),
     submitConversationCommand: (input) => bridge.submitConversationCommand(input),
