@@ -851,6 +851,9 @@ test(
     await composer.fill(prompt);
     await composer.press('Enter');
     await preamble.waitFor();
+    const workingStatus = turn.locator('.chat-standard-avatar').getByRole('status');
+    await workingStatus.getByText('正在工作', { exact: true }).waitFor();
+    await workingStatus.locator('[data-animation="ring"]').waitFor();
     assert.equal(await groups.count(), 0, '工具增量尚未到达时应已显示文字');
     assert.equal(await summary.count(), 0);
     assert.ok(requestPrompts[0]?.length, '对照系统提示应来自真实模型请求');
@@ -886,6 +889,7 @@ test(
     const summaryTrigger = summary.locator(':scope > .chat-process-trigger');
     await summaryTrigger.and(page.locator('[aria-expanded="false"]')).waitFor();
     await expectCompletedCounts(summaryTrigger);
+    await workingStatus.waitFor({ state: 'hidden' });
     assert.equal(
       await summaryTrigger.evaluate((button) => document.activeElement === button),
       true,

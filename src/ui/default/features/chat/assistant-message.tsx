@@ -488,6 +488,7 @@ export const AssistantMessage = memo(function AssistantMessage({
         </Suspense>
       )}
       {!activityInHeader &&
+        !standard &&
         working &&
         message.contextCompaction?.status !== 'running' &&
         !message.parts.some((part) => part.kind === 'tool' || part.text.trim()) && (

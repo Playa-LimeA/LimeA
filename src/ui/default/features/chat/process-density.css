@@ -171,10 +171,6 @@ button.chat-summary:hover {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.chat-activity-body > .chat-activity-counts:first-child {
-  color: var(--foreground);
-}
-
 .chat-activity-text {
   flex: 0 0 auto;
   white-space: nowrap;
@@ -218,6 +214,24 @@ button.chat-summary:hover {
   margin-inline-start: calc(var(--ui-icon-md) / 2);
   padding-inline-start: calc(var(--ui-icon-md) / 2 + var(--ui-space-2));
   border-inline-start: 1px solid var(--border-subtle);
+}
+
+.chat-standard-work-status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ui-gap-icon);
+}
+
+.chat-standard-process .chat-process[data-standard-group] {
+  border-bottom: 0;
+}
+
+.chat-process[data-density='standard'] > .chat-activity {
+  font-size: var(--ui-text-base);
+}
+
+.chat-process[data-density='standard'] > .chat-activity .chat-activity-time {
+  font-size: var(--ui-text-sm);
 }
 
 .chat-standard-process > .chat-plan {

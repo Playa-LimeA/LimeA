@@ -2305,6 +2305,7 @@ export const enUS = {
     reasoningContent: 'Visible reasoning',
     process: {
       working: 'Working for {{seconds}}s',
+      workingStatus: 'Working',
       elapsed: '{{seconds}}s elapsed',
       worked: 'Worked for {{seconds}}s',
       interrupted: 'Interrupted after {{seconds}}s',

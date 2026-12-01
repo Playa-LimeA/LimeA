@@ -2182,6 +2182,7 @@ export const zhCN = {
     reasoningContent: '可见思考内容',
     process: {
       working: '工作中 {{seconds}} 秒',
+      workingStatus: '正在工作',
       elapsed: '已运行 {{seconds}} 秒',
       worked: '已工作 {{seconds}} 秒',
       interrupted: '工作已中断 · {{seconds}} 秒',

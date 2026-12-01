@@ -15,9 +15,10 @@ import type { DeliveredSteer } from '../../../../shared/contracts/session-inputs
 import { setReasoningPreference } from './message-events';
 import { InterruptedRequestNotice, type RequestDetailsIdentity } from './model-request-feedback';
 import { nativeSearchKey, readNativeSearchPart } from './native-search-parts';
+import { ProcessActivityIndicator } from './process-activity-indicator';
 import { ProcessStatusLine, UnifiedProcessActivity } from './process-overview';
 import { ProcessPlanCard } from './process-plan-card';
-import { isPinnedTool, latestTodo } from './process-summary';
+import { getProcessActivity, isPinnedTool, latestTodo } from './process-summary';
 import {
   getStandardAnswerParts,
   groupStandardProcess,
@@ -209,6 +210,17 @@ export function StandardProcessView({
 }) {
   const { t } = useTranslation('shell');
   const complete = message.status === 'complete';
+  const activity = useMemo(
+    () =>
+      working && getProcessActivity(message, { waitingForQuizContinue, waitingForCommand }).kind,
+    [message, waitingForCommand, waitingForQuizContinue, working],
+  );
+  const waiting =
+    activity === 'awaitingApproval' ||
+    activity === 'awaitingAnswer' ||
+    activity === 'awaitingQuizContinue' ||
+    activity === 'waitingForCommand' ||
+    activity === 'retrying';
   const ended = message.status !== 'partial';
   const nodes = useMemo(
     () => groupStandardProcess(message.parts, message.steers ?? [], ended),
@@ -331,7 +343,15 @@ export function StandardProcessView({
           </Collapsible.Content>
         </Collapsible.Root>
       ) : (
-        <div className="chat-process-summary chat-standard-avatar">{avatar}</div>
+        <div className="chat-process-summary chat-standard-avatar">
+          {avatar}
+          {working && (
+            <span className="chat-standard-work-status" role="status">
+              <ProcessActivityIndicator active={!waiting} animation="ring" />
+              {waiting ? t(`chat.process.activity.${activity}`) : t('chat.process.workingStatus')}
+            </span>
+          )}
+        </div>
       )}
       {!hasFold && planCard}
       {visible.map(renderNode)}
