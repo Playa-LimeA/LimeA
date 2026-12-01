@@ -11,6 +11,7 @@ import electronPath from 'electron';
 import { _electron as electron } from 'playwright';
 import { protocolStream, stripRuntimeNotices } from './fixtures/model-protocol-stream.ts';
 import { readProtocolStream } from './fixtures/read-protocol-stream.ts';
+import { seedProcessDensity } from './fixtures/process-density.ts';
 import type { DesktopApi } from '../src/shared/contracts/app';
 import { DESKTOP_IPC } from '../src/shared/protocol/desktop-ipc.ts';
 
@@ -213,6 +214,7 @@ test(
   { timeout: 120000 },
   async () => {
     const directory = await mkdtemp(join(tmpdir(), 'limea-ask-desktop-'));
+    await seedProcessDensity(directory, 'compact');
     const requests: unknown[] = [];
     const errors: Error[] = [];
     const server = createServer(async (request, response) => {

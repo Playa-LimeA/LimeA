@@ -11,6 +11,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import electronPath from 'electron';
 import { _electron as electron } from 'playwright';
 import type { Page } from 'playwright';
+import { seedProcessDensity } from './fixtures/process-density.ts';
 
 // electron 默认导出在类型上是跨进程导出对象，运行时才是可执行文件路径。
 const electronExecutable: string = electronPath as unknown as string;
@@ -927,6 +928,7 @@ for (const protocol of ['anthropic', 'chat-completions', 'responses'] as const) 
     { timeout: 90000 },
     async () => {
       const directory = await mkdtemp(join(tmpdir(), 'limea-reasoning-view-'));
+      await seedProcessDensity(directory, 'compact');
       const nextReasoning = Promise.withResolvers<void>();
       const finish = Promise.withResolvers<void>();
       const requests: unknown[] = [];

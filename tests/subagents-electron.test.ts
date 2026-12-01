@@ -12,6 +12,7 @@ import type { DesktopApi } from '../src/shared/contracts/app.ts';
 import type { AgentSnapshot, SubagentSettings } from '../src/shared/contracts/subagents.ts';
 import { readProtocolStream } from './fixtures/read-protocol-stream.ts';
 import { protocolStream } from './fixtures/model-protocol-stream.ts';
+import { seedProcessDensity } from './fixtures/process-density.ts';
 declare const window: Window & { limea: DesktopApi };
 
 async function waitFor(
@@ -31,6 +32,7 @@ test(
   { timeout: 90000 },
   async () => {
     const profile = await mkdtemp(join(tmpdir(), 'limea-subagents-ui-'));
+    await seedProcessDensity(profile, 'compact');
     const pending: ServerResponse[] = [];
     let rootRequests = 0;
     let childRequests = 0;

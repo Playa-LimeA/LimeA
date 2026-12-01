@@ -13,6 +13,7 @@ import { _electron as electron, type ElectronApplication } from 'playwright';
 import type { DesktopApi } from '../src/shared/contracts/app.ts';
 import { protocolStream } from './fixtures/model-protocol-stream.ts';
 import { readProtocolStream } from './fixtures/read-protocol-stream.ts';
+import { seedProcessDensity } from './fixtures/process-density.ts';
 import { DESKTOP_IPC } from '../src/shared/protocol/desktop-ipc.ts';
 import type { IpcMainInvokeEvent } from 'electron';
 import type {
@@ -26,6 +27,7 @@ test(
   { timeout: 90000, skip: process.platform !== 'win32' },
   async () => {
     const directory = await mkdtemp(join(tmpdir(), 'limea-command-lifecycle-'));
+    await seedProcessDensity(join(directory, 'profile'), 'compact');
     const root = join(directory, 'workspace');
     await mkdir(root);
     let calls = 0,

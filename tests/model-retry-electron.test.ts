@@ -9,9 +9,11 @@ import { join, resolve } from 'node:path';
 import electronPath from 'electron';
 import { _electron as electron, type Locator } from 'playwright';
 import { protocolStream } from './fixtures/model-protocol-stream.ts';
+import { seedProcessDensity } from './fixtures/process-density.ts';
 
 test('真实桌面模型经代理重试、流式恢复并拒绝重定向', { timeout: 90000 }, async () => {
   const directory = await mkdtemp(join(tmpdir(), 'limea-retry-ui-'));
+  await seedProcessDensity(directory, 'compact');
   let application;
   const diagnostics = [];
   let requests = 0;
