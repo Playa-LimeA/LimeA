@@ -443,6 +443,10 @@ export function createConversationStream(options: {
         throw new ChatServiceError('invalid-conversation-subscription', '会话订阅参数无效');
       closeSubscription(subscriptionId);
     },
+    isRunUnconfirmed(sessionId: string, runId: string): boolean {
+      const live = sessions.get(sessionId)?.live;
+      return live?.runId === runId && live.unconfirmed === true;
+    },
     dispose(): void {
       closed = true;
       for (const [sessionId, state] of sessions) flush(sessionId, state);

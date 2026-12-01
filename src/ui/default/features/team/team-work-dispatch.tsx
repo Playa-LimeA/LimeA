@@ -297,7 +297,7 @@ export function useTeamWorkTasks(
         timer = setTimeout(() => void refresh(), 1000);
     };
     const unsubscribe = services.onChatEvent((event) => {
-      if (event.sessionId === sessionId && event.type === 'session-inputs-changed') void refresh();
+      if (event.type === 'session-inputs-changed' && event.sessionId === sessionId) void refresh();
     });
     void refresh();
     return () => {

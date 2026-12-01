@@ -1942,6 +1942,12 @@ export const zhCN = {
     addProjectPlaceholder: '添加项目',
     recentSessions: '最近会话',
     sessionRunning: '会话正在运行',
+    sessionAttention: {
+      question: '待回答',
+      approval: '待审批',
+      'browser-assistance': '待协助',
+      multiple: '待处理',
+    },
     justNow: '刚刚',
     minuteAgo: '1分钟前',
     minutesAgo: '{{count}}分钟前',

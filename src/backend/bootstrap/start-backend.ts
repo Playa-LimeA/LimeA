@@ -533,6 +533,8 @@ export function startBackend(modelFetch: typeof fetch): void {
         return services.chat.closeConversation(operation.subscriptionId);
       case 'list-sessions':
         return services.chat.listSessions(operation.input);
+      case 'list-work-session-attention':
+        return services.listWorkSessionAttention();
       case 'update-session-sidebar':
         return services.chat.updateSessionSidebar(operation.input);
       case 'branch-conversation':

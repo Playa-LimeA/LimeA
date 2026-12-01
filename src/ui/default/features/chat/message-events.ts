@@ -705,14 +705,9 @@ export class ConversationViewSubscription {
 /** 快照可能已包含提前到达的增量；偏移按 JS 字符串长度去重，不重复拼接正文。 */
 export function applyMessageEvent(event: ChatEvent, current: ChatMessage[]): ChatMessage[] {
   if (
-    event.type === 'message-stream' ||
-    event.type === 'session-title-changed' ||
-    event.type === 'next-message-suggestion-invalidated' ||
-    event.type === 'session-inputs-changed' ||
-    event.type === 'team-letter-delivered' ||
-    event.type === 'team-skills-changed' ||
-    event.type === 'team-notice-started' ||
-    event.type === 'team-office-activity-changed'
+    event.type !== 'output-delta' &&
+    event.type !== 'run-finished' &&
+    event.type !== 'run-unconfirmed'
   )
     return current;
   return current.map((message) => {

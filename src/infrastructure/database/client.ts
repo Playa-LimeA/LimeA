@@ -42,6 +42,7 @@ export function createDatabaseClient(options: {
   migrationsDirectory: string;
   onProgress?: (progress: DatabaseProgress) => void;
   onFailure?: (error: Error) => void;
+  onWorkSessionAttentionChanged?: () => void;
 }) {
   const worker = new Worker(options.workerPath, {
     workerData: {
@@ -121,6 +122,21 @@ export function createDatabaseClient(options: {
     method: Key,
     ...args: Parameters<DatabaseMethods[Key]>
   ): ReturnType<DatabaseMethods[Key]> => request(method, args) as ReturnType<DatabaseMethods[Key]>;
+  function notifyWorkSessionAttentionAfter<Value>(
+    operation: Promise<Value>,
+    changed?: (value: Value) => boolean,
+  ): Promise<Value> {
+    const notify = options.onWorkSessionAttentionChanged;
+    if (!notify) return operation;
+    return operation.then((value) => {
+      try {
+        if (!changed || changed(value)) notify();
+      } catch {
+        // 侧栏失效通知不能改变已提交操作的回执。
+      }
+      return value;
+    });
+  }
   const store: ConversationStore &
     SearchStore &
     PluginStore &
@@ -231,7 +247,7 @@ export function createDatabaseClient(options: {
     skipClaimedTownEventPolishJobs: (input) => invoke('skipClaimedTownEventPolishJobs', input),
     recoverTownEventPolishJobs: () => invoke('recoverTownEventPolishJobs'),
     listMcpServers: (...args) => invoke('listMcpServers', ...args),
-    saveMcpServer: (...args) => invoke('saveMcpServer', ...args),
+    saveMcpServer: (...args) => notifyWorkSessionAttentionAfter(invoke('saveMcpServer', ...args)),
     publishMcpCatalog: (...args) => invoke('publishMcpCatalog', ...args),
     disconnectMcpServer: (...args) => invoke('disconnectMcpServer', ...args),
     listMcpBindings: (...args) => invoke('listMcpBindings', ...args),
@@ -573,7 +589,11 @@ export function createDatabaseClient(options: {
     queryUsageBuckets: (offsetMs) => invoke('queryUsageBuckets', offsetMs),
     queryProfileUsage: (offsetMs, includePluginCalls) =>
       invoke('queryProfileUsage', offsetMs, includePluginCalls),
-    createQuestion: (input) => invoke('createQuestion', input),
+    createQuestion: (input) =>
+      notifyWorkSessionAttentionAfter(
+        invoke('createQuestion', input),
+        (record) => record.status === 'pending',
+      ),
     getQuestion: (input) => invoke('getQuestion', input),
     gradePopQuiz: (input) => invoke('gradePopQuiz', input),
     continuePopQuiz: (input) => invoke('continuePopQuiz', input),
@@ -591,12 +611,20 @@ export function createDatabaseClient(options: {
     listSideChatTurns: (sessionId) => invoke('listSideChatTurns', sessionId),
     readSideChatSource: (input) => invoke('readSideChatSource', input),
     listSessionTodos: (sessionId) => invoke('listSessionTodos', sessionId),
-    answerQuestion: (input) => invoke('answerQuestion', input),
-    settleQuestion: (input) => invoke('settleQuestion', input),
-    createApproval: (input) => invoke('createApproval', input),
+    answerQuestion: (input) => notifyWorkSessionAttentionAfter(invoke('answerQuestion', input)),
+    settleQuestion: (input) =>
+      notifyWorkSessionAttentionAfter(
+        invoke('settleQuestion', input),
+        (record) => record.status !== 'pending',
+      ),
+    createApproval: (input) =>
+      notifyWorkSessionAttentionAfter(
+        invoke('createApproval', input),
+        (record) => record.status === 'pending',
+      ),
     getApproval: (input) => invoke('getApproval', input),
     listApprovals: (input) => invoke('listApprovals', input),
-    decideApproval: (input) => invoke('decideApproval', input),
+    decideApproval: (input) => notifyWorkSessionAttentionAfter(invoke('decideApproval', input)),
     registerWorkspace: (input, mode) => invoke('registerWorkspace', input, mode),
     getWorkspace: (input) => invoke('getWorkspace', input),
     findProjectByPrimary: (root) => invoke('findProjectByPrimary', root),
@@ -620,12 +648,16 @@ export function createDatabaseClient(options: {
     captureToolPolicy: (input) => invoke('captureToolPolicy', input),
     queueTool: (input) => invoke('queueTool', input),
     claimTool: (input) => invoke('claimTool', input),
-    finishTool: (input) => invoke('finishTool', input),
+    finishTool: (input) =>
+      notifyWorkSessionAttentionAfter(invoke('finishTool', input), (record) =>
+        Boolean(record.approvalPending || record.questionPending),
+      ),
     getToolExecution: (input) => invoke('getToolExecution', input),
     getLatestReadSnapshot: (input) => invoke('getLatestReadSnapshot', input),
     createSession: (input) => invoke('createSession', input),
     getSession: (id) => invoke('getSession', id),
     listSessions: (input) => invoke('listSessions', input),
+    listWorkSessionAttention: () => invoke('listWorkSessionAttention'),
     listTeamDirectChats: () => invoke('listTeamDirectChats'),
     updateSessionSidebar: (input) => invoke('updateSessionSidebar', input),
     claimAutoSessionTitle: (input) => invoke('claimAutoSessionTitle', input),
@@ -645,7 +677,7 @@ export function createDatabaseClient(options: {
     getRun: (id) => invoke('getRun', id),
     getActiveRun: (id) => invoke('getActiveRun', id),
     saveOutput: (input) => invoke('saveOutput', input),
-    finishRun: (input) => invoke('finishRun', input),
+    finishRun: (input) => notifyWorkSessionAttentionAfter(invoke('finishRun', input)),
     listMessages: (input) => invoke('listMessages', input),
     listOldestMessages: (input) => invoke('listOldestMessages', input),
     getMessage: (id) => invoke('getMessage', id),

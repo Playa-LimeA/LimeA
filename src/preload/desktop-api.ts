@@ -265,6 +265,7 @@ export function createDesktopApi(): DesktopApi {
     planImageAnnotationInsert: (input) =>
       ipcRenderer.invoke(DESKTOP_IPC.imageAnnotationPlan, input),
     listSessions: (input) => ipcRenderer.invoke(DESKTOP_IPC.chatListSessions, input),
+    listWorkSessionAttention: () => ipcRenderer.invoke(DESKTOP_IPC.chatListWorkSessionAttention),
     updateSessionSidebar: (input) =>
       ipcRenderer.invoke(DESKTOP_IPC.chatUpdateSessionSidebar, input),
     branchConversation: (input) => ipcRenderer.invoke(DESKTOP_IPC.chatBranchConversation, input),

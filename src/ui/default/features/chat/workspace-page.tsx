@@ -37,6 +37,7 @@ import { CharacterAvatar, characterAvatarUrl } from '../../components/character-
 import { ConversationCharacterPicker } from './conversation-character-picker';
 import { TooltipProvider } from '../../components/ui/tooltip';
 import { useChatWorkspace } from './use-chat-workspace';
+import { useWorkSessionAttention } from './use-work-session-attention';
 import { useFileChangeCard } from './use-file-change-card';
 import type { FileChangeDetailsIdentity } from './file-change-details';
 import { WorkspaceSidebar } from './workspace-sidebar';
@@ -304,6 +305,16 @@ function WorkspaceContent({
   const [view, setActiveView] = useState<ActiveView | { teamReturnView: ActiveView }>('workspace');
   const activeView = typeof view === 'string' ? view : 'settings';
   const chat = useChatWorkspace(services, conversationMode, active, activeView === 'workspace');
+  const attentionBySession = useWorkSessionAttention(
+    services,
+    active && conversationMode === 'work',
+    {
+      sessions: chat.sessions,
+      archivedSessions: chat.archivedSessions,
+      listReady: !chat.isLoading,
+      refreshSessions: chat.invalidateSessions,
+    },
+  );
   const externalWork = useExternalWork(
     services,
     conversationMode === 'work' ? chat.activeSessionId : null,
@@ -1548,6 +1559,7 @@ function WorkspaceContent({
                     isLoading={chat.isLoading}
                     nickname={nickname}
                     runningBySession={chat.runningBySession}
+                    attentionBySession={attentionBySession}
                     onNewSession={() => startNewSession()}
                     onOpenSettings={openSettings}
                     onOpenAutomations={openAutomations}

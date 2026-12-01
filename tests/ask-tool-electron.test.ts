@@ -210,11 +210,12 @@ test(
 );
 
 test(
-  '真实桌面 Ask 重载、Esc 回退、整批提交、设置失败、倒计时、停止与超时回显',
+  '真实桌面 Ask 后台待答、重载、Esc 回退、整批提交、设置失败、倒计时、停止与超时回显',
   { timeout: 120000 },
   async () => {
     const directory = await mkdtemp(join(tmpdir(), 'limea-ask-desktop-'));
     await seedProcessDensity(directory, 'compact');
+    const releaseFirstQuestion = Promise.withResolvers<void>();
     const requests: unknown[] = [];
     const errors: Error[] = [];
     const server = createServer(async (request, response) => {
@@ -226,6 +227,7 @@ test(
         assert.ok(body.tools.some((tool) => tool.function?.name === 'Ask'));
         const messages = stripRuntimeNotices(body.messages);
         if (messages.at(-1)?.role !== 'tool') {
+          if (requests.length === 1) await releaseFirstQuestion.promise;
           response.writeHead(200, { 'content-type': 'text/event-stream' });
           response.end(
             readProtocolStream('chat-completions', input, {
@@ -343,6 +345,21 @@ test(
       assert.match(invalidSettings, /询问设置字段无效/);
       await page.locator('.cy-composer textarea').fill('桌面询问测试');
       await page.locator('.cy-composer textarea').press('Enter');
+      const sessionRow = () => page.locator('.sidebar-session').filter({ hasText: '桌面询问测试' });
+      const waitingForAnswer = () =>
+        sessionRow()
+          .locator('.sidebar-session-attention')
+          .filter({ hasText: /^待回答$/ });
+      await sessionRow().and(page.locator('[data-selected="true"]')).waitFor();
+      await page.locator('.sidebar-action-primary').click();
+      await sessionRow().and(page.locator('[data-selected="false"]')).waitFor();
+      releaseFirstQuestion.resolve();
+      await waitingForAnswer().waitFor();
+      assert.equal(await page.locator('.ask-card').isVisible(), false);
+
+      await page.reload();
+      await waitingForAnswer().waitFor();
+      await sessionRow().click();
       let card = page.locator('.ask-card');
       await card.waitFor();
       const questionId = await card.getAttribute('data-question-id');
@@ -385,6 +402,7 @@ test(
       await card.locator('.ask-collapse').click();
       await card.waitFor({ state: 'hidden' });
       await page.locator('.ask-resume').waitFor();
+      await waitingForAnswer().waitFor();
       assert.equal(
         await page.locator('.cy-composer textarea').isVisible(),
         false,
@@ -503,6 +521,7 @@ test(
       await otherAnswer.press('Enter');
       assert.equal(await card.locator('textarea').inputValue(), '修复优先');
       await card.locator('textarea').press('Enter');
+      await waitingForAnswer().waitFor({ state: 'hidden' });
       await card.waitFor({ state: 'hidden' });
       await page.locator('.cy-composer textarea').waitFor({ state: 'visible' });
       await page
@@ -528,6 +547,7 @@ test(
       await page.locator('.cy-composer textarea').press('Enter');
       card = page.locator('.ask-card');
       await card.waitFor();
+      await waitingForAnswer().waitFor();
       const secondId = await card.getAttribute('data-question-id');
       assert.notEqual(secondId, questionId);
       const second = await page.evaluate(
@@ -587,6 +607,7 @@ test(
         second[0].runId,
       );
       await card.waitFor({ state: 'hidden' });
+      await waitingForAnswer().waitFor({ state: 'hidden' });
       await page.waitForFunction(
         async (id) =>
           (await (window.limea as unknown as DesktopApi).listMessages({ sessionId: id })).items
@@ -619,6 +640,8 @@ test(
         },
       );
       assert.equal(requests.length, 3, '冷启动不重放旧问题');
+      await sessionRow().waitFor();
+      assert.equal(await waitingForAnswer().isVisible(), false);
       await page.locator('.sidebar-session').filter({ hasText: '桌面询问测试' }).click();
       await page.waitForFunction(() => {
         const field = document.querySelector<HTMLTextAreaElement>('.cy-composer textarea');
@@ -633,7 +656,9 @@ test(
         Number.parseInt(await card.locator('.ask-countdown').innerText()) <= 30,
         '新批次重建倒计时',
       );
+      await waitingForAnswer().waitFor();
       await card.waitFor({ state: 'hidden', timeout: 45000 });
+      await waitingForAnswer().waitFor({ state: 'hidden' });
       await page.getByTestId('chat').getByText('回答超时，继续任务', { exact: true }).waitFor();
       await page.locator('.chat-process-trigger[aria-expanded="false"]').last().click();
       await page.locator('.chat-summary[aria-expanded="false"]').last().click();
@@ -651,8 +676,25 @@ test(
       );
       assert.equal(await history.getByText(/^(未回答|Unanswered)$/).count(), 3);
       assert.equal(requests.length, 5, '超时返回空答案后继续模型，不重复提问');
+
+      await page.locator('.cy-composer textarea').fill('冷启动前待答');
+      await page.locator('.cy-composer textarea').press('Enter');
+      await waitingForAnswer().waitFor();
+      await application!.close();
+      application = undefined;
+      page = await launch();
+      await sessionRow().waitFor();
+      assert.deepEqual(
+        await page.evaluate(() =>
+          (window.limea as unknown as DesktopApi).listWorkSessionAttention(),
+        ),
+        [],
+      );
+      assert.equal(await waitingForAnswer().isVisible(), false);
+      assert.equal(requests.length, 6, '后台重启结束遗留等待且不重放问题');
       assert.deepEqual(errors, []);
     } finally {
+      releaseFirstQuestion.resolve();
       await application?.close();
       server.closeAllConnections();
       await new Promise<void>((accept) => server.close(() => accept()));
