@@ -11,6 +11,7 @@ import type {
   FileSearchResult,
   FileEvent,
   FileErrorCode,
+  ExternalFileApplication,
 } from '../../../../../shared/contracts/files';
 import {
   isNewerWatchStatus,
@@ -34,6 +35,8 @@ export interface FileReveal {
 export interface FileViewState {
   status: 'idle' | 'loading' | 'ready' | 'error';
   error: FileErrorCode | null;
+  openingExternally: boolean;
+  externalOpenError: { relativePath: string; code: FileErrorCode } | null;
   directories: Map<string, DirectorySnapshot>;
   loading: Set<string>;
   directoryErrors: Map<string, FileErrorCode | 'cache-limit'>;
@@ -57,6 +60,8 @@ export interface FileViewState {
 const initial = (): FileViewState => ({
   status: 'idle',
   error: null,
+  openingExternally: false,
+  externalOpenError: null,
   directories: new Map(),
   loading: new Set(),
   directoryErrors: new Map(),
@@ -209,6 +214,8 @@ export class FileViewController {
         .catch(() => {});
     this.update({
       status: 'idle',
+      openingExternally: false,
+      externalOpenError: null,
       preview: null,
       highlight: null,
       directories: new Map(),
@@ -419,6 +426,33 @@ export class FileViewController {
     return this.aliases.get(path) ?? path;
   }
   resolvePath = (path: string) => this.canonicalPath(path);
+  canOpenExternally = (relativePath: string) => {
+    const path = this.canonicalPath(relativePath);
+    return (
+      this.active &&
+      this.context !== null &&
+      this.value.status === 'ready' &&
+      (path === '.' || (this.value.current === path && this.value.preview?.relativePath === path))
+    );
+  };
+
+  openExternally = async (path: string, application: ExternalFileApplication): Promise<boolean> => {
+    if (this.value.openingExternally || !this.canOpenExternally(path)) return false;
+    const generation = this.generation;
+    const relativePath = this.canonicalPath(path);
+    this.update({ openingExternally: true, externalOpenError: null });
+    try {
+      await this.call('openExternally', { relativePath, application });
+      return true;
+    } catch (error) {
+      if (generation === this.generation)
+        this.update({ externalOpenError: { relativePath, code: code(error) } });
+      return false;
+    } finally {
+      if (generation === this.generation) this.update({ openingExternally: false });
+    }
+  };
+
   getReadingState = (path: string): TabReadingState | undefined => {
     const state = this.reading.get(this.canonicalPath(path));
     return state

@@ -7,8 +7,13 @@ import { FileReadError } from '../../harness/ports/file-reader';
 import { CommandError } from '../../shared/contracts/commands';
 import { SkillError } from '../../shared/contracts/skills';
 import { isAbsolute } from 'node:path';
-import type { BackendCommand, BackendEvent, BackendOperation } from '../../shared/protocol/backend';
-import type { BackendModelContext } from '../../shared/protocol/backend';
+import {
+  fileExternalOpenTargetSchema,
+  type BackendCommand,
+  type BackendEvent,
+  type BackendModelContext,
+  type BackendOperation,
+} from '../../shared/protocol/backend';
 import type {
   PluginDialogRequest,
   PluginDialogResult,
@@ -315,10 +320,12 @@ export function startBackend(modelFetch: typeof fetch): void {
         return services.imageAnnotations.save(operation.input);
       case 'plan-image-annotation-insert':
         return services.imageAnnotations.plan(operation.input);
-      case 'file-browser':
-        return fileResultSchemas[operation.input.type].parse(
-          await services.files.request(operation.input, operation.epoch),
-        );
+      case 'file-browser': {
+        const result = await services.files.request(operation.input, operation.epoch);
+        if (operation.input.type === 'openExternally')
+          return fileExternalOpenTargetSchema.parse(result);
+        return fileResultSchemas[operation.input.type].parse(result);
+      }
       case 'get-character-settings':
         return services.characters.settings();
       case 'save-character-settings':

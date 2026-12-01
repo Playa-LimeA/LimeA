@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import type {
   ChatEvent,
   ChatMessageCursor,
@@ -31,6 +32,13 @@ export interface BackendModelContext {
   userProfile: UserProfile;
   selection?: { profileId: string; offeringId: string };
 }
+
+/** 仅由后台和桌面主进程交换，文件视图对渲染进程只返回提交状态。 */
+export const fileExternalOpenTargetSchema = z.strictObject({
+  path: z.string().min(1),
+  kind: z.enum(['file', 'directory']),
+});
+export type FileExternalOpenTarget = z.infer<typeof fileExternalOpenTargetSchema>;
 
 export type BackendOperation =
   | { type: 'mcp'; input: import('../contracts/mcp').McpRequest }

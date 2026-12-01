@@ -32,6 +32,7 @@ export const DESKTOP_IPC = {
   importCharacterCard: 'limea:characters:import',
   exportCharacterCard: 'limea:characters:export',
   filesRequest: 'files:request',
+  filesExternalOpenIcons: 'files:external-open-icons',
   messageImage: 'limea:message-image',
   imageAnnotationGet: 'limea:image-annotation:get',
   imageAnnotationSave: 'limea:image-annotation:save',

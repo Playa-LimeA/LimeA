@@ -58,6 +58,7 @@ export function createDesktopApi(): DesktopApi {
     importCharacterCard: () => ipcRenderer.invoke(DESKTOP_IPC.importCharacterCard),
     exportCharacterCard: (id) => ipcRenderer.invoke(DESKTOP_IPC.exportCharacterCard, id),
     files: {
+      getExternalOpenIcons: () => ipcRenderer.invoke(DESKTOP_IPC.filesExternalOpenIcons),
       requestSerialized: (input) => ipcRenderer.invoke(DESKTOP_IPC.filesRequest, input),
       async request(input) {
         const reply = JSON.parse(

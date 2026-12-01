@@ -35,6 +35,7 @@ export function createDesktopClient(i18n: i18n): DesktopApi {
     importCharacterCard: () => bridge.importCharacterCard(),
     exportCharacterCard: (id) => bridge.exportCharacterCard(id),
     files: {
+      getExternalOpenIcons: () => bridge.files.getExternalOpenIcons?.() ?? Promise.resolve({}),
       async request(input) {
         if (!bridge.files.requestSerialized) return bridge.files.request(input);
         const reply = JSON.parse(
