@@ -1,0 +1,10 @@
+.chat-output-status {
+  margin-block: var(--ui-space-3);
+  color: var(--muted-foreground);
+  font-size: 0.9em;
+}
+.chat-output-pending {
+  min-height: 56px;
+  display: flex;
+  align-items: center;
+}

@@ -224,16 +224,6 @@
   background: transparent;
   border: 0;
 }
-.chat-output-status {
-  margin-block: var(--ui-space-3);
-  color: var(--muted-foreground);
-  font-size: 0.9em;
-}
-.chat-output-pending {
-  min-height: 56px;
-  display: flex;
-  align-items: center;
-}
 
 @container (max-width: 420px) {
   .chat-markdown .chat-output-thumbnail {

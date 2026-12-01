@@ -62,7 +62,8 @@ import {
 import { math } from './markdown-math';
 import { readOutputViewBlock } from '../../../../shared/output-view-markdown';
 import { parseOutputView } from '../../../../shared/contracts/output-view';
-import { OutputViewContent } from './output-view';
+import { OutputViewContent } from '../output-views/output-view';
+import './output-view-status.css';
 import {
   ContextMenu,
   ContextMenuContent,

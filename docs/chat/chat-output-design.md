@@ -201,7 +201,7 @@
 3. **第 2 步：产品打磨。** 调整图文尺寸和窄栏布局，完成复制、朗读、来源与停止后的状态。已用本地模拟模型验证协议与渲染；真实模型的遵循程度和实际上下文成本仍需使用时观察。
 4. **后续单独设计。** 后续按产品需要添加图表或流程图；可交互画板和演示另行定义受控宿主通信与持久状态，复用现有共享能力。
 
-实现位置：数据契约放 `src/shared/contracts/`；校验、语义文本转换供渲染与复制共用；组件和分发放现有 `components/ai-elements/`；输出能力配置在 `src/shared/conversation-modes.ts`；模型注入仍经过 `model-driver.ts`。不新增通用插件框架或独立前端运行时。
+数据契约在 `src/shared/contracts/`，复制与朗读共用语义文本转换。默认展示组件和卡片样式位于 `src/ui/default/components/output-views/`。Streamdown 的适配、流式占位与异常降级逻辑位于 `src/ui/default/components/ai-elements/content.tsx`，占位和降级样式就近维护。输出能力配置在 `src/shared/conversation-modes.ts`，模型提示词继续通过 `model-driver.ts` 注入。
 
 验收重点：
 
