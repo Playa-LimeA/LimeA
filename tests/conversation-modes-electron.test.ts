@@ -1208,9 +1208,11 @@ test(
     const serverEvents = new EventEmitter();
     const finishFirst = Promise.withResolvers<void>();
     const finishSecond = Promise.withResolvers<void>();
+    const onboarding = createOnboardingTally();
     const server = createServer(async (request, response) => {
       let body = '';
       for await (const chunk of request) body += chunk;
+      if (onboarding.answer(body, response)) return;
       const payload = JSON.parse(body) as (typeof requests)[number];
       requests.push(payload);
       const turn = requests.length;
@@ -1279,6 +1281,7 @@ test(
       for (const name of employees)
         await invite.getByRole('checkbox', { name, exact: true }).check();
       await invite.getByRole('button', { name: '确认邀请' }).click();
+      await onboarding.settle(employees.length);
       await root().getByRole('button', { name: '团队添加菜单' }).click();
       await page.getByRole('menuitem', { name: '创建群聊' }).click();
       const picker = page.getByRole('dialog', { name: '创建群聊' });
