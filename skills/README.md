@@ -11,6 +11,7 @@
 | [limea-guide（应用使用指南）](./limea-guide/SKILL.md)                       | 解答模型配置、工作区、审批、技能安装和语音使用问题。                   | 基础使用、音色复刻与错误排查。                 |
 | [limea-browser（浏览器操作）](./limea-browser/SKILL.md)                     | 指导模型使用侧边浏览器阅读和操作网页，处理控制权、过期观察及人工协助。 | 操作流程和恢复规则直接保存在技能正文中。       |
 | [limea-character-creator（角色卡制作）](./limea-character-creator/SKILL.md) | 创建、编辑和检查角色卡，整理人设、世界书、台词、音色绑定及发布资料。   | 角色文件格式、作品资料整理与角色仓库发布流程。 |
+| [limea-view（正文展示卡片）](./limea-view/SKILL.md)                         | 在工作、学习主会话中按场景展示结构化内容。                             | 图文列表、时间线和数值分配。                   |
 | [skill-creator（技能编写）](./skill-creator/SKILL.md)                       | 创建或修改可复用的技能目录，编写触发说明、操作步骤和资源指引。         | 格式与编写规则直接保存在技能正文中。           |
 
 ## 配套参考资料
@@ -26,6 +27,14 @@
 - [角色卡文件和写作](./limea-character-creator/references/character-files.md)：清单、人设、台词、世界书、打包和检查。
 - [音色绑定与作品资料整理](./limea-character-creator/references/voice-and-research.md)：本机音色档案、原作资料与引用核对。
 - [发布角色卡](./limea-character-creator/references/publishing.md)：角色仓库结构、目录清单、发布检查和更新流程。
+
+### 正文展示卡片
+
+工作、学习主会话绑定工作区且模型支持工具调用时，模型可按需从技能索引选择下列参考。[聊天输出展示](../docs/chat/chat-output-design.md)
+
+- 用缩略图、标题和简述介绍多个条目。[图文列表](./limea-view/references/image-list.md)
+- 按时间或阶段展示事件、学习路线和里程碑。[时间线](./limea-view/references/timeline.md)
+- 用同一单位展示某个总量的各组成部分。[数值分配](./limea-view/references/distribution.md)
 
 ## 如何使用
 

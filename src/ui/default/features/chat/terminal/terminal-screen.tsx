@@ -1,4 +1,4 @@
-// Adapted from DeepSeek Harness terminal.tsx, MIT. See THIRD_PARTY_NOTICES.md.
+// Adapted from DeepSeek Harness terminal.tsx, MIT. See NOTICE and LICENSES/DeepSeek-Harness-LICENSE.txt.
 import { useEffect, useRef } from 'react';
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
