@@ -8,10 +8,12 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import test from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
+import { pathToFileURL } from 'node:url';
 import sharp from 'sharp';
 import { _electron as electron, type ElectronApplication, type Page } from 'playwright';
 import type { DesktopApi } from '../src/shared/contracts/app.ts';
 import { protocolStream } from './fixtures/model-protocol-stream.ts';
+import { outputFence } from './fixtures/output-views.ts';
 import { DESKTOP_IPC } from '../src/shared/protocol/desktop-ipc.ts';
 declare const window: Window & { limea: DesktopApi };
 type AnnotationProbe = { release?: () => void; calls: number };
@@ -39,7 +41,7 @@ async function ready(page: Page) {
 test('本地图片流式展示、右栏缩放、文件树当前版本与历史快照', { timeout: 120000 }, async (t) => {
   const profile = await mkdtemp(join(tmpdir(), 'limea-local-image-ui-'));
   await mkdir(resolve('artifacts'), { recursive: true });
-  const responseReady = Promise.withResolvers<ServerResponse>();
+  let responseReady = Promise.withResolvers<ServerResponse>();
   const server = createServer(async (request, response) => {
     await Array.fromAsync(request);
     response.writeHead(200, { 'content-type': 'text/event-stream' });
@@ -470,6 +472,82 @@ test('本地图片流式展示、右栏缩放、文件树当前版本与历史�
       );
       assert.equal(await page!.locator('.cy-composer .annotation-message-label').count(), 1);
       assert.match(await page!.locator('.annotation-panel-insert').innerText(), /仅清单/);
+    });
+    await t.test('图文列表闭合后才加载本地缩略图，并沿用授权和历史快照', async () => {
+      const filename = '卡片 preview.png';
+      const localPath = join(dirname(path), filename);
+      const outsidePath = join(profile, 'outside.png');
+      const picture = await sharp({
+        create: { width: 360, height: 240, channels: 4, background: '#91bc70' },
+      })
+        .png()
+        .toBuffer();
+      await Promise.all([writeFile(localPath, picture), writeFile(outsidePath, picture)]);
+      const cardTitle = '图文卡片本地预览';
+      const prompt = '验证图文卡片本地图片';
+      const fence = outputFence({
+        v: 1,
+        type: 'image-list',
+        title: cardTitle,
+        items: [
+          {
+            title: '工作区条目',
+            description: '工作区图片可以打开消息快照。',
+            image: { path: filename, alt: '卡片工作区图片' },
+          },
+          {
+            title: '外部条目',
+            description: '外部图片未授权时仍显示条目。',
+            image: { path: pathToFileURL(outsidePath).href, alt: '卡片外部图片' },
+          },
+        ],
+      });
+      const card = () =>
+        page!.locator('[data-output-view="image-list"]').filter({ hasText: cardTitle });
+      const thumbnail = () => card().getByRole('button', { name: /卡片工作区图片.*在右侧查看/ });
+      const openSnapshot = async () => {
+        await thumbnail().click();
+        await page!.getByRole('tab', { name: `${filename} · 消息快照`, exact: true }).waitFor();
+        await page!.waitForFunction(
+          () =>
+            document.querySelector<HTMLImageElement>('.image-viewer-stage img')?.naturalWidth ===
+            360,
+        );
+      };
+
+      await page!.getByRole('button', { name: /新建会话/ }).click();
+      responseReady = Promise.withResolvers<ServerResponse>();
+      const composer = page!.locator('.cy-composer textarea');
+      await composer.fill(prompt);
+      await composer.press('Enter');
+      const cardResponse = await responseReady.promise;
+      cardResponse.write(
+        protocolStream('chat-completions', { chunks: [fence.slice(0, -3)], finish: false }),
+      );
+      await page!.locator('.chat-output-pending').waitFor();
+      assert.equal(await card().count(), 0);
+
+      cardResponse.write(
+        protocolStream('chat-completions', { chunks: ['```\n\n'], finish: false }),
+      );
+      await thumbnail().waitFor();
+      assert.equal(await thumbnail().isEnabled(), true);
+      assert.equal(await thumbnail().getByAltText('卡片工作区图片').count(), 1);
+      const denied = card().getByRole('button', { name: /卡片外部图片.*图片不可用/ });
+      await denied.waitFor();
+      assert.equal(await denied.isDisabled(), true);
+      assert.equal(await denied.locator('img').count(), 0);
+      assert.equal(await card().getByRole('heading', { name: '外部条目', exact: true }).count(), 1);
+      await openSnapshot();
+      assert.equal(await page!.getByRole('button', { name: '停止', exact: true }).count(), 1);
+      cardResponse.end(protocolStream('chat-completions', { finish: true }));
+      await page!.getByRole('button', { name: '停止', exact: true }).waitFor({ state: 'hidden' });
+
+      await rm(localPath);
+      await app!.close();
+      page = await launch();
+      await page.locator('.sidebar-session').filter({ hasText: prompt }).click();
+      await openSnapshot();
     });
     assert.deepEqual(errors, []);
   } catch (error) {

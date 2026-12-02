@@ -3,7 +3,6 @@ import type { GroupSchedulePromptContext } from '../../application/conversations
 import type { ToolDefinition } from '../../harness/ports/tool.ts';
 import { teamNoticeLanguageSample, teamReplyPrompt } from '../models/team-reply-prompt.ts';
 import { BLANK_CHARACTER_ID } from '../../shared/contracts/character-library.ts';
-import { selectOutputViewPrompt } from '../models/output-view-prompt.ts';
 import { finalizeModelContext } from '../models/prepare-model-context.ts';
 import {
   townStateMessage,
@@ -552,12 +551,6 @@ export async function createModelDriver(
                     promptLanguage === 'zh-CN'
                       ? systemPrompts?.output.zh
                       : systemPrompts?.output.en,
-                    selectOutputViewPrompt(
-                      promptLanguage === 'zh-CN'
-                        ? systemPrompts?.views.zh
-                        : systemPrompts?.views.en,
-                      modeConfig.outputViews,
-                    ),
                     userProfileInstruction,
                     searchPlan.mode === 'disabled'
                       ? promptLanguage === 'zh-CN'

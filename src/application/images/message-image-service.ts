@@ -6,9 +6,9 @@ import {
   type MessageImage,
   type MessageImageInput,
 } from '../../shared/contracts/local-images.ts';
-import { localImageSources } from '../../shared/local-image-reference.ts';
 import type { FilePreviews } from '../ports/file-browser-system.ts';
 import type { WorkspacePaths } from '../ports/workspace-paths.ts';
+import { messageImageSources } from './message-image-sources.ts';
 
 export function createMessageImageService(
   store: ConversationStore,
@@ -25,13 +25,7 @@ export function createMessageImageService(
     const message = await store.getMessage(request.messageId);
     if (!message || message.sessionId !== request.sessionId || message.role !== 'assistant')
       throw new Error('image-reference-missing');
-    const sources = [
-      ...new Set(
-        message.parts
-          .filter((part) => part.kind === 'text')
-          .flatMap((part) => localImageSources(part.text)),
-      ),
-    ].slice(0, 24);
+    const sources = messageImageSources(message);
     // The Markdown renderer percent-encodes Unicode and spaces. Keep the persisted
     // key from the original message, so both forms resolve to the same snapshot.
     const source = sources.find((candidate) => {
@@ -118,13 +112,7 @@ export function createMessageImageService(
   async function capture(messageId: string) {
     const message = await store.getMessage(messageId);
     if (!message || message.role !== 'assistant') return;
-    const sources = [
-      ...new Set(
-        message.parts
-          .filter((part) => part.kind === 'text')
-          .flatMap((part) => localImageSources(part.text)),
-      ),
-    ].slice(0, 24);
+    const sources = messageImageSources(message);
     for (const source of sources) {
       if (shutdown.signal.aborted) return;
       const key = JSON.stringify([messageId, source]);

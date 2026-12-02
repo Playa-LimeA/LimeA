@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { isLocalImageSource } from './local-images.ts';
 
 export const OUTPUT_VIEW_TYPES = ['image-list', 'timeline', 'distribution'] as const;
 export type OutputViewType = (typeof OUTPUT_VIEW_TYPES)[number];
@@ -25,6 +26,10 @@ function webUrl(image: boolean) {
     });
 }
 const source = z.strictObject({ label: title, url: webUrl(false) });
+const image = z.union([
+  z.strictObject({ url: webUrl(true), alt: title }),
+  z.strictObject({ path: z.string().refine(isLocalImageSource), alt: title }),
+]);
 const common = { v: z.literal(1), title, caption: description.optional() };
 export const outputViewSchema = z.discriminatedUnion('type', [
   z.strictObject({
@@ -35,7 +40,7 @@ export const outputViewSchema = z.discriminatedUnion('type', [
         z.strictObject({
           title,
           description,
-          image: z.strictObject({ url: webUrl(true), alt: title }).optional(),
+          image: image.optional(),
           source: source.optional(),
         }),
       )

@@ -3347,7 +3347,7 @@ test('Team 私聊在当前会话审批联网，复用同站授权并阻止被拒
     const root = page.locator('.workspace-root:visible');
     await root.getByRole('button', { name: '用户菜单' }).waitFor();
     await configureDirectModels(page, server);
-    await page.evaluate(async (endpoint) => {
+    const memberId = await page.evaluate(async (endpoint) => {
       await window.limea.saveDefaultPermission('full');
       await window.limea.saveSearchSource({
         providerId: 'limea.anysearch',
@@ -3356,8 +3356,9 @@ test('Team 私聊在当前会话审批联网，复用同站授权并阻止被拒
         apiKey: 'local-team-search-test',
       });
       await window.limea.selectSearchProvider('limea.anysearch');
-      for (const name of ['联网甲', '联网乙'])
-        await window.limea.characterLibrary({ type: 'create', name });
+      const first = await window.limea.characterLibrary({ type: 'create', name: '联网甲' });
+      await window.limea.characterLibrary({ type: 'create', name: '联网乙' });
+      return first.characterId;
     }, origin + '/');
     await root.locator('.cy-mode-switch').getByText('Team', { exact: true }).click();
     await root.getByRole('textbox', { name: '公司名称' }).fill('联网测试');
@@ -3426,12 +3427,14 @@ test('Team 私聊在当前会话审批联网，复用同站授权并阻止被拒
       calls.find((call) => call.input === disabledMessage)?.tools.sort(),
       teamDirectTools,
     );
-    const pending = await page.evaluate(async () => {
+    const pending = await page.evaluate(async (characterId) => {
       const api = window.limea as DesktopApi;
-      const [room] = await api.listTeamDirectChats();
+      const room = (await api.listTeamDirectChats()).find(
+        (chat) => chat.characterId === characterId,
+      );
       const record = room && (await api.listApprovals(room.sessionId))[0];
       return record ? { runId: record.runId, approvalId: record.request.approvalId } : null;
-    });
+    }, memberId);
     assert.ok(pending);
     await page.evaluate((runId) => window.limea.cancelRun(runId), pending.runId);
     await approval.waitFor({ state: 'detached' });
