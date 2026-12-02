@@ -71,9 +71,7 @@ export function selectMomentPosts(
   if (options.includeNotices) {
     const notices = db
       .prepare(
-        `SELECT * FROM (
-         SELECT q.id,q.post_id,q.state,q.error_code,json_extract(r.summary,'$.name') AS name,
-           row_number() OVER (PARTITION BY q.post_id ORDER BY q.id DESC) AS rank
+        `SELECT q.id,q.post_id,q.reply_to,q.state,q.error_code,json_extract(r.summary,'$.name') AS name
          FROM moments_reactions q JOIN character_library c ON c.character_id=q.character_id
          JOIN character_revisions r ON r.character_id=c.character_id AND r.revision=c.latest_revision
          WHERE q.post_id IN (${slots}) AND q.trigger_kind<>'character-post'
@@ -81,7 +79,7 @@ export function selectMomentPosts(
              AND EXISTS(SELECT 1 FROM moments_posts p, json_each(p.mentions) m
                WHERE p.id=q.post_id AND json_extract(m.value,'$.id')=q.character_id)))
            AND q.state IN ('pending','claimed','failed','no-model','unknown')
-       ) WHERE rank<=2 ORDER BY post_id,rank`,
+         ORDER BY q.post_id,q.id`,
       )
       .all(...ids);
     for (const row of notices) {
@@ -92,7 +90,10 @@ export function selectMomentPosts(
           : row.state === 'claimed'
             ? 'pending'
             : (row.state as MomentReplyNotice['state']);
-      (post.replyNotices ??= []).push({
+      const owner =
+        row.reply_to === null ? post : post.replies.find((comment) => comment.id === row.reply_to);
+      if (!owner) continue;
+      (owner.replyNotices ??= []).push({
         id: Number(row.id),
         name: String(row.name),
         state,

@@ -626,7 +626,8 @@ test('退圈及关闭动作取消用户任务，切档及重启保留仍有效�
   f.store.recoverMomentActions({ now: Date.now() });
   const unknown = f.store
     .momentsRequest({ op: 'read' })
-    .posts[0]!.replyNotices!.find((notice) => notice.state === 'unknown')!;
+    .posts[0]!.replies.find((comment) => comment.id === 'in-flight')!
+    .replyNotices!.find((notice) => notice.state === 'unknown')!;
   assert.equal(unknown.retryable, false);
   assert.throws(() =>
     f.store.momentsRequest({ op: 'retry-reply', postId: 'post', reactionId: unknown.id }),
@@ -660,7 +661,10 @@ test('failed and no-model replies may retry the same key; unknown stays terminal
   };
   s.momentsRequest(comment);
   const claim = () => f.store.claimMomentAction({ now: Date.now() });
-  const notice = () => f.store.momentsRequest({ op: 'read' }).posts[0]!.replyNotices![0]!;
+  const notice = () =>
+    f.store
+      .momentsRequest({ op: 'read' })
+      .posts[0]!.replies.find((comment) => comment.id === 'question')!.replyNotices![0]!;
   const first = claim()!;
   const retry = () =>
     f.store.momentsRequest({ op: 'retry-reply', postId: 'thread', reactionId: notice().id });
@@ -734,7 +738,9 @@ test('the 30 autonomous calls leave 10 user calls and the local day resets the b
       f.store.settleMomentAction({ id: job.id, outcome: 'skip' });
     }
   }
-  const capped = f.store.momentsRequest({ op: 'read' }).posts[0]!.replyNotices![0]!;
+  const capped = f.store
+    .momentsRequest({ op: 'read' })
+    .posts[0]!.replies.find((comment) => comment.id === 'q10')!.replyNotices![0]!;
   assert.equal(capped.state, 'daily-cap');
   assert.equal(
     db
@@ -1005,7 +1011,7 @@ test('normal shutdown before the model is called returns the @ interjection to p
   const after = rows();
   assert.deepEqual(after.reaction, { state: 'pending', job_id: null });
   assert.deepEqual(after.jobs, [{ state: 'failed', model_invoked: 0 }]);
-  const notice = f.store.momentsRequest({ op: 'read' }).posts[0]!.replyNotices![0]!;
+  const notice = f.store.momentsRequest({ op: 'read' }).posts[0]!.replies[0]!.replyNotices![0]!;
   assert.equal(notice.state, 'pending');
   await f.restart();
   f.store.recoverMomentActions({ now: Date.now() });
@@ -1079,6 +1085,112 @@ test('shutdown after the model was called records unknown and never retries', as
   await f.restart();
   f.store.recoverMomentActions({ now: Date.now() });
   assert.equal(f.store.claimMomentAction({ now: Date.now() }), null);
+});
+
+test('shutdown while admission returns refunds the unsent invocation and restart reclaims its reply', async (t) => {
+  const { f, store, rows } = await interjectionFixture(t);
+  const admitted = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  let sends = 0;
+  const service = createMomentsService({
+    store: {
+      ...store,
+      async beginMomentInvocation(input) {
+        const result = await store.beginMomentInvocation(input);
+        admitted.resolve();
+        await release.promise;
+        return result;
+      },
+    },
+    currentModel: async () => ({
+      model: {
+        async *stream() {
+          sends++;
+          yield { type: 'finish', finishReason: 'stop' };
+        },
+      },
+      replyLanguage: 'auto',
+      nickname: '小林',
+    }),
+  });
+  try {
+    await service.start();
+    await admitted.promise;
+    assert.equal(rows().jobs[0]?.model_invoked, 1);
+    const closing = service.dispose();
+    release.resolve();
+    await closing;
+    assert.equal(sends, 0);
+    assert.deepEqual(rows().jobs, [{ state: 'failed', model_invoked: 0 }]);
+    assert.deepEqual(rows().reaction, { state: 'pending', job_id: null });
+    using db = new DatabaseSync(f.databasePath, { readOnly: true });
+    assert.equal(
+      db.prepare('SELECT COUNT(*) AS total FROM moments_jobs WHERE date_key IS NOT NULL').get()
+        ?.total,
+      0,
+    );
+    await f.restart();
+    f.store.recoverMomentActions({ now: Date.now() });
+    const retry = f.store.claimMomentAction({ now: Date.now() });
+    assert.equal(retry?.replyTo, 'question');
+    assert.equal(f.store.beginMomentInvocation({ id: retry!.id, now: Date.now() }), 'ready');
+  } finally {
+    release.resolve();
+    await service.dispose();
+  }
+});
+
+test('newer unknown replies do not hide an older retryable reply on its original comment', async (t) => {
+  const { f } = await interjectionFixture(t);
+  const s = f.store;
+  const first = s.claimMomentAction({ now: Date.now() })!;
+  s.settleMomentAction({ id: first.id, outcome: 'no-model' });
+  for (const id of ['newer-one', 'newer-two']) {
+    s.momentsRequest({ op: 'comment', id, postId: 'thread', text: '@云 新问题', mentions: ['云'] });
+    const job = s.claimMomentAction({ now: Date.now() })!;
+    assert.equal(s.beginMomentInvocation({ id: job.id, now: Date.now() }), 'ready');
+    s.settleMomentAction({ id: job.id, outcome: 'unknown' });
+  }
+  const post = s.momentsRequest({ op: 'read' }).posts[0]!;
+  assert.deepEqual(
+    post.replies.map((comment) => ({
+      id: comment.id,
+      notices: comment.replyNotices?.map(({ state, retryable }) => ({ state, retryable })),
+    })),
+    [
+      { id: 'question', notices: [{ state: 'no-model', retryable: true }] },
+      { id: 'newer-one', notices: [{ state: 'unknown', retryable: false }] },
+      { id: 'newer-two', notices: [{ state: 'unknown', retryable: false }] },
+    ],
+  );
+  assert.equal(post.replyNotices?.length ?? 0, 0);
+  s.momentsRequest({
+    op: 'retry-reply',
+    postId: 'thread',
+    reactionId: post.replies[0]!.replyNotices![0]!.id,
+  });
+  assert.equal(s.claimMomentAction({ now: Date.now() })?.replyTo, 'question');
+});
+
+test('refunding an unsent admission preserves expiry and explicit revocation', async (t) => {
+  for (const revoked of [false, true]) {
+    const { f, rows } = await interjectionFixture(t);
+    const s = f.store;
+    const job = s.claimMomentAction({ now: Date.now() })!;
+    assert.equal(s.beginMomentInvocation({ id: job.id, now: Date.now() }), 'ready');
+    if (revoked) s.momentsRequest({ op: 'enable', enabled: false });
+    else {
+      using db = new DatabaseSync(f.databasePath);
+      db.prepare("UPDATE moments_reactions SET expires_at=0 WHERE reply_to='question'").run();
+    }
+    s.settleMomentAction({ id: job.id, outcome: 'not-sent' });
+    s.settleMomentAction({ id: job.id, outcome: 'not-sent' });
+    assert.equal(rows().jobs[0]?.model_invoked, 0);
+    assert.equal(rows().reaction.state, revoked ? 'cancelled' : 'expired');
+    await f.restart();
+    f.store.recoverMomentActions({ now: Date.now() });
+    assert.equal(f.store.claimMomentAction({ now: Date.now() }), null);
+  }
 });
 
 test('character-interaction off and respond-only also end in-flight character-post jobs', async (t) => {

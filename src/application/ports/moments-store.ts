@@ -30,7 +30,7 @@ export interface MomentsStore {
   }): Promise<'ready' | 'stale' | 'daily-cap'>;
   settleMomentAction(input: {
     id: string;
-    outcome: 'publish' | 'skip' | 'interrupted' | 'no-model' | 'failed' | 'unknown';
+    outcome: 'publish' | 'skip' | 'interrupted' | 'not-sent' | 'no-model' | 'failed' | 'unknown';
     text?: string;
     errorCode?: 'daily-cap';
   }): Promise<void>;

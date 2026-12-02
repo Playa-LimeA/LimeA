@@ -30,6 +30,7 @@ export function MomentComposer({
     field.dispatchEvent(new Event('input', { bubbles: true }));
   }
   async function submit() {
+    if (busy || !text.trim() || text.length > 2000) return;
     const mentions = selectedMomentMentions(members, ids, text);
     const payload = JSON.stringify([text, mentions]);
     if (attempt.current?.payload !== payload)
@@ -70,7 +71,7 @@ export function MomentComposer({
           type="button"
           size="sm"
           onClick={() => void submit()}
-          disabled={busy || !text.trim()}
+          disabled={busy || !text.trim() || text.length > 2000}
         >
           <Send />
           {t('moments.send')}

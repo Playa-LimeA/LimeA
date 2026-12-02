@@ -30,6 +30,7 @@ export function createMomentsService(options: {
     if (signal.aborted) return { outcome: 'interrupted' };
     if (!current) return { outcome: 'no-model' };
     let started = false;
+    let admitted = false;
     let stale = false;
     let capped = false;
     try {
@@ -47,13 +48,15 @@ export function createMomentsService(options: {
             capped = admission === 'daily-cap';
             throw new Error('moment-action-rejected');
           }
-          started = true;
+          admitted = true;
           signal.throwIfAborted();
+          started = true;
         },
       });
     } catch (error) {
       // Once dispatched an incomplete response may already have incurred usage. Never replay it.
       if (started && !(error instanceof InvalidMomentResult)) return { outcome: 'unknown' };
+      if (admitted && !started) return { outcome: 'not-sent' };
       if (capped) return { outcome: 'failed', errorCode: 'daily-cap' };
       // Nothing was sent: the store gives the opportunity back unless it was revoked.
       return { outcome: stale || signal.aborted ? 'interrupted' : 'failed' };

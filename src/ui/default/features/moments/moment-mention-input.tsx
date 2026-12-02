@@ -1,4 +1,4 @@
-import type { Ref } from 'react';
+import { useImperativeHandle, useRef, type Ref } from 'react';
 import * as Mention from '@diceui/mention';
 import { useTranslation } from 'react-i18next';
 import type { CharacterSummary } from '../../../../shared/contracts/character-library';
@@ -38,12 +38,19 @@ export function MomentMentionInput({
   autoFocus?: boolean;
 }) {
   const { t } = useTranslation('shell');
+  const field = useRef<HTMLTextAreaElement>(null);
+  useImperativeHandle(inputRef, () => field.current!, []);
   return (
     <Mention.Root
       value={ids}
       onValueChange={onIdsChange}
       inputValue={text}
-      onInputValueChange={onTextChange}
+      onInputValueChange={(value) => {
+        const bounded = value.slice(0, maxLength);
+        // Mention insertion writes directly to the DOM, including when text is already full.
+        if (field.current && field.current.value !== bounded) field.current.value = bounded;
+        onTextChange(bounded);
+      }}
       onFilter={(values, term) => {
         const query = term.trim().toLocaleLowerCase();
         return values.filter((value) => {
@@ -55,10 +62,27 @@ export function MomentMentionInput({
     >
       <Mention.Input asChild aria-label={label} placeholder={placeholder} maxLength={maxLength}>
         <textarea
-          ref={inputRef}
+          ref={field}
           autoFocus={autoFocus}
           disabled={disabled}
           rows={rows}
+          onPasteCapture={(event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            if (disabled) return;
+            const input = event.currentTarget;
+            const capacity = Math.max(
+              0,
+              maxLength - input.value.length + input.selectionEnd - input.selectionStart,
+            );
+            input.setRangeText(
+              event.clipboardData.getData('text/plain').slice(0, capacity),
+              input.selectionStart,
+              input.selectionEnd,
+              'end',
+            );
+            input.dispatchEvent(new Event('input', { bubbles: true }));
+          }}
           onKeyDownCapture={(event) => {
             if (event.nativeEvent.isComposing || event.keyCode === 229) event.stopPropagation();
           }}

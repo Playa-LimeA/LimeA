@@ -37,6 +37,7 @@ export interface MomentReply {
   text: string;
   target?: Actor;
   replyTo?: string;
+  replyNotices?: MomentReplyNotice[];
 }
 export interface MomentPost {
   id: string;

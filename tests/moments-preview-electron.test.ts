@@ -17,6 +17,16 @@ async function backToOverview(settings: Locator) {
   await settings.getByRole('button', { name: '添加角色', exact: true }).waitFor();
 }
 
+async function pasteText(editor: Locator, text: string) {
+  await editor.evaluate((field, value) => {
+    const clipboardData = new DataTransfer();
+    clipboardData.setData('text/plain', value);
+    field.dispatchEvent(
+      new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }),
+    );
+  }, text);
+}
+
 test('朋友圈：后台设置、点名、点赞、回复、跨模式、持久化与分页', { timeout: 90_000 }, async () => {
   const profile = await mkdtemp(join(tmpdir(), 'limea-moments-test-'));
   const env: NodeJS.ProcessEnv = {
@@ -124,15 +134,13 @@ test('朋友圈：后台设置、点名、点赞、回复、跨模式、持久�
     assert.equal(await feed.locator('article').count(), 0);
     const editor = feed.locator('.mom-composer textarea');
     const publish = feed.getByRole('button', { name: '发布', exact: true });
-    // Exercise the backend's actual validation rejection and verify that the draft survives.
+    // Programmatic changes from the mention component also obey the length limit.
     const oversized = '长'.repeat(2001);
     await editor.evaluate((node: HTMLTextAreaElement) => {
       node.maxLength = 2001;
     });
     await editor.fill(oversized);
-    await publish.click();
-    await feed.getByRole('alert').waitFor();
-    assert.equal(await editor.inputValue(), oversized);
+    assert.equal((await editor.inputValue()).length, 2000);
     assert.equal(await feed.locator('article').count(), 0);
     await editor.fill('');
     await editor.evaluate((node: HTMLTextAreaElement) => {
@@ -169,6 +177,22 @@ test('朋友圈：后台设置、点名、点赞、回复、跨模式、持久�
     await post.getByRole('button', { name: '取消赞' }).waitFor();
     await post.getByRole('button', { name: '写评论' }).click();
     const replyEditor = post.getByRole('combobox', { name: '写下你的评论…' });
+    await pasteText(replyEditor, '保留末尾 @');
+    assert.equal(await replyEditor.inputValue(), '保留末尾 @');
+    await replyEditor.fill('');
+    await pasteText(replyEditor, '@' + '长'.repeat(505));
+    assert.equal(await replyEditor.inputValue(), '@' + '长'.repeat(499));
+    // Replacing a selection uses the freed capacity and preserves the suffix.
+    await replyEditor.evaluate((field: HTMLTextAreaElement) => field.setSelectionRange(1, 4));
+    await pasteText(replyEditor, '替换末尾 @');
+    assert.equal(await replyEditor.inputValue(), '@替换末' + '长'.repeat(496));
+    await replyEditor.fill('长'.repeat(498) + ' @');
+    await replyEditor.press('End');
+    await page.getByRole('option', { name: '海盐' }).click();
+    assert.equal((await replyEditor.inputValue()).length, 500);
+    // A full input must stay bounded even when its controlled value does not change.
+    await pasteText(replyEditor, '再加 @');
+    assert.equal((await replyEditor.inputValue()).length, 500);
     await replyEditor.fill('先说一声');
     await post.getByRole('button', { name: '发送评论' }).click();
     await post.locator('.mom-comment button').first().press('Enter');

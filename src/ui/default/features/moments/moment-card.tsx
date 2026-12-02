@@ -4,7 +4,12 @@ import { motion, useReducedMotion } from 'motion/react';
 import { useTranslation } from 'react-i18next';
 import { CharacterAvatar, characterAvatarUrl } from '../../components/character-avatar';
 import type { CharacterSummary } from '../../../../shared/contracts/character-library';
-import { userId, type MomentPost, type Actor } from '../../../../shared/contracts/moments';
+import {
+  userId,
+  type MomentPost,
+  type Actor,
+  type MomentReplyNotice,
+} from '../../../../shared/contracts/moments';
 import type { MomentsWrite } from './use-moments';
 import { MomentMentionInput, selectedMomentMentions } from './moment-mention-input';
 
@@ -67,6 +72,7 @@ export function MomentCard({
     post.likes.slice(0, 2).map(name),
   );
   async function reply() {
+    if (busy || !draft.trim() || draft.length > 500) return;
     const mentions = selectedMomentMentions(members, mentionIds, draft).slice(0, 16);
     const payload = JSON.stringify([replyTo?.id, draft, mentions]);
     if (attempt.current?.payload !== payload)
@@ -87,6 +93,24 @@ export function MomentCard({
     setMentionIds([]);
     setExpanded(true);
     setReplyTo(undefined);
+  }
+  function renderNotice(notice: MomentReplyNotice) {
+    return (
+      <div key={notice.id} className="mom-comment mom-reply-notice">
+        <span role="status">{t(`moments.replyNotice.${notice.state}`, { name: notice.name })}</span>
+        {notice.retryable && (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() =>
+              void write({ op: 'retry-reply', postId: post.id, reactionId: notice.id })
+            }
+          >
+            {t('moments.retryReply')}
+          </button>
+        )}
+      </div>
+    );
   }
   return (
     <article className="mom-post" aria-label={name(post.author)}>
@@ -169,26 +193,10 @@ export function MomentCard({
               )}
               <span className="mom-comment-separator"> · </span>
               {comment.text}
+              {comment.replyNotices?.map(renderNotice)}
             </div>
           ))}
-          {post.replyNotices?.map((notice) => (
-            <div key={notice.id} className="mom-comment mom-reply-notice">
-              <span role="status">
-                {t(`moments.replyNotice.${notice.state}`, { name: notice.name })}
-              </span>
-              {notice.retryable && (
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() =>
-                    void write({ op: 'retry-reply', postId: post.id, reactionId: notice.id })
-                  }
-                >
-                  {t('moments.retryReply')}
-                </button>
-              )}
-            </div>
-          ))}
+          {post.replyNotices?.map(renderNotice)}
         </div>
       )}
       {replyTo !== undefined && (
@@ -213,7 +221,7 @@ export function MomentCard({
           />
           <button
             className="mom-icon"
-            disabled={busy || !draft.trim()}
+            disabled={busy || !draft.trim() || draft.length > 500}
             aria-label={t('moments.sendReply')}
             onClick={() => void reply()}
           >

@@ -349,8 +349,15 @@ export function createMomentJobs(
     },
     settleMomentAction({ id, outcome: requested, text, errorCode }) {
       transact(() => {
-        let outcome: Exclude<typeof requested, 'interrupted'>;
-        if (requested === 'interrupted') {
+        let outcome: Exclude<typeof requested, 'interrupted' | 'not-sent'>;
+        if (requested === 'not-sent') {
+          // Admission reserved usage, but the service confirms it never dispatched the request.
+          // Also refund a concurrently revoked job without reviving its cancelled reaction.
+          db.prepare(
+            "UPDATE moments_jobs SET model_invoked=0,date_key=NULL WHERE id=? AND state IN ('claimed','skip')",
+          ).run(id);
+        }
+        if (requested === 'interrupted' || requested === 'not-sent') {
           if (releaseInterrupted(db, id, Date.now())) return;
           outcome = 'skip';
         } else outcome = requested;
