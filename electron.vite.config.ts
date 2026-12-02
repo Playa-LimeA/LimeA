@@ -136,14 +136,7 @@ export default defineConfig({
             chmodSync(resolve('out/main/search-resources/rg'), 0o755);
         },
         generateBundle() {
-          for (const file of [
-            'system_zh.md',
-            'system_en.md',
-            'output_zh.md',
-            'output_en.md',
-            'output_views_zh.md',
-            'output_views_en.md',
-          ])
+          for (const file of ['system_zh.md', 'system_en.md', 'output_zh.md', 'output_en.md'])
             this.emitFile({
               type: 'asset',
               fileName: 'prompts/' + file,
