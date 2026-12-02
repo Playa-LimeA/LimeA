@@ -100,21 +100,21 @@ test(
       });
       app.process().stderr?.on('data', (data) => logs.push(String(data)));
       app.process().stdout?.on('data', (data) => logs.push(String(data)));
-      await app.evaluate(({ BrowserWindow }) =>
-        BrowserWindow.getAllWindows()[0].setBounds({ width: 1280, height: 960 }),
-      );
       const page = await app.firstWindow();
       page.on('pageerror', (error) => errors.push(error.message));
-      await page.evaluate(async () => {
-        await (window as unknown as { limea: DesktopApi }).limea.characterLibrary({ type: 'list' });
-      });
       await poll(() =>
         page.evaluate(
           async () =>
-            (await (window as unknown as { limea: DesktopApi }).limea.getStartupState()).phase ===
+            (await (window as unknown as { limea: DesktopApi }).limea?.getStartupState())?.phase ===
             'shell-ready',
         ),
       );
+      await app.evaluate(({ BrowserWindow }) =>
+        BrowserWindow.getAllWindows()[0].setBounds({ width: 1280, height: 960 }),
+      );
+      await page.evaluate(async () => {
+        await (window as unknown as { limea: DesktopApi }).limea.characterLibrary({ type: 'list' });
+      });
       return page;
     }
     async function openLibrary(page: Page) {

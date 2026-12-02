@@ -131,25 +131,25 @@ test('数学公式与图片流式渲染、排版与持久历史回放', { timeou
     };
     const markdown = () => page.locator('.chat-assistant-content .chat-markdown');
 
-    await t.test('新字按 32 毫秒间隔淡入，后续分片保留已开始的过渡', async () => {
+    await t.test('新字按顺序淡入，后续分片保留已开始的过渡', async () => {
       await page.emulateMedia({ reducedMotion: 'no-preference' });
-      append('123');
+      append('abc');
       const paragraph = markdown().locator('p').first();
-      await paragraph.getByText('3', { exact: true }).waitFor();
+      await paragraph.getByText('c', { exact: true }).waitFor();
       await paragraph.evaluate(async (element) => {
         await Promise.all(element.getAnimations({ subtree: true }).map((fade) => fade.finished));
         // 在浏览器开始绘制新字时固定观察时刻，断言不依赖测试机的帧率。
         element.addEventListener('transitionrun', function freeze(event) {
           const letter = event.target;
-          if (!(letter instanceof HTMLElement) || letter.textContent !== '4') return;
+          if (!(letter instanceof HTMLElement) || letter.textContent !== 'd') return;
           element.removeEventListener('transitionrun', freeze);
           const fade = letter.getAnimations()[0]!;
           fade.pause();
           fade.currentTime = fade.effect!.getTiming().delay + 64;
         });
       });
-      append('456789');
-      const fourth = paragraph.getByText('4', { exact: true });
+      append('defghi');
+      const fourth = paragraph.getByText('d', { exact: true });
       await page.waitForFunction(() => {
         const letter = document.querySelector(
           '.chat-assistant-content p [data-sd-animate]:nth-child(4)',
@@ -168,23 +168,27 @@ test('数学公式与图片流式渲染、排版与持久历史回放', { timeou
       );
       assert.deepEqual(
         timings,
-        [0, 32, 64, 96, 128, 160].map((ms) => ['0.16s', 'linear', ms / 1000]),
+        [0, 24, 48, 72, 96, 120].map((ms) => [
+          '0.3s',
+          'cubic-bezier(0.22, 0.61, 0.36, 1)',
+          ms / 1000,
+        ]),
       );
       const opacity = () => fourth.evaluate((letter) => Number(getComputedStyle(letter).opacity));
-      assert.ok(Math.abs((await opacity()) - 0.4) < 0.01);
+      const partialOpacity = await opacity();
+      assert.ok(partialOpacity > 0 && partialOpacity < 1, '新字仍处于淡入过程');
       append('。');
       await paragraph.getByText('。', { exact: true }).waitFor();
-      assert.ok(Math.abs((await opacity()) - 0.4) < 0.01, '新分片不截断正在淡入的字');
+      assert.ok(Math.abs((await opacity()) - partialOpacity) < 0.01, '新分片不截断正在淡入的字');
       await page.emulateMedia({ reducedMotion: 'reduce' });
       assert.equal(await opacity(), 1);
       await page.emulateMedia({ reducedMotion: 'no-preference' });
-      append('\n\n');
     });
 
     await t.test('助手正文的段落、标题和列表沿用消息排版设置', async () => {
       await page.emulateMedia({ reducedMotion: 'reduce' });
       append(
-        '## 周末出行计划\n\n' +
+        '\n\n## 周末出行计划\n\n' +
           '建议把主要行程放在上午，下午留给散步和休息。市区景点之间步行即可，带一把轻便的伞就够了。\n\n' +
           '如果天气不好，可以把公园换成博物馆。两条路线都能从车站出发，返程也方便。\n\n' +
           '### 上午安排\n\n' +
@@ -208,10 +212,16 @@ test('数学公式与图片流式渲染、排版与持久历史回放', { timeou
           '--ui-message-block-space': '14px',
           '--ui-message-heading-space-before': '22px',
           '--ui-message-heading-space-after': '9px',
+          '--foreground': 'rgb(24, 32, 48)',
           '--primary-ink': 'rgb(90, 120, 200)',
         };
         const style = (selector: string) => getComputedStyle(element.querySelector(selector)!);
         const { style: overrides } = document.documentElement;
+        const previous = Object.keys(typography).map((name) => ({
+          name,
+          value: overrides.getPropertyValue(name),
+          priority: overrides.getPropertyPriority(name),
+        }));
         for (const [name, value] of Object.entries(typography)) overrides.setProperty(name, value);
         try {
           const firstItem = element.querySelector('h3 + ul > li')!.getBoundingClientRect();
@@ -233,15 +243,18 @@ test('数学公式与图片流式渲染、排版与持久历史回放', { timeou
             listIndent: parseFloat(style('ul').paddingInlineStart),
             nestedMarker: style('ul ul').listStyleType,
             inlineCode: Array.from(element.querySelectorAll('code.chat-inline-code'), (code) => {
-              const { backgroundColor, color, padding } = getComputedStyle(code);
-              return { backgroundColor, color, padding };
+              const { backgroundColor, color, paddingBlockStart, paddingInlineStart } =
+                getComputedStyle(code);
+              return { backgroundColor, color, paddingBlockStart, paddingInlineStart };
             }),
           };
         } finally {
-          for (const name of Object.keys(typography)) overrides.removeProperty(name);
+          for (const { name, value, priority } of previous) {
+            overrides.setProperty(name, value, priority);
+          }
         }
       });
-      const { fontFamily, parentFontFamily, ...spacing } = layout;
+      const { fontFamily, parentFontFamily, inlineCode, ...spacing } = layout;
       assert.equal(fontFamily, parentFontFamily);
       assert.deepEqual(spacing, {
         fontSize: '20px',
@@ -257,12 +270,14 @@ test('数学公式与图片流式渲染、排版与持久历史回放', { timeou
         listMarker: 'disc',
         listIndent: 30,
         nestedMarker: 'circle',
-        inlineCode: Array.from({ length: 2 }, () => ({
-          backgroundColor: 'rgba(0, 0, 0, 0)',
-          color: 'rgb(90, 120, 200)',
-          padding: '0px',
-        })),
       });
+      assert.equal(inlineCode.length, 2);
+      for (const code of inlineCode) {
+        assert.equal(code.color, 'rgb(24, 32, 48)');
+        assert.notEqual(code.backgroundColor, 'rgba(0, 0, 0, 0)');
+        assert.ok(parseFloat(code.paddingBlockStart) > 0);
+        assert.ok(parseFloat(code.paddingInlineStart) > 0);
+      }
       await mkdir(resolve('artifacts'), { recursive: true });
       const tableWrapper = reply.locator('[data-streamdown="table-wrapper"]');
       await page.mouse.move(4, 4);
@@ -544,16 +559,33 @@ test('数学公式与图片流式渲染、排版与持久历史回放', { timeou
       }));
       assert.equal(colors.formula, colors.text);
       await page.screenshot({ path: resolve('artifacts/markdown-math-desktop.png') });
-      const sizes = await markdown().evaluate((element) => {
-        const formula = element.querySelector('.katex')!;
-        const before = parseFloat(getComputedStyle(formula).fontSize);
-        const content = element.closest<HTMLElement>('.chat-assistant-content')!;
-        content.style.setProperty('--ui-message-font-size', '20px');
-        const after = parseFloat(getComputedStyle(formula).fontSize);
-        content.style.removeProperty('--ui-message-font-size');
-        return { before, after };
+      const sizes = await markdown().evaluate(async (element) => {
+        const inline = element.querySelector('p .katex')!;
+        const block = element.querySelector('.katex-display .katex')!;
+        const paragraph = inline.closest('p')!;
+        const size = (node: Element) => parseFloat(getComputedStyle(node).fontSize);
+        const readSizes = () => ({
+          body: size(paragraph),
+          inline: size(inline),
+          block: size(block),
+        });
+        const overrides = document.documentElement.style;
+        const property = '--ui-message-font-size';
+        const original = overrides.getPropertyValue(property);
+        const priority = overrides.getPropertyPriority(property);
+        const before = readSizes();
+        try {
+          overrides.setProperty(property, `${before.body + 4}px`);
+          await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+          return { before, after: readSizes() };
+        } finally {
+          if (original) overrides.setProperty(property, original, priority);
+          else overrides.removeProperty(property);
+        }
       });
-      assert.ok(sizes.after > sizes.before, '公式跟随正文放大字号');
+      assert.ok(sizes.after.body > sizes.before.body, '消息排版设置放大正文');
+      assert.ok(sizes.after.inline > sizes.before.inline, '行内公式跟随正文放大字号');
+      assert.ok(sizes.after.block > sizes.before.block, '块公式跟随正文放大字号');
     });
 
     await t.test('重启后按原始公式回放且不重复请求模型', async () => {

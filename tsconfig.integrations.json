@@ -13,6 +13,7 @@
   "include": [
     "src/integrations/**/*.ts",
     "src/shared/contracts/model-attempts.ts",
+    "src/shared/contracts/local-images.ts",
     "src/shared/contracts/output-view.ts",
     "src/shared/output-view-markdown.ts",
     "src/shared/models/redact-image-data.ts",

@@ -10,7 +10,10 @@ import { DatabaseSync } from 'node:sqlite';
 import electronPath from 'electron';
 import { _electron as electron } from 'playwright';
 import type { DesktopApi } from '../src/shared/contracts/app';
+import { skillResultSchema } from '../src/shared/contracts/tools/skill.ts';
+import { createProjectFromOpenMenu } from './fixtures/create-project.ts';
 import { protocolStream } from './fixtures/model-protocol-stream.ts';
+import { outputFence, outputViews } from './fixtures/output-views.ts';
 import { readProtocolStream } from './fixtures/read-protocol-stream.ts';
 
 const electronExecutable: string = electronPath as unknown as string;
@@ -145,50 +148,60 @@ This body is imported by the desktop test.
   }
 });
 
-test('桌面模型请求带技能目录并真实执行 Skill 工具', { timeout: 60_000 }, async () => {
+test('桌面模型先发现卡片技能，再按需加载索引和时间线参考', { timeout: 60_000 }, async () => {
   const directory = await mkdtemp(join(tmpdir(), 'limea-skill-model-'));
+  const workspace = join(directory, 'workspace');
+  await mkdir(workspace);
+  const userPrompt = '请用时间线说明从基础到实践的学习过程';
+  const finalAnswer = `下面是学习路线。\n\n${outputFence(outputViews[1])}`;
+  const indexCall = 'skill-index';
+  const referenceCall = 'skill-reference';
+  const indexStream = readProtocolStream(
+    'chat-completions',
+    { name: 'limea-view' },
+    { name: 'Skill', callId: indexCall },
+  );
+  const referenceStream = readProtocolStream(
+    'chat-completions',
+    { name: 'limea-view', reference: 'timeline.md' },
+    { name: 'Skill', callId: referenceCall },
+  );
+  const finalStream = protocolStream('chat-completions', { chunks: [finalAnswer] });
+  const requests: Array<Array<{ role: string; content: unknown; tool_call_id?: string }>> = [];
+  let serverError: unknown;
   let application;
   let server;
   try {
     server = createServer(async (request, response) => {
-      let text = '';
-      for await (const data of request) text += data;
-      const body = JSON.parse(text);
-      const hasToolResult = body.messages?.some(
-        (item) =>
-          item.role === 'tool' ||
-          (Array.isArray(item.content) && item.content.some((part) => part.type === 'tool_result')),
-      );
-      if (!hasToolResult) {
-        assert.ok(
-          JSON.stringify(body).includes('skill-creator'),
-          'the first model request should contain the skill catalog',
-        );
-        response.writeHead(200, { 'content-type': 'text/event-stream' });
-        response.end(
-          readProtocolStream(
-            'chat-completions',
-            { name: 'skill-creator' },
-            { name: 'Skill', callId: 'skill-call' },
-          ),
-        );
-        return;
-      }
-      const db = new DatabaseSync(join(directory, 'storage/limea.sqlite'), { readOnly: true });
+      let stream = finalStream;
       try {
-        const execution = db
-          .prepare(
-            'SELECT name,status,result_json AS resultJson FROM tool_executions ORDER BY created_at DESC LIMIT 1',
+        let text = '';
+        for await (const data of request) text += data;
+        const { messages = [], tools = [] } = JSON.parse(text) as {
+          messages?: (typeof requests)[number];
+          tools?: Array<{ function?: { name: string } }>;
+        };
+        // 普通正文请求可以带文件上下文，自动标题等附属请求没有 Skill 工具。
+        if (
+          tools.some((tool) => tool.function?.name === 'Skill') &&
+          messages.some(
+            (item) =>
+              item.role === 'user' && JSON.stringify(item.content ?? '').includes(userPrompt),
           )
-          .get();
-        assert.equal(execution.name, 'Skill');
-        assert.equal(execution.status, 'succeeded');
-        assert.match(String(execution.resultJson), /skill-creator|Skill creator/);
-      } finally {
-        db.close();
+        ) {
+          requests.push(messages);
+          const callIds = messages
+            .filter((item) => item.role === 'tool')
+            .map((item) => item.tool_call_id);
+          if (!callIds.includes(referenceCall)) {
+            stream = callIds.includes(indexCall) ? referenceStream : indexStream;
+          }
+        }
+      } catch (error) {
+        serverError = error;
       }
       response.writeHead(200, { 'content-type': 'text/event-stream' });
-      response.end(protocolStream('chat-completions', { chunks: ['技能加载完成😀'] }));
+      response.end(stream);
     });
     server.listen(0, '127.0.0.1');
     await once(server, 'listening');
@@ -238,25 +251,59 @@ test('桌面模型请求带技能目录并真实执行 Skill 工具', { timeout:
     }, baseURL);
     await page.evaluate((id) => window.limea.selectModelProfile(id), profileId);
 
-    const started = await page.evaluate(() =>
-      (window.limea as unknown as DesktopApi).startRun({
-        sessionId: null,
-        requestKey: 'skill-model-run',
-        content: '请加载 skill-creator 并告诉我结果',
-      }),
+    await page.reload();
+    await application.evaluate(({ dialog }, root) => {
+      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [root] });
+    }, workspace);
+    await page.getByRole('button', { name: /^选择目录:/ }).click();
+    await createProjectFromOpenMenu(page);
+    const composer = page.locator('.cy-composer textarea');
+    await composer.fill(userPrompt);
+    await composer.press('Enter');
+    await page.getByRole('heading', { name: outputViews[1].title, exact: true }).waitFor();
+
+    assert.equal(serverError, undefined);
+    assert.equal(requests.length, 3, '正文请求应分别发现技能、读取索引和读取参考');
+    const firstInstructions = requests[0]!
+      .filter((item) => item.role === 'system')
+      .map((item) => item.content)
+      .join('\n');
+    assert.match(firstInstructions, /^- `limea-view`:\s+\S/m);
+    assert.doesNotMatch(
+      firstInstructions,
+      /(?:image-list|timeline|distribution)\.md\b|```limea-view|^## (?:image-list|timeline|distribution)\b/m,
     );
-    const sessionId = started.session.sessionId;
-    await page.waitForFunction(
-      async (id) => {
-        const page = await (window.limea as unknown as DesktopApi).listMessages({
-          sessionId: id,
-        });
-        const assistant = page.items.filter((item) => item.role === 'assistant').at(-1);
-        return assistant?.status === 'complete' && assistant.content.includes('技能加载完成😀');
-      },
-      sessionId,
-      { timeout: 20_000 },
-    );
+    const resultInRequest = (request: (typeof requests)[number], callId: string) => {
+      const message = request.find((item) => item.role === 'tool' && item.tool_call_id === callId);
+      assert.ok(typeof message?.content === 'string', `缺少 ${callId} 的工具结果`);
+      return skillResultSchema.parse(JSON.parse(message.content));
+    };
+    const index = resultInRequest(requests[1]!, indexCall);
+    assert.equal(index.name, 'limea-view');
+    assert.deepEqual(index.references, ['distribution.md', 'image-list.md', 'timeline.md']);
+    for (const filename of index.references) assert.ok(index.content.includes(filename));
+    assert.doesNotMatch(index.content, /```limea-view/);
+    const reference = resultInRequest(requests[2]!, referenceCall);
+    assert.equal(reference.name, 'limea-view');
+    assert.equal(reference.reference, 'timeline.md');
+    assert.equal(reference.truncated, false);
+    assert.match(reference.content, /```limea-view\s+\{/);
+    assert.match(reference.content, /"type":\s*"timeline"/);
+
+    const db = new DatabaseSync(join(directory, 'storage/limea.sqlite'), { readOnly: true });
+    try {
+      const succeeded = db
+        .prepare(
+          "SELECT call_id AS callId FROM tool_executions WHERE name='Skill' AND status='succeeded' ORDER BY call_id",
+        )
+        .all();
+      assert.deepEqual(
+        succeeded.map((row) => row.callId),
+        [indexCall, referenceCall],
+      );
+    } finally {
+      db.close();
+    }
   } finally {
     await application?.close();
     if (server) {

@@ -56,16 +56,16 @@ test('小镇详情页保存多位住客并在名单冲突后显示最新选择',
     env,
   });
   try {
+    const page = await app.firstWindow();
+    await page.waitForFunction(
+      async () => (await window.limea?.getStartupState())?.phase === 'shell-ready',
+    );
     await app.evaluate(({ BrowserWindow, dialog }, directory) => {
       const window = BrowserWindow.getAllWindows()[0]!;
       window.setBounds({ width: 1300, height: 900 });
       window.setOpacity(0);
       dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [directory] });
     }, source);
-    const page = await app.firstWindow();
-    await page.waitForFunction(
-      async () => (await window.limea?.getStartupState())?.phase === 'shell-ready',
-    );
     await page.waitForFunction(async () => {
       try {
         await window.limea.getPluginSettings();

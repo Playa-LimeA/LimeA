@@ -5,8 +5,11 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createRequire } from 'node:module';
 import { _electron as electron, type ElectronApplication } from 'playwright';
+import type { DesktopApi } from '../src/shared/contracts/app.ts';
 import { DESKTOP_IPC } from '../src/shared/protocol/desktop-ipc.ts';
 import type { PluginSettingsView } from '../src/shared/contracts/plugin-management.ts';
+
+declare const window: Window & { limea: DesktopApi };
 
 test('插件管理页展示状态、搜索筛选、失败恢复、升级目标与市场入口', { timeout: 60000 }, async () => {
   const profile = await mkdtemp(join(tmpdir(), 'limea-plugin-management-'));
@@ -25,6 +28,13 @@ test('插件管理页展示状态、搜索筛选、失败恢复、升级目标�
       args: [resolve(process.env['LIMEA_TEST_APP_DIR'] ?? '.')],
       env,
     });
+    const page = await app.firstWindow();
+    page.setDefaultTimeout(12000);
+    const errors: string[] = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    await page.waitForFunction(
+      async () => (await window.limea?.getStartupState())?.phase === 'shell-ready',
+    );
     await app.evaluate(({ ipcMain, BrowserWindow }, channels) => {
       BrowserWindow.getAllWindows()[0]!.setBounds({ width: 1400, height: 1000 });
       const state: PluginSettingsView = {
@@ -120,10 +130,6 @@ test('插件管理页展示状态、搜索筛选、失败恢复、升级目标�
         return state;
       });
     }, DESKTOP_IPC);
-    const page = await app.firstWindow();
-    page.setDefaultTimeout(12000);
-    const errors: string[] = [];
-    page.on('pageerror', (error) => errors.push(error.message));
     await page.locator('.workspace-root:visible .sidebar-settings').click();
     await page
       .locator('.settings-navigation:visible')

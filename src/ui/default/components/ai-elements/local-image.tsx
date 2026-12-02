@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useState } from 'react';
+import { ImageIcon, LoaderCircle } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type {
   LocalImagesApi,
@@ -23,7 +24,15 @@ export const LocalImageMessageContext = createContext<{
   loadGeneratedImage?: GeneratedImagePreviewLoader;
 } | null>(null);
 
-export function LocalImage({ source, alt }: { source: string; alt: string }) {
+export function LocalImage({
+  source,
+  alt,
+  compact = false,
+}: {
+  source: string;
+  alt: string;
+  compact?: boolean;
+}) {
   const { t } = useTranslation('shell');
   const host = useContext(LocalImageHostContext);
   const message = useContext(LocalImageMessageContext);
@@ -58,16 +67,24 @@ export function LocalImage({ source, alt }: { source: string; alt: string }) {
     };
   }, [get, sessionId, messageId, source, streaming]);
   if (!host || !message) return <span>{alt}</span>;
+  const status = !value
+    ? 'files.image.loading'
+    : value.state === 'ready'
+      ? 'files.image.open'
+      : 'files.image.unavailable';
+  const label = `${alt || source.split(/[\\/]/).at(-1)} · ${t(status)}`;
+  const Placeholder = value ? ImageIcon : LoaderCircle;
   return (
     <button
       type="button"
       className="chat-local-image"
+      aria-label={compact ? label : undefined}
       disabled={value?.state !== 'ready'}
       onClick={() =>
         value &&
         host.open({ sessionId: message.sessionId, messageId: message.messageId, source }, value)
       }
-      title={source}
+      title={compact ? label : source}
     >
       {value?.image && (
         <img
@@ -77,16 +94,13 @@ export function LocalImage({ source, alt }: { source: string; alt: string }) {
           alt={alt}
         />
       )}
-      <span className="chat-local-image-label">
-        {alt || source.split(/[\\/]/).at(-1)} ·{' '}
-        {t(
-          !value
-            ? 'files.image.loading'
-            : value.state === 'ready'
-              ? 'files.image.open'
-              : 'files.image.unavailable',
-        )}
-      </span>
+      {compact && !value?.image && (
+        <Placeholder
+          aria-hidden="true"
+          className={value ? undefined : 'motion-safe:animate-spin'}
+        />
+      )}
+      {!compact && <span className="chat-local-image-label">{label}</span>}
     </button>
   );
 }

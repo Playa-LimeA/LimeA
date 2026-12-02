@@ -35,6 +35,7 @@
     "src/shared/conversation-modes.ts",
     "src/shared/bounded-text.ts",
     "src/shared/local-image-reference.ts",
+    "src/shared/output-view-markdown.ts",
     "src/shared/plugin-prompt.ts",
     "src/shared/composer-mention.ts"
   ],

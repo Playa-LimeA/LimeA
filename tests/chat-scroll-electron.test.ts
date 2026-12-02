@@ -139,7 +139,7 @@ test('输入框焦点与消息流阅读意图的桌面回归', { timeout: 60_000
     const input = page.locator('.cy-composer textarea');
     await mkdir(resolve('artifacts'), { recursive: true });
 
-    await t.test('编辑器和工具栏共用边框，键盘焦点可见且外框尺寸稳定', async () => {
+    await t.test('编辑器和工具栏的共享边框稳定，键盘可聚焦权限控件', async () => {
       const shell = page.locator('.cy-composer-shell');
       const box = shell.locator('.chat-composer-box');
       const sender = page.locator('.cy-composer.ant-sender');
@@ -160,7 +160,7 @@ test('输入框焦点与消息流阅读意图的桌面回归', { timeout: 60_000
           shadow: style.boxShadow,
         };
       });
-      assert.notEqual(focus.color, neutralBorder, '聚焦时共用外框提供反馈');
+      assert.equal(focus.color, neutralBorder, '聚焦时共享边框颜色保持不变');
       assert.equal(focus.width, '1px');
       assert.equal(focus.shadow, 'none');
       assert.deepEqual(
@@ -173,10 +173,15 @@ test('输入框焦点与消息流阅读意图的桌面回归', { timeout: 60_000
       assert.deepEqual(await shell.boundingBox(), before);
       await page.keyboard.press('Tab');
       await page.keyboard.press('Tab');
-      assert.equal(await permission.evaluate((element) => element.matches(':focus-visible')), true);
+      assert.equal(
+        await permission.evaluate(
+          (element) => element === document.activeElement && element.matches(':focus-visible'),
+        ),
+        true,
+      );
       assert.equal(
         await permission.evaluate((element) => getComputedStyle(element).outlineStyle),
-        'solid',
+        'none',
       );
       assert.deepEqual(await shell.boundingBox(), before);
       await shell.screenshot({ path: resolve('artifacts/composer-toolbar-focus.png') });
