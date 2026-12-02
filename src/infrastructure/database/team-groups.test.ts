@@ -76,15 +76,20 @@ async function fixture(t: TestContext, init = true) {
     audience: TeamGroupAudience = { kind: 'none' },
     roomId = mainRoom,
     replyToId?: string,
-  ) =>
-    execute({
+  ) => {
+    const batch = open(roomId).batch;
+    return execute({
       op: 'send',
       roomId,
       requestKey: randomUUID(),
       text,
       audience,
       ...(replyToId ? { replyToId } : {}),
+      ...(audience.kind === 'none' && batch
+        ? { guidanceTarget: { batchId: batch.id, generation: batch.generation } }
+        : {}),
     });
+  };
   return { db, store, execute, open, send };
 }
 
@@ -871,7 +876,12 @@ test('批次进行中只接受纯文本 none 引导且保持 request_key 幂等�
     requestKey: guidanceKey,
     text: '先给一个简化结论',
     audience: { kind: 'none' },
+    guidanceTarget: { batchId: batch.id, generation: batch.generation },
   };
+  assert.deepEqual(
+    execute({ ...guidanceRequest, requestKey: randomUUID(), guidanceTarget: undefined }),
+    { kind: 'error', code: 'team-group-busy' },
+  );
   const inserted = roomResult(execute(guidanceRequest));
   assert.deepEqual(inserted.batch, batch);
   assert.equal(inserted.messages.length, 4);
@@ -929,4 +939,49 @@ test('后续成员 claim 读得到引导，已开口成员与重新认领沿用�
   assert.equal(aRetry.replyId, a.replyId);
   assert.equal(aRetry.attempt, 2);
   assert.deepEqual(aRetry.guidance, []);
+});
+
+test('旧批次引导不得进入新批次，原请求键回执优先于目标校验', async (t) => {
+  const { store, execute, open, send } = await fixture(t);
+  const a = roomResult(send('A 轮', { kind: 'members', memberIds: ['a'] })).batch!;
+  const guidance = {
+    op: 'send',
+    roomId: mainRoom,
+    requestKey: randomUUID(),
+    text: 'A 的引导',
+    audience: { kind: 'none' },
+    guidanceTarget: { batchId: a.id, generation: a.generation },
+  } as const;
+  roomResult(execute(guidance));
+  publish(store, take(store), 'A 完成');
+  assert.deepEqual(execute({ ...guidance, requestKey: randomUUID() }), {
+    kind: 'error',
+    code: 'team-group-guidance-target-changed',
+  });
+  const b = roomResult(send('B 轮', { kind: 'members', memberIds: ['b'] })).batch!;
+  const before = open();
+  assert.deepEqual(execute({ ...guidance, requestKey: randomUUID() }), {
+    kind: 'error',
+    code: 'team-group-guidance-target-changed',
+  });
+  assert.deepEqual(
+    execute({
+      ...guidance,
+      requestKey: randomUUID(),
+      guidanceTarget: { batchId: b.id, generation: b.generation - 1 },
+    }),
+    {
+      kind: 'error',
+      code: 'team-group-guidance-target-changed',
+    },
+  );
+  assert.deepEqual(roomResult(execute(guidance)), before);
+  assert.deepEqual(execute({ ...guidance, text: '改了原载荷' }), {
+    kind: 'error',
+    code: 'team-group-request-conflict',
+  });
+  assert.deepEqual(open(), before);
+  const claim = take(store);
+  assert.deepEqual(claim.guidance, []);
+  assert.equal(claim.content, 'B 轮');
 });

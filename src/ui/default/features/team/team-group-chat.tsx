@@ -9,6 +9,7 @@ import { TeamReplyDots } from './team-reply-indicator';
 import { TeamAutomationReceipt } from './team-automation-receipt';
 import type { useTeamGroupChat } from './use-team-group-chat';
 import { SpeechGroupReader } from '../speech/speech-group-reader';
+import { teamGroupTimeline } from './team-group-timeline';
 import './team-group-chat.css';
 
 const fifteenMinutes = 15 * 60 * 1000;
@@ -22,6 +23,7 @@ const actionErrors = {
   'team-group-invalid-reference': 'chat.team.groupChat.invalidReference',
   'team-group-reference-invalid': 'chat.team.groupChat.invalidReference',
   'team-group-input-too-large': 'chat.team.groupChat.inputTooLarge',
+  'team-group-guidance-target-changed': 'chat.team.groupChat.guidanceTargetChanged',
   'team-group-request-conflict': 'chat.team.groupChat.requestConflict',
   'team-group-busy': 'chat.team.groupChat.busy',
   'conversation-storage-failed': 'chat.team.groupChat.unconfirmed',
@@ -145,7 +147,7 @@ export function TeamGroupChat({
   });
   const batch = chat.room?.batch;
   const verify = chat.unconfirmed;
-  const guidanceMode = !!batch;
+  const guidanceMode = !!batch || !!chat.draft.guidanceTarget;
   const composerDisabled =
     !chat.room ||
     chat.pending ||
@@ -203,68 +205,7 @@ export function TeamGroupChat({
     );
   }
 
-  const timelineEntries = useMemo(() => {
-    if (!messages?.length) return [];
-    type Entry =
-      | {
-          kind: 'message';
-          sortKey: number;
-          messageIndex: number;
-          replyIndex: number;
-          message: (typeof messages)[number];
-          previousMessageAt?: number | undefined;
-        }
-      | {
-          kind: 'reply';
-          sortKey: number;
-          messageIndex: number;
-          replyIndex: number;
-          reply: TeamGroupReply;
-        };
-    const items: Entry[] = [];
-    for (const [messageIndex, message] of messages.entries()) {
-      items.push({
-        kind: 'message',
-        sortKey: message.sequence,
-        messageIndex,
-        replyIndex: -1,
-        message,
-      });
-      for (const [replyIndex, reply] of message.replies.entries()) {
-        if (
-          reply.status === 'queued' ||
-          (reply.attempt === 0 && (reply.status === 'paused' || reply.status === 'cancelled'))
-        )
-          continue;
-        let sortKey = reply.publishedSequence;
-        if (sortKey === null) {
-          const nextPublished = message.replies
-            .slice(replyIndex + 1)
-            .find((sibling) => sibling.publishedSequence !== null);
-          if (nextPublished) sortKey = nextPublished.publishedSequence! - 0.5;
-          else {
-            const nextBatch = messages
-              .slice(messageIndex + 1)
-              .find((other) => other.replies.length > 0);
-            sortKey = nextBatch ? nextBatch.sequence - 0.5 : Number.MAX_SAFE_INTEGER;
-          }
-        }
-        items.push({ kind: 'reply', sortKey, messageIndex, replyIndex, reply });
-      }
-    }
-    items.sort(
-      (a, b) =>
-        a.sortKey - b.sortKey || a.messageIndex - b.messageIndex || a.replyIndex - b.replyIndex,
-    );
-    let previousMessageAt: number | undefined;
-    for (const item of items) {
-      if (item.kind === 'message') {
-        item.previousMessageAt = previousMessageAt;
-        previousMessageAt = item.message.createdAt;
-      }
-    }
-    return items;
-  }, [messages]);
+  const timelineEntries = useMemo(() => teamGroupTimeline(messages), [messages]);
 
   return (
     <>
@@ -497,7 +438,14 @@ export function TeamGroupChat({
         guidanceMode={guidanceMode}
         promptFocus={focus}
         onDraft={chat.setDraft}
-        onSend={(audience) => chat.send(audience, { plainText: guidanceMode })}
+        onSend={(audience) =>
+          chat.send(
+            audience,
+            batch
+              ? { guidanceTarget: { batchId: batch.id, generation: batch.generation } }
+              : undefined,
+          )
+        }
       />
     </>
   );

@@ -43,7 +43,7 @@ export interface StartRun {
    */
   loadInputMessage?: (
     inputMessageId: string,
-    scope: { runId: string; signal: AbortSignal },
+    scope: { runId: string; model: ModelDriver; signal: AbortSignal },
   ) => Promise<import('ai').UserModelMessage['content']>;
   agentTaskId?: string;
   origin?: 'automation' | 'plugin';

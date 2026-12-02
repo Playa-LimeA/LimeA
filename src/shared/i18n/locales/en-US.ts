@@ -2001,6 +2001,8 @@ export const enUS = {
         replyModeChanged: 'The group reply mode changed. Review it and try again.',
         invalidReference: 'The quoted message is unavailable. Remove the quote.',
         inputTooLarge: 'The message exceeds the 1 MiB limit. Shorten it and try again.',
+        guidanceTargetChanged:
+          'The guidance batch ended or changed. Your draft is kept; clear it to compose a new message.',
         requestConflict:
           'This send request conflicts with an earlier record. Refresh and try again.',
         replyTo: 'Reply to {{name}}',

@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { editGroupDraftText, emptyTeamGroupDraft } from './team-group-draft.ts';
+import {
+  editGroupDraftText,
+  emptyTeamGroupDraft,
+  retainGroupGuidanceTarget,
+} from './team-group-draft.ts';
 import {
   abandonGroupSend,
   isGroupSendUnconfirmed,
@@ -77,17 +81,41 @@ test('an unconfirmed send keeps its verify and abandon exit through unrelated gr
   assert.ok(prepareGroupSend(abandoned, 'room:a', draft, audience));
 });
 
-test('plainText option forces none audience and omits replyToId even when quote exists', () => {
+test('guidance target forces none audience and omits replyToId even when quote exists', () => {
   const prepared = prepareGroupSend(
     new Map(),
     'room:a',
     draft,
     { kind: 'members', memberIds: ['member-1'] },
-    { plainText: true },
+    { guidanceTarget: { batchId: 'batch-a', generation: 1 } },
   )!;
   assert.deepEqual(prepared.input.audience, { kind: 'none' });
   assert.equal(prepared.input.replyToId, undefined);
   assert.equal(prepared.input.text, '原文');
+});
+
+test('引导草稿在批次消失或变化后仍提交原目标，不改用默认全员', () => {
+  const target = { batchId: 'batch-a', generation: 1 };
+  const bound = retainGroupGuidanceTarget(draft, target);
+  for (const current of [null, { batchId: 'batch-b', generation: 2 }]) {
+    const retained = retainGroupGuidanceTarget(editGroupDraftText(bound, '继续编辑'), current);
+    const prepared = prepareGroupSend(
+      new Map(),
+      'room:a',
+      retained,
+      { kind: 'default', expectedRevision: 0, expectedMemberIds: ['a', 'b'] },
+      current ? { guidanceTarget: current } : undefined,
+    )!;
+    assert.deepEqual(prepared.input.guidanceTarget, target);
+    assert.deepEqual(prepared.input.audience, { kind: 'none' });
+    assert.equal(prepared.input.replyToId, undefined);
+  }
+  const cleared = retainGroupGuidanceTarget(editGroupDraftText(bound, ''), null);
+  assert.equal(cleared.guidanceTarget, undefined);
+  assert.deepEqual(
+    retainGroupGuidanceTarget(editGroupDraftText(cleared, '新草稿'), null).guidanceTarget,
+    undefined,
+  );
 });
 
 test('abandoning one room while another room has a queued receipt keeps both updates', () => {

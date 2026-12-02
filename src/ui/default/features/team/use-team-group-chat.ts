@@ -2,11 +2,16 @@ import { useEffect, useRef, useState } from 'react';
 import type { DesktopApi } from '../../../../shared/contracts/app';
 import type {
   TeamGroupAudience,
+  TeamGroupGuidanceTarget,
   TeamGroupReplyMode,
   TeamGroupRequest,
   TeamGroupRoom,
 } from '../../../../shared/contracts/team-group';
-import { emptyTeamGroupDraft, type TeamGroupDraft } from './team-group-draft';
+import {
+  emptyTeamGroupDraft,
+  retainGroupGuidanceTarget,
+  type TeamGroupDraft,
+} from './team-group-draft';
 import { loadCompany } from './team-company-store';
 import {
   abandonGroupSend,
@@ -113,7 +118,10 @@ export function useTeamGroupChat(services: DesktopApi, roomId: string | null) {
 
   const draft = (roomId && drafts[roomId]) || emptyTeamGroupDraft;
   const setDraft = (next: TeamGroupDraft) => {
-    if (roomId) setDrafts((previous) => ({ ...previous, [roomId]: next }));
+    if (!roomId) return;
+    const batch = view?.roomId === roomId ? view.room?.batch : null;
+    const target = batch ? { batchId: batch.id, generation: batch.generation } : null;
+    setDrafts((previous) => ({ ...previous, [roomId]: retainGroupGuidanceTarget(next, target) }));
   };
   const read = (target: string) => {
     if (refresh.current?.roomId === target) refresh.current.read();
@@ -174,7 +182,10 @@ export function useTeamGroupChat(services: DesktopApi, roomId: string | null) {
     }
   }
 
-  function send(audience: TeamGroupAudience, options?: { plainText?: boolean }) {
+  function send(
+    audience: TeamGroupAudience,
+    options?: { guidanceTarget?: TeamGroupGuidanceTarget },
+  ) {
     if (!roomId || requests.current.has(roomId)) return;
     const submitted = prepareGroupSend(sends, roomId, draft, audience, options);
     if (!submitted) return;

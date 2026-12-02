@@ -299,8 +299,8 @@ export function createChatService(
           'team-group',
           groupScheduleContext,
         );
-      const modelContent = teamGroupModelContent(claim);
       const model = await createDriver();
+      const modelContent = teamGroupModelContent(claim, model);
       return options.runs.start({
         teamGroupReply,
         allowGroupSchedule: !!groupScheduleContext,
@@ -323,6 +323,7 @@ export function createChatService(
         ...(options.characterSnapshots
           ? { prepareModel: (runId) => Promise.resolve(createDriver(runId)) }
           : {}),
+        loadInputMessage: async (_inputId, context) => teamGroupModelContent(claim, context.model),
         loadHistory: async (_inputId, context) => teamGroupHistory(claim, context.model),
       });
     };

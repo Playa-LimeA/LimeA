@@ -1386,6 +1386,8 @@ test(
       await input().fill(secondGuidance);
       await send().click();
       await log().getByText(secondGuidance, { exact: true }).waitFor();
+
+      await input().fill('迟到的引导');
       finishSecond.resolve();
 
       await log().getByText('第 3 位回复完成', { exact: true }).waitFor();
@@ -1406,6 +1408,17 @@ test(
           [3, 5, 6],
         );
       });
+
+      assert.equal(await input().getAttribute('placeholder'), '插入引导，下一位成员回复前生效');
+      await send().click();
+      await root()
+        .getByRole('alert')
+        .getByText('引导对应的批次已结束或变化。草稿已保留，请清空后重新编写新消息。')
+        .waitFor();
+      assert.equal(await input().inputValue(), '迟到的引导');
+      assert.equal(requests.length, 3);
+      await input().fill('');
+      assert.equal(await input().getAttribute('placeholder'), `给${roomName}发消息`);
 
       assert.equal(requests.length, 3);
       const firstRequest = JSON.stringify(requests[0]);

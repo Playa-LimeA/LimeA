@@ -168,6 +168,7 @@ export function createRunController(options: RunControllerOptions) {
           try {
             inputContent = await input.loadInputMessage(record.inputMessageId, {
               runId: record.runId,
+              model: input.model,
               signal: controller.signal,
             });
           } catch (error) {

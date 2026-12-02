@@ -1,5 +1,6 @@
 import type {
   TeamGroupAudience,
+  TeamGroupGuidanceTarget,
   TeamGroupRequest,
 } from '../../../../shared/contracts/team-group.ts';
 import type { TeamGroupDraft } from './team-group-draft.ts';
@@ -17,10 +18,10 @@ export function prepareGroupSend(
   roomId: string,
   draft: TeamGroupDraft,
   audience: TeamGroupAudience,
-  options?: { plainText?: boolean },
+  options?: { guidanceTarget?: TeamGroupGuidanceTarget },
 ): TeamGroupSend | null {
   if (sends.has(roomId) || !draft.text.trim()) return null;
-  const plainText = options?.plainText === true;
+  const guidanceTarget = draft.guidanceTarget ?? options?.guidanceTarget;
   return {
     revision: draft.revision,
     status: 'sending',
@@ -29,8 +30,9 @@ export function prepareGroupSend(
       roomId,
       requestKey: crypto.randomUUID(),
       text: draft.text.trim(),
-      audience: plainText ? { kind: 'none' } : audience,
-      ...(!plainText && draft.quote ? { replyToId: draft.quote.id } : {}),
+      audience: guidanceTarget ? { kind: 'none' } : audience,
+      ...(guidanceTarget ? { guidanceTarget } : {}),
+      ...(!guidanceTarget && draft.quote ? { replyToId: draft.quote.id } : {}),
     },
   };
 }

@@ -88,6 +88,7 @@ export const teamGroupRequestSchema = z.discriminatedUnion('op', [
       text: z.string().trim().min(1).max(1_048_576),
       replyToId: recordId.optional(),
       audience: teamGroupAudienceSchema,
+      guidanceTarget: z.object({ batchId: recordId, generation: attempt }).strict().optional(),
     })
     .strict(),
   z.object({ op: z.literal('stop'), ...roundTarget }).strict(),
@@ -97,6 +98,9 @@ export const teamGroupRequestSchema = z.discriminatedUnion('op', [
 ]);
 
 export type TeamGroupRequest = z.infer<typeof teamGroupRequestSchema>;
+export type TeamGroupGuidanceTarget = NonNullable<
+  Extract<TeamGroupRequest, { op: 'send' }>['guidanceTarget']
+>;
 
 export const teamGroupRunRefSchema = z
   .object({ replyId: recordId, attempt: attempt.min(1), generation: attempt })

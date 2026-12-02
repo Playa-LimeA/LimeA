@@ -473,8 +473,20 @@ export function createTeamGroupRepositories(
     const audience = input.audience;
     if (onlyExisting && audience.kind !== 'none' && audience.kind !== 'default')
       return groupError('conversation-storage-failed');
-    if (batch(input.roomId) && (audience.kind !== 'none' || input.replyToId))
+    const active = batch(input.roomId);
+    if (input.guidanceTarget) {
+      if (
+        !active ||
+        active.message_id !== input.guidanceTarget.batchId ||
+        active.generation !== input.guidanceTarget.generation ||
+        active.state === 'stopping' ||
+        active.state === 'unconfirmed'
+      )
+        return groupError('team-group-guidance-target-changed');
+      if (audience.kind !== 'none' || input.replyToId) return groupError('team-group-busy');
+    } else if (active) {
       return groupError('team-group-busy');
+    }
     if (Buffer.byteLength(input.text, 'utf8') > 1_048_576)
       return groupError('team-group-input-too-large');
     if (input.replyToId && !readPublicLine(input.roomId, input.replyToId))
