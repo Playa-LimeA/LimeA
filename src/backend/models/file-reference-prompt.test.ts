@@ -94,7 +94,6 @@ for (const protocol of ['chat-completions', 'anthropic', 'responses'] as const) 
                   zh: '静态系统规则。',
                   en: 'Static system rules.',
                   output: { zh: '中文输出规则。', en: 'English output rules.' },
-                  views: { zh: '中文展示规则。', en: 'English presentation rules.' },
                 },
               },
               { ...DEFAULT_USER_PROFILE, replyLanguage: language },

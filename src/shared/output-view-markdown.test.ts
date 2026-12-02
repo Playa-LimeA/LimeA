@@ -71,6 +71,14 @@ test('拒绝未知协议、危险资源、额外字段、负数和溢出，不�
       'https://user:pass@example.com/a',
       'https://example.com/<x>',
     ].map((url) => ({ ...outputViews[0], items: [{ ...item, image: { url, alt: '图片' } }] })),
+    ...[
+      '',
+      '//example.com/image.png',
+      'https://example.com/image.png',
+      'generated:123',
+      'a\0.png',
+    ].map((path) => ({ ...outputViews[0], items: [{ ...item, image: { path, alt: '图片' } }] })),
+    { ...outputViews[0], items: [{ ...item, image: { ...item.image, path: 'out/image.png' } }] },
     { ...outputViews[2], items: [{ label: '负数', value: -1 }] },
     {
       ...outputViews[2],
@@ -92,6 +100,17 @@ test('拒绝未知协议、危险资源、额外字段、负数和溢出，不�
   assert.ok(
     parseOutputView(JSON.stringify({ ...outputViews[2], items: [{ label: '零', value: 0 }] })),
   );
+});
+
+test('图文列表保留本地路径，并继续接受现有网络图片', () => {
+  const view = {
+    ...outputViews[0],
+    items: [
+      outputViews[0].items[0],
+      { ...outputViews[0].items[1], image: { path: 'out/测试 image.png', alt: '本地图片' } },
+    ],
+  };
+  assert.deepEqual(parseOutputView(JSON.stringify(view)), view);
 });
 
 test('纯文本字段在复制时保持文字，不变成嵌套组件或恶意链接', () => {

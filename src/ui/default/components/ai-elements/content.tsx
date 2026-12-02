@@ -62,7 +62,8 @@ import {
 import { math } from './markdown-math';
 import { readOutputViewBlock } from '../../../../shared/output-view-markdown';
 import { parseOutputView } from '../../../../shared/contracts/output-view';
-import { OutputViewContent } from './output-view';
+import { OutputViewContent } from '../output-views/output-view';
+import './output-view-status.css';
 import {
   ContextMenu,
   ContextMenuContent,
@@ -432,6 +433,9 @@ function parseOutputMarkdownIntoBlocks(content: string): string[] {
 /** 复用库的块解析；检查真实围栏，不以 isIncomplete（静态模式恒为 false）判断数据完成。 */
 function AssistantContentBlock(props: BlockProps) {
   const streaming = useContext(OutputStreamingContext);
+  const externalMedia = useContext(ExternalMediaContext);
+  const localImageHost = useContext(LocalImageHostContext);
+  const localImageMessage = useContext(LocalImageMessageContext);
   const { t } = useTranslation('shell');
   const block = useMemo(() => readOutputViewBlock(props.content), [props.content]);
   const view = useMemo(() => (block?.closed ? parseOutputView(block.code) : null), [block]);
@@ -442,7 +446,18 @@ function AssistantContentBlock(props: BlockProps) {
         {t('chat.outputView.pending')}
       </div>
     );
-  if (view) return <OutputViewContent view={view} code={block.code} />;
+  if (view)
+    return (
+      <OutputViewContent
+        view={view}
+        code={block.code}
+        renderLocalThumbnail={
+          externalMedia && localImageHost && localImageMessage
+            ? (path, alt) => <LocalImage source={path} alt={alt} compact />
+            : undefined
+        }
+      />
+    );
   return (
     <div className="chat-output-fallback" data-not-typeset>
       <p className="chat-output-status">

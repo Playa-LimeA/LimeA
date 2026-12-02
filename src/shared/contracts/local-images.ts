@@ -1,5 +1,17 @@
 import { z } from 'zod';
 
+export const MESSAGE_IMAGE_SOURCE_LIMIT = 24;
+
+/** Classifies a local image reference. Filesystem access is checked after resolving the path. */
+export function isLocalImageSource(source: string): boolean {
+  if (!source || source.length > 4096 || [...source].some((char) => char.charCodeAt(0) < 32))
+    return false;
+  if (/^file:\/\//i.test(source)) return true;
+  if (/^[a-z]:[\\/]/i.test(source) || (source.startsWith('/') && !source.startsWith('//')))
+    return true;
+  return !/^[a-z][a-z\d+.-]*:|^[\\/]|^#/i.test(source);
+}
+
 export const previewImageSchema = z.strictObject({
   dataUrl: z
     .string()

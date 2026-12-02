@@ -4,7 +4,9 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { marked } from 'marked';
 import type { SkillStore } from '../ports/skill-store.ts';
+import { buildSkillCatalog } from './skill-catalog.ts';
 import { createSkillService } from './skill-service.ts';
 import { parseSkillDocument, scanSkillRoot } from './skill-scanner.ts';
 import {
@@ -13,6 +15,8 @@ import {
   writeCharacterArchive,
 } from '../../infrastructure/filesystem/character-card.ts';
 import { readExamples } from '../../shared/character-entry-format.ts';
+import { OUTPUT_VIEW_TYPES, parseOutputView } from '../../shared/contracts/output-view.ts';
+import { outputViewCode } from '../../shared/output-view-markdown.ts';
 
 const skills = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'skills');
 
@@ -32,6 +36,41 @@ test('browser workflow is discoverable and loadable through the official skill s
     loaded.content,
     parseSkillDocument(await readFile(join(skills, 'limea-browser', 'SKILL.md'), 'utf8')).body,
   );
+});
+
+test('正文卡片技能只在按需读取参考资料时提供协议及可渲染示例', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'limea-view-skill-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const service = createSkillService({
+    store: fakeStore(),
+    officialDirectory: skills,
+    userDirectory: join(root, 'user'),
+  });
+  await service.initialize();
+  const name = 'limea-view';
+  const runId = 'view-skill-run';
+  const snapshot = await service.snapshot(runId);
+  assert.equal(snapshot.find((skill) => skill.name === name)?.source, 'official');
+  const catalog = buildSkillCatalog(snapshot, 'zh-CN');
+  assert.ok(catalog?.includes('- `limea-view`: '));
+  assert.doesNotMatch(catalog, /(?:image-list|timeline|distribution)\.md|```limea-view/);
+
+  const index = await service.load({ name, runId });
+  assert.equal(index.truncated, false);
+  assert.deepEqual(index.references, OUTPUT_VIEW_TYPES.map((type) => `${type}.md`).sort());
+  assert.doesNotMatch(index.content, /```limea-view|\bv: 1\b/);
+  for (const type of OUTPUT_VIEW_TYPES) {
+    const reference = `${type}.md`;
+    assert.ok(index.content.includes(`\`${reference}\``));
+    const loaded = await service.load({ name, runId, reference });
+    assert.equal(loaded.reference, reference);
+    assert.equal(loaded.truncated, false);
+    const blocks = marked.lexer(loaded.content).map(outputViewCode).filter(Boolean);
+    assert.equal(blocks.length, 1, reference);
+    const example = blocks[0];
+    assert.ok(example?.closed, reference);
+    assert.equal(parseOutputView(example.code)?.type, type, reference);
+  }
 });
 
 test('official limea-guide parses and ships its references', async () => {

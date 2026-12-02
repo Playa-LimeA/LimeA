@@ -41,15 +41,15 @@ test(
           Object.entries(env).filter((e): e is [string, string] => e[1] !== undefined),
         ),
       });
-      await app.evaluate(({ BrowserWindow }) =>
-        BrowserWindow.getAllWindows()[0].setBounds({ width: 1440, height: 1000 }),
-      );
       const page = await app.firstWindow();
       page.on('pageerror', (error) => errors.push(error.message));
       await page.waitForFunction(
         async () =>
-          (await (window as unknown as { limea: DesktopApi }).limea.getStartupState()).phase ===
+          (await (window as unknown as { limea: DesktopApi }).limea?.getStartupState())?.phase ===
           'shell-ready',
+      );
+      await app.evaluate(({ BrowserWindow }) =>
+        BrowserWindow.getAllWindows()[0].setBounds({ width: 1440, height: 1000 }),
       );
       await page.locator('.character-carousel').waitFor();
       for (const [hour, message] of [

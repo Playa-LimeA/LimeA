@@ -14,7 +14,7 @@ import {
   IMAGE_SOURCE_MAX_PIXELS,
 } from '../../shared/contracts/image-policy.ts';
 import { modeAllowsTool } from '../../shared/conversation-modes.ts';
-import { localImageSources } from '../../shared/local-image-reference.ts';
+import { messageImageSources } from './message-image-sources.ts';
 
 /** 插入草稿前的核对所需的外部能力；模型连接由宿主在调用时解析。 */
 export interface ImageAnnotationServiceDeps {
@@ -47,13 +47,7 @@ async function canonicalSource(
   if (!deps) return input;
   const message = await deps.getMessage(input.messageId);
   if (!message || message.sessionId !== input.sessionId) return input;
-  const sources = [
-    ...new Set(
-      message.parts
-        .filter((part) => part.kind === 'text')
-        .flatMap((part) => localImageSources(part.text)),
-    ),
-  ].slice(0, 24);
+  const sources = messageImageSources(message);
   const wanted = decode(input.source);
   const matched = sources.find((candidate) => decode(candidate) === wanted);
   return matched && matched !== input.source ? { ...input, source: matched } : input;
