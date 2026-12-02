@@ -76,3 +76,23 @@ test('an unconfirmed send keeps its verify and abandon exit through unrelated gr
   assert.equal(isGroupSendUnconfirmed(abandoned, 'room:a'), false);
   assert.ok(prepareGroupSend(abandoned, 'room:a', draft, audience));
 });
+
+test('abandoning one room while another room has a queued receipt keeps both updates', () => {
+  // Room A is unconfirmed; room B's receipt has been queued but not rendered yet.
+  const a = prepareGroupSend(new Map(), 'room:a', draft, audience)!;
+  const b = prepareGroupSend(new Map(), 'room:b', draft, audience)!;
+  const rendered: ReadonlyMap<string, TeamGroupSend> = new Map([
+    ['room:a', { ...a, status: 'unconfirmed' }],
+    ['room:b', b],
+  ]);
+  const queue = [
+    (previous: typeof rendered) => settleGroupSend(previous, 'room:b'),
+    (previous: typeof rendered) => abandonGroupSend(previous, 'room:a', false),
+  ];
+  const next = queue.reduce((state, update) => update(state), rendered);
+  assert.equal(next.size, 0, 'neither A nor B may keep a stale record');
+  assert.ok(prepareGroupSend(next, 'room:b', draft, audience), 'room B can send again');
+  // A snapshot computed from the rendered state would resurrect B's settled send.
+  const stale = abandonGroupSend(rendered, 'room:a', false);
+  assert.equal(stale.get('room:b')?.status, 'sending');
+});

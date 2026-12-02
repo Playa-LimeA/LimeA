@@ -359,7 +359,7 @@ export function TeamGroupChat({
           </div>
         </div>
       </div>
-      {(batch || errorKey || (chat.room && chat.failed)) && (
+      {(batch || errorKey || verify || (chat.room && chat.failed)) && (
         <div className="team-group-controls">
           {batch?.status === 'routing' && (
             <span role="status">{t('chat.team.groupChat.routing')}</span>
@@ -403,7 +403,11 @@ export function TeamGroupChat({
               {t('chat.team.retry')}
             </button>
           )}
-          {errorKey && <span role="alert">{t(errorKey)}</span>}
+          {errorKey ? (
+            <span role="alert">{t(errorKey)}</span>
+          ) : (
+            verify && <span role="status">{t('chat.team.groupChat.sendUnconfirmed')}</span>
+          )}
           {verify && (
             <>
               <button type="button" disabled={chat.pending} onClick={chat.verifySend}>
