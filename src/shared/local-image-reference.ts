@@ -1,5 +1,10 @@
 import { marked } from 'marked';
+import { isLocalImageSource, MESSAGE_IMAGE_SOURCE_LIMIT } from './contracts/local-images.ts';
+import { parseOutputView } from './contracts/output-view.ts';
 import { imageReferenceIdSchema } from './contracts/tools/image-read.ts';
+import { outputViewCode } from './output-view-markdown.ts';
+
+export { isLocalImageSource };
 
 export const LOCAL_IMAGE_PREFIX = '/__limea_local_image__/';
 const GENERATED_IMAGE_SOURCE_PREFIX = 'generated:';
@@ -12,33 +17,37 @@ export function generatedImageExecutionId(source: string): string | undefined {
   return executionId.success ? executionId.data : undefined;
 }
 
-/** Only explicit Markdown images, never prose, code, HTML or remote resources. */
-export function isLocalImageSource(source: string): boolean {
-  if (!source || source.length > 4096 || [...source].some((char) => char.charCodeAt(0) < 32))
-    return false;
-  if (/^file:\/\//i.test(source)) return true;
-  if (/^[a-z]:[\\/]/i.test(source) || (source.startsWith('/') && !source.startsWith('//')))
-    return true;
-  return !/^[a-z][a-z\d+.-]*:|^[\\/]|^#/i.test(source);
-}
-
-function explicitImageSources(text: string, accepts: (source: string) => boolean): string[] {
-  if (!text.includes('![')) return [];
+function explicitImageSources(
+  text: string,
+  accepts: (source: string) => boolean,
+  includeOutputViews = false,
+): string[] {
+  const hasMarkdownImages = text.includes('![');
+  const hasOutputViews = includeOutputViews && text.includes('limea-view');
+  if (!hasMarkdownImages && !hasOutputViews) return [];
   const sources = new Set<string>();
-  void marked.walkTokens(marked.lexer(text), (token) => {
-    if (
-      sources.size < 24 &&
-      token.type === 'image' &&
-      /\)\s*$/.test(token.raw) &&
-      accepts(token.href)
-    )
-      sources.add(token.href);
-  });
+  const addSource = (source: string) => {
+    if (sources.size < MESSAGE_IMAGE_SOURCE_LIMIT) sources.add(source);
+  };
+  for (const token of marked.lexer(text)) {
+    if (sources.size >= MESSAGE_IMAGE_SOURCE_LIMIT) break;
+    if (hasMarkdownImages)
+      void marked.walkTokens([token], (nested) => {
+        if (nested.type === 'image' && /\)\s*$/.test(nested.raw) && accepts(nested.href))
+          addSource(nested.href);
+      });
+    if (!hasOutputViews) continue;
+    // 与正文渲染共享围栏判断和类型校验。只识别顶层块，遇到代码示例和引用不深入。
+    const block = outputViewCode(token);
+    const view = block?.closed ? parseOutputView(block.code) : null;
+    if (view?.type !== 'image-list') continue;
+    for (const { image } of view.items) if (image && 'path' in image) addSource(image.path);
+  }
   return [...sources];
 }
 
-export function localImageSources(text: string): string[] {
-  return explicitImageSources(text, isLocalImageSource);
+export function localImageSources(text: string, includeOutputViews = true): string[] {
+  return explicitImageSources(text, isLocalImageSource, includeOutputViews);
 }
 
 export function generatedImageSources(text: string): string[] {

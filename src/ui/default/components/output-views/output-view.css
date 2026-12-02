@@ -54,6 +54,23 @@
   color: var(--muted-foreground);
 }
 
+.chat-output-thumbnail > .chat-local-image {
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+}
+
+.chat-output-thumbnail > .chat-local-image:disabled {
+  cursor: default;
+}
+
+.chat-markdown .chat-output-thumbnail > .chat-local-image img {
+  width: 100%;
+  height: 100%;
+}
+
 .chat-output-description {
   min-width: 0;
   flex: 1;

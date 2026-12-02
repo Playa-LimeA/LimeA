@@ -1,4 +1,4 @@
-import { useId, useState, type CSSProperties } from 'react';
+import { useId, useState, type CSSProperties, type ReactNode } from 'react';
 import { CodeXml, ExternalLink, ImageIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { CodeBlockCopyButton } from 'streamdown';
@@ -35,7 +35,15 @@ function Source({ source }: { source?: { label: string; url: string } | undefine
   ) : null;
 }
 
-export function OutputViewContent({ view, code }: { view: OutputView; code: string }) {
+export function OutputViewContent({
+  view,
+  code,
+  renderLocalThumbnail,
+}: {
+  view: OutputView;
+  code: string;
+  renderLocalThumbnail?: ((path: string, alt: string) => ReactNode) | undefined;
+}) {
   const { t, i18n } = useTranslation('shell');
   const titleId = useId();
   const formatValue = (value: number) =>
@@ -58,7 +66,18 @@ export function OutputViewContent({ view, code }: { view: OutputView; code: stri
         <ul className="chat-output-images">
           {view.items.map((item, index) => (
             <li key={index}>
-              {item.image ? (
+              {item.image && 'path' in item.image ? (
+                <span className="chat-output-thumbnail" key={item.image.path}>
+                  {renderLocalThumbnail?.(item.image.path, item.image.alt) ?? (
+                    <span
+                      role="img"
+                      aria-label={`${item.image.alt} · ${t('files.image.unavailable')}`}
+                    >
+                      <ImageIcon aria-hidden="true" />
+                    </span>
+                  )}
+                </span>
+              ) : item.image ? (
                 <Thumbnail key={item.image.url} {...item.image} />
               ) : (
                 <span className="chat-output-thumbnail" aria-hidden="true">
