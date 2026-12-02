@@ -2002,7 +2002,7 @@ export const enUS = {
         invalidReference: 'The quoted message is unavailable. Remove the quote.',
         inputTooLarge: 'The message exceeds the 1 MiB limit. Shorten it and try again.',
         guidanceTargetChanged:
-          'The guidance batch ended or changed. Your draft is kept; clear it to compose a new message.',
+          'The round this guidance was for ended or changed, so it was not sent. Your draft is kept; edit it and send again.',
         requestConflict:
           'This send request conflicts with an earlier record. Refresh and try again.',
         replyTo: 'Reply to {{name}}',

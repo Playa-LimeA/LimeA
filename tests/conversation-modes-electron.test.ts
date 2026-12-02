@@ -1413,12 +1413,13 @@ test(
       await send().click();
       await root()
         .getByRole('alert')
-        .getByText('引导对应的批次已结束或变化。草稿已保留，请清空后重新编写新消息。')
+        .getByText('引导对应的这一轮已结束或变化，未发送。草稿已保留，可以修改后重新发送。')
         .waitFor();
       assert.equal(await input().inputValue(), '迟到的引导');
       assert.equal(requests.length, 3);
-      await input().fill('');
+      // The stale target is released: the kept draft is now an ordinary message draft.
       assert.equal(await input().getAttribute('placeholder'), `给${roomName}发消息`);
+      await input().fill('');
 
       assert.equal(requests.length, 3);
       const firstRequest = JSON.stringify(requests[0]);

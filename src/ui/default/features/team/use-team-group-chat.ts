@@ -158,6 +158,15 @@ export function useTeamGroupChat(services: DesktopApi, roomId: string | null) {
       }
       if (result.kind === 'error') {
         setErrors((previous) => ({ ...previous, [id]: { code: result.code, op: input.op } }));
+        // The guidance was not sent; keep the text but release the stale target so the
+        // next send is a fresh, deliberate choice instead of another rejected attempt.
+        if (result.code === 'team-group-guidance-target-changed')
+          setDrafts((previous) => {
+            const current = previous[id];
+            if (!current?.guidanceTarget) return previous;
+            const { guidanceTarget: _released, ...rest } = current;
+            return { ...previous, [id]: rest };
+          });
         if (
           result.code === 'team-group-audience-changed' ||
           result.code === 'team-group-invalid-member' ||

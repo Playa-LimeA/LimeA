@@ -1889,7 +1889,8 @@ export const zhCN = {
         replyModeChanged: '群回复模式已变更，请核对后重试。',
         invalidReference: '引用的消息已不可用，请移除引用。',
         inputTooLarge: '消息超过 1 MiB 上限，请缩短后再发送。',
-        guidanceTargetChanged: '引导对应的批次已结束或变化。草稿已保留，请清空后重新编写新消息。',
+        guidanceTargetChanged:
+          '引导对应的这一轮已结束或变化，未发送。草稿已保留，可以修改后重新发送。',
         requestConflict: '这条消息的发送请求与之前的记录冲突，请刷新后重试。',
         replyTo: '回复{{name}}的消息',
         removeQuote: '移除引用',
