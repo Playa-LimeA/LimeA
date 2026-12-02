@@ -5268,10 +5268,13 @@ test(
       },
     };
     let turn = 0;
+    const onboarding = createOnboardingTally();
     const server = createServer(async (req, res) => {
       const chunks: Buffer[] = [];
       for await (const chunk of req) chunks.push(Buffer.from(chunk));
-      const body = JSON.parse(Buffer.concat(chunks).toString()) as {
+      const raw = Buffer.concat(chunks).toString();
+      if (onboarding.answer(raw, res)) return;
+      const body = JSON.parse(raw) as {
         messages: { role: string; content: unknown }[];
         tools?: { function: { name: string } }[];
       };
@@ -5363,6 +5366,7 @@ test(
       const invite = page.getByRole('dialog', { name: '邀请成员' });
       await invite.getByRole('checkbox', { name: '小月', exact: true }).check();
       await invite.getByRole('button', { name: '确认邀请' }).click();
+      await onboarding.settle(1);
 
       const members = rootEl().getByRole('navigation', { name: '团队会话' });
       await members.getByRole('button', { name: '小月', exact: true }).click();
