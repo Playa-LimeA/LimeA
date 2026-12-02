@@ -1128,9 +1128,7 @@ test(
       // Stopping the round succeeded, yet the unconfirmed send keeps its recovery controls.
       const verifySend = root().getByRole('button', { name: '核对发送', exact: true });
       assert.ok(await verifySend.isEnabled());
-      assert.ok(
-        await root().getByRole('button', { name: '放弃并编辑', exact: true }).isEnabled(),
-      );
+      assert.ok(await root().getByRole('button', { name: '放弃并编辑', exact: true }).isEnabled());
       assert.ok(await send().isDisabled());
       await openGroupSettings();
       assert.ok(await modeButton(/^回复模式/).isDisabled());
@@ -1138,6 +1136,11 @@ test(
       await verifySend.waitFor({ state: 'hidden' });
       await t.waitFor(async () => assert.equal(await input().inputValue(), ''));
       assert.ok(await modeButton(/^回复模式/).isEnabled());
+      await root()
+        .getByRole('heading', { name: roomName, level: 1, exact: true })
+        .getByRole('button')
+        .click();
+      await details().waitFor({ state: 'hidden' });
       assert.equal(await log().getByText(stopQuestion, { exact: false }).count(), 1);
       waiting.resolve();
       assert.equal(requests.length, 6, '停止后不启动等待中的其他成员');
