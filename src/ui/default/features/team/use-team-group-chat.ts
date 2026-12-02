@@ -183,11 +183,12 @@ export function useTeamGroupChat(services: DesktopApi, roomId: string | null) {
   }
 
   function abandonSend(): boolean {
-    if (!roomId) return false;
-    const next = abandonGroupSend(sends, roomId, requests.current.has(roomId));
-    if (next === sends) return false;
-    setSends(next);
-    setErrors((previous) => ({ ...previous, [roomId]: null }));
+    if (!roomId || requests.current.has(roomId) || !isGroupSendUnconfirmed(sends, roomId))
+      return false;
+    const id = roomId;
+    // Update from the latest queue so another room's pending receipt is never overwritten.
+    setSends((previous) => abandonGroupSend(previous, id, requests.current.has(id)));
+    setErrors((previous) => ({ ...previous, [id]: null }));
     return true;
   }
 

@@ -252,6 +252,30 @@ async function failReadSequence(app: ElectronApplication, channel: string, opera
   );
 }
 
+/** Runs the next matching call for real, then drops its receipt so the renderer sees a failure. */
+async function loseNextReceipt(app: ElectronApplication, channel: string, operation: string) {
+  await app.evaluate(
+    ({ ipcMain }, { key, operation }) => {
+      const handlers = (
+        ipcMain as unknown as {
+          _invokeHandlers: Map<string, (event: IpcMainInvokeEvent, ...args: unknown[]) => unknown>;
+        }
+      )._invokeHandlers;
+      const original = handlers.get(key);
+      if (!original) throw new Error('Missing test handler: ' + key);
+      ipcMain.removeHandler(key);
+      ipcMain.handle(key, async (event, ...args) => {
+        const result = await original(event, ...args);
+        if ((args[0] as { op?: string } | undefined)?.op !== operation) return result;
+        ipcMain.removeHandler(key);
+        ipcMain.handle(key, original);
+        throw new Error('Lost receipt');
+      });
+    },
+    { key: channel, operation },
+  );
+}
+
 type InvokeGate = { entered: boolean; release: () => void };
 
 async function holdNextInvoke(app: ElectronApplication, channel: string) {
@@ -1076,6 +1100,8 @@ test(
       );
 
       const beforeStop = await replyRows().count();
+      // The message is stored but its receipt is lost, so the send stays unconfirmed.
+      await loseNextReceipt(app, DESKTOP_IPC.teamGroup, 'send');
       await Promise.all([
         once(serverEvents, 'waiting', { signal: AbortSignal.timeout(12_000) }),
         addressEveryone(stopQuestion),
@@ -1099,6 +1125,23 @@ test(
         .waitFor({ state: 'hidden' });
       assert.equal(await replyRows().count(), beforeStop + 1);
       assert.equal(await replyRows().nth(beforeStop).locator('.team-reply-dots').count(), 0);
+      // Stopping the round succeeded, yet the unconfirmed send keeps its recovery controls.
+      const verifySend = root().getByRole('button', { name: '核对发送', exact: true });
+      assert.ok(await verifySend.isEnabled());
+      assert.ok(await root().getByRole('button', { name: '放弃并编辑', exact: true }).isEnabled());
+      assert.ok(await send().isDisabled());
+      await openGroupSettings();
+      assert.ok(await modeButton(/^回复模式/).isDisabled());
+      await verifySend.click();
+      await verifySend.waitFor({ state: 'hidden' });
+      await t.waitFor(async () => assert.equal(await input().inputValue(), ''));
+      assert.ok(await modeButton(/^回复模式/).isEnabled());
+      await root()
+        .getByRole('heading', { name: roomName, level: 1, exact: true })
+        .getByRole('button')
+        .click();
+      await details().waitFor({ state: 'hidden' });
+      assert.equal(await log().getByText(stopQuestion, { exact: false }).count(), 1);
       waiting.resolve();
       assert.equal(requests.length, 6, '停止后不启动等待中的其他成员');
 
