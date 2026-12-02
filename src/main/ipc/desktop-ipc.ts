@@ -445,6 +445,18 @@ export function registerDesktopIpc(
       });
     },
   );
+  ipcMain.handle(
+    DESKTOP_IPC.setPluginTeamDirectEnabled,
+    (event, input: { pluginId: string; enabled: boolean }) => {
+      assertMainFrame(event);
+      if (typeof input?.enabled !== 'boolean') throw new Error('Invalid plugin state');
+      return backend.request({
+        type: 'set-plugin-team-direct-enabled',
+        pluginId: pluginIdSchema.parse(input.pluginId),
+        enabled: input.enabled,
+      });
+    },
+  );
   ipcMain.handle(DESKTOP_IPC.setPluginViewMode, (event, input: { viewMode?: string }) => {
     assertMainFrame(event);
     return backend.request({
@@ -1762,6 +1774,7 @@ export function registerDesktopIpc(
       DESKTOP_IPC.testSearchProvider,
       DESKTOP_IPC.importPlugin,
       DESKTOP_IPC.setPluginEnabled,
+      DESKTOP_IPC.setPluginTeamDirectEnabled,
       DESKTOP_IPC.setPluginViewMode,
       DESKTOP_IPC.removePlugin,
       DESKTOP_IPC.pluginCommand,

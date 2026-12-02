@@ -252,6 +252,9 @@ export function createPluginToolRegistry(
     registeredModes(name: string) {
       return entries.get(name)?.modes;
     },
+    pluginIdOf(name: string) {
+      return entries.get(name)?.pluginId;
+    },
     assertRegistered(manifest: PluginManifest) {
       if (
         'tools' in manifest &&

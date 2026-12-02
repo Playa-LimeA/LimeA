@@ -138,6 +138,8 @@ export function createDesktopApi(): DesktopApi {
     testSearchProvider: (input) => ipcRenderer.invoke(DESKTOP_IPC.testSearchProvider, input),
     importPlugin: (updatePluginId) => ipcRenderer.invoke(DESKTOP_IPC.importPlugin, updatePluginId),
     setPluginEnabled: (input) => ipcRenderer.invoke(DESKTOP_IPC.setPluginEnabled, input),
+    setPluginTeamDirectEnabled: (input) =>
+      ipcRenderer.invoke(DESKTOP_IPC.setPluginTeamDirectEnabled, input),
     setPluginViewMode: (input) => ipcRenderer.invoke(DESKTOP_IPC.setPluginViewMode, input),
     removePlugin: (input) => ipcRenderer.invoke(DESKTOP_IPC.removePlugin, input),
     pluginCommand: (input) => ipcRenderer.invoke(DESKTOP_IPC.pluginCommand, input),

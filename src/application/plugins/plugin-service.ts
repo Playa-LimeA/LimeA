@@ -16,6 +16,7 @@ import {
   type PluginTier,
 } from '../../shared/contracts/plugin-common.ts';
 import {
+  isConnectorPluginManifest,
   pluginBackgroundResource,
   pluginPanels,
   pluginSettingsResource,
@@ -33,16 +34,18 @@ import {
   type PluginCapability,
   type PluginViewMode,
 } from '../../shared/contracts/plugin-management.ts';
-import type { PluginStore } from '../ports/plugin-store.ts';
+import type { PluginStore, PluginTeamDirectStore } from '../ports/plugin-store.ts';
 
 export function createPluginService(options: {
-  store: PluginStore;
+  store: PluginStore & Partial<PluginTeamDirectStore>;
   host: PluginHost;
   dataDirectory: string;
   hostVersion?: string;
+  canEnableTeamDirect?: (pluginId: string) => Promise<boolean> | boolean;
 }) {
   const host = options.host;
   let state = structuredClone(DEFAULT_PLUGIN_STATE);
+  const teamDirectPlugins = new Set<string>();
   let mutations: Promise<unknown> = Promise.resolve();
   const settings = (): PluginSettingsView => ({
     revision: state.revision,
@@ -125,12 +128,13 @@ export function createPluginService(options: {
               },
             }
           : {}),
-        ...(p.manifest.apiVersion === 10 && p.manifest.connections.length && p.installationId
+        ...(isConnectorPluginManifest(p.manifest) && p.installationId
           ? {
               connectionAccess: {
                 installationId: p.installationId,
                 digest: p.digest,
                 permissionLabel: p.manifest.connections[0]!.permissionSet,
+                teamDirectEnabled: teamDirectPlugins.has(p.manifest.id),
               },
             }
           : {}),
@@ -211,6 +215,9 @@ export function createPluginService(options: {
     },
     async initialize() {
       state = await options.store.getPluginState();
+      teamDirectPlugins.clear();
+      for (const id of (await options.store.listTeamDirectEnabledPlugins?.()) ?? [])
+        teamDirectPlugins.add(id);
       synchronizeInstallations();
       if (state.plugins.some((p) => p.pendingUpdate || !p.installationId))
         await persist({
@@ -312,12 +319,44 @@ export function createPluginService(options: {
         return settings();
       });
     },
+    setTeamDirectEnabled(pluginId: string, enabled: boolean) {
+      return mutate(async () => {
+        if (typeof enabled !== 'boolean') throw new FileReadError('search-plugin-missing');
+        const record = state.plugins.find((p) => p.manifest.id === pluginId);
+        if (!record) throw new FileReadError('search-plugin-missing');
+        if (!isConnectorPluginManifest(record.manifest))
+          throw new FileReadError('plugin-team-direct-unsupported');
+        if (
+          enabled &&
+          options.canEnableTeamDirect &&
+          !(await options.canEnableTeamDirect(pluginId))
+        )
+          throw new FileReadError('plugin-team-direct-unavailable');
+        await options.store.setPluginTeamDirectEnabled?.({ pluginId, enabled });
+        if (enabled) teamDirectPlugins.add(pluginId);
+        else teamDirectPlugins.delete(pluginId);
+        return settings();
+      });
+    },
+    isTeamDirectAllowed(pluginId: string) {
+      const record = state.plugins.find((p) => p.manifest.id === pluginId);
+      return Boolean(
+        record &&
+        isConnectorPluginManifest(record.manifest) &&
+        record.enabled &&
+        !record.pendingUpdate &&
+        !host.failures.has(pluginId) &&
+        teamDirectPlugins.has(pluginId),
+      );
+    },
     remove(pluginId: string) {
       return mutate(async () => {
         await persist({
           ...state,
           plugins: state.plugins.filter((p) => p.manifest.id !== pluginId),
         });
+        await options.store.setPluginTeamDirectEnabled?.({ pluginId, enabled: false });
+        teamDirectPlugins.delete(pluginId);
         await host.unload(pluginId);
         return settings();
       });

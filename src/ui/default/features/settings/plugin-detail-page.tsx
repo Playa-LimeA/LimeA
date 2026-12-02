@@ -27,6 +27,7 @@ import { TownResidentsSection } from './town-residents-section';
 import { TownEventsSection } from './town-events-section';
 import { Button } from '../../components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '../../components/ui/popover';
+import { Switch } from '../../components/ui/switch';
 import './plugin-detail-page.css';
 
 export function PluginDetailPage({
@@ -37,6 +38,7 @@ export function PluginDetailPage({
   failed,
   onBack,
   onToggle,
+  onToggleTeamDirect,
   onImport,
   onRemove,
 }: {
@@ -47,6 +49,7 @@ export function PluginDetailPage({
   failed: boolean;
   onBack(): void;
   onToggle(pluginId: string, enabled: boolean): void;
+  onToggleTeamDirect(pluginId: string, enabled: boolean): void;
   onImport(pluginId: string): void;
   onRemove(pluginId: string): void;
 }) {
@@ -179,11 +182,15 @@ export function PluginDetailPage({
   );
   useEffect(() => {
     if (!digest || !installationId || plugin.status !== 'active') return;
+    void request({ action: 'view' }).catch(() => {});
     void reviewUnknown({ action: 'review-unknown' });
-    const refresh = () => void reviewUnknown({ action: 'review-unknown' });
+    const refresh = () => {
+      void request({ action: 'view' }).catch(() => {});
+      void reviewUnknown({ action: 'review-unknown' });
+    };
     window.addEventListener('focus', refresh);
     return () => window.removeEventListener('focus', refresh);
-  }, [digest, installationId, plugin.status, reviewUnknown]);
+  }, [digest, installationId, plugin.status, request, reviewUnknown]);
   const page = plugin.page!;
   return (
     <section className="settings-page plugin-detail-page">
@@ -351,6 +358,32 @@ export function PluginDetailPage({
                 </div>
                 {grantError && <p role="alert">{t('pluginDetail.accessFailed')}</p>}
                 <p className="plugin-detail-note">{t('pluginDetail.accessHint')}</p>
+                {(() => {
+                  const teamDirectEnabled = Boolean(plugin.connectionAccess.teamDirectEnabled);
+                  const canEnableTeamDirect =
+                    view?.connection?.status === 'connected' && Boolean(view?.plugin.allowed);
+                  return (
+                    <div className="plugin-detail-permission-toggle">
+                      <div className="plugin-detail-permission-toggle-copy">
+                        <h3 id="plugin-team-direct-title">{t('pluginDetail.teamDirectAccess')}</h3>
+                        <p className="plugin-detail-note">
+                          {t('pluginDetail.teamDirectAccessHint')}
+                        </p>
+                        {!teamDirectEnabled && !canEnableTeamDirect && (
+                          <p className="plugin-detail-note">
+                            {t('pluginDetail.teamDirectAccessRequiresGrant')}
+                          </p>
+                        )}
+                      </div>
+                      <Switch
+                        aria-labelledby="plugin-team-direct-title"
+                        checked={teamDirectEnabled}
+                        disabled={pending || (!teamDirectEnabled && !canEnableTeamDirect)}
+                        onCheckedChange={(enabled) => onToggleTeamDirect(plugin.id, enabled)}
+                      />
+                    </div>
+                  );
+                })()}
               </section>
             )}
             {plugin.connectionAccess && (unknownWrites.length > 0 || reviewError) && (

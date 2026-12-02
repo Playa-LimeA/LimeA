@@ -5,6 +5,7 @@ import {
   isTeamWorkTool,
   teamCanCall,
   teamCanCallAfterRead,
+  teamCanCallPlugin,
 } from '../../shared/contracts/team-notice.ts';
 import { isTeamWorkQuestion } from '../../shared/contracts/team-work.ts';
 import { isTeamDirectSession } from '../../shared/contracts/team-direct.ts';
@@ -227,33 +228,44 @@ export function createRunController(options: RunControllerOptions) {
             ? {
                 ...tools,
                 definitions: teamDirect
-                  ? tools.definitions
-                      .filter(
-                        (tool) =>
-                          allowsMemoryTool(tool) &&
-                          teamCanCall(record.requestKey, record.inputMessageId, tool.name) &&
-                          !(
-                            isTeamOnboardingInput(record.inputMessageId) &&
-                            tool.name === 'Ask' &&
-                            output.parts.some(
-                              (part) =>
-                                part.tool?.name === 'Ask' && part.tool.status === 'succeeded',
-                            )
-                          ) &&
-                          (!teamReadResult || teamCanCallAfterRead(tool.name)) &&
-                          (tool.name !== 'ReadImage' || driver.imageInputSupported === true) &&
-                          (tool.name !== 'WebSearch' || driver.searchPlan?.mode === 'external') &&
-                          (tool.name !== 'TeamWorkDispatch' || input.teamWorkSelection),
+                  ? [
+                      ...tools.definitions
+                        .filter(
+                          (tool) =>
+                            allowsMemoryTool(tool) &&
+                            teamCanCall(record.requestKey, record.inputMessageId, tool.name) &&
+                            !(
+                              isTeamOnboardingInput(record.inputMessageId) &&
+                              tool.name === 'Ask' &&
+                              output.parts.some(
+                                (part) =>
+                                  part.tool?.name === 'Ask' && part.tool.status === 'succeeded',
+                              )
+                            ) &&
+                            (!teamReadResult || teamCanCallAfterRead(tool.name)) &&
+                            (tool.name !== 'ReadImage' || driver.imageInputSupported === true) &&
+                            (tool.name !== 'WebSearch' || driver.searchPlan?.mode === 'external') &&
+                            (tool.name !== 'TeamWorkDispatch' || input.teamWorkSelection),
+                        )
+                        .map((tool) => {
+                          if (tool.name === 'Ask' && isTeamWorkQuestion(record.inputMessageId))
+                            return tools.teamWorkAskDefinition ?? tool;
+                          if (tool.name === 'Skill') return tools.teamSkillDefinition;
+                          if (isTeamLocalReadTool(tool.name))
+                            return tools.teamReadDefinitions?.[tool.name];
+                          return tool;
+                        })
+                        .filter((tool): tool is ToolDefinition => tool !== undefined),
+                      ...(teamCanCallPlugin(
+                        record.requestKey,
+                        record.inputMessageId,
+                        !teamReadResult,
                       )
-                      .map((tool) => {
-                        if (tool.name === 'Ask' && isTeamWorkQuestion(record.inputMessageId))
-                          return tools.teamWorkAskDefinition ?? tool;
-                        if (tool.name === 'Skill') return tools.teamSkillDefinition;
-                        if (isTeamLocalReadTool(tool.name))
-                          return tools.teamReadDefinitions?.[tool.name];
-                        return tool;
-                      })
-                      .filter((tool): tool is ToolDefinition => tool !== undefined)
+                        ? ((await tools.dynamicDefinitions?.(record)) ?? []).filter(
+                            (tool) => !teamReadResult || teamCanCallAfterRead(tool.name),
+                          )
+                        : []),
+                    ]
                   : [
                       ...[...tools.definitions, ...(imageTool ? [imageTool] : [])].filter(
                         (tool) =>

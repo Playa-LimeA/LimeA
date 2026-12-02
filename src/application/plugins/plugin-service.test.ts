@@ -337,3 +337,118 @@ test('插件状态读取失败阻断初始化，不以空插件列表掩盖数�
     await service.dispose();
   }
 });
+
+test('连接类插件团队私聊开关默认关闭且跨重启保留，非连接类插件不暴露开关', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'limea-plugin-team-direct-service-'));
+  let state: PluginState = { revision: 0, plugins: [] };
+  const teamDirect = new Set<string>();
+  let allowedToEnable = false;
+  const makeService = () =>
+    createPluginService({
+      host: createAbilityPluginHost(undefined, undefined, { dataRoot: root }),
+      dataDirectory: join(root, 'managed'),
+      canEnableTeamDirect: () => allowedToEnable,
+      store: {
+        getPluginState: async () => structuredClone(state),
+        savePluginState: async (input) => {
+          state = structuredClone(input.state);
+          return structuredClone(state);
+        },
+        listTeamDirectEnabledPlugins: async () => [...teamDirect],
+        setPluginTeamDirectEnabled: async ({ pluginId, enabled }) => {
+          if (enabled) teamDirect.add(pluginId);
+          else teamDirect.delete(pluginId);
+        },
+      },
+    });
+  const connectorDir = join(root, 'connector');
+  const plainDir = join(root, 'plain');
+  await mkdir(connectorDir);
+  await mkdir(plainDir);
+  await writeFile(
+    join(connectorDir, 'limea.plugin.json'),
+    JSON.stringify({
+      id: 'connectors.notion',
+      name: 'Notion',
+      version: '1.0.0',
+      apiVersion: 10,
+      hostVersion: '>=0.1.0',
+      entry: 'backend.mjs',
+      connections: [{ provider: 'notion', permissionSet: 'notion-read-write' }],
+    }),
+  );
+  await writeFile(join(connectorDir, 'backend.mjs'), 'export function apply() {}');
+  await writeFile(
+    join(plainDir, 'limea.plugin.json'),
+    JSON.stringify({
+      id: 'fixture.plain',
+      name: '普通插件',
+      version: '1.0.0',
+      apiVersion: 14,
+      hostVersion: '>=0.1.0',
+      entry: 'backend.mjs',
+    }),
+  );
+  await writeFile(join(plainDir, 'backend.mjs'), 'export function apply() {}');
+  let service = makeService();
+  try {
+    await service.initialize();
+    await service.import(connectorDir);
+    await service.import(plainDir);
+    await service.enable('connectors.notion', true);
+    await service.enable('fixture.plain', true);
+    const initial = service.settings();
+    const connector = initial.plugins.find((p) => p.id === 'connectors.notion');
+    const plain = initial.plugins.find((p) => p.id === 'fixture.plain');
+    assert.equal(connector?.connectionAccess?.teamDirectEnabled, false);
+    assert.equal(plain?.connectionAccess, undefined);
+    assert.equal(service.isTeamDirectAllowed('connectors.notion'), false);
+    assert.equal(service.isTeamDirectAllowed('fixture.plain'), false);
+
+    await assert.rejects(
+      service.setTeamDirectEnabled('fixture.plain', true),
+      /plugin-team-direct-unsupported/,
+    );
+    await assert.rejects(
+      service.setTeamDirectEnabled('connectors.notion', true),
+      /plugin-team-direct-unavailable/,
+    );
+    allowedToEnable = true;
+    const enabledView = await service.setTeamDirectEnabled('connectors.notion', true);
+    assert.equal(
+      enabledView.plugins.find((p) => p.id === 'connectors.notion')?.connectionAccess
+        ?.teamDirectEnabled,
+      true,
+    );
+    assert.equal(service.isTeamDirectAllowed('connectors.notion'), true);
+
+    await service.dispose();
+    service = makeService();
+    await service.initialize();
+    assert.equal(
+      service.settings().plugins.find((p) => p.id === 'connectors.notion')?.connectionAccess
+        ?.teamDirectEnabled,
+      true,
+    );
+    assert.equal(service.isTeamDirectAllowed('connectors.notion'), true);
+
+    // 即使连接之后失效，仍允许显式关闭。
+    allowedToEnable = false;
+    const disabledView = await service.setTeamDirectEnabled('connectors.notion', false);
+    assert.equal(
+      disabledView.plugins.find((p) => p.id === 'connectors.notion')?.connectionAccess
+        ?.teamDirectEnabled,
+      false,
+    );
+    assert.equal(service.isTeamDirectAllowed('connectors.notion'), false);
+
+    await service.setTeamDirectEnabled('connectors.notion', true).catch(() => {});
+    allowedToEnable = true;
+    await service.setTeamDirectEnabled('connectors.notion', true);
+    await service.remove('connectors.notion');
+    assert.equal(teamDirect.has('connectors.notion'), false);
+  } finally {
+    await service.dispose();
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+});

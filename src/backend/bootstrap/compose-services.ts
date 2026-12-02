@@ -24,6 +24,7 @@ import {
   isTeamOnboardingInput,
   teamCanCallAfterRead,
 } from '../../shared/contracts/team-notice.ts';
+import { createTeamPluginToolGate } from './team-plugin-tools.ts';
 import { isTeamWorkQuestion } from '../../shared/contracts/team-work.ts';
 import { isTeamDirectSession } from '../../shared/contracts/team-direct.ts';
 import { isTeamGroupSessionId } from '../../shared/contracts/team-group-session.ts';
@@ -540,6 +541,18 @@ export function composeServices(options: {
     store: database.store,
     dataDirectory: options.dataDirectory,
     ...(options.appVersion ? { hostVersion: options.appVersion } : {}),
+    canEnableTeamDirect: (pluginId) => {
+      const connector = connectors.get(pluginId);
+      if (!connector) return false;
+      const view = connector.view();
+      return view.plugin.active && view.plugin.allowed && view.connection?.status === 'connected';
+    },
+  });
+  const teamPluginTools = createTeamPluginToolGate({
+    tools: plugins.tools,
+    isTeamDirectAllowed: plugins.isTeamDirectAllowed,
+    hasTeamReadResult: (runId) => database.store.hasTeamReadResult(runId),
+    permissions,
   });
   function townInstallation() {
     const town = plugins.resources().find(({ manifest }) => manifest.id === TOWN_PLUGIN_ID);
@@ -1133,6 +1146,7 @@ export function composeServices(options: {
               ? database.store.getImageDispatchStatus(executionId)
               : database.store.getMcpCallStatus(executionId),
       dynamicDefinitions: async (run) => {
+        if (isTeamDirectSession(run.sessionId)) return teamPluginTools.project(run);
         const context = {
           runId: run.runId,
           sessionId: run.sessionId,
@@ -1228,6 +1242,8 @@ export function composeServices(options: {
           return { workspaceRoot: '', signal };
         }
         if (teamDirect) {
+          if (teamPluginTools.canUse(run, record.name))
+            return teamPluginTools.authorize(run, record, signal, pending);
           if (
             teamCanCall(run.requestKey, run.inputMessageId, record.name) &&
             (!isTeamSkillTool(record.name) || (await database.store.getTeamSkillRun(run.runId))) &&

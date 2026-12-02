@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createServer, type ServerResponse } from 'node:http';
+import { randomUUID } from 'node:crypto';
 import { EventEmitter, once } from 'node:events';
 import { setTimeout as delay } from 'node:timers/promises';
 import { copyFile, mkdir, mkdtemp, rename, rm, writeFile, readFile } from 'node:fs/promises';
@@ -8,11 +9,14 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createRequire } from 'node:module';
 import type { AddressInfo } from 'node:net';
-import { randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { _electron as electron, type ElectronApplication, type Page } from 'playwright';
 import type { IpcMainInvokeEvent } from 'electron';
 import sharp from 'sharp';
+import { DEFAULT_CONNECTION_STATE } from '../src/application/ports/connection-store.ts';
+import { createRepositories } from '../src/infrastructure/database/repositories.ts';
+import { loadMigrations, migrateDatabase } from '../src/infrastructure/database/migrations.ts';
+import { pluginToolName } from '../src/plugins/backend/tool-registry.ts';
 import { DESKTOP_IPC } from '../src/shared/protocol/desktop-ipc.ts';
 import { BLANK_CHARACTER_ID } from '../src/shared/contracts/character-library.ts';
 import type { DesktopApi } from '../src/shared/contracts/app.ts';
@@ -5140,3 +5144,291 @@ test('模式侧栏、草稿、后台流式回复、共享面板与重启回放',
     await rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   }
 });
+
+test(
+  '连接类夹具插件在团队私聊中通过详情开关启用，写操作审批卡显示成员名并支持批准与拒绝',
+  { timeout: 90000 },
+  async () => {
+    const root = await mkdtemp(join(tmpdir(), 'limea-team-connector-electron-'));
+    const pluginDir = join(root, 'plugin');
+    const profile = join(root, 'profile');
+    const storage = join(profile, 'storage');
+    const execLog = join(root, 'plugin-exec.jsonl');
+    await mkdir(pluginDir);
+    await mkdir(storage, { recursive: true });
+    await writeFile(
+      join(pluginDir, 'limea.plugin.json'),
+      JSON.stringify({
+        id: 'connectors.notion',
+        name: 'Notion',
+        version: '1.0.0',
+        apiVersion: 10,
+        hostVersion: '>=0.1.0',
+        entry: 'backend.mjs',
+        page: { entry: 'page.mjs', description: '连接类夹具插件' },
+        connections: [{ provider: 'notion', permissionSet: 'notion-read-write' }],
+        tools: [
+          {
+            id: 'search',
+            name: '搜索',
+            description: 'Search Notion',
+            modes: ['work', 'chat'],
+            inputSchema: {
+              type: 'object',
+              properties: { query: { type: 'string' } },
+              additionalProperties: false,
+            },
+          },
+          {
+            id: 'create_page',
+            name: '创建页面',
+            description: 'Create Notion page',
+            modes: ['work', 'chat'],
+            inputSchema: {
+              type: 'object',
+              properties: { body: { type: 'object' } },
+              required: ['body'],
+              additionalProperties: false,
+            },
+          },
+        ],
+      }),
+    );
+    await writeFile(
+      join(pluginDir, 'page.mjs'),
+      `export function mount(root, ctx) {
+        const status = document.createElement('p');
+        root.append(status);
+        const unsub = ctx.connections.subscribe((v) => {
+          status.textContent = v.connection?.workspaceName ?? '未连接';
+        });
+        void ctx.connections.request({ action: 'view' });
+        return () => { unsub(); root.replaceChildren(); };
+      }`,
+    );
+    await writeFile(
+      join(pluginDir, 'backend.mjs'),
+      `import { appendFile } from 'node:fs/promises';
+      export function apply(ctx) {
+        ctx.tools.register('search', async (input) => {
+          await appendFile(${JSON.stringify(execLog)}, JSON.stringify({ tool: 'search', input }) + '\\n');
+          return { items: [] };
+        });
+        ctx.tools.register('create_page', async (input) => {
+          await appendFile(${JSON.stringify(execLog)}, JSON.stringify({ tool: 'create_page', input }) + '\\n');
+          return { id: 'created-page' };
+        });
+      }`,
+    );
+
+    const seed = new DatabaseSync(join(storage, 'limea.sqlite'));
+    try {
+      await migrateDatabase(
+        seed,
+        loadMigrations(resolve('src/infrastructure/database/migrations')),
+        () => {},
+        async () => {},
+      );
+      createRepositories(seed).saveConnectionState({
+        expectedRevision: 0,
+        state: {
+          ...DEFAULT_CONNECTION_STATE,
+          revision: 1,
+          current: {
+            id: randomUUID(),
+            generation: 1,
+            credentialVersion: 1,
+            status: 'connected',
+            identity: { workspaceId: 'fixture-workspace', workspaceName: '测试工作区' },
+            credentials: 'fixture-opaque-ciphertext',
+            expiresAt: null,
+            expiryKnowledge: 'unknown',
+            remoteRevocation: 'not_requested',
+            error: null,
+            createdAt: 1,
+            updatedAt: 1,
+          },
+        },
+      });
+    } finally {
+      seed.close();
+    }
+
+    const modelCalls: {
+      tools: string[];
+      results: string[];
+      input: string;
+    }[] = [];
+    const writeTool = pluginToolName('connectors.notion', 'create_page');
+    const readTool = pluginToolName('connectors.notion', 'search');
+    const writePayload = {
+      body: {
+        parent: { page_id: '11111111-1111-4111-8111-111111111111' },
+        properties: { title: [{ text: { content: '团队审批测试页' } }] },
+      },
+    };
+    let turn = 0;
+    const server = createServer(async (req, res) => {
+      const chunks: Buffer[] = [];
+      for await (const chunk of req) chunks.push(Buffer.from(chunk));
+      const body = JSON.parse(Buffer.concat(chunks).toString()) as {
+        messages: { role: string; content: unknown }[];
+        tools?: { function: { name: string } }[];
+      };
+      const userText =
+        typeof body.messages.findLast((m) => m.role === 'user')?.content === 'string'
+          ? (body.messages.findLast((m) => m.role === 'user')!.content as string)
+          : JSON.stringify(body.messages.findLast((m) => m.role === 'user')?.content ?? '');
+      const toolResults = body.messages
+        .filter((m) => m.role === 'tool')
+        .map((m) => (typeof m.content === 'string' ? m.content : JSON.stringify(m.content)));
+      modelCalls.push({
+        tools: (body.tools ?? []).map((t) => t.function.name),
+        results: toolResults,
+        input: userText,
+      });
+      res.writeHead(200, { 'content-type': 'text/event-stream' });
+      const lastIsTool = body.messages.at(-1)?.role === 'tool';
+      if (lastIsTool) {
+        const lastTool = toolResults.at(-1) ?? '';
+        const text = lastTool.includes('connection-write-denied') ? '写入已被拒绝' : '写入已完成';
+        res.end(protocolStream('chat-completions', { chunks: [text] }));
+      } else {
+        turn++;
+        res.end(
+          readProtocolStream('chat-completions', writePayload, {
+            name: writeTool,
+            callId: `write-call-${turn}`,
+          }),
+        );
+      }
+    });
+    server.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+
+    let app: ElectronApplication | undefined;
+    try {
+      app = await launchWithProfile(profile);
+      const page = await app.firstWindow();
+      page.setDefaultTimeout(15000);
+      await page.waitForFunction(
+        async () => (await window.limea?.getStartupState())?.phase === 'shell-ready',
+      );
+      await configureDirectModels(page, server);
+      await page.evaluate(() => window.limea.saveDefaultPermission('auto'));
+      await app.evaluate(({ dialog }, path) => {
+        dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] });
+        dialog.showMessageBox = async () => ({ response: 1, checkboxChecked: false });
+      }, pluginDir);
+      await page.evaluate(async () => {
+        await window.limea.importPlugin();
+        await window.limea.setPluginEnabled({ pluginId: 'connectors.notion', enabled: true });
+        await window.limea.characterLibrary({ type: 'create', name: '小月' });
+      });
+
+      const rootEl = () => page.locator('.workspace-root:visible');
+      await rootEl().locator('.sidebar-settings').click();
+      await page
+        .locator('.settings-navigation:visible')
+        .getByRole('button', { name: '插件', exact: true })
+        .click();
+      await page
+        .getByRole('article', { name: 'Notion', exact: true })
+        .getByRole('button', { name: '打开插件', exact: true })
+        .click();
+      const detail = page.locator('.plugin-detail-page:visible');
+      await detail.getByText('测试工作区', { exact: true }).waitFor();
+      await detail
+        .getByText('开启后，团队成员可以读取该账号的数据，读到的内容会保留在成员的私聊历史中。')
+        .waitFor();
+      const teamSwitch = detail.getByRole('switch', { name: '团队成员私聊可用' });
+      assert.equal(await teamSwitch.getAttribute('aria-checked'), 'false');
+      assert.equal(await teamSwitch.isDisabled(), true);
+
+      await detail.getByRole('button', { name: '允许插件使用', exact: true }).click();
+      await detail.getByText('已允许使用当前连接', { exact: true }).waitFor();
+      assert.equal(await teamSwitch.isDisabled(), false);
+      await teamSwitch.click();
+      await page.waitForFunction(
+        () =>
+          document
+            .querySelector('[aria-labelledby="plugin-team-direct-title"]')
+            ?.getAttribute('aria-checked') === 'true',
+      );
+      await page.locator('.settings-back').click();
+
+      await rootEl().locator('.cy-mode-switch').getByText('Team', { exact: true }).click();
+      await rootEl().getByRole('textbox', { name: '公司名称' }).fill('插件私聊测试公司');
+      await rootEl().getByRole('button', { name: '创建公司' }).click();
+      const invite = page.getByRole('dialog', { name: '邀请成员' });
+      await invite.getByRole('checkbox', { name: '小月', exact: true }).check();
+      await invite.getByRole('button', { name: '确认邀请' }).click();
+
+      const members = rootEl().getByRole('navigation', { name: '团队会话' });
+      await members.getByRole('button', { name: '小月', exact: true }).click();
+      const composer = rootEl().getByRole('textbox', { name: '给小月发消息' });
+      const log = rootEl().getByRole('log');
+
+      async function waitForApprovalCardAndClick(buttonId: 'allow' | 'deny') {
+        await page.waitForFunction(
+          () => document.querySelector('.connection-approval-host') !== null,
+        );
+        await page.locator('.connection-approval-host').scrollIntoViewIfNeeded();
+        let nativeId: number | undefined;
+        for (let attempt = 0; attempt < 40; attempt++) {
+          nativeId = await app!.evaluate(
+            ({ webContents }) =>
+              webContents
+                .getAllWebContents()
+                .find((contents) => contents.getURL().includes('approval.limea.invalid'))?.id,
+          );
+          if (nativeId) break;
+          await new Promise((r) => setTimeout(r, 100));
+        }
+        assert.ok(nativeId, 'inline connection approval surface missing');
+        const cardText = await app!.evaluate(
+          async ({ webContents }, id) =>
+            webContents.fromId(id)!.executeJavaScript('document.body.innerText'),
+          nativeId,
+        );
+        assert.match(cardText, /小月/);
+        await app!.evaluate(
+          async ({ webContents }, { id, target }) => {
+            const contents = webContents.fromId(id)!;
+            const point = await contents.executeJavaScript(
+              `(()=>{const r=document.getElementById(${JSON.stringify(target)}).getBoundingClientRect();return {x:Math.round(r.x+r.width/2),y:Math.round(r.y+r.height/2)}})()`,
+            );
+            contents.sendInputEvent({ type: 'mouseDown', ...point, button: 'left', clickCount: 1 });
+            contents.sendInputEvent({ type: 'mouseUp', ...point, button: 'left', clickCount: 1 });
+          },
+          { id: nativeId, target: buttonId },
+        );
+      }
+
+      // 1. 批准写入（即使默认档位是 auto，仍须出现审批卡并显示成员名「小月」）
+      await composer.fill('请帮忙创建一个 Notion 页面');
+      await rootEl().locator('.team-send:enabled').waitFor();
+      await composer.press('Enter');
+      await waitForApprovalCardAndClick('allow');
+      await log.getByText('写入已完成', { exact: true }).waitFor();
+      assert.ok(modelCalls[0]?.tools.includes(readTool));
+      assert.ok(modelCalls[0]?.tools.includes(writeTool));
+      const logAfterAllow = (await readFile(execLog, 'utf8')).trim().split('\n').filter(Boolean);
+      assert.equal(logAfterAllow.length, 1);
+
+      // 2. 拒绝写入
+      await composer.fill('再帮忙创建一个 Notion 页面');
+      await rootEl().locator('.team-send:enabled').waitFor();
+      await composer.press('Enter');
+      await waitForApprovalCardAndClick('deny');
+      await log.getByText('写入已被拒绝', { exact: true }).waitFor();
+      const logAfterDeny = (await readFile(execLog, 'utf8')).trim().split('\n').filter(Boolean);
+      assert.equal(logAfterDeny.length, 1);
+    } finally {
+      await app?.close();
+      server.closeAllConnections();
+      await new Promise<void>((done) => server.close(() => done()));
+      await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    }
+  },
+);

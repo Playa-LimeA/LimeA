@@ -5,6 +5,7 @@ import type { ConversationStore } from '../ports/conversation-store.ts';
 import type { RunRecord } from '../../harness/ports/run-store.ts';
 import type { ToolExecution } from '../../harness/ports/tool-store.ts';
 import { createToolPermissions } from './tool-permissions.ts';
+import { teamDirectSessionId } from './team-direct-session.ts';
 import { createCommandAuthorization } from './command-authorization.ts';
 import { ToolStorageError } from '../../harness/tools/dispatcher.ts';
 import { CommandError, type ShellSnapshot } from '../../shared/contracts/commands.ts';
@@ -628,3 +629,31 @@ for (const action of ['deny', 'abort', 'already-aborted'] as const) {
     );
   });
 }
+
+test('团队私聊写工具即使在自动与完全访问档位也强制人工审批', async () => {
+  for (const mode of ['auto', 'full'] as const) {
+    const fake = makeStore({ mode });
+    const permissions = createToolPermissions(fake.store, createWorkspacePaths());
+    const teamRun = {
+      ...run,
+      sessionId: teamDirectSessionId('member-a'),
+      permissionMode: mode,
+    } as RunRecord;
+    let prompted = false;
+    await permissions.authorizeConnectionWrite(
+      teamRun,
+      {
+        ...execution,
+        name: 'plugin_3540bc67aaf4a7ad_create_page',
+        input: { body: { parent: { page_id: '11111111-1111-4111-8111-111111111111' } } },
+      } as ToolExecution,
+      new AbortController().signal,
+      async () => {
+        prompted = true;
+        assert.equal(fake.approval?.automatic, false);
+        await permissions.decide({ approvalId: fake.approval!.approvalId, approved: true });
+      },
+    );
+    assert.equal(prompted, true);
+  }
+});

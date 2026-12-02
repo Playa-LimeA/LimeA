@@ -13,7 +13,7 @@ import type {
 import type { McpStore } from '../../application/ports/mcp-store.ts';
 import type { MemoryStore } from '../../application/ports/memory-store.ts';
 import type { ConnectionStore } from '../../application/ports/connection-store.ts';
-import type { PluginStore } from '../../application/ports/plugin-store.ts';
+import type { PluginStore, PluginTeamDirectStore } from '../../application/ports/plugin-store.ts';
 import type {
   ContextArchiveStore,
   ContextCompactionProgressStore,
@@ -36,6 +36,7 @@ import type { DatabaseProgress, StorageFailure } from '../../shared/contracts/da
 export type StoreMethod = keyof (ConversationStore &
   SearchStore &
   PluginStore &
+  PluginTeamDirectStore &
   ConnectionStore &
   SkillStore &
   SpeechStore &
@@ -368,6 +369,8 @@ export const STORE_METHODS: StoreMethod[] = [
   'finishConnectionRun',
   'getPluginState',
   'savePluginState',
+  'listTeamDirectEnabledPlugins',
+  'setPluginTeamDirectEnabled',
   'getSearchState',
   'saveSearchState',
   'detachCommand',
@@ -537,6 +540,7 @@ export interface DatabaseMethods
     ConversationStore,
     SearchStore,
     PluginStore,
+    PluginTeamDirectStore,
     ConnectionStore,
     SkillStore,
     SpeechStore,

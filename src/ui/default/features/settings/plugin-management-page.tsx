@@ -461,6 +461,7 @@ export function PluginManagementPage({
   failed,
   onImport,
   onToggle,
+  onToggleTeamDirect,
   onRemove,
   onRetry,
   onOpenMarket,
@@ -475,6 +476,7 @@ export function PluginManagementPage({
   failed: boolean;
   onImport: (pluginId?: string) => void;
   onToggle: (pluginId: string, enabled: boolean) => void;
+  onToggleTeamDirect: (pluginId: string, enabled: boolean) => void;
   onRemove: (pluginId: string) => void;
   onRetry: () => void;
   onOpenMarket?: (() => void) | undefined;
@@ -603,6 +605,7 @@ export function PluginManagementPage({
         message={message}
         failed={failed}
         onToggle={onToggle}
+        onToggleTeamDirect={onToggleTeamDirect}
         onImport={onImport}
         onRemove={onRemove}
         onBack={() => {

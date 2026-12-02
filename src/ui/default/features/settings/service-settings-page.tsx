@@ -128,6 +128,9 @@ export function ServiceSettingsPage({
         onToggle={(pluginId, enabled) =>
           void update(() => services.setPluginEnabled({ pluginId, enabled }), pluginId)
         }
+        onToggleTeamDirect={(pluginId, enabled) =>
+          void update(() => services.setPluginTeamDirectEnabled({ pluginId, enabled }), pluginId)
+        }
         onRemove={(id) => void update(() => services.removePlugin(id), id)}
         onRetry={() => setLoadRevision((revision) => revision + 1)}
       />

@@ -287,3 +287,44 @@ test('插件存储保留 1 MiB 上限，超限失败不写入或推进修订号'
     db.close();
   }
 });
+
+test('连接类插件团队私聊可用开关默认关闭并跨重启保留', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'limea-plugin-team-direct-'));
+  const databasePath = join(root, 'limea.sqlite');
+  try {
+    const first = createDatabaseClient({
+      workerPath: fileURLToPath(new URL('./worker.ts', import.meta.url)),
+      databasePath,
+      migrationsDirectory: resources,
+    });
+    try {
+      await first.ready;
+      assert.deepEqual(await first.store.listTeamDirectEnabledPlugins(), []);
+      await first.store.setPluginTeamDirectEnabled({
+        pluginId: 'connectors.notion',
+        enabled: true,
+      });
+      assert.deepEqual(await first.store.listTeamDirectEnabledPlugins(), ['connectors.notion']);
+    } finally {
+      await first.close();
+    }
+    const reopened = createDatabaseClient({
+      workerPath: fileURLToPath(new URL('./worker.ts', import.meta.url)),
+      databasePath,
+      migrationsDirectory: resources,
+    });
+    try {
+      await reopened.ready;
+      assert.deepEqual(await reopened.store.listTeamDirectEnabledPlugins(), ['connectors.notion']);
+      await reopened.store.setPluginTeamDirectEnabled({
+        pluginId: 'connectors.notion',
+        enabled: false,
+      });
+      assert.deepEqual(await reopened.store.listTeamDirectEnabledPlugins(), []);
+    } finally {
+      await reopened.close();
+    }
+  } finally {
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+});

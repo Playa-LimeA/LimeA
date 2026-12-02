@@ -1,11 +1,12 @@
 import type { DatabaseSync } from 'node:sqlite';
+import { pluginId as pluginIdSchema } from '../../shared/contracts/plugin-common.ts';
 import {
   pluginRecordSchema,
   pluginStateSchema,
   DEFAULT_PLUGIN_STATE,
 } from '../../shared/contracts/plugin-management.ts';
 import { parsePluginManifest } from '../../shared/contracts/plugin-manifest.ts';
-import type { PluginStore } from '../../application/ports/plugin-store.ts';
+import type { PluginStore, PluginTeamDirectStore } from '../../application/ports/plugin-store.ts';
 import { fail } from './errors.ts';
 
 /** 清单解析失败的插件记录：原始条目留在隔离区，不再让整份配置失效。 */
@@ -16,10 +17,12 @@ interface QuarantineEntry {
   record?: unknown;
 }
 
+type PluginRepositoryStore = PluginStore & PluginTeamDirectStore;
+
 export function createPluginRepositories(db: DatabaseSync): {
-  [K in keyof PluginStore]: (
-    ...args: Parameters<PluginStore[K]>
-  ) => Awaited<ReturnType<PluginStore[K]>>;
+  [K in keyof PluginRepositoryStore]: (
+    ...args: Parameters<PluginRepositoryStore[K]>
+  ) => Awaited<ReturnType<PluginRepositoryStore[K]>>;
 } {
   const readQuarantine = (): QuarantineEntry[] => {
     const row = db.prepare('SELECT quarantine FROM plugin_settings WHERE singleton=1').get() as
@@ -130,6 +133,21 @@ export function createPluginRepositories(db: DatabaseSync): {
         if (db.isTransaction) db.exec('ROLLBACK');
         throw error;
       }
+    },
+    listTeamDirectEnabledPlugins() {
+      return db
+        .prepare(
+          'SELECT plugin_id AS pluginId FROM plugin_team_direct_access WHERE enabled = 1 ORDER BY plugin_id',
+        )
+        .all()
+        .map((row) => String(row['pluginId']));
+    },
+    setPluginTeamDirectEnabled(input) {
+      const id = pluginIdSchema.parse(input.pluginId);
+      if (typeof input.enabled !== 'boolean') fail('plugin-settings-invalid', '插件配置无效');
+      db.prepare(
+        'INSERT INTO plugin_team_direct_access(plugin_id, enabled, updated_at) VALUES(?, ?, ?) ON CONFLICT(plugin_id) DO UPDATE SET enabled = excluded.enabled, updated_at = excluded.updated_at',
+      ).run(id, input.enabled ? 1 : 0, Date.now());
     },
   };
 }

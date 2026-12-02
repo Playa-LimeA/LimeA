@@ -128,3 +128,4 @@
 |  117 | `0117_generated_image_outputs`         | 保存图片工作区写入意图、已生成快照及写入恢复状态。       |
 |  118 | `0118_session_auto_titles`             | 保存会话标题生成的领取状态，避免覆盖手动标题或重启重发。 |
 |  119 | `0119_speech_reference_audio`          | 保存音色档案的参考音频二进制数据。                       |
+|  123 | `0123_plugin_team_direct_access`       | 保存连接类插件是否允许在团队成员私聊使用的开关状态。     |

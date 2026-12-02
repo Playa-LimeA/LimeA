@@ -87,6 +87,7 @@ test('插件管理页展示状态、搜索筛选、失败恢复、升级目标�
         channels.getSearchSettings,
         channels.getPluginSettings,
         channels.setPluginEnabled,
+        channels.setPluginTeamDirectEnabled,
         channels.setPluginViewMode,
         channels.importPlugin,
         channels.removePlugin,
@@ -108,6 +109,16 @@ test('插件管理页展示状态、搜索筛选、失败恢复、升级目标�
         const plugin = state.plugins.find((item) => item.id === input.pluginId)!;
         plugin.enabled = input.enabled;
         plugin.status = input.enabled ? 'active' : 'disabled';
+        return state;
+      });
+      ipcMain.handle(channels.setPluginTeamDirectEnabled, (_event, input) => {
+        const plugin = state.plugins.find((item) => item.id === input.pluginId)!;
+        plugin.connectionAccess = {
+          installationId: '11111111-1111-4111-8111-111111111111',
+          digest: 'a'.repeat(64),
+          permissionLabel: 'notion-read-write',
+          teamDirectEnabled: input.enabled,
+        };
         return state;
       });
       ipcMain.handle(
@@ -178,6 +189,16 @@ test('插件管理页展示状态、搜索筛选、失败恢复、升级目标�
     await manager.screenshot({ path: resolve('artifacts/plugin-management-list.png') });
     await manager.getByRole('button', { name: '卡片视图' }).click();
     await cards.last().waitFor();
+    const toggled = await page.evaluate(() =>
+      (window as unknown as { limea: DesktopApi }).limea.setPluginTeamDirectEnabled({
+        pluginId: 'fixture.game',
+        enabled: true,
+      }),
+    );
+    assert.equal(
+      toggled.plugins.find((p) => p.id === 'fixture.game')?.connectionAccess?.teamDirectEnabled,
+      true,
+    );
     while (await cards.count()) {
       const before = await cards.count();
       await cards

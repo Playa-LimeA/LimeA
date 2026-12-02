@@ -13,7 +13,7 @@ import type {
 import type { McpStore } from '../../application/ports/mcp-store.ts';
 import type { MemoryStore } from '../../application/ports/memory-store.ts';
 import type { ConnectionStore } from '../../application/ports/connection-store.ts';
-import type { PluginStore } from '../../application/ports/plugin-store.ts';
+import type { PluginStore, PluginTeamDirectStore } from '../../application/ports/plugin-store.ts';
 import type {
   ContextArchiveStore,
   ContextCompactionProgressStore,
@@ -140,6 +140,7 @@ export function createDatabaseClient(options: {
   const store: ConversationStore &
     SearchStore &
     PluginStore &
+    PluginTeamDirectStore &
     ConnectionStore &
     SkillStore &
     SpeechStore &
@@ -520,6 +521,8 @@ export function createDatabaseClient(options: {
     finishConnectionRun: (...args) => invoke('finishConnectionRun', ...args),
     getPluginState: () => invoke('getPluginState'),
     savePluginState: (input) => invoke('savePluginState', input),
+    listTeamDirectEnabledPlugins: () => invoke('listTeamDirectEnabledPlugins'),
+    setPluginTeamDirectEnabled: (input) => invoke('setPluginTeamDirectEnabled', input),
     getSearchState: () => invoke('getSearchState'),
     saveSearchState: (input) => invoke('saveSearchState', input),
     detachCommand: (...args) => invoke('detachCommand', ...args),

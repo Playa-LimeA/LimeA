@@ -308,6 +308,12 @@ export function parsePluginManifest(value: unknown): PluginManifest {
     .slice(0, 600);
   throw new Error(`plugin-manifest-field: ${detail}`);
 }
+export function isConnectorPluginManifest(
+  manifest: PluginManifest,
+): manifest is Extract<PluginManifest, { apiVersion: 10 }> {
+  return manifest.apiVersion === 10 && manifest.connections.length > 0;
+}
+
 export function pluginToolPresentation(manifest: PluginManifest) {
   const declared = 'toolPresentation' in manifest ? manifest.toolPresentation : undefined;
   return {

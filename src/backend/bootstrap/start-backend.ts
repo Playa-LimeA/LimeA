@@ -406,6 +406,8 @@ export function startBackend(modelFetch: typeof fetch): void {
         return services.plugins.import(operation.directory, operation.updatePluginId);
       case 'set-plugin-enabled':
         return services.plugins.enable(operation.pluginId, operation.enabled);
+      case 'set-plugin-team-direct-enabled':
+        return services.plugins.setTeamDirectEnabled(operation.pluginId, operation.enabled);
       case 'set-plugin-view-mode':
         return services.plugins.setViewMode(operation.viewMode);
       case 'remove-plugin':

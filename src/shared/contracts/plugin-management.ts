@@ -107,7 +107,12 @@ export interface PluginView {
     author?: string;
     illustrationUrl?: string;
   };
-  connectionAccess?: { installationId: string; digest: string; permissionLabel: string };
+  connectionAccess?: {
+    installationId: string;
+    digest: string;
+    permissionLabel: string;
+    teamDirectEnabled?: boolean;
+  };
   permissions?: string[];
   supportsTownEvents?: boolean;
 }
@@ -136,6 +141,10 @@ export interface PluginManagementApi {
   getPluginSettings(): Promise<PluginSettingsView>;
   importPlugin(updatePluginId?: string): Promise<PluginSettingsView | null>;
   setPluginEnabled(input: { pluginId: string; enabled: boolean }): Promise<PluginSettingsView>;
+  setPluginTeamDirectEnabled(input: {
+    pluginId: string;
+    enabled: boolean;
+  }): Promise<PluginSettingsView>;
   setPluginViewMode(input: { viewMode: PluginViewMode }): Promise<PluginSettingsView>;
   removePlugin(pluginId: string): Promise<PluginSettingsView>;
   pluginCommand(input: PluginCommandInput): Promise<{ result: JsonValue }>;
