@@ -1,5 +1,5 @@
 // Adapted from Cyrene-Agent McpSettingsPanel.tsx, Copyright (c) 2026 Playa (MIT).
-// See third-party/Cyrene-Agent-LICENSE.txt. Unsupported entries fail explicitly.
+// See NOTICE and LICENSES/Cyrene-Agent-MIT.txt. Unsupported entries fail explicitly.
 import { mcpHeadersSchema, mcpUrlSchema, McpError } from './contracts/mcp.ts';
 import { z } from 'zod';
 

@@ -100,7 +100,6 @@ Microsoft MXC
 ================================================================================
 本项目使用 Electron、React、Vite、Tailwind CSS、shadcn/ui、Ant Design X、Ant Design、
 Streamdown、Lucide、TanStack Virtual、react-resizable-panels、Vercel AI SDK 等 npm 生态组件，各依其自身许可分发。
-完整清单在打包流程中生成，输出到 THIRD-PARTY-NOTICES.md。
 
 Item、Separator 和 Bubble 源码来自 shadcn 官方注册表，使用上游 MIT 许可；
 本地文件位于 src/ui/default/components/ui/item.tsx、separator.tsx 和 bubble.tsx。
@@ -268,3 +267,38 @@ Typeset 排版样式来自 https://ui.shadcn.com/typeset.css，保存在 src/ui/
 来源:             https://github.com/QwenLM/qwen-code/blob/82d9ac31f8676f2bb01d50887fe99ebd8b6ce314/packages/desktop/bootstrap/qwen-code-logo.svg
 复用范围:         src/ui/default/assets/model-vendors/qwen-code.svg，用于编程智能体列表的 Qwen Code 标识，保留原始内容。
 完整声明:         LICENSES/Qwen-Code-LICENSE.txt
+
+================================================================================
+23. Mozilla PDF.js
+================================================================================
+包:               pdfjs-dist 6.5.438
+许可:             Apache License 2.0
+来源:             https://github.com/mozilla/pdf.js
+引入范围:         使用未修改的上游发行包，提供本地 PDF 文字提取和原页预览。
+完整许可:         out/main/pdf-resources/LICENSE、out/renderer/pdf-resources/LICENSE
+资源许可:         字符映射、标准字体和 WebAssembly 的上游许可分别随 pdf-resources/cmaps、
+                  pdf-resources/standard_fonts 和 pdf-resources/wasm 分发。
+                  可选运行依赖 @napi-rs/canvas 的许可随该依赖分发。
+
+================================================================================
+24. DeepSeek Harness 终端
+================================================================================
+许可:             MIT License
+版权:             Copyright (c) 2026 DeepSeek
+来源:             https://github.com/deepseek-ai/deepseek-harness
+上游提交:         fcc0ad462172522aaf5c93a7b2e01f6b9f0b0159
+复用范围:         从 packages/client/ui-sidebar-terminal 适配终端界面接入与主题。
+本地文件:         src/ui/default/features/chat/terminal/terminal-screen.tsx、terminal-theme.ts
+修改:             LimeA 替换了宿主传输、生命周期和持久化适配。
+完整许可:         LICENSES/DeepSeek-Harness-LICENSE.txt
+
+================================================================================
+25. Cyrene-Agent 配置导入
+================================================================================
+许可:             MIT License
+版权:             Copyright (c) 2026 Playa
+来源:             https://github.com/Playa-Cyrene/Cyrene-Agent
+上游提交:         c99db07776267acbfa0064399543ac8106034597
+复用范围:         将 src/renderer/react/features/settings/McpSettingsPanel.tsx 的配置解析辅助逻辑
+                  适配到 src/shared/mcp-import.ts。
+完整许可:         LICENSES/Cyrene-Agent-MIT.txt

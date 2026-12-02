@@ -3,7 +3,6 @@ import { memoryWriteTools } from './contracts/tools/memory.ts';
 import { knowledgeTools } from './contracts/tools/knowledge.ts';
 import type { ToolName } from './contracts/tools/tool.ts';
 import type { ConversationMode } from './contracts/conversation-mode.ts';
-import type { OutputViewType } from './contracts/output-view.ts';
 export { CONVERSATION_MODES, type ConversationMode } from './contracts/conversation-mode.ts';
 
 /** 模式只组合共享能力；文件权限、沙箱和高影响操作确认仍由原有边界处理。 */
@@ -36,7 +35,6 @@ export interface ConversationModeConfig {
   /** 新工具须在目标模式中显式启用，不能因注册到共享工具库而自动泄漏。 */
   tools: readonly ToolName[];
   prompt: 'work' | 'chat' | 'learn';
-  outputViews: readonly OutputViewType[];
 }
 
 export const MODE_CONFIG: Readonly<Record<ConversationMode, ConversationModeConfig>> = {
@@ -76,7 +74,6 @@ export const MODE_CONFIG: Readonly<Record<ConversationMode, ConversationModeConf
       'job',
     ],
     prompt: 'work',
-    outputViews: ['image-list', 'timeline', 'distribution'],
   },
   chat: {
     available: true,
@@ -103,7 +100,6 @@ export const MODE_CONFIG: Readonly<Record<ConversationMode, ConversationModeConf
       'GenerateImage',
     ],
     prompt: 'chat',
-    outputViews: ['image-list', 'timeline', 'distribution'],
   },
   learn: {
     available: true,
@@ -138,7 +134,6 @@ export const MODE_CONFIG: Readonly<Record<ConversationMode, ConversationModeConf
       'job',
     ],
     prompt: 'learn',
-    outputViews: ['image-list', 'timeline', 'distribution'],
   },
   group: {
     available: false,
@@ -151,7 +146,6 @@ export const MODE_CONFIG: Readonly<Record<ConversationMode, ConversationModeConf
     sideChat: false,
     tools: [],
     prompt: 'work',
-    outputViews: [],
   },
 };
 

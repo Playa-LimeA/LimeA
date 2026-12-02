@@ -614,9 +614,11 @@ test(
           .fileOpenProbe;
         probe.failEditorLaunch = true;
       });
+      const pngIcon = 'img[src^="data:image/png;base64,"]';
+      const revealIcon =
+        process.platform === 'win32' ? await reveal.locator(pngIcon).getAttribute('src') : null;
       await choose.click();
       await useManager.waitFor();
-      const pngIcon = 'img[src^="data:image/png;base64,"]';
       let editorIcon: string | null = null;
       if (process.platform === 'win32') {
         await useEditor.locator(pngIcon).waitFor();
@@ -624,7 +626,7 @@ test(
         editorIcon = await useEditor.locator(pngIcon).getAttribute('src');
         const managerIcon = await useManager.locator(pngIcon).getAttribute('src');
         assert.notEqual(editorIcon, managerIcon);
-        assert.equal(await reveal.locator(pngIcon).getAttribute('src'), managerIcon);
+        assert.equal(revealIcon, managerIcon);
       }
       await useEditor.click();
       await page.getByRole('alert').filter({ hasText: '系统无法在外部应用中打开此项目' }).waitFor();

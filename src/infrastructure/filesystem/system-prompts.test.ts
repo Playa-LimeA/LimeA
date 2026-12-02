@@ -43,14 +43,7 @@ test('system and output prompts reject empty or missing resources in either lang
   try {
     const promptsDirectory = join(directory, 'prompts');
     await mkdir(promptsDirectory, { recursive: true });
-    const files = [
-      'system_zh.md',
-      'system_en.md',
-      'output_zh.md',
-      'output_en.md',
-      'output_views_zh.md',
-      'output_views_en.md',
-    ];
+    const files = ['system_zh.md', 'system_en.md', 'output_zh.md', 'output_en.md'];
     await Promise.all(files.map((file) => writeFile(join(promptsDirectory, file), file, 'utf8')));
     for (const file of files) {
       const path = join(promptsDirectory, file);

@@ -46,11 +46,13 @@ Read references/editing.md before editing an existing PDF.
 
 同名技能由用户目录覆盖官方目录。官方技能在安装包内只读，`Skill` 工具直接读取；用户技能位于 `<userData>/storage/skills`（Windows 通常是 `%APPDATA%\LimeA\storage\skills`），该目录可写、可删除。通过设置页导入的目录会经过 10 MiB 上限、符号链接拒绝和并发导入临时目录清理；如果用户或 agent 直接把文件放进这个目录，这条路径**不经过导入校验**，只受扫描器规则约束（跳过符号链接目录和超大 `SKILL.md`）。目录名以 `.` 开头或没有 `SKILL.md` 的目录会被跳过；单个技能的 `references/`、`scripts/`、`assets/` 只列出直接子文件。技能定义留在磁盘，启用状态保存在 SQLite 的 `skills` 表。
 
-官方技能包括：`skill-creator` 用于创建/修改技能；`limea-guide` 提供 LimeA 基础使用教程；`limea-character-creator` 指导角色卡制作、世界书与台词编写、音色绑定及已有作品资料整理。详细内容按需从各技能的 `references/` 加载。
+应用内置的官方技能及其配套资料见[内置技能目录](../../skills/README.md)。
+
+`limea-view`（正文展示卡片技能）适用于已绑定工作区且所选模型支持工具调用的工作、学习主会话。模型先加载技能索引，再读取与任务匹配的图文列表、时间线或数值分配参考。聊天模式、侧边对话和无法调用技能的会话沿用普通 Markdown，Team（团队）私聊继续使用文本气泡。[聊天输出展示](../chat/chat-output-design.md#7-提示词成本与模式)
 
 ## 目录注入
 
-技能目录放在每次请求的稳定 `instructions` 尾部，只含已启用且可模型调用的技能：
+本轮提供 `Skill` 时，技能目录放在请求的稳定 `instructions` 尾部，只含已启用且可模型调用的技能：
 
 ```text
 - `pdf-tools`: Create and edit PDF files. Use when ...

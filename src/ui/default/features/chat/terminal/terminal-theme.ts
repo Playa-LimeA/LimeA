@@ -1,4 +1,5 @@
-// Adapted from DeepSeek Harness, MIT, Copyright (c) 2026 DeepSeek. See THIRD_PARTY_NOTICES.md.
+// Adapted from DeepSeek Harness, MIT, Copyright (c) 2026 DeepSeek.
+// See NOTICE and LICENSES/DeepSeek-Harness-LICENSE.txt.
 /** DSH defaults and application OSC colors for one xterm screen. */
 import type { IDisposable, ITheme, Terminal } from '@xterm/xterm';
 

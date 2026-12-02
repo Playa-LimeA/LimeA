@@ -119,7 +119,11 @@ test(
       const final = data.members.find((member) => member.seatIndex === 12)!;
       const firstSeat = office.getByRole('button', { name: first.name, exact: true });
       await firstSeat.waitFor();
-      assert.equal(await firstSeat.getAttribute('data-activity'), 'idle');
+      assert.equal(
+        await firstSeat.getAttribute('data-activity'),
+        'queued',
+        '未配置模型时入驻询问保持排队',
+      );
       assert.equal(
         await page.evaluate(() => {
           let includesAvatar: boolean | undefined;
