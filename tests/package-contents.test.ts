@@ -1,0 +1,62 @@
+import assert from 'node:assert/strict';
+import { mkdtemp, realpath, unlink, rmdir, writeFile } from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import test from 'node:test';
+import { extractFile, listPackage, statFile } from '@electron/asar';
+import { createPackagedWindowsSandboxHelper } from '../src/infrastructure/sandbox/packaged-windows-helper.ts';
+import { windowsPeIdentity } from '../src/infrastructure/sandbox/windows-pe-identity.ts';
+
+test(
+  'Windows 安装包包含渲染入口与许可，并剔除已打入渲染产物的依赖目录',
+  { skip: process.platform !== 'win32' || process.arch !== 'x64' },
+  () => {
+    const packageDirectory = resolve(process.env.LIMEA_TEST_PACKAGE_DIR ?? 'release/win-unpacked');
+    const archive = resolve(packageDirectory, 'resources/app.asar');
+    const duplicates = listPackage(archive, { isPack: false }).filter((entry) =>
+      /[\\/]node_modules[\\/](?:antd|lucide-react|mermaid)$/.test(entry),
+    );
+    assert.deepEqual(duplicates, []);
+
+    for (const file of ['index.html', 'renderer-licenses.md']) {
+      const entry = statFile(archive, join('out', 'renderer', file));
+      assert.ok('size' in entry && entry.size > 0, file);
+    }
+    const catalogLicense = join('packages', 'model-catalog', 'LICENSE');
+    assert.deepEqual(extractFile(archive, catalogLicense), readFileSync(catalogLicense));
+  },
+);
+
+test(
+  '打包版可从真实文件路径启动沙箱部署器并只读检查受保护程序',
+  { skip: process.platform !== 'win32' || process.arch !== 'x64' },
+  async () => {
+    const packageDirectory = resolve(process.env.LIMEA_TEST_PACKAGE_DIR ?? 'release/win-unpacked');
+    const executable = join(
+      packageDirectory,
+      'resources/app.asar.unpacked/out/main/sandbox-resources/srt-deploy.exe',
+    );
+    const identity = windowsPeIdentity(readFileSync(executable));
+    const archive = resolve(packageDirectory, 'resources/app.asar');
+    assert.ok(extractFile(archive, join('out', 'main', 'backend.cjs')).includes(identity));
+    const helper = createPackagedWindowsSandboxHelper(executable, identity);
+    const installed = await helper.resolve();
+    if (installed !== null) assert.match(installed, /\\LimeA Sandbox\\[\da-f]{64}\\srt-win\.exe$/);
+    await assert.rejects(createPackagedWindowsSandboxHelper(executable, '0'.repeat(64)).deploy(), {
+      message: 'sandbox-deployer-untrusted',
+    });
+
+    const directory = await mkdtemp(join(await realpath(tmpdir()), 'limea-srt-integrity-'));
+    const invalid = join(directory, 'srt-deploy.exe');
+    try {
+      await writeFile(invalid, 'invalid executable');
+      await assert.rejects(createPackagedWindowsSandboxHelper(invalid, identity).resolve(), {
+        message: 'sandbox-deployer-untrusted',
+      });
+    } finally {
+      await unlink(invalid);
+      await rmdir(directory);
+    }
+  },
+);

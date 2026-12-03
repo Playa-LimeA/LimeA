@@ -268,7 +268,7 @@ Windows、macOS 和 Linux 共用关闭策略。关闭按钮收起主窗口并保
 | `pnpm start`                                  | 运行现有构建产物                                                          |
 | `pnpm test:smoke`                             | 构建后发现并串行运行应用、内置包的全部 Node 测试，包含真实桌面用例        |
 | `pnpm test:relay`                             | 在授权中转服务自己的运行环境中执行类型、静态、格式与测试检查              |
-| `pnpm test:packaged`                          | 验证已有 `release/win-unpacked` 产物的真实命令隔离行为                    |
+| `pnpm test:packaged`                          | 验证已有 Windows x64 解包产物的依赖、许可文件与真实命令隔离               |
 | `pnpm test`                                   | 依次运行应用全量测试与授权中转服务检查                                    |
 
 `pnpm test:smoke` 使用 Node.js 内置文件匹配与测试运行器，自动发现 `src/`、`tests/`、`packages/` 下的 `*.test.ts`，新增用例无需更新手工清单。入口向测试进程提供 `LIMEA_KNOWLEDGE_BUILD_DIRECTORY=out` 的绝对路径，实际验证文档解析工作线程与构建资源。`node scripts/run-tests.mjs --list` 可检查实际清单。授权中转服务使用独立锁文件与测试运行时，首次运行 `pnpm test` 或 `pnpm test:relay` 前需执行 `pnpm --dir services/oauth-relay install --frozen-lockfile`。

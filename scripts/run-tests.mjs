@@ -8,6 +8,7 @@ const files = globSync(['src/**/*.test.ts', 'tests/**/*.test.ts', 'packages/**/*
     '**/node_modules/**',
     '**/dist/**',
     'src/infrastructure/commands/command-sandbox-packaged.test.ts',
+    'tests/package-contents.test.ts',
   ],
 }).sort();
 if (!files.length) throw new Error('No application tests discovered');
