@@ -303,6 +303,12 @@ export interface CommandScope {
   readPaths?: readonly string[];
   writePaths?: readonly string[];
   domains?: readonly string[];
+  /** Host-only scope for the reserved skill resource tree. Never persisted or model-controlled. */
+  skillResources?: {
+    reservedRoot: string;
+    readRoots: readonly string[];
+    recheck(): Promise<void>;
+  };
   /** 受限档位由授权方提供：命令被沙箱拦截后，为推断出的路径出批准卡。 */
   requestBlockedAccess?: (paths: readonly InferredCommandPath[]) => Promise<BlockedAccessOutcome>;
 }

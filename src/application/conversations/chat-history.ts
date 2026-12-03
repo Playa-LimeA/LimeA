@@ -50,7 +50,7 @@ export interface HistoryReaderOptions extends HistoryProjectionOptions {
 }
 export type HistoryContext = Pick<
   Parameters<StartRun['loadHistory']>[1],
-  'observedTokens' | 'additionalTokens'
+  'observedTokens' | 'additionalTokens' | 'skillContextTokens'
 > &
   CompactionContext & {
     /** 当前用户消息：纯文本或含附件块的内容数组，只用于估算。 */
@@ -114,7 +114,8 @@ async function historyUsage(
         (!stored || (attempt.finishedAt !== null && attempt.finishedAt > stored.createdAt)) &&
         attempt.usage?.inputTokens != null,
     );
-    if (last?.usage?.inputTokens != null)
+    // 上一轮的实测用量含临时技能正文时，按本轮重建的历史估算。
+    if (last?.usage?.inputTokens != null && !last.skillPreloadTokens)
       lastUsed =
         last.usage.inputTokens +
         (last.usage.outputTokens ?? 0) +
@@ -151,10 +152,11 @@ function boundaryIndexFor(
   trigger: 'auto' | 'oldest' | 'manual',
 ): number | null {
   const threshold = context.preferences?.contextCompactThresholdPercent ?? 80;
+  // 可选技能只参与普通压缩阈值，剩余历史本身超限时才扩大压缩范围或拒绝本轮。
   if (
     trigger !== 'auto' ||
     (context.model.contextWindow &&
-      usage >=
+      usage + (context.skillContextTokens ?? 0) >=
         compactionThreshold(
           context.model.contextWindow,
           threshold,

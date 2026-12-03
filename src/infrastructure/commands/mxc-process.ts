@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import type { CommandProcess } from '../../application/ports/command-process.ts';
@@ -13,7 +13,7 @@ const receiptSchema = z
   .object({
     executionId: z.string().min(1).max(192),
     logVersion: z.string().min(1).max(192),
-    phase: z.enum(['running', 'finished', 'failed']),
+    phase: z.enum(['ready', 'running', 'finished', 'failed']),
     pid: z.number().int().nonnegative(),
     startedAt: z.number().int().nonnegative(),
     started: z.boolean().optional(),
@@ -64,12 +64,17 @@ export async function startMxcProcess(
   },
 ): Promise<CommandProcess> {
   const plan = await createMxcPlan(record, scope, options);
+  const skillResources = plan.awaitSkillStart ? scope.skillResources : undefined;
   if (scope.signal.aborted) throw new CommandError('COMMAND_CANCELLED');
   const planPath = join(options.controlDirectory, record.executionId + '.plan.json');
   await writeFile(planPath, JSON.stringify(plan), { flag: 'wx', mode: 0o600 });
+  if (skillResources && scope.signal.aborted) {
+    await unlink(planPath).catch(() => {});
+    throw new CommandError('COMMAND_CANCELLED');
+  }
   const env = { ...options.environment, ELECTRON_RUN_AS_NODE: '1' };
   const child = spawn(process.execPath, [options.hostPath, planPath], {
-    cwd: record.cwd,
+    cwd: plan.cwd,
     env,
     windowsHide: true,
     stdio: ['pipe', 'pipe', 'pipe'],
@@ -111,12 +116,27 @@ export async function startMxcProcess(
   };
   scope.signal.addEventListener('abort', abort, { once: true });
   try {
+    let released = false;
     for (let attempt = 0; attempt < 600; attempt++) {
       receipt = await readMxcReceipt(options.controlDirectory, record);
       if (receipt?.phase === 'failed' || (receipt && receipt.pid > 0 && receipt.startedAt > 0))
         break;
       if (closed) break;
       if (scope.signal.aborted) abort();
+      if (receipt?.phase === 'ready' && skillResources && !released) {
+        try {
+          await skillResources.recheck();
+          if (scope.signal.aborted) throw new CommandError('COMMAND_CANCELLED');
+        } catch (error) {
+          await stop();
+          const stopped = await readMxcReceipt(options.controlDirectory, record);
+          if (stopped?.phase === 'failed' && stopped.started === false && stopped.verified)
+            throw error;
+          throw new CommandError('SPAWN_UNCONFIRMED', '无法确认技能命令未启动或沙箱已经清理');
+        }
+        released = true;
+        child.stdin.write('start\n');
+      }
       await delay(25);
     }
     if (receipt?.phase === 'failed' && receipt.started === false && receipt.verified) {

@@ -604,6 +604,14 @@ export function createChatService(
       requestKey: input.requestKey,
       ...(internal?.teamDirect ? { createSession: true } : {}),
       content: input.content,
+      ...(!notificationExecutions &&
+      !input.pluginTool &&
+      !variant &&
+      !internal?.origin &&
+      !internal?.agentTask &&
+      !internal?.externalAuthorizationId
+        ? { humanInput: true as const }
+        : {}),
       ...(input.inputContext ? { inputContext: input.inputContext, modelContent } : {}),
       ...(attachmentIds.length
         ? {

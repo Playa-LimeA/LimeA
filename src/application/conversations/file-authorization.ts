@@ -3,11 +3,16 @@ import type { RunRecord } from '../../harness/ports/run-store.ts';
 import { confirmToolWrite } from '../../harness/tools/dispatcher.ts';
 import { FileReadError } from '../../harness/ports/file-reader.ts';
 import { FileSearchError } from '../../harness/ports/file-search.ts';
-import { isWithinGrant } from '../files/workspace-rules.ts';
+import { isWithinGrant, pathsMatch } from '../files/workspace-rules.ts';
 import type { WorkspacePaths } from '../ports/workspace-paths.ts';
 import type { BuiltinToolInput, ToolName } from '../../shared/contracts/tools/tool.ts';
 import type { ConversationStore } from '../ports/conversation-store.ts';
 import type { ApproveTarget } from './tool-approval.ts';
+import { resolve } from 'node:path';
+import type { SkillResources } from '../skills/skill-resources.ts';
+
+type ManagedResources = Pick<SkillResources, 'isProtected' | 'overlapsProtected' | 'readableRoot'>;
+const staleSkill = '技能资源目录已失效，请在本轮重新加载技能。';
 
 type FileRun = Pick<RunRecord, 'runId' | 'sessionId' | 'permissionMode'>;
 
@@ -19,14 +24,29 @@ export async function authorizeFileSearch(
   input: BuiltinToolInput,
   base: ToolScope,
   approve: ApproveTarget,
+  resources?: ManagedResources,
 ): Promise<ToolScope> {
   if (!('pattern' in input)) throw new FileSearchError('search-invalid-pattern');
   const inputPath = input.path ?? '.';
+  const requested = resolve(base.workspaceRoot, inputPath);
+  const managed = resources?.isProtected(requested);
+  if (managed && !(await resources?.readableRoot(run.runId, requested, base.signal)))
+    throw new FileReadError('search-path-denied', staleSkill);
   const target = await paths.resolveSearchTarget(
     inputPath,
     { ...base, fullAccess: true },
     name === 'Glob',
   );
+  if (managed) {
+    if (!pathsMatch(requested, target.path))
+      throw new FileReadError('search-path-denied', staleSkill);
+    await approve({ path: target.path, automatic: true, kind: target.kind, accessMode: 'read' });
+    if (!(await resources?.readableRoot(run.runId, target.path, base.signal)))
+      throw new FileReadError('search-path-denied', staleSkill);
+    return { ...base, approvedSearchPath: target.path };
+  }
+  if (resources?.overlapsProtected(target.path) || resources?.overlapsProtected(requested))
+    throw new FileSearchError('search-path-denied');
   let automatic = run.permissionMode === 'full';
   if (!automatic) {
     try {
@@ -54,6 +74,7 @@ export function createFileAuthorization(
   store: Pick<ConversationStore, 'listRunScopes' | 'getLatestReadSnapshot'>,
   paths: Pick<WorkspacePaths, 'resolveFile' | 'resolveTarget'>,
   resolveImagePath?: (referenceId: string, sessionId: string) => Promise<string>,
+  resources?: ManagedResources,
 ) {
   const grants = new Map<string, Set<string>>();
   async function writeTarget(run: FileRun, base: ToolScope, input: string) {
@@ -70,6 +91,7 @@ export function createFileAuthorization(
       if (!(error instanceof FileReadError) || error.code !== 'file-write-path-denied') throw error;
     }
     const { path } = await paths.resolveTarget(root, input, { fullAccess: true });
+    if (resources?.isProtected(path)) throw new FileReadError('file-write-path-denied');
     const scopes = await store.listRunScopes(run.runId);
     const automatic =
       grants.get(run.runId)?.has('write:' + path) ||
@@ -94,6 +116,7 @@ export function createFileAuthorization(
       if (!(error instanceof FileReadError) || error.code !== 'read-path-denied') throw error;
     }
     const path = await paths.resolveFile(root, input, { fullAccess: true });
+    if (resources?.isProtected(path)) throw new FileReadError('read-path-denied');
     const scopes = await store.listRunScopes(run.runId);
     const automatic =
       grants.get(run.runId)?.has('read:' + path) ||
@@ -118,9 +141,23 @@ export function createFileAuthorization(
             : undefined;
       if (!filePath) throw new FileReadError('read-invalid-input');
       const isMutation = name === 'Edit' || name === 'Write';
+      const requested = resolve(base.workspaceRoot, filePath);
+      if (resources?.isProtected(requested)) {
+        if (isMutation) throw new FileReadError('file-write-path-denied');
+        if (!(await resources.readableRoot(run.runId, requested, base.signal)))
+          throw new FileReadError('read-path-denied', staleSkill);
+        const path = await paths.resolveFile(base.workspaceRoot, filePath, { fullAccess: true });
+        if (!pathsMatch(requested, path)) throw new FileReadError('read-path-denied', staleSkill);
+        await approve({ path, automatic: true, kind: 'file', accessMode: 'read' });
+        if (!(await resources.readableRoot(run.runId, path, base.signal)))
+          throw new FileReadError('read-path-denied', staleSkill);
+        return { ...base, approvedFile: path, allowedFiles: [path] };
+      }
       const { path, automatic } = isMutation
         ? await writeTarget(run, base, filePath)
         : await readTarget(run, base, filePath);
+      if (resources?.isProtected(path))
+        throw new FileReadError(isMutation ? 'file-write-path-denied' : 'read-path-denied');
       const latestReadSnapshot = isMutation
         ? await confirmToolWrite(() =>
             store.getLatestReadSnapshot({ sessionId: run.sessionId, filePath: path }),

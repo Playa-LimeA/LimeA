@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -25,10 +25,12 @@ import {
   LINUX_ETC_ENTRIES,
   LINUX_SYSTEM_DIRECTORIES,
   bwrapArgs,
+  bwrapMounts,
   type BwrapPlanInput,
 } from './bwrap-plan.ts';
 import { systemEntries, toolchainMounts, windowsDriveMounts } from './bwrap-toolchain.ts';
 import { canonicalWorkspace } from '../filesystem/workspace-path.ts';
+import { assertSkillResourceMounts } from './skill-resource-mounts.ts';
 import {
   reconcileLinuxProxy,
   startLinuxProxy,
@@ -133,7 +135,7 @@ export async function startBwrapProcess(
       mode: options.mode,
       shell: record.shell,
       command: record.command,
-      cwd: record.cwd,
+      cwd: restricted && scope.skillResources ? await realpath(record.cwd) : record.cwd,
       workspace: scope.workspaceRoot,
       system: restricted
         ? await systemEntries(
@@ -164,7 +166,16 @@ export async function startBwrapProcess(
           ? { socket: proxy.socket, token: proxy.token, socat: resources.socat }
           : null,
     };
-    args = bwrapArgs(input);
+    if (restricted && scope.skillResources) {
+      const mounts = await Promise.all(
+        bwrapMounts(input).map(async (mount) => ({
+          ...mount,
+          source: await realpath(mount.source),
+        })),
+      );
+      assertSkillResourceMounts(scope.skillResources, mounts, input.cwd);
+      args = bwrapArgs(input, mounts);
+    } else args = bwrapArgs(input);
   } catch (error) {
     const proxyStopped = proxy ? await proxy.stop() : true;
     if (!proxyStopped) throw proxyUnconfirmed();
@@ -192,6 +203,9 @@ export async function startBwrapProcess(
           } satisfies BwrapReceipt),
           { mode: 0o600 },
         ),
+      ...(scope.skillResources?.readRoots.length
+        ? { beforeRelease: scope.skillResources.recheck }
+        : {}),
       onProvenFailure: async () => {
         // 命令沙箱可证明未运行；代理也须核实已停止，否则整体不能声称未运行。
         if (proxy && !(await proxy.stop())) throw proxyUnconfirmed();

@@ -23,6 +23,8 @@ async function main() {
   let stop = false,
     attempted = false,
     proxyStarted = false;
+  let awaitingStart = false;
+  const start = Promise.withResolvers<void>();
   let startedAt = 0,
     pid = 0;
   let writeQueue = Promise.resolve();
@@ -57,12 +59,18 @@ async function main() {
   };
   const stopNow = () => {
     stop = true;
+    start.resolve();
     try {
       processHandle?.kill();
     } catch {}
   };
   const controls = createInterface({ input: process.stdin });
-  controls.on('line', stopNow);
+  controls.on('line', (line) => {
+    if (line === 'start' && awaitingStart && !stop) {
+      awaitingStart = false;
+      start.resolve();
+    } else stopNow();
+  });
   controls.on('close', stopNow);
   process.on('SIGTERM', stopNow);
   let finished: { exitCode: number; timedOut: boolean } | undefined;
@@ -93,6 +101,12 @@ async function main() {
     const facts = sdk.probe(request);
     if (facts.error || facts.tier !== 'base-container' || facts.needsDaclAugmentation)
       throw new CommandError('SANDBOX_PLATFORM_UNSUPPORTED');
+    if (plan.awaitSkillStart) {
+      awaitingStart = true;
+      await save({ phase: 'ready' });
+      await start.promise;
+      if (stop) throw new CommandError('COMMAND_CANCELLED');
+    }
     attempted = true;
     stage = 'spawn';
     startedAt = Date.now();

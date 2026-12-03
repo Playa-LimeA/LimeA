@@ -14,7 +14,7 @@ import {
 } from '../../shared/contracts/model-attempts.ts';
 import { MAX_MESSAGE_PARTS } from '../../shared/contracts/message-limits.ts';
 import type { ToolName } from '../../shared/contracts/tools/tool.ts';
-import type { ModelDriver } from '../ports/model-driver.ts';
+import type { ModelDriver, SkillPreloadPlan } from '../ports/model-driver.ts';
 import type { RunRecord } from '../ports/run-store.ts';
 import type { RunEvent } from '../ports/run-events.ts';
 import type { ToolExecution } from '../ports/tool-store.ts';
@@ -40,6 +40,7 @@ export interface ModelStepResult {
   calls: ReadonlyMap<string, PendingToolCall>;
   responseMessages: ModelMessage[] | undefined;
   observedTokens: number | undefined;
+  skillPreloadTokens: number;
   knowledgeBudget: {
     contextWindow: number | undefined;
     outputReserve: number | undefined;
@@ -69,6 +70,8 @@ export async function executeModelStep(args: {
     tools?: Pick<RunTools, 'prepareModelMessages' | 'modelAttempt'> | undefined;
   };
   messages: readonly ModelMessage[];
+  humanPrompt?: string;
+  skillPreload?: SkillPreloadPlan;
   projectInstructions?: string;
   modelContext: () => Promise<readonly ModelMessage[]>;
   /** 本步输入固定后、发起请求前提交请求意图；失败时不发出请求。 */
@@ -119,6 +122,7 @@ export async function executeModelStep(args: {
   let finished = false;
   let responseMessages: ModelMessage[] | undefined;
   let modelMessages: readonly ModelMessage[] = [];
+  let skillPreloadTokens = 0;
   let knowledgeBudget = {
     contextWindow: input.model.contextWindow,
     outputReserve: input.model.contextOutputReserve ?? input.model.maxOutputTokens,
@@ -138,6 +142,7 @@ export async function executeModelStep(args: {
     calls,
     responseMessages,
     observedTokens,
+    skillPreloadTokens,
     knowledgeBudget,
     modelMessages,
     stepStart,
@@ -321,6 +326,16 @@ export async function executeModelStep(args: {
   for await (const event of input.model.stream({
     messages: modelMessages,
     runtimeSuffixStart: preparedMessages.length,
+    ...(args.humanPrompt === undefined ? {} : { humanPrompt: args.humanPrompt }),
+    ...(args.skillPreload
+      ? {
+          skillPreload: args.skillPreload,
+          onSkillPreloadPrepared: (prepared) => {
+            modelMessages = prepared.messages;
+            skillPreloadTokens = prepared.tokens;
+          },
+        }
+      : {}),
     ...(args.projectInstructions && projectUserMessageIndex !== undefined
       ? {
           projectInstructions: {

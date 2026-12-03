@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { join, resolve } from 'node:path';
 import {
   PROXY_LAUNCHER,
   PROXY_SOCKET_TARGET,
@@ -9,6 +10,7 @@ import {
   type BwrapPlanInput,
 } from './bwrap-plan.ts';
 import { linuxSocatPath } from './linux-proxy.ts';
+import { assertSkillResourceMounts } from './skill-resource-mounts.ts';
 
 const base: BwrapPlanInput = {
   mode: 'restricted',
@@ -28,6 +30,41 @@ const show = (input: Partial<BwrapPlanInput>) =>
   bwrapMounts({ ...base, ...input }).map((m) =>
     m.source === m.target ? `${m.mode}:${m.target}` : `${m.mode}:${m.target}<=${m.source}`,
   );
+
+test('最终挂载只允许确切的当前技能只读副本，普通挂载不能带入暂存树', () => {
+  const home = resolve('sandbox-home');
+  const reservedRoot = join(home, 'skill-staging');
+  const current = join(reservedRoot, 'current');
+  const read = { source: current, target: current, mode: 'ro' as const };
+  const overlay = { source: resolve('empty-overlay'), target: home, mode: 'rw' as const };
+  const workspace = {
+    source: resolve('workspace'),
+    target: resolve('workspace'),
+    mode: 'rw' as const,
+  };
+  const resources = { reservedRoot, readRoots: [current], recheck: async () => {} };
+  const siblings = join(reservedRoot, 'sibling');
+
+  assert.doesNotThrow(() => assertSkillResourceMounts(resources, [read, overlay, workspace]));
+  assert.doesNotThrow(() =>
+    assertSkillResourceMounts({ ...resources, readRoots: [] }, [overlay, workspace]),
+  );
+  for (const mount of [
+    { ...read, mode: 'rw' as const },
+    { ...read, source: home, target: home },
+    { ...read, source: home, target: resolve('aliased-parent') },
+    { ...read, source: siblings, target: siblings },
+    { ...read, target: resolve('aliased-skill') },
+    { ...read, source: resolve('aliased-overlay'), target: siblings },
+  ])
+    assert.throws(() => assertSkillResourceMounts(resources, [read, mount]), {
+      code: 'INVALID_SCOPE',
+    });
+  assert.throws(() => assertSkillResourceMounts(resources, [overlay]), { code: 'INVALID_SCOPE' });
+  assert.throws(() => assertSkillResourceMounts(resources, [read, overlay], current), {
+    code: 'INVALID_SCOPE',
+  });
+});
 
 test('挂载表：系统只读、家目录覆盖为临时目录、工作区可写，先父后子', () => {
   assert.deepEqual(show({}), [

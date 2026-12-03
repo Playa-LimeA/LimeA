@@ -194,7 +194,7 @@ export function bwrapMounts(input: BwrapPlanInput): BwrapMount[] {
     target: path,
     mode,
   });
-  return mergeMounts([
+  const mounts = mergeMounts([
     ...input.system.filter((item) => !item.symlink).map((item) => identity(item.path, 'ro')),
     ...(input.home
       ? [{ source: input.home.overlay, target: input.home.path, mode: 'rw' as const }]
@@ -204,9 +204,17 @@ export function bwrapMounts(input: BwrapPlanInput): BwrapMount[] {
     ...input.writePaths.map((path) => identity(path, 'rw')),
     identity(input.workspace, 'rw'),
   ]);
+  // Mount these last. A read-only socket can still be used for the approved proxy connection.
+  const proxy = input.proxy;
+  if (proxy) {
+    mounts.push({ source: proxy.socket, target: PROXY_SOCKET_TARGET, mode: 'ro' });
+    if (!input.system.some((item) => !item.symlink && within(item.path, proxy.socat)))
+      mounts.push(identity(proxy.socat, 'ro'));
+  }
+  return mounts;
 }
 
-export function bwrapArgs(input: BwrapPlanInput): string[] {
+export function bwrapArgs(input: BwrapPlanInput, mounts?: readonly BwrapMount[]): string[] {
   const argv = [input.shell.file, ...input.shell.args, input.command];
   if (input.mode === 'full')
     // 完全访问只用 PID 命名空间管理生命周期，文件、设备与网络与当前用户一致。
@@ -223,14 +231,10 @@ export function bwrapArgs(input: BwrapPlanInput): string[] {
   for (const item of input.system)
     if (item.symlink) args.push('--symlink', item.symlink, item.path);
   args.push('--proc', '/proc', '--dev', '/dev', '--tmpfs', '/tmp');
-  for (const mount of bwrapMounts(input))
+  for (const mount of mounts ?? bwrapMounts(input))
     args.push(mount.mode === 'rw' ? '--bind' : '--ro-bind', mount.source, mount.target);
   const proxy = input.proxy;
   if (!proxy) return [...args, '--chdir', input.cwd, '--', ...argv];
-  // 套接字只读挂载：连接不受影响，沙箱内不能删除或替换它。socat 不在已挂载的系统目录时单独挂载。
-  args.push('--ro-bind', proxy.socket, PROXY_SOCKET_TARGET);
-  if (!input.system.some((item) => !item.symlink && within(item.path, proxy.socat)))
-    args.push('--ro-bind', proxy.socat, proxy.socat);
   for (const [name, value] of Object.entries(proxyEnvironment(proxy.token)))
     args.push('--setenv', name, value);
   return [

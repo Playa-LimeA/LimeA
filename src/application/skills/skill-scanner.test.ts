@@ -169,14 +169,14 @@ test('builds a name-and-description catalog that excludes disabled and non-model
   assert.match(zh, /- `visible`: A visible skill\./);
   assert.doesNotMatch(zh, /hidden|inactive|\/skills\/visible|SKILL\.md/);
   assert.match(zh, /skill:\/\/完整标识/);
-  assert.match(zh, /assets.*只列文件名/);
+  assert.match(zh, /旧轮的目录路径需要重新激活/);
 
   const en = buildSkillCatalog(skills, 'en-US');
   assert.ok(en);
   assert.match(en, /## Available skills/);
   assert.match(en, /Skills:/);
-  assert.match(en, /complete identifier after `skill:\/\/`/);
-  assert.match(en, /Do not use `Read`/);
+  assert.match(en, /use the complete identifier/);
+  assert.match(en, /current-run `directory`/);
 });
 
 test('uses a localized text-only catalog for installed Team role skills', () => {

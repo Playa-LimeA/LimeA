@@ -26,6 +26,7 @@ import type { ImageFiles } from '../ports/image-files.ts';
 import type { TeamReadFiles, TeamReadTarget } from '../ports/team-read-files.ts';
 import type { TeamReadAccess, TeamReadDirectory, TeamReadStore } from '../ports/team-read-store.ts';
 import type { createToolApprovals } from './tool-approval.ts';
+import type { SkillResources } from '../skills/skill-resources.ts';
 
 type Targets = { Read: TeamReadTarget; ReadImage: TeamReadTarget; Glob: TeamReadDirectory };
 type Grant = {
@@ -65,6 +66,7 @@ export function createTeamReadService(
   files: TeamReadFiles | undefined,
   approve: ReturnType<typeof createToolApprovals>['approve'],
   images?: Pick<ImageFiles, 'captureBytes'>,
+  skillResources?: Pick<SkillResources, 'isProtected' | 'overlapsProtected'>,
 ) {
   const runs = new Map<string, TeamReadRun>();
   function view(access: TeamReadAccess): TeamReadSettings {
@@ -201,7 +203,11 @@ export function createTeamReadService(
         if (!access.directory) throw new FileSearchError('search-path-denied');
         const { path: requested = '.' } = globInputSchema.parse(execution.input);
         const path = files.resolve(requested, access.directory);
+        if (skillResources?.overlapsProtected(path))
+          throw new FileSearchError('search-path-denied');
         const target = await files.searchRoot(path, access.directory, signal);
+        if (skillResources?.overlapsProtected(target.path))
+          throw new FileSearchError('search-path-denied');
         await currentAccess(run.runId, access);
         await approve(execution, signal, pending, {
           path,
@@ -223,7 +229,9 @@ export function createTeamReadService(
         execution.name === 'ReadImage' ? imageInput('en-US') : readInputSchema
       ).parse(execution.input);
       const path = files.resolve(file_path, access.directory);
+      if (skillResources?.isProtected(path)) throw new FileReadError('read-path-denied');
       const target = await files.inspect(path, access.directory, signal);
+      if (skillResources?.isProtected(target.path)) throw new FileReadError('read-path-denied');
       const grantKey = `${execution.name}:${path}`;
       const approvedIdentity = state.temporaryGrants.get(grantKey);
       if (approvedIdentity && approvedIdentity !== target.identity)

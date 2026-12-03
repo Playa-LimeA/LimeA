@@ -5,7 +5,12 @@ import { homedir } from 'node:os';
 import { basename, join } from 'node:path';
 import type { Readable } from 'node:stream';
 import { setTimeout as delay } from 'node:timers/promises';
-import type { CommandRecord, CommandScope } from '../../shared/contracts/commands.ts';
+import { createSkillResources } from '../../application/skills/skill-resources.ts';
+import {
+  CommandError,
+  type CommandRecord,
+  type CommandScope,
+} from '../../shared/contracts/commands.ts';
 import {
   linuxBwrapPath,
   probeBwrap,
@@ -33,7 +38,9 @@ async function fixture(t: test.TestContext) {
   let sequence = 0;
   const run = async (
     command: string,
-    grants: Partial<Pick<CommandScope, 'readPaths' | 'writePaths' | 'projectRoots'>> = {},
+    grants: Partial<
+      Pick<CommandScope, 'readPaths' | 'writePaths' | 'projectRoots' | 'skillResources'>
+    > = {},
     mode: 'restricted' | 'full' = 'restricted',
   ) => {
     const record = {
@@ -66,6 +73,78 @@ async function fixture(t: test.TestContext) {
   };
   return { area, workspace, outside, control, run };
 }
+
+test('受限技能命令只挂载本轮副本，放行前撤销不执行脚本', { skip }, async (t) => {
+  const f = await fixture(t);
+  const reservedRoot = join(f.area, 'skill-staging');
+  const source = join(f.area, 'sample-skill');
+  const skill = { directory: source, name: 'sample-skill', source: 'user' as const };
+  const body = Buffer.from('fixture skill');
+  await mkdir(join(source, 'assets'), { recursive: true });
+  await mkdir(join(source, 'scripts'));
+  await writeFile(join(source, 'SKILL.md'), body);
+  await writeFile(join(source, 'assets', 'asset.txt'), 'skill-asset');
+  await writeFile(
+    join(source, 'scripts', 'copy.sh'),
+    '#!/bin/sh\ncp -- "$1" copied.txt && ! test -r "$2" && ! touch "$1"\n',
+    { mode: 0o700 },
+  );
+  const manager = createSkillResources({
+    directory: reservedRoot,
+    hasUnsettledCommands: async () => false,
+  });
+  const signal = new AbortController().signal;
+  const version = await manager.prepare({
+    runId: 'current',
+    skill,
+    expectedBodyBytes: body,
+    signal,
+    isCurrent: async () => true,
+    workspaceRoots: [f.workspace],
+  });
+  assert.ok(version);
+  const stage = version.directory;
+  assert.equal(await manager.activate('current', stage, signal), true);
+  const sibling = join(reservedRoot, 'other-run');
+  await mkdir(sibling);
+  const file = join(stage, 'assets', 'asset.txt');
+  const other = join(sibling, 'asset.txt');
+  const script = join(stage, 'scripts', 'copy.sh');
+  await writeFile(other, 'sibling-asset');
+  const resources = (active: boolean, read = true) => ({
+    reservedRoot,
+    readRoots: read ? [stage] : [],
+    async recheck() {
+      if (!active) throw new CommandError('INVALID_SCOPE');
+    },
+  });
+
+  const hidden = await f.run(`test ! -r "${file}"`, { skillResources: resources(true, false) });
+  assert.equal((await hidden.child.ended).exitCode, 0);
+  const read = await f.run(`"${script}" "${file}" "${other}"`, {
+    readPaths: [stage],
+    skillResources: resources(true),
+  });
+  assert.equal((await read.child.ended).exitCode, 0);
+  assert.equal(await readFile(join(f.workspace, 'copied.txt'), 'utf8'), 'skill-asset');
+  assert.equal(await readFile(file, 'utf8'), 'skill-asset');
+
+  await assert.rejects(
+    f.run('exit 0', {
+      readPaths: [reservedRoot],
+      skillResources: resources(true, false),
+    }),
+    { code: 'INVALID_SCOPE' },
+  );
+  await assert.rejects(
+    f.run('touch revoked-start.txt', {
+      readPaths: [stage],
+      skillResources: resources(false),
+    }),
+    { code: 'INVALID_SCOPE' },
+  );
+  await assert.rejects(readFile(join(f.workspace, 'revoked-start.txt')), { code: 'ENOENT' });
+});
 
 test(
   '受限执行：工作区可写，工作区外不可见且写只读挂载失败，家目录内容被临时目录覆盖',

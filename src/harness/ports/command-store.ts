@@ -51,6 +51,7 @@ export interface CommandStore {
   }): Promise<CommandRecord | null>;
   listCommands(input: {
     sessionId?: string;
+    originRunId?: string;
     active?: boolean;
     pendingNotifications?: boolean;
   }): Promise<CommandRecord[]>;

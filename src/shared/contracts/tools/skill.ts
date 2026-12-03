@@ -71,6 +71,7 @@ export const skillResultSchema = z
     assets: z.array(skillResourceNameSchema).max(64),
     truncated: z.boolean(),
     reference: skillResourceNameSchema.optional(),
+    directory: z.string().min(1).max(4096).optional(),
   })
   .strict();
 

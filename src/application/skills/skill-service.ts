@@ -31,23 +31,39 @@ import {
 } from './limits.ts';
 import {
   SkillParseError,
+  type ParsedSkill,
   type SkillEntry,
   type SkillRecord,
   type SkillScanWarning,
 } from './types.ts';
 import { scanPluginSkills, skillPreferenceId } from './plugin-skills.ts';
 import type { PluginRecord } from '../../shared/contracts/plugin-management.ts';
+import {
+  officialSkillArchive,
+  type SkillResources,
+  type SkillResourceVersion,
+} from './skill-resources.ts';
 
 export interface SkillService {
   readonly userDirectory: string;
   initialize(): Promise<void>;
   refresh(): Promise<void>;
   view(): Promise<SkillSettingsView>;
-  snapshot(runId?: string): Promise<readonly SkillEntry[]>;
+  snapshot(runId?: string, options?: { excludeUiOnly?: boolean }): Promise<readonly SkillEntry[]>;
   teamCandidates(): Promise<readonly SkillEntry[]>;
   findLocalSkill(name: string): Promise<SkillRecord | undefined>;
   release(runId: string): void;
-  load(input: { name: string; reference?: string; runId?: string }): Promise<SkillLoadResult>;
+  load(input: {
+    name: string;
+    reference?: string;
+    runId?: string;
+    signal?: AbortSignal;
+  }): Promise<SkillLoadResult>;
+  prepareUserSelected(input: {
+    name: string;
+    runId: string;
+    signal: AbortSignal;
+  }): Promise<PreparedUserSkill>;
   setEnabled(input: { name: string; enabled: boolean }): Promise<SkillSettingsView>;
   import(directory: string, options?: { expectedExternalName: string }): Promise<SkillSettingsView>;
   remove(name: string): Promise<SkillSettingsView>;
@@ -61,6 +77,13 @@ export interface SkillLoadResult {
   assets: string[];
   truncated: boolean;
   reference?: string;
+  directory?: string;
+}
+
+export interface PreparedUserSkill {
+  result: SkillLoadResult;
+  prepareResources(signal: AbortSignal): Promise<SkillLoadResult>;
+  revalidate(signal: AbortSignal): Promise<void>;
 }
 
 export function createSkillService(options: {
@@ -68,6 +91,10 @@ export function createSkillService(options: {
   officialDirectory: string;
   userDirectory: string;
   plugins?: () => readonly PluginRecord[];
+  resources?: SkillResources;
+  resourceWorkspaceRoots?: (
+    runId: string,
+  ) => readonly string[] | undefined | Promise<readonly string[] | undefined>;
 }): SkillService {
   const snapshots = new Map<string, readonly SkillEntry[]>();
   let initialized = false;
@@ -177,6 +204,227 @@ export function createSkillService(options: {
     return mergeSkillRecords([official.skills, user.skills]);
   }
 
+  function pluginIsCurrent(skill: SkillEntry) {
+    return (
+      !skill.pluginId ||
+      Boolean(
+        options
+          .plugins?.()
+          .some(
+            (plugin) =>
+              plugin.enabled &&
+              !plugin.pendingUpdate &&
+              plugin.manifest.id === skill.pluginId &&
+              plugin.digest === skill.pluginDigest &&
+              plugin.installationId === skill.pluginInstallationId,
+          ),
+      )
+    );
+  }
+
+  async function loadBody(
+    skill: Pick<SkillEntry, 'name' | 'localName' | 'skillFilePath'>,
+    signal?: AbortSignal,
+  ) {
+    signal?.throwIfAborted();
+    const info = await lstat(skill.skillFilePath).catch(() => null);
+    if (!info?.isFile() || info.size > MAX_SKILL_FILE_BYTES)
+      throw new SkillError('skill-stale', `技能文件不可读：${skill.name}`);
+    const raw = await readFile(skill.skillFilePath, signal ? { signal } : undefined).catch(
+      () => null,
+    );
+    signal?.throwIfAborted();
+    if (!raw || raw.length > MAX_SKILL_FILE_BYTES)
+      throw new SkillError('skill-stale', `技能文件不可读：${skill.name}`);
+    try {
+      const parsed = parseSkillDocument(raw.toString('utf8'));
+      if (parsed.name !== (skill.localName ?? skill.name))
+        throw new SkillError('skill-stale', `技能名称已变化：${skill.name}`);
+      return { raw, parsed };
+    } catch (error) {
+      if (error instanceof SkillError) throw error;
+      const missing = error instanceof SkillParseError && error.code === 'skill-body-missing';
+      throw new SkillError(
+        missing ? 'skill-body-missing' : 'skill-stale',
+        `技能内容已变化或不可用：${skill.name}`,
+      );
+    }
+  }
+
+  async function runInvocation(
+    skill: SkillEntry,
+    requestedRunId: string | undefined,
+    manual: boolean,
+  ) {
+    if (!requestedRunId) return undefined;
+    const runId = requestedRunId;
+    const captured = snapshots.get(runId);
+    const workspaceRoots = await options.resourceWorkspaceRoots?.(runId);
+    if (!captured || snapshots.get(runId) !== captured)
+      throw new SkillError('skill-stale', '本运行的技能目录已关闭');
+    if (!workspaceRoots?.length) return undefined;
+    const archive = officialSkillArchive(skill);
+    const identityPath = archive ?? skill.directory;
+    // Electron also virtualizes stat at the archive root; use the physical file's identity.
+    const originalFs = archive
+      ? (process.getBuiltinModule('original-fs') as typeof import('node:fs') | undefined)
+      : undefined;
+    const identityStat = originalFs?.promises.lstat ?? lstat;
+    const source = await identityStat(identityPath).catch(() => null);
+    async function revalidate(signal: AbortSignal) {
+      signal.throwIfAborted();
+      if (
+        snapshots.get(runId) !== captured ||
+        !(await options.resourceWorkspaceRoots?.(runId))?.length ||
+        !pluginIsCurrent(skill)
+      )
+        throw new SkillError('skill-stale', '运行技能范围已关闭或来源已变化');
+      if (
+        (await options.store.listSkillPreferences()).some(
+          ({ skillId, enabled }) => skillId === skillPreferenceId(skill) && !enabled,
+        )
+      )
+        throw new SkillError('skill-disabled', `技能已禁用：${skill.name}`);
+      const current = await identityStat(identityPath).catch(() => null);
+      const selected = find(skill.name);
+      if (
+        !current ||
+        !source ||
+        !(archive ? current.isFile() : current.isDirectory()) ||
+        current.dev !== source.dev ||
+        current.ino !== source.ino ||
+        (archive &&
+          (current.size !== source.size ||
+            current.mtimeMs !== source.mtimeMs ||
+            current.ctimeMs !== source.ctimeMs)) ||
+        selected?.directory !== skill.directory ||
+        !(await lstat(skill.skillFilePath).catch(() => null))?.isFile()
+      )
+        throw new SkillError('skill-stale', `技能来源已变化：${skill.name}`);
+      const currentBody = await loadBody(skill, signal);
+      if (manual ? !currentBody.parsed.userInvocable : !currentBody.parsed.modelInvocable)
+        throw new SkillError(
+          'skill-disabled',
+          `技能不可由${manual ? '用户' : '模型'}调用：${skill.name}`,
+        );
+      signal.throwIfAborted();
+      if (snapshots.get(runId) !== captured)
+        throw new SkillError('skill-stale', '本运行的技能目录已关闭');
+      return currentBody;
+    }
+    return { runId, workspaceRoots, revalidate };
+  }
+
+  function bodyResult(
+    skill: SkillEntry,
+    parsed: ParsedSkill,
+    resources: SkillResourceVersion['resources'],
+    directory?: string,
+  ) {
+    const manifest = skill.pluginId
+      ? options.plugins?.().find((plugin) => plugin.manifest.id === skill.pluginId)?.manifest
+      : undefined;
+    const mapping =
+      manifest && 'tools' in manifest && manifest.tools.length > 0
+        ? '\n\nPlugin tool names:\n' +
+          manifest.tools
+            .map((tool) => `${tool.id}: ${pluginToolName(manifest.id, tool.id)}`)
+            .join('\n')
+        : '';
+    const body = truncateUtf8(parsed.body + mapping, MAX_SKILL_BODY_BYTES);
+    return fitResult({
+      name: skill.name,
+      content: body.text,
+      ...resources,
+      truncated: body.truncated,
+      ...(directory ? { directory } : {}),
+    });
+  }
+
+  async function bodyFromVersion(
+    skill: SkillEntry,
+    version: SkillResourceVersion,
+    signal: AbortSignal,
+  ) {
+    const { parsed } = await loadBody(
+      { ...skill, skillFilePath: join(version.directory, 'SKILL.md') },
+      signal,
+    );
+    return bodyResult(skill, parsed, version.resources, version.directory);
+  }
+
+  async function checkActiveVersion(
+    resources: SkillResources,
+    runId: string,
+    name: string,
+    version: SkillResourceVersion,
+    signal: AbortSignal,
+  ) {
+    if ((await resources.activeVersion(runId, name, signal))?.directory !== version.directory)
+      throw new SkillError('skill-stale', '本轮已加载的技能资源不可用，请重新发起请求');
+  }
+
+  async function prepareBody(
+    skill: SkillEntry,
+    invocation: Awaited<ReturnType<typeof runInvocation>>,
+    preparationSignal: AbortSignal,
+  ): Promise<PreparedUserSkill> {
+    const current = await (invocation?.revalidate(preparationSignal) ??
+      loadBody(skill, preparationSignal));
+    const resources = options.resources;
+    const active =
+      invocation &&
+      (await resources?.activeVersion(invocation.runId, skill.name, preparationSignal));
+    const result = active
+      ? await bodyFromVersion(skill, active, preparationSignal)
+      : bodyResult(skill, current.parsed, await liveResources(skill));
+    let preparedVersion: SkillResourceVersion | null | undefined;
+    return {
+      result,
+      async revalidate(signal) {
+        await invocation?.revalidate(signal);
+      },
+      async prepareResources(signal) {
+        signal.throwIfAborted();
+        if (!invocation) return result;
+        await invocation.revalidate(signal);
+        if (!resources) return result;
+        const version = await resources.activeVersion(invocation.runId, skill.name, signal);
+        if (version) {
+          const pinned = await bodyFromVersion(skill, version, signal);
+          await invocation.revalidate(signal);
+          await checkActiveVersion(resources, invocation.runId, skill.name, version, signal);
+          return pinned;
+        }
+        if (preparedVersion === undefined)
+          preparedVersion =
+            (await resources.prepare({
+              runId: invocation.runId,
+              skill,
+              expectedBodyBytes: current.raw,
+              signal,
+              workspaceRoots: invocation.workspaceRoots,
+              async isCurrent(checkSignal) {
+                await invocation.revalidate(checkSignal);
+                return true;
+              },
+            })) ?? null;
+        const latest = await invocation.revalidate(signal);
+        if (preparedVersion && preparedVersion.directory.length <= 4096)
+          return bodyResult(
+            skill,
+            current.parsed,
+            preparedVersion.resources,
+            preparedVersion.directory,
+          );
+        return fitResult({
+          ...result,
+          content: `[LimeA runtime: Skill resource directory unavailable.${latest.parsed.modelInvocable ? ' Text references remain available through Skill.' : ''}]\n\n${result.content}`,
+        });
+      },
+    };
+  }
+
   return {
     userDirectory: options.userDirectory,
     initialize,
@@ -186,13 +434,18 @@ export function createSkillService(options: {
       await refresh();
       return settingsView();
     },
-    async snapshot(runId) {
-      if (runId && snapshots.has(runId)) return snapshots.get(runId)!;
+    async snapshot(runId, settings) {
+      const existing = runId ? snapshots.get(runId) : undefined;
+      if (existing) return existing.filter((skill) => skill.enabled && skill.modelInvocable);
       await ensure();
       await refresh();
-      const snapshot = skills.filter((skill) => skill.enabled && skill.modelInvocable);
+      const captured = runId ? snapshots.get(runId) : undefined;
+      if (captured) return captured.filter((skill) => skill.enabled && skill.modelInvocable);
+      const snapshot = skills.filter(
+        (skill) => !settings?.excludeUiOnly || skill.name !== 'limea-view',
+      );
       if (runId) snapshots.set(runId, snapshot);
-      return snapshot;
+      return snapshot.filter((skill) => skill.enabled && skill.modelInvocable);
     },
     async teamCandidates() {
       // The shared settings scan can already be in flight with an older preference snapshot.
@@ -212,6 +465,14 @@ export function createSkillService(options: {
     release(runId) {
       snapshots.delete(runId);
     },
+    async prepareUserSelected({ name, runId, signal }) {
+      const skill = snapshots.get(runId)?.find((item) => item.name === name && item.enabled);
+      if (!skill || !skill.userInvocable)
+        throw new SkillError('skill-disabled', `本轮没有可手动调用的技能：${name}`);
+      const invocation = await runInvocation(skill, runId, true);
+      if (!invocation) throw new SkillError('skill-stale', '运行技能范围已关闭或来源已变化');
+      return prepareBody(skill, invocation, signal);
+    },
     async load(input) {
       const captured = input.runId ? snapshots.get(input.runId) : undefined;
       if (input.runId && !captured) throw new SkillError('skill-stale', '本运行的技能目录已关闭');
@@ -219,78 +480,39 @@ export function createSkillService(options: {
         ? captured.find((item) => item.name === input.name)
         : await ensureSkill(input.name);
       if (!skill) throw new SkillError('skill-unknown', `本运行未加载此技能：${input.name}`);
-      if (
-        skill.pluginId &&
-        !options
-          .plugins?.()
-          .some(
-            (plugin) =>
-              plugin.enabled &&
-              !plugin.pendingUpdate &&
-              plugin.manifest.id === skill.pluginId &&
-              plugin.digest === skill.pluginDigest &&
-              plugin.installationId === skill.pluginInstallationId,
-          )
-      )
+      if (!pluginIsCurrent(skill))
         throw new SkillError('skill-stale', '插件已停用或更新，请开始新的任务');
       if (!skill.enabled) throw new SkillError('skill-disabled', `技能已禁用：${input.name}`);
       if (!skill.modelInvocable)
         throw new SkillError('skill-disabled', `技能不可由模型调用：${input.name}`);
 
-      let raw: string;
-      try {
-        const info = await lstat(skill.skillFilePath);
-        if (!info.isFile() || info.size > MAX_SKILL_FILE_BYTES)
-          throw new SkillError('skill-stale', `技能文件过大或不是普通文件：${input.name}`);
-        raw = await readFile(skill.skillFilePath, 'utf8');
-      } catch (error) {
-        if (error instanceof SkillError) throw error;
-        throw new SkillError('skill-stale', `技能文件不可读：${input.name}`);
-      }
-      let parsed;
-      try {
-        parsed = parseSkillDocument(raw);
-      } catch (error) {
-        const bodyMissing = error instanceof SkillParseError && error.code === 'skill-body-missing';
-        throw new SkillError(
-          bodyMissing ? 'skill-body-missing' : 'skill-stale',
-          `技能内容已变化或不可用：${input.name}`,
-        );
-      }
-      if (parsed.name !== (skill.localName ?? skill.name))
-        throw new SkillError('skill-stale', `技能名称已变化：${skill.name}`);
-
-      const resources = await liveResources(skill);
-      if (input.reference !== undefined) {
-        const reference = parseSkillReference(input.reference);
-        if (!reference)
-          throw new SkillError('skill-reference-invalid', `未知技能资源：${input.reference}`);
-        const content = await readReference(skill, reference);
-        return fitResult({
-          name: skill.name,
-          content: content.text,
-          ...resources,
-          truncated: content.truncated,
-          reference: reference.fileName,
-        });
+      const signal = input.signal ?? new AbortController().signal;
+      const invocation = await runInvocation(skill, input.runId, false);
+      if (input.reference === undefined) {
+        const prepared = await prepareBody(skill, invocation, signal);
+        return prepared.prepareResources(signal);
       }
 
-      const manifest = skill.pluginId
-        ? options.plugins?.().find((plugin) => plugin.manifest.id === skill.pluginId)?.manifest
-        : undefined;
-      const mapping =
-        manifest && 'tools' in manifest && manifest.tools.length > 0
-          ? '\n\nPlugin tool names:\n' +
-            manifest.tools
-              .map((tool) => `${tool.id}: ${pluginToolName(manifest.id, tool.id)}`)
-              .join('\n')
-          : '';
-      const body = truncateUtf8(parsed.body + mapping, MAX_SKILL_BODY_BYTES);
+      await (invocation?.revalidate(signal) ?? loadBody(skill, signal));
+      const manager = options.resources;
+      const pinned =
+        invocation && (await manager?.activeVersion(invocation.runId, skill.name, signal));
+      const resources = pinned?.resources ?? (await liveResources(skill));
+      const reference = parseSkillReference(input.reference);
+      if (!reference)
+        throw new SkillError('skill-reference-invalid', `未知技能资源：${input.reference}`);
+      const content = await readReference(pinned?.directory ?? skill.directory, reference, signal);
+      if (invocation) {
+        await invocation.revalidate(signal);
+        if (manager && pinned)
+          await checkActiveVersion(manager, invocation.runId, skill.name, pinned, signal);
+      }
       return fitResult({
         name: skill.name,
-        content: body.text,
+        content: content.text,
         ...resources,
-        truncated: body.truncated,
+        truncated: content.truncated,
+        reference: reference.fileName,
       });
     },
     async setEnabled(input) {
@@ -367,12 +589,14 @@ export function createSkillService(options: {
   };
 
   async function readReference(
-    skill: SkillEntry,
+    skillDirectory: string,
     { directory, fileName }: SkillReference,
+    signal: AbortSignal,
   ): Promise<{ text: string; truncated: boolean }> {
     const directories = directory ? [directory] : (['references', 'scripts'] as const);
     for (const resourceDirectory of directories) {
-      const directoryPath = join(skill.directory, resourceDirectory);
+      signal.throwIfAborted();
+      const directoryPath = join(skillDirectory, resourceDirectory);
       try {
         const directoryInfo = await lstat(directoryPath);
         if (!directoryInfo.isDirectory())
@@ -399,10 +623,12 @@ export function createSkillService(options: {
         throw new SkillError('skill-reference-invalid', `技能资源过大：${fileName}`);
       let raw: string;
       try {
-        raw = await readFile(path, 'utf8');
+        raw = await readFile(path, { encoding: 'utf8', signal });
       } catch {
+        signal.throwIfAborted();
         throw new SkillError('skill-reference-invalid', `技能资源不可读：${fileName}`);
       }
+      signal.throwIfAborted();
       return truncateUtf8(raw.trim(), MAX_SKILL_REFERENCE_BYTES);
     }
     const requested = directory ? `${directory}/${fileName}` : fileName;
@@ -506,6 +732,7 @@ function toView(skill: SkillEntry): SkillView {
     source: skill.source,
     enabled: skill.enabled,
     modelInvocable: skill.modelInvocable,
+    userInvocable: skill.userInvocable,
     referenceCount: skill.references.length,
     scriptCount: skill.scripts.length,
     assetCount: skill.assets.length,
