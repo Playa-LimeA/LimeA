@@ -4,8 +4,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { type TestContext } from 'node:test';
 import type { ModelMessage } from 'ai';
+import { createTeamSkillTool } from '../../harness/tools/builtin/skill.ts';
 import type { SkillPreference } from '../ports/skill-store.ts';
 import { SkillError } from '../../shared/contracts/skills.ts';
+import { parseToolInput, parseToolResult } from '../../shared/contracts/tools/tool.ts';
 import {
   teamSkillListResultSchema,
   teamSkillPageSize,
@@ -263,4 +265,41 @@ test('same-name overrides, edited resources and global disable require a current
   await skills.setEnabled({ name, enabled: false });
   await assert.rejects(team.reader.load({ runId: 'updated', name }), { code: 'skill-stale' });
   assert.deepEqual(await team.list({ characterId: 'a' }), []);
+});
+
+test('a role skill reads only the requested resource directory and returns a bare name', async (t) => {
+  const { team, run, install, addOverride, userDirectory } = await fixture(t);
+  await addOverride();
+  const fileName = 'guide..md';
+  const references = join(userDirectory, name, 'references');
+  const scripts = join(userDirectory, name, 'scripts');
+  await mkdir(references);
+  await mkdir(scripts);
+  await writeFile(join(references, fileName), 'Reference text');
+  await writeFile(join(scripts, fileName), 'Script text');
+  await writeFile(join(references, 'only-reference.md'), 'Reference only');
+
+  await run('install', 'a', name);
+  assert.equal((await install('install')).type, 'team-skill-install');
+  await run('read', 'a');
+  const tool = createTeamSkillTool(team.reader);
+  for (const [reference, text] of [
+    [fileName, 'Reference text'],
+    [`references/${fileName}`, 'Reference text'],
+    [`scripts/${fileName}`, 'Script text'],
+  ] as const) {
+    const input = parseToolInput('Skill', { name, reference });
+    const loaded = await tool.execute(input, { runId: 'read' });
+    assert.deepEqual(parseToolResult('Skill', loaded), loaded);
+    assert.equal(loaded.content, text);
+    assert.equal(loaded.reference, fileName);
+  }
+  for (const reference of [
+    'scripts/only-reference.md',
+    'references/../guide..md',
+    'assets/guide..md',
+  ])
+    await assert.rejects(team.reader.load({ runId: 'read', name, reference }), {
+      code: 'skill-reference-invalid',
+    });
 });

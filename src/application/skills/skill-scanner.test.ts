@@ -5,8 +5,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { buildSkillCatalog, catalogDescription } from './skill-catalog.ts';
 import { mergeSkillRecords, parseSkillDocument, scanSkillRoot } from './skill-scanner.ts';
-import { MAX_CATALOG_DESCRIPTION_LENGTH, MAX_SKILL_FILE_BYTES } from './limits.ts';
-import { SkillParseError, type SkillRecord } from './types.ts';
+import {
+  MAX_CATALOG_DESCRIPTION_LENGTH,
+  MAX_CATALOG_TOTAL_LENGTH,
+  MAX_SKILL_FILE_BYTES,
+  MIN_CATALOG_DESCRIPTION_LENGTH,
+} from './limits.ts';
+import { SkillParseError, type SkillEntry } from './types.ts';
 
 const validSkill = `---
 name: pdf-tools
@@ -152,22 +157,96 @@ test('merges sources in precedence order with later sources winning', () => {
   );
 });
 
-test('builds a name-and-description catalog that excludes non-model skills', () => {
+test('builds a name-and-description catalog that excludes disabled and non-model skills', () => {
   const skills = [
     record('visible', 'A visible skill.'),
     { ...record('hidden', 'Hidden skill.'), modelInvocable: false },
+    { ...record('inactive', 'Inactive skill.'), enabled: false },
   ];
   const zh = buildSkillCatalog(skills, 'zh-CN');
   assert.ok(zh);
   assert.match(zh, /## 可用技能/);
   assert.match(zh, /- `visible`: A visible skill\./);
-  assert.doesNotMatch(zh, /hidden/);
-  assert.doesNotMatch(zh, /references|source|directory/);
+  assert.doesNotMatch(zh, /hidden|inactive|\/skills\/visible|SKILL\.md/);
+  assert.match(zh, /skill:\/\/完整标识/);
+  assert.match(zh, /assets.*只列文件名/);
 
   const en = buildSkillCatalog(skills, 'en-US');
   assert.ok(en);
   assert.match(en, /## Available skills/);
   assert.match(en, /Skills:/);
+  assert.match(en, /complete identifier after `skill:\/\/`/);
+  assert.match(en, /Do not use `Read`/);
+});
+
+test('uses a localized text-only catalog for installed Team role skills', () => {
+  const skills = [record('installed', 'An installed skill.')];
+  const zh = buildSkillCatalog(skills, 'zh-CN', 'team');
+  const en = buildSkillCatalog(skills, 'en-US', 'team');
+  assert.ok(zh && en);
+  assert.match(zh, /## 角色的可用技能/);
+  assert.match(en, /## Available role skills/);
+  for (const catalog of [zh, en]) {
+    assert.match(catalog, /- `installed`: An installed skill\./);
+    assert.match(catalog, /`reference`/);
+    assert.doesNotMatch(catalog, /skill:\/\/|插件|plugin|`Read`|`assets\/`/);
+  }
+});
+
+test('lists local skills before plugins and sorts each group by exact name', () => {
+  const skills: SkillEntry[] = [
+    { ...record('zeta:local-name', 'Plugin.'), source: 'plugin' },
+    { ...record('zulu', 'User.'), source: 'user' },
+    { ...record('alpha:local-name', 'Plugin.'), source: 'plugin' },
+    record('base', 'Official.'),
+  ];
+  const catalog = buildSkillCatalog(skills, 'en-US');
+  assert.ok(catalog);
+  assert.deepEqual(
+    [...catalog.matchAll(/^- `([^`]+)`/gm)].map((match) => match[1]),
+    ['base', 'zulu', 'alpha:local-name', 'zeta:local-name'],
+  );
+});
+
+test('compresses long descriptions to fit every skill while preserving a short description', () => {
+  const longDescription = '🧩'.repeat(500);
+  const skills = [
+    ...Array.from({ length: 20 }, (_, index) => record(`long-${index}`, longDescription)),
+    record('short', 'A short description.'),
+  ];
+  const catalog = buildSkillCatalog(skills, 'en-US');
+  assert.ok(catalog);
+  assert.ok([...catalog].length <= MAX_CATALOG_TOTAL_LENGTH);
+  assert.match(catalog, /^- `short`: A short description\.$/m);
+  assert.doesNotMatch(catalog, /Skills omitted/);
+  const descriptions = [...catalog.matchAll(/^- `long-\d+`: (.*)$/gm)].map((match) => match[1]!);
+  assert.equal(descriptions.length, 20);
+  for (const description of descriptions) {
+    assert.ok([...description].length >= MIN_CATALOG_DESCRIPTION_LENGTH);
+    assert.ok([...description].length < MAX_CATALOG_DESCRIPTION_LENGTH);
+    assert.match(description, /^🧩+\.\.\.$/u);
+  }
+});
+
+test('counts the omission notice in the total budget and drops plugin entries from the tail', () => {
+  const longDescription = '🧩'.repeat(500);
+  const skills = [
+    ...Array.from({ length: 150 }, (_, index): SkillEntry => ({
+      ...record(`plugin:skill-${String(index).padStart(3, '0')}`, longDescription),
+      source: 'plugin',
+    })),
+    record('zulu', 'Local skill.'),
+  ];
+  const catalog = buildSkillCatalog(skills, 'zh-CN');
+  assert.ok(catalog);
+  assert.ok([...catalog].length <= MAX_CATALOG_TOTAL_LENGTH);
+  const names = [...catalog.matchAll(/^- `([^`]+)`/gm)].map((match) => match[1]);
+  assert.deepEqual(names, [
+    'zulu',
+    ...skills.slice(0, names.length - 1).map((skill) => skill.name),
+  ]);
+  assert.ok(names.length > 1 && names.length < skills.length);
+  assert.ok(catalog.endsWith(`目录已省略 ${skills.length - names.length} 项技能。`));
 });
 
 test('returns no catalog when every skill is hidden and caps long descriptions', () => {
@@ -182,6 +261,15 @@ test('returns no catalog when every skill is hidden and caps long descriptions',
   assert.ok(description.endsWith('...'));
 });
 
+test('truncates near English word and Chinese sentence boundaries and counts Unicode code points', () => {
+  const englishWord = 'a'.repeat(475);
+  const chineseSentence = `${'字'.repeat(475)}。`;
+  const emojiDescription = '🧩'.repeat(350);
+  assert.equal(catalogDescription(`${englishWord} ${'b'.repeat(40)}`), `${englishWord}...`);
+  assert.equal(catalogDescription(`${chineseSentence}${'字'.repeat(40)}`), `${chineseSentence}...`);
+  assert.equal(catalogDescription(emojiDescription), emojiDescription);
+});
+
 function errorCode(raw: string): string {
   try {
     parseSkillDocument(raw);
@@ -192,7 +280,7 @@ function errorCode(raw: string): string {
   assert.fail('expected a SkillParseError');
 }
 
-function record(name: string, description: string): SkillRecord {
+function record(name: string, description: string): SkillEntry {
   return {
     name,
     description,
@@ -202,6 +290,7 @@ function record(name: string, description: string): SkillRecord {
     references: [],
     scripts: [],
     assets: [],
+    enabled: true,
     modelInvocable: true,
     userInvocable: true,
   };

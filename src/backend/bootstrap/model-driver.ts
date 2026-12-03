@@ -463,7 +463,7 @@ export async function createModelDriver(
               : systemPrompts?.en;
       const skillCatalog =
         tools?.some((tool) => tool.name === 'Skill') && skills
-          ? buildSkillCatalog(skills, promptLanguage)
+          ? buildSkillCatalog(skills, promptLanguage, teamDirect ? 'team' : 'work')
           : undefined;
       const allowLocalTools =
         !sideChat &&
@@ -526,6 +526,7 @@ export async function createModelDriver(
                           (tools?.some((tool) => tool.name === 'ListTeamMembers') ?? false),
                         listSkills: tools?.some((tool) => tool.name === 'ListSkills') ?? false,
                         installSkill: tools?.some((tool) => tool.name === 'InstallSkill') ?? false,
+                        skill: tools?.some((tool) => tool.name === 'Skill') ?? false,
                         web: tools?.some((tool) => isTeamWebTool(tool.name)) ?? false,
                         read: tools?.some((tool) => tool.name === 'Read') ?? false,
                         readImage: tools?.some((tool) => tool.name === 'ReadImage') ?? false,

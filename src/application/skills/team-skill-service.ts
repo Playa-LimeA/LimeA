@@ -112,7 +112,7 @@ export function createTeamSkillService(options: {
         content: text.text,
         ...version.resources,
         truncated: text.truncated,
-        ...(reference !== undefined ? { reference } : {}),
+        ...(version.referenceName ? { reference: version.referenceName } : {}),
       });
     },
   };

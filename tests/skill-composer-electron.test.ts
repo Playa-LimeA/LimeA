@@ -271,6 +271,7 @@ test('技能菜单保留目录、紧凑引用、撤销草稿、能力限制及�
     await root().locator('[data-session-id="skill-source"]').click();
     await chip().waitFor();
     await choose('test-skill');
+    await chip().waitFor();
     assert.equal(await chip().count(), 1, '重复选择不叠加');
     await open('分支对话');
     await option('分支对话').click();
