@@ -1082,59 +1082,6 @@ body[data-sidebar-resizing='true'] * {
   background: var(--destructive);
 }
 
-.announcement-dialog {
-  max-width: min(660px, calc(100% - 2rem));
-  max-height: 80dvh;
-  grid-template-rows: auto minmax(0, 1fr);
-}
-
-.announcement-dialog-header,
-.announcement-dialog-actions,
-.announcement-dialog-status {
-  display: flex;
-  align-items: center;
-  gap: var(--ui-gap-controls);
-}
-
-.announcement-dialog-header {
-  justify-content: space-between;
-}
-
-.announcement-dialog-actions [aria-disabled='true'] {
-  opacity: 0.55;
-  cursor: default;
-}
-
-.announcement-dialog-content {
-  display: flex;
-  min-width: 0;
-  min-height: 0;
-  flex-direction: column;
-  gap: var(--ui-gap-field);
-  color: var(--muted-foreground);
-}
-
-.announcement-dialog-status {
-  flex: 0 0 auto;
-  flex-wrap: wrap;
-}
-
-.announcement-dialog-body {
-  min-width: 0;
-  min-height: 0;
-  overflow: auto;
-  color: var(--foreground);
-  overscroll-behavior: contain;
-  overflow-wrap: anywhere;
-  scrollbar-color: var(--ui-scrollbar-thumb) transparent;
-  scrollbar-width: thin;
-}
-
-.announcement-dialog :is([data-slot='button'], .announcement-dialog-body):focus-visible {
-  outline: 1px solid var(--ring);
-  outline-offset: -1px;
-}
-
 .user-profile-overlay {
   position: absolute;
   z-index: 80;

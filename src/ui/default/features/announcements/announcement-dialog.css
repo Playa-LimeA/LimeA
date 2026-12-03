@@ -1,0 +1,114 @@
+.announcement-dialog {
+  --announcement-gutter: clamp(var(--ui-space-4), 4vi, var(--ui-space-7));
+  max-width: min(704px, calc(100% - 2rem));
+  max-height: 84dvh;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 0;
+  overflow: hidden;
+  padding: 0;
+}
+
+.announcement-dialog-header {
+  position: relative;
+  isolation: isolate;
+  width: 100%;
+  aspect-ratio: 32 / 9;
+  max-height: 26dvh;
+  padding: clamp(var(--ui-space-3), 4dvh, var(--ui-space-7)) var(--announcement-gutter);
+  background: #f8ebd0;
+  color: #3f4124;
+}
+
+.announcement-dialog-cover {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 62% 28%;
+  pointer-events: none;
+}
+
+.announcement-dialog-title {
+  max-width: 47%;
+  color: inherit;
+  font-size: clamp(var(--ui-text-lg), 5vi, calc(var(--ui-text-xl) + 8px));
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  line-height: 1.12;
+  text-wrap: balance;
+}
+
+.announcement-dialog-content {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+}
+
+.announcement-dialog-toolbar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--ui-gap-controls);
+  padding: var(--ui-space-2) var(--announcement-gutter);
+  border-bottom: 1px solid var(--border);
+}
+
+.announcement-dialog-status {
+  color: var(--muted-foreground);
+  font-size: var(--ui-text-sm);
+  overflow-wrap: anywhere;
+}
+
+.announcement-dialog-actions {
+  display: flex;
+  flex: none;
+  gap: var(--ui-space-1);
+  margin-inline-start: auto;
+  margin-inline-end: calc(-1 * var(--ui-space-2));
+  color: var(--muted-foreground);
+}
+
+.announcement-dialog-actions [aria-disabled='true'] {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.announcement-dialog-body {
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  padding: var(--ui-space-5) var(--announcement-gutter) var(--ui-space-6);
+  color: var(--foreground);
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+  scrollbar-color: var(--ui-scrollbar-thumb) transparent;
+  scrollbar-width: thin;
+}
+
+.announcement-dialog-markdown :is(h1, h2) {
+  font-size: var(--ui-text-xl);
+  line-height: 1.3;
+}
+
+.announcement-dialog-markdown a.chat-inline-link {
+  color: var(--primary-ink);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.announcement-dialog-placeholder {
+  display: flex;
+  align-items: start;
+  flex-direction: column;
+  gap: var(--ui-gap-field);
+  padding: var(--ui-space-6) var(--announcement-gutter);
+  color: var(--muted-foreground);
+}
+
+.announcement-dialog :is([data-slot='button'], .announcement-dialog-body):focus-visible {
+  outline: 1px solid var(--ring);
+  outline-offset: -1px;
+}

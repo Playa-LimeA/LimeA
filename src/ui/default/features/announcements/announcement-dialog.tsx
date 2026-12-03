@@ -2,6 +2,7 @@ import { RefreshCw, X } from 'lucide-react';
 import { Suspense, useEffect, useLayoutEffect, useRef } from 'react';
 import type { RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
+import announcementCover from '../../assets/profile-covers/03-clover-letter.webp';
 import { Button } from '../../components/ui/button';
 import {
   Dialog,
@@ -12,6 +13,7 @@ import {
 } from '../../components/ui/dialog';
 import { AssistantMarkdown } from '../chat/assistant-markdown';
 import { selectAnnouncementMarkdown, type AnnouncementViewState } from './announcement-store';
+import './announcement-dialog.css';
 
 interface AnnouncementDialogProps {
   open: boolean;
@@ -32,11 +34,6 @@ export function AnnouncementDialog({
 }: AnnouncementDialogProps) {
   const { t } = useTranslation('shell');
   const heading = useRef<HTMLHeadingElement>(null);
-  const loading =
-    view.refreshPending ||
-    (!view.transportFailed && (!view.snapshot || view.snapshot.phase === 'loading'));
-  const refreshDisabled =
-    loading || (!view.transportFailed && view.snapshot?.phase === 'unavailable');
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -57,43 +54,21 @@ export function AnnouncementDialog({
         }}
       >
         <div className="announcement-dialog-header">
-          <DialogTitle ref={heading} tabIndex={-1}>
+          <img
+            alt=""
+            className="announcement-dialog-cover"
+            decoding="async"
+            height={450}
+            src={announcementCover}
+            width={1600}
+          />
+          <DialogTitle className="announcement-dialog-title" ref={heading} tabIndex={-1}>
             {t('announcements.title')}
           </DialogTitle>
-          <div className="announcement-dialog-actions">
-            <Button
-              aria-disabled={refreshDisabled}
-              aria-label={t('announcements.refresh')}
-              onClick={() => {
-                if (!refreshDisabled) void refresh();
-              }}
-              size="icon-sm"
-              title={t('announcements.refresh')}
-              type="button"
-              variant="ghost"
-            >
-              <RefreshCw
-                aria-hidden="true"
-                className={loading ? 'motion-safe:animate-spin' : undefined}
-              />
-            </Button>
-            <DialogClose asChild>
-              <Button
-                aria-label={t('announcements.close')}
-                size="icon-sm"
-                title={t('announcements.close')}
-                type="button"
-                variant="ghost"
-              >
-                <X aria-hidden="true" />
-              </Button>
-            </DialogClose>
-          </div>
         </div>
         <DialogDescription className="sr-only">{t('announcements.description')}</DialogDescription>
         <AnnouncementDialogBody
           acknowledge={acknowledge}
-          loading={loading}
           open={open}
           refresh={refresh}
           view={view}
@@ -105,15 +80,15 @@ export function AnnouncementDialog({
 
 function AnnouncementDialogBody({
   acknowledge,
-  loading,
   open,
   refresh,
   view,
-}: Pick<AnnouncementDialogProps, 'acknowledge' | 'open' | 'refresh' | 'view'> & {
-  loading: boolean;
-}) {
+}: Pick<AnnouncementDialogProps, 'acknowledge' | 'open' | 'refresh' | 'view'>) {
   const { t, i18n } = useTranslation('shell');
-  const { snapshot, transportFailed } = view;
+  const { snapshot, transportFailed, refreshPending } = view;
+  const loading =
+    refreshPending || (!transportFailed && (!snapshot || snapshot.phase === 'loading'));
+  const refreshDisabled = loading || (!transportFailed && snapshot?.phase === 'unavailable');
   const markdown = selectAnnouncementMarkdown(
     snapshot?.content,
     Boolean(i18n.resolvedLanguage?.startsWith('en')),
@@ -142,16 +117,42 @@ function AnnouncementDialogBody({
 
   return (
     <div className="announcement-dialog-content">
-      {status && (
-        <div className="announcement-dialog-status">
-          <p role="status">{status}</p>
-          {failed && !markdown && (
-            <Button onClick={() => void refresh()} size="sm" type="button" variant="outline">
-              {t('announcements.retry')}
+      <div className="announcement-dialog-toolbar">
+        {markdown && status && (
+          <p className="announcement-dialog-status" role="status">
+            {status}
+          </p>
+        )}
+        <div className="announcement-dialog-actions">
+          <Button
+            aria-disabled={refreshDisabled}
+            aria-label={t('announcements.refresh')}
+            onClick={() => {
+              if (!refreshDisabled) void refresh();
+            }}
+            size="icon-sm"
+            title={t('announcements.refresh')}
+            type="button"
+            variant="ghost"
+          >
+            <RefreshCw
+              aria-hidden="true"
+              className={loading ? 'motion-safe:animate-spin' : undefined}
+            />
+          </Button>
+          <DialogClose asChild>
+            <Button
+              aria-label={t('announcements.close')}
+              size="icon-sm"
+              title={t('announcements.close')}
+              type="button"
+              variant="ghost"
+            >
+              <X aria-hidden="true" />
             </Button>
-          )}
+          </DialogClose>
         </div>
-      )}
+      </div>
       {markdown ? (
         <div
           aria-label={t('announcements.body')}
@@ -170,9 +171,16 @@ function AnnouncementDialogBody({
           </Suspense>
         </div>
       ) : (
-        !status && (
-          <p role="status">{t(loading ? 'announcements.loading' : 'announcements.empty')}</p>
-        )
+        <div className="announcement-dialog-placeholder">
+          <p role="status">
+            {status ?? t(loading ? 'announcements.loading' : 'announcements.empty')}
+          </p>
+          {failed && !loading && (
+            <Button onClick={() => void refresh()} size="sm" type="button" variant="outline">
+              {t('announcements.retry')}
+            </Button>
+          )}
+        </div>
       )}
     </div>
   );
@@ -197,7 +205,12 @@ function AnnouncementMarkdown({
 
   return (
     <div lang={markdown.language}>
-      <AssistantMarkdown content={markdown.text} externalMedia={false} streaming={false} />
+      <AssistantMarkdown
+        className="announcement-dialog-markdown"
+        content={markdown.text}
+        externalMedia={false}
+        streaming={false}
+      />
     </div>
   );
 }
