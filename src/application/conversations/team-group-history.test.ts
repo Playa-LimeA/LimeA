@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import type { TeamGroupToolFact } from '../ports/team-group-store.ts';
 import { compactionThreshold } from '../../harness/core/context-usage.ts';
 import {
   requiredGroupInputTokens,
@@ -33,6 +34,55 @@ test('群引用与当前问题超出上下文时报告超限', () => {
         { contextWindow: 1024, contextOutputReserve: 256 },
       ),
     { name: 'ContextHistoryTooLargeError' },
+  );
+});
+
+test('工具事实作为引用数据按预算裁剪，优先保留待核对与外写回执，不影响必需输入', () => {
+  const fact: TeamGroupToolFact = {
+    memberId: 'a',
+    speaker: 'A',
+    tool: 'action',
+    status: 'call-succeeded',
+    count: 1,
+  };
+  const claim = {
+    content: '当前消息',
+    reference: { text: '重要引用' },
+    guidance: ['最新引导'],
+    context: [],
+    earlierTools: {
+      facts: [
+        { ...fact, tool: 'unknown-action', status: 'outcome-unknown' as const },
+        ...Array.from({ length: 7 }, (_, i) => ({ ...fact, tool: `read-${i}` })),
+      ],
+      omitted: 3,
+    },
+    previousAttemptTools: {
+      facts: [{ ...fact, tool: 'confirmed-send', status: 'write-confirmed' as const }],
+      omitted: 0,
+    },
+  };
+  const roomy = teamGroupHistory(claim, { contextWindow: 10000 });
+  assert.equal(roomy.length, 1);
+  assert.equal(roomy[0]?.role, 'user');
+  const body = String(roomy[0]?.content);
+  assert.match(body, /own previous attempts.+confirmed-send/);
+  assert.match(body, /earlier speakers.+unknown-action/);
+  assert.match(body, /"omitted":4/);
+  assert.doesNotMatch(body, /read-6/);
+  const tight = { contextWindow: 1024, contextOutputReserve: 256, groupPromptTokens: 0 };
+  tight.groupPromptTokens =
+    compactionThreshold(1024, 90, 256) - requiredGroupInputTokens(claim, tight) - 1;
+  const compact = teamGroupHistory(claim, tight);
+  assert.match(String(compact[0]?.content), /重要引用/);
+  assert.doesNotMatch(String(compact[0]?.content), /confirmed-send|unknown-action/);
+  assert.match(teamGroupModelContent(claim, tight), /最新引导/);
+  assert.match(
+    String(
+      teamGroupHistory(claim, { ...tight, groupPromptTokens: tight.groupPromptTokens - 12 })[0]
+        ?.content,
+    ),
+    /"omittedToolFacts":12/,
   );
 });
 

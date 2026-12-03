@@ -116,6 +116,45 @@ function launchWithProfile(profile: string) {
   });
 }
 
+async function clickConnectionApproval(
+  page: Page,
+  app: ElectronApplication,
+  buttonId: 'allow' | 'deny',
+  actor: string,
+) {
+  await page.waitForFunction(() => document.querySelector('.connection-approval-host') !== null);
+  await page.locator('.connection-approval-host').scrollIntoViewIfNeeded();
+  let nativeId: number | undefined;
+  for (let attempt = 0; attempt < 40; attempt++) {
+    nativeId = await app.evaluate(
+      ({ webContents }) =>
+        webContents
+          .getAllWebContents()
+          .find((contents) => contents.getURL().includes('approval.limea.invalid'))?.id,
+    );
+    if (nativeId) break;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  assert.ok(nativeId, 'inline connection approval surface missing');
+  const cardText = await app.evaluate(
+    async ({ webContents }, id) =>
+      webContents.fromId(id)!.executeJavaScript('document.body.innerText'),
+    nativeId,
+  );
+  assert.ok(cardText.includes(actor), '审批卡应显示实际发言的成员名');
+  await app.evaluate(
+    async ({ webContents }, { id, target }) => {
+      const contents = webContents.fromId(id)!;
+      const point = await contents.executeJavaScript(
+        `(()=>{const r=document.getElementById(${JSON.stringify(target)}).getBoundingClientRect();return {x:Math.round(r.x+r.width/2),y:Math.round(r.y+r.height/2)}})()`,
+      );
+      contents.sendInputEvent({ type: 'mouseDown', ...point, button: 'left', clickCount: 1 });
+      contents.sendInputEvent({ type: 'mouseUp', ...point, button: 'left', clickCount: 1 });
+    },
+    { id: nativeId, target: buttonId },
+  );
+}
+
 async function configureLocalModel(page: Page, server: ReturnType<typeof createServer>) {
   await page.evaluate(
     async (baseURL) => {
@@ -5694,47 +5733,11 @@ test(
       const composer = rootEl().getByRole('textbox', { name: '给小月发消息' });
       const log = rootEl().getByRole('log');
 
-      async function waitForApprovalCardAndClick(buttonId: 'allow' | 'deny') {
-        await page.waitForFunction(
-          () => document.querySelector('.connection-approval-host') !== null,
-        );
-        await page.locator('.connection-approval-host').scrollIntoViewIfNeeded();
-        let nativeId: number | undefined;
-        for (let attempt = 0; attempt < 40; attempt++) {
-          nativeId = await app!.evaluate(
-            ({ webContents }) =>
-              webContents
-                .getAllWebContents()
-                .find((contents) => contents.getURL().includes('approval.limea.invalid'))?.id,
-          );
-          if (nativeId) break;
-          await new Promise((r) => setTimeout(r, 100));
-        }
-        assert.ok(nativeId, 'inline connection approval surface missing');
-        const cardText = await app!.evaluate(
-          async ({ webContents }, id) =>
-            webContents.fromId(id)!.executeJavaScript('document.body.innerText'),
-          nativeId,
-        );
-        assert.match(cardText, /小月/);
-        await app!.evaluate(
-          async ({ webContents }, { id, target }) => {
-            const contents = webContents.fromId(id)!;
-            const point = await contents.executeJavaScript(
-              `(()=>{const r=document.getElementById(${JSON.stringify(target)}).getBoundingClientRect();return {x:Math.round(r.x+r.width/2),y:Math.round(r.y+r.height/2)}})()`,
-            );
-            contents.sendInputEvent({ type: 'mouseDown', ...point, button: 'left', clickCount: 1 });
-            contents.sendInputEvent({ type: 'mouseUp', ...point, button: 'left', clickCount: 1 });
-          },
-          { id: nativeId, target: buttonId },
-        );
-      }
-
       // 1. 批准写入（即使默认档位是 auto，仍须出现审批卡并显示成员名「小月」）
       await composer.fill('请帮忙创建一个 Notion 页面');
       await rootEl().locator('.team-send:enabled').waitFor();
       await composer.press('Enter');
-      await waitForApprovalCardAndClick('allow');
+      await clickConnectionApproval(page, app, 'allow', '小月');
       await log.getByText('写入已完成', { exact: true }).waitFor();
       assert.ok(modelCalls[0]?.tools.includes(readTool));
       assert.ok(modelCalls[0]?.tools.includes(writeTool));
@@ -5745,10 +5748,282 @@ test(
       await composer.fill('再帮忙创建一个 Notion 页面');
       await rootEl().locator('.team-send:enabled').waitFor();
       await composer.press('Enter');
-      await waitForApprovalCardAndClick('deny');
+      await clickConnectionApproval(page, app, 'deny', '小月');
       await log.getByText('写入已被拒绝', { exact: true }).waitFor();
       const logAfterDeny = (await readFile(execLog, 'utf8')).trim().split('\n').filter(Boolean);
       assert.equal(logAfterDeny.length, 1);
+    } finally {
+      await app?.close();
+      server.closeAllConnections();
+      await new Promise<void>((done) => server.close(() => done()));
+      await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    }
+  },
+);
+test(
+  '群聊 Gmail 发送只在可信卡批准后执行，下一位成员收到不含邮件内容的工具摘要',
+  { timeout: 100_000 },
+  async (t) => {
+    const root = await mkdtemp(join(tmpdir(), 'limea-group-mail-'));
+    const pluginDir = join(root, 'plugin');
+    const profile = join(root, 'profile');
+    const storage = join(profile, 'storage');
+    const execLog = join(root, 'writes.jsonl');
+    const sendTool = pluginToolName('connectors.gmail', 'send_message');
+    const mail = { to: ['private@example.test'], subject: 'private-subject', text: 'private-body' };
+    await mkdir(pluginDir);
+    await mkdir(storage, { recursive: true });
+    await writeFile(execLog, '');
+    await writeFile(
+      join(pluginDir, 'limea.plugin.json'),
+      JSON.stringify({
+        id: 'connectors.gmail',
+        name: 'Gmail',
+        version: '1.0.0',
+        apiVersion: 10,
+        hostVersion: '>=0.1.0',
+        entry: 'backend.mjs',
+        page: { entry: 'page.mjs', description: '群邮件夹具' },
+        connections: [{ provider: 'google', permissionSet: 'gmail-modify' }],
+        tools: [
+          {
+            id: 'send_message',
+            name: '发送邮件',
+            access: 'write',
+            description: 'Send one Gmail message',
+            modes: ['chat', 'work'],
+            inputSchema: {
+              type: 'object',
+              properties: {
+                to: { type: 'array', items: { type: 'string' } },
+                subject: { type: 'string' },
+                text: { type: 'string' },
+              },
+              required: ['to', 'subject', 'text'],
+              additionalProperties: false,
+            },
+          },
+        ],
+      }),
+    );
+    await writeFile(join(pluginDir, 'page.mjs'), 'export function mount(){return () => {}}');
+    await writeFile(
+      join(pluginDir, 'backend.mjs'),
+      `import { appendFile } from 'node:fs/promises';
+export function apply(ctx){ctx.tools.register('send_message', async input => {
+  await appendFile(${JSON.stringify(execLog)},JSON.stringify(input)+'\\n');
+  return {id:'private-return-marker'};
+});}`,
+    );
+    const seed = new DatabaseSync(join(storage, 'limea.sqlite'));
+    try {
+      await migrateDatabase(
+        seed,
+        loadMigrations(resolve('src/infrastructure/database/migrations')),
+        () => {},
+        async () => {},
+      );
+      createRepositories(seed).saveConnectionState({
+        registration: 'google',
+        expectedRevision: 0,
+        state: {
+          ...DEFAULT_CONNECTION_STATE,
+          revision: 1,
+          current: {
+            id: randomUUID(),
+            generation: 1,
+            credentialVersion: 1,
+            status: 'connected',
+            identity: { emailAddress: 'fixture@example.test' },
+            credentials: 'fixture',
+            expiresAt: null,
+            expiryKnowledge: 'unknown',
+            remoteRevocation: 'not_requested',
+            error: null,
+            createdAt: 1,
+            updatedAt: 1,
+          },
+        },
+      });
+    } finally {
+      seed.close();
+    }
+    const onboarding = createOnboardingTally();
+    const subsequentPrompts: string[] = [];
+    const firstMemberTools: string[][] = [];
+    let firstMember = '';
+    const server = createServer(async (req, res) => {
+      const parts: Buffer[] = [];
+      for await (const part of req) parts.push(Buffer.from(part));
+      const raw = Buffer.concat(parts).toString();
+      if (onboarding.answer(raw, res)) return;
+      const body = JSON.parse(raw) as {
+        messages: { role: string; content: unknown }[];
+        tools?: { function: { name: string } }[];
+      };
+      res.writeHead(200, { 'content-type': 'text/event-stream' });
+      if (body.messages.at(-1)?.role === 'tool') {
+        res.end(protocolStream('chat-completions', { chunks: ['本次操作已处理'] }));
+      } else if (
+        [
+          `你的群内署名是 ${JSON.stringify(firstMember)}。`,
+          `Your name in this group is ${JSON.stringify(firstMember)}.`,
+        ].some((label) => systemPrompt(body.messages).includes(label))
+      ) {
+        firstMemberTools.push((body.tools ?? []).map((tool) => tool.function.name));
+        res.end(
+          readProtocolStream('chat-completions', mail, {
+            name: sendTool,
+            callId: `mail-${firstMemberTools.length}`,
+          }),
+        );
+      } else {
+        subsequentPrompts.push(
+          body.messages
+            .map(({ content }) => (typeof content === 'string' ? content : JSON.stringify(content)))
+            .join('\n'),
+        );
+        res.end(protocolStream('chat-completions', { chunks: ['我已查看群内进展'] }));
+      }
+    });
+    server.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    let app: ElectronApplication | undefined;
+    try {
+      app = await launchWithProfile(profile);
+      const page = await app.firstWindow();
+      page.setDefaultTimeout(15000);
+      await page.waitForFunction(
+        async () => (await window.limea?.getStartupState())?.phase === 'shell-ready',
+      );
+      await configureLocalModel(page, server);
+      await app.evaluate(({ dialog }, path) => {
+        dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] });
+        dialog.showMessageBox = async () => ({ response: 1, checkboxChecked: false });
+      }, pluginDir);
+      const names = ['小月', '小星'];
+      await page.evaluate(async (members) => {
+        await window.limea.saveDefaultPermission('auto');
+        await window.limea.importPlugin();
+        await window.limea.setPluginEnabled({ pluginId: 'connectors.gmail', enabled: true });
+        const plugin = (await window.limea.getPluginSettings()).plugins.find(
+          (p) => p.id === 'connectors.gmail',
+        );
+        if (!plugin?.connectionAccess) throw new Error('Missing Gmail connection');
+        const { installationId, digest } = plugin.connectionAccess;
+        const grant = await window.limea.connectionRequest({
+          pluginId: plugin.id,
+          installationId,
+          digest,
+          request: { action: 'grant', allowed: true },
+        });
+        if (!grant.plugin.allowed) throw new Error('Missing Gmail grant');
+        for (const name of members) await window.limea.characterLibrary({ type: 'create', name });
+      }, names);
+      const shell = page.locator('.workspace-root:visible');
+      await shell.locator('.cy-mode-switch').getByText('Team', { exact: true }).click();
+      await shell.getByRole('textbox', { name: '公司名称' }).fill('群邮件工作室');
+      await shell.getByRole('button', { name: '创建公司' }).click();
+      const invite = page.getByRole('dialog', { name: '邀请成员' });
+      for (const name of names) await invite.getByRole('checkbox', { name, exact: true }).check();
+      await invite.getByRole('button', { name: '确认邀请' }).click();
+      await onboarding.settle(names.length);
+      await shell.getByRole('button', { name: '团队添加菜单' }).click();
+      await page.getByRole('menuitem', { name: '创建群聊' }).click();
+      const picker = page.getByRole('dialog', { name: '创建群聊' });
+      for (const name of names) await picker.getByRole('checkbox', { name, exact: true }).check();
+      const roomName = '邮件组';
+      await picker.getByRole('textbox', { name: /部门名称/ }).fill(roomName);
+      await picker.getByRole('button', { name: '创建群聊' }).click();
+      const composer = shell.locator('.team-group-compose textarea');
+      await composer.waitFor();
+      const room = await page.evaluate(async (name) => {
+        const list = await window.limea.teamGroup({ op: 'list' });
+        const room = list.kind === 'departments' && list.departments.find((d) => d.name === name);
+        if (!room) throw new Error('Missing group');
+        const members = await window.limea.characterLibrary({ type: 'list' });
+        await window.limea.teamGroup({
+          op: 'setReplyMode',
+          roomId: room.id,
+          replyMode: { kind: 'everyone' },
+          expectedRevision: room.replyModeRevision,
+        });
+        return {
+          id: room.id,
+          first: members.find((m) => m.characterId === room.eligibleMemberIds[0])!.name,
+        };
+      }, roomName);
+      firstMember = room.first;
+      await shell
+        .getByRole('heading', { name: roomName, level: 1, exact: true })
+        .getByRole('button')
+        .click();
+      const details = shell.getByRole('complementary', { name: '部门详情' });
+      await details.getByRole('tab', { name: '群聊设置', exact: true }).click();
+      const toggle = details.getByRole('switch', { name: /发送邮件/ });
+      await toggle.waitFor();
+      assert.equal(await toggle.getAttribute('aria-checked'), 'false');
+      await toggle.click();
+      await toggle.and(details.locator('[aria-checked="true"]')).waitFor();
+      await details.getByRole('button', { name: '关闭部门详情' }).click();
+      for (const decision of ['deny', 'allow'] as const) {
+        const question = decision === 'deny' ? '请协作处理第一封邮件' : '请协作处理第二封邮件';
+        await composer.fill(question);
+        await shell.locator('.team-group-compose .team-send').click();
+        await page.locator('.connection-approval-host').waitFor();
+        const info = await page.evaluate(async (id) => {
+          const result = await window.limea.teamGroup({ op: 'open', roomId: id });
+          if (result.kind !== 'room') throw new Error('Missing group');
+          const approval = result.room.messages.at(-1)?.replies[0]?.pendingApprovals?.[0];
+          if (!approval) throw new Error('Missing approval identity');
+          return { approvalId: approval.approvalId, room: JSON.stringify(result.room) };
+        }, room.id);
+        assert.doesNotMatch(info.room, /private@example|private-subject|private-body/);
+        await assert.rejects(
+          page.evaluate(
+            (approvalId) => window.limea.decideApproval({ approvalId, approved: true }),
+            info.approvalId,
+          ),
+        );
+        assert.equal(await readFile(execLog, 'utf8'), '');
+        await clickConnectionApproval(page, app, decision, firstMember);
+        await t.waitFor(
+          async () => {
+            const done = await page.evaluate(
+              (id) => window.limea.teamGroup({ op: 'open', roomId: id }),
+              room.id,
+            );
+            assert.equal(done.kind, 'room');
+            assert.equal(done.room.batch, null);
+            const message = done.room.messages.at(-1);
+            assert.equal(message?.text, question);
+            assert.deepEqual(
+              message?.replies.map((r) => r.status),
+              ['completed', 'completed'],
+            );
+          },
+          { timeout: 15000 },
+        );
+      }
+      assert.deepEqual(
+        (await readFile(execLog, 'utf8'))
+          .trim()
+          .split('\n')
+          .map((line) => JSON.parse(line)),
+        [mail],
+      );
+      assert.equal(firstMemberTools.length, 2);
+      assert.ok(firstMemberTools.every((tools) => tools.includes(sendTool)));
+      assert.equal(subsequentPrompts.length, 2);
+      assert.ok(subsequentPrompts[1]!.includes('"source":"earlier speakers"'));
+      assert.ok(subsequentPrompts[1]!.includes(`"speaker":${JSON.stringify(firstMember)}`));
+      assert.ok(subsequentPrompts[1]!.includes(`"tool":${JSON.stringify(sendTool)}`));
+      assert.ok(subsequentPrompts[1]!.includes('"status":"call-succeeded"'));
+      assert.ok(subsequentPrompts[1]!.includes('"count":1'));
+      assert.doesNotMatch(
+        subsequentPrompts.join('\n'),
+        /private@example|private-subject|private-body|private-return-marker/,
+      );
     } finally {
       await app?.close();
       server.closeAllConnections();

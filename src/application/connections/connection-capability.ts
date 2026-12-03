@@ -1,3 +1,4 @@
+import { isTeamGroupSessionId } from '../../shared/contracts/team-group-session.ts';
 import { randomUUID } from 'node:crypto';
 import type {
   PluginConnections,
@@ -11,6 +12,7 @@ import type {
   ConnectionStore,
 } from '../ports/connection-store.ts';
 import { canonicalGmailWrite, checkGmailRead, gmailOrigin } from './providers/gmail-operations.ts';
+import { gmailMessageListPath, groupGmailSearchResultIds } from './providers/group-gmail-tools.ts';
 import {
   canonicalGithubWrite,
   checkGithubRead,
@@ -52,6 +54,7 @@ export type ConnectionWriter = (
   token: string,
   signal: AbortSignal,
   beforeDispatch: () => void,
+  validateGroupDispatch?: () => Promise<void>,
 ) => Promise<ConnectionHttpResponse>;
 
 export function createConnectionCapability(options: {
@@ -86,6 +89,12 @@ export function createConnectionCapability(options: {
   const todoist = registration === 'todoist';
   const dida365 = registration === 'dida365';
   const baiduNetdisk = registration === 'baidu-netdisk';
+  const group = isTeamGroupSessionId(scope.sessionId);
+  const validateGroupDispatch = group
+    ? async () => {
+        await options.assertScope();
+      }
+    : undefined;
   let calls = 0;
   const assertPluginAccess = () => {
     if (scope.pluginAccessAllowed?.() === false)
@@ -229,10 +238,16 @@ export function createConnectionCapability(options: {
       )
         throw new ConnectionError('connection-refresh-pending');
       assertPluginAccess();
-      const result = await options.write(operation, token, signal, () => {
-        assertPluginAccess();
-        dispatched = true;
-      });
+      const result = await options.write(
+        operation,
+        token,
+        signal,
+        () => {
+          assertPluginAccess();
+          dispatched = true;
+        },
+        validateGroupDispatch,
+      );
       signal.throwIfAborted();
       await options.store.finishConnectionWrite({
         executionId: scope.executionId,
@@ -259,8 +274,12 @@ export function createConnectionCapability(options: {
       try {
         await options.store.finishConnectionWrite({
           executionId: scope.executionId,
-          status: rejected ? 'failed' : 'unknown',
-          code: rejected ? error.code : 'connection-write-unknown',
+          status: rejected || (group && !dispatched) ? 'failed' : 'unknown',
+          code: rejected
+            ? error.code
+            : group && !dispatched
+              ? 'connection-not-sent'
+              : 'connection-write-unknown',
         });
       } catch {
         if (dispatched) throw new ConnectionError('connection-write-unknown');
@@ -302,6 +321,7 @@ export function createConnectionCapability(options: {
       version = c.credentialVersion;
     const signal = AbortSignal.any([scope.signal, accessSignal]);
     const readId = randomUUID();
+    const groupUrl = group ? new URL(input.url) : undefined;
     await options.store.beginConnectionRead({
       registration,
       id: readId,
@@ -311,9 +331,13 @@ export function createConnectionCapability(options: {
       connectionId: c.id,
       generation: c.generation,
       operation: kind,
+      ...(groupUrl ? { groupReadPath: groupUrl.pathname + groupUrl.search } : {}),
       createdAt: options.now(),
     });
     try {
+      signal.throwIfAborted();
+      assertPluginAccess();
+      if (validateGroupDispatch) await validateGroupDispatch();
       signal.throwIfAborted();
       assertPluginAccess();
       const result = await options.read(input, token, signal);
@@ -322,7 +346,19 @@ export function createConnectionCapability(options: {
       const after = await options.assertScope();
       if (after.credentialVersion !== version)
         throw new ConnectionError('connection-access-denied');
-      await options.store.finishConnectionRead({ id: readId, status: 'completed', code: null });
+      await options.store.finishConnectionRead({
+        id: readId,
+        status: 'completed',
+        code: null,
+        ...(google && groupUrl?.pathname === gmailMessageListPath
+          ? {
+              groupGmailSearchHits: groupGmailSearchResultIds(
+                result,
+                Number(groupUrl.searchParams.get('maxResults')),
+              ),
+            }
+          : {}),
+      });
       signal.throwIfAborted();
       if ((await options.assertScope()).credentialVersion !== version)
         throw new ConnectionError('connection-access-denied');
@@ -342,6 +378,8 @@ export function createConnectionCapability(options: {
   }
 
   async function request(input: ConnectionHttpRequest): Promise<ConnectionHttpResponse> {
+    // The plugin retains its request object while the host awaits permission and credentials.
+    if (group) input = { ...input, ...(input.headers ? { headers: { ...input.headers } } : {}) };
     const url = new URL(input.url);
     if (input.provider !== registration) throw new ConnectionError('connection-access-denied');
     assertPluginAccess();

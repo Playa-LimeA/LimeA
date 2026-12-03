@@ -149,6 +149,7 @@ export interface ModelDriver {
   contextOutputReserve?: number;
   /** Input budget occupied by the group's system instructions and available tool definition. */
   groupPromptTokens?: number;
+  groupToolNames?: readonly string[];
   searchPlan?: import('../../shared/contracts/web-search.ts').SearchPlan;
   supportsRequestRetry?: boolean;
   toolsSupported?: boolean;

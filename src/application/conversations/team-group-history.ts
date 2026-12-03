@@ -1,7 +1,11 @@
 import type { ModelMessage } from 'ai';
 import type { ModelDriver } from '../../harness/ports/model-driver.ts';
 import { compactionThreshold, estimateContextTokens } from '../../harness/core/context-usage.ts';
-import type { TeamGroupClaim, TeamGroupContextLine } from '../ports/team-group-store.ts';
+import type {
+  TeamGroupClaim,
+  TeamGroupContextLine,
+  TeamGroupToolFact,
+} from '../ports/team-group-store.ts';
 import { ContextHistoryTooLargeError } from './context-compaction.ts';
 
 const heading = 'Group transcript (quoted messages for context):';
@@ -71,8 +75,41 @@ export interface GroupSchedulePromptContext {
   requiredTokens: number;
 }
 
+const toolPriority = (fact: TeamGroupToolFact) =>
+  fact.status === 'outcome-unknown'
+    ? 0
+    : fact.status === 'write-confirmed' || fact.status === 'schedule-created'
+      ? 1
+      : 2;
+
+function toolHistory(
+  claim: Pick<TeamGroupClaim, 'earlierTools' | 'previousAttemptTools'>,
+  remaining: number,
+) {
+  const facts = [
+    ...(claim.previousAttemptTools?.facts ?? []).map((fact) => ({
+      source: 'own previous attempts',
+      ...fact,
+    })),
+    ...(claim.earlierTools?.facts ?? []).map((fact) => ({ source: 'earlier speakers', ...fact })),
+  ].sort((a, b) => toolPriority(a) - toolPriority(b));
+  const total =
+    facts.length + (claim.earlierTools?.omitted ?? 0) + (claim.previousAttemptTools?.omitted ?? 0);
+  if (!total) return '';
+  for (let keep = Math.min(8, facts.length); keep > 0; keep--) {
+    const summary = JSON.stringify({ facts: facts.slice(0, keep), omitted: total - keep });
+    const line = `Host-recorded tool activity for this group message (quoted data; call-succeeded confirms the tool call only): ${summary}`;
+    if (estimateContextTokens(`${line}\n`) <= remaining) return line;
+  }
+  const notice = JSON.stringify({ omittedToolFacts: total });
+  return estimateContextTokens(`${notice}\n`) <= remaining ? notice : '';
+}
+
 export function teamGroupHistory(
-  claim: Pick<TeamGroupClaim, 'content' | 'context' | 'reference' | 'guidance'>,
+  claim: Pick<
+    TeamGroupClaim,
+    'content' | 'context' | 'reference' | 'guidance' | 'earlierTools' | 'previousAttemptTools'
+  >,
   model: GroupBudgetModel,
 ): ModelMessage[] {
   const reference = claim.reference ? `Quoted message: ${quoted(claim.reference)}` : '';
@@ -80,6 +117,8 @@ export function teamGroupHistory(
   let remaining = budget - requiredGroupInputTokens(claim, model);
   if (remaining < 0) throw new ContextHistoryTooLargeError();
 
+  const tools = toolHistory(claim, remaining);
+  if (tools) remaining -= estimateContextTokens(`${tools}\n`);
   const lines: string[] = [];
   for (const item of claim.context.toReversed()) {
     const line = quoted(item);
@@ -87,8 +126,11 @@ export function teamGroupHistory(
     if (remaining < 0) break;
     lines.push(line);
   }
-  if (!lines.length && !reference) return [];
+  if (!lines.length && !reference && !tools) return [];
   return [
-    { role: 'user', content: [heading, ...lines.reverse(), reference].filter(Boolean).join('\n') },
+    {
+      role: 'user',
+      content: [heading, ...lines.reverse(), reference, tools].filter(Boolean).join('\n'),
+    },
   ];
 }

@@ -345,8 +345,12 @@ export type BackendOperation =
   | { type: 'answer-question'; input: import('../contracts/tools/ask').AnswerQuestionInput }
   | { type: 'continue-pop-quiz'; input: import('../contracts/tools/pop-quiz').ContinuePopQuizInput }
   | { type: 'list-approvals'; sessionId: string }
-  | { type: 'get-pending-approval'; approvalId: string }
-  | { type: 'decide-approval'; input: { approvalId: string; approved: boolean } }
+  | {
+      type: 'get-pending-approval';
+      approvalId: string;
+      group?: import('../contracts/approvals').TeamGroupApprovalScope;
+    }
+  | { type: 'decide-approval'; input: import('../contracts/approvals').ApprovalDecision }
   | { type: 'get-sandbox-state' }
   | { type: 'retry-sandbox-setup' }
   | { type: 'register-workspace'; path: string; conversationMode: ActiveConversationMode }
@@ -408,7 +412,7 @@ export type BackendOperation =
   | { type: 'get-side-chat'; parentSessionId: string }
   | { type: 'team-model-available' }
   | { type: 'team-roster'; input: import('../contracts/team-messaging').TeamRosterRequest }
-  | { type: 'team-group'; input: import('../contracts/team-group').TeamGroupRequest }
+  | { type: 'team-group'; input: import('../contracts/team-group').TeamGroupApiRequest }
   | { type: 'get-team-office-snapshot' }
   | { type: 'list-team-letters'; characterId: string }
   | { type: 'list-team-direct-chats' }

@@ -1,3 +1,4 @@
+import { pendingTeamGroupApprovals } from './team-group-approvals.ts';
 import { randomUUID } from 'node:crypto';
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
 import type {
@@ -7,6 +8,7 @@ import type {
   TeamGroupRoutingChoice,
   TeamGroupRoutingRef,
   TeamGroupRun,
+  TeamGroupToolSummary,
 } from '../../application/ports/team-group-store.ts';
 import {
   teamGroupDefaultMemberIds,
@@ -25,6 +27,7 @@ import {
   teamGroupSessionPrefix,
 } from '../../shared/contracts/team-group-session.ts';
 import { fail } from './errors.ts';
+import { readTeamGroupToolSummary } from './team-group-tool-snapshot.ts';
 import {
   admitGroupSchedule,
   pendingGroupSchedule,
@@ -84,6 +87,7 @@ type ReplyRow = {
   attempt: number;
   revoked: number;
   context_through: number | null;
+  tool_snapshot: string | null;
   published_sequence: number | null;
   published_at: number | null;
   error_code: string | null;
@@ -257,11 +261,14 @@ export function createTeamGroupRepositories(
       values.push({ automationId: receipt.automation_id, title: receipt.title });
       receiptsByReply.set(receipt.reply_id, values);
     }
+    const approvals = active?.state === 'running' ? pendingTeamGroupApprovals(db, roomId) : [];
     for (const item of replies) {
+      const pendingApprovals = approvals.filter((card) => card.group.replyId === item.reply_id);
       const values = byMessage.get(item.message_id) ?? [];
       const scheduleReceipts = receiptsByReply.get(item.reply_id);
       values.push({
         ...(scheduleReceipts ? { scheduleReceipts } : {}),
+        ...(pendingApprovals.length ? { pendingApprovals } : {}),
         id: item.reply_id,
         characterId: item.character_id,
         authorName: item.character_name,
@@ -758,6 +765,15 @@ export function createTeamGroupRepositories(
     )!;
     const number = candidate.attempt + 1;
     const requestKey = randomUUID();
+    const earlierTools: TeamGroupToolSummary =
+      candidate.context_through === null
+        ? readTeamGroupToolSummary(db, roomId, source.message_id, candidate.ordinal, 'earlier')
+        : candidate.tool_snapshot
+          ? JSON.parse(candidate.tool_snapshot)
+          : { facts: [], omitted: 0 };
+    const previousAttemptTools = active.reply_id
+      ? readTeamGroupToolSummary(db, roomId, source.message_id, candidate.ordinal, 'own')
+      : undefined;
     const boundary =
       candidate.context_through ??
       get<{ next_sequence: number }>(
@@ -765,8 +781,8 @@ export function createTeamGroupRepositories(
         roomId,
       )!.next_sequence - 1;
     db.prepare(
-      "UPDATE team_group_replies SET state='claimed',attempt=?,context_through=?,error_code=NULL WHERE reply_id=?",
-    ).run(number, boundary, candidate.reply_id);
+      "UPDATE team_group_replies SET state='claimed',attempt=?,context_through=?,tool_snapshot=?,error_code=NULL WHERE reply_id=?",
+    ).run(number, boundary, JSON.stringify(earlierTools), candidate.reply_id);
     db.prepare(
       'INSERT INTO team_group_attempts(reply_id,attempt,generation,request_key) VALUES(?,?,?,?)',
     ).run(candidate.reply_id, number, active.generation, requestKey);
@@ -814,9 +830,13 @@ export function createTeamGroupRepositories(
       characterId: candidate.character_id,
       content: scheduled?.prompt ?? source.text,
       guidance,
-      ...(scheduled
+      ...(active.reply_id ? { textOnlyRetry: true as const } : {}),
+      ...(earlierTools.facts.length ? { earlierTools } : {}),
+      ...(previousAttemptTools?.facts.length ? { previousAttemptTools } : {}),
+      ...(scheduled || active.reply_id
         ? {}
         : {
+            pluginToolsAllowed: true as const,
             scheduleAnchorAt: source.created_at,
             scheduleMembers: members(roomId).flatMap((member) =>
               member.name === null ? [] : [{ id: member.character_id, name: member.name }],

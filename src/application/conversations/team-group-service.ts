@@ -333,6 +333,10 @@ export function createTeamGroupService(options: {
         void task.finally(() => terminalEvents.delete(task));
         return;
       }
+      if (event.type === 'tool-updated' && reply?.runId === event.runId) {
+        changed({ roomId: reply.owner.roomId });
+        return;
+      }
       if (
         event.type !== 'output-delta' ||
         reply?.runId !== event.runId ||

@@ -131,3 +131,5 @@
 |  122 | `0122_moments_interaction`             | 保存角色互评选择、点名、持久反应队列与每日调用账本。     |
 |  123 | `0123_plugin_team_direct_access`       | 保存连接类插件是否允许在团队成员私聊使用的开关状态。     |
 |  124 | `0124_plugin_team_direct_grants`       | 将团队私聊许可绑定到当前连接和插件安装，清除旧开关。     |
+|  125 | `0125_team_group_tool_snapshots`       | 保存群回复首次领取时的同轮前序工具摘要。                 |
+|  126 | `0126_team_group_plugin_grants`        | 保存群连接工具许可及其执行绑定。                         |

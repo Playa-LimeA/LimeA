@@ -500,7 +500,7 @@ export function startBackend(modelFetch: typeof fetch): void {
       case 'list-approvals':
         return services.conversations.listApprovals(operation.sessionId);
       case 'get-pending-approval':
-        return services.permissions.getPendingApproval(operation.approvalId);
+        return services.permissions.getPendingApproval(operation.approvalId, operation.group);
       case 'decide-approval':
         return services.permissions.decide(operation.input);
       case 'get-sandbox-state':
@@ -576,7 +576,9 @@ export function startBackend(modelFetch: typeof fetch): void {
       case 'team-roster':
         return services.teamMessaging.teamRoster(operation.input);
       case 'team-group':
-        return services.teamGroup.request(operation.input);
+        return operation.input.op === 'pluginTools' || operation.input.op === 'setPluginTool'
+          ? services.teamGroupPluginTools.settings(operation.input)
+          : services.teamGroup.request(operation.input);
       case 'get-team-office-snapshot':
         return services.teamMessaging.getTeamOfficeSnapshot();
       case 'list-team-letters':

@@ -75,7 +75,12 @@ export function ToolApprovalPrompt({
     <div className="tool-approval-prompt" role="region" aria-label={t('chat.approvalRequests')}>
       {visible.map((item) =>
         item.kind === 'connection-write' || item.kind === 'mcp-tool' ? (
-          <ConnectionApprovalCard key={item.request.approvalId} services={services} item={item} />
+          <ConnectionApprovalCard
+            key={item.request.approvalId}
+            services={services}
+            approvalId={item.request.approvalId}
+            sessionId={item.sessionId}
+          />
         ) : (
           <ToolApprovalCard
             key={item.request.approvalId}

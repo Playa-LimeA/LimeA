@@ -1,4 +1,8 @@
-import type { ToolApproval } from '../../shared/contracts/approvals.ts';
+import type {
+  ApprovalDecision,
+  TeamGroupApprovalScope,
+  ToolApproval,
+} from '../../shared/contracts/approvals.ts';
 export interface ApprovalStore {
   createApproval(input: {
     approvalId: string;
@@ -18,7 +22,7 @@ export interface ApprovalStore {
     accessMode?: 'read' | 'write';
     origin?: 'sandbox-block';
   }): Promise<ToolApproval>;
-  getApproval(approvalId: string): Promise<ToolApproval | null>;
+  getApproval(approvalId: string, group?: TeamGroupApprovalScope): Promise<ToolApproval | null>;
   listApprovals(sessionId: string): Promise<ToolApproval[]>;
-  decideApproval(input: { approvalId: string; approved: boolean }): Promise<ToolApproval>;
+  decideApproval(input: ApprovalDecision): Promise<ToolApproval>;
 }

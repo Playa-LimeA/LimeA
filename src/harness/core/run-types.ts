@@ -19,6 +19,7 @@ export interface StartRun {
   teamGroupReply?: import('../../shared/contracts/team-group.ts').TeamGroupRunRef;
   /** Set only by the internal group admission path for a user-originated group message. */
   allowGroupSchedule?: boolean;
+  allowGroupPlugins?: true;
   teamWorkSelection?: import('../../shared/contracts/team-work.ts').TeamWorkSelection;
   teamWorkTaskId?: string;
   externalAuthorizationId?: string;
@@ -67,6 +68,7 @@ export interface StartRun {
     runId: string,
     searchPlan?: NonNullable<RunRecord['searchPlan']>,
     stepOrdinal?: number,
+    groupPluginTools?: readonly ToolDefinition[],
   ) => Promise<ModelDriver>;
   /** 本轮生效的思考档位；由存储层固化进会话，作为后续轮次的会话活值。 */
   reasoningLevel?: string;
@@ -133,6 +135,8 @@ export type StartExternalRun = Pick<
 
 export interface RunControllerOptions {
   groupScheduleTool?: ToolDefinition;
+  groupPluginDefinitions?: (run: RunRecord) => Promise<readonly ToolDefinition[]>;
+  finishGroupPlugins?: (run: RunRecord) => Promise<void>;
   prepareModelContext?: (
     run: RunRecord,
     stepId: string,

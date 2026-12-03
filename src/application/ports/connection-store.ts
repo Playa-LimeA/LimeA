@@ -196,12 +196,14 @@ export interface ConnectionStore {
     connectionId: string;
     generation: number;
     operation: 'search' | 'page' | 'children';
+    groupReadPath?: string;
     createdAt: number;
   }): Promise<void>;
   finishConnectionRead(input: {
     id: string;
     status: 'completed' | 'failed';
     code: string | null;
+    groupGmailSearchHits?: string[];
   }): Promise<void>;
   recoverConnectionReads(): Promise<void>;
   getConnectionState(registration?: Registration): Promise<ConnectionState>;

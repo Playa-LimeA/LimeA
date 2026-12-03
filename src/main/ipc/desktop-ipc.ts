@@ -5,6 +5,7 @@ import {
   type ExternalWorkLaunchConfirmation,
 } from './external-work-confirmation';
 import { registerConnectionIpc } from './connection-ipc';
+import { teamGroupApprovalScopeSchema } from '../../shared/contracts/approvals';
 import { createConnectionApprovalCards } from './connection-approval-card';
 import { z } from 'zod';
 import type { SessionInputRequest } from '../../shared/contracts/session-inputs';
@@ -33,7 +34,7 @@ import {
   teamReplyModelRequestSchema,
 } from '../../shared/contracts/team-direct';
 import { teamRosterRequest, teamMemberId } from '../../shared/contracts/team-messaging';
-import { teamGroupRequestSchema, type TeamGroupResult } from '../../shared/contracts/team-group';
+import { teamGroupApiRequestSchema, type TeamGroupResult } from '../../shared/contracts/team-group';
 import { setTeamWorkProjectSchema } from '../../shared/contracts/team-work';
 import { teamReadSettingsRequestSchema } from '../../shared/contracts/team-read';
 import {
@@ -915,7 +916,8 @@ export function registerDesktopIpc(
   });
   const approvalCards = createConnectionApprovalCards({
     parent: () => windows.getMainWindow(),
-    lookup: (approvalId) => backend.request({ type: 'get-pending-approval', approvalId }),
+    lookup: (approvalId, group) =>
+      backend.request({ type: 'get-pending-approval', approvalId, ...(group && { group }) }),
     icon: async (name) => {
       const settings = await backend.request<
         import('../../shared/contracts/plugin-management').PluginSettingsView
@@ -930,6 +932,7 @@ export function registerDesktopIpc(
     .object({
       approvalId: z.string().min(1).max(192),
       sessionId: z.string().min(1).max(192),
+      group: teamGroupApprovalScopeSchema.optional(),
       visible: z.boolean(),
       bounds: z
         .object({ x: z.number(), y: z.number(), width: z.number(), height: z.number() })
@@ -1185,7 +1188,7 @@ export function registerDesktopIpc(
   });
   ipcMain.handle(DESKTOP_IPC.teamGroup, async (event, raw: unknown): Promise<TeamGroupResult> => {
     assertMainFrame(event);
-    const input = teamGroupRequestSchema.safeParse(raw);
+    const input = teamGroupApiRequestSchema.safeParse(raw);
     if (!input.success) return { kind: 'error', code: 'team-group-invalid-request' };
     await backend.start();
     assertMainFrame(event);

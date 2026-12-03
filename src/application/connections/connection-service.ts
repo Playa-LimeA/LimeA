@@ -1,3 +1,5 @@
+import { isTeamGroupSessionId } from '../../shared/contracts/team-group-session.ts';
+import type { TeamGroupPluginStore } from '../ports/team-group-plugin-store.ts';
 import { randomUUID } from 'node:crypto';
 import type {
   PluginConnections,
@@ -51,7 +53,7 @@ const code = (e: unknown) =>
   e instanceof ConnectionError ? e.code : 'connection-operation-failed';
 export function createConnectionService(options: {
   registration?: Registration;
-  store: ConnectionStore;
+  store: ConnectionStore & Partial<Pick<TeamGroupPluginStore, 'isTeamGroupPluginExecutionActive'>>;
   host(request: ConnectionHostRequest): Promise<ConnectionHostReply>;
   gateway: GatewayClient;
   github?: GithubDeviceProvider;
@@ -356,6 +358,12 @@ export function createConnectionService(options: {
     if (closed) throw new ConnectionError('connection-closed');
     const run = await options.store.getConnectionRun(scope.runId, registration);
     const running = await options.isRunActive(scope.runId, scope.sessionId);
+    if (
+      isTeamGroupSessionId(scope.sessionId) &&
+      (registration !== 'google' ||
+        !(await options.store.isTeamGroupPluginExecutionActive?.(scope.executionId)))
+    )
+      throw new ConnectionError('connection-access-denied');
     scope.signal.throwIfAborted();
     const p = options.plugin(),
       c = state.current,

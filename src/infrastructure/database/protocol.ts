@@ -1,3 +1,4 @@
+import type { TeamGroupPluginStore } from '../../application/ports/team-group-plugin-store.ts';
 import type { TeamWorkStore } from '../../application/ports/team-work-store.ts';
 import type { ExternalWorkStore } from '../../application/ports/external-work-store.ts';
 import type { TeamGroupStore } from '../../application/ports/team-group-store.ts';
@@ -36,6 +37,7 @@ import type { DatabaseProgress, StorageFailure } from '../../shared/contracts/da
 export type StoreMethod = keyof (ConversationStore &
   SearchStore &
   PluginStore &
+  TeamGroupPluginStore &
   PluginTeamDirectStore &
   ConnectionStore &
   SkillStore &
@@ -370,6 +372,11 @@ export const STORE_METHODS: StoreMethod[] = [
   'finishConnectionRun',
   'getPluginState',
   'savePluginState',
+  'listTeamGroupPluginGrants',
+  'setTeamGroupPluginGrant',
+  'listTeamGroupRunPluginGrants',
+  'bindTeamGroupPluginExecution',
+  'isTeamGroupPluginExecutionActive',
   'listPluginTeamDirectGrants',
   'setPluginTeamDirectGrant',
   'getSearchState',
@@ -542,6 +549,7 @@ export interface DatabaseMethods
     SearchStore,
     PluginStore,
     PluginTeamDirectStore,
+    TeamGroupPluginStore,
     ConnectionStore,
     SkillStore,
     SpeechStore,

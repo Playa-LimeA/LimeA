@@ -1,3 +1,5 @@
+import type { DesktopApi } from '../../../../shared/contracts/app';
+import { ConnectionApprovalCard } from '../chat/connection-approval-card';
 import { Fragment, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { CalendarClock, Reply, Square } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -70,6 +72,7 @@ function needsTimestamp(time: number, previous: number | undefined) {
 }
 
 interface TeamGroupChatProps {
+  services: DesktopApi;
   active?: boolean;
   department: TeamGroupDepartment;
   chat: ReturnType<typeof useTeamGroupChat>;
@@ -81,6 +84,7 @@ interface TeamGroupChatProps {
 }
 
 export function TeamGroupChat({
+  services,
   active = true,
   department,
   chat,
@@ -345,6 +349,17 @@ export function TeamGroupChat({
                       </div>
                       {quoteButton(reply.id)}
                     </div>
+                    {active &&
+                      !chat.failed &&
+                      reply.status === 'running' &&
+                      batch?.status === 'running' &&
+                      reply.pendingApprovals?.map((approval) => (
+                        <ConnectionApprovalCard
+                          key={approval.approvalId}
+                          services={services}
+                          {...approval}
+                        />
+                      ))}
                     {reply.scheduleReceipts?.map((receipt) => (
                       <TeamAutomationReceipt
                         key={receipt.automationId}
