@@ -8,6 +8,10 @@ import { rgPath } from '@vscode/ripgrep';
 import { build } from 'vite';
 import { migrationBuildGuard } from './scripts/migration-build-guard.ts';
 import { parseUpdateTrust } from './src/main/updates/update-manifest.ts';
+import {
+  parseAnnouncementSources,
+  type AnnouncementSources,
+} from './src/main/announcements/announcement-sources.ts';
 
 function appUpdateTrust(): string {
   const configured = process.env.LIMEA_APP_UPDATE_TRUST;
@@ -20,6 +24,16 @@ function appUpdateTrust(): string {
     });
   } catch {
     throw new Error('LIMEA_APP_UPDATE_TRUST 需要包含有效的更新公钥和公开发行仓配置');
+  }
+}
+
+function announcementSources(): AnnouncementSources {
+  const configured = process.env.LIMEA_ANNOUNCEMENT_SOURCES;
+  if (!configured?.trim()) return {};
+  try {
+    return parseAnnouncementSources(JSON.parse(configured));
+  } catch {
+    throw new Error('LIMEA_ANNOUNCEMENT_SOURCES 需要包含有效的公告仓库和固定分支配置');
   }
 }
 
@@ -63,6 +77,7 @@ export default defineConfig({
   main: {
     define: {
       __LIMEA_APP_UPDATE_TRUST__: JSON.stringify(appUpdateTrust()),
+      __LIMEA_ANNOUNCEMENT_SOURCES__: JSON.stringify(announcementSources()),
     },
     plugins: [
       migrationBuildGuard(),

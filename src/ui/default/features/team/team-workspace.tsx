@@ -555,6 +555,7 @@ export function TeamWorkspace({
               )}
             </nav>
             <SidebarUserFooter
+              services={services}
               nickname={nickname}
               avatarUrl={avatarUrl}
               onOpenProfile={() => setProfileOpen(true)}

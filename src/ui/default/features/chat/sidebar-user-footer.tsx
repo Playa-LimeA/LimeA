@@ -12,15 +12,20 @@ import {
   UserRound,
 } from 'lucide-react';
 import { DropdownMenu as DropdownMenuPrimitive } from 'radix-ui';
+import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import packageJson from '../../../../../package.json';
+import type { DesktopApi } from '../../../../shared/contracts/app';
 import { Button } from '../../components/ui/button';
 import { useAppearanceSettings } from '../../theme/appearance-settings-context';
 import { useColorScheme } from '../../theme/use-theme';
+import { AnnouncementDialog } from '../announcements/announcement-dialog';
+import { selectAnnouncementMarkdown, useAnnouncements } from '../announcements/announcement-store';
 
 const ISSUE_REPORT_URL = 'https://github.com/Playa-LimeA/LimeA/issues/new?template=bug_report.yml';
 
 interface SidebarUserFooterProps {
+  services: DesktopApi;
   nickname: string;
   avatarUrl: string | null;
   onOpenProfile: () => void;
@@ -30,6 +35,7 @@ interface SidebarUserFooterProps {
 }
 
 export function SidebarUserFooter({
+  services,
   nickname,
   avatarUrl,
   onOpenProfile,
@@ -40,7 +46,15 @@ export function SidebarUserFooter({
   const { t, i18n } = useTranslation('shell');
   const appearance = useAppearanceSettings();
   const colorScheme = useColorScheme();
-  const profileMenuLanguage = i18n.resolvedLanguage?.startsWith('en')
+  const [announcementOpen, setAnnouncementOpen] = useState(false);
+  const profileMenuTrigger = useRef<HTMLButtonElement>(null);
+  const openAnnouncementsAfterMenu = useRef(false);
+  const { view, refresh, acknowledge } = useAnnouncements(services);
+  const english = Boolean(i18n.resolvedLanguage?.startsWith('en'));
+  const newsLabel = t('settings.profileMenu.news');
+  const unread =
+    view.snapshot?.unread && selectAnnouncementMarkdown(view.snapshot.content, english);
+  const profileMenuLanguage = english
     ? t('settings.profileMenu.english')
     : t('settings.profileMenu.simplifiedChinese');
   return (
@@ -50,6 +64,7 @@ export function SidebarUserFooter({
           <Button
             aria-label={t('settings.profileMenu.trigger')}
             className="sidebar-profile"
+            ref={profileMenuTrigger}
             title={t('settings.profileMenu.trigger')}
             variant="ghost"
           >
@@ -68,6 +83,12 @@ export function SidebarUserFooter({
             align="start"
             className="sidebar-profile-menu"
             collisionPadding={8}
+            onCloseAutoFocus={(event) => {
+              if (!openAnnouncementsAfterMenu.current) return;
+              openAnnouncementsAfterMenu.current = false;
+              event.preventDefault();
+              setAnnouncementOpen(true);
+            }}
             side="top"
             sideOffset={8}
           >
@@ -209,9 +230,17 @@ export function SidebarUserFooter({
               <Globe aria-hidden="true" className="size-icon-md" />
               <span>{t('settings.profileMenu.website')}</span>
             </DropdownMenuPrimitive.Item>
-            <DropdownMenuPrimitive.Item className="sidebar-profile-menu-item" disabled>
+            <DropdownMenuPrimitive.Item
+              aria-label={unread ? t('announcements.unreadMenu', { news: newsLabel }) : undefined}
+              className="sidebar-profile-menu-item"
+              onSelect={() => {
+                openAnnouncementsAfterMenu.current = true;
+              }}
+              textValue={newsLabel}
+            >
               <Megaphone aria-hidden="true" className="size-icon-md" />
-              <span>{t('settings.profileMenu.news')}</span>
+              <span>{newsLabel}</span>
+              {unread && <span aria-hidden="true" className="sidebar-profile-menu-dot" />}
             </DropdownMenuPrimitive.Item>
             <DropdownMenuPrimitive.Separator className="sidebar-profile-menu-separator" />
             <DropdownMenuPrimitive.Item className="sidebar-profile-menu-item" onSelect={onQuit}>
@@ -221,6 +250,14 @@ export function SidebarUserFooter({
           </DropdownMenuPrimitive.Content>
         </DropdownMenuPrimitive.Portal>
       </DropdownMenuPrimitive.Root>
+      <AnnouncementDialog
+        acknowledge={acknowledge}
+        onOpenChange={setAnnouncementOpen}
+        open={announcementOpen}
+        refresh={refresh}
+        trigger={profileMenuTrigger}
+        view={view}
+      />
       <Button
         aria-label={t('settings.open')}
         className="sidebar-settings"

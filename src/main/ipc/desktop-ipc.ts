@@ -90,6 +90,7 @@ import { createSiteIconLoader } from '../../infrastructure/web/site-icon';
 import type { AppInfo, WindowState } from '../../shared/contracts/app';
 import { appUpdateActionSchema } from '../../shared/contracts/app-updates';
 import type { createAppUpdateHost } from '../updates/app-update-host';
+import type { createAnnouncementService } from '../announcements/announcement-service';
 import { MAX_CONVERSATION_SUBSCRIPTIONS } from '../../shared/contracts/message-limits';
 import { DESKTOP_IPC } from '../../shared/protocol/desktop-ipc';
 import { registerProjectEditorIpc } from './project-editor-ipc';
@@ -153,6 +154,7 @@ export function registerDesktopIpc(
     onFinished: () => void;
   },
   appUpdates: ReturnType<typeof createAppUpdateHost>,
+  announcements: ReturnType<typeof createAnnouncementService>,
 ): () => Promise<void> {
   const confirmExternalWork = createExternalWorkConfirmation();
   const subscriptions = new Map<string, object>();
@@ -300,7 +302,10 @@ export function registerDesktopIpc(
     backend,
     assertMainFrame,
     assertMarketPreferencesFrame: assertFirstLaunchFrame,
-    onMarketSourceChanged: appUpdates.sourceChanged,
+    onMarketSourceChanged(source) {
+      appUpdates.sourceChanged(source);
+      announcements.sourceChanged(source);
+    },
   });
   ipcMain.handle(DESKTOP_IPC.getAppUpdateState, (event) => {
     assertMainFrame(event);
@@ -312,6 +317,24 @@ export function registerDesktopIpc(
       appUpdateActionSchema.parse(raw),
       () => startup.getSnapshot().phase === 'shell-ready' && isCurrent(),
     );
+  });
+  ipcMain.handle(DESKTOP_IPC.getAnnouncementState, (event) => {
+    assertMainFrame(event);
+    return announcements.getState();
+  });
+  ipcMain.handle(DESKTOP_IPC.refreshAnnouncements, (event) => {
+    assertMainFrame(event);
+    return announcements.refresh();
+  });
+  ipcMain.handle(DESKTOP_IPC.acknowledgeAnnouncements, (event, noticeRevision: unknown) => {
+    assertMainFrame(event);
+    if (
+      typeof noticeRevision !== 'number' ||
+      !Number.isSafeInteger(noticeRevision) ||
+      noticeRevision < 0
+    )
+      throw new Error('announcement-notice-revision-invalid');
+    return announcements.acknowledge(noticeRevision);
   });
   const disposeFiles = registerFilesIpc({ backend, assertMainFrame });
   const disposeConnections = registerConnectionIpc({ backend, assertMainFrame });
@@ -1747,6 +1770,9 @@ export function registerDesktopIpc(
     disposeCharacters();
     ipcMain.removeHandler(DESKTOP_IPC.getAppUpdateState);
     ipcMain.removeHandler(DESKTOP_IPC.requestAppUpdate);
+    ipcMain.removeHandler(DESKTOP_IPC.getAnnouncementState);
+    ipcMain.removeHandler(DESKTOP_IPC.refreshAnnouncements);
+    ipcMain.removeHandler(DESKTOP_IPC.acknowledgeAnnouncements);
     disposePluginMarket();
     await Promise.all([...owners.values()].map((owner) => owner.dispose()));
     owners.clear();

@@ -135,6 +135,56 @@ Confirm-ReleaseAsset $gitcodeLatest 'gitcode-latest.json' $gitcodeManifest
 
 发现坏版本时，把 GitHub 的最新版本指回上一个可用发行版，GitCode 通过新提交恢复上一个可用的已签发清单。首次发行没有可恢复的版本时，将 GitHub 目标版改回预发布并取消最新标记，GitCode 通过新提交移除固定入口的 `update.json`。随后匿名核对两个最新入口。恢复入口只影响之后的检查，已经缓存的安装包和已升级的客户端需要单独处理。修复先回到 `dev`，再经 `main` 发布更高版本。发生过数据库迁移的用户数据按[数据库恢复约定](./database.md)处理。
 
+## 单独发布公告
+
+消息中心从所选下载源的公开仓库固定分支读取公告。可以沿用现有公开发行仓。构建前在同一 PowerShell 会话设置 `LIMEA_ANNOUNCEMENT_SOURCES`，其中 `github` 和 `gitcode` 均可省略。`repository` 填 `所有者/仓库`，`ref` 填单段固定分支名。变量未设置、为空或为 `{}` 时，构建不配置公告来源。公告来源与应用更新公钥独立。首次启用公告或变更内置的仓库与分支时，发布带相应配置的应用版本。日常更新公告直接推送分支即可。
+
+```powershell
+$env:LIMEA_ANNOUNCEMENT_SOURCES = @{
+  github  = @{ repository = 'OWNER/GITHUB-RELEASE-REPO'; ref = 'stable' }
+  gitcode = @{ repository = 'OWNER/GITCODE-RELEASE-REPO'; ref = 'stable' }
+} | ConvertTo-Json -Depth 3 -Compress
+```
+
+分支下的 `announcements/` 目录包含 `zh-CN.md`、`en-US.md` 和 `manifest.json`。两份 Markdown（轻量标记文本）各最多 64 KiB，使用 UTF-8；没有英文翻译时提交空的 `en-US.md`。首次要先提供空公告时，两份正文均可为空，`revision` 从 1 开始，`noticeRevision` 为 0。
+
+1. 核对两源当前清单和发布记录。决定一个高于两源已发布版本的 `revision`。有需要提醒用户的新公告时提高 `noticeRevision`，勘误、补译或调整排版时可以保留原值。恢复旧内容时沿用旧正文，并用新的 `revision` 发布。`noticeRevision` 不能低于已发布值，且不得超过 `revision`。
+2. 将两份正文准备在同一输入目录，运行下方命令生成本批的三份文件。脚本对正文原始字节计算 SHA-256（内容哈希），并生成客户端可校验的清单。在发布期间保留暂存目录。某一源发布失败时，用同批原件恢复该源的发布。
+3. 将同批三份文件按原始字节复制到各公开仓固定分支的 `announcements/` 目录，在每个仓提交并推送。通过同一个提交更新一处来源的三份文件。先确认 Git 属性不会转换这些文件的换行符。可在两个公开仓根目录的 `.gitattributes`（Git 文件属性配置）给 `announcements/*.md` 和 `announcements/manifest.json` 设置 `-text`。
+4. 从两边固定地址分别匿名获取三份文件，使用下方命令与暂存原件逐字节比较，并记录 `revision`、两源提交标识和验收结果。首次启用公告时，在发布配置了新来源的应用之前先完成此验收。两源短时不同步时，等两个固定入口都返回相同的目标文件后再结束发布。
+
+```powershell
+$announcementRevision = 2
+$noticeRevision = 1
+$announcementBatch = "release/announcement-r$announcementRevision/announcements"
+pnpm prepare:announcements --input-dir 'D:\release-input\announcements' --out-dir $announcementBatch `
+  --revision $announcementRevision --notice-revision $noticeRevision
+if ($LASTEXITCODE -ne 0) { throw '准备公告失败' }
+```
+
+推送后，使用与正式构建一致的来源配置验收。下例同时校验清单格式、两份正文的哈希和三个文件与暂存批次的字节一致性。
+
+```powershell
+$announcementSources = $env:LIMEA_ANNOUNCEMENT_SOURCES | ConvertFrom-Json
+$announcementEndpoints = @{
+  github  = "https://raw.githubusercontent.com/$($announcementSources.github.repository)/refs/heads/$($announcementSources.github.ref)/announcements"
+  gitcode = "https://raw.gitcode.com/$($announcementSources.gitcode.repository)/raw/$($announcementSources.gitcode.ref)/announcements"
+}
+$verifyAnnouncements = New-Item -ItemType Directory -Path "release/verify-announcements-$([guid]::NewGuid())"
+foreach ($source in 'github', 'gitcode') {
+  if (-not $announcementSources.$source) { continue }
+  $downloaded = New-Item -ItemType Directory -Path (Join-Path $verifyAnnouncements.FullName $source)
+  foreach ($file in 'zh-CN.md', 'en-US.md', 'manifest.json') {
+    $target = Join-Path $downloaded.FullName $file
+    $httpCode = curl.exe --disable --fail --silent --show-error --max-time 15 `
+      --output $target --write-out '%{http_code}' "$($announcementEndpoints[$source])/$file"
+    if ($LASTEXITCODE -ne 0 -or $httpCode -ne '200') { throw "匿名下载公告失败 $source/$file" }
+  }
+  pnpm prepare:announcements --check-dir $downloaded.FullName --expected-dir $announcementBatch
+  if ($LASTEXITCODE -ne 0) { throw "公告验收失败 $source" }
+}
+```
+
 ## 其他平台
 
 在对应平台先验证应用运行，再用 `pnpm dist` 生成现有配置的 DMG（macOS 磁盘映像）或 AppImage（Linux 便携应用包）。分别验证平台要求、实际启动和覆盖安装，在已验收的平台发行页附上手动安装说明。应用内更新清单只列 Windows x64 安装包。

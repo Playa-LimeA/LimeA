@@ -171,6 +171,10 @@ test(
       page.evaluate(() => window.limea.saveCharacterMarketPreferences({ source: 'gitcode' })),
       unauthorizedSource,
     );
+    await assert.rejects(
+      page.evaluate(() => window.limea.getAnnouncementState()),
+      unauthorizedSource,
+    );
     await assert.rejects(page.evaluate(() => window.limea.getCommandSettings(true)));
     await assert.rejects(
       page.evaluate(() =>
@@ -301,7 +305,10 @@ for (const operation of ['complete', 'skip'] as const) {
       page.evaluate(
         (operation) =>
           operation === 'complete'
-            ? window.limea.completeFirstLaunch({ profile: { nickname: '首次配置' } })
+            ? window.limea.completeFirstLaunch({
+                profile: { nickname: '首次配置' },
+                marketSource: 'gitcode',
+              })
             : window.limea.skipFirstLaunch(),
         operation,
       ),
@@ -311,6 +318,10 @@ for (const operation of ['complete', 'skip'] as const) {
     assert.deepEqual(result, { ok: true, value: { status } });
     await waitForSurface(workspace, false);
     await waitForShellReady(workspace);
+    await workspace.waitForFunction(
+      async (source) => (await window.limea.getAnnouncementState()).source === source,
+      operation === 'complete' ? 'gitcode' : 'github',
+    );
     assert.deepEqual(application.windows(), [workspace]);
     assert.deepEqual(
       await application.evaluate(({ app }) => (app as AppProbe).firstLaunchHandoff),

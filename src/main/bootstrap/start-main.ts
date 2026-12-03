@@ -26,6 +26,7 @@ export async function startMain(): Promise<void> {
     await host.backend.start();
     if (host.startup.getSnapshot().phase === 'quitting') return;
     host.startup.setPhase('shell-ready');
+    host.startAnnouncementsIfReady();
     log.info('桌面宿主已启动', { version: app.getVersion() });
   } catch (error) {
     if (host) await host.fail(error);

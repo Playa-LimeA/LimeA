@@ -7,6 +7,23 @@ import { type TranslationShape, zhCN } from './zh-CN';
 import { disclaimerEnUS } from './disclaimer-en-US';
 
 export const enUS = {
+  announcements: {
+    title: 'News Center',
+    description: 'Read official LimeA announcements.',
+    body: 'Announcement text',
+    loading: 'Checking for news…',
+    loadingBody: 'Loading announcement text…',
+    empty: 'No announcements',
+    failed: 'Could not get announcements',
+    cached: 'Could not refresh. Showing the last available announcements.',
+    unavailable: 'Announcements are unavailable from this download source',
+    cachedUnavailable:
+      'Announcements are unavailable from this download source. Showing the last available announcements.',
+    refresh: 'Refresh announcements',
+    retry: 'Retry',
+    close: 'Close News Center',
+    unreadMenu: '{{news}}, unread announcements',
+  },
   teamDesktopReminder: {
     nativeBody: 'You have a scheduled reminder',
     label: 'Scheduled reminder',
@@ -3075,7 +3092,7 @@ export const enUS = {
     marketSourceSection: 'Download source',
     marketSource: 'Download from',
     marketSourceDescription:
-      'App updates, the character store, and the plugin market share this source. Character communities use the matching source.',
+      'App updates, official announcements, the character store, and the plugin market share this source. Character communities use the matching source.',
     marketSource_github: 'GitHub',
     marketSource_gitcode: 'GitCode (China)',
     marketSourceSaved: 'Download source saved.',

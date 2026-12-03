@@ -8,6 +8,7 @@
   "include": [
     "electron.vite.config.ts",
     "scripts/migration-build-guard.ts",
+    "src/main/announcements/announcement-sources.ts",
     "src/main/updates/update-manifest.ts",
     "src/infrastructure/web/bounded-response.ts"
   ]

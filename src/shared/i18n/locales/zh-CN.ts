@@ -6,6 +6,22 @@ import { firstLaunchZh } from './first-launch';
 import { disclaimerZhCN } from './disclaimer-zh-CN';
 
 export const zhCN = {
+  announcements: {
+    title: '消息中心',
+    description: '查看 LimeA 官方公告。',
+    body: '公告正文',
+    loading: '正在获取消息…',
+    loadingBody: '正在加载公告正文…',
+    empty: '暂无公告',
+    failed: '暂时无法获取消息',
+    cached: '刷新失败，正在显示上次获取的公告',
+    unavailable: '当前下载源未配置公告',
+    cachedUnavailable: '当前下载源未配置公告，正在显示上次获取的公告',
+    refresh: '刷新公告',
+    retry: '重试',
+    close: '关闭消息中心',
+    unreadMenu: '{{news}}，有未读公告',
+  },
   teamDesktopReminder: {
     nativeBody: '你有一条定时提醒',
     label: '定时提醒',
@@ -2902,7 +2918,7 @@ export const zhCN = {
     marketSourceSection: '下载源',
     marketSource: '下载来源',
     marketSourceDescription:
-      '应用更新、角色商店和插件市场共用此下载源。角色社区按来源使用独立议题。',
+      '应用更新、官方公告、角色商店和插件市场共用此下载源。角色社区按来源使用独立议题。',
     marketSource_github: 'GitHub',
     marketSource_gitcode: 'GitCode（国内）',
     marketSourceSaved: '下载源已保存。',

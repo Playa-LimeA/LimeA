@@ -2,6 +2,7 @@ import { ipcRenderer } from 'electron';
 import type { IpcRendererEvent } from 'electron';
 import type { DesktopApi, StartupState, WindowState } from '../shared/contracts/app';
 import type { AppUpdateSnapshot } from '../shared/contracts/app-updates';
+import type { AnnouncementSnapshot } from '../shared/contracts/announcements';
 import type { ChatEvent } from '../shared/contracts/chat';
 import { DESKTOP_IPC } from '../shared/protocol/desktop-ipc';
 import type { SpeechEvent } from '../shared/contracts/speech';
@@ -218,6 +219,18 @@ export function createDesktopApi(): DesktopApi {
       };
     },
     requestAppUpdate: (action) => ipcRenderer.invoke(DESKTOP_IPC.requestAppUpdate, action),
+    getAnnouncementState: () => ipcRenderer.invoke(DESKTOP_IPC.getAnnouncementState),
+    onAnnouncementStateChanged(listener) {
+      const onChanged = (_event: IpcRendererEvent, state: AnnouncementSnapshot): void =>
+        listener(state);
+      ipcRenderer.on(DESKTOP_IPC.announcementStateChanged, onChanged);
+      return () => {
+        ipcRenderer.removeListener(DESKTOP_IPC.announcementStateChanged, onChanged);
+      };
+    },
+    refreshAnnouncements: () => ipcRenderer.invoke(DESKTOP_IPC.refreshAnnouncements),
+    acknowledgeAnnouncements: (noticeRevision) =>
+      ipcRenderer.invoke(DESKTOP_IPC.acknowledgeAnnouncements, noticeRevision),
     getSystemLanguage: () => ipcRenderer.invoke(DESKTOP_IPC.getSystemLanguage),
     getStartupState: () => ipcRenderer.invoke(DESKTOP_IPC.getStartupState),
     getUserProfile: () => ipcRenderer.invoke(DESKTOP_IPC.getUserProfile),

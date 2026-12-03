@@ -9,7 +9,7 @@ import {
   type PluginDialogResult,
   type PluginRecord,
 } from '../../shared/contracts/plugin-management';
-import { app, dialog, safeStorage } from 'electron';
+import { app, dialog, powerMonitor, safeStorage } from 'electron';
 import log from 'electron-log/main';
 import { createWindowManager } from '../windows/window-manager';
 import { createFirstLaunchWindow } from '../windows/first-launch-window';
@@ -23,6 +23,9 @@ import { createStartupState } from '../lifecycle/startup-state';
 import { join } from 'node:path';
 import { createBackendHost } from '../backend/backend-host';
 import { createAppUpdateHost } from '../updates/app-update-host';
+import { createAnnouncementCache } from '../announcements/announcement-cache';
+import { createAnnouncementService } from '../announcements/announcement-service';
+import type { AnnouncementSources } from '../announcements/announcement-sources';
 import type { CharacterMarketPreferences } from '../../shared/contracts/character-market';
 import { createModelSettingsStore } from '../settings/model-settings-store';
 import { createAppearanceSettingsStore } from '../settings/appearance-settings-store';
@@ -35,6 +38,8 @@ import { memoryConnectionFingerprint } from '../../application/memory/memory-req
 import { DESKTOP_IPC } from '../../shared/protocol/desktop-ipc';
 import { getOffering } from '../../integrations/models/catalog';
 import { resolveThemeColors } from '../../shared/contracts/appearance';
+
+declare const __LIMEA_ANNOUNCEMENT_SOURCES__: AnnouncementSources;
 
 export function composeHost(
   disposeEarlyStartup: () => Promise<void>,
@@ -192,15 +197,16 @@ export function composeHost(
   const appearanceSettings = createAppearanceSettingsStore({
     filePath: appearanceSettingsPath,
   });
+  async function readMarketSource() {
+    await backend.start();
+    const preferences = await backend.request<CharacterMarketPreferences>({
+      type: 'get-character-market-preferences',
+    });
+    return preferences.source;
+  }
   const appUpdates = createAppUpdateHost({
     getWindow: windows.getMainWindow,
-    async readSource() {
-      await backend.start();
-      const preferences = await backend.request<CharacterMarketPreferences>({
-        type: 'get-character-market-preferences',
-      });
-      return preferences.source;
-    },
+    readSource: readMarketSource,
     quitForUpdate: (action) => lifecycle.quitForUpdate(action),
     publish(snapshot) {
       const window = windows.getMainWindow();
@@ -208,6 +214,27 @@ export function composeHost(
         window.webContents.send(DESKTOP_IPC.appUpdateStateChanged, snapshot);
     },
   });
+  const announcements = createAnnouncementService({
+    sources:
+      typeof __LIMEA_ANNOUNCEMENT_SOURCES__ === 'undefined' ? {} : __LIMEA_ANNOUNCEMENT_SOURCES__,
+    cache: createAnnouncementCache({
+      filePath: join(app.getPath('userData'), 'settings', 'announcements.json'),
+    }),
+    readSource: readMarketSource,
+    publish(snapshot) {
+      const window = windows.getMainWindow();
+      if (window && !window.isDestroyed() && !window.webContents.isDestroyed())
+        window.webContents.send(DESKTOP_IPC.announcementStateChanged, snapshot);
+    },
+    log: (error) => log.warn('公告中心操作失败', error),
+  });
+  function startAnnouncementsIfReady(): void {
+    if (
+      startup.getSnapshot().phase === 'shell-ready' &&
+      firstLaunchState.get().status !== 'pending'
+    )
+      void announcements.start().catch((error: unknown) => log.warn('公告中心启动失败', error));
+  }
   const firstLaunch = createFirstLaunchSetup({
     state: firstLaunchState,
     profile: userProfile,
@@ -241,10 +268,12 @@ export function composeHost(
       },
       onFinished: () => {
         deferredHandoffWindow = undefined;
+        startAnnouncementsIfReady();
         void openOrFocus().catch(fail);
       },
     },
     appUpdates,
+    announcements,
   );
 
   const dispose = (): Promise<void> => {
@@ -253,6 +282,10 @@ export function composeHost(
       const errors: unknown[] = [];
       // 后续后台、存储和插件清理放在 IPC 撤销之前；每步等待完成，窗口最后销毁。
       for (const cleanup of [
+        async () => {
+          powerMonitor.removeListener('resume', announcements.resume);
+          await announcements.dispose();
+        },
         appUpdates.dispose,
         async () => reminders.dispose(),
         disposeEarlyStartup,
@@ -319,5 +352,6 @@ export function composeHost(
     log.warn('系统托盘初始化失败', error);
   }
 
-  return { openOrFocus, startup, backend, activate, dispose, fail };
+  powerMonitor.on('resume', announcements.resume);
+  return { openOrFocus, startup, backend, activate, dispose, fail, startAnnouncementsIfReady };
 }

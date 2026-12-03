@@ -46,6 +46,7 @@ import {
   TreePalm,
   X,
 } from 'lucide-react';
+import type { DesktopApi } from '../../../../shared/contracts/app';
 import type { ChatSession, WorkSessionAttentionKind } from '../../../../shared/contracts/chat';
 import type { CharacterAvatar as CharacterAvatarData } from '../../../../shared/contracts/characters';
 import {
@@ -242,6 +243,7 @@ function ProjectDragPreview({
 }
 
 interface WorkspaceSidebarProps {
+  services: DesktopApi;
   active?: boolean;
   showProjects?: boolean;
   showAutomations?: boolean;
@@ -503,6 +505,7 @@ function timeGroup(updatedAt: number, now: number): TimeGroup {
 }
 
 export function WorkspaceSidebar({
+  services,
   active = true,
   showProjects = true,
   showAutomations = true,
@@ -1192,6 +1195,7 @@ export function WorkspaceSidebar({
         )}
 
         <SidebarUserFooter
+          services={services}
           nickname={nickname}
           avatarUrl={avatarUrl}
           onOpenProfile={onOpenProfile}

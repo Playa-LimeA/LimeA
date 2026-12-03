@@ -20,6 +20,7 @@ import type { SpeechApi } from './speech';
 import type { ChooseAvatarResult, UserProfile } from './user-profile';
 import type { AppearanceSettings } from './appearance';
 import type { AppUpdateAction, AppUpdateSnapshot } from './app-updates';
+import type { AnnouncementApi } from './announcements';
 import type { InterfaceLanguage } from './interface-language';
 import type {
   ChooseFirstLaunchAvatarResult,
@@ -64,6 +65,7 @@ export interface WindowState {
 
 export interface DesktopApi
   extends
+    AnnouncementApi,
     ConnectionApi,
     ExternalAgentsApi,
     CommandRuntimeApi,

@@ -1589,6 +1589,7 @@ function WorkspaceContent({
                   />
                 ) : (
                   <WorkspaceSidebar
+                    services={services}
                     active={active}
                     showProjects={modeConfig.projects}
                     showAutomations={modeConfig.automations}
