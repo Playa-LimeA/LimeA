@@ -2,7 +2,6 @@ import {
   Bug,
   Check,
   ChevronRight,
-  Globe,
   Languages,
   LogOut,
   Megaphone,
@@ -225,10 +224,6 @@ export function SidebarUserFooter({
               <Package aria-hidden="true" className="size-icon-md" />
               <span>{t('settings.profileMenu.version')}</span>
               <span className="sidebar-profile-menu-value">v{packageJson.version}</span>
-            </DropdownMenuPrimitive.Item>
-            <DropdownMenuPrimitive.Item className="sidebar-profile-menu-item" disabled>
-              <Globe aria-hidden="true" className="size-icon-md" />
-              <span>{t('settings.profileMenu.website')}</span>
             </DropdownMenuPrimitive.Item>
             <DropdownMenuPrimitive.Item
               aria-label={unread ? t('announcements.unreadMenu', { news: newsLabel }) : undefined}
