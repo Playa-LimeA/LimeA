@@ -2,7 +2,10 @@ import { createHash } from 'node:crypto';
 import { lstat, open, readFile, realpath } from 'node:fs/promises';
 import { dirname, join, relative } from 'node:path';
 import type { TeamSkillBinding } from '../../shared/contracts/team-skills.ts';
-import { skillResourceNameSchema } from '../../shared/contracts/tools/skill.ts';
+import {
+  parseSkillReference,
+  skillResourceNameSchema,
+} from '../../shared/contracts/tools/skill.ts';
 import {
   MAX_SKILL_FILE_BYTES,
   MAX_SKILL_IMPORT_BYTES,
@@ -27,6 +30,8 @@ export async function readTeamSkillVersion(skill: SkillEntry, wantedReference?: 
     if (parsed.name !== skill.name || !parsed.modelInvocable) return null;
 
     const resources = await liveResources(skill);
+    const requested =
+      wantedReference === undefined ? undefined : parseSkillReference(wantedReference);
     let reference: string | undefined;
     const digest = await teamSkillDigest(
       skill.source,
@@ -34,7 +39,12 @@ export async function readTeamSkillVersion(skill: SkillEntry, wantedReference?: 
       resources,
       async (kind, name, limit) => {
         const resource = await read(join(skill.directory, kind, name), limit);
-        if (name === wantedReference && reference === undefined)
+        if (
+          requested &&
+          name === requested.fileName &&
+          (requested.directory === undefined || requested.directory === kind) &&
+          reference === undefined
+        )
           reference = resource.toString('utf8').trim();
         return resource;
       },
@@ -44,7 +54,7 @@ export async function readTeamSkillVersion(skill: SkillEntry, wantedReference?: 
       source: skill.source,
       digest,
     };
-    return { binding, resources, parsed, reference };
+    return { binding, resources, parsed, reference, referenceName: requested?.fileName };
   } catch {
     return null;
   }

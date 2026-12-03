@@ -1047,10 +1047,13 @@ export const enUS = {
       detached: 'Detached',
       detach: 'Release dependency',
       releaseEnd: 'Keep background tasks and end this run (queue composer text)',
+      releaseEndKeepDraft: 'Keep background tasks and end this run (keep current draft)',
       instruction: 'Added instruction',
       output: 'View output',
       read: 'Mark read',
       sendQueued: 'Send queued message',
+      queuedSkillUnavailable:
+        'This queued message includes skills. Switch to a model that can use skills to send it.',
       noOutput: 'No output',
     },
     title: 'Command',
@@ -2001,6 +2004,8 @@ export const enUS = {
         replyModeChanged: 'The group reply mode changed. Review it and try again.',
         invalidReference: 'The quoted message is unavailable. Remove the quote.',
         inputTooLarge: 'The message exceeds the 1 MiB limit. Shorten it and try again.',
+        guidanceTargetChanged:
+          'The round this guidance was for ended or changed, so it was not sent. Your draft is kept; edit it and send again.',
         requestConflict:
           'This send request conflicts with an earlier record. Refresh and try again.',
         replyTo: 'Reply to {{name}}',
@@ -2008,8 +2013,11 @@ export const enUS = {
         removeQuotedTarget: 'Remove suggested responder',
         retryDepartments: 'Reload departments',
         busy: 'This round is still running. You can edit your draft.',
-        sendUnconfirmed: 'Delivery is unconfirmed. Check the send.',
+        guidancePlaceholder: 'Add guidance (applies before the next member replies)',
+        guidanceDelivery: 'Insert guidance for upcoming replies',
+        sendUnconfirmed: 'Delivery is unconfirmed. Check the send or abandon it to edit.',
         verifySend: 'Check send',
+        abandonSend: 'Abandon and edit',
         actionError: 'The group chat action could not be completed. Try again.',
         routing: 'Choosing who replies…',
         paused: 'Waiting to resume',
@@ -2145,9 +2153,13 @@ export const enUS = {
       menu: 'Commands, skills and plugins',
       remove: 'Remove skill {{name}}',
       disabled: 'This skill is disabled',
-      hidden: 'This skill cannot be invoked by the model',
+      hidden: 'This skill cannot be selected manually',
+      manualDescription: 'Manual only · {{description}}',
       modeUnavailable: 'Skills are unavailable in this mode',
       sideChatUnavailable: 'Skills are unavailable in side chat',
+      modelUnavailable: 'This model cannot use skills. Switch models or remove the skill chips.',
+      sendUnavailable:
+        'The selected skills are unavailable in this conversation. Check the conversation settings or remove the skill chips.',
       loadFailed: 'Could not load skills',
       retry: 'Could not load skills. Click to retry.',
     },
@@ -2848,6 +2860,8 @@ export const enUS = {
         'The model response timed out. Generated text has been saved; you can try again.',
       modelRequestFailed:
         'The model request failed. Check the endpoint settings and network connection.',
+      skillPreloadInvalidated:
+        'The selected skill changed or was disabled. Select it again and retry.',
       storageFailed: 'The conversation could not be saved. Check local disk space and try again.',
       contextCompactionFailed:
         'Context compaction failed. The original conversation is preserved; check the model connection and retry.',

@@ -12,13 +12,14 @@ const reply = (id: string, patch: Partial<TeamGroupReply> = {}): TeamGroupReply 
   text: `回复${id}`,
   sessionId: `s-${id}`,
   messageId: `m-${id}`,
+  publishedSequence: 1,
   publishedAt: 1,
   errorCode: null,
   retryable: false,
   ...patch,
 });
 const room = (...replies: TeamGroupReply[]): TeamGroupMessage[] => [
-  { id: 'q', text: '问', createdAt: 1, replyToId: null, replies },
+  { id: 'q', sequence: 0, text: '问', createdAt: 1, replyToId: null, replies },
 ];
 const empty = (): GroupReaderRecord => ({ roomId: null, seen: new Set() });
 

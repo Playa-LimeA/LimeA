@@ -51,6 +51,7 @@ export async function* retryModelStream(options: {
     | 'modelName'
     | 'protocol'
     | 'contextBreakdown'
+    | 'skillPreloadTokens'
     | 'maxOutputTokens'
     | 'reasoningRecoveryAllowed'
   >;

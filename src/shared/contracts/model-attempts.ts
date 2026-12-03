@@ -102,6 +102,8 @@ export const modelAttemptSchema = z
     response: modelResponseSchema,
     usage: modelTokenUsageSchema.nullable(),
     contextBreakdown: contextBreakdownSchema.optional(),
+    /** Estimated size of request-only skill messages that are absent from later history. */
+    skillPreloadTokens: z.number().int().nonnegative().optional(),
     maxOutputTokens: z.number().int().positive().nullable().optional(),
     finishReason: z.string().max(128).nullable().optional(),
     rawFinishReason: z.string().max(256).nullable().optional(),

@@ -186,10 +186,14 @@ test('明确过期文件错误只修复一次；其他400不重发模型请求',
       }),
       signal: signal(),
     };
-    const response = await connected.fetch(`${connection.baseURL}/messages`, request);
+    const beforeSends: number[] = [];
+    const response = await connected.fetch(`${connection.baseURL}/messages`, request, async () => {
+      beforeSends.push(messages);
+    });
     assert.equal(response.status, 200);
     assert.equal(messages, 2);
     assert.equal(uploads, 2);
+    assert.deepEqual(beforeSends, [0, 1]);
     assert.ok(body.includes('file_2'));
     assert.ok(!body.includes('file_1'));
     await response.body?.cancel();

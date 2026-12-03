@@ -155,6 +155,7 @@ test('群快照只叠加当前尝试的流式正文，迟到收尾不会清掉�
     messages: [
       {
         id: current.batchId,
+        sequence: 1,
         text: current.content,
         createdAt: 1,
         replyToId: null,
@@ -166,6 +167,7 @@ test('群快照只叠加当前尝试的流式正文，迟到收尾不会清掉�
             status: 'running',
             attempt: current.attempt,
             text: null,
+            publishedSequence: null,
             publishedAt: null,
             errorCode: null,
             retryable: false,

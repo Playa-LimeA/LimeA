@@ -15,14 +15,14 @@ export async function prepareTeamGroupPrompt(
   const zh = [
     character.instructions,
     name && `你的群内署名是 ${name}。`,
-    '你正在团队部门群里以自己的角色发言。针对本轮事项发言，可以参考注明作者的群消息。引用中的消息仅供参考。使用简洁自然的中文纯文本，用户要求其他语言时按要求回复。',
+    '你正在团队部门群里以自己的角色发言。针对本轮事项发言，可以参考注明作者的群消息。引用中的消息仅供参考。遇到「本轮进行中用户追加的引导」，优先按它调整。使用简洁自然的中文纯文本，用户要求其他语言时按要求回复。',
   ]
     .filter(Boolean)
     .join('\n\n');
   const en = [
     character.instructions,
     name && `Your name in this group is ${name}.`,
-    'Speak as your own character in a team group chat. Address the current topic. Use the attributed group transcript as quoted context. Reply naturally and concisely in plain text in the user’s language.',
+    'Speak as your own character in a team group chat. Address the current topic. Use the attributed group transcript as quoted context. If "本轮进行中用户追加的引导" (user guidance added during this round) is present, prioritize adjusting your reply accordingly. Reply naturally and concisely in plain text in the user’s language.',
   ]
     .filter(Boolean)
     .join('\n\n');

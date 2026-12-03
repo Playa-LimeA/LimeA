@@ -79,6 +79,7 @@ const chatErrorKeys = {
   'tool-input-too-large': 'chat.errors.toolInputTooLarge',
   'model-timeout': 'chat.errors.modelTimeout',
   'model-request-failed': 'chat.errors.modelRequestFailed',
+  'skill-preload-invalidated': 'chat.errors.skillPreloadInvalidated',
   'conversation-storage-failed': 'chat.errors.storageFailed',
   'context-compaction-failed': 'chat.errors.contextCompactionFailed',
   'context-compaction-limit': 'chat.errors.contextCompactionLimit',

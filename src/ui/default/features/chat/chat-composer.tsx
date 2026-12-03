@@ -10,6 +10,7 @@ import type { ComposerHistoryValue } from './composer-history';
 import type { ComposerSuggestion } from './use-next-message-suggestion';
 import type { SkillsApi } from '../../../../shared/contracts/skills';
 import type { GitApi } from '../../../../shared/contracts/git';
+import { composerMentions } from '../../../../shared/composer-mention';
 import { composerDraftBlocks } from './composer-annotation';
 import { useContext, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { PluginCatalogContext } from '../../../../plugins/renderer/tool-presentation';
@@ -36,7 +37,7 @@ import { currentColorScheme, useThemeSnapshot } from '../../theme/use-theme';
 
 interface ChatComposerProps {
   skillsServices: SkillsApi;
-  skillsAllowed: boolean;
+  canSelectSkill: boolean;
   pluginMode?: ConversationMode | undefined;
   command?: ConversationCommandId | undefined;
   commandSessionId?: string | null;
@@ -150,7 +151,7 @@ function buildComposerTheme() {
  */
 export function ChatComposer({
   skillsServices,
-  skillsAllowed,
+  canSelectSkill,
   pluginMode,
   draftId,
   command,
@@ -227,6 +228,12 @@ export function ChatComposer({
     () => composerDraftBlocks(value, inputContext),
     [value, inputContext],
   );
+  const hasSkillMention = useMemo(
+    () => composerMentions(value).some((mention) => mention.kind === 'skill'),
+    [value],
+  );
+  const skillSelectionUnavailable = command === 'side-chat' || !canSelectSkill;
+  const skillSendBlocked = skillSelectionUnavailable && hasSkillMention;
   const pluginMentions = draftBlocks.filter((block) => block.kind === 'plugin');
   const pluginOptions = composerPluginOptions(catalog.plugins, availableMode);
   const missingPlugin = nativeExecution
@@ -242,7 +249,7 @@ export function ChatComposer({
         ? t('chat.conversationCommands.knowledgeConflict')
         : id === 'side-chat' && pluginMentions.length
           ? t('chat.pluginMentions.sideChatUnavailable')
-          : id === 'side-chat' && draftBlocks.some((block) => block.kind === 'skill')
+          : id === 'side-chat' && hasSkillMention
             ? t('chat.skillMentions.sideChatUnavailable')
             : id === 'side-chat' && !sideChatAllowed
               ? t('chat.conversationCommands.modeUnavailable')
@@ -279,6 +286,7 @@ export function ChatComposer({
   );
   const sendBlocked =
     commandUnconfirmed ||
+    skillSendBlocked ||
     isSending ||
     isSelectingModel ||
     isChoosingWorkspace ||
@@ -320,6 +328,8 @@ export function ChatComposer({
       sendBlocked ||
       attachmentsBusy ||
       checkingRevision.current === draftRevision.current ||
+      (skillSelectionUnavailable &&
+        composerMentions(content).some((mention) => mention.kind === 'skill')) ||
       (!command && !content.trim() && !hasAttachments)
     )
       return;
@@ -415,7 +425,7 @@ export function ChatComposer({
                   command={command}
                   commandOptions={commandOptions}
                   skillsServices={skillsServices}
-                  skillsAllowed={skillsAllowed}
+                  skillsAllowed={canSelectSkill}
                   pluginMode={availableMode}
                   task={
                     inputContext &&
@@ -515,6 +525,7 @@ export function ChatComposer({
                               className="conversation-command-send"
                               disabled={
                                 commandBlocked ||
+                                skillSendBlocked ||
                                 Boolean(missingPlugin) ||
                                 commandUnconfirmed ||
                                 isSending ||
@@ -537,6 +548,7 @@ export function ChatComposer({
                                   commandUnconfirmed ||
                                   isSending ||
                                   attachmentsBusy ||
+                                  skillSendBlocked ||
                                   Boolean(missingPlugin) ||
                                   (!value.trim() && !hasAttachments)
                                 }
@@ -568,6 +580,15 @@ export function ChatComposer({
                     <button type="button" onClick={() => void catalog.refresh()}>
                       {t('chat.pluginMentions.refresh')}
                     </button>
+                  </p>
+                )}
+                {skillSendBlocked && command !== 'side-chat' && (
+                  <p className="conversation-command-feedback" role="status">
+                    {t(
+                      selectedModel && !selectedModel.supportsToolCalling
+                        ? 'chat.skillMentions.modelUnavailable'
+                        : 'chat.skillMentions.sendUnavailable',
+                    )}
                   </p>
                 )}
                 {commandBlocked && (

@@ -62,6 +62,7 @@ export interface SkillView {
   source: SkillSource;
   enabled: boolean;
   modelInvocable: boolean;
+  userInvocable: boolean;
   referenceCount: number;
   scriptCount: number;
   assetCount: number;

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setImmediate } from 'node:timers/promises';
@@ -8,6 +8,8 @@ import type { SkillStore } from '../ports/skill-store.ts';
 import { createSkillService } from './skill-service.ts';
 import { buildSkillCatalog } from './skill-catalog.ts';
 import { SkillError } from '../../shared/contracts/skills.ts';
+import { createSkillResources } from './skill-resources.ts';
+import { prepareExplicitSkills, type PreparedSkillPreload } from './skill-preload.ts';
 
 const userSkill = `---
 name: user-skill
@@ -58,7 +60,7 @@ test('scans official and user skills, applies toggles and builds a catalog', asy
   assert.ok(catalog);
   assert.match(catalog, /- `official-skill`: A official skill\./);
   assert.match(catalog, /- `user-skill`: A user skill\./);
-  assert.doesNotMatch(catalog, /SKILL\.md|references/);
+  assert.doesNotMatch(catalog, /SKILL\.md|guide\.md|run\.py/);
 
   const loaded = await service.load({ name: 'user-skill' });
   assert.equal(loaded.content, '# User skill\n\nRead references/guide.md before acting.');
@@ -82,6 +84,43 @@ test('scans official and user skills, applies toggles and builds a catalog', asy
     () => service.load({ name: 'missing' }),
     (error: unknown) => error instanceof SkillError && error.code === 'skill-unknown',
   );
+});
+
+test('resource prefixes select a single directory while bare names keep their lookup order', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'limea-skill-references-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const user = join(root, 'user');
+  const name = 'user-skill';
+  const fileName = 'guide..md';
+  await writeSkill(user, name, userSkill);
+  await mkdir(join(user, name, 'references'));
+  await mkdir(join(user, name, 'scripts'));
+  await writeFile(join(user, name, 'references', fileName), 'Reference text');
+  await writeFile(join(user, name, 'scripts', fileName), 'Script text');
+  await writeFile(join(user, name, 'scripts', 'only-script.py'), 'Script only');
+
+  const service = createSkillService({
+    store: fakeStore(),
+    officialDirectory: join(root, 'official'),
+    userDirectory: user,
+  });
+  for (const [reference, text] of [
+    [fileName, 'Reference text'],
+    [`references/${fileName}`, 'Reference text'],
+    [`scripts/${fileName}`, 'Script text'],
+  ] as const) {
+    const loaded = await service.load({ name, reference });
+    assert.equal(loaded.content, text);
+    assert.equal(loaded.reference, fileName);
+  }
+  assert.equal((await service.load({ name, reference: 'only-script.py' })).content, 'Script only');
+  for (const reference of [
+    'references/only-script.py',
+    'scripts/',
+    'scripts/..',
+    'assets/guide..md',
+  ])
+    await assert.rejects(service.load({ name, reference }), { code: 'skill-reference-invalid' });
 });
 
 test('persists a disabled toggle and hides it from snapshot and load', async (t) => {
@@ -116,6 +155,177 @@ test('persists a disabled toggle and hides it from snapshot and load', async (t)
     () => restarted.setEnabled({ name: 'missing', enabled: true }),
     (error: unknown) => error instanceof SkillError && error.code === 'skill-unknown',
   );
+});
+
+test('explicit selection admits a manual-only skill but model loads cannot bypass the invocation rules', async (t) => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'limea-manual-skill-')));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const user = join(root, 'user');
+  const workspace = join(root, 'workspace');
+  await mkdir(workspace);
+  await writeSkill(
+    user,
+    'user-skill',
+    userSkill.replace('version: 1.0.0', 'disable-model-invocation: true'),
+  );
+  await writeSkill(user, 'limea-view', userSkill.replaceAll('user-skill', 'limea-view'));
+  const resources = createSkillResources({
+    directory: join(root, 'staging'),
+    hasUnsettledCommands: async () => false,
+  });
+  const service = createSkillService({
+    store: fakeStore(),
+    officialDirectory: join(root, 'official'),
+    userDirectory: user,
+    resources,
+    resourceWorkspaceRoots: (id) => (id === 'main' ? [workspace] : undefined),
+  });
+  assert.equal(
+    (await service.view()).skills.find((skill) => skill.name === 'user-skill')?.userInvocable,
+    true,
+  );
+  assert.deepEqual(
+    (await service.snapshot('main')).map((item) => item.name),
+    ['limea-view'],
+  );
+  assert.deepEqual(await service.snapshot('child', { excludeUiOnly: true }), []);
+  await assert.rejects(service.load({ runId: 'child', name: 'limea-view' }), {
+    code: 'skill-unknown',
+  });
+  await assert.rejects(service.load({ runId: 'main', name: 'user-skill' }), {
+    code: 'skill-disabled',
+  });
+  const signal = new AbortController().signal;
+  const pending = await service.prepareUserSelected({ runId: 'main', name: 'user-skill', signal });
+  assert.equal(pending.result.directory, undefined);
+  const result = await pending.prepareResources(signal);
+  assert.ok(result.directory);
+  assert.equal(result.content, pending.result.content);
+  assert.equal(await resources.activate('main', result.directory, signal), true);
+  const prepared = new Map<string, PreparedSkillPreload>();
+  const selection = { texts: ['[$user-skill](skill://user-skill)'], signal };
+  const firstPlan = await prepareExplicitSkills(service, resources, 'main', prepared, selection);
+  assert.deepEqual(
+    firstPlan?.candidates.map(({ name }) => name),
+    ['user-skill'],
+  );
+  await service.setEnabled({ name: 'user-skill', enabled: false });
+  await assert.rejects(pending.revalidate(signal), { code: 'skill-disabled' });
+  assert.equal(await resources.readableRoot('main', result.directory, signal), undefined);
+  const nextPlan = await prepareExplicitSkills(service, resources, 'main', prepared, selection);
+  assert.deepEqual(nextPlan?.candidates, []);
+  const notice = nextPlan?.notices[0]?.content;
+  assert.ok(typeof notice === 'string');
+  assert.match(notice, /user-skill.*disabled/);
+});
+
+test('a main run reads the activated body, reference, and resource list from one fixed version', async (t) => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'limea-skill-pinned-version-')));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const user = join(root, 'user');
+  const source = join(user, 'user-skill');
+  const workspace = join(root, 'workspace');
+  const reference = 'references/guide.md';
+  await mkdir(workspace);
+  await writeSkill(user, 'user-skill', userSkill);
+  await mkdir(join(source, 'references'));
+  await writeFile(join(source, reference), 'first reference');
+  const resources = createSkillResources({
+    directory: join(root, 'staging'),
+    hasUnsettledCommands: async () => false,
+  });
+  const service = createSkillService({
+    store: fakeStore(),
+    officialDirectory: join(root, 'official'),
+    userDirectory: user,
+    resources,
+    resourceWorkspaceRoots: () => [workspace],
+  });
+  const previous = { runId: 'main', name: 'user-skill' };
+  await service.snapshot(previous.runId);
+  const signal = new AbortController().signal;
+  const prepared = await service.prepareUserSelected({ ...previous, signal });
+  await writeFile(join(source, 'references', 'new.md'), 'included during preparation');
+  const loaded = await prepared.prepareResources(signal);
+  assert.ok(loaded.directory);
+  assert.deepEqual(loaded.references, ['guide.md', 'new.md']);
+  assert.equal(await resources.activate(previous.runId, loaded.directory, signal), true);
+
+  await writeFile(join(source, 'SKILL.md'), userSkill.replace('# User skill', '# Updated skill'));
+  await writeFile(join(source, reference), 'new reference');
+  await writeFile(join(source, 'references', 'later.md'), 'created after activation');
+  const again = await service.load(previous);
+  assert.deepEqual(again, loaded);
+  const pinned = await service.load({ ...previous, reference });
+  assert.equal(pinned.content, 'first reference');
+  assert.deepEqual(pinned.references, ['guide.md', 'new.md']);
+  assert.equal(pinned.directory, undefined);
+  await assert.rejects(service.load({ ...previous, reference: 'references/later.md' }), {
+    code: 'skill-reference-invalid',
+  });
+
+  await service.snapshot('next');
+  const next = await service.load({ ...previous, runId: 'next' });
+  assert.match(next.content, /# Updated skill/);
+  assert.deepEqual(next.references, ['guide.md', 'later.md', 'new.md']);
+  assert.equal(await resources.activate('next', next.directory!, signal), true);
+  assert.equal(
+    (await service.load({ ...previous, runId: 'next', reference })).content,
+    'new reference',
+  );
+});
+
+test('main Skill calls recheck current eligibility and reject an invalidated activated copy', async (t) => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'limea-skill-current-eligibility-')));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const user = join(root, 'user');
+  const source = join(user, 'user-skill');
+  const workspace = join(root, 'workspace');
+  const reference = 'references/guide.md';
+  await mkdir(workspace);
+  await writeSkill(user, 'user-skill', userSkill);
+  await mkdir(join(source, 'references'));
+  await writeFile(join(source, reference), 'sample reference');
+  const resources = createSkillResources({
+    directory: join(root, 'staging'),
+    hasUnsettledCommands: async () => false,
+  });
+  const service = createSkillService({
+    store: fakeStore(),
+    officialDirectory: join(root, 'official'),
+    userDirectory: user,
+    resources,
+    resourceWorkspaceRoots: (runId) => (runId === 'main' ? [workspace] : undefined),
+  });
+  await service.snapshot('main');
+  await service.snapshot('legacy');
+  const input = { runId: 'main', name: 'user-skill' };
+  const signal = new AbortController().signal;
+  const loaded = await service.load(input);
+  assert.ok(loaded.directory);
+  assert.equal(await resources.activate(input.runId, loaded.directory, signal), true);
+
+  await writeFile(
+    join(source, 'SKILL.md'),
+    userSkill.replace('version: 1.0.0', 'disable-model-invocation: true'),
+  );
+  await assert.rejects(service.load(input), { code: 'skill-disabled' });
+  await assert.rejects(service.load({ ...input, reference }), { code: 'skill-disabled' });
+  assert.equal(await resources.readableRoot(input.runId, loaded.directory, signal), undefined);
+  await writeFile(join(source, 'SKILL.md'), userSkill);
+
+  await service.setEnabled({ name: input.name, enabled: false });
+  await assert.rejects(service.load(input), { code: 'skill-disabled' });
+  await assert.rejects(service.load({ ...input, reference }), { code: 'skill-disabled' });
+  assert.equal(
+    (await service.load({ ...input, runId: 'legacy', reference })).content,
+    'sample reference',
+  );
+  await service.setEnabled({ name: input.name, enabled: true });
+
+  await writeFile(join(loaded.directory, reference), 'changed copy');
+  await assert.rejects(service.load(input), { code: 'skill-stale' });
+  await assert.rejects(service.load({ ...input, reference }), { code: 'skill-stale' });
 });
 
 test('imports, rejects duplicates and removes a user skill without touching official skills', async (t) => {

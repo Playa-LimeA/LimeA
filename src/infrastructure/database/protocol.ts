@@ -157,6 +157,7 @@ export const STORE_METHODS: StoreMethod[] = [
   'momentsRequest',
   'claimMomentAction',
   'validateMomentAction',
+  'beginMomentInvocation',
   'settleMomentAction',
   'recoverMomentActions',
   'getTownEventSettings',

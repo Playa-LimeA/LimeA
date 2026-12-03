@@ -33,6 +33,7 @@ export function MomentsSettings({
   const joined = eligible.filter((card) => state?.members[card.characterId]?.joined);
   const respondOnly = state?.pace === 'respond-only';
   const enableId = useId();
+  const interactionId = useId();
   const pageRef = useRef<HTMLElement>(null);
   const addRef = useRef<HTMLButtonElement>(null);
   const backRef = useRef<HTMLButtonElement>(null);
@@ -126,6 +127,20 @@ export function MomentsSettings({
                 checked={state.enabled}
                 disabled={busy}
                 onCheckedChange={(enabled) => void write({ op: 'enable', enabled })}
+              />
+            </div>
+            <div className="mom-config-row">
+              <div className="mom-mode-description">
+                <label htmlFor={interactionId}>
+                  <strong>{t('moments.characterInteraction')}</strong>
+                </label>
+                {respondOnly ? <p>{t('moments.characterInteractionRespondOnlyHint')}</p> : null}
+              </div>
+              <Switch
+                id={interactionId}
+                checked={state.characterInteractionEnabled === true}
+                disabled={busy || (respondOnly && state.characterInteractionEnabled !== true)}
+                onCheckedChange={(enabled) => void write({ op: 'character-interaction', enabled })}
               />
             </div>
             <div className="mom-config-row">

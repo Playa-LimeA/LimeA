@@ -7,7 +7,10 @@ import { getOfferingsOfProvider } from '@limea/model-catalog';
 import { createModelDriver } from '../../backend/bootstrap/model-driver.ts';
 import { createRunController } from '../../harness/core/run-controller.ts';
 import type { RunCoordination } from '../../harness/ports/run-coordination.ts';
+import type { SkillReader } from '../../harness/ports/skill-reader.ts';
+import type { ToolExecution } from '../../harness/ports/tool-store.ts';
 import { createReadTool } from '../../harness/tools/builtin/read.ts';
+import { createSkillTool } from '../../harness/tools/builtin/skill.ts';
 import { createFileReader } from '../../infrastructure/filesystem/file-reader.ts';
 import { canonicalWorkspace } from '../../infrastructure/filesystem/workspace-path.ts';
 import { createWorkspacePaths } from '../../infrastructure/filesystem/workspace-paths.ts';
@@ -20,6 +23,7 @@ import { createToolPermissions } from './tool-permissions.ts';
 import { coordinateSessionInputs } from './session-input-coordination.ts';
 import { createSessionInputService, errorCode } from './session-input-service.ts';
 import { protocolStream } from '../../../tests/fixtures/model-protocol-stream.ts';
+import { readProtocolStream } from '../../../tests/fixtures/read-protocol-stream.ts';
 
 const offering = getOfferingsOfProvider('deepseek').find(
   (record) => record.apiModelId === 'deepseek-v4-pro',
@@ -54,6 +58,15 @@ const text = (value: string) => protocolStream('chat-completions', { chunks: [va
 
 type Body = { model: string; messages: { role: string; content: unknown }[] };
 type Reply = { body: string; gate?: Promise<void> };
+type SkillHooks = Pick<
+  NonNullable<Parameters<typeof createRunController>[0]['tools']>,
+  'prepareSkillContext' | 'skillToolCommitted'
+> & {
+  read?: SkillReader['load'];
+  onPersisted?: (execution: ToolExecution) => void;
+  contextWindow?: number;
+  recordAttempts?: boolean;
+};
 
 async function setup(
   t: import('node:test').TestContext,
@@ -61,6 +74,7 @@ async function setup(
     workspace: 'project' | 'conversation';
     read: (signal: AbortSignal) => string | undefined | Promise<string | undefined>;
   },
+  skill?: SkillHooks,
 ) {
   const directory = await mkdtemp(join(tmpdir(), 'limea-session-inputs-'));
   await writeFile(join(directory, 'alpha.md'), 'alpha');
@@ -69,6 +83,10 @@ async function setup(
     migrationsDirectory: resolve('src/infrastructure/database/migrations'),
   });
   const store = database.store as unknown as ConversationStore;
+  const modelConnection =
+    skill?.contextWindow === undefined
+      ? connection
+      : { ...connection, contextWindow: skill.contextWindow };
   const workspaces = projectInstructions
     ? createWorkspaceService(store, join(directory, 'data'), canonicalWorkspace)
     : undefined;
@@ -118,10 +136,27 @@ async function setup(
   const inputsRef: { current?: ReturnType<typeof createSessionInputService> } = {};
   const runs = createRunController({
     store,
+    ...(skill?.recordAttempts ? { attempts: store } : {}),
     coordination: coordinateSessionInputs(store, inner, (id) => changes.push(id)),
     tools: {
-      store,
-      definitions: [createReadTool(createFileReader())],
+      store: skill?.onPersisted
+        ? {
+            ...store,
+            async finishTool(input) {
+              const tool = await store.finishTool(input);
+              skill.onPersisted?.(tool);
+              return tool;
+            },
+          }
+        : store,
+      definitions: [
+        createReadTool(createFileReader()),
+        ...(skill
+          ? [createSkillTool({ load: skill.read ?? (async () => assert.fail('未请求技能工具')) })]
+          : []),
+      ],
+      ...(skill?.prepareSkillContext ? { prepareSkillContext: skill.prepareSkillContext } : {}),
+      ...(skill?.skillToolCommitted ? { skillToolCommitted: skill.skillToolCommitted } : {}),
       authorize: (run, execution, signal, pending) =>
         permissions.authorize(run, execution, signal, pending),
       modelContext: (run) => commandAuthorization.modelContext(run),
@@ -196,7 +231,7 @@ async function setup(
     startQueuedRun: chat.startQueuedRun,
     cancelRun: chat.cancelRun,
     resolveModelConnection: async () => ({
-      connection,
+      connection: modelConnection,
       userProfile: undefined as never,
     }),
   }));
@@ -219,7 +254,7 @@ async function setup(
           permissionMode: 'full',
           ...(project ? { workspaceId: project.workspaceId } : {}),
         },
-        connection,
+        modelConnection,
       )
     ).run;
   const enqueue = (content: string, steerRunId?: string) =>
@@ -254,6 +289,187 @@ async function setup(
 
 const userTexts = (body: Body) =>
   body.messages.filter((m) => m.role === 'user').map((m) => JSON.stringify(m.content));
+
+function preloadCandidate(name: string, content: string) {
+  const message = { role: 'user' as const, content };
+  return {
+    name,
+    preview: message,
+    async materialize() {
+      return { message, async revalidate() {} };
+    },
+  };
+}
+
+test('宿主技能入口仅接收当前轮人类原文及已冻结的补充消息', async (t) => {
+  const inputs: string[][] = [];
+  const automaticSkillBody = 'Manual skill chosen by a person during scheduled work.';
+  const automaticSteer = '[$值班](skill://human-scheduled-steer)';
+  const ctx = await setup(t, undefined, {
+    async prepareSkillContext(_run, { texts }) {
+      inputs.push([...texts]);
+      return {
+        candidates: texts.includes(automaticSteer)
+          ? [preloadCandidate('human-scheduled-steer', automaticSkillBody)]
+          : [],
+        notices: [],
+      };
+    },
+  });
+  const release = Promise.withResolvers<void>();
+  const releaseAutomatic = Promise.withResolvers<void>();
+  ctx.replies.push(
+    { body: readCall(join(ctx.root, 'alpha.md')), gate: release.promise },
+    { body: text('完成') },
+    { body: text('排队完成') },
+    { body: readCall(join(ctx.root, 'alpha.md')), gate: releaseAutomatic.promise },
+    { body: text('定时完成') },
+  );
+  const firstRequest = ctx.nextRequest();
+  const nextRequest = ctx.nextRequest();
+  const queuedRequest = ctx.nextRequest();
+  const run = await ctx.start('本轮最初的用户消息');
+  try {
+    await firstRequest;
+    assert.deepEqual(inputs, [['本轮最初的用户消息']]);
+    assert.equal((await ctx.enqueue('[$追加](skill://steered)', run.runId)).outcome, 'ok');
+    assert.equal((await ctx.enqueue('[$排队](skill://queued)')).outcome, 'ok');
+  } finally {
+    release.resolve();
+  }
+  await nextRequest;
+  assert.equal(await ctx.waitRun(run.runId), 'completed');
+  await queuedRequest;
+  const queued = (await ctx.runsOf()).find((message) => message.runId !== run.runId);
+  assert.ok(queued);
+  assert.equal(await ctx.waitRun(queued.runId), 'completed');
+  const automaticRequest = ctx.nextRequest();
+  const automation = await ctx.chat.startRun(
+    {
+      sessionId: ctx.sessionId,
+      requestKey: crypto.randomUUID(),
+      content: '[$任务](skill://automation)',
+      permissionMode: 'full',
+    },
+    connection,
+    undefined,
+    { origin: 'automation' },
+  );
+  try {
+    await automaticRequest;
+    assert.equal(inputs.length, 3);
+    assert.doesNotMatch(userTexts(ctx.bodies.at(-1)!).join('\n'), /Manual skill chosen/);
+    assert.equal((await ctx.enqueue(automaticSteer, automation.run.runId)).outcome, 'ok');
+  } finally {
+    releaseAutomatic.resolve();
+  }
+  assert.equal(await ctx.waitRun(automation.run.runId), 'completed');
+  assert.deepEqual(inputs, [
+    ['本轮最初的用户消息'],
+    ['本轮最初的用户消息', '[$追加](skill://steered)'],
+    ['[$排队](skill://queued)'],
+    [automaticSteer],
+  ]);
+  assert.ok(userTexts(ctx.bodies.at(-1)!).some((message) => message.includes(automaticSkillBody)));
+});
+
+test('新会话的可选技能超出预算时只省略正文，正文请求仍发出', async (t) => {
+  const fitted = 'First skill fits. ' + 'x'.repeat(10800);
+  const oversized = 'Second skill does not fit. ' + 'y'.repeat(13600);
+  const ctx = await setup(t, undefined, {
+    contextWindow: 8192,
+    async prepareSkillContext() {
+      return {
+        notices: [],
+        candidates: [preloadCandidate('first', fitted), preloadCandidate('second', oversized)],
+      };
+    },
+  });
+  ctx.replies.push({ body: text('回答继续发送') });
+  const run = await ctx.start('请使用 [$第一项](skill://first) 和 [$第二项](skill://second)');
+  assert.equal(await ctx.waitRun(run.runId), 'completed');
+  assert.equal(ctx.bodies.length, 1);
+  const received = userTexts(ctx.bodies[0]!).join('\n');
+  assert.match(received, /First skill fits/);
+  assert.doesNotMatch(received, /Second skill does not fit/);
+  assert.match(received, /省略 1 项|1 selected skill bodies were omitted/);
+});
+
+test('上一轮预加载正文的实测占用不阻断没有技能的下一轮', async (t) => {
+  const skillBody = 'Request-only skill body. ' + 'x'.repeat(11000);
+  const mention = '[$第一项](skill://first)';
+  const ctx = await setup(t, undefined, {
+    contextWindow: 8192,
+    recordAttempts: true,
+    async prepareSkillContext(_run, { texts }) {
+      if (texts.includes(mention))
+        return { notices: [], candidates: [preloadCandidate('first', skillBody)] };
+    },
+  });
+  ctx.replies.push(
+    { body: text('本轮结束').replace('"prompt_tokens":10', '"prompt_tokens":7600') },
+    { body: text('下一轮正常回答') },
+  );
+  const first = await ctx.start(mention);
+  assert.equal(await ctx.waitRun(first.runId), 'completed');
+  assert.match(userTexts(ctx.bodies[0]!).join('\n'), /Request-only skill body/);
+  const [attempt] = await ctx.store.listModelAttempts({
+    sessionId: ctx.sessionId,
+    runId: first.runId,
+  });
+  assert.equal(attempt?.usage?.inputTokens, 7600);
+  assert.ok(attempt?.skillPreloadTokens && attempt.skillPreloadTokens > 3000);
+
+  const next = await ctx.start('普通后续问题');
+  assert.equal(await ctx.waitRun(next.runId), 'completed');
+  assert.equal(ctx.bodies.length, 2);
+  assert.doesNotMatch(userTexts(ctx.bodies[1]!).join('\n'), /Request-only skill body/);
+});
+
+test('隐式技能正文结果提交后才激活资源，并传给下一次请求', async (t) => {
+  const states: string[] = [];
+  const directory = join(tmpdir(), 'temporary-skill-copy');
+  const ctx = await setup(t, undefined, {
+    async prepareSkillContext(_run, { texts }) {
+      assert.deepEqual(texts, ['没有显式技能点名的用户消息']);
+      return undefined;
+    },
+    async read() {
+      states.push('load');
+      return {
+        name: 'example',
+        content: 'body',
+        references: [],
+        scripts: [],
+        assets: [],
+        truncated: false,
+        directory,
+      };
+    },
+    onPersisted(tool) {
+      assert.equal(tool.status, 'succeeded');
+      assert.equal(tool.result?.type, 'skill');
+      states.push('persist');
+    },
+    skillToolCommitted(_run, result) {
+      assert.equal(result.directory, directory);
+      states.push('activate');
+    },
+  });
+  ctx.replies.push(
+    { body: readProtocolStream('chat-completions', { name: 'example' }, { name: 'Skill' }) },
+    { body: text('技能工作完成') },
+  );
+  const run = await ctx.start('没有显式技能点名的用户消息');
+  assert.equal(await ctx.waitRun(run.runId), 'completed');
+  assert.deepEqual(states, ['load', 'persist', 'activate']);
+  assert.ok(
+    ctx.bodies[1]?.messages.some(
+      ({ role, content }) =>
+        role === 'tool' && JSON.stringify(content).includes('temporary-skill-copy'),
+    ),
+  );
+});
 
 test('项目约定跟随真实用户输入，同轮复用快照，普通排队在下一轮重新读取', async (t) => {
   let instructions = '项目约定第一版';

@@ -142,6 +142,7 @@ export interface LaunchOptions {
   signal: AbortSignal;
   /** 放行前持久化身份；抛错即视为放行前失败。 */
   persist(identity: BwrapIdentity): Promise<void>;
+  beforeRelease?(): Promise<void>;
   /** 可证明命令未运行时的收尾（删除临时目录等），在抛出未启动错误前执行。 */
   onProvenFailure?(): Promise<void>;
   failureMessage: string;
@@ -197,11 +198,21 @@ export async function launchBwrap(options: LaunchOptions): Promise<LaunchedBwrap
     if (!childStart) failure = 'failed';
   }
   const startedAt = Date.now();
+  let releaseError: unknown;
   if (!failure && childPid !== undefined && childStart) {
     try {
       await options.persist({ childPid, childStart, startedAt });
     } catch {
       failure = 'failed';
+    }
+    if (!failure && options.beforeRelease) {
+      try {
+        await options.beforeRelease();
+        if (options.signal.aborted) failure = 'cancelled';
+      } catch (error) {
+        failure = options.signal.aborted ? 'cancelled' : 'failed';
+        releaseError = error;
+      }
     }
   }
   if (failure || childPid === undefined || !childStart) {
@@ -224,6 +235,7 @@ export async function launchBwrap(options: LaunchOptions): Promise<LaunchedBwrap
     const proven = outerGone && initGone && (known !== undefined || exitedOnItsOwn);
     if (proven) await options.onProvenFailure?.();
     if (proven && failure === 'cancelled') throw new CommandError('COMMAND_CANCELLED');
+    if (proven && releaseError instanceof CommandError) throw releaseError;
     if (proven) throw new CommandError('SPAWN_FAILED', `${options.failureMessage}${detail}`);
     throw new CommandError(
       'SPAWN_UNCONFIRMED',

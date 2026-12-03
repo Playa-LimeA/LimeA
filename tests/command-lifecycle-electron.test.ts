@@ -2,9 +2,9 @@ import { createProjectFromOpenMenu } from './fixtures/create-project.ts';
 import { DatabaseSync } from 'node:sqlite';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { mkdtemp, mkdir, rm } from 'node:fs/promises';
+import { mkdtemp, mkdir, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { isAbsolute, join, relative, resolve } from 'node:path';
 import { createRequire } from 'node:module';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
@@ -15,12 +15,21 @@ import { protocolStream } from './fixtures/model-protocol-stream.ts';
 import { readProtocolStream } from './fixtures/read-protocol-stream.ts';
 import { seedProcessDensity } from './fixtures/process-density.ts';
 import { DESKTOP_IPC } from '../src/shared/protocol/desktop-ipc.ts';
+import { serializeComposerMention } from '../src/shared/composer-mention.ts';
 import type { IpcMainInvokeEvent } from 'electron';
 import type {
   CommandRuntimeRequest,
   CommandRuntimeSnapshot,
 } from '../src/shared/contracts/command-runtime.ts';
 declare const window: Window & { limea: DesktopApi };
+
+type RequestMessage = { role: string; content: unknown };
+
+function hasUserText(messages: readonly RequestMessage[], text: string) {
+  return messages.some(
+    ({ role, content }) => role === 'user' && JSON.stringify(content ?? '').includes(text),
+  );
+}
 
 test(
   'command waiting accepts instructions, release-end preserves process, failures persist after reload',
@@ -33,16 +42,21 @@ test(
     let calls = 0,
       failureStarted = false,
       successStarted = false;
-    const received: string[] = [];
+    const received: RequestMessage[][] = [];
+    const requiredSkillTasks = new Map([
+      ['测试保留技能草稿前的任务', 'wait-skill-draft'],
+      ['测试技能补发前的任务', 'wait-skill-follow-up'],
+    ]);
     let observedJobId: string | null = null;
     let inspected = false;
     const server = createServer(async (request, response) => {
       let body = '';
       for await (const chunk of request) body += chunk;
-      received.push(body);
+      const { messages } = JSON.parse(body) as { messages: RequestMessage[] };
+      received.push(messages);
       calls++;
       response.writeHead(200, { 'content-type': 'text/event-stream' });
-      if (body.includes('追加要求') && observedJobId && !inspected) {
+      if (hasUserText(messages, '追加要求') && observedJobId && !inspected) {
         inspected = true;
         response.end(
           readProtocolStream(
@@ -53,7 +67,7 @@ test(
         );
         return;
       }
-      if (body.includes('历史成功任务') && !successStarted) {
+      if (hasUserText(messages, '历史成功任务') && !successStarted) {
         successStarted = true;
         response.end(
           readProtocolStream(
@@ -75,7 +89,7 @@ test(
         );
         return;
       }
-      if (body.includes('后续工作') && !failureStarted) {
+      if (hasUserText(messages, '后续工作') && !failureStarted) {
         failureStarted = true;
         response.end(
           readProtocolStream(
@@ -86,6 +100,24 @@ test(
               wait_for_output_ms: 0,
             },
             { name: 'shell', callId: 'failed-service' },
+          ),
+        );
+        return;
+      }
+      const skillTask = [...requiredSkillTasks].find(([text]) => hasUserText(messages, text));
+      if (skillTask) {
+        const [prompt, callId] = skillTask;
+        requiredSkillTasks.delete(prompt);
+        response.end(
+          readProtocolStream(
+            'chat-completions',
+            {
+              command: 'Start-Sleep -Seconds 60; exit 0',
+              completion_policy: 'required',
+              run_in_background: true,
+              wait_for_output_ms: 0,
+            },
+            { name: 'shell', callId },
           ),
         );
         return;
@@ -122,6 +154,14 @@ test(
         args: [resolve('.')],
         env,
       });
+      const profile = await realpath(join(directory, 'profile'));
+      const verifyProfile = async (application: ElectronApplication) => {
+        const path = await application.evaluate(({ app: desktopApp }) =>
+          desktopApp.getPath('userData'),
+        );
+        assert.equal(await realpath(path), profile);
+      };
+      await verifyProfile(app);
       app.process().stderr?.on('data', (chunk) => console.log(String(chunk)));
       let page = await app.firstWindow();
       page.setDefaultTimeout(20000);
@@ -140,16 +180,16 @@ test(
           return false;
         }
       });
-      await page.evaluate(
+      const modelProfiles = await page.evaluate(
         async (baseURL) => {
-          const shells = await window.limea.getCommandSettings();
+          const api = window.limea as DesktopApi;
+          const shells = await api.getCommandSettings();
           const shell = shells.installations.find((s) => s.dialect === 'pwsh' && s.available)!;
-          await window.limea.saveCommandSettings(shell.id);
-          const channel = (await window.limea.listModelServices())
-            .flatMap((v) => v.channels)
-            .find((c) => c.providerId === 'minimax-cn')!;
+          await api.saveCommandSettings(shell.id);
+          const channels = (await api.listModelServices()).flatMap((v) => v.channels);
+          const channel = channels.find((c) => c.providerId === 'minimax-cn')!;
           const model = channel.models.find((m) => m.apiModelId === 'MiniMax-M3')!;
-          await window.limea.saveModelSettings({
+          const capable = await api.saveModelSettings({
             name: 'Lifecycle fixture',
             providerId: channel.providerId,
             protocol: 'chat-completions',
@@ -159,6 +199,30 @@ test(
             defaultOfferingId: model.offeringId,
             models: [{ offeringId: model.offeringId, settings: { maxOutputTokens: 128 } }],
           });
+          const plainModel = channels
+            .filter((candidate) => candidate.runnableProtocols.includes('chat-completions'))
+            .flatMap((candidate) => candidate.models)
+            .find((candidate) => candidate.supportsToolCalling === false);
+          if (!plainModel) throw new Error('缺少不支持工具调用的测试模型');
+          const plain = await api.saveModelSettings({
+            name: 'Lifecycle plain fixture',
+            providerId: plainModel.providerId,
+            protocol: 'chat-completions',
+            baseURL,
+            apiKey: 'fixture-only',
+            makeActive: false,
+            defaultOfferingId: plainModel.offeringId,
+            models: [{ offeringId: plainModel.offeringId, settings: { maxOutputTokens: 128 } }],
+          });
+          const capableId = capable.activeProfileId;
+          const plainId = plain.profiles.find(
+            ({ name }) => name === 'Lifecycle plain fixture',
+          )?.profileId;
+          if (!capableId || !plainId) throw new Error('缺少命令生命周期测试模型档案');
+          return {
+            capable: { profileId: capableId, offeringId: model.offeringId },
+            plain: { profileId: plainId, offeringId: plainModel.offeringId },
+          };
         },
         `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1`,
       );
@@ -226,7 +290,9 @@ test(
           JSON.stringify([sessionId, text]),
         );
       await page.locator('.cy-composer textarea').fill('追加要求：只汇报实际结果');
-      const lock = new DatabaseSync(join(directory, 'profile/storage/limea.sqlite'));
+      const lock = new DatabaseSync(join(directory, 'profile/storage/limea.sqlite'), {
+        timeout: 5000,
+      });
       lock.exec('BEGIN IMMEDIATE');
       try {
         await page.locator('.cy-composer textarea').press('Enter');
@@ -238,9 +304,9 @@ test(
       await queued('追加要求：只汇报实际结果');
       // 等待命令期间点“引导”，下一次模型请求纳入，不结束当前运行。
       await queueItem('追加要求：只汇报实际结果').getByRole('button', { name: '引导' }).click();
-      for (let i = 0; i < 200 && !received.some((t) => t.includes('追加要求')); i++)
+      for (let i = 0; i < 200 && !received.some((items) => hasUserText(items, '追加要求')); i++)
         await new Promise((r) => setTimeout(r, 100));
-      assert.ok(received.some((t) => t.includes('追加要求')));
+      assert.ok(received.some((items) => hasUserText(items, '追加要求')));
       await waitFor(
         async (sessionId) =>
           (await window.limea.commandRuntime({ action: 'snapshot', sessionId })).waiting,
@@ -256,7 +322,9 @@ test(
         '回执期间输入的新内容',
       );
       await page.locator('.cy-composer textarea').fill('跨会话追加要求');
-      const crossLock = new DatabaseSync(join(directory, 'profile/storage/limea.sqlite'));
+      const crossLock = new DatabaseSync(join(directory, 'profile/storage/limea.sqlite'), {
+        timeout: 5000,
+      });
       crossLock.exec('BEGIN IMMEDIATE');
       try {
         await page.locator('.cy-composer textarea').press('Enter');
@@ -280,12 +348,18 @@ test(
       );
       assert.equal(await page.locator('.cy-composer textarea').inputValue(), '');
       await queueItem('跨会话追加要求').getByRole('button', { name: '引导' }).click();
-      for (let i = 0; i < 200 && !received.some((t) => t.includes('跨会话追加要求')); i++)
+      for (
+        let i = 0;
+        i < 200 && !received.some((items) => hasUserText(items, '跨会话追加要求'));
+        i++
+      )
         await new Promise((r) => setTimeout(r, 100));
-      assert.ok(received.some((t) => t.includes('跨会话追加要求')));
+      assert.ok(received.some((items) => hasUserText(items, '跨会话追加要求')));
       const before = calls;
       await page.locator('.cy-composer textarea').fill('后续工作');
-      const releaseLock = new DatabaseSync(join(directory, 'profile/storage/limea.sqlite'));
+      const releaseLock = new DatabaseSync(join(directory, 'profile/storage/limea.sqlite'), {
+        timeout: 5000,
+      });
       releaseLock.exec('BEGIN IMMEDIATE');
       try {
         await page.getByRole('button', { name: /保留本轮后台任务并结束本轮/ }).click();
@@ -371,6 +445,7 @@ test(
         args: [resolve('.')],
         env,
       });
+      await verifyProfile(app);
       page = await app.firstWindow();
       page.setDefaultTimeout(20000);
       await page.locator('.cy-composer textarea').waitFor();
@@ -496,6 +571,127 @@ test(
       assert.equal(await next.count(), 0);
       await mkdir(resolve('artifacts'), { recursive: true });
       await page.screenshot({ path: resolve('artifacts/command-lifecycle.png') });
+
+      const composer = () => page.locator('.workspace-root:visible .cy-composer');
+      const input = () => composer().locator('textarea, [contenteditable="true"]').first();
+      const releaseAction = () => page.locator('.workspace-root:visible .command-run-actions');
+      const selectModel = async ({ profileId, offeringId }: typeof modelProfiles.capable) => {
+        await composer().locator('.chat-composer-model-trigger').click();
+        await page
+          .locator(`.chat-model-menu-provider[data-profile-id="${profileId}"]:not([data-disabled])`)
+          .hover();
+        await page
+          .locator(`.chat-model-menu-item[data-offering-id="${offeringId}"]:not([data-disabled])`)
+          .click();
+        await page.waitForFunction(
+          async (selection) => {
+            const settings = await (window.limea as DesktopApi).getModelSettings();
+            return (
+              settings.activeProfileId === selection.profileId &&
+              settings.offeringId === selection.offeringId
+            );
+          },
+          { profileId, offeringId },
+        );
+        await composer().locator('.chat-composer-model-trigger:not([disabled])').waitFor();
+      };
+      const waitForRunToEnd = () =>
+        waitFor(async (id) => {
+          return !(await window.limea.commandRuntime({ action: 'snapshot', sessionId: id })).runId;
+        }, sessionId);
+      const startSkillTask = async (prompt: string) => {
+        await waitForRunToEnd();
+        await input().fill(prompt);
+        await input().press('Enter');
+        await waitFor(async (id) => {
+          return (await window.limea.commandRuntime({ action: 'snapshot', sessionId: id })).waiting;
+        }, sessionId);
+        const current = await snapshot();
+        const job = current.records.find((record) => record.originRunId === current.runId);
+        assert.ok(job?.jobId);
+        return job.jobId;
+      };
+      const stopJob = (jobId: string) =>
+        page.evaluate(
+          ({ sessionId, jobId }) =>
+            window.limea.controlCommand({ sessionId, input: { action: 'stop', job_id: jobId } }),
+          { sessionId, jobId },
+        );
+      const reference = serializeComposerMention('skill', 'limea-view');
+      const skillChip = () => composer().locator('.skill-mention-chip');
+
+      const draftJob = await startSkillTask('测试保留技能草稿前的任务');
+      await selectModel(modelProfiles.plain);
+      await input().fill(`${reference} 保留技能草稿验证`);
+      await skillChip().waitFor();
+      const beforeDraftRelease = calls;
+      await releaseAction()
+        .getByRole('button', { name: /结束本轮（保留当前草稿）/ })
+        .click();
+      await waitForRunToEnd();
+      assert.equal(calls, beforeDraftRelease);
+      assert.deepEqual((await snapshot()).queued, []);
+      assert.equal(
+        (await snapshot()).records.find((record) => record.jobId === draftJob)?.completionPolicy,
+        'detached',
+      );
+      assert.equal(await skillChip().count(), 1);
+      assert.match((await input().textContent()) ?? '', /保留技能草稿验证/);
+      await stopJob(draftJob);
+      await selectModel(modelProfiles.capable);
+
+      const queuedJob = await startSkillTask('测试技能补发前的任务');
+      await input().fill(`${reference} 排队技能验证`);
+      await skillChip().waitFor();
+      await app.evaluate(({ ipcMain }, channel) => {
+        const handlers = (
+          ipcMain as unknown as {
+            _invokeHandlers: Map<
+              string,
+              (
+                event: IpcMainInvokeEvent,
+                input: CommandRuntimeRequest,
+              ) => Promise<CommandRuntimeSnapshot>
+            >;
+          }
+        )._invokeHandlers;
+        const original = handlers.get(channel)!;
+        const responseGate = Promise.withResolvers<void>();
+        Reflect.set(ipcMain, 'skillReleaseResponse', responseGate.resolve);
+        ipcMain.removeHandler(channel);
+        ipcMain.handle(channel, async (event, input: CommandRuntimeRequest) => {
+          const result = await original(event, input);
+          if (input.action === 'release-end' && input.content.includes('排队技能验证'))
+            await responseGate.promise;
+          return result;
+        });
+      }, DESKTOP_IPC.commandRuntime);
+      const beforeQueuedRelease = calls;
+      const queuedButton = () => releaseAction().getByRole('button', { name: '发送排队消息' });
+      try {
+        await releaseAction()
+          .getByRole('button', { name: /结束本轮（输入内容将排队）/ })
+          .click();
+        await waitForRunToEnd();
+        assert.equal((await snapshot()).queued[0]?.content, `${reference} 排队技能验证`);
+        await selectModel(modelProfiles.plain);
+        await releaseAction().getByRole('status').filter({ hasText: '排队消息包含技能' }).waitFor();
+      } finally {
+        await app.evaluate(({ ipcMain }) => Reflect.get(ipcMain, 'skillReleaseResponse')());
+      }
+      await skillChip().waitFor({ state: 'detached' });
+      assert.equal(await queuedButton().isDisabled(), true);
+      assert.equal(calls, beforeQueuedRelease);
+      await selectModel(modelProfiles.capable);
+      assert.equal(await queuedButton().isEnabled(), true);
+      assert.equal(calls, beforeQueuedRelease);
+      await queuedButton().click();
+      for (let i = 0; i < 200 && !received.some((items) => hasUserText(items, '排队技能验证')); i++)
+        await new Promise((done) => setTimeout(done, 100));
+      assert.ok(received.some((items) => hasUserText(items, '排队技能验证')));
+      await waitForRunToEnd();
+      assert.deepEqual((await snapshot()).queued, []);
+      await stopJob(queuedJob);
     } catch (error) {
       console.error(error);
       throw error;
@@ -503,6 +699,8 @@ test(
       await app?.close();
       server.closeAllConnections();
       await new Promise<void>((r) => server.close(() => r()));
+      const child = relative(await realpath(tmpdir()), await realpath(directory));
+      assert.ok(child && !child.startsWith('..') && !isAbsolute(child));
       await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     }
   },

@@ -17,6 +17,16 @@ async function backToOverview(settings: Locator) {
   await settings.getByRole('button', { name: '添加角色', exact: true }).waitFor();
 }
 
+async function pasteText(editor: Locator, text: string) {
+  await editor.evaluate((field, value) => {
+    const clipboardData = new DataTransfer();
+    clipboardData.setData('text/plain', value);
+    field.dispatchEvent(
+      new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }),
+    );
+  }, text);
+}
+
 test('朋友圈：后台设置、点名、点赞、回复、跨模式、持久化与分页', { timeout: 90_000 }, async () => {
   const profile = await mkdtemp(join(tmpdir(), 'limea-moments-test-'));
   const env: NodeJS.ProcessEnv = {
@@ -60,14 +70,14 @@ test('朋友圈：后台设置、点名、点赞、回复、跨模式、持久�
     const chatDraft = root.locator('.cy-composer textarea:visible');
     await chatDraft.fill('回来继续写');
     await entry().click();
-    const enabled = settings.getByRole('switch');
+    const enabled = settings.getByRole('switch', { name: '启用朋友圈' });
     await enabled.waitFor();
     assert.equal(await enabled.isChecked(), false);
     await settings.getByText('已入圈 0 位', { exact: true }).waitFor();
     assert.equal(await settings.getByText('春芽', { exact: true }).count(), 0);
     assert.equal(await settings.getByRole('combobox').count(), 0);
     await enabled.click();
-    await settings.getByRole('switch', { checked: true }).waitFor();
+    await settings.getByRole('switch', { name: '启用朋友圈', checked: true }).waitFor();
     await openMembers(settings);
     const springLikes = settings.getByRole('combobox', { name: '春芽的点赞活跃度' });
     assert.equal(await springLikes.count(), 0);
@@ -97,9 +107,20 @@ test('朋友圈：后台设置、点名、点赞、回复、跨模式、持久�
       '适中',
       '热闹',
     ]);
+    // Automatic paces ask once before characters may react to each other.
+    await settings.getByRole('button', { name: '查看朋友圈' }).click();
+    const consent = page.getByRole('dialog', { name: '允许角色互相点赞与评论' });
+    await consent.getByText(/每天最多调用模型 30 次/).waitFor();
+    await consent.getByRole('button', { name: '暂不开启' }).click();
+    await consent.waitFor({ state: 'hidden' });
+    await feed.getByRole('button', { name: '管理成员' }).click();
+    await backToOverview(settings);
     await modes.getByRole('button', { name: '只回应我' }).click();
     await modes.getByRole('button', { name: '只回应我', pressed: true }).waitFor();
+    // Respond-only never produces character interaction, so the feed opens without asking.
     await settings.getByRole('button', { name: '查看朋友圈' }).click();
+    await feed.getByRole('heading', { name: '这里还没有动态' }).waitFor();
+    assert.equal(await consent.count(), 0);
     await feed.getByRole('button', { name: '管理成员' }).click();
     await settings.getByRole('heading', { name: '管理入圈角色' }).waitFor();
     assert.equal(await springPosts.isDisabled(), true);
@@ -113,15 +134,13 @@ test('朋友圈：后台设置、点名、点赞、回复、跨模式、持久�
     assert.equal(await feed.locator('article').count(), 0);
     const editor = feed.locator('.mom-composer textarea');
     const publish = feed.getByRole('button', { name: '发布', exact: true });
-    // Exercise the backend's actual validation rejection and verify that the draft survives.
+    // Programmatic changes from the mention component also obey the length limit.
     const oversized = '长'.repeat(2001);
     await editor.evaluate((node: HTMLTextAreaElement) => {
       node.maxLength = 2001;
     });
     await editor.fill(oversized);
-    await publish.click();
-    await feed.getByRole('alert').waitFor();
-    assert.equal(await editor.inputValue(), oversized);
+    assert.equal((await editor.inputValue()).length, 2000);
     assert.equal(await feed.locator('article').count(), 0);
     await editor.fill('');
     await editor.evaluate((node: HTMLTextAreaElement) => {
@@ -157,11 +176,28 @@ test('朋友圈：后台设置、点名、点赞、回复、跨模式、持久�
     await like.click();
     await post.getByRole('button', { name: '取消赞' }).waitFor();
     await post.getByRole('button', { name: '写评论' }).click();
-    await post.getByRole('textbox').fill('先说一声');
+    const replyEditor = post.getByRole('combobox', { name: '写下你的评论…' });
+    await pasteText(replyEditor, '保留末尾 @');
+    assert.equal(await replyEditor.inputValue(), '保留末尾 @');
+    await replyEditor.fill('');
+    await pasteText(replyEditor, '@' + '长'.repeat(505));
+    assert.equal(await replyEditor.inputValue(), '@' + '长'.repeat(499));
+    // Replacing a selection uses the freed capacity and preserves the suffix.
+    await replyEditor.evaluate((field: HTMLTextAreaElement) => field.setSelectionRange(1, 4));
+    await pasteText(replyEditor, '替换末尾 @');
+    assert.equal(await replyEditor.inputValue(), '@替换末' + '长'.repeat(496));
+    await replyEditor.fill('长'.repeat(498) + ' @');
+    await replyEditor.press('End');
+    await page.getByRole('option', { name: '海盐' }).click();
+    assert.equal((await replyEditor.inputValue()).length, 500);
+    // A full input must stay bounded even when its controlled value does not change.
+    await pasteText(replyEditor, '再加 @');
+    assert.equal((await replyEditor.inputValue()).length, 500);
+    await replyEditor.fill('先说一声');
     await post.getByRole('button', { name: '发送评论' }).click();
     await post.locator('.mom-comment button').first().press('Enter');
     assert.deepEqual(
-      await post.getByRole('textbox').evaluate((field) => ({
+      await replyEditor.evaluate((field) => ({
         focused: field.matches(':focus-visible'),
         outline: getComputedStyle(field).outlineStyle,
       })),
@@ -181,6 +217,15 @@ test('朋友圈：后台设置、点名、点赞、回复、跨模式、持久�
       persisted.likes.map((like) => like.id),
       ['$user'],
     );
+    await post.getByRole('button', { name: '写评论' }).click();
+    await replyEditor.pressSequentially('@');
+    await page.keyboard.insertText('海');
+    await page.getByRole('option', { name: '海盐' }).click();
+    await post.getByRole('button', { name: '发送评论' }).click();
+    const failedReply = post.locator('.mom-reply-notice').filter({ hasText: '海盐' });
+    await failedReply.getByText(/未配置可用模型，海盐/).waitFor();
+    await failedReply.getByRole('button', { name: '重试', exact: true }).click();
+    await failedReply.getByText(/未配置可用模型，海盐/).waitFor();
     await feed.getByRole('button', { name: '返回聊天' }).click();
     assert.equal(await chatDraft.inputValue(), '回来继续写');
     await entry().click();
@@ -219,6 +264,10 @@ test('朋友圈：后台设置、点名、点赞、回复、跨模式、持久�
     await restoredFeed.getByRole('button', { name: '朋友圈设置' }).click();
     const restoredSettings = restoredRoot.locator('.moments-settings:visible');
     await restoredSettings.getByRole('button', { name: '只回应我', pressed: true }).waitFor();
+    const interaction = restoredSettings.getByRole('switch', { name: '允许角色互相点赞与评论' });
+    assert.equal(await interaction.isChecked(), false);
+    // Respond-only cannot turn on character interaction.
+    assert.equal(await interaction.isDisabled(), true);
     await restoredSettings.getByText('已入圈 2 位', { exact: true }).waitFor();
     await restoredSettings.getByRole('button', { name: '查看朋友圈' }).click();
     await restoredFeed.getByRole('button', { name: '2 位圈内角色' }).click();
@@ -231,6 +280,10 @@ test('朋友圈：后台设置、点名、点赞、回复、跨模式、持久�
     await backToOverview(restoredSettings);
     await restoredSettings.getByRole('button', { name: '安静' }).click();
     await restoredSettings.getByRole('button', { name: '安静', pressed: true }).waitFor();
+    await interaction.click();
+    await restoredSettings
+      .getByRole('switch', { name: '允许角色互相点赞与评论', checked: true })
+      .waitFor();
     await openMembers(restoredSettings);
     await restoredSettings
       .getByRole('combobox', { name: '春芽的发圈活跃度', disabled: false })
@@ -256,12 +309,13 @@ test('朋友圈：后台设置、点名、点赞、回复、跨模式、持久�
     const restoredRoster = restoredSettings.getByRole('list', { name: '入圈角色' });
     await restoredRoster.getByText('春芽', { exact: true }).waitFor();
     assert.equal(await restoredSettings.getByText('海盐', { exact: true }).count(), 0);
-    await restoredSettings.getByRole('switch', { checked: true }).click();
-    await restoredSettings.getByRole('switch', { checked: false }).waitFor();
+    await restoredSettings.getByRole('switch', { name: '启用朋友圈', checked: true }).click();
+    await restoredSettings.getByRole('switch', { name: '启用朋友圈', checked: false }).waitFor();
     await restoredRoot.locator('.settings-sidebar button').first().click();
     await restoredEntry.click();
-    await restoredSettings.getByRole('switch').waitFor();
-    assert.equal(await restoredSettings.getByRole('switch').isChecked(), false);
+    const restoredEnabled = restoredSettings.getByRole('switch', { name: '启用朋友圈' });
+    await restoredEnabled.waitFor();
+    assert.equal(await restoredEnabled.isChecked(), false);
     assert.deepEqual(errors, []);
   } finally {
     await app.close();

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, realpath, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, resolve, relative, isAbsolute } from 'node:path';
@@ -27,7 +27,7 @@ test('技能菜单保留目录、紧凑引用、撤销草稿、能力限制及�
     await mkdir(path, { recursive: true });
     await writeFile(
       join(path, 'SKILL.md'),
-      `---\nname: ${name}\ndescription: 技能候选说明 ${name}\n${name === 'hidden-skill' ? 'disable-model-invocation: true\n' : ''}---\n技能正文，不应插入草稿。`,
+      `---\nname: ${name}\ndescription: 技能候选说明 ${name}\n${name === 'test-skill' ? 'disable-model-invocation: true\n' : ''}${name === 'hidden-skill' ? 'user-invocable: false\n' : ''}---\n技能正文，不应插入草稿。`,
     );
   }
   const database = await openDatabase({
@@ -77,6 +77,8 @@ test('技能菜单保留目录、紧凑引用、撤销草稿、能力限制及�
       args: [resolve(process.env.LIMEA_TEST_APP_DIR ?? '.')],
       env: environment,
     });
+    const userData = await app.evaluate(({ app: desktopApp }) => desktopApp.getPath('userData'));
+    assert.equal(await realpath(userData), await realpath(directory));
     const page = await app.firstWindow();
     page.setDefaultTimeout(12_000);
     const errors: string[] = [];
@@ -85,12 +87,13 @@ test('技能菜单保留目录、紧凑引用、撤销草稿、能力限制及�
       async () => (await window.limea?.getStartupState())?.phase === 'shell-ready',
     );
     await page.evaluate(() => window.limea.getSkills());
-    await page.evaluate(
+    const modelProfiles = await page.evaluate(
       async (baseURL) => {
-        const channel = (await window.limea.listModelServices())
-          .flatMap((vendor) => vendor.channels)
-          .find((value) => value.providerId === 'deepseek')!;
-        await window.limea.saveModelSettings({
+        const api = window.limea as DesktopApi;
+        const channels = (await api.listModelServices()).flatMap((vendor) => vendor.channels);
+        const channel = channels.find((value) => value.providerId === 'deepseek');
+        if (!channel?.defaultOfferingId) throw new Error('技能测试缺少默认模型');
+        const capable = await api.saveModelSettings({
           name: '技能测试',
           providerId: channel.providerId,
           protocol: 'chat-completions',
@@ -98,8 +101,36 @@ test('技能菜单保留目录、紧凑引用、撤销草稿、能力限制及�
           models: [{ offeringId: channel.defaultOfferingId, settings: { maxOutputTokens: 8192 } }],
           apiKey: 'local-only',
           baseURL,
+          makeActive: true,
         });
-        await window.limea.setSkillEnabled({ name: 'limea-guide', enabled: false });
+        const plainChannel = channels.find(
+          (candidate) =>
+            candidate.runnable &&
+            candidate.runnableProtocols.includes('chat-completions') &&
+            candidate.models.some((model) => model.supportsToolCalling === false),
+        );
+        const plainModel = plainChannel?.models.find(
+          (model) => model.supportsToolCalling === false,
+        );
+        if (!plainChannel || !plainModel) throw new Error('技能测试缺少不支持工具调用的模型');
+        const plain = await api.saveModelSettings({
+          name: '纯文本测试',
+          providerId: plainChannel.providerId,
+          protocol: 'chat-completions',
+          defaultOfferingId: plainModel.offeringId,
+          models: [{ offeringId: plainModel.offeringId, settings: { maxOutputTokens: 128 } }],
+          apiKey: 'local-only',
+          baseURL,
+          makeActive: false,
+        });
+        await api.setSkillEnabled({ name: 'limea-guide', enabled: false });
+        const capableId = capable.activeProfileId;
+        const plainId = plain.profiles.find((profile) => profile.name === '纯文本测试')?.profileId;
+        if (!capableId || !plainId) throw new Error('技能测试缺少模型档案');
+        return {
+          capable: { profileId: capableId, offeringId: channel.defaultOfferingId },
+          plain: { profileId: plainId, offeringId: plainModel.offeringId },
+        };
       },
       `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
     );
@@ -107,6 +138,23 @@ test('技能菜单保留目录、紧凑引用、撤销草稿、能力限制及�
     const root = () => page.locator('.workspace-root:visible');
     const composer = () => root().locator('.cy-composer');
     const input = () => composer().locator('textarea, [contenteditable="true"]').first();
+    const selectModel = async ({ profileId, offeringId }: typeof modelProfiles.capable) => {
+      await composer().locator('.chat-composer-model-trigger').click();
+      await page
+        .locator(`.chat-model-menu-provider[data-profile-id="${profileId}"]:not([data-disabled])`)
+        .hover();
+      await page
+        .locator(`.chat-model-menu-item[data-offering-id="${offeringId}"]:not([data-disabled])`)
+        .click();
+      await page.waitForFunction(
+        async ({ profileId, offeringId }) => {
+          const settings = await (window.limea as DesktopApi).getModelSettings();
+          return settings.activeProfileId === profileId && settings.offeringId === offeringId;
+        },
+        { profileId, offeringId },
+      );
+      await composer().locator('.chat-composer-model-trigger:not([disabled])').waitFor();
+    };
     const option = (name: string) =>
       page
         .locator('.conversation-command-option')
@@ -157,6 +205,7 @@ test('技能菜单保留目录、紧凑引用、撤销草稿、能力限制及�
     ]);
     assert.equal(await option('limea-guide').getAttribute('aria-disabled'), 'true');
     assert.equal(await option('hidden-skill').getAttribute('aria-disabled'), 'true');
+    assert.match(await option('test-skill').innerText(), /仅手动触发/);
     assert.ok(await option('test-skill').locator('svg.lucide-sparkle').count());
     // Arrow navigation must scroll to a selected row below the fold.
     for (let i = 0; i < 12; i++) await page.keyboard.press('ArrowDown');
@@ -271,6 +320,7 @@ test('技能菜单保留目录、紧凑引用、撤销草稿、能力限制及�
     await root().locator('[data-session-id="skill-source"]').click();
     await chip().waitFor();
     await choose('test-skill');
+    await chip().waitFor();
     assert.equal(await chip().count(), 1, '重复选择不叠加');
     await open('分支对话');
     await option('分支对话').click();
@@ -315,14 +365,49 @@ test('技能菜单保留目录、紧凑引用、撤销草稿、能力限制及�
     await input().focus();
     await page.keyboard.press('End');
     await page.keyboard.type('请按技能处理');
+    const send = () => composer().getByRole('button', { name: '发送', exact: true });
+    const unavailable = root().getByRole('status').filter({ hasText: '当前模型不支持技能调用' });
+    await selectModel(modelProfiles.plain);
+    await unavailable.waitFor();
+    assert.equal(await send().isDisabled(), true);
+    await input().press('Enter');
+    assert.equal(requests.length, 0);
+    assert.equal(await chip().count(), 2);
+    assert.match((await input().textContent()) ?? '', /请按技能处理/);
+    await selectModel(modelProfiles.capable);
+    await unavailable.waitFor({ state: 'detached' });
     await page.screenshot({ path: resolve('artifacts/skill-composer/chips.png') });
     await composer().screenshot({ path: resolve('artifacts/skill-composer/chips-preview.png') });
-    await composer().getByRole('button', { name: '发送', exact: true }).click();
+    await send().click();
     await root().getByTestId('chat').getByText('技能引用已收到', { exact: true }).waitFor();
     assert.equal(requests.length, 1);
     assert.ok(requests[0]!.includes('skill://test-skill'));
     assert.ok(requests[0]!.includes('skill://skill-creator'));
+    assert.ok(requests[0]!.includes('[LimeA runtime context: user-selected skill]'));
+    assert.ok(requests[0]!.includes('技能正文，不应插入草稿。'));
     assert.equal(await chip().count(), 0);
+    await selectModel(modelProfiles.plain);
+    await input().fill(`${raw} 普通正文仍可发送`);
+    await unavailable.waitFor();
+    await chip().getByRole('button').click();
+    await unavailable.waitFor({ state: 'detached' });
+    assert.equal(await send().isEnabled(), true);
+    await send().click();
+    await root().getByTestId('chat').getByText('技能引用已收到', { exact: true }).nth(1).waitFor();
+    assert.equal(requests.length, 2);
+    const plainRequest = JSON.parse(requests[1]!) as {
+      messages: { role: string; content: unknown }[];
+      tools?: unknown[];
+    };
+    const submitted = plainRequest.messages.find(
+      ({ role, content }) =>
+        role === 'user' && JSON.stringify(content).includes('普通正文仍可发送'),
+    );
+    assert.ok(submitted);
+    assert.doesNotMatch(JSON.stringify(submitted.content), /skill:\/\//);
+    assert.doesNotMatch(requests[1]!, /\[LimeA runtime context: user-selected skill\]/);
+    assert.equal(plainRequest.tools?.length ?? 0, 0);
+    await selectModel(modelProfiles.capable);
     await open('侧边对话');
     await option('侧边对话').click();
     await composer().locator('[data-slot-key="conversation-command"]').waitFor();
@@ -372,7 +457,7 @@ test('技能菜单保留目录、紧凑引用、撤销草稿、能力限制及�
     await menu
       .getByRole('button', { name: '技能目录读取失败，点击重试' })
       .waitFor({ state: 'detached' });
-    assert.equal(requests.length, 1);
+    assert.equal(requests.length, 2);
     assert.deepEqual(errors, []);
   } finally {
     await app?.close();

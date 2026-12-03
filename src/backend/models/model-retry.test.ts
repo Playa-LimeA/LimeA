@@ -16,6 +16,7 @@ import { protocolStream } from '../../../tests/fixtures/model-protocol-stream.ts
 import { readProtocolStream } from '../../../tests/fixtures/read-protocol-stream.ts';
 import { createFileReader } from '../../../out/execution/infrastructure/filesystem/file-reader.js';
 import { createReadTool } from '../../../out/execution/harness/tools/builtin/read.js';
+import { createSkillTool } from '../../../out/execution/harness/tools/builtin/skill.js';
 import { emptyModelResponse } from '../../../out/execution/shared/contracts/model-attempts.js';
 import type { ModelAttempt } from '../../../out/execution/shared/contracts/model-attempts.js';
 import { createModelFailureCapture } from '../../../out/execution/integrations/models/model-failure.js';
@@ -649,6 +650,67 @@ test('503 两次后成功，同一步记录三次尝试，正文不重复且安�
       2,
     );
   }));
+
+test('重试发送前复核技能版本，失效后不发出第二次模型请求', async () => {
+  let checks = 0;
+  let activations = 0;
+  let fetches = 0;
+  let materializations = 0;
+  await fixture(
+    async ({ start, end, store, directory }) => {
+      const run = await start(
+        async (_url, init) => {
+          fetches++;
+          assert.match(String(init?.body), /fixed skill instructions/);
+          return busy();
+        },
+        { contextWindow: 32_000 },
+        { humanInput: true, workspaceRoot: directory },
+      );
+      const terminal = await end;
+      assert.equal(terminal.status, 'failed');
+      assert.equal(fetches, 1);
+      assert.equal(checks, 2);
+      assert.equal(activations, 1);
+      assert.equal(materializations, 1);
+      const attempts = await store.listModelAttempts({ sessionId: 'session', runId: run.runId });
+      assert.equal(attempts.length, 2);
+      assert.equal(attempts[1].failure?.retryable, false);
+      assert.equal((await store.getRun(run.runId))?.errorCode, 'skill-preload-invalidated');
+    },
+    undefined,
+    undefined,
+    (store) => ({
+      tools: {
+        store,
+        definitions: [createSkillTool({ load: async () => assert.fail('未请求工具') })],
+        async prepareSkillContext() {
+          return {
+            notices: [],
+            candidates: [
+              {
+                name: 'pinned',
+                preview: { role: 'user', content: 'fixed skill instructions' },
+                async materialize() {
+                  materializations++;
+                  return {
+                    message: { role: 'user', content: 'fixed skill instructions' },
+                    async revalidate() {
+                      if (++checks > 1) throw new Error('skill-stale');
+                    },
+                    activate() {
+                      activations++;
+                    },
+                  };
+                },
+              },
+            ],
+          };
+        },
+      },
+    }),
+  );
+});
 
 test('项目约定参与重试时隔离供应商响应片段和调试日志', async () => {
   const lines: string[] = [];

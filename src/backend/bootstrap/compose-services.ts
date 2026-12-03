@@ -167,7 +167,12 @@ import { createTeamGithubSkills } from './team-github-skills';
 import { createSkillService } from '../../application/skills/skill-service';
 import { createTeamSkillService } from '../../application/skills/team-skill-service.ts';
 import { projectTeamSkillResults } from '../../application/skills/team-skill-history.ts';
-import { createSkillTool } from '../../harness/tools/builtin/skill.ts';
+import { createSkillResources } from '../../application/skills/skill-resources.ts';
+import {
+  prepareExplicitSkills,
+  type PreparedSkillPreload,
+} from '../../application/skills/skill-preload.ts';
+import { createTeamSkillTool } from '../../harness/tools/builtin/skill.ts';
 import { loadDefaultCharacterPrompts } from '../../infrastructure/filesystem/character-prompts';
 import {
   loadSystemPrompts,
@@ -382,6 +387,16 @@ export function composeServices(options: {
     cancelRun: async (runId) => runs.cancel(runId),
     getSession: (sessionId) => database.store.getSession(sessionId),
   });
+  const primarySkillRuns = new Set<string>();
+  const runtimeSkills = new Map<
+    string,
+    { roots: readonly string[]; prepared: Map<string, PreparedSkillPreload> }
+  >();
+  const skillResources = createSkillResources({
+    directory: join(options.dataDirectory, 'skill-runtime-resources'),
+    hasUnsettledCommands: async (originRunId) =>
+      (await database.store.listCommands({ originRunId, active: true })).length > 0,
+  });
   const permissions = createToolPermissions(
     database.store,
     createWorkspacePaths(),
@@ -391,6 +406,7 @@ export function composeServices(options: {
     browsers.permissionTarget,
     knowledge,
     imageOutputFiles,
+    skillResources,
   );
   const teamRead = createTeamReadService(
     database.store,
@@ -399,6 +415,7 @@ export function composeServices(options: {
       : undefined,
     permissions.approve,
     snapshotFiles,
+    skillResources,
   );
   const workspaces = createWorkspaceService(
     database.store,
@@ -466,6 +483,7 @@ export function composeServices(options: {
     store: database.store,
     controlDirectory,
     environment: commandEnvironment,
+    onCleanupReconciled: skillResources.cleanup,
     logs: createCommandLogs(join(options.dataDirectory, 'command-logs')),
     shells: createShellCatalog(database.store),
     driver: createCommandProcessDriver({
@@ -732,8 +750,11 @@ export function composeServices(options: {
     store: database.store,
     officialDirectory: join(options.entryDirectory, 'skill-resources'),
     userDirectory: join(options.dataDirectory, 'skills'),
+    resources: skillResources,
+    resourceWorkspaceRoots: (runId) => runtimeSkills.get(runId)?.roots,
   });
   const teamSkills = createTeamSkillService({ skills, store: database.store });
+  const teamSkillTool = createTeamSkillTool(teamSkills.reader);
   const teamGithubSkills = createTeamGithubSkills({
     skills,
     store: database.store,
@@ -794,6 +815,7 @@ export function composeServices(options: {
     .then(() => database.store.recoverImageUploads())
     .then(() => cleanup.start())
     .then(() => commands.initialize())
+    .then(() => skillResources.cleanup().catch(() => {}))
     .then(() => townEvents.recover())
     .then(() => plugins.initialize())
     .then(() => connections.initialize())
@@ -1130,9 +1152,23 @@ export function composeServices(options: {
         ...browsers.tools,
       ],
       teamWorkAskDefinition: createTeamWorkAskTool(questions),
-      teamSkillDefinition: createSkillTool(teamSkills.reader),
+      teamSkillDefinition: async (run) =>
+        (await teamSkills.snapshot(run.runId)).length ? teamSkillTool : undefined,
       teamReadDefinitions: teamRead.definitions,
       teamReadResult: (run) => database.store.hasTeamReadResult(run.runId),
+      async prepareSkillContext(run, input) {
+        if (!primarySkillRuns.has(run.runId) || !run.workspaceRoot) return undefined;
+        const scope = runtimeSkills.get(run.runId) ?? {
+          roots: [run.workspaceRoot, ...(run.projectRoots ?? [])],
+          prepared: new Map<string, PreparedSkillPreload>(),
+        };
+        runtimeSkills.set(run.runId, scope);
+        return prepareExplicitSkills(skills, skillResources, run.runId, scope.prepared, input);
+      },
+      async skillToolCommitted(run, result, signal) {
+        if (primarySkillRuns.has(run.runId) && result.directory)
+          await skillResources.activate(run.runId, result.directory, signal);
+      },
       store: database.store,
       readConnectionWriteStatus: (executionId) =>
         database.store.getConnectionWriteStatus(executionId),
@@ -1170,7 +1206,12 @@ export function composeServices(options: {
         finishToolServices([
           () => townAccess.finished(run.runId),
           async () => memoryWrite.finished(run.runId),
-          () => skills.release(run.runId),
+          () => {
+            primarySkillRuns.delete(run.runId);
+            runtimeSkills.delete(run.runId);
+            skills.release(run.runId);
+            return skillResources.release(run.runId);
+          },
           () => teamSkills.release(run.runId),
           () => teamRead.release(run.runId),
           () => knowledge.finished(run),
@@ -1518,11 +1559,17 @@ export function composeServices(options: {
       groupScheduleContext,
     ) => {
       const teamReply = variant === 'team-direct';
-      const skillSnapshotForRun = () => {
+      const skillSnapshotForRun = async () => {
         if (teamReply) return runId ? teamSkills.snapshot(runId) : [];
-        if (!variant || variant === 'team-dispatched-work' || variant === 'side-chat')
-          return skills.snapshot(runId);
-        return [];
+        if (variant && variant !== 'team-dispatched-work') return [];
+        if (!modeAllowsTool(conversationMode ?? 'work', 'Skill')) return [];
+        const child = runId ? await database.store.getAgentTask({ childRunId: runId }) : null;
+        if (child && !child.preset.tools.includes('Skill')) return [];
+        const snapshot = await skills.snapshot(runId, {
+          excludeUiOnly: Boolean(child || variant === 'team-dispatched-work'),
+        });
+        if (runId && !child && !variant) primarySkillRuns.add(runId);
+        return snapshot;
       };
       const [skillSnapshot, systemPrompts, character] = await Promise.all([
         skillSnapshotForRun(),

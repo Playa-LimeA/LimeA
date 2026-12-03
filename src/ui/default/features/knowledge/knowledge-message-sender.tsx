@@ -270,7 +270,9 @@ export function KnowledgeMessageSender({
       kind: 'skill' as const,
       name: skill.name,
       label: skill.displayName ?? skill.name,
-      description: skill.description,
+      description: skill.modelInvocable
+        ? skill.description
+        : t('chat.skillMentions.manualDescription', { description: skill.description }),
       disabled: skills.failed
         ? t('chat.skillMentions.loadFailed')
         : !skillsAllowed
@@ -279,7 +281,7 @@ export function KnowledgeMessageSender({
             ? t('chat.skillMentions.sideChatUnavailable')
             : !skill.enabled
               ? t('chat.skillMentions.disabled')
-              : !skill.modelInvocable
+              : !skill.userInvocable
                 ? t('chat.skillMentions.hidden')
                 : undefined,
     })),

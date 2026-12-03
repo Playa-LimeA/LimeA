@@ -307,6 +307,10 @@ export function createCommandRepositories(
         where.push('session_id=?');
         values.push(id.parse(input.sessionId));
       }
+      if (input.originRunId) {
+        where.push('origin_run_id=?');
+        values.push(id.parse(input.originRunId));
+      }
       if (input.active)
         where.push(
           "(status IN ('prepared','running','stopping','unknown') OR cleanup_state IN ('pending','failed','unknown'))",

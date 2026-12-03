@@ -88,6 +88,7 @@ export const teamGroupRequestSchema = z.discriminatedUnion('op', [
       text: z.string().trim().min(1).max(1_048_576),
       replyToId: recordId.optional(),
       audience: teamGroupAudienceSchema,
+      guidanceTarget: z.object({ batchId: recordId, generation: attempt }).strict().optional(),
     })
     .strict(),
   z.object({ op: z.literal('stop'), ...roundTarget }).strict(),
@@ -97,6 +98,9 @@ export const teamGroupRequestSchema = z.discriminatedUnion('op', [
 ]);
 
 export type TeamGroupRequest = z.infer<typeof teamGroupRequestSchema>;
+export type TeamGroupGuidanceTarget = NonNullable<
+  Extract<TeamGroupRequest, { op: 'send' }>['guidanceTarget']
+>;
 
 export const teamGroupRunRefSchema = z
   .object({ replyId: recordId, attempt: attempt.min(1), generation: attempt })
@@ -130,6 +134,7 @@ export interface TeamGroupReply {
   status: TeamGroupReplyStatus;
   attempt: number;
   text: string | null;
+  publishedSequence: number | null;
   /** 已发布回复的后台会话与输出消息，仅用于语音朗读由后台取文字。 */
   sessionId?: string;
   messageId?: string;
@@ -141,6 +146,7 @@ export interface TeamGroupReply {
 export interface TeamGroupMessage {
   schedule?: { automationId: string; title: string };
   id: string;
+  sequence: number;
   text: string;
   createdAt: number;
   replyToId: string | null;

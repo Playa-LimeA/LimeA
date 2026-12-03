@@ -55,6 +55,7 @@ export function createCommandService(options: {
   environment?: () => Readonly<Record<string, string | undefined>>;
   changed?: (sessionId: string) => void;
   completed?: (sessionId: string) => void;
+  onCleanupReconciled?: () => void | Promise<void>;
 }) {
   const active = new Map<string, Active>();
   let disposed = false,
@@ -468,6 +469,7 @@ export function createCommandService(options: {
         if (scope.signal.aborted) throw new CommandError('COMMAND_CANCELLED');
         current.capture = await options.logs.create(record);
         await update(current, current.capture.identities);
+        if (scope.skillResources?.readRoots.length) await scope.skillResources.recheck();
         if (scope.signal.aborted) throw new CommandError('COMMAND_CANCELLED');
         current.process = await options.driver.start(record, scope);
         current.liveStarted = performance.now();
@@ -806,7 +808,14 @@ export function createCommandService(options: {
       await cleanupLogs();
       maintenance = setInterval(() => {
         void reconcileUnknown()
-          .then(cleanupLogs)
+          .then(async () => {
+            try {
+              await options.onCleanupReconciled?.();
+            } catch {
+              // Resource cleanup is retryable and independent of command logs.
+            }
+            await cleanupLogs();
+          })
           .catch(() => {});
       }, 60_000);
       maintenance.unref();

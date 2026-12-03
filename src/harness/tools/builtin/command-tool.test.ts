@@ -5,7 +5,7 @@ import { coordinateCommands } from '../../../../out/execution/application/comman
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { cp, mkdtemp, mkdir, rm, readFile, realpath, writeFile } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { join, resolve, sep } from 'node:path';
 import { tmpdir } from 'node:os';
 import { PassThrough } from 'node:stream';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -790,7 +790,15 @@ async function fixture(
     native = false,
     coordinated = false,
     modelFailure = false,
-  }: { native?: boolean; coordinated?: boolean; modelFailure?: boolean } = {},
+    skillResources,
+  }: {
+    native?: boolean;
+    coordinated?: boolean;
+    modelFailure?: boolean;
+    skillResources?: (
+      directory: string,
+    ) => Promise<NonNullable<Parameters<typeof createToolPermissions>[8]>>;
+  } = {},
 ) {
   const directory = await mkdtemp(join(tmpdir(), 'limea-command-test-'));
   let db: OpenedDatabase | undefined,
@@ -870,7 +878,17 @@ async function fixture(
       : fake;
     commands = createCommandService({ store, logs, shells, driver, controlDirectory });
     await commands.initialize();
-    const permissions = createToolPermissions(store, createWorkspacePaths());
+    const permissions = createToolPermissions(
+      store,
+      createWorkspacePaths(),
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      await skillResources?.(directory),
+    );
     const events: RunEvent[] = [];
     const completed = new Map<string, PromiseWithResolvers<TerminalEvent>>();
     let calls = 0;
@@ -1475,9 +1493,17 @@ test('未知进程树保持租约，重启核对不会重放命令', () =>
     await until(() => handles[0]);
     handles[0].finish(null, false);
     await first.done;
-    assert.equal((await first.record()).status, 'unknown');
+    const unknown = await first.record();
+    assert.equal(unknown.status, 'unknown');
     const before = handles.length;
     await store.recoverCommands();
+    assert.deepEqual(
+      (await store.listCommands({ originRunId: unknown.originRunId, active: true })).map(
+        ({ executionId }) => executionId,
+      ),
+      [unknown.executionId],
+    );
+    assert.deepEqual(await store.listCommands({ originRunId: 'other-run', active: true }), []);
     const second = await start({ command: 'new' });
     await second.done;
     assert.equal((await second.tool()).errorCode, 'EXECUTOR_BUSY');
@@ -1730,6 +1756,98 @@ test(
       { native: true },
     ),
 );
+test(
+  'MXC 技能启动握手只在最后核验通过后向宿主发送放行',
+  { skip: process.platform !== 'win32', timeout: 15_000 },
+  async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'limea-mxc-skill-start-'));
+    try {
+      const canonical = await realpath(directory);
+      const workspaceRoot = join(canonical, 'workspace');
+      const reservedRoot = join(canonical, 'skill-staging');
+      const root = join(reservedRoot, 'active');
+      const hostPath = join(canonical, 'fake-host.mjs');
+      await mkdir(workspaceRoot);
+      await mkdir(root, { recursive: true });
+      await writeFile(
+        hostPath,
+        `
+import { readFile, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
+import { createInterface } from 'node:readline';
+import { once } from 'node:events';
+const planPath = process.argv[2];
+const plan = JSON.parse(await readFile(planPath));
+if (plan.awaitSkillStart !== true) throw new Error('Missing skill launch barrier');
+const base = { executionId: plan.executionId, logVersion: plan.logVersion };
+const receipt = join(dirname(planPath), plan.executionId + '.json');
+const controls = createInterface({ input: process.stdin });
+const line = once(controls, 'line');
+await writeFile(receipt, JSON.stringify({ ...base, phase: 'ready', pid: 0, startedAt: 0 }));
+const [control] = await line;
+controls.close();
+process.stdin.destroy();
+await writeFile(receipt + '.control', control);
+await writeFile(receipt, JSON.stringify(control === 'start'
+  ? { ...base, phase: 'finished', pid: process.pid, startedAt: Date.now(), exitCode: 0, verified: true }
+  : { ...base, phase: 'failed', pid: 0, startedAt: 0, started: false, verified: true }));
+`,
+      );
+      for (const active of [true, false]) {
+        const now = Date.now();
+        const executionId = active ? 'allowed' : 'revoked';
+        const record = {
+          executionId,
+          logVersion: 'v',
+          command: 'fixture',
+          cwd: workspaceRoot,
+          shell: snapshot,
+          pid: null,
+          startedAt: now,
+          deadlineAt: now + 10_000,
+        } as CommandRecord;
+        let checks = 0;
+        const execution = startMxcProcess(
+          record,
+          {
+            executionId,
+            runId: 'test-run',
+            sessionId: 'test-session',
+            permissionMode: 'auto',
+            workspaceRoot,
+            signal: new AbortController().signal,
+            readPaths: [root],
+            skillResources: {
+              reservedRoot,
+              readRoots: [root],
+              async recheck() {
+                checks++;
+                if (!active) throw new CommandError('INVALID_SCOPE');
+              },
+            },
+          },
+          {
+            controlDirectory: canonical,
+            hostPath,
+            resources: canonical,
+            srtHelper: 'unused',
+            environment: {},
+          },
+        );
+        if (active) assert.equal((await (await execution).ended).exitCode, 0);
+        else await assert.rejects(execution, { code: 'INVALID_SCOPE' });
+        assert.equal(checks, 1);
+        assert.equal(
+          await readFile(join(canonical, `${executionId}.json.control`), 'utf8'),
+          active ? 'start' : 'stop',
+        );
+      }
+    } finally {
+      await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    }
+  },
+);
+
 test('请求审批拒绝不启动命令，额外授权使后台移交保持前台', () =>
   fixture(async ({ start, until, store, permissions, handles, directory }) => {
     const request = await start({ command: 'confirm' }, 'request');
@@ -1775,6 +1893,94 @@ test('请求审批拒绝不启动命令，额外授权使后台移交保持前�
     assert.equal((await denied.tool()).errorCode, 'BACKGROUND_SCOPE_UNSUPPORTED');
     assert.equal(handles.length, 1);
   }));
+
+test('技能副本只在当前前台命令中可读，审批后失效时不启动', async () => {
+  let reservedRoot: string;
+  let currentRoot: string;
+  let active = true;
+  await fixture(
+    async ({ start, until, store, permissions, handles, root }) => {
+      const declare = (path = currentRoot, mode: 'read' | 'write' = 'read') => ({
+        directories: [{ path, mode }],
+      });
+      const ordinary = await start({ command: 'ordinary' }, 'auto');
+      const initial = await until(() => handles[0]);
+      assert.deepEqual(initial.scope.skillResources?.readRoots, []);
+      assert.equal(initial.scope.hasTemporaryGrants, false);
+      initial.finish();
+      await ordinary.done;
+
+      for (const input of [
+        { access: declare(reservedRoot) },
+        { access: declare(join(reservedRoot, 'other-run')) },
+        { access: declare(join(currentRoot, 'references')) },
+        { access: declare(currentRoot, 'write') },
+        {
+          access: {
+            directories: [...declare().directories, ...declare(currentRoot, 'write').directories],
+          },
+        },
+        { cwd: currentRoot, access: declare() },
+      ]) {
+        const denied = await start({ command: 'denied', ...input }, 'request');
+        await denied.done;
+        assert.equal((await denied.tool()).errorCode, 'INVALID_SCOPE');
+        assert.equal(await denied.record(), undefined);
+        assert.deepEqual(await store.listApprovals('session'), []);
+      }
+      for (const input of [{ run_in_background: true }, { completion_policy: 'detached' }]) {
+        const denied = await start({ command: 'background', access: declare(), ...input }, 'auto');
+        await denied.done;
+        assert.equal((await denied.tool()).errorCode, 'BACKGROUND_SCOPE_UNSUPPORTED');
+      }
+
+      const revoked = await start({ command: 'revoked', access: declare() }, 'request');
+      const pending = await until(async () => (await store.listApprovals('session'))[0]);
+      assert.equal(pending.kind, 'command');
+      assert.equal(pending.path, await realpath(root));
+      active = false;
+      await permissions.decide({ approvalId: pending.request.approvalId, approved: true });
+      await revoked.done;
+      assert.equal((await revoked.tool()).errorCode, 'INVALID_SCOPE');
+      assert.equal((await revoked.record()).status, 'failed');
+      assert.equal(handles.length, 1);
+
+      active = true;
+      const read = await start(
+        { command: 'read', access: declare(), foreground_wait_ms: 1000 },
+        'auto',
+      );
+      const handle = await until(() => handles[1]);
+      assert.deepEqual(handle.scope.readPaths, [currentRoot]);
+      assert.deepEqual(handle.scope.writePaths, []);
+      assert.deepEqual(handle.scope.skillResources?.readRoots, [currentRoot]);
+      assert.equal(handle.scope.hasTemporaryGrants, true);
+      assert.deepEqual(await store.listRunScopes(read.run.runId), []);
+      await delay(1100);
+      assert.equal((await read.record()).jobId, null);
+      handle.finish();
+      await read.done;
+    },
+    {
+      async skillResources(directory) {
+        reservedRoot = join(await realpath(directory), 'skill-staging');
+        currentRoot = join(reservedRoot, 'current-run');
+        await mkdir(join(currentRoot, 'references'), { recursive: true });
+        await mkdir(join(reservedRoot, 'other-run'));
+        const isProtected = (path: string) =>
+          path === reservedRoot || path.startsWith(reservedRoot + sep);
+        return {
+          reservedRoot,
+          isProtected,
+          overlapsProtected: (path) => isProtected(path) || reservedRoot.startsWith(path + sep),
+          readableRoot: async () => undefined,
+          resolveCommandReadRoot: async (_runId, path) =>
+            active && path === currentRoot ? currentRoot : undefined,
+        };
+      },
+    },
+  );
+});
 
 test('受限命令被沙箱拦截后按推断路径出目录批准卡，批准对本轮后续命令生效', () =>
   fixture(async ({ start, until, store, permissions, handles, directory }) => {

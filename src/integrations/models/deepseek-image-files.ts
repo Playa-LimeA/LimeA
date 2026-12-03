@@ -76,7 +76,11 @@ export function createDeepSeekImageFiles(store: ImageUploadStore) {
       network: typeof fetch = globalThis.fetch,
     ): {
       route: ModelImageRoute;
-      fetch: typeof fetch;
+      fetch: (
+        url: Parameters<typeof fetch>[0],
+        init?: RequestInit,
+        beforeSend?: () => Promise<void>,
+      ) => ReturnType<typeof fetch>;
     } {
       const root = connection.baseURL.replace(/\/+$/, '').replace(/\/v1$/, '') + '/v1';
       const apiKey = connection.apiKey;
@@ -208,8 +212,13 @@ export function createDeepSeekImageFiles(store: ImageUploadStore) {
           return files;
         },
       };
-      const wrappedFetch: typeof fetch = async (url, init) => {
+      const wrappedFetch = async (
+        url: Parameters<typeof fetch>[0],
+        init?: RequestInit,
+        beforeSend?: () => Promise<void>,
+      ) => {
         // 修复只发生在明确拒绝文件标识的 400 响应、尚无流式输出时，最多重发一次。
+        await beforeSend?.();
         let response = await network(url, { ...init, redirect: 'error' });
         const requestUrl = url instanceof Request ? url.url : String(url);
         if (
@@ -259,6 +268,7 @@ export function createDeepSeekImageFiles(store: ImageUploadStore) {
           used.set(newId, used.get(oldId)!);
           used.delete(oldId);
         }
+        await beforeSend?.();
         response = await network(url, { ...init, body: JSON.stringify(body), redirect: 'error' });
         if (response.status === 400) {
           const detail = await rejectionDetail(response);
