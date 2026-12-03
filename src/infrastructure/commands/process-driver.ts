@@ -72,7 +72,12 @@ export function commandEnvironment(): NodeJS.ProcessEnv {
 }
 export function createCommandProcessDriver(options: {
   controlDirectory: string;
-  mxc?: { resources: string; hostPath: string; srtHelper: string; ready?: () => boolean };
+  mxc?: {
+    resources: string;
+    hostPath: string;
+    srtHelper: string | (() => Promise<string>);
+    ready?: () => boolean;
+  };
   nativeResources?: string;
   readBootTime?: () => Promise<number | null>;
   /** Linux：系统 bwrap 路径与可用性探测结果；不可用时受限档位拒绝，完全访问退回进程组。 */
@@ -266,8 +271,11 @@ export function createCommandProcessDriver(options: {
       if (record.permissionMode !== 'full') {
         if (!options.mxc || (options.mxc.ready && !options.mxc.ready()))
           throw new CommandError('SANDBOX_SCOPE_UNVERIFIED', '命令沙箱尚未就绪');
+        const helper = options.mxc.srtHelper;
+        const srtHelper = typeof helper === 'function' ? await helper() : helper;
         return startMxcProcess(record, scope, {
           ...options.mxc,
+          srtHelper,
           controlDirectory: options.controlDirectory,
           environment: env,
         });

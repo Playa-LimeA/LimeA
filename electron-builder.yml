@@ -12,6 +12,7 @@ files:
   - LICENSE
   - NOTICE
   - LICENSES/**
+  - packages/model-catalog/LICENSE
 # 主进程启动数据库线程和 Windows 沙箱辅助程序时需要落到真实文件路径，不能留在 asar 内。
 asarUnpack:
   - '**/node_modules/node-pty/**/*'
@@ -25,6 +26,7 @@ asarUnpack:
   - '**/node_modules/@napi-rs/**/*'
   - out/main/database-migrations/**
   - out/main/sandbox-resources/srt-win/**
+  - out/main/sandbox-resources/srt-deploy.exe
   - out/main/sandbox-resources/mxc/native/**
   - out/main/sandbox-resources/command-native/**
   - out/main/search-resources/**
@@ -40,6 +42,13 @@ win:
     url: https://github.com/Playa-LimeA/LimeA/releases/latest/download
 nsis:
   artifactName: LimeA-Setup-${version}-${arch}.${ext}
+  oneClick: false
+  perMachine: false
+  allowElevation: false
+  include: resources/installer.nsh
+  installerLanguages:
+    - en_US
+    - zh_CN
 mac:
   target: dmg
 linux:

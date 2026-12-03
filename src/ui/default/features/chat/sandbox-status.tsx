@@ -61,6 +61,8 @@ export function SandboxStatus({
     };
   }, [services, retrying]);
   if (!state || state.status === 'ready') return null;
+  const deployerIntegrityFailed =
+    state.status === 'unavailable' && state.errorCode === 'sandbox-deployer-untrusted';
   return (
     <div className="sandbox-status" data-status={state.status}>
       <Popover.Root open={active && open} onOpenChange={setOpen}>
@@ -92,9 +94,11 @@ export function SandboxStatus({
           >
             <h2 id={titleId}>{t('chat.sandboxSetup')}</h2>
             <p id={descriptionId} role="status">
-              {t(`chat.sandbox_${state.status}`)}
+              {deployerIntegrityFailed
+                ? t('chat.sandboxDeployerIntegrityFailed')
+                : t(`chat.sandbox_${state.status}`)}
             </p>
-            {state.status === 'unavailable' && (
+            {state.status === 'unavailable' && !deployerIntegrityFailed && (
               <Button
                 variant="secondary"
                 size="sm"

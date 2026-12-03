@@ -1393,6 +1393,7 @@ export const zhCN = {
     sandboxShort_checking: '检查沙箱',
     sandboxShort_installing: '准备沙箱',
     sandboxShort_unavailable: '沙箱未就绪',
+    sandboxDeployerIntegrityFailed: '沙箱部署程序校验失败。请重新安装 LimeA。',
     primaryNavigation: '主导航',
     expandSidebar: '展开左侧栏',
     collapseSidebar: '收起左侧栏',

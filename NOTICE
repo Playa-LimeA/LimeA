@@ -101,6 +101,14 @@ Microsoft MXC
 本项目使用 Electron、React、Vite、Tailwind CSS、shadcn/ui、Ant Design X、Ant Design、
 Streamdown、Lucide、TanStack Virtual、react-resizable-panels、Vercel AI SDK 等 npm 生态组件，各依其自身许可分发。
 
+桌面包中的 out/renderer/renderer-licenses.md 保存构建所含界面模块的上游许可；其中
+lucide-react 的 LICENSE 同时列出 Lucide 的 ISC 声明和源自 Feather 的图标及其 MIT 声明。
+out/renderer/renderer-notices.txt 补充上游独立声明和附加许可。界面工作线程所含模块的
+许可随对应脚本的 .licenses.txt 分发。部分 npm 包仅在包信息中列出许可名称，相关补充
+原文见 LICENSES/Renderer-Additional-Licenses.txt；Headless Tree、Embla Carousel 的完整许可见下文。
+KaTeX 的代码使用 MIT 许可，随包字体使用 SIL Open Font License 1.1；字体版权、保留名称和
+许可全文见 LICENSES/KaTeX-Fonts-OFL.txt。字体来源：https://github.com/KaTeX/KaTeX
+
 Item、Separator 和 Bubble 源码来自 shadcn 官方注册表，使用上游 MIT 许可；
 本地文件位于 src/ui/default/components/ui/item.tsx、separator.tsx 和 bubble.tsx。
 Typeset 排版样式来自 https://ui.shadcn.com/typeset.css，保存在 src/ui/default/theme/typeset.css，

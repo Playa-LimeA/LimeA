@@ -224,6 +224,7 @@ export function startBackend(modelFetch: typeof fetch): void {
         .find((arg) => arg.startsWith('--app-version='))
         ?.slice('--app-version='.length) ?? '0.1.0',
     entryDirectory: __dirname,
+    packaged: process.argv.includes('--packaged'),
     onProgress: (value) => send({ type: 'database-progress', value }),
     onFailure: notifyFailure,
     onChatEvent: (value) => send({ type: 'chat-event', value }),

@@ -1475,6 +1475,8 @@ export const enUS = {
     sandboxShort_checking: 'Checking sandbox',
     sandboxShort_installing: 'Preparing sandbox',
     sandboxShort_unavailable: 'Sandbox unavailable',
+    sandboxDeployerIntegrityFailed:
+      'The sandbox deployer failed its integrity check. Reinstall LimeA.',
     primaryNavigation: 'Primary navigation',
     expandSidebar: 'Expand sidebar',
     collapseSidebar: 'Collapse sidebar',

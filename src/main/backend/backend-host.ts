@@ -122,6 +122,7 @@ export function createBackendHost(options: {
           options.dataDirectory,
           `--appearance-settings=${options.appearanceSettingsPath}`,
           `--app-version=${app.getVersion()}`,
+          ...(app.isPackaged ? ['--packaged'] : []),
           ...(modelHttpDebug ? ['--model-http-debug'] : []),
           ...(!app.isPackaged && process.env['LIMEA_DISABLE_SANDBOX_SETUP'] === '1'
             ? ['--skip-sandbox-setup']

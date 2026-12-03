@@ -143,6 +143,7 @@ import { canonicalWorkspace } from '../../infrastructure/filesystem/workspace-pa
 import { createWorkspaceService } from '../../application/projects/workspaces';
 import { createSandboxSetup } from '../../application/projects/sandbox-setup';
 import { createSandboxSetupDriver } from '../../infrastructure/sandbox/setup-driver';
+import { createPackagedWindowsSandboxHelper } from '../../infrastructure/sandbox/packaged-windows-helper';
 import { createToolPermissions } from '../../application/conversations/tool-permissions';
 import { createTeamReadService } from '../../application/conversations/team-read.ts';
 import { createWindowsTeamReadFiles } from '../../infrastructure/filesystem/team-read-windows.ts';
@@ -211,6 +212,8 @@ import { createExternalAgentSettings } from '../../integrations/external-agents/
 import { createExternalWorkRuntime } from '../../integrations/external-agents/runtime.ts';
 import { createExternalAgentProbe } from '../../integrations/external-agents/probe.ts';
 
+declare const __LIMEA_SRT_DEPLOYER_IDENTITY__: string;
+
 export function composeServices(options: {
   modelFetch: typeof fetch;
   readProcessDensity?: () => Promise<import('../../shared/contracts/appearance.ts').ProcessDensity>;
@@ -227,6 +230,7 @@ export function composeServices(options: {
   dataDirectory: string;
   appVersion?: string;
   entryDirectory: string;
+  packaged?: boolean;
   onProgress: (value: DatabaseProgress) => void;
   onFailure: (error: Error) => void;
   onChatEvent: (event: ChatEvent) => void;
@@ -444,21 +448,28 @@ export function composeServices(options: {
     },
     emit: options.onFileEvent,
   });
+  const sandboxResources = join(
+    options.entryDirectory.replace(/app\.asar(?=[\\/])/, 'app.asar.unpacked'),
+    'sandbox-resources',
+  );
+  const bundledSrt = join(sandboxResources, 'srt-win', process.arch, 'srt-win.exe');
+  const packagedHelper =
+    options.packaged && process.platform === 'win32' && process.arch === 'x64'
+      ? createPackagedWindowsSandboxHelper(
+          join(sandboxResources, 'srt-deploy.exe'),
+          typeof __LIMEA_SRT_DEPLOYER_IDENTITY__ === 'undefined'
+            ? ''
+            : __LIMEA_SRT_DEPLOYER_IDENTITY__,
+        )
+      : undefined;
   const sandbox = createSandboxSetup(
     database.store,
     createSandboxSetupDriver(
       options.skipSandboxSetup,
-      process.platform === 'win32'
-        ? join(
-            options.entryDirectory.replace(/app\.asar(?=[\\/])/, 'app.asar.unpacked'),
-            'sandbox-resources',
-            'srt-win',
-            process.arch,
-            'srt-win.exe',
-          )
-        : undefined,
+      process.platform === 'win32' ? bundledSrt : undefined,
       join(options.entryDirectory, 'sandbox-resources', 'mxc'),
       (action) => commands.maintain(action),
+      packagedHelper,
     ),
   );
   const cleanup = createModelAttemptCleanup(database.store, () =>
@@ -494,13 +505,7 @@ export function composeServices(options: {
       mxc: {
         resources: join(options.entryDirectory, 'sandbox-resources', 'mxc'),
         hostPath: join(options.entryDirectory, 'mxc-command-host.cjs'),
-        srtHelper: join(
-          options.entryDirectory.replace(/app\.asar(?=[\\/])/, 'app.asar.unpacked'),
-          'sandbox-resources',
-          'srt-win',
-          process.arch,
-          'srt-win.exe',
-        ),
+        srtHelper: packagedHelper?.requirePath ?? bundledSrt,
         ready: () => sandbox.getState().status === 'ready',
       },
       linux: {

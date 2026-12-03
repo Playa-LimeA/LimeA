@@ -7,6 +7,8 @@ import { createHash } from 'node:crypto';
 import { rgPath } from '@vscode/ripgrep';
 import { build } from 'vite';
 import { migrationBuildGuard } from './scripts/migration-build-guard.ts';
+import { rendererLicenseNotices } from './scripts/renderer-license-notices.ts';
+import { windowsPeIdentity } from './src/infrastructure/sandbox/windows-pe-identity.ts';
 import { parseUpdateTrust } from './src/main/updates/update-manifest.ts';
 import {
   parseAnnouncementSources,
@@ -76,6 +78,13 @@ function knowledgePdfResources(includeParser: boolean) {
 export default defineConfig({
   main: {
     define: {
+      __LIMEA_SRT_DEPLOYER_IDENTITY__: JSON.stringify(
+        process.platform === 'win32' && process.arch === 'x64'
+          ? windowsPeIdentity(
+              readFileSync(resolve('node_modules/.cache/limea-srt-deploy/srt-deploy.exe')),
+            )
+          : '',
+      ),
       __LIMEA_APP_UPDATE_TRUST__: JSON.stringify(appUpdateTrust()),
       __LIMEA_ANNOUNCEMENT_SOURCES__: JSON.stringify(announcementSources()),
     },
@@ -210,6 +219,12 @@ export default defineConfig({
               resolve('node_modules/.cache/limea-mxc/win32-x64'),
               'sandbox-resources/mxc/native',
             );
+          if (process.platform === 'win32' && process.arch === 'x64')
+            this.emitFile({
+              type: 'asset',
+              fileName: 'sandbox-resources/srt-deploy.exe',
+              source: readFileSync(resolve('node_modules/.cache/limea-srt-deploy/srt-deploy.exe')),
+            });
           if (process.platform === 'win32')
             for (const file of [
               'console-launch.exe',
@@ -266,13 +281,14 @@ export default defineConfig({
     // Electron loads the renderer from file:// in packaged builds; keep chunks and icon URLs relative.
     base: './',
     // 高亮语言按需载入，避免全部语法被内联进单个 Worker。
-    worker: { format: 'es' },
+    worker: { format: 'es', plugins: () => [rendererLicenseNotices(true)] },
     resolve: {
       alias: { '@': resolve('src') },
       dedupe: ['react', 'react-dom', 'embla-carousel-react', 'devignerui', 'motion'],
     },
     plugins: [
       knowledgePdfResources(false),
+      rendererLicenseNotices(false),
       react(),
       tailwindcss(),
       {
@@ -299,6 +315,7 @@ export default defineConfig({
       },
     ],
     build: {
+      license: { fileName: 'renderer-licenses.md' },
       minify: true,
       rolldownOptions: { input: resolve('src/renderer/index.html') },
     },
