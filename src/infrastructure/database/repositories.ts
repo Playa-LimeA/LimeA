@@ -50,7 +50,7 @@ import type { MemoryStore } from '../../application/ports/memory-store.ts';
 import { createConnectionRepositories } from './connections.ts';
 import type { ConnectionStore } from '../../application/ports/connection-store.ts';
 import { createPluginRepositories } from './plugin-settings.ts';
-import type { PluginStore } from '../../application/ports/plugin-store.ts';
+import type { PluginStore, PluginTeamDirectStore } from '../../application/ports/plugin-store.ts';
 import { createContextArchiveRepositories } from './context-archive.ts';
 import type {
   ContextArchiveStore,
@@ -326,6 +326,7 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
   [
     K in keyof (SearchStore &
       PluginStore &
+      PluginTeamDirectStore &
       ConnectionStore &
       SkillStore &
       SpeechStore &
@@ -354,6 +355,7 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
     ...args: Parameters<
       (SearchStore &
         PluginStore &
+        PluginTeamDirectStore &
         ConnectionStore &
         SkillStore &
         SpeechStore &
@@ -383,6 +385,7 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
     ReturnType<
       (SearchStore &
         PluginStore &
+        PluginTeamDirectStore &
         ConnectionStore &
         SkillStore &
         SpeechStore &

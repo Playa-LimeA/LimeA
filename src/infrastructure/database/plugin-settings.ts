@@ -1,11 +1,16 @@
 import type { DatabaseSync } from 'node:sqlite';
+import { pluginId as pluginIdSchema } from '../../shared/contracts/plugin-common.ts';
 import {
   pluginRecordSchema,
   pluginStateSchema,
   DEFAULT_PLUGIN_STATE,
 } from '../../shared/contracts/plugin-management.ts';
 import { parsePluginManifest } from '../../shared/contracts/plugin-manifest.ts';
-import type { PluginStore } from '../../application/ports/plugin-store.ts';
+import {
+  pluginTeamDirectGrantSchema,
+  type PluginStore,
+  type PluginTeamDirectStore,
+} from '../../application/ports/plugin-store.ts';
 import { fail } from './errors.ts';
 
 /** 清单解析失败的插件记录：原始条目留在隔离区，不再让整份配置失效。 */
@@ -16,10 +21,12 @@ interface QuarantineEntry {
   record?: unknown;
 }
 
+type PluginRepositoryStore = PluginStore & PluginTeamDirectStore;
+
 export function createPluginRepositories(db: DatabaseSync): {
-  [K in keyof PluginStore]: (
-    ...args: Parameters<PluginStore[K]>
-  ) => Awaited<ReturnType<PluginStore[K]>>;
+  [K in keyof PluginRepositoryStore]: (
+    ...args: Parameters<PluginRepositoryStore[K]>
+  ) => Awaited<ReturnType<PluginRepositoryStore[K]>>;
 } {
   const readQuarantine = (): QuarantineEntry[] => {
     const row = db.prepare('SELECT quarantine FROM plugin_settings WHERE singleton=1').get() as
@@ -118,18 +125,53 @@ export function createPluginRepositories(db: DatabaseSync): {
         fail('plugin-settings-invalid', '插件配置无效');
       db.exec('BEGIN IMMEDIATE');
       try {
-        if (getPluginState().revision !== input.expectedRevision)
+        const previous = getPluginState();
+        if (previous.revision !== input.expectedRevision)
           fail('plugin-settings-conflict', '插件配置已变化，请重新加载');
         // 只写合法记录；隔离区由读取维护，保存不动它，避免解析失败时丢数据。
         db.prepare(
           'INSERT INTO plugin_settings(singleton,payload) VALUES(1,?) ON CONFLICT(singleton) DO UPDATE SET payload=excluded.payload',
         ).run(JSON.stringify(state));
+        const remainingPlugins = new Set(state.plugins.map(({ manifest }) => manifest.id));
+        const removedPlugins = previous.plugins.filter(
+          ({ manifest }) => !remainingPlugins.has(manifest.id),
+        );
+        if (removedPlugins.length) {
+          const removeGrant = db.prepare('DELETE FROM plugin_team_direct_access WHERE plugin_id=?');
+          for (const { manifest } of removedPlugins) removeGrant.run(manifest.id);
+        }
         db.exec('COMMIT');
         return state;
       } catch (error) {
         if (db.isTransaction) db.exec('ROLLBACK');
         throw error;
       }
+    },
+    listPluginTeamDirectGrants() {
+      return db
+        .prepare(
+          'SELECT plugin_id AS pluginId, installation_id AS installationId, digest, connection_id AS connectionId, generation, grant_version AS grantVersion FROM plugin_team_direct_access ORDER BY plugin_id',
+        )
+        .all()
+        .map((row) => pluginTeamDirectGrantSchema.parse(row));
+    },
+    setPluginTeamDirectGrant(input) {
+      const id = pluginIdSchema.parse(input.pluginId);
+      if (input.grant === null) {
+        db.prepare('DELETE FROM plugin_team_direct_access WHERE plugin_id=?').run(id);
+        return;
+      }
+      const grant = pluginTeamDirectGrantSchema.parse({ ...input.grant, pluginId: id });
+      db.prepare(
+        'INSERT INTO plugin_team_direct_access(plugin_id, installation_id, digest, connection_id, generation, grant_version) VALUES(?, ?, ?, ?, ?, ?) ON CONFLICT(plugin_id) DO UPDATE SET installation_id=excluded.installation_id, digest=excluded.digest, connection_id=excluded.connection_id, generation=excluded.generation, grant_version=excluded.grant_version',
+      ).run(
+        id,
+        grant.installationId,
+        grant.digest,
+        grant.connectionId,
+        grant.generation,
+        grant.grantVersion,
+      );
     },
   };
 }

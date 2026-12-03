@@ -11,6 +11,8 @@ import {
   type ConnectionRunBinding,
 } from '../ports/connection-store.ts';
 import type { GatewayReply } from './gateway-client.ts';
+import type { ConnectionWriter } from './connection-capability.ts';
+import { createCredentialWriter } from './credential-write.ts';
 
 const readRequest = {
   provider: 'notion',
@@ -155,7 +157,10 @@ test('a grant captured for one connection cannot authorize a replacement', async
   assert.equal(f.service.view().plugin.allowed, false);
   await f.service.dispose();
 });
-function fixture(registration: 'google' | 'notion' | 'github' | 'baidu-netdisk' = 'notion') {
+function fixture(
+  registration: 'google' | 'notion' | 'github' | 'baidu-netdisk' = 'notion',
+  writer?: ConnectionWriter,
+) {
   const github = registration === 'github';
   const google = registration === 'google';
   const baiduNetdisk = registration === 'baidu-netdisk';
@@ -320,7 +325,12 @@ function fixture(registration: 'google' | 'notion' | 'github' | 'baidu-netdisk' 
       now: () => time,
       pollMs: 60_000,
       read: async () => (await read()) as never,
-      write: async (_input, _token, signal) => (await write(signal)) as never,
+      write:
+        writer ??
+        (async (_input, _token, signal, beforeDispatch) => {
+          beforeDispatch();
+          return (await write(signal)) as never;
+        }),
       gateway: {
         async post(path, value) {
           const body = value as Record<string, unknown>;
@@ -1161,6 +1171,148 @@ test('Baidu Netdisk connects, refreshes with consistent identity and settles dis
       ),
       false,
     );
+  } finally {
+    await f.service.dispose();
+  }
+});
+
+test('Team 私聊连接读取记录意图后撤权，远端请求未发送', async () => {
+  const f = fixture();
+  await f.service.initialize();
+  try {
+    await f.connect();
+    await f.service.bindRun('run-1', 'session-1');
+    let allowed = true;
+    let sent = 0;
+    f.setRead(async () => {
+      sent++;
+      return { status: 200, headers: {}, body: '{}' };
+    });
+    const recorded = Promise.withResolvers<void>();
+    const resume = Promise.withResolvers<void>();
+    const beginRead = f.store.beginConnectionRead;
+    f.store.beginConnectionRead = async (input) => {
+      await beginRead(input);
+      recorded.resolve();
+      await resume.promise;
+    };
+    const capability = f.service.capability(f.plugin(), {
+      ...f.scope(),
+      pluginAccessAllowed: () => allowed,
+    });
+    const pending = capability.request(readRequest);
+    await Promise.race([recorded.promise, pending.then(() => assert.fail('读取应等待记录意图'))]);
+    allowed = false;
+    resume.resolve();
+    await assert.rejects(pending, { code: 'connection-access-denied' });
+    assert.equal(sent, 0);
+    assert.equal(f.audit.at(-1)?.status, 'failed');
+  } finally {
+    await f.service.dispose();
+  }
+});
+
+test('Team 私聊连接写入撤权后拒绝未发送请求并结算已发送请求', async () => {
+  const f = fixture();
+  await f.service.initialize();
+  try {
+    await f.connect();
+    f.setPlugin({ ...f.plugin(), permissionSet: 'notion-read-write' });
+    await f.service.request({ action: 'grant', allowed: true });
+    await f.service.bindRun('run-1', 'session-1');
+    const input = {
+      provider: 'notion',
+      method: 'POST' as const,
+      url: 'https://api.notion.com/v1/pages',
+      body: '{"parent":{}}',
+    };
+    let allowed = true;
+    const recorded = Promise.withResolvers<void>();
+    const resume = Promise.withResolvers<void>();
+    const beginWrite = f.store.beginConnectionWrite;
+    f.store.beginConnectionWrite = async (input) => {
+      await beginWrite(input);
+      recorded.resolve();
+      await resume.promise;
+    };
+    const requestSent = Promise.withResolvers<void>();
+    const respond = Promise.withResolvers<void>();
+    const response = { status: 200, headers: {}, body: '{}' };
+    let sends = 0;
+    f.setWrite(async () => {
+      sends++;
+      return response;
+    });
+    const capability = f.service.capability(f.plugin(), {
+      ...f.scope(),
+      pluginAccessAllowed: () => allowed,
+    });
+    const pending = capability.request(input);
+    await Promise.race([recorded.promise, pending.then(() => assert.fail('写入应等待记录意图'))]);
+    allowed = false;
+    resume.resolve();
+    await assert.rejects(pending, { code: 'connection-access-denied' });
+    assert.equal(sends, 0);
+    assert.equal(f.audit.at(-1)?.status, 'failed');
+
+    allowed = true;
+    f.store.beginConnectionWrite = beginWrite;
+    f.setWrite(async () => {
+      sends++;
+      requestSent.resolve();
+      await respond.promise;
+      return response;
+    });
+    const sent = f.service
+      .capability(f.plugin(), {
+        ...f.scope(),
+        executionId: 'execution-2',
+        pluginAccessAllowed: () => allowed,
+      })
+      .request(input);
+    await Promise.race([requestSent.promise, sent.then(() => assert.fail('写入应等待远端结果'))]);
+    allowed = false;
+    respond.resolve();
+    assert.deepEqual(await sent, response);
+    assert.equal(sends, 1);
+    assert.equal(f.audit.at(-1)?.status, 'completed');
+  } finally {
+    await f.service.dispose();
+  }
+});
+
+test('Gmail 组装邮件时撤销 Team 授权，写入明确未发送', async () => {
+  let sent = 0;
+  const write = createCredentialWriter(async () => {
+    sent++;
+    return Response.json({ id: 'sent-message' });
+  }, 'google');
+  let allowed = true;
+  const f = fixture('google', (input, token, signal, beforeDispatch) => {
+    const writing = write(input, token, signal, beforeDispatch);
+    allowed = false;
+    return writing;
+  });
+  await f.service.initialize();
+  try {
+    await f.connect();
+    await f.service.bindRun('run-1', 'session-1');
+    const capability = f.service.capability(f.plugin(), {
+      ...f.scope(),
+      pluginAccessAllowed: () => allowed,
+    });
+    await assert.rejects(
+      capability.request({
+        provider: 'google',
+        method: 'POST',
+        url: 'https://gmail.googleapis.com/gmail/v1/users/me/messages/send',
+        body: JSON.stringify({ to: ['reader@example.org'], subject: '测试', text: 'Hello' }),
+      }),
+      { code: 'connection-access-denied' },
+    );
+    assert.equal(allowed, false);
+    assert.equal(sent, 0);
+    assert.equal(f.audit.at(-1)?.status, 'failed');
   } finally {
     await f.service.dispose();
   }

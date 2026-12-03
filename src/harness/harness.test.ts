@@ -3902,3 +3902,110 @@ test(
     });
   },
 );
+
+test(
+  'TeamDirect Chat 仅在用户轮次且未读本机文件前暴露动态插件工具',
+  { timeout: 5000 },
+  async () => {
+    await fixture(async ({ database, create, store, events }) => {
+      const sessionId = 'team-dm-role-a';
+      database.store.createSession({
+        sessionId,
+        title: '团队成员私聊',
+        conversationMode: 'chat',
+      });
+      const pluginToolName = 'plugin_3540bc67aaf4a7ad_search';
+      let hasRead = false;
+      const readTool: ToolDefinition = {
+        name: 'Read',
+        description: 'Read local file',
+        inputSchema: z.object({ file_path: z.string() }),
+        execute: async () => {
+          hasRead = true;
+          return {
+            type: 'text',
+            filePath: 'notes.txt',
+            content: 'file',
+            startLine: 1,
+            endLine: 1,
+            nextOffset: null,
+            truncated: false,
+            truncationReason: null,
+            isPartialView: false,
+            sizeBytes: 4,
+            mtimeMs: 0,
+          };
+        },
+      };
+      const pluginTool: ToolDefinition = {
+        name: pluginToolName,
+        description: 'Notion search',
+        inputSchema: z.object({}),
+        execute: async () => ({
+          type: 'plugin',
+          pluginId: 'connectors.notion',
+          toolId: 'search',
+          title: '搜索',
+          data: {},
+        }),
+      };
+      const requests: string[][] = [];
+      let step = 0;
+      const userModel: ModelDriver = {
+        toolsSupported: true,
+        async *stream(input) {
+          requests.push(input.tools?.map((tool) => tool.name) ?? []);
+          step++;
+          if (step === 1)
+            yield {
+              type: 'tool-call',
+              id: 'read-local',
+              name: 'Read',
+              input: { file_path: 'notes.txt' },
+            };
+          else yield { type: 'text-delta', delta: '完成' };
+          yield { type: 'finish' };
+        },
+      };
+      const hostModel: ModelDriver = {
+        toolsSupported: true,
+        async *stream(input) {
+          requests.push(input.tools?.map((tool) => tool.name) ?? []);
+          yield { type: 'text-delta', delta: '定时回复' };
+          yield { type: 'finish' };
+        },
+      };
+      const runs = create({
+        tools: {
+          definitions: [readTool],
+          teamReadDefinitions: { Read: readTool },
+          teamReadResult: async () => hasRead,
+          dynamicDefinitions: () => [pluginTool],
+          store,
+        },
+      });
+      // 1. 宿主触发轮次：不暴露插件工具
+      await runs.start({
+        ...defaults,
+        sessionId,
+        conversationMode: 'chat',
+        requestKey: 'team-schedule:slot-1',
+        model: hostModel,
+      });
+      while (events.filter((event) => event.type === 'run-finished').length < 1) await tick();
+      assert.equal(requests[0]?.includes(pluginToolName), false);
+
+      // 2. 用户亲自发起轮次：首步暴露插件工具，调用 Read 后下一步不再暴露插件工具
+      await runs.start({
+        ...defaults,
+        sessionId,
+        conversationMode: 'chat',
+        requestKey: '11111111-1111-4111-8111-111111111111',
+        model: userModel,
+      });
+      while (events.filter((event) => event.type === 'run-finished').length < 2) await tick();
+      assert.equal(requests[1]?.includes(pluginToolName), true);
+      assert.equal(requests[2]?.includes(pluginToolName), false);
+    });
+  },
+);

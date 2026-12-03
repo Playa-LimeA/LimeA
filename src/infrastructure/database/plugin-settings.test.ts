@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { mkdtemp, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -12,6 +12,7 @@ import { createDatabaseClient } from './client.ts';
 import { createRepositories } from './repositories.ts';
 import { StorageError } from './errors.ts';
 import { DEFAULT_SEARCH_STATE } from '../../shared/contracts/web-search.ts';
+import type { PluginTeamDirectGrant } from '../../application/ports/plugin-store.ts';
 import {
   pluginRecordSchema,
   pluginStateSchema,
@@ -283,6 +284,107 @@ test('插件存储保留 1 MiB 上限，超限失败不写入或推进修订号'
     store.savePluginState({ expectedRevision: 0, state: { revision: 1, plugins: [record] } });
     assert.equal(store.getPluginState().revision, 1);
     assert.deepEqual(store.getSearchState(), DEFAULT_SEARCH_STATE);
+  } finally {
+    db.close();
+  }
+});
+
+test('团队私聊连接许可通过数据库线程保存，跨重启保留并可删除', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'limea-plugin-team-direct-'));
+  const databasePath = join(root, 'limea.sqlite');
+  const grant: PluginTeamDirectGrant = {
+    pluginId: 'connectors.notion',
+    installationId: randomUUID(),
+    digest: 'a'.repeat(64),
+    connectionId: randomUUID(),
+    generation: 2,
+    grantVersion: 3,
+  };
+  const { pluginId, ...identity } = grant;
+  try {
+    const first = createDatabaseClient({
+      workerPath: fileURLToPath(new URL('./worker.ts', import.meta.url)),
+      databasePath,
+      migrationsDirectory: resources,
+    });
+    try {
+      await first.ready;
+      assert.deepEqual(await first.store.listPluginTeamDirectGrants(), []);
+      await first.store.setPluginTeamDirectGrant({ pluginId, grant: identity });
+      assert.deepEqual(await first.store.listPluginTeamDirectGrants(), [grant]);
+    } finally {
+      await first.close();
+    }
+    const reopened = createDatabaseClient({
+      workerPath: fileURLToPath(new URL('./worker.ts', import.meta.url)),
+      databasePath,
+      migrationsDirectory: resources,
+    });
+    try {
+      await reopened.ready;
+      assert.deepEqual(await reopened.store.listPluginTeamDirectGrants(), [grant]);
+      await reopened.store.setPluginTeamDirectGrant({ pluginId, grant: null });
+      assert.deepEqual(await reopened.store.listPluginTeamDirectGrants(), []);
+    } finally {
+      await reopened.close();
+    }
+  } finally {
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+});
+
+test('团队私聊迁移清除未绑定的旧许可，插件移除与新许可清理同时提交', async () => {
+  const db = new DatabaseSync(':memory:');
+  try {
+    await migrateDatabase(
+      db,
+      migrations.filter(({ id }) => id < '0124'),
+      () => {},
+      async () => assert.fail('新库无升级备份'),
+    );
+    db.prepare('INSERT INTO plugin_team_direct_access VALUES (?, 1, 0)').run('connectors.notion');
+    await migrateDatabase(
+      db,
+      migrations,
+      () => {},
+      async () => {},
+    );
+    const store = createRepositories(db);
+    assert.deepEqual(store.listPluginTeamDirectGrants(), []);
+    const plugin = {
+      ...record,
+      installationId: randomUUID(),
+      manifest: { ...record.manifest, id: 'connectors.notion' },
+    };
+    const grant = {
+      installationId: plugin.installationId,
+      digest: plugin.digest,
+      connectionId: randomUUID(),
+      generation: 1,
+      grantVersion: 1,
+    };
+    store.savePluginState({ expectedRevision: 0, state: { revision: 1, plugins: [plugin] } });
+    store.setPluginTeamDirectGrant({ pluginId: plugin.manifest.id, grant });
+    db.exec(
+      "CREATE TRIGGER reject_grant_delete BEFORE DELETE ON plugin_team_direct_access BEGIN SELECT RAISE(ABORT, 'grant-delete-failed'); END;",
+    );
+    const remove = { expectedRevision: 1, state: { revision: 2, plugins: [] } };
+    assert.throws(() => store.savePluginState(remove), /grant-delete-failed/);
+    assert.deepEqual(store.getPluginState(), { revision: 1, plugins: [plugin] });
+    assert.deepEqual(store.listPluginTeamDirectGrants(), [
+      { ...grant, pluginId: plugin.manifest.id },
+    ]);
+    db.exec('DROP TRIGGER reject_grant_delete');
+    store.savePluginState(remove);
+    assert.deepEqual(store.getPluginState(), remove.state);
+    assert.deepEqual(store.listPluginTeamDirectGrants(), []);
+
+    const reinstalled = { ...plugin, installationId: randomUUID() };
+    store.savePluginState({
+      expectedRevision: 2,
+      state: { revision: 3, plugins: [reinstalled] },
+    });
+    assert.deepEqual(store.listPluginTeamDirectGrants(), []);
   } finally {
     db.close();
   }

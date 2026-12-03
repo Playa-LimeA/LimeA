@@ -5,6 +5,7 @@ import {
   isTeamWorkTool,
   teamCanCall,
   teamCanCallAfterRead,
+  teamCanCallPlugin,
 } from '../../shared/contracts/team-notice.ts';
 import { isTeamWorkQuestion } from '../../shared/contracts/team-work.ts';
 import { isTeamDirectSession } from '../../shared/contracts/team-direct.ts';
@@ -279,15 +280,23 @@ export function createRunController(options: RunControllerOptions) {
               : undefined;
             return {
               ...tools,
-              definitions: permitted
-                .map((tool) => {
-                  if (tool.name === 'Ask' && isTeamWorkQuestion(record.inputMessageId))
-                    return tools.teamWorkAskDefinition ?? tool;
-                  if (tool.name === 'Skill') return skill;
-                  if (isTeamLocalReadTool(tool.name)) return tools.teamReadDefinitions?.[tool.name];
-                  return tool;
-                })
-                .filter((tool): tool is ToolDefinition => tool !== undefined),
+              definitions: [
+                ...permitted
+                  .map((tool) => {
+                    if (tool.name === 'Ask' && isTeamWorkQuestion(record.inputMessageId))
+                      return tools.teamWorkAskDefinition ?? tool;
+                    if (tool.name === 'Skill') return skill;
+                    if (isTeamLocalReadTool(tool.name))
+                      return tools.teamReadDefinitions?.[tool.name];
+                    return tool;
+                  })
+                  .filter((tool): tool is ToolDefinition => tool !== undefined),
+                ...(teamCanCallPlugin(record.requestKey, record.inputMessageId, !teamReadResult)
+                  ? ((await tools.dynamicDefinitions?.(record)) ?? []).filter(
+                      (tool) => !teamReadResult || teamCanCallAfterRead(tool.name),
+                    )
+                  : []),
+              ],
             };
           }
           return {

@@ -16,6 +16,7 @@ import {
   type PluginTier,
 } from '../../shared/contracts/plugin-common.ts';
 import {
+  isConnectorPluginManifest,
   pluginBackgroundResource,
   pluginPanels,
   pluginSettingsResource,
@@ -33,17 +34,55 @@ import {
   type PluginCapability,
   type PluginViewMode,
 } from '../../shared/contracts/plugin-management.ts';
-import type { PluginStore } from '../ports/plugin-store.ts';
+import type {
+  ConnectionGrantIdentity,
+  PluginStore,
+  PluginTeamDirectGrant,
+  PluginTeamDirectStore,
+} from '../ports/plugin-store.ts';
+
+type TeamDirectGrantTarget = Omit<ConnectionGrantIdentity, 'grantVersion'>;
+
+function matchesTeamDirectGrantTarget(left: TeamDirectGrantTarget, right: TeamDirectGrantTarget) {
+  return (
+    left.installationId === right.installationId &&
+    left.digest === right.digest &&
+    left.connectionId === right.connectionId &&
+    left.generation === right.generation
+  );
+}
 
 export function createPluginService(options: {
-  store: PluginStore;
+  store: PluginStore & Partial<PluginTeamDirectStore>;
   host: PluginHost;
   dataDirectory: string;
   hostVersion?: string;
+  currentTeamDirectGrant?: (pluginId: string) => ConnectionGrantIdentity | undefined;
 }) {
   const host = options.host;
   let state = structuredClone(DEFAULT_PLUGIN_STATE);
+  const teamDirectGrants = new Map<string, PluginTeamDirectGrant>();
   let mutations: Promise<unknown> = Promise.resolve();
+  const teamDirectGrant = (pluginId: string) => {
+    const grant = teamDirectGrants.get(pluginId);
+    if (!grant) return undefined;
+    const record = state.plugins.find((p) => p.manifest.id === pluginId);
+    if (
+      !record?.enabled ||
+      record.pendingUpdate ||
+      host.failures.has(pluginId) ||
+      !isConnectorPluginManifest(record.manifest) ||
+      record.installationId !== grant.installationId ||
+      record.digest !== grant.digest
+    )
+      return undefined;
+    const current = options.currentTeamDirectGrant?.(pluginId);
+    return current &&
+      current.grantVersion === grant.grantVersion &&
+      matchesTeamDirectGrantTarget(current, grant)
+      ? grant
+      : undefined;
+  };
   const settings = (): PluginSettingsView => ({
     revision: state.revision,
     viewMode: state.viewMode ?? 'auto',
@@ -125,12 +164,13 @@ export function createPluginService(options: {
               },
             }
           : {}),
-        ...(p.manifest.apiVersion === 10 && p.manifest.connections.length && p.installationId
+        ...(isConnectorPluginManifest(p.manifest) && p.installationId
           ? {
               connectionAccess: {
                 installationId: p.installationId,
                 digest: p.digest,
                 permissionLabel: p.manifest.connections[0]!.permissionSet,
+                teamDirectEnabled: Boolean(teamDirectGrant(p.manifest.id)),
               },
             }
           : {}),
@@ -211,6 +251,9 @@ export function createPluginService(options: {
     },
     async initialize() {
       state = await options.store.getPluginState();
+      teamDirectGrants.clear();
+      for (const grant of (await options.store.listPluginTeamDirectGrants?.()) ?? [])
+        teamDirectGrants.set(grant.pluginId, grant);
       synchronizeInstallations();
       if (state.plugins.some((p) => p.pendingUpdate || !p.installationId))
         await persist({
@@ -312,12 +355,46 @@ export function createPluginService(options: {
         return settings();
       });
     },
+    setTeamDirectEnabled(pluginId: string, enabled: boolean, expected?: TeamDirectGrantTarget) {
+      return mutate(async () => {
+        if (typeof enabled !== 'boolean') throw new FileReadError('search-plugin-missing');
+        const record = state.plugins.find((p) => p.manifest.id === pluginId);
+        if (!record) throw new FileReadError('search-plugin-missing');
+        if (!isConnectorPluginManifest(record.manifest))
+          throw new FileReadError('plugin-team-direct-unsupported');
+        if (!options.store.setPluginTeamDirectGrant)
+          throw new FileReadError('plugin-team-direct-unavailable');
+        if (!enabled) {
+          await options.store.setPluginTeamDirectGrant({ pluginId, grant: null });
+          teamDirectGrants.delete(pluginId);
+          return settings();
+        }
+        const current = options.currentTeamDirectGrant?.(pluginId);
+        if (
+          !record.enabled ||
+          record.pendingUpdate ||
+          host.failures.has(pluginId) ||
+          !current ||
+          !expected ||
+          !matchesTeamDirectGrantTarget(current, expected) ||
+          current.installationId !== record.installationId ||
+          current.digest !== record.digest
+        )
+          throw new FileReadError('plugin-team-direct-unavailable');
+        if (teamDirectGrant(pluginId)) return settings();
+        await options.store.setPluginTeamDirectGrant({ pluginId, grant: current });
+        teamDirectGrants.set(pluginId, { ...current, pluginId });
+        return settings();
+      });
+    },
+    teamDirectGrant,
     remove(pluginId: string) {
       return mutate(async () => {
         await persist({
           ...state,
           plugins: state.plugins.filter((p) => p.manifest.id !== pluginId),
         });
+        teamDirectGrants.delete(pluginId);
         await host.unload(pluginId);
         return settings();
       });

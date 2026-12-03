@@ -806,3 +806,31 @@ test('AI 主动开始交互后同条回复夹带的工具不执行', { timeout: 
     db.close();
   }
 });
+
+test('pluginIdOf 返回已注册工具所属插件并在卸载后清除', () => {
+  const registry = createPluginToolRegistry();
+  const manifest = pluginManifestSchema.parse({
+    id: 'connectors.notion',
+    name: 'Notion',
+    version: '1.0.0',
+    apiVersion: 10,
+    hostVersion: '>=0.1.0',
+    entry: 'backend.mjs',
+    connections: [{ provider: 'notion', permissionSet: 'notion-read' }],
+    tools: [
+      {
+        id: 'search',
+        name: '搜索',
+        description: 'Search',
+        modes: ['work', 'chat'],
+        inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+      },
+    ],
+  });
+  const facade = registry.facade(manifest, () => true);
+  facade.register('search', async () => ({ ok: true }));
+  const name = pluginToolName('connectors.notion', 'search');
+  assert.equal(registry.pluginIdOf(name), 'connectors.notion');
+  registry.remove('connectors.notion');
+  assert.equal(registry.pluginIdOf(name), undefined);
+});

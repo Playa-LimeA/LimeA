@@ -578,5 +578,15 @@
     "id": "0122_moments_interaction",
     "file": "0122_moments_interaction.sql",
     "sha256": "1393082cba3a125e989956d63356a8bf333b2c02941f5dc9bdcd03f139c6a391"
+  },
+  {
+    "id": "0123_plugin_team_direct_access",
+    "file": "0123_plugin_team_direct_access.sql",
+    "sha256": "152ea74fdae0e1ca2f25e2784e78188cb519f6528b9fde59e0778dfcbbcf4305"
+  },
+  {
+    "id": "0124_plugin_team_direct_grants",
+    "file": "0124_plugin_team_direct_grants.sql",
+    "sha256": "ea6f106d38211e812a3e79eb11d1e301691697fc4110145fc6e271251acfd684"
   }
 ]

@@ -53,6 +53,10 @@ export const zhPluginDetail = {
   accessFailed: '权限变更未完成，请重试。',
   accessHint:
     '此权限由 LimeA 管理。新增权限从下一次发送消息开始生效；插件更新、停用或重新安装后，需要重新允许。',
+  teamDirectAccess: '团队成员私聊可用',
+  teamDirectAccessHint:
+    '开启后，团队成员可以读取该账号的数据，读到的内容会保留在成员的私聊历史中。',
+  teamDirectAccessRequiresGrant: '需先连接账号并允许插件使用后才可开启；关闭可随时操作。',
   tools: '模型工具',
   toolsHint:
     '写工具在「请求审批」档位逐次确认；「自动审批」与「完全访问」档位下自动放行。只读与写插件自身数据的工具不弹确认。',
@@ -127,6 +131,11 @@ export const enPluginDetail: Record<keyof typeof zhPluginDetail, string> = {
   accessFailed: 'Could not update access. Try again.',
   accessHint:
     'LimeA manages this permission. New access applies to your next message. Updating, disabling or reinstalling the plugin requires a new grant.',
+  teamDirectAccess: 'Available in Team direct chats',
+  teamDirectAccessHint:
+    'When enabled, Team members can read data from this account in direct chats, and read content remains in their direct chat history.',
+  teamDirectAccessRequiresGrant:
+    'Connect the account and allow plugin access before turning this on; you can turn it off at any time.',
   tools: 'Model tools',
   toolsHint:
     'Write tools are confirmed per call in Request approval mode; Auto and Full access run them without a prompt. Read-only and plugin-local writes never prompt.',

@@ -43,6 +43,9 @@ export const isTeamLocalReadTool = (name: string): name is TeamLocalReadTool =>
 
 export const teamCanCallAfterRead = (tool: string) => isTeamLocalReadTool(tool) || tool === 'Ask';
 
+export const teamCanCallPlugin = (key: string, inputId: string, enabled: boolean) =>
+  isTeamUserRun(key) && !isTeamHostInput(inputId) && enabled;
+
 export const teamUserCanCall = (key: string, tool: string) =>
   isTeamUserRun(key) &&
   (isMemoryWriteTool(tool) ||

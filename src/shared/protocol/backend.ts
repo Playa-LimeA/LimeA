@@ -12,6 +12,7 @@ import type { ExternalAgentId } from '../contracts/external-agents';
 import type { PermissionMode } from '../contracts/workspaces';
 import type { ActiveConversationMode } from '../conversation-modes';
 import type { UserProfile } from '../contracts/user-profile';
+import type { SetPluginTeamDirectEnabledInput } from '../contracts/plugin-management';
 
 /** start-run 与模型连接解析共用的连接快照形状。 */
 export interface BackendModelConnection {
@@ -278,6 +279,7 @@ export type BackendOperation =
   | { type: 'test-search-provider'; providerId: string }
   | { type: 'import-plugin'; directory: string; updatePluginId?: string }
   | { type: 'set-plugin-enabled'; pluginId: string; enabled: boolean }
+  | { type: 'set-plugin-team-direct-enabled'; input: SetPluginTeamDirectEnabledInput }
   | {
       type: 'set-plugin-view-mode';
       viewMode: import('../contracts/plugin-management').PluginViewMode;

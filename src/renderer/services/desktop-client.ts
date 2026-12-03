@@ -87,6 +87,7 @@ export function createDesktopClient(i18n: i18n): DesktopApi {
     testSearchProvider: (id) => bridge.testSearchProvider(id),
     importPlugin: (updatePluginId) => bridge.importPlugin(updatePluginId),
     setPluginEnabled: (input) => bridge.setPluginEnabled(input),
+    setPluginTeamDirectEnabled: (input) => bridge.setPluginTeamDirectEnabled(input),
     setPluginViewMode: (input) => bridge.setPluginViewMode(input),
     removePlugin: (id) => bridge.removePlugin(id),
     pluginCommand: (input) => bridge.pluginCommand(input),

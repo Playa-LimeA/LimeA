@@ -24,6 +24,7 @@ export function createCredentialWriter(
       | ReturnType<typeof canonicalBaiduNetdiskWrite>,
     token: string,
     signal: AbortSignal,
+    beforeDispatch?: () => void,
   ) => {
     const google = registration === 'google';
     const github = registration === 'github';
@@ -77,6 +78,7 @@ export function createCredentialWriter(
                 ? dida365Origin
                 : 'https://api.notion.com') + input.path;
     try {
+      beforeDispatch?.();
       const response = await fetcher(targetUrl, {
         method: input.method,
         headers: baiduWire

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import test from 'node:test';
 import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -10,6 +11,7 @@ import { DEFAULT_SEARCH_STATE } from '../../shared/contracts/web-search.ts';
 import { createSearchHttp } from '../../infrastructure/web/search-http.ts';
 import type { PluginState } from '../../shared/contracts/plugin-management.ts';
 import { pluginToolName } from '../../plugins/backend/tool-registry.ts';
+import type { ConnectionGrantIdentity, PluginTeamDirectGrant } from '../ports/plugin-store.ts';
 
 test('memory suppression conflicts reject before persistence and disabling revokes contributions', async () => {
   const root = await mkdtemp(join(tmpdir(), 'limea-memory-plugin-'));
@@ -335,5 +337,180 @@ test('插件状态读取失败阻断初始化，不以空插件列表掩盖数�
     assert.equal(host.records.size, 0);
   } finally {
     await service.dispose();
+  }
+});
+
+test('团队私聊许可只在现有插件安装与连接授权相符时跨重启保留', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'limea-plugin-team-direct-service-'));
+  let state: PluginState = { revision: 0, plugins: [] };
+  const teamDirect = new Map<string, PluginTeamDirectGrant>();
+  const notionId = 'connectors.notion';
+  let currentGrant: ConnectionGrantIdentity | undefined;
+  const makeService = () =>
+    createPluginService({
+      host: createAbilityPluginHost(undefined, undefined, { dataRoot: root }),
+      dataDirectory: join(root, 'managed'),
+      currentTeamDirectGrant: (pluginId) => (pluginId === notionId ? currentGrant : undefined),
+      store: {
+        getPluginState: async () => structuredClone(state),
+        savePluginState: async (input) => {
+          state = structuredClone(input.state);
+          return structuredClone(state);
+        },
+        listPluginTeamDirectGrants: async () => structuredClone([...teamDirect.values()]),
+        setPluginTeamDirectGrant: async ({ pluginId, grant }) => {
+          if (grant) teamDirect.set(pluginId, { ...grant, pluginId });
+          else teamDirect.delete(pluginId);
+        },
+      },
+    });
+  const connectorDir = join(root, 'connector');
+  const plainDir = join(root, 'plain');
+  const connectorManifest = {
+    id: notionId,
+    name: 'Notion',
+    version: '1.0.0',
+    apiVersion: 10,
+    hostVersion: '>=0.1.0',
+    entry: 'backend.mjs',
+    connections: [{ provider: 'notion', permissionSet: 'notion-read' }],
+  };
+  await mkdir(connectorDir);
+  await mkdir(plainDir);
+  await writeFile(join(connectorDir, 'limea.plugin.json'), JSON.stringify(connectorManifest));
+  await writeFile(join(connectorDir, 'backend.mjs'), 'export function apply() {}');
+  await writeFile(
+    join(plainDir, 'limea.plugin.json'),
+    JSON.stringify({
+      id: 'fixture.plain',
+      name: '普通插件',
+      version: '1.0.0',
+      apiVersion: 14,
+      hostVersion: '>=0.1.0',
+      entry: 'backend.mjs',
+    }),
+  );
+  await writeFile(join(plainDir, 'backend.mjs'), 'export function apply() {}');
+  let service = makeService();
+  try {
+    await service.initialize();
+    await service.import(connectorDir);
+    await service.import(plainDir);
+    await service.enable(notionId, true);
+    await service.enable('fixture.plain', true);
+    const initial = service.settings();
+    const connector = initial.plugins.find((p) => p.id === notionId);
+    const plain = initial.plugins.find((p) => p.id === 'fixture.plain');
+    assert.equal(connector?.connectionAccess?.teamDirectEnabled, false);
+    assert.equal(plain?.connectionAccess, undefined);
+    assert.equal(service.teamDirectGrant(notionId), undefined);
+    assert.equal(service.teamDirectGrant('fixture.plain'), undefined);
+
+    await assert.rejects(
+      service.setTeamDirectEnabled('fixture.plain', true),
+      /plugin-team-direct-unsupported/,
+    );
+    await assert.rejects(
+      service.setTeamDirectEnabled(notionId, true),
+      /plugin-team-direct-unavailable/,
+    );
+    const first = {
+      installationId: connector!.connectionAccess!.installationId,
+      digest: connector!.connectionAccess!.digest,
+      connectionId: randomUUID(),
+      generation: 1,
+      grantVersion: 1,
+    };
+    currentGrant = first;
+    await assert.rejects(
+      service.setTeamDirectEnabled(notionId, true),
+      /plugin-team-direct-unavailable/,
+    );
+    const enabledView = await service.setTeamDirectEnabled(notionId, true, first);
+    assert.equal(
+      enabledView.plugins.find((p) => p.id === notionId)?.connectionAccess?.teamDirectEnabled,
+      true,
+    );
+    assert.deepEqual(service.teamDirectGrant(notionId), { ...first, pluginId: notionId });
+
+    await service.dispose();
+    service = makeService();
+    await service.initialize();
+    assert.equal(
+      service.settings().plugins.find((p) => p.id === notionId)?.connectionAccess
+        ?.teamDirectEnabled,
+      true,
+    );
+    assert.deepEqual(service.teamDirectGrant(notionId), { ...first, pluginId: notionId });
+
+    currentGrant = undefined;
+    assert.equal(service.teamDirectGrant(notionId), undefined);
+    assert.equal(
+      service.settings().plugins.find((p) => p.id === notionId)?.connectionAccess
+        ?.teamDirectEnabled,
+      false,
+    );
+    const replacement = { ...first, connectionId: randomUUID() };
+    currentGrant = replacement;
+    assert.equal(service.teamDirectGrant(notionId), undefined);
+    await assert.rejects(
+      service.setTeamDirectEnabled(notionId, true, first),
+      /plugin-team-direct-unavailable/,
+    );
+    await service.setTeamDirectEnabled(notionId, true, replacement);
+    const prior = service.teamDirectGrant(notionId);
+    assert.ok(prior);
+    await service.setTeamDirectEnabled(notionId, true, replacement);
+    assert.equal(service.teamDirectGrant(notionId), prior);
+
+    currentGrant = { ...replacement, grantVersion: 3 };
+    assert.equal(service.teamDirectGrant(notionId), undefined);
+    await service.setTeamDirectEnabled(notionId, true, replacement);
+    const renewed = service.teamDirectGrant(notionId);
+    assert.notEqual(renewed, prior);
+
+    const last = currentGrant;
+    currentGrant = undefined;
+    await service.setTeamDirectEnabled(notionId, false);
+    assert.equal(teamDirect.has(notionId), false);
+    currentGrant = last;
+    assert.equal(service.teamDirectGrant(notionId), undefined);
+    await service.setTeamDirectEnabled(notionId, true, replacement);
+    assert.notEqual(service.teamDirectGrant(notionId), renewed);
+
+    await writeFile(
+      join(connectorDir, 'limea.plugin.json'),
+      JSON.stringify({
+        ...connectorManifest,
+        version: '1.1.0',
+        connections: [{ provider: 'notion', permissionSet: 'notion-read-write' }],
+      }),
+    );
+    const imported = await service.import(connectorDir, notionId);
+    const pending = imported.plugins.find((p) => p.id === notionId);
+    assert.equal(pending?.status, 'pending-restart');
+    assert.equal(service.teamDirectGrant(notionId), undefined);
+
+    await service.dispose();
+    service = makeService();
+    await service.initialize();
+    assert.ok(pending?.connectionAccess);
+    const upgraded = {
+      ...last,
+      installationId: pending.connectionAccess.installationId,
+      digest: pending.connectionAccess.digest,
+      grantVersion: 4,
+    };
+    currentGrant = upgraded;
+    assert.equal(service.teamDirectGrant(notionId), undefined);
+    await assert.rejects(
+      service.setTeamDirectEnabled(notionId, true, replacement),
+      /plugin-team-direct-unavailable/,
+    );
+    await service.setTeamDirectEnabled(notionId, true, upgraded);
+    assert.deepEqual(service.teamDirectGrant(notionId), { ...upgraded, pluginId: notionId });
+  } finally {
+    await service.dispose();
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
 });

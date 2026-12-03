@@ -103,7 +103,7 @@ export function createToolPermissions(
       throw new FileReadError('connection-write-denied', '会话权限已变化，本次操作未执行。');
     await approve(execution, signal, onPending, {
       path: target,
-      automatic: policy.permissionMode !== 'request',
+      automatic: !isTeamDirectSession(run.sessionId) && policy.permissionMode !== 'request',
       kind: 'connection-write',
       accessMode: 'write',
     });

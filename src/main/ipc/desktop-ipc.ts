@@ -56,7 +56,11 @@ import {
   imageOutputRequest,
 } from '../../shared/contracts/image-generation';
 import { saveSearchSourceSchema, searchProviderId } from '../../shared/contracts/web-search';
-import { pluginCommandInputSchema, pluginViewMode } from '../../shared/contracts/plugin-management';
+import {
+  pluginCommandInputSchema,
+  pluginViewMode,
+  setPluginTeamDirectEnabledSchema,
+} from '../../shared/contracts/plugin-management';
 import { updateTownEventSettingsSchema } from '../../shared/contracts/town-events';
 import { removeSkillInputSchema, setSkillEnabledInputSchema } from '../../shared/contracts/skills';
 import { usageStatsRangeSchema, type UsageStatsRequest } from '../../shared/contracts/usage-stats';
@@ -445,6 +449,13 @@ export function registerDesktopIpc(
       });
     },
   );
+  ipcMain.handle(DESKTOP_IPC.setPluginTeamDirectEnabled, (event, input: unknown) => {
+    assertMainFrame(event);
+    return backend.request({
+      type: 'set-plugin-team-direct-enabled',
+      input: setPluginTeamDirectEnabledSchema.parse(input),
+    });
+  });
   ipcMain.handle(DESKTOP_IPC.setPluginViewMode, (event, input: { viewMode?: string }) => {
     assertMainFrame(event);
     return backend.request({
@@ -1762,6 +1773,7 @@ export function registerDesktopIpc(
       DESKTOP_IPC.testSearchProvider,
       DESKTOP_IPC.importPlugin,
       DESKTOP_IPC.setPluginEnabled,
+      DESKTOP_IPC.setPluginTeamDirectEnabled,
       DESKTOP_IPC.setPluginViewMode,
       DESKTOP_IPC.removePlugin,
       DESKTOP_IPC.pluginCommand,

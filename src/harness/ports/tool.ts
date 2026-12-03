@@ -24,6 +24,8 @@ export interface ToolScope
   messageId?: string;
   stepId?: string;
   privateModel?: import('@limea/plugin-api').PluginPrivateModel;
+  /** Live host-side authorization carried to a Team connector tool and its requests. */
+  pluginAccessAllowed?: () => boolean;
 }
 
 export interface ToolDefinition {
