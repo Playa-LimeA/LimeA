@@ -2984,7 +2984,6 @@ export const enUS = {
       language: 'Interface language',
       issue: 'Report an issue',
       version: 'Version',
-      website: 'Website',
       news: 'News',
       unavailable: 'Not connected',
       simplifiedChinese: 'Simplified Chinese',
@@ -3369,7 +3368,6 @@ export const enUS = {
     channelCount: '{{count}} plans or endpoints',
     existingProfiles: '{{count}} existing profiles',
     protocolPreset: 'The catalog has an endpoint for this protocol',
-    protocolPresetShort: 'Preset',
     reasoningTag: 'Supports reasoning',
     channelsDescription:
       'Configure API services, regional endpoints and plans separately with their own keys.',

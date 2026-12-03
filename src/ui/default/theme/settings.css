@@ -697,14 +697,6 @@
   font-size: var(--ui-text-caption);
   font-weight: var(--ui-weight-normal);
 }
-.settings-protocol-preset {
-  padding: 0 var(--ui-space-1);
-  border-radius: var(--ui-radius-sm);
-  background: var(--surface-hover);
-  color: var(--subtle-foreground);
-  font-size: var(--ui-text-sm);
-  font-weight: var(--ui-weight-normal);
-}
 .settings-protocol-options > .settings-protocol-option[aria-pressed='true'] {
   border-color: color-mix(in oklch, var(--primary) 38%, var(--border));
   background: color-mix(in oklch, var(--primary) 24%, var(--card));

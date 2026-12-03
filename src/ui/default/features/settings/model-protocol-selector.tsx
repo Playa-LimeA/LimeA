@@ -20,7 +20,7 @@ export function ModelProtocolSelector({
   onChange,
 }: {
   value: ModelApiProtocol;
-  /** 目录收录了地址的协议会标出“预设”，其余协议需要用户自己填写地址。 */
+  /** 目录收录了地址的协议会在悬浮提示中说明，其余协议需要用户自己填写地址。 */
   presets: Partial<Record<ModelApiProtocol, string>>;
   onChange: (value: ModelApiProtocol) => void;
 }) {
@@ -34,7 +34,6 @@ export function ModelProtocolSelector({
             aria-label={protocol.name}
             aria-pressed={value === protocol.value}
             className="settings-protocol-option"
-            data-preset={hasPreset}
             data-protocol={protocol.value}
             key={protocol.value}
             onClick={() => onChange(protocol.value)}
@@ -44,11 +43,6 @@ export function ModelProtocolSelector({
           >
             <ModelVendorIcon size="var(--ui-icon-md)" vendorId={protocol.vendorId} />
             <span>{protocol.label}</span>
-            {hasPreset && (
-              <span aria-hidden="true" className="settings-protocol-preset">
-                {t('settings.protocolPresetShort')}
-              </span>
-            )}
           </Button>
         );
       })}
