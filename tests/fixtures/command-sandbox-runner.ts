@@ -26,6 +26,7 @@ import {
 } from '../../out/execution/infrastructure/commands/process-driver.js';
 import { createMxcPlan } from '../../out/execution/infrastructure/commands/mxc-plan.js';
 import { createShellCatalog } from '../../out/execution/infrastructure/commands/shells.js';
+import { CommandError } from '../../out/execution/shared/contracts/commands.js';
 import type {
   CommandRecord,
   CommandScope,
@@ -74,7 +75,7 @@ const record = (command: string, timeout = 10000): CommandRecord =>
   }) as unknown as CommandRecord;
 // 沙箱计划只读取授权路径与域名；其余 CommandScope 字段由驱动侧补齐。
 type ScopeOptions = Partial<
-  Pick<CommandScope, 'readPaths' | 'writePaths' | 'domains' | 'projectRoots'>
+  Pick<CommandScope, 'readPaths' | 'writePaths' | 'domains' | 'projectRoots' | 'skillResources'>
 >;
 const scope = (extra: ScopeOptions = {}) =>
   ({ workspaceRoot: root, signal: new AbortController().signal, ...extra }) as CommandScope;
@@ -108,7 +109,10 @@ async function execute(
     const receipt = JSON.parse(await readFile(join(control, saved.executionId + '.json'), 'utf8'));
     // 一秒截止可能早于解释器环境帧；已确认超时仍须验证清理与回执一致性。
     if (result.reason !== 'timeout')
-      check(receipt.environment.path?.length > 0, 'effective PATH missing');
+      check(
+        receipt.environment.path?.length > 0,
+        `effective PATH missing (exit ${result.exitCode}, ${result.reason ?? 'no reason'}): ${stderr.slice(0, 1000)}`,
+      );
     check(
       process.environment?.path === receipt.environment.path,
       'late environment did not reach process observation',
@@ -188,6 +192,59 @@ try {
     { readPaths: [join(external, 'read.txt')] },
   );
   check(fileGrant.stdout.includes('TEST_DATA'), 'single file grant did not reach sandbox');
+  const reservedRoot = join(await realpath(directory), 'skill-staging');
+  const staged = join(reservedRoot, 'active');
+  const sibling = join(reservedRoot, 'other-run');
+  await mkdir(staged, { recursive: true });
+  await mkdir(sibling);
+  const asset = join(staged, 'asset.txt');
+  const siblingAsset = join(sibling, 'asset.txt');
+  const stagedScript = join(staged, 'copy.ps1');
+  const copied = join(root, 'skill-copy.txt');
+  await writeFile(asset, 'staged-resource');
+  await writeFile(siblingAsset, 'sibling-resource');
+  await writeFile(
+    stagedScript,
+    `param([string]$destination, [string]$other)
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'asset.txt') -Destination $destination -ErrorAction Stop
+try{[IO.File]::WriteAllText((Join-Path $PSScriptRoot 'asset.txt'),'BAD');'OWN=ALLOW'}catch{'OWN=DENY'}
+try{[IO.File]::ReadAllText($other)|Out-Null;'SIBLING=ALLOW'}catch{'SIBLING=DENY'}`,
+  );
+  const skillScope = (read: boolean, active = true): ScopeOptions => ({
+    readPaths: read ? [staged] : [],
+    skillResources: {
+      reservedRoot,
+      readRoots: read ? [staged] : [],
+      async recheck() {
+        if (!active) throw new CommandError('INVALID_SCOPE', 'Revoked in native test');
+      },
+    },
+  });
+  const withoutSkill = await execute(
+    `try{[IO.File]::ReadAllText(${q(asset)})|Out-Null;'STAGE=ALLOW'}catch{'STAGE=DENY'};exit 0`,
+    skillScope(false),
+  );
+  check(withoutSkill.stdout.includes('STAGE=DENY'), 'unrequested skill mount was accessible');
+  const skill = await execute(
+    `& ${q(stagedScript)} ${q(copied)} ${q(siblingAsset)};exit 0`,
+    skillScope(true),
+  );
+  check(skill.stdout.includes('OWN=DENY'), 'read-only skill mount allowed a write');
+  check(skill.stdout.includes('SIBLING=DENY'), 'skill mount exposed another run');
+  check((await readFile(copied, 'utf8')) === 'staged-resource', 'staged script did not copy asset');
+  await assert.rejects(
+    driver.start(record('exit 0'), scope({ ...skillScope(false), readPaths: [reservedRoot] })),
+    { code: 'INVALID_SCOPE' },
+  );
+  const revokedMarker = join(root, 'revoked-skill-start.txt');
+  await assert.rejects(
+    driver.start(
+      record(`[IO.File]::WriteAllText(${q(revokedMarker)},'BAD')`),
+      scope(skillScope(true, false)),
+    ),
+    { code: 'INVALID_SCOPE' },
+  );
+  await assert.rejects(access(revokedMarker), { code: 'ENOENT' });
   const multiFolder = await execute(
     `[IO.File]::WriteAllText(${q(join(root, 'first-member.txt'))},'first');[IO.File]::WriteAllText(${q(join(external, 'second-member.txt'))},'second');try{[IO.File]::ReadAllText(${q(join(protectedRoot, 'read.txt'))})|Out-Null;'THIRD=ALLOW'}catch{'THIRD=DENY'};exit 0`,
     { projectRoots: await Promise.all([root, external].map((folder) => realpath(folder))) },

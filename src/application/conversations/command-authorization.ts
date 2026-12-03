@@ -16,7 +16,7 @@ import {
   type ShellInput,
 } from '../../shared/contracts/commands.ts';
 import type { PermissionMode } from '../../shared/contracts/workspaces.ts';
-import { isWithinGrant } from '../files/workspace-rules.ts';
+import { isWithinGrant, pathsMatch } from '../files/workspace-rules.ts';
 import type { ConversationStore } from '../ports/conversation-store.ts';
 import type { ApproveTarget } from './tool-approval.ts';
 import { formatDeviceLocalTime } from '../../shared/device-local-time.ts';
@@ -30,6 +30,24 @@ export function deviceTimeNotice(): ModelMessage {
   };
 }
 
+export interface CommandSkillResources {
+  readonly reservedRoot: string;
+  resolveCommandReadRoot(
+    runId: string,
+    path: string,
+    signal: AbortSignal,
+  ): Promise<string | undefined>;
+}
+
+const overlaps = (root: string, path: string) =>
+  isWithinGrant(root, path) || isWithinGrant(path, root);
+
+const invalidSkillScope = () =>
+  new CommandError(
+    'INVALID_SCOPE',
+    '技能资源只允许声明本轮有效副本的确切目录并指定只读，不能授权其父目录、子目录或写入',
+  );
+
 async function commandGrants(
   store: Pick<ConversationStore, 'listRunScopes'>,
   runId: string,
@@ -39,8 +57,19 @@ async function commandGrants(
   access: ShellInput['access'],
   full: boolean,
   approve: ApproveTarget,
+  resources?: { reservedRoot: string; allowReadRoot(path: string): Promise<void> },
 ) {
   const scopes = await store.listRunScopes(runId);
+  if (resources) {
+    const reserved = resources.reservedRoot;
+    if ([cwd, ...projectRoots].some((path) => overlaps(reserved, path))) throw invalidSkillScope();
+    for (const scope of scopes) {
+      if (scope.kind !== 'file' && scope.kind !== 'directory') continue;
+      const canonical = await realpath(scope.path).catch(() => scope.path);
+      if (overlaps(reserved, scope.path) || overlaps(reserved, canonical))
+        throw invalidSkillScope();
+    }
+  }
   const directories = [
     ...(access?.directories ?? []),
     ...(!projectRoots.some((folder) => isWithinGrant(folder, cwd))
@@ -48,9 +77,18 @@ async function commandGrants(
       : []),
   ];
   for (const entry of directories) {
-    const path = await realpath(resolve(root, entry.path));
+    const requested = resolve(root, entry.path);
+    const path = await realpath(requested);
     if (!(await stat(path)).isDirectory())
       throw new CommandError('INVALID_SCOPE', '额外授权必须指向现有目录');
+    if (
+      resources &&
+      (overlaps(resources.reservedRoot, requested) || overlaps(resources.reservedRoot, path))
+    ) {
+      if (entry.mode !== 'read' || !pathsMatch(requested, path)) throw invalidSkillScope();
+      await resources.allowReadRoot(path);
+      continue;
+    }
     if (
       !full &&
       !projectRoots.some((folder) => isWithinGrant(folder, path)) &&
@@ -146,6 +184,7 @@ export function createCommandAuthorization(
   store: Pick<ConversationStore, 'getSession' | 'listRunScopes'>,
   assertCommandMode?: (mode: PermissionMode, needs?: { domains?: boolean }) => void,
   resolveCommandShell?: (mode: PermissionMode) => Promise<ShellSnapshot>,
+  skillResources?: CommandSkillResources,
 ) {
   const commandShells = new Map<string, ShellSnapshot>();
   return {
@@ -237,6 +276,14 @@ export function createCommandAuthorization(
       if (!(await stat(cwd)).isDirectory())
         throw new CommandError('INVALID_CWD', '命令工作目录必须存在且为目录');
       const full = policy.permissionMode === 'full';
+      const resources = full ? undefined : skillResources;
+      const skillRoots = new Set<string>();
+      const checkSkillRoot = async (path: string) => {
+        if (base.signal.aborted) throw new CommandError('COMMAND_CANCELLED');
+        const canonical = await resources?.resolveCommandReadRoot(run.runId, path, base.signal);
+        if (base.signal.aborted) throw new CommandError('COMMAND_CANCELLED');
+        if (!canonical || !pathsMatch(path, canonical)) throw invalidSkillScope();
+      };
       // 域名授权依赖平台的网络代理（Linux 需要 socat）：不可用时在请求授权前报错，不让用户批准后才得知。
       if (!full && input.access?.domains?.length)
         assertCommandMode?.(policy.permissionMode ?? 'request', { domains: true });
@@ -249,9 +296,20 @@ export function createCommandAuthorization(
         input.access,
         full,
         approve,
+        resources && {
+          reservedRoot: resources.reservedRoot,
+          async allowReadRoot(path) {
+            await checkSkillRoot(path);
+            skillRoots.add(path);
+          },
+        },
       );
-      const hasTemporaryGrants = !full && scopes.some((scope) => scope.kind !== 'browser');
-      if (input.run_in_background && hasTemporaryGrants)
+      const hasTemporaryGrants =
+        !full && (skillRoots.size > 0 || scopes.some((scope) => scope.kind !== 'browser'));
+      if (
+        hasTemporaryGrants &&
+        (input.run_in_background || (skillRoots.size > 0 && input.completion_policy === 'detached'))
+      )
         throw new CommandError(
           'BACKGROUND_SCOPE_UNSUPPORTED',
           '本次运行存在临时目录或网络授权，请以前台方式执行；后台任务不能延长临时授权',
@@ -261,13 +319,15 @@ export function createCommandAuthorization(
       const requestBlockedAccess = async (
         inferred: readonly InferredCommandPath[],
       ): Promise<BlockedAccessOutcome> => {
-        const targets = await blockedAccessTargets(inferred, {
-          root,
-          projectRoots,
-          scopes: await store.listRunScopes(run.runId),
-          systemRoot: process.env['SystemRoot'],
-          readRoots: process.platform === 'linux' ? LINUX_READ_ROOTS : undefined,
-        });
+        const targets = (
+          await blockedAccessTargets(inferred, {
+            root,
+            projectRoots,
+            scopes: await store.listRunScopes(run.runId),
+            systemRoot: process.env['SystemRoot'],
+            readRoots: process.platform === 'linux' ? LINUX_READ_ROOTS : undefined,
+          })
+        ).filter((target) => !resources || !overlaps(resources.reservedRoot, target.path));
         if (targets.length === 0) return { status: 'none', approved: [], denied: [] };
         if (targets.length > BLOCKED_ACCESS_LIMIT)
           return { status: 'too-many', approved: [], denied: [] };
@@ -298,9 +358,21 @@ export function createCommandAuthorization(
         permissionMode: policy.permissionMode,
         shellSnapshot: actual,
         hasTemporaryGrants,
-        readPaths: scopes
-          .filter((s) => s.kind === 'file' || s.kind === 'directory')
-          .map((s) => s.path),
+        ...(resources
+          ? {
+              skillResources: {
+                reservedRoot: resources.reservedRoot,
+                readRoots: [...skillRoots],
+                async recheck() {
+                  for (const path of skillRoots) await checkSkillRoot(path);
+                },
+              },
+            }
+          : {}),
+        readPaths: [
+          ...scopes.filter((s) => s.kind === 'file' || s.kind === 'directory').map((s) => s.path),
+          ...skillRoots,
+        ],
         writePaths: scopes
           .filter((s) => s.kind === 'directory' && s.accessMode === 'write')
           .map((s) => s.path),

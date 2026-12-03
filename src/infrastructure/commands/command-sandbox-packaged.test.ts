@@ -8,14 +8,15 @@ test(
   '打包资源中的 MXC 接口、原生库和辅助进程保持真实隔离行为',
   { timeout: 120000, skip: process.platform !== 'win32' || process.arch !== 'x64' },
   async () => {
+    const packageDirectory = resolve(process.env.LIMEA_TEST_PACKAGE_DIR ?? 'release/win-unpacked');
     const { stdout } = await promisify(execFile)(
-      resolve('release/win-unpacked/LimeA.exe'),
+      resolve(packageDirectory, 'LimeA.exe'),
       ['tests/fixtures/command-sandbox-runner.ts'],
       {
         env: {
           ...process.env,
           ELECTRON_RUN_AS_NODE: '1',
-          LIMEA_COMMAND_RESOURCE_BASE: resolve('release/win-unpacked/resources/app.asar/out/main'),
+          LIMEA_COMMAND_RESOURCE_BASE: resolve(packageDirectory, 'resources/app.asar/out/main'),
         },
         windowsHide: true,
         timeout: 110000,

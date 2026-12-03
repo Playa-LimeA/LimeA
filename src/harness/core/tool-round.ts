@@ -116,6 +116,13 @@ export async function executeToolRound(args: {
         entry.record = value;
       },
     });
+    if (
+      updated.status === 'succeeded' &&
+      updated.name === 'Skill' &&
+      updated.result?.type === 'skill' &&
+      !controller.signal.aborted
+    )
+      await stepTools.skillToolCommitted?.(record, updated.result, controller.signal);
     if (updated.status === 'succeeded' && updated.name === initialTool) initialTool = undefined;
     // A write with an unconfirmed outcome must not be replayed by this response
     // or by a subsequent model step. The persisted execution remains authoritative.

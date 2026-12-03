@@ -4,6 +4,7 @@ import type { ConversationCommandReceipt } from '../../../../shared/contracts/co
 import { useConversationCommands } from './use-conversation-commands';
 import { ConversationCommandFeedback } from './conversation-command-feedback';
 import { appendPluginPrompt, type PluginPromptDraft } from '../../../../shared/plugin-prompt';
+import { composerMentions } from '../../../../shared/composer-mention';
 import type { KnowledgeChatRequest } from '../knowledge/knowledge-chat';
 import { McpSettingsPage } from '../settings/mcp-settings-page';
 import { useCommandRuntime } from './use-command-runtime';
@@ -131,6 +132,9 @@ type KnowledgeChatDraft = KnowledgeChatRequest & {
   id: string;
   mode: ActiveConversationMode;
 };
+
+const hasSkillMention = (content: string) =>
+  composerMentions(content).some((mention) => mention.kind === 'skill');
 
 export function WorkspacePage({ services }: { services: DesktopApi }) {
   const [nickname, setNickname] = useState('');
@@ -429,6 +433,22 @@ function WorkspaceContent({
   const selectedModel = chat.modelOptions.find(
     (option) => option.offeringId === chat.modelSettings.offeringId,
   );
+  const skillWorkspace =
+    chat.workspaceChoice.draft.workspace ?? chat.workspaceChoice.selection?.defaultWorkspace;
+  const canUseSkillWorkspace =
+    chat.activeSession?.workspaceBoundAt != null
+      ? Boolean(chat.activeSession.workspaceRoot)
+      : Boolean(skillWorkspace && skillWorkspace.available !== false);
+  const canSelectSkill =
+    nativeWorkControls &&
+    modeConfig.tools.includes('Skill') &&
+    chat.modelSettings.configured &&
+    Boolean(selectedModel?.supportsToolCalling) &&
+    canUseSkillWorkspace;
+  const isQueuedSkillBlocked = useCallback(
+    (content: string) => !canSelectSkill && hasSkillMention(content),
+    [canSelectSkill],
+  );
   const [settingsPage, setSettingsPage] = useState<SettingsPageId>('models');
   const [hasOpenedSettings, setHasOpenedSettings] = useState(false);
   const [hasOpenedAutomations, setHasOpenedAutomations] = useState(false);
@@ -713,14 +733,18 @@ function WorkspaceContent({
       !queued ||
       queued.sessionId !== chat.activeSessionId ||
       chat.isRunning ||
-      commandRuntime.runId
+      commandRuntime.runId ||
+      isSavingModelSettings ||
+      modelSavePending.current
     )
       return;
     queuedCommandSend.current = null;
+    // 保留已经落库的待发送内容，切回兼容模型后由用户显式重试。
+    if (isQueuedSkillBlocked(queued.content)) return;
     void chat.sendMessage(queued.content, undefined, undefined, queued.requestId, {
       preserveDraft: true,
     });
-  }, [chat, commandRuntime.runId]);
+  }, [chat, commandRuntime.runId, isQueuedSkillBlocked, isSavingModelSettings]);
   const browser = useBrowserStatus(services, chat.activeSessionId, active && statusPanelOpen);
   const [browserNavigation, setBrowserNavigation] = useState<BrowserNavigation | null>(null);
   const openBrowser = useCallback(
@@ -1125,7 +1149,10 @@ function WorkspaceContent({
     if (!chat.activeSessionId || !commandRuntime.runId) return;
     const sessionId = chat.activeSessionId;
     const submittedDraft = chat.workspaceChoice.current.current;
-    const content = submittedDraft.content.trim();
+    const preserveDraft =
+      (!canSelectSkill || isSavingModelSettings || modelSavePending.current) &&
+      hasSkillMention(submittedDraft.content);
+    const content = preserveDraft ? '' : submittedDraft.content.trim();
 
     const executionIds = commandRuntime.records
       .filter(
@@ -1161,7 +1188,7 @@ function WorkspaceContent({
     if (commandReleaseRequest.current === request) commandReleaseRequest.current = null;
     if (content && chat.workspaceChoice.current.current.id === submittedDraft.id)
       queuedCommandSend.current = { sessionId, requestId, content };
-    chat.workspaceChoice.clearSubmittedDraft(submittedDraft);
+    if (!preserveDraft) chat.workspaceChoice.clearSubmittedDraft(submittedDraft);
   };
   const stopWorkSession = async () => {
     // 会话级停止：先暂停队列再取消运行，避免下一条刚好开始。
@@ -1256,17 +1283,27 @@ function WorkspaceContent({
         <CommandRunActions
           key={chat.activeSessionId}
           snapshot={commandRuntime}
-          onReleaseEnd={releaseCommandRun}
-          onSendQueued={(content, requestId) =>
-            chat.sendMessage(content, undefined, undefined, requestId, { preserveDraft: true })
+          preserveDraftOnRelease={
+            (!canSelectSkill || isSavingModelSettings) &&
+            hasSkillMention(chat.workspaceChoice.draft.content)
           }
+          modelSelectionPending={isSavingModelSettings}
+          isQueuedSkillBlocked={isQueuedSkillBlocked}
+          onReleaseEnd={releaseCommandRun}
+          onSendQueued={(content, requestId) => {
+            if (modelSavePending.current || isSavingModelSettings || isQueuedSkillBlocked(content))
+              return Promise.resolve(false);
+            return chat.sendMessage(content, undefined, undefined, requestId, {
+              preserveDraft: true,
+            });
+          }}
         />
       )}
       <ChatComposer
         suggestion={suggestion}
         notice={<ChatErrorNotice error={composerError} onDismiss={chat.clearError} />}
         skillsServices={services}
-        skillsAllowed={nativeWorkControls && modeConfig.tools.includes('Skill')}
+        canSelectSkill={canSelectSkill}
         pluginMode={
           nativeWorkControls && active && activeView === 'workspace' && statusWorkspaceRoot
             ? conversationMode

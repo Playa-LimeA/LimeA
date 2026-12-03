@@ -77,6 +77,8 @@ export interface StartRun {
   title?: string;
   requestKey: string;
   content: string;
+  /** 会话应用层确认原始 content 来自已准入的人类消息。 */
+  humanInput?: true;
   modelRef: string;
   loadHistory: (
     inputMessageId: string,
@@ -87,6 +89,7 @@ export interface StartRun {
       reportContextCompaction: (state: ContextCompactionProgress) => void;
       observedTokens?: number;
       additionalTokens?: number;
+      skillContextTokens?: number;
       preferences?: import('../../shared/contracts/model-preferences.ts').ModelPreferences;
       /** 已装载的当前用户消息，供上下文估算使用。 */
       inputContent?: import('ai').UserModelMessage['content'];
@@ -182,6 +185,15 @@ export interface RunControllerOptions {
       run: RunRecord,
       definitions: readonly ToolDefinition[],
     ) => Promise<readonly ModelMessage[]>;
+    prepareSkillContext?: (
+      run: RunRecord,
+      input: { texts: readonly string[]; signal: AbortSignal },
+    ) => Promise<import('../ports/model-driver.ts').SkillPreloadPlan | undefined>;
+    skillToolCommitted?: (
+      run: RunRecord,
+      result: import('../../shared/contracts/tools/skill.ts').SkillResult,
+      signal: AbortSignal,
+    ) => void | Promise<void>;
     projectMessages?: (
       run: RunRecord,
       messages: readonly ModelMessage[],

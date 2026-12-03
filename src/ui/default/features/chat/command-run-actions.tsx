@@ -6,10 +6,16 @@ import { Button } from '../../components/ui/button';
 /** Only pending user decisions belong beside the composer; command records stay in messages. */
 export function CommandRunActions({
   snapshot,
+  preserveDraftOnRelease,
+  modelSelectionPending,
+  isQueuedSkillBlocked,
   onReleaseEnd,
   onSendQueued,
 }: {
   snapshot: CommandRuntimeSnapshot;
+  preserveDraftOnRelease: boolean;
+  modelSelectionPending: boolean;
+  isQueuedSkillBlocked(content: string): boolean;
   onReleaseEnd(): Promise<void>;
   onSendQueued(content: string, requestId: string): Promise<boolean>;
 }) {
@@ -45,22 +51,34 @@ export function CommandRunActions({
           disabled={pending}
           onClick={() => void perform(onReleaseEnd)}
         >
-          {t('command.lifecycle.releaseEnd')}
+          {t(
+            preserveDraftOnRelease
+              ? 'command.lifecycle.releaseEndKeepDraft'
+              : 'command.lifecycle.releaseEnd',
+          )}
         </Button>
       )}
-      {snapshot.queued.map((queued) => (
-        <div key={queued.requestId}>
-          <p>{queued.content}</p>
-          <Button
-            size="sm"
-            variant="ghost"
-            disabled={pending || snapshot.runId !== null}
-            onClick={() => void perform(() => onSendQueued(queued.content, queued.requestId))}
-          >
-            {t('command.lifecycle.sendQueued')}
-          </Button>
-        </div>
-      ))}
+      {snapshot.queued.map((queued) => {
+        const skillBlocked = isQueuedSkillBlocked(queued.content);
+        return (
+          <div key={queued.requestId}>
+            <p>{queued.content}</p>
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={pending || modelSelectionPending || skillBlocked || snapshot.runId !== null}
+              onClick={() => void perform(() => onSendQueued(queued.content, queued.requestId))}
+            >
+              {t('command.lifecycle.sendQueued')}
+            </Button>
+            {skillBlocked && (
+              <p className="conversation-command-feedback" role="status">
+                {t('command.lifecycle.queuedSkillUnavailable')}
+              </p>
+            )}
+          </div>
+        );
+      })}
       {error && <p role="alert">{error}</p>}
     </div>
   );

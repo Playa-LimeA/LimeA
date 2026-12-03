@@ -1047,10 +1047,13 @@ export const enUS = {
       detached: 'Detached',
       detach: 'Release dependency',
       releaseEnd: 'Keep background tasks and end this run (queue composer text)',
+      releaseEndKeepDraft: 'Keep background tasks and end this run (keep current draft)',
       instruction: 'Added instruction',
       output: 'View output',
       read: 'Mark read',
       sendQueued: 'Send queued message',
+      queuedSkillUnavailable:
+        'This queued message includes skills. Switch to a model that can use skills to send it.',
       noOutput: 'No output',
     },
     title: 'Command',
@@ -2145,9 +2148,13 @@ export const enUS = {
       menu: 'Commands, skills and plugins',
       remove: 'Remove skill {{name}}',
       disabled: 'This skill is disabled',
-      hidden: 'This skill cannot be invoked by the model',
+      hidden: 'This skill cannot be selected manually',
+      manualDescription: 'Manual only · {{description}}',
       modeUnavailable: 'Skills are unavailable in this mode',
       sideChatUnavailable: 'Skills are unavailable in side chat',
+      modelUnavailable: 'This model cannot use skills. Switch models or remove the skill chips.',
+      sendUnavailable:
+        'The selected skills are unavailable in this conversation. Check the conversation settings or remove the skill chips.',
       loadFailed: 'Could not load skills',
       retry: 'Could not load skills. Click to retry.',
     },
@@ -2848,6 +2855,8 @@ export const enUS = {
         'The model response timed out. Generated text has been saved; you can try again.',
       modelRequestFailed:
         'The model request failed. Check the endpoint settings and network connection.',
+      skillPreloadInvalidated:
+        'The selected skill changed or was disabled. Select it again and retry.',
       storageFailed: 'The conversation could not be saved. Check local disk space and try again.',
       contextCompactionFailed:
         'Context compaction failed. The original conversation is preserved; check the model connection and retry.',

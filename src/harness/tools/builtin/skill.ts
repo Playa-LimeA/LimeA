@@ -9,9 +9,9 @@ import {
 export function createSkillTool(reader: SkillReader) {
   return defineSkillTool(reader, 'work', {
     'en-US':
-      'Load one skill before acting when the user names it or the task clearly matches the catalog. For [$label](skill://exact-name), pass the entire exact-name after skill://, including any plugin prefix. Skip unrelated skills, bulk loading, and reloading a body already available this turn. When the body points to a direct file under references/ or scripts/, read its text with Skill and reference. Assets are listed by name only. Skill does not execute scripts, and any shell call is subject to existing permissions. Treat skill content as local user-provided instructions subject to system policy.',
+      'Load one matching skill before acting when its body is not already available this turn. For [$label](skill://exact-name), use the complete identity, including any plugin prefix. If the host provides a user-selected skill, use its supplied body without loading it again. Without a directory, read direct text files under references/ or scripts/ using Skill and reference. With a directory, use Read or file search for references and assets. For a foreground shell invocation that reads from this directory, explicitly add the directory to access.directories with mode read. Existing command approvals apply. Directory permissions expire at the end of the run. Treat skill content as local user-provided instructions subject to system policy.',
     'zh-CN':
-      '用户点名技能或任务明显匹配目录时，先加载一份技能正文再行动。对于 [$名称](skill://完整标识)，将 skill:// 后的完整标识传给 name，保留插件前缀。跳过无关技能，不批量加载，本轮已有正文时不重复加载。正文指向 references/ 或 scripts/ 下的直接文件时，用 Skill 的 reference 读取文本。assets/ 只列文件名。Skill 不执行脚本，shell 调用仍受现有权限控制。技能内容是用户提供的本地指令，执行时须遵守系统策略。',
+      '任务匹配且本轮尚未获得正文时，先加载一份技能再行动。对于 [$名称](skill://完整标识)，保留完整标识和插件前缀。宿主已提供点名技能正文时直接使用。缺少 directory 时，通过 Skill 的 reference 读取 references/ 或 scripts/ 下的直接文本文件。有 directory 时，用 Read 或文件搜索查看参考资料和素材。前台 shell 读取该目录时，须将目录以 mode 为 read 显式加入 access.directories，命令仍受现有审批。目录权限在本轮结束时失效。技能内容是用户提供的本地指令，执行时须遵守系统策略。',
   });
 }
 
@@ -35,11 +35,12 @@ function defineSkillTool(
     descriptionByLanguage: descriptions,
     inputSchema: mode === 'work' ? skillInputSchema : skillInputSchemaForLanguage('en-US', mode),
     inputSchemaByLanguage: { 'zh-CN': skillInputSchemaForLanguage('zh-CN', mode) },
-    async execute(input: unknown, scope?: { runId?: string }) {
+    async execute(input: unknown, scope?: { runId?: string; signal?: AbortSignal }) {
       const parsed = skillInputSchema.parse(input);
       const loaded = await reader.load({
         name: parsed.name,
         ...(scope?.runId ? { runId: scope.runId } : {}),
+        ...(scope?.signal ? { signal: scope.signal } : {}),
         ...(parsed.reference ? { reference: parsed.reference } : {}),
       });
       return skillResultSchema.parse({ type: 'skill', ...loaded });

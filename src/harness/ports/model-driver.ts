@@ -26,6 +26,7 @@ export interface ModelAttemptLifecycle {
       | 'modelName'
       | 'protocol'
       | 'contextBreakdown'
+      | 'skillPreloadTokens'
       | 'maxOutputTokens'
       | 'reasoningRecoveryAllowed'
     >,
@@ -54,6 +55,7 @@ export type ModelFailureCode =
   | 'model-empty-response'
   | 'model-output-blocked'
   | 'model-output-limit-unknown'
+  | 'skill-preload-invalidated'
   | 'tools-unavailable';
 
 export type ModelEvent =
@@ -120,6 +122,25 @@ export type PrepareModelContext = (input: {
   estimate: (additions: ContextAdditions) => Promise<number | null>;
 }) => Promise<ContextAdditions>;
 
+export type SkillPreloadMessage = Extract<ModelMessage, { role: 'user' }>;
+
+export interface MaterializedSkillPreload {
+  message: SkillPreloadMessage;
+  revalidate(signal: AbortSignal): Promise<void>;
+  activate?: (signal: AbortSignal) => void | Promise<void>;
+}
+
+export interface SkillPreloadCandidate {
+  name: string;
+  preview: SkillPreloadMessage;
+  materialize(signal: AbortSignal): Promise<MaterializedSkillPreload>;
+}
+
+export interface SkillPreloadPlan {
+  candidates: readonly SkillPreloadCandidate[];
+  notices: readonly SkillPreloadMessage[];
+}
+
 export interface ModelDriver {
   modelId?: string;
   contextWindow?: number | undefined;
@@ -140,6 +161,10 @@ export interface ModelDriver {
      * 只说明之前的消息不含每步重新生成的内容，不承诺与上次请求一致。
      */
     runtimeSuffixStart?: number;
+    /** 原始的本轮用户输入或最近一条已冻结的用户补充消息。 */
+    humanPrompt?: string;
+    skillPreload?: SkillPreloadPlan;
+    onSkillPreloadPrepared?: (input: { messages: readonly ModelMessage[]; tokens: number }) => void;
     /** 本轮项目约定及当前用户输入在请求副本中的位置。 */
     projectInstructions?: { text: string; userMessageIndex: number };
     signal: AbortSignal;

@@ -7,6 +7,7 @@ import type { MxcRequest } from '../sandbox/mxc-runtime.ts';
 import { windowsCommandLine } from './windows-job.ts';
 import { restrictedShellReason } from './shell-support.ts';
 import { consoleLauncher } from './console-launcher.ts';
+import { assertSkillResourceMounts } from './skill-resource-mounts.ts';
 
 const path = z.string().min(1).max(4096);
 export const mxcPlanSchema = z
@@ -24,6 +25,7 @@ export const mxcPlanSchema = z
     resources: path,
     srtHelper: path,
     consoleLauncher: path.optional(),
+    awaitSkillStart: z.literal(true).optional(),
   })
   .strict();
 export type MxcPlan = z.infer<typeof mxcPlanSchema>;
@@ -81,11 +83,21 @@ export async function createMxcPlan(
         return child === '' || (!isAbsolute(child) && child !== '..' && !child.startsWith('..\\'));
       }),
   );
+  const cwd = scope.skillResources ? await directory(record.cwd) : record.cwd;
+  if (scope.skillResources)
+    assertSkillResourceMounts(
+      scope.skillResources,
+      [
+        ...readonly.map((path) => ({ source: path, target: path, mode: 'ro' as const })),
+        ...readwritePaths.map((path) => ({ source: path, target: path, mode: 'rw' as const })),
+      ],
+      cwd,
+    );
   return mxcPlanSchema.parse({
     executionId: record.executionId,
     logVersion: record.logVersion,
     command: record.command,
-    cwd: record.cwd,
+    cwd,
     shell: record.shell,
     readonlyPaths: [...new Set(readonly)],
     readwritePaths: [...new Set(readwritePaths)],
@@ -95,6 +107,7 @@ export async function createMxcPlan(
     resources: options.resources,
     srtHelper: options.srtHelper,
     ...(launcher ? { consoleLauncher: launcher } : {}),
+    ...(scope.skillResources?.readRoots.length ? { awaitSkillStart: true } : {}),
   });
 }
 export function mxcRequest(plan: MxcPlan, proxyUrl: string, nonce?: string): MxcRequest {

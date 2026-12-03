@@ -15,7 +15,7 @@ import { isBudgetedContextTool } from '../../shared/knowledge-context-budget.ts'
 import { isMemoryWriteTool } from '../../shared/contracts/tools/memory.ts';
 import { modeAllowsTool } from '../../shared/conversation-modes.ts';
 import type { ToolDefinition } from '../ports/tool.ts';
-import type { ModelDriver } from '../ports/model-driver.ts';
+import type { ModelDriver, SkillPreloadPlan } from '../ports/model-driver.ts';
 import type { RunRecord } from '../ports/run-store.ts';
 import type { RunEvent } from '../ports/run-events.ts';
 import { ToolStorageError } from '../tools/dispatcher.ts';
@@ -35,6 +35,14 @@ import { executeToolRound } from './tool-round.ts';
 import { finishRun } from './finish-run.ts';
 import type { StartExternalRun, StartRun, RunControllerOptions, RunTrace } from './run-types.ts';
 export type { StartRun } from './run-types.ts';
+
+function skillPreloadTokens(plan: SkillPreloadPlan | undefined): number {
+  if (!plan || (!plan.candidates.length && !plan.notices.length)) return 0;
+  return estimateContextTokens([
+    ...plan.candidates.map((candidate) => candidate.preview),
+    ...plan.notices,
+  ]);
+}
 
 export class HarnessError extends Error {
   readonly code: 'harness-closed' | 'conversation-storage-failed';
@@ -180,6 +188,29 @@ export function createRunController(options: RunControllerOptions) {
             return;
           }
         }
+        const teamDirect = isTeamDirectSession(record.sessionId);
+        const humanTexts = input.humanInput ? [input.content] : [];
+        const prepareSkillContext = tools?.prepareSkillContext;
+        const mayPreload = Boolean(
+          prepareSkillContext &&
+          !teamDirect &&
+          input.workspaceRoot &&
+          modeAllowsTool(record.conversationMode ?? input.conversationMode ?? 'work', 'Skill') &&
+          (coordination?.permits(record, 'Skill') ?? true),
+        );
+        const prepareSkills = () =>
+          humanTexts.length
+            ? prepareSkillContext?.(record, { texts: humanTexts, signal: controller.signal })
+            : undefined;
+        const initialHumanTextCount = humanTexts.length;
+        const initialSkills =
+          mayPreload &&
+          input.model.toolsSupported &&
+          !input.requiredTool &&
+          tools?.definitions.some((tool) => tool.name === 'Skill')
+            ? await prepareSkills()
+            : undefined;
+        const initialSkillTokens = skillPreloadTokens(initialSkills);
         try {
           history = await input.loadHistory(record.inputMessageId, {
             inputContent,
@@ -188,6 +219,7 @@ export function createRunController(options: RunControllerOptions) {
             signal: controller.signal,
             reportContextCompaction: (state) =>
               notify({ ...identity, type: 'context-compaction-updated', state }),
+            ...(initialSkillTokens ? { skillContextTokens: initialSkillTokens } : {}),
             ...(preferences ? { preferences } : {}),
           });
           projectInstructions = await input.getProjectInstructions?.();
@@ -208,10 +240,10 @@ export function createRunController(options: RunControllerOptions) {
         const messages: ModelMessage[] = [...history, userMessage];
         let historyLength = history.length;
         let observedTokens: number | undefined;
+        let observedSkillTokens = 0;
         // 特性过滤跟随当前 Driver：轮中换模型后，工具与图片输入能力在下一个 step 重判。
         // WebSearch 的开关与本步 Driver 的搜索计划同源（运行记录的 searchPlan 取自首步
         // Driver），换模型后搜索方式跟随新连接，工具列表与系统提示词不会各说各话。
-        const teamDirect = isTeamDirectSession(record.sessionId);
         const memoryWriteTool = await tools?.memoryWriteTool?.(record).catch((error) => {
           trace('run.memory-write-unavailable', { error });
           return null;
@@ -311,7 +343,12 @@ export function createRunController(options: RunControllerOptions) {
           if (controller.signal.aborted) break;
           const stepId = randomUUID();
           const observations =
-            (await coordination?.beforeStep(record, stepId, output.parts.length)) ?? [];
+            (await coordination?.beforeStep(
+              record,
+              stepId,
+              output.parts.length,
+              mayPreload ? (texts) => humanTexts.push(...texts) : undefined,
+            )) ?? [];
           messages.push(...observations);
           if (tools?.projectMessages) {
             const before = estimateContextTokens(messages);
@@ -323,17 +360,23 @@ export function createRunController(options: RunControllerOptions) {
                 observedTokens - Math.max(0, before - estimateContextTokens(messages)),
               );
           }
-          const estimatedTokens = Math.max(observedTokens ?? 0, estimateContextTokens(messages));
-          if (
-            stepOrdinal > 0 &&
-            input.model.contextWindow &&
-            estimatedTokens >=
+          const compactHistoryForStep = async (skillContextTokens: number) => {
+            const contextWindow = input.model.contextWindow;
+            if (!contextWindow || (stepOrdinal === 0 && skillContextTokens <= initialSkillTokens))
+              return;
+            const estimatedTokens = Math.max(
+              Math.max(0, (observedTokens ?? 0) - observedSkillTokens),
+              estimateContextTokens(messages),
+            );
+            if (
+              estimatedTokens + skillContextTokens <
               compactionThreshold(
-                input.model.contextWindow,
+                contextWindow,
                 preferences?.contextCompactThresholdPercent ?? 80,
                 input.model.contextOutputReserve ?? input.model.maxOutputTokens,
               )
-          ) {
+            )
+              return;
             const nextHistory = await input.loadHistory(record.inputMessageId, {
               runId: record.runId,
               model: input.model,
@@ -342,6 +385,7 @@ export function createRunController(options: RunControllerOptions) {
               reportContextCompaction: (state) =>
                 notify({ ...identity, type: 'context-compaction-updated', state }),
               additionalTokens: estimateContextTokens(messages.slice(historyLength)),
+              ...(skillContextTokens ? { skillContextTokens } : {}),
               ...(preferences ? { preferences } : {}),
             });
             const previousEstimate = estimateContextTokens(messages);
@@ -352,7 +396,8 @@ export function createRunController(options: RunControllerOptions) {
                 0,
                 observedTokens - Math.max(0, previousEstimate - estimateContextTokens(messages)),
               );
-          }
+          };
+          if (!mayPreload) await compactHistoryForStep(0);
           let enabledTools: RunControllerOptions['tools'] =
             groupTools && input.model.toolsSupported
               ? groupTools
@@ -394,6 +439,14 @@ export function createRunController(options: RunControllerOptions) {
           }
           // 闭包里不能安全收窄可变的 enabledTools，先固定为本步快照。
           const stepTools = enabledTools;
+          const skillPreload =
+            mayPreload && stepTools?.definitions.some((tool) => tool.name === 'Skill')
+              ? stepOrdinal === 0 && humanTexts.length === initialHumanTextCount && initialSkills
+                ? initialSkills
+                : await prepareSkills()
+              : undefined;
+          if (mayPreload) await compactHistoryForStep(skillPreloadTokens(skillPreload));
+          const humanPrompt = mayPreload ? humanTexts.at(-1) : undefined;
           const step = await executeModelStep({
             input: { model: input.model, workspaceRoot: input.workspaceRoot },
             record,
@@ -408,6 +461,8 @@ export function createRunController(options: RunControllerOptions) {
               tools,
             },
             messages,
+            ...(humanPrompt === undefined ? {} : { humanPrompt }),
+            ...(skillPreload ? { skillPreload } : {}),
             ...(projectInstructions ? { projectInstructions } : {}),
             modelContext: async () => [
               ...((await (teamDirect ? tools : stepTools)?.modelContext?.(
@@ -431,6 +486,7 @@ export function createRunController(options: RunControllerOptions) {
             trace,
           });
           observedTokens = step.observedTokens;
+          observedSkillTokens = step.skillPreloadTokens;
           callCount = step.callCount;
           if (step.outcome.status !== 'completed') {
             outcome = step.outcome;

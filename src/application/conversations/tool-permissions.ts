@@ -31,6 +31,7 @@ import { confirmToolWrite } from '../../harness/tools/dispatcher.ts';
 import { resolveConnectionToolWrite } from '../connections/providers/connection-operations.ts';
 import { join } from 'node:path';
 import type { ImageOutputFiles } from '../ports/image-output-files.ts';
+import type { SkillResources } from '../skills/skill-resources.ts';
 
 const toolsUsingBaseScope: ReadonlySet<ToolName> = new Set([
   'Ask',
@@ -74,11 +75,20 @@ export function createToolPermissions(
     'authorize'
   >,
   imageOutputs?: Pick<ImageOutputFiles, 'plan'>,
+  skillResources?: Pick<
+    SkillResources,
+    'reservedRoot' | 'readableRoot' | 'resolveCommandReadRoot' | 'isProtected' | 'overlapsProtected'
+  >,
 ) {
   const approvals = createToolApprovals(store);
   const { approve } = approvals;
-  const files = createFileAuthorization(store, paths, resolveImagePath);
-  const commands = createCommandAuthorization(store, assertCommandMode, resolveCommandShell);
+  const files = createFileAuthorization(store, paths, resolveImagePath, skillResources);
+  const commands = createCommandAuthorization(
+    store,
+    assertCommandMode,
+    resolveCommandShell,
+    skillResources,
+  );
   async function authorizeWrite(
     run: RunRecord,
     execution: ToolExecution,
@@ -195,8 +205,15 @@ export function createToolPermissions(
           admitted,
           execution,
           signal,
-          (path, automatic, kind, accessMode) =>
-            approveTarget({ path, automatic, kind, accessMode }),
+          (path, automatic, kind, accessMode) => {
+            if (
+              skillResources &&
+              ((kind === 'directory' && skillResources.overlapsProtected(path)) ||
+                (kind === 'file' && skillResources.isProtected(path)))
+            )
+              throw new FileReadError('read-path-denied');
+            return approveTarget({ path, automatic, kind, accessMode });
+          },
         );
       }
       if (name === 'shell') {
@@ -221,13 +238,16 @@ export function createToolPermissions(
           run.workspaceRoot && imageOutputs
             ? await imageOutputs.plan(run.workspaceRoot, execution.executionId, outputPath)
             : undefined;
-        if (target)
+        if (target) {
+          if (skillResources?.isProtected(join(target.root, target.path)))
+            throw new FileReadError('file-write-path-denied');
           await approveTarget({
             path: join(target.root, target.path),
             automatic: policy.permissionMode !== 'request',
             kind: 'file',
             accessMode: 'write',
           });
+        }
         return {
           ...base,
           workspaceRoot: run.workspaceRoot ?? '',
@@ -262,6 +282,7 @@ export function createToolPermissions(
           input,
           projectScope,
           approveTarget,
+          skillResources,
         );
       return files.authorize(admitted, name, input, projectScope, approveTarget);
     },

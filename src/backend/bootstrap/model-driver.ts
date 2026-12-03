@@ -44,6 +44,7 @@ import type { ModelDriverVariant } from '../../application/conversations/chat-se
 import type { CharacterPromptSections } from '../../shared/contracts/characters.ts';
 import type { SystemPromptTexts } from '../../infrastructure/filesystem/system-prompts.ts';
 import { estimateRequestBreakdown } from '../models/context-breakdown.ts';
+import { prepareSkillPreload } from '../models/skill-preload.ts';
 import { outputCeiling, outputReserve, requestOutputBudget } from '../models/output-budget.ts';
 import { placeProjectInstructions } from '../models/project-instructions.ts';
 import type { ModelPreferences } from '../../shared/contracts/model-preferences.ts';
@@ -61,8 +62,10 @@ function selectToolPromptLanguage(
   replyLanguage: UserProfile['replyLanguage'],
   messages: readonly ModelMessage[],
   teamNotice = false,
+  humanPrompt?: string,
 ): ToolPromptLanguage {
   if (replyLanguage === 'zh-CN' || replyLanguage === 'en-US') return replyLanguage;
+  if (humanPrompt !== undefined) return detectReplyLocale(humanPrompt);
   const latestUserMessage = [...messages]
     .reverse()
     .find(
@@ -280,8 +283,9 @@ export async function createModelDriver(
     capture?: ModelFailureCapture,
     maxOutputTokens?: number,
     omitDiagnostics = false,
+    beforeSend?: (signal: AbortSignal | null | undefined) => Promise<void>,
   ) => {
-    const underlyingFetch = imageFiles?.fetch ?? dependencies.fetch ?? globalThis.fetch;
+    const underlyingFetch = dependencies.fetch ?? globalThis.fetch;
     const observe: NonNullable<ModelFactoryDependencies['fetch']> = async (input, init) => {
       // Anthropic SDK 会把 thinking budget 加到 max_tokens；偏好限制的是最终请求总额。
       if (
@@ -293,7 +297,13 @@ export async function createModelDriver(
         if (typeof body['max_tokens'] === 'number' && body['max_tokens'] > maxOutputTokens)
           init = { ...init, body: JSON.stringify({ ...body, max_tokens: maxOutputTokens }) };
       }
-      const response = await underlyingFetch(input, init);
+      const check = beforeSend
+        ? () => beforeSend(init?.signal ?? (input instanceof Request ? input.signal : undefined))
+        : undefined;
+      if (!imageFiles) await check?.();
+      const response = imageFiles
+        ? await imageFiles.fetch(input, init, check)
+        : await underlyingFetch(input, init);
       capture?.observeResponse(
         input instanceof Request ? input.url : String(input),
         response,
@@ -417,6 +427,9 @@ export async function createModelDriver(
         prepareContext,
         onContextPrepared,
         runtimeSuffixStart,
+        humanPrompt,
+        skillPreload,
+        onSkillPreloadPrepared,
         projectInstructions,
         ...request
       } = input;
@@ -440,6 +453,7 @@ export async function createModelDriver(
                 ? input.messages.slice(0, runtimeSuffixStart)
                 : input.messages,
               teamNotice,
+              humanPrompt,
             );
       const userProfileInstruction = createUserProfilePrompt(userProfile, promptLanguage);
       const shellInstruction =
@@ -681,6 +695,33 @@ export async function createModelDriver(
           rewritten < 0 ? runtimeSuffixStart : Math.min(runtimeSuffixStart, rewritten),
         );
       }
+      const preloaded =
+        skillPreload &&
+        !variant &&
+        (conversationMode === 'work' || conversationMode === 'learn') &&
+        !exclusiveTools &&
+        !contextSummary &&
+        !privateTask &&
+        workspaceRoot &&
+        localToolsAvailable &&
+        tools?.some((tool) => tool.name === 'Skill')
+          ? await prepareSkillPreload({
+              plan: skillPreload,
+              messages: request.messages,
+              estimatedInput: breakdown
+                ? Object.values(breakdown).reduce((sum, count) => sum + count, 0)
+                : undefined,
+              contextWindow: windowTokens,
+              outputReserve: reserve,
+              language: promptLanguage,
+              signal: input.signal,
+            })
+          : undefined;
+      if (preloaded?.messages.length) {
+        request.messages = [...request.messages, ...preloaded.messages];
+        if (breakdown) breakdown = { ...breakdown, skills: breakdown.skills + preloaded.tokens };
+        onSkillPreloadPrepared?.({ messages: request.messages, tokens: preloaded.tokens });
+      }
       const maxOutputTokens = requestOutputBudget({
         limit,
         contextWindow: windowTokens,
@@ -701,7 +742,7 @@ export async function createModelDriver(
             if (!['type', 'role', 'id', 'toolCallId', 'toolName'].includes(key)) collect(child);
       };
       for (const message of request.messages) collect(message.content);
-      const omitDiagnostics = Boolean(privateTask || projectIncluded);
+      const omitDiagnostics = Boolean(privateTask || projectIncluded || preloaded?.selected.length);
       yield* retryModelStream({
         input: { ...input, messages: request.messages },
         model: {
@@ -715,19 +756,42 @@ export async function createModelDriver(
             contextSummary || privateTask || exclusiveTools || !binding.hostedTools,
           ),
           ...(breakdown ? { contextBreakdown: breakdown } : {}),
+          ...(preloaded?.tokens ? { skillPreloadTokens: preloaded.tokens } : {}),
         },
         secrets: sensitive,
-        ...(projectIncluded ? { failureDetail: 'metadata-only' as const } : {}),
+        ...(projectIncluded || preloaded?.selected.length
+          ? { failureDetail: 'metadata-only' as const }
+          : {}),
         async *runAttempt({ signal, timeoutMs, capture }) {
           const messages = dependencies.projectTeamHistory
             ? await dependencies.projectTeamHistory(request.messages)
             : request.messages;
+          let skillInvalidated = false;
+          const beforeSend = preloaded?.selected.length
+            ? async (requestSignal: AbortSignal | null | undefined) => {
+                const actualSignal = requestSignal ?? signal;
+                actualSignal.throwIfAborted();
+                try {
+                  for (const selected of preloaded.selected)
+                    await selected.revalidate(actualSignal);
+                  for (const selected of preloaded.selected) {
+                    actualSignal.throwIfAborted();
+                    await selected.activate?.(actualSignal);
+                  }
+                  actualSignal.throwIfAborted();
+                } catch (error) {
+                  actualSignal.throwIfAborted();
+                  skillInvalidated = true;
+                  throw error;
+                }
+              }
+            : undefined;
           for await (const event of streamModelText({
             binding: omitHostedTools
               ? (({ hostedTools: _hostedTools, ...withoutTools }) => withoutTools)(
-                  createBinding(capture, maxOutputTokens, omitDiagnostics),
+                  createBinding(capture, maxOutputTokens, omitDiagnostics, beforeSend),
                 )
-              : createBinding(capture, maxOutputTokens, omitDiagnostics),
+              : createBinding(capture, maxOutputTokens, omitDiagnostics, beforeSend),
             ...request,
             messages,
             signal,
@@ -776,6 +840,17 @@ export async function createModelDriver(
               yield event;
             else if (event.type === 'aborted') yield event;
             else if (event.type === 'error') {
+              if (skillInvalidated) {
+                capture.failure = {
+                  phase: 'connect',
+                  category: 'protocol',
+                  retryable: false,
+                  providerCode: null,
+                  message: null,
+                };
+                yield { type: 'error', code: 'skill-preload-invalidated', retryable: false };
+                return;
+              }
               if (event.finishReason !== undefined)
                 capture.failure = {
                   phase: 'stream',

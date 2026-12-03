@@ -13,14 +13,15 @@ export function coordinateSessionInputs(
 ): RunCoordination {
   return {
     ...inner,
-    async beforeStep(run, stepId, beforePartOrdinal) {
-      const messages = await inner.beforeStep(run, stepId, beforePartOrdinal);
+    async beforeStep(run, stepId, beforePartOrdinal, captureHumanSteers) {
+      const messages = await inner.beforeStep(run, stepId, beforePartOrdinal, captureHumanSteers);
       const steers = await store.freezeSessionSteers({
         runId: run.runId,
         stepId,
         ...(beforePartOrdinal === undefined ? {} : { beforePartOrdinal }),
       });
       if (steers.length) changed(run.sessionId);
+      if (steers.length) captureHumanSteers?.(steers.map((steer) => steer.content));
       // 用户正文保持用户来源，不套用运行观察或工具结果的包装。
       return [
         ...messages,

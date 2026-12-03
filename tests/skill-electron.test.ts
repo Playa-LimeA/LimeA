@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createServer } from 'node:http';
@@ -11,12 +11,18 @@ import electronPath from 'electron';
 import { _electron as electron } from 'playwright';
 import type { DesktopApi } from '../src/shared/contracts/app';
 import { skillResultSchema } from '../src/shared/contracts/tools/skill.ts';
+import { openFirstLaunchState } from '../src/main/settings/first-launch-state.ts';
 import { createProjectFromOpenMenu } from './fixtures/create-project.ts';
 import { protocolStream } from './fixtures/model-protocol-stream.ts';
 import { outputFence, outputViews } from './fixtures/output-views.ts';
 import { readProtocolStream } from './fixtures/read-protocol-stream.ts';
 
-const electronExecutable: string = electronPath as unknown as string;
+const packageDirectory = process.env.LIMEA_TEST_PACKAGE_DIR;
+const electronExecutable = packageDirectory
+  ? resolve(packageDirectory, 'LimeA.exe')
+  : (electronPath as unknown as string);
+const launchArgs = (directory: string) =>
+  packageDirectory ? [`--user-data-dir=${directory}`] : [resolve('.')];
 
 test('桌面技能目录、启停、导入与删除走真实桥接和数据库', { timeout: 60_000 }, async () => {
   const directory = await mkdtemp(join(tmpdir(), 'limea-skill-ui-'));
@@ -44,12 +50,18 @@ This body is imported by the desktop test.
   delete environment.ELECTRON_RENDERER_URL;
   let application;
   try {
+    if (packageDirectory) await openFirstLaunchState(directory, { skipForNewInstall: true });
     application = await electron.launch({
       executablePath: electronExecutable,
-      args: [resolve('.')],
+      args: launchArgs(directory),
       env: environment,
     });
+    const userData = await application.evaluate(({ app }) => app.getPath('userData'));
+    assert.equal(await realpath(userData), await realpath(directory));
     const page = await application.firstWindow();
+    await application.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()[0]!.setSize(1360, 900),
+    );
     page.setDefaultTimeout(10_000);
     await page.waitForFunction(
       async () => (await window.limea.getStartupState()).phase === 'shell-ready',
@@ -148,20 +160,14 @@ This body is imported by the desktop test.
   }
 });
 
-test('桌面模型按显式技能引用加载索引和带前缀的时间线参考', { timeout: 60_000 }, async () => {
+test('桌面首个请求已收到点名技能正文，并可读取带前缀的参考资料', { timeout: 60_000 }, async () => {
   const directory = await mkdtemp(join(tmpdir(), 'limea-skill-model-'));
   const workspace = join(directory, 'workspace');
   await mkdir(workspace);
   const userPrompt = '请用时间线说明从基础到实践的学习过程';
   const skillMention = '[$limea-view](skill://limea-view)';
   const finalAnswer = `下面是学习路线。\n\n${outputFence(outputViews[1])}`;
-  const indexCall = 'skill-index';
   const referenceCall = 'skill-reference';
-  const indexStream = readProtocolStream(
-    'chat-completions',
-    { name: 'limea-view' },
-    { name: 'Skill', callId: indexCall },
-  );
   const referenceStream = readProtocolStream(
     'chat-completions',
     { name: 'limea-view', reference: 'references/timeline.md' },
@@ -180,6 +186,7 @@ test('桌面模型按显式技能引用加载索引和带前缀的时间线参�
   let application;
   let server;
   try {
+    if (packageDirectory) await openFirstLaunchState(directory, { skipForNewInstall: true });
     server = createServer(async (request, response) => {
       let stream = finalStream;
       try {
@@ -203,9 +210,7 @@ test('桌面模型按显式技能引用加载索引和带前缀的时间线参�
           const callIds = messages
             .filter((item) => item.role === 'tool')
             .map((item) => item.tool_call_id);
-          if (!callIds.includes(referenceCall)) {
-            stream = callIds.includes(indexCall) ? referenceStream : indexStream;
-          }
+          if (!callIds.includes(referenceCall)) stream = referenceStream;
         }
       } catch (error) {
         serverError = error;
@@ -226,10 +231,15 @@ test('桌面模型按显式技能引用加载索引和带前缀的时间线参�
     delete environment.ELECTRON_RENDERER_URL;
     application = await electron.launch({
       executablePath: electronExecutable,
-      args: [resolve('.')],
+      args: launchArgs(directory),
       env: environment,
     });
+    const userData = await application.evaluate(({ app }) => app.getPath('userData'));
+    assert.equal(await realpath(userData), await realpath(directory));
     const page = await application.firstWindow();
+    await application.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()[0]!.setSize(1360, 900),
+    );
     page.setDefaultTimeout(10_000);
     await page.waitForFunction(
       async () => (await window.limea.getStartupState()).phase === 'shell-ready',
@@ -274,10 +284,25 @@ test('桌面模型按显式技能引用加载索引和带前缀的时间线参�
     const composer = page.locator('.cy-composer');
     await composer.locator('textarea').fill(`${userPrompt} ${skillMention}`);
     await composer.getByRole('button', { name: '发送', exact: true }).click();
-    await page.getByRole('heading', { name: outputViews[1].title, exact: true }).waitFor();
+    try {
+      await page
+        .getByRole('heading', { name: outputViews[1].title, exact: true })
+        .waitFor({ timeout: 20_000 });
+    } catch (error) {
+      const notices = await page.locator('.chat-request-notice').allTextContents();
+      const workspaceText = await page
+        .locator('.workspace-main-panel')
+        .last()
+        .textContent({ timeout: 1000 })
+        .catch(() => '');
+      throw new Error(
+        `未显示时间线，正文请求 ${requests.length} 次，${JSON.stringify(notices)}\n${workspaceText?.slice(-1200)}`,
+        { cause: error },
+      );
+    }
 
     assert.equal(serverError, undefined);
-    assert.equal(requests.length, 3, '正文请求应分别发现技能、读取索引和读取参考');
+    assert.equal(requests.length, 2, '首个请求可直接读取参考，随后生成回答');
     assert.ok(
       requests[0]!.some(
         (item) => item.role === 'user' && JSON.stringify(item.content).includes(skillMention),
@@ -303,12 +328,30 @@ test('桌面模型按显式技能引用加载索引和带前缀的时间线参�
       assert.ok(typeof message?.content === 'string', `缺少 ${callId} 的工具结果`);
       return skillResultSchema.parse(JSON.parse(message.content));
     };
-    const index = resultInRequest(requests[1]!, indexCall);
+    const loadedBody = requests[0]!.find(
+      (message) =>
+        message.role === 'user' &&
+        typeof message.content === 'string' &&
+        message.content.startsWith('[LimeA runtime context: user-selected skill]'),
+    )?.content;
+    assert.ok(
+      typeof loadedBody === 'string',
+      JSON.stringify(
+        requests[0]!.filter(
+          ({ role, content }) =>
+            role === 'user' && JSON.stringify(content).includes('skill selection status'),
+        ),
+      ),
+    );
+    const index = skillResultSchema
+      .omit({ type: true })
+      .parse(JSON.parse(loadedBody.split('\n').at(-1)!));
     assert.equal(index.name, 'limea-view');
     assert.deepEqual(index.references, ['distribution.md', 'image-list.md', 'timeline.md']);
     for (const filename of index.references) assert.ok(index.content.includes(filename));
     assert.doesNotMatch(index.content, /```limea-view/);
-    const reference = resultInRequest(requests[2]!, referenceCall);
+    assert.match(index.directory ?? '', /skill-runtime-resources/);
+    const reference = resultInRequest(requests[1]!, referenceCall);
     assert.equal(reference.name, 'limea-view');
     assert.equal(reference.reference, 'timeline.md');
     assert.equal(reference.truncated, false);
@@ -324,7 +367,7 @@ test('桌面模型按显式技能引用加载索引和带前缀的时间线参�
         .all();
       assert.deepEqual(
         succeeded.map((row) => row.callId),
-        [indexCall, referenceCall],
+        [referenceCall],
       );
       const savedReference = succeeded.find((row) => row.callId === referenceCall)?.inputJson;
       assert.ok(typeof savedReference === 'string');
