@@ -1118,11 +1118,12 @@ export const enUS = {
     approvalReadTitle: 'Read a directory',
     approvalWriteTitle: 'Read and write a directory',
     approvalDomainTitle: 'Access a network host',
-    approvalCommand: 'This command only; file and network access stays unchanged',
     approvalWrite: 'Read and write this directory · This run only',
     approvalRead: 'Read this directory · This run only',
     approvalDomain: 'Access this host · This run only',
     approvalExecute: 'Allow execution',
+    approvalExpand: 'Show all',
+    approvalCollapse: 'Show less',
     approvalWorkingDirectory: 'Working directory',
     approvalBlockedOrigin:
       'Blocked by the sandbox; directory inferred from the command. The model reruns it after approval',

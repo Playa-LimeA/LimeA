@@ -249,9 +249,15 @@ test(
       await card.waitFor();
       assert.equal(await liveTool.getAttribute('data-active'), 'false');
       assert.equal((await animation()).name, 'none', '等待审批时不显示执行动画');
-      assert.equal(await card.locator('details').getAttribute('open'), null);
-      assert.ok(!(await card.locator('pre').isVisible()));
-      assert.ok(Array.from(await card.locator('.tool-approval-target').innerText()).length <= 80);
+      const target = card.locator('.tool-approval-target');
+      const expand = card.getByRole('button', { name: '展开全部', exact: true });
+      assert.equal(await card.locator('details').count(), 0, '命令卡不再有详情折叠');
+      assert.equal(await target.innerText(), requestedCommand, '命令只显示一次且保留原文');
+      assert.ok(
+        await target.evaluate((element) => element.scrollHeight > element.clientHeight),
+        '长命令默认折叠为三行',
+      );
+      assert.equal(await expand.getAttribute('aria-expanded'), 'false');
       assert.equal(requests, 4, '批准前不能继续模型步骤');
       const sessionId = records[0].sessionId;
       assert.equal(
@@ -270,11 +276,16 @@ test(
         true,
         '窄窗口审批卡不横向溢出',
       );
-      await card.locator('summary').focus();
+      await expand.focus();
       await page.keyboard.press('Enter');
-      assert.equal(await card.locator('pre').innerText(), requestedCommand);
+      const collapse = card.getByRole('button', { name: '收起', exact: true });
+      assert.equal(await collapse.getAttribute('aria-expanded'), 'true');
       await page.waitForTimeout(600);
-      assert.ok(await card.locator('pre').isVisible(), '审批轮询不重置手工展开状态');
+      assert.equal(
+        await collapse.getAttribute('aria-expanded'),
+        'true',
+        '审批轮询不重置手工展开状态',
+      );
       await card.screenshot({ path: resolve('artifacts/command-approval-details.png') });
       await card.getByRole('button', { name: '允许执行', exact: true }).click();
       await page.locator('.chat-tool[data-status="running"]').waitFor();
