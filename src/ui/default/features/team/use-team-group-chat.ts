@@ -2,12 +2,26 @@ import { useEffect, useRef, useState } from 'react';
 import type { DesktopApi } from '../../../../shared/contracts/app';
 import type {
   TeamGroupAudience,
+  TeamGroupGuidanceTarget,
   TeamGroupReplyMode,
   TeamGroupRequest,
   TeamGroupRoom,
 } from '../../../../shared/contracts/team-group';
-import { emptyTeamGroupDraft, type TeamGroupDraft } from './team-group-draft';
+import {
+  emptyTeamGroupDraft,
+  retainGroupGuidanceTarget,
+  type TeamGroupDraft,
+} from './team-group-draft';
 import { loadCompany } from './team-company-store';
+import {
+  abandonGroupSend,
+  isGroupSendUnconfirmed,
+  markGroupSendUnconfirmed,
+  prepareGroupSend,
+  settleGroupSend,
+  type TeamGroupSend,
+  type TeamGroupSends,
+} from './team-group-send';
 
 type Send = Extract<TeamGroupRequest, { op: 'send' }>;
 type RoundAction = Extract<
@@ -27,8 +41,8 @@ export function useTeamGroupChat(services: DesktopApi, roomId: string | null) {
     room: TeamGroupRoom | null;
     failed: boolean;
   } | null>(null);
+  const [sends, setSends] = useState<TeamGroupSends>(() => new Map());
   const requests = useRef(new Set<string>());
-  const sends = useRef(new Map<string, { input: Send; revision: number }>());
   const refresh = useRef<{
     roomId: string;
     read: () => void;
@@ -104,13 +118,16 @@ export function useTeamGroupChat(services: DesktopApi, roomId: string | null) {
 
   const draft = (roomId && drafts[roomId]) || emptyTeamGroupDraft;
   const setDraft = (next: TeamGroupDraft) => {
-    if (roomId) setDrafts((previous) => ({ ...previous, [roomId]: next }));
+    if (!roomId) return;
+    const batch = view?.roomId === roomId ? view.room?.batch : null;
+    const target = batch ? { batchId: batch.id, generation: batch.generation } : null;
+    setDrafts((previous) => ({ ...previous, [roomId]: retainGroupGuidanceTarget(next, target) }));
   };
   const read = (target: string) => {
     if (refresh.current?.roomId === target) refresh.current.read();
   };
 
-  async function execute(input: Send | RoundAction | SetReplyMode) {
+  async function execute(input: Send | RoundAction | SetReplyMode, submitted?: TeamGroupSend) {
     const id = input.roomId;
     if (requests.current.has(id)) return;
     requests.current.add(id);
@@ -124,8 +141,7 @@ export function useTeamGroupChat(services: DesktopApi, roomId: string | null) {
       )
         throw new Error('Unexpected group operation result');
       if (input.op === 'send') {
-        const submitted = sends.current.get(id);
-        sends.current.delete(id);
+        setSends((previous) => settleGroupSend(previous, id));
         if (result.kind === 'room' && submitted)
           setDrafts((previous) => {
             const current = previous[id];
@@ -142,6 +158,15 @@ export function useTeamGroupChat(services: DesktopApi, roomId: string | null) {
       }
       if (result.kind === 'error') {
         setErrors((previous) => ({ ...previous, [id]: { code: result.code, op: input.op } }));
+        // The guidance was not sent; keep the text but release the stale target so the
+        // next send is a fresh, deliberate choice instead of another rejected attempt.
+        if (result.code === 'team-group-guidance-target-changed')
+          setDrafts((previous) => {
+            const current = previous[id];
+            if (!current?.guidanceTarget) return previous;
+            const { guidanceTarget: _released, ...rest } = current;
+            return { ...previous, [id]: rest };
+          });
         if (
           result.code === 'team-group-audience-changed' ||
           result.code === 'team-group-invalid-member' ||
@@ -151,6 +176,7 @@ export function useTeamGroupChat(services: DesktopApi, roomId: string | null) {
       } else if (result.kind === 'room' && refresh.current?.roomId === id)
         refresh.current.apply(result.room);
     } catch {
+      if (input.op === 'send') setSends((previous) => markGroupSendUnconfirmed(previous, id));
       setErrors((previous) => ({
         ...previous,
         [id]: {
@@ -165,24 +191,30 @@ export function useTeamGroupChat(services: DesktopApi, roomId: string | null) {
     }
   }
 
-  function send(audience: TeamGroupAudience) {
-    if (!roomId || !draft.text.trim() || requests.current.has(roomId) || sends.current.has(roomId))
-      return;
-    const input: Send = {
-      op: 'send',
-      roomId,
-      requestKey: crypto.randomUUID(),
-      text: draft.text.trim(),
-      audience,
-      ...(draft.quote ? { replyToId: draft.quote.id } : {}),
-    };
-    sends.current.set(roomId, { input, revision: draft.revision });
-    void execute(input);
+  function send(
+    audience: TeamGroupAudience,
+    options?: { guidanceTarget?: TeamGroupGuidanceTarget },
+  ) {
+    if (!roomId || requests.current.has(roomId)) return;
+    const submitted = prepareGroupSend(sends, roomId, draft, audience, options);
+    if (!submitted) return;
+    setSends((previous) => new Map(previous).set(roomId, submitted));
+    void execute(submitted.input, submitted);
+  }
+
+  function abandonSend(): boolean {
+    if (!roomId || requests.current.has(roomId) || !isGroupSendUnconfirmed(sends, roomId))
+      return false;
+    const id = roomId;
+    // Update from the latest queue so another room's pending receipt is never overwritten.
+    setSends((previous) => abandonGroupSend(previous, id, requests.current.has(id)));
+    setErrors((previous) => ({ ...previous, [id]: null }));
+    return true;
   }
 
   function verifySend() {
-    const submitted = roomId ? sends.current.get(roomId) : undefined;
-    if (submitted) void execute(submitted.input);
+    const submitted = roomId ? sends.get(roomId) : undefined;
+    if (submitted && submitted.status === 'unconfirmed') void execute(submitted.input, submitted);
   }
 
   const roomView = view?.roomId === roomId ? view : null;
@@ -198,11 +230,13 @@ export function useTeamGroupChat(services: DesktopApi, roomId: string | null) {
     pending: !!roomId && pending.has(roomId),
     error: error?.op === 'setReplyMode' ? null : (error?.code ?? null),
     replyModeError: error?.op === 'setReplyMode' ? error.code : null,
+    unconfirmed: !!roomId && isGroupSendUnconfirmed(sends, roomId),
     send,
     verifySend,
+    abandonSend,
     act: (input: RoundAction) => void execute(input),
     setReplyMode: (replyMode: TeamGroupReplyMode) => {
-      if (!roomView?.room || sends.current.has(roomView.room.roomId)) return;
+      if (!roomView?.room || sends.has(roomView.room.roomId)) return;
       void execute({
         op: 'setReplyMode',
         roomId: roomView.room.roomId,

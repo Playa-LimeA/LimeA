@@ -2004,6 +2004,8 @@ export const enUS = {
         replyModeChanged: 'The group reply mode changed. Review it and try again.',
         invalidReference: 'The quoted message is unavailable. Remove the quote.',
         inputTooLarge: 'The message exceeds the 1 MiB limit. Shorten it and try again.',
+        guidanceTargetChanged:
+          'The round this guidance was for ended or changed, so it was not sent. Your draft is kept; edit it and send again.',
         requestConflict:
           'This send request conflicts with an earlier record. Refresh and try again.',
         replyTo: 'Reply to {{name}}',
@@ -2011,8 +2013,11 @@ export const enUS = {
         removeQuotedTarget: 'Remove suggested responder',
         retryDepartments: 'Reload departments',
         busy: 'This round is still running. You can edit your draft.',
-        sendUnconfirmed: 'Delivery is unconfirmed. Check the send.',
+        guidancePlaceholder: 'Add guidance (applies before the next member replies)',
+        guidanceDelivery: 'Insert guidance for upcoming replies',
+        sendUnconfirmed: 'Delivery is unconfirmed. Check the send or abandon it to edit.',
         verifySend: 'Check send',
+        abandonSend: 'Abandon and edit',
         actionError: 'The group chat action could not be completed. Try again.',
         routing: 'Choosing who replies…',
         paused: 'Waiting to resume',

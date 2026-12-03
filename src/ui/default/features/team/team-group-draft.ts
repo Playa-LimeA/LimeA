@@ -1,6 +1,7 @@
 import {
   teamGroupDefaultMemberIds,
   type TeamGroupAudience,
+  type TeamGroupGuidanceTarget,
   type TeamGroupRoom,
 } from '../../../../shared/contracts/team-group.ts';
 
@@ -18,12 +19,23 @@ export interface GroupQuote {
 export type TeamGroupReplyDefaults = Pick<TeamGroupRoom, 'replyMode' | 'replyModeRevision'>;
 
 export interface TeamGroupDraft {
+  guidanceTarget?: TeamGroupGuidanceTarget;
   revision: number;
   inputVersion: number;
   text: string;
   mentions: readonly MentionSpan[];
   quote: GroupQuote | null;
   quoteDelivery: 'default' | 'member' | 'silent';
+}
+
+/** Editing guidance binds its target batch until the draft is sent or cleared. */
+export function retainGroupGuidanceTarget(
+  draft: TeamGroupDraft,
+  target: TeamGroupGuidanceTarget | null,
+): TeamGroupDraft {
+  const { guidanceTarget, ...rest } = draft;
+  const retained = draft.text.trim() ? (guidanceTarget ?? target) : null;
+  return retained ? { ...rest, guidanceTarget: retained } : rest;
 }
 
 export const emptyTeamGroupDraft: TeamGroupDraft = {

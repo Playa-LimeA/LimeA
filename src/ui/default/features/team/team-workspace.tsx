@@ -755,7 +755,7 @@ export function TeamWorkspace({
                             !groupChat.room ||
                             groupChat.pending ||
                             groupChat.failed ||
-                            groupChat.error === 'send-unconfirmed'
+                            groupChat.unconfirmed
                           }
                           replyModeError={groupChat.replyModeError}
                           onReplyMode={groupChat.setReplyMode}
