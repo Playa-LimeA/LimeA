@@ -85,6 +85,21 @@ export function AppUpdatesSettingsSection({ services }: { services: UpdateServic
       : phase
         ? t(`appUpdates.phase.${phase}`)
         : !transportFailed && t('appUpdates.loading');
+  const statusTone =
+    transportFailed || phase === 'error'
+      ? 'error'
+      : phase === 'current'
+        ? 'success'
+        : phase === 'ready'
+          ? 'warning'
+          : phase === 'available' ||
+              phase === 'downloading' ||
+              phase === 'canceling' ||
+              phase === 'verifying' ||
+              phase === 'installing'
+            ? 'primary'
+            : 'neutral';
+  const loadingState = !snapshot && !transportFailed;
 
   let action: AppUpdateAction | 'load' | undefined;
   let actionLabel: string | undefined;
@@ -123,13 +138,18 @@ export function AppUpdatesSettingsSection({ services }: { services: UpdateServic
       <div className="settings-preference-group" role="region" aria-labelledby={headingId}>
         <div className="command-setting-row">
           <div>
-            {snapshot && (
-              <h3>{t('appUpdates.currentVersion', { version: snapshot.currentVersion })}</h3>
-            )}
-            {source && (
+            <div className="app-update-summary">
+              {snapshot && <span className="app-update-version">v{snapshot.currentVersion}</span>}
+              {statusText && (
+                <span className="app-update-status" data-tone={statusTone} role="status">
+                  <span aria-hidden="true" className="app-update-status-dot" />
+                  {statusText}
+                </span>
+              )}
+            </div>
+            {release && source && (
               <p>{t('appUpdates.source', { source: t(`settings.marketSource_${source}`) })}</p>
             )}
-            <p role="status">{statusText}</p>
             {lastInstall && (
               <p role="status">{t(`appUpdates.lastInstall.${lastInstall.status}`, lastInstall)}</p>
             )}
@@ -144,14 +164,26 @@ export function AppUpdatesSettingsSection({ services }: { services: UpdateServic
             )}
             {transportFailed && <p role="alert">{t('appUpdates.transportFailed')}</p>}
           </div>
-          <div className="flex flex-wrap gap-(--ui-gap-controls)">
+          <div className="app-update-actions">
             {action && actionLabel && (
               <Button
                 variant={action === 'install' || action === 'download' ? 'default' : 'outline'}
                 disabled={actionPending}
                 onClick={() => void request(action)}
               >
+                {(action === 'check' || action === 'load') && (
+                  <RefreshCw
+                    aria-hidden="true"
+                    className={pending === action ? 'size-icon-sm animate-spin' : 'size-icon-sm'}
+                  />
+                )}
                 {actionLabel}
+              </Button>
+            )}
+            {loadingState && (
+              <Button variant="outline" disabled>
+                <RefreshCw aria-hidden="true" className="size-icon-sm" />
+                {t('appUpdates.check')}
               </Button>
             )}
             {canInstall && release && !deferred && (
@@ -185,7 +217,7 @@ export function AppUpdatesSettingsSection({ services }: { services: UpdateServic
           </div>
         </div>
         {release && !deferred && (
-          <div className="command-setting-row">
+          <div className="command-setting-row app-update-release">
             <div>
               <h3>{t('appUpdates.newVersion', { version: release.version })}</h3>
               <p>

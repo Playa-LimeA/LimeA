@@ -1317,6 +1317,68 @@
 .command-setting-note:empty {
   display: none;
 }
+/* 应用更新：版本徽标与状态点放在同一行，状态用颜色区分。 */
+.app-update-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ui-space-2);
+  margin-bottom: var(--ui-space-1);
+}
+.app-update-version {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px var(--ui-space-2);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--ui-radius-pill);
+  background: var(--muted);
+  color: var(--foreground);
+  font-size: var(--ui-text-xs);
+  font-weight: var(--ui-weight-medium);
+  font-variant-numeric: tabular-nums;
+}
+.app-update-status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ui-space-1);
+  color: var(--muted-foreground);
+  font-size: var(--ui-text-sm);
+}
+.app-update-status-dot {
+  width: 8px;
+  height: 8px;
+  flex: 0 0 8px;
+  border-radius: 50%;
+  background: var(--subtle-foreground);
+}
+.app-update-status[data-tone='success'] .app-update-status-dot {
+  background: var(--success);
+  box-shadow: 0 0 0 3px color-mix(in oklch, var(--success) 14%, transparent);
+}
+.app-update-status[data-tone='primary'] .app-update-status-dot {
+  background: var(--primary);
+}
+.app-update-status[data-tone='warning'] .app-update-status-dot {
+  background: var(--warning);
+}
+.app-update-status[data-tone='error'] .app-update-status-dot {
+  background: var(--destructive);
+}
+.app-update-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--ui-gap-controls);
+}
+/* 有可用更新时单独用卡片展示版本信息。 */
+.settings-preference-group > .command-setting-row.app-update-release {
+  margin: var(--ui-space-4) var(--ui-space-5) var(--ui-space-5);
+  padding: var(--ui-space-4);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--ui-radius-md);
+  background: color-mix(in oklch, var(--primary) 6%, transparent);
+}
 .command-setting-control {
   display: flex;
   gap: var(--ui-space-1);
