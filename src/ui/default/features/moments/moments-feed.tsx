@@ -1,8 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowUp, Settings2, TreePalm, UsersRound } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import type { CharacterSummary } from '../../../../shared/contracts/character-library';
+import {
+  BLANK_CHARACTER_ID,
+  type CharacterSummary,
+} from '../../../../shared/contracts/character-library';
 import { Button } from '../../components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogTitle,
+} from '../../components/ui/dialog';
 import { CharacterAvatar } from '../../components/character-avatar';
 import { ProfileCover } from '../profile-covers/profile-cover';
 import { MomentComposer } from './moment-composer';
@@ -35,7 +45,9 @@ export function MomentsFeed({
   useEffect(() => {
     if (state?.enabled === false) onSettings();
   }, [state?.enabled, onSettings]);
-  const members = cards.filter((card) => state?.members[card.characterId]?.joined);
+  const members = cards.filter(
+    (card) => card.characterId !== BLANK_CHARACTER_ID && state?.members[card.characterId]?.joined,
+  );
   const user = { id: userId, name: nickname || t('moments.user') };
   const hiddenPosts = holdAt
     ? Math.max(0, state?.posts.findIndex((post) => post.id === holdAt) ?? 0)
@@ -69,6 +81,38 @@ export function MomentsFeed({
           <Settings2 />
         </button>
       </header>
+      <Dialog
+        open={
+          state?.enabled === true &&
+          state.pace !== 'respond-only' &&
+          state.characterInteractionEnabled === null
+        }
+      >
+        <DialogContent
+          showCloseButton={false}
+          onEscapeKeyDown={(event) => event.preventDefault()}
+          onInteractOutside={(event) => event.preventDefault()}
+        >
+          <DialogTitle>{t('moments.characterInteraction')}</DialogTitle>
+          <DialogDescription>{t('moments.characterInteractionIntro')}</DialogDescription>
+          {error === 'write' && <p role="alert">{t('moments.writeError')}</p>}
+          <DialogFooter>
+            <Button
+              variant="outline"
+              disabled={busy}
+              onClick={() => void write({ op: 'character-interaction', enabled: false })}
+            >
+              {t('moments.characterInteractionLater')}
+            </Button>
+            <Button
+              disabled={busy}
+              onClick={() => void write({ op: 'character-interaction', enabled: true })}
+            >
+              {t('moments.characterInteractionOn')}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       {error && (
         <p role="alert">
           {t(error === 'read' ? 'moments.readError' : 'moments.writeError')}
@@ -136,6 +180,7 @@ export function MomentsFeed({
                 post={post}
                 user={user}
                 cards={cards}
+                members={members}
                 avatarUrl={avatarUrl}
                 busy={busy}
                 write={write}

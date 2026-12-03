@@ -85,7 +85,7 @@ test('one tool-free request uses the selected card, its own memory, relevant lor
 test('model decides posts, comments and even likes; only the scheduled action is accepted', async () => {
   const run = (action: MomentGenerationInput['action'], output: string) =>
     generateMoment({
-      source: { ...source, action },
+      source: { ...source, action, replyTo: undefined },
       model: driver(output),
       signal: new AbortController().signal,
       beforeSend: async () => {},
@@ -93,6 +93,15 @@ test('model decides posts, comments and even likes; only the scheduled action is
   assert.deepEqual(await run('like', '{"publish":true}'), { outcome: 'publish' });
   for (const action of ['post', 'comment', 'like'] as const)
     assert.deepEqual(await run(action, '{"publish":false}'), { outcome: 'skip' });
+  await assert.rejects(
+    generateMoment({
+      source,
+      model: driver('{"publish":false}'),
+      signal: new AbortController().signal,
+      beforeSend: async () => {},
+    }),
+    /moment-invalid-result/,
+  );
   assert.deepEqual(await run('post', '{"publish":true,"text":"修好了。"}'), {
     outcome: 'publish',
     text: '修好了。',
@@ -113,7 +122,7 @@ test('oversized cards fit a small model window, and stale work cannot send a mod
   };
   let sends = 0;
   const model = driver(
-    '{"publish":false}',
+    '{"publish":true,"text":"我在这里。"}',
     (prompt) => {
       sends++;
       assert.ok(Buffer.byteLength(prompt) < 4096 * 0.8);
