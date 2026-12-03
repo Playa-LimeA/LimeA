@@ -39,6 +39,7 @@ export interface ConnectionScope {
   sessionId: string;
   executionId: string;
   signal: AbortSignal;
+  pluginAccessAllowed?: () => boolean;
 }
 
 export type ConnectionWriter = (
@@ -50,6 +51,7 @@ export type ConnectionWriter = (
     | ReturnType<typeof canonicalBaiduNetdiskWrite>,
   token: string,
   signal: AbortSignal,
+  beforeDispatch: () => void,
 ) => Promise<ConnectionHttpResponse>;
 
 export function createConnectionCapability(options: {
@@ -85,6 +87,10 @@ export function createConnectionCapability(options: {
   const dida365 = registration === 'dida365';
   const baiduNetdisk = registration === 'baidu-netdisk';
   let calls = 0;
+  const assertPluginAccess = () => {
+    if (scope.pluginAccessAllowed?.() === false)
+      throw new ConnectionError('connection-access-denied');
+  };
   async function write(input: ConnectionHttpRequest, url: URL): Promise<ConnectionHttpResponse> {
     if (
       !options.write ||
@@ -222,8 +228,11 @@ export function createConnectionCapability(options: {
         options.hasUnsettledRefresh(c.id)
       )
         throw new ConnectionError('connection-refresh-pending');
-      dispatched = true;
-      const result = await options.write(operation, token, signal);
+      assertPluginAccess();
+      const result = await options.write(operation, token, signal, () => {
+        assertPluginAccess();
+        dispatched = true;
+      });
       signal.throwIfAborted();
       await options.store.finishConnectionWrite({
         executionId: scope.executionId,
@@ -234,7 +243,8 @@ export function createConnectionCapability(options: {
     } catch (error) {
       const rejected =
         error instanceof ConnectionError &&
-        ((!dispatched && error.code === 'connection-refresh-pending') ||
+        ((!dispatched &&
+          ['connection-refresh-pending', 'connection-access-denied'].includes(error.code)) ||
           (dispatched &&
             [
               'connection-invalid-write',
@@ -305,8 +315,10 @@ export function createConnectionCapability(options: {
     });
     try {
       signal.throwIfAborted();
+      assertPluginAccess();
       const result = await options.read(input, token, signal);
       signal.throwIfAborted();
+      assertPluginAccess();
       const after = await options.assertScope();
       if (after.credentialVersion !== version)
         throw new ConnectionError('connection-access-denied');
@@ -315,6 +327,7 @@ export function createConnectionCapability(options: {
       if ((await options.assertScope()).credentialVersion !== version)
         throw new ConnectionError('connection-access-denied');
       signal.throwIfAborted();
+      assertPluginAccess();
       return result;
     } catch (e) {
       await options.store.finishConnectionRead({
@@ -331,6 +344,7 @@ export function createConnectionCapability(options: {
   async function request(input: ConnectionHttpRequest): Promise<ConnectionHttpResponse> {
     const url = new URL(input.url);
     if (input.provider !== registration) throw new ConnectionError('connection-access-denied');
+    assertPluginAccess();
     const isRead =
       input.method === 'GET' ||
       (input.method === 'POST' &&

@@ -112,6 +112,13 @@ test('插件管理页展示状态、搜索筛选、失败恢复、升级目标�
         return state;
       });
       ipcMain.handle(channels.setPluginTeamDirectEnabled, (_event, input) => {
+        if (
+          input.expected.installationId !== '11111111-1111-4111-8111-111111111111' ||
+          input.expected.digest !== 'a'.repeat(64) ||
+          input.expected.connectionId !== '22222222-2222-4222-8222-222222222222' ||
+          input.expected.generation !== 1
+        )
+          throw new Error('missing-team-connection-identity');
         const plugin = state.plugins.find((item) => item.id === input.pluginId)!;
         plugin.connectionAccess = {
           installationId: '11111111-1111-4111-8111-111111111111',
@@ -193,6 +200,12 @@ test('插件管理页展示状态、搜索筛选、失败恢复、升级目标�
       (window as unknown as { limea: DesktopApi }).limea.setPluginTeamDirectEnabled({
         pluginId: 'fixture.game',
         enabled: true,
+        expected: {
+          installationId: '11111111-1111-4111-8111-111111111111',
+          digest: 'a'.repeat(64),
+          connectionId: '22222222-2222-4222-8222-222222222222',
+          generation: 1,
+        },
       }),
     );
     assert.equal(

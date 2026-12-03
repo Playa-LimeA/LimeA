@@ -1,8 +1,10 @@
+import type { PluginTeamDirectGrant } from '../../application/ports/plugin-store.ts';
 import type { ToolDefinition, ToolScope } from '../../harness/ports/tool.ts';
 import type { ToolExecution } from '../../harness/ports/tool-store.ts';
 import type { RunRecord } from '../../harness/ports/run-store.ts';
 import { FileReadError } from '../../harness/ports/file-reader.ts';
-import { teamCanCallAfterRead, teamCanCallPlugin } from '../../shared/contracts/team-notice.ts';
+import { isTeamDirectSession } from '../../shared/contracts/team-direct.ts';
+import { teamCanCallPlugin } from '../../shared/contracts/team-notice.ts';
 import { isConnectionWriteTool } from '../../application/connections/providers/connection-operations.ts';
 import { applyConnectionToolPolicy } from './connection-tool-policy.ts';
 import type { PluginRunContext } from '@limea/plugin-api';
@@ -14,7 +16,7 @@ export interface TeamPluginToolDeps {
     requiresWriteApproval(name: string): boolean;
     validateInput(name: string, input: unknown): void;
   };
-  isTeamDirectAllowed(pluginId: string): boolean;
+  teamDirectGrant(pluginId: string): PluginTeamDirectGrant | undefined;
   hasTeamReadResult(runId: string): Promise<boolean>;
   permissions: {
     authorizeConnectionWrite(
@@ -33,34 +35,34 @@ export interface TeamPluginToolDeps {
   };
 }
 
-/** 团队私聊投影与授权共用同一准入判定，并在审批结束后执行前再次核对开关。 */
+/** 工具定义捕获本步的团队授权，审批、执行和连接请求都复核同一份授权。 */
 export function createTeamPluginToolGate(deps: TeamPluginToolDeps) {
-  const canUse = (
-    run: Pick<RunRecord, 'requestKey' | 'inputMessageId'>,
-    toolName: string,
-  ): boolean => {
+  const canUsePlugins = (run: Pick<RunRecord, 'sessionId' | 'requestKey' | 'inputMessageId'>) =>
+    isTeamDirectSession(run.sessionId) &&
+    teamCanCallPlugin(run.requestKey, run.inputMessageId, true);
+  const readGrant = (toolName: string) => {
     const pluginId = deps.tools.pluginIdOf(toolName);
-    return Boolean(
-      pluginId &&
-      teamCanCallPlugin(run.requestKey, run.inputMessageId, deps.isTeamDirectAllowed(pluginId)),
-    );
+    return pluginId ? deps.teamDirectGrant(pluginId) : undefined;
   };
 
   return {
-    canUse,
     project(
       run: Pick<
         RunRecord,
         'runId' | 'sessionId' | 'conversationMode' | 'requestKey' | 'inputMessageId'
       >,
     ): ToolDefinition[] {
+      if (!canUsePlugins(run)) return [];
       const context = {
         runId: run.runId,
         sessionId: run.sessionId,
         mode: run.conversationMode ?? 'chat',
       } as const;
       return applyConnectionToolPolicy(
-        deps.tools.definitions(context, null).filter((tool) => canUse(run, tool.name)),
+        deps.tools.definitions(context, null).flatMap((tool) => {
+          const grant = readGrant(tool.name);
+          return grant ? [{ ...tool, authorizationContext: grant }] : [];
+        }),
       );
     },
     async authorize(
@@ -68,29 +70,34 @@ export function createTeamPluginToolGate(deps: TeamPluginToolDeps) {
       record: ToolExecution,
       signal: AbortSignal,
       pending: () => Promise<void>,
+      definition?: ToolDefinition,
     ): Promise<ToolScope> {
-      const assertStillAllowed = async () => {
-        if (
-          !canUse(run, record.name) ||
-          (!teamCanCallAfterRead(record.name) && (await deps.hasTeamReadResult(run.runId)))
-        )
-          throw new FileReadError('team-tools-unavailable');
-      };
-      await assertStillAllowed();
+      const grant = readGrant(record.name);
+      if (
+        !grant ||
+        definition?.name !== record.name ||
+        definition.authorizationContext !== grant ||
+        !canUsePlugins(run)
+      )
+        throw new FileReadError('team-tools-unavailable');
+      const pluginAccessAllowed = () => deps.teamDirectGrant(grant.pluginId) === grant;
+      if ((await deps.hasTeamReadResult(run.runId)) || !pluginAccessAllowed())
+        throw new FileReadError('team-tools-unavailable');
+
+      let scope: ToolScope;
       if (isConnectionWriteTool(record.name)) {
-        const scope = await deps.permissions.authorizeConnectionWrite(run, record, signal, pending);
-        await assertStillAllowed();
-        return scope;
-      }
-      if (deps.tools.requiresWriteApproval(record.name)) {
+        scope = await deps.permissions.authorizeConnectionWrite(run, record, signal, pending);
+      } else if (deps.tools.requiresWriteApproval(record.name)) {
         deps.tools.validateInput(record.name, record.input);
-        const scope = await deps.permissions.authorizePluginWrite(run, record, signal, pending);
-        await assertStillAllowed();
-        return scope;
+        scope = await deps.permissions.authorizePluginWrite(run, record, signal, pending);
+      } else {
+        await deps.permissions.capturePluginPolicy(run, record);
+        scope = { workspaceRoot: '', signal };
       }
-      await deps.permissions.capturePluginPolicy(run, record);
-      await assertStillAllowed();
-      return { workspaceRoot: '', signal };
+
+      if ((await deps.hasTeamReadResult(run.runId)) || !pluginAccessAllowed())
+        throw new FileReadError('team-tools-unavailable');
+      return { ...scope, pluginAccessAllowed };
     },
   };
 }

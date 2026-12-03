@@ -559,16 +559,11 @@ export function composeServices(options: {
     store: database.store,
     dataDirectory: options.dataDirectory,
     ...(options.appVersion ? { hostVersion: options.appVersion } : {}),
-    canEnableTeamDirect: (pluginId) => {
-      const connector = connectors.get(pluginId);
-      if (!connector) return false;
-      const view = connector.view();
-      return view.plugin.active && view.plugin.allowed && view.connection?.status === 'connected';
-    },
+    currentTeamDirectGrant: (pluginId) => connectors.get(pluginId)?.currentGrantIdentity(),
   });
   const teamPluginTools = createTeamPluginToolGate({
     tools: plugins.tools,
-    isTeamDirectAllowed: plugins.isTeamDirectAllowed,
+    teamDirectGrant: plugins.teamDirectGrant,
     hasTeamReadResult: (runId) => database.store.hasTeamReadResult(runId),
     permissions,
   });
@@ -1283,8 +1278,8 @@ export function composeServices(options: {
           return { workspaceRoot: '', signal };
         }
         if (teamDirect) {
-          if (teamPluginTools.canUse(run, record.name))
-            return teamPluginTools.authorize(run, record, signal, pending);
+          if (isPluginToolName(record.name))
+            return teamPluginTools.authorize(run, record, signal, pending, definition);
           if (
             teamCanCall(run.requestKey, run.inputMessageId, record.name) &&
             (!isTeamSkillTool(record.name) || (await database.store.getTeamSkillRun(run.runId))) &&

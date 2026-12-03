@@ -14,6 +14,7 @@ import type { PageConnections } from '@limea/plugin-api';
 import type {
   PluginView,
   PluginManagementApi,
+  SetPluginTeamDirectEnabledInput,
 } from '../../../../shared/contracts/plugin-management';
 import type {
   ConnectionAction,
@@ -39,6 +40,7 @@ export function PluginDetailPage({
   onBack,
   onToggle,
   onToggleTeamDirect,
+  onRefreshPluginSettings,
   onImport,
   onRemove,
 }: {
@@ -49,7 +51,8 @@ export function PluginDetailPage({
   failed: boolean;
   onBack(): void;
   onToggle(pluginId: string, enabled: boolean): void;
-  onToggleTeamDirect(pluginId: string, enabled: boolean): void;
+  onToggleTeamDirect(input: SetPluginTeamDirectEnabledInput): void;
+  onRefreshPluginSettings(): void;
   onImport(pluginId: string): void;
   onRemove(pluginId: string): void;
 }) {
@@ -91,6 +94,10 @@ export function PluginDetailPage({
   }, []);
   const digest = plugin.connectionAccess?.digest;
   const installationId = plugin.connectionAccess?.installationId;
+  const connectionRevision = view?.revision;
+  useEffect(() => {
+    if (connectionRevision !== undefined && !pending) onRefreshPluginSettings();
+  }, [connectionRevision, onRefreshPluginSettings, pending]);
   const request = useCallback(
     async (input: ConnectionAction) => {
       if (!alive.current || !digest || !installationId || plugin.status !== 'active')
@@ -117,6 +124,10 @@ export function PluginDetailPage({
     },
     [digest, installationId, plugin.id, plugin.status, services],
   );
+  useEffect(() => {
+    if (failed && !pending && digest && installationId && plugin.status === 'active')
+      void request({ action: 'view' }).catch(() => {});
+  }, [digest, failed, installationId, pending, plugin.status, request]);
   const connectionApi = useMemo<PageConnections | undefined>(
     () =>
       digest
@@ -360,8 +371,9 @@ export function PluginDetailPage({
                 <p className="plugin-detail-note">{t('pluginDetail.accessHint')}</p>
                 {(() => {
                   const teamDirectEnabled = Boolean(plugin.connectionAccess.teamDirectEnabled);
+                  const connection = view?.connection;
                   const canEnableTeamDirect =
-                    view?.connection?.status === 'connected' && Boolean(view?.plugin.allowed);
+                    connection?.status === 'connected' && view?.plugin.allowed === true;
                   return (
                     <div className="plugin-detail-permission-toggle">
                       <div className="plugin-detail-permission-toggle-copy">
@@ -379,7 +391,20 @@ export function PluginDetailPage({
                         aria-labelledby="plugin-team-direct-title"
                         checked={teamDirectEnabled}
                         disabled={pending || (!teamDirectEnabled && !canEnableTeamDirect)}
-                        onCheckedChange={(enabled) => onToggleTeamDirect(plugin.id, enabled)}
+                        onCheckedChange={(enabled) => {
+                          if (!enabled) onToggleTeamDirect({ pluginId: plugin.id, enabled: false });
+                          else if (canEnableTeamDirect && digest && installationId)
+                            onToggleTeamDirect({
+                              pluginId: plugin.id,
+                              enabled: true,
+                              expected: {
+                                connectionId: connection.id,
+                                generation: connection.generation,
+                                digest,
+                                installationId,
+                              },
+                            });
+                        }}
                       />
                     </div>
                   );

@@ -29,6 +29,7 @@ import type {
   PluginSettingsView,
   PluginManagementApi,
   PluginViewMode,
+  SetPluginTeamDirectEnabledInput,
 } from '../../../../shared/contracts/plugin-management';
 import { PluginSettingsDialog } from '../../../../plugins/renderer/settings-dialog';
 import type { ConnectionApi } from '../../../../shared/contracts/connections';
@@ -462,6 +463,7 @@ export function PluginManagementPage({
   onImport,
   onToggle,
   onToggleTeamDirect,
+  onRefreshPluginSettings,
   onRemove,
   onRetry,
   onOpenMarket,
@@ -476,7 +478,8 @@ export function PluginManagementPage({
   failed: boolean;
   onImport: (pluginId?: string) => void;
   onToggle: (pluginId: string, enabled: boolean) => void;
-  onToggleTeamDirect: (pluginId: string, enabled: boolean) => void;
+  onToggleTeamDirect: (input: SetPluginTeamDirectEnabledInput) => void;
+  onRefreshPluginSettings: () => void;
   onRemove: (pluginId: string) => void;
   onRetry: () => void;
   onOpenMarket?: (() => void) | undefined;
@@ -606,6 +609,7 @@ export function PluginManagementPage({
         failed={failed}
         onToggle={onToggle}
         onToggleTeamDirect={onToggleTeamDirect}
+        onRefreshPluginSettings={onRefreshPluginSettings}
         onImport={onImport}
         onRemove={onRemove}
         onBack={() => {

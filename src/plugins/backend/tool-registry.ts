@@ -47,7 +47,13 @@ export interface InteractionPolicy extends Omit<PluginInteractionPolicy, 'toolId
 }
 export type PluginConnectionFactory = (
   record: import('../../shared/contracts/plugin-management.ts').PluginRecord,
-  scope: { runId: string; sessionId: string; executionId: string; signal: AbortSignal },
+  scope: {
+    runId: string;
+    sessionId: string;
+    executionId: string;
+    signal: AbortSignal;
+    pluginAccessAllowed?: () => boolean;
+  },
 ) => import('@limea/plugin-api').PluginConnections;
 /** 支持私有模型能力的接口版本；新增版本时同步补测试。 */
 const PRIVATE_MODEL_VERSIONS = new Set([8, 11, 12, 13, 14, 15, 16]);
@@ -126,6 +132,8 @@ export function createPluginToolRegistry(
             description: `Plugin: plugin://${manifest.id}. An @ mention requests this plugin for that message.\n${descriptor.description}`,
             inputSchema: schema,
             async execute(input, scope) {
+              if (scope.pluginAccessAllowed?.() === false)
+                throw new FileReadError('team-tools-unavailable');
               const mode = scope.conversationMode ?? 'work';
               if (
                 !alive() ||
@@ -160,6 +168,8 @@ export function createPluginToolRegistry(
               if (owner && owner !== manifest.id)
                 throw new FileReadError('plugin-interaction-busy');
               const policy = await interactions.get(manifest.id)?.policy(context);
+              if (scope.pluginAccessAllowed?.() === false)
+                throw new FileReadError('team-tools-unavailable');
               if (policy && !policy.toolIds.includes(id))
                 throw new FileReadError('plugin-tool-out-of-turn');
               const parsed = validatedInput(schema, input);
@@ -183,6 +193,9 @@ export function createPluginToolRegistry(
                           ...context,
                           executionId: scope.executionId,
                           signal: AbortSignal.any([signal, lifetime.signal]),
+                          ...(scope.pluginAccessAllowed
+                            ? { pluginAccessAllowed: scope.pluginAccessAllowed }
+                            : {}),
                         }),
                       }
                     : {}),

@@ -5671,6 +5671,14 @@ test(
             .querySelector('[aria-labelledby="plugin-team-direct-title"]')
             ?.getAttribute('aria-checked') === 'true',
       );
+      await detail.getByRole('button', { name: '撤销插件权限', exact: true }).click();
+      await detail.getByText('尚未允许使用当前连接', { exact: true }).waitFor();
+      await teamSwitch.and(detail.locator('[aria-checked="false"]:disabled')).waitFor();
+      await detail.getByRole('button', { name: '允许插件使用', exact: true }).click();
+      await detail.getByText('已允许使用当前连接', { exact: true }).waitFor();
+      await teamSwitch.and(detail.locator('[aria-checked="false"]:enabled')).waitFor();
+      await teamSwitch.click();
+      await teamSwitch.and(detail.locator('[aria-checked="true"]:enabled')).waitFor();
       await page.locator('.settings-back').click();
 
       await rootEl().locator('.cy-mode-switch').getByText('Team', { exact: true }).click();

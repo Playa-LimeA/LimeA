@@ -137,14 +137,26 @@ export interface PluginSettingsView {
   viewMode?: PluginViewMode;
   plugins: PluginView[];
 }
+export const setPluginTeamDirectEnabledSchema = z.discriminatedUnion('enabled', [
+  z.strictObject({
+    pluginId,
+    enabled: z.literal(true),
+    expected: z.strictObject({
+      installationId: z.uuid(),
+      digest: z.string().regex(/^[a-f0-9]{64}$/),
+      connectionId: z.uuid(),
+      generation: z.number().int().nonnegative(),
+    }),
+  }),
+  z.strictObject({ pluginId, enabled: z.literal(false) }),
+]);
+export type SetPluginTeamDirectEnabledInput = z.infer<typeof setPluginTeamDirectEnabledSchema>;
+
 export interface PluginManagementApi {
   getPluginSettings(): Promise<PluginSettingsView>;
   importPlugin(updatePluginId?: string): Promise<PluginSettingsView | null>;
   setPluginEnabled(input: { pluginId: string; enabled: boolean }): Promise<PluginSettingsView>;
-  setPluginTeamDirectEnabled(input: {
-    pluginId: string;
-    enabled: boolean;
-  }): Promise<PluginSettingsView>;
+  setPluginTeamDirectEnabled(input: SetPluginTeamDirectEnabledInput): Promise<PluginSettingsView>;
   setPluginViewMode(input: { viewMode: PluginViewMode }): Promise<PluginSettingsView>;
   removePlugin(pluginId: string): Promise<PluginSettingsView>;
   pluginCommand(input: PluginCommandInput): Promise<{ result: JsonValue }>;

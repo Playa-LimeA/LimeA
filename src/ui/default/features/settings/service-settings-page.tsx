@@ -2,7 +2,7 @@ import type {
   PluginManagementApi,
   PluginSettingsView,
 } from '../../../../shared/contracts/plugin-management';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ConnectionApi } from '../../../../shared/contracts/connections';
 import type { CharacterLibraryApi } from '../../../../shared/contracts/character-library';
 import { Search } from 'lucide-react';
@@ -43,6 +43,7 @@ export function ServiceSettingsPage({
   const sourceTrigger = useRef<HTMLButtonElement | null>(null);
   const [pending, setPending] = useState(false);
   const pendingRef = useRef(false);
+  const pluginRefreshRequest = useRef(0);
   const [loadRevision, setLoadRevision] = useState(0);
   const [message, setMessage] = useState('');
   const [failed, setFailed] = useState(false);
@@ -71,11 +72,21 @@ export function ServiceSettingsPage({
   }, [services, t, loadRevision, page]);
   const provider = settings?.providers.find((p) => p.id === editing);
   const selectedProvider = settings?.providers.find((p) => p.id === selectedSource);
+  const refreshPluginSettings = useCallback(() => {
+    const request = ++pluginRefreshRequest.current;
+    void services
+      .getPluginSettings()
+      .then((result) => {
+        if (!pendingRef.current && pluginRefreshRequest.current === request) setPlugins(result);
+      })
+      .catch(() => {});
+  }, [services]);
   async function update(
     action: () => Promise<SearchSettingsView | PluginSettingsView | null>,
     pluginId?: string,
   ) {
     if (pendingRef.current) return;
+    ++pluginRefreshRequest.current;
     pendingRef.current = true;
     setPending(true);
     setMessage('');
@@ -128,9 +139,10 @@ export function ServiceSettingsPage({
         onToggle={(pluginId, enabled) =>
           void update(() => services.setPluginEnabled({ pluginId, enabled }), pluginId)
         }
-        onToggleTeamDirect={(pluginId, enabled) =>
-          void update(() => services.setPluginTeamDirectEnabled({ pluginId, enabled }), pluginId)
+        onToggleTeamDirect={(input) =>
+          void update(() => services.setPluginTeamDirectEnabled(input), input.pluginId)
         }
+        onRefreshPluginSettings={refreshPluginSettings}
         onRemove={(id) => void update(() => services.removePlugin(id), id)}
         onRetry={() => setLoadRevision((revision) => revision + 1)}
       />

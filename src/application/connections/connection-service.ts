@@ -165,6 +165,13 @@ export function createConnectionService(options: {
       )
     );
   };
+  function currentGrantIdentity() {
+    const connection = state.current;
+    const grant = pluginGrant();
+    if (connection?.status !== 'connected' || !connection.credentials || !grant) return undefined;
+    const { connectionId, generation, installationId, digest, version } = grant;
+    return { connectionId, generation, installationId, digest, grantVersion: version };
+  }
   async function commitAuthorization(
     f: AuthorizationFlow,
     token: ReturnType<typeof parseToken>,
@@ -355,6 +362,7 @@ export function createConnectionService(options: {
       grant = pluginGrant();
     if (
       !run ||
+      scope.pluginAccessAllowed?.() === false ||
       !p?.active ||
       p.installationId !== plugin.installationId ||
       p.digest !== plugin.digest ||
@@ -522,6 +530,7 @@ export function createConnectionService(options: {
       schedule();
     },
     ...requests,
+    currentGrantIdentity,
     async revokePlugin() {
       if (closed) return;
       for (const g of state?.grants ?? []) revokedInstallations.add(g.installationId);
@@ -536,25 +545,18 @@ export function createConnectionService(options: {
     },
     async bindRun(runId: string, sessionId: string) {
       await serial(async () => {
-        const c = state.current,
-          p = options.plugin(),
-          g = pluginGrant();
-        if (c?.status === 'connected' && p && g)
-          await options.store.bindConnectionRun(
-            {
-              runId,
-              sessionId,
-              connectionId: c.id,
-              generation: c.generation,
-              grantVersion: g.version,
-              installationId: p.installationId,
-              digest: p.digest,
-              ...(p.permissionSet && p.permissionSet !== 'notion-read'
-                ? { permissionSet: p.permissionSet }
-                : {}),
-            },
-            registration,
-          );
+        const identity = currentGrantIdentity();
+        if (!identity) return;
+        const permissionSet = options.plugin()?.permissionSet;
+        await options.store.bindConnectionRun(
+          {
+            runId,
+            sessionId,
+            ...identity,
+            ...(permissionSet && permissionSet !== 'notion-read' ? { permissionSet } : {}),
+          },
+          registration,
+        );
       });
     },
     finishRun: (runId: string) => options.store.finishConnectionRun(runId, registration),
