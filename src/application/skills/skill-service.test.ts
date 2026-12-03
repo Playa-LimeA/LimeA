@@ -58,7 +58,7 @@ test('scans official and user skills, applies toggles and builds a catalog', asy
   assert.ok(catalog);
   assert.match(catalog, /- `official-skill`: A official skill\./);
   assert.match(catalog, /- `user-skill`: A user skill\./);
-  assert.doesNotMatch(catalog, /SKILL\.md|references/);
+  assert.doesNotMatch(catalog, /SKILL\.md|guide\.md|run\.py/);
 
   const loaded = await service.load({ name: 'user-skill' });
   assert.equal(loaded.content, '# User skill\n\nRead references/guide.md before acting.');
@@ -82,6 +82,43 @@ test('scans official and user skills, applies toggles and builds a catalog', asy
     () => service.load({ name: 'missing' }),
     (error: unknown) => error instanceof SkillError && error.code === 'skill-unknown',
   );
+});
+
+test('resource prefixes select a single directory while bare names keep their lookup order', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'limea-skill-references-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const user = join(root, 'user');
+  const name = 'user-skill';
+  const fileName = 'guide..md';
+  await writeSkill(user, name, userSkill);
+  await mkdir(join(user, name, 'references'));
+  await mkdir(join(user, name, 'scripts'));
+  await writeFile(join(user, name, 'references', fileName), 'Reference text');
+  await writeFile(join(user, name, 'scripts', fileName), 'Script text');
+  await writeFile(join(user, name, 'scripts', 'only-script.py'), 'Script only');
+
+  const service = createSkillService({
+    store: fakeStore(),
+    officialDirectory: join(root, 'official'),
+    userDirectory: user,
+  });
+  for (const [reference, text] of [
+    [fileName, 'Reference text'],
+    [`references/${fileName}`, 'Reference text'],
+    [`scripts/${fileName}`, 'Script text'],
+  ] as const) {
+    const loaded = await service.load({ name, reference });
+    assert.equal(loaded.content, text);
+    assert.equal(loaded.reference, fileName);
+  }
+  assert.equal((await service.load({ name, reference: 'only-script.py' })).content, 'Script only');
+  for (const reference of [
+    'references/only-script.py',
+    'scripts/',
+    'scripts/..',
+    'assets/guide..md',
+  ])
+    await assert.rejects(service.load({ name, reference }), { code: 'skill-reference-invalid' });
 });
 
 test('persists a disabled toggle and hides it from snapshot and load', async (t) => {

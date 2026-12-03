@@ -166,7 +166,7 @@ import { createTeamGithubSkills } from './team-github-skills';
 import { createSkillService } from '../../application/skills/skill-service';
 import { createTeamSkillService } from '../../application/skills/team-skill-service.ts';
 import { projectTeamSkillResults } from '../../application/skills/team-skill-history.ts';
-import { createSkillTool } from '../../harness/tools/builtin/skill.ts';
+import { createTeamSkillTool } from '../../harness/tools/builtin/skill.ts';
 import { loadDefaultCharacterPrompts } from '../../infrastructure/filesystem/character-prompts';
 import {
   loadSystemPrompts,
@@ -721,6 +721,7 @@ export function composeServices(options: {
     userDirectory: join(options.dataDirectory, 'skills'),
   });
   const teamSkills = createTeamSkillService({ skills, store: database.store });
+  const teamSkillTool = createTeamSkillTool(teamSkills.reader);
   const teamGithubSkills = createTeamGithubSkills({
     skills,
     store: database.store,
@@ -1117,7 +1118,8 @@ export function composeServices(options: {
         ...browsers.tools,
       ],
       teamWorkAskDefinition: createTeamWorkAskTool(questions),
-      teamSkillDefinition: createSkillTool(teamSkills.reader),
+      teamSkillDefinition: async (run) =>
+        (await teamSkills.snapshot(run.runId)).length ? teamSkillTool : undefined,
       teamReadDefinitions: teamRead.definitions,
       teamReadResult: (run) => database.store.hasTeamReadResult(run.runId),
       store: database.store,
@@ -1504,8 +1506,7 @@ export function composeServices(options: {
       const teamReply = variant === 'team-direct';
       const skillSnapshotForRun = () => {
         if (teamReply) return runId ? teamSkills.snapshot(runId) : [];
-        if (!variant || variant === 'team-dispatched-work' || variant === 'side-chat')
-          return skills.snapshot(runId);
+        if (!variant || variant === 'team-dispatched-work') return skills.snapshot(runId);
         return [];
       };
       const [skillSnapshot, systemPrompts, character] = await Promise.all([

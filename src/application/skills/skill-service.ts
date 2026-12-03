@@ -11,6 +11,7 @@ import {
   type SkillView,
   type SkillWarningView,
 } from '../../shared/contracts/skills.ts';
+import { parseSkillReference, type SkillReference } from '../../shared/contracts/tools/skill.ts';
 import {
   inspectSkillDirectory,
   listResourceNames,
@@ -260,24 +261,29 @@ export function createSkillService(options: {
         throw new SkillError('skill-stale', `技能名称已变化：${skill.name}`);
 
       const resources = await liveResources(skill);
-      if (input.reference) {
-        const content = await readReference(skill, input.reference);
+      if (input.reference !== undefined) {
+        const reference = parseSkillReference(input.reference);
+        if (!reference)
+          throw new SkillError('skill-reference-invalid', `未知技能资源：${input.reference}`);
+        const content = await readReference(skill, reference);
         return fitResult({
           name: skill.name,
           content: content.text,
           ...resources,
           truncated: content.truncated,
-          reference: input.reference,
+          reference: reference.fileName,
         });
       }
 
-      const tools = skill.pluginId
+      const manifest = skill.pluginId
         ? options.plugins?.().find((plugin) => plugin.manifest.id === skill.pluginId)?.manifest
         : undefined;
       const mapping =
-        tools && 'tools' in tools
-          ? '\n\n当前插件工具名称：\n' +
-            tools.tools.map((tool) => `${tool.id}: ${pluginToolName(tools.id, tool.id)}`).join('\n')
+        manifest && 'tools' in manifest && manifest.tools.length > 0
+          ? '\n\nPlugin tool names:\n' +
+            manifest.tools
+              .map((tool) => `${tool.id}: ${pluginToolName(manifest.id, tool.id)}`)
+              .join('\n')
           : '';
       const body = truncateUtf8(parsed.body + mapping, MAX_SKILL_BODY_BYTES);
       return fitResult({
@@ -362,47 +368,45 @@ export function createSkillService(options: {
 
   async function readReference(
     skill: SkillEntry,
-    reference: string,
+    { directory, fileName }: SkillReference,
   ): Promise<{ text: string; truncated: boolean }> {
-    if (
-      reference === '.' ||
-      reference === '..' ||
-      reference.includes('/') ||
-      reference.includes('\\')
-    )
-      throw new SkillError('skill-reference-invalid', `未知技能资源：${reference}`);
-    for (const directory of ['references', 'scripts'] as const) {
-      const directoryPath = join(skill.directory, directory);
+    const directories = directory ? [directory] : (['references', 'scripts'] as const);
+    for (const resourceDirectory of directories) {
+      const directoryPath = join(skill.directory, resourceDirectory);
       try {
         const directoryInfo = await lstat(directoryPath);
         if (!directoryInfo.isDirectory())
-          throw new SkillError('skill-reference-invalid', `技能资源目录不可读：${directory}`);
+          throw new SkillError(
+            'skill-reference-invalid',
+            `技能资源目录不可读：${resourceDirectory}`,
+          );
       } catch (error) {
         if (isAbsentPathError(error)) continue;
         if (error instanceof SkillError) throw error;
-        throw new SkillError('skill-reference-invalid', `技能资源目录不可读：${directory}`);
+        throw new SkillError('skill-reference-invalid', `技能资源目录不可读：${resourceDirectory}`);
       }
-      const path = join(directoryPath, reference);
+      const path = join(directoryPath, fileName);
       let info;
       try {
         info = await lstat(path);
       } catch (error) {
         if (isAbsentPathError(error)) continue;
-        throw new SkillError('skill-reference-invalid', `技能资源不可读：${reference}`);
+        throw new SkillError('skill-reference-invalid', `技能资源不可读：${fileName}`);
       }
       if (!info.isFile())
-        throw new SkillError('skill-reference-invalid', `技能资源不是普通文件：${reference}`);
+        throw new SkillError('skill-reference-invalid', `技能资源不是普通文件：${fileName}`);
       if (info.size > MAX_SKILL_RESOURCE_FILE_BYTES)
-        throw new SkillError('skill-reference-invalid', `技能资源过大：${reference}`);
+        throw new SkillError('skill-reference-invalid', `技能资源过大：${fileName}`);
       let raw: string;
       try {
         raw = await readFile(path, 'utf8');
       } catch {
-        throw new SkillError('skill-reference-invalid', `技能资源不可读：${reference}`);
+        throw new SkillError('skill-reference-invalid', `技能资源不可读：${fileName}`);
       }
       return truncateUtf8(raw.trim(), MAX_SKILL_REFERENCE_BYTES);
     }
-    throw new SkillError('skill-reference-invalid', `未知技能资源：${reference}`);
+    const requested = directory ? `${directory}/${fileName}` : fileName;
+    throw new SkillError('skill-reference-invalid', `未知技能资源：${requested}`);
   }
 }
 

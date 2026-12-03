@@ -222,63 +222,68 @@ export function createRunController(options: RunControllerOptions) {
           driver: ModelDriver,
           imageTool: ToolDefinition | undefined,
           teamReadResult: boolean,
-        ) =>
-          driver.toolsSupported && tools
-            ? {
-                ...tools,
-                definitions: teamDirect
-                  ? tools.definitions
-                      .filter(
-                        (tool) =>
-                          allowsMemoryTool(tool) &&
-                          teamCanCall(record.requestKey, record.inputMessageId, tool.name) &&
-                          !(
-                            isTeamOnboardingInput(record.inputMessageId) &&
-                            tool.name === 'Ask' &&
-                            output.parts.some(
-                              (part) =>
-                                part.tool?.name === 'Ask' && part.tool.status === 'succeeded',
-                            )
-                          ) &&
-                          (!teamReadResult || teamCanCallAfterRead(tool.name)) &&
-                          (tool.name !== 'ReadImage' || driver.imageInputSupported === true) &&
-                          (tool.name !== 'WebSearch' || driver.searchPlan?.mode === 'external') &&
-                          (tool.name !== 'TeamWorkDispatch' || input.teamWorkSelection),
-                      )
-                      .map((tool) => {
-                        if (tool.name === 'Ask' && isTeamWorkQuestion(record.inputMessageId))
-                          return tools.teamWorkAskDefinition ?? tool;
-                        if (tool.name === 'Skill') return tools.teamSkillDefinition;
-                        if (isTeamLocalReadTool(tool.name))
-                          return tools.teamReadDefinitions?.[tool.name];
-                        return tool;
-                      })
-                      .filter((tool): tool is ToolDefinition => tool !== undefined)
-                  : [
-                      ...[...tools.definitions, ...(imageTool ? [imageTool] : [])].filter(
-                        (tool) =>
-                          allowsMemoryTool(tool) &&
-                          tool.name !== 'TeamMessage' &&
-                          !isTeamWorkTool(tool.name) &&
-                          (Boolean(input.workspaceRoot) ||
-                            tool.name === 'GenerateImage' ||
-                            isMemoryWriteTool(tool.name) ||
-                            isBudgetedContextTool(tool.name)) &&
-                          (coordination?.permits(record, tool.name) ?? !isAgentTool(tool.name)) &&
-                          modeAllowsTool(
-                            record.conversationMode ?? input.conversationMode ?? 'work',
-                            tool.name,
-                          ) &&
-                          (tool.name !== 'WebSearch' || driver.searchPlan?.mode === 'external') &&
-                          (tool.name !== 'ReadImage' || driver.imageInputSupported === true),
-                      ),
-                      ...(input.workspaceRoot
-                        ? ((await tools.dynamicDefinitions?.(record)) ?? [])
-                        : []
-                      ).filter((tool) => coordination?.permits(record, tool.name) ?? true),
-                    ],
-              }
-            : undefined;
+        ) => {
+          if (!driver.toolsSupported || !tools) return undefined;
+          if (teamDirect) {
+            const permitted = tools.definitions.filter(
+              (tool) =>
+                allowsMemoryTool(tool) &&
+                teamCanCall(record.requestKey, record.inputMessageId, tool.name) &&
+                !(
+                  isTeamOnboardingInput(record.inputMessageId) &&
+                  tool.name === 'Ask' &&
+                  output.parts.some(
+                    (part) => part.tool?.name === 'Ask' && part.tool.status === 'succeeded',
+                  )
+                ) &&
+                (!teamReadResult || teamCanCallAfterRead(tool.name)) &&
+                (tool.name !== 'ReadImage' || driver.imageInputSupported === true) &&
+                (tool.name !== 'WebSearch' || driver.searchPlan?.mode === 'external') &&
+                (tool.name !== 'TeamWorkDispatch' || input.teamWorkSelection),
+            );
+            const skill = permitted.some((tool) => tool.name === 'Skill')
+              ? await tools.teamSkillDefinition?.(record)
+              : undefined;
+            return {
+              ...tools,
+              definitions: permitted
+                .map((tool) => {
+                  if (tool.name === 'Ask' && isTeamWorkQuestion(record.inputMessageId))
+                    return tools.teamWorkAskDefinition ?? tool;
+                  if (tool.name === 'Skill') return skill;
+                  if (isTeamLocalReadTool(tool.name)) return tools.teamReadDefinitions?.[tool.name];
+                  return tool;
+                })
+                .filter((tool): tool is ToolDefinition => tool !== undefined),
+            };
+          }
+          return {
+            ...tools,
+            definitions: [
+              ...[...tools.definitions, ...(imageTool ? [imageTool] : [])].filter(
+                (tool) =>
+                  allowsMemoryTool(tool) &&
+                  tool.name !== 'TeamMessage' &&
+                  !isTeamWorkTool(tool.name) &&
+                  (Boolean(input.workspaceRoot) ||
+                    tool.name === 'GenerateImage' ||
+                    isMemoryWriteTool(tool.name) ||
+                    isBudgetedContextTool(tool.name)) &&
+                  (coordination?.permits(record, tool.name) ?? !isAgentTool(tool.name)) &&
+                  modeAllowsTool(
+                    record.conversationMode ?? input.conversationMode ?? 'work',
+                    tool.name,
+                  ) &&
+                  (tool.name !== 'WebSearch' || driver.searchPlan?.mode === 'external') &&
+                  (tool.name !== 'ReadImage' || driver.imageInputSupported === true),
+              ),
+              ...(input.workspaceRoot
+                ? ((await tools.dynamicDefinitions?.(record)) ?? [])
+                : []
+              ).filter((tool) => coordination?.permits(record, tool.name) ?? true),
+            ],
+          };
+        };
 
         let callCount = 0;
         let initialTool = input.requiredTool;

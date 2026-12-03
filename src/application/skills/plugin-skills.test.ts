@@ -4,6 +4,7 @@ import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createSkillService } from './skill-service.ts';
+import { pluginToolName } from '../../harness/ports/plugin-tool-name.ts';
 import { pluginRecordSchema } from '../../shared/contracts/plugin-management.ts';
 import type { SkillStore } from '../ports/skill-store.ts';
 
@@ -63,6 +64,31 @@ test('插件技能按所有者隔离，按需读参考，随启停撤销并冻�
   assert.match(
     (await service.load({ name, runId: 'run', reference: 'blocks.md' })).content,
     /fixed append/,
+  );
+  assert.equal((await service.load({ name, runId: 'run' })).content, 'Use append_blocks.');
+  const recordWithTools = pluginRecordSchema.parse({
+    ...record,
+    digest: 'b'.repeat(64),
+    manifest: {
+      ...record.manifest,
+      tools: [
+        {
+          id: 'append_blocks',
+          name: 'Append blocks',
+          description: 'Append blocks to a page.',
+          access: 'write',
+          inputSchema: { type: 'object' },
+          modes: ['work'],
+        },
+      ],
+    },
+  });
+  const mapped = await createSkillService({ ...options, plugins: () => [recordWithTools] }).load({
+    name,
+  });
+  assert.equal(
+    mapped.content,
+    `Use append_blocks.\n\nPlugin tool names:\nappend_blocks: ${pluginToolName(record.manifest.id, 'append_blocks')}`,
   );
   await assert.rejects(service.load({ name, reference: '../SKILL.md' }), /未知技能资源/);
   await service.setEnabled({ name, enabled: false });

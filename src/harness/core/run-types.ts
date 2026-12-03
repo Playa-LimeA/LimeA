@@ -151,7 +151,7 @@ export interface RunControllerOptions {
   tools?: {
     definitions: readonly ToolDefinition[];
     teamWorkAskDefinition?: ToolDefinition;
-    teamSkillDefinition?: ToolDefinition;
+    teamSkillDefinition?: (run: RunRecord) => Promise<ToolDefinition | undefined>;
     teamReadDefinitions?: Partial<Record<TeamLocalReadTool, ToolDefinition | undefined>>;
     teamReadResult?: (run: RunRecord) => Promise<boolean>;
     memoryWriteTool?: (

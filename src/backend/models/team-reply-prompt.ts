@@ -69,6 +69,7 @@ export function teamReplyPrompt(
     listMembers: boolean;
     listSkills?: boolean;
     installSkill?: boolean;
+    skill?: boolean;
     web?: boolean;
     read?: boolean;
     readImage?: boolean;
@@ -104,8 +105,11 @@ export function teamReplyPrompt(
         : []),
       ...(tools.installSkill
         ? [
-            '用户本轮单独发送明确指令「安装技能 <完整技能名>」时，用 InstallSkill 安装到你自己的资料库。只按工具结果报告安装状态。需要使用已经安装的技能时，按本轮目录调用 Skill 读取；旧轮回执不代表本轮已读取正文。',
+            '用户本轮单独发送明确指令「安装技能 <完整技能名>」时，用 InstallSkill 安装到你自己的资料库。只按工具结果报告安装状态。',
           ]
+        : []),
+      ...(tools.skill
+        ? ['需要使用已安装的技能时，按本轮目录调用 Skill 读取。旧轮回执不代表本轮已读取正文。']
         : []),
       ...(tools.web
         ? [
@@ -149,7 +153,12 @@ export function teamReplyPrompt(
       : []),
     ...(tools.installSkill
       ? [
-          'Use InstallSkill on an explicit standalone request from the current user, such as “Install skill <exact-name>”. Report the actual tool result. To use an installed skill, call Skill using the current catalog. A past receipt does not supply the instructions for this turn.',
+          'Use InstallSkill on an explicit standalone request from the current user, such as “Install skill <exact-name>”. Report the actual tool result.',
+        ]
+      : []),
+    ...(tools.skill
+      ? [
+          'To use an installed skill, call Skill using the current catalog. A past receipt does not supply the instructions for this turn.',
         ]
       : []),
     ...(tools.web

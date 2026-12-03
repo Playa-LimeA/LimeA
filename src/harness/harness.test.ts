@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -37,6 +38,10 @@ import {
 import type { ModelDiagnosticLogger } from '../../out/execution/backend/bootstrap/model-diagnostics.js';
 import { createModelBinding } from '../../out/execution/integrations/models/model-factory.js';
 import { streamModelText } from '../../out/execution/integrations/models/text-stream.js';
+import {
+  createSkillTool,
+  createTeamSkillTool,
+} from '../../out/execution/harness/tools/builtin/skill.js';
 import { applyMessageEvent } from '../../out/execution/ui/default/features/chat/message-events.js';
 import { openDatabase } from '../../out/storage/infrastructure/database/open-database.js';
 import {
@@ -3585,6 +3590,129 @@ test('无工作区的单步轮次只在首步解析一次模型', { timeout: 500
     assert.equal((await terminal()).status, 'completed');
     assert.deepEqual(ordinals, [0]);
   });
+});
+
+test('Team 私聊请求按角色可用技能和既有读取限制提供独立的技能提示', async (t) => {
+  const offering = getOfferingsOfProvider('deepseek').find(
+    (record) => record.apiModelId === 'deepseek-v4-pro',
+  );
+  assert.ok(offering);
+  const connection = {
+    offeringId: offering.id,
+    apiKey: 'team-skill-test-only',
+    protocol: 'chat-completions',
+    baseURL: 'http://127.0.0.1:8199/custom',
+    settings: { maxOutputTokens: 128 },
+  } as const;
+  const neverLoad = async () => {
+    throw new Error('本轮只检查模型请求');
+  };
+  const workSkill = createSkillTool({ load: neverLoad });
+  const teamSkill = createTeamSkillTool({ load: neverLoad });
+  const install: ToolDefinition = {
+    name: 'InstallSkill',
+    description: 'Install a skill for this role.',
+    inputSchema: z.object({ name: z.string() }),
+    execute: neverLoad,
+  };
+
+  for (const [scenario, available, offerInstall, alreadyRead, teamNotice] of [
+    ['无可用技能时只提供安装', false, true, false, false],
+    ['无安装工具时仍提示读取技能', true, false, false, false],
+    ['已读取本机文件后不再开放技能', true, true, true, false],
+    ['团队来信不查询或开放角色技能', true, true, false, true],
+  ] as const) {
+    await t.test(scenario, { timeout: 5000 }, () =>
+      fixture(async ({ store, create, terminal }) => {
+        const sessionId = 'team-dm-skill-request-test';
+        await store.createSession({ sessionId, title: '团队私聊', conversationMode: 'chat' });
+        const requests: {
+          tools?: { function: { name: string; description: string } }[];
+          messages: { role: string; content: string }[];
+        }[] = [];
+        const variant = teamNotice ? 'team-notice' : 'team-direct';
+        const model = await createModelDriver(
+          connection,
+          undefined,
+          {
+            fetch: async (_url, init) => {
+              requests.push(JSON.parse(String(init?.body)));
+              return new Response(protocolStream(connection.protocol), {
+                headers: { 'content-type': 'text/event-stream' },
+              });
+            },
+          },
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          available
+            ? [
+                {
+                  name: 'role-example',
+                  description: 'Role skill for this private conversation',
+                  source: 'user',
+                  directory: 'private-skill-root',
+                  skillFilePath: 'private-skill-root/SKILL.md',
+                  references: [],
+                  scripts: [],
+                  assets: [],
+                  modelInvocable: true,
+                  userInvocable: true,
+                  enabled: true,
+                },
+              ]
+            : [],
+          'chat',
+          variant,
+        );
+        const snapshotLookups: string[] = [];
+        const runs = create({
+          tools: {
+            definitions: offerInstall ? [workSkill, install] : [workSkill],
+            teamSkillDefinition: async ({ runId }) => {
+              snapshotLookups.push(runId);
+              return available ? teamSkill : undefined;
+            },
+            teamReadResult: async () => alreadyRead,
+            store,
+          },
+        });
+        const run = await runs.start({
+          ...defaults,
+          sessionId,
+          requestKey: teamNotice ? 'team-letter:skill-request-test' : randomUUID(),
+          content: 'Hello',
+          conversationMode: 'chat',
+          model,
+        });
+        assert.equal((await terminal()).status, 'completed');
+        assert.equal(requests.length, 1);
+        const request = requests[0]!;
+        const skillOffered = available && !alreadyRead && !teamNotice;
+        const installOffered = offerInstall && !alreadyRead && !teamNotice;
+        assert.deepEqual(snapshotLookups, alreadyRead || teamNotice ? [] : [run.runId]);
+        assert.deepEqual(
+          (request.tools ?? []).map((tool) => tool.function.name),
+          [...(skillOffered ? ['Skill'] : []), ...(installOffered ? ['InstallSkill'] : [])],
+        );
+        const instructions = request.messages
+          .filter((message) => message.role === 'system')
+          .map((message) => message.content)
+          .join('\n');
+        assert.equal(instructions.includes('To use an installed skill, call Skill'), skillOffered);
+        assert.equal(instructions.includes('Use InstallSkill'), installOffered);
+        assert.equal(instructions.includes('role-example'), skillOffered);
+        assert.equal(instructions.includes('## Available role skills'), skillOffered);
+        assert.doesNotMatch(instructions, /private-skill-root|skill:\/\/|## Available skills/i);
+        if (skillOffered) {
+          const description = request.tools?.[0]?.function.description ?? '';
+          assert.match(description, /reference/i);
+          assert.doesNotMatch(description, /plugin-id:|directory/i);
+        }
+      }),
+    );
+  }
 });
 
 test('模型不支持工具调用时即便绑定工作区也只运行单步', { timeout: 5000 }, async () => {

@@ -148,11 +148,12 @@ This body is imported by the desktop test.
   }
 });
 
-test('桌面模型先发现卡片技能，再按需加载索引和时间线参考', { timeout: 60_000 }, async () => {
+test('桌面模型按显式技能引用加载索引和带前缀的时间线参考', { timeout: 60_000 }, async () => {
   const directory = await mkdtemp(join(tmpdir(), 'limea-skill-model-'));
   const workspace = join(directory, 'workspace');
   await mkdir(workspace);
   const userPrompt = '请用时间线说明从基础到实践的学习过程';
+  const skillMention = '[$limea-view](skill://limea-view)';
   const finalAnswer = `下面是学习路线。\n\n${outputFence(outputViews[1])}`;
   const indexCall = 'skill-index';
   const referenceCall = 'skill-reference';
@@ -163,11 +164,18 @@ test('桌面模型先发现卡片技能，再按需加载索引和时间线参�
   );
   const referenceStream = readProtocolStream(
     'chat-completions',
-    { name: 'limea-view', reference: 'timeline.md' },
+    { name: 'limea-view', reference: 'references/timeline.md' },
     { name: 'Skill', callId: referenceCall },
   );
   const finalStream = protocolStream('chat-completions', { chunks: [finalAnswer] });
   const requests: Array<Array<{ role: string; content: unknown; tool_call_id?: string }>> = [];
+  let skillDefinition:
+    | {
+        name?: string;
+        description?: string;
+        parameters?: { properties?: Record<string, { description?: string }> };
+      }
+    | undefined;
   let serverError: unknown;
   let application;
   let server;
@@ -179,16 +187,18 @@ test('桌面模型先发现卡片技能，再按需加载索引和时间线参�
         for await (const data of request) text += data;
         const { messages = [], tools = [] } = JSON.parse(text) as {
           messages?: (typeof requests)[number];
-          tools?: Array<{ function?: { name: string } }>;
+          tools?: Array<{ function?: NonNullable<typeof skillDefinition> }>;
         };
+        const skill = tools.find((tool) => tool.function?.name === 'Skill')?.function;
         // 普通正文请求可以带文件上下文，自动标题等附属请求没有 Skill 工具。
         if (
-          tools.some((tool) => tool.function?.name === 'Skill') &&
+          skill &&
           messages.some(
             (item) =>
               item.role === 'user' && JSON.stringify(item.content ?? '').includes(userPrompt),
           )
         ) {
+          skillDefinition ??= skill;
           requests.push(messages);
           const callIds = messages
             .filter((item) => item.role === 'tool')
@@ -228,6 +238,10 @@ test('桌面模型先发现卡片技能，再按需加载索引和时间线参�
     );
     // getSkills 等待后台 ready，同时验证桌面技能目录可用。
     await page.evaluate(() => (window.limea as unknown as DesktopApi).getSkills());
+    await page.evaluate(async () => {
+      const api = window.limea as unknown as DesktopApi;
+      await api.saveUserProfile({ ...(await api.getUserProfile()), replyLanguage: 'zh-CN' });
+    });
     const profileId = await page.evaluate(async (url) => {
       const channel = (await window.limea.listModelServices())
         .flatMap((vendor) => vendor.channels)
@@ -257,13 +271,24 @@ test('桌面模型先发现卡片技能，再按需加载索引和时间线参�
     }, workspace);
     await page.getByRole('button', { name: /^选择目录:/ }).click();
     await createProjectFromOpenMenu(page);
-    const composer = page.locator('.cy-composer textarea');
-    await composer.fill(userPrompt);
-    await composer.press('Enter');
+    const composer = page.locator('.cy-composer');
+    await composer.locator('textarea').fill(`${userPrompt} ${skillMention}`);
+    await composer.getByRole('button', { name: '发送', exact: true }).click();
     await page.getByRole('heading', { name: outputViews[1].title, exact: true }).waitFor();
 
     assert.equal(serverError, undefined);
     assert.equal(requests.length, 3, '正文请求应分别发现技能、读取索引和读取参考');
+    assert.ok(
+      requests[0]!.some(
+        (item) => item.role === 'user' && JSON.stringify(item.content).includes(skillMention),
+      ),
+    );
+    assert.match(skillDefinition?.description ?? '', /skill:\/\//);
+    assert.match(skillDefinition?.parameters?.properties?.['name']?.description ?? '', /完整标识/);
+    assert.match(
+      skillDefinition?.parameters?.properties?.['reference']?.description ?? '',
+      /references\/文件名/,
+    );
     const firstInstructions = requests[0]!
       .filter((item) => item.role === 'system')
       .map((item) => item.content)
@@ -294,13 +319,19 @@ test('桌面模型先发现卡片技能，再按需加载索引和时间线参�
     try {
       const succeeded = db
         .prepare(
-          "SELECT call_id AS callId FROM tool_executions WHERE name='Skill' AND status='succeeded' ORDER BY call_id",
+          "SELECT call_id AS callId, input_json AS inputJson FROM tool_executions WHERE name='Skill' AND status='succeeded' ORDER BY call_id",
         )
         .all();
       assert.deepEqual(
         succeeded.map((row) => row.callId),
         [indexCall, referenceCall],
       );
+      const savedReference = succeeded.find((row) => row.callId === referenceCall)?.inputJson;
+      assert.ok(typeof savedReference === 'string');
+      assert.deepEqual(JSON.parse(savedReference), {
+        name: 'limea-view',
+        reference: 'references/timeline.md',
+      });
     } finally {
       db.close();
     }
