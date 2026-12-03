@@ -1,6 +1,14 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { z } from 'zod';
-import type { ToolApproval } from '../../shared/contracts/approvals.ts';
+import {
+  teamGroupApprovalScopeSchema,
+  type ApprovalDecision,
+  type TeamGroupApprovalScope,
+  type ToolApproval,
+} from '../../shared/contracts/approvals.ts';
+import { isTeamGroupSessionId } from '../../shared/contracts/team-group-session.ts';
+import { matchesPendingTeamGroupApproval } from './team-group-approvals.ts';
+import { isTeamGroupPluginExecutionActive } from './team-group-plugin-grants.ts';
 import { fail } from './errors.ts';
 
 const id = z.string().min(1).max(192);
@@ -17,7 +25,12 @@ export function createApprovalRepositories(db: DatabaseSync, transact: <T>(actio
     .prepare('PRAGMA table_info(tool_approvals)')
     .all()
     .some((row) => row['name'] === 'origin');
-  const getApproval = (value: string): ToolApproval | null => {
+  const getApproval = (value: string, group?: TeamGroupApprovalScope): ToolApproval | null => {
+    if (
+      group &&
+      !matchesPendingTeamGroupApproval(db, value, teamGroupApprovalScopeSchema.parse(group))
+    )
+      return null;
     const row = db
       .prepare(
         `SELECT ${hasActor ? 'a.actor_name AS actorName,' : ''}${hasOrigin ? 'a.origin,' : ''}${extended ? 'a.kind,a.access_mode AS accessMode,' : "'file' AS kind,'read' AS accessMode,"}a.approval_id AS approvalId,a.execution_id AS executionId,a.path,a.input_json AS inputJson,a.status,a.automatic,a.created_at AS createdAt,t.call_id AS toolCallId,t.name AS toolName,t.run_id AS runId,r.session_id AS sessionId FROM tool_approvals a JOIN tool_executions t ON t.execution_id=a.execution_id JOIN runs r ON r.run_id=t.run_id WHERE a.approval_id=?`,
@@ -114,7 +127,7 @@ export function createApprovalRepositories(db: DatabaseSync, transact: <T>(actio
       return transact(() => {
         const execution = db
           .prepare(
-            'SELECT t.input_json AS inputJson,r.status FROM tool_executions t JOIN runs r ON r.run_id=t.run_id WHERE t.execution_id=?',
+            'SELECT t.input_json AS inputJson,r.status,r.session_id AS sessionId FROM tool_executions t JOIN runs r ON r.run_id=t.run_id WHERE t.execution_id=?',
           )
           .get(input.executionId);
         if (
@@ -123,6 +136,15 @@ export function createApprovalRepositories(db: DatabaseSync, transact: <T>(actio
           execution['inputJson'] !== input.inputJson
         )
           fail('approval-invalid', '审批调用或参数已失效');
+        if (
+          isTeamGroupSessionId(String(execution['sessionId'])) &&
+          (input.kind !== 'connection-write' ||
+            input.accessMode !== 'write' ||
+            input.automatic ||
+            !isTeamGroupPluginExecutionActive(db, input.executionId))
+        ) {
+          fail('approval-invalid', '群内操作未获授权');
+        }
         const previous = db
           .prepare(
             'SELECT approval_id AS id FROM tool_approvals WHERE execution_id=?' +
@@ -177,11 +199,22 @@ export function createApprovalRepositories(db: DatabaseSync, transact: <T>(actio
         .all(id.parse(sessionId))
         .map((row) => getApproval(String(row['id']))!);
     },
-    decideApproval(value: { approvalId: string; approved: boolean }): ToolApproval {
-      const input = z.object({ approvalId: id, approved: z.boolean() }).strict().parse(value);
+    decideApproval(value: ApprovalDecision): ToolApproval {
+      const input = z
+        .strictObject({
+          approvalId: id,
+          approved: z.boolean(),
+          group: teamGroupApprovalScopeSchema.optional(),
+        })
+        .parse(value);
       return transact(() => {
         const approval =
           getApproval(input.approvalId) ?? fail('approval-missing', '审批请求不存在');
+        if (
+          isTeamGroupSessionId(approval.sessionId) !== Boolean(input.group) ||
+          (input.group && !matchesPendingTeamGroupApproval(db, input.approvalId, input.group))
+        )
+          fail('approval-expired', '群内操作已失效');
         if (
           db.prepare('SELECT status FROM runs WHERE run_id=?').get(approval.runId)?.['status'] !==
           'running'

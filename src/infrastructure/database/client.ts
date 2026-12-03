@@ -1,3 +1,4 @@
+import type { TeamGroupPluginStore } from '../../application/ports/team-group-plugin-store.ts';
 import type { TeamWorkStore } from '../../application/ports/team-work-store.ts';
 import type { ExternalWorkStore } from '../../application/ports/external-work-store.ts';
 import type { TeamMessagingStore } from '../../application/ports/team-messaging-store.ts';
@@ -140,6 +141,7 @@ export function createDatabaseClient(options: {
   const store: ConversationStore &
     SearchStore &
     PluginStore &
+    TeamGroupPluginStore &
     PluginTeamDirectStore &
     ConnectionStore &
     SkillStore &
@@ -522,6 +524,11 @@ export function createDatabaseClient(options: {
     finishConnectionRun: (...args) => invoke('finishConnectionRun', ...args),
     getPluginState: () => invoke('getPluginState'),
     savePluginState: (input) => invoke('savePluginState', input),
+    listTeamGroupPluginGrants: (input) => invoke('listTeamGroupPluginGrants', input),
+    setTeamGroupPluginGrant: (input) => invoke('setTeamGroupPluginGrant', input),
+    listTeamGroupRunPluginGrants: (input) => invoke('listTeamGroupRunPluginGrants', input),
+    bindTeamGroupPluginExecution: (input) => invoke('bindTeamGroupPluginExecution', input),
+    isTeamGroupPluginExecutionActive: (input) => invoke('isTeamGroupPluginExecutionActive', input),
     listPluginTeamDirectGrants: () => invoke('listPluginTeamDirectGrants'),
     setPluginTeamDirectGrant: (input) => invoke('setPluginTeamDirectGrant', input),
     getSearchState: () => invoke('getSearchState'),
@@ -626,7 +633,7 @@ export function createDatabaseClient(options: {
         invoke('createApproval', input),
         (record) => record.status === 'pending',
       ),
-    getApproval: (input) => invoke('getApproval', input),
+    getApproval: (...args) => invoke('getApproval', ...args),
     listApprovals: (input) => invoke('listApprovals', input),
     decideApproval: (input) => notifyWorkSessionAttentionAfter(invoke('decideApproval', input)),
     registerWorkspace: (input, mode) => invoke('registerWorkspace', input, mode),

@@ -98,6 +98,39 @@ export const teamGroupRequestSchema = z.discriminatedUnion('op', [
 ]);
 
 export type TeamGroupRequest = z.infer<typeof teamGroupRequestSchema>;
+
+export const teamGroupPluginRequestSchema = z.discriminatedUnion('op', [
+  z.object({ op: z.literal('pluginTools'), roomId }).strict(),
+  z
+    .object({
+      op: z.literal('setPluginTool'),
+      roomId,
+      toolName: z
+        .string()
+        .regex(/^plugin_[a-f0-9]{16}_[a-z0-9_]+$/)
+        .max(128),
+      allowed: z.boolean(),
+      expectedConnection: z
+        .string()
+        .regex(/^[a-f0-9]{64}$/)
+        .optional(),
+    })
+    .strict(),
+]);
+export const teamGroupApiRequestSchema = z.union([
+  teamGroupRequestSchema,
+  teamGroupPluginRequestSchema,
+]);
+export type TeamGroupApiRequest = z.infer<typeof teamGroupApiRequestSchema>;
+export type TeamGroupPluginRequest = z.infer<typeof teamGroupPluginRequestSchema>;
+
+export interface TeamGroupPluginTool {
+  toolName: string;
+  title: string;
+  available: boolean;
+  allowed: boolean;
+  consentRevision?: string;
+}
 export type TeamGroupGuidanceTarget = NonNullable<
   Extract<TeamGroupRequest, { op: 'send' }>['guidanceTarget']
 >;
@@ -127,6 +160,7 @@ export type TeamGroupReplyStatus =
   | 'interrupted';
 
 export interface TeamGroupReply {
+  pendingApprovals?: import('./approvals.ts').TeamGroupPendingApproval[];
   scheduleReceipts?: { automationId: string; title: string }[];
   id: string;
   characterId: string;
@@ -172,9 +206,11 @@ export interface TeamGroupRoom {
 export type TeamGroupResult =
   | { kind: 'departments'; departments: TeamGroupDepartment[]; createdRoomId?: string }
   | { kind: 'room'; room: TeamGroupRoom }
+  | { kind: 'plugin-tools'; tools: TeamGroupPluginTool[] }
   | { kind: 'error'; code: string };
 
 export interface TeamGroupChange {
+  pluginTools?: boolean;
   plans?: boolean;
   roomId?: string;
   departments?: boolean;

@@ -115,19 +115,7 @@ export function createRunController(options: RunControllerOptions) {
       prepareModelContext,
       onModelContextPrepared,
     } = input.teamGroupReply ? {} : options;
-    // Group replies must never load ordinary tool context, dynamic definitions or plugin lifecycle hooks.
-    const groupTools =
-      input.teamGroupReply &&
-      input.allowGroupSchedule &&
-      options.groupScheduleTool?.name === 'GroupSchedule' &&
-      options.tools?.authorize
-        ? {
-            definitions: [options.groupScheduleTool],
-            store: options.tools.store,
-            authorize: options.tools.authorize,
-          }
-        : undefined;
-    const tools: RunControllerOptions['tools'] = regularTools ?? groupTools;
+    let tools = regularTools;
     let outcome: ExecutionOutcome = failedOutcome('invalid-response');
     const { identity, trace, output, persistence, notifyUnconfirmed } = createOutput(record, () =>
       controller.abort(),
@@ -140,10 +128,36 @@ export function createRunController(options: RunControllerOptions) {
       if (controller.signal.aborted) {
         outcome = { status: 'cancelled' };
       } else {
+        const groupPluginTools =
+          input.teamGroupReply && input.allowGroupPlugins
+            ? await options.groupPluginDefinitions?.(record)
+            : undefined;
+        const schedule = input.allowGroupSchedule ? options.groupScheduleTool : undefined;
+        if (input.teamGroupReply && options.tools?.authorize) {
+          const definitions = [
+            ...(schedule?.name === 'GroupSchedule' ? [schedule] : []),
+            ...(groupPluginTools ?? []),
+          ];
+          // Group runs cannot inherit ordinary tool, plugin, or private model hooks.
+          if (definitions.length)
+            tools = {
+              definitions,
+              store: options.tools.store,
+              authorize: options.tools.authorize,
+              ...(options.tools.readConnectionWriteStatus
+                ? { readConnectionWriteStatus: options.tools.readConnectionWriteStatus }
+                : {}),
+            };
+        }
         if (input.prepareModel)
           input = {
             ...input,
-            model: await input.prepareModel(record.runId, record.searchPlan ?? undefined, 0),
+            model: await input.prepareModel(
+              record.runId,
+              record.searchPlan ?? undefined,
+              0,
+              groupPluginTools,
+            ),
           };
         if (controller.signal.aborted) return;
         if (input.beforeReply) {
@@ -258,6 +272,15 @@ export function createRunController(options: RunControllerOptions) {
           teamReadResult: boolean,
         ) => {
           if (!driver.toolsSupported || !tools) return undefined;
+          if (input.teamGroupReply) {
+            const names = driver.groupToolNames;
+            return names
+              ? {
+                  ...tools,
+                  definitions: tools.definitions.filter(({ name }) => names.includes(name)),
+                }
+              : tools;
+          }
           if (teamDirect) {
             const permitted = tools.definitions.filter(
               (tool) =>
@@ -278,16 +301,16 @@ export function createRunController(options: RunControllerOptions) {
             const skill = permitted.some((tool) => tool.name === 'Skill')
               ? await tools.teamSkillDefinition?.(record)
               : undefined;
+            const { teamWorkAskDefinition, teamReadDefinitions } = tools;
             return {
               ...tools,
               definitions: [
                 ...permitted
                   .map((tool) => {
                     if (tool.name === 'Ask' && isTeamWorkQuestion(record.inputMessageId))
-                      return tools.teamWorkAskDefinition ?? tool;
+                      return teamWorkAskDefinition ?? tool;
                     if (tool.name === 'Skill') return skill;
-                    if (isTeamLocalReadTool(tool.name))
-                      return tools.teamReadDefinitions?.[tool.name];
+                    if (isTeamLocalReadTool(tool.name)) return teamReadDefinitions?.[tool.name];
                     return tool;
                   })
                   .filter((tool): tool is ToolDefinition => tool !== undefined),
@@ -341,6 +364,7 @@ export function createRunController(options: RunControllerOptions) {
                 record.runId,
                 record.searchPlan ?? undefined,
                 stepOrdinal,
+                groupPluginTools,
               ),
             };
 
@@ -408,16 +432,13 @@ export function createRunController(options: RunControllerOptions) {
               );
           };
           if (!mayPreload) await compactHistoryForStep(0);
-          let enabledTools: RunControllerOptions['tools'] =
-            groupTools && input.model.toolsSupported
-              ? groupTools
-              : await enabledToolsFor(
-                  input.model,
-                  input.model.toolsSupported && !teamDirect
-                    ? await tools?.imageGenerationDefinition?.(record.runId)
-                    : undefined,
-                  teamDirect && Boolean(await tools?.teamReadResult?.(record)),
-                );
+          let enabledTools = await enabledToolsFor(
+            input.model,
+            input.model.toolsSupported && !teamDirect
+              ? await tools?.imageGenerationDefinition?.(record.runId)
+              : undefined,
+            teamDirect && Boolean(await tools?.teamReadResult?.(record)),
+          );
           const interaction =
             (await tools?.interactionPolicy?.(record)) ??
             (initialTool
@@ -646,7 +667,9 @@ export function createRunController(options: RunControllerOptions) {
       .then(() => execute(input, record, controller, preferences))
       .finally(async () => {
         try {
-          await tools?.finished?.(record);
+          if (input.teamGroupReply && input.allowGroupPlugins)
+            await options.finishGroupPlugins?.(record);
+          else await tools?.finished?.(record);
         } catch (error) {
           diagnose('plugin.finish-error', { error });
         }

@@ -36,6 +36,10 @@
   max-width: min(90%, 636px);
 }
 
+.team-group-reply-row:has(.connection-approval-host) {
+  width: min(90%, 636px);
+}
+
 .team-group-reply-row > .team-avatar {
   width: 28px;
   height: 28px;

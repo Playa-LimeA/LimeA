@@ -9,6 +9,26 @@ export interface TeamGroupContextLine {
   text: string;
 }
 
+export interface TeamGroupToolFact {
+  memberId: string;
+  speaker: string;
+  tool: string;
+  title?: string;
+  status:
+    | 'call-succeeded'
+    | 'call-failed'
+    | 'call-cancelled'
+    | 'outcome-unknown'
+    | 'schedule-created'
+    | 'write-confirmed';
+  count: number;
+}
+
+export interface TeamGroupToolSummary {
+  facts: TeamGroupToolFact[];
+  omitted: number;
+}
+
 export interface TeamGroupRun extends TeamGroupRunRef {
   roomId: string;
   batchId: string;
@@ -16,6 +36,10 @@ export interface TeamGroupRun extends TeamGroupRunRef {
 }
 
 export interface TeamGroupClaim extends TeamGroupRun {
+  pluginToolsAllowed?: true;
+  textOnlyRetry?: true;
+  earlierTools?: TeamGroupToolSummary;
+  previousAttemptTools?: TeamGroupToolSummary;
   scheduleMembers?: { id: string; name: string }[];
   scheduleAnchorAt?: number;
   requestKey: string;

@@ -588,5 +588,15 @@
     "id": "0124_plugin_team_direct_grants",
     "file": "0124_plugin_team_direct_grants.sql",
     "sha256": "ea6f106d38211e812a3e79eb11d1e301691697fc4110145fc6e271251acfd684"
+  },
+  {
+    "id": "0125_team_group_tool_snapshots",
+    "file": "0125_team_group_tool_snapshots.sql",
+    "sha256": "f48e315f522a951f17e572299e384b233ea6c0ca499b440be7bd1b9f5908a4a5"
+  },
+  {
+    "id": "0126_team_group_plugin_grants",
+    "file": "0126_team_group_plugin_grants.sql",
+    "sha256": "a31981e512001436bf549c645961c00fd018619e8d0ef1e5da2fa870ef21bf88"
   }
 ]

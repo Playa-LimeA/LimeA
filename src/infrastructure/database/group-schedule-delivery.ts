@@ -62,7 +62,7 @@ export function groupScheduleActor(db: DatabaseSync, executionId: string) {
     JOIN team_group_batches b ON b.room_id=q.room_id AND b.message_id=q.message_id AND b.generation=t.generation
     JOIN team_group_messages m ON m.message_id=q.message_id AND m.room_id=q.room_id
     WHERE e.execution_id=? AND e.name='GroupSchedule' AND e.status='running' AND r.status='running'
-      AND q.state='running' AND q.revoked=0 AND b.state='running' AND (b.reply_id IS NULL OR b.reply_id=q.reply_id)
+      AND q.state='running' AND q.revoked=0 AND b.state='running' AND b.reply_id IS NULL
       AND NOT EXISTS(SELECT 1 FROM team_group_schedule_messages s WHERE s.message_id=m.message_id)`,
     )
     .get(executionId) as

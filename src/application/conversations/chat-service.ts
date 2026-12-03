@@ -234,6 +234,8 @@ export function createChatService(
       conversationMode?: ActiveConversationMode,
       variant?: ModelDriverVariant,
       groupScheduleContext?: GroupSchedulePromptContext,
+      groupPluginTools?: readonly import('../../harness/ports/tool.ts').ToolDefinition[],
+      groupTextOnlyRetry?: true,
     ) => ModelDriver | Promise<ModelDriver>;
     characterSnapshots?: boolean;
     stream?: ConversationStream;
@@ -287,7 +289,10 @@ export function createChatService(
               requiredTokens: requiredGroupInputTokens(claim),
             }
           : undefined;
-      const createDriver = (runId?: string) =>
+      const createDriver = (
+        runId?: string,
+        pluginTools?: readonly import('../../harness/ports/tool.ts').ToolDefinition[],
+      ) =>
         options.createModelDriver(
           connection,
           undefined,
@@ -298,12 +303,15 @@ export function createChatService(
           'chat',
           'team-group',
           groupScheduleContext,
+          pluginTools,
+          claim.textOnlyRetry,
         );
       const model = await createDriver();
       const modelContent = teamGroupModelContent(claim, model);
       return options.runs.start({
         teamGroupReply,
         allowGroupSchedule: !!groupScheduleContext,
+        ...(claim.pluginToolsAllowed ? { allowGroupPlugins: true } : {}),
         sessionId: claim.sessionId,
         requestKey: claim.requestKey,
         content: claim.content,
@@ -320,8 +328,11 @@ export function createChatService(
         beforeReply: async () => ({
           kind: (await canStartTeamGroupReply(teamGroupReply)) ? 'reply' : 'cancelled',
         }),
-        ...(options.characterSnapshots
-          ? { prepareModel: (runId) => Promise.resolve(createDriver(runId)) }
+        ...(options.characterSnapshots || claim.pluginToolsAllowed
+          ? {
+              prepareModel: (runId, _searchPlan, _step, pluginTools) =>
+                Promise.resolve(createDriver(runId, pluginTools)),
+            }
           : {}),
         loadInputMessage: async (_inputId, context) => teamGroupModelContent(claim, context.model),
         loadHistory: async (_inputId, context) => teamGroupHistory(claim, context.model),

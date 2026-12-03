@@ -1,7 +1,12 @@
 import { WebContentsView, type BrowserWindow } from 'electron';
 import { assertSamePendingApproval } from './approval-confirmation';
 import { randomUUID } from 'node:crypto';
-import type { ApprovalCardMount, ToolApproval } from '../../shared/contracts/approvals';
+import type {
+  ApprovalCardMount,
+  ApprovalDecision,
+  TeamGroupApprovalScope,
+  ToolApproval,
+} from '../../shared/contracts/approvals';
 import { connectionApprovalPresentation } from '../../shared/approval-presentation';
 
 function escape(value: string) {
@@ -17,13 +22,13 @@ function escape(value: string) {
 /** An inline host surface. Plugin JS cannot access its DOM, decision nonce or webContents. */
 export function createConnectionApprovalCards(options: {
   parent: () => BrowserWindow | null | undefined;
-  lookup: (id: string) => Promise<ToolApproval>;
+  lookup: (id: string, group?: TeamGroupApprovalScope) => Promise<ToolApproval>;
   icon: (
     tool: string,
   ) => Promise<
     import('../../shared/contracts/plugin-management').PluginToolPresentation | undefined
   >;
-  decide: (input: { approvalId: string; approved: boolean }) => Promise<unknown>;
+  decide: (input: ApprovalDecision) => Promise<unknown>;
 }) {
   const cards = new Map<
     string,
@@ -32,6 +37,7 @@ export function createConnectionApprovalCards(options: {
       parent: BrowserWindow;
       seen: number;
       sessionId: string;
+      groupKey: string | undefined;
       ready: boolean;
       expanded: boolean;
     }
@@ -97,8 +103,12 @@ export function createConnectionApprovalCards(options: {
         remove(input.approvalId);
         return;
       }
+      const groupKey = JSON.stringify(input.group);
       let card = cards.get(input.approvalId);
-      if (card && (card.parent !== parent || card.sessionId !== input.sessionId)) {
+      if (
+        card &&
+        (card.parent !== parent || card.sessionId !== input.sessionId || card.groupKey !== groupKey)
+      ) {
         remove(input.approvalId);
         card = undefined;
       }
@@ -112,7 +122,7 @@ export function createConnectionApprovalCards(options: {
           pendingMounts.get(input.approvalId) === token &&
           !parent.isDestroyed();
         try {
-          const record = await options.lookup(input.approvalId);
+          const record = await options.lookup(input.approvalId, input.group);
           if (
             !current() ||
             record.request.approvalId !== input.approvalId ||
@@ -140,6 +150,7 @@ export function createConnectionApprovalCards(options: {
             parent,
             seen: Date.now(),
             sessionId: input.sessionId,
+            groupKey,
             ready: false,
             expanded: false,
           };
@@ -174,11 +185,15 @@ export function createConnectionApprovalCards(options: {
               );
               if (!trusted || parent.isDestroyed() || cards.get(input.approvalId) !== created)
                 throw new Error('approval-invalid');
-              const current = await options.lookup(input.approvalId);
+              const current = await options.lookup(input.approvalId, input.group);
               assertSamePendingApproval(record, current);
               if (parent.isDestroyed() || cards.get(input.approvalId) !== created)
                 throw new Error('approval-expired');
-              await options.decide({ approvalId: input.approvalId, approved });
+              await options.decide({
+                approvalId: input.approvalId,
+                approved,
+                ...(input.group && { group: input.group }),
+              });
               remove(input.approvalId);
             })().catch(() => {
               deciding = false;

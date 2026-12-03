@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import type { ConversationStore } from '../ports/conversation-store.ts';
 import type { RunRecord } from '../../harness/ports/run-store.ts';
 import type { ToolExecution } from '../../harness/ports/tool-store.ts';
+import { createToolApprovals } from './tool-approval.ts';
 import { createToolPermissions } from './tool-permissions.ts';
 import { teamDirectSessionId } from './team-direct-session.ts';
 import { createCommandAuthorization } from './command-authorization.ts';
@@ -655,5 +656,40 @@ test('团队私聊写工具即使在自动与完全访问档位也强制人工�
       },
     );
     assert.equal(prompted, true);
+  }
+});
+
+test('群授权在等待可信点击时撤销，原审批退出等待且无法迟到批准', async () => {
+  const { store } = makeStore();
+  let approvalId = '';
+  const sessionId = 'team-group:example';
+  const approvals = createToolApprovals({
+    ...store,
+    async createApproval(input) {
+      const approval = await store.createApproval(input);
+      approvalId = approval.request.approvalId;
+      return { ...approval, sessionId };
+    },
+    async isTeamGroupPluginExecutionActive() {
+      return false;
+    },
+  });
+  const deadline = new AbortController();
+  const timeout = setTimeout(() => deadline.abort(), 3_000);
+  try {
+    await assert.rejects(
+      approvals.approve(execution, deadline.signal, async () => {}, {
+        path: 'POST /gmail/v1/users/me/messages/send',
+        automatic: false,
+        kind: 'connection-write',
+        accessMode: 'write',
+      }),
+      { code: 'connection-write-denied' },
+    );
+    await assert.rejects(approvals.decide({ approvalId, approved: true }), {
+      code: 'approval-expired',
+    });
+  } finally {
+    clearTimeout(timeout);
   }
 });

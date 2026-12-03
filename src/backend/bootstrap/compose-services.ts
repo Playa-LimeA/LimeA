@@ -25,6 +25,8 @@ import {
   teamCanCallAfterRead,
 } from '../../shared/contracts/team-notice.ts';
 import { createTeamPluginToolGate } from './team-plugin-tools.ts';
+import { createTeamGroupPluginTools } from './team-group-plugin-tools.ts';
+import { pluginToolName } from '../../harness/ports/plugin-tool-name.ts';
 import { isTeamWorkQuestion } from '../../shared/contracts/team-work.ts';
 import { isTeamDirectSession } from '../../shared/contracts/team-direct.ts';
 import { isTeamGroupSessionId } from '../../shared/contracts/team-group-session.ts';
@@ -713,6 +715,27 @@ export function composeServices(options: {
   registerConnector(DIDA365_PLUGIN_ID, 'dida365');
   registerConnector(BAIDU_NETDISK_PLUGIN_ID, 'baidu-netdisk');
   const allConnectors = [...connectors.values()];
+  const groupGmail = connectorFor(GMAIL_PLUGIN_ID);
+  const teamGroupPluginTools = createTeamGroupPluginTools({
+    store: database.store,
+    tools: plugins.tools,
+    permissions,
+    currentIdentity: groupGmail.currentGrantIdentity,
+    bindRun: groupGmail.bindRun,
+    toolTitles() {
+      const manifest = plugins
+        .resources()
+        .find((item) => item.manifest.id === GMAIL_PLUGIN_ID)?.manifest;
+      return new Map(
+        manifest && 'tools' in manifest
+          ? manifest.tools
+              .filter((tool) => tool.modes.includes('chat'))
+              .map((tool) => [pluginToolName(GMAIL_PLUGIN_ID, tool.id), tool.name])
+          : [],
+      );
+    },
+    changed: (roomId) => options.onTeamGroupChanged?.({ roomId, pluginTools: true }),
+  });
   const connections = {
     requestForPlugin: (input: ConnectionRequest) =>
       connectorFor(input.pluginId).requestForPlugin(input),
@@ -1102,6 +1125,8 @@ export function composeServices(options: {
         cleanup.schedule();
     },
     groupScheduleTool,
+    groupPluginDefinitions: teamGroupPluginTools.project,
+    finishGroupPlugins: (run) => groupGmail.finishRun(run.runId),
     tools: {
       memoryWriteTool: (run) => database.store.getMemoryWriteTool(run.runId),
       definitions: [
@@ -1261,7 +1286,7 @@ export function composeServices(options: {
         }
         if (isTeamGroupSessionId(run.sessionId)) {
           if (record.name === 'GroupSchedule') return { workspaceRoot: '', signal };
-          throw new FileReadError('team-group-tools-unavailable');
+          return teamGroupPluginTools.authorize(run, record, signal, pending, definition);
         }
         if (record.name === 'GroupSchedule')
           throw new FileReadError('team-group-tools-unavailable');
@@ -1552,6 +1577,8 @@ export function composeServices(options: {
       conversationMode,
       variant,
       groupScheduleContext,
+      groupPluginTools,
+      groupTextOnlyRetry,
     ) => {
       const teamReply = variant === 'team-direct';
       const skillSnapshotForRun = async () => {
@@ -1603,6 +1630,8 @@ export function composeServices(options: {
           teamAssistant,
           ...(townContext ? { townContext } : {}),
           ...(groupScheduleContext ? { groupScheduleContext, groupScheduleTool } : {}),
+          ...(groupPluginTools?.length ? { groupPluginTools } : {}),
+          ...(groupTextOnlyRetry ? { groupTextOnlyRetry } : {}),
           ...(options.readProcessDensity ? { readProcessDensity: options.readProcessDensity } : {}),
           readModelPreferences: modelPreferences.get,
           ...(teamReply && runId
@@ -1695,6 +1724,12 @@ export function composeServices(options: {
     },
     connections,
     teamGroup,
+    teamGroupPluginTools: {
+      async settings(input: Parameters<typeof teamGroupPluginTools.settings>[0]) {
+        await ready;
+        return teamGroupPluginTools.settings(input);
+      },
+    },
     externalAgentSettings,
     externalWork,
     externalWorkStore: database.store,

@@ -12,6 +12,7 @@ import {
 } from '../ports/connection-store.ts';
 import type { GatewayReply } from './gateway-client.ts';
 import type { ConnectionWriter } from './connection-capability.ts';
+import type { ConnectionHttpRequest } from '@limea/plugin-api';
 import { createCredentialWriter } from './credential-write.ts';
 
 const readRequest = {
@@ -259,7 +260,7 @@ function fixture(
   const requests: { path: string; body: Record<string, unknown> }[] = [];
   const remote = new Map<string, 'refresh' | 'revoke'>();
   let gate: Promise<void> | undefined, refreshGate: Promise<void> | undefined;
-  let read: () => Promise<unknown> = async () => ({ items: [] });
+  let read: (input: ConnectionHttpRequest) => Promise<unknown> = async () => ({ items: [] });
   let write: (signal: AbortSignal) => Promise<unknown> = async () => ({
     status: 200,
     headers: {},
@@ -324,7 +325,7 @@ function fixture(
       isRunActive: async () => true,
       now: () => time,
       pollMs: 60_000,
-      read: async () => (await read()) as never,
+      read: async (input) => (await read(input)) as never,
       write:
         writer ??
         (async (_input, _token, signal, beforeDispatch) => {
@@ -1315,5 +1316,102 @@ test('Gmail 组装邮件时撤销 Team 授权，写入明确未发送', async ()
     assert.equal(f.audit.at(-1)?.status, 'failed');
   } finally {
     await f.service.dispose();
+  }
+});
+
+test('群 Gmail 搜索只采信范围内的实际返回 ID，保护请求快照并丢弃中止后的响应', async () => {
+  const f = fixture('google');
+  const abort = new AbortController();
+  Object.assign(f.store, { isTeamGroupPluginExecutionActive: async () => true });
+  const snapshots: Parameters<ConnectionStore['finishConnectionRead']>[0][] = [];
+  const finish = f.store.finishConnectionRead;
+  f.store.finishConnectionRead = async (input) => {
+    snapshots.push(input);
+    await finish(input);
+  };
+  await f.service.initialize();
+  try {
+    await f.connect();
+    const sessionId = 'team-group:mail';
+    await f.service.bindRun('run-1', sessionId);
+    const capability = f.service.capability(f.plugin(), {
+      ...f.scope(),
+      sessionId,
+      signal: abort.signal,
+    });
+    const url = 'https://gmail.googleapis.com/gmail/v1/users/me/messages?maxResults=2&q=invoice';
+    const input: ConnectionHttpRequest = { method: 'GET', provider: 'google', url };
+    f.setRead(async (request) => {
+      assert.equal(request.url, url);
+      return {
+        status: 200,
+        headers: {},
+        body: JSON.stringify({ messages: [{ id: 'hit' }, { id: '../x' }, { id: 'extra' }] }),
+      };
+    });
+    const fetching = capability.request(input);
+    input.url = 'https://gmail.googleapis.com/gmail/v1/users/me/messages/other?format=full';
+    await fetching;
+    assert.deepEqual(snapshots.at(-1)?.groupGmailSearchHits, ['hit']);
+    for (const response of [
+      { status: 200, body: 'malformed' },
+      { status: 200, body: '{}' },
+      { status: 400, body: '{"messages":[{"id":"error"}]}' },
+    ]) {
+      f.setRead(async () => ({ ...response, headers: {} }));
+      await capability.request({ ...input, url });
+      assert.deepEqual(snapshots.at(-1)?.groupGmailSearchHits, []);
+    }
+    f.setRead(async () => {
+      abort.abort();
+      return { status: 200, headers: {}, body: '{"messages":[{"id":"after-stop"}]}' };
+    });
+    await assert.rejects(capability.request({ ...input, url }));
+    assert.equal(snapshots.at(-1)?.status, 'failed');
+    assert.equal(snapshots.at(-1)?.groupGmailSearchHits, undefined);
+  } finally {
+    await f.service.dispose();
+  }
+});
+
+test('群聊 Gmail 在邮件组装后复核当前执行，撤权和停止均不会发出请求', async () => {
+  for (const change of ['revoke', 'stop']) {
+    const abort = new AbortController();
+    let current = true,
+      sent = 0;
+    const write = createCredentialWriter(async () => {
+      sent++;
+      return new Response('{}', { status: 200 });
+    }, 'google');
+    const f = fixture('google', (...args) => {
+      const writing = write(...args);
+      if (change === 'revoke') current = false;
+      else abort.abort();
+      return writing;
+    });
+    Object.assign(f.store, { isTeamGroupPluginExecutionActive: async () => current });
+    await f.service.initialize();
+    try {
+      await f.connect();
+      const sessionId = 'team-group:mail';
+      await f.service.bindRun('run-1', sessionId);
+      const capability = f.service.capability(f.plugin(), {
+        ...f.scope(),
+        sessionId,
+        signal: abort.signal,
+      });
+      await assert.rejects(
+        capability.request({
+          provider: 'google',
+          method: 'POST',
+          url: 'https://gmail.googleapis.com/gmail/v1/users/me/messages/send',
+          body: JSON.stringify({ to: ['member@example.test'], subject: 'Test', text: 'Hello' }),
+        }),
+      );
+      assert.equal(sent, 0);
+      assert.equal(f.audit.at(-1)?.status, 'failed');
+    } finally {
+      await f.service.dispose();
+    }
   }
 });

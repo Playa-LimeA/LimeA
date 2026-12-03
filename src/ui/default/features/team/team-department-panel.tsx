@@ -14,6 +14,7 @@ import { TeamLibraryEmpty } from './team-details-panel';
 import { TeamDepartmentMembers } from './team-department-members';
 import { TeamGroupReplyModeMenu } from './team-group-reply-mode-menu';
 import { TeamGroupFollowUps } from './team-group-follow-ups';
+import { TeamGroupPluginSettings } from './team-group-plugin-settings';
 
 export function TeamDepartmentPanel({
   department,
@@ -198,6 +199,7 @@ export function TeamDepartmentPanel({
               </small>
             )}
           </div>
+          <TeamGroupPluginSettings key={department.id} roomId={department.id} services={services} />
           <TeamGroupFollowUps
             department={department}
             companyMembers={companyMembers}

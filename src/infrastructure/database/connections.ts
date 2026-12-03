@@ -12,6 +12,13 @@ import {
   resolveConnectionToolWrite,
 } from '../../application/connections/providers/connection-operations.ts';
 
+import { isTeamGroupSessionId } from '../../shared/contracts/team-group-session.ts';
+import { activeGroupPluginExecution, matchesGroupConnection } from './team-group-plugin-grants.ts';
+import {
+  gmailMessageListPath,
+  permitsGroupGmailRead,
+} from '../../application/connections/providers/group-gmail-tools.ts';
+import type { ConnectionRunBinding } from '../../application/ports/connection-store.ts';
 import type { Registration } from '../../shared/contracts/connections.ts';
 const stateTable = (registration?: Registration) =>
   registration === 'github'
@@ -42,6 +49,9 @@ export function createConnectionRepositories(db: DatabaseSync): {
     ...args: Parameters<ConnectionStore[K]>
   ) => Awaited<ReturnType<ConnectionStore[K]>>;
 } {
+  // The provider's matched IDs authorize only metadata reads in the same live search execution.
+  // Keep them off disk; a process restart or a new search must acquire its own results.
+  const gmailSearches = new Map<string, { runId: string; readId: string; ids: Set<string> }>();
   const getConnectionState = (registration?: Registration) => {
     const row = db
       .prepare(`SELECT payload FROM ${stateTable(registration)} WHERE singleton=1`)
@@ -50,6 +60,25 @@ export function createConnectionRepositories(db: DatabaseSync): {
       ? connectionStateSchema.parse(JSON.parse(String(row['payload'])))
       : structuredClone(DEFAULT_CONNECTION_STATE);
   };
+  function groupExecution(
+    binding: ConnectionRunBinding,
+    registration: Registration | undefined,
+    executionId: string,
+  ) {
+    if (!isTeamGroupSessionId(binding.sessionId)) return null;
+    const execution = activeGroupPluginExecution(db, executionId);
+    if (
+      registration !== 'google' ||
+      binding.permissionSet !== 'gmail-modify' ||
+      !execution ||
+      execution.executionStatus !== 'running' ||
+      execution.runId !== binding.runId ||
+      execution.sessionId !== binding.sessionId ||
+      !matchesGroupConnection(binding, execution)
+    )
+      fail('connection-access-denied', '当前群发言或插件授权已失效');
+    return execution;
+  }
   const reconcileFinishedWrites = () => {
     db.prepare(
       "UPDATE connection_writes SET status='unknown',error_code='connection-write-unknown' WHERE status='completed' AND EXISTS (SELECT 1 FROM tool_executions t WHERE t.execution_id=connection_writes.execution_id AND t.status IN ('failed','cancelled','unknown'))",
@@ -85,6 +114,8 @@ export function createConnectionRepositories(db: DatabaseSync): {
         row['approvalStatus'] !== 'approved'
       )
         fail('connection-write-denied', '连接写入未获批准');
+      const group = groupExecution(binding, input.registration, input.executionId);
+      if (group && row['automatic']) fail('connection-write-denied', '群聊写操作需要逐次人工确认');
       if (row['automatic']) {
         const policy = db
           .prepare('SELECT permission_mode FROM tool_execution_policies WHERE execution_id=?')
@@ -194,6 +225,18 @@ export function createConnectionRepositories(db: DatabaseSync): {
         !['search', 'page', 'children'].includes(input.operation)
       )
         fail('connection-read-invalid', '连接读取无效');
+      const group = groupExecution(value, input.registration, input.executionId);
+      if (
+        group &&
+        (!input.groupReadPath ||
+          !permitsGroupGmailRead(
+            group.toolName,
+            JSON.parse(group.inputJson),
+            input.groupReadPath,
+            gmailSearches.get(input.executionId)?.ids,
+          ))
+      )
+        fail('connection-read-invalid', '群聊工具未获准读取此接口');
       db.prepare(
         'INSERT INTO connection_reads(id,run_id,execution_id,connection_id,generation,operation,status,created_at) VALUES(?,?,?,?,?,?,?,?)',
       ).run(
@@ -206,15 +249,36 @@ export function createConnectionRepositories(db: DatabaseSync): {
         'pending',
         input.createdAt,
       );
+      if (group && input.groupReadPath?.split('?')[0] === gmailMessageListPath)
+        gmailSearches.set(input.executionId, {
+          runId: input.runId,
+          readId: input.id,
+          ids: new Set(),
+        });
     },
     finishConnectionRead(input) {
       if (!['completed', 'failed'].includes(input.status))
         fail('connection-read-invalid', '连接读取无效');
-      db.prepare(
-        "UPDATE connection_reads SET status=?, error_code=? WHERE id=? AND status='pending'",
-      ).run(input.status, input.code, input.id);
+      const finished = db
+        .prepare(
+          "UPDATE connection_reads SET status=?, error_code=? WHERE id=? AND status='pending' RETURNING execution_id",
+        )
+        .get(input.status, input.code, input.id);
+      if (!gmailSearches.size) return;
+      // A revoked scope can fail its final check after completion was already recorded.
+      const row =
+        finished ??
+        (input.status === 'failed'
+          ? db.prepare('SELECT execution_id FROM connection_reads WHERE id=?').get(input.id)
+          : undefined);
+      const search = row && gmailSearches.get(String(row['execution_id']));
+      if (search?.readId === input.id)
+        search.ids = new Set(
+          input.status === 'completed' ? input.groupGmailSearchHits?.slice(0, 10) : [],
+        );
     },
     recoverConnectionReads() {
+      gmailSearches.clear();
       db.prepare(
         "UPDATE connection_reads SET status='unknown', error_code='connection-interrupted' WHERE status='pending'",
       ).run();
@@ -260,6 +324,9 @@ export function createConnectionRepositories(db: DatabaseSync): {
     },
     finishConnectionRun(runId, registration) {
       db.prepare(`DELETE FROM ${bindingTable(registration)} WHERE run_id=?`).run(runId);
+      if (registration === 'google')
+        for (const [id, search] of gmailSearches)
+          if (search.runId === runId) gmailSearches.delete(id);
     },
   };
 }

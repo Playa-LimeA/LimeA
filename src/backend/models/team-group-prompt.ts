@@ -10,6 +10,7 @@ export async function prepareTeamGroupPrompt(
   character: { name?: string | undefined; instructions?: string | undefined },
   windowTokens: number,
   reserve: number,
+  textOnlyRetry?: true,
 ) {
   const name = character.name && JSON.stringify(character.name);
   const zh = [
@@ -30,15 +31,20 @@ export async function prepareTeamGroupPrompt(
     'zh-CN': `${zh}\n\n${zhSuffix}`,
     'en-US': `${en}\n\n${enSuffix}`,
   });
-  const textOnly = !context
+  const textOnly = textOnlyRetry
     ? texts(
-        '本轮由群内已有的定时计划触发，以计划中的指令为本轮事项。只在群里发言。',
-        'This turn was triggered by an existing group schedule. Address its instruction in the group.',
+        '这是原群回复的补发。只补写正文，参考已有工具记录说明之前的结果。',
+        'This is a retry of a room reply. Only provide the reply text and describe prior outcomes from the existing tool records.',
       )
-    : texts(
-        '这是用户发起的讨论。本轮只提供文字回复，无法建立定时计划。',
-        'This is a user-initiated discussion. Only text replies are available on this turn. You cannot schedule a follow-up.',
-      );
+    : !context
+      ? texts(
+          '本轮由群内已有的定时计划触发，以计划中的指令为本轮事项。只在群里发言。',
+          'This turn was triggered by an existing group schedule. Address its instruction in the group.',
+        )
+      : texts(
+          '这是用户发起的讨论。本轮无法建立定时计划，仅使用实际提供的工具。',
+          'This is a user-initiated discussion. You cannot schedule a follow-up on this turn. Use only the tools actually provided.',
+        );
   const estimate = (prompt: typeof textOnly) =>
     Math.max(estimateContextTokens(prompt['en-US']), estimateContextTokens(prompt['zh-CN']));
   const fallback = {
@@ -47,7 +53,7 @@ export async function prepareTeamGroupPrompt(
     tokens: estimate(textOnly),
     textOnly,
   };
-  if (!context || !tool || !context.members.length) return fallback;
+  if (textOnlyRetry || !context || !tool || !context.members.length) return fallback;
   const localTime = formatDeviceLocalTime(new Date(context.anchorAt));
   const preamble = texts(
     `用户发送本轮群消息的本地时间是 ${localTime}。按这个时刻理解“明天”等相对时间。讨论中有明确的时间和内容时，可以通过 GroupSchedule 主动承担跟进，收到回执后再确认。日常聊天直接回答。以下为可选发言人的编号和姓名，同名按编号区分：`,

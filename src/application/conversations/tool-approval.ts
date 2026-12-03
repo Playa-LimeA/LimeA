@@ -1,6 +1,13 @@
+import { setTimeout as delay } from 'node:timers/promises';
+import type { TeamGroupPluginStore } from '../ports/team-group-plugin-store.ts';
 import { randomUUID } from 'node:crypto';
 import { BrowserError, isBrowserTool } from '../../shared/contracts/browser.ts';
-import type { ToolApproval } from '../../shared/contracts/approvals.ts';
+import { isTeamGroupSessionId } from '../../shared/contracts/team-group-session.ts';
+import type {
+  ApprovalDecision,
+  TeamGroupApprovalScope,
+  ToolApproval,
+} from '../../shared/contracts/approvals.ts';
 import type { ToolExecution } from '../../harness/ports/tool-store.ts';
 import { confirmToolWrite } from '../../harness/tools/dispatcher.ts';
 import { FileReadError } from '../../harness/ports/file-reader.ts';
@@ -34,9 +41,29 @@ function checkApprovalCancellation(
 }
 
 export function createToolApprovals(
-  store: Pick<ConversationStore, 'createApproval' | 'getApproval' | 'decideApproval'>,
+  store: Pick<ConversationStore, 'createApproval' | 'getApproval' | 'decideApproval'> &
+    Partial<Pick<TeamGroupPluginStore, 'isTeamGroupPluginExecutionActive'>>,
 ) {
   const waiting = new Map<string, () => void>();
+  async function waitForGroupDecision(executionId: string, notification: Promise<void>) {
+    const stop = new AbortController();
+    const watchGrant = async () => {
+      while (!stop.signal.aborted) {
+        await delay(1000, undefined, { signal: stop.signal, ref: false });
+        if (!(await store.isTeamGroupPluginExecutionActive?.(executionId)))
+          throw new FileReadError(
+            'connection-write-denied',
+            '群内工具许可已失效，本次操作未执行。',
+          );
+      }
+    };
+    try {
+      await Promise.race([notification, watchGrant()]);
+    } finally {
+      stop.abort();
+    }
+  }
+
   async function approve(
     execution: ToolExecution,
     signal: AbortSignal,
@@ -64,7 +91,9 @@ export function createToolApprovals(
       );
       if (approval.status === 'pending' && !signal.aborted) {
         await onPending();
-        await notification.promise;
+        if (approval.sessionId && isTeamGroupSessionId(approval.sessionId))
+          await waitForGroupDecision(execution.executionId, notification.promise);
+        else await notification.promise;
       }
       checkApprovalCancellation(execution.name, signal, accessMode);
       const saved = await confirmToolWrite(() => store.getApproval(approval.request.approvalId));
@@ -98,13 +127,18 @@ export function createToolApprovals(
   }
   return {
     approve,
-    async getPendingApproval(approvalId: string) {
+    async getPendingApproval(approvalId: string, group?: TeamGroupApprovalScope) {
       if (!waiting.has(approvalId)) throw new FileReadError('approval-expired');
-      const approval = await confirmToolWrite(() => store.getApproval(approvalId));
-      if (!approval || approval.status !== 'pending') throw new FileReadError('approval-expired');
+      const approval = await confirmToolWrite(() => store.getApproval(approvalId, group));
+      if (
+        !approval ||
+        approval.status !== 'pending' ||
+        isTeamGroupSessionId(approval.sessionId) !== Boolean(group)
+      )
+        throw new FileReadError('approval-expired');
       return approval;
     },
-    async decide(input: { approvalId: string; approved: boolean }) {
+    async decide(input: ApprovalDecision) {
       if (!waiting.has(input.approvalId)) throw new FileReadError('approval-expired');
       const result = await store.decideApproval(input);
       waiting.get(input.approvalId)?.();

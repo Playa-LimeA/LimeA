@@ -1,3 +1,5 @@
+import { createTeamGroupPluginRepositories } from './team-group-plugin-grants.ts';
+import type { TeamGroupPluginStore } from '../../application/ports/team-group-plugin-store.ts';
 import { bindTeamWorkRun, checkTeamWorkRetry, createTeamWorkRepositories } from './team-work.ts';
 import {
   externalWorkBindingSchema,
@@ -326,6 +328,7 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
   [
     K in keyof (SearchStore &
       PluginStore &
+      TeamGroupPluginStore &
       PluginTeamDirectStore &
       ConnectionStore &
       SkillStore &
@@ -355,6 +358,7 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
     ...args: Parameters<
       (SearchStore &
         PluginStore &
+        TeamGroupPluginStore &
         PluginTeamDirectStore &
         ConnectionStore &
         SkillStore &
@@ -385,6 +389,7 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
     ReturnType<
       (SearchStore &
         PluginStore &
+        TeamGroupPluginStore &
         PluginTeamDirectStore &
         ConnectionStore &
         SkillStore &
@@ -819,6 +824,7 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
     },
     ...createSearchRepositories(db),
     ...createPluginRepositories(db),
+    ...createTeamGroupPluginRepositories(db),
     ...createConnectionRepositories(db),
     ...createSkillRepositories(db),
     ...createSpeechRepositories(db),

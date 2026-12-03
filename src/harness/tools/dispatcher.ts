@@ -119,6 +119,7 @@ export async function dispatchTool(options: {
   let result: ToolExecution;
   let releaseWrite: (() => void) | undefined;
   let claimedForExecution = false;
+  let executionSignal = options.signal;
   try {
     const scope = options.authorize
       ? await options.authorize(queued, options.signal, async () => {
@@ -129,14 +130,16 @@ export async function dispatchTool(options: {
           options.publish(record);
         })
       : { workspaceRoot: options.workspaceRoot, signal: options.signal };
+    if (scope.signal !== options.signal)
+      executionSignal = AbortSignal.any([options.signal, scope.signal]);
     if (
-      options.signal.aborted &&
+      executionSignal.aborted &&
       (options.record.name === 'Ask' || options.record.name === 'PopQuiz')
     )
       throw new AskError('ask-cancelled');
-    if (options.signal.aborted && isBrowserTool(options.record.name))
+    if (executionSignal.aborted && isBrowserTool(options.record.name))
       throw new BrowserError('browser-operation-cancelled');
-    if (options.signal.aborted)
+    if (executionSignal.aborted)
       throw new FileReadError(
         options.record.name === 'Glob' || options.record.name === 'Grep'
           ? 'search-cancelled'
@@ -152,6 +155,7 @@ export async function dispatchTool(options: {
         throw new ToolStorageError();
       return claimed.record;
     }
+    executionSignal.throwIfAborted();
     claimedForExecution = true;
     const output = await options.definition.execute(claimed.record.input, {
       ...options.context,
@@ -165,7 +169,7 @@ export async function dispatchTool(options: {
       },
       executionId: claimed.record.executionId,
       runId: claimed.record.runId,
-      signal: options.signal,
+      signal: executionSignal,
     });
     result = await confirmToolWrite(() =>
       options.store.finishTool({
@@ -231,7 +235,7 @@ export async function dispatchTool(options: {
             error instanceof FileReadError &&
             error.code === 'connection-write-unknown')
             ? 'unknown'
-            : options.signal.aborted ||
+            : executionSignal.aborted ||
                 code === 'ask-cancelled' ||
                 code === 'read-cancelled' ||
                 code === 'image-cancelled' ||

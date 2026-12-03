@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import type { UIMessageChunk } from 'ai';
 import type { ToolName } from './tools/tool.ts';
 
@@ -29,7 +30,32 @@ export interface ToolApproval {
   createdAt: number;
 }
 
+export const teamGroupApprovalScopeSchema = z.strictObject({
+  roomId: z.string().startsWith('room:').max(128),
+  batchId: z.string().uuid(),
+  characterId: z.string().min(1).max(192),
+  replyId: z.string().uuid(),
+  attempt: z.number().int().positive(),
+  generation: z.number().int().positive(),
+  runId: z.string().min(1).max(192),
+  executionId: z.string().min(1).max(192),
+});
+
+export type TeamGroupApprovalScope = z.infer<typeof teamGroupApprovalScopeSchema>;
+export interface TeamGroupPendingApproval {
+  approvalId: string;
+  sessionId: string;
+  group: TeamGroupApprovalScope;
+}
+
+export interface ApprovalDecision {
+  approvalId: string;
+  approved: boolean;
+  group?: TeamGroupApprovalScope;
+}
+
 export interface ApprovalCardMount {
+  group?: TeamGroupApprovalScope | undefined;
   approvalId: string;
   sessionId: string;
   visible: boolean;

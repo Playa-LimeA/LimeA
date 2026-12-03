@@ -14,7 +14,7 @@ import type { NextMessageSuggestionRequest } from './next-message-suggestion';
 import type { DatabaseProgress } from './database';
 import type { ChatApi } from './chat';
 import type { TeamReadApi } from './team-read';
-import type { TeamGroupChange, TeamGroupRequest, TeamGroupResult } from './team-group';
+import type { TeamGroupApiRequest, TeamGroupChange, TeamGroupResult } from './team-group';
 import type { SkillsApi } from './skills';
 import type { SpeechApi } from './speech';
 import type { ChooseAvatarResult, UserProfile } from './user-profile';
@@ -93,7 +93,7 @@ export interface DesktopApi
   momentsRequest(
     input: import('./moments').MomentsRequest,
   ): Promise<import('./moments').MomentsState>;
-  teamGroup(input: TeamGroupRequest): Promise<TeamGroupResult>;
+  teamGroup(input: TeamGroupApiRequest): Promise<TeamGroupResult>;
   onTeamGroupChanged(listener: (value: TeamGroupChange) => void): () => void;
   exportMemory(): Promise<{ status: 'cancelled' } | { status: 'saved'; path: string }>;
   getUserProfile(): Promise<UserProfile>;

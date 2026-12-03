@@ -10,6 +10,7 @@ import {
 import { isPluginToolName } from '../../shared/contracts/tools/plugin.ts';
 import { isKnowledgeTool } from '../../shared/contracts/tools/knowledge.ts';
 import { isTeamDirectSession } from '../../shared/contracts/team-direct.ts';
+import { isTeamGroupSessionId } from '../../shared/contracts/team-group-session.ts';
 import { isTeamWebTool } from '../../shared/contracts/team-notice.ts';
 import { BrowserError, isBrowserTool, type BrowserInput } from '../../shared/contracts/browser.ts';
 import type { BuiltinToolInput, ToolName } from '../../shared/contracts/tools/tool.ts';
@@ -63,7 +64,13 @@ function builtinAuthorizationInput(
 }
 
 export function createToolPermissions(
-  store: ConversationStore,
+  store: ConversationStore &
+    Partial<
+      Pick<
+        import('../ports/team-group-plugin-store.ts').TeamGroupPluginStore,
+        'isTeamGroupPluginExecutionActive'
+      >
+    >,
   /** 授权时的磁盘路径解析，由后台装配注入基础设施实现。 */
   paths: WorkspacePaths,
   assertCommandMode?: (mode: 'request' | 'auto' | 'full', needs?: { domains?: boolean }) => void,
@@ -103,7 +110,10 @@ export function createToolPermissions(
       throw new FileReadError('connection-write-denied', '会话权限已变化，本次操作未执行。');
     await approve(execution, signal, onPending, {
       path: target,
-      automatic: !isTeamDirectSession(run.sessionId) && policy.permissionMode !== 'request',
+      automatic:
+        !isTeamDirectSession(run.sessionId) &&
+        !isTeamGroupSessionId(run.sessionId) &&
+        policy.permissionMode !== 'request',
       kind: 'connection-write',
       accessMode: 'write',
     });

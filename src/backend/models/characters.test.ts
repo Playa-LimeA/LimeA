@@ -11,6 +11,8 @@ import { protocolStream } from '../../../tests/fixtures/model-protocol-stream.ts
 import { loadSystemPrompts } from '../../infrastructure/filesystem/system-prompts.ts';
 import { ACTIVE_CONVERSATION_MODES } from '../../shared/conversation-modes.ts';
 import { createGroupScheduleTool } from '../../harness/tools/builtin/automation-tool.ts';
+import { GMAIL_PLUGIN_ID } from '../../shared/contracts/connections.ts';
+import { pluginToolName } from '../../harness/ports/plugin-tool-name.ts';
 import { formatDeviceLocalTime } from '../../shared/device-local-time.ts';
 
 interface WireMessage {
@@ -106,6 +108,73 @@ test('群回复仅向用户发起的运行开放建计划，并提供稳定的�
       !userInitiated,
     );
     if (scenario === 'crowded') assert.doesNotMatch(instructions, /member-4999/);
+  }
+});
+
+test('群驱动只序列化获准插件，预算不足时仍保留计划，单槽补发只生成正文', async () => {
+  const offering = getOfferingsOfProvider('deepseek').find(
+    (entry) => entry.apiModelId === 'deepseek-v4-pro',
+  )!;
+  const schedule = createGroupScheduleTool(async () => {
+    throw new Error('unused');
+  });
+  const sendName = pluginToolName(GMAIL_PLUGIN_ID, 'send_message');
+  const unrelated = { ...schedule, name: pluginToolName('example.other', 'read_file') };
+  for (const scenario of ['ordinary', 'too-large', 'preserve-schedule', 'retry'] as const) {
+    const send = {
+      ...schedule,
+      name: sendName,
+      description: scenario === 'too-large' ? '参数'.repeat(10000) : 'Send mail',
+    };
+    const requests: WireRequest[] = [];
+    const driver = await createModelDriver(
+      {
+        offeringId: offering.id,
+        apiKey: 'test',
+        protocol: 'chat-completions',
+        contextWindow: 8192,
+      },
+      undefined,
+      {
+        groupScheduleContext: {
+          members: [{ id: 'a', name: 'A' }],
+          anchorAt: 0,
+          requiredTokens: scenario === 'preserve-schedule' ? 5500 : 20,
+        },
+        groupScheduleTool: schedule,
+        groupPluginTools: [send],
+        ...(scenario === 'retry' ? { groupTextOnlyRetry: true } : {}),
+        fetch: async (_url, init) => {
+          requests.push(JSON.parse(String(init?.body)));
+          return new Response(protocolStream('chat-completions'), {
+            headers: { 'content-type': 'text/event-stream' },
+          });
+        },
+      },
+      DEFAULT_USER_PROFILE,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      'chat',
+      'team-group',
+    );
+    for await (const event of driver.stream({
+      messages: [{ role: 'user', content: '请跟进一下' }],
+      signal: new AbortController().signal,
+      tools: [schedule, send, unrelated],
+    }))
+      assert.notEqual(event.type, 'error');
+    assert.deepEqual(
+      (requests[0]?.tools ?? []).map((entry) => entry.function.name),
+      scenario === 'retry'
+        ? []
+        : scenario === 'too-large' || scenario === 'preserve-schedule'
+          ? ['GroupSchedule']
+          : ['GroupSchedule', sendName],
+    );
+    if (scenario === 'retry')
+      assert.match(systemText(requests[0]!), /原群回复的补发|retry of a room reply/);
   }
 });
 

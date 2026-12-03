@@ -25,6 +25,7 @@ export function createCredentialWriter(
     token: string,
     signal: AbortSignal,
     beforeDispatch?: () => void,
+    validateGroupDispatch?: () => Promise<void>,
   ) => {
     const google = registration === 'google';
     const github = registration === 'github';
@@ -78,6 +79,8 @@ export function createCredentialWriter(
                 ? dida365Origin
                 : 'https://api.notion.com') + input.path;
     try {
+      if (validateGroupDispatch) await validateGroupDispatch();
+      signal.throwIfAborted();
       beforeDispatch?.();
       const response = await fetcher(targetUrl, {
         method: input.method,

@@ -13,6 +13,7 @@ import type {
 import { BLANK_CHARACTER_ID } from '../../shared/contracts/character-library.ts';
 import { loadMigrations, migrateDatabase } from './migrations.ts';
 import { createRepositories } from './repositories.ts';
+import { seedGroupGmailPlugin } from '../../../tests/fixtures/group-gmail-grant.ts';
 
 const mainRoom = 'room:main';
 const otherRoom = 'room:other';
@@ -211,6 +212,119 @@ test('群聊只为已发布回复暴露朗读引用，引用指向该成员的�
   assert.equal(store.getMessage(reply.messageId)?.content, '已公开');
   assert.equal(store.getMessage(reply.messageId)?.sessionId, input.sessionId);
   assert.equal(other?.messageId, undefined);
+});
+
+test('成员正文失败后仍可共享已执行事实，单槽补发沿用首次快照并单独核对自己旧尝试', async (t) => {
+  const { db, store, execute, send } = await fixture(t);
+  send('分工', { kind: 'members', memberIds: ['a', 'b'] });
+  const a = take(store);
+  assert.equal(a.pluginToolsAllowed, true);
+  assert.equal(a.earlierTools, undefined);
+  const run = store.beginRun(inputFor(a));
+  const stepId = randomUUID();
+  store.beginModelStep({ runId: run.runId, stepId, ordinal: 0 });
+  store.finishModelStep(stepId);
+  const plugin = 'plugin_1234567890abcdef_send';
+  function put(tool: string, status: string, started: boolean, title?: string) {
+    const id = randomUUID();
+    const result =
+      status === 'succeeded'
+        ? JSON.stringify({
+            type: 'plugin',
+            title,
+            pluginId: 'mail',
+            toolId: 'send',
+            data: 'private-reply',
+          })
+        : null;
+    db.prepare(
+      `INSERT INTO tool_executions(execution_id,run_id,step_id,call_id,message_id,part_id,ordinal,name,status,input_json,result_json,created_at,started_at,finished_at)
+        VALUES (?,?,?,?,?,?,0,?,?,'{"secret":"private-address"}',?,1,?,2)`,
+    ).run(
+      id,
+      run.runId,
+      stepId,
+      id,
+      run.outputMessageId,
+      id,
+      tool,
+      status,
+      result,
+      started ? 1 : null,
+    );
+    return id;
+  }
+  const receipt = put('GroupSchedule', 'unknown', true);
+  db.prepare(
+    `INSERT INTO team_group_schedule_receipts(execution_id,room_id,message_id,reply_id,automation_id,title,intent_key)
+    VALUES (?,?,?,?,?,'private-title','test-key')`,
+  ).run(receipt, mainRoom, a.batchId, a.replyId, 'test-plan');
+  const mail = put(plugin, 'succeeded', true, 'Send\u202E mail');
+  db.prepare(
+    `INSERT INTO connection_writes(execution_id,run_id,connection_id,generation,request_hash,status,created_at)
+    VALUES (?,?,'test',1,'test','completed',1)`,
+  ).run(mail, run.runId);
+  const uncertain = put(plugin, 'unknown', true);
+  db.prepare(
+    `INSERT INTO connection_writes(execution_id,run_id,connection_id,generation,request_hash,status,created_at)
+    VALUES (?,?,'test',1,'previous','resolved',1)`,
+  ).run(uncertain, run.runId);
+  put(plugin, 'failed', false);
+  put('Read', 'cancelled', true);
+  put('Read', 'failed', true);
+  put('Read', 'failed', true);
+  store.finishRun({
+    runId: run.runId,
+    revision: 1,
+    status: 'failed',
+    content: '',
+    errorCode: 'no-text',
+  });
+
+  const b = take(store);
+  assert.deepEqual(
+    b.earlierTools?.facts.map(({ tool, status, count }) => [tool, status, count]),
+    [
+      [plugin, 'outcome-unknown', 1],
+      ['GroupSchedule', 'schedule-created', 1],
+      [plugin, 'write-confirmed', 1],
+      ['Read', 'call-cancelled', 1],
+      ['Read', 'call-failed', 2],
+    ],
+  );
+  assert.equal(
+    b.earlierTools?.facts.find((f) => f.status === 'write-confirmed')?.title,
+    'Send  mail',
+  );
+  assert.doesNotMatch(JSON.stringify(b.earlierTools), /private-|\u202E/);
+  assert.equal(store.claimTeamGroupReply(otherRoom), null);
+  assert.ok(store.failTeamGroupReply({ ...b, errorCode: 'model-unavailable' }));
+  execute({ op: 'retry', roomId: mainRoom, replyId: a.replyId, attempt: a.attempt });
+  const retryA = take(store);
+  assert.equal(retryA.pluginToolsAllowed, undefined);
+  assert.equal(retryA.textOnlyRetry, true);
+  assert.equal(retryA.scheduleMembers, undefined);
+  assert.equal(retryA.earlierTools, undefined);
+  assert.deepEqual(retryA.previousAttemptTools, b.earlierTools);
+  publish(store, retryA, '补交正文');
+
+  // The prior slot's live evidence can change after B's first claim.
+  db.prepare("UPDATE connection_writes SET status='unknown' WHERE execution_id=?").run(mail);
+  execute({ op: 'retry', roomId: mainRoom, replyId: b.replyId, attempt: b.attempt });
+  const retryB = take(store);
+  assert.deepEqual(retryB.earlierTools, b.earlierTools);
+  assert.equal(retryB.previousAttemptTools, undefined);
+  assert.ok(store.failTeamGroupReply({ ...retryB, errorCode: 'model-unavailable' }));
+  // A claimed slot upgraded from before the snapshot migration has a text boundary but no tool facts.
+  db.prepare('UPDATE team_group_replies SET tool_snapshot=NULL WHERE reply_id=?').run(b.replyId);
+  execute({ op: 'retry', roomId: mainRoom, replyId: b.replyId, attempt: retryB.attempt });
+  const legacy = take(store);
+  assert.equal(legacy.earlierTools, undefined);
+  publish(store, legacy, '结束');
+  send('新一轮', { kind: 'members', memberIds: ['b'] });
+  assert.equal(take(store).earlierTools, undefined);
+  send('另一群', { kind: 'members', memberIds: ['a'] }, otherRoom);
+  assert.equal(take(store, otherRoom).earlierTools, undefined);
 });
 
 test('全员计划在入场时展开，已发布内容在停止及删除计划后可追溯', async (t) => {
@@ -925,6 +1039,7 @@ test('后续成员 claim 读得到引导，已开口成员与重新认领沿用�
   const bReclaimed = take(store);
   assert.equal(bReclaimed.replyId, b.replyId);
   assert.equal(bReclaimed.attempt, 2);
+  assert.equal(bReclaimed.pluginToolsAllowed, true);
   assert.deepEqual(bReclaimed.guidance, b.guidance);
   publish(store, bReclaimed, 'B 已按引导 1 回复');
 
@@ -938,6 +1053,7 @@ test('后续成员 claim 读得到引导，已开口成员与重新认领沿用�
   const aRetry = take(store);
   assert.equal(aRetry.replyId, a.replyId);
   assert.equal(aRetry.attempt, 2);
+  assert.equal(aRetry.pluginToolsAllowed, undefined);
   assert.deepEqual(aRetry.guidance, []);
 });
 
@@ -984,4 +1100,93 @@ test('旧批次引导不得进入新批次，原请求键回执优先于目标�
   const claim = take(store);
   assert.deepEqual(claim.guidance, []);
   assert.equal(claim.content, 'B 轮');
+});
+
+test('群插件审批只向当前群投递标识，并在点击时复核槽位、执行与群授权', async (t) => {
+  const { db, store, send, open } = await fixture(t);
+  const { grant, sendName } = seedGroupGmailPlugin(db);
+  store.setTeamGroupPluginGrant({ roomId: mainRoom, toolName: sendName, grant });
+  send('替我发邮件', { kind: 'members', memberIds: ['a', 'b'] });
+  const claim = take(store);
+  const run = store.beginRun(inputFor(claim));
+  const grantId = store.listTeamGroupRunPluginGrants(run.runId)[0]!.grantId;
+  const stepId = randomUUID();
+  store.beginModelStep({ runId: run.runId, stepId, ordinal: 0 });
+  const inputJson = JSON.stringify({
+    to: ['private@example.test'],
+    subject: 'private-subject',
+    text: 'private-body',
+  });
+  function pending(ordinal: number) {
+    const id = randomUUID();
+    db.prepare(
+      `INSERT INTO tool_executions(execution_id,run_id,step_id,call_id,message_id,part_id,ordinal,name,status,input_json,created_at)
+      VALUES(?,?,?,?,?,?,?,?,'queued',?,1)`,
+    ).run(id, run.runId, stepId, id, run.outputMessageId, id, ordinal, sendName, inputJson);
+    assert.equal(
+      store.bindTeamGroupPluginExecution({
+        runId: run.runId,
+        executionId: id,
+        toolName: sendName,
+        grantId,
+      }),
+      true,
+    );
+    const request = {
+      approvalId: randomUUID(),
+      executionId: id,
+      path: 'POST /gmail/v1/users/me/messages/send',
+      inputJson,
+      kind: 'connection-write' as const,
+      accessMode: 'write' as const,
+      automatic: false,
+    };
+    assert.throws(() => store.createApproval({ ...request, automatic: true }));
+    store.createApproval(request);
+    return request.approvalId;
+  }
+  const approvalId = pending(0);
+  const room = open();
+  const cards = room.messages[0]!.replies[0]!.pendingApprovals!;
+  assert.equal(cards.length, 1);
+  const { group, sessionId } = cards[0]!;
+  assert.equal(cards[0]!.approvalId, approvalId);
+  assert.equal(sessionId, claim.sessionId);
+  assert.equal(group.runId, run.runId);
+  assert.equal(group.replyId, claim.replyId);
+  assert.equal(group.characterId, claim.characterId);
+  assert.doesNotMatch(
+    JSON.stringify(room),
+    /private@example|private-subject|private-body|gmail\/v1/,
+  );
+  assert.equal(open(otherRoom).messages.length, 0);
+  assert.equal(store.getApproval(approvalId, group)?.inputJson, inputJson);
+  for (const changed of [
+    { roomId: otherRoom },
+    { batchId: randomUUID() },
+    { characterId: 'b' },
+    { replyId: randomUUID() },
+    { generation: group.generation + 1 },
+    { attempt: group.attempt + 1 },
+    { runId: randomUUID() },
+    { executionId: randomUUID() },
+  ]) {
+    const wrong = { ...group, ...changed };
+    assert.equal(store.getApproval(approvalId, wrong), null);
+    assert.throws(() => store.decideApproval({ approvalId, approved: true, group: wrong }));
+  }
+  assert.throws(() => store.decideApproval({ approvalId, approved: true }));
+  assert.equal(store.decideApproval({ approvalId, approved: true, group }).status, 'approved');
+  assert.equal(store.getApproval(approvalId, group), null);
+  assert.throws(() => store.decideApproval({ approvalId, approved: true, group }));
+  const second = pending(1);
+  const secondGroup = open().messages[0]!.replies[0]!.pendingApprovals![0]!.group;
+  assert.equal(store.getApproval(second, group), null);
+  store.setTeamGroupPluginGrant({ roomId: mainRoom, toolName: sendName, grant: null });
+  store.setTeamGroupPluginGrant({ roomId: mainRoom, toolName: sendName, grant });
+  assert.equal(open().messages[0]!.replies[0]!.pendingApprovals, undefined);
+  assert.equal(store.getApproval(second, secondGroup), null);
+  assert.throws(() =>
+    store.decideApproval({ approvalId: second, approved: true, group: secondGroup }),
+  );
 });

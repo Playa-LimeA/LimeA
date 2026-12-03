@@ -1,16 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { DesktopApi } from '../../../../shared/contracts/app';
-import type { ToolApproval } from '../../../../shared/contracts/approvals';
+import type { ApprovalCardMount } from '../../../../shared/contracts/approvals';
 import { currentColorScheme } from '../../theme/use-theme';
 
 /** Reserves the inline space; the host owns both the visible content and the decision buttons. */
 export function ConnectionApprovalCard({
   services,
-  item,
-}: {
+  approvalId,
+  sessionId,
+  group,
+}: Pick<ApprovalCardMount, 'approvalId' | 'sessionId' | 'group'> & {
   services: DesktopApi;
-  item: ToolApproval;
 }) {
   const container = useRef<HTMLDivElement>(null);
   const [expanded, setExpanded] = useState(false);
@@ -47,8 +48,9 @@ export function ConnectionApprovalCard({
       sending = true;
       try {
         const open = await services.mountApprovalCard({
-          approvalId: item.request.approvalId,
-          sessionId: item.sessionId,
+          approvalId,
+          sessionId,
+          ...(group && { group }),
           visible,
           bounds: {
             x: rect?.x ?? 0,
@@ -86,7 +88,7 @@ export function ConnectionApprovalCard({
       document.removeEventListener('visibilitychange', refresh);
       void update(true);
     };
-  }, [services, item.request.approvalId, item.sessionId, language]);
+  }, [services, approvalId, sessionId, group, language]);
   return (
     <div
       ref={container}

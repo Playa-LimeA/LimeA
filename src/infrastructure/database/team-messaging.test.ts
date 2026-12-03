@@ -1,3 +1,4 @@
+import { seedGroupGmailPlugin } from '../../../tests/fixtures/group-gmail-grant.ts';
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { randomUUID } from 'node:crypto';
@@ -7,6 +8,8 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import { createRepositories } from './repositories.ts';
+import { pluginToolName } from '../../harness/ports/plugin-tool-name.ts';
+import { resolveGmailToolWrite } from '../../application/connections/providers/gmail-operations.ts';
 import { loadMigrations, migrateDatabase } from './migrations.ts';
 import { teamDirectSessionId } from '../../application/conversations/team-direct-session.ts';
 import { sessionIdForRequest } from '../../application/conversations/request-session-id.ts';
@@ -2524,4 +2527,206 @@ test('交办转问的角色停止时回执说明处理中断，原题继续等�
   assert.deepEqual(store.enqueueTeamWorkNotices(), []);
   store.deleteCharacter(characterId);
   assert.deepEqual(store.invalidTeamWorkWaits(), [work.runId]);
+});
+
+test('群邮箱授权绑定安装、账号、实际工具和当次发言，只接受人工批准的写入', async (t) => {
+  const { db, store } = await fixture(t);
+  const roomId = 'room:mail',
+    other = 'room:other',
+    plugin = 'connectors.gmail';
+  store.teamRoster({ op: 'initialize', memberIds: ['a', 'b'], assistantMemberId: null });
+  store.teamGroupCommand({
+    op: 'initialize',
+    departments: [roomId, other].map((id) => ({
+      id,
+      name: id,
+      memberIds: ['a', 'b'],
+      createdAt: 1,
+    })),
+  });
+  const { grant, sendName, readName } = seedGroupGmailPlugin(db);
+  assert.deepEqual(store.listTeamGroupPluginGrants(roomId), []);
+  assert.throws(
+    () =>
+      store.setTeamGroupPluginGrant({
+        roomId,
+        toolName: pluginToolName(plugin, 'unknown_tool'),
+        grant,
+      }),
+    /不可用/,
+  );
+  assert.throws(
+    () =>
+      store.setTeamGroupPluginGrant({
+        roomId,
+        toolName: sendName,
+        grant: { ...grant, connectionId: randomUUID() },
+      }),
+    /变化/,
+  );
+  store.setTeamGroupPluginGrant({ roomId, toolName: sendName, grant });
+  store.setTeamGroupPluginGrant({ roomId, toolName: readName, grant });
+  const searchName = pluginToolName(plugin, 'search_messages');
+  store.setTeamGroupPluginGrant({ roomId, toolName: searchName, grant });
+  assert.deepEqual(store.listTeamGroupPluginGrants(other), []);
+  store.teamGroupCommand({
+    op: 'send',
+    roomId,
+    requestKey: randomUUID(),
+    text: '请查邮件并回复',
+    audience: { kind: 'members', memberIds: ['a'] },
+  });
+  const claim = store.claimTeamGroupReply(roomId)!;
+  const runId = randomUUID(),
+    messageId = randomUUID(),
+    sessionId = claim.sessionId;
+  store.beginRun({
+    runId,
+    sessionId,
+    requestKey: claim.requestKey,
+    inputMessageId: randomUUID(),
+    outputMessageId: messageId,
+    createSession: true,
+    characterId: claim.characterId,
+    conversationMode: 'chat',
+    content: claim.content,
+    teamGroupReply: {
+      replyId: claim.replyId,
+      generation: claim.generation,
+      attempt: claim.attempt,
+    },
+  });
+  const granted = store.listTeamGroupRunPluginGrants(runId);
+  assert.deepEqual(
+    new Set(granted.map((g) => g.toolName)),
+    new Set([sendName, readName, searchName]),
+  );
+  store.bindConnectionRun({ ...grant, runId, sessionId, permissionSet: 'gmail-modify' }, 'google');
+  store.beginModelStep({ runId, stepId: 'step', ordinal: 0 });
+  const mail = { to: ['person@example.test'], subject: 'test', text: 'Hello' };
+  const createCall = (name: string, id: string, input: unknown, ordinal: number) => {
+    db.prepare(
+      "INSERT INTO tool_executions(execution_id,run_id,step_id,call_id,message_id,part_id,ordinal,name,status,input_json,created_at) VALUES(?,?,'step',?,?,?,?,?,'queued',?,0)",
+    ).run(id, runId, id, messageId, id, ordinal, name, JSON.stringify(input));
+    assert.equal(
+      store.bindTeamGroupPluginExecution({
+        runId,
+        executionId: id,
+        toolName: name,
+        grantId: granted.find((g) => g.toolName === name)!.grantId,
+      }),
+      true,
+    );
+    assert.equal(store.claimTool(id).claimed, true);
+  };
+  createCall(sendName, 'send', mail, 0);
+  createCall(readName, 'read', { messageId: 'ours' }, 1);
+  const shared = {
+    registration: 'google' as const,
+    runId,
+    sessionId,
+    connectionId: grant.connectionId,
+    generation: 1,
+    createdAt: 1,
+  };
+  const read = { ...shared, executionId: 'read', operation: 'page' as const, id: 'ok' };
+  assert.throws(
+    () =>
+      store.beginConnectionRead({
+        ...read,
+        groupReadPath: '/gmail/v1/users/me/threads/ours?format=full',
+      }),
+    /未获准/,
+  );
+  assert.throws(
+    () =>
+      store.beginConnectionRead({
+        ...read,
+        groupReadPath: '/gmail/v1/users/me/messages/other?format=full',
+      }),
+    /未获准/,
+  );
+  store.beginConnectionRead({
+    ...read,
+    groupReadPath: '/gmail/v1/users/me/messages/ours?format=full',
+  });
+  createCall(searchName, 'search', { query: 'invoice', limit: 2 }, 2);
+  createCall(searchName, 'other-search', { query: 'personal', limit: 2 }, 3);
+  const search = (id: string, query = 'invoice') =>
+    store.beginConnectionRead({
+      ...shared,
+      executionId: 'search',
+      operation: 'search',
+      id,
+      groupReadPath: '/gmail/v1/users/me/messages?maxResults=2&q=' + query,
+    });
+  const metadata = (id: string, executionId = 'search') =>
+    store.beginConnectionRead({
+      ...shared,
+      executionId,
+      operation: 'page',
+      id: randomUUID(),
+      groupReadPath: '/gmail/v1/users/me/messages/' + id + '?format=metadata',
+    });
+  assert.throws(() => search('mismatch', 'personal'), /未获准/);
+  assert.throws(() => metadata('hit'), /未获准/);
+  search('first-page');
+  search('repeat');
+  store.finishConnectionRead({
+    id: 'first-page',
+    status: 'completed',
+    code: null,
+    groupGmailSearchHits: ['stale'],
+  });
+  assert.throws(() => metadata('stale'), /未获准/);
+  store.finishConnectionRead({
+    id: 'repeat',
+    status: 'completed',
+    code: null,
+    groupGmailSearchHits: ['hit'],
+  });
+  metadata('hit');
+  assert.throws(() => metadata('elsewhere'), /未获准/);
+  assert.throws(() => metadata('hit', 'other-search'), /未获准/);
+  search('failed');
+  store.finishConnectionRead({
+    id: 'failed',
+    status: 'failed',
+    code: 'aborted',
+    groupGmailSearchHits: ['hit'],
+  });
+  assert.throws(() => metadata('hit'), /未获准/);
+  const op = resolveGmailToolWrite(sendName, mail),
+    write = { ...shared, executionId: 'send', method: op.method, path: op.path, hash: op.hash };
+  db.prepare(
+    "INSERT INTO tool_approvals(approval_id,execution_id,path,kind,access_mode,input_json,status,automatic,created_at) VALUES('card','send',?,'connection-write','write',?,'approved',1,0)",
+  ).run('POST ' + op.path, JSON.stringify(mail));
+  assert.throws(() => store.beginConnectionWrite(write), /人工/);
+  db.exec("UPDATE tool_approvals SET automatic=0 WHERE approval_id='card'");
+  assert.throws(() => store.beginConnectionWrite({ ...write, hash: '0'.repeat(64) }), /批准内容/);
+  store.beginConnectionWrite(write);
+  assert.throws(() => store.beginConnectionWrite(write), /已发起/);
+  store.setTeamGroupPluginGrant({ roomId, toolName: readName, grant: null });
+  store.setTeamGroupPluginGrant({ roomId, toolName: readName, grant });
+  assert.equal(store.isTeamGroupPluginExecutionActive('read'), false);
+  assert.equal(store.isTeamGroupPluginExecutionActive('send'), true);
+  store.teamGroupCommand({
+    op: 'stop',
+    roomId,
+    batchId: claim.batchId,
+    generation: claim.generation,
+  });
+  assert.equal(store.isTeamGroupPluginExecutionActive('send'), false);
+  for (const enabled of [false, true]) {
+    const saved = store.getPluginState();
+    store.savePluginState({
+      expectedRevision: saved.revision,
+      state: {
+        ...saved,
+        revision: saved.revision + 1,
+        plugins: saved.plugins.map((p) => ({ ...p, enabled })),
+      },
+    });
+  }
+  assert.deepEqual(store.listTeamGroupPluginGrants(roomId), []);
 });

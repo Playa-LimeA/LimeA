@@ -549,8 +549,17 @@ button.team-title-pill[aria-expanded='true'] {
 .team-department-reply-setting [role='alert'] {
   color: var(--destructive);
 }
-.team-department-reply-setting + .team-follow-ups {
+.team-department-reply-setting + .team-follow-ups,
+.team-department-reply-setting + .team-group-plugin-settings,
+.team-group-plugin-settings + .team-follow-ups {
   margin-block-start: var(--ui-space-5);
+}
+.team-group-plugin-settings p {
+  color: var(--muted-foreground);
+  font-size: var(--ui-text-sm);
+}
+.team-group-plugin-settings .team-follow-up-list li {
+  grid-template-columns: 1fr auto;
 }
 .ui-select-content.team-group-mode-menu {
   z-index: 80;
