@@ -9,16 +9,20 @@ import { disclaimerEnUS } from './disclaimer-en-US';
 export const enUS = {
   announcements: {
     title: 'News Center',
-    description: 'Read official LimeA announcements.',
+    description: 'Official announcements from LimeA',
     body: 'Announcement text',
     loading: 'Checking for news…',
     loadingBody: 'Loading announcement text…',
-    empty: 'No announcements',
+    empty: 'No announcements yet',
+    emptyHint: 'When there is a new one, News in your profile menu shows a dot.',
     failed: 'Could not get announcements',
-    cached: 'Could not refresh. Showing the last available announcements.',
-    unavailable: 'Announcements are unavailable from this download source',
+    failedHint: 'Check your network connection and try again.',
+    cached: 'Could not refresh. Showing announcements from {{time}}.',
+    unavailable: 'This download source has no announcements',
+    unavailableHint:
+      'Official announcements are published only on download sources that host them. You can change the download source in Settings.',
     cachedUnavailable:
-      'Announcements are unavailable from this download source. Showing the last available announcements.',
+      'This download source has no announcements. Showing announcements from {{time}}.',
     refresh: 'Refresh announcements',
     retry: 'Retry',
     close: 'Close News Center',
