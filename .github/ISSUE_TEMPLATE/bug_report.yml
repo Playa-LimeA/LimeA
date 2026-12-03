@@ -1,0 +1,84 @@
+name: Bug 报告
+description: 反馈使用或开发过程中遇到的问题
+title: '[Bug] '
+labels: ['bug']
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢反馈。提交前请先搜索是否已有相同或类似的问题。
+        粘贴日志、截图或配置文件前，请移除 API Key、访问令牌、个人隐私等敏感信息。
+  - type: textarea
+    id: description
+    attributes:
+      label: 问题描述
+      description: 用日常语言说明遇到了什么问题，不必勉强使用技术术语。
+      placeholder: 例如：打开某个会话后，消息列表一直空白，重启后恢复正常。
+    validations:
+      required: true
+  - type: dropdown
+    id: distribution
+    attributes:
+      label: 运行方式
+      description: 请选择你使用的 LimeA 来源。
+      options:
+        - 安装包（从 Releases 页面下载安装）
+        - 源码运行（pnpm dev 或自行构建）
+        - 其他
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: 应用版本
+      description: 安装包可在左下角用户菜单的「版本」中查看；源码运行请填写分支和最新提交。
+      placeholder: 例如 v0.1.3，或 dev 分支 69cc021f
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: 操作系统与运行环境
+      placeholder: 例如 Windows 11 24H2 / macOS 15.2 / Ubuntu 24.04
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      description: 按顺序写出能触发问题的操作。无法稳定复现也可以反馈，请如实说明。
+      placeholder: |
+        1. 打开……
+        2. 点击……
+        3. 输入……
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 预期行为
+      placeholder: 你期望发生什么。
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: 实际行为
+      placeholder: 实际发生了什么，包括报错原文。
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: 日志、截图或录屏
+      description: 可选。可直接粘贴图片或拖入文件，请先移除敏感信息。
+      render: text
+    validations:
+      required: false
+  - type: textarea
+    id: extra
+    attributes:
+      label: 补充信息
+      description: 可选。例如使用的模型渠道与接口类型（OpenAI Chat Completions、Anthropic、Responses 等）、是否使用插件或角色、问题出现频率等。
+    validations:
+      required: false

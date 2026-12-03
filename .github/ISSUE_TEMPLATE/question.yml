@@ -1,0 +1,51 @@
+name: 问题咨询
+description: 咨询使用方法、配置或其他不清楚的地方
+title: '[咨询] '
+labels: ['question']
+body:
+  - type: markdown
+    attributes:
+      value: |
+        提问前建议先查看 [README](./README.md) 和 `docs/` 下的公开文档，并搜索是否已有相同问题。
+        请不要在 Issue 中粘贴 API Key、访问令牌等敏感信息。
+  - type: textarea
+    id: question
+    attributes:
+      label: 想咨询的问题
+      description: 用日常语言描述你的疑问即可。
+      placeholder: 例如：如何为某个模型配置自定义接口地址？
+    validations:
+      required: true
+  - type: dropdown
+    id: distribution
+    attributes:
+      label: 运行方式
+      description: 可选。选择你使用的 LimeA 来源，方便判断问题范围。
+      options:
+        - 安装包（从 Releases 页面下载安装）
+        - 源码运行（pnpm dev 或自行构建）
+        - 其他
+    validations:
+      required: false
+  - type: input
+    id: environment
+    attributes:
+      label: 应用版本与系统
+      description: 可选。安装包可在左下角用户菜单的「版本」中查看。
+      placeholder: 例如 v0.1.3，Windows 11 24H2
+    validations:
+      required: false
+  - type: textarea
+    id: tried
+    attributes:
+      label: 已经尝试过的操作
+      description: 可选。写明试过哪些步骤、看到了什么结果，方便快速定位。
+    validations:
+      required: false
+  - type: textarea
+    id: extra
+    attributes:
+      label: 补充信息
+      description: 可选。例如截图、报错原文或相关文档链接，请先移除敏感信息。
+    validations:
+      required: false

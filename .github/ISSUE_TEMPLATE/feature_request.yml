@@ -1,0 +1,46 @@
+name: 功能请求
+description: 提出希望新增或改进的功能
+title: '[功能请求] '
+labels: ['enhancement']
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢建议。提交前请先搜索是否已有相同或类似的请求。
+        请重点说明使用场景和期望效果，技术方案仅作参考，不要求自行提供实现。
+  - type: textarea
+    id: scenario
+    attributes:
+      label: 使用场景
+      description: 在什么情况下会用到这个功能，想解决什么问题。
+      placeholder: 例如：多人协作时，希望快速看到每个成员最近一次发言的时间。
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: 当前的问题
+      description: 现在是怎么做的，哪里不顺手或不够用。
+    validations:
+      required: true
+  - type: textarea
+    id: expectation
+    attributes:
+      label: 期望的效果
+      description: 希望功能最终呈现成什么样，可以只描述使用感受。
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: 可考虑的方案
+      description: 可选。如果有想法可以写在这里，例如交互形式、参考的产品等。
+    validations:
+      required: false
+  - type: textarea
+    id: extra
+    attributes:
+      label: 补充信息
+      description: 可选。例如截图、相关 Issue 链接或其他背景。
+    validations:
+      required: false

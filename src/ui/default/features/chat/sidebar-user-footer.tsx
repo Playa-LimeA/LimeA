@@ -18,6 +18,8 @@ import { Button } from '../../components/ui/button';
 import { useAppearanceSettings } from '../../theme/appearance-settings-context';
 import { useColorScheme } from '../../theme/use-theme';
 
+const ISSUE_REPORT_URL = 'https://github.com/Playa-LimeA/LimeA/issues/new?template=bug_report.yml';
+
 interface SidebarUserFooterProps {
   nickname: string;
   avatarUrl: string | null;
@@ -186,7 +188,10 @@ export function SidebarUserFooter({
               </DropdownMenuPrimitive.Portal>
             </DropdownMenuPrimitive.Sub>
             <DropdownMenuPrimitive.Separator className="sidebar-profile-menu-separator" />
-            <DropdownMenuPrimitive.Item className="sidebar-profile-menu-item" disabled>
+            <DropdownMenuPrimitive.Item
+              className="sidebar-profile-menu-item"
+              onSelect={() => window.open(ISSUE_REPORT_URL, '_blank', 'noreferrer')}
+            >
               <Bug aria-hidden="true" className="size-icon-md" />
               <span>{t('settings.profileMenu.issue')}</span>
             </DropdownMenuPrimitive.Item>
