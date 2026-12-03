@@ -25,6 +25,7 @@ interface SidebarUserFooterProps {
   avatarUrl: string | null;
   onOpenProfile: () => void;
   onOpenSettings: () => void;
+  onOpenGeneralSettings: () => void;
   onQuit: () => void;
 }
 
@@ -33,6 +34,7 @@ export function SidebarUserFooter({
   avatarUrl,
   onOpenProfile,
   onOpenSettings,
+  onOpenGeneralSettings,
   onQuit,
 }: SidebarUserFooterProps) {
   const { t, i18n } = useTranslation('shell');
@@ -195,7 +197,10 @@ export function SidebarUserFooter({
               <Bug aria-hidden="true" className="size-icon-md" />
               <span>{t('settings.profileMenu.issue')}</span>
             </DropdownMenuPrimitive.Item>
-            <DropdownMenuPrimitive.Item className="sidebar-profile-menu-item" disabled>
+            <DropdownMenuPrimitive.Item
+              className="sidebar-profile-menu-item"
+              onSelect={onOpenGeneralSettings}
+            >
               <Package aria-hidden="true" className="size-icon-md" />
               <span>{t('settings.profileMenu.version')}</span>
               <span className="sidebar-profile-menu-value">v{packageJson.version}</span>

@@ -170,7 +170,9 @@ export function WorkspacePage({ services }: { services: DesktopApi }) {
   }, []);
   const workAutomationEntry = useRef<((id: string) => void) | null>(null);
   const workSessionEntry = useRef<((id: string) => void) | null>(null);
-  const teamSettingsEntry = useRef<((page?: 'company' | 'models') => void) | null>(null);
+  const teamSettingsEntry = useRef<((page?: 'company' | 'models' | 'general') => void) | null>(
+    null,
+  );
   const [visited, setVisited] = useState<readonly ActiveConversationMode[]>(['work']);
   const [knowledgeChat, setKnowledgeChat] = useState<KnowledgeChatDraft | null>(null);
   const changeMode = useCallback((next: ConversationMode) => {
@@ -295,7 +297,7 @@ function WorkspaceContent({
   conversationMode: ActiveConversationMode;
   automationEntryRef: Ref<(id: string) => void>;
   workSessionEntryRef: Ref<(id: string) => void>;
-  teamSettingsRef: Ref<(page?: 'company' | 'models') => void>;
+  teamSettingsRef: Ref<(page?: 'company' | 'models' | 'general') => void>;
   active: boolean;
   onModeChange: (mode: ConversationMode) => void;
   onOpenTeamConversation: (id: string, messageId?: string) => void;
@@ -886,10 +888,14 @@ function WorkspaceContent({
     );
   }, []);
   const openSettings = useCallback(() => showSettings(false), [showSettings]);
+  const openGeneralSettings = useCallback(() => {
+    setSettingsPage('general');
+    openSettings();
+  }, [openSettings]);
   const { toggleSidebar } = sidebarLayout;
   useImperativeHandle(
     teamSettingsRef,
-    () => (page?: 'company' | 'models') => {
+    () => (page?: 'company' | 'models' | 'general') => {
       if (sidebarCollapsed) toggleSidebar();
       if (page) setSettingsPage(page);
       showSettings(true);
@@ -1599,6 +1605,7 @@ function WorkspaceContent({
                     attentionBySession={attentionBySession}
                     onNewSession={() => startNewSession()}
                     onOpenSettings={openSettings}
+                    onOpenGeneralSettings={openGeneralSettings}
                     onOpenAutomations={openAutomations}
                     onOpenMoments={openMoments}
                     momentsActive={activeView === 'moments'}

@@ -265,6 +265,7 @@ interface WorkspaceSidebarProps {
   onSelectSession: (sessionId: string) => void;
   onUpdateSession: (input: SessionPatch & { sessionId: string }) => Promise<ChatSession>;
   onOpenSettings: () => void;
+  onOpenGeneralSettings: () => void;
   onOpenAutomations: () => void;
   onOpenMoments: () => void;
   momentsActive: boolean;
@@ -518,6 +519,7 @@ export function WorkspaceSidebar({
   onSelectSession,
   onUpdateSession,
   onOpenSettings,
+  onOpenGeneralSettings,
   onOpenAutomations,
   onOpenMoments,
   momentsActive,
@@ -1194,6 +1196,7 @@ export function WorkspaceSidebar({
           avatarUrl={avatarUrl}
           onOpenProfile={onOpenProfile}
           onOpenSettings={onOpenSettings}
+          onOpenGeneralSettings={onOpenGeneralSettings}
           onQuit={onQuit}
         />
       </aside>

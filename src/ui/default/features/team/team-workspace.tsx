@@ -64,7 +64,7 @@ interface TeamWorkspaceProps {
   avatarUrl: string | null;
   onNicknameChange: (nickname: string) => void;
   onAvatarChange: (avatarUrl: string | null) => void;
-  onOpenSettings: (page?: 'company' | 'models') => void;
+  onOpenSettings: (page?: 'company' | 'models' | 'general') => void;
   onModeChange: (mode: ConversationMode) => void;
 }
 
@@ -559,6 +559,7 @@ export function TeamWorkspace({
               avatarUrl={avatarUrl}
               onOpenProfile={() => setProfileOpen(true)}
               onOpenSettings={() => onOpenSettings()}
+              onOpenGeneralSettings={() => onOpenSettings('general')}
               onQuit={() => void services.quitApp().catch(() => undefined)}
             />
           </Panel>
