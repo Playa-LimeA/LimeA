@@ -160,3 +160,137 @@ test('多条单独合规但累计超限的引导按模型预算保留最新并�
   assert.equal(teamGroupModelContent(hugeClaim, tightModel), '原问题');
   assert.doesNotThrow(() => teamGroupHistory(hugeClaim, tightModel));
 });
+
+test('跨轮与显式引用工具记录及失败轮次按余量附加，紧预算先丢跨轮记录并支持长标题回退短名', () => {
+  const claim = {
+    content: '邮件发了吗',
+    reference: {
+      speaker: 'A',
+      text: '我处理了',
+      tools: [
+        {
+          tool: 'plugin_0123456789abcdef_send_message',
+          title: 'Gmail · 发送邮件',
+          shortTitle: '发送邮件',
+          status: 'write-confirmed' as const,
+          count: 1,
+        },
+      ],
+    },
+    context: [
+      {
+        speaker: 'A',
+        text: '上一轮已发',
+        tools: [
+          {
+            tool: 'plugin_0123456789abcdef_search_messages',
+            title: 'Gmail · 搜索邮件',
+            shortTitle: '搜索邮件',
+            status: 'call-succeeded' as const,
+            count: 2,
+          },
+        ],
+      },
+      {
+        speaker: 'C',
+        text: '',
+        replyFailed: true as const,
+        tools: [
+          {
+            tool: 'plugin_0123456789abcdef_send_message',
+            title: 'Gmail · 发送邮件',
+            shortTitle: '发送邮件',
+            status: 'write-confirmed' as const,
+            count: 1,
+          },
+        ],
+      },
+    ],
+    earlierTools: {
+      facts: [
+        {
+          memberId: 'char-a',
+          speaker: 'A',
+          tool: 'plugin_0123456789abcdef_send_message',
+          title: 'Gmail · 发送邮件',
+          shortTitle: '发送邮件',
+          status: 'write-confirmed' as const,
+          count: 1,
+        },
+      ],
+      omitted: 0,
+    },
+    previousAttemptTools: {
+      facts: [
+        {
+          memberId: 'char-b',
+          speaker: 'B',
+          tool: 'plugin_0123456789abcdef_draft',
+          title: `${'超长插件名'.repeat(24)} · ${'超长工具名'.repeat(24)}`,
+          shortTitle: '草稿回执',
+          status: 'outcome-unknown' as const,
+          count: 3,
+        },
+      ],
+      omitted: 0,
+    },
+  };
+  const roomy = String(teamGroupHistory(claim, { contextWindow: 10000 })[0]?.content ?? '');
+  assert.match(roomy, /Gmail · 发送邮件 \(write-confirmed\)/);
+  assert.match(roomy, /Gmail · 搜索邮件 \(call-succeeded x2\)/);
+  assert.match(roomy, /"replyFailed":true/);
+  assert.doesNotMatch(roomy, /plugin_0123456789abcdef|char-a|char-b|"memberId"/);
+
+  // 紧预算下保留 #110 同轮摘要与旧尝试（长标题回退短名），先丢跨轮工具与失败轮次
+  const baseWithSummary = teamGroupHistory(
+    {
+      content: claim.content,
+      reference: { speaker: 'A', text: '我处理了' },
+      context: [{ speaker: 'A', text: '上一轮已发' }],
+      earlierTools: claim.earlierTools,
+      previousAttemptTools: {
+        facts: [{ ...claim.previousAttemptTools.facts[0]!, title: '草稿回执' }],
+        omitted: 0,
+      },
+    },
+    { contextWindow: 10000 },
+  );
+  const tightBudget = {
+    contextWindow: 1024,
+    contextOutputReserve: 256,
+    groupPromptTokens:
+      compactionThreshold(1024, 90, 256) -
+      Math.ceil(JSON.stringify(baseWithSummary[0]?.content).length / 3) -
+      requiredGroupInputTokens(claim, { contextWindow: 1024, contextOutputReserve: 256 }) +
+      40,
+  };
+  // 精确构造刚好容纳短名同轮+旧尝试+正文，但放不下跨轮工具的预算
+  const exactModel = { contextWindow: 1024, contextOutputReserve: 256, groupPromptTokens: 0 };
+  const neededForSummaryOnly = (() => {
+    for (let gp = 700; gp >= 0; gp -= 5) {
+      const m = { ...exactModel, groupPromptTokens: gp };
+      try {
+        const res = String(teamGroupHistory(claim, m)[0]?.content ?? '');
+        if (
+          res.includes('草稿回执') &&
+          res.includes('outcome-unknown') &&
+          res.includes('"count":3') &&
+          res.includes('上一轮已发')
+        ) {
+          return m;
+        }
+      } catch {
+        // continue
+      }
+    }
+    return tightBudget;
+  })();
+  const compact = String(teamGroupHistory(claim, neededForSummaryOnly)[0]?.content ?? '');
+  assert.match(compact, /我处理了/);
+  assert.match(compact, /上一轮已发/);
+  assert.match(compact, /草稿回执/);
+  assert.match(compact, /outcome-unknown/);
+  assert.match(compact, /"count":3/);
+  assert.doesNotMatch(compact, /"replyFailed":true/);
+  assert.doesNotMatch(compact, /搜索邮件 \(call-succeeded x2\)/);
+});

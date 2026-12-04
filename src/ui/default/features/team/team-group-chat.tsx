@@ -41,6 +41,32 @@ const replyStates = {
   interrupted: 'chat.team.groupChat.interrupted',
 } as const;
 
+function formatReplyTools(
+  tools: NonNullable<TeamGroupReply['tools']>,
+  toolCalls: number | undefined,
+  t: (key: string, options?: Record<string, unknown>) => string,
+) {
+  const shown = tools.slice(0, 4);
+  const shownCalls = shown.reduce((sum, item) => sum + item.count, 0);
+  const total = toolCalls ?? shownCalls;
+  const items = shown
+    .map((item) => {
+      if (item.status === 'call-failed')
+        return t('chat.team.groupChat.toolFailed', { title: item.title });
+      if (item.status === 'call-cancelled')
+        return t('chat.team.groupChat.toolCancelled', { title: item.title });
+      if (item.status === 'outcome-unknown')
+        return t('chat.team.groupChat.toolUnknown', { title: item.title });
+      return item.title;
+    })
+    .join(t('chat.team.groupChat.toolSeparator'));
+  const hasMore = tools.length > 4 || total > shownCalls;
+  return t(hasMore ? 'chat.team.groupChat.toolLineMore' : 'chat.team.groupChat.toolLine', {
+    count: total,
+    items,
+  });
+}
+
 function speakerColor(id: string): CSSProperties {
   let hash = 0;
   for (const char of id) hash = (Math.imul(31, hash) + char.charCodeAt(0)) >>> 0;
@@ -360,6 +386,11 @@ export function TeamGroupChat({
                           {...approval}
                         />
                       ))}
+                    {reply.tools?.length ? (
+                      <span className="team-group-reply-state" data-testid="team-group-reply-tools">
+                        {formatReplyTools(reply.tools, reply.toolCalls, t)}
+                      </span>
+                    ) : null}
                     {reply.scheduleReceipts?.map((receipt) => (
                       <TeamAutomationReceipt
                         key={receipt.automationId}

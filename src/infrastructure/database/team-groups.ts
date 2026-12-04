@@ -20,6 +20,7 @@ import {
   type TeamGroupDepartment,
   type TeamGroupReply,
   type TeamGroupReplyMode,
+  type TeamGroupReplyTool,
   type TeamGroupRequest,
   type TeamGroupResult,
   type TeamGroupRoom,
@@ -273,13 +274,29 @@ export function createTeamGroupRepositories(
       receiptsByReply.set(receipt.reply_id, values);
     }
     const approvals = active?.state === 'running' ? pendingTeamGroupApprovals(db, roomId) : [];
+    const replyTools = readTeamGroupReplyTools(db, roomId);
     for (const item of replies) {
       const pendingApprovals = approvals.filter((card) => card.group.replyId === item.reply_id);
       const values = byMessage.get(item.message_id) ?? [];
       const scheduleReceipts = receiptsByReply.get(item.reply_id);
+      const toolSummary = replyTools.get(item.reply_id);
       values.push({
         ...(scheduleReceipts ? { scheduleReceipts } : {}),
         ...(pendingApprovals.length ? { pendingApprovals } : {}),
+        ...(toolSummary?.facts.length
+          ? {
+              tools: toolSummary.facts.map(
+                ({ tool, title, status, count }) =>
+                  ({
+                    title: title ?? '',
+                    status,
+                    count,
+                    tool,
+                  }) as TeamGroupReplyTool,
+              ),
+              toolCalls: toolSummary.total,
+            }
+          : {}),
         id: item.reply_id,
         characterId: item.character_id,
         authorName: item.character_name,
@@ -842,11 +859,15 @@ export function createTeamGroupRepositories(
     ).map(({ text }) => text);
     const reference = source.reference_id ? readPublicLine(roomId, source.reference_id) : null;
     const toolReplyIds = contextRows
-      .filter((row) => row.id && row.source_message_id && row.source_message_id !== source.message_id)
+      .filter(
+        (row) => row.id && row.source_message_id && row.source_message_id !== source.message_id,
+      )
       .map((row) => row.id!);
     if (reference?.id && reference.source_message_id) toolReplyIds.push(reference.id);
     const replyTools = readTeamGroupReplyTools(db, roomId, toolReplyIds);
-    const toContextTools = (facts: TeamGroupToolFact[] | undefined): TeamGroupContextTool[] | undefined =>
+    const toContextTools = (
+      facts: TeamGroupToolFact[] | undefined,
+    ): TeamGroupContextTool[] | undefined =>
       facts?.length
         ? facts.map(({ tool, title, status, count }) => ({
             tool,

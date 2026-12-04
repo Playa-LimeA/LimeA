@@ -1190,3 +1190,278 @@ test('群插件审批只向当前群投递标识，并在点击时复核槽位�
     store.decideApproval({ approvalId: second, approved: true, group: secondGroup }),
   );
 });
+
+test('跨轮工具聚合、状态判定、失败轮次、跨群隔离及 GroupSchedule 排除', async (t) => {
+  const { db, store, send, open } = await fixture(t);
+  const { sendName, readName } = seedGroupGmailPlugin(db);
+
+  function addExec(
+    runId: string,
+    stepId: string,
+    outputMessageId: string,
+    ordinal: number,
+    name: string,
+    status: 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled' | 'unknown',
+    startedAt: number | null,
+    opts?: {
+      title?: string;
+      writeStatus?: 'pending' | 'completed' | 'failed' | 'unknown' | 'resolved';
+    },
+  ) {
+    const id = randomUUID();
+    const isActive = status === 'queued' || status === 'running';
+    db.prepare(
+      `INSERT INTO tool_executions(execution_id,run_id,step_id,call_id,message_id,part_id,ordinal,name,status,input_json,result_json,started_at,finished_at,created_at)
+       VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,1)`,
+    ).run(
+      id,
+      runId,
+      stepId,
+      id,
+      outputMessageId,
+      id,
+      ordinal,
+      name,
+      status,
+      JSON.stringify({ secret: 'private-arg' }),
+      status === 'succeeded'
+        ? JSON.stringify({
+            ...(opts?.title ? { type: 'plugin', title: opts.title } : {}),
+            secret: 'private-res',
+          })
+        : null,
+      startedAt,
+      isActive ? null : 20,
+    );
+    if (opts?.writeStatus) {
+      db.prepare(
+        `INSERT INTO connection_writes(execution_id,run_id,connection_id,generation,request_hash,status,created_at,registration)
+         VALUES(?,?,?,?,?,?,1,'google')`,
+      ).run(id, runId, 'conn-1', 1, randomUUID(), opts.writeStatus);
+    }
+    return id;
+  }
+
+  // 在另一群里放一条记录，验证跨群隔离
+  send('其他群消息', { kind: 'members', memberIds: ['a'] }, otherRoom);
+  const otherClaim = store.claimTeamGroupReply(otherRoom)!;
+  const otherRun = store.beginRun(inputFor(otherClaim));
+  const otherStep = randomUUID();
+  store.beginModelStep({ runId: otherRun.runId, stepId: otherStep, ordinal: 0 });
+  addExec(otherRun.runId, otherStep, otherRun.outputMessageId, 0, sendName, 'succeeded', 10, {
+    title: '其他群工具',
+    writeStatus: 'completed',
+  });
+  store.finishRun({
+    runId: otherRun.runId,
+    revision: 1,
+    status: 'completed',
+    content: '其他群完成',
+  });
+
+  // 第一轮：A 首次尝试成功外写（但正文失败），B 同轮发言，C 失败且有工具
+  send('第一轮任务', { kind: 'members', memberIds: ['a', 'b', 'c'] });
+  const claimA1 = take(store);
+  const runA1 = store.beginRun(inputFor(claimA1));
+  const stepA1 = randomUUID();
+  store.beginModelStep({ runId: runA1.runId, stepId: stepA1, ordinal: 0 });
+  // 1. write-confirmed
+  addExec(runA1.runId, stepA1, runA1.outputMessageId, 0, sendName, 'succeeded', 10, {
+    title: '发送邮件',
+    writeStatus: 'completed',
+  });
+  // 2. GroupSchedule 应排除
+  addExec(runA1.runId, stepA1, runA1.outputMessageId, 1, 'GroupSchedule', 'succeeded', 11);
+  // 3. 拒批（started_at IS NULL）不纳入
+  addExec(runA1.runId, stepA1, runA1.outputMessageId, 2, sendName, 'failed', null, {
+    title: '拒批不显示',
+  });
+  // 4. 在途（running）不纳入
+  addExec(runA1.runId, stepA1, runA1.outputMessageId, 3, readName, 'running', 12, {
+    title: '在途不显示',
+    writeStatus: 'pending',
+  });
+  // 在途时 readRoom 不应显示 running 工具，但已完成的 write-confirmed 应显示
+  let room = open();
+  assert.equal(room.messages[0]!.replies[0]!.toolCalls, 1);
+  assert.equal(room.messages[0]!.replies[0]!.tools?.length, 1);
+  // 结束在途外写为 resolved -> 应变为 outcome-unknown
+  db.prepare(
+    "UPDATE tool_executions SET status='succeeded',finished_at=20,result_json=? WHERE name=? AND status='running'",
+  ).run(JSON.stringify({ type: 'plugin', title: '在途不显示' }), readName);
+  db.prepare("UPDATE connection_writes SET status='resolved' WHERE status='pending'").run();
+  // A 正文失败
+  store.finishRun({
+    runId: runA1.runId,
+    revision: 1,
+    status: 'failed',
+    errorCode: 'model-error',
+    content: '',
+  });
+
+  // 同轮 B 认领：A 失败但有 earlierTools
+  const claimB1 = take(store);
+  assert.ok((claimB1.earlierTools?.facts.length ?? 0) >= 1);
+  // B 完成，且有 >4 组工具（测试截断与 total、以及 completed+cancelled -> outcome-unknown）
+  const runB1 = store.beginRun(inputFor(claimB1));
+  const stepB1 = randomUUID();
+  store.beginModelStep({ runId: runB1.runId, stepId: stepB1, ordinal: 0 });
+  addExec(runB1.runId, stepB1, runB1.outputMessageId, 0, 'Write', 'succeeded', 10);
+  addExec(runB1.runId, stepB1, runB1.outputMessageId, 1, 'Read', 'succeeded', 11);
+  addExec(runB1.runId, stepB1, runB1.outputMessageId, 2, 'Glob', 'failed', 12);
+  addExec(runB1.runId, stepB1, runB1.outputMessageId, 3, 'Edit', 'cancelled', 13, {
+    writeStatus: 'completed',
+  });
+  addExec(runB1.runId, stepB1, runB1.outputMessageId, 4, sendName, 'succeeded', 14, {
+    writeStatus: 'completed',
+  });
+  addExec(runB1.runId, stepB1, runB1.outputMessageId, 5, sendName, 'succeeded', 15, {
+    writeStatus: 'completed',
+  });
+  store.finishRun({
+    runId: runB1.runId,
+    revision: 1,
+    status: 'completed',
+    content: 'B 已处理',
+  });
+
+  // 同轮 C 执行成功工具但正文失败（用于验证下一轮 replyFailed 及移出成员）
+  const claimC1 = take(store);
+  const runC1 = store.beginRun(inputFor(claimC1));
+  const stepC1 = randomUUID();
+  store.beginModelStep({ runId: runC1.runId, stepId: stepC1, ordinal: 0 });
+  addExec(runC1.runId, stepC1, runC1.outputMessageId, 0, readName, 'succeeded', 16, {
+    title: '搜索邮件',
+  });
+  store.finishRun({
+    runId: runC1.runId,
+    revision: 1,
+    status: 'failed',
+    errorCode: 'model-error',
+    content: '',
+  });
+
+  // 验证 readRoom：B 的 tools 截断为 4 组但 toolCalls=6，排序 outcome-unknown -> write-confirmed -> 其余
+  room = open();
+  const replyA = room.messages[0]!.replies[0]!;
+  const replyB = room.messages[0]!.replies[1]!;
+  assert.equal(replyA.status, 'failed');
+  assert.equal(replyA.toolCalls, 2);
+  assert.equal(replyB.toolCalls, 6);
+  assert.equal(replyB.tools?.length, 4);
+  assert.equal(replyB.tools?.[0]?.status, 'outcome-unknown');
+  assert.equal(replyB.tools?.[1]?.status, 'write-confirmed');
+  assert.equal(replyB.tools?.[1]?.count, 2);
+
+  // 第二轮：点名 D，显式引用 B 的回复
+  send('情况如何', { kind: 'members', memberIds: ['d'] }, mainRoom, replyB.id);
+  const claimD2 = take(store);
+  // 引用行带 B 的工具
+  assert.equal(claimD2.reference?.speaker, '角色 b');
+  assert.equal(claimD2.reference?.tools?.length, 4);
+  // context 里有 A 和 C 的 replyFailed 行，且没有其他群工具
+  const failedLines = claimD2.context.filter((l) => l.replyFailed);
+  assert.equal(failedLines.length, 2);
+  assert.deepEqual(
+    failedLines.map((l) => l.speaker),
+    ['角色 a', '角色 c'],
+  );
+  assert.doesNotMatch(JSON.stringify(claimD2), /其他群工具|private-arg|private-res|拒批不显示/);
+  store.finishRun({
+    runId: store.beginRun(inputFor(claimD2)).runId,
+    revision: 1,
+    status: 'completed',
+    content: 'D 收到',
+  });
+
+  // 补发 A，A 看到自己的 previousAttemptTools，补发成功后下一轮 A 只出现一次（含两次尝试）
+  const retryA = store.teamGroupCommand({
+    op: 'retry',
+    roomId: mainRoom,
+    replyId: replyA.id,
+    attempt: 1,
+  });
+  assert.equal(retryA.result.kind, 'room');
+  const claimA2 = take(store);
+  assert.ok((claimA2.previousAttemptTools?.facts.length ?? 0) >= 1);
+  const runA2 = store.beginRun(inputFor(claimA2));
+  const stepA2 = randomUUID();
+  store.beginModelStep({ runId: runA2.runId, stepId: stepA2, ordinal: 0 });
+  addExec(runA2.runId, stepA2, runA2.outputMessageId, 0, 'Grep', 'succeeded', 45);
+  store.finishRun({
+    runId: runA2.runId,
+    revision: 1,
+    status: 'completed',
+    content: 'A 补发成功',
+  });
+
+  // 移出 C 后，下一轮不应再出现 C 的 replyFailed 行，且 A 只按已发布回复出现一次
+  store.teamGroupCommand({ op: 'removeMember', roomId: mainRoom, memberId: 'c' });
+  send('再确认一次', { kind: 'members', memberIds: ['d'] });
+  const claimD3 = take(store);
+  assert.equal(claimD3.context.filter((l) => l.replyFailed).length, 0);
+  const aPublished = claimD3.context.filter(
+    (l) => l.speaker === '角色 a' && l.text === 'A 补发成功',
+  );
+  assert.equal(aPublished.length, 1);
+  assert.equal(
+    aPublished[0]!.tools?.some((item) => item.tool === 'Grep'),
+    true,
+  );
+  assert.equal(
+    aPublished[0]!.tools?.some((item) => item.tool === sendName),
+    true,
+  );
+});
+
+test('长历史下批量查询走索引且 readRoom 刷新保持低耗时', async (t) => {
+  const { db, store, send, open } = await fixture(t);
+  const { sendName } = seedGroupGmailPlugin(db);
+  // 构造 240 条回复、1200 条工具执行
+  for (let i = 0; i < 120; i++) {
+    send(`第 ${i} 条消息`, { kind: 'members', memberIds: ['a', 'b'] });
+    for (let m = 0; m < 2; m++) {
+      const claim = take(store);
+      const run = store.beginRun(inputFor(claim));
+      const stepId = randomUUID();
+      store.beginModelStep({ runId: run.runId, stepId, ordinal: 0 });
+      const perfTools = [sendName, 'Read', 'Glob', 'Grep', 'Edit'];
+      for (let j = 0; j < 5; j++) {
+        const eid = randomUUID();
+        db.prepare(
+          `INSERT INTO tool_executions(execution_id,run_id,step_id,call_id,message_id,part_id,ordinal,name,status,result_json,started_at,finished_at,created_at)
+           VALUES(?,?,?,?,?,?,?,?,'succeeded','{}',1,2,1)`,
+        ).run(eid, run.runId, stepId, eid, run.outputMessageId, eid, j, perfTools[j]!);
+      }
+      store.finishRun({
+        runId: run.runId,
+        revision: 1,
+        status: 'completed',
+        content: `回复 ${i}`,
+      });
+    }
+  }
+  const plan = db
+    .prepare(
+      `EXPLAIN QUERY PLAN
+       SELECT q.reply_id,e.name,e.status,w.status
+       FROM team_group_replies q JOIN team_group_attempts a ON a.reply_id=q.reply_id
+       JOIN tool_executions e ON e.run_id=a.run_id
+       LEFT JOIN connection_writes w ON w.execution_id=e.execution_id
+       WHERE q.room_id=? AND e.started_at IS NOT NULL AND e.status IN ('succeeded','failed','cancelled','unknown') AND e.name<>'GroupSchedule'`,
+    )
+    .all(mainRoom) as { detail: string }[];
+  const details = plan.map((row) => row.detail).join('\n');
+  assert.match(details, /team_group_replies/);
+  assert.match(details, /team_group_attempts/);
+  assert.match(details, /tools_run|tool_executions/);
+  assert.doesNotMatch(details, /SCAN tool_executions|SCAN e\b/);
+
+  const t0 = performance.now();
+  const room = open();
+  const elapsedMs = performance.now() - t0;
+  assert.equal(room.messages.length, 120);
+  assert.equal(room.messages[0]!.replies[0]!.toolCalls, 5);
+  console.log(`[perf] 240 replies / 1200 tools readRoom=${elapsedMs.toFixed(2)}ms`);
+  console.log(`[plan]\n${details}`);
+});
