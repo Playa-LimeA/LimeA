@@ -9,6 +9,9 @@ minimumReleaseAgeExclude:
   - miniflare@5.20261104.0-beta
   - '@cloudflare/vite-plugin@2.0.0-beta.v.12'
 saveExact: true
+overrides:
+  cross-spawn@<7.1.0: 7.1.0
+  ws@<8.23.0: 8.23.0
 allowBuilds:
   workerd: true
   esbuild: true
