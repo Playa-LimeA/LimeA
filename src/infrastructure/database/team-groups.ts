@@ -4,10 +4,13 @@ import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
 import type {
   SyncTeamGroupStore,
   TeamGroupClaim,
+  TeamGroupContextLine,
+  TeamGroupContextTool,
   TeamGroupRouting,
   TeamGroupRoutingChoice,
   TeamGroupRoutingRef,
   TeamGroupRun,
+  TeamGroupToolFact,
   TeamGroupToolSummary,
 } from '../../application/ports/team-group-store.ts';
 import {
@@ -27,7 +30,7 @@ import {
   teamGroupSessionPrefix,
 } from '../../shared/contracts/team-group-session.ts';
 import { fail } from './errors.ts';
-import { readTeamGroupToolSummary } from './team-group-tool-snapshot.ts';
+import { readTeamGroupReplyTools, readTeamGroupToolSummary } from './team-group-tool-snapshot.ts';
 import {
   admitGroupSchedule,
   pendingGroupSchedule,
@@ -93,7 +96,15 @@ type ReplyRow = {
   error_code: string | null;
 };
 type AttemptRow = { generation: number; request_key: string; run_id: string | null };
-type PublicLine = { sequence: number; text: string; speaker: string | null; created_at: number };
+type PublicLine = {
+  id?: string;
+  sequence: number;
+  text: string;
+  speaker: string | null;
+  created_at: number;
+  source_message_id?: string | null;
+  reply_failed?: number;
+};
 type RunAdmission = {
   sessionId: string;
   characterId?: string | undefined;
@@ -202,7 +213,7 @@ export function createTeamGroupRepositories(
 
   function readPublicLine(roomId: string, id: string): PublicLine | null {
     return get<PublicLine>(
-      `SELECT sequence,text,speaker,created_at FROM (${publicLines}) WHERE room_id=? AND id=?`,
+      `SELECT id,sequence,text,speaker,created_at,source_message_id FROM (${publicLines}) WHERE room_id=? AND id=?`,
       roomId,
       id,
     );
@@ -787,14 +798,29 @@ export function createTeamGroupRepositories(
       'INSERT INTO team_group_attempts(reply_id,attempt,generation,request_key) VALUES(?,?,?,?)',
     ).run(candidate.reply_id, number, active.generation, requestKey);
     touch(roomId);
-    const context = all<PublicLine>(
-      `SELECT sequence,text,speaker,created_at FROM (
-         SELECT *,sum(length(CAST(text AS BLOB))) OVER (ORDER BY sequence DESC) AS total_bytes FROM (
-           SELECT sequence,text,speaker,created_at FROM (${publicLines})
-           WHERE room_id=? AND (sequence<? OR (source_message_id=? AND ordinal<? AND sequence<=?))
-             AND (? IS NULL OR id<>?) ORDER BY sequence DESC LIMIT 64
+    const contextRows = all<PublicLine>(
+      `WITH candidate_lines AS (
+         SELECT id,sequence,text,speaker,created_at,source_message_id,sequence AS sort_seq,coalesce(ordinal,-1) AS sort_ord,0 AS reply_failed
+         FROM (${publicLines})
+         WHERE room_id=? AND (sequence<? OR (source_message_id=? AND ordinal<? AND sequence<=?))
+           AND (? IS NULL OR id<>?)
+         UNION ALL
+         SELECT q.reply_id AS id,m.sequence AS sequence,'' AS text,q.character_name AS speaker,m.created_at,
+           q.message_id AS source_message_id,m.sequence AS sort_seq,q.ordinal AS sort_ord,1 AS reply_failed
+         FROM team_group_replies q JOIN team_group_messages m ON m.room_id=q.room_id AND m.message_id=q.message_id
+         WHERE q.room_id=? AND m.sequence<? AND q.state IN ('failed','interrupted') AND q.revoked=0
+           AND EXISTS (SELECT 1 FROM team_group_members mem WHERE mem.room_id=q.room_id AND mem.character_id=q.character_id)
+           AND EXISTS (
+             SELECT 1 FROM team_group_attempts a JOIN tool_executions e ON e.run_id=a.run_id
+             WHERE a.reply_id=q.reply_id AND e.started_at IS NOT NULL
+               AND e.status IN ('succeeded','failed','cancelled','unknown') AND e.name<>'GroupSchedule'
+           )
+       )
+       SELECT id,sequence,text,speaker,created_at,source_message_id,reply_failed FROM (
+         SELECT *,sum(length(CAST(text AS BLOB))) OVER (ORDER BY sort_seq DESC,sort_ord DESC) AS total_bytes FROM (
+           SELECT * FROM candidate_lines ORDER BY sort_seq DESC,sort_ord DESC LIMIT 64
          )
-       ) WHERE total_bytes<=256000 ORDER BY sequence DESC`,
+       ) WHERE total_bytes<=256000 ORDER BY sort_seq DESC,sort_ord DESC`,
       roomId,
       source.sequence,
       source.message_id,
@@ -802,9 +828,9 @@ export function createTeamGroupRepositories(
       boundary,
       source.reference_id,
       source.reference_id,
-    )
-      .reverse()
-      .map(contextLine);
+      roomId,
+      source.sequence,
+    ).reverse();
     const guidance = all<{ text: string }>(
       `SELECT m.text FROM team_group_messages m
        LEFT JOIN team_group_schedule_messages s ON s.message_id=m.message_id
@@ -814,7 +840,39 @@ export function createTeamGroupRepositories(
       source.sequence,
       boundary,
     ).map(({ text }) => text);
-    const reference = source.reference_id && readPublicLine(roomId, source.reference_id);
+    const reference = source.reference_id ? readPublicLine(roomId, source.reference_id) : null;
+    const toolReplyIds = contextRows
+      .filter((row) => row.id && row.source_message_id && row.source_message_id !== source.message_id)
+      .map((row) => row.id!);
+    if (reference?.id && reference.source_message_id) toolReplyIds.push(reference.id);
+    const replyTools = readTeamGroupReplyTools(db, roomId, toolReplyIds);
+    const toContextTools = (facts: TeamGroupToolFact[] | undefined): TeamGroupContextTool[] | undefined =>
+      facts?.length
+        ? facts.map(({ tool, title, status, count }) => ({
+            tool,
+            ...(title ? { title } : {}),
+            status,
+            count,
+          }))
+        : undefined;
+    const context = contextRows.flatMap((row): TeamGroupContextLine[] => {
+      const tools =
+        row.id && row.source_message_id && row.source_message_id !== source.message_id
+          ? toContextTools(replyTools.get(row.id)?.facts)
+          : undefined;
+      if (row.reply_failed && !tools?.length) return [];
+      return [
+        {
+          ...contextLine(row),
+          ...(row.reply_failed ? { replyFailed: true as const } : {}),
+          ...(tools ? { tools } : {}),
+        },
+      ];
+    });
+    const referenceTools =
+      reference?.id && reference.source_message_id
+        ? toContextTools(replyTools.get(reference.id)?.facts)
+        : undefined;
     const scheduled = get<{ prompt: string }>(
       'SELECT prompt FROM team_group_schedule_messages WHERE message_id=?',
       source.message_id,
@@ -843,7 +901,14 @@ export function createTeamGroupRepositories(
             ),
           }),
       context,
-      ...(reference ? { reference: contextLine(reference) } : {}),
+      ...(reference
+        ? {
+            reference: {
+              ...contextLine(reference),
+              ...(referenceTools ? { tools: referenceTools } : {}),
+            },
+          }
+        : {}),
     };
   }
 

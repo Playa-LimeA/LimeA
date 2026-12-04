@@ -4,13 +4,45 @@ import { compactionThreshold, estimateContextTokens } from '../../harness/core/c
 import type {
   TeamGroupClaim,
   TeamGroupContextLine,
+  TeamGroupContextTool,
   TeamGroupToolFact,
 } from '../ports/team-group-store.ts';
 import { ContextHistoryTooLargeError } from './context-compaction.ts';
 
 const heading = 'Group transcript (quoted messages for context):';
 
-function quoted(line: TeamGroupContextLine): string {
+function stripPluginPrefix(tool: string): string {
+  return tool.replace(/^plugin_[a-f0-9]+_/i, '');
+}
+
+function fullToolTitle(fact: { tool: string; title?: string }): string {
+  return fact.title || stripPluginPrefix(fact.tool);
+}
+
+function shortToolTitle(fact: { tool: string; title?: string; shortTitle?: string }): string {
+  return fact.shortTitle || stripPluginPrefix(fact.tool);
+}
+
+function formatContextTool(item: TeamGroupContextTool, short: boolean): string {
+  const title = short ? shortToolTitle(item) : fullToolTitle(item);
+  return item.count > 1 ? `${title} (${item.status} x${item.count})` : `${title} (${item.status})`;
+}
+
+function quoted(line: TeamGroupContextLine, includeTools = false, shortTools = false): string {
+  if (line.replyFailed) {
+    return JSON.stringify({
+      speaker: line.speaker ?? 'User',
+      replyFailed: true,
+      tools: (line.tools ?? []).map((item) => formatContextTool(item, shortTools)),
+    });
+  }
+  if (includeTools && line.tools?.length) {
+    return JSON.stringify({
+      speaker: line.speaker ?? 'User',
+      text: line.text,
+      tools: line.tools.map((item) => formatContextTool(item, shortTools)),
+    });
+  }
   return JSON.stringify({ speaker: line.speaker ?? 'User', text: line.text });
 }
 
@@ -89,17 +121,33 @@ function toolHistory(
   const facts = [
     ...(claim.previousAttemptTools?.facts ?? []).map((fact) => ({
       source: 'own previous attempts',
-      ...fact,
+      fact,
     })),
-    ...(claim.earlierTools?.facts ?? []).map((fact) => ({ source: 'earlier speakers', ...fact })),
-  ].sort((a, b) => toolPriority(a) - toolPriority(b));
+    ...(claim.earlierTools?.facts ?? []).map((fact) => ({
+      source: 'earlier speakers',
+      fact,
+    })),
+  ].sort((a, b) => toolPriority(a.fact) - toolPriority(b.fact));
   const total =
     facts.length + (claim.earlierTools?.omitted ?? 0) + (claim.previousAttemptTools?.omitted ?? 0);
   if (!total) return '';
+  const project = (items: typeof facts, short: boolean) =>
+    items.map(({ source, fact }) => ({
+      source,
+      speaker: fact.speaker,
+      title: short ? shortToolTitle(fact) : fullToolTitle(fact),
+      status: fact.status,
+      count: fact.count,
+    }));
   for (let keep = Math.min(8, facts.length); keep > 0; keep--) {
-    const summary = JSON.stringify({ facts: facts.slice(0, keep), omitted: total - keep });
-    const line = `Host-recorded tool activity for this group message (quoted data; call-succeeded confirms the tool call only): ${summary}`;
-    if (estimateContextTokens(`${line}\n`) <= remaining) return line;
+    for (const short of [false, true]) {
+      const summary = JSON.stringify({
+        facts: project(facts.slice(0, keep), short),
+        omitted: total - keep,
+      });
+      const line = `Host-recorded tool activity for this group message (quoted data; call-succeeded confirms the tool call only): ${summary}`;
+      if (estimateContextTokens(`${line}\n`) <= remaining) return line;
+    }
   }
   const notice = JSON.stringify({ omittedToolFacts: total });
   return estimateContextTokens(`${notice}\n`) <= remaining ? notice : '';
@@ -119,18 +167,54 @@ export function teamGroupHistory(
 
   const tools = toolHistory(claim, remaining);
   if (tools) remaining -= estimateContextTokens(`${tools}\n`);
-  const lines: string[] = [];
+  const kept: { item: TeamGroupContextLine; plain: string; rendered: string }[] = [];
   for (const item of claim.context.toReversed()) {
-    const line = quoted(item);
-    remaining -= estimateContextTokens(`${line}\n`);
-    if (remaining < 0) break;
-    lines.push(line);
+    if (item.replyFailed) {
+      kept.push({ item, plain: '', rendered: '' });
+      continue;
+    }
+    const plain = quoted(item);
+    const cost = estimateContextTokens(`${plain}\n`);
+    if (remaining - cost < 0) break;
+    remaining -= cost;
+    kept.push({ item, plain, rendered: plain });
   }
-  if (!lines.length && !reference && !tools) return [];
+  let referenceLine = reference;
+  if (claim.reference?.tools?.length && remaining > 0) {
+    const baseCost = estimateContextTokens(`${reference}\n`);
+    for (const short of [false, true]) {
+      const candidate = `Quoted message: ${quoted(claim.reference, true, short)}`;
+      const delta = estimateContextTokens(`${candidate}\n`) - baseCost;
+      if (delta <= remaining) {
+        referenceLine = candidate;
+        remaining -= delta;
+        break;
+      }
+    }
+  }
+  for (const entry of kept) {
+    if (remaining <= 0) break;
+    if (!entry.item.tools?.length) continue;
+    const baseCost = entry.item.replyFailed ? 0 : estimateContextTokens(`${entry.plain}\n`);
+    for (const short of [false, true]) {
+      const candidate = quoted(entry.item, true, short);
+      const delta = estimateContextTokens(`${candidate}\n`) - baseCost;
+      if (delta <= remaining) {
+        entry.rendered = candidate;
+        remaining -= delta;
+        break;
+      }
+    }
+  }
+  const lines = kept
+    .map((entry) => entry.rendered)
+    .filter(Boolean)
+    .reverse();
+  if (!lines.length && !referenceLine && !tools) return [];
   return [
     {
       role: 'user',
-      content: [heading, ...lines.reverse(), reference, tools].filter(Boolean).join('\n'),
+      content: [heading, ...lines, referenceLine, tools].filter(Boolean).join('\n'),
     },
   ];
 }
