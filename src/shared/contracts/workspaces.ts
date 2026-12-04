@@ -56,5 +56,6 @@ export interface WorkspaceSelection {
 export interface SandboxState {
   status: 'checking' | 'installing' | 'ready' | 'unavailable';
   platform: string;
+  backend?: 'mxc' | 'windows-acl';
   errorCode?: string;
 }

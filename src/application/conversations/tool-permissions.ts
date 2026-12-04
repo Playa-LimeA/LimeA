@@ -20,6 +20,7 @@ import type { RunRecord } from '../../harness/ports/run-store.ts';
 import type { ToolExecution } from '../../harness/ports/tool-store.ts';
 import type { ToolScope } from '../../harness/ports/tool.ts';
 import type { ShellSnapshot } from '../../shared/contracts/commands.ts';
+import type { PermissionMode } from '../../shared/contracts/workspaces.ts';
 import { FileReadError } from '../../harness/ports/file-reader.ts';
 import { createFileAuthorization, authorizeFileSearch } from './file-authorization.ts';
 import {
@@ -86,6 +87,7 @@ export function createToolPermissions(
     SkillResources,
     'reservedRoot' | 'readableRoot' | 'resolveCommandReadRoot' | 'isProtected' | 'overlapsProtected'
   >,
+  describeSandbox?: (mode: PermissionMode) => string | null,
 ) {
   const approvals = createToolApprovals(store);
   const { approve } = approvals;
@@ -95,6 +97,7 @@ export function createToolPermissions(
     assertCommandMode,
     resolveCommandShell,
     skillResources,
+    describeSandbox,
   );
   async function authorizeWrite(
     run: RunRecord,

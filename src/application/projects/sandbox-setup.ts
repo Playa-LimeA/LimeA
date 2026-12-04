@@ -5,6 +5,7 @@ export interface SandboxSetupDriver {
   inspect(): Promise<'ready' | 'missing'>;
   install(): Promise<boolean>;
   recover(): Promise<void>;
+  getBackend?(): 'mxc' | 'windows-acl' | null;
 }
 /** 初始化事实先持久保存；状态不阻塞模型聊天，也不隐式提供命令执行能力。 */
 export function createSandboxSetup(
@@ -29,7 +30,8 @@ export function createSandboxSetup(
         if ((await driver.inspect()) !== 'ready') throw new Error('sandbox-setup-incomplete');
       }
       await driver.recover();
-      state = { status: 'ready', platform };
+      const backend = driver.getBackend?.() ?? undefined;
+      state = { status: 'ready', platform, ...(backend ? { backend } : {}) };
     } catch (error) {
       const code =
         error instanceof Error && /^sandbox-[a-z-]+$/.test(error.message)
