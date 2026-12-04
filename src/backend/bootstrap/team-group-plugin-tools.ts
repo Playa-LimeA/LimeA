@@ -16,7 +16,11 @@ import type { ToolDefinition, ToolScope } from '../../harness/ports/tool.ts';
 import type { ToolExecution } from '../../harness/ports/tool-store.ts';
 import { FileReadError } from '../../harness/ports/file-reader.ts';
 import { pluginToolName } from '../../harness/ports/plugin-tool-name.ts';
-import { DIDA365_PLUGIN_ID, GITHUB_PLUGIN_ID } from '../../shared/contracts/connections.ts';
+import {
+  DIDA365_PLUGIN_ID,
+  GITHUB_PLUGIN_ID,
+  NOTION_PLUGIN_ID,
+} from '../../shared/contracts/connections.ts';
 import type {
   TeamGroupPluginGroup,
   TeamGroupPluginGroupStatus,
@@ -102,7 +106,9 @@ export function createTeamGroupPluginTools(options: Options) {
                   ? 'github-write'
                   : spec.pluginId === DIDA365_PLUGIN_ID && id === 'get_project_tasks'
                     ? 'dida365-list-tasks'
-                    : undefined;
+                    : spec.pluginId === NOTION_PLUGIN_ID && id === 'request_write'
+                      ? 'notion-request-write'
+                      : undefined;
               return [
                 {
                   pluginId: spec.pluginId,

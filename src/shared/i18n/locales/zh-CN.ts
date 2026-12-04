@@ -1912,6 +1912,8 @@ export const zhCN = {
           '允许在已授权的 GitHub 仓库上发起任意经审批的写入；每次写入仍需逐次人工确认。',
         pluginToolDida365ListTasksScope:
           '会读取所选清单的完整任务与分组数据；对外写入仍需逐次人工确认。',
+        pluginToolNotionRequestWriteScope:
+          '允许在已授权的 Notion 工作区上发起受支持的新增、修改与删除操作；每次写入仍需逐次人工确认。',
         pluginToolsError: '无法读取或保存群工具权限。',
         modeMentions: '仅在被提及时',
         modeEveryone: '所有人都回复',

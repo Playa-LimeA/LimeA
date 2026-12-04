@@ -21,6 +21,7 @@ const statusTextKeys = {
 const scopeNoteKeys = {
   'github-write': 'chat.team.groupChat.pluginToolGithubWriteScope',
   'dida365-list-tasks': 'chat.team.groupChat.pluginToolDida365ListTasksScope',
+  'notion-request-write': 'chat.team.groupChat.pluginToolNotionRequestWriteScope',
 } as const satisfies Record<NonNullable<TeamGroupPluginTool['scopeNote']>, string>;
 
 export function TeamGroupPluginSettings({

@@ -138,7 +138,7 @@ export interface TeamGroupPluginTool {
   pluginName: string;
   toolName: string;
   title: string;
-  scopeNote?: 'github-write' | 'dida365-list-tasks';
+  scopeNote?: 'github-write' | 'dida365-list-tasks' | 'notion-request-write';
   available: boolean;
   allowed: boolean;
   consentRevision?: string;
