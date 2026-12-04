@@ -30,6 +30,11 @@ import { pluginToolName } from '../../harness/ports/plugin-tool-name.ts';
 import { isTeamWorkQuestion } from '../../shared/contracts/team-work.ts';
 import { isTeamDirectSession } from '../../shared/contracts/team-direct.ts';
 import { isTeamGroupSessionId } from '../../shared/contracts/team-group-session.ts';
+import type {
+  TeamGroupClaim,
+  TeamGroupContextTool,
+  TeamGroupToolFact,
+} from '../../application/ports/team-group-store.ts';
 import type { TeamGroupChange } from '../../shared/contracts/team-group.ts';
 import { routeTeamGroup } from './team-group-routing.ts';
 import { createMcpService } from '../../application/mcp/mcp-service.ts';
@@ -1038,6 +1043,89 @@ export function composeServices(options: {
   function reportTeamGroupError(error: unknown) {
     console.warn('[LimeA] 部门群聊待核对', error);
   }
+  function stripPluginToolPrefix(tool: string) {
+    return tool.replace(/^plugin_[a-f0-9]+_/i, '');
+  }
+  function groupToolDisplayMap() {
+    const map = new Map<string, { title: string; shortTitle: string }>();
+    for (const { manifest } of plugins.resources()) {
+      if (!('tools' in manifest)) continue;
+      for (const tool of manifest.tools) {
+        map.set(pluginToolName(manifest.id, tool.id), {
+          title: `${manifest.name} · ${tool.name}`,
+          shortTitle: tool.name,
+        });
+      }
+    }
+    return map;
+  }
+  function formatGroupTool(
+    map: Map<string, { title: string; shortTitle: string }>,
+    item: { tool?: string; title?: string },
+  ): { title: string; shortTitle?: string } {
+    const resolved = item.tool ? map.get(item.tool) : undefined;
+    if (resolved) return resolved;
+    const stripped = item.tool ? stripPluginToolPrefix(item.tool) : '';
+    return {
+      title: item.title?.trim() || stripped,
+      ...(stripped ? { shortTitle: stripped } : {}),
+    };
+  }
+  function projectTeamGroupClaim(claim: TeamGroupClaim): TeamGroupClaim {
+    const map = groupToolDisplayMap();
+    const projectFact = (fact: TeamGroupToolFact): TeamGroupToolFact => {
+      const { title, shortTitle } = formatGroupTool(map, fact);
+      return {
+        memberId: fact.memberId,
+        speaker: fact.speaker,
+        tool: shortTitle ?? title,
+        title,
+        ...(shortTitle ? { shortTitle } : {}),
+        status: fact.status,
+        count: fact.count,
+      };
+    };
+    const projectContextTool = (item: TeamGroupContextTool): TeamGroupContextTool => {
+      const { title, shortTitle } = formatGroupTool(map, item);
+      return {
+        tool: shortTitle ?? title,
+        title,
+        ...(shortTitle ? { shortTitle } : {}),
+        status: item.status,
+        count: item.count,
+      };
+    };
+    return {
+      ...claim,
+      ...(claim.earlierTools
+        ? {
+            earlierTools: {
+              omitted: claim.earlierTools.omitted,
+              facts: claim.earlierTools.facts.map(projectFact),
+            },
+          }
+        : {}),
+      ...(claim.previousAttemptTools
+        ? {
+            previousAttemptTools: {
+              omitted: claim.previousAttemptTools.omitted,
+              facts: claim.previousAttemptTools.facts.map(projectFact),
+            },
+          }
+        : {}),
+      context: claim.context.map((line) =>
+        line.tools ? { ...line, tools: line.tools.map(projectContextTool) } : line,
+      ),
+      ...(claim.reference?.tools
+        ? {
+            reference: {
+              ...claim.reference,
+              tools: claim.reference.tools.map(projectContextTool),
+            },
+          }
+        : {}),
+    };
+  }
   const teamGroup = createTeamGroupService({
     store: database.store,
     ready,
@@ -1052,12 +1140,17 @@ export function composeServices(options: {
       }),
     resolveModel: async (characterId) =>
       (await options.resolveModelConnection?.(undefined, characterId)) ?? null,
-    start: (claim, model) => chat.startTeamGroupRun(claim, model.connection, model.userProfile),
+    start: (claim, model) =>
+      chat.startTeamGroupRun(projectTeamGroupClaim(claim), model.connection, model.userProfile),
     cancel: (runId) => {
       runs.cancel(runId);
     },
     changed: (change) => options.onTeamGroupChanged?.(change),
     onError: reportTeamGroupError,
+    createToolTitleFormatter: () => {
+      const map = groupToolDisplayMap();
+      return (item) => formatGroupTool(map, item).title;
+    },
   });
   const groupScheduleTool = createGroupScheduleTool(automations.createGroupSchedule);
   const runs = createRunController({

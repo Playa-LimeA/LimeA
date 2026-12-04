@@ -49,6 +49,7 @@ export function createTeamGroupService(options: {
   cancel(runId: string): void;
   changed(change: TeamGroupChange): void;
   onError(error: unknown): void;
+  createToolTitleFormatter?: () => (item: { tool?: string; title?: string }) => string;
 }) {
   const instanceId = randomUUID();
   const dispatches = new Map<string, RoomDispatch>();
@@ -240,6 +241,12 @@ export function createTeamGroupService(options: {
     }
   }
 
+  function defaultToolTitle(item: { tool?: string; title?: string }) {
+    const title = item.title?.trim();
+    if (title) return title;
+    return item.tool ? item.tool.replace(/^plugin_[a-f0-9]+_/i, '') : '';
+  }
+
   function snapshot(room: TeamGroupRoom, version: number): TeamGroupRoom {
     const reply = [...live.values()].find(({ owner }) => owner.roomId === room.roomId);
     const uncertain = unconfirmed.get(room.roomId);
@@ -249,22 +256,36 @@ export function createTeamGroupService(options: {
         (uncertain?.batchId === room.batch.id && uncertain.generation === room.batch.generation))
         ? { ...room.batch, status: 'unconfirmed' as const }
         : room.batch;
+    const hasTools = room.messages.some((message) =>
+      message.replies.some((value) => value.tools?.length),
+    );
+    const formatTitle = hasTools
+      ? (options.createToolTitleFormatter?.() ?? defaultToolTitle)
+      : defaultToolTitle;
     const messages =
-      reply?.text || uncertain
+      reply?.text || uncertain || hasTools
         ? room.messages.map((message) => ({
             ...message,
             replies: message.replies.map((value) => {
+              const tools = value.tools?.length
+                ? value.tools.map((item) => ({
+                    title: formatTitle(item as { tool?: string; title?: string }),
+                    status: item.status,
+                    count: item.count,
+                  }))
+                : undefined;
+              const projected = tools ? { ...value, tools } : value;
               if (
                 uncertain?.replyId === value.id &&
                 uncertain.attempt === value.attempt &&
                 value.status === 'running'
               )
-                return { ...value, status: 'unconfirmed' as const, text: null };
+                return { ...projected, status: 'unconfirmed' as const, text: null };
               return reply?.owner.replyId === value.id &&
                 reply.owner.attempt === value.attempt &&
                 value.status === 'running'
-                ? { ...value, text: reply.text }
-                : value;
+                ? { ...projected, text: reply.text }
+                : projected;
             }),
           }))
         : room.messages;
