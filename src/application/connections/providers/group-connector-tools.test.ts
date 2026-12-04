@@ -248,6 +248,17 @@ test('GitHub 群读校验支持 read 默认参数与 list_repositories 响应绑
     spec.permitsRead(read, { path: '/repos/octo/repo' }, '/repos/octo/repo?per_page=20'),
     false,
   );
+  const docPath = '/repos/octo/repo/contents/文档/read me.md';
+  const sent = new URL(docPath + '?per_page=10', 'https://api.github.com');
+  assert.equal(spec.permitsRead(read, { path: docPath }, sent.pathname + sent.search), true);
+  assert.equal(
+    spec.permitsRead(
+      read,
+      { path: '/repos/octo/repo?per_page=10' },
+      '/repos/octo/repo?per_page=10&per_page=10',
+    ),
+    false,
+  );
 
   assert.equal(spec.permitsRead(listRepos, {}, '/user/installations?per_page=10&page=1'), true);
   assert.equal(

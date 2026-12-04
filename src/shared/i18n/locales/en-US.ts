@@ -2018,7 +2018,6 @@ export const enUS = {
         replyModeLabel: 'Reply mode',
         pluginToolsTitle: 'Connected tools',
         pluginToolsScope: 'Applies to this group. Writes require confirmation each time.',
-        pluginToolsUnavailable: 'Connect an account and allow the plugin to use it.',
         pluginToolsNotInstalledOrDisabled: 'Install and enable the {{name}} plugin first.',
         pluginToolsNotConnected: 'Connect your {{name}} account first.',
         pluginToolsOrdinaryGrantRequired:

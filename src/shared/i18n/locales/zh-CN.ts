@@ -1902,7 +1902,6 @@ export const zhCN = {
         replyModeLabel: '回复模式',
         pluginToolsTitle: '连接工具',
         pluginToolsScope: '仅在本群使用，对外写入每次都需要确认。',
-        pluginToolsUnavailable: '请先连接账号并允许插件使用。',
         pluginToolsNotInstalledOrDisabled: '未安装或已停用 {{name}} 插件。',
         pluginToolsNotConnected: '请先连接 {{name}} 账号。',
         pluginToolsOrdinaryGrantRequired: '请先在插件设置中允许 {{name}} 使用该账号。',

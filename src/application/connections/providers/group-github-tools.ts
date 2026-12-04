@@ -61,7 +61,14 @@ export function permitsGroupGithubRead(
       );
     }
     case 'read': {
-      if (typeof args.path !== 'string' || url.pathname !== args.path) return false;
+      // The plugin sends input.path verbatim; URL parsing percent-encodes it the same way on both sides.
+      if (
+        typeof args.path !== 'string' ||
+        !args.path.startsWith('/') ||
+        /[?#]/.test(args.path) ||
+        url.pathname !== new URL(args.path, githubOrigin).pathname
+      )
+        return false;
       if (
         args.query !== undefined &&
         (typeof args.query !== 'object' || args.query === null || Array.isArray(args.query))
