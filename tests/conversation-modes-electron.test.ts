@@ -6457,3 +6457,487 @@ test(
     }
   },
 );
+
+test(
+  '群聊 Notion 经宿主连接搜索、发送规范化请求体、可信卡审批写页面、B 见摘要，改 filter/越权/撤权均被拒',
+  { timeout: 120_000 },
+  async (t) => {
+    const root = await mkdtemp(join(tmpdir(), 'limea-group-notion-'));
+    const pluginDir = join(root, 'plugin');
+    const profile = join(root, 'profile');
+    const storage = join(profile, 'storage');
+    const searchTool = pluginToolName('connectors.notion', 'search');
+    const createPageTool = pluginToolName('connectors.notion', 'create_page');
+    const parentId = '11111111-1111-4111-8111-111111111111';
+    const newPage = {
+      body: {
+        parent: { page_id: parentId },
+        properties: { title: [{ text: { content: 'private-new-notion-page' } }] },
+      },
+    };
+    await mkdir(pluginDir);
+    await mkdir(storage, { recursive: true });
+    await writeFile(
+      join(pluginDir, 'limea.plugin.json'),
+      JSON.stringify({
+        id: 'connectors.notion',
+        name: 'Notion',
+        version: '2.1.2',
+        apiVersion: 10,
+        hostVersion: '>=0.1.0',
+        entry: 'backend.mjs',
+        page: { entry: 'page.mjs', description: '群 Notion 夹具' },
+        connections: [{ provider: 'notion', permissionSet: 'notion-read-write' }],
+        tools: [
+          {
+            id: 'search',
+            name: '搜索页面',
+            access: 'read',
+            description: 'Search Notion pages',
+            modes: ['chat', 'work'],
+            inputSchema: {
+              type: 'object',
+              properties: {
+                query: { type: 'string' },
+                pageSize: { type: 'integer' },
+              },
+              additionalProperties: false,
+            },
+          },
+          {
+            id: 'create_page',
+            name: '创建页面',
+            access: 'write',
+            description: 'Create one Notion page',
+            modes: ['chat', 'work'],
+            inputSchema: {
+              type: 'object',
+              properties: {
+                body: { type: 'object' },
+              },
+              required: ['body'],
+              additionalProperties: false,
+            },
+          },
+        ],
+      }),
+    );
+    await writeFile(join(pluginDir, 'page.mjs'), 'export function mount(){return () => {}}');
+    await writeFile(
+      join(pluginDir, 'backend.mjs'),
+      `export function apply(ctx){
+  ctx.tools.register('search', async (input = {}, run) => {
+    if (input.query === 'bad-filter') {
+      try {
+        await run.connections.request({
+          provider: 'notion',
+          method: 'POST',
+          url: 'https://api.notion.com/v1/search',
+          body: JSON.stringify({
+            filter: { property: 'object', value: 'data_source' },
+            query: 'bad-filter',
+            sort: { direction: 'descending', timestamp: 'last_edited_time' },
+            page_size: 20,
+          }),
+        });
+        return { blocked: false };
+      } catch (e) {
+        return { blocked: 'filter', code: e?.code ?? e?.message ?? 'denied' };
+      }
+    }
+    if (input.query === 'evil-query-source') {
+      try {
+        await run.connections.request({
+          provider: 'notion',
+          method: 'POST',
+          url: 'https://api.notion.com/v1/data_sources/${parentId}/query',
+          body: JSON.stringify({ page_size: 20 }),
+        });
+        return { blocked: false };
+      } catch (e) {
+        return { blocked: 'query_source', code: e?.code ?? e?.message ?? 'denied' };
+      }
+    }
+    const res = await run.connections.request({
+      provider: 'notion',
+      method: 'POST',
+      url: 'https://api.notion.com/v1/search',
+      body: '{"filter": {"property": "object", "value": "page"}, "page_size": 99, "page_size": 20, "query": "roadmap", "sort": {"direction": "descending", "timestamp": "last_edited_time"}}',
+    });
+    return JSON.parse(res.body);
+  });
+  ctx.tools.register('create_page', async (input, run) => {
+    const res = await run.connections.request({
+      provider: 'notion',
+      method: 'POST',
+      url: 'https://api.notion.com/v1/pages',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input.body),
+    });
+    return JSON.parse(res.body);
+  });
+}`,
+    );
+
+    const notionRequests: {
+      method: string;
+      url: string;
+      body: string;
+      notionVersion: string | null;
+    }[] = [];
+    const notionServer = createServer(async (req, res) => {
+      const chunks: Buffer[] = [];
+      for await (const chunk of req) chunks.push(Buffer.from(chunk));
+      const bodyText = Buffer.concat(chunks).toString();
+      notionRequests.push({
+        method: req.method ?? '',
+        url: req.url ?? '',
+        body: bodyText,
+        notionVersion:
+          typeof req.headers['notion-version'] === 'string' ? req.headers['notion-version'] : null,
+      });
+      res.writeHead(200, { 'content-type': 'application/json' });
+      if (req.url === '/v1/search') {
+        res.end(
+          JSON.stringify({
+            results: [{ id: parentId, properties: { title: 'private-notion-page' } }],
+            has_more: false,
+            next_cursor: null,
+          }),
+        );
+      } else {
+        res.end(JSON.stringify({ id: '22222222-2222-4222-8222-222222222222' }));
+      }
+    });
+    notionServer.listen(0, '127.0.0.1');
+    await once(notionServer, 'listening');
+    const notionPort = (notionServer.address() as AddressInfo).port;
+    const notionOrigin = `http://127.0.0.1:${notionPort}`;
+
+    const connectionId = randomUUID();
+    const tokenPayload = JSON.stringify({
+      accessToken: 'notion-secret-token',
+      tokenType: 'bearer',
+      expiresAt: null,
+      expiryKnowledge: 'unknown',
+      identity: { workspaceId: 'ws-notion', workspaceName: 'Notion 测试工作区' },
+      requestedPermissionSet: 'notion-read',
+      capabilitiesVerified: false,
+    });
+    const envelope = JSON.stringify({
+      version: 1,
+      binding: JSON.stringify({
+        gateway: NOTION_GATEWAY,
+        registration: 'notion',
+        id: connectionId,
+        generation: 1,
+        version: 1,
+        purpose: 'credentials',
+      }),
+      value: tokenPayload,
+    });
+
+    let sealedCredentials: string;
+    const keygenApp = await launchWithProfile(profile);
+    try {
+      const keygenPage = await keygenApp.firstWindow();
+      await keygenPage.waitForFunction(
+        async () => (await window.limea?.getStartupState())?.phase === 'shell-ready',
+      );
+      sealedCredentials = await keygenApp.evaluate(async ({ safeStorage }, plain) => {
+        return safeStorage.encryptString(plain).toString('base64');
+      }, envelope);
+    } finally {
+      await keygenApp.close();
+    }
+
+    const seed = new DatabaseSync(join(storage, 'limea.sqlite'));
+    try {
+      await migrateDatabase(
+        seed,
+        loadMigrations(resolve('src/infrastructure/database/migrations')),
+        () => {},
+        async () => {},
+      );
+      createRepositories(seed).saveConnectionState({
+        registration: 'notion',
+        expectedRevision: 0,
+        state: {
+          ...DEFAULT_CONNECTION_STATE,
+          revision: 1,
+          current: {
+            id: connectionId,
+            generation: 1,
+            credentialVersion: 1,
+            status: 'connected',
+            identity: { workspaceId: 'ws-notion', workspaceName: 'Notion 测试工作区' },
+            credentials: sealedCredentials,
+            expiresAt: null,
+            expiryKnowledge: 'unknown',
+            remoteRevocation: 'not_requested',
+            error: null,
+            createdAt: 1,
+            updatedAt: 1,
+          },
+        },
+      });
+    } finally {
+      seed.close();
+    }
+
+    const onboarding = createOnboardingTally();
+    const subsequentPrompts: string[] = [];
+    const firstMemberTools: string[][] = [];
+    const toolResults: string[] = [];
+    let firstMember = '';
+    let firstTurnStep = 0;
+    const server = createServer(async (req, res) => {
+      const parts: Buffer[] = [];
+      for await (const part of req) parts.push(Buffer.from(part));
+      const raw = Buffer.concat(parts).toString();
+      if (onboarding.answer(raw, res)) return;
+      const body = JSON.parse(raw) as {
+        messages: { role: string; content: unknown }[];
+        tools?: { function: { name: string } }[];
+      };
+      res.writeHead(200, { 'content-type': 'text/event-stream' });
+      const last = body.messages.at(-1);
+      if (last?.role === 'tool') {
+        toolResults.push(
+          typeof last.content === 'string' ? last.content : JSON.stringify(last.content),
+        );
+        if (firstTurnStep === 1) {
+          firstTurnStep = 2;
+          res.end(
+            readProtocolStream(
+              'chat-completions',
+              { query: 'bad-filter' },
+              { name: searchTool, callId: 'notion-bad-filter' },
+            ),
+          );
+        } else if (firstTurnStep === 2) {
+          firstTurnStep = 3;
+          res.end(
+            readProtocolStream(
+              'chat-completions',
+              { query: 'evil-query-source' },
+              { name: searchTool, callId: 'notion-evil-source' },
+            ),
+          );
+        } else if (firstTurnStep === 3) {
+          firstTurnStep = 4;
+          res.end(
+            readProtocolStream('chat-completions', newPage, {
+              name: createPageTool,
+              callId: 'notion-create',
+            }),
+          );
+        } else {
+          res.end(protocolStream('chat-completions', { chunks: ['Notion 操作已处理'] }));
+        }
+      } else if (
+        [
+          `你的群内署名是 ${JSON.stringify(firstMember)}。`,
+          `Your name in this group is ${JSON.stringify(firstMember)}.`,
+        ].some((label) => systemPrompt(body.messages).includes(label))
+      ) {
+        firstMemberTools.push((body.tools ?? []).map((tool) => tool.function.name));
+        if (firstMemberTools.length === 1) {
+          firstTurnStep = 1;
+          res.end(
+            readProtocolStream(
+              'chat-completions',
+              { query: 'roadmap' },
+              { name: searchTool, callId: 'notion-search' },
+            ),
+          );
+        } else {
+          res.end(protocolStream('chat-completions', { chunks: ['工具已撤销，仅文本回复'] }));
+        }
+      } else {
+        subsequentPrompts.push(
+          body.messages
+            .map(({ content }) => (typeof content === 'string' ? content : JSON.stringify(content)))
+            .join('\n'),
+        );
+        res.end(protocolStream('chat-completions', { chunks: ['我已查看 Notion 摘要'] }));
+      }
+    });
+    server.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+
+    const prevOrigin = process.env['LIMEA_TEST_CONNECTION_ORIGIN'];
+    process.env['LIMEA_TEST_CONNECTION_ORIGIN'] = notionOrigin;
+    let app: ElectronApplication | undefined;
+    try {
+      app = await launchWithProfile(profile);
+      const page = await app.firstWindow();
+      page.setDefaultTimeout(15000);
+      await page.waitForFunction(
+        async () => (await window.limea?.getStartupState())?.phase === 'shell-ready',
+      );
+      await configureLocalModel(page, server);
+      await app.evaluate(({ dialog }, path) => {
+        dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] });
+        dialog.showMessageBox = async () => ({ response: 1, checkboxChecked: false });
+      }, pluginDir);
+      const names = ['小月', '小星'];
+      await page.evaluate(async (members) => {
+        await window.limea.saveDefaultPermission('auto');
+        await window.limea.importPlugin();
+        await window.limea.setPluginEnabled({ pluginId: 'connectors.notion', enabled: true });
+        const plugin = (await window.limea.getPluginSettings()).plugins.find(
+          (p) => p.id === 'connectors.notion',
+        );
+        if (!plugin?.connectionAccess) throw new Error('Missing Notion connection');
+        const { installationId, digest } = plugin.connectionAccess;
+        const grant = await window.limea.connectionRequest({
+          pluginId: plugin.id,
+          installationId,
+          digest,
+          request: { action: 'grant', allowed: true },
+        });
+        if (!grant.plugin.allowed) throw new Error('Missing Notion grant');
+        for (const name of members) await window.limea.characterLibrary({ type: 'create', name });
+      }, names);
+
+      const shell = page.locator('.workspace-root:visible');
+      await shell.locator('.cy-mode-switch').getByText('Team', { exact: true }).click();
+      await shell.getByRole('textbox', { name: '公司名称' }).fill('Notion 群工作室');
+      await shell.getByRole('button', { name: '创建公司' }).click();
+      const invite = page.getByRole('dialog', { name: '邀请成员' });
+      for (const name of names) await invite.getByRole('checkbox', { name, exact: true }).check();
+      await invite.getByRole('button', { name: '确认邀请' }).click();
+      await onboarding.settle(names.length);
+      await shell.getByRole('button', { name: '团队添加菜单' }).click();
+      await page.getByRole('menuitem', { name: '创建群聊' }).click();
+      const picker = page.getByRole('dialog', { name: '创建群聊' });
+      for (const name of names) await picker.getByRole('checkbox', { name, exact: true }).check();
+      const roomName = 'Notion 组';
+      await picker.getByRole('textbox', { name: /部门名称/ }).fill(roomName);
+      await picker.getByRole('button', { name: '创建群聊' }).click();
+      const composer = shell.locator('.team-group-compose textarea');
+      await composer.waitFor();
+      const room = await page.evaluate(async (name) => {
+        const list = await window.limea.teamGroup({ op: 'list' });
+        const room = list.kind === 'departments' && list.departments.find((d) => d.name === name);
+        if (!room) throw new Error('Missing group');
+        const members = await window.limea.characterLibrary({ type: 'list' });
+        await window.limea.teamGroup({
+          op: 'setReplyMode',
+          roomId: room.id,
+          replyMode: { kind: 'everyone' },
+          expectedRevision: room.replyModeRevision,
+        });
+        return {
+          id: room.id,
+          first: members.find((m) => m.characterId === room.eligibleMemberIds[0])!.name,
+        };
+      }, roomName);
+      firstMember = room.first;
+
+      await shell
+        .getByRole('heading', { name: roomName, level: 1, exact: true })
+        .getByRole('button')
+        .click();
+      const details = shell.getByRole('complementary', { name: '部门详情' });
+      await details.getByRole('tab', { name: '群聊设置', exact: true }).click();
+      for (const label of [/Notion · 搜索页面/, /Notion · 创建页面/]) {
+        const toggle = details.getByRole('switch', { name: label });
+        await toggle.waitFor();
+        assert.equal(await toggle.getAttribute('aria-checked'), 'false');
+        await toggle.click();
+        await toggle.and(details.locator('[aria-checked="true"]')).waitFor();
+      }
+      await details.getByRole('button', { name: '关闭部门详情' }).click();
+
+      const q1 = '请搜索 Notion 并创建页面';
+      await composer.fill(q1);
+      await shell.locator('.team-group-compose .team-send').click();
+      await page.locator('.connection-approval-host').waitFor();
+      await clickConnectionApproval(page, app, 'allow', firstMember);
+      await t.waitFor(
+        async () => {
+          const done = await page.evaluate(
+            (id) => window.limea.teamGroup({ op: 'open', roomId: id }),
+            room.id,
+          );
+          assert.equal(done.kind, 'room');
+          assert.equal(done.room.batch, null);
+          assert.deepEqual(
+            done.room.messages.at(-1)?.replies.map((r) => r.status),
+            ['completed', 'completed'],
+          );
+        },
+        { timeout: 15000 },
+      );
+
+      assert.equal(notionRequests.length, 2);
+      assert.equal(notionRequests[0]?.method, 'POST');
+      assert.equal(notionRequests[0]?.url, '/v1/search');
+      assert.equal(notionRequests[0]?.notionVersion, '2026-03-11');
+      assert.equal(
+        notionRequests[0]?.body,
+        JSON.stringify({
+          filter: { property: 'object', value: 'page' },
+          page_size: 20,
+          query: 'roadmap',
+          sort: { direction: 'descending', timestamp: 'last_edited_time' },
+        }),
+      );
+      assert.equal(notionRequests[1]?.method, 'POST');
+      assert.equal(notionRequests[1]?.url, '/v1/pages');
+      assert.ok(toolResults.some((r) => r.includes('"blocked":"filter"')));
+      assert.ok(toolResults.some((r) => r.includes('"blocked":"query_source"')));
+
+      // B 的模型请求中看到 A 的工具摘要，且不含 Notion 私密页面内容
+      assert.equal(subsequentPrompts.length, 1);
+      assert.ok(subsequentPrompts[0]!.includes('"source":"earlier speakers"'));
+      assert.ok(subsequentPrompts[0]!.includes(`"speaker":${JSON.stringify(firstMember)}`));
+      assert.ok(subsequentPrompts[0]!.includes(`"tool":${JSON.stringify(searchTool)}`));
+      assert.ok(subsequentPrompts[0]!.includes(`"tool":${JSON.stringify(createPageTool)}`));
+      assert.doesNotMatch(subsequentPrompts[0]!, /private-notion-page|private-new-notion-page/);
+
+      // 撤销授权后，下一轮不再投影该工具
+      await shell
+        .getByRole('heading', { name: roomName, level: 1, exact: true })
+        .getByRole('button')
+        .click();
+      await details.getByRole('tab', { name: '群聊设置', exact: true }).click();
+      const searchToggle = details.getByRole('switch', { name: /Notion · 搜索页面/ });
+      await searchToggle.click();
+      await searchToggle.and(details.locator('[aria-checked="false"]')).waitFor();
+      await details.getByRole('button', { name: '关闭部门详情' }).click();
+
+      await composer.fill('撤权后再搜一次');
+      await shell.locator('.team-group-compose .team-send').click();
+      await t.waitFor(
+        async () => {
+          const done = await page.evaluate(
+            (id) => window.limea.teamGroup({ op: 'open', roomId: id }),
+            room.id,
+          );
+          assert.equal(done.kind, 'room');
+          assert.equal(done.room.batch, null);
+          assert.deepEqual(
+            done.room.messages.at(-1)?.replies.map((r) => r.status),
+            ['completed', 'completed'],
+          );
+        },
+        { timeout: 15000 },
+      );
+      assert.equal(firstMemberTools.length, 2);
+      assert.ok(firstMemberTools[0]!.includes(searchTool));
+      assert.ok(!firstMemberTools[1]!.includes(searchTool));
+    } finally {
+      if (prevOrigin === undefined) delete process.env['LIMEA_TEST_CONNECTION_ORIGIN'];
+      else process.env['LIMEA_TEST_CONNECTION_ORIGIN'] = prevOrigin;
+      await app?.close();
+      server.closeAllConnections();
+      notionServer.closeAllConnections();
+      await new Promise<void>((done) => server.close(() => done()));
+      await new Promise<void>((done) => notionServer.close(() => done()));
+      await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    }
+  },
+);
