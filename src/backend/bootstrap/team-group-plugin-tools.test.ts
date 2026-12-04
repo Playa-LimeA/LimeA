@@ -86,7 +86,7 @@ test('群设置中的旧账号同意凭证不能启用换绑后的 Gmail 工具'
   assert.deepEqual(changed, [roomId]);
 });
 
-test('设置视图按 5 个插件分组并返回全部 7 种状态，多服务投影各自绑定运行', async () => {
+test('设置视图按 6 个插件分组并返回全部 7 种状态，多服务投影各自绑定运行', async () => {
   const roomId = 'room:multi';
   const gmailId: ConnectionGrantIdentity = {
     connectionId: 'conn-gmail',
@@ -193,11 +193,8 @@ test('设置视图按 5 个插件分组并返回全部 7 种状态，多服务�
       [TODOIST_PLUGIN_ID, 'not-connected', false],
       [DIDA365_PLUGIN_ID, 'ordinary-grant-required', false],
       [BAIDU_NETDISK_PLUGIN_ID, 'pending-restart', false],
+      [NOTION_PLUGIN_ID, 'not-installed-or-disabled', false],
     ],
-  );
-  assert.equal(
-    view1.groups.some((g) => g.pluginId === NOTION_PLUGIN_ID),
-    false,
   );
 
   statuses.set(GITHUB_PLUGIN_ID, 'available');

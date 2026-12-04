@@ -1416,7 +1416,7 @@ test('群聊 Gmail 在邮件组装后复核当前执行，撤权和停止均不�
   }
 });
 
-test('群聊 assertScope 拒绝跨服务执行与 Notion 群执行', async () => {
+test('群聊 assertScope 拒绝跨服务执行与非活跃 Notion 群执行', async () => {
   const fBaidu = fixture('baidu-netdisk');
   const fNotion = fixture('notion');
   Object.assign(fBaidu.store, {
@@ -1424,7 +1424,8 @@ test('群聊 assertScope 拒绝跨服务执行与 Notion 群执行', async () =>
       registration === 'github',
   });
   Object.assign(fNotion.store, {
-    isTeamGroupPluginExecutionActive: async () => true,
+    isTeamGroupPluginExecutionActive: async (_executionId: string, registration?: string) =>
+      registration === 'google',
   });
   await fBaidu.service.initialize();
   await fNotion.service.initialize();

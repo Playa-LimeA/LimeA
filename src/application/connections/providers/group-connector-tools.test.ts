@@ -14,7 +14,7 @@ import { groupGithubInstallationIds } from './group-github-tools.ts';
 
 const get = (path: string) => ({ method: 'GET' as const, path });
 
-test('常量表包含 PR2a 的 5 个插件且不包含 Notion', () => {
+test('常量表包含 PR2a 与 PR2b 的 6 个插件', () => {
   assert.deepEqual(
     groupConnectorTools.map((spec) => spec.pluginId),
     [
@@ -23,9 +23,11 @@ test('常量表包含 PR2a 的 5 个插件且不包含 Notion', () => {
       TODOIST_PLUGIN_ID,
       DIDA365_PLUGIN_ID,
       BAIDU_NETDISK_PLUGIN_ID,
+      NOTION_PLUGIN_ID,
     ],
   );
-  assert.equal(groupConnectorByPluginId(NOTION_PLUGIN_ID), undefined);
+  assert.equal(groupConnectorByPluginId(NOTION_PLUGIN_ID)?.permissionSet, 'notion-read-write');
+  assert.equal(groupConnectorByPluginId(NOTION_PLUGIN_ID)?.toolIds.length, 14);
 });
 
 test('Todoist 群读校验按插件请求精确放行并拒绝参数或路径越权', () => {
