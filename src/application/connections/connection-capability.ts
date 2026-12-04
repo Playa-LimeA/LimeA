@@ -324,6 +324,12 @@ export function createConnectionCapability(options: {
     if (group && input.method !== 'GET' && input.method !== 'POST')
       throw new ConnectionError('connection-read-denied');
     const groupUrl = group ? new URL(input.url) : undefined;
+    const canonicalBody =
+      group && registration === 'notion' && input.method === 'POST'
+        ? (JSON.parse(input.body ?? '{}') as unknown)
+        : undefined;
+    const canonicalBodyText =
+      canonicalBody !== undefined ? JSON.stringify(canonicalBody) : undefined;
     await options.store.beginConnectionRead({
       registration,
       id: readId,
@@ -338,6 +344,7 @@ export function createConnectionCapability(options: {
             groupRead: {
               method: input.method as 'GET' | 'POST',
               path: groupUrl.pathname + groupUrl.search,
+              ...(canonicalBody !== undefined ? { body: canonicalBody } : {}),
             },
           }
         : {}),
@@ -349,7 +356,9 @@ export function createConnectionCapability(options: {
       if (validateGroupDispatch) await validateGroupDispatch();
       signal.throwIfAborted();
       assertPluginAccess();
-      const result = await options.read(input, token, signal);
+      const dispatchInput =
+        canonicalBodyText !== undefined ? { ...input, body: canonicalBodyText } : input;
+      const result = await options.read(dispatchInput, token, signal);
       signal.throwIfAborted();
       assertPluginAccess();
       const after = await options.assertScope();
