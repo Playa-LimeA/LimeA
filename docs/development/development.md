@@ -25,7 +25,7 @@
 
 模型目录在仓库内 `packages/model-catalog` 维护；模型选择只展示包中现存的可用语言模型，不复制文档中的名单。接入新增的推理控制形态、关闭思考结论和温度支持；档位式控制按目录枚举开放，开关式与预算式配置需要明确的协议参数映射。新生成物尚未提供这些映射，界面显示目录事实，运行使用接口默认或已有显式自定义映射。目录明确不支持温度时不发送该参数。目录移除的模型仍保留在旧档案中供编辑，不删除凭据或自动替换为其他模型。
 
-当前基线为 Node.js（JavaScript 运行环境）24、pnpm（包管理工具）12.10.1、Electron（桌面应用框架）44.7.0、TypeScript（带类型检查的开发语言）7.0.2、Vite（前端构建工具）8.3.4 和 electron-vite（Electron 构建与开发工具）6.0.0-beta.7。electron-vite 使用测试版以配套 Vite 8；其开发与构建路径已在 Windows 上验证，安装包验证留待交付阶段。
+当前基线为 Node.js（JavaScript 运行环境）24、pnpm（包管理工具）12.10.1、Electron（桌面应用框架）44.9.1、TypeScript（带类型检查的开发语言）7.0.2、Vite（前端构建工具）8.3.4 和 electron-vite（Electron 构建与开发工具）6.0.0-beta.7。electron-vite 使用测试版以配套 Vite 8；其开发与构建路径已在 Windows 上验证，安装包验证留待交付阶段。
 
 应用依赖还包括 React（界面开发库）19.3.0、Cordis（插件运行框架）4.1.0、electron-log（桌面日志库），以及[国际化依赖](./i18n.md)。Playwright（浏览器控制与测试工具）通过 Electron 适配器测试真实窗口，无需额外下载测试浏览器。
 
@@ -61,7 +61,7 @@ pnpm 自身的版本下载使用用户或命令行指定的仓库，不能仅依
 
 CI 的静态门禁与本地使用同一条 `pnpm install --frozen-lockfile --ignore-scripts`。pnpm 12 会为锁文件中的每条依赖核对发布时间，并把元数据与校验结论缓存在 `~/.cache/pnpm`；工作流在包存储之外单独缓存了这个目录，锁文件未变时安装不再联网核对。去掉这份缓存不影响正确性，但每次安装都要重新拉取一千三百多条依赖的元数据，镜像变慢时会表现为 install 长时间没有输出，直至撞上 job 超时。
 
-Electron 44.7.0 的 npm 包提供 `install-electron` 命令；项目 `postinstall` 调用它完成运行时安装，保留下载校验。跳过安装脚本时，启动前执行 `pnpm exec install-electron`。
+Electron 44.9.1 的 npm 包提供 `install-electron` 命令；项目 `postinstall` 调用它完成运行时安装，保留下载校验。跳过安装脚本时，启动前执行 `pnpm exec install-electron`。
 
 ### 技术栈
 
@@ -69,7 +69,7 @@ Electron 44.7.0 的 npm 包提供 `install-electron` 命令；项目 `postinstal
 
 | 层         | 组件                                                         | 用途                                     |
 | ---------- | ------------------------------------------------------------ | ---------------------------------------- |
-| 桌面宿主   | Electron 44.7 · Node.js 24                                   | 窗口生命周期、主进程服务与工具运行       |
+| 桌面宿主   | Electron 44.9 · Node.js 24                                   | 窗口生命周期、主进程服务与工具运行       |
 | 类型与构建 | TypeScript 6.0 · Vite 8.3 · electron-vite 6                  | 类型检查与主进程/预加载/渲染三端打包     |
 | 界面       | React 19.3 · Ant Design 6.6 · Ant Design X 2.9 · Mantine 9.7 | 渲染进程 UI 与组件库                     |
 | 样式       | Tailwind CSS 4.3 · Radix UI 1.7                              | 主题令牌、排版与无样式基元               |
