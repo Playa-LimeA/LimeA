@@ -10,6 +10,8 @@ import { loadMigrations, migrateDatabase } from './migrations.ts';
 import { openDatabase } from './open-database.ts';
 import { createDatabaseClient } from './client.ts';
 import { createRepositories } from './repositories.ts';
+import { parsePluginManifest } from '../../shared/contracts/plugin-manifest.ts';
+import { pluginToolName } from '../../harness/ports/plugin-tool-name.ts';
 import { StorageError } from './errors.ts';
 import { DEFAULT_SEARCH_STATE } from '../../shared/contracts/web-search.ts';
 import type { PluginTeamDirectGrant } from '../../application/ports/plugin-store.ts';
@@ -385,6 +387,174 @@ test('团队私聊迁移清除未绑定的旧许可，插件移除与新许可�
       state: { revision: 3, plugins: [reinstalled] },
     });
     assert.deepEqual(store.listPluginTeamDirectGrants(), []);
+  } finally {
+    db.close();
+  }
+});
+
+test('插件卸载、停用与更新仅清理该插件的群聊授权，不影响其他插件', async () => {
+  const db = new DatabaseSync(':memory:');
+  try {
+    await migrateDatabase(
+      db,
+      migrations,
+      () => {},
+      async () => {},
+    );
+    const store = createRepositories(db);
+    const roomId = 'room:cleanup';
+    db.prepare('INSERT INTO team_groups(room_id, name, created_at) VALUES(?,?,?)').run(
+      roomId,
+      '清理测试群',
+      1,
+    );
+    const todoistInstall = randomUUID();
+    const didaInstall = randomUUID();
+    const todoistDigest = '1'.repeat(64);
+    const didaDigest = '2'.repeat(64);
+    const todoistConn = randomUUID();
+    const didaConn = randomUUID();
+
+    store.savePluginState({
+      expectedRevision: 0,
+      state: {
+        revision: 1,
+        plugins: [
+          {
+            ...record,
+            pendingUpdate: false,
+            installationId: todoistInstall,
+            digest: todoistDigest,
+            manifest: parsePluginManifest({
+              id: 'connectors.todoist',
+              name: 'Todoist',
+              version: '1.0.0',
+              apiVersion: 10,
+              hostVersion: '>=0.1.0',
+              entry: 'backend.mjs',
+              connections: [{ provider: 'todoist', permissionSet: 'todoist-read-write' }],
+              tools: [
+                {
+                  id: 'list_tasks',
+                  name: '查询待办任务',
+                  description: 'list',
+                  modes: ['chat'],
+                  access: 'read',
+                  inputSchema: { type: 'object' },
+                },
+              ],
+            }),
+          },
+          {
+            ...record,
+            pendingUpdate: false,
+            installationId: didaInstall,
+            digest: didaDigest,
+            manifest: parsePluginManifest({
+              id: 'connectors.dida365',
+              name: '滴答清单',
+              version: '1.0.0',
+              apiVersion: 10,
+              hostVersion: '>=0.1.0',
+              entry: 'backend.mjs',
+              connections: [{ provider: 'dida365', permissionSet: 'dida365-read-write' }],
+              tools: [
+                {
+                  id: 'list_projects',
+                  name: '查看清单列表',
+                  description: 'list',
+                  modes: ['chat'],
+                  access: 'read',
+                  inputSchema: { type: 'object' },
+                },
+              ],
+            }),
+          },
+        ],
+      },
+    });
+    for (const [reg, inst, dig, conn, pset] of [
+      ['todoist', todoistInstall, todoistDigest, todoistConn, 'todoist-read-write'],
+      ['dida365', didaInstall, didaDigest, didaConn, 'dida365-read-write'],
+    ] as const) {
+      store.saveConnectionState({
+        registration: reg,
+        expectedRevision: 0,
+        state: {
+          revision: 1,
+          current: {
+            id: conn,
+            generation: 1,
+            credentialVersion: 1,
+            status: 'connected',
+            identity: {},
+            credentials: 'cipher',
+            expiresAt: null,
+            expiryKnowledge: 'unknown',
+            remoteRevocation: 'not_requested',
+            error: null,
+            createdAt: 1,
+            updatedAt: 1,
+          },
+          authorization: null,
+          operations: [],
+          grants: [
+            {
+              installationId: inst,
+              digest: dig,
+              connectionId: conn,
+              generation: 1,
+              version: 1,
+              allowed: true,
+              permissionSet: pset,
+            },
+          ],
+        },
+      });
+    }
+    const todoistTool = pluginToolName('connectors.todoist', 'list_tasks');
+    const didaTool = pluginToolName('connectors.dida365', 'list_projects');
+    store.setTeamGroupPluginGrant({
+      roomId,
+      toolName: todoistTool,
+      grant: {
+        installationId: todoistInstall,
+        digest: todoistDigest,
+        connectionId: todoistConn,
+        generation: 1,
+        grantVersion: 1,
+      },
+    });
+    store.setTeamGroupPluginGrant({
+      roomId,
+      toolName: didaTool,
+      grant: {
+        installationId: didaInstall,
+        digest: didaDigest,
+        connectionId: didaConn,
+        generation: 1,
+        grantVersion: 1,
+      },
+    });
+    assert.equal(store.listTeamGroupPluginGrants(roomId).length, 2);
+
+    // 停用 Todoist 只清理 Todoist 授权，滴答清单保留
+    const s1 = store.getPluginState();
+    store.savePluginState({
+      expectedRevision: s1.revision,
+      state: {
+        ...s1,
+        revision: s1.revision + 1,
+        plugins: s1.plugins.map((p) =>
+          p.manifest.id === 'connectors.todoist' ? { ...p, enabled: false } : p,
+        ),
+      },
+    });
+    assert.deepEqual(
+      store.listTeamGroupPluginGrants(roomId).map((g) => g.toolName),
+      [didaTool],
+    );
+    assert.equal(db.prepare('SELECT count(*) AS n FROM team_group_plugin_grants').get()?.n, 1);
   } finally {
     db.close();
   }

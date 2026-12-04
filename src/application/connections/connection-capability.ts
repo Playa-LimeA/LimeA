@@ -12,7 +12,7 @@ import type {
   ConnectionStore,
 } from '../ports/connection-store.ts';
 import { canonicalGmailWrite, checkGmailRead, gmailOrigin } from './providers/gmail-operations.ts';
-import { gmailMessageListPath, groupGmailSearchResultIds } from './providers/group-gmail-tools.ts';
+import { groupConnectorByRegistration } from './providers/group-connector-tools.ts';
 import {
   canonicalGithubWrite,
   checkGithubRead,
@@ -346,18 +346,19 @@ export function createConnectionCapability(options: {
       const after = await options.assertScope();
       if (after.credentialVersion !== version)
         throw new ConnectionError('connection-access-denied');
+      const groupHits =
+        group && groupUrl
+          ? groupConnectorByRegistration(registration)?.extractHits?.(
+              groupUrl.pathname,
+              groupUrl.searchParams,
+              result,
+            )
+          : undefined;
       await options.store.finishConnectionRead({
         id: readId,
         status: 'completed',
         code: null,
-        ...(google && groupUrl?.pathname === gmailMessageListPath
-          ? {
-              groupGmailSearchHits: groupGmailSearchResultIds(
-                result,
-                Number(groupUrl.searchParams.get('maxResults')),
-              ),
-            }
-          : {}),
+        ...(groupHits ? { groupHits } : {}),
       });
       signal.throwIfAborted();
       if ((await options.assertScope()).credentialVersion !== version)

@@ -26,6 +26,7 @@ import {
 } from '../../shared/contracts/team-notice.ts';
 import { createTeamPluginToolGate } from './team-plugin-tools.ts';
 import { createTeamGroupPluginTools } from './team-group-plugin-tools.ts';
+import { groupConnectorTools } from '../../application/connections/providers/group-connector-tools.ts';
 import { pluginToolName } from '../../harness/ports/plugin-tool-name.ts';
 import { isTeamWorkQuestion } from '../../shared/contracts/team-work.ts';
 import { isTeamDirectSession } from '../../shared/contracts/team-direct.ts';
@@ -668,6 +669,23 @@ export function composeServices(options: {
       return result;
     },
   });
+  const testConnectionOrigin = options.skipSandboxSetup
+    ? process.env['LIMEA_TEST_CONNECTION_ORIGIN']
+    : undefined;
+  const connectionFetch: typeof fetch = testConnectionOrigin
+    ? (input, init) => {
+        const url =
+          input instanceof URL
+            ? new URL(input.href)
+            : typeof input === 'string'
+              ? new URL(input)
+              : new URL(input.url);
+        const target = new URL(testConnectionOrigin);
+        url.protocol = target.protocol;
+        url.host = target.host;
+        return fetch(url.href, init);
+      }
+    : fetch;
   function registerConnector(pluginId: string, registration: Registration) {
     connectors.set(
       pluginId,
@@ -683,8 +701,8 @@ export function composeServices(options: {
               }
             : createGatewayClient(fetch, registration),
         ...(registration === 'github' ? { github: createGithubDeviceProvider() } : {}),
-        read: createCredentialRequester(),
-        write: createCredentialWriter(fetch, registration),
+        read: createCredentialRequester(connectionFetch),
+        write: createCredentialWriter(connectionFetch, registration),
         host:
           options.connectionHost ??
           (async () => ({ ok: false, code: 'connection-vault-unavailable' })),
@@ -720,24 +738,37 @@ export function composeServices(options: {
   registerConnector(DIDA365_PLUGIN_ID, 'dida365');
   registerConnector(BAIDU_NETDISK_PLUGIN_ID, 'baidu-netdisk');
   const allConnectors = [...connectors.values()];
-  const groupGmail = connectorFor(GMAIL_PLUGIN_ID);
   const teamGroupPluginTools = createTeamGroupPluginTools({
     store: database.store,
     tools: plugins.tools,
     permissions,
-    currentIdentity: groupGmail.currentGrantIdentity,
-    bindRun: groupGmail.bindRun,
+    currentIdentity: (pluginId) => connectors.get(pluginId)?.currentGrantIdentity(),
+    pluginStatus(pluginId) {
+      const plugin = plugins.settings().plugins.find((p) => p.id === pluginId);
+      if (!plugin || plugin.status === 'disabled') return 'not-installed-or-disabled';
+      if (plugin.status === 'pending-restart') return 'pending-restart';
+      if (plugin.status === 'failed') return 'load-failed';
+      const view = connectorFor(pluginId).view();
+      if (view.connection?.status === 'reauthorization_required') return 'reauthorization-required';
+      if (!view.connection || view.connection.status !== 'connected') return 'not-connected';
+      if (!view.plugin.allowed || !connectorFor(pluginId).currentGrantIdentity())
+        return 'ordinary-grant-required';
+      return 'available';
+    },
+    bindRun: (pluginId, runId, sessionId) => connectorFor(pluginId).bindRun(runId, sessionId),
     toolTitles() {
-      const manifest = plugins
-        .resources()
-        .find((item) => item.manifest.id === GMAIL_PLUGIN_ID)?.manifest;
-      return new Map(
-        manifest && 'tools' in manifest
-          ? manifest.tools
-              .filter((tool) => tool.modes.includes('chat'))
-              .map((tool) => [pluginToolName(GMAIL_PLUGIN_ID, tool.id), tool.name])
-          : [],
-      );
+      const byId = new Map(plugins.resources().map((item) => [item.manifest.id, item.manifest]));
+      const titles = new Map<string, string>();
+      for (const spec of groupConnectorTools) {
+        const manifest = byId.get(spec.pluginId);
+        if (!manifest || !('tools' in manifest)) continue;
+        for (const tool of manifest.tools) {
+          if (tool.modes.includes('chat')) {
+            titles.set(pluginToolName(spec.pluginId, tool.id), tool.name);
+          }
+        }
+      }
+      return titles;
     },
     changed: (roomId) => options.onTeamGroupChanged?.({ roomId, pluginTools: true }),
   });
@@ -1131,7 +1162,9 @@ export function composeServices(options: {
     },
     groupScheduleTool,
     groupPluginDefinitions: teamGroupPluginTools.project,
-    finishGroupPlugins: (run) => groupGmail.finishRun(run.runId),
+    finishGroupPlugins: async (run) => {
+      await connections.finishRun(run.runId);
+    },
     tools: {
       memoryWriteTool: (run) => database.store.getMemoryWriteTool(run.runId),
       definitions: [

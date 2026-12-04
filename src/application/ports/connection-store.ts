@@ -203,7 +203,7 @@ export interface ConnectionStore {
     id: string;
     status: 'completed' | 'failed';
     code: string | null;
-    groupGmailSearchHits?: string[];
+    groupHits?: string[];
   }): Promise<void>;
   recoverConnectionReads(): Promise<void>;
   getConnectionState(registration?: Registration): Promise<ConnectionState>;

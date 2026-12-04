@@ -5,9 +5,10 @@ import type {
   TeamGroupPluginStore,
 } from '../../application/ports/team-group-plugin-store.ts';
 import {
-  groupGmailToolIds,
-  isTeamGroupGmailTool,
-} from '../../application/connections/providers/group-gmail-tools.ts';
+  groupConnectorForTool,
+  groupConnectorTools,
+  isTeamGroupConnectorTool,
+} from '../../application/connections/providers/group-connector-tools.ts';
 import { isConnectionWriteTool } from '../../application/connections/providers/connection-operations.ts';
 import type { createToolPermissions } from '../../application/conversations/tool-permissions.ts';
 import type { RunRecord } from '../../harness/ports/run-store.ts';
@@ -15,8 +16,14 @@ import type { ToolDefinition, ToolScope } from '../../harness/ports/tool.ts';
 import type { ToolExecution } from '../../harness/ports/tool-store.ts';
 import { FileReadError } from '../../harness/ports/file-reader.ts';
 import { pluginToolName } from '../../harness/ports/plugin-tool-name.ts';
-import { GMAIL_PLUGIN_ID } from '../../shared/contracts/connections.ts';
-import type { TeamGroupPluginRequest, TeamGroupResult } from '../../shared/contracts/team-group.ts';
+import { DIDA365_PLUGIN_ID, GITHUB_PLUGIN_ID } from '../../shared/contracts/connections.ts';
+import type {
+  TeamGroupPluginGroup,
+  TeamGroupPluginGroupStatus,
+  TeamGroupPluginRequest,
+  TeamGroupPluginTool,
+  TeamGroupResult,
+} from '../../shared/contracts/team-group.ts';
 import type { PluginRunContext } from '@limea/plugin-api';
 
 interface Options {
@@ -29,8 +36,9 @@ interface Options {
     ReturnType<typeof createToolPermissions>,
     'authorizeConnectionWrite' | 'capturePluginPolicy'
   >;
-  currentIdentity(): ConnectionGrantIdentity | undefined;
-  bindRun(runId: string, sessionId: string): Promise<void>;
+  currentIdentity(pluginId: string): ConnectionGrantIdentity | undefined;
+  pluginStatus?(pluginId: string): TeamGroupPluginGroupStatus;
+  bindRun(pluginId: string, runId: string, sessionId: string): Promise<void>;
   toolTitles(): ReadonlyMap<string, string>;
   changed(roomId: string): void;
 }
@@ -62,11 +70,11 @@ export function createTeamGroupPluginTools(options: Options) {
   const grantKey = (roomId: string, name: string) => roomId + '/' + name;
 
   function activeTool(name: string) {
-    return isTeamGroupGmailTool(name) && options.tools.pluginIdOf(name) === GMAIL_PLUGIN_ID;
+    const found = groupConnectorForTool(name);
+    return Boolean(found && options.tools.pluginIdOf(name) === found.spec.pluginId);
   }
 
   async function view(roomId: string): Promise<TeamGroupResult> {
-    const current = options.currentIdentity();
     const titles = options.toolTitles();
     const saved = new Map(
       (await options.store.listTeamGroupPluginGrants(roomId)).map((grant) => [
@@ -74,33 +82,61 @@ export function createTeamGroupPluginTools(options: Options) {
         grant,
       ]),
     );
+    const groups: TeamGroupPluginGroup[] = groupConnectorTools.map((spec) => {
+      const current = options.currentIdentity(spec.pluginId);
+      const status: TeamGroupPluginGroupStatus = options.pluginStatus
+        ? options.pluginStatus(spec.pluginId)
+        : current
+          ? 'available'
+          : 'not-connected';
+      const tools: TeamGroupPluginTool[] =
+        status === 'available'
+          ? spec.toolIds.flatMap((id) => {
+              const toolName = pluginToolName(spec.pluginId, id);
+              const title = titles.get(toolName);
+              const grant = saved.get(toolName);
+              const available = Boolean(current && title && activeTool(toolName));
+              if (!title && !grant) return [];
+              const scopeNote: TeamGroupPluginTool['scopeNote'] =
+                spec.pluginId === GITHUB_PLUGIN_ID && id === 'write'
+                  ? 'github-write'
+                  : spec.pluginId === DIDA365_PLUGIN_ID && id === 'get_project_tasks'
+                    ? 'dida365-list-tasks'
+                    : undefined;
+              return [
+                {
+                  pluginId: spec.pluginId,
+                  pluginName: spec.pluginName,
+                  toolName,
+                  title: title ?? id,
+                  ...(scopeNote ? { scopeNote } : {}),
+                  available,
+                  allowed: available && grant !== undefined && matchesIdentity(current, grant),
+                  ...(available && current ? { consentRevision: consentRevision(current) } : {}),
+                },
+              ];
+            })
+          : [];
+      return {
+        pluginId: spec.pluginId,
+        pluginName: spec.pluginName,
+        status,
+        tools,
+      };
+    });
     return {
       kind: 'plugin-tools',
-      tools: groupGmailToolIds.flatMap((id) => {
-        const toolName = pluginToolName(GMAIL_PLUGIN_ID, id);
-        const title = titles.get(toolName);
-        const grant = saved.get(toolName);
-        const available = Boolean(current && title && activeTool(toolName));
-        if (!title && !grant) return [];
-        return [
-          {
-            toolName,
-            title: title ?? id,
-            available,
-            allowed: available && grant !== undefined && matchesIdentity(current, grant),
-            ...(available && current ? { consentRevision: consentRevision(current) } : {}),
-          },
-        ];
-      }),
+      tools: groups.flatMap((group) => group.tools),
+      groups,
     };
   }
 
   return {
     async settings(input: TeamGroupPluginRequest): Promise<TeamGroupResult> {
       if (input.op === 'pluginTools') return view(input.roomId);
-      if (!isTeamGroupGmailTool(input.toolName))
-        return { kind: 'error', code: 'team-group-tools-unavailable' };
-      const identity = input.allowed ? options.currentIdentity() : null;
+      const found = groupConnectorForTool(input.toolName);
+      if (!found) return { kind: 'error', code: 'team-group-tools-unavailable' };
+      const identity = input.allowed ? options.currentIdentity(found.spec.pluginId) : null;
       if (
         input.allowed &&
         (!identity ||
@@ -128,8 +164,6 @@ export function createTeamGroupPluginTools(options: Options) {
     },
 
     async project(run: RunRecord): Promise<ToolDefinition[]> {
-      const current = options.currentIdentity();
-      if (!current) return [];
       const saved = new Map(
         (await options.store.listTeamGroupRunPluginGrants(run.runId)).map((grant) => [
           grant.toolName,
@@ -137,6 +171,7 @@ export function createTeamGroupPluginTools(options: Options) {
         ]),
       );
       if (!saved.size) return [];
+      const boundPlugins = new Set<string>();
       const definitions = options.tools
         .definitions({
           runId: run.runId,
@@ -145,15 +180,24 @@ export function createTeamGroupPluginTools(options: Options) {
         })
         .flatMap((definition) => {
           const grant = saved.get(definition.name);
-          if (!grant || !matchesIdentity(current, grant) || !activeTool(definition.name)) return [];
+          if (!grant || !isTeamGroupConnectorTool(definition.name)) return [];
+          const found = groupConnectorForTool(definition.name);
+          if (!found) return [];
+          const current = options.currentIdentity(found.spec.pluginId);
+          if (!matchesIdentity(current, grant) || !activeTool(definition.name)) return [];
           const projected = {
             ...definition,
             requiresWriteOutcomeConfirmation: isConnectionWriteTool(definition.name),
           };
           grants.set(projected, grant);
+          boundPlugins.add(found.spec.pluginId);
           return [projected];
         });
-      if (definitions.length) await options.bindRun(run.runId, run.sessionId);
+      if (boundPlugins.size) {
+        await Promise.all(
+          [...boundPlugins].map((pluginId) => options.bindRun(pluginId, run.runId, run.sessionId)),
+        );
+      }
       return definitions;
     },
 
@@ -165,7 +209,8 @@ export function createTeamGroupPluginTools(options: Options) {
       definition: ToolDefinition,
     ): Promise<ToolScope> {
       const grant = grants.get(definition);
-      if (!grant || record.name !== definition.name)
+      const found = groupConnectorForTool(record.name);
+      if (!grant || !found || record.name !== definition.name)
         throw new FileReadError('team-tools-unavailable');
       const key = grantKey(grant.roomId, record.name);
       const revocation = connections.get(key) ?? new AbortController();
@@ -174,7 +219,7 @@ export function createTeamGroupPluginTools(options: Options) {
         !signal.aborted &&
         !revocation.signal.aborted &&
         activeTool(record.name) &&
-        matchesIdentity(options.currentIdentity(), grant);
+        matchesIdentity(options.currentIdentity(found.spec.pluginId), grant);
       if (
         !current() ||
         !(await options.store.bindTeamGroupPluginExecution({
