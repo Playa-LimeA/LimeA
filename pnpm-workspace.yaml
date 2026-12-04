@@ -20,13 +20,14 @@ minimumReleaseAgeExclude:
   - konva@10.9.1
 saveExact: true
 strictPeerDependencies: true
-# 仅提升到同一主版本内的安全修复版本；跨主版本升级（glob、minimatch、tar、nodemailer、katex、zod 3）另行评估。
+# 仅提升到同一主版本内的安全修复版本；跨主版本升级（tar、minimatch、glob、zod 3）另行评估。
 overrides:
   '@hono/node-server@<2.1.6': 2.1.6
   cross-spawn@<7.1.0: 7.1.0
-  dompurify@<3.4.17: 3.4.17
+  dompurify@<3.5.0: 3.5.0
   fast-uri@<3.1.9: 3.1.9
   hono@<4.13.16: 4.13.16
+  katex@<0.18.2: 0.18.2
   node-forge@<1.4.4: 1.4.4
   qs@<6.16.1: 6.16.1
   systeminformation@<5.33.16: 5.33.16
