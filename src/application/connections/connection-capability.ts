@@ -321,6 +321,8 @@ export function createConnectionCapability(options: {
       version = c.credentialVersion;
     const signal = AbortSignal.any([scope.signal, accessSignal]);
     const readId = randomUUID();
+    if (group && input.method !== 'GET' && input.method !== 'POST')
+      throw new ConnectionError('connection-read-denied');
     const groupUrl = group ? new URL(input.url) : undefined;
     await options.store.beginConnectionRead({
       registration,
@@ -331,7 +333,14 @@ export function createConnectionCapability(options: {
       connectionId: c.id,
       generation: c.generation,
       operation: kind,
-      ...(groupUrl ? { groupReadPath: groupUrl.pathname + groupUrl.search } : {}),
+      ...(groupUrl
+        ? {
+            groupRead: {
+              method: input.method as 'GET' | 'POST',
+              path: groupUrl.pathname + groupUrl.search,
+            },
+          }
+        : {}),
       createdAt: options.now(),
     });
     try {

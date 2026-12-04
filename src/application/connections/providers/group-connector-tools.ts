@@ -34,13 +34,24 @@ export type GroupConnectorPermissionSet =
   | 'dida365-read-write'
   | 'baidu-netdisk-read-write';
 
+export interface GroupReadRequest {
+  readonly method: 'GET' | 'POST';
+  readonly path: string;
+  readonly body?: unknown;
+}
+
 export interface GroupConnectorSpec {
   readonly pluginId: string;
   readonly pluginName: string;
   readonly registration: Registration;
   readonly permissionSet: GroupConnectorPermissionSet;
   readonly toolIds: readonly string[];
-  permitsRead(name: string, input: unknown, path: string, hits?: ReadonlySet<string>): boolean;
+  permitsRead(
+    name: string,
+    input: unknown,
+    request: GroupReadRequest,
+    hits?: ReadonlySet<string>,
+  ): boolean;
   isHitListRequest?(toolName: string, path: string): boolean;
   extractHits?(
     path: string,

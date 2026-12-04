@@ -2,6 +2,7 @@ import { pluginToolName } from '../../../harness/ports/plugin-tool-name.ts';
 import { GMAIL_PLUGIN_ID } from '../../../shared/contracts/connections.ts';
 import { checkGmailRead, gmailOrigin } from './gmail-operations.ts';
 import type { ConnectionHttpResponse } from '@limea/plugin-api';
+import type { GroupReadRequest } from './group-connector-tools.ts';
 
 export const groupGmailToolIds = [
   'search_messages',
@@ -54,9 +55,11 @@ export function groupGmailSearchResultIds(result: ConnectionHttpResponse, limit:
 export function permitsGroupGmailRead(
   name: string,
   input: unknown,
-  path: string,
+  request: GroupReadRequest,
   searchHits?: ReadonlySet<string>,
 ): boolean {
+  if (request.method !== 'GET' || request.body !== undefined) return false;
+  const { path } = request;
   if (!path.startsWith('/gmail/v1/users/me/')) return false;
   const url = new URL(path, gmailOrigin);
   try {

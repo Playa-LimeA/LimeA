@@ -2637,7 +2637,7 @@ test('群邮箱授权绑定安装、账号、实际工具和当次发言，只�
     () =>
       store.beginConnectionRead({
         ...read,
-        groupReadPath: '/gmail/v1/users/me/threads/ours?format=full',
+        groupRead: { method: 'GET', path: '/gmail/v1/users/me/threads/ours?format=full' },
       }),
     /未获准/,
   );
@@ -2645,13 +2645,13 @@ test('群邮箱授权绑定安装、账号、实际工具和当次发言，只�
     () =>
       store.beginConnectionRead({
         ...read,
-        groupReadPath: '/gmail/v1/users/me/messages/other?format=full',
+        groupRead: { method: 'GET', path: '/gmail/v1/users/me/messages/other?format=full' },
       }),
     /未获准/,
   );
   store.beginConnectionRead({
     ...read,
-    groupReadPath: '/gmail/v1/users/me/messages/ours?format=full',
+    groupRead: { method: 'GET', path: '/gmail/v1/users/me/messages/ours?format=full' },
   });
   createCall(searchName, 'search', { query: 'invoice', limit: 2 }, 2);
   createCall(searchName, 'other-search', { query: 'personal', limit: 2 }, 3);
@@ -2661,7 +2661,7 @@ test('群邮箱授权绑定安装、账号、实际工具和当次发言，只�
       executionId: 'search',
       operation: 'search',
       id,
-      groupReadPath: '/gmail/v1/users/me/messages?maxResults=2&q=' + query,
+      groupRead: { method: 'GET', path: '/gmail/v1/users/me/messages?maxResults=2&q=' + query },
     });
   const metadata = (id: string, executionId = 'search') =>
     store.beginConnectionRead({
@@ -2669,7 +2669,7 @@ test('群邮箱授权绑定安装、账号、实际工具和当次发言，只�
       executionId,
       operation: 'page',
       id: randomUUID(),
-      groupReadPath: '/gmail/v1/users/me/messages/' + id + '?format=metadata',
+      groupRead: { method: 'GET', path: '/gmail/v1/users/me/messages/' + id + '?format=metadata' },
     });
   assert.throws(() => search('mismatch', 'personal'), /未获准/);
   assert.throws(() => metadata('hit'), /未获准/);
@@ -2961,14 +2961,14 @@ test('群聊多插件 ordinaryGrant、GitHub 响应绑定、跨服务隔离、�
         connectionId: todoistSpec.connectionId,
         generation: 1,
         operation: 'search',
-        groupReadPath: '/api/v1/tasks?limit=20',
+        groupRead: { method: 'GET', path: '/api/v1/tasks?limit=20' },
         createdAt: 1,
       }),
     /已失效/,
   );
 
   // GitHub list_repositories 响应绑定、同一执行内首请求重叠、失败后拒绝、跨执行拒绝
-  const ghRead = (id: string, groupReadPath: string, execId = 'gh-list-1') =>
+  const ghRead = (id: string, path: string, execId = 'gh-list-1') =>
     store.beginConnectionRead({
       registration: 'github',
       id,
@@ -2978,7 +2978,7 @@ test('群聊多插件 ordinaryGrant、GitHub 响应绑定、跨服务隔离、�
       connectionId: ghSpec.connectionId,
       generation: 1,
       operation: 'page',
-      groupReadPath,
+      groupRead: { method: 'GET', path },
       createdAt: 1,
     });
   assert.throws(

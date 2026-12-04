@@ -1,6 +1,7 @@
 import { pluginToolName } from '../../../harness/ports/plugin-tool-name.ts';
 import { DIDA365_PLUGIN_ID } from '../../../shared/contracts/connections.ts';
 import { checkDida365Read, dida365Origin } from './dida365-operations.ts';
+import type { GroupReadRequest } from './group-connector-tools.ts';
 
 export const groupDida365ToolIds = [
   'list_projects',
@@ -19,7 +20,13 @@ const tools = new Map<string, (typeof groupDida365ToolIds)[number]>(
   groupDida365ToolIds.map((id) => [pluginToolName(DIDA365_PLUGIN_ID, id), id]),
 );
 
-export function permitsGroupDida365Read(name: string, input: unknown, path: string): boolean {
+export function permitsGroupDida365Read(
+  name: string,
+  input: unknown,
+  request: GroupReadRequest,
+): boolean {
+  if (request.method !== 'GET' || request.body !== undefined) return false;
+  const { path } = request;
   if (!path.startsWith('/open/v1/')) return false;
   const url = new URL(path, dida365Origin);
   try {

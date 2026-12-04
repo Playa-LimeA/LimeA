@@ -3,6 +3,7 @@ import { pluginToolName } from '../../../harness/ports/plugin-tool-name.ts';
 import { GITHUB_PLUGIN_ID } from '../../../shared/contracts/connections.ts';
 import { checkGithubRead, githubOrigin } from './github-operations.ts';
 import { exactQueryParams } from './group-query.ts';
+import type { GroupReadRequest } from './group-connector-tools.ts';
 
 export const groupGithubToolIds = ['list_repositories', 'read', 'write'] as const;
 
@@ -36,9 +37,11 @@ export function groupGithubInstallationIds(result: ConnectionHttpResponse): stri
 export function permitsGroupGithubRead(
   name: string,
   input: unknown,
-  path: string,
+  request: GroupReadRequest,
   hits?: ReadonlySet<string>,
 ): boolean {
+  if (request.method !== 'GET' || request.body !== undefined) return false;
+  const { path } = request;
   if (!path.startsWith('/')) return false;
   const url = new URL(path, githubOrigin);
   try {
