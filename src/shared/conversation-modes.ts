@@ -43,7 +43,7 @@ export const MODE_CONFIG: Readonly<Record<ConversationMode, ConversationModeConf
     projects: true,
     automations: true,
     sessionStatus: true,
-    detailsInitiallyOpen: true,
+    detailsInitiallyOpen: false,
     panels: ['files', 'conversation', 'browser', 'terminal', 'review', 'subagents'],
     pluginTabs: true,
     sideChat: true,
