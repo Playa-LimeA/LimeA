@@ -1,8 +1,27 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { DesktopApi } from '../../../../shared/contracts/app';
-import type { TeamGroupPluginTool, TeamGroupResult } from '../../../../shared/contracts/team-group';
+import type {
+  TeamGroupPluginGroup,
+  TeamGroupPluginGroupStatus,
+  TeamGroupPluginTool,
+  TeamGroupResult,
+} from '../../../../shared/contracts/team-group';
 import { Switch } from '../../components/ui/switch';
+
+const statusTextKeys = {
+  'not-installed-or-disabled': 'chat.team.groupChat.pluginToolsNotInstalledOrDisabled',
+  'not-connected': 'chat.team.groupChat.pluginToolsNotConnected',
+  'ordinary-grant-required': 'chat.team.groupChat.pluginToolsOrdinaryGrantRequired',
+  'pending-restart': 'chat.team.groupChat.pluginToolsPendingRestart',
+  'load-failed': 'chat.team.groupChat.pluginToolsLoadFailed',
+  'reauthorization-required': 'chat.team.groupChat.pluginToolsReauthorizationRequired',
+} as const satisfies Record<Exclude<TeamGroupPluginGroupStatus, 'available'>, string>;
+
+const scopeNoteKeys = {
+  'github-write': 'chat.team.groupChat.pluginToolGithubWriteScope',
+  'dida365-list-tasks': 'chat.team.groupChat.pluginToolDida365ListTasksScope',
+} as const satisfies Record<NonNullable<TeamGroupPluginTool['scopeNote']>, string>;
 
 export function TeamGroupPluginSettings({
   roomId,
@@ -13,7 +32,7 @@ export function TeamGroupPluginSettings({
 }) {
   const { t } = useTranslation('shell');
   const heading = useId();
-  const [tools, setTools] = useState<TeamGroupPluginTool[] | null>(null);
+  const [groups, setGroups] = useState<TeamGroupPluginGroup[] | null>(null);
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);
   const request = useRef(0);
@@ -22,7 +41,7 @@ export function TeamGroupPluginSettings({
   const apply = useCallback((result: TeamGroupResult, revision: number) => {
     if (request.current !== revision) return;
     setFailed(result.kind !== 'plugin-tools');
-    if (result.kind === 'plugin-tools') setTools(result.tools);
+    if (result.kind === 'plugin-tools') setGroups(result.groups);
   }, []);
 
   const refresh = useCallback(async () => {
@@ -80,25 +99,38 @@ export function TeamGroupPluginSettings({
     <section className="team-group-plugin-settings" aria-labelledby={heading}>
       <h3 id={heading}>{t('chat.team.groupChat.pluginToolsTitle')}</h3>
       <p>{t('chat.team.groupChat.pluginToolsScope')}</p>
-      {tools && !tools.some((tool) => tool.available) && (
-        <p>{t('chat.team.groupChat.pluginToolsUnavailable')}</p>
-      )}
       {failed && <p role="alert">{t('chat.team.groupChat.pluginToolsError')}</p>}
-      {Boolean(tools?.length) && (
-        <ul className="team-follow-up-list">
-          {tools?.map((tool) => (
-            <li key={tool.toolName}>
-              <span>{tool.title}</span>
-              <Switch
-                aria-label={tool.title}
-                checked={tool.allowed}
-                disabled={saving || !tool.available}
-                onCheckedChange={(allowed) => void toggle(tool, allowed)}
-              />
-            </li>
-          ))}
-        </ul>
-      )}
+      {groups?.map((group) => (
+        <div key={group.pluginId} className="team-group-plugin-group">
+          <h4>{group.pluginName}</h4>
+          {group.status !== 'available' ? (
+            <p className="team-group-plugin-status">
+              {t(statusTextKeys[group.status], { name: group.pluginName })}
+            </p>
+          ) : (
+            <ul className="team-follow-up-list">
+              {group.tools.map((tool) => (
+                <li key={tool.toolName}>
+                  <div className="team-group-plugin-tool-meta">
+                    <span>{tool.title}</span>
+                    {tool.scopeNote && (
+                      <p className="team-group-plugin-tool-note">
+                        {t(scopeNoteKeys[tool.scopeNote])}
+                      </p>
+                    )}
+                  </div>
+                  <Switch
+                    aria-label={`${group.pluginName} · ${tool.title}`}
+                    checked={tool.allowed}
+                    disabled={saving || !tool.available}
+                    onCheckedChange={(allowed) => void toggle(tool, allowed)}
+                  />
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      ))}
     </section>
   );
 }

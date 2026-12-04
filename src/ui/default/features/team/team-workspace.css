@@ -558,6 +558,22 @@ button.team-title-pill[aria-expanded='true'] {
   color: var(--muted-foreground);
   font-size: var(--ui-text-sm);
 }
+.team-group-plugin-group {
+  margin-block-start: var(--ui-space-4);
+}
+.team-group-plugin-group h4 {
+  margin: 0 0 var(--ui-space-2);
+  font-size: var(--ui-text-sm);
+  font-weight: 600;
+}
+.team-group-plugin-tool-meta {
+  display: grid;
+  gap: 2px;
+}
+.team-group-plugin-tool-note {
+  margin: 0;
+  font-size: var(--ui-text-xs);
+}
 .team-group-plugin-settings .team-follow-up-list li {
   grid-template-columns: 1fr auto;
 }

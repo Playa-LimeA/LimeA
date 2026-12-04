@@ -1902,7 +1902,17 @@ export const zhCN = {
         replyModeLabel: '回复模式',
         pluginToolsTitle: '连接工具',
         pluginToolsScope: '仅在本群使用，对外写入每次都需要确认。',
-        pluginToolsUnavailable: '请先连接 Gmail 并允许插件使用该账号。',
+        pluginToolsUnavailable: '请先连接账号并允许插件使用。',
+        pluginToolsNotInstalledOrDisabled: '未安装或已停用 {{name}} 插件。',
+        pluginToolsNotConnected: '请先连接 {{name}} 账号。',
+        pluginToolsOrdinaryGrantRequired: '请先在插件设置中允许 {{name}} 使用该账号。',
+        pluginToolsPendingRestart: '{{name}} 插件已更新，重启应用后可用。',
+        pluginToolsLoadFailed: '{{name}} 插件加载失败，请检查插件状态。',
+        pluginToolsReauthorizationRequired: '{{name}} 账号授权已失效，请重新连接。',
+        pluginToolGithubWriteScope:
+          '允许在已授权的 GitHub 仓库上发起任意经审批的写入；每次写入仍需逐次人工确认。',
+        pluginToolDida365ListTasksScope:
+          '会读取所选清单的完整任务与分组数据；对外写入仍需逐次人工确认。',
         pluginToolsError: '无法读取或保存群工具权限。',
         modeMentions: '仅在被提及时',
         modeEveryone: '所有人都回复',

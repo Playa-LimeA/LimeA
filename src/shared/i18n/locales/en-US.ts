@@ -2018,7 +2018,18 @@ export const enUS = {
         replyModeLabel: 'Reply mode',
         pluginToolsTitle: 'Connected tools',
         pluginToolsScope: 'Applies to this group. Writes require confirmation each time.',
-        pluginToolsUnavailable: 'Connect Gmail and allow the plugin to use that account.',
+        pluginToolsUnavailable: 'Connect an account and allow the plugin to use it.',
+        pluginToolsNotInstalledOrDisabled: 'Install and enable the {{name}} plugin first.',
+        pluginToolsNotConnected: 'Connect your {{name}} account first.',
+        pluginToolsOrdinaryGrantRequired:
+          'Allow the {{name}} plugin to use the connected account in plugin settings.',
+        pluginToolsPendingRestart: 'Restart the app to use the updated {{name}} plugin.',
+        pluginToolsLoadFailed: 'The {{name}} plugin failed to load. Check plugin settings.',
+        pluginToolsReauthorizationRequired: 'Reconnect your {{name}} account to reauthorize.',
+        pluginToolGithubWriteScope:
+          'Allows approved writes across authorized GitHub repositories; each write still requires manual confirmation.',
+        pluginToolDida365ListTasksScope:
+          'Reads the full task and column data of the selected list; writes still require manual confirmation.',
         pluginToolsError: 'Could not load or save group tool permissions.',
         modeMentions: 'Only when mentioned',
         modeEveryone: 'Everyone replies',
