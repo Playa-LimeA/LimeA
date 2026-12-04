@@ -6022,10 +6022,17 @@ export function apply(ctx){ctx.tools.register('send_message', async input => {
       assert.ok(subsequentPrompts[1]!.includes('"status":"call-succeeded"'));
       assert.ok(subsequentPrompts[1]!.includes('"count":1'));
       assert.doesNotMatch(subsequentPrompts[1]!, new RegExp(sendTool));
-      const toolLines = await shell
-        .locator('[data-testid="team-group-reply-tools"]')
-        .allTextContents();
-      assert.deepEqual(toolLines, ['调用了 1 次工具：Gmail · 发送邮件']);
+      const toolLine = shell.locator('[data-testid="team-group-reply-tools"]');
+      const toolSummary = toolLine.getByRole('button', {
+        name: '调用了 1 次工具：Gmail · 发送邮件',
+      });
+      assert.equal(await toolSummary.getAttribute('aria-expanded'), 'false');
+      assert.equal(await toolLine.locator('li').count(), 0);
+      await toolSummary.click();
+      assert.equal(await toolSummary.getAttribute('aria-expanded'), 'true');
+      assert.deepEqual(await toolLine.locator('li').allTextContents(), ['Gmail · 发送邮件']);
+      await toolSummary.click();
+      assert.equal(await toolLine.locator('li').count(), 0);
       await page.evaluate(
         ({ id, secondId }) =>
           window.limea.teamGroup({

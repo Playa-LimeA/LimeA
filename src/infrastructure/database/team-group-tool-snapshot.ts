@@ -105,8 +105,8 @@ export function readTeamGroupReplyTools(
         sum(count) OVER (PARTITION BY replyId) AS total,
         row_number() OVER (
           PARTITION BY replyId
-          ORDER BY CASE status WHEN 'outcome-unknown' THEN 0 WHEN 'write-confirmed' THEN 1
-            ELSE 2 END,tool,status
+          ORDER BY CASE status WHEN 'outcome-unknown' THEN 0 WHEN 'call-failed' THEN 1
+            WHEN 'call-cancelled' THEN 1 WHEN 'write-confirmed' THEN 2 ELSE 3 END,tool,status
         ) AS rn
       FROM grouped
     )

@@ -1341,7 +1341,7 @@ test('跨轮工具聚合、状态判定、失败轮次、跨群隔离及 GroupSc
     content: '',
   });
 
-  // 验证 readRoom：B 的 tools 截断为 4 组但 toolCalls=6，排序 outcome-unknown -> write-confirmed -> 其余
+  // 验证 readRoom：B 的 tools 截断为 4 组但 toolCalls=6，排序 outcome-unknown -> 失败/取消 -> write-confirmed -> 其余
   room = open();
   const replyA = room.messages[0]!.replies[0]!;
   const replyB = room.messages[0]!.replies[1]!;
@@ -1349,9 +1349,11 @@ test('跨轮工具聚合、状态判定、失败轮次、跨群隔离及 GroupSc
   assert.equal(replyA.toolCalls, 2);
   assert.equal(replyB.toolCalls, 6);
   assert.equal(replyB.tools?.length, 4);
-  assert.equal(replyB.tools?.[0]?.status, 'outcome-unknown');
-  assert.equal(replyB.tools?.[1]?.status, 'write-confirmed');
-  assert.equal(replyB.tools?.[1]?.count, 2);
+  assert.deepEqual(
+    replyB.tools?.map((tool) => tool.status),
+    ['outcome-unknown', 'call-failed', 'write-confirmed', 'call-succeeded'],
+  );
+  assert.equal(replyB.tools?.[2]?.count, 2);
 
   // 第二轮：点名 D，显式引用 B 的回复
   send('情况如何', { kind: 'members', memberIds: ['d'] }, mainRoom, replyB.id);

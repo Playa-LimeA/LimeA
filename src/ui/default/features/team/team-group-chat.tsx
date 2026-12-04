@@ -9,6 +9,7 @@ import type { GroupQuote } from './team-group-draft';
 import { TeamGroupComposer } from './team-group-composer';
 import { TeamReplyDots } from './team-reply-indicator';
 import { TeamAutomationReceipt } from './team-automation-receipt';
+import { TeamGroupReplyTools } from './team-group-reply-tools';
 import type { useTeamGroupChat } from './use-team-group-chat';
 import { SpeechGroupReader } from '../speech/speech-group-reader';
 import { teamGroupTimeline } from './team-group-timeline';
@@ -40,32 +41,6 @@ const replyStates = {
   cancelled: 'chat.team.groupChat.cancelled',
   interrupted: 'chat.team.groupChat.interrupted',
 } as const;
-
-function formatReplyTools(
-  tools: NonNullable<TeamGroupReply['tools']>,
-  toolCalls: number | undefined,
-  t: (key: string, options?: Record<string, unknown>) => string,
-) {
-  const shown = tools.slice(0, 4);
-  const shownCalls = shown.reduce((sum, item) => sum + item.count, 0);
-  const total = toolCalls ?? shownCalls;
-  const items = shown
-    .map((item) => {
-      if (item.status === 'call-failed')
-        return t('chat.team.groupChat.toolFailed', { title: item.title });
-      if (item.status === 'call-cancelled')
-        return t('chat.team.groupChat.toolCancelled', { title: item.title });
-      if (item.status === 'outcome-unknown')
-        return t('chat.team.groupChat.toolUnknown', { title: item.title });
-      return item.title;
-    })
-    .join(t('chat.team.groupChat.toolSeparator'));
-  const hasMore = tools.length > 4 || total > shownCalls;
-  return t(hasMore ? 'chat.team.groupChat.toolLineMore' : 'chat.team.groupChat.toolLine', {
-    count: total,
-    items,
-  });
-}
 
 function speakerColor(id: string): CSSProperties {
   let hash = 0;
@@ -387,9 +362,7 @@ export function TeamGroupChat({
                         />
                       ))}
                     {reply.tools?.length ? (
-                      <span className="team-group-reply-state" data-testid="team-group-reply-tools">
-                        {formatReplyTools(reply.tools, reply.toolCalls, t)}
-                      </span>
+                      <TeamGroupReplyTools tools={reply.tools} toolCalls={reply.toolCalls} />
                     ) : null}
                     {reply.scheduleReceipts?.map((receipt) => (
                       <TeamAutomationReceipt
