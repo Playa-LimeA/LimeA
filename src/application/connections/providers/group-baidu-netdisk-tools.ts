@@ -2,6 +2,7 @@ import { pluginToolName } from '../../../harness/ports/plugin-tool-name.ts';
 import { BAIDU_NETDISK_PLUGIN_ID } from '../../../shared/contracts/connections.ts';
 import { baiduNetdiskOrigin, checkBaiduNetdiskRead } from './baidu-netdisk-operations.ts';
 import { exactQueryParams } from './group-query.ts';
+import type { GroupReadRequest } from './group-connector-tools.ts';
 
 export const groupBaiduNetdiskToolIds = [
   'get_quota',
@@ -35,7 +36,13 @@ function presentParam(value: unknown): string | undefined {
   return String(value);
 }
 
-export function permitsGroupBaiduNetdiskRead(name: string, input: unknown, path: string): boolean {
+export function permitsGroupBaiduNetdiskRead(
+  name: string,
+  input: unknown,
+  request: GroupReadRequest,
+): boolean {
+  if (request.method !== 'GET' || request.body !== undefined) return false;
+  const { path } = request;
   if (!path.startsWith('/')) return false;
   const url = new URL(path, baiduNetdiskOrigin);
   try {

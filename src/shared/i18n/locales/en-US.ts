@@ -2042,6 +2042,8 @@ export const enUS = {
           'Allows approved writes across authorized GitHub repositories; each write still requires manual confirmation.',
         pluginToolDida365ListTasksScope:
           'Reads the full task and column data of the selected list; writes still require manual confirmation.',
+        pluginToolNotionRequestWriteScope:
+          'Allows supported create, update, and delete operations across your authorized Notion workspace; each write still requires manual confirmation.',
         pluginToolsError: 'Could not load or save group tool permissions.',
         modeMentions: 'Only when mentioned',
         modeEveryone: 'Everyone replies',

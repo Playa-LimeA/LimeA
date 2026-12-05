@@ -12,7 +12,9 @@ import {
 import { groupConnectorByPluginId, groupConnectorTools } from './group-connector-tools.ts';
 import { groupGithubInstallationIds } from './group-github-tools.ts';
 
-test('常量表包含 PR2a 的 5 个插件且不包含 Notion', () => {
+const get = (path: string) => ({ method: 'GET' as const, path });
+
+test('常量表包含 PR2a 与 PR2b 的 6 个插件', () => {
   assert.deepEqual(
     groupConnectorTools.map((spec) => spec.pluginId),
     [
@@ -21,9 +23,11 @@ test('常量表包含 PR2a 的 5 个插件且不包含 Notion', () => {
       TODOIST_PLUGIN_ID,
       DIDA365_PLUGIN_ID,
       BAIDU_NETDISK_PLUGIN_ID,
+      NOTION_PLUGIN_ID,
     ],
   );
-  assert.equal(groupConnectorByPluginId(NOTION_PLUGIN_ID), undefined);
+  assert.equal(groupConnectorByPluginId(NOTION_PLUGIN_ID)?.permissionSet, 'notion-read-write');
+  assert.equal(groupConnectorByPluginId(NOTION_PLUGIN_ID)?.toolIds.length, 14);
 });
 
 test('Todoist 群读校验按插件请求精确放行并拒绝参数或路径越权', () => {
@@ -34,12 +38,12 @@ test('Todoist 群读校验按插件请求精确放行并拒绝参数或路径越
   const listLabels = pluginToolName(TODOIST_PLUGIN_ID, 'list_labels');
   const listComments = pluginToolName(TODOIST_PLUGIN_ID, 'list_comments');
 
-  assert.equal(spec.permitsRead(listTasks, {}, '/api/v1/tasks?limit=20'), true);
+  assert.equal(spec.permitsRead(listTasks, {}, get('/api/v1/tasks?limit=20')), true);
   assert.equal(
     spec.permitsRead(
       listTasks,
       { project_id: 'p1', limit: 10, cursor: 'c1' },
-      '/api/v1/tasks?cursor=c1&project_id=p1&limit=10',
+      get('/api/v1/tasks?cursor=c1&project_id=p1&limit=10'),
     ),
     true,
   );
@@ -47,50 +51,64 @@ test('Todoist 群读校验按插件请求精确放行并拒绝参数或路径越
     spec.permitsRead(
       listTasks,
       { filter: ' today ', lang: 'zh', limit: 15 },
-      '/api/v1/tasks/filter?lang=zh&query=today&limit=15',
+      get('/api/v1/tasks/filter?lang=zh&query=today&limit=15'),
     ),
     true,
   );
-  assert.equal(spec.permitsRead(listTasks, {}, '/api/v1/tasks?limit=20&extra=1'), false);
-  assert.equal(spec.permitsRead(listTasks, {}, '/api/v1/tasks'), false);
-  assert.equal(spec.permitsRead(listTasks, { limit: 10 }, '/api/v1/tasks?limit=20'), false);
-  assert.equal(spec.permitsRead(listTasks, {}, '/api/v1/projects?limit=20'), false);
+  assert.equal(spec.permitsRead(listTasks, {}, get('/api/v1/tasks?limit=20&extra=1')), false);
+  assert.equal(spec.permitsRead(listTasks, {}, get('/api/v1/tasks')), false);
+  assert.equal(spec.permitsRead(listTasks, { limit: 10 }, get('/api/v1/tasks?limit=20')), false);
+  assert.equal(spec.permitsRead(listTasks, {}, get('/api/v1/projects?limit=20')), false);
 
-  assert.equal(spec.permitsRead(getTask, { taskId: 't1' }, '/api/v1/tasks/t1'), true);
-  assert.equal(spec.permitsRead(getTask, { taskId: 't1' }, '/api/v1/tasks/t2'), false);
-  assert.equal(spec.permitsRead(getTask, { taskId: 't1' }, '/api/v1/tasks/t1?x=1'), false);
+  assert.equal(spec.permitsRead(getTask, { taskId: 't1' }, get('/api/v1/tasks/t1')), true);
+  assert.equal(spec.permitsRead(getTask, { taskId: 't1' }, get('/api/v1/tasks/t2')), false);
+  assert.equal(spec.permitsRead(getTask, { taskId: 't1' }, get('/api/v1/tasks/t1?x=1')), false);
 
-  assert.equal(spec.permitsRead(listProjects, {}, '/api/v1/projects?limit=30'), true);
-  assert.equal(spec.permitsRead(listProjects, { projectId: 'p1' }, '/api/v1/projects/p1'), true);
+  assert.equal(spec.permitsRead(listProjects, {}, get('/api/v1/projects?limit=30')), true);
+  assert.equal(
+    spec.permitsRead(listProjects, { projectId: 'p1' }, get('/api/v1/projects/p1')),
+    true,
+  );
   assert.equal(
     spec.permitsRead(
       listProjects,
       { projectId: 'p1', cursor: 'c2' },
-      '/api/v1/sections?cursor=c2&limit=50&project_id=p1',
+      get('/api/v1/sections?cursor=c2&limit=50&project_id=p1'),
     ),
     true,
   );
-  assert.equal(spec.permitsRead(listProjects, { projectId: 'p1' }, '/api/v1/projects/p2'), false);
   assert.equal(
-    spec.permitsRead(listProjects, { projectId: 'p1' }, '/api/v1/sections?project_id=p2&limit=50'),
+    spec.permitsRead(listProjects, { projectId: 'p1' }, get('/api/v1/projects/p2')),
+    false,
+  );
+  assert.equal(
+    spec.permitsRead(
+      listProjects,
+      { projectId: 'p1' },
+      get('/api/v1/sections?project_id=p2&limit=50'),
+    ),
     false,
   );
 
   assert.equal(
-    spec.permitsRead(listLabels, { limit: 25, cursor: 'c3' }, '/api/v1/labels?cursor=c3&limit=25'),
+    spec.permitsRead(
+      listLabels,
+      { limit: 25, cursor: 'c3' },
+      get('/api/v1/labels?cursor=c3&limit=25'),
+    ),
     true,
   );
-  assert.equal(spec.permitsRead(listLabels, {}, '/api/v1/labels?limit=10'), false);
+  assert.equal(spec.permitsRead(listLabels, {}, get('/api/v1/labels?limit=10')), false);
 
   assert.equal(
-    spec.permitsRead(listComments, { task_id: 't1' }, '/api/v1/comments?task_id=t1&limit=20'),
+    spec.permitsRead(listComments, { task_id: 't1' }, get('/api/v1/comments?task_id=t1&limit=20')),
     true,
   );
   assert.equal(
     spec.permitsRead(
       listComments,
       { task_id: 't1', project_id: 'p1' },
-      '/api/v1/comments?task_id=t1&limit=20',
+      get('/api/v1/comments?task_id=t1&limit=20'),
     ),
     false,
   );
@@ -98,7 +116,7 @@ test('Todoist 群读校验按插件请求精确放行并拒绝参数或路径越
     spec.permitsRead(
       pluginToolName(TODOIST_PLUGIN_ID, 'create_task'),
       {},
-      '/api/v1/tasks?limit=20',
+      get('/api/v1/tasks?limit=20'),
     ),
     false,
   );
@@ -110,29 +128,37 @@ test('滴答清单群读校验按插件请求精确放行并拒绝越权', () =>
   const getProjectTasks = pluginToolName(DIDA365_PLUGIN_ID, 'get_project_tasks');
   const getTask = pluginToolName(DIDA365_PLUGIN_ID, 'get_task');
 
-  assert.equal(spec.permitsRead(listProjects, {}, '/open/v1/project'), true);
-  assert.equal(spec.permitsRead(listProjects, {}, '/open/v1/project?x=1'), false);
+  assert.equal(spec.permitsRead(listProjects, {}, get('/open/v1/project')), true);
+  assert.equal(spec.permitsRead(listProjects, {}, get('/open/v1/project?x=1')), false);
 
-  assert.equal(spec.permitsRead(getProjectTasks, {}, '/open/v1/project/inbox/data'), true);
+  assert.equal(spec.permitsRead(getProjectTasks, {}, get('/open/v1/project/inbox/data')), true);
   assert.equal(
     spec.permitsRead(
       getProjectTasks,
       { projectId: 'proj-1', query: 'abc', priority: 5, offset: 10, limit: 5 },
-      '/open/v1/project/proj-1/data',
+      get('/open/v1/project/proj-1/data'),
     ),
     true,
   );
   assert.equal(
-    spec.permitsRead(getProjectTasks, { projectId: 'proj-1' }, '/open/v1/project/inbox/data'),
+    spec.permitsRead(getProjectTasks, { projectId: 'proj-1' }, get('/open/v1/project/inbox/data')),
     false,
   );
 
   assert.equal(
-    spec.permitsRead(getTask, { projectId: 'p1', taskId: 't1' }, '/open/v1/project/p1/task/t1'),
+    spec.permitsRead(
+      getTask,
+      { projectId: 'p1', taskId: 't1' },
+      get('/open/v1/project/p1/task/t1'),
+    ),
     true,
   );
   assert.equal(
-    spec.permitsRead(getTask, { projectId: 'p1', taskId: 't1' }, '/open/v1/project/p1/task/t2'),
+    spec.permitsRead(
+      getTask,
+      { projectId: 'p1', taskId: 't1' },
+      get('/open/v1/project/p1/task/t2'),
+    ),
     false,
   );
 });
@@ -144,29 +170,31 @@ test('百度网盘群读校验按逐字段规则放行缺省/true/false 并保�
   const searchFiles = pluginToolName(BAIDU_NETDISK_PLUGIN_ID, 'search_files');
   const getFileMetas = pluginToolName(BAIDU_NETDISK_PLUGIN_ID, 'get_file_metas');
 
-  assert.equal(spec.permitsRead(getQuota, {}, '/api/quota?checkexpire=1&checkfree=1'), true);
+  assert.equal(spec.permitsRead(getQuota, {}, get('/api/quota?checkexpire=1&checkfree=1')), true);
   assert.equal(
     spec.permitsRead(
       getQuota,
       { checkfree: false, checkexpire: true },
-      '/api/quota?checkfree=0&checkexpire=1',
+      get('/api/quota?checkfree=0&checkexpire=1'),
     ),
     true,
   );
   assert.equal(
-    spec.permitsRead(getQuota, { checkfree: false }, '/api/quota?checkfree=1&checkexpire=1'),
+    spec.permitsRead(getQuota, { checkfree: false }, get('/api/quota?checkfree=1&checkexpire=1')),
     false,
   );
 
   assert.equal(
-    spec.permitsRead(listFiles, {}, '/rest/2.0/xpan/file?method=list&dir=%2F&limit=50'),
+    spec.permitsRead(listFiles, {}, get('/rest/2.0/xpan/file?method=list&dir=%2F&limit=50')),
     true,
   );
   assert.equal(
     spec.permitsRead(
       listFiles,
       { dir: '/docs', order: 'name', desc: false, start: 10, limit: 20, folderOnly: true },
-      '/rest/2.0/xpan/file?folder=1&limit=20&start=10&desc=0&order=name&dir=%2Fdocs&method=list',
+      get(
+        '/rest/2.0/xpan/file?folder=1&limit=20&start=10&desc=0&order=name&dir=%2Fdocs&method=list',
+      ),
     ),
     true,
   );
@@ -174,7 +202,7 @@ test('百度网盘群读校验按逐字段规则放行缺省/true/false 并保�
     spec.permitsRead(
       listFiles,
       { desc: true, folderOnly: false },
-      '/rest/2.0/xpan/file?method=list&dir=%2F&desc=1&limit=50',
+      get('/rest/2.0/xpan/file?method=list&dir=%2F&desc=1&limit=50'),
     ),
     true,
   );
@@ -182,7 +210,7 @@ test('百度网盘群读校验按逐字段规则放行缺省/true/false 并保�
     spec.permitsRead(
       listFiles,
       { folderOnly: false },
-      '/rest/2.0/xpan/file?method=list&dir=%2F&limit=50&folder=0',
+      get('/rest/2.0/xpan/file?method=list&dir=%2F&limit=50&folder=0'),
     ),
     false,
   );
@@ -191,7 +219,7 @@ test('百度网盘群读校验按逐字段规则放行缺省/true/false 并保�
     spec.permitsRead(
       searchFiles,
       { key: 'report' },
-      '/rest/2.0/xpan/file?method=search&key=report&page=1&num=50&recursion=1',
+      get('/rest/2.0/xpan/file?method=search&key=report&page=1&num=50&recursion=1'),
     ),
     true,
   );
@@ -199,7 +227,7 @@ test('百度网盘群读校验按逐字段规则放行缺省/true/false 并保�
     spec.permitsRead(
       searchFiles,
       { key: 'report', recursion: false, dir: '/docs', page: 2, num: 10 },
-      '/rest/2.0/xpan/file?recursion=0&num=10&page=2&dir=%2Fdocs&key=report&method=search',
+      get('/rest/2.0/xpan/file?recursion=0&num=10&page=2&dir=%2Fdocs&key=report&method=search'),
     ),
     true,
   );
@@ -209,7 +237,9 @@ test('百度网盘群读校验按逐字段规则放行缺省/true/false 并保�
     spec.permitsRead(
       getFileMetas,
       { fsids: [largeFsid, 42], thumb: true, extra: false },
-      `/rest/2.0/xpan/multimedia?method=filemetas&fsids=${encodeURIComponent(`[${largeFsid},42]`)}&thumb=1`,
+      get(
+        `/rest/2.0/xpan/multimedia?method=filemetas&fsids=${encodeURIComponent(`[${largeFsid},42]`)}&thumb=1`,
+      ),
     ),
     true,
   );
@@ -217,7 +247,9 @@ test('百度网盘群读校验按逐字段规则放行缺省/true/false 并保�
     spec.permitsRead(
       getFileMetas,
       { fsids: [largeFsid] },
-      `/rest/2.0/xpan/multimedia?method=filemetas&fsids=${encodeURIComponent(`[${String(Number(largeFsid))}]`)}`,
+      get(
+        `/rest/2.0/xpan/multimedia?method=filemetas&fsids=${encodeURIComponent(`[${String(Number(largeFsid))}]`)}`,
+      ),
     ),
     false,
   );
@@ -229,51 +261,54 @@ test('GitHub 群读校验支持 read 默认参数与 list_repositories 响应绑
   const listRepos = pluginToolName(GITHUB_PLUGIN_ID, 'list_repositories');
 
   assert.equal(
-    spec.permitsRead(read, { path: '/repos/octo/repo' }, '/repos/octo/repo?per_page=10'),
+    spec.permitsRead(read, { path: '/repos/octo/repo' }, get('/repos/octo/repo?per_page=10')),
     true,
   );
   assert.equal(
     spec.permitsRead(
       read,
       { path: '/repos/octo/repo/issues', query: { state: 'open', per_page: '5' } },
-      '/repos/octo/repo/issues?per_page=5&state=open',
+      get('/repos/octo/repo/issues?per_page=5&state=open'),
     ),
     true,
   );
   assert.equal(
-    spec.permitsRead(read, { path: '/repos/octo/repo' }, '/repos/octo/other?per_page=10'),
+    spec.permitsRead(read, { path: '/repos/octo/repo' }, get('/repos/octo/other?per_page=10')),
     false,
   );
   assert.equal(
-    spec.permitsRead(read, { path: '/repos/octo/repo' }, '/repos/octo/repo?per_page=20'),
+    spec.permitsRead(read, { path: '/repos/octo/repo' }, get('/repos/octo/repo?per_page=20')),
     false,
   );
   const docPath = '/repos/octo/repo/contents/文档/read me.md';
   const sent = new URL(docPath + '?per_page=10', 'https://api.github.com');
-  assert.equal(spec.permitsRead(read, { path: docPath }, sent.pathname + sent.search), true);
+  assert.equal(spec.permitsRead(read, { path: docPath }, get(sent.pathname + sent.search)), true);
   assert.equal(
     spec.permitsRead(
       read,
       { path: '/repos/octo/repo?per_page=10' },
-      '/repos/octo/repo?per_page=10&per_page=10',
+      get('/repos/octo/repo?per_page=10&per_page=10'),
     ),
     false,
   );
 
-  assert.equal(spec.permitsRead(listRepos, {}, '/user/installations?per_page=10&page=1'), true);
   assert.equal(
-    spec.permitsRead(listRepos, { page: 2 }, '/user/installations?page=2&per_page=10'),
+    spec.permitsRead(listRepos, {}, get('/user/installations?per_page=10&page=1')),
     true,
   );
   assert.equal(
-    spec.permitsRead(listRepos, {}, '/user/installations/123/repositories?per_page=10'),
+    spec.permitsRead(listRepos, { page: 2 }, get('/user/installations?page=2&per_page=10')),
+    true,
+  );
+  assert.equal(
+    spec.permitsRead(listRepos, {}, get('/user/installations/123/repositories?per_page=10')),
     false,
   );
   assert.equal(
     spec.permitsRead(
       listRepos,
       {},
-      '/user/installations/123/repositories?per_page=10',
+      get('/user/installations/123/repositories?per_page=10'),
       new Set(['123']),
     ),
     true,
@@ -282,7 +317,7 @@ test('GitHub 群读校验支持 read 默认参数与 list_repositories 响应绑
     spec.permitsRead(
       listRepos,
       {},
-      '/user/installations/456/repositories?per_page=10',
+      get('/user/installations/456/repositories?per_page=10'),
       new Set(['123']),
     ),
     false,

@@ -86,7 +86,7 @@ test('群设置中的旧账号同意凭证不能启用换绑后的 Gmail 工具'
   assert.deepEqual(changed, [roomId]);
 });
 
-test('设置视图按 5 个插件分组并返回全部 7 种状态，多服务投影各自绑定运行', async () => {
+test('设置视图按 6 个插件分组并返回全部 7 种状态，多服务投影各自绑定运行', async () => {
   const roomId = 'room:multi';
   const gmailId: ConnectionGrantIdentity = {
     connectionId: 'conn-gmail',
@@ -106,6 +106,7 @@ test('设置视图按 5 个插件分组并返回全部 7 种状态，多服务�
   const githubWrite = pluginToolName(GITHUB_PLUGIN_ID, 'write');
   const todoistRead = pluginToolName(TODOIST_PLUGIN_ID, 'list_tasks');
   const didaList = pluginToolName(DIDA365_PLUGIN_ID, 'get_project_tasks');
+  const notionRequestWrite = pluginToolName(NOTION_PLUGIN_ID, 'request_write');
   const statuses = new Map<string, TeamGroupPluginGroupStatus>([
     [GMAIL_PLUGIN_ID, 'available'],
     [GITHUB_PLUGIN_ID, 'not-installed-or-disabled'],
@@ -179,6 +180,7 @@ test('设置视图按 5 个插件分组并返回全部 7 种状态，多服务�
         [githubWrite, '修改 GitHub'],
         [todoistRead, '查询待办任务'],
         [didaList, '查看清单任务'],
+        [notionRequestWrite, '写入 Notion'],
       ]),
     changed: () => {},
   });
@@ -193,15 +195,13 @@ test('设置视图按 5 个插件分组并返回全部 7 种状态，多服务�
       [TODOIST_PLUGIN_ID, 'not-connected', false],
       [DIDA365_PLUGIN_ID, 'ordinary-grant-required', false],
       [BAIDU_NETDISK_PLUGIN_ID, 'pending-restart', false],
+      [NOTION_PLUGIN_ID, 'not-installed-or-disabled', false],
     ],
-  );
-  assert.equal(
-    view1.groups.some((g) => g.pluginId === NOTION_PLUGIN_ID),
-    false,
   );
 
   statuses.set(GITHUB_PLUGIN_ID, 'available');
   statuses.set(DIDA365_PLUGIN_ID, 'available');
+  statuses.set(NOTION_PLUGIN_ID, 'available');
   statuses.set(TODOIST_PLUGIN_ID, 'load-failed');
   statuses.set(BAIDU_NETDISK_PLUGIN_ID, 'reauthorization-required');
   const view2 = await gate.settings({ op: 'pluginTools', roomId });
@@ -213,6 +213,10 @@ test('设置视图按 5 个插件分组并返回全部 7 种状态，多服务�
   assert.equal(
     view2.groups.find((g) => g.pluginId === DIDA365_PLUGIN_ID)?.tools[0]?.scopeNote,
     'dida365-list-tasks',
+  );
+  assert.equal(
+    view2.groups.find((g) => g.pluginId === NOTION_PLUGIN_ID)?.tools[0]?.scopeNote,
+    'notion-request-write',
   );
   assert.equal(view2.groups.find((g) => g.pluginId === TODOIST_PLUGIN_ID)?.status, 'load-failed');
   assert.equal(

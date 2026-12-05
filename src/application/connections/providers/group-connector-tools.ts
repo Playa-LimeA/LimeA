@@ -5,6 +5,7 @@ import {
   DIDA365_PLUGIN_ID,
   GITHUB_PLUGIN_ID,
   GMAIL_PLUGIN_ID,
+  NOTION_PLUGIN_ID,
   TODOIST_PLUGIN_ID,
   type Registration,
 } from '../../../shared/contracts/connections.ts';
@@ -26,13 +27,21 @@ import {
   groupBaiduNetdiskToolIds,
   permitsGroupBaiduNetdiskRead,
 } from './group-baidu-netdisk-tools.ts';
+import { groupNotionToolIds, permitsGroupNotionRead } from './group-notion-tools.ts';
 
 export type GroupConnectorPermissionSet =
   | 'gmail-modify'
   | 'github-repository'
   | 'todoist-read-write'
   | 'dida365-read-write'
-  | 'baidu-netdisk-read-write';
+  | 'baidu-netdisk-read-write'
+  | 'notion-read-write';
+
+export interface GroupReadRequest {
+  readonly method: 'GET' | 'POST';
+  readonly path: string;
+  readonly body?: unknown;
+}
 
 export interface GroupConnectorSpec {
   readonly pluginId: string;
@@ -40,7 +49,12 @@ export interface GroupConnectorSpec {
   readonly registration: Registration;
   readonly permissionSet: GroupConnectorPermissionSet;
   readonly toolIds: readonly string[];
-  permitsRead(name: string, input: unknown, path: string, hits?: ReadonlySet<string>): boolean;
+  permitsRead(
+    name: string,
+    input: unknown,
+    request: GroupReadRequest,
+    hits?: ReadonlySet<string>,
+  ): boolean;
   isHitListRequest?(toolName: string, path: string): boolean;
   extractHits?(
     path: string,
@@ -99,6 +113,14 @@ export const groupConnectorTools: readonly GroupConnectorSpec[] = [
     permissionSet: 'baidu-netdisk-read-write',
     toolIds: groupBaiduNetdiskToolIds,
     permitsRead: permitsGroupBaiduNetdiskRead,
+  },
+  {
+    pluginId: NOTION_PLUGIN_ID,
+    pluginName: 'Notion',
+    registration: 'notion',
+    permissionSet: 'notion-read-write',
+    toolIds: groupNotionToolIds,
+    permitsRead: permitsGroupNotionRead,
   },
 ];
 

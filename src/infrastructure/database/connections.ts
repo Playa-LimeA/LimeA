@@ -228,12 +228,12 @@ export function createConnectionRepositories(db: DatabaseSync): {
         : undefined;
       if (
         group &&
-        (!input.groupReadPath ||
+        (!input.groupRead ||
           !spec ||
           !spec.permitsRead(
             group.toolName,
             JSON.parse(group.inputJson),
-            input.groupReadPath,
+            input.groupRead,
             groupHits.get(input.executionId)?.ids,
           ))
       )
@@ -253,8 +253,8 @@ export function createConnectionRepositories(db: DatabaseSync): {
       if (
         group &&
         spec &&
-        input.groupReadPath &&
-        spec.isHitListRequest?.(group.toolName, input.groupReadPath.split('?')[0]!)
+        input.groupRead &&
+        spec.isHitListRequest?.(group.toolName, input.groupRead.path.split('?')[0]!)
       )
         groupHits.set(input.executionId, {
           runId: input.runId,

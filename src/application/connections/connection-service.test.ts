@@ -11,9 +11,10 @@ import {
   type ConnectionRunBinding,
 } from '../ports/connection-store.ts';
 import type { GatewayReply } from './gateway-client.ts';
-import type { ConnectionWriter } from './connection-capability.ts';
+import { createConnectionCapability, type ConnectionWriter } from './connection-capability.ts';
 import type { ConnectionHttpRequest } from '@limea/plugin-api';
 import { createCredentialWriter } from './credential-write.ts';
+import { createCredentialRequester } from './credential-request.ts';
 
 const readRequest = {
   provider: 'notion',
@@ -1416,7 +1417,7 @@ test('群聊 Gmail 在邮件组装后复核当前执行，撤权和停止均不�
   }
 });
 
-test('群聊 assertScope 拒绝跨服务执行与 Notion 群执行', async () => {
+test('群聊 assertScope 拒绝跨服务执行与非活跃 Notion 群执行', async () => {
   const fBaidu = fixture('baidu-netdisk');
   const fNotion = fixture('notion');
   Object.assign(fBaidu.store, {
@@ -1424,7 +1425,8 @@ test('群聊 assertScope 拒绝跨服务执行与 Notion 群执行', async () =>
       registration === 'github',
   });
   Object.assign(fNotion.store, {
-    isTeamGroupPluginExecutionActive: async () => true,
+    isTeamGroupPluginExecutionActive: async (_executionId: string, registration?: string) =>
+      registration === 'google',
   });
   await fBaidu.service.initialize();
   await fNotion.service.initialize();
@@ -1466,4 +1468,138 @@ test('群聊 assertScope 拒绝跨服务执行与 Notion 群执行', async () =>
     await fBaidu.service.dispose();
     await fNotion.service.dispose();
   }
+});
+
+test('群聊 Notion POST 发出规范化请求体并消除重复键，私聊保持原文且发包前撤权不出站', async () => {
+  const seenReads: unknown[] = [];
+  const dispatched: { body: unknown; notionVersion: string | null }[] = [];
+  let allowScope = true;
+  const record = {
+    id: 'conn-notion',
+    generation: 1,
+    credentialVersion: 1,
+    status: 'connected' as const,
+    identity: { workspaceName: 'WS' },
+    credentials: 'enc',
+    expiresAt: null,
+    expiryKnowledge: 'unknown' as const,
+    remoteRevocation: 'not_requested' as const,
+    error: null,
+    createdAt: 1,
+    updatedAt: 1,
+  };
+  const requester = createCredentialRequester(async (_url, init) => {
+    dispatched.push({
+      body: init?.body,
+      notionVersion: new Headers(init?.headers).get('Notion-Version'),
+    });
+    return new Response(JSON.stringify({ results: [], has_more: false, next_cursor: null }), {
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+    });
+  });
+  const makeCap = (sessionId: string) =>
+    createConnectionCapability({
+      registration: 'notion',
+      scope: {
+        runId: 'run-1',
+        sessionId,
+        executionId: 'exec-1',
+        signal: new AbortController().signal,
+      },
+      permissionSet: 'notion-read-write',
+      store: {
+        beginConnectionRead: async (input) => {
+          seenReads.push(input.groupRead);
+        },
+        finishConnectionRead: async () => {},
+        beginConnectionWrite: async () => {},
+        finishConnectionWrite: async () => {},
+      },
+      read: requester,
+      now: () => 1,
+      assertScope: async () => {
+        if (!allowScope) throw new ConnectionError('connection-access-denied');
+        return record;
+      },
+      refresh: async () => {},
+      accessToken: async () => 'tok',
+      accessSignal: () => new AbortController().signal,
+      hasActiveRefresh: () => false,
+      hasUnsettledRefresh: () => false,
+      markReauthorizationRequired: async () => {},
+    });
+
+  // 1. 群路径 + Notion + POST：重复键被解析覆盖后重新序列化发出，并注入 Notion-Version
+  const duplicateBody =
+    '{"filter": {"property": "object", "value": "page"}, "page_size": 99, "page_size": 20}';
+  await makeCap('team-group:room:1').request({
+    provider: 'notion',
+    method: 'POST',
+    url: 'https://api.notion.com/v1/search',
+    body: duplicateBody,
+  });
+  assert.deepEqual(seenReads[0], {
+    method: 'POST',
+    path: '/v1/search',
+    body: { filter: { property: 'object', value: 'page' }, page_size: 20 },
+  });
+  assert.equal(
+    dispatched[0]?.body,
+    JSON.stringify({ filter: { property: 'object', value: 'page' }, page_size: 20 }),
+  );
+  assert.equal(dispatched[0]?.notionVersion, '2026-03-11');
+
+  // 2. 私聊路径 + Notion + POST：原样直传不改格式
+  const rawPrivateBody = '{"filter": {"property": "object", "value": "page"}, "page_size": 20}';
+  await makeCap('team-dm:1').request({
+    provider: 'notion',
+    method: 'POST',
+    url: 'https://api.notion.com/v1/search',
+    body: rawPrivateBody,
+  });
+  assert.equal(dispatched[1]?.body, rawPrivateBody);
+
+  // 3. 发包前撤权：出站请求次数保持 2（未新增）
+  let scopeCalls = 0;
+  const capRevoke = createConnectionCapability({
+    registration: 'notion',
+    scope: {
+      runId: 'run-2',
+      sessionId: 'team-group:room:1',
+      executionId: 'exec-2',
+      signal: new AbortController().signal,
+    },
+    permissionSet: 'notion-read-write',
+    store: {
+      beginConnectionRead: async () => {},
+      finishConnectionRead: async () => {},
+      beginConnectionWrite: async () => {},
+      finishConnectionWrite: async () => {},
+    },
+    read: requester,
+    now: () => 1,
+    assertScope: async () => {
+      scopeCalls++;
+      if (scopeCalls >= 2) throw new ConnectionError('connection-access-denied');
+      return record;
+    },
+    refresh: async () => {},
+    accessToken: async () => 'tok',
+    accessSignal: () => new AbortController().signal,
+    hasActiveRefresh: () => false,
+    hasUnsettledRefresh: () => false,
+    markReauthorizationRequired: async () => {},
+  });
+  await assert.rejects(
+    capRevoke.request({
+      provider: 'notion',
+      method: 'POST',
+      url: 'https://api.notion.com/v1/search',
+      body: JSON.stringify({ filter: { property: 'object', value: 'page' }, page_size: 20 }),
+    }),
+    /connection-access-denied/,
+  );
+  assert.equal(dispatched.length, 2);
+  allowScope = false;
 });

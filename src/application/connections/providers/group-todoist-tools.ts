@@ -2,6 +2,7 @@ import { pluginToolName } from '../../../harness/ports/plugin-tool-name.ts';
 import { TODOIST_PLUGIN_ID } from '../../../shared/contracts/connections.ts';
 import { checkTodoistRead, todoistOrigin } from './todoist-operations.ts';
 import { exactQueryParams } from './group-query.ts';
+import type { GroupReadRequest } from './group-connector-tools.ts';
 
 export const groupTodoistToolIds = [
   'list_tasks',
@@ -27,7 +28,13 @@ function optionalTrimmed(value: unknown): string | undefined {
   return String(value).trim() || undefined;
 }
 
-export function permitsGroupTodoistRead(name: string, input: unknown, path: string): boolean {
+export function permitsGroupTodoistRead(
+  name: string,
+  input: unknown,
+  request: GroupReadRequest,
+): boolean {
+  if (request.method !== 'GET' || request.body !== undefined) return false;
+  const { path } = request;
   if (!path.startsWith('/api/v1/')) return false;
   const url = new URL(path, todoistOrigin);
   try {

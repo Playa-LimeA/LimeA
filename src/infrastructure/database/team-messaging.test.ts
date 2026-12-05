@@ -2637,7 +2637,7 @@ test('群邮箱授权绑定安装、账号、实际工具和当次发言，只�
     () =>
       store.beginConnectionRead({
         ...read,
-        groupReadPath: '/gmail/v1/users/me/threads/ours?format=full',
+        groupRead: { method: 'GET', path: '/gmail/v1/users/me/threads/ours?format=full' },
       }),
     /未获准/,
   );
@@ -2645,13 +2645,13 @@ test('群邮箱授权绑定安装、账号、实际工具和当次发言，只�
     () =>
       store.beginConnectionRead({
         ...read,
-        groupReadPath: '/gmail/v1/users/me/messages/other?format=full',
+        groupRead: { method: 'GET', path: '/gmail/v1/users/me/messages/other?format=full' },
       }),
     /未获准/,
   );
   store.beginConnectionRead({
     ...read,
-    groupReadPath: '/gmail/v1/users/me/messages/ours?format=full',
+    groupRead: { method: 'GET', path: '/gmail/v1/users/me/messages/ours?format=full' },
   });
   createCall(searchName, 'search', { query: 'invoice', limit: 2 }, 2);
   createCall(searchName, 'other-search', { query: 'personal', limit: 2 }, 3);
@@ -2661,7 +2661,7 @@ test('群邮箱授权绑定安装、账号、实际工具和当次发言，只�
       executionId: 'search',
       operation: 'search',
       id,
-      groupReadPath: '/gmail/v1/users/me/messages?maxResults=2&q=' + query,
+      groupRead: { method: 'GET', path: '/gmail/v1/users/me/messages?maxResults=2&q=' + query },
     });
   const metadata = (id: string, executionId = 'search') =>
     store.beginConnectionRead({
@@ -2669,7 +2669,7 @@ test('群邮箱授权绑定安装、账号、实际工具和当次发言，只�
       executionId,
       operation: 'page',
       id: randomUUID(),
-      groupReadPath: '/gmail/v1/users/me/messages/' + id + '?format=metadata',
+      groupRead: { method: 'GET', path: '/gmail/v1/users/me/messages/' + id + '?format=metadata' },
     });
   assert.throws(() => search('mismatch', 'personal'), /未获准/);
   assert.throws(() => metadata('hit'), /未获准/);
@@ -2961,14 +2961,14 @@ test('群聊多插件 ordinaryGrant、GitHub 响应绑定、跨服务隔离、�
         connectionId: todoistSpec.connectionId,
         generation: 1,
         operation: 'search',
-        groupReadPath: '/api/v1/tasks?limit=20',
+        groupRead: { method: 'GET', path: '/api/v1/tasks?limit=20' },
         createdAt: 1,
       }),
     /已失效/,
   );
 
   // GitHub list_repositories 响应绑定、同一执行内首请求重叠、失败后拒绝、跨执行拒绝
-  const ghRead = (id: string, groupReadPath: string, execId = 'gh-list-1') =>
+  const ghRead = (id: string, path: string, execId = 'gh-list-1') =>
     store.beginConnectionRead({
       registration: 'github',
       id,
@@ -2978,7 +2978,7 @@ test('群聊多插件 ordinaryGrant、GitHub 响应绑定、跨服务隔离、�
       connectionId: ghSpec.connectionId,
       generation: 1,
       operation: 'page',
-      groupReadPath,
+      groupRead: { method: 'GET', path },
       createdAt: 1,
     });
   assert.throws(
@@ -3078,4 +3078,332 @@ test('群聊多插件 ordinaryGrant、GitHub 响应绑定、跨服务隔离、�
     },
   });
   assert.equal(store.isTeamGroupPluginExecutionActive('dida-write-1', 'dida365'), false);
+});
+
+test('群聊 Notion 拒绝旧只读许可与自动批准写入，放行授权读并隔离跨服务请求', async (t) => {
+  const { resolveNotionToolWrite } =
+    await import('../../application/connections/providers/notion-operations.ts');
+  const { db, store } = await fixture(t);
+  const roomId = 'room:notion';
+  store.teamRoster({ op: 'initialize', memberIds: ['a', 'b'], assistantMemberId: null });
+  store.teamGroupCommand({
+    op: 'initialize',
+    departments: [{ id: roomId, name: 'Notion 群', memberIds: ['a', 'b'], createdAt: 1 }],
+  });
+  store.teamGroupCommand({
+    op: 'send',
+    roomId,
+    requestKey: randomUUID(),
+    text: '测试 Notion',
+    audience: { kind: 'members', memberIds: ['a'] },
+  });
+  const claim = store.claimTeamGroupReply(roomId)!;
+  const runId = randomUUID();
+  const messageId = randomUUID();
+  const sessionId = claim.sessionId;
+  store.beginRun({
+    runId,
+    sessionId,
+    requestKey: claim.requestKey,
+    inputMessageId: randomUUID(),
+    outputMessageId: messageId,
+    createSession: true,
+    characterId: claim.characterId,
+    conversationMode: 'chat',
+    content: claim.content,
+    teamGroupReply: {
+      replyId: claim.replyId,
+      generation: claim.generation,
+      attempt: claim.attempt,
+    },
+  });
+  store.beginModelStep({ runId, stepId: 'step', ordinal: 0 });
+
+  const notionPluginId = 'connectors.notion';
+  const notionSearch = pluginToolName(notionPluginId, 'search');
+  const notionQuerySource = pluginToolName(notionPluginId, 'query_source');
+  const notionCreatePage = pluginToolName(notionPluginId, 'create_page');
+  const installationId = randomUUID();
+  const digest = 'f'.repeat(64);
+  const connectionId = randomUUID();
+
+  // 1. 旧桌面只读许可 notion-read 不能开启群工具
+  const pluginState = store.getPluginState();
+  store.savePluginState({
+    expectedRevision: pluginState.revision,
+    state: {
+      ...pluginState,
+      revision: pluginState.revision + 1,
+      plugins: [
+        ...pluginState.plugins,
+        {
+          installationId,
+          digest,
+          enabled: true,
+          pendingUpdate: false,
+          directory: 'fixture-notion',
+          manifest: parsePluginManifest({
+            id: notionPluginId,
+            name: 'Notion',
+            version: '2.1.2',
+            apiVersion: 10,
+            hostVersion: '>=0.1.0',
+            entry: 'backend.mjs',
+            connections: [{ provider: 'notion', permissionSet: 'notion-read-write' }],
+            tools: [
+              ['search', 'read'],
+              ['query_source', 'read'],
+              ['create_page', 'write'],
+            ].map(([id, access]) => ({
+              id,
+              name: id,
+              description: id,
+              access,
+              modes: ['chat'],
+              inputSchema: { type: 'object' },
+            })),
+          }),
+        },
+      ],
+    },
+  });
+  store.saveConnectionState({
+    registration: 'notion',
+    expectedRevision: 0,
+    state: {
+      revision: 1,
+      current: {
+        id: connectionId,
+        generation: 1,
+        credentialVersion: 1,
+        status: 'connected',
+        identity: { workspaceName: 'Notion WS' },
+        credentials: 'cipher',
+        expiresAt: null,
+        expiryKnowledge: 'unknown',
+        remoteRevocation: 'not_requested',
+        error: null,
+        createdAt: 1,
+        updatedAt: 1,
+      },
+      authorization: null,
+      operations: [],
+      grants: [
+        {
+          installationId,
+          digest,
+          connectionId,
+          generation: 1,
+          version: 1,
+          allowed: true,
+          permissionSet: 'notion-read',
+        },
+      ],
+    },
+  });
+  assert.throws(
+    () =>
+      store.setTeamGroupPluginGrant({
+        roomId,
+        toolName: notionSearch,
+        grant: { installationId, digest, connectionId, generation: 1, grantVersion: 1 },
+      }),
+    /工具或账号许可已变化/,
+  );
+  assert.equal(store.listTeamGroupPluginGrants(roomId).length, 0);
+
+  // 升级为 notion-read-write 后可用
+  store.saveConnectionState({
+    registration: 'notion',
+    expectedRevision: 1,
+    state: {
+      revision: 2,
+      current: {
+        id: connectionId,
+        generation: 1,
+        credentialVersion: 1,
+        status: 'connected',
+        identity: { workspaceName: 'Notion WS' },
+        credentials: 'cipher',
+        expiresAt: null,
+        expiryKnowledge: 'unknown',
+        remoteRevocation: 'not_requested',
+        error: null,
+        createdAt: 1,
+        updatedAt: 2,
+      },
+      authorization: null,
+      operations: [],
+      grants: [
+        {
+          installationId,
+          digest,
+          connectionId,
+          generation: 1,
+          version: 2,
+          allowed: true,
+          permissionSet: 'notion-read-write',
+        },
+      ],
+    },
+  });
+  for (const toolName of [notionSearch, notionQuerySource, notionCreatePage]) {
+    store.setTeamGroupPluginGrant({
+      roomId,
+      toolName,
+      grant: { installationId, digest, connectionId, generation: 1, grantVersion: 2 },
+    });
+  }
+  const activeGrants = store.listTeamGroupPluginGrants(roomId);
+  assert.equal(activeGrants.length, 3);
+  const byTool = new Map(activeGrants.map((g) => [g.toolName, g]));
+
+  store.bindConnectionRun(
+    {
+      runId,
+      sessionId,
+      connectionId,
+      generation: 1,
+      grantVersion: 2,
+      installationId,
+      digest,
+      permissionSet: 'notion-read-write',
+    },
+    'notion',
+  );
+
+  const sourceId = '11111111-1111-4111-8111-111111111111';
+  const createInput = { body: { parent: { page_id: sourceId }, properties: {} } };
+  let ord = 0;
+  for (const [execId, toolName, input] of [
+    ['notion-search', notionSearch, { query: 'roadmap' }],
+    ['notion-query', notionQuerySource, { sourceId }],
+    ['notion-auto-write', notionCreatePage, createInput],
+    ['notion-manual-write', notionCreatePage, createInput],
+  ] as const) {
+    db.prepare(
+      "INSERT INTO tool_executions(execution_id,run_id,step_id,call_id,message_id,part_id,ordinal,name,status,input_json,created_at) VALUES(?,?,'step',?,?,?,?,?,'queued',?,0)",
+    ).run(execId, runId, execId, messageId, execId, ord++, toolName, JSON.stringify(input));
+    assert.equal(
+      store.bindTeamGroupPluginExecution({
+        runId,
+        executionId: execId,
+        toolName,
+        grantId: byTool.get(toolName)!.grantId,
+      }),
+      true,
+    );
+    assert.equal(store.claimTool(execId).claimed, true);
+  }
+
+  // 2. 放行合法 POST 读，拒绝越权体与跨服务
+  store.beginConnectionRead({
+    registration: 'notion',
+    id: 'n-read-ok',
+    runId,
+    sessionId,
+    executionId: 'notion-search',
+    connectionId,
+    generation: 1,
+    operation: 'search',
+    groupRead: {
+      method: 'POST',
+      path: '/v1/search',
+      body: {
+        filter: { property: 'object', value: 'page' },
+        query: 'roadmap',
+        sort: { direction: 'descending', timestamp: 'last_edited_time' },
+        page_size: 20,
+      },
+    },
+    createdAt: 1,
+  });
+  assert.throws(
+    () =>
+      store.beginConnectionRead({
+        registration: 'notion',
+        id: 'n-read-bad-result-type',
+        runId,
+        sessionId,
+        executionId: 'notion-query',
+        connectionId,
+        generation: 1,
+        operation: 'search',
+        groupRead: {
+          method: 'POST',
+          path: `/v1/data_sources/${sourceId}/query`,
+          body: { page_size: 20, result_type: 'page' },
+        },
+        createdAt: 1,
+      }),
+    /未获准/,
+  );
+  const todoistConnId = randomUUID();
+  store.bindConnectionRun(
+    {
+      runId,
+      sessionId,
+      connectionId: todoistConnId,
+      generation: 1,
+      grantVersion: 1,
+      installationId: randomUUID(),
+      digest: 'e'.repeat(64),
+      permissionSet: 'todoist-read-write',
+    },
+    'todoist',
+  );
+  assert.throws(
+    () =>
+      store.beginConnectionRead({
+        registration: 'todoist',
+        id: 'n-cross-service',
+        runId,
+        sessionId,
+        executionId: 'notion-search',
+        connectionId: todoistConnId,
+        generation: 1,
+        operation: 'search',
+        groupRead: { method: 'GET', path: '/api/v1/tasks?limit=20' },
+        createdAt: 1,
+      }),
+    /已失效/,
+  );
+
+  // 3. 自动批准不能触发群写入，人工批准可触发
+  const op = resolveNotionToolWrite(notionCreatePage, createInput);
+  db.prepare(
+    "INSERT INTO tool_approvals(approval_id,execution_id,path,kind,access_mode,input_json,status,automatic,created_at) VALUES('app-n-auto','notion-auto-write',?,'connection-write','write',?,'approved',1,0)",
+  ).run('POST ' + op.path, JSON.stringify(createInput));
+  assert.throws(
+    () =>
+      store.beginConnectionWrite({
+        registration: 'notion',
+        runId,
+        sessionId,
+        executionId: 'notion-auto-write',
+        connectionId,
+        generation: 1,
+        method: op.method,
+        path: op.path,
+        hash: op.hash,
+        createdAt: 1,
+      }),
+    /人工确认/,
+  );
+
+  db.prepare(
+    "INSERT INTO tool_approvals(approval_id,execution_id,path,kind,access_mode,input_json,status,automatic,created_at) VALUES('app-n-manual','notion-manual-write',?,'connection-write','write',?,'approved',0,0)",
+  ).run('POST ' + op.path, JSON.stringify(createInput));
+  store.beginConnectionWrite({
+    registration: 'notion',
+    runId,
+    sessionId,
+    executionId: 'notion-manual-write',
+    connectionId,
+    generation: 1,
+    method: op.method,
+    path: op.path,
+    hash: op.hash,
+    createdAt: 1,
+  });
 });
