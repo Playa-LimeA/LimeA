@@ -49,6 +49,14 @@ export async function loadMxcRuntime(resources: string): Promise<MxcSdk> {
         file.replaceAll('\\', '/') + '\0' + (await hash(join(resources, 'sdk', file))) + '\n',
       );
     if (digest.digest('hex') !== manifest.sdkSha256) throw new Error('SDK digest');
+  } catch (error) {
+    if (error instanceof CommandError) throw error;
+    throw new CommandError(
+      'SANDBOX_RESOURCES_INVALID',
+      'MXC 资源缺失、版本或摘要不匹配，请重新构建或安装',
+    );
+  }
+  try {
     process.env['MXC_FFI_DIR'] = native;
     const sdk = (await import(
       /* @vite-ignore */ pathToFileURL(join(resources, 'sdk/dist/v1/index.js')).href
@@ -73,8 +81,8 @@ export async function loadMxcRuntime(resources: string): Promise<MxcSdk> {
   } catch (error) {
     if (error instanceof CommandError) throw error;
     throw new CommandError(
-      'SANDBOX_RESOURCES_INVALID',
-      'MXC 资源缺失、版本或摘要不匹配，请重新构建或安装',
+      'SANDBOX_PLATFORM_UNSUPPORTED',
+      '当前 Windows 不具备已验证的 MXC 文件与代理隔离能力',
     );
   }
 }

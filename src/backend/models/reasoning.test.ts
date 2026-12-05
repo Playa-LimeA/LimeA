@@ -593,7 +593,7 @@ test('厂商开关按渠道与协议进入真实 SDK 请求，二态不污染消
     ['zhipuai', 'glm-5.1', 'enabled'],
     ['xiaomi', 'mimo-v2.6-pro', 'enabled'],
     ['alibaba-cn', 'qwen3.6-plus', 'boolean'],
-    ['alibaba-coding-plan-cn', 'glm-5', 'boolean'],
+    ['alibaba-coding-plan-cn', 'qwen3.6-plus', 'boolean'],
   ]) {
     const record = offering(providerId, modelId);
     const provider = getProvider(providerId);

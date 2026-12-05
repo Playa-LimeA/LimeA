@@ -178,9 +178,25 @@ export type TeamGroupReplyStatus =
   | 'cancelled'
   | 'interrupted';
 
+export type TeamGroupReplyToolStatus =
+  | 'call-succeeded'
+  | 'call-failed'
+  | 'call-cancelled'
+  | 'outcome-unknown'
+  | 'schedule-created'
+  | 'write-confirmed';
+
+export interface TeamGroupReplyTool {
+  title: string;
+  status: TeamGroupReplyToolStatus;
+  count: number;
+}
+
 export interface TeamGroupReply {
   pendingApprovals?: import('./approvals.ts').TeamGroupPendingApproval[];
   scheduleReceipts?: { automationId: string; title: string }[];
+  tools?: TeamGroupReplyTool[];
+  toolCalls?: number;
   id: string;
   characterId: string;
   authorName: string;

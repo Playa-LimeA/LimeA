@@ -23,6 +23,13 @@ test(
       const entry = statFile(archive, join('out', 'renderer', file));
       assert.ok('size' in entry && entry.size > 0, file);
     }
+    const aclHost = statFile(archive, join('out', 'main', 'windows-acl-command-host.cjs'));
+    assert.ok('size' in aclHost && aclHost.size > 0, 'windows-acl-command-host.cjs');
+    const koffiBinary = join(
+      packageDirectory,
+      'resources/app.asar.unpacked/node_modules/koffi/build/koffi/win32_x64/koffi.node',
+    );
+    assert.ok(readFileSync(koffiBinary).length > 0, 'koffi.node unpacked');
     const catalogLicense = join('packages', 'model-catalog', 'LICENSE');
     assert.deepEqual(extractFile(archive, catalogLicense), readFileSync(catalogLicense));
   },

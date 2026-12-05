@@ -13,6 +13,10 @@ import { consoleLauncher } from './console-launcher.ts';
 import { existsSync } from 'node:fs';
 import { MXC_VERSION } from '../../shared/sandbox/mxc-version.ts';
 import { startMxcProcess, readMxcReceipt } from './mxc-process.ts';
+import {
+  startWindowsAclProcess,
+  readWindowsAclReceipt,
+} from './windows-acl/windows-acl-process.ts';
 import { restrictedShellReason } from './shell-support.ts';
 import { createWindowsBootReader } from './windows-boot.ts';
 import { reconcileBwrap, startBwrapProcess, type BwrapProxyResources } from './bwrap-process.ts';
@@ -78,6 +82,12 @@ export function createCommandProcessDriver(options: {
     srtHelper: string | (() => Promise<string>);
     ready?: () => boolean;
   };
+  /** Windows 10 / 无 BaseContainer 时的受限令牌后端；不传 windowsBackend 时默认沿用 mxc。 */
+  windowsAcl?: {
+    hostPath: string;
+    ready?: () => boolean;
+  };
+  windowsBackend?: () => 'mxc' | 'windows-acl' | null;
   nativeResources?: string;
   readBootTime?: () => Promise<number | null>;
   /** Linux：系统 bwrap 路径与可用性探测结果；不可用时受限档位拒绝，完全访问退回进程组。 */
@@ -89,6 +99,8 @@ export function createCommandProcessDriver(options: {
   };
 }): CommandProcessDriver {
   const readBootTime = options.readBootTime ?? createWindowsBootReader();
+  const activeWindowsBackend = (): 'mxc' | 'windows-acl' | null =>
+    options.windowsBackend ? options.windowsBackend() : 'mxc';
   /** 解析域名代理所需的程序；任一缺失时命令未运行。 */
   const proxyResources = async (): Promise<BwrapProxyResources> => {
     const network = options.linux?.network;
@@ -130,6 +142,18 @@ export function createCommandProcessDriver(options: {
           },
         };
       }
+      const backend = activeWindowsBackend();
+      if (mode !== 'full' && backend === 'windows-acl') {
+        return {
+          policyVersion: 'windows-acl:v1',
+          environment: {
+            path: null,
+            account: 'windows-acl:current-user',
+            profile: 'enabled',
+            profileObserved: 'unknown',
+          },
+        };
+      }
       return {
         policyVersion: mode === 'full' ? 'windows-job-v2' : `mxc:${MXC_VERSION.commit}:v1`,
         environment: {
@@ -141,7 +165,10 @@ export function createCommandProcessDriver(options: {
       };
     },
     domainAvailability(mode) {
-      if (!LINUX || mode === 'full') return null;
+      if (mode === 'full') return null;
+      if (WINDOWS && activeWindowsBackend() === 'windows-acl')
+        return '当前 Windows 受限模式仅隔离文件写入与删除，不限制网络访问，无需声明 access.domains；请省略 access.domains 后重新执行。';
+      if (!LINUX) return null;
       if (!options.linux?.network)
         return '当前环境的受限命令暂不支持域名授权，命令尚未执行。需要联网时请让用户切换到完全访问，不要换用其他方式绕开。';
       if (!options.linux.network.socat())
@@ -156,21 +183,72 @@ export function createCommandProcessDriver(options: {
         return null;
       }
       if (!WINDOWS) return '当前平台的命令隔离与进程树停止尚未验收';
-      if (
-        mode !== 'full' &&
-        (!options.mxc ||
-          !existsSync(options.mxc.hostPath) ||
-          !existsSync(join(options.mxc.resources, 'sdk/dist/v1/index.js')))
-      )
-        return 'MXC 命令资源未就绪，请先构建或重新安装应用';
-      if (mode !== 'full' && options.mxc?.ready && !options.mxc.ready())
-        return '命令沙箱尚未就绪，请查看工作区顶部的沙箱状态';
-      if (mode !== 'full' && shell) return restrictedShellReason(shell);
+      if (mode !== 'full') {
+        const backend = activeWindowsBackend();
+        if (backend === null) return '命令沙箱尚未就绪，请查看工作区顶部的沙箱状态';
+        if (backend === 'windows-acl') {
+          if (!options.windowsAcl || !existsSync(options.windowsAcl.hostPath))
+            return 'Windows 受限令牌命令资源未就绪，请先构建或重新安装应用';
+          if (options.windowsAcl.ready && !options.windowsAcl.ready())
+            return '命令沙箱尚未就绪，请查看工作区顶部的沙箱状态';
+        } else {
+          if (
+            !options.mxc ||
+            !existsSync(options.mxc.hostPath) ||
+            !existsSync(join(options.mxc.resources, 'sdk/dist/v1/index.js'))
+          )
+            return 'MXC 命令资源未就绪，请先构建或重新安装应用';
+          if (options.mxc.ready && !options.mxc.ready())
+            return '命令沙箱尚未就绪，请查看工作区顶部的沙箱状态';
+        }
+        if (shell) return restrictedShellReason(shell);
+      }
       return null;
     },
     async reconcile(record) {
       if (LINUX) return reconcileBwrap(options.controlDirectory, record);
       if (record.permissionMode !== 'full') {
+        if (record.policyVersion?.startsWith('windows-acl:')) {
+          const receipt = await readWindowsAclReceipt(options.controlDirectory, record);
+          if (receipt?.phase === 'failed' && receipt.started === false && receipt.verified === true)
+            return {
+              exitCode: null,
+              treeExited: true,
+              cleanupVerified: true,
+              reason: receipt.code ?? 'SPAWN_FAILED',
+            };
+          if (record.status === 'unknown' && receipt !== null && receipt.verified !== true) {
+            const bootedAt = await readBootTime();
+            if (
+              bootedAt !== null &&
+              Number.isSafeInteger(bootedAt) &&
+              bootedAt > Math.max(record.startedAt, record.finishedAt ?? 0, receipt.startedAt) &&
+              bootedAt <= Date.now()
+            )
+              return {
+                exitCode: null,
+                treeExited: true,
+                cleanupVerified: true,
+                reason: 'EXECUTION_UNKNOWN_AFTER_SYSTEM_RESTART',
+                recovery: {
+                  kind: 'system-restart',
+                  bootedAt,
+                  verifiedAt: Date.now(),
+                  executionResult: 'unknown',
+                },
+              };
+          }
+          if (receipt?.phase !== 'finished' || receipt.verified !== true || receipt.pid <= 0)
+            return null;
+          return {
+            exitCode: receipt.exitCode ?? null,
+            treeExited: true,
+            cleanupVerified: true,
+            ...(receipt.reason ? { reason: receipt.reason } : {}),
+            pid: receipt.pid,
+            startedAt: receipt.startedAt,
+          };
+        }
         const receipt = await readMxcReceipt(options.controlDirectory, record);
         if (receipt?.phase === 'failed' && receipt.started === false && receipt.verified === true)
           return {
@@ -269,6 +347,15 @@ export function createCommandProcessDriver(options: {
       const env = commandEnvironment();
       const cleanup = async () => true;
       if (record.permissionMode !== 'full') {
+        if (record.policyVersion?.startsWith('windows-acl:')) {
+          if (!options.windowsAcl || (options.windowsAcl.ready && !options.windowsAcl.ready()))
+            throw new CommandError('SANDBOX_SCOPE_UNVERIFIED', '命令沙箱尚未就绪');
+          return startWindowsAclProcess(record, scope, {
+            controlDirectory: options.controlDirectory,
+            hostPath: options.windowsAcl.hostPath,
+            environment: env,
+          });
+        }
         if (!options.mxc || (options.mxc.ready && !options.mxc.ready()))
           throw new CommandError('SANDBOX_SCOPE_UNVERIFIED', '命令沙箱尚未就绪');
         const helper = options.mxc.srtHelper;

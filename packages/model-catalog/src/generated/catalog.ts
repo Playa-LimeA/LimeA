@@ -1,7 +1,7 @@
 // 本文件由 scripts/build-catalog.ts 生成，请勿手工编辑。
-// 数据来源：https://models.dev/api.json（摘要 28faf15c）
+// 数据来源：https://models.dev/api.json（摘要 afed7135）
 // 上游 models.dev 依 MIT License 分发，Copyright (c) 2025 models.dev
-// 生成时间：2026-11-26T18:12:39.347Z
+// 生成时间：2026-12-04T04:05:44.605Z
 import type { CatalogSnapshot } from '../schema.ts';
 
 /** 递归冻结，防止调用方改到全局快照 */
@@ -19,11 +19,11 @@ function freeze<T>(value: T): T {
 // 数据是否合规由 scripts/validate.ts 用 Schema 实际校验。
 const raw: unknown = {
   "schemaVersion": 1,
-  "snapshotVersion": "2026-11-26+28faf15c",
-  "generatedAt": "2026-11-26T18:12:39.347Z",
+  "snapshotVersion": "2026-12-04+afed7135",
+  "generatedAt": "2026-12-04T04:05:44.605Z",
   "upstream": {
     "source": "https://models.dev/api.json",
-    "digest": "28faf15c"
+    "digest": "afed7135"
   },
   "providers": [
     {
@@ -97,7 +97,7 @@ const raw: unknown = {
         "anthropic": "https://api.moonshot.ai/anthropic/v1",
         "responses": "https://api.moonshot.ai/v1"
       },
-      "doc": "https://platform.moonshot.ai/docs/api/chat",
+      "doc": "https://platform.kimi.ai/docs/api/chat",
       "env": [
         "MOONSHOT_API_KEY"
       ]
@@ -113,7 +113,7 @@ const raw: unknown = {
         "anthropic": "https://api.moonshot.cn/anthropic/v1",
         "responses": "https://api.moonshot.cn/v1"
       },
-      "doc": "https://platform.moonshot.cn/docs/api/chat",
+      "doc": "https://platform.kimi.com/docs/api/chat",
       "env": [
         "MOONSHOT_API_KEY"
       ]
@@ -225,7 +225,7 @@ const raw: unknown = {
         "chat-completions": "https://api.minimax.cn/v1",
         "responses": "https://api.minimax.cn/v1"
       },
-      "doc": "https://platform.minimaxi.com/docs/guides/quickstart",
+      "doc": "https://platform.minimax.cn/docs/guides/quickstart-preparation",
       "env": [
         "MINIMAX_API_KEY"
       ]
@@ -280,9 +280,9 @@ const raw: unknown = {
       "name": "阿里云百炼 Token Plan（国际站）",
       "vendor": "alibaba",
       "sdkPackage": "@ai-sdk/openai-compatible",
-      "apiBase": "https://token-plan.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1",
+      "apiBase": "https://token-plan.maas.qwencloudapi.com/compatible-mode/v1",
       "protocolBaseURLs": {
-        "chat-completions": "https://token-plan.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1",
+        "chat-completions": "https://token-plan.maas.qwencloudapi.com/compatible-mode/v1",
         "anthropic": "https://token-plan.ap-southeast-1.maas.aliyuncs.com/apps/anthropic/v1"
       },
       "doc": "https://www.alibabacloud.com/help/en/model-studio/token-plan-overview",
@@ -295,9 +295,9 @@ const raw: unknown = {
       "name": "阿里云百炼 Token Plan（中国站）",
       "vendor": "alibaba",
       "sdkPackage": "@ai-sdk/openai-compatible",
-      "apiBase": "https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1",
+      "apiBase": "https://token-plan.maas.qianwenaiapi.com/compatible-mode/v1",
       "protocolBaseURLs": {
-        "chat-completions": "https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1",
+        "chat-completions": "https://token-plan.maas.qianwenaiapi.com/compatible-mode/v1",
         "anthropic": "https://token-plan.cn-beijing.maas.aliyuncs.com/apps/anthropic/v1"
       },
       "doc": "https://www.alibabacloud.com/help/zh/model-studio/token-plan-overview",
@@ -474,7 +474,7 @@ const raw: unknown = {
         "anthropic": "https://api.kimi.ai/coding/v1",
         "responses": "https://api.kimi.ai/coding/v1"
       },
-      "doc": "https://www.kimi.ai/code/docs/en/kimi-code/models.html",
+      "doc": "https://www.kimi.com/code/docs/en/kimi-code/models.html",
       "env": [
         "KIMI_API_KEY"
       ]
@@ -496,1102 +496,6 @@ const raw: unknown = {
     }
   ],
   "models": [
-    {
-      "id": "alibaba-cn/MiniMax-M2.5",
-      "name": "MiniMax-M2.5",
-      "lab": "alibaba-cn",
-      "family": "minimax-m",
-      "kind": "language",
-      "description": "MiniMax model for chat, coding, office work, and agentic tasks",
-      "capabilities": {
-        "input": [
-          "text"
-        ],
-        "output": [
-          "text"
-        ],
-        "streaming": "supported",
-        "tools": {
-          "calling": "supported",
-          "parallel": "supported",
-          "streaming": "supported",
-          "choice": {
-            "auto": "supported",
-            "required": "supported",
-            "none": "supported",
-            "specific": "supported"
-          }
-        },
-        "structuredOutput": {
-          "jsonMode": "unknown",
-          "jsonSchema": "unknown"
-        },
-        "reasoning": {
-          "supported": "supported",
-          "forms": [],
-          "canDisable": "no"
-        },
-        "promptCaching": "supported",
-        "sampling": {
-          "temperature": "supported"
-        },
-        "hostedTools": {
-          "webSearch": "supported",
-          "codeExecution": "supported"
-        }
-      },
-      "limits": {
-        "contextWindow": 204800,
-        "maxInputTokens": null,
-        "maxOutputTokens": 131072
-      },
-      "openWeights": true,
-      "knowledge": null,
-      "releasedAt": "2026-02-12",
-      "updatedAt": "2026-02-12"
-    },
-    {
-      "id": "alibaba-cn/MiniMax/MiniMax-M2.7",
-      "name": "MiniMax-M2.7",
-      "lab": "alibaba-cn",
-      "family": "minimax-m",
-      "kind": "language",
-      "description": "MiniMax model for chat, coding, office work, and agentic tasks",
-      "capabilities": {
-        "input": [
-          "text"
-        ],
-        "output": [
-          "text"
-        ],
-        "streaming": "supported",
-        "tools": {
-          "calling": "supported",
-          "parallel": "supported",
-          "streaming": "supported",
-          "choice": {
-            "auto": "supported",
-            "required": "supported",
-            "none": "supported",
-            "specific": "supported"
-          }
-        },
-        "structuredOutput": {
-          "jsonMode": "unknown",
-          "jsonSchema": "unknown"
-        },
-        "reasoning": {
-          "supported": "supported",
-          "forms": [],
-          "canDisable": "no"
-        },
-        "promptCaching": "supported",
-        "sampling": {
-          "temperature": "supported"
-        },
-        "hostedTools": {
-          "webSearch": "supported",
-          "codeExecution": "supported"
-        }
-      },
-      "limits": {
-        "contextWindow": 204800,
-        "maxInputTokens": null,
-        "maxOutputTokens": 131072
-      },
-      "openWeights": true,
-      "knowledge": null,
-      "releasedAt": "2026-03-18",
-      "updatedAt": "2026-03-18"
-    },
-    {
-      "id": "alibaba-cn/deepseek-r1",
-      "name": "DeepSeek R1",
-      "lab": "alibaba-cn",
-      "family": "deepseek-r",
-      "kind": "language",
-      "description": "DeepSeek reasoning model for multi-step analysis, math, coding, and tools",
-      "capabilities": {
-        "input": [
-          "text"
-        ],
-        "output": [
-          "text"
-        ],
-        "streaming": "supported",
-        "tools": {
-          "calling": "supported",
-          "parallel": "supported",
-          "streaming": "supported",
-          "choice": {
-            "auto": "supported",
-            "required": "supported",
-            "none": "supported",
-            "specific": "supported"
-          }
-        },
-        "structuredOutput": {
-          "jsonMode": "unknown",
-          "jsonSchema": "unknown"
-        },
-        "reasoning": {
-          "supported": "supported",
-          "forms": [],
-          "canDisable": "no"
-        },
-        "promptCaching": "supported",
-        "sampling": {
-          "temperature": "supported"
-        },
-        "hostedTools": {
-          "webSearch": "supported",
-          "codeExecution": "supported"
-        }
-      },
-      "limits": {
-        "contextWindow": 131072,
-        "maxInputTokens": null,
-        "maxOutputTokens": 16384
-      },
-      "openWeights": false,
-      "knowledge": null,
-      "releasedAt": "2025-01-01",
-      "updatedAt": "2025-01-01"
-    },
-    {
-      "id": "alibaba-cn/deepseek-r1-0528",
-      "name": "DeepSeek R1 0528",
-      "lab": "alibaba-cn",
-      "family": "deepseek-r",
-      "kind": "language",
-      "description": "DeepSeek reasoning model for multi-step analysis, math, coding, and tools",
-      "capabilities": {
-        "input": [
-          "text"
-        ],
-        "output": [
-          "text"
-        ],
-        "streaming": "supported",
-        "tools": {
-          "calling": "supported",
-          "parallel": "supported",
-          "streaming": "supported",
-          "choice": {
-            "auto": "supported",
-            "required": "supported",
-            "none": "supported",
-            "specific": "supported"
-          }
-        },
-        "structuredOutput": {
-          "jsonMode": "unknown",
-          "jsonSchema": "unknown"
-        },
-        "reasoning": {
-          "supported": "supported",
-          "forms": [],
-          "canDisable": "no"
-        },
-        "promptCaching": "supported",
-        "sampling": {
-          "temperature": "supported"
-        },
-        "hostedTools": {
-          "webSearch": "supported",
-          "codeExecution": "supported"
-        }
-      },
-      "limits": {
-        "contextWindow": 131072,
-        "maxInputTokens": null,
-        "maxOutputTokens": 16384
-      },
-      "openWeights": false,
-      "knowledge": null,
-      "releasedAt": "2025-05-28",
-      "updatedAt": "2025-05-28"
-    },
-    {
-      "id": "alibaba-cn/deepseek-r1-distill-llama-70b",
-      "name": "DeepSeek R1 Distill Llama 70B",
-      "lab": "alibaba-cn",
-      "family": "deepseek-r",
-      "kind": "language",
-      "description": "DeepSeek reasoning model for multi-step analysis, math, coding, and tools",
-      "capabilities": {
-        "input": [
-          "text"
-        ],
-        "output": [
-          "text"
-        ],
-        "streaming": "supported",
-        "tools": {
-          "calling": "unsupported",
-          "parallel": "supported",
-          "streaming": "supported",
-          "choice": {
-            "auto": "supported",
-            "required": "supported",
-            "none": "supported",
-            "specific": "supported"
-          }
-        },
-        "structuredOutput": {
-          "jsonMode": "unknown",
-          "jsonSchema": "unknown"
-        },
-        "reasoning": {
-          "supported": "supported",
-          "forms": [],
-          "canDisable": "no"
-        },
-        "promptCaching": "supported",
-        "sampling": {
-          "temperature": "supported"
-        },
-        "hostedTools": {
-          "webSearch": "supported",
-          "codeExecution": "supported"
-        }
-      },
-      "limits": {
-        "contextWindow": 32768,
-        "maxInputTokens": null,
-        "maxOutputTokens": 16384
-      },
-      "openWeights": false,
-      "knowledge": null,
-      "releasedAt": "2025-01-01",
-      "updatedAt": "2025-01-01"
-    },
-    {
-      "id": "alibaba-cn/deepseek-r1-distill-llama-8b",
-      "name": "DeepSeek R1 Distill Llama 8B",
-      "lab": "alibaba-cn",
-      "family": "deepseek-r",
-      "kind": "language",
-      "description": "DeepSeek reasoning model for multi-step analysis, math, coding, and tools",
-      "capabilities": {
-        "input": [
-          "text"
-        ],
-        "output": [
-          "text"
-        ],
-        "streaming": "supported",
-        "tools": {
-          "calling": "supported",
-          "parallel": "supported",
-          "streaming": "supported",
-          "choice": {
-            "auto": "supported",
-            "required": "supported",
-            "none": "supported",
-            "specific": "supported"
-          }
-        },
-        "structuredOutput": {
-          "jsonMode": "unknown",
-          "jsonSchema": "unknown"
-        },
-        "reasoning": {
-          "supported": "supported",
-          "forms": [],
-          "canDisable": "no"
-        },
-        "promptCaching": "supported",
-        "sampling": {
-          "temperature": "supported"
-        },
-        "hostedTools": {
-          "webSearch": "supported",
-          "codeExecution": "supported"
-        }
-      },
-      "limits": {
-        "contextWindow": 32768,
-        "maxInputTokens": null,
-        "maxOutputTokens": 16384
-      },
-      "openWeights": false,
-      "knowledge": null,
-      "releasedAt": "2025-01-01",
-      "updatedAt": "2025-01-01"
-    },
-    {
-      "id": "alibaba-cn/deepseek-r1-distill-qwen-1-5b",
-      "name": "DeepSeek R1 Distill Qwen 1.5B",
-      "lab": "alibaba-cn",
-      "family": "deepseek-r",
-      "kind": "language",
-      "description": "Qwen instruction model for multilingual chat, reasoning, and tool use",
-      "capabilities": {
-        "input": [
-          "text"
-        ],
-        "output": [
-          "text"
-        ],
-        "streaming": "supported",
-        "tools": {
-          "calling": "unsupported",
-          "parallel": "supported",
-          "streaming": "supported",
-          "choice": {
-            "auto": "supported",
-            "required": "supported",
-            "none": "supported",
-            "specific": "supported"
-          }
-        },
-        "structuredOutput": {
-          "jsonMode": "unknown",
-          "jsonSchema": "unknown"
-        },
-        "reasoning": {
-          "supported": "supported",
-          "forms": [],
-          "canDisable": "no"
-        },
-        "promptCaching": "supported",
-        "sampling": {
-          "temperature": "supported"
-        },
-        "hostedTools": {
-          "webSearch": "supported",
-          "codeExecution": "supported"
-        }
-      },
-      "limits": {
-        "contextWindow": 32768,
-        "maxInputTokens": null,
-        "maxOutputTokens": 16384
-      },
-      "openWeights": false,
-      "knowledge": null,
-      "releasedAt": "2025-01-01",
-      "updatedAt": "2025-01-01"
-    },
-    {
-      "id": "alibaba-cn/deepseek-r1-distill-qwen-14b",
-      "name": "DeepSeek R1 Distill Qwen 14B",
-      "lab": "alibaba-cn",
-      "family": "deepseek-r",
-      "kind": "language",
-      "description": "Qwen instruction model for multilingual chat, reasoning, and tool use",
-      "capabilities": {
-        "input": [
-          "text"
-        ],
-        "output": [
-          "text"
-        ],
-        "streaming": "supported",
-        "tools": {
-          "calling": "supported",
-          "parallel": "supported",
-          "streaming": "supported",
-          "choice": {
-            "auto": "supported",
-            "required": "supported",
-            "none": "supported",
-            "specific": "supported"
-          }
-        },
-        "structuredOutput": {
-          "jsonMode": "unknown",
-          "jsonSchema": "unknown"
-        },
-        "reasoning": {
-          "supported": "supported",
-          "forms": [],
-          "canDisable": "no"
-        },
-        "promptCaching": "supported",
-        "sampling": {
-          "temperature": "supported"
-        },
-        "hostedTools": {
-          "webSearch": "supported",
-          "codeExecution": "supported"
-        }
-      },
-      "limits": {
-        "contextWindow": 32768,
-        "maxInputTokens": null,
-        "maxOutputTokens": 16384
-      },
-      "openWeights": false,
-      "knowledge": null,
-      "releasedAt": "2025-01-01",
-      "updatedAt": "2025-01-01"
-    },
-    {
-      "id": "alibaba-cn/deepseek-r1-distill-qwen-32b",
-      "name": "DeepSeek R1 Distill Qwen 32B",
-      "lab": "alibaba-cn",
-      "family": "deepseek-r",
-      "kind": "language",
-      "description": "Qwen instruction model for multilingual chat, reasoning, and tool use",
-      "capabilities": {
-        "input": [
-          "text"
-        ],
-        "output": [
-          "text"
-        ],
-        "streaming": "supported",
-        "tools": {
-          "calling": "supported",
-          "parallel": "supported",
-          "streaming": "supported",
-          "choice": {
-            "auto": "supported",
-            "required": "supported",
-            "none": "supported",
-            "specific": "supported"
-          }
-        },
-        "structuredOutput": {
-          "jsonMode": "unknown",
-          "jsonSchema": "unknown"
-        },
-        "reasoning": {
-          "supported": "supported",
-          "forms": [],
-          "canDisable": "no"
-        },
-        "promptCaching": "supported",
-        "sampling": {
-          "temperature": "supported"
-        },
-        "hostedTools": {
-          "webSearch": "supported",
-          "codeExecution": "supported"
-        }
-      },
-      "limits": {
-        "contextWindow": 32768,
-        "maxInputTokens": null,
-        "maxOutputTokens": 16384
-      },
-      "openWeights": false,
-      "knowledge": null,
-      "releasedAt": "2025-01-01",
-      "updatedAt": "2025-01-01"
-    },
-    {
-      "id": "alibaba-cn/deepseek-r1-distill-qwen-7b",
-      "name": "DeepSeek R1 Distill Qwen 7B",
-      "lab": "alibaba-cn",
-      "family": "deepseek-r",
-      "kind": "language",
-      "description": "Qwen instruction model for multilingual chat, reasoning, and tool use",
-      "capabilities": {
-        "input": [
-          "text"
-        ],
-        "output": [
-          "text"
-        ],
-        "streaming": "supported",
-        "tools": {
-          "calling": "supported",
-          "parallel": "supported",
-          "streaming": "supported",
-          "choice": {
-            "auto": "supported",
-            "required": "supported",
-            "none": "supported",
-            "specific": "supported"
-          }
-        },
-        "structuredOutput": {
-          "jsonMode": "unknown",
-          "jsonSchema": "unknown"
-        },
-        "reasoning": {
-          "supported": "supported",
-          "forms": [],
-          "canDisable": "no"
-        },
-        "promptCaching": "supported",
-        "sampling": {
-          "temperature": "supported"
-        },
-        "hostedTools": {
-          "webSearch": "supported",
-          "codeExecution": "supported"
-        }
-      },
-      "limits": {
-        "contextWindow": 32768,
-        "maxInputTokens": null,
-        "maxOutputTokens": 16384
-      },
-      "openWeights": false,
-      "knowledge": null,
-      "releasedAt": "2025-01-01",
-      "updatedAt": "2025-01-01"
-    },
-    {
-      "id": "alibaba-cn/deepseek-v3",
-      "name": "DeepSeek V3",
-      "lab": "alibaba-cn",
-      "family": "deepseek",
-      "kind": "language",
-      "description": "DeepSeek chat model for instruction following, coding, and analysis",
-      "capabilities": {
-        "input": [
-          "text"
-        ],
-        "output": [
-          "text"
-        ],
-        "streaming": "supported",
-        "tools": {
-          "calling": "supported",
-          "parallel": "supported",
-          "streaming": "supported",
-          "choice": {
-            "auto": "supported",
-            "required": "supported",
-            "none": "supported",
-            "specific": "supported"
-          }
-        },
-        "structuredOutput": {
-          "jsonMode": "unknown",
-          "jsonSchema": "unknown"
-        },
-        "reasoning": {
-          "supported": "unsupported",
-          "forms": [],
-          "canDisable": "unknown"
-        },
-        "promptCaching": "supported",
-        "sampling": {
-          "temperature": "supported"
-        },
-        "hostedTools": {
-          "webSearch": "supported",
-          "codeExecution": "supported"
-        }
-      },
-      "limits": {
-        "contextWindow": 65536,
-        "maxInputTokens": null,
-        "maxOutputTokens": 8192
-      },
-      "openWeights": false,
-      "knowledge": null,
-      "releasedAt": "2024-12-01",
-      "updatedAt": "2024-12-01"
-    },
-    {
-      "id": "alibaba-cn/deepseek-v3-1",
-      "name": "DeepSeek V3.1",
-      "lab": "alibaba-cn",
-      "family": "deepseek",
-      "kind": "language",
-      "description": "DeepSeek chat model for instruction following, coding, and analysis",
-      "capabilities": {
-        "input": [
-          "text"
-        ],
-        "output": [
-          "text"
-        ],
-        "streaming": "supported",
-        "tools": {
-          "calling": "supported",
-          "parallel": "supported",
-          "streaming": "supported",
-          "choice": {
-            "auto": "supported",
-            "required": "supported",
-            "none": "supported",
-            "specific": "supported"
-          }
-        },
-        "structuredOutput": {
-          "jsonMode": "unknown",
-          "jsonSchema": "unknown"
-        },
-        "reasoning": {
-          "supported": "unsupported",
-          "forms": [],
-          "canDisable": "unknown"
-        },
-        "promptCaching": "supported",
-        "sampling": {
-          "temperature": "supported"
-        },
-        "hostedTools": {
-          "webSearch": "supported",
-          "codeExecution": "supported"
-        }
-      },
-      "limits": {
-        "contextWindow": 131072,
-        "maxInputTokens": null,
-        "maxOutputTokens": 65536
-      },
-      "openWeights": false,
-      "knowledge": null,
-      "releasedAt": "2025-01-01",
-      "updatedAt": "2025-01-01"
-    },
-    {
-      "id": "alibaba-cn/deepseek-v3-2-exp",
-      "name": "DeepSeek V3.2 Exp",
-      "lab": "alibaba-cn",
-      "family": "deepseek",
-      "kind": "language",
-      "description": "DeepSeek chat model for instruction following, coding, and analysis",
-      "capabilities": {
-        "input": [
-          "text"
-        ],
-        "output": [
-          "text"
-        ],
-        "streaming": "supported",
-        "tools": {
-          "calling": "supported",
-          "parallel": "supported",
-          "streaming": "supported",
-          "choice": {
-            "auto": "supported",
-            "required": "supported",
-            "none": "supported",
-            "specific": "supported"
-          }
-        },
-        "structuredOutput": {
-          "jsonMode": "unknown",
-          "jsonSchema": "unknown"
-        },
-        "reasoning": {
-          "supported": "unsupported",
-          "forms": [],
-          "canDisable": "unknown"
-        },
-        "promptCaching": "supported",
-        "sampling": {
-          "temperature": "supported"
-        },
-        "hostedTools": {
-          "webSearch": "supported",
-          "codeExecution": "supported"
-        }
-      },
-      "limits": {
-        "contextWindow": 131072,
-        "maxInputTokens": null,
-        "maxOutputTokens": 65536
-      },
-      "openWeights": false,
-      "knowledge": null,
-      "releasedAt": "2025-01-01",
-      "updatedAt": "2025-01-01"
-    },
-    {
-      "id": "alibaba-cn/glm-5",
-      "name": "GLM-5",
-      "lab": "alibaba-cn",
-      "family": "glm",
-      "kind": "language",
-      "description": "Flagship GLM model for hybrid reasoning, coding, and agentic engineering",
-      "capabilities": {
-        "input": [
-          "text"
-        ],
-        "output": [
-          "text"
-        ],
-        "streaming": "supported",
-        "tools": {
-          "calling": "supported",
-          "parallel": "supported",
-          "streaming": "supported",
-          "choice": {
-            "auto": "supported",
-            "required": "supported",
-            "none": "supported",
-            "specific": "supported"
-          }
-        },
-        "structuredOutput": {
-          "jsonMode": "unknown",
-          "jsonSchema": "unknown"
-        },
-        "reasoning": {
-          "supported": "supported",
-          "forms": [
-            "toggle"
-          ],
-          "canDisable": "yes"
-        },
-        "promptCaching": "supported",
-        "sampling": {
-          "temperature": "supported"
-        },
-        "hostedTools": {
-          "webSearch": "supported",
-          "codeExecution": "supported"
-        }
-      },
-      "limits": {
-        "contextWindow": 202752,
-        "maxInputTokens": null,
-        "maxOutputTokens": 16384
-      },
-      "openWeights": false,
-      "knowledge": null,
-      "releasedAt": "2026-02-11",
-      "updatedAt": "2026-02-11"
-    },
-    {
-      "id": "alibaba-cn/glm-5.1",
-      "name": "GLM-5.1",
-      "lab": "alibaba-cn",
-      "family": "glm",
-      "kind": "language",
-      "description": "Flagship GLM model for hybrid reasoning, coding, and agentic engineering",
-      "capabilities": {
-        "input": [
-          "text"
-        ],
-        "output": [
-          "text"
-        ],
-        "streaming": "supported",
-        "tools": {
-          "calling": "supported",
-          "parallel": "supported",
-          "streaming": "supported",
-          "choice": {
-            "auto": "supported",
-            "required": "supported",
-            "none": "supported",
-            "specific": "supported"
-          }
-        },
-        "structuredOutput": {
-          "jsonMode": "supported",
-          "jsonSchema": "supported"
-        },
-        "reasoning": {
-          "supported": "supported",
-          "forms": [
-            "toggle"
-          ],
-          "canDisable": "yes"
-        },
-        "promptCaching": "supported",
-        "sampling": {
-          "temperature": "supported"
-        },
-        "hostedTools": {
-          "webSearch": "supported",
-          "codeExecution": "supported"
-        }
-      },
-      "limits": {
-        "contextWindow": 202752,
-        "maxInputTokens": null,
-        "maxOutputTokens": 128000
-      },
-      "openWeights": true,
-      "knowledge": null,
-      "releasedAt": "2026-04-14",
-      "updatedAt": "2026-04-14"
-    },
-    {
-      "id": "alibaba-cn/kimi-k2-thinking",
-      "name": "Moonshot Kimi K2 Thinking",
-      "lab": "alibaba-cn",
-      "family": "kimi",
-      "kind": "language",
-      "description": "Kimi reasoning model for long-horizon research, planning, and tool use",
-      "capabilities": {
-        "input": [
-          "text"
-        ],
-        "output": [
-          "text"
-        ],
-        "streaming": "supported",
-        "tools": {
-          "calling": "supported",
-          "parallel": "supported",
-          "streaming": "supported",
-          "choice": {
-            "auto": "supported",
-            "required": "supported",
-            "none": "supported",
-            "specific": "supported"
-          }
-        },
-        "structuredOutput": {
-          "jsonMode": "supported",
-          "jsonSchema": "supported"
-        },
-        "reasoning": {
-          "supported": "supported",
-          "forms": [],
-          "canDisable": "no"
-        },
-        "promptCaching": "supported",
-        "sampling": {
-          "temperature": "supported"
-        },
-        "hostedTools": {
-          "webSearch": "supported",
-          "codeExecution": "supported"
-        }
-      },
-      "limits": {
-        "contextWindow": 262144,
-        "maxInputTokens": null,
-        "maxOutputTokens": 16384
-      },
-      "openWeights": true,
-      "knowledge": null,
-      "releasedAt": "2025-11-06",
-      "updatedAt": "2025-11-06"
-    },
-    {
-      "id": "alibaba-cn/kimi-k2.5",
-      "name": "Moonshot Kimi K2.5",
-      "lab": "alibaba-cn",
-      "family": "kimi",
-      "kind": "language",
-      "description": "Kimi multimodal agent model for visual understanding, coding, and planning",
-      "capabilities": {
-        "input": [
-          "text",
-          "image",
-          "video"
-        ],
-        "output": [
-          "text"
-        ],
-        "streaming": "supported",
-        "tools": {
-          "calling": "supported",
-          "parallel": "supported",
-          "streaming": "supported",
-          "choice": {
-            "auto": "supported",
-            "required": "supported",
-            "none": "supported",
-            "specific": "supported"
-          }
-        },
-        "structuredOutput": {
-          "jsonMode": "unsupported",
-          "jsonSchema": "unsupported"
-        },
-        "reasoning": {
-          "supported": "supported",
-          "forms": [
-            "toggle"
-          ],
-          "canDisable": "yes"
-        },
-        "promptCaching": "supported",
-        "sampling": {
-          "temperature": "supported"
-        },
-        "hostedTools": {
-          "webSearch": "supported",
-          "codeExecution": "supported"
-        }
-      },
-      "limits": {
-        "contextWindow": 262144,
-        "maxInputTokens": null,
-        "maxOutputTokens": 32768
-      },
-      "openWeights": true,
-      "knowledge": "2025-01",
-      "releasedAt": "2026-01-27",
-      "updatedAt": "2026-01-27"
-    },
-    {
-      "id": "alibaba-cn/kimi-k2.6",
-      "name": "Moonshot Kimi K2.6",
-      "lab": "alibaba-cn",
-      "family": "kimi",
-      "kind": "language",
-      "description": "Kimi multimodal agent model for visual understanding, coding, and planning",
-      "capabilities": {
-        "input": [
-          "text",
-          "image",
-          "video"
-        ],
-        "output": [
-          "text"
-        ],
-        "streaming": "supported",
-        "tools": {
-          "calling": "supported",
-          "parallel": "supported",
-          "streaming": "supported",
-          "choice": {
-            "auto": "supported",
-            "required": "supported",
-            "none": "supported",
-            "specific": "supported"
-          }
-        },
-        "structuredOutput": {
-          "jsonMode": "unsupported",
-          "jsonSchema": "unsupported"
-        },
-        "reasoning": {
-          "supported": "supported",
-          "forms": [
-            "toggle"
-          ],
-          "canDisable": "yes"
-        },
-        "promptCaching": "supported",
-        "sampling": {
-          "temperature": "supported"
-        },
-        "hostedTools": {
-          "webSearch": "supported",
-          "codeExecution": "supported"
-        }
-      },
-      "limits": {
-        "contextWindow": 262144,
-        "maxInputTokens": null,
-        "maxOutputTokens": 16384
-      },
-      "openWeights": true,
-      "knowledge": "2025-01",
-      "releasedAt": "2026-04-21",
-      "updatedAt": "2026-04-21"
-    },
-    {
-      "id": "alibaba-cn/kimi/kimi-k2.5",
-      "name": "kimi/kimi-k2.5",
-      "lab": "alibaba-cn",
-      "family": "kimi",
-      "kind": "language",
-      "description": "Kimi multimodal agent model for visual understanding, coding, and planning",
-      "capabilities": {
-        "input": [
-          "text",
-          "image",
-          "video"
-        ],
-        "output": [
-          "text"
-        ],
-        "streaming": "supported",
-        "tools": {
-          "calling": "supported",
-          "parallel": "supported",
-          "streaming": "supported",
-          "choice": {
-            "auto": "supported",
-            "required": "supported",
-            "none": "supported",
-            "specific": "supported"
-          }
-        },
-        "structuredOutput": {
-          "jsonMode": "supported",
-          "jsonSchema": "supported"
-        },
-        "reasoning": {
-          "supported": "supported",
-          "forms": [
-            "toggle"
-          ],
-          "canDisable": "yes"
-        },
-        "promptCaching": "supported",
-        "sampling": {
-          "temperature": "unsupported"
-        },
-        "hostedTools": {
-          "webSearch": "supported",
-          "codeExecution": "supported"
-        }
-      },
-      "limits": {
-        "contextWindow": 262144,
-        "maxInputTokens": null,
-        "maxOutputTokens": 262144
-      },
-      "openWeights": true,
-      "knowledge": "2025-01",
-      "releasedAt": "2026-01-27",
-      "updatedAt": "2026-01-27"
-    },
-    {
-      "id": "alibaba-cn/moonshot-kimi-k2-instruct",
-      "name": "Moonshot Kimi K2 Instruct",
-      "lab": "alibaba-cn",
-      "family": "kimi",
-      "kind": "language",
-      "description": "Kimi model for long-context chat, coding, and agentic reasoning",
-      "capabilities": {
-        "input": [
-          "text"
-        ],
-        "output": [
-          "text"
-        ],
-        "streaming": "supported",
-        "tools": {
-          "calling": "supported",
-          "parallel": "supported",
-          "streaming": "supported",
-          "choice": {
-            "auto": "supported",
-            "required": "supported",
-            "none": "supported",
-            "specific": "supported"
-          }
-        },
-        "structuredOutput": {
-          "jsonMode": "unsupported",
-          "jsonSchema": "unsupported"
-        },
-        "reasoning": {
-          "supported": "unsupported",
-          "forms": [],
-          "canDisable": "unknown"
-        },
-        "promptCaching": "supported",
-        "sampling": {
-          "temperature": "supported"
-        },
-        "hostedTools": {
-          "webSearch": "supported",
-          "codeExecution": "supported"
-        }
-      },
-      "limits": {
-        "contextWindow": 131072,
-        "maxInputTokens": null,
-        "maxOutputTokens": 8192
-      },
-      "openWeights": true,
-      "knowledge": null,
-      "releasedAt": "2025-01-01",
-      "updatedAt": "2025-01-01"
-    },
     {
       "id": "alibaba-cn/qwen-deep-research",
       "name": "Qwen Deep Research",
@@ -1701,63 +605,6 @@ const raw: unknown = {
       "updatedAt": "2024-01"
     },
     {
-      "id": "alibaba-cn/qwen-flash",
-      "name": "Qwen Flash",
-      "lab": "alibaba-cn",
-      "family": "qwen-flash",
-      "kind": "language",
-      "description": "Efficient Qwen model for fast chat, extraction, and high-volume workloads",
-      "capabilities": {
-        "input": [
-          "text"
-        ],
-        "output": [
-          "text"
-        ],
-        "streaming": "supported",
-        "tools": {
-          "calling": "supported",
-          "parallel": "supported",
-          "streaming": "supported",
-          "choice": {
-            "auto": "supported",
-            "required": "supported",
-            "none": "supported",
-            "specific": "supported"
-          }
-        },
-        "structuredOutput": {
-          "jsonMode": "supported",
-          "jsonSchema": "supported"
-        },
-        "reasoning": {
-          "supported": "supported",
-          "forms": [
-            "toggle",
-            "budget_tokens"
-          ],
-          "canDisable": "yes"
-        },
-        "promptCaching": "supported",
-        "sampling": {
-          "temperature": "supported"
-        },
-        "hostedTools": {
-          "webSearch": "supported",
-          "codeExecution": "supported"
-        }
-      },
-      "limits": {
-        "contextWindow": 1000000,
-        "maxInputTokens": null,
-        "maxOutputTokens": 32768
-      },
-      "openWeights": false,
-      "knowledge": "2024-04",
-      "releasedAt": "2025-07-28",
-      "updatedAt": "2025-07-28"
-    },
-    {
       "id": "alibaba-cn/qwen-long",
       "name": "Qwen Long",
       "lab": "alibaba-cn",
@@ -1810,225 +657,6 @@ const raw: unknown = {
       "knowledge": "2024-04",
       "releasedAt": "2025-01-25",
       "updatedAt": "2025-01-25"
-    },
-    {
-      "id": "alibaba-cn/qwen-math-turbo",
-      "name": "Qwen Math Turbo",
-      "lab": "alibaba-cn",
-      "family": "qwen-math-turbo",
-      "kind": "language",
-      "description": "Efficient Qwen model for fast chat, extraction, and high-volume workloads",
-      "capabilities": {
-        "input": [
-          "text"
-        ],
-        "output": [
-          "text"
-        ],
-        "streaming": "supported",
-        "tools": {
-          "calling": "supported",
-          "parallel": "supported",
-          "streaming": "supported",
-          "choice": {
-            "auto": "supported",
-            "required": "supported",
-            "none": "supported",
-            "specific": "supported"
-          }
-        },
-        "structuredOutput": {
-          "jsonMode": "unknown",
-          "jsonSchema": "unknown"
-        },
-        "reasoning": {
-          "supported": "unsupported",
-          "forms": [],
-          "canDisable": "unknown"
-        },
-        "promptCaching": "supported",
-        "sampling": {
-          "temperature": "supported"
-        },
-        "hostedTools": {
-          "webSearch": "supported",
-          "codeExecution": "supported"
-        }
-      },
-      "limits": {
-        "contextWindow": 4096,
-        "maxInputTokens": null,
-        "maxOutputTokens": 3072
-      },
-      "openWeights": false,
-      "knowledge": "2024-04",
-      "releasedAt": "2024-09-19",
-      "updatedAt": "2024-09-19"
-    },
-    {
-      "id": "alibaba-cn/qwen-max",
-      "name": "Qwen Max",
-      "lab": "alibaba-cn",
-      "family": "qwen-max",
-      "kind": "language",
-      "description": "Flagship Qwen model for complex reasoning, coding, and agentic workflows",
-      "capabilities": {
-        "input": [
-          "text"
-        ],
-        "output": [
-          "text"
-        ],
-        "streaming": "supported",
-        "tools": {
-          "calling": "supported",
-          "parallel": "supported",
-          "streaming": "supported",
-          "choice": {
-            "auto": "supported",
-            "required": "supported",
-            "none": "supported",
-            "specific": "supported"
-          }
-        },
-        "structuredOutput": {
-          "jsonMode": "supported",
-          "jsonSchema": "supported"
-        },
-        "reasoning": {
-          "supported": "unsupported",
-          "forms": [],
-          "canDisable": "unknown"
-        },
-        "promptCaching": "supported",
-        "sampling": {
-          "temperature": "supported"
-        },
-        "hostedTools": {
-          "webSearch": "supported",
-          "codeExecution": "supported"
-        }
-      },
-      "limits": {
-        "contextWindow": 131072,
-        "maxInputTokens": null,
-        "maxOutputTokens": 8192
-      },
-      "openWeights": false,
-      "knowledge": "2024-04",
-      "releasedAt": "2024-04-03",
-      "updatedAt": "2025-01-25"
-    },
-    {
-      "id": "alibaba-cn/qwen-mt-plus",
-      "name": "Qwen-MT Plus",
-      "lab": "alibaba-cn",
-      "family": "qwen-mt-plus",
-      "kind": "language",
-      "description": "Translation model for multilingual conversion, localization, and cross-language workflows",
-      "capabilities": {
-        "input": [
-          "text"
-        ],
-        "output": [
-          "text"
-        ],
-        "streaming": "supported",
-        "tools": {
-          "calling": "unsupported",
-          "parallel": "supported",
-          "streaming": "supported",
-          "choice": {
-            "auto": "supported",
-            "required": "supported",
-            "none": "supported",
-            "specific": "supported"
-          }
-        },
-        "structuredOutput": {
-          "jsonMode": "unknown",
-          "jsonSchema": "unknown"
-        },
-        "reasoning": {
-          "supported": "unsupported",
-          "forms": [],
-          "canDisable": "unknown"
-        },
-        "promptCaching": "supported",
-        "sampling": {
-          "temperature": "supported"
-        },
-        "hostedTools": {
-          "webSearch": "supported",
-          "codeExecution": "supported"
-        }
-      },
-      "limits": {
-        "contextWindow": 16384,
-        "maxInputTokens": null,
-        "maxOutputTokens": 8192
-      },
-      "openWeights": false,
-      "knowledge": "2024-04",
-      "releasedAt": "2025-01",
-      "updatedAt": "2025-01"
-    },
-    {
-      "id": "alibaba-cn/qwen-plus",
-      "name": "Qwen Plus",
-      "lab": "alibaba-cn",
-      "family": "qwen-plus",
-      "kind": "language",
-      "description": "Qwen instruction model for multilingual chat, reasoning, and tool use",
-      "capabilities": {
-        "input": [
-          "text"
-        ],
-        "output": [
-          "text"
-        ],
-        "streaming": "supported",
-        "tools": {
-          "calling": "supported",
-          "parallel": "supported",
-          "streaming": "supported",
-          "choice": {
-            "auto": "supported",
-            "required": "supported",
-            "none": "supported",
-            "specific": "supported"
-          }
-        },
-        "structuredOutput": {
-          "jsonMode": "supported",
-          "jsonSchema": "supported"
-        },
-        "reasoning": {
-          "supported": "supported",
-          "forms": [
-            "toggle",
-            "budget_tokens"
-          ],
-          "canDisable": "yes"
-        },
-        "promptCaching": "supported",
-        "sampling": {
-          "temperature": "supported"
-        },
-        "hostedTools": {
-          "webSearch": "supported",
-          "codeExecution": "supported"
-        }
-      },
-      "limits": {
-        "contextWindow": 1000000,
-        "maxInputTokens": null,
-        "maxOutputTokens": 32768
-      },
-      "openWeights": false,
-      "knowledge": "2024-04",
-      "releasedAt": "2024-01-25",
-      "updatedAt": "2025-09-11"
     },
     {
       "id": "alibaba-cn/qwen-plus-character",
@@ -2194,60 +822,6 @@ const raw: unknown = {
       "updatedAt": "2025-09-08"
     },
     {
-      "id": "alibaba-cn/qwen3-coder-flash",
-      "name": "Qwen3 Coder Flash",
-      "lab": "alibaba-cn",
-      "family": "qwen-coder-flash",
-      "kind": "language",
-      "description": "Qwen coding model for software agents, repository edits, and code reasoning",
-      "capabilities": {
-        "input": [
-          "text"
-        ],
-        "output": [
-          "text"
-        ],
-        "streaming": "supported",
-        "tools": {
-          "calling": "supported",
-          "parallel": "supported",
-          "streaming": "supported",
-          "choice": {
-            "auto": "supported",
-            "required": "supported",
-            "none": "supported",
-            "specific": "supported"
-          }
-        },
-        "structuredOutput": {
-          "jsonMode": "supported",
-          "jsonSchema": "supported"
-        },
-        "reasoning": {
-          "supported": "unsupported",
-          "forms": [],
-          "canDisable": "unknown"
-        },
-        "promptCaching": "supported",
-        "sampling": {
-          "temperature": "supported"
-        },
-        "hostedTools": {
-          "webSearch": "supported",
-          "codeExecution": "supported"
-        }
-      },
-      "limits": {
-        "contextWindow": 1000000,
-        "maxInputTokens": null,
-        "maxOutputTokens": 65536
-      },
-      "openWeights": false,
-      "knowledge": "2025-04",
-      "releasedAt": "2025-07-28",
-      "updatedAt": "2025-07-28"
-    },
-    {
       "id": "alibaba-cn/qwen3-omni-flash",
       "name": "Qwen3-Omni Flash",
       "lab": "alibaba-cn",
@@ -2307,521 +881,6 @@ const raw: unknown = {
       "knowledge": "2024-04",
       "releasedAt": "2025-09-15",
       "updatedAt": "2025-09-15"
-    },
-    {
-      "id": "alibaba-cn/qwen3-vl-plus",
-      "name": "Qwen3-VL Plus",
-      "lab": "alibaba-cn",
-      "family": "qwen-vl-plus",
-      "kind": "language",
-      "description": "Qwen vision-language model for visual reasoning, documents, and agent tasks",
-      "capabilities": {
-        "input": [
-          "text",
-          "image",
-          "video"
-        ],
-        "output": [
-          "text"
-        ],
-        "streaming": "supported",
-        "tools": {
-          "calling": "supported",
-          "parallel": "supported",
-          "streaming": "supported",
-          "choice": {
-            "auto": "supported",
-            "required": "supported",
-            "none": "supported",
-            "specific": "supported"
-          }
-        },
-        "structuredOutput": {
-          "jsonMode": "supported",
-          "jsonSchema": "supported"
-        },
-        "reasoning": {
-          "supported": "supported",
-          "forms": [
-            "toggle",
-            "budget_tokens"
-          ],
-          "canDisable": "yes"
-        },
-        "promptCaching": "supported",
-        "sampling": {
-          "temperature": "supported"
-        },
-        "hostedTools": {
-          "webSearch": "supported",
-          "codeExecution": "supported"
-        }
-      },
-      "limits": {
-        "contextWindow": 262144,
-        "maxInputTokens": null,
-        "maxOutputTokens": 32768
-      },
-      "openWeights": false,
-      "knowledge": "2025-04",
-      "releasedAt": "2025-09-23",
-      "updatedAt": "2025-09-23"
-    },
-    {
-      "id": "alibaba-cn/qwen3.5-397b-a17b",
-      "name": "Qwen3.5 397B-A17B",
-      "lab": "alibaba-cn",
-      "family": "qwen",
-      "kind": "language",
-      "description": "Qwen vision-language model for visual reasoning, documents, and agent tasks",
-      "capabilities": {
-        "input": [
-          "text",
-          "image",
-          "video"
-        ],
-        "output": [
-          "text"
-        ],
-        "streaming": "supported",
-        "tools": {
-          "calling": "supported",
-          "parallel": "supported",
-          "streaming": "supported",
-          "choice": {
-            "auto": "supported",
-            "required": "supported",
-            "none": "supported",
-            "specific": "supported"
-          }
-        },
-        "structuredOutput": {
-          "jsonMode": "supported",
-          "jsonSchema": "supported"
-        },
-        "reasoning": {
-          "supported": "supported",
-          "forms": [
-            "toggle",
-            "budget_tokens"
-          ],
-          "canDisable": "yes"
-        },
-        "promptCaching": "supported",
-        "sampling": {
-          "temperature": "supported"
-        },
-        "hostedTools": {
-          "webSearch": "supported",
-          "codeExecution": "supported"
-        }
-      },
-      "limits": {
-        "contextWindow": 262144,
-        "maxInputTokens": null,
-        "maxOutputTokens": 65536
-      },
-      "openWeights": true,
-      "knowledge": "2025-04",
-      "releasedAt": "2026-02-16",
-      "updatedAt": "2026-02-16"
-    },
-    {
-      "id": "alibaba-cn/qwen3.5-flash",
-      "name": "Qwen3.5 Flash",
-      "lab": "alibaba-cn",
-      "family": "qwen-flash",
-      "kind": "language",
-      "description": "Qwen vision-language model for visual reasoning, documents, and agent tasks",
-      "capabilities": {
-        "input": [
-          "text",
-          "image",
-          "video"
-        ],
-        "output": [
-          "text"
-        ],
-        "streaming": "supported",
-        "tools": {
-          "calling": "supported",
-          "parallel": "supported",
-          "streaming": "supported",
-          "choice": {
-            "auto": "supported",
-            "required": "supported",
-            "none": "supported",
-            "specific": "supported"
-          }
-        },
-        "structuredOutput": {
-          "jsonMode": "supported",
-          "jsonSchema": "supported"
-        },
-        "reasoning": {
-          "supported": "supported",
-          "forms": [
-            "toggle",
-            "budget_tokens"
-          ],
-          "canDisable": "yes"
-        },
-        "promptCaching": "supported",
-        "sampling": {
-          "temperature": "supported"
-        },
-        "hostedTools": {
-          "webSearch": "supported",
-          "codeExecution": "supported"
-        }
-      },
-      "limits": {
-        "contextWindow": 1000000,
-        "maxInputTokens": null,
-        "maxOutputTokens": 65536
-      },
-      "openWeights": false,
-      "knowledge": "2025-04",
-      "releasedAt": "2026-02-23",
-      "updatedAt": "2026-09-22"
-    },
-    {
-      "id": "alibaba-cn/qwen3.5-plus",
-      "name": "Qwen3.5 Plus",
-      "lab": "alibaba-cn",
-      "family": "qwen-plus",
-      "kind": "language",
-      "description": "Qwen vision-language model for visual reasoning, documents, and agent tasks",
-      "capabilities": {
-        "input": [
-          "text",
-          "image",
-          "video"
-        ],
-        "output": [
-          "text"
-        ],
-        "streaming": "supported",
-        "tools": {
-          "calling": "supported",
-          "parallel": "supported",
-          "streaming": "supported",
-          "choice": {
-            "auto": "supported",
-            "required": "supported",
-            "none": "supported",
-            "specific": "supported"
-          }
-        },
-        "structuredOutput": {
-          "jsonMode": "supported",
-          "jsonSchema": "supported"
-        },
-        "reasoning": {
-          "supported": "supported",
-          "forms": [
-            "toggle",
-            "budget_tokens"
-          ],
-          "canDisable": "yes"
-        },
-        "promptCaching": "supported",
-        "sampling": {
-          "temperature": "supported"
-        },
-        "hostedTools": {
-          "webSearch": "supported",
-          "codeExecution": "supported"
-        }
-      },
-      "limits": {
-        "contextWindow": 1000000,
-        "maxInputTokens": null,
-        "maxOutputTokens": 65536
-      },
-      "openWeights": false,
-      "knowledge": "2025-04",
-      "releasedAt": "2026-02-16",
-      "updatedAt": "2026-09-22"
-    },
-    {
-      "id": "alibaba-cn/qwen3.6-plus",
-      "name": "Qwen3.6 Plus",
-      "lab": "alibaba-cn",
-      "family": "qwen-plus",
-      "kind": "language",
-      "description": "Qwen vision-language model for visual reasoning, documents, and agent tasks",
-      "capabilities": {
-        "input": [
-          "text",
-          "image",
-          "video"
-        ],
-        "output": [
-          "text"
-        ],
-        "streaming": "supported",
-        "tools": {
-          "calling": "supported",
-          "parallel": "supported",
-          "streaming": "supported",
-          "choice": {
-            "auto": "supported",
-            "required": "supported",
-            "none": "supported",
-            "specific": "supported"
-          }
-        },
-        "structuredOutput": {
-          "jsonMode": "supported",
-          "jsonSchema": "supported"
-        },
-        "reasoning": {
-          "supported": "supported",
-          "forms": [
-            "toggle",
-            "budget_tokens"
-          ],
-          "canDisable": "yes"
-        },
-        "promptCaching": "supported",
-        "sampling": {
-          "temperature": "supported"
-        },
-        "hostedTools": {
-          "webSearch": "supported",
-          "codeExecution": "supported"
-        }
-      },
-      "limits": {
-        "contextWindow": 1000000,
-        "maxInputTokens": null,
-        "maxOutputTokens": 65536
-      },
-      "openWeights": false,
-      "knowledge": "2025-04",
-      "releasedAt": "2026-04-02",
-      "updatedAt": "2026-04-02"
-    },
-    {
-      "id": "alibaba-cn/siliconflow/deepseek-r1-0528",
-      "name": "siliconflow/deepseek-r1-0528",
-      "lab": "alibaba-cn",
-      "family": "deepseek-r",
-      "kind": "language",
-      "description": "DeepSeek reasoning model for multi-step analysis, math, coding, and tools",
-      "capabilities": {
-        "input": [
-          "text"
-        ],
-        "output": [
-          "text"
-        ],
-        "streaming": "supported",
-        "tools": {
-          "calling": "supported",
-          "parallel": "supported",
-          "streaming": "supported",
-          "choice": {
-            "auto": "supported",
-            "required": "supported",
-            "none": "supported",
-            "specific": "supported"
-          }
-        },
-        "structuredOutput": {
-          "jsonMode": "supported",
-          "jsonSchema": "supported"
-        },
-        "reasoning": {
-          "supported": "supported",
-          "forms": [],
-          "canDisable": "no"
-        },
-        "promptCaching": "supported",
-        "sampling": {
-          "temperature": "supported"
-        },
-        "hostedTools": {
-          "webSearch": "supported",
-          "codeExecution": "supported"
-        }
-      },
-      "limits": {
-        "contextWindow": 163840,
-        "maxInputTokens": null,
-        "maxOutputTokens": 32768
-      },
-      "openWeights": false,
-      "knowledge": null,
-      "releasedAt": "2025-05-28",
-      "updatedAt": "2025-11-25"
-    },
-    {
-      "id": "alibaba-cn/siliconflow/deepseek-v3-0324",
-      "name": "siliconflow/deepseek-v3-0324",
-      "lab": "alibaba-cn",
-      "family": "deepseek",
-      "kind": "language",
-      "description": "DeepSeek chat model for instruction following, coding, and analysis",
-      "capabilities": {
-        "input": [
-          "text"
-        ],
-        "output": [
-          "text"
-        ],
-        "streaming": "supported",
-        "tools": {
-          "calling": "supported",
-          "parallel": "supported",
-          "streaming": "supported",
-          "choice": {
-            "auto": "supported",
-            "required": "supported",
-            "none": "supported",
-            "specific": "supported"
-          }
-        },
-        "structuredOutput": {
-          "jsonMode": "supported",
-          "jsonSchema": "supported"
-        },
-        "reasoning": {
-          "supported": "unsupported",
-          "forms": [],
-          "canDisable": "unknown"
-        },
-        "promptCaching": "supported",
-        "sampling": {
-          "temperature": "supported"
-        },
-        "hostedTools": {
-          "webSearch": "supported",
-          "codeExecution": "supported"
-        }
-      },
-      "limits": {
-        "contextWindow": 163840,
-        "maxInputTokens": null,
-        "maxOutputTokens": 163840
-      },
-      "openWeights": false,
-      "knowledge": null,
-      "releasedAt": "2024-12-26",
-      "updatedAt": "2025-11-25"
-    },
-    {
-      "id": "alibaba-cn/siliconflow/deepseek-v3.1-terminus",
-      "name": "siliconflow/deepseek-v3.1-terminus",
-      "lab": "alibaba-cn",
-      "family": "deepseek",
-      "kind": "language",
-      "description": "DeepSeek chat model for instruction following, coding, and analysis",
-      "capabilities": {
-        "input": [
-          "text"
-        ],
-        "output": [
-          "text"
-        ],
-        "streaming": "supported",
-        "tools": {
-          "calling": "supported",
-          "parallel": "supported",
-          "streaming": "supported",
-          "choice": {
-            "auto": "supported",
-            "required": "supported",
-            "none": "supported",
-            "specific": "supported"
-          }
-        },
-        "structuredOutput": {
-          "jsonMode": "supported",
-          "jsonSchema": "supported"
-        },
-        "reasoning": {
-          "supported": "supported",
-          "forms": [
-            "toggle"
-          ],
-          "canDisable": "yes"
-        },
-        "promptCaching": "supported",
-        "sampling": {
-          "temperature": "supported"
-        },
-        "hostedTools": {
-          "webSearch": "supported",
-          "codeExecution": "supported"
-        }
-      },
-      "limits": {
-        "contextWindow": 163840,
-        "maxInputTokens": null,
-        "maxOutputTokens": 65536
-      },
-      "openWeights": false,
-      "knowledge": null,
-      "releasedAt": "2025-09-29",
-      "updatedAt": "2025-11-25"
-    },
-    {
-      "id": "alibaba-cn/siliconflow/deepseek-v3.2",
-      "name": "siliconflow/deepseek-v3.2",
-      "lab": "alibaba-cn",
-      "family": "deepseek",
-      "kind": "language",
-      "description": "DeepSeek chat model for instruction following, coding, and analysis",
-      "capabilities": {
-        "input": [
-          "text"
-        ],
-        "output": [
-          "text"
-        ],
-        "streaming": "supported",
-        "tools": {
-          "calling": "supported",
-          "parallel": "supported",
-          "streaming": "supported",
-          "choice": {
-            "auto": "supported",
-            "required": "supported",
-            "none": "supported",
-            "specific": "supported"
-          }
-        },
-        "structuredOutput": {
-          "jsonMode": "supported",
-          "jsonSchema": "supported"
-        },
-        "reasoning": {
-          "supported": "supported",
-          "forms": [
-            "toggle"
-          ],
-          "canDisable": "yes"
-        },
-        "promptCaching": "supported",
-        "sampling": {
-          "temperature": "supported"
-        },
-        "hostedTools": {
-          "webSearch": "supported",
-          "codeExecution": "supported"
-        }
-      },
-      "limits": {
-        "contextWindow": 163840,
-        "maxInputTokens": null,
-        "maxOutputTokens": 65536
-      },
-      "openWeights": false,
-      "knowledge": null,
-      "releasedAt": "2025-12-03",
-      "updatedAt": "2025-12-03"
     },
     {
       "id": "alibaba-cn/tongyi-intent-detect-v3",
@@ -2930,60 +989,6 @@ const raw: unknown = {
       "knowledge": null,
       "releasedAt": "2026-02-12",
       "updatedAt": "2026-02-12"
-    },
-    {
-      "id": "alibaba-coding-plan-cn/glm-4.7",
-      "name": "GLM-4.7",
-      "lab": "alibaba-coding-plan-cn",
-      "family": "glm",
-      "kind": "language",
-      "description": "Flagship GLM model for hybrid reasoning, coding, and agentic engineering",
-      "capabilities": {
-        "input": [
-          "text"
-        ],
-        "output": [
-          "text"
-        ],
-        "streaming": "supported",
-        "tools": {
-          "calling": "supported",
-          "parallel": "supported",
-          "streaming": "supported",
-          "choice": {
-            "auto": "supported",
-            "required": "supported",
-            "none": "supported",
-            "specific": "supported"
-          }
-        },
-        "structuredOutput": {
-          "jsonMode": "unknown",
-          "jsonSchema": "unknown"
-        },
-        "reasoning": {
-          "supported": "supported",
-          "forms": [],
-          "canDisable": "no"
-        },
-        "promptCaching": "supported",
-        "sampling": {
-          "temperature": "supported"
-        },
-        "hostedTools": {
-          "webSearch": "supported",
-          "codeExecution": "supported"
-        }
-      },
-      "limits": {
-        "contextWindow": 202752,
-        "maxInputTokens": null,
-        "maxOutputTokens": 16384
-      },
-      "openWeights": true,
-      "knowledge": "2025-04",
-      "releasedAt": "2025-12-22",
-      "updatedAt": "2025-12-22"
     },
     {
       "id": "alibaba-coding-plan-cn/glm-5",
@@ -3152,7 +1157,7 @@ const raw: unknown = {
         "maxOutputTokens": 65536
       },
       "openWeights": false,
-      "knowledge": "2025-04",
+      "knowledge": null,
       "releasedAt": "2026-02-16",
       "updatedAt": "2026-02-16"
     },
@@ -3211,7 +1216,7 @@ const raw: unknown = {
         "maxOutputTokens": 65536
       },
       "openWeights": false,
-      "knowledge": "2025-04",
+      "knowledge": null,
       "releasedAt": "2026-04-02",
       "updatedAt": "2026-04-02"
     },
@@ -3268,60 +1273,6 @@ const raw: unknown = {
       "knowledge": null,
       "releasedAt": "2026-02-12",
       "updatedAt": "2026-02-12"
-    },
-    {
-      "id": "alibaba-coding-plan/glm-4.7",
-      "name": "GLM-4.7",
-      "lab": "alibaba-coding-plan",
-      "family": "glm",
-      "kind": "language",
-      "description": "Flagship GLM model for hybrid reasoning, coding, and agentic engineering",
-      "capabilities": {
-        "input": [
-          "text"
-        ],
-        "output": [
-          "text"
-        ],
-        "streaming": "supported",
-        "tools": {
-          "calling": "supported",
-          "parallel": "supported",
-          "streaming": "supported",
-          "choice": {
-            "auto": "supported",
-            "required": "supported",
-            "none": "supported",
-            "specific": "supported"
-          }
-        },
-        "structuredOutput": {
-          "jsonMode": "unknown",
-          "jsonSchema": "unknown"
-        },
-        "reasoning": {
-          "supported": "supported",
-          "forms": [],
-          "canDisable": "no"
-        },
-        "promptCaching": "supported",
-        "sampling": {
-          "temperature": "supported"
-        },
-        "hostedTools": {
-          "webSearch": "supported",
-          "codeExecution": "supported"
-        }
-      },
-      "limits": {
-        "contextWindow": 202752,
-        "maxInputTokens": null,
-        "maxOutputTokens": 16384
-      },
-      "openWeights": true,
-      "knowledge": "2025-04",
-      "releasedAt": "2025-12-22",
-      "updatedAt": "2025-12-22"
     },
     {
       "id": "alibaba-coding-plan/glm-5",
@@ -3492,7 +1443,7 @@ const raw: unknown = {
         "maxOutputTokens": 65536
       },
       "openWeights": false,
-      "knowledge": "2025-04",
+      "knowledge": null,
       "releasedAt": "2026-02-16",
       "updatedAt": "2026-02-16"
     },
@@ -3551,7 +1502,7 @@ const raw: unknown = {
         "maxOutputTokens": 65536
       },
       "openWeights": false,
-      "knowledge": "2025-04",
+      "knowledge": null,
       "releasedAt": "2026-04-02",
       "updatedAt": "2026-04-02"
     },
@@ -3728,7 +1679,8 @@ const raw: unknown = {
       "description": "Image model for prompt-driven generation, editing, and visual design workflows",
       "capabilities": {
         "input": [
-          "text"
+          "text",
+          "image"
         ],
         "output": [
           "image"
@@ -3782,7 +1734,8 @@ const raw: unknown = {
       "description": "Image model for prompt-driven generation, editing, and visual design workflows",
       "capabilities": {
         "input": [
-          "text"
+          "text",
+          "image"
         ],
         "output": [
           "image"
@@ -3836,7 +1789,8 @@ const raw: unknown = {
       "description": "Image model for prompt-driven generation, editing, and visual design workflows",
       "capabilities": {
         "input": [
-          "text"
+          "text",
+          "image"
         ],
         "output": [
           "image"
@@ -3890,7 +1844,8 @@ const raw: unknown = {
       "description": "Image model for prompt-driven generation, editing, and visual design workflows",
       "capabilities": {
         "input": [
-          "text"
+          "text",
+          "image"
         ],
         "output": [
           "image"
@@ -4108,7 +2063,8 @@ const raw: unknown = {
       "description": "Image model for prompt-driven generation, editing, and visual design workflows",
       "capabilities": {
         "input": [
-          "text"
+          "text",
+          "image"
         ],
         "output": [
           "image"
@@ -4162,7 +2118,8 @@ const raw: unknown = {
       "description": "Image model for prompt-driven generation, editing, and visual design workflows",
       "capabilities": {
         "input": [
-          "text"
+          "text",
+          "image"
         ],
         "output": [
           "image"
@@ -4216,7 +2173,8 @@ const raw: unknown = {
       "description": "Image model for prompt-driven generation, editing, and visual design workflows",
       "capabilities": {
         "input": [
-          "text"
+          "text",
+          "image"
         ],
         "output": [
           "image"
@@ -4270,7 +2228,8 @@ const raw: unknown = {
       "description": "Image model for prompt-driven generation, editing, and visual design workflows",
       "capabilities": {
         "input": [
-          "text"
+          "text",
+          "image"
         ],
         "output": [
           "image"
@@ -4373,6 +2332,60 @@ const raw: unknown = {
       "updatedAt": "2025-07-28"
     },
     {
+      "id": "alibaba/qwen-flash-character",
+      "name": "Qwen Flash Character",
+      "lab": "alibaba",
+      "family": "qwen-flash",
+      "kind": "language",
+      "description": "Fast, low-cost Qwen role-playing model for multilingual character chat",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "unsupported",
+          "parallel": "supported",
+          "streaming": "supported",
+          "choice": {
+            "auto": "supported",
+            "required": "supported",
+            "none": "supported",
+            "specific": "supported"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "unsupported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "supported",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "supported",
+          "codeExecution": "supported"
+        }
+      },
+      "limits": {
+        "contextWindow": 32768,
+        "maxInputTokens": null,
+        "maxOutputTokens": 32768
+      },
+      "openWeights": false,
+      "knowledge": null,
+      "releasedAt": "2026-01-13",
+      "updatedAt": "2026-01-13"
+    },
+    {
       "id": "alibaba/qwen-max",
       "name": "Qwen Max",
       "lab": "alibaba",
@@ -4425,6 +2438,114 @@ const raw: unknown = {
       "knowledge": "2024-04",
       "releasedAt": "2024-04-03",
       "updatedAt": "2025-01-25"
+    },
+    {
+      "id": "alibaba/qwen-mt-flash",
+      "name": "Qwen-MT Flash",
+      "lab": "alibaba",
+      "family": null,
+      "kind": "language",
+      "description": "Fast, low-cost translation model across 92 languages with terminology and format control",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "unsupported",
+          "parallel": "supported",
+          "streaming": "supported",
+          "choice": {
+            "auto": "supported",
+            "required": "supported",
+            "none": "supported",
+            "specific": "supported"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "unsupported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "supported",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "supported",
+          "codeExecution": "supported"
+        }
+      },
+      "limits": {
+        "contextWindow": 16384,
+        "maxInputTokens": null,
+        "maxOutputTokens": 8192
+      },
+      "openWeights": false,
+      "knowledge": null,
+      "releasedAt": "2025-11-11",
+      "updatedAt": "2025-11-11"
+    },
+    {
+      "id": "alibaba/qwen-mt-lite",
+      "name": "Qwen-MT Lite",
+      "lab": "alibaba",
+      "family": null,
+      "kind": "language",
+      "description": "Lightweight translation model across 32 languages for real-time, low-cost use",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "unsupported",
+          "parallel": "supported",
+          "streaming": "supported",
+          "choice": {
+            "auto": "supported",
+            "required": "supported",
+            "none": "supported",
+            "specific": "supported"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "unsupported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "supported",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "supported",
+          "codeExecution": "supported"
+        }
+      },
+      "limits": {
+        "contextWindow": 16384,
+        "maxInputTokens": null,
+        "maxOutputTokens": 8192
+      },
+      "openWeights": false,
+      "knowledge": null,
+      "releasedAt": "2025-11-19",
+      "updatedAt": "2025-11-19"
     },
     {
       "id": "alibaba/qwen-mt-plus",
@@ -4536,6 +2657,60 @@ const raw: unknown = {
       "knowledge": "2024-04",
       "releasedAt": "2024-01-25",
       "updatedAt": "2025-09-11"
+    },
+    {
+      "id": "alibaba/qwen-plus-character",
+      "name": "Qwen Plus Character",
+      "lab": "alibaba",
+      "family": "qwen-plus",
+      "kind": "language",
+      "description": "Qwen role-playing model for character chat with consistent personas and empathetic dialogue",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "unsupported",
+          "parallel": "supported",
+          "streaming": "supported",
+          "choice": {
+            "auto": "supported",
+            "required": "supported",
+            "none": "supported",
+            "specific": "supported"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "unsupported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "supported",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "supported",
+          "codeExecution": "supported"
+        }
+      },
+      "limits": {
+        "contextWindow": 131072,
+        "maxInputTokens": null,
+        "maxOutputTokens": 32768
+      },
+      "openWeights": false,
+      "knowledge": null,
+      "releasedAt": "2026-01-30",
+      "updatedAt": "2026-01-30"
     },
     {
       "id": "alibaba/qwen-plus-character-ja",
@@ -4750,7 +2925,7 @@ const raw: unknown = {
         "maxOutputTokens": 65536
       },
       "openWeights": false,
-      "knowledge": "2025-04",
+      "knowledge": null,
       "releasedAt": "2025-07-28",
       "updatedAt": "2025-07-28"
     },
@@ -4870,7 +3045,7 @@ const raw: unknown = {
         "maxOutputTokens": 32768
       },
       "openWeights": false,
-      "knowledge": "2025-04",
+      "knowledge": null,
       "releasedAt": "2025-09-23",
       "updatedAt": "2025-09-23"
     },
@@ -5170,6 +3345,122 @@ const raw: unknown = {
       "updatedAt": "2026-02-23"
     },
     {
+      "id": "alibaba/qwen3.5-omni-flash",
+      "name": "Qwen3.5 Omni Flash",
+      "lab": "alibaba",
+      "family": "qwen-omni-flash",
+      "kind": "language",
+      "description": "Faster, lower-cost Qwen3.5 omni model for text, image, audio and video understanding with text and speech output",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "audio",
+          "video"
+        ],
+        "output": [
+          "text",
+          "audio"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "supported",
+          "streaming": "supported",
+          "choice": {
+            "auto": "supported",
+            "required": "supported",
+            "none": "supported",
+            "specific": "supported"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "unsupported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "supported",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "supported",
+          "codeExecution": "supported"
+        }
+      },
+      "limits": {
+        "contextWindow": 262144,
+        "maxInputTokens": 196608,
+        "maxOutputTokens": 65536
+      },
+      "openWeights": false,
+      "knowledge": null,
+      "releasedAt": "2026-03-30",
+      "updatedAt": "2026-03-30"
+    },
+    {
+      "id": "alibaba/qwen3.5-omni-plus",
+      "name": "Qwen3.5 Omni Plus",
+      "lab": "alibaba",
+      "family": "qwen-omni",
+      "kind": "language",
+      "description": "Qwen3.5 omni model for text, image, audio and video understanding with text and speech output",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "audio",
+          "video"
+        ],
+        "output": [
+          "text",
+          "audio"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "supported",
+          "streaming": "supported",
+          "choice": {
+            "auto": "supported",
+            "required": "supported",
+            "none": "supported",
+            "specific": "supported"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "unsupported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "supported",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "supported",
+          "codeExecution": "supported"
+        }
+      },
+      "limits": {
+        "contextWindow": 262144,
+        "maxInputTokens": 196608,
+        "maxOutputTokens": 65536
+      },
+      "openWeights": false,
+      "knowledge": null,
+      "releasedAt": "2026-03-30",
+      "updatedAt": "2026-03-30"
+    },
+    {
       "id": "alibaba/qwen3.5-plus",
       "name": "Qwen3.5 Plus",
       "lab": "alibaba",
@@ -5224,7 +3515,7 @@ const raw: unknown = {
         "maxOutputTokens": 65536
       },
       "openWeights": false,
-      "knowledge": "2025-04",
+      "knowledge": null,
       "releasedAt": "2026-02-16",
       "updatedAt": "2026-02-16"
     },
@@ -5460,7 +3751,7 @@ const raw: unknown = {
         "maxOutputTokens": 65536
       },
       "openWeights": false,
-      "knowledge": "2025-04",
+      "knowledge": null,
       "releasedAt": "2026-04-02",
       "updatedAt": "2026-04-02"
     },
@@ -5635,7 +3926,7 @@ const raw: unknown = {
         "maxOutputTokens": 131072
       },
       "openWeights": false,
-      "knowledge": "2025-04",
+      "knowledge": null,
       "releasedAt": "2026-06-02",
       "updatedAt": "2026-06-04"
     },
@@ -6723,122 +5014,6 @@ const raw: unknown = {
       "updatedAt": "2026-09-22"
     },
     {
-      "id": "anthropic/claude-sonnet-4-5",
-      "name": "Claude Sonnet 4.5 (latest)",
-      "lab": "anthropic",
-      "family": "claude-sonnet",
-      "kind": "language",
-      "description": "Balanced Claude model for coding, analysis, agent workflows, and cost control",
-      "capabilities": {
-        "input": [
-          "text",
-          "image",
-          "pdf"
-        ],
-        "output": [
-          "text"
-        ],
-        "streaming": "supported",
-        "tools": {
-          "calling": "supported",
-          "parallel": "supported",
-          "streaming": "supported",
-          "choice": {
-            "auto": "supported",
-            "required": "supported",
-            "none": "supported",
-            "specific": "supported"
-          }
-        },
-        "structuredOutput": {
-          "jsonMode": "supported",
-          "jsonSchema": "supported"
-        },
-        "reasoning": {
-          "supported": "supported",
-          "forms": [
-            "budget_tokens"
-          ],
-          "canDisable": "yes"
-        },
-        "promptCaching": "supported",
-        "sampling": {
-          "temperature": "supported"
-        },
-        "hostedTools": {
-          "webSearch": "supported",
-          "codeExecution": "supported"
-        }
-      },
-      "limits": {
-        "contextWindow": 200000,
-        "maxInputTokens": null,
-        "maxOutputTokens": 64000
-      },
-      "openWeights": false,
-      "knowledge": "2025-01-31",
-      "releasedAt": "2025-09-29",
-      "updatedAt": "2025-09-29"
-    },
-    {
-      "id": "anthropic/claude-sonnet-4-5-20250929",
-      "name": "Claude Sonnet 4.5",
-      "lab": "anthropic",
-      "family": "claude-sonnet",
-      "kind": "language",
-      "description": "Balanced Claude model for coding, analysis, agent workflows, and cost control",
-      "capabilities": {
-        "input": [
-          "text",
-          "image",
-          "pdf"
-        ],
-        "output": [
-          "text"
-        ],
-        "streaming": "supported",
-        "tools": {
-          "calling": "supported",
-          "parallel": "supported",
-          "streaming": "supported",
-          "choice": {
-            "auto": "supported",
-            "required": "supported",
-            "none": "supported",
-            "specific": "supported"
-          }
-        },
-        "structuredOutput": {
-          "jsonMode": "supported",
-          "jsonSchema": "supported"
-        },
-        "reasoning": {
-          "supported": "supported",
-          "forms": [
-            "budget_tokens"
-          ],
-          "canDisable": "yes"
-        },
-        "promptCaching": "supported",
-        "sampling": {
-          "temperature": "supported"
-        },
-        "hostedTools": {
-          "webSearch": "supported",
-          "codeExecution": "supported"
-        }
-      },
-      "limits": {
-        "contextWindow": 200000,
-        "maxInputTokens": null,
-        "maxOutputTokens": 64000
-      },
-      "openWeights": false,
-      "knowledge": "2025-01-31",
-      "releasedAt": "2025-09-29",
-      "updatedAt": "2025-09-29"
-    },
-    {
       "id": "anthropic/claude-sonnet-4-6",
       "name": "Claude Sonnet 4.6",
       "lab": "anthropic",
@@ -7346,8 +5521,8 @@ const raw: unknown = {
         }
       },
       "limits": {
-        "contextWindow": 256000,
-        "maxInputTokens": 256000,
+        "contextWindow": 1024000,
+        "maxInputTokens": null,
         "maxOutputTokens": 256000
       },
       "openWeights": false,
@@ -7548,8 +5723,226 @@ const raw: unknown = {
       "updatedAt": "2026-06-23"
     },
     {
+      "id": "bytedance-seed/seed-translation",
+      "name": "Seed Translation",
+      "lab": "bytedance-seed",
+      "family": "seed-translation",
+      "kind": "language",
+      "description": "ByteDance Seed 7B multilingual translation model covering 28 languages, with 4K context",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "unsupported",
+          "parallel": "supported",
+          "streaming": "supported",
+          "choice": {
+            "auto": "unknown",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "unsupported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "supported",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "supported",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 4000,
+        "maxInputTokens": 1000,
+        "maxOutputTokens": 3000
+      },
+      "openWeights": false,
+      "knowledge": null,
+      "releasedAt": "2025-09-15",
+      "updatedAt": "2025-09-15"
+    },
+    {
+      "id": "deepseek/deepseek-r1-0528",
+      "name": "siliconflow/deepseek-r1-0528",
+      "lab": "deepseek",
+      "family": "deepseek-r",
+      "kind": "language",
+      "description": "May 2025 DeepSeek R1 update with improved mathematics, coding, and reasoning",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "supported",
+          "streaming": "supported",
+          "choice": {
+            "auto": "supported",
+            "required": "supported",
+            "none": "supported",
+            "specific": "supported"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "no"
+        },
+        "promptCaching": "supported",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "supported",
+          "codeExecution": "supported"
+        }
+      },
+      "limits": {
+        "contextWindow": 163840,
+        "maxInputTokens": null,
+        "maxOutputTokens": 32768
+      },
+      "openWeights": true,
+      "knowledge": null,
+      "releasedAt": "2025-05-28",
+      "updatedAt": "2025-11-25"
+    },
+    {
+      "id": "deepseek/deepseek-v3-0324",
+      "name": "siliconflow/deepseek-v3-0324",
+      "lab": "deepseek",
+      "family": "deepseek",
+      "kind": "language",
+      "description": "March 2025 checkpoint of DeepSeek-V3 with improved reasoning and coding",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "supported",
+          "streaming": "supported",
+          "choice": {
+            "auto": "supported",
+            "required": "supported",
+            "none": "supported",
+            "specific": "supported"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "unsupported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "supported",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "supported",
+          "codeExecution": "supported"
+        }
+      },
+      "limits": {
+        "contextWindow": 163840,
+        "maxInputTokens": null,
+        "maxOutputTokens": 163840
+      },
+      "openWeights": true,
+      "knowledge": null,
+      "releasedAt": "2025-03-24",
+      "updatedAt": "2025-11-25"
+    },
+    {
+      "id": "deepseek/deepseek-v3.1-terminus",
+      "name": "siliconflow/deepseek-v3.1-terminus",
+      "lab": "deepseek",
+      "family": "deepseek",
+      "kind": "language",
+      "description": "Update to the hybrid-reasoning DeepSeek-V3.1 with steadier language output and stronger code and search agents",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "supported",
+          "streaming": "supported",
+          "choice": {
+            "auto": "supported",
+            "required": "supported",
+            "none": "supported",
+            "specific": "supported"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [
+            "toggle"
+          ],
+          "canDisable": "yes"
+        },
+        "promptCaching": "supported",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "supported",
+          "codeExecution": "supported"
+        }
+      },
+      "limits": {
+        "contextWindow": 163840,
+        "maxInputTokens": null,
+        "maxOutputTokens": 65536
+      },
+      "openWeights": true,
+      "knowledge": null,
+      "releasedAt": "2025-09-22",
+      "updatedAt": "2025-11-25"
+    },
+    {
       "id": "deepseek/deepseek-v3.2",
-      "name": "DeepSeek V3.2",
+      "name": "siliconflow/deepseek-v3.2",
       "lab": "deepseek",
       "family": "deepseek",
       "kind": "language",
@@ -7594,7 +5987,7 @@ const raw: unknown = {
         }
       },
       "limits": {
-        "contextWindow": 131072,
+        "contextWindow": 163840,
         "maxInputTokens": null,
         "maxOutputTokens": 65536
       },
@@ -7602,66 +5995,6 @@ const raw: unknown = {
       "knowledge": "2024-07",
       "releasedAt": "2025-12-01",
       "updatedAt": "2025-12-01"
-    },
-    {
-      "id": "deepseek/deepseek-v4-flash",
-      "name": "DeepSeek V4 Flash",
-      "lab": "deepseek",
-      "family": "deepseek-flash",
-      "kind": "language",
-      "description": "Fast DeepSeek V4 lane for economical reasoning, coding, and long-context work",
-      "capabilities": {
-        "input": [
-          "text"
-        ],
-        "output": [
-          "text"
-        ],
-        "streaming": "supported",
-        "tools": {
-          "calling": "supported",
-          "parallel": "supported",
-          "streaming": "supported",
-          "choice": {
-            "auto": "supported",
-            "required": "supported",
-            "none": "supported",
-            "specific": "supported"
-          }
-        },
-        "structuredOutput": {
-          "jsonMode": "supported",
-          "jsonSchema": "supported"
-        },
-        "reasoning": {
-          "supported": "supported",
-          "efforts": [
-            "high",
-            "max"
-          ],
-          "forms": [
-            "effort"
-          ],
-          "canDisable": "unknown"
-        },
-        "promptCaching": "supported",
-        "sampling": {
-          "temperature": "supported"
-        },
-        "hostedTools": {
-          "webSearch": "supported",
-          "codeExecution": "supported"
-        }
-      },
-      "limits": {
-        "contextWindow": 1000000,
-        "maxInputTokens": null,
-        "maxOutputTokens": 384000
-      },
-      "openWeights": true,
-      "knowledge": "2025-05",
-      "releasedAt": "2026-04-24",
-      "updatedAt": "2026-04-24"
     },
     {
       "id": "deepseek/deepseek-v4-flash-0731",
@@ -11820,12 +10153,77 @@ const raw: unknown = {
       "limits": {
         "contextWindow": 1000000,
         "maxInputTokens": null,
-        "maxOutputTokens": 512000
+        "maxOutputTokens": 524288
       },
       "openWeights": false,
       "knowledge": null,
       "releasedAt": "2026-09-27",
       "updatedAt": "2026-09-27"
+    },
+    {
+      "id": "minimax/MiniMax-M4",
+      "name": "MiniMax-M4",
+      "lab": "minimax",
+      "family": "minimax-m",
+      "kind": "language",
+      "description": "MiniMax flagship natively multimodal model for long-horizon coding and agentic tasks",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "supported",
+          "streaming": "supported",
+          "choice": {
+            "auto": "supported",
+            "required": "unsupported",
+            "none": "supported",
+            "specific": "unsupported"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unsupported",
+          "jsonSchema": "unsupported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "no"
+        },
+        "promptCaching": "supported",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "supported",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 262144
+      },
+      "openWeights": false,
+      "knowledge": null,
+      "releasedAt": "2026-12-03",
+      "updatedAt": "2026-12-03"
     },
     {
       "id": "moonshotai/kimi-k2.5",
@@ -11856,8 +10254,8 @@ const raw: unknown = {
           }
         },
         "structuredOutput": {
-          "jsonMode": "supported",
-          "jsonSchema": "supported"
+          "jsonMode": "unsupported",
+          "jsonSchema": "unsupported"
         },
         "reasoning": {
           "supported": "supported",
@@ -11877,7 +10275,7 @@ const raw: unknown = {
       },
       "limits": {
         "contextWindow": 262144,
-        "maxInputTokens": null,
+        "maxInputTokens": 229376,
         "maxOutputTokens": 98304
       },
       "openWeights": true,
@@ -12001,7 +10399,7 @@ const raw: unknown = {
     },
     {
       "id": "moonshotai/kimi-k2.7-code-highspeed",
-      "name": "Kimi For Coding HighSpeed",
+      "name": "Kimi K2.7 Code HighSpeed",
       "lab": "moonshotai",
       "family": "kimi-code",
       "kind": "language",
@@ -12033,10 +10431,8 @@ const raw: unknown = {
         },
         "reasoning": {
           "supported": "supported",
-          "forms": [
-            "effort"
-          ],
-          "canDisable": "unknown"
+          "forms": [],
+          "canDisable": "no"
         },
         "promptCaching": "supported",
         "sampling": {
@@ -12050,7 +10446,7 @@ const raw: unknown = {
       "limits": {
         "contextWindow": 262144,
         "maxInputTokens": null,
-        "maxOutputTokens": 32768
+        "maxOutputTokens": 262144
       },
       "openWeights": true,
       "knowledge": "2025-01",
@@ -12114,7 +10510,7 @@ const raw: unknown = {
       "limits": {
         "contextWindow": 1048576,
         "maxInputTokens": null,
-        "maxOutputTokens": 32768
+        "maxOutputTokens": 131072
       },
       "openWeights": false,
       "knowledge": null,
@@ -12248,24 +10644,24 @@ const raw: unknown = {
       "updatedAt": "2026-10-23"
     },
     {
-      "id": "openai/chatgpt-image-latest",
-      "name": "chatgpt-image-latest",
-      "lab": "openai",
-      "family": "gpt-image",
-      "kind": "image",
-      "description": "Image model for prompt-driven generation, editing, and visual design workflows",
+      "id": "moonshotai/kimi-k3.1-pro-highspeed",
+      "name": "Kimi K3.1 Pro Highspeed",
+      "lab": "moonshotai",
+      "family": "kimi-pro",
+      "kind": "language",
+      "description": "Faster-serving Kimi K3.1 Pro with a 1M-token context window and always-on reasoning",
       "capabilities": {
         "input": [
           "text",
-          "image"
+          "image",
+          "video"
         ],
         "output": [
-          "text",
-          "image"
+          "text"
         ],
         "streaming": "supported",
         "tools": {
-          "calling": "unsupported",
+          "calling": "supported",
           "parallel": "supported",
           "streaming": "supported",
           "choice": {
@@ -12276,12 +10672,19 @@ const raw: unknown = {
           }
         },
         "structuredOutput": {
-          "jsonMode": "unknown",
-          "jsonSchema": "unknown"
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
         },
         "reasoning": {
-          "supported": "unsupported",
-          "forms": [],
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
           "canDisable": "unknown"
         },
         "promptCaching": "supported",
@@ -12294,14 +10697,14 @@ const raw: unknown = {
         }
       },
       "limits": {
-        "contextWindow": null,
+        "contextWindow": 1048576,
         "maxInputTokens": null,
-        "maxOutputTokens": null
+        "maxOutputTokens": 1048576
       },
-      "openWeights": false,
+      "openWeights": true,
       "knowledge": null,
-      "releasedAt": "2025-12-16",
-      "updatedAt": "2025-12-16"
+      "releasedAt": "2026-10-23",
+      "updatedAt": "2026-10-23"
     },
     {
       "id": "openai/gpt-4.1",
@@ -14505,118 +12908,6 @@ const raw: unknown = {
       "updatedAt": "2026-11-24"
     },
     {
-      "id": "openai/gpt-image-1-mini",
-      "name": "gpt-image-1-mini",
-      "lab": "openai",
-      "family": "gpt-image-mini",
-      "kind": "image",
-      "description": "Image model for prompt-driven generation, editing, and visual design workflows",
-      "capabilities": {
-        "input": [
-          "text",
-          "image"
-        ],
-        "output": [
-          "text",
-          "image"
-        ],
-        "streaming": "supported",
-        "tools": {
-          "calling": "unsupported",
-          "parallel": "supported",
-          "streaming": "supported",
-          "choice": {
-            "auto": "supported",
-            "required": "supported",
-            "none": "supported",
-            "specific": "supported"
-          }
-        },
-        "structuredOutput": {
-          "jsonMode": "unknown",
-          "jsonSchema": "unknown"
-        },
-        "reasoning": {
-          "supported": "unsupported",
-          "forms": [],
-          "canDisable": "unknown"
-        },
-        "promptCaching": "supported",
-        "sampling": {
-          "temperature": "unsupported"
-        },
-        "hostedTools": {
-          "webSearch": "supported",
-          "codeExecution": "supported"
-        }
-      },
-      "limits": {
-        "contextWindow": null,
-        "maxInputTokens": null,
-        "maxOutputTokens": null
-      },
-      "openWeights": false,
-      "knowledge": null,
-      "releasedAt": "2025-09-26",
-      "updatedAt": "2025-09-26"
-    },
-    {
-      "id": "openai/gpt-image-1.5",
-      "name": "gpt-image-1.5",
-      "lab": "openai",
-      "family": "gpt-image",
-      "kind": "image",
-      "description": "Image model for prompt-driven generation, editing, and visual design workflows",
-      "capabilities": {
-        "input": [
-          "text",
-          "image"
-        ],
-        "output": [
-          "text",
-          "image"
-        ],
-        "streaming": "supported",
-        "tools": {
-          "calling": "unsupported",
-          "parallel": "supported",
-          "streaming": "supported",
-          "choice": {
-            "auto": "supported",
-            "required": "supported",
-            "none": "supported",
-            "specific": "supported"
-          }
-        },
-        "structuredOutput": {
-          "jsonMode": "unknown",
-          "jsonSchema": "unknown"
-        },
-        "reasoning": {
-          "supported": "unsupported",
-          "forms": [],
-          "canDisable": "unknown"
-        },
-        "promptCaching": "supported",
-        "sampling": {
-          "temperature": "unsupported"
-        },
-        "hostedTools": {
-          "webSearch": "supported",
-          "codeExecution": "supported"
-        }
-      },
-      "limits": {
-        "contextWindow": null,
-        "maxInputTokens": null,
-        "maxOutputTokens": null
-      },
-      "openWeights": false,
-      "knowledge": null,
-      "releasedAt": "2025-11-25",
-      "updatedAt": "2025-11-25"
-    },
-    {
       "id": "openai/gpt-image-2",
       "name": "gpt-image-2",
       "lab": "openai",
@@ -16117,7 +14408,7 @@ const raw: unknown = {
         }
       },
       "limits": {
-        "contextWindow": 204800,
+        "contextWindow": 202752,
         "maxInputTokens": null,
         "maxOutputTokens": 131072
       },
@@ -16175,7 +14466,7 @@ const raw: unknown = {
         }
       },
       "limits": {
-        "contextWindow": 128000,
+        "contextWindow": 131072,
         "maxInputTokens": null,
         "maxOutputTokens": 32768
       },
@@ -16233,7 +14524,7 @@ const raw: unknown = {
         }
       },
       "limits": {
-        "contextWindow": 128000,
+        "contextWindow": 131072,
         "maxInputTokens": null,
         "maxOutputTokens": 32768
       },
@@ -16287,7 +14578,7 @@ const raw: unknown = {
         }
       },
       "limits": {
-        "contextWindow": 204800,
+        "contextWindow": 202752,
         "maxInputTokens": null,
         "maxOutputTokens": 131072
       },
@@ -16341,7 +14632,7 @@ const raw: unknown = {
         }
       },
       "limits": {
-        "contextWindow": 200000,
+        "contextWindow": 202752,
         "maxInputTokens": null,
         "maxOutputTokens": 131072
       },
@@ -16395,7 +14686,7 @@ const raw: unknown = {
         }
       },
       "limits": {
-        "contextWindow": 200000,
+        "contextWindow": 202752,
         "maxInputTokens": null,
         "maxOutputTokens": 131072
       },
@@ -16451,7 +14742,7 @@ const raw: unknown = {
         }
       },
       "limits": {
-        "contextWindow": 204800,
+        "contextWindow": 202752,
         "maxInputTokens": null,
         "maxOutputTokens": 131072
       },
@@ -16507,7 +14798,7 @@ const raw: unknown = {
         }
       },
       "limits": {
-        "contextWindow": 200000,
+        "contextWindow": 202752,
         "maxInputTokens": null,
         "maxOutputTokens": 131072
       },
@@ -16563,7 +14854,7 @@ const raw: unknown = {
         }
       },
       "limits": {
-        "contextWindow": 200000,
+        "contextWindow": 202752,
         "maxInputTokens": null,
         "maxOutputTokens": 131072
       },
@@ -16758,6 +15049,70 @@ const raw: unknown = {
       "updatedAt": "2026-08-26"
     },
     {
+      "id": "zhipuai/glm-5.3-flashx",
+      "name": "GLM-5.3-FlashX",
+      "lab": "zhipuai",
+      "family": "glm-flash",
+      "kind": "language",
+      "description": "High-speed GLM-5.3-Flash serving option for coding and agent workflows",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "supported",
+          "streaming": "supported",
+          "choice": {
+            "auto": "supported",
+            "required": "unsupported",
+            "none": "unsupported",
+            "specific": "unsupported"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "no"
+        },
+        "promptCaching": "supported",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "supported",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "openWeights": true,
+      "knowledge": null,
+      "releasedAt": "2026-09-18",
+      "updatedAt": "2026-09-18"
+    },
+    {
       "id": "zhipuai/glm-5.3-flashx-legal",
       "name": "GLM-5.3-FlashX-Legal",
       "lab": "zhipuai",
@@ -16842,12 +15197,12 @@ const raw: unknown = {
         "tools": {
           "calling": "supported",
           "parallel": "supported",
-          "streaming": "unknown",
+          "streaming": "supported",
           "choice": {
-            "auto": "unknown",
-            "required": "unknown",
-            "none": "unknown",
-            "specific": "unknown"
+            "auto": "supported",
+            "required": "unsupported",
+            "none": "unsupported",
+            "specific": "unsupported"
           }
         },
         "structuredOutput": {
@@ -16935,7 +15290,7 @@ const raw: unknown = {
         }
       },
       "limits": {
-        "contextWindow": 200000,
+        "contextWindow": 202752,
         "maxInputTokens": null,
         "maxOutputTokens": 131072
       },
@@ -16949,8 +15304,57 @@ const raw: unknown = {
     {
       "id": "alibaba-cn/MiniMax-M2.5",
       "providerId": "alibaba-cn",
-      "modelId": "alibaba-cn/MiniMax-M2.5",
+      "modelId": "minimax/MiniMax-M2.5",
       "apiModelId": "MiniMax-M2.5",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "supported",
+          "streaming": "supported",
+          "choice": {
+            "auto": "supported",
+            "required": "supported",
+            "none": "supported",
+            "specific": "supported"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "no"
+        },
+        "promptCaching": "supported",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "supported",
+          "codeExecution": "supported"
+        }
+      },
+      "limits": {
+        "contextWindow": 204800,
+        "maxInputTokens": 196608,
+        "maxOutputTokens": 32768
+      },
+      "lifecycle": "deprecated"
+    },
+    {
+      "id": "alibaba-cn/MiniMax/MiniMax-M2.1",
+      "providerId": "alibaba-cn",
+      "modelId": "minimax/MiniMax-M2.1",
+      "apiModelId": "MiniMax/MiniMax-M2.1",
       "capabilities": {
         "input": [
           "text"
@@ -16998,7 +15402,7 @@ const raw: unknown = {
     {
       "id": "alibaba-cn/MiniMax/MiniMax-M2.7",
       "providerId": "alibaba-cn",
-      "modelId": "alibaba-cn/MiniMax/MiniMax-M2.7",
+      "modelId": "minimax/MiniMax-M2.7",
       "apiModelId": "MiniMax/MiniMax-M2.7",
       "capabilities": {
         "input": [
@@ -17030,7 +15434,7 @@ const raw: unknown = {
         },
         "promptCaching": "supported",
         "sampling": {
-          "temperature": "supported"
+          "temperature": "unsupported"
         },
         "hostedTools": {
           "webSearch": "supported",
@@ -17045,13 +15449,15 @@ const raw: unknown = {
       "lifecycle": "active"
     },
     {
-      "id": "alibaba-cn/deepseek-r1",
+      "id": "alibaba-cn/MiniMax/MiniMax-M3",
       "providerId": "alibaba-cn",
-      "modelId": "alibaba-cn/deepseek-r1",
-      "apiModelId": "deepseek-r1",
+      "modelId": "minimax/MiniMax-M3",
+      "apiModelId": "MiniMax/MiniMax-M3",
       "capabilities": {
         "input": [
-          "text"
+          "text",
+          "image",
+          "video"
         ],
         "output": [
           "text"
@@ -17071,556 +15477,18 @@ const raw: unknown = {
         "structuredOutput": {
           "jsonMode": "unknown",
           "jsonSchema": "unknown"
-        },
-        "reasoning": {
-          "supported": "supported",
-          "forms": [],
-          "canDisable": "no"
-        },
-        "promptCaching": "supported",
-        "sampling": {
-          "temperature": "supported"
-        },
-        "hostedTools": {
-          "webSearch": "supported",
-          "codeExecution": "supported"
-        }
-      },
-      "limits": {
-        "contextWindow": 131072,
-        "maxInputTokens": null,
-        "maxOutputTokens": 16384
-      },
-      "lifecycle": "deprecated"
-    },
-    {
-      "id": "alibaba-cn/deepseek-r1-0528",
-      "providerId": "alibaba-cn",
-      "modelId": "alibaba-cn/deepseek-r1-0528",
-      "apiModelId": "deepseek-r1-0528",
-      "capabilities": {
-        "input": [
-          "text"
-        ],
-        "output": [
-          "text"
-        ],
-        "streaming": "supported",
-        "tools": {
-          "calling": "supported",
-          "parallel": "supported",
-          "streaming": "supported",
-          "choice": {
-            "auto": "supported",
-            "required": "supported",
-            "none": "supported",
-            "specific": "supported"
-          }
-        },
-        "structuredOutput": {
-          "jsonMode": "unknown",
-          "jsonSchema": "unknown"
-        },
-        "reasoning": {
-          "supported": "supported",
-          "forms": [],
-          "canDisable": "no"
-        },
-        "promptCaching": "supported",
-        "sampling": {
-          "temperature": "supported"
-        },
-        "hostedTools": {
-          "webSearch": "supported",
-          "codeExecution": "supported"
-        }
-      },
-      "limits": {
-        "contextWindow": 131072,
-        "maxInputTokens": null,
-        "maxOutputTokens": 16384
-      },
-      "lifecycle": "deprecated"
-    },
-    {
-      "id": "alibaba-cn/deepseek-r1-distill-llama-70b",
-      "providerId": "alibaba-cn",
-      "modelId": "alibaba-cn/deepseek-r1-distill-llama-70b",
-      "apiModelId": "deepseek-r1-distill-llama-70b",
-      "capabilities": {
-        "input": [
-          "text"
-        ],
-        "output": [
-          "text"
-        ],
-        "streaming": "supported",
-        "tools": {
-          "calling": "unsupported",
-          "parallel": "supported",
-          "streaming": "supported",
-          "choice": {
-            "auto": "supported",
-            "required": "supported",
-            "none": "supported",
-            "specific": "supported"
-          }
-        },
-        "structuredOutput": {
-          "jsonMode": "unknown",
-          "jsonSchema": "unknown"
-        },
-        "reasoning": {
-          "supported": "supported",
-          "forms": [],
-          "canDisable": "no"
-        },
-        "promptCaching": "supported",
-        "sampling": {
-          "temperature": "supported"
-        },
-        "hostedTools": {
-          "webSearch": "supported",
-          "codeExecution": "supported"
-        }
-      },
-      "limits": {
-        "contextWindow": 32768,
-        "maxInputTokens": null,
-        "maxOutputTokens": 16384
-      },
-      "lifecycle": "active"
-    },
-    {
-      "id": "alibaba-cn/deepseek-r1-distill-llama-8b",
-      "providerId": "alibaba-cn",
-      "modelId": "alibaba-cn/deepseek-r1-distill-llama-8b",
-      "apiModelId": "deepseek-r1-distill-llama-8b",
-      "capabilities": {
-        "input": [
-          "text"
-        ],
-        "output": [
-          "text"
-        ],
-        "streaming": "supported",
-        "tools": {
-          "calling": "supported",
-          "parallel": "supported",
-          "streaming": "supported",
-          "choice": {
-            "auto": "supported",
-            "required": "supported",
-            "none": "supported",
-            "specific": "supported"
-          }
-        },
-        "structuredOutput": {
-          "jsonMode": "unknown",
-          "jsonSchema": "unknown"
-        },
-        "reasoning": {
-          "supported": "supported",
-          "forms": [],
-          "canDisable": "no"
-        },
-        "promptCaching": "supported",
-        "sampling": {
-          "temperature": "supported"
-        },
-        "hostedTools": {
-          "webSearch": "supported",
-          "codeExecution": "supported"
-        }
-      },
-      "limits": {
-        "contextWindow": 32768,
-        "maxInputTokens": null,
-        "maxOutputTokens": 16384
-      },
-      "lifecycle": "deprecated"
-    },
-    {
-      "id": "alibaba-cn/deepseek-r1-distill-qwen-1-5b",
-      "providerId": "alibaba-cn",
-      "modelId": "alibaba-cn/deepseek-r1-distill-qwen-1-5b",
-      "apiModelId": "deepseek-r1-distill-qwen-1-5b",
-      "capabilities": {
-        "input": [
-          "text"
-        ],
-        "output": [
-          "text"
-        ],
-        "streaming": "supported",
-        "tools": {
-          "calling": "unsupported",
-          "parallel": "supported",
-          "streaming": "supported",
-          "choice": {
-            "auto": "supported",
-            "required": "supported",
-            "none": "supported",
-            "specific": "supported"
-          }
-        },
-        "structuredOutput": {
-          "jsonMode": "unknown",
-          "jsonSchema": "unknown"
-        },
-        "reasoning": {
-          "supported": "supported",
-          "forms": [],
-          "canDisable": "no"
-        },
-        "promptCaching": "supported",
-        "sampling": {
-          "temperature": "supported"
-        },
-        "hostedTools": {
-          "webSearch": "supported",
-          "codeExecution": "supported"
-        }
-      },
-      "limits": {
-        "contextWindow": 32768,
-        "maxInputTokens": null,
-        "maxOutputTokens": 16384
-      },
-      "lifecycle": "active"
-    },
-    {
-      "id": "alibaba-cn/deepseek-r1-distill-qwen-14b",
-      "providerId": "alibaba-cn",
-      "modelId": "alibaba-cn/deepseek-r1-distill-qwen-14b",
-      "apiModelId": "deepseek-r1-distill-qwen-14b",
-      "capabilities": {
-        "input": [
-          "text"
-        ],
-        "output": [
-          "text"
-        ],
-        "streaming": "supported",
-        "tools": {
-          "calling": "supported",
-          "parallel": "supported",
-          "streaming": "supported",
-          "choice": {
-            "auto": "supported",
-            "required": "supported",
-            "none": "supported",
-            "specific": "supported"
-          }
-        },
-        "structuredOutput": {
-          "jsonMode": "unknown",
-          "jsonSchema": "unknown"
-        },
-        "reasoning": {
-          "supported": "supported",
-          "forms": [],
-          "canDisable": "no"
-        },
-        "promptCaching": "supported",
-        "sampling": {
-          "temperature": "supported"
-        },
-        "hostedTools": {
-          "webSearch": "supported",
-          "codeExecution": "supported"
-        }
-      },
-      "limits": {
-        "contextWindow": 32768,
-        "maxInputTokens": null,
-        "maxOutputTokens": 16384
-      },
-      "lifecycle": "deprecated"
-    },
-    {
-      "id": "alibaba-cn/deepseek-r1-distill-qwen-32b",
-      "providerId": "alibaba-cn",
-      "modelId": "alibaba-cn/deepseek-r1-distill-qwen-32b",
-      "apiModelId": "deepseek-r1-distill-qwen-32b",
-      "capabilities": {
-        "input": [
-          "text"
-        ],
-        "output": [
-          "text"
-        ],
-        "streaming": "supported",
-        "tools": {
-          "calling": "supported",
-          "parallel": "supported",
-          "streaming": "supported",
-          "choice": {
-            "auto": "supported",
-            "required": "supported",
-            "none": "supported",
-            "specific": "supported"
-          }
-        },
-        "structuredOutput": {
-          "jsonMode": "unknown",
-          "jsonSchema": "unknown"
-        },
-        "reasoning": {
-          "supported": "supported",
-          "forms": [],
-          "canDisable": "no"
-        },
-        "promptCaching": "supported",
-        "sampling": {
-          "temperature": "supported"
-        },
-        "hostedTools": {
-          "webSearch": "supported",
-          "codeExecution": "supported"
-        }
-      },
-      "limits": {
-        "contextWindow": 32768,
-        "maxInputTokens": null,
-        "maxOutputTokens": 16384
-      },
-      "lifecycle": "deprecated"
-    },
-    {
-      "id": "alibaba-cn/deepseek-r1-distill-qwen-7b",
-      "providerId": "alibaba-cn",
-      "modelId": "alibaba-cn/deepseek-r1-distill-qwen-7b",
-      "apiModelId": "deepseek-r1-distill-qwen-7b",
-      "capabilities": {
-        "input": [
-          "text"
-        ],
-        "output": [
-          "text"
-        ],
-        "streaming": "supported",
-        "tools": {
-          "calling": "supported",
-          "parallel": "supported",
-          "streaming": "supported",
-          "choice": {
-            "auto": "supported",
-            "required": "supported",
-            "none": "supported",
-            "specific": "supported"
-          }
-        },
-        "structuredOutput": {
-          "jsonMode": "unknown",
-          "jsonSchema": "unknown"
-        },
-        "reasoning": {
-          "supported": "supported",
-          "forms": [],
-          "canDisable": "no"
-        },
-        "promptCaching": "supported",
-        "sampling": {
-          "temperature": "supported"
-        },
-        "hostedTools": {
-          "webSearch": "supported",
-          "codeExecution": "supported"
-        }
-      },
-      "limits": {
-        "contextWindow": 32768,
-        "maxInputTokens": null,
-        "maxOutputTokens": 16384
-      },
-      "lifecycle": "deprecated"
-    },
-    {
-      "id": "alibaba-cn/deepseek-v3",
-      "providerId": "alibaba-cn",
-      "modelId": "alibaba-cn/deepseek-v3",
-      "apiModelId": "deepseek-v3",
-      "capabilities": {
-        "input": [
-          "text"
-        ],
-        "output": [
-          "text"
-        ],
-        "streaming": "supported",
-        "tools": {
-          "calling": "supported",
-          "parallel": "supported",
-          "streaming": "supported",
-          "choice": {
-            "auto": "supported",
-            "required": "supported",
-            "none": "supported",
-            "specific": "supported"
-          }
-        },
-        "structuredOutput": {
-          "jsonMode": "unknown",
-          "jsonSchema": "unknown"
-        },
-        "reasoning": {
-          "supported": "unsupported",
-          "forms": [],
-          "canDisable": "unknown"
-        },
-        "promptCaching": "supported",
-        "sampling": {
-          "temperature": "supported"
-        },
-        "hostedTools": {
-          "webSearch": "supported",
-          "codeExecution": "supported"
-        }
-      },
-      "limits": {
-        "contextWindow": 65536,
-        "maxInputTokens": null,
-        "maxOutputTokens": 8192
-      },
-      "lifecycle": "deprecated"
-    },
-    {
-      "id": "alibaba-cn/deepseek-v3-1",
-      "providerId": "alibaba-cn",
-      "modelId": "alibaba-cn/deepseek-v3-1",
-      "apiModelId": "deepseek-v3-1",
-      "capabilities": {
-        "input": [
-          "text"
-        ],
-        "output": [
-          "text"
-        ],
-        "streaming": "supported",
-        "tools": {
-          "calling": "supported",
-          "parallel": "supported",
-          "streaming": "supported",
-          "choice": {
-            "auto": "supported",
-            "required": "supported",
-            "none": "supported",
-            "specific": "supported"
-          }
-        },
-        "structuredOutput": {
-          "jsonMode": "unknown",
-          "jsonSchema": "unknown"
-        },
-        "reasoning": {
-          "supported": "unsupported",
-          "forms": [],
-          "canDisable": "unknown"
-        },
-        "promptCaching": "supported",
-        "sampling": {
-          "temperature": "supported"
-        },
-        "hostedTools": {
-          "webSearch": "supported",
-          "codeExecution": "supported"
-        }
-      },
-      "limits": {
-        "contextWindow": 131072,
-        "maxInputTokens": null,
-        "maxOutputTokens": 65536
-      },
-      "lifecycle": "deprecated"
-    },
-    {
-      "id": "alibaba-cn/deepseek-v3-2-exp",
-      "providerId": "alibaba-cn",
-      "modelId": "alibaba-cn/deepseek-v3-2-exp",
-      "apiModelId": "deepseek-v3-2-exp",
-      "capabilities": {
-        "input": [
-          "text"
-        ],
-        "output": [
-          "text"
-        ],
-        "streaming": "supported",
-        "tools": {
-          "calling": "supported",
-          "parallel": "supported",
-          "streaming": "supported",
-          "choice": {
-            "auto": "supported",
-            "required": "supported",
-            "none": "supported",
-            "specific": "supported"
-          }
-        },
-        "structuredOutput": {
-          "jsonMode": "unknown",
-          "jsonSchema": "unknown"
-        },
-        "reasoning": {
-          "supported": "unsupported",
-          "forms": [],
-          "canDisable": "unknown"
-        },
-        "promptCaching": "supported",
-        "sampling": {
-          "temperature": "supported"
-        },
-        "hostedTools": {
-          "webSearch": "supported",
-          "codeExecution": "supported"
-        }
-      },
-      "limits": {
-        "contextWindow": 131072,
-        "maxInputTokens": null,
-        "maxOutputTokens": 65536
-      },
-      "lifecycle": "deprecated"
-    },
-    {
-      "id": "alibaba-cn/deepseek-v3.2",
-      "providerId": "alibaba-cn",
-      "modelId": "deepseek/deepseek-v3.2",
-      "apiModelId": "deepseek-v3.2",
-      "capabilities": {
-        "input": [
-          "text"
-        ],
-        "output": [
-          "text"
-        ],
-        "streaming": "supported",
-        "tools": {
-          "calling": "supported",
-          "parallel": "supported",
-          "streaming": "supported",
-          "choice": {
-            "auto": "supported",
-            "required": "supported",
-            "none": "supported",
-            "specific": "supported"
-          }
-        },
-        "structuredOutput": {
-          "jsonMode": "supported",
-          "jsonSchema": "supported"
         },
         "reasoning": {
           "supported": "supported",
           "forms": [
-            "toggle"
+            "toggle",
+            "budget_tokens"
           ],
           "canDisable": "yes"
         },
         "promptCaching": "supported",
         "sampling": {
-          "temperature": "supported"
+          "temperature": "unsupported"
         },
         "hostedTools": {
           "webSearch": "supported",
@@ -17628,20 +15496,84 @@ const raw: unknown = {
         }
       },
       "limits": {
-        "contextWindow": 131072,
+        "contextWindow": 1048576,
         "maxInputTokens": null,
-        "maxOutputTokens": 65536
+        "maxOutputTokens": 524288
       },
       "lifecycle": "active"
     },
     {
-      "id": "alibaba-cn/deepseek-v4-flash",
+      "id": "alibaba-cn/MiniMax/MiniMax-M3.1-Flash",
       "providerId": "alibaba-cn",
-      "modelId": "deepseek/deepseek-v4-flash",
-      "apiModelId": "deepseek-v4-flash",
+      "modelId": "minimax/MiniMax-M3.1-Flash",
+      "apiModelId": "MiniMax/MiniMax-M3.1-Flash",
       "capabilities": {
         "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
           "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "supported",
+          "streaming": "supported",
+          "choice": {
+            "auto": "supported",
+            "required": "supported",
+            "none": "supported",
+            "specific": "supported"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "toggle",
+            "budget_tokens"
+          ],
+          "canDisable": "yes"
+        },
+        "promptCaching": "supported",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "supported",
+          "codeExecution": "supported"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 524288
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "alibaba-cn/ZHIPU/GLM-5.3-Flash",
+      "providerId": "alibaba-cn",
+      "modelId": "zhipuai/glm-5.3-flash",
+      "apiModelId": "ZHIPU/GLM-5.3-Flash",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf",
+          "video"
         ],
         "output": [
           "text"
@@ -17665,13 +15597,15 @@ const raw: unknown = {
         "reasoning": {
           "supported": "supported",
           "efforts": [
+            "low",
             "high",
             "max"
           ],
           "forms": [
-            "effort"
+            "toggle",
+            "budget_tokens"
           ],
-          "canDisable": "unknown"
+          "canDisable": "yes"
         },
         "promptCaching": "supported",
         "sampling": {
@@ -17683,11 +15617,11 @@ const raw: unknown = {
         }
       },
       "limits": {
-        "contextWindow": 1000000,
+        "contextWindow": 1048576,
         "maxInputTokens": null,
-        "maxOutputTokens": 384000
+        "maxOutputTokens": 131072
       },
-      "lifecycle": "deprecated"
+      "lifecycle": "active"
     },
     {
       "id": "alibaba-cn/deepseek-v4-flash-0731",
@@ -17860,7 +15794,7 @@ const raw: unknown = {
     {
       "id": "alibaba-cn/glm-5",
       "providerId": "alibaba-cn",
-      "modelId": "alibaba-cn/glm-5",
+      "modelId": "zhipuai/glm-5",
       "apiModelId": "glm-5",
       "capabilities": {
         "input": [
@@ -17906,12 +15840,12 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 16384
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba-cn/glm-5.1",
       "providerId": "alibaba-cn",
-      "modelId": "alibaba-cn/glm-5.1",
+      "modelId": "zhipuai/glm-5.1",
       "apiModelId": "glm-5.1",
       "capabilities": {
         "input": [
@@ -17953,9 +15887,9 @@ const raw: unknown = {
         }
       },
       "limits": {
-        "contextWindow": 202752,
-        "maxInputTokens": null,
-        "maxOutputTokens": 128000
+        "contextWindow": 202745,
+        "maxInputTokens": 202745,
+        "maxOutputTokens": 131072
       },
       "lifecycle": "active"
     },
@@ -18127,58 +16061,9 @@ const raw: unknown = {
       "lifecycle": "active"
     },
     {
-      "id": "alibaba-cn/kimi-k2-thinking",
-      "providerId": "alibaba-cn",
-      "modelId": "alibaba-cn/kimi-k2-thinking",
-      "apiModelId": "kimi-k2-thinking",
-      "capabilities": {
-        "input": [
-          "text"
-        ],
-        "output": [
-          "text"
-        ],
-        "streaming": "supported",
-        "tools": {
-          "calling": "supported",
-          "parallel": "supported",
-          "streaming": "supported",
-          "choice": {
-            "auto": "supported",
-            "required": "supported",
-            "none": "supported",
-            "specific": "supported"
-          }
-        },
-        "structuredOutput": {
-          "jsonMode": "supported",
-          "jsonSchema": "supported"
-        },
-        "reasoning": {
-          "supported": "supported",
-          "forms": [],
-          "canDisable": "no"
-        },
-        "promptCaching": "supported",
-        "sampling": {
-          "temperature": "supported"
-        },
-        "hostedTools": {
-          "webSearch": "supported",
-          "codeExecution": "supported"
-        }
-      },
-      "limits": {
-        "contextWindow": 262144,
-        "maxInputTokens": null,
-        "maxOutputTokens": 16384
-      },
-      "lifecycle": "deprecated"
-    },
-    {
       "id": "alibaba-cn/kimi-k2.5",
       "providerId": "alibaba-cn",
-      "modelId": "alibaba-cn/kimi-k2.5",
+      "modelId": "moonshotai/kimi-k2.5",
       "apiModelId": "kimi-k2.5",
       "capabilities": {
         "input": [
@@ -18223,15 +16108,15 @@ const raw: unknown = {
       },
       "limits": {
         "contextWindow": 262144,
-        "maxInputTokens": null,
-        "maxOutputTokens": 32768
+        "maxInputTokens": 229376,
+        "maxOutputTokens": 98304
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba-cn/kimi-k2.6",
       "providerId": "alibaba-cn",
-      "modelId": "alibaba-cn/kimi-k2.6",
+      "modelId": "moonshotai/kimi-k2.6",
       "apiModelId": "kimi-k2.6",
       "capabilities": {
         "input": [
@@ -18457,15 +16342,14 @@ const raw: unknown = {
       "lifecycle": "active"
     },
     {
-      "id": "alibaba-cn/kimi/kimi-k2.5",
+      "id": "alibaba-cn/kimi/kimi-k3.1-pro-highspeed",
       "providerId": "alibaba-cn",
-      "modelId": "alibaba-cn/kimi/kimi-k2.5",
-      "apiModelId": "kimi/kimi-k2.5",
+      "modelId": "moonshotai/kimi-k3.1-pro-highspeed",
+      "apiModelId": "kimi/kimi-k3.1-pro-highspeed",
       "capabilities": {
         "input": [
           "text",
-          "image",
-          "video"
+          "image"
         ],
         "output": [
           "text"
@@ -18489,7 +16373,8 @@ const raw: unknown = {
         "reasoning": {
           "supported": "supported",
           "forms": [
-            "toggle"
+            "toggle",
+            "budget_tokens"
           ],
           "canDisable": "yes"
         },
@@ -18503,60 +16388,11 @@ const raw: unknown = {
         }
       },
       "limits": {
-        "contextWindow": 262144,
+        "contextWindow": 1048576,
         "maxInputTokens": null,
-        "maxOutputTokens": 262144
+        "maxOutputTokens": 1048576
       },
       "lifecycle": "active"
-    },
-    {
-      "id": "alibaba-cn/moonshot-kimi-k2-instruct",
-      "providerId": "alibaba-cn",
-      "modelId": "alibaba-cn/moonshot-kimi-k2-instruct",
-      "apiModelId": "moonshot-kimi-k2-instruct",
-      "capabilities": {
-        "input": [
-          "text"
-        ],
-        "output": [
-          "text"
-        ],
-        "streaming": "supported",
-        "tools": {
-          "calling": "supported",
-          "parallel": "supported",
-          "streaming": "supported",
-          "choice": {
-            "auto": "supported",
-            "required": "supported",
-            "none": "supported",
-            "specific": "supported"
-          }
-        },
-        "structuredOutput": {
-          "jsonMode": "unsupported",
-          "jsonSchema": "unsupported"
-        },
-        "reasoning": {
-          "supported": "unsupported",
-          "forms": [],
-          "canDisable": "unknown"
-        },
-        "promptCaching": "supported",
-        "sampling": {
-          "temperature": "supported"
-        },
-        "hostedTools": {
-          "webSearch": "supported",
-          "codeExecution": "supported"
-        }
-      },
-      "limits": {
-        "contextWindow": 131072,
-        "maxInputTokens": null,
-        "maxOutputTokens": 8192
-      },
-      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba-cn/qwen-deep-research",
@@ -18659,7 +16495,7 @@ const raw: unknown = {
     {
       "id": "alibaba-cn/qwen-flash",
       "providerId": "alibaba-cn",
-      "modelId": "alibaba-cn/qwen-flash",
+      "modelId": "alibaba/qwen-flash",
       "apiModelId": "qwen-flash",
       "capabilities": {
         "input": [
@@ -18706,7 +16542,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 32768
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba-cn/qwen-long",
@@ -18755,61 +16591,12 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 8192
       },
-      "lifecycle": "active"
-    },
-    {
-      "id": "alibaba-cn/qwen-math-turbo",
-      "providerId": "alibaba-cn",
-      "modelId": "alibaba-cn/qwen-math-turbo",
-      "apiModelId": "qwen-math-turbo",
-      "capabilities": {
-        "input": [
-          "text"
-        ],
-        "output": [
-          "text"
-        ],
-        "streaming": "supported",
-        "tools": {
-          "calling": "supported",
-          "parallel": "supported",
-          "streaming": "supported",
-          "choice": {
-            "auto": "supported",
-            "required": "supported",
-            "none": "supported",
-            "specific": "supported"
-          }
-        },
-        "structuredOutput": {
-          "jsonMode": "unknown",
-          "jsonSchema": "unknown"
-        },
-        "reasoning": {
-          "supported": "unsupported",
-          "forms": [],
-          "canDisable": "unknown"
-        },
-        "promptCaching": "supported",
-        "sampling": {
-          "temperature": "supported"
-        },
-        "hostedTools": {
-          "webSearch": "supported",
-          "codeExecution": "supported"
-        }
-      },
-      "limits": {
-        "contextWindow": 4096,
-        "maxInputTokens": null,
-        "maxOutputTokens": 3072
-      },
       "lifecycle": "deprecated"
     },
     {
       "id": "alibaba-cn/qwen-max",
       "providerId": "alibaba-cn",
-      "modelId": "alibaba-cn/qwen-max",
+      "modelId": "alibaba/qwen-max",
       "apiModelId": "qwen-max",
       "capabilities": {
         "input": [
@@ -18849,16 +16636,16 @@ const raw: unknown = {
         }
       },
       "limits": {
-        "contextWindow": 131072,
+        "contextWindow": 32768,
         "maxInputTokens": null,
         "maxOutputTokens": 8192
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba-cn/qwen-mt-plus",
       "providerId": "alibaba-cn",
-      "modelId": "alibaba-cn/qwen-mt-plus",
+      "modelId": "alibaba/qwen-mt-plus",
       "apiModelId": "qwen-mt-plus",
       "capabilities": {
         "input": [
@@ -18907,7 +16694,7 @@ const raw: unknown = {
     {
       "id": "alibaba-cn/qwen-plus",
       "providerId": "alibaba-cn",
-      "modelId": "alibaba-cn/qwen-plus",
+      "modelId": "alibaba/qwen-plus",
       "apiModelId": "qwen-plus",
       "capabilities": {
         "input": [
@@ -18954,7 +16741,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 32768
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba-cn/qwen-plus-character",
@@ -19102,12 +16889,12 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 4096
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba-cn/qwen3-coder-flash",
       "providerId": "alibaba-cn",
-      "modelId": "alibaba-cn/qwen3-coder-flash",
+      "modelId": "alibaba/qwen3-coder-flash",
       "apiModelId": "qwen3-coder-flash",
       "capabilities": {
         "input": [
@@ -19151,7 +16938,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 65536
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba-cn/qwen3-omni-flash",
@@ -19207,12 +16994,12 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 16384
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba-cn/qwen3-vl-plus",
       "providerId": "alibaba-cn",
-      "modelId": "alibaba-cn/qwen3-vl-plus",
+      "modelId": "alibaba/qwen3-vl-plus",
       "apiModelId": "qwen3-vl-plus",
       "capabilities": {
         "input": [
@@ -19261,7 +17048,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 32768
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba-cn/qwen3.5-122b-a10b",
@@ -19315,7 +17102,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 65536
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba-cn/qwen3.5-27b",
@@ -19369,7 +17156,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 65536
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba-cn/qwen3.5-35b-a3b",
@@ -19423,12 +17210,12 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 65536
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba-cn/qwen3.5-397b-a17b",
       "providerId": "alibaba-cn",
-      "modelId": "alibaba-cn/qwen3.5-397b-a17b",
+      "modelId": "alibaba/qwen3.5-397b-a17b",
       "apiModelId": "qwen3.5-397b-a17b",
       "capabilities": {
         "input": [
@@ -19482,7 +17269,7 @@ const raw: unknown = {
     {
       "id": "alibaba-cn/qwen3.5-flash",
       "providerId": "alibaba-cn",
-      "modelId": "alibaba-cn/qwen3.5-flash",
+      "modelId": "alibaba/qwen3.5-flash",
       "apiModelId": "qwen3.5-flash",
       "capabilities": {
         "input": [
@@ -19531,12 +17318,12 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 65536
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba-cn/qwen3.5-plus",
       "providerId": "alibaba-cn",
-      "modelId": "alibaba-cn/qwen3.5-plus",
+      "modelId": "alibaba/qwen3.5-plus",
       "apiModelId": "qwen3.5-plus",
       "capabilities": {
         "input": [
@@ -19752,7 +17539,7 @@ const raw: unknown = {
     {
       "id": "alibaba-cn/qwen3.6-plus",
       "providerId": "alibaba-cn",
-      "modelId": "alibaba-cn/qwen3.6-plus",
+      "modelId": "alibaba/qwen3.6-plus",
       "apiModelId": "qwen3.6-plus",
       "capabilities": {
         "input": [
@@ -20203,7 +17990,7 @@ const raw: unknown = {
     {
       "id": "alibaba-cn/siliconflow/deepseek-r1-0528",
       "providerId": "alibaba-cn",
-      "modelId": "alibaba-cn/siliconflow/deepseek-r1-0528",
+      "modelId": "deepseek/deepseek-r1-0528",
       "apiModelId": "siliconflow/deepseek-r1-0528",
       "capabilities": {
         "input": [
@@ -20252,7 +18039,7 @@ const raw: unknown = {
     {
       "id": "alibaba-cn/siliconflow/deepseek-v3-0324",
       "providerId": "alibaba-cn",
-      "modelId": "alibaba-cn/siliconflow/deepseek-v3-0324",
+      "modelId": "deepseek/deepseek-v3-0324",
       "apiModelId": "siliconflow/deepseek-v3-0324",
       "capabilities": {
         "input": [
@@ -20301,7 +18088,7 @@ const raw: unknown = {
     {
       "id": "alibaba-cn/siliconflow/deepseek-v3.1-terminus",
       "providerId": "alibaba-cn",
-      "modelId": "alibaba-cn/siliconflow/deepseek-v3.1-terminus",
+      "modelId": "deepseek/deepseek-v3.1-terminus",
       "apiModelId": "siliconflow/deepseek-v3.1-terminus",
       "capabilities": {
         "input": [
@@ -20352,7 +18139,7 @@ const raw: unknown = {
     {
       "id": "alibaba-cn/siliconflow/deepseek-v3.2",
       "providerId": "alibaba-cn",
-      "modelId": "alibaba-cn/siliconflow/deepseek-v3.2",
+      "modelId": "deepseek/deepseek-v3.2",
       "apiModelId": "siliconflow/deepseek-v3.2",
       "capabilities": {
         "input": [
@@ -20450,6 +18237,61 @@ const raw: unknown = {
       "lifecycle": "active"
     },
     {
+      "id": "alibaba-cn/xiaomi/mimo-v2.6-pro-ultraspeed",
+      "providerId": "alibaba-cn",
+      "modelId": "xiaomi/mimo-v2.6-pro-ultraspeed",
+      "apiModelId": "xiaomi/mimo-v2.6-pro-ultraspeed",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "audio",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "supported",
+          "streaming": "supported",
+          "choice": {
+            "auto": "supported",
+            "required": "supported",
+            "none": "supported",
+            "specific": "supported"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [
+            "toggle",
+            "budget_tokens"
+          ],
+          "canDisable": "yes"
+        },
+        "promptCaching": "supported",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "supported",
+          "codeExecution": "supported"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
       "id": "alibaba-coding-plan-cn/MiniMax-M2.5",
       "providerId": "alibaba-coding-plan-cn",
       "modelId": "alibaba-coding-plan-cn/MiniMax-M2.5",
@@ -20495,55 +18337,6 @@ const raw: unknown = {
         "contextWindow": 196608,
         "maxInputTokens": null,
         "maxOutputTokens": 24576
-      },
-      "lifecycle": "active"
-    },
-    {
-      "id": "alibaba-coding-plan-cn/glm-4.7",
-      "providerId": "alibaba-coding-plan-cn",
-      "modelId": "alibaba-coding-plan-cn/glm-4.7",
-      "apiModelId": "glm-4.7",
-      "capabilities": {
-        "input": [
-          "text"
-        ],
-        "output": [
-          "text"
-        ],
-        "streaming": "supported",
-        "tools": {
-          "calling": "supported",
-          "parallel": "supported",
-          "streaming": "supported",
-          "choice": {
-            "auto": "supported",
-            "required": "supported",
-            "none": "supported",
-            "specific": "supported"
-          }
-        },
-        "structuredOutput": {
-          "jsonMode": "unknown",
-          "jsonSchema": "unknown"
-        },
-        "reasoning": {
-          "supported": "supported",
-          "forms": [],
-          "canDisable": "no"
-        },
-        "promptCaching": "supported",
-        "sampling": {
-          "temperature": "supported"
-        },
-        "hostedTools": {
-          "webSearch": "supported",
-          "codeExecution": "supported"
-        }
-      },
-      "limits": {
-        "contextWindow": 202752,
-        "maxInputTokens": null,
-        "maxOutputTokens": 16384
       },
       "lifecycle": "deprecated"
     },
@@ -20596,7 +18389,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 16384
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba-coding-plan-cn/kimi-k2.5",
@@ -20648,7 +18441,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 32768
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba-coding-plan-cn/qwen3.5-plus",
@@ -20858,55 +18651,6 @@ const raw: unknown = {
         "maxInputTokens": 196601,
         "maxOutputTokens": 24576
       },
-      "lifecycle": "active"
-    },
-    {
-      "id": "alibaba-coding-plan/glm-4.7",
-      "providerId": "alibaba-coding-plan",
-      "modelId": "alibaba-coding-plan/glm-4.7",
-      "apiModelId": "glm-4.7",
-      "capabilities": {
-        "input": [
-          "text"
-        ],
-        "output": [
-          "text"
-        ],
-        "streaming": "supported",
-        "tools": {
-          "calling": "supported",
-          "parallel": "supported",
-          "streaming": "supported",
-          "choice": {
-            "auto": "supported",
-            "required": "supported",
-            "none": "supported",
-            "specific": "supported"
-          }
-        },
-        "structuredOutput": {
-          "jsonMode": "unknown",
-          "jsonSchema": "unknown"
-        },
-        "reasoning": {
-          "supported": "supported",
-          "forms": [],
-          "canDisable": "no"
-        },
-        "promptCaching": "supported",
-        "sampling": {
-          "temperature": "supported"
-        },
-        "hostedTools": {
-          "webSearch": "supported",
-          "codeExecution": "supported"
-        }
-      },
-      "limits": {
-        "contextWindow": 202752,
-        "maxInputTokens": null,
-        "maxOutputTokens": 16384
-      },
       "lifecycle": "deprecated"
     },
     {
@@ -20958,7 +18702,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 16384
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba-coding-plan/kimi-k2.5",
@@ -21011,7 +18755,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 32768
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba-coding-plan/qwen3.5-plus",
@@ -21222,7 +18966,7 @@ const raw: unknown = {
         "maxInputTokens": 196601,
         "maxOutputTokens": 32768
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba-token-plan-cn/deepseek-v4-flash-0731",
@@ -21255,6 +18999,7 @@ const raw: unknown = {
         "reasoning": {
           "supported": "supported",
           "efforts": [
+            "low",
             "high",
             "max"
           ],
@@ -21365,6 +19110,7 @@ const raw: unknown = {
         "reasoning": {
           "supported": "supported",
           "efforts": [
+            "low",
             "high",
             "max"
           ],
@@ -21552,7 +19298,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 16384
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba-token-plan-cn/glm-5.1",
@@ -21916,7 +19662,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 98304
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba-token-plan-cn/kimi-k2.6",
@@ -22029,7 +19775,8 @@ const raw: unknown = {
       "apiModelId": "qwen-image-2.0",
       "capabilities": {
         "input": [
-          "text"
+          "text",
+          "image"
         ],
         "output": [
           "image"
@@ -22078,7 +19825,8 @@ const raw: unknown = {
       "apiModelId": "qwen-image-2.0-pro",
       "capabilities": {
         "input": [
-          "text"
+          "text",
+          "image"
         ],
         "output": [
           "image"
@@ -22518,7 +20266,8 @@ const raw: unknown = {
       "apiModelId": "wan2.7-image",
       "capabilities": {
         "input": [
-          "text"
+          "text",
+          "image"
         ],
         "output": [
           "image"
@@ -22567,7 +20316,8 @@ const raw: unknown = {
       "apiModelId": "wan2.7-image-pro",
       "capabilities": {
         "input": [
-          "text"
+          "text",
+          "image"
         ],
         "output": [
           "image"
@@ -22656,7 +20406,7 @@ const raw: unknown = {
         "maxInputTokens": 196601,
         "maxOutputTokens": 32768
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba-token-plan/deepseek-v4-flash-0731",
@@ -22689,6 +20439,7 @@ const raw: unknown = {
         "reasoning": {
           "supported": "supported",
           "efforts": [
+            "low",
             "high",
             "max"
           ],
@@ -22799,6 +20550,7 @@ const raw: unknown = {
         "reasoning": {
           "supported": "supported",
           "efforts": [
+            "low",
             "high",
             "max"
           ],
@@ -22986,7 +20738,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 16384
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba-token-plan/glm-5.1",
@@ -23350,7 +21102,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 98304
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba-token-plan/kimi-k2.6",
@@ -23463,7 +21215,8 @@ const raw: unknown = {
       "apiModelId": "qwen-image-2.0",
       "capabilities": {
         "input": [
-          "text"
+          "text",
+          "image"
         ],
         "output": [
           "image"
@@ -23512,7 +21265,8 @@ const raw: unknown = {
       "apiModelId": "qwen-image-2.0-pro",
       "capabilities": {
         "input": [
-          "text"
+          "text",
+          "image"
         ],
         "output": [
           "image"
@@ -23952,7 +21706,8 @@ const raw: unknown = {
       "apiModelId": "wan2.7-image",
       "capabilities": {
         "input": [
-          "text"
+          "text",
+          "image"
         ],
         "output": [
           "image"
@@ -24001,7 +21756,8 @@ const raw: unknown = {
       "apiModelId": "wan2.7-image-pro",
       "capabilities": {
         "input": [
-          "text"
+          "text",
+          "image"
         ],
         "output": [
           "image"
@@ -24040,6 +21796,119 @@ const raw: unknown = {
         "contextWindow": 8192,
         "maxInputTokens": null,
         "maxOutputTokens": null
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "alibaba/ZHIPU/GLM-5.2",
+      "providerId": "alibaba",
+      "modelId": "zhipuai/glm-5.2",
+      "apiModelId": "ZHIPU/GLM-5.2",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "supported",
+          "streaming": "supported",
+          "choice": {
+            "auto": "supported",
+            "required": "supported",
+            "none": "supported",
+            "specific": "supported"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "high",
+            "max"
+          ],
+          "forms": [
+            "toggle",
+            "budget_tokens"
+          ],
+          "canDisable": "yes"
+        },
+        "promptCaching": "supported",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "supported",
+          "codeExecution": "supported"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "alibaba/ZHIPU/GLM-5.3",
+      "providerId": "alibaba",
+      "modelId": "zhipuai/glm-5.3",
+      "apiModelId": "ZHIPU/GLM-5.3",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "supported",
+          "streaming": "supported",
+          "choice": {
+            "auto": "supported",
+            "required": "supported",
+            "none": "supported",
+            "specific": "supported"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "high",
+            "max"
+          ],
+          "forms": [
+            "toggle",
+            "budget_tokens"
+          ],
+          "canDisable": "yes"
+        },
+        "promptCaching": "supported",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "supported",
+          "codeExecution": "supported"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
       },
       "lifecycle": "active"
     },
@@ -24095,7 +21964,7 @@ const raw: unknown = {
       "limits": {
         "contextWindow": 1000000,
         "maxInputTokens": null,
-        "maxOutputTokens": 384000
+        "maxOutputTokens": 393216
       },
       "lifecycle": "active"
     },
@@ -24386,6 +22255,59 @@ const raw: unknown = {
       "lifecycle": "active"
     },
     {
+      "id": "alibaba/kimi/kimi-k3",
+      "providerId": "alibaba",
+      "modelId": "moonshotai/kimi-k3",
+      "apiModelId": "kimi/kimi-k3",
+      "capabilities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "supported",
+          "streaming": "supported",
+          "choice": {
+            "auto": "supported",
+            "required": "supported",
+            "none": "supported",
+            "specific": "supported"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [
+            "toggle",
+            "budget_tokens"
+          ],
+          "canDisable": "yes"
+        },
+        "promptCaching": "supported",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "supported",
+          "codeExecution": "supported"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 1048576
+      },
+      "lifecycle": "active"
+    },
+    {
       "id": "alibaba/qwen-flash",
       "providerId": "alibaba",
       "modelId": "alibaba/qwen-flash",
@@ -24435,6 +22357,55 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 32768
       },
+      "lifecycle": "deprecated"
+    },
+    {
+      "id": "alibaba/qwen-flash-character",
+      "providerId": "alibaba",
+      "modelId": "alibaba/qwen-flash-character",
+      "apiModelId": "qwen-flash-character",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "unsupported",
+          "parallel": "supported",
+          "streaming": "supported",
+          "choice": {
+            "auto": "supported",
+            "required": "supported",
+            "none": "supported",
+            "specific": "supported"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "unsupported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "supported",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "supported",
+          "codeExecution": "supported"
+        }
+      },
+      "limits": {
+        "contextWindow": 32768,
+        "maxInputTokens": null,
+        "maxOutputTokens": 32768
+      },
       "lifecycle": "active"
     },
     {
@@ -24481,6 +22452,104 @@ const raw: unknown = {
       },
       "limits": {
         "contextWindow": 32768,
+        "maxInputTokens": null,
+        "maxOutputTokens": 8192
+      },
+      "lifecycle": "deprecated"
+    },
+    {
+      "id": "alibaba/qwen-mt-flash",
+      "providerId": "alibaba",
+      "modelId": "alibaba/qwen-mt-flash",
+      "apiModelId": "qwen-mt-flash",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "unsupported",
+          "parallel": "supported",
+          "streaming": "supported",
+          "choice": {
+            "auto": "supported",
+            "required": "supported",
+            "none": "supported",
+            "specific": "supported"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "unsupported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "supported",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "supported",
+          "codeExecution": "supported"
+        }
+      },
+      "limits": {
+        "contextWindow": 16384,
+        "maxInputTokens": null,
+        "maxOutputTokens": 8192
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "alibaba/qwen-mt-lite",
+      "providerId": "alibaba",
+      "modelId": "alibaba/qwen-mt-lite",
+      "apiModelId": "qwen-mt-lite",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "unsupported",
+          "parallel": "supported",
+          "streaming": "supported",
+          "choice": {
+            "auto": "supported",
+            "required": "supported",
+            "none": "supported",
+            "specific": "supported"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "unsupported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "supported",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "supported",
+          "codeExecution": "supported"
+        }
+      },
+      "limits": {
+        "contextWindow": 16384,
         "maxInputTokens": null,
         "maxOutputTokens": 8192
       },
@@ -24582,6 +22651,55 @@ const raw: unknown = {
       },
       "limits": {
         "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 32768
+      },
+      "lifecycle": "deprecated"
+    },
+    {
+      "id": "alibaba/qwen-plus-character",
+      "providerId": "alibaba",
+      "modelId": "alibaba/qwen-plus-character",
+      "apiModelId": "qwen-plus-character",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "unsupported",
+          "parallel": "supported",
+          "streaming": "supported",
+          "choice": {
+            "auto": "supported",
+            "required": "supported",
+            "none": "supported",
+            "specific": "supported"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "unsupported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "supported",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "supported",
+          "codeExecution": "supported"
+        }
+      },
+      "limits": {
+        "contextWindow": 131072,
         "maxInputTokens": null,
         "maxOutputTokens": 32768
       },
@@ -24733,7 +22851,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 4096
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba/qwen3-coder-flash",
@@ -24782,7 +22900,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 65536
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba/qwen3-omni-flash",
@@ -24838,7 +22956,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 16384
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba/qwen3-vl-plus",
@@ -24892,7 +23010,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 32768
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba/qwen3.5-122b-a10b",
@@ -24946,7 +23064,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 65536
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba/qwen3.5-27b",
@@ -25000,7 +23118,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 65536
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba/qwen3.5-35b-a3b",
@@ -25054,7 +23172,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 65536
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "alibaba/qwen3.5-397b-a17b",
@@ -25160,6 +23278,112 @@ const raw: unknown = {
       "limits": {
         "contextWindow": 1000000,
         "maxInputTokens": null,
+        "maxOutputTokens": 65536
+      },
+      "lifecycle": "deprecated"
+    },
+    {
+      "id": "alibaba/qwen3.5-omni-flash",
+      "providerId": "alibaba",
+      "modelId": "alibaba/qwen3.5-omni-flash",
+      "apiModelId": "qwen3.5-omni-flash",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "audio",
+          "video"
+        ],
+        "output": [
+          "text",
+          "audio"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "supported",
+          "streaming": "supported",
+          "choice": {
+            "auto": "supported",
+            "required": "supported",
+            "none": "supported",
+            "specific": "supported"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "unsupported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "supported",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "supported",
+          "codeExecution": "supported"
+        }
+      },
+      "limits": {
+        "contextWindow": 262144,
+        "maxInputTokens": 196608,
+        "maxOutputTokens": 65536
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "alibaba/qwen3.5-omni-plus",
+      "providerId": "alibaba",
+      "modelId": "alibaba/qwen3.5-omni-plus",
+      "apiModelId": "qwen3.5-omni-plus",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "audio",
+          "video"
+        ],
+        "output": [
+          "text",
+          "audio"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "supported",
+          "streaming": "supported",
+          "choice": {
+            "auto": "supported",
+            "required": "supported",
+            "none": "supported",
+            "specific": "supported"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "unsupported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "supported",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "supported",
+          "codeExecution": "supported"
+        }
+      },
+      "limits": {
+        "contextWindow": 262144,
+        "maxInputTokens": 196608,
         "maxOutputTokens": 65536
       },
       "lifecycle": "active"
@@ -26591,112 +24815,6 @@ const raw: unknown = {
         "maxOutputTokens": 128000
       },
       "lifecycle": "active"
-    },
-    {
-      "id": "anthropic/claude-sonnet-4-5",
-      "providerId": "anthropic",
-      "modelId": "anthropic/claude-sonnet-4-5",
-      "apiModelId": "claude-sonnet-4-5",
-      "capabilities": {
-        "input": [
-          "text",
-          "image",
-          "pdf"
-        ],
-        "output": [
-          "text"
-        ],
-        "streaming": "supported",
-        "tools": {
-          "calling": "supported",
-          "parallel": "supported",
-          "streaming": "supported",
-          "choice": {
-            "auto": "supported",
-            "required": "supported",
-            "none": "supported",
-            "specific": "supported"
-          }
-        },
-        "structuredOutput": {
-          "jsonMode": "supported",
-          "jsonSchema": "supported"
-        },
-        "reasoning": {
-          "supported": "supported",
-          "forms": [
-            "budget_tokens"
-          ],
-          "canDisable": "yes"
-        },
-        "promptCaching": "supported",
-        "sampling": {
-          "temperature": "supported"
-        },
-        "hostedTools": {
-          "webSearch": "supported",
-          "codeExecution": "supported"
-        }
-      },
-      "limits": {
-        "contextWindow": 200000,
-        "maxInputTokens": null,
-        "maxOutputTokens": 64000
-      },
-      "lifecycle": "deprecated"
-    },
-    {
-      "id": "anthropic/claude-sonnet-4-5-20250929",
-      "providerId": "anthropic",
-      "modelId": "anthropic/claude-sonnet-4-5-20250929",
-      "apiModelId": "claude-sonnet-4-5-20250929",
-      "capabilities": {
-        "input": [
-          "text",
-          "image",
-          "pdf"
-        ],
-        "output": [
-          "text"
-        ],
-        "streaming": "supported",
-        "tools": {
-          "calling": "supported",
-          "parallel": "supported",
-          "streaming": "supported",
-          "choice": {
-            "auto": "supported",
-            "required": "supported",
-            "none": "supported",
-            "specific": "supported"
-          }
-        },
-        "structuredOutput": {
-          "jsonMode": "supported",
-          "jsonSchema": "supported"
-        },
-        "reasoning": {
-          "supported": "supported",
-          "forms": [
-            "budget_tokens"
-          ],
-          "canDisable": "yes"
-        },
-        "promptCaching": "supported",
-        "sampling": {
-          "temperature": "supported"
-        },
-        "hostedTools": {
-          "webSearch": "supported",
-          "codeExecution": "supported"
-        }
-      },
-      "limits": {
-        "contextWindow": 200000,
-        "maxInputTokens": null,
-        "maxOutputTokens": 64000
-      },
-      "lifecycle": "deprecated"
     },
     {
       "id": "anthropic/claude-sonnet-4-6",
@@ -28466,7 +26584,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 32768
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "google/gemini-4-carbon",
@@ -29317,7 +27435,7 @@ const raw: unknown = {
     {
       "id": "kimi-code-plan-cn/k3.1-pro-highspeed",
       "providerId": "kimi-code-plan-cn",
-      "modelId": "moonshotai/kimi-k3.1-pro",
+      "modelId": "moonshotai/kimi-k3.1-pro-highspeed",
       "apiModelId": "k3.1-pro-highspeed",
       "capabilities": {
         "input": [
@@ -29662,7 +27780,7 @@ const raw: unknown = {
     {
       "id": "kimi-code-plan-global/k3.1-pro-highspeed",
       "providerId": "kimi-code-plan-global",
-      "modelId": "moonshotai/kimi-k3.1-pro",
+      "modelId": "moonshotai/kimi-k3.1-pro-highspeed",
       "apiModelId": "k3.1-pro-highspeed",
       "capabilities": {
         "input": [
@@ -30304,9 +28422,69 @@ const raw: unknown = {
       "limits": {
         "contextWindow": 1000000,
         "maxInputTokens": null,
-        "maxOutputTokens": 512000
+        "maxOutputTokens": 524288
       },
       "lifecycle": "deprecated"
+    },
+    {
+      "id": "minimax-cn-coding-plan/MiniMax-M4",
+      "providerId": "minimax-cn-coding-plan",
+      "modelId": "minimax/MiniMax-M4",
+      "apiModelId": "MiniMax-M4",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "supported",
+          "streaming": "supported",
+          "choice": {
+            "auto": "supported",
+            "required": "unsupported",
+            "none": "supported",
+            "specific": "unsupported"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unsupported",
+          "jsonSchema": "unsupported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "no"
+        },
+        "promptCaching": "supported",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "supported",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 262144
+      },
+      "lifecycle": "active"
     },
     {
       "id": "minimax-cn/MiniMax-M2",
@@ -30724,6 +28902,66 @@ const raw: unknown = {
         "contextWindow": 1000000,
         "maxInputTokens": null,
         "maxOutputTokens": 524288
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "minimax-cn/MiniMax-M4",
+      "providerId": "minimax-cn",
+      "modelId": "minimax/MiniMax-M4",
+      "apiModelId": "MiniMax-M4",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "supported",
+          "streaming": "supported",
+          "choice": {
+            "auto": "supported",
+            "required": "unsupported",
+            "none": "supported",
+            "specific": "unsupported"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unsupported",
+          "jsonSchema": "unsupported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "no"
+        },
+        "promptCaching": "supported",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "supported",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 262144
       },
       "lifecycle": "active"
     },
@@ -31202,9 +29440,69 @@ const raw: unknown = {
       "limits": {
         "contextWindow": 1000000,
         "maxInputTokens": null,
-        "maxOutputTokens": 512000
+        "maxOutputTokens": 524288
       },
       "lifecycle": "deprecated"
+    },
+    {
+      "id": "minimax-coding-plan/MiniMax-M4",
+      "providerId": "minimax-coding-plan",
+      "modelId": "minimax/MiniMax-M4",
+      "apiModelId": "MiniMax-M4",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "supported",
+          "streaming": "supported",
+          "choice": {
+            "auto": "supported",
+            "required": "unsupported",
+            "none": "supported",
+            "specific": "unsupported"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unsupported",
+          "jsonSchema": "unsupported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "no"
+        },
+        "promptCaching": "supported",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "supported",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 262144
+      },
+      "lifecycle": "active"
     },
     {
       "id": "minimax/MiniMax-M2",
@@ -31626,6 +29924,66 @@ const raw: unknown = {
       "lifecycle": "active"
     },
     {
+      "id": "minimax/MiniMax-M4",
+      "providerId": "minimax",
+      "modelId": "minimax/MiniMax-M4",
+      "apiModelId": "MiniMax-M4",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "supported",
+          "streaming": "supported",
+          "choice": {
+            "auto": "supported",
+            "required": "unsupported",
+            "none": "supported",
+            "specific": "unsupported"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unsupported",
+          "jsonSchema": "unsupported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "no"
+        },
+        "promptCaching": "supported",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "supported",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 262144
+      },
+      "lifecycle": "active"
+    },
+    {
       "id": "moonshotai-cn/kimi-k2.6",
       "providerId": "moonshotai-cn",
       "modelId": "moonshotai/kimi-k2.6",
@@ -31732,7 +30090,7 @@ const raw: unknown = {
     {
       "id": "moonshotai-cn/kimi-k2.7-code-highspeed",
       "providerId": "moonshotai-cn",
-      "modelId": "moonshotai/kimi-k2.7-code",
+      "modelId": "moonshotai/kimi-k2.7-code-highspeed",
       "apiModelId": "kimi-k2.7-code-highspeed",
       "capabilities": {
         "input": [
@@ -31899,7 +30257,7 @@ const raw: unknown = {
     {
       "id": "moonshotai-cn/kimi-k3.1-pro-highspeed",
       "providerId": "moonshotai-cn",
-      "modelId": "moonshotai/kimi-k3.1-pro",
+      "modelId": "moonshotai/kimi-k3.1-pro-highspeed",
       "apiModelId": "kimi-k3.1-pro-highspeed",
       "capabilities": {
         "input": [
@@ -32061,7 +30419,7 @@ const raw: unknown = {
     {
       "id": "moonshotai/kimi-k2.7-code-highspeed",
       "providerId": "moonshotai",
-      "modelId": "moonshotai/kimi-k2.7-code",
+      "modelId": "moonshotai/kimi-k2.7-code-highspeed",
       "apiModelId": "kimi-k2.7-code-highspeed",
       "capabilities": {
         "input": [
@@ -32228,7 +30586,7 @@ const raw: unknown = {
     {
       "id": "moonshotai/kimi-k3.1-pro-highspeed",
       "providerId": "moonshotai",
-      "modelId": "moonshotai/kimi-k3.1-pro",
+      "modelId": "moonshotai/kimi-k3.1-pro-highspeed",
       "apiModelId": "kimi-k3.1-pro-highspeed",
       "capabilities": {
         "input": [
@@ -32282,57 +30640,6 @@ const raw: unknown = {
         "maxOutputTokens": 1048576
       },
       "lifecycle": "active"
-    },
-    {
-      "id": "openai/chatgpt-image-latest",
-      "providerId": "openai",
-      "modelId": "openai/chatgpt-image-latest",
-      "apiModelId": "chatgpt-image-latest",
-      "capabilities": {
-        "input": [
-          "text",
-          "image"
-        ],
-        "output": [
-          "text",
-          "image"
-        ],
-        "streaming": "supported",
-        "tools": {
-          "calling": "unsupported",
-          "parallel": "supported",
-          "streaming": "supported",
-          "choice": {
-            "auto": "supported",
-            "required": "supported",
-            "none": "supported",
-            "specific": "supported"
-          }
-        },
-        "structuredOutput": {
-          "jsonMode": "unknown",
-          "jsonSchema": "unknown"
-        },
-        "reasoning": {
-          "supported": "unsupported",
-          "forms": [],
-          "canDisable": "unknown"
-        },
-        "promptCaching": "supported",
-        "sampling": {
-          "temperature": "unsupported"
-        },
-        "hostedTools": {
-          "webSearch": "supported",
-          "codeExecution": "supported"
-        }
-      },
-      "limits": {
-        "contextWindow": null,
-        "maxInputTokens": null,
-        "maxOutputTokens": null
-      },
-      "lifecycle": "deprecated"
     },
     {
       "id": "openai/gpt-4.1",
@@ -34420,7 +32727,7 @@ const raw: unknown = {
         "maxInputTokens": 922000,
         "maxOutputTokens": 128000
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "openai/gpt-daybreak-red-latest",
@@ -34479,108 +32786,6 @@ const raw: unknown = {
         "contextWindow": 400000,
         "maxInputTokens": 272000,
         "maxOutputTokens": 128000
-      },
-      "lifecycle": "active"
-    },
-    {
-      "id": "openai/gpt-image-1-mini",
-      "providerId": "openai",
-      "modelId": "openai/gpt-image-1-mini",
-      "apiModelId": "gpt-image-1-mini",
-      "capabilities": {
-        "input": [
-          "text",
-          "image"
-        ],
-        "output": [
-          "text",
-          "image"
-        ],
-        "streaming": "supported",
-        "tools": {
-          "calling": "unsupported",
-          "parallel": "supported",
-          "streaming": "supported",
-          "choice": {
-            "auto": "supported",
-            "required": "supported",
-            "none": "supported",
-            "specific": "supported"
-          }
-        },
-        "structuredOutput": {
-          "jsonMode": "unknown",
-          "jsonSchema": "unknown"
-        },
-        "reasoning": {
-          "supported": "unsupported",
-          "forms": [],
-          "canDisable": "unknown"
-        },
-        "promptCaching": "supported",
-        "sampling": {
-          "temperature": "unsupported"
-        },
-        "hostedTools": {
-          "webSearch": "supported",
-          "codeExecution": "supported"
-        }
-      },
-      "limits": {
-        "contextWindow": null,
-        "maxInputTokens": null,
-        "maxOutputTokens": null
-      },
-      "lifecycle": "deprecated"
-    },
-    {
-      "id": "openai/gpt-image-1.5",
-      "providerId": "openai",
-      "modelId": "openai/gpt-image-1.5",
-      "apiModelId": "gpt-image-1.5",
-      "capabilities": {
-        "input": [
-          "text",
-          "image"
-        ],
-        "output": [
-          "text",
-          "image"
-        ],
-        "streaming": "supported",
-        "tools": {
-          "calling": "unsupported",
-          "parallel": "supported",
-          "streaming": "supported",
-          "choice": {
-            "auto": "supported",
-            "required": "supported",
-            "none": "supported",
-            "specific": "supported"
-          }
-        },
-        "structuredOutput": {
-          "jsonMode": "unknown",
-          "jsonSchema": "unknown"
-        },
-        "reasoning": {
-          "supported": "unsupported",
-          "forms": [],
-          "canDisable": "unknown"
-        },
-        "promptCaching": "supported",
-        "sampling": {
-          "temperature": "unsupported"
-        },
-        "hostedTools": {
-          "webSearch": "supported",
-          "codeExecution": "supported"
-        }
-      },
-      "limits": {
-        "contextWindow": null,
-        "maxInputTokens": null,
-        "maxOutputTokens": null
       },
       "lifecycle": "deprecated"
     },
@@ -34899,7 +33104,7 @@ const raw: unknown = {
     {
       "id": "volcengine-agent-plan/deepseek-v4-flash",
       "providerId": "volcengine-agent-plan",
-      "modelId": "deepseek/deepseek-v4-flash",
+      "modelId": "deepseek/deepseek-v4-flash-0731",
       "apiModelId": "deepseek-v4-flash",
       "capabilities": {
         "input": [
@@ -34931,6 +33136,8 @@ const raw: unknown = {
           ],
           "canDisable": "unknown",
           "efforts": [
+            "none",
+            "low",
             "high",
             "max"
           ]
@@ -35237,8 +33444,8 @@ const raw: unknown = {
         }
       },
       "limits": {
-        "contextWindow": 256000,
-        "maxInputTokens": 256000,
+        "contextWindow": 1024000,
+        "maxInputTokens": null,
         "maxOutputTokens": 256000
       },
       "lifecycle": "active"
@@ -35523,7 +33730,7 @@ const raw: unknown = {
       "limits": {
         "contextWindow": 1048576,
         "maxInputTokens": null,
-        "maxOutputTokens": 32768
+        "maxOutputTokens": 131072
       },
       "lifecycle": "preview"
     },
@@ -36317,7 +34524,7 @@ const raw: unknown = {
       "limits": {
         "contextWindow": 1048576,
         "maxInputTokens": null,
-        "maxOutputTokens": 32768
+        "maxOutputTokens": 131072
       },
       "lifecycle": "active"
     },
@@ -36375,7 +34582,7 @@ const raw: unknown = {
       "limits": {
         "contextWindow": 1048576,
         "maxInputTokens": null,
-        "maxOutputTokens": 1048576
+        "maxOutputTokens": 131072
       },
       "lifecycle": "deprecated"
     },
@@ -37260,6 +35467,55 @@ const raw: unknown = {
       "lifecycle": "active"
     },
     {
+      "id": "volcengine/doubao-seed-translation-250915",
+      "providerId": "volcengine",
+      "modelId": "bytedance-seed/seed-translation",
+      "apiModelId": "doubao-seed-translation-250915",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "unsupported",
+          "parallel": "supported",
+          "streaming": "supported",
+          "choice": {
+            "auto": "unknown",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "unsupported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "supported",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "supported",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 4000,
+        "maxInputTokens": 1000,
+        "maxOutputTokens": 3000
+      },
+      "lifecycle": "active"
+    },
+    {
       "id": "volcengine/glm-5-2-260617",
       "providerId": "volcengine",
       "modelId": "zhipuai/glm-5.2",
@@ -37320,6 +35576,65 @@ const raw: unknown = {
       "providerId": "volcengine",
       "modelId": "zhipuai/glm-5.3-flash",
       "apiModelId": "glm-5-3-flash-260828",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "supported",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "unknown",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "no"
+        },
+        "promptCaching": "supported",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "supported",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "volcengine/glm-5-4-261123",
+      "providerId": "volcengine",
+      "modelId": "zhipuai/glm-5.4",
+      "apiModelId": "glm-5-4-261123",
       "capabilities": {
         "input": [
           "text",
@@ -38563,7 +36878,7 @@ const raw: unknown = {
         }
       },
       "limits": {
-        "contextWindow": 204800,
+        "contextWindow": 202752,
         "maxInputTokens": null,
         "maxOutputTokens": 131072
       },
@@ -38614,7 +36929,7 @@ const raw: unknown = {
         }
       },
       "limits": {
-        "contextWindow": 200000,
+        "contextWindow": 202752,
         "maxInputTokens": null,
         "maxOutputTokens": 131072
       },
@@ -39258,7 +37573,7 @@ const raw: unknown = {
         }
       },
       "limits": {
-        "contextWindow": 204800,
+        "contextWindow": 202752,
         "maxInputTokens": null,
         "maxOutputTokens": 131072
       },
@@ -39311,7 +37626,7 @@ const raw: unknown = {
         }
       },
       "limits": {
-        "contextWindow": 128000,
+        "contextWindow": 131072,
         "maxInputTokens": null,
         "maxOutputTokens": 32768
       },
@@ -39364,7 +37679,7 @@ const raw: unknown = {
         }
       },
       "limits": {
-        "contextWindow": 128000,
+        "contextWindow": 131072,
         "maxInputTokens": null,
         "maxOutputTokens": 32768
       },
@@ -39413,7 +37728,7 @@ const raw: unknown = {
         }
       },
       "limits": {
-        "contextWindow": 204800,
+        "contextWindow": 202752,
         "maxInputTokens": null,
         "maxOutputTokens": 131072
       },
@@ -39462,7 +37777,7 @@ const raw: unknown = {
         }
       },
       "limits": {
-        "contextWindow": 200000,
+        "contextWindow": 202752,
         "maxInputTokens": null,
         "maxOutputTokens": 131072
       },
@@ -39511,7 +37826,7 @@ const raw: unknown = {
         }
       },
       "limits": {
-        "contextWindow": 200000,
+        "contextWindow": 202752,
         "maxInputTokens": null,
         "maxOutputTokens": 131072
       },
@@ -39562,7 +37877,7 @@ const raw: unknown = {
         }
       },
       "limits": {
-        "contextWindow": 204800,
+        "contextWindow": 202752,
         "maxInputTokens": null,
         "maxOutputTokens": 131072
       },
@@ -39613,7 +37928,7 @@ const raw: unknown = {
         }
       },
       "limits": {
-        "contextWindow": 200000,
+        "contextWindow": 202752,
         "maxInputTokens": null,
         "maxOutputTokens": 131072
       },
@@ -39664,7 +37979,7 @@ const raw: unknown = {
         }
       },
       "limits": {
-        "contextWindow": 200000,
+        "contextWindow": 202752,
         "maxInputTokens": null,
         "maxOutputTokens": 131072
       },
@@ -39843,7 +38158,7 @@ const raw: unknown = {
     {
       "id": "zai/glm-5.3-flashx",
       "providerId": "zai",
-      "modelId": "zhipuai/glm-5.3-flash",
+      "modelId": "zhipuai/glm-5.3-flashx",
       "apiModelId": "glm-5.3-flashx",
       "capabilities": {
         "input": [
@@ -39959,6 +38274,65 @@ const raw: unknown = {
       "lifecycle": "active"
     },
     {
+      "id": "zai/glm-5.4",
+      "providerId": "zai",
+      "modelId": "zhipuai/glm-5.4",
+      "apiModelId": "glm-5.4",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "supported",
+          "streaming": "supported",
+          "choice": {
+            "auto": "supported",
+            "required": "unsupported",
+            "none": "unsupported",
+            "specific": "unsupported"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "no"
+        },
+        "promptCaching": "supported",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "supported",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
       "id": "zai/glm-5v-turbo",
       "providerId": "zai",
       "modelId": "zhipuai/glm-5v-turbo",
@@ -40006,64 +38380,11 @@ const raw: unknown = {
         }
       },
       "limits": {
-        "contextWindow": 200000,
+        "contextWindow": 202752,
         "maxInputTokens": null,
         "maxOutputTokens": 131072
       },
       "lifecycle": "active"
-    },
-    {
-      "id": "zhipuai-coding-plan/glm-4.6v",
-      "providerId": "zhipuai-coding-plan",
-      "modelId": "zhipuai/glm-4.6v",
-      "apiModelId": "glm-4.6v",
-      "capabilities": {
-        "input": [
-          "text",
-          "image",
-          "video"
-        ],
-        "output": [
-          "text"
-        ],
-        "streaming": "supported",
-        "tools": {
-          "calling": "supported",
-          "parallel": "supported",
-          "streaming": "supported",
-          "choice": {
-            "auto": "supported",
-            "required": "unsupported",
-            "none": "unsupported",
-            "specific": "unsupported"
-          }
-        },
-        "structuredOutput": {
-          "jsonMode": "unknown",
-          "jsonSchema": "unknown"
-        },
-        "reasoning": {
-          "supported": "supported",
-          "forms": [
-            "toggle"
-          ],
-          "canDisable": "yes"
-        },
-        "promptCaching": "supported",
-        "sampling": {
-          "temperature": "supported"
-        },
-        "hostedTools": {
-          "webSearch": "supported",
-          "codeExecution": "unknown"
-        }
-      },
-      "limits": {
-        "contextWindow": 128000,
-        "maxInputTokens": null,
-        "maxOutputTokens": 32768
-      },
-      "lifecycle": "deprecated"
     },
     {
       "id": "zhipuai-coding-plan/glm-5.3",
@@ -40179,62 +38500,6 @@ const raw: unknown = {
         "maxOutputTokens": 131072
       },
       "lifecycle": "active"
-    },
-    {
-      "id": "zhipuai-coding-plan/glm-5.3-highspeed",
-      "providerId": "zhipuai-coding-plan",
-      "modelId": "zhipuai/glm-5.3",
-      "apiModelId": "glm-5.3-highspeed",
-      "capabilities": {
-        "input": [
-          "text"
-        ],
-        "output": [
-          "text"
-        ],
-        "streaming": "supported",
-        "tools": {
-          "calling": "supported",
-          "parallel": "supported",
-          "streaming": "supported",
-          "choice": {
-            "auto": "supported",
-            "required": "unsupported",
-            "none": "unsupported",
-            "specific": "unsupported"
-          }
-        },
-        "structuredOutput": {
-          "jsonMode": "supported",
-          "jsonSchema": "supported"
-        },
-        "reasoning": {
-          "supported": "supported",
-          "efforts": [
-            "low",
-            "high",
-            "max"
-          ],
-          "forms": [
-            "effort"
-          ],
-          "canDisable": "no"
-        },
-        "promptCaching": "supported",
-        "sampling": {
-          "temperature": "supported"
-        },
-        "hostedTools": {
-          "webSearch": "supported",
-          "codeExecution": "unknown"
-        }
-      },
-      "limits": {
-        "contextWindow": 1000000,
-        "maxInputTokens": null,
-        "maxOutputTokens": 131072
-      },
-      "lifecycle": "deprecated"
     },
     {
       "id": "zhipuai-coding-plan/glm-5.4",
@@ -40544,7 +38809,7 @@ const raw: unknown = {
         }
       },
       "limits": {
-        "contextWindow": 204800,
+        "contextWindow": 202752,
         "maxInputTokens": null,
         "maxOutputTokens": 131072
       },
@@ -40597,7 +38862,7 @@ const raw: unknown = {
         }
       },
       "limits": {
-        "contextWindow": 128000,
+        "contextWindow": 131072,
         "maxInputTokens": null,
         "maxOutputTokens": 32768
       },
@@ -40650,7 +38915,7 @@ const raw: unknown = {
         }
       },
       "limits": {
-        "contextWindow": 128000,
+        "contextWindow": 131072,
         "maxInputTokens": null,
         "maxOutputTokens": 32768
       },
@@ -40699,7 +38964,7 @@ const raw: unknown = {
         }
       },
       "limits": {
-        "contextWindow": 204800,
+        "contextWindow": 202752,
         "maxInputTokens": null,
         "maxOutputTokens": 131072
       },
@@ -40748,7 +39013,7 @@ const raw: unknown = {
         }
       },
       "limits": {
-        "contextWindow": 200000,
+        "contextWindow": 202752,
         "maxInputTokens": null,
         "maxOutputTokens": 131072
       },
@@ -40797,7 +39062,7 @@ const raw: unknown = {
         }
       },
       "limits": {
-        "contextWindow": 200000,
+        "contextWindow": 202752,
         "maxInputTokens": null,
         "maxOutputTokens": 131072
       },
@@ -40848,7 +39113,7 @@ const raw: unknown = {
         }
       },
       "limits": {
-        "contextWindow": 204800,
+        "contextWindow": 202752,
         "maxInputTokens": null,
         "maxOutputTokens": 131072
       },
@@ -40899,7 +39164,7 @@ const raw: unknown = {
         }
       },
       "limits": {
-        "contextWindow": 200000,
+        "contextWindow": 202752,
         "maxInputTokens": null,
         "maxOutputTokens": 131072
       },
@@ -41078,7 +39343,7 @@ const raw: unknown = {
     {
       "id": "zhipuai/glm-5.3-flashx",
       "providerId": "zhipuai",
-      "modelId": "zhipuai/glm-5.3-flash",
+      "modelId": "zhipuai/glm-5.3-flashx",
       "apiModelId": "glm-5.3-flashx",
       "capabilities": {
         "input": [
@@ -41194,6 +39459,65 @@ const raw: unknown = {
       "lifecycle": "active"
     },
     {
+      "id": "zhipuai/glm-5.4",
+      "providerId": "zhipuai",
+      "modelId": "zhipuai/glm-5.4",
+      "apiModelId": "glm-5.4",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "supported",
+          "streaming": "supported",
+          "choice": {
+            "auto": "supported",
+            "required": "unsupported",
+            "none": "unsupported",
+            "specific": "unsupported"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "no"
+        },
+        "promptCaching": "supported",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "supported",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
       "id": "zhipuai/glm-5v-turbo",
       "providerId": "zhipuai",
       "modelId": "zhipuai/glm-5v-turbo",
@@ -41241,7 +39565,7 @@ const raw: unknown = {
         }
       },
       "limits": {
-        "contextWindow": 200000,
+        "contextWindow": 202752,
         "maxInputTokens": null,
         "maxOutputTokens": 131072
       },

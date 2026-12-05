@@ -236,13 +236,16 @@ export function createCommandService(options: {
       })
     )
       return result;
+    const inferred = inferPaths({
+      command: record.command,
+      dialect: record.shell.dialect,
+      cwd: record.cwd,
+      environment: options.environment?.() ?? {},
+    });
     const outcome = await scope.requestBlockedAccess(
-      inferPaths({
-        command: record.command,
-        dialect: record.shell.dialect,
-        cwd: record.cwd,
-        environment: options.environment?.() ?? {},
-      }),
+      record.policyVersion?.startsWith('windows-acl:')
+        ? inferred.filter((item) => item.mode === 'write')
+        : inferred,
     );
     const notice = blockedAccessNotice(outcome, {
       hintWhenUnresolved: hintsWhenUnresolved(record.shell.dialect, result.stderr),

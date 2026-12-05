@@ -20,3 +20,20 @@ minimumReleaseAgeExclude:
   - konva@10.9.1
 saveExact: true
 strictPeerDependencies: true
+# 同一主版本内直接提升安全修复版本；仅 zod 3 受上游 sandbox-runtime 约束，暂不升级。
+overrides:
+  '@hono/node-server@<2.1.6': 2.1.6
+  cross-spawn@<7.1.0: 7.1.0
+  dompurify@<3.5.0: 3.5.0
+  fast-uri@<3.1.9: 3.1.9
+  glob@>=13.0.5 <14.0.6: 14.0.6
+  hono@<4.13.16: 4.13.16
+  katex@<0.18.2: 0.18.2
+  minimatch@>=7.0.0 <11.0.8: 11.0.8
+  node-forge@<1.4.4: 1.4.4
+  qs@<6.16.1: 6.16.1
+  systeminformation@<5.33.16: 5.33.16
+  tar@<8.0.2: 8.0.2
+  undici@6: 6.29.1
+  undici@7: 7.30.1
+  ws@<8.23.0: 8.23.0
