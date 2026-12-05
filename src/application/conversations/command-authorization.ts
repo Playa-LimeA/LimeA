@@ -185,6 +185,7 @@ export function createCommandAuthorization(
   assertCommandMode?: (mode: PermissionMode, needs?: { domains?: boolean }) => void,
   resolveCommandShell?: (mode: PermissionMode) => Promise<ShellSnapshot>,
   skillResources?: CommandSkillResources,
+  describeSandbox?: (mode: PermissionMode) => string | null,
 ) {
   const commandShells = new Map<string, ShellSnapshot>();
   return {
@@ -204,11 +205,12 @@ export function createCommandAuthorization(
       try {
         const shell = await resolveCommandShell(mode);
         commandShells.set(run.runId, shell);
+        const sandboxNote = describeSandbox?.(mode);
         return [
           ...notices,
           {
             role: 'user',
-            content: `Runtime notice (not from the user): Current command environment for the next tool calls: ${shell.name} (${shell.dialect}, ${shell.version}); permission mode: ${mode}. Use this dialect when generating commands. Windows Bash requires full permission. Already admitted commands and pending approvals keep their captured policy. Do not change permissions or reuse old-dialect scripts.`,
+            content: `Runtime notice (not from the user): Current command environment for the next tool calls: ${shell.name} (${shell.dialect}, ${shell.version}); permission mode: ${mode}. Use this dialect when generating commands. Windows Bash requires full permission. Already admitted commands and pending approvals keep their captured policy. Do not change permissions or reuse old-dialect scripts.${sandboxNote ? ` ${sandboxNote}` : ''}`,
           },
         ];
       } catch (error) {

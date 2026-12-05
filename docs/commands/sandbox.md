@@ -2,7 +2,7 @@
 
 核对日期：2026-10-17。本文记录选型、开发与用户安装流程，以及三端验证边界。
 
-**当前状态：Windows x64 受限命令已接入 MXC（微软进程隔离库），网络域名代理继续复用 `@anthropic-ai/sandbox-runtime@0.0.79`。** 请求审批、自动审批在资源核对通过后使用同一受限通道，完全访问使用当前用户的独立进程树通道。真实文件、网络、取消与控制管道中断测试已通过，解释器和已知限制见 §7.8。macOS/Linux、Windows arm64 的命令入口仍拒绝执行；系统准备成功不代表这些平台已验收。
+**当前状态：Windows x64 受限命令采用单包运行时自动分流——具备 BaseContainer 能力的新版 Windows 11 使用 MXC（微软进程隔离库）+ `@anthropic-ai/sandbox-runtime@0.0.79` 域名代理；不具备 BaseContainer 的 Windows 10 及旧版 Windows 11 自动回退到 `windows-acl`（受限令牌 + Low 完整性标签，免 UAC）。** 请求审批、自动审批在资源核对通过后使用对应受限通道，完全访问使用当前用户的独立进程树通道。真实文件、网络、取消与控制管道中断测试已通过，解释器和已知限制见 §7.8 与 §7.9。macOS、Linux arm64 与 Windows arm64 的命令入口仍拒绝执行；系统准备成功不代表这些平台已验收。
 
 **macOS/Linux 的可行性与状态：** 上游沙箱运行时提供 macOS Seatbelt（系统沙箱策略）与 Linux Bubblewrap（基于命名空间的隔离）实现，也提供经代理控制网络的路径；这说明两种系统在技术上可以承载受限命令。LimeA 当前没有接入这两种文件与进程隔离后端，Windows 实现通过 MXC 执行，不能由上游支持推断 LimeA 已支持。当前没有可用的 macOS/Linux 实机或系统测试环境，相关命令继续在准入阶段拒绝执行，不记作已验收。环境可用后，须分别完成真实文件边界、网络、进程树取消、重启核对与安装产物验收，才可开放。
 
@@ -115,11 +115,11 @@ Windows 的首次使用流程为：
 
 ## 6. 三端支持与当前验收范围
 
-| 平台                  | 上游实现与系统要求                                                            | LimeA 首阶段验证状态                                                                                                       |
-| --------------------- | ----------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| Windows               | 包含原生执行器，需要一次管理员初始化；上游标为 Alpha                          | Windows x64 文件、网络、取消和进程树已实测；arm64 仍拒绝                                                                   |
-| macOS（苹果桌面系统） | 上游使用系统 Seatbelt 沙箱策略与域名代理；打包及依赖检查仍须按固定版本核实    | LimeA 未接入；当前无 macOS 测试环境，命令入口拒绝                                                                          |
-| Linux（开源操作系统） | LimeA 直接调用系统 bubblewrap，不经上游运行库；需要系统允许非特权用户命名空间 | x64 已接入：受限档位按白名单挂载、默认断网，批准的域名经代理放行（需要 socat）；已在 WSL2 实测驱动层与整机应用；arm64 拒绝 |
+| 平台                  | 上游实现与系统要求                                                                                                                                                | LimeA 首阶段验证状态                                                                                                       |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| Windows               | 新版 Windows 11 走 MXC BaseContainer + `srt-win` 代理（需 1 次管理员初始化）；Windows 10 / 旧版 Windows 11 自动回退 `windows-acl` 受限令牌（免 UAC，仅隔离写/删） | Windows x64 MXC 与 `windows-acl` 均已实测（Win10 实机复验待补）；arm64 仍拒绝                                              |
+| macOS（苹果桌面系统） | 上游使用系统 Seatbelt 沙箱策略与域名代理；打包及依赖检查仍须按固定版本核实                                                                                        | LimeA 未接入；当前无 macOS 测试环境，命令入口拒绝                                                                          |
+| Linux（开源操作系统） | LimeA 直接调用系统 bubblewrap，不经上游运行库；需要系统允许非特权用户命名空间                                                                                     | x64 已接入：受限档位按白名单挂载、默认断网，批准的域名经代理放行（需要 socat）；已在 WSL2 实测驱动层与整机应用；arm64 拒绝 |
 
 上游明确提供 macOS 与 Linux 的沙箱实现，但该事实只说明技术路径存在，不代表 LimeA 已完成执行适配或安全验收。[平台与依赖说明](https://github.com/anthropics/sandbox-runtime#platform-support)
 
@@ -280,6 +280,17 @@ Windows 文件策略按 §7 重建隔离上下文，不直接改写承载活跃�
 Windows 开发环境若在代理初始化阶段出现 `wfp_verify_unparseable`，应检查原生诊断和实际执行文件，不能仅凭分类重装沙箱。已复现的一种原因是构建目录继承低完整性标签：即使文件可读可执行，辅助程序也会降为低完整性，随后 `CreateProcessWithLogonW` 被拒绝。可用 `icacls` 检查 `out/main/sandbox-resources/srt-win/x64/srt-win.exe`，同时核对它与锁定依赖原件的摘要及系统服务状态；其他原因仍需分别诊断。
 
 确认是本机生成物的标签异常后，由环境维护者在管理员终端把实际 `out` 目录恢复为可继承中完整性，例如 `icacls.exe 'E:\LimeA\out' /setintegritylevel '(OI)(CI)M'`。此操作只针对确认过的生成物目录，会传播继承标签，不重置访问控制列表，也不递归修改源码工作区。单独修复辅助程序只对当前产物有效；修复生成物根目录后需重新构建并复验标签、网络隔离和真实受限命令。常规构建保留 `out` 根目录；人工删除整个目录后需要重新核对。应用和构建脚本不自动提级宿主目录，也不因失败降级为普通执行。
+
+### 7.9 Windows 10 与旧版 Windows 11 的 `windows-acl` 受限回退
+
+当 Windows x64 宿主校验通过随包 MXC 资源完整性、但 `sdk.probe()` 因系统缺少 BaseContainer（PSEC 内核原语）返回 `SANDBOX_PLATFORM_UNSUPPORTED` 时，启动检查自动探测 `windows-acl` 所需 Win32 原语并直接就绪（**无需 UAC 提权，不部署 `srt-win.exe` 或创建 `srt-sandbox` 账户**）。若 MXC 资源本身缺失或摘要不匹配（`SANDBOX_RESOURCES_INVALID`），仍严格阻断，绝不降级。单份 Windows x64 安装包同时承载两套后端，系统升级到支持 BaseContainer 的 Windows 11 后会自动切回 MXC。
+
+- **机制与策略版本**：策略版本记录为 `windows-acl:v1`，账户记录为 `windows-acl:current-user`（不伪装为 `mxc-base-container`）。在当前用户令牌上派生 `DISABLE_MAX_PRIVILEGE | WRITE_RESTRICTED` 受限令牌并降至 Low 完整性（`S-1-16-4096`），限制 SID 仅保留登录 SID、`Everyone`、工作区确定性能力 SID（`S-1-4-x-y`）、本轮外部写目录随机临时 SID 及私有临时目录 SID（不含 `Authenticated Users` / `BUILTIN\Users`）。每个授权目录在独占文件锁内施加 `MODIFY`（`0x001301BF`，不含 `WRITE_DAC`/`WRITE_OWNER`）允许 ACE、仅继承到子目录的 `Everyone DENY FILE_DELETE_CHILD`（阻止跨目录与跨工作区删除）与 Low 强制标签；进程以 `STARTUPINFOEXW` + `PROC_THREAD_ATTRIBUTE_HANDLE_LIST` 仅白名单继承 `[NUL, stdout, stderr]` 并挂起纳管 `KILL_ON_JOB_CLOSE` 作业对象。
+- **能力边界与已知限制**：
+  - **仅隔离写入与删除，不隔离读取与网络**：受限命令可读当前用户可读的文件，且可直接联网；`access.domains` 提示无需声明（不弹出虚假域名围栏批准卡），拦截后出卡仅针对写目标（`mode: 'write'`）。
+  - **工作区常驻标签与临时撤销**：工作区与项目目录的确定性能力 SID、Low 标签及子目录 `DENY FILE_DELETE_CHILD` 常驻以实现 O(1) 复用；外部临时批准的 `writePaths` 使用随机临时 SID，退出时若无其他并发能力持有者，同步撤销能力 ACE、`Everyone DENY FILE_DELETE_CHILD` 与 Low 标签。
+  - **CMD 与孙进程约束**：Low 完整性 + `WRITE_RESTRICTED` 下不能使用 `CREATE_NEW_CONSOLE` / `CREATE_NO_WINDOW`，CMD 不经 `console-launch.exe` 而直接透传标准流并前置 `chcp 65001>nul 2>nul`；受限子进程内经命名管道（如 libuv `stdio: 'pipe'`）派生孙进程可能报 `EPERM`，PowerShell 匿名管道与继承 stdio 正常。
+  - **验证入口与范围**：`pnpm test:commands:sandbox` 中的 `windows-acl-sandbox.test.ts` 已在 Windows 11 25H2（Build 26200）强制切到 `windows-acl` 后端实测通过：工作区内读写改删、工作区外写与 `cmd /c del` / `Remove-Item` 拒绝、外部临时写授权及撤销复拒、双工作区跨根拒写拒删，以及含后台孙进程的 `stop()` 零残留清理；Windows 10 22H2 实机与安装产物仍需在真实 Windows 10 环境下复验。
 
 ## 8. 原型验收与后续命令工具
 

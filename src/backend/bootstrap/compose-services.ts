@@ -418,6 +418,10 @@ export function composeServices(options: {
     knowledge,
     imageOutputFiles,
     skillResources,
+    (mode) =>
+      mode !== 'full' && sandboxDriver.getWindowsBackend() === 'windows-acl'
+        ? 'Restricted Windows ACL mode isolates writes and deletes to the workspace and approved write directories; reads and network access are not restricted, so do not request access.domains.'
+        : null,
   );
   const teamRead = createTeamReadService(
     database.store,
@@ -467,16 +471,14 @@ export function composeServices(options: {
             : __LIMEA_SRT_DEPLOYER_IDENTITY__,
         )
       : undefined;
-  const sandbox = createSandboxSetup(
-    database.store,
-    createSandboxSetupDriver(
-      options.skipSandboxSetup,
-      process.platform === 'win32' ? bundledSrt : undefined,
-      join(options.entryDirectory, 'sandbox-resources', 'mxc'),
-      (action) => commands.maintain(action),
-      packagedHelper,
-    ),
+  const sandboxDriver = createSandboxSetupDriver(
+    options.skipSandboxSetup,
+    process.platform === 'win32' ? bundledSrt : undefined,
+    join(options.entryDirectory, 'sandbox-resources', 'mxc'),
+    (action) => commands.maintain(action),
+    packagedHelper,
   );
+  const sandbox = createSandboxSetup(database.store, sandboxDriver);
   const cleanup = createModelAttemptCleanup(database.store, () =>
     console.error('[LimeA] 模型响应正文清理失败，下次维护时继续核对'),
   );
@@ -513,6 +515,11 @@ export function composeServices(options: {
         srtHelper: packagedHelper?.requirePath ?? bundledSrt,
         ready: () => sandbox.getState().status === 'ready',
       },
+      windowsAcl: {
+        hostPath: join(options.entryDirectory, 'windows-acl-command-host.cjs'),
+        ready: () => sandbox.getState().status === 'ready',
+      },
+      windowsBackend: () => sandboxDriver.getWindowsBackend(),
       linux: {
         bwrap: linuxBwrapPath(),
         ready: () => sandbox.getState().status === 'ready',
