@@ -12,7 +12,7 @@ import {
   type PluginTeamDirectStore,
 } from '../../application/ports/plugin-store.ts';
 import { fail } from './errors.ts';
-import { GMAIL_PLUGIN_ID } from '../../shared/contracts/connections.ts';
+import { groupConnectorTools } from '../../application/connections/providers/group-connector-tools.ts';
 
 /** 清单解析失败的插件记录：原始条目留在隔离区，不再让整份配置失效。 */
 interface QuarantineEntry {
@@ -141,20 +141,22 @@ export function createPluginRepositories(db: DatabaseSync): {
           const removeGrant = db.prepare('DELETE FROM plugin_team_direct_access WHERE plugin_id=?');
           for (const { manifest } of removedPlugins) removeGrant.run(manifest.id);
         }
-        const previousMail = previous.plugins.find((p) => p.manifest.id === GMAIL_PLUGIN_ID);
-        if (previousMail?.installationId) {
-          const mail = state.plugins.find((p) => p.manifest.id === GMAIL_PLUGIN_ID);
-          if (
-            (!mail?.enabled ||
-              mail.pendingUpdate ||
-              mail.installationId !== previousMail.installationId ||
-              mail.digest !== previousMail.digest) &&
-            db.prepare("SELECT 1 FROM sqlite_schema WHERE name='team_group_plugin_grants'").get()
-          ) {
-            // Rolling back the installation must not restore the room's previous permission.
-            db.prepare('DELETE FROM team_group_plugin_grants WHERE installation_id=?').run(
-              previousMail.installationId,
-            );
+        if (db.prepare("SELECT 1 FROM sqlite_schema WHERE name='team_group_plugin_grants'").get()) {
+          for (const { pluginId } of groupConnectorTools) {
+            const prev = previous.plugins.find((p) => p.manifest.id === pluginId);
+            if (!prev?.installationId) continue;
+            const next = state.plugins.find((p) => p.manifest.id === pluginId);
+            if (
+              !next?.enabled ||
+              next.pendingUpdate ||
+              next.installationId !== prev.installationId ||
+              next.digest !== prev.digest
+            ) {
+              // Rolling back the installation must not restore the room's previous permission.
+              db.prepare('DELETE FROM team_group_plugin_grants WHERE installation_id=?').run(
+                prev.installationId,
+              );
+            }
           }
         }
         db.exec('COMMIT');

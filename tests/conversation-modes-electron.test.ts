@@ -14,6 +14,7 @@ import { _electron as electron, type ElectronApplication, type Page } from 'play
 import type { IpcMainInvokeEvent } from 'electron';
 import sharp from 'sharp';
 import { DEFAULT_CONNECTION_STATE } from '../src/application/ports/connection-store.ts';
+import { NOTION_GATEWAY } from '../src/shared/contracts/connections.ts';
 import { createRepositories } from '../src/infrastructure/database/repositories.ts';
 import { loadMigrations, migrateDatabase } from '../src/infrastructure/database/migrations.ts';
 import { pluginToolName } from '../src/plugins/backend/tool-registry.ts';
@@ -6073,6 +6074,430 @@ export function apply(ctx){ctx.tools.register('send_message', async input => {
       await app?.close();
       server.closeAllConnections();
       await new Promise<void>((done) => server.close(() => done()));
+      await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    }
+  },
+);
+
+test(
+  '群聊 Todoist 经宿主连接读列表、可信卡审批写任务、B 见摘要，越权读与撤权后均被拒',
+  { timeout: 120_000 },
+  async (t) => {
+    const root = await mkdtemp(join(tmpdir(), 'limea-group-todoist-'));
+    const pluginDir = join(root, 'plugin');
+    const profile = join(root, 'profile');
+    const storage = join(profile, 'storage');
+    const listTasksTool = pluginToolName('connectors.todoist', 'list_tasks');
+    const createTaskTool = pluginToolName('connectors.todoist', 'create_task');
+    const newTask = { content: 'private-new-task' };
+    await mkdir(pluginDir);
+    await mkdir(storage, { recursive: true });
+    await writeFile(
+      join(pluginDir, 'limea.plugin.json'),
+      JSON.stringify({
+        id: 'connectors.todoist',
+        name: 'Todoist',
+        version: '1.0.1',
+        apiVersion: 10,
+        hostVersion: '>=0.1.0',
+        entry: 'backend.mjs',
+        page: { entry: 'page.mjs', description: '群 Todoist 夹具' },
+        connections: [{ provider: 'todoist', permissionSet: 'todoist-read-write' }],
+        tools: [
+          {
+            id: 'list_tasks',
+            name: '查询待办任务',
+            access: 'read',
+            description: 'List Todoist tasks',
+            modes: ['chat', 'work'],
+            inputSchema: {
+              type: 'object',
+              properties: {
+                filter: { type: 'string' },
+                limit: { type: 'integer' },
+              },
+              additionalProperties: false,
+            },
+          },
+          {
+            id: 'create_task',
+            name: '创建任务',
+            access: 'write',
+            description: 'Create one Todoist task',
+            modes: ['chat', 'work'],
+            inputSchema: {
+              type: 'object',
+              properties: {
+                content: { type: 'string' },
+              },
+              required: ['content'],
+              additionalProperties: false,
+            },
+          },
+        ],
+      }),
+    );
+    await writeFile(join(pluginDir, 'page.mjs'), 'export function mount(){return () => {}}');
+    await writeFile(
+      join(pluginDir, 'backend.mjs'),
+      `export function apply(ctx){
+  ctx.tools.register('list_tasks', async (input = {}, run) => {
+    if (input.filter === 'evil-path') {
+      try {
+        await run.connections.request({
+          provider: 'todoist',
+          method: 'GET',
+          url: 'https://api.todoist.com/api/v1/projects?limit=30',
+        });
+        return { blocked: false };
+      } catch (e) {
+        return { blocked: true, code: e?.code ?? e?.message ?? 'denied' };
+      }
+    }
+    const res = await run.connections.request({
+      provider: 'todoist',
+      method: 'GET',
+      url: 'https://api.todoist.com/api/v1/tasks?limit=' + String(input.limit ?? 20),
+    });
+    return JSON.parse(res.body);
+  });
+  ctx.tools.register('create_task', async (input, run) => {
+    const res = await run.connections.request({
+      provider: 'todoist',
+      method: 'POST',
+      url: 'https://api.todoist.com/api/v1/tasks',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    });
+    return JSON.parse(res.body);
+  });
+}`,
+    );
+
+    const todoistRequests: { method: string; url: string; body: string }[] = [];
+    const todoistServer = createServer(async (req, res) => {
+      const chunks: Buffer[] = [];
+      for await (const chunk of req) chunks.push(Buffer.from(chunk));
+      const bodyText = Buffer.concat(chunks).toString();
+      todoistRequests.push({ method: req.method ?? '', url: req.url ?? '', body: bodyText });
+      res.writeHead(200, { 'content-type': 'application/json' });
+      if (req.method === 'GET') {
+        res.end(JSON.stringify({ results: [{ id: 't1', content: 'private-todoist-task' }] }));
+      } else {
+        res.end(JSON.stringify({ id: 't2', content: 'private-new-task' }));
+      }
+    });
+    todoistServer.listen(0, '127.0.0.1');
+    await once(todoistServer, 'listening');
+    const todoistPort = (todoistServer.address() as AddressInfo).port;
+    const todoistOrigin = `http://127.0.0.1:${todoistPort}`;
+
+    const connectionId = randomUUID();
+    const tokenPayload = JSON.stringify({
+      accessToken: 'todoist-secret-token',
+      tokenType: 'bearer',
+      expiresAt: null,
+      expiryKnowledge: 'unknown',
+      identity: { userId: 'u-todoist', workspaceName: 'Todoist 测试账号' },
+      requestedPermissionSet: 'todoist-read-write',
+      capabilitiesVerified: false,
+    });
+    const envelope = JSON.stringify({
+      version: 1,
+      binding: JSON.stringify({
+        gateway: NOTION_GATEWAY,
+        registration: 'todoist',
+        id: connectionId,
+        generation: 1,
+        version: 1,
+        purpose: 'credentials',
+      }),
+      value: tokenPayload,
+    });
+
+    // 使用同一 profile 下的 Electron 主进程 safeStorage 加密凭据，再写入种子库
+    let sealedCredentials: string;
+    const keygenApp = await launchWithProfile(profile);
+    try {
+      const keygenPage = await keygenApp.firstWindow();
+      await keygenPage.waitForFunction(
+        async () => (await window.limea?.getStartupState())?.phase === 'shell-ready',
+      );
+      sealedCredentials = await keygenApp.evaluate(async ({ safeStorage }, plain) => {
+        return safeStorage.encryptString(plain).toString('base64');
+      }, envelope);
+    } finally {
+      await keygenApp.close();
+    }
+
+    const seed = new DatabaseSync(join(storage, 'limea.sqlite'));
+    try {
+      await migrateDatabase(
+        seed,
+        loadMigrations(resolve('src/infrastructure/database/migrations')),
+        () => {},
+        async () => {},
+      );
+      createRepositories(seed).saveConnectionState({
+        registration: 'todoist',
+        expectedRevision: 0,
+        state: {
+          ...DEFAULT_CONNECTION_STATE,
+          revision: 1,
+          current: {
+            id: connectionId,
+            generation: 1,
+            credentialVersion: 1,
+            status: 'connected',
+            identity: { userId: 'u-todoist', workspaceName: 'Todoist 测试账号' },
+            credentials: sealedCredentials,
+            expiresAt: null,
+            expiryKnowledge: 'unknown',
+            remoteRevocation: 'not_requested',
+            error: null,
+            createdAt: 1,
+            updatedAt: 1,
+          },
+        },
+      });
+    } finally {
+      seed.close();
+    }
+
+    const onboarding = createOnboardingTally();
+    const subsequentPrompts: string[] = [];
+    const firstMemberTools: string[][] = [];
+    const toolResults: string[] = [];
+    let firstMember = '';
+    let firstTurnStep = 0;
+    const server = createServer(async (req, res) => {
+      const parts: Buffer[] = [];
+      for await (const part of req) parts.push(Buffer.from(part));
+      const raw = Buffer.concat(parts).toString();
+      if (onboarding.answer(raw, res)) return;
+      const body = JSON.parse(raw) as {
+        messages: { role: string; content: unknown }[];
+        tools?: { function: { name: string } }[];
+      };
+      res.writeHead(200, { 'content-type': 'text/event-stream' });
+      const last = body.messages.at(-1);
+      if (last?.role === 'tool') {
+        toolResults.push(
+          typeof last.content === 'string' ? last.content : JSON.stringify(last.content),
+        );
+        if (firstTurnStep === 1) {
+          firstTurnStep = 2;
+          res.end(
+            readProtocolStream(
+              'chat-completions',
+              { filter: 'evil-path' },
+              { name: listTasksTool, callId: 'todoist-evil' },
+            ),
+          );
+        } else if (firstTurnStep === 2) {
+          firstTurnStep = 3;
+          res.end(
+            readProtocolStream('chat-completions', newTask, {
+              name: createTaskTool,
+              callId: 'todoist-create',
+            }),
+          );
+        } else {
+          res.end(protocolStream('chat-completions', { chunks: ['Todoist 操作已处理'] }));
+        }
+      } else if (
+        [
+          `你的群内署名是 ${JSON.stringify(firstMember)}。`,
+          `Your name in this group is ${JSON.stringify(firstMember)}.`,
+        ].some((label) => systemPrompt(body.messages).includes(label))
+      ) {
+        firstMemberTools.push((body.tools ?? []).map((tool) => tool.function.name));
+        if (firstMemberTools.length === 1) {
+          firstTurnStep = 1;
+          res.end(
+            readProtocolStream(
+              'chat-completions',
+              {},
+              { name: listTasksTool, callId: 'todoist-list' },
+            ),
+          );
+        } else {
+          res.end(protocolStream('chat-completions', { chunks: ['工具已撤销，仅文本回复'] }));
+        }
+      } else {
+        subsequentPrompts.push(
+          body.messages
+            .map(({ content }) => (typeof content === 'string' ? content : JSON.stringify(content)))
+            .join('\n'),
+        );
+        res.end(protocolStream('chat-completions', { chunks: ['我已查看 Todoist 摘要'] }));
+      }
+    });
+    server.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+
+    const prevOrigin = process.env['LIMEA_TEST_CONNECTION_ORIGIN'];
+    process.env['LIMEA_TEST_CONNECTION_ORIGIN'] = todoistOrigin;
+    let app: ElectronApplication | undefined;
+    try {
+      app = await launchWithProfile(profile);
+      const page = await app.firstWindow();
+      page.setDefaultTimeout(15000);
+      await page.waitForFunction(
+        async () => (await window.limea?.getStartupState())?.phase === 'shell-ready',
+      );
+      await configureLocalModel(page, server);
+      await app.evaluate(({ dialog }, path) => {
+        dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] });
+        dialog.showMessageBox = async () => ({ response: 1, checkboxChecked: false });
+      }, pluginDir);
+      const names = ['小月', '小星'];
+      await page.evaluate(async (members) => {
+        await window.limea.saveDefaultPermission('auto');
+        await window.limea.importPlugin();
+        await window.limea.setPluginEnabled({ pluginId: 'connectors.todoist', enabled: true });
+        const plugin = (await window.limea.getPluginSettings()).plugins.find(
+          (p) => p.id === 'connectors.todoist',
+        );
+        if (!plugin?.connectionAccess) throw new Error('Missing Todoist connection');
+        const { installationId, digest } = plugin.connectionAccess;
+        const grant = await window.limea.connectionRequest({
+          pluginId: plugin.id,
+          installationId,
+          digest,
+          request: { action: 'grant', allowed: true },
+        });
+        if (!grant.plugin.allowed) throw new Error('Missing Todoist grant');
+        for (const name of members) await window.limea.characterLibrary({ type: 'create', name });
+      }, names);
+
+      const shell = page.locator('.workspace-root:visible');
+      await shell.locator('.cy-mode-switch').getByText('Team', { exact: true }).click();
+      await shell.getByRole('textbox', { name: '公司名称' }).fill('Todoist 群工作室');
+      await shell.getByRole('button', { name: '创建公司' }).click();
+      const invite = page.getByRole('dialog', { name: '邀请成员' });
+      for (const name of names) await invite.getByRole('checkbox', { name, exact: true }).check();
+      await invite.getByRole('button', { name: '确认邀请' }).click();
+      await onboarding.settle(names.length);
+      await shell.getByRole('button', { name: '团队添加菜单' }).click();
+      await page.getByRole('menuitem', { name: '创建群聊' }).click();
+      const picker = page.getByRole('dialog', { name: '创建群聊' });
+      for (const name of names) await picker.getByRole('checkbox', { name, exact: true }).check();
+      const roomName = 'Todoist 组';
+      await picker.getByRole('textbox', { name: /部门名称/ }).fill(roomName);
+      await picker.getByRole('button', { name: '创建群聊' }).click();
+      const composer = shell.locator('.team-group-compose textarea');
+      await composer.waitFor();
+      const room = await page.evaluate(async (name) => {
+        const list = await window.limea.teamGroup({ op: 'list' });
+        const room = list.kind === 'departments' && list.departments.find((d) => d.name === name);
+        if (!room) throw new Error('Missing group');
+        const members = await window.limea.characterLibrary({ type: 'list' });
+        await window.limea.teamGroup({
+          op: 'setReplyMode',
+          roomId: room.id,
+          replyMode: { kind: 'everyone' },
+          expectedRevision: room.replyModeRevision,
+        });
+        return {
+          id: room.id,
+          first: members.find((m) => m.characterId === room.eligibleMemberIds[0])!.name,
+        };
+      }, roomName);
+      firstMember = room.first;
+
+      await shell
+        .getByRole('heading', { name: roomName, level: 1, exact: true })
+        .getByRole('button')
+        .click();
+      const details = shell.getByRole('complementary', { name: '部门详情' });
+      await details.getByRole('tab', { name: '群聊设置', exact: true }).click();
+      for (const label of [/Todoist · 查询待办任务/, /Todoist · 创建任务/]) {
+        const toggle = details.getByRole('switch', { name: label });
+        await toggle.waitFor();
+        assert.equal(await toggle.getAttribute('aria-checked'), 'false');
+        await toggle.click();
+        await toggle.and(details.locator('[aria-checked="true"]')).waitFor();
+      }
+      await details.getByRole('button', { name: '关闭部门详情' }).click();
+
+      const q1 = '请查询 Todoist 并创建任务';
+      await composer.fill(q1);
+      await shell.locator('.team-group-compose .team-send').click();
+      await page.locator('.connection-approval-host').waitFor();
+      await clickConnectionApproval(page, app, 'allow', firstMember);
+      await t.waitFor(
+        async () => {
+          const done = await page.evaluate(
+            (id) => window.limea.teamGroup({ op: 'open', roomId: id }),
+            room.id,
+          );
+          assert.equal(done.kind, 'room');
+          assert.equal(done.room.batch, null);
+          assert.deepEqual(
+            done.room.messages.at(-1)?.replies.map((r) => r.status),
+            ['completed', 'completed'],
+          );
+        },
+        { timeout: 15000 },
+      );
+      assert.equal(todoistRequests.length, 2);
+      assert.equal(todoistRequests[0]?.method, 'GET');
+      assert.equal(todoistRequests[0]?.url, '/api/v1/tasks?limit=20');
+      assert.equal(todoistRequests[1]?.method, 'POST');
+      assert.equal(todoistRequests[1]?.url, '/api/v1/tasks');
+      assert.ok(toolResults.some((r) => r.includes('"blocked":true')));
+
+      // B 的模型请求中看到 A 的工具摘要，且不含任务私密内容
+      assert.equal(subsequentPrompts.length, 1);
+      assert.ok(subsequentPrompts[0]!.includes('"source":"earlier speakers"'));
+      assert.ok(subsequentPrompts[0]!.includes(`"speaker":${JSON.stringify(firstMember)}`));
+      assert.ok(subsequentPrompts[0]!.includes(`"tool":${JSON.stringify(listTasksTool)}`));
+      assert.ok(subsequentPrompts[0]!.includes(`"tool":${JSON.stringify(createTaskTool)}`));
+      assert.doesNotMatch(subsequentPrompts[0]!, /private-todoist-task|private-new-task/);
+
+      // 撤销授权后，下一轮不再投影该工具
+      await shell
+        .getByRole('heading', { name: roomName, level: 1, exact: true })
+        .getByRole('button')
+        .click();
+      await details.getByRole('tab', { name: '群聊设置', exact: true }).click();
+      const listToggle = details.getByRole('switch', { name: /Todoist · 查询待办任务/ });
+      await listToggle.click();
+      await listToggle.and(details.locator('[aria-checked="false"]')).waitFor();
+      await details.getByRole('button', { name: '关闭部门详情' }).click();
+
+      await composer.fill('撤权后再查一次');
+      await shell.locator('.team-group-compose .team-send').click();
+      await t.waitFor(
+        async () => {
+          const done = await page.evaluate(
+            (id) => window.limea.teamGroup({ op: 'open', roomId: id }),
+            room.id,
+          );
+          assert.equal(done.kind, 'room');
+          assert.equal(done.room.batch, null);
+          assert.deepEqual(
+            done.room.messages.at(-1)?.replies.map((r) => r.status),
+            ['completed', 'completed'],
+          );
+        },
+        { timeout: 15000 },
+      );
+      t.diagnostic(
+        'q1 completed, reqs=' + todoistRequests.length + ' results=' + JSON.stringify(toolResults),
+      );
+      assert.equal(firstMemberTools.length, 2);
+      assert.ok(firstMemberTools[0]!.includes(listTasksTool));
+      assert.ok(!firstMemberTools[1]!.includes(listTasksTool));
+    } finally {
+      if (prevOrigin === undefined) delete process.env['LIMEA_TEST_CONNECTION_ORIGIN'];
+      else process.env['LIMEA_TEST_CONNECTION_ORIGIN'] = prevOrigin;
+      await app?.close();
+      server.closeAllConnections();
+      todoistServer.closeAllConnections();
+      await new Promise<void>((done) => server.close(() => done()));
+      await new Promise<void>((done) => todoistServer.close(() => done()));
       await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
     }
   },

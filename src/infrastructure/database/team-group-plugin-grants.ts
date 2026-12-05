@@ -5,36 +5,56 @@ import type {
   TeamGroupPluginGrant,
   TeamGroupPluginStore,
 } from '../../application/ports/team-group-plugin-store.ts';
-import { teamGroupGmailToolId } from '../../application/connections/providers/group-gmail-tools.ts';
-import { isGmailWriteTool } from '../../application/connections/providers/gmail-operations.ts';
-import { GMAIL_PLUGIN_ID } from '../../shared/contracts/connections.ts';
+import { groupConnectorForTool } from '../../application/connections/providers/group-connector-tools.ts';
+import { isConnectionWriteTool } from '../../application/connections/providers/connection-operations.ts';
+import type { Registration } from '../../shared/contracts/connections.ts';
 import { fail } from './errors.ts';
+
+export const connectionStateTable = (registration?: Registration) =>
+  registration === 'github'
+    ? 'github_connection_state'
+    : registration === 'google'
+      ? 'google_connection_state'
+      : registration === 'todoist'
+        ? 'todoist_connection_state'
+        : registration === 'dida365'
+          ? 'dida365_connection_state'
+          : registration === 'baidu-netdisk'
+            ? 'baidu_netdisk_connection_state'
+            : 'connection_state';
 
 const grantFields = `g.room_id AS roomId,g.tool_name AS toolName,g.grant_id AS grantId,
   g.installation_id AS installationId,g.digest,g.connection_id AS connectionId,
   g.generation,g.grant_version AS grantVersion`;
 
 function ordinaryGrant(db: DatabaseSync, name: string): ConnectionGrantIdentity | undefined {
-  const id = teamGroupGmailToolId(name);
-  if (!id) return undefined;
+  const found = groupConnectorForTool(name);
+  if (!found) return undefined;
+  const { spec, toolId } = found;
   return db
     .prepare(
       `SELECT p.value->>'$.installationId' AS installationId,p.value->>'$.digest' AS digest,
     v.value->>'$.connectionId' AS connectionId,v.value->>'$.generation' AS generation,
     v.value->>'$.version' AS grantVersion
-    FROM google_connection_state c, json_each(c.payload,'$.grants') v,
+    FROM ${connectionStateTable(spec.registration)} c, json_each(c.payload,'$.grants') v,
       plugin_settings s,json_each(s.payload,'$.plugins') p,json_each(p.value,'$.manifest.tools') t
     WHERE c.singleton=1 AND s.singleton=1 AND p.value->>'$.manifest.id'=? AND p.value->>'$.manifest.apiVersion'=10
       AND p.value->>'$.enabled'=1 AND coalesce(p.value->>'$.pendingUpdate',0)=0 AND t.value->>'$.id'=? AND coalesce(t.value->>'$.access','read')=?
       AND EXISTS(SELECT 1 FROM json_each(t.value,'$.modes') WHERE value='chat')
-      AND EXISTS(SELECT 1 FROM json_each(p.value,'$.manifest.connections') x WHERE x.value->>'$.provider'='google' AND x.value->>'$.permissionSet'='gmail-modify')
+      AND EXISTS(SELECT 1 FROM json_each(p.value,'$.manifest.connections') x WHERE x.value->>'$.provider'=? AND x.value->>'$.permissionSet'=?)
       AND c.payload->>'$.current.status'='connected' AND c.payload->>'$.current.credentials' IS NOT NULL
-      AND v.value->>'$.allowed'=1 AND v.value->>'$.permissionSet'='gmail-modify'
+      AND v.value->>'$.allowed'=1 AND v.value->>'$.permissionSet'=?
       AND v.value->>'$.installationId'=p.value->>'$.installationId' AND v.value->>'$.digest'=p.value->>'$.digest'
       AND v.value->>'$.connectionId'=c.payload->>'$.current.id' AND v.value->>'$.generation'=c.payload->>'$.current.generation'`,
     )
-    .get(GMAIL_PLUGIN_ID, id, isGmailWriteTool(name) ? 'write' : 'read') as
-    ConnectionGrantIdentity | undefined;
+    .get(
+      spec.pluginId,
+      toolId,
+      isConnectionWriteTool(name) ? 'write' : 'read',
+      spec.registration,
+      spec.permissionSet,
+      spec.permissionSet,
+    ) as ConnectionGrantIdentity | undefined;
 }
 
 export function matchesGroupConnection(
@@ -70,12 +90,18 @@ function listGrants(db: DatabaseSync, roomId: string): TeamGroupPluginGrant[] {
     )
     .all(roomId);
   return rows.flatMap((row) => {
-    const grant = { ...row, pluginId: GMAIL_PLUGIN_ID } as unknown as TeamGroupPluginGrant;
+    const found = groupConnectorForTool(String(row.toolName));
+    if (!found) return [];
+    const grant = { ...row, pluginId: found.spec.pluginId } as unknown as TeamGroupPluginGrant;
     return matchesGroupConnection(grant, ordinaryGrant(db, grant.toolName)) ? [grant] : [];
   });
 }
 
-export function activeGroupPluginExecution(db: DatabaseSync, executionId: string) {
+export function activeGroupPluginExecution(
+  db: DatabaseSync,
+  executionId: string,
+  registration?: Registration,
+) {
   const row = db
     .prepare(
       `SELECT ${grantFields},e.input_json AS inputJson,e.status AS executionStatus,
@@ -92,8 +118,11 @@ export function activeGroupPluginExecution(db: DatabaseSync, executionId: string
         sessionId: string;
       })
     | undefined;
+  const found = row ? groupConnectorForTool(row.toolName) : undefined;
   if (
     !row ||
+    !found ||
+    (registration && found.spec.registration !== registration) ||
     db.prepare(roomForLiveRun).get(row.runId)?.roomId !== row.roomId ||
     !matchesGroupConnection(row, ordinaryGrant(db, row.toolName))
   )
@@ -101,8 +130,12 @@ export function activeGroupPluginExecution(db: DatabaseSync, executionId: string
   return row;
 }
 
-export function isTeamGroupPluginExecutionActive(db: DatabaseSync, executionId: string): boolean {
-  return !!activeGroupPluginExecution(db, executionId);
+export function isTeamGroupPluginExecutionActive(
+  db: DatabaseSync,
+  executionId: string,
+  registration?: Registration,
+): boolean {
+  return !!activeGroupPluginExecution(db, executionId, registration);
 }
 
 export function createTeamGroupPluginRepositories(db: DatabaseSync): {
@@ -115,7 +148,7 @@ export function createTeamGroupPluginRepositories(db: DatabaseSync): {
     setTeamGroupPluginGrant({ roomId, toolName, grant }) {
       if (
         !db.prepare('SELECT 1 FROM team_groups WHERE room_id=?').get(roomId) ||
-        !teamGroupGmailToolId(toolName)
+        !groupConnectorForTool(toolName)
       )
         fail('team-group-plugin-unavailable', '群或工具不可用');
       if (!grant) {
@@ -169,6 +202,7 @@ export function createTeamGroupPluginRepositories(db: DatabaseSync): {
           .get(executionId)?.grant_id === grantId
       );
     },
-    isTeamGroupPluginExecutionActive: (id) => isTeamGroupPluginExecutionActive(db, id),
+    isTeamGroupPluginExecutionActive: (id, registration) =>
+      isTeamGroupPluginExecutionActive(db, id, registration),
   };
 }

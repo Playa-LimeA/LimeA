@@ -124,12 +124,31 @@ export const teamGroupApiRequestSchema = z.union([
 export type TeamGroupApiRequest = z.infer<typeof teamGroupApiRequestSchema>;
 export type TeamGroupPluginRequest = z.infer<typeof teamGroupPluginRequestSchema>;
 
+export type TeamGroupPluginGroupStatus =
+  | 'available'
+  | 'not-installed-or-disabled'
+  | 'not-connected'
+  | 'ordinary-grant-required'
+  | 'pending-restart'
+  | 'load-failed'
+  | 'reauthorization-required';
+
 export interface TeamGroupPluginTool {
+  pluginId: string;
+  pluginName: string;
   toolName: string;
   title: string;
+  scopeNote?: 'github-write' | 'dida365-list-tasks';
   available: boolean;
   allowed: boolean;
   consentRevision?: string;
+}
+
+export interface TeamGroupPluginGroup {
+  pluginId: string;
+  pluginName: string;
+  status: TeamGroupPluginGroupStatus;
+  tools: TeamGroupPluginTool[];
 }
 export type TeamGroupGuidanceTarget = NonNullable<
   Extract<TeamGroupRequest, { op: 'send' }>['guidanceTarget']
@@ -222,7 +241,11 @@ export interface TeamGroupRoom {
 export type TeamGroupResult =
   | { kind: 'departments'; departments: TeamGroupDepartment[]; createdRoomId?: string }
   | { kind: 'room'; room: TeamGroupRoom }
-  | { kind: 'plugin-tools'; tools: TeamGroupPluginTool[] }
+  | {
+      kind: 'plugin-tools';
+      tools: TeamGroupPluginTool[];
+      groups: TeamGroupPluginGroup[];
+    }
   | { kind: 'error'; code: string };
 
 export interface TeamGroupChange {

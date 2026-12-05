@@ -8,8 +8,11 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import { createRepositories } from './repositories.ts';
+import { parsePluginManifest } from '../../shared/contracts/plugin-manifest.ts';
 import { pluginToolName } from '../../harness/ports/plugin-tool-name.ts';
 import { resolveGmailToolWrite } from '../../application/connections/providers/gmail-operations.ts';
+import { resolveTodoistToolWrite } from '../../application/connections/providers/todoist-operations.ts';
+import { resolveDida365ToolWrite } from '../../application/connections/providers/dida365-operations.ts';
 import { loadMigrations, migrateDatabase } from './migrations.ts';
 import { teamDirectSessionId } from '../../application/conversations/team-direct-session.ts';
 import { sessionIdForRequest } from '../../application/conversations/request-session-id.ts';
@@ -2676,14 +2679,14 @@ test('群邮箱授权绑定安装、账号、实际工具和当次发言，只�
     id: 'first-page',
     status: 'completed',
     code: null,
-    groupGmailSearchHits: ['stale'],
+    groupHits: ['stale'],
   });
   assert.throws(() => metadata('stale'), /未获准/);
   store.finishConnectionRead({
     id: 'repeat',
     status: 'completed',
     code: null,
-    groupGmailSearchHits: ['hit'],
+    groupHits: ['hit'],
   });
   metadata('hit');
   assert.throws(() => metadata('elsewhere'), /未获准/);
@@ -2693,7 +2696,7 @@ test('群邮箱授权绑定安装、账号、实际工具和当次发言，只�
     id: 'failed',
     status: 'failed',
     code: 'aborted',
-    groupGmailSearchHits: ['hit'],
+    groupHits: ['hit'],
   });
   assert.throws(() => metadata('hit'), /未获准/);
   const op = resolveGmailToolWrite(sendName, mail),
@@ -2729,4 +2732,350 @@ test('群邮箱授权绑定安装、账号、实际工具和当次发言，只�
     });
   }
   assert.deepEqual(store.listTeamGroupPluginGrants(roomId), []);
+});
+
+test('群聊多插件 ordinaryGrant、GitHub 响应绑定、跨服务隔离、撤权重授与未知写入互不阻塞', async (t) => {
+  const { db, store } = await fixture(t);
+  const roomId = 'room:multi';
+  store.teamRoster({ op: 'initialize', memberIds: ['a', 'b'], assistantMemberId: null });
+  store.teamGroupCommand({
+    op: 'initialize',
+    departments: [{ id: roomId, name: '多服务群', memberIds: ['a', 'b'], createdAt: 1 }],
+  });
+  store.teamGroupCommand({
+    op: 'send',
+    roomId,
+    requestKey: randomUUID(),
+    text: '测试多服务',
+    audience: { kind: 'members', memberIds: ['a'] },
+  });
+  const claim = store.claimTeamGroupReply(roomId)!;
+  const runId = randomUUID(),
+    messageId = randomUUID(),
+    sessionId = claim.sessionId;
+  store.beginRun({
+    runId,
+    sessionId,
+    requestKey: claim.requestKey,
+    inputMessageId: randomUUID(),
+    outputMessageId: messageId,
+    createSession: true,
+    characterId: claim.characterId,
+    conversationMode: 'chat',
+    content: claim.content,
+    teamGroupReply: {
+      replyId: claim.replyId,
+      generation: claim.generation,
+      attempt: claim.attempt,
+    },
+  });
+  store.beginModelStep({ runId, stepId: 'step', ordinal: 0 });
+
+  const specs = [
+    {
+      pluginId: 'connectors.github',
+      registration: 'github' as const,
+      permissionSet: 'github-repository' as const,
+      tools: [
+        { id: 'list_repositories', access: 'read' as const },
+        { id: 'write', access: 'write' as const },
+      ],
+    },
+    {
+      pluginId: 'connectors.todoist',
+      registration: 'todoist' as const,
+      permissionSet: 'todoist-read-write' as const,
+      tools: [
+        { id: 'list_tasks', access: 'read' as const },
+        { id: 'create_task', access: 'write' as const },
+      ],
+    },
+    {
+      pluginId: 'connectors.dida365',
+      registration: 'dida365' as const,
+      permissionSet: 'dida365-read-write' as const,
+      tools: [
+        { id: 'list_projects', access: 'read' as const },
+        { id: 'create_task', access: 'write' as const },
+      ],
+    },
+    {
+      pluginId: 'connectors.baidu-netdisk',
+      registration: 'baidu-netdisk' as const,
+      permissionSet: 'baidu-netdisk-read-write' as const,
+      tools: [
+        { id: 'get_quota', access: 'read' as const },
+        { id: 'create_folder', access: 'write' as const },
+      ],
+    },
+  ];
+
+  const baseState = store.getPluginState();
+  const seeded = specs.map((spec) => {
+    const installationId = randomUUID();
+    const digest = randomUUID().replaceAll('-', '') + randomUUID().replaceAll('-', '');
+    const connectionId = randomUUID();
+    return { ...spec, installationId, digest, connectionId };
+  });
+
+  store.savePluginState({
+    expectedRevision: baseState.revision,
+    state: {
+      revision: baseState.revision + 1,
+      plugins: seeded.map((s) => ({
+        installationId: s.installationId,
+        digest: s.digest,
+        enabled: true,
+        pendingUpdate: false,
+        directory: 'fixture',
+        manifest: parsePluginManifest({
+          id: s.pluginId,
+          name: s.pluginId,
+          version: '1.0.0',
+          apiVersion: 10,
+          hostVersion: '>=0.1.0',
+          entry: 'backend.mjs',
+          connections: [{ provider: s.registration, permissionSet: s.permissionSet }],
+          tools: s.tools.map((tool) => ({
+            id: tool.id,
+            name: tool.id,
+            description: tool.id,
+            modes: ['chat'],
+            access: tool.access,
+            inputSchema: { type: 'object' },
+          })),
+        }),
+      })),
+    },
+  });
+
+  for (const s of seeded) {
+    store.saveConnectionState({
+      registration: s.registration,
+      expectedRevision: 0,
+      state: {
+        revision: 1,
+        current: {
+          id: s.connectionId,
+          generation: 1,
+          credentialVersion: 1,
+          status: 'connected',
+          identity: {},
+          credentials: 'cipher',
+          expiresAt: null,
+          expiryKnowledge: 'unknown',
+          remoteRevocation: 'not_requested',
+          error: null,
+          createdAt: 1,
+          updatedAt: 1,
+        },
+        authorization: null,
+        operations: [],
+        grants: [
+          {
+            installationId: s.installationId,
+            digest: s.digest,
+            connectionId: s.connectionId,
+            generation: 1,
+            version: 1,
+            allowed: true,
+            permissionSet: s.permissionSet,
+          },
+        ],
+      },
+    });
+    for (const tool of s.tools) {
+      store.setTeamGroupPluginGrant({
+        roomId,
+        toolName: pluginToolName(s.pluginId, tool.id),
+        grant: {
+          installationId: s.installationId,
+          digest: s.digest,
+          connectionId: s.connectionId,
+          generation: 1,
+          grantVersion: 1,
+        },
+      });
+    }
+  }
+
+  const grants = store.listTeamGroupPluginGrants(roomId);
+  assert.equal(grants.length, 8);
+  const byTool = new Map(grants.map((g) => [g.toolName, g]));
+
+  // 同一群回复绑定多个服务（GitHub、Todoist、滴答清单）
+  for (const s of seeded) {
+    store.bindConnectionRun(
+      {
+        runId,
+        sessionId,
+        connectionId: s.connectionId,
+        generation: 1,
+        grantVersion: 1,
+        installationId: s.installationId,
+        digest: s.digest,
+        permissionSet: s.permissionSet,
+      },
+      s.registration,
+    );
+  }
+
+  const ghSpec = seeded[0]!;
+  const ghListTool = pluginToolName(ghSpec.pluginId, 'list_repositories');
+  const todoistSpec = seeded[1]!;
+  const todoistWriteTool = pluginToolName(todoistSpec.pluginId, 'create_task');
+  const didaSpec = seeded[2]!;
+  const didaWriteTool = pluginToolName(didaSpec.pluginId, 'create_task');
+
+  let ordinal = 0;
+  for (const [execId, toolName, input] of [
+    ['gh-list-1', ghListTool, {}],
+    ['gh-list-2', ghListTool, {}],
+    ['todoist-write-1', todoistWriteTool, { content: '群任务' }],
+    ['dida-write-1', didaWriteTool, { title: '滴答任务' }],
+  ] as const) {
+    db.prepare(
+      "INSERT INTO tool_executions(execution_id,run_id,step_id,call_id,message_id,part_id,ordinal,name,status,input_json,created_at) VALUES(?,?,'step',?,?,?,?,?,'queued',?,0)",
+    ).run(execId, runId, execId, messageId, execId, ordinal++, toolName, JSON.stringify(input));
+    assert.equal(
+      store.bindTeamGroupPluginExecution({
+        runId,
+        executionId: execId,
+        toolName,
+        grantId: byTool.get(toolName)!.grantId,
+      }),
+      true,
+    );
+    assert.equal(store.claimTool(execId).claimed, true);
+  }
+
+  // A 插件执行项请求 B 服务被拒
+  assert.throws(
+    () =>
+      store.beginConnectionRead({
+        registration: 'todoist',
+        id: 'cross-service',
+        runId,
+        sessionId,
+        executionId: 'gh-list-1',
+        connectionId: todoistSpec.connectionId,
+        generation: 1,
+        operation: 'search',
+        groupReadPath: '/api/v1/tasks?limit=20',
+        createdAt: 1,
+      }),
+    /已失效/,
+  );
+
+  // GitHub list_repositories 响应绑定、同一执行内首请求重叠、失败后拒绝、跨执行拒绝
+  const ghRead = (id: string, groupReadPath: string, execId = 'gh-list-1') =>
+    store.beginConnectionRead({
+      registration: 'github',
+      id,
+      runId,
+      sessionId,
+      executionId: execId,
+      connectionId: ghSpec.connectionId,
+      generation: 1,
+      operation: 'page',
+      groupReadPath,
+      createdAt: 1,
+    });
+  assert.throws(
+    () => ghRead('no-step1', '/user/installations/101/repositories?per_page=10'),
+    /未获准/,
+  );
+  ghRead('gh-step1-a', '/user/installations?per_page=10&page=1');
+  ghRead('gh-step1-b', '/user/installations?per_page=10&page=1');
+  store.finishConnectionRead({
+    id: 'gh-step1-a',
+    status: 'completed',
+    code: null,
+    groupHits: ['101'],
+  });
+  assert.throws(
+    () => ghRead('stale-hit', '/user/installations/101/repositories?per_page=10'),
+    /未获准/,
+  );
+  store.finishConnectionRead({
+    id: 'gh-step1-b',
+    status: 'completed',
+    code: null,
+    groupHits: ['202'],
+  });
+  ghRead('valid-hit', '/user/installations/202/repositories?per_page=10');
+  assert.throws(
+    () => ghRead('other-id', '/user/installations/999/repositories?per_page=10'),
+    /未获准/,
+  );
+  assert.throws(
+    () => ghRead('other-exec', '/user/installations/202/repositories?per_page=10', 'gh-list-2'),
+    /未获准/,
+  );
+  ghRead('gh-step1-fail', '/user/installations?per_page=10&page=1');
+  store.finishConnectionRead({
+    id: 'gh-step1-fail',
+    status: 'failed',
+    code: 'aborted',
+    groupHits: ['202'],
+  });
+  assert.throws(
+    () => ghRead('after-fail', '/user/installations/202/repositories?per_page=10'),
+    /未获准/,
+  );
+
+  // Todoist 存在待核对（unknown）写入时，滴答清单仍可写入
+  const todoistOp = resolveTodoistToolWrite(todoistWriteTool, { content: '群任务' });
+  db.prepare(
+    "INSERT INTO tool_approvals(approval_id,execution_id,path,kind,access_mode,input_json,status,automatic,created_at) VALUES('app-t','todoist-write-1',?,'connection-write','write',?,'approved',0,0)",
+  ).run('POST ' + todoistOp.path, JSON.stringify({ content: '群任务' }));
+  store.beginConnectionWrite({
+    registration: 'todoist',
+    runId,
+    sessionId,
+    executionId: 'todoist-write-1',
+    connectionId: todoistSpec.connectionId,
+    generation: 1,
+    method: todoistOp.method,
+    path: todoistOp.path,
+    hash: todoistOp.hash,
+    createdAt: 1,
+  });
+  store.finishConnectionWrite({
+    executionId: 'todoist-write-1',
+    status: 'unknown',
+    code: 'connection-write-unknown',
+  });
+
+  const didaOp = resolveDida365ToolWrite(didaWriteTool, { title: '滴答任务' });
+  db.prepare(
+    "INSERT INTO tool_approvals(approval_id,execution_id,path,kind,access_mode,input_json,status,automatic,created_at) VALUES('app-d','dida-write-1',?,'connection-write','write',?,'approved',0,0)",
+  ).run('POST ' + didaOp.path, JSON.stringify({ title: '滴答任务' }));
+  store.beginConnectionWrite({
+    registration: 'dida365',
+    runId,
+    sessionId,
+    executionId: 'dida-write-1',
+    connectionId: didaSpec.connectionId,
+    generation: 1,
+    method: didaOp.method,
+    path: didaOp.path,
+    hash: didaOp.hash,
+    createdAt: 1,
+  });
+
+  // 撤销并重新授权后，旧执行项的审批/绑定仍失效
+  store.setTeamGroupPluginGrant({ roomId, toolName: didaWriteTool, grant: null });
+  store.setTeamGroupPluginGrant({
+    roomId,
+    toolName: didaWriteTool,
+    grant: {
+      installationId: didaSpec.installationId,
+      digest: didaSpec.digest,
+      connectionId: didaSpec.connectionId,
+      generation: 1,
+      grantVersion: 1,
+    },
+  });
+  assert.equal(store.isTeamGroupPluginExecutionActive('dida-write-1', 'dida365'), false);
 });

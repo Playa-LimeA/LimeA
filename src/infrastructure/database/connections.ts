@@ -13,25 +13,17 @@ import {
 } from '../../application/connections/providers/connection-operations.ts';
 
 import { isTeamGroupSessionId } from '../../shared/contracts/team-group-session.ts';
-import { activeGroupPluginExecution, matchesGroupConnection } from './team-group-plugin-grants.ts';
 import {
-  gmailMessageListPath,
-  permitsGroupGmailRead,
-} from '../../application/connections/providers/group-gmail-tools.ts';
+  activeGroupPluginExecution,
+  connectionStateTable,
+  matchesGroupConnection,
+} from './team-group-plugin-grants.ts';
+import {
+  groupConnectorByRegistration,
+  groupConnectorForTool,
+} from '../../application/connections/providers/group-connector-tools.ts';
 import type { ConnectionRunBinding } from '../../application/ports/connection-store.ts';
 import type { Registration } from '../../shared/contracts/connections.ts';
-const stateTable = (registration?: Registration) =>
-  registration === 'github'
-    ? 'github_connection_state'
-    : registration === 'google'
-      ? 'google_connection_state'
-      : registration === 'todoist'
-        ? 'todoist_connection_state'
-        : registration === 'dida365'
-          ? 'dida365_connection_state'
-          : registration === 'baidu-netdisk'
-            ? 'baidu_netdisk_connection_state'
-            : 'connection_state';
 const bindingTable = (registration?: Registration) =>
   registration === 'github'
     ? 'github_connection_run_bindings'
@@ -49,12 +41,15 @@ export function createConnectionRepositories(db: DatabaseSync): {
     ...args: Parameters<ConnectionStore[K]>
   ) => Awaited<ReturnType<ConnectionStore[K]>>;
 } {
-  // The provider's matched IDs authorize only metadata reads in the same live search execution.
-  // Keep them off disk; a process restart or a new search must acquire its own results.
-  const gmailSearches = new Map<string, { runId: string; readId: string; ids: Set<string> }>();
+  // Matched IDs authorize only follow-up reads in the same live execution (e.g. Gmail search hits, GitHub installations).
+  // Keep them off disk; a process restart or a new first-step request must acquire its own results.
+  const groupHits = new Map<
+    string,
+    { runId: string; registration: Registration; readId: string; ids: Set<string> }
+  >();
   const getConnectionState = (registration?: Registration) => {
     const row = db
-      .prepare(`SELECT payload FROM ${stateTable(registration)} WHERE singleton=1`)
+      .prepare(`SELECT payload FROM ${connectionStateTable(registration)} WHERE singleton=1`)
       .get();
     return row
       ? connectionStateSchema.parse(JSON.parse(String(row['payload'])))
@@ -66,11 +61,13 @@ export function createConnectionRepositories(db: DatabaseSync): {
     executionId: string,
   ) {
     if (!isTeamGroupSessionId(binding.sessionId)) return null;
-    const execution = activeGroupPluginExecution(db, executionId);
+    const spec = registration ? groupConnectorByRegistration(registration) : undefined;
+    const execution = activeGroupPluginExecution(db, executionId, registration);
     if (
-      registration !== 'google' ||
-      binding.permissionSet !== 'gmail-modify' ||
+      !spec ||
+      binding.permissionSet !== spec.permissionSet ||
       !execution ||
+      groupConnectorForTool(execution.toolName)?.spec.pluginId !== spec.pluginId ||
       execution.executionStatus !== 'running' ||
       execution.runId !== binding.runId ||
       execution.sessionId !== binding.sessionId ||
@@ -226,14 +223,18 @@ export function createConnectionRepositories(db: DatabaseSync): {
       )
         fail('connection-read-invalid', '连接读取无效');
       const group = groupExecution(value, input.registration, input.executionId);
+      const spec = input.registration
+        ? groupConnectorByRegistration(input.registration)
+        : undefined;
       if (
         group &&
         (!input.groupReadPath ||
-          !permitsGroupGmailRead(
+          !spec ||
+          !spec.permitsRead(
             group.toolName,
             JSON.parse(group.inputJson),
             input.groupReadPath,
-            gmailSearches.get(input.executionId)?.ids,
+            groupHits.get(input.executionId)?.ids,
           ))
       )
         fail('connection-read-invalid', '群聊工具未获准读取此接口');
@@ -249,9 +250,15 @@ export function createConnectionRepositories(db: DatabaseSync): {
         'pending',
         input.createdAt,
       );
-      if (group && input.groupReadPath?.split('?')[0] === gmailMessageListPath)
-        gmailSearches.set(input.executionId, {
+      if (
+        group &&
+        spec &&
+        input.groupReadPath &&
+        spec.isHitListRequest?.(group.toolName, input.groupReadPath.split('?')[0]!)
+      )
+        groupHits.set(input.executionId, {
           runId: input.runId,
+          registration: spec.registration,
           readId: input.id,
           ids: new Set(),
         });
@@ -264,21 +271,19 @@ export function createConnectionRepositories(db: DatabaseSync): {
           "UPDATE connection_reads SET status=?, error_code=? WHERE id=? AND status='pending' RETURNING execution_id",
         )
         .get(input.status, input.code, input.id);
-      if (!gmailSearches.size) return;
+      if (!groupHits.size) return;
       // A revoked scope can fail its final check after completion was already recorded.
       const row =
         finished ??
         (input.status === 'failed'
           ? db.prepare('SELECT execution_id FROM connection_reads WHERE id=?').get(input.id)
           : undefined);
-      const search = row && gmailSearches.get(String(row['execution_id']));
-      if (search?.readId === input.id)
-        search.ids = new Set(
-          input.status === 'completed' ? input.groupGmailSearchHits?.slice(0, 10) : [],
-        );
+      const hit = row && groupHits.get(String(row['execution_id']));
+      if (hit?.readId === input.id)
+        hit.ids = new Set(input.status === 'completed' ? input.groupHits?.slice(0, 10) : []);
     },
     recoverConnectionReads() {
-      gmailSearches.clear();
+      groupHits.clear();
       db.prepare(
         "UPDATE connection_reads SET status='unknown', error_code='connection-interrupted' WHERE status='pending'",
       ).run();
@@ -294,7 +299,7 @@ export function createConnectionRepositories(db: DatabaseSync): {
         if (getConnectionState(input.registration).revision !== input.expectedRevision)
           fail('connection-state-conflict', '连接状态已变化');
         db.prepare(
-          `INSERT INTO ${stateTable(input.registration)}(singleton,payload) VALUES(1,?) ON CONFLICT(singleton) DO UPDATE SET payload=excluded.payload`,
+          `INSERT INTO ${connectionStateTable(input.registration)}(singleton,payload) VALUES(1,?) ON CONFLICT(singleton) DO UPDATE SET payload=excluded.payload`,
         ).run(payload);
         db.exec('COMMIT');
         return state;
@@ -324,9 +329,9 @@ export function createConnectionRepositories(db: DatabaseSync): {
     },
     finishConnectionRun(runId, registration) {
       db.prepare(`DELETE FROM ${bindingTable(registration)} WHERE run_id=?`).run(runId);
-      if (registration === 'google')
-        for (const [id, search] of gmailSearches)
-          if (search.runId === runId) gmailSearches.delete(id);
+      if (registration)
+        for (const [id, hit] of groupHits)
+          if (hit.runId === runId && hit.registration === registration) groupHits.delete(id);
     },
   };
 }

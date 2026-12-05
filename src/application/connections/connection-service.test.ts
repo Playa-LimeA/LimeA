@@ -1352,7 +1352,7 @@ test('群 Gmail 搜索只采信范围内的实际返回 ID，保护请求快照�
     const fetching = capability.request(input);
     input.url = 'https://gmail.googleapis.com/gmail/v1/users/me/messages/other?format=full';
     await fetching;
-    assert.deepEqual(snapshots.at(-1)?.groupGmailSearchHits, ['hit']);
+    assert.deepEqual(snapshots.at(-1)?.groupHits, ['hit']);
     for (const response of [
       { status: 200, body: 'malformed' },
       { status: 200, body: '{}' },
@@ -1360,7 +1360,7 @@ test('群 Gmail 搜索只采信范围内的实际返回 ID，保护请求快照�
     ]) {
       f.setRead(async () => ({ ...response, headers: {} }));
       await capability.request({ ...input, url });
-      assert.deepEqual(snapshots.at(-1)?.groupGmailSearchHits, []);
+      assert.deepEqual(snapshots.at(-1)?.groupHits, []);
     }
     f.setRead(async () => {
       abort.abort();
@@ -1368,7 +1368,7 @@ test('群 Gmail 搜索只采信范围内的实际返回 ID，保护请求快照�
     });
     await assert.rejects(capability.request({ ...input, url }));
     assert.equal(snapshots.at(-1)?.status, 'failed');
-    assert.equal(snapshots.at(-1)?.groupGmailSearchHits, undefined);
+    assert.equal(snapshots.at(-1)?.groupHits, undefined);
   } finally {
     await f.service.dispose();
   }
@@ -1413,5 +1413,57 @@ test('群聊 Gmail 在邮件组装后复核当前执行，撤权和停止均不�
     } finally {
       await f.service.dispose();
     }
+  }
+});
+
+test('群聊 assertScope 拒绝跨服务执行与 Notion 群执行', async () => {
+  const fBaidu = fixture('baidu-netdisk');
+  const fNotion = fixture('notion');
+  Object.assign(fBaidu.store, {
+    isTeamGroupPluginExecutionActive: async (_executionId: string, registration?: string) =>
+      registration === 'github',
+  });
+  Object.assign(fNotion.store, {
+    isTeamGroupPluginExecutionActive: async () => true,
+  });
+  await fBaidu.service.initialize();
+  await fNotion.service.initialize();
+  try {
+    await fBaidu.connect();
+    await fNotion.connect();
+    const sessionId = 'team-group:scope';
+    await fBaidu.service.bindRun('run-baidu', sessionId);
+    await fNotion.service.bindRun('run-notion', sessionId);
+
+    const baiduCap = fBaidu.service.capability(fBaidu.plugin(), {
+      ...fBaidu.scope(),
+      runId: 'run-baidu',
+      sessionId,
+    });
+    await assert.rejects(
+      baiduCap.request({
+        provider: 'baidu-netdisk',
+        method: 'GET',
+        url: 'https://pan.baidu.com/api/quota?checkfree=1&checkexpire=1',
+      }),
+      /connection-access-denied/,
+    );
+
+    const notionCap = fNotion.service.capability(fNotion.plugin(), {
+      ...fNotion.scope(),
+      runId: 'run-notion',
+      sessionId,
+    });
+    await assert.rejects(
+      notionCap.request({
+        provider: 'notion',
+        method: 'GET',
+        url: 'https://api.notion.com/v1/pages/11111111111111111111111111111111',
+      }),
+      /connection-access-denied/,
+    );
+  } finally {
+    await fBaidu.service.dispose();
+    await fNotion.service.dispose();
   }
 });

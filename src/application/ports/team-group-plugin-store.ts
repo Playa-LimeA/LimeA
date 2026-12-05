@@ -1,3 +1,4 @@
+import type { Registration } from '../../shared/contracts/connections.ts';
 import type { ConnectionGrantIdentity } from './plugin-store.ts';
 
 export interface TeamGroupPluginGrant extends ConnectionGrantIdentity {
@@ -21,5 +22,8 @@ export interface TeamGroupPluginStore {
     toolName: string;
     grantId: string;
   }): Promise<boolean>;
-  isTeamGroupPluginExecutionActive(executionId: string): Promise<boolean>;
+  isTeamGroupPluginExecutionActive(
+    executionId: string,
+    registration?: Registration,
+  ): Promise<boolean>;
 }

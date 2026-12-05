@@ -1,4 +1,5 @@
 import { isTeamGroupSessionId } from '../../shared/contracts/team-group-session.ts';
+import { groupConnectorByRegistration } from './providers/group-connector-tools.ts';
 import type { TeamGroupPluginStore } from '../ports/team-group-plugin-store.ts';
 import { randomUUID } from 'node:crypto';
 import type {
@@ -358,10 +359,12 @@ export function createConnectionService(options: {
     if (closed) throw new ConnectionError('connection-closed');
     const run = await options.store.getConnectionRun(scope.runId, registration);
     const running = await options.isRunActive(scope.runId, scope.sessionId);
+    const groupSpec = groupConnectorByRegistration(registration);
     if (
       isTeamGroupSessionId(scope.sessionId) &&
-      (registration !== 'google' ||
-        !(await options.store.isTeamGroupPluginExecutionActive?.(scope.executionId)))
+      (!groupSpec ||
+        plugin.permissionSet !== groupSpec.permissionSet ||
+        !(await options.store.isTeamGroupPluginExecutionActive?.(scope.executionId, registration)))
     )
       throw new ConnectionError('connection-access-denied');
     scope.signal.throwIfAborted();
