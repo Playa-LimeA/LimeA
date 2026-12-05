@@ -9,6 +9,7 @@ import type { GroupQuote } from './team-group-draft';
 import { TeamGroupComposer } from './team-group-composer';
 import { TeamReplyDots } from './team-reply-indicator';
 import { TeamAutomationReceipt } from './team-automation-receipt';
+import { TeamGroupReplyTools } from './team-group-reply-tools';
 import type { useTeamGroupChat } from './use-team-group-chat';
 import { SpeechGroupReader } from '../speech/speech-group-reader';
 import { teamGroupTimeline } from './team-group-timeline';
@@ -360,6 +361,9 @@ export function TeamGroupChat({
                           {...approval}
                         />
                       ))}
+                    {reply.tools?.length ? (
+                      <TeamGroupReplyTools tools={reply.tools} toolCalls={reply.toolCalls} />
+                    ) : null}
                     {reply.scheduleReceipts?.map((receipt) => (
                       <TeamAutomationReceipt
                         key={receipt.automationId}

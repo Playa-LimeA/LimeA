@@ -84,6 +84,58 @@
   margin-block-start: 4px;
 }
 
+.team-group-reply-tools {
+  min-width: 0;
+  margin-block-start: 4px;
+  color: var(--muted-foreground);
+  font-size: var(--ui-text-sm);
+}
+
+.team-group-reply-tools-summary {
+  display: inline-flex;
+  max-width: 100%;
+  align-items: center;
+  gap: 2px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.team-group-reply-tools-summary > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.team-group-reply-tools-summary > svg {
+  flex: none;
+}
+
+.team-group-reply-tools-summary:hover {
+  color: var(--foreground);
+}
+
+.team-group-reply-tools-summary:focus-visible {
+  border-radius: 4px;
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.team-group-reply-tools-list {
+  margin: 4px 0 0 4px;
+  padding: 0 0 0 10px;
+  border-inline-start: 1.5px solid var(--border);
+  list-style: none;
+  line-height: 1.8;
+}
+
+.team-group-reply-tools-list span {
+  margin-inline-start: 6px;
+}
+
 .team-group-icon-button {
   display: inline-grid;
   flex: none;

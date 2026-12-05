@@ -5950,6 +5950,7 @@ export function apply(ctx){ctx.tools.register('send_message', async input => {
         });
         return {
           id: room.id,
+          secondId: room.eligibleMemberIds[1]!,
           first: members.find((m) => m.characterId === room.eligibleMemberIds[0])!.name,
         };
       }, roomName);
@@ -6017,9 +6018,53 @@ export function apply(ctx){ctx.tools.register('send_message', async input => {
       assert.equal(subsequentPrompts.length, 2);
       assert.ok(subsequentPrompts[1]!.includes('"source":"earlier speakers"'));
       assert.ok(subsequentPrompts[1]!.includes(`"speaker":${JSON.stringify(firstMember)}`));
-      assert.ok(subsequentPrompts[1]!.includes(`"tool":${JSON.stringify(sendTool)}`));
+      assert.ok(subsequentPrompts[1]!.includes('"title":"Gmail · 发送邮件"'));
       assert.ok(subsequentPrompts[1]!.includes('"status":"call-succeeded"'));
       assert.ok(subsequentPrompts[1]!.includes('"count":1'));
+      assert.doesNotMatch(subsequentPrompts[1]!, new RegExp(sendTool));
+      const toolLine = shell.locator('[data-testid="team-group-reply-tools"]');
+      const toolSummary = toolLine.getByRole('button', {
+        name: '调用了 1 次工具：Gmail · 发送邮件',
+      });
+      assert.equal(await toolSummary.getAttribute('aria-expanded'), 'false');
+      assert.equal(await toolLine.locator('li').count(), 0);
+      await toolSummary.click();
+      assert.equal(await toolSummary.getAttribute('aria-expanded'), 'true');
+      assert.deepEqual(await toolLine.locator('li').allTextContents(), ['Gmail · 发送邮件']);
+      await toolSummary.click();
+      assert.equal(await toolLine.locator('li').count(), 0);
+      await page.evaluate(
+        ({ id, secondId }) =>
+          window.limea.teamGroup({
+            op: 'send',
+            roomId: id,
+            requestKey: crypto.randomUUID(),
+            text: '邮件发了吗',
+            audience: { kind: 'members', memberIds: [secondId] },
+          }),
+        { id: room.id, secondId: room.secondId },
+      );
+      await t.waitFor(
+        async () => {
+          const done = await page.evaluate(
+            (id) => window.limea.teamGroup({ op: 'open', roomId: id }),
+            room.id,
+          );
+          assert.equal(done.kind, 'room');
+          assert.equal(done.room.batch, null);
+          const message = done.room.messages.at(-1);
+          assert.equal(message?.text, '邮件发了吗');
+          assert.deepEqual(
+            message?.replies.map((r) => r.status),
+            ['completed'],
+          );
+        },
+        { timeout: 15000 },
+      );
+      assert.equal(subsequentPrompts.length, 3);
+      assert.ok(subsequentPrompts[2]!.includes(`"speaker":${JSON.stringify(firstMember)}`));
+      assert.ok(subsequentPrompts[2]!.includes('Gmail · 发送邮件 (call-succeeded)'));
+      assert.doesNotMatch(subsequentPrompts[2]!, new RegExp(sendTool));
       assert.doesNotMatch(
         subsequentPrompts.join('\n'),
         /private@example|private-subject|private-body|private-return-marker/,

@@ -4,9 +4,19 @@ import type {
   TeamGroupRunRef,
 } from '../../shared/contracts/team-group.ts';
 
+export interface TeamGroupContextTool {
+  tool: string;
+  title?: string;
+  shortTitle?: string;
+  status: TeamGroupToolFact['status'];
+  count: number;
+}
+
 export interface TeamGroupContextLine {
   speaker?: string;
   text: string;
+  tools?: TeamGroupContextTool[];
+  replyFailed?: true;
 }
 
 export interface TeamGroupToolFact {
@@ -14,6 +24,7 @@ export interface TeamGroupToolFact {
   speaker: string;
   tool: string;
   title?: string;
+  shortTitle?: string;
   status:
     | 'call-succeeded'
     | 'call-failed'
