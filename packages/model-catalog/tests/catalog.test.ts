@@ -433,6 +433,21 @@ test('推理形态：MiniMax-M3.1-Flash 正式版与预览版同为档位式', (
   assert.ok(seen >= 6, `M3.1-Flash 正式版与预览版应覆盖各渠道，实际命中 ${seen} 条`);
 });
 
+test('推理形态：MiniMax-M4 各渠道为档位式且不可关闭', () => {
+  const providers = ['minimax', 'minimax-cn', 'minimax-coding-plan', 'minimax-cn-coding-plan'];
+  for (const providerId of providers) {
+    const offering = findOfferings({ providerId }).find((o) => o.apiModelId === 'MiniMax-M4');
+    assert.ok(offering, `${providerId} 应提供 MiniMax-M4`);
+    assert.deepEqual(offering.capabilities.reasoning.forms, ['effort'], offering.id);
+    assert.equal(offering.capabilities.reasoning.canDisable, 'no', offering.id);
+    assert.deepEqual(
+      offering.capabilities.reasoning.efforts,
+      ['low', 'medium', 'high', 'xhigh', 'max'],
+      offering.id,
+    );
+  }
+});
+
 test('推理形态：glm-5.3 各渠道为档位式且不可关闭', () => {
   let seen = 0;
   for (const providerId of [

@@ -368,3 +368,87 @@ test('自动选择落库暂时失败时重新提交同一决定，模型只调�
     await service.dispose();
   }
 });
+
+test('房间结果出口统一投影工具显示名并剥离内部 tool 标识', async () => {
+  const roomWithTools: TeamGroupRoom = {
+    ...emptyRoom,
+    messages: [
+      {
+        id: randomUUID(),
+        sequence: 1,
+        text: '请发邮件',
+        createdAt: 1,
+        replyToId: null,
+        replies: [
+          {
+            id: randomUUID(),
+            characterId: 'member-1',
+            authorName: 'A',
+            status: 'completed',
+            attempt: 1,
+            text: '已发送',
+            publishedSequence: 2,
+            publishedAt: 2,
+            errorCode: null,
+            retryable: false,
+            toolCalls: 2,
+            tools: [
+              {
+                title: '历史标题',
+                status: 'write-confirmed',
+                count: 1,
+                tool: 'plugin_0123456789abcdef_send_message',
+              } as TeamGroupRoom['messages'][number]['replies'][number]['tools'] extends
+                (infer T)[] | undefined
+                ? T
+                : never,
+              {
+                title: '',
+                status: 'call-failed',
+                count: 1,
+                tool: 'plugin_fedcba9876543210_removed_tool',
+              } as TeamGroupRoom['messages'][number]['replies'][number]['tools'] extends
+                (infer T)[] | undefined
+                ? T
+                : never,
+            ],
+          },
+        ],
+      },
+    ],
+  };
+  const service = createTeamGroupService({
+    store: makeStore({
+      teamGroupCommand: async () => ({
+        result: { kind: 'room', room: roomWithTools },
+        changedRoomIds: [],
+        cancelRunIds: [],
+      }),
+    }),
+    ready: Promise.resolve(),
+    resolveModel: async () => null,
+    start: async () => ({ runId: randomUUID() }),
+    cancel: () => {},
+    changed: () => {},
+    onError: () => {},
+    createToolTitleFormatter: () => (item) =>
+      item.tool === 'plugin_0123456789abcdef_send_message'
+        ? 'Gmail · 发送邮件'
+        : item.title || (item.tool?.replace(/^plugin_[a-f0-9]+_/i, '') ?? ''),
+  });
+  try {
+    const res = await service.request({ op: 'open', roomId });
+    assert.equal(res.kind, 'room');
+    const tools = res.room.messages[0]!.replies[0]!.tools!;
+    assert.deepEqual(tools, [
+      { title: 'Gmail · 发送邮件', status: 'write-confirmed', count: 1 },
+      { title: 'removed_tool', status: 'call-failed', count: 1 },
+    ]);
+    assert.doesNotMatch(
+      JSON.stringify(res.room),
+      /plugin_0123456789abcdef|plugin_fedcba9876543210/,
+    );
+  } finally {
+    await service.dispose();
+  }
+});

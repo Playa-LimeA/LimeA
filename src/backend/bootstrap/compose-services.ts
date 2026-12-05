@@ -31,6 +31,11 @@ import { pluginToolName } from '../../harness/ports/plugin-tool-name.ts';
 import { isTeamWorkQuestion } from '../../shared/contracts/team-work.ts';
 import { isTeamDirectSession } from '../../shared/contracts/team-direct.ts';
 import { isTeamGroupSessionId } from '../../shared/contracts/team-group-session.ts';
+import type {
+  TeamGroupClaim,
+  TeamGroupContextTool,
+  TeamGroupToolFact,
+} from '../../application/ports/team-group-store.ts';
 import type { TeamGroupChange } from '../../shared/contracts/team-group.ts';
 import { routeTeamGroup } from './team-group-routing.ts';
 import { createMcpService } from '../../application/mcp/mcp-service.ts';
@@ -414,6 +419,10 @@ export function composeServices(options: {
     knowledge,
     imageOutputFiles,
     skillResources,
+    (mode) =>
+      mode !== 'full' && sandboxDriver.getWindowsBackend() === 'windows-acl'
+        ? 'Restricted Windows ACL mode isolates writes and deletes to the workspace and approved write directories; reads and network access are not restricted, so do not request access.domains.'
+        : null,
   );
   const teamRead = createTeamReadService(
     database.store,
@@ -463,16 +472,14 @@ export function composeServices(options: {
             : __LIMEA_SRT_DEPLOYER_IDENTITY__,
         )
       : undefined;
-  const sandbox = createSandboxSetup(
-    database.store,
-    createSandboxSetupDriver(
-      options.skipSandboxSetup,
-      process.platform === 'win32' ? bundledSrt : undefined,
-      join(options.entryDirectory, 'sandbox-resources', 'mxc'),
-      (action) => commands.maintain(action),
-      packagedHelper,
-    ),
+  const sandboxDriver = createSandboxSetupDriver(
+    options.skipSandboxSetup,
+    process.platform === 'win32' ? bundledSrt : undefined,
+    join(options.entryDirectory, 'sandbox-resources', 'mxc'),
+    (action) => commands.maintain(action),
+    packagedHelper,
   );
+  const sandbox = createSandboxSetup(database.store, sandboxDriver);
   const cleanup = createModelAttemptCleanup(database.store, () =>
     console.error('[LimeA] 模型响应正文清理失败，下次维护时继续核对'),
   );
@@ -509,6 +516,11 @@ export function composeServices(options: {
         srtHelper: packagedHelper?.requirePath ?? bundledSrt,
         ready: () => sandbox.getState().status === 'ready',
       },
+      windowsAcl: {
+        hostPath: join(options.entryDirectory, 'windows-acl-command-host.cjs'),
+        ready: () => sandbox.getState().status === 'ready',
+      },
+      windowsBackend: () => sandboxDriver.getWindowsBackend(),
       linux: {
         bwrap: linuxBwrapPath(),
         ready: () => sandbox.getState().status === 'ready',
@@ -1069,6 +1081,89 @@ export function composeServices(options: {
   function reportTeamGroupError(error: unknown) {
     console.warn('[LimeA] 部门群聊待核对', error);
   }
+  function stripPluginToolPrefix(tool: string) {
+    return tool.replace(/^plugin_[a-f0-9]+_/i, '');
+  }
+  function groupToolDisplayMap() {
+    const map = new Map<string, { title: string; shortTitle: string }>();
+    for (const { manifest } of plugins.resources()) {
+      if (!('tools' in manifest)) continue;
+      for (const tool of manifest.tools) {
+        map.set(pluginToolName(manifest.id, tool.id), {
+          title: `${manifest.name} · ${tool.name}`,
+          shortTitle: tool.name,
+        });
+      }
+    }
+    return map;
+  }
+  function formatGroupTool(
+    map: Map<string, { title: string; shortTitle: string }>,
+    item: { tool?: string; title?: string },
+  ): { title: string; shortTitle?: string } {
+    const resolved = item.tool ? map.get(item.tool) : undefined;
+    if (resolved) return resolved;
+    const stripped = item.tool ? stripPluginToolPrefix(item.tool) : '';
+    return {
+      title: item.title?.trim() || stripped,
+      ...(stripped ? { shortTitle: stripped } : {}),
+    };
+  }
+  function projectTeamGroupClaim(claim: TeamGroupClaim): TeamGroupClaim {
+    const map = groupToolDisplayMap();
+    const projectFact = (fact: TeamGroupToolFact): TeamGroupToolFact => {
+      const { title, shortTitle } = formatGroupTool(map, fact);
+      return {
+        memberId: fact.memberId,
+        speaker: fact.speaker,
+        tool: shortTitle ?? title,
+        title,
+        ...(shortTitle ? { shortTitle } : {}),
+        status: fact.status,
+        count: fact.count,
+      };
+    };
+    const projectContextTool = (item: TeamGroupContextTool): TeamGroupContextTool => {
+      const { title, shortTitle } = formatGroupTool(map, item);
+      return {
+        tool: shortTitle ?? title,
+        title,
+        ...(shortTitle ? { shortTitle } : {}),
+        status: item.status,
+        count: item.count,
+      };
+    };
+    return {
+      ...claim,
+      ...(claim.earlierTools
+        ? {
+            earlierTools: {
+              omitted: claim.earlierTools.omitted,
+              facts: claim.earlierTools.facts.map(projectFact),
+            },
+          }
+        : {}),
+      ...(claim.previousAttemptTools
+        ? {
+            previousAttemptTools: {
+              omitted: claim.previousAttemptTools.omitted,
+              facts: claim.previousAttemptTools.facts.map(projectFact),
+            },
+          }
+        : {}),
+      context: claim.context.map((line) =>
+        line.tools ? { ...line, tools: line.tools.map(projectContextTool) } : line,
+      ),
+      ...(claim.reference?.tools
+        ? {
+            reference: {
+              ...claim.reference,
+              tools: claim.reference.tools.map(projectContextTool),
+            },
+          }
+        : {}),
+    };
+  }
   const teamGroup = createTeamGroupService({
     store: database.store,
     ready,
@@ -1083,12 +1178,17 @@ export function composeServices(options: {
       }),
     resolveModel: async (characterId) =>
       (await options.resolveModelConnection?.(undefined, characterId)) ?? null,
-    start: (claim, model) => chat.startTeamGroupRun(claim, model.connection, model.userProfile),
+    start: (claim, model) =>
+      chat.startTeamGroupRun(projectTeamGroupClaim(claim), model.connection, model.userProfile),
     cancel: (runId) => {
       runs.cancel(runId);
     },
     changed: (change) => options.onTeamGroupChanged?.(change),
     onError: reportTeamGroupError,
+    createToolTitleFormatter: () => {
+      const map = groupToolDisplayMap();
+      return (item) => formatGroupTool(map, item).title;
+    },
   });
   const groupScheduleTool = createGroupScheduleTool(automations.createGroupSchedule);
   const runs = createRunController({

@@ -138,7 +138,7 @@ test('渠道协议默认值和实际可调用范围分开，模型摘要直接�
   assert.ok(visionModels > 0);
 });
 
-test('模型图标按模型来源匹配，聚合渠道与蒸馏模型不会冒用托管平台或基础模型图标', () => {
+test('模型图标按模型来源匹配，聚合渠道不会冒用托管平台或基础模型图标', () => {
   const channels = listModelServices().flatMap((vendor) => vendor.channels);
   const volcano = required(
     channels.find((channel) => channel.providerId === 'volcengine-agent-plan'),
@@ -146,11 +146,15 @@ test('模型图标按模型来源匹配，聚合渠道与蒸馏模型不会冒�
   const brands = new Set(volcano.models.map(resolveModelBrand));
   assert.deepEqual(brands, new Set(['deepseek', 'doubao', 'glm', 'kimi', 'minimax']));
   const alibaba = required(channels.find((channel) => channel.providerId === 'alibaba-cn'));
-  const distill = required(
-    alibaba.models.find((model) => model.apiModelId === 'deepseek-r1-distill-qwen-1-5b'),
+  const hosted = required(
+    alibaba.models.find((model) => model.apiModelId === 'deepseek-v4.1-flash'),
   );
-  assert.equal(distill.modelFamily, 'deepseek-r', '上游把蒸馏模型的家族标为 deepseek-r');
-  assert.equal(resolveModelBrand(distill), 'deepseek', '蒸馏模型应保留 DeepSeek 品牌');
+  assert.equal(
+    hosted.modelFamily,
+    'deepseek-flash',
+    '上游把托管 DeepSeek 的家族标为 deepseek-flash',
+  );
+  assert.equal(resolveModelBrand(hosted), 'deepseek', '聚合渠道上的第三方模型应保留原厂品牌');
   const tongyi = required(
     alibaba.models.find((model) => model.apiModelId === 'tongyi-intent-detect-v3'),
   );

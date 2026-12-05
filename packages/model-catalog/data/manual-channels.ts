@@ -155,7 +155,7 @@ export const MANUAL_OFFERINGS: ManualOffering[] = [
   {
     providerId: 'volcengine-agent-plan',
     apiModelId: 'deepseek-v4-flash',
-    modelId: 'deepseek/deepseek-v4-flash',
+    modelId: 'deepseek/deepseek-v4-flash-0731',
     patch: planPatch(),
     confidence: 'verified',
     source: `${PLAN_BASE_NOTE} 四种 tool_choice、并行工具与流式工具均实测通过。`,
