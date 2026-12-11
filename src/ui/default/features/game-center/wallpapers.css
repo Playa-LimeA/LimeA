@@ -1,0 +1,118 @@
+/*
+ * 墙纸：每张在元素自身上定义画面和配套的文字、材质颜色，主屏与设置里的缩略图共用。
+ * --wp-ink 是墙纸上文字的颜色，--wp-ink-shadow 保证浅色字压在亮处时仍可读；
+ * --wp-material 与 --wp-material-edge 是小组件和程序坞的磨砂底色与描边。
+ */
+.gc-wallpaper {
+  --wp-ink: #ffffff;
+  --wp-ink-muted: rgb(255 255 255 / 74%);
+  --wp-ink-shadow: 0 1px 2px rgb(0 0 0 / 30%);
+  --wp-material: rgb(28 28 32 / 38%);
+  --wp-material-edge: rgb(255 255 255 / 14%);
+  --wp-material-ink: #ffffff;
+  --wp-material-ink-muted: rgb(255 255 255 / 70%);
+  background: var(--wp-image);
+  background-color: #111;
+}
+
+/* 青柠：LimeA 的主色在深林里亮起来。 */
+[data-wallpaper='lime'] {
+  --wp-image:
+    radial-gradient(90% 70% at 88% 108%, #6fcf4e 0%, rgb(111 207 78 / 0%) 62%),
+    radial-gradient(70% 60% at 6% -4%, #3f9a54 0%, rgb(63 154 84 / 0%) 60%),
+    radial-gradient(55% 45% at 58% 46%, rgb(173 235 120 / 42%) 0%, rgb(173 235 120 / 0%) 70%),
+    linear-gradient(162deg, #0e2316 0%, #163b23 48%, #0b1a10 100%);
+}
+html[data-theme='light'] [data-wallpaper='lime'] {
+  --wp-image:
+    radial-gradient(90% 70% at 90% 110%, #8fd86a 0%, rgb(143 216 106 / 0%) 64%),
+    radial-gradient(70% 60% at 4% -6%, #ffffff 0%, rgb(255 255 255 / 0%) 58%),
+    radial-gradient(60% 50% at 56% 44%, rgb(216 245 186 / 90%) 0%, rgb(216 245 186 / 0%) 72%),
+    linear-gradient(162deg, #e6f7d4 0%, #bfe79d 52%, #8cc96a 100%);
+}
+
+/* 暮色：日落后紫到橙的天空。 */
+[data-wallpaper='dusk'] {
+  --wp-image:
+    radial-gradient(85% 65% at 100% 100%, #f08a4b 0%, rgb(240 138 75 / 0%) 60%),
+    radial-gradient(75% 60% at 0% 0%, #5a3db8 0%, rgb(90 61 184 / 0%) 62%),
+    radial-gradient(60% 50% at 52% 58%, rgb(210 84 132 / 58%) 0%, rgb(210 84 132 / 0%) 70%),
+    linear-gradient(170deg, #1d1447 0%, #3c1f5c 55%, #2a1230 100%);
+}
+html[data-theme='light'] [data-wallpaper='dusk'] {
+  --wp-image:
+    radial-gradient(85% 65% at 100% 100%, #ffb27a 0%, rgb(255 178 122 / 0%) 62%),
+    radial-gradient(75% 60% at 0% 0%, #b7a6ff 0%, rgb(183 166 255 / 0%) 62%),
+    radial-gradient(60% 50% at 52% 56%, rgb(255 170 196 / 80%) 0%, rgb(255 170 196 / 0%) 72%),
+    linear-gradient(170deg, #efe8ff 0%, #fbdde8 55%, #ffe3cc 100%);
+}
+
+/* 潮汐：深海里的青色暗流。 */
+[data-wallpaper='tide'] {
+  --wp-image:
+    radial-gradient(80% 60% at 12% 100%, #1fb2b8 0%, rgb(31 178 184 / 0%) 60%),
+    radial-gradient(70% 60% at 96% 4%, #2a5fd6 0%, rgb(42 95 214 / 0%) 62%),
+    radial-gradient(50% 40% at 50% 50%, rgb(91 214 220 / 30%) 0%, rgb(91 214 220 / 0%) 72%),
+    linear-gradient(200deg, #07183a 0%, #0b2c4f 50%, #061224 100%);
+}
+html[data-theme='light'] [data-wallpaper='tide'] {
+  --wp-image:
+    radial-gradient(80% 60% at 12% 100%, #7fdde0 0%, rgb(127 221 224 / 0%) 62%),
+    radial-gradient(70% 60% at 96% 4%, #9cbcff 0%, rgb(156 188 255 / 0%) 62%),
+    radial-gradient(50% 40% at 50% 50%, rgb(255 255 255 / 70%) 0%, rgb(255 255 255 / 0%) 72%),
+    linear-gradient(200deg, #dceaff 0%, #c9f0f2 52%, #e8f6ff 100%);
+}
+
+/* 晨雾：低饱和的灰蓝与灰粉。 */
+[data-wallpaper='mist'] {
+  --wp-image:
+    radial-gradient(80% 70% at 0% 100%, #5d6f8f 0%, rgb(93 111 143 / 0%) 62%),
+    radial-gradient(70% 60% at 100% 0%, #8a6f86 0%, rgb(138 111 134 / 0%) 60%),
+    linear-gradient(180deg, #23262f 0%, #2d313c 50%, #1d1f26 100%);
+}
+html[data-theme='light'] [data-wallpaper='mist'] {
+  --wp-image:
+    radial-gradient(80% 70% at 0% 100%, #c7d3ea 0%, rgb(199 211 234 / 0%) 64%),
+    radial-gradient(70% 60% at 100% 0%, #ecd7e6 0%, rgb(236 215 230 / 0%) 62%),
+    linear-gradient(180deg, #f4f5f8 0%, #e9ecf2 50%, #f6f2f5 100%);
+}
+
+/* 余烬：炭火里剩下的暖红。 */
+[data-wallpaper='ember'] {
+  --wp-image:
+    radial-gradient(80% 60% at 50% 112%, #e0542e 0%, rgb(224 84 46 / 0%) 62%),
+    radial-gradient(60% 50% at 0% 10%, #7a2b1e 0%, rgb(122 43 30 / 0%) 62%),
+    radial-gradient(45% 35% at 70% 60%, rgb(255 168 92 / 40%) 0%, rgb(255 168 92 / 0%) 72%),
+    linear-gradient(180deg, #1a0f0d 0%, #2b1410 55%, #3a1810 100%);
+}
+html[data-theme='light'] [data-wallpaper='ember'] {
+  --wp-image:
+    radial-gradient(80% 60% at 50% 112%, #ffa77d 0%, rgb(255 167 125 / 0%) 64%),
+    radial-gradient(60% 50% at 0% 10%, #ffd3bf 0%, rgb(255 211 191 / 0%) 62%),
+    radial-gradient(45% 35% at 70% 60%, rgb(255 230 190 / 90%) 0%, rgb(255 230 190 / 0%) 72%),
+    linear-gradient(180deg, #fff3ec 0%, #ffe2d3 55%, #ffd0b8 100%);
+}
+
+/* 石墨：几乎纯色，留给想让图标说话的人。 */
+[data-wallpaper='graphite'] {
+  --wp-image:
+    radial-gradient(90% 80% at 50% 0%, #34363c 0%, rgb(52 54 60 / 0%) 70%),
+    linear-gradient(180deg, #1c1d21 0%, #141518 100%);
+}
+html[data-theme='light'] [data-wallpaper='graphite'] {
+  --wp-image:
+    radial-gradient(90% 80% at 50% 0%, #ffffff 0%, rgb(255 255 255 / 0%) 70%),
+    linear-gradient(180deg, #eceef1 0%, #dfe2e7 100%);
+}
+
+/* 浅色墙纸都偏亮，文字和材质换成深色，保证名称可读。 */
+html[data-theme='light'] .gc-wallpaper {
+  --wp-ink: #15171c;
+  --wp-ink-muted: rgb(21 23 28 / 66%);
+  --wp-ink-shadow: 0 0 1px rgb(255 255 255 / 40%);
+  --wp-material: rgb(255 255 255 / 46%);
+  --wp-material-edge: rgb(255 255 255 / 72%);
+  --wp-material-ink: #15171c;
+  --wp-material-ink-muted: rgb(21 23 28 / 62%);
+  background-color: #eef0f3;
+}

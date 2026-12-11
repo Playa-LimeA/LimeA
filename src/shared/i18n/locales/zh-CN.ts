@@ -2,6 +2,7 @@ import { mcpZh } from './mcp';
 import { zhPluginDetail } from './plugin-detail';
 import { memoryZh } from './memory';
 import { momentsZh } from './moments';
+import { gameCenterZh } from './game-center';
 import { firstLaunchZh } from './first-launch';
 import { disclaimerZhCN } from './disclaimer-zh-CN';
 
@@ -105,6 +106,7 @@ export const zhCN = {
   mcp: mcpZh,
   memory: memoryZh,
   moments: momentsZh,
+  gameCenter: gameCenterZh,
   firstLaunch: firstLaunchZh,
   pluginDetail: zhPluginDetail,
   disclaimer: disclaimerZhCN,
