@@ -4,11 +4,12 @@ import { useTranslation } from 'react-i18next';
 import type { DesktopApi } from '../../../../shared/contracts/app';
 import { WindowControls } from '../../components/window-controls';
 import { useAppearanceSettings } from '../../theme/appearance-settings-context';
-import { GameApp, SettingsApp } from './apps';
+import { GameApp } from './apps';
 import { findGame, readRecentGames, rememberRecentGame, type GameId } from './game-registry';
 import { HomeScreen, launchKey, type LaunchTarget } from './home-screen';
 import { useNow } from './use-now';
-import { readWallpaper, saveWallpaper, type WallpaperId } from './wallpapers';
+import { SettingsApp } from './settings-app';
+import { useWallpaper } from './use-wallpaper';
 import './game-center.css';
 import './wallpapers.css';
 
@@ -46,7 +47,7 @@ function insetFrom(origin: Element | null, layer: HTMLElement): string | undefin
 export function GameCenterApp({ services }: { services: DesktopApi }) {
   const { t, i18n } = useTranslation('shell');
   const { reload } = useAppearanceSettings();
-  const [wallpaper, setWallpaper] = useState<WallpaperId>(readWallpaper);
+  const wallpaper = useWallpaper();
   const [recent, setRecent] = useState<GameId[]>(readRecentGames);
   const [open, setOpen] = useState<OpenApp | undefined>(undefined);
   const [closing, setClosing] = useState(false);
@@ -133,11 +134,6 @@ export function GameCenterApp({ services }: { services: DesktopApi }) {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [goHome, open]);
 
-  const changeWallpaper = (id: WallpaperId): void => {
-    setWallpaper(id);
-    saveWallpaper(id);
-  };
-
   const game = open?.target.kind === 'game' ? findGame(open.target.id) : undefined;
   const appName = game
     ? t(game.nameKey)
@@ -150,8 +146,17 @@ export function GameCenterApp({ services }: { services: DesktopApi }) {
       className="game-center gc-wallpaper"
       data-app-open={Boolean(open)}
       data-open-app={open?.target.kind}
-      data-wallpaper={wallpaper}
+      data-ink={wallpaper.active.kind === 'photo' ? wallpaper.active.photo.ink : undefined}
+      data-wallpaper={wallpaper.active.kind === 'builtin' ? wallpaper.active.id : 'custom'}
     >
+      {wallpaper.active.kind === 'photo' && (
+        <img
+          alt=""
+          className="gc-wallpaper-photo"
+          draggable={false}
+          src={wallpaper.active.photo.image}
+        />
+      )}
       <StatusBar appName={appName} onHome={open ? goHome : undefined} services={services} />
       <main className="gc-stage">
         <HomeScreen hidden={Boolean(open)} onLaunch={launch} recent={recent} />
@@ -168,7 +173,7 @@ export function GameCenterApp({ services }: { services: DesktopApi }) {
               {game ? (
                 <GameApp game={game} onExit={goHome} />
               ) : (
-                <SettingsApp onWallpaperChange={changeWallpaper} wallpaper={wallpaper} />
+                <SettingsApp wallpaper={wallpaper} />
               )}
             </div>
             <button

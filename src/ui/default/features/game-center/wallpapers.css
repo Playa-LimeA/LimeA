@@ -116,3 +116,36 @@ html[data-theme='light'] .gc-wallpaper {
   --wp-material-ink-muted: rgb(21 23 28 / 62%);
   background-color: #eef0f3;
 }
+
+/* 照片墙纸：图片层铺在最底下；文字颜色按照片亮度决定，不跟外观主题。 */
+.gc-wallpaper[data-wallpaper='custom'] {
+  --wp-image: none;
+}
+.gc-wallpaper-photo {
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+  user-select: none;
+}
+.gc-wallpaper[data-wallpaper='custom'][data-ink='light'] {
+  --wp-ink: #ffffff;
+  --wp-ink-muted: rgb(255 255 255 / 78%);
+  --wp-ink-shadow: 0 1px 3px rgb(0 0 0 / 55%);
+  --wp-material: rgb(28 28 32 / 42%);
+  --wp-material-edge: rgb(255 255 255 / 16%);
+  --wp-material-ink: #ffffff;
+  --wp-material-ink-muted: rgb(255 255 255 / 74%);
+}
+.gc-wallpaper[data-wallpaper='custom'][data-ink='dark'] {
+  --wp-ink: #15171c;
+  --wp-ink-muted: rgb(21 23 28 / 70%);
+  --wp-ink-shadow: 0 0 2px rgb(255 255 255 / 60%);
+  --wp-material: rgb(255 255 255 / 52%);
+  --wp-material-edge: rgb(255 255 255 / 72%);
+  --wp-material-ink: #15171c;
+  --wp-material-ink-muted: rgb(21 23 28 / 64%);
+}

@@ -35,6 +35,20 @@ async function openGameCenter(application: ElectronApplication, main: Page): Pro
   return page;
 }
 
+/** 在渲染进程里画一张纯色 PNG，作为上传用的本地图片。 */
+async function solidPng(page: Page, color: string): Promise<Buffer> {
+  const url = await page.evaluate((fill) => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 1200;
+    canvas.height = 800;
+    const context = canvas.getContext('2d')!;
+    context.fillStyle = fill;
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL('image/png');
+  }, color);
+  return Buffer.from(url.slice(url.indexOf(',') + 1), 'base64');
+}
+
 const windowCount = (application: ElectronApplication) =>
   application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length);
 
@@ -94,6 +108,42 @@ test(
       await game.locator('.gc-dock-item[data-launch-id="settings"]').click();
       await game.locator('[data-wallpaper-option="tide"]').click();
       assert.equal(await game.locator('.game-center').getAttribute('data-wallpaper'), 'tide');
+
+      // 上传照片：非图片文件给出错误且不保存；亮照片配深色字，暗照片配浅色字，上传后立即选用。
+      const upload = game.locator('[data-wallpaper-input]');
+      const photos = game.locator('[data-wallpaper-option^="photo:"]');
+      const root = game.locator('.game-center');
+      await upload.setInputFiles({
+        name: 'notes.txt',
+        mimeType: 'text/plain',
+        buffer: Buffer.from('not an image'),
+      });
+      await game.locator('.gc-wallpaper-photo-status[role="alert"]').waitFor();
+      assert.equal(await photos.count(), 0);
+      assert.equal(await root.getAttribute('data-wallpaper'), 'tide');
+
+      await upload.setInputFiles({
+        name: 'bright.png',
+        mimeType: 'image/png',
+        buffer: await solidPng(game, '#f4f1e6'),
+      });
+      await photos.first().waitFor();
+      assert.equal(await root.getAttribute('data-wallpaper'), 'custom');
+      assert.equal(await root.getAttribute('data-ink'), 'dark');
+      assert.equal(await game.locator('.game-center > .gc-wallpaper-photo').count(), 1);
+      assert.equal(await game.locator('.gc-wallpaper-photo-status[role="alert"]').count(), 0);
+
+      await upload.setInputFiles({
+        name: 'night.png',
+        mimeType: 'image/png',
+        buffer: await solidPng(game, '#101828'),
+      });
+      await game.waitForFunction(
+        () => document.querySelectorAll('[data-wallpaper-option^="photo:"]').length === 2,
+      );
+      assert.equal(await root.getAttribute('data-ink'), 'light');
+      assert.equal(await photos.nth(1).getAttribute('aria-checked'), 'true');
+      assert.match((await photos.nth(1).textContent()) ?? '', /night/);
       await game.keyboard.press('Escape');
       await game.waitForSelector('.gc-app-layer', { state: 'detached' });
 
@@ -186,8 +236,24 @@ test(
       assert.equal(await windowCount(application), 1);
       assert.equal(application.process().exitCode, null);
 
+      // 重开后照片仍在且保持选用；删除选用中的照片后回到默认墙纸。
       const reopened = await openGameCenter(application, main);
-      assert.equal(await reopened.locator('.game-center').getAttribute('data-wallpaper'), 'tide');
+      const reopenedRoot = reopened.locator('.game-center');
+      await reopened.locator('.game-center > .gc-wallpaper-photo').waitFor();
+      assert.equal(await reopenedRoot.getAttribute('data-wallpaper'), 'custom');
+      assert.equal(await reopenedRoot.getAttribute('data-ink'), 'light');
+      await reopened.locator('.gc-dock-item[data-launch-id="settings"]').click();
+      const reopenedPhotos = reopened.locator('[data-wallpaper-option^="photo:"]');
+      await reopenedPhotos.nth(1).waitFor();
+      await reopened.locator('.gc-wallpaper-photo-option').nth(1).hover();
+      await reopened.locator('[data-wallpaper-remove]').nth(1).click();
+      await reopened.waitForFunction(
+        () => document.querySelectorAll('[data-wallpaper-option^="photo:"]').length === 1,
+      );
+      assert.equal(await reopenedRoot.getAttribute('data-wallpaper'), 'lime');
+      assert.equal(await reopened.locator('.game-center > .gc-wallpaper-photo').count(), 0);
+      await reopened.keyboard.press('Escape');
+      await reopened.waitForSelector('.gc-app-layer', { state: 'detached' });
       assert.deepEqual(
         await application.evaluate(({ BrowserWindow }) =>
           BrowserWindow.getAllWindows()

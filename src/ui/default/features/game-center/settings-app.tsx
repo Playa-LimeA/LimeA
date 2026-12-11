@@ -1,0 +1,279 @@
+import { useRef, useState } from 'react';
+import { Check, ChevronRight, Image as ImageIcon, LoaderCircle, Plus, X } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
+import { AppIcon } from './app-icon';
+import {
+  CUSTOM_WALLPAPER_LIMIT,
+  CUSTOM_WALLPAPER_TYPES,
+  CustomWallpaperError,
+  type CustomWallpaperErrorCode,
+  type CustomWallpaper,
+} from './custom-wallpapers';
+import type { ActiveWallpaper, WallpaperState } from './use-wallpaper';
+import { customChoice, WALLPAPERS, type WallpaperId } from './wallpapers';
+
+const WALLPAPER_TINT = ['#4fb6ec', '#1f5fa8'] as const;
+
+type Notice = CustomWallpaperErrorCode | 'load';
+
+export function SettingsApp({ wallpaper }: { wallpaper: WallpaperState }) {
+  const { t } = useTranslation('shell');
+  return (
+    <div className="gc-settings">
+      <aside className="gc-settings-sidebar">
+        <h1 className="gc-settings-large-title">{t('gameCenter.settings.name')}</h1>
+        <ul className="gc-settings-group">
+          <li>
+            <button aria-current="page" className="gc-settings-row" type="button">
+              <AppIcon glyph={ImageIcon} size="row" tint={WALLPAPER_TINT} />
+              <span className="gc-settings-row-label">{t('gameCenter.settings.wallpaper')}</span>
+              <ChevronRight aria-hidden="true" className="gc-settings-chevron" />
+            </button>
+          </li>
+        </ul>
+      </aside>
+      <section aria-labelledby="gc-wallpaper-title" className="gc-settings-detail">
+        <h2 className="gc-settings-title" id="gc-wallpaper-title">
+          {t('gameCenter.settings.wallpaper')}
+        </h2>
+
+        <h3 className="gc-settings-section">{t('gameCenter.settings.wallpaperCurrent')}</h3>
+        <div className="gc-settings-card gc-wallpaper-current">
+          <WallpaperPreview active={wallpaper.active} large />
+          <p className="gc-wallpaper-current-name">
+            <ActiveName active={wallpaper.active} />
+          </p>
+        </div>
+
+        <h3 className="gc-settings-section" id="gc-wallpaper-choose">
+          {t('gameCenter.settings.wallpaperChoose')}
+        </h3>
+        <div
+          aria-labelledby="gc-wallpaper-choose"
+          className="gc-settings-card gc-wallpaper-grid"
+          role="radiogroup"
+        >
+          {WALLPAPERS.map((item) => (
+            <WallpaperOption
+              active={{ kind: 'builtin', id: item.id }}
+              key={item.id}
+              label={t(item.nameKey)}
+              onSelect={() => wallpaper.select(item.id)}
+              optionId={item.id}
+              selected={wallpaper.choice === item.id}
+            />
+          ))}
+        </div>
+
+        <PhotoSection wallpaper={wallpaper} />
+
+        <p className="gc-settings-footnote">{t('gameCenter.settings.wallpaperNote')}</p>
+      </section>
+    </div>
+  );
+}
+
+function PhotoSection({ wallpaper }: { wallpaper: WallpaperState }) {
+  const { t } = useTranslation('shell');
+  const input = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<Notice | undefined>(undefined);
+  const full = wallpaper.photos.length >= CUSTOM_WALLPAPER_LIMIT;
+  const unavailable = wallpaper.photosStatus !== 'ready';
+  const shownNotice: Notice | undefined =
+    notice ?? (wallpaper.photosStatus === 'error' ? 'load' : undefined);
+
+  const run = async (action: () => Promise<void>): Promise<void> => {
+    setBusy(true);
+    setNotice(undefined);
+    try {
+      await action();
+    } catch (error) {
+      setNotice(error instanceof CustomWallpaperError ? error.code : 'save');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const onFiles = (files: FileList | null): void => {
+    const file = files?.[0];
+    if (input.current) input.current.value = '';
+    if (!file) return;
+    void run(() => wallpaper.addPhoto(file));
+  };
+
+  return (
+    <>
+      <h3 className="gc-settings-section" id="gc-wallpaper-photos">
+        {t('gameCenter.settings.photos')}
+      </h3>
+      <div className="gc-settings-card">
+        <div
+          aria-busy={busy || undefined}
+          aria-labelledby="gc-wallpaper-photos"
+          className="gc-wallpaper-grid"
+          role="radiogroup"
+        >
+          <button
+            aria-describedby="gc-wallpaper-add-hint"
+            className="gc-wallpaper-add"
+            data-wallpaper-add
+            disabled={busy || unavailable || full}
+            onClick={() => input.current?.click()}
+            type="button"
+          >
+            <span aria-hidden="true" className="gc-wallpaper-add-tile">
+              {busy ? (
+                <LoaderCircle className="gc-wallpaper-add-icon gc-spin" />
+              ) : (
+                <Plus className="gc-wallpaper-add-icon" />
+              )}
+            </span>
+            <span className="gc-wallpaper-option-name">
+              {busy ? t('gameCenter.settings.processing') : t('gameCenter.settings.addPhoto')}
+            </span>
+          </button>
+          {wallpaper.photos.map((photo) => (
+            <PhotoOption
+              disabled={busy}
+              key={photo.id}
+              onRemove={() => void run(() => wallpaper.removePhoto(photo.id))}
+              onSelect={() => wallpaper.select(customChoice(photo.id))}
+              photo={photo}
+              selected={wallpaper.choice === customChoice(photo.id)}
+            />
+          ))}
+        </div>
+        <input
+          accept={CUSTOM_WALLPAPER_TYPES.join(',')}
+          className="sr-only"
+          data-wallpaper-input
+          onChange={(event) => onFiles(event.currentTarget.files)}
+          ref={input}
+          tabIndex={-1}
+          type="file"
+        />
+        <p
+          className="gc-wallpaper-photo-status"
+          data-error={shownNotice ? true : undefined}
+          id="gc-wallpaper-add-hint"
+          role={shownNotice ? 'alert' : undefined}
+        >
+          {shownNotice
+            ? t(`gameCenter.settings.errors.${shownNotice}`)
+            : t('gameCenter.settings.addPhotoHint')}
+        </p>
+      </div>
+    </>
+  );
+}
+
+function PhotoOption({
+  photo,
+  selected,
+  disabled,
+  onSelect,
+  onRemove,
+}: {
+  photo: CustomWallpaper;
+  selected: boolean;
+  disabled: boolean;
+  onSelect: () => void;
+  onRemove: () => void;
+}) {
+  const { t } = useTranslation('shell');
+  const label = photo.name || t('gameCenter.settings.photoFallbackName');
+  return (
+    <div className="gc-wallpaper-photo-option">
+      <WallpaperOption
+        active={{ kind: 'photo', photo }}
+        label={label}
+        onSelect={onSelect}
+        optionId={`photo:${photo.id}`}
+        selected={selected}
+      />
+      <button
+        aria-label={t('gameCenter.settings.removePhoto', { name: label })}
+        className="gc-wallpaper-remove"
+        data-wallpaper-remove={photo.id}
+        disabled={disabled}
+        onClick={onRemove}
+        title={t('gameCenter.settings.removePhoto', { name: label })}
+        type="button"
+      >
+        <X aria-hidden="true" strokeWidth={2.5} />
+      </button>
+    </div>
+  );
+}
+
+function WallpaperOption({
+  active,
+  label,
+  optionId,
+  selected,
+  onSelect,
+}: {
+  active: ActiveWallpaper;
+  label: string;
+  optionId: string;
+  selected: boolean;
+  onSelect: () => void;
+}) {
+  return (
+    <button
+      aria-checked={selected}
+      className="gc-wallpaper-option"
+      data-wallpaper-option={optionId}
+      onClick={onSelect}
+      role="radio"
+      type="button"
+    >
+      <WallpaperPreview active={active} />
+      <span className="gc-wallpaper-option-name">
+        {selected && <Check aria-hidden="true" className="gc-wallpaper-check" />}
+        <span className="gc-wallpaper-option-label">{label}</span>
+      </span>
+    </button>
+  );
+}
+
+function ActiveName({ active }: { active: ActiveWallpaper }) {
+  const { t } = useTranslation('shell');
+  if (active.kind === 'photo')
+    return <>{active.photo.name || t('gameCenter.settings.photoFallbackName')}</>;
+  if (active.kind === 'pending') return <>{t('gameCenter.settings.photoFallbackName')}</>;
+  const builtin = WALLPAPERS.find((item) => item.id === active.id) ?? WALLPAPERS[0]!;
+  return <>{t(builtin.nameKey)}</>;
+}
+
+/** 墙纸缩略图：画出同一张墙纸上的一小块主屏，让用户看到图标落在上面的样子。 */
+export function WallpaperPreview({
+  active,
+  large = false,
+}: {
+  active: ActiveWallpaper;
+  large?: boolean;
+}) {
+  const id: WallpaperId | 'custom' = active.kind === 'builtin' ? active.id : 'custom';
+  return (
+    <span
+      aria-hidden="true"
+      className="gc-wallpaper gc-wallpaper-preview"
+      data-ink={active.kind === 'photo' ? active.photo.ink : undefined}
+      data-large={large}
+      data-wallpaper={id}
+    >
+      {active.kind === 'photo' && (
+        <img alt="" className="gc-wallpaper-photo" draggable={false} src={active.photo.image} />
+      )}
+      <span className="gc-preview-icons">
+        <span />
+        <span />
+        <span />
+        <span />
+      </span>
+      <span className="gc-preview-dock gc-material" />
+    </span>
+  );
+}
