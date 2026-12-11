@@ -1,0 +1,71 @@
+import type { ComponentType } from 'react';
+import { Dices, Landmark, Search, type LucideIcon } from 'lucide-react';
+
+export type GameId = 'bluff-tavern' | 'estate-tycoon' | 'mystery-script';
+
+export interface GamePageProps {
+  onExit: () => void;
+}
+
+export interface GameEntry {
+  id: GameId;
+  /** `shell` 命名空间下的翻译键。 */
+  nameKey: `gameCenter.games.${GameId}.name`;
+  descriptionKey: `gameCenter.games.${GameId}.description`;
+  /** 512×512 方形图，圆角由界面裁切；提供后替换下面的图形占位。 */
+  icon?: string;
+  /** 1600×900 封面；提供后替换开屏页的色块。 */
+  cover?: string;
+  /** 占位图标上的线条图形。 */
+  glyph: LucideIcon;
+  /** 占位图标与开屏页的两段底色，从亮到暗。 */
+  tint: readonly [string, string];
+  status: 'available' | 'coming-soon';
+  /** 游戏做好后提供，按需加载游戏代码与资源。 */
+  load?: () => Promise<{ default: ComponentType<GamePageProps> }>;
+}
+
+function entry(id: GameId, glyph: LucideIcon, tint: readonly [string, string]): GameEntry {
+  return {
+    id,
+    nameKey: `gameCenter.games.${id}.name`,
+    descriptionKey: `gameCenter.games.${id}.description`,
+    glyph,
+    tint,
+    status: 'coming-soon',
+  };
+}
+
+export const GAMES: readonly GameEntry[] = [
+  entry('bluff-tavern', Dices, ['#e0894d', '#8a3418']),
+  entry('estate-tycoon', Landmark, ['#5cc27e', '#1d6b42']),
+  entry('mystery-script', Search, ['#8a7ee8', '#30287a']),
+];
+
+export function findGame(id: GameId): GameEntry | undefined {
+  return GAMES.find((game) => game.id === id);
+}
+
+const RECENT_KEY = 'limea.gameCenter.recent';
+const RECENT_LIMIT = 3;
+
+/** 最近打开过的游戏，供程序坞右侧展示；只记录本机打开顺序。 */
+export function readRecentGames(): GameId[] {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(RECENT_KEY) ?? '[]') as unknown;
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((id): id is GameId => GAMES.some((game) => game.id === id));
+  } catch {
+    return [];
+  }
+}
+
+export function rememberRecentGame(id: GameId): GameId[] {
+  const next = [id, ...readRecentGames().filter((item) => item !== id)].slice(0, RECENT_LIMIT);
+  try {
+    localStorage.setItem(RECENT_KEY, JSON.stringify(next));
+  } catch {
+    // 存储不可用时本次仍按内存顺序显示。
+  }
+  return next;
+}

@@ -41,8 +41,7 @@ test('设置页插件市场支持失败重试、筛选详情、安装更新及�
       args: [resolve(process.env['LIMEA_TEST_APP_DIR'] ?? '.')],
       env,
     });
-    const catalogReads = await app.evaluateHandle(({ ipcMain, BrowserWindow }, base) => {
-      BrowserWindow.getAllWindows()[0]!.setBounds({ width: 1280, height: 960 });
+    const catalogReads = await app.evaluateHandle(({ ipcMain }, base) => {
       let calls = 0;
       const initial = Promise.withResolvers<void>();
       const refresh = Promise.withResolvers<void>();
@@ -127,7 +126,11 @@ test('设置页插件市场支持失败重试、筛选详情、安装更新及�
       });
       return { releaseInitial: initial.resolve, releaseRefresh: refresh.resolve };
     }, base);
+    // 启动返回时主窗口可能尚未创建，先等到窗口再调整尺寸。
     const page = await app.firstWindow();
+    await app.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()[0]!.setBounds({ width: 1280, height: 960 }),
+    );
     page.setDefaultTimeout(15000);
     await page.emulateMedia({ reducedMotion: 'reduce' });
     page.on('pageerror', (error) => errors.push(error.message));
