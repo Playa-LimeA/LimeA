@@ -1,9 +1,11 @@
 import type { ComponentType } from 'react';
 import type { DesktopApi } from '../../../../shared/contracts/app';
-import { Dices, Landmark, Palette, Search, type LucideIcon } from 'lucide-react';
+import { Dices, Landmark, Palette, Search, VenetianMask, type LucideIcon } from 'lucide-react';
 import drawGuessIcon from '../../assets/game-center/draw-guess/icon.jpg';
+import undercoverIcon from '../../assets/game-center/undercover/icon.jpg';
 
-export type GameId = 'draw-guess' | 'bluff-tavern' | 'estate-tycoon' | 'mystery-script';
+export type GameId =
+  'draw-guess' | 'undercover' | 'bluff-tavern' | 'estate-tycoon' | 'mystery-script';
 
 export interface GamePageProps {
   onExit: () => void;
@@ -50,6 +52,13 @@ export const GAMES: readonly GameEntry[] = [
     statusInk: 'dark',
     status: 'available',
     load: () => import('./games/draw-guess'),
+  },
+  {
+    ...entry('undercover', VenetianMask, ['#3c8a63', '#173a29']),
+    icon: undercoverIcon,
+    statusInk: 'dark',
+    status: 'available',
+    load: () => import('./games/undercover'),
   },
   entry('bluff-tavern', Dices, ['#e0894d', '#8a3418']),
   entry('estate-tycoon', Landmark, ['#5cc27e', '#1d6b42']),
