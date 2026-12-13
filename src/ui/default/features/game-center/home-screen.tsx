@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { CSSProperties, KeyboardEvent, WheelEvent } from 'react';
-import { Gamepad2, Settings, Users } from 'lucide-react';
+import { Gamepad2, Play, Settings, Users } from 'lucide-react';
+import type { GameHomeSummary } from '../../../../shared/contracts/game-center';
 import { useTranslation } from 'react-i18next';
 import { AppIcon } from './app-icon';
 import { findGame, GAMES, type GameEntry, type GameId } from './game-registry';
 import { computeHomeLayout, type HomeLayout, type HomeMetrics } from './home-layout';
 import { useNow } from './use-now';
 
-export type LaunchTarget = { kind: 'game'; id: GameId } | { kind: 'settings' };
+export type LaunchTarget =
+  { kind: 'game'; id: GameId; resumeMatchId?: string } | { kind: 'settings' };
 
 export const SETTINGS_TINT = ['#9aa1ab', '#4d535c'] as const;
 
@@ -27,10 +29,11 @@ export function launchKey(target: LaunchTarget): string {
 interface HomeScreenProps {
   recent: GameId[];
   hidden: boolean;
+  summary: GameHomeSummary | undefined;
   onLaunch: (target: LaunchTarget, origin: HTMLElement) => void;
 }
 
-export function HomeScreen({ recent, hidden, onLaunch }: HomeScreenProps) {
+export function HomeScreen({ recent, hidden, summary, onLaunch }: HomeScreenProps) {
   const { t } = useTranslation('shell');
   const viewport = useRef<HTMLDivElement>(null);
   const [layout, setLayout] = useState<HomeLayout | undefined>(undefined);
@@ -115,7 +118,13 @@ export function HomeScreen({ recent, hidden, onLaunch }: HomeScreenProps) {
           >
             {index === 0 &&
               layout.widgets.map((widget) => (
-                <Widget columns={widget.columns} id={widget.id} key={widget.id} />
+                <Widget
+                  columns={widget.columns}
+                  id={widget.id}
+                  key={widget.id}
+                  onLaunch={onLaunch}
+                  summary={summary}
+                />
               ))}
             {GAMES.slice(range.start, range.end).map((game) => (
               <GameIcon game={game} key={game.id} onLaunch={onLaunch} />
@@ -198,11 +207,22 @@ function Dock({ recent, onLaunch }: Pick<HomeScreenProps, 'recent' | 'onLaunch'>
   );
 }
 
-function Widget({ id, columns }: { id: HomeLayout['widgets'][number]['id']; columns: number }) {
+function Widget({
+  id,
+  columns,
+  summary,
+  onLaunch,
+}: {
+  id: HomeLayout['widgets'][number]['id'];
+  columns: number;
+  summary: GameHomeSummary | undefined;
+  onLaunch: (target: LaunchTarget, origin: HTMLElement) => void;
+}) {
   const style = { '--span': columns } as CSSProperties;
   if (id === 'clock') return <ClockWidget style={style} />;
-  if (id === 'continue') return <ContinueWidget style={style} />;
-  return <CompanionsWidget style={style} />;
+  if (id === 'continue')
+    return <ContinueWidget onLaunch={onLaunch} resume={summary?.resume ?? null} style={style} />;
+  return <CompanionsWidget style={style} summary={summary} />;
 }
 
 function ClockWidget({ style }: { style: CSSProperties }) {
@@ -227,41 +247,118 @@ function ClockWidget({ style }: { style: CSSProperties }) {
   );
 }
 
-function ContinueWidget({ style }: { style: CSSProperties }) {
+function ContinueWidget({
+  style,
+  resume,
+  onLaunch,
+}: {
+  style: CSSProperties;
+  resume: GameHomeSummary['resume'];
+  onLaunch: (target: LaunchTarget, origin: HTMLElement) => void;
+}) {
   const { t } = useTranslation('shell');
+  const game = resume ? findGame(resume.game) : undefined;
+  if (!resume || !game)
+    return (
+      <article className="gc-widget gc-material gc-widget-continue" style={style}>
+        <h2 className="gc-widget-title">{t('gameCenter.widgets.continueTitle')}</h2>
+        <div className="gc-widget-empty">
+          <Gamepad2 aria-hidden="true" className="gc-widget-empty-icon" strokeWidth={1.5} />
+          <div>
+            <p className="gc-widget-empty-title">{t('gameCenter.widgets.continueEmpty')}</p>
+            <p className="gc-widget-empty-hint">{t('gameCenter.widgets.continueHint')}</p>
+          </div>
+        </div>
+      </article>
+    );
+  const companions = resume.seatNames.slice(1);
   return (
     <article className="gc-widget gc-material gc-widget-continue" style={style}>
       <h2 className="gc-widget-title">{t('gameCenter.widgets.continueTitle')}</h2>
-      <div className="gc-widget-empty">
-        <Gamepad2 aria-hidden="true" className="gc-widget-empty-icon" strokeWidth={1.5} />
-        <div>
-          <p className="gc-widget-empty-title">{t('gameCenter.widgets.continueEmpty')}</p>
-          <p className="gc-widget-empty-hint">{t('gameCenter.widgets.continueHint')}</p>
-        </div>
-      </div>
+      <button
+        className="gc-continue"
+        data-launch-id="continue"
+        onClick={(event) =>
+          onLaunch({ kind: 'game', id: game.id, resumeMatchId: resume.id }, event.currentTarget)
+        }
+        type="button"
+      >
+        <AppIcon glyph={game.glyph} image={game.icon} size="row" tint={game.tint} />
+        <span className="gc-continue-body">
+          <span className="gc-continue-name">{t(game.nameKey)}</span>
+          <span className="gc-continue-meta">
+            {t('gameCenter.widgets.continueRound', {
+              index: resume.roundIndex + 1,
+              count: resume.roundCount,
+            })}
+          </span>
+          {companions.length > 0 && (
+            <span className="gc-continue-meta">
+              {t('gameCenter.widgets.continueWith', { names: companions.join('、') })}
+            </span>
+          )}
+        </span>
+        <span className="gc-continue-action">
+          <Play aria-hidden="true" size={14} />
+          {t('gameCenter.widgets.continueAction')}
+        </span>
+      </button>
     </article>
   );
 }
 
-function CompanionsWidget({ style }: { style: CSSProperties }) {
+function CompanionsWidget({
+  style,
+  summary,
+}: {
+  style: CSSProperties;
+  summary: GameHomeSummary | undefined;
+}) {
   const { t } = useTranslation('shell');
+  const companions = summary?.companions ?? [];
   return (
     <article className="gc-widget gc-material gc-widget-companions" style={style}>
       <h2 className="gc-widget-title">{t('gameCenter.widgets.companionsTitle')}</h2>
       <Users aria-hidden="true" className="gc-widget-corner-icon" strokeWidth={1.5} />
       <div className="gc-companions-empty">
-        <div className="gc-companion-slots" aria-hidden="true">
-          <span />
-          <span />
-          <span />
-        </div>
-        <p className="gc-companions-empty-text">{t('gameCenter.widgets.companionsEmpty')}</p>
+        {companions.length === 0 ? (
+          <>
+            <div className="gc-companion-slots" aria-hidden="true">
+              <span />
+              <span />
+              <span />
+            </div>
+            <p className="gc-companions-empty-text">{t('gameCenter.widgets.companionsEmpty')}</p>
+          </>
+        ) : (
+          <>
+            <ul className="gc-companion-faces" aria-label={t('gameCenter.widgets.companionsTitle')}>
+              {companions.map((companion) => (
+                <li
+                  key={companion.characterId}
+                  title={t('gameCenter.widgets.companionMatches', {
+                    name: companion.name,
+                    count: companion.matches,
+                  })}
+                >
+                  {companion.avatar ? (
+                    <img alt={companion.name} draggable={false} src={companion.avatar} />
+                  ) : (
+                    <span aria-label={companion.name}>{[...companion.name][0]}</span>
+                  )}
+                </li>
+              ))}
+            </ul>
+            <p className="gc-companions-empty-text">
+              {t('gameCenter.widgets.companionsSummary', { count: summary?.companionCount ?? 0 })}
+            </p>
+          </>
+        )}
       </div>
     </article>
   );
 }
 
-/** 方向键在当前页的图标间移动：左右按顺序，上下找同列最近的图标。 */
 function moveIconFocus(event: KeyboardEvent<HTMLElement>, root: HTMLElement | null): void {
   if (!root || !['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) return;
   const items = [...root.querySelectorAll<HTMLButtonElement>('.gc-cell')];

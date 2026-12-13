@@ -1,101 +1,293 @@
-import { useCallback, useState } from 'react';
+import { Play } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import type { CanvasDocument } from '@limea/plugin-api/canvas';
+import type { DesktopApi } from '../../../../../../shared/contracts/app';
+import type {
+  GameCenterErrorCode,
+  GameCharacterOption,
+  GameModelInfo,
+  GameUserIdentity,
+} from '../../../../../../shared/contracts/game-center';
+import type { MatchSummary, MatchView } from '../../../../../../shared/games/draw-guess/view';
 import type { GamePageProps } from '../../game-registry';
-import { DEMO_PLAYERS, DEMO_ROUNDS, type BanterLevel } from './demo-data';
-import { Lobby } from './lobby';
-import { Results, type GalleryItem, type PlayerTotals } from './results';
-import { RoundScreen, type RoundOutcome } from './round-screen';
+import { Lobby, SEAT_COLORS, USER_COLOR, type LobbySetup } from './lobby';
+import { errorCode, useElapsed, useMatch } from './match-client';
+import type { PlayerFace } from './players';
+import { Results } from './results';
+import { RoundScreen, type SnapshotSource } from './round-screen';
 import './draw-guess.css';
 
-type Phase = { kind: 'lobby' } | { kind: 'round'; index: number } | { kind: 'results' };
+/** 你画我猜：开局页 → 对局 → 结算。对局状态全部来自后台，界面只负责展示和截图。 */
+const SETUP_KEY = 'limea.gameCenter.drawGuess.setup';
 
-function emptyTotals(): Record<string, PlayerTotals> {
-  return Object.fromEntries(
-    DEMO_PLAYERS.map((player) => [
-      player.id,
-      { total: 0, firstCorrectCount: 0, correctCount: 0, bestPainter: 0 },
-    ]),
-  );
+/** 上次开局时的设置：入座的角色、每人画几次、吐槽档位。只存在本机。 */
+function readSetup(): LobbySetup | undefined {
+  try {
+    const parsed = JSON.parse(
+      localStorage.getItem(SETUP_KEY) ?? 'null',
+    ) as Partial<LobbySetup> | null;
+    if (!parsed || typeof parsed !== 'object') return undefined;
+    const selected = Array.isArray(parsed.selected)
+      ? parsed.selected.filter((id): id is string => typeof id === 'string').slice(0, 5)
+      : [];
+    const drawsEach = parsed.drawsEach === 2 ? 2 : 1;
+    const banter = [0, 1, 2, 3].includes(parsed.banter as number)
+      ? (parsed.banter as LobbySetup['banter'])
+      : 2;
+    return { selected, drawsEach, banter };
+  } catch {
+    return undefined;
+  }
 }
 
-/** 你画我猜占位版：界面完整，对局由本地演示脚本驱动，不调用模型、不写数据库。 */
-export default function DrawGuessGame({ onExit }: GamePageProps) {
-  const [phase, setPhase] = useState<Phase>({ kind: 'lobby' });
-  const [banter, setBanter] = useState<BanterLevel>(2);
-  const [totals, setTotals] = useState(emptyTotals);
-  const [gallery, setGallery] = useState<GalleryItem[]>([]);
+function rememberSetup(setup: LobbySetup) {
+  try {
+    localStorage.setItem(SETUP_KEY, JSON.stringify(setup));
+  } catch {
+    // 存储不可用时本次仍按内存里的设置开局。
+  }
+}
 
-  const finishRound = useCallback((index: number, outcome: RoundOutcome) => {
-    setTotals((current) => {
-      const next = { ...current };
-      for (const [id, score] of Object.entries(outcome.scores)) {
-        const before = next[id];
-        if (!before) continue;
-        const isPainter = id === outcome.painterId;
-        next[id] = {
-          total: before.total + score.total,
-          firstCorrectCount: before.firstCorrectCount + (score.place === 1 ? 1 : 0),
-          correctCount: before.correctCount + (score.correctAt !== undefined ? 1 : 0),
-          bestPainter: isPainter ? Math.max(before.bestPainter, score.total) : before.bestPainter,
-        };
-        const fastest =
-          score.correctAt !== undefined
-            ? Math.min(before.fastest ?? Infinity, score.correctAt)
-            : before.fastest;
-        if (fastest !== undefined) next[id].fastest = fastest;
-      }
-      return next;
-    });
-    setGallery((items) => [
-      ...items,
-      { painterId: outcome.painterId, answer: outcome.answer, image: outcome.image },
-    ]);
-    setPhase(
-      index + 1 < DEMO_ROUNDS.length ? { kind: 'round', index: index + 1 } : { kind: 'results' },
-    );
+export default function DrawGuessGame({ onExit, services, resumeMatchId }: GamePageProps) {
+  const [characters, setCharacters] = useState<GameCharacterOption[]>();
+  const [model, setModel] = useState<GameModelInfo | null>();
+  const [user, setUser] = useState<GameUserIdentity>();
+  const [matches, setMatches] = useState<MatchSummary[]>([]);
+  const savedSetup = useRef(readSetup());
+  const [setup, setSetupState] = useState<LobbySetup>(
+    () => savedSetup.current ?? { selected: [], drawsEach: 1, banter: 2 },
+  );
+  const setSetup = useCallback((next: LobbySetup) => {
+    setSetupState(next);
+    rememberSetup(next);
   }, []);
+  const [match, setMatch] = useState<MatchView>();
+  const [starting, setStarting] = useState(false);
+  const [error, setError] = useState<GameCenterErrorCode>();
 
-  const round = phase.kind === 'round' ? DEMO_ROUNDS[phase.index] : undefined;
+  const loadLobby = useCallback(async () => {
+    const [list, described, saved, identity] = await Promise.all([
+      services.gameCenterRequest({ op: 'list-characters' }),
+      services.gameCenterRequest({ op: 'describe-model' }),
+      services.gameCenterRequest({ op: 'list-matches' }),
+      services.gameCenterRequest({ op: 'user-identity' }),
+    ]).catch((failure: unknown) => {
+      setError(errorCode(failure));
+      return [];
+    });
+    if (list?.op === 'list-characters') {
+      setCharacters(list.characters);
+      // 上次的角色里已经删掉的不再入座；第一次玩时默认请前两位。
+      const available = new Set(list.characters.map((item) => item.characterId));
+      setSetupState((current) => {
+        const kept = current.selected.filter((id) => available.has(id));
+        if (kept.length > 0 || savedSetup.current) return { ...current, selected: kept };
+        return {
+          ...current,
+          selected: list.characters.slice(0, 2).map((item) => item.characterId),
+        };
+      });
+    }
+    if (described?.op === 'describe-model') setModel(described.model);
+    if (saved?.op === 'list-matches') setMatches(saved.matches);
+    if (identity?.op === 'user-identity') setUser(identity.user);
+  }, [services]);
 
-  const restart = () => {
-    setTotals(emptyTotals());
-    setGallery([]);
-    setPhase({ kind: 'lobby' });
+  useEffect(() => {
+    void loadLobby();
+  }, [loadLobby]);
+
+  // 从主屏“继续游戏”进来：直接接着那一局。
+  const resumed = useRef(false);
+  useEffect(() => {
+    if (!resumeMatchId || resumed.current) return;
+    resumed.current = true;
+    void resume(resumeMatchId);
+    // resume 只依赖 services，进入时执行一次即可。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [resumeMatchId]);
+
+  const start = async () => {
+    rememberSetup(setup);
+    setStarting(true);
+    setError(undefined);
+    try {
+      const response = await services.gameCenterRequest({
+        op: 'create-match',
+        characterIds: setup.selected,
+        drawsEach: setup.drawsEach,
+        banter: setup.banter,
+      });
+      if (response.op === 'match') setMatch(response.view);
+    } catch (failure) {
+      setError(errorCode(failure));
+    } finally {
+      setStarting(false);
+    }
+  };
+
+  const resume = async (matchId: string) => {
+    setError(undefined);
+    try {
+      const response = await services.gameCenterRequest({ op: 'resume', matchId });
+      if (response.op === 'match') setMatch(response.view);
+    } catch (failure) {
+      setError(errorCode(failure));
+    }
   };
 
   return (
     <div className="draw-guess">
-      {phase.kind === 'lobby' && (
-        <Lobby
-          banter={banter}
-          onBanter={setBanter}
-          onStart={() => setPhase({ kind: 'round', index: 0 })}
-          players={DEMO_PLAYERS}
-          rounds={DEMO_ROUNDS.length}
-        />
-      )}
-      {phase.kind === 'round' && round && (
-        <RoundScreen
-          banter={banter}
-          count={DEMO_ROUNDS.length}
-          index={phase.index}
-          key={phase.index}
-          onDone={(outcome) => finishRound(phase.index, outcome)}
-          players={DEMO_PLAYERS}
-          round={round}
-          totals={Object.fromEntries(
-            Object.entries(totals).map(([id, value]) => [id, value.total]),
-          )}
-        />
-      )}
-      {phase.kind === 'results' && (
-        <Results
-          gallery={gallery}
-          onAgain={restart}
+      {match ? (
+        <Match
+          characters={characters ?? []}
+          user={user}
+          initial={match}
+          key={match.id}
           onExit={onExit}
-          players={DEMO_PLAYERS}
-          totals={totals}
+          onLobby={() => {
+            setMatch(undefined);
+            void loadLobby();
+          }}
+          services={services}
+        />
+      ) : (
+        <Lobby
+          characters={characters}
+          user={user}
+          error={error}
+          matches={matches}
+          model={model}
+          onResume={(id) => void resume(id)}
+          onSetup={setSetup}
+          onStart={() => void start()}
+          setup={setup}
+          starting={starting}
         />
       )}
     </div>
+  );
+}
+
+function Match({
+  services,
+  initial,
+  characters,
+  user,
+  onExit,
+  onLobby,
+}: {
+  services: DesktopApi;
+  initial: MatchView;
+  characters: GameCharacterOption[];
+  user: GameUserIdentity | undefined;
+  onExit: () => void;
+  onLobby: () => void;
+}) {
+  const { t } = useTranslation('shell');
+  const { view, receivedAt, error, act, send } = useMatch(services, initial);
+  const elapsed = useElapsed(view, receivedAt);
+  const snapshotSource = useRef<SnapshotSource>(undefined);
+  const sent = useRef(new Set<string>());
+
+  const faces = useMemo(() => {
+    const result: Record<string, PlayerFace> = {};
+    let index = 0;
+    for (const seat of view.seats) {
+      const character = characters.find((item) => item.characterId === seat.characterId);
+      result[seat.id] = {
+        name: seat.name,
+        color:
+          seat.kind === 'user'
+            ? USER_COLOR
+            : (SEAT_COLORS[index++ % SEAT_COLORS.length] ?? seat.color),
+        avatar: seat.kind === 'user' ? (user?.avatar ?? null) : (character?.avatar ?? null),
+      };
+    }
+    return result;
+  }, [characters, user, view.seats]);
+
+  // 后台要截图时，截下此刻画面（与用户看到的一致）交上去。
+  useEffect(() => {
+    for (const requestId of view.snapshotRequests) {
+      if (sent.current.has(requestId)) continue;
+      sent.current.add(requestId);
+      void (async () => {
+        const image = await snapshotSource.current?.capture().catch(() => undefined);
+        if (image) await send({ op: 'snapshot', matchId: view.id, requestId, image });
+      })();
+    }
+  }, [send, view.id, view.snapshotRequests]);
+
+  // 离开这局（回主屏或返回开局页）时暂停，下次从剩余时间继续。
+  const latest = useRef(view);
+  latest.current = view;
+  useEffect(
+    () => () => {
+      if (latest.current.status === 'active')
+        void services
+          .gameCenterRequest({ op: 'pause', matchId: latest.current.id })
+          .catch(() => undefined);
+    },
+    [services],
+  );
+
+  const onDrawing = useCallback(
+    (round: number, document: CanvasDocument) =>
+      void send({ op: 'save-drawing', matchId: view.id, round, document }),
+    [send, view.id],
+  );
+
+  if (view.status === 'finished' || (view.status !== 'abandoned' && view.round === null))
+    return <Results faces={faces} onAgain={onLobby} onExit={onExit} view={view} />;
+  if (view.status === 'abandoned' || !view.round)
+    return (
+      <section className="dg-paused">
+        <p>{t('gameCenter.drawGuess.abandoned')}</p>
+        <button className="dg-primary" onClick={onLobby} type="button">
+          {t('gameCenter.drawGuess.backToLobby')}
+        </button>
+      </section>
+    );
+  return (
+    <>
+      <RoundScreen
+        act={act}
+        elapsed={elapsed}
+        faces={faces}
+        onDrawing={onDrawing}
+        round={view.round}
+        snapshotSource={snapshotSource}
+        view={view}
+      />
+      {error && (
+        <p className="dg-toast" role="alert">
+          {t(`gameCenter.drawGuess.errors.${error}`)}
+        </p>
+      )}
+      {view.status === 'paused' && (
+        <div
+          className="dg-paused dg-paused-overlay"
+          role="dialog"
+          aria-label={t('gameCenter.drawGuess.paused')}
+        >
+          <h2>{t('gameCenter.drawGuess.paused')}</h2>
+          <p className="dg-muted">{t('gameCenter.drawGuess.pausedHint')}</p>
+          <div className="dg-results-actions">
+            <button
+              className="dg-secondary"
+              onClick={() => void act({ op: 'abandon' }).then(onLobby)}
+              type="button"
+            >
+              {t('gameCenter.drawGuess.abandon')}
+            </button>
+            <button className="dg-primary" onClick={() => void act({ op: 'resume' })} type="button">
+              <Play aria-hidden="true" size={16} /> {t('gameCenter.drawGuess.resume')}
+            </button>
+          </div>
+        </div>
+      )}
+    </>
   );
 }

@@ -1,37 +1,42 @@
 import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { DemoPlayer } from './demo-data';
-import type { FeedItem } from './round-state';
-import { Avatar } from './players';
+import type { FeedEntry, SeatView } from '../../../../../../shared/games/draw-guess/view';
+import { Avatar, type PlayerFace } from './players';
 
 export function Feed({
   items,
-  players,
+  seats,
+  faces,
 }: {
-  items: readonly FeedItem[];
-  players: readonly DemoPlayer[];
+  items: readonly FeedEntry[];
+  seats: readonly SeatView[];
+  faces: Record<string, PlayerFace>;
 }) {
   const { t } = useTranslation('shell');
   const list = useRef<HTMLOListElement>(null);
   useEffect(() => {
     list.current?.scrollTo({ top: list.current.scrollHeight });
   }, [items.length]);
-  const find = (id: string) => players.find((player) => player.id === id);
   return (
     <ol aria-live="polite" className="dg-feed" ref={list}>
       {items.length === 0 && (
         <li className="dg-feed-empty">{t('gameCenter.drawGuess.feedEmpty')}</li>
       )}
       {items.map((item) => {
-        const player = find(item.playerId);
-        if (!player) return null;
+        const seat = seats.find((candidate) => candidate.id === item.seat);
+        if (!seat) return null;
+        const face = faces[seat.id] ?? seat;
         switch (item.kind) {
           case 'chat':
             return (
-              <li className="dg-feed-chat" data-self={player.isUser || undefined} key={item.id}>
-                <Avatar player={player} size="sm" />
+              <li
+                className="dg-feed-chat"
+                data-self={seat.kind === 'user' || undefined}
+                key={item.id}
+              >
+                <Avatar player={face} size="sm" />
                 <div>
-                  <span className="dg-feed-name">{player.name}</span>
+                  <span className="dg-feed-name">{seat.name}</span>
                   <p>{item.text}</p>
                 </div>
               </li>
@@ -39,8 +44,8 @@ export function Feed({
           case 'wrong':
             return (
               <li className="dg-feed-guess" key={item.id}>
-                <Avatar player={player} size="sm" />
-                <span className="dg-feed-name">{player.name}</span>
+                <Avatar player={face} size="sm" />
+                <span className="dg-feed-name">{seat.name}</span>
                 <s>{item.text}</s>
               </li>
             );
@@ -51,26 +56,26 @@ export function Feed({
                   item.viaChat
                     ? 'gameCenter.drawGuess.feed.correctViaChat'
                     : 'gameCenter.drawGuess.feed.correct',
-                  { name: player.name, points: item.points },
+                  { name: seat.name, points: item.points },
                 )}
               </li>
             );
           case 'out':
             return (
               <li className="dg-feed-system" data-tone="out" key={item.id}>
-                {t('gameCenter.drawGuess.feed.out', { name: player.name })}
+                {t('gameCenter.drawGuess.feed.out', { name: seat.name })}
               </li>
             );
           case 'hidden':
             return (
               <li className="dg-feed-system" key={item.id}>
-                {t('gameCenter.drawGuess.feed.hidden', { name: player.name })}
+                {t('gameCenter.drawGuess.feed.hidden', { name: seat.name })}
               </li>
             );
           case 'extra':
             return (
               <li className="dg-feed-system" data-tone="extra" key={item.id}>
-                {t('gameCenter.drawGuess.feed.extra', { name: player.name })}
+                {t('gameCenter.drawGuess.feed.extra', { name: seat.name })}
               </li>
             );
         }

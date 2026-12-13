@@ -1,42 +1,65 @@
 import type { CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ANSWER_CHANCES } from '../../../../../../shared/games/draw-guess/scoring';
-import type { DemoPlayer } from './demo-data';
-import type { RoundState } from './round-state';
+import type {
+  FeedEntry,
+  RoundView,
+  SeatView,
+} from '../../../../../../shared/games/draw-guess/view';
 
 const BUBBLE_SECONDS = 4;
 
-export function Avatar({ player, size = 'md' }: { player: DemoPlayer; size?: 'sm' | 'md' | 'lg' }) {
+export interface PlayerFace {
+  name: string;
+  color: string;
+  avatar?: string | null;
+}
+
+export function Avatar({ player, size = 'md' }: { player: PlayerFace; size?: 'sm' | 'md' | 'lg' }) {
   return (
     <span
       aria-hidden="true"
       className={`dg-avatar dg-avatar-${size}`}
       style={{ '--avatar': player.color } as CSSProperties}
     >
-      {player.initial}
+      {player.avatar ? <img alt="" draggable={false} src={player.avatar} /> : [...player.name][0]}
     </span>
   );
 }
 
+function latestLine(feed: readonly FeedEntry[], seat: string) {
+  for (let i = feed.length - 1; i >= 0; i -= 1) {
+    const entry = feed[i]!;
+    if (entry.kind === 'chat' && entry.seat === seat) return entry;
+  }
+  return undefined;
+}
+
 export function PlayerRail({
-  players,
+  seats,
+  faces,
   totals,
   round,
   elapsed,
 }: {
-  players: readonly DemoPlayer[];
+  seats: readonly SeatView[];
+  faces: Record<string, PlayerFace>;
   totals: Record<string, number>;
-  round: RoundState;
+  round: RoundView;
   elapsed: number;
 }) {
   const { t } = useTranslation('shell');
   return (
     <ol className="dg-rail" aria-label={t('gameCenter.drawGuess.playersLabel')}>
-      {players.map((player) => {
-        const guesser = round.guessers[player.id];
-        const painter = player.id === round.painterId;
-        const bubble = round.bubbles[player.id];
-        const showBubble = bubble && elapsed - bubble.at < BUBBLE_SECONDS;
+      {seats.map((seat) => {
+        const guesser = round.guessers[seat.id];
+        const painter = seat.id === round.painter;
+        const line = latestLine(round.feed, seat.id);
+        const showBubble =
+          seat.kind === 'character' &&
+          line &&
+          round.phase === 'drawing' &&
+          elapsed - line.at < BUBBLE_SECONDS;
         let status: string;
         let tone: string;
         if (painter) {
@@ -52,15 +75,16 @@ export function PlayerRail({
           status = t('gameCenter.drawGuess.status.thinking');
           tone = 'thinking';
         }
+        const face = faces[seat.id] ?? seat;
         return (
-          <li className="dg-rail-player" data-tone={tone} key={player.id}>
-            <Avatar player={player} />
+          <li className="dg-rail-player" data-tone={tone} key={seat.id}>
+            <Avatar player={face} />
             <div className="dg-rail-body">
-              <span className="dg-rail-name">{player.name}</span>
+              <span className="dg-rail-name">{seat.name}</span>
               <span className="dg-rail-status">{status}</span>
             </div>
             <div className="dg-rail-side">
-              <span className="dg-rail-score">{totals[player.id] ?? 0}</span>
+              <span className="dg-rail-score">{totals[seat.id] ?? 0}</span>
               {guesser && (
                 <span
                   aria-label={t('gameCenter.drawGuess.chancesLeft', { count: guesser.chancesLeft })}
@@ -73,9 +97,9 @@ export function PlayerRail({
                 </span>
               )}
             </div>
-            {showBubble && (
-              <span className="dg-bubble" key={bubble.at}>
-                {bubble.text}
+            {showBubble && line.kind === 'chat' && (
+              <span className="dg-bubble" key={line.id}>
+                {line.text}
               </span>
             )}
           </li>

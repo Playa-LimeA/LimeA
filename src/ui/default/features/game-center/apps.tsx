@@ -3,13 +3,24 @@ import type { CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AppIcon } from './app-icon';
 import type { GameEntry } from './game-registry';
+import type { DesktopApi } from '../../../../shared/contracts/app';
 
-export function GameApp({ game, onExit }: { game: GameEntry; onExit: () => void }) {
+export function GameApp({
+  game,
+  onExit,
+  services,
+  resumeMatchId,
+}: {
+  game: GameEntry;
+  onExit: () => void;
+  services: DesktopApi;
+  resumeMatchId?: string | undefined;
+}) {
   const Page = useMemo(() => (game.load ? lazy(game.load) : undefined), [game]);
   if (Page)
     return (
       <Suspense fallback={null}>
-        <Page onExit={onExit} />
+        <Page onExit={onExit} services={services} {...(resumeMatchId ? { resumeMatchId } : {})} />
       </Suspense>
     );
   return <ComingSoon game={game} />;

@@ -930,3 +930,82 @@ html[data-theme='light'] .gc-settings {
     transform: none;
   }
 }
+
+/* 继续游戏：最近一局没下完的对局，点一下直接接着玩。 */
+.gc-continue {
+  display: flex;
+  margin-top: auto;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 16px;
+  background: color-mix(in oklab, var(--wp-material-ink) 7%, transparent);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background 160ms ease;
+}
+.gc-continue:hover {
+  background: color-mix(in oklab, var(--wp-material-ink) 13%, transparent);
+}
+.gc-continue-body {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+}
+.gc-continue-name {
+  font-size: 15px;
+  font-weight: 600;
+}
+.gc-continue-meta {
+  overflow: hidden;
+  font-size: 12.5px;
+  color: var(--wp-material-ink-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.gc-continue-action {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in oklab, var(--wp-material-ink) 34%, transparent);
+  background: color-mix(in oklab, var(--wp-material-ink) 10%, transparent);
+  color: var(--wp-material-ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* 一起玩过：最近的几位角色头像叠在一起。 */
+.gc-companion-faces {
+  display: flex;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.gc-companion-faces li {
+  display: grid;
+  width: 38px;
+  height: 38px;
+  overflow: hidden;
+  place-items: center;
+  border: 2px solid color-mix(in oklab, var(--wp-material-ink) 18%, transparent);
+  border-radius: 50%;
+  background: color-mix(in oklab, var(--wp-material-ink) 14%, transparent);
+  font-size: 14px;
+  font-weight: 700;
+}
+.gc-companion-faces li + li {
+  margin-left: -8px;
+}
+.gc-companion-faces img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}

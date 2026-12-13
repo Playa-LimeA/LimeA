@@ -528,7 +528,10 @@
 }
 
 /* 玩家栏：一排便签。 */
+/* 玩家栏压在画布上面，气泡才不会被画布挡住。 */
 .dg-rail {
+  position: relative;
+  z-index: 4;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -1125,4 +1128,171 @@
     animation: none !important;
     transition: none !important;
   }
+}
+
+/* ---------- 正式版新增 ---------- */
+.dg-avatar {
+  overflow: hidden;
+}
+.dg-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.dg-lobby-left {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  align-items: center;
+  min-width: 0;
+}
+button.dg-seat {
+  border: 0;
+  background: none;
+  color: inherit;
+}
+button.dg-seat:hover .dg-seat-name {
+  text-decoration: line-through;
+  text-decoration-color: var(--dg-red);
+}
+.dg-roster {
+  width: min(100%, 620px);
+}
+.dg-roster-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.dg-roster-list button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 12px 0 6px;
+  border: 1.5px solid var(--dg-line);
+  border-radius: 999px;
+  background: var(--dg-paper);
+  color: var(--dg-ink);
+  font-size: 13px;
+}
+.dg-roster-list button[aria-pressed='true'] {
+  border-color: var(--dg-ink);
+  background: var(--dg-highlight);
+  box-shadow: 2px 2px 0 var(--dg-ink);
+  font-weight: 700;
+}
+.dg-roster-list button:disabled {
+  opacity: 0.45;
+}
+.dg-segmented-2 {
+  grid-template-columns: repeat(2, 1fr);
+}
+.dg-resume {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1.5px dashed var(--dg-line);
+  border-radius: 8px;
+  background: var(--dg-paper-dim);
+  color: var(--dg-ink);
+  font-size: 13px;
+  text-align: left;
+}
+.dg-resume:hover {
+  border-color: var(--dg-ink);
+}
+.dg-error {
+  margin: 0;
+  padding: 8px 10px;
+  border-left: 3px solid var(--dg-red);
+  background: #ffe9e8;
+  color: #9b2c2c;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.dg-primary:disabled {
+  opacity: 0.5;
+  transform: none;
+  box-shadow: 3px 3px 0 var(--dg-ink);
+}
+.dg-thinking,
+.dg-skipped {
+  position: absolute;
+  inset: 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin: 0;
+  color: var(--dg-ink-soft);
+  font-size: 16px;
+  font-weight: 700;
+}
+.dg-thinking svg {
+  animation: dg-wiggle 1.2s ease-in-out infinite;
+}
+@keyframes dg-wiggle {
+  50% {
+    transform: rotate(-12deg) translateY(-4px);
+  }
+}
+.dg-remark {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 90%;
+  margin: 0;
+  padding: 8px 12px;
+  border: 1.5px solid var(--dg-ink);
+  border-radius: 12px 12px 12px 3px;
+  background: var(--dg-paper);
+  box-shadow: 2px 2px 0 var(--dg-ink);
+  font-size: 13px;
+}
+.dg-toast {
+  position: absolute;
+  bottom: 22px;
+  left: 50%;
+  z-index: 5;
+  margin: 0;
+  padding: 8px 14px;
+  border: 1.5px solid var(--dg-ink);
+  border-radius: 8px;
+  background: var(--dg-paper);
+  box-shadow: 3px 3px 0 var(--dg-ink);
+  font-size: 13px;
+  translate: -50% 0;
+}
+.dg-paused {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  height: 100%;
+  text-align: center;
+}
+.dg-paused h2 {
+  margin: 0;
+  font-size: 30px;
+  font-weight: 900;
+}
+.dg-paused-overlay {
+  position: absolute;
+  inset: var(--ui-titlebar-height) 0 0;
+  z-index: 6;
+  height: auto;
+  background: rgb(242 235 221 / 86%);
+  backdrop-filter: blur(4px);
+}
+.dg-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
 }

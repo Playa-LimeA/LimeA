@@ -1,4 +1,5 @@
 import type { ComponentType } from 'react';
+import type { DesktopApi } from '../../../../shared/contracts/app';
 import { Dices, Landmark, Palette, Search, type LucideIcon } from 'lucide-react';
 import drawGuessIcon from '../../assets/game-center/draw-guess/icon.jpg';
 
@@ -6,6 +7,9 @@ export type GameId = 'draw-guess' | 'bluff-tavern' | 'estate-tycoon' | 'mystery-
 
 export interface GamePageProps {
   onExit: () => void;
+  services: DesktopApi;
+  /** 从主屏“继续游戏”进入时，直接接着这局玩。 */
+  resumeMatchId?: string;
 }
 
 export interface GameEntry {

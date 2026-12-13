@@ -1,395 +1,184 @@
-import { FastForward, Pencil, SkipForward } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { Pause, Pencil } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import type { CSSProperties, FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { CanvasEditor } from '@limea/plugin-api/canvas';
+import type { CanvasDocument, CanvasEditor } from '@limea/plugin-api/canvas';
 import {
-  ROUND_SECONDS,
   rankPoints,
   timePoints,
   timeTierIndex,
 } from '../../../../../../shared/games/draw-guess/scoring';
+import type {
+  MatchView,
+  RoundView,
+  SeatScore,
+} from '../../../../../../shared/games/draw-guess/view';
 import { mountCanvas } from '../../../canvas/canvas-editor';
-import {
-  USER_ID,
-  type BanterLevel,
-  type DemoPlayer,
-  type DemoRound,
-  type DemoWord,
-} from './demo-data';
 import { Feed } from './feed';
-import { Avatar, PlayerRail } from './players';
-import {
-  allResolved,
-  canGuess,
-  createRound,
-  roundReducer,
-  scoreRound,
-  type PlayerRoundScore,
-} from './round-state';
-import { buildTimeline, clearPaper, drawTimeline, renderStrokesToDataUrl } from './stroke-player';
+import type { MatchAction } from './match-client';
+import { Avatar, PlayerRail, type PlayerFace } from './players';
+import { drawSegments, toSnapshot } from './stroke-player';
 
-/** 作画从第 1 秒开始播放；补笔在第 40 秒发起，播放前留出模型返回的时间。 */
-const DRAW_DELAY = 1;
-const EXTRA_AT = 40;
-const EXTRA_DELAY = 1.5;
-const REVEAL_SECONDS = 6;
-const HINT_AT = [45, 70];
+const SAVE_DELAY_MS = 1500;
 
-export interface RoundOutcome {
-  scores: Record<string, PlayerRoundScore>;
-  answer: string;
-  painterId: string;
-  image: string;
+export interface SnapshotSource {
+  capture(): Promise<string | undefined>;
 }
-
-type Stage = 'choose' | 'play' | 'reveal';
 
 export function RoundScreen({
+  view,
   round,
-  index,
-  count,
-  players,
-  totals,
-  banter,
-  onDone,
+  elapsed,
+  faces,
+  act,
+  onDrawing,
+  snapshotSource,
 }: {
-  round: DemoRound;
-  index: number;
-  count: number;
-  players: readonly DemoPlayer[];
-  totals: Record<string, number>;
-  banter: BanterLevel;
-  onDone: (outcome: RoundOutcome) => void;
-}) {
-  const userPaints = round.painterId === USER_ID;
-  const [word, setWord] = useState<DemoWord | undefined>(round.word);
-  const [stage, setStage] = useState<Stage>(userPaints ? 'choose' : 'play');
-  if (stage === 'choose' || !word)
-    return (
-      <WordChoice
-        choices={round.wordChoices ?? []}
-        count={count}
-        index={index}
-        onChoose={(choice) => {
-          setWord(choice);
-          setStage('play');
-        }}
-      />
-    );
-  return (
-    <LiveRound
-      banter={banter}
-      count={count}
-      index={index}
-      onDone={onDone}
-      players={players}
-      round={round}
-      totals={totals}
-      word={word}
-    />
-  );
-}
-
-function WordChoice({
-  choices,
-  index,
-  count,
-  onChoose,
-}: {
-  choices: readonly DemoWord[];
-  index: number;
-  count: number;
-  onChoose: (word: DemoWord) => void;
+  view: MatchView;
+  round: RoundView;
+  elapsed: number;
+  faces: Record<string, PlayerFace>;
+  act: (action: MatchAction) => Promise<boolean>;
+  onDrawing: (round: number, document: CanvasDocument) => void;
+  snapshotSource: { current: SnapshotSource | undefined };
 }) {
   const { t } = useTranslation('shell');
-  return (
-    <section className="dg-choose">
-      <p className="dg-eyebrow">{t('gameCenter.drawGuess.roundOf', { index: index + 1, count })}</p>
-      <h2>{t('gameCenter.drawGuess.chooseTitle')}</h2>
-      <p className="dg-muted">{t('gameCenter.drawGuess.chooseHint')}</p>
-      <div className="dg-choose-list">
-        {choices.map((choice) => (
-          <button key={choice.answer} onClick={() => onChoose(choice)} type="button">
-            <strong>{choice.answer}</strong>
-            <span>{choice.category}</span>
-          </button>
-        ))}
-      </div>
-    </section>
-  );
-}
-
-function LiveRound({
-  round,
-  word,
-  index,
-  count,
-  players,
-  totals,
-  banter,
-  onDone,
-}: {
-  round: DemoRound;
-  word: DemoWord;
-  index: number;
-  count: number;
-  players: readonly DemoPlayer[];
-  totals: Record<string, number>;
-  banter: BanterLevel;
-  onDone: (outcome: RoundOutcome) => void;
-}) {
-  const { t, i18n } = useTranslation('shell');
-  const userPaints = round.painterId === USER_ID;
-  const painter = players.find((player) => player.id === round.painterId);
-  const [state, dispatch] = useReducer(roundReducer, undefined, () =>
-    createRound(
-      word,
-      round.painterId,
-      players.map((player) => player.id),
-    ),
-  );
-  const [elapsed, setElapsed] = useState(0);
-  const [speed, setSpeed] = useState(1);
-  const [revealed, setRevealed] = useState(false);
-  const [pen, setPen] = useState<{ x: number; y: number }>();
-  const clock = useRef({ elapsed: 0, last: 0, nextEvent: 0, speed: 1 });
-  const stateRef = useRef(state);
-  stateRef.current = state;
-  clock.current.speed = speed;
-
-  const canvas = useRef<HTMLCanvasElement>(null);
-  const editorHost = useRef<HTMLDivElement>(null);
-  const editor = useRef<CanvasEditor>(undefined);
-  const timeline = useMemo(() => buildTimeline(round.strokes ?? []), [round.strokes]);
-  const extraTimeline = useMemo(
-    () => buildTimeline(round.extraStrokes ?? []),
-    [round.extraStrokes],
-  );
-  const events = useMemo(
-    () =>
-      round.events
-        .filter((event) => event.kind === 'guess' || (event.level ?? 1) <= banter)
-        .map((event) => ({ ...event, text: event.text.replaceAll('{answer}', word.answer) })),
-    [banter, round.events, word.answer],
-  );
-
-  // 用户当画家时挂载共享画板，揭晓时转为只读并截图。
-  useEffect(() => {
-    if (!userPaints || !editorHost.current) return;
-    const instance = mountCanvas(editorHost.current, {
-      document: { version: 1, shapes: [] },
-      readOnly: false,
-      language: i18n.language,
-      onChange: () => undefined,
-    });
-    editor.current = instance;
-    return () => {
-      instance.destroy();
-      editor.current = undefined;
-    };
-  }, [i18n.language, userPaints]);
-
-  const reveal = useCallback(() => setRevealed(true), []);
-
-  // 对局时钟：推进时间、按脚本触发角色发言和补笔。
-  useEffect(() => {
-    if (revealed) return;
-    let frame = 0;
-    clock.current.last = performance.now();
-    const tick = (now: number) => {
-      const c = clock.current;
-      c.elapsed = Math.min(ROUND_SECONDS, c.elapsed + ((now - c.last) / 1000) * c.speed);
-      c.last = now;
-      for (
-        let event = events[c.nextEvent];
-        event && event.at <= c.elapsed;
-        event = events[c.nextEvent]
-      ) {
-        dispatch({ type: event.kind, playerId: event.from, text: event.text, at: event.at });
-        c.nextEvent += 1;
-      }
-      if (c.elapsed >= EXTRA_AT && round.extraStrokes && !allResolved(stateRef.current))
-        dispatch({ type: 'extra', at: EXTRA_AT });
-      setElapsed(c.elapsed);
-      if (c.elapsed >= ROUND_SECONDS) {
-        reveal();
-        return;
-      }
-      frame = requestAnimationFrame(tick);
-    };
-    frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
-  }, [events, reveal, revealed, round.extraStrokes]);
-
-  useEffect(() => {
-    if (!revealed && Object.keys(state.guessers).length > 0 && allResolved(state)) reveal();
-  }, [reveal, revealed, state]);
-
-  // 角色作画：每帧整张重画。
-  useEffect(() => {
-    const context = canvas.current?.getContext('2d');
-    if (!context || userPaints) return;
-    clearPaper(context);
-    const main = drawTimeline(
-      context,
-      timeline,
-      revealed ? timeline.duration + 1 : elapsed - DRAW_DELAY,
+  const userPaints = round.painter === view.userSeat;
+  const painter = view.seats.find((seat) => seat.id === round.painter);
+  if (round.phase === 'choosing' && userPaints && round.choices)
+    return (
+      <WordChoice
+        choices={round.choices}
+        count={round.count}
+        index={round.index}
+        left={Math.max(0, Math.ceil((round.limit ?? 15) - elapsed))}
+        onChoose={(choice) => void act({ op: 'choose-word', choice })}
+      />
     );
-    let extra;
-    if (state.extraAt !== undefined)
-      extra = drawTimeline(
-        context,
-        extraTimeline,
-        revealed ? extraTimeline.duration + 1 : elapsed - state.extraAt - EXTRA_DELAY,
-      );
-    setPen(revealed ? undefined : (extra ?? main));
-  }, [elapsed, extraTimeline, revealed, state.extraAt, timeline, userPaints]);
-
-  useEffect(() => {
-    if (revealed) editor.current?.setReadOnly(true);
-  }, [revealed]);
-
-  const scores = useMemo(() => (revealed ? scoreRound(state) : undefined), [revealed, state]);
-
-  const finish = useCallback(() => {
-    if (!scores) return;
-    const strokes = [
-      ...(round.strokes ?? []),
-      ...(state.extraAt !== undefined ? (round.extraStrokes ?? []) : []),
-    ];
-    const image = userPaints
-      ? (editor.current?.snapshot().dataUrl ?? '')
-      : renderStrokesToDataUrl(strokes);
-    onDone({ scores, answer: word.answer, painterId: round.painterId, image });
-  }, [onDone, round, scores, state.extraAt, userPaints, word.answer]);
-
-  const shownTotals = scores
-    ? Object.fromEntries(
-        players.map((player) => [
-          player.id,
-          (totals[player.id] ?? 0) + (scores[player.id]?.total ?? 0),
-        ]),
-      )
-    : totals;
-  const at = () => clock.current.elapsed;
-  const userCanGuess = canGuess(state, USER_ID);
-  const remaining = Math.max(0, Math.ceil(ROUND_SECONDS - elapsed));
-  const tier = timeTierIndex(elapsed);
-  const borderStyle = {
-    '--dg-progress': String(Math.min(1, elapsed / ROUND_SECONDS)),
-  } as CSSProperties;
-
+  const self = round.guessers[view.userSeat];
+  const userCanGuess =
+    round.phase === 'drawing' &&
+    self !== undefined &&
+    self.correctAt === undefined &&
+    self.chancesLeft > 0;
+  const correct = Object.values(round.guessers).filter(
+    (guesser) => guesser.rank !== undefined,
+  ).length;
+  const remaining = Math.max(0, Math.ceil(90 - (round.phase === 'drawing' ? elapsed : 90)));
+  const tier = timeTierIndex(round.phase === 'drawing' ? elapsed : 90);
+  const progress =
+    round.phase === 'drawing' ? Math.min(1, elapsed / 90) : round.phase === 'reveal' ? 1 : 0;
+  const totals = Object.fromEntries(
+    view.seats.map((seat) => [seat.id, view.totals[seat.id]?.total ?? 0]),
+  );
   return (
     <section className="dg-round" data-tier={tier < 2 ? 'high' : tier < 4 ? 'mid' : 'low'}>
       <header className="dg-round-head">
         <div className="dg-round-title">
           <span className="dg-eyebrow">
-            {t('gameCenter.drawGuess.roundOf', { index: index + 1, count })}
+            {t('gameCenter.drawGuess.roundOf', { index: round.index + 1, count: round.count })}
           </span>
           <span className="dg-round-painter">
-            {painter && <Avatar player={painter} size="sm" />}
-            {userPaints
-              ? t('gameCenter.drawGuess.youDraw', { word: word.answer })
+            {painter && <Avatar player={faces[painter.id] ?? painter} size="sm" />}
+            {userPaints && round.answer
+              ? t('gameCenter.drawGuess.youDraw', { word: round.answer })
               : t('gameCenter.drawGuess.painterDraws', { name: painter?.name ?? '' })}
           </span>
         </div>
-        <Hint
-          answer={word.answer}
-          category={word.category}
-          elapsed={elapsed}
-          revealed={revealed || userPaints}
-        />
+        <Hint round={round} />
         <div className="dg-round-tools">
-          <span className="dg-preview-label">{t('gameCenter.drawGuess.preview')}</span>
-          <button
-            aria-pressed={speed > 1}
-            className="dg-chip"
-            onClick={() => setSpeed((value) => (value > 1 ? 1 : 4))}
-            type="button"
-          >
-            <FastForward aria-hidden="true" size={14} />
-            {t('gameCenter.drawGuess.fast')}
-          </button>
-          <button className="dg-chip" disabled={revealed} onClick={reveal} type="button">
-            <SkipForward aria-hidden="true" size={14} />
-            {t('gameCenter.drawGuess.skip')}
+          <span className="dg-preview-label">
+            {t('gameCenter.drawGuess.callsUsed', { count: view.modelCalls })}
+          </span>
+          <button className="dg-chip" onClick={() => void act({ op: 'pause' })} type="button">
+            <Pause aria-hidden="true" size={14} />
+            {t('gameCenter.drawGuess.pause')}
           </button>
         </div>
       </header>
       <div className="dg-round-body">
-        <PlayerRail elapsed={elapsed} players={players} round={state} totals={shownTotals} />
+        <PlayerRail
+          elapsed={elapsed}
+          faces={faces}
+          round={round}
+          seats={view.seats}
+          totals={totals}
+        />
         <div className="dg-stage">
           <div
             className="dg-paper dg-taped"
             data-editable={userPaints || undefined}
-            style={borderStyle}
+            style={{ '--dg-progress': String(progress) } as CSSProperties}
           >
             {userPaints ? (
-              <div className="dg-editor" ref={editorHost} />
+              <UserCanvas
+                onChange={(document) => onDrawing(round.index, document)}
+                readOnly={round.phase !== 'drawing'}
+                snapshotSource={snapshotSource}
+              />
             ) : (
-              <canvas
-                aria-label={t('gameCenter.drawGuess.canvasLabel')}
-                height={600}
-                ref={canvas}
-                width={800}
+              <Playback
+                elapsed={round.phase === 'drawing' ? elapsed : Infinity}
+                round={round}
+                snapshotSource={snapshotSource}
               />
             )}
-            {pen && (
-              <span
-                aria-hidden="true"
-                className="dg-pen"
-                style={{ left: `${(pen.x / 800) * 100}%`, top: `${(pen.y / 600) * 100}%` }}
-              >
-                <Pencil size={22} />
-              </span>
-            )}
             <span aria-hidden="true" className="dg-countdown" />
-            {revealed && scores && (
+            {round.phase === 'choosing' && !userPaints && (
+              <div className="dg-thinking">
+                <Pencil aria-hidden="true" size={28} />
+                <p>{t('gameCenter.drawGuess.thinking', { name: painter?.name ?? '' })}</p>
+              </div>
+            )}
+            {round.phase === 'reveal' && round.scores && (
               <Reveal
-                answer={word.answer}
-                onNext={finish}
-                painterId={round.painterId}
-                players={players}
-                scores={scores}
+                faces={faces}
+                left={Math.max(0, Math.ceil((round.limit ?? 6) - elapsed))}
+                round={round}
+                scores={round.scores}
+                view={view}
               />
             )}
           </div>
           <div className="dg-stage-foot">
-            <span
-              className="dg-timer"
-              aria-label={t('gameCenter.drawGuess.timeLeft', { seconds: remaining })}
-            >
-              {remaining}
-              <small>s</small>
-            </span>
+            {round.phase === 'drawing' && (
+              <span
+                className="dg-timer"
+                aria-label={t('gameCenter.drawGuess.timeLeft', { seconds: remaining })}
+              >
+                {remaining}
+                <small>s</small>
+              </span>
+            )}
             <NowWorth
+              correct={correct}
               elapsed={elapsed}
+              guessers={Object.keys(round.guessers).length}
               painter={userPaints}
-              rank={state.correctCount + 1}
-              state={state}
+              phase={round.phase}
+              self={self}
             />
           </div>
         </div>
         <aside className="dg-side">
-          <Feed items={state.feed} players={players} />
+          <Feed faces={faces} items={round.feed} seats={view.seats} />
           <InputBar
-            disabled={!userCanGuess || revealed}
+            disabled={!userCanGuess}
             label={t('gameCenter.drawGuess.answerLabel')}
-            onSubmit={(text) => dispatch({ type: 'guess', playerId: USER_ID, text, at: at() })}
+            maxLength={20}
+            onSubmit={(text) => act({ op: 'guess', text })}
             placeholder={
               userCanGuess
-                ? t('gameCenter.drawGuess.answerPlaceholder', {
-                    count: state.guessers[USER_ID]?.chancesLeft ?? 0,
-                  })
+                ? t('gameCenter.drawGuess.answerPlaceholder', { count: self.chancesLeft })
                 : t('gameCenter.drawGuess.answerClosed')
             }
             tone="answer"
           />
           <InputBar
-            disabled={revealed}
+            disabled={view.status !== 'active'}
             label={t('gameCenter.drawGuess.chatLabel')}
-            onSubmit={(text) => dispatch({ type: 'chat', playerId: USER_ID, text, at: at() })}
+            maxLength={40}
+            onSubmit={(text) => act({ op: 'chat', text })}
             placeholder={t('gameCenter.drawGuess.chatPlaceholder')}
             tone="chat"
           />
@@ -399,71 +188,206 @@ function LiveRound({
   );
 }
 
-function Hint({
-  answer,
-  category,
+/** 角色作画：按时间线逐笔播放，笔尖跟着当前那一笔走。 */
+function Playback({
+  round,
   elapsed,
-  revealed,
+  snapshotSource,
 }: {
-  answer: string;
-  category: string;
+  round: RoundView;
   elapsed: number;
-  revealed: boolean;
+  snapshotSource: { current: SnapshotSource | undefined };
 }) {
   const { t } = useTranslation('shell');
-  const chars = [...answer];
-  // 第 45 秒揭示一个字，第 70 秒再揭示一个；至少留一个字不揭示。
-  const shown = HINT_AT.filter((second, i) => elapsed >= second && chars.length > i + 1).length;
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const [pen, setPen] = useState<{ x: number; y: number }>();
+  useEffect(() => {
+    const context = canvas.current?.getContext('2d');
+    if (!context) return;
+    setPen(drawSegments(context, round.segments, elapsed));
+  }, [elapsed, round.segments]);
+  useEffect(() => {
+    snapshotSource.current = {
+      capture: async () => (canvas.current ? toSnapshot(canvas.current) : undefined),
+    };
+    return () => {
+      snapshotSource.current = undefined;
+    };
+  }, [snapshotSource]);
+  return (
+    <>
+      <canvas
+        aria-label={t('gameCenter.drawGuess.canvasLabel')}
+        height={600}
+        ref={canvas}
+        width={800}
+      />
+      {pen && (
+        <span
+          aria-hidden="true"
+          className="dg-pen"
+          style={{ left: `${(pen.x / 800) * 100}%`, top: `${(pen.y / 600) * 100}%` }}
+        >
+          <Pencil size={22} />
+        </span>
+      )}
+      {round.skipped && <p className="dg-skipped">{t('gameCenter.drawGuess.skipped')}</p>}
+    </>
+  );
+}
+
+/** 用户作画：共享画板；每次改动最多等 1.5 秒存到后台。 */
+function UserCanvas({
+  readOnly,
+  onChange,
+  snapshotSource,
+}: {
+  readOnly: boolean;
+  onChange: (document: CanvasDocument) => void;
+  snapshotSource: { current: SnapshotSource | undefined };
+}) {
+  const { i18n } = useTranslation('shell');
+  const host = useRef<HTMLDivElement>(null);
+  const editor = useRef<CanvasEditor>(undefined);
+  const latest = useRef<CanvasDocument>({ version: 1, shapes: [] });
+  const save = useRef(onChange);
+  save.current = onChange;
+  useEffect(() => {
+    if (!host.current) return;
+    let timer = 0;
+    let pending: CanvasDocument | undefined;
+    const flush = () => {
+      if (pending) save.current(pending);
+      pending = undefined;
+    };
+    // 每次挂载都用一个新的子节点：画板会在宿主上建影子根，同一节点不能建两次
+    //（开发模式下效果会执行两次，语言切换也会重新挂载）。
+    const mount = document.createElement('div');
+    host.current.append(mount);
+    const instance = mountCanvas(mount, {
+      document: latest.current,
+      readOnly: false,
+      language: i18n.language,
+      onChange: (document) => {
+        latest.current = document;
+        pending = document;
+        window.clearTimeout(timer);
+        timer = window.setTimeout(flush, SAVE_DELAY_MS);
+      },
+    });
+    editor.current = instance;
+    snapshotSource.current = {
+      capture: async () => toSnapshot(instance.snapshot().dataUrl),
+    };
+    return () => {
+      window.clearTimeout(timer);
+      flush();
+      snapshotSource.current = undefined;
+      editor.current = undefined;
+      // 画板内部有自己的 React 根，放到本次提交之后再卸载，避免同步卸载正在渲染的根。
+      window.setTimeout(() => {
+        instance.destroy();
+        mount.remove();
+      });
+    };
+  }, [i18n.language, snapshotSource]);
+  useEffect(() => {
+    editor.current?.setReadOnly(readOnly);
+    if (readOnly && editor.current) save.current(editor.current.getDocument());
+  }, [readOnly]);
+  return <div className="dg-editor" ref={host} />;
+}
+
+function WordChoice({
+  choices,
+  index,
+  count,
+  left,
+  onChoose,
+}: {
+  choices: readonly { answer: string; category: string }[];
+  index: number;
+  count: number;
+  left: number;
+  onChoose: (choice: number) => void;
+}) {
+  const { t } = useTranslation('shell');
+  return (
+    <section className="dg-choose">
+      <p className="dg-eyebrow">{t('gameCenter.drawGuess.roundOf', { index: index + 1, count })}</p>
+      <h2>{t('gameCenter.drawGuess.chooseTitle')}</h2>
+      <p className="dg-muted">{t('gameCenter.drawGuess.chooseHint', { seconds: left })}</p>
+      <div className="dg-choose-list">
+        {choices.map((choice, position) => (
+          <button key={choice.answer} onClick={() => onChoose(position)} type="button">
+            <strong>{choice.answer}</strong>
+            <span>{choice.category}</span>
+          </button>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function Hint({ round }: { round: RoundView }) {
+  const { t } = useTranslation('shell');
+  const hint = round.hint;
+  if (!hint) return <div className="dg-hint" />;
+  const chars = round.answer ? [...round.answer] : hint.revealed;
   return (
     <div
       className="dg-hint"
-      aria-label={t('gameCenter.drawGuess.hintLabel', { count: chars.length, category })}
+      aria-label={t('gameCenter.drawGuess.hintLabel', {
+        count: hint.length,
+        category: hint.category,
+      })}
     >
       <span className="dg-hint-word" aria-hidden="true">
         {chars.map((char, i) => (
-          <span data-open={revealed || i < shown || undefined} key={i}>
-            {revealed || i < shown ? char : ''}
+          <span data-open={char ? true : undefined} key={i}>
+            {char ?? ''}
           </span>
         ))}
       </span>
       <span className="dg-hint-meta">
-        {t('gameCenter.drawGuess.hintMeta', { count: chars.length, category })}
+        {t('gameCenter.drawGuess.hintMeta', { count: hint.length, category: hint.category })}
       </span>
     </div>
   );
 }
 
 function NowWorth({
-  state,
+  self,
   elapsed,
-  rank,
+  correct,
+  guessers,
   painter,
+  phase,
 }: {
-  state: ReturnType<typeof createRound>;
+  self: RoundView['guessers'][string] | undefined;
   elapsed: number;
-  rank: number;
+  correct: number;
+  guessers: number;
   painter: boolean;
+  phase: RoundView['phase'];
 }) {
   const { t } = useTranslation('shell');
-  const self = state.guessers[USER_ID];
   let text: string;
-  if (painter)
-    text = t('gameCenter.drawGuess.worth.painter', {
-      correct: state.correctCount,
-      total: Object.keys(state.guessers).length,
-    });
+  if (painter) text = t('gameCenter.drawGuess.worth.painter', { correct, total: guessers });
   else if (self?.correctAt !== undefined)
     text = t('gameCenter.drawGuess.worth.done', {
       points: timePoints(self.correctAt) + rankPoints(self.rank ?? 1),
     });
   else if (self && self.chancesLeft === 0) text = t('gameCenter.drawGuess.worth.out');
+  else if (phase === 'reveal') return null;
+  else if (phase !== 'drawing') text = t('gameCenter.drawGuess.worth.waiting');
   else
     return (
       <p className="dg-worth">
         {t('gameCenter.drawGuess.worth.label')}
         <strong>+{timePoints(elapsed)}</strong>
         <span>{t('gameCenter.drawGuess.worth.time')}</span>
-        <strong>+{rankPoints(rank)}</strong>
+        <strong>+{rankPoints(correct + 1)}</strong>
         <span>{t('gameCenter.drawGuess.worth.rank')}</span>
       </p>
     );
@@ -475,35 +399,41 @@ function InputBar({
   placeholder,
   disabled,
   tone,
+  maxLength,
   onSubmit,
 }: {
   label: string;
   placeholder: string;
   disabled: boolean;
   tone: 'answer' | 'chat';
-  onSubmit: (text: string) => void;
+  maxLength: number;
+  onSubmit: (text: string) => Promise<boolean>;
 }) {
   const { t } = useTranslation('shell');
   const [value, setValue] = useState('');
-  const submit = (event: FormEvent) => {
+  const [busy, setBusy] = useState(false);
+  const submit = async (event: FormEvent) => {
     event.preventDefault();
-    if (!value.trim()) return;
-    onSubmit(value);
-    setValue('');
+    const text = value.trim();
+    if (!text || busy) return;
+    setBusy(true);
+    const ok = await onSubmit(text);
+    setBusy(false);
+    if (ok) setValue('');
   };
   return (
-    <form className="dg-input" data-tone={tone} onSubmit={submit}>
+    <form className="dg-input" data-tone={tone} onSubmit={(event) => void submit(event)}>
       <label>
         <span className="dg-input-label">{label}</span>
         <input
           disabled={disabled}
-          maxLength={tone === 'answer' ? 20 : 40}
+          maxLength={maxLength}
           onChange={(event) => setValue(event.target.value)}
           placeholder={placeholder}
           value={value}
         />
       </label>
-      <button disabled={disabled || !value.trim()} type="submit">
+      <button disabled={disabled || busy || !value.trim()} type="submit">
         {tone === 'answer'
           ? t('gameCenter.drawGuess.submitAnswer')
           : t('gameCenter.drawGuess.send')}
@@ -513,47 +443,41 @@ function InputBar({
 }
 
 function Reveal({
-  answer,
+  view,
+  round,
   scores,
-  players,
-  painterId,
-  onNext,
+  faces,
+  left,
 }: {
-  answer: string;
-  scores: Record<string, PlayerRoundScore>;
-  players: readonly DemoPlayer[];
-  painterId: string;
-  onNext: () => void;
+  view: MatchView;
+  round: RoundView;
+  scores: Record<string, SeatScore>;
+  faces: Record<string, PlayerFace>;
+  left: number;
 }) {
   const { t } = useTranslation('shell');
-  const [left, setLeft] = useState(REVEAL_SECONDS);
-  const next = useRef(onNext);
-  next.current = onNext;
-  useEffect(() => {
-    if (left <= 0) {
-      next.current();
-      return;
-    }
-    const timer = window.setTimeout(() => setLeft((value) => value - 1), 1000);
-    return () => window.clearTimeout(timer);
-  }, [left]);
-  const guessers = players
-    .filter((player) => player.id !== painterId)
+  const guessers = view.seats
+    .filter((seat) => seat.id !== round.painter)
     .sort((a, b) => (scores[a.id]?.place ?? 99) - (scores[b.id]?.place ?? 99));
-  const painter = players.find((player) => player.id === painterId);
-  const painterScore = scores[painterId];
+  const painter = view.seats.find((seat) => seat.id === round.painter);
+  const painterScore = scores[round.painter];
+  const remarkSeat = round.remark
+    ? view.seats.find((seat) => seat.id === round.remark?.seat)
+    : undefined;
   return (
     <div className="dg-reveal" role="dialog" aria-label={t('gameCenter.drawGuess.revealLabel')}>
-      <p className="dg-eyebrow">{t('gameCenter.drawGuess.answerIs')}</p>
-      <h2 className="dg-reveal-answer">{answer}</h2>
+      <p className="dg-eyebrow">
+        {round.skipped ? t('gameCenter.drawGuess.skipped') : t('gameCenter.drawGuess.answerIs')}
+      </p>
+      <h2 className="dg-reveal-answer">{round.answer}</h2>
       <ol className="dg-reveal-list">
-        {guessers.map((player, i) => {
-          const score = scores[player.id];
+        {guessers.map((seat, i) => {
+          const score = scores[seat.id];
           if (!score) return null;
           return (
-            <li key={player.id} style={{ '--delay': `${i * 140}ms` } as CSSProperties}>
-              <Avatar player={player} size="sm" />
-              <span className="dg-reveal-name">{player.name}</span>
+            <li key={seat.id} style={{ '--delay': `${i * 140}ms` } as CSSProperties}>
+              <Avatar player={faces[seat.id] ?? seat} size="sm" />
+              <span className="dg-reveal-name">{seat.name}</span>
               {score.total > 0 ? (
                 <span className="dg-reveal-detail">
                   {t('gameCenter.drawGuess.revealGuess', {
@@ -573,7 +497,7 @@ function Reveal({
         })}
         {painter && painterScore && (
           <li data-painter style={{ '--delay': `${guessers.length * 140}ms` } as CSSProperties}>
-            <Avatar player={painter} size="sm" />
+            <Avatar player={faces[painter.id] ?? painter} size="sm" />
             <span className="dg-reveal-name">{painter.name}</span>
             <span className="dg-reveal-detail">
               {t('gameCenter.drawGuess.revealPainter', {
@@ -585,9 +509,13 @@ function Reveal({
           </li>
         )}
       </ol>
-      <button className="dg-primary" onClick={onNext} type="button">
-        {t('gameCenter.drawGuess.next', { seconds: left })}
-      </button>
+      {round.remark && remarkSeat && (
+        <p className="dg-remark">
+          <Avatar player={faces[remarkSeat.id] ?? remarkSeat} size="sm" />
+          {round.remark.text}
+        </p>
+      )}
+      <p className="dg-muted">{t('gameCenter.drawGuess.nextIn', { seconds: left })}</p>
     </div>
   );
 }
