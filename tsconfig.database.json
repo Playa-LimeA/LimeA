@@ -37,7 +37,9 @@
     "src/shared/local-image-reference.ts",
     "src/shared/output-view-markdown.ts",
     "src/shared/plugin-prompt.ts",
-    "src/shared/composer-mention.ts"
+    "src/shared/composer-mention.ts",
+    "src/shared/canvas.ts",
+    "src/shared/games/**/*.ts"
   ],
   "exclude": ["**/*.test.ts"]
 }

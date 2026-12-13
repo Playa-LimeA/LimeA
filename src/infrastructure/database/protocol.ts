@@ -7,6 +7,7 @@ import type { TeamSkillStore } from '../../application/ports/team-skill-store.ts
 import type { TeamReadStore } from '../../application/ports/team-read-store.ts';
 import type { MomentsStore } from '../../application/ports/moments-store.ts';
 import type { TownEventsStore } from '../../application/ports/town-events-store.ts';
+import type { GameStore } from '../../application/ports/game-store.ts';
 import type {
   ImageGenerationStore,
   ImageOutputStore,
@@ -63,6 +64,7 @@ export type StoreMethod = keyof (ConversationStore &
   TeamReadStore &
   MomentsStore &
   TownEventsStore &
+  GameStore &
   MemoryStore &
   McpStore);
 export const STORE_METHODS: StoreMethod[] = [
@@ -169,6 +171,18 @@ export const STORE_METHODS: StoreMethod[] = [
   'settleTownEventPolishJob',
   'skipClaimedTownEventPolishJobs',
   'recoverTownEventPolishJobs',
+  'createGameMatch',
+  'getGameMatch',
+  'listGameMatches',
+  'commitGameAction',
+  'findGameAction',
+  'deleteGameMatch',
+  'putGameAsset',
+  'listGameAssets',
+  'beginGameModelCall',
+  'settleGameModelCall',
+  'addGameChat',
+  'recoverGameMatches',
   'trimMemoryJob',
   'deferMemoryJob',
   'failMemoryJob',
@@ -574,6 +588,7 @@ export interface DatabaseMethods
     ExternalWorkStore,
     MomentsStore,
     TownEventsStore,
+    GameStore,
     MemoryStore,
     McpStore {
   backup(path: string): Promise<void>;

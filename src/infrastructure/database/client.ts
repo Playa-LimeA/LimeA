@@ -7,6 +7,7 @@ import type { TeamSkillStore } from '../../application/ports/team-skill-store.ts
 import type { TeamReadStore } from '../../application/ports/team-read-store.ts';
 import type { MomentsStore } from '../../application/ports/moments-store.ts';
 import type { TownEventsStore } from '../../application/ports/town-events-store.ts';
+import type { GameStore } from '../../application/ports/game-store.ts';
 import type {
   ImageGenerationStore,
   ImageOutputStore,
@@ -167,6 +168,7 @@ export function createDatabaseClient(options: {
     TeamReadStore &
     MomentsStore &
     TownEventsStore &
+    GameStore &
     MemoryStore &
     McpStore = {
     teamGroupCommand: (...args) => invoke('teamGroupCommand', ...args),
@@ -250,6 +252,18 @@ export function createDatabaseClient(options: {
     settleTownEventPolishJob: (input) => invoke('settleTownEventPolishJob', input),
     skipClaimedTownEventPolishJobs: (input) => invoke('skipClaimedTownEventPolishJobs', input),
     recoverTownEventPolishJobs: () => invoke('recoverTownEventPolishJobs'),
+    createGameMatch: (...args) => invoke('createGameMatch', ...args),
+    getGameMatch: (...args) => invoke('getGameMatch', ...args),
+    listGameMatches: (...args) => invoke('listGameMatches', ...args),
+    commitGameAction: (...args) => invoke('commitGameAction', ...args),
+    findGameAction: (...args) => invoke('findGameAction', ...args),
+    deleteGameMatch: (...args) => invoke('deleteGameMatch', ...args),
+    putGameAsset: (...args) => invoke('putGameAsset', ...args),
+    listGameAssets: (...args) => invoke('listGameAssets', ...args),
+    beginGameModelCall: (...args) => invoke('beginGameModelCall', ...args),
+    settleGameModelCall: (...args) => invoke('settleGameModelCall', ...args),
+    addGameChat: (...args) => invoke('addGameChat', ...args),
+    recoverGameMatches: (...args) => invoke('recoverGameMatches', ...args),
     listMcpServers: (...args) => invoke('listMcpServers', ...args),
     saveMcpServer: (...args) => notifyWorkSessionAttentionAfter(invoke('saveMcpServer', ...args)),
     publishMcpCatalog: (...args) => invoke('publishMcpCatalog', ...args),

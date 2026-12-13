@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { ChevronLeft } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { DesktopApi } from '../../../../shared/contracts/app';
+import type { GameHomeSummary } from '../../../../shared/contracts/game-center';
 import { WindowControls } from '../../components/window-controls';
 import { useAppearanceSettings } from '../../theme/appearance-settings-context';
 import { GameApp } from './apps';
@@ -50,6 +51,23 @@ export function GameCenterApp({ services }: { services: DesktopApi }) {
   const wallpaper = useWallpaper();
   const [recent, setRecent] = useState<GameId[]>(readRecentGames);
   const [open, setOpen] = useState<OpenApp | undefined>(undefined);
+  const [summary, setSummary] = useState<GameHomeSummary>();
+  const atHome = !open;
+
+  // 回到主屏时刷新小组件：刚下完或暂停的对局、刚一起玩过的角色。
+  useEffect(() => {
+    if (!atHome) return;
+    let cancelled = false;
+    services
+      .gameCenterRequest({ op: 'home-summary' })
+      .then((response) => {
+        if (!cancelled && response.op === 'home-summary') setSummary(response);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [atHome, services]);
   const [closing, setClosing] = useState(false);
   const layer = useRef<HTMLDivElement>(null);
   const animation = useRef<Animation | undefined>(undefined);
@@ -146,6 +164,7 @@ export function GameCenterApp({ services }: { services: DesktopApi }) {
       className="game-center gc-wallpaper"
       data-app-open={Boolean(open)}
       data-open-app={open?.target.kind}
+      data-game-ink={game?.statusInk}
       data-ink={wallpaper.active.kind === 'photo' ? wallpaper.active.photo.ink : undefined}
       data-wallpaper={wallpaper.active.kind === 'builtin' ? wallpaper.active.id : 'custom'}
     >
@@ -159,7 +178,7 @@ export function GameCenterApp({ services }: { services: DesktopApi }) {
       )}
       <StatusBar appName={appName} onHome={open ? goHome : undefined} services={services} />
       <main className="gc-stage">
-        <HomeScreen hidden={Boolean(open)} onLaunch={launch} recent={recent} />
+        <HomeScreen hidden={Boolean(open)} onLaunch={launch} recent={recent} summary={summary} />
         {open && (
           <div
             aria-label={appName}
@@ -171,9 +190,16 @@ export function GameCenterApp({ services }: { services: DesktopApi }) {
           >
             <div className="gc-app-content">
               {game ? (
-                <GameApp game={game} onExit={goHome} />
+                <GameApp
+                  game={game}
+                  onExit={goHome}
+                  resumeMatchId={
+                    open.target.kind === 'game' ? open.target.resumeMatchId : undefined
+                  }
+                  services={services}
+                />
               ) : (
-                <SettingsApp wallpaper={wallpaper} />
+                <SettingsApp services={services} wallpaper={wallpaper} />
               )}
             </div>
             <button

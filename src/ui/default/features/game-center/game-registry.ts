@@ -1,10 +1,15 @@
 import type { ComponentType } from 'react';
-import { Dices, Landmark, Search, type LucideIcon } from 'lucide-react';
+import type { DesktopApi } from '../../../../shared/contracts/app';
+import { Dices, Landmark, Palette, Search, type LucideIcon } from 'lucide-react';
+import drawGuessIcon from '../../assets/game-center/draw-guess/icon.jpg';
 
-export type GameId = 'bluff-tavern' | 'estate-tycoon' | 'mystery-script';
+export type GameId = 'draw-guess' | 'bluff-tavern' | 'estate-tycoon' | 'mystery-script';
 
 export interface GamePageProps {
   onExit: () => void;
+  services: DesktopApi;
+  /** 从主屏“继续游戏”进入时，直接接着这局玩。 */
+  resumeMatchId?: string;
 }
 
 export interface GameEntry {
@@ -21,6 +26,8 @@ export interface GameEntry {
   /** 占位图标与开屏页的两段底色，从亮到暗。 */
   tint: readonly [string, string];
   status: 'available' | 'coming-soon';
+  /** 游戏画面是浅色底时设为 dark，状态栏改用深色字。默认浅色字。 */
+  statusInk?: 'dark';
   /** 游戏做好后提供，按需加载游戏代码与资源。 */
   load?: () => Promise<{ default: ComponentType<GamePageProps> }>;
 }
@@ -37,6 +44,13 @@ function entry(id: GameId, glyph: LucideIcon, tint: readonly [string, string]): 
 }
 
 export const GAMES: readonly GameEntry[] = [
+  {
+    ...entry('draw-guess', Palette, ['#3d5bff', '#1a238f']),
+    icon: drawGuessIcon,
+    statusInk: 'dark',
+    status: 'available',
+    load: () => import('./games/draw-guess'),
+  },
   entry('bluff-tavern', Dices, ['#e0894d', '#8a3418']),
   entry('estate-tycoon', Landmark, ['#5cc27e', '#1d6b42']),
   entry('mystery-script', Search, ['#8a7ee8', '#30287a']),

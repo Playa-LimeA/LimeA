@@ -135,6 +135,11 @@ export interface DesktopApi
   closeWindow(): Promise<void>;
   /** 打开或聚焦独立的游戏中心窗口；只接受主窗口调用。 */
   openGameCenter(): Promise<void>;
+  /** 只在游戏中心窗口可用。 */
+  gameCenterRequest(
+    input: import('./game-center').GameCenterRequest,
+  ): Promise<import('./game-center').GameCenterResponse>;
+  onGameCenterEvent(listener: (event: import('./game-center').GameCenterEvent) => void): () => void;
   quitApp(): Promise<void>;
   onWindowStateChanged(listener: (state: WindowState) => void): () => void;
 }

@@ -260,6 +260,7 @@ export function createDesktopApi(): DesktopApi {
     toggleMaximizeWindow: () => ipcRenderer.invoke(DESKTOP_IPC.windowToggleMaximize),
     closeWindow: () => ipcRenderer.invoke(DESKTOP_IPC.windowClose),
     openGameCenter: () => ipcRenderer.invoke(DESKTOP_IPC.openGameCenter),
+    gameCenterRequest: (input) => invokeCoded(DESKTOP_IPC.gameCenterRequest, input),
     quitApp: () => ipcRenderer.invoke(DESKTOP_IPC.appQuit),
     onWindowStateChanged(listener) {
       const onChanged = (_event: IpcRendererEvent, state: WindowState): void => listener(state);
@@ -312,6 +313,14 @@ export function createDesktopApi(): DesktopApi {
     startSideChatRun: (input) => ipcRenderer.invoke(DESKTOP_IPC.chatStartSideChatRun, input),
     teamRoster: (input) => ipcRenderer.invoke(DESKTOP_IPC.teamRoster, input),
     teamGroup: (input) => ipcRenderer.invoke(DESKTOP_IPC.teamGroup, input),
+    onGameCenterEvent(listener) {
+      const onEvent = (_event: IpcRendererEvent, value: Parameters<typeof listener>[0]) =>
+        listener(value);
+      ipcRenderer.on(DESKTOP_IPC.gameCenterEvent, onEvent);
+      return () => {
+        ipcRenderer.removeListener(DESKTOP_IPC.gameCenterEvent, onEvent);
+      };
+    },
     onTeamGroupChanged(listener) {
       const onEvent = (_event: IpcRendererEvent, value: Parameters<typeof listener>[0]): void =>
         listener(value);

@@ -133,3 +133,4 @@
 |  124 | `0124_plugin_team_direct_grants`       | 将团队私聊许可绑定到当前连接和插件安装，清除旧开关。     |
 |  125 | `0125_team_group_tool_snapshots`       | 保存群回复首次领取时的同轮前序工具摘要。                 |
 |  126 | `0126_team_group_plugin_grants`        | 保存群连接工具许可及其执行绑定。                         |
+|  127 | `0127_game_matches`                    | 保存游戏中心对局、座位、动作、模型调用、画作和聊天。     |

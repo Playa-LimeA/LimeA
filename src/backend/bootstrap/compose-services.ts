@@ -139,6 +139,8 @@ import { createContextArchiveService } from '../../application/conversations/con
 import { createContextArchiveTool } from '../../harness/tools/builtin/context-archive.ts';
 import { createRunController } from '../../harness';
 import { createModelDriver, resolveCallCapabilities } from './model-driver';
+import { createGameCenter } from './game-center';
+import type { GameCenterEvent, GameCenterRequest } from '../../shared/contracts/game-center.ts';
 import { createConversationStream } from '../../application/conversations/conversation-stream';
 import type { DatabaseProgress } from '../../shared/contracts/database';
 import type { ChatEvent, WorkSessionAttention } from '../../shared/contracts/chat';
@@ -242,6 +244,7 @@ export function composeServices(options: {
   onChatEvent: (event: ChatEvent) => void;
   onTeamDesktopReminder?: (value: TeamDesktopReminder) => void;
   onTeamGroupChanged?: (event: TeamGroupChange) => void;
+  onGameCenterEvent?: (event: GameCenterEvent) => void;
   onSpeechEvent?: (value: SpeechEvent) => void;
   resolveSpeechCredential?: (request: {
     providerId: string;
@@ -597,6 +600,13 @@ export function composeServices(options: {
       events: supportsTownEvents(town.manifest),
     };
   }
+  const gameCenter = createGameCenter({
+    store: database.store,
+    resolveModelConnection: async (selection) =>
+      (await options.resolveModelConnection?.(selection)) ?? null,
+    modelFetch: options.modelFetch,
+    emit: (view) => options.onGameCenterEvent?.({ type: 'match', view }),
+  });
   const townEvents = createTownEventService({
     store: database.store,
     async getModel() {
@@ -883,6 +893,7 @@ export function composeServices(options: {
     .then(() => commands.initialize())
     .then(() => skillResources.cleanup().catch(() => {}))
     .then(() => townEvents.recover())
+    .then(() => gameCenter.recover().catch(() => console.warn('[LimeA] 游戏对局恢复失败')))
     .then(() => plugins.initialize())
     .then(() => connections.initialize())
     .then(() => search.initialize())
@@ -1873,6 +1884,10 @@ export function composeServices(options: {
     externalWorkStore: database.store,
     memory: memory.api,
     moments: moments.api,
+    gameCenter: {
+      request: (input: GameCenterRequest) => gameCenter.request(input),
+      pauseAll: () => gameCenter.pauseAll(),
+    },
     townEvents: {
       getSettings: () => townEvents.getSettings(),
       updateSettings: (input: Parameters<typeof townEvents.updateSettings>[0]) =>
@@ -1960,6 +1975,7 @@ export function composeServices(options: {
       },
     },
     async dispose() {
+      gameCenter.close();
       memory.stop();
       let failure: unknown;
       await autoSessionTitle.dispose();

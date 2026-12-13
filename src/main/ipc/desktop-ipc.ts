@@ -1,4 +1,14 @@
 import { registerMcpIpc } from './mcp-ipc';
+import {
+  GAME_CENTER_ERRORS,
+  gameCenterRequestSchema,
+  type GameCenterResponse,
+} from '../../shared/contracts/game-center';
+import {
+  listGameModelOptions,
+  usableAssignments,
+  type GameCenterModelStore,
+} from '../settings/game-center-models';
 import { registerExternalAgentsIpc } from './external-agents-ipc';
 import {
   createExternalWorkConfirmation,
@@ -158,6 +168,7 @@ export function registerDesktopIpc(
   appUpdates: ReturnType<typeof createAppUpdateHost>,
   announcements: ReturnType<typeof createAnnouncementService>,
   gameCenter: GameCenterWindow,
+  gameCenterModels: GameCenterModelStore,
 ): () => Promise<void> {
   const confirmExternalWork = createExternalWorkConfirmation();
   const subscriptions = new Map<string, object>();
@@ -1111,6 +1122,89 @@ export function registerDesktopIpc(
     assertMainFrame(event);
     await gameCenter.openOrFocus();
   });
+  // 游戏中心专用通道：只接受游戏中心窗口的主框架，请求逐项校验后交给后台。
+  ipcMain.handle(DESKTOP_IPC.gameCenterRequest, async (event, raw: unknown) => {
+    assertFrame(event, ['game-center']);
+    const parsed = gameCenterRequestSchema.safeParse(raw);
+    if (!parsed.success) return { ok: false, code: 'game-invalid-request' };
+    try {
+      // 用户资料只开放昵称和头像，其他字段（生日、城市等）不给游戏中心。
+      if (parsed.data.op === 'user-identity') {
+        const [profile, avatar] = await Promise.all([userProfile.get(), userProfile.readAvatar()]);
+        assertFrame(event, ['game-center']);
+        return {
+          ok: true,
+          value: {
+            op: 'user-identity',
+            user: { nickname: profile.nickname, avatar: avatar ? toAvatarDataUrl(avatar) : null },
+          },
+        };
+      }
+      if (parsed.data.op === 'character-models') {
+        const [options, assignments, fallback] = await Promise.all([
+          gameModelOptions(),
+          gameCenterModels.getAll(),
+          backend.start().then(() =>
+            backend.request<GameCenterResponse>({
+              type: 'game-center',
+              input: { op: 'describe-model' },
+            }),
+          ),
+        ]);
+        assertFrame(event, ['game-center']);
+        return {
+          ok: true,
+          value: {
+            op: 'character-models',
+            profiles: options,
+            assignments: usableAssignments(assignments, options),
+            fallback: fallback.op === 'describe-model' ? fallback.model : null,
+          },
+        };
+      }
+      if (parsed.data.op === 'set-character-model') {
+        const { characterId, selection } = parsed.data;
+        await gameCenterModels.set(characterId, selection, async (selected) => {
+          const options = await gameModelOptions();
+          if (Object.keys(usableAssignments({ [characterId]: selected }, options)).length === 0)
+            throw Object.assign(new Error('game-model-unavailable'), {
+              code: 'game-model-unavailable',
+            });
+        });
+        assertFrame(event, ['game-center']);
+        return { ok: true, value: { op: 'deleted' } };
+      }
+      let input = parsed.data;
+      if (input.op === 'create-match') {
+        // 昵称和角色模型都由主进程填入，不信任窗口传来的值。
+        const [profile, options, assignments] = await Promise.all([
+          userProfile.get(),
+          gameModelOptions(),
+          gameCenterModels.getAll(),
+        ]);
+        const usable = usableAssignments(assignments, options);
+        input = {
+          ...input,
+          userName: profile.nickname,
+          models: Object.fromEntries(
+            input.characterIds.flatMap((id) => (usable[id] ? [[id, usable[id]]] : [])),
+          ),
+        };
+      }
+      await backend.start();
+      assertFrame(event, ['game-center']);
+      return { ok: true, value: await backend.request({ type: 'game-center', input }) };
+    } catch (error) {
+      const code = (error as { code?: unknown } | null)?.code;
+      return {
+        ok: false,
+        code:
+          typeof code === 'string' && (GAME_CENTER_ERRORS as readonly string[]).includes(code)
+            ? code
+            : 'game-operation-failed',
+      };
+    }
+  });
   ipcMain.handle(DESKTOP_IPC.appQuit, (event) => {
     assertMainFrame(event);
     app.quit();
@@ -1446,6 +1540,11 @@ export function registerDesktopIpc(
     assertFirstLaunchFrame(event);
     return modelSettings.getView();
   });
+  const gameModelOptions = async () =>
+    listGameModelOptions(
+      await modelSettings.getView(),
+      await backend.start().then(() => listModelServices()),
+    );
   const listModelServices = () =>
     backend.request<ModelServiceVendor[]>({ type: 'list-model-services' });
   ipcMain.handle(DESKTOP_IPC.modelListServices, async (event) => {
@@ -1889,6 +1988,7 @@ export function registerDesktopIpc(
     ipcMain.removeHandler(DESKTOP_IPC.windowToggleMaximize);
     ipcMain.removeHandler(DESKTOP_IPC.windowClose);
     ipcMain.removeHandler(DESKTOP_IPC.openGameCenter);
+    ipcMain.removeHandler(DESKTOP_IPC.gameCenterRequest);
     ipcMain.removeHandler(DESKTOP_IPC.appQuit);
     ipcMain.removeHandler(DESKTOP_IPC.chatListSessions);
     ipcMain.removeHandler(DESKTOP_IPC.chatListWorkSessionAttention);
