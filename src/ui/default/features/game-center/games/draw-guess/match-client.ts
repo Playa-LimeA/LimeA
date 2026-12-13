@@ -2,8 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { DesktopApi } from '../../../../../../shared/contracts/app';
 import {
   GAME_CENTER_ERRORS,
+  type DrawGuessRequest,
   type GameCenterErrorCode,
-  type GameCenterRequest,
 } from '../../../../../../shared/contracts/game-center';
 import type { MatchView } from '../../../../../../shared/games/draw-guess/view';
 
@@ -50,16 +50,24 @@ export function useMatch(services: DesktopApi, initial: MatchView) {
   useEffect(
     () =>
       services.onGameCenterEvent((event) => {
-        if (event.type === 'match') accept(event.view);
+        if (event.type === 'match' && event.game === 'draw-guess') accept(event.view);
       }),
     [accept, services],
   );
 
   const send = useCallback(
-    async (request: GameCenterRequest) => {
+    async (input: DrawGuessRequest) => {
       try {
-        const response = await services.gameCenterRequest(request);
-        if (response.op === 'match' || response.op === 'accepted') accept(response.view);
+        const response = await services.gameCenterRequest({
+          op: 'game',
+          game: 'draw-guess',
+          input,
+        });
+        if (
+          (response.op === 'match' || response.op === 'accepted') &&
+          response.game === 'draw-guess'
+        )
+          accept(response.view);
         setError(undefined);
         return true;
       } catch (failure) {

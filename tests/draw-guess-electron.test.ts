@@ -159,7 +159,13 @@ test(
 
       // 主窗口不能使用游戏中心通道。
       await assert.rejects(
-        main.evaluate(() => window.limea.gameCenterRequest({ op: 'list-matches' })),
+        main.evaluate(() =>
+          window.limea.gameCenterRequest({
+            op: 'game',
+            game: 'draw-guess',
+            input: { op: 'list-matches' },
+          }),
+        ),
       );
 
       let game = await openGameCenter(app, main);

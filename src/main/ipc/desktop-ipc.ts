@@ -1175,7 +1175,7 @@ export function registerDesktopIpc(
         return { ok: true, value: { op: 'deleted' } };
       }
       let input = parsed.data;
-      if (input.op === 'create-match') {
+      if (input.op === 'game' && input.input.op === 'create-match') {
         // 昵称和角色模型都由主进程填入，不信任窗口传来的值。
         const [profile, options, assignments] = await Promise.all([
           userProfile.get(),
@@ -1183,12 +1183,12 @@ export function registerDesktopIpc(
           gameCenterModels.getAll(),
         ]);
         const usable = usableAssignments(assignments, options);
+        const models = Object.fromEntries(
+          input.input.characterIds.flatMap((id) => (usable[id] ? [[id, usable[id]]] : [])),
+        );
         input = {
           ...input,
-          userName: profile.nickname,
-          models: Object.fromEntries(
-            input.characterIds.flatMap((id) => (usable[id] ? [[id, usable[id]]] : [])),
-          ),
+          input: { ...input.input, userName: profile.nickname, models },
         };
       }
       await backend.start();

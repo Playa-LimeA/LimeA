@@ -1,24 +1,24 @@
 import type { CharacterLibraryStore } from '../../application/ports/character-library-store.ts';
 import type { GameStore } from '../../application/ports/game-store.ts';
 import { createPrivateModel } from '../../harness/core/private-model.ts';
-import { getModel, getOffering } from '../../integrations/models/catalog';
-import {
-  createDrawGuessService,
-  type GameCharacterSource,
-  type GameModelGateway,
-} from '../../application/games/draw-guess/match-service.ts';
+import { getModel, getOffering } from '../../integrations/models/catalog.ts';
+import { createDrawGuessService } from '../../application/games/draw-guess/match-service.ts';
+import { createGameRouter } from '../../application/games/kernel/game-router.ts';
+import type {
+  GameCharacterSource,
+  GameModelGateway,
+} from '../../application/games/kernel/model-calls.ts';
 import { BLANK_CHARACTER_ID } from '../../shared/contracts/character-library.ts';
-import type { GameModelSelection } from '../../shared/contracts/game-center.ts';
-import type { MatchView } from '../../shared/games/draw-guess/view.ts';
-import type { BackendModelContext } from '../../shared/protocol/backend';
-import { createModelDriver, resolveCallCapabilities } from './model-driver';
+import type { GameCenterEvent, GameModelSelection } from '../../shared/contracts/game-center.ts';
+import type { BackendModelContext } from '../../shared/protocol/backend.ts';
+import { createModelDriver, resolveCallCapabilities } from './model-driver.ts';
 
-/** 游戏中心的后台装配：角色库只读、默认模型、结构化调用。 */
+/** 游戏中心的后台装配：角色库只读、默认模型、结构化调用与按游戏分流。 */
 export function createGameCenter(options: {
   store: GameStore & Pick<CharacterLibraryStore, 'listCharacters' | 'getCharacterRevision'>;
   resolveModelConnection: (selection?: GameModelSelection) => Promise<BackendModelContext | null>;
   modelFetch?: typeof fetch;
-  emit: (view: MatchView) => void;
+  emit: (event: GameCenterEvent) => void;
 }) {
   const characters: GameCharacterSource = {
     async list() {
@@ -90,11 +90,19 @@ export function createGameCenter(options: {
     },
   };
 
-  return createDrawGuessService({
+  const log = (message: string) => console.warn(message);
+  const drawGuess = createDrawGuessService({
     store: options.store,
     characters,
     model,
-    emit: options.emit,
-    log: (message) => console.warn(message),
+    emit: (view) => options.emit({ type: 'match', game: 'draw-guess', view }),
+    log,
+  });
+
+  return createGameRouter({
+    store: options.store,
+    characters,
+    model,
+    games: { 'draw-guess': drawGuess },
   });
 }

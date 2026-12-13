@@ -605,7 +605,7 @@ export function composeServices(options: {
     resolveModelConnection: async (selection) =>
       (await options.resolveModelConnection?.(selection)) ?? null,
     modelFetch: options.modelFetch,
-    emit: (view) => options.onGameCenterEvent?.({ type: 'match', view }),
+    emit: (event) => options.onGameCenterEvent?.(event),
   });
   const townEvents = createTownEventService({
     store: database.store,

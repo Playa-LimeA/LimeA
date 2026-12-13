@@ -89,36 +89,4 @@ export function rankPlayers<T extends RankedPlayer>(
   });
 }
 
-const TRAILING_PARTICLES = /^[是]+|[是吗吧呢啦呀嘛哦]+$/gu;
-const PUNCTUATION = /[\p{P}\p{S}\s]+/gu;
-
-/** 规范化后与答案或任一别名完全一致才算答对。 */
-export function normalizeGuess(text: string): string {
-  return text
-    .normalize('NFKC')
-    .toLowerCase()
-    .replace(PUNCTUATION, '')
-    .replace(TRAILING_PARTICLES, '');
-}
-
-export function isCorrectGuess(
-  text: string,
-  answer: string,
-  aliases: readonly string[] = [],
-): boolean {
-  const guess = normalizeGuess(text);
-  return guess.length > 0 && [answer, ...aliases].some((item) => normalizeGuess(item) === guess);
-}
-
-/** 聊天消息里是否说出了答案或别名。 */
-export function mentionsAnswer(
-  text: string,
-  answer: string,
-  aliases: readonly string[] = [],
-): boolean {
-  const message = normalizeGuess(text);
-  return [answer, ...aliases].some((item) => {
-    const target = normalizeGuess(item);
-    return target.length > 0 && message.includes(target);
-  });
-}
+export { isCorrectGuess, mentionsAnswer, normalizeGuess } from '../text-match.ts';

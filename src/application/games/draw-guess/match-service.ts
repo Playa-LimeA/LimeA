@@ -1,16 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import type { CanvasDocument, CanvasVectorShape } from '@limea/plugin-api/canvas';
-import type { GameStore, GameMatchRecord, GameModelPurpose } from '../../ports/game-store.ts';
+import type { GameMatchRecord, GameModelPurpose, GameStore } from '../../ports/game-store.ts';
 import {
   SNAPSHOT_HEIGHT,
   SNAPSHOT_MAX_BYTES,
   SNAPSHOT_WIDTH,
-  type GameCenterErrorCode,
-  type GameCenterRequest,
+  type DrawGuessRequest,
   type GameCenterResponse,
-  type GameCharacterOption,
-  type GameModelInfo,
-  type GameModelSelection,
 } from '../../../shared/contracts/game-center.ts';
 import { ROUND_SECONDS } from '../../../shared/games/draw-guess/scoring.ts';
 import type {
@@ -22,7 +18,16 @@ import type {
   RoundView,
   StrokeTiming,
 } from '../../../shared/games/draw-guess/view.ts';
-import { CallQueue } from '../kernel/call-queue.ts';
+import { createMatchRuntime, type MatchRuntime } from '../kernel/match-runtime.ts';
+import {
+  callCharacterModel,
+  formatModelErrorCode,
+  GameCenterError,
+  type GameCharacterPersona,
+  type GameCharacterSource,
+  type GameModelGateway,
+  type SeatModelAssignment,
+} from '../kernel/model-calls.ts';
 import { createRng } from '../kernel/rng.ts';
 import {
   chatOutputSchema,
@@ -45,6 +50,13 @@ import { pickReplier, RECENT_CHAT_FOR_PROMPT, USER_REPLY_LIMIT } from './chat.ts
 import * as rules from './rules.ts';
 import { buildTimeline, EXTRA_DURATION, FIRST_DURATION } from './timeline.ts';
 
+export {
+  GameCenterError,
+  type GameCharacterPersona,
+  type GameCharacterSource,
+  type GameModelGateway,
+};
+
 export const GAME_ID = 'draw-guess' as const;
 const RULE_VERSION = 1;
 const CALL_CONCURRENCY = 2;
@@ -61,44 +73,10 @@ const TIMEOUT = {
   chat: 20_000,
   remark: 12_000,
 } as const;
+type DrawGuessPurpose = keyof typeof TIMEOUT;
 const PRIORITY = { draw: 0, extra: 1, look: 2, remark: 3, chat: 4 } as const;
 const SEAT_COLORS = ['#ffb547', '#4fd1c5', '#9f8cff', '#7cc96b', '#ff8a5c'];
 const USER_COLOR = '#ff5d8f';
-
-export class GameCenterError extends Error {
-  readonly code: GameCenterErrorCode;
-  constructor(code: GameCenterErrorCode) {
-    super(code);
-    this.code = code;
-  }
-}
-
-export interface GameCharacterPersona {
-  characterId: string;
-  revision: number;
-  name: string;
-}
-
-/** 角色库的只读视图。 */
-export interface GameCharacterSource {
-  list(): Promise<(GameCharacterOption & { revision: number })[]>;
-}
-
-/** 模型调用出口：用当前模型、以角色设定为系统提示发起一次结构化调用。 */
-export interface GameModelGateway {
-  /** 不传 selection 时描述当前聊天模型。 */
-  describe(selection?: GameModelSelection): Promise<GameModelInfo | null>;
-  request(input: {
-    character: GameCharacterPersona;
-    /** 开局时为这个座位固定的档案和模型；没有时用当前聊天模型。 */
-    selection?: GameModelSelection;
-    prompt: string;
-    outputSchema: Record<string, unknown>;
-    image?: { dataUrl: string; width: number; height: number };
-    timeoutMs: number;
-    signal: AbortSignal;
-  }): Promise<{ value: unknown; usage?: unknown }>;
-}
 
 export interface DrawGuessServiceOptions {
   store: GameStore;
@@ -118,117 +96,33 @@ interface StoredSegment {
   timings: StrokeTiming[];
 }
 
-interface Runtime {
-  id: string;
-  record: GameMatchRecord;
-  state: rules.MatchState;
-  status: MatchView['status'];
-  modelLabel: string;
-  seatModels: Record<string, { selection?: GameModelSelection; label: string }>;
+interface DrawGuessExtra {
   segments: Map<number, Map<number, StoredSegment>>;
   drawings: Map<number, CanvasDocument>;
-  queue: CallQueue;
   snapshotsAskedAt: Map<string, number>;
-  chain: Promise<unknown>;
-  modelCalls: number;
 }
 
-type Change = { seat: string | null; actor: 'user' | 'character' | 'system'; action: unknown };
+type Runtime = MatchRuntime<rules.MatchState, DrawGuessExtra>;
+
+const customErrorCode = (error: unknown): string | undefined =>
+  error instanceof InvalidStrokesError ? 'invalid-strokes' : undefined;
 
 export function createDrawGuessService(options: DrawGuessServiceOptions) {
   const now = options.now ?? Date.now;
   const random = options.random ?? Math.random;
-  const runtimes = new Map<string, Runtime>();
   const log = options.log ?? (() => undefined);
 
-  // ---------- 载入与提交 ----------
-
-  async function load(id: string): Promise<Runtime> {
-    const cached = runtimes.get(id);
-    if (cached) return cached;
-    const record = await options.store.getGameMatch(id);
-    if (!record || record.game !== GAME_ID) throw new GameCenterError('game-not-found');
-    const segments = new Map<number, Map<number, StoredSegment>>();
-    const drawings = new Map<number, CanvasDocument>();
-    for (const asset of await options.store.listGameAssets(id)) {
-      if (asset.kind === 'segment') {
-        const round = segments.get(asset.round) ?? new Map<number, StoredSegment>();
-        round.set(asset.segment, asset.data as StoredSegment);
-        segments.set(asset.round, round);
-      } else if (asset.kind === 'drawing') drawings.set(asset.round, asset.data as CanvasDocument);
-    }
-    const runtime: Runtime = {
-      id,
-      record,
-      state: record.state as rules.MatchState,
-      status: record.status === 'incompatible' ? 'abandoned' : record.status,
-      modelLabel: (record.options as { modelLabel?: string } | null)?.modelLabel ?? '',
-      seatModels:
-        (record.options as { seatModels?: Runtime['seatModels'] } | null)?.seatModels ?? {},
-      segments,
-      drawings,
-      queue: new CallQueue(CALL_CONCURRENCY, now),
-      snapshotsAskedAt: new Map(),
-      chain: Promise.resolve(),
-      modelCalls: record.modelCalls,
-    };
-    runtimes.set(id, runtime);
-    return runtime;
-  }
-
-  /** 同一局的操作逐个执行，避免序号冲突。 */
-  function serial<T>(runtime: Runtime, task: () => Promise<T>): Promise<T> {
-    const next = runtime.chain.then(task, task);
-    runtime.chain = next.catch(() => undefined);
-    return next;
-  }
-
-  async function commit(
-    runtime: Runtime,
-    next: rules.MatchState,
-    change: Change,
-    clientActionId: string | null = null,
-    status: MatchView['status'] = runtime.status,
-  ): Promise<'ok' | 'duplicate'> {
-    const finalStatus = next.finished && status === 'active' ? 'finished' : status;
-    const result = await options.store.commitGameAction({
-      matchId: runtime.id,
-      expectedSequence: runtime.record.sequence,
-      seatId: change.seat,
-      actor: change.actor,
-      action: change.action,
-      events: { feed: next.finished ? 0 : next.round.feed.length },
-      clientActionId,
-      state: next,
-      status: finalStatus,
-      ...(next.finished ? { result: { totals: next.totals } } : {}),
-      now: now(),
-    });
-    if (result.ok === false) {
-      if (result.reason === 'duplicate') return 'duplicate';
-      runtimes.delete(runtime.id);
-      throw new GameCenterError(result.reason === 'missing' ? 'game-not-found' : 'game-conflict');
-    }
-    runtime.record = { ...runtime.record, sequence: result.sequence };
-    runtime.state = next;
-    runtime.status = finalStatus;
-    if (finalStatus !== 'active') runtime.queue.abortAll();
-    return 'ok';
-  }
-
-  function publish(runtime: Runtime) {
-    options.emit(view(runtime));
-  }
+  const errorCode = (error: unknown) => formatModelErrorCode(error, customErrorCode);
 
   // ---------- 视图 ----------
 
   function segmentsOf(runtime: Runtime, round: number): DrawingSegment[] {
-    const stored = runtime.segments.get(round);
+    const stored = runtime.extra.segments.get(round);
     if (stored)
       return [...stored.entries()]
         .sort(([a], [b]) => a - b)
         .map(([index, segment]) => ({ index, ...segment }));
-    const drawing = runtime.drawings.get(round);
+    const drawing = runtime.extra.drawings.get(round);
     if (drawing)
       return [
         {
@@ -358,9 +252,9 @@ export function createDrawGuessService(options: DrawGuessServiceOptions) {
   async function schedule(runtime: Runtime): Promise<void> {
     if (runtime.status !== 'active' || runtime.state.finished) return;
     let state = rules.expireExtras(runtime.state, now());
-    for (const [requestId, askedAt] of runtime.snapshotsAskedAt) {
+    for (const [requestId, askedAt] of runtime.extra.snapshotsAskedAt) {
       if (now() - askedAt < SNAPSHOT_WAIT_MS) continue;
-      runtime.snapshotsAskedAt.delete(requestId);
+      runtime.extra.snapshotsAskedAt.delete(requestId);
       state = cancelRequest(state, requestId);
     }
     for (const task of rules.dueTasks(state, now())) {
@@ -369,18 +263,49 @@ export function createDrawGuessService(options: DrawGuessServiceOptions) {
         enqueueDraw(runtime, task.round);
       } else if (task.kind === 'look') {
         state = rules.setLookStatus(state, task.seat, task.look, 'snapshot');
-        runtime.snapshotsAskedAt.set(`${task.round}:look:${task.seat}:${task.look}`, now());
+        runtime.extra.snapshotsAskedAt.set(`${task.round}:look:${task.seat}:${task.look}`, now());
       } else if (task.kind === 'extra') {
         state = rules.setExtraStatus(state, task.attempt, 'snapshot');
-        runtime.snapshotsAskedAt.set(`${task.round}:extra:${task.attempt}`, now());
+        runtime.extra.snapshotsAskedAt.set(`${task.round}:extra:${task.attempt}`, now());
       } else {
         state = rules.markRemarkRequested(state);
         enqueueRemark(runtime, task.round, state);
       }
     }
     if (state !== runtime.state)
-      await commit(runtime, state, { seat: null, actor: 'system', action: { op: 'schedule' } });
+      await rt.commit(runtime, state, { seat: null, actor: 'system', action: { op: 'schedule' } });
   }
+
+  const rt = createMatchRuntime<rules.MatchState, MatchView, DrawGuessExtra>({
+    game: GAME_ID,
+    ruleVersion: RULE_VERSION,
+    callConcurrency: CALL_CONCURRENCY,
+    store: options.store,
+    now,
+    emit: options.emit,
+    async loadExtra(record) {
+      const segments = new Map<number, Map<number, StoredSegment>>();
+      const drawings = new Map<number, CanvasDocument>();
+      for (const asset of await options.store.listGameAssets(record.matchId)) {
+        if (asset.kind === 'segment') {
+          const round = segments.get(asset.round) ?? new Map<number, StoredSegment>();
+          round.set(asset.segment, asset.data as StoredSegment);
+          segments.set(asset.round, round);
+        } else if (asset.kind === 'drawing')
+          drawings.set(asset.round, asset.data as CanvasDocument);
+      }
+      return { segments, drawings, snapshotsAskedAt: new Map() };
+    },
+    isFinished: (state) => state.finished,
+    eventsOf: (state) => ({ feed: state.finished ? 0 : state.round.feed.length }),
+    resultOf: (state) => ({ totals: state.totals }),
+    view,
+    schedule,
+    onPause(runtime, at) {
+      runtime.extra.snapshotsAskedAt.clear();
+      return rules.pause(runtime.state, at);
+    },
+  });
 
   function cancelRequest(state: rules.MatchState, requestId: string): rules.MatchState {
     const parts = requestId.split(':');
@@ -390,12 +315,11 @@ export function createDrawGuessService(options: DrawGuessServiceOptions) {
     return rules.setExtraStatus(state, Number(parts[2]), 'cancelled');
   }
 
-  /** 对一个角色发起一次模型调用，先记下“已发出”，再记结果。被中止或失败时抛出。 */
-  async function callModel(
+  function callModel(
     runtime: Runtime,
     input: {
       seat: string;
-      purpose: GameModelPurpose;
+      purpose: DrawGuessPurpose;
       round: number;
       prompt: string;
       schema: Record<string, unknown>;
@@ -403,60 +327,22 @@ export function createDrawGuessService(options: DrawGuessServiceOptions) {
       signal: AbortSignal;
     },
   ): Promise<unknown> {
-    const seat = rules.seatOf(runtime.state, input.seat);
-    const stored = runtime.record.seats.find((item) => item.seatId === input.seat);
-    if (!seat.characterId || !stored?.characterRevision) throw new Error('not-a-character');
-    const callId = randomUUID();
-    await options.store.beginGameModelCall({
-      callId,
-      matchId: runtime.id,
-      round: input.round,
-      seatId: input.seat,
-      purpose: input.purpose,
-      now: now(),
-    });
-    runtime.modelCalls += 1;
-    try {
-      const result = await options.model.request({
-        character: {
-          characterId: seat.characterId,
-          revision: stored.characterRevision,
-          name: seat.name,
-        },
-        ...(runtime.seatModels[input.seat]?.selection
-          ? { selection: runtime.seatModels[input.seat]!.selection! }
-          : {}),
+    return callCharacterModel(
+      { store: options.store, model: options.model, now, customErrorCode },
+      runtime,
+      {
+        seat: input.seat,
+        purpose: input.purpose as GameModelPurpose,
+        round: input.round,
         prompt: input.prompt,
-        outputSchema: input.schema,
+        schema: input.schema,
         ...(input.image
           ? { image: { dataUrl: input.image, width: SNAPSHOT_WIDTH, height: SNAPSHOT_HEIGHT } }
           : {}),
         timeoutMs: TIMEOUT[input.purpose],
         signal: input.signal,
-      });
-      await options.store.settleGameModelCall({
-        callId,
-        status: 'settled',
-        ...(result.usage !== undefined ? { usage: result.usage } : {}),
-        now: now(),
-      });
-      return result.value;
-    } catch (error) {
-      await options.store
-        .settleGameModelCall({ callId, status: 'failed', errorCode: errorCode(error), now: now() })
-        .catch(() => undefined);
-      throw error;
-    }
-  }
-
-  function errorCode(error: unknown): string {
-    if (error instanceof InvalidStrokesError) return 'invalid-strokes';
-    if (error instanceof GameCenterError) return error.code;
-    if (!(error instanceof Error)) return 'failed';
-    if (error.name === 'AbortError') return 'aborted';
-    // 内部错误码（如 private-model-output-limit）不含用户内容，可以原样记录。
-    if (/^[a-z0-9-]{3,60}$/.test(error.message)) return error.message;
-    return error.name.slice(0, 60) || 'failed';
+      },
+    );
   }
 
   function promptContext(state: rules.MatchState, seatId: string): PromptContext {
@@ -549,7 +435,7 @@ export function createDrawGuessService(options: DrawGuessServiceOptions) {
       })
       .catch(() => undefined);
     if (result.state !== runtime.state)
-      await commit(runtime, result.state, {
+      await rt.commit(runtime, result.state, {
         seat: seatId,
         actor: 'character',
         action: { op: 'say' },
@@ -558,12 +444,14 @@ export function createDrawGuessService(options: DrawGuessServiceOptions) {
 
   /** 后台任务结束后回到这局的串行队列里写结果。局已暂停或轮次已变时丢弃。 */
   function settle(runtime: Runtime, round: number, apply: () => Promise<void>): Promise<void> {
-    return serial(runtime, async () => {
-      if (runtime.status !== 'active' || runtime.state.round.index !== round) return;
-      await apply();
-      await schedule(runtime);
-      publish(runtime);
-    }).catch((error: unknown) => log(`[game-center] 写入结果失败：${errorCode(error)}`));
+    return rt
+      .serial(runtime, async () => {
+        if (runtime.status !== 'active' || runtime.state.round.index !== round) return;
+        await apply();
+        await schedule(runtime);
+        rt.publish(runtime);
+      })
+      .catch((error: unknown) => log(`[game-center] 写入结果失败：${errorCode(error)}`));
   }
 
   function enqueueDraw(runtime: Runtime, round: number) {
@@ -609,7 +497,7 @@ export function createDrawGuessService(options: DrawGuessServiceOptions) {
           if (!drawn) {
             const skipped = rules.skipRound(runtime.state, round, now());
             if (skipped.ok)
-              await commit(runtime, skipped.state, {
+              await rt.commit(runtime, skipped.state, {
                 seat: painter,
                 actor: 'system',
                 action: { op: 'skip-round' },
@@ -635,7 +523,7 @@ export function createDrawGuessService(options: DrawGuessServiceOptions) {
             data: segment,
             now: now(),
           });
-          runtime.segments.set(round, new Map([[0, segment]]));
+          runtime.extra.segments.set(round, new Map([[0, segment]]));
           const applied = rules.applyAiDrawing(runtime.state, {
             round,
             choice: drawn.choice,
@@ -643,7 +531,7 @@ export function createDrawGuessService(options: DrawGuessServiceOptions) {
             now: now(),
           });
           if (!applied.ok) return;
-          await commit(runtime, applied.state, {
+          await rt.commit(runtime, applied.state, {
             seat: painter,
             actor: 'character',
             action: { op: 'draw', choice: drawn.choice },
@@ -666,7 +554,7 @@ export function createDrawGuessService(options: DrawGuessServiceOptions) {
       maxWaitMs: LOOK_QUEUE_MS,
       onExpire: () =>
         void settle(runtime, round, async () => {
-          await commit(runtime, rules.setLookStatus(runtime.state, seatId, look, 'cancelled'), {
+          await rt.commit(runtime, rules.setLookStatus(runtime.state, seatId, look, 'cancelled'), {
             seat: seatId,
             actor: 'system',
             action: { op: 'look-expired', look },
@@ -708,7 +596,7 @@ export function createDrawGuessService(options: DrawGuessServiceOptions) {
             const guessed = rules.guess(next, seatId, [...text].slice(0, 20).join(''), now());
             if (guessed.ok) next = guessed.state;
           }
-          await commit(runtime, next, {
+          await rt.commit(runtime, next, {
             seat: seatId,
             actor: 'character',
             action: { op: 'look', look },
@@ -747,7 +635,7 @@ export function createDrawGuessService(options: DrawGuessServiceOptions) {
           );
           line = value.say;
           if (value.add && value.strokes?.length) {
-            const index = runtime.segments.get(round)?.size ?? 1;
+            const index = runtime.extra.segments.get(round)?.size ?? 1;
             shapes = toCanvasShapes(
               parseStrokes(value.strokes, MAX_EXTRA_STROKES),
               `r${round}s${index}`,
@@ -759,7 +647,7 @@ export function createDrawGuessService(options: DrawGuessServiceOptions) {
         if (signal.aborted) return;
         await settle(runtime, round, async () => {
           if (!shapes) {
-            await commit(runtime, rules.setExtraStatus(runtime.state, attempt, 'done'), {
+            await rt.commit(runtime, rules.setExtraStatus(runtime.state, attempt, 'done'), {
               seat: painter,
               actor: 'character',
               action: { op: 'extra', attempt, add: false },
@@ -795,11 +683,11 @@ export function createDrawGuessService(options: DrawGuessServiceOptions) {
               data: segment,
               now: now(),
             });
-            const stored = runtime.segments.get(round) ?? new Map<number, StoredSegment>();
+            const stored = runtime.extra.segments.get(round) ?? new Map<number, StoredSegment>();
             stored.set(placed.index, segment);
-            runtime.segments.set(round, stored);
+            runtime.extra.segments.set(round, stored);
           }
-          await commit(runtime, applied.state, {
+          await rt.commit(runtime, applied.state, {
             seat: painter,
             actor: 'character',
             action: { op: 'extra', attempt, add: !applied.value.dropped },
@@ -880,7 +768,7 @@ export function createDrawGuessService(options: DrawGuessServiceOptions) {
         const text = line;
         await settle(runtime, round, async () => {
           if (runtime.state.round.phase !== 'reveal') return;
-          await commit(runtime, rules.setRemark(runtime.state, round, speaker.id, text), {
+          await rt.commit(runtime, rules.setRemark(runtime.state, round, speaker.id, text), {
             seat: speaker.id,
             actor: 'character',
             action: { op: 'remark' },
@@ -897,12 +785,12 @@ export function createDrawGuessService(options: DrawGuessServiceOptions) {
   }
 
   async function createMatch(
-    input: Extract<GameCenterRequest, { op: 'create-match' }>,
+    input: Extract<DrawGuessRequest, { op: 'create-match' }>,
   ): Promise<MatchView> {
     const model = await options.model.describe();
     const chosen = input.models ?? {};
     // 每位角色都要能看图；指定了模型的角色按指定的检查。
-    const seatModels = new Map<string, { selection?: GameModelSelection; label: string }>();
+    const seatModels = new Map<string, SeatModelAssignment>();
     for (const characterId of new Set(input.characterIds)) {
       const selection = chosen[characterId];
       const info = selection ? await options.model.describe(selection) : model;
@@ -965,47 +853,27 @@ export function createDrawGuessService(options: DrawGuessServiceOptions) {
       }),
       now: now(),
     });
-    const runtime = await load(id);
-    await serial(runtime, () => schedule(runtime));
-    return view(runtime);
-  }
-
-  async function act(
-    matchId: string,
-    task: (runtime: Runtime) => Promise<void>,
-    clientActionId?: string,
-  ): Promise<MatchView> {
-    const runtime = await load(matchId);
-    await serial(runtime, async () => {
-      // 网络重试送来的同一动作：返回当前视图，不重复执行。
-      if (
-        clientActionId &&
-        (await options.store.findGameAction({ matchId, clientActionId })) !== null
-      )
-        return;
-      await task(runtime);
-      await schedule(runtime);
-    });
-    publish(runtime);
+    const runtime = await rt.load(id);
+    await rt.serial(runtime, () => schedule(runtime));
     return view(runtime);
   }
 
   async function systemTick(runtime: Runtime) {
     const next = rules.tick(runtime.state, now());
     if (next !== runtime.state)
-      await commit(runtime, next, { seat: null, actor: 'system', action: { op: 'tick' } });
+      await rt.commit(runtime, next, { seat: null, actor: 'system', action: { op: 'tick' } });
   }
 
   async function handleSnapshot(runtime: Runtime, requestId: string, image: string) {
     requireActive(runtime);
     if (!isSnapshotPng(image)) throw new GameCenterError('game-invalid-request');
     if (!snapshotRequests(runtime.state).includes(requestId)) return;
-    runtime.snapshotsAskedAt.delete(requestId);
+    runtime.extra.snapshotsAskedAt.delete(requestId);
     const [roundText, kind, a, b] = requestId.split(':');
     const round = Number(roundText);
     if (kind === 'look') {
       const look = Number(b);
-      await commit(runtime, rules.setLookStatus(runtime.state, a!, look, 'calling'), {
+      await rt.commit(runtime, rules.setLookStatus(runtime.state, a!, look, 'calling'), {
         seat: a!,
         actor: 'system',
         action: { op: 'snapshot', requestId },
@@ -1014,7 +882,7 @@ export function createDrawGuessService(options: DrawGuessServiceOptions) {
       return;
     }
     const attempt = Number(a);
-    await commit(runtime, rules.setExtraStatus(runtime.state, attempt, 'calling'), {
+    await rt.commit(runtime, rules.setExtraStatus(runtime.state, attempt, 'calling'), {
       seat: runtime.state.round.painter,
       actor: 'system',
       action: { op: 'snapshot', requestId },
@@ -1036,7 +904,7 @@ export function createDrawGuessService(options: DrawGuessServiceOptions) {
         ? pickReplier({ text, characters, pacing: next.round.pacing })
         : undefined;
     if (replier) next = rules.countUserReply(next);
-    const outcome = await commit(
+    const outcome = await rt.commit(
       runtime,
       next,
       { seat: next.userSeat, actor: 'user', action: { op: 'chat' } },
@@ -1064,7 +932,7 @@ export function createDrawGuessService(options: DrawGuessServiceOptions) {
       if (result.error === 'timeout') await systemTick(runtime);
       throw new GameCenterError('game-rule');
     }
-    await commit(
+    await rt.commit(
       runtime,
       result.state,
       { seat: runtime.state.userSeat, actor: 'user', action: { op: 'guess', text } },
@@ -1072,92 +940,31 @@ export function createDrawGuessService(options: DrawGuessServiceOptions) {
     );
   }
 
-  async function pauseRuntime(runtime: Runtime) {
-    runtime.queue.abortAll();
-    runtime.snapshotsAskedAt.clear();
-    await commit(
-      runtime,
-      rules.pause(runtime.state, now()),
-      { seat: null, actor: 'system', action: { op: 'pause' } },
-      null,
-      'paused',
-    );
-  }
-
-  const COMPANIONS_SHOWN = 5;
-
-  /** 主屏小组件的数据：最近一局没下完的对局，按最近一起玩的顺序列出角色。 */
-  async function homeSummary() {
-    const records = await options.store.listGameMatches({ game: GAME_ID, limit: 100 });
-    const unfinished = records.find(
-      (record) => record.status === 'paused' || record.status === 'active',
-    );
-    const library = await options.characters.list().catch(() => []);
-    const seen = new Map<string, { name: string; matches: number }>();
-    for (const record of records)
-      for (const seat of record.seats) {
-        if (seat.kind !== 'character' || !seat.characterId) continue;
-        const entry = seen.get(seat.characterId) ?? { name: seat.displayName, matches: 0 };
-        entry.matches += 1;
-        seen.set(seat.characterId, entry);
-      }
-    const companions = [...seen.entries()]
-      .slice(0, COMPANIONS_SHOWN)
-      .map(([characterId, entry]) => {
-        const current = library.find((item) => item.characterId === characterId);
-        return {
-          characterId,
-          name: current?.name ?? entry.name,
-          avatar: current?.avatar ?? null,
-          matches: entry.matches,
-        };
-      });
-    return {
-      resume: unfinished ? { ...summary(unfinished), game: GAME_ID } : null,
-      companions,
-      companionCount: seen.size,
-    };
-  }
-
-  async function request(input: GameCenterRequest): Promise<GameCenterResponse> {
+  async function request(input: DrawGuessRequest): Promise<GameCenterResponse> {
     switch (input.op) {
-      case 'list-characters': {
-        const characters = await options.characters.list();
-        return {
-          op: 'list-characters',
-          characters: characters.map(({ revision: _revision, ...item }) => item),
-        };
-      }
-      case 'user-identity':
-      case 'character-models':
-      case 'set-character-model':
-        // 由主进程直接回答，不会转到这里。
-        throw new GameCenterError('game-invalid-request');
-      case 'home-summary':
-        return { op: 'home-summary', ...(await homeSummary()) };
-      case 'describe-model':
-        return { op: 'describe-model', model: await options.model.describe() };
       case 'list-matches': {
         const records = await options.store.listGameMatches({ game: GAME_ID, limit: 20 });
-        return { op: 'list-matches', matches: records.map(summary) };
+        return { op: 'list-matches', game: GAME_ID, matches: records.map(summary) };
       }
       case 'create-match':
-        return { op: 'match', view: await createMatch(input) };
+        return { op: 'match', game: GAME_ID, view: await createMatch(input) };
       case 'get-match':
-        return { op: 'match', view: view(await load(input.matchId)) };
+        return { op: 'match', game: GAME_ID, view: view(await rt.load(input.matchId)) };
       case 'pause':
         return {
           op: 'match',
-          view: await act(input.matchId, async (runtime) => {
-            if (runtime.status === 'active') await pauseRuntime(runtime);
+          game: GAME_ID,
+          view: await rt.act(input.matchId, async (runtime) => {
+            if (runtime.status === 'active') await rt.pauseOne(runtime);
           }),
         };
       case 'resume':
         return {
           op: 'match',
-          view: await act(input.matchId, async (runtime) => {
+          game: GAME_ID,
+          view: await rt.act(input.matchId, async (runtime) => {
             if (runtime.status !== 'paused') return;
-            await commit(
+            await rt.commit(
               runtime,
               rules.resume(runtime.state, now()),
               { seat: null, actor: 'user', action: { op: 'resume' } },
@@ -1169,10 +976,11 @@ export function createDrawGuessService(options: DrawGuessServiceOptions) {
       case 'abandon':
         return {
           op: 'match',
-          view: await act(input.matchId, async (runtime) => {
+          game: GAME_ID,
+          view: await rt.act(input.matchId, async (runtime) => {
             if (runtime.status !== 'active' && runtime.status !== 'paused') return;
             runtime.queue.abortAll();
-            await commit(
+            await rt.commit(
               runtime,
               rules.pause(runtime.state, now()),
               { seat: null, actor: 'user', action: { op: 'abandon' } },
@@ -1181,24 +989,22 @@ export function createDrawGuessService(options: DrawGuessServiceOptions) {
             );
           }),
         };
-      case 'delete-match': {
-        const runtime = runtimes.get(input.matchId);
-        runtime?.queue.close();
-        runtimes.delete(input.matchId);
-        await options.store.deleteGameMatch(input.matchId);
+      case 'delete-match':
+        await rt.deleteMatch(input.matchId);
         return { op: 'deleted' };
-      }
       case 'tick':
         return {
           op: 'match',
-          view: await act(input.matchId, async (runtime) => {
+          game: GAME_ID,
+          view: await rt.act(input.matchId, async (runtime) => {
             if (runtime.status === 'active') await systemTick(runtime);
           }),
         };
       case 'choose-word':
         return {
           op: 'match',
-          view: await act(
+          game: GAME_ID,
+          view: await rt.act(
             input.matchId,
             async (runtime) => {
               requireActive(runtime);
@@ -1209,7 +1015,7 @@ export function createDrawGuessService(options: DrawGuessServiceOptions) {
                 now(),
               );
               if (!result.ok) throw new GameCenterError('game-rule');
-              await commit(
+              await rt.commit(
                 runtime,
                 result.state,
                 {
@@ -1226,7 +1032,8 @@ export function createDrawGuessService(options: DrawGuessServiceOptions) {
       case 'guess':
         return {
           op: 'match',
-          view: await act(
+          game: GAME_ID,
+          view: await rt.act(
             input.matchId,
             (runtime) => userGuess(runtime, input.text, input.clientActionId),
             input.clientActionId,
@@ -1235,7 +1042,8 @@ export function createDrawGuessService(options: DrawGuessServiceOptions) {
       case 'chat':
         return {
           op: 'accepted',
-          view: await act(
+          game: GAME_ID,
+          view: await rt.act(
             input.matchId,
             (runtime) => userChat(runtime, input.text, input.clientActionId),
             input.clientActionId,
@@ -1244,9 +1052,10 @@ export function createDrawGuessService(options: DrawGuessServiceOptions) {
       case 'set-banter':
         return {
           op: 'match',
-          view: await act(input.matchId, async (runtime) => {
+          game: GAME_ID,
+          view: await rt.act(input.matchId, async (runtime) => {
             if (runtime.status !== 'active' && runtime.status !== 'paused') return;
-            await commit(runtime, rules.setBanter(runtime.state, input.banter as BanterLevel), {
+            await rt.commit(runtime, rules.setBanter(runtime.state, input.banter as BanterLevel), {
               seat: runtime.state.userSeat,
               actor: 'user',
               action: { op: 'set-banter', banter: input.banter },
@@ -1254,8 +1063,8 @@ export function createDrawGuessService(options: DrawGuessServiceOptions) {
           }),
         };
       case 'save-drawing': {
-        const runtime = await load(input.matchId);
-        await serial(runtime, async () => {
+        const runtime = await rt.load(input.matchId);
+        await rt.serial(runtime, async () => {
           const { state } = runtime;
           if (
             state.finished ||
@@ -1271,14 +1080,15 @@ export function createDrawGuessService(options: DrawGuessServiceOptions) {
             data: input.document,
             now: now(),
           });
-          runtime.drawings.set(input.round, input.document);
+          runtime.extra.drawings.set(input.round, input.document);
         });
-        return { op: 'match', view: view(runtime) };
+        return { op: 'match', game: GAME_ID, view: view(runtime) };
       }
       case 'snapshot':
         return {
           op: 'accepted',
-          view: await act(input.matchId, (runtime) =>
+          game: GAME_ID,
+          view: await rt.act(input.matchId, (runtime) =>
             handleSnapshot(runtime, input.requestId, input.image),
           ),
         };
@@ -1287,35 +1097,10 @@ export function createDrawGuessService(options: DrawGuessServiceOptions) {
 
   return {
     request,
-    /** 游戏中心窗口关闭：所有进行中的对局暂停，进行中的调用中止，不消耗机会。 */
-    async pauseAll(): Promise<void> {
-      for (const runtime of runtimes.values())
-        await serial(runtime, async () => {
-          if (runtime.status === 'active') await pauseRuntime(runtime);
-        }).catch(() => undefined);
-    },
-    /** 启动时：上次异常退出时进行中的对局改为暂停；结果不明的调用已由存储标为未知。 */
-    async recover(): Promise<void> {
-      const { matchIds } = await options.store.recoverGameMatches();
-      for (const id of matchIds) {
-        const record = await options.store.getGameMatch(id);
-        if (!record || record.game !== GAME_ID || record.ruleVersion !== RULE_VERSION) continue;
-        const runtime = await load(id);
-        await serial(runtime, () =>
-          commit(
-            runtime,
-            rules.pause(runtime.state, record.updatedAt),
-            { seat: null, actor: 'system', action: { op: 'recover' } },
-            null,
-            'paused',
-          ),
-        ).catch(() => undefined);
-      }
-    },
-    close(): void {
-      for (const runtime of runtimes.values()) runtime.queue.close();
-      runtimes.clear();
-    },
+    summary,
+    pauseAll: rt.pauseAll,
+    recover: rt.recover,
+    close: rt.close,
   };
 }
 

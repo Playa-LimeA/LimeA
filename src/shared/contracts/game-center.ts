@@ -24,21 +24,11 @@ const pngDataUrl = z
   .max(Math.ceil((SNAPSHOT_MAX_BYTES * 4) / 3) + 32)
   .regex(/^data:image\/png;base64,[A-Za-z0-9+/=]+$/);
 
-export const gameCenterRequestSchema = z.discriminatedUnion('op', [
-  z.strictObject({ op: z.literal('list-characters') }),
-  z.strictObject({ op: z.literal('user-identity') }),
-  z.strictObject({ op: z.literal('home-summary') }),
-  z.strictObject({ op: z.literal('character-models') }),
-  z.strictObject({
-    op: z.literal('set-character-model'),
-    characterId,
-    selection: modelSelection.nullable(),
-  }),
-  z.strictObject({ op: z.literal('describe-model') }),
+export const drawGuessRequestSchema = z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('list-matches') }),
   z.strictObject({
     op: z.literal('create-match'),
-    characterIds: z.array(z.string().min(1).max(128)).min(1).max(5),
+    characterIds: z.array(characterId).min(1).max(5),
     drawsEach: z.union([z.literal(1), z.literal(2)]),
     banter,
     /** 由主进程按用户资料填入，界面传来的值会被覆盖。 */
@@ -84,6 +74,30 @@ export const gameCenterRequestSchema = z.discriminatedUnion('op', [
     image: pngDataUrl,
   }),
 ]);
+export type DrawGuessRequest = z.infer<typeof drawGuessRequestSchema>;
+
+const sharedRequestSchema = z.discriminatedUnion('op', [
+  z.strictObject({ op: z.literal('list-characters') }),
+  z.strictObject({ op: z.literal('user-identity') }),
+  z.strictObject({ op: z.literal('home-summary') }),
+  z.strictObject({ op: z.literal('character-models') }),
+  z.strictObject({
+    op: z.literal('set-character-model'),
+    characterId,
+    selection: modelSelection.nullable(),
+  }),
+  z.strictObject({ op: z.literal('describe-model') }),
+]);
+
+const gameRequestSchema = z.discriminatedUnion('game', [
+  z.strictObject({
+    op: z.literal('game'),
+    game: z.literal('draw-guess'),
+    input: drawGuessRequestSchema,
+  }),
+]);
+
+export const gameCenterRequestSchema = z.union([sharedRequestSchema, gameRequestSchema]);
 
 export type GameCenterRequest = z.infer<typeof gameCenterRequestSchema>;
 
@@ -101,9 +115,11 @@ export interface GameUserIdentity {
   avatar: string | null;
 }
 
+export type GameMatchSummary = MatchSummary;
+
 /** 主屏小组件：最近一局没下完的对局，以及一起玩过的角色。 */
 export interface GameHomeSummary {
-  resume: (MatchSummary & { game: 'draw-guess' }) | null;
+  resume: (GameMatchSummary & { game: 'draw-guess' }) | null;
   companions: { characterId: string; name: string; avatar: string | null; matches: number }[];
   /** 一起玩过的角色总数（companions 只列最近的几位）。 */
   companionCount: number;
@@ -135,12 +151,12 @@ export type GameCenterResponse =
   | ({ op: 'home-summary' } & GameHomeSummary)
   | ({ op: 'character-models' } & GameCharacterModels)
   | { op: 'describe-model'; model: GameModelInfo | null }
-  | { op: 'list-matches'; matches: MatchSummary[] }
-  | { op: 'match'; view: MatchView }
+  | { op: 'list-matches'; game: 'draw-guess'; matches: MatchSummary[] }
+  | { op: 'match'; game: 'draw-guess'; view: MatchView }
   | { op: 'deleted' }
-  | { op: 'accepted'; view: MatchView };
+  | { op: 'accepted'; game: 'draw-guess'; view: MatchView };
 
-export type GameCenterEvent = { type: 'match'; view: MatchView };
+export type GameCenterEvent = { type: 'match'; game: 'draw-guess'; view: MatchView };
 
 export const GAME_CENTER_ERRORS = [
   'game-invalid-request',
