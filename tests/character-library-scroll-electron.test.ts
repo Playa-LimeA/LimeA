@@ -23,8 +23,9 @@ test('角色管理在卡片列表与编辑区域都能用滚轮上下滚动', { 
     env,
   });
   try {
-    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(1000, 700));
+    // 启动返回时主窗口可能尚未创建，先等到窗口再调整尺寸。
     const page = await app.firstWindow();
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(1000, 700));
     page.setDefaultTimeout(15_000);
     await page.waitForFunction(() => Boolean(window.limea));
     await page.evaluate(async () => {

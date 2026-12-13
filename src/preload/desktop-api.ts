@@ -259,6 +259,7 @@ export function createDesktopApi(): DesktopApi {
     minimizeWindow: () => ipcRenderer.invoke(DESKTOP_IPC.windowMinimize),
     toggleMaximizeWindow: () => ipcRenderer.invoke(DESKTOP_IPC.windowToggleMaximize),
     closeWindow: () => ipcRenderer.invoke(DESKTOP_IPC.windowClose),
+    openGameCenter: () => ipcRenderer.invoke(DESKTOP_IPC.openGameCenter),
     quitApp: () => ipcRenderer.invoke(DESKTOP_IPC.appQuit),
     onWindowStateChanged(listener) {
       const onChanged = (_event: IpcRendererEvent, state: WindowState): void => listener(state);

@@ -3,7 +3,7 @@ import { createUiHost } from '../../plugins/renderer/ui-host';
 import { mountBackgroundLayer } from '../../plugins/renderer/background-layer';
 import { defaultUi } from '../../ui/default';
 import { showRecovery } from '../recovery/show-recovery';
-import { createRendererI18n, isFirstLaunchSurface } from '../i18n/create-renderer-i18n';
+import { createRendererI18n, readRendererSurface } from '../i18n/create-renderer-i18n';
 
 export function startRenderer(container: HTMLElement): () => void {
   const localization = createRendererI18n();
@@ -11,9 +11,9 @@ export function startRenderer(container: HTMLElement): () => void {
   let disposed = false;
 
   // 背景层独立于 UI 插件：装载失败不阻塞聊天界面，仍落在默认背景上。
-  // 引导窗口不能调用插件接口，因此不装载背景层。
+  // 引导窗口和游戏中心窗口不能调用插件接口，因此只在工作区主窗口装载背景层。
   let background: ReturnType<typeof mountBackgroundLayer> | undefined;
-  if (!isFirstLaunchSurface()) {
+  if (readRendererSurface() === 'workspace') {
     try {
       background = mountBackgroundLayer(createDesktopClient(localization.instance));
     } catch (error) {

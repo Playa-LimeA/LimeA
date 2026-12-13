@@ -133,6 +133,8 @@ export interface DesktopApi
   minimizeWindow(): Promise<void>;
   toggleMaximizeWindow(): Promise<WindowState>;
   closeWindow(): Promise<void>;
+  /** 打开或聚焦独立的游戏中心窗口；只接受主窗口调用。 */
+  openGameCenter(): Promise<void>;
   quitApp(): Promise<void>;
   onWindowStateChanged(listener: (state: WindowState) => void): () => void;
 }

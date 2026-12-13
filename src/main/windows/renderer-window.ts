@@ -41,7 +41,10 @@ export function readRendererWindowState(window: BrowserWindow | undefined): Wind
   };
 }
 
-export function loadRendererWindow(window: BrowserWindow, surface?: 'first-launch'): Promise<void> {
+export function loadRendererWindow(
+  window: BrowserWindow,
+  surface?: 'first-launch' | 'game-center',
+): Promise<void> {
   const contents = window.webContents;
   contents.setWindowOpenHandler(({ url }) => {
     try {

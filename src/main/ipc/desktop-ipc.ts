@@ -108,6 +108,7 @@ import type { createUserProfileStore } from '../settings/user-profile-store';
 import type { createAppearanceSettingsStore } from '../settings/appearance-settings-store';
 import type { createFirstLaunchSetup } from '../settings/first-launch-setup';
 import type { createFirstLaunchWindow } from '../windows/first-launch-window';
+import type { GameCenterWindow } from '../windows/game-center-window';
 import { resolveThemeColors } from '../../shared/contracts/appearance';
 import type {
   ChatMessage,
@@ -156,6 +157,7 @@ export function registerDesktopIpc(
   },
   appUpdates: ReturnType<typeof createAppUpdateHost>,
   announcements: ReturnType<typeof createAnnouncementService>,
+  gameCenter: GameCenterWindow,
 ): () => Promise<void> {
   const confirmExternalWork = createExternalWorkConfirmation();
   const subscriptions = new Map<string, object>();
@@ -169,10 +171,16 @@ export function registerDesktopIpc(
       ),
     ).then(() => undefined);
   };
-  function assertFrame(event: IpcMainInvokeEvent, allowFirstLaunch: boolean): BrowserWindow {
-    const candidates = [windows.getMainWindow()];
-    if (allowFirstLaunch) candidates.push(firstLaunch.window.getWindow());
-    for (const window of candidates) {
+  type FrameSource = 'main' | 'first-launch' | 'game-center';
+  const sourceWindow = (source: FrameSource): BrowserWindow | undefined =>
+    source === 'main'
+      ? windows.getMainWindow()
+      : source === 'first-launch'
+        ? firstLaunch.window.getWindow()
+        : gameCenter.getWindow();
+  /** 按接口传入允许的窗口来源；未列出的窗口一律拒绝。 */
+  function assertFrame(event: IpcMainInvokeEvent, sources: readonly FrameSource[]): BrowserWindow {
+    for (const window of sources.map(sourceWindow)) {
       if (
         window &&
         !window.isDestroyed() &&
@@ -183,8 +191,12 @@ export function registerDesktopIpc(
     }
     throw new Error(tHost('errors.requestSource'));
   }
-  const assertMainFrame = (event: IpcMainInvokeEvent) => assertFrame(event, false);
-  const assertFirstLaunchFrame = (event: IpcMainInvokeEvent) => assertFrame(event, true);
+  const assertMainFrame = (event: IpcMainInvokeEvent) => assertFrame(event, ['main']);
+  const assertFirstLaunchFrame = (event: IpcMainInvokeEvent) =>
+    assertFrame(event, ['main', 'first-launch']);
+  // 游戏中心窗口只开放窗口控制、外观读取和系统语言。
+  const assertShellFrame = (event: IpcMainInvokeEvent) =>
+    assertFrame(event, ['main', 'first-launch', 'game-center']);
 
   function ownWindowRequest(event: IpcMainInvokeEvent, window: BrowserWindow): () => boolean {
     const sender = event.sender;
@@ -1068,7 +1080,7 @@ export function registerDesktopIpc(
     };
   });
   ipcMain.handle(DESKTOP_IPC.getSystemLanguage, (event) => {
-    assertFirstLaunchFrame(event);
+    assertShellFrame(event);
     return getSystemLanguage();
   });
   ipcMain.handle(DESKTOP_IPC.getStartupState, (event) => {
@@ -1076,20 +1088,28 @@ export function registerDesktopIpc(
     return startup.getSnapshot();
   });
   ipcMain.handle(DESKTOP_IPC.windowGetState, (event) => {
-    const window = assertFirstLaunchFrame(event);
-    return window === firstLaunch.window.getWindow()
-      ? firstLaunch.window.getWindowState()
-      : windows.getWindowState();
+    const window = assertShellFrame(event);
+    if (window === firstLaunch.window.getWindow()) return firstLaunch.window.getWindowState();
+    if (window === gameCenter.getWindow()) return gameCenter.getWindowState();
+    return windows.getWindowState();
   });
   ipcMain.handle(DESKTOP_IPC.windowMinimize, (event) => {
-    assertFirstLaunchFrame(event).minimize();
+    assertShellFrame(event).minimize();
   });
   ipcMain.handle(DESKTOP_IPC.windowToggleMaximize, (event) => {
-    assertMainFrame(event);
-    return windows.toggleMaximize();
+    // 引导窗口固定尺寸，不接受最大化。
+    const window = assertFrame(event, ['main', 'game-center']);
+    if (window !== gameCenter.getWindow()) return windows.toggleMaximize();
+    if (window.isMaximized()) window.unmaximize();
+    else window.maximize();
+    return gameCenter.getWindowState();
   });
   ipcMain.handle(DESKTOP_IPC.windowClose, (event) => {
-    assertFirstLaunchFrame(event).close();
+    assertShellFrame(event).close();
+  });
+  ipcMain.handle(DESKTOP_IPC.openGameCenter, async (event) => {
+    assertMainFrame(event);
+    await gameCenter.openOrFocus();
   });
   ipcMain.handle(DESKTOP_IPC.appQuit, (event) => {
     assertMainFrame(event);
@@ -1624,7 +1644,7 @@ export function registerDesktopIpc(
     return userProfile.removeAvatar();
   });
   ipcMain.handle(DESKTOP_IPC.getAppearanceSettings, (event) => {
-    assertFirstLaunchFrame(event);
+    assertShellFrame(event);
     return appearanceSettings.get();
   });
   ipcMain.handle(DESKTOP_IPC.saveAppearanceSettings, async (event, input: unknown) => {
@@ -1757,6 +1777,9 @@ export function registerDesktopIpc(
   const unsubscribeFirstLaunchWindowState = firstLaunch.window.onWindowStateChanged((state) =>
     sendWindowState(firstLaunch.window.getWindow(), state),
   );
+  const unsubscribeGameCenterWindowState = gameCenter.onWindowStateChanged((state) =>
+    sendWindowState(gameCenter.getWindow(), state),
+  );
 
   return async () => {
     disposeProjectEditor();
@@ -1782,6 +1805,7 @@ export function registerDesktopIpc(
     unsubscribe();
     unsubscribeWindowState();
     unsubscribeFirstLaunchWindowState();
+    unsubscribeGameCenterWindowState();
     ipcMain.removeHandler(DESKTOP_IPC.chatChooseWorkspace);
     for (const name of [
       DESKTOP_IPC.getSkills,
@@ -1864,6 +1888,7 @@ export function registerDesktopIpc(
     ipcMain.removeHandler(DESKTOP_IPC.windowMinimize);
     ipcMain.removeHandler(DESKTOP_IPC.windowToggleMaximize);
     ipcMain.removeHandler(DESKTOP_IPC.windowClose);
+    ipcMain.removeHandler(DESKTOP_IPC.openGameCenter);
     ipcMain.removeHandler(DESKTOP_IPC.appQuit);
     ipcMain.removeHandler(DESKTOP_IPC.chatListSessions);
     ipcMain.removeHandler(DESKTOP_IPC.chatListWorkSessionAttention);

@@ -57,6 +57,7 @@ import {
 import { CharacterAvatar, characterAvatarUrl } from '../../components/character-avatar';
 import { workspaceName, type Workspace } from '../../../../shared/contracts/workspaces';
 import { Button } from '../../components/ui/button';
+import { GameCenterLaunch } from './game-center-launch';
 import { Skeleton } from '../../components/ui/skeleton';
 import {
   Dialog,
@@ -939,6 +940,7 @@ export function WorkspaceSidebar({
             <TreePalm aria-hidden="true" />
             <span>{t('chat.moments')}</span>
           </Button>
+          <GameCenterLaunch services={services} />
         </nav>
 
         <div className="sidebar-view-toolbar">

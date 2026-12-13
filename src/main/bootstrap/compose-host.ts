@@ -9,10 +9,16 @@ import {
   type PluginDialogResult,
   type PluginRecord,
 } from '../../shared/contracts/plugin-management';
-import { app, dialog, powerMonitor, safeStorage } from 'electron';
+import { app, BrowserWindow, dialog, powerMonitor, safeStorage, screen } from 'electron';
 import log from 'electron-log/main';
 import { createWindowManager } from '../windows/window-manager';
 import { createFirstLaunchWindow } from '../windows/first-launch-window';
+import { createGameCenterWindow } from '../windows/game-center-window';
+import {
+  loadRendererWindow,
+  readRendererBackgroundColor,
+  rendererWindowOptions,
+} from '../windows/renderer-window';
 import { attachTextContextMenu } from '../windows/text-context-menu';
 import { registerTeamDesktopReminderIpc } from '../ipc/team-desktop-reminder-ipc';
 import { registerDesktopIpc } from '../ipc/desktop-ipc';
@@ -76,6 +82,29 @@ export function composeHost(
       // 等原生 close 事件退出再调用 quit，避免嵌套关闭流程互相取消。
       setImmediate(() => app.quit());
     },
+  });
+  const gameCenterWindow = createGameCenterWindow({
+    isQuitting: windowOptions.isQuitting,
+    stateFilePath: join(app.getPath('userData'), 'settings', 'game-center-window-state.json'),
+    onStateError: (error) => log.warn('游戏中心窗口偏好读写失败', error),
+    async createWindow(placement) {
+      const backgroundColor = await readRendererBackgroundColor(windowOptions.readBackgroundColor);
+      const window = new BrowserWindow({
+        ...rendererWindowOptions(backgroundColor, iconPath),
+        title: 'LimeA 游戏中心',
+        ...placement.bounds,
+        minWidth: placement.minWidth,
+        minHeight: placement.minHeight,
+      });
+      windowOptions.prepareSession(window.webContents.session);
+      attachTextContextMenu(window);
+      return window;
+    },
+    loadWindow: (window) => loadRendererWindow(window, 'game-center'),
+    readWorkAreas: () => ({
+      displays: screen.getAllDisplays().map((display) => display.workArea),
+      primary: screen.getPrimaryDisplay().workArea,
+    }),
   });
   let handoff: Promise<void> | undefined;
   let deferredHandoffWindow: Electron.BrowserWindow | undefined;
@@ -274,6 +303,7 @@ export function composeHost(
     },
     appUpdates,
     announcements,
+    gameCenterWindow,
   );
 
   const dispose = (): Promise<void> => {
@@ -301,6 +331,7 @@ export function composeHost(
         // 插件会话注销是同步清理，包一层让它与其余异步清理成员同型。
         async () => resources.dispose(),
         async () => firstLaunchWindow.dispose(),
+        gameCenterWindow.dispose,
         windows.dispose,
       ]) {
         try {

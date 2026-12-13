@@ -2,6 +2,7 @@ import { mcpEn } from './mcp';
 import { enPluginDetail } from './plugin-detail';
 import { memoryEn } from './memory';
 import { momentsEn } from './moments';
+import { gameCenterEn } from './game-center';
 import { firstLaunchEn } from './first-launch';
 import { type TranslationShape, zhCN } from './zh-CN';
 import { disclaimerEnUS } from './disclaimer-en-US';
@@ -109,6 +110,7 @@ export const enUS = {
   mcp: mcpEn,
   memory: memoryEn,
   moments: momentsEn,
+  gameCenter: gameCenterEn,
   firstLaunch: firstLaunchEn,
   pluginDetail: enPluginDetail,
   disclaimer: disclaimerEnUS,

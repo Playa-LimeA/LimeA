@@ -32,9 +32,17 @@ export async function applyFirstLaunchInterfaceLanguage(
   }
 }
 
+export type RendererSurface = 'workspace' | 'first-launch' | 'game-center';
+
+/** 主进程以 `?surface=` 区分引导窗口和游戏中心窗口，其余入口为工作区主窗口。 */
+export function readRendererSurface(): RendererSurface {
+  const surface = new URLSearchParams(window.location.search).get('surface');
+  return surface === 'first-launch' || surface === 'game-center' ? surface : 'workspace';
+}
+
 /** 首次配置引导窗口由主进程以 `?surface=first-launch` 打开。 */
 export function isFirstLaunchSurface(): boolean {
-  return new URLSearchParams(window.location.search).get('surface') === 'first-launch';
+  return readRendererSurface() === 'first-launch';
 }
 
 function readStoredLanguage(): string | null {

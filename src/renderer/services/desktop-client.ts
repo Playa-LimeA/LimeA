@@ -173,6 +173,7 @@ export function createDesktopClient(i18n: i18n): DesktopApi {
     minimizeWindow: () => bridge.minimizeWindow(),
     toggleMaximizeWindow: () => bridge.toggleMaximizeWindow(),
     closeWindow: () => bridge.closeWindow(),
+    openGameCenter: () => bridge.openGameCenter(),
     quitApp: () => bridge.quitApp(),
     onWindowStateChanged: (listener) => bridge.onWindowStateChanged(listener),
     openConversation: (input) => bridge.openConversation(input),
