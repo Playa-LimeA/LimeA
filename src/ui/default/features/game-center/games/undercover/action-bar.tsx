@@ -1,17 +1,8 @@
 import { FastForward, Send, SkipForward } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { USER_ID, type DemoSeat } from './demo-data';
-import type { DemoGame, Stage } from './demo-engine';
+import type { PresentedGame, SeatActor, Stage } from './match-client';
 
-/** 用户每一步的时限（秒），与设计文档第 4 节一致。 */
-const LIMITS: Record<Stage, number> = {
-  describe: 60,
-  statement: 30,
-  tie: 30,
-  vote: 30,
-  revote: 30,
-};
 const MAX_LENGTH: Record<Stage, number> = {
   describe: 30,
   statement: 40,
@@ -20,36 +11,18 @@ const MAX_LENGTH: Record<Stage, number> = {
   revote: 30,
 };
 
-function useCountdown(key: string, seconds: number, active: boolean, onTimeout: () => void) {
-  const [left, setLeft] = useState(seconds);
-  const timeout = useRef(onTimeout);
-  timeout.current = onTimeout;
-  useEffect(() => {
-    if (!active) return;
-    const deadline = Date.now() + seconds * 1000;
-    setLeft(seconds);
-    const timer = window.setInterval(() => {
-      const remain = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
-      setLeft(remain);
-      if (remain === 0) {
-        window.clearInterval(timer);
-        timeout.current();
-      }
-    }, 250);
-    return () => window.clearInterval(timer);
-  }, [key, seconds, active]);
-  return left;
-}
-
 export interface ActionBarProps {
-  game: DemoGame;
-  seats: readonly DemoSeat[];
+  game: PresentedGame;
+  seats: readonly SeatActor[];
   selected: string | null;
   speed: 1 | 2;
+  /** 后台掌控的剩余秒数。 */
+  remaining: number;
+  submitting: boolean;
   onSpeed: (speed: 1 | 2) => void;
-  onText: (text: string | null) => 'own-word' | 'empty' | undefined;
-  onVote: (target: string | null) => void;
-  /** 跳过当前这句朗读，直接进入下一步。 */
+  onText: (text: string | null) => Promise<'own-word' | 'empty' | undefined>;
+  onVote: (target: string | null) => Promise<void>;
+  /** 跳过当前这句停留，直接进入下一步。 */
   onSkipLine: () => void;
 }
 
@@ -59,6 +32,8 @@ export function ActionBar({
   seats,
   selected,
   speed,
+  remaining,
+  submitting,
   onSpeed,
   onText,
   onVote,
@@ -71,17 +46,13 @@ export function ActionBar({
   const awaiting = beat.type === 'await';
   const voting = awaiting && (beat.stage === 'vote' || beat.stage === 'revote');
   const stage = awaiting ? beat.stage : game.stage;
-  const key = `${game.round}:${stage}:${game.nextId}:${beat.type}`;
-  const left = useCountdown(key, LIMITS[stage], awaiting, () => {
-    if (voting) onVote(null);
-    else onText(null);
-  });
+  const key = `${game.round}:${stage}:${game.log.length}:${beat.type}`;
   useEffect(() => {
     setDraft('');
     setProblem(undefined);
   }, [key]);
   const name = (id: string) => seats.find((seat) => seat.id === id)?.name ?? '';
-  const spectator = !game.alive.includes(USER_ID);
+  const spectator = !game.alive.includes(game.userSeat);
 
   if (voting) {
     return (
@@ -93,16 +64,21 @@ export function ActionBar({
               ? t('gameCenter.undercover.revotePrompt')
               : t('gameCenter.undercover.votePrompt')}
         </span>
-        <span className="uc-countdown" data-low={left <= 10 || undefined}>
-          {t('gameCenter.undercover.seconds', { count: left })}
+        <span className="uc-countdown" data-low={remaining <= 10 || undefined}>
+          {t('gameCenter.undercover.seconds', { count: remaining })}
         </span>
-        <button className="uc-ghost" onClick={() => onVote(null)} type="button">
+        <button
+          className="uc-ghost"
+          disabled={submitting}
+          onClick={() => void onVote(null)}
+          type="button"
+        >
           {t('gameCenter.undercover.abstain')}
         </button>
         <button
           className="uc-primary"
-          disabled={!selected}
-          onClick={() => onVote(selected)}
+          disabled={!selected || submitting}
+          onClick={() => void onVote(selected)}
           type="button"
         >
           {t('gameCenter.undercover.confirmVote')}
@@ -112,8 +88,8 @@ export function ActionBar({
   }
 
   if (awaiting) {
-    const submit = () => {
-      const result = onText(draft);
+    const submit = async () => {
+      const result = await onText(draft);
       setProblem(result);
     };
     return (
@@ -122,7 +98,7 @@ export function ActionBar({
         data-mode="text"
         onSubmit={(event) => {
           event.preventDefault();
-          submit();
+          void submit();
         }}
       >
         <span className="uc-action-prompt">{t(`gameCenter.undercover.yourTurn.${stage}`)}</span>
@@ -131,6 +107,7 @@ export function ActionBar({
           aria-label={t(`gameCenter.undercover.yourTurn.${stage}`)}
           autoFocus
           className="uc-input"
+          disabled={submitting}
           maxLength={MAX_LENGTH[stage]}
           onChange={(event) => {
             setDraft(event.target.value);
@@ -139,18 +116,23 @@ export function ActionBar({
           placeholder={t(`gameCenter.undercover.placeholders.${stage}`)}
           value={draft}
         />
-        <span className="uc-countdown" data-low={left <= 10 || undefined}>
-          {t('gameCenter.undercover.seconds', { count: left })}
+        <span className="uc-countdown" data-low={remaining <= 10 || undefined}>
+          {t('gameCenter.undercover.seconds', { count: remaining })}
         </span>
         {stage === 'statement' && (
-          <button className="uc-ghost" onClick={() => onText(null)} type="button">
+          <button
+            className="uc-ghost"
+            disabled={submitting}
+            onClick={() => void onText(null)}
+            type="button"
+          >
             {t('gameCenter.undercover.skip')}
           </button>
         )}
         <button
           aria-label={t('gameCenter.undercover.send')}
           className="uc-primary uc-icon-button"
-          disabled={!draft.trim()}
+          disabled={!draft.trim() || submitting}
           type="submit"
         >
           <Send aria-hidden="true" size={16} />
@@ -171,11 +153,11 @@ export function ActionBar({
         ? t('gameCenter.undercover.status.speaking', { name: name(beat.seat) })
         : beat.type === 'tally'
           ? t('gameCenter.undercover.status.tally')
-          : beat.type === 'banner'
-            ? t(`gameCenter.undercover.stages.${beat.stage}`)
+          : beat.type === 'waiting-votes'
+            ? t('gameCenter.undercover.panel.voting')
             : beat.type === 'deal'
               ? t('gameCenter.undercover.status.deal')
-              : beat.type === 'out' || beat.type === 'none'
+              : beat.type === 'out' || beat.type === 'none' || beat.type === 'tied'
                 ? t('gameCenter.undercover.status.result')
                 : '';
   return (

@@ -1,17 +1,17 @@
 import { Check, CircleSlash, GripHorizontal, Scale, UserX } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import type { UndercoverLogEntry } from '../../../../../../shared/games/undercover/view';
 import { SeatAvatar } from './cast';
-import { USER_ID, type DemoSeat } from './demo-data';
-import type { DemoGame, LogEntry } from './demo-engine';
+import type { PresentedGame, SeatActor } from './match-client';
 import { useDraggable } from './use-draggable';
 
 const POSITION_KEY = 'limea.gameCenter.undercover.panelPosition';
 
-type VoteEntry = Extract<LogEntry, { kind: 'vote' }>;
-type LineEntry = Extract<LogEntry, { kind: 'describe' | 'statement' | 'tie' }>;
+type VoteEntry = Extract<UndercoverLogEntry, { kind: 'vote' }>;
+type LineEntry = Extract<UndercoverLogEntry, { kind: 'describe' | 'statement' | 'tie' }>;
 
 /** 本轮里属于当前阶段的记录。重投只算平票之后的票。 */
-function stageEntries(game: DemoGame) {
+function stageEntries(game: PresentedGame) {
   const round = game.log.filter((entry) => entry.round === game.round);
   if (game.stage === 'vote' || game.stage === 'revote') {
     const tiedAt = round.findIndex((entry) => entry.kind === 'tied');
@@ -38,7 +38,7 @@ function stageEntries(game: DemoGame) {
  * 左上角常驻卡片：只看当前阶段。描述、发言阶段按顺序列出谁说了什么、谁正在说、
  * 谁还没轮到；投票阶段列出每个人投给了谁。完整记录在顶部的“本局记录”里。
  */
-export function StagePanel({ game, seats }: { game: DemoGame; seats: readonly DemoSeat[] }) {
+export function StagePanel({ game, seats }: { game: PresentedGame; seats: readonly SeatActor[] }) {
   const { t } = useTranslation('shell');
   const drag = useDraggable(POSITION_KEY);
   const seat = (id: string) => seats.find((item) => item.id === id);
@@ -47,13 +47,16 @@ export function StagePanel({ game, seats }: { game: DemoGame; seats: readonly De
     beat.type === 'thinking' || beat.type === 'line'
       ? beat.seat
       : beat.type === 'await' && game.stage !== 'vote' && game.stage !== 'revote'
-        ? USER_ID
+        ? game.userSeat
         : undefined;
   const entries = stageEntries(game);
 
   let body;
   if (entries.votes) {
-    const voters = game.alive.filter((id) => game.stage === 'vote' || !game.tied.includes(id));
+    const voters =
+      game.voters.length > 0
+        ? game.voters
+        : game.alive.filter((id) => game.stage === 'vote' || !game.tied.includes(id));
     const cast = new Map(entries.votes.map((entry) => [entry.seat, entry]));
     body = (
       <ol className="uc-panel-list">
@@ -69,7 +72,7 @@ export function StagePanel({ game, seats }: { game: DemoGame; seats: readonly De
               <span className="uc-panel-name">{voter.name}</span>
               <span className="uc-panel-vote">
                 {waiting ? (
-                  id === USER_ID && beat.type === 'await' ? (
+                  id === game.userSeat && beat.type === 'await' ? (
                     <em data-tone="you">{t('gameCenter.undercover.panel.yourVote')}</em>
                   ) : (
                     <em>{t('gameCenter.undercover.panel.voting')}</em>
@@ -123,7 +126,7 @@ export function StagePanel({ game, seats }: { game: DemoGame; seats: readonly De
               <span className="uc-panel-name">{speaker.name}</span>
               <em className="uc-panel-wait">
                 {speaking
-                  ? id === USER_ID
+                  ? id === game.userSeat
                     ? t('gameCenter.undercover.panel.yourTurn')
                     : t('gameCenter.undercover.panel.thinking')
                   : t('gameCenter.undercover.panel.waiting')}
@@ -135,14 +138,17 @@ export function StagePanel({ game, seats }: { game: DemoGame; seats: readonly De
     );
   }
 
-  // 出局那一拍还没写进记录，先按当前这一拍显示结果。
+  // 出局那一拍还没写进展示记录，先按当前这一拍显示结果。
   const result =
     beat.type === 'out'
       ? ({ kind: 'out', seat: beat.seat, role: beat.role } as const)
       : entries.result;
   const total = entries.votes
-    ? game.alive.filter((id) => game.stage === 'vote' || !game.tied.includes(id)).length
-    : (entries.lines?.length ?? 0) + game.queue.length;
+    ? game.voters.length > 0
+      ? game.voters.length
+      : game.alive.filter((id) => game.stage === 'vote' || !game.tied.includes(id)).length
+    : (entries.lines?.length ?? 0) +
+      game.queue.filter((id) => !(entries.lines ?? []).some((e) => e.seat === id)).length;
   const finished = entries.votes ? entries.votes.length : (entries.lines?.length ?? 0);
 
   return (

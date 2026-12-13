@@ -1,13 +1,13 @@
 import type { CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Side } from '../../../../../../shared/games/undercover/scoring';
-import type { DemoSeat } from './demo-data';
+import type { SeatActor } from './match-client';
 
 export function SeatAvatar({
   seat,
   size = 'md',
 }: {
-  seat: Pick<DemoSeat, 'name' | 'color'>;
+  seat: Pick<SeatActor, 'name' | 'color' | 'avatar'>;
   size?: 'xs' | 'sm' | 'md';
 }) {
   return (
@@ -16,7 +16,7 @@ export function SeatAvatar({
       className={`uc-avatar uc-avatar-${size}`}
       style={{ '--avatar': seat.color } as CSSProperties}
     >
-      {[...seat.name][0]}
+      {seat.avatar ? <img alt="" draggable={false} src={seat.avatar} /> : [...seat.name][0]}
     </span>
   );
 }
@@ -25,7 +25,7 @@ export function SeatAvatar({
  * 立绘占位：按座位色画半身剪影，画幅 6:11。角色库提供立绘后换成图片，
  * 卡片按图片原比例（--figure-ratio）显示，气泡锚点不变。
  */
-function Figure({ seat }: { seat: DemoSeat }) {
+function Figure({ seat }: { seat: SeatActor }) {
   return (
     <svg
       aria-hidden="true"
@@ -48,20 +48,21 @@ function Figure({ seat }: { seat: DemoSeat }) {
 }
 
 export interface CastProps {
-  seats: readonly DemoSeat[];
+  seats: readonly SeatActor[];
   alive?: readonly string[];
   out?: Record<string, { role: Side }>;
   speaking?: string | undefined;
   thinking?: string | undefined;
   bubble?: { seat: string; text: string } | undefined;
   tied?: readonly string[];
-  /** 投票时可以点的人。 */
+  /** 投票或开局页离座时可以点的人。 */
   selectable?: readonly string[];
   selected?: string | null | undefined;
   onSelect?: (seat: string) => void;
   tally?: { votes: Record<string, string | null>; counts: Record<string, number> } | undefined;
-  /** 开局页：名牌下显示模型和音色。 */
+  /** 开局页：名牌下显示模型（朗读通道确认后补充音色）。 */
   showSetup?: boolean;
+  showVoice?: boolean;
   dealing?: boolean;
   /** 一局结束后翻开所有人的身份。 */
   revealed?: Record<string, { role: Side; word: string }> | undefined;
@@ -81,6 +82,7 @@ export function Cast({
   onSelect,
   tally,
   showSetup = false,
+  showVoice = false,
   dealing = false,
   revealed,
 }: CastProps) {
@@ -90,7 +92,7 @@ export function Cast({
       ? Object.entries(tally.votes)
           .filter(([, target]) => target === id)
           .map(([voter]) => seats.find((seat) => seat.id === voter))
-          .filter((seat): seat is DemoSeat => Boolean(seat))
+          .filter((seat): seat is SeatActor => Boolean(seat))
       : [];
   return (
     <ol className="uc-cast" aria-label={t('gameCenter.undercover.seatsLabel')}>
@@ -121,10 +123,12 @@ export function Cast({
             </span>
             {showSetup && (
               <span className="uc-plate-meta">
-                <span>{seat.isUser ? '\u00a0' : seat.model}</span>
-                <span data-missing={seat.voice ? undefined : true}>
-                  {seat.isUser ? '\u00a0' : (seat.voice ?? t('gameCenter.undercover.noVoice'))}
-                </span>
+                <span>{seat.isUser ? '\u00a0' : seat.model || '\u00a0'}</span>
+                {showVoice && (
+                  <span data-missing={seat.voice ? undefined : true}>
+                    {seat.isUser ? '\u00a0' : (seat.voice ?? t('gameCenter.undercover.noVoice'))}
+                  </span>
+                )}
               </span>
             )}
             {reveal && <span className="uc-plate-word">{reveal.word}</span>}

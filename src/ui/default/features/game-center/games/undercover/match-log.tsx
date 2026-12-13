@@ -1,13 +1,13 @@
 import { ChevronDown, CircleSlash, Scale, UserX, Vote } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { DemoSeat } from './demo-data';
-import type { LogEntry } from './demo-engine';
+import type { UndercoverLogEntry } from '../../../../../../shared/games/undercover/view';
 import { SeatAvatar } from './cast';
+import type { SeatActor } from './match-client';
 
 type Section = 'describe' | 'statement' | 'tie' | 'vote' | 'status';
 
-function sectionOf(entry: LogEntry): Section {
+function sectionOf(entry: UndercoverLogEntry): Section {
   if (entry.kind === 'describe' || entry.kind === 'statement' || entry.kind === 'tie')
     return entry.kind;
   if (entry.kind === 'vote') return 'vote';
@@ -15,8 +15,8 @@ function sectionOf(entry: LogEntry): Section {
 }
 
 /** 把一轮的记录按阶段分段，连续的同类条目放在一个小标题下。 */
-function groupRound(entries: readonly LogEntry[]) {
-  const groups: { section: Section; entries: LogEntry[] }[] = [];
+function groupRound(entries: readonly UndercoverLogEntry[]) {
+  const groups: { section: Section; entries: UndercoverLogEntry[] }[] = [];
   for (const entry of entries) {
     const section = sectionOf(entry);
     const last = groups.at(-1);
@@ -35,8 +35,8 @@ export function MatchLog({
   seats,
   currentRound,
 }: {
-  entries: readonly LogEntry[];
-  seats: readonly DemoSeat[];
+  entries: readonly UndercoverLogEntry[];
+  seats: readonly SeatActor[];
   currentRound: number;
 }) {
   const { t } = useTranslation('shell');
@@ -47,7 +47,7 @@ export function MatchLog({
   const seat = (id: string) => seats.find((item) => item.id === id);
   const rounds = [...new Set(entries.map((entry) => entry.round))];
 
-  const renderEntry = (entry: LogEntry) => {
+  const renderEntry = (entry: UndercoverLogEntry) => {
     if (entry.kind === 'none')
       return (
         <li className="uc-log-status" data-tone="none" key={entry.id}>

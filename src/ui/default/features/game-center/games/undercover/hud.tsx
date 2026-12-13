@@ -1,8 +1,7 @@
 import { ChevronDown, ScrollText, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { DemoSeat } from './demo-data';
-import type { DemoGame } from './demo-engine';
+import type { PresentedGame, SeatActor } from './match-client';
 import { MatchLog } from './match-log';
 
 /**
@@ -16,8 +15,8 @@ export function Hud({
   games,
   readAloud,
 }: {
-  game: DemoGame;
-  seats: readonly DemoSeat[];
+  game: PresentedGame;
+  seats: readonly SeatActor[];
   gameIndex: number;
   games: number;
   readAloud: boolean;
