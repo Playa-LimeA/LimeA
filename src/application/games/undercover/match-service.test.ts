@@ -7,6 +7,8 @@ import type { GameStore, SyncGameStore } from '../../ports/game-store.ts';
 import type { UndercoverMatchView } from '../../../shared/games/undercover/view.ts';
 import { openDatabase } from '../../../infrastructure/database/open-database.ts';
 import type { GameModelGateway } from '../kernel/model-calls.ts';
+import { createGameRouter } from '../kernel/game-router.ts';
+import { createDrawGuessService } from '../draw-guess/match-service.ts';
 import { describePromptParts, statementPromptParts, votePromptParts } from './ai-prompts.ts';
 import { createUndercoverService } from './match-service.ts';
 import * as rules from './rules.ts';
@@ -152,6 +154,9 @@ async function createFixture(
 
   return {
     service,
+    store,
+    characters: { list: async () => allChars },
+    model,
     sync,
     calls,
     views,
@@ -161,6 +166,7 @@ async function createFixture(
     advance(seconds: number) {
       clock += seconds * 1000;
     },
+    now: () => clock,
   };
 }
 
@@ -601,4 +607,98 @@ test('暂停中止调用、恢复后继续；崩溃 recover 标未知并按步�
     null,
   );
   assert.equal(calls, callsBeforeRecover, '崩溃恢复不会重发模型调用');
+});
+
+test('主屏小组件汇总谁是卧底与你画我猜；看图检查按游戏区分', async (t) => {
+  const env = await createFixture(t, () => ({ text: '纯文本回答' }));
+  const drawGuess = createDrawGuessService({
+    store: env.store,
+    characters: env.characters,
+    model: env.model,
+    emit: () => undefined,
+    now: env.now,
+    random: () => 0.1,
+  });
+  const router = createGameRouter({
+    store: env.store,
+    characters: env.characters,
+    model: env.model,
+    games: { 'draw-guess': drawGuess, undercover: env.service },
+  });
+
+  try {
+    // 默认模型不支持看图：你画我猜拒绝开局，谁是卧底正常开局。
+    await assert.rejects(
+      () =>
+        router.request({
+          op: 'game',
+          game: 'draw-guess',
+          input: {
+            op: 'create-match',
+            characterIds: ['c1'],
+            drawsEach: 1,
+            banter: 0,
+            userName: '阿测',
+          },
+        }),
+      (error: unknown) =>
+        error instanceof Error &&
+        'code' in error &&
+        (error as { code: string }).code === 'game-model-no-vision',
+    );
+
+    // 给 c1 指定支持看图的模型，你画我猜开局并暂停。
+    const dg = await router.request({
+      op: 'game',
+      game: 'draw-guess',
+      input: {
+        op: 'create-match',
+        characterIds: ['c1'],
+        drawsEach: 1,
+        banter: 0,
+        userName: '阿测',
+        models: { c1: { profileId: 'p1', offeringId: 'vision' } },
+      },
+    });
+    assert.equal(dg.op, 'match');
+    if (dg.op !== 'match' || dg.game !== 'draw-guess') return;
+    await router.request({
+      op: 'game',
+      game: 'draw-guess',
+      input: { op: 'pause', matchId: dg.view.id },
+    });
+
+    // 推进时钟后开一局谁是卧底（用不能看图的模型）并暂停。
+    env.advance(60);
+    const uc = await router.request({
+      op: 'game',
+      game: 'undercover',
+      input: {
+        op: 'create-match',
+        characterIds: ['c1', 'c2', 'c3'],
+        games: 2,
+        userName: '阿测',
+        models: { c1: { profileId: 'p1', offeringId: 'blind' } },
+      },
+    });
+    assert.equal(uc.op, 'match');
+    if (uc.op !== 'match' || uc.game !== 'undercover') return;
+    await router.request({
+      op: 'game',
+      game: 'undercover',
+      input: { op: 'pause', matchId: uc.view.id },
+    });
+
+    const summary = await router.request({ op: 'home-summary' });
+    assert.equal(summary.op, 'home-summary');
+    if (summary.op !== 'home-summary') return;
+    assert.equal(summary.resume?.game, 'undercover', '主屏继续游戏选中最近更新的谁是卧底对局');
+    assert.equal(summary.resume?.id, uc.view.id);
+    assert.equal(summary.resume?.roundCount, 2);
+    assert.equal(summary.companionCount, 3, '一起玩过的角色数合并两款游戏去重');
+    const c1 = summary.companions.find((item) => item.characterId === 'c1');
+    assert.equal(c1?.matches, 2, '同时参加过两款游戏的角色累计 2 局');
+  } finally {
+    drawGuess.close();
+  }
 });

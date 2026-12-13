@@ -112,6 +112,5 @@ export function createGameCenter(options: {
     characters,
     model,
     games: { 'draw-guess': drawGuess, undercover },
-    summaryGames: ['draw-guess'],
   });
 }
