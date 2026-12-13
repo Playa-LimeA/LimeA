@@ -1,4 +1,5 @@
 import { ConnectionError, type ConnectionHostReply } from '../../shared/contracts/connections';
+import { GameCenterError } from '../../application/games/draw-guess/match-service.ts';
 import { performCommandUserAction } from '../../application/commands/command-user-action.ts';
 import { BrowserError } from '../../shared/contracts/browser';
 import { createBrowserHostPort } from './browser-host-port.ts';
@@ -45,6 +46,7 @@ function serializeOperationFailure(error: unknown) {
     error instanceof MemoryConnectionError ||
     error instanceof AutomationServiceError ||
     error instanceof HarnessError ||
+    error instanceof GameCenterError ||
     (error instanceof Error && error.name === 'ModelConfigurationError' && 'code' in error) ||
     (error instanceof Error && error.name === 'SpeechFailure' && 'code' in error)
   ) {
@@ -230,6 +232,7 @@ export function startBackend(modelFetch: typeof fetch): void {
     onChatEvent: (value) => send({ type: 'chat-event', value }),
     onTeamDesktopReminder: (value) => send({ type: 'team-desktop-reminder', value }),
     onTeamGroupChanged: (value) => send({ type: 'team-group-changed', value }),
+    onGameCenterEvent: (value) => send({ type: 'game-center-event', value }),
     skipSandboxSetup: process.argv.includes('--skip-sandbox-setup'),
     modelHttpDebug: process.argv.includes('--model-http-debug'),
   });
@@ -256,6 +259,10 @@ export function startBackend(modelFetch: typeof fetch): void {
     switch (operation.type) {
       case 'mcp':
         return services.mcp.request(operation.input);
+      case 'game-center':
+        return services.gameCenter.request(operation.input);
+      case 'game-center-window-closed':
+        return services.gameCenter.pauseAll();
       case 'moments':
         return services.moments.request(operation.input);
       case 'memory':

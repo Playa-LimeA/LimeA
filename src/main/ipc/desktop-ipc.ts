@@ -1,4 +1,5 @@
 import { registerMcpIpc } from './mcp-ipc';
+import { GAME_CENTER_ERRORS, gameCenterRequestSchema } from '../../shared/contracts/game-center';
 import { registerExternalAgentsIpc } from './external-agents-ipc';
 import {
   createExternalWorkConfirmation,
@@ -1111,6 +1112,42 @@ export function registerDesktopIpc(
     assertMainFrame(event);
     await gameCenter.openOrFocus();
   });
+  // 游戏中心专用通道：只接受游戏中心窗口的主框架，请求逐项校验后交给后台。
+  ipcMain.handle(DESKTOP_IPC.gameCenterRequest, async (event, raw: unknown) => {
+    assertFrame(event, ['game-center']);
+    const parsed = gameCenterRequestSchema.safeParse(raw);
+    if (!parsed.success) return { ok: false, code: 'game-invalid-request' };
+    try {
+      // 用户资料只开放昵称和头像，其他字段（生日、城市等）不给游戏中心。
+      if (parsed.data.op === 'user-identity') {
+        const [profile, avatar] = await Promise.all([userProfile.get(), userProfile.readAvatar()]);
+        assertFrame(event, ['game-center']);
+        return {
+          ok: true,
+          value: {
+            op: 'user-identity',
+            user: { nickname: profile.nickname, avatar: avatar ? toAvatarDataUrl(avatar) : null },
+          },
+        };
+      }
+      const input =
+        parsed.data.op === 'create-match'
+          ? { ...parsed.data, userName: (await userProfile.get()).nickname }
+          : parsed.data;
+      await backend.start();
+      assertFrame(event, ['game-center']);
+      return { ok: true, value: await backend.request({ type: 'game-center', input }) };
+    } catch (error) {
+      const code = (error as { code?: unknown } | null)?.code;
+      return {
+        ok: false,
+        code:
+          typeof code === 'string' && (GAME_CENTER_ERRORS as readonly string[]).includes(code)
+            ? code
+            : 'game-operation-failed',
+      };
+    }
+  });
   ipcMain.handle(DESKTOP_IPC.appQuit, (event) => {
     assertMainFrame(event);
     app.quit();
@@ -1889,6 +1926,7 @@ export function registerDesktopIpc(
     ipcMain.removeHandler(DESKTOP_IPC.windowToggleMaximize);
     ipcMain.removeHandler(DESKTOP_IPC.windowClose);
     ipcMain.removeHandler(DESKTOP_IPC.openGameCenter);
+    ipcMain.removeHandler(DESKTOP_IPC.gameCenterRequest);
     ipcMain.removeHandler(DESKTOP_IPC.appQuit);
     ipcMain.removeHandler(DESKTOP_IPC.chatListSessions);
     ipcMain.removeHandler(DESKTOP_IPC.chatListWorkSessionAttention);

@@ -98,6 +98,10 @@ export function composeHost(
       });
       windowOptions.prepareSession(window.webContents.session);
       attachTextContextMenu(window);
+      // 关窗即暂停进行中的对局，进行中的模型调用中止，重开后从剩余时间继续。
+      window.once('closed', () => {
+        void backend.request({ type: 'game-center-window-closed' }).catch(() => undefined);
+      });
       return window;
     },
     loadWindow: (window) => loadRendererWindow(window, 'game-center'),
@@ -172,6 +176,11 @@ export function composeHost(
       const window = windows.getMainWindow();
       if (window && !window.isDestroyed() && !window.webContents.isDestroyed())
         window.webContents.send(DESKTOP_IPC.chatEvent, event);
+    },
+    onGameCenterEvent: (value) => {
+      const window = gameCenterWindow.getWindow();
+      if (window && !window.webContents.isDestroyed())
+        window.webContents.send(DESKTOP_IPC.gameCenterEvent, value);
     },
     onTeamGroupChanged: (value) => {
       const window = windows.getMainWindow();

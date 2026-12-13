@@ -598,5 +598,10 @@
     "id": "0126_team_group_plugin_grants",
     "file": "0126_team_group_plugin_grants.sql",
     "sha256": "a31981e512001436bf549c645961c00fd018619e8d0ef1e5da2fa870ef21bf88"
+  },
+  {
+    "id": "0127_game_matches",
+    "file": "0127_game_matches.sql",
+    "sha256": "0fa8af1a4fe052258fcbec6a78961f2ab358645973fbb4db48dad04975c7c0f9"
   }
 ]

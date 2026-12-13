@@ -81,6 +81,8 @@ export type BackendOperation =
   | { type: 'mcp'; input: import('../contracts/mcp').McpRequest }
   | { type: 'memory'; input: import('../contracts/memory-api').MemoryUiRequest }
   | { type: 'moments'; input: import('../contracts/moments').MomentsRequest }
+  | { type: 'game-center'; input: import('../contracts/game-center').GameCenterRequest }
+  | { type: 'game-center-window-closed' }
   | { type: 'connections'; input: import('../contracts/connections').ConnectionRequest }
   | { type: 'knowledge'; input: import('../contracts/knowledge-api').KnowledgeRequest }
   | { type: 'user-terminal'; input: import('../contracts/terminal').TerminalRequest }
@@ -608,4 +610,5 @@ export type BackendEvent =
       type: 'team-desktop-reminder';
       value: import('../contracts/team-desktop-reminder').TeamDesktopReminder;
     }
-  | { type: 'team-group-changed'; value: import('../contracts/team-group').TeamGroupChange };
+  | { type: 'team-group-changed'; value: import('../contracts/team-group').TeamGroupChange }
+  | { type: 'game-center-event'; value: import('../contracts/game-center').GameCenterEvent };

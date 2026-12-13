@@ -183,6 +183,8 @@ export const DESKTOP_IPC = {
   windowToggleMaximize: 'limea:window:toggle-maximize',
   windowClose: 'limea:window:close',
   openGameCenter: 'limea:game-center:open',
+  gameCenterRequest: 'limea:game-center:request',
+  gameCenterEvent: 'limea:game-center:event',
   appQuit: 'limea:app:quit',
   windowStateChanged: 'limea:window:state-changed',
   chatListSessions: 'limea:chat:list-sessions',
