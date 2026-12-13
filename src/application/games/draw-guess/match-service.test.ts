@@ -22,6 +22,7 @@ function fakePng(width = 512, height = 384): string {
 }
 
 interface Call {
+  offeringId?: string | undefined;
   purpose: 'draw' | 'extra' | 'look' | 'chat' | 'remark';
   character: string;
   prompt: string;
@@ -52,7 +53,10 @@ async function fixture(t: TestContext, reply: (call: Call) => unknown) {
   const calls: Call[] = [];
   const views: MatchView[] = [];
   const model: GameModelGateway = {
-    describe: async () => ({ label: '测试模型', imageInput: true }),
+    describe: async (selection) =>
+      selection
+        ? { label: `指定-${selection.offeringId}`, imageInput: selection.offeringId !== 'blind' }
+        : { label: '测试模型', imageInput: true },
     async request(input) {
       const purpose = input.prompt.includes('这一轮你是画家，题目')
         ? 'extra'
@@ -66,6 +70,7 @@ async function fixture(t: TestContext, reply: (call: Call) => unknown) {
       const call = {
         purpose,
         character: input.character.name,
+        offeringId: input.selection?.offeringId,
         prompt: input.prompt,
         image: Boolean(input.image),
       } as Call;
@@ -310,4 +315,48 @@ test('用户在聊天里说出答案算答对；角色作画两次都失败本�
     '格式不合格时重试一次',
   );
   assert.ok(Object.values(current.round?.scores ?? {}).every((score) => score.total === 0));
+});
+
+test('按角色指定的模型：开局固定到座位，调用带上这个模型；不能看图的指定不能开局', async (t) => {
+  const env = await fixture(t, (call) =>
+    call.purpose === 'draw' ? { word: 0, strokes: STROKES } : { pass: true },
+  );
+  await assert.rejects(
+    env.service.request({
+      op: 'create-match',
+      characterIds: ['ca', 'cb'],
+      drawsEach: 1,
+      banter: 0,
+      models: { cb: { profileId: 'p', offeringId: 'blind' } },
+    }),
+    /game-model-no-vision/,
+  );
+  const created = await env.service.request({
+    op: 'create-match',
+    characterIds: ['ca', 'cb'],
+    drawsEach: 1,
+    banter: 0,
+    models: { ca: { profileId: 'p', offeringId: 'vision' } },
+  });
+  const view = (created as { view: MatchView }).view;
+  const labels = Object.fromEntries(view.seats.map((seat) => [seat.name, seat.modelLabel]));
+  assert.equal(labels['小葵'], '指定-vision');
+  assert.equal(labels['阿杰'], '测试模型');
+  for (let guard = 0; guard < 6 && env.calls.length === 0; guard += 1) {
+    const current = (await env.service.request({ op: 'tick', matchId: view.id })) as {
+      view: MatchView;
+    };
+    if (current.view.round?.phase === 'choosing' && current.view.round.painter === 'user')
+      await env.service.request({
+        op: 'choose-word',
+        matchId: view.id,
+        choice: 0,
+        clientActionId: `choose-model-${guard}`,
+      });
+    env.advance(100);
+    await settle();
+  }
+  assert.ok(env.calls.length > 0, '有角色发起了调用');
+  for (const call of env.calls)
+    assert.equal(call.offeringId, call.character === '小葵' ? 'vision' : undefined);
 });

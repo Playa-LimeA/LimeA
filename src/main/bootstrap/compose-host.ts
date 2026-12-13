@@ -1,4 +1,5 @@
 import { createBrowserHost } from '../browser/browser-host';
+import { createGameCenterModelStore } from '../settings/game-center-models';
 import { createBrowserWebviewHost } from '../browser/browser-webview-host';
 import { BROWSER_GUEST_WEBVIEW_ARG } from '../../shared/protocol/browser-guest-ipc';
 import { createAskSettingsStore } from '../settings/ask-settings-store';
@@ -313,6 +314,9 @@ export function composeHost(
     appUpdates,
     announcements,
     gameCenterWindow,
+    createGameCenterModelStore(
+      join(app.getPath('userData'), 'settings', 'game-center-models.json'),
+    ),
   );
 
   const dispose = (): Promise<void> => {

@@ -10,6 +10,7 @@ import {
   type GameCenterResponse,
   type GameCharacterOption,
   type GameModelInfo,
+  type GameModelSelection,
 } from '../../../shared/contracts/game-center.ts';
 import { ROUND_SECONDS } from '../../../shared/games/draw-guess/scoring.ts';
 import type {
@@ -85,9 +86,12 @@ export interface GameCharacterSource {
 
 /** 模型调用出口：用当前模型、以角色设定为系统提示发起一次结构化调用。 */
 export interface GameModelGateway {
-  describe(): Promise<GameModelInfo | null>;
+  /** 不传 selection 时描述当前聊天模型。 */
+  describe(selection?: GameModelSelection): Promise<GameModelInfo | null>;
   request(input: {
     character: GameCharacterPersona;
+    /** 开局时为这个座位固定的档案和模型；没有时用当前聊天模型。 */
+    selection?: GameModelSelection;
     prompt: string;
     outputSchema: Record<string, unknown>;
     image?: { dataUrl: string; width: number; height: number };
@@ -120,6 +124,7 @@ interface Runtime {
   state: rules.MatchState;
   status: MatchView['status'];
   modelLabel: string;
+  seatModels: Record<string, { selection?: GameModelSelection; label: string }>;
   segments: Map<number, Map<number, StoredSegment>>;
   drawings: Map<number, CanvasDocument>;
   queue: CallQueue;
@@ -158,6 +163,8 @@ export function createDrawGuessService(options: DrawGuessServiceOptions) {
       state: record.state as rules.MatchState,
       status: record.status === 'incompatible' ? 'abandoned' : record.status,
       modelLabel: (record.options as { modelLabel?: string } | null)?.modelLabel ?? '',
+      seatModels:
+        (record.options as { seatModels?: Runtime['seatModels'] } | null)?.seatModels ?? {},
       segments,
       drawings,
       queue: new CallQueue(CALL_CONCURRENCY, now),
@@ -311,6 +318,11 @@ export function createDrawGuessService(options: DrawGuessServiceOptions) {
         ...(seat.characterId ? { characterId: seat.characterId } : {}),
         name: seat.name,
         color: seat.color,
+        ...(runtime.seatModels[seat.id]
+          ? { modelLabel: runtime.seatModels[seat.id]!.label }
+          : seat.kind === 'character' && runtime.modelLabel
+            ? { modelLabel: runtime.modelLabel }
+            : {}),
       })),
       userSeat: state.userSeat,
       totals: state.totals,
@@ -411,6 +423,9 @@ export function createDrawGuessService(options: DrawGuessServiceOptions) {
           revision: stored.characterRevision,
           name: seat.name,
         },
+        ...(runtime.seatModels[input.seat]?.selection
+          ? { selection: runtime.seatModels[input.seat]!.selection! }
+          : {}),
         prompt: input.prompt,
         outputSchema: input.schema,
         ...(input.image
@@ -885,8 +900,16 @@ export function createDrawGuessService(options: DrawGuessServiceOptions) {
     input: Extract<GameCenterRequest, { op: 'create-match' }>,
   ): Promise<MatchView> {
     const model = await options.model.describe();
-    if (!model) throw new GameCenterError('game-model-unavailable');
-    if (!model.imageInput) throw new GameCenterError('game-model-no-vision');
+    const chosen = input.models ?? {};
+    // 每位角色都要能看图；指定了模型的角色按指定的检查。
+    const seatModels = new Map<string, { selection?: GameModelSelection; label: string }>();
+    for (const characterId of new Set(input.characterIds)) {
+      const selection = chosen[characterId];
+      const info = selection ? await options.model.describe(selection) : model;
+      if (!info) throw new GameCenterError('game-model-unavailable');
+      if (!info.imageInput) throw new GameCenterError('game-model-no-vision');
+      seatModels.set(characterId, { ...(selection ? { selection } : {}), label: info.label });
+    }
     const library = await options.characters.list();
     const picked = [...new Set(input.characterIds)].map((characterId) => {
       const found = library.find((item) => item.characterId === characterId);
@@ -915,7 +938,18 @@ export function createDrawGuessService(options: DrawGuessServiceOptions) {
       matchId: id,
       game: GAME_ID,
       ruleVersion: RULE_VERSION,
-      options: { drawsEach: input.drawsEach, banter: input.banter, modelLabel: model.label },
+      options: {
+        drawsEach: input.drawsEach,
+        banter: input.banter,
+        modelLabel: model?.label ?? '',
+        seatModels: Object.fromEntries(
+          seats.flatMap((seat) =>
+            seat.characterId && seatModels.has(seat.characterId)
+              ? [[seat.id, seatModels.get(seat.characterId)!]]
+              : [],
+          ),
+        ),
+      },
       state,
       seats: seats.map((seat, position) => {
         const character = picked.find((item) => item.characterId === seat.characterId);
@@ -1095,6 +1129,8 @@ export function createDrawGuessService(options: DrawGuessServiceOptions) {
         };
       }
       case 'user-identity':
+      case 'character-models':
+      case 'set-character-model':
         // 由主进程直接回答，不会转到这里。
         throw new GameCenterError('game-invalid-request');
       case 'home-summary':

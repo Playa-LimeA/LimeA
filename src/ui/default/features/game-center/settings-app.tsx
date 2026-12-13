@@ -1,5 +1,7 @@
 import { useRef, useState } from 'react';
-import { Check, ChevronRight, Image as ImageIcon, LoaderCircle, Plus, X } from 'lucide-react';
+import { Bot, Check, ChevronRight, Image as ImageIcon, LoaderCircle, Plus, X } from 'lucide-react';
+import type { DesktopApi } from '../../../../shared/contracts/app';
+import { CharacterModelsSection } from './character-models';
 import { useTranslation } from 'react-i18next';
 import { AppIcon } from './app-icon';
 import {
@@ -13,63 +15,108 @@ import type { ActiveWallpaper, WallpaperState } from './use-wallpaper';
 import { customChoice, WALLPAPERS, type WallpaperId } from './wallpapers';
 
 const WALLPAPER_TINT = ['#4fb6ec', '#1f5fa8'] as const;
+const MODELS_TINT = ['#b48cf2', '#5b3aa8'] as const;
+
+type SettingsPage = 'wallpaper' | 'models';
 
 type Notice = CustomWallpaperErrorCode | 'load';
 
-export function SettingsApp({ wallpaper }: { wallpaper: WallpaperState }) {
+export function SettingsApp({
+  wallpaper,
+  services,
+}: {
+  wallpaper: WallpaperState;
+  services: DesktopApi;
+}) {
   const { t } = useTranslation('shell');
+  const [page, setPage] = useState<SettingsPage>('wallpaper');
+  const pages = [
+    {
+      id: 'wallpaper' as const,
+      glyph: ImageIcon,
+      tint: WALLPAPER_TINT,
+      label: t('gameCenter.settings.wallpaper'),
+    },
+    {
+      id: 'models' as const,
+      glyph: Bot,
+      tint: MODELS_TINT,
+      label: t('gameCenter.settings.characterModels'),
+    },
+  ];
+  const current = pages.find((item) => item.id === page)!;
   return (
     <div className="gc-settings">
       <aside className="gc-settings-sidebar">
         <h1 className="gc-settings-large-title">{t('gameCenter.settings.name')}</h1>
         <ul className="gc-settings-group">
-          <li>
-            <button aria-current="page" className="gc-settings-row" type="button">
-              <AppIcon glyph={ImageIcon} size="row" tint={WALLPAPER_TINT} />
-              <span className="gc-settings-row-label">{t('gameCenter.settings.wallpaper')}</span>
-              <ChevronRight aria-hidden="true" className="gc-settings-chevron" />
-            </button>
-          </li>
+          {pages.map((item) => (
+            <li key={item.id}>
+              <button
+                aria-current={page === item.id ? 'page' : undefined}
+                className="gc-settings-row"
+                data-settings-page={item.id}
+                onClick={() => setPage(item.id)}
+                type="button"
+              >
+                <AppIcon glyph={item.glyph} size="row" tint={item.tint} />
+                <span className="gc-settings-row-label">{item.label}</span>
+                <ChevronRight aria-hidden="true" className="gc-settings-chevron" />
+              </button>
+            </li>
+          ))}
         </ul>
       </aside>
-      <section aria-labelledby="gc-wallpaper-title" className="gc-settings-detail">
-        <h2 className="gc-settings-title" id="gc-wallpaper-title">
-          {t('gameCenter.settings.wallpaper')}
+      <section aria-labelledby="gc-settings-page-title" className="gc-settings-detail">
+        <h2 className="gc-settings-title" id="gc-settings-page-title">
+          {current.label}
         </h2>
-
-        <h3 className="gc-settings-section">{t('gameCenter.settings.wallpaperCurrent')}</h3>
-        <div className="gc-settings-card gc-wallpaper-current">
-          <WallpaperPreview active={wallpaper.active} large />
-          <p className="gc-wallpaper-current-name">
-            <ActiveName active={wallpaper.active} />
-          </p>
-        </div>
-
-        <h3 className="gc-settings-section" id="gc-wallpaper-choose">
-          {t('gameCenter.settings.wallpaperChoose')}
-        </h3>
-        <div
-          aria-labelledby="gc-wallpaper-choose"
-          className="gc-settings-card gc-wallpaper-grid"
-          role="radiogroup"
-        >
-          {WALLPAPERS.map((item) => (
-            <WallpaperOption
-              active={{ kind: 'builtin', id: item.id }}
-              key={item.id}
-              label={t(item.nameKey)}
-              onSelect={() => wallpaper.select(item.id)}
-              optionId={item.id}
-              selected={wallpaper.choice === item.id}
-            />
-          ))}
-        </div>
-
-        <PhotoSection wallpaper={wallpaper} />
-
-        <p className="gc-settings-footnote">{t('gameCenter.settings.wallpaperNote')}</p>
+        {page === 'wallpaper' ? (
+          <WallpaperSection wallpaper={wallpaper} />
+        ) : (
+          <CharacterModelsSection services={services} />
+        )}
       </section>
     </div>
+  );
+}
+
+function WallpaperSection({ wallpaper }: { wallpaper: WallpaperState }) {
+  const { t } = useTranslation('shell');
+  return (
+    <>
+      <h3 className="gc-settings-section">{t('gameCenter.settings.wallpaperCurrent')}</h3>
+      <div className="gc-settings-card gc-wallpaper-current">
+        <WallpaperPreview active={wallpaper.active} large />
+        <p className="gc-wallpaper-current-name">
+          <ActiveName active={wallpaper.active} />
+        </p>
+      </div>
+
+      <h3 className="gc-settings-section" id="gc-wallpaper-choose">
+        {t('gameCenter.settings.wallpaperChoose')}
+      </h3>
+      <div
+        aria-labelledby="gc-wallpaper-choose"
+        className="gc-settings-card gc-wallpaper-grid"
+        role="radiogroup"
+      >
+        {WALLPAPERS.map((item) => (
+          <WallpaperOption
+            active={{ kind: 'builtin', id: item.id }}
+            key={item.id}
+            label={t(item.nameKey)}
+            onSelect={() => wallpaper.select(item.id)}
+            optionId={item.id}
+            selected={wallpaper.choice === item.id}
+          />
+        ))}
+      </div>
+
+      <PhotoSection wallpaper={wallpaper} />
+
+      <p className="gc-settings-footnote">{t('gameCenter.settings.wallpaperNote')}</p>
+    </>
   );
 }
 

@@ -26,8 +26,7 @@ const STROKES = [
 ];
 
 /** 假模型：角色当画家时选第 0 个词并作画，看图时说出测试指定的答案。 */
-function fakeModel() {
-  const state = { answer: '', calls: [] as string[] };
+function fakeModel(state = { answer: '', calls: [] as string[] }) {
   const server = createServer(async (request, response) => {
     const parts: Buffer[] = [];
     for await (const chunk of request) parts.push(Buffer.from(chunk));
@@ -77,7 +76,20 @@ test(
     if (shots) await mkdir(shots, { recursive: true });
     const directory = await mkdtemp(join(tmpdir(), 'limea-draw-guess-'));
     const { server, state } = fakeModel();
+    // 第二个档案指向另一个假服务，用来验证按角色指定的模型真的被用上。
+    const gameState = { answer: '', calls: [] as string[] };
+    const second = fakeModel(gameState);
+    // 两个服务共用答案：用户画时答案由测试写入 state。
+    Object.defineProperty(gameState, 'answer', {
+      get: () => state.answer,
+      set: (value: string) => {
+        state.answer = value;
+      },
+    });
     await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+    await new Promise<void>((done) => second.server.listen(0, '127.0.0.1', done));
+    const secondAddress = second.server.address();
+    const secondURL = `http://127.0.0.1:${typeof secondAddress === 'object' && secondAddress ? secondAddress.port : 0}/v1`;
     const address = server.address();
     const baseURL = `http://127.0.0.1:${typeof address === 'object' && address ? address.port : 0}/v1`;
     let app: ElectronApplication | undefined;
@@ -101,36 +113,49 @@ test(
         async () => (await window.limea.getStartupState()).phase === 'shell-ready',
       );
       await main.waitForSelector('.workspace-root:visible .sidebar-game-center');
-      await main.evaluate(async (url) => {
-        const api = window.limea;
-        const channel = (await api.listModelServices())
-          .flatMap((vendor) => vendor.channels)
-          .find((item) => item.providerId === 'deepseek');
-        // deepseek-flash 在目录里支持图片输入。
-        const offeringId = channel?.models.find(
-          (model) => model.apiModelId === 'deepseek-flash',
-        )?.offeringId;
-        if (!channel || !offeringId) throw new Error('没有支持看图的模型渠道');
-        await api.saveModelSettings({
-          name: '你画我猜测试',
-          makeActive: true,
-          providerId: channel.providerId,
-          protocol: 'chat-completions',
-          defaultOfferingId: offeringId,
-          models: [
-            {
-              offeringId,
-              settings: { maxOutputTokens: 2048 },
-              metadata: { input: { image: true } },
-            },
-          ],
-          apiKey: 'draw-guess-local-test',
-          baseURL: url,
-        });
-        await api.characterLibrary({ type: 'create', name: '小葵' });
-        const profile = await api.getUserProfile();
-        await api.saveUserProfile({ ...profile, nickname: '阿柠' });
-      }, baseURL);
+      await main.evaluate(
+        async ({ url, gameURL }) => {
+          const api = window.limea;
+          const channel = (await api.listModelServices())
+            .flatMap((vendor) => vendor.channels)
+            .find((item) => item.providerId === 'deepseek');
+          // deepseek-flash 在目录里支持图片输入。
+          const offeringId = channel?.models.find(
+            (model) => model.apiModelId === 'deepseek-flash',
+          )?.offeringId;
+          if (!channel || !offeringId) throw new Error('没有支持看图的模型渠道');
+          await api.saveModelSettings({
+            name: '你画我猜测试',
+            makeActive: true,
+            providerId: channel.providerId,
+            protocol: 'chat-completions',
+            defaultOfferingId: offeringId,
+            models: [
+              {
+                offeringId,
+                settings: { maxOutputTokens: 2048 },
+                metadata: { input: { image: true } },
+              },
+            ],
+            apiKey: 'draw-guess-local-test',
+            baseURL: url,
+          });
+          await api.saveModelSettings({
+            name: '游戏专用',
+            makeActive: false,
+            providerId: channel.providerId,
+            protocol: 'chat-completions',
+            defaultOfferingId: offeringId,
+            models: [{ offeringId, settings: { maxOutputTokens: 2048 } }],
+            apiKey: 'draw-guess-game-profile',
+            baseURL: gameURL,
+          });
+          await api.characterLibrary({ type: 'create', name: '小葵' });
+          const profile = await api.getUserProfile();
+          await api.saveUserProfile({ ...profile, nickname: '阿柠' });
+        },
+        { url: baseURL, gameURL: secondURL },
+      );
 
       // 主窗口不能使用游戏中心通道。
       await assert.rejects(
@@ -140,6 +165,28 @@ test(
       let game = await openGameCenter(app, main);
       const pageErrors: string[] = [];
       game.on('pageerror', (error) => pageErrors.push(String(error)));
+      // 设置 · 角色模型：给小葵指定“游戏专用”档案里的模型。
+      await game.locator('.gc-dock-item[data-launch-id="settings"]').click();
+      await game.locator('[data-settings-page="models"]').click();
+      const select = game.locator('.gc-model-select').first();
+      await select.waitFor();
+      const value = await select.evaluate((element) => {
+        const group = [...(element as HTMLSelectElement).querySelectorAll('optgroup')].find(
+          (item) => item.label === '游戏专用',
+        );
+        return group?.querySelector('option')?.value ?? '';
+      });
+      assert.ok(value, '设置页列出了游戏专用档案');
+      await select.selectOption(value);
+      await game.waitForFunction(
+        (expected) =>
+          (document.querySelector('.gc-model-select') as HTMLSelectElement | null)?.value ===
+            expected && !(document.querySelector('.gc-model-select') as HTMLSelectElement).disabled,
+        value,
+      );
+      await shot(game, '0-character-models');
+      await game.locator('.game-center-back').click();
+      await game.waitForSelector('.gc-app-layer', { state: 'detached' });
       await game.locator('.game-tile').first().click();
       await game.waitForSelector('.dg-roster-list button[aria-pressed="true"]');
       await game.waitForFunction(
@@ -265,10 +312,15 @@ test(
       assert.equal(await game.locator('.dg-roster-list button[aria-pressed="true"]').count(), 1);
       assert.ok(pausedOnce);
       assert.deepEqual(pageErrors, [], '游戏窗口没有未捕获的错误');
-      assert.ok(state.calls.includes('draw') && state.calls.includes('look'));
+      assert.ok(
+        gameState.calls.includes('draw') && gameState.calls.includes('look'),
+        '小葵的调用都走了游戏专用档案',
+      );
+      assert.equal(state.calls.length, 0, '默认档案没有收到游戏调用');
     } finally {
       await app?.close();
       server.close();
+      second.server.close();
       await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
     }
   },

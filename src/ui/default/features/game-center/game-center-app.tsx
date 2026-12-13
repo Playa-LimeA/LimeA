@@ -199,7 +199,7 @@ export function GameCenterApp({ services }: { services: DesktopApi }) {
                   services={services}
                 />
               ) : (
-                <SettingsApp wallpaper={wallpaper} />
+                <SettingsApp services={services} wallpaper={wallpaper} />
               )}
             </div>
             <button

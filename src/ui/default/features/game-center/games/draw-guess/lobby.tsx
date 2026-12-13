@@ -3,6 +3,7 @@ import type { CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 import type {
   GameCenterErrorCode,
+  GameCharacterModels,
   GameCharacterOption,
   GameModelInfo,
   GameUserIdentity,
@@ -38,6 +39,7 @@ export function Lobby({
   characters,
   user,
   model,
+  characterModels,
   matches,
   setup,
   onSetup,
@@ -49,6 +51,7 @@ export function Lobby({
   characters: GameCharacterOption[] | undefined;
   user: GameUserIdentity | undefined;
   model: GameModelInfo | null | undefined;
+  characterModels: GameCharacterModels | undefined;
   matches: MatchSummary[];
   setup: LobbySetup;
   onSetup: (setup: LobbySetup) => void;
@@ -71,18 +74,38 @@ export function Lobby({
         : [...setup.selected, characterId],
     });
   };
-  const modelProblem: GameCenterErrorCode | undefined =
-    model === null
-      ? 'game-model-unavailable'
-      : model && !model.imageInput
-        ? 'game-model-no-vision'
-        : undefined;
+  /** 这位角色这局会用的模型：游戏中心里单独指定的，否则是当前聊天模型。 */
+  const modelFor = (characterId: string): GameModelInfo | null | undefined => {
+    const selection = characterModels?.assignments[characterId];
+    if (!selection) return model;
+    const option = characterModels?.profiles
+      .find((item) => item.profileId === selection.profileId)
+      ?.models.find((item) => item.offeringId === selection.offeringId);
+    return option ? { label: option.label, imageInput: option.imageInput } : model;
+  };
+  const seatModels = seated.map((character) => ({
+    character,
+    info: modelFor(character.characterId),
+  }));
+  const blind = seatModels.find((item) => item.info && !item.info.imageInput);
+  const modelProblem: GameCenterErrorCode | undefined = seatModels.some(
+    (item) => item.info === null,
+  )
+    ? 'game-model-unavailable'
+    : blind
+      ? 'game-model-no-vision'
+      : undefined;
+  const labels = [...new Set(seatModels.flatMap((item) => (item.info ? [item.info.label] : [])))];
   const problem = modelProblem ?? error;
   const userName = user?.nickname.trim() || t('gameCenter.drawGuess.you');
   const resumable = matches.filter(
     (match) => match.status === 'paused' || match.status === 'active',
   );
-  const canStart = seated.length > 0 && !modelProblem && model !== undefined && !starting;
+  const canStart =
+    seated.length > 0 &&
+    !modelProblem &&
+    seatModels.every((item) => item.info !== undefined) &&
+    !starting;
   return (
     <section className="dg-lobby">
       <header className="dg-lobby-head">
@@ -140,6 +163,14 @@ export function Lobby({
                     size="lg"
                   />
                   <span className="dg-seat-name">{character.name}</span>
+                  <span
+                    className="dg-seat-tag"
+                    data-warning={
+                      modelFor(character.characterId)?.imageInput === false || undefined
+                    }
+                  >
+                    {modelFor(character.characterId)?.label ?? ''}
+                  </span>
                 </button>
               );
             })}
@@ -251,7 +282,11 @@ export function Lobby({
           <div className="dg-setup-row">
             <span className="dg-setup-label">{t('gameCenter.drawGuess.model')}</span>
             <span className="dg-setup-value">
-              {model === undefined ? t('gameCenter.drawGuess.loading') : (model?.label ?? '—')}
+              {seatModels.some((item) => item.info === undefined)
+                ? t('gameCenter.drawGuess.loading')
+                : labels.length > 1
+                  ? t('gameCenter.drawGuess.modelPerSeat', { count: labels.length })
+                  : (labels[0] ?? model?.label ?? '—')}
             </span>
           </div>
           <div className="dg-setup-row">
@@ -265,7 +300,9 @@ export function Lobby({
           <p className="dg-rules">{t('gameCenter.drawGuess.rulesSummary')}</p>
           {problem && (
             <p className="dg-error" role="alert">
-              {t(`gameCenter.drawGuess.errors.${problem}`)}
+              {problem === 'game-model-no-vision' && blind
+                ? t('gameCenter.drawGuess.seatNoVision', { name: blind.character.name })
+                : t(`gameCenter.drawGuess.errors.${problem}`)}
             </p>
           )}
           <button className="dg-primary" disabled={!canStart} onClick={onStart} type="button">

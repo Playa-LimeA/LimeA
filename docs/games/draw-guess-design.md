@@ -513,3 +513,15 @@ src/ui/default/features/game-center/games/draw-guess/
 - **关窗和离开：** 游戏中心窗口关闭、或在对局中回到主屏，都会暂停对局并中止进行中的调用。
 - **代码位置：** 规则和服务在 `src/application/games/`，存储在 `src/infrastructure/database/games.ts`，后台装配在 `src/backend/bootstrap/game-center.ts`，通道在 `src/main/ipc/desktop-ipc.ts`（`gameCenterRequest`、`gameCenterEvent`）。
 - **测试：** `pnpm test:game-center` 覆盖计分、规则、存储和服务（假模型）；`pnpm test:draw-guess:electron` 在真实窗口里用本地假模型服务打完一局。
+
+## 17. 按角色指定模型
+
+人类已确认：只影响游戏中心，不改团队私聊和普通对话的模型选择。
+
+- **目标：** 在游戏中心设置里给单个角色指定“某个模型档案里的某个模型”。没指定的角色用当前聊天模型。
+- **存储：** 主进程单独保存 `settings/game-center-models.json`，记录“角色 → 档案 + 模型”，与团队私聊的角色模型分开。保存时校验档案和模型仍然可用。
+- **通道：** 沿用 `gameCenterRequest`，新增 `character-models`（读档案名、模型名、是否支持看图和当前指定）与 `set-character-model`（写一项，传空即恢复默认）。这两项由主进程直接处理，游戏中心窗口拿不到密钥、地址等连接信息。
+- **开局：** 主进程把当前的指定随 `create-match` 交给后台，后台把每个座位的模型固定进对局，对局中途改设置只影响下一局。每位角色的模型都要支持看图，否则不能开局。指定的档案或模型后来被删掉时，按当前聊天模型处理。
+- **调用：** 后台按座位固定的档案和模型解析连接；解析失败时退回当前聊天模型。
+- **界面：** 设置左栏新增“角色模型”，按角色列出选择框，选项按档案分组，不支持看图的模型标注出来。开局页每个座位下显示这位角色这局用的模型。
+- **验证：** 主进程选项与存储的单元测试；服务测试覆盖按座位传递模型和看图检查；Electron 测试覆盖设置后开局，座位显示所选模型，模型调用落到对应档案的地址。

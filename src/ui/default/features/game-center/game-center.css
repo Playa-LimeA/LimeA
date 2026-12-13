@@ -1009,3 +1009,88 @@ html[data-theme='light'] .gc-settings {
   height: 100%;
   object-fit: cover;
 }
+
+/* 设置 · 角色模型 */
+.gc-settings-lead {
+  margin: 4px 0 0;
+  max-width: 62ch;
+  color: var(--muted-foreground);
+  font-size: 13.5px;
+  line-height: 1.55;
+}
+.gc-settings-error {
+  margin: 12px 0 0;
+  color: var(--destructive, #d64545);
+  font-size: 13px;
+}
+.gc-model-list {
+  display: flex;
+  flex-direction: column;
+  padding: 4px 16px;
+}
+.gc-model-empty {
+  margin: 0;
+  padding: 14px 0;
+  color: var(--muted-foreground);
+  font-size: 13.5px;
+}
+.gc-model-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 8px 0;
+}
+.gc-model-row + .gc-model-row {
+  border-top: 1px solid var(--border);
+}
+.gc-model-avatar {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  flex: none;
+  overflow: hidden;
+  place-items: center;
+  border-radius: 50%;
+  background: color-mix(in oklab, var(--primary) 20%, var(--surface));
+  font-size: 14px;
+  font-weight: 700;
+}
+.gc-model-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.gc-model-name {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.gc-model-warning {
+  color: var(--destructive, #d64545);
+  font-size: 12px;
+  font-weight: 500;
+}
+.gc-model-select {
+  width: min(320px, 46%);
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--background);
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+}
+.gc-model-select:disabled {
+  opacity: 0.6;
+}
+.gc-model-source {
+  color: var(--muted-foreground);
+  font-size: 12px;
+  font-weight: 500;
+}

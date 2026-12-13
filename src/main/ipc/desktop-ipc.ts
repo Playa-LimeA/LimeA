@@ -1,5 +1,14 @@
 import { registerMcpIpc } from './mcp-ipc';
-import { GAME_CENTER_ERRORS, gameCenterRequestSchema } from '../../shared/contracts/game-center';
+import {
+  GAME_CENTER_ERRORS,
+  gameCenterRequestSchema,
+  type GameCenterResponse,
+} from '../../shared/contracts/game-center';
+import {
+  listGameModelOptions,
+  usableAssignments,
+  type GameCenterModelStore,
+} from '../settings/game-center-models';
 import { registerExternalAgentsIpc } from './external-agents-ipc';
 import {
   createExternalWorkConfirmation,
@@ -159,6 +168,7 @@ export function registerDesktopIpc(
   appUpdates: ReturnType<typeof createAppUpdateHost>,
   announcements: ReturnType<typeof createAnnouncementService>,
   gameCenter: GameCenterWindow,
+  gameCenterModels: GameCenterModelStore,
 ): () => Promise<void> {
   const confirmExternalWork = createExternalWorkConfirmation();
   const subscriptions = new Map<string, object>();
@@ -1130,10 +1140,57 @@ export function registerDesktopIpc(
           },
         };
       }
-      const input =
-        parsed.data.op === 'create-match'
-          ? { ...parsed.data, userName: (await userProfile.get()).nickname }
-          : parsed.data;
+      if (parsed.data.op === 'character-models') {
+        const [options, assignments, fallback] = await Promise.all([
+          gameModelOptions(),
+          gameCenterModels.getAll(),
+          backend.start().then(() =>
+            backend.request<GameCenterResponse>({
+              type: 'game-center',
+              input: { op: 'describe-model' },
+            }),
+          ),
+        ]);
+        assertFrame(event, ['game-center']);
+        return {
+          ok: true,
+          value: {
+            op: 'character-models',
+            profiles: options,
+            assignments: usableAssignments(assignments, options),
+            fallback: fallback.op === 'describe-model' ? fallback.model : null,
+          },
+        };
+      }
+      if (parsed.data.op === 'set-character-model') {
+        const { characterId, selection } = parsed.data;
+        await gameCenterModels.set(characterId, selection, async (selected) => {
+          const options = await gameModelOptions();
+          if (Object.keys(usableAssignments({ [characterId]: selected }, options)).length === 0)
+            throw Object.assign(new Error('game-model-unavailable'), {
+              code: 'game-model-unavailable',
+            });
+        });
+        assertFrame(event, ['game-center']);
+        return { ok: true, value: { op: 'deleted' } };
+      }
+      let input = parsed.data;
+      if (input.op === 'create-match') {
+        // 昵称和角色模型都由主进程填入，不信任窗口传来的值。
+        const [profile, options, assignments] = await Promise.all([
+          userProfile.get(),
+          gameModelOptions(),
+          gameCenterModels.getAll(),
+        ]);
+        const usable = usableAssignments(assignments, options);
+        input = {
+          ...input,
+          userName: profile.nickname,
+          models: Object.fromEntries(
+            input.characterIds.flatMap((id) => (usable[id] ? [[id, usable[id]]] : [])),
+          ),
+        };
+      }
       await backend.start();
       assertFrame(event, ['game-center']);
       return { ok: true, value: await backend.request({ type: 'game-center', input }) };
@@ -1483,6 +1540,11 @@ export function registerDesktopIpc(
     assertFirstLaunchFrame(event);
     return modelSettings.getView();
   });
+  const gameModelOptions = async () =>
+    listGameModelOptions(
+      await modelSettings.getView(),
+      await backend.start().then(() => listModelServices()),
+    );
   const listModelServices = () =>
     backend.request<ModelServiceVendor[]>({ type: 'list-model-services' });
   ipcMain.handle(DESKTOP_IPC.modelListServices, async (event) => {

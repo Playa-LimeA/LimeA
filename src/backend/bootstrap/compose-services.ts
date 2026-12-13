@@ -602,7 +602,8 @@ export function composeServices(options: {
   }
   const gameCenter = createGameCenter({
     store: database.store,
-    resolveModelConnection: async () => (await options.resolveModelConnection?.()) ?? null,
+    resolveModelConnection: async (selection) =>
+      (await options.resolveModelConnection?.(selection)) ?? null,
     modelFetch: options.modelFetch,
     emit: (view) => options.onGameCenterEvent?.({ type: 'match', view }),
   });

@@ -29,6 +29,8 @@ export interface SeatView {
   name: string;
   color: string;
   avatar?: string;
+  /** 角色这局用的模型。 */
+  modelLabel?: string;
 }
 
 export interface GuesserView {

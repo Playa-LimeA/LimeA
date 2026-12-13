@@ -8,6 +8,7 @@ import {
   type GameModelGateway,
 } from '../../application/games/draw-guess/match-service.ts';
 import { BLANK_CHARACTER_ID } from '../../shared/contracts/character-library.ts';
+import type { GameModelSelection } from '../../shared/contracts/game-center.ts';
 import type { MatchView } from '../../shared/games/draw-guess/view.ts';
 import type { BackendModelContext } from '../../shared/protocol/backend';
 import { createModelDriver, resolveCallCapabilities } from './model-driver';
@@ -15,7 +16,7 @@ import { createModelDriver, resolveCallCapabilities } from './model-driver';
 /** 游戏中心的后台装配：角色库只读、默认模型、结构化调用。 */
 export function createGameCenter(options: {
   store: GameStore & Pick<CharacterLibraryStore, 'listCharacters' | 'getCharacterRevision'>;
-  resolveModelConnection: () => Promise<BackendModelContext | null>;
+  resolveModelConnection: (selection?: GameModelSelection) => Promise<BackendModelContext | null>;
   modelFetch?: typeof fetch;
   emit: (view: MatchView) => void;
 }) {
@@ -34,9 +35,18 @@ export function createGameCenter(options: {
     },
   };
 
+  /** 指定的档案或模型解析不了（被删掉或改坏）时，退回当前聊天模型。 */
+  async function connectionFor(selection?: GameModelSelection) {
+    if (selection) {
+      const chosen = await options.resolveModelConnection(selection).catch(() => null);
+      if (chosen) return chosen;
+    }
+    return options.resolveModelConnection().catch(() => null);
+  }
+
   const model: GameModelGateway = {
-    async describe() {
-      const current = await options.resolveModelConnection().catch(() => null);
+    async describe(selection) {
+      const current = await connectionFor(selection);
       if (!current) return null;
       const capabilities = await resolveCallCapabilities(current.connection).catch(() => null);
       const offering = getOffering(current.connection.offeringId);
@@ -44,7 +54,7 @@ export function createGameCenter(options: {
       return { label, imageInput: capabilities?.imageInputSupported === true };
     },
     async request(input) {
-      const current = await options.resolveModelConnection();
+      const current = await connectionFor(input.selection);
       if (!current) throw new Error('game-model-unavailable');
       const stored = await options.store.getCharacterRevision({
         characterId: input.character.characterId,

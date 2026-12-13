@@ -5,6 +5,7 @@ import type { CanvasDocument } from '@limea/plugin-api/canvas';
 import type { DesktopApi } from '../../../../../../shared/contracts/app';
 import type {
   GameCenterErrorCode,
+  GameCharacterModels,
   GameCharacterOption,
   GameModelInfo,
   GameUserIdentity,
@@ -53,6 +54,7 @@ export default function DrawGuessGame({ onExit, services, resumeMatchId }: GameP
   const [characters, setCharacters] = useState<GameCharacterOption[]>();
   const [model, setModel] = useState<GameModelInfo | null>();
   const [user, setUser] = useState<GameUserIdentity>();
+  const [characterModels, setCharacterModels] = useState<GameCharacterModels>();
   const [matches, setMatches] = useState<MatchSummary[]>([]);
   const savedSetup = useRef(readSetup());
   const [setup, setSetupState] = useState<LobbySetup>(
@@ -67,11 +69,12 @@ export default function DrawGuessGame({ onExit, services, resumeMatchId }: GameP
   const [error, setError] = useState<GameCenterErrorCode>();
 
   const loadLobby = useCallback(async () => {
-    const [list, described, saved, identity] = await Promise.all([
+    const [list, described, saved, identity, assigned] = await Promise.all([
       services.gameCenterRequest({ op: 'list-characters' }),
       services.gameCenterRequest({ op: 'describe-model' }),
       services.gameCenterRequest({ op: 'list-matches' }),
       services.gameCenterRequest({ op: 'user-identity' }),
+      services.gameCenterRequest({ op: 'character-models' }),
     ]).catch((failure: unknown) => {
       setError(errorCode(failure));
       return [];
@@ -92,6 +95,7 @@ export default function DrawGuessGame({ onExit, services, resumeMatchId }: GameP
     if (described?.op === 'describe-model') setModel(described.model);
     if (saved?.op === 'list-matches') setMatches(saved.matches);
     if (identity?.op === 'user-identity') setUser(identity.user);
+    if (assigned?.op === 'character-models') setCharacterModels(assigned);
   }, [services]);
 
   useEffect(() => {
@@ -154,6 +158,7 @@ export default function DrawGuessGame({ onExit, services, resumeMatchId }: GameP
         />
       ) : (
         <Lobby
+          characterModels={characterModels}
           characters={characters}
           user={user}
           error={error}

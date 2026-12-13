@@ -28,6 +28,21 @@ export const gameCenterZh = {
   settings: {
     name: '设置',
     wallpaper: '墙纸',
+    characterModels: '角色模型',
+    characterModelsLead:
+      '给单个角色指定用哪个模型档案里的哪个模型。只影响游戏中心，聊天里的模型照常在对话框里切换。',
+    characterModelsList: '角色',
+    characterModelsNote:
+      '改动从下一局开始生效，进行中的对局不受影响。指定的档案或模型被删掉后，这位角色改用当前聊天模型。',
+    characterModelsError: '读取或保存角色模型失败，请重试。',
+    modelDefault: '跟随当前聊天模型（{{name}}）',
+    modelDefaultNone: '跟随当前聊天模型（未配置）',
+    modelNoVisionOption: '{{name}}（不能看图）',
+    noVision: '这个模型不能看图，你画我猜里没法猜题',
+    loading: '正在读取…',
+    noCharacters: '角色库里还没有角色。',
+    modelFromProfile: '来自档案“{{name}}”',
+    modelFollowsChat: '跟随当前聊天模型',
     wallpaperCurrent: '当前墙纸',
     wallpaperChoose: '选择墙纸',
     wallpaperNote: '内置墙纸有浅色和深色两版，跟随 LimeA 的外观主题切换。照片只保存在这台设备上。',
@@ -77,8 +92,10 @@ export const gameCenterZh = {
     model: '模型',
     usage: '预计用量',
     usageValue: '约 {{count}} 次模型调用',
+    modelPerSeat: '按角色设置（{{count}} 个模型）',
+    seatNoVision: '{{name}} 用的模型不能看图，没法猜题。到游戏中心的设置里换一个模型。',
     rulesSummary:
-      '每轮 90 秒，每人 3 次答题机会。时间分按答对时所在的 15 秒档计算，名次分按答对先后计算。角色用当前聊天模型看图和作画。',
+      '每轮 90 秒，每人 3 次答题机会。时间分按答对时所在的 15 秒档计算，名次分按答对先后计算。角色默认用当前聊天模型看图和作画，可以在游戏中心的设置里按角色指定。',
     start: '开始游戏',
     starting: '正在开局…',
     playersLabel: '玩家',
@@ -202,6 +219,21 @@ export const gameCenterEn = {
   settings: {
     name: 'Settings',
     wallpaper: 'Wallpaper',
+    characterModels: 'Character models',
+    characterModelsLead:
+      'Choose which model from which profile a character uses. This only affects Game Center; switch chat models in the chat box as usual.',
+    characterModelsList: 'Characters',
+    characterModelsNote:
+      'Changes apply from the next game. Games in progress keep their models. If a chosen profile or model is removed, the character falls back to the current chat model.',
+    characterModelsError: "Couldn't load or save character models. Try again.",
+    modelDefault: 'Current chat model ({{name}})',
+    modelDefaultNone: 'Current chat model (not set up)',
+    modelNoVisionOption: "{{name}} (can't see images)",
+    noVision: "This model can't see images, so it can't guess in Draw & Guess",
+    loading: 'Loading…',
+    noCharacters: 'Your character library is empty.',
+    modelFromProfile: 'From profile “{{name}}”',
+    modelFollowsChat: 'Follows the current chat model',
     wallpaperCurrent: 'Current wallpaper',
     wallpaperChoose: 'Choose a wallpaper',
     wallpaperNote:
@@ -253,8 +285,11 @@ export const gameCenterEn = {
     model: 'Model',
     usage: 'Estimated usage',
     usageValue: 'About {{count}} model calls',
+    modelPerSeat: 'Per character ({{count}} models)',
+    seatNoVision:
+      "{{name}}'s model can't see images, so they can't guess. Pick another model in Game Center settings.",
     rulesSummary:
-      '90 seconds per round and 3 answer chances each. Time points follow the 15-second band you answer in; rank points follow the answer order. Characters use your current chat model to see and draw.',
+      '90 seconds per round and 3 answer chances each. Time points follow the 15-second band you answer in; rank points follow the answer order. Characters use your current chat model to see and draw unless you pick one per character in Game Center settings.',
     start: 'Start game',
     starting: 'Starting…',
     playersLabel: 'Players',

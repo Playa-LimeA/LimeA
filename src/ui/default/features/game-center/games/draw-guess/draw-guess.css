@@ -1296,3 +1296,7 @@ button.dg-seat:hover .dg-seat-name {
   justify-content: center;
   gap: 6px;
 }
+.dg-seat-tag[data-warning] {
+  color: var(--dg-red);
+  font-weight: 700;
+}
