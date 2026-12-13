@@ -119,6 +119,20 @@
   content: '';
 }
 
+/* 设置：侧栏从状态栏下面一路延伸下来，状态栏这一条也按侧栏和详情分成两色，中间的分隔线连成一条。 */
+.game-center {
+  --gc-sidebar-width: clamp(240px, 24vw, 300px);
+  --gc-sidebar-background: color-mix(in oklab, var(--surface) 55%, var(--background));
+}
+.game-center[data-open-app='settings'] .gc-statusbar::before {
+  background: linear-gradient(
+    90deg,
+    var(--gc-sidebar-background) 0 calc(var(--gc-sidebar-width) - 1px),
+    var(--border) calc(var(--gc-sidebar-width) - 1px) var(--gc-sidebar-width),
+    var(--background) var(--gc-sidebar-width)
+  );
+}
+
 /* 游戏开屏：封面延伸到状态栏下面，状态栏透明并改回压在画面上的浅色字。 */
 .game-center[data-open-app='game'] .gc-statusbar {
   color: #ffffff;
@@ -589,7 +603,7 @@
   display: grid;
   width: 100%;
   min-height: 100%;
-  grid-template-columns: minmax(240px, 320px) minmax(0, 1fr);
+  grid-template-columns: var(--gc-sidebar-width) minmax(0, 1fr);
   background: var(--background);
 }
 .gc-settings-sidebar {
@@ -599,9 +613,9 @@
   max-height: 100vh;
   align-self: start;
   overflow-y: auto;
-  padding: 8px 16px 32px;
+  padding: 8px 12px 32px;
   border-right: 1px solid var(--border);
-  background: color-mix(in oklab, var(--surface) 55%, var(--background));
+  background: var(--gc-sidebar-background);
 }
 .gc-settings-large-title {
   margin: 8px 8px 16px;
@@ -610,38 +624,43 @@
   letter-spacing: -0.01em;
 }
 .gc-settings-group {
+  display: flex;
   margin: 0;
-  padding: 4px;
-  border-radius: 12px;
-  background: var(--background);
+  padding: 0;
+  flex-direction: column;
+  gap: 2px;
   list-style: none;
 }
 .gc-settings-row {
   display: flex;
   width: 100%;
-  height: 44px;
+  height: 40px;
   align-items: center;
   gap: 12px;
   padding: 0 10px;
   border: 0;
   border-radius: 10px;
   background: transparent;
-  color: inherit;
+  color: var(--muted-foreground);
   font: inherit;
   font-size: 14px;
   text-align: left;
   cursor: pointer;
+  transition:
+    background 140ms ease,
+    color 140ms ease;
+}
+.gc-settings-row:hover {
+  background: var(--surface-hover);
+  color: var(--foreground);
 }
 .gc-settings-row[aria-current='page'] {
-  background: color-mix(in oklab, var(--primary) 22%, var(--surface));
+  background: color-mix(in oklab, var(--gc-selected) 16%, var(--gc-sidebar-background));
+  color: var(--foreground);
+  font-weight: 600;
 }
 .gc-settings-row-label {
   flex: 1;
-}
-.gc-settings-chevron {
-  width: 16px;
-  height: 16px;
-  color: var(--muted-foreground);
 }
 .gc-settings-detail {
   width: 100%;
@@ -893,6 +912,9 @@ html[data-theme='light'] .gc-settings {
 @media (max-width: 900px) {
   .gc-settings {
     grid-template-columns: 1fr;
+  }
+  .game-center[data-open-app='settings'] .gc-statusbar::before {
+    background: var(--gc-sidebar-background);
   }
   .gc-settings-sidebar {
     position: static;

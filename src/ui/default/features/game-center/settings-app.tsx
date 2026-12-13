@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Bot, Check, ChevronRight, Image as ImageIcon, LoaderCircle, Plus, X } from 'lucide-react';
+import { Bot, Check, Image as ImageIcon, LoaderCircle, Plus, X } from 'lucide-react';
 import type { DesktopApi } from '../../../../shared/contracts/app';
 import { CharacterModelsSection } from './character-models';
 import { useTranslation } from 'react-i18next';
@@ -61,7 +61,6 @@ export function SettingsApp({
               >
                 <AppIcon glyph={item.glyph} size="row" tint={item.tint} />
                 <span className="gc-settings-row-label">{item.label}</span>
-                <ChevronRight aria-hidden="true" className="gc-settings-chevron" />
               </button>
             </li>
           ))}
