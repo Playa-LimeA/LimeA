@@ -146,6 +146,7 @@ export function GameCenterApp({ services }: { services: DesktopApi }) {
       className="game-center gc-wallpaper"
       data-app-open={Boolean(open)}
       data-open-app={open?.target.kind}
+      data-game-ink={game?.statusInk}
       data-ink={wallpaper.active.kind === 'photo' ? wallpaper.active.photo.ink : undefined}
       data-wallpaper={wallpaper.active.kind === 'builtin' ? wallpaper.active.id : 'custom'}
     >

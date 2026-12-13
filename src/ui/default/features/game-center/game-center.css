@@ -135,6 +135,16 @@
   background: rgb(255 255 255 / 18%);
   color: #ffffff;
 }
+.game-center[data-game-ink='dark'] .gc-statusbar,
+.game-center[data-game-ink='dark'] .gc-statusbar .app-window-control {
+  color: #2b2722;
+  text-shadow: none;
+}
+.game-center[data-game-ink='dark'] .gc-statusbar .app-window-control:hover,
+.game-center[data-game-ink='dark'] .game-center-back:hover {
+  background: rgb(43 39 34 / 10%);
+  color: #2b2722;
+}
 .game-center[data-open-app='game'] .gc-app-layer {
   top: calc(-1 * var(--ui-titlebar-height));
 }
