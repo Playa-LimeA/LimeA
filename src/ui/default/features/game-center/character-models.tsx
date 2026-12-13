@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Select, type SelectOption } from '../../components/ui/select';
 import type { DesktopApi } from '../../../../shared/contracts/app';
 import type {
   GameCharacterModels,
   GameCharacterOption,
 } from '../../../../shared/contracts/game-center';
 
-const DEFAULT_VALUE = '';
+/** Radix 的选项值不能为空字符串，“跟随当前聊天模型”用一个占位值。 */
+const DEFAULT_VALUE = 'default';
 const SEPARATOR = '\u0000';
 
 function valueOf(selection: { profileId: string; offeringId: string } | undefined): string {
@@ -60,9 +62,23 @@ export function CharacterModelsSection({ services }: { services: DesktopApi }) {
   };
 
   const fallback = models?.fallback;
-  const defaultLabel = fallback
-    ? t('gameCenter.settings.modelDefault', { name: fallback.label })
-    : t('gameCenter.settings.modelDefaultNone');
+  // 选项按档案排列，档案名放在说明行里，同名模型也能分清来自哪个档案。
+  const options: SelectOption[] = [
+    {
+      value: DEFAULT_VALUE,
+      label: t('gameCenter.settings.modelFollowsChat'),
+      description: fallback?.label ?? t('gameCenter.settings.modelDefaultNone'),
+    },
+    ...(models?.profiles ?? []).flatMap((item) =>
+      item.models.map((option) => ({
+        value: valueOf({ profileId: item.profileId, offeringId: option.offeringId }),
+        label: option.imageInput
+          ? option.label
+          : t('gameCenter.settings.modelNoVisionOption', { name: option.label }),
+        description: item.name,
+      })),
+    ),
+  ];
 
   return (
     <>
@@ -94,7 +110,7 @@ export function CharacterModelsSection({ services }: { services: DesktopApi }) {
                     [...character.name][0]
                   )}
                 </span>
-                <label className="gc-model-name" htmlFor={id}>
+                <span className="gc-model-name" id={`${id}-label`}>
                   {character.name}
                   <span className="gc-model-source">
                     {profile
@@ -104,33 +120,19 @@ export function CharacterModelsSection({ services }: { services: DesktopApi }) {
                   {vision === false && (
                     <span className="gc-model-warning">{t('gameCenter.settings.noVision')}</span>
                   )}
-                </label>
-                <select
+                </span>
+                <Select
+                  aria-labelledby={`${id}-label`}
                   className="gc-model-select"
+                  contentClassName="gc-model-select-content"
                   disabled={saving === character.characterId}
                   id={id}
-                  onChange={(event) => void change(character.characterId, event.target.value)}
-                  value={valueOf(selection)}
-                >
-                  <option value={DEFAULT_VALUE}>{defaultLabel}</option>
-                  {models.profiles.map((item) => (
-                    <optgroup key={item.profileId} label={item.name}>
-                      {item.models.map((option) => (
-                        <option
-                          key={option.offeringId}
-                          value={valueOf({
-                            profileId: item.profileId,
-                            offeringId: option.offeringId,
-                          })}
-                        >
-                          {option.imageInput
-                            ? option.label
-                            : t('gameCenter.settings.modelNoVisionOption', { name: option.label })}
-                        </option>
-                      ))}
-                    </optgroup>
-                  ))}
-                </select>
+                  onValueChange={(next) =>
+                    void change(character.characterId, next === DEFAULT_VALUE ? '' : next)
+                  }
+                  options={options}
+                  value={valueOf(selection) || DEFAULT_VALUE}
+                />
               </div>
             );
           })

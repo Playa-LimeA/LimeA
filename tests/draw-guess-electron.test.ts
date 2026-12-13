@@ -168,22 +168,25 @@ test(
       // 设置 · 角色模型：给小葵指定“游戏专用”档案里的模型。
       await game.locator('.gc-dock-item[data-launch-id="settings"]').click();
       await game.locator('[data-settings-page="models"]').click();
-      const select = game.locator('.gc-model-select').first();
-      await select.waitFor();
-      const value = await select.evaluate((element) => {
-        const group = [...(element as HTMLSelectElement).querySelectorAll('optgroup')].find(
-          (item) => item.label === '游戏专用',
+      // 用项目统一的下拉组件：打开后点选说明行是“游戏专用”的那一项。
+      const trigger = game.locator('.gc-model-select').first();
+      await trigger.waitFor();
+      await trigger.click();
+      const option = game
+        .locator('.gc-model-select-content .ui-select-item')
+        .filter({ has: game.locator('.ui-select-item-description', { hasText: '游戏专用' }) })
+        .first();
+      await option.waitFor();
+      await game.waitForTimeout(300);
+      await shot(game, '0-character-models-open');
+      await option.click();
+      await game.waitForFunction(() => {
+        const first = document.querySelector('.gc-model-row');
+        return (
+          first?.querySelector('.gc-model-source')?.textContent?.includes('游戏专用') === true &&
+          !first.querySelector('.gc-model-select')?.hasAttribute('disabled')
         );
-        return group?.querySelector('option')?.value ?? '';
       });
-      assert.ok(value, '设置页列出了游戏专用档案');
-      await select.selectOption(value);
-      await game.waitForFunction(
-        (expected) =>
-          (document.querySelector('.gc-model-select') as HTMLSelectElement | null)?.value ===
-            expected && !(document.querySelector('.gc-model-select') as HTMLSelectElement).disabled,
-        value,
-      );
       await shot(game, '0-character-models');
       await game.locator('.game-center-back').click();
       await game.waitForSelector('.gc-app-layer', { state: 'detached' });

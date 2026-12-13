@@ -35,8 +35,7 @@ export const gameCenterZh = {
     characterModelsNote:
       '改动从下一局开始生效，进行中的对局不受影响。指定的档案或模型被删掉后，这位角色改用当前聊天模型。',
     characterModelsError: '读取或保存角色模型失败，请重试。',
-    modelDefault: '跟随当前聊天模型（{{name}}）',
-    modelDefaultNone: '跟随当前聊天模型（未配置）',
+    modelDefaultNone: '当前聊天模型未配置',
     modelNoVisionOption: '{{name}}（不能看图）',
     noVision: '这个模型不能看图，你画我猜里没法猜题',
     loading: '正在读取…',
@@ -226,8 +225,7 @@ export const gameCenterEn = {
     characterModelsNote:
       'Changes apply from the next game. Games in progress keep their models. If a chosen profile or model is removed, the character falls back to the current chat model.',
     characterModelsError: "Couldn't load or save character models. Try again.",
-    modelDefault: 'Current chat model ({{name}})',
-    modelDefaultNone: 'Current chat model (not set up)',
+    modelDefaultNone: 'No chat model set up',
     modelNoVisionOption: "{{name}} (can't see images)",
     noVision: "This model can't see images, so it can't guess in Draw & Guess",
     loading: 'Loading…',

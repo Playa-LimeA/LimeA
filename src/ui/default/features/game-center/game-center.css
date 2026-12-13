@@ -1075,19 +1075,13 @@ html[data-theme='light'] .gc-settings {
   font-size: 12px;
   font-weight: 500;
 }
-.gc-model-select {
+.gc-model-select.ui-select-trigger {
   width: min(320px, 46%);
-  height: 34px;
-  padding: 0 10px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--background);
-  color: inherit;
-  font: inherit;
-  font-size: 13px;
+  flex: none;
 }
-.gc-model-select:disabled {
-  opacity: 0.6;
+/* 下拉层在设置页内展开，宽度跟着触发器，最多显示约八项后滚动。 */
+.gc-model-select-content.ui-select-content {
+  max-height: min(360px, var(--radix-select-content-available-height));
 }
 .gc-model-source {
   color: var(--muted-foreground);
