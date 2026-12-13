@@ -2,7 +2,7 @@
 
 export type GameMatchStatus = 'active' | 'paused' | 'finished' | 'abandoned' | 'incompatible';
 export type GameActor = 'user' | 'character' | 'system';
-export type GameModelPurpose = 'draw' | 'extra' | 'look' | 'chat' | 'remark';
+export type GameModelPurpose = string;
 export type GameChatStatus = 'shown' | 'hidden-answer' | 'dropped-pace' | 'dropped-blocked';
 
 export interface GameSeatRecord {

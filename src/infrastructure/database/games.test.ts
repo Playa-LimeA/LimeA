@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import test, { type TestContext } from 'node:test';
+import { loadMigrations, migrateDatabase } from './migrations.ts';
 import { openDatabase } from './open-database.ts';
 
 const migrationsDirectory = resolve('src/infrastructure/database/migrations');
@@ -140,4 +142,92 @@ test('重启后进行中的对局交给服务暂停，未结束的调用标为�
   fixture.store.deleteGameMatch('m1');
   assert.equal(fixture.store.getGameMatch('m1'), null);
   assert.deepEqual(fixture.store.listGameAssets('m1'), []);
+});
+
+test('迁移 0128 重建 game_model_calls 保留旧记录并允许 1 到 32 字符的新用途', async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), 'limea-games-0128-'));
+  const databasePath = join(directory, 'data.sqlite');
+  t.after(() => rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 60 }));
+
+  const before0128 = loadMigrations(migrationsDirectory).filter(
+    (item) => item.id <= '0127_game_matches',
+  );
+  const oldDb = new DatabaseSync(databasePath);
+  try {
+    oldDb.exec('PRAGMA foreign_keys = ON');
+    await migrateDatabase(
+      oldDb,
+      before0128,
+      () => undefined,
+      async () => undefined,
+    );
+    oldDb.exec(`
+      INSERT INTO game_matches(match_id, game, rule_version, status, options, sequence, state, result, created_at, updated_at)
+      VALUES ('legacy-1', 'draw-guess', 1, 'paused', '{}', 0, '{}', NULL, 10, 10);
+      INSERT INTO game_seats(match_id, seat_id, position, kind, character_id, character_revision, display_name)
+      VALUES ('legacy-1', 'a', 0, 'character', 'c-a', 1, '小葵');
+      INSERT INTO game_model_calls(call_id, match_id, round, seat_id, purpose, status, usage, error_code, created_at, updated_at)
+      VALUES ('old-call', 'legacy-1', 0, 'a', 'draw', 'settled', '{"tokens":5}', NULL, 11, 12);
+    `);
+  } finally {
+    oldDb.close();
+  }
+
+  const upgraded = await openDatabase({ databasePath, migrationsDirectory });
+  try {
+    assert.equal(upgraded.store.getGameMatch('legacy-1')?.modelCalls, 1);
+
+    upgraded.store.beginGameModelCall({
+      callId: 'uc-describe',
+      matchId: 'legacy-1',
+      round: 1,
+      seatId: 'a',
+      purpose: 'describe',
+      now: 20,
+    });
+    upgraded.store.beginGameModelCall({
+      callId: 'uc-statement',
+      matchId: 'legacy-1',
+      round: 1,
+      seatId: 'a',
+      purpose: 'statement',
+      now: 21,
+    });
+    upgraded.store.beginGameModelCall({
+      callId: 'uc-vote',
+      matchId: 'legacy-1',
+      round: 1,
+      seatId: 'a',
+      purpose: 'vote',
+      now: 22,
+    });
+    assert.equal(upgraded.store.getGameMatch('legacy-1')?.modelCalls, 4);
+
+    assert.throws(() =>
+      upgraded.store.beginGameModelCall({
+        callId: 'bad-empty',
+        matchId: 'legacy-1',
+        round: 1,
+        seatId: 'a',
+        purpose: '',
+        now: 23,
+      }),
+    );
+    assert.throws(() =>
+      upgraded.store.beginGameModelCall({
+        callId: 'bad-long',
+        matchId: 'legacy-1',
+        round: 1,
+        seatId: 'a',
+        purpose: 'a'.repeat(33),
+        now: 24,
+      }),
+    );
+
+    // 外键级联删除仍在生效。
+    upgraded.store.deleteGameMatch('legacy-1');
+    assert.equal(upgraded.store.getGameMatch('legacy-1'), null);
+  } finally {
+    upgraded.close();
+  }
 });

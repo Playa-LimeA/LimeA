@@ -70,7 +70,7 @@ const beginCallSchema = z
     matchId: id,
     round: z.number().int().nonnegative(),
     seatId: id,
-    purpose: z.enum(['draw', 'extra', 'look', 'chat', 'remark']),
+    purpose: z.string().min(1).max(32),
     now,
   })
   .strict();
