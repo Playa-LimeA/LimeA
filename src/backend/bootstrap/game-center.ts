@@ -3,6 +3,7 @@ import type { GameStore } from '../../application/ports/game-store.ts';
 import { createPrivateModel } from '../../harness/core/private-model.ts';
 import { getModel, getOffering } from '../../integrations/models/catalog.ts';
 import { createDrawGuessService } from '../../application/games/draw-guess/match-service.ts';
+import { createUndercoverService } from '../../application/games/undercover/match-service.ts';
 import { createGameRouter } from '../../application/games/kernel/game-router.ts';
 import type {
   GameCharacterSource,
@@ -98,11 +99,19 @@ export function createGameCenter(options: {
     emit: (view) => options.emit({ type: 'match', game: 'draw-guess', view }),
     log,
   });
+  const undercover = createUndercoverService({
+    store: options.store,
+    characters,
+    model,
+    emit: (view) => options.emit({ type: 'match', game: 'undercover', view }),
+    log,
+  });
 
   return createGameRouter({
     store: options.store,
     characters,
     model,
-    games: { 'draw-guess': drawGuess },
+    games: { 'draw-guess': drawGuess, undercover },
+    summaryGames: ['draw-guess'],
   });
 }

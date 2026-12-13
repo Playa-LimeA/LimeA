@@ -1186,10 +1186,18 @@ export function registerDesktopIpc(
         const models = Object.fromEntries(
           input.input.characterIds.flatMap((id) => (usable[id] ? [[id, usable[id]]] : [])),
         );
-        input = {
-          ...input,
-          input: { ...input.input, userName: profile.nickname, models },
-        };
+        input =
+          input.game === 'draw-guess'
+            ? {
+                op: 'game',
+                game: 'draw-guess',
+                input: { ...input.input, userName: profile.nickname, models },
+              }
+            : {
+                op: 'game',
+                game: 'undercover',
+                input: { ...input.input, userName: profile.nickname, models },
+              };
       }
       await backend.start();
       assertFrame(event, ['game-center']);

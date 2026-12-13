@@ -160,6 +160,7 @@ export const gameCenterZh = {
       'game-model-unavailable': '还没有可用的模型。先在 LimeA 的设置里配置一个模型。',
       'game-model-no-vision': '当前模型不支持看图，角色没法猜题。请换一个支持图片输入的模型。',
       'game-character-missing': '有角色已经不在角色库里了，请重新选择。',
+      'game-own-word': '不能直接说出你的词。',
       'game-not-active': '这局已经暂停或结束。',
       'game-rule': '现在不能这么做。',
       'game-conflict': '对局状态刚刚更新过，请再试一次。',
@@ -465,6 +466,7 @@ export const gameCenterEn = {
       'game-model-no-vision':
         "The current model can't read images, so characters can't guess. Switch to a model with image input.",
       'game-character-missing': 'A character is no longer in your library. Pick again.',
+      'game-own-word': "You can't say your word.",
       'game-not-active': 'This game is paused or over.',
       'game-rule': "You can't do that right now.",
       'game-conflict': 'The game just changed. Try again.',

@@ -21,17 +21,15 @@ export interface RoutedGameService<TInput = unknown> {
   close(): void;
 }
 
-export function createGameRouter<
-  TGames extends {
-    [K in RoutedGameKey]: RoutedGameService<
-      Extract<GameCenterRequest, { op: 'game'; game: K }>['input']
-    >;
-  },
->(options: {
+export function createGameRouter(options: {
   store: GameStore;
   characters: GameCharacterSource;
   model: GameModelGateway;
-  games: TGames;
+  games: {
+    [K in RoutedGameKey]?: RoutedGameService<
+      Extract<GameCenterRequest, { op: 'game'; game: K }>['input']
+    >;
+  };
   /** 参与主屏小组件汇总的游戏列表；默认汇总全部已注册游戏。 */
   summaryGames?: readonly NonNullable<GameHomeSummary['resume']>['game'][];
 }) {
@@ -69,10 +67,11 @@ export function createGameRouter<
       });
     const unfinishedGame = unfinished?.game as
       NonNullable<GameHomeSummary['resume']>['game'] | undefined;
+    const unfinishedService = unfinishedGame ? options.games[unfinishedGame] : undefined;
     return {
       resume:
-        unfinished && unfinishedGame
-          ? { ...options.games[unfinishedGame].summary(unfinished), game: unfinishedGame }
+        unfinished && unfinishedGame && unfinishedService
+          ? { ...unfinishedService.summary(unfinished), game: unfinishedGame }
           : null,
       companions,
       companionCount: seen.size,
@@ -108,14 +107,14 @@ export function createGameRouter<
   return {
     request,
     async pauseAll(): Promise<void> {
-      for (const key of gameKeys) await options.games[key].pauseAll();
+      for (const key of gameKeys) await options.games[key]?.pauseAll();
     },
     async recover(): Promise<void> {
       const { matchIds } = await options.store.recoverGameMatches();
-      for (const key of gameKeys) await options.games[key].recover(matchIds);
+      for (const key of gameKeys) await options.games[key]?.recover(matchIds);
     },
     close(): void {
-      for (const key of gameKeys) options.games[key].close();
+      for (const key of gameKeys) options.games[key]?.close();
     },
   };
 }
