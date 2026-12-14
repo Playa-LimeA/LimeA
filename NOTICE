@@ -310,3 +310,25 @@ Typeset 排版样式来自 https://ui.shadcn.com/typeset.css，保存在 src/ui/
 复用范围:         将 src/renderer/react/features/settings/McpSettingsPanel.tsx 的配置解析辅助逻辑
                   适配到 src/shared/mcp-import.ts。
 完整许可:         LICENSES/Cyrene-Agent-MIT.txt
+
+================================================================================
+26. 游戏中心音频素材
+================================================================================
+音效:             Kenney 的 Interface Sounds 1.0、Casino Audio 1.1、Music Jingles
+许可:             CC0 1.0 Universal（公共领域，不要求署名）
+作者:             Kenney Vleugels (www.kenney.nl)
+来源:             https://kenney.nl/assets/interface-sounds
+                  https://kenney.nl/assets/casino-audio
+                  https://kenney.nl/assets/music-jingles
+本地文件:         src/ui/default/assets/game-center/audio/sfx/*.ogg
+修改:             按用途改名，转为单声道 Opus（48 kHz、48 kbps），统一峰值音量。
+完整许可:         LICENSES/Kenney-Audio-LICENSE.txt
+
+背景音乐:         "Monkeys Spinning Monkeys"、"Sneaky Snitch"
+许可:             Creative Commons Attribution 4.0 International (CC BY 4.0)
+作者:             Kevin MacLeod (incompetech.com)
+来源:             https://incompetech.com/music/royalty-free/
+本地文件:         src/ui/default/assets/game-center/audio/music/draw-guess.ogg、undercover.ogg
+修改:             转码为 Opus（48 kHz、96 kbps），开头加 0.3 秒淡入、结尾加 2 秒淡出，去除元数据。
+署名位置:         游戏中心“设置 · 声音”页的“音乐来源”。
+完整许可:         LICENSES/Kevin-MacLeod-Music-LICENSE.txt
