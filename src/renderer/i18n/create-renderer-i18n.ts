@@ -100,6 +100,8 @@ export function createRendererI18n(): { instance: i18n; ready: Promise<void>; di
     )
     .then(async () => {
       syncDocumentLanguage();
+      // 游戏中心窗口没有首次配置状态的读取权限，跟随本地保存的语言即可，不发这个请求。
+      if (readRendererSurface() === 'game-center') return;
       const state = await window.limea?.getFirstLaunchState?.().catch(() => undefined);
       if (state) await applyFirstLaunchInterfaceLanguage(instance, state);
     });
