@@ -70,6 +70,16 @@ export const gameCenterZh = {
     drawGuessBuiltinDesc: '开箱即用的内置中文词库，离线可用。',
     drawGuessDeleteBank: '删除题库“{{name}}”',
     drawGuessNote: '改动从下一局开始生效，已开局或暂停中的对局会保持开局时的题库和时长。',
+    undercoverLead:
+      '用模型按自己的主题提示词生成谁是卧底词对库。生成的主题词对库保存在本机数据库里，随时可以切换或删除。',
+    undercoverGenerate: '模型生成主题词对库',
+    undercoverPromptPlaceholder:
+      '输入想玩的主题，例如：二次元角色与招式、职场办公日常、各地小吃与饮品…',
+    undercoverGenerateHint: '点击一次生成一整套语义相近的主题词对并保存，对局中不再等待出题。',
+    undercoverGenerateAction: '生成主题词对库',
+    undercoverBuiltinDesc: '开箱即用的内置中文词对库，离线可用。',
+    undercoverNote: '改动从下一场开始生效，已开局或暂停中的对局会保持开局时的词对库。',
+    undercoverInsufficient: '模型生成的有效词对太少（不足 8 对），换个更具体的主题再试试。',
     wallpaperCurrent: '当前墙纸',
     wallpaperChoose: '选择墙纸',
     wallpaperNote: '内置墙纸有浅色和深色两版，跟随 LimeA 的外观主题切换。照片只保存在这台设备上。',
@@ -224,6 +234,9 @@ export const gameCenterZh = {
     tied: '平票',
     games: '局数',
     gamesValue: '{{count}} 局',
+    wordBank: '词库',
+    builtinWordBank: '内置中文词对库',
+    pairCount: '{{count}} 对',
     readAloud: '朗读角色台词',
     on: '开',
     off: '关',
@@ -432,6 +445,19 @@ export const gameCenterEn = {
     drawGuessDeleteBank: 'Delete word bank "{{name}}"',
     drawGuessNote:
       'Changes apply from the next game. Games already in progress keep their original word bank and duration.',
+    undercoverLead:
+      'Generate themed word-pair banks for Undercover with your model. Generated banks are saved locally and can be switched or deleted anytime.',
+    undercoverGenerate: 'Generate themed word-pair bank',
+    undercoverPromptPlaceholder:
+      'Describe a theme, e.g. office life, regional snacks & drinks, anime items…',
+    undercoverGenerateHint:
+      'Generate a full set of closely related word pairs in one click so games stay fast.',
+    undercoverGenerateAction: 'Generate word-pair bank',
+    undercoverBuiltinDesc: 'Built-in Chinese word-pair bank, ready to play offline.',
+    undercoverNote:
+      'Changes apply from the next match. Matches already in progress keep their original word-pair bank.',
+    undercoverInsufficient:
+      'Too few valid word pairs were generated (fewer than 8). Try a more concrete theme.',
     wallpaperCurrent: 'Current wallpaper',
     wallpaperChoose: 'Choose a wallpaper',
     wallpaperNote:
@@ -590,6 +616,9 @@ export const gameCenterEn = {
     tied: 'Tied',
     games: 'Games',
     gamesValue: '{{count}}',
+    wordBank: 'Word bank',
+    builtinWordBank: 'Built-in Chinese pairs',
+    pairCount: '{{count}} pairs',
     readAloud: 'Read lines aloud',
     on: 'On',
     off: 'Off',

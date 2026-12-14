@@ -1,5 +1,9 @@
 import { randomUUID } from 'node:crypto';
-import type { GameMatchRecord, GameStore } from '../../ports/game-store.ts';
+import type {
+  GameMatchRecord,
+  GameStore,
+  UndercoverWordBankRecord,
+} from '../../ports/game-store.ts';
 import type {
   GameCenterResponse,
   UndercoverRequest,
@@ -9,6 +13,7 @@ import type {
   UndercoverMatchSummary,
   UndercoverMatchView,
   UndercoverRevealView,
+  UndercoverWordBankSummary,
 } from '../../../shared/games/undercover/view.ts';
 import { createMatchRuntime, type MatchRuntime } from '../kernel/match-runtime.ts';
 import {
@@ -31,6 +36,14 @@ import {
 } from './ai-prompts.ts';
 import type { GameSpeech } from '../kernel/game-speech.ts';
 import * as rules from './rules.ts';
+import {
+  MAX_SAVED_UNDERCOVER_WORD_BANKS,
+  MIN_UNDERCOVER_PAIRS,
+  sanitizeGeneratedUndercoverWordBank,
+  UNDERCOVER_WORD_BANK_TIMEOUT_MS,
+  undercoverWordBankOutputSchema,
+  undercoverWordBankPrompt,
+} from './word-bank.ts';
 
 export const GAME_ID = 'undercover' as const;
 const RULE_VERSION = 1;
@@ -92,6 +105,22 @@ export function createUndercoverService(options: UndercoverServiceOptions) {
   const now = options.now ?? Date.now;
   const random = options.random ?? Math.random;
   const log = options.log ?? (() => undefined);
+  let generationAbort: AbortController | null = null;
+
+  function wordBankSummary(record: UndercoverWordBankRecord): UndercoverWordBankSummary {
+    return {
+      bankId: record.bankId,
+      name: record.name,
+      prompt: record.prompt,
+      pairCount: record.pairCount,
+      createdAt: record.createdAt,
+    };
+  }
+
+  function abortGeneration() {
+    generationAbort?.abort();
+    generationAbort = null;
+  }
 
   // ---------- 视图（严格裁剪：一局结束前不含另一个词和未公布身份） ----------
 
@@ -507,10 +536,15 @@ export function createUndercoverService(options: UndercoverServiceOptions) {
         color: SEAT_COLORS[index % SEAT_COLORS.length]!,
       })),
     ];
+    const wordBank = input.wordBankId
+      ? await options.store.getUndercoverWordBank(input.wordBankId)
+      : null;
+    if (input.wordBankId && !wordBank) throw new GameCenterError('game-not-found');
     const id = randomUUID().replaceAll('-', '');
     const state = rules.createMatch({
       seed: Math.floor(random() * 2 ** 32),
       gameCount: input.games,
+      ...(wordBank ? { wordPool: wordBank.pairs } : {}),
       seats,
       now: now(),
     });
@@ -520,6 +554,7 @@ export function createUndercoverService(options: UndercoverServiceOptions) {
       ruleVersion: RULE_VERSION,
       options: {
         games: input.games,
+        ...(wordBank ? { wordBankId: wordBank.bankId } : {}),
         modelLabel: model?.label ?? '',
         seatModels: Object.fromEntries(
           seats.flatMap((seat) =>
@@ -549,12 +584,72 @@ export function createUndercoverService(options: UndercoverServiceOptions) {
     return view(runtime);
   }
 
+  async function generateWordBank(prompt: string): Promise<UndercoverWordBankSummary> {
+    if (generationAbort) throw new GameCenterError('game-word-bank-busy');
+    const controller = new AbortController();
+    generationAbort = controller;
+    try {
+      const existing = await options.store.listUndercoverWordBanks();
+      if (existing.length >= MAX_SAVED_UNDERCOVER_WORD_BANKS)
+        throw new GameCenterError('game-word-bank-limit');
+      const model = await options.model.describe();
+      if (!model) throw new GameCenterError('game-model-unavailable');
+      if (controller.signal.aborted) throw new GameCenterError('game-word-bank-failed');
+      const response = await options.model.request({
+        prompt: undercoverWordBankPrompt(prompt),
+        outputSchema: jsonSchemaOf(undercoverWordBankOutputSchema),
+        timeoutMs: UNDERCOVER_WORD_BANK_TIMEOUT_MS,
+        signal: controller.signal,
+      });
+      const cleaned = sanitizeGeneratedUndercoverWordBank(response.value, prompt);
+      if (cleaned.pairs.length < MIN_UNDERCOVER_PAIRS)
+        throw new GameCenterError('game-word-bank-insufficient');
+      const bankId = randomUUID().replaceAll('-', '');
+      const createdAt = now();
+      await options.store.createUndercoverWordBank({
+        bankId,
+        name: cleaned.name,
+        prompt,
+        pairs: cleaned.pairs,
+        now: createdAt,
+      });
+      return {
+        bankId,
+        name: cleaned.name,
+        prompt,
+        pairCount: cleaned.pairs.length,
+        createdAt,
+      };
+    } catch (error) {
+      if (error instanceof GameCenterError) throw error;
+      if (error instanceof Error && error.message === 'game-model-unavailable')
+        throw new GameCenterError('game-model-unavailable');
+      log(`[game-center] 生成谁是卧底主题词对库失败：${formatModelErrorCode(error)}`);
+      throw new GameCenterError('game-word-bank-failed');
+    } finally {
+      if (generationAbort === controller) generationAbort = null;
+    }
+  }
+
   async function request(input: UndercoverRequest): Promise<GameCenterResponse> {
     switch (input.op) {
       case 'list-matches': {
         const records = await options.store.listGameMatches({ game: GAME_ID, limit: 20 });
         return { op: 'list-matches', game: GAME_ID, matches: records.map(summary) };
       }
+      case 'list-word-banks': {
+        const records = await options.store.listUndercoverWordBanks();
+        return { op: 'word-banks', game: GAME_ID, banks: records.map(wordBankSummary) };
+      }
+      case 'generate-word-bank':
+        return {
+          op: 'word-bank',
+          game: GAME_ID,
+          bank: await generateWordBank(input.prompt),
+        };
+      case 'delete-word-bank':
+        await options.store.deleteUndercoverWordBank(input.bankId);
+        return { op: 'deleted' };
       case 'create-match':
         return { op: 'match', game: GAME_ID, view: await createMatch(input) };
       case 'get-match':
@@ -707,9 +802,15 @@ export function createUndercoverService(options: UndercoverServiceOptions) {
   return {
     request,
     summary,
-    pauseAll: rt.pauseAll,
+    async pauseAll() {
+      abortGeneration();
+      await rt.pauseAll();
+    },
     recover: rt.recover,
-    close: rt.close,
+    close() {
+      abortGeneration();
+      rt.close();
+    },
   };
 }
 

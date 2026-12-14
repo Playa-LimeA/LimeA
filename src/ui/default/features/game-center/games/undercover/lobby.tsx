@@ -8,9 +8,15 @@ import type {
   GameUserIdentity,
 } from '../../../../../../shared/contracts/game-center';
 import { estimateCalls, undercoverCount } from '../../../../../../shared/games/undercover/scoring';
-import type { UndercoverMatchSummary } from '../../../../../../shared/games/undercover/view';
+import type {
+  UndercoverMatchSummary,
+  UndercoverWordBankSummary,
+} from '../../../../../../shared/games/undercover/view';
+import { Select, type SelectOption } from '../../../../components/ui/select';
 import { Cast, SeatAvatar } from './cast';
 import { SEAT_COLORS, USER_COLOR, type SeatActor } from './match-client';
+
+const BUILTIN_BANK_VALUE = '__builtin__';
 
 export const MIN_CHARACTERS = 3;
 export const MAX_CHARACTERS = 7;
@@ -19,6 +25,7 @@ export interface LobbySetup {
   selected: string[];
   games: 1 | 2 | 3 | 4;
   readAloud: boolean;
+  wordBankId: string | null;
 }
 
 /** 语音功能是否开启，以及每位角色绑定的音色名（未绑定为 null）。 */
@@ -35,6 +42,7 @@ export function Lobby({
   user,
   model,
   characterModels,
+  wordBanks,
   matches,
   setup,
   onSetup,
@@ -48,6 +56,7 @@ export function Lobby({
   user: GameUserIdentity | undefined;
   model: GameModelInfo | null | undefined;
   characterModels: GameCharacterModels | undefined;
+  wordBanks: UndercoverWordBankSummary[];
   matches: UndercoverMatchSummary[];
   setup: LobbySetup;
   onSetup: (setup: LobbySetup) => void;
@@ -61,6 +70,22 @@ export function Lobby({
   const seated = setup.selected
     .map((id) => characters?.find((item) => item.characterId === id))
     .filter((item): item is GameCharacterOption => Boolean(item));
+
+  const wordBankOptions: SelectOption[] = [
+    {
+      value: BUILTIN_BANK_VALUE,
+      label: t('gameCenter.undercover.builtinWordBank'),
+    },
+    ...wordBanks.map((bank) => ({
+      value: bank.bankId,
+      label: `${bank.name} (${bank.pairCount})`,
+      description: bank.prompt,
+    })),
+  ];
+  const selectedWordBank =
+    setup.wordBankId && wordBanks.some((bank) => bank.bankId === setup.wordBankId)
+      ? setup.wordBankId
+      : BUILTIN_BANK_VALUE;
 
   const toggle = (characterId: string) => {
     const has = setup.selected.includes(characterId);
@@ -235,6 +260,19 @@ export function Lobby({
                 </button>
               ))}
             </div>
+          </div>
+          <div className="uc-setup-row uc-setup-column">
+            <span className="uc-setup-label" id="uc-word-bank-label">
+              {t('gameCenter.undercover.wordBank')}
+            </span>
+            <Select
+              aria-labelledby="uc-word-bank-label"
+              onValueChange={(value) =>
+                onSetup({ ...setup, wordBankId: value === BUILTIN_BANK_VALUE ? null : value })
+              }
+              options={wordBankOptions}
+              value={selectedWordBank}
+            />
           </div>
           <div className="uc-setup-row">
             <span className="uc-setup-label" id="uc-read-label">

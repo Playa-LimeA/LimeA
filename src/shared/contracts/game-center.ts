@@ -5,7 +5,11 @@ import type {
   MatchSummary,
   MatchView,
 } from '../games/draw-guess/view.ts';
-import type { UndercoverMatchSummary, UndercoverMatchView } from '../games/undercover/view.ts';
+import type {
+  UndercoverMatchSummary,
+  UndercoverMatchView,
+  UndercoverWordBankSummary,
+} from '../games/undercover/view.ts';
 
 /** 游戏中心窗口与后台之间的请求。每项都用 zod 校验，主进程只转发校验通过的请求。 */
 
@@ -104,11 +108,19 @@ export const undercoverRequestSchema = z.discriminatedUnion('op', [
     op: z.literal('create-match'),
     characterIds: z.array(characterId).min(3).max(7),
     games: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)]),
+    /** 选用的主题词对库编号；不传或为空时使用内置词对库。 */
+    wordBankId: wordBankId.nullable().optional(),
     /** 由主进程按用户资料填入，界面传来的值会被覆盖。 */
     userName: z.string().max(64).optional(),
     /** 由主进程按游戏中心的角色模型设置填入，界面传来的值会被覆盖。 */
     models: z.record(characterId, modelSelection).optional(),
   }),
+  z.strictObject({ op: z.literal('list-word-banks') }),
+  z.strictObject({
+    op: z.literal('generate-word-bank'),
+    prompt: z.string().trim().min(1).max(300),
+  }),
+  z.strictObject({ op: z.literal('delete-word-bank'), bankId: wordBankId }),
   z.strictObject({ op: z.literal('get-match'), matchId }),
   z.strictObject({ op: z.literal('pause'), matchId }),
   z.strictObject({ op: z.literal('resume'), matchId }),
@@ -239,6 +251,8 @@ export type GameCenterResponse =
   | { op: 'list-matches'; game: 'undercover'; matches: UndercoverMatchSummary[] }
   | { op: 'word-banks'; game: 'draw-guess'; banks: DrawGuessWordBankSummary[] }
   | { op: 'word-bank'; game: 'draw-guess'; bank: DrawGuessWordBankSummary }
+  | { op: 'word-banks'; game: 'undercover'; banks: UndercoverWordBankSummary[] }
+  | { op: 'word-bank'; game: 'undercover'; bank: UndercoverWordBankSummary }
   | { op: 'match'; game: 'draw-guess'; view: MatchView }
   | { op: 'match'; game: 'undercover'; view: UndercoverMatchView }
   | { op: 'deleted' }

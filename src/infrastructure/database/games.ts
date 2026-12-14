@@ -6,6 +6,8 @@ import type {
   GameMatchRecord,
   GameSeatRecord,
   SyncGameStore,
+  UndercoverWordBankPair,
+  UndercoverWordBankRecord,
 } from '../../application/ports/game-store.ts';
 
 export type GamesTransact = <T>(operation: () => T) => T;
@@ -124,6 +126,35 @@ interface WordBankRow {
   prompt: string;
   words: string;
   word_count: number;
+  created_at: number;
+  updated_at: number;
+}
+
+const undercoverPairSchema = z
+  .object({
+    id: id,
+    words: z.tuple([z.string().min(2).max(16), z.string().min(2).max(16)]),
+    category: z.string().min(1).max(20),
+    difficulty: z.union([z.literal(1), z.literal(2), z.literal(3)]),
+  })
+  .strict();
+
+const createUndercoverWordBankSchema = z
+  .object({
+    bankId: id,
+    name: z.string().min(1).max(80),
+    prompt: z.string().min(1).max(500),
+    pairs: z.array(undercoverPairSchema).min(8).max(100),
+    now,
+  })
+  .strict();
+
+interface UndercoverWordBankRow {
+  bank_id: string;
+  name: string;
+  prompt: string;
+  pairs: string;
+  pair_count: number;
   created_at: number;
   updated_at: number;
 }
@@ -429,6 +460,42 @@ export function createGamesRepositories(db: DatabaseSync, transact: GamesTransac
         ) > 0
       );
     },
+    createUndercoverWordBank(raw) {
+      const input = createUndercoverWordBankSchema.parse(raw);
+      db.prepare(
+        `INSERT INTO undercover_word_banks(bank_id, name, prompt, pairs, pair_count, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      ).run(
+        input.bankId,
+        input.name,
+        input.prompt,
+        encode(input.pairs),
+        input.pairs.length,
+        input.now,
+        input.now,
+      );
+    },
+    getUndercoverWordBank(bankId) {
+      const row = db
+        .prepare('SELECT * FROM undercover_word_banks WHERE bank_id = ?')
+        .get(id.parse(bankId)) as unknown as UndercoverWordBankRow | undefined;
+      return row ? toUndercoverWordBankRecord(row) : null;
+    },
+    listUndercoverWordBanks() {
+      return (
+        db
+          .prepare('SELECT * FROM undercover_word_banks ORDER BY created_at DESC LIMIT 100')
+          .all() as unknown as UndercoverWordBankRow[]
+      ).map(toUndercoverWordBankRecord);
+    },
+    deleteUndercoverWordBank(bankId) {
+      return (
+        Number(
+          db.prepare('DELETE FROM undercover_word_banks WHERE bank_id = ?').run(id.parse(bankId))
+            .changes,
+        ) > 0
+      );
+    },
   };
 }
 
@@ -439,6 +506,18 @@ function toWordBankRecord(row: WordBankRow): DrawGuessWordBankRecord {
     prompt: row.prompt,
     words: decode(row.words) as DrawGuessWordBankWord[],
     wordCount: row.word_count,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+function toUndercoverWordBankRecord(row: UndercoverWordBankRow): UndercoverWordBankRecord {
+  return {
+    bankId: row.bank_id,
+    name: row.name,
+    prompt: row.prompt,
+    pairs: decode(row.pairs) as UndercoverWordBankPair[],
+    pairCount: row.pair_count,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };

@@ -6,6 +6,7 @@ import {
   LoaderCircle,
   Palette,
   Plus,
+  VenetianMask,
   Volume2,
   X,
 } from 'lucide-react';
@@ -13,6 +14,7 @@ import type { DesktopApi } from '../../../../shared/contracts/app';
 import { SoundSection } from './audio/sound-settings';
 import { CharacterModelsSection } from './character-models';
 import { DrawGuessSettingsSection } from './draw-guess-settings';
+import { UndercoverSettingsSection } from './undercover-settings';
 import { useTranslation } from 'react-i18next';
 import { AppIcon } from './app-icon';
 import {
@@ -29,8 +31,9 @@ const WALLPAPER_TINT = ['#4fb6ec', '#1f5fa8'] as const;
 const MODELS_TINT = ['#b48cf2', '#5b3aa8'] as const;
 const SOUND_TINT = ['#ff8a65', '#d8433b'] as const;
 const DRAW_GUESS_TINT = ['#4c6fff', '#2230a8'] as const;
+const UNDERCOVER_TINT = ['#3c8a63', '#173a29'] as const;
 
-type SettingsPage = 'wallpaper' | 'sound' | 'models' | 'draw-guess';
+type SettingsPage = 'wallpaper' | 'sound' | 'models' | 'draw-guess' | 'undercover';
 
 type Notice = CustomWallpaperErrorCode | 'load';
 
@@ -68,6 +71,12 @@ export function SettingsApp({
       tint: DRAW_GUESS_TINT,
       label: t('gameCenter.games.draw-guess.name'),
     },
+    {
+      id: 'undercover' as const,
+      glyph: VenetianMask,
+      tint: UNDERCOVER_TINT,
+      label: t('gameCenter.games.undercover.name'),
+    },
   ];
   const current = pages.find((item) => item.id === page)!;
   return (
@@ -101,8 +110,10 @@ export function SettingsApp({
           <SoundSection />
         ) : page === 'models' ? (
           <CharacterModelsSection services={services} />
-        ) : (
+        ) : page === 'draw-guess' ? (
           <DrawGuessSettingsSection services={services} />
+        ) : (
+          <UndercoverSettingsSection services={services} />
         )}
       </section>
     </div>

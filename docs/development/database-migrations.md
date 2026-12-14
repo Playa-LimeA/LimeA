@@ -136,3 +136,4 @@
 |  127 | `0127_game_matches`                    | 保存游戏中心对局、座位、动作、模型调用、画作和聊天。     |
 |  128 | `0128_game_model_call_purpose`         | 重建 `game_model_calls`，放宽模型调用用途的长度约束。    |
 |  129 | `0129_draw_guess_word_banks`           | 保存你画我猜由模型生成的自定义主题题库。                 |
+|  130 | `0130_undercover_word_banks`           | 保存谁是卧底由模型生成的自定义主题词对库。               |

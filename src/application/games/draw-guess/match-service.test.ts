@@ -424,6 +424,7 @@ test('主题题库生成、开局固化与删除后暂停恢复；词数不足�
   insufficient = false;
   const createdBank = await env.service.request({ op: 'generate-word-bank', prompt: '川菜与小吃' });
   assert.equal(createdBank.op, 'word-bank');
+  assert.equal(createdBank.game, 'draw-guess');
   assert.equal(createdBank.bank.name, '川菜小吃');
   assert.equal(createdBank.bank.wordCount, 15);
 

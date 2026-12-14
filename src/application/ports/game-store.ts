@@ -92,6 +92,31 @@ export interface CreateDrawGuessWordBankInput {
   now: number;
 }
 
+export interface UndercoverWordBankPair {
+  id: string;
+  words: readonly [string, string];
+  category: string;
+  difficulty: 1 | 2 | 3;
+}
+
+export interface UndercoverWordBankRecord {
+  bankId: string;
+  name: string;
+  prompt: string;
+  pairs: UndercoverWordBankPair[];
+  pairCount: number;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface CreateUndercoverWordBankInput {
+  bankId: string;
+  name: string;
+  prompt: string;
+  pairs: UndercoverWordBankPair[];
+  now: number;
+}
+
 export interface SyncGameStore {
   createGameMatch(input: CreateGameMatchInput): void;
   getGameMatch(matchId: string): GameMatchRecord | null;
@@ -132,6 +157,10 @@ export interface SyncGameStore {
   getDrawGuessWordBank(bankId: string): DrawGuessWordBankRecord | null;
   listDrawGuessWordBanks(): DrawGuessWordBankRecord[];
   deleteDrawGuessWordBank(bankId: string): boolean;
+  createUndercoverWordBank(input: CreateUndercoverWordBankInput): void;
+  getUndercoverWordBank(bankId: string): UndercoverWordBankRecord | null;
+  listUndercoverWordBanks(): UndercoverWordBankRecord[];
+  deleteUndercoverWordBank(bankId: string): boolean;
 }
 
 export type GameStore = {

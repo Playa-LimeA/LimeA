@@ -103,3 +103,11 @@ export interface UndercoverMatchSummary {
   roundIndex: number;
   roundCount: number;
 }
+
+export interface UndercoverWordBankSummary {
+  bankId: string;
+  name: string;
+  prompt: string;
+  pairCount: number;
+  createdAt: number;
+}

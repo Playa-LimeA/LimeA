@@ -14,8 +14,10 @@ import type { Side } from '../../../../../../shared/games/undercover/scoring';
 import type {
   UndercoverMatchSummary,
   UndercoverMatchView,
+  UndercoverWordBankSummary,
 } from '../../../../../../shared/games/undercover/view';
 import type { GamePageProps } from '../../game-registry';
+import { readUndercoverPrefs, writeUndercoverPrefs } from '../../undercover-prefs';
 import { usePauseOnLeave } from '../use-pause-on-leave';
 import { ActionBar } from './action-bar';
 import { Cast } from './cast';
@@ -48,6 +50,7 @@ import './undercover.css';
 const SETUP_KEY = 'limea.gameCenter.undercover.setup';
 
 function readSetup(): LobbySetup | undefined {
+  const prefs = readUndercoverPrefs();
   try {
     const parsed = JSON.parse(
       localStorage.getItem(SETUP_KEY) ?? 'null',
@@ -61,15 +64,28 @@ function readSetup(): LobbySetup | undefined {
     const games = [1, 2, 3, 4].includes(parsed.games as number)
       ? (parsed.games as LobbySetup['games'])
       : 1;
-    return { selected, games, readAloud: parsed.readAloud !== false };
+    return {
+      selected,
+      games,
+      readAloud: parsed.readAloud !== false,
+      wordBankId: prefs.wordBankId,
+    };
   } catch {
     return undefined;
   }
 }
 
 function rememberSetup(setup: LobbySetup) {
+  writeUndercoverPrefs({ wordBankId: setup.wordBankId });
   try {
-    localStorage.setItem(SETUP_KEY, JSON.stringify(setup));
+    localStorage.setItem(
+      SETUP_KEY,
+      JSON.stringify({
+        selected: setup.selected,
+        games: setup.games,
+        readAloud: setup.readAloud,
+      }),
+    );
   } catch {
     // 存储不可用时本次仍按内存里的设置开局。
   }
@@ -299,11 +315,20 @@ export default function UndercoverGame({ services, resumeMatchId }: GamePageProp
   const [model, setModel] = useState<GameModelInfo | null>();
   const [user, setUser] = useState<GameUserIdentity>();
   const [characterModels, setCharacterModels] = useState<GameCharacterModels>();
+  const [wordBanks, setWordBanks] = useState<UndercoverWordBankSummary[]>([]);
   const [matches, setMatches] = useState<UndercoverMatchSummary[]>([]);
   const savedSetup = useRef(readSetup());
-  const [setup, setSetupState] = useState<LobbySetup>(
-    () => savedSetup.current ?? { selected: [], games: 1, readAloud: true },
-  );
+  const [setup, setSetupState] = useState<LobbySetup>(() => {
+    const prefs = readUndercoverPrefs();
+    return (
+      savedSetup.current ?? {
+        selected: [],
+        games: 1,
+        readAloud: true,
+        wordBankId: prefs.wordBankId,
+      }
+    );
+  });
   const setSetup = useCallback((next: LobbySetup) => {
     setSetupState(next);
     rememberSetup(next);
@@ -322,7 +347,7 @@ export default function UndercoverGame({ services, resumeMatchId }: GamePageProp
           setSpeech({ enabled: result.enabled, voices: result.voices });
       })
       .catch(() => setSpeech({ enabled: false, voices: {} }));
-    const [list, described, saved, identity, assigned] = await Promise.all([
+    const [list, described, saved, identity, assigned, banks] = await Promise.all([
       services.gameCenterRequest({ op: 'list-characters' }),
       services.gameCenterRequest({ op: 'describe-model' }),
       services.gameCenterRequest({
@@ -332,6 +357,11 @@ export default function UndercoverGame({ services, resumeMatchId }: GamePageProp
       }),
       services.gameCenterRequest({ op: 'user-identity' }),
       services.gameCenterRequest({ op: 'character-models' }),
+      services.gameCenterRequest({
+        op: 'game',
+        game: 'undercover',
+        input: { op: 'list-word-banks' },
+      }),
     ]).catch((failure: unknown) => {
       setError(errorCode(failure));
       return [];
@@ -352,6 +382,18 @@ export default function UndercoverGame({ services, resumeMatchId }: GamePageProp
     if (saved?.op === 'list-matches' && saved.game === 'undercover') setMatches(saved.matches);
     if (identity?.op === 'user-identity') setUser(identity.user);
     if (assigned?.op === 'character-models') setCharacterModels(assigned);
+    if (banks?.op === 'word-banks' && banks.game === 'undercover') {
+      const prefs = readUndercoverPrefs();
+      setWordBanks(banks.banks);
+      const validBankId =
+        prefs.wordBankId && banks.banks.some((item) => item.bankId === prefs.wordBankId)
+          ? prefs.wordBankId
+          : null;
+      if (prefs.wordBankId !== validBankId) {
+        writeUndercoverPrefs({ wordBankId: validBankId });
+      }
+      setSetupState((current) => ({ ...current, wordBankId: validBankId }));
+    }
   }, [services]);
 
   useEffect(() => {
@@ -395,6 +437,7 @@ export default function UndercoverGame({ services, resumeMatchId }: GamePageProp
           op: 'create-match',
           characterIds: setup.selected,
           games: setup.games,
+          ...(setup.wordBankId ? { wordBankId: setup.wordBankId } : {}),
         },
       });
       if (response.op === 'match' && response.game === 'undercover') setMatch(response.view);
@@ -435,6 +478,7 @@ export default function UndercoverGame({ services, resumeMatchId }: GamePageProp
           speech={speech}
           starting={starting}
           user={user}
+          wordBanks={wordBanks}
         />
       )}
     </div>

@@ -388,3 +388,53 @@ test('角色台词清洗：剥掉塞进字段里的 JSON，超长时在标点处
   assert.deepEqual(verdict, { ok: true, text: '陆上体型最大的动物' });
   assert.equal(rules.sanitizeVoteReason('{"reason": "描述太含糊"}', '大象'), '描述太含糊');
 });
+
+test('谁是卧底主题词对清洗：过滤单字、标点、互为子串与重复词，并防止类别泄题', async () => {
+  const { sanitizeGeneratedUndercoverWordBank } = await import('./word-bank.ts');
+  const result = sanitizeGeneratedUndercoverWordBank(
+    {
+      name: '  饮品对决  ',
+      pairs: [
+        { first: '牛奶', second: '鲜牛奶', category: '饮品', difficulty: 1 },
+        { first: '酒吧', second: '茶馆', category: '场所', difficulty: 1 },
+        { first: '可乐！', second: '雪碧', category: '饮品', difficulty: 1 },
+        { first: '拿铁', second: '美式', category: '拿铁咖啡', difficulty: 9 },
+        { first: '拿铁', second: '摩卡', category: '咖啡', difficulty: 2 },
+        { first: '乌龙茶', second: '普洱茶', category: '', difficulty: 3 },
+      ],
+    },
+    '饮品主题',
+  );
+  assert.equal(result.name, '饮品对决');
+  assert.deepEqual(result.pairs, [
+    { id: 'cp1', words: ['拿铁', '美式'], category: '主题', difficulty: 2 },
+    { id: 'cp2', words: ['乌龙茶', '普洱茶'], category: '主题', difficulty: 3 },
+  ]);
+});
+
+test('自定义主题词对池开局：只从词对池抽词且多局不重复', () => {
+  const pool = Array.from({ length: 8 }, (_, i) => ({
+    id: `cp${i + 1}`,
+    words: [`科幻甲${i + 1}`, `科幻乙${i + 1}`] as const,
+    category: '科幻',
+    difficulty: 2 as const,
+  }));
+  const seats = [
+    { id: 'user', kind: 'user' as const, name: '你', color: '#111' },
+    { id: 'c1', kind: 'character' as const, characterId: 'c1', name: '小葵', color: '#222' },
+    { id: 'c2', kind: 'character' as const, characterId: 'c2', name: '阿杰', color: '#333' },
+    { id: 'c3', kind: 'character' as const, characterId: 'c3', name: '林墨', color: '#444' },
+  ];
+  const state = rules.createMatch({ seed: 7, gameCount: 2, wordPool: pool, seats, now: 0 });
+  assert.ok(pool.some((pair) => pair.id === state.game.pairId));
+  assert.equal(state.wordPool?.length, 8);
+  const firstPairId = state.game.pairId;
+  const settled: rules.MatchState = {
+    ...state,
+    game: { ...state.game, stage: 'settled' },
+  };
+  const next = rules.nextGame(settled, 1000);
+  assert.equal(next.ok, true);
+  assert.ok(pool.some((pair) => pair.id === next.state.game.pairId));
+  assert.notEqual(next.state.game.pairId, firstPairId, '下一局不重复上一局词对');
+});

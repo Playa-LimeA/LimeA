@@ -16,7 +16,7 @@ import * as rules from './rules.ts';
 const migrationsDirectory = resolve('src/infrastructure/database/migrations');
 
 interface RecordedCall {
-  purpose: 'describe' | 'tie' | 'statement' | 'vote' | 'revote';
+  purpose: 'describe' | 'tie' | 'statement' | 'vote' | 'revote' | 'word-bank';
   character: string;
   offeringId?: string | undefined;
   prompt: string;
@@ -73,7 +73,7 @@ async function createFixture(
   const sync = database.store as unknown as SyncGameStore;
   const store = Object.fromEntries(
     (Object.keys(sync) as (keyof SyncGameStore)[])
-      .filter((key) => key.includes('Game'))
+      .filter((key) => key.includes('Game') || key.includes('UndercoverWordBank'))
       .map((key) => [
         key,
         async (...args: unknown[]) => (sync[key] as (...a: unknown[]) => unknown)(...args),
@@ -94,7 +94,7 @@ async function createFixture(
         : { label: '纯文本测试模型', imageInput: false },
     async request(input) {
       const index = seq++;
-      const purpose = detectPurpose(input.prompt);
+      const purpose = !input.character ? 'word-bank' : detectPurpose(input.prompt);
       const ownWord = extractOwnWord(input.prompt);
       const candidates =
         purpose === 'vote' || purpose === 'revote' ? extractCandidates(input.prompt) : [];
@@ -105,7 +105,7 @@ async function createFixture(
         const value = await handler(
           {
             purpose,
-            character: input.character.name,
+            character: input.character?.name ?? '',
             prompt: input.prompt,
             ownWord,
             candidates,
@@ -117,7 +117,7 @@ async function createFixture(
         const finishedAt = Date.now();
         calls.push({
           purpose,
-          character: input.character.name,
+          character: input.character?.name ?? '',
           offeringId: input.selection?.offeringId,
           prompt: input.prompt,
           ownWord,
@@ -820,4 +820,96 @@ test('朗读请求：只读进行中对局里有文字的角色台词，文本�
     code: 'game-not-active',
   });
   assert.equal(spoken.length, 1, '被拒绝的请求不会触发合成');
+});
+
+test('主题词对库生成、开局固化与删除后暂停恢复；有效词对不足拒绝落库', async (t) => {
+  let insufficient = false;
+  const generatedPairs = Array.from({ length: 10 }, (_, i) => ({
+    first: `江湖甲${i + 1}`,
+    second: `江湖乙${i + 1}`,
+    category: '武侠',
+    difficulty: ((i % 3) + 1) as 1 | 2 | 3,
+  }));
+  const env = await createFixture(t, (call) => {
+    if (call.purpose === 'word-bank') {
+      return {
+        name: '武侠江湖',
+        pairs: insufficient ? generatedPairs.slice(0, 3) : generatedPairs,
+      };
+    }
+    return call.purpose === 'describe'
+      ? { text: `${call.character}的描述` }
+      : call.purpose === 'statement'
+        ? { silent: true }
+        : { abstain: true };
+  });
+
+  insufficient = true;
+  await assert.rejects(
+    env.service.request({ op: 'generate-word-bank', prompt: '武侠' }),
+    /game-word-bank-insufficient/,
+  );
+  const emptyList = await env.service.request({ op: 'list-word-banks' });
+  assert.equal(emptyList.op, 'word-banks');
+  assert.equal(emptyList.banks.length, 0);
+
+  insufficient = false;
+  const createdBank = await env.service.request({ op: 'generate-word-bank', prompt: '武侠江湖' });
+  assert.equal(createdBank.op, 'word-bank');
+  assert.equal(createdBank.game, 'undercover');
+  assert.equal(createdBank.bank.name, '武侠江湖');
+  assert.equal(createdBank.bank.pairCount, 10);
+
+  const created = await env.service.request({
+    op: 'create-match',
+    characterIds: ['c1', 'c2', 'c3'],
+    games: 2,
+    wordBankId: createdBank.bank.bankId,
+  });
+  if (created.op !== 'match' || created.game !== 'undercover') throw new Error('开局失败');
+  assert.ok(
+    generatedPairs.some(
+      (pair) =>
+        pair.first === created.view.game.userWord || pair.second === created.view.game.userWord,
+    ),
+  );
+
+  // 删除词对库后，进行中的对局暂停与恢复不受影响；新开局报 game-not-found。
+  await env.service.request({ op: 'delete-word-bank', bankId: createdBank.bank.bankId });
+  await env.service.request({ op: 'pause', matchId: created.view.id });
+  const resumed = await env.service.request({ op: 'resume', matchId: created.view.id });
+  assert.equal(resumed.op, 'match');
+
+  await assert.rejects(
+    env.service.request({
+      op: 'create-match',
+      characterIds: ['c1', 'c2', 'c3'],
+      games: 1,
+      wordBankId: createdBank.bank.bankId,
+    }),
+    /game-not-found/,
+  );
+});
+
+test('关闭窗口（pauseAll）中止谁是卧底词对库生成，且并发生成返回忙错误', async (t) => {
+  let aborted = false;
+  const env = await createFixture(
+    t,
+    (call) =>
+      new Promise((_, reject) => {
+        call.signal.addEventListener('abort', () => {
+          aborted = true;
+          reject(Object.assign(new Error('aborted'), { name: 'AbortError' }));
+        });
+      }),
+  );
+  const pending = env.service.request({ op: 'generate-word-bank', prompt: '魔法奇幻' });
+  await assert.rejects(
+    env.service.request({ op: 'generate-word-bank', prompt: '校园日常' }),
+    /game-word-bank-busy/,
+  );
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  await env.service.pauseAll();
+  await assert.rejects(pending, /game-word-bank-failed/);
+  assert.equal(aborted, true);
 });

@@ -267,3 +267,39 @@ test('迁移 0129 支持保存、查询与删除你画我猜自定义主题题�
   assert.equal(fixture.store.getDrawGuessWordBank('bank-space'), null);
   assert.equal(fixture.store.deleteDrawGuessWordBank('bank-space'), false);
 });
+
+test('迁移 0130 支持保存、查询与删除谁是卧底自定义主题词对库', async (t) => {
+  const fixture = await createFixture(t);
+  const pairs = Array.from({ length: 8 }, (_, i) => ({
+    id: `cp${i + 1}`,
+    words: [`办公词甲${i + 1}`, `办公词乙${i + 1}`] as const,
+    category: '职场',
+    difficulty: ((i % 3) + 1) as 1 | 2 | 3,
+  }));
+  fixture.store.createUndercoverWordBank({
+    bankId: 'uc-bank-office',
+    name: '职场日常',
+    prompt: '职场办公日常',
+    pairs,
+    now: 600,
+  });
+  const loaded = fixture.store.getUndercoverWordBank('uc-bank-office');
+  assert.equal(loaded?.name, '职场日常');
+  assert.equal(loaded?.pairCount, 8);
+  assert.equal(loaded?.pairs.length, 8);
+  assert.equal(fixture.store.listUndercoverWordBanks().length, 1);
+
+  assert.throws(() =>
+    fixture.store.createUndercoverWordBank({
+      bankId: 'uc-bank-too-small',
+      name: '太少',
+      prompt: '太少',
+      pairs: pairs.slice(0, 4),
+      now: 601,
+    }),
+  );
+
+  assert.equal(fixture.store.deleteUndercoverWordBank('uc-bank-office'), true);
+  assert.equal(fixture.store.getUndercoverWordBank('uc-bank-office'), null);
+  assert.equal(fixture.store.deleteUndercoverWordBank('uc-bank-office'), false);
+});

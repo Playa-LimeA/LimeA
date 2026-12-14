@@ -141,6 +141,8 @@ export interface MatchState {
   version: 1;
   rng: RngState;
   gameCount: 1 | 2 | 3 | 4;
+  /** 本场固化的主题词对池；使用内置词对库时不存。 */
+  wordPool?: WordPair[];
   seats: SeatState[];
   userSeat: string;
   usedPairs: string[];
@@ -156,6 +158,8 @@ export interface MatchState {
 export interface NewMatchInput {
   seed: number;
   gameCount: 1 | 2 | 3 | 4;
+  /** 本场使用的自定义主题词对池；缺省使用内置词对库。 */
+  wordPool?: readonly WordPair[];
   seats: SeatState[];
   now: number;
 }
@@ -386,9 +390,14 @@ function enterStage(state: MatchState, stage: ActiveStage, now: number): void {
   syncUserTurn(state, now);
 }
 
-function pickPair(rng: RngState, usedPairs: readonly string[]): WordPair {
-  const unused = WORD_PAIRS.filter((pair) => !usedPairs.includes(pair.id));
-  const pool = unused.length > 0 ? unused : WORD_PAIRS;
+function pickPair(
+  rng: RngState,
+  usedPairs: readonly string[],
+  wordPool?: readonly WordPair[],
+): WordPair {
+  const catalog = wordPool && wordPool.length > 0 ? wordPool : WORD_PAIRS;
+  const unused = catalog.filter((pair) => !usedPairs.includes(pair.id));
+  const pool = unused.length > 0 ? unused : catalog;
   return pool[randomInt(rng, 0, pool.length - 1)]!;
 }
 
@@ -397,8 +406,9 @@ function createSingleGame(
   seats: readonly SeatState[],
   usedPairs: string[],
   gameIndex: number,
+  wordPool?: readonly WordPair[],
 ): SingleGameState {
-  const pair = pickPair(rng, usedPairs);
+  const pair = pickPair(rng, usedPairs, wordPool);
   usedPairs.push(pair.id);
   const swap = randomInt(rng, 0, 1) === 1;
   const civilianWord = swap ? pair.words[1] : pair.words[0];
@@ -565,11 +575,19 @@ export function createMatch(input: NewMatchInput): MatchState {
   if (users.length !== 1) throw new Error('需要且只能有一位用户');
   const rng = createRng(input.seed);
   const usedPairs: string[] = [];
-  const game = createSingleGame(rng, input.seats, usedPairs, 0);
+  const wordPool =
+    input.wordPool && input.wordPool.length > 0
+      ? input.wordPool.map((pair) => ({
+          ...pair,
+          words: [pair.words[0], pair.words[1]] as const,
+        }))
+      : undefined;
+  const game = createSingleGame(rng, input.seats, usedPairs, 0, wordPool);
   const state: MatchState = {
     version: 1,
     rng,
     gameCount: input.gameCount,
+    ...(wordPool ? { wordPool } : {}),
     seats: input.seats,
     userSeat: users[0]!.id,
     usedPairs,
@@ -727,7 +745,13 @@ export function nextGame(state: MatchState, now: number): ActionResult {
   if (state.game.stage !== 'settled') return fail('wrong-phase');
   const next = clone(state);
   next.totalRounds += 1;
-  next.game = createSingleGame(next.rng, next.seats, next.usedPairs, next.game.index + 1);
+  next.game = createSingleGame(
+    next.rng,
+    next.seats,
+    next.usedPairs,
+    next.game.index + 1,
+    next.wordPool,
+  );
   syncUserTurn(next, now);
   return { ok: true, state: next, value: undefined };
 }
