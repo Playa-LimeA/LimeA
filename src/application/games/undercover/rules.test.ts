@@ -363,3 +363,28 @@ test('正常暂停中止调用恢复后可继续；崩溃恢复将进行中调�
     assert.deepEqual(recoveredVote.game.pendingVotes[id], { target: null, reason: null });
   assert.equal(recoveredVote.game.votingCalling.length, 0);
 });
+
+test('角色台词清洗：剥掉塞进字段里的 JSON，超长时在标点处断开', () => {
+  assert.equal(
+    rules.unwrapNestedField('{"text": "白天泡在水里，夜里上岸啃草"}'),
+    '白天泡在水里，夜里上岸啃草',
+  );
+  assert.equal(
+    rules.unwrapNestedField('{"text":"灰扑扑一身，个头敦实'),
+    '灰扑扑一身，个头敦实',
+    '截断的 JSON 也能剥',
+  );
+  assert.equal(rules.unwrapNestedField('{"say": "{\\"say\\": \\"套了两层\\"}"}'), '套了两层');
+  assert.equal(rules.unwrapNestedField('平常的一句话'), '平常的一句话');
+
+  const clamped = rules.clampSpeech(
+    '耳朵像蒲扇一样摊开，四条腿粗得像柱子，走起路来慢吞吞，还特别爱洗澡',
+    30,
+  );
+  assert.equal(clamped, '耳朵像蒲扇一样摊开，四条腿粗得像柱子，走起路来慢吞吞。');
+  assert.ok([...rules.clampSpeech('一'.repeat(40), 30)].length <= 30, '没有标点时硬截并加省略号');
+
+  const verdict = rules.checkCharacterSpeech('{"text": "陆上体型最大的动物"}', '大象', 30);
+  assert.deepEqual(verdict, { ok: true, text: '陆上体型最大的动物' });
+  assert.equal(rules.sanitizeVoteReason('{"reason": "描述太含糊"}', '大象'), '描述太含糊');
+});
