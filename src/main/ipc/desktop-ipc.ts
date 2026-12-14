@@ -118,7 +118,7 @@ import type { Workspace, PermissionMode } from '../../shared/contracts/workspace
 import type { ActiveConversationMode } from '../../shared/conversation-modes';
 import type { ChooseAvatarResult, ChooseCoverResult } from '../../shared/contracts/user-profile';
 import type { createBackendHost } from '../backend/backend-host';
-import type { createModelSettingsStore } from '../settings/model-settings-store';
+import type { ModelSettingsCoordinator } from '../settings/model-settings-coordinator';
 import type { createUserProfileStore } from '../settings/user-profile-store';
 import type { createAppearanceSettingsStore } from '../settings/appearance-settings-store';
 import type { createFirstLaunchSetup } from '../settings/first-launch-setup';
@@ -159,7 +159,7 @@ export function registerDesktopIpc(
   windows: WindowManager,
   startup: StartupStateStore,
   backend: ReturnType<typeof createBackendHost>,
-  modelSettings: ReturnType<typeof createModelSettingsStore>,
+  modelSettings: ModelSettingsCoordinator,
   userProfile: ReturnType<typeof createUserProfileStore>,
   appearanceSettings: ReturnType<typeof createAppearanceSettingsStore>,
   askSettings: ReturnType<typeof createAskSettingsStore>,
@@ -1559,7 +1559,7 @@ export function registerDesktopIpc(
   });
   ipcMain.handle(DESKTOP_IPC.chatGetModelSettings, (event) => {
     assertFirstLaunchFrame(event);
-    return modelSettings.getView();
+    return modelSettings.getView({ allowBackendFallback: true });
   });
   const gameModelOptions = async () =>
     listGameModelOptions(
@@ -1660,6 +1660,7 @@ export function registerDesktopIpc(
         .flatMap((vendor) => vendor.channels)
         .find((candidate) => candidate.providerId === input?.providerId);
       if (!channel) throw new Error('当前服务商不在模型目录中');
+      if (channel.source === 'plugin') throw new Error('插件托管模型档案不支持手动编辑');
       const protocol = input.protocol === undefined ? 'chat-completions' : input.protocol;
       const runnable =
         channel.runnableProtocols.includes(protocol) &&
@@ -1726,6 +1727,17 @@ export function registerDesktopIpc(
           validateModelSelection(latest, catalog, profileId, offeringId),
         )
         .then(notifyTeamModelChange);
+    },
+  );
+  ipcMain.handle(DESKTOP_IPC.modelRefreshPluginProvider, async (event, providerId: string) => {
+    assertMainFrame(event);
+    return modelSettings.refreshPluginProvider(providerId).then(notifyTeamModelChange);
+  });
+  ipcMain.handle(
+    DESKTOP_IPC.modelSetPluginDefaultModel,
+    async (event, profileId: string, offeringId: string) => {
+      assertMainFrame(event);
+      return modelSettings.setPluginDefaultModel(profileId, offeringId).then(notifyTeamModelChange);
     },
   );
   ipcMain.handle(DESKTOP_IPC.modelRemoveProfile, (event, profileId: string) => {
@@ -2059,6 +2071,8 @@ export function registerDesktopIpc(
     ipcMain.removeHandler(DESKTOP_IPC.chatCloseConversation);
     ipcMain.removeHandler(DESKTOP_IPC.chatListModels);
     ipcMain.removeHandler(DESKTOP_IPC.modelListServices);
+    ipcMain.removeHandler(DESKTOP_IPC.modelRefreshPluginProvider);
+    ipcMain.removeHandler(DESKTOP_IPC.modelSetPluginDefaultModel);
     ipcMain.removeHandler(DESKTOP_IPC.modelSelectProfile);
     ipcMain.removeHandler(DESKTOP_IPC.modelRemoveProfile);
     ipcMain.removeHandler(DESKTOP_IPC.chatGetModelSettings);

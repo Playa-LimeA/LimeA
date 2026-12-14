@@ -357,6 +357,17 @@ export function createDesktopApi(): DesktopApi {
     listMessages: (input) => ipcRenderer.invoke(DESKTOP_IPC.chatListMessages, input),
     listChatModels: () => ipcRenderer.invoke(DESKTOP_IPC.chatListModels),
     listModelServices: () => ipcRenderer.invoke(DESKTOP_IPC.modelListServices),
+    refreshPluginModelProvider: (providerId) =>
+      ipcRenderer.invoke(DESKTOP_IPC.modelRefreshPluginProvider, providerId),
+    setPluginModelDefault: (profileId, offeringId) =>
+      ipcRenderer.invoke(DESKTOP_IPC.modelSetPluginDefaultModel, profileId, offeringId),
+    onModelProvidersChanged(listener) {
+      const handler = () => listener();
+      ipcRenderer.on(DESKTOP_IPC.modelProvidersChanged, handler);
+      return () => {
+        ipcRenderer.removeListener(DESKTOP_IPC.modelProvidersChanged, handler);
+      };
+    },
     getModelSettings: () => ipcRenderer.invoke(DESKTOP_IPC.chatGetModelSettings),
     saveModelSettings: (input) => ipcRenderer.invoke(DESKTOP_IPC.chatSaveModelSettings, input),
     selectModelProfile: (profileId, offeringId) =>

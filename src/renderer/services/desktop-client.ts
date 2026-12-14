@@ -217,6 +217,10 @@ export function createDesktopClient(i18n: i18n): DesktopApi {
     listMessages: (input) => bridge.listMessages(input),
     listChatModels: () => bridge.listChatModels(),
     listModelServices: () => bridge.listModelServices(),
+    refreshPluginModelProvider: (providerId) => bridge.refreshPluginModelProvider(providerId),
+    setPluginModelDefault: (profileId, offeringId) =>
+      bridge.setPluginModelDefault(profileId, offeringId),
+    onModelProvidersChanged: (listener) => bridge.onModelProvidersChanged(listener),
     getModelSettings: () => bridge.getModelSettings(),
     saveModelSettings: (input) => bridge.saveModelSettings(input),
     selectModelProfile: (profileId, offeringId) => bridge.selectModelProfile(profileId, offeringId),

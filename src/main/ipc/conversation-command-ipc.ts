@@ -5,7 +5,7 @@ import type { ConversationCommandReceipt } from '../../shared/contracts/conversa
 import { DESKTOP_IPC } from '../../shared/protocol/desktop-ipc';
 import type { BackendOperation } from '../../shared/protocol/backend';
 import type { createBackendHost } from '../backend/backend-host';
-import type { createModelSettingsStore } from '../settings/model-settings-store';
+import type { ModelSettingsCoordinator } from '../settings/model-settings-coordinator';
 import type { createUserProfileStore } from '../settings/user-profile-store';
 
 const id = z.string().min(1).max(128);
@@ -15,7 +15,7 @@ const sourceSchema = z.object({ sourceSessionId: id }).strict();
 /** 命令保持独立的受限入口，空正文只在这里合法。 */
 export function registerConversationCommandIpc(options: {
   backend: ReturnType<typeof createBackendHost>;
-  modelSettings: ReturnType<typeof createModelSettingsStore>;
+  modelSettings: ModelSettingsCoordinator;
   userProfile: ReturnType<typeof createUserProfileStore>;
   assertMainFrame: (event: IpcMainInvokeEvent) => void;
 }) {

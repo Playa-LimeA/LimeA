@@ -4,6 +4,11 @@ import { jsonValue } from './json.ts';
 import { pluginId, localAsset, pluginPermissionId } from './plugin-common.ts';
 import { speechDescriptorSchema } from './speech-channels.ts';
 import {
+  MODEL_PROVIDER_LOCAL_GATEWAY_PERMISSION,
+  modelProviderDescriptorSchema,
+  type ModelProviderDescriptor,
+} from './plugin-model-providers.ts';
+import {
   pluginPanelDescriptorSchema,
   workspaceTabPanelDescriptorSchema,
   teamOfficePanelDescriptorSchema,
@@ -233,12 +238,19 @@ const noTeamOfficeToolBinding = ({
     (tool) =>
       !panels.some((panel) => panel.id === tool.panelId && panel.placement === 'teamOffice'),
   );
+export { MODEL_PROVIDER_LOCAL_GATEWAY_PERMISSION };
 export const TOWN_EVENTS_PERMISSION = 'character:town-events';
 const forbidTownEventsPermission = (value: { permissions?: readonly string[] }) =>
   !(value.permissions ?? []).includes(TOWN_EVENTS_PERMISSION);
 const townEventsPermissionIssue = {
   path: ['permissions'],
   message: `${TOWN_EVENTS_PERMISSION} requires apiVersion 16 or higher`,
+};
+const forbidModelProviderPermission = (value: { permissions?: readonly string[] }) =>
+  !(value.permissions ?? []).includes(MODEL_PROVIDER_LOCAL_GATEWAY_PERMISSION);
+const modelProviderPermissionIssue = {
+  path: ['permissions'],
+  message: `${MODEL_PROVIDER_LOCAL_GATEWAY_PERMISSION} requires apiVersion 17 or higher`,
 };
 const teamOfficePluginManifestBase = canvasPluginManifestBase.extend({
   ...memoryPluginManifestSchema.shape,
@@ -251,7 +263,8 @@ const teamOfficePluginManifestSchema = teamOfficePluginManifestBase
     path: ['tools'],
     message: 'tools cannot bind to teamOffice panels',
   })
-  .refine(forbidTownEventsPermission, townEventsPermissionIssue);
+  .refine(forbidTownEventsPermission, townEventsPermissionIssue)
+  .refine(forbidModelProviderPermission, modelProviderPermissionIssue);
 /** 接口版本 16 允许 chat.town 声明 character:town-events 并获得受限事件润色扩展点。 */
 const townEventsPluginManifestSchema = canvasPluginManifestBase
   .extend({
@@ -262,24 +275,80 @@ const townEventsPluginManifestSchema = canvasPluginManifestBase
   .refine(noTeamOfficeToolBinding, {
     path: ['tools'],
     message: 'tools cannot bind to teamOffice panels',
-  });
+  })
+  .refine(forbidModelProviderPermission, modelProviderPermissionIssue);
+/** 接口版本 17 新增本机模型渠道扩展点（modelProviders），需显式声明 model-provider:local-gateway 权限。 */
+const modelProviderPluginManifestSchema = canvasPluginManifestBase
+  .extend({
+    ...teamOfficePluginManifestBase.shape,
+    apiVersion: z.literal(17),
+    modelProviders: z.array(modelProviderDescriptorSchema).max(4).default([]),
+  })
+  .refine(validToolContributions)
+  .refine(noTeamOfficeToolBinding, {
+    path: ['tools'],
+    message: 'tools cannot bind to teamOffice panels',
+  })
+  .refine(
+    (v) =>
+      new Set(v.modelProviders.map((provider) => provider.id)).size === v.modelProviders.length &&
+      v.modelProviders.every((provider) => provider.id.startsWith(v.id + '.')),
+    {
+      path: ['modelProviders'],
+      message: 'modelProviders ids must be unique and prefixed with plugin id',
+    },
+  )
+  .refine(
+    (v) =>
+      v.modelProviders.length === 0 ||
+      v.permissions.includes(MODEL_PROVIDER_LOCAL_GATEWAY_PERMISSION),
+    {
+      path: ['permissions'],
+      message: `modelProviders requires ${MODEL_PROVIDER_LOCAL_GATEWAY_PERMISSION} permission`,
+    },
+  );
 const legacyManifests = [
   legacySearchPluginManifestSchema,
   abilityPluginManifestSchema,
-  backgroundPluginManifestSchema.refine(forbidTownEventsPermission, townEventsPermissionIssue),
-  panelPluginManifestSchema.refine(forbidTownEventsPermission, townEventsPermissionIssue),
-  storagePluginManifestSchema.refine(forbidTownEventsPermission, townEventsPermissionIssue),
-  toolPluginManifestSchema.refine(forbidTownEventsPermission, townEventsPermissionIssue),
-  settingsPluginManifestSchema.refine(forbidTownEventsPermission, townEventsPermissionIssue),
-  canvasPluginManifestSchema.refine(forbidTownEventsPermission, townEventsPermissionIssue),
-  appearancePluginManifestSchema.refine(forbidTownEventsPermission, townEventsPermissionIssue),
-  connectionPluginManifestSchema.refine(forbidTownEventsPermission, townEventsPermissionIssue),
-  pageToolPluginManifestSchema.refine(forbidTownEventsPermission, townEventsPermissionIssue),
-  toolAccessPluginManifestSchema.refine(forbidTownEventsPermission, townEventsPermissionIssue),
-  workspaceTabPluginManifestSchema.refine(forbidTownEventsPermission, townEventsPermissionIssue),
-  memoryPluginManifestSchema.refine(forbidTownEventsPermission, townEventsPermissionIssue),
+  backgroundPluginManifestSchema
+    .refine(forbidTownEventsPermission, townEventsPermissionIssue)
+    .refine(forbidModelProviderPermission, modelProviderPermissionIssue),
+  panelPluginManifestSchema
+    .refine(forbidTownEventsPermission, townEventsPermissionIssue)
+    .refine(forbidModelProviderPermission, modelProviderPermissionIssue),
+  storagePluginManifestSchema
+    .refine(forbidTownEventsPermission, townEventsPermissionIssue)
+    .refine(forbidModelProviderPermission, modelProviderPermissionIssue),
+  toolPluginManifestSchema
+    .refine(forbidTownEventsPermission, townEventsPermissionIssue)
+    .refine(forbidModelProviderPermission, modelProviderPermissionIssue),
+  settingsPluginManifestSchema
+    .refine(forbidTownEventsPermission, townEventsPermissionIssue)
+    .refine(forbidModelProviderPermission, modelProviderPermissionIssue),
+  canvasPluginManifestSchema
+    .refine(forbidTownEventsPermission, townEventsPermissionIssue)
+    .refine(forbidModelProviderPermission, modelProviderPermissionIssue),
+  appearancePluginManifestSchema
+    .refine(forbidTownEventsPermission, townEventsPermissionIssue)
+    .refine(forbidModelProviderPermission, modelProviderPermissionIssue),
+  connectionPluginManifestSchema
+    .refine(forbidTownEventsPermission, townEventsPermissionIssue)
+    .refine(forbidModelProviderPermission, modelProviderPermissionIssue),
+  pageToolPluginManifestSchema
+    .refine(forbidTownEventsPermission, townEventsPermissionIssue)
+    .refine(forbidModelProviderPermission, modelProviderPermissionIssue),
+  toolAccessPluginManifestSchema
+    .refine(forbidTownEventsPermission, townEventsPermissionIssue)
+    .refine(forbidModelProviderPermission, modelProviderPermissionIssue),
+  workspaceTabPluginManifestSchema
+    .refine(forbidTownEventsPermission, townEventsPermissionIssue)
+    .refine(forbidModelProviderPermission, modelProviderPermissionIssue),
+  memoryPluginManifestSchema
+    .refine(forbidTownEventsPermission, townEventsPermissionIssue)
+    .refine(forbidModelProviderPermission, modelProviderPermissionIssue),
   teamOfficePluginManifestSchema,
   townEventsPluginManifestSchema,
+  modelProviderPluginManifestSchema,
 ] as const;
 export const pluginManifestSchema = z.union(legacyManifests);
 export type PluginManifest = z.infer<typeof pluginManifestSchema>;
@@ -335,15 +404,19 @@ export function pluginPermissions(manifest: PluginManifest): string[] {
 export function pluginPanels(manifest: PluginManifest) {
   return 'panels' in manifest ? manifest.panels : [];
 }
+export function pluginModelProviders(manifest: PluginManifest): ModelProviderDescriptor[] {
+  return 'modelProviders' in manifest ? manifest.modelProviders : [];
+}
 /** 独立于工作区和会话的插件设置界面，接口版本 7 提供。 */
 export function pluginSettingsResource(manifest: PluginManifest): string | undefined {
   return 'settings' in manifest ? manifest.settings : undefined;
 }
-/** 优先复用面板、语音图标，再读取资源中名为 icon 的图片；停用时也可展示。 */
+/** 优先复用面板、语音、模型渠道图标，再读取资源中名为 icon 的图片；停用时也可展示。 */
 export function pluginIconResource(manifest: PluginManifest): string | undefined {
   const candidates = [
     ...pluginPanels(manifest).map((panel) => panel.icon),
     ...('speech' in manifest ? manifest.speech.map((channel) => channel.icon) : []),
+    ...pluginModelProviders(manifest).map((provider) => provider.icon),
     ...('resources' in manifest
       ? manifest.resources.filter((path) => /(?:^|\/)icon\.(?:png|jpe?g|webp|svg)$/i.test(path))
       : []),

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Check, Pencil, Plus, Trash2 } from 'lucide-react';
+import { Check, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { ModelServiceProfile, ModelSettingsView } from '../../../../shared/contracts/chat';
 import { canCallModelProfile, getModelEndpoint } from '../../../../shared/models/model-endpoint';
@@ -16,6 +16,7 @@ interface ModelProfileListProps {
   /** 页面负责记录失败；返回值表示是否成功。 */
   onSelect: (profileId: string) => Promise<boolean>;
   onRemove: (profileId: string) => Promise<boolean>;
+  onRefreshPluginProvider?: (providerId: string) => Promise<boolean>;
 }
 
 export function ModelProfileList({
@@ -25,6 +26,7 @@ export function ModelProfileList({
   onEdit,
   onSelect,
   onRemove,
+  onRefreshPluginProvider,
 }: ModelProfileListProps) {
   const { t } = useTranslation('shell');
   const [pendingDelete, setPendingDelete] = useState<string | null>(null);
@@ -54,15 +56,24 @@ export function ModelProfileList({
             profile.name === profile.defaultOfferingId
               ? (channel?.name ?? profile.name)
               : profile.name;
-          const status = isCurrent
-            ? null
-            : !channel
-              ? t('chat.modelOfferingUnavailable')
-              : !baseURL
-                ? t('settings.endpointRequired')
-                : !canSelect
-                  ? t('chat.modelOfferingUnavailable')
-                  : null;
+          const isPluginProfile = profile.source === 'plugin';
+          const status = isPluginProfile
+            ? profile.connectionStatus === 'loading'
+              ? t('settings.pluginGatewayDetecting')
+              : profile.connectionStatus === 'offline' || profile.connectionStatus === 'error'
+                ? (profile.connectionReason ?? t('settings.pluginGatewayOffline'))
+                : profile.models.length === 0
+                  ? t('settings.pluginModelsEmpty')
+                  : null
+            : isCurrent
+              ? null
+              : !channel
+                ? t('chat.modelOfferingUnavailable')
+                : !baseURL
+                  ? t('settings.endpointRequired')
+                  : !canSelect
+                    ? t('chat.modelOfferingUnavailable')
+                    : null;
           const run = (action: () => Promise<boolean>) => {
             void action().then((ok) => {
               if (ok) setPendingDelete(null);
@@ -75,7 +86,11 @@ export function ModelProfileList({
               key={profile.profileId}
               role="listitem"
             >
-              <ModelVendorIcon vendorId={entry?.vendorId ?? ''} size="var(--ui-icon-xl)" />
+              <ModelVendorIcon
+                iconUrl={profile.iconUrl ?? channel?.iconUrl}
+                vendorId={entry?.vendorId ?? ''}
+                size="var(--ui-icon-xl)"
+              />
               <div className="settings-profile-card-copy">
                 <div className="settings-profile-card-title">
                   <h3 title={profile.name}>{title}</h3>
@@ -89,15 +104,17 @@ export function ModelProfileList({
                 </div>
                 <p className="settings-profile-meta">
                   {channel && channel.name !== title && <span>{channel.name}</span>}
-                  <span>
-                    {t('settings.defaultModel')}{' '}
-                    {modelDisplayName(
-                      profile.defaultOfferingId,
-                      profile.providerId,
-                      models.get(profile.defaultOfferingId),
-                    )}
-                  </span>
-                  {profile.models.length > 1 && (
+                  {profile.defaultOfferingId && (
+                    <span>
+                      {t('settings.defaultModel')}{' '}
+                      {modelDisplayName(
+                        profile.defaultOfferingId,
+                        profile.providerId,
+                        models.get(profile.defaultOfferingId),
+                      )}
+                    </span>
+                  )}
+                  {profile.models.length > 0 && (
                     <span>{t('settings.availableModels', { count: profile.models.length })}</span>
                   )}
                   {baseURL && (
@@ -108,7 +125,40 @@ export function ModelProfileList({
                 </p>
               </div>
               <div className="settings-profile-actions">
-                {pendingDelete === profile.profileId ? (
+                {isPluginProfile ? (
+                  <>
+                    {!isCurrent && (
+                      <Button
+                        disabled={isSaving || !canSelect}
+                        onClick={() => run(() => onSelect(profile.profileId))}
+                        size="xs"
+                        variant="ghost"
+                      >
+                        {t('settings.useService')}
+                      </Button>
+                    )}
+                    <Button
+                      disabled={isSaving || !channel}
+                      onClick={() => onEdit(profile)}
+                      size="xs"
+                      variant="outline"
+                    >
+                      <Pencil aria-hidden="true" className="size-icon-sm" />
+                      {t('settings.editServiceAction')}
+                    </Button>
+                    {onRefreshPluginProvider && (
+                      <Button
+                        disabled={isSaving}
+                        onClick={() => run(() => onRefreshPluginProvider(profile.providerId))}
+                        size="xs"
+                        variant="outline"
+                      >
+                        <RefreshCw aria-hidden="true" className="size-icon-sm" />
+                        {t('settings.refreshPluginModels')}
+                      </Button>
+                    )}
+                  </>
+                ) : pendingDelete === profile.profileId ? (
                   <>
                     <span>{t('settings.removeProfileQuestion')}</span>
                     <Button

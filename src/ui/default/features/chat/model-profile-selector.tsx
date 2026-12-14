@@ -119,7 +119,11 @@ export function ModelProfileSelector({
               {selected ? (
                 <ModelIcon model={selected} size="var(--ui-icon-md)" />
               ) : activeVendor ? (
-                <ModelVendorIcon size="var(--ui-icon-md)" vendorId={activeVendor.vendorId} />
+                <ModelVendorIcon
+                  iconUrl={active?.iconUrl ?? activeVendor.iconUrl}
+                  size="var(--ui-icon-md)"
+                  vendorId={activeVendor.vendorId}
+                />
               ) : (
                 <PackagePlus aria-hidden="true" className="size-icon-md" />
               )}
@@ -176,6 +180,7 @@ export function ModelProfileSelector({
                       >
                         <ModelVendorIcon
                           className="chat-model-menu-vendor-icon"
+                          iconUrl={profile.iconUrl ?? vendor?.iconUrl}
                           size="var(--ui-icon-md)"
                           vendorId={vendor?.vendorId ?? ''}
                         />

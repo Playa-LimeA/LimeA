@@ -21,14 +21,15 @@ export function ModelServicePicker({
   onChannelChoose,
 }: ModelServicePickerProps) {
   const { t } = useTranslation('shell');
-  const selectedVendor = vendors.find((vendor) => vendor.vendorId === vendorId);
+  const manualVendors = vendors.filter((vendor) => vendor.source !== 'plugin');
+  const selectedVendor = manualVendors.find((vendor) => vendor.vendorId === vendorId);
   const profileCount = (providerId: string) =>
     profiles.filter((profile) => profile.providerId === providerId).length;
   return (
     <div className="settings-service-picker">
       <h2>{t('settings.chooseVendor')}</h2>
       <div aria-label={t('settings.chooseVendor')} className="settings-vendor-grid" role="group">
-        {vendors.map((vendor) => {
+        {manualVendors.map((vendor) => {
           const single = vendor.channels.length === 1 ? vendor.channels[0] : undefined;
           return (
             <Button

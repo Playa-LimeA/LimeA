@@ -90,7 +90,6 @@ import {
   getDefaultReasoningLevel,
   getModelReasoningControls,
 } from '../../shared/models/model-reasoning.ts';
-import { getCatalogReasoning } from '../../integrations/models/reasoning-toggles.ts';
 import { createAgentService } from '../../application/agents/agent-service.ts';
 import { createAgentWriteGate } from '../../application/agents/write-gate.ts';
 import { FileReadError } from '../../harness/ports/file-reader.ts';
@@ -246,6 +245,7 @@ export function composeServices(options: {
   onTeamGroupChanged?: (event: TeamGroupChange) => void;
   onGameCenterEvent?: (event: GameCenterEvent) => void;
   onSpeechEvent?: (value: SpeechEvent) => void;
+  onModelProvidersChanged?: () => void;
   resolveSpeechCredential?: (request: {
     providerId: string;
     endpoint: string;
@@ -576,6 +576,9 @@ export function composeServices(options: {
     },
     dataRoot: options.dataDirectory,
     ...(options.pluginDialog ? { dialog: options.pluginDialog } : {}),
+    ...(options.onModelProvidersChanged
+      ? { onModelProvidersChanged: options.onModelProvidersChanged }
+      : {}),
   });
   const plugins = createPluginService({
     host: pluginHost,
@@ -1681,11 +1684,11 @@ export function composeServices(options: {
             ? await options.resolveModelConnection?.(JSON.parse(task.preset.modelId))
             : { connection, userProfile: profile };
           if (!context) throw new FileReadError('subagent-model-unavailable');
-          const { getOffering, getProvider } = await import('../../integrations/models/catalog.ts');
-          const offering = getOffering(context.connection.offeringId);
-          const provider = offering ? getProvider(offering.providerId) : undefined;
+          const { resolveEffectiveModelInfo } =
+            await import('../../integrations/models/effective-model.ts');
+          const effective = resolveEffectiveModelInfo(context.connection);
           const controls = getModelReasoningControls(
-            offering && provider ? getCatalogReasoning(offering, provider) : undefined,
+            effective.catalogReasoning,
             context.connection.protocol ?? 'chat-completions',
             context.connection.reasoningOverride,
             context.connection.baseURL,
@@ -1962,6 +1965,7 @@ export function composeServices(options: {
     characterWorks,
     pluginMarket,
     plugins,
+    modelProviders: pluginHost.modelProviders,
     search,
     speech,
     usage,

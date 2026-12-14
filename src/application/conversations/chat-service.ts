@@ -146,7 +146,8 @@ function sameConnection(left: ChatModelConnection, right: ChatModelConnection): 
     JSON.stringify(left.settings ?? null) === JSON.stringify(right.settings ?? null) &&
     JSON.stringify(left.reasoningOverride ?? null) ===
       JSON.stringify(right.reasoningOverride ?? null) &&
-    JSON.stringify(left.userDisabled ?? null) === JSON.stringify(right.userDisabled ?? null)
+    JSON.stringify(left.userDisabled ?? null) === JSON.stringify(right.userDisabled ?? null) &&
+    JSON.stringify(left.dynamicModel ?? null) === JSON.stringify(right.dynamicModel ?? null)
   );
 }
 

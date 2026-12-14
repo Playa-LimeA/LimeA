@@ -432,9 +432,15 @@ function WorkspaceContent({
     selectSession: selectChatSession,
     updateModelSettings,
   } = chat;
-  const selectedModel = chat.modelOptions.find(
-    (option) => option.offeringId === chat.modelSettings.offeringId,
+  const activeProfile = chat.modelSettings.profiles.find(
+    (profile) => profile.profileId === chat.modelSettings.activeProfileId,
   );
+  const selectedModel =
+    chat.modelServices
+      .flatMap((vendor) => vendor.channels)
+      .find((channel) => channel.providerId === activeProfile?.providerId)
+      ?.models.find((option) => option.offeringId === chat.modelSettings.offeringId) ??
+    chat.modelOptions.find((option) => option.offeringId === chat.modelSettings.offeringId);
   const skillWorkspace =
     chat.workspaceChoice.draft.workspace ?? chat.workspaceChoice.selection?.defaultWorkspace;
   const canUseSkillWorkspace =
@@ -1797,6 +1803,18 @@ function WorkspaceContent({
                           }
                           onRemove={(profileId) =>
                             mutateModelSettings(() => services.removeModelProfile(profileId))
+                          }
+                          onRefreshPluginProvider={(providerId) =>
+                            mutateModelSettings(async () => {
+                              const next = await services.refreshPluginModelProvider(providerId);
+                              await chat.refreshModelCatalog();
+                              return next;
+                            })
+                          }
+                          onSetPluginDefaultModel={(profileId, offeringId) =>
+                            mutateModelSettings(() =>
+                              services.setPluginModelDefault(profileId, offeringId),
+                            )
                           }
                           vendors={chat.modelServices}
                           openRevision={settingsOpenRevision}

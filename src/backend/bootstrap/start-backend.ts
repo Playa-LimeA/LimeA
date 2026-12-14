@@ -233,6 +233,7 @@ export function startBackend(modelFetch: typeof fetch): void {
     onTeamDesktopReminder: (value) => send({ type: 'team-desktop-reminder', value }),
     onTeamGroupChanged: (value) => send({ type: 'team-group-changed', value }),
     onGameCenterEvent: (value) => send({ type: 'game-center-event', value }),
+    onModelProvidersChanged: () => send({ type: 'plugin-model-providers-changed' }),
     skipSandboxSetup: process.argv.includes('--skip-sandbox-setup'),
     modelHttpDebug: process.argv.includes('--model-http-debug'),
   });
@@ -730,10 +731,116 @@ export function startBackend(modelFetch: typeof fetch): void {
         );
       case 'list-messages':
         return services.chat.listMessages(operation.input);
-      case 'list-chat-models':
-        return services.chat.listChatModels();
-      case 'list-model-services':
-        return services.chat.listModelServices();
+      case 'list-chat-models': {
+        const staticModels = services.chat.listChatModels();
+        const pluginModels = services.modelProviders.listSnapshots().flatMap((snapshot) =>
+          snapshot.models.map((model) => ({
+            offeringId: model.offeringId,
+            providerId: snapshot.providerId,
+            providerName: snapshot.name,
+            modelId: model.apiModelId,
+            modelName: model.displayName,
+            modelFamily: model.ownedBy ?? null,
+            apiModelId: model.apiModelId,
+            defaultBaseURL: snapshot.connection.baseURL,
+            maxOutputTokens: model.maxOutputTokens,
+            contextWindow: model.contextWindow,
+            supportsVision: model.imageInput,
+            supportsToolCalling: true,
+            inputModalities: model.imageInput ? (['text', 'image'] as const) : (['text'] as const),
+            nativeWebSearch: 'unsupported' as const,
+            structuredOutput: 'unsupported' as const,
+            reasoningSupport: model.reasoning.supported
+              ? ('supported' as const)
+              : ('unsupported' as const),
+            reasoningEfforts: [...model.reasoning.efforts],
+            reasoningForms: model.reasoning.efforts.length > 0 ? (['effort'] as const) : [],
+            reasoningCanDisable:
+              model.reasoning.canDisable === true
+                ? ('yes' as const)
+                : model.reasoning.canDisable === false
+                  ? ('no' as const)
+                  : ('unknown' as const),
+            reasoningToggles: {},
+            temperatureSupport: 'unknown' as const,
+          })),
+        );
+        return [...staticModels, ...pluginModels];
+      }
+      case 'list-model-services': {
+        const staticVendors = services.chat.listModelServices();
+        const pluginVendors = services.modelProviders.listSnapshots().map((snapshot) => {
+          const models = snapshot.models.map((model) => ({
+            offeringId: model.offeringId,
+            providerId: snapshot.providerId,
+            providerName: snapshot.name,
+            modelId: model.apiModelId,
+            modelName: model.displayName,
+            modelFamily: model.ownedBy ?? null,
+            apiModelId: model.apiModelId,
+            defaultBaseURL: snapshot.connection.baseURL,
+            maxOutputTokens: model.maxOutputTokens,
+            contextWindow: model.contextWindow,
+            supportsVision: model.imageInput,
+            supportsToolCalling: true,
+            inputModalities: model.imageInput ? (['text', 'image'] as const) : (['text'] as const),
+            nativeWebSearch: 'unsupported' as const,
+            structuredOutput: 'unsupported' as const,
+            reasoningSupport: model.reasoning.supported
+              ? ('supported' as const)
+              : ('unsupported' as const),
+            reasoningEfforts: [...model.reasoning.efforts],
+            reasoningForms: model.reasoning.efforts.length > 0 ? (['effort'] as const) : [],
+            reasoningCanDisable:
+              model.reasoning.canDisable === true
+                ? ('yes' as const)
+                : model.reasoning.canDisable === false
+                  ? ('no' as const)
+                  : ('unknown' as const),
+            reasoningToggles: {},
+            temperatureSupport: 'unknown' as const,
+          }));
+          return {
+            vendorId: snapshot.providerId,
+            name: snapshot.name,
+            source: 'plugin' as const,
+            ...(snapshot.iconUrl ? { iconUrl: snapshot.iconUrl } : {}),
+            channels: [
+              {
+                providerId: snapshot.providerId,
+                name: snapshot.name,
+                runnable: snapshot.connection.status === 'ready' && models.length > 0,
+                defaultOfferingId: models[0]?.offeringId ?? null,
+                defaultProtocol: snapshot.connection.protocol,
+                runnableProtocols: [...snapshot.connection.supportedProtocols],
+                protocolBaseURLs: snapshot.connection.baseURL
+                  ? Object.fromEntries(
+                      snapshot.connection.supportedProtocols.map((p) => [
+                        p,
+                        snapshot.connection.baseURL!,
+                      ]),
+                    )
+                  : {},
+                models,
+                source: 'plugin' as const,
+                pluginId: snapshot.pluginId,
+                ...(snapshot.iconUrl ? { iconUrl: snapshot.iconUrl } : {}),
+                connectionStatus: snapshot.connection.status,
+                ...(snapshot.connection.reason
+                  ? { connectionReason: snapshot.connection.reason }
+                  : {}),
+              },
+            ],
+          };
+        });
+        return [...staticVendors, ...pluginVendors];
+      }
+      case 'list-plugin-model-providers':
+        return services.modelProviders.listSnapshots();
+      case 'refresh-plugin-model-provider':
+        return services.modelProviders.refresh(operation.providerId);
+      case 'resolve-plugin-model-connection':
+        return services.modelProviders.resolveConnection(operation.offeringId);
       case 'get-usage-stats':
         return services.usage.appUsage(operation.input);
       case 'get-file-changes':

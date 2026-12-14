@@ -5,6 +5,7 @@ import {
   type TownToolActorResolver,
 } from './tool-registry.ts';
 import { createMemoryRegistry } from './memory-registry.ts';
+import { createModelProviderRegistry } from './model-provider-registry.ts';
 import { canvasDocumentSchema } from '../../shared/canvas.ts';
 import { Context, type Fiber } from '@deepseek-ai/cordis';
 import { readFile, readdir, lstat, mkdir, copyFile, realpath, rename, rm } from 'node:fs/promises';
@@ -18,6 +19,8 @@ import type { SpeechDescriptor } from '../../shared/contracts/speech-channels.ts
 import {
   parsePluginManifest,
   pluginBackgroundResource,
+  pluginIconResource,
+  pluginModelProviders,
   pluginPermissions,
   pluginPanels,
   pluginSettingsResource,
@@ -78,6 +81,8 @@ export interface PluginHostBridge {
   dialog?: (request: PluginDialogRequest) => Promise<PluginDialogResult>;
   /** 插件数据目录的 storage 根；缺省时 facade 不分配数据目录。 */
   dataRoot?: string;
+  /** 动态模型渠道注册、刷新或注销时回调，用于通知宿主与界面同步。 */
+  onModelProvidersChanged?: () => void;
 }
 export const PLUGIN_LIFECYCLE_TIMEOUT_MS = 5000;
 export const PLUGIN_STARTUP_BUDGET_MS = 10000;
@@ -105,6 +110,9 @@ export function createAbilityPluginHost(
   const context = new Context();
   const tools = createPluginToolRegistry(bridge.connections, bridge.resolveTownActor);
   const memory = createMemoryRegistry();
+  const modelProviders = createModelProviderRegistry({
+    ...(bridge.onModelProvidersChanged ? { onChange: bridge.onModelProvidersChanged } : {}),
+  });
   const providers = new Map<string, RegisteredSearchProvider>();
   const speechProviders = new Map<string, RegisteredSpeechProvider>();
   const commands = new Map<
@@ -129,6 +137,7 @@ export function createAbilityPluginHost(
   return {
     tools,
     memory,
+    modelProviders,
     providers,
     speechProviders,
     records,
@@ -362,6 +371,47 @@ export function createAbilityPluginHost(
                   return revoke;
                 },
               },
+              ...(pluginModelProviders(manifest).length > 0
+                ? {
+                    modelProviders: {
+                      register(provider) {
+                        if (!token.active) throw searchError('search-plugin-restart-required');
+                        const descriptor = pluginModelProviders(manifest).find(
+                          (item) => item.id === provider.id,
+                        );
+                        if (
+                          !descriptor ||
+                          !provider.id.startsWith(manifest.id + '.') ||
+                          provider.id.startsWith('limea.') ||
+                          modelProviders.has(provider.id) ||
+                          typeof provider.resolveConnection !== 'function' ||
+                          typeof provider.listModels !== 'function'
+                        ) {
+                          throw new Error('plugin-model-provider-invalid');
+                        }
+                        const iconResource = descriptor.icon ?? pluginIconResource(manifest);
+                        let revoke: (() => void) | undefined;
+                        ctx.effect(() => {
+                          if (!token.active) throw searchError('search-plugin-restart-required');
+                          revoke = modelProviders.register({
+                            pluginId: manifest.id,
+                            descriptor,
+                            ...(iconResource ? { iconResource } : {}),
+                            handler: {
+                              id: descriptor.id,
+                              resolveConnection: provider.resolveConnection.bind(provider),
+                              listModels: provider.listModels.bind(provider),
+                            },
+                            version: manifest.version,
+                            digest: record.digest,
+                          });
+                          return () => revoke?.();
+                        });
+                        return () => revoke?.();
+                      },
+                    },
+                  }
+                : {}),
               webSearch: {
                 register(provider) {
                   if (!token.active) throw searchError('search-plugin-restart-required');
@@ -512,6 +562,7 @@ export function createAbilityPluginHost(
       await within(context.fiber.dispose(), lifecycleTimeoutMs).catch(() => {});
       providers.clear();
       speechProviders.clear();
+      modelProviders.dispose();
       commands.clear();
       records.clear();
       active.clear();
@@ -616,6 +667,14 @@ export async function inspectPlugin(directory: string) {
   const toolIcon = 'toolPresentation' in manifest ? manifest.toolPresentation?.icon : undefined;
   if (toolIcon && !files.some((file) => file.replaceAll('\\', '/') === toolIcon))
     throw new Error('plugin-tool-icon-invalid');
+  for (const modelProvider of pluginModelProviders(manifest)) {
+    if (
+      modelProvider.icon &&
+      !files.some((file) => file.replaceAll('\\', '/') === modelProvider.icon)
+    ) {
+      throw new Error('plugin-model-provider-icon-invalid');
+    }
+  }
   for (const asset of [page?.entry, page?.illustration]) {
     if (
       asset &&

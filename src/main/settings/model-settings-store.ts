@@ -15,6 +15,10 @@ import {
   type TeamReplyModelSelection,
 } from '../../shared/contracts/team-direct.ts';
 import { teamMemberId } from '../../shared/contracts/team-messaging.ts';
+import {
+  isPluginModelId,
+  parsePluginModelOfferingId,
+} from '../../shared/contracts/plugin-model-providers.ts';
 
 interface SecretStorage {
   isEncryptionAvailable(): boolean;
@@ -33,11 +37,17 @@ interface PersistedProfile {
   baseURL?: string;
 }
 
+interface PersistedPluginProfile {
+  profileId: string;
+  defaultOfferingId?: string | undefined;
+}
+
 interface PersistedModelSettings {
-  version: 4;
+  version: 5;
   activeProfileId: string | null;
   activeOfferingId: string | null;
   profiles: PersistedProfile[];
+  pluginProfiles?: PersistedPluginProfile[];
   teamReplyModels?: { characterId: string; selection: TeamReplyModelSelection }[];
 }
 
@@ -114,6 +124,31 @@ const storedSettingsSchema = z.union([
       activeProfileId: profileIdSchema.nullable(),
       activeOfferingId: offeringIdSchema.nullable(),
       profiles: z.array(storedProfileSchema),
+      teamReplyModels: z
+        .array(
+          z
+            .object({ characterId: teamMemberId, selection: teamReplyModelSelectionSchema })
+            .strict(),
+        )
+        .optional(),
+    })
+    .strict(),
+  z
+    .object({
+      version: z.literal(5),
+      activeProfileId: profileIdSchema.nullable(),
+      activeOfferingId: offeringIdSchema.nullable(),
+      profiles: z.array(storedProfileSchema),
+      pluginProfiles: z
+        .array(
+          z
+            .object({
+              profileId: profileIdSchema.refine((id) => isPluginModelId(id)),
+              defaultOfferingId: offeringIdSchema.refine((id) => isPluginModelId(id)).optional(),
+            })
+            .strict(),
+        )
+        .optional(),
       teamReplyModels: z
         .array(
           z
@@ -219,9 +254,11 @@ function toView(value: PersistedModelSettings | null): ModelSettingsView {
   const selectedModel = active?.models.find(
     (model) => model.offeringId === value?.activeOfferingId,
   );
+  const isPluginActive = isPluginModelId(value?.activeProfileId);
   return {
     configured: selectedModel !== undefined,
-    offeringId: selectedModel?.offeringId ?? null,
+    offeringId:
+      selectedModel?.offeringId ?? (isPluginActive ? (value?.activeOfferingId ?? null) : null),
     baseURL: active?.baseURL ?? null,
     settings: { ...selectedModel?.settings },
     activeProfileId: value?.activeProfileId ?? null,
@@ -279,7 +316,7 @@ export function createModelSettingsStore(options: {
       const record = storedSettingsSchema.parse(JSON.parse(raw));
       if (record.version === 1) {
         return {
-          version: 4,
+          version: 5,
           activeProfileId: 'legacy-default',
           activeOfferingId: record.offeringId,
           profiles: [
@@ -312,9 +349,10 @@ export function createModelSettingsStore(options: {
               };
             });
       const ids = new Set(profiles.map((profile) => profile.profileId));
+      const pluginActive = isPluginModelId(record.activeProfileId);
       if (
         ids.size !== profiles.length ||
-        (record.activeProfileId !== null && !ids.has(record.activeProfileId))
+        (record.activeProfileId !== null && !pluginActive && !ids.has(record.activeProfileId))
       ) {
         throw new Error('Invalid profile references');
       }
@@ -324,7 +362,14 @@ export function createModelSettingsStore(options: {
       const active = profiles.find((profile) => profile.profileId === record.activeProfileId);
       const activeOfferingId =
         record.version === 2 ? (active?.defaultOfferingId ?? null) : record.activeOfferingId;
-      if (
+      if (pluginActive) {
+        if (
+          !isPluginModelId(activeOfferingId) ||
+          parsePluginModelOfferingId(activeOfferingId)?.providerId !== record.activeProfileId
+        ) {
+          throw new Error('Invalid active plugin model reference');
+        }
+      } else if (
         active === undefined
           ? activeOfferingId !== null
           : !active.models.some((model) => model.offeringId === activeOfferingId)
@@ -332,11 +377,14 @@ export function createModelSettingsStore(options: {
         throw new Error('Invalid active model reference');
       }
       return {
-        version: 4,
+        version: 5,
         activeProfileId: record.activeProfileId,
         activeOfferingId,
         profiles,
-        ...(record.version === 4 && record.teamReplyModels
+        ...(record.version === 5 && record.pluginProfiles
+          ? { pluginProfiles: record.pluginProfiles }
+          : {}),
+        ...((record.version === 4 || record.version === 5) && record.teamReplyModels
           ? { teamReplyModels: record.teamReplyModels }
           : {}),
       };
@@ -379,6 +427,83 @@ export function createModelSettingsStore(options: {
       await pendingMutations;
       return toView(await read());
     },
+    async getPluginProfiles(): Promise<PersistedPluginProfile[]> {
+      await pendingMutations;
+      const value = await read();
+      return value?.pluginProfiles?.map((entry) => ({ ...entry })) ?? [];
+    },
+    selectPluginProfile(profileId: string, offeringId: string): Promise<ModelSettingsView> {
+      return mutate(async () => {
+        const parsedProfile = profileIdSchema.safeParse(profileId);
+        const parsedOffering = offeringIdSchema.safeParse(offeringId);
+        if (
+          !parsedProfile.success ||
+          !parsedOffering.success ||
+          !isPluginModelId(parsedProfile.data) ||
+          parsePluginModelOfferingId(parsedOffering.data)?.providerId !== parsedProfile.data
+        ) {
+          throw new ModelSettingsError('invalid-model-settings', '插件模型服务或模型编号无效');
+        }
+        const value: PersistedModelSettings = (await read()) ?? {
+          version: 5,
+          activeProfileId: null,
+          activeOfferingId: null,
+          profiles: [],
+        };
+        const pluginProfiles = (value.pluginProfiles ?? []).filter(
+          (entry) => entry.profileId !== parsedProfile.data,
+        );
+        pluginProfiles.push({
+          profileId: parsedProfile.data,
+          defaultOfferingId: parsedOffering.data,
+        });
+        const persisted: PersistedModelSettings = {
+          ...value,
+          version: 5,
+          activeProfileId: parsedProfile.data,
+          activeOfferingId: parsedOffering.data,
+          pluginProfiles,
+        };
+        await write(persisted);
+        return toView(persisted);
+      });
+    },
+    setPluginDefaultModel(profileId: string, offeringId: string): Promise<ModelSettingsView> {
+      return mutate(async () => {
+        const parsedProfile = profileIdSchema.safeParse(profileId);
+        const parsedOffering = offeringIdSchema.safeParse(offeringId);
+        if (
+          !parsedProfile.success ||
+          !parsedOffering.success ||
+          !isPluginModelId(parsedProfile.data) ||
+          parsePluginModelOfferingId(parsedOffering.data)?.providerId !== parsedProfile.data
+        ) {
+          throw new ModelSettingsError('invalid-model-settings', '插件模型服务或模型编号无效');
+        }
+        const value: PersistedModelSettings = (await read()) ?? {
+          version: 5,
+          activeProfileId: null,
+          activeOfferingId: null,
+          profiles: [],
+        };
+        const pluginProfiles = (value.pluginProfiles ?? []).filter(
+          (entry) => entry.profileId !== parsedProfile.data,
+        );
+        pluginProfiles.push({
+          profileId: parsedProfile.data,
+          defaultOfferingId: parsedOffering.data,
+        });
+        const isCurrentlyActive = value.activeProfileId === parsedProfile.data;
+        const persisted: PersistedModelSettings = {
+          ...value,
+          version: 5,
+          ...(isCurrentlyActive ? { activeOfferingId: parsedOffering.data } : {}),
+          pluginProfiles,
+        };
+        await write(persisted);
+        return toView(persisted);
+      });
+    },
     async getTeamReplyModel(characterId: string): Promise<TeamReplyModelSelection | null> {
       await pendingMutations;
       const value = await read();
@@ -395,12 +520,18 @@ export function createModelSettingsStore(options: {
       return mutate(async () => {
         const value = await read();
         if (selection) await validate(toView(value), selection);
-        if (!value) return null;
-        const teamReplyModels = (value.teamReplyModels ?? []).filter(
+        if (!value && !selection) return null;
+        const base: PersistedModelSettings = value ?? {
+          version: 5,
+          activeProfileId: null,
+          activeOfferingId: null,
+          profiles: [],
+        };
+        const teamReplyModels = (base.teamReplyModels ?? []).filter(
           (entry) => entry.characterId !== characterId,
         );
         if (selection) teamReplyModels.push({ characterId, selection });
-        await write({ ...value, teamReplyModels });
+        await write({ ...base, version: 5, teamReplyModels });
         return selection;
       });
     },
@@ -459,11 +590,18 @@ export function createModelSettingsStore(options: {
           );
         }
         const value: PersistedModelSettings = (await read()) ?? {
-          version: 4,
+          version: 5,
           activeProfileId: null,
           activeOfferingId: null,
           profiles: [],
         };
+        if (
+          (profileId !== undefined && isPluginModelId(profileId)) ||
+          isPluginModelId(providerId) ||
+          models.some((model) => isPluginModelId(model.offeringId))
+        ) {
+          throw new ModelSettingsError('invalid-model-settings', '插件托管模型档案不支持手动编辑');
+        }
         validateCurrent?.(toView(value));
         const existing =
           profileId === undefined
@@ -499,7 +637,8 @@ export function createModelSettingsStore(options: {
           encryptedApiKey: encryptedApiKey.toString('base64'),
           ...(baseURL === undefined ? {} : { baseURL }),
         };
-        const makeActive = parsed.data.makeActive ?? value.profiles.length === 0;
+        const makeActive =
+          parsed.data.makeActive ?? (!value.activeProfileId && value.profiles.length === 0);
         const deactivateCurrent =
           parsed.data.makeActive === false &&
           existing?.profileId === value.activeProfileId &&
@@ -565,6 +704,11 @@ export function createModelSettingsStore(options: {
         const parsed = profileIdSchema.safeParse(profileId);
         if (!parsed.success)
           throw new ModelSettingsError('invalid-model-settings', '模型服务编号无效');
+        if (isPluginModelId(parsed.data))
+          throw new ModelSettingsError(
+            'invalid-model-settings',
+            '插件托管模型档案请在插件管理中停用或卸载',
+          );
         const value = await read();
         if (!value?.profiles.some((profile) => profile.profileId === parsed.data)) {
           throw new ModelSettingsError('model-profile-not-found', '模型服务已不存在，请刷新设置');

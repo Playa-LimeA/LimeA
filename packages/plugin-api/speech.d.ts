@@ -138,6 +138,10 @@ export interface AbilityPluginContext {
   storage: import('./storage.d.ts').PluginStorage;
   webSearch: import('./index.d.ts').SearchPluginContext['webSearch'];
   speech: { register(provider: SpeechChannelProvider): () => void };
+  /** Interface version 17: 动态模型渠道注册，仅在清单声明 modelProviders 时可用。 */
+  modelProviders?: {
+    register(provider: import('./model-providers.d.ts').ModelProviderPluginHandler): () => void;
+  };
   /** 渲染侧可调用的插件命令：方法名自动限定在本插件 ID 命名空间内。 */
   commands: {
     register(

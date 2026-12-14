@@ -403,7 +403,7 @@ test('空设置与首次配置有稳定编号，公开视图不返回密钥，�
   assert.ok(!JSON.stringify(view).includes('alpha-secret'));
   const raw = await readFile(filePath, 'utf8');
   assert.ok(!raw.includes('alpha-secret'));
-  assert.equal(JSON.parse(raw).version, 4);
+  assert.equal(JSON.parse(raw).version, 5);
   const restarted = createModelSettingsStore({ filePath, storage });
   assert.deepEqual(await restarted.getView(), view);
   assert.deepEqual(await restarted.getConnection(), {
@@ -440,7 +440,7 @@ test('旧单配置读取不改写，首次修改升级版本且保持旧密钥�
     settings: view.settings,
   });
   const record = JSON.parse(await readFile(filePath, 'utf8'));
-  assert.equal(record.version, 4);
+  assert.equal(record.version, 5);
   assert.equal(record.profiles.length, 1);
   assert.equal(upgraded.activeProfileId, 'legacy-default');
   assert.equal(upgraded.profiles[0].name, '旧模型');
@@ -483,7 +483,7 @@ test('同一档案的多个模型共享密钥和接口，各自参数与活动�
     settings: { maxOutputTokens: 8192, temperature: 0.8 },
   });
   const record = JSON.parse(await readFile(filePath, 'utf8'));
-  assert.equal(record.version, 4);
+  assert.equal(record.version, 5);
   assert.equal(record.activeOfferingId, 'shared/deep');
   assert.equal(record.profiles.length, 1);
   assert.ok(!JSON.stringify(selected).includes('shared-secret'));
@@ -640,7 +640,7 @@ test('旧多配置各自升级为单模型档案，密钥不同不合并，孤�
   await store.selectProfile('first-profile');
   assert.equal((await store.getConnection()).apiKey, 'first-key');
   const record = JSON.parse(await readFile(filePath, 'utf8'));
-  assert.equal(record.version, 4);
+  assert.equal(record.version, 5);
   assert.equal(record.activeOfferingId, 'same/model');
   assert.equal(record.profiles.length, 3);
   assert.equal(record.profiles[2].providerId, 'unavailable');
@@ -675,7 +675,7 @@ test('旧 version 3 缺省协议固定 Chat，不按厂商推断协议或静默�
   assert.equal(await readFile(filePath, 'utf8'), legacy);
   await store.selectProfile('anthropic-profile');
   const record = JSON.parse(await readFile(filePath, 'utf8'));
-  assert.equal(record.version, 4);
+  assert.equal(record.version, 5);
   assert.equal(record.profiles[0].protocol, 'chat-completions');
 });
 

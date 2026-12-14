@@ -35,6 +35,7 @@ import { createAnnouncementService } from '../announcements/announcement-service
 import type { AnnouncementSources } from '../announcements/announcement-sources';
 import type { CharacterMarketPreferences } from '../../shared/contracts/character-market';
 import { createModelSettingsStore } from '../settings/model-settings-store';
+import { createModelSettingsCoordinator } from '../settings/model-settings-coordinator';
 import { createAppearanceSettingsStore } from '../settings/appearance-settings-store';
 import { createUserProfileStore } from '../settings/user-profile-store';
 import { createFirstLaunchSetup } from '../settings/first-launch-setup';
@@ -140,7 +141,7 @@ export function composeHost(
   let disposal: Promise<void> | undefined;
   let failure: Promise<void> | undefined;
   let disposeTray: (() => void) | undefined;
-  const modelSettings = createModelSettingsStore({
+  const modelSettingsStore = createModelSettingsStore({
     filePath: join(app.getPath('userData'), 'settings', 'model-profile.json'),
     storage: safeStorage,
     resolveProviderId: (offeringId) => getOffering(offeringId)?.providerId,
@@ -170,6 +171,11 @@ export function composeHost(
       const window = windows.getMainWindow();
       if (window && !window.isDestroyed() && !window.webContents.isDestroyed())
         window.webContents.send(DESKTOP_IPC.speechEvent, value);
+    },
+    onModelProvidersChanged: () => {
+      const window = windows.getMainWindow();
+      if (window && !window.isDestroyed() && !window.webContents.isDestroyed())
+        window.webContents.send(DESKTOP_IPC.modelProvidersChanged);
     },
     dataDirectory: join(app.getPath('userData'), 'storage'),
     onProgress: (value) => startup.setDatabase(value),
@@ -224,6 +230,23 @@ export function composeHost(
     },
     onFailure: (error) => {
       void fail(error);
+    },
+  });
+  const modelSettings = createModelSettingsCoordinator({
+    store: modelSettingsStore,
+    pluginProviders: {
+      async listSnapshots() {
+        await backend.start();
+        return backend.request({ type: 'list-plugin-model-providers' });
+      },
+      async refresh(providerId) {
+        await backend.start();
+        return backend.request({ type: 'refresh-plugin-model-provider', providerId });
+      },
+      async resolveConnection(offeringId) {
+        await backend.start();
+        return backend.request({ type: 'resolve-plugin-model-connection', offeringId });
+      },
     },
   });
   const resources = createPluginResources({

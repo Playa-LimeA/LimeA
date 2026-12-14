@@ -5,6 +5,7 @@ import { resolve, relative, isAbsolute, extname } from 'node:path';
 import { inspectPlugin, pluginDataDirectory } from '../../plugins/backend/plugin-host';
 import {
   pluginBackgroundResource,
+  pluginModelProviders,
   pluginPanels,
   pluginSettingsResource,
   pluginIconResource,
@@ -157,6 +158,8 @@ export function createPluginResources(options: {
           if (background) declared.add(background);
           for (const panel of pluginPanels(checked.manifest))
             for (const asset of [panel.entry, panel.icon]) if (asset) declared.add(asset);
+          for (const modelProvider of pluginModelProviders(checked.manifest))
+            if (modelProvider.icon) declared.add(modelProvider.icon);
           if (!declared.has(name)) return new Response(null, { status: 403 });
           const type = types[extname(name)];
           if (

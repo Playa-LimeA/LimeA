@@ -45,8 +45,9 @@ const brandIcons: Record<string, BrandIconAsset> = {
 
 export interface ModelVendorIconProps extends BrandIconAppearance {
   vendorId: string;
+  iconUrl?: string | undefined;
 }
 
-export function ModelVendorIcon({ vendorId, ...appearance }: ModelVendorIconProps) {
-  return <BrandIcon asset={brandIcons[vendorId]} {...appearance} />;
+export function ModelVendorIcon({ vendorId, iconUrl, ...appearance }: ModelVendorIconProps) {
+  return <BrandIcon asset={iconUrl ? { src: iconUrl } : brandIcons[vendorId]} {...appearance} />;
 }

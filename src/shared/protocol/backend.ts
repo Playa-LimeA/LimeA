@@ -287,6 +287,9 @@ export type BackendOperation =
       viewMode: import('../contracts/plugin-management').PluginViewMode;
     }
   | { type: 'remove-plugin'; pluginId: string }
+  | { type: 'list-plugin-model-providers' }
+  | { type: 'refresh-plugin-model-provider'; providerId: string }
+  | { type: 'resolve-plugin-model-connection'; offeringId: string }
   | { type: 'get-command-settings'; refresh?: boolean }
   | { type: 'save-command-settings'; selected: string }
   | { type: 'save-default-permission'; mode: PermissionMode }
@@ -579,6 +582,7 @@ export type BackendEvent =
     }
   | { type: 'file-event'; value: import('../contracts/files').FileEvent }
   | { type: 'speech-event'; value: import('../contracts/speech').SpeechEvent }
+  | { type: 'plugin-model-providers-changed' }
   | {
       type: 'speech-credential-request';
       id: number;

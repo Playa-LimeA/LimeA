@@ -233,6 +233,12 @@ export interface ModelServiceProfile {
   defaultOfferingId: string;
   models: ModelProfileModel[];
   baseURL: string | null;
+  /** 由插件动态托管的模型档案；只读连接，随插件启停自动上下线。 */
+  source?: 'plugin';
+  pluginId?: string;
+  iconUrl?: string;
+  connectionStatus?: 'loading' | 'ready' | 'offline' | 'error';
+  connectionReason?: string;
 }
 
 export interface ModelProfileModel {
@@ -253,12 +259,19 @@ export interface ModelServiceChannel {
   /** 仅包含目录已收录且协议明确匹配的地址；缺省项不可推导为支持该协议。 */
   protocolBaseURLs: Partial<Record<ModelApiProtocol, string>>;
   models: ChatModelOption[];
+  source?: 'plugin';
+  pluginId?: string;
+  iconUrl?: string;
+  connectionStatus?: 'loading' | 'ready' | 'offline' | 'error';
+  connectionReason?: string;
 }
 
 export interface ModelServiceVendor {
   vendorId: string;
   name: string;
   channels: ModelServiceChannel[];
+  source?: 'plugin';
+  iconUrl?: string;
 }
 
 export interface SaveModelSettingsInput {
@@ -559,6 +572,9 @@ export interface ChatApi {
   startSideChatRun(input: StartSideChatRunInput): Promise<StartChatRunResult>;
   listChatModels(): Promise<ChatModelOption[]>;
   listModelServices(): Promise<ModelServiceVendor[]>;
+  refreshPluginModelProvider(providerId: string): Promise<ModelSettingsView>;
+  setPluginModelDefault(profileId: string, offeringId: string): Promise<ModelSettingsView>;
+  onModelProvidersChanged(listener: () => void): () => void;
   getModelSettings(): Promise<ModelSettingsView>;
   saveModelSettings(input: SaveModelSettingsInput): Promise<ModelSettingsView>;
   selectModelProfile(profileId: string, offeringId?: string): Promise<ModelSettingsView>;

@@ -7,7 +7,10 @@ import type {
   NextMessageSuggestionAttempt,
   NextMessageSuggestionModel,
 } from '../../application/conversations/next-message-suggestions.ts';
-import { getOffering } from '../../integrations/models/catalog.ts';
+import {
+  loopbackModelFetch,
+  resolveEffectiveModelInfo,
+} from '../../integrations/models/effective-model.ts';
 import { outputCeiling } from './output-budget.ts';
 
 export async function createNextMessageSuggestionModel(
@@ -19,17 +22,21 @@ export async function createNextMessageSuggestionModel(
     import('../../integrations/models/text-stream.ts'),
   ]);
   const { contextWindow, reasoningOverride: _reasoningOverride, ...modelConnection } = connection;
-  const offering = getOffering(connection.offeringId);
-  const window = contextWindow ?? offering?.limits.contextWindow ?? 8192;
+  const effective = resolveEffectiveModelInfo(connection);
+  const window = contextWindow ?? effective.contextWindow ?? 8192;
   const maxOutputTokens =
-    outputCeiling(96, connection.settings?.maxOutputTokens, offering?.limits.maxOutputTokens) ?? 96;
+    outputCeiling(
+      96,
+      connection.settings?.maxOutputTokens,
+      effective.maxOutputTokens ?? undefined,
+    ) ?? 96;
   const binding = createModelBinding(
     {
       ...modelConnection,
       nativeWebSearch: false,
       settings: { ...connection.settings, maxOutputTokens },
     },
-    { fetch },
+    { fetch: effective.isDynamic ? loopbackModelFetch : fetch },
   );
   return {
     promptBytes: Math.min(16 * 1024, Math.floor(window * 0.8) - maxOutputTokens),

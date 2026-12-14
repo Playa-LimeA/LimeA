@@ -24,7 +24,10 @@ import {
 } from '../../application/conversations/chat-service.ts';
 import { getModelReasoningControls } from '../../shared/models/model-reasoning.ts';
 import { previewReasoningPatch } from '../../shared/models/model-metadata.ts';
-import { getCatalogReasoning } from '../../integrations/models/reasoning-toggles.ts';
+import {
+  loopbackModelFetch,
+  resolveEffectiveModelInfo,
+} from '../../integrations/models/effective-model.ts';
 import { withPromptCacheBreakpoint } from '../../integrations/models/prompt-cache.ts';
 import { withModelHttpDiagnostics, type ModelDiagnosticLogger } from './model-diagnostics.ts';
 import type { ModelFailureCapture } from '../../integrations/models/model-failure.ts';
@@ -240,30 +243,28 @@ export async function createModelDriver(
     { createModelBinding },
     { streamModelText },
     { createModelTools },
-    { getOffering, getProvider, getModel },
     { withModelReasoningEffort, withReasoningRequestPatch },
     { retryModelStream },
   ] = await Promise.all([
     import('../../integrations/models/model-factory.ts'),
     import('../../integrations/models/text-stream.ts'),
     import('../../integrations/models/model-tools.ts'),
-    import('../../integrations/models/catalog.ts'),
     import('../../integrations/models/reasoning-request.ts'),
     import('../models/retrying-model-driver.ts'),
   ]);
   const { reasoningOverride, contextWindow, ...modelConnection } = connection;
   const protocol = connection.protocol ?? 'chat-completions';
-  const offering = getOffering(connection.offeringId);
-  const windowTokens = contextWindow ?? offering?.limits.contextWindow ?? undefined;
+  const effectiveModel = resolveEffectiveModelInfo(connection);
+  const offering = effectiveModel.offering;
+  const provider = effectiveModel.provider;
+  const windowTokens = contextWindow ?? effectiveModel.contextWindow ?? undefined;
   const initialPreferences = await dependencies.readModelPreferences?.();
   const initialOutputLimit = outputCeiling(
     initialPreferences?.maxOutputTokens,
     connection.settings?.maxOutputTokens,
-    offering?.limits.maxOutputTokens,
+    effectiveModel.maxOutputTokens ?? undefined,
   );
-  const provider = offering ? getProvider(offering.providerId) : undefined;
-  const catalogReasoning =
-    offering && provider ? getCatalogReasoning(offering, provider) : undefined;
+  const catalogReasoning = effectiveModel.catalogReasoning;
   const controls = getModelReasoningControls(
     catalogReasoning,
     protocol,
@@ -295,7 +296,10 @@ export async function createModelDriver(
     omitDiagnostics = false,
     beforeSend?: (signal: AbortSignal | null | undefined) => Promise<void>,
   ) => {
-    const underlyingFetch = dependencies.fetch ?? globalThis.fetch;
+    // 插件本机回环网关强制走 Node 原生直连，避免系统全局代理拦截 127.0.0.1 导致与探测路径割裂。
+    const underlyingFetch = effectiveModel.isDynamic
+      ? loopbackModelFetch
+      : (dependencies.fetch ?? globalThis.fetch);
     const observe: NonNullable<ModelFactoryDependencies['fetch']> = async (input, init) => {
       // Anthropic SDK 会把 thinking budget 加到 max_tokens；偏好限制的是最终请求总额。
       if (
@@ -341,8 +345,9 @@ export async function createModelDriver(
     );
     return level !== undefined &&
       controls.source === 'catalog' &&
+      effectiveModel.providerId !== undefined &&
       catalogReasoning?.reasoningEfforts.includes(level)
-      ? withModelReasoningEffort(baseBinding, offering!.providerId, level)
+      ? withModelReasoningEffort(baseBinding, effectiveModel.providerId, level)
       : baseBinding;
   };
   const binding = createBinding(undefined, initialOutputLimit);
@@ -407,27 +412,29 @@ export async function createModelDriver(
       dependencies.fetch,
     );
   }
-  const searchPlan: import('../../shared/contracts/web-search.ts').SearchPlan = binding.hostedTools
-    ?.web_search
-    ? {
-        mode: 'native',
-        adapterId: offering!.providerId,
-        modelId: connection.offeringId,
-        protocol,
-        endpoint:
-          connection.baseURL ?? provider?.protocolBaseURLs?.responses ?? 'https://api.deepseek.com',
-        routingPolicyVersion: 1,
-      }
-    : binding.resolved.capabilities['tools.calling'].status === 'supported'
-      ? externalSearchPlan
-        ? {
-            ...externalSearchPlan,
-            ...(externalSearchPlan.mode === 'external' && userProfile.replyLanguage !== 'auto'
-              ? { language: userProfile.replyLanguage }
-              : {}),
-          }
-        : { mode: 'disabled', reason: 'search-not-configured', routingPolicyVersion: 1 }
-      : { mode: 'disabled', reason: 'search-tools-unavailable', routingPolicyVersion: 1 };
+  const searchPlan: import('../../shared/contracts/web-search.ts').SearchPlan =
+    binding.hostedTools?.web_search && effectiveModel.providerId
+      ? {
+          mode: 'native',
+          adapterId: effectiveModel.providerId,
+          modelId: connection.offeringId,
+          protocol,
+          endpoint:
+            connection.baseURL ??
+            provider?.protocolBaseURLs?.responses ??
+            'https://api.deepseek.com',
+          routingPolicyVersion: 1,
+        }
+      : binding.resolved.capabilities['tools.calling'].status === 'supported'
+        ? externalSearchPlan
+          ? {
+              ...externalSearchPlan,
+              ...(externalSearchPlan.mode === 'external' && userProfile.replyLanguage !== 'auto'
+                ? { language: userProfile.replyLanguage }
+                : {}),
+            }
+          : { mode: 'disabled', reason: 'search-not-configured', routingPolicyVersion: 1 }
+        : { mode: 'disabled', reason: 'search-tools-unavailable', routingPolicyVersion: 1 };
   return {
     modelId: connection.offeringId,
     contextWindow: windowTokens,
@@ -447,9 +454,7 @@ export async function createModelDriver(
       (!teamNotice || teamWorkQuestion || teamOnboarding) &&
       callable,
     imageInputSupported:
-      !teamGroup &&
-      offering?.capabilities.input.includes('image') === true &&
-      connection.imageInputEnabled !== false,
+      !teamGroup && effectiveModel.imageInputSupported && connection.imageInputEnabled !== false,
     imageRoute: imageFiles?.route ?? {
       policy: deepSeekImages ? DEEPSEEK_IMAGE_REQUEST_POLICY : DEFAULT_IMAGE_REQUEST_POLICY,
     },
@@ -662,11 +667,11 @@ export async function createModelDriver(
       });
       const preferences = await dependencies.readModelPreferences?.();
       const limit = contextSummary
-        ? outputCeiling(summaryMaxOutputTokens, offering?.limits.maxOutputTokens)
+        ? outputCeiling(summaryMaxOutputTokens, effectiveModel.maxOutputTokens ?? undefined)
         : outputCeiling(
             preferences?.maxOutputTokens,
             connection.settings?.maxOutputTokens,
-            offering?.limits.maxOutputTokens,
+            effectiveModel.maxOutputTokens ?? undefined,
           );
       const reserve = outputReserve(limit, windowTokens);
       if (
@@ -796,10 +801,10 @@ export async function createModelDriver(
       yield* retryModelStream({
         input: { ...input, messages: request.messages },
         model: {
-          providerId: offering!.providerId,
-          providerName: provider?.name ?? offering!.providerId,
+          providerId: effectiveModel.providerId ?? connection.offeringId,
+          providerName: provider?.name ?? effectiveModel.providerId ?? connection.offeringId,
           modelId: connection.offeringId,
-          modelName: getModel(offering!.modelId)?.name ?? connection.offeringId,
+          modelName: effectiveModel.displayName,
           protocol,
           maxOutputTokens: maxOutputTokens ?? null,
           reasoningRecoveryAllowed: Boolean(
@@ -934,25 +939,22 @@ export async function createModelDriver(
 export async function resolveCallCapabilities(
   connection: Pick<
     ChatModelConnection,
-    'offeringId' | 'apiKey' | 'protocol' | 'baseURL' | 'imageInputEnabled'
+    'offeringId' | 'apiKey' | 'protocol' | 'baseURL' | 'imageInputEnabled' | 'dynamicModel'
   >,
 ): Promise<{ toolsSupported: boolean; imageInputSupported: boolean }> {
   // 只镜像宿主连接快照的字段；将来快照若带上 userDisabled / settings，必须在这里同步透传。
-  const [{ createModelBinding }, { getOffering }] = await Promise.all([
-    import('../../integrations/models/model-factory.ts'),
-    import('../../integrations/models/catalog.ts'),
-  ]);
+  const { createModelBinding } = await import('../../integrations/models/model-factory.ts');
   const binding = createModelBinding({
     offeringId: connection.offeringId,
     apiKey: connection.apiKey,
     ...(connection.protocol ? { protocol: connection.protocol } : {}),
     ...(connection.baseURL ? { baseURL: connection.baseURL } : {}),
+    ...(connection.dynamicModel ? { dynamicModel: connection.dynamicModel } : {}),
   });
-  const offering = getOffering(connection.offeringId);
+  const effectiveModel = resolveEffectiveModelInfo(connection);
   return {
     toolsSupported: binding.resolved.capabilities['tools.calling'].status === 'supported',
     imageInputSupported:
-      offering?.capabilities.input.includes('image') === true &&
-      connection.imageInputEnabled !== false,
+      effectiveModel.imageInputSupported && connection.imageInputEnabled !== false,
   };
 }

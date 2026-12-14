@@ -1,4 +1,8 @@
 import { canAttemptNativeWebSearch } from '../../shared/models/native-web-search.ts';
+import {
+  isPluginModelId,
+  type PluginDynamicModelInfo,
+} from '../../shared/contracts/plugin-model-providers.ts';
 import { withResponsesReasoning } from './responses-reasoning.ts';
 import {
   createOpenAICompatible,
@@ -34,6 +38,8 @@ export interface ModelConnection {
   nativeWebSearch?: boolean;
   imageInputEnabled?: boolean;
   userDisabled?: readonly CapabilityPath[];
+  /** 仅由宿主从已校验的插件模型渠道注入；用于放宽本机回环动态模型的静态目录查表。 */
+  dynamicModel?: PluginDynamicModelInfo;
 }
 
 export interface ModelFactoryDependencies {
@@ -77,6 +83,26 @@ export class ModelConfigurationError extends Error {
   }
 }
 
+const dynamicModelSchema = z
+  .object({
+    offeringId: z.string().trim().min(1).max(256),
+    providerId: z.string().trim().min(1).max(128),
+    apiModelId: z.string().trim().min(1).max(256),
+    displayName: z.string().trim().min(1).max(128),
+    ownedBy: z.string().trim().max(64).optional(),
+    contextWindow: z.number().int().positive().nullable(),
+    maxOutputTokens: z.number().int().positive().nullable(),
+    imageInput: z.boolean(),
+    reasoning: z
+      .object({
+        supported: z.boolean(),
+        efforts: z.array(z.string().trim().min(1).max(32)),
+        canDisable: z.boolean().nullable(),
+      })
+      .strict(),
+  })
+  .strict();
+
 const connectionSchema = z
   .object({
     offeringId: z.string().trim().min(1),
@@ -97,6 +123,7 @@ const connectionSchema = z
     nativeWebSearch: z.boolean().optional(),
     imageInputEnabled: z.boolean().optional(),
     userDisabled: z.array(z.enum(CAPABILITY_PATHS)).optional(),
+    dynamicModel: dynamicModelSchema.optional(),
   })
   .strict();
 
@@ -136,6 +163,74 @@ function normalizeBaseURL(value: string | undefined): string {
   return url.href.replace(/\/+$/, '');
 }
 
+function normalizeLoopbackBaseURL(value: string | undefined): string {
+  if (typeof value === 'string' && (value.includes('?') || value.includes('#'))) {
+    throw new ModelConfigurationError('invalid-config', '接口地址不能包含查询参数或片段', [
+      'baseURL',
+    ]);
+  }
+  const normalized = normalizeBaseURL(value);
+  const url = new URL(normalized);
+  if (url.protocol !== 'http:' || (url.hostname !== '127.0.0.1' && url.hostname !== 'localhost')) {
+    throw new ModelConfigurationError(
+      'invalid-config',
+      '插件动态模型仅允许连接本机回环 HTTP 网关',
+      ['baseURL'],
+    );
+  }
+  return `${url.origin}${url.pathname}`.replace(/\/+$/, '');
+}
+
+function createDynamicResolvedModel(
+  dynamicModel: PluginDynamicModelInfo,
+  userDisabled: ReadonlySet<CapabilityPath>,
+): ResolvedModel {
+  const capability = (
+    path: CapabilityPath,
+    status: 'supported' | 'unsupported' | 'unknown',
+    reason: string,
+  ) => {
+    if (userDisabled.has(path)) {
+      return { status: 'unsupported' as const, reason: '用户已关闭该能力' };
+    }
+    return { status, reason };
+  };
+  return {
+    offeringId: dynamicModel.offeringId,
+    providerId: dynamicModel.providerId,
+    modelId: dynamicModel.apiModelId,
+    apiModelId: dynamicModel.apiModelId,
+    capabilities: {
+      streaming: capability('streaming', 'supported', '插件动态网关支持流式输出'),
+      'tools.calling': capability('tools.calling', 'supported', '插件动态网关支持工具调用'),
+      'tools.choice.auto': capability('tools.choice.auto', 'supported', '协议适配器支持'),
+      'tools.choice.required': capability('tools.choice.required', 'supported', '协议适配器支持'),
+      'tools.choice.none': capability('tools.choice.none', 'unknown', '网关渠道未核验 none 约束'),
+      'tools.choice.specific': capability('tools.choice.specific', 'supported', '协议适配器支持'),
+      'reasoning.supported': capability(
+        'reasoning.supported',
+        dynamicModel.reasoning.supported ? 'supported' : 'unsupported',
+        dynamicModel.reasoning.supported ? '网关声明支持推理' : '网关未声明推理能力',
+      ),
+      'structuredOutput.jsonSchema': capability(
+        'structuredOutput.jsonSchema',
+        'unsupported',
+        '当前未开放结构化输出',
+      ),
+      'hostedTools.webSearch': capability(
+        'hostedTools.webSearch',
+        'unsupported',
+        '插件动态模型不开放厂商托管联网搜索',
+      ),
+      'hostedTools.codeExecution': capability(
+        'hostedTools.codeExecution',
+        'unsupported',
+        '当前未开放托管代码执行',
+      ),
+    },
+  } as unknown as ResolvedModel;
+}
+
 /** 创建单渠道模型及有效能力；配置由调用方注入，创建过程不发送请求。 */
 export function createModelBinding(
   input: ModelConnection,
@@ -150,6 +245,92 @@ export function createModelBinding(
     throw new ModelConfigurationError('invalid-config', '模型配置无效，请检查对应字段', fields);
   }
   const config = parsed.data;
+  if (config.dynamicModel) {
+    if (
+      !isPluginModelId(config.offeringId) ||
+      config.dynamicModel.offeringId !== config.offeringId
+    ) {
+      throw new ModelConfigurationError('invalid-config', '动态模型标识不匹配', ['offeringId']);
+    }
+    const baseURL = normalizeLoopbackBaseURL(config.baseURL);
+    const settings: ModelCallSettings = {};
+    if (
+      config.settings?.temperature !== undefined &&
+      !config.userDisabled?.includes('sampling.temperature')
+    ) {
+      settings.temperature = config.settings.temperature;
+    }
+    if (config.settings?.maxOutputTokens !== undefined) {
+      const limit = config.dynamicModel.maxOutputTokens;
+      if (limit !== null && config.settings.maxOutputTokens > limit) {
+        throw new ModelConfigurationError(
+          'output-limit-exceeded',
+          '输出预算超过当前模型记录的输出上限',
+          ['settings.maxOutputTokens'],
+        );
+      }
+      settings.maxOutputTokens = config.settings.maxOutputTokens;
+    }
+    let model: LanguageModel;
+    let protocol: ModelBinding['protocol'];
+    if (config.protocol === 'anthropic') {
+      const anthropicProvider = createAnthropic({
+        baseURL,
+        apiKey: config.apiKey,
+        ...(dependencies.fetch === undefined ? {} : { fetch: dependencies.fetch }),
+      });
+      model = anthropicProvider.languageModel(config.dynamicModel.apiModelId);
+      protocol = 'anthropic-messages';
+    } else if (config.protocol === 'responses') {
+      const provider = createOpenAI({
+        baseURL,
+        apiKey: config.apiKey,
+        ...(dependencies.fetch === undefined ? {} : { fetch: dependencies.fetch }),
+      });
+      model = provider.responses(config.dynamicModel.apiModelId);
+      protocol = 'openai-responses';
+    } else {
+      const provider = createOpenAICompatible({
+        name: config.dynamicModel.providerId,
+        baseURL,
+        apiKey: config.apiKey,
+        includeUsage: true,
+        supportsStructuredOutputs: false,
+        ...(dependencies.fetch === undefined ? {} : { fetch: dependencies.fetch }),
+      });
+      model = provider.chatModel(config.dynamicModel.apiModelId);
+      protocol = 'openai-chat-completions';
+    }
+    const userDisabled = new Set(config.userDisabled ?? []);
+    userDisabled.add('hostedTools.webSearch');
+    const resolved = createDynamicResolvedModel(
+      {
+        offeringId: config.dynamicModel.offeringId,
+        providerId: config.dynamicModel.providerId,
+        apiModelId: config.dynamicModel.apiModelId,
+        displayName: config.dynamicModel.displayName,
+        ...(config.dynamicModel.ownedBy !== undefined
+          ? { ownedBy: config.dynamicModel.ownedBy }
+          : {}),
+        contextWindow: config.dynamicModel.contextWindow ?? null,
+        maxOutputTokens: config.dynamicModel.maxOutputTokens ?? null,
+        imageInput: config.dynamicModel.imageInput,
+        reasoning: {
+          supported: config.dynamicModel.reasoning.supported,
+          efforts: [...config.dynamicModel.reasoning.efforts],
+          canDisable: config.dynamicModel.reasoning.canDisable ?? null,
+        },
+      },
+      userDisabled,
+    );
+    return {
+      model,
+      resolved,
+      settings,
+      protocol,
+      ...(config.protocol === 'responses' ? { providerOptions: { openai: { store: false } } } : {}),
+    };
+  }
   const offering = getOffering(config.offeringId);
   if (!offering) {
     throw new ModelConfigurationError('unknown-offering', '所选模型已从目录移除，请重新选择模型', [

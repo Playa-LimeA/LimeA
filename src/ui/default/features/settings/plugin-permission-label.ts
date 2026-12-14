@@ -15,6 +15,8 @@ export function pluginPermissionLabel(t: TFunction<'shell'>, permission: string)
       return t('pluginManager.characterTownResidentAvatars');
     case 'character:town-events':
       return t('pluginManager.characterTownEvents');
+    case 'model-provider:local-gateway':
+      return t('pluginManager.modelProviderLocalGateway');
     default:
       return permission;
   }

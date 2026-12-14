@@ -238,3 +238,28 @@ Notion 写入限于宿主登记的工具；宿主从操作及参数确定唯一�
 - `polish(input)`：对插件生成的公开事件模板做单次受控润色（输出 1–2 句、不超过 200 字符、`maxOutputTokens <= 256`、15 秒超时），按 `eventKey` 幂等并受宿主每日配额硬上限约束；超额、关闭、无模型、住客无效或失败时返回明确降级状态，不抛出未处理异常。
 
 详见[陪伴小镇随机事件](../../docs/plugins/town-events.md)与[工作区插件](../../docs/plugins/workspace-plugins.md)。
+
+## 本机模型渠道扩展点（接口版本 17）
+
+接口版本 17 允许插件声明可选的 `modelProviders`（上限 4 个），用于在「设置 → 模型」与聊天模型选择器中提供本机回环网关的动态模型档案（如 Magpie）。凡声明非空 `modelProviders` 的插件必须同时在 `permissions` 中声明 `model-provider:local-gateway`（旧版本声明该权限会被清单校验拒绝）：
+
+```json
+{
+  "apiVersion": 17,
+  "permissions": ["model-provider:local-gateway"],
+  "resources": ["assets/icon.png"],
+  "modelProviders": [
+    {
+      "id": "models.magpie.gateway",
+      "name": "Magpie",
+      "icon": "assets/icon.png",
+      "managedProfile": true
+    }
+  ]
+}
+```
+
+- 渠道 `id` 须以 `${plugin.id}.` 开头且长度不超过 96 字符，宿主以 `plugin:<id>` 作为统一 `providerId` / `profileId`，以 `plugin:<id>:<apiModelId>`（总长不超过 256 字符）隔离动态模型命名空间。
+- 后台入口 `apply()` 中通过 `context.modelProviders.register(handler)` 同步注册 `resolveConnection(signal)` 与 `listModels(signal)`（禁止在 `apply()` 中阻塞发起网络请求），类型见 `model-providers.d.ts`。
+- 宿主无条件强制校验返回的 `baseURL` 必须为本机回环 HTTP 地址（`http://127.0.0.1:<port>/...` 或 `http://localhost:<port>/...`，拒绝凭据、查询串与片段），网络请求、流式解析、工具调用、重试与取消仍完全由宿主模型工厂与运行内核负责。
+- 插件停用或卸载时宿主立即注销渠道并推送界面刷新，不影响用户其他静态模型档案。

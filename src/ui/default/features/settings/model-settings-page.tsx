@@ -9,6 +9,7 @@ import type {
 import { Button } from '../../components/ui/button';
 import { indexChannels } from './model-channel-index';
 import { ModelProfileForm } from './model-profile-form';
+import { PluginModelProfileForm } from './plugin-model-profile-form';
 import { ModelProfileList } from './model-profile-list';
 import { ModelServicePicker } from './model-service-picker';
 import { createProfileDraft, type ModelProfileDraft } from './model-profile-draft';
@@ -22,6 +23,8 @@ interface ModelSettingsPageProps {
   onSave: (input: SaveModelSettingsInput) => Promise<void>;
   onSelect: (profileId: string, offeringId?: string) => Promise<void>;
   onRemove: (profileId: string) => Promise<void>;
+  onRefreshPluginProvider?: (providerId: string) => Promise<void>;
+  onSetPluginDefaultModel?: (profileId: string, offeringId: string) => Promise<void>;
 }
 
 type PageView =
@@ -47,6 +50,8 @@ export function ModelSettingsPage({
   onSave,
   onSelect,
   onRemove,
+  onRefreshPluginProvider,
+  onSetPluginDefaultModel,
 }: ModelSettingsPageProps) {
   const { t } = useTranslation('shell');
   const [view, setView] = useState<PageView>({ kind: 'list' });
@@ -78,7 +83,15 @@ export function ModelSettingsPage({
   const editedProfile = editing?.profileId
     ? settings.profiles.find((profile) => profile.profileId === editing.profileId)
     : undefined;
-  const showingEditor = !isLoading && Boolean(editing && editedEntry);
+  const editingTargetMissing = Boolean(
+    !isLoading && editing?.profileId && (!editedProfile || !editedEntry),
+  );
+  useEffect(() => {
+    if (editingTargetMissing) {
+      setView({ kind: 'list' });
+    }
+  }, [editingTargetMissing]);
+  const showingEditor = !isLoading && Boolean(editing && editedEntry && !editingTargetMissing);
 
   return (
     <section aria-labelledby="model-settings-heading" className="settings-page">
@@ -136,6 +149,12 @@ export function ModelSettingsPage({
             }
             onRemove={(profileId) => runAction(() => onRemove(profileId))}
             onSelect={(profileId) => runAction(() => onSelect(profileId))}
+            {...(onRefreshPluginProvider
+              ? {
+                  onRefreshPluginProvider: (providerId: string) =>
+                    runAction(() => onRefreshPluginProvider(providerId)),
+                }
+              : {})}
             settings={settings}
           />
         ) : view.kind === 'choose' ? (
@@ -181,36 +200,66 @@ export function ModelSettingsPage({
                   : 'settings.backToSelection',
               )}
             </Button>
-            <ModelProfileForm
-              channel={editedEntry.channel}
-              draft={
-                drafts[draftKey(editing)] ?? createProfileDraft(editedEntry.channel, editedProfile)
-              }
-              isActive={Boolean(
-                editedProfile && settings.activeProfileId === editedProfile.profileId,
-              )}
-              isSaving={isSaving}
-              key={draftKey(editing)}
-              makeActive={
-                editedEntry.channel.runnable &&
-                (settings.activeProfileId === editing.profileId || !settings.activeProfileId)
-              }
-              onDraftChange={(draft) =>
-                setDrafts((previous) => ({ ...previous, [draftKey(editing)]: draft }))
-              }
-              onSave={onSave}
-              onSaved={() => {
-                setDrafts((previous) => {
-                  const next = { ...previous };
-                  delete next[draftKey(editing)];
-                  return next;
-                });
-                setView({ kind: 'list' });
-                setMessage('saved');
-              }}
-              profile={editedProfile}
-              vendorId={editedEntry.vendorId}
-            />
+            {editedProfile?.source === 'plugin' || editedEntry.channel.source === 'plugin' ? (
+              editedProfile ? (
+                <PluginModelProfileForm
+                  channel={editedEntry.channel}
+                  isActive={settings.activeProfileId === editedProfile.profileId}
+                  isSaving={isSaving}
+                  key={editedProfile.profileId}
+                  {...(onRefreshPluginProvider
+                    ? {
+                        onRefresh: async () => {
+                          await runAction(() => onRefreshPluginProvider(editedProfile.providerId));
+                        },
+                      }
+                    : {})}
+                  onSaveDefaultModel={(offeringId) =>
+                    onSetPluginDefaultModel
+                      ? onSetPluginDefaultModel(editedProfile.profileId, offeringId)
+                      : onSelect(editedProfile.profileId, offeringId)
+                  }
+                  onSaved={() => {
+                    setView({ kind: 'list' });
+                    setMessage('saved');
+                  }}
+                  profile={editedProfile}
+                  vendorId={editedEntry.vendorId}
+                />
+              ) : null
+            ) : (
+              <ModelProfileForm
+                channel={editedEntry.channel}
+                draft={
+                  drafts[draftKey(editing)] ??
+                  createProfileDraft(editedEntry.channel, editedProfile)
+                }
+                isActive={Boolean(
+                  editedProfile && settings.activeProfileId === editedProfile.profileId,
+                )}
+                isSaving={isSaving}
+                key={draftKey(editing)}
+                makeActive={
+                  editedEntry.channel.runnable &&
+                  (settings.activeProfileId === editing.profileId || !settings.activeProfileId)
+                }
+                onDraftChange={(draft) =>
+                  setDrafts((previous) => ({ ...previous, [draftKey(editing)]: draft }))
+                }
+                onSave={onSave}
+                onSaved={() => {
+                  setDrafts((previous) => {
+                    const next = { ...previous };
+                    delete next[draftKey(editing)];
+                    return next;
+                  });
+                  setView({ kind: 'list' });
+                  setMessage('saved');
+                }}
+                profile={editedProfile}
+                vendorId={editedEntry.vendorId}
+              />
+            )}
           </>
         ) : null}
       </div>

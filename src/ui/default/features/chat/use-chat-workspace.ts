@@ -557,6 +557,44 @@ export function useChatWorkspace(
     };
   }, [active, services, conversationMode]);
 
+  const modelSyncSequenceRef = useRef(0);
+  const refreshModelCatalog = useCallback(async () => {
+    const seq = ++modelSyncSequenceRef.current;
+    const [settings, models, catalog] = await Promise.all([
+      services.getModelSettings(),
+      services.listChatModels(),
+      services.listModelServices(),
+    ]);
+    if (seq !== modelSyncSequenceRef.current) return;
+    setModelSettings(settings);
+    setModelOptions(models);
+    setModelServices(catalog);
+  }, [services]);
+
+  useEffect(() => {
+    if (!services.onModelProvidersChanged) return;
+    let disposed = false;
+    const unsubscribe = services.onModelProvidersChanged(() => {
+      const seq = ++modelSyncSequenceRef.current;
+      void Promise.all([
+        services.getModelSettings(),
+        services.listChatModels(),
+        services.listModelServices(),
+      ])
+        .then(([settings, models, catalog]) => {
+          if (disposed || seq !== modelSyncSequenceRef.current) return;
+          setModelSettings(settings);
+          setModelOptions(models);
+          setModelServices(catalog);
+        })
+        .catch(() => {});
+    });
+    return () => {
+      disposed = true;
+      unsubscribe();
+    };
+  }, [services]);
+
   const selectSession = useCallback(
     async (sessionId: string) => {
       // 已加载列表先快速拒绝跨模式；未加载的定时任务会话由后台核验归属。
@@ -955,6 +993,7 @@ export function useChatWorkspace(
     modelOptions,
     modelServices,
     modelSettings,
+    refreshModelCatalog,
     olderCursor,
     isLoading,
     isLoadingMessages,

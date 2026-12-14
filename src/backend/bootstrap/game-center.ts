@@ -1,8 +1,7 @@
 import type { CharacterLibraryStore } from '../../application/ports/character-library-store.ts';
 import type { GameStore } from '../../application/ports/game-store.ts';
 import { createPrivateModel } from '../../harness/core/private-model.ts';
-import { getModel, getOffering, getProvider } from '../../integrations/models/catalog.ts';
-import { getCatalogReasoning } from '../../integrations/models/reasoning-toggles.ts';
+import { resolveEffectiveModelInfo } from '../../integrations/models/effective-model.ts';
 import { getModelReasoningControls } from '../../shared/models/model-reasoning.ts';
 import { createDrawGuessService } from '../../application/games/draw-guess/match-service.ts';
 import { createUndercoverService } from '../../application/games/undercover/match-service.ts';
@@ -59,10 +58,9 @@ export function createGameCenter(options: {
    * 传一个模型不支持的档位会退回模型默认档（通常是 high），一句发言就要想十几秒。
    */
   function lightestReasoning(connection: BackendModelContext['connection']): string {
-    const offering = getOffering(connection.offeringId);
-    const provider = offering ? getProvider(offering.providerId) : undefined;
+    const effective = resolveEffectiveModelInfo(connection);
     const controls = getModelReasoningControls(
-      offering && provider ? getCatalogReasoning(offering, provider) : undefined,
+      effective.catalogReasoning,
       connection.protocol ?? 'chat-completions',
       connection.reasoningOverride,
       connection.baseURL,
@@ -77,9 +75,11 @@ export function createGameCenter(options: {
       const current = await connectionFor(selection);
       if (!current) return null;
       const capabilities = await resolveCallCapabilities(current.connection).catch(() => null);
-      const offering = getOffering(current.connection.offeringId);
-      const label = (offering && getModel(offering.modelId)?.name) ?? current.connection.offeringId;
-      return { label, imageInput: capabilities?.imageInputSupported === true };
+      const effective = resolveEffectiveModelInfo(current.connection);
+      return {
+        label: effective.displayName,
+        imageInput: capabilities?.imageInputSupported === true,
+      };
     },
     async request(input) {
       const current = await connectionFor(input.selection);

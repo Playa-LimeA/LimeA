@@ -41,6 +41,7 @@ export type * from './tools.d.ts';
 export type * from './private-model.d.ts';
 export type * from './memory.d.ts';
 export type * from './town-events.d.ts';
+export type * from './model-providers.d.ts';
 
 export type {
   PluginConnections,
