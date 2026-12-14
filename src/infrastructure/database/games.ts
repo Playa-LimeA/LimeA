@@ -1,6 +1,8 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { z } from 'zod';
 import type {
+  DrawGuessWordBankRecord,
+  DrawGuessWordBankWord,
   GameMatchRecord,
   GameSeatRecord,
   SyncGameStore,
@@ -96,6 +98,35 @@ const chatSchema = z
     now,
   })
   .strict();
+
+const wordBankWordSchema = z
+  .object({
+    answer: z.string().min(2).max(16),
+    category: z.string().min(1).max(20),
+    difficulty: z.union([z.literal(1), z.literal(2), z.literal(3)]),
+    aliases: z.array(z.string().min(2).max(16)).max(8),
+  })
+  .strict();
+
+const createWordBankSchema = z
+  .object({
+    bankId: id,
+    name: z.string().min(1).max(80),
+    prompt: z.string().min(1).max(500),
+    words: z.array(wordBankWordSchema).min(12).max(100),
+    now,
+  })
+  .strict();
+
+interface WordBankRow {
+  bank_id: string;
+  name: string;
+  prompt: string;
+  words: string;
+  word_count: number;
+  created_at: number;
+  updated_at: number;
+}
 
 function encode(value: unknown): string {
   const text = JSON.stringify(value ?? null);
@@ -362,5 +393,53 @@ export function createGamesRepositories(db: DatabaseSync, transact: GamesTransac
         return { matchIds, unknownCalls };
       });
     },
+    createDrawGuessWordBank(raw) {
+      const input = createWordBankSchema.parse(raw);
+      db.prepare(
+        `INSERT INTO draw_guess_word_banks(bank_id, name, prompt, words, word_count, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      ).run(
+        input.bankId,
+        input.name,
+        input.prompt,
+        encode(input.words),
+        input.words.length,
+        input.now,
+        input.now,
+      );
+    },
+    getDrawGuessWordBank(bankId) {
+      const row = db
+        .prepare('SELECT * FROM draw_guess_word_banks WHERE bank_id = ?')
+        .get(id.parse(bankId)) as unknown as WordBankRow | undefined;
+      return row ? toWordBankRecord(row) : null;
+    },
+    listDrawGuessWordBanks() {
+      return (
+        db
+          .prepare('SELECT * FROM draw_guess_word_banks ORDER BY created_at DESC LIMIT 100')
+          .all() as unknown as WordBankRow[]
+      ).map(toWordBankRecord);
+    },
+    deleteDrawGuessWordBank(bankId) {
+      return (
+        Number(
+          db.prepare('DELETE FROM draw_guess_word_banks WHERE bank_id = ?').run(id.parse(bankId))
+            .changes,
+        ) > 0
+      );
+    },
+  };
+}
+
+function toWordBankRecord(row: WordBankRow): DrawGuessWordBankRecord {
+  return {
+    bankId: row.bank_id,
+    name: row.name,
+    prompt: row.prompt,
+    words: decode(row.words) as DrawGuessWordBankWord[],
+    wordCount: row.word_count,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
   };
 }

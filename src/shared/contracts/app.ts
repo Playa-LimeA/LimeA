@@ -17,7 +17,7 @@ import type { TeamReadApi } from './team-read';
 import type { TeamGroupApiRequest, TeamGroupChange, TeamGroupResult } from './team-group';
 import type { SkillsApi } from './skills';
 import type { SpeechApi } from './speech';
-import type { ChooseAvatarResult, UserProfile } from './user-profile';
+import type { ChooseAvatarResult, ChooseCoverResult, UserProfile } from './user-profile';
 import type { AppearanceSettings } from './appearance';
 import type { AppUpdateAction, AppUpdateSnapshot } from './app-updates';
 import type { AnnouncementApi } from './announcements';
@@ -101,6 +101,10 @@ export interface DesktopApi
   getUserAvatar(): Promise<string | null>;
   chooseUserAvatar(): Promise<ChooseAvatarResult>;
   clearUserAvatar(): Promise<void>;
+  /** 用户的 3:4 立绘封面（WebP data URL），游戏里当立绘显示。 */
+  getUserCover(): Promise<string | null>;
+  chooseUserCover(): Promise<ChooseCoverResult>;
+  clearUserCover(): Promise<void>;
   getFirstLaunchState(): Promise<FirstLaunchState>;
   chooseFirstLaunchAvatar(): Promise<ChooseFirstLaunchAvatarResult>;
   completeFirstLaunch(

@@ -24,10 +24,11 @@ function fakePng(width = 512, height = 384): string {
 
 interface Call {
   offeringId?: string | undefined;
-  purpose: 'draw' | 'extra' | 'look' | 'chat' | 'remark';
+  purpose: 'draw' | 'extra' | 'look' | 'chat' | 'remark' | 'word-bank';
   character: string;
   prompt: string;
   image: boolean;
+  signal: AbortSignal;
 }
 
 async function fixture(t: TestContext, reply: (call: Call) => unknown) {
@@ -44,7 +45,7 @@ async function fixture(t: TestContext, reply: (call: Call) => unknown) {
   const sync = database.store as unknown as SyncGameStore;
   const store = Object.fromEntries(
     (Object.keys(sync) as (keyof SyncGameStore)[])
-      .filter((key) => key.includes('Game'))
+      .filter((key) => key.includes('Game') || key.includes('DrawGuessWordBank'))
       .map((key) => [
         key,
         async (...args: unknown[]) => (sync[key] as (...a: unknown[]) => unknown)(...args),
@@ -59,30 +60,47 @@ async function fixture(t: TestContext, reply: (call: Call) => unknown) {
         ? { label: `指定-${selection.offeringId}`, imageInput: selection.offeringId !== 'blind' }
         : { label: '测试模型', imageInput: true },
     async request(input) {
-      const purpose = input.prompt.includes('这一轮你是画家，题目')
-        ? 'extra'
-        : input.prompt.includes('这一轮你是画家')
-          ? 'draw'
-          : input.prompt.includes('你是猜题人')
-            ? 'look'
-            : input.prompt.includes('这一轮结束了')
-              ? 'remark'
-              : 'chat';
+      const purpose = !input.character
+        ? 'word-bank'
+        : input.prompt.includes('这一轮你是画家，题目')
+          ? 'extra'
+          : input.prompt.includes('这一轮你是画家')
+            ? 'draw'
+            : input.prompt.includes('你是猜题人')
+              ? 'look'
+              : input.prompt.includes('这一轮结束了')
+                ? 'remark'
+                : 'chat';
       const call = {
         purpose,
-        character: input.character.name,
+        character: input.character?.name ?? '',
         offeringId: input.selection?.offeringId,
         prompt: input.prompt,
         image: Boolean(input.image),
+        signal: input.signal,
       } as Call;
       calls.push(call);
-      return { value: reply(call), usage: { inputTokens: 1 } };
+      return { value: await reply(call), usage: { inputTokens: 1 } };
     },
   };
   const characters = {
     list: async () => [
-      { characterId: 'ca', revision: 2, name: '小葵', description: '', avatar: null },
-      { characterId: 'cb', revision: 1, name: '阿杰', description: '', avatar: null },
+      {
+        characterId: 'ca',
+        revision: 2,
+        name: '小葵',
+        description: '',
+        avatar: null,
+        portrait: null,
+      },
+      {
+        characterId: 'cb',
+        revision: 1,
+        name: '阿杰',
+        description: '',
+        avatar: null,
+        portrait: null,
+      },
     ],
   };
   const service = createDrawGuessService({
@@ -374,4 +392,91 @@ test('按角色指定的模型：开局固定到座位，调用带上这个模�
   assert.ok(env.calls.length > 0, '有角色发起了调用');
   for (const call of env.calls)
     assert.equal(call.offeringId, call.character === '小葵' ? 'vision' : undefined);
+});
+
+test('主题题库生成、开局固化与删除后暂停恢复；词数不足拒绝落库', async (t) => {
+  let insufficient = false;
+  const generatedWords = Array.from({ length: 15 }, (_, i) => ({
+    answer: `美食词${i + 1}`,
+    category: '美食',
+    difficulty: ((i % 3) + 1) as 1 | 2 | 3,
+    aliases: [],
+  }));
+  const env = await fixture(t, (call) => {
+    if (call.purpose === 'word-bank') {
+      return {
+        name: '川菜小吃',
+        words: insufficient ? generatedWords.slice(0, 4) : generatedWords,
+      };
+    }
+    return call.purpose === 'draw' ? { word: 0, strokes: STROKES } : { pass: true };
+  });
+
+  insufficient = true;
+  await assert.rejects(
+    env.service.request({ op: 'generate-word-bank', prompt: '川菜' }),
+    /game-word-bank-insufficient/,
+  );
+  const emptyList = await env.service.request({ op: 'list-word-banks' });
+  assert.equal(emptyList.op, 'word-banks');
+  assert.equal(emptyList.banks.length, 0);
+
+  insufficient = false;
+  const createdBank = await env.service.request({ op: 'generate-word-bank', prompt: '川菜与小吃' });
+  assert.equal(createdBank.op, 'word-bank');
+  assert.equal(createdBank.bank.name, '川菜小吃');
+  assert.equal(createdBank.bank.wordCount, 15);
+
+  const created = await env.service.request({
+    op: 'create-match',
+    characterIds: ['ca'],
+    drawsEach: 1,
+    banter: 0,
+    roundSeconds: 60,
+    wordBankId: createdBank.bank.bankId,
+  });
+  assert.equal(created.op, 'match');
+  const matchView = (created as { view: MatchView }).view;
+  assert.equal(matchView.roundSeconds, 60);
+
+  // 删除题库后，已开局的对局暂停恢复不受影响；新开局使用已删除题库报错。
+  await env.service.request({ op: 'delete-word-bank', bankId: createdBank.bank.bankId });
+  await env.service.request({ op: 'pause', matchId: matchView.id });
+  const resumed = await env.service.request({ op: 'resume', matchId: matchView.id });
+  assert.equal(resumed.op, 'match');
+  assert.equal((resumed as { view: MatchView }).view.roundSeconds, 60);
+
+  await assert.rejects(
+    env.service.request({
+      op: 'create-match',
+      characterIds: ['ca'],
+      drawsEach: 1,
+      banter: 0,
+      wordBankId: createdBank.bank.bankId,
+    }),
+    /game-not-found/,
+  );
+});
+
+test('关闭窗口（pauseAll）中止正在进行的主题题库生成，且并发生成返回忙错误', async (t) => {
+  let aborted = false;
+  const env = await fixture(
+    t,
+    (call) =>
+      new Promise((_, reject) => {
+        call.signal.addEventListener('abort', () => {
+          aborted = true;
+          reject(Object.assign(new Error('aborted'), { name: 'AbortError' }));
+        });
+      }),
+  );
+  const pending = env.service.request({ op: 'generate-word-bank', prompt: '宇宙科幻' });
+  await assert.rejects(
+    env.service.request({ op: 'generate-word-bank', prompt: '二次元' }),
+    /game-word-bank-busy/,
+  );
+  await settle();
+  await env.service.pauseAll();
+  await assert.rejects(pending, /game-word-bank-failed/);
+  assert.equal(aborted, true);
 });

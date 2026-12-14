@@ -1,6 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import type { CanvasDocument, CanvasVectorShape } from '@limea/plugin-api/canvas';
-import type { GameMatchRecord, GameModelPurpose, GameStore } from '../../ports/game-store.ts';
+import type {
+  DrawGuessWordBankRecord,
+  GameMatchRecord,
+  GameModelPurpose,
+  GameStore,
+} from '../../ports/game-store.ts';
 import {
   SNAPSHOT_HEIGHT,
   SNAPSHOT_MAX_BYTES,
@@ -8,10 +13,10 @@ import {
   type DrawGuessRequest,
   type GameCenterResponse,
 } from '../../../shared/contracts/game-center.ts';
-import { ROUND_SECONDS } from '../../../shared/games/draw-guess/scoring.ts';
 import type {
   BanterLevel,
   DrawingSegment,
+  DrawGuessWordBankSummary,
   GalleryEntry,
   MatchSummary,
   MatchView,
@@ -48,7 +53,15 @@ import {
 import { MAX_EXTRA_STROKES, MAX_FIRST_STROKES, toCanvasShapes } from './ai-strokes.ts';
 import { pickReplier, RECENT_CHAT_FOR_PROMPT, USER_REPLY_LIMIT } from './chat.ts';
 import * as rules from './rules.ts';
-import { buildTimeline, EXTRA_DURATION, FIRST_DURATION } from './timeline.ts';
+import { buildTimeline, EXTRA_DURATION, firstDurationFor } from './timeline.ts';
+import {
+  MAX_SAVED_WORD_BANKS,
+  MIN_WORD_BANK_WORDS,
+  sanitizeGeneratedWordBank,
+  WORD_BANK_TIMEOUT_MS,
+  wordBankOutputSchema,
+  wordBankPrompt,
+} from './word-bank.ts';
 
 export {
   GameCenterError,
@@ -111,8 +124,24 @@ export function createDrawGuessService(options: DrawGuessServiceOptions) {
   const now = options.now ?? Date.now;
   const random = options.random ?? Math.random;
   const log = options.log ?? (() => undefined);
+  let generationAbort: AbortController | null = null;
 
   const errorCode = (error: unknown) => formatModelErrorCode(error, customErrorCode);
+
+  function wordBankSummary(record: DrawGuessWordBankRecord): DrawGuessWordBankSummary {
+    return {
+      bankId: record.bankId,
+      name: record.name,
+      prompt: record.prompt,
+      wordCount: record.wordCount,
+      createdAt: record.createdAt,
+    };
+  }
+
+  function abortGeneration() {
+    generationAbort?.abort();
+    generationAbort = null;
+  }
 
   // ---------- 视图 ----------
 
@@ -174,7 +203,11 @@ export function createDrawGuessService(options: DrawGuessServiceOptions) {
         ? {
             length: [...round.word.answer].length,
             category: round.word.category,
-            revealed: rules.revealedHint(round, round.phase === 'drawing' ? spent : 0),
+            revealed: rules.revealedHint(
+              round,
+              round.phase === 'drawing' ? spent : 0,
+              rules.roundSecondsOf(state),
+            ),
           }
         : null,
       elapsed: Math.round(spent * 1000) / 1000,
@@ -205,6 +238,7 @@ export function createDrawGuessService(options: DrawGuessServiceOptions) {
       sequence: runtime.record.sequence,
       status: runtime.status,
       banter: state.banter,
+      roundSeconds: rules.roundSecondsOf(state),
       modelLabel: runtime.modelLabel,
       seats: state.seats.map((seat) => ({
         id: seat.id,
@@ -352,6 +386,7 @@ export function createDrawGuessService(options: DrawGuessServiceOptions) {
       self: self.name,
       others: state.seats.filter((seat) => seat.id !== seatId).map((seat) => seat.name),
       banter: state.banter,
+      roundSeconds: rules.roundSecondsOf(state),
       scores: state.seats
         .map((seat) => `${seat.name} ${state.totals[seat.id]?.total ?? 0}`)
         .join('，'),
@@ -400,7 +435,7 @@ export function createDrawGuessService(options: DrawGuessServiceOptions) {
     const word = state.round.word;
     if (!word) return '';
     const shown = rules
-      .revealedHint(state.round, at)
+      .revealedHint(state.round, at, rules.roundSecondsOf(state))
       .map((char) => char ?? '□')
       .join('');
     return `${[...word.answer].length} 个字 · ${word.category} · ${shown}`;
@@ -506,7 +541,7 @@ export function createDrawGuessService(options: DrawGuessServiceOptions) {
           }
           const timeline = buildTimeline(
             drawn.shapes,
-            FIRST_DURATION,
+            firstDurationFor(rules.roundSecondsOf(runtime.state)),
             createRng(runtime.state.rng.seed ^ (round + 1)),
           );
           const segment: StoredSegment = {
@@ -626,7 +661,7 @@ export function createDrawGuessService(options: DrawGuessServiceOptions) {
                 answer: state.round.word?.answer ?? '',
                 hint: hintText(state, at),
                 wrongGuesses: wrongGuesses(state),
-                remaining: ROUND_SECONDS - at,
+                remaining: rules.roundSecondsOf(state) - at,
               }),
               schema: jsonSchemaOf(extraOutputSchema),
               image,
@@ -814,11 +849,17 @@ export function createDrawGuessService(options: DrawGuessServiceOptions) {
         color: SEAT_COLORS[index % SEAT_COLORS.length]!,
       })),
     ];
+    const wordBank = input.wordBankId
+      ? await options.store.getDrawGuessWordBank(input.wordBankId)
+      : null;
+    if (input.wordBankId && !wordBank) throw new GameCenterError('game-not-found');
     const id = randomUUID().replaceAll('-', '');
     const state = rules.createMatch({
       seed: Math.floor(random() * 2 ** 32),
       banter: input.banter as BanterLevel,
       drawsEach: input.drawsEach,
+      ...(input.roundSeconds ? { roundSeconds: input.roundSeconds } : {}),
+      ...(wordBank ? { wordPool: wordBank.words } : {}),
       seats,
       now: now(),
     });
@@ -829,6 +870,8 @@ export function createDrawGuessService(options: DrawGuessServiceOptions) {
       options: {
         drawsEach: input.drawsEach,
         banter: input.banter,
+        roundSeconds: rules.roundSecondsOf(state),
+        ...(wordBank ? { wordBankId: wordBank.bankId } : {}),
         modelLabel: model?.label ?? '',
         seatModels: Object.fromEntries(
           seats.flatMap((seat) =>
@@ -940,12 +983,72 @@ export function createDrawGuessService(options: DrawGuessServiceOptions) {
     );
   }
 
+  async function generateWordBank(prompt: string): Promise<DrawGuessWordBankSummary> {
+    if (generationAbort) throw new GameCenterError('game-word-bank-busy');
+    const controller = new AbortController();
+    generationAbort = controller;
+    try {
+      const existing = await options.store.listDrawGuessWordBanks();
+      if (existing.length >= MAX_SAVED_WORD_BANKS)
+        throw new GameCenterError('game-word-bank-limit');
+      const model = await options.model.describe();
+      if (!model) throw new GameCenterError('game-model-unavailable');
+      if (controller.signal.aborted) throw new GameCenterError('game-word-bank-failed');
+      const response = await options.model.request({
+        prompt: wordBankPrompt(prompt),
+        outputSchema: jsonSchemaOf(wordBankOutputSchema),
+        timeoutMs: WORD_BANK_TIMEOUT_MS,
+        signal: controller.signal,
+      });
+      const cleaned = sanitizeGeneratedWordBank(response.value, prompt);
+      if (cleaned.words.length < MIN_WORD_BANK_WORDS)
+        throw new GameCenterError('game-word-bank-insufficient');
+      const bankId = randomUUID().replaceAll('-', '');
+      const createdAt = now();
+      await options.store.createDrawGuessWordBank({
+        bankId,
+        name: cleaned.name,
+        prompt,
+        words: cleaned.words,
+        now: createdAt,
+      });
+      return {
+        bankId,
+        name: cleaned.name,
+        prompt,
+        wordCount: cleaned.words.length,
+        createdAt,
+      };
+    } catch (error) {
+      if (error instanceof GameCenterError) throw error;
+      if (error instanceof Error && error.message === 'game-model-unavailable')
+        throw new GameCenterError('game-model-unavailable');
+      log(`[game-center] 生成主题题库失败：${errorCode(error)}`);
+      throw new GameCenterError('game-word-bank-failed');
+    } finally {
+      if (generationAbort === controller) generationAbort = null;
+    }
+  }
+
   async function request(input: DrawGuessRequest): Promise<GameCenterResponse> {
     switch (input.op) {
       case 'list-matches': {
         const records = await options.store.listGameMatches({ game: GAME_ID, limit: 20 });
         return { op: 'list-matches', game: GAME_ID, matches: records.map(summary) };
       }
+      case 'list-word-banks': {
+        const records = await options.store.listDrawGuessWordBanks();
+        return { op: 'word-banks', game: GAME_ID, banks: records.map(wordBankSummary) };
+      }
+      case 'generate-word-bank':
+        return {
+          op: 'word-bank',
+          game: GAME_ID,
+          bank: await generateWordBank(input.prompt),
+        };
+      case 'delete-word-bank':
+        await options.store.deleteDrawGuessWordBank(input.bankId);
+        return { op: 'deleted' };
       case 'create-match':
         return { op: 'match', game: GAME_ID, view: await createMatch(input) };
       case 'get-match':
@@ -1098,9 +1201,15 @@ export function createDrawGuessService(options: DrawGuessServiceOptions) {
   return {
     request,
     summary,
-    pauseAll: rt.pauseAll,
+    async pauseAll() {
+      abortGeneration();
+      await rt.pauseAll();
+    },
     recover: rt.recover,
-    close: rt.close,
+    close() {
+      abortGeneration();
+      rt.close();
+    },
   };
 }
 

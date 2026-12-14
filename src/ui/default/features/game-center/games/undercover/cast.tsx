@@ -22,10 +22,14 @@ export function SeatAvatar({
 }
 
 /**
- * 立绘占位：按座位色画半身剪影，画幅 6:11。角色库提供立绘后换成图片，
- * 卡片按图片原比例（--figure-ratio）显示，气泡锚点不变。
+ * 立绘：用角色卡的 3:4 封面；没有封面的（包括用户自己）按座位色画半身剪影，
+ * 画幅同样是 3:4，排在一起高度一致，气泡锚点不变。
  */
 function Figure({ seat }: { seat: SeatActor }) {
+  if (seat.portrait)
+    return (
+      <img alt="" className="uc-figure-art uc-figure-photo" draggable={false} src={seat.portrait} />
+    );
   return (
     <svg
       aria-hidden="true"

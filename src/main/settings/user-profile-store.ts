@@ -18,7 +18,12 @@ export class UserProfileStoreError extends Error {
   }
 }
 
-export function createUserProfileStore(options: { filePath: string; avatarPath: string }) {
+export function createUserProfileStore(options: {
+  filePath: string;
+  avatarPath: string;
+  /** 用户的 3:4 立绘封面，游戏里当立绘显示。 */
+  coverPath: string;
+}) {
   let acceptingMutations = true;
   let pendingMutations: Promise<void> = Promise.resolve();
 
@@ -57,35 +62,37 @@ export function createUserProfileStore(options: { filePath: string; avatarPath: 
     return parsed.data;
   };
 
-  // 头像只在这一层做二进制读写，避免依赖 Electron，node 测试可直接覆盖。
-  const readAvatar = async (): Promise<Buffer | null> => {
-    try {
-      return await readFile(options.avatarPath);
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
-      throw new UserProfileStoreError('user-avatar-read-failed', '无法读取本地头像');
-    }
-  };
-
-  const writeAvatarData = async (data: Buffer): Promise<void> => {
-    const temporaryPath = `${options.avatarPath}.${randomUUID()}.tmp`;
-    try {
-      await mkdir(dirname(options.avatarPath), { recursive: true });
-      await writeFile(temporaryPath, data, { mode: 0o600 });
-      await rename(temporaryPath, options.avatarPath);
-    } catch {
-      await rm(temporaryPath, { force: true }).catch(() => {});
-      throw new UserProfileStoreError('user-avatar-write-failed', '无法保存本地头像');
-    }
-  };
-
-  const removeAvatarFile = async (): Promise<void> => {
-    try {
-      await rm(options.avatarPath, { force: true });
-    } catch {
-      throw new UserProfileStoreError('user-avatar-remove-failed', '无法移除本地头像');
-    }
-  };
+  // 头像和立绘封面只在这一层做二进制读写，避免依赖 Electron，node 测试可直接覆盖。
+  const imageFile = (path: string, code: string, label: string) => ({
+    async read(): Promise<Buffer | null> {
+      try {
+        return await readFile(path);
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
+        throw new UserProfileStoreError(`${code}-read-failed`, `无法读取本地${label}`);
+      }
+    },
+    async write(data: Buffer): Promise<void> {
+      const temporaryPath = `${path}.${randomUUID()}.tmp`;
+      try {
+        await mkdir(dirname(path), { recursive: true });
+        await writeFile(temporaryPath, data, { mode: 0o600 });
+        await rename(temporaryPath, path);
+      } catch {
+        await rm(temporaryPath, { force: true }).catch(() => {});
+        throw new UserProfileStoreError(`${code}-write-failed`, `无法保存本地${label}`);
+      }
+    },
+    async remove(): Promise<void> {
+      try {
+        await rm(path, { force: true });
+      } catch {
+        throw new UserProfileStoreError(`${code}-remove-failed`, `无法移除本地${label}`);
+      }
+    },
+  });
+  const avatar = imageFile(options.avatarPath, 'user-avatar', '头像');
+  const cover = imageFile(options.coverPath, 'user-cover', '立绘封面');
 
   function mutate<T>(operation: () => Promise<T>): Promise<T> {
     if (!acceptingMutations) {
@@ -118,13 +125,23 @@ export function createUserProfileStore(options: { filePath: string; avatarPath: 
     },
     async readAvatar(): Promise<Buffer | null> {
       await pendingMutations;
-      return readAvatar();
+      return avatar.read();
     },
     writeAvatar(data: Buffer): Promise<void> {
-      return mutate(() => writeAvatarData(data));
+      return mutate(() => avatar.write(data));
     },
     removeAvatar(): Promise<void> {
-      return mutate(() => removeAvatarFile());
+      return mutate(() => avatar.remove());
+    },
+    async readCover(): Promise<Buffer | null> {
+      await pendingMutations;
+      return cover.read();
+    },
+    writeCover(data: Buffer): Promise<void> {
+      return mutate(() => cover.write(data));
+    },
+    removeCover(): Promise<void> {
+      return mutate(() => cover.remove());
     },
     dispose(): Promise<void> {
       acceptingMutations = false;

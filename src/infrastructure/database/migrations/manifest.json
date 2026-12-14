@@ -608,5 +608,10 @@
     "id": "0128_game_model_call_purpose",
     "file": "0128_game_model_call_purpose.sql",
     "sha256": "d58fd8e69d2e91ae0e77f2660546a14ac1effcddc391abc9812ed9eaf00ad47f"
+  },
+  {
+    "id": "0129_draw_guess_word_banks",
+    "file": "0129_draw_guess_word_banks.sql",
+    "sha256": "1a6e749acf228be965aa4584fd7fa5dd2da2c6d28ffa4a377a7d6d75c84acd3c"
   }
 ]

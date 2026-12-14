@@ -10,8 +10,16 @@ import type {
   GameModelInfo,
   GameUserIdentity,
 } from '../../../../../../shared/contracts/game-center';
-import type { MatchSummary, MatchView } from '../../../../../../shared/games/draw-guess/view';
+import type {
+  DrawGuessWordBankSummary,
+  MatchSummary,
+  MatchView,
+} from '../../../../../../shared/games/draw-guess/view';
 import type { GamePageProps } from '../../game-registry';
+import { readDrawGuessPrefs, writeDrawGuessPrefs } from '../../draw-guess-prefs';
+import { usePauseOnLeave } from '../use-pause-on-leave';
+import { drawGuessCues, type DrawGuessCueState } from '../../audio/audio-cues';
+import { useGameAudio, useGameMusic } from '../../audio/audio-context';
 import { Lobby, SEAT_COLORS, USER_COLOR, type LobbySetup } from './lobby';
 import { errorCode, useElapsed, useMatch } from './match-client';
 import type { PlayerFace } from './players';
@@ -22,8 +30,9 @@ import './draw-guess.css';
 /** 你画我猜：开局页 → 对局 → 结算。对局状态全部来自后台，界面只负责展示和截图。 */
 const SETUP_KEY = 'limea.gameCenter.drawGuess.setup';
 
-/** 上次开局时的设置：入座的角色、每人画几次、吐槽档位。只存在本机。 */
+/** 上次开局时的设置：入座的角色、每人画几次、吐槽档位；时长与题库与游戏中心设置共用。 */
 function readSetup(): LobbySetup | undefined {
+  const prefs = readDrawGuessPrefs();
   try {
     const parsed = JSON.parse(
       localStorage.getItem(SETUP_KEY) ?? 'null',
@@ -36,30 +45,58 @@ function readSetup(): LobbySetup | undefined {
     const banter = [0, 1, 2, 3].includes(parsed.banter as number)
       ? (parsed.banter as LobbySetup['banter'])
       : 2;
-    return { selected, drawsEach, banter };
+    return {
+      selected,
+      drawsEach,
+      banter,
+      roundSeconds: prefs.roundSeconds,
+      wordBankId: prefs.wordBankId,
+    };
   } catch {
     return undefined;
   }
 }
 
 function rememberSetup(setup: LobbySetup) {
+  writeDrawGuessPrefs({
+    roundSeconds: setup.roundSeconds,
+    wordBankId: setup.wordBankId,
+  });
   try {
-    localStorage.setItem(SETUP_KEY, JSON.stringify(setup));
+    localStorage.setItem(
+      SETUP_KEY,
+      JSON.stringify({
+        selected: setup.selected,
+        drawsEach: setup.drawsEach,
+        banter: setup.banter,
+      }),
+    );
   } catch {
     // 存储不可用时本次仍按内存里的设置开局。
   }
 }
 
 export default function DrawGuessGame({ onExit, services, resumeMatchId }: GamePageProps) {
+  useGameMusic('draw-guess');
   const [characters, setCharacters] = useState<GameCharacterOption[]>();
   const [model, setModel] = useState<GameModelInfo | null>();
   const [user, setUser] = useState<GameUserIdentity>();
   const [characterModels, setCharacterModels] = useState<GameCharacterModels>();
+  const [wordBanks, setWordBanks] = useState<DrawGuessWordBankSummary[]>([]);
   const [matches, setMatches] = useState<MatchSummary[]>([]);
   const savedSetup = useRef(readSetup());
-  const [setup, setSetupState] = useState<LobbySetup>(
-    () => savedSetup.current ?? { selected: [], drawsEach: 1, banter: 2 },
-  );
+  const [setup, setSetupState] = useState<LobbySetup>(() => {
+    const prefs = readDrawGuessPrefs();
+    return (
+      savedSetup.current ?? {
+        selected: [],
+        drawsEach: 1,
+        banter: 2,
+        roundSeconds: prefs.roundSeconds,
+        wordBankId: prefs.wordBankId,
+      }
+    );
+  });
   const setSetup = useCallback((next: LobbySetup) => {
     setSetupState(next);
     rememberSetup(next);
@@ -69,12 +106,17 @@ export default function DrawGuessGame({ onExit, services, resumeMatchId }: GameP
   const [error, setError] = useState<GameCenterErrorCode>();
 
   const loadLobby = useCallback(async () => {
-    const [list, described, saved, identity, assigned] = await Promise.all([
+    const [list, described, saved, identity, assigned, banks] = await Promise.all([
       services.gameCenterRequest({ op: 'list-characters' }),
       services.gameCenterRequest({ op: 'describe-model' }),
       services.gameCenterRequest({ op: 'game', game: 'draw-guess', input: { op: 'list-matches' } }),
       services.gameCenterRequest({ op: 'user-identity' }),
       services.gameCenterRequest({ op: 'character-models' }),
+      services.gameCenterRequest({
+        op: 'game',
+        game: 'draw-guess',
+        input: { op: 'list-word-banks' },
+      }),
     ]).catch((failure: unknown) => {
       setError(errorCode(failure));
       return [];
@@ -96,6 +138,22 @@ export default function DrawGuessGame({ onExit, services, resumeMatchId }: GameP
     if (saved?.op === 'list-matches' && saved.game === 'draw-guess') setMatches(saved.matches);
     if (identity?.op === 'user-identity') setUser(identity.user);
     if (assigned?.op === 'character-models') setCharacterModels(assigned);
+    if (banks?.op === 'word-banks' && banks.game === 'draw-guess') {
+      const prefs = readDrawGuessPrefs();
+      setWordBanks(banks.banks);
+      const validBankId =
+        prefs.wordBankId && banks.banks.some((item) => item.bankId === prefs.wordBankId)
+          ? prefs.wordBankId
+          : null;
+      if (prefs.wordBankId !== validBankId) {
+        writeDrawGuessPrefs({ roundSeconds: prefs.roundSeconds, wordBankId: validBankId });
+      }
+      setSetupState((current) => ({
+        ...current,
+        roundSeconds: prefs.roundSeconds,
+        wordBankId: validBankId,
+      }));
+    }
   }, [services]);
 
   useEffect(() => {
@@ -125,6 +183,8 @@ export default function DrawGuessGame({ onExit, services, resumeMatchId }: GameP
           characterIds: setup.selected,
           drawsEach: setup.drawsEach,
           banter: setup.banter,
+          roundSeconds: setup.roundSeconds,
+          ...(setup.wordBankId ? { wordBankId: setup.wordBankId } : {}),
         },
       });
       if (response.op === 'match' && response.game === 'draw-guess') setMatch(response.view);
@@ -177,6 +237,7 @@ export default function DrawGuessGame({ onExit, services, resumeMatchId }: GameP
           onStart={() => void start()}
           setup={setup}
           starting={starting}
+          wordBanks={wordBanks}
         />
       )}
     </div>
@@ -233,22 +294,48 @@ function Match({
     }
   }, [send, view.id, view.snapshotRequests]);
 
+  // 音效：拿上一帧和这一帧比较，只对新出现的时刻出声；挂载后的第一帧只记录。
+  const audio = useGameAudio();
+  const cuePrev = useRef<DrawGuessCueState | undefined>(undefined);
+  const round = view.round;
+  const cueState: DrawGuessCueState = {
+    finished: view.status === 'finished' || (view.status !== 'abandoned' && round === null),
+    round: round?.index ?? null,
+    phase: round?.phase ?? null,
+    remaining:
+      round?.phase === 'drawing' && round.limit !== null && view.status === 'active'
+        ? Math.ceil(round.limit - elapsed)
+        : null,
+    correct: (round?.feed ?? []).flatMap((entry) =>
+      entry.kind === 'correct' ? [{ id: entry.id, self: entry.seat === view.userSeat }] : [],
+    ),
+  };
+  const cueKey = JSON.stringify(cueState);
+  useEffect(() => {
+    const next = JSON.parse(cueKey) as DrawGuessCueState;
+    for (const cue of drawGuessCues(cuePrev.current, next)) audio.play(cue);
+    cuePrev.current = next;
+  }, [audio, cueKey]);
+
+  const paused = view.status === 'paused';
+  useEffect(() => {
+    audio.duck('paused', paused);
+    return () => audio.duck('paused', false);
+  }, [audio, paused]);
+
   // 离开这局（回主屏或返回开局页）时暂停，下次从剩余时间继续。
   const latest = useRef(view);
   latest.current = view;
-  useEffect(
-    () => () => {
-      if (latest.current.status === 'active')
-        void services
-          .gameCenterRequest({
-            op: 'game',
-            game: 'draw-guess',
-            input: { op: 'pause', matchId: latest.current.id },
-          })
-          .catch(() => undefined);
-    },
-    [services],
-  );
+  usePauseOnLeave(() => {
+    if (latest.current.status === 'active')
+      void services
+        .gameCenterRequest({
+          op: 'game',
+          game: 'draw-guess',
+          input: { op: 'pause', matchId: latest.current.id },
+        })
+        .catch(() => undefined);
+  });
 
   const onDrawing = useCallback(
     (round: number, document: CanvasDocument) =>

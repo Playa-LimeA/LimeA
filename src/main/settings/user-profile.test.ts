@@ -12,6 +12,7 @@ test('user profile settings persist atomically and return defaults when absent',
   const store = createUserProfileStore({
     filePath,
     avatarPath: join(directory, 'settings', 'avatar.png'),
+    coverPath: join(directory, 'settings', 'cover.webp'),
   });
   try {
     assert.equal((await store.get()).nickname, '');
@@ -37,6 +38,7 @@ test('user profile rejects invalid calendar dates and builds a stable data-only 
   const store = createUserProfileStore({
     filePath: join(directory, 'profile.json'),
     avatarPath: join(directory, 'avatar.png'),
+    coverPath: join(directory, 'cover.webp'),
   });
   try {
     await assert.rejects(
@@ -85,6 +87,7 @@ test('legacy time-zone data is ignored and never returned to the prompt', async 
   const store = createUserProfileStore({
     filePath,
     avatarPath: join(directory, 'avatar.png'),
+    coverPath: join(directory, 'cover.webp'),
   });
   try {
     await writeFile(
@@ -112,7 +115,8 @@ test('user avatar bytes round-trip on disk and writes reject after dispose', asy
   const directory = await mkdtemp(join(tmpdir(), 'limea-user-profile-'));
   const filePath = join(directory, 'settings', 'profile.json');
   const avatarPath = join(directory, 'settings', 'avatar.png');
-  const store = createUserProfileStore({ filePath, avatarPath });
+  const coverPath = join(directory, 'settings', 'cover.webp');
+  const store = createUserProfileStore({ filePath, avatarPath, coverPath });
   try {
     // 新 store 还没有头像文件，读取应返回 null。
     assert.equal(await store.readAvatar(), null);
@@ -125,9 +129,18 @@ test('user avatar bytes round-trip on disk and writes reject after dispose', asy
     assert.equal(await store.readAvatar(), null);
     // 文件已不存在时再次移除也应正常 resolve（幂等）。
     await store.removeAvatar();
+    // 立绘封面是独立文件，读写互不影响头像。
+    const coverBytes = Buffer.from([5, 6, 7]);
+    await store.writeCover(coverBytes);
+    assert.deepEqual(await store.readCover(), coverBytes);
+    assert.deepEqual(await readFile(coverPath), coverBytes);
+    assert.equal(await store.readAvatar(), null);
+    await store.removeCover();
+    assert.equal(await store.readCover(), null);
     await store.dispose();
     // 关闭后头像写入复用同一把锁，应被拒绝。
     await assert.rejects(store.writeAvatar(bytes), { code: 'user-profile-store-closed' });
+    await assert.rejects(store.writeCover(coverBytes), { code: 'user-profile-store-closed' });
   } finally {
     await store.dispose();
     await rm(directory, { recursive: true, force: true });

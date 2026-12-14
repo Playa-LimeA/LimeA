@@ -106,6 +106,10 @@ export interface MatchState {
   version: 1;
   rng: RngState;
   banter: BanterLevel;
+  /** 本局单轮作画时长（秒）；旧存档缺失时按 ROUND_SECONDS（90）处理。 */
+  roundSeconds?: number;
+  /** 本局固化的主题题库词池；使用内置词库时不存。 */
+  wordPool?: Word[];
   seats: SeatState[];
   userSeat: string;
   painters: string[];
@@ -120,8 +124,41 @@ export interface NewMatchInput {
   seed: number;
   banter: BanterLevel;
   drawsEach: 1 | 2;
+  /** 本局单轮作画时长（秒）；缺省为 90。 */
+  roundSeconds?: number;
+  /** 本局使用的自定义主题词池；缺省使用内置词库。 */
+  wordPool?: readonly Word[];
   seats: SeatState[];
   now: number;
+}
+
+export function roundSecondsOf(state: Pick<MatchState, 'roundSeconds'>): number {
+  const seconds = state.roundSeconds;
+  return typeof seconds === 'number' && seconds > 0 ? seconds : ROUND_SECONDS;
+}
+
+export function hintSecondsFor(roundSeconds: number): readonly [number, number] {
+  const scale = roundSeconds / ROUND_SECONDS;
+  return [Math.round(HINT_SECONDS[0] * scale), Math.round(HINT_SECONDS[1] * scale)];
+}
+
+export function lookSecondsFor(roundSeconds: number): readonly [number, number, number, number] {
+  const scale = roundSeconds / ROUND_SECONDS;
+  return [
+    Math.round(LOOK_SECONDS[0] * scale),
+    Math.round(LOOK_SECONDS[1] * scale),
+    Math.round(LOOK_SECONDS[2] * scale),
+    Math.round(LOOK_SECONDS[3] * scale),
+  ];
+}
+
+export function extraSecondsFor(roundSeconds: number): readonly [number, number] {
+  const scale = roundSeconds / ROUND_SECONDS;
+  return [Math.round(EXTRA_SECONDS[0] * scale), Math.round(EXTRA_SECONDS[1] * scale)];
+}
+
+export function extraLatestFor(roundSeconds: number): number {
+  return Math.round(EXTRA_LATEST * (roundSeconds / ROUND_SECONDS));
 }
 
 // ---------- 时钟 ----------
@@ -145,7 +182,7 @@ export function resumeClock(clock: Clock, now: number): Clock {
 /** 角色画家等模型构思时不计时，作画开始后才走时。 */
 function phaseLimit(state: MatchState): number | null {
   const { round } = state;
-  if (round.phase === 'drawing') return ROUND_SECONDS;
+  if (round.phase === 'drawing') return roundSecondsOf(state);
   if (round.phase === 'reveal') return REVEAL_SECONDS;
   return seat(state, round.painter).kind === 'user' ? CHOOSE_SECONDS : null;
 }
@@ -166,14 +203,19 @@ function emptyTotals(): SeatTotals {
   return { total: 0, firstCorrectCount: 0, correctCount: 0, bestPainter: 0 };
 }
 
-/** 一易、一中、一难；同一局里不重复出题。 */
-function pickChoices(rng: RngState, used: ReadonlySet<string>): Word[] {
-  const pool = WORDS.filter((word) => !used.has(word.answer));
-  const source = pool.length >= 3 ? pool : WORDS;
+/** 一易、一中、一难；同一局内优先不重复，且单轮三个候选词彼此不重复。 */
+function pickChoices(rng: RngState, used: ReadonlySet<string>, wordPool?: readonly Word[]): Word[] {
+  const catalog = wordPool && wordPool.length >= 3 ? wordPool : WORDS;
+  const unused = catalog.filter((word) => !used.has(word.answer));
+  const source = unused.length >= 3 ? unused : catalog;
+  const chosen = new Set<string>();
   return ([1, 2, 3] as const).map((difficulty) => {
-    const tier = source.filter((word) => word.difficulty === difficulty);
-    const list = tier.length > 0 ? tier : source;
-    return list[randomInt(rng, 0, list.length - 1)]!;
+    const remaining = source.filter((word) => !chosen.has(word.answer));
+    const tier = remaining.filter((word) => word.difficulty === difficulty);
+    const list = tier.length > 0 ? tier : remaining.length > 0 ? remaining : catalog;
+    const picked = list[randomInt(rng, 0, list.length - 1)]!;
+    chosen.add(picked.answer);
+    return picked;
   });
 }
 
@@ -190,14 +232,20 @@ function newRound(
 ): RoundState {
   const painter = state.painters[index]!;
   const rng = state.rng;
-  const choices = pickChoices(rng, usedAnswers({ history: state.history, round: state.round! }));
+  const roundSeconds = roundSecondsOf(state);
+  const lookSchedule = lookSecondsFor(roundSeconds);
+  const choices = pickChoices(
+    rng,
+    usedAnswers({ history: state.history, round: state.round! }),
+    state.wordPool,
+  );
   const guessers: Record<string, GuesserState> = {};
   const looks: Record<string, LookState[]> = {};
   for (const item of state.seats) {
     if (item.id === painter) continue;
     guessers[item.id] = { chancesLeft: ANSWER_CHANCES };
     if (item.kind === 'character')
-      looks[item.id] = LOOK_SECONDS.map((at) => ({
+      looks[item.id] = lookSchedule.map((at) => ({
         at: Math.round((at + randomBetween(rng, 0, LOOK_JITTER)) * 10) / 10,
         status: 'waiting' as const,
       }));
@@ -237,6 +285,12 @@ export function createMatch(input: NewMatchInput): MatchState {
     version: 1 as const,
     rng,
     banter: input.banter,
+    ...(input.roundSeconds && input.roundSeconds !== ROUND_SECONDS
+      ? { roundSeconds: input.roundSeconds }
+      : {}),
+    ...(input.wordPool && input.wordPool.length > 0
+      ? { wordPool: input.wordPool.map((word) => ({ ...word, aliases: [...word.aliases] })) }
+      : {}),
     seats: input.seats,
     userSeat: users[0]!.id,
     painters,
@@ -279,7 +333,7 @@ function everyoneResolved(round: RoundState): boolean {
 
 export function drawingElapsed(state: MatchState, now: number): number {
   return state.round.phase === 'drawing'
-    ? Math.min(ROUND_SECONDS, elapsed(state.round.clock, now))
+    ? Math.min(roundSecondsOf(state), elapsed(state.round.clock, now))
     : 0;
 }
 
@@ -296,9 +350,14 @@ function segmentsEnd(round: RoundState): number {
   );
 }
 
-export function revealedHint(round: RoundState, at: number): (string | null)[] {
+export function revealedHint(
+  round: RoundState,
+  at: number,
+  roundSeconds = ROUND_SECONDS,
+): (string | null)[] {
   const chars = [...(round.word?.answer ?? '')];
-  const shown = HINT_SECONDS.filter((second, i) => at >= second && chars.length > i + 1).length;
+  const hints = hintSecondsFor(roundSeconds);
+  const shown = hints.filter((second, i) => at >= second && chars.length > i + 1).length;
   return chars.map((char, i) => (i < shown ? char : null));
 }
 
@@ -387,7 +446,7 @@ function applyAnswer(
     round.correctCount = rank;
     guesser.correctAt = Math.round(at * 10) / 10;
     guesser.rank = rank;
-    const points = timePoints(at) + rankPoints(rank);
+    const points = timePoints(at, roundSecondsOf(state)) + rankPoints(rank);
     pushFeed(state, { kind: 'correct', seat: seatId, points, viaChat, at });
     return { kind: 'correct', points, rank };
   }
@@ -407,7 +466,7 @@ export function guess(
   if (state.finished) return fail('finished');
   const round = state.round;
   if (round.phase !== 'drawing') return fail(round.phase === 'reveal' ? 'timeout' : 'wrong-phase');
-  if (elapsed(round.clock, now) >= ROUND_SECONDS) return fail('timeout');
+  if (elapsed(round.clock, now) >= roundSecondsOf(state)) return fail('timeout');
   if (round.painter === seatId || !round.guessers[seatId]) return fail('not-your-turn');
   if (!canGuess(round, seatId)) return fail('no-chances');
   const trimmed = text.trim();
@@ -432,7 +491,7 @@ export function userChat(state: MatchState, text: string, now: number): ActionRe
   const at = drawingElapsed(next, now);
   const word = round.phase === 'choosing' ? null : round.word;
   if (word && round.phase === 'drawing' && mentionsAnswer(trimmed, word.answer, word.aliases)) {
-    if (canGuess(round, seatId) && elapsed(round.clock, now) < ROUND_SECONDS) {
+    if (canGuess(round, seatId) && elapsed(round.clock, now) < roundSecondsOf(next)) {
       const outcome = applyAnswer(next, seatId, trimmed, now, true);
       if (everyoneResolved(next.round)) enterReveal(next, now);
       return {
@@ -529,7 +588,7 @@ export function applyExtra(
   const at = drawingElapsed(state, input.now);
   const startAt = Math.max(at, segmentsEnd(round));
   const next = setExtraStatus(state, input.attempt, 'done');
-  if (ROUND_SECONDS - startAt < EXTRA_MIN_REMAINING)
+  if (roundSecondsOf(state) - startAt < EXTRA_MIN_REMAINING)
     return { ok: true, state: next, value: { dropped: true } };
   const segment = {
     index: round.segments.length,
@@ -543,7 +602,7 @@ export function applyExtra(
 
 // ---------- 揭晓与推进 ----------
 
-function scoreRound(round: RoundState): Record<string, SeatScore> {
+function scoreRound(round: RoundState, roundSeconds: number): Record<string, SeatScore> {
   const scores: Record<string, SeatScore> = {};
   let first: number | undefined;
   for (const [id, guesser] of Object.entries(round.guessers)) {
@@ -552,7 +611,7 @@ function scoreRound(round: RoundState): Record<string, SeatScore> {
       continue;
     }
     if (first === undefined || guesser.correctAt < first) first = guesser.correctAt;
-    const time = timePoints(guesser.correctAt);
+    const time = timePoints(guesser.correctAt, roundSeconds);
     const rank = rankPoints(guesser.rank);
     scores[id] = {
       time,
@@ -566,7 +625,7 @@ function scoreRound(round: RoundState): Record<string, SeatScore> {
   }
   const painter = round.skipped
     ? { share: 0, quickBonus: 0, total: 0 }
-    : painterScore(round.correctCount, Object.keys(round.guessers).length, first);
+    : painterScore(round.correctCount, Object.keys(round.guessers).length, first, roundSeconds);
   scores[round.painter] = {
     time: 0,
     rank: 0,
@@ -586,7 +645,7 @@ function enterReveal(state: MatchState, now: number): void {
       if (look.status === 'waiting' || look.status === 'snapshot') look.status = 'cancelled';
   for (const [attempt, status] of Object.entries(round.extras))
     if (status === 'snapshot') round.extras[attempt] = 'cancelled';
-  const scores = scoreRound(round);
+  const scores = scoreRound(round, roundSecondsOf(state));
   round.scores = scores;
   for (const [id, score] of Object.entries(scores)) {
     const totals = state.totals[id] ?? emptyTotals();
@@ -664,9 +723,10 @@ export function tick(state: MatchState, now: number): MatchState {
       continue;
     }
     if (round.phase === 'drawing') {
-      if (spent < ROUND_SECONDS) break;
+      const roundSeconds = roundSecondsOf(current);
+      if (spent < roundSeconds) break;
       const draft = ensure();
-      draft.round.clock = { base: ROUND_SECONDS, since: null };
+      draft.round.clock = { base: roundSeconds, since: null };
       enterReveal(draft, now);
       continue;
     }
@@ -743,22 +803,29 @@ export function dueTasks(state: MatchState, now: number): DueTask[] {
     const busy = Object.values(round.extras).some(
       (status) => status === 'snapshot' || status === 'calling',
     );
-    EXTRA_SECONDS.forEach((second, i) => {
+    const roundSeconds = roundSecondsOf(state);
+    const extraSchedule = extraSecondsFor(roundSeconds);
+    const extraLatest = extraLatestFor(roundSeconds);
+    extraSchedule.forEach((second, i) => {
       const attempt = i + 1;
       if (busy || round.extras[String(attempt)] !== undefined || at < second) return;
       if (i > 0 && round.extras['1'] === undefined) return;
-      if (at > EXTRA_LATEST) return;
+      if (at > extraLatest) return;
       tasks.push({ kind: 'extra', round: round.index, attempt });
     });
-    // 晚于第 62 秒还没发起的补笔直接取消。
+    // 晚于截止前补笔窗口还没发起的补笔直接取消。
   }
   return tasks.slice(0, 8);
 }
 
-/** 第 62 秒之后仍未发起的补笔标为取消，避免之后再触发。 */
+/** 补笔窗口过后仍未发起的补笔标为取消，避免之后再触发。 */
 export function expireExtras(state: MatchState, now: number): MatchState {
   const round = state.round;
-  if (round.phase !== 'drawing' || drawingElapsed(state, now) <= EXTRA_LATEST) return state;
+  if (
+    round.phase !== 'drawing' ||
+    drawingElapsed(state, now) <= extraLatestFor(roundSecondsOf(state))
+  )
+    return state;
   const pending = [1, 2].filter((attempt) => round.extras[String(attempt)] === undefined);
   if (pending.length === 0) return state;
   const next = clone(state);

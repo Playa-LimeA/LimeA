@@ -148,6 +148,7 @@ export function composeHost(
   const userProfile = createUserProfileStore({
     filePath: join(app.getPath('userData'), 'settings', 'user-profile.json'),
     avatarPath: join(app.getPath('userData'), 'settings', 'avatar.png'),
+    coverPath: join(app.getPath('userData'), 'settings', 'cover.webp'),
   });
   const askSettings = createAskSettingsStore({
     filePath: join(app.getPath('userData'), 'settings', 'ask.json'),

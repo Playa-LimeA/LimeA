@@ -1167,6 +1167,22 @@ body[data-sidebar-resizing='true'] * {
   object-fit: cover;
   border-radius: inherit;
 }
+/* 立绘封面行：缩略图按 3:4 圆角矩形显示，和头像行等宽对齐。 */
+.user-profile-cover-row {
+  padding-top: var(--ui-space-3);
+}
+.user-profile-cover {
+  display: grid;
+  width: 48px;
+  aspect-ratio: 3 / 4;
+  flex: 0 0 auto;
+  place-items: center;
+  overflow: hidden;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--ui-radius-sm);
+  background: var(--surface);
+  color: var(--muted-foreground);
+}
 /* 身份块的文字区：占满中间空间，把头像按钮顶到最右侧。 */
 .user-profile-identity-text {
   flex: 1 1 auto;

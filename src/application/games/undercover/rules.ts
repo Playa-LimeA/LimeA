@@ -229,6 +229,45 @@ export function candidatesFor(game: SingleGameState, voter: string): string[] {
 
 // ---------- 文本清洗 ----------
 
+/**
+ * 有的模型会把整段 JSON 再塞进字段里，例如 text 的值是 `{"text": "……"}`。
+ * 这里把外面那层剥掉，只留下真正要说的话；剥不出来就原样返回。
+ */
+export function unwrapNestedField(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed.startsWith('{')) return trimmed;
+  try {
+    const parsed = JSON.parse(trimmed) as unknown;
+    if (parsed && typeof parsed === 'object') {
+      const value = Object.values(parsed as Record<string, unknown>).find(
+        (item): item is string => typeof item === 'string' && item.trim().length > 0,
+      );
+      if (value) return unwrapNestedField(value);
+    }
+  } catch {
+    // 不是完整的 JSON（比如被截断），按下面的规则剥。
+  }
+  const match = /^\{\s*"[A-Za-z_]{1,16}"\s*:\s*"([\s\S]*?)"?\s*\}?\s*$/.exec(trimmed);
+  return match?.[1] ? match[1].replace(/\\"/g, '"').trim() : trimmed;
+}
+
+const SENTENCE_BREAKS = '。！？!?；;，,、…';
+
+/** 超过字数上限时尽量在标点处断开，不在半句话中间截。 */
+export function clampSpeech(text: string, maxChars: number): string {
+  const chars = [...text];
+  if (chars.length <= maxChars) return text;
+  const head = chars.slice(0, maxChars);
+  for (let index = head.length - 1; index >= Math.floor(maxChars * 0.5); index -= 1) {
+    if (SENTENCE_BREAKS.includes(head[index]!)) {
+      const cut = head.slice(0, index + 1).join('');
+      // 停在逗号、顿号上时换成句号，读起来像说完了一句。
+      return /[，,、]$/.test(cut) ? `${cut.slice(0, -1)}。` : cut;
+    }
+  }
+  return `${head.slice(0, maxChars - 1).join('')}…`;
+}
+
 export type CharacterTextVerdict =
   { ok: true; text: string } | { ok: false; reason: 'empty' | 'own-word' | 'blocked' };
 
@@ -237,21 +276,21 @@ export function checkCharacterSpeech(
   ownWord: string,
   maxChars: number,
 ): CharacterTextVerdict {
-  const cleaned = raw.trim().replace(/\s+/g, ' ');
+  const cleaned = unwrapNestedField(raw).replace(/\s+/g, ' ');
   if (!cleaned) return { ok: false, reason: 'empty' };
   if (mentionsAnswer(cleaned, ownWord)) return { ok: false, reason: 'own-word' };
   if (hitsBlockedWord(cleaned)) return { ok: false, reason: 'blocked' };
-  const text = truncateChars(cleaned, maxChars);
+  const text = clampSpeech(cleaned, maxChars);
   return text ? { ok: true, text } : { ok: false, reason: 'empty' };
 }
 
 /** 投票理由检查：含自己的词或命中屏蔽词时丢弃理由返回 null，超长截断至 30 字。 */
 export function sanitizeVoteReason(raw: string | undefined | null, ownWord: string): string | null {
   if (!raw) return null;
-  const cleaned = raw.trim().replace(/\s+/g, ' ');
+  const cleaned = unwrapNestedField(raw).replace(/\s+/g, ' ');
   if (!cleaned) return null;
   if (mentionsAnswer(cleaned, ownWord) || hitsBlockedWord(cleaned)) return null;
-  const text = truncateChars(cleaned, MAX_REASON_CHARS);
+  const text = clampSpeech(cleaned, MAX_REASON_CHARS);
   return text || null;
 }
 

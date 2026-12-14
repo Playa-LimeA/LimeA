@@ -231,3 +231,39 @@ test('迁移 0128 重建 game_model_calls 保留旧记录并允许 1 到 32 字�
     upgraded.close();
   }
 });
+
+test('迁移 0129 支持保存、查询与删除你画我猜自定义主题题库', async (t) => {
+  const fixture = await createFixture(t);
+  const words = Array.from({ length: 12 }, (_, i) => ({
+    answer: `太空词${i + 1}`,
+    category: '科幻',
+    difficulty: ((i % 3) + 1) as 1 | 2 | 3,
+    aliases: [],
+  }));
+  fixture.store.createDrawGuessWordBank({
+    bankId: 'bank-space',
+    name: '太空探索',
+    prompt: '科幻与太空探索',
+    words,
+    now: 500,
+  });
+  const loaded = fixture.store.getDrawGuessWordBank('bank-space');
+  assert.equal(loaded?.name, '太空探索');
+  assert.equal(loaded?.wordCount, 12);
+  assert.equal(loaded?.words.length, 12);
+  assert.equal(fixture.store.listDrawGuessWordBanks().length, 1);
+
+  assert.throws(() =>
+    fixture.store.createDrawGuessWordBank({
+      bankId: 'bank-too-small',
+      name: '太少',
+      prompt: '太少',
+      words: words.slice(0, 5),
+      now: 501,
+    }),
+  );
+
+  assert.equal(fixture.store.deleteDrawGuessWordBank('bank-space'), true);
+  assert.equal(fixture.store.getDrawGuessWordBank('bank-space'), null);
+  assert.equal(fixture.store.deleteDrawGuessWordBank('bank-space'), false);
+});

@@ -1,9 +1,11 @@
 /** 你画我猜的计分常量与纯函数。后台用它算分，界面用它展示规则和得分明细。 */
 
 export const ROUND_SECONDS = 90;
+export const ROUND_SECONDS_OPTIONS = [60, 90, 120, 180] as const;
+export type RoundSecondsOption = (typeof ROUND_SECONDS_OPTIONS)[number];
 export const ANSWER_CHANCES = 3;
 
-/** 时间分：每 15 秒一档，档位起点包含在内，第 90 秒仍算最后一档。 */
+/** 时间分：默认 90 秒按每 15 秒一档；自定义时长按总时长等比切分 6 档。 */
 export const TIME_TIERS: readonly { from: number; points: number }[] = [
   { from: 0, points: 50 },
   { from: 15, points: 40 },
@@ -20,17 +22,19 @@ export const PAINTER_SHARE_POINTS = 60;
 export const PAINTER_QUICK_BONUS = 20;
 export const PAINTER_QUICK_SECONDS = 30;
 
-export function timeTierIndex(elapsedSeconds: number): number {
-  const clamped = Math.min(Math.max(elapsedSeconds, 0), ROUND_SECONDS);
+export function timeTierIndex(elapsedSeconds: number, roundSeconds = ROUND_SECONDS): number {
+  const total = roundSeconds > 0 ? roundSeconds : ROUND_SECONDS;
+  const scale = total / ROUND_SECONDS;
+  const clamped = Math.min(Math.max(elapsedSeconds, 0), total);
   let index = 0;
   TIME_TIERS.forEach((tier, i) => {
-    if (clamped >= tier.from) index = i;
+    if (clamped >= tier.from * scale) index = i;
   });
   return index;
 }
 
-export function timePoints(elapsedSeconds: number): number {
-  return TIME_TIERS[timeTierIndex(elapsedSeconds)]?.points ?? 0;
+export function timePoints(elapsedSeconds: number, roundSeconds = ROUND_SECONDS): number {
+  return TIME_TIERS[timeTierIndex(elapsedSeconds, roundSeconds)]?.points ?? 0;
 }
 
 /** rank 从 1 开始。 */
@@ -48,13 +52,14 @@ export function painterScore(
   correctCount: number,
   guesserCount: number,
   firstCorrectSeconds: number | undefined,
+  roundSeconds = ROUND_SECONDS,
 ): PainterScore {
+  const total = roundSeconds > 0 ? roundSeconds : ROUND_SECONDS;
+  const quickLimit = PAINTER_QUICK_SECONDS * (total / ROUND_SECONDS);
   const share =
     guesserCount > 0 ? Math.round((PAINTER_SHARE_POINTS * correctCount) / guesserCount) : 0;
   const quickBonus =
-    firstCorrectSeconds !== undefined && firstCorrectSeconds < PAINTER_QUICK_SECONDS
-      ? PAINTER_QUICK_BONUS
-      : 0;
+    firstCorrectSeconds !== undefined && firstCorrectSeconds < quickLimit ? PAINTER_QUICK_BONUS : 0;
   return { share, quickBonus, total: share + quickBonus };
 }
 

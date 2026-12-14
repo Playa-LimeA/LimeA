@@ -1,7 +1,18 @@
 import { useRef, useState } from 'react';
-import { Bot, Check, Image as ImageIcon, LoaderCircle, Plus, X } from 'lucide-react';
+import {
+  Bot,
+  Check,
+  Image as ImageIcon,
+  LoaderCircle,
+  Palette,
+  Plus,
+  Volume2,
+  X,
+} from 'lucide-react';
 import type { DesktopApi } from '../../../../shared/contracts/app';
+import { SoundSection } from './audio/sound-settings';
 import { CharacterModelsSection } from './character-models';
+import { DrawGuessSettingsSection } from './draw-guess-settings';
 import { useTranslation } from 'react-i18next';
 import { AppIcon } from './app-icon';
 import {
@@ -16,8 +27,10 @@ import { customChoice, WALLPAPERS, type WallpaperId } from './wallpapers';
 
 const WALLPAPER_TINT = ['#4fb6ec', '#1f5fa8'] as const;
 const MODELS_TINT = ['#b48cf2', '#5b3aa8'] as const;
+const SOUND_TINT = ['#ff8a65', '#d8433b'] as const;
+const DRAW_GUESS_TINT = ['#4c6fff', '#2230a8'] as const;
 
-type SettingsPage = 'wallpaper' | 'models';
+type SettingsPage = 'wallpaper' | 'sound' | 'models' | 'draw-guess';
 
 type Notice = CustomWallpaperErrorCode | 'load';
 
@@ -38,10 +51,22 @@ export function SettingsApp({
       label: t('gameCenter.settings.wallpaper'),
     },
     {
+      id: 'sound' as const,
+      glyph: Volume2,
+      tint: SOUND_TINT,
+      label: t('gameCenter.settings.sound'),
+    },
+    {
       id: 'models' as const,
       glyph: Bot,
       tint: MODELS_TINT,
       label: t('gameCenter.settings.characterModels'),
+    },
+    {
+      id: 'draw-guess' as const,
+      glyph: Palette,
+      tint: DRAW_GUESS_TINT,
+      label: t('gameCenter.games.draw-guess.name'),
     },
   ];
   const current = pages.find((item) => item.id === page)!;
@@ -72,8 +97,12 @@ export function SettingsApp({
         </h2>
         {page === 'wallpaper' ? (
           <WallpaperSection wallpaper={wallpaper} />
-        ) : (
+        ) : page === 'sound' ? (
+          <SoundSection />
+        ) : page === 'models' ? (
           <CharacterModelsSection services={services} />
+        ) : (
+          <DrawGuessSettingsSection services={services} />
         )}
       </section>
     </div>

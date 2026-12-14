@@ -110,12 +110,13 @@ export function describePromptParts(
       ? [
           `你正处于平票补充阶段（平票座位：${state.game.tied.map((id) => seatOf(state, id).name).join('、')}）。`,
           `请再补充一句描述你手里词的特征，最多 ${max} 个字，不能重复你之前说过的话，绝对不能出现你自己的词。`,
-          '只返回 JSON：{"text": "..."}。',
+          '把这句话本身填进 text 字段，字段里只放要说的话，不要再写 JSON 或字段名。',
         ].join('\n')
       : [
           `现在轮到你描述自己的词（最多 ${max} 个字）。`,
           '像真人一样说一个具体但不过分直白的特征，不要照抄别人已经说过的句子；如果你怀疑自己可能是卧底，可以说得含糊些、尽量贴近大家的描述方向。',
-          '绝对不能说出你自己的词。只返回 JSON：{"text": "..."}。',
+          `绝对不能说出你自己的词。一句话说完，不要超过 ${max} 个字。`,
+          '把这句话本身填进 text 字段，字段里只放要说的话，不要再写 JSON 或字段名。',
         ].join('\n');
   return { ...base, task };
 }
@@ -125,7 +126,7 @@ export function statementPromptParts(state: MatchState, seatId: string): Underco
   const task = [
     `描述阶段已结束，现在轮到你在投票前发言（最多 ${MAX_STATEMENT_CHARS} 个字）。`,
     '说说你怀疑谁、替自己辩解，或者回应前面别人的说法；绝对不能说出你自己的词。',
-    '发言返回 {"say": "..."}；如果确实不想发言返回 {"silent": true}。',
+    '把要说的话本身填进 say 字段，字段里不要再写 JSON 或字段名；确实不想发言时把 silent 设为 true。',
   ].join('\n');
   return { ...base, task };
 }
@@ -142,7 +143,7 @@ export function votePromptParts(
     isRevote
       ? `现在进入平票重投。本轮可投的人（只能从这里选一个名字）：${candidateNames.join('、')}。`
       : `现在进入投票阶段。本轮可投的人（只能从这里选一个名字，不能投自己）：${candidateNames.join('、')}。`,
-    `返回 {"vote": "座位名", "reason": "不超过${MAX_REASON_CHARS}字的理由"}，或弃权返回 {"abstain": true}。`,
+    `vote 字段填你要投的人的名字，reason 字段填不超过 ${MAX_REASON_CHARS} 个字的理由（只写理由本身）；弃权时把 abstain 设为 true。`,
     '理由里同样不能说出你自己的词。',
   ].join('\n');
   return { ...base, task };

@@ -32,6 +32,26 @@ test(
     assert.ok(readFileSync(koffiBinary).length > 0, 'koffi.node unpacked');
     const catalogLicense = join('packages', 'model-catalog', 'LICENSE');
     assert.deepEqual(extractFile(archive, catalogLicense), readFileSync(catalogLicense));
+    // 游戏中心的背景音乐按文件打包，音效内嵌进游戏中心的代码块。
+    const entries = listPackage(archive, { isPack: false }).map((entry) =>
+      entry.replaceAll('\\', '/'),
+    );
+    for (const track of ['draw-guess', 'undercover'])
+      assert.ok(
+        entries.some((entry) =>
+          new RegExp(`/out/renderer/assets/${track}-[^/]+\\.ogg$`).test(entry),
+        ),
+        `${track} 背景音乐`,
+      );
+    const gameCenterChunk = entries.find((entry) =>
+      /\/out\/renderer\/assets\/game-center-app-[^/]+\.js$/.test(entry),
+    );
+    assert.ok(gameCenterChunk, '游戏中心代码块');
+    assert.match(
+      extractFile(archive, join(...gameCenterChunk.slice(1).split('/'))).toString('utf8'),
+      /data:audio\/ogg;base64,/,
+      '音效已内嵌',
+    );
   },
 );
 

@@ -159,6 +159,9 @@ export function createDesktopClient(i18n: i18n): DesktopApi {
     getUserAvatar: () => bridge.getUserAvatar(),
     chooseUserAvatar: () => bridge.chooseUserAvatar(),
     clearUserAvatar: () => bridge.clearUserAvatar(),
+    getUserCover: () => bridge.getUserCover(),
+    chooseUserCover: () => bridge.chooseUserCover(),
+    clearUserCover: () => bridge.clearUserCover(),
     getFirstLaunchState: () => bridge.getFirstLaunchState(),
     chooseFirstLaunchAvatar: () => bridge.chooseFirstLaunchAvatar(),
     async completeFirstLaunch(input, deferHandoff) {

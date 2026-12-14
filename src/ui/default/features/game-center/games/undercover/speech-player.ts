@@ -3,7 +3,7 @@ import type { GameSpeechEvent } from '../../../../../../shared/contracts/game-ce
 import { SPEECH_MAX_AUDIO_BYTES } from '../../../../../../shared/contracts/speech';
 
 /** 等合成结果的上限；超过就当这句没读出来。 */
-const SYNTHESIS_WAIT_MS = 30_000;
+const SYNTHESIS_WAIT_MS = 12_000;
 /** 事件可能早于 speak 的回执到达，先按编号暂存最近的几条。 */
 const EARLY_EVENTS = 16;
 
@@ -14,7 +14,17 @@ export type SpeakResult = 'played' | 'failed' | 'stopped';
  * 台词很短，不走主窗口播放模块的分块流式播放；请求编号由后台生成，
  * 所以事件按编号先暂存，拿到回执后再对上。
  */
-export function createSpeechPlayer(services: DesktopApi) {
+/**
+ * onPlaying：一句台词真正开始出声时回调 true，播完、失败或被停止时回调 false。
+ * 对局页用它在朗读时压低背景音乐；播放器本身不依赖音频引擎。
+ */
+export function createSpeechPlayer(services: DesktopApi, onPlaying?: (playing: boolean) => void) {
+  let playing = false;
+  const setPlaying = (next: boolean) => {
+    if (playing === next) return;
+    playing = next;
+    onPlaying?.(next);
+  };
   const early = new Map<string, GameSpeechEvent>();
   const waiting = new Map<string, (event: GameSpeechEvent) => void>();
   let generation = 0;
@@ -23,20 +33,27 @@ export function createSpeechPlayer(services: DesktopApi) {
   let url: string | undefined;
   let settle: ((result: SpeakResult) => void) | undefined;
 
-  const off = services.onGameCenterEvent((event) => {
-    if (event.type !== 'speech') return;
-    const waiter = waiting.get(event.event.requestId);
-    if (waiter) {
-      waiting.delete(event.event.requestId);
-      waiter(event.event);
-      return;
-    }
-    early.set(event.event.requestId, event.event);
-    if (early.size > EARLY_EVENTS) {
-      const oldest = early.keys().next().value;
-      if (oldest !== undefined) early.delete(oldest);
-    }
-  });
+  let off: (() => void) | undefined;
+  /**
+   * 按需订阅事件。开发模式的 StrictMode 会先卸载再挂载一次组件，
+   * 卸载时 dispose 会退订；不按需重新订阅的话，之后每句都收不到合成结果，
+   * 只能干等 30 秒超时。
+   */
+  const listen = () =>
+    (off ??= services.onGameCenterEvent((event) => {
+      if (event.type !== 'speech') return;
+      const waiter = waiting.get(event.event.requestId);
+      if (waiter) {
+        waiting.delete(event.event.requestId);
+        waiter(event.event);
+        return;
+      }
+      early.set(event.event.requestId, event.event);
+      if (early.size > EARLY_EVENTS) {
+        const oldest = early.keys().next().value;
+        if (oldest !== undefined) early.delete(oldest);
+      }
+    }));
 
   function release() {
     if (audio) {
@@ -72,6 +89,7 @@ export function createSpeechPlayer(services: DesktopApi) {
   /** 读一条台词，读完、失败或被停止时返回。新的一句会先停掉上一句。 */
   async function speak(matchId: string, entryId: number): Promise<SpeakResult> {
     await stop();
+    listen();
     const epoch = ++generation;
     const stopped = new Promise<SpeakResult>((resolve) => {
       settle = resolve;
@@ -113,6 +131,7 @@ export function createSpeechPlayer(services: DesktopApi) {
       return new Promise<SpeakResult>((resolve) => {
         element.onended = () => resolve('played');
         element.onerror = () => resolve('failed');
+        element.onplaying = () => setPlaying(true);
         element.play().catch(() => resolve('failed'));
       });
     };
@@ -120,6 +139,7 @@ export function createSpeechPlayer(services: DesktopApi) {
     if (epoch === generation) {
       settle = undefined;
       release();
+      setPlaying(false);
     }
     return result;
   }
@@ -130,6 +150,7 @@ export function createSpeechPlayer(services: DesktopApi) {
     const id = requestId;
     requestId = undefined;
     release();
+    setPlaying(false);
     settle?.('stopped');
     settle = undefined;
     if (id) await services.gameCenterRequest({ op: 'stop-speech', requestId: id }).catch(() => {});
@@ -139,7 +160,8 @@ export function createSpeechPlayer(services: DesktopApi) {
     speak,
     stop,
     async dispose() {
-      off();
+      off?.();
+      off = undefined;
       await stop();
       early.clear();
       waiting.clear();

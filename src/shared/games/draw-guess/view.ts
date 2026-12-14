@@ -103,6 +103,8 @@ export interface MatchView {
   sequence: number;
   status: 'active' | 'paused' | 'finished' | 'abandoned';
   banter: BanterLevel;
+  /** 本局单轮作画时长（秒），默认 90。 */
+  roundSeconds: number;
   modelLabel: string;
   seats: SeatView[];
   userSeat: string;
@@ -115,6 +117,14 @@ export interface MatchView {
   snapshotRequests: string[];
   /** 角色画家正在构思（首次作画的调用进行中）。 */
   thinking: boolean;
+}
+
+export interface DrawGuessWordBankSummary {
+  bankId: string;
+  name: string;
+  prompt: string;
+  wordCount: number;
+  createdAt: number;
 }
 
 export interface MatchSummary {

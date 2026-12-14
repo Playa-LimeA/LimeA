@@ -320,8 +320,8 @@ export function createUndercoverService(options: UndercoverServiceOptions) {
               }
               feedback =
                 verdict.reason === 'own-word'
-                  ? '上一次的发言包含了你自己的词，绝对不能说出自己的词，请重新发言或返回 {"silent": true}。'
-                  : '请说一句简短的发言，或返回 {"silent": true}。';
+                  ? '上一次的发言包含了你自己的词，绝对不能说出自己的词。请重新发言，或者把 silent 设为 true。'
+                  : '请在 say 字段里说一句简短的发言，或者把 silent 设为 true。';
             } else {
               const parsed = describeOutputSchema.parse(raw);
               const verdict = rules.checkCharacterSpeech(parsed.text, ownWord, maxChars);
@@ -341,7 +341,7 @@ export function createUndercoverService(options: UndercoverServiceOptions) {
           } catch (error) {
             if (signal.aborted) return;
             if (error instanceof Error && error.name === 'TimeoutError') break;
-            feedback = '上一次输出不是要求的 JSON 结构，请严格按要求返回。';
+            feedback = '上一次没有按要求填写字段，请按字段要求重新回答。';
           }
         }
         if (signal.aborted) return;
@@ -406,11 +406,11 @@ export function createUndercoverService(options: UndercoverServiceOptions) {
               reason = rules.sanitizeVoteReason(parsed.reason, ownWord);
               break;
             }
-            feedback = `只能从可投名单（${candidateNames}）里选一个名字，不能投自己或不存在的人，或者返回 {"abstain": true}。`;
+            feedback = `只能从可投名单（${candidateNames}）里选一个名字填进 vote 字段，不能投自己或不存在的人；也可以把 abstain 设为 true 弃权。`;
           } catch (error) {
             if (signal.aborted) return;
             if (error instanceof Error && error.name === 'TimeoutError') break;
-            feedback = '上一次输出不是要求的 JSON 结构，请严格按要求返回。';
+            feedback = '上一次没有按要求填写字段，请按字段要求重新回答。';
           }
         }
         if (signal.aborted) return;

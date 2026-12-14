@@ -32,6 +32,8 @@ export interface SeatActor {
   name: string;
   color: string;
   avatar?: string | null;
+  /** 角色卡的 3:4 封面，作为立绘显示；没有时画占位剪影。 */
+  portrait?: string | null;
   isUser?: boolean;
   model: string;
   voice: string | null;

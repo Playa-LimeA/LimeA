@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Dialog as DialogPrimitive } from 'radix-ui';
-import { CalendarDays, Mars, Shield, UserRound, Venus, X } from 'lucide-react';
+import { CalendarDays, ImageIcon, Mars, Shield, UserRound, Venus, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { DesktopApi } from '../../../../shared/contracts/app';
 import { DEFAULT_USER_PROFILE, type UserProfile } from '../../../../shared/contracts/user-profile';
@@ -63,6 +63,8 @@ export function UserProfileDialog({
   const [saveFailed, setSaveFailed] = useState(false);
   const [avatarBusy, setAvatarBusy] = useState(false);
   const [avatarError, setAvatarError] = useState<string | null>(null);
+  // 立绘封面只在这个弹窗里展示和修改，打开时自行读取。
+  const [coverUrl, setCoverUrl] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -72,6 +74,14 @@ export function UserProfileDialog({
     setSaveFailed(false);
     // 每次打开都清掉上次的头像错误，避免残留提示。
     setAvatarError(null);
+    void services
+      .getUserCover()
+      .then((saved) => {
+        if (current) setCoverUrl(saved);
+      })
+      .catch(() => {
+        if (current) setCoverUrl(null);
+      });
     void services
       .getUserProfile()
       .then((saved) => {
@@ -142,6 +152,37 @@ export function UserProfileDialog({
       onAvatarChange(null);
     } catch {
       setAvatarError(t('settings.userProfile.avatarFailed'));
+    } finally {
+      setAvatarBusy(false);
+    }
+  };
+
+  // 立绘封面：选中即由主进程保存，失败原因和头像共用一条提示。
+  const chooseCover = async (): Promise<void> => {
+    setAvatarBusy(true);
+    setAvatarError(null);
+    try {
+      const result = await services.chooseUserCover();
+      if (result.status === 'selected') setCoverUrl(result.coverUrl);
+      else if (result.status === 'too-large')
+        setAvatarError(t('settings.userProfile.avatarTooLarge'));
+      else if (result.status === 'unsupported')
+        setAvatarError(t('settings.userProfile.avatarUnsupported'));
+    } catch {
+      setAvatarError(t('settings.userProfile.coverFailed'));
+    } finally {
+      setAvatarBusy(false);
+    }
+  };
+
+  const removeCover = async (): Promise<void> => {
+    setAvatarBusy(true);
+    setAvatarError(null);
+    try {
+      await services.clearUserCover();
+      setCoverUrl(null);
+    } catch {
+      setAvatarError(t('settings.userProfile.coverFailed'));
     } finally {
       setAvatarBusy(false);
     }
@@ -227,6 +268,41 @@ export function UserProfileDialog({
                     variant="outline"
                   >
                     {t('settings.userProfile.avatarRemove')}
+                  </Button>
+                )}
+              </div>
+            </div>
+            <div className="user-profile-identity user-profile-cover-row">
+              <span aria-hidden="true" className="user-profile-cover">
+                {coverUrl ? (
+                  <img alt="" className="user-avatar-image" src={coverUrl} />
+                ) : (
+                  <ImageIcon className="size-icon-md" strokeWidth={1.6} />
+                )}
+              </span>
+              <div className="user-profile-identity-text">
+                <strong>{t('settings.userProfile.cover')}</strong>
+                <p>{t('settings.userProfile.coverHint')}</p>
+              </div>
+              <div className="user-profile-avatar-actions">
+                <Button
+                  disabled={disabled || avatarBusy}
+                  onClick={() => void chooseCover()}
+                  type="button"
+                  variant="outline"
+                >
+                  {coverUrl
+                    ? t('settings.userProfile.coverChange')
+                    : t('settings.userProfile.coverChoose')}
+                </Button>
+                {coverUrl && (
+                  <Button
+                    disabled={disabled || avatarBusy}
+                    onClick={() => void removeCover()}
+                    type="button"
+                    variant="outline"
+                  >
+                    {t('settings.userProfile.coverRemove')}
                   </Button>
                 )}
               </div>

@@ -3,6 +3,9 @@ import type { DesktopApi } from '../../../../shared/contracts/app';
 import { Dices, Landmark, Palette, Search, VenetianMask, type LucideIcon } from 'lucide-react';
 import drawGuessIcon from '../../assets/game-center/draw-guess/icon.jpg';
 import undercoverIcon from '../../assets/game-center/undercover/icon.jpg';
+import bluffTavernIcon from '../../assets/game-center/bluff-tavern/icon.jpg';
+import mysteryScriptIcon from '../../assets/game-center/mystery-script/icon.jpg';
+import estateTycoonIcon from '../../assets/game-center/estate-tycoon/icon.jpg';
 
 export type GameId =
   'draw-guess' | 'undercover' | 'bluff-tavern' | 'estate-tycoon' | 'mystery-script';
@@ -60,9 +63,9 @@ export const GAMES: readonly GameEntry[] = [
     status: 'available',
     load: () => import('./games/undercover'),
   },
-  entry('bluff-tavern', Dices, ['#e0894d', '#8a3418']),
-  entry('estate-tycoon', Landmark, ['#5cc27e', '#1d6b42']),
-  entry('mystery-script', Search, ['#8a7ee8', '#30287a']),
+  { ...entry('bluff-tavern', Dices, ['#e0894d', '#8a3418']), icon: bluffTavernIcon },
+  { ...entry('estate-tycoon', Landmark, ['#5cc27e', '#1d6b42']), icon: estateTycoonIcon },
+  { ...entry('mystery-script', Search, ['#8a7ee8', '#30287a']), icon: mysteryScriptIcon },
 ];
 
 export function findGame(id: GameId): GameEntry | undefined {

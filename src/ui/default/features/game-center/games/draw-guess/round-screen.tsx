@@ -64,10 +64,18 @@ export function RoundScreen({
   const correct = Object.values(round.guessers).filter(
     (guesser) => guesser.rank !== undefined,
   ).length;
-  const remaining = Math.max(0, Math.ceil(90 - (round.phase === 'drawing' ? elapsed : 90)));
-  const tier = timeTierIndex(round.phase === 'drawing' ? elapsed : 90);
+  const roundSeconds = view.roundSeconds;
+  const remaining = Math.max(
+    0,
+    Math.ceil(roundSeconds - (round.phase === 'drawing' ? elapsed : roundSeconds)),
+  );
+  const tier = timeTierIndex(round.phase === 'drawing' ? elapsed : roundSeconds, roundSeconds);
   const progress =
-    round.phase === 'drawing' ? Math.min(1, elapsed / 90) : round.phase === 'reveal' ? 1 : 0;
+    round.phase === 'drawing'
+      ? Math.min(1, elapsed / roundSeconds)
+      : round.phase === 'reveal'
+        ? 1
+        : 0;
   const totals = Object.fromEntries(
     view.seats.map((seat) => [seat.id, view.totals[seat.id]?.total ?? 0]),
   );
@@ -156,6 +164,7 @@ export function RoundScreen({
               guessers={Object.keys(round.guessers).length}
               painter={userPaints}
               phase={round.phase}
+              roundSeconds={roundSeconds}
               self={self}
             />
           </div>
@@ -363,6 +372,7 @@ function NowWorth({
   guessers,
   painter,
   phase,
+  roundSeconds,
 }: {
   self: RoundView['guessers'][string] | undefined;
   elapsed: number;
@@ -370,13 +380,14 @@ function NowWorth({
   guessers: number;
   painter: boolean;
   phase: RoundView['phase'];
+  roundSeconds: number;
 }) {
   const { t } = useTranslation('shell');
   let text: string;
   if (painter) text = t('gameCenter.drawGuess.worth.painter', { correct, total: guessers });
   else if (self?.correctAt !== undefined)
     text = t('gameCenter.drawGuess.worth.done', {
-      points: timePoints(self.correctAt) + rankPoints(self.rank ?? 1),
+      points: timePoints(self.correctAt, roundSeconds) + rankPoints(self.rank ?? 1),
     });
   else if (self && self.chancesLeft === 0) text = t('gameCenter.drawGuess.worth.out');
   else if (phase === 'reveal') return null;
@@ -385,7 +396,7 @@ function NowWorth({
     return (
       <p className="dg-worth">
         {t('gameCenter.drawGuess.worth.label')}
-        <strong>+{timePoints(elapsed)}</strong>
+        <strong>+{timePoints(elapsed, roundSeconds)}</strong>
         <span>{t('gameCenter.drawGuess.worth.time')}</span>
         <strong>+{rankPoints(correct + 1)}</strong>
         <span>{t('gameCenter.drawGuess.worth.rank')}</span>

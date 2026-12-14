@@ -34,6 +34,13 @@ export type UserProfile = z.infer<typeof userProfileSchema>;
 
 export type { ChooseAvatarResult } from './avatars';
 
+/** 选择立绘封面的结果；选中后主进程已保存，coverUrl 是 3:4 WebP data URL。 */
+export type ChooseCoverResult =
+  | { status: 'selected'; coverUrl: string }
+  | { status: 'canceled' }
+  | { status: 'too-large' }
+  | { status: 'unsupported' };
+
 export const DEFAULT_USER_PROFILE: UserProfile = {
   nickname: '',
   gender: 'unspecified',
