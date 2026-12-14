@@ -116,6 +116,12 @@ export const undercoverRequestSchema = z.discriminatedUnion('op', [
     matchId,
     clientActionId,
   }),
+  /** 朗读这一局记录里的一条角色台词。文本和音色都由后台从对局状态和角色绑定里取。 */
+  z.strictObject({
+    op: z.literal('speak'),
+    matchId,
+    entryId: z.number().int().positive(),
+  }),
 ]);
 export type UndercoverRequest = z.infer<typeof undercoverRequestSchema>;
 
@@ -130,6 +136,11 @@ const sharedRequestSchema = z.discriminatedUnion('op', [
     selection: modelSelection.nullable(),
   }),
   z.strictObject({ op: z.literal('describe-model') }),
+  /** 游戏中心角色列表里每位角色绑定的音色名，以及语音功能是否开启。 */
+  z.strictObject({ op: z.literal('speech-voices') }),
+  /** 停止、取回只接受后台为游戏中心生成的请求编号。 */
+  z.strictObject({ op: z.literal('stop-speech'), requestId: z.string().uuid() }),
+  z.strictObject({ op: z.literal('speech-audio'), requestId: z.string().uuid() }),
 ]);
 
 const gameRequestSchema = z.discriminatedUnion('game', [
@@ -204,12 +215,23 @@ export type GameCenterResponse =
   | { op: 'match'; game: 'draw-guess'; view: MatchView }
   | { op: 'match'; game: 'undercover'; view: UndercoverMatchView }
   | { op: 'deleted' }
+  | { op: 'speech-voices'; enabled: boolean; voices: Record<string, string | null> }
+  | { op: 'speech-accepted'; requestId: string }
+  | { op: 'speech-stopped' }
+  | { op: 'speech-audio'; base64: string; format: 'mp3' | 'wav' }
   | { op: 'accepted'; game: 'draw-guess'; view: MatchView }
   | { op: 'accepted'; game: 'undercover'; view: UndercoverMatchView };
 
+/** 游戏中心朗读请求的进度。不含缓存编号，音频按请求编号用 speech-audio 取回。 */
+export type GameSpeechEvent =
+  | { requestId: string; type: 'complete' }
+  | { requestId: string; type: 'cancelled' }
+  | { requestId: string; type: 'error'; code: string };
+
 export type GameCenterEvent =
   | { type: 'match'; game: 'draw-guess'; view: MatchView }
-  | { type: 'match'; game: 'undercover'; view: UndercoverMatchView };
+  | { type: 'match'; game: 'undercover'; view: UndercoverMatchView }
+  | { type: 'speech'; event: GameSpeechEvent };
 
 export const GAME_CENTER_ERRORS = [
   'game-invalid-request',
@@ -220,6 +242,10 @@ export const GAME_CENTER_ERRORS = [
   'game-model-no-vision',
   'game-character-missing',
   'game-own-word',
+  'game-speech-unavailable',
+  'game-speech-no-voice',
+  'game-speech-busy',
+  'game-speech-failed',
   'game-rule',
   'game-operation-failed',
 ] as const;

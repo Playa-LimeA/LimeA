@@ -8,6 +8,7 @@ import test from 'node:test';
 import type { ElectronApplication, Page } from 'playwright';
 import { _electron as electron } from 'playwright';
 import type { DesktopApi } from '../src/shared/contracts/app.ts';
+import { DESKTOP_IPC } from '../src/shared/protocol/desktop-ipc.ts';
 import { protocolStream } from './fixtures/model-protocol-stream.ts';
 
 declare const window: Window & { limea: DesktopApi };
@@ -17,6 +18,109 @@ const electronPath: string = createRequire(import.meta.url)('electron');
 const shots = process.env.LIMEA_UNDERCOVER_SHOTS;
 
 const VOTE_PRIORITY = ['小葵', '阿杰', '米拉', '阿柠'] as const;
+
+/** 1 秒静音 WAV，作为假语音渠道返回的音频。 */
+function silentWave() {
+  const samples = 8_000;
+  const bytes = Buffer.alloc(44 + samples * 2);
+  bytes.write('RIFF');
+  bytes.writeUInt32LE(bytes.length - 8, 4);
+  bytes.write('WAVEfmt ', 8);
+  bytes.writeUInt32LE(16, 16);
+  bytes.writeUInt16LE(1, 20);
+  bytes.writeUInt16LE(1, 22);
+  bytes.writeUInt32LE(8_000, 24);
+  bytes.writeUInt32LE(16_000, 28);
+  bytes.writeUInt16LE(2, 32);
+  bytes.writeUInt16LE(16, 34);
+  bytes.write('data', 36);
+  bytes.writeUInt32LE(samples * 2, 40);
+  return bytes.toString('base64');
+}
+
+/**
+ * 假语音渠道：只替换主进程里游戏中心请求的朗读部分，其余请求原样转给真实处理器。
+ * 后台的分流和权限由单元测试覆盖，这里验证窗口里的请求、事件、取音频和播放推进。
+ */
+async function fakeGameSpeech(app: ElectronApplication) {
+  await app.evaluate(
+    ({ ipcMain }, { channels, base64 }) => {
+      type Handler = (event: Electron.IpcMainInvokeEvent, input: unknown) => Promise<unknown>;
+      const handlers = Reflect.get(ipcMain, '_invokeHandlers') as Map<string, Handler>;
+      const original = handlers.get(channels.gameCenterRequest)!;
+      const stats = { speaks: 0, reads: 0, stops: 0, entries: [] as number[] };
+      Reflect.set(globalThis, 'gameSpeechStats', stats);
+      const issued = new Set<string>();
+      ipcMain.removeHandler(channels.gameCenterRequest);
+      ipcMain.handle(channels.gameCenterRequest, async (event, raw: unknown) => {
+        const input = raw as {
+          op: string;
+          requestId?: string;
+          game?: string;
+          input?: { op: string; entryId?: number };
+        };
+        if (input.op === 'speech-voices') {
+          const result = (await original(event, { op: 'list-characters' })) as {
+            ok: boolean;
+            value: { characters: { characterId: string }[] };
+          };
+          return {
+            ok: true,
+            value: {
+              op: 'speech-voices',
+              enabled: true,
+              voices: Object.fromEntries(
+                result.value.characters.map((item) => [item.characterId, '测试音色']),
+              ),
+            },
+          };
+        }
+        if (input.op === 'game' && input.input?.op === 'speak') {
+          stats.speaks++;
+          stats.entries.push(input.input.entryId ?? 0);
+          const requestId = crypto.randomUUID();
+          issued.add(requestId);
+          setTimeout(() => {
+            if (!event.sender.isDestroyed())
+              event.sender.send(channels.gameCenterEvent, {
+                type: 'speech',
+                event: { requestId, type: 'complete' },
+              });
+          }, 30);
+          return { ok: true, value: { op: 'speech-accepted', requestId } };
+        }
+        if (input.op === 'speech-audio') {
+          if (!input.requestId || !issued.delete(input.requestId))
+            return { ok: false, code: 'game-speech-failed' };
+          stats.reads++;
+          return { ok: true, value: { op: 'speech-audio', base64, format: 'wav' } };
+        }
+        if (input.op === 'stop-speech') {
+          stats.stops++;
+          return { ok: true, value: { op: 'speech-stopped' } };
+        }
+        return original(event, raw);
+      });
+    },
+    { channels: DESKTOP_IPC, base64: silentWave() },
+  );
+}
+
+/** 静音并统计游戏窗口里真正开始播放的音频。 */
+async function watchAudio(page: Page) {
+  await page.evaluate(() => {
+    const stats = { playing: 0 };
+    Reflect.set(window, 'gameAudioStats', stats);
+    const host = window as unknown as { Audio: typeof Audio };
+    const NativeAudio = host.Audio;
+    host.Audio = function (src?: string) {
+      const element = new NativeAudio(src);
+      element.muted = true;
+      element.addEventListener('playing', () => stats.playing++);
+      return element;
+    } as unknown as typeof Audio;
+  });
+}
 
 interface ChatRequestMessage {
   content?: string | Array<{ text?: string }>;
@@ -169,8 +273,10 @@ test(
       );
 
       const pageErrors: string[] = [];
+      await fakeGameSpeech(app);
       let game = await openGameCenter(app, main);
       game.on('pageerror', (error) => pageErrors.push(String(error)));
+      await watchAudio(game);
 
       await game.locator('.game-tile[data-game-id="undercover"]').click();
       await game.waitForSelector('.uc-roster-list button[aria-pressed="true"]');
@@ -184,7 +290,13 @@ test(
         4,
         '开局页自动选中 4 位角色，共 5 人局',
       );
-      assert.equal(await game.locator('.uc-switch').count(), 0, '朗读通道未确认前隐藏朗读开关');
+      const readSwitch = game.locator('.uc-switch');
+      assert.equal(await readSwitch.getAttribute('aria-checked'), 'true', '语音可用时默认开启朗读');
+      assert.match(
+        (await game.locator('.uc-plate-meta').nth(1).textContent()) ?? '',
+        /测试音色/,
+        '开局页座位下显示角色绑定的音色',
+      );
       assert.equal(
         await game.locator('.uc-plate-name').first().textContent(),
         '阿测',
@@ -255,6 +367,7 @@ test(
             await closed;
             game = await openGameCenter(app, main);
             game.on('pageerror', (error) => pageErrors.push(String(error)));
+            await watchAudio(game);
             const continueCard = game.locator('.gc-continue');
             await continueCard.waitFor({ timeout: 15_000 });
             const continueText = (await continueCard.textContent()) ?? '';
@@ -331,6 +444,20 @@ test(
       await shot(game, '8-home-done');
 
       assert.deepEqual(pageErrors, [], '游戏窗口没有未捕获的错误');
+      const speechStats = (await app.evaluate(() =>
+        Reflect.get(globalThis, 'gameSpeechStats'),
+      )) as {
+        speaks: number;
+        reads: number;
+        entries: number[];
+      };
+      assert.ok(speechStats.speaks >= 1, '角色台词发起了朗读');
+      assert.ok(speechStats.reads >= 1, '合成完成后按请求编号取回了音频');
+      assert.equal(
+        new Set(speechStats.entries).size,
+        speechStats.entries.length,
+        '每条台词只朗读一次',
+      );
       assert.ok(state.calls.includes('describe'), '模型收到描述调用');
       assert.ok(state.calls.includes('statement'), '模型收到发言调用');
       assert.ok(state.calls.includes('vote'), '模型收到投票调用');

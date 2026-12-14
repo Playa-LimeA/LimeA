@@ -29,6 +29,7 @@ import {
   voteOutputSchema,
   votePromptParts,
 } from './ai-prompts.ts';
+import type { GameSpeech } from '../kernel/game-speech.ts';
 import * as rules from './rules.ts';
 
 export const GAME_ID = 'undercover' as const;
@@ -56,6 +57,8 @@ export interface UndercoverServiceOptions {
   random?: () => number;
   /** 诊断日志；不含用户内容。 */
   log?: (message: string) => void;
+  /** 朗读通道；不提供时朗读请求一律返回不可用。 */
+  speech?: Pick<GameSpeech, 'speak'>;
 }
 
 type Runtime = MatchRuntime<rules.MatchState, undefined>;
@@ -446,6 +449,31 @@ export function createUndercoverService(options: UndercoverServiceOptions) {
     rt.publish(runtime);
   }
 
+  /**
+   * 朗读当前这一局记录里的一条角色台词：只接受进行中的对局、角色座位、
+   * 有文字的描述、发言、平票补充和投票理由。文本和音色都不来自窗口。
+   */
+  async function speak(input: Extract<UndercoverRequest, { op: 'speak' }>) {
+    if (!options.speech) throw new GameCenterError('game-speech-unavailable');
+    const runtime = await rt.load(input.matchId);
+    requireActive(runtime);
+    const { state } = runtime;
+    const entry = state.game.log.find((item) => item.id === input.entryId);
+    if (
+      !entry ||
+      (entry.kind !== 'describe' &&
+        entry.kind !== 'statement' &&
+        entry.kind !== 'tie' &&
+        entry.kind !== 'vote') ||
+      !entry.text
+    )
+      throw new GameCenterError('game-invalid-request');
+    const seat = state.seats.find((item) => item.id === entry.seat);
+    if (seat?.kind !== 'character' || !seat.characterId)
+      throw new GameCenterError('game-invalid-request');
+    return options.speech.speak({ characterId: seat.characterId, text: entry.text });
+  }
+
   async function createMatch(
     input: Extract<UndercoverRequest, { op: 'create-match' }>,
   ): Promise<UndercoverMatchView> {
@@ -651,6 +679,8 @@ export function createUndercoverService(options: UndercoverServiceOptions) {
             input.clientActionId,
           ),
         };
+      case 'speak':
+        return { op: 'speech-accepted', requestId: await speak(input) };
       case 'next-game':
         return {
           op: 'match',

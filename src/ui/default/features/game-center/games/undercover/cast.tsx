@@ -53,7 +53,8 @@ export interface CastProps {
   out?: Record<string, { role: Side }>;
   speaking?: string | undefined;
   thinking?: string | undefined;
-  bubble?: { seat: string; text: string } | undefined;
+  /** muted：开了朗读但这句没读出来，气泡里加一个小标记。 */
+  bubble?: { seat: string; text: string; muted?: boolean } | undefined;
   tied?: readonly string[];
   /** 投票或开局页离座时可以点的人。 */
   selectable?: readonly string[];
@@ -153,6 +154,9 @@ export function Cast({
               {bubble?.seat === seat.id && (
                 <p className="uc-bubble" key={bubble.text}>
                   {bubble.text}
+                  {bubble.muted && (
+                    <span className="uc-bubble-muted">{t('gameCenter.undercover.notRead')}</span>
+                  )}
                 </p>
               )}
               {thinking === seat.id && (

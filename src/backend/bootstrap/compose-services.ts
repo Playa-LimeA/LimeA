@@ -606,6 +606,20 @@ export function composeServices(options: {
       (await options.resolveModelConnection?.(selection)) ?? null,
     modelFetch: options.modelFetch,
     emit: (event) => options.onGameCenterEvent?.(event),
+    speech: () =>
+      speech && {
+        async library() {
+          const view = await speech.channels();
+          return {
+            enabled: view.enabled,
+            profiles: view.profiles,
+            characterBindings: view.characterBindings,
+          };
+        },
+        start: (input) => speech.start(input),
+        cancel: (requestId) => speech.cancel(requestId),
+        audio: (cacheKey) => speech.audio(cacheKey),
+      },
   });
   const townEvents = createTownEventService({
     store: database.store,
@@ -852,7 +866,11 @@ export function composeServices(options: {
     provider: createMiniMaxProvider(),
     readMimoReference: readMimoReferenceAudio,
     host: pluginHost,
-    emit: options.onSpeechEvent ?? (() => {}),
+    // 游戏中心发起的朗读由游戏中心认领，其余照旧发给主窗口。
+    emit: (event) => {
+      if (gameCenter.routeSpeechEvent(event)) return;
+      options.onSpeechEvent?.(event);
+    },
     resolveCredential: (ciphertext, binding) =>
       options.resolveSpeechCredential?.({
         providerId: MINIMAX_PROVIDER_ID,

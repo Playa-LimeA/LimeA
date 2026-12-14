@@ -19,7 +19,7 @@ import type { GamePageProps } from '../../game-registry';
 import { ActionBar } from './action-bar';
 import { Cast } from './cast';
 import { Hud } from './hud';
-import { Lobby, MAX_CHARACTERS, type LobbySetup } from './lobby';
+import { Lobby, MAX_CHARACTERS, type LobbySetup, type SpeechVoices } from './lobby';
 import {
   candidatesFor,
   errorCode,
@@ -33,6 +33,7 @@ import {
   type Stage,
 } from './match-client';
 import { FinalResults, GameEnd } from './results';
+import { createSpeechPlayer } from './speech-player';
 import { StagePanel } from './stage-panel';
 import { WordCard } from './word-card';
 import './undercover.css';
@@ -57,7 +58,7 @@ function readSetup(): LobbySetup | undefined {
     const games = [1, 2, 3, 4].includes(parsed.games as number)
       ? (parsed.games as LobbySetup['games'])
       : 1;
-    return { selected, games };
+    return { selected, games, readAloud: parsed.readAloud !== false };
   } catch {
     return undefined;
   }
@@ -297,7 +298,7 @@ export default function UndercoverGame({ services, resumeMatchId }: GamePageProp
   const [matches, setMatches] = useState<UndercoverMatchSummary[]>([]);
   const savedSetup = useRef(readSetup());
   const [setup, setSetupState] = useState<LobbySetup>(
-    () => savedSetup.current ?? { selected: [], games: 1 },
+    () => savedSetup.current ?? { selected: [], games: 1, readAloud: true },
   );
   const setSetup = useCallback((next: LobbySetup) => {
     setSetupState(next);
@@ -306,8 +307,17 @@ export default function UndercoverGame({ services, resumeMatchId }: GamePageProp
   const [match, setMatch] = useState<UndercoverMatchView>();
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState<GameCenterErrorCode>();
+  const [speech, setSpeech] = useState<SpeechVoices>();
 
   const loadLobby = useCallback(async () => {
+    // 音色读不到时只影响朗读，不挡开局。
+    void services
+      .gameCenterRequest({ op: 'speech-voices' })
+      .then((result) => {
+        if (result.op === 'speech-voices')
+          setSpeech({ enabled: result.enabled, voices: result.voices });
+      })
+      .catch(() => setSpeech({ enabled: false, voices: {} }));
     const [list, described, saved, identity, assigned] = await Promise.all([
       services.gameCenterRequest({ op: 'list-characters' }),
       services.gameCenterRequest({ op: 'describe-model' }),
@@ -402,8 +412,10 @@ export default function UndercoverGame({ services, resumeMatchId }: GamePageProp
             setMatch(undefined);
             void loadLobby();
           }}
+          readAloud={setup.readAloud && speech?.enabled === true}
           services={services}
           user={user}
+          voices={speech?.voices ?? {}}
         />
       ) : (
         <Lobby
@@ -416,6 +428,7 @@ export default function UndercoverGame({ services, resumeMatchId }: GamePageProp
           onSetup={setSetup}
           onStart={() => void start()}
           setup={setup}
+          speech={speech}
           starting={starting}
           user={user}
         />
@@ -430,12 +443,16 @@ function Match({
   characters,
   user,
   onLobby,
+  readAloud,
+  voices,
 }: {
   services: DesktopApi;
   initial: UndercoverMatchView;
   characters: GameCharacterOption[];
   user: GameUserIdentity | undefined;
   onLobby: () => void;
+  readAloud: boolean;
+  voices: Record<string, string | null>;
 }) {
   const { t } = useTranslation('shell');
   const { view, receivedAt, error, act } = useUndercoverMatch(services, initial);
@@ -474,10 +491,10 @@ function Match({
         avatar: seat.kind === 'user' ? (user?.avatar ?? null) : (character?.avatar ?? null),
         isUser: seat.kind === 'user',
         model: seat.modelLabel ?? '',
-        voice: null,
+        voice: seat.characterId ? (voices[seat.characterId] ?? null) : null,
       };
     });
-  }, [characters, user, view.seats]);
+  }, [characters, user, view.seats, voices]);
 
   const effectiveCursor = playback.gameIndex === view.game.index ? playback.cursor : 0;
   const effectiveDealing = playback.gameIndex === view.game.index ? playback.dealing : true;
@@ -486,10 +503,51 @@ function Match({
     [view, effectiveCursor, effectiveDealing],
   );
 
+  // 朗读：轮到一句有音色的角色台词时，读完再往下走；读不出来就按原来的停留时间。
+  const player = useMemo(() => createSpeechPlayer(services), [services]);
+  useEffect(() => () => void player.dispose(), [player]);
+  const [unread, setUnread] = useState<ReadonlySet<number>>(() => new Set());
+  const lineEntry = presented.beat.type === 'line' ? view.game.log[effectiveCursor] : undefined;
+  const lineSeat = lineEntry && 'seat' in lineEntry ? lineEntry.seat : undefined;
+  const voiced =
+    readAloud &&
+    lineEntry !== undefined &&
+    seats.find((seat) => seat.id === lineSeat)?.voice != null;
+  const speakingEntry = voiced ? lineEntry.id : undefined;
+
   // 自动推进回放游标（仅对局进行中或已结算时推进，暂停时不推进）。
   const canAdvance = view.status === 'active' || view.status === 'finished';
   useEffect(() => {
-    if (!canAdvance || durationMs === undefined) return;
+    if (view.status !== 'active') void player.stop();
+  }, [player, view.status]);
+  useEffect(() => {
+    if (!canAdvance || speakingEntry === undefined) return;
+    let cancelled = false;
+    const startedAt = performance.now();
+    const step = () =>
+      setPlayback((current) =>
+        current.gameIndex !== view.game.index || current.cursor !== effectiveCursor
+          ? current
+          : { ...current, cursor: Math.min(view.game.log.length, current.cursor + stepSize) },
+      );
+    void player.speak(view.id, speakingEntry).then((result) => {
+      if (cancelled || result === 'stopped') return;
+      if (result === 'played') {
+        window.setTimeout(() => !cancelled && step(), 400);
+        return;
+      }
+      setUnread((current) => new Set(current).add(speakingEntry));
+      const rest = Math.max(0, (durationMs ?? 2500) - (performance.now() - startedAt));
+      window.setTimeout(() => !cancelled && step(), rest / speed);
+    });
+    return () => {
+      cancelled = true;
+    };
+    // 只在换到下一句台词时重新发起朗读。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [speakingEntry, canAdvance]);
+  useEffect(() => {
+    if (!canAdvance || durationMs === undefined || speakingEntry !== undefined) return;
     const delay = durationMs === 0 ? 0 : Math.round(durationMs / speed);
     const timer = window.setTimeout(() => {
       setPlayback((current) => {
@@ -502,6 +560,7 @@ function Match({
   }, [
     canAdvance,
     durationMs,
+    speakingEntry,
     speed,
     stepSize,
     view.game.index,
@@ -549,11 +608,18 @@ function Match({
       selectable: voting ? candidatesFor(presented, view.userSeat) : [],
       speaking: beat.type === 'line' ? beat.seat : undefined,
       thinking: beat.type === 'thinking' ? beat.seat : undefined,
-      bubble: beat.type === 'line' ? { seat: beat.seat, text: beat.text } : undefined,
+      bubble:
+        beat.type === 'line'
+          ? {
+              seat: beat.seat,
+              text: beat.text,
+              muted: lineEntry !== undefined && unread.has(lineEntry.id),
+            }
+          : undefined,
       tally: beat.type === 'tally' ? { votes: beat.votes, counts: beat.counts } : undefined,
       tied: presented.stage === 'tie' || presented.stage === 'revote' ? presented.tied : [],
     };
-  }, [presented, view.userSeat]);
+  }, [lineEntry, presented, unread, view.userSeat]);
 
   if (view.status === 'abandoned') {
     return (
@@ -592,6 +658,7 @@ function Match({
     ) : undefined;
 
   const onSkipLine = () => {
+    void player.stop();
     setPlayback((current) => {
       if (current.gameIndex !== view.game.index) return current;
       if (current.dealing && current.cursor === 0) return { ...current, dealing: false };
@@ -643,7 +710,7 @@ function Match({
           game={presented}
           gameIndex={view.game.index}
           games={view.gameCount}
-          readAloud={false}
+          readAloud={readAloud}
           seats={seats}
         />
         <div className="uc-stage">

@@ -10,7 +10,7 @@ import type { GameModelGateway } from '../kernel/model-calls.ts';
 import { createGameRouter } from '../kernel/game-router.ts';
 import { createDrawGuessService } from '../draw-guess/match-service.ts';
 import { describePromptParts, statementPromptParts, votePromptParts } from './ai-prompts.ts';
-import { createUndercoverService } from './match-service.ts';
+import { createUndercoverService, type UndercoverServiceOptions } from './match-service.ts';
 import * as rules from './rules.ts';
 
 const migrationsDirectory = resolve('src/infrastructure/database/migrations');
@@ -59,7 +59,11 @@ async function createFixture(
     },
     index: number,
   ) => Promise<unknown> | unknown,
-  options?: { characterCount?: number; random?: () => number },
+  options?: {
+    characterCount?: number;
+    random?: () => number;
+    speech?: UndercoverServiceOptions['speech'];
+  },
 ) {
   const directory = await mkdtemp(join(tmpdir(), 'limea-undercover-'));
   const database = await openDatabase({
@@ -144,6 +148,7 @@ async function createFixture(
     emit: (view) => views.push(view),
     now: () => clock,
     random: options?.random ?? (() => 0.37),
+    ...(options?.speech ? { speech: options.speech } : {}),
   });
 
   t.after(async () => {
@@ -747,4 +752,72 @@ test('用户超时后提交：返回错误，但超时照常落地并立即调�
   } else {
     assert.notEqual(after.game.stage, 'describe', '最后一位超时后直接进入下一阶段');
   }
+});
+
+test('朗读请求：只读进行中对局里有文字的角色台词，文本和角色都由后台取', async (t) => {
+  const spoken: { characterId: string; text: string }[] = [];
+  const env = await createFixture(
+    t,
+    (call) =>
+      call.purpose === 'describe'
+        ? { text: `${call.character}说的特征` }
+        : call.purpose === 'statement'
+          ? { silent: true }
+          : { abstain: true },
+    {
+      speech: {
+        speak: async (input) => {
+          spoken.push(input);
+          return '33333333-3333-4333-8333-333333333333';
+        },
+      },
+    },
+  );
+  const created = await env.service.request({
+    op: 'create-match',
+    characterIds: ['c1', 'c2', 'c3', 'c4'],
+    games: 1,
+  });
+  if (created.op !== 'match' || created.game !== 'undercover') throw new Error('开局失败');
+  const matchId = created.view.id;
+  const state = () => env.sync.getGameMatch(matchId)!.state as rules.MatchState;
+  await waitFor(() => state().game.userTurn !== null);
+  await env.service.request({
+    op: 'submit-text',
+    matchId,
+    text: '用户自己的描述',
+    clientActionId: 'user-describe-1',
+  });
+  await waitFor(() =>
+    state().game.log.some((item) => item.kind === 'describe' && item.seat !== 'user'),
+  );
+
+  const log = state().game.log;
+  const characterLine = log.find((item) => item.kind === 'describe' && item.seat !== 'user')!;
+  const userLine = log.find((item) => item.kind === 'describe' && item.seat === 'user')!;
+  const accepted = await env.service.request({ op: 'speak', matchId, entryId: characterLine.id });
+  assert.deepEqual(accepted, {
+    op: 'speech-accepted',
+    requestId: '33333333-3333-4333-8333-333333333333',
+  });
+  if (characterLine.kind !== 'describe') throw new Error('应为描述');
+  const seat = state().seats.find((item) => item.id === characterLine.seat)!;
+  assert.deepEqual(spoken, [
+    {
+      characterId: seat.characterId,
+      text: characterLine.kind === 'describe' ? characterLine.text : '',
+    },
+  ]);
+
+  await assert.rejects(env.service.request({ op: 'speak', matchId, entryId: userLine.id }), {
+    code: 'game-invalid-request',
+  });
+  await assert.rejects(env.service.request({ op: 'speak', matchId, entryId: 9999 }), {
+    code: 'game-invalid-request',
+  });
+  await env.service.request({ op: 'pause', matchId });
+  await assert.rejects(env.service.request({ op: 'speak', matchId, entryId: characterLine.id }), {
+    code: 'game-not-active',
+  });
+  assert.equal(spoken.length, 1, '被拒绝的请求不会触发合成');
 });

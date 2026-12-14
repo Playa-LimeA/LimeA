@@ -5,6 +5,10 @@ import { getModel, getOffering } from '../../integrations/models/catalog.ts';
 import { createDrawGuessService } from '../../application/games/draw-guess/match-service.ts';
 import { createUndercoverService } from '../../application/games/undercover/match-service.ts';
 import { createGameRouter } from '../../application/games/kernel/game-router.ts';
+import {
+  createGameSpeech,
+  type GameSpeechPort,
+} from '../../application/games/kernel/game-speech.ts';
 import type {
   GameCharacterSource,
   GameModelGateway,
@@ -20,6 +24,8 @@ export function createGameCenter(options: {
   resolveModelConnection: (selection?: GameModelSelection) => Promise<BackendModelContext | null>;
   modelFetch?: typeof fetch;
   emit: (event: GameCenterEvent) => void;
+  /** 语音服务；在语音服务创建后才可用，所以按需读取。 */
+  speech?: () => GameSpeechPort | undefined;
 }) {
   const characters: GameCharacterSource = {
     async list() {
@@ -92,6 +98,21 @@ export function createGameCenter(options: {
   };
 
   const log = (message: string) => console.warn(message);
+  const speechPort: GameSpeechPort = {
+    library: () => required().library(),
+    start: (input) => required().start(input),
+    cancel: (requestId) => required().cancel(requestId),
+    audio: (cacheKey) => required().audio(cacheKey),
+  };
+  function required(): GameSpeechPort {
+    const port = options.speech?.();
+    if (!port) throw new Error('speech-unavailable');
+    return port;
+  }
+  const speech = createGameSpeech({
+    port: speechPort,
+    emit: (event) => options.emit({ type: 'speech', event }),
+  });
   const drawGuess = createDrawGuessService({
     store: options.store,
     characters,
@@ -105,12 +126,16 @@ export function createGameCenter(options: {
     model,
     emit: (view) => options.emit({ type: 'match', game: 'undercover', view }),
     log,
+    speech,
   });
 
-  return createGameRouter({
+  const router = createGameRouter({
     store: options.store,
     characters,
     model,
+    speech,
     games: { 'draw-guess': drawGuess, undercover },
   });
+  /** 语音服务的事件先交给这里：游戏中心发起的请求改推给游戏中心窗口，返回 true。 */
+  return Object.assign(router, { routeSpeechEvent: speech.route });
 }

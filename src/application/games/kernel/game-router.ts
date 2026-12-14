@@ -5,6 +5,7 @@ import type {
   GameHomeSummary,
   GameMatchSummary,
 } from '../../../shared/contracts/game-center.ts';
+import type { GameSpeech } from './game-speech.ts';
 import { GameCenterError, type GameCharacterSource, type GameModelGateway } from './model-calls.ts';
 
 /** 游戏中心请求分流：共用请求集中处理，对局请求按 game 路由到各自服务，主屏汇总合并已接入游戏。 */
@@ -30,6 +31,8 @@ export function createGameRouter(options: {
       Extract<GameCenterRequest, { op: 'game'; game: K }>['input']
     >;
   };
+  /** 朗读通道；不提供时朗读相关请求返回不可用。 */
+  speech?: GameSpeech;
   /** 参与主屏小组件汇总的游戏列表；默认汇总全部已注册游戏。 */
   summaryGames?: readonly NonNullable<GameHomeSummary['resume']>['game'][];
 }) {
@@ -96,6 +99,21 @@ export function createGameRouter(options: {
         return { op: 'home-summary', ...(await homeSummary()) };
       case 'describe-model':
         return { op: 'describe-model', model: await options.model.describe() };
+      case 'speech-voices': {
+        // 只回答游戏中心角色列表里的角色，不接受窗口指定任意角色。
+        const characters = await options.characters.list().catch(() => []);
+        const result: { enabled: boolean; voices: Record<string, string | null> } = options.speech
+          ? await options.speech.voices(characters.map((item) => item.characterId))
+          : { enabled: false, voices: {} };
+        return { op: 'speech-voices', ...result };
+      }
+      case 'stop-speech':
+        await options.speech?.stop(input.requestId);
+        return { op: 'speech-stopped' };
+      case 'speech-audio': {
+        if (!options.speech) throw new GameCenterError('game-speech-unavailable');
+        return { op: 'speech-audio', ...(await options.speech.audio(input.requestId)) };
+      }
       case 'game': {
         const service = options.games[input.game] as RoutedGameService<unknown> | undefined;
         if (!service) throw new GameCenterError('game-invalid-request');
@@ -107,6 +125,7 @@ export function createGameRouter(options: {
   return {
     request,
     async pauseAll(): Promise<void> {
+      await options.speech?.stopAll();
       for (const key of gameKeys) await options.games[key]?.pauseAll();
     },
     async recover(): Promise<void> {
@@ -114,6 +133,7 @@ export function createGameRouter(options: {
       for (const key of gameKeys) await options.games[key]?.recover(matchIds);
     },
     close(): void {
+      void options.speech?.stopAll();
       for (const key of gameKeys) options.games[key]?.close();
     },
   };

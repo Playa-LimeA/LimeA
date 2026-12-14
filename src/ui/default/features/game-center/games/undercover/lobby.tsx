@@ -1,4 +1,4 @@
-import { Check } from 'lucide-react';
+import { Check, Volume2, VolumeX } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type {
   GameCenterErrorCode,
@@ -18,11 +18,18 @@ export const MAX_CHARACTERS = 7;
 export interface LobbySetup {
   selected: string[];
   games: 1 | 2 | 3 | 4;
+  readAloud: boolean;
+}
+
+/** 语音功能是否开启，以及每位角色绑定的音色名（未绑定为 null）。 */
+export interface SpeechVoices {
+  enabled: boolean;
+  voices: Record<string, string | null>;
 }
 
 const GAME_COUNTS = [1, 2, 3, 4] as const;
 
-/** 开局页：从角色库请 3 到 7 位角色入座，右侧设置局数与查看预计调用。朗读开关待通道确认后开放。 */
+/** 开局页：从角色库请 3 到 7 位角色入座，右侧设置局数、朗读开关并查看预计调用。 */
 export function Lobby({
   characters,
   user,
@@ -35,6 +42,7 @@ export function Lobby({
   onResume,
   starting,
   error,
+  speech,
 }: {
   characters: GameCharacterOption[] | undefined;
   user: GameUserIdentity | undefined;
@@ -47,6 +55,7 @@ export function Lobby({
   onResume: (matchId: string) => void;
   starting: boolean;
   error: GameCenterErrorCode | undefined;
+  speech: SpeechVoices | undefined;
 }) {
   const { t } = useTranslation('shell');
   const seated = setup.selected
@@ -103,9 +112,12 @@ export function Lobby({
       color: SEAT_COLORS[index % SEAT_COLORS.length]!,
       avatar: character.avatar,
       model: modelFor(character.characterId)?.label ?? '',
-      voice: null,
+      voice: speech?.voices[character.characterId] ?? null,
     })),
   ];
+  const speechReady = speech?.enabled === true;
+  const readAloud = setup.readAloud && speechReady;
+  const missingVoice = seated.filter((character) => !speech?.voices[character.characterId]);
 
   const resumable = matches.filter(
     (match) => match.status === 'paused' || match.status === 'active',
@@ -138,6 +150,7 @@ export function Lobby({
             seats={previewSeats}
             selectable={seated.map((item) => item.characterId)}
             showSetup
+            showVoice={readAloud}
           />
           <div className="uc-roster">
             <p className="uc-setup-label">
@@ -221,6 +234,39 @@ export function Lobby({
               ))}
             </div>
           </div>
+          <div className="uc-setup-row">
+            <span className="uc-setup-label" id="uc-read-label">
+              {t('gameCenter.undercover.readAloud')}
+            </span>
+            <button
+              aria-checked={readAloud}
+              aria-labelledby="uc-read-label"
+              className="uc-switch"
+              disabled={!speechReady}
+              onClick={() => onSetup({ ...setup, readAloud: !setup.readAloud })}
+              role="switch"
+              type="button"
+            >
+              {readAloud ? (
+                <Volume2 aria-hidden="true" size={14} />
+              ) : (
+                <VolumeX aria-hidden="true" size={14} />
+              )}
+              <span>
+                {readAloud ? t('gameCenter.undercover.on') : t('gameCenter.undercover.off')}
+              </span>
+            </button>
+          </div>
+          {speech && !speechReady && (
+            <p className="uc-setup-note">{t('gameCenter.undercover.speechOff')}</p>
+          )}
+          {readAloud && missingVoice.length > 0 && (
+            <p className="uc-setup-note">
+              {t('gameCenter.undercover.voiceMissing', {
+                names: missingVoice.map((character) => character.name).join('、'),
+              })}
+            </p>
+          )}
           <div className="uc-setup-row">
             <span className="uc-setup-label">{t('gameCenter.undercover.usage')}</span>
             <span className="uc-setup-value">
