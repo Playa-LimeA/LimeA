@@ -287,10 +287,15 @@ function ContinueWidget({
         <span className="gc-continue-body">
           <span className="gc-continue-name">{t(game.nameKey)}</span>
           <span className="gc-continue-meta">
-            {t('gameCenter.widgets.continueRound', {
-              index: resume.roundIndex + 1,
-              count: resume.roundCount,
-            })}
+            {t(
+              resume.game === 'undercover'
+                ? 'gameCenter.widgets.continueGame'
+                : 'gameCenter.widgets.continueRound',
+              {
+                index: Math.min(resume.roundIndex + 1, resume.roundCount),
+                count: resume.roundCount,
+              },
+            )}
           </span>
           {companions.length > 0 && (
             <span className="gc-continue-meta">

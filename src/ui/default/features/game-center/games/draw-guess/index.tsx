@@ -72,7 +72,7 @@ export default function DrawGuessGame({ onExit, services, resumeMatchId }: GameP
     const [list, described, saved, identity, assigned] = await Promise.all([
       services.gameCenterRequest({ op: 'list-characters' }),
       services.gameCenterRequest({ op: 'describe-model' }),
-      services.gameCenterRequest({ op: 'list-matches' }),
+      services.gameCenterRequest({ op: 'game', game: 'draw-guess', input: { op: 'list-matches' } }),
       services.gameCenterRequest({ op: 'user-identity' }),
       services.gameCenterRequest({ op: 'character-models' }),
     ]).catch((failure: unknown) => {
@@ -93,7 +93,7 @@ export default function DrawGuessGame({ onExit, services, resumeMatchId }: GameP
       });
     }
     if (described?.op === 'describe-model') setModel(described.model);
-    if (saved?.op === 'list-matches') setMatches(saved.matches);
+    if (saved?.op === 'list-matches' && saved.game === 'draw-guess') setMatches(saved.matches);
     if (identity?.op === 'user-identity') setUser(identity.user);
     if (assigned?.op === 'character-models') setCharacterModels(assigned);
   }, [services]);
@@ -118,12 +118,16 @@ export default function DrawGuessGame({ onExit, services, resumeMatchId }: GameP
     setError(undefined);
     try {
       const response = await services.gameCenterRequest({
-        op: 'create-match',
-        characterIds: setup.selected,
-        drawsEach: setup.drawsEach,
-        banter: setup.banter,
+        op: 'game',
+        game: 'draw-guess',
+        input: {
+          op: 'create-match',
+          characterIds: setup.selected,
+          drawsEach: setup.drawsEach,
+          banter: setup.banter,
+        },
       });
-      if (response.op === 'match') setMatch(response.view);
+      if (response.op === 'match' && response.game === 'draw-guess') setMatch(response.view);
     } catch (failure) {
       setError(errorCode(failure));
     } finally {
@@ -134,8 +138,12 @@ export default function DrawGuessGame({ onExit, services, resumeMatchId }: GameP
   const resume = async (matchId: string) => {
     setError(undefined);
     try {
-      const response = await services.gameCenterRequest({ op: 'resume', matchId });
-      if (response.op === 'match') setMatch(response.view);
+      const response = await services.gameCenterRequest({
+        op: 'game',
+        game: 'draw-guess',
+        input: { op: 'resume', matchId },
+      });
+      if (response.op === 'match' && response.game === 'draw-guess') setMatch(response.view);
     } catch (failure) {
       setError(errorCode(failure));
     }
@@ -232,7 +240,11 @@ function Match({
     () => () => {
       if (latest.current.status === 'active')
         void services
-          .gameCenterRequest({ op: 'pause', matchId: latest.current.id })
+          .gameCenterRequest({
+            op: 'game',
+            game: 'draw-guess',
+            input: { op: 'pause', matchId: latest.current.id },
+          })
           .catch(() => undefined);
     },
     [services],

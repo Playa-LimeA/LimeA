@@ -603,5 +603,10 @@
     "id": "0127_game_matches",
     "file": "0127_game_matches.sql",
     "sha256": "0fa8af1a4fe052258fcbec6a78961f2ab358645973fbb4db48dad04975c7c0f9"
+  },
+  {
+    "id": "0128_game_model_call_purpose",
+    "file": "0128_game_model_call_purpose.sql",
+    "sha256": "d58fd8e69d2e91ae0e77f2660546a14ac1effcddc391abc9812ed9eaf00ad47f"
   }
 ]

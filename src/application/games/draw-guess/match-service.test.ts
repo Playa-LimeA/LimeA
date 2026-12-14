@@ -6,6 +6,7 @@ import test, { type TestContext } from 'node:test';
 import type { GameStore, SyncGameStore } from '../../ports/game-store.ts';
 import type { MatchView } from '../../../shared/games/draw-guess/view.ts';
 import { openDatabase } from '../../../infrastructure/database/open-database.ts';
+import { createGameRouter } from '../kernel/game-router.ts';
 import { createDrawGuessService, isSnapshotPng, type GameModelGateway } from './match-service.ts';
 import { WORDS } from './words.ts';
 
@@ -78,21 +79,29 @@ async function fixture(t: TestContext, reply: (call: Call) => unknown) {
       return { value: reply(call), usage: { inputTokens: 1 } };
     },
   };
+  const characters = {
+    list: async () => [
+      { characterId: 'ca', revision: 2, name: '小葵', description: '', avatar: null },
+      { characterId: 'cb', revision: 1, name: '阿杰', description: '', avatar: null },
+    ],
+  };
   const service = createDrawGuessService({
     store,
-    characters: {
-      list: async () => [
-        { characterId: 'ca', revision: 2, name: '小葵', description: '', avatar: null },
-        { characterId: 'cb', revision: 1, name: '阿杰', description: '', avatar: null },
-      ],
-    },
+    characters,
     model,
     emit: (view) => views.push(view),
     now: () => clock,
     random: () => 0.42,
   });
+  const router = createGameRouter({
+    store,
+    characters,
+    model,
+    games: { 'draw-guess': service },
+  });
   return {
     service,
+    router,
     calls,
     views,
     sync,
@@ -256,7 +265,7 @@ test('暂停中止调用，不消耗机会；恢复后从剩余时间继续；�
     '吐槽关闭时角色不说话',
   );
 
-  const home = await env.service.request({ op: 'home-summary' });
+  const home = await env.router.request({ op: 'home-summary' });
   assert.equal(home.op, 'home-summary');
   if (home.op === 'home-summary') {
     assert.equal(home.resume?.id, matchId, '主屏能继续这一局');
@@ -265,7 +274,13 @@ test('暂停中止调用，不消耗机会；恢复后从剩余时间继续；�
       [['小葵', 1]],
     );
   }
-  await env.service.recover();
+  const routed = await env.router.request({
+    op: 'game',
+    game: 'draw-guess',
+    input: { op: 'get-match', matchId },
+  });
+  assert.equal(routed.op, 'match');
+  await env.router.recover();
   const record = env.sync.getGameMatch(matchId);
   assert.equal(record?.status, 'paused');
 });

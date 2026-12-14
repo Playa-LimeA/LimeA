@@ -1,0 +1,140 @@
+import { randomUUID } from 'node:crypto';
+import type { GameMatchRecord, GameModelPurpose, GameStore } from '../../ports/game-store.ts';
+import type {
+  GameCenterErrorCode,
+  GameCharacterOption,
+  GameModelInfo,
+  GameModelSelection,
+} from '../../../shared/contracts/game-center.ts';
+
+/** 游戏中心共用的错误类型、角色模型调用和错误码整理。 */
+
+export class GameCenterError extends Error {
+  readonly code: GameCenterErrorCode;
+
+  constructor(code: GameCenterErrorCode) {
+    super(code);
+    this.code = code;
+  }
+}
+
+export interface GameCharacterPersona {
+  characterId: string;
+  revision: number;
+  name: string;
+}
+
+/** 角色库的只读视图。 */
+export interface GameCharacterSource {
+  list(): Promise<(GameCharacterOption & { revision: number })[]>;
+}
+
+/** 模型调用出口：用指定或默认模型、以角色设定为系统提示发起一次结构化调用。 */
+export interface GameModelGateway {
+  /** 不传 selection 时描述当前聊天模型。 */
+  describe(selection?: GameModelSelection): Promise<GameModelInfo | null>;
+  request(input: {
+    character: GameCharacterPersona;
+    /** 开局时为这个座位固定的档案和模型；没有时用当前聊天模型。 */
+    selection?: GameModelSelection;
+    prompt: string;
+    outputSchema: Record<string, unknown>;
+    image?: { dataUrl: string; width: number; height: number };
+    timeoutMs: number;
+    signal: AbortSignal;
+  }): Promise<{ value: unknown; usage?: unknown }>;
+}
+
+export interface SeatModelAssignment {
+  selection?: GameModelSelection;
+  label: string;
+}
+
+export interface ModelCallRuntime {
+  id: string;
+  record: GameMatchRecord;
+  seatModels: Record<string, SeatModelAssignment>;
+  modelCalls: number;
+}
+
+export function formatModelErrorCode(
+  error: unknown,
+  custom?: (error: unknown) => string | undefined,
+): string {
+  const mapped = custom?.(error);
+  if (mapped) return mapped;
+  if (error instanceof GameCenterError) return error.code;
+  if (!(error instanceof Error)) return 'failed';
+  if (error.name === 'AbortError') return 'aborted';
+  // 内部错误码（如 private-model-output-limit）不含用户内容，可以原样记录。
+  if (/^[a-z0-9-]{3,60}$/.test(error.message)) return error.message;
+  return error.name.slice(0, 60) || 'failed';
+}
+
+/** 对一个角色发起一次模型调用，先记下“已发出”，再记结果。被中止或失败时抛出。 */
+export async function callCharacterModel(
+  deps: {
+    store: GameStore;
+    model: GameModelGateway;
+    now: () => number;
+    customErrorCode?: (error: unknown) => string | undefined;
+  },
+  runtime: ModelCallRuntime,
+  input: {
+    seat: string;
+    purpose: GameModelPurpose;
+    round: number;
+    prompt: string;
+    schema: Record<string, unknown>;
+    image?: { dataUrl: string; width: number; height: number };
+    timeoutMs: number;
+    signal: AbortSignal;
+  },
+): Promise<unknown> {
+  const stored = runtime.record.seats.find((item) => item.seatId === input.seat);
+  if (stored?.kind !== 'character' || !stored.characterId || !stored.characterRevision)
+    throw new Error('not-a-character');
+  const callId = randomUUID();
+  await deps.store.beginGameModelCall({
+    callId,
+    matchId: runtime.id,
+    round: input.round,
+    seatId: input.seat,
+    purpose: input.purpose,
+    now: deps.now(),
+  });
+  runtime.modelCalls += 1;
+  try {
+    const selection = runtime.seatModels[input.seat]?.selection;
+    const result = await deps.model.request({
+      character: {
+        characterId: stored.characterId,
+        revision: stored.characterRevision,
+        name: stored.displayName,
+      },
+      ...(selection ? { selection } : {}),
+      prompt: input.prompt,
+      outputSchema: input.schema,
+      ...(input.image ? { image: input.image } : {}),
+      timeoutMs: input.timeoutMs,
+      signal: input.signal,
+    });
+    await deps.store.settleGameModelCall({
+      callId,
+      status: 'settled',
+      ...(result.usage !== undefined ? { usage: result.usage } : {}),
+      now: deps.now(),
+    });
+    return result.value;
+  } catch (error) {
+    await deps.store
+      .settleGameModelCall({
+        callId,
+        status: 'failed',
+        errorCode: formatModelErrorCode(error, deps.customErrorCode),
+        now: deps.now(),
+      })
+      .catch(() => undefined);
+    throw error;
+  }
+}

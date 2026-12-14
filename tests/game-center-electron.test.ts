@@ -85,7 +85,7 @@ test(
       const before = stderr.length;
       const game = await openGameCenter(application, main);
       assert.equal(await windowCount(application), 2);
-      assert.equal(await game.locator('.game-tile').count(), 4);
+      assert.equal(await game.locator('.game-tile').count(), 5);
       assert.match(await game.title(), /LimeA (游戏中心|Game Center)/);
       assert.equal(await game.locator('.workspace-layout').count(), 0);
 
@@ -95,11 +95,11 @@ test(
       assert.equal(await windowCount(application), 2);
 
       // 进入占位页，Esc 和返回按钮都回到首页。
-      await game.locator('.game-tile').nth(1).click();
+      await game.locator('.game-tile').nth(2).click();
       await game.waitForSelector('.game-coming-soon');
       await game.keyboard.press('Escape');
       await game.waitForSelector('.gc-app-layer', { state: 'detached' });
-      await game.locator('.game-tile').nth(2).click();
+      await game.locator('.game-tile').nth(3).click();
       await game.locator('.game-center-back').click();
       await game.waitForSelector('.gc-app-layer', { state: 'detached' });
 
