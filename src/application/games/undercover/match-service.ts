@@ -436,6 +436,16 @@ export function createUndercoverService(options: UndercoverServiceOptions) {
       await rt.commit(runtime, next, { seat: null, actor: 'system', action: { op: 'tick' } });
   }
 
+  /**
+   * 用户提交时已经超时：先按超时落地并照常调度下一位、推送视图，再返回错误。
+   * 不这样做的话，抛错会跳过 act 末尾的调度，要等下一次 tick 才继续。
+   */
+  async function timedOut(runtime: Runtime) {
+    await systemTick(runtime);
+    await schedule(runtime);
+    rt.publish(runtime);
+  }
+
   async function createMatch(
     input: Extract<UndercoverRequest, { op: 'create-match' }>,
   ): Promise<UndercoverMatchView> {
@@ -596,7 +606,7 @@ export function createUndercoverService(options: UndercoverServiceOptions) {
               requireActive(runtime);
               const result = rules.submitUserText(runtime.state, input.text, now());
               if (result.ok === false) {
-                if (result.error === 'timeout') await systemTick(runtime);
+                if (result.error === 'timeout') await timedOut(runtime);
                 if (result.error === 'own-word') throw new GameCenterError('game-own-word');
                 throw new GameCenterError('game-rule');
               }
@@ -624,7 +634,7 @@ export function createUndercoverService(options: UndercoverServiceOptions) {
               requireActive(runtime);
               const result = rules.submitUserVote(runtime.state, input.target, now());
               if (result.ok === false) {
-                if (result.error === 'timeout') await systemTick(runtime);
+                if (result.error === 'timeout') await timedOut(runtime);
                 throw new GameCenterError('game-rule');
               }
               await rt.commit(

@@ -702,3 +702,49 @@ test('主屏小组件汇总谁是卧底与你画我猜；看图检查按游戏�
     drawGuess.close();
   }
 });
+
+test('用户超时后提交：返回错误，但超时照常落地并立即调度下一位，不用等下一次 tick', async (t) => {
+  const env = await createFixture(t, (call) =>
+    call.purpose === 'describe'
+      ? { text: `${call.character}说的特征` }
+      : call.purpose === 'statement'
+        ? { silent: true }
+        : { abstain: true },
+  );
+  const created = await env.service.request({
+    op: 'create-match',
+    characterIds: ['c1', 'c2', 'c3', 'c4'],
+    games: 1,
+  });
+  if (created.op !== 'match' || created.game !== 'undercover') throw new Error('开局失败');
+  const matchId = created.view.id;
+  const state = () => env.sync.getGameMatch(matchId)!.state as rules.MatchState;
+
+  await waitFor(() => state().game.stage === 'describe' && state().game.userTurn !== null);
+  const turn = state().game.userTurn!;
+  // 用户还没说完的角色排在后面时，超时后应当马上轮到下一位角色。
+  const rest = state().game.queue.slice(1);
+  await env.service.request({ op: 'turn-shown', matchId, turnId: turn.id });
+  env.advance(rules.USER_TURN_LIMIT_SECONDS.describe + 1);
+  const callsBefore = env.calls.length;
+
+  await assert.rejects(
+    env.service.request({
+      op: 'submit-text',
+      matchId,
+      text: '太晚了才说',
+      clientActionId: 'late-describe',
+    }),
+    (error: unknown) => (error as { code?: string }).code === 'game-rule',
+  );
+
+  const after = state();
+  const entry = after.game.log.find((item) => item.kind === 'describe' && item.seat === 'user');
+  assert.ok(entry && entry.kind === 'describe' && entry.text === null, '超时记为“没想好”');
+  if (rest.length > 0) {
+    // 不发任何 tick，下一位角色的调用也会被发起。
+    await waitFor(() => env.calls.length > callsBefore);
+  } else {
+    assert.notEqual(after.game.stage, 'describe', '最后一位超时后直接进入下一阶段');
+  }
+});
