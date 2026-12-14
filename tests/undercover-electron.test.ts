@@ -266,7 +266,14 @@ test(
           }
 
           await shot(game, '5-vote');
-          await game.locator('button.uc-actor-body').first().click();
+          // 和假模型的投票顺序一致，避免每轮都平票、一直打到轮数上限。
+          const names = await game.locator('button.uc-actor-body .uc-plate-name').allTextContents();
+          const pick = VOTE_PRIORITY.find((name) => names.includes(name));
+          await (
+            pick
+              ? game.locator('button.uc-actor-body', { hasText: pick }).first()
+              : game.locator('button.uc-actor-body').first()
+          ).click();
           const confirmVote = game.locator('.uc-action[data-mode="vote"] .uc-primary');
           await game.waitForFunction(
             () =>
