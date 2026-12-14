@@ -12,6 +12,7 @@ import type {
 } from '../../../../../../shared/contracts/game-center';
 import type { MatchSummary, MatchView } from '../../../../../../shared/games/draw-guess/view';
 import type { GamePageProps } from '../../game-registry';
+import { usePauseOnLeave } from '../use-pause-on-leave';
 import { Lobby, SEAT_COLORS, USER_COLOR, type LobbySetup } from './lobby';
 import { errorCode, useElapsed, useMatch } from './match-client';
 import type { PlayerFace } from './players';
@@ -236,19 +237,16 @@ function Match({
   // 离开这局（回主屏或返回开局页）时暂停，下次从剩余时间继续。
   const latest = useRef(view);
   latest.current = view;
-  useEffect(
-    () => () => {
-      if (latest.current.status === 'active')
-        void services
-          .gameCenterRequest({
-            op: 'game',
-            game: 'draw-guess',
-            input: { op: 'pause', matchId: latest.current.id },
-          })
-          .catch(() => undefined);
-    },
-    [services],
-  );
+  usePauseOnLeave(() => {
+    if (latest.current.status === 'active')
+      void services
+        .gameCenterRequest({
+          op: 'game',
+          game: 'draw-guess',
+          input: { op: 'pause', matchId: latest.current.id },
+        })
+        .catch(() => undefined);
+  });
 
   const onDrawing = useCallback(
     (round: number, document: CanvasDocument) =>

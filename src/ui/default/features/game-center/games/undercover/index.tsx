@@ -16,6 +16,7 @@ import type {
   UndercoverMatchView,
 } from '../../../../../../shared/games/undercover/view';
 import type { GamePageProps } from '../../game-registry';
+import { usePauseOnLeave } from '../use-pause-on-leave';
 import { ActionBar } from './action-bar';
 import { Cast } from './cast';
 import { Hud } from './hud';
@@ -583,19 +584,16 @@ function Match({
   // 离开页面时自动暂停。
   const latest = useRef(view);
   latest.current = view;
-  useEffect(
-    () => () => {
-      if (latest.current.status === 'active')
-        void services
-          .gameCenterRequest({
-            op: 'game',
-            game: 'undercover',
-            input: { op: 'pause', matchId: latest.current.id },
-          })
-          .catch(() => undefined);
-    },
-    [services],
-  );
+  usePauseOnLeave(() => {
+    if (latest.current.status === 'active')
+      void services
+        .gameCenterRequest({
+          op: 'game',
+          game: 'undercover',
+          input: { op: 'pause', matchId: latest.current.id },
+        })
+        .catch(() => undefined);
+  });
 
   const stageView = useMemo(() => {
     const beat = presented.beat;
