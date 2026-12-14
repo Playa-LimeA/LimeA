@@ -29,6 +29,17 @@ export const gameCenterZh = {
   settings: {
     name: '设置',
     wallpaper: '墙纸',
+    sound: '声音',
+    soundGroup: '音效与音乐',
+    sfx: '音效',
+    sfxVolume: '音效音量',
+    music: '背景音乐',
+    musicVolume: '背景音乐音量',
+    soundNote:
+      '只影响游戏中心，设置保存在这台设备上。角色朗读的音量在语音设置里调，朗读时背景音乐会自动压低。',
+    musicCredits: '音乐来源',
+    musicCreditChange: '已转码并在结尾加淡出',
+    sfxCredit: '音效来自 Kenney（kenney.nl），CC0 公共领域授权。',
     characterModels: '角色模型',
     characterModelsLead:
       '给单个角色指定用哪个模型档案里的哪个模型。只影响游戏中心，聊天里的模型照常在对话框里切换。',
@@ -350,6 +361,17 @@ export const gameCenterEn = {
   settings: {
     name: 'Settings',
     wallpaper: 'Wallpaper',
+    sound: 'Sound',
+    soundGroup: 'Effects and music',
+    sfx: 'Sound effects',
+    sfxVolume: 'Sound effects volume',
+    music: 'Background music',
+    musicVolume: 'Background music volume',
+    soundNote:
+      'Only affects the game center and is saved on this device. Character voice volume is set in speech settings; music lowers automatically while a character speaks.',
+    musicCredits: 'Music credits',
+    musicCreditChange: 'Re-encoded with a fade-out added',
+    sfxCredit: 'Sound effects by Kenney (kenney.nl), released under CC0.',
     characterModels: 'Character models',
     characterModelsLead:
       'Choose which model from which profile a character uses. This only affects Game Center; switch chat models in the chat box as usual.',

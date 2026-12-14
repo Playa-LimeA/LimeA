@@ -5,6 +5,7 @@ import type { DesktopApi } from '../../../../shared/contracts/app';
 import type { GameHomeSummary } from '../../../../shared/contracts/game-center';
 import { WindowControls } from '../../components/window-controls';
 import { useAppearanceSettings } from '../../theme/appearance-settings-context';
+import { GameAudioProvider } from './audio/audio-context';
 import { GameApp } from './apps';
 import { findGame, readRecentGames, rememberRecentGame, type GameId } from './game-registry';
 import { HomeScreen, launchKey, type LaunchTarget } from './home-screen';
@@ -160,59 +161,61 @@ export function GameCenterApp({ services }: { services: DesktopApi }) {
       : undefined;
 
   return (
-    <div
-      className="game-center gc-wallpaper"
-      data-app-open={Boolean(open)}
-      data-open-app={open?.target.kind}
-      data-game-ink={game?.statusInk}
-      data-ink={wallpaper.active.kind === 'photo' ? wallpaper.active.photo.ink : undefined}
-      data-wallpaper={wallpaper.active.kind === 'builtin' ? wallpaper.active.id : 'custom'}
-    >
-      {wallpaper.active.kind === 'photo' && (
-        <img
-          alt=""
-          className="gc-wallpaper-photo"
-          draggable={false}
-          src={wallpaper.active.photo.image}
-        />
-      )}
-      <StatusBar appName={appName} onHome={open ? goHome : undefined} services={services} />
-      <main className="gc-stage">
-        <HomeScreen hidden={Boolean(open)} onLaunch={launch} recent={recent} summary={summary} />
-        {open && (
-          <div
-            aria-label={appName}
-            className="gc-app-layer"
-            data-app={open.target.kind}
-            ref={layer}
-            role="region"
-            tabIndex={-1}
-          >
-            <div className="gc-app-content">
-              {game ? (
-                <GameApp
-                  game={game}
-                  onExit={goHome}
-                  resumeMatchId={
-                    open.target.kind === 'game' ? open.target.resumeMatchId : undefined
-                  }
-                  services={services}
-                />
-              ) : (
-                <SettingsApp services={services} wallpaper={wallpaper} />
-              )}
-            </div>
-            <button
-              aria-label={t('gameCenter.homeIndicator')}
-              className="gc-home-indicator"
-              onClick={goHome}
-              title={t('gameCenter.homeIndicator')}
-              type="button"
-            />
-          </div>
+    <GameAudioProvider>
+      <div
+        className="game-center gc-wallpaper"
+        data-app-open={Boolean(open)}
+        data-open-app={open?.target.kind}
+        data-game-ink={game?.statusInk}
+        data-ink={wallpaper.active.kind === 'photo' ? wallpaper.active.photo.ink : undefined}
+        data-wallpaper={wallpaper.active.kind === 'builtin' ? wallpaper.active.id : 'custom'}
+      >
+        {wallpaper.active.kind === 'photo' && (
+          <img
+            alt=""
+            className="gc-wallpaper-photo"
+            draggable={false}
+            src={wallpaper.active.photo.image}
+          />
         )}
-      </main>
-    </div>
+        <StatusBar appName={appName} onHome={open ? goHome : undefined} services={services} />
+        <main className="gc-stage">
+          <HomeScreen hidden={Boolean(open)} onLaunch={launch} recent={recent} summary={summary} />
+          {open && (
+            <div
+              aria-label={appName}
+              className="gc-app-layer"
+              data-app={open.target.kind}
+              ref={layer}
+              role="region"
+              tabIndex={-1}
+            >
+              <div className="gc-app-content">
+                {game ? (
+                  <GameApp
+                    game={game}
+                    onExit={goHome}
+                    resumeMatchId={
+                      open.target.kind === 'game' ? open.target.resumeMatchId : undefined
+                    }
+                    services={services}
+                  />
+                ) : (
+                  <SettingsApp services={services} wallpaper={wallpaper} />
+                )}
+              </div>
+              <button
+                aria-label={t('gameCenter.homeIndicator')}
+                className="gc-home-indicator"
+                onClick={goHome}
+                title={t('gameCenter.homeIndicator')}
+                type="button"
+              />
+            </div>
+          )}
+        </main>
+      </div>
+    </GameAudioProvider>
   );
 }
 
