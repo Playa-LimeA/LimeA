@@ -142,11 +142,16 @@ export function createGameAudio(options: {
         item.starting = true;
         item.element
           .play()
-          .catch(() => {
-            item.failed = true;
+          .catch((error: unknown) => {
+            // 还没开始放就被 pause() 打断（例如开发模式 StrictMode 的“挂载—卸载—再挂载”，
+            // 或刚打开游戏就退回主屏）会得到 AbortError，这不是素材坏了，下次照常再放。
+            // 只有素材读不出来、格式不支持这类错误才不再尝试。
+            if ((error as { name?: unknown } | null)?.name !== 'AbortError') item.failed = true;
           })
           .finally(() => {
             item.starting = false;
+            // play() 结束时想要的状态可能已经变了（比如又切回来了），再推进一次。
+            kick();
           });
       }
       if (item.level === 0 && item.want === 0 && !item.element.paused) {
