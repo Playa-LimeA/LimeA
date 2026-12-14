@@ -34,6 +34,8 @@ import {
   type Stage,
 } from './match-client';
 import { FinalResults, GameEnd } from './results';
+import { undercoverCues, type UndercoverCueState } from '../../audio/audio-cues';
+import { useGameAudio, useGameMusic } from '../../audio/audio-context';
 import { createSpeechPlayer } from './speech-player';
 import { StagePanel } from './stage-panel';
 import { WordCard } from './word-card';
@@ -292,6 +294,7 @@ function projectMatch(
 }
 
 export default function UndercoverGame({ services, resumeMatchId }: GamePageProps) {
+  useGameMusic('undercover');
   const [characters, setCharacters] = useState<GameCharacterOption[]>();
   const [model, setModel] = useState<GameModelInfo | null>();
   const [user, setUser] = useState<GameUserIdentity>();
@@ -505,7 +508,11 @@ function Match({
   );
 
   // 朗读：轮到一句有音色的角色台词时，读完再往下走；读不出来就按原来的停留时间。
-  const player = useMemo(() => createSpeechPlayer(services), [services]);
+  const audio = useGameAudio();
+  const player = useMemo(
+    () => createSpeechPlayer(services, (playing) => audio.duck('speech', playing)),
+    [audio, services],
+  );
   useEffect(() => () => void player.dispose(), [player]);
   const [unread, setUnread] = useState<ReadonlySet<number>>(() => new Set());
   const lineEntry = presented.beat.type === 'line' ? view.game.log[effectiveCursor] : undefined;
@@ -594,6 +601,38 @@ function Match({
         })
         .catch(() => undefined);
   });
+
+  // 音效：拿上一帧和这一帧比较，只对新出现的时刻出声；挂载后的第一帧只记录。
+  const cuePrev = useRef<UndercoverCueState | undefined>(undefined);
+  const userTurnLive =
+    view.status === 'active' && caughtUp && view.game.userTurn !== null ? view.game.userTurn : null;
+  const cueBeat = presented.beat;
+  const cueState: UndercoverCueState = {
+    beatKey: `${view.game.index}:${effectiveDealing ? 'deal' : effectiveCursor}:${cueBeat.type}`,
+    beat: cueBeat.type,
+    ...(cueBeat.type === 'out' ? { outRole: cueBeat.role } : {}),
+    ...(cueBeat.type === 'over' && presented.reveal
+      ? {
+          userWon: presented.reveal.roles[view.userSeat]?.role === presented.reveal.winner,
+        }
+      : {}),
+    stage: presented.stage,
+    turnId: userTurnLive?.shown ? userTurnLive.id : null,
+    remaining: userTurnLive?.shown ? remaining : null,
+  };
+  const cueKey = JSON.stringify(cueState);
+  useEffect(() => {
+    const next = JSON.parse(cueKey) as UndercoverCueState;
+    for (const cue of undercoverCues(cuePrev.current, next)) audio.play(cue);
+    cuePrev.current = next;
+  }, [audio, cueKey]);
+
+  // 暂停时压低背景音乐；离开对局页时撤销。
+  const paused = view.status === 'paused';
+  useEffect(() => {
+    audio.duck('paused', paused);
+    return () => audio.duck('paused', false);
+  }, [audio, paused]);
 
   const stageView = useMemo(() => {
     const beat = presented.beat;

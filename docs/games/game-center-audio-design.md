@@ -1,6 +1,6 @@
 # 游戏中心音效与背景音乐设计
 
-状态：设计稿，已按第一轮评审修订（见第 10 节），用户确认直接实施；第 8 节三项按默认处理。
+状态：已实现。按第一轮评审修订后由用户确认直接实施，第 8 节三项按默认处理。
 
 ## 1. 目标与范围
 
@@ -23,11 +23,11 @@
 
 **署名落点：**
 
-- `NOTICE` 新增“游戏中心音频素材”一节，逐条列出音效包和每首曲子的作者、曲名、来源链接、许可、改动（转码为 Opus、截取循环段）。
+- `NOTICE` 新增“游戏中心音频素材”一节，逐条列出音效包和每首曲子的作者、曲名、来源链接、许可、改动（转码为 Opus、加淡入淡出）。
 - `LICENSES/` 放许可全文，沿用现有“名称-LICENSE.txt”的命名：`Kenney-Audio-LICENSE.txt`（CC0 1.0）、`Kevin-MacLeod-Music-LICENSE.txt`（CC BY 4.0）。
 - 游戏中心设置的“声音”页底部列出每首背景音乐的“曲名 · Kevin MacLeod · CC BY 4.0”，链接指向 incompetech。游戏中心窗口点外部链接会交给系统浏览器打开，已有现成处理。
 
-**格式与体积：** 音效保留 Kenney 原始的 Ogg Vorbis；背景音乐用 ffmpeg 从 mp3 转为 Opus（`.ogg`，双声道 96 kbps），截取 1 到 2 分钟能无缝循环的一段。两款游戏的音频合计控制在 4 MB 以内，符合[游戏中心建设清单](./game-center-roadmap.md)里“音乐优先压缩为 Opus”的包体要求。
+**格式与体积：** 音效从 Kenney 的 Ogg Vorbis 转成单声道 Opus（48 kb/s）并拉齐峰值；背景音乐用 ffmpeg 从 mp3 转为 Opus（`.ogg`，双声道 96 kb/s），整首循环，开头淡入、结尾淡出。两款游戏的音频合计约 3.2 MB，符合[游戏中心建设清单](./game-center-roadmap.md)里“音乐优先压缩为 Opus”的包体要求。
 
 ## 3. 职责与接口
 
@@ -146,13 +146,24 @@ interface GameAudioSettings {
 - **人工试听**（开发服务器和安装包各一次）：各玩一局，听音量平衡、朗读时压低、暂停时压低。循环接缝的通过条件：循环处听不出停顿或爆音。不通过时，背景音乐改为解码成缓冲区后用 Web Audio 无缝循环，内存多约 40 MB。
 - **不受影响：** 你画我猜、谁是卧底原有的单元测试和 Electron 用例全部照常通过。
 
-## 8. 待确认
+## 8. 已定的选择
 
-1. **选曲：** 按下面的候选各挑一首，试听后再定。也可以由用户指定曲子。
-   - 你画我猜（轻快）：“Monkeys Spinning Monkeys”“Fluffing a Duck”“Carefree”
-   - 谁是卧底（悬疑）：“Investigations”“Sneaky Snitch”“Hidden Agenda”
-2. **署名：** 设置页“声音”页底部列出音乐来源。如果不希望界面上出现署名，只能改用不要求署名的音乐，选择会少很多。
-3. **默认开关：** 本文默认音效和音乐都开，音乐音量 35%。也可以默认只开音效、音乐由用户自己打开。
+1. **选曲：** 你画我猜用 “Monkeys Spinning Monkeys”，谁是卧底用 “Sneaky Snitch”，都是 Kevin MacLeod 的曲子。转码后各约 1.6 MB，整首循环，开头 0.3 秒淡入、结尾 2 秒淡出，避免循环处突然断开。
+2. **署名：** 设置“声音”页底部列出音乐来源，也登记在 `NOTICE`。
+3. **默认开关：** 音效和音乐默认都开，音效音量 70%，音乐音量 35%。
+
+**实际用到的音效**（都来自 Kenney，CC0）：
+
+| 音效名                           | 素材                                                                   |
+| -------------------------------- | ---------------------------------------------------------------------- |
+| `deal`、`tally`、`reveal`        | Casino Audio：`card-fan-1`、`card-place-2`、`card-place-1`             |
+| `stage`、`correct`               | Interface Sounds：`pluck_001`、`pluck_002`                             |
+| `your-turn`、`tick`、`tie`       | Interface Sounds：`bong_001`、`tick_002`、`question_001`               |
+| `out-civilian`、`out-undercover` | Interface Sounds：`drop_002`、`glass_002`                              |
+| `round-start`、`correct-self`    | Interface Sounds：`maximize_006`、`confirmation_001`                   |
+| `win`、`lose`、`fanfare`         | Music Jingles：`jingles_PIZZI02`、`jingles_PIZZI01`、`jingles_STEEL02` |
+
+音效统一转成单声道 Opus（48 kb/s），峰值拉齐，合计约 85 KB。
 
 ## 9. 实施顺序
 

@@ -106,11 +106,33 @@ async function fakeGameSpeech(app: ElectronApplication) {
   );
 }
 
-/** 静音并统计游戏窗口里真正开始播放的音频。 */
+/** 静音并统计游戏窗口里真正开始播放的音频：朗读、背景音乐和音效。 */
 async function watchAudio(page: Page) {
   await page.evaluate(() => {
-    const stats = { playing: 0 };
+    const stats = { playing: 0, sfx: 0, music: [] as string[], decodeErrors: 0 };
     Reflect.set(window, 'gameAudioStats', stats);
+    // 音效走 Web Audio：统计真正开始播放的音源节点，并把输出静音。
+    const start = AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start = function (...args: Parameters<typeof start>) {
+      stats.sfx++;
+      return start.apply(this, args);
+    };
+    const decode = BaseAudioContext.prototype.decodeAudioData;
+    BaseAudioContext.prototype.decodeAudioData = function (
+      this: BaseAudioContext,
+      data: ArrayBuffer,
+    ) {
+      return decode.call(this, data).catch((error: unknown) => {
+        stats.decodeErrors++;
+        throw error;
+      });
+    } as typeof decode;
+    const play = HTMLMediaElement.prototype.play;
+    HTMLMediaElement.prototype.play = function () {
+      this.muted = true;
+      if (this.loop) stats.music.push(this.src.split('/').pop() ?? '');
+      return play.call(this);
+    };
     const host = window as unknown as { Audio: typeof Audio };
     const NativeAudio = host.Audio;
     host.Audio = function (src?: string) {
@@ -407,6 +429,19 @@ test(
 
       await game.locator('#uc-end-title').waitFor({ timeout: 10_000 });
       await shot(game, '6-game-end');
+      // 续局后重新统计：发言、开票、出局、结算都应出声，并且一直放着背景音乐。
+      const audioStats = (await game.evaluate(() => Reflect.get(window, 'gameAudioStats'))) as {
+        sfx: number;
+        music: string[];
+        decodeErrors: number;
+      };
+      assert.ok(audioStats.sfx >= 4, `对局中播放了音效（${audioStats.sfx} 次）`);
+      assert.equal(audioStats.decodeErrors, 0, '内嵌的音效都能解码');
+      assert.ok(
+        audioStats.music.some((name) => name.startsWith('undercover')),
+        `播放了谁是卧底的背景音乐（${audioStats.music.join('、')}）`,
+      );
+
       assert.ok(sawCharacterBubble, '对局中看到了角色说话气泡');
       assert.ok(checkedOwnWord, '验证过含自己词的前端拦截');
       assert.ok(pausedOnce, '验证过中途关窗暂停并续局');
@@ -434,6 +469,30 @@ test(
       await game.waitForSelector('.uc-final .uc-rank-list');
       await shot(game, '7-final');
       assert.equal(await game.locator('.uc-rank-list li').count(), 5, '总排名列出全部 5 名玩家');
+
+      // 设置 · 声音：关掉音效和音乐后保存在本机，并在“音乐来源”里列出署名。
+      await game.locator('.game-center-back').click();
+      await game.locator('.gc-dock-item[data-launch-id="settings"]').click();
+      await game.locator('[data-settings-page="sound"]').click();
+      const switches = game.locator('.gc-sound-switch');
+      assert.equal(await switches.count(), 2, '音效和背景音乐各一个开关');
+      await switches.nth(0).click();
+      await switches.nth(1).click();
+      assert.deepEqual(
+        await game.evaluate(() =>
+          JSON.parse(localStorage.getItem('limea.gameCenter.audio') ?? '{}'),
+        ),
+        { sfx: false, sfxVolume: 0.7, music: false, musicVolume: 0.35 },
+        '声音设置保存在本机',
+      );
+      const credits = (await game.locator('.gc-sound-credits').textContent()) ?? '';
+      assert.match(credits, /Sneaky Snitch/);
+      assert.match(credits, /Kevin MacLeod/);
+      assert.match(credits, /CC BY 4\.0/);
+      await shot(game, '7b-sound-settings');
+      await game.locator('.game-center-back').click();
+      await game.locator('.game-tile[data-game-id="undercover"]').click();
+      await game.waitForSelector('.uc-lobby');
 
       // 回到主屏：4 位角色出现在“一起玩过”小组件，且不再有未完成对局。
       await game.locator('.game-center-back').click();

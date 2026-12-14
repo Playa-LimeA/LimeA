@@ -14,7 +14,17 @@ export type SpeakResult = 'played' | 'failed' | 'stopped';
  * 台词很短，不走主窗口播放模块的分块流式播放；请求编号由后台生成，
  * 所以事件按编号先暂存，拿到回执后再对上。
  */
-export function createSpeechPlayer(services: DesktopApi) {
+/**
+ * onPlaying：一句台词真正开始出声时回调 true，播完、失败或被停止时回调 false。
+ * 对局页用它在朗读时压低背景音乐；播放器本身不依赖音频引擎。
+ */
+export function createSpeechPlayer(services: DesktopApi, onPlaying?: (playing: boolean) => void) {
+  let playing = false;
+  const setPlaying = (next: boolean) => {
+    if (playing === next) return;
+    playing = next;
+    onPlaying?.(next);
+  };
   const early = new Map<string, GameSpeechEvent>();
   const waiting = new Map<string, (event: GameSpeechEvent) => void>();
   let generation = 0;
@@ -121,6 +131,7 @@ export function createSpeechPlayer(services: DesktopApi) {
       return new Promise<SpeakResult>((resolve) => {
         element.onended = () => resolve('played');
         element.onerror = () => resolve('failed');
+        element.onplaying = () => setPlaying(true);
         element.play().catch(() => resolve('failed'));
       });
     };
@@ -128,6 +139,7 @@ export function createSpeechPlayer(services: DesktopApi) {
     if (epoch === generation) {
       settle = undefined;
       release();
+      setPlaying(false);
     }
     return result;
   }
@@ -138,6 +150,7 @@ export function createSpeechPlayer(services: DesktopApi) {
     const id = requestId;
     requestId = undefined;
     release();
+    setPlaying(false);
     settle?.('stopped');
     settle = undefined;
     if (id) await services.gameCenterRequest({ op: 'stop-speech', requestId: id }).catch(() => {});

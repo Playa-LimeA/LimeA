@@ -13,6 +13,8 @@ import type {
 import type { MatchSummary, MatchView } from '../../../../../../shared/games/draw-guess/view';
 import type { GamePageProps } from '../../game-registry';
 import { usePauseOnLeave } from '../use-pause-on-leave';
+import { drawGuessCues, type DrawGuessCueState } from '../../audio/audio-cues';
+import { useGameAudio, useGameMusic } from '../../audio/audio-context';
 import { Lobby, SEAT_COLORS, USER_COLOR, type LobbySetup } from './lobby';
 import { errorCode, useElapsed, useMatch } from './match-client';
 import type { PlayerFace } from './players';
@@ -52,6 +54,7 @@ function rememberSetup(setup: LobbySetup) {
 }
 
 export default function DrawGuessGame({ onExit, services, resumeMatchId }: GamePageProps) {
+  useGameMusic('draw-guess');
   const [characters, setCharacters] = useState<GameCharacterOption[]>();
   const [model, setModel] = useState<GameModelInfo | null>();
   const [user, setUser] = useState<GameUserIdentity>();
@@ -233,6 +236,35 @@ function Match({
       })();
     }
   }, [send, view.id, view.snapshotRequests]);
+
+  // 音效：拿上一帧和这一帧比较，只对新出现的时刻出声；挂载后的第一帧只记录。
+  const audio = useGameAudio();
+  const cuePrev = useRef<DrawGuessCueState | undefined>(undefined);
+  const round = view.round;
+  const cueState: DrawGuessCueState = {
+    finished: view.status === 'finished' || (view.status !== 'abandoned' && round === null),
+    round: round?.index ?? null,
+    phase: round?.phase ?? null,
+    remaining:
+      round?.phase === 'drawing' && round.limit !== null && view.status === 'active'
+        ? Math.ceil(round.limit - elapsed)
+        : null,
+    correct: (round?.feed ?? []).flatMap((entry) =>
+      entry.kind === 'correct' ? [{ id: entry.id, self: entry.seat === view.userSeat }] : [],
+    ),
+  };
+  const cueKey = JSON.stringify(cueState);
+  useEffect(() => {
+    const next = JSON.parse(cueKey) as DrawGuessCueState;
+    for (const cue of drawGuessCues(cuePrev.current, next)) audio.play(cue);
+    cuePrev.current = next;
+  }, [audio, cueKey]);
+
+  const paused = view.status === 'paused';
+  useEffect(() => {
+    audio.duck('paused', paused);
+    return () => audio.duck('paused', false);
+  }, [audio, paused]);
 
   // 离开这局（回主屏或返回开局页）时暂停，下次从剩余时间继续。
   const latest = useRef(view);
