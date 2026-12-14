@@ -1221,3 +1221,157 @@ html[data-theme='light'] .gc-settings {
   color: var(--muted-foreground);
   font-size: 12px;
 }
+
+/* 设置 · 你画我猜 */
+.gc-dg-card {
+  display: grid;
+  gap: 10px;
+  padding: 14px 16px;
+}
+.gc-dg-segments {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+.gc-dg-segment {
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--foreground);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background 140ms ease,
+    border-color 140ms ease,
+    color 140ms ease;
+}
+.gc-dg-segment[aria-checked='true'] {
+  border-color: var(--gc-selected);
+  background: color-mix(in oklab, var(--gc-selected) 14%, transparent);
+  color: var(--gc-selected);
+  font-weight: 600;
+}
+.gc-dg-prompt {
+  width: 100%;
+  min-height: 74px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--background);
+  color: var(--foreground);
+  font: inherit;
+  font-size: 13.5px;
+  line-height: 1.5;
+  resize: vertical;
+}
+.gc-dg-prompt:focus-visible {
+  outline: 2px solid var(--gc-selected);
+  outline-offset: 1px;
+}
+.gc-dg-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.gc-dg-hint {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+.gc-dg-generate {
+  display: inline-flex;
+  flex: none;
+  height: 34px;
+  align-items: center;
+  gap: 6px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.gc-dg-generate:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.gc-dg-bank-list {
+  display: grid;
+  padding: 4px 0;
+}
+.gc-dg-bank-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 12px 0 4px;
+}
+.gc-dg-bank-row + .gc-dg-bank-row {
+  border-top: 1px solid var(--border);
+}
+.gc-dg-bank-pick {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  gap: 3px;
+  padding: 12px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.gc-dg-bank-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.gc-dg-bank-count {
+  color: var(--muted-foreground);
+  font-size: 12px;
+  font-weight: 500;
+}
+.gc-dg-bank-prompt {
+  overflow: hidden;
+  color: var(--muted-foreground);
+  font-size: 12.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.gc-dg-bank-check {
+  display: inline-flex;
+  flex: none;
+  color: var(--gc-selected);
+}
+.gc-dg-bank-delete {
+  display: inline-flex;
+  width: 30px;
+  height: 30px;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted-foreground);
+  cursor: pointer;
+}
+.gc-dg-bank-delete:hover:not(:disabled) {
+  background: color-mix(in oklab, var(--destructive) 12%, transparent);
+  color: var(--destructive);
+}
+.gc-dg-bank-delete:disabled {
+  opacity: 0.4;
+  cursor: default;
+}

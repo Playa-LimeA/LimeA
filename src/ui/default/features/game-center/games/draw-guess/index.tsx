@@ -10,8 +10,13 @@ import type {
   GameModelInfo,
   GameUserIdentity,
 } from '../../../../../../shared/contracts/game-center';
-import type { MatchSummary, MatchView } from '../../../../../../shared/games/draw-guess/view';
+import type {
+  DrawGuessWordBankSummary,
+  MatchSummary,
+  MatchView,
+} from '../../../../../../shared/games/draw-guess/view';
 import type { GamePageProps } from '../../game-registry';
+import { readDrawGuessPrefs, writeDrawGuessPrefs } from '../../draw-guess-prefs';
 import { usePauseOnLeave } from '../use-pause-on-leave';
 import { drawGuessCues, type DrawGuessCueState } from '../../audio/audio-cues';
 import { useGameAudio, useGameMusic } from '../../audio/audio-context';
@@ -25,8 +30,9 @@ import './draw-guess.css';
 /** 你画我猜：开局页 → 对局 → 结算。对局状态全部来自后台，界面只负责展示和截图。 */
 const SETUP_KEY = 'limea.gameCenter.drawGuess.setup';
 
-/** 上次开局时的设置：入座的角色、每人画几次、吐槽档位。只存在本机。 */
+/** 上次开局时的设置：入座的角色、每人画几次、吐槽档位；时长与题库与游戏中心设置共用。 */
 function readSetup(): LobbySetup | undefined {
+  const prefs = readDrawGuessPrefs();
   try {
     const parsed = JSON.parse(
       localStorage.getItem(SETUP_KEY) ?? 'null',
@@ -39,15 +45,32 @@ function readSetup(): LobbySetup | undefined {
     const banter = [0, 1, 2, 3].includes(parsed.banter as number)
       ? (parsed.banter as LobbySetup['banter'])
       : 2;
-    return { selected, drawsEach, banter };
+    return {
+      selected,
+      drawsEach,
+      banter,
+      roundSeconds: prefs.roundSeconds,
+      wordBankId: prefs.wordBankId,
+    };
   } catch {
     return undefined;
   }
 }
 
 function rememberSetup(setup: LobbySetup) {
+  writeDrawGuessPrefs({
+    roundSeconds: setup.roundSeconds,
+    wordBankId: setup.wordBankId,
+  });
   try {
-    localStorage.setItem(SETUP_KEY, JSON.stringify(setup));
+    localStorage.setItem(
+      SETUP_KEY,
+      JSON.stringify({
+        selected: setup.selected,
+        drawsEach: setup.drawsEach,
+        banter: setup.banter,
+      }),
+    );
   } catch {
     // 存储不可用时本次仍按内存里的设置开局。
   }
@@ -59,11 +82,21 @@ export default function DrawGuessGame({ onExit, services, resumeMatchId }: GameP
   const [model, setModel] = useState<GameModelInfo | null>();
   const [user, setUser] = useState<GameUserIdentity>();
   const [characterModels, setCharacterModels] = useState<GameCharacterModels>();
+  const [wordBanks, setWordBanks] = useState<DrawGuessWordBankSummary[]>([]);
   const [matches, setMatches] = useState<MatchSummary[]>([]);
   const savedSetup = useRef(readSetup());
-  const [setup, setSetupState] = useState<LobbySetup>(
-    () => savedSetup.current ?? { selected: [], drawsEach: 1, banter: 2 },
-  );
+  const [setup, setSetupState] = useState<LobbySetup>(() => {
+    const prefs = readDrawGuessPrefs();
+    return (
+      savedSetup.current ?? {
+        selected: [],
+        drawsEach: 1,
+        banter: 2,
+        roundSeconds: prefs.roundSeconds,
+        wordBankId: prefs.wordBankId,
+      }
+    );
+  });
   const setSetup = useCallback((next: LobbySetup) => {
     setSetupState(next);
     rememberSetup(next);
@@ -73,12 +106,17 @@ export default function DrawGuessGame({ onExit, services, resumeMatchId }: GameP
   const [error, setError] = useState<GameCenterErrorCode>();
 
   const loadLobby = useCallback(async () => {
-    const [list, described, saved, identity, assigned] = await Promise.all([
+    const [list, described, saved, identity, assigned, banks] = await Promise.all([
       services.gameCenterRequest({ op: 'list-characters' }),
       services.gameCenterRequest({ op: 'describe-model' }),
       services.gameCenterRequest({ op: 'game', game: 'draw-guess', input: { op: 'list-matches' } }),
       services.gameCenterRequest({ op: 'user-identity' }),
       services.gameCenterRequest({ op: 'character-models' }),
+      services.gameCenterRequest({
+        op: 'game',
+        game: 'draw-guess',
+        input: { op: 'list-word-banks' },
+      }),
     ]).catch((failure: unknown) => {
       setError(errorCode(failure));
       return [];
@@ -100,6 +138,22 @@ export default function DrawGuessGame({ onExit, services, resumeMatchId }: GameP
     if (saved?.op === 'list-matches' && saved.game === 'draw-guess') setMatches(saved.matches);
     if (identity?.op === 'user-identity') setUser(identity.user);
     if (assigned?.op === 'character-models') setCharacterModels(assigned);
+    if (banks?.op === 'word-banks' && banks.game === 'draw-guess') {
+      const prefs = readDrawGuessPrefs();
+      setWordBanks(banks.banks);
+      const validBankId =
+        prefs.wordBankId && banks.banks.some((item) => item.bankId === prefs.wordBankId)
+          ? prefs.wordBankId
+          : null;
+      if (prefs.wordBankId !== validBankId) {
+        writeDrawGuessPrefs({ roundSeconds: prefs.roundSeconds, wordBankId: validBankId });
+      }
+      setSetupState((current) => ({
+        ...current,
+        roundSeconds: prefs.roundSeconds,
+        wordBankId: validBankId,
+      }));
+    }
   }, [services]);
 
   useEffect(() => {
@@ -129,6 +183,8 @@ export default function DrawGuessGame({ onExit, services, resumeMatchId }: GameP
           characterIds: setup.selected,
           drawsEach: setup.drawsEach,
           banter: setup.banter,
+          roundSeconds: setup.roundSeconds,
+          ...(setup.wordBankId ? { wordBankId: setup.wordBankId } : {}),
         },
       });
       if (response.op === 'match' && response.game === 'draw-guess') setMatch(response.view);
@@ -181,6 +237,7 @@ export default function DrawGuessGame({ onExit, services, resumeMatchId }: GameP
           onStart={() => void start()}
           setup={setup}
           starting={starting}
+          wordBanks={wordBanks}
         />
       )}
     </div>

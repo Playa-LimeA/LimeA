@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { ANSWER_CHANCES, ROUND_SECONDS } from '../../../shared/games/draw-guess/scoring.ts';
+import { ANSWER_CHANCES } from '../../../shared/games/draw-guess/scoring.ts';
 import type { BanterLevel } from '../../../shared/games/draw-guess/view.ts';
 import {
   MAX_EXTRA_STROKES,
@@ -33,6 +33,8 @@ export interface PromptContext {
   self: string;
   others: string[];
   banter: BanterLevel;
+  /** 本局单轮作画时长（秒）。 */
+  roundSeconds: number;
   scores: string;
   /** 本轮最近的已显示聊天，每行“名字：内容”。 */
   recentChat: string[];
@@ -43,7 +45,7 @@ export interface PromptContext {
 function header(context: PromptContext): string {
   return [
     `你正在和大家玩“你画我猜”。你是${context.self}，同桌：${context.others.join('、') || '无'}。`,
-    `规则：画家画，其他人猜；每轮 ${ROUND_SECONDS} 秒，每人 ${ANSWER_CHANCES} 次答题机会，答错不扣分但消耗机会；越早答对分越高。`,
+    `规则：画家画，其他人猜；每轮 ${context.roundSeconds} 秒，每人 ${ANSWER_CHANCES} 次答题机会，答错不扣分但消耗机会；越早答对分越高。`,
     `当前比分：${context.scores}`,
     `本轮局面：${context.situation}`,
     '说话前先看清本轮局面：只有画家在作画和补笔，猜题人不要说自己在画；已经猜对或出局的人不要再假装在猜。',

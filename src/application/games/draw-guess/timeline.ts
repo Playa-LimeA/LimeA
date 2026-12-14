@@ -1,10 +1,21 @@
 import type { CanvasVectorShape } from '@limea/plugin-api/canvas';
+import { ROUND_SECONDS } from '../../../shared/games/draw-guess/scoring.ts';
 import type { StrokeTiming } from '../../../shared/games/draw-guess/view.ts';
 import { randomBetween, type RngState } from '../kernel/rng.ts';
 
 /** 首次作画总时长 25 到 55 秒，补笔 4 到 12 秒；笔间停顿 0.2 到 0.8 秒。 */
 export const FIRST_DURATION = { min: 25, max: 55 } as const;
 export const EXTRA_DURATION = { min: 4, max: 12 } as const;
+
+/** 短局（< 90 秒）按比例收紧首次作画时长，留出猜题与补笔空间；90 秒及以上保持原区间。 */
+export function firstDurationFor(roundSeconds: number): { min: number; max: number } {
+  if (roundSeconds >= ROUND_SECONDS) return FIRST_DURATION;
+  const scale = roundSeconds / ROUND_SECONDS;
+  return {
+    min: Math.max(12, Math.round(FIRST_DURATION.min * scale)),
+    max: Math.max(24, Math.round(FIRST_DURATION.max * scale)),
+  };
+}
 const PAUSE = { min: 0.2, max: 0.8 } as const;
 /** 每秒画多少像素，用来按长度估算自然时长，再压进上面的区间。 */
 const NATURAL_SPEED = 260;

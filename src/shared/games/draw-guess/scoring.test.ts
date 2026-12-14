@@ -46,6 +46,23 @@ test('同分依次比较第一个答对次数和猜对总次数，仍相同则�
   );
 });
 
+test('自定义单轮时长按总时长等比切分时间档与画家快速奖励', () => {
+  // 60 秒：每 10 秒一档，快速奖励阈值 20 秒
+  assert.equal(timePoints(9.9, 60), 50);
+  assert.equal(timePoints(10, 60), 40);
+  assert.equal(timePoints(50, 60), 6);
+  assert.equal(timePoints(60, 60), 6);
+  assert.deepEqual(painterScore(1, 2, 19.9, 60), { share: 30, quickBonus: 20, total: 50 });
+  assert.deepEqual(painterScore(1, 2, 20, 60), { share: 30, quickBonus: 0, total: 30 });
+
+  // 180 秒：每 30 秒一档，快速奖励阈值 60 秒
+  assert.equal(timePoints(29.9, 180), 50);
+  assert.equal(timePoints(30, 180), 40);
+  assert.equal(timePoints(150, 180), 6);
+  assert.deepEqual(painterScore(1, 2, 59.9, 180), { share: 30, quickBonus: 20, total: 50 });
+  assert.deepEqual(painterScore(1, 2, 60, 180), { share: 30, quickBonus: 0, total: 30 });
+});
+
 test('答案比较前去掉标点、空格和语气字', () => {
   assert.ok(isCorrectGuess(' 是猫吗？', '猫'));
   assert.ok(isCorrectGuess('ＣＡＴ', 'cat'));

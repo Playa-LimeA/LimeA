@@ -29,12 +29,13 @@ export interface GameCharacterSource {
   list(): Promise<(GameCharacterOption & { revision: number })[]>;
 }
 
-/** 模型调用出口：用指定或默认模型、以角色设定为系统提示发起一次结构化调用。 */
+/** 模型调用出口：用指定或默认模型发起一次结构化调用；传 character 时继承角色设定。 */
 export interface GameModelGateway {
   /** 不传 selection 时描述当前聊天模型。 */
   describe(selection?: GameModelSelection): Promise<GameModelInfo | null>;
   request(input: {
-    character: GameCharacterPersona;
+    /** 缺省时不绑定角色人设，用于题库生成等非角色任务。 */
+    character?: GameCharacterPersona;
     /** 开局时为这个座位固定的档案和模型；没有时用当前聊天模型。 */
     selection?: GameModelSelection;
     prompt: string;

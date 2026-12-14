@@ -54,6 +54,22 @@ export const gameCenterZh = {
     noCharacters: '角色库里还没有角色。',
     modelFromProfile: '来自档案“{{name}}”',
     modelFollowsChat: '跟随当前聊天模型',
+    drawGuessLead:
+      '设置你画我猜的默认单轮时长，并用模型按自己的主题提示词生成题库。生成的主题题库会保存在本机数据库里，随时可以切换或删除。',
+    drawGuessDuration: '默认单轮作画时长',
+    drawGuessDurationHint:
+      '默认 90 秒。时间分档位、揭字提示、角色看图与补笔节奏都会按时长等比调整。',
+    drawGuessGenerate: '模型生成主题题库',
+    drawGuessPromptLabel: '主题提示词',
+    drawGuessPromptPlaceholder:
+      '输入想玩的主题，例如：二次元常见道具与名场面、川菜与街头小吃、科幻与太空…',
+    drawGuessGenerateHint: '点击一次生成一整套主题题库并保存，对局中不再额外等待出题。',
+    drawGuessGenerateAction: '生成主题题库',
+    drawGuessGenerating: '正在生成…',
+    drawGuessBanks: '题库选择',
+    drawGuessBuiltinDesc: '开箱即用的内置中文词库，离线可用。',
+    drawGuessDeleteBank: '删除题库“{{name}}”',
+    drawGuessNote: '改动从下一局开始生效，已开局或暂停中的对局会保持开局时的题库和时长。',
     wallpaperCurrent: '当前墙纸',
     wallpaperChoose: '选择墙纸',
     wallpaperNote: '内置墙纸有浅色和深色两版，跟随 LimeA 的外观主题切换。照片只保存在这台设备上。',
@@ -92,6 +108,13 @@ export const gameCenterZh = {
     unfinished: '没下完的对局',
     rounds: '轮数',
     drawsEach: '每人画 {{count}} 次',
+    duration: '单轮时长',
+    secondsShort: '{{seconds}}秒',
+    secondsOption: '{{seconds}} 秒',
+    secondsDefault: '{{seconds}} 秒（默认）',
+    wordBank: '题库',
+    builtinWordBank: '内置中文词库',
+    wordCount: '{{count}} 词',
     banter: '吐槽度',
     banterLevels: { off: '关闭', mild: '温和', buddy: '损友', savage: '毒舌' },
     banterSamples: {
@@ -106,7 +129,7 @@ export const gameCenterZh = {
     modelPerSeat: '按角色设置（{{count}} 个模型）',
     seatNoVision: '{{name}} 用的模型不能看图，没法猜题。到游戏中心的设置里换一个模型。',
     rulesSummary:
-      '每轮 90 秒，每人 3 次答题机会。时间分按答对时所在的 15 秒档计算，名次分按答对先后计算。角色默认用当前聊天模型看图和作画，可以在游戏中心的设置里按角色指定。',
+      '每轮 {{seconds}} 秒，每人 3 次答题机会。时间分按答对时所在的 {{tier}} 秒档计算，名次分按答对先后计算。角色默认用当前聊天模型看图和作画，可以在游戏中心的设置里按角色指定或生成主题题库。',
     start: '开始游戏',
     starting: '正在开局…',
     playersLabel: '玩家',
@@ -177,6 +200,11 @@ export const gameCenterZh = {
       'game-speech-no-voice': '这位角色还没有绑定音色。',
       'game-speech-busy': '主窗口正在朗读，这句先不读。',
       'game-speech-failed': '这句没读出来。',
+      'game-word-bank-busy': '正在生成上一份主题题库，请稍候。',
+      'game-word-bank-insufficient':
+        '模型生成的有效词条太少（不足 12 个），换个更具体的主题再试试。',
+      'game-word-bank-limit': '最多保存 50 份主题题库，请先删除不需要的题库。',
+      'game-word-bank-failed': '主题题库生成失败，请重试。',
       'game-not-active': '这局已经暂停或结束。',
       'game-rule': '现在不能这么做。',
       'game-conflict': '对局状态刚刚更新过，请再试一次。',
@@ -386,6 +414,24 @@ export const gameCenterEn = {
     noCharacters: 'Your character library is empty.',
     modelFromProfile: 'From profile “{{name}}”',
     modelFollowsChat: 'Follows the current chat model',
+    drawGuessLead:
+      'Set the default round duration for Draw & Guess and generate themed word banks with your model. Generated banks are saved locally and can be switched or deleted anytime.',
+    drawGuessDuration: 'Default round duration',
+    drawGuessDurationHint:
+      'Default is 90 seconds. Scoring bands, letter hints, character looks, and extra strokes scale proportionally.',
+    drawGuessGenerate: 'Generate themed word bank',
+    drawGuessPromptLabel: 'Theme prompt',
+    drawGuessPromptPlaceholder:
+      'Describe a theme, e.g. sci-fi gadgets & space, street food & snacks, anime props…',
+    drawGuessGenerateHint:
+      'Generate a full themed bank in one click so rounds stay fast without waiting for live prompts.',
+    drawGuessGenerateAction: 'Generate word bank',
+    drawGuessGenerating: 'Generating…',
+    drawGuessBanks: 'Word banks',
+    drawGuessBuiltinDesc: 'Built-in Chinese word bank, ready to play offline.',
+    drawGuessDeleteBank: 'Delete word bank "{{name}}"',
+    drawGuessNote:
+      'Changes apply from the next game. Games already in progress keep their original word bank and duration.',
     wallpaperCurrent: 'Current wallpaper',
     wallpaperChoose: 'Choose a wallpaper',
     wallpaperNote:
@@ -426,6 +472,13 @@ export const gameCenterEn = {
     unfinished: 'Unfinished games',
     rounds: 'Rounds',
     drawsEach: 'Each draws {{count}}×',
+    duration: 'Round duration',
+    secondsShort: '{{seconds}}s',
+    secondsOption: '{{seconds}} s',
+    secondsDefault: '{{seconds}} s (default)',
+    wordBank: 'Word bank',
+    builtinWordBank: 'Built-in Chinese bank',
+    wordCount: '{{count}} words',
     banter: 'Banter',
     banterLevels: { off: 'Off', mild: 'Mild', buddy: 'Buddy', savage: 'Savage' },
     banterSamples: {
@@ -441,7 +494,7 @@ export const gameCenterEn = {
     seatNoVision:
       "{{name}}'s model can't see images, so they can't guess. Pick another model in Game Center settings.",
     rulesSummary:
-      '90 seconds per round and 3 answer chances each. Time points follow the 15-second band you answer in; rank points follow the answer order. Characters use your current chat model to see and draw unless you pick one per character in Game Center settings.',
+      '{{seconds}} seconds per round and 3 answer chances each. Time points follow the {{tier}}-second band you answer in; rank points follow the answer order. Characters use your current chat model to see and draw unless you pick one per character or generate themed word banks in Game Center settings.',
     start: 'Start game',
     starting: 'Starting…',
     playersLabel: 'Players',
@@ -513,6 +566,11 @@ export const gameCenterEn = {
       'game-speech-no-voice': "This character doesn't have a voice yet.",
       'game-speech-busy': 'The main window is reading aloud, so this line is skipped.',
       'game-speech-failed': "This line couldn't be read aloud.",
+      'game-word-bank-busy': 'A word bank is already being generated. Please wait.',
+      'game-word-bank-insufficient':
+        'Too few valid words were generated (fewer than 12). Try a more concrete theme.',
+      'game-word-bank-limit': 'You can save up to 50 themed word banks. Delete one first.',
+      'game-word-bank-failed': "Couldn't generate the word bank. Try again.",
       'game-not-active': 'This game is paused or over.',
       'game-rule': "You can't do that right now.",
       'game-conflict': 'The game just changed. Try again.',

@@ -9,6 +9,7 @@ import {
   createMatch,
   dueTasks,
   guess,
+  limitOf,
   pause,
   resume,
   revealedHint,
@@ -318,4 +319,67 @@ test('宽松清洗：越界坐标裁进画布、点对数组和别名类型能�
     1,
   );
   assert.equal(many[0]!.type === 'path' && many[0]!.points.length, 400);
+});
+
+test('主题题库清洗：过滤规范化后退化为单字或含标点词、防类别泄题、答案别名排重并补齐缺省字段', async () => {
+  const { sanitizeGeneratedWordBank } = await import('./word-bank.ts');
+  const result = sanitizeGeneratedWordBank(
+    {
+      name: '  城市夜生活  ',
+      words: [
+        { answer: '酒吧', category: '场所', difficulty: 1, aliases: ['小酒馆'] },
+        { answer: '猫！', category: '动物', difficulty: 1, aliases: [] },
+        { answer: '小酒馆', category: '场所', difficulty: 1, aliases: ['酒馆', '酒'] },
+        { answer: '烤红薯', category: '香甜烤红薯', difficulty: 9, aliases: ['红薯'] },
+        { answer: '这是一句超过八个字的词', category: '超长', difficulty: 3, aliases: [] },
+        { answer: '酒馆', category: '重复别名', difficulty: 2, aliases: [] },
+        { answer: '夜市', category: '', difficulty: 2, aliases: ['红薯', '大排档'] },
+      ],
+    },
+    '夜生活主题',
+  );
+  assert.equal(result.name, '城市夜生活');
+  assert.deepEqual(result.words, [
+    { answer: '小酒馆', category: '场所', difficulty: 1, aliases: ['酒馆'] },
+    { answer: '烤红薯', category: '主题', difficulty: 2, aliases: ['红薯'] },
+    { answer: '夜市', category: '主题', difficulty: 2, aliases: ['大排档'] },
+  ]);
+});
+
+test('自定义题库缺失部分难度时单轮候选词不重复；自定义时长等比缩放提示与截止', () => {
+  const pool = Array.from({ length: 12 }, (_, i) => ({
+    answer: `测试词${i + 1}`,
+    category: '主题',
+    difficulty: 2 as const,
+    aliases: [],
+  }));
+  const state = createMatch({
+    seed: 11,
+    banter: 1,
+    drawsEach: 1,
+    roundSeconds: 60,
+    wordPool: pool,
+    seats: [
+      { id: 'u', kind: 'user', name: '你', color: '#111' },
+      { id: 'c1', kind: 'character', characterId: 'c1', name: '小葵', color: '#222' },
+    ],
+    now: 0,
+  });
+  const answers = state.round.choices.map((item) => item.answer);
+  assert.equal(new Set(answers).size, 3, '单轮 3 个候选词不应重复');
+  assert.ok(answers.every((answer) => pool.some((item) => item.answer === answer)));
+
+  // 切换到 drawing 并校验 60 秒时长：limit=60、提示在 30s / 47s、60s 截止进入 reveal
+  const painter = state.round.painter;
+  const started =
+    painter === 'u'
+      ? chooseWord(state, 'u', 0, 1000)
+      : applyAiDrawing(state, { round: 0, choice: 0, duration: 20, now: 1000 });
+  assert.equal(started.ok, true);
+  assert.equal(limitOf(started.state), 60);
+  assert.deepEqual(revealedHint(started.state.round, 29, 60).filter(Boolean).length, 0);
+  assert.deepEqual(revealedHint(started.state.round, 30, 60).filter(Boolean).length, 1);
+  assert.deepEqual(revealedHint(started.state.round, 47, 60).filter(Boolean).length, 2);
+  const expired = tick(started.state, 61_000);
+  assert.equal(expired.round.phase, 'reveal');
 });

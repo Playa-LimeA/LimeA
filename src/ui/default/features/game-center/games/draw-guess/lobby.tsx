@@ -8,9 +8,20 @@ import type {
   GameModelInfo,
   GameUserIdentity,
 } from '../../../../../../shared/contracts/game-center';
-import type { BanterLevel, MatchSummary } from '../../../../../../shared/games/draw-guess/view';
+import {
+  ROUND_SECONDS_OPTIONS,
+  type RoundSecondsOption,
+} from '../../../../../../shared/games/draw-guess/scoring';
+import type {
+  BanterLevel,
+  DrawGuessWordBankSummary,
+  MatchSummary,
+} from '../../../../../../shared/games/draw-guess/view';
+import { Select, type SelectOption } from '../../../../components/ui/select';
 import icon from '../../../../assets/game-center/draw-guess/icon.jpg';
 import { Avatar } from './players';
+
+const BUILTIN_BANK_VALUE = '__builtin__';
 
 const SEATS = 6;
 const MAX_CHARACTERS = 5;
@@ -33,6 +44,8 @@ export interface LobbySetup {
   selected: string[];
   drawsEach: 1 | 2;
   banter: BanterLevel;
+  roundSeconds: RoundSecondsOption;
+  wordBankId: string | null;
 }
 
 export function Lobby({
@@ -40,6 +53,7 @@ export function Lobby({
   user,
   model,
   characterModels,
+  wordBanks,
   matches,
   setup,
   onSetup,
@@ -52,6 +66,7 @@ export function Lobby({
   user: GameUserIdentity | undefined;
   model: GameModelInfo | null | undefined;
   characterModels: GameCharacterModels | undefined;
+  wordBanks: DrawGuessWordBankSummary[];
   matches: MatchSummary[];
   setup: LobbySetup;
   onSetup: (setup: LobbySetup) => void;
@@ -101,6 +116,21 @@ export function Lobby({
   const resumable = matches.filter(
     (match) => match.status === 'paused' || match.status === 'active',
   );
+  const wordBankOptions: SelectOption[] = [
+    {
+      value: BUILTIN_BANK_VALUE,
+      label: t('gameCenter.drawGuess.builtinWordBank'),
+    },
+    ...wordBanks.map((bank) => ({
+      value: bank.bankId,
+      label: `${bank.name} (${bank.wordCount})`,
+      description: bank.prompt,
+    })),
+  ];
+  const selectedWordBank =
+    setup.wordBankId && wordBanks.some((bank) => bank.bankId === setup.wordBankId)
+      ? setup.wordBankId
+      : BUILTIN_BANK_VALUE;
   const canStart =
     seated.length > 0 &&
     !modelProblem &&
@@ -259,6 +289,37 @@ export function Lobby({
             </div>
           </div>
           <div className="dg-setup-row dg-setup-column">
+            <span className="dg-setup-label" id="dg-duration-label">
+              {t('gameCenter.drawGuess.duration')}
+            </span>
+            <div aria-labelledby="dg-duration-label" className="dg-segmented" role="radiogroup">
+              {ROUND_SECONDS_OPTIONS.map((seconds) => (
+                <button
+                  aria-checked={setup.roundSeconds === seconds}
+                  key={seconds}
+                  onClick={() => onSetup({ ...setup, roundSeconds: seconds })}
+                  role="radio"
+                  type="button"
+                >
+                  {t('gameCenter.drawGuess.secondsShort', { seconds })}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="dg-setup-row dg-setup-column">
+            <span className="dg-setup-label" id="dg-word-bank-label">
+              {t('gameCenter.drawGuess.wordBank')}
+            </span>
+            <Select
+              aria-labelledby="dg-word-bank-label"
+              onValueChange={(value) =>
+                onSetup({ ...setup, wordBankId: value === BUILTIN_BANK_VALUE ? null : value })
+              }
+              options={wordBankOptions}
+              value={selectedWordBank}
+            />
+          </div>
+          <div className="dg-setup-row dg-setup-column">
             <span className="dg-setup-label" id="dg-banter-label">
               {t('gameCenter.drawGuess.banter')}
             </span>
@@ -297,7 +358,12 @@ export function Lobby({
               })}
             </span>
           </div>
-          <p className="dg-rules">{t('gameCenter.drawGuess.rulesSummary')}</p>
+          <p className="dg-rules">
+            {t('gameCenter.drawGuess.rulesSummary', {
+              seconds: setup.roundSeconds,
+              tier: Math.round(setup.roundSeconds / 6),
+            })}
+          </p>
           {problem && (
             <p className="dg-error" role="alert">
               {problem === 'game-model-no-vision' && blind

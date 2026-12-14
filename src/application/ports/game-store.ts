@@ -67,6 +67,31 @@ export interface GameAssetRecord {
   data: unknown;
 }
 
+export interface DrawGuessWordBankWord {
+  answer: string;
+  category: string;
+  difficulty: 1 | 2 | 3;
+  aliases: string[];
+}
+
+export interface DrawGuessWordBankRecord {
+  bankId: string;
+  name: string;
+  prompt: string;
+  words: DrawGuessWordBankWord[];
+  wordCount: number;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface CreateDrawGuessWordBankInput {
+  bankId: string;
+  name: string;
+  prompt: string;
+  words: DrawGuessWordBankWord[];
+  now: number;
+}
+
 export interface SyncGameStore {
   createGameMatch(input: CreateGameMatchInput): void;
   getGameMatch(matchId: string): GameMatchRecord | null;
@@ -103,6 +128,10 @@ export interface SyncGameStore {
   }): void;
   /** 启动时调用：进行中的对局列出来交给服务暂停；已发出但没有结果的调用标为未知。 */
   recoverGameMatches(): { matchIds: string[]; unknownCalls: number };
+  createDrawGuessWordBank(input: CreateDrawGuessWordBankInput): void;
+  getDrawGuessWordBank(bankId: string): DrawGuessWordBankRecord | null;
+  listDrawGuessWordBanks(): DrawGuessWordBankRecord[];
+  deleteDrawGuessWordBank(bankId: string): boolean;
 }
 
 export type GameStore = {

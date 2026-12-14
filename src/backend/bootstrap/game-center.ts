@@ -84,12 +84,27 @@ export function createGameCenter(options: {
     async request(input) {
       const current = await connectionFor(input.selection);
       if (!current) throw new Error('game-model-unavailable');
-      const stored = await options.store.getCharacterRevision({
-        characterId: input.character.characterId,
-        revision: input.character.revision,
-      });
-      if (!stored) throw new Error('game-character-missing');
-      // 角色设定作为系统提示继承；世界书不带入，游戏只需要人设和说话方式。
+      let characterRuntime:
+        | ({
+            worldbook: never[];
+            name: string;
+            characterId: string;
+          } & Record<string, unknown>)
+        | undefined;
+      if (input.character) {
+        const stored = await options.store.getCharacterRevision({
+          characterId: input.character.characterId,
+          revision: input.character.revision,
+        });
+        if (!stored) throw new Error('game-character-missing');
+        // 角色设定作为系统提示继承；世界书不带入，游戏只需要人设和说话方式。
+        characterRuntime = {
+          ...stored.runtime,
+          worldbook: [],
+          name: input.character.name,
+          characterId: input.character.characterId,
+        };
+      }
       const driver = await createModelDriver(
         { ...current.connection, nativeWebSearch: false },
         lightestReasoning(current.connection),
@@ -97,17 +112,12 @@ export function createGameCenter(options: {
         current.userProfile,
         undefined,
         undefined,
-        {
-          ...stored.runtime,
-          worldbook: [],
-          name: input.character.name,
-          characterId: input.character.characterId,
-        },
+        characterRuntime as Parameters<typeof createModelDriver>[6],
       );
       const privateModel = createPrivateModel(driver, input.signal, input.timeoutMs);
       const result = await privateModel.request(
         {
-          inheritCharacter: true,
+          inheritCharacter: Boolean(input.character),
           prompt: input.prompt,
           outputSchema: input.outputSchema as never,
           ...(input.image ? { image: input.image } : {}),

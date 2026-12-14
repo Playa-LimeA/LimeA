@@ -135,3 +135,4 @@
 |  126 | `0126_team_group_plugin_grants`        | 保存群连接工具许可及其执行绑定。                         |
 |  127 | `0127_game_matches`                    | 保存游戏中心对局、座位、动作、模型调用、画作和聊天。     |
 |  128 | `0128_game_model_call_purpose`         | 重建 `game_model_calls`，放宽模型调用用途的长度约束。    |
+|  129 | `0129_draw_guess_word_banks`           | 保存你画我猜由模型生成的自定义主题题库。                 |
