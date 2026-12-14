@@ -102,6 +102,7 @@ export function Lobby({
       name: userName,
       color: USER_COLOR,
       avatar: user?.avatar ?? null,
+      portrait: user?.portrait ?? null,
       isUser: true,
       model: '',
       voice: null,

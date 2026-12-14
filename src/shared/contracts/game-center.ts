@@ -174,6 +174,8 @@ export interface GameCharacterOption {
 export interface GameUserIdentity {
   nickname: string;
   avatar: string | null;
+  /** 用户在“我的信息”里设置的 3:4 立绘封面，WebP data URL；没有时为空。 */
+  portrait: string | null;
 }
 
 export type GameMatchSummary = MatchSummary | UndercoverMatchSummary;

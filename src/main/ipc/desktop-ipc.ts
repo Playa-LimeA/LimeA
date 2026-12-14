@@ -96,7 +96,12 @@ import type {
   GitPushInput,
   GitSwitchBranchInput,
 } from '../../shared/contracts/git';
-import { chooseAvatarImage, toAvatarDataUrl } from '../media/avatar-image';
+import {
+  chooseAvatarImage,
+  chooseCoverImage,
+  toAvatarDataUrl,
+  toCoverDataUrl,
+} from '../media/avatar-image';
 import { createSiteIconLoader } from '../../infrastructure/web/site-icon';
 import type { AppInfo, WindowState } from '../../shared/contracts/app';
 import { appUpdateActionSchema } from '../../shared/contracts/app-updates';
@@ -111,7 +116,7 @@ import { canCallModelProfile, getModelEndpoint } from '../../shared/models/model
 import type { StartupStateStore } from '../lifecycle/startup-state';
 import type { Workspace, PermissionMode } from '../../shared/contracts/workspaces';
 import type { ActiveConversationMode } from '../../shared/conversation-modes';
-import type { ChooseAvatarResult } from '../../shared/contracts/user-profile';
+import type { ChooseAvatarResult, ChooseCoverResult } from '../../shared/contracts/user-profile';
 import type { createBackendHost } from '../backend/backend-host';
 import type { createModelSettingsStore } from '../settings/model-settings-store';
 import type { createUserProfileStore } from '../settings/user-profile-store';
@@ -1128,15 +1133,23 @@ export function registerDesktopIpc(
     const parsed = gameCenterRequestSchema.safeParse(raw);
     if (!parsed.success) return { ok: false, code: 'game-invalid-request' };
     try {
-      // 用户资料只开放昵称和头像，其他字段（生日、城市等）不给游戏中心。
+      // 用户资料只开放昵称、头像和立绘封面，其他字段（生日、城市等）不给游戏中心。
       if (parsed.data.op === 'user-identity') {
-        const [profile, avatar] = await Promise.all([userProfile.get(), userProfile.readAvatar()]);
+        const [profile, avatar, cover] = await Promise.all([
+          userProfile.get(),
+          userProfile.readAvatar(),
+          userProfile.readCover(),
+        ]);
         assertFrame(event, ['game-center']);
         return {
           ok: true,
           value: {
             op: 'user-identity',
-            user: { nickname: profile.nickname, avatar: avatar ? toAvatarDataUrl(avatar) : null },
+            user: {
+              nickname: profile.nickname,
+              avatar: avatar ? toAvatarDataUrl(avatar) : null,
+              portrait: cover ? toCoverDataUrl(cover) : null,
+            },
           },
         };
       }
@@ -1750,6 +1763,26 @@ export function registerDesktopIpc(
     assertMainFrame(event);
     return userProfile.removeAvatar();
   });
+  ipcMain.handle(DESKTOP_IPC.getUserCover, async (event) => {
+    assertMainFrame(event);
+    const cover = await userProfile.readCover();
+    return cover ? toCoverDataUrl(cover) : null;
+  });
+  ipcMain.handle(DESKTOP_IPC.chooseUserCover, async (event): Promise<ChooseCoverResult> => {
+    const isCurrent = ownRequest(event);
+    const result = await chooseCoverImage(windows.getMainWindow()!, () => {
+      assertMainFrame(event);
+      return isCurrent();
+    });
+    if (!isCurrent()) return { status: 'canceled' };
+    if (result.status !== 'selected') return result;
+    await userProfile.writeCover(result.webp);
+    return { status: 'selected', coverUrl: result.coverUrl };
+  });
+  ipcMain.handle(DESKTOP_IPC.clearUserCover, (event) => {
+    assertMainFrame(event);
+    return userProfile.removeCover();
+  });
   ipcMain.handle(DESKTOP_IPC.getAppearanceSettings, (event) => {
     assertShellFrame(event);
     return appearanceSettings.get();
@@ -2035,6 +2068,9 @@ export function registerDesktopIpc(
     ipcMain.removeHandler(DESKTOP_IPC.getUserAvatar);
     ipcMain.removeHandler(DESKTOP_IPC.chooseUserAvatar);
     ipcMain.removeHandler(DESKTOP_IPC.clearUserAvatar);
+    ipcMain.removeHandler(DESKTOP_IPC.getUserCover);
+    ipcMain.removeHandler(DESKTOP_IPC.chooseUserCover);
+    ipcMain.removeHandler(DESKTOP_IPC.clearUserCover);
     disposeTerminalIpc();
     attachmentIpc.dispose();
     disposeBrowserIpc();

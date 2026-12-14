@@ -26,6 +26,7 @@ async function fixture(
   const profile = createUserProfileStore({
     filePath: join(directory, 'settings', 'user-profile.json'),
     avatarPath: join(directory, 'settings', 'avatar.png'),
+    coverPath: join(directory, 'settings', 'cover.webp'),
   });
   const appearance = createAppearanceSettingsStore({
     filePath: join(directory, 'settings', 'appearance.json'),

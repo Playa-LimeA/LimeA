@@ -493,7 +493,7 @@ function Match({
             ? USER_COLOR
             : (SEAT_COLORS[charIndex++ % SEAT_COLORS.length] ?? seat.color),
         avatar: seat.kind === 'user' ? (user?.avatar ?? null) : (character?.avatar ?? null),
-        portrait: seat.kind === 'user' ? null : (character?.portrait ?? null),
+        portrait: seat.kind === 'user' ? (user?.portrait ?? null) : (character?.portrait ?? null),
         isUser: seat.kind === 'user',
         model: seat.modelLabel ?? '',
         voice: seat.characterId ? (voices[seat.characterId] ?? null) : null,

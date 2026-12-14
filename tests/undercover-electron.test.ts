@@ -252,7 +252,7 @@ test(
       );
       await main.waitForSelector('.workspace-root:visible .sidebar-game-center');
 
-      // 小葵带一张 3:4 封面，其余角色没有，验证立绘和占位剪影都能显示。
+      // 小葵和用户带一张 3:4 封面，其余角色没有，验证立绘和占位剪影都能显示。
       const cover = join(directory, 'cover.png');
       await writeFile(
         cover,
@@ -299,6 +299,9 @@ test(
                 role: 'cover',
               });
           }
+          // 用户也设一张立绘封面（系统对话框已替换成返回同一张图）。
+          const userCover = await api.chooseUserCover();
+          if (userCover.status !== 'selected') throw new Error('用户立绘封面没有保存');
           const profile = await api.getUserProfile();
           await api.saveUserProfile({ ...profile, nickname: '阿测' });
         },
@@ -330,13 +333,13 @@ test(
       await shot(game, '1-lobby');
       assert.equal(
         await game.locator('.uc-figure img.uc-figure-photo').count(),
-        1,
-        '有封面的角色用封面作立绘，其余画剪影',
+        2,
+        '有封面的角色和用户用封面作立绘，其余画剪影',
       );
-      assert.match(
-        (await game.locator('img.uc-figure-photo').getAttribute('src')) ?? '',
-        /^data:image\/webp;base64,/,
-      );
+      for (const src of await game
+        .locator('img.uc-figure-photo')
+        .evaluateAll((items) => items.map((item) => item.getAttribute('src') ?? '')))
+        assert.match(src, /^data:image\/webp;base64,/);
 
       assert.equal(
         await game.locator('.uc-roster-list button[aria-pressed="true"]').count(),
