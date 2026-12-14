@@ -1300,3 +1300,320 @@ button.dg-seat:hover .dg-seat-name {
   color: var(--dg-red);
   font-weight: 700;
 }
+
+/* ---------- 接龙模式 ---------- */
+
+/* 开局页：模式和圈数下面的一行说明。 */
+.dg-setup-note {
+  margin: 6px 0 0;
+  color: var(--dg-ink-soft);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.dg-chain {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) minmax(260px, 320px);
+  gap: 18px;
+  height: 100%;
+  padding: 14px clamp(16px, 3vw, 40px) 20px;
+}
+.dg-chain-head {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  gap: 16px;
+}
+.dg-chain-clock {
+  margin: 0 0 0 auto;
+  font-size: 22px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 进度条：每一棒一个圆点，只显示是谁、画还是猜。 */
+.dg-chain-track {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.dg-chain-node {
+  display: grid;
+  width: 26px;
+  height: 26px;
+  place-items: center;
+  border: 2px solid var(--dg-line);
+  border-radius: 50%;
+  background: var(--dg-paper);
+  color: var(--dg-ink-faint);
+  font-size: 13px;
+  font-weight: 800;
+}
+.dg-chain-node[data-done='true'] {
+  border-color: var(--node);
+  background: var(--node);
+  color: #ffffff;
+}
+.dg-chain-node[data-current='true'] {
+  border-color: var(--dg-ink);
+  box-shadow: 0 0 0 3px var(--dg-highlight);
+  color: var(--dg-ink);
+}
+
+.dg-chain-stage {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+.dg-chain-side {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+  gap: 10px;
+}
+.dg-chain-chat input {
+  width: 100%;
+  height: 38px;
+  padding: 0 12px;
+  border: 1.5px solid var(--dg-line);
+  border-radius: 10px;
+  background: var(--dg-paper);
+  color: var(--dg-ink);
+  font-size: 14px;
+}
+
+.dg-chain-word {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+  color: var(--dg-ink-soft);
+  font-size: 14px;
+}
+.dg-chain-word strong {
+  color: var(--dg-ink);
+  font-size: 24px;
+  font-weight: 900;
+}
+
+.dg-chain-draw,
+.dg-chain-guess {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+}
+.dg-canvas-host,
+.dg-canvas-frame {
+  width: min(100%, 760px);
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  border: 2px solid var(--dg-ink);
+  border-radius: 6px;
+  background: #ffffff;
+  box-shadow: var(--dg-card-shadow);
+}
+.dg-canvas-frame canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.dg-chain-input {
+  display: flex;
+  gap: 10px;
+  width: min(100%, 480px);
+}
+.dg-chain-input input {
+  flex: 1 1 auto;
+  height: 44px;
+  padding: 0 14px;
+  border: 2px solid var(--dg-ink);
+  border-radius: 12px;
+  background: var(--dg-paper);
+  color: var(--dg-ink);
+  font-size: 16px;
+}
+
+.dg-chain-waiting,
+.dg-chain-broken {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  color: var(--dg-ink-soft);
+  text-align: center;
+}
+.dg-chain-waiting h2,
+.dg-chain-broken h2 {
+  margin: 0;
+  color: var(--dg-ink);
+  font-size: 24px;
+  font-weight: 900;
+}
+
+/* 走查：一步一张卡片。 */
+.dg-reveal {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  height: 100%;
+  padding: 14px clamp(16px, 3vw, 40px) 24px;
+  overflow-y: auto;
+}
+.dg-reveal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: min(100%, 860px);
+}
+.dg-reveal-actions {
+  display: flex;
+  gap: 10px;
+}
+.dg-reveal-actions button {
+  height: 34px;
+  padding: 0 14px;
+  font-size: 13px;
+}
+.dg-reveal-word {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 18px 32px;
+  border: 2px solid var(--dg-ink);
+  border-radius: 10px;
+  background: var(--dg-paper);
+  box-shadow: 3px 3px 0 var(--dg-ink);
+  animation: dg-pop 220ms ease;
+}
+.dg-reveal-word strong {
+  font-size: 32px;
+  font-weight: 900;
+}
+.dg-reveal-step {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+}
+.dg-reveal-who {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: var(--dg-ink-soft);
+  font-size: 14px;
+}
+.dg-reveal-votes {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.dg-like {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 14px;
+  border: 2px solid var(--dg-ink);
+  border-radius: 10px;
+  background: var(--dg-paper);
+  color: var(--dg-ink);
+  font-size: 13px;
+  font-weight: 700;
+}
+.dg-like[data-liked='true'] {
+  background: var(--dg-red);
+  color: #ffffff;
+}
+.dg-reveal-says {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  color: var(--dg-ink-soft);
+  font-size: 13px;
+  list-style: none;
+}
+.dg-reveal-says strong {
+  margin-right: 6px;
+  color: var(--dg-ink);
+}
+.dg-reveal-ending {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+}
+.dg-reveal-verdict {
+  width: 100%;
+  margin: 0;
+  font-size: 18px;
+  font-weight: 800;
+  text-align: center;
+}
+.dg-reveal-ending[data-complete='true'] .dg-reveal-verdict {
+  color: var(--dg-green);
+}
+
+.dg-results-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(100%, 620px);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.dg-results-list li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border: 1.5px solid var(--dg-line);
+  border-left: 4px solid var(--seat);
+  border-radius: 10px;
+  background: var(--dg-paper);
+}
+.dg-results-place {
+  width: 22px;
+  color: var(--dg-ink-soft);
+  font-size: 15px;
+  font-weight: 900;
+  text-align: center;
+}
+.dg-results-name {
+  font-weight: 700;
+}
+.dg-results-detail {
+  margin-left: auto;
+  color: var(--dg-ink-soft);
+  font-size: 12px;
+}
+.dg-results-list strong {
+  min-width: 42px;
+  font-size: 19px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dg-reveal-word {
+    animation: none;
+  }
+}

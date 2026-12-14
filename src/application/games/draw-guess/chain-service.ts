@@ -213,6 +213,7 @@ export function createDrawGuessChainService(options: ChainServiceOptions) {
         item.status === 'like' ? [Number(key)] : [],
       ),
       ...(state.scores ? { scores: state.scores } : {}),
+      feed: state.feed,
       renderRequests: renderRequests(runtime),
     };
   }

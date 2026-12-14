@@ -1,4 +1,4 @@
-import type { DrawingSegment } from './view.ts';
+import type { DrawingSegment, FeedEntry } from './view.ts';
 
 /**
  * 接龙模式的对局视图。由后台按用户座位裁剪：别人那一棒的词不下发，
@@ -85,6 +85,8 @@ export interface ChainView {
   bestDrawing?: number;
   /** 走查放完、分数落库后才有。 */
   scores?: Record<string, ChainSeatScore>;
+  /** 聊天区：接龙里聊天只是气氛，不参与答题。 */
+  feed: FeedEntry[];
   /** 需要界面离屏渲染的画。 */
   renderRequests: ChainRenderRequest[];
 }

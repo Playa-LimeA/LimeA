@@ -31,6 +31,16 @@ export const SEAT_COLORS = ['#ffb547', '#4fd1c5', '#9f8cff', '#7cc96b', '#ff8a5c
 export const USER_COLOR = '#ff5d8f';
 
 /** 设计文档 6.4 的用量估算：作画 1.5、补笔 2、看图 4 × 猜题角色、聊天和揭晓。 */
+/** 接龙：角色画的棒、角色猜的棒各一次，投票按每位角色 × 不是自己画的幅数。 */
+export function estimateChainCalls(characters: number, laps: 1 | 2, banter: BanterLevel): number {
+  const steps = (characters + 1) * laps;
+  const drawings = Math.ceil(steps / 2);
+  const byCharacters = Math.round((steps * characters) / (characters + 1));
+  const votes = characters * Math.max(0, drawings - 1);
+  const chat = banter > 0 ? Math.round(steps / 2) : 0;
+  return Math.max(1, byCharacters + votes + chat);
+}
+
 export function estimateCalls(characters: number, drawsEach: 1 | 2, banter: BanterLevel): number {
   const rounds = (characters + 1) * drawsEach;
   const draw = characters * drawsEach * 1.5;
@@ -42,7 +52,9 @@ export function estimateCalls(characters: number, drawsEach: 1 | 2, banter: Bant
 
 export interface LobbySetup {
   selected: string[];
+  /** 经典模式是每人画几次，接龙模式是接龙圈数。 */
   drawsEach: 1 | 2;
+  mode: 'classic' | 'chain';
   banter: BanterLevel;
   roundSeconds: RoundSecondsOption;
   wordBankId: string | null;
@@ -267,8 +279,42 @@ export function Lobby({
             </div>
           )}
           <div className="dg-setup-row dg-setup-column">
+            <span className="dg-setup-label" id="dg-mode-label">
+              {t('gameCenter.drawGuess.mode')}
+            </span>
+            <div
+              aria-labelledby="dg-mode-label"
+              className="dg-segmented dg-segmented-2"
+              role="radiogroup"
+            >
+              {(['classic', 'chain'] as const).map((value) => (
+                <button
+                  aria-checked={setup.mode === value}
+                  key={value}
+                  onClick={() =>
+                    onSetup({
+                      ...setup,
+                      mode: value,
+                      // 接龙默认 2 圈：只有 1 圈时一部分人只画、一部分人只猜。
+                      drawsEach: value === 'chain' ? 2 : setup.drawsEach,
+                    })
+                  }
+                  role="radio"
+                  type="button"
+                >
+                  {t(`gameCenter.drawGuess.modes.${value}`)}
+                </button>
+              ))}
+            </div>
+            <p className="dg-setup-note">{t(`gameCenter.drawGuess.modeHints.${setup.mode}`)}</p>
+          </div>
+          <div className="dg-setup-row dg-setup-column">
             <span className="dg-setup-label" id="dg-draws-label">
-              {t('gameCenter.drawGuess.rounds')}
+              {t(
+                setup.mode === 'chain'
+                  ? 'gameCenter.drawGuess.laps'
+                  : 'gameCenter.drawGuess.rounds',
+              )}
             </span>
             <div
               aria-labelledby="dg-draws-label"
@@ -283,10 +329,18 @@ export function Lobby({
                   role="radio"
                   type="button"
                 >
-                  {t('gameCenter.drawGuess.drawsEach', { count: value })}
+                  {t(
+                    setup.mode === 'chain'
+                      ? 'gameCenter.drawGuess.lapsCount'
+                      : 'gameCenter.drawGuess.drawsEach',
+                    { count: value },
+                  )}
                 </button>
               ))}
             </div>
+            {setup.mode === 'chain' && setup.drawsEach === 1 && (
+              <p className="dg-setup-note">{t('gameCenter.drawGuess.oneLapNote')}</p>
+            )}
           </div>
           <div className="dg-setup-row dg-setup-column">
             <span className="dg-setup-label" id="dg-duration-label">
@@ -354,7 +408,11 @@ export function Lobby({
             <span className="dg-setup-label">{t('gameCenter.drawGuess.usage')}</span>
             <span className="dg-setup-value">
               {t('gameCenter.drawGuess.usageValue', {
-                count: estimateCalls(Math.max(1, seated.length), setup.drawsEach, setup.banter),
+                count: (setup.mode === 'chain' ? estimateChainCalls : estimateCalls)(
+                  Math.max(1, seated.length),
+                  setup.drawsEach,
+                  setup.banter,
+                ),
               })}
             </span>
           </div>

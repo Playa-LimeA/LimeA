@@ -27,7 +27,12 @@ export type MatchAction =
   | { op: 'set-banter'; banter: 0 | 1 | 2 | 3 }
   | { op: 'pause' }
   | { op: 'resume' }
-  | { op: 'abandon' };
+  | { op: 'abandon' }
+  // 接龙模式专用。
+  | { op: 'submit-drawing'; step: number }
+  | { op: 'turn-shown'; step: number }
+  | { op: 'vote'; step: number }
+  | { op: 'reveal-step'; at: number };
 
 /**
  * 一局对局的客户端：按序号对齐视图（乱序或重复的推送直接忽略），
@@ -101,6 +106,19 @@ export function useMatch(services: DesktopApi, initial: MatchView) {
           return send({ op: 'chat', matchId, text: action.text, clientActionId: actionId() });
         case 'set-banter':
           return send({ op: 'set-banter', matchId, banter: action.banter });
+        case 'submit-drawing':
+          return send({
+            op: 'submit-drawing',
+            matchId,
+            step: action.step,
+            clientActionId: actionId(),
+          });
+        case 'turn-shown':
+          return send({ op: 'turn-shown', matchId, step: action.step });
+        case 'vote':
+          return send({ op: 'vote', matchId, step: action.step, clientActionId: actionId() });
+        case 'reveal-step':
+          return send({ op: 'reveal-step', matchId, at: action.at });
         default:
           return send({ op: action.op, matchId });
       }
@@ -115,10 +133,12 @@ export function useMatch(services: DesktopApi, initial: MatchView) {
 export function useElapsed(view: MatchView, receivedAt: number): number {
   const [, setFrame] = useState(0);
   const round = view.round;
+  const chain = view.chain;
   const running =
     view.status === 'active' &&
-    round !== null &&
-    !(round.phase === 'choosing' && round.painter !== view.userSeat);
+    (chain
+      ? chain.limit !== null
+      : round !== null && !(round.phase === 'choosing' && round.painter !== view.userSeat));
   useEffect(() => {
     if (!running) return;
     let frame = 0;
@@ -129,8 +149,9 @@ export function useElapsed(view: MatchView, receivedAt: number): number {
     frame = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(frame);
   }, [running]);
-  if (!round) return 0;
+  const stage = chain ?? round;
+  if (!stage) return 0;
   const extra = running ? (performance.now() - receivedAt) / 1000 : 0;
-  const value = round.elapsed + extra;
-  return round.limit === null ? value : Math.min(round.limit, value);
+  const value = stage.elapsed + extra;
+  return stage.limit === null ? value : Math.min(stage.limit, value);
 }

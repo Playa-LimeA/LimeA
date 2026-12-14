@@ -20,6 +20,9 @@ import { readDrawGuessPrefs, writeDrawGuessPrefs } from '../../draw-guess-prefs'
 import { usePauseOnLeave } from '../use-pause-on-leave';
 import { drawGuessCues, type DrawGuessCueState } from '../../audio/audio-cues';
 import { useGameAudio, useGameMusic } from '../../audio/audio-context';
+import { ChainScreen } from './chain/chain-screen';
+import { RevealScreen } from './chain/reveal-screen';
+import { renderSegmentsToDataUrl, toSnapshot } from './stroke-player';
 import { Lobby, SEAT_COLORS, USER_COLOR, type LobbySetup } from './lobby';
 import { errorCode, useElapsed, useMatch } from './match-client';
 import type { PlayerFace } from './players';
@@ -42,12 +45,14 @@ function readSetup(): LobbySetup | undefined {
       ? parsed.selected.filter((id): id is string => typeof id === 'string').slice(0, 5)
       : [];
     const drawsEach = parsed.drawsEach === 2 ? 2 : 1;
+    const mode = parsed.mode === 'chain' ? 'chain' : 'classic';
     const banter = [0, 1, 2, 3].includes(parsed.banter as number)
       ? (parsed.banter as LobbySetup['banter'])
       : 2;
     return {
       selected,
       drawsEach,
+      mode,
       banter,
       roundSeconds: prefs.roundSeconds,
       wordBankId: prefs.wordBankId,
@@ -68,6 +73,7 @@ function rememberSetup(setup: LobbySetup) {
       JSON.stringify({
         selected: setup.selected,
         drawsEach: setup.drawsEach,
+        mode: setup.mode,
         banter: setup.banter,
       }),
     );
@@ -91,6 +97,7 @@ export default function DrawGuessGame({ onExit, services, resumeMatchId }: GameP
       savedSetup.current ?? {
         selected: [],
         drawsEach: 1,
+        mode: 'classic',
         banter: 2,
         roundSeconds: prefs.roundSeconds,
         wordBankId: prefs.wordBankId,
@@ -182,6 +189,7 @@ export default function DrawGuessGame({ onExit, services, resumeMatchId }: GameP
           op: 'create-match',
           characterIds: setup.selected,
           drawsEach: setup.drawsEach,
+          mode: setup.mode,
           banter: setup.banter,
           roundSeconds: setup.roundSeconds,
           ...(setup.wordBankId ? { wordBankId: setup.wordBankId } : {}),
@@ -282,6 +290,21 @@ function Match({
     return result;
   }, [characters, user, view.seats]);
 
+  // 接龙：后台要链上某一棒的画时，离屏渲染成 512 × 384 的 PNG 交上去，不显示在屏幕上。
+  useEffect(() => {
+    for (const request of view.chain?.renderRequests ?? []) {
+      if (sent.current.has(request.requestId)) continue;
+      sent.current.add(request.requestId);
+      void (async () => {
+        const image = await toSnapshot(renderSegmentsToDataUrl(request.segments)).catch(
+          () => undefined,
+        );
+        if (image)
+          await send({ op: 'snapshot', matchId: view.id, requestId: request.requestId, image });
+      })();
+    }
+  }, [send, view.chain?.renderRequests, view.id]);
+
   // 后台要截图时，截下此刻画面（与用户看到的一致）交上去。
   useEffect(() => {
     for (const requestId of view.snapshotRequests) {
@@ -299,7 +322,9 @@ function Match({
   const cuePrev = useRef<DrawGuessCueState | undefined>(undefined);
   const round = view.round;
   const cueState: DrawGuessCueState = {
-    finished: view.status === 'finished' || (view.status !== 'abandoned' && round === null),
+    finished: view.chain
+      ? view.chain.phase === 'done'
+      : view.status === 'finished' || (view.status !== 'abandoned' && round === null),
     round: round?.index ?? null,
     phase: round?.phase ?? null,
     remaining:
@@ -343,6 +368,56 @@ function Match({
     [send, view.id],
   );
 
+  const chain = view.chain;
+  if (chain && view.status !== 'abandoned')
+    return (
+      <>
+        {chain.phase === 'reveal' || chain.phase === 'done' ? (
+          <RevealScreen act={act} chain={chain} faces={faces} onDone={onLobby} view={view} />
+        ) : (
+          <ChainScreen
+            act={act}
+            chain={chain}
+            elapsed={elapsed}
+            faces={faces}
+            feed={chain.feed}
+            onDrawing={onDrawing}
+            view={view}
+          />
+        )}
+        {error && (
+          <p className="dg-toast" role="alert">
+            {t(`gameCenter.drawGuess.errors.${error}`)}
+          </p>
+        )}
+        {view.status === 'paused' && (
+          <div
+            className="dg-paused dg-paused-overlay"
+            role="dialog"
+            aria-label={t('gameCenter.drawGuess.paused')}
+          >
+            <h2>{t('gameCenter.drawGuess.paused')}</h2>
+            <p className="dg-muted">{t('gameCenter.drawGuess.pausedHint')}</p>
+            <div className="dg-results-actions">
+              <button
+                className="dg-secondary"
+                onClick={() => void act({ op: 'abandon' }).then(onLobby)}
+                type="button"
+              >
+                {t('gameCenter.drawGuess.abandon')}
+              </button>
+              <button
+                className="dg-primary"
+                onClick={() => void act({ op: 'resume' })}
+                type="button"
+              >
+                <Play aria-hidden="true" size={16} /> {t('gameCenter.drawGuess.resume')}
+              </button>
+            </div>
+          </div>
+        )}
+      </>
+    );
   if (view.status === 'finished' || (view.status !== 'abandoned' && view.round === null))
     return <Results faces={faces} onAgain={onLobby} onExit={onExit} view={view} />;
   if (view.status === 'abandoned' || !view.round)
