@@ -51,6 +51,7 @@ import {
   type PromptContext,
 } from './ai-prompts.ts';
 import { MAX_EXTRA_STROKES, MAX_FIRST_STROKES, toCanvasShapes } from './ai-strokes.ts';
+import { createDrawGuessChainService } from './chain-service.ts';
 import { pickReplier, RECENT_CHAT_FOR_PROMPT, USER_REPLY_LIMIT } from './chat.ts';
 import * as rules from './rules.ts';
 import { buildTimeline, EXTRA_DURATION, firstDurationFor } from './timeline.ts';
@@ -127,6 +128,15 @@ export function createDrawGuessService(options: DrawGuessServiceOptions) {
   let generationAbort: AbortController | null = null;
 
   const errorCode = (error: unknown) => formatModelErrorCode(error, customErrorCode);
+  /** 对局标识 → 模式，避免每次请求都读一次记录。 */
+  const modes = new Map<string, 'classic' | 'chain'>();
+  const chainService = createDrawGuessChainService({
+    store: options.store,
+    model: options.model,
+    emit: options.emit,
+    now,
+    log,
+  });
 
   function wordBankSummary(record: DrawGuessWordBankRecord): DrawGuessWordBankSummary {
     return {
@@ -237,6 +247,7 @@ export function createDrawGuessService(options: DrawGuessServiceOptions) {
       id: runtime.id,
       sequence: runtime.record.sequence,
       status: runtime.status,
+      mode: 'classic',
       banter: state.banter,
       roundSeconds: rules.roundSecondsOf(state),
       modelLabel: runtime.modelLabel,
@@ -267,7 +278,23 @@ export function createDrawGuessService(options: DrawGuessServiceOptions) {
     };
   }
 
+  /** 对局是哪种模式。只读一次记录，之后走内存缓存。 */
+  function modeOfRecord(record: GameMatchRecord): 'classic' | 'chain' {
+    return (record.state as { mode?: string }).mode === 'chain' ? 'chain' : 'classic';
+  }
+
+  async function modeOf(matchId: string): Promise<'classic' | 'chain'> {
+    const cached = modes.get(matchId);
+    if (cached) return cached;
+    const record = await options.store.getGameMatch(matchId);
+    const mode = record ? modeOfRecord(record) : 'classic';
+    if (record) modes.set(matchId, mode);
+    return mode;
+  }
+
   function summary(record: GameMatchRecord): MatchSummary {
+    if (modeOfRecord(record)) modes.set(record.matchId, modeOfRecord(record));
+    if (modeOfRecord(record) === 'chain') return chainService.summary(record);
     const state = record.state as rules.MatchState;
     return {
       id: record.matchId,
@@ -853,6 +880,33 @@ export function createDrawGuessService(options: DrawGuessServiceOptions) {
       ? await options.store.getDrawGuessWordBank(input.wordBankId)
       : null;
     if (input.wordBankId && !wordBank) throw new GameCenterError('game-not-found');
+    const seatModelBySeat = Object.fromEntries(
+      seats.flatMap((seat) =>
+        seat.characterId && seatModels.has(seat.characterId)
+          ? [[seat.id, seatModels.get(seat.characterId)!]]
+          : [],
+      ),
+    );
+    if (input.mode === 'chain') {
+      const created = await chainService.createMatch({
+        seats,
+        seatModels: seatModelBySeat,
+        modelLabel: model?.label ?? '',
+        banter: input.banter as BanterLevel,
+        laps: input.drawsEach,
+        ...(input.roundSeconds ? { roundSeconds: input.roundSeconds } : {}),
+        ...(wordBank ? { wordBankId: wordBank.bankId, wordPool: wordBank.words } : {}),
+        characterRevisions: Object.fromEntries(
+          picked.map((item) => [
+            item.characterId,
+            { characterId: item.characterId, revision: item.revision },
+          ]),
+        ),
+        seed: Math.floor(random() * 2 ** 32),
+      });
+      modes.set(created.id, 'chain');
+      return created;
+    }
     const id = randomUUID().replaceAll('-', '');
     const state = rules.createMatch({
       seed: Math.floor(random() * 2 ** 32),
@@ -873,13 +927,7 @@ export function createDrawGuessService(options: DrawGuessServiceOptions) {
         roundSeconds: rules.roundSecondsOf(state),
         ...(wordBank ? { wordBankId: wordBank.bankId } : {}),
         modelLabel: model?.label ?? '',
-        seatModels: Object.fromEntries(
-          seats.flatMap((seat) =>
-            seat.characterId && seatModels.has(seat.characterId)
-              ? [[seat.id, seatModels.get(seat.characterId)!]]
-              : [],
-          ),
-        ),
+        seatModels: seatModelBySeat,
       },
       state,
       seats: seats.map((seat, position) => {
@@ -1031,6 +1079,18 @@ export function createDrawGuessService(options: DrawGuessServiceOptions) {
   }
 
   async function request(input: DrawGuessRequest): Promise<GameCenterResponse> {
+    // 接龙局走自己的一套运行时和调度，经典局的代码路径完全不变。
+    if ('matchId' in input && (await modeOf(input.matchId)) === 'chain') {
+      if (input.op === 'delete-match') {
+        await chainService.deleteMatch(input.matchId);
+        modes.delete(input.matchId);
+        return { op: 'deleted' };
+      }
+      const chainView = await chainService.request(input);
+      return input.op === 'chat' || input.op === 'snapshot'
+        ? { op: 'accepted', game: GAME_ID, view: chainView }
+        : { op: 'match', game: GAME_ID, view: chainView };
+    }
     switch (input.op) {
       case 'list-matches': {
         const records = await options.store.listGameMatches({ game: GAME_ID, limit: 20 });
@@ -1195,7 +1255,29 @@ export function createDrawGuessService(options: DrawGuessServiceOptions) {
             handleSnapshot(runtime, input.requestId, input.image),
           ),
         };
+      // 接龙专用的动作在经典局里没有意义。
+      case 'submit-drawing':
+      case 'turn-shown':
+      case 'vote':
+      case 'reveal-step':
+        throw new GameCenterError('game-invalid-request');
     }
+  }
+
+  /** 恢复时先按模式把对局分开，免得一种模式的回调去读另一种模式的状态。 */
+  async function recover(matchIds?: readonly string[]): Promise<void> {
+    const ids = matchIds ?? (await options.store.recoverGameMatches()).matchIds;
+    const classic: string[] = [];
+    const chained: string[] = [];
+    for (const id of ids) {
+      const record = await options.store.getGameMatch(id);
+      if (!record || record.game !== GAME_ID) continue;
+      const mode = modeOfRecord(record);
+      modes.set(id, mode);
+      (mode === 'chain' ? chained : classic).push(id);
+    }
+    if (classic.length > 0) await rt.recover(classic);
+    if (chained.length > 0) await chainService.recover(chained);
   }
 
   return {
@@ -1204,11 +1286,13 @@ export function createDrawGuessService(options: DrawGuessServiceOptions) {
     async pauseAll() {
       abortGeneration();
       await rt.pauseAll();
+      await chainService.pauseAll();
     },
-    recover: rt.recover,
+    recover,
     close() {
       abortGeneration();
       rt.close();
+      chainService.close();
     },
   };
 }

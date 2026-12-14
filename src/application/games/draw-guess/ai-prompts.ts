@@ -14,14 +14,14 @@ import { LINE_MAX_CHARS } from './chat.ts';
  * 这里只写游戏规则和本次任务。猜题人的提示词永远不含答案和别名。
  */
 
-const BANTER_RULES: Record<BanterLevel, string> = {
+export const BANTER_RULES: Record<BanterLevel, string> = {
   0: '这局关闭了闲聊：say 一律留空，不要说话。',
   1: '吐槽档位：温和。以夸奖和自嘲为主，调侃时带善意。',
   2: '吐槽档位：损友。可以调侃画技、离谱的猜测、分数落后，点到为止。',
   3: '吐槽档位：毒舌。更直接、更敢接梗、敢回嘴，但仍然只针对游戏。',
 };
 
-const BOTTOM_LINE = [
+export const BOTTOM_LINE = [
   '只吐槽游戏里的表现：画、猜测、分数、手速、补笔。',
   '不涉及外貌、身份、地域、现实隐私，不提与用户的私聊或相处记忆。',
   '不使用侮辱性和歧视性的词语。',
@@ -55,9 +55,9 @@ function header(context: PromptContext): string {
   ].join('\n');
 }
 
-const say = z.string().max(200).optional();
+export const say = z.string().max(200).optional();
 
-const DRAW_RULES = [
+export const DRAW_RULES = [
   '画布 800 × 600，左上角是原点。按画画的顺序给出笔画：先整体轮廓，再主要特征，最后细节。',
   `控制在 12 到 30 笔，最多 ${MAX_FIRST_STROKES} 笔；每条 path 用 2 到 20 个点就够了，坐标取整数。不能写字、写拼音或写数字。`,
   '笔画类型：path 是折线，points 为绝对坐标 [x1,y1,x2,y2,...]，至少 2 个点；ellipse 和 rect 用外接框 x,y,w,h（w、h 至少 4），可以带 fill 填充色。',

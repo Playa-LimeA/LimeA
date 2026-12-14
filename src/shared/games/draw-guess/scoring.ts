@@ -18,6 +18,15 @@ export const TIME_TIERS: readonly { from: number; points: number }[] = [
 /** 名次分：第 1、2、3 名，其后都按最后一项。 */
 export const RANK_POINTS: readonly number[] = [30, 20, 12, 6];
 
+/** 接龙模式：相邻接住时画的人和猜的人各得的分、每票分、最佳画作、完整接龙。 */
+export const CHAIN_RELAY_POINTS = 3;
+export const CHAIN_VOTE_POINTS = 2;
+export const CHAIN_BEST_POINTS = 3;
+export const CHAIN_COMPLETE_POINTS = 2;
+/** 接龙模式：用户猜一棒的时限，以及界面迟迟没回报已显示时的兜底。 */
+export const CHAIN_GUESS_SECONDS = 20;
+export const CHAIN_SHOWN_FALLBACK_SECONDS = 180;
+
 export const PAINTER_SHARE_POINTS = 60;
 export const PAINTER_QUICK_BONUS = 20;
 export const PAINTER_QUICK_SECONDS = 30;
