@@ -1474,16 +1474,21 @@ button.dg-seat:hover .dg-seat-name {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  width: min(100%, 860px);
+  width: min(100%, 760px);
 }
 .dg-reveal-actions {
   display: flex;
-  gap: 10px;
+  gap: 12px;
 }
 .dg-reveal-actions button {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 6px;
   height: 34px;
   padding: 0 14px;
   font-size: 13px;
+  white-space: nowrap;
 }
 .dg-reveal-word {
   display: flex;
@@ -1568,6 +1573,21 @@ button.dg-seat:hover .dg-seat-name {
 }
 .dg-reveal-ending[data-complete='true'] .dg-reveal-verdict {
   color: var(--dg-green);
+}
+
+/* 接龙结算的标题：和经典结算的 h1 同一档，居中。 */
+.dg-results-chain-head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  text-align: center;
+}
+.dg-results-chain-head h2 {
+  margin: 0;
+  font-size: 30px;
+  font-weight: 900;
 }
 
 .dg-results-list {

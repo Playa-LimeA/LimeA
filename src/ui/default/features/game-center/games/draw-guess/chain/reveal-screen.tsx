@@ -38,17 +38,20 @@ export function RevealScreen({
 }) {
   const { t } = useTranslation('shell');
   const finished = chain.phase === 'done';
-  // 已经放完的步数：0 是还没开始，1 是原词卡，之后每一棒各一步，最后是对照卡。
+  // 进度：0 还没开始，1 是原词卡，2 起每一棒各一步（第 n 棒在 n + 2），最后一步是对照卡。
   const at = chain.revealAt;
   const total = chain.revealCount;
   const advance = useRef(act);
   advance.current = act;
+  // 后台每推一次视图，steps 都是新数组；放进 ref 里，免得自动推进的定时器被反复重置。
+  const steps = useRef(chain.steps);
+  steps.current = chain.steps;
 
   // 自动推进：每一步按内容长短停留，放完自动走下一步。
   const [playing, setPlaying] = useState(true);
   useEffect(() => {
     if (!playing || finished || view.status !== 'active' || at >= total) return;
-    const step = chain.steps[at - 1];
+    const step = steps.current[at - 2];
     const duration =
       at === 0
         ? 0.4
@@ -64,11 +67,11 @@ export function RevealScreen({
       duration * 1000,
     );
     return () => window.clearTimeout(timer);
-  }, [at, chain.steps, finished, playing, total, view.status]);
+  }, [at, finished, playing, total, view.status]);
 
   if (finished) return <ChainResults chain={chain} faces={faces} onDone={onDone} view={view} />;
 
-  const current = at >= 1 && at <= chain.steps.length ? chain.steps[at - 1] : undefined;
+  const current = at >= 2 ? chain.steps[at - 2] : undefined;
   return (
     <section className="dg-reveal">
       <header className="dg-reveal-head">
@@ -99,19 +102,19 @@ export function RevealScreen({
       </header>
 
       {at === 0 && <p className="dg-muted">{t('gameCenter.drawGuess.chain.revealStarting')}</p>}
-      {at >= 1 && chain.origin && !current && (
+      {at === 1 && chain.origin && (
         <WordCard label={t('gameCenter.drawGuess.chain.originWord')} word={chain.origin} />
       )}
       {current && (
         <RevealStep
-          chain={chain}
           faces={faces}
           liked={chain.myVotes.includes(current.index)}
           onLike={() => void act({ op: 'vote', step: current.index })}
           step={current}
+          userSeat={view.userSeat}
         />
       )}
-      {at > chain.steps.length && <Ending chain={chain} />}
+      {at > chain.steps.length + 1 && <Ending chain={chain} />}
     </section>
   );
 }
@@ -128,21 +131,21 @@ function WordCard({ label, word }: { label: string; word: string }) {
 /** 一棒：画按倍速回放，放完显示票和点评；猜的一棒弹出词和“接住了／走样了”。 */
 function RevealStep({
   step,
-  chain,
   faces,
   liked,
   onLike,
+  userSeat,
 }: {
   step: ChainStepView;
-  chain: ChainView;
   faces: Record<string, PlayerFace>;
   liked: boolean;
   onLike: () => void;
+  userSeat: string;
 }) {
   const { t } = useTranslation('shell');
   const face = faces[step.seat];
   const [seconds, setSeconds] = useState(0);
-  const mine = step.seat === chain.steps.find((item) => item.index === step.index)?.seat;
+  const mine = step.seat === userSeat;
   useEffect(() => {
     setSeconds(0);
     if (!step.segments || step.segments.length === 0) return;
@@ -272,7 +275,7 @@ function ChainResults({
   );
   return (
     <section className="dg-results">
-      <header>
+      <header className="dg-results-chain-head">
         <h2>{t('gameCenter.drawGuess.chain.resultsTitle')}</h2>
         <p className="dg-muted">
           {t(

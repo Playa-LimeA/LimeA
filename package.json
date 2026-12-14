@@ -85,6 +85,7 @@
     "test:window-state:electron": "pnpm build && node --test tests/window-state-electron.test.ts",
     "test:game-center:electron": "pnpm build && node --test tests/game-center-electron.test.ts",
     "test:draw-guess:electron": "pnpm build && node --test tests/draw-guess-electron.test.ts",
+    "test:draw-guess-chain:electron": "pnpm build && node --test tests/draw-guess-chain-electron.test.ts",
     "test:undercover:electron": "pnpm build && node --test tests/undercover-electron.test.ts",
     "smoke:models": "pnpm build:models && node --env-file-if-exists=.env.local scripts/smoke-model-stream.mjs",
     "build:sqlite-probe": "tsc -p tsconfig.sqlite-probe.json --noEmit false",

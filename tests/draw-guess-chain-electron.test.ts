@@ -1,0 +1,276 @@
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import test from 'node:test';
+import type { ElectronApplication, Page } from 'playwright';
+import { _electron as electron } from 'playwright';
+import type { DesktopApi } from '../src/shared/contracts/app.ts';
+import { protocolStream } from './fixtures/model-protocol-stream.ts';
+
+/**
+ * 接龙模式的端到端：用户既画一棒也猜一棒，角色按词作画、看画猜词、给画投票，
+ * 走查放完出结算；中途关窗重开，走查进度要能接着放。
+ */
+
+declare const window: Window & { limea: DesktopApi };
+
+const electronPath: string = createRequire(import.meta.url)('electron');
+const shots = process.env.LIMEA_DRAW_CHAIN_SHOTS;
+
+const STROKES = [
+  { type: 'ellipse', x: 260, y: 200, w: 280, h: 220, color: '#2b2722', size: 6, fill: '#ffe2b8' },
+  { type: 'path', points: [290, 260, 320, 150, 370, 215], color: '#2b2722', size: 6 },
+  { type: 'path', points: [430, 215, 480, 150, 510, 260], color: '#2b2722', size: 6 },
+  { type: 'ellipse', x: 340, y: 290, w: 24, h: 30, color: '#2b2722', size: 4, fill: '#2b2722' },
+];
+
+/** 假模型：按词作画、看画猜词、给画点赞。记录每类调用，供断言检查。 */
+function fakeModel() {
+  const state = { calls: [] as string[], prompts: [] as string[] };
+  const server = createServer(async (request, response) => {
+    const parts: Buffer[] = [];
+    for await (const chunk of request) parts.push(Buffer.from(chunk));
+    const body = Buffer.concat(parts).toString('utf8');
+    let reply: unknown = { silent: true };
+    if (body.includes('这一棒你来画')) {
+      state.calls.push('draw');
+      state.prompts.push(body);
+      reply = { strokes: STROKES, say: '我试试' };
+    } else if (body.includes('这一棒你来猜')) {
+      state.calls.push('guess');
+      state.prompts.push(body);
+      reply = { guess: '长颈鹿', say: '看着像' };
+    } else if (body.includes('现在大家一起回看')) {
+      state.calls.push('vote');
+      state.prompts.push(body);
+      reply = { like: true, say: '这幅有灵魂' };
+    } else state.calls.push('chat');
+    response.writeHead(200, { 'content-type': 'text/event-stream' });
+    response.end(protocolStream('chat-completions', { chunks: [JSON.stringify(reply)] }));
+  });
+  return { server, state };
+}
+
+async function openGameCenter(app: ElectronApplication, main: Page): Promise<Page> {
+  const opened = app.waitForEvent('window');
+  await main.locator('.workspace-root:visible .sidebar-game-center').click();
+  const page = await opened;
+  await page.waitForSelector('.game-tile');
+  await app.evaluate(({ BrowserWindow }) => {
+    for (const window of BrowserWindow.getAllWindows())
+      if (/游戏|Game/.test(window.getTitle())) window.setSize(1440, 900);
+  });
+  return page;
+}
+
+async function shot(page: Page, name: string) {
+  if (shots) await page.screenshot({ path: join(shots, `${name}.png`) });
+}
+
+/** 在画板上画一圈。 */
+async function scribble(game: Page) {
+  const editor = game.locator('.dg-canvas-host');
+  await editor.waitFor();
+  const box = await editor.boundingBox();
+  assert.ok(box);
+  const cx = box.x + box.width / 2;
+  const cy = box.y + box.height / 2;
+  await game.mouse.move(cx + 100, cy);
+  await game.mouse.down();
+  for (let step = 0; step <= 36; step += 1) {
+    const angle = (step / 36) * Math.PI * 2;
+    await game.mouse.move(cx + Math.cos(angle) * 100, cy + Math.sin(angle) * 75);
+  }
+  await game.mouse.up();
+  await game.waitForTimeout(1800);
+}
+
+test(
+  '你画我猜接龙：用户画一棒猜一棒，角色按词作画和看画猜词，走查放完出结算',
+  { timeout: 300_000 },
+  async () => {
+    if (shots) await mkdir(shots, { recursive: true });
+    const directory = await mkdtemp(join(tmpdir(), 'limea-draw-chain-'));
+    const { server, state } = fakeModel();
+    await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+    const address = server.address();
+    const baseURL = `http://127.0.0.1:${typeof address === 'object' && address ? address.port : 0}/v1`;
+    let app: ElectronApplication | undefined;
+    try {
+      const env: Record<string, string> = {};
+      for (const [key, value] of Object.entries(process.env))
+        if (value !== undefined) env[key] = value;
+      Object.assign(env, {
+        LIMEA_USER_DATA_DIR: directory,
+        LIMEA_SKIP_FIRST_LAUNCH: '1',
+        LIMEA_DISABLE_SANDBOX_SETUP: '1',
+      });
+      delete env.ELECTRON_RUN_AS_NODE;
+      delete env.ELECTRON_RENDERER_URL;
+      if (process.env.LIMEA_DRAW_CHAIN_RENDERER_URL)
+        env.ELECTRON_RENDERER_URL = process.env.LIMEA_DRAW_CHAIN_RENDERER_URL;
+      app = await electron.launch({ executablePath: electronPath, args: [resolve('.')], env });
+      const main = await app.firstWindow();
+      await main.waitForFunction(
+        async () => (await window.limea.getStartupState()).phase === 'shell-ready',
+      );
+      await main.waitForSelector('.workspace-root:visible .sidebar-game-center');
+      await main.evaluate(
+        async ({ url }) => {
+          const api = window.limea;
+          const channel = (await api.listModelServices())
+            .flatMap((vendor) => vendor.channels)
+            .find((item) => item.providerId === 'deepseek');
+          const offeringId = channel?.models.find(
+            (model) => model.apiModelId === 'deepseek-flash',
+          )?.offeringId;
+          if (!channel || !offeringId) throw new Error('没有支持看图的模型渠道');
+          await api.saveModelSettings({
+            name: '接龙测试',
+            makeActive: true,
+            providerId: channel.providerId,
+            protocol: 'chat-completions',
+            defaultOfferingId: offeringId,
+            models: [
+              {
+                offeringId,
+                settings: { maxOutputTokens: 2048 },
+                metadata: { input: { image: true } },
+              },
+            ],
+            apiKey: 'draw-chain-local-test',
+            baseURL: url,
+          });
+          await api.characterLibrary({ type: 'create', name: '小葵' });
+          const profile = await api.getUserProfile();
+          await api.saveUserProfile({ ...profile, nickname: '阿柠' });
+        },
+        { url: baseURL },
+      );
+
+      let game = await openGameCenter(app, main);
+      const pageErrors: string[] = [];
+      game.on('pageerror', (error) => pageErrors.push(String(error)));
+      await game.locator('.game-tile[data-game-id="draw-guess"]').click();
+      await game.waitForSelector('.dg-roster-list button[aria-pressed="true"]');
+
+      // 切到接龙模式：圈数标签应当跟着变成“接龙圈数”。
+      await game.locator('.dg-segmented-2 button', { hasText: '接龙' }).first().click();
+      await game.waitForSelector('#dg-draws-label:text-matches("接龙圈数")');
+      await shot(game, '1-lobby-chain');
+      await game.waitForFunction(
+        () => !document.querySelector('.dg-setup .dg-primary')?.hasAttribute('disabled'),
+      );
+      await game.locator('.dg-setup .dg-primary').click();
+
+      // 第 0 棒永远是用户：选第一个词，画一圈，交出去。
+      await game.waitForSelector('.dg-choose', { timeout: 60_000 });
+      const origin = await game.locator('.dg-choose-list button strong').first().textContent();
+      assert.ok(origin);
+      await shot(game, '2-choose');
+      await game.locator('.dg-choose-list button').first().click();
+      await game.waitForSelector('.dg-chain-draw', { timeout: 30_000 });
+      assert.equal(
+        await game.locator('.dg-chain-word strong').textContent(),
+        origin,
+        '画的那一棒显示要画的词',
+      );
+      await scribble(game);
+      await shot(game, '3-my-drawing');
+      await game.locator('.dg-chain-draw .dg-primary').click();
+
+      // 之后一直走到走查：轮到用户猜就写一个词，否则等角色。
+      let guessedOnce = false;
+      for (let guard = 0; guard < 40; guard += 1) {
+        if (await game.locator('.dg-reveal').isVisible()) break;
+        const guessing = game.locator('.dg-chain-guess');
+        if (await guessing.isVisible()) {
+          // 猜的那一棒只给画，不给任何词。
+          await game.waitForSelector('.dg-chain-guess .dg-canvas-frame canvas');
+          assert.equal(
+            await game.locator('.dg-chain-guess .dg-chain-word strong').count(),
+            0,
+            '猜的那一棒不显示任何词',
+          );
+          if (!guessedOnce) await shot(game, '4-my-guess');
+          guessedOnce = true;
+          await game.locator('.dg-chain-input input').fill('我猜是河马');
+          await game.locator('.dg-chain-input button').click();
+          await game.waitForTimeout(400);
+          continue;
+        }
+        const drawing = game.locator('.dg-chain-draw');
+        if (await drawing.isVisible()) {
+          await scribble(game);
+          await drawing.locator('.dg-primary').click();
+          await game.waitForTimeout(400);
+          continue;
+        }
+        await game.waitForTimeout(700);
+      }
+      assert.ok(guessedOnce, '用户至少猜了一棒');
+
+      // 走查：进度由后台记着，关窗重开能接着放。
+      await game.waitForSelector('.dg-reveal', { timeout: 90_000 });
+      await game.waitForSelector('.dg-reveal-word', { timeout: 30_000 });
+      await shot(game, '5-reveal-origin');
+      await game.waitForFunction(
+        () =>
+          (document.querySelector('.dg-reveal-head .dg-eyebrow')?.textContent ?? '').includes(
+            '回看 2',
+          ),
+        null,
+        { timeout: 30_000 },
+      );
+      const before = await game.locator('.dg-reveal-head .dg-eyebrow').textContent();
+      const closed = game.waitForEvent('close');
+      await game.evaluate(() => window.close());
+      await closed;
+      game = await openGameCenter(app, main);
+      await game.locator('.gc-continue').click();
+      await game.waitForSelector('.dg-reveal', { timeout: 30_000 });
+      const after = await game.locator('.dg-reveal-head .dg-eyebrow').textContent();
+      assert.ok(before && after, '走查进度有显示');
+      assert.ok(
+        Number(/回看 (\d+)/.exec(after)?.[1] ?? 0) >= Number(/回看 (\d+)/.exec(before)?.[1] ?? 0),
+        '重开后走查从原来的进度接着放',
+      );
+      // 继续后要恢复成进行中，走查才会自动往下走。
+      if (await game.locator('.dg-paused-overlay').isVisible())
+        await game.locator('.dg-paused-overlay .dg-primary').click();
+      await shot(game, '6-reveal-resumed');
+
+      // 点一个赞，再跳到结果。
+      const like = game.locator('.dg-like').first();
+      if (await like.isVisible().catch(() => false)) {
+        await like.click();
+        await game.waitForSelector('.dg-like[data-liked="true"]');
+      }
+      await game.locator('.dg-reveal-actions button', { hasText: '直接看结果' }).click();
+      await game.waitForSelector('.dg-results-list', { timeout: 30_000 });
+      await game.waitForTimeout(600);
+      await shot(game, '7-results');
+      const totals = await game.locator('.dg-results-list strong').allTextContents();
+      assert.equal(totals.length, 2, '两位玩家都列在结算里');
+
+      assert.ok(state.calls.includes('draw'), '角色按词作画');
+      assert.ok(state.calls.includes('guess'), '角色看画猜词');
+      assert.ok(state.calls.includes('vote'), '角色给画投票');
+      for (const prompt of state.prompts) {
+        if (!prompt.includes('这一棒你来猜') && !prompt.includes('现在大家一起回看')) continue;
+        assert.ok(
+          !prompt.includes(origin) && !prompt.includes('我猜是河马'),
+          '猜词和投票的提示词里不含任何词',
+        );
+      }
+      assert.deepEqual(pageErrors, [], '游戏窗口没有未捕获的错误');
+    } finally {
+      await app?.close();
+      server.close();
+      await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    }
+  },
+);
