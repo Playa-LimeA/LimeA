@@ -81,8 +81,22 @@ async function fixture(t: TestContext, reply: (call: Call) => unknown) {
   };
   const characters = {
     list: async () => [
-      { characterId: 'ca', revision: 2, name: '小葵', description: '', avatar: null },
-      { characterId: 'cb', revision: 1, name: '阿杰', description: '', avatar: null },
+      {
+        characterId: 'ca',
+        revision: 2,
+        name: '小葵',
+        description: '',
+        avatar: null,
+        portrait: null,
+      },
+      {
+        characterId: 'cb',
+        revision: 1,
+        name: '阿杰',
+        description: '',
+        avatar: null,
+        portrait: null,
+      },
     ],
   };
   const service = createDrawGuessService({

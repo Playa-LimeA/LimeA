@@ -40,6 +40,7 @@ export function createGameCenter(options: {
           name: item.name,
           description: item.description.slice(0, 200),
           avatar: item.avatar?.kind === 'image' ? item.avatar.dataUrl : null,
+          portrait: item.cover ?? null,
         }));
     },
   };

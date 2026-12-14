@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
 import type { ElectronApplication, Page } from 'playwright';
 import { _electron as electron } from 'playwright';
+import sharp from 'sharp';
 import type { DesktopApi } from '../src/shared/contracts/app.ts';
 import { DESKTOP_IPC } from '../src/shared/protocol/desktop-ipc.ts';
 import { protocolStream } from './fixtures/model-protocol-stream.ts';
@@ -251,6 +252,17 @@ test(
       );
       await main.waitForSelector('.workspace-root:visible .sidebar-game-center');
 
+      // 小葵带一张 3:4 封面，其余角色没有，验证立绘和占位剪影都能显示。
+      const cover = join(directory, 'cover.png');
+      await writeFile(
+        cover,
+        await sharp({ create: { width: 450, height: 600, channels: 3, background: '#d98b6a' } })
+          .png()
+          .toBuffer(),
+      );
+      await app.evaluate(({ dialog }, path) => {
+        dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] });
+      }, cover);
       await main.evaluate(
         async ({ url }) => {
           const api = window.limea;
@@ -278,8 +290,15 @@ test(
             apiKey: 'undercover-local-test',
             baseURL: url,
           });
-          for (const name of ['小葵', '阿杰', '米拉', '阿柠'])
-            await api.characterLibrary({ type: 'create', name });
+          for (const name of ['小葵', '阿杰', '米拉', '阿柠']) {
+            const card = await api.characterLibrary({ type: 'create', name });
+            if (name === '小葵')
+              await api.chooseCharacterImage({
+                characterId: card.characterId,
+                expectedRevision: card.revision,
+                role: 'cover',
+              });
+          }
           const profile = await api.getUserProfile();
           await api.saveUserProfile({ ...profile, nickname: '阿测' });
         },
@@ -309,6 +328,15 @@ test(
         () => !document.querySelector('.uc-setup .uc-primary')?.hasAttribute('disabled'),
       );
       await shot(game, '1-lobby');
+      assert.equal(
+        await game.locator('.uc-figure img.uc-figure-photo').count(),
+        1,
+        '有封面的角色用封面作立绘，其余画剪影',
+      );
+      assert.match(
+        (await game.locator('img.uc-figure-photo').getAttribute('src')) ?? '',
+        /^data:image\/webp;base64,/,
+      );
 
       assert.equal(
         await game.locator('.uc-roster-list button[aria-pressed="true"]').count(),

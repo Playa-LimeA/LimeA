@@ -111,6 +111,7 @@ export function Lobby({
       name: character.name,
       color: SEAT_COLORS[index % SEAT_COLORS.length]!,
       avatar: character.avatar,
+      portrait: character.portrait,
       model: modelFor(character.characterId)?.label ?? '',
       voice: speech?.voices[character.characterId] ?? null,
     })),

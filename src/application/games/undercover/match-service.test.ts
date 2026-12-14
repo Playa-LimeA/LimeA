@@ -132,13 +132,13 @@ async function createFixture(
   };
 
   const allChars = [
-    { characterId: 'c1', revision: 2, name: '小葵', description: '', avatar: null },
-    { characterId: 'c2', revision: 1, name: '阿杰', description: '', avatar: null },
-    { characterId: 'c3', revision: 1, name: '米拉', description: '', avatar: null },
-    { characterId: 'c4', revision: 3, name: '阿柠', description: '', avatar: null },
-    { characterId: 'c5', revision: 1, name: '林风', description: '', avatar: null },
-    { characterId: 'c6', revision: 1, name: '苏晴', description: '', avatar: null },
-    { characterId: 'c7', revision: 1, name: '程远', description: '', avatar: null },
+    { characterId: 'c1', revision: 2, name: '小葵', description: '', avatar: null, portrait: null },
+    { characterId: 'c2', revision: 1, name: '阿杰', description: '', avatar: null, portrait: null },
+    { characterId: 'c3', revision: 1, name: '米拉', description: '', avatar: null, portrait: null },
+    { characterId: 'c4', revision: 3, name: '阿柠', description: '', avatar: null, portrait: null },
+    { characterId: 'c5', revision: 1, name: '林风', description: '', avatar: null, portrait: null },
+    { characterId: 'c6', revision: 1, name: '苏晴', description: '', avatar: null, portrait: null },
+    { characterId: 'c7', revision: 1, name: '程远', description: '', avatar: null, portrait: null },
   ].slice(0, options?.characterCount ?? 4);
 
   const service = createUndercoverService({

@@ -166,6 +166,8 @@ export interface GameCharacterOption {
   description: string;
   /** PNG data URL；没有头像时为空。 */
   avatar: string | null;
+  /** 角色卡的 3:4 封面（立绘），WebP data URL；没有封面时为空。 */
+  portrait: string | null;
 }
 
 /** 用户自己的昵称和头像，只给游戏中心展示用。 */
