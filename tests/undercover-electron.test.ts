@@ -218,6 +218,9 @@ test(
       });
       delete env.ELECTRON_RUN_AS_NODE;
       delete env.ELECTRON_RENDERER_URL;
+      // 设置后连到开发服务器（带 StrictMode 双挂载），用于复现只在开发模式出现的问题。
+      if (process.env.LIMEA_UNDERCOVER_RENDERER_URL)
+        env.ELECTRON_RENDERER_URL = process.env.LIMEA_UNDERCOVER_RENDERER_URL;
 
       app = await electron.launch({ executablePath: electronPath, args: [resolve('.')], env });
       const main = await app.firstWindow();
