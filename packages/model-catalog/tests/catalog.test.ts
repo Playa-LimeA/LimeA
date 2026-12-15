@@ -445,6 +445,84 @@ test('推理形态：MiniMax-M4 各渠道为档位式且不可关闭', () => {
       ['low', 'medium', 'high', 'xhigh', 'max'],
       offering.id,
     );
+
+    // 官方标注 Highspeed 仅按量付费，套餐渠道没有这条；存在时形态与 M4 相同
+    const highspeed = findOfferings({ providerId }).find(
+      (o) => o.apiModelId === 'MiniMax-M4-Highspeed',
+    );
+    if (!highspeed) continue;
+    assert.deepEqual(highspeed.capabilities.reasoning.forms, ['effort'], highspeed.id);
+    assert.equal(highspeed.capabilities.reasoning.canDisable, 'no', highspeed.id);
+    assert.deepEqual(
+      highspeed.capabilities.reasoning.efforts,
+      ['low', 'medium', 'high', 'xhigh', 'max'],
+      highspeed.id,
+    );
+  }
+});
+
+test('推理形态：MiniMax 托管的 DeepSeek-Flash 档位与开关并存、可关闭', () => {
+  for (const providerId of [
+    'minimax',
+    'minimax-cn',
+    'minimax-coding-plan',
+    'minimax-cn-coding-plan',
+  ]) {
+    const offering = findOfferings({ providerId }).find((o) => o.apiModelId === 'DeepSeek-Flash');
+    assert.ok(offering, `${providerId} 应提供 DeepSeek-Flash`);
+    assert.deepEqual(offering.capabilities.reasoning.forms, ['effort', 'toggle'], offering.id);
+    assert.equal(offering.capabilities.reasoning.canDisable, 'yes', offering.id);
+    assert.deepEqual(
+      offering.capabilities.reasoning.efforts,
+      ['low', 'medium', 'high', 'xhigh', 'max'],
+      offering.id,
+    );
+  }
+});
+
+test('推理形态：百炼托管模型带托管方前缀时结论不丢', () => {
+  const expectations: Array<[string, string, string[], string]> = [
+    ['alibaba-cn', 'ZHIPU/GLM-5.3-Flash', ['effort'], 'no'],
+    ['alibaba-cn', 'ZHIPU/GLM-5.4', ['effort'], 'unknown'],
+    ['alibaba', 'ZHIPU/GLM-5.2', ['effort'], 'yes'],
+    ['alibaba-cn', 'kimi/kimi-k3', ['effort'], 'unknown'],
+    ['alibaba-cn', 'kimi/kimi-k3.1-pro', ['effort', 'toggle'], 'yes'],
+    ['alibaba-cn', 'vanchin/deepseek-v4-pro', ['effort'], 'unknown'],
+    ['alibaba-cn', 'MiniMax/MiniMax-M4', ['effort'], 'unknown'],
+    ['alibaba-cn', 'qwen4-35b-a3b', ['effort'], 'yes'],
+  ];
+  for (const [providerId, apiModelId, forms, canDisable] of expectations) {
+    const offering = findOfferings({ providerId }).find((o) => o.apiModelId === apiModelId);
+    assert.ok(offering, `${providerId} 应提供 ${apiModelId}`);
+    assert.deepEqual(offering.capabilities.reasoning.forms, forms, offering.id);
+    assert.equal(offering.capabilities.reasoning.canDisable, canDisable, offering.id);
+  }
+});
+
+test('推理形态：百炼 Token Plan 的 kimi-k2.7-code 仍为强制思考', () => {
+  for (const providerId of ['alibaba-token-plan', 'alibaba-token-plan-cn']) {
+    const offering = findOfferings({ providerId }).find((o) => o.apiModelId === 'kimi-k2.7-code');
+    assert.ok(offering, `${providerId} 应提供 kimi-k2.7-code`);
+    assert.deepEqual(offering.capabilities.reasoning.forms, [], offering.id);
+    assert.equal(offering.capabilities.reasoning.canDisable, 'no', offering.id);
+  }
+});
+
+test('没有品牌图标的托管模型不收录', () => {
+  for (const id of [
+    'alibaba-cn/stepfun/step-5',
+    'alibaba-cn/stepfun/step-3.7-flash',
+    'alibaba-cn/antdigital/ling-3.2-air',
+    'alibaba-cn/antdigital/Ling-3.1-flash',
+  ]) {
+    const separator = id.indexOf('/');
+    const providerId = id.slice(0, separator);
+    const apiModelId = id.slice(separator + 1);
+    assert.equal(
+      findOfferings({ providerId }).some((o) => o.apiModelId === apiModelId),
+      false,
+      `${id} 暂不收录`,
+    );
   }
 });
 

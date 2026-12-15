@@ -65,12 +65,14 @@ export const RULES: ProviderRule[] = [
 /**
  * MiniMax 推理形态的例外。M3.1-Flash 全系（含 -Preview）改用 reasoning_effort 档位式，
  * 与 M3 的开关式不同；正式版与预览版同族，渠道能力沿用同一份档位表。
- * M4 的思考常开、强度五档可调，不能再套用渠道默认的开关式。
+ * M4 与 M4-Highspeed 的思考常开、强度五档可调，不能再套用渠道默认的开关式。
+ * 托管在 MiniMax 上的 DeepSeek-Flash 与自家模型不同：既能选档位，也能关闭思考。
  */
 export const OFFERING_RULES: OfferingRule[] = [
   {
     providerId: 'minimax',
-    match: /^MiniMax-M4$/,
+    // Highspeed 是 M4 的加速版，推理形态与 M4 相同（官方标注仅按量付费）
+    match: /^MiniMax-M4(?:-Highspeed)?$/,
     patch: {
       reasoning: REASONING.effortNo,
       // 上游 models.dev 目前只标了 text/image；官方控制台写明 M4 原生多模态含视频
@@ -78,7 +80,23 @@ export const OFFERING_RULES: OfferingRule[] = [
     },
     confidence: 'verified',
     source:
-      'MiniMax 官方 API 控制台的模型说明（solutions.minimaxi.com/debug/text）：M4 thinking 常开，思考强度 low / medium / high / xhigh / max 五档可调，默认 max；请求使用 reasoning_effort 参数。Vercel AI Gateway 的 M4 变更说明同样写明 reasoning 始终开启，降低强度只减少延迟与推理 token，不能关闭。同一控制台把 M4 标为原生多模态（文本 / 图像 / 视频），与上游仅标 text/image 不一致，按官方口径补上视频',
+      'MiniMax 官方 API 控制台的模型说明（solutions.minimaxi.com/debug/text）：M4 thinking 常开，思考强度 low / medium / high / xhigh / max 五档可调，默认 max；请求使用 reasoning_effort 参数。官方模型参数矩阵（platform.minimax.io/docs/guides/text-models-matrix）把 M4 与 M4-Highspeed 都标为 adaptive only、不支持关闭，Highspeed 另注仅按量付费。Vercel AI Gateway 的 M4 变更说明同样写明 reasoning 始终开启，降低强度只减少延迟与推理 token，不能关闭。同一控制台把 M4 标为原生多模态（文本 / 图像 / 视频），与上游仅标 text/image 不一致，按官方口径补上视频',
+  },
+  {
+    providerId: 'minimax',
+    match: /^DeepSeek-Flash$/i,
+    patch: {
+      reasoning: {
+        supported: 'supported',
+        // 档位与开关并存：档位决定深度，关闭走 thinking 开关
+        forms: ['effort', 'toggle'],
+        canDisable: 'yes',
+        efforts: ['low', 'medium', 'high', 'xhigh', 'max'],
+      },
+    },
+    confidence: 'verified',
+    source:
+      'MiniMax 官方模型参数矩阵（platform.minimax.io/docs/guides/text-models-matrix）：托管在 MiniMax 上的第三方模型 DeepSeek-Flash（DeepSeek V4.1 Flash 1214）thinking 取 enabled / adaptive / disabled，默认开启、可关闭；思考深度走 output_config.effort / reasoning_effort / reasoning.effort，支持 low / medium / high / xhigh / max 五档，默认 high。上游 models.dev 只给出 low / high / max 且未标开关，按官方矩阵补齐',
   },
   {
     providerId: 'minimax',

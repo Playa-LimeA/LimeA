@@ -1,7 +1,7 @@
 // 本文件由 scripts/build-catalog.ts 生成，请勿手工编辑。
-// 数据来源：https://models.dev/api.json（摘要 afed7135）
+// 数据来源：https://models.dev/api.json（摘要 824c0e55）
 // 上游 models.dev 依 MIT License 分发，Copyright (c) 2025 models.dev
-// 生成时间：2026-12-04T04:05:44.605Z
+// 生成时间：2026-12-15T19:09:13.410Z
 import type { CatalogSnapshot } from '../schema.ts';
 
 /** 递归冻结，防止调用方改到全局快照 */
@@ -19,11 +19,11 @@ function freeze<T>(value: T): T {
 // 数据是否合规由 scripts/validate.ts 用 Schema 实际校验。
 const raw: unknown = {
   "schemaVersion": 1,
-  "snapshotVersion": "2026-12-04+afed7135",
-  "generatedAt": "2026-12-04T04:05:44.605Z",
+  "snapshotVersion": "2026-12-15+824c0e55",
+  "generatedAt": "2026-12-15T19:09:13.410Z",
   "upstream": {
     "source": "https://models.dev/api.json",
-    "digest": "afed7135"
+    "digest": "824c0e55"
   },
   "providers": [
     {
@@ -2718,7 +2718,7 @@ const raw: unknown = {
       "lab": "alibaba",
       "family": "qwen-plus",
       "kind": "language",
-      "description": "Qwen instruction model for multilingual chat, reasoning, and tool use",
+      "description": "Qwen role-playing model for Japanese character chat with persona instruction following, topic advancement, and empathetic listening",
       "capabilities": {
         "input": [
           "text"
@@ -4123,6 +4123,70 @@ const raw: unknown = {
       "updatedAt": "2026-09-17"
     },
     {
+      "id": "alibaba/qwen4-35b-a3b",
+      "name": "Qwen4 35B-A3B",
+      "lab": "alibaba",
+      "family": "qwen",
+      "kind": "language",
+      "description": "Qwen 4 small MoE (35B total, 3B active) with vision, tool calling and reasoning",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "supported",
+          "streaming": "supported",
+          "choice": {
+            "auto": "supported",
+            "required": "supported",
+            "none": "supported",
+            "specific": "supported"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "high",
+            "xhigh"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "yes"
+        },
+        "promptCaching": "supported",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "supported",
+          "codeExecution": "supported"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": 991808,
+        "maxOutputTokens": 262144
+      },
+      "openWeights": true,
+      "knowledge": null,
+      "releasedAt": "2026-12-04",
+      "updatedAt": "2026-12-04"
+    },
+    {
       "id": "alibaba/qwen4-max",
       "name": "Qwen4 Max",
       "lab": "alibaba",
@@ -5218,6 +5282,7 @@ const raw: unknown = {
         "input": [
           "text",
           "image",
+          "pdf",
           "audio",
           "video"
         ],
@@ -5263,8 +5328,8 @@ const raw: unknown = {
         }
       },
       "limits": {
-        "contextWindow": 256000,
-        "maxInputTokens": 224000,
+        "contextWindow": 262144,
+        "maxInputTokens": 229376,
         "maxOutputTokens": 131072
       },
       "openWeights": false,
@@ -5283,6 +5348,7 @@ const raw: unknown = {
         "input": [
           "text",
           "image",
+          "pdf",
           "audio",
           "video"
         ],
@@ -5328,8 +5394,8 @@ const raw: unknown = {
         }
       },
       "limits": {
-        "contextWindow": 256000,
-        "maxInputTokens": 224000,
+        "contextWindow": 262144,
+        "maxInputTokens": 229376,
         "maxOutputTokens": 131072
       },
       "openWeights": false,
@@ -5348,6 +5414,7 @@ const raw: unknown = {
         "input": [
           "text",
           "image",
+          "pdf",
           "video"
         ],
         "output": [
@@ -5392,9 +5459,9 @@ const raw: unknown = {
         }
       },
       "limits": {
-        "contextWindow": 256000,
-        "maxInputTokens": 224000,
-        "maxOutputTokens": 128000
+        "contextWindow": 262144,
+        "maxInputTokens": 229376,
+        "maxOutputTokens": 131072
       },
       "openWeights": false,
       "knowledge": null,
@@ -5412,6 +5479,7 @@ const raw: unknown = {
         "input": [
           "text",
           "image",
+          "pdf",
           "audio",
           "video"
         ],
@@ -5457,9 +5525,9 @@ const raw: unknown = {
         }
       },
       "limits": {
-        "contextWindow": 1024000,
-        "maxInputTokens": null,
-        "maxOutputTokens": 256000
+        "contextWindow": 1048576,
+        "maxInputTokens": 1048576,
+        "maxOutputTokens": 262144
       },
       "openWeights": false,
       "knowledge": null,
@@ -5477,6 +5545,7 @@ const raw: unknown = {
         "input": [
           "text",
           "image",
+          "pdf",
           "video"
         ],
         "output": [
@@ -5521,9 +5590,9 @@ const raw: unknown = {
         }
       },
       "limits": {
-        "contextWindow": 1024000,
-        "maxInputTokens": null,
-        "maxOutputTokens": 256000
+        "contextWindow": 1048576,
+        "maxInputTokens": 1048576,
+        "maxOutputTokens": 262144
       },
       "openWeights": false,
       "knowledge": null,
@@ -5541,6 +5610,7 @@ const raw: unknown = {
         "input": [
           "text",
           "image",
+          "pdf",
           "video"
         ],
         "output": [
@@ -5585,14 +5655,80 @@ const raw: unknown = {
         }
       },
       "limits": {
-        "contextWindow": 256000,
+        "contextWindow": 262144,
         "maxInputTokens": null,
-        "maxOutputTokens": 256000
+        "maxOutputTokens": 262144
       },
       "openWeights": false,
       "knowledge": null,
       "releasedAt": "2026-06-23",
       "updatedAt": "2026-06-23"
+    },
+    {
+      "id": "bytedance-seed/seed-2.2-turbo",
+      "name": "Seed 2.2 Turbo",
+      "lab": "bytedance-seed",
+      "family": "seed-turbo",
+      "kind": "language",
+      "description": "Next-generation ByteDance Seed model with text, image, video, and audio understanding for agent, office, and knowledge work",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf",
+          "audio",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "supported",
+          "streaming": "supported",
+          "choice": {
+            "auto": "unknown",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "supported",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "supported",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 262144
+      },
+      "openWeights": false,
+      "knowledge": null,
+      "releasedAt": "2026-12-15",
+      "updatedAt": "2026-12-15"
     },
     {
       "id": "bytedance-seed/seed-character",
@@ -5605,6 +5741,7 @@ const raw: unknown = {
         "input": [
           "text",
           "image",
+          "pdf",
           "video"
         ],
         "output": [
@@ -5649,9 +5786,9 @@ const raw: unknown = {
         }
       },
       "limits": {
-        "contextWindow": 128000,
-        "maxInputTokens": 128000,
-        "maxOutputTokens": 32000
+        "contextWindow": 131072,
+        "maxInputTokens": 131072,
+        "maxOutputTokens": 32768
       },
       "openWeights": false,
       "knowledge": null,
@@ -5669,6 +5806,8 @@ const raw: unknown = {
         "input": [
           "text",
           "image",
+          "pdf",
+          "audio",
           "video"
         ],
         "output": [
@@ -5695,8 +5834,8 @@ const raw: unknown = {
           "efforts": [
             "none",
             "low",
-            "medium",
-            "high"
+            "high",
+            "max"
           ],
           "forms": [
             "effort"
@@ -5713,14 +5852,14 @@ const raw: unknown = {
         }
       },
       "limits": {
-        "contextWindow": 1024000,
-        "maxInputTokens": null,
-        "maxOutputTokens": 256000
+        "contextWindow": 1048576,
+        "maxInputTokens": 1048576,
+        "maxOutputTokens": 262144
       },
       "openWeights": false,
       "knowledge": null,
       "releasedAt": "2026-06-23",
-      "updatedAt": "2026-06-23"
+      "updatedAt": "2026-12-16"
     },
     {
       "id": "bytedance-seed/seed-translation",
@@ -6049,9 +6188,9 @@ const raw: unknown = {
         }
       },
       "limits": {
-        "contextWindow": 1000000,
-        "maxInputTokens": null,
-        "maxOutputTokens": 384000
+        "contextWindow": 1048576,
+        "maxInputTokens": 1048576,
+        "maxOutputTokens": 393216
       },
       "openWeights": true,
       "knowledge": "2025-05",
@@ -6189,7 +6328,9 @@ const raw: unknown = {
       "capabilities": {
         "input": [
           "text",
-          "image"
+          "image",
+          "pdf",
+          "video"
         ],
         "output": [
           "text"
@@ -6233,9 +6374,9 @@ const raw: unknown = {
         }
       },
       "limits": {
-        "contextWindow": 1000000,
-        "maxInputTokens": null,
-        "maxOutputTokens": 384000
+        "contextWindow": 1048576,
+        "maxInputTokens": 1048576,
+        "maxOutputTokens": 393216
       },
       "openWeights": true,
       "knowledge": "2025-05",
@@ -6249,6 +6390,71 @@ const raw: unknown = {
       "family": "deepseek-flash",
       "kind": "language",
       "description": "October 17 update of DeepSeek V4.1 Flash with improved reasoning, coding, agentic tasks, and visual understanding",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "supported",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "unknown",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "supported",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "supported",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": 1048576,
+        "maxOutputTokens": 393216
+      },
+      "openWeights": true,
+      "knowledge": "2025-05",
+      "releasedAt": "2026-10-17",
+      "updatedAt": "2026-10-17"
+    },
+    {
+      "id": "deepseek/deepseek-v4.1-flash-1214",
+      "name": "DeepSeek V4.1 Flash 1214",
+      "lab": "deepseek",
+      "family": "deepseek-flash",
+      "kind": "language",
+      "description": "December 14 update of DeepSeek V4.1 Flash with improved long-horizon agentic tasks, computer use, and project building",
       "capabilities": {
         "input": [
           "text",
@@ -6301,8 +6507,8 @@ const raw: unknown = {
       },
       "openWeights": true,
       "knowledge": "2025-05",
-      "releasedAt": "2026-10-17",
-      "updatedAt": "2026-10-17"
+      "releasedAt": "2026-12-14",
+      "updatedAt": "2026-12-14"
     },
     {
       "id": "google/deep-research-max-preview-04-2026",
@@ -10226,6 +10432,71 @@ const raw: unknown = {
       "updatedAt": "2026-12-03"
     },
     {
+      "id": "minimax/MiniMax-M4-Highspeed",
+      "name": "MiniMax-M4-Highspeed",
+      "lab": "minimax",
+      "family": "minimax-m",
+      "kind": "language",
+      "description": "High-speed MiniMax-M4 with the same performance and about 2-3x output speed",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "supported",
+          "streaming": "supported",
+          "choice": {
+            "auto": "supported",
+            "required": "unsupported",
+            "none": "supported",
+            "specific": "unsupported"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unsupported",
+          "jsonSchema": "unsupported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "no"
+        },
+        "promptCaching": "supported",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "supported",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 262144
+      },
+      "openWeights": false,
+      "knowledge": null,
+      "releasedAt": "2026-12-14",
+      "updatedAt": "2026-12-14"
+    },
+    {
       "id": "moonshotai/kimi-k2.5",
       "name": "Kimi K2.5",
       "lab": "moonshotai",
@@ -10758,7 +11029,7 @@ const raw: unknown = {
         "maxOutputTokens": 32768
       },
       "openWeights": false,
-      "knowledge": "2024-04",
+      "knowledge": "2024-06",
       "releasedAt": "2025-04-14",
       "updatedAt": "2025-04-14"
     },
@@ -10814,7 +11085,7 @@ const raw: unknown = {
         "maxOutputTokens": 32768
       },
       "openWeights": false,
-      "knowledge": "2024-04",
+      "knowledge": "2024-06",
       "releasedAt": "2025-04-14",
       "updatedAt": "2025-04-14"
     },
@@ -10870,7 +11141,7 @@ const raw: unknown = {
         "maxOutputTokens": 16384
       },
       "openWeights": false,
-      "knowledge": "2023-09",
+      "knowledge": "2023-10",
       "releasedAt": "2024-05-13",
       "updatedAt": "2024-08-06"
     },
@@ -10925,7 +11196,7 @@ const raw: unknown = {
         "maxOutputTokens": 16384
       },
       "openWeights": false,
-      "knowledge": "2023-09",
+      "knowledge": "2023-10",
       "releasedAt": "2024-08-06",
       "updatedAt": "2024-08-06"
     },
@@ -10980,7 +11251,7 @@ const raw: unknown = {
         "maxOutputTokens": 16384
       },
       "openWeights": false,
-      "knowledge": "2023-09",
+      "knowledge": "2023-10",
       "releasedAt": "2024-11-20",
       "updatedAt": "2024-11-20"
     },
@@ -11036,258 +11307,9 @@ const raw: unknown = {
         "maxOutputTokens": 16384
       },
       "openWeights": false,
-      "knowledge": "2023-09",
+      "knowledge": "2023-10",
       "releasedAt": "2024-07-18",
       "updatedAt": "2024-07-18"
-    },
-    {
-      "id": "openai/gpt-5",
-      "name": "GPT-5",
-      "lab": "openai",
-      "family": "gpt",
-      "kind": "language",
-      "description": "Original GPT-5 workhorse for reasoning, coding, writing, and tool workflows",
-      "capabilities": {
-        "input": [
-          "text",
-          "image"
-        ],
-        "output": [
-          "text"
-        ],
-        "streaming": "supported",
-        "tools": {
-          "calling": "supported",
-          "parallel": "supported",
-          "streaming": "supported",
-          "choice": {
-            "auto": "supported",
-            "required": "supported",
-            "none": "supported",
-            "specific": "supported"
-          }
-        },
-        "structuredOutput": {
-          "jsonMode": "supported",
-          "jsonSchema": "supported"
-        },
-        "reasoning": {
-          "supported": "supported",
-          "efforts": [
-            "minimal",
-            "low",
-            "medium",
-            "high"
-          ],
-          "forms": [
-            "effort"
-          ],
-          "canDisable": "unknown"
-        },
-        "promptCaching": "supported",
-        "sampling": {
-          "temperature": "unsupported"
-        },
-        "hostedTools": {
-          "webSearch": "supported",
-          "codeExecution": "supported"
-        }
-      },
-      "limits": {
-        "contextWindow": 400000,
-        "maxInputTokens": 272000,
-        "maxOutputTokens": 128000
-      },
-      "openWeights": false,
-      "knowledge": "2024-09-30",
-      "releasedAt": "2025-08-07",
-      "updatedAt": "2025-08-07"
-    },
-    {
-      "id": "openai/gpt-5-mini",
-      "name": "GPT-5 Mini",
-      "lab": "openai",
-      "family": "gpt-mini",
-      "kind": "language",
-      "description": "Small GPT-5 for responsive agents, coding help, and everyday automation",
-      "capabilities": {
-        "input": [
-          "text",
-          "image"
-        ],
-        "output": [
-          "text"
-        ],
-        "streaming": "supported",
-        "tools": {
-          "calling": "supported",
-          "parallel": "supported",
-          "streaming": "supported",
-          "choice": {
-            "auto": "supported",
-            "required": "supported",
-            "none": "supported",
-            "specific": "supported"
-          }
-        },
-        "structuredOutput": {
-          "jsonMode": "supported",
-          "jsonSchema": "supported"
-        },
-        "reasoning": {
-          "supported": "supported",
-          "efforts": [
-            "minimal",
-            "low",
-            "medium",
-            "high"
-          ],
-          "forms": [
-            "effort"
-          ],
-          "canDisable": "unknown"
-        },
-        "promptCaching": "supported",
-        "sampling": {
-          "temperature": "unsupported"
-        },
-        "hostedTools": {
-          "webSearch": "supported",
-          "codeExecution": "supported"
-        }
-      },
-      "limits": {
-        "contextWindow": 400000,
-        "maxInputTokens": 272000,
-        "maxOutputTokens": 128000
-      },
-      "openWeights": false,
-      "knowledge": "2024-05-30",
-      "releasedAt": "2025-08-07",
-      "updatedAt": "2025-08-07"
-    },
-    {
-      "id": "openai/gpt-5-nano",
-      "name": "GPT-5 Nano",
-      "lab": "openai",
-      "family": "gpt-nano",
-      "kind": "language",
-      "description": "Tiny GPT-5 lane for routing, extraction, classification, and bulk jobs",
-      "capabilities": {
-        "input": [
-          "text",
-          "image"
-        ],
-        "output": [
-          "text"
-        ],
-        "streaming": "supported",
-        "tools": {
-          "calling": "supported",
-          "parallel": "supported",
-          "streaming": "supported",
-          "choice": {
-            "auto": "supported",
-            "required": "supported",
-            "none": "supported",
-            "specific": "supported"
-          }
-        },
-        "structuredOutput": {
-          "jsonMode": "supported",
-          "jsonSchema": "supported"
-        },
-        "reasoning": {
-          "supported": "supported",
-          "efforts": [
-            "minimal",
-            "low",
-            "medium",
-            "high"
-          ],
-          "forms": [
-            "effort"
-          ],
-          "canDisable": "unknown"
-        },
-        "promptCaching": "supported",
-        "sampling": {
-          "temperature": "unsupported"
-        },
-        "hostedTools": {
-          "webSearch": "supported",
-          "codeExecution": "supported"
-        }
-      },
-      "limits": {
-        "contextWindow": 400000,
-        "maxInputTokens": 272000,
-        "maxOutputTokens": 128000
-      },
-      "openWeights": false,
-      "knowledge": "2024-05-30",
-      "releasedAt": "2025-08-07",
-      "updatedAt": "2025-08-07"
-    },
-    {
-      "id": "openai/gpt-5-pro",
-      "name": "GPT-5 Pro",
-      "lab": "openai",
-      "family": "gpt-pro",
-      "kind": "language",
-      "description": "Higher-accuracy GPT-5 tier for tough analysis, coding reviews, and planning",
-      "capabilities": {
-        "input": [
-          "text",
-          "image"
-        ],
-        "output": [
-          "text"
-        ],
-        "streaming": "supported",
-        "tools": {
-          "calling": "supported",
-          "parallel": "supported",
-          "streaming": "supported",
-          "choice": {
-            "auto": "supported",
-            "required": "supported",
-            "none": "supported",
-            "specific": "supported"
-          }
-        },
-        "structuredOutput": {
-          "jsonMode": "supported",
-          "jsonSchema": "supported"
-        },
-        "reasoning": {
-          "supported": "supported",
-          "efforts": [
-            "high"
-          ],
-          "forms": [
-            "effort"
-          ],
-          "canDisable": "unknown"
-        },
-        "promptCaching": "supported",
-        "sampling": {
-          "temperature": "unsupported"
-        },
-        "hostedTools": {
-          "webSearch": "supported",
-          "codeExecution": "supported"
-        }
-      },
-      "limits": {
-        "contextWindow": 400000,
-        "maxInputTokens": 272000,
-        "maxOutputTokens": 272000
-      },
-      "openWeights": false,
-      "knowledge": "2024-09-30",
-      "releasedAt": "2025-10-06",
-      "updatedAt": "2025-10-06"
     },
     {
       "id": "openai/gpt-5.1",
@@ -12386,6 +12408,72 @@ const raw: unknown = {
       "updatedAt": "2026-09-22"
     },
     {
+      "id": "openai/gpt-6-luna-healthcare",
+      "name": "GPT-6 Luna Healthcare",
+      "lab": "openai",
+      "family": "gpt-luna",
+      "kind": "language",
+      "description": "GPT-6 Luna paired with a harness tailored to clinical questions; its web search uses a dedicated index of medical sources.",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "supported",
+          "streaming": "supported",
+          "choice": {
+            "auto": "supported",
+            "required": "supported",
+            "none": "supported",
+            "specific": "supported"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "supported",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "supported",
+          "codeExecution": "supported"
+        }
+      },
+      "limits": {
+        "contextWindow": 1050000,
+        "maxInputTokens": 922000,
+        "maxOutputTokens": 128000
+      },
+      "openWeights": false,
+      "knowledge": "2026-05-18",
+      "releasedAt": "2026-12-11",
+      "updatedAt": "2026-12-11"
+    },
+    {
       "id": "openai/gpt-6-sol",
       "name": "GPT-6 Sol",
       "lab": "openai",
@@ -12648,6 +12736,72 @@ const raw: unknown = {
       "updatedAt": "2026-10-26"
     },
     {
+      "id": "openai/gpt-6.1-terra-healthcare",
+      "name": "GPT-6.1 Terra Healthcare",
+      "lab": "openai",
+      "family": "gpt-terra",
+      "kind": "language",
+      "description": "GPT-6.1 Terra paired with a harness tailored to clinical questions; its web search uses a dedicated index of medical sources.",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "supported",
+          "streaming": "supported",
+          "choice": {
+            "auto": "supported",
+            "required": "supported",
+            "none": "supported",
+            "specific": "supported"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "supported",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "supported",
+          "codeExecution": "supported"
+        }
+      },
+      "limits": {
+        "contextWindow": 1050000,
+        "maxInputTokens": 922000,
+        "maxOutputTokens": 128000
+      },
+      "openWeights": false,
+      "knowledge": "2026-06-01",
+      "releasedAt": "2026-12-11",
+      "updatedAt": "2026-12-11"
+    },
+    {
       "id": "openai/gpt-6.2-astra",
       "name": "GPT-6.2 Astra",
       "lab": "openai",
@@ -12908,6 +13062,138 @@ const raw: unknown = {
       "updatedAt": "2026-11-24"
     },
     {
+      "id": "openai/gpt-6.3-astra",
+      "name": "GPT-6.3 Astra",
+      "lab": "openai",
+      "family": "gpt-astra",
+      "kind": "language",
+      "description": "OpenAI's flagship reasoning model for complex coding, visual design, research and professional work, with native audio understanding.",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf",
+          "audio"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "supported",
+          "streaming": "supported",
+          "choice": {
+            "auto": "supported",
+            "required": "supported",
+            "none": "supported",
+            "specific": "supported"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "supported",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "supported",
+          "codeExecution": "supported"
+        }
+      },
+      "limits": {
+        "contextWindow": 1050000,
+        "maxInputTokens": 922000,
+        "maxOutputTokens": 128000
+      },
+      "openWeights": false,
+      "knowledge": "2026-05-18",
+      "releasedAt": "2026-12-11",
+      "updatedAt": "2026-12-11"
+    },
+    {
+      "id": "openai/gpt-6.3-astra-healthcare",
+      "name": "GPT-6.3 Astra Healthcare",
+      "lab": "openai",
+      "family": "gpt-astra",
+      "kind": "language",
+      "description": "GPT-6.3 Astra paired with a harness tailored to clinical questions; its web search uses a dedicated index of medical sources.",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf",
+          "audio"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "supported",
+          "streaming": "supported",
+          "choice": {
+            "auto": "supported",
+            "required": "supported",
+            "none": "supported",
+            "specific": "supported"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "supported",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "supported",
+          "codeExecution": "supported"
+        }
+      },
+      "limits": {
+        "contextWindow": 1050000,
+        "maxInputTokens": 922000,
+        "maxOutputTokens": 128000
+      },
+      "openWeights": false,
+      "knowledge": "2026-05-18",
+      "releasedAt": "2026-12-11",
+      "updatedAt": "2026-12-11"
+    },
+    {
       "id": "openai/gpt-image-2",
       "name": "gpt-image-2",
       "lab": "openai",
@@ -12961,131 +13247,6 @@ const raw: unknown = {
       "knowledge": null,
       "releasedAt": "2026-04-21",
       "updatedAt": "2026-04-21"
-    },
-    {
-      "id": "openai/o3",
-      "name": "o3",
-      "lab": "openai",
-      "family": "o",
-      "kind": "language",
-      "description": "Deliberate o-series reasoner for hard math, coding, and multi-step analysis",
-      "capabilities": {
-        "input": [
-          "text",
-          "image",
-          "pdf"
-        ],
-        "output": [
-          "text"
-        ],
-        "streaming": "supported",
-        "tools": {
-          "calling": "supported",
-          "parallel": "supported",
-          "streaming": "supported",
-          "choice": {
-            "auto": "supported",
-            "required": "supported",
-            "none": "supported",
-            "specific": "supported"
-          }
-        },
-        "structuredOutput": {
-          "jsonMode": "supported",
-          "jsonSchema": "supported"
-        },
-        "reasoning": {
-          "supported": "supported",
-          "efforts": [
-            "low",
-            "medium",
-            "high"
-          ],
-          "forms": [
-            "effort"
-          ],
-          "canDisable": "unknown"
-        },
-        "promptCaching": "supported",
-        "sampling": {
-          "temperature": "unsupported"
-        },
-        "hostedTools": {
-          "webSearch": "supported",
-          "codeExecution": "supported"
-        }
-      },
-      "limits": {
-        "contextWindow": 200000,
-        "maxInputTokens": null,
-        "maxOutputTokens": 100000
-      },
-      "openWeights": false,
-      "knowledge": "2024-05",
-      "releasedAt": "2025-04-16",
-      "updatedAt": "2025-04-16"
-    },
-    {
-      "id": "openai/o3-pro",
-      "name": "o3-pro",
-      "lab": "openai",
-      "family": "o-pro",
-      "kind": "language",
-      "description": "High-effort o3 tier for difficult technical reasoning and careful answers",
-      "capabilities": {
-        "input": [
-          "text",
-          "image"
-        ],
-        "output": [
-          "text"
-        ],
-        "streaming": "supported",
-        "tools": {
-          "calling": "supported",
-          "parallel": "supported",
-          "streaming": "supported",
-          "choice": {
-            "auto": "supported",
-            "required": "supported",
-            "none": "supported",
-            "specific": "supported"
-          }
-        },
-        "structuredOutput": {
-          "jsonMode": "supported",
-          "jsonSchema": "supported"
-        },
-        "reasoning": {
-          "supported": "supported",
-          "efforts": [
-            "low",
-            "medium",
-            "high"
-          ],
-          "forms": [
-            "effort"
-          ],
-          "canDisable": "unknown"
-        },
-        "promptCaching": "supported",
-        "sampling": {
-          "temperature": "unsupported"
-        },
-        "hostedTools": {
-          "webSearch": "supported",
-          "codeExecution": "supported"
-        }
-      },
-      "limits": {
-        "contextWindow": 200000,
-        "maxInputTokens": null,
-        "maxOutputTokens": 100000
-      },
-      "openWeights": false,
-      "knowledge": "2024-05",
-      "releasedAt": "2025-06-10",
-      "updatedAt": "2025-06-10"
     },
     {
       "id": "openai/text-embedding-3-large",
@@ -13745,7 +13906,7 @@ const raw: unknown = {
       "lab": "xai",
       "family": "grok-imagine-video",
       "kind": "video",
-      "description": "Image model for prompt-driven generation, editing, and visual design workflows",
+      "description": "Video model for text-to-video, image-to-video, video editing and extension with native synchronized audio",
       "capabilities": {
         "input": [
           "text",
@@ -13786,7 +13947,7 @@ const raw: unknown = {
         }
       },
       "limits": {
-        "contextWindow": 1024,
+        "contextWindow": null,
         "maxInputTokens": null,
         "maxOutputTokens": null
       },
@@ -14804,8 +14965,8 @@ const raw: unknown = {
       },
       "openWeights": false,
       "knowledge": null,
-      "releasedAt": "2026-03-16",
-      "updatedAt": "2026-03-16"
+      "releasedAt": "2026-03-15",
+      "updatedAt": "2026-03-15"
     },
     {
       "id": "zhipuai/glm-5.1",
@@ -14920,8 +15081,8 @@ const raw: unknown = {
       },
       "openWeights": true,
       "knowledge": null,
-      "releasedAt": "2026-06-13",
-      "updatedAt": "2026-06-13"
+      "releasedAt": "2026-06-16",
+      "updatedAt": "2026-06-16"
     },
     {
       "id": "zhipuai/glm-5.3",
@@ -15296,8 +15457,8 @@ const raw: unknown = {
       },
       "openWeights": false,
       "knowledge": null,
-      "releasedAt": "2026-04-01",
-      "updatedAt": "2026-04-01"
+      "releasedAt": "2026-04-02",
+      "updatedAt": "2026-04-02"
     }
   ],
   "offerings": [
@@ -15564,6 +15725,122 @@ const raw: unknown = {
       "lifecycle": "active"
     },
     {
+      "id": "alibaba-cn/MiniMax/MiniMax-M4",
+      "providerId": "alibaba-cn",
+      "modelId": "minimax/MiniMax-M4",
+      "apiModelId": "MiniMax/MiniMax-M4",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "supported",
+          "streaming": "supported",
+          "choice": {
+            "auto": "supported",
+            "required": "supported",
+            "none": "supported",
+            "specific": "supported"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "supported",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "supported",
+          "codeExecution": "supported"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 262144
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "alibaba-cn/ZHIPU/GLM-5.3",
+      "providerId": "alibaba-cn",
+      "modelId": "zhipuai/glm-5.3",
+      "apiModelId": "ZHIPU/GLM-5.3",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "supported",
+          "streaming": "supported",
+          "choice": {
+            "auto": "supported",
+            "required": "supported",
+            "none": "supported",
+            "specific": "supported"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "no"
+        },
+        "promptCaching": "supported",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "supported",
+          "codeExecution": "supported"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
       "id": "alibaba-cn/ZHIPU/GLM-5.3-Flash",
       "providerId": "alibaba-cn",
       "modelId": "zhipuai/glm-5.3-flash",
@@ -15602,10 +15879,126 @@ const raw: unknown = {
             "max"
           ],
           "forms": [
-            "toggle",
-            "budget_tokens"
+            "effort"
           ],
-          "canDisable": "yes"
+          "canDisable": "no"
+        },
+        "promptCaching": "supported",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "supported",
+          "codeExecution": "supported"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "alibaba-cn/ZHIPU/GLM-5.3-FlashX",
+      "providerId": "alibaba-cn",
+      "modelId": "zhipuai/glm-5.3-flashx",
+      "apiModelId": "ZHIPU/GLM-5.3-FlashX",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "supported",
+          "streaming": "supported",
+          "choice": {
+            "auto": "supported",
+            "required": "supported",
+            "none": "supported",
+            "specific": "supported"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "no"
+        },
+        "promptCaching": "supported",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "supported",
+          "codeExecution": "supported"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "alibaba-cn/ZHIPU/GLM-5.4",
+      "providerId": "alibaba-cn",
+      "modelId": "zhipuai/glm-5.4",
+      "apiModelId": "ZHIPU/GLM-5.4",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "supported",
+          "streaming": "supported",
+          "choice": {
+            "auto": "supported",
+            "required": "supported",
+            "none": "supported",
+            "specific": "supported"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
         },
         "promptCaching": "supported",
         "sampling": {
@@ -15944,9 +16337,65 @@ const raw: unknown = {
       "limits": {
         "contextWindow": 1000000,
         "maxInputTokens": null,
-        "maxOutputTokens": 128000
+        "maxOutputTokens": 131072
       },
       "lifecycle": "active"
+    },
+    {
+      "id": "alibaba-cn/glm-5.2-fast-preview",
+      "providerId": "alibaba-cn",
+      "modelId": "zhipuai/glm-5.2",
+      "apiModelId": "glm-5.2-fast-preview",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "supported",
+          "streaming": "supported",
+          "choice": {
+            "auto": "supported",
+            "required": "supported",
+            "none": "supported",
+            "specific": "supported"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "high",
+            "max"
+          ],
+          "forms": [
+            "toggle",
+            "budget_tokens"
+          ],
+          "canDisable": "yes"
+        },
+        "promptCaching": "supported",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "supported",
+          "codeExecution": "supported"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "preview"
     },
     {
       "id": "alibaba-cn/glm-5.3",
@@ -16055,6 +16504,63 @@ const raw: unknown = {
       },
       "limits": {
         "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "alibaba-cn/glm-5.4",
+      "providerId": "alibaba-cn",
+      "modelId": "zhipuai/glm-5.4",
+      "apiModelId": "glm-5.4",
+      "capabilities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "supported",
+          "streaming": "supported",
+          "choice": {
+            "auto": "supported",
+            "required": "supported",
+            "none": "supported",
+            "specific": "supported"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "supported",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "supported",
+          "codeExecution": "supported"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
         "maxInputTokens": null,
         "maxOutputTokens": 131072
       },
@@ -16342,6 +16848,113 @@ const raw: unknown = {
       "lifecycle": "active"
     },
     {
+      "id": "alibaba-cn/kimi/kimi-k3",
+      "providerId": "alibaba-cn",
+      "modelId": "moonshotai/kimi-k3",
+      "apiModelId": "kimi/kimi-k3",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "supported",
+          "streaming": "supported",
+          "choice": {
+            "auto": "supported",
+            "required": "supported",
+            "none": "supported",
+            "specific": "supported"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "supported",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "supported",
+          "codeExecution": "supported"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 1048576
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "alibaba-cn/kimi/kimi-k3.1-pro",
+      "providerId": "alibaba-cn",
+      "modelId": "moonshotai/kimi-k3.1-pro",
+      "apiModelId": "kimi/kimi-k3.1-pro",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "supported",
+          "streaming": "supported",
+          "choice": {
+            "auto": "supported",
+            "required": "supported",
+            "none": "supported",
+            "specific": "supported"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [
+            "effort",
+            "toggle"
+          ],
+          "canDisable": "yes"
+        },
+        "promptCaching": "supported",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "supported",
+          "codeExecution": "supported"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": 1048576,
+        "maxOutputTokens": 1048576
+      },
+      "lifecycle": "active"
+    },
+    {
       "id": "alibaba-cn/kimi/kimi-k3.1-pro-highspeed",
       "providerId": "alibaba-cn",
       "modelId": "moonshotai/kimi-k3.1-pro-highspeed",
@@ -16373,8 +16986,8 @@ const raw: unknown = {
         "reasoning": {
           "supported": "supported",
           "forms": [
-            "toggle",
-            "budget_tokens"
+            "effort",
+            "toggle"
           ],
           "canDisable": "yes"
         },
@@ -17321,6 +17934,112 @@ const raw: unknown = {
       "lifecycle": "deprecated"
     },
     {
+      "id": "alibaba-cn/qwen3.5-omni-flash",
+      "providerId": "alibaba-cn",
+      "modelId": "alibaba/qwen3.5-omni-flash",
+      "apiModelId": "qwen3.5-omni-flash",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "audio",
+          "video"
+        ],
+        "output": [
+          "text",
+          "audio"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "supported",
+          "streaming": "supported",
+          "choice": {
+            "auto": "supported",
+            "required": "supported",
+            "none": "supported",
+            "specific": "supported"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "unsupported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "supported",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "supported",
+          "codeExecution": "supported"
+        }
+      },
+      "limits": {
+        "contextWindow": 262144,
+        "maxInputTokens": 196608,
+        "maxOutputTokens": 65536
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "alibaba-cn/qwen3.5-omni-plus",
+      "providerId": "alibaba-cn",
+      "modelId": "alibaba/qwen3.5-omni-plus",
+      "apiModelId": "qwen3.5-omni-plus",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "audio",
+          "video"
+        ],
+        "output": [
+          "text",
+          "audio"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "supported",
+          "streaming": "supported",
+          "choice": {
+            "auto": "supported",
+            "required": "supported",
+            "none": "supported",
+            "specific": "supported"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "unsupported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "supported",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "supported",
+          "codeExecution": "supported"
+        }
+      },
+      "limits": {
+        "contextWindow": 262144,
+        "maxInputTokens": 196608,
+        "maxOutputTokens": 65536
+      },
+      "lifecycle": "active"
+    },
+    {
       "id": "alibaba-cn/qwen3.5-plus",
       "providerId": "alibaba-cn",
       "modelId": "alibaba/qwen3.5-plus",
@@ -17928,6 +18647,65 @@ const raw: unknown = {
       "lifecycle": "active"
     },
     {
+      "id": "alibaba-cn/qwen4-35b-a3b",
+      "providerId": "alibaba-cn",
+      "modelId": "alibaba/qwen4-35b-a3b",
+      "apiModelId": "qwen4-35b-a3b",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "supported",
+          "streaming": "supported",
+          "choice": {
+            "auto": "supported",
+            "required": "supported",
+            "none": "supported",
+            "specific": "supported"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "high",
+            "xhigh"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "yes"
+        },
+        "promptCaching": "supported",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "supported",
+          "codeExecution": "supported"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": 991808,
+        "maxOutputTokens": 262144
+      },
+      "lifecycle": "active"
+    },
+    {
       "id": "alibaba-cn/qwen4-max",
       "providerId": "alibaba-cn",
       "modelId": "alibaba/qwen4-max",
@@ -18233,6 +19011,174 @@ const raw: unknown = {
         "contextWindow": 8192,
         "maxInputTokens": null,
         "maxOutputTokens": 1024
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "alibaba-cn/vanchin/deepseek-v4-pro",
+      "providerId": "alibaba-cn",
+      "modelId": "deepseek/deepseek-v4-pro",
+      "apiModelId": "vanchin/deepseek-v4-pro",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "supported",
+          "streaming": "supported",
+          "choice": {
+            "auto": "supported",
+            "required": "supported",
+            "none": "supported",
+            "specific": "supported"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "supported",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "supported",
+          "codeExecution": "supported"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 393216
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "alibaba-cn/vanchin/deepseek-v4-pro-0813",
+      "providerId": "alibaba-cn",
+      "modelId": "deepseek/deepseek-v4-pro-0813",
+      "apiModelId": "vanchin/deepseek-v4-pro-0813",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "supported",
+          "streaming": "supported",
+          "choice": {
+            "auto": "supported",
+            "required": "supported",
+            "none": "supported",
+            "specific": "supported"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "supported",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "supported",
+          "codeExecution": "supported"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 393216
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "alibaba-cn/vanchin/deepseek-v4.1-flash",
+      "providerId": "alibaba-cn",
+      "modelId": "deepseek/deepseek-v4.1-flash",
+      "apiModelId": "vanchin/deepseek-v4.1-flash",
+      "capabilities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "supported",
+          "streaming": "supported",
+          "choice": {
+            "auto": "supported",
+            "required": "supported",
+            "none": "supported",
+            "specific": "supported"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "supported",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "supported",
+          "codeExecution": "supported"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 393216
       },
       "lifecycle": "active"
     },
@@ -19250,6 +20196,63 @@ const raw: unknown = {
       "lifecycle": "active"
     },
     {
+      "id": "alibaba-token-plan-cn/deepseek-v4.1-flash-1214",
+      "providerId": "alibaba-token-plan-cn",
+      "modelId": "deepseek/deepseek-v4.1-flash-1214",
+      "apiModelId": "deepseek-v4.1-flash-1214",
+      "capabilities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "supported",
+          "streaming": "supported",
+          "choice": {
+            "auto": "supported",
+            "required": "supported",
+            "none": "supported",
+            "specific": "supported"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "supported",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "supported",
+          "codeExecution": "supported"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 384000
+      },
+      "lifecycle": "active"
+    },
+    {
       "id": "alibaba-token-plan-cn/glm-5",
       "providerId": "alibaba-token-plan-cn",
       "modelId": "zhipuai/glm-5",
@@ -19457,6 +20460,63 @@ const raw: unknown = {
       },
       "limits": {
         "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "alibaba-token-plan-cn/glm-5.4",
+      "providerId": "alibaba-token-plan-cn",
+      "modelId": "zhipuai/glm-5.4",
+      "apiModelId": "glm-5.4",
+      "capabilities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "supported",
+          "streaming": "supported",
+          "choice": {
+            "auto": "supported",
+            "required": "supported",
+            "none": "supported",
+            "specific": "supported"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "supported",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "supported",
+          "codeExecution": "supported"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
         "maxInputTokens": null,
         "maxOutputTokens": 131072
       },
@@ -19765,6 +20825,65 @@ const raw: unknown = {
         "contextWindow": 262144,
         "maxInputTokens": 229376,
         "maxOutputTokens": 16384
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "alibaba-token-plan-cn/kimi-k3.1-pro",
+      "providerId": "alibaba-token-plan-cn",
+      "modelId": "moonshotai/kimi-k3.1-pro",
+      "apiModelId": "kimi-k3.1-pro",
+      "capabilities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "supported",
+          "streaming": "supported",
+          "choice": {
+            "auto": "supported",
+            "required": "supported",
+            "none": "supported",
+            "specific": "supported"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort",
+            "toggle"
+          ],
+          "canDisable": "yes"
+        },
+        "promptCaching": "supported",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "supported",
+          "codeExecution": "supported"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 1048576
       },
       "lifecycle": "active"
     },
@@ -20690,6 +21809,63 @@ const raw: unknown = {
       "lifecycle": "active"
     },
     {
+      "id": "alibaba-token-plan/deepseek-v4.1-flash-1214",
+      "providerId": "alibaba-token-plan",
+      "modelId": "deepseek/deepseek-v4.1-flash-1214",
+      "apiModelId": "deepseek-v4.1-flash-1214",
+      "capabilities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "supported",
+          "streaming": "supported",
+          "choice": {
+            "auto": "supported",
+            "required": "supported",
+            "none": "supported",
+            "specific": "supported"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "supported",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "supported",
+          "codeExecution": "supported"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 384000
+      },
+      "lifecycle": "active"
+    },
+    {
       "id": "alibaba-token-plan/glm-5",
       "providerId": "alibaba-token-plan",
       "modelId": "zhipuai/glm-5",
@@ -20897,6 +22073,63 @@ const raw: unknown = {
       },
       "limits": {
         "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "alibaba-token-plan/glm-5.4",
+      "providerId": "alibaba-token-plan",
+      "modelId": "zhipuai/glm-5.4",
+      "apiModelId": "glm-5.4",
+      "capabilities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "supported",
+          "streaming": "supported",
+          "choice": {
+            "auto": "supported",
+            "required": "supported",
+            "none": "supported",
+            "specific": "supported"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "supported",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "supported",
+          "codeExecution": "supported"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
         "maxInputTokens": null,
         "maxOutputTokens": 131072
       },
@@ -21205,6 +22438,65 @@ const raw: unknown = {
         "contextWindow": 262144,
         "maxInputTokens": 229376,
         "maxOutputTokens": 16384
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "alibaba-token-plan/kimi-k3.1-pro",
+      "providerId": "alibaba-token-plan",
+      "modelId": "moonshotai/kimi-k3.1-pro",
+      "apiModelId": "kimi-k3.1-pro",
+      "capabilities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "supported",
+          "streaming": "supported",
+          "choice": {
+            "auto": "supported",
+            "required": "supported",
+            "none": "supported",
+            "specific": "supported"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort",
+            "toggle"
+          ],
+          "canDisable": "yes"
+        },
+        "promptCaching": "supported",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "supported",
+          "codeExecution": "supported"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 1048576
       },
       "lifecycle": "active"
     },
@@ -21834,8 +23126,7 @@ const raw: unknown = {
             "max"
           ],
           "forms": [
-            "toggle",
-            "budget_tokens"
+            "effort"
           ],
           "canDisable": "yes"
         },
@@ -21891,10 +23182,9 @@ const raw: unknown = {
             "max"
           ],
           "forms": [
-            "toggle",
-            "budget_tokens"
+            "effort"
           ],
-          "canDisable": "yes"
+          "canDisable": "no"
         },
         "promptCaching": "supported",
         "sampling": {
@@ -21920,6 +23210,63 @@ const raw: unknown = {
       "capabilities": {
         "input": [
           "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "supported",
+          "streaming": "supported",
+          "choice": {
+            "auto": "supported",
+            "required": "supported",
+            "none": "supported",
+            "specific": "supported"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "supported",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "supported",
+          "codeExecution": "supported"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 393216
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "alibaba/deepseek-v4.1-flash-1214",
+      "providerId": "alibaba",
+      "modelId": "deepseek/deepseek-v4.1-flash-1214",
+      "apiModelId": "deepseek-v4.1-flash-1214",
+      "capabilities": {
+        "input": [
+          "text",
+          "image"
         ],
         "output": [
           "text"
@@ -22024,6 +23371,62 @@ const raw: unknown = {
       "lifecycle": "active"
     },
     {
+      "id": "alibaba/glm-5.2-fast-preview",
+      "providerId": "alibaba",
+      "modelId": "zhipuai/glm-5.2",
+      "apiModelId": "glm-5.2-fast-preview",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "supported",
+          "streaming": "supported",
+          "choice": {
+            "auto": "supported",
+            "required": "supported",
+            "none": "supported",
+            "specific": "supported"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "high",
+            "max"
+          ],
+          "forms": [
+            "toggle",
+            "budget_tokens"
+          ],
+          "canDisable": "yes"
+        },
+        "promptCaching": "supported",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "supported",
+          "codeExecution": "supported"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "preview"
+    },
+    {
       "id": "alibaba/glm-5.3-prime",
       "providerId": "alibaba",
       "modelId": "zhipuai/glm-5.3",
@@ -22074,6 +23477,63 @@ const raw: unknown = {
       },
       "limits": {
         "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "alibaba/glm-5.4",
+      "providerId": "alibaba",
+      "modelId": "zhipuai/glm-5.4",
+      "apiModelId": "glm-5.4",
+      "capabilities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "supported",
+          "streaming": "supported",
+          "choice": {
+            "auto": "supported",
+            "required": "supported",
+            "none": "supported",
+            "specific": "supported"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "supported",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "supported",
+          "codeExecution": "supported"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
         "maxInputTokens": null,
         "maxOutputTokens": 131072
       },
@@ -22286,10 +23746,9 @@ const raw: unknown = {
         "reasoning": {
           "supported": "supported",
           "forms": [
-            "toggle",
-            "budget_tokens"
+            "effort"
           ],
-          "canDisable": "yes"
+          "canDisable": "unknown"
         },
         "promptCaching": "supported",
         "sampling": {
@@ -23996,6 +25455,65 @@ const raw: unknown = {
       "lifecycle": "active"
     },
     {
+      "id": "alibaba/qwen4-35b-a3b",
+      "providerId": "alibaba",
+      "modelId": "alibaba/qwen4-35b-a3b",
+      "apiModelId": "qwen4-35b-a3b",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "supported",
+          "streaming": "supported",
+          "choice": {
+            "auto": "supported",
+            "required": "supported",
+            "none": "supported",
+            "specific": "supported"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "high",
+            "xhigh"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "yes"
+        },
+        "promptCaching": "supported",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "supported",
+          "codeExecution": "supported"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": 991808,
+        "maxOutputTokens": 262144
+      },
+      "lifecycle": "active"
+    },
+    {
       "id": "alibaba/qwen4-max",
       "providerId": "alibaba",
       "modelId": "alibaba/qwen4-max",
@@ -24998,7 +26516,7 @@ const raw: unknown = {
     {
       "id": "deepseek/deepseek-flash",
       "providerId": "deepseek",
-      "modelId": "deepseek/deepseek-v4.1-flash-1017",
+      "modelId": "deepseek/deepseek-v4.1-flash-1214",
       "apiModelId": "deepseek-flash",
       "capabilities": {
         "input": [
@@ -25055,7 +26573,7 @@ const raw: unknown = {
     {
       "id": "deepseek/deepseek-v4-flash",
       "providerId": "deepseek",
-      "modelId": "deepseek/deepseek-v4.1-flash-1017",
+      "modelId": "deepseek/deepseek-v4.1-flash-1214",
       "apiModelId": "deepseek-v4-flash",
       "capabilities": {
         "input": [
@@ -25112,7 +26630,7 @@ const raw: unknown = {
     {
       "id": "deepseek/deepseek-v4-flash-vision-exp",
       "providerId": "deepseek",
-      "modelId": "deepseek/deepseek-v4.1-flash-1017",
+      "modelId": "deepseek/deepseek-v4.1-flash-1214",
       "apiModelId": "deepseek-v4-flash-vision-exp",
       "capabilities": {
         "input": [
@@ -25274,7 +26792,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 65536
       },
-      "lifecycle": "active"
+      "lifecycle": "preview"
     },
     {
       "id": "google/deep-research-preview-04-2026",
@@ -25328,7 +26846,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 65536
       },
-      "lifecycle": "active"
+      "lifecycle": "preview"
     },
     {
       "id": "google/gemini-2.5-flash",
@@ -25703,7 +27221,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 65536
       },
-      "lifecycle": "active"
+      "lifecycle": "preview"
     },
     {
       "id": "google/gemini-3-pro-image",
@@ -26000,7 +27518,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 65536
       },
-      "lifecycle": "active"
+      "lifecycle": "preview"
     },
     {
       "id": "google/gemini-3.1-flash-tts-preview",
@@ -26111,7 +27629,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 65536
       },
-      "lifecycle": "active"
+      "lifecycle": "preview"
     },
     {
       "id": "google/gemini-3.1-pro-preview-customtools",
@@ -26171,7 +27689,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 65536
       },
-      "lifecycle": "active"
+      "lifecycle": "preview"
     },
     {
       "id": "google/gemini-3.5-flash",
@@ -26343,7 +27861,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 16384
       },
-      "lifecycle": "active"
+      "lifecycle": "preview"
     },
     {
       "id": "google/gemini-3.6-flash",
@@ -27204,7 +28722,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 65536
       },
-      "lifecycle": "active"
+      "lifecycle": "preview"
     },
     {
       "id": "google/lyria-3-pro-preview",
@@ -27255,7 +28773,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 65536
       },
-      "lifecycle": "active"
+      "lifecycle": "preview"
     },
     {
       "id": "kimi-code-plan-cn/k3",
@@ -27314,7 +28832,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 1048576
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "kimi-code-plan-cn/k3-256k",
@@ -27372,7 +28890,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 262144
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "kimi-code-plan-cn/k3.1-pro",
@@ -27659,7 +29177,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 1048576
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "kimi-code-plan-global/k3-256k",
@@ -27717,7 +29235,7 @@ const raw: unknown = {
         "maxInputTokens": null,
         "maxOutputTokens": 262144
       },
-      "lifecycle": "active"
+      "lifecycle": "deprecated"
     },
     {
       "id": "kimi-code-plan-global/k3.1-pro",
@@ -27944,6 +29462,66 @@ const raw: unknown = {
         "contextWindow": 262144,
         "maxInputTokens": null,
         "maxOutputTokens": 32768
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "minimax-cn-coding-plan/DeepSeek-Flash",
+      "providerId": "minimax-cn-coding-plan",
+      "modelId": "deepseek/deepseek-v4.1-flash-1214",
+      "apiModelId": "DeepSeek-Flash",
+      "capabilities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "supported",
+          "streaming": "supported",
+          "choice": {
+            "auto": "supported",
+            "required": "unsupported",
+            "none": "supported",
+            "specific": "unsupported"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unsupported",
+          "jsonSchema": "unsupported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort",
+            "toggle"
+          ],
+          "canDisable": "yes"
+        },
+        "promptCaching": "supported",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "supported",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 393216
       },
       "lifecycle": "active"
     },
@@ -28487,6 +30065,66 @@ const raw: unknown = {
       "lifecycle": "active"
     },
     {
+      "id": "minimax-cn/DeepSeek-Flash",
+      "providerId": "minimax-cn",
+      "modelId": "deepseek/deepseek-v4.1-flash-1214",
+      "apiModelId": "DeepSeek-Flash",
+      "capabilities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "supported",
+          "streaming": "supported",
+          "choice": {
+            "auto": "supported",
+            "required": "unsupported",
+            "none": "supported",
+            "specific": "unsupported"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort",
+            "toggle"
+          ],
+          "canDisable": "yes"
+        },
+        "promptCaching": "supported",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "supported",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 393216
+      },
+      "lifecycle": "active"
+    },
+    {
       "id": "minimax-cn/MiniMax-M2",
       "providerId": "minimax-cn",
       "modelId": "minimax-cn/MiniMax-M2",
@@ -28962,6 +30600,126 @@ const raw: unknown = {
         "contextWindow": 1000000,
         "maxInputTokens": null,
         "maxOutputTokens": 262144
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "minimax-cn/MiniMax-M4-Highspeed",
+      "providerId": "minimax-cn",
+      "modelId": "minimax/MiniMax-M4-Highspeed",
+      "apiModelId": "MiniMax-M4-Highspeed",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "supported",
+          "streaming": "supported",
+          "choice": {
+            "auto": "supported",
+            "required": "unsupported",
+            "none": "supported",
+            "specific": "unsupported"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unsupported",
+          "jsonSchema": "unsupported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "no"
+        },
+        "promptCaching": "supported",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "supported",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 262144
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "minimax-coding-plan/DeepSeek-Flash",
+      "providerId": "minimax-coding-plan",
+      "modelId": "deepseek/deepseek-v4.1-flash-1214",
+      "apiModelId": "DeepSeek-Flash",
+      "capabilities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "supported",
+          "streaming": "supported",
+          "choice": {
+            "auto": "supported",
+            "required": "unsupported",
+            "none": "supported",
+            "specific": "unsupported"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unsupported",
+          "jsonSchema": "unsupported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort",
+            "toggle"
+          ],
+          "canDisable": "yes"
+        },
+        "promptCaching": "supported",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "supported",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 393216
       },
       "lifecycle": "active"
     },
@@ -29505,6 +31263,66 @@ const raw: unknown = {
       "lifecycle": "active"
     },
     {
+      "id": "minimax/DeepSeek-Flash",
+      "providerId": "minimax",
+      "modelId": "deepseek/deepseek-v4.1-flash-1214",
+      "apiModelId": "DeepSeek-Flash",
+      "capabilities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "supported",
+          "streaming": "supported",
+          "choice": {
+            "auto": "supported",
+            "required": "unsupported",
+            "none": "supported",
+            "specific": "unsupported"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort",
+            "toggle"
+          ],
+          "canDisable": "yes"
+        },
+        "promptCaching": "supported",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "supported",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 393216
+      },
+      "lifecycle": "active"
+    },
+    {
       "id": "minimax/MiniMax-M2",
       "providerId": "minimax",
       "modelId": "minimax/MiniMax-M2",
@@ -29928,6 +31746,66 @@ const raw: unknown = {
       "providerId": "minimax",
       "modelId": "minimax/MiniMax-M4",
       "apiModelId": "MiniMax-M4",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "supported",
+          "streaming": "supported",
+          "choice": {
+            "auto": "supported",
+            "required": "unsupported",
+            "none": "supported",
+            "specific": "unsupported"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unsupported",
+          "jsonSchema": "unsupported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "no"
+        },
+        "promptCaching": "supported",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "supported",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 262144
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "minimax/MiniMax-M4-Highspeed",
+      "providerId": "minimax",
+      "modelId": "minimax/MiniMax-M4-Highspeed",
+      "apiModelId": "MiniMax-M4-Highspeed",
       "capabilities": {
         "input": [
           "text",
@@ -30946,235 +32824,6 @@ const raw: unknown = {
       "lifecycle": "deprecated"
     },
     {
-      "id": "openai/gpt-5",
-      "providerId": "openai",
-      "modelId": "openai/gpt-5",
-      "apiModelId": "gpt-5",
-      "capabilities": {
-        "input": [
-          "text",
-          "image"
-        ],
-        "output": [
-          "text"
-        ],
-        "streaming": "supported",
-        "tools": {
-          "calling": "supported",
-          "parallel": "supported",
-          "streaming": "supported",
-          "choice": {
-            "auto": "supported",
-            "required": "supported",
-            "none": "supported",
-            "specific": "supported"
-          }
-        },
-        "structuredOutput": {
-          "jsonMode": "supported",
-          "jsonSchema": "supported"
-        },
-        "reasoning": {
-          "supported": "supported",
-          "efforts": [
-            "minimal",
-            "low",
-            "medium",
-            "high"
-          ],
-          "forms": [
-            "effort"
-          ],
-          "canDisable": "unknown"
-        },
-        "promptCaching": "supported",
-        "sampling": {
-          "temperature": "unsupported"
-        },
-        "hostedTools": {
-          "webSearch": "supported",
-          "codeExecution": "supported"
-        }
-      },
-      "limits": {
-        "contextWindow": 400000,
-        "maxInputTokens": 272000,
-        "maxOutputTokens": 128000
-      },
-      "lifecycle": "deprecated"
-    },
-    {
-      "id": "openai/gpt-5-mini",
-      "providerId": "openai",
-      "modelId": "openai/gpt-5-mini",
-      "apiModelId": "gpt-5-mini",
-      "capabilities": {
-        "input": [
-          "text",
-          "image"
-        ],
-        "output": [
-          "text"
-        ],
-        "streaming": "supported",
-        "tools": {
-          "calling": "supported",
-          "parallel": "supported",
-          "streaming": "supported",
-          "choice": {
-            "auto": "supported",
-            "required": "supported",
-            "none": "supported",
-            "specific": "supported"
-          }
-        },
-        "structuredOutput": {
-          "jsonMode": "supported",
-          "jsonSchema": "supported"
-        },
-        "reasoning": {
-          "supported": "supported",
-          "efforts": [
-            "minimal",
-            "low",
-            "medium",
-            "high"
-          ],
-          "forms": [
-            "effort"
-          ],
-          "canDisable": "unknown"
-        },
-        "promptCaching": "supported",
-        "sampling": {
-          "temperature": "unsupported"
-        },
-        "hostedTools": {
-          "webSearch": "supported",
-          "codeExecution": "supported"
-        }
-      },
-      "limits": {
-        "contextWindow": 400000,
-        "maxInputTokens": 272000,
-        "maxOutputTokens": 128000
-      },
-      "lifecycle": "deprecated"
-    },
-    {
-      "id": "openai/gpt-5-nano",
-      "providerId": "openai",
-      "modelId": "openai/gpt-5-nano",
-      "apiModelId": "gpt-5-nano",
-      "capabilities": {
-        "input": [
-          "text",
-          "image"
-        ],
-        "output": [
-          "text"
-        ],
-        "streaming": "supported",
-        "tools": {
-          "calling": "supported",
-          "parallel": "supported",
-          "streaming": "supported",
-          "choice": {
-            "auto": "supported",
-            "required": "supported",
-            "none": "supported",
-            "specific": "supported"
-          }
-        },
-        "structuredOutput": {
-          "jsonMode": "supported",
-          "jsonSchema": "supported"
-        },
-        "reasoning": {
-          "supported": "supported",
-          "efforts": [
-            "minimal",
-            "low",
-            "medium",
-            "high"
-          ],
-          "forms": [
-            "effort"
-          ],
-          "canDisable": "unknown"
-        },
-        "promptCaching": "supported",
-        "sampling": {
-          "temperature": "unsupported"
-        },
-        "hostedTools": {
-          "webSearch": "supported",
-          "codeExecution": "supported"
-        }
-      },
-      "limits": {
-        "contextWindow": 400000,
-        "maxInputTokens": 272000,
-        "maxOutputTokens": 128000
-      },
-      "lifecycle": "deprecated"
-    },
-    {
-      "id": "openai/gpt-5-pro",
-      "providerId": "openai",
-      "modelId": "openai/gpt-5-pro",
-      "apiModelId": "gpt-5-pro",
-      "capabilities": {
-        "input": [
-          "text",
-          "image"
-        ],
-        "output": [
-          "text"
-        ],
-        "streaming": "supported",
-        "tools": {
-          "calling": "supported",
-          "parallel": "supported",
-          "streaming": "supported",
-          "choice": {
-            "auto": "supported",
-            "required": "supported",
-            "none": "supported",
-            "specific": "supported"
-          }
-        },
-        "structuredOutput": {
-          "jsonMode": "supported",
-          "jsonSchema": "supported"
-        },
-        "reasoning": {
-          "supported": "supported",
-          "efforts": [
-            "high"
-          ],
-          "forms": [
-            "effort"
-          ],
-          "canDisable": "unknown"
-        },
-        "promptCaching": "supported",
-        "sampling": {
-          "temperature": "unsupported"
-        },
-        "hostedTools": {
-          "webSearch": "supported",
-          "codeExecution": "supported"
-        }
-      },
-      "limits": {
-        "contextWindow": 400000,
-        "maxInputTokens": 272000,
-        "maxOutputTokens": 272000
-      },
-      "lifecycle": "deprecated"
-    },
-    {
       "id": "openai/gpt-5.1",
       "providerId": "openai",
       "modelId": "openai/gpt-5.1",
@@ -32187,6 +33836,67 @@ const raw: unknown = {
       "lifecycle": "active"
     },
     {
+      "id": "openai/gpt-6-luna-healthcare",
+      "providerId": "openai",
+      "modelId": "openai/gpt-6-luna-healthcare",
+      "apiModelId": "gpt-6-luna-healthcare",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "supported",
+          "streaming": "supported",
+          "choice": {
+            "auto": "supported",
+            "required": "supported",
+            "none": "supported",
+            "specific": "supported"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "supported",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "supported",
+          "codeExecution": "supported"
+        }
+      },
+      "limits": {
+        "contextWindow": 1050000,
+        "maxInputTokens": 922000,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
       "id": "openai/gpt-6-sol",
       "providerId": "openai",
       "modelId": "openai/gpt-6-sol",
@@ -32372,6 +34082,67 @@ const raw: unknown = {
       "providerId": "openai",
       "modelId": "openai/gpt-6.1-terra",
       "apiModelId": "gpt-6.1-terra",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "supported",
+          "streaming": "supported",
+          "choice": {
+            "auto": "supported",
+            "required": "supported",
+            "none": "supported",
+            "specific": "supported"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "supported",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "supported",
+          "codeExecution": "supported"
+        }
+      },
+      "limits": {
+        "contextWindow": 1050000,
+        "maxInputTokens": 922000,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openai/gpt-6.1-terra-healthcare",
+      "providerId": "openai",
+      "modelId": "openai/gpt-6.1-terra-healthcare",
+      "apiModelId": "gpt-6.1-terra-healthcare",
       "capabilities": {
         "input": [
           "text",
@@ -32669,6 +34440,128 @@ const raw: unknown = {
       "lifecycle": "active"
     },
     {
+      "id": "openai/gpt-6.3-astra",
+      "providerId": "openai",
+      "modelId": "openai/gpt-6.3-astra",
+      "apiModelId": "gpt-6.3-astra",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf",
+          "audio"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "supported",
+          "streaming": "supported",
+          "choice": {
+            "auto": "supported",
+            "required": "supported",
+            "none": "supported",
+            "specific": "supported"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "supported",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "supported",
+          "codeExecution": "supported"
+        }
+      },
+      "limits": {
+        "contextWindow": 1050000,
+        "maxInputTokens": 922000,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openai/gpt-6.3-astra-healthcare",
+      "providerId": "openai",
+      "modelId": "openai/gpt-6.3-astra-healthcare",
+      "apiModelId": "gpt-6.3-astra-healthcare",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf",
+          "audio"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "supported",
+          "streaming": "supported",
+          "choice": {
+            "auto": "supported",
+            "required": "supported",
+            "none": "supported",
+            "specific": "supported"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "supported",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "supported",
+          "codeExecution": "supported"
+        }
+      },
+      "limits": {
+        "contextWindow": 1050000,
+        "maxInputTokens": 922000,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
       "id": "openai/gpt-daybreak-blue-latest",
       "providerId": "openai",
       "modelId": "openai/gpt-5.6-sol",
@@ -32836,121 +34729,6 @@ const raw: unknown = {
         "contextWindow": null,
         "maxInputTokens": null,
         "maxOutputTokens": null
-      },
-      "lifecycle": "deprecated"
-    },
-    {
-      "id": "openai/o3",
-      "providerId": "openai",
-      "modelId": "openai/o3",
-      "apiModelId": "o3",
-      "capabilities": {
-        "input": [
-          "text",
-          "image",
-          "pdf"
-        ],
-        "output": [
-          "text"
-        ],
-        "streaming": "supported",
-        "tools": {
-          "calling": "supported",
-          "parallel": "supported",
-          "streaming": "supported",
-          "choice": {
-            "auto": "supported",
-            "required": "supported",
-            "none": "supported",
-            "specific": "supported"
-          }
-        },
-        "structuredOutput": {
-          "jsonMode": "supported",
-          "jsonSchema": "supported"
-        },
-        "reasoning": {
-          "supported": "supported",
-          "efforts": [
-            "low",
-            "medium",
-            "high"
-          ],
-          "forms": [
-            "effort"
-          ],
-          "canDisable": "unknown"
-        },
-        "promptCaching": "supported",
-        "sampling": {
-          "temperature": "unsupported"
-        },
-        "hostedTools": {
-          "webSearch": "supported",
-          "codeExecution": "supported"
-        }
-      },
-      "limits": {
-        "contextWindow": 200000,
-        "maxInputTokens": null,
-        "maxOutputTokens": 100000
-      },
-      "lifecycle": "deprecated"
-    },
-    {
-      "id": "openai/o3-pro",
-      "providerId": "openai",
-      "modelId": "openai/o3-pro",
-      "apiModelId": "o3-pro",
-      "capabilities": {
-        "input": [
-          "text",
-          "image"
-        ],
-        "output": [
-          "text"
-        ],
-        "streaming": "supported",
-        "tools": {
-          "calling": "supported",
-          "parallel": "supported",
-          "streaming": "supported",
-          "choice": {
-            "auto": "supported",
-            "required": "supported",
-            "none": "supported",
-            "specific": "supported"
-          }
-        },
-        "structuredOutput": {
-          "jsonMode": "supported",
-          "jsonSchema": "supported"
-        },
-        "reasoning": {
-          "supported": "supported",
-          "efforts": [
-            "low",
-            "medium",
-            "high"
-          ],
-          "forms": [
-            "effort"
-          ],
-          "canDisable": "unknown"
-        },
-        "promptCaching": "supported",
-        "sampling": {
-          "temperature": "unsupported"
-        },
-        "hostedTools": {
-          "webSearch": "supported",
-          "codeExecution": "supported"
-        }
-      },
-      "limits": {
-        "contextWindow": 200000,
-        "maxInputTokens": null,
-        "maxOutputTokens": 100000
       },
       "lifecycle": "deprecated"
     },
@@ -33152,9 +34930,9 @@ const raw: unknown = {
         }
       },
       "limits": {
-        "contextWindow": 1000000,
-        "maxInputTokens": null,
-        "maxOutputTokens": 384000
+        "contextWindow": 1048576,
+        "maxInputTokens": 1048576,
+        "maxOutputTokens": 393216
       },
       "lifecycle": "active"
     },
@@ -33221,7 +34999,9 @@ const raw: unknown = {
       "capabilities": {
         "input": [
           "text",
-          "image"
+          "image",
+          "pdf",
+          "video"
         ],
         "output": [
           "text"
@@ -33265,9 +35045,9 @@ const raw: unknown = {
         }
       },
       "limits": {
-        "contextWindow": 1000000,
-        "maxInputTokens": null,
-        "maxOutputTokens": 384000
+        "contextWindow": 1048576,
+        "maxInputTokens": 1048576,
+        "maxOutputTokens": 393216
       },
       "lifecycle": "active"
     },
@@ -33280,6 +35060,7 @@ const raw: unknown = {
         "input": [
           "text",
           "image",
+          "pdf",
           "audio",
           "video"
         ],
@@ -33325,8 +35106,8 @@ const raw: unknown = {
         }
       },
       "limits": {
-        "contextWindow": 256000,
-        "maxInputTokens": 224000,
+        "contextWindow": 262144,
+        "maxInputTokens": 229376,
         "maxOutputTokens": 131072
       },
       "lifecycle": "active"
@@ -33340,6 +35121,7 @@ const raw: unknown = {
         "input": [
           "text",
           "image",
+          "pdf",
           "audio",
           "video"
         ],
@@ -33385,9 +35167,9 @@ const raw: unknown = {
         }
       },
       "limits": {
-        "contextWindow": 1024000,
-        "maxInputTokens": null,
-        "maxOutputTokens": 256000
+        "contextWindow": 1048576,
+        "maxInputTokens": 1048576,
+        "maxOutputTokens": 262144
       },
       "lifecycle": "active"
     },
@@ -33400,6 +35182,7 @@ const raw: unknown = {
         "input": [
           "text",
           "image",
+          "pdf",
           "video"
         ],
         "output": [
@@ -33444,9 +35227,9 @@ const raw: unknown = {
         }
       },
       "limits": {
-        "contextWindow": 1024000,
-        "maxInputTokens": null,
-        "maxOutputTokens": 256000
+        "contextWindow": 1048576,
+        "maxInputTokens": 1048576,
+        "maxOutputTokens": 262144
       },
       "lifecycle": "active"
     },
@@ -33459,6 +35242,8 @@ const raw: unknown = {
         "input": [
           "text",
           "image",
+          "pdf",
+          "audio",
           "video"
         ],
         "output": [
@@ -33489,8 +35274,8 @@ const raw: unknown = {
           "efforts": [
             "none",
             "low",
-            "medium",
-            "high"
+            "high",
+            "max"
           ]
         },
         "promptCaching": "unknown",
@@ -33503,9 +35288,9 @@ const raw: unknown = {
         }
       },
       "limits": {
-        "contextWindow": 1024000,
-        "maxInputTokens": null,
-        "maxOutputTokens": 256000
+        "contextWindow": 1048576,
+        "maxInputTokens": 1048576,
+        "maxOutputTokens": 262144
       },
       "lifecycle": "active"
     },
@@ -33890,9 +35675,9 @@ const raw: unknown = {
         }
       },
       "limits": {
-        "contextWindow": 1000000,
-        "maxInputTokens": null,
-        "maxOutputTokens": 384000
+        "contextWindow": 1048576,
+        "maxInputTokens": 1048576,
+        "maxOutputTokens": 393216
       },
       "lifecycle": "active"
     },
@@ -33941,21 +35726,22 @@ const raw: unknown = {
         }
       },
       "limits": {
-        "contextWindow": 1000000,
-        "maxInputTokens": null,
-        "maxOutputTokens": 384000
+        "contextWindow": 1048576,
+        "maxInputTokens": 1048576,
+        "maxOutputTokens": 393216
       },
       "lifecycle": "active"
     },
     {
       "id": "volcengine-coding-plan/deepseek-v4.1-flash",
       "providerId": "volcengine-coding-plan",
-      "modelId": "deepseek/deepseek-v4.1-flash",
+      "modelId": "deepseek/deepseek-v4.1-flash-1214",
       "apiModelId": "deepseek-v4.1-flash",
       "capabilities": {
         "input": [
           "text",
-          "image"
+          "image",
+          "video"
         ],
         "output": [
           "text"
@@ -33998,9 +35784,67 @@ const raw: unknown = {
         }
       },
       "limits": {
-        "contextWindow": 1000000,
-        "maxInputTokens": null,
-        "maxOutputTokens": 384000
+        "contextWindow": 1048576,
+        "maxInputTokens": 1048576,
+        "maxOutputTokens": 393216
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "volcengine-coding-plan/deepseek-v4.1-flash-1214",
+      "providerId": "volcengine-coding-plan",
+      "modelId": "deepseek/deepseek-v4.1-flash-1214",
+      "apiModelId": "deepseek-v4.1-flash-1214",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "supported",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "unknown",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "supported",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "supported",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": 1048576,
+        "maxOutputTokens": 393216
       },
       "lifecycle": "active"
     },
@@ -34012,7 +35856,8 @@ const raw: unknown = {
       "capabilities": {
         "input": [
           "text",
-          "image"
+          "image",
+          "video"
         ],
         "output": [
           "text"
@@ -34055,9 +35900,9 @@ const raw: unknown = {
         }
       },
       "limits": {
-        "contextWindow": 1000000,
-        "maxInputTokens": null,
-        "maxOutputTokens": 384000
+        "contextWindow": 1048576,
+        "maxInputTokens": 1048576,
+        "maxOutputTokens": 393216
       },
       "lifecycle": "active"
     },
@@ -34114,8 +35959,8 @@ const raw: unknown = {
         }
       },
       "limits": {
-        "contextWindow": 256000,
-        "maxInputTokens": 224000,
+        "contextWindow": 262144,
+        "maxInputTokens": 229376,
         "maxOutputTokens": 131072
       },
       "lifecycle": "active"
@@ -34173,9 +36018,9 @@ const raw: unknown = {
         }
       },
       "limits": {
-        "contextWindow": 1024000,
+        "contextWindow": 1048576,
         "maxInputTokens": null,
-        "maxOutputTokens": 256000
+        "maxOutputTokens": 262144
       },
       "lifecycle": "active"
     },
@@ -34231,9 +36076,9 @@ const raw: unknown = {
         }
       },
       "limits": {
-        "contextWindow": 1024000,
+        "contextWindow": 1048576,
         "maxInputTokens": null,
-        "maxOutputTokens": 256000
+        "maxOutputTokens": 262144
       },
       "lifecycle": "active"
     },
@@ -34272,7 +36117,8 @@ const raw: unknown = {
           "efforts": [
             "none",
             "low",
-            "high"
+            "high",
+            "max"
           ],
           "forms": [
             "effort"
@@ -34289,9 +36135,9 @@ const raw: unknown = {
         }
       },
       "limits": {
-        "contextWindow": 1024000,
+        "contextWindow": 1048576,
         "maxInputTokens": null,
-        "maxOutputTokens": 256000
+        "maxOutputTokens": 262144
       },
       "lifecycle": "active"
     },
@@ -34360,7 +36206,6 @@ const raw: unknown = {
         "input": [
           "text",
           "image",
-          "pdf",
           "video"
         ],
         "output": [
@@ -34404,8 +36249,8 @@ const raw: unknown = {
         }
       },
       "limits": {
-        "contextWindow": 1000000,
-        "maxInputTokens": null,
+        "contextWindow": 1048576,
+        "maxInputTokens": 1048576,
         "maxOutputTokens": 131072
       },
       "lifecycle": "active"
@@ -34419,7 +36264,6 @@ const raw: unknown = {
         "input": [
           "text",
           "image",
-          "pdf",
           "video"
         ],
         "output": [
@@ -34463,8 +36307,8 @@ const raw: unknown = {
         }
       },
       "limits": {
-        "contextWindow": 1000000,
-        "maxInputTokens": null,
+        "contextWindow": 1048576,
+        "maxInputTokens": 1048576,
         "maxOutputTokens": 131072
       },
       "lifecycle": "active"
@@ -34645,14 +36489,16 @@ const raw: unknown = {
       "lifecycle": "active"
     },
     {
-      "id": "volcengine/deepseek-v4-1-flash-260910",
+      "id": "volcengine/deepseek-v4-1-flash-1214-261214",
       "providerId": "volcengine",
-      "modelId": "deepseek/deepseek-v4.1-flash",
-      "apiModelId": "deepseek-v4-1-flash-260910",
+      "modelId": "deepseek/deepseek-v4.1-flash-1214",
+      "apiModelId": "deepseek-v4-1-flash-1214-261214",
       "capabilities": {
         "input": [
           "text",
-          "image"
+          "image",
+          "pdf",
+          "video"
         ],
         "output": [
           "text"
@@ -34696,9 +36542,129 @@ const raw: unknown = {
         }
       },
       "limits": {
-        "contextWindow": 1000000,
-        "maxInputTokens": null,
-        "maxOutputTokens": 384000
+        "contextWindow": 1048576,
+        "maxInputTokens": 1048576,
+        "maxOutputTokens": 393216
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "volcengine/deepseek-v4-1-flash-1214-economy-261214",
+      "providerId": "volcengine",
+      "modelId": "deepseek/deepseek-v4.1-flash-1214",
+      "apiModelId": "deepseek-v4-1-flash-1214-economy-261214",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "supported",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "unknown",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "supported",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "supported",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": 1048576,
+        "maxOutputTokens": 393216
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "volcengine/deepseek-v4-1-flash-260910",
+      "providerId": "volcengine",
+      "modelId": "deepseek/deepseek-v4.1-flash",
+      "apiModelId": "deepseek-v4-1-flash-260910",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "supported",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "unknown",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "supported",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "supported",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": 1048576,
+        "maxOutputTokens": 393216
       },
       "lifecycle": "active"
     },
@@ -34710,7 +36676,9 @@ const raw: unknown = {
       "capabilities": {
         "input": [
           "text",
-          "image"
+          "image",
+          "pdf",
+          "video"
         ],
         "output": [
           "text"
@@ -34754,9 +36722,9 @@ const raw: unknown = {
         }
       },
       "limits": {
-        "contextWindow": 1000000,
-        "maxInputTokens": null,
-        "maxOutputTokens": 384000
+        "contextWindow": 1048576,
+        "maxInputTokens": 1048576,
+        "maxOutputTokens": 393216
       },
       "lifecycle": "active"
     },
@@ -34768,7 +36736,9 @@ const raw: unknown = {
       "capabilities": {
         "input": [
           "text",
-          "image"
+          "image",
+          "pdf",
+          "video"
         ],
         "output": [
           "text"
@@ -34812,9 +36782,9 @@ const raw: unknown = {
         }
       },
       "limits": {
-        "contextWindow": 1000000,
-        "maxInputTokens": null,
-        "maxOutputTokens": 384000
+        "contextWindow": 1048576,
+        "maxInputTokens": 1048576,
+        "maxOutputTokens": 393216
       },
       "lifecycle": "active"
     },
@@ -34869,9 +36839,9 @@ const raw: unknown = {
         }
       },
       "limits": {
-        "contextWindow": 1000000,
-        "maxInputTokens": null,
-        "maxOutputTokens": 384000
+        "contextWindow": 1048576,
+        "maxInputTokens": 1048576,
+        "maxOutputTokens": 393216
       },
       "lifecycle": "active"
     },
@@ -34926,9 +36896,9 @@ const raw: unknown = {
         }
       },
       "limits": {
-        "contextWindow": 1000000,
-        "maxInputTokens": null,
-        "maxOutputTokens": 384000
+        "contextWindow": 1048576,
+        "maxInputTokens": 1048576,
+        "maxOutputTokens": 393216
       },
       "lifecycle": "active"
     },
@@ -34941,6 +36911,7 @@ const raw: unknown = {
         "input": [
           "text",
           "image",
+          "pdf",
           "audio",
           "video"
         ],
@@ -34986,8 +36957,8 @@ const raw: unknown = {
         }
       },
       "limits": {
-        "contextWindow": 256000,
-        "maxInputTokens": 224000,
+        "contextWindow": 262144,
+        "maxInputTokens": 229376,
         "maxOutputTokens": 131072
       },
       "lifecycle": "active"
@@ -35001,6 +36972,7 @@ const raw: unknown = {
         "input": [
           "text",
           "image",
+          "pdf",
           "audio",
           "video"
         ],
@@ -35046,8 +37018,8 @@ const raw: unknown = {
         }
       },
       "limits": {
-        "contextWindow": 256000,
-        "maxInputTokens": 224000,
+        "contextWindow": 262144,
+        "maxInputTokens": 229376,
         "maxOutputTokens": 131072
       },
       "lifecycle": "active"
@@ -35061,6 +37033,7 @@ const raw: unknown = {
         "input": [
           "text",
           "image",
+          "pdf",
           "video"
         ],
         "output": [
@@ -35105,9 +37078,9 @@ const raw: unknown = {
         }
       },
       "limits": {
-        "contextWindow": 256000,
-        "maxInputTokens": 224000,
-        "maxOutputTokens": 128000
+        "contextWindow": 262144,
+        "maxInputTokens": 229376,
+        "maxOutputTokens": 131072
       },
       "lifecycle": "deprecated"
     },
@@ -35120,6 +37093,7 @@ const raw: unknown = {
         "input": [
           "text",
           "image",
+          "pdf",
           "audio",
           "video"
         ],
@@ -35165,9 +37139,9 @@ const raw: unknown = {
         }
       },
       "limits": {
-        "contextWindow": 1024000,
-        "maxInputTokens": null,
-        "maxOutputTokens": 256000
+        "contextWindow": 1048576,
+        "maxInputTokens": 1048576,
+        "maxOutputTokens": 262144
       },
       "lifecycle": "active"
     },
@@ -35180,6 +37154,7 @@ const raw: unknown = {
         "input": [
           "text",
           "image",
+          "pdf",
           "video"
         ],
         "output": [
@@ -35224,9 +37199,9 @@ const raw: unknown = {
         }
       },
       "limits": {
-        "contextWindow": 256000,
-        "maxInputTokens": 256000,
-        "maxOutputTokens": 256000
+        "contextWindow": 262144,
+        "maxInputTokens": 262144,
+        "maxOutputTokens": 262144
       },
       "lifecycle": "active"
     },
@@ -35239,6 +37214,7 @@ const raw: unknown = {
         "input": [
           "text",
           "image",
+          "pdf",
           "video"
         ],
         "output": [
@@ -35283,9 +37259,9 @@ const raw: unknown = {
         }
       },
       "limits": {
-        "contextWindow": 1024000,
-        "maxInputTokens": null,
-        "maxOutputTokens": 256000
+        "contextWindow": 1048576,
+        "maxInputTokens": 1048576,
+        "maxOutputTokens": 262144
       },
       "lifecycle": "active"
     },
@@ -35298,6 +37274,7 @@ const raw: unknown = {
         "input": [
           "text",
           "image",
+          "pdf",
           "video"
         ],
         "output": [
@@ -35342,9 +37319,70 @@ const raw: unknown = {
         }
       },
       "limits": {
-        "contextWindow": 256000,
+        "contextWindow": 262144,
         "maxInputTokens": null,
-        "maxOutputTokens": 256000
+        "maxOutputTokens": 262144
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "volcengine/doubao-seed-2-2-turbo-261215",
+      "providerId": "volcengine",
+      "modelId": "bytedance-seed/seed-2.2-turbo",
+      "apiModelId": "doubao-seed-2-2-turbo-261215",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf",
+          "audio",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "supported",
+          "streaming": "supported",
+          "choice": {
+            "auto": "unknown",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "supported",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "supported",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 262144
       },
       "lifecycle": "active"
     },
@@ -35357,6 +37395,7 @@ const raw: unknown = {
         "input": [
           "text",
           "image",
+          "pdf",
           "video"
         ],
         "output": [
@@ -35401,9 +37440,9 @@ const raw: unknown = {
         }
       },
       "limits": {
-        "contextWindow": 128000,
-        "maxInputTokens": 128000,
-        "maxOutputTokens": 32000
+        "contextWindow": 131072,
+        "maxInputTokens": 131072,
+        "maxOutputTokens": 32768
       },
       "lifecycle": "active"
     },
@@ -35416,6 +37455,8 @@ const raw: unknown = {
         "input": [
           "text",
           "image",
+          "pdf",
+          "audio",
           "video"
         ],
         "output": [
@@ -35442,8 +37483,8 @@ const raw: unknown = {
           "efforts": [
             "none",
             "low",
-            "medium",
-            "high"
+            "high",
+            "max"
           ],
           "forms": [
             "effort"
@@ -35460,9 +37501,9 @@ const raw: unknown = {
         }
       },
       "limits": {
-        "contextWindow": 1024000,
-        "maxInputTokens": null,
-        "maxOutputTokens": 256000
+        "contextWindow": 1048576,
+        "maxInputTokens": 1048576,
+        "maxOutputTokens": 262144
       },
       "lifecycle": "active"
     },
@@ -35540,8 +37581,8 @@ const raw: unknown = {
           }
         },
         "structuredOutput": {
-          "jsonMode": "supported",
-          "jsonSchema": "supported"
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
         },
         "reasoning": {
           "supported": "supported",
@@ -35565,8 +37606,8 @@ const raw: unknown = {
         }
       },
       "limits": {
-        "contextWindow": 1000000,
-        "maxInputTokens": null,
+        "contextWindow": 1048576,
+        "maxInputTokens": 1048576,
         "maxOutputTokens": 131072
       },
       "lifecycle": "active"
@@ -35624,8 +37665,8 @@ const raw: unknown = {
         }
       },
       "limits": {
-        "contextWindow": 1000000,
-        "maxInputTokens": null,
+        "contextWindow": 1048576,
+        "maxInputTokens": 1048576,
         "maxOutputTokens": 131072
       },
       "lifecycle": "active"
@@ -35683,8 +37724,8 @@ const raw: unknown = {
         }
       },
       "limits": {
-        "contextWindow": 1000000,
-        "maxInputTokens": null,
+        "contextWindow": 1048576,
+        "maxInputTokens": 1048576,
         "maxOutputTokens": 131072
       },
       "lifecycle": "active"
@@ -35698,6 +37739,7 @@ const raw: unknown = {
         "input": [
           "text",
           "image",
+          "pdf",
           "video"
         ],
         "output": [
@@ -35742,7 +37784,7 @@ const raw: unknown = {
       },
       "limits": {
         "contextWindow": 1048576,
-        "maxInputTokens": null,
+        "maxInputTokens": 1048576,
         "maxOutputTokens": 1048576
       },
       "lifecycle": "active"
@@ -36242,7 +38284,7 @@ const raw: unknown = {
         }
       },
       "limits": {
-        "contextWindow": 1024,
+        "contextWindow": null,
         "maxInputTokens": null,
         "maxOutputTokens": null
       },
@@ -36458,6 +38500,60 @@ const raw: unknown = {
       "lifecycle": "active"
     },
     {
+      "id": "xiaomi-token-plan-ams/mimo-v2.6-pro-ultraspeed",
+      "providerId": "xiaomi-token-plan-ams",
+      "modelId": "xiaomi/mimo-v2.6-pro-ultraspeed",
+      "apiModelId": "mimo-v2.6-pro-ultraspeed",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "audio",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "supported",
+          "streaming": "supported",
+          "choice": {
+            "auto": "supported",
+            "required": "unsupported",
+            "none": "unsupported",
+            "specific": "unsupported"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [
+            "toggle"
+          ],
+          "canDisable": "yes"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "supported",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
       "id": "xiaomi-token-plan-cn/mimo-v2.6-flash",
       "providerId": "xiaomi-token-plan-cn",
       "modelId": "xiaomi/mimo-v2.6-flash",
@@ -36566,6 +38662,60 @@ const raw: unknown = {
       "lifecycle": "active"
     },
     {
+      "id": "xiaomi-token-plan-cn/mimo-v2.6-pro-ultraspeed",
+      "providerId": "xiaomi-token-plan-cn",
+      "modelId": "xiaomi/mimo-v2.6-pro-ultraspeed",
+      "apiModelId": "mimo-v2.6-pro-ultraspeed",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "audio",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "supported",
+          "streaming": "supported",
+          "choice": {
+            "auto": "supported",
+            "required": "unsupported",
+            "none": "unsupported",
+            "specific": "unsupported"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [
+            "toggle"
+          ],
+          "canDisable": "yes"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "supported",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
       "id": "xiaomi-token-plan-sgp/mimo-v2.6-flash",
       "providerId": "xiaomi-token-plan-sgp",
       "modelId": "xiaomi/mimo-v2.6-flash",
@@ -36624,6 +38774,60 @@ const raw: unknown = {
       "providerId": "xiaomi-token-plan-sgp",
       "modelId": "xiaomi/mimo-v2.6-pro",
       "apiModelId": "mimo-v2.6-pro",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "audio",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "supported",
+          "streaming": "supported",
+          "choice": {
+            "auto": "supported",
+            "required": "unsupported",
+            "none": "unsupported",
+            "specific": "unsupported"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [
+            "toggle"
+          ],
+          "canDisable": "yes"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "supported",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "xiaomi-token-plan-sgp/mimo-v2.6-pro-ultraspeed",
+      "providerId": "xiaomi-token-plan-sgp",
+      "modelId": "xiaomi/mimo-v2.6-pro-ultraspeed",
+      "apiModelId": "mimo-v2.6-pro-ultraspeed",
       "capabilities": {
         "input": [
           "text",
@@ -36836,216 +39040,6 @@ const raw: unknown = {
       "lifecycle": "active"
     },
     {
-      "id": "zai-coding-plan/glm-4.7",
-      "providerId": "zai-coding-plan",
-      "modelId": "zhipuai/glm-4.7",
-      "apiModelId": "glm-4.7",
-      "capabilities": {
-        "input": [
-          "text"
-        ],
-        "output": [
-          "text"
-        ],
-        "streaming": "supported",
-        "tools": {
-          "calling": "supported",
-          "parallel": "supported",
-          "streaming": "supported",
-          "choice": {
-            "auto": "supported",
-            "required": "unsupported",
-            "none": "unsupported",
-            "specific": "unsupported"
-          }
-        },
-        "structuredOutput": {
-          "jsonMode": "unknown",
-          "jsonSchema": "unknown"
-        },
-        "reasoning": {
-          "supported": "supported",
-          "forms": [],
-          "canDisable": "no"
-        },
-        "promptCaching": "supported",
-        "sampling": {
-          "temperature": "supported"
-        },
-        "hostedTools": {
-          "webSearch": "supported",
-          "codeExecution": "unknown"
-        }
-      },
-      "limits": {
-        "contextWindow": 202752,
-        "maxInputTokens": null,
-        "maxOutputTokens": 131072
-      },
-      "lifecycle": "deprecated"
-    },
-    {
-      "id": "zai-coding-plan/glm-5-turbo",
-      "providerId": "zai-coding-plan",
-      "modelId": "zhipuai/glm-5-turbo",
-      "apiModelId": "glm-5-turbo",
-      "capabilities": {
-        "input": [
-          "text"
-        ],
-        "output": [
-          "text"
-        ],
-        "streaming": "supported",
-        "tools": {
-          "calling": "supported",
-          "parallel": "supported",
-          "streaming": "supported",
-          "choice": {
-            "auto": "supported",
-            "required": "unsupported",
-            "none": "unsupported",
-            "specific": "unsupported"
-          }
-        },
-        "structuredOutput": {
-          "jsonMode": "supported",
-          "jsonSchema": "supported"
-        },
-        "reasoning": {
-          "supported": "supported",
-          "forms": [
-            "toggle"
-          ],
-          "canDisable": "yes"
-        },
-        "promptCaching": "supported",
-        "sampling": {
-          "temperature": "supported"
-        },
-        "hostedTools": {
-          "webSearch": "supported",
-          "codeExecution": "unknown"
-        }
-      },
-      "limits": {
-        "contextWindow": 202752,
-        "maxInputTokens": null,
-        "maxOutputTokens": 131072
-      },
-      "lifecycle": "deprecated"
-    },
-    {
-      "id": "zai-coding-plan/glm-5.2",
-      "providerId": "zai-coding-plan",
-      "modelId": "zhipuai/glm-5.2",
-      "apiModelId": "glm-5.2",
-      "capabilities": {
-        "input": [
-          "text"
-        ],
-        "output": [
-          "text"
-        ],
-        "streaming": "supported",
-        "tools": {
-          "calling": "supported",
-          "parallel": "supported",
-          "streaming": "supported",
-          "choice": {
-            "auto": "supported",
-            "required": "unsupported",
-            "none": "unsupported",
-            "specific": "unsupported"
-          }
-        },
-        "structuredOutput": {
-          "jsonMode": "supported",
-          "jsonSchema": "supported"
-        },
-        "reasoning": {
-          "supported": "supported",
-          "efforts": [
-            "high",
-            "max"
-          ],
-          "forms": [
-            "effort"
-          ],
-          "canDisable": "yes"
-        },
-        "promptCaching": "supported",
-        "sampling": {
-          "temperature": "supported"
-        },
-        "hostedTools": {
-          "webSearch": "supported",
-          "codeExecution": "unknown"
-        }
-      },
-      "limits": {
-        "contextWindow": 1000000,
-        "maxInputTokens": null,
-        "maxOutputTokens": 131072
-      },
-      "lifecycle": "deprecated"
-    },
-    {
-      "id": "zai-coding-plan/glm-5.2-highspeed",
-      "providerId": "zai-coding-plan",
-      "modelId": "zhipuai/glm-5.2",
-      "apiModelId": "glm-5.2-highspeed",
-      "capabilities": {
-        "input": [
-          "text"
-        ],
-        "output": [
-          "text"
-        ],
-        "streaming": "supported",
-        "tools": {
-          "calling": "supported",
-          "parallel": "supported",
-          "streaming": "supported",
-          "choice": {
-            "auto": "supported",
-            "required": "unsupported",
-            "none": "unsupported",
-            "specific": "unsupported"
-          }
-        },
-        "structuredOutput": {
-          "jsonMode": "supported",
-          "jsonSchema": "supported"
-        },
-        "reasoning": {
-          "supported": "supported",
-          "efforts": [
-            "high",
-            "max"
-          ],
-          "forms": [
-            "toggle"
-          ],
-          "canDisable": "yes"
-        },
-        "promptCaching": "supported",
-        "sampling": {
-          "temperature": "supported"
-        },
-        "hostedTools": {
-          "webSearch": "supported",
-          "codeExecution": "unknown"
-        }
-      },
-      "limits": {
-        "contextWindow": 1000000,
-        "maxInputTokens": null,
-        "maxOutputTokens": 131072
-      },
-      "lifecycle": "deprecated"
-    },
-    {
       "id": "zai-coding-plan/glm-5.3",
       "providerId": "zai-coding-plan",
       "modelId": "zhipuai/glm-5.3",
@@ -37159,62 +39153,6 @@ const raw: unknown = {
         "maxOutputTokens": 131072
       },
       "lifecycle": "active"
-    },
-    {
-      "id": "zai-coding-plan/glm-5.3-highspeed",
-      "providerId": "zai-coding-plan",
-      "modelId": "zhipuai/glm-5.3",
-      "apiModelId": "glm-5.3-highspeed",
-      "capabilities": {
-        "input": [
-          "text"
-        ],
-        "output": [
-          "text"
-        ],
-        "streaming": "supported",
-        "tools": {
-          "calling": "supported",
-          "parallel": "supported",
-          "streaming": "supported",
-          "choice": {
-            "auto": "supported",
-            "required": "unsupported",
-            "none": "unsupported",
-            "specific": "unsupported"
-          }
-        },
-        "structuredOutput": {
-          "jsonMode": "supported",
-          "jsonSchema": "supported"
-        },
-        "reasoning": {
-          "supported": "supported",
-          "efforts": [
-            "low",
-            "high",
-            "max"
-          ],
-          "forms": [
-            "effort"
-          ],
-          "canDisable": "no"
-        },
-        "promptCaching": "supported",
-        "sampling": {
-          "temperature": "supported"
-        },
-        "hostedTools": {
-          "webSearch": "supported",
-          "codeExecution": "unknown"
-        }
-      },
-      "limits": {
-        "contextWindow": 1000000,
-        "maxInputTokens": null,
-        "maxOutputTokens": 131072
-      },
-      "lifecycle": "deprecated"
     },
     {
       "id": "zai-coding-plan/glm-5.4",

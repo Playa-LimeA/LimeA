@@ -57,81 +57,88 @@ export const RULES: ProviderRule[] = [
 /**
  * 阿里云百炼的推理形态例外。百炼上聚合了各家模型，形态随模型本身而定：
  * GLM / DeepSeek / Kimi 沿用原厂形态，qwen 内部又按代际与用途分化。
+ *
+ * 托管模型的调用名常带托管方的目录前缀（如 `ZHIPU/GLM-5.4`、`kimi/kimi-k3`、
+ * `vanchin/deepseek-v4-pro`），大小写也不统一。前缀只是同一渠道内的命名空间，
+ * 不代表另一个端点，因此规则同时匹配带前缀的写法，并对模型名大小写不敏感。
  */
 export const OFFERING_RULES: OfferingRule[] = [
   {
     providerId: 'alibaba',
-    match: /^glm-5\.3/,
+    match: /^(?:ZHIPU\/)?glm-5\.3/i,
     patch: { reasoning: REASONING.effortNo },
     confidence: 'verified',
     source: '百炼托管的 glm-5.3：reasoning_effort 档位，只能开启、不能关闭',
   },
   {
     providerId: 'alibaba',
-    match: /^glm-5\.2$/,
+    match: /^(?:ZHIPU\/)?glm-5\.2$/i,
     patch: { reasoning: REASONING.effortYes },
     confidence: 'verified',
     source: '百炼托管的 glm-5.2：reasoning_effort 档位，传 none / minimal 即关闭',
   },
   {
     providerId: 'alibaba',
-    match: /^glm-5(\.1)?$/,
+    match: /^(?:ZHIPU\/)?glm-5(?:\.1)?$/i,
     patch: { reasoning: REASONING.toggleYes },
     confidence: 'verified',
     source: '百炼托管的 glm-5 / glm-5.1：thinking.type 开关式，可关闭',
   },
   {
     providerId: 'alibaba',
-    match: /^glm-4\.7/,
+    match: /^(?:ZHIPU\/)?glm-4\.7/i,
     patch: { reasoning: REASONING.forcedNo },
     confidence: 'verified',
     source: '百炼托管的 glm-4.7 系列：强制思考，不可关闭',
   },
   {
     providerId: 'alibaba',
-    match: /^deepseek-v4/,
+    match: /^(?:vanchin\/)?deepseek-v4/i,
     patch: { reasoning: REASONING.effortUnknown },
     confidence: 'verified',
     source: '百炼托管的 deepseek-v4 系列：reasoning_effort 档位，官方未公布关闭方式',
   },
   {
     providerId: 'alibaba',
-    match: /^deepseek-v3|^siliconflow\/deepseek-v3/,
+    match: /^(?:vanchin\/|siliconflow\/)?deepseek-v3/i,
     patch: { reasoning: REASONING.toggleYes },
     confidence: 'verified',
-    source: '百炼托管的 deepseek-v3 系列（含 siliconflow 前缀）：thinking 开关式，可关闭',
+    source:
+      '百炼托管的 deepseek-v3 系列（含 vanchin/ 与 siliconflow/ 前缀）：thinking 开关式，可关闭',
   },
   {
     providerId: 'alibaba',
-    match: /^deepseek-r1|^siliconflow\/deepseek-r1/,
+    match: /^(?:vanchin\/|siliconflow\/)?deepseek-r1/i,
     patch: { reasoning: REASONING.forcedNo },
     confidence: 'verified',
-    source: '百炼托管的 deepseek-r1 系列（含蒸馏版与 siliconflow 前缀）：强制思考，不可关闭',
+    source:
+      '百炼托管的 deepseek-r1 系列（含蒸馏版，以及 vanchin/ 与 siliconflow/ 前缀）：强制思考，不可关闭',
   },
   {
     providerId: 'alibaba',
-    match: /^(kimi\/)?kimi-k2\.[56]$/,
+    match: /^(?:kimi\/)?kimi-k2\.[56]$/i,
     patch: { reasoning: REASONING.toggleYes },
     confidence: 'verified',
     source: '百炼托管的 kimi-k2.5 / k2.6：thinking.type 开关式，可关闭',
   },
   {
     providerId: 'alibaba',
-    match: /^kimi-k2-thinking$|k2\.7-code/,
+    // 后半段必须保持未锚定：百炼的调用名是 kimi-k2.7-code，不以 k2.7-code 开头
+    match: /^(?:kimi\/)?kimi-k2-thinking$|k2\.7-code/i,
     patch: { reasoning: REASONING.forcedNo },
     confidence: 'verified',
     source: '百炼托管的 kimi-k2-thinking 与 kimi-k2.7-code：强制思考，不可关闭',
   },
   {
     providerId: 'alibaba',
-    match: /^kimi-k3$/,
+    match: /^(?:kimi\/)?kimi-k3$/i,
     patch: { reasoning: REASONING.effortUnknown },
     confidence: 'verified',
     source: '百炼托管的 kimi-k3：reasoning_effort 档位，官方未公布关闭方式',
   },
   {
     providerId: 'alibaba',
-    match: /^kimi-k3\.1/,
+    match: /^(?:kimi\/)?kimi-k3\.1/i,
     patch: { reasoning: REASONING.effortToggleYes },
     confidence: 'verified',
     source:
@@ -139,10 +146,26 @@ export const OFFERING_RULES: OfferingRule[] = [
   },
   {
     providerId: 'alibaba',
-    match: /MiniMax-M2\./,
+    match: /^(?:ZHIPU\/)?glm-5\.4$/i,
+    patch: { reasoning: REASONING.effortUnknown },
+    confidence: 'inferred',
+    source:
+      '上游 models.dev 的百炼 glm-5.4（含 ZHIPU/ 前缀）只给出 reasoning_effort（low / high / max），没有 thinking 开关，也没有关闭方式的说明，按档位式且关闭方式未知处理',
+  },
+  {
+    providerId: 'alibaba',
+    match: /^(?:MiniMax\/)?MiniMax-M2\./i,
     patch: { reasoning: REASONING.forcedNo },
     confidence: 'verified',
     source: '百炼托管的 MiniMax-M2 系列：强制思考，不可关闭',
+  },
+  {
+    providerId: 'alibaba',
+    match: /^(?:MiniMax\/)?MiniMax-M4$/i,
+    patch: { reasoning: REASONING.effortUnknown },
+    confidence: 'inferred',
+    source:
+      '上游 models.dev 的百炼 MiniMax-M4 只给出 reasoning_effort（low / medium / high / xhigh / max），没有 thinking 开关；百炼侧未实测关闭方式，保持未知',
   },
   {
     providerId: 'alibaba',
@@ -165,6 +188,14 @@ export const OFFERING_RULES: OfferingRule[] = [
     confidence: 'inferred',
     source:
       '上游 models.dev 的 qwen4-max 提供 reasoning_effort（none / low / high / xhigh）与 thinking_budget；none 即关闭思考，据此按档位式且可关闭处理',
+  },
+  {
+    providerId: 'alibaba',
+    match: /^qwen4-35b-a3b$/i,
+    patch: { reasoning: REASONING.effortYes },
+    confidence: 'inferred',
+    source:
+      '上游 models.dev 的 qwen4-35b-a3b 提供 reasoning_effort（none / low / high / xhigh）与 thinking_budget；none 即关闭思考，按档位式且可关闭处理',
   },
   {
     providerId: 'alibaba',

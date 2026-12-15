@@ -57,6 +57,8 @@ const EXCLUDED_OFFERINGS = new Set([
   'alibaba-cn/qwen3-vl-30b-a3b',
   // 上游新接入的托管模型，当前没有对应的品牌图标；先不收录，补齐图标后再放行。
   'alibaba-cn/antdigital/Ling-3.1-flash',
+  'alibaba-cn/antdigital/ling-3.2-air',
+  'alibaba-cn/stepfun/step-5',
   'alibaba-cn/stepfun/step-3.7-flash',
   'alibaba/mindlab/macaron-v1-tall',
   'alibaba/mindlab/macaron-v1.1-coding-venti',
