@@ -201,7 +201,9 @@ test(
       let drawings = 1;
       let guesses = 0;
       let lastKey = '';
-      for (let guard = 0; guard < 80; guard += 1) {
+      // 按时间而不是次数限制：模型慢时一轮要等很久。
+      const deadline = Date.now() + 180_000;
+      while (Date.now() < deadline) {
         if (await game.locator('.dg-chain-reveal').isVisible()) break;
         const guessing = game.locator('.dg-chain-guess');
         if (await guessing.isVisible()) {
@@ -278,6 +280,20 @@ test(
       if (await game.locator('.dg-paused-overlay').isVisible())
         await game.locator('.dg-paused-overlay .dg-primary').click();
       await shot(game, '6-reveal-resumed');
+      // 猜的一棒不换页：画还在，右上角先出前奏，再弹出答案。
+      const badge = game.locator('.dg-chain-answer');
+      await badge.waitFor({ timeout: 90_000 });
+      assert.equal(await badge.getAttribute('data-open'), null, '先是前奏，答案还没出来');
+      assert.equal(
+        await game.locator('.dg-chain-reveal-stage .dg-canvas-frame').count(),
+        1,
+        '揭晓时上一棒的画还在',
+      );
+      await shot(game, '6a-answer-suspense');
+      await game.waitForSelector('.dg-chain-answer[data-open="true"]', { timeout: 5_000 });
+      await game.waitForTimeout(700);
+      await shot(game, '6b-answer-open');
+      assert.ok((await game.locator('.dg-chain-answer-word').textContent())?.trim());
 
       // 点一个赞，再跳到结果。
       const like = game.locator('.dg-like').first();

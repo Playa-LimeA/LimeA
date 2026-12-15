@@ -320,9 +320,13 @@ Typeset 排版样式来自 https://ui.shadcn.com/typeset.css，保存在 src/ui/
 来源:             https://kenney.nl/assets/interface-sounds
                   https://kenney.nl/assets/casino-audio
                   https://kenney.nl/assets/music-jingles
-本地文件:         src/ui/default/assets/game-center/audio/sfx/*.ogg
+本地文件:         src/ui/default/assets/game-center/audio/sfx/*.ogg（drumroll.ogg 和 reveal-hit.ogg 除外）
 修改:             按用途改名，转为单声道 Opus（48 kHz、48 kbps），统一峰值音量。
 完整许可:         LICENSES/Kenney-Audio-LICENSE.txt
+
+音效:             drumroll.ogg（揭晓前的鼓点滚奏）、reveal-hit.ogg（揭晓的一击）
+来源:             LimeA 项目自行用程序合成（噪声与正弦波），不含第三方素材，随本项目许可发布。
+本地文件:         src/ui/default/assets/game-center/audio/sfx/drumroll.ogg、reveal-hit.ogg
 
 背景音乐:         "Monkeys Spinning Monkeys"、"Sneaky Snitch"
 许可:             Creative Commons Attribution 4.0 International (CC BY 4.0)
