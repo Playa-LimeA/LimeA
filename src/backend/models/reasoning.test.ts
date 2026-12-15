@@ -285,8 +285,9 @@ test('控制形态优先于残留枚举，不把开关、预算和固定思考�
     ),
     { levels: ['minimal', 'high'], source: 'catalog', status: 'ready' },
   );
-  // 同一模型在套餐渠道可能保留旧枚举，必须使用该渠道的实际形态。
-  const record = offering('zai-coding-plan', 'glm-5.2-highspeed');
+  // 上游曾出现「套餐渠道保留旧档位枚举、形态却是开关」的数据，刷新后已不存在；
+  // 这里保留「按该渠道实际形态生成控件」的回归点，改用同为开关式的套餐渠道样例。
+  const record = offering('minimax-coding-plan', 'MiniMax-M3');
   assert.deepEqual(
     getModelReasoningControls(
       {
@@ -530,6 +531,38 @@ test('百炼 Kimi K3.1 保留四档，关闭落到 enable_thinking', async () =>
   levels.forEach((level, index) => {
     assert.deepEqual(responsesCapture.values[index].body.reasoning, { effort: level }, level);
   });
+});
+
+test('MiniMax 托管的 DeepSeek-Flash 保留五档，关闭落到 thinking 开关', async () => {
+  const record = offering('minimax-coding-plan', 'DeepSeek-Flash');
+  const provider = getProvider('minimax-coding-plan');
+  const levels = ['low', 'medium', 'high', 'xhigh', 'max'];
+
+  const controls = getModelReasoningControls(
+    getCatalogReasoning(record, provider),
+    'chat-completions',
+  );
+  assert.deepEqual(controls.levels, [...levels, 'off']);
+  assert.equal(getDefaultReasoningLevel(controls), 'high');
+
+  const capture = requests('chat-completions');
+  for (const level of [...levels, 'off'])
+    await consume(
+      await createModelDriver(connection('chat-completions', record), level, capture.dependencies),
+    );
+  levels.forEach((level, index) => {
+    assert.equal(capture.values[index].body.reasoning_effort, level, level);
+    assert.deepEqual(capture.values[index].body.thinking, { type: 'adaptive' }, level);
+  });
+  assert.equal(capture.values[5].body.reasoning_effort, undefined);
+  assert.deepEqual(capture.values[5].body.thinking, { type: 'disabled' });
+
+  // Responses 只能选档位：关闭要靠 effort=none，会覆盖用户档位，因此不提供关闭入口。
+  const responsesControls = getModelReasoningControls(
+    getCatalogReasoning(record, provider),
+    'responses',
+  );
+  assert.deepEqual(responsesControls.levels, levels);
 });
 
 test('升级后已移除的调用记录提示重新选择模型，切换后恢复', async () => {

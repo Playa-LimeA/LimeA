@@ -77,11 +77,18 @@ function toggleFor(
   protocol: ModelApiProtocol,
 ): ModelReasoningToggle | undefined {
   if (vendor === 'minimax') {
-    if (!/^MiniMax-M3$/i.test(modelId)) return undefined;
-    // 三个端点的控制字段与缺省值不同；不能把 Chat 的 thinking 塞到 Responses。
-    return protocol === 'responses'
-      ? effort('none', 'off')
-      : thinking('adaptive', protocol === 'anthropic' ? 'off' : 'on');
+    if (/^MiniMax-M3$/i.test(modelId)) {
+      // 三个端点的控制字段与缺省值不同；不能把 Chat 的 thinking 塞到 Responses。
+      return protocol === 'responses'
+        ? effort('none', 'off')
+        : thinking('adaptive', protocol === 'anthropic' ? 'off' : 'on');
+    }
+    if (/^DeepSeek-Flash$/i.test(modelId)) {
+      // 官方模型参数矩阵：托管在 MiniMax 上的 DeepSeek-Flash thinking 取 adaptive / disabled，默认开启。
+      // Responses 只能靠 effort=none 关闭，而该模型有可选档位，开关映射会被丢弃，这里不提供。
+      return protocol === 'responses' ? undefined : thinking('adaptive', 'on');
+    }
+    return undefined;
   }
   if (vendor === 'xiaomi' || vendor === 'glm' || vendor === 'kimi') {
     return protocol === 'responses' ? effort() : thinking();
