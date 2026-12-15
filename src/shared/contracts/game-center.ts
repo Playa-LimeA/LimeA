@@ -10,6 +10,7 @@ import type {
   UndercoverMatchView,
   UndercoverWordBankSummary,
 } from '../games/undercover/view.ts';
+import type { BluffMatchSummary, BluffMatchView } from '../games/bluff-tavern/view.ts';
 
 /** 游戏中心窗口与后台之间的请求。每项都用 zod 校验，主进程只转发校验通过的请求。 */
 
@@ -187,6 +188,57 @@ export const undercoverRequestSchema = z.discriminatedUnion('op', [
 ]);
 export type UndercoverRequest = z.infer<typeof undercoverRequestSchema>;
 
+/** 谎言监狱（游戏 ID 沿用立项名 bluff-tavern）的对局请求。 */
+export const bluffTavernRequestSchema = z.discriminatedUnion('op', [
+  z.strictObject({ op: z.literal('list-matches') }),
+  z.strictObject({
+    op: z.literal('create-match'),
+    characterIds: z.array(characterId).min(1).max(3),
+    games: z.union([z.literal(1), z.literal(3), z.literal(5)]),
+    /** 目前只有说谎牌模式；吹牛骰上线时再加 dice。 */
+    mode: z.literal('cards'),
+    /** 由主进程按用户资料填入，界面传来的值会被覆盖。 */
+    userName: z.string().max(64).optional(),
+    /** 由主进程按游戏中心的角色模型设置填入，界面传来的值会被覆盖。 */
+    models: z.record(characterId, modelSelection).optional(),
+  }),
+  z.strictObject({ op: z.literal('get-match'), matchId }),
+  z.strictObject({ op: z.literal('pause'), matchId }),
+  z.strictObject({ op: z.literal('resume'), matchId }),
+  z.strictObject({ op: z.literal('abandon'), matchId }),
+  z.strictObject({ op: z.literal('delete-match'), matchId }),
+  z.strictObject({ op: z.literal('tick'), matchId }),
+  z.strictObject({
+    op: z.literal('turn-shown'),
+    matchId,
+    turnId: z.number().int().positive(),
+  }),
+  /** 界面播完这一次翻牌后上报，后台才开下一轮或进入结算。 */
+  z.strictObject({
+    op: z.literal('reveal-shown'),
+    matchId,
+    revealId: z.number().int().positive(),
+  }),
+  z.strictObject({
+    op: z.literal('play'),
+    matchId,
+    cards: z
+      .array(z.string().regex(/^[a-z0-9]{4}$/))
+      .min(1)
+      .max(3),
+    clientActionId,
+  }),
+  z.strictObject({ op: z.literal('challenge'), matchId, clientActionId }),
+  z.strictObject({ op: z.literal('next-game'), matchId, clientActionId }),
+  /** 朗读本局的一条角色台词，文本和音色都由后台决定。 */
+  z.strictObject({
+    op: z.literal('speak'),
+    matchId,
+    entryId: z.number().int().positive(),
+  }),
+]);
+export type BluffTavernRequest = z.infer<typeof bluffTavernRequestSchema>;
+
 const sharedRequestSchema = z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('list-characters') }),
   z.strictObject({ op: z.literal('user-identity') }),
@@ -216,6 +268,11 @@ const gameRequestSchema = z.discriminatedUnion('game', [
     game: z.literal('undercover'),
     input: undercoverRequestSchema,
   }),
+  z.strictObject({
+    op: z.literal('game'),
+    game: z.literal('bluff-tavern'),
+    input: bluffTavernRequestSchema,
+  }),
 ]);
 
 export const gameCenterRequestSchema = z.union([sharedRequestSchema, gameRequestSchema]);
@@ -240,11 +297,11 @@ export interface GameUserIdentity {
   portrait: string | null;
 }
 
-export type GameMatchSummary = MatchSummary | UndercoverMatchSummary;
+export type GameMatchSummary = MatchSummary | UndercoverMatchSummary | BluffMatchSummary;
 
 /** 主屏小组件：最近一局没下完的对局，以及一起玩过的角色。 */
 export interface GameHomeSummary {
-  resume: (GameMatchSummary & { game: 'draw-guess' | 'undercover' }) | null;
+  resume: (GameMatchSummary & { game: 'draw-guess' | 'undercover' | 'bluff-tavern' }) | null;
   companions: { characterId: string; name: string; avatar: string | null; matches: number }[];
   /** 一起玩过的角色总数（companions 只列最近的几位）。 */
   companionCount: number;
@@ -278,12 +335,14 @@ export type GameCenterResponse =
   | { op: 'describe-model'; model: GameModelInfo | null }
   | { op: 'list-matches'; game: 'draw-guess'; matches: MatchSummary[] }
   | { op: 'list-matches'; game: 'undercover'; matches: UndercoverMatchSummary[] }
+  | { op: 'list-matches'; game: 'bluff-tavern'; matches: BluffMatchSummary[] }
   | { op: 'word-banks'; game: 'draw-guess'; banks: DrawGuessWordBankSummary[] }
   | { op: 'word-bank'; game: 'draw-guess'; bank: DrawGuessWordBankSummary }
   | { op: 'word-banks'; game: 'undercover'; banks: UndercoverWordBankSummary[] }
   | { op: 'word-bank'; game: 'undercover'; bank: UndercoverWordBankSummary }
   | { op: 'match'; game: 'draw-guess'; view: MatchView }
   | { op: 'match'; game: 'undercover'; view: UndercoverMatchView }
+  | { op: 'match'; game: 'bluff-tavern'; view: BluffMatchView }
   | { op: 'deleted' }
   | { op: 'speech-voices'; enabled: boolean; voices: Record<string, string | null> }
   | { op: 'speech-accepted'; requestId: string }
@@ -301,6 +360,7 @@ export type GameSpeechEvent =
 export type GameCenterEvent =
   | { type: 'match'; game: 'draw-guess'; view: MatchView }
   | { type: 'match'; game: 'undercover'; view: UndercoverMatchView }
+  | { type: 'match'; game: 'bluff-tavern'; view: BluffMatchView }
   | { type: 'speech'; event: GameSpeechEvent };
 
 export const GAME_CENTER_ERRORS = [

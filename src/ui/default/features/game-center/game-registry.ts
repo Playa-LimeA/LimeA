@@ -63,7 +63,14 @@ export const GAMES: readonly GameEntry[] = [
     status: 'available',
     load: () => import('./games/undercover'),
   },
-  { ...entry('bluff-tavern', Dices, ['#e0894d', '#8a3418']), icon: bluffTavernIcon },
+  // 谎言监狱：立项时叫“吹牛酒馆”，游戏 ID 和目录沿用旧名 bluff-tavern，
+  // 玩家看到的名字在 i18n 的 games.bluff-tavern 里。见 docs/games/bluff-tavern-design.md 开头的名称说明。
+  {
+    ...entry('bluff-tavern', Dices, ['#e0894d', '#8a3418']),
+    icon: bluffTavernIcon,
+    status: 'available',
+    load: () => import('./games/bluff-tavern'),
+  },
   { ...entry('estate-tycoon', Landmark, ['#5cc27e', '#1d6b42']), icon: estateTycoonIcon },
   { ...entry('mystery-script', Search, ['#8a7ee8', '#30287a']), icon: mysteryScriptIcon },
 ];

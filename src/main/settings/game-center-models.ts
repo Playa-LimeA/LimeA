@@ -8,6 +8,7 @@ import type {
   ModelSettingsView,
 } from '../../shared/contracts/chat.ts';
 import type {
+  GameCenterRequest,
   GameModelProfileOption,
   GameModelSelection,
 } from '../../shared/contracts/game-center.ts';
@@ -128,4 +129,38 @@ export function usableAssignments(
       ),
     ),
   );
+}
+
+/**
+ * 开局请求里的昵称和角色模型由主进程填入，不信任窗口传来的值。按 game 分支，
+ * 保证每款游戏的请求仍交给它自己的服务；不是开局请求的原样返回。
+ */
+export function withTrustedCreateFields(
+  input: GameCenterRequest,
+  userName: string,
+  usable: Record<string, GameModelSelection>,
+): GameCenterRequest {
+  if (input.op !== 'game' || input.input.op !== 'create-match') return input;
+  const models = (ids: readonly string[]) =>
+    Object.fromEntries(ids.flatMap((id) => (usable[id] ? [[id, usable[id]]] : [])));
+  switch (input.game) {
+    case 'draw-guess':
+      if (input.input.op !== 'create-match') return input;
+      return {
+        ...input,
+        input: { ...input.input, userName, models: models(input.input.characterIds) },
+      };
+    case 'undercover':
+      if (input.input.op !== 'create-match') return input;
+      return {
+        ...input,
+        input: { ...input.input, userName, models: models(input.input.characterIds) },
+      };
+    case 'bluff-tavern':
+      if (input.input.op !== 'create-match') return input;
+      return {
+        ...input,
+        input: { ...input.input, userName, models: models(input.input.characterIds) },
+      };
+  }
 }

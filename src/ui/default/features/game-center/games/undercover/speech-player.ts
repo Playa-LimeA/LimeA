@@ -18,7 +18,12 @@ export type SpeakResult = 'played' | 'failed' | 'stopped';
  * onPlaying：一句台词真正开始出声时回调 true，播完、失败或被停止时回调 false。
  * 对局页用它在朗读时压低背景音乐；播放器本身不依赖音频引擎。
  */
-export function createSpeechPlayer(services: DesktopApi, onPlaying?: (playing: boolean) => void) {
+export function createSpeechPlayer(
+  services: DesktopApi,
+  onPlaying?: (playing: boolean) => void,
+  /** 台词属于哪款游戏；朗读请求按游戏交给对应的对局服务核对。 */
+  game: 'undercover' | 'bluff-tavern' = 'undercover',
+) {
   let playing = false;
   const setPlaying = (next: boolean) => {
     if (playing === next) return;
@@ -68,7 +73,7 @@ export function createSpeechPlayer(services: DesktopApi, onPlaying?: (playing: b
     url = undefined;
   }
 
-  function outcome(id: string): Promise<GameSpeechEvent | undefined> {
+  function outcome(id: string, waitMs: number): Promise<GameSpeechEvent | undefined> {
     const known = early.get(id);
     if (known) {
       early.delete(id);
@@ -78,7 +83,7 @@ export function createSpeechPlayer(services: DesktopApi, onPlaying?: (playing: b
       const timer = window.setTimeout(() => {
         waiting.delete(id);
         resolve(undefined);
-      }, SYNTHESIS_WAIT_MS);
+      }, waitMs);
       waiting.set(id, (event) => {
         window.clearTimeout(timer);
         resolve(event);
@@ -86,8 +91,16 @@ export function createSpeechPlayer(services: DesktopApi, onPlaying?: (playing: b
     });
   }
 
-  /** 读一条台词，读完、失败或被停止时返回。新的一句会先停掉上一句。 */
-  async function speak(matchId: string, entryId: number): Promise<SpeakResult> {
+  /**
+   * 读一条台词，读完、失败或被停止时返回。新的一句会先停掉上一句。
+   * onStart 在真正出声时回调，调用方据此区分“合成还没回来”和“已经在读”；
+   * synthesisWaitMs 是等合成的上限，超过就取消这句、当作没读出来。
+   */
+  async function speak(
+    matchId: string,
+    entryId: number,
+    options: { onStart?: () => void; synthesisWaitMs?: number } = {},
+  ): Promise<SpeakResult> {
     await stop();
     listen();
     const epoch = ++generation;
@@ -96,16 +109,19 @@ export function createSpeechPlayer(services: DesktopApi, onPlaying?: (playing: b
     });
     const run = async (): Promise<SpeakResult> => {
       const accepted = await services
-        .gameCenterRequest({
-          op: 'game',
-          game: 'undercover',
-          input: { op: 'speak', matchId, entryId },
-        })
+        .gameCenterRequest({ op: 'game', game, input: { op: 'speak', matchId, entryId } })
         .catch(() => undefined);
       if (accepted?.op !== 'speech-accepted') return 'failed';
+      if (epoch !== generation) {
+        // 回执到达前这句已被停掉：stop() 当时还不知道编号，取消不了，这里补发取消，
+        // 不然这次合成会一直占着语音服务唯一的合成槽，下一句会被拒绝。
+        void services
+          .gameCenterRequest({ op: 'stop-speech', requestId: accepted.requestId })
+          .catch(() => {});
+        return 'stopped';
+      }
       requestId = accepted.requestId;
-      if (epoch !== generation) return 'stopped';
-      const event = await outcome(accepted.requestId);
+      const event = await outcome(accepted.requestId, options.synthesisWaitMs ?? SYNTHESIS_WAIT_MS);
       if (epoch !== generation) return 'stopped';
       if (event?.type !== 'complete') {
         if (!event)
@@ -131,7 +147,10 @@ export function createSpeechPlayer(services: DesktopApi, onPlaying?: (playing: b
       return new Promise<SpeakResult>((resolve) => {
         element.onended = () => resolve('played');
         element.onerror = () => resolve('failed');
-        element.onplaying = () => setPlaying(true);
+        element.onplaying = () => {
+          setPlaying(true);
+          options.onStart?.();
+        };
         element.play().catch(() => resolve('failed'));
       });
     };
