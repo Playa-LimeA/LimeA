@@ -44,15 +44,17 @@ LimeA 用同一套会话、工具与运行内核对接多家供应商的模型�
 
 ### 当前的厂商差异
 
-| 厂商             | 差异                                                                                                                                   |
-| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| MiniMax          | M3 在三个协议上的开关字段与默认值各不相同；M2 系列与 M3.1-Flash-Preview 官方不能关闭思考，应用收紧目录结论；Responses 返回原始思考正文 |
-| 字节火山方舟     | Responses 用 `minimal` 关闭思考；托管的 MiniMax M3 在 Chat 与 Anthropic 协议上保留 `adaptive`                                          |
-| 阿里百炼         | Chat 统一用 `enable_thinking`；旧版 Qwen 别名及部分 omni、vl 模型默认关闭                                                              |
-| 小米、智谱、Kimi | Responses 用 `reasoning.effort`，其他协议用 `thinking.type`                                                                            |
-| Google           | Gemma 4 在自托管的 Chat Completions 服务上通过模板参数控制思考，需要自定义接口地址                                                     |
-| DeepSeek         | Responses 返回原始思考正文；Anthropic 协议的图片按文件上传；工具选择 `none` 的结论保持未知                                             |
-| Anthropic        | 官方渠道的提示缓存需要显式断点；兼容该协议的其他厂商与自定义地址不加标记，逐个实测后再开放                                             |
+| 厂商             | 差异                                                                                                                                                                                                                                                                       |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| MiniMax          | M3 在三个协议上的开关字段与默认值各不相同；M2 系列与 M3.1-Flash-Preview 官方不能关闭思考，应用收紧目录结论；M4 与 M4-Highspeed 只能调档位、不能关闭（目录规则结论）；托管的 DeepSeek-Flash 档位与开关并存，默认 Responses 协议下不提供关闭入口；Responses 返回原始思考正文 |
+| 字节火山方舟     | Responses 用 `minimal` 关闭思考；托管的 MiniMax M3 在 Chat 与 Anthropic 协议上保留 `adaptive`                                                                                                                                                                              |
+| 阿里百炼         | Chat 统一用 `enable_thinking`；旧版 Qwen 别名及部分 omni、vl 模型默认关闭                                                                                                                                                                                                  |
+| 小米、智谱、Kimi | Responses 用 `reasoning.effort`，其他协议用 `thinking.type`                                                                                                                                                                                                                |
+| Google           | Gemma 4 在自托管的 Chat Completions 服务上通过模板参数控制思考，需要自定义接口地址                                                                                                                                                                                         |
+| DeepSeek         | Responses 返回原始思考正文；Anthropic 协议的图片按文件上传；工具选择 `none` 的结论保持未知                                                                                                                                                                                 |
+| Anthropic        | 官方渠道的提示缓存需要显式断点；兼容该协议的其他厂商与自定义地址不加标记，逐个实测后再开放                                                                                                                                                                                 |
+
+MiniMax 托管的 DeepSeek-Flash 在 Anthropic 兼容端点上按 SDK 约定发送 `output_config.effort`，该端点是否接受这个字段尚待实测；需要确认时用 `pnpm smoke:models` 走一遍。
 
 ## 新增渠道或差异时
 
