@@ -7,6 +7,7 @@ import {
 import {
   listGameModelOptions,
   usableAssignments,
+  withTrustedCreateFields,
   type GameCenterModelStore,
 } from '../settings/game-center-models';
 import { registerExternalAgentsIpc } from './external-agents-ipc';
@@ -1195,22 +1196,12 @@ export function registerDesktopIpc(
           gameModelOptions(),
           gameCenterModels.getAll(),
         ]);
-        const usable = usableAssignments(assignments, options);
-        const models = Object.fromEntries(
-          input.input.characterIds.flatMap((id) => (usable[id] ? [[id, usable[id]]] : [])),
-        );
-        input =
-          input.game === 'draw-guess'
-            ? {
-                op: 'game',
-                game: 'draw-guess',
-                input: { ...input.input, userName: profile.nickname, models },
-              }
-            : {
-                op: 'game',
-                game: 'undercover',
-                input: { ...input.input, userName: profile.nickname, models },
-              };
+        input = withTrustedCreateFields(
+          input,
+          profile.nickname,
+          usableAssignments(assignments, options),
+          // 同一份契约在这里按无后缀路径导入，类型检查视为另一份声明，结构相同。
+        ) as unknown as typeof input;
       }
       await backend.start();
       assertFrame(event, ['game-center']);

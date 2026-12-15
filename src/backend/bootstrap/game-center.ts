@@ -5,6 +5,7 @@ import { resolveEffectiveModelInfo } from '../../integrations/models/effective-m
 import { getModelReasoningControls } from '../../shared/models/model-reasoning.ts';
 import { createDrawGuessService } from '../../application/games/draw-guess/match-service.ts';
 import { createUndercoverService } from '../../application/games/undercover/match-service.ts';
+import { createBluffTavernService } from '../../application/games/bluff-tavern/match-service.ts';
 import { createGameRouter } from '../../application/games/kernel/game-router.ts';
 import {
   createGameSpeech,
@@ -159,13 +160,21 @@ export function createGameCenter(options: {
     log,
     speech,
   });
+  const bluffTavern = createBluffTavernService({
+    store: options.store,
+    characters,
+    model,
+    emit: (view) => options.emit({ type: 'match', game: 'bluff-tavern', view }),
+    log,
+    speech,
+  });
 
   const router = createGameRouter({
     store: options.store,
     characters,
     model,
     speech,
-    games: { 'draw-guess': drawGuess, undercover },
+    games: { 'draw-guess': drawGuess, undercover, 'bluff-tavern': bluffTavern },
   });
   /** 语音服务的事件先交给这里：游戏中心发起的请求改推给游戏中心窗口，返回 true。 */
   return Object.assign(router, { routeSpeechEvent: speech.route });

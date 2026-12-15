@@ -8,6 +8,7 @@ import {
   createGameCenterModelStore,
   listGameModelOptions,
   usableAssignments,
+  withTrustedCreateFields,
 } from './game-center-models.ts';
 
 const view = {
@@ -89,4 +90,45 @@ test('保存前校验，档案或模型被删掉的指定按默认处理；损�
   );
   await writeFile(path, '{broken');
   assert.deepEqual(await store.getAll(), {});
+});
+
+test('开局请求按游戏分支注入昵称和角色模型，不改写 game', () => {
+  const usable = { a: { profileId: 'one', offeringId: 'p/a' } };
+  for (const request of [
+    {
+      op: 'game',
+      game: 'draw-guess',
+      input: { op: 'create-match', characterIds: ['a', 'b'], laps: 1, banter: 1 },
+    },
+    {
+      op: 'game',
+      game: 'undercover',
+      input: { op: 'create-match', characterIds: ['a', 'b', 'c'], games: 1 },
+    },
+    {
+      op: 'game',
+      game: 'bluff-tavern',
+      input: {
+        op: 'create-match',
+        characterIds: ['a', 'b'],
+        games: 1,
+        mode: 'cards',
+        userName: '窗口伪造',
+        models: { b: { profileId: 'evil', offeringId: 'x' } },
+      },
+    },
+  ] as const) {
+    const result = withTrustedCreateFields(
+      request as unknown as Parameters<typeof withTrustedCreateFields>[0],
+      '阿测',
+      usable,
+    );
+    assert.equal(result.op, 'game');
+    if (result.op !== 'game' || result.input.op !== 'create-match') throw new Error('unexpected');
+    assert.equal(result.game, request.game);
+    assert.equal(result.input.userName, '阿测');
+    assert.deepEqual(result.input.models, usable);
+  }
+  const other = { op: 'home-summary' } as const;
+  assert.equal(withTrustedCreateFields(other, '阿测', usable), other);
 });
