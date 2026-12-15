@@ -1463,12 +1463,13 @@ button.dg-seat:hover .dg-seat-name {
 
 /* 走查：一步一张卡片。 */
 .dg-chain-reveal {
+  --reveal-width: 1280px;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
   height: 100%;
-  padding: 14px clamp(16px, 3vw, 40px) 20px;
+  padding: 14px clamp(16px, 3vw, 40px) 16px;
 }
 /* 内容区在标题栏下面的剩余空间里上下居中。 */
 .dg-chain-reveal-body {
@@ -1486,7 +1487,7 @@ button.dg-seat:hover .dg-seat-name {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  width: min(100%, 760px);
+  width: min(100%, var(--reveal-width, 760px));
 }
 .dg-chain-reveal-actions {
   display: flex;
@@ -1528,10 +1529,23 @@ button.dg-seat:hover .dg-seat-name {
 /* 画框加右上角的揭晓卡；画框按剩余高度缩放，保持 4:3。 */
 .dg-chain-reveal-stage {
   position: relative;
-  width: min(100cqw - 120px, 720px, calc((100cqh - 120px) * 4 / 3));
+  /* 按剩余高度撑满：上面留出“谁画的”一行，下面留出点赞一行；左右给揭晓卡留位置。 */
+  width: min(100cqw - 140px, 1200px, calc((100cqh - 96px) * 4 / 3));
 }
 .dg-chain-reveal-stage .dg-canvas-frame {
   width: 100%;
+}
+/* 画框大了，弹幕和揭晓卡跟着放大一点。 */
+@container (min-width: 1100px) {
+  .dg-danmaku-item {
+    top: calc(22px + var(--lane) * 66px);
+  }
+  .dg-danmaku-text {
+    font-size: 17px;
+  }
+  .dg-chain-answer-word {
+    font-size: 40px;
+  }
 }
 .dg-canvas-frame[data-missing='true'] {
   display: grid;
