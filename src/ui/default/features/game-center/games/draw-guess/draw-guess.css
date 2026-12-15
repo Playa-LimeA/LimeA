@@ -656,7 +656,8 @@
     0 18px 30px -16px rgb(80 60 30 / 50%);
 }
 .dg-paper[data-editable] {
-  width: min(calc(100cqw - 12px), calc((100cqh - 116px) * 4 / 3));
+  /* 左边留出工具栏，下面留出撤销、重做和清空。 */
+  width: min(calc(100cqw - 12px), calc((100cqh - 124px) * 4 / 3 + 108px));
   aspect-ratio: auto;
 }
 .dg-paper canvas {
@@ -1299,4 +1300,866 @@ button.dg-seat:hover .dg-seat-name {
 .dg-seat-tag[data-warning] {
   color: var(--dg-red);
   font-weight: 700;
+}
+
+/* ---------- 接龙模式 ---------- */
+
+/* 开局页：模式和圈数下面的一行说明。 */
+.dg-setup-note {
+  margin: 6px 0 0;
+  color: var(--dg-ink-soft);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.dg-chain {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) minmax(260px, 320px);
+  gap: 18px;
+  height: 100%;
+  padding: 14px clamp(16px, 3vw, 40px) 20px;
+}
+.dg-chain-head {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  gap: 16px;
+}
+.dg-chain-clock {
+  margin: 0 0 0 auto;
+  font-size: 22px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 进度条：每一棒一个圆点，只显示是谁、画还是猜。 */
+.dg-chain-track {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.dg-chain-node {
+  display: grid;
+  width: 26px;
+  height: 26px;
+  place-items: center;
+  border: 2px solid var(--dg-line);
+  border-radius: 50%;
+  background: var(--dg-paper);
+  color: var(--dg-ink-faint);
+  font-size: 13px;
+  font-weight: 800;
+}
+.dg-chain-node[data-done='true'] {
+  border-color: var(--node);
+  background: var(--node);
+  color: #ffffff;
+}
+.dg-chain-node[data-current='true'] {
+  border-color: var(--dg-ink);
+  box-shadow: 0 0 0 3px var(--dg-highlight);
+  color: var(--dg-ink);
+}
+
+.dg-chain-stage {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+.dg-chain-side {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+  gap: 10px;
+}
+.dg-chain-chat input {
+  width: 100%;
+  height: 38px;
+  padding: 0 12px;
+  border: 1.5px solid var(--dg-line);
+  border-radius: 10px;
+  background: var(--dg-paper);
+  color: var(--dg-ink);
+  font-size: 14px;
+}
+
+.dg-chain-word {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+  color: var(--dg-ink-soft);
+  font-size: 14px;
+}
+.dg-chain-word strong {
+  color: var(--dg-ink);
+  font-size: 24px;
+  font-weight: 900;
+}
+
+.dg-chain-draw,
+.dg-chain-guess {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+}
+.dg-canvas-host,
+.dg-canvas-frame {
+  width: min(100%, 760px);
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  border: 2px solid var(--dg-ink);
+  border-radius: 6px;
+  background: #ffffff;
+  box-shadow: var(--dg-card-shadow);
+}
+.dg-canvas-frame canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.dg-chain-input {
+  display: flex;
+  gap: 10px;
+  width: min(100%, 480px);
+}
+.dg-chain-input input {
+  flex: 1 1 auto;
+  height: 44px;
+  padding: 0 14px;
+  border: 2px solid var(--dg-ink);
+  border-radius: 12px;
+  background: var(--dg-paper);
+  color: var(--dg-ink);
+  font-size: 16px;
+}
+
+.dg-chain-waiting,
+.dg-chain-broken {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  color: var(--dg-ink-soft);
+  text-align: center;
+}
+.dg-chain-waiting h2,
+.dg-chain-broken h2 {
+  margin: 0;
+  color: var(--dg-ink);
+  font-size: 24px;
+  font-weight: 900;
+}
+
+/* 走查：一步一张卡片。 */
+.dg-chain-reveal {
+  --reveal-width: 1280px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  height: 100%;
+  padding: 14px clamp(16px, 3vw, 40px) 16px;
+}
+/* 内容区在标题栏下面的剩余空间里上下居中。 */
+.dg-chain-reveal-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  align-items: center;
+  justify-content: safe center;
+  gap: 14px;
+  width: 100%;
+  min-height: 0;
+  container-type: size;
+}
+.dg-chain-reveal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: min(100%, var(--reveal-width, 760px));
+}
+.dg-chain-reveal-actions {
+  display: flex;
+  gap: 12px;
+}
+.dg-chain-reveal-actions button {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 14px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.dg-chain-reveal-word {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 18px 32px;
+  border: 2px solid var(--dg-ink);
+  border-radius: 10px;
+  background: var(--dg-paper);
+  box-shadow: 3px 3px 0 var(--dg-ink);
+  animation: dg-pop 220ms ease;
+}
+.dg-chain-reveal-word strong {
+  font-size: 32px;
+  font-weight: 900;
+}
+.dg-chain-reveal-step {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+}
+/* 画框加右上角的揭晓卡；画框按剩余高度缩放，保持 4:3。 */
+.dg-chain-reveal-stage {
+  position: relative;
+  /* 按剩余高度撑满：上面留出“谁画的”一行，下面留出点赞一行；左右给揭晓卡留位置。 */
+  width: min(100cqw - 140px, 1200px, calc((100cqh - 96px) * 4 / 3));
+}
+.dg-chain-reveal-stage .dg-canvas-frame {
+  width: 100%;
+}
+/* 画框大了，弹幕和揭晓卡跟着放大一点。 */
+@container (min-width: 1100px) {
+  .dg-danmaku-item {
+    top: calc(22px + var(--lane) * 66px);
+  }
+  .dg-danmaku-text {
+    font-size: 17px;
+  }
+  .dg-chain-answer-word {
+    font-size: 40px;
+  }
+}
+.dg-canvas-frame[data-missing='true'] {
+  display: grid;
+  place-items: center;
+  border-style: dashed;
+  background: var(--dg-paper-dim);
+  box-shadow: none;
+}
+.dg-chain-reveal-missing {
+  margin: 0;
+  color: var(--dg-ink-soft);
+  font-size: 18px;
+  font-weight: 700;
+}
+
+/* 点评弹幕：叠在画上，只在画框里飘，出了画框就看不见。 */
+.dg-danmaku {
+  position: absolute;
+  inset: 2px;
+  z-index: 1;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border-radius: 4px;
+  list-style: none;
+  pointer-events: none;
+  container-type: inline-size;
+}
+.dg-danmaku-item {
+  position: absolute;
+  top: calc(16px + var(--lane) * 58px);
+  left: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 78cqw;
+  padding: 5px 16px 5px 5px;
+  border: 2px solid var(--seat);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--seat) 20%, #ffffff);
+  box-shadow: 0 8px 16px -10px rgb(60 45 25 / 55%);
+  color: var(--dg-ink);
+  white-space: nowrap;
+  animation: dg-danmaku-fly var(--fly) linear var(--delay) both;
+}
+.dg-danmaku-text {
+  overflow: hidden;
+  font-size: 15px;
+  text-overflow: ellipsis;
+}
+.dg-danmaku-text strong {
+  margin-right: 6px;
+  color: color-mix(in srgb, var(--seat) 55%, var(--dg-ink));
+  font-weight: 800;
+}
+@keyframes dg-danmaku-fly {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(calc(-100cqw - 100%));
+  }
+}
+
+/* 揭晓卡：贴在画的右上角，前奏时是一张小便签，答案出来时“啪”地放大。 */
+.dg-chain-answer {
+  position: absolute;
+  top: -22px;
+  right: -60px;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-width: 170px;
+  padding: 12px 18px 14px;
+  border: 2px solid var(--dg-ink);
+  border-radius: 12px;
+  background: #ffffff;
+  box-shadow: 0 16px 26px -14px rgb(60 45 25 / 60%);
+  transform: rotate(3deg);
+  transform-origin: 80% 20%;
+}
+.dg-chain-answer[data-open='true'] {
+  animation: dg-answer-pop 520ms cubic-bezier(0.18, 1.6, 0.4, 1) both;
+}
+.dg-chain-answer[data-verdict='caught'] {
+  background: #e3f6ea;
+}
+.dg-chain-answer[data-verdict='drifted'] {
+  background: var(--dg-highlight);
+}
+.dg-chain-answer[data-verdict='auto'] {
+  background: var(--dg-paper-dim);
+}
+.dg-chain-answer-who {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--dg-ink-soft);
+  font-size: 13px;
+  font-weight: 700;
+}
+.dg-chain-answer-word {
+  font-size: 34px;
+  font-weight: 900;
+  line-height: 1.1;
+}
+.dg-chain-answer-verdict {
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--dg-ink);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 800;
+}
+.dg-chain-answer-dots {
+  display: flex;
+  gap: 8px;
+  padding: 10px 0 6px;
+}
+.dg-chain-answer-dots i {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--dg-ink);
+  animation: dg-answer-dot 600ms ease-in-out infinite;
+}
+.dg-chain-answer-dots i:nth-child(2) {
+  animation-delay: 120ms;
+}
+.dg-chain-answer-dots i:nth-child(3) {
+  animation-delay: 240ms;
+}
+@keyframes dg-answer-pop {
+  0% {
+    transform: rotate(3deg) scale(0.6);
+  }
+  60% {
+    transform: rotate(-2deg) scale(1.12);
+  }
+  100% {
+    transform: rotate(3deg) scale(1);
+  }
+}
+@keyframes dg-answer-dot {
+  0%,
+  100% {
+    transform: translateY(0);
+    opacity: 0.35;
+  }
+  50% {
+    transform: translateY(-6px);
+    opacity: 1;
+  }
+}
+.dg-chain-reveal-who {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: var(--dg-ink-soft);
+  font-size: 14px;
+}
+.dg-chain-reveal-votes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  min-height: 34px;
+}
+.dg-like {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 14px;
+  border: 2px solid var(--dg-ink);
+  border-radius: 10px;
+  background: var(--dg-paper);
+  color: var(--dg-ink);
+  font-size: 13px;
+  font-weight: 700;
+}
+.dg-like[data-liked='true'] {
+  background: var(--dg-red);
+  color: #ffffff;
+}
+.dg-chain-reveal-says {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 0;
+  padding: 0;
+  color: var(--dg-ink-soft);
+  font-size: 13px;
+  list-style: none;
+}
+.dg-chain-reveal-says strong {
+  margin-right: 6px;
+  color: var(--dg-ink);
+}
+.dg-chain-reveal-ending {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+}
+.dg-chain-reveal-verdict {
+  width: 100%;
+  margin: 0;
+  font-size: 18px;
+  font-weight: 800;
+  text-align: center;
+}
+.dg-chain-reveal-ending[data-complete='true'] .dg-chain-reveal-verdict {
+  color: var(--dg-green);
+}
+
+/* 接龙结算整体在窗口里上下居中。 */
+.dg-chain-results {
+  justify-content: safe center;
+}
+/* 接龙结算的标题：和经典结算的 h1 同一档，居中。 */
+.dg-results-chain-head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  text-align: center;
+}
+.dg-results-chain-head h2 {
+  margin: 0;
+  font-size: 30px;
+  font-weight: 900;
+}
+
+.dg-results-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(100%, 620px);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.dg-results-list li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border: 1.5px solid var(--dg-line);
+  border-left: 4px solid var(--seat);
+  border-radius: 10px;
+  background: var(--dg-paper);
+}
+.dg-results-place {
+  width: 22px;
+  color: var(--dg-ink-soft);
+  font-size: 15px;
+  font-weight: 900;
+  text-align: center;
+}
+.dg-results-name {
+  font-weight: 700;
+}
+.dg-results-detail {
+  margin-left: auto;
+  color: var(--dg-ink-soft);
+  font-size: 12px;
+}
+.dg-results-list strong {
+  min-width: 42px;
+  font-size: 19px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* 不飘：弹幕按行停在画的左上角。 */
+  .dg-danmaku-item {
+    left: 12px;
+    animation: none;
+  }
+  .dg-chain-reveal-word,
+  .dg-chain-answer[data-open='true'],
+  .dg-chain-answer-dots i {
+    animation: none;
+  }
+}
+
+/* ---------- 手账画板 ---------- */
+
+/* 整个对局区是一张方格手账纸，工具在左边页边里，红色竖线是页边线。 */
+.dg-sketch {
+  position: relative;
+  display: grid;
+  grid-template:
+    'corner top' auto
+    'rail page' minmax(0, 1fr)
+    'rail actions' auto
+    / max-content minmax(0, 1fr);
+  min-height: 0;
+  height: 100%;
+}
+.dg-sketch[data-layout='full'] {
+  background-color: var(--dg-paper);
+  background-image:
+    linear-gradient(rgb(47 111 219 / 7%) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(47 111 219 / 7%) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+.dg-sketch[data-layout='page'] {
+  grid-template:
+    'rail page' auto
+    'rail actions' auto
+    / max-content minmax(0, 1fr);
+  height: auto;
+}
+
+.dg-sketch-corner {
+  grid-area: corner;
+  padding: 14px 14px 6px;
+}
+/* 左上角的小黑板：第几轮和倒计时。 */
+.dg-sketch-clock {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 16px 12px;
+  border-radius: 6px;
+  background: #33403b;
+  box-shadow: 0 10px 18px -10px rgb(30 25 20 / 60%);
+  color: #f4efe3;
+  transform: rotate(-1.5deg);
+}
+.dg-sketch-clock span {
+  color: rgb(244 239 227 / 72%);
+  font-size: 12px;
+  font-weight: 700;
+}
+.dg-sketch-clock strong {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 24px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+}
+.dg-sketch-clock[data-urgent='true'] strong {
+  color: #ff9b8f;
+}
+
+.dg-sketch-rail {
+  display: flex;
+  grid-area: rail;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  min-height: 0;
+  padding: 10px 12px 16px;
+  overflow: hidden auto;
+  scrollbar-width: thin;
+  transition: opacity 160ms ease-out;
+}
+.dg-sketch[data-layout='full'] .dg-sketch-rail {
+  border-right: 2px solid rgb(229 72 77 / 32%);
+}
+.dg-sketch[data-readonly='true'] .dg-sketch-rail,
+.dg-sketch[data-readonly='true'] .dg-sketch-actions {
+  opacity: 0.45;
+}
+.dg-sketch-rail hr {
+  width: 36px;
+  margin: 0;
+  border: 0;
+  border-top: 1.5px dashed var(--dg-line);
+}
+.dg-sketch-group {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+.dg-sketch-tool,
+.dg-sketch-width {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  border: 2px solid transparent;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--dg-ink);
+  transition:
+    background-color 120ms ease-out,
+    border-color 120ms ease-out;
+}
+.dg-sketch-width {
+  height: 32px;
+}
+.dg-sketch-width span {
+  width: var(--dot);
+  height: var(--dot);
+  border-radius: 50%;
+  background: var(--dg-ink);
+}
+.dg-sketch-tool:hover,
+.dg-sketch-width:hover {
+  background: var(--dg-paper-dim);
+}
+.dg-sketch-tool[aria-pressed='true'],
+.dg-sketch-width[aria-checked='true'] {
+  border-color: var(--dg-ink);
+  background: #ffffff;
+  box-shadow: 2px 2px 0 var(--dg-ink);
+}
+
+.dg-sketch-swatches {
+  display: grid;
+  grid-template-columns: repeat(2, 26px);
+  gap: 8px;
+  position: relative;
+}
+.dg-sketch-swatch {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1.5px solid rgb(43 39 34 / 22%);
+  border-radius: 50%;
+  background: var(--swatch);
+  transition: transform 120ms ease-out;
+}
+.dg-sketch-swatch:hover {
+  transform: scale(1.12);
+}
+.dg-sketch-swatch[aria-checked='true'] {
+  box-shadow:
+    0 0 0 2px var(--dg-paper),
+    0 0 0 4px var(--dg-ink);
+}
+/* 自选颜色：彩虹圈中间是当前颜色。 */
+.dg-sketch-custom {
+  grid-column: 1 / -1;
+  justify-self: center;
+  width: 30px;
+  height: 30px;
+  border: 0;
+  background:
+    radial-gradient(circle, var(--swatch) 0 38%, #ffffff 40% 48%, transparent 50%),
+    conic-gradient(#e5484d, #f5c518, #2e9b62, #2bb3a6, #2f6fdb, #8b5cf6, #ff7eb6, #e5484d);
+}
+.dg-sketch-picker {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.dg-sketch-top {
+  display: flex;
+  grid-area: top;
+  justify-content: center;
+  padding: 14px 20px 6px;
+}
+.dg-sketch[data-layout='full'] .dg-sketch-corner + .dg-sketch-rail {
+  padding-top: 4px;
+}
+.dg-sketch-banner {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+/* 题目便利贴：微微歪一点，像是随手贴上去的。 */
+.dg-sketch-note {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 200px;
+  padding: 10px 28px 12px;
+  border-radius: 2px 2px 10px 2px;
+  background: var(--dg-highlight);
+  box-shadow: 0 12px 20px -12px rgb(80 60 30 / 55%);
+  transform: rotate(-1deg);
+}
+.dg-sketch-note span {
+  color: rgb(43 39 34 / 70%);
+  font-size: 12px;
+  font-weight: 700;
+}
+.dg-sketch-note strong {
+  font-size: 30px;
+  font-weight: 900;
+  line-height: 1.15;
+}
+
+.dg-sketch-page {
+  display: grid;
+  grid-area: page;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+  padding: 10px 20px 8px;
+}
+.dg-sketch[data-layout='page'] .dg-sketch-rail {
+  padding: 4px 10px 8px 2px;
+}
+.dg-sketch[data-layout='page'] .dg-sketch-page {
+  padding: 0;
+}
+.dg-sketch-sheet {
+  display: grid;
+  min-width: 0;
+  min-height: 0;
+  place-items: center;
+  container-type: size;
+}
+/* 能画的区域固定 4:3：AI 笔画、截图和回放都按 800 × 600。 */
+.dg-sketch-sheet .dg-editor {
+  width: min(100cqw, calc(100cqh * 4 / 3));
+  overflow: hidden;
+  border: 1.5px solid rgb(43 39 34 / 16%);
+  border-radius: 4px;
+  background: #ffffff;
+  box-shadow: 0 14px 28px -18px rgb(80 60 30 / 55%);
+}
+.dg-sketch[data-layout='page'] .dg-sketch-sheet {
+  display: block;
+  container-type: normal;
+}
+.dg-sketch[data-layout='page'] .dg-sketch-sheet .dg-editor {
+  width: 100%;
+  border-radius: 3px;
+  box-shadow: none;
+}
+
+.dg-sketch-actions {
+  display: flex;
+  grid-area: actions;
+  align-items: flex-end;
+  justify-content: flex-end;
+  gap: 14px;
+  padding: 0 20px 16px;
+  transition: opacity 160ms ease-out;
+}
+.dg-sketch[data-layout='page'] .dg-sketch-actions {
+  padding: 8px 0 0;
+}
+.dg-sketch-history {
+  display: flex;
+  gap: 2px;
+  padding: 4px;
+  border: 2px solid var(--dg-ink);
+  border-radius: 12px;
+  background: #ffffff;
+  box-shadow: 2px 2px 0 var(--dg-ink);
+}
+.dg-sketch-history button {
+  display: grid;
+  width: 42px;
+  height: 42px;
+  place-items: center;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--dg-ink);
+}
+.dg-sketch-history button:hover:not(:disabled) {
+  background: var(--dg-paper-dim);
+}
+.dg-sketch-history button:disabled {
+  color: var(--dg-ink-faint);
+}
+.dg-sketch-history .dg-sketch-clear:not(:disabled) {
+  color: var(--dg-red);
+}
+.dg-sketch-submit {
+  display: grid;
+  width: 72px;
+  height: 64px;
+  place-items: center;
+  border: 2px solid var(--dg-ink);
+  border-radius: 14px;
+  background: var(--dg-green);
+  box-shadow: 3px 3px 0 var(--dg-ink);
+  color: #ffffff;
+  transition:
+    transform 120ms ease,
+    box-shadow 120ms ease;
+}
+.dg-sketch-submit:hover {
+  transform: translate(-1px, -1px);
+  box-shadow: 4px 4px 0 var(--dg-ink);
+}
+.dg-sketch-submit:active {
+  transform: translate(2px, 2px);
+  box-shadow: 1px 1px 0 var(--dg-ink);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dg-sketch-clock,
+  .dg-sketch-note {
+    transform: none;
+  }
+  .dg-sketch-swatch,
+  .dg-sketch-submit {
+    transition: none;
+  }
 }

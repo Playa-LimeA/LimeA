@@ -1,8 +1,6 @@
 import { Circle, Eraser, PaintBucket, Pencil, Redo2, Square, Undo2 } from 'lucide-react';
-import type { CanvasVectorShape } from '@limea/plugin-api/canvas';
 import { Slider } from '../../components/ui/slider';
-
-type DrawingTool = CanvasVectorShape['kind'] | 'eraser' | 'bucket';
+import type { DrawingTool } from './canvas-editor';
 
 export function CanvasToolbar({
   chinese,

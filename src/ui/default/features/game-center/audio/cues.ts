@@ -14,6 +14,8 @@ import correct from '../../../assets/game-center/audio/sfx/correct.ogg?inline';
 import correctSelf from '../../../assets/game-center/audio/sfx/correct-self.ogg?inline';
 import reveal from '../../../assets/game-center/audio/sfx/reveal.ogg?inline';
 import fanfare from '../../../assets/game-center/audio/sfx/fanfare.ogg?inline';
+import drumroll from '../../../assets/game-center/audio/sfx/drumroll.ogg?inline';
+import revealHit from '../../../assets/game-center/audio/sfx/reveal-hit.ogg?inline';
 import drawGuessMusic from '../../../assets/game-center/audio/music/draw-guess.ogg';
 import undercoverMusic from '../../../assets/game-center/audio/music/undercover.ogg';
 
@@ -37,6 +39,8 @@ export const SFX: Record<SfxCue, string> = {
   'correct-self': correctSelf,
   reveal,
   fanfare,
+  drumroll,
+  'reveal-hit': revealHit,
 };
 
 /** 素材已统一到相近的峰值；这里按听感再压低偏响、偏密的几个。 */
@@ -46,6 +50,7 @@ export const SFX_GAIN: Partial<Record<SfxCue, number>> = {
   win: 0.75,
   lose: 0.75,
   fanfare: 0.75,
+  drumroll: 0.7,
 };
 
 export type MusicTrack = 'draw-guess' | 'undercover';

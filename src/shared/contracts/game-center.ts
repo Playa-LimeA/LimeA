@@ -45,7 +45,10 @@ export const drawGuessRequestSchema = z.discriminatedUnion('op', [
   z.strictObject({
     op: z.literal('create-match'),
     characterIds: z.array(characterId).min(1).max(5),
+    /** 经典模式是每人画几次，接龙模式是接龙圈数。 */
     drawsEach: z.union([z.literal(1), z.literal(2)]),
+    /** 玩法模式；不传按经典。 */
+    mode: z.union([z.literal('classic'), z.literal('chain')]).optional(),
     banter,
     /** 单轮作画时长（秒）；不传默认 90。 */
     roundSeconds: drawGuessRoundSeconds.optional(),
@@ -98,6 +101,32 @@ export const drawGuessRequestSchema = z.discriminatedUnion('op', [
     matchId,
     requestId: z.string().regex(/^[a-z0-9:_-]{1,64}$/),
     image: pngDataUrl,
+  }),
+  /** 接龙：这一棒画好了，提前交。 */
+  z.strictObject({
+    op: z.literal('submit-drawing'),
+    matchId,
+    step: z.number().int().min(0).max(64),
+    clientActionId,
+  }),
+  /** 接龙：用户的猜棒已经渲染出输入框，可以开始倒计时。 */
+  z.strictObject({
+    op: z.literal('turn-shown'),
+    matchId,
+    step: z.number().int().min(0).max(64),
+  }),
+  /** 接龙：用户给某一棒的画点赞。 */
+  z.strictObject({
+    op: z.literal('vote'),
+    matchId,
+    step: z.number().int().min(0).max(64),
+    clientActionId,
+  }),
+  /** 接龙：走查推进到第几步。 */
+  z.strictObject({
+    op: z.literal('reveal-step'),
+    matchId,
+    at: z.number().int().min(0).max(128),
   }),
 ]);
 export type DrawGuessRequest = z.infer<typeof drawGuessRequestSchema>;

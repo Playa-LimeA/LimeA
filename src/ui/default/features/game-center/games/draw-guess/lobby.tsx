@@ -31,6 +31,23 @@ export const SEAT_COLORS = ['#ffb547', '#4fd1c5', '#9f8cff', '#7cc96b', '#ff8a5c
 export const USER_COLOR = '#ff5d8f';
 
 /** 设计文档 6.4 的用量估算：作画 1.5、补笔 2、看图 4 × 猜题角色、聊天和揭晓。 */
+/** 接龙：角色画的棒、角色猜的棒各一次，投票按每位角色 × 不是自己画的幅数。 */
+/**
+ * 接龙：N 人 N 条链，轮数 R（偶数人 N 轮、奇数人 N − 1 轮）。角色负责其中 (N − 1) / N 的棒；
+ * 投票是每位角色给每一幅不是自己画的画各投一次。
+ */
+export function estimateChainCalls(characters: number, banter: BanterLevel): number {
+  const size = characters + 1;
+  const rounds = size % 2 === 0 ? size : size - 1;
+  const steps = size * rounds;
+  const drawings = steps / 2;
+  const byCharacters = steps - rounds;
+  const userDrawings = rounds / 2;
+  const votes = userDrawings * characters + (drawings - userDrawings) * (characters - 1);
+  const chat = banter > 0 ? rounds : 0;
+  return Math.max(1, byCharacters + votes + chat);
+}
+
 export function estimateCalls(characters: number, drawsEach: 1 | 2, banter: BanterLevel): number {
   const rounds = (characters + 1) * drawsEach;
   const draw = characters * drawsEach * 1.5;
@@ -42,7 +59,9 @@ export function estimateCalls(characters: number, drawsEach: 1 | 2, banter: Bant
 
 export interface LobbySetup {
   selected: string[];
+  /** 经典模式是每人画几次，接龙模式是接龙圈数。 */
   drawsEach: 1 | 2;
+  mode: 'classic' | 'chain';
   banter: BanterLevel;
   roundSeconds: RoundSecondsOption;
   wordBankId: string | null;
@@ -267,27 +286,53 @@ export function Lobby({
             </div>
           )}
           <div className="dg-setup-row dg-setup-column">
-            <span className="dg-setup-label" id="dg-draws-label">
-              {t('gameCenter.drawGuess.rounds')}
+            <span className="dg-setup-label" id="dg-mode-label">
+              {t('gameCenter.drawGuess.mode')}
             </span>
             <div
-              aria-labelledby="dg-draws-label"
+              aria-labelledby="dg-mode-label"
               className="dg-segmented dg-segmented-2"
               role="radiogroup"
             >
-              {([1, 2] as const).map((value) => (
+              {(['classic', 'chain'] as const).map((value) => (
                 <button
-                  aria-checked={setup.drawsEach === value}
+                  aria-checked={setup.mode === value}
                   key={value}
-                  onClick={() => onSetup({ ...setup, drawsEach: value })}
+                  onClick={() => onSetup({ ...setup, mode: value })}
                   role="radio"
                   type="button"
                 >
-                  {t('gameCenter.drawGuess.drawsEach', { count: value })}
+                  {t(`gameCenter.drawGuess.modes.${value}`)}
                 </button>
               ))}
             </div>
+            <p className="dg-setup-note">{t(`gameCenter.drawGuess.modeHints.${setup.mode}`)}</p>
           </div>
+          {/* 接龙的轮数由人数决定，没有“每人画几次”。 */}
+          {setup.mode === 'classic' && (
+            <div className="dg-setup-row dg-setup-column">
+              <span className="dg-setup-label" id="dg-draws-label">
+                {t('gameCenter.drawGuess.rounds')}
+              </span>
+              <div
+                aria-labelledby="dg-draws-label"
+                className="dg-segmented dg-segmented-2"
+                role="radiogroup"
+              >
+                {([1, 2] as const).map((value) => (
+                  <button
+                    aria-checked={setup.drawsEach === value}
+                    key={value}
+                    onClick={() => onSetup({ ...setup, drawsEach: value })}
+                    role="radio"
+                    type="button"
+                  >
+                    {t('gameCenter.drawGuess.drawsEach', { count: value })}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
           <div className="dg-setup-row dg-setup-column">
             <span className="dg-setup-label" id="dg-duration-label">
               {t('gameCenter.drawGuess.duration')}
@@ -354,7 +399,10 @@ export function Lobby({
             <span className="dg-setup-label">{t('gameCenter.drawGuess.usage')}</span>
             <span className="dg-setup-value">
               {t('gameCenter.drawGuess.usageValue', {
-                count: estimateCalls(Math.max(1, seated.length), setup.drawsEach, setup.banter),
+                count:
+                  setup.mode === 'chain'
+                    ? estimateChainCalls(Math.max(1, seated.length), setup.banter)
+                    : estimateCalls(Math.max(1, seated.length), setup.drawsEach, setup.banter),
               })}
             </span>
           </div>

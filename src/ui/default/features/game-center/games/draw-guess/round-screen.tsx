@@ -2,7 +2,7 @@ import { Pause, Pencil } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { CSSProperties, FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { CanvasDocument, CanvasEditor } from '@limea/plugin-api/canvas';
+import type { CanvasDocument } from '@limea/plugin-api/canvas';
 import {
   rankPoints,
   timePoints,
@@ -13,13 +13,11 @@ import type {
   RoundView,
   SeatScore,
 } from '../../../../../../shared/games/draw-guess/view';
-import { mountCanvas } from '../../../canvas/canvas-editor';
+import { SketchBoard, type SketchBoardHandle } from './sketch-board';
 import { Feed } from './feed';
 import type { MatchAction } from './match-client';
 import { Avatar, PlayerRail, type PlayerFace } from './players';
 import { drawSegments, toSnapshot } from './stroke-player';
-
-const SAVE_DELAY_MS = 1500;
 
 export interface SnapshotSource {
   capture(): Promise<string | undefined>;
@@ -245,7 +243,7 @@ function Playback({
   );
 }
 
-/** 用户作画：共享画板；每次改动最多等 1.5 秒存到后台。 */
+/** 用户作画：手账画板嵌在纸面里；每次改动最多等 1.5 秒存到后台。 */
 function UserCanvas({
   readOnly,
   onChange,
@@ -255,56 +253,19 @@ function UserCanvas({
   onChange: (document: CanvasDocument) => void;
   snapshotSource: { current: SnapshotSource | undefined };
 }) {
-  const { i18n } = useTranslation('shell');
-  const host = useRef<HTMLDivElement>(null);
-  const editor = useRef<CanvasEditor>(undefined);
-  const latest = useRef<CanvasDocument>({ version: 1, shapes: [] });
-  const save = useRef(onChange);
-  save.current = onChange;
+  const handle = useRef<SketchBoardHandle>(undefined);
   useEffect(() => {
-    if (!host.current) return;
-    let timer = 0;
-    let pending: CanvasDocument | undefined;
-    const flush = () => {
-      if (pending) save.current(pending);
-      pending = undefined;
-    };
-    // 每次挂载都用一个新的子节点：画板会在宿主上建影子根，同一节点不能建两次
-    //（开发模式下效果会执行两次，语言切换也会重新挂载）。
-    const mount = document.createElement('div');
-    host.current.append(mount);
-    const instance = mountCanvas(mount, {
-      document: latest.current,
-      readOnly: false,
-      language: i18n.language,
-      onChange: (document) => {
-        latest.current = document;
-        pending = document;
-        window.clearTimeout(timer);
-        timer = window.setTimeout(flush, SAVE_DELAY_MS);
-      },
-    });
-    editor.current = instance;
     snapshotSource.current = {
-      capture: async () => toSnapshot(instance.snapshot().dataUrl),
+      capture: async () => {
+        const dataUrl = handle.current?.snapshot();
+        return dataUrl ? toSnapshot(dataUrl) : undefined;
+      },
     };
     return () => {
-      window.clearTimeout(timer);
-      flush();
       snapshotSource.current = undefined;
-      editor.current = undefined;
-      // 画板内部有自己的 React 根，放到本次提交之后再卸载，避免同步卸载正在渲染的根。
-      window.setTimeout(() => {
-        instance.destroy();
-        mount.remove();
-      });
     };
-  }, [i18n.language, snapshotSource]);
-  useEffect(() => {
-    editor.current?.setReadOnly(readOnly);
-    if (readOnly && editor.current) save.current(editor.current.getDocument());
-  }, [readOnly]);
-  return <div className="dg-editor" ref={host} />;
+  }, [snapshotSource]);
+  return <SketchBoard handle={handle} layout="page" onChange={onChange} readOnly={readOnly} />;
 }
 
 function WordChoice({

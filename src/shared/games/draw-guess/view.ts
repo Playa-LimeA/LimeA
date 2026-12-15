@@ -1,4 +1,5 @@
 import type { CanvasShape } from '@limea/plugin-api/canvas';
+import type { ChainView } from './chain-view.ts';
 
 /** 界面看到的你画我猜对局视图。由后台按用户座位裁剪：用户是猜题人时没有答案。 */
 
@@ -102,6 +103,8 @@ export interface MatchView {
   id: string;
   sequence: number;
   status: 'active' | 'paused' | 'finished' | 'abandoned';
+  /** 玩法模式；旧存档没有这个字段时按经典处理。 */
+  mode: 'classic' | 'chain';
   banter: BanterLevel;
   /** 本局单轮作画时长（秒），默认 90。 */
   roundSeconds: number;
@@ -110,6 +113,8 @@ export interface MatchView {
   userSeat: string;
   totals: Record<string, SeatTotals>;
   round: RoundView | null;
+  /** 接龙局的对局内容；和 round 互斥，经典局为空。 */
+  chain?: ChainView;
   /** 结束后才有。 */
   gallery?: GalleryEntry[];
   modelCalls: number;

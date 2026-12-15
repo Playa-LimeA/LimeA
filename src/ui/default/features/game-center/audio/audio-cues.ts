@@ -18,7 +18,9 @@ export type SfxCue =
   | 'correct'
   | 'correct-self'
   | 'reveal'
-  | 'fanfare';
+  | 'fanfare'
+  | 'drumroll'
+  | 'reveal-hit';
 
 export interface UndercoverCueState {
   /** 当前这一拍的标识（局号、回放游标和拍的类型），同一拍重复渲染时不变。 */
