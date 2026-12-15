@@ -95,11 +95,11 @@ test(
       assert.equal(await windowCount(application), 2);
 
       // 进入占位页，Esc 和返回按钮都回到首页。
-      await game.locator('.game-tile').nth(2).click();
+      await game.locator('.game-tile[data-game-id="estate-tycoon"]').click();
       await game.waitForSelector('.game-coming-soon');
       await game.keyboard.press('Escape');
       await game.waitForSelector('.gc-app-layer', { state: 'detached' });
-      await game.locator('.game-tile').nth(3).click();
+      await game.locator('.game-tile[data-game-id="mystery-script"]').click();
       await game.locator('.game-center-back').click();
       await game.waitForSelector('.gc-app-layer', { state: 'detached' });
 
