@@ -1,8 +1,9 @@
-import { ArrowRight, Heart, SkipForward } from 'lucide-react';
+import { ArrowRight, ChevronsRight, Heart, SkipForward } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 import type {
+  ChainLineView,
   ChainStepView,
   ChainView,
 } from '../../../../../../../shared/games/draw-guess/chain-view';
@@ -13,8 +14,8 @@ import { Avatar, type PlayerFace } from '../players';
 import { Picture } from './picture';
 
 /**
- * 走查：原词 → 每一棒 → 对照卡。画按作画时的 2 倍速回放，放完停一下再揭下一棒的词。
- * 进度由后台记着（reveal-step），关窗重开能接着放。
+ * 走查：一条链一条链地放。每条链是原词卡 → 每一棒 → 对照卡，画按作画时的 2 倍速回放，
+ * 放完停一下再揭下一棒的词。进度由后台记着（reveal-step），关窗重开能接着放。
  */
 
 /** 回放倍速。 */
@@ -22,6 +23,13 @@ const PLAYBACK_RATE = 2;
 /** 放完一幅画后的停顿，以及一张词卡停留的时间。 */
 const BEAT_SECONDS = 0.6;
 const WORD_SECONDS = 1.6;
+
+/** 走查进度对应的位置：第几条链，链里的第几项（0 原词卡，1..R 每一棒，R + 1 对照卡）。 */
+function positionOf(at: number, rounds: number): { chain: number; item: number } | undefined {
+  if (at < 1) return undefined;
+  const block = rounds + 2;
+  return { chain: Math.floor((at - 1) / block), item: (at - 1) % block };
+}
 
 export function RevealScreen({
   view,
@@ -38,20 +46,24 @@ export function RevealScreen({
 }) {
   const { t } = useTranslation('shell');
   const finished = chain.phase === 'done';
-  // 进度：0 还没开始，1 是原词卡，2 起每一棒各一步（第 n 棒在 n + 2），最后一步是对照卡。
   const at = chain.revealAt;
   const total = chain.revealCount;
+  const block = chain.rounds + 2;
   const advance = useRef(act);
   advance.current = act;
-  // 后台每推一次视图，steps 都是新数组；放进 ref 里，免得自动推进的定时器被反复重置。
-  const steps = useRef(chain.steps);
-  steps.current = chain.steps;
+  // 后台每推一次视图，chains 都是新数组；放进 ref 里，免得自动推进的定时器被反复重置。
+  const lines = useRef(chain.chains);
+  lines.current = chain.chains;
 
   // 自动推进：每一步按内容长短停留，放完自动走下一步。
   const [playing, setPlaying] = useState(true);
   useEffect(() => {
     if (!playing || finished || view.status !== 'active' || at >= total) return;
-    const step = steps.current[at - 2];
+    const position = positionOf(at, chain.rounds);
+    const step =
+      position && position.item >= 1 && position.item <= chain.rounds
+        ? lines.current[position.chain]?.steps[position.item - 1]
+        : undefined;
     const duration =
       at === 0
         ? 0.4
@@ -67,18 +79,31 @@ export function RevealScreen({
       duration * 1000,
     );
     return () => window.clearTimeout(timer);
-  }, [at, finished, playing, total, view.status]);
+  }, [at, chain.rounds, finished, playing, total, view.status]);
 
   if (finished) return <ChainResults chain={chain} faces={faces} onDone={onDone} view={view} />;
 
-  const current = at >= 2 ? chain.steps[at - 2] : undefined;
+  const position = positionOf(at, chain.rounds);
+  const line = position ? chain.chains[position.chain] : undefined;
+  const current =
+    position && line && position.item >= 1 && position.item <= chain.rounds
+      ? line.steps[position.item - 1]
+      : undefined;
+  const owner = line ? faces[line.owner] : undefined;
+  const nextChainAt = position ? (position.chain + 1) * block + 1 : 1;
   return (
-    <section className="dg-reveal">
-      <header className="dg-reveal-head">
+    <section className="dg-chain-reveal" data-reveal-at={at}>
+      <header className="dg-chain-reveal-head">
         <p className="dg-eyebrow">
-          {t('gameCenter.drawGuess.chain.revealProgress', { index: at, count: total })}
+          {position
+            ? t('gameCenter.drawGuess.chain.revealChainOf', {
+                index: position.chain + 1,
+                count: chain.chains.length,
+                name: owner?.name ?? '',
+              })
+            : t('gameCenter.drawGuess.chain.revealProgress', { index: at, count: total })}
         </p>
-        <div className="dg-reveal-actions">
+        <div className="dg-chain-reveal-actions">
           <button
             className="dg-secondary"
             onClick={() => setPlaying((value) => !value)}
@@ -90,6 +115,16 @@ export function RevealScreen({
                 : 'gameCenter.drawGuess.chain.revealPlay',
             )}
           </button>
+          {nextChainAt < total && (
+            <button
+              className="dg-secondary"
+              onClick={() => void act({ op: 'reveal-step', at: nextChainAt })}
+              type="button"
+            >
+              <ChevronsRight aria-hidden="true" size={16} />{' '}
+              {t('gameCenter.drawGuess.chain.revealNextChain')}
+            </button>
+          )}
           <button
             className="dg-secondary"
             onClick={() => void act({ op: 'reveal-step', at: total })}
@@ -102,26 +137,29 @@ export function RevealScreen({
       </header>
 
       {at === 0 && <p className="dg-muted">{t('gameCenter.drawGuess.chain.revealStarting')}</p>}
-      {at === 1 && chain.origin && (
-        <WordCard label={t('gameCenter.drawGuess.chain.originWord')} word={chain.origin} />
+      {position?.item === 0 && line?.origin && (
+        <WordCard
+          label={t('gameCenter.drawGuess.chain.originOf', { name: owner?.name ?? '' })}
+          word={line.origin}
+        />
       )}
       {current && (
         <RevealStep
           faces={faces}
-          liked={chain.myVotes.includes(current.index)}
-          onLike={() => void act({ op: 'vote', step: current.index })}
+          liked={chain.myVotes.includes(current.key)}
+          onLike={() => void act({ op: 'vote', step: current.key })}
           step={current}
           userSeat={view.userSeat}
         />
       )}
-      {at > chain.steps.length + 1 && <Ending chain={chain} />}
+      {position && line && position.item === chain.rounds + 1 && <Ending line={line} />}
     </section>
   );
 }
 
 function WordCard({ label, word }: { label: string; word: string }) {
   return (
-    <div className="dg-reveal-word">
+    <div className="dg-chain-reveal-word">
       <p className="dg-eyebrow">{label}</p>
       <strong>{word}</strong>
     </div>
@@ -146,9 +184,11 @@ function RevealStep({
   const face = faces[step.seat];
   const [seconds, setSeconds] = useState(0);
   const mine = step.seat === userSeat;
+  // 每推一次视图 segments 都是新数组；只在换到另一棒时重新开始回放。
+  const hasDrawing = Boolean(step.segments && step.segments.length > 0);
   useEffect(() => {
     setSeconds(0);
-    if (!step.segments || step.segments.length === 0) return;
+    if (!hasDrawing) return;
     const started = performance.now();
     let frame = 0;
     const tick = () => {
@@ -157,12 +197,12 @@ function RevealStep({
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [step.index, step.segments]);
+  }, [hasDrawing, step.key]);
 
   if (step.broken)
     return (
-      <div className="dg-reveal-step" data-kind="broken">
-        <p className="dg-reveal-who">
+      <div className="dg-chain-reveal-step" data-kind="broken">
+        <p className="dg-chain-reveal-who">
           {face && <Avatar player={face} size="sm" />}
           {t('gameCenter.drawGuess.chain.brokenStep', { name: face?.name ?? '' })}
         </p>
@@ -171,8 +211,8 @@ function RevealStep({
 
   if (step.kind === 'guess')
     return (
-      <div className="dg-reveal-step" data-kind="guess">
-        <p className="dg-reveal-who">
+      <div className="dg-chain-reveal-step" data-kind="guess">
+        <p className="dg-chain-reveal-who">
           {face && <Avatar player={face} size="sm" />}
           {t('gameCenter.drawGuess.chain.guessedBy', { name: face?.name ?? '' })}
         </p>
@@ -191,15 +231,15 @@ function RevealStep({
 
   const likes = step.likes ?? [];
   return (
-    <div className="dg-reveal-step" data-kind="draw">
-      <p className="dg-reveal-who">
+    <div className="dg-chain-reveal-step" data-kind="draw">
+      <p className="dg-chain-reveal-who">
         {face && <Avatar player={face} size="sm" />}
         {t('gameCenter.drawGuess.chain.drawnBy', { name: face?.name ?? '' })}
       </p>
       <div className="dg-canvas-frame">
         <Picture segments={step.segments ?? []} seconds={seconds} />
       </div>
-      <div className="dg-reveal-votes">
+      <div className="dg-chain-reveal-votes">
         {!mine && (
           <button
             className="dg-like"
@@ -216,7 +256,7 @@ function RevealStep({
           {t('gameCenter.drawGuess.chain.likeCount', { count: likes.length })}
         </span>
       </div>
-      <ul className="dg-reveal-says">
+      <ul className="dg-chain-reveal-says">
         {likes.flatMap((like) =>
           like.say
             ? [
@@ -232,17 +272,17 @@ function RevealStep({
   );
 }
 
-/** 最后的对照卡：原词和最后一棒并排。 */
-function Ending({ chain }: { chain: ChainView }) {
+/** 一条链放完：原词和最后一棒并排。 */
+function Ending({ line }: { line: ChainLineView }) {
   const { t } = useTranslation('shell');
   return (
-    <div className="dg-reveal-ending" data-complete={chain.complete || undefined}>
-      <WordCard label={t('gameCenter.drawGuess.chain.originWord')} word={chain.origin ?? ''} />
+    <div className="dg-chain-reveal-ending" data-complete={line.complete || undefined}>
+      <WordCard label={t('gameCenter.drawGuess.chain.originWord')} word={line.origin ?? ''} />
       <ArrowRight aria-hidden="true" size={24} />
-      <WordCard label={t('gameCenter.drawGuess.chain.endingWord')} word={chain.ending ?? ''} />
-      <p className="dg-reveal-verdict">
+      <WordCard label={t('gameCenter.drawGuess.chain.endingWord')} word={line.ending ?? ''} />
+      <p className="dg-chain-reveal-verdict">
         {t(
-          chain.complete
+          line.complete
             ? 'gameCenter.drawGuess.chain.completeChain'
             : 'gameCenter.drawGuess.chain.brokenChain',
         )}
@@ -265,6 +305,12 @@ function ChainResults({
 }) {
   const { t } = useTranslation('shell');
   const scores = chain.scores ?? {};
+  const completed = chain.chains.filter((line) => line.complete).length;
+  const bestOwner =
+    chain.bestDrawing === undefined
+      ? undefined
+      : chain.chains.flatMap((line) => line.steps).find((step) => step.key === chain.bestDrawing)
+          ?.seat;
   const ranked = rankPlayers(
     view.seats.map((seat) => ({
       id: seat.id,
@@ -278,11 +324,10 @@ function ChainResults({
       <header className="dg-results-chain-head">
         <h2>{t('gameCenter.drawGuess.chain.resultsTitle')}</h2>
         <p className="dg-muted">
-          {t(
-            chain.complete
-              ? 'gameCenter.drawGuess.chain.completeChain'
-              : 'gameCenter.drawGuess.chain.brokenChain',
-          )}
+          {t('gameCenter.drawGuess.chain.resultsSummary', {
+            complete: completed,
+            count: chain.chains.length,
+          })}
         </p>
       </header>
       <ol className="dg-results-list">
@@ -299,10 +344,7 @@ function ChainResults({
                   relay: score?.relay ?? 0,
                   votes: score?.votes ?? 0,
                 })}
-                {chain.bestDrawing !== undefined &&
-                chain.steps[chain.bestDrawing]?.seat === player.id
-                  ? ` · ${t('gameCenter.drawGuess.chain.bestDrawing')}`
-                  : ''}
+                {bestOwner === player.id ? ` · ${t('gameCenter.drawGuess.chain.bestDrawing')}` : ''}
               </span>
               <strong>{player.total}</strong>
             </li>

@@ -1461,7 +1461,7 @@ button.dg-seat:hover .dg-seat-name {
 }
 
 /* 走查：一步一张卡片。 */
-.dg-reveal {
+.dg-chain-reveal {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1470,17 +1470,17 @@ button.dg-seat:hover .dg-seat-name {
   padding: 14px clamp(16px, 3vw, 40px) 24px;
   overflow-y: auto;
 }
-.dg-reveal-head {
+.dg-chain-reveal-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   width: min(100%, 760px);
 }
-.dg-reveal-actions {
+.dg-chain-reveal-actions {
   display: flex;
   gap: 12px;
 }
-.dg-reveal-actions button {
+.dg-chain-reveal-actions button {
   display: inline-flex;
   flex: 0 0 auto;
   align-items: center;
@@ -1490,7 +1490,7 @@ button.dg-seat:hover .dg-seat-name {
   font-size: 13px;
   white-space: nowrap;
 }
-.dg-reveal-word {
+.dg-chain-reveal-word {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1502,18 +1502,18 @@ button.dg-seat:hover .dg-seat-name {
   box-shadow: 3px 3px 0 var(--dg-ink);
   animation: dg-pop 220ms ease;
 }
-.dg-reveal-word strong {
+.dg-chain-reveal-word strong {
   font-size: 32px;
   font-weight: 900;
 }
-.dg-reveal-step {
+.dg-chain-reveal-step {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 12px;
   width: 100%;
 }
-.dg-reveal-who {
+.dg-chain-reveal-who {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -1521,7 +1521,7 @@ button.dg-seat:hover .dg-seat-name {
   color: var(--dg-ink-soft);
   font-size: 14px;
 }
-.dg-reveal-votes {
+.dg-chain-reveal-votes {
   display: flex;
   align-items: center;
   gap: 12px;
@@ -1543,7 +1543,7 @@ button.dg-seat:hover .dg-seat-name {
   background: var(--dg-red);
   color: #ffffff;
 }
-.dg-reveal-says {
+.dg-chain-reveal-says {
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -1553,25 +1553,25 @@ button.dg-seat:hover .dg-seat-name {
   font-size: 13px;
   list-style: none;
 }
-.dg-reveal-says strong {
+.dg-chain-reveal-says strong {
   margin-right: 6px;
   color: var(--dg-ink);
 }
-.dg-reveal-ending {
+.dg-chain-reveal-ending {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: center;
   gap: 16px;
 }
-.dg-reveal-verdict {
+.dg-chain-reveal-verdict {
   width: 100%;
   margin: 0;
   font-size: 18px;
   font-weight: 800;
   text-align: center;
 }
-.dg-reveal-ending[data-complete='true'] .dg-reveal-verdict {
+.dg-chain-reveal-ending[data-complete='true'] .dg-chain-reveal-verdict {
   color: var(--dg-green);
 }
 
@@ -1633,7 +1633,7 @@ button.dg-seat:hover .dg-seat-name {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .dg-reveal-word {
+  .dg-chain-reveal-word {
     animation: none;
   }
 }

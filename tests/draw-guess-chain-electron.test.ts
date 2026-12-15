@@ -11,8 +11,8 @@ import type { DesktopApi } from '../src/shared/contracts/app.ts';
 import { protocolStream } from './fixtures/model-protocol-stream.ts';
 
 /**
- * 接龙模式的端到端：用户既画一棒也猜一棒，角色按词作画、看画猜词、给画投票，
- * 走查放完出结算；中途关窗重开，走查进度要能接着放。
+ * 接龙模式的端到端：4 人 4 条链同时推进，用户每一轮都有一棒（两画两猜，其中一次猜超时代答），
+ * 角色按词作画、看画猜词、给画投票；走查放完出结算，中途关窗重开能接着放。
  */
 
 declare const window: Window & { limea: DesktopApi };
@@ -144,7 +144,8 @@ test(
             apiKey: 'draw-chain-local-test',
             baseURL: url,
           });
-          await api.characterLibrary({ type: 'create', name: '小葵' });
+          for (const name of ['小葵', '阿杰', '米拉'])
+            await api.characterLibrary({ type: 'create', name });
           const profile = await api.getUserProfile();
           await api.saveUserProfile({ ...profile, nickname: '阿柠' });
         },
@@ -157,17 +158,21 @@ test(
       await game.locator('.game-tile[data-game-id="draw-guess"]').click();
       await game.waitForSelector('.dg-roster-list button[aria-pressed="true"]');
 
-      // 切到接龙模式：圈数标签应当跟着变成“接龙圈数”。
+      // 请三位角色都入座，凑成 4 人局。
+      for (const button of await game.locator('.dg-roster-list button[aria-pressed="false"]').all())
+        await button.click();
+      // 切到接龙模式：轮数由人数决定，“每人画几次”这一行不再显示。
       await game.locator('.dg-segmented-2 button', { hasText: '接龙' }).first().click();
-      await game.waitForSelector('#dg-draws-label:text-matches("接龙圈数")');
+      await game.waitForSelector('#dg-draws-label', { state: 'detached' });
       await shot(game, '1-lobby-chain');
       await game.waitForFunction(
         () => !document.querySelector('.dg-setup .dg-primary')?.hasAttribute('disabled'),
       );
       await game.locator('.dg-setup .dg-primary').click();
 
-      // 第 0 棒永远是用户：选第一个词，画一圈，交出去。
+      // 第 0 轮：用户选自己的词，画一圈，交出去。
       await game.waitForSelector('.dg-choose', { timeout: 60_000 });
+      assert.equal(await game.locator('.dg-chain-track li').count(), 4, '4 个人这一轮都有一棒');
       const origin = await game.locator('.dg-choose-list button strong').first().textContent();
       assert.ok(origin);
       await shot(game, '2-choose');
@@ -182,10 +187,14 @@ test(
       await shot(game, '3-my-drawing');
       await game.locator('.dg-chain-draw .dg-primary').click();
 
-      // 之后一直走到走查：轮到用户猜就写一个词，否则等角色。
+      // 之后一直走到走查：每一轮用户都有一棒。第一次猜故意不写，等它超时代答。
       let guessedOnce = false;
-      for (let guard = 0; guard < 40; guard += 1) {
-        if (await game.locator('.dg-reveal').isVisible()) break;
+      let timedOut = false;
+      let drawings = 1;
+      let guesses = 0;
+      let lastKey = '';
+      for (let guard = 0; guard < 80; guard += 1) {
+        if (await game.locator('.dg-chain-reveal').isVisible()) break;
         const guessing = game.locator('.dg-chain-guess');
         if (await guessing.isVisible()) {
           // 猜的那一棒只给画，不给任何词。
@@ -195,7 +204,20 @@ test(
             0,
             '猜的那一棒不显示任何词',
           );
-          if (!guessedOnce) await shot(game, '4-my-guess');
+          const key = `g${await game.locator('.dg-eyebrow').first().textContent()}`;
+          if (key === lastKey) {
+            await game.waitForTimeout(500);
+            continue;
+          }
+          lastKey = key;
+          guesses += 1;
+          if (!timedOut) {
+            timedOut = true;
+            await shot(game, '4-my-guess');
+            // 不写，等 20 秒的时限过去，系统代答。
+            await game.waitForSelector('.dg-chain-guess', { state: 'detached', timeout: 40_000 });
+            continue;
+          }
           guessedOnce = true;
           await game.locator('.dg-chain-input input').fill('我猜是河马');
           await game.locator('.dg-chain-input button').click();
@@ -204,6 +226,14 @@ test(
         }
         const drawing = game.locator('.dg-chain-draw');
         if (await drawing.isVisible()) {
+          const key = `d${await game.locator('.dg-eyebrow').first().textContent()}`;
+          if (key === lastKey) {
+            await game.waitForTimeout(500);
+            continue;
+          }
+          lastKey = key;
+          drawings += 1;
+          if (drawings === 2) await shot(game, '4b-relay-drawing');
           await scribble(game);
           await drawing.locator('.dg-primary').click();
           await game.waitForTimeout(400);
@@ -211,33 +241,31 @@ test(
         }
         await game.waitForTimeout(700);
       }
-      assert.ok(guessedOnce, '用户至少猜了一棒');
+      assert.ok(guessedOnce && timedOut, '用户猜过一棒，另一棒超时代答');
+      assert.equal(drawings, 2, '4 人局用户画两棒');
+      assert.equal(guesses, 2, '4 人局用户猜两棒');
 
       // 走查：进度由后台记着，关窗重开能接着放。
-      await game.waitForSelector('.dg-reveal', { timeout: 90_000 });
-      await game.waitForSelector('.dg-reveal-word', { timeout: 30_000 });
+      await game.waitForSelector('.dg-chain-reveal', { timeout: 90_000 });
+      await game.waitForSelector('.dg-chain-reveal-word', { timeout: 30_000 });
       await shot(game, '5-reveal-origin');
+      const revealAt = async () =>
+        Number(await game.locator('.dg-chain-reveal').getAttribute('data-reveal-at'));
       await game.waitForFunction(
         () =>
-          (document.querySelector('.dg-reveal-head .dg-eyebrow')?.textContent ?? '').includes(
-            '回看 2',
-          ),
+          Number(document.querySelector('.dg-chain-reveal')?.getAttribute('data-reveal-at') ?? 0) >=
+          2,
         null,
         { timeout: 30_000 },
       );
-      const before = await game.locator('.dg-reveal-head .dg-eyebrow').textContent();
+      const before = await revealAt();
       const closed = game.waitForEvent('close');
       await game.evaluate(() => window.close());
       await closed;
       game = await openGameCenter(app, main);
       await game.locator('.gc-continue').click();
-      await game.waitForSelector('.dg-reveal', { timeout: 30_000 });
-      const after = await game.locator('.dg-reveal-head .dg-eyebrow').textContent();
-      assert.ok(before && after, '走查进度有显示');
-      assert.ok(
-        Number(/回看 (\d+)/.exec(after)?.[1] ?? 0) >= Number(/回看 (\d+)/.exec(before)?.[1] ?? 0),
-        '重开后走查从原来的进度接着放',
-      );
+      await game.waitForSelector('.dg-chain-reveal', { timeout: 30_000 });
+      assert.ok((await revealAt()) >= before, '重开后走查从原来的进度接着放');
       // 继续后要恢复成进行中，走查才会自动往下走。
       if (await game.locator('.dg-paused-overlay').isVisible())
         await game.locator('.dg-paused-overlay .dg-primary').click();
@@ -249,12 +277,12 @@ test(
         await like.click();
         await game.waitForSelector('.dg-like[data-liked="true"]');
       }
-      await game.locator('.dg-reveal-actions button', { hasText: '直接看结果' }).click();
+      await game.locator('.dg-chain-reveal-actions button', { hasText: '直接看结果' }).click();
       await game.waitForSelector('.dg-results-list', { timeout: 30_000 });
       await game.waitForTimeout(600);
       await shot(game, '7-results');
       const totals = await game.locator('.dg-results-list strong').allTextContents();
-      assert.equal(totals.length, 2, '两位玩家都列在结算里');
+      assert.equal(totals.length, 4, '四位玩家都列在结算里');
 
       assert.ok(state.calls.includes('draw'), '角色按词作画');
       assert.ok(state.calls.includes('guess'), '角色看画猜词');

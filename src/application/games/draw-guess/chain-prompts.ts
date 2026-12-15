@@ -13,11 +13,11 @@ export interface ChainPromptContext {
   self: string;
   others: string[];
   banter: BanterLevel;
-  /** 单棒作画时长（秒）。 */
+  /** 单轮作画时长（秒）。 */
   roundSeconds: number;
-  /** 第几棒、共几棒。 */
-  step: number;
-  stepCount: number;
+  /** 第几轮、共几轮（从 0 开始）。 */
+  round: number;
+  rounds: number;
   /** 本局最近的已显示聊天，每行“名字：内容”。 */
   recentChat: string[];
 }
@@ -25,9 +25,9 @@ export interface ChainPromptContext {
 function header(context: ChainPromptContext): string {
   return [
     `你正在和大家玩“你画我猜”的接龙玩法。你是${context.self}，同桌：${context.others.join('、') || '无'}。`,
-    '规则：一个词在桌上传一圈。第一个人按词作画，下一个人只看画猜一个词，再下一个人照着这个词作画，如此交替到最后一棒。',
-    '每个人只看得到上一棒的产出，看不到更早的任何内容。最后大家一起回看整条链，看这个词被画歪、猜歪成什么样。',
-    `现在是第 ${context.step + 1} 棒，共 ${context.stepCount} 棒。`,
+    '规则：每个人各起一个词，所有的词同时在桌上往下传。每一轮里每个人都拿到一条链：画的一轮照着词作画，猜的一轮只看上一位的画猜一个词，猜出的词再交给下一位去画。',
+    '每个人只看得到自己这一棒拿到的东西，看不到别的链，也看不到更早的内容。最后大家一起回看每一条链，看一个词被画歪、猜歪成什么样。',
+    `现在是第 ${context.round + 1} 轮，共 ${context.rounds} 轮。`,
     BANTER_RULES[context.banter],
     BOTTOM_LINE,
     context.recentChat.length ? `最近的聊天：\n${context.recentChat.join('\n')}` : '最近没有聊天。',
@@ -39,7 +39,7 @@ export function chainDrawPrompt(context: ChainPromptContext, input: { word: stri
   return [
     header(context),
     '',
-    `这一棒你来画，题目是“${input.word}”。这个词是上一棒传下来的，照它画，不要改成别的东西。`,
+    `这一棒你来画，题目是“${input.word}”。照这个词画，不要改成别的东西。`,
     `你有 ${context.roundSeconds} 秒作画时间。`,
     '',
     DRAW_RULES,

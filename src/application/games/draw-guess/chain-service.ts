@@ -7,8 +7,10 @@ import {
   type DrawGuessRequest,
 } from '../../../shared/contracts/game-center.ts';
 import type {
+  ChainLineView,
   ChainRenderRequest,
   ChainStepView,
+  ChainTaskView,
   ChainView,
 } from '../../../shared/games/draw-guess/chain-view.ts';
 import type {
@@ -31,8 +33,8 @@ import { InvalidStrokesError, jsonSchemaOf, parseStrokes } from './ai-prompts.ts
 import { MAX_FIRST_STROKES, toCanvasShapes } from './ai-strokes.ts';
 import { pickReplier, RECENT_CHAT_FOR_PROMPT, USER_REPLY_LIMIT } from './chat.ts';
 import {
-  chainChatPrompt,
   chainChatOutputSchema,
+  chainChatPrompt,
   chainDrawOutputSchema,
   chainDrawPrompt,
   chainGuessOutputSchema,
@@ -47,20 +49,19 @@ import { buildTimeline, firstDurationFor } from './timeline.ts';
 import type { Word } from './words.ts';
 
 /**
- * 接龙模式的调度：作画、看画猜词、投票的排队与落库。
- * 经典模式和接龙各自有一套运行时回调，互不干扰；对局按 options.mode 路由到这里。
+ * 接龙模式的调度：一轮里所有链同时发起作画和猜词，走查时投票；结果落库。
+ * 经典模式和接龙各自有一套运行时回调，互不干扰；match-service 按状态里的 mode 路由到这里。
  */
 
 const GAME_ID = 'draw-guess' as const;
 const RULE_VERSION = 1;
-const CALL_CONCURRENCY = 2;
+/** 角色最多 5 位；同一轮在途的调用不会超过角色数，所以固定 5 就等于“取角色数”。 */
+const CALL_CONCURRENCY = 5;
 const SNAPSHOT_WAIT_MS = 8_000;
-/** 离屏取图失败到这个次数后，猜的一棒直接按系统代答处理。 */
-const MAX_PICTURE_RETRIES = 3;
 const TIMEOUT = { draw: 120_000, guess: 40_000, vote: 20_000, chat: 20_000 } as const;
 type ChainPurpose = keyof typeof TIMEOUT;
-/** 投票排在最后，并且不设排队上限：一局最多二十多次，不能因为排队久就被丢掉。 */
-const PRIORITY = { draw: 0, guess: 2, chat: 4, vote: 5 } as const;
+/** 投票排在最后，并且不设排队上限：不能因为排队久就被丢掉。 */
+const PRIORITY = { draw: 0, guess: 1, chat: 4, vote: 5 } as const;
 
 export interface ChainServiceOptions {
   store: GameStore;
@@ -78,16 +79,14 @@ interface StoredSegment {
 }
 
 interface ChainExtra {
-  /** 棒次 → 段号 → 角色画的时间线。 */
+  /** 一棒的编号 → 段号 → 角色画的时间线。 */
   segments: Map<number, Map<number, StoredSegment>>;
-  /** 棒次 → 用户画的画布文档。 */
+  /** 一棒的编号 → 用户画的画布文档。 */
   drawings: Map<number, CanvasDocument>;
-  /** 棒次 → 这一幅画的离屏截图（PNG data URL），只活在内存里。 */
+  /** 一棒的编号 → 这一幅画的离屏截图（PNG data URL），只活在内存里。 */
   pictures: Map<number, string>;
-  /** 请求编号 → 发出时间。 */
+  /** 截图请求编号 → 发出时间。编号里带尝试次数，界面按编号去重，重试必须换编号。 */
   renderAskedAt: Map<string, number>;
-  /** 棒次 → 离屏取图失败次数（猜棒用）。 */
-  pictureRetries: Map<number, number>;
 }
 
 type Runtime = MatchRuntime<chain.ChainState, ChainExtra>;
@@ -97,7 +96,6 @@ export interface ChainMatchInput {
   seatModels: Record<string, SeatModelAssignment>;
   modelLabel: string;
   banter: BanterLevel;
-  laps: 1 | 2;
   roundSeconds?: number;
   wordBankId?: string;
   wordPool?: readonly Word[];
@@ -108,20 +106,32 @@ export interface ChainMatchInput {
 const customErrorCode = (error: unknown): string | undefined =>
   error instanceof InvalidStrokesError ? 'invalid-strokes' : undefined;
 
+/** 截图请求编号：`g:<编号>:<次数>` 是猜词用的，`v:<编号>:<次数>` 是投票用的。 */
+function renderId(prefix: 'g' | 'v', key: number, attempt: number): string {
+  return `${prefix}:${key}:${attempt}`;
+}
+
+function parseRenderId(requestId: string): { prefix: 'g' | 'v'; key: number } | undefined {
+  const [prefix, keyText] = requestId.split(':');
+  const key = Number(keyText);
+  if ((prefix !== 'g' && prefix !== 'v') || !Number.isInteger(key) || key < 0) return undefined;
+  return { prefix, key };
+}
+
 export function createDrawGuessChainService(options: ChainServiceOptions) {
   const { now, log } = options;
   const errorCode = (error: unknown) => formatModelErrorCode(error, customErrorCode);
 
   // ---------- 视图 ----------
 
-  function segmentsOf(runtime: Runtime, step: number): DrawingSegment[] {
-    const stored = runtime.extra.segments.get(step);
+  function segmentsOf(runtime: Runtime, key: number): DrawingSegment[] {
+    const stored = runtime.extra.segments.get(key);
     if (stored)
       return [...stored.entries()]
         .sort(([a], [b]) => a - b)
         .map(([index, segment]) => ({ index, ...segment }));
-    const drawing = runtime.extra.drawings.get(step);
-    if (drawing)
+    const drawing = runtime.extra.drawings.get(key);
+    if (drawing && drawing.shapes.length > 0)
       return [
         {
           index: 0,
@@ -138,56 +148,97 @@ export function createDrawGuessChainService(options: ChainServiceOptions) {
   function renderRequests(runtime: Runtime): ChainRenderRequest[] {
     if (runtime.status !== 'active') return [];
     return [...runtime.extra.renderAskedAt.keys()].flatMap((requestId) => {
-      const step = Number(requestId.split(':')[1]);
-      if (!Number.isInteger(step)) return [];
-      const segments = segmentsOf(runtime, step);
-      return segments.length > 0 ? [{ requestId, step, segments }] : [];
+      const parsed = parseRenderId(requestId);
+      if (!parsed) return [];
+      const segments = segmentsOf(runtime, parsed.key);
+      return segments.length > 0 ? [{ requestId, key: parsed.key, segments }] : [];
     });
+  }
+
+  function stepView(runtime: Runtime, step: chain.ChainStepState): ChainStepView {
+    const { state } = runtime;
+    const key = chain.keyOf(state, step);
+    const base: ChainStepView = {
+      key,
+      chain: step.chain,
+      round: step.round,
+      seat: step.seat,
+      kind: step.kind,
+      done: Boolean(step.done),
+    };
+    // 走查放到这一棒之后，才把词、画和票下发给界面。
+    if (!chain.isRevealed(state, step)) return base;
+    const drawn = step.kind === 'draw' && !step.broken && !step.blank;
+    return {
+      ...base,
+      ...(step.auto ? { auto: true } : {}),
+      ...(step.broken ? { broken: true } : {}),
+      ...(step.blank ? { blank: true } : {}),
+      ...(step.word ? { word: step.word } : {}),
+      ...(drawn ? { segments: segmentsOf(runtime, key), likes: chain.likesOf(state, key) } : {}),
+      ...(step.kind === 'guess' ? { caught: chain.caughtAt(state, step.chain, step.round) } : {}),
+    };
+  }
+
+  function lineView(runtime: Runtime, line: chain.ChainLine, index: number): ChainLineView {
+    const { state } = runtime;
+    const revealing = state.phase === 'reveal' || state.phase === 'done';
+    const start = index * (state.rounds + 2);
+    const shownOrigin = state.phase === 'done' || (revealing && state.revealAt >= start + 1);
+    const ended =
+      state.phase === 'done' || (revealing && state.revealAt >= start + state.rounds + 2);
+    const last = line.steps.at(-1);
+    return {
+      owner: line.steps[0]!.seat,
+      ...(shownOrigin && line.origin ? { origin: line.origin.answer } : {}),
+      steps: line.steps.map((step) => stepView(runtime, step)),
+      ...(ended
+        ? {
+            ...(last?.word ? { ending: last.word } : {}),
+            complete: chain.isComplete(state, index),
+          }
+        : {}),
+    };
+  }
+
+  function taskView(runtime: Runtime): ChainTaskView | undefined {
+    const { state } = runtime;
+    if (state.phase !== 'rounds') return undefined;
+    const step = chain.userStep(state);
+    if (!step) return undefined;
+    const key = chain.keyOf(state, step);
+    const previous = state.chains[step.chain]?.steps[step.round - 1];
+    const base: ChainTaskView = {
+      key,
+      chain: step.chain,
+      kind: step.kind,
+      done: Boolean(step.done),
+    };
+    if (step.kind === 'draw') return { ...base, ...(step.word ? { word: step.word } : {}) };
+    if (previous?.broken || previous?.blank) return { ...base, brokenBefore: true, auto: true };
+    return {
+      ...base,
+      ...(previous ? { picture: segmentsOf(runtime, chain.keyOf(state, previous)) } : {}),
+      ...(step.auto ? { auto: true } : {}),
+    };
   }
 
   function chainView(runtime: Runtime): ChainView {
     const { state } = runtime;
-    const revealing = state.phase === 'reveal' || state.phase === 'done';
-    const step = chain.currentStep(state);
-    const mine = step?.seat === state.userSeat && state.phase === 'chain';
-    const previous = step ? state.steps[step.index - 1] : undefined;
-    const steps: ChainStepView[] = state.steps.map((item) => {
-      const base: ChainStepView = {
-        index: item.index,
-        seat: item.seat,
-        kind: item.kind,
-        done: Boolean(item.done),
-      };
-      // 走查放到这一棒之后，才把词、画和票下发给界面。
-      if (!revealing || state.revealAt < item.index + 2) return base;
-      return {
-        ...base,
-        ...(item.auto ? { auto: true } : {}),
-        ...(item.broken ? { broken: true } : {}),
-        ...(item.word ? { word: item.word } : {}),
-        ...(item.kind === 'draw' && !item.broken
-          ? { segments: segmentsOf(runtime, item.index) }
-          : {}),
-        ...(item.kind === 'draw' && !item.broken
-          ? { likes: chain.likesOf(state, item.index) }
-          : {}),
-        ...(item.kind === 'guess' ? { caught: chain.caughtAt(state, item.index) } : {}),
-      };
-    });
-    const finished = state.phase === 'done';
-    const best = chain.bestDrawing(state);
+    const best = state.phase === 'done' ? chain.bestDrawing(state) : undefined;
+    const task = taskView(runtime);
+    const round = state.phase === 'choosing' ? 0 : state.round;
     return {
-      laps: state.laps,
       phase: state.phase,
-      current: state.current,
-      stepCount: state.steps.length,
-      steps,
-      mine: Boolean(mine),
-      ...(mine && step?.kind === 'draw' && step.word ? { myWord: step.word } : {}),
-      ...(mine && step?.kind === 'guess' && previous && !previous.broken
-        ? { myPicture: segmentsOf(runtime, previous.index) }
-        : {}),
-      ...(mine && step?.kind === 'guess' && previous?.broken ? { brokenBefore: true } : {}),
+      round: state.round,
+      rounds: state.rounds,
+      ...(task ? { task } : {}),
+      progress:
+        state.phase === 'rounds' || state.phase === 'choosing'
+          ? chain
+              .roundSteps(state, round)
+              .map((step) => ({ seat: step.seat, done: Boolean(step.done) }))
+          : [],
       ...(state.phase === 'choosing'
         ? {
             choices: state.choices.map((word) => ({
@@ -198,20 +249,14 @@ export function createDrawGuessChainService(options: ChainServiceOptions) {
         : {}),
       elapsed: Math.round(chain.stepElapsed(state, now()) * 1000) / 1000,
       limit: chain.limitOf(state),
-      ...(mine && step?.kind === 'guess' && !step.shown ? { awaitingShown: true } : {}),
+      ...(task?.kind === 'guess' && !task.done && !state.shown ? { awaitingShown: true } : {}),
       revealAt: state.revealAt,
       revealCount: chain.revealCount(state),
-      ...(revealing && state.revealAt >= 1 && state.origin ? { origin: state.origin.answer } : {}),
-      ...(finished || state.revealAt >= chain.revealCount(state)
-        ? {
-            ...(state.steps.at(-1)?.word ? { ending: state.steps.at(-1)!.word } : {}),
-            complete: chain.isComplete(state),
-            ...(best !== undefined ? { bestDrawing: best } : {}),
-          }
-        : {}),
+      chains: state.chains.map((line, index) => lineView(runtime, line, index)),
       myVotes: Object.entries(state.votes[state.userSeat] ?? {}).flatMap(([key, item]) =>
         item.status === 'like' ? [Number(key)] : [],
       ),
+      ...(best !== undefined ? { bestDrawing: best } : {}),
       ...(state.scores ? { scores: state.scores } : {}),
       feed: state.feed,
       renderRequests: renderRequests(runtime),
@@ -248,8 +293,10 @@ export function createDrawGuessChainService(options: ChainServiceOptions) {
       snapshotRequests: [],
       thinking:
         runtime.status === 'active' &&
-        state.phase === 'chain' &&
-        Boolean(chain.currentStep(state)?.requested),
+        (state.phase === 'rounds' || state.phase === 'choosing') &&
+        chain
+          .roundSteps(state, state.phase === 'choosing' ? 0 : state.round)
+          .some((step) => step.requested && !step.done),
     };
   }
 
@@ -261,87 +308,94 @@ export function createDrawGuessChainService(options: ChainServiceOptions) {
       createdAt: record.createdAt,
       updatedAt: record.updatedAt,
       seatNames: record.seats.map((seat) => seat.displayName),
-      roundIndex: Math.min(state.current, state.steps.length),
-      roundCount: state.steps.length,
+      roundIndex: Math.min(state.round, state.rounds),
+      roundCount: state.rounds,
     };
   }
 
   // ---------- 调度 ----------
 
-  function askRender(runtime: Runtime, step: number, prefix: 'g' | 'v'): void {
-    const requestId = `${prefix}:${step}`;
-    if (runtime.extra.renderAskedAt.has(requestId)) return;
-    runtime.extra.renderAskedAt.set(requestId, now());
+  /** 用户那一棒的画：画布文档当作一段静态时间线；没有任何图形时是空白画。 */
+  function userSegmentsOf(runtime: Runtime, key: number): SegmentMeta[] {
+    return segmentsOf(runtime, key).map((segment) => ({
+      index: segment.index,
+      startAt: segment.startAt,
+      duration: segment.duration,
+    }));
   }
 
-  /** 状态变化后：过期的取图请求、发起作画、猜词和投票。 */
+  function hasRenderPending(runtime: Runtime, prefix: 'g' | 'v', key: number): boolean {
+    for (const requestId of runtime.extra.renderAskedAt.keys()) {
+      const parsed = parseRenderId(requestId);
+      if (parsed?.prefix === prefix && parsed.key === key) return true;
+    }
+    return false;
+  }
+
+  /** 状态变化后：过期的截图请求、发起作画和猜词、走查时发起投票。 */
   async function schedule(runtime: Runtime): Promise<void> {
     if (runtime.status !== 'active' || runtime.state.finished) return;
     let state = runtime.state;
     for (const [requestId, askedAt] of runtime.extra.renderAskedAt) {
       if (now() - askedAt < SNAPSHOT_WAIT_MS) continue;
       runtime.extra.renderAskedAt.delete(requestId);
-      const [prefix, stepText] = requestId.split(':');
-      const step = Number(stepText);
-      if (prefix === 'v')
-        for (const [voter, entries] of Object.entries(state.votes))
-          if (entries[String(step)]?.status === 'snapshot')
-            state = chain.retryVoteRender(state, voter, step);
-      if (prefix === 'g')
-        runtime.extra.pictureRetries.set(step, (runtime.extra.pictureRetries.get(step) ?? 0) + 1);
+      const parsed = parseRenderId(requestId);
+      if (parsed?.prefix === 'v')
+        for (const voter of Object.keys(state.votes))
+          state = chain.retryVoteRender(state, voter, parsed.key);
     }
     for (const task of chain.dueTasks(state, now())) {
       if (task.kind === 'draw') {
-        state = chain.markRequested(state, task.step);
-        enqueueDraw(runtime, task.step);
+        state = chain.markRequested(state, task.key);
+        enqueueDraw(runtime, task.key);
       } else if (task.kind === 'guess') {
         const picture = runtime.extra.pictures.get(task.picture);
+        const step = chain.stepByKey(state, task.key);
         if (picture) {
-          state = chain.markRequested(state, task.step);
-          enqueueGuess(runtime, task.step, task.picture, picture);
-        } else if ((runtime.extra.pictureRetries.get(task.picture) ?? 0) >= MAX_PICTURE_RETRIES) {
-          // 拿不到这幅画的截图，角色无从作答：按系统代答接上，链不能卡住。
+          state = chain.markRequested(state, task.key);
+          enqueueGuess(runtime, task.key, task.picture, picture);
+        } else if (hasRenderPending(runtime, 'g', task.picture)) {
+          // 截图还在路上。
+        } else if ((step?.renderTries ?? 0) >= chain.MAX_RENDER_RETRIES) {
+          // 拿不到这幅画的截图，角色无从作答：按系统代答接上，这一轮不能卡住。
           const auto = chain.submitGuess(state, {
-            step: task.step,
+            key: task.key,
             seat: task.seat,
             text: chain.randomWord(state),
             auto: true,
             now: now(),
           });
           if (auto.ok) state = auto.state;
-        } else askRender(runtime, task.picture, 'g');
+        } else {
+          state = chain.markRenderTry(state, task.key);
+          const attempt = chain.stepByKey(state, task.key)?.renderTries ?? 1;
+          runtime.extra.renderAskedAt.set(renderId('g', task.picture, attempt), now());
+        }
       } else if (task.kind === 'finish-draw') {
         // 用户那一棒到点：按画板上现有的内容交，空白也交。
         const result = chain.submitDrawing(state, {
-          step: task.step,
+          key: task.key,
           seat: task.seat,
-          segments: storedSegmentsOf(runtime, task.step),
+          segments: userSegmentsOf(runtime, task.key),
           now: now(),
         });
         if (result.ok) state = result.state;
       } else {
-        const picture = runtime.extra.pictures.get(task.step);
+        const picture = runtime.extra.pictures.get(task.key);
         if (picture) {
-          state = chain.setVoteStatus(state, task.voter, task.step, 'calling');
-          enqueueVote(runtime, task.step, task.voter, picture);
+          state = chain.setVoteStatus(state, task.voter, task.key, 'calling');
+          enqueueVote(runtime, task.key, task.voter, picture);
         } else {
-          state = chain.setVoteStatus(state, task.voter, task.step, 'snapshot');
-          askRender(runtime, task.step, 'v');
+          state = chain.markVoteRender(state, task.voter, task.key);
+          if (!hasRenderPending(runtime, 'v', task.key)) {
+            const tries = chain.voteStateOf(state, task.voter, task.key)?.tries ?? 1;
+            runtime.extra.renderAskedAt.set(renderId('v', task.key, tries), now());
+          }
         }
       }
     }
     if (state !== runtime.state)
       await rt.commit(runtime, state, { seat: null, actor: 'system', action: { op: 'schedule' } });
-  }
-
-  /** 用户那一棒的画：画布文档当作一段静态时间线。 */
-  function storedSegmentsOf(runtime: Runtime, step: number): SegmentMeta[] {
-    const segments = segmentsOf(runtime, step);
-    return segments.map((segment) => ({
-      index: segment.index,
-      startAt: segment.startAt,
-      duration: segment.duration,
-    }));
   }
 
   const rt = createMatchRuntime<chain.ChainState, MatchView, ChainExtra>({
@@ -362,13 +416,7 @@ export function createDrawGuessChainService(options: ChainServiceOptions) {
         } else if (asset.kind === 'drawing')
           drawings.set(asset.round, asset.data as CanvasDocument);
       }
-      return {
-        segments,
-        drawings,
-        pictures: new Map(),
-        renderAskedAt: new Map(),
-        pictureRetries: new Map(),
-      };
+      return { segments, drawings, pictures: new Map(), renderAskedAt: new Map() };
     },
     isFinished: (state) => state.finished,
     eventsOf: (state) => ({ feed: state.feed.length }),
@@ -386,7 +434,7 @@ export function createDrawGuessChainService(options: ChainServiceOptions) {
     input: {
       seat: string;
       purpose: ChainPurpose;
-      step: number;
+      key: number;
       prompt: string;
       schema: Record<string, unknown>;
       image?: string;
@@ -399,7 +447,7 @@ export function createDrawGuessChainService(options: ChainServiceOptions) {
       {
         seat: input.seat,
         purpose: input.purpose,
-        round: input.step,
+        round: input.key,
         prompt: input.prompt,
         schema: input.schema,
         ...(input.image
@@ -419,8 +467,8 @@ export function createDrawGuessChainService(options: ChainServiceOptions) {
       others: state.seats.filter((seat) => seat.id !== seatId).map((seat) => seat.name),
       banter: state.banter,
       roundSeconds: chain.roundSecondsOf(state),
-      step: Math.min(state.current, state.steps.length - 1),
-      stepCount: state.steps.length,
+      round: Math.min(state.round, state.rounds - 1),
+      rounds: state.rounds,
       recentChat: state.feed
         .flatMap((entry) =>
           entry.kind === 'chat' ? [`${names[entry.seat] ?? ''}：${entry.text}`] : [],
@@ -439,7 +487,7 @@ export function createDrawGuessChainService(options: ChainServiceOptions) {
       .addGameChat({
         messageId: randomUUID(),
         matchId: runtime.id,
-        round: runtime.state.current,
+        round: runtime.state.round,
         seatId,
         content: text.slice(0, 400),
         status:
@@ -461,7 +509,7 @@ export function createDrawGuessChainService(options: ChainServiceOptions) {
       });
   }
 
-  /** 任务结束后回到串行队列写结果；局已暂停或局面已变时丢弃。 */
+  /** 任务结束后回到串行队列写结果；局已暂停或这一棒已不在等结果时丢弃。 */
   function settle(runtime: Runtime, guard: () => boolean, apply: () => Promise<void>) {
     return rt
       .serial(runtime, async () => {
@@ -473,28 +521,25 @@ export function createDrawGuessChainService(options: ChainServiceOptions) {
       .catch((error: unknown) => log(`[game-center] 写入结果失败：${errorCode(error)}`));
   }
 
-  const atStep = (runtime: Runtime, step: number) => () =>
-    runtime.state.phase === 'chain' &&
-    runtime.state.current === step &&
-    !runtime.state.steps[step]?.done;
+  const pending = (runtime: Runtime, key: number) => () => chain.isPending(runtime.state, key);
 
-  function enqueueDraw(runtime: Runtime, step: number) {
+  function enqueueDraw(runtime: Runtime, key: number) {
     runtime.queue.enqueue({
       priority: PRIORITY.draw,
       run: async (signal) => {
         const state = runtime.state;
-        const item = state.steps[step];
-        if (!item?.word) return;
-        const base = chainDrawPrompt(promptContext(state, item.seat), { word: item.word });
+        const step = chain.stepByKey(state, key);
+        if (!step?.word) return;
+        const base = chainDrawPrompt(promptContext(state, step.seat), { word: step.word });
         let drawn: { shapes: CanvasVectorShape[]; say?: string } | undefined;
         let feedback = '';
         for (let attempt = 0; attempt < 2 && !drawn; attempt += 1) {
           try {
             const value = chainDrawOutputSchema.parse(
               await callModel(runtime, {
-                seat: item.seat,
+                seat: step.seat,
                 purpose: 'draw',
-                step,
+                key,
                 prompt: feedback
                   ? `${base}\n\n上一次的输出不合格：${feedback}\n请修正后重新给出。`
                   : base,
@@ -504,7 +549,7 @@ export function createDrawGuessChainService(options: ChainServiceOptions) {
             );
             const strokes = parseStrokes(value.strokes, MAX_FIRST_STROKES);
             drawn = {
-              shapes: toCanvasShapes(strokes, `s${step}`),
+              shapes: toCanvasShapes(strokes, `s${key}`),
               ...(value.say ? { say: value.say } : {}),
             };
           } catch (error) {
@@ -515,22 +560,22 @@ export function createDrawGuessChainService(options: ChainServiceOptions) {
           }
         }
         if (signal.aborted) return;
-        await settle(runtime, atStep(runtime, step), async () => {
+        await settle(runtime, pending(runtime, key), async () => {
           if (!drawn) {
-            // 两次都失败：这一棒断棒，下一棒由规则层代答接上。
-            const broken = chain.breakStep(runtime.state, step, now());
+            // 两次都失败：这一棒断棒，这条链下一轮的猜棒由规则层代答接上。
+            const broken = chain.breakStep(runtime.state, key, now());
             if (broken.ok)
               await rt.commit(runtime, broken.state, {
-                seat: item.seat,
+                seat: step.seat,
                 actor: 'system',
-                action: { op: 'break-step', step },
+                action: { op: 'break-step', key },
               });
             return;
           }
           const timeline = buildTimeline(
             drawn.shapes,
             firstDurationFor(chain.roundSecondsOf(runtime.state)),
-            createRng(runtime.state.rng.seed ^ (step + 1)),
+            createRng(runtime.state.rng.seed ^ (key + 1)),
           );
           const segment: StoredSegment = {
             startAt: 0,
@@ -540,47 +585,47 @@ export function createDrawGuessChainService(options: ChainServiceOptions) {
           };
           await options.store.putGameAsset({
             matchId: runtime.id,
-            round: step,
+            round: key,
             kind: 'segment',
             segment: 0,
             data: segment,
             now: now(),
           });
-          runtime.extra.segments.set(step, new Map([[0, segment]]));
+          runtime.extra.segments.set(key, new Map([[0, segment]]));
           const applied = chain.submitDrawing(runtime.state, {
-            step,
-            seat: item.seat,
+            key,
+            seat: step.seat,
             segments: [{ index: 0, startAt: 0, duration: timeline.duration }],
             now: now(),
           });
           if (!applied.ok) return;
           await rt.commit(runtime, applied.state, {
-            seat: item.seat,
+            seat: step.seat,
             actor: 'character',
-            action: { op: 'draw', step },
+            action: { op: 'draw', key },
           });
-          await say(runtime, item.seat, drawn.say);
+          await say(runtime, step.seat, drawn.say);
         });
       },
     });
   }
 
-  function enqueueGuess(runtime: Runtime, step: number, picture: number, image: string) {
+  function enqueueGuess(runtime: Runtime, key: number, picture: number, image: string) {
     runtime.queue.enqueue({
       priority: PRIORITY.guess,
       run: async (signal) => {
         const state = runtime.state;
-        const item = state.steps[step];
-        const painter = state.steps[picture];
-        if (!item || !painter) return;
+        const step = chain.stepByKey(state, key);
+        const painter = chain.stepByKey(state, picture);
+        if (!step || !painter) return;
         let guessed: { guess: string; say?: string | undefined } | undefined;
         try {
           guessed = chainGuessOutputSchema.parse(
             await callModel(runtime, {
-              seat: item.seat,
+              seat: step.seat,
               purpose: 'guess',
-              step,
-              prompt: chainGuessPrompt(promptContext(state, item.seat), {
+              key,
+              prompt: chainGuessPrompt(promptContext(state, step.seat), {
                 painter: chain.seatOf(state, painter.seat).name,
               }),
               schema: jsonSchemaOf(chainGuessOutputSchema),
@@ -592,35 +637,34 @@ export function createDrawGuessChainService(options: ChainServiceOptions) {
           if (signal.aborted) return;
         }
         if (signal.aborted) return;
-        await settle(runtime, atStep(runtime, step), async () => {
+        await settle(runtime, pending(runtime, key), async () => {
           // 调用失败或返回不可用：按系统代答接上，不重试。
           const text = guessed?.guess?.trim();
-          const auto = !text;
           const result = chain.submitGuess(runtime.state, {
-            step,
-            seat: item.seat,
+            key,
+            seat: step.seat,
             text: text || chain.randomWord(runtime.state),
-            ...(auto ? { auto: true } : {}),
+            ...(text ? {} : { auto: true }),
             now: now(),
           });
           if (!result.ok) return;
           await rt.commit(runtime, result.state, {
-            seat: item.seat,
+            seat: step.seat,
             actor: 'character',
-            action: { op: 'guess', step },
+            action: { op: 'guess', key },
           });
-          await say(runtime, item.seat, guessed?.say);
+          await say(runtime, step.seat, guessed?.say);
         });
       },
     });
   }
 
-  function enqueueVote(runtime: Runtime, step: number, voter: string, image: string) {
+  function enqueueVote(runtime: Runtime, key: number, voter: string, image: string) {
     runtime.queue.enqueue({
       priority: PRIORITY.vote,
       run: async (signal) => {
         const state = runtime.state;
-        const drawing = state.steps[step];
+        const drawing = chain.stepByKey(state, key);
         if (!drawing) return;
         let voted: { like: boolean; say?: string | undefined } | undefined;
         try {
@@ -628,7 +672,7 @@ export function createDrawGuessChainService(options: ChainServiceOptions) {
             await callModel(runtime, {
               seat: voter,
               purpose: 'vote',
-              step,
+              key,
               prompt: chainVotePrompt(promptContext(state, voter), {
                 painter: chain.seatOf(state, drawing.seat).name,
               }),
@@ -643,20 +687,20 @@ export function createDrawGuessChainService(options: ChainServiceOptions) {
         if (signal.aborted) return;
         await settle(
           runtime,
-          () => chain.voteStateOf(runtime.state, voter, step)?.status === 'calling',
+          () => chain.voteStateOf(runtime.state, voter, key)?.status === 'calling',
           async () => {
             const next = voted
               ? chain.applyVote(runtime.state, {
                   voter,
-                  step,
+                  key,
                   like: voted.like,
                   ...(voted.say ? { say: voted.say.slice(0, 80) } : {}),
                 })
-              : chain.setVoteStatus(runtime.state, voter, step, 'cancelled');
+              : chain.setVoteStatus(runtime.state, voter, key, 'cancelled');
             await rt.commit(runtime, next, {
               seat: voter,
               actor: 'character',
-              action: { op: 'vote', step },
+              action: { op: 'vote', key },
             });
           },
         );
@@ -670,13 +714,13 @@ export function createDrawGuessChainService(options: ChainServiceOptions) {
       run: async (signal) => {
         const state = runtime.state;
         const speaker = chain.seatOf(state, state.userSeat).name;
-        let reply: unknown;
+        let reply: { say?: string | undefined; silent?: boolean | undefined } | undefined;
         try {
           reply = chainChatOutputSchema.parse(
             await callModel(runtime, {
               seat: seatId,
               purpose: 'chat',
-              step: state.current,
+              key: Math.min(state.round, state.rounds - 1),
               prompt: chainChatPrompt(promptContext(state, seatId), { speaker, text }),
               schema: jsonSchemaOf(chainChatOutputSchema),
               signal,
@@ -685,14 +729,13 @@ export function createDrawGuessChainService(options: ChainServiceOptions) {
         } catch {
           return;
         }
-        if (signal.aborted) return;
-        const value = reply as { say?: string; silent?: boolean };
-        if (value.silent || !value.say) return;
+        if (signal.aborted || !reply || reply.silent || !reply.say) return;
+        const line = reply.say;
         await settle(
           runtime,
           () => true,
           async () => {
-            await say(runtime, seatId, value.say);
+            await say(runtime, seatId, line);
           },
         );
       },
@@ -713,12 +756,25 @@ export function createDrawGuessChainService(options: ChainServiceOptions) {
 
   async function handleSnapshot(runtime: Runtime, requestId: string, image: string) {
     requireActive(runtime);
+    // 旧一次尝试晚到的截图不在等待表里，直接丢掉。
     if (!runtime.extra.renderAskedAt.has(requestId)) return;
-    const step = Number(requestId.split(':')[1]);
-    if (!Number.isInteger(step)) return;
+    const parsed = parseRenderId(requestId);
+    if (!parsed) return;
     runtime.extra.renderAskedAt.delete(requestId);
-    runtime.extra.pictures.set(step, image);
-    runtime.extra.pictureRetries.delete(step);
+    runtime.extra.pictures.set(parsed.key, image);
+    if (parsed.prefix === 'v') {
+      // 拿到图了：等这幅画的票全部退回等待，由 schedule 发起调用。
+      let state = runtime.state;
+      for (const voter of Object.keys(state.votes))
+        if (chain.voteStateOf(state, voter, parsed.key)?.status === 'snapshot')
+          state = chain.setVoteStatus(state, voter, parsed.key, 'waiting');
+      if (state !== runtime.state)
+        await rt.commit(runtime, state, {
+          seat: null,
+          actor: 'system',
+          action: { op: 'snapshot', requestId },
+        });
+    }
   }
 
   async function userChat(runtime: Runtime, text: string, clientActionId: string) {
@@ -734,7 +790,7 @@ export function createDrawGuessChainService(options: ChainServiceOptions) {
         ? pickReplier({ text, characters, pacing: next.pacing })
         : undefined;
     if (replier) next = chain.countUserReply(next);
-    const step = next.current;
+    const round = next.round;
     const outcome = await rt.commit(
       runtime,
       next,
@@ -746,7 +802,7 @@ export function createDrawGuessChainService(options: ChainServiceOptions) {
       .addGameChat({
         messageId: randomUUID(),
         matchId: runtime.id,
-        round: step,
+        round,
         seatId: next.userSeat,
         content: text,
         status: 'shown',
@@ -760,7 +816,6 @@ export function createDrawGuessChainService(options: ChainServiceOptions) {
     const state = chain.createChainMatch({
       seed: input.seed,
       banter: input.banter,
-      laps: input.laps,
       ...(input.roundSeconds ? { roundSeconds: input.roundSeconds } : {}),
       ...(input.wordPool ? { wordPool: input.wordPool } : {}),
       seats: input.seats,
@@ -773,7 +828,6 @@ export function createDrawGuessChainService(options: ChainServiceOptions) {
       ruleVersion: RULE_VERSION,
       options: {
         mode: 'chain',
-        drawsEach: input.laps,
         banter: input.banter,
         roundSeconds: chain.roundSecondsOf(state),
         ...(input.wordBankId ? { wordBankId: input.wordBankId } : {}),
@@ -798,6 +852,13 @@ export function createDrawGuessChainService(options: ChainServiceOptions) {
     const runtime = await rt.load(id);
     await rt.serial(runtime, () => schedule(runtime));
     return view(runtime);
+  }
+
+  /** 用户在这一轮要交的那一棒；不是这一棒时报规则错误。 */
+  function userKey(runtime: Runtime, key: number): number {
+    const step = chain.userStep(runtime.state);
+    if (!step || chain.keyOf(runtime.state, step) !== key) throw new GameCenterError('game-rule');
+    return key;
   }
 
   /** 接龙局的请求。match-service 按模式路由到这里。 */
@@ -847,12 +908,7 @@ export function createDrawGuessChainService(options: ChainServiceOptions) {
           input.matchId,
           async (runtime) => {
             requireActive(runtime);
-            const result = chain.chooseOrigin(
-              runtime.state,
-              runtime.state.userSeat,
-              input.choice,
-              now(),
-            );
+            const result = chain.chooseOrigin(runtime.state, input.choice, now());
             if (!result.ok) throw new GameCenterError('game-rule');
             await rt.commit(
               runtime,
@@ -872,21 +928,20 @@ export function createDrawGuessChainService(options: ChainServiceOptions) {
           input.matchId,
           async (runtime) => {
             requireActive(runtime);
-            const step = runtime.state.current;
+            const step = chain.userStep(runtime.state);
+            if (!step) throw new GameCenterError('game-rule');
+            const key = chain.keyOf(runtime.state, step);
             const result = chain.submitGuess(runtime.state, {
-              step,
+              key,
               seat: runtime.state.userSeat,
               text: input.text,
               now: now(),
             });
-            if (result.ok === false) {
-              if (result.error === 'timeout') await systemTick(runtime);
-              throw new GameCenterError('game-rule');
-            }
+            if (result.ok === false) throw new GameCenterError('game-rule');
             await rt.commit(
               runtime,
               result.state,
-              { seat: runtime.state.userSeat, actor: 'user', action: { op: 'guess', step } },
+              { seat: runtime.state.userSeat, actor: 'user', action: { op: 'guess', key } },
               input.clientActionId,
             );
           },
@@ -897,10 +952,11 @@ export function createDrawGuessChainService(options: ChainServiceOptions) {
           input.matchId,
           async (runtime) => {
             requireActive(runtime);
+            const key = userKey(runtime, input.step);
             const result = chain.submitDrawing(runtime.state, {
-              step: input.step,
+              key,
               seat: runtime.state.userSeat,
-              segments: storedSegmentsOf(runtime, input.step),
+              segments: userSegmentsOf(runtime, key),
               now: now(),
             });
             if (!result.ok) throw new GameCenterError('game-rule');
@@ -910,7 +966,7 @@ export function createDrawGuessChainService(options: ChainServiceOptions) {
               {
                 seat: runtime.state.userSeat,
                 actor: 'user',
-                action: { op: 'submit-drawing', step: input.step },
+                action: { op: 'submit-drawing', key },
               },
               input.clientActionId,
             );
@@ -920,12 +976,14 @@ export function createDrawGuessChainService(options: ChainServiceOptions) {
       case 'turn-shown':
         return rt.act(input.matchId, async (runtime) => {
           if (runtime.status !== 'active') return;
-          const next = chain.markShown(runtime.state, input.step, now());
+          const step = chain.userStep(runtime.state);
+          if (!step || chain.keyOf(runtime.state, step) !== input.step) return;
+          const next = chain.markShown(runtime.state, now());
           if (next !== runtime.state)
             await rt.commit(runtime, next, {
               seat: runtime.state.userSeat,
               actor: 'user',
-              action: { op: 'turn-shown', step: input.step },
+              action: { op: 'turn-shown', key: input.step },
             });
         });
       case 'vote':
@@ -942,7 +1000,7 @@ export function createDrawGuessChainService(options: ChainServiceOptions) {
               {
                 seat: runtime.state.userSeat,
                 actor: 'user',
-                action: { op: 'vote', step: input.step },
+                action: { op: 'vote', key: input.step },
               },
               input.clientActionId,
             );
@@ -979,8 +1037,15 @@ export function createDrawGuessChainService(options: ChainServiceOptions) {
         const runtime = await rt.load(input.matchId);
         await rt.serial(runtime, async () => {
           const { state } = runtime;
-          const step = state.steps[input.round];
-          if (state.finished || state.current !== input.round || step?.seat !== state.userSeat)
+          const step = chain.userStep(state);
+          if (
+            state.finished ||
+            state.phase !== 'rounds' ||
+            !step ||
+            step.done ||
+            step.kind !== 'draw' ||
+            chain.keyOf(state, step) !== input.round
+          )
             return;
           await options.store.putGameAsset({
             matchId: runtime.id,

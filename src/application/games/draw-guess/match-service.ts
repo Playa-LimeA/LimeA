@@ -893,7 +893,6 @@ export function createDrawGuessService(options: DrawGuessServiceOptions) {
         seatModels: seatModelBySeat,
         modelLabel: model?.label ?? '',
         banter: input.banter as BanterLevel,
-        laps: input.drawsEach,
         ...(input.roundSeconds ? { roundSeconds: input.roundSeconds } : {}),
         ...(wordBank ? { wordBankId: wordBank.bankId, wordPool: wordBank.words } : {}),
         characterRevisions: Object.fromEntries(

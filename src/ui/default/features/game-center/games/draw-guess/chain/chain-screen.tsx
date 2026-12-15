@@ -1,10 +1,14 @@
-import { Pause, Pencil, Send } from 'lucide-react';
+import { Check, Hourglass, Send } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { CSSProperties, FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { CanvasDocument, CanvasEditor } from '@limea/plugin-api/canvas';
 import type { ChainView } from '../../../../../../../shared/games/draw-guess/chain-view';
-import type { FeedEntry, MatchView } from '../../../../../../../shared/games/draw-guess/view';
+import type {
+  DrawingSegment,
+  FeedEntry,
+  MatchView,
+} from '../../../../../../../shared/games/draw-guess/view';
 import { mountCanvas } from '../../../../canvas/canvas-editor';
 import { Feed } from '../feed';
 import type { MatchAction } from '../match-client';
@@ -13,7 +17,10 @@ import { Picture } from './picture';
 
 const SAVE_DELAY_MS = 1500;
 
-/** 接龙对局页：轮到用户就画或猜，否则只显示进度和聊天，不泄露任何画面。 */
+/**
+ * 接龙对局页：每一轮用户都有一棒，画或猜；交完就等其他人。
+ * 只显示每个人这一轮交了没有，不泄露别的链的画和词。
+ */
 export function ChainScreen({
   view,
   chain,
@@ -29,26 +36,25 @@ export function ChainScreen({
   feed: readonly FeedEntry[];
   elapsed: number;
   act: (action: MatchAction) => Promise<unknown>;
-  onDrawing: (step: number, document: CanvasDocument) => void;
+  onDrawing: (key: number, document: CanvasDocument) => void;
 }) {
   const { t } = useTranslation('shell');
   const left =
     chain.limit !== null && view.status === 'active'
       ? Math.max(0, Math.ceil(chain.limit - elapsed))
       : null;
-  const step = chain.steps[chain.current];
-  const actor = step ? (faces[step.seat]?.name ?? '') : '';
+  const task = chain.task;
 
   return (
     <section className="dg-chain">
       <header className="dg-chain-head">
         <p className="dg-eyebrow">
-          {t('gameCenter.drawGuess.chain.stepOf', {
-            index: Math.min(chain.current, chain.stepCount - 1) + 1,
-            count: chain.stepCount,
+          {t('gameCenter.drawGuess.chain.roundOf', {
+            index: Math.min(chain.round, chain.rounds - 1) + 1,
+            count: chain.rounds,
           })}
         </p>
-        <ChainTrack chain={chain} faces={faces} />
+        <RoundProgress chain={chain} faces={faces} />
         {left !== null && (
           <p className="dg-chain-clock">{t('gameCenter.drawGuess.seconds', { count: left })}</p>
         )}
@@ -61,23 +67,26 @@ export function ChainScreen({
             left={left ?? 0}
             onChoose={(choice) => void act({ op: 'choose-word', choice })}
           />
-        ) : chain.mine && chain.myWord !== undefined ? (
+        ) : task && !task.done && task.kind === 'draw' && task.word !== undefined ? (
           <MyDrawing
-            step={chain.current}
-            word={chain.myWord}
+            key={task.key}
+            step={task.key}
+            word={task.word}
             readOnly={view.status !== 'active'}
             onDrawing={onDrawing}
-            onDone={() => void act({ op: 'submit-drawing', step: chain.current })}
+            onDone={() => void act({ op: 'submit-drawing', step: task.key })}
           />
-        ) : chain.mine ? (
+        ) : task && !task.done && task.kind === 'guess' ? (
           <MyGuess
-            step={chain.current}
-            chain={chain}
-            onShown={() => void act({ op: 'turn-shown', step: chain.current })}
+            key={task.key}
+            step={task.key}
+            picture={task.picture ?? []}
+            awaitingShown={Boolean(chain.awaitingShown)}
+            onShown={() => void act({ op: 'turn-shown', step: task.key })}
             onGuess={(text) => void act({ op: 'guess', text })}
           />
         ) : (
-          <Waiting actor={actor} kind={step?.kind ?? 'draw'} thinking={view.thinking} />
+          <Waiting chain={chain} faces={faces} thinking={view.thinking} />
         )}
       </div>
 
@@ -92,32 +101,27 @@ export function ChainScreen({
   );
 }
 
-/** 顶部进度条：只显示每一棒是谁、画还是猜、有没有完成，不显示任何内容。 */
-function ChainTrack({ chain, faces }: { chain: ChainView; faces: Record<string, PlayerFace> }) {
+/** 这一轮每个人交了没有：头像加勾，不显示任何内容。 */
+function RoundProgress({ chain, faces }: { chain: ChainView; faces: Record<string, PlayerFace> }) {
   const { t } = useTranslation('shell');
   return (
     <ol className="dg-chain-track">
-      {chain.steps.map((step) => {
-        const face = faces[step.seat];
+      {chain.progress.map((item) => {
+        const face = faces[item.seat];
         return (
           <li
             className="dg-chain-node"
-            data-current={step.index === chain.current || undefined}
-            data-done={step.done || undefined}
-            key={step.index}
+            data-done={item.done || undefined}
+            key={item.seat}
             style={{ '--node': face?.color ?? '#888' } as CSSProperties}
             title={t(
-              step.kind === 'draw'
-                ? 'gameCenter.drawGuess.chain.nodeDraw'
-                : 'gameCenter.drawGuess.chain.nodeGuess',
+              item.done
+                ? 'gameCenter.drawGuess.chain.nodeDone'
+                : 'gameCenter.drawGuess.chain.nodeWorking',
               { name: face?.name ?? '' },
             )}
           >
-            {step.kind === 'draw' ? (
-              <Pencil aria-hidden="true" size={14} />
-            ) : (
-              <span aria-hidden="true">?</span>
-            )}
+            {item.done ? <Check aria-hidden="true" size={14} /> : [...(face?.name ?? '?')][0]}
           </li>
         );
       })}
@@ -224,12 +228,14 @@ function MyDrawing({
 /** 轮到用户猜：只给上一棒的画，渲染出来后回报一次，倒计时才开始。 */
 function MyGuess({
   step,
-  chain,
+  picture,
+  awaitingShown,
   onShown,
   onGuess,
 }: {
   step: number;
-  chain: ChainView;
+  picture: readonly DrawingSegment[];
+  awaitingShown: boolean;
   onShown: () => void;
   onGuess: (text: string) => void;
 }) {
@@ -237,12 +243,12 @@ function MyGuess({
   const [text, setText] = useState('');
   const reported = useRef<number | undefined>(undefined);
   useEffect(() => {
-    if (!chain.awaitingShown || reported.current === step) return;
+    if (!awaitingShown || reported.current === step) return;
     reported.current = step;
     onShown();
     // onShown 每帧都是新函数，这里只在棒次变化时回报一次。
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [chain.awaitingShown, step]);
+  }, [awaitingShown, step]);
   const submit = (event: FormEvent) => {
     event.preventDefault();
     const trimmed = text.trim();
@@ -250,18 +256,11 @@ function MyGuess({
     setText('');
     onGuess(trimmed);
   };
-  if (chain.brokenBefore)
-    return (
-      <section className="dg-chain-broken">
-        <h2>{t('gameCenter.drawGuess.chain.brokenTitle')}</h2>
-        <p className="dg-muted">{t('gameCenter.drawGuess.chain.brokenHint')}</p>
-      </section>
-    );
   return (
     <div className="dg-chain-guess">
       <p className="dg-chain-word">{t('gameCenter.drawGuess.chain.guessHint')}</p>
       <div className="dg-canvas-frame">
-        <Picture segments={chain.myPicture ?? []} />
+        <Picture segments={picture} />
       </div>
       <form className="dg-chain-input" onSubmit={submit}>
         <input
@@ -279,31 +278,35 @@ function MyGuess({
   );
 }
 
-/** 不轮到用户：只说现在轮到谁、在做什么。 */
+/** 用户这一棒交完了：说明还在等谁；这一棒是系统代答的要说明原因。 */
 function Waiting({
-  actor,
-  kind,
+  chain,
+  faces,
   thinking,
 }: {
-  actor: string;
-  kind: 'draw' | 'guess';
+  chain: ChainView;
+  faces: Record<string, PlayerFace>;
   thinking: boolean;
 }) {
   const { t } = useTranslation('shell');
+  const pending = chain.progress
+    .filter((item) => !item.done)
+    .map((item) => faces[item.seat]?.name ?? '')
+    .filter(Boolean);
+  if (chain.task?.brokenBefore)
+    return (
+      <section className="dg-chain-broken">
+        <h2>{t('gameCenter.drawGuess.chain.brokenTitle')}</h2>
+        <p className="dg-muted">{t('gameCenter.drawGuess.chain.brokenHint')}</p>
+      </section>
+    );
   return (
     <section className="dg-chain-waiting">
-      {kind === 'draw' ? (
-        <Pencil aria-hidden="true" size={28} />
-      ) : (
-        <Pause aria-hidden="true" size={28} />
-      )}
+      <Hourglass aria-hidden="true" size={28} />
       <h2>
-        {t(
-          kind === 'draw'
-            ? 'gameCenter.drawGuess.chain.waitingDraw'
-            : 'gameCenter.drawGuess.chain.waitingGuess',
-          { name: actor },
-        )}
+        {pending.length > 0
+          ? t('gameCenter.drawGuess.chain.waitingOthers', { names: pending.join('、') })
+          : t('gameCenter.drawGuess.chain.waitingNext')}
       </h2>
       <p className="dg-muted">
         {t(

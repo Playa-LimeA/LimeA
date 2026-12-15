@@ -7,6 +7,7 @@ import {
   CHAIN_VOTE_POINTS,
   ROUND_SECONDS,
   isCorrectGuess,
+  mentionsAnswer,
   normalizeGuess,
 } from '../../../shared/games/draw-guess/scoring.ts';
 import type { ChainSeatScore } from '../../../shared/games/draw-guess/chain-view.ts';
@@ -15,8 +16,8 @@ import { createRng, randomInt, shuffle, type RngState } from '../kernel/rng.ts';
 import { checkCharacterLine, emptyPacing, recordLine, type LinePacing } from './chat.ts';
 import {
   CHOOSE_SECONDS,
-  MAX_GUESS_CHARS,
   MAX_CHAT_CHARS,
+  MAX_GUESS_CHARS,
   elapsed,
   pauseClock,
   resumeClock,
@@ -28,40 +29,52 @@ import { WORDS, type Word } from './words.ts';
 
 /**
  * 接龙模式的规则：纯函数。时间和随机数都由调用方传入，不读时钟、不访问数据库、不调用模型。
- * 棒次表在开局时算好并固定；每一棒的 word 是“这一棒的词”——画棒是要画的词，猜棒是猜出来的词。
+ *
+ * N 个人有 N 条链，第 k 条链的原词归 order[k]。第 r 轮里，第 k 条链的那一棒由
+ * order[(k + r) mod N] 负责；偶数轮画、奇数轮猜。所以每一轮里每个人恰好负责一条链的一棒。
+ * N 为偶数时共 N 轮，奇数时 N − 1 轮，保证每条链都以猜结尾。一轮所有链都交了才进下一轮。
  */
 
 export type ChainStepKind = 'draw' | 'guess';
-export type ChainPhase = 'choosing' | 'chain' | 'reveal' | 'done';
+export type ChainPhase = 'choosing' | 'rounds' | 'reveal' | 'done';
 export type VoteStatus = 'waiting' | 'snapshot' | 'calling' | 'like' | 'skip' | 'cancelled';
 
 /** 离屏截图最多重试几次，超过就按弃票（投票）或代答（猜棒）处理。 */
 export const MAX_RENDER_RETRIES = 3;
 
 export interface ChainStepState {
-  index: number;
+  chain: number;
+  round: number;
   seat: string;
   kind: ChainStepKind;
   /** 画棒是要画的词，猜棒是猜出来的词；还没定下来时为空。 */
   word?: string;
   /** 这一棒的词由系统代答。 */
   auto?: boolean;
-  /** 该画却没画出来。 */
+  /** 该画却没画出来（角色作画两次都失败）。 */
   broken?: boolean;
+  /** 交上来的画没有任何图形。 */
+  blank?: boolean;
   /** 画棒的画：时间线段落元数据，画本身在 game_assets。 */
   segments?: SegmentMeta[];
   done?: boolean;
   /** 角色的调用已经发起，避免重复排队。 */
   requested?: boolean;
-  /** 用户的猜棒：界面已经渲染出输入框。 */
-  shown?: boolean;
+  /** 角色猜这一棒时，离屏截图已经要过几次。 */
+  renderTries?: number;
+}
+
+export interface ChainLine {
+  /** 这条链的原词；用户那条在选定之前为空。 */
+  origin?: Word;
+  steps: ChainStepState[];
 }
 
 export interface VoteState {
   status: VoteStatus;
   say?: string;
-  /** 离屏截图已经重试过几次。 */
-  retries?: number;
+  /** 离屏截图已经要过几次。 */
+  tries?: number;
 }
 
 export interface ChainState {
@@ -69,23 +82,26 @@ export interface ChainState {
   mode: 'chain';
   rng: RngState;
   banter: BanterLevel;
-  /** 单棒作画时长（秒）；缺省按 ROUND_SECONDS。 */
+  /** 单轮作画时长（秒）；缺省按 ROUND_SECONDS。 */
   roundSeconds?: number;
   /** 本局固化的主题题库词池；使用内置词库时不存。 */
   wordPool?: Word[];
   seats: SeatState[];
   userSeat: string;
-  laps: 1 | 2;
-  steps: ChainStepState[];
-  /** 当前棒次；走查开始后等于总棒数。 */
-  current: number;
+  /** 座位顺序：用户固定第 0 位。 */
+  order: string[];
+  /** 总轮数。 */
+  rounds: number;
+  chains: ChainLine[];
+  /** 当前轮；走查开始后等于总轮数。 */
+  round: number;
   phase: ChainPhase;
-  /** 第 0 棒的候选词。 */
+  /** 用户原词的候选词。 */
   choices: Word[];
-  /** 原词，用户选定后才有。 */
-  origin?: Word;
   clock: Clock;
-  /** 投票人 → 画的棒次 → 状态。 */
+  /** 用户这一轮的猜棒已经在界面上显示出来。 */
+  shown: boolean;
+  /** 投票人 → 一棒的编号 → 状态。 */
   votes: Record<string, Record<string, VoteState>>;
   /** 走查已经放完的步数。 */
   revealAt: number;
@@ -104,7 +120,6 @@ export interface ChainState {
 export interface NewChainInput {
   seed: number;
   banter: BanterLevel;
-  laps: 1 | 2;
   roundSeconds?: number;
   wordPool?: readonly Word[];
   seats: SeatState[];
@@ -114,6 +129,25 @@ export interface NewChainInput {
 export function roundSecondsOf(state: Pick<ChainState, 'roundSeconds'>): number {
   const seconds = state.roundSeconds;
   return typeof seconds === 'number' && seconds > 0 ? seconds : ROUND_SECONDS;
+}
+
+/** N 为偶数时 N 轮，奇数时 N − 1 轮。 */
+export function roundsFor(size: number): number {
+  return size % 2 === 0 ? size : size - 1;
+}
+
+/** 一棒的编号：第 k 条链第 r 轮是 k × R + r。画布文档、时间线和模型调用记录都用它。 */
+export function stepKey(state: Pick<ChainState, 'rounds'>, chain: number, round: number): number {
+  return chain * state.rounds + round;
+}
+
+export function stepByKey(state: ChainState, key: number): ChainStepState | undefined {
+  const chain = Math.floor(key / state.rounds);
+  return state.chains[chain]?.steps[key % state.rounds];
+}
+
+export function keyOf(state: Pick<ChainState, 'rounds'>, step: ChainStepState): number {
+  return stepKey(state, step.chain, step.round);
 }
 
 function running(now: number): Clock {
@@ -134,66 +168,62 @@ export function seatOf(state: ChainState, id: string): SeatState {
   return found;
 }
 
-export function stepOf(state: ChainState, index: number): ChainStepState | undefined {
-  return state.steps[index];
+/** 当前这一轮的每一棒（每条链一棒）。 */
+export function roundSteps(state: ChainState, round = state.round): ChainStepState[] {
+  return state.chains.flatMap((line) => (line.steps[round] ? [line.steps[round]] : []));
 }
 
-export function currentStep(state: ChainState): ChainStepState | undefined {
-  return state.steps[state.current];
+/** 用户在这一轮负责的那一棒。 */
+export function userStep(state: ChainState): ChainStepState | undefined {
+  return roundSteps(state).find((step) => step.seat === state.userSeat);
 }
 
-/** 画棒按棒次升序列出；断棒的没有画，不算在内。 */
+/** 所有链上已经画出来的画，按（链号、轮次）排序；断棒和空白画不算。 */
 export function drawingSteps(state: ChainState): ChainStepState[] {
-  return state.steps.filter((step) => step.kind === 'draw' && step.done && !step.broken);
+  return state.chains.flatMap((line) =>
+    line.steps.filter((step) => step.kind === 'draw' && step.done && !step.broken && !step.blank),
+  );
 }
 
 // ---------- 开局 ----------
 
-/** 一易、一中、一难，彼此不重复。 */
-function pickChoices(rng: RngState, wordPool?: readonly Word[]): Word[] {
-  const catalog = wordPool && wordPool.length >= 3 ? wordPool : WORDS;
-  const chosen = new Set<string>();
+/** 从词池里取不重复的词。 */
+function takeWords(rng: RngState, pool: readonly Word[], used: Set<string>, count: number): Word[] {
+  const picked: Word[] = [];
+  for (let i = 0; i < count; i += 1) {
+    const unused = pool.filter((word) => !used.has(word.answer));
+    const source = unused.length > 0 ? unused : pool;
+    const word = source[randomInt(rng, 0, source.length - 1)]!;
+    used.add(word.answer);
+    picked.push({ ...word, aliases: [...word.aliases] });
+  }
+  return picked;
+}
+
+/** 用户的候选词：一易一中一难，避开已经分给角色的原词。 */
+function pickChoices(rng: RngState, pool: readonly Word[], used: Set<string>): Word[] {
   return ([1, 2, 3] as const).map((difficulty) => {
-    const remaining = catalog.filter((word) => !chosen.has(word.answer));
+    const remaining = pool.filter((word) => !used.has(word.answer));
     const tier = remaining.filter((word) => word.difficulty === difficulty);
-    const list = tier.length > 0 ? tier : remaining.length > 0 ? remaining : catalog;
-    const picked = list[randomInt(rng, 0, list.length - 1)]!;
-    chosen.add(picked.answer);
-    return picked;
+    const list = tier.length > 0 ? tier : remaining.length > 0 ? remaining : pool;
+    const word = list[randomInt(rng, 0, list.length - 1)]!;
+    used.add(word.answer);
+    return { ...word, aliases: [...word.aliases] };
   });
 }
 
-/**
- * 棒次表：用户固定第 0 棒，角色按种子打乱接在后面。偶数棒画、奇数棒猜；
- * 座位数为偶数时第二圈整体后移一位，让每个人既画过也猜过；总棒数为奇数时补一棒，
- * 保证最后一棒是猜。
- */
-export function buildSteps(
-  rng: RngState,
-  seats: readonly SeatState[],
-  userSeat: string,
-  laps: 1 | 2,
-): ChainStepState[] {
-  const characters = shuffle(
-    rng,
-    seats.filter((item) => item.id !== userSeat).map((item) => item.id),
-  );
-  const order = [userSeat, ...characters];
+/** 建链：第 k 条链第 r 轮由 order[(k + r) mod N] 负责，偶数轮画、奇数轮猜。 */
+export function buildChains(order: readonly string[]): ChainLine[] {
   const size = order.length;
-  const steps: ChainStepState[] = [];
-  for (let lap = 0; lap < laps; lap += 1) {
-    const shift = size % 2 === 0 ? lap % size : 0;
-    for (let position = 0; position < size; position += 1) {
-      const index = steps.length;
-      steps.push({
-        index,
-        seat: order[(position + shift) % size]!,
-        kind: index % 2 === 0 ? 'draw' : 'guess',
-      });
-    }
-  }
-  if (steps.length % 2 === 1) steps.push({ index: steps.length, seat: order[0]!, kind: 'guess' });
-  return steps;
+  const rounds = roundsFor(size);
+  return order.map((_, chain) => ({
+    steps: Array.from({ length: rounds }, (_, round) => ({
+      chain,
+      round,
+      seat: order[(chain + round) % size]!,
+      kind: round % 2 === 0 ? ('draw' as const) : ('guess' as const),
+    })),
+  }));
 }
 
 export function createChainMatch(input: NewChainInput): ChainState {
@@ -202,7 +232,23 @@ export function createChainMatch(input: NewChainInput): ChainState {
   if (users.length !== 1) throw new Error('需要且只能有一位用户');
   const rng = createRng(input.seed);
   const userSeat = users[0]!.id;
-  const steps = buildSteps(rng, input.seats, userSeat, input.laps);
+  const order = [
+    userSeat,
+    ...shuffle(
+      rng,
+      input.seats.filter((item) => item.id !== userSeat).map((item) => item.id),
+    ),
+  ];
+  const chains = buildChains(order);
+  const pool = input.wordPool && input.wordPool.length >= 3 ? input.wordPool : WORDS;
+  const used = new Set<string>();
+  // 角色的原词开局就分好，第 0 轮的作画调用可以立刻发出。
+  const origins = takeWords(rng, pool, used, order.length - 1);
+  origins.forEach((word, index) => {
+    const line = chains[index + 1]!;
+    line.origin = word;
+    line.steps[0]!.word = word.answer;
+  });
   return {
     version: 1,
     mode: 'chain',
@@ -216,12 +262,14 @@ export function createChainMatch(input: NewChainInput): ChainState {
       : {}),
     seats: input.seats,
     userSeat,
-    laps: input.laps,
-    steps,
-    current: 0,
+    order,
+    rounds: roundsFor(order.length),
+    chains,
+    round: 0,
     phase: 'choosing',
-    choices: pickChoices(rng, input.wordPool),
+    choices: pickChoices(rng, pool, used),
     clock: running(input.now),
+    shown: false,
     votes: {},
     revealAt: 0,
     feed: [],
@@ -235,14 +283,14 @@ export function createChainMatch(input: NewChainInput): ChainState {
 
 // ---------- 时钟 ----------
 
-/** 角色那一棒在等模型，不计时；用户的猜棒要等界面回报已显示。 */
+/** 用户这一棒的时限；用户这一轮已经交了，或者不在选词和轮次阶段时为空。 */
 export function limitOf(state: ChainState): number | null {
   if (state.phase === 'choosing') return CHOOSE_SECONDS;
-  if (state.phase !== 'chain') return null;
-  const step = currentStep(state);
-  if (!step || seatOf(state, step.seat).kind !== 'user') return null;
+  if (state.phase !== 'rounds') return null;
+  const step = userStep(state);
+  if (!step || step.done) return null;
   if (step.kind === 'draw') return roundSecondsOf(state);
-  return step.shown ? CHAIN_GUESS_SECONDS : CHAIN_SHOWN_FALLBACK_SECONDS;
+  return state.shown ? CHAIN_GUESS_SECONDS : CHAIN_SHOWN_FALLBACK_SECONDS;
 }
 
 export function stepElapsed(state: ChainState, now: number): number {
@@ -258,41 +306,50 @@ function pushFeed(state: ChainState, entry: DistributiveOmit<FeedEntry, 'id'>): 
 
 type DistributiveOmit<T, K extends keyof T> = T extends unknown ? Omit<T, K> : never;
 
-/** 本局词池；没有主题题库时就是内置词库。 */
 function poolOf(state: ChainState): readonly Word[] {
   return state.wordPool && state.wordPool.length > 0 ? state.wordPool : WORDS;
 }
 
 /** 系统代答：从词池随机取一个词，优先避开本局已经出现过的。 */
 export function randomWord(state: ChainState): string {
-  const used = new Set(state.steps.flatMap((step) => (step.word ? [step.word] : [])));
+  const used = new Set(
+    state.chains.flatMap((line) => line.steps.flatMap((step) => (step.word ? [step.word] : []))),
+  );
   const pool = poolOf(state);
   const unused = pool.filter((word) => !used.has(word.answer));
   const source = unused.length > 0 ? unused : pool;
   return source[randomInt(state.rng, 0, source.length - 1)]!.answer;
 }
 
-/** 这一棒完成后进入下一棒；最后一棒完成后进入走查。 */
-function advance(state: ChainState, now: number): void {
-  const next = state.current + 1;
-  if (next >= state.steps.length) {
-    enterReveal(state, now);
-    return;
+function roundComplete(state: ChainState): boolean {
+  return roundSteps(state).every((step) => step.done);
+}
+
+/** 这一轮交齐了就进下一轮；最后一轮交齐后进入走查。新一轮里没有画可看的猜棒直接代答。 */
+function settleRound(state: ChainState, now: number): void {
+  for (let guard = 0; guard <= state.rounds && state.phase === 'rounds'; guard += 1) {
+    if (!roundComplete(state)) return;
+    const next = state.round + 1;
+    if (next >= state.rounds) {
+      enterReveal(state, now);
+      return;
+    }
+    state.round = next;
+    state.clock = running(now);
+    state.shown = false;
+    // 每一轮的发言额度重新计算。
+    state.pacing = emptyPacing();
+    for (const line of state.chains) {
+      const step = line.steps[next]!;
+      const previous = line.steps[next - 1]!;
+      if (step.kind === 'draw') step.word = previous.word ?? randomWord(state);
+      else if (previous.broken || previous.blank) {
+        step.word = randomWord(state);
+        step.auto = true;
+        step.done = true;
+      }
+    }
   }
-  state.current = next;
-  state.phase = 'chain';
-  state.clock = running(now);
-  const step = state.steps[next]!;
-  // 上一棒断棒时这一棒没有画可看，直接代答，不让任何人对着空白作答。
-  if (step.kind === 'guess' && state.steps[next - 1]?.broken) {
-    step.word = randomWord(state);
-    step.auto = true;
-    step.done = true;
-    advance(state, now);
-    return;
-  }
-  // 画棒的词就是上一棒猜出来的词。
-  if (step.kind === 'draw') step.word = state.steps[next - 1]?.word ?? randomWord(state);
 }
 
 export type ChainError = 'not-your-turn' | 'wrong-phase' | 'timeout' | 'invalid' | 'finished';
@@ -304,104 +361,112 @@ function fail(error: ChainError): { ok: false; error: ChainError } {
   return { ok: false, error };
 }
 
-/** 用户给整条链选第一个词。 */
-export function chooseOrigin(
-  state: ChainState,
-  seatId: string,
-  choice: number,
-  now: number,
-): ChainResult {
+function startRounds(state: ChainState, word: Word, now: number): void {
+  const line = state.chains[0]!;
+  line.origin = { ...word, aliases: [...word.aliases] };
+  line.steps[0]!.word = word.answer;
+  state.phase = 'rounds';
+  state.clock = running(now);
+  state.shown = false;
+  // 选词期间角色可能已经把第 0 轮都画完了。
+  settleRound(state, now);
+}
+
+/** 用户给自己的那条链选原词。 */
+export function chooseOrigin(state: ChainState, choice: number, now: number): ChainResult {
   if (state.finished) return fail('finished');
   if (state.phase !== 'choosing') return fail('wrong-phase');
-  if (seatId !== state.userSeat || state.steps[0]?.seat !== seatId) return fail('not-your-turn');
   const word = state.choices[choice];
   if (!word) return fail('invalid');
   const next = clone(state);
-  startChain(next, word, now);
+  startRounds(next, word, now);
   return { ok: true, state: next, value: undefined };
 }
 
-function startChain(state: ChainState, word: Word, now: number): void {
-  state.origin = { ...word, aliases: [...word.aliases] };
-  state.phase = 'chain';
-  state.clock = running(now);
-  state.steps[0]!.word = word.answer;
+export function markRequested(state: ChainState, key: number): ChainState {
+  const next = clone(state);
+  const step = stepByKey(next, key);
+  if (step) step.requested = true;
+  return next;
 }
 
-export function markRequested(state: ChainState, step: number): ChainState {
+/** 角色猜棒要截图时记一次尝试；返回这次尝试的序号（从 1 开始）。 */
+export function markRenderTry(state: ChainState, key: number): ChainState {
   const next = clone(state);
-  const item = next.steps[step];
-  if (item) item.requested = true;
+  const step = stepByKey(next, key);
+  if (step) step.renderTries = (step.renderTries ?? 0) + 1;
   return next;
 }
 
 /** 用户的猜棒：界面渲染出输入框后才开始走 20 秒。 */
-export function markShown(state: ChainState, step: number, now: number): ChainState {
-  const item = state.steps[step];
-  if (
-    state.phase !== 'chain' ||
-    state.current !== step ||
-    !item ||
-    item.kind !== 'guess' ||
-    item.seat !== state.userSeat ||
-    item.shown
-  )
+export function markShown(state: ChainState, now: number): ChainState {
+  const step = userStep(state);
+  if (state.phase !== 'rounds' || !step || step.kind !== 'guess' || step.done || state.shown)
     return state;
   const next = clone(state);
-  next.steps[step]!.shown = true;
+  next.shown = true;
   next.clock = running(now);
   return next;
 }
 
-/** 交一棒画：segments 由调用方从画布文档或生成的时间线给出。 */
+/** 这一棒是否还在等结果：属于当前轮且未交。调用返回时用它丢弃过期结果。 */
+export function isPending(state: ChainState, key: number): boolean {
+  const step = stepByKey(state, key);
+  if (!step || step.done) return false;
+  if (state.phase === 'choosing') return step.round === 0 && step.kind === 'draw';
+  return state.phase === 'rounds' && step.round === state.round;
+}
+
+/** 交一棒画。segments 为空表示空白画。 */
 export function submitDrawing(
   state: ChainState,
-  input: { step: number; seat: string; segments: SegmentMeta[]; now: number },
+  input: { key: number; seat: string; segments: SegmentMeta[]; now: number },
 ): ChainResult {
   if (state.finished) return fail('finished');
-  if (state.phase !== 'chain' || state.current !== input.step) return fail('wrong-phase');
-  const step = state.steps[input.step];
-  if (!step || step.kind !== 'draw' || step.done) return fail('wrong-phase');
+  if (!isPending(state, input.key)) return fail('wrong-phase');
+  const step = stepByKey(state, input.key)!;
+  if (step.kind !== 'draw') return fail('wrong-phase');
   if (step.seat !== input.seat) return fail('not-your-turn');
   const next = clone(state);
-  const target = next.steps[input.step]!;
-  target.segments = input.segments;
+  const target = stepByKey(next, input.key)!;
   target.done = true;
-  advance(next, input.now);
+  if (input.segments.length === 0) target.blank = true;
+  else target.segments = input.segments;
+  if (next.phase === 'rounds') settleRound(next, input.now);
   return { ok: true, state: next, value: undefined };
 }
 
 /** 角色作画两次都失败：这一棒断棒，不留画。 */
-export function breakStep(state: ChainState, step: number, now: number): ChainResult {
-  if (state.phase !== 'chain' || state.current !== step) return fail('wrong-phase');
-  const item = state.steps[step];
-  if (!item || item.kind !== 'draw' || item.done) return fail('wrong-phase');
+export function breakStep(state: ChainState, key: number, now: number): ChainResult {
+  if (!isPending(state, key)) return fail('wrong-phase');
+  const step = stepByKey(state, key)!;
+  if (step.kind !== 'draw') return fail('wrong-phase');
   const next = clone(state);
-  const target = next.steps[step]!;
+  const target = stepByKey(next, key)!;
   target.broken = true;
   target.done = true;
-  advance(next, now);
+  if (next.phase === 'rounds') settleRound(next, now);
   return { ok: true, state: next, value: undefined };
 }
 
 /** 交一棒猜。auto 为真表示系统代答（超时、调用失败或拿不到画）。 */
 export function submitGuess(
   state: ChainState,
-  input: { step: number; seat: string; text: string; auto?: boolean; now: number },
+  input: { key: number; seat: string; text: string; auto?: boolean; now: number },
 ): ChainResult {
   if (state.finished) return fail('finished');
-  if (state.phase !== 'chain' || state.current !== input.step) return fail('wrong-phase');
-  const step = state.steps[input.step];
-  if (!step || step.kind !== 'guess' || step.done) return fail('wrong-phase');
+  if (!isPending(state, input.key)) return fail('wrong-phase');
+  const step = stepByKey(state, input.key)!;
+  if (step.kind !== 'guess') return fail('wrong-phase');
   if (step.seat !== input.seat) return fail('not-your-turn');
   const trimmed = input.text.trim();
   if (!trimmed || [...trimmed].length > MAX_GUESS_CHARS) return fail('invalid');
   const next = clone(state);
-  const target = next.steps[input.step]!;
+  const target = stepByKey(next, input.key)!;
   target.word = trimmed;
   target.done = true;
   if (input.auto) target.auto = true;
-  advance(next, input.now);
+  settleRound(next, input.now);
   return { ok: true, state: next, value: undefined };
 }
 
@@ -417,9 +482,34 @@ export function userChat(state: ChainState, text: string, now: number): ChainRes
   return { ok: true, state: next, value: undefined };
 }
 
+/** 走查里第 k 条链第 r 轮那一棒所在的步数。 */
+export function revealPosition(state: ChainState, chain: number, round: number): number {
+  return chain * (state.rounds + 2) + 2 + round;
+}
+
+/** 这一棒是否已经在走查里放过（含正在放的这一棒）。 */
+export function isRevealed(state: ChainState, step: ChainStepState): boolean {
+  if (state.phase === 'done') return true;
+  if (state.phase !== 'reveal') return false;
+  return state.revealAt >= revealPosition(state, step.chain, step.round);
+}
+
+/** 角色台词要过滤的词：所有链里尚未向用户揭晓的词，以及原词的别名。 */
+export function secretsOf(state: ChainState): { answer: string; aliases: readonly string[] }[] {
+  if (state.phase === 'done') return [];
+  const secrets: { answer: string; aliases: readonly string[] }[] = [];
+  for (const line of state.chains)
+    for (const step of line.steps) {
+      if (!step.word || isRevealed(state, step)) continue;
+      const aliases = step.round === 0 && line.origin ? line.origin.aliases : [];
+      secrets.push({ answer: step.word, aliases });
+    }
+  return secrets;
+}
+
 export type LineOutcome = { kind: 'shown'; text: string } | { kind: 'dropped'; reason: string };
 
-/** 角色的一句台词。当前这一棒的词要当作答案过滤掉，避免泄题。 */
+/** 角色的一句台词。同一轮里有 N 个词同时在途，命中任何一个未揭晓的词都隐藏。 */
 export function characterLine(
   state: ChainState,
   seatId: string,
@@ -428,15 +518,16 @@ export function characterLine(
 ): ChainResult<LineOutcome> {
   if (state.finished) return fail('finished');
   if (seatOf(state, seatId).kind !== 'character') return fail('invalid');
-  const secret = state.phase === 'chain' ? (currentStep(state)?.word ?? null) : null;
+  if (secretsOf(state).some((secret) => mentionsAnswer(text, secret.answer, secret.aliases)))
+    return { ok: true, state, value: { kind: 'dropped', reason: 'answer' } };
   const verdict = checkCharacterLine({
     text,
     seat: seatId,
     at: now / 1000,
     banter: state.banter,
     pacing: state.pacing,
-    answer: secret,
-    aliases: secret && state.origin?.answer === secret ? state.origin.aliases : [],
+    answer: null,
+    aliases: [],
     names: Object.fromEntries(state.seats.map((item) => [item.id, item.name])),
   });
   if (verdict.ok === false)
@@ -461,10 +552,6 @@ export function countUserReply(state: ChainState): ChainState {
 
 // ---------- 投票 ----------
 
-function voteKey(step: number): string {
-  return String(step);
-}
-
 /** 进入走查时给每位座位、每一幅不是自己画的画建一条投票记录。 */
 function seedVotes(state: ChainState): void {
   const drawings = drawingSteps(state);
@@ -473,46 +560,54 @@ function seedVotes(state: ChainState): void {
     const own: Record<string, VoteState> = {};
     for (const drawing of drawings) {
       if (drawing.seat === seat.id) continue;
-      own[voteKey(drawing.index)] = { status: 'waiting' };
+      own[String(keyOf(state, drawing))] = { status: 'waiting' };
     }
     state.votes[seat.id] = own;
   }
 }
 
-export function voteStateOf(state: ChainState, voter: string, step: number): VoteState | undefined {
-  return state.votes[voter]?.[voteKey(step)];
+export function voteStateOf(state: ChainState, voter: string, key: number): VoteState | undefined {
+  return state.votes[voter]?.[String(key)];
 }
 
 export function setVoteStatus(
   state: ChainState,
   voter: string,
-  step: number,
+  key: number,
   status: VoteStatus,
 ): ChainState {
   const next = clone(state);
-  const item = next.votes[voter]?.[voteKey(step)];
+  const item = next.votes[voter]?.[String(key)];
   if (item) item.status = status;
   return next;
 }
 
-/** 离屏截图没拿到：退回等待并记一次重试，超过上限按弃票。 */
-export function retryVoteRender(state: ChainState, voter: string, step: number): ChainState {
+/** 投票要截图：记一次尝试并标为等图。 */
+export function markVoteRender(state: ChainState, voter: string, key: number): ChainState {
   const next = clone(state);
-  const item = next.votes[voter]?.[voteKey(step)];
+  const item = next.votes[voter]?.[String(key)];
   if (!item) return next;
-  const retries = (item.retries ?? 0) + 1;
-  item.retries = retries;
-  item.status = retries > MAX_RENDER_RETRIES ? 'cancelled' : 'waiting';
+  item.status = 'snapshot';
+  item.tries = (item.tries ?? 0) + 1;
+  return next;
+}
+
+/** 截图没拿到：退回等待，超过上限按弃票。 */
+export function retryVoteRender(state: ChainState, voter: string, key: number): ChainState {
+  const next = clone(state);
+  const item = next.votes[voter]?.[String(key)];
+  if (!item || item.status !== 'snapshot') return next;
+  item.status = (item.tries ?? 0) >= MAX_RENDER_RETRIES ? 'cancelled' : 'waiting';
   return next;
 }
 
 /** 角色投票返回。 */
 export function applyVote(
   state: ChainState,
-  input: { voter: string; step: number; like: boolean; say?: string },
+  input: { voter: string; key: number; like: boolean; say?: string },
 ): ChainState {
   const next = clone(state);
-  const item = next.votes[input.voter]?.[voteKey(input.step)];
+  const item = next.votes[input.voter]?.[String(input.key)];
   if (!item) return next;
   item.status = input.like ? 'like' : 'skip';
   if (input.like && input.say) item.say = input.say;
@@ -520,55 +615,58 @@ export function applyVote(
 }
 
 /** 用户点赞。走查阶段才接受，只能点不是自己画的画。 */
-export function userVote(state: ChainState, step: number): ChainResult {
+export function userVote(state: ChainState, key: number): ChainResult {
   if (state.phase !== 'reveal') return fail('wrong-phase');
-  const item = state.votes[state.userSeat]?.[voteKey(step)];
+  const item = state.votes[state.userSeat]?.[String(key)];
   if (!item) return fail('invalid');
   if (item.status === 'like') return { ok: true, state, value: undefined };
   const next = clone(state);
-  next.votes[next.userSeat]![voteKey(step)]!.status = 'like';
+  next.votes[next.userSeat]![String(key)]!.status = 'like';
   return { ok: true, state: next, value: undefined };
 }
 
-export function likesOf(state: ChainState, step: number): { seat: string; say?: string }[] {
+export function likesOf(state: ChainState, key: number): { seat: string; say?: string }[] {
   const likes: { seat: string; say?: string }[] = [];
   for (const [voter, entries] of Object.entries(state.votes)) {
-    const item = entries[voteKey(step)];
+    const item = entries[String(key)];
     if (item?.status === 'like')
       likes.push({ seat: voter, ...(item.say ? { say: item.say } : {}) });
   }
   return likes;
 }
 
-/** 得票最多的一幅画；全员 0 票时没有最佳画作。同票按棒次靠前的优先。 */
+/** 全局得票最多的一幅画；全员 0 票时没有。同票按（链号、轮次）靠前的优先。 */
 export function bestDrawing(state: ChainState): number | undefined {
-  let best: { step: number; likes: number } | undefined;
+  let best: { key: number; likes: number } | undefined;
   for (const drawing of drawingSteps(state)) {
-    const likes = likesOf(state, drawing.index).length;
-    if (likes > 0 && (!best || likes > best.likes)) best = { step: drawing.index, likes };
+    const key = keyOf(state, drawing);
+    const likes = likesOf(state, key).length;
+    if (likes > 0 && (!best || likes > best.likes)) best = { key, likes };
   }
-  return best?.step;
+  return best?.key;
 }
 
 // ---------- 接住判定与计分 ----------
 
-/** 这一棒猜的词是否接住了上一棒。代答和断棒都不算。 */
-export function caughtAt(state: ChainState, index: number): boolean {
-  const step = state.steps[index];
-  const previous = state.steps[index - 1];
-  if (!step || step.kind !== 'guess' || step.auto || !step.word) return false;
-  if (!previous || previous.broken || !previous.word) return false;
+/** 这一棒猜的词是否接住了上一棒。代答、断棒和空白画都不算。 */
+export function caughtAt(state: ChainState, chain: number, round: number): boolean {
+  const line = state.chains[chain];
+  const step = line?.steps[round];
+  const previous = line?.steps[round - 1];
+  if (!line || !step || step.kind !== 'guess' || step.auto || !step.word) return false;
+  if (!previous || previous.broken || previous.blank || !previous.word) return false;
   // 只有原词带别名；之后每一棒的词都是自由文本，按归一化后的字面比对。
-  if (index === 1 && state.origin)
-    return isCorrectGuess(step.word, state.origin.answer, state.origin.aliases);
+  if (round === 1 && line.origin)
+    return isCorrectGuess(step.word, line.origin.answer, line.origin.aliases);
   return normalizeGuess(step.word) === normalizeGuess(previous.word);
 }
 
-/** 最后一棒是否接回了原词。 */
-export function isComplete(state: ChainState): boolean {
-  const last = state.steps[state.steps.length - 1];
-  if (!last || last.kind !== 'guess' || last.auto || !last.word || !state.origin) return false;
-  return isCorrectGuess(last.word, state.origin.answer, state.origin.aliases);
+/** 这条链最后一棒是否接回了原词。 */
+export function isComplete(state: ChainState, chain: number): boolean {
+  const line = state.chains[chain];
+  const last = line?.steps.at(-1);
+  if (!line?.origin || !last || last.kind !== 'guess' || last.auto || !last.word) return false;
+  return isCorrectGuess(last.word, line.origin.answer, line.origin.aliases);
 }
 
 function emptyScore(): ChainSeatScore {
@@ -578,18 +676,23 @@ function emptyScore(): ChainSeatScore {
 /** 基础分：接住分和完整接龙，进入走查时就能算出来。 */
 export function baseScoresOf(state: ChainState): Record<string, ChainSeatScore> {
   const scores = Object.fromEntries(state.seats.map((seat) => [seat.id, emptyScore()]));
-  for (const step of state.steps) {
-    if (!caughtAt(state, step.index)) continue;
-    const drawer = state.steps[step.index - 1]!;
-    for (const id of [step.seat, drawer.seat]) {
-      const score = scores[id];
-      if (!score) continue;
-      score.relay += CHAIN_RELAY_POINTS;
-      score.caught += 1;
+  state.chains.forEach((line, chain) => {
+    for (const step of line.steps) {
+      if (!caughtAt(state, chain, step.round)) continue;
+      const drawer = line.steps[step.round - 1]!;
+      for (const id of [step.seat, drawer.seat]) {
+        const score = scores[id];
+        if (!score) continue;
+        score.relay += CHAIN_RELAY_POINTS;
+        score.caught += 1;
+      }
     }
-  }
-  if (isComplete(state))
-    for (const score of Object.values(scores)) score.complete = CHAIN_COMPLETE_POINTS;
+    if (isComplete(state, chain))
+      for (const id of new Set(line.steps.map((step) => step.seat))) {
+        const score = scores[id];
+        if (score) score.complete += CHAIN_COMPLETE_POINTS;
+      }
+  });
   for (const score of Object.values(scores)) score.total = score.relay + score.complete;
   return scores;
 }
@@ -601,13 +704,13 @@ export function finalScoresOf(state: ChainState): Record<string, ChainSeatScore>
   for (const drawing of drawingSteps(state)) {
     const score = scores[drawing.seat];
     if (!score) continue;
-    const likes = likesOf(state, drawing.index).length;
+    const likes = likesOf(state, keyOf(state, drawing)).length;
     score.likes += likes;
     score.votes += likes * CHAIN_VOTE_POINTS;
   }
   const best = bestDrawing(state);
   if (best !== undefined) {
-    const owner = state.steps[best]?.seat;
+    const owner = stepByKey(state, best)?.seat;
     const score = owner ? scores[owner] : undefined;
     if (score) score.best += CHAIN_BEST_POINTS;
   }
@@ -618,18 +721,19 @@ export function finalScoresOf(state: ChainState): Record<string, ChainSeatScore>
 
 function enterReveal(state: ChainState, now: number): void {
   state.phase = 'reveal';
-  state.current = state.steps.length;
+  state.round = state.rounds;
   state.clock = running(now);
+  state.shown = false;
   seedVotes(state);
   state.baseScores = baseScoresOf(state);
 }
 
-/** 走查总步数：原词卡、每一棒各一步、最后的对照卡。 */
+/** 走查总步数：每条链有原词卡、R 棒、对照卡。 */
 export function revealCount(state: ChainState): number {
-  return state.steps.length + 2;
+  return state.chains.length * (state.rounds + 2);
 }
 
-/** 走查推进。到最后一步就结算。 */
+/** 走查推进，只能往前。到最后一步就结算。 */
 export function advanceReveal(state: ChainState, at: number, now: number): ChainResult {
   if (state.finished) return fail('finished');
   if (state.phase !== 'reveal') return fail('wrong-phase');
@@ -680,104 +784,101 @@ export function settle(state: ChainState, _now: number): void {
  */
 export function tick(state: ChainState, now: number): ChainState {
   if (state.finished) return state;
-  let next: ChainState | undefined;
-  const ensure = () => (next ??= clone(state));
-  for (let guard = 0; guard < 4; guard += 1) {
-    const current = next ?? state;
-    if (current.phase === 'choosing') {
-      if (elapsed(current.clock, now) < CHOOSE_SECONDS) break;
-      const draft = ensure();
-      // 超时未选：按易词（候选词第 0 个就是易词）。
-      startChain(draft, draft.choices[0]!, now);
-      continue;
-    }
-    if (current.phase !== 'chain') break;
-    const step = currentStep(current);
-    const limit = limitOf(current);
-    if (!step || limit === null || elapsed(current.clock, now) < limit) break;
-    if (step.kind !== 'guess') break;
-    const draft = ensure();
-    const target = draft.steps[draft.current]!;
-    target.word = randomWord(draft);
-    target.auto = true;
-    target.done = true;
-    advance(draft, now);
+  if (state.phase === 'choosing') {
+    if (elapsed(state.clock, now) < CHOOSE_SECONDS) return state;
+    const next = clone(state);
+    // 超时未选：按易词（候选词第 0 个就是易词）。
+    startRounds(next, next.choices[0]!, now);
+    return next;
   }
-  return next ?? state;
+  if (state.phase !== 'rounds') return state;
+  const step = userStep(state);
+  const limit = limitOf(state);
+  if (!step || step.kind !== 'guess' || limit === null || elapsed(state.clock, now) < limit)
+    return state;
+  const result = submitGuess(state, {
+    key: keyOf(state, step),
+    seat: step.seat,
+    text: randomWord(state),
+    auto: true,
+    now,
+  });
+  return result.ok ? result.state : state;
 }
 
 /** 用户的画棒已经到点，调用方应当把画布现有内容交上来。 */
 export function drawingDue(state: ChainState, now: number): boolean {
-  if (state.phase !== 'chain') return false;
-  const step = currentStep(state);
+  if (state.phase !== 'rounds') return false;
+  const step = userStep(state);
   if (!step || step.kind !== 'draw' || step.done) return false;
-  if (seatOf(state, step.seat).kind !== 'user') return false;
   return elapsed(state.clock, now) >= roundSecondsOf(state);
 }
 
 export function pause(state: ChainState, now: number): ChainState {
   const next = clone(state);
   next.clock = pauseClock(next.clock, now);
-  // 中止的调用不算数：角色那一棒回到未发起，投票回到等待。
-  const step = currentStep(next);
-  if (step && seatOf(next, step.seat).kind === 'character' && !step.done) step.requested = false;
+  // 中止的调用不算数：这一轮角色未交的棒回到未发起，投票回到等待。
+  const round = next.phase === 'choosing' ? 0 : next.round;
+  for (const line of next.chains) {
+    const step = line.steps[round];
+    if (step && !step.done && step.seat !== next.userSeat) step.requested = false;
+  }
   for (const entries of Object.values(next.votes))
     for (const item of Object.values(entries))
       if (item.status === 'snapshot' || item.status === 'calling') item.status = 'waiting';
+  next.shown = false;
   return next;
 }
 
 export function resume(state: ChainState, now: number): ChainState {
   const next = clone(state);
-  const step = currentStep(next);
-  const waitingForAi =
-    next.phase === 'chain' && step !== undefined && seatOf(next, step.seat).kind === 'character';
-  // 角色那一棒在等模型，不走时；用户的猜棒要等界面重新回报已显示。走查不计时。
-  if (next.phase === 'chain' && !waitingForAi) next.clock = resumeClock(next.clock, now);
-  if (step && step.kind === 'guess' && step.seat === next.userSeat) step.shown = false;
+  if (next.phase === 'choosing' || next.phase === 'rounds')
+    next.clock = resumeClock(next.clock, now);
   return next;
 }
 
 // ---------- 待办 ----------
 
 export type ChainTask =
-  | { kind: 'draw'; step: number; seat: string }
-  | { kind: 'guess'; step: number; seat: string; picture: number }
-  | { kind: 'finish-draw'; step: number; seat: string }
-  | { kind: 'vote'; step: number; voter: string };
+  | { kind: 'draw'; key: number; seat: string }
+  | { kind: 'guess'; key: number; seat: string; picture: number }
+  | { kind: 'finish-draw'; key: number; seat: string }
+  | { kind: 'vote'; key: number; voter: string };
 
-/** 当前需要后台去做的事。投票任务在走查阶段产出，和走查并行。 */
+/** 当前需要后台去做的事。投票按走查顺序（链号、轮次）产出。 */
 export function dueTasks(state: ChainState, now: number): ChainTask[] {
   if (state.finished) return [];
   const tasks: ChainTask[] = [];
-  if (state.phase === 'chain') {
-    const step = currentStep(state);
-    if (step && !step.done) {
-      const isUser = seatOf(state, step.seat).kind === 'user';
-      if (isUser) {
+  if (state.phase === 'choosing' || state.phase === 'rounds') {
+    const round = state.phase === 'choosing' ? 0 : state.round;
+    for (const line of state.chains) {
+      const step = line.steps[round];
+      if (!step || step.done) continue;
+      const key = keyOf(state, step);
+      if (step.seat === state.userSeat) {
         if (step.kind === 'draw' && drawingDue(state, now))
-          tasks.push({ kind: 'finish-draw', step: step.index, seat: step.seat });
-      } else if (!step.requested) {
-        if (step.kind === 'draw') tasks.push({ kind: 'draw', step: step.index, seat: step.seat });
-        else {
-          const picture = state.steps[step.index - 1];
-          // 上一棒断棒时 advance 已经代答，这里只处理有画可看的情况。
-          if (picture && picture.kind === 'draw' && !picture.broken)
-            tasks.push({
-              kind: 'guess',
-              step: step.index,
-              seat: step.seat,
-              picture: picture.index,
-            });
-        }
+          tasks.push({ kind: 'finish-draw', key, seat: step.seat });
+        continue;
       }
+      if (step.requested) continue;
+      if (step.kind === 'draw') {
+        if (step.word) tasks.push({ kind: 'draw', key, seat: step.seat });
+        continue;
+      }
+      // 选词阶段只有第 0 轮的画，没有猜棒。
+      if (state.phase !== 'rounds') continue;
+      const picture = line.steps[round - 1];
+      if (picture && !picture.broken && !picture.blank)
+        tasks.push({ kind: 'guess', key, seat: step.seat, picture: keyOf(state, picture) });
     }
   }
   if (state.phase === 'reveal')
-    for (const [voter, entries] of Object.entries(state.votes)) {
-      if (voter === state.userSeat) continue;
-      for (const [key, item] of Object.entries(entries))
-        if (item.status === 'waiting') tasks.push({ kind: 'vote', step: Number(key), voter });
+    for (const drawing of drawingSteps(state)) {
+      const key = keyOf(state, drawing);
+      for (const [voter, entries] of Object.entries(state.votes)) {
+        if (voter === state.userSeat) continue;
+        if (entries[String(key)]?.status === 'waiting') tasks.push({ kind: 'vote', key, voter });
+      }
     }
-  return tasks.slice(0, 12);
+  return tasks;
 }
