@@ -12,16 +12,55 @@ import styles from './canvas-editor.css?inline';
 import { CanvasToolbar } from './canvas-toolbar';
 import { fillRegion } from './fill-region';
 
+export type DrawingTool = CanvasVectorShape['kind'] | 'eraser' | 'bucket';
+
+export interface CanvasControls {
+  tool: DrawingTool;
+  ink: string;
+  width: number;
+  canUndo: boolean;
+  canRedo: boolean;
+  empty: boolean;
+}
+
+/**
+ * 游戏用的画板：没有内置工具栏，由外面自己画工具栏，通过这些方法控制。
+ * 只在应用内部使用，插件拿到的 CanvasEditor 接口不变。
+ */
+export interface GameCanvas extends CanvasEditor {
+  controls(): CanvasControls;
+  subscribe(listener: (controls: CanvasControls) => void): () => void;
+  setTool(tool: DrawingTool): void;
+  setInk(color: string): void;
+  setWidth(width: number): void;
+  undo(): void;
+  redo(): void;
+  /** 清空整幅画，可以撤销。 */
+  clear(): void;
+}
+
+type CanvasOptions = Parameters<CanvasService['mount']>[1];
+
 /** Shared drawing surface, independent of game rounds, answers and model scheduling. */
-export function mountCanvas(
+export function mountCanvas(container: HTMLElement, options: CanvasOptions): CanvasEditor {
+  return createCanvas(container, options, true);
+}
+
+/** 没有内置工具栏的画板，工具栏由调用方绘制。 */
+export function mountGameCanvas(container: HTMLElement, options: CanvasOptions): GameCanvas {
+  return createCanvas(container, options, false);
+}
+
+function createCanvas(
   container: HTMLElement,
-  options: Parameters<CanvasService['mount']>[1],
-): CanvasEditor {
+  options: CanvasOptions,
+  withToolbar: boolean,
+): GameCanvas {
   const shadow = container.attachShadow({ mode: 'open' });
   const style = document.createElement('style');
   style.textContent = styles;
   const root = document.createElement('section');
-  root.className = 'canvas-editor';
+  root.className = withToolbar ? 'canvas-editor' : 'canvas-editor canvas-editor-bare';
   const toolbar = document.createElement('div');
   toolbar.className = 'canvas-toolbar';
   toolbar.setAttribute('role', 'toolbar');
@@ -31,11 +70,12 @@ export function mountCanvas(
   surface.setAttribute('role', 'img');
   const chinese = options.language.startsWith('zh');
   surface.setAttribute('aria-label', chinese ? '画板，800 × 600' : 'Drawing canvas, 800 × 600');
-  root.append(toolbar, surface);
+  if (withToolbar) root.append(toolbar, surface);
+  else root.append(surface);
   shadow.append(style, root);
   let scene = canvasDocumentSchema.parse(options.document),
     readOnly = options.readOnly;
-  let tool: CanvasVectorShape['kind'] | 'eraser' | 'bucket' = 'line',
+  let tool: DrawingTool = 'line',
     ink = '#222222',
     width = 4;
   let draft: CanvasVectorShape | null = null,
@@ -43,7 +83,16 @@ export function mountCanvas(
     dirty = false;
   let undo: CanvasDocument[] = [],
     redo: CanvasDocument[] = [];
-  const toolbarRoot = createRoot(toolbar);
+  const toolbarRoot = withToolbar ? createRoot(toolbar) : undefined;
+  const listeners = new Set<(controls: CanvasControls) => void>();
+  const controls = (): CanvasControls => ({
+    tool,
+    ink,
+    width,
+    canUndo: !readOnly && Boolean(undo.length),
+    canRedo: !readOnly && Boolean(redo.length),
+    empty: scene.shapes.length === 0,
+  });
   function undoChange() {
     if (readOnly) return;
     finish();
@@ -90,6 +139,12 @@ export function mountCanvas(
   stage.add(layer);
   function syncControls() {
     if (disposed) return;
+    surface.style.cursor = readOnly ? 'default' : 'crosshair';
+    if (!toolbarRoot) {
+      const current = controls();
+      for (const listener of listeners) listener(current);
+      return;
+    }
     toolbar.inert = readOnly;
     toolbar.hidden = readOnly;
     toolbarRoot.render(
@@ -116,7 +171,6 @@ export function mountCanvas(
         onRedo: redoChange,
       }),
     );
-    surface.style.cursor = readOnly ? 'default' : 'crosshair';
   }
   function render() {
     if (disposed) return;
@@ -301,7 +355,37 @@ export function mountCanvas(
   });
   observer.observe(surface);
   render();
+  function clearAll() {
+    if (readOnly) return;
+    finish();
+    if (scene.shapes.length === 0) return;
+    remember();
+    scene = { version: 1, shapes: [] };
+    render();
+    changed();
+  }
   return {
+    controls,
+    subscribe(listener) {
+      listeners.add(listener);
+      listener(controls());
+      return () => listeners.delete(listener);
+    },
+    setTool(value) {
+      tool = value;
+      syncControls();
+    },
+    setInk(value) {
+      if (/^#[0-9a-fA-F]{6}$/.test(value)) ink = value.toLowerCase();
+      syncControls();
+    },
+    setWidth(value) {
+      width = Math.max(1, Math.min(24, Math.round(value)));
+      syncControls();
+    },
+    undo: undoChange,
+    redo: redoChange,
+    clear: clearAll,
     setDocument(value) {
       if (disposed) return;
       scene = canvasDocumentSchema.parse(value);
@@ -334,7 +418,8 @@ export function mountCanvas(
       disposed = true;
       options.onInteraction?.('stroke-end');
       observer.disconnect();
-      toolbarRoot.unmount();
+      listeners.clear();
+      toolbarRoot?.unmount();
       stage.destroy();
       shadow.replaceChildren();
     },

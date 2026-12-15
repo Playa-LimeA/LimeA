@@ -10,6 +10,11 @@
   border: 1px solid var(--border);
   border-radius: 10px;
 }
+/* 游戏画板没有内置工具栏，边框和圆角由外层的纸面负责。 */
+.canvas-editor-bare {
+  border: 0;
+  border-radius: 0;
+}
 .canvas-toolbar {
   display: flex;
   flex-wrap: wrap;

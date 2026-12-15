@@ -72,7 +72,7 @@ async function shot(page: Page, name: string) {
 
 /** 在画板上画一圈。 */
 async function scribble(game: Page) {
-  const editor = game.locator('.dg-canvas-host');
+  const editor = game.locator('.dg-sketch .dg-editor');
   await editor.waitFor();
   const box = await editor.boundingBox();
   assert.ok(box);
@@ -177,15 +177,23 @@ test(
       assert.ok(origin);
       await shot(game, '2-choose');
       await game.locator('.dg-choose-list button').first().click();
-      await game.waitForSelector('.dg-chain-draw', { timeout: 30_000 });
+      await game.waitForSelector('.dg-sketch[data-layout="full"]', { timeout: 30_000 });
       assert.equal(
-        await game.locator('.dg-chain-word strong').textContent(),
+        await game.locator('.dg-sketch-note strong').textContent(),
         origin,
         '画的那一棒显示要画的词',
       );
       await scribble(game);
       await shot(game, '3-my-drawing');
-      await game.locator('.dg-chain-draw .dg-primary').click();
+      // 画板工具：换一个颜色和粗细再画一笔，清空后撤销，画仍然在。
+      await game.locator('.dg-sketch-swatch[title="#e5484d"]').click();
+      await game.locator('.dg-sketch-width').last().click();
+      await scribble(game);
+      await game.locator('.dg-sketch-clear').click();
+      await game.waitForSelector('.dg-sketch-clear:disabled');
+      await game.locator('.dg-sketch-history button').first().click();
+      await game.waitForSelector('.dg-sketch-clear:not(:disabled)');
+      await game.locator('.dg-sketch-submit').click();
 
       // 之后一直走到走查：每一轮用户都有一棒。第一次猜故意不写，等它超时代答。
       let guessedOnce = false;
@@ -204,7 +212,7 @@ test(
             0,
             '猜的那一棒不显示任何词',
           );
-          const key = `g${await game.locator('.dg-eyebrow').first().textContent()}`;
+          const key = `g${await game.locator('.dg-chain-head .dg-eyebrow').first().textContent()}`;
           if (key === lastKey) {
             await game.waitForTimeout(500);
             continue;
@@ -224,9 +232,9 @@ test(
           await game.waitForTimeout(400);
           continue;
         }
-        const drawing = game.locator('.dg-chain-draw');
+        const drawing = game.locator('.dg-sketch[data-layout="full"]');
         if (await drawing.isVisible()) {
-          const key = `d${await game.locator('.dg-eyebrow').first().textContent()}`;
+          const key = `d${await game.locator('.dg-sketch-clock span').first().textContent()}`;
           if (key === lastKey) {
             await game.waitForTimeout(500);
             continue;
@@ -235,7 +243,7 @@ test(
           drawings += 1;
           if (drawings === 2) await shot(game, '4b-relay-drawing');
           await scribble(game);
-          await drawing.locator('.dg-primary').click();
+          await drawing.locator('.dg-sketch-submit').click();
           await game.waitForTimeout(400);
           continue;
         }

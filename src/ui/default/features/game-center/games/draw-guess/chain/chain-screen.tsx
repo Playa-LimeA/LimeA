@@ -2,20 +2,18 @@ import { Check, Hourglass, Send } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { CSSProperties, FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { CanvasDocument, CanvasEditor } from '@limea/plugin-api/canvas';
+import type { CanvasDocument } from '@limea/plugin-api/canvas';
 import type { ChainView } from '../../../../../../../shared/games/draw-guess/chain-view';
 import type {
   DrawingSegment,
   FeedEntry,
   MatchView,
 } from '../../../../../../../shared/games/draw-guess/view';
-import { mountCanvas } from '../../../../canvas/canvas-editor';
 import { Feed } from '../feed';
 import type { MatchAction } from '../match-client';
 import type { PlayerFace } from '../players';
+import { SketchBoard } from '../sketch-board';
 import { Picture } from './picture';
-
-const SAVE_DELAY_MS = 1500;
 
 /**
  * 接龙对局页：每一轮用户都有一棒，画或猜；交完就等其他人。
@@ -44,16 +42,37 @@ export function ChainScreen({
       ? Math.max(0, Math.ceil(chain.limit - elapsed))
       : null;
   const task = chain.task;
+  const roundLabel = t('gameCenter.drawGuess.chain.roundOf', {
+    index: Math.min(chain.round, chain.rounds - 1) + 1,
+    count: chain.rounds,
+  });
+
+  // 轮到用户画：画板铺满整个对局区，题目在顶部便利贴上，计时在左上角。
+  if (chain.phase === 'rounds' && task && !task.done && task.kind === 'draw' && task.word)
+    return (
+      <SketchBoard
+        corner={<ClockCard label={roundLabel} left={left} />}
+        key={task.key}
+        layout="full"
+        onChange={(document) => onDrawing(task.key, document)}
+        onSubmit={() => void act({ op: 'submit-drawing', step: task.key })}
+        readOnly={view.status !== 'active'}
+        top={
+          <div className="dg-sketch-banner">
+            <div className="dg-sketch-note">
+              <span>{t('gameCenter.drawGuess.chain.yourWord')}</span>
+              <strong>{task.word}</strong>
+            </div>
+            <RoundProgress chain={chain} faces={faces} />
+          </div>
+        }
+      />
+    );
 
   return (
     <section className="dg-chain">
       <header className="dg-chain-head">
-        <p className="dg-eyebrow">
-          {t('gameCenter.drawGuess.chain.roundOf', {
-            index: Math.min(chain.round, chain.rounds - 1) + 1,
-            count: chain.rounds,
-          })}
-        </p>
+        <p className="dg-eyebrow">{roundLabel}</p>
         <RoundProgress chain={chain} faces={faces} />
         {left !== null && (
           <p className="dg-chain-clock">{t('gameCenter.drawGuess.seconds', { count: left })}</p>
@@ -66,15 +85,6 @@ export function ChainScreen({
             choices={chain.choices ?? []}
             left={left ?? 0}
             onChoose={(choice) => void act({ op: 'choose-word', choice })}
-          />
-        ) : task && !task.done && task.kind === 'draw' && task.word !== undefined ? (
-          <MyDrawing
-            key={task.key}
-            step={task.key}
-            word={task.word}
-            readOnly={view.status !== 'active'}
-            onDrawing={onDrawing}
-            onDone={() => void act({ op: 'submit-drawing', step: task.key })}
           />
         ) : task && !task.done && task.kind === 'guess' ? (
           <MyGuess
@@ -155,72 +165,16 @@ function ChainChoice({
   );
 }
 
-/** 轮到用户画：画板加题目，可以提前交。 */
-function MyDrawing({
-  step,
-  word,
-  readOnly,
-  onDrawing,
-  onDone,
-}: {
-  step: number;
-  word: string;
-  readOnly: boolean;
-  onDrawing: (step: number, document: CanvasDocument) => void;
-  onDone: () => void;
-}) {
+/** 画板左上角的计时卡片：一块小黑板。 */
+function ClockCard({ label, left }: { label: string; left: number | null }) {
   const { t } = useTranslation('shell');
-  const { i18n } = useTranslation('shell');
-  const host = useRef<HTMLDivElement>(null);
-  const editor = useRef<CanvasEditor>(undefined);
-  const latest = useRef<CanvasDocument>({ version: 1, shapes: [] });
-  const save = useRef(onDrawing);
-  save.current = onDrawing;
-  useEffect(() => {
-    if (!host.current) return;
-    let timer = 0;
-    let pending: CanvasDocument | undefined;
-    const flush = () => {
-      if (pending) save.current(step, pending);
-      pending = undefined;
-    };
-    const mount = document.createElement('div');
-    host.current.append(mount);
-    const instance = mountCanvas(mount, {
-      document: latest.current,
-      readOnly: false,
-      language: i18n.language,
-      onChange: (next) => {
-        latest.current = next;
-        pending = next;
-        window.clearTimeout(timer);
-        timer = window.setTimeout(flush, SAVE_DELAY_MS);
-      },
-    });
-    editor.current = instance;
-    return () => {
-      window.clearTimeout(timer);
-      flush();
-      editor.current = undefined;
-      window.setTimeout(() => {
-        instance.destroy();
-        mount.remove();
-      });
-    };
-  }, [i18n.language, step]);
-  useEffect(() => {
-    editor.current?.setReadOnly(readOnly);
-  }, [readOnly]);
   return (
-    <div className="dg-chain-draw">
-      <p className="dg-chain-word">
-        {t('gameCenter.drawGuess.chain.yourWord')}
-        <strong>{word}</strong>
-      </p>
-      <div className="dg-canvas-host" ref={host} />
-      <button className="dg-primary" disabled={readOnly} onClick={onDone} type="button">
-        {t('gameCenter.drawGuess.chain.doneDrawing')}
-      </button>
+    <div className="dg-sketch-clock" data-urgent={left !== null && left <= 10 ? true : undefined}>
+      <span>{label}</span>
+      <strong>
+        <Hourglass aria-hidden="true" size={20} />
+        {left === null ? '—' : t('gameCenter.drawGuess.seconds', { count: left })}
+      </strong>
     </div>
   );
 }

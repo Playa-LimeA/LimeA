@@ -656,7 +656,8 @@
     0 18px 30px -16px rgb(80 60 30 / 50%);
 }
 .dg-paper[data-editable] {
-  width: min(calc(100cqw - 12px), calc((100cqh - 116px) * 4 / 3));
+  /* 左边留出工具栏，下面留出撤销、重做和清空。 */
+  width: min(calc(100cqw - 12px), calc((100cqh - 124px) * 4 / 3 + 108px));
   aspect-ratio: auto;
 }
 .dg-paper canvas {
@@ -1635,5 +1636,327 @@ button.dg-seat:hover .dg-seat-name {
 @media (prefers-reduced-motion: reduce) {
   .dg-chain-reveal-word {
     animation: none;
+  }
+}
+
+/* ---------- 手账画板 ---------- */
+
+/* 整个对局区是一张方格手账纸，工具在左边页边里，红色竖线是页边线。 */
+.dg-sketch {
+  position: relative;
+  display: grid;
+  grid-template:
+    'corner top' auto
+    'rail page' minmax(0, 1fr)
+    'rail actions' auto
+    / max-content minmax(0, 1fr);
+  min-height: 0;
+  height: 100%;
+}
+.dg-sketch[data-layout='full'] {
+  background-color: var(--dg-paper);
+  background-image:
+    linear-gradient(rgb(47 111 219 / 7%) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(47 111 219 / 7%) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+.dg-sketch[data-layout='page'] {
+  grid-template:
+    'rail page' auto
+    'rail actions' auto
+    / max-content minmax(0, 1fr);
+  height: auto;
+}
+
+.dg-sketch-corner {
+  grid-area: corner;
+  padding: 14px 14px 6px;
+}
+/* 左上角的小黑板：第几轮和倒计时。 */
+.dg-sketch-clock {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 16px 12px;
+  border-radius: 6px;
+  background: #33403b;
+  box-shadow: 0 10px 18px -10px rgb(30 25 20 / 60%);
+  color: #f4efe3;
+  transform: rotate(-1.5deg);
+}
+.dg-sketch-clock span {
+  color: rgb(244 239 227 / 72%);
+  font-size: 12px;
+  font-weight: 700;
+}
+.dg-sketch-clock strong {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 24px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+}
+.dg-sketch-clock[data-urgent='true'] strong {
+  color: #ff9b8f;
+}
+
+.dg-sketch-rail {
+  display: flex;
+  grid-area: rail;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  min-height: 0;
+  padding: 10px 12px 16px;
+  overflow: hidden auto;
+  scrollbar-width: thin;
+  transition: opacity 160ms ease-out;
+}
+.dg-sketch[data-layout='full'] .dg-sketch-rail {
+  border-right: 2px solid rgb(229 72 77 / 32%);
+}
+.dg-sketch[data-readonly='true'] .dg-sketch-rail,
+.dg-sketch[data-readonly='true'] .dg-sketch-actions {
+  opacity: 0.45;
+}
+.dg-sketch-rail hr {
+  width: 36px;
+  margin: 0;
+  border: 0;
+  border-top: 1.5px dashed var(--dg-line);
+}
+.dg-sketch-group {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+.dg-sketch-tool,
+.dg-sketch-width {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  border: 2px solid transparent;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--dg-ink);
+  transition:
+    background-color 120ms ease-out,
+    border-color 120ms ease-out;
+}
+.dg-sketch-width {
+  height: 32px;
+}
+.dg-sketch-width span {
+  width: var(--dot);
+  height: var(--dot);
+  border-radius: 50%;
+  background: var(--dg-ink);
+}
+.dg-sketch-tool:hover,
+.dg-sketch-width:hover {
+  background: var(--dg-paper-dim);
+}
+.dg-sketch-tool[aria-pressed='true'],
+.dg-sketch-width[aria-checked='true'] {
+  border-color: var(--dg-ink);
+  background: #ffffff;
+  box-shadow: 2px 2px 0 var(--dg-ink);
+}
+
+.dg-sketch-swatches {
+  display: grid;
+  grid-template-columns: repeat(2, 26px);
+  gap: 8px;
+  position: relative;
+}
+.dg-sketch-swatch {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1.5px solid rgb(43 39 34 / 22%);
+  border-radius: 50%;
+  background: var(--swatch);
+  transition: transform 120ms ease-out;
+}
+.dg-sketch-swatch:hover {
+  transform: scale(1.12);
+}
+.dg-sketch-swatch[aria-checked='true'] {
+  box-shadow:
+    0 0 0 2px var(--dg-paper),
+    0 0 0 4px var(--dg-ink);
+}
+/* 自选颜色：彩虹圈中间是当前颜色。 */
+.dg-sketch-custom {
+  grid-column: 1 / -1;
+  justify-self: center;
+  width: 30px;
+  height: 30px;
+  border: 0;
+  background:
+    radial-gradient(circle, var(--swatch) 0 38%, #ffffff 40% 48%, transparent 50%),
+    conic-gradient(#e5484d, #f5c518, #2e9b62, #2bb3a6, #2f6fdb, #8b5cf6, #ff7eb6, #e5484d);
+}
+.dg-sketch-picker {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.dg-sketch-top {
+  display: flex;
+  grid-area: top;
+  justify-content: center;
+  padding: 14px 20px 6px;
+}
+.dg-sketch[data-layout='full'] .dg-sketch-corner + .dg-sketch-rail {
+  padding-top: 4px;
+}
+.dg-sketch-banner {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+/* 题目便利贴：微微歪一点，像是随手贴上去的。 */
+.dg-sketch-note {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 200px;
+  padding: 10px 28px 12px;
+  border-radius: 2px 2px 10px 2px;
+  background: var(--dg-highlight);
+  box-shadow: 0 12px 20px -12px rgb(80 60 30 / 55%);
+  transform: rotate(-1deg);
+}
+.dg-sketch-note span {
+  color: rgb(43 39 34 / 70%);
+  font-size: 12px;
+  font-weight: 700;
+}
+.dg-sketch-note strong {
+  font-size: 30px;
+  font-weight: 900;
+  line-height: 1.15;
+}
+
+.dg-sketch-page {
+  display: grid;
+  grid-area: page;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+  padding: 10px 20px 8px;
+}
+.dg-sketch[data-layout='page'] .dg-sketch-rail {
+  padding: 4px 10px 8px 2px;
+}
+.dg-sketch[data-layout='page'] .dg-sketch-page {
+  padding: 0;
+}
+.dg-sketch-sheet {
+  display: grid;
+  min-width: 0;
+  min-height: 0;
+  place-items: center;
+  container-type: size;
+}
+/* 能画的区域固定 4:3：AI 笔画、截图和回放都按 800 × 600。 */
+.dg-sketch-sheet .dg-editor {
+  width: min(100cqw, calc(100cqh * 4 / 3));
+  overflow: hidden;
+  border: 1.5px solid rgb(43 39 34 / 16%);
+  border-radius: 4px;
+  background: #ffffff;
+  box-shadow: 0 14px 28px -18px rgb(80 60 30 / 55%);
+}
+.dg-sketch[data-layout='page'] .dg-sketch-sheet {
+  display: block;
+  container-type: normal;
+}
+.dg-sketch[data-layout='page'] .dg-sketch-sheet .dg-editor {
+  width: 100%;
+  border-radius: 3px;
+  box-shadow: none;
+}
+
+.dg-sketch-actions {
+  display: flex;
+  grid-area: actions;
+  align-items: flex-end;
+  justify-content: flex-end;
+  gap: 14px;
+  padding: 0 20px 16px;
+  transition: opacity 160ms ease-out;
+}
+.dg-sketch[data-layout='page'] .dg-sketch-actions {
+  padding: 8px 0 0;
+}
+.dg-sketch-history {
+  display: flex;
+  gap: 2px;
+  padding: 4px;
+  border: 2px solid var(--dg-ink);
+  border-radius: 12px;
+  background: #ffffff;
+  box-shadow: 2px 2px 0 var(--dg-ink);
+}
+.dg-sketch-history button {
+  display: grid;
+  width: 42px;
+  height: 42px;
+  place-items: center;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--dg-ink);
+}
+.dg-sketch-history button:hover:not(:disabled) {
+  background: var(--dg-paper-dim);
+}
+.dg-sketch-history button:disabled {
+  color: var(--dg-ink-faint);
+}
+.dg-sketch-history .dg-sketch-clear:not(:disabled) {
+  color: var(--dg-red);
+}
+.dg-sketch-submit {
+  display: grid;
+  width: 72px;
+  height: 64px;
+  place-items: center;
+  border: 2px solid var(--dg-ink);
+  border-radius: 14px;
+  background: var(--dg-green);
+  box-shadow: 3px 3px 0 var(--dg-ink);
+  color: #ffffff;
+  transition:
+    transform 120ms ease,
+    box-shadow 120ms ease;
+}
+.dg-sketch-submit:hover {
+  transform: translate(-1px, -1px);
+  box-shadow: 4px 4px 0 var(--dg-ink);
+}
+.dg-sketch-submit:active {
+  transform: translate(2px, 2px);
+  box-shadow: 1px 1px 0 var(--dg-ink);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dg-sketch-clock,
+  .dg-sketch-note {
+    transform: none;
+  }
+  .dg-sketch-swatch,
+  .dg-sketch-submit {
+    transition: none;
   }
 }
