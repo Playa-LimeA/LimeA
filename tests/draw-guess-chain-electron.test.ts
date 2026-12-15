@@ -280,6 +280,13 @@ test(
       if (await game.locator('.dg-paused-overlay').isVisible())
         await game.locator('.dg-paused-overlay .dg-primary').click();
       await shot(game, '6-reveal-resumed');
+      // 画放完后，角色的点评以弹幕气泡飘过画面：头像在前，话在后。
+      const bubble = game.locator('.dg-danmaku-item').first();
+      await bubble.waitFor({ timeout: 90_000 });
+      assert.equal(await bubble.locator('.dg-avatar').count(), 1, '弹幕前面是头像');
+      assert.match((await bubble.textContent()) ?? '', /这幅有灵魂/);
+      await game.waitForTimeout(2600);
+      await shot(game, '6-danmaku');
       // 猜的一棒不换页：画还在，右上角先出前奏，再弹出答案。
       const badge = game.locator('.dg-chain-answer');
       await badge.waitFor({ timeout: 90_000 });

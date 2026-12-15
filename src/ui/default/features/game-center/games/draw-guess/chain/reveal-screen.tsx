@@ -30,6 +30,18 @@ const SUSPENSE_SECONDS = 1.45;
 /** 答案弹出后停留多久。 */
 const ANSWER_HOLD_SECONDS = 2.6;
 const ORIGIN_SECONDS = 2.2;
+/** 一条弹幕从右飘到左的时长，以及相邻两条的间隔。 */
+const DANMAKU_SECONDS = 6;
+const DANMAKU_GAP_SECONDS = 1.1;
+/** 弹幕的行数：放在画的上半部分，错开不重叠。 */
+const DANMAKU_LANES = 3;
+
+/** 画放完后等多久再进揭晓：有点评时要等弹幕飘完。 */
+function holdAfterDrawing(step: ChainStepView | undefined): number {
+  const comments = (step?.likes ?? []).filter((like) => like.say).length;
+  if (comments === 0) return AFTER_DRAWING_SECONDS;
+  return Math.max(AFTER_DRAWING_SECONDS, DANMAKU_SECONDS + DANMAKU_GAP_SECONDS * (comments - 1));
+}
 const ENDING_SECONDS = 3.4;
 
 /** 走查进度对应的位置：第几条链，链里的第几项（0 原词卡，1..R 每一棒，R + 1 对照卡）。 */
@@ -87,7 +99,7 @@ export function RevealScreen({
                     0,
                   ) /
                     PLAYBACK_RATE +
-                  AFTER_DRAWING_SECONDS
+                  holdAfterDrawing(step)
                 : ORIGIN_SECONDS;
     const timer = window.setTimeout(
       () => void advance.current({ op: 'reveal-step', at: at + 1 }),
@@ -249,6 +261,12 @@ function RevealStep({
 
   const likes = step.likes ?? [];
   const missing = step.broken || step.blank || !hasDrawing;
+  const drawingEnd = (step.segments ?? []).reduce(
+    (end, item) => Math.max(end, item.startAt + item.duration),
+    0,
+  );
+  // 画放完才飘弹幕；揭晓下一棒答案时画还在，但不再重放弹幕，免得抢答案的戏。
+  const danmaku = !answer && !missing && seconds >= drawingEnd;
   return (
     <div className="dg-chain-reveal-step" data-kind={missing ? 'broken' : 'draw'}>
       <p className="dg-chain-reveal-who">
@@ -266,6 +284,7 @@ function RevealStep({
             <Picture segments={step.segments ?? []} seconds={seconds} />
           )}
         </div>
+        {danmaku && <Danmaku faces={faces} likes={likes} />}
         {answer && <AnswerBadge answer={answer} faces={faces} key={answer.key} />}
       </div>
       {!missing && (
@@ -285,23 +304,48 @@ function RevealStep({
           <span className="dg-muted">
             {t('gameCenter.drawGuess.chain.likeCount', { count: likes.length })}
           </span>
-          {likes.some((like) => like.say) && (
-            <ul className="dg-chain-reveal-says">
-              {likes.flatMap((like) =>
-                like.say
-                  ? [
-                      <li key={like.seat}>
-                        <strong>{faces[like.seat]?.name ?? ''}</strong>
-                        {like.say}
-                      </li>,
-                    ]
-                  : [],
-              )}
-            </ul>
-          )}
         </div>
       )}
     </div>
+  );
+}
+
+/** 点评弹幕：每条是一个带座位颜色的气泡，头像在前、话在后，从画的右边飘到左边。 */
+function Danmaku({
+  likes,
+  faces,
+}: {
+  likes: readonly { seat: string; say?: string }[];
+  faces: Record<string, PlayerFace>;
+}) {
+  const comments = likes.filter((like) => like.say);
+  if (comments.length === 0) return null;
+  return (
+    <ul aria-live="polite" className="dg-danmaku">
+      {comments.map((like, index) => {
+        const face = faces[like.seat];
+        return (
+          <li
+            className="dg-danmaku-item"
+            key={like.seat}
+            style={
+              {
+                '--seat': face?.color ?? '#888888',
+                '--lane': String(index % DANMAKU_LANES),
+                '--delay': `${index * DANMAKU_GAP_SECONDS}s`,
+                '--fly': `${DANMAKU_SECONDS}s`,
+              } as CSSProperties
+            }
+          >
+            {face && <Avatar player={face} size="sm" />}
+            <span className="dg-danmaku-text">
+              <strong>{face?.name ?? ''}</strong>
+              {like.say}
+            </span>
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 
