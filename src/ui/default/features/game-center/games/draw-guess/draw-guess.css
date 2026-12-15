@@ -181,6 +181,11 @@
   flex-direction: column;
   height: 100%;
   padding: 20px clamp(20px, 4vw, 56px) 32px;
+  /* 窗口矮时整页可以往下滚，内容不再被裁掉。 */
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-color: rgb(43 39 34 / 28%) transparent;
+  scrollbar-width: thin;
 }
 .dg-lobby-head {
   display: flex;
@@ -217,11 +222,11 @@
 }
 .dg-lobby-body {
   display: grid;
-  flex: 1;
+  flex: 1 0 auto;
   grid-template-columns: minmax(0, 1fr) 340px;
   align-items: center;
   gap: clamp(20px, 4vw, 56px);
-  min-height: 0;
+  padding-block: 12px;
 }
 .dg-table {
   position: relative;
