@@ -106,6 +106,7 @@ function Lobby({
           <div className="bt-lobby-fan" aria-hidden="true">
             {FACES.map((face, index) => (
               <PlayingCard
+                displayWidth={150}
                 face={face}
                 key={face}
                 style={{ '--i': index - (FACES.length - 1) / 2 } as CSSProperties}

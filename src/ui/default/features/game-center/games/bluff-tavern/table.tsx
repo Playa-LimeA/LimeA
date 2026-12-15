@@ -174,6 +174,7 @@ function OpponentSeat({
       <div className="bt-seat-hand" aria-label={t('gameCenter.bluffTavern.cardsLeft', { count })}>
         {Array.from({ length: count }, (_, index) => (
           <PlayingCard
+            displayWidth={28}
             face={null}
             key={index}
             style={{ '--i': index - (count - 1) / 2 } as CSSProperties}
@@ -208,14 +209,14 @@ function Placard({ state }: { state: TableModel }) {
         className="bt-placard-target"
         style={{ '--tint': FACE_TINT[state.target] } as CSSProperties}
       >
-        <PlayingCard face={state.target} key={`${state.round}-${state.target}`} />
+        <PlayingCard displayWidth={52} face={state.target} key={`${state.round}-${state.target}`} />
         <div>
           <span className="bt-placard-label">{t('gameCenter.bluffTavern.target')}</span>
           <strong>{FACE_NAMES[state.target]}</strong>
         </div>
       </div>
       <div className="bt-placard-wild" style={{ '--tint': FACE_TINT[state.wild] } as CSSProperties}>
-        <PlayingCard face={state.wild} wild />
+        <PlayingCard displayWidth={38} face={state.wild} wild />
         <div>
           <span className="bt-placard-label">{t('gameCenter.bluffTavern.wild')}</span>
           <strong>{FACE_NAMES[state.wild]}</strong>
@@ -274,7 +275,7 @@ function DealFlight({
             },
           }}
         >
-          <PlayingCard face={null} />
+          <PlayingCard displayWidth={90} face={null} />
         </motion.span>
       ))}
     </div>
@@ -317,7 +318,7 @@ function Pile({
               key={card.id}
               transition={{ duration: 0.5, delay: order * 0.08, ease: [0.2, 0.8, 0.3, 1] }}
             >
-              <PlayingCard face={null} />
+              <PlayingCard displayWidth={68} face={null} />
             </motion.span>
           );
         });
@@ -406,7 +407,7 @@ function RevealStage({
               initial={{ x: -140, opacity: 0, rotate: -14 }}
               transition={{ type: 'spring', stiffness: 160, damping: 18 }}
             >
-              <PlayingCard face={null} />
+              <PlayingCard displayWidth={116} face={null} />
             </motion.div>
             <div className="bt-file" style={{ '--seat': loser.color } as CSSProperties}>
               <span className="bt-file-tab">{t('gameCenter.bluffTavern.file')}</span>
@@ -481,7 +482,7 @@ function Hand({
                 transition={{ delay: reduce ? 0 : index * 0.06, duration: 0.3 }}
                 type="button"
               >
-                <PlayingCard face={card.face} />
+                <PlayingCard displayWidth={124} face={card.face} />
               </motion.button>
             );
           })
