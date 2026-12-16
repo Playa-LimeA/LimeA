@@ -108,14 +108,19 @@ export function createGameCenter(options: {
       }
       const driver = await createModelDriver(
         { ...current.connection, nativeWebSearch: false },
-        lightestReasoning(current.connection),
+        input.reasoning === 'model-default' ? undefined : lightestReasoning(current.connection),
         options.modelFetch ? { fetch: options.modelFetch } : {},
         current.userProfile,
         undefined,
         undefined,
         characterRuntime as Parameters<typeof createModelDriver>[6],
       );
-      const privateModel = createPrivateModel(driver, input.signal, input.timeoutMs);
+      const privateModel = createPrivateModel(
+        driver,
+        input.signal,
+        input.timeoutMs,
+        input.idleTimeoutMs !== undefined ? { idleTimeoutMs: input.idleTimeoutMs } : {},
+      );
       const result = await privateModel.request(
         {
           inheritCharacter: Boolean(input.character),

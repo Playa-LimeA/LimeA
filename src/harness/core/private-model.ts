@@ -31,6 +31,11 @@ export function createPrivateModel(
   driver: ModelDriver,
   parent: AbortSignal,
   timeoutMs = MODEL_IMAGE_STEP_TIMEOUT_MS,
+  options: {
+    /** 流式空闲时限：每收到一个流事件（含推理增量）重新计时；超时报 private-model-idle-timeout。
+     * 不传时只有 timeoutMs 这一个总时限。 */
+    idleTimeoutMs?: number;
+  } = {},
 ): PluginPrivateModel {
   let busy = false;
   return {
@@ -43,7 +48,22 @@ export function createPrivateModel(
         throw new Error('private-model-image-unsupported');
       const schema = z.fromJSONSchema(input.outputSchema);
       const timer = AbortSignal.timeout(timeoutMs);
-      const signal = AbortSignal.any([parent, timer, ...(cancellation ? [cancellation] : [])]);
+      const idle = new AbortController();
+      let idleTimer: ReturnType<typeof setTimeout> | undefined;
+      const touch = () => {
+        if (options.idleTimeoutMs === undefined) return;
+        clearTimeout(idleTimer);
+        idleTimer = setTimeout(
+          () => idle.abort(new Error('private-model-idle-timeout')),
+          options.idleTimeoutMs,
+        );
+      };
+      const signal = AbortSignal.any([
+        parent,
+        timer,
+        idle.signal,
+        ...(cancellation ? [cancellation] : []),
+      ]);
       signal.throwIfAborted();
       busy = true;
       try {
@@ -98,6 +118,7 @@ export function createPrivateModel(
           let text = '',
             value: unknown,
             finished = false;
+          touch();
           for await (const event of driver.stream({
             messages,
             signal,
@@ -107,6 +128,7 @@ export function createPrivateModel(
             tools,
             allowToolCalls: true,
           })) {
+            touch();
             signal.throwIfAborted();
             if (event.type === 'text-delta') text += event.delta;
             if (text.length > 100000) throw new Error('private-model-output-limit');
@@ -141,7 +163,13 @@ export function createPrivateModel(
           });
         }
         throw new Error('private-model-invalid-result');
+      } catch (error) {
+        // 空闲超时可能表现为中止异常或 aborted 事件，统一成一个错误码。
+        if (idle.signal.aborted && !parent.aborted && !cancellation?.aborted)
+          throw new Error('private-model-idle-timeout', { cause: error });
+        throw error;
       } finally {
+        clearTimeout(idleTimer);
         busy = false;
       }
     },

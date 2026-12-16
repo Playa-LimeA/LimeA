@@ -42,9 +42,15 @@ export interface GameModelGateway {
     outputSchema: Record<string, unknown>;
     image?: { dataUrl: string; width: number; height: number };
     timeoutMs: number;
+    /** 流式空闲时限；传了以后 timeoutMs 只是兜底总时限。 */
+    idleTimeoutMs?: number;
+    /** 推理档位：缺省用模型能选的最轻档；model-default 不传档位，由模型目录的默认档决定。 */
+    reasoning?: GameReasoning;
     signal: AbortSignal;
   }): Promise<{ value: unknown; usage?: unknown }>;
 }
+
+export type GameReasoning = 'lightest' | 'model-default';
 
 export interface SeatModelAssignment {
   selection?: GameModelSelection;
@@ -89,6 +95,8 @@ export async function callCharacterModel(
     schema: Record<string, unknown>;
     image?: { dataUrl: string; width: number; height: number };
     timeoutMs: number;
+    idleTimeoutMs?: number;
+    reasoning?: GameReasoning;
     signal: AbortSignal;
   },
 ): Promise<unknown> {
@@ -118,6 +126,8 @@ export async function callCharacterModel(
       outputSchema: input.schema,
       ...(input.image ? { image: input.image } : {}),
       timeoutMs: input.timeoutMs,
+      ...(input.idleTimeoutMs !== undefined ? { idleTimeoutMs: input.idleTimeoutMs } : {}),
+      ...(input.reasoning ? { reasoning: input.reasoning } : {}),
       signal: input.signal,
     });
     await deps.store.settleGameModelCall({
