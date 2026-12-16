@@ -4,6 +4,7 @@ import {
   type PluginDynamicModelInfo,
 } from '../../shared/contracts/plugin-model-providers.ts';
 import { withResponsesReasoning } from './responses-reasoning.ts';
+import { withMinimaxToolSchemas } from './minimax-tool-schema.ts';
 import {
   createOpenAICompatible,
   type OpenAICompatibleProviderSettings,
@@ -372,6 +373,11 @@ export function createModelBinding(
     settings.maxOutputTokens = config.settings.maxOutputTokens;
   }
   const baseURL = normalizeBaseURL(config.baseURL ?? channel.protocolBaseURLs?.[config.protocol]);
+  // MiniMax 的工具参数不接受顶层联合 schema，三个协议共用同一处修正。
+  const vendorFetch =
+    channel.vendor === 'minimax'
+      ? withMinimaxToolSchemas(dependencies.fetch ?? globalThis.fetch)
+      : (dependencies.fetch ?? globalThis.fetch);
   let model: LanguageModel;
   let protocol: ModelBinding['protocol'];
   let responsesProvider: ReturnType<typeof createOpenAI> | undefined;
@@ -380,7 +386,7 @@ export function createModelBinding(
     anthropicProvider = createAnthropic({
       baseURL,
       apiKey: config.apiKey,
-      ...(dependencies.fetch === undefined ? {} : { fetch: dependencies.fetch }),
+      fetch: vendorFetch,
     });
     model = anthropicProvider.languageModel(offering.apiModelId);
     protocol = 'anthropic-messages';
@@ -388,11 +394,9 @@ export function createModelBinding(
     const provider = createOpenAI({
       baseURL,
       apiKey: config.apiKey,
-      ...(['deepseek', 'minimax'].includes(channel.vendor)
-        ? { fetch: withResponsesReasoning(dependencies.fetch) }
-        : dependencies.fetch === undefined
-          ? {}
-          : { fetch: dependencies.fetch }),
+      fetch: ['deepseek', 'minimax'].includes(channel.vendor)
+        ? withResponsesReasoning(vendorFetch)
+        : vendorFetch,
     });
     responsesProvider = provider;
     model = provider.responses(offering.apiModelId);
@@ -404,7 +408,7 @@ export function createModelBinding(
       apiKey: config.apiKey,
       includeUsage: true,
       supportsStructuredOutputs: false,
-      ...(dependencies.fetch === undefined ? {} : { fetch: dependencies.fetch }),
+      fetch: vendorFetch,
     });
     model = provider.chatModel(offering.apiModelId);
     protocol = 'openai-chat-completions';
