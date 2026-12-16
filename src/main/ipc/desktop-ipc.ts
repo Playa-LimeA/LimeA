@@ -1188,18 +1188,53 @@ export function registerDesktopIpc(
         assertFrame(event, ['game-center']);
         return { ok: true, value: { op: 'deleted' } };
       }
+      if (parsed.data.op === 'set-narrator-voice') {
+        await gameCenterModels.setNarrator(parsed.data.profileId);
+        assertFrame(event, ['game-center']);
+        return { ok: true, value: { op: 'deleted' } };
+      }
       let input = parsed.data;
+      if (input.op === 'game' && input.game === 'mystery-script') {
+        const inner = input.input;
+        if (inner.op === 'import-script') {
+          // 窗口不能指定路径：由主进程打开文件选择框，再把选中的路径交给后台。
+          if (inner.path !== undefined) return { ok: false, code: 'game-invalid-request' };
+          const owner = gameCenter.getWindow();
+          const picked = await (owner
+            ? dialog.showOpenDialog(owner, {
+                properties: ['openFile'],
+                filters: [{ name: 'LimeA Script', extensions: ['limea-script'] }],
+              })
+            : dialog.showOpenDialog({
+                properties: ['openFile'],
+                filters: [{ name: 'LimeA Script', extensions: ['limea-script'] }],
+              }));
+          if (picked.canceled || !picked.filePaths[0])
+            return { ok: true, value: { op: 'deleted' } };
+          input = { ...input, input: { op: 'import-script', path: picked.filePaths[0] } };
+        }
+        if (inner.op === 'narrator-voices') {
+          await backend.start();
+          const result = await backend.request<GameCenterResponse>({ type: 'game-center', input });
+          assertFrame(event, ['game-center']);
+          return result.op === 'narrator-voices'
+            ? { ok: true, value: { ...result, selected: await gameCenterModels.getNarrator() } }
+            : { ok: true, value: result };
+        }
+      }
       if (input.op === 'game' && input.input.op === 'create-match') {
-        // 昵称和角色模型都由主进程填入，不信任窗口传来的值。
-        const [profile, options, assignments] = await Promise.all([
+        // 昵称、角色模型和旁白音色都由主进程填入，不信任窗口传来的值。
+        const [profile, options, assignments, narrator] = await Promise.all([
           userProfile.get(),
           gameModelOptions(),
           gameCenterModels.getAll(),
+          gameCenterModels.getNarrator(),
         ]);
         input = withTrustedCreateFields(
           input,
           profile.nickname,
           usableAssignments(assignments, options),
+          narrator,
           // 同一份契约在这里按无后缀路径导入，类型检查视为另一份声明，结构相同。
         ) as unknown as typeof input;
       }

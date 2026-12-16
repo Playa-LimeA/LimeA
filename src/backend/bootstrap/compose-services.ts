@@ -139,6 +139,7 @@ import { createContextArchiveTool } from '../../harness/tools/builtin/context-ar
 import { createRunController } from '../../harness';
 import { createModelDriver, resolveCallCapabilities } from './model-driver';
 import { createGameCenter } from './game-center';
+import { createScriptLibrary } from './script-library';
 import type { GameCenterEvent, GameCenterRequest } from '../../shared/contracts/game-center.ts';
 import { createConversationStream } from '../../application/conversations/conversation-stream';
 import type { DatabaseProgress } from '../../shared/contracts/database';
@@ -603,7 +604,13 @@ export function composeServices(options: {
       events: supportsTownEvents(town.manifest),
     };
   }
+  const scriptLibrary = createScriptLibrary({
+    root: join(options.dataDirectory, 'scripts'),
+    store: database.store,
+    source: marketSource,
+  });
   const gameCenter = createGameCenter({
+    scriptLibrary,
     store: database.store,
     resolveModelConnection: async (selection) =>
       (await options.resolveModelConnection?.(selection)) ?? null,
@@ -914,6 +921,8 @@ export function composeServices(options: {
     .then(() => commands.initialize())
     .then(() => skillResources.cleanup().catch(() => {}))
     .then(() => townEvents.recover())
+    // 先核对剧本库（清理中断的安装、标出损坏的包），再恢复对局。
+    .then(() => scriptLibrary.reconcile().catch(() => console.warn('[LimeA] 剧本库核对失败')))
     .then(() => gameCenter.recover().catch(() => console.warn('[LimeA] 游戏对局恢复失败')))
     .then(() => plugins.initialize())
     .then(() => connections.initialize())

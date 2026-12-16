@@ -15,6 +15,7 @@ import log from 'electron-log/main';
 import { createWindowManager } from '../windows/window-manager';
 import { createFirstLaunchWindow } from '../windows/first-launch-window';
 import { createGameCenterWindow } from '../windows/game-center-window';
+import { createScriptResources } from '../scripts/script-resources';
 import {
   loadRendererWindow,
   readRendererBackgroundColor,
@@ -61,7 +62,10 @@ export function composeHost(
   const windowOptions = {
     isQuitting: () => startup.getSnapshot().phase === 'quitting',
     iconPath,
-    prepareSession: (session: Electron.Session) => resources.register(session),
+    prepareSession: (session: Electron.Session) => {
+      resources.register(session);
+      scriptResources.register(session);
+    },
     readBackgroundColor: async () =>
       resolveThemeColors(await appearanceSettings.get()).shellCanvasColor,
   };
@@ -249,6 +253,13 @@ export function composeHost(
       },
     },
   });
+  const scriptResources = createScriptResources({
+    root: join(app.getPath('userData'), 'storage', 'scripts'),
+    pageUrls: () => [
+      windows.getMainWindow()?.webContents.getURL(),
+      gameCenterWindow.getWindow()?.webContents.getURL(),
+    ],
+  });
   const resources = createPluginResources({
     windowUrl: () => windows.getMainWindow()?.webContents.getURL(),
     storageRoot: join(app.getPath('userData'), 'storage'),
@@ -367,6 +378,7 @@ export function composeHost(
         disposeIpc,
         // 插件会话注销是同步清理，包一层让它与其余异步清理成员同型。
         async () => resources.dispose(),
+        async () => scriptResources.dispose(),
         async () => firstLaunchWindow.dispose(),
         gameCenterWindow.dispose,
         windows.dispose,

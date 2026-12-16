@@ -895,18 +895,21 @@ export function pause(previous: MatchState): MatchState {
 
 /**
  * 崩溃后恢复：结果不明的调用不重发。发言和汇报按沉默处理；记忆更新保留旧记忆；
- * 抉择算失败一次，下次调度重发，第二次失败才代选。
+ * 抉择算失败一次，下次调度重发，第二次失败才代选。只改状态、不推进环节：
+ * 推进留给 resolveStalled，在调度时随普通动作提交，这样新产生的发言能同一事务写入。
  */
-export function recover(script: ScriptData, previous: MatchState): Transition {
+export function recover(script: ScriptData, previous: MatchState): MatchState {
   const state = clone(previous);
-  const lines: MysteryLineInput[] = [];
   const { stage } = state;
   for (const scope of liveScopes(state))
     if (scope.calling) {
       scope.silent += 1;
       scope.calling = null;
     }
-  if (stage.type === 'groups' && stage.reportCalling) nextReport(script, state, lines);
+  if (stage.type === 'groups' && stage.reportCalling) {
+    stage.reportCalling = null;
+    stage.reportIndex += 1;
+  }
   if (stage.type === 'choice') {
     for (const seat of Object.keys(stage.calling))
       stage.attempts[seat] = (stage.attempts[seat] ?? 0) + 1;
@@ -916,17 +919,32 @@ export function recover(script: ScriptData, previous: MatchState): Transition {
       const choice = script.choices.find((item) => item.role === seat.role)!;
       state.choices[seat.id] = { option: choice.options[0]!.id, note: '', auto: true };
     }
-    maybeFinishChoice(script, state, lines);
   }
-  if (stage.type === 'memory') {
+  if (stage.type === 'memory')
     for (const [seat, token] of Object.entries(stage.pending))
       if (token) delete stage.pending[seat];
-    if (Object.keys(stage.pending).length === 0) {
-      state.act = stage.nextAct;
-      state.step = 0;
-      enterStep(script, state, lines);
-    }
-  }
+  return state;
+}
+
+/** 恢复后可能停在“条件已满足但还没推进”的位置，这里把它推进下去。 */
+export function resolveStalled(script: ScriptData, previous: MatchState): Transition | null {
+  const { stage } = previous;
+  if (previous.finished) return null;
+  const stalled =
+    (stage.type === 'choice' && previous.seats.every((seat) => previous.choices[seat.id])) ||
+    (stage.type === 'memory' && Object.keys(stage.pending).length === 0) ||
+    (stage.type === 'groups' &&
+      stage.phase === 'report' &&
+      stage.reportIndex >= stage.reporters.length);
+  if (!stalled) return null;
+  const state = clone(previous);
+  const lines: MysteryLineInput[] = [];
+  const current = state.stage;
+  if (current.type === 'memory') {
+    state.act = current.nextAct;
+    state.step = 0;
+    enterStep(script, state, lines);
+  } else advance(script, state, lines);
   return { state, lines };
 }
 

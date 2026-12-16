@@ -6,6 +6,10 @@ import { getModelReasoningControls } from '../../shared/models/model-reasoning.t
 import { createDrawGuessService } from '../../application/games/draw-guess/match-service.ts';
 import { createUndercoverService } from '../../application/games/undercover/match-service.ts';
 import { createBluffTavernService } from '../../application/games/bluff-tavern/match-service.ts';
+import {
+  createMysteryScriptService,
+  type ScriptLibraryPort,
+} from '../../application/games/mystery-script/match-service.ts';
 import { createGameRouter } from '../../application/games/kernel/game-router.ts';
 import {
   createGameSpeech,
@@ -28,6 +32,8 @@ export function createGameCenter(options: {
   emit: (event: GameCenterEvent) => void;
   /** 语音服务；在语音服务创建后才可用，所以按需读取。 */
   speech?: () => GameSpeechPort | undefined;
+  /** 剧本杀剧本库；不提供时剧本杀不可用。 */
+  scriptLibrary?: ScriptLibraryPort;
 }) {
   const characters: GameCharacterSource = {
     async list() {
@@ -174,12 +180,29 @@ export function createGameCenter(options: {
     speech,
   });
 
+  const mysteryScript = options.scriptLibrary
+    ? createMysteryScriptService({
+        store: options.store,
+        characters,
+        model,
+        library: options.scriptLibrary,
+        emit: (view) => options.emit({ type: 'match', game: 'mystery-script', view }),
+        log,
+        speech,
+      })
+    : undefined;
+
   const router = createGameRouter({
     store: options.store,
     characters,
     model,
     speech,
-    games: { 'draw-guess': drawGuess, undercover, 'bluff-tavern': bluffTavern },
+    games: {
+      'draw-guess': drawGuess,
+      undercover,
+      'bluff-tavern': bluffTavern,
+      ...(mysteryScript ? { 'mystery-script': mysteryScript } : {}),
+    },
   });
   /** 语音服务的事件先交给这里：游戏中心发起的请求改推给游戏中心窗口，返回 true。 */
   return Object.assign(router, { routeSpeechEvent: speech.route });

@@ -93,6 +93,7 @@ export function createGameRouter(options: {
       case 'user-identity':
       case 'character-models':
       case 'set-character-model':
+      case 'set-narrator-voice':
         // 由主进程直接回答，不会转到这里。
         throw new GameCenterError('game-invalid-request');
       case 'home-summary':

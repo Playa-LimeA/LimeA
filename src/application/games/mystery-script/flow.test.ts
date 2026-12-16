@@ -260,7 +260,7 @@ test('暂停清掉在途标记；崩溃恢复把结果不明的发言当作沉�
   h.set(claim.state);
   const paused = flow.pause(h.state);
   assert.equal(flow.liveTokens(paused).size, 0);
-  const recovered = flow.recover(script, h.state).state;
+  const recovered = flow.recover(script, h.state);
   assert.equal(flow.liveTokens(recovered).size, 0);
   assert.equal((recovered.stage as Extract<flow.StageState, { type: 'discuss' }>).scope.silent, 1);
 });

@@ -20,6 +20,11 @@ export function registerPluginScheme() {
       scheme: 'limea-plugin',
       privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true },
     },
+    // 剧本杀图片；特权注册整个应用只能调用一次，所以并在这里。
+    {
+      scheme: 'limea-script',
+      privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true },
+    },
   ]);
 }
 const types: Record<string, string> = {
