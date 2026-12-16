@@ -15,7 +15,6 @@ import {
   type GameModelGateway,
   type SeatModelAssignment,
 } from '../kernel/model-calls.ts';
-import type { GameSpeech } from '../kernel/game-speech.ts';
 import {
   jsonSchemaOf,
   reactionOutputSchema,
@@ -50,7 +49,8 @@ export interface BluffTavernServiceOptions {
   random?: () => number;
   /** 诊断日志；不含用户内容。 */
   log?: (message: string) => void;
-  speech?: Pick<GameSpeech, 'speak'>;
+  /** 只用角色绑定音色的朗读入口。 */
+  speech?: { speak(input: { characterId: string; text: string }): Promise<string> };
 }
 
 type Runtime = MatchRuntime<rules.MatchState, undefined>;

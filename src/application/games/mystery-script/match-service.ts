@@ -340,8 +340,8 @@ export function createMysteryScriptService(options: MysteryScriptServiceOptions)
       updatedAt: record.updatedAt,
       seatNames: record.seats.map((seat) => seat.displayName),
       title: state.script.title,
-      actIndex: state.act,
-      actCount: state.script.acts,
+      roundIndex: state.act,
+      roundCount: state.script.acts,
       unavailable: Boolean(state.unavailable),
     };
   }
@@ -445,6 +445,8 @@ export function createMysteryScriptService(options: MysteryScriptServiceOptions)
     runtime.queue.enqueue({
       priority: work.kind === 'say' ? 0 : 1,
       run: async (queueSignal) => {
+        // 排队期间被插话或换环节作废的调用不再发出。
+        if (runtime.status !== 'active' || !flow.liveTokens(runtime.state).has(work.token)) return;
         const controller = new AbortController();
         runtime.extra.controllers.set(work.token, controller);
         const signal = AbortSignal.any([queueSignal, controller.signal]);

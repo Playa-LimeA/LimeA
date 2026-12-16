@@ -440,9 +440,12 @@
 .ms-guide {
   margin-top: 14px;
   padding: 10px 12px;
-  border-left: 3px solid var(--ms-accent);
+  border-radius: 10px;
   background: var(--ms-accent-soft);
   font-size: 13px;
+}
+.ms-guide strong {
+  color: var(--ms-accent);
 }
 .ms-guide p,
 .ms-guide ul {
@@ -453,8 +456,10 @@
   padding-left: 0;
 }
 .ms-guide-hold {
-  border-color: var(--ms-red);
   background: rgb(184 55 46 / 7%);
+}
+.ms-guide-hold strong {
+  color: var(--ms-red);
 }
 .ms-stage {
   display: flex;

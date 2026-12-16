@@ -1,6 +1,6 @@
 # 游戏中心“剧本杀”设计
 
-状态：设计已通过独立评审（第 13 节），第 11 节的待定项已由人类确认（2026-12-16），尚未实施。剧本包格式、剧本库目录、迁移 0131 和私有模型调用的空闲时限属于公共契约或内核改动，开始实施前还需人类确认整体方案。
+状态：已实现第一版（2026-12-16），设计经独立评审通过（第 13 节），方案由人类确认。实施中与设计不同的地方见第 15 节。剧本包格式的公开说明见[剧本包格式](./mystery-script-format.md)。
 
 ## 1. 目标与范围
 
@@ -517,11 +517,39 @@ Electron 测试：
 
 第一轮非阻断建议已采纳：调用用途加游戏前缀、发言按每局序号排序并加 `CHECK` 约束、推送只带当前环节的发言、下载超时做成参数、原稿是否提交列入待确认、暂停与崩溃分开处理、换幕前等记忆更新、图片检查文件头、未公开线索图的风险写明接受。
 
-## 14. 相关文档
+## 14. 实施记录
+
+2026-12-16 按第 12 节顺序实现，分支 `feat/mystery-script`：
+
+| 内容                                     | 位置                                                                                                 |
+| ---------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| 插件市场下载提取为共用模块               | `src/backend/bootstrap/market-download.ts`                                                           |
+| 私有模型空闲时限、游戏调用的推理档位选项 | `src/harness/core/private-model.ts`、`kernel/model-calls.ts`、`backend/bootstrap/game-center.ts`     |
+| 迁移 0131 与发言同事务提交               | `migrations/0131_mystery_scripts.sql`、`infrastructure/database/games.ts`、`kernel/match-runtime.ts` |
+| 剧本格式与校验                           | `src/shared/games/mystery-script/format.ts`                                                          |
+| 流程解释器、视角、提示词、对局服务       | `src/application/games/mystery-script/`                                                              |
+| 剧本库服务                               | `src/backend/bootstrap/script-library.ts`                                                            |
+| 图片协议                                 | `src/main/scripts/script-resources.ts`，特权注册并入 `plugin-resources.ts`                           |
+| 导入路径与旁白音色由主进程填入           | `src/main/ipc/desktop-ipc.ts`、`src/main/settings/game-center-models.ts`                             |
+| 默认界面与设置页                         | `src/ui/default/features/game-center/games/mystery-script/`、`mystery-script-settings.tsx`           |
+| 《空弦》转换与打包                       | 插件仓库 `scenarios/kongxian/build.mjs`、`scripts/pack-scenario.mjs`                                 |
+
+验证：`pnpm test:game-center`（含流程、视角隔离、泄密重试、插话作废、重启恢复、剧本包缺失、剧本库安装与清理），`tests/mystery-script-electron.test.ts`（真实窗口里经主进程文件框导入、协议加载图片与拒绝越界、18+ 提示、选角页）。《空弦》剧本包用真实剧本库代码导入通过。还没有用真实模型完整打完一局《空弦》（第 10 节的手动验收）。
+
+## 15. 与设计不同的地方
+
+- **内容安全策略**：渲染页其实设置了内容安全策略（`electron.vite.config.ts`），谁是卧底设计里“没有设置”的说法已经过时。`img-src` 增加了 `limea-script:`；只放开图片，`connect-src` 不变，所以页面脚本不能用 `fetch` 读剧本包。
+- **剧本包缺失时**：第二轮复核后已改为保持暂停（第 7.5 节），实现与之一致；对局列表用 `unavailable` 标出。
+- **主屏“继续游戏”**：剧本杀的对局摘要沿用其他游戏的 `roundIndex`、`roundCount` 字段，表示第几幕和总幕数。
+- **《空弦》的流程编排**：原稿第四幕只写了“按下录音笔暂停键、发放陈述卡”，没有台词；转换脚本补了一句过渡台词 `act4-ask`，在脚本里注明。泄密检查关键词和 苏梅、陆沉、陈野 第三幕“听完日记后再读”的解锁条件是人工整理的，集中写在转换脚本的 `OVERLAY` 里。
+- **扶车台词**：取自主持手册的扶车提示，改写成主持人对某个人物的点名追问。
+
+## 16. 相关文档
 
 - [游戏中心建设清单](./game-center-roadmap.md)
 - [游戏中心“谁是卧底”设计](./undercover-design.md)
 - [谎言监狱设计](./bluff-tavern-design.md)
 - [游戏中心入口与独立窗口设计](./game-center-window-design.md)
 - [插件市场](../plugins/plugin-market.md)
+- [剧本包格式](./mystery-script-format.md)
 - [运行限制与默认值](../development/runtime-limits.md)

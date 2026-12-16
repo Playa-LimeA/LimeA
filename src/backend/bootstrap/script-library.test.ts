@@ -122,7 +122,7 @@ test('剧本库下载：摘要和清单不符时拒绝；更新后旧版本在�
           ],
         }),
       );
-    return new Response(current.bytes);
+    return new Response(new Uint8Array(current.bytes));
   }) as typeof fetch;
   const f = await fixture(t, fetcher);
   const items = await f.library.catalog();

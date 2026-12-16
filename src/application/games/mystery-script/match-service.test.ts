@@ -211,6 +211,7 @@ test('用户插话中止本组在途调用；迟到的结果不落地；发言�
   });
   await f.tick();
   assert.equal(stale.signal.aborted, true, '作废的调用被主动中止');
+  assert.equal(f.calls.length, 2, '作废后只发出一次新的调用，排队中的旧调用不再发出');
   const next = f.calls[1]!;
   assert.equal(next.character, '小蓝', '被点名的人物（小翠 = 小蓝）下一个说');
   next.resolve({ say: '我没去过后院', to: '阿梅' });

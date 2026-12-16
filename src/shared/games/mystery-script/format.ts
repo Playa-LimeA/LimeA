@@ -164,7 +164,9 @@ export const scriptSchema = z.strictObject({
   summary: shortText(600),
   rating: z.enum(['general', 'teen', 'adult']),
   contentWarning: z.string().max(1200).optional(),
-  durationMinutes: z.tuple([z.number().int().min(10), z.number().int().max(600)]),
+  durationMinutes: z
+    .tuple([z.number().int().min(10), z.number().int().max(600)])
+    .transform((value): [number, number] => [value[0], value[1]]),
   cover: assetPath.optional(),
   host: z.strictObject({ name: shortText(24), portrait: assetPath.optional() }),
   roles: z.array(roleSchema).min(2).max(8),

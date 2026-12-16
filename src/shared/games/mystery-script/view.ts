@@ -169,8 +169,9 @@ export interface MysteryMatchSummary {
   updatedAt: number;
   seatNames: string[];
   title: string;
-  actIndex: number;
-  actCount: number;
+  /** 当前第几幕（从 0 起）和总幕数；与其他游戏的局数字段同名，主屏“继续游戏”共用。 */
+  roundIndex: number;
+  roundCount: number;
   unavailable: boolean;
 }
 
