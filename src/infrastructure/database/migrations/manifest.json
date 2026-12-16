@@ -618,5 +618,10 @@
     "id": "0130_undercover_word_banks",
     "file": "0130_undercover_word_banks.sql",
     "sha256": "139a5372dbb36842c464419fc8977c672ee07482c2f681393daf4e8364a8deac"
+  },
+  {
+    "id": "0131_mystery_scripts",
+    "file": "0131_mystery_scripts.sql",
+    "sha256": "94d5be2d6ee38d95c8443078648eebd7e3fe9d944d460788d11041149c7b4dbf"
   }
 ]

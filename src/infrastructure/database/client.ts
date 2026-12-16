@@ -272,6 +272,12 @@ export function createDatabaseClient(options: {
     getUndercoverWordBank: (...args) => invoke('getUndercoverWordBank', ...args),
     listUndercoverWordBanks: (...args) => invoke('listUndercoverWordBanks', ...args),
     deleteUndercoverWordBank: (...args) => invoke('deleteUndercoverWordBank', ...args),
+    listMysteryLines: (...args) => invoke('listMysteryLines', ...args),
+    putMysteryScriptInstall: (...args) => invoke('putMysteryScriptInstall', ...args),
+    listMysteryScriptInstalls: (...args) => invoke('listMysteryScriptInstalls', ...args),
+    setMysteryScriptInstallState: (...args) => invoke('setMysteryScriptInstallState', ...args),
+    listReferencedMysteryScriptDigests: (...args) =>
+      invoke('listReferencedMysteryScriptDigests', ...args),
     listMcpServers: (...args) => invoke('listMcpServers', ...args),
     saveMcpServer: (...args) => notifyWorkSessionAttentionAfter(invoke('saveMcpServer', ...args)),
     publishMcpCatalog: (...args) => invoke('publishMcpCatalog', ...args),

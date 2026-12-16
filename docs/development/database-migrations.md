@@ -137,3 +137,4 @@
 |  128 | `0128_game_model_call_purpose`         | 重建 `game_model_calls`，放宽模型调用用途的长度约束。    |
 |  129 | `0129_draw_guess_word_banks`           | 保存你画我猜由模型生成的自定义主题题库。                 |
 |  130 | `0130_undercover_word_banks`           | 保存谁是卧底由模型生成的自定义主题词对库。               |
+|  131 | `0131_mystery_scripts`                 | 保存剧本杀的剧本安装记录和每局讨论发言。                 |

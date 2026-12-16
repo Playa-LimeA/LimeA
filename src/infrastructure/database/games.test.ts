@@ -303,3 +303,141 @@ test('迁移 0130 支持保存、查询与删除谁是卧底自定义主题词�
   assert.equal(fixture.store.getUndercoverWordBank('uc-bank-office'), null);
   assert.equal(fixture.store.deleteUndercoverWordBank('uc-bank-office'), false);
 });
+
+test('剧本杀发言与动作同事务提交：序号冲突和重复提交都不写发言，可按环节分页读取', async (t) => {
+  const fixture = await createFixture(t);
+  const { store } = fixture;
+  store.createGameMatch({
+    matchId: 'ms',
+    game: 'mystery-script',
+    ruleVersion: 1,
+    options: { script: { id: 'demo', digest: 'a'.repeat(64) } },
+    state: {},
+    seats,
+    now: 1,
+  });
+  const line = (lineNo: number, stepId = 's1', scope = 'public') => ({
+    lineNo,
+    stepId,
+    scope,
+    seatId: 'a',
+    kind: 'say' as const,
+    addressee: null,
+    content: `第 ${lineNo} 句`,
+    status: 'shown' as const,
+  });
+  const commit = (expectedSequence: number, clientActionId: string | null, lines: number[]) =>
+    store.commitGameAction({
+      matchId: 'ms',
+      expectedSequence,
+      seatId: 'a',
+      actor: 'character',
+      action: { op: 'say' },
+      events: {},
+      clientActionId,
+      state: { lines },
+      status: 'active',
+      mysteryLines: lines.map((no) =>
+        line(no, no > 2 ? 's2' : 's1', no === 4 ? 'group:1' : 'public'),
+      ),
+      now: 2,
+    });
+  assert.deepEqual(commit(0, 'x', [1, 2]), { ok: true, sequence: 1 });
+  assert.equal(commit(0, null, [3]).ok, false);
+  assert.equal(commit(1, 'x', [3]).ok, false);
+  assert.deepEqual(commit(1, null, [3, 4]), { ok: true, sequence: 2 });
+  assert.throws(() => commit(2, null, [4]));
+  assert.equal(store.getGameMatch('ms')!.sequence, 2, '发言主键冲突时整次提交回滚');
+
+  const all = store.listMysteryLines({ matchId: 'ms', limit: 10 });
+  assert.deepEqual(
+    all.map((item) => [item.lineNo, item.actionSequence, item.scope]),
+    [
+      [1, 1, 'public'],
+      [2, 1, 'public'],
+      [3, 2, 'public'],
+      [4, 2, 'group:1'],
+    ],
+  );
+  assert.deepEqual(
+    store.listMysteryLines({ matchId: 'ms', stepIds: ['s2'], limit: 10 }).map((i) => i.lineNo),
+    [3, 4],
+  );
+  assert.deepEqual(
+    store.listMysteryLines({ matchId: 'ms', afterLineNo: 1, limit: 2 }).map((i) => i.lineNo),
+    [2, 3],
+  );
+  assert.throws(() =>
+    store.commitGameAction({
+      matchId: 'ms',
+      expectedSequence: 2,
+      seatId: null,
+      actor: 'system',
+      action: {},
+      events: {},
+      clientActionId: null,
+      state: {},
+      status: 'active',
+      mysteryLines: [{ ...line(5), scope: 'group:x' }],
+      now: 3,
+    }),
+  );
+  store.deleteGameMatch('ms');
+  assert.equal(store.listMysteryLines({ matchId: 'ms', limit: 10 }).length, 0);
+});
+
+test('剧本安装记录：重装恢复已移除版本，引用统计包含已结束对局', async (t) => {
+  const fixture = await createFixture(t);
+  const { store } = fixture;
+  const digest = 'b'.repeat(64);
+  const install = {
+    scriptId: 'org.limea.scripts.demo',
+    digest,
+    version: '1.0.0',
+    format: 1,
+    title: '测试本',
+  };
+  store.putMysteryScriptInstall({ ...install, source: 'market', installedAt: 1 });
+  assert.equal(
+    store.setMysteryScriptInstallState({
+      scriptId: install.scriptId,
+      digest,
+      removedAt: 5,
+      broken: true,
+    }),
+    true,
+  );
+  assert.deepEqual(
+    store.listMysteryScriptInstalls().map((item) => [item.removedAt, item.broken]),
+    [[5, true]],
+  );
+  store.putMysteryScriptInstall({ ...install, source: 'import', installedAt: 9 });
+  assert.deepEqual(
+    store.listMysteryScriptInstalls().map((item) => [item.removedAt, item.broken, item.source]),
+    [[null, false, 'import']],
+  );
+  store.createGameMatch({
+    matchId: 'done',
+    game: 'mystery-script',
+    ruleVersion: 1,
+    options: { script: { id: install.scriptId, digest } },
+    state: {},
+    seats,
+    now: 1,
+  });
+  store.commitGameAction({
+    matchId: 'done',
+    expectedSequence: 0,
+    seatId: null,
+    actor: 'system',
+    action: {},
+    events: {},
+    clientActionId: null,
+    state: {},
+    status: 'finished',
+    now: 2,
+  });
+  assert.deepEqual(store.listReferencedMysteryScriptDigests(), [digest]);
+  await fixture.reopen();
+  assert.equal(fixture.store.listMysteryScriptInstalls().length, 1);
+});
