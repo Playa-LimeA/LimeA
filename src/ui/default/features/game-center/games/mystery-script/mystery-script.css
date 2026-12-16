@@ -144,7 +144,106 @@
   transform: translateX(-50%);
 }
 
-/* 首页 */
+/* 首页：横图做装饰，主持人头像压在横图下沿，右边是本地剧本 / 下载剧本两个标签 */
+.ms-home {
+  height: 100%;
+  overflow-y: auto;
+}
+.ms-home-head {
+  position: relative;
+}
+.ms-home-banner {
+  position: relative;
+  height: clamp(160px, 26vh, 240px);
+  overflow: hidden;
+  background: #1b1f33;
+}
+.ms-home-banner img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  /* 人物的脸在原图上方偏中，按高度往上取景，让整张脸露出来 */
+  object-position: 50% 24%;
+}
+.ms-home-banner::after {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to bottom, transparent 55%, rgb(20 18 30 / 35%));
+  content: '';
+  pointer-events: none;
+}
+.ms-home-bar {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  gap: 20px;
+  max-width: 1080px;
+  margin: -44px auto 0;
+  padding: 0 32px;
+}
+.ms-home-avatar {
+  flex: none;
+  width: 88px;
+  height: 88px;
+  border: 4px solid var(--ms-ground);
+  border-radius: 50%;
+  background: var(--ms-surface);
+  box-shadow: var(--ms-shadow);
+  object-fit: cover;
+}
+.ms-tabs {
+  display: flex;
+  gap: 4px;
+  padding-bottom: 6px;
+}
+.ms-tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--ms-ink-soft);
+  font-size: 14px;
+  font-weight: 600;
+}
+.ms-tab:hover {
+  color: var(--ms-ink);
+}
+.ms-tab[aria-selected='true'] {
+  color: var(--ms-ink);
+}
+.ms-tab[aria-selected='true']::after {
+  position: absolute;
+  right: 14px;
+  bottom: 0;
+  left: 14px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--ms-accent);
+  content: '';
+}
+.ms-tab-count {
+  color: var(--ms-ink-faint);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.ms-tab-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ms-red);
+}
+.ms-home .ms-library {
+  height: auto;
+  overflow: visible;
+  padding-top: 18px;
+}
+
+/* 首页内容与开局页 */
 .ms-library,
 .ms-setup {
   display: flex;

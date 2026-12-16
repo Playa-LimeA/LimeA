@@ -8,7 +8,11 @@ import type {
   MysteryMatchSummary,
   MysteryScriptSummary,
 } from '../../../../../../shared/games/mystery-script/view';
+import homeBanner from '../../../../assets/game-center/mystery-script/home-banner.webp';
+import hostAvatar from '../../../../assets/game-center/mystery-script/host-avatar.webp';
 import { errorCode, errorText, request } from './match-client';
+
+type Tab = 'local' | 'download';
 
 /** 剧本杀首页：继续中的对局、已安装剧本、在线剧本库和本地导入（设计第 8 节）。 */
 export function Library({
@@ -27,6 +31,7 @@ export function Library({
   const [covers, setCovers] = useState<Record<string, string | null>>({});
   const [working, setWorking] = useState<string>();
   const [error, setError] = useState<GameCenterErrorCode>();
+  const [tab, setTab] = useState<Tab>('local');
 
   const loadInstalled = useCallback(async () => {
     const [scripts, list] = await Promise.all([
@@ -82,156 +87,228 @@ export function Library({
       await loadCatalog();
     });
 
-  return (
-    <section className="ms-library">
-      {matches.length > 0 ? (
-        <>
-          <h2 className="ms-section">{t('gameCenter.mysteryScript.continueMatches')}</h2>
-          <ul className="ms-resume-list">
-            {matches.map((item) => (
-              <li key={item.id}>
-                <button className="ms-resume" onClick={() => onResume(item.id)} type="button">
-                  <Play aria-hidden="true" size={16} />
-                  <span className="ms-resume-title">{item.title}</span>
-                  <span className="ms-muted">{item.seatNames.join('、')}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </>
-      ) : null}
+  const updates = Array.isArray(catalog)
+    ? catalog.filter((item) => item.updateAvailable).length
+    : 0;
+  const tabs: { id: Tab; label: string; count?: number; dot?: boolean }[] = [
+    {
+      id: 'local',
+      label: t('gameCenter.mysteryScript.tabLocal'),
+      ...(installed ? { count: installed.length } : {}),
+    },
+    {
+      id: 'download',
+      label: t('gameCenter.mysteryScript.tabDownload'),
+      ...(Array.isArray(catalog) ? { count: catalog.length } : {}),
+      dot: updates > 0,
+    },
+  ];
 
-      <div className="ms-section-row">
-        <h2 className="ms-section">{t('gameCenter.mysteryScript.installed')}</h2>
-        <button
-          className="ms-ghost"
-          disabled={working === 'import'}
-          onClick={() => void run('import', () => request(services, { op: 'import-script' }))}
-          type="button"
-        >
-          <FileUp aria-hidden="true" size={16} />
-          {working === 'import'
-            ? t('gameCenter.mysteryScript.importing')
-            : t('gameCenter.mysteryScript.importFile')}
-        </button>
-      </div>
-      {installed === undefined ? (
-        <p className="ms-muted">{t('gameCenter.mysteryScript.loading')}</p>
-      ) : installed.length === 0 ? (
-        <p className="ms-muted">{t('gameCenter.mysteryScript.noInstalled')}</p>
-      ) : (
-        <ul className="ms-grid">
-          {installed.map((script) => (
-            <li className="ms-card" key={script.scriptId}>
+  return (
+    <section className="ms-home">
+      <header className="ms-home-head">
+        <div className="ms-home-banner">
+          <img alt="" draggable={false} src={homeBanner} />
+        </div>
+        <div className="ms-home-bar">
+          <img alt="" className="ms-home-avatar" draggable={false} src={hostAvatar} />
+          <h1 className="ms-visually-hidden">{t('gameCenter.mysteryScript.homeTitle')}</h1>
+          <div className="ms-tabs" role="tablist">
+            {tabs.map((item) => (
               <button
-                className="ms-card-open"
-                disabled={script.broken}
-                onClick={() => onOpenScript(script)}
+                aria-controls={`ms-tab-${item.id}`}
+                aria-selected={tab === item.id}
+                className="ms-tab"
+                id={`ms-tab-button-${item.id}`}
+                key={item.id}
+                onClick={() => setTab(item.id)}
+                role="tab"
                 type="button"
               >
-                <span className="ms-cover">
-                  {script.cover ? <img alt="" draggable={false} src={script.cover} /> : null}
-                </span>
-                <span className="ms-card-title">{script.title}</span>
-                <span className="ms-card-meta">
-                  <span className="ms-badge" data-rating={script.rating}>
-                    {t(`gameCenter.mysteryScript.rating.${script.rating}`)}
-                  </span>
-                  {t('gameCenter.mysteryScript.players', { count: script.players })}
-                  {' · '}
-                  {t('gameCenter.mysteryScript.duration', {
-                    min: script.durationMinutes[0],
-                    max: script.durationMinutes[1],
-                  })}
-                </span>
-                {script.broken ? (
-                  <span className="ms-error-text">{t('gameCenter.mysteryScript.broken')}</span>
+                {item.label}
+                {item.count !== undefined ? (
+                  <span className="ms-tab-count">{item.count}</span>
+                ) : null}
+                {item.dot ? (
+                  <span
+                    className="ms-tab-dot"
+                    title={t('gameCenter.mysteryScript.updateAvailable')}
+                  />
                 ) : null}
               </button>
-              {script.source !== 'builtin' ? (
-                <button
-                  aria-label={t('gameCenter.mysteryScript.remove')}
-                  className="ms-icon-button"
-                  disabled={working === `remove:${script.scriptId}`}
-                  onClick={() =>
-                    void run(`remove:${script.scriptId}`, () =>
-                      request(services, { op: 'remove-script', scriptId: script.scriptId }),
-                    )
-                  }
-                  title={t('gameCenter.mysteryScript.remove')}
-                  type="button"
-                >
-                  <Trash2 aria-hidden="true" size={15} />
-                </button>
-              ) : null}
-            </li>
-          ))}
-        </ul>
-      )}
+            ))}
+          </div>
+        </div>
+      </header>
+      <div
+        aria-labelledby={`ms-tab-button-${tab}`}
+        className="ms-library"
+        id={`ms-tab-${tab}`}
+        role="tabpanel"
+      >
+        {tab === 'local' ? (
+          <>
+            {matches.length > 0 ? (
+              <>
+                <h2 className="ms-section">{t('gameCenter.mysteryScript.continueMatches')}</h2>
+                <ul className="ms-resume-list">
+                  {matches.map((item) => (
+                    <li key={item.id}>
+                      <button className="ms-resume" onClick={() => onResume(item.id)} type="button">
+                        <Play aria-hidden="true" size={16} />
+                        <span className="ms-resume-title">{item.title}</span>
+                        <span className="ms-muted">{item.seatNames.join('、')}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            ) : null}
 
-      <div className="ms-section-row">
-        <h2 className="ms-section">{t('gameCenter.mysteryScript.library')}</h2>
-        <button className="ms-ghost" onClick={() => void loadCatalog()} type="button">
-          <RefreshCw aria-hidden="true" size={15} />
-          {t('gameCenter.mysteryScript.refresh')}
-        </button>
+            <div className="ms-section-row">
+              <h2 className="ms-section">{t('gameCenter.mysteryScript.installed')}</h2>
+              <button
+                className="ms-ghost"
+                disabled={working === 'import'}
+                onClick={() => void run('import', () => request(services, { op: 'import-script' }))}
+                type="button"
+              >
+                <FileUp aria-hidden="true" size={16} />
+                {working === 'import'
+                  ? t('gameCenter.mysteryScript.importing')
+                  : t('gameCenter.mysteryScript.importFile')}
+              </button>
+            </div>
+            {installed === undefined ? (
+              <p className="ms-muted">{t('gameCenter.mysteryScript.loading')}</p>
+            ) : installed.length === 0 ? (
+              <p className="ms-muted">{t('gameCenter.mysteryScript.noInstalled')}</p>
+            ) : (
+              <ul className="ms-grid">
+                {installed.map((script) => (
+                  <li className="ms-card" key={script.scriptId}>
+                    <button
+                      className="ms-card-open"
+                      disabled={script.broken}
+                      onClick={() => onOpenScript(script)}
+                      type="button"
+                    >
+                      <span className="ms-cover">
+                        {script.cover ? <img alt="" draggable={false} src={script.cover} /> : null}
+                      </span>
+                      <span className="ms-card-title">{script.title}</span>
+                      <span className="ms-card-meta">
+                        <span className="ms-badge" data-rating={script.rating}>
+                          {t(`gameCenter.mysteryScript.rating.${script.rating}`)}
+                        </span>
+                        {t('gameCenter.mysteryScript.players', { count: script.players })}
+                        {' · '}
+                        {t('gameCenter.mysteryScript.duration', {
+                          min: script.durationMinutes[0],
+                          max: script.durationMinutes[1],
+                        })}
+                      </span>
+                      {script.broken ? (
+                        <span className="ms-error-text">
+                          {t('gameCenter.mysteryScript.broken')}
+                        </span>
+                      ) : null}
+                    </button>
+                    {script.source !== 'builtin' ? (
+                      <button
+                        aria-label={t('gameCenter.mysteryScript.remove')}
+                        className="ms-icon-button"
+                        disabled={working === `remove:${script.scriptId}`}
+                        onClick={() =>
+                          void run(`remove:${script.scriptId}`, () =>
+                            request(services, { op: 'remove-script', scriptId: script.scriptId }),
+                          )
+                        }
+                        title={t('gameCenter.mysteryScript.remove')}
+                        type="button"
+                      >
+                        <Trash2 aria-hidden="true" size={15} />
+                      </button>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </>
+        ) : (
+          <>
+            <div className="ms-section-row">
+              <p className="ms-muted">{t('gameCenter.mysteryScript.libraryHint')}</p>
+              <button className="ms-ghost" onClick={() => void loadCatalog()} type="button">
+                <RefreshCw aria-hidden="true" size={15} />
+                {t('gameCenter.mysteryScript.refresh')}
+              </button>
+            </div>
+            {catalog === undefined ? (
+              <p className="ms-muted">{t('gameCenter.mysteryScript.loading')}</p>
+            ) : catalog === 'failed' ? (
+              <p className="ms-muted">{t('gameCenter.mysteryScript.catalogFailed')}</p>
+            ) : catalog.length === 0 ? (
+              <p className="ms-muted">{t('gameCenter.mysteryScript.catalogEmpty')}</p>
+            ) : (
+              <ul className="ms-grid">
+                {catalog.map((item) => (
+                  <li className="ms-card" key={item.id}>
+                    <div className="ms-card-open" aria-disabled="true">
+                      <span className="ms-cover">
+                        {covers[item.id] ? (
+                          <img alt="" draggable={false} src={covers[item.id]!} />
+                        ) : null}
+                      </span>
+                      <span className="ms-card-title">{item.title}</span>
+                      <span className="ms-card-meta">
+                        <span className="ms-badge" data-rating={item.rating}>
+                          {t(`gameCenter.mysteryScript.rating.${item.rating}`)}
+                        </span>
+                        {t('gameCenter.mysteryScript.players', { count: item.players })}
+                        {' · '}
+                        {t('gameCenter.mysteryScript.duration', {
+                          min: item.durationMinutes[0],
+                          max: item.durationMinutes[1],
+                        })}
+                      </span>
+                      <span className="ms-card-summary">{item.summary}</span>
+                    </div>
+                    <div className="ms-card-actions">
+                      {!item.compatible ? (
+                        <span className="ms-muted">
+                          {t('gameCenter.mysteryScript.incompatible')}
+                        </span>
+                      ) : item.installedVersion && !item.updateAvailable ? (
+                        <span className="ms-muted">
+                          {t('gameCenter.mysteryScript.installedTag')}
+                        </span>
+                      ) : (
+                        <button
+                          className="ms-primary ms-small"
+                          disabled={working !== undefined}
+                          onClick={() => void install(item)}
+                          type="button"
+                        >
+                          <Download aria-hidden="true" size={15} />
+                          {item.updateAvailable
+                            ? t('gameCenter.mysteryScript.update')
+                            : t('gameCenter.mysteryScript.install')}
+                        </button>
+                      )}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </>
+        )}
+        {error ? (
+          <p className="ms-toast" role="alert">
+            {errorText(t, error)}
+          </p>
+        ) : null}
       </div>
-      {catalog === undefined ? (
-        <p className="ms-muted">{t('gameCenter.mysteryScript.loading')}</p>
-      ) : catalog === 'failed' ? (
-        <p className="ms-muted">{t('gameCenter.mysteryScript.catalogFailed')}</p>
-      ) : catalog.length === 0 ? (
-        <p className="ms-muted">{t('gameCenter.mysteryScript.catalogEmpty')}</p>
-      ) : (
-        <ul className="ms-grid">
-          {catalog.map((item) => (
-            <li className="ms-card" key={item.id}>
-              <div className="ms-card-open" aria-disabled="true">
-                <span className="ms-cover">
-                  {covers[item.id] ? <img alt="" draggable={false} src={covers[item.id]!} /> : null}
-                </span>
-                <span className="ms-card-title">{item.title}</span>
-                <span className="ms-card-meta">
-                  <span className="ms-badge" data-rating={item.rating}>
-                    {t(`gameCenter.mysteryScript.rating.${item.rating}`)}
-                  </span>
-                  {t('gameCenter.mysteryScript.players', { count: item.players })}
-                  {' · '}
-                  {t('gameCenter.mysteryScript.duration', {
-                    min: item.durationMinutes[0],
-                    max: item.durationMinutes[1],
-                  })}
-                </span>
-                <span className="ms-card-summary">{item.summary}</span>
-              </div>
-              <div className="ms-card-actions">
-                {!item.compatible ? (
-                  <span className="ms-muted">{t('gameCenter.mysteryScript.incompatible')}</span>
-                ) : item.installedVersion && !item.updateAvailable ? (
-                  <span className="ms-muted">{t('gameCenter.mysteryScript.installedTag')}</span>
-                ) : (
-                  <button
-                    className="ms-primary ms-small"
-                    disabled={working !== undefined}
-                    onClick={() => void install(item)}
-                    type="button"
-                  >
-                    <Download aria-hidden="true" size={15} />
-                    {item.updateAvailable
-                      ? t('gameCenter.mysteryScript.update')
-                      : t('gameCenter.mysteryScript.install')}
-                  </button>
-                )}
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
-      {error ? (
-        <p className="ms-toast" role="alert">
-          {errorText(t, error)}
-        </p>
-      ) : null}
     </section>
   );
 }
