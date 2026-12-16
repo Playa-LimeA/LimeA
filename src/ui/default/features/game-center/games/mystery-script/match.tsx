@@ -1,5 +1,14 @@
-import { AtSign, Pause, Play, Send } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { AtSign, BookOpen, ChevronRight, Pause, Play, Send } from 'lucide-react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type FormEvent,
+  type ReactNode,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 import type { DesktopApi } from '../../../../../../shared/contracts/app';
 import type { GameCharacterOption } from '../../../../../../shared/contracts/game-center';
@@ -13,7 +22,12 @@ import type {
 import { useGameAudio } from '../../audio/audio-context';
 import { createSpeechPlayer } from '../undercover/speech-player';
 import { usePauseOnLeave } from '../use-pause-on-leave';
+import bookProp from '../../../../assets/game-center/mystery-script/props/book.webp';
+import dossierProp from '../../../../assets/game-center/mystery-script/props/dossier.webp';
+import magnifierProp from '../../../../assets/game-center/mystery-script/props/magnifier.webp';
+import { ScriptBook } from './book';
 import { actionId, errorText, request, useMysteryMatch } from './match-client';
+import { CluesModal, RolesModal } from './panels';
 
 const STEP_LABEL: Record<
   string,
@@ -50,6 +64,122 @@ function Avatar({
     <span className="ms-avatar" style={{ borderColor: seat?.color ?? 'var(--ms-line)' }}>
       {image ? <img alt="" draggable={false} src={image} /> : [...(seat?.roleName ?? '主')][0]}
     </span>
+  );
+}
+
+/** 角落里的道具按钮：一张渲染好的 3D 道具图，鼠标在上面移动时跟着倾斜。 */
+function Prop({
+  image,
+  label,
+  badge,
+  className,
+  onClick,
+}: {
+  image: string;
+  label: string;
+  badge?: number;
+  className?: string;
+  onClick: () => void;
+}) {
+  const ref = useRef<HTMLButtonElement>(null);
+  const tilt = (event: React.PointerEvent<HTMLButtonElement>) => {
+    const box = event.currentTarget.getBoundingClientRect();
+    const x = (event.clientX - box.left) / box.width - 0.5;
+    const y = (event.clientY - box.top) / box.height - 0.5;
+    event.currentTarget.style.setProperty('--tilt-x', `${(-y * 18).toFixed(1)}deg`);
+    event.currentTarget.style.setProperty('--tilt-y', `${(x * 22).toFixed(1)}deg`);
+  };
+  const reset = () => {
+    ref.current?.style.removeProperty('--tilt-x');
+    ref.current?.style.removeProperty('--tilt-y');
+  };
+  return (
+    <button
+      className={`ms-prop ${className ?? ''}`}
+      data-new={badge ? true : undefined}
+      onClick={onClick}
+      onPointerLeave={reset}
+      onPointerMove={tilt}
+      ref={ref}
+      type="button"
+    >
+      <span className="ms-prop-art">
+        <img alt="" draggable={false} src={image} />
+      </span>
+      <span className="ms-prop-label">{label}</span>
+      {badge ? <span className="ms-corner-badge">{badge}</span> : null}
+    </button>
+  );
+}
+
+/** 左侧成员栏的一行：立绘、人物名、谁在扮演，右边是当前状态。点一下可以点名。 */
+function MemberRow({
+  seat,
+  characters,
+  mine,
+  state,
+  away,
+  mentioned,
+  onMention,
+}: {
+  seat: MysterySeatView;
+  characters: GameCharacterOption[];
+  mine: boolean;
+  state: string | undefined;
+  away: boolean;
+  mentioned: boolean;
+  onMention: (() => void) | null;
+}) {
+  const { t } = useTranslation();
+  const character = characters.find((item) => item.characterId === seat.characterId);
+  const image = seat.portrait ?? character?.avatar ?? null;
+  const stateText =
+    state === 'thinking'
+      ? t('gameCenter.mysteryScript.memberThinking')
+      : state === 'turn'
+        ? t('gameCenter.mysteryScript.memberTurn')
+        : state === 'addressed'
+          ? t('gameCenter.mysteryScript.memberAddressed')
+          : state === 'speaking'
+            ? t('gameCenter.mysteryScript.memberSpeaking')
+            : away
+              ? t('gameCenter.mysteryScript.memberAway')
+              : null;
+  const body = (
+    <>
+      <span className="ms-member-portrait">
+        {image ? <img alt="" draggable={false} src={image} /> : [...seat.roleName][0]}
+      </span>
+      <span className="ms-member-text">
+        <span className="ms-member-role">{seat.roleName}</span>
+        <span className="ms-member-player">
+          {mine ? t('gameCenter.mysteryScript.seatYou') : seat.name}
+        </span>
+      </span>
+      {stateText ? <span className="ms-member-state">{stateText}</span> : null}
+    </>
+  );
+  return (
+    <li
+      className="ms-member"
+      data-away={away || undefined}
+      data-mentioned={mentioned || undefined}
+      data-state={state}
+      style={{ '--seat': seat.color } as CSSProperties}
+    >
+      {onMention ? (
+        <button
+          className="ms-member-button"
+          onClick={onMention}
+          title={t('gameCenter.mysteryScript.mentionHint', { name: seat.roleName })}
+          type="button"
+        >
+          {body}
+        </button>
+      ) : (
+        <div className="ms-member-button">{body}</div>
+      )}
+    </li>
   );
 }
 
@@ -107,6 +237,8 @@ function Composer({
   userSeat,
   scope,
   disabled,
+  to,
+  onTo,
   onSay,
   onPass,
 }: {
@@ -114,27 +246,29 @@ function Composer({
   userSeat: string;
   scope: MysteryScopeView;
   disabled: boolean;
+  /** 点名的人物编号；成员栏点人也会改它。 */
+  to: string | null;
+  onTo: (role: string | null) => void;
   onSay: (text: string, to: string | null) => Promise<boolean>;
   onPass: () => void;
 }) {
   const { t } = useTranslation();
   const [text, setText] = useState('');
-  const [to, setTo] = useState<string | null>(null);
   const members = seats.filter((seat) => scope.members.includes(seat.id) && seat.id !== userSeat);
   const asking = scope.addressee === userSeat;
   const myTurn = scope.mode === 'round' && scope.turn === userSeat;
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
+  const submit = async (event?: FormEvent) => {
+    event?.preventDefault();
     const value = text.trim();
-    if (!value) return;
+    if (!value || disabled) return;
     if (await onSay(value, to)) {
       setText('');
-      setTo(null);
+      onTo(null);
     }
   };
   if (scope.done)
     return (
-      <p className="ms-muted ms-composer-note">
+      <p className="ms-composer ms-composer-closed">
         {t(
           scope.mode === 'round'
             ? 'gameCenter.mysteryScript.roundDone'
@@ -144,10 +278,10 @@ function Composer({
     );
   return (
     <form className="ms-composer" onSubmit={(event) => void submit(event)}>
-      <label className="ms-mention">
+      <label className="ms-mention" data-active={to ? true : undefined}>
         <AtSign aria-hidden="true" size={15} />
         <span className="ms-visually-hidden">{t('gameCenter.mysteryScript.mention')}</span>
-        <select onChange={(event) => setTo(event.target.value || null)} value={to ?? ''}>
+        <select onChange={(event) => onTo(event.target.value || null)} value={to ?? ''}>
           <option value="">{t('gameCenter.mysteryScript.nobody')}</option>
           {members.map((seat) => (
             <option key={seat.id} value={seat.role}>
@@ -156,66 +290,89 @@ function Composer({
           ))}
         </select>
       </label>
-      <input
+      <textarea
         aria-label={t('gameCenter.mysteryScript.inputPlaceholder')}
         maxLength={300}
         onChange={(event) => setText(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+            event.preventDefault();
+            void submit();
+          }
+        }}
         placeholder={t('gameCenter.mysteryScript.inputPlaceholder')}
+        rows={1}
         value={text}
       />
-      <button className="ms-primary ms-small" disabled={disabled || !text.trim()} type="submit">
-        <Send aria-hidden="true" size={15} />
-        {t('gameCenter.mysteryScript.send')}
-      </button>
       {asking || myTurn ? (
         <button className="ms-ghost ms-small" disabled={disabled} onClick={onPass} type="button">
           {t(myTurn ? 'gameCenter.mysteryScript.skipTurn' : 'gameCenter.mysteryScript.pass')}
         </button>
       ) : null}
+      <button
+        aria-label={t('gameCenter.mysteryScript.send')}
+        className="ms-send"
+        disabled={disabled || !text.trim()}
+        type="submit"
+      >
+        <Send aria-hidden="true" size={17} />
+      </button>
     </form>
   );
 }
 
-/** 讨论进度和“下一位”：用户看完（或听完）一句，后台才放出下一句。 */
+/** 输入栏上方的状态行：进度、被点名或轮到谁、下一位，右边是结束讨论或继续。 */
 function ScopeStatus({
   scope,
   userSeat,
   seatName,
+  askedBy,
   onNext,
+  end,
+  note,
 }: {
   scope: MysteryScopeView;
   userSeat: string;
   seatName: (id: string | null) => string;
+  /** 点名问你的人；主持人点名时为空字符串。 */
+  askedBy: string | null;
   onNext: () => void;
+  end: ReactNode;
+  note?: ReactNode;
 }) {
   const { t } = useTranslation();
-  let status: React.ReactNode = null;
+  let status: ReactNode = null;
   if (scope.awaiting && !scope.done)
     status = (
-      <button className="ms-primary ms-small" onClick={onNext} type="button">
+      <button className="ms-primary ms-small ms-next" onClick={onNext} type="button">
         {t('gameCenter.mysteryScript.nextSpeaker')}
+        <ChevronRight aria-hidden="true" size={15} />
       </button>
-    );
-  else if (scope.thinking)
-    status = (
-      <p className="ms-thinking">
-        {t('gameCenter.mysteryScript.thinking', { name: seatName(scope.thinking) })}
-      </p>
     );
   else if (scope.mode === 'round' && scope.turn)
     status = (
-      <p className="ms-asking">
+      <span className="ms-asking">
         {scope.turn === userSeat
           ? t('gameCenter.mysteryScript.roundYou')
           : t('gameCenter.mysteryScript.roundTurn', { name: seatName(scope.turn) })}
-      </p>
+      </span>
+    );
+  else if (scope.addressee === userSeat)
+    status = (
+      <span className="ms-asking">
+        {t('gameCenter.mysteryScript.addressedYou', {
+          name: askedBy || t('gameCenter.mysteryScript.host'),
+        })}
+      </span>
     );
   return (
-    <div className="ms-scope-status">
-      <span className="ms-muted">
+    <div className="ms-status-row">
+      <span className="ms-progress">
         {t('gameCenter.mysteryScript.lineProgress', { lines: scope.lines, max: scope.maxLines })}
       </span>
+      {note}
       {status}
+      <span className="ms-status-end">{end}</span>
     </div>
   );
 }
@@ -316,9 +473,15 @@ export function MatchScreen({
   const audio = useGameAudio();
   const match = useMysteryMatch(services, initial);
   const { view, send, busy } = match;
-  const [seenFragments] = useState(() => new Set(initial.book.map((item) => item.id)));
-  const [bookIndex, setBookIndex] = useState(() => Math.max(0, initial.book.length - 1));
-  const [selectedClue, setSelectedClue] = useState<string | null>(null);
+  // 打开过的片段不再标“新”；开局第一幕的片段算新的。
+  const [seen, setSeen] = useState<ReadonlySet<string>>(() => new Set());
+  const markSeen = useCallback(
+    (id: string) => setSeen((current) => (current.has(id) ? current : new Set([...current, id]))),
+    [],
+  );
+  const [panel, setPanel] = useState<'book' | 'clues' | 'roles' | null>(null);
+  const [seenClues, setSeenClues] = useState(() => initial.clues.length);
+  const [mention, setMention] = useState<string | null>(null);
   const logRef = useRef<HTMLOListElement>(null);
 
   const latest = match.latest;
@@ -380,10 +543,19 @@ export function MatchScreen({
     }
   }, [speech, view.status]);
 
+  // 读本环节一开始自动打开角色本。
+  const openedFor = useRef<string | null>(null);
   useEffect(() => {
-    if (view.book.length - 1 > bookIndex && view.book.some((item) => !seenFragments.has(item.id)))
-      setBookIndex(view.book.length - 1);
-  }, [bookIndex, seenFragments, view.book]);
+    if (view.status !== 'active' || view.stage.type !== 'read') return;
+    if (openedFor.current === view.step.id) return;
+    openedFor.current = view.step.id;
+    setPanel('book');
+  }, [view.stage.type, view.status, view.step.id]);
+  const freshFragments = useMemo(
+    () => new Set(view.book.filter((item) => !seen.has(item.id)).map((item) => item.id)),
+    [seen, view.book],
+  );
+  const firstFresh = view.book.findIndex((item) => !seen.has(item.id));
 
   useEffect(() => {
     logRef.current?.scrollTo({ top: logRef.current.scrollHeight, behavior: 'smooth' });
@@ -404,16 +576,29 @@ export function MatchScreen({
   const seatName = (id: string | null | undefined) =>
     view.seats.find((seat) => seat.id === id)?.roleName ?? '';
   const advance = () => void send({ op: 'advance', matchId: view.id, clientActionId: actionId() });
-  const fragment = view.book[bookIndex];
+  const say = (text: string, to: string | null) =>
+    send({ op: 'say', matchId: view.id, text, to, clientActionId: actionId() });
+  const askedBy =
+    ownScope?.addressee === view.userSeat
+      ? seatName(
+          [...visibleLines].reverse().find((line) => line.addressee === view.userSeat)?.seatId,
+        )
+      : null;
 
   let actions: React.ReactNode = null;
   if (view.status === 'active' && !view.finished) {
     switch (stage.type) {
       case 'read':
         actions = (
-          <button className="ms-primary" disabled={busy} onClick={advance} type="button">
-            {t('gameCenter.mysteryScript.readDone')}
-          </button>
+          <div className="ms-row">
+            <button className="ms-ghost" onClick={() => setPanel('book')} type="button">
+              <BookOpen aria-hidden="true" size={16} />
+              {t('gameCenter.mysteryScript.openBook')}
+            </button>
+            <button className="ms-primary" disabled={busy} onClick={advance} type="button">
+              {t('gameCenter.mysteryScript.readDone')}
+            </button>
+          </div>
         );
         break;
       case 'narrate':
@@ -427,44 +612,36 @@ export function MatchScreen({
         actions = (
           <>
             <ScopeStatus
+              askedBy={askedBy}
+              end={
+                <button
+                  className={stage.scope.done ? 'ms-primary ms-small' : 'ms-ghost ms-small'}
+                  disabled={busy}
+                  onClick={advance}
+                  type="button"
+                >
+                  {t(
+                    stage.scope.done
+                      ? 'gameCenter.mysteryScript.continue'
+                      : 'gameCenter.mysteryScript.endDiscussion',
+                  )}
+                </button>
+              }
               onNext={() => stage.scope.awaiting && acknowledge(stage.scope.awaiting)}
               scope={stage.scope}
               seatName={seatName}
               userSeat={view.userSeat}
             />
-            {stage.scope.mode !== 'round' && stage.scope.addressee === view.userSeat ? (
-              <p className="ms-asking">
-                {t('gameCenter.mysteryScript.addressedYou', {
-                  name:
-                    seatName(
-                      [...view.lines].reverse().find((line) => line.addressee === view.userSeat)
-                        ?.seatId,
-                    ) || t('gameCenter.mysteryScript.host'),
-                })}
-              </p>
-            ) : null}
             <Composer
               disabled={busy}
               onPass={() => void send({ op: 'pass', matchId: view.id, clientActionId: actionId() })}
-              onSay={(text, to) =>
-                send({ op: 'say', matchId: view.id, text, to, clientActionId: actionId() })
-              }
+              onSay={say}
+              onTo={setMention}
               scope={stage.scope}
               seats={view.seats}
+              to={mention}
               userSeat={view.userSeat}
             />
-            <button
-              className={stage.scope.done ? 'ms-primary' : 'ms-ghost'}
-              disabled={busy}
-              onClick={advance}
-              type="button"
-            >
-              {t(
-                stage.scope.done
-                  ? 'gameCenter.mysteryScript.continue'
-                  : 'gameCenter.mysteryScript.endDiscussion',
-              )}
-            </button>
           </>
         );
         break;
@@ -497,17 +674,31 @@ export function MatchScreen({
           const away = stage.scopes.filter((scope) => scope.scope !== ownScope.scope);
           actions = (
             <>
-              <p className="ms-muted">
-                {t('gameCenter.mysteryScript.groupName', {
-                  index: Number(ownScope.scope.split(':')[1]) + 1,
-                })}
-                ：{ownScope.members.map((id) => seatName(id)).join('、')}
-                {' · '}
-                {t('gameCenter.mysteryScript.groupAway', {
-                  count: away.reduce((sum, scope) => sum + scope.lines, 0),
-                })}
-              </p>
               <ScopeStatus
+                askedBy={askedBy}
+                end={
+                  !ownScope.done ? (
+                    <button
+                      className="ms-ghost ms-small"
+                      disabled={busy}
+                      onClick={advance}
+                      type="button"
+                    >
+                      {t('gameCenter.mysteryScript.endDiscussion')}
+                    </button>
+                  ) : null
+                }
+                note={
+                  <span className="ms-muted">
+                    {t('gameCenter.mysteryScript.groupName', {
+                      index: Number(ownScope.scope.split(':')[1]) + 1,
+                    })}
+                    {' · '}
+                    {t('gameCenter.mysteryScript.groupAway', {
+                      count: away.reduce((sum, scope) => sum + scope.lines, 0),
+                    })}
+                  </span>
+                }
                 onNext={() => ownScope.awaiting && acknowledge(ownScope.awaiting)}
                 scope={ownScope}
                 seatName={seatName}
@@ -518,18 +709,13 @@ export function MatchScreen({
                 onPass={() =>
                   void send({ op: 'pass', matchId: view.id, clientActionId: actionId() })
                 }
-                onSay={(text, to) =>
-                  send({ op: 'say', matchId: view.id, text, to, clientActionId: actionId() })
-                }
+                onSay={say}
+                onTo={setMention}
                 scope={ownScope}
                 seats={view.seats}
+                to={mention}
                 userSeat={view.userSeat}
               />
-              {!ownScope.done ? (
-                <button className="ms-ghost" disabled={busy} onClick={advance} type="button">
-                  {t('gameCenter.mysteryScript.endDiscussion')}
-                </button>
-              ) : null}
             </>
           );
         } else if (stage.phase === 'report')
@@ -594,7 +780,34 @@ export function MatchScreen({
     }
   }
 
-  const clue = view.clues.find((item) => item.id === selectedClue);
+  // 座位上的状态：谁在想、谁刚说完（等你看完的那句）、谁被点名、轮到谁。
+  const lastSpeaker = [...visibleLines].reverse().find((line) => line.seatId)?.seatId ?? null;
+  const awaitingSeat = ownScope?.awaiting
+    ? (view.lines.find((line) => line.lineNo === ownScope.awaiting)?.seatId ?? null)
+    : null;
+  const seatState = (id: string): string | undefined => {
+    if (ownScope?.thinking === id) return 'thinking';
+    if (stage.type === 'groups' && stage.phase === 'report' && stage.reporter === id)
+      return stage.reportThinking ? 'thinking' : 'turn';
+    if (ownScope?.mode === 'round' && ownScope.turn === id) return 'turn';
+    if (ownScope?.addressee === id) return 'addressed';
+    if ((awaitingSeat ?? lastSpeaker) === id) return 'speaking';
+    return undefined;
+  };
+  const away = (id: string) =>
+    stage.type === 'groups' && stage.phase === 'talk' && ownScope
+      ? !ownScope.members.includes(id)
+      : false;
+  const others = view.seats.filter((seat) => seat.id !== view.userSeat);
+  const me = view.seats.find((seat) => seat.id === view.userSeat);
+  const canMention = (id: string) =>
+    Boolean(ownScope && !ownScope.done && ownScope.members.includes(id) && id !== view.userSeat);
+  const thinkingSeat =
+    ownScope?.thinking ?? (stage.type === 'groups' && stage.reportThinking ? stage.reporter : null);
+  // 换环节或范围结束时清掉点名。
+  const scopeKey = `${view.step.id}:${ownScope?.scope ?? ''}:${ownScope?.done ? 1 : 0}`;
+  useEffect(() => setMention(null), [scopeKey]);
+  const newClues = Math.max(0, view.clues.length - seenClues);
 
   return (
     <div className="ms-match">
@@ -626,48 +839,39 @@ export function MatchScreen({
         ) : null}
       </header>
 
-      <aside className="ms-book" aria-label={t('gameCenter.mysteryScript.myBook')}>
-        <h2 className="ms-section">{t('gameCenter.mysteryScript.myBook')}</h2>
-        <div className="ms-book-tabs" role="tablist">
-          {view.book.map((item, index) => (
-            <button
-              aria-selected={index === bookIndex}
-              key={item.id}
-              onClick={() => {
-                seenFragments.add(item.id);
-                setBookIndex(index);
-              }}
-              role="tab"
-              type="button"
-            >
-              {item.title}
-              {!seenFragments.has(item.id) ? (
-                <span className="ms-dot">{t('gameCenter.mysteryScript.newFragment')}</span>
-              ) : null}
-            </button>
+      <aside className="ms-members" aria-label={t('gameCenter.mysteryScript.seats')}>
+        <h2 className="ms-section">
+          {t('gameCenter.mysteryScript.membersTitle', { count: view.seats.length })}
+        </h2>
+        <ul>
+          {[...(me ? [me] : []), ...others].map((seat) => (
+            <MemberRow
+              away={away(seat.id)}
+              characters={characters}
+              key={seat.id}
+              mentioned={mention === seat.role}
+              mine={seat.id === view.userSeat}
+              onMention={
+                canMention(seat.id)
+                  ? () => setMention(mention === seat.role ? null : seat.role)
+                  : null
+              }
+              seat={seat}
+              state={seatState(seat.id)}
+            />
           ))}
+        </ul>
+        <div className="ms-host-card">
+          <span className="ms-member-portrait">
+            {view.script.hostPortrait ? (
+              <img alt="" draggable={false} src={view.script.hostPortrait} />
+            ) : null}
+          </span>
+          <span className="ms-member-text">
+            <span className="ms-member-role">{view.script.hostName}</span>
+            <span className="ms-member-player">{t('gameCenter.mysteryScript.host')}</span>
+          </span>
         </div>
-        {fragment ? (
-          <article className="ms-book-page">
-            <p className="ms-book-text">{fragment.text}</p>
-            {fragment.advice ? (
-              <div className="ms-guide">
-                <strong>{t('gameCenter.mysteryScript.advice')}</strong>
-                <p>{fragment.advice}</p>
-              </div>
-            ) : null}
-            {fragment.holds.length ? (
-              <div className="ms-guide ms-guide-hold">
-                <strong>{t('gameCenter.mysteryScript.holds')}</strong>
-                <ul>
-                  {fragment.holds.map((hold) => (
-                    <li key={hold}>{hold}</li>
-                  ))}
-                </ul>
-              </div>
-            ) : null}
-          </article>
-        ) : null}
       </aside>
 
       <main className="ms-stage">
@@ -679,6 +883,12 @@ export function MatchScreen({
                 <p>{part.text}</p>
               </section>
             ))}
+          </div>
+        ) : stage.type === 'read' && visibleLines.length === 0 ? (
+          <div className="ms-read-hint">
+            <img alt="" draggable={false} src={bookProp} />
+            <h2>{t('gameCenter.mysteryScript.readHintTitle')}</h2>
+            <p className="ms-muted">{t('gameCenter.mysteryScript.readHintBody')}</p>
           </div>
         ) : (
           <ol className="ms-log" ref={logRef}>
@@ -692,6 +902,24 @@ export function MatchScreen({
                 userSeat={view.userSeat}
               />
             ))}
+            {thinkingSeat && thinkingSeat !== view.userSeat ? (
+              <li className="ms-line ms-typing" aria-live="polite">
+                <Avatar
+                  characters={characters}
+                  seat={view.seats.find((seat) => seat.id === thinkingSeat)}
+                />
+                <div className="ms-line-body">
+                  <span className="ms-line-who">
+                    {t('gameCenter.mysteryScript.thinking', { name: seatName(thinkingSeat) })}
+                  </span>
+                  <span className="ms-dots" aria-hidden="true">
+                    <i />
+                    <i />
+                    <i />
+                  </span>
+                </div>
+              </li>
+            ) : null}
           </ol>
         )}
         {view.finished ? (
@@ -702,35 +930,64 @@ export function MatchScreen({
               {t('gameCenter.mysteryScript.backHome')}
             </button>
           </div>
-        ) : (
-          <div className="ms-actions">{actions}</div>
-        )}
+        ) : null}
       </main>
 
-      <aside className="ms-clues" aria-label={t('gameCenter.mysteryScript.clues')}>
-        <h2 className="ms-section">{t('gameCenter.mysteryScript.clues')}</h2>
-        {view.clues.length === 0 ? (
-          <p className="ms-muted">{t('gameCenter.mysteryScript.noClues')}</p>
-        ) : null}
-        <ul className="ms-clue-list">
-          {[...view.clues].reverse().map((item) => (
-            <li key={item.id}>
+      <footer className="ms-dock">
+        <Prop
+          badge={freshFragments.size}
+          className="ms-prop-book"
+          image={bookProp}
+          label={t('gameCenter.mysteryScript.myBook')}
+          onClick={() => setPanel('book')}
+        />
+        <div className="ms-dock-center">{view.finished ? null : actions}</div>
+        <div className="ms-prop-group">
+          <Prop
+            image={dossierProp}
+            label={t('gameCenter.mysteryScript.keyRoles')}
+            onClick={() => setPanel('roles')}
+          />
+          <Prop
+            badge={newClues}
+            image={magnifierProp}
+            label={t('gameCenter.mysteryScript.clues')}
+            onClick={() => {
+              setSeenClues(view.clues.length);
+              setPanel('clues');
+            }}
+          />
+        </div>
+      </footer>
+
+      {panel === 'book' ? (
+        <ScriptBook
+          footer={
+            stage.type === 'read' && view.status === 'active' ? (
               <button
-                aria-expanded={selectedClue === item.id}
-                className="ms-clue"
-                data-current={item.act === view.act.index || undefined}
-                onClick={() => setSelectedClue(selectedClue === item.id ? null : item.id)}
+                className="ms-primary"
+                disabled={busy}
+                onClick={() => {
+                  setPanel(null);
+                  advance();
+                }}
                 type="button"
               >
-                {item.image ? <img alt="" draggable={false} src={item.image} /> : null}
-                <span className="ms-clue-id">{item.id}</span>
-                <span className="ms-clue-title">{item.title}</span>
+                {t('gameCenter.mysteryScript.readDone')}
               </button>
-              {clue?.id === item.id ? <p className="ms-clue-text">{item.text}</p> : null}
-            </li>
-          ))}
-        </ul>
-      </aside>
+            ) : null
+          }
+          fragments={view.book}
+          fresh={freshFragments}
+          initialSection={firstFresh >= 0 ? firstFresh : Math.max(0, view.book.length - 1)}
+          onClose={() => setPanel(null)}
+          onSeen={markSeen}
+        />
+      ) : null}
+      {panel === 'clues' ? <CluesModal onClose={() => setPanel(null)} view={view} /> : null}
+      {panel === 'roles' ? (
+        <RolesModal characters={characters} onClose={() => setPanel(null)} view={view} />
+      ) : null}
 
       {match.error ? (
         <p className="ms-toast" role="alert">

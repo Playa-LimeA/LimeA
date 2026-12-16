@@ -219,6 +219,12 @@ importers:
       '@octokit/request':
         specifier: 10.0.16
         version: 10.0.16
+      '@openpageflip/core':
+        specifier: 0.4.2
+        version: 0.4.2
+      '@openpageflip/react':
+        specifier: 0.7.0
+        version: 0.7.0(@openpageflip/core@0.4.2)(react@19.3.0)
       '@vscode/ripgrep':
         specifier: 1.18.0
         version: 1.18.0
@@ -1610,6 +1616,15 @@ packages:
 
   '@octokit/types@18.0.0':
     resolution: {integrity: sha512-l6bAF43PNxkJp6g+W4PjoUSSkxHomXw2nOum5CTftJz1NlV3vu93NImgOYtLf6CbBUb5j+fiuzW0PPQ5JTSvZA==}
+
+  '@openpageflip/core@0.4.2':
+    resolution: {integrity: sha512-c43SaPhmH5iA/Xa3iEnxIOgPQndCT5/+ori6sdKb1r6h8QuSsBGZuMrtCyUvQ/SMlZXwAErQCcAYtATJlVmiPg==}
+
+  '@openpageflip/react@0.7.0':
+    resolution: {integrity: sha512-gDymmHyisEujFxHJfylhKn6gzI2H084HNV8BwLsentel/QY4QO3+LKnc0BvVuvHaw5vM0kCchGGeR7oL2SebqA==}
+    peerDependencies:
+      '@openpageflip/core': ^0.4.2
+      react: ^19.2.8
 
   '@oxc-project/types@0.153.0':
     resolution: {integrity: sha512-jSNrRIyvPVLL5E1z/tS5zLAprosGz/FuI1PWwEOz59j3E4TTTzSpqKb/RDGqJhhW0QHYISGXxq582wGx6T11Tw==}
@@ -8357,6 +8372,13 @@ snapshots:
   '@octokit/types@18.0.0':
     dependencies:
       '@octokit/openapi-types': 29.0.1
+
+  '@openpageflip/core@0.4.2': {}
+
+  '@openpageflip/react@0.7.0(@openpageflip/core@0.4.2)(react@19.3.0)':
+    dependencies:
+      '@openpageflip/core': 0.4.2
+      react: 19.3.0
 
   '@oxc-project/types@0.153.0': {}
 

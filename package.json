@@ -182,6 +182,8 @@
     "@mozilla/readability": "0.6.0",
     "@octokit/oauth-methods": "6.0.5",
     "@octokit/request": "10.0.16",
+    "@openpageflip/core": "0.4.2",
+    "@openpageflip/react": "0.7.0",
     "@vscode/ripgrep": "1.18.0",
     "@xterm/addon-serialize": "0.14.0",
     "@xterm/headless": "6.0.0",
