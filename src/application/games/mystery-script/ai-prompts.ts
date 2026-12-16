@@ -128,8 +128,15 @@ export function sayPrompt(
   script: ScriptData,
   state: MatchState,
   known: SeatKnowledge,
-  context: { group: string[] | null; addressedBy: string | null },
+  context: { group: string[] | null; addressedBy: string | null; topic?: string | null },
 ): string {
+  if (context.topic)
+    return [
+      ...base(script, state, known),
+      `【前面的人说了】\n${linesText(script, state, known.lines)}`,
+      `【本次任务】现在大家按顺序轮流发言，轮到你了：${context.topic}。用你人物的口吻说，只说角色本允许你公开的内容。`,
+      `输出 JSON：{"say": "一段口语发言，不超过 ${SAY_MAX_CHARS} 字"}。不要输出其他内容。`,
+    ].join('\n\n');
   const where = context.group
     ? `现在是分组讨论，你和${context.group.map((seat) => labelOf(script, state, seat)).join('、')}一组，组里说的话别的组听不到。`
     : '现在是全桌公开讨论。';

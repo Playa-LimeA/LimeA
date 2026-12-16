@@ -291,6 +291,12 @@ export const mysteryScriptRequestSchema = z.discriminatedUnion('op', [
   }),
   z.strictObject({ op: z.literal('pass'), matchId, clientActionId }),
   z.strictObject({
+    op: z.literal('next'),
+    matchId,
+    lineNo: z.number().int().min(1),
+    clientActionId,
+  }),
+  z.strictObject({
     op: z.literal('choose-group'),
     matchId,
     group: z.number().int().min(0).max(3),

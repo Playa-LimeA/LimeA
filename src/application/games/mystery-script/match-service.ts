@@ -132,6 +132,7 @@ export function estimateCallsPerCharacter(script: ScriptData): number {
   for (const [index, act] of script.flow.entries()) {
     for (const step of act.steps) {
       if (step.type === 'discuss') total += step.maxLines * 0.8;
+      if (step.type === 'round') total += characters;
       if (step.type === 'groups') {
         const groups = Array.isArray(step.groups) ? step.groups.length : step.groups;
         total += groups * step.maxLines * 0.8 + (step.report ? groups : 0);
@@ -177,6 +178,10 @@ export function createMysteryScriptService(options: MysteryScriptServiceOptions)
       done: scope.done,
       thinking: own ? (scope.calling?.seat ?? null) : null,
       addressee: own ? scope.addressee : null,
+      mode: scope.mode ?? 'free',
+      awaiting: own ? (scope.awaiting ?? null) : null,
+      ready: own ? (scope.held?.seat ?? null) : null,
+      turn: own && scope.mode === 'round' ? flow.roundNext(scope) : null,
     };
   }
 
@@ -473,9 +478,11 @@ export function createMysteryScriptService(options: MysteryScriptServiceOptions)
             ? ([...known.lines].reverse().find((line) => line.addressee === work.seat)?.seatId ??
               null)
             : null;
+        const step = flow.stepAt(script, snapshot);
         const base = sayPrompt(script, snapshot, known, {
           group: scope.scope === 'public' ? null : scope.members,
           addressedBy,
+          topic: step.type === 'round' ? step.topic : null,
         });
         let result: flow.SpeechResult = { say: null, to: null };
         let feedback = '';
@@ -930,6 +937,14 @@ export function createMysteryScriptService(options: MysteryScriptServiceOptions)
               text: input.text,
               to: input.to ? (flow.seatOfRole(state, input.to) ?? null) : null,
             }),
+          ),
+        };
+      case 'next':
+        return {
+          op: 'match',
+          game: GAME_ID,
+          view: await userAct(input, { op: 'next', lineNo: input.lineNo }, (script, state) =>
+            flow.userNext(script, state, input.lineNo),
           ),
         };
       case 'pass':

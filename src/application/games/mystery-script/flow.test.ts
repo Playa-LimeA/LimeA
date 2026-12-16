@@ -264,3 +264,122 @@ test('暂停清掉在途标记；崩溃恢复把结果不明的发言当作沉�
   assert.equal(flow.liveTokens(recovered).size, 0);
   assert.equal((recovered.stage as Extract<flow.StageState, { type: 'discuss' }>).scope.silent, 1);
 });
+
+/** 走到第一幕公聊。 */
+function toTalk(h: ReturnType<typeof harness>) {
+  h.apply(flow.userAdvance(script, h.state));
+  h.apply(flow.userAdvance(script, h.state));
+  assert.equal(step(h.state), 'act1.talk');
+}
+
+function claimSay(h: ReturnType<typeof harness>) {
+  const claim = flow.claimWork(h.state);
+  h.set(claim.state);
+  return claim.work.find((item) => item.kind === 'say') as
+    Extract<flow.CharacterWork, { kind: 'say' }> | undefined;
+}
+
+test('发言节奏：用户看完一句才放出下一句，最多预取一句，插话丢掉预取', () => {
+  const h = harness();
+  toTalk(h);
+  const first = claimSay(h)!;
+  h.apply(flow.applySay(script, h.state, first, { say: '第一句', to: null }));
+  const shown = h.all.at(-1)!;
+  const scope = () => flow.liveScopes(h.state)[0]!;
+  assert.equal(scope().awaiting, shown.lineNo);
+
+  // 用户还在看第一句：下一位已经可以先想。
+  const second = claimSay(h)!;
+  assert.ok(second);
+  const before = h.all.length;
+  h.apply(flow.applySay(script, h.state, second, { say: '第二句', to: null }));
+  assert.equal(h.all.length, before, '没看完上一句时下一句先暂存');
+  assert.equal(scope().held?.say, '第二句');
+  assert.equal(claimSay(h), undefined, '只预取一句');
+
+  // 过期的确认不处理；确认当前那句才放出暂存的发言。
+  assert.equal(flow.userNext(script, h.state, shown.lineNo + 99), null);
+  h.apply(flow.userNext(script, h.state, shown.lineNo));
+  assert.equal(h.all.at(-1)!.content, '第二句');
+  assert.equal(scope().awaiting, h.all.at(-1)!.lineNo);
+  assert.equal(scope().lines, 2);
+
+  // 预取的第三句还没放出时用户插话：暂存的丢掉，等待清空。
+  const third = claimSay(h)!;
+  h.apply(flow.applySay(script, h.state, third, { say: '第三句', to: null }));
+  h.apply(flow.userSay(script, h.state, { text: '我插一句', to: null }));
+  assert.equal(scope().held, null);
+  assert.equal(scope().awaiting, null);
+  assert.ok(!h.all.some((line) => line.content === '第三句'));
+
+  // 暂停和恢复保留暂存的发言。
+  const fourth = claimSay(h)!;
+  h.apply(flow.applySay(script, h.state, fourth, { say: '第四句', to: null }));
+  const fifth = claimSay(h)!;
+  h.apply(flow.applySay(script, h.state, fifth, { say: '第五句', to: null }));
+  const resumed = flow.recover(script, flow.pause(h.state));
+  assert.equal(flow.liveScopes(resumed)[0]!.held?.say, '第五句');
+});
+
+test('轮流发言：按人物顺序每人一次，轮到用户时等用户说或跳过，全部说完才算完', () => {
+  const raw = structuredClone(TEST_SCRIPT_RAW) as typeof TEST_SCRIPT_RAW;
+  (raw.flow[0]!.steps as unknown[]).splice(3, 0, {
+    type: 'round',
+    id: 'act1.intro',
+    topic: '介绍一下你自己',
+  });
+  const roundScript = parseScript(raw, new Set());
+  let state = flow.createMatch({
+    script: roundScript,
+    digest: 'd'.repeat(64),
+    // 用户扮演第二个人物（bo），座位顺序和人物顺序不同。
+    seats: [
+      { id: 'user', kind: 'user', name: '我', role: 'bo', color: '#000' },
+      { id: 'c1', kind: 'character', characterId: 'x1', name: '甲', role: 'amy', color: '#111' },
+      { id: 'c2', kind: 'character', characterId: 'x2', name: '乙', role: 'cy', color: '#222' },
+      { id: 'c3', kind: 'character', characterId: 'x3', name: '丙', role: 'dan', color: '#333' },
+    ],
+    seed: 3,
+  }).state;
+  const run = (result: flow.Transition | null | { error: string }) => {
+    assert.ok(result && !('error' in result));
+    state = result.state;
+    return result;
+  };
+  run(flow.userAdvance(roundScript, state));
+  run(flow.userAdvance(roundScript, state));
+  assert.equal(flow.stepAt(roundScript, state).id, 'act1.intro');
+  const scope = () => flow.liveScopes(state)[0]!;
+  assert.equal(scope().mode, 'round');
+
+  let claim = flow.claimWork(state);
+  assert.deepEqual(
+    claim.work.map((item) => item.seat),
+    ['c1'],
+  );
+  state = claim.state;
+  const intro = run(
+    flow.applySay(roundScript, state, claim.work[0] as never, { say: '我是阿美', to: null }),
+  );
+  // 下一个是用户：不发起角色调用。
+  assert.equal(flow.roundNext(scope()), 'user');
+  assert.equal(flow.claimWork(state).work.length, 0);
+  run(flow.userNext(roundScript, state, intro.lines[0]!.lineNo));
+  assert.equal(flow.claimWork(state).work.length, 0);
+  state = flow.userPass(state)!;
+  assert.equal(flow.roundNext(scope()), 'c2');
+
+  for (const seat of ['c2', 'c3']) {
+    claim = flow.claimWork(state);
+    assert.equal(claim.work[0]!.seat, seat);
+    state = claim.state;
+    const said = run(
+      flow.applySay(roundScript, state, claim.work[0] as never, { say: `我是${seat}`, to: null }),
+    );
+    if (!scope().done) run(flow.userNext(roundScript, state, said.lines[0]!.lineNo));
+  }
+  assert.equal(scope().done, true);
+  assert.equal(flow.claimWork(state).work.length, 0);
+  run(flow.userAdvance(roundScript, state));
+  assert.equal(flow.stepAt(roundScript, state).id, 'act1.talk');
+});

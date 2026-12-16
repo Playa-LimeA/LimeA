@@ -96,6 +96,7 @@ assets/              图片，只允许 .webp、.png、.jpg、.jpeg
 | `narrate` | `text`                                                   | 主持人念 `texts` 里的一段                                                       |
 | `clues`   | `clues`                                                  | 把线索公开到线索板                                                              |
 | `discuss` | `maxLines`、可选 `nudges`                                | 全桌讨论，到条数上限、全员沉默或玩家结束时停                                    |
+| `round`   | `topic`                                                  | 轮流发言（例如自我介绍）：按 `roles` 的顺序每人说一次，轮到玩家时可以说或跳过   |
 | `groups`  | `groups`（组数，或写死每组的人物）、`maxLines`、`report` | 分组讨论，组内发言只有组员看得到；`report` 为真时每组派一人公开汇报             |
 | `perform` | `actions`                                                | 戏码：`recite`（指定人物朗读一段文本）、`show`（公开线索）、`pause`（停顿秒数） |
 | `choice`  | —                                                        | 每个人物按 `choices` 里的选项二选一，并写一句附言                               |

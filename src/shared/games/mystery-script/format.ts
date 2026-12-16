@@ -114,6 +114,13 @@ const stepSchema = z.discriminatedUnion('type', [
     nudges: z.array(ident).max(8).default([]),
   }),
   z.strictObject({
+    type: z.literal('round'),
+    id: ident,
+    title: shortText(60).optional(),
+    /** 轮流发言的话题，例如自我介绍要说些什么。 */
+    topic: shortText(200),
+  }),
+  z.strictObject({
     type: z.literal('groups'),
     id: ident,
     title: shortText(60).optional(),

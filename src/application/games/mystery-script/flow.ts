@@ -48,6 +48,12 @@ export interface ScopeState {
   calling: { seat: string; token: number } | null;
   done: boolean;
   nudgesFired: string[];
+  /** 'round' 为轮流发言：按座位顺序每人一次。旧状态没有这个字段，按 'free' 处理。 */
+  mode?: 'free' | 'round';
+  /** 用户还没看完（点下一位或朗读结束）的角色发言行号；只用于用户所在的范围。 */
+  awaiting?: number | null;
+  /** 用户还没看完上一句时已经落地的下一句发言，确认后再写入。 */
+  held?: { seat: string; say: string; to: string | null } | null;
 }
 
 export type StageState =
@@ -182,8 +188,16 @@ export function createMatch(input: {
   return { state, lines };
 }
 
-function newScope(scope: string, members: string[], maxLines: number): ScopeState {
+function newScope(
+  scope: string,
+  members: string[],
+  maxLines: number,
+  mode: 'free' | 'round' = 'free',
+): ScopeState {
   return {
+    mode,
+    awaiting: null,
+    held: null,
     scope,
     members,
     maxLines,
@@ -264,6 +278,15 @@ function enterStep(script: ScriptData, state: MatchState, lines: MysteryLineInpu
         fireNudges(script, state, scope, step.id, step.nudges, 'start', lines);
         return;
       }
+      case 'round': {
+        // 按剧本里人物的顺序轮流。
+        const members = script.roles.map((role) => seatOfRole(state, role.id)!);
+        state.stage = {
+          type: 'discuss',
+          scope: newScope('public', members, members.length, 'round'),
+        };
+        return;
+      }
       case 'groups': {
         if (Array.isArray(step.groups)) {
           const groups = step.groups.map((roles) => roles.map((role) => seatOfRole(state, role)!));
@@ -331,7 +354,11 @@ function needsMemory(script: ScriptData, fromAct: number): boolean {
     .slice(fromAct)
     .some((act) =>
       act.steps.some(
-        (step) => step.type === 'discuss' || step.type === 'groups' || step.type === 'choice',
+        (step) =>
+          step.type === 'discuss' ||
+          step.type === 'round' ||
+          step.type === 'groups' ||
+          step.type === 'choice',
       ),
     );
 }
@@ -428,7 +455,12 @@ function characterMembers(state: MatchState, scope: ScopeState): string[] {
 
 /** 下一个该说话的角色：被点名者优先，否则轮到最久没说话的角色（座位顺序打破平局），不连续说两句。 */
 export function nextSpeaker(state: MatchState, scope: ScopeState): string | null {
-  if (scope.done || scope.calling) return null;
+  // 用户还没看完上一句时最多预取一句：已有暂存的发言就不再发起。
+  if (scope.done || scope.calling || scope.held) return null;
+  if (scope.mode === 'round') {
+    const seat = roundNext(scope);
+    return seat && seat !== state.userSeat ? seat : null;
+  }
   if (scope.addressee === state.userSeat) return null;
   const candidates = characterMembers(state, scope);
   if (scope.addressee && candidates.includes(scope.addressee)) return scope.addressee;
@@ -442,6 +474,16 @@ export function nextSpeaker(state: MatchState, scope: ScopeState): string | null
         order.indexOf(a) - order.indexOf(b),
     )[0] ?? null
   );
+}
+
+/** 轮流发言里下一个还没轮到过的座位（成员按座位顺序排列）。 */
+export function roundNext(scope: ScopeState): string | null {
+  return scope.members.find((seat) => scope.lastSpoke[seat] === undefined) ?? null;
+}
+
+/** 用户所在的范围要等用户看完一句再出下一句；别的组照常进行。 */
+function gated(state: MatchState, scope: ScopeState): boolean {
+  return scope.members.includes(state.userSeat);
 }
 
 function scopeById(state: MatchState, scopeId: string): ScopeState | undefined {
@@ -546,30 +588,64 @@ export function applySay(
   const lines: MysteryLineInput[] = [];
   const scope = scopeById(state, work.scope)!;
   scope.calling = null;
+  if (result.say && scope.awaiting) {
+    scope.held = { seat: work.seat, say: result.say, to: result.to };
+    return { state, lines };
+  }
+  landSay(script, state, scope, work.seat, result, lines);
+  return { state, lines };
+}
+
+function landSay(
+  script: ScriptData,
+  state: MatchState,
+  scope: ScopeState,
+  seat: string,
+  result: SpeechResult,
+  lines: MysteryLineInput[],
+): void {
   const step = stepAt(script, state);
-  if (scope.addressee === work.seat) scope.addressee = null;
+  if (scope.addressee === seat) scope.addressee = null;
   if (result.say) {
     pushLine(state, lines, {
       stepId: step.id,
       scope: scope.scope,
-      seatId: work.seat,
+      seatId: seat,
       kind: 'say',
       addressee: result.to,
       content: result.say.slice(0, SAY_MAX_CHARS),
     });
     scope.lines += 1;
     scope.silent = 0;
-    scope.lastSpoke[work.seat] = lines.at(-1)!.lineNo;
-    if (result.to && result.to !== work.seat && scope.members.includes(result.to))
+    scope.lastSpoke[seat] = lines.at(-1)!.lineNo;
+    if (gated(state, scope)) scope.awaiting = lines.at(-1)!.lineNo;
+    if (result.to && result.to !== seat && scope.members.includes(result.to))
       scope.addressee = result.to;
   } else {
     scope.silent += 1;
     // 沉默的人也算“刚轮到过”，避免反复点到同一个不想说话的人。
-    scope.lastSpoke[work.seat] = state.nextLine - 0.5;
+    scope.lastSpoke[seat] = state.nextLine - 0.5;
   }
   if (step.type === 'discuss')
     fireNudges(script, state, scope, step.id, step.nudges, 'silence', lines);
   settleScope(script, state, scope, lines);
+}
+
+/** 用户看完一句（点下一位或朗读结束）：放出暂存的下一句。lineNo 不是当前等待的那句时不处理。 */
+export function userNext(
+  script: ScriptData,
+  previous: MatchState,
+  lineNo: number,
+): Transition | null {
+  const own = scopeOfSeat(previous, previous.userSeat);
+  if (!own?.awaiting || own.awaiting !== lineNo) return null;
+  const state = clone(previous);
+  const lines: MysteryLineInput[] = [];
+  const scope = scopeOfSeat(state, state.userSeat)!;
+  scope.awaiting = null;
+  const held = scope.held;
+  scope.held = null;
+  if (held && !scope.done) landSay(script, state, scope, held.seat, held, lines);
   return { state, lines };
 }
 
@@ -580,7 +656,11 @@ function settleScope(
   lines: MysteryLineInput[],
 ): void {
   const characters = characterMembers(state, scope).length;
-  if (scope.lines >= scope.maxLines || (characters > 0 && scope.silent >= characters)) {
+  const over =
+    scope.mode === 'round'
+      ? roundNext(scope) === null
+      : scope.lines >= scope.maxLines || (characters > 0 && scope.silent >= characters);
+  if (over) {
     scope.done = true;
     scope.calling = null;
   }
@@ -642,12 +722,16 @@ export function userSay(
   });
   scope.turn += 1;
   scope.calling = null;
+  // 用户插话后，暂存的那句是在插话之前想好的，丢掉重新调度。
+  scope.held = null;
+  scope.awaiting = null;
   scope.lines += 1;
   scope.silent = 0;
   scope.lastSpoke[state.userSeat] = lines.at(-1)!.lineNo;
   scope.addressee =
     input.to && input.to !== state.userSeat && scope.members.includes(input.to) ? input.to : null;
-  if (scope.lines >= scope.maxLines) scope.done = true;
+  if (scope.mode === 'round' ? roundNext(scope) === null : scope.lines >= scope.maxLines)
+    scope.done = true;
   if (state.stage.type === 'groups') maybeFinishGroupTalk(script, state, lines);
   return { state, lines };
 }
@@ -655,7 +739,17 @@ export function userSay(
 /** 被点名时用户选择不接话。 */
 export function userPass(previous: MatchState): MatchState | null {
   const own = scopeOfSeat(previous, previous.userSeat);
-  if (!own || own.addressee !== previous.userSeat) return null;
+  if (!own || own.done) return null;
+  // 轮流发言轮到用户时可以跳过自己。
+  if (own.mode === 'round') {
+    if (roundNext(own) !== previous.userSeat) return null;
+    const state = clone(previous);
+    const scope = scopeOfSeat(state, state.userSeat)!;
+    scope.lastSpoke[state.userSeat] = state.nextLine - 0.5;
+    if (roundNext(scope) === null) scope.done = true;
+    return state;
+  }
+  if (own.addressee !== previous.userSeat) return null;
   const state = clone(previous);
   scopeOfSeat(state, state.userSeat)!.addressee = null;
   return state;

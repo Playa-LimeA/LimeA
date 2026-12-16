@@ -20,6 +20,7 @@ const STEP_LABEL: Record<
   | 'stepRead'
   | 'stepNarrate'
   | 'stepDiscuss'
+  | 'stepRound'
   | 'stepGroups'
   | 'stepPerform'
   | 'stepChoice'
@@ -29,6 +30,7 @@ const STEP_LABEL: Record<
   narrate: 'stepNarrate',
   clues: 'stepNarrate',
   discuss: 'stepDiscuss',
+  round: 'stepRound',
   groups: 'stepGroups',
   perform: 'stepPerform',
   choice: 'stepChoice',
@@ -120,6 +122,7 @@ function Composer({
   const [to, setTo] = useState<string | null>(null);
   const members = seats.filter((seat) => scope.members.includes(seat.id) && seat.id !== userSeat);
   const asking = scope.addressee === userSeat;
+  const myTurn = scope.mode === 'round' && scope.turn === userSeat;
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     const value = text.trim();
@@ -131,7 +134,13 @@ function Composer({
   };
   if (scope.done)
     return (
-      <p className="ms-muted ms-composer-note">{t('gameCenter.mysteryScript.limitReached')}</p>
+      <p className="ms-muted ms-composer-note">
+        {t(
+          scope.mode === 'round'
+            ? 'gameCenter.mysteryScript.roundDone'
+            : 'gameCenter.mysteryScript.limitReached',
+        )}
+      </p>
     );
   return (
     <form className="ms-composer" onSubmit={(event) => void submit(event)}>
@@ -158,13 +167,69 @@ function Composer({
         <Send aria-hidden="true" size={15} />
         {t('gameCenter.mysteryScript.send')}
       </button>
-      {asking ? (
+      {asking || myTurn ? (
         <button className="ms-ghost ms-small" disabled={disabled} onClick={onPass} type="button">
-          {t('gameCenter.mysteryScript.pass')}
+          {t(myTurn ? 'gameCenter.mysteryScript.skipTurn' : 'gameCenter.mysteryScript.pass')}
         </button>
       ) : null}
     </form>
   );
+}
+
+/** 讨论进度和“下一位”：用户看完（或听完）一句，后台才放出下一句。 */
+function ScopeStatus({
+  scope,
+  userSeat,
+  seatName,
+  onNext,
+}: {
+  scope: MysteryScopeView;
+  userSeat: string;
+  seatName: (id: string | null) => string;
+  onNext: () => void;
+}) {
+  const { t } = useTranslation();
+  let status: React.ReactNode = null;
+  if (scope.awaiting && !scope.done)
+    status = (
+      <button className="ms-primary ms-small" onClick={onNext} type="button">
+        {t('gameCenter.mysteryScript.nextSpeaker')}
+      </button>
+    );
+  else if (scope.thinking)
+    status = (
+      <p className="ms-thinking">
+        {t('gameCenter.mysteryScript.thinking', { name: seatName(scope.thinking) })}
+      </p>
+    );
+  else if (scope.mode === 'round' && scope.turn)
+    status = (
+      <p className="ms-asking">
+        {scope.turn === userSeat
+          ? t('gameCenter.mysteryScript.roundYou')
+          : t('gameCenter.mysteryScript.roundTurn', { name: seatName(scope.turn) })}
+      </p>
+    );
+  return (
+    <div className="ms-scope-status">
+      <span className="ms-muted">
+        {t('gameCenter.mysteryScript.lineProgress', { lines: scope.lines, max: scope.maxLines })}
+      </span>
+      {status}
+    </div>
+  );
+}
+
+/** 用户所在讨论范围里等确认的发言行号。 */
+function awaitingOf(view: MysteryMatchView): number | null {
+  const { stage } = view;
+  const own =
+    stage.type === 'discuss'
+      ? stage.scope
+      : stage.type === 'groups' && stage.phase === 'talk'
+        ? stage.scopes.find((scope) => scope.members.includes(view.userSeat))
+        : undefined;
+  return own?.awaiting ?? null;
 }
 
 function PauseCountdown({ seconds, onDone }: { seconds: number; onDone: () => void }) {
@@ -262,7 +327,8 @@ export function MatchScreen({
       void request(services, { op: 'pause', matchId: latest.current.id }).catch(() => undefined);
   });
 
-  // 朗读：按顺序读新出现的角色发言和旁白，自己的话不读。
+  // 朗读：按顺序读新出现的角色发言和旁白，自己的话不读；读完正在等确认的那句就自动下一位。
+  const queue = useRef<number[]>([]);
   const speech = useMemo(
     () =>
       readAloud
@@ -271,8 +337,22 @@ export function MatchScreen({
     [audio, readAloud, services],
   );
   useEffect(() => () => void speech?.dispose(), [speech]);
+  // 用户看完一句：告诉后台放出下一句。朗读结束和点“下一位”都走这里；
+  // 重复或过期的确认后台会拒绝，忽略即可，新视图随事件到达。
+  const confirm = useRef((lineNo: number) => {
+    void request(services, {
+      op: 'next',
+      matchId: latest.current.id,
+      lineNo,
+      clientActionId: actionId(),
+    }).catch(() => undefined);
+  });
+  const acknowledge = (lineNo: number) => {
+    queue.current = [];
+    void speech?.stop();
+    confirm.current(lineNo);
+  };
   const spoken = useRef(new Set(initial.lines.map((line) => line.lineNo)));
-  const queue = useRef<number[]>([]);
   const reading = useRef(false);
   useEffect(() => {
     if (!speech || view.status !== 'active') return;
@@ -286,11 +366,13 @@ export function MatchScreen({
     void (async () => {
       while (queue.current.length) {
         const next = queue.current.shift()!;
-        await speech.speak(view.id, next);
+        const result = await speech.speak(view.id, next);
+        // 朗读失败时不自动继续，留给用户点“下一位”。
+        if (result === 'played' && awaitingOf(latest.current) === next) confirm.current(next);
       }
       reading.current = false;
     })();
-  }, [speech, view.id, view.lines, view.status, view.userSeat]);
+  }, [latest, speech, view.id, view.lines, view.status, view.userSeat]);
   useEffect(() => {
     if (view.status !== 'active') {
       queue.current = [];
@@ -344,12 +426,13 @@ export function MatchScreen({
       case 'discuss':
         actions = (
           <>
-            {stage.scope.thinking ? (
-              <p className="ms-thinking">
-                {t('gameCenter.mysteryScript.thinking', { name: seatName(stage.scope.thinking) })}
-              </p>
-            ) : null}
-            {stage.scope.addressee === view.userSeat ? (
+            <ScopeStatus
+              onNext={() => stage.scope.awaiting && acknowledge(stage.scope.awaiting)}
+              scope={stage.scope}
+              seatName={seatName}
+              userSeat={view.userSeat}
+            />
+            {stage.scope.mode !== 'round' && stage.scope.addressee === view.userSeat ? (
               <p className="ms-asking">
                 {t('gameCenter.mysteryScript.addressedYou', {
                   name:
@@ -370,8 +453,17 @@ export function MatchScreen({
               seats={view.seats}
               userSeat={view.userSeat}
             />
-            <button className="ms-ghost" disabled={busy} onClick={advance} type="button">
-              {t('gameCenter.mysteryScript.endDiscussion')}
+            <button
+              className={stage.scope.done ? 'ms-primary' : 'ms-ghost'}
+              disabled={busy}
+              onClick={advance}
+              type="button"
+            >
+              {t(
+                stage.scope.done
+                  ? 'gameCenter.mysteryScript.continue'
+                  : 'gameCenter.mysteryScript.endDiscussion',
+              )}
             </button>
           </>
         );
@@ -415,11 +507,12 @@ export function MatchScreen({
                   count: away.reduce((sum, scope) => sum + scope.lines, 0),
                 })}
               </p>
-              {ownScope.thinking ? (
-                <p className="ms-thinking">
-                  {t('gameCenter.mysteryScript.thinking', { name: seatName(ownScope.thinking) })}
-                </p>
-              ) : null}
+              <ScopeStatus
+                onNext={() => ownScope.awaiting && acknowledge(ownScope.awaiting)}
+                scope={ownScope}
+                seatName={seatName}
+                userSeat={view.userSeat}
+              />
               <Composer
                 disabled={busy}
                 onPass={() =>

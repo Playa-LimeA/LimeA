@@ -105,6 +105,14 @@ export interface MysteryScopeView {
   /** 只有用户所在的范围给出正在思考的人。 */
   thinking: string | null;
   addressee: string | null;
+  /** 'round' 为轮流发言（例如自我介绍）。 */
+  mode: 'free' | 'round';
+  /** 等用户看完的那句发言；点下一位或朗读结束后发 next。 */
+  awaiting: number | null;
+  /** 下一句已经想好的人。 */
+  ready: string | null;
+  /** 轮流发言轮到的座位。 */
+  turn: string | null;
 }
 
 export type MysteryStageView =

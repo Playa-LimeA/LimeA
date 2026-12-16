@@ -233,6 +233,48 @@ test('用户插话中止本组在途调用；迟到的结果不落地；发言�
   );
 });
 
+test('下一位：用户确认上一句后才写入预取好的下一句', async (t) => {
+  const f = await fixture(t);
+  const { id, advance } = await open(f);
+  await advance();
+  await advance();
+  await f.tick();
+  f.calls[0]!.resolve({ say: '第一句' });
+  await f.tick();
+  let view = f.views.at(-1)!;
+  const scope = () => (view.stage as Extract<MysteryMatchView['stage'], { type: 'discuss' }>).scope;
+  const first = view.lines.find((line) => line.content === '第一句')!;
+  assert.equal(scope().awaiting, first.lineNo);
+  assert.equal(f.calls.length, 2, '用户看第一句时，下一位已经开始想');
+  f.calls[1]!.resolve({ say: '第二句' });
+  await f.tick();
+  view = f.views.at(-1)!;
+  assert.equal(
+    view.lines.some((line) => line.content === '第二句'),
+    false,
+  );
+  assert.equal(
+    scope().ready,
+    f.views.at(-1)!.seats.find((seat) => seat.name === f.calls[1]!.character)!.id,
+  );
+  assert.equal(f.calls.length, 2, '只预取一句');
+  await assert.rejects(
+    f.service.request({
+      op: 'next',
+      matchId: id,
+      lineNo: first.lineNo + 50,
+      clientActionId: cid(),
+    }),
+  );
+  await f.service.request({ op: 'next', matchId: id, lineNo: first.lineNo, clientActionId: cid() });
+  await f.tick();
+  view = f.views.at(-1)!;
+  const second = view.lines.find((line) => line.content === '第二句')!;
+  assert.ok(second);
+  assert.equal(scope().awaiting, second.lineNo);
+  assert.equal(f.calls.length, 3);
+});
+
 test('泄密检查：角色说出仍要守住的事时带原因重试一次', async (t) => {
   const f = await fixture(t);
   const created = (await f.service.request({

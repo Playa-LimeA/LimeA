@@ -566,6 +566,16 @@
 .ms-finished h2 {
   margin: 0;
 }
+.ms-scope-status {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 32px;
+}
+.ms-scope-status > .ms-muted {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
 .ms-thinking,
 .ms-asking {
   margin: 0;
