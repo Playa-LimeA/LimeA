@@ -291,10 +291,15 @@ function ContinueWidget({
               resume.game === 'draw-guess'
                 ? 'gameCenter.widgets.continueRound'
                 : 'gameCenter.widgets.continueGame',
-              {
-                index: Math.min(resume.roundIndex + 1, resume.roundCount),
-                count: resume.roundCount,
-              },
+              'roundIndex' in resume
+                ? {
+                    index: Math.min(resume.roundIndex + 1, resume.roundCount),
+                    count: resume.roundCount,
+                  }
+                : {
+                    index: resume.actIndex + 1,
+                    count: Math.max(resume.actCount, resume.actIndex + 1),
+                  },
             )}
           </span>
           {companions.length > 0 && (

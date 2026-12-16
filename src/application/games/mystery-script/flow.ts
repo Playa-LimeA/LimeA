@@ -75,7 +75,7 @@ export type StageState =
     };
 
 export interface MatchState {
-  script: { id: string; digest: string; title: string };
+  script: { id: string; digest: string; title: string; acts: number };
   seats: SeatState[];
   userSeat: string;
   rng: RngState;
@@ -150,7 +150,12 @@ export function createMatch(input: {
   seed: number;
 }): Transition {
   const state: MatchState = {
-    script: { id: input.script.id, digest: input.digest, title: input.script.title },
+    script: {
+      id: input.script.id,
+      digest: input.digest,
+      title: input.script.title,
+      acts: input.script.flow.length,
+    },
     seats: input.seats,
     userSeat: input.seats.find((seat) => seat.kind === 'user')!.id,
     rng: createRng(input.seed),

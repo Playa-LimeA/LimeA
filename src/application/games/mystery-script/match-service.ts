@@ -341,7 +341,7 @@ export function createMysteryScriptService(options: MysteryScriptServiceOptions)
       seatNames: record.seats.map((seat) => seat.displayName),
       title: state.script.title,
       actIndex: state.act,
-      actCount: 0,
+      actCount: state.script.acts,
       unavailable: Boolean(state.unavailable),
     };
   }
