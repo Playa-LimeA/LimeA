@@ -133,3 +133,54 @@ test('不同画面使用不同上传缓存标识，上传失败回退内联图�
   assert.notEqual(ids[0], ids[1]);
   assert.match(ids[0]!, /^sha256:[0-9a-f]{64}$/);
 });
+test('空闲时限：持续有推理增量就一直等，静默超时才中止，总时限仍然生效', async () => {
+  const wait = (ms: number, signal: AbortSignal) =>
+    new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(resolve, ms);
+      signal.addEventListener('abort', () => {
+        clearTimeout(timer);
+        reject(signal.reason);
+      });
+    });
+  const thinking = (beats: number, gapMs: number): ModelDriver => ({
+    async *stream(input) {
+      for (let index = 0; index < beats; index++) {
+        await wait(gapMs, input.signal!);
+        yield { type: 'reasoning-delta', id: 'r', delta: '…' };
+      }
+      yield {
+        type: 'tool-call',
+        id: 'result',
+        name: input.tools![0]!.name,
+        input: { word: '苹果' },
+      };
+      yield { type: 'finish' };
+    },
+  });
+  // 总共约 200 毫秒的思考，远超 60 毫秒的空闲时限，但每 20 毫秒都有数据。
+  const long = await createPrivateModel(thinking(10, 20), new AbortController().signal, 5_000, {
+    idleTimeoutMs: 60,
+  }).request(request);
+  assert.deepEqual(long.value, { word: '苹果' });
+
+  await assert.rejects(
+    createPrivateModel(thinking(1, 500), new AbortController().signal, 5_000, {
+      idleTimeoutMs: 60,
+    }).request(request),
+    { message: 'private-model-idle-timeout' },
+  );
+
+  await assert.rejects(
+    createPrivateModel(thinking(50, 20), new AbortController().signal, 150, {
+      idleTimeoutMs: 60,
+    }).request(request),
+    (error: Error) => error.message !== 'private-model-idle-timeout',
+  );
+
+  const parent = new AbortController();
+  const pending = createPrivateModel(thinking(1, 500), parent.signal, 5_000, {
+    idleTimeoutMs: 400,
+  }).request(request);
+  setTimeout(() => parent.abort(), 30);
+  await assert.rejects(pending, (error: Error) => error.message !== 'private-model-idle-timeout');
+});

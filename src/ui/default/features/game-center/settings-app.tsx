@@ -6,6 +6,7 @@ import {
   LoaderCircle,
   Palette,
   Plus,
+  Search,
   VenetianMask,
   Volume2,
   X,
@@ -15,6 +16,7 @@ import { SoundSection } from './audio/sound-settings';
 import { CharacterModelsSection } from './character-models';
 import { DrawGuessSettingsSection } from './draw-guess-settings';
 import { UndercoverSettingsSection } from './undercover-settings';
+import { MysteryScriptSettingsSection } from './mystery-script-settings';
 import { useTranslation } from 'react-i18next';
 import { AppIcon } from './app-icon';
 import {
@@ -32,8 +34,10 @@ const MODELS_TINT = ['#b48cf2', '#5b3aa8'] as const;
 const SOUND_TINT = ['#ff8a65', '#d8433b'] as const;
 const DRAW_GUESS_TINT = ['#4c6fff', '#2230a8'] as const;
 const UNDERCOVER_TINT = ['#3c8a63', '#173a29'] as const;
+const MYSTERY_SCRIPT_TINT = ['#8a7ee8', '#30287a'] as const;
 
-type SettingsPage = 'wallpaper' | 'sound' | 'models' | 'draw-guess' | 'undercover';
+type SettingsPage =
+  'wallpaper' | 'sound' | 'models' | 'draw-guess' | 'undercover' | 'mystery-script';
 
 type Notice = CustomWallpaperErrorCode | 'load';
 
@@ -77,6 +81,12 @@ export function SettingsApp({
       tint: UNDERCOVER_TINT,
       label: t('gameCenter.games.undercover.name'),
     },
+    {
+      id: 'mystery-script' as const,
+      glyph: Search,
+      tint: MYSTERY_SCRIPT_TINT,
+      label: t('gameCenter.games.mystery-script.name'),
+    },
   ];
   const current = pages.find((item) => item.id === page)!;
   return (
@@ -112,8 +122,10 @@ export function SettingsApp({
           <CharacterModelsSection services={services} />
         ) : page === 'draw-guess' ? (
           <DrawGuessSettingsSection services={services} />
-        ) : (
+        ) : page === 'undercover' ? (
           <UndercoverSettingsSection services={services} />
+        ) : (
+          <MysteryScriptSettingsSection services={services} />
         )}
       </section>
     </div>

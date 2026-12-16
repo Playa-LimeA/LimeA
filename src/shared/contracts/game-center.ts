@@ -11,6 +11,15 @@ import type {
   UndercoverWordBankSummary,
 } from '../games/undercover/view.ts';
 import type { BluffMatchSummary, BluffMatchView } from '../games/bluff-tavern/view.ts';
+import type {
+  MysteryCatalogItem,
+  MysteryLineView,
+  MysteryMatchSummary,
+  MysteryMatchView,
+  MysteryReview,
+  MysteryScriptDetail,
+  MysteryScriptSummary,
+} from '../games/mystery-script/view.ts';
 
 /** 游戏中心窗口与后台之间的请求。每项都用 zod 校验，主进程只转发校验通过的请求。 */
 
@@ -239,6 +248,84 @@ export const bluffTavernRequestSchema = z.discriminatedUnion('op', [
 ]);
 export type BluffTavernRequest = z.infer<typeof bluffTavernRequestSchema>;
 
+const scriptId = z.string().regex(/^[a-z0-9][a-z0-9._-]{0,127}$/);
+const scriptDigest = z.string().regex(/^[0-9a-f]{64}$/);
+const roleId = z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/);
+
+/** 剧本杀的请求：剧本库（已安装、在线目录、安装、导入、移除）和对局。 */
+export const mysteryScriptRequestSchema = z.discriminatedUnion('op', [
+  z.strictObject({ op: z.literal('list-scripts') }),
+  z.strictObject({ op: z.literal('script-detail'), scriptId, digest: scriptDigest }),
+  z.strictObject({ op: z.literal('catalog') }),
+  z.strictObject({ op: z.literal('catalog-cover'), scriptId, sha256: scriptDigest }),
+  z.strictObject({ op: z.literal('install-script'), scriptId, sha256: scriptDigest }),
+  /** 窗口发来时不能带路径：主进程打开文件选择框后填入 path。 */
+  z.strictObject({ op: z.literal('import-script'), path: z.string().min(1).max(4096).optional() }),
+  z.strictObject({ op: z.literal('remove-script'), scriptId }),
+  z.strictObject({ op: z.literal('narrator-voices') }),
+  z.strictObject({ op: z.literal('list-matches') }),
+  z.strictObject({
+    op: z.literal('create-match'),
+    scriptId,
+    digest: scriptDigest,
+    userRole: roleId,
+    /** 人物 → 演这个人物的角色。 */
+    cast: z.record(roleId, characterId),
+    userName: z.string().max(64).optional(),
+    models: z.record(characterId, modelSelection).optional(),
+    /** 由主进程按游戏中心设置填入。 */
+    narratorProfileId: z.string().min(1).max(128).nullable().optional(),
+  }),
+  z.strictObject({ op: z.literal('get-match'), matchId }),
+  z.strictObject({ op: z.literal('pause'), matchId }),
+  z.strictObject({ op: z.literal('resume'), matchId }),
+  z.strictObject({ op: z.literal('abandon'), matchId }),
+  z.strictObject({ op: z.literal('delete-match'), matchId }),
+  z.strictObject({ op: z.literal('advance'), matchId, clientActionId }),
+  z.strictObject({
+    op: z.literal('say'),
+    matchId,
+    text: z.string().trim().min(1).max(300),
+    to: roleId.nullable(),
+    clientActionId,
+  }),
+  z.strictObject({ op: z.literal('pass'), matchId, clientActionId }),
+  z.strictObject({
+    op: z.literal('next'),
+    matchId,
+    lineNo: z.number().int().min(1),
+    clientActionId,
+  }),
+  z.strictObject({
+    op: z.literal('choose-group'),
+    matchId,
+    group: z.number().int().min(0).max(3),
+    clientActionId,
+  }),
+  z.strictObject({
+    op: z.literal('report'),
+    matchId,
+    text: z.string().max(300).nullable(),
+    clientActionId,
+  }),
+  z.strictObject({
+    op: z.literal('choose'),
+    matchId,
+    option: roleId,
+    note: z.string().max(120),
+    clientActionId,
+  }),
+  z.strictObject({
+    op: z.literal('lines'),
+    matchId,
+    afterLineNo: z.number().int().min(0),
+    limit: z.number().int().min(1).max(200),
+  }),
+  z.strictObject({ op: z.literal('review'), matchId }),
+  z.strictObject({ op: z.literal('speak'), matchId, lineNo: z.number().int().positive() }),
+]);
+export type MysteryScriptRequest = z.infer<typeof mysteryScriptRequestSchema>;
+
 const sharedRequestSchema = z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('list-characters') }),
   z.strictObject({ op: z.literal('user-identity') }),
@@ -250,6 +337,11 @@ const sharedRequestSchema = z.discriminatedUnion('op', [
     selection: modelSelection.nullable(),
   }),
   z.strictObject({ op: z.literal('describe-model') }),
+  /** 剧本杀旁白音色：主进程保存，开局时填进对局；null 表示不朗读旁白。 */
+  z.strictObject({
+    op: z.literal('set-narrator-voice'),
+    profileId: z.string().min(1).max(128).nullable(),
+  }),
   /** 游戏中心角色列表里每位角色绑定的音色名，以及语音功能是否开启。 */
   z.strictObject({ op: z.literal('speech-voices') }),
   /** 停止、取回只接受后台为游戏中心生成的请求编号。 */
@@ -272,6 +364,11 @@ const gameRequestSchema = z.discriminatedUnion('game', [
     op: z.literal('game'),
     game: z.literal('bluff-tavern'),
     input: bluffTavernRequestSchema,
+  }),
+  z.strictObject({
+    op: z.literal('game'),
+    game: z.literal('mystery-script'),
+    input: mysteryScriptRequestSchema,
   }),
 ]);
 
@@ -297,11 +394,16 @@ export interface GameUserIdentity {
   portrait: string | null;
 }
 
-export type GameMatchSummary = MatchSummary | UndercoverMatchSummary | BluffMatchSummary;
+export type GameMatchSummary =
+  MatchSummary | UndercoverMatchSummary | BluffMatchSummary | MysteryMatchSummary;
 
 /** 主屏小组件：最近一局没下完的对局，以及一起玩过的角色。 */
 export interface GameHomeSummary {
-  resume: (GameMatchSummary & { game: 'draw-guess' | 'undercover' | 'bluff-tavern' }) | null;
+  resume:
+    | (GameMatchSummary & {
+        game: 'draw-guess' | 'undercover' | 'bluff-tavern' | 'mystery-script';
+      })
+    | null;
   companions: { characterId: string; name: string; avatar: string | null; matches: number }[];
   /** 一起玩过的角色总数（companions 只列最近的几位）。 */
   companionCount: number;
@@ -343,6 +445,20 @@ export type GameCenterResponse =
   | { op: 'match'; game: 'draw-guess'; view: MatchView }
   | { op: 'match'; game: 'undercover'; view: UndercoverMatchView }
   | { op: 'match'; game: 'bluff-tavern'; view: BluffMatchView }
+  | { op: 'list-matches'; game: 'mystery-script'; matches: MysteryMatchSummary[] }
+  | { op: 'match'; game: 'mystery-script'; view: MysteryMatchView }
+  | { op: 'mystery-scripts'; scripts: MysteryScriptSummary[] }
+  | { op: 'mystery-script'; script: MysteryScriptDetail }
+  | { op: 'mystery-catalog'; items: MysteryCatalogItem[] }
+  | { op: 'mystery-cover'; dataUrl: string | null }
+  | { op: 'mystery-lines'; lines: MysteryLineView[] }
+  | { op: 'mystery-review'; review: MysteryReview }
+  | {
+      op: 'narrator-voices';
+      enabled: boolean;
+      profiles: { profileId: string; name: string }[];
+      selected: string | null;
+    }
   | { op: 'deleted' }
   | { op: 'speech-voices'; enabled: boolean; voices: Record<string, string | null> }
   | { op: 'speech-accepted'; requestId: string }
@@ -361,6 +477,7 @@ export type GameCenterEvent =
   | { type: 'match'; game: 'draw-guess'; view: MatchView }
   | { type: 'match'; game: 'undercover'; view: UndercoverMatchView }
   | { type: 'match'; game: 'bluff-tavern'; view: BluffMatchView }
+  | { type: 'match'; game: 'mystery-script'; view: MysteryMatchView }
   | { type: 'speech'; event: GameSpeechEvent };
 
 export const GAME_CENTER_ERRORS = [
@@ -381,6 +498,12 @@ export const GAME_CENTER_ERRORS = [
   'game-word-bank-limit',
   'game-word-bank-failed',
   'game-rule',
+  'game-script-invalid',
+  'game-script-needs-newer-app',
+  'game-script-busy',
+  'game-script-in-use',
+  'game-script-unavailable',
+  'game-script-download-failed',
   'game-operation-failed',
 ] as const;
 export type GameCenterErrorCode = (typeof GAME_CENTER_ERRORS)[number];

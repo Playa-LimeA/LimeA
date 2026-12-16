@@ -72,7 +72,13 @@ export const GAMES: readonly GameEntry[] = [
     load: () => import('./games/bluff-tavern'),
   },
   { ...entry('estate-tycoon', Landmark, ['#5cc27e', '#1d6b42']), icon: estateTycoonIcon },
-  { ...entry('mystery-script', Search, ['#8a7ee8', '#30287a']), icon: mysteryScriptIcon },
+  {
+    ...entry('mystery-script', Search, ['#8a7ee8', '#30287a']),
+    icon: mysteryScriptIcon,
+    statusInk: 'dark',
+    status: 'available',
+    load: () => import('./games/mystery-script'),
+  },
 ];
 
 export function findGame(id: GameId): GameEntry | undefined {

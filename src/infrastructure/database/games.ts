@@ -1,6 +1,8 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { z } from 'zod';
 import type {
+  MysteryLineRecord,
+  MysteryScriptInstallRecord,
   DrawGuessWordBankRecord,
   DrawGuessWordBankWord,
   GameMatchRecord,
@@ -41,6 +43,49 @@ const createSchema = z
   })
   .strict();
 
+const mysteryLineSchema = z
+  .object({
+    lineNo: z.number().int().positive(),
+    stepId: z.string().min(1).max(64),
+    scope: z.string().regex(/^(public|group:\d{1,2})$/),
+    seatId: id.nullable(),
+    kind: z.enum(['say', 'report', 'nudge', 'narrate', 'recite', 'note']),
+    addressee: id.nullable(),
+    content: z.string().min(1).max(2000),
+    status: z.enum(['shown', 'dropped']),
+  })
+  .strict();
+
+const listLinesSchema = z
+  .object({
+    matchId: id,
+    stepIds: z.array(z.string().min(1).max(64)).max(64).optional(),
+    afterLineNo: z.number().int().nonnegative().optional(),
+    limit: z.number().int().min(1).max(500),
+  })
+  .strict();
+
+const digestSchema = z.string().regex(/^[0-9a-f]{64}$/);
+const installSchema = z
+  .object({
+    scriptId: z.string().regex(/^[a-z0-9][a-z0-9._-]{0,127}$/),
+    digest: digestSchema,
+    version: z.string().min(1).max(32),
+    format: z.number().int().positive(),
+    source: z.enum(['builtin', 'market', 'import']),
+    title: z.string().min(1).max(80),
+    installedAt: now,
+  })
+  .strict();
+const installStateSchema = z
+  .object({
+    scriptId: installSchema.shape.scriptId,
+    digest: digestSchema,
+    broken: z.boolean().optional(),
+    removedAt: now.nullable().optional(),
+  })
+  .strict();
+
 const commitSchema = z
   .object({
     matchId: id,
@@ -53,6 +98,7 @@ const commitSchema = z
     state: json,
     status,
     result: json.optional(),
+    mysteryLines: z.array(mysteryLineSchema).max(50).optional(),
     now,
   })
   .strict();
@@ -326,6 +372,26 @@ export function createGamesRepositories(db: DatabaseSync, transact: GamesTransac
           input.now,
           input.matchId,
         );
+        const insertLine = input.mysteryLines?.length
+          ? db.prepare(
+              `INSERT INTO mystery_lines(match_id, line_no, action_sequence, step_id, scope, seat_id, kind, addressee, content, status, created_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            )
+          : null;
+        for (const line of input.mysteryLines ?? [])
+          insertLine!.run(
+            input.matchId,
+            line.lineNo,
+            sequence,
+            line.stepId,
+            line.scope,
+            line.seatId,
+            line.kind,
+            line.addressee,
+            line.content,
+            line.status,
+            input.now,
+          );
         return { ok: true as const, sequence };
       });
     },
@@ -487,6 +553,115 @@ export function createGamesRepositories(db: DatabaseSync, transact: GamesTransac
           .prepare('SELECT * FROM undercover_word_banks ORDER BY created_at DESC LIMIT 100')
           .all() as unknown as UndercoverWordBankRow[]
       ).map(toUndercoverWordBankRecord);
+    },
+    listMysteryLines(raw) {
+      const input = listLinesSchema.parse(raw);
+      const steps = input.stepIds ?? [];
+      const rows = db
+        .prepare(
+          `SELECT * FROM mystery_lines WHERE match_id = ? AND line_no > ?
+           ${steps.length ? `AND step_id IN (${steps.map(() => '?').join(',')})` : ''}
+           ORDER BY line_no LIMIT ?`,
+        )
+        .all(input.matchId, input.afterLineNo ?? 0, ...steps, input.limit) as unknown as {
+        line_no: number;
+        action_sequence: number;
+        step_id: string;
+        scope: string;
+        seat_id: string | null;
+        kind: MysteryLineRecord['kind'];
+        addressee: string | null;
+        content: string;
+        status: MysteryLineRecord['status'];
+        created_at: number;
+      }[];
+      return rows.map((row) => ({
+        lineNo: row.line_no,
+        actionSequence: row.action_sequence,
+        stepId: row.step_id,
+        scope: row.scope,
+        seatId: row.seat_id,
+        kind: row.kind,
+        addressee: row.addressee,
+        content: row.content,
+        status: row.status,
+        createdAt: row.created_at,
+      }));
+    },
+    putMysteryScriptInstall(raw) {
+      const input = installSchema.parse(raw);
+      db.prepare(
+        `INSERT INTO mystery_script_installs(script_id, digest, version, format, source, title, installed_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(script_id, digest) DO UPDATE SET removed_at = NULL, broken = 0, source = excluded.source, installed_at = excluded.installed_at`,
+      ).run(
+        input.scriptId,
+        input.digest,
+        input.version,
+        input.format,
+        input.source,
+        input.title,
+        input.installedAt,
+      );
+    },
+    listMysteryScriptInstalls() {
+      const rows = db
+        .prepare('SELECT * FROM mystery_script_installs ORDER BY script_id, installed_at DESC')
+        .all() as unknown as {
+        script_id: string;
+        digest: string;
+        version: string;
+        format: number;
+        source: MysteryScriptInstallRecord['source'];
+        title: string;
+        broken: number;
+        removed_at: number | null;
+        installed_at: number;
+      }[];
+      return rows.map((row) => ({
+        scriptId: row.script_id,
+        digest: row.digest,
+        version: row.version,
+        format: row.format,
+        source: row.source,
+        title: row.title,
+        broken: row.broken === 1,
+        removedAt: row.removed_at,
+        installedAt: row.installed_at,
+      }));
+    },
+    setMysteryScriptInstallState(raw) {
+      const input = installStateSchema.parse(raw);
+      const sets: string[] = [];
+      const values: (number | null)[] = [];
+      if (input.broken !== undefined) {
+        sets.push('broken = ?');
+        values.push(input.broken ? 1 : 0);
+      }
+      if (input.removedAt !== undefined) {
+        sets.push('removed_at = ?');
+        values.push(input.removedAt);
+      }
+      if (!sets.length) return false;
+      return (
+        Number(
+          db
+            .prepare(
+              `UPDATE mystery_script_installs SET ${sets.join(', ')} WHERE script_id = ? AND digest = ?`,
+            )
+            .run(...values, input.scriptId, input.digest).changes,
+        ) > 0
+      );
+    },
+    listReferencedMysteryScriptDigests() {
+      return (
+        db
+          .prepare(
+            `SELECT DISTINCT json_extract(options, '$.script.digest') AS digest FROM game_matches
+             WHERE game = 'mystery-script' AND json_extract(options, '$.script.digest') IS NOT NULL`,
+          )
+          .all() as { digest: string }[]
+      ).map((row) => row.digest);
     },
     deleteUndercoverWordBank(bankId) {
       return (

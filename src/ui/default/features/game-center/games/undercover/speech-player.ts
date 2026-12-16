@@ -22,7 +22,7 @@ export function createSpeechPlayer(
   services: DesktopApi,
   onPlaying?: (playing: boolean) => void,
   /** 台词属于哪款游戏；朗读请求按游戏交给对应的对局服务核对。 */
-  game: 'undercover' | 'bluff-tavern' = 'undercover',
+  game: 'undercover' | 'bluff-tavern' | 'mystery-script' = 'undercover',
 ) {
   let playing = false;
   const setPlaying = (next: boolean) => {
@@ -109,7 +109,11 @@ export function createSpeechPlayer(
     });
     const run = async (): Promise<SpeakResult> => {
       const accepted = await services
-        .gameCenterRequest({ op: 'game', game, input: { op: 'speak', matchId, entryId } })
+        .gameCenterRequest(
+          game === 'mystery-script'
+            ? { op: 'game', game, input: { op: 'speak', matchId, lineNo: entryId } }
+            : { op: 'game', game, input: { op: 'speak', matchId, entryId } },
+        )
         .catch(() => undefined);
       if (accepted?.op !== 'speech-accepted') return 'failed';
       if (epoch !== generation) {

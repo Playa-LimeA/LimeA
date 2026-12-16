@@ -1,4 +1,4 @@
-import type { GameMatchRecord, GameStore } from '../../ports/game-store.ts';
+import type { GameMatchRecord, GameStore, MysteryLineInput } from '../../ports/game-store.ts';
 import { CallQueue } from './call-queue.ts';
 import { GameCenterError, type SeatModelAssignment } from './model-calls.ts';
 
@@ -23,6 +23,8 @@ export interface MatchChange {
   seat: string | null;
   actor: 'user' | 'character' | 'system';
   action: unknown;
+  /** 剧本杀：随这次动作同一事务写入的发言。 */
+  mysteryLines?: MysteryLineInput[];
 }
 
 export interface MatchRuntimeOptions<TState, TView, TExtra = undefined> {
@@ -100,6 +102,7 @@ export function createMatchRuntime<TState, TView, TExtra = undefined>(
       state: next,
       status: finalStatus,
       ...(finished ? { result: options.resultOf(next) } : {}),
+      ...(change.mysteryLines?.length ? { mysteryLines: change.mysteryLines } : {}),
       now: options.now(),
     });
     if (result.ok === false) {

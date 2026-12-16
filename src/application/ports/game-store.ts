@@ -51,7 +51,40 @@ export interface CommitGameActionInput {
   state: unknown;
   status: GameMatchStatus;
   result?: unknown;
+  /** 剧本杀：和这次动作同一事务写入的发言行；序号冲突或重复提交时不写。 */
+  mysteryLines?: MysteryLineInput[];
   now: number;
+}
+
+export type MysteryLineKind = 'say' | 'report' | 'nudge' | 'narrate' | 'recite' | 'note';
+
+export interface MysteryLineInput {
+  lineNo: number;
+  stepId: string;
+  /** public 或 group:<组号>。 */
+  scope: string;
+  seatId: string | null;
+  kind: MysteryLineKind;
+  addressee: string | null;
+  content: string;
+  status: 'shown' | 'dropped';
+}
+
+export interface MysteryLineRecord extends MysteryLineInput {
+  actionSequence: number;
+  createdAt: number;
+}
+
+export interface MysteryScriptInstallRecord {
+  scriptId: string;
+  digest: string;
+  version: string;
+  format: number;
+  source: 'builtin' | 'market' | 'import';
+  title: string;
+  broken: boolean;
+  removedAt: number | null;
+  installedAt: number;
 }
 
 export type CommitGameActionResult =
@@ -161,6 +194,23 @@ export interface SyncGameStore {
   getUndercoverWordBank(bankId: string): UndercoverWordBankRecord | null;
   listUndercoverWordBanks(): UndercoverWordBankRecord[];
   deleteUndercoverWordBank(bankId: string): boolean;
+  /** 按 lineNo 升序读取一局的发言；可按环节过滤，按 lineNo 区间分页。 */
+  listMysteryLines(input: {
+    matchId: string;
+    stepIds?: string[];
+    afterLineNo?: number;
+    limit: number;
+  }): MysteryLineRecord[];
+  putMysteryScriptInstall(input: Omit<MysteryScriptInstallRecord, 'broken' | 'removedAt'>): void;
+  listMysteryScriptInstalls(): MysteryScriptInstallRecord[];
+  setMysteryScriptInstallState(input: {
+    scriptId: string;
+    digest: string;
+    broken?: boolean;
+    removedAt?: number | null;
+  }): boolean;
+  /** 仍被任何对局（含已结束）引用的剧本版本，按 options.script.digest 统计。 */
+  listReferencedMysteryScriptDigests(): string[];
 }
 
 export type GameStore = {

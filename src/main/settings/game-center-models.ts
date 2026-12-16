@@ -27,6 +27,8 @@ const fileSchema = z.strictObject({
   characters: z
     .array(z.strictObject({ characterId: z.string().min(1).max(128), selection: selectionSchema }))
     .max(500),
+  /** 剧本杀旁白音色档案；没有时不朗读旁白。 */
+  narratorProfileId: z.string().min(1).max(128).optional(),
 });
 type StoredFile = z.infer<typeof fileSchema>;
 
@@ -73,7 +75,19 @@ export function createGameCenterModelStore(filePath: string) {
         const value = await read();
         const characters = value.characters.filter((entry) => entry.characterId !== characterId);
         if (selection) characters.push({ characterId, selection });
-        await write({ version: 1, characters });
+        await write({ ...value, version: 1, characters });
+      });
+      pending = task.catch(() => undefined);
+      return task;
+    },
+    async getNarrator(): Promise<string | null> {
+      await pending.catch(() => undefined);
+      return (await read()).narratorProfileId ?? null;
+    },
+    setNarrator(profileId: string | null): Promise<void> {
+      const task = pending.then(async () => {
+        const { narratorProfileId: _old, ...value } = await read();
+        await write(profileId ? { ...value, narratorProfileId: profileId } : value);
       });
       pending = task.catch(() => undefined);
       return task;
@@ -139,6 +153,7 @@ export function withTrustedCreateFields(
   input: GameCenterRequest,
   userName: string,
   usable: Record<string, GameModelSelection>,
+  narratorProfileId?: string | null,
 ): GameCenterRequest {
   if (input.op !== 'game' || input.input.op !== 'create-match') return input;
   const models = (ids: readonly string[]) =>
@@ -161,6 +176,17 @@ export function withTrustedCreateFields(
       return {
         ...input,
         input: { ...input.input, userName, models: models(input.input.characterIds) },
+      };
+    case 'mystery-script':
+      if (input.input.op !== 'create-match') return input;
+      return {
+        ...input,
+        input: {
+          ...input.input,
+          userName,
+          models: models(Object.values(input.input.cast)),
+          narratorProfileId: narratorProfileId ?? null,
+        },
       };
   }
 }

@@ -34,7 +34,6 @@ import {
   voteOutputSchema,
   votePromptParts,
 } from './ai-prompts.ts';
-import type { GameSpeech } from '../kernel/game-speech.ts';
 import * as rules from './rules.ts';
 import {
   MAX_SAVED_UNDERCOVER_WORD_BANKS,
@@ -71,7 +70,8 @@ export interface UndercoverServiceOptions {
   /** 诊断日志；不含用户内容。 */
   log?: (message: string) => void;
   /** 朗读通道；不提供时朗读请求一律返回不可用。 */
-  speech?: Pick<GameSpeech, 'speak'>;
+  /** 只用角色绑定音色的朗读入口。 */
+  speech?: { speak(input: { characterId: string; text: string }): Promise<string> };
 }
 
 type Runtime = MatchRuntime<rules.MatchState, undefined>;

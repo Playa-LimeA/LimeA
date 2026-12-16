@@ -1,0 +1,1559 @@
+/*
+ * 剧本杀：浅色案卷风。纸色底、墨色字，左栏是自己的角色本，中间是讨论记录，右栏是线索板。
+ * 剧本自己的封面和立绘来自剧本包（limea-script 协议），界面只提供框。
+ */
+.mystery-script {
+  --ms-ground: #f3f0ea;
+  --ms-surface: #fffdf8;
+  --ms-sunken: #ebe6dc;
+  --ms-line: rgb(36 32 26 / 11%);
+  --ms-ink: #24201a;
+  --ms-ink-soft: rgb(36 32 26 / 66%);
+  --ms-ink-faint: rgb(36 32 26 / 42%);
+  --ms-accent: #6b4fd8;
+  --ms-accent-soft: rgb(107 79 216 / 10%);
+  --ms-red: #b8372e;
+  --ms-shadow: 0 1px 0 rgb(36 32 26 / 4%), 0 14px 30px -20px rgb(36 32 26 / 45%);
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  padding-top: var(--ui-titlebar-height);
+  background: var(--ms-ground);
+  color: var(--ms-ink);
+  font-family: inherit;
+}
+.mystery-script button,
+.mystery-script input,
+.mystery-script select,
+.mystery-script textarea {
+  font: inherit;
+  color: inherit;
+}
+.mystery-script button {
+  cursor: pointer;
+}
+.mystery-script button:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+.mystery-script :focus-visible {
+  outline: 2px solid var(--ms-accent);
+  outline-offset: 2px;
+}
+.ms-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.ms-muted {
+  margin: 0;
+  color: var(--ms-ink-soft);
+  font-size: 13px;
+}
+.ms-error-text {
+  margin: 0;
+  color: var(--ms-red);
+  font-size: 13px;
+}
+.ms-section {
+  margin: 0;
+  color: var(--ms-ink-soft);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+.ms-section-row,
+.ms-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.ms-section-row {
+  justify-content: space-between;
+  margin-top: 8px;
+}
+.ms-primary,
+.ms-ghost {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 38px;
+  padding: 0 18px;
+  border-radius: 10px;
+  font-weight: 600;
+}
+.ms-primary {
+  border: 0;
+  background: var(--ms-ink);
+  color: var(--ms-surface) !important;
+}
+.ms-ghost {
+  border: 1px solid var(--ms-line);
+  background: var(--ms-surface);
+}
+.ms-small {
+  min-height: 32px;
+  padding: 0 12px;
+  font-size: 13px;
+}
+.ms-icon-button {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--ms-line);
+  border-radius: 8px;
+  background: var(--ms-surface);
+}
+.ms-badge {
+  display: inline-block;
+  margin-right: 6px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--ms-sunken);
+  font-size: 11px;
+  font-weight: 700;
+}
+.ms-badge[data-rating='adult'] {
+  background: rgb(184 55 46 / 12%);
+  color: var(--ms-red);
+}
+.ms-tag {
+  margin-left: 6px;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: var(--ms-accent-soft);
+  color: var(--ms-accent);
+  font-size: 11px;
+}
+.ms-toast {
+  position: absolute;
+  bottom: 24px;
+  left: 50%;
+  z-index: 5;
+  margin: 0;
+  padding: 10px 16px;
+  border-radius: 10px;
+  background: var(--ms-ink);
+  color: var(--ms-surface);
+  font-size: 13px;
+  transform: translateX(-50%);
+}
+
+/* 首页：横图做装饰，主持人头像压在横图下沿，右边是本地剧本 / 下载剧本两个标签 */
+.ms-home {
+  height: 100%;
+  overflow-y: auto;
+}
+.ms-home-head {
+  position: relative;
+}
+.ms-home-banner {
+  position: relative;
+  height: clamp(160px, 26vh, 240px);
+  overflow: hidden;
+  background: #1b1f33;
+}
+.ms-home-banner img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  /* 人物的脸在原图上方偏中，按高度往上取景，让整张脸露出来 */
+  object-position: 50% 24%;
+}
+.ms-home-banner::after {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to bottom, transparent 55%, rgb(20 18 30 / 35%));
+  content: '';
+  pointer-events: none;
+}
+.ms-home-bar {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  gap: 20px;
+  max-width: 1080px;
+  margin: -44px auto 0;
+  padding: 0 32px;
+}
+.ms-home-avatar {
+  flex: none;
+  width: 88px;
+  height: 88px;
+  border: 4px solid var(--ms-ground);
+  border-radius: 50%;
+  background: var(--ms-surface);
+  box-shadow: var(--ms-shadow);
+  object-fit: cover;
+}
+.ms-tabs {
+  display: flex;
+  gap: 4px;
+  padding-bottom: 6px;
+}
+.ms-tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--ms-ink-soft);
+  font-size: 14px;
+  font-weight: 600;
+}
+.ms-tab:hover {
+  color: var(--ms-ink);
+}
+.ms-tab[aria-selected='true'] {
+  color: var(--ms-ink);
+}
+.ms-tab[aria-selected='true']::after {
+  position: absolute;
+  right: 14px;
+  bottom: 0;
+  left: 14px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--ms-accent);
+  content: '';
+}
+.ms-tab-count {
+  color: var(--ms-ink-faint);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.ms-tab-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ms-red);
+}
+.ms-home .ms-library {
+  height: auto;
+  overflow: visible;
+  padding-top: 18px;
+}
+
+/* 首页内容与开局页 */
+.ms-library,
+.ms-setup {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-width: 1080px;
+  height: 100%;
+  margin: 0 auto;
+  padding: 28px 32px 48px;
+  overflow-y: auto;
+}
+.ms-setup > .ms-ghost:first-child {
+  align-self: flex-start;
+}
+.ms-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ms-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--ms-line);
+  border-radius: 14px;
+  background: var(--ms-surface);
+  box-shadow: var(--ms-shadow);
+}
+.ms-card-open {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 10px 12px;
+  border: 0;
+  background: none;
+  text-align: left;
+}
+.ms-card .ms-icon-button {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+}
+.ms-card-actions {
+  padding: 0 10px 12px;
+}
+.ms-cover {
+  display: block;
+  overflow: hidden;
+  aspect-ratio: 3 / 4;
+  border-radius: 10px;
+  background: linear-gradient(160deg, #8a7ee8, #30287a);
+}
+.ms-cover img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.ms-cover-large {
+  width: 180px;
+  flex: none;
+}
+.ms-card-title {
+  font-size: 15px;
+  font-weight: 700;
+}
+.ms-card-meta {
+  margin: 0;
+  color: var(--ms-ink-soft);
+  font-size: 12px;
+}
+.ms-card-summary {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--ms-ink-soft);
+  font-size: 12px;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+.ms-resume-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ms-resume {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border: 1px solid var(--ms-line);
+  border-radius: 12px;
+  background: var(--ms-surface);
+}
+.ms-resume-title {
+  font-weight: 600;
+}
+
+/* 详情与选角 */
+.ms-setup-head {
+  display: flex;
+  gap: 24px;
+}
+.ms-setup-head h1 {
+  margin: 0 0 6px;
+  font-size: 26px;
+}
+.ms-setup-head p {
+  margin: 0 0 8px;
+  line-height: 1.6;
+}
+.ms-roles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ms-role {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ms-role-pick {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+}
+.ms-portrait {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  aspect-ratio: 3 / 4;
+  border: 2px solid transparent;
+  border-radius: 12px;
+  background: var(--ms-sunken);
+}
+.ms-role[data-mine] .ms-portrait {
+  border-color: var(--ms-accent);
+}
+.ms-portrait img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.ms-role-you {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--ms-accent);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+}
+.ms-role-name {
+  font-weight: 700;
+}
+.ms-role-summary {
+  color: var(--ms-ink-soft);
+  font-size: 12px;
+}
+.ms-cast select,
+.ms-mention select {
+  width: 100%;
+  min-height: 32px;
+  padding: 0 8px;
+  border: 1px solid var(--ms-line);
+  border-radius: 8px;
+  background: var(--ms-surface);
+}
+.ms-setup-foot {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding-top: 8px;
+}
+.ms-warning {
+  align-items: stretch;
+}
+.ms-warning-sheet {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  max-width: 560px;
+  margin: 10vh auto 0;
+  padding: 28px;
+  border: 1px solid var(--ms-line);
+  border-radius: 16px;
+  background: var(--ms-surface);
+  box-shadow: var(--ms-shadow);
+}
+.ms-warning-sheet svg {
+  color: var(--ms-red);
+}
+.ms-warning-sheet h2 {
+  margin: 0;
+}
+.ms-warning-sheet p {
+  margin: 0;
+  line-height: 1.7;
+}
+
+/* 对局：聊天室。左边是在座成员，中间是消息流，底部是独立的输入栏；
+   输入栏两侧是三个道具入口（角色本、关键角色、线索），都在弹窗里看。 */
+.ms-match {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-columns: 240px minmax(0, 1fr);
+  grid-template-areas:
+    'top top'
+    'members stage'
+    'dock dock';
+  height: 100%;
+}
+.ms-topbar {
+  display: flex;
+  grid-area: top;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 20px;
+  border-bottom: 1px solid var(--ms-line);
+}
+.ms-topbar .ms-muted {
+  flex: 1;
+}
+
+/* 成员栏 */
+.ms-members {
+  display: flex;
+  grid-area: members;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  padding: 16px 12px;
+  overflow-y: auto;
+  border-right: 1px solid var(--ms-line);
+}
+.ms-members .ms-section {
+  padding: 0 8px;
+}
+.ms-members ul {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ms-member-button,
+.ms-host-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  text-align: left;
+}
+button.ms-member-button:hover {
+  background: var(--ms-sunken);
+}
+.ms-member[data-mentioned] .ms-member-button {
+  background: var(--ms-accent-soft);
+}
+.ms-member[data-away] {
+  opacity: 0.45;
+}
+.ms-member-portrait {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  overflow: hidden;
+  width: 40px;
+  height: 40px;
+  border: 2px solid var(--seat, var(--ms-line));
+  border-radius: 50%;
+  background: var(--ms-sunken);
+  font-size: 15px;
+  font-weight: 700;
+}
+.ms-member-portrait img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top;
+}
+.ms-member-text {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+.ms-member-role {
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ms-member-player {
+  overflow: hidden;
+  color: var(--ms-ink-soft);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ms-member-state {
+  flex: none;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--ms-sunken);
+  color: var(--ms-ink-soft);
+  font-size: 11px;
+}
+.ms-member[data-state='thinking'] .ms-member-portrait {
+  animation: ms-think 1.4s ease-in-out infinite;
+}
+.ms-member[data-state='thinking'] .ms-member-state,
+.ms-member[data-state='speaking'] .ms-member-state {
+  background: color-mix(in srgb, var(--seat) 18%, transparent);
+  color: var(--ms-ink);
+}
+.ms-member[data-state='turn'] .ms-member-state,
+.ms-member[data-state='addressed'] .ms-member-state {
+  background: var(--ms-accent);
+  color: #fff;
+}
+@keyframes ms-think {
+  50% {
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--seat) 30%, transparent);
+  }
+}
+.ms-host-card {
+  margin-top: auto;
+  padding-top: 12px;
+  border-top: 1px solid var(--ms-line);
+  border-radius: 0;
+}
+
+/* 消息流 */
+.ms-stage {
+  display: flex;
+  grid-area: stage;
+  flex-direction: column;
+  min-height: 0;
+}
+.ms-stage .ms-log {
+  width: min(820px, 100%);
+  margin: 0 auto;
+}
+.ms-typing .ms-line-body {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-style: dashed;
+}
+.ms-dots {
+  display: inline-flex;
+  gap: 4px;
+}
+.ms-dots i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ms-ink-faint);
+  animation: ms-dot 1.2s ease-in-out infinite;
+}
+.ms-dots i:nth-child(2) {
+  animation-delay: 0.15s;
+}
+.ms-dots i:nth-child(3) {
+  animation-delay: 0.3s;
+}
+@keyframes ms-dot {
+  0%,
+  60%,
+  100% {
+    opacity: 0.35;
+    transform: translateY(0);
+  }
+  30% {
+    opacity: 1;
+    transform: translateY(-3px);
+  }
+}
+
+/* 底部：道具 + 输入栏 + 道具 */
+.ms-dock {
+  display: grid;
+  grid-area: dock;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 16px;
+  padding: 10px 16px 12px;
+  border-top: 1px solid var(--ms-line);
+  background: var(--ms-surface);
+}
+.ms-dock-center {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 8px;
+  width: min(820px, 100%);
+  min-height: 92px;
+  margin: 0 auto;
+  padding-bottom: 6px;
+}
+.ms-dock-center:empty {
+  min-height: 0;
+}
+.ms-dock-center > .ms-primary,
+.ms-dock-center > .ms-row {
+  align-self: center;
+}
+.ms-dock-center > .ms-thinking,
+.ms-dock-center > .ms-muted {
+  text-align: center;
+}
+.ms-status-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 30px;
+}
+.ms-progress {
+  color: var(--ms-ink-faint);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.ms-status-end {
+  margin-left: auto;
+}
+.ms-next {
+  gap: 2px;
+}
+.ms-composer {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  margin: 0;
+  padding: 6px 6px 6px 10px;
+  border: 1px solid var(--ms-line);
+  border-radius: 16px;
+  background: var(--ms-ground);
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+.ms-composer:focus-within {
+  border-color: color-mix(in srgb, var(--ms-accent) 45%, var(--ms-line));
+  box-shadow: 0 0 0 3px var(--ms-accent-soft);
+}
+.ms-composer textarea {
+  flex: 1;
+  min-height: 36px;
+  max-height: 140px;
+  padding: 8px 4px;
+  border: 0;
+  background: none;
+  field-sizing: content;
+  line-height: 1.5;
+  resize: none;
+}
+.ms-composer textarea:focus {
+  outline: none;
+}
+.ms-composer-closed {
+  justify-content: center;
+  padding: 12px;
+  color: var(--ms-ink-soft);
+  font-size: 13px;
+}
+.ms-mention {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  height: 36px;
+  padding: 0 4px 0 8px;
+  border-radius: 10px;
+  background: var(--ms-surface);
+  color: var(--ms-ink-soft);
+}
+.ms-mention[data-active] {
+  background: var(--ms-accent-soft);
+  color: var(--ms-accent);
+}
+.ms-mention select {
+  width: auto;
+  min-height: 0;
+  padding: 0 2px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-size: 13px;
+}
+.ms-send {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 11px;
+  background: var(--ms-ink);
+  color: var(--ms-surface);
+}
+.mystery-script .ms-send:disabled {
+  background: var(--ms-sunken);
+  color: var(--ms-ink-faint);
+  opacity: 1;
+}
+
+.ms-prop-group {
+  display: flex;
+  gap: 2px;
+}
+.ms-prop {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0;
+  width: 96px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ms-ink);
+  font-size: 12px;
+  font-weight: 600;
+  perspective: 500px;
+}
+.ms-prop-art {
+  display: block;
+  width: 84px;
+  height: 84px;
+  transform: rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg));
+  transform-style: preserve-3d;
+  transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.ms-prop-art img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  filter: drop-shadow(0 6px 6px rgb(40 26 12 / 28%));
+  transition:
+    transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1),
+    filter 0.25s ease;
+}
+.ms-prop:hover .ms-prop-art img,
+.ms-prop:focus-visible .ms-prop-art img {
+  filter: drop-shadow(0 16px 14px rgb(40 26 12 / 32%));
+  transform: translateY(-8px) scale(1.06);
+}
+.ms-prop:active .ms-prop-art img {
+  transform: translateY(-2px) scale(0.98);
+}
+.ms-prop[data-new] .ms-prop-art img {
+  animation: ms-prop-nudge 2.8s ease-in-out infinite;
+}
+@keyframes ms-prop-nudge {
+  0%,
+  80%,
+  100% {
+    transform: rotate(0);
+  }
+  85% {
+    transform: rotate(-5deg) translateY(-3px);
+  }
+  90% {
+    transform: rotate(4deg) translateY(-3px);
+  }
+  95% {
+    transform: rotate(-2deg);
+  }
+}
+.ms-prop-label {
+  white-space: nowrap;
+  margin-top: -4px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ms-surface) 85%, transparent);
+}
+.ms-prop .ms-corner-badge {
+  top: 4px;
+  right: 10px;
+}
+.ms-read-hint {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 24px 40px;
+  text-align: center;
+}
+.ms-read-hint img {
+  width: 128px;
+  height: 128px;
+  object-fit: contain;
+  filter: drop-shadow(0 10px 10px rgb(40 26 12 / 25%));
+}
+.ms-read-hint h2 {
+  margin: 4px 0 0;
+  font-size: 18px;
+}
+.ms-read-hint p {
+  max-width: 380px;
+  line-height: 1.7;
+}
+.ms-corner-badge {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 10px;
+  background: var(--ms-red);
+  color: #fff;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  line-height: 20px;
+}
+
+.ms-log {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  margin: 0;
+  padding: 18px 22px;
+  overflow-y: auto;
+  list-style: none;
+}
+.ms-line {
+  display: flex;
+  gap: 10px;
+  max-width: 88%;
+}
+.ms-line[data-mine] {
+  flex-direction: row-reverse;
+  align-self: flex-end;
+}
+.ms-line-body {
+  padding: 8px 12px;
+  border: 1px solid var(--ms-line);
+  border-radius: 12px;
+  background: var(--ms-surface);
+}
+.ms-line[data-mine] .ms-line-body {
+  background: var(--ms-accent-soft);
+}
+.ms-line[data-host] .ms-line-body,
+.ms-line[data-kind='nudge'] .ms-line-body {
+  border-style: dashed;
+}
+.ms-line[data-kind='recite'] .ms-line-body {
+  font-style: italic;
+}
+.ms-line-body p,
+.ms-line-narrate p {
+  margin: 2px 0 0;
+  line-height: 1.7;
+  white-space: pre-wrap;
+}
+.ms-line-who {
+  color: var(--ms-ink-soft);
+  font-size: 12px;
+  font-weight: 600;
+}
+.ms-line-to {
+  color: var(--ms-accent);
+}
+.ms-line-narrate {
+  align-self: stretch;
+  max-width: none;
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: var(--ms-sunken);
+  flex-direction: column;
+}
+.ms-line-host {
+  color: var(--ms-ink-soft);
+  font-size: 12px;
+  font-weight: 700;
+}
+.ms-avatar {
+  display: grid;
+  flex: none;
+  place-items: center;
+  overflow: hidden;
+  width: 34px;
+  height: 34px;
+  border: 2px solid;
+  border-radius: 50%;
+  background: var(--ms-sunken);
+  font-size: 13px;
+  font-weight: 700;
+}
+.ms-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top;
+}
+.ms-finished {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 14px 22px 18px;
+  border-top: 1px solid var(--ms-line);
+  background: var(--ms-surface);
+}
+.ms-finished {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 14px 22px 18px;
+  border-top: 1px solid var(--ms-line);
+  background: var(--ms-surface);
+}
+.ms-finished {
+  max-height: 60%;
+  overflow-y: auto;
+}
+.ms-finished h2 {
+  margin: 0;
+}
+.ms-thinking,
+.ms-asking {
+  margin: 0;
+  color: var(--ms-ink-soft);
+  font-size: 13px;
+}
+.ms-asking {
+  color: var(--ms-accent);
+  font-weight: 600;
+}
+.ms-choose-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.ms-choose-group p {
+  margin: 0 8px 0 0;
+}
+.ms-report,
+.ms-choice {
+  display: flex;
+  align-self: stretch;
+  flex-direction: column;
+  gap: 8px;
+}
+.ms-report p,
+.ms-choice p,
+.ms-choice h3 {
+  margin: 0;
+}
+.ms-report textarea,
+.ms-choice input {
+  padding: 8px 12px;
+  border: 1px solid var(--ms-line);
+  border-radius: 8px;
+  background: var(--ms-ground);
+  resize: vertical;
+}
+.ms-choice-options {
+  display: grid;
+  gap: 8px;
+}
+.ms-choice-option {
+  display: flex;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--ms-line);
+  border-radius: 10px;
+  background: var(--ms-ground);
+  text-align: left;
+}
+.ms-choice-option[data-chosen] {
+  border-color: var(--ms-accent);
+  background: var(--ms-accent-soft);
+}
+.ms-pause-note {
+  margin: 0;
+  color: var(--ms-ink-soft);
+  letter-spacing: 0.1em;
+}
+.ms-ending {
+  flex: 1;
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 32px 24px;
+  overflow-y: auto;
+  line-height: 1.9;
+}
+.ms-ending h2 {
+  font-size: 16px;
+}
+.ms-ending p {
+  white-space: pre-wrap;
+}
+.ms-review {
+  display: flex;
+  align-self: stretch;
+  flex-direction: column;
+  gap: 8px;
+}
+.ms-review-choices {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 13px;
+  line-height: 1.8;
+}
+.ms-review-choices q {
+  margin-left: 8px;
+  color: var(--ms-ink-soft);
+}
+.ms-review-book summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.ms-review-book article h3 {
+  margin: 10px 0 4px;
+  font-size: 14px;
+}
+.ms-review-book article p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.8;
+  white-space: pre-wrap;
+}
+.ms-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: grid;
+  place-items: center;
+  background: rgb(36 32 26 / 28%);
+}
+.ms-overlay-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: min(420px, 90%);
+  padding: 24px;
+  border-radius: 16px;
+  background: var(--ms-surface);
+  box-shadow: var(--ms-shadow);
+}
+.ms-overlay-sheet h2 {
+  margin: 0;
+}
+.ms-overlay-actions {
+  display: flex;
+  gap: 10px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ms-log {
+    scroll-behavior: auto;
+  }
+  .ms-composer,
+  .ms-prop-art,
+  .ms-prop-art img {
+    transition: none;
+  }
+  .ms-prop[data-new] .ms-prop-art img {
+    animation: none;
+  }
+  .ms-member[data-state='thinking'] .ms-member-portrait,
+  .ms-dots i {
+    animation: none;
+  }
+}
+
+/* 弹窗 */
+.ms-modal-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgb(28 24 20 / 42%);
+}
+.ms-modal {
+  display: flex;
+  flex-direction: column;
+  max-width: 100%;
+  max-height: 100%;
+  border-radius: 18px;
+  background: var(--ms-ground);
+  box-shadow: 0 24px 60px -24px rgb(28 24 20 / 60%);
+}
+.ms-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 18px 6px 22px;
+}
+.ms-modal-head h2 {
+  margin: 0;
+  font-size: 15px;
+}
+.ms-modal-empty {
+  padding: 24px 22px 32px;
+}
+
+/* 角色本：一本书 */
+.msb-modal {
+  padding-bottom: 14px;
+}
+.msb-toc {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 2px 22px 12px;
+}
+.msb-toc button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border: 1px solid var(--ms-line);
+  border-radius: 999px;
+  background: var(--ms-surface);
+  font-size: 12px;
+}
+.msb-toc button[aria-current] {
+  border-color: var(--ms-ink);
+  background: var(--ms-ink);
+  color: var(--ms-surface);
+}
+.msb-fresh {
+  padding: 0 6px;
+  border-radius: 6px;
+  background: var(--ms-accent);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 16px;
+}
+.msb-stage {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 12px;
+}
+.msb-turn {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--ms-ink-soft);
+}
+.msb-turn:hover:not(:disabled) {
+  background: var(--ms-sunken);
+  color: var(--ms-ink);
+}
+.msb-book {
+  filter: drop-shadow(0 18px 24px rgb(36 32 26 / 22%));
+}
+.msb-page {
+  box-sizing: border-box;
+  overflow: hidden;
+  padding: 40px 34px 44px;
+  background: #fbf7ee;
+  color: #2b261e;
+}
+.msb-page.opf-page--left {
+  background: linear-gradient(to left, rgb(60 48 30 / 10%), transparent 7%), #fbf7ee;
+}
+.msb-page.opf-page--right {
+  background: linear-gradient(to right, rgb(60 48 30 / 10%), transparent 7%), #fbf7ee;
+}
+.msb-running,
+.msb-folio {
+  position: absolute;
+  right: 34px;
+  left: 34px;
+  overflow: hidden;
+  color: rgb(43 38 30 / 45%);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.msb-running {
+  top: 16px;
+}
+.msb-folio {
+  bottom: 16px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.msb-body {
+  font-size: 14px;
+  line-height: 1.85;
+}
+.msb-body > :first-child {
+  margin-top: 0;
+}
+.msb-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 14px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid rgb(43 38 30 / 14%);
+  font-size: 18px;
+  line-height: 1.4;
+}
+.msb-h {
+  margin: 14px 0 6px;
+  font-size: 15px;
+  line-height: 1.5;
+}
+.msb-h1,
+.msb-h2 {
+  font-size: 16px;
+}
+.msb-p {
+  margin: 0 0 10px;
+  text-indent: 2em;
+  white-space: pre-wrap;
+}
+.msb-cont {
+  text-indent: 0;
+}
+.msb-li {
+  display: flex;
+  gap: 6px;
+  margin: 0 0 4px;
+  padding-left: calc(var(--depth, 0) * 1.4em);
+}
+.msb-marker {
+  flex: none;
+  min-width: 1.2em;
+  color: rgb(43 38 30 / 55%);
+}
+.msb-quote {
+  margin: 0 0 10px;
+  padding: 2px 0 2px 12px;
+  border-left: 2px solid rgb(43 38 30 / 20%);
+  color: rgb(43 38 30 / 75%);
+  white-space: pre-wrap;
+}
+.msb-cont.msb-quote {
+  padding-top: 0;
+}
+.msb-rule {
+  margin: 14px 30%;
+  border: 0;
+  border-top: 1px solid rgb(43 38 30 / 18%);
+}
+.msb-body code {
+  padding: 0 4px;
+  border-radius: 4px;
+  background: rgb(43 38 30 / 7%);
+  font-size: 0.92em;
+}
+.msb-callout {
+  margin: 14px 0 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--ms-accent-soft);
+  font-size: 13px;
+  line-height: 1.7;
+}
+.msb-callout strong {
+  color: var(--ms-accent);
+}
+.msb-callout p {
+  margin: 4px 0 0;
+}
+.msb-callout-hold {
+  background: rgb(184 55 46 / 7%);
+}
+.msb-callout-hold strong {
+  color: var(--ms-red);
+}
+.msb-foot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  min-height: 40px;
+  padding: 10px 22px 0;
+  font-variant-numeric: tabular-nums;
+}
+.msb-measure-host {
+  position: fixed;
+  top: 0;
+  left: -10000px;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+/* 线索 */
+.ms-clues-modal {
+  width: min(1040px, 100%);
+  height: min(720px, 100%);
+}
+.ms-clues-modal-empty {
+  width: min(420px, 100%);
+}
+.ms-clues-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+  gap: 18px;
+  min-height: 0;
+  flex: 1;
+  padding: 6px 22px 22px;
+}
+.ms-clue-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  align-content: start;
+  gap: 10px;
+  min-height: 0;
+  margin: 0;
+  padding: 0 4px 0 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.ms-clue-card {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  padding: 6px 6px 8px;
+  border: 1px solid var(--ms-line);
+  border-radius: 12px;
+  background: var(--ms-surface);
+  text-align: left;
+}
+.ms-clue-card[aria-pressed='true'] {
+  border-color: var(--ms-accent);
+  box-shadow: 0 0 0 2px var(--ms-accent-soft);
+}
+.ms-clue-thumb {
+  display: block;
+  overflow: hidden;
+  aspect-ratio: 4 / 3;
+  margin-bottom: 4px;
+  border-radius: 8px;
+  background: var(--ms-sunken);
+}
+.ms-clue-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.ms-clue-card[data-current] .ms-clue-id::after {
+  margin-left: 6px;
+  color: var(--ms-red);
+  content: '●';
+  font-size: 8px;
+  vertical-align: middle;
+}
+.ms-clue-id {
+  color: var(--ms-accent);
+  font-size: 12px;
+  font-weight: 700;
+}
+.ms-clue-title {
+  font-size: 13px;
+  line-height: 1.4;
+}
+.ms-clue-detail {
+  min-height: 0;
+  padding: 16px;
+  overflow-y: auto;
+  border-radius: 14px;
+  background: var(--ms-surface);
+}
+.ms-clue-detail img {
+  display: block;
+  width: 100%;
+  max-height: 46vh;
+  border-radius: 10px;
+  object-fit: contain;
+  background: var(--ms-sunken);
+}
+.ms-clue-detail h3 {
+  margin: 14px 0 6px;
+  font-size: 15px;
+}
+.ms-clue-detail p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.8;
+  white-space: pre-wrap;
+}
+
+/* 关键角色 */
+.ms-roles-modal {
+  width: min(520px, 100%);
+}
+.ms-role-list {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 6px 18px 20px;
+  overflow-y: auto;
+  list-style: none;
+}
+.ms-role-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: var(--ms-surface);
+}
+.ms-role-portrait {
+  display: block;
+  flex: none;
+  overflow: hidden;
+  width: 52px;
+  height: 52px;
+  border: 2px solid var(--ms-line);
+  border-radius: 50%;
+  background: var(--ms-sunken);
+}
+.ms-role-portrait img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top;
+}
+.ms-role-text {
+  display: grid;
+  gap: 2px;
+}
+
+@media (max-width: 900px) {
+  .ms-match {
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      'top'
+      'members'
+      'stage'
+      'dock';
+  }
+  .ms-members {
+    padding: 8px 10px;
+    border-right: 0;
+    border-bottom: 1px solid var(--ms-line);
+  }
+  .ms-members .ms-section,
+  .ms-member-text,
+  .ms-member-state,
+  .ms-host-card {
+    display: none;
+  }
+  .ms-members ul {
+    display: flex;
+    gap: 4px;
+    overflow-x: auto;
+  }
+  .ms-member-button {
+    width: auto;
+    padding: 4px;
+  }
+  .ms-dock {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 6px;
+  }
+  .ms-prop {
+    width: 64px;
+    font-size: 11px;
+  }
+  .ms-prop-label {
+    padding: 2px 4px;
+  }
+  .ms-prop-art {
+    width: 56px;
+    height: 56px;
+  }
+  .ms-clues-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

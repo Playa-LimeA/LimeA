@@ -89,11 +89,17 @@ export function createGameSpeech(options: {
     };
   }
 
-  /** 用角色绑定的音色读一句台词，返回本次的请求编号。 */
-  async function speak(input: { characterId: string; text: string }): Promise<string> {
+  /**
+   * 读一句台词，返回本次的请求编号。characterId 用角色绑定的音色；profileId 只给剧本杀旁白用，
+   * 值来自主进程保存的设置，不来自窗口。
+   */
+  async function speak(
+    input: { characterId: string; text: string } | { profileId: string; text: string },
+  ): Promise<string> {
     const library = await options.port.library().catch(() => null);
     if (!library?.enabled) throw new GameCenterError('game-speech-unavailable');
-    const profileId = library.characterBindings[input.characterId];
+    const profileId =
+      'characterId' in input ? library.characterBindings[input.characterId] : input.profileId;
     if (!profileId || !library.profiles.some((profile) => profile.profileId === profileId))
       throw new GameCenterError('game-speech-no-voice');
     if (requests.size >= MAX_TRACKED) {
@@ -137,7 +143,20 @@ export function createGameSpeech(options: {
     await Promise.all(pending.map((requestId) => options.port.cancel(requestId).catch(() => {})));
   }
 
-  return { route, voices, speak, stop, audio, stopAll };
+  async function profiles(): Promise<{
+    enabled: boolean;
+    profiles: { profileId: string; name: string }[];
+  }> {
+    const library = await options.port.library().catch(() => null);
+    return library
+      ? {
+          enabled: library.enabled,
+          profiles: library.profiles.map(({ profileId, name }) => ({ profileId, name })),
+        }
+      : { enabled: false, profiles: [] };
+  }
+
+  return { route, voices, profiles, speak, stop, audio, stopAll };
 }
 
 export type GameSpeech = ReturnType<typeof createGameSpeech>;

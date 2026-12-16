@@ -5,6 +5,7 @@ import { dirname, join } from 'node:path';
 import semver from 'semver';
 import sharp from 'sharp';
 import { readBoundedArchive } from '../../infrastructure/filesystem/bounded-archive.ts';
+import { downloadMarketFile } from './market-download.ts';
 import { inspectPlugin, PLUGIN_PACKAGE_LIMITS } from '../../plugins/backend/plugin-host.ts';
 import { pluginPermissions } from '../../shared/contracts/plugin-manifest.ts';
 import {
@@ -48,41 +49,15 @@ export function createPluginMarketService(options: {
     missingIsEmpty = false,
   ) {
     const isCatalog = path === 'catalog.json';
-    const response = await fetcher(
-      isCatalog ? PLUGIN_MARKET_CATALOGS[source] : new URL(path, PLUGIN_MARKET_ROOTS[source]),
-      {
-        signal: AbortSignal.timeout(60_000),
-        redirect: 'error',
-        ...(isCatalog
-          ? {
-              cache: 'no-store' as const,
-              headers: {
-                'Cache-Control': 'no-cache',
-                ...(source === 'github' ? { Accept: 'application/vnd.github.raw+json' } : {}),
-              },
-            }
-          : {}),
-      },
-    );
-    if (response.status === 404 && missingIsEmpty) return null;
-    if (!response.ok || !response.body) throw new Error(`插件市场请求失败 (${response.status})`);
-    const reader = response.body.getReader();
-    const chunks: Buffer[] = [];
-    let size = 0;
-    try {
-      if (Number(response.headers.get('content-length')) > maxBytes)
-        throw new Error('插件市场文件超过大小限制');
-      for (;;) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        size += value.byteLength;
-        if (size > maxBytes) throw new Error('插件市场文件超过大小限制');
-        chunks.push(Buffer.from(value));
-      }
-      return Buffer.concat(chunks);
-    } finally {
-      await reader.cancel().catch(() => {});
-    }
+    return downloadMarketFile({
+      fetch: fetcher,
+      url: isCatalog ? PLUGIN_MARKET_CATALOGS[source] : new URL(path, PLUGIN_MARKET_ROOTS[source]),
+      maxBytes,
+      label: '插件市场',
+      noCache: isCatalog,
+      githubRaw: source === 'github',
+      missingIsEmpty,
+    });
   }
   async function catalog(source: CharacterMarketSource) {
     const bytes = await download(source, 'catalog.json', 1024 * 1024, true);
