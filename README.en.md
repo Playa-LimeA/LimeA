@@ -47,7 +47,9 @@
 
 ## <img src="./docs/assets/readme/icon/rocket.svg" width="20" height="20" alt=""> Quick Start
 
-Prebuilt installers are not available yet. LimeA currently needs to be run from source. Node.js 24 and pnpm 12.10.1 are required.
+Download the Windows x64 installer (`LimeA-Setup-<version>-x64.exe`) from [GitHub Releases](https://github.com/Playa-LimeA/LimeA/releases) and follow the setup wizard to install. The installer is currently available for Windows x64 only; other platforms need to run from source.
+
+To run from source, Node.js 24 and pnpm 12.10.1 are required:
 
 ```sh
 pnpm install --frozen-lockfile

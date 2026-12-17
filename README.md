@@ -49,7 +49,9 @@
 
 ## <img src="./docs/assets/readme/icon/rocket.svg" width="20" height="20" alt=""> 快速开始
 
-暂未发布安装包，需要从源码运行。环境要求 Node.js 24 和 pnpm 12.10.1。
+在 [GitHub Releases](https://github.com/Playa-LimeA/LimeA/releases) 下载 Windows x64 安装包（`LimeA-Setup-<版本>-x64.exe`），运行后按安装向导完成安装即可。目前安装包仅提供 Windows x64，其他平台需要从源码运行。
+
+从源码运行时，环境要求 Node.js 24 和 pnpm 12.10.1：
 
 ```sh
 pnpm install --frozen-lockfile
