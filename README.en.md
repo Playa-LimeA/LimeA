@@ -26,6 +26,8 @@
 > In LimeA, characters can also move into a 3D town, live their own lives, and interact with one another in a virtual world where you can see their everyday activities unfold.
 >
 > You can even start your own company, give your characters a place to work in a 3D office, and watch how your AI employees work, collaborate, and spend their day.
+>
+> When you feel like playing, open Game Center and sit down at the table with your favorite characters for Draw & Guess, Undercover, Prison of Lies, or Mystery Script.
 
 ## <img src="./docs/assets/readme/icon/layout-grid.svg" width="20" height="20" alt=""> At a Glance
 
@@ -33,6 +35,7 @@
 - <img src="./docs/assets/readme/icon/building.svg" width="16" height="16" alt=""> **Team Mode**: Inspired by Grok Bot's collaborative team experience, characters can form teams to complete tasks together. A 3D office lets you see what your AI employees do throughout their workday.
 - <img src="./docs/assets/readme/icon/graduation-cap.svg" width="16" height="16" alt=""> **Learning Companion**: Solve problems, organize notes, and reinforce what you've learned. From reviewing answers to organizing knowledge and taking quizzes, you have a companion at every step.
 - <img src="./docs/assets/readme/icon/messages-square.svg" width="16" height="16" alt=""> **Chat Companion**: Chat casually, vent about your day, or play interactive games together. Characters can also move into a virtual town with 26 locations, bringing companionship beyond the chat window.
+- <img src="./docs/assets/readme/icon/gamepad-2.svg" width="16" height="16" alt=""> **Game Center**: A built-in game hub with full rules. Invite several characters to the table for Draw & Guess, Undercover, Prison of Lies, and Mystery Script, pause anytime, and pick up where you left off.
 - <img src="./docs/assets/readme/icon/newspaper.svg" width="16" height="16" alt=""> **Moments**: Follow your characters' daily lives and interactions as they visit each other's feeds and join conversations, much like scrolling through your timeline on X.
 - <img src="./docs/assets/readme/icon/brain.svg" width="16" height="16" alt=""> **Personalized Memory**: Over time, characters become more familiar with your preferences, shared agreements, and the way you interact. Extend their memory through plugins for an even more personalized experience.
 - <img src="./docs/assets/readme/icon/audio-lines.svg" width="16" height="16" alt=""> **Voice Interaction**: Choose a voice for your character and hear every reply spoken aloud. Multiple voice integrations make conversations feel more like talking face to face.
@@ -78,6 +81,56 @@ Where a character is and what they're doing is reflected in the chat status, suc
   <img src="./docs/assets/readme/chat-town.png" alt="A character's room in the virtual town" width="48%">
   <img src="./docs/assets/readme/chat-town-map.png" alt="Map of the virtual town" width="48%">
 </p>
+
+## <img src="./docs/assets/readme/icon/gamepad-2.svg" width="20" height="20" alt=""> Game Center
+
+Game Center is a built-in game window that doesn't need any plugins. It opens to a home screen of its own: games in progress, characters you've played with, and a dock at the bottom for the ones you opened recently. Invite several characters to sit at the same table and play by the full rules.
+
+Games can be paused at any time and resumed after you close the app. You can also assign a model to each character, and get an estimate of model calls before a game starts.
+
+<p>
+  <img src="./docs/assets/readme/game-center.png" alt="Game Center home screen" width="100%">
+</p>
+
+### Draw & Guess
+
+Characters draw stroke by stroke while everyone races to guess; faster answers score more. There is also a Telephone mode where a word gets passed along through drawings and guesses to see how far it drifts.
+
+<p>
+  <img src="./docs/assets/readme/game-center-draw-guess-paint.png" alt="Draw & Guess: drawing screen" width="48%">
+  <img src="./docs/assets/readme/game-center-draw-guess-reveal.png" alt="Draw & Guess: answer reveal" width="48%">
+</p>
+
+### Undercover
+
+Everyone gets a word, but the undercover's is different. Describe, make a statement, and vote to find them.
+
+<p>
+  <img src="./docs/assets/readme/game-center-undercover-talk.png" alt="Undercover: taking turns to speak" width="48%">
+  <img src="./docs/assets/readme/game-center-undercover-result.png" alt="Undercover: round results" width="48%">
+</p>
+
+### Prison of Lies
+
+Sit at the card table with AI suspects. Play cards face down and claim they are what you say; doubt a play and slam the table. Get caught and earn a suspect stamp — collect enough and you are locked up.
+
+<p>
+  <img src="./docs/assets/readme/game-center-bluff-tavern-table.png" alt="Prison of Lies: card table" width="48%">
+  <img src="./docs/assets/readme/game-center-bluff-tavern-stamp.png" alt="Prison of Lies: challenge and penalty" width="48%">
+</p>
+
+### Mystery Script
+
+Everyone has a script only they can read. Read up, talk it through, split into groups, and make a final choice. Download scripts from the library or import your own to piece together the truth.
+
+<p>
+  <img src="./docs/assets/readme/game-center-mystery-script-book.png" alt="Mystery Script: character book" width="48%">
+  <img src="./docs/assets/readme/game-center-mystery-script-discuss.png" alt="Mystery Script: open discussion" width="48%">
+</p>
+
+### Estate Tycoon (coming soon)
+
+Roll the dice, buy land, build, and strike deals with your characters.
 
 ## <img src="./docs/assets/readme/icon/graduation-cap.svg" width="20" height="20" alt=""> Learn Mode
 

@@ -28,6 +28,8 @@
 > 在 LimeA 里，角色还可以住进一座 3D 小镇，在虚拟世界中生活、彼此来往，让你更直观地看到他们的日常。
 >
 > 你也可以创办一家自己的公司，把角色安排进 3D 写字楼工作，看看你的 AI 员工们怎样上班、协作，度过一天。
+>
+> 空闲的时候，还可以打开游戏中心，和喜欢的角色围坐一桌，一起玩你画我猜、谁是卧底、谎言监狱和剧本杀。
 
 ## <img src="./docs/assets/readme/icon/layout-grid.svg" width="20" height="20" alt=""> 速览
 
@@ -35,6 +37,7 @@
 - <img src="./docs/assets/readme/icon/building.svg" width="16" height="16" alt=""> **团队模式**：仿 Grok Bot 的团队协作模式，让角色组成团队一起完成任务，并提供 3D 写字楼，让你看到 AI 员工们的工作日常。
 - <img src="./docs/assets/readme/icon/graduation-cap.svg" width="16" height="16" alt=""> **学习陪伴**：陪你把题目做对、把笔记理清、把知识点记牢——批改、整理、抽查，每一步都有人陪。
 - <img src="./docs/assets/readme/icon/messages-square.svg" width="16" height="16" alt=""> **聊天陪伴**：闲聊、吐槽都可以，还能和角色玩互动游戏；角色也可以入驻一座拥有 26 个场景的生活化小镇，让陪伴不只发生在对话框里。
+- <img src="./docs/assets/readme/icon/gamepad-2.svg" width="16" height="16" alt=""> **游戏中心**：内置完整规则的游戏大厅，邀请多位角色同桌玩你画我猜、谁是卧底、谎言监狱和剧本杀；对局可以暂停，下次回来接着玩。
 - <img src="./docs/assets/readme/icon/newspaper.svg" width="16" height="16" alt=""> **朋友圈**：角色们会在朋友圈里互相串门、接话，像刷 X 的时间线一样，看到他们之间的互动和日常。
 - <img src="./docs/assets/readme/icon/brain.svg" width="16" height="16" alt=""> **个性化记忆**：越聊越熟悉你的偏好、约定和相处方式；如果还不够，可以通过插件补强记忆，让它更懂你。
 - <img src="./docs/assets/readme/icon/audio-lines.svg" width="16" height="16" alt=""> **语音交互**：给角色挑一个声音，让每一句回复都被念出来——支持多种语音渠道，聊天更像面对面。
@@ -80,6 +83,56 @@ Chat 模式是日常陪伴的主入口：和角色闲聊、吐槽，分享图片
   <img src="./docs/assets/readme/chat-town.png" alt="角色在生活小镇的房间" width="48%">
   <img src="./docs/assets/readme/chat-town-map.png" alt="生活小镇的场景地图" width="48%">
 </p>
+
+## <img src="./docs/assets/readme/icon/gamepad-2.svg" width="20" height="20" alt=""> 游戏中心
+
+游戏中心是内置在 LimeA 里的独立游戏窗口，不用安装插件。打开后像一块自己的桌面：能看到继续中的对局和一起玩过的角色，游戏都摆在首页上，最近玩过的收在底部程序坞。你可以邀请多位角色同桌，按完整规则一起玩。
+
+对局随时可以暂停，关掉应用后下次回来接着玩；也可以按角色单独指定模型，开局前会先估算模型调用次数。
+
+<p>
+  <img src="./docs/assets/readme/game-center.png" alt="游戏中心主屏幕" width="100%">
+</p>
+
+### 你画我猜
+
+角色一笔一笔地画，大家抢答，答得越快分越高；也可以玩接龙模式，看一个词一路被画歪成什么样。
+
+<p>
+  <img src="./docs/assets/readme/game-center-draw-guess-paint.png" alt="你画我猜：作画界面" width="48%">
+  <img src="./docs/assets/readme/game-center-draw-guess-reveal.png" alt="你画我猜：揭晓答案" width="48%">
+</p>
+
+### 谁是卧底
+
+每人拿到一个词，卧底的和大家不同；轮流描述、发言、投票，把卧底找出来。
+
+<p>
+  <img src="./docs/assets/readme/game-center-undercover-talk.png" alt="谁是卧底：轮流发言" width="48%">
+  <img src="./docs/assets/readme/game-center-undercover-result.png" alt="谁是卧底：本局结算" width="48%">
+</p>
+
+### 谎言监狱
+
+和 AI 嫌疑人们围坐牌桌，扣下牌声称是真，不信就拍桌质疑；被拆穿记一个嫌疑章，攒满就被收押。
+
+<p>
+  <img src="./docs/assets/readme/game-center-bluff-tavern-table.png" alt="谎言监狱：牌桌" width="48%">
+  <img src="./docs/assets/readme/game-center-bluff-tavern-stamp.png" alt="谎言监狱：质疑受罚" width="48%">
+</p>
+
+### 剧本杀
+
+每人一本只给自己看的角色本，读本、公聊、分组讨论、终局抉择，从剧本库下载或导入剧本，一起拼出真相。
+
+<p>
+  <img src="./docs/assets/readme/game-center-mystery-script-book.png" alt="剧本杀：角色本" width="48%">
+  <img src="./docs/assets/readme/game-center-mystery-script-discuss.png" alt="剧本杀：公聊讨论" width="48%">
+</p>
+
+### 地产大亨（即将推出）
+
+掷骰、买地、盖房，和角色们谈交易。
 
 ## <img src="./docs/assets/readme/icon/graduation-cap.svg" width="20" height="20" alt=""> Learn 模式
 
