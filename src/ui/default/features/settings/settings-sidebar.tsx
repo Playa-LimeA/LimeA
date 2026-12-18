@@ -8,7 +8,6 @@ import {
   Box,
   Brain,
   BuildingComplex,
-  Cable,
   Earth,
   FileText,
   Globe,
@@ -19,10 +18,8 @@ import {
   Smartphone,
   Sparkles,
   Store,
-  Speech,
   UserRound,
   UserRoundGroup,
-  Webhook,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -147,7 +144,6 @@ export function SettingsSidebar({
           page: 'skills',
           active: page === 'skills',
         },
-        { label: t('settings.hooks'), icon: Webhook },
         {
           label: t('settings.browserControl'),
           icon: Globe,
@@ -176,10 +172,7 @@ export function SettingsSidebar({
     },
     {
       label: t('settings.channelGroup'),
-      items: [
-        { label: t('settings.externalChannels'), icon: Cable },
-        { label: t('settings.connectPhone'), icon: Smartphone },
-      ],
+      items: [{ label: t('settings.connectPhone'), icon: Smartphone }],
     },
     {
       label: t('settings.voiceGroup'),
@@ -190,7 +183,6 @@ export function SettingsSidebar({
           page: 'speech',
           active: page === 'speech',
         },
-        { label: t('settings.speechRecognition'), icon: Speech },
       ],
     },
     {
