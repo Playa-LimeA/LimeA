@@ -623,5 +623,15 @@
     "id": "0131_mystery_scripts",
     "file": "0131_mystery_scripts.sql",
     "sha256": "94d5be2d6ee38d95c8443078648eebd7e3fe9d944d460788d11041149c7b4dbf"
+  },
+  {
+    "id": "0132_context_pressure_compaction",
+    "file": "0132_context_pressure_compaction.sql",
+    "sha256": "805e28e63467558c4370f985a153dda3d482098eb3e1cdb4db268e28e2b6ca1f"
+  },
+  {
+    "id": "0133_context_pressure_compaction_schema",
+    "file": "0133_context_pressure_compaction_schema.sql",
+    "sha256": "d206608abf078dc492fd032dda1f46f7f31ce4b193a6bcde7e8a9f640b7878b0"
   }
 ]

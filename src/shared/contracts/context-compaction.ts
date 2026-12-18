@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 const id = z.string().min(1).max(128);
+export const RUN_STEP_CHECKPOINT_POLICY_VERSION = 1;
 /** Display metadata only: never included in the model's conversation history. */
 export const contextCompactionProgressSchema = z
   .object({

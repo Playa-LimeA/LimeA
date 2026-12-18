@@ -4,6 +4,7 @@ import {
   type ModelPreferences,
 } from '../../shared/contracts/model-preferences.ts';
 import { compactionThreshold, estimateContextTokens } from '../../harness/core/context-usage.ts';
+import { toolResultPressurePrunable } from '../../shared/contracts/tools/model-view.ts';
 import { attachmentImageIds, attachmentImageTokens } from './user-model-content.ts';
 import type { StartRun } from '../../harness/core/run-types.ts';
 import type { ChatMessage } from '../../shared/contracts/chat.ts';
@@ -57,6 +58,8 @@ export type HistoryContext = Pick<
     inputContent: unknown;
     /** 仅手动前置阶段使用；达到首次冻结的边界即返回，不触发下一轮自动整理。 */
     manualThroughSequence?: number;
+    /** 活跃运行内的步骤级压缩会继续处理超出硬上限的上下文。 */
+    allowStepCompaction?: boolean;
   };
 
 function compactionPolicy(options: HistoryReaderOptions, preferences?: ModelPreferences) {
@@ -186,8 +189,10 @@ function boundaryIndexFor(
       usage >=
         context.model.contextWindow * 0.9 -
           (context.model.contextOutputReserve ?? context.model.maxOutputTokens ?? 0)
-    )
+    ) {
+      if (context.allowStepCompaction) return null;
       throw new ContextNoBoundaryError();
+    }
   }
   return null;
 }
@@ -289,6 +294,39 @@ export function createHistoryReader(
           usePreviousUsage,
           options.previewRetainedAttachmentImages,
         );
+        if (
+          context.manualThroughSequence === undefined &&
+          !oldestOnly &&
+          context.model.contextWindow &&
+          usage + (context.skillContextTokens ?? 0) >=
+            compactionThreshold(
+              context.model.contextWindow,
+              context.preferences?.contextCompactThresholdPercent ?? 80,
+              context.model.contextOutputReserve ?? context.model.maxOutputTokens,
+            )
+        ) {
+          const candidates = new Set<string>();
+          for (const group of groups)
+            for (const entry of group.toolEntries ?? []) {
+              if (entry.teamReceipt || entry.pruned) continue;
+              if (
+                toolResultPressurePrunable({
+                  toolName: entry.toolName,
+                  rawResult: entry.rawResult,
+                  executionId: entry.executionId,
+                })
+              )
+                candidates.add(entry.executionId);
+            }
+          if (candidates.size && conversations.markToolResultsPruned) {
+            await conversations.markToolResultsPruned({
+              sessionId,
+              executionIds: [...candidates],
+            });
+            usePreviousUsage = false;
+            continue;
+          }
+        }
         const index =
           context.manualThroughSequence !== undefined
             ? groups.findLastIndex(

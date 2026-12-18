@@ -57,6 +57,12 @@ export async function executeToolRound(args: {
     },
   ];
   const results: ModelMessage[] = [];
+  const resultRefs: Array<{
+    index: number;
+    executionId: string;
+    toolName: string;
+    callId: string;
+  }> = [];
   for (const entry of calls.values()) {
     if (controller.signal.aborted) break;
     // Earlier calls in this same response may have opened an interaction or advanced it.
@@ -145,6 +151,12 @@ export async function executeToolRound(args: {
         budget: modelBudget,
       });
       modelBudget = step.budget;
+      resultRefs.push({
+        index: results.length,
+        executionId: updated.executionId,
+        toolName: updated.name,
+        callId: updated.callId,
+      });
       results.push({
         role: 'tool',
         content: [
@@ -158,6 +170,12 @@ export async function executeToolRound(args: {
       });
       continue;
     }
+    resultRefs.push({
+      index: results.length,
+      executionId: updated.executionId,
+      toolName: updated.name,
+      callId: updated.callId,
+    });
     results.push({
       role: 'tool',
       content: [
@@ -180,5 +198,5 @@ export async function executeToolRound(args: {
     });
   }
 
-  return { initialTool, unknown, results, responseForContext, modelBudget };
+  return { initialTool, unknown, results, resultRefs, responseForContext, modelBudget };
 }

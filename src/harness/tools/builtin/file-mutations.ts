@@ -222,12 +222,9 @@ export function createEditTool(files: FileMutationStore, recorder?: FileChangeRe
       const input = editInputSchema.parse(value);
       const path = scope.approvedFile ?? input.file_path;
       const read = requireFreshRead(scope.latestReadSnapshot, path, false);
+      if (!readPageModelViewVisible(read)) throw new FileReadError('file-read-partial');
       if (!readContent(read).includes(normalizeLineEndings(input.old_string))) {
-        throw new FileReadError(
-          read.truncated || !readPageModelViewVisible(read)
-            ? 'file-read-partial'
-            : 'file-match-not-found',
-        );
+        throw new FileReadError(read.truncated ? 'file-read-partial' : 'file-match-not-found');
       }
       if (normalizeLineEndings(input.old_string) === normalizeLineEndings(input.new_string))
         throw new FileReadError('file-no-change');

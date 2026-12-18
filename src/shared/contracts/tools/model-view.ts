@@ -21,6 +21,11 @@ import { WEB_FETCH_MAX_CONTENT_BYTES } from './web-fetch.ts';
 export const TOOL_RESULT_MODEL_VIEW_VERSION = 1;
 export const TOOL_RESULT_MODEL_MAX_BYTES = 64 * 1024;
 export const TOOL_RESULT_MODEL_RUN_BUDGET_BYTES = 192 * 1024;
+/** 达到上下文压力后，正常模型视图超过该阈值的工具结果会被压力裁剪。 */
+export const TOOL_RESULT_PRESSURE_PRUNE_THRESHOLD_BYTES = 16 * 1024;
+/** 压力裁剪后的单结果模型视图上限。 */
+export const TOOL_RESULT_PRESSURE_PRUNE_MAX_BYTES = 8 * 1024;
+export const TOOL_RESULT_PRESSURE_PRUNE_VERSION = 1;
 
 const WEB_FETCH_MODEL_MAX_BYTES = 30_000;
 const SKILL_MODEL_MAX_BYTES = 30_000;
@@ -72,6 +77,20 @@ const EXEMPT_RESULT_TYPES = new Set([
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+/** 技能正文是执行流程所需的指令，不参与压力裁剪。 */
+function isPressurePruneExempt(toolName: string, rawType: string): boolean {
+  return EXEMPT_RESULT_TYPES.has(rawType) || rawType === 'skill' || toolName === 'Skill';
+}
+
+function prepareBaseResult(rawResult: unknown, executionId: string | undefined): unknown {
+  if (!isRecord(rawResult)) return rawResult;
+  try {
+    return modelVisibleToolResult(rawResult as ToolResult, executionId);
+  } catch {
+    return rawResult;
+  }
 }
 
 function byteLength(value: string): number {
@@ -1075,22 +1094,39 @@ function trimResult(
  * `budget` 是同一运行内更早的非豁免结果已经消耗的字节数；返回的预算包含本次结果
  * 实际输出的字节数。
  */
+export function toolResultPressurePrunable(input: {
+  toolName: string;
+  rawResult: unknown;
+  executionId?: string;
+}): boolean {
+  const base = prepareBaseResult(input.rawResult, input.executionId);
+  if (!isRecord(base) || isAlreadyModelView(base)) return false;
+  const rawType =
+    isRecord(input.rawResult) && typeof input.rawResult.type === 'string'
+      ? input.rawResult.type
+      : typeof base.type === 'string'
+        ? base.type
+        : '';
+  if (isPressurePruneExempt(input.toolName, rawType)) return false;
+  const rawJson = JSON.stringify(base);
+  const rawBytes = byteLength(rawJson);
+  const cap = resultCap(rawType);
+  const normal =
+    rawBytes <= cap ? rawJson : trimResult(input.toolName, rawType, base, rawBytes, cap);
+  return byteLength(normal) > TOOL_RESULT_PRESSURE_PRUNE_THRESHOLD_BYTES;
+}
+
 export function reduceToolResultModelView(input: {
   toolName: string;
   rawResult: unknown;
   executionId?: string;
   budget?: ToolResultModelBudget;
+  /** 已达上下文压力，按固定的 8 KiB 压力视图投影该结果。 */
+  pruned?: boolean;
 }): ToolResultModelStep {
   const budget = input.budget ?? EMPTY_TOOL_RESULT_MODEL_BUDGET;
   const { toolName, rawResult, executionId } = input;
-  let base: unknown = rawResult;
-  if (isRecord(rawResult)) {
-    try {
-      base = modelVisibleToolResult(rawResult as ToolResult, executionId);
-    } catch {
-      base = rawResult;
-    }
-  }
+  const base = prepareBaseResult(rawResult, executionId);
   if (!isRecord(base)) {
     const rawJson = JSON.stringify(base) ?? String(base);
     const rawBytes = byteLength(rawJson);
@@ -1140,6 +1176,40 @@ export function reduceToolResultModelView(input: {
   if (EXEMPT_RESULT_TYPES.has(rawType)) {
     return { output: rawJson, truncated: false, budget };
   }
+  if (
+    input.pruned &&
+    !isPressurePruneExempt(toolName, rawType) &&
+    rawBytes > TOOL_RESULT_PRESSURE_PRUNE_MAX_BYTES
+  ) {
+    const pressure = trimResult(
+      toolName,
+      rawType,
+      baseRecord,
+      rawBytes,
+      TOOL_RESULT_PRESSURE_PRUNE_MAX_BYTES,
+    );
+    const pressureBytes = byteLength(pressure);
+    if (budget.usedBytes + pressureBytes > TOOL_RESULT_MODEL_RUN_BUDGET_BYTES) {
+      const degraded = degradedReceipt(
+        toolName,
+        rawType,
+        baseRecord,
+        rawBytes,
+        TOOL_RESULT_PRESSURE_PRUNE_MAX_BYTES,
+      );
+      const receiptBytes = byteLength(degraded);
+      return {
+        output: degraded,
+        truncated: true,
+        budget: { usedBytes: budget.usedBytes + receiptBytes },
+      };
+    }
+    return {
+      output: pressure,
+      truncated: true,
+      budget: { usedBytes: budget.usedBytes + pressureBytes },
+    };
+  }
   const cap = resultCap(rawType);
   const full = rawBytes <= cap ? rawJson : trimResult(toolName, rawType, baseRecord, rawBytes, cap);
   const truncated = rawBytes > cap;
@@ -1166,6 +1236,7 @@ export function modelToolResultOutput(input: {
   rawResult: unknown;
   executionId?: string;
   budget?: ToolResultModelBudget;
+  pruned?: boolean;
 }): string {
   return reduceToolResultModelView(input).output;
 }

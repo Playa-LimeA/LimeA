@@ -14,6 +14,48 @@ import type { ExternalStopDisposition } from '../../shared/contracts/team-work.t
 import type { BeginRun } from '../ports/run-store.ts';
 import type { ExecutionOutcome } from './run-outcome.ts';
 
+export interface RunContextToolRef {
+  messageIndex: number;
+  executionId: string;
+  toolName: string;
+  callId: string;
+}
+
+/** 当前运行内一个已结束模型步骤对应的模型消息区间。 */
+export interface RunContextUnit {
+  stepId: string;
+  start: number;
+  end: number;
+  throughPartOrdinal: number;
+  tools: RunContextToolRef[];
+}
+
+export interface MaintainContextInput {
+  runId: string;
+  sessionId: string;
+  inputMessageId: string;
+  model: ModelDriver;
+  signal: AbortSignal;
+  messages: readonly ModelMessage[];
+  historyLength: number;
+  inputContent: import('ai').UserModelMessage['content'];
+  units: readonly RunContextUnit[];
+  observedTokens?: number;
+  observedSkillTokens: number;
+  skillContextTokens: number;
+  preferences?: import('../../shared/contracts/model-preferences.ts').ModelPreferences;
+  modelBudget: import('../../shared/contracts/tools/model-view.ts').ToolResultModelBudget;
+  reportContextCompaction: (state: ContextCompactionProgress) => void;
+}
+
+export interface MaintainContextResult {
+  messages: readonly ModelMessage[];
+  historyLength: number;
+  units: readonly RunContextUnit[];
+  observedTokens?: number;
+  modelBudget: import('../../shared/contracts/tools/model-view.ts').ToolResultModelBudget;
+}
+
 export interface StartRun {
   conversationCommand?: { requestKey: string; attempt: number };
   teamGroupReply?: import('../../shared/contracts/team-group.ts').TeamGroupRunRef;
@@ -97,6 +139,8 @@ export interface StartRun {
       inputContent?: import('ai').UserModelMessage['content'];
     },
   ) => Promise<readonly ModelMessage[]>;
+  /** 每个模型步骤前的上下文压力维护（裁剪、历史压缩、步骤级检查点）。 */
+  maintainContext?: (input: MaintainContextInput) => Promise<MaintainContextResult | undefined>;
   model: ModelDriver;
   workspaceRoot?: string;
   workspaceId?: string;

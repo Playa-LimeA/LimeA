@@ -1695,6 +1695,28 @@ test('Read 快照的模型可见完整性：单页、多页续读、视图截断
     assert.equal(budgetSnapshot?.modelViewVisible, false);
     assert.equal(budgetSnapshot?.modelViewComplete, false);
     assert.equal(budgetSnapshot?.content, budgetTarget.content);
+
+    const pruneTarget = seededReadPage('prune.txt', 1, 30, seededLines(1, 30, 600), null, false);
+    await seedRunTools(store, 'prune-run', [
+      { name: 'Read', input: { file_path: 'prune.txt' }, result: pruneTarget },
+    ]);
+    const beforePrune = await store.getLatestReadSnapshot({
+      sessionId: 'session',
+      filePath: 'prune.txt',
+    });
+    assert.equal(beforePrune?.modelViewVisible, true);
+    assert.equal(beforePrune?.modelViewComplete, true);
+    await store.markToolResultsPruned({
+      sessionId: 'session',
+      executionIds: ['prune-run-exec-0'],
+    });
+    const prunedSnapshot = await store.getLatestReadSnapshot({
+      sessionId: 'session',
+      filePath: 'prune.txt',
+    });
+    assert.equal(prunedSnapshot?.modelViewVisible, false);
+    assert.equal(prunedSnapshot?.modelViewComplete, false);
+    assert.equal(prunedSnapshot?.content, pruneTarget.content);
   }));
 
 test('Write/Edit 按模型可见完整性校验 Read 快照', async () =>
@@ -1758,6 +1780,15 @@ test('Write/Edit 按模型可见完整性校验 Read 快照', async () =>
       ),
       (error: { code?: string }) => error.code === 'file-read-partial',
     );
+    // 即使 old_string 能匹配原始内容，被裁剪或检查点覆盖的 Read 也不可再授权 Edit。
+    await assert.rejects(
+      edit.execute(
+        { file_path: 'target.txt', old_string: 'replacement', new_string: 'new' },
+        { ...toolScope, latestReadSnapshot: { ...read, modelViewVisible: false } },
+      ),
+      (error: { code?: string }) => error.code === 'file-read-partial',
+    );
+    assert.equal(await readFile(join(root, 'target.txt'), 'utf8'), 'replacement\n');
     // 只是未从第 1 行完整覆盖、但当前页本身完整可见时，Edit 仍按未命中处理。
     await assert.rejects(
       edit.execute(

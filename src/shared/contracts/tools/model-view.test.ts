@@ -16,6 +16,9 @@ import {
   TOOL_RESULT_MODEL_MAX_BYTES,
   TOOL_RESULT_MODEL_RUN_BUDGET_BYTES,
   TOOL_RESULT_MODEL_VIEW_VERSION,
+  TOOL_RESULT_PRESSURE_PRUNE_MAX_BYTES,
+  TOOL_RESULT_PRESSURE_PRUNE_THRESHOLD_BYTES,
+  toolResultPressurePrunable,
   modelToolResultOutput,
   reduceToolResultModelView,
   type ToolResultModelBudget,
@@ -938,6 +941,90 @@ test('non-object results use compact budget envelopes when the run budget is exh
     /Per-run model budget/,
   );
   assert.ok(bytes(large.output) < 2048);
+});
+
+test('pressure pruning uses normal single-result view threshold and fixed 8 KiB cap', () => {
+  const content = Array.from({ length: 600 }, (_, index) => `${index + 1}\t${'x'.repeat(40)}`).join(
+    '\n',
+  );
+  const read = {
+    type: 'text',
+    filePath: '/a.txt',
+    content,
+    startLine: 1,
+    endLine: 600,
+    nextOffset: null,
+    truncated: false,
+    truncationReason: null,
+    isPartialView: false,
+    sizeBytes: bytes(content),
+    mtimeMs: 1,
+    revision: 'a'.repeat(64),
+  };
+  assert.equal(
+    toolResultPressurePrunable({ toolName: 'Read', rawResult: read, executionId: 'exec-read' }),
+    true,
+  );
+  const normal = reduceToolResultModelView({
+    toolName: 'Read',
+    rawResult: read,
+    executionId: 'exec-read',
+  });
+  assert.ok(bytes(normal.output) > TOOL_RESULT_PRESSURE_PRUNE_THRESHOLD_BYTES);
+  const pruned = reduceToolResultModelView({
+    toolName: 'Read',
+    rawResult: read,
+    executionId: 'exec-read',
+    pruned: true,
+  });
+  assert.equal(pruned.truncated, true);
+  assert.ok(bytes(pruned.output) <= TOOL_RESULT_PRESSURE_PRUNE_MAX_BYTES);
+  const parsed = JSON.parse(pruned.output) as Record<string, unknown>;
+  assert.equal(parsed.filePath, '/a.txt');
+  assert.equal(parsed.revision, 'a'.repeat(64));
+  assert.equal((parsed.modelView as Record<string, unknown>).truncated, true);
+  const again = reduceToolResultModelView({
+    toolName: 'Read',
+    rawResult: read,
+    executionId: 'exec-read',
+    pruned: true,
+  });
+  assert.equal(again.output, pruned.output);
+
+  const small = { ...read, content: '1\tok', endLine: 1 };
+  assert.equal(
+    toolResultPressurePrunable({ toolName: 'Read', rawResult: small, executionId: 'exec-small' }),
+    false,
+  );
+  const skill = {
+    type: 'skill',
+    name: 'demo',
+    content: 's'.repeat(20000),
+    references: [],
+    scripts: [],
+    assets: [],
+    truncated: false,
+  };
+  assert.equal(
+    toolResultPressurePrunable({ toolName: 'Skill', rawResult: skill, executionId: 'exec-skill' }),
+    false,
+  );
+  const knowledge = {
+    type: 'knowledge',
+    tool: 'KnowledgeRead',
+    action: 'read',
+    runId: 'r',
+    summary: 's',
+    content: 'k'.repeat(20000),
+  };
+  assert.equal(
+    toolResultPressurePrunable({
+      toolName: 'KnowledgeRead',
+      rawResult: knowledge,
+      executionId: 'exec-knowledge',
+    }),
+    false,
+  );
 });
 
 test('projection is deterministic for identical inputs', () => {

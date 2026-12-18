@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import type { ModelMessage } from 'ai';
 import type { StartRun } from '../../harness/core/run-types.ts';
+import { estimateContextTokens } from '../../harness/core/context-usage.ts';
+import { stepCheckpointMessage } from './step-checkpoint.ts';
 import type { ContextCompactionProgress } from '../../shared/contracts/context-compaction.ts';
 import type { ModelTokenUsage } from '../../shared/contracts/model-attempts.ts';
 import type { ConversationStore } from '../ports/conversation-store.ts';
@@ -154,6 +156,90 @@ export async function compactHistorySummary(
           reusedBatches: 0,
         })
         .then(notify)
+        .catch(() => {});
+    throw error;
+  }
+}
+
+/** 将当前运行的一段已结束步骤摘要为持久检查点，成功时原子提交尝试与检查点。 */
+export async function compactRunStepCheckpoint(
+  store: ConversationStore,
+  context: CompactionContext,
+  sessionId: string,
+  input: {
+    throughPartOrdinal: number;
+    expectedThroughPartOrdinal: number;
+    history: ModelMessage[];
+  },
+): Promise<{ summary: string; message: ModelMessage }> {
+  let attemptId: string | null = null;
+  let completedUsage: ModelTokenUsage | undefined;
+  try {
+    const before = estimateContextTokens(input.history);
+    if (before <= 0) throw new ContextCompactionError();
+    const result = await summarizeContext({
+      model: context.model,
+      history: input.history,
+      signal: context.signal,
+      requestBudget: context.compactionBudget,
+      ...(context.preferences ? { timeoutMs: context.preferences.timeoutMs } : {}),
+      ...(context.preferences ? { retryCount: context.preferences.retryCount } : {}),
+      onRetry: async (usage) => {
+        if (!attemptId) throw new ContextCompactionError();
+        await store.failContextCompactionAttempt({
+          attemptId,
+          runId: context.runId,
+          status: 'failed',
+          ...(usage ? { usage } : {}),
+        });
+        attemptId = null;
+      },
+      onAttemptStart: async () => {
+        if (attemptId) throw new ContextCompactionError();
+        attemptId = randomUUID();
+        await store.beginContextCompactionAttempt({
+          attemptId,
+          sessionId,
+          runId: context.runId,
+          modelId: context.model.modelId ?? context.modelRef,
+        });
+      },
+      onIntermediate: async (usage) => {
+        if (!attemptId) throw new ContextCompactionError();
+        await store.completeContextCompactionAttempt({
+          attemptId,
+          runId: context.runId,
+          ...(usage ? { usage } : {}),
+        });
+        attemptId = null;
+      },
+    });
+    completedUsage = result.usage;
+    if (context.signal.aborted || !attemptId) throw new ContextCompactionError();
+    const message = stepCheckpointMessage(result.text);
+    if (estimateContextTokens(message) >= before)
+      throw new ContextCompactionError(false, result.usage);
+    await store.saveRunStepCheckpoint({
+      attemptId,
+      sessionId,
+      runId: context.runId,
+      throughPartOrdinal: input.throughPartOrdinal,
+      expectedThroughPartOrdinal: input.expectedThroughPartOrdinal,
+      summary: result.text,
+      ...(result.usage ? { usage: result.usage } : {}),
+    });
+    return { summary: result.text, message };
+  } catch (error) {
+    const reportedUsage =
+      error instanceof ContextCompactionError ? (error.usage ?? completedUsage) : completedUsage;
+    if (attemptId)
+      await store
+        .failContextCompactionAttempt({
+          attemptId,
+          runId: context.runId,
+          status: context.signal.aborted ? 'cancelled' : 'failed',
+          ...(reportedUsage ? { usage: reportedUsage } : {}),
+        })
         .catch(() => {});
     throw error;
   }

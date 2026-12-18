@@ -241,6 +241,11 @@ export function createConversationBranchRepositories(
           }
           for (const table of ['run_characters', 'run_origins'])
             if (exists(table)) copyRows(table, ['run_id'], 'run_id=?', [runId], [sourceRunId]);
+          if (exists('run_step_checkpoints'))
+            db.prepare(
+              `INSERT INTO run_step_checkpoints(run_id,session_id,through_part_ordinal,summary,policy_version,attempt_id,created_at)
+               SELECT ?,?,through_part_ordinal,summary,policy_version,NULL,? FROM run_step_checkpoints WHERE run_id=?`,
+            ).run(runId, input.branchSessionId, now, sourceRunId);
           db.prepare(
             'INSERT INTO conversation_branch_runs(run_id, session_id, source_run_id) VALUES (?,?,?)',
           ).run(runId, input.branchSessionId, sourceRunOf(sourceRunId) ?? sourceRunId);
@@ -258,6 +263,19 @@ export function createConversationBranchRepositories(
              WHERE m.session_id=? AND p.tool_execution_id=o.execution_id
            )`,
         ).run(input.branchSessionId, now, input.sessionId, input.sessionId, input.branchSessionId);
+
+        // 继承分叉时已生效的压力裁剪标记；来源会话之后新增的标记不影响分支。
+        if (exists('tool_result_model_prunes'))
+          db.prepare(
+            `INSERT OR IGNORE INTO tool_result_model_prunes(session_id, execution_id, policy_version, created_at)
+             SELECT ?, p.execution_id, p.policy_version, ?
+             FROM tool_result_model_prunes p
+             WHERE p.session_id=?
+               AND EXISTS (
+                 SELECT 1 FROM message_parts mp JOIN messages m ON m.message_id=mp.message_id
+                 WHERE m.session_id=? AND mp.tool_execution_id=p.execution_id
+               )`,
+          ).run(input.branchSessionId, now, input.sessionId, input.branchSessionId);
 
         db.prepare(
           `INSERT INTO conversation_branches(session_id, source_session_id, source_message_id, source_sequence, created_at)

@@ -71,6 +71,8 @@ async function historyFixture(t: TestContext) {
     },
     tools?: RunControllerOptions['tools'],
     mode: 'standard' | 'index' = 'standard',
+    requestKey = 'follow-up',
+    coordination?: RunControllerOptions['coordination'],
   ) {
     const done = Promise.withResolvers<void>();
     const requests: Request[] = [];
@@ -78,6 +80,7 @@ async function historyFixture(t: TestContext) {
     const runs = createRunController({
       store,
       ...(tools ? { tools } : {}),
+      ...(coordination ? { coordination } : {}),
       readModelPreferences: async () => ({
         timeoutMs: 60_000,
         retryCount: 0,
@@ -107,7 +110,7 @@ async function historyFixture(t: TestContext) {
     });
     services.push(chat);
     const { run } = await chat.startRun(
-      { sessionId, requestKey: 'follow-up', content: '当前问题' },
+      { sessionId, requestKey, content: '当前问题' },
       { offeringId: 'fixture', apiKey: 'local' },
     );
     await done.promise;
@@ -402,6 +405,7 @@ test('运行内工具预算：跨步骤累计并在达到 192 KiB 后降级后�
   );
   assert.equal(run.status, 'completed');
   assert.equal(requests.length, 3);
+  assert.equal(requests[0]!.contextSummary, undefined);
   const toolValues = (request: Request) =>
     request.messages
       .filter((message) => message.role === 'tool')
@@ -427,6 +431,359 @@ test('运行内工具预算：跨步骤累计并在达到 192 KiB 后降级后�
     String((afterSecondStep[3]!.modelView as Record<string, unknown>).notice),
     /192 KiB/,
   );
+});
+
+test(
+  '历史压力裁剪：超过 16 KiB 的工具结果裁剪到 8 KiB 并跳过摘要请求',
+  { timeout: 15000 },
+  async (t) => {
+    const { store, start } = await historyFixture(t);
+    await readBudgetHistory(store);
+    const original = (await store.getToolExecution('read-0'))!.result as { content: string };
+    const { run, requests } = await start(
+      {},
+      {
+        contextWindow: 30000,
+        toolsSupported: false,
+        async *stream() {
+          yield { type: 'text-delta', delta: '正常回答' };
+          yield { type: 'finish', finishReason: 'stop' };
+        },
+      },
+    );
+    assert.equal(run.status, 'completed');
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0]!.contextSummary, undefined);
+    const prunes = await store.listToolResultPrunes(sessionId);
+    assert.deepEqual(new Set(prunes), new Set(['read-0', 'read-1', 'read-2', 'read-3']));
+    const toolMessages = requests[0]!.messages.filter((message) => message.role === 'tool');
+    assert.equal(toolMessages.length, 4);
+    for (const message of toolMessages) {
+      const content = message.content as {
+        type: string;
+        output?: { type: string; value?: string };
+      }[];
+      const value = content[0]!.output!.value!;
+      assert.ok(Buffer.byteLength(value) <= 8 * 1024);
+      const parsed = JSON.parse(value) as Record<string, unknown>;
+      assert.equal((parsed.modelView as Record<string, unknown>).truncated, true);
+    }
+    // 原始记录与压缩边界都不被改写；裁剪后已低于阈值，没有摘要请求或落库压缩。
+    assert.equal(
+      ((await store.getToolExecution('read-0'))!.result as { content: string }).content,
+      original.content,
+    );
+    assert.equal(await store.getContextCompaction(sessionId), null);
+  },
+);
+
+test('步骤级压缩：裁剪后仍超限时压缩较早步骤，检查点跨运行回放', { timeout: 20000 }, async (t) => {
+  const { store, start } = await historyFixture(t);
+  let regularStep = 0;
+  let callIndex = 0;
+  const { run, requests } = await start(
+    {},
+    {
+      contextWindow: 4096,
+      toolsSupported: true,
+      async *stream(input) {
+        if (input.contextSummary) {
+          yield { type: 'text-delta', delta: '步骤摘要' };
+          yield { type: 'finish', finishReason: 'stop' };
+          return;
+        }
+        if (regularStep < 2) {
+          const index = regularStep++;
+          yield {
+            type: 'tool-call',
+            id: `call-${index}`,
+            name: 'Read',
+            input: { file_path: `f${index}` },
+          };
+          yield { type: 'finish', toolCalls: true };
+          return;
+        }
+        yield { type: 'text-delta', delta: '完成' };
+        yield { type: 'finish', finishReason: 'stop' };
+      },
+    },
+    {
+      store,
+      definitions: [
+        {
+          name: 'Read',
+          description: '读取大文件',
+          inputSchema: z.object({ file_path: z.string() }),
+          execute: async (input: { file_path: string }) => {
+            const index = callIndex++;
+            const content = Array.from(
+              { length: 60 },
+              (_, line) => `${line + 1}\t${index}${'q'.repeat(500)}`,
+            ).join('\n');
+            return {
+              type: 'text',
+              filePath: `/live/${input.file_path}.txt`,
+              content,
+              startLine: 1,
+              endLine: 60,
+              nextOffset: null,
+              truncated: false,
+              truncationReason: null,
+              isPartialView: false,
+              sizeBytes: Buffer.byteLength(content),
+              mtimeMs: 1000,
+              revision: 'e'.repeat(64),
+            };
+          },
+        },
+      ],
+    },
+  );
+  assert.equal(run.status, 'completed');
+  const normal = requests.filter((request) => !request.contextSummary);
+  const summaries = requests.filter((request) => request.contextSummary);
+  assert.equal(normal.length, 3);
+  assert.ok(summaries.length >= 1);
+  const checkpoint = await store.getRunStepCheckpoint({
+    runId: run.runId,
+    sessionId,
+  });
+  assert.ok(checkpoint);
+  assert.match(checkpoint!.summary, /步骤摘要/);
+  assert.equal((await store.listToolResultPrunes(sessionId)).length, 2);
+  const pruned = await store.listToolResultPrunes(sessionId);
+  assert.ok(
+    ((await store.getToolExecution(pruned[0]!))!.result as { content: string }).content.length >
+      20000,
+  );
+  const last = normal[2]!;
+  assert.equal(last.messages[0]!.role, 'user');
+  assert.equal(last.messages[1]!.role, 'user');
+  assert.match(String(last.messages[1]!.content), /Compacted earlier steps checkpoint/);
+  assert.equal(last.messages.filter((message) => message.role === 'tool').length, 1);
+  assert.doesNotMatch(JSON.stringify(last.messages), /call-0/);
+  assert.match(JSON.stringify(last.messages), /call-1/);
+
+  // 被步骤检查点覆盖的 Read 不可再作为 Write/Edit 的新鲜凭据。
+  const covered = await store.getLatestReadSnapshot({
+    sessionId,
+    filePath: '/live/f0.txt',
+  });
+  assert.equal(covered?.modelViewVisible, false);
+  assert.equal(covered?.modelViewComplete, false);
+
+  // 后续运行回放历史时，仍注入同一检查点并移除被覆盖的旧步骤。
+  const second = await start(
+    {},
+    {
+      contextWindow: 200000,
+      toolsSupported: false,
+      async *stream() {
+        yield { type: 'text-delta', delta: '后续回答' };
+        yield { type: 'finish', finishReason: 'stop' };
+      },
+    },
+    undefined,
+    'standard',
+    'follow-up-2',
+  );
+  assert.equal(second.run.status, 'completed');
+  const replay = second.requests[0]!.messages;
+  assert.match(JSON.stringify(replay), /Compacted earlier steps checkpoint/);
+  assert.doesNotMatch(JSON.stringify(replay), /call-0/);
+  assert.match(JSON.stringify(replay), /call-1/);
+});
+
+test('步骤级压缩：检查点保留被压缩步骤之后的无工具续写步骤', { timeout: 20000 }, async (t) => {
+  const { store, start } = await historyFixture(t);
+  let stepCount = 0;
+  let continued = false;
+  const { run, requests } = await start(
+    {},
+    {
+      contextWindow: 4096,
+      toolsSupported: true,
+      async *stream(input) {
+        if (input.contextSummary) {
+          yield { type: 'text-delta', delta: '步骤摘要' };
+          yield { type: 'finish', finishReason: 'stop' };
+          return;
+        }
+        const step = stepCount++;
+        if (step === 0 || step === 2) {
+          const index = step === 0 ? 0 : 1;
+          yield {
+            type: 'tool-call',
+            id: `call-${index}`,
+            name: 'Read',
+            input: { file_path: `f${index}` },
+          };
+          yield { type: 'finish', toolCalls: true };
+          return;
+        }
+        yield {
+          type: 'text-delta',
+          delta: step === 1 ? '中间续写' : '完成',
+        };
+        yield { type: 'finish', finishReason: 'stop' };
+      },
+    },
+    {
+      store,
+      definitions: [
+        {
+          name: 'Read',
+          description: '读取大文件',
+          inputSchema: z.object({ file_path: z.string() }),
+          execute: async (input: { file_path: string }) => {
+            const index = input.file_path === 'f0' ? 0 : 1;
+            const content = Array.from(
+              { length: 60 },
+              (_, line) => `${line + 1}\t${index}${'q'.repeat(500)}`,
+            ).join('\n');
+            return {
+              type: 'text',
+              filePath: `/live/${input.file_path}.txt`,
+              content,
+              startLine: 1,
+              endLine: 60,
+              nextOffset: null,
+              truncated: false,
+              truncationReason: null,
+              isPartialView: false,
+              sizeBytes: Buffer.byteLength(content),
+              mtimeMs: 1000,
+              revision: 'e'.repeat(64),
+            };
+          },
+        },
+      ],
+    },
+    'standard',
+    'follow-up',
+    {
+      async started() {},
+      permits: () => true,
+      async beforeStep() {
+        return [];
+      },
+      async afterStep() {},
+      async beforeComplete() {
+        if (continued) return false;
+        continued = true;
+        return true;
+      },
+      async finishing() {},
+    },
+  );
+  assert.equal(run.status, 'completed');
+  const normal = requests.filter((request) => !request.contextSummary);
+  const summaries = requests.filter((request) => request.contextSummary);
+  assert.equal(normal.length, 4);
+  assert.ok(summaries.length >= 1);
+  const checkpoint = await store.getRunStepCheckpoint({
+    runId: run.runId,
+    sessionId,
+  });
+  assert.ok(checkpoint);
+  const last = normal.at(-1)!;
+  assert.equal(last.messages[0]!.role, 'user');
+  assert.match(String(last.messages[1]!.content), /Compacted earlier steps checkpoint/);
+  assert.equal(last.messages[2]!.role, 'assistant');
+  assert.equal(last.messages[2]!.content, '中间续写');
+  assert.match(JSON.stringify(last.messages), /call-1/);
+  assert.doesNotMatch(JSON.stringify(last.messages), /call-0/);
+
+  // 跨运行回放与活跃运行一致：检查点后仍保留无工具续写步骤。
+  const second = await start(
+    {},
+    {
+      contextWindow: 200000,
+      toolsSupported: false,
+      async *stream() {
+        yield { type: 'text-delta', delta: '后续回答' };
+        yield { type: 'finish', finishReason: 'stop' };
+      },
+    },
+    undefined,
+    'standard',
+    'follow-up-continue',
+    undefined,
+  );
+  assert.equal(second.run.status, 'completed');
+  const replay = second.requests[0]!.messages;
+  assert.match(JSON.stringify(replay), /Compacted earlier steps checkpoint/);
+  assert.match(JSON.stringify(replay), /中间续写/);
+  assert.match(JSON.stringify(replay), /call-1/);
+  assert.doesNotMatch(JSON.stringify(replay), /call-0/);
+});
+
+test('步骤级压缩：检查点摘要未严格缩小或失败时不提交', { timeout: 20000 }, async (t) => {
+  const { store, start } = await historyFixture(t);
+  let regularStep = 0;
+  let callIndex = 0;
+  const { run } = await start(
+    {},
+    {
+      contextWindow: 4096,
+      toolsSupported: true,
+      async *stream(input) {
+        if (input.contextSummary) {
+          yield { type: 'text-delta', delta: 'x'.repeat(15000) };
+          yield { type: 'finish', finishReason: 'stop' };
+          return;
+        }
+        if (regularStep < 2) {
+          const index = regularStep++;
+          yield {
+            type: 'tool-call',
+            id: `call-${index}`,
+            name: 'Read',
+            input: { file_path: `f${index}` },
+          };
+          yield { type: 'finish', toolCalls: true };
+          return;
+        }
+        yield { type: 'text-delta', delta: '完成' };
+        yield { type: 'finish', finishReason: 'stop' };
+      },
+    },
+    {
+      store,
+      definitions: [
+        {
+          name: 'Read',
+          description: '读取大文件',
+          inputSchema: z.object({ file_path: z.string() }),
+          execute: async (input: { file_path: string }) => {
+            const index = callIndex++;
+            const content = Array.from(
+              { length: 60 },
+              (_, line) => `${line + 1}\t${index}${'q'.repeat(500)}`,
+            ).join('\n');
+            return {
+              type: 'text',
+              filePath: `/live/${input.file_path}.txt`,
+              content,
+              startLine: 1,
+              endLine: 60,
+              nextOffset: null,
+              truncated: false,
+              truncationReason: null,
+              isPartialView: false,
+              sizeBytes: Buffer.byteLength(content),
+              mtimeMs: 1000,
+              revision: 'e'.repeat(64),
+            };
+          },
+        },
+      ],
+    },
+  );
+  assert.notEqual(run.status, 'completed');
+  assert.equal(await store.getRunStepCheckpoint({ runId: run.runId, sessionId }), null);
+  // 已提交的压力裁剪标记保留。
+  assert.equal((await store.listToolResultPrunes(sessionId)).length, 2);
 });
 
 for (const scenario of ['还原', '投影后超限', '缺少工具记录'] as const) {

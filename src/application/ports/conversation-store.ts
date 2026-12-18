@@ -151,6 +151,22 @@ export interface ConversationStore
     usage?: import('../../shared/contracts/model-attempts.ts').ModelTokenUsage;
     progressOperationId?: string;
   }): Promise<ContextCompactionProgress | void>;
+  listToolResultPrunes(sessionId: string): Promise<string[]>;
+  markToolResultsPruned(input: { sessionId: string; executionIds: string[] }): Promise<void>;
+  getRunStepCheckpoint(input: {
+    runId: string;
+    sessionId: string;
+  }): Promise<{ throughPartOrdinal: number; summary: string; createdAt: number } | null>;
+  saveRunStepCheckpoint(input: {
+    attemptId: string;
+    sessionId: string;
+    runId: string;
+    throughPartOrdinal: number;
+    /** 无已有检查点时为 -1。 */
+    expectedThroughPartOrdinal: number;
+    summary: string;
+    usage?: import('../../shared/contracts/model-attempts.ts').ModelTokenUsage;
+  }): Promise<void>;
   registerWorkspace(
     input: {
       workspaceId: string;

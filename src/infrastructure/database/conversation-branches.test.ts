@@ -104,6 +104,52 @@ async function readImage(store: Store, input: BeginRun) {
 const contents = (store: Store, sessionId: string) =>
   store.listMessages({ sessionId, limit: 100 }).items.map((m) => `${m.sequence}:${m.role}`);
 
+test('分支继承分叉时的压力裁剪标记与步骤检查点', async () => {
+  await withStore(async (store) => {
+    store.createSession({ sessionId: 'source', title: '压缩状态' });
+    const first = run('source', 'r1');
+    store.beginRun(first);
+    const execution = await readImage(store, first);
+    await store.markToolResultsPruned({
+      sessionId: 'source',
+      executionIds: [execution],
+    });
+    await store.beginContextCompactionAttempt({
+      attemptId: 'checkpoint-attempt',
+      sessionId: 'source',
+      runId: first.runId,
+      modelId: 'test/model',
+    });
+    await store.saveRunStepCheckpoint({
+      attemptId: 'checkpoint-attempt',
+      sessionId: 'source',
+      runId: first.runId,
+      throughPartOrdinal: 0,
+      expectedThroughPartOrdinal: -1,
+      summary: '旧步骤摘要',
+    });
+    finish(store, first);
+    assert.deepEqual(await store.listToolResultPrunes('source'), [execution]);
+
+    store.createConversationBranch({
+      sessionId: 'source',
+      messageId: first.outputMessageId,
+      branchSessionId: 'branch',
+      title: '分支',
+    });
+    assert.deepEqual(await store.listToolResultPrunes('branch'), [execution]);
+    const assistant = store
+      .listMessages({ sessionId: 'branch', limit: 100 })
+      .items.find((message) => message.role === 'assistant')!;
+    const checkpoint = await store.getRunStepCheckpoint({
+      runId: assistant.runId,
+      sessionId: 'branch',
+    });
+    assert.equal(checkpoint?.throughPartOrdinal, 0);
+    assert.equal(checkpoint?.summary, '旧步骤摘要');
+  });
+});
+
 test('分支复制截至锚点的历史，两边独立续聊，工具执行保留原始归属', async () => {
   await withStore(async (store) => {
     store.createSession({ sessionId: 'source', title: '方案讨论' });

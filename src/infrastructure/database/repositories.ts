@@ -156,6 +156,8 @@ import type { UsageStore } from '../../application/ports/usage-store.ts';
 import { shellSnapshotSchema } from '../../shared/contracts/commands.ts';
 import { permissionModeSchema } from '../../shared/contracts/workspaces.ts';
 import { modelTokenUsageSchema } from '../../shared/contracts/model-attempts.ts';
+import { TOOL_RESULT_PRESSURE_PRUNE_VERSION } from '../../shared/contracts/tools/model-view.ts';
+import { RUN_STEP_CHECKPOINT_POLICY_VERSION } from '../../shared/contracts/context-compaction.ts';
 
 const id = z.string().min(1).max(128);
 const timestamp = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
@@ -825,6 +827,123 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
         );
         if (input.progressOperationId)
           return compactionProgress.completeSummary(input.runId, input.progressOperationId, now);
+      });
+    },
+    listToolResultPrunes(sessionId) {
+      return (
+        db
+          .prepare(
+            'SELECT execution_id FROM tool_result_model_prunes WHERE session_id=? ORDER BY execution_id',
+          )
+          .all(id.parse(sessionId)) as { execution_id: string }[]
+      ).map((row) => String(row.execution_id));
+    },
+    markToolResultsPruned(value) {
+      const input = z
+        .object({ sessionId: id, executionIds: z.array(id).max(2048) })
+        .strict()
+        .parse(value);
+      if (!input.executionIds.length) return;
+      transaction(db, () => {
+        if (!getSession(input.sessionId)) fail('session-missing', '会话不存在');
+        const exists = db.prepare('SELECT 1 FROM tool_executions WHERE execution_id=?');
+        const insert = db.prepare(
+          'INSERT OR IGNORE INTO tool_result_model_prunes(session_id,execution_id,policy_version,created_at) VALUES(?,?,?,?)',
+        );
+        const now = Date.now();
+        for (const executionId of new Set(input.executionIds)) {
+          if (!exists.get(executionId)) fail('tool-record-missing', '工具执行记录不存在');
+          insert.run(input.sessionId, executionId, TOOL_RESULT_PRESSURE_PRUNE_VERSION, now);
+        }
+      });
+    },
+    getRunStepCheckpoint(value) {
+      const input = z.object({ runId: id, sessionId: id }).strict().parse(value);
+      const row = db
+        .prepare(
+          'SELECT through_part_ordinal, summary, created_at FROM run_step_checkpoints WHERE run_id=? AND session_id=?',
+        )
+        .get(input.runId, input.sessionId);
+      return row
+        ? {
+            throughPartOrdinal: Number(row['through_part_ordinal']),
+            summary: String(row['summary']),
+            createdAt: Number(row['created_at']),
+          }
+        : null;
+    },
+    saveRunStepCheckpoint(value) {
+      const input = z
+        .object({
+          runId: id,
+          sessionId: id,
+          attemptId: id,
+          throughPartOrdinal: z.number().int().nonnegative(),
+          expectedThroughPartOrdinal: z.number().int().min(-1),
+          summary: z.string().min(1).max(262144),
+          usage: modelTokenUsageSchema.optional(),
+        })
+        .strict()
+        .parse(value);
+      transaction(db, () => {
+        const run = requireRun(input.runId);
+        if (run.sessionId !== input.sessionId || run.status !== 'running')
+          fail('run-finished', '运行已结束，无法保存步骤检查点');
+        const attempt = db
+          .prepare(
+            "SELECT attempt_id FROM context_compaction_attempts WHERE attempt_id=? AND run_id=? AND session_id=? AND status='requesting'",
+          )
+          .get(input.attemptId, input.runId, input.sessionId);
+        if (!attempt) fail('attempt-conflict', '上下文压缩请求不存在或已结束');
+        const previous = db
+          .prepare(
+            'SELECT through_part_ordinal FROM run_step_checkpoints WHERE run_id=? AND session_id=?',
+          )
+          .get(input.runId, input.sessionId);
+        if (Number(previous?.['through_part_ordinal'] ?? -1) !== input.expectedThroughPartOrdinal)
+          fail('attempt-conflict', '步骤检查点已变化');
+        if (input.throughPartOrdinal <= input.expectedThroughPartOrdinal)
+          fail('attempt-conflict', '步骤检查点边界无效');
+        const boundary = db
+          .prepare('SELECT 1 FROM message_parts WHERE message_id=? AND ordinal=?')
+          .get(run.outputMessageId, input.throughPartOrdinal);
+        if (!boundary) fail('attempt-conflict', '步骤检查点边界无效');
+        const open = db
+          .prepare(
+            "SELECT 1 FROM tool_executions WHERE run_id=? AND ordinal<=? AND status IN ('input-streaming','queued','running') LIMIT 1",
+          )
+          .get(input.runId, input.throughPartOrdinal);
+        if (open) fail('attempt-conflict', '步骤检查点边界未闭合');
+        const now = Date.now();
+        db.prepare(
+          `INSERT INTO run_step_checkpoints(run_id,session_id,through_part_ordinal,summary,policy_version,attempt_id,created_at)
+           VALUES(?,?,?,?,?,?,?) ON CONFLICT(run_id) DO UPDATE SET
+           session_id=excluded.session_id,through_part_ordinal=excluded.through_part_ordinal,
+           summary=excluded.summary,policy_version=excluded.policy_version,
+           attempt_id=excluded.attempt_id,created_at=excluded.created_at`,
+        ).run(
+          input.runId,
+          input.sessionId,
+          input.throughPartOrdinal,
+          input.summary,
+          RUN_STEP_CHECKPOINT_POLICY_VERSION,
+          input.attemptId,
+          now,
+        );
+        db.prepare(
+          "UPDATE context_compaction_attempts SET status='succeeded',finished_at=?,input_tokens=?,output_tokens=?,reasoning_tokens=?,cache_read_tokens=?,cache_write_tokens=?,total_tokens=? WHERE attempt_id=? AND run_id=? AND session_id=? AND status='requesting'",
+        ).run(
+          now,
+          input.usage?.inputTokens ?? null,
+          input.usage?.outputTokens ?? null,
+          input.usage?.reasoningTokens ?? null,
+          input.usage?.cacheReadTokens ?? null,
+          input.usage?.cacheWriteTokens ?? null,
+          input.usage?.totalTokens ?? null,
+          input.attemptId,
+          input.runId,
+          input.sessionId,
+        );
       });
     },
     ...createSearchRepositories(db),

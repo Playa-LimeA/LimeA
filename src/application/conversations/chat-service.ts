@@ -62,6 +62,7 @@ import {
   createManualHistoryCompactor,
   type HistoryReaderOptions,
 } from './chat-history.ts';
+import { maintainRunContext } from './context-maintenance.ts';
 import { createConversationCommandRunStage } from './conversation-command-run.ts';
 
 import type { WorkspaceService } from '../projects/workspaces.ts';
@@ -544,6 +545,30 @@ export function createChatService(
             signal: AbortSignal.timeout(120_000),
           })
         : undefined;
+    const readHistoryForRun = async (
+      inputMessageId: string,
+      context: import('./context-maintenance.ts').MaintenanceHistoryContext,
+    ) => {
+      // 侧聊：主聊参考按本轮截止序号现读，放在侧聊自身历史之后、本轮问题之前；
+      // 其令牌计入侧聊自身历史的压缩判断。
+      const reference = sideChat
+        ? await sideChatReferenceMessages(options.conversations, sideChat, context.model)
+        : null;
+      const own = await readHistory(sessionId, inputMessageId, {
+        ...context,
+        ...(reference?.tokens
+          ? {
+              additionalTokens:
+                (context.additionalTokens ?? estimateContextTokens(modelContent)) +
+                reference.tokens,
+            }
+          : {}),
+        inputContent: context.inputContent ?? modelContent,
+        modelRef: connection.offeringId,
+        compactionBudget,
+      });
+      return reference?.messages.length ? [...own, ...reference.messages] : own;
+    };
     const run = await options.runs.start({
       ...(command
         ? {
@@ -655,30 +680,24 @@ export function createChatService(
       modelRef: connection.offeringId,
       title: titleFrom(input.content || attachmentTitle(input)),
       loadHistory: async (inputMessageId, context) => {
-        // 侧聊：主聊参考按本轮截止序号现读，放在侧聊自身历史之后、本轮问题之前；
-        // 其令牌计入侧聊自身历史的压缩判断。
-        const reference = sideChat
-          ? await sideChatReferenceMessages(options.conversations, sideChat, context.model)
-          : null;
-        const own = await readHistory(sessionId, inputMessageId, {
-          ...context,
-          ...(reference?.tokens
-            ? {
-                additionalTokens:
-                  (context.additionalTokens ?? estimateContextTokens(modelContent)) +
-                  reference.tokens,
-              }
-            : {}),
-          inputContent: context.inputContent ?? modelContent,
-          modelRef: connection.offeringId,
-          compactionBudget,
-        });
+        const messages = await readHistoryForRun(inputMessageId, context);
         if (loadProjectInstructions && projectInstructionsRoot) {
           projectInstructions ??= loadProjectInstructions(projectInstructionsRoot, context.signal);
           await projectInstructions;
         }
-        return reference?.messages.length ? [...own, ...reference.messages] : own;
+        return messages;
       },
+      maintainContext: (context) =>
+        maintainRunContext(
+          {
+            store: options.conversations,
+            readHistory: (_sessionId, inputMessageId, historyContext) =>
+              readHistoryForRun(inputMessageId, historyContext),
+            modelRef: connection.offeringId,
+            compactionBudget,
+          },
+          context,
+        ),
       ...(loadProjectInstructions ? { getProjectInstructions: () => projectInstructions } : {}),
       model,
       ...(reasoningLevel ? { reasoningLevel } : {}),

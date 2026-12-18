@@ -44,7 +44,7 @@ export function createToolRepositories(
         .parse(value);
       const row = db
         .prepare(
-          "SELECT t.execution_id AS executionId, t.run_id AS runId, t.result_json AS resultJson FROM tool_executions t JOIN runs r ON r.run_id=t.run_id WHERE r.session_id=? AND t.name='Read' AND t.status='succeeded' AND json_extract(t.result_json,'$.filePath')=? ORDER BY t.finished_at DESC,t.created_at DESC,t.ordinal DESC,t.execution_id DESC LIMIT 1",
+          "SELECT t.execution_id AS executionId, m.run_id AS runId, t.result_json AS resultJson FROM tool_executions t JOIN message_parts p ON p.tool_execution_id=t.execution_id JOIN messages m ON m.message_id=p.message_id WHERE m.session_id=? AND t.name='Read' AND t.status='succeeded' AND json_extract(t.result_json,'$.filePath')=? ORDER BY t.finished_at DESC,t.created_at DESC,p.ordinal DESC,t.execution_id DESC LIMIT 1",
         )
         .get(input.sessionId, input.filePath);
       if (!row?.['resultJson']) return null;

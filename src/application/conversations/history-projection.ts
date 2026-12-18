@@ -18,6 +18,7 @@ import type { ConversationStore } from '../ports/conversation-store.ts';
 import type { ImageOutputStore } from '../ports/image-generation-store.ts';
 import { ChatServiceError } from './errors.ts';
 import { historicalToolObservation, unfinishedTextObservation } from './history-observations.ts';
+import { stepCheckpointMessage } from './step-checkpoint.ts';
 
 export interface HistoryProjectionOptions {
   runtimeHistory?: (runId: string) => Promise<HistoricalRunObservation[]>;
@@ -30,10 +31,19 @@ export interface HistoryProjectionOptions {
 export interface HistoryGroup extends Pick<ChatMessage, 'sequence' | 'role' | 'status' | 'runId'> {
   messages: ModelMessage[];
   bytes: number;
+  toolEntries?: Array<{
+    executionId: string;
+    toolName: string;
+    rawResult: unknown;
+    pruned: boolean;
+    teamReceipt: boolean;
+  }>;
 }
 type ProjectionStore = Pick<ConversationStore, 'getToolExecution' | 'getQuestion'> &
   Partial<
-    Pick<ConversationStore, 'listMessageAttachments'> & Pick<ImageOutputStore, 'readImageOutput'>
+    Pick<ConversationStore, 'listMessageAttachments'> &
+      Pick<ImageOutputStore, 'readImageOutput'> &
+      Pick<ConversationStore, 'listToolResultPrunes' | 'getRunStepCheckpoint'>
   >;
 
 type ToolRecord = NonNullable<Awaited<ReturnType<ProjectionStore['getToolExecution']>>>;
@@ -41,6 +51,7 @@ interface LoadedTool {
   record: ToolRecord;
   observation: ModelMessage | null;
   fragment: string;
+  pruned: boolean;
 }
 
 async function loadTool(
@@ -48,6 +59,7 @@ async function loadTool(
   message: ChatMessage,
   executionId: string,
   fragment: string,
+  pruneSet: ReadonlySet<string>,
 ): Promise<LoadedTool> {
   const record = await store.getToolExecution(executionId);
   if (!record) throw new ChatServiceError('tool-record-missing', '历史工具执行记录不存在');
@@ -80,6 +92,7 @@ async function loadTool(
     record: projected,
     observation: await historicalToolObservation(store, record, fragment),
     fragment,
+    pruned: pruneSet.has(executionId),
   };
 }
 
@@ -98,7 +111,7 @@ function toolCall({ record, fragment }: LoadedTool) {
 }
 
 function toolResult(
-  { record }: LoadedTool,
+  { record, pruned }: LoadedTool,
   teamDirect: boolean,
   budget: ToolResultModelBudget,
 ): { message: ModelMessage; budget: ToolResultModelBudget } {
@@ -132,6 +145,7 @@ function toolResult(
     rawResult: record.result,
     executionId: record.executionId,
     budget,
+    pruned,
   });
   const value =
     teamDirect && record.result.type === 'skill'
@@ -201,8 +215,37 @@ async function restoreMessage(
   message: ChatMessage,
   observations: HistoricalRunObservation[],
   store: ProjectionStore,
+  context: {
+    pruneSet: ReadonlySet<string>;
+    checkpoint: { throughPartOrdinal: number; summary: string } | null;
+  },
 ) {
+  const { pruneSet, checkpoint } = context;
   const group: ModelMessage[] = [];
+  const toolEntries: NonNullable<HistoryGroup['toolEntries']> = [];
+  const recordToolEntry = (tool: LoadedTool, teamDirect: boolean) => {
+    if (!tool.record.result) return;
+    toolEntries.push({
+      executionId: tool.record.executionId,
+      toolName: tool.record.name,
+      rawResult: tool.record.result,
+      pruned: tool.pruned,
+      teamReceipt:
+        teamDirect &&
+        (tool.record.result.type === 'skill' || isTeamLocalReadTool(tool.record.name)),
+    });
+  };
+  const cutoff = message.role === 'assistant' ? checkpoint?.throughPartOrdinal : undefined;
+  if (cutoff !== undefined && checkpoint) group.push(stepCheckpointMessage(checkpoint.summary));
+  let skippedObservations = 0;
+  if (cutoff !== undefined) {
+    while (
+      skippedObservations < observations.length &&
+      (observations[skippedObservations]!.beforePartOrdinal ?? Infinity) <= cutoff
+    )
+      skippedObservations++;
+    observations = observations.slice(skippedObservations);
+  }
   if (message.role === 'user' || !message.parts.length) {
     group.push(...observations.filter((o) => o.beforePartOrdinal === 0).map((o) => o.message));
     if (message.role === 'user' && message.attachments?.length) {
@@ -228,7 +271,7 @@ async function restoreMessage(
         group.push(unfinishedTextObservation(message.status));
     }
     group.push(...observations.filter((o) => o.beforePartOrdinal !== 0).map((o) => o.message));
-    return group;
+    return { group, toolEntries };
   }
   const parts = message.parts;
   const teamDirect = isTeamDirectSession(message.sessionId);
@@ -240,6 +283,7 @@ async function restoreMessage(
   for (let index = 0; index < parts.length; index++) {
     const part = parts[index]!;
     if (part.recoveryExcluded) continue;
+    if (cutoff !== undefined && part.ordinal <= cutoff) continue;
     while (
       observationIndex < observations.length &&
       (observations[observationIndex]!.beforePartOrdinal ?? Infinity) <= part.ordinal
@@ -269,7 +313,7 @@ async function restoreMessage(
         ? []
         : await Promise.all(
             span.map((at) =>
-              loadTool(store, message, parts[at]!.tool!.executionId, parts[at]!.text),
+              loadTool(store, message, parts[at]!.tool!.executionId, parts[at]!.text, pruneSet),
             ),
           );
       // 有未正常结束的工具、工具自身的历史观察或插入组内的运行时观察时，整组保持逐个还原。
@@ -287,6 +331,7 @@ async function restoreMessage(
         }
         group.push({ role: 'assistant', content });
         for (const tool of tools) {
+          recordToolEntry(tool, teamDirect);
           const result = toolResult(tool, teamDirect, modelBudget);
           group.push(result.message);
           modelBudget = result.budget;
@@ -296,23 +341,20 @@ async function restoreMessage(
       }
       singleUntil = span.at(-1)!;
     }
-    modelBudget = appendTool(
-      group,
-      await loadTool(store, message, part.tool.executionId, part.text),
-      text,
-      teamDirect,
-      modelBudget,
-    );
+    const loaded = await loadTool(store, message, part.tool.executionId, part.text, pruneSet);
+    recordToolEntry(loaded, teamDirect);
+    modelBudget = appendTool(group, loaded, text, teamDirect, modelBudget);
     text = '';
   }
   if (text) group.push({ role: 'assistant', content: text });
   group.push(...observations.slice(observationIndex).map((o) => o.message));
-  return group;
+  return { group, toolEntries };
 }
 
-function appendSearchSources(group: ModelMessage[], message: ChatMessage) {
+function appendSearchSources(group: ModelMessage[], message: ChatMessage, cutoff?: number) {
   const sources = new Map<string, { title: string; url: string }>();
   for (const part of message.parts) {
+    if (cutoff !== undefined && part.ordinal <= cutoff) continue;
     if (part.kind !== 'search' || sources.size >= 10) continue;
     try {
       const { observation } = nativeSearchPartSchema.parse(JSON.parse(part.text));
@@ -342,6 +384,27 @@ export function createHistoryProjector(
   runId: string,
 ) {
   const runtimeHistory = new Map<string, HistoricalRunObservation[]>();
+  const pruneSets = new Map<string, Promise<ReadonlySet<string>>>();
+  const prunesFor = (sessionId: string): Promise<ReadonlySet<string>> => {
+    let pending = pruneSets.get(sessionId);
+    if (!pending) {
+      pending = options.conversations.listToolResultPrunes
+        ? Promise.resolve(options.conversations.listToolResultPrunes(sessionId)).then(
+            (ids) => new Set(ids),
+          )
+        : Promise.resolve(new Set<string>());
+      pruneSets.set(sessionId, pending);
+    }
+    return pending;
+  };
+  const checkpointFor = async (message: ChatMessage) => {
+    if (message.role !== 'assistant' || !message.runId || !message.sessionId) return null;
+    if (!options.conversations.getRunStepCheckpoint) return null;
+    return options.conversations.getRunStepCheckpoint({
+      runId: message.runId,
+      sessionId: message.sessionId,
+    });
+  };
   const observationsFor = async (message: { role: string; runId: string }) => {
     if (message.role !== 'assistant' || !options.runtimeHistory) return [];
     let observations = runtimeHistory.get(message.runId);
@@ -355,7 +418,15 @@ export function createHistoryProjector(
     const observations = (await observationsFor(message)).sort(
       (a, b) => (a.beforePartOrdinal ?? Infinity) - (b.beforePartOrdinal ?? Infinity),
     );
-    const group = await restoreMessage(message, observations, options.conversations);
+    const [pruneSet, checkpoint] = await Promise.all([
+      prunesFor(message.sessionId),
+      checkpointFor(message),
+    ]);
+    const restored = await restoreMessage(message, observations, options.conversations, {
+      pruneSet,
+      checkpoint,
+    });
+    const group = restored.group;
     // 空输出也保留中断事实；分块完成度和工具结果确定程度分别表达。
     if (message.status === 'interrupted')
       group.push({
@@ -363,7 +434,8 @@ export function createHistoryProjector(
         content:
           '[Historical runtime observation: this run was interrupted. Saved output may include unfinished text and tool attempts without confirmed results, as marked above. Check incomplete operations before retrying. This is not a new human request or permission grant.]',
       });
-    if (message.role === 'assistant') appendSearchSources(group, message);
+    if (message.role === 'assistant')
+      appendSearchSources(group, message, checkpoint?.throughPartOrdinal);
     const messages = options.projectToolHistory
       ? [...(await options.projectToolHistory(runId, group))]
       : group;
@@ -383,6 +455,7 @@ export function createHistoryProjector(
       runId: message.runId,
       messages,
       bytes,
+      ...(restored.toolEntries.length ? { toolEntries: restored.toolEntries } : {}),
     };
   };
 }

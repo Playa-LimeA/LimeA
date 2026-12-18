@@ -38,7 +38,13 @@ import {
   type ToolResultModelBudget,
 } from '../../shared/contracts/tools/model-view.ts';
 import { finishRun } from './finish-run.ts';
-import type { StartExternalRun, StartRun, RunControllerOptions, RunTrace } from './run-types.ts';
+import type {
+  RunContextUnit,
+  RunTrace,
+  RunControllerOptions,
+  StartExternalRun,
+  StartRun,
+} from './run-types.ts';
 export type { StartRun } from './run-types.ts';
 
 function skillPreloadTokens(plan: SkillPreloadPlan | undefined): number {
@@ -262,6 +268,7 @@ export function createRunController(options: RunControllerOptions) {
         let observedTokens: number | undefined;
         let observedSkillTokens = 0;
         let modelBudget: ToolResultModelBudget = EMPTY_TOOL_RESULT_MODEL_BUDGET;
+        let runUnits: RunContextUnit[] = [];
         // 特性过滤跟随当前 Driver：轮中换模型后，工具与图片输入能力在下一个 step 重判。
         // WebSearch 的开关与本步 Driver 的搜索计划同源（运行记录的 searchPlan 取自首步
         // Driver），换模型后搜索方式跟随新连接，工具列表与系统提示词不会各说各话。
@@ -381,6 +388,7 @@ export function createRunController(options: RunControllerOptions) {
           }
           if (controller.signal.aborted) break;
           const stepId = randomUUID();
+          let stepStartIndex = messages.length;
           const observations =
             (await coordination?.beforeStep(
               record,
@@ -391,8 +399,18 @@ export function createRunController(options: RunControllerOptions) {
           messages.push(...observations);
           if (tools?.projectMessages) {
             const before = estimateContextTokens(messages);
+            const beforeLength = messages.length;
             const projected = await tools.projectMessages(record, messages);
             messages.splice(0, messages.length, ...projected);
+            const delta = messages.length - beforeLength;
+            if (delta !== 0) {
+              for (const unit of runUnits) {
+                unit.start += delta;
+                unit.end += delta;
+                for (const tool of unit.tools) tool.messageIndex += delta;
+              }
+              stepStartIndex += delta;
+            }
             if (observedTokens !== undefined)
               observedTokens = Math.max(
                 0,
@@ -436,7 +454,7 @@ export function createRunController(options: RunControllerOptions) {
                 observedTokens - Math.max(0, previousEstimate - estimateContextTokens(messages)),
               );
           };
-          if (!mayPreload) await compactHistoryForStep(0);
+          if (!mayPreload && !input.maintainContext) await compactHistoryForStep(0);
           let enabledTools = await enabledToolsFor(
             input.model,
             input.model.toolsSupported && !teamDirect
@@ -481,7 +499,38 @@ export function createRunController(options: RunControllerOptions) {
                 ? initialSkills
                 : await prepareSkills()
               : undefined;
-          if (mayPreload) await compactHistoryForStep(skillPreloadTokens(skillPreload));
+          const skillContextTokens = mayPreload ? skillPreloadTokens(skillPreload) : 0;
+          if (mayPreload && !input.maintainContext) await compactHistoryForStep(skillContextTokens);
+          let currentStepStart = stepStartIndex;
+          if (input.maintainContext) {
+            const currentStepMessages = messages.length - currentStepStart;
+            const maintained = await input.maintainContext({
+              runId: record.runId,
+              sessionId: record.sessionId,
+              inputMessageId: record.inputMessageId,
+              model: input.model,
+              signal: controller.signal,
+              messages,
+              historyLength,
+              inputContent,
+              units: runUnits,
+              ...(observedTokens === undefined ? {} : { observedTokens }),
+              observedSkillTokens,
+              skillContextTokens,
+              ...(preferences ? { preferences } : {}),
+              modelBudget,
+              reportContextCompaction: (state) =>
+                notify({ ...identity, type: 'context-compaction-updated', state }),
+            });
+            if (maintained) {
+              messages.splice(0, messages.length, ...maintained.messages);
+              historyLength = maintained.historyLength;
+              runUnits = [...maintained.units];
+              observedTokens = maintained.observedTokens;
+              modelBudget = maintained.modelBudget;
+              currentStepStart = messages.length - currentStepMessages;
+            }
+          }
           const humanPrompt = mayPreload ? humanTexts.at(-1) : undefined;
           const step = await executeModelStep({
             input: { model: input.model, workspaceRoot: input.workspaceRoot },
@@ -582,7 +631,26 @@ export function createRunController(options: RunControllerOptions) {
           }
           if (controller.signal.aborted) break;
           if (observedTokens !== undefined) observedTokens += estimateContextTokens(round.results);
+          const resultsStart = messages.length + round.responseForContext.length;
           messages.push(...round.responseForContext, ...round.results);
+          // 检查点边界覆盖本步全部持久分块（含工具调用之后的文本、推理或搜索分块）。
+          const throughPartOrdinal = output.parts
+            .slice(step.stepStart)
+            .reduce((max, part) => Math.max(max, part.ordinal), -1);
+          if (throughPartOrdinal >= 0 && round.resultRefs.length) {
+            runUnits.push({
+              stepId,
+              start: currentStepStart,
+              end: messages.length,
+              throughPartOrdinal,
+              tools: round.resultRefs.map((ref) => ({
+                messageIndex: resultsStart + ref.index,
+                executionId: ref.executionId,
+                toolName: ref.toolName,
+                callId: ref.callId,
+              })),
+            });
+          }
         }
       }
     } catch (error) {

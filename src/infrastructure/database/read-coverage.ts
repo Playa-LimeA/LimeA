@@ -18,16 +18,29 @@ interface ReadPageRow {
  * 按调用顺序重放单个运行的每运行工具结果模型预算，并返回每个成功结果是否
  * 面向模型发生了截断或降级。
  */
-function createRunTruncationLookup(db: DatabaseSync): (runId: string) => Map<string, boolean> {
+function createRunTruncationLookup(
+  db: DatabaseSync,
+  sessionId: string,
+): (runId: string) => Map<string, boolean> {
   const cache = new Map<string, Map<string, boolean>>();
   return (runId: string) => {
     const cached = cache.get(runId);
     if (cached) return cached;
     const rows = db
       .prepare(
-        "SELECT execution_id AS executionId, name, result_json AS resultJson FROM tool_executions WHERE run_id = ? AND status = 'succeeded' AND result_json IS NOT NULL ORDER BY ordinal ASC, created_at ASC, execution_id ASC",
+        `SELECT t.execution_id AS executionId, t.name AS name, t.result_json AS resultJson,
+                CASE WHEN pr.execution_id IS NOT NULL THEN 1 ELSE 0 END AS pruned
+         FROM messages m
+         JOIN message_parts p ON p.message_id=m.message_id AND p.tool_execution_id IS NOT NULL
+         JOIN tool_executions t ON t.execution_id=p.tool_execution_id
+         LEFT JOIN tool_result_model_prunes pr ON pr.execution_id=t.execution_id AND pr.session_id=?
+         LEFT JOIN run_step_checkpoints cp ON cp.run_id=m.run_id AND cp.session_id=m.session_id
+         WHERE m.session_id=? AND m.run_id=? AND m.role='assistant'
+           AND t.status='succeeded' AND t.result_json IS NOT NULL
+           AND (cp.through_part_ordinal IS NULL OR t.ordinal > cp.through_part_ordinal)
+         ORDER BY m.sequence ASC, p.ordinal ASC, t.execution_id ASC`,
       )
-      .all(runId);
+      .all(sessionId, sessionId, runId);
     const truncated = new Map<string, boolean>();
     let budget: ToolResultModelBudget = EMPTY_TOOL_RESULT_MODEL_BUDGET;
     for (const row of rows) {
@@ -41,7 +54,13 @@ function createRunTruncationLookup(db: DatabaseSync): (runId: string) => Map<str
         truncated.set(executionId, true);
         continue;
       }
-      const step = reduceToolResultModelView({ toolName: name, rawResult, executionId, budget });
+      const step = reduceToolResultModelView({
+        toolName: name,
+        rawResult,
+        executionId,
+        budget,
+        pruned: Number(row['pruned']) === 1,
+      });
       truncated.set(executionId, step.truncated);
       budget = step.budget;
     }
@@ -68,10 +87,34 @@ export function readModelViewCoverage(
   },
 ): { visible: boolean; complete: boolean } {
   const { latest } = input;
-  const lookup = createRunTruncationLookup(db);
-  const visible = (runId: string, executionId: string): boolean =>
-    lookup(runId).get(executionId) === false;
-  const latestVisible = visible(input.latestRunId, input.latestExecutionId);
+  const lookup = createRunTruncationLookup(db, input.sessionId);
+  const isModelVisible = (runId: string, executionId: string): boolean => {
+    if (lookup(runId).get(executionId) !== false) return false;
+    const row = db
+      .prepare(
+        `SELECT m.sequence AS sequence, t.ordinal AS ordinal,
+                MAX(COALESCE(c.through_sequence, 0), COALESCE(ah.through_sequence, 0)) AS compactedThrough,
+                cp.through_part_ordinal AS checkpointThrough
+         FROM message_parts p
+         JOIN messages m ON m.message_id=p.message_id
+         JOIN tool_executions t ON t.execution_id=p.tool_execution_id
+         LEFT JOIN context_compactions c ON c.session_id=m.session_id
+         LEFT JOIN context_archive_heads ah ON ah.session_id=m.session_id
+         LEFT JOIN run_step_checkpoints cp ON cp.run_id=m.run_id AND cp.session_id=m.session_id
+         WHERE m.session_id=? AND m.run_id=? AND t.execution_id=?
+         LIMIT 1`,
+      )
+      .get(input.sessionId, runId, executionId);
+    if (!row) return false;
+    const sequence = Number(row['sequence']);
+    const compactedThrough = row['compactedThrough'];
+    const checkpointThrough = row['checkpointThrough'];
+    if (compactedThrough !== null && sequence <= Number(compactedThrough)) return false;
+    if (checkpointThrough !== null && Number(row['ordinal']) <= Number(checkpointThrough))
+      return false;
+    return true;
+  };
+  const latestVisible = isModelVisible(input.latestRunId, input.latestExecutionId);
   const revision = latest.revision;
   if (!latestVisible || !revision || latest.truncated)
     return { visible: latestVisible, complete: false };
@@ -79,7 +122,16 @@ export function readModelViewCoverage(
 
   const rows = db
     .prepare(
-      "SELECT t.execution_id AS executionId, t.run_id AS runId, json_extract(t.result_json,'$.startLine') AS startLine, json_extract(t.result_json,'$.nextOffset') AS nextOffset, json_extract(t.result_json,'$.revision') AS revision FROM tool_executions t JOIN runs r ON r.run_id=t.run_id WHERE r.session_id=? AND t.name='Read' AND t.status='succeeded' AND json_extract(t.result_json,'$.filePath')=? ORDER BY t.finished_at ASC,t.created_at ASC,t.ordinal ASC,t.execution_id ASC",
+      `SELECT t.execution_id AS executionId, m.run_id AS runId,
+              json_extract(t.result_json,'$.startLine') AS startLine,
+              json_extract(t.result_json,'$.nextOffset') AS nextOffset,
+              json_extract(t.result_json,'$.revision') AS revision
+       FROM tool_executions t
+       JOIN message_parts p ON p.tool_execution_id=t.execution_id
+       JOIN messages m ON m.message_id=p.message_id
+       WHERE m.session_id=? AND t.name='Read' AND t.status='succeeded'
+         AND json_extract(t.result_json,'$.filePath')=?
+       ORDER BY m.sequence ASC, p.ordinal ASC, t.execution_id ASC`,
     )
     .all(input.sessionId, input.filePath);
   const pages: ReadPageRow[] = [];
@@ -110,7 +162,7 @@ export function readModelViewCoverage(
       if (candidate.revision !== revision) continue;
       if (candidate.nextOffset !== neededStart) continue;
       if (candidate.startLine >= neededStart) continue;
-      if (!visible(candidate.runId, candidate.executionId)) continue;
+      if (!isModelVisible(candidate.runId, candidate.executionId)) continue;
       found = index;
       break;
     }
