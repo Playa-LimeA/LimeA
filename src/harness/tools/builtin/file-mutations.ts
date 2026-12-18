@@ -4,6 +4,7 @@ import type { FileMutationStore } from '../../ports/file-reader.ts';
 import { FileReadError } from '../../ports/file-reader.ts';
 import type { BeginFileChange, FileChangeRecorder } from '../../ports/file-change-recorder.ts';
 import type { ToolScope } from '../../ports/tool.ts';
+import { reduceToolResultModelView } from '../../../shared/contracts/tools/model-view.ts';
 import {
   editInputSchema,
   editInputSchemaForLanguage,
@@ -12,7 +13,7 @@ import {
   writeInputSchemaForLanguage,
   type FileMutationResult,
 } from '../../../shared/contracts/tools/file-mutation.ts';
-import type { ReadResult } from '../../../shared/contracts/tools/read.ts';
+import type { LatestReadSnapshot, ReadResult } from '../../../shared/contracts/tools/read.ts';
 import { READ_MAX_SCAN_BYTES } from '../../../shared/contracts/tools/read.ts';
 
 function pathMatches(left: string, right: string): boolean {
@@ -116,11 +117,16 @@ function readContent(result: ReadResult): string {
   return result.content.replace(/(^|\n)\d+\t/g, '$1');
 }
 
+function readPageModelViewVisible(snapshot: LatestReadSnapshot): boolean {
+  if (snapshot.modelViewVisible !== undefined) return snapshot.modelViewVisible;
+  return !reduceToolResultModelView({ toolName: 'Read', rawResult: snapshot }).truncated;
+}
+
 function requireFreshRead(
-  snapshot: ReadResult | null | undefined,
+  snapshot: LatestReadSnapshot | null | undefined,
   path: string,
   requireFull: boolean,
-): ReadResult {
+): LatestReadSnapshot {
   if (!snapshot) throw new FileReadError('file-read-required');
   if (!pathMatches(snapshot.filePath, path)) throw new FileReadError('file-read-required');
   if (!snapshot.revision)
@@ -129,8 +135,18 @@ function requireFreshRead(
         ? 'file-read-version-unavailable'
         : 'file-read-legacy',
     );
-  if (requireFull && (snapshot.truncated || snapshot.isPartialView || snapshot.startLine !== 1))
-    throw new FileReadError('file-read-partial');
+  if (requireFull) {
+    if (snapshot.modelViewComplete !== undefined) {
+      if (!snapshot.modelViewComplete) throw new FileReadError('file-read-partial');
+    } else if (
+      snapshot.truncated ||
+      snapshot.isPartialView ||
+      snapshot.startLine !== 1 ||
+      !readPageModelViewVisible(snapshot)
+    ) {
+      throw new FileReadError('file-read-partial');
+    }
+  }
   return snapshot;
 }
 
@@ -207,7 +223,11 @@ export function createEditTool(files: FileMutationStore, recorder?: FileChangeRe
       const path = scope.approvedFile ?? input.file_path;
       const read = requireFreshRead(scope.latestReadSnapshot, path, false);
       if (!readContent(read).includes(normalizeLineEndings(input.old_string))) {
-        throw new FileReadError(read.truncated ? 'file-read-partial' : 'file-match-not-found');
+        throw new FileReadError(
+          read.truncated || !readPageModelViewVisible(read)
+            ? 'file-read-partial'
+            : 'file-match-not-found',
+        );
       }
       if (normalizeLineEndings(input.old_string) === normalizeLineEndings(input.new_string))
         throw new FileReadError('file-no-change');

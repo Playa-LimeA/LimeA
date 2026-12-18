@@ -9,6 +9,11 @@ import type { RunControllerOptions } from '../../harness/core/run-types.ts';
 import type { ModelDriver } from '../../harness/ports/model-driver.ts';
 import { openDatabase } from '../../infrastructure/database/open-database.ts';
 import type { ChatMessagePart } from '../../shared/contracts/chat.ts';
+import {
+  EMPTY_TOOL_RESULT_MODEL_BUDGET,
+  reduceToolResultModelView,
+  type ToolResultModelBudget,
+} from '../../shared/contracts/tools/model-view.ts';
 import { createKnowledgeContext } from '../knowledge/knowledge-context.ts';
 import type { ConversationStore } from '../ports/conversation-store.ts';
 import type { KnowledgeStore } from '../ports/knowledge-store.ts';
@@ -186,6 +191,243 @@ async function knowledgeHistory(store: ConversationStore) {
     status: 'failed',
   });
 }
+
+async function readBudgetHistory(store: ConversationStore) {
+  const runId = 'past-read-budget';
+  const messageId = 'past-read-budget-out';
+  await store.beginRun({
+    sessionId,
+    runId,
+    requestKey: runId,
+    inputMessageId: 'past-read-budget-in',
+    outputMessageId: messageId,
+    content: '旧读取',
+  });
+  const parts: ChatMessagePart[] = [];
+  const contents: string[] = [];
+  for (let index = 0; index < 4; index++) {
+    const ordinal = parts.length;
+    const executionId = `read-${index}`;
+    const stepId = `read-step-${index}`;
+    const callId = `read-call-${index}`;
+    const filePath = `/budget/file-${index}.txt`;
+    const input = { file_path: filePath };
+    const content = Array.from(
+      { length: 100 },
+      (_, line) => `${line + 1}\t${String(index)}${'x'.repeat(598)}`,
+    ).join('\n');
+    contents.push(content);
+    parts.push({
+      kind: 'tool',
+      state: 'complete',
+      ordinal,
+      partId: executionId,
+      text: JSON.stringify(input),
+      startedAt: 1,
+      endedAt: 2,
+      tool: {
+        name: 'Read',
+        executionId,
+        stepId,
+        callId,
+        status: 'input-streaming',
+        inputText: JSON.stringify(input),
+        startedAt: null,
+        finishedAt: null,
+      },
+    });
+    await store.beginModelStep({ runId, stepId, ordinal });
+    await store.beginTool({
+      runId,
+      stepId,
+      partId: executionId,
+      messageId,
+      executionId,
+      callId,
+      name: 'Read',
+      ordinal,
+      revision: ordinal + 1,
+      parts,
+    });
+    await store.finishModelStep(stepId);
+    await store.queueTool({ executionId, input });
+    await store.claimTool(executionId);
+    await store.finishTool({
+      executionId,
+      status: 'succeeded',
+      result: {
+        type: 'text',
+        filePath,
+        content,
+        startLine: 1,
+        endLine: 100,
+        nextOffset: null,
+        truncated: false,
+        truncationReason: null,
+        isPartialView: false,
+        sizeBytes: Buffer.byteLength(content),
+        mtimeMs: 1000,
+        revision: 'c'.repeat(64),
+      } as never,
+    });
+  }
+  await store.finishRun({
+    runId,
+    revision: parts.length + 1,
+    parts: (await store.getMessage(messageId))!.parts,
+    status: 'completed',
+  });
+  return { runId, contents };
+}
+
+test(
+  '聊天历史交接：同一运行的工具结果按调用顺序共享 192 KiB 模型预算',
+  { timeout: 15000 },
+  async (t) => {
+    const { store, start } = await historyFixture(t);
+    const { runId, contents } = await readBudgetHistory(store);
+    const { run, requests } = await start(
+      {},
+      {
+        contextWindow: 200000,
+        async *stream() {
+          yield { type: 'text-delta', delta: '正常回答' };
+          yield { type: 'finish', finishReason: 'stop' };
+        },
+      },
+    );
+    assert.equal(run.status, 'completed');
+    const messages = requests[0]!.messages;
+    const toolValues = messages
+      .filter((message) => message.role === 'tool')
+      .map((message) => {
+        const content = message.content as {
+          type: string;
+          output?: { type: string; value?: string };
+        }[];
+        assert.equal(content[0]?.type, 'tool-result');
+        assert.equal(content[0]?.output?.type, 'text');
+        return content[0]!.output!.value!;
+      });
+    assert.equal(toolValues.length, 4);
+    let budget: ToolResultModelBudget = EMPTY_TOOL_RESULT_MODEL_BUDGET;
+    for (let index = 0; index < 4; index++) {
+      const record = await store.getToolExecution(`read-${index}`);
+      assert.equal(record?.status, 'succeeded');
+      const step = reduceToolResultModelView({
+        toolName: 'Read',
+        rawResult: record!.result,
+        executionId: `read-${index}`,
+        budget,
+      });
+      budget = step.budget;
+      assert.equal(toolValues[index], step.output);
+      const parsed = JSON.parse(toolValues[index]!) as Record<string, unknown>;
+      if (index < 3) {
+        assert.equal(parsed.modelView, undefined);
+        assert.ok(String(parsed.content).length > 0);
+      } else {
+        assert.equal(parsed.content, '');
+        assert.equal(parsed.truncated, true);
+        assert.match(String((parsed.modelView as Record<string, unknown>).notice), /192 KiB/);
+      }
+    }
+    // 原始工具记录仍保留完整内容，预算只影响发给模型的历史投影。
+    const lastRecord = await store.getToolExecution('read-3');
+    assert.equal((lastRecord!.result as { content: string }).content, contents[3]);
+    assert.equal(runId, 'past-read-budget');
+  },
+);
+
+test('运行内工具预算：跨步骤累计并在达到 192 KiB 后降级后续结果', { timeout: 15000 }, async (t) => {
+  const { store, start } = await historyFixture(t);
+  let step = 0;
+  let callIndex = 0;
+  const { run, requests } = await start(
+    {},
+    {
+      contextWindow: 200000,
+      toolsSupported: true,
+      async *stream() {
+        if (step === 0) {
+          step += 1;
+          yield { type: 'tool-call', id: 'call-0', name: 'Read', input: { file_path: 'f0' } };
+          yield { type: 'tool-call', id: 'call-1', name: 'Read', input: { file_path: 'f1' } };
+          yield { type: 'finish', toolCalls: true };
+          return;
+        }
+        if (step === 1) {
+          step += 1;
+          yield { type: 'tool-call', id: 'call-2', name: 'Read', input: { file_path: 'f2' } };
+          yield { type: 'tool-call', id: 'call-3', name: 'Read', input: { file_path: 'f3' } };
+          yield { type: 'finish', toolCalls: true };
+          return;
+        }
+        step += 1;
+        yield { type: 'text-delta', delta: '完成' };
+        yield { type: 'finish', finishReason: 'stop' };
+      },
+    },
+    {
+      store,
+      definitions: [
+        {
+          name: 'Read',
+          description: '读取大文件',
+          inputSchema: z.object({ file_path: z.string() }),
+          execute: async (input: { file_path: string }) => {
+            const index = callIndex++;
+            const content = Array.from(
+              { length: 100 },
+              (_, line) => `${line + 1}\t${index}${'z'.repeat(598)}`,
+            ).join('\n');
+            return {
+              type: 'text',
+              filePath: `/live/${input.file_path}.txt`,
+              content,
+              startLine: 1,
+              endLine: 100,
+              nextOffset: null,
+              truncated: false,
+              truncationReason: null,
+              isPartialView: false,
+              sizeBytes: Buffer.byteLength(content),
+              mtimeMs: 1000,
+              revision: 'd'.repeat(64),
+            };
+          },
+        },
+      ],
+    },
+  );
+  assert.equal(run.status, 'completed');
+  assert.equal(requests.length, 3);
+  const toolValues = (request: Request) =>
+    request.messages
+      .filter((message) => message.role === 'tool')
+      .map((message) => {
+        const content = message.content as {
+          type: string;
+          output?: { type: string; value?: string };
+        }[];
+        return JSON.parse(content[0]!.output!.value!) as Record<string, unknown>;
+      });
+  const afterFirstStep = toolValues(requests[1]!);
+  assert.equal(afterFirstStep.length, 2);
+  for (const value of afterFirstStep) {
+    assert.equal(value.modelView, undefined);
+    assert.ok(String(value.content).length > 0);
+  }
+  const afterSecondStep = toolValues(requests[2]!);
+  assert.equal(afterSecondStep.length, 4);
+  assert.equal(afterSecondStep[2]!.modelView, undefined);
+  assert.equal(afterSecondStep[3]!.content, '');
+  assert.equal(afterSecondStep[3]!.truncated, true);
+  assert.match(
+    String((afterSecondStep[3]!.modelView as Record<string, unknown>).notice),
+    /192 KiB/,
+  );
+});
 
 for (const scenario of ['还原', '投影后超限', '缺少工具记录'] as const) {
   test('聊天历史交接：观察、未知执行和知识结果' + scenario, { timeout: 15000 }, async (t) => {

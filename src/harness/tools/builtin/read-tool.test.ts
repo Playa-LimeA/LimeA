@@ -37,7 +37,8 @@ import { createChatService } from '../../../application/conversations/chat-servi
 import { createConversationStream } from '../../../application/conversations/conversation-stream.ts';
 import { ConversationView } from '../../../ui/default/features/chat/message-events.ts';
 import type { ChatStreamFrame } from '../../../shared/contracts/chat.ts';
-import type { ChatMessage } from '../../../shared/contracts/chat.ts';
+import type { ChatMessage, ChatMessagePart } from '../../../shared/contracts/chat.ts';
+import type { CommandResult } from '../../../shared/contracts/commands.ts';
 import type { ChatToolView } from '../../../shared/contracts/tools/tool.ts';
 import { openDatabase } from '../../../infrastructure/database/open-database.ts';
 import type { DatabaseOptions } from '../../../infrastructure/database/open-database.ts';
@@ -1442,3 +1443,337 @@ for (const protocol of ['chat-completions', 'anthropic', 'responses'] as const)
         await runs.dispose();
       }
     }));
+
+function seededReadPage(
+  filePath: string,
+  startLine: number,
+  endLine: number,
+  content: string,
+  nextOffset: number | null,
+  truncated: boolean,
+  revision = 'b'.repeat(64),
+): ReadResult {
+  return {
+    type: 'text',
+    filePath,
+    content,
+    startLine,
+    endLine,
+    nextOffset,
+    truncated,
+    truncationReason: truncated ? 'lines' : null,
+    isPartialView: false,
+    sizeBytes: Buffer.byteLength(content),
+    mtimeMs: 1000,
+    revision,
+  };
+}
+
+function seededLines(startLine: number, count: number, width: number): string {
+  return Array.from(
+    { length: count },
+    (_, index) => `${startLine + index}\t${'x'.repeat(width)}`,
+  ).join('\n');
+}
+
+async function seedRunTools(
+  store: ConversationStore,
+  runId: string,
+  tools: { name: 'Read' | 'shell'; input: Record<string, unknown>; result: unknown }[],
+) {
+  const stepId = `${runId}-step`;
+  const messageId = `${runId}-out`;
+  await store.beginRun({
+    sessionId: 'session',
+    runId,
+    requestKey: runId,
+    inputMessageId: `${runId}-in`,
+    outputMessageId: messageId,
+    content: '读取并执行',
+    modelRef: 'test/model',
+  });
+  await store.beginModelStep({ runId, stepId, ordinal: 0 });
+  const parts: ChatMessagePart[] = [];
+  const executionIds: string[] = [];
+  for (let ordinal = 0; ordinal < tools.length; ordinal++) {
+    const item = tools[ordinal]!;
+    const executionId = `${runId}-exec-${ordinal}`;
+    executionIds.push(executionId);
+    const callId = `${runId}-call-${ordinal}`;
+    const partId = `${runId}-part-${ordinal}`;
+    const inputText = JSON.stringify(item.input);
+    parts.push({
+      kind: 'tool',
+      state: 'complete',
+      ordinal,
+      partId,
+      text: inputText,
+      startedAt: 1,
+      endedAt: 2,
+      tool: {
+        name: item.name,
+        executionId,
+        stepId,
+        callId,
+        status: 'input-streaming',
+        inputText,
+        startedAt: null,
+        finishedAt: null,
+      },
+    });
+    await store.beginTool({
+      name: item.name,
+      executionId,
+      runId,
+      stepId,
+      callId,
+      messageId,
+      partId,
+      ordinal,
+      revision: ordinal + 1,
+      parts,
+    });
+  }
+  await store.finishModelStep(stepId);
+  for (let ordinal = 0; ordinal < tools.length; ordinal++) {
+    const item = tools[ordinal]!;
+    const executionId = executionIds[ordinal]!;
+    await store.queueTool({ executionId, input: item.input as never });
+    await store.claimTool(executionId);
+    await store.finishTool({
+      executionId,
+      status: 'succeeded',
+      result: item.result as never,
+    });
+  }
+  await store.finishRun({
+    runId,
+    revision: tools.length + 1,
+    parts: (await store.getMessage(messageId))!.parts,
+    status: 'completed',
+  });
+}
+
+function seededCommandResult(executionId: string, stdout: string): CommandResult {
+  return {
+    type: 'command',
+    executionId,
+    jobId: null,
+    status: 'exited',
+    exitCode: 0,
+    terminationReason: null,
+    cleanupState: 'not-required',
+    shell: {
+      id: 'shell',
+      dialect: 'pwsh',
+      file: 'pwsh.exe',
+      args: [],
+      name: 'PowerShell',
+      version: '7',
+      platform: 'win32',
+    },
+    stdout,
+    stderr: '',
+    stdoutBytes: Buffer.byteLength(stdout),
+    stderrBytes: 0,
+    persistedBytes: Buffer.byteLength(stdout),
+    captureTruncated: false,
+    viewTruncated: false,
+    stdoutPath: null,
+    stderrPath: null,
+    logVersion: 'v1',
+    startedAt: 1,
+    finishedAt: 2,
+    deadlineAt: null,
+  };
+}
+
+test('Read 快照的模型可见完整性：单页、多页续读、视图截断与预算降级', async () =>
+  fixture(async ({ store }) => {
+    const small = seededReadPage('small.txt', 1, 1, '1\tok', null, false);
+    await seedRunTools(store, 'small-run', [
+      { name: 'Read', input: { file_path: 'small.txt' }, result: small },
+    ]);
+    const smallSnapshot = await store.getLatestReadSnapshot({
+      sessionId: 'session',
+      filePath: 'small.txt',
+    });
+    assert.equal(smallSnapshot?.modelViewVisible, true);
+    assert.equal(smallSnapshot?.modelViewComplete, true);
+    assert.equal(smallSnapshot?.content, '1\tok');
+
+    const bigContent = seededLines(1, 100, 800);
+    const bigRaw = seededReadPage('big.txt', 1, 100, bigContent, null, false);
+    await seedRunTools(store, 'big-run', [
+      { name: 'Read', input: { file_path: 'big.txt' }, result: bigRaw },
+    ]);
+    const bigSnapshot = await store.getLatestReadSnapshot({
+      sessionId: 'session',
+      filePath: 'big.txt',
+    });
+    assert.equal(bigSnapshot?.modelViewVisible, false);
+    assert.equal(bigSnapshot?.modelViewComplete, false);
+    // 原始记录保持不变，模型视图只影响发送给模型的内容。
+    assert.equal(bigSnapshot?.content, bigContent);
+
+    const page1Content = seededLines(1, 100, 400);
+    const page2Content = seededLines(101, 100, 400);
+    await seedRunTools(store, 'multi-run', [
+      {
+        name: 'Read',
+        input: { file_path: 'multi.txt' },
+        result: seededReadPage('multi.txt', 1, 100, page1Content, 101, true),
+      },
+      {
+        name: 'Read',
+        input: { file_path: 'multi.txt', offset: 101 },
+        result: seededReadPage('multi.txt', 101, 200, page2Content, null, false),
+      },
+    ]);
+    const multiSnapshot = await store.getLatestReadSnapshot({
+      sessionId: 'session',
+      filePath: 'multi.txt',
+    });
+    assert.equal(multiSnapshot?.startLine, 101);
+    assert.equal(multiSnapshot?.modelViewVisible, true);
+    assert.equal(multiSnapshot?.modelViewComplete, true);
+
+    await seedRunTools(store, 'gap-run', [
+      {
+        name: 'Read',
+        input: { file_path: 'gap.txt' },
+        result: seededReadPage('gap.txt', 1, 100, page1Content, 101, true),
+      },
+      {
+        name: 'Read',
+        input: { file_path: 'gap.txt', offset: 102 },
+        result: seededReadPage('gap.txt', 102, 200, seededLines(102, 99, 400), null, false),
+      },
+    ]);
+    const gapSnapshot = await store.getLatestReadSnapshot({
+      sessionId: 'session',
+      filePath: 'gap.txt',
+    });
+    assert.equal(gapSnapshot?.modelViewVisible, true);
+    assert.equal(gapSnapshot?.modelViewComplete, false);
+
+    await seedRunTools(store, 'view-truncated-run', [
+      {
+        name: 'Read',
+        input: { file_path: 'pages.txt' },
+        result: seededReadPage('pages.txt', 1, 100, seededLines(1, 100, 800), 101, true),
+      },
+      {
+        name: 'Read',
+        input: { file_path: 'pages.txt', offset: 101 },
+        result: seededReadPage('pages.txt', 101, 110, seededLines(101, 10, 10), null, false),
+      },
+    ]);
+    const pagesSnapshot = await store.getLatestReadSnapshot({
+      sessionId: 'session',
+      filePath: 'pages.txt',
+    });
+    assert.equal(pagesSnapshot?.modelViewVisible, true);
+    assert.equal(pagesSnapshot?.modelViewComplete, false);
+
+    const budgetTarget = seededReadPage('budget.txt', 1, 40, seededLines(1, 40, 500), null, false);
+    await seedRunTools(store, 'budget-run', [
+      ...Array.from({ length: 4 }, (_, index) => {
+        const executionId = `budget-run-exec-${index}`;
+        return {
+          name: 'shell' as const,
+          input: { command: `echo ${index}` },
+          result: seededCommandResult(executionId, `${index}${'a'.repeat(45000)}`),
+        };
+      }),
+      { name: 'Read', input: { file_path: 'budget.txt' }, result: budgetTarget },
+    ]);
+    const budgetSnapshot = await store.getLatestReadSnapshot({
+      sessionId: 'session',
+      filePath: 'budget.txt',
+    });
+    assert.equal(budgetSnapshot?.modelViewVisible, false);
+    assert.equal(budgetSnapshot?.modelViewComplete, false);
+    assert.equal(budgetSnapshot?.content, budgetTarget.content);
+  }));
+
+test('Write/Edit 按模型可见完整性校验 Read 快照', async () =>
+  fixture(async ({ root }) => {
+    await writeFile(join(root, 'target.txt'), 'alpha\nbeta\n');
+    const reader = createFileReader();
+    const scopeBase = { workspaceRoot: root, signal: new AbortController().signal };
+    const read = await reader.read({ file_path: 'target.txt' }, scopeBase);
+    const files = createFileMutationStore();
+    const write = createWriteTool(files);
+    const edit = createEditTool(files);
+    const toolScope = {
+      ...scopeBase,
+      approvedFile: read.filePath,
+      sessionId: 'session',
+      runId: 'run',
+      messageId: 'message',
+      executionId: 'exec',
+      stepId: 'step',
+    };
+    await assert.rejects(
+      write.execute(
+        { file_path: 'target.txt', content: 'replacement\n' },
+        { ...toolScope, latestReadSnapshot: { ...read, modelViewComplete: false } },
+      ),
+      (error: { code?: string }) => error.code === 'file-read-partial',
+    );
+    // 连续多页读取完整覆盖文件时，最后一页的模型可见完整性可授权整文件覆盖。
+    const multiPageSnapshot = {
+      ...read,
+      content: '2\tbeta',
+      startLine: 2,
+      endLine: 2,
+      modelViewComplete: true,
+    };
+    const written = await write.execute(
+      { file_path: 'target.txt', content: 'replacement\n' },
+      { ...toolScope, latestReadSnapshot: multiPageSnapshot },
+    );
+    assert.equal((written as FileMutationResult).action, 'overwritten');
+    assert.equal(await readFile(join(root, 'target.txt'), 'utf8'), 'replacement\n');
+    // 视图截断（未显式标记时按同一投影判断）也算不完整。
+    await assert.rejects(
+      write.execute(
+        { file_path: 'target.txt', content: 'again\n' },
+        {
+          ...toolScope,
+          latestReadSnapshot: {
+            ...read,
+            content: `1\t${'x'.repeat(70000)}`,
+            endLine: 1,
+          },
+        },
+      ),
+      (error: { code?: string }) => error.code === 'file-read-partial',
+    );
+    await assert.rejects(
+      edit.execute(
+        { file_path: 'target.txt', old_string: 'missing', new_string: 'new' },
+        { ...toolScope, latestReadSnapshot: { ...read, modelViewVisible: false } },
+      ),
+      (error: { code?: string }) => error.code === 'file-read-partial',
+    );
+    // 只是未从第 1 行完整覆盖、但当前页本身完整可见时，Edit 仍按未命中处理。
+    await assert.rejects(
+      edit.execute(
+        { file_path: 'target.txt', old_string: 'missing', new_string: 'new' },
+        {
+          ...toolScope,
+          latestReadSnapshot: {
+            ...read,
+            content: '2\tbeta',
+            startLine: 2,
+            endLine: 2,
+            modelViewVisible: true,
+            modelViewComplete: false,
+          },
+        },
+      ),
+      (error: { code?: string }) => error.code === 'file-match-not-found',
+    );
+  }));

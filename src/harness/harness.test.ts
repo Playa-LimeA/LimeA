@@ -2918,7 +2918,7 @@ test('超长历史裁去较新组后没有助手边界时拒绝发送部分历�
           callId: 'oversized-result',
           name: 'Read',
           input: {},
-          result: { type: 'command', stdout: 'x'.repeat(8 * 1024 * 1024 - 300000) },
+          result: { type: 'knowledge', content: 'x'.repeat(8 * 1024 * 1024 - 300000) },
         };
       },
     };

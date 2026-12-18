@@ -120,6 +120,7 @@ import {
   type ToolStatus,
 } from './read.ts';
 import {
+  COMMAND_MODEL_MAX_BYTES,
   shellInputSchema,
   commandResultSchema,
   jobInputSchema,
@@ -410,7 +411,8 @@ export function parseToolResult(name: ToolName, value: unknown): ToolResult {
                   : name === 'shell'
                     ? commandResultSchema.parse(value)
                     : jobResultSchema.parse(value);
-  if (name !== 'Read' && new TextEncoder().encode(JSON.stringify(result)).byteLength > 30_000)
+  const resultLimit = name === 'shell' || name === 'job' ? COMMAND_MODEL_MAX_BYTES : 30_000;
+  if (name !== 'Read' && new TextEncoder().encode(JSON.stringify(result)).byteLength > resultLimit)
     throw new Error('tool-result-too-large');
   return result;
 }

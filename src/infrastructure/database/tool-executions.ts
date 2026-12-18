@@ -14,6 +14,7 @@ import { writeMessageParts } from './message-parts.ts';
 import { fail } from './errors.ts';
 import { createToolPolicyRecorder } from './tool-policies.ts';
 import type { ReadResult } from '../../shared/contracts/tools/read.ts';
+import { readModelViewCoverage } from './read-coverage.ts';
 
 const id = z.string().min(1).max(192);
 /** 所有执行状态都在短事务内提交；网络和磁盘读取不持有事务。 */
@@ -43,12 +44,23 @@ export function createToolRepositories(
         .parse(value);
       const row = db
         .prepare(
-          "SELECT t.result_json AS resultJson FROM tool_executions t JOIN runs r ON r.run_id=t.run_id WHERE r.session_id=? AND t.name='Read' AND t.status='succeeded' AND json_extract(t.result_json,'$.filePath')=? ORDER BY t.finished_at DESC,t.created_at DESC,t.ordinal DESC LIMIT 1",
+          "SELECT t.execution_id AS executionId, t.run_id AS runId, t.result_json AS resultJson FROM tool_executions t JOIN runs r ON r.run_id=t.run_id WHERE r.session_id=? AND t.name='Read' AND t.status='succeeded' AND json_extract(t.result_json,'$.filePath')=? ORDER BY t.finished_at DESC,t.created_at DESC,t.ordinal DESC,t.execution_id DESC LIMIT 1",
         )
         .get(input.sessionId, input.filePath);
-      return row?.['resultJson']
-        ? (parseToolResult('Read', JSON.parse(String(row['resultJson']))) as ReadResult)
-        : null;
+      if (!row?.['resultJson']) return null;
+      const latest = parseToolResult('Read', JSON.parse(String(row['resultJson']))) as ReadResult;
+      const coverage = readModelViewCoverage(db, {
+        sessionId: input.sessionId,
+        filePath: input.filePath,
+        latest,
+        latestExecutionId: String(row['executionId']),
+        latestRunId: String(row['runId']),
+      });
+      return {
+        ...latest,
+        modelViewVisible: coverage.visible,
+        modelViewComplete: coverage.complete,
+      };
     },
     beginModelStep(value) {
       const input = z

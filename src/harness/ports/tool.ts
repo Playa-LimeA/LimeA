@@ -2,7 +2,7 @@ import type { FlexibleSchema, ModelMessage } from 'ai';
 import type { ToolName, ToolResult } from '../../shared/contracts/tools/tool.ts';
 import type { FileSearchScope } from './file-search.ts';
 import type { CommandScope } from '../../shared/contracts/commands.ts';
-import type { ReadResult } from '../../shared/contracts/tools/read.ts';
+import type { LatestReadSnapshot } from '../../shared/contracts/tools/read.ts';
 import type { ToolPromptLanguage } from '../../shared/contracts/tools/tool-prompt-language.ts';
 
 export interface ToolScope
@@ -11,7 +11,7 @@ export interface ToolScope
   onStateChanged?: () => Promise<void>;
   searchPlan?: import('../../shared/contracts/web-search.ts').SearchPlan;
   searchLanguage?: string;
-  latestReadSnapshot?: ReadResult | null;
+  latestReadSnapshot?: LatestReadSnapshot | null;
   approvedWebOrigin?: string;
   imageOutputTarget?: import('../../shared/contracts/image-generation.ts').ImageOutputTarget;
   browserOrigins?: string[];

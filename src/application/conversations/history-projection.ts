@@ -7,7 +7,11 @@ import { isTeamDirectSession } from '../../shared/contracts/team-direct.ts';
 import { teamSkillReceipt } from '../../shared/contracts/team-skills.ts';
 import { isTeamLocalReadTool } from '../../shared/contracts/team-notice.ts';
 import { teamReadReceipt } from '../../shared/contracts/team-read.ts';
-import { modelVisibleToolResult } from '../../shared/contracts/tools/tool.ts';
+import {
+  EMPTY_TOOL_RESULT_MODEL_BUDGET,
+  reduceToolResultModelView,
+  type ToolResultModelBudget,
+} from '../../shared/contracts/tools/model-view.ts';
 import { nativeSearchPartSchema } from '../../shared/contracts/tools/web-search.ts';
 import { knowledgeErrorReference } from '../../shared/contracts/tools/knowledge.ts';
 import type { ConversationStore } from '../ports/conversation-store.ts';
@@ -93,26 +97,21 @@ function toolCall({ record, fragment }: LoadedTool) {
   return { type: 'tool-call' as const, toolCallId: record.callId, toolName: record.name, input };
 }
 
-function toolResult({ record }: LoadedTool, teamDirect: boolean): ModelMessage {
-  return {
-    role: 'tool',
-    content: [
-      {
-        type: 'tool-result',
-        toolCallId: record.callId,
-        toolName: record.name,
-        output: record.result
-          ? {
-              type: 'text',
-              value: JSON.stringify(
-                teamDirect && record.result.type === 'skill'
-                  ? teamSkillReceipt(record.result.name)
-                  : teamDirect && isTeamLocalReadTool(record.name)
-                    ? teamReadReceipt
-                    : modelVisibleToolResult(record.result, record.executionId),
-              ),
-            }
-          : {
+function toolResult(
+  { record }: LoadedTool,
+  teamDirect: boolean,
+  budget: ToolResultModelBudget,
+): { message: ModelMessage; budget: ToolResultModelBudget } {
+  if (!record.result) {
+    return {
+      message: {
+        role: 'tool',
+        content: [
+          {
+            type: 'tool-result',
+            toolCallId: record.callId,
+            toolName: record.name,
+            output: {
               type: 'error-text',
               value: knowledgeErrorReference(
                 record.name,
@@ -122,23 +121,60 @@ function toolResult({ record }: LoadedTool, teamDirect: boolean): ModelMessage {
                 record.executionId,
               ),
             },
+          },
+        ],
       },
-    ],
+      budget,
+    };
+  }
+  const projected = reduceToolResultModelView({
+    toolName: record.name,
+    rawResult: record.result,
+    executionId: record.executionId,
+    budget,
+  });
+  const value =
+    teamDirect && record.result.type === 'skill'
+      ? JSON.stringify(teamSkillReceipt(record.result.name))
+      : teamDirect && isTeamLocalReadTool(record.name)
+        ? JSON.stringify(teamReadReceipt)
+        : projected.output;
+  return {
+    message: {
+      role: 'tool',
+      content: [
+        {
+          type: 'tool-result',
+          toolCallId: record.callId,
+          toolName: record.name,
+          output: { type: 'text', value },
+        },
+      ],
+    },
+    budget: projected.budget,
   };
 }
 
-function appendTool(group: ModelMessage[], tool: LoadedTool, text: string, teamDirect: boolean) {
+function appendTool(
+  group: ModelMessage[],
+  tool: LoadedTool,
+  text: string,
+  teamDirect: boolean,
+  budget: ToolResultModelBudget,
+): ToolResultModelBudget {
   if (!terminal(tool)) {
     if (text) group.push({ role: 'assistant', content: text });
     if (tool.observation) group.push(tool.observation);
-    return;
+    return budget;
   }
   group.push({
     role: 'assistant',
     content: [...(text ? [{ type: 'text' as const, text }] : []), toolCall(tool)],
   });
-  group.push(toolResult(tool, teamDirect));
+  const result = toolResult(tool, teamDirect, budget);
+  group.push(result.message);
   if (tool.observation) group.push(tool.observation);
+  return result.budget;
 }
 
 /**
@@ -196,6 +232,7 @@ async function restoreMessage(
   }
   const parts = message.parts;
   const teamDirect = isTeamDirectSession(message.sessionId);
+  let modelBudget: ToolResultModelBudget = EMPTY_TOOL_RESULT_MODEL_BUDGET;
   let text = '';
   let observationIndex = 0;
   // 已判定逐个还原的分组跳过重判，避免从组内第二个调用起又被当作新组。
@@ -249,17 +286,22 @@ async function restoreMessage(
           content.push(toolCall(tools[next++]!));
         }
         group.push({ role: 'assistant', content });
-        group.push(...tools.map((tool) => toolResult(tool, teamDirect)));
+        for (const tool of tools) {
+          const result = toolResult(tool, teamDirect, modelBudget);
+          group.push(result.message);
+          modelBudget = result.budget;
+        }
         index = span.at(-1)!;
         continue;
       }
       singleUntil = span.at(-1)!;
     }
-    appendTool(
+    modelBudget = appendTool(
       group,
       await loadTool(store, message, part.tool.executionId, part.text),
       text,
       teamDirect,
+      modelBudget,
     );
     text = '';
   }

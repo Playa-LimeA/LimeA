@@ -1,9 +1,12 @@
 import type { ChatMessagePart } from '../../shared/contracts/chat.ts';
-import type { ChatToolView, ToolStatus } from '../../shared/contracts/tools/read.ts';
+import type {
+  ChatToolView,
+  LatestReadSnapshot,
+  ToolStatus,
+} from '../../shared/contracts/tools/read.ts';
 import type { ToolName, ToolInput, ToolResult } from '../../shared/contracts/tools/tool.ts';
 import type { PermissionMode } from '../../shared/contracts/workspaces.ts';
 import type { ShellSnapshot } from '../../shared/contracts/commands.ts';
-import type { ReadResult } from '../../shared/contracts/tools/read.ts';
 
 export interface ToolExecutionPolicy {
   executionId: string;
@@ -16,6 +19,7 @@ export interface ToolExecution extends Omit<ChatToolView, 'inputText' | 'result'
   messageId: string;
   result: ToolResult | null;
 }
+
 export interface ToolStore {
   captureToolPolicy(input: ToolExecutionPolicy): Promise<ToolExecutionPolicy | null>;
   beginModelStep(input: { runId: string; stepId: string; ordinal: number }): Promise<void>;
@@ -46,5 +50,8 @@ export interface ToolStore {
     errorCode?: string;
   }): Promise<ToolExecution>;
   getToolExecution(executionId: string): Promise<ToolExecution | null>;
-  getLatestReadSnapshot(input: { sessionId: string; filePath: string }): Promise<ReadResult | null>;
+  getLatestReadSnapshot(input: {
+    sessionId: string;
+    filePath: string;
+  }): Promise<LatestReadSnapshot | null>;
 }

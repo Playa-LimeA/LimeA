@@ -33,6 +33,10 @@ import {
 } from './run-outcome.ts';
 import { executeModelStep, projectInstructionsUserMessage } from './model-step.ts';
 import { executeToolRound } from './tool-round.ts';
+import {
+  EMPTY_TOOL_RESULT_MODEL_BUDGET,
+  type ToolResultModelBudget,
+} from '../../shared/contracts/tools/model-view.ts';
 import { finishRun } from './finish-run.ts';
 import type { StartExternalRun, StartRun, RunControllerOptions, RunTrace } from './run-types.ts';
 export type { StartRun } from './run-types.ts';
@@ -257,6 +261,7 @@ export function createRunController(options: RunControllerOptions) {
         let historyLength = history.length;
         let observedTokens: number | undefined;
         let observedSkillTokens = 0;
+        let modelBudget: ToolResultModelBudget = EMPTY_TOOL_RESULT_MODEL_BUDGET;
         // 特性过滤跟随当前 Driver：轮中换模型后，工具与图片输入能力在下一个 step 重判。
         // WebSearch 的开关与本步 Driver 的搜索计划同源（运行记录的 searchPlan 取自首步
         // Driver），换模型后搜索方式跟随新连接，工具列表与系统提示词不会各说各话。
@@ -567,7 +572,9 @@ export function createRunController(options: RunControllerOptions) {
             controller,
             output,
             trace,
+            modelBudget,
           });
+          modelBudget = round.modelBudget;
           initialTool = round.initialTool;
           if (round.unknown) {
             outcome = failedOutcome('tool-result-unknown');

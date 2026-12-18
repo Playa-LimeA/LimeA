@@ -89,6 +89,15 @@ export const readResultSchema = z
   .refine((value) => new TextEncoder().encode(value.content).byteLength <= READ_MAX_RESULT_BYTES);
 export type ReadResult = z.infer<typeof readResultSchema>;
 export type ReadResultSummary = Omit<ReadResult, 'content' | 'mtimeMs' | 'revision'>;
+/**
+ * 附加在最新 Read 快照上的服务端、不持久化评估：
+ * - `modelViewVisible`：最新一页本身未被模型视图截断或预算降级；
+ * - `modelViewComplete`：模型确实通过该页或到此为止的连续 Read(offset) 链看到了完整文件。
+ */
+export type LatestReadSnapshot = ReadResult & {
+  modelViewVisible?: boolean;
+  modelViewComplete?: boolean;
+};
 export type ToolStatus =
   'input-streaming' | 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled' | 'unknown';
 export type { ChatToolView } from './tool.ts';

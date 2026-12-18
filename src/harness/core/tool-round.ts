@@ -5,7 +5,11 @@ import {
   isBudgetedContextTool,
 } from '../../shared/knowledge-context-budget.ts';
 import { knowledgeErrorReference } from '../../shared/contracts/tools/knowledge.ts';
-import { modelVisibleToolResult } from '../../shared/contracts/tools/tool.ts';
+import {
+  EMPTY_TOOL_RESULT_MODEL_BUDGET,
+  reduceToolResultModelView,
+  type ToolResultModelBudget,
+} from '../../shared/contracts/tools/model-view.ts';
 import type { ToolExecution } from '../ports/tool-store.ts';
 import type { RunRecord } from '../ports/run-store.ts';
 import { dispatchTool } from '../tools/dispatcher.ts';
@@ -26,8 +30,10 @@ export async function executeToolRound(args: {
   controller: Pick<AbortController, 'signal'>;
   output: RunOutput;
   trace: RunTrace;
+  modelBudget?: ToolResultModelBudget;
 }) {
   const { input, record, stepId, stepTools, preferences, controller, output, trace } = args;
+  let modelBudget = args.modelBudget ?? EMPTY_TOOL_RESULT_MODEL_BUDGET;
   const { calls, responseMessages, stepStart, modelMessages, knowledgeBudget, observedTokens } =
     args.step;
   const parts = output.parts;
@@ -131,6 +137,27 @@ export async function executeToolRound(args: {
       break;
     }
     if (updated.status === 'cancelled' || updated.status === 'queued') break;
+    if (updated.result) {
+      const step = reduceToolResultModelView({
+        toolName: updated.name,
+        rawResult: updated.result,
+        executionId: updated.executionId,
+        budget: modelBudget,
+      });
+      modelBudget = step.budget;
+      results.push({
+        role: 'tool',
+        content: [
+          {
+            type: 'tool-result',
+            toolCallId: updated.callId,
+            toolName: updated.name,
+            output: { type: 'text', value: step.output },
+          },
+        ],
+      });
+      continue;
+    }
     results.push({
       role: 'tool',
       content: [
@@ -138,25 +165,20 @@ export async function executeToolRound(args: {
           type: 'tool-result',
           toolCallId: updated.callId,
           toolName: updated.name,
-          output: updated.result
-            ? {
-                type: 'text',
-                value: JSON.stringify(modelVisibleToolResult(updated.result, updated.executionId)),
-              }
-            : {
-                type: 'error-text',
-                value: knowledgeErrorReference(
-                  updated.name,
-                  updated.errorMessage
-                    ? `${updated.errorCode}: ${updated.errorMessage}`
-                    : (updated.errorCode ?? 'read-io-failed'),
-                  updated.executionId,
-                ),
-              },
+          output: {
+            type: 'error-text',
+            value: knowledgeErrorReference(
+              updated.name,
+              updated.errorMessage
+                ? `${updated.errorCode}: ${updated.errorMessage}`
+                : (updated.errorCode ?? 'read-io-failed'),
+              updated.executionId,
+            ),
+          },
         },
       ],
     });
   }
 
-  return { initialTool, unknown, results, responseForContext };
+  return { initialTool, unknown, results, responseForContext, modelBudget };
 }

@@ -33,6 +33,7 @@ import {
   shellInputSchema,
   jobInputSchema,
   COMMAND_LOG_MAX_BYTES,
+  COMMAND_MODEL_MAX_BYTES,
 } from '../../../../out/execution/shared/contracts/commands.js';
 import { openDatabase } from '../../../../out/storage/infrastructure/database/open-database.js';
 import { createChatService } from '../../../../out/execution/application/conversations/chat-service.js';
@@ -1377,7 +1378,7 @@ test('日志共享硬额度，不依赖事后轮询；UTF-8 分页、版本与�
     await request.done;
     const record = await request.record();
     const tool = await request.tool();
-    assert.ok(Buffer.byteLength(JSON.stringify(tool.result)) <= 30000);
+    assert.ok(Buffer.byteLength(JSON.stringify(tool.result)) <= COMMAND_MODEL_MAX_BYTES);
     assert.equal((tool.result as CommandResult).viewTruncated, true);
     let cursor: number | string | null = 0,
       whole = '';
