@@ -33,7 +33,9 @@ import type { DesktopApi } from '../../../../shared/contracts/app';
 import type { MessageImageNavigation } from '../../../../shared/contracts/local-images';
 import { LocalImageHostContext } from '../../components/ai-elements/local-image';
 import type { ChatMessage, ModelSettingsView } from '../../../../shared/contracts/chat';
-import type { FileNavigationRequest, FileReference } from '../../../../shared/file-reference';
+import type { FileNavigationRequest } from '../../../../shared/file-reference';
+import type { OpenFileReference } from '../../components/ai-elements/file-reference-context';
+import { useExternalFileReference } from './files/use-external-file-reference';
 import { CharacterAvatar, characterAvatarUrl } from '../../components/character-avatar';
 import { ConversationCharacterPicker } from './conversation-character-picker';
 import { TooltipProvider } from '../../components/ui/tooltip';
@@ -113,7 +115,7 @@ import { useSessionInputs, withSteers } from './use-session-inputs';
 import { trimInputContext } from '../../../../shared/contracts/message-input-context';
 import { ToolQuestionPrompt } from './tool-question';
 import { ToolApprovalPrompt } from './tool-approval';
-import { ChatErrorNotice } from './chat-notice';
+import { ChatErrorNotice, ChatNotice } from './chat-notice';
 import { useProcessDensity } from '../../theme/appearance-settings-context';
 import { ownsCompactInterruption } from './process-summary';
 import { UserProfileDialog } from './user-profile-dialog';
@@ -998,12 +1000,23 @@ function WorkspaceContent({
     workspaceId: chat.activeSession?.workspaceId,
     activeView,
   };
-  const openFileReference = useCallback(
-    (reference: FileReference, sourceSessionId: string) => {
+  const {
+    open: openExternalReference,
+    error: externalReferenceError,
+    dismiss: dismissExternalError,
+  } = useExternalFileReference(
+    services.files,
+    active && activeView === 'workspace',
+    chat.activeSessionId,
+    chat.activeSession?.workspaceId,
+  );
+  const openFileReference = useCallback<OpenFileReference>(
+    (reference, sourceSessionId, application) => {
       const sessionId = chat.activeSessionId;
       const workspaceId = chat.activeSession?.workspaceId;
       const latest = fileOrigin.current;
       if (
+        !activeRef.current ||
         !sessionId ||
         !workspaceId ||
         sourceSessionId !== sessionId ||
@@ -1012,11 +1025,15 @@ function WorkspaceContent({
         latest.activeView !== 'workspace'
       )
         return;
+      if (application) {
+        void openExternalReference(reference.relativePath, application);
+        return;
+      }
       setFileNavigation({ navigationId: crypto.randomUUID(), sessionId, workspaceId, reference });
       const panel = detailsPanelRef.current;
       if (panel?.isCollapsed()) panel.resize(`${lastDetailsSize.current}%`);
     },
-    [chat.activeSessionId, chat.activeSession?.workspaceId, detailsPanelRef],
+    [chat.activeSessionId, chat.activeSession?.workspaceId, detailsPanelRef, openExternalReference],
   );
   const finishFileNavigation = useCallback((navigationId: string) => {
     setFileNavigation((current) => (current?.navigationId === navigationId ? null : current));
@@ -1291,6 +1308,12 @@ function WorkspaceContent({
         onRetry={() => void conversationCommands.retry()}
       />
       {commandNavigationError && <p role="alert">{t('command.navigationFailed')}</p>}
+      {externalReferenceError && (
+        <ChatNotice
+          title={t(`files.errors.${externalReferenceError}`)}
+          onDismiss={dismissExternalError}
+        />
+      )}
       {nativeWorkControls && (
         <CommandRunActions
           key={chat.activeSessionId}
@@ -2069,6 +2092,7 @@ function WorkspaceContent({
                               : null
                           }
                           onNavigationComplete={finishFileNavigation}
+                          onOpenFileReference={openFileReference}
                           imageNavigation={
                             imageNavigation?.input.sessionId === chat.activeSessionId
                               ? imageNavigation

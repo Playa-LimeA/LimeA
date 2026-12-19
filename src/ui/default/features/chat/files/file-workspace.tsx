@@ -11,7 +11,6 @@ import {
 } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ChevronRight, FolderTree, Info, RefreshCw, Search, X } from 'lucide-react';
-import type { FileExternalOpenIcons } from '../../../../../shared/contracts/files';
 import type { Workspace } from '../../../../../shared/contracts/workspaces';
 import type { FileNavigationRequest } from '../../../../../shared/file-reference';
 import { FileIcon } from '../../../components/file-icon';
@@ -44,7 +43,6 @@ export function FileWorkspace({
   pendingNavigation,
   onNavigationComplete,
   snapshot,
-  getExternalOpenIcons,
   getMessageImage,
   annotations,
   onInsertText,
@@ -59,7 +57,6 @@ export function FileWorkspace({
   pendingNavigation: Omit<FileNavigationRequest, 'sessionId'> | null;
   onNavigationComplete: (navigationId: string) => void;
   snapshot?: Extract<WorkspacePanelTab, { kind: 'image' }> | undefined;
-  getExternalOpenIcons?: (() => Promise<FileExternalOpenIcons>) | undefined;
   getMessageImage?: LocalImagesApi['getMessageImage'];
   annotations?: ImageAnnotationsApi | undefined;
   onInsertText?: ((text: string, sessionId: string) => boolean) | undefined;
@@ -255,7 +252,6 @@ export function FileWorkspace({
               ready={controller.canOpenExternally(externalTarget)}
               pending={state.openingExternally}
               errorId={externalError ? externalOpenErrorId : undefined}
-              getExternalOpenIcons={getExternalOpenIcons}
               open={(application) => controller.openExternally(externalTarget, application)}
             />
           )}

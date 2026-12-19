@@ -12,7 +12,7 @@ import {
 } from 'react';
 import { useTranslation } from 'react-i18next';
 import { cn } from 'cn';
-import { WrapText } from 'lucide-react';
+import { Check, Copy, FileText, WrapText } from 'lucide-react';
 import { cjk } from '@streamdown/cjk';
 import { marked } from 'marked';
 import 'katex/dist/katex.min.css';
@@ -32,6 +32,7 @@ import {
   type ControlsConfig,
 } from 'streamdown';
 import { FileIcon } from '../file-icon';
+import { ExternalFileIcon } from '../external-file-icon';
 import {
   holdBackPendingSyntax,
   streamingRemendOptions,
@@ -68,6 +69,7 @@ import {
   ContextMenu,
   ContextMenuContent,
   ContextMenuItem,
+  ContextMenuSeparator,
   ContextMenuTrigger,
 } from '../ui/context-menu';
 
@@ -225,6 +227,7 @@ function MarkdownLink({
 }: ComponentProps<'a'> & { node?: unknown }) {
   const { t } = useTranslation('shell');
   const [copied, setCopied] = useState(false);
+  const CopyIcon = copied ? Check : Copy;
   const streaming = useContext(OutputStreamingContext);
   const [decorationAnimation, setDecorationAnimation] = useState<TextAnimationStyle>();
   const fileReferences = useContext(FileReferenceContext);
@@ -320,21 +323,33 @@ function MarkdownLink({
             void copyLink();
           }}
         >
+          {reference && <CopyIcon aria-hidden="true" className="size-icon-sm" />}
           {copied ? t('chat.messageCopied') : t(reference ? 'files.copyPath' : 'chat.copyLink')}
         </ContextMenuItem>
-        <ContextMenuItem
-          disabled={
-            (!reference && !citationId && !isExternal) ||
-            Boolean(citationId && !knowledgeReferences)
-          }
-          onSelect={reference || citationId ? openReference : openInBrowser}
-        >
-          {citationId
-            ? t('knowledge.viewCitation')
-            : reference
-              ? t('files.openReference', { path: referencePath })
-              : t('chat.openInBrowser')}
-        </ContextMenuItem>
+        {reference && fileReferences ? (
+          <>
+            <ContextMenuItem onSelect={openReference}>
+              <FileText aria-hidden="true" className="size-icon-sm" />
+              {t('files.openFile')}
+            </ContextMenuItem>
+            <ContextMenuSeparator />
+            <ContextMenuItem onSelect={() => fileReferences.onOpen(reference, 'file-manager')}>
+              <ExternalFileIcon application="file-manager" />
+              {t('files.externalOpen.showInManager')}
+            </ContextMenuItem>
+            <ContextMenuItem onSelect={() => fileReferences.onOpen(reference, 'vscode')}>
+              <ExternalFileIcon application="vscode" />
+              {t('files.externalOpen.openInVSCode')}
+            </ContextMenuItem>
+          </>
+        ) : (
+          <ContextMenuItem
+            disabled={citationId ? !knowledgeReferences : !isExternal}
+            onSelect={citationId ? openReference : openInBrowser}
+          >
+            {t(citationId ? 'knowledge.viewCitation' : 'chat.openInBrowser')}
+          </ContextMenuItem>
+        )}
       </ContextMenuContent>
     </ContextMenu>
   );

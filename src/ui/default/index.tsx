@@ -6,6 +6,7 @@ import { createTheme, MantineProvider } from '@mantine/core';
 import { I18nextProvider } from 'react-i18next';
 import type { UiPlugin } from '../../plugins/renderer/ui-plugin';
 import { PluginToolPresentationProvider } from '../../plugins/renderer/tool-presentation';
+import { ExternalFileIconLoader } from './components/external-file-icon';
 import { WorkspacePage } from './features/chat/workspace-page';
 import { FirstLaunchWizard } from './features/first-launch/first-launch-wizard';
 import { AppearanceSettingsProvider } from './theme/appearance-settings-context';
@@ -55,7 +56,9 @@ export const defaultUi: UiPlugin = {
                 </Suspense>
               ) : (
                 <PluginToolPresentationProvider services={services}>
-                  <WorkspacePage services={services} />
+                  <ExternalFileIconLoader.Provider value={services.files.getExternalOpenIcons}>
+                    <WorkspacePage services={services} />
+                  </ExternalFileIconLoader.Provider>
                 </PluginToolPresentationProvider>
               )}
             </ThemeProvider>

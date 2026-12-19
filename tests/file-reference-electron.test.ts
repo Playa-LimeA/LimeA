@@ -8,6 +8,11 @@ import { DatabaseSync } from 'node:sqlite';
 import { _electron as electron, type ElectronApplication, type Page } from 'playwright';
 import type { DesktopApi } from '../src/shared/contracts/app.ts';
 import type { Workspace } from '../src/shared/contracts/workspaces.ts';
+import {
+  observeExternalFileCalls,
+  prepareEditorExecutable,
+  waitForExternalFileCalls,
+} from './fixtures/external-file-open.ts';
 
 declare const window: Window & { limea: DesktopApi };
 
@@ -93,6 +98,79 @@ function referenceLink(page: Page, target: string, sessionId = primarySession) {
   return page
     .locator(`.chat-message-row[data-message-id="${sessionId}:assistant"]`)
     .getByRole('link', { name: `打开文件引用：${target}`, exact: true });
+}
+
+async function checkReferenceMenu(page: Page, app: ElectronApplication, root: string) {
+  const link = referenceLink(page, largeReference);
+  const menu = page.getByRole('menu');
+  const item = (name: string) => menu.getByRole('menuitem', { name, exact: true });
+  await link.click({ button: 'right' });
+  await item('复制路径').waitFor();
+  assert.deepEqual(await menu.getByRole('menuitem').allTextContents(), [
+    '复制路径',
+    '打开文件',
+    '在文件管理器中显示',
+    '用 VS Code 打开',
+  ]);
+  if (process.platform === 'win32') {
+    const icons = await page.evaluate(() => window.limea.files.getExternalOpenIcons!());
+    assert.ok(icons['file-manager'] && icons.vscode);
+    assert.notEqual(icons['file-manager'], icons.vscode);
+    for (const [label, expected] of [
+      ['在文件管理器中显示', icons['file-manager']],
+      ['用 VS Code 打开', icons.vscode],
+    ] as const) {
+      const icon = item(label).locator('img');
+      assert.equal(await icon.getAttribute('src'), expected);
+      await icon.evaluate((img: HTMLImageElement) => img.decode());
+    }
+  }
+  await mkdir(resolve('artifacts'), { recursive: true });
+  await menu.screenshot({ path: resolve('artifacts/file-reference-menu-test.png') });
+
+  // 仅记录实际写入值，避免覆盖运行测试的用户剪贴板。
+  await page.evaluate(() => {
+    let copied = '';
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: {
+        writeText: async (text: string) => {
+          copied = text;
+        },
+        readText: async () => copied,
+      },
+    });
+  });
+  await item('复制路径').click();
+  await item('已复制').waitFor();
+  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), 'src/large.ts');
+  await page.evaluate(() => Reflect.deleteProperty(navigator, 'clipboard'));
+  await item('在文件管理器中显示').click();
+  assert.deepEqual(await waitForExternalFileCalls(app, 1), [
+    ['reveal', join(root, 'src', 'large.ts')],
+  ]);
+
+  await referenceLink(page, 'docs/中文 (示例).txt:2').click({ button: 'right' });
+  await item('用 VS Code 打开').click();
+  const editor = (await waitForExternalFileCalls(app, 2)).at(-1);
+  assert.equal(editor?.[0], 'editor');
+  assert.equal(editor[2].at(-1), join(root, 'docs', '中文 (示例).txt'));
+  assert.equal(
+    await page.evaluate(() => localStorage.getItem('limea.files.external-open-app')),
+    null,
+  );
+
+  await referenceLink(page, 'missing.ts:2').click({ button: 'right' });
+  await item('在文件管理器中显示').click();
+  const error = page.getByRole('alert').filter({ hasText: '文件已不存在' });
+  await error.getByRole('button', { name: '关闭错误提示' }).click();
+  assert.equal((await waitForExternalFileCalls(app, 2)).length, 2);
+  assert.equal(
+    await page.getByRole('button', { name: '展开右侧栏', exact: true }).isVisible(),
+    true,
+  );
+  await link.click({ button: 'right' });
+  await item('打开文件').click();
 }
 
 async function assertSourceLine(page: Page, line: number, referenced = false) {
@@ -193,9 +271,8 @@ test('持久文件引用打开右栏、深行定位、阅读恢复与工作区�
     // 壳就绪早于聊天后台；复用已有桌面文件回归的服务初始化入口。
     await windowPage.evaluate(() => window.limea.getSkills());
     await windowPage.locator('.cy-composer textarea').waitFor();
-    await application.evaluate(({ BrowserWindow }) =>
-      BrowserWindow.getAllWindows()[0]!.setBounds({ width: 1800, height: 1000 }),
-    );
+    const mainWindow = await application.browserWindow(windowPage);
+    await mainWindow.evaluate((win) => win.setSize(1800, 1000));
     return windowPage;
   };
   try {
@@ -247,14 +324,17 @@ test('持久文件引用打开右栏、深行定位、阅读恢复与工作区�
     await application!.close();
     application = undefined;
     seedReferences(profile, primary, secondary);
+    const { executable, environment } = await prepareEditorExecutable(profile);
+    Object.assign(env, environment);
     page = await launch();
+    await observeExternalFileCalls(application!, executable);
     await page.locator('.sidebar-session').filter({ hasText: '文件引用主工作区' }).first().click();
     const deepLink = referenceLink(page, largeReference);
     await deepLink.waitFor();
     const collapse = page.getByRole('button', { name: '收起右侧栏', exact: true });
     if (await collapse.count()) await collapse.click();
     await page.getByRole('button', { name: '展开右侧栏', exact: true }).waitFor();
-    await deepLink.click();
+    await checkReferenceMenu(page, application!, primary.root);
     await assertSourceLine(page, 5000, true);
     await assertSourceLine(page, 5003, true);
     assert.match(
@@ -374,9 +454,8 @@ test('持久文件引用打开右栏、深行定位、阅读恢复与工作区�
       await page.locator('.file-code-line[data-line="2"]').innerText(),
       /中文路径真实命中/,
     );
-    await application!.evaluate(({ BrowserWindow }) =>
-      BrowserWindow.getAllWindows()[0]!.setBounds({ width: 940, height: 760 }),
-    );
+    const mainWindow = await application!.browserWindow(page);
+    await mainWindow.evaluate((win) => win.setSize(940, 760));
     // 缩窄后文件树会自动收起；等待该状态，避免点击已改名的旧按钮。
     const narrowPreview = page.locator('.file-workspace[data-mode="preview"]:visible');
     await page.waitForFunction(
@@ -392,15 +471,19 @@ test('持久文件引用打开右栏、深行定位、阅读恢复与工作区�
     await assertSourceLine(page, 2, true);
     await page.screenshot({ path: resolve('artifacts/file-reference-narrow.png') });
 
-    await application!.evaluate(({ BrowserWindow }) =>
-      BrowserWindow.getAllWindows()[0]!.setBounds({ width: 1800, height: 1000 }),
-    );
+    await mainWindow.evaluate((win) => win.setSize(1800, 1000));
     await page
       .locator('.sidebar-session')
       .filter({ hasText: '文件引用另一工作区' })
       .first()
       .click();
     const secondLink = referenceLink(page, 'src/large.ts:12', secondarySession);
+    await secondLink.click({ button: 'right' });
+    await page.getByRole('menuitem', { name: '在文件管理器中显示' }).click();
+    assert.deepEqual((await waitForExternalFileCalls(application!, 3)).at(-1), [
+      'reveal',
+      join(secondary.root, 'src', 'large.ts'),
+    ]);
     await secondLink.focus();
     await secondLink.press('Enter');
     await assertSourceLine(page, 12, true);
