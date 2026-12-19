@@ -31,6 +31,9 @@ export function createBackendHost(options: {
   onTeamGroupChanged?: (value: import('../../shared/contracts/team-group').TeamGroupChange) => void;
   onGameCenterEvent?: (value: import('../../shared/contracts/game-center').GameCenterEvent) => void;
   onSpeechEvent?: (value: import('../../shared/contracts/speech').SpeechEvent) => void;
+  onWindowInvalidation?: (
+    change: import('../../shared/contracts/plugin-windows').PluginWindowInvalidation,
+  ) => void;
   onModelProvidersChanged?: () => void;
   onPluginDialog?: (
     request: import('../../shared/contracts/plugin-management').PluginDialogRequest,
@@ -291,6 +294,10 @@ export function createBackendHost(options: {
         }
         if (message.type === 'speech-event') {
           options.onSpeechEvent?.(message.value);
+          return;
+        }
+        if (message.type === 'plugin-window-invalidated') {
+          options.onWindowInvalidation?.(message.change);
           return;
         }
         if (message.type === 'plugin-model-providers-changed') {

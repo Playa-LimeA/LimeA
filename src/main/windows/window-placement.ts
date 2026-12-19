@@ -29,6 +29,7 @@ export function resolveWindowPlacement(
   saved: SavedWindowState | undefined,
   workAreas: WindowBounds[],
   primaryWorkArea: WindowBounds,
+  plugin?: { width: number; height: number; resizable: boolean },
 ): WindowPlacement {
   let workArea = primaryWorkArea;
   let visibleArea = 0;
@@ -46,18 +47,28 @@ export function resolveWindowPlacement(
   const margin = saved ? 0 : 16;
   const availableWidth = Math.max(1, Math.floor(workArea.width - margin * 2));
   const availableHeight = Math.max(1, Math.floor(workArea.height - margin * 2));
-  const minWidth = Math.min(840, Math.max(1, Math.floor(workArea.width - 32)));
-  const minHeight = Math.min(560, Math.max(1, Math.floor(workArea.height - 32)));
+  const minWidth = Math.min(plugin ? 320 : 840, Math.max(1, Math.floor(workArea.width - 32)));
+  const minHeight = Math.min(plugin ? 240 : 560, Math.max(1, Math.floor(workArea.height - 32)));
   const width = Math.round(
     Math.min(
       availableWidth,
-      Math.max(minWidth, saved ? saved.bounds.width : Math.min(2000, workArea.width * 0.88)),
+      Math.max(
+        minWidth,
+        saved && plugin?.resizable !== false
+          ? saved.bounds.width
+          : (plugin?.width ?? Math.min(2000, workArea.width * 0.88)),
+      ),
     ),
   );
   const height = Math.round(
     Math.min(
       availableHeight,
-      Math.max(minHeight, saved ? saved.bounds.height : Math.min(1200, workArea.height * 0.9)),
+      Math.max(
+        minHeight,
+        saved && plugin?.resizable !== false
+          ? saved.bounds.height
+          : (plugin?.height ?? Math.min(1200, workArea.height * 0.9)),
+      ),
     ),
   );
   const center = !saved || visibleArea === 0;
@@ -72,6 +83,6 @@ export function resolveWindowPlacement(
     bounds: { x: Math.round(x), y: Math.round(y), width, height },
     minWidth,
     minHeight,
-    isMaximized: saved?.isMaximized ?? false,
+    isMaximized: plugin?.resizable === false ? false : (saved?.isMaximized ?? false),
   };
 }

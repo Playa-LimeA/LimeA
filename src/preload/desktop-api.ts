@@ -15,7 +15,27 @@ async function invokeCoded<T>(channel: string, input?: unknown): Promise<T> {
 }
 
 export function createDesktopApi(): DesktopApi {
+  // Only an active trusted click (including native keyboard activation) can spend this gesture.
+  let gesture: MouseEvent | undefined;
+  if (process.isMainFrame && typeof window !== 'undefined')
+    window.addEventListener(
+      'click',
+      (event) => {
+        if (!event.isTrusted) return;
+        gesture = event;
+        // Don't retain the last clicked DOM subtree between user actions.
+        setTimeout(() => {
+          if (gesture === event) gesture = undefined;
+        }, 0);
+      },
+      true,
+    );
   return {
+    openPluginWindow(input) {
+      if (!gesture?.eventPhase) return Promise.resolve({ ok: false, code: 'gesture-required' });
+      gesture = undefined;
+      return ipcRenderer.invoke(DESKTOP_IPC.openPluginWindow, input);
+    },
     getExternalWorkState: (sessionId) =>
       ipcRenderer.invoke(DESKTOP_IPC.getExternalWorkState, sessionId),
     reviewExternalWorkApproval: (id) =>

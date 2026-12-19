@@ -3,6 +3,7 @@ import test from 'node:test';
 import {
   pluginManifestSchema,
   pluginPanels,
+  pluginWindows,
   pluginPermissions,
   pluginIconResource,
   pluginPage,
@@ -20,6 +21,45 @@ const base = {
   hostVersion: '>=0.1.0',
   entry: 'backend.mjs',
 };
+test('版本 18 的独立窗口保留版本 17 限制，严格校验声明和默认值', () => {
+  const window = { id: base.id + '.player', title: '播放器', entry: 'ui/main.mjs' };
+  const manifest = { ...base, apiVersion: 18, windows: [window] };
+  assert.deepEqual(pluginWindows(parsePluginManifest(manifest)), [
+    { ...window, width: 960, height: 680, resizable: true },
+  ]);
+  for (const apiVersion of [10, 13, 16, 17])
+    assert.throws(() => parsePluginManifest({ ...manifest, apiVersion }));
+  for (const invalid of [
+    { id: base.id + '.' },
+    { id: 'other.player' },
+    { entry: base.entry },
+    { entry: '../x.mjs' },
+    { entry: 'https://test.org/x.js' },
+    { entry: 'ui/%2f.js' },
+    { title: 'a\u202eb' },
+    { width: 1 },
+    { height: 9999 },
+    { show: true },
+  ]) {
+    assert.throws(
+      () => parsePluginManifest({ ...manifest, windows: [{ ...window, ...invalid }] }),
+      /windows\.0/,
+    );
+  }
+  assert.throws(
+    () => parsePluginManifest({ ...manifest, windows: [window, window] }),
+    /windows\.1\.id/,
+  );
+  assert.throws(() => parsePluginManifest({ ...manifest, windows: Array(5).fill(window) }));
+  assert.throws(
+    () =>
+      parsePluginManifest({
+        ...manifest,
+        modelProviders: [{ id: base.id + '.model', name: 'model' }],
+      }),
+    /permissions/,
+  );
+});
 test('完整插件页独立于连接声明，插图可省略且不能加载外部地址或后台路径', () => {
   const page = { entry: 'page.mjs', description: 'Plugin page', author: 'Fixture' };
   const manifest = pluginManifestSchema.parse({ ...base, apiVersion: 10, page });

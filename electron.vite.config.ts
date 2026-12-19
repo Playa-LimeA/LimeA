@@ -90,6 +90,31 @@ export default defineConfig({
     },
     plugins: [
       migrationBuildGuard(),
+      {
+        name: 'limea-plugin-window-host',
+        async generateBundle() {
+          // The isolated renderer must be available without the dev server, shared chunks or a file:// fallback.
+          const built = await build({
+            configFile: false,
+            logLevel: 'warn',
+            build: {
+              write: false,
+              target: 'es2023',
+              rolldownOptions: {
+                input: resolve('src/renderer/plugin-window/index.ts'),
+                output: { format: 'es', codeSplitting: false },
+              },
+            },
+          });
+          const chunks = (Array.isArray(built) ? built : [built]).flatMap((bundle) =>
+            'output' in bundle ? bundle.output : [],
+          );
+          const chunk = chunks[0];
+          if (chunks.length !== 1 || chunk?.type !== 'chunk')
+            throw new Error('Unexpected plugin window bundle');
+          this.emitFile({ type: 'asset', fileName: 'plugin-window.mjs', source: chunk.code });
+        },
+      },
       knowledgePdfResources(true),
       {
         name: 'limea-knowledge-pdf-worker',
@@ -272,8 +297,11 @@ export default defineConfig({
       // 沙箱预加载只允许 Electron 提供的 require；其余代码打进同一文件。
       externalizeDeps: false,
       rolldownOptions: {
-        input: resolve('src/preload/index.ts'),
-        output: { format: 'cjs', entryFileNames: 'index.cjs' },
+        input: {
+          index: resolve('src/preload/index.ts'),
+          'plugin-window': resolve('src/preload/plugin-window.ts'),
+        },
+        output: { format: 'cjs', entryFileNames: '[name].cjs' },
       },
     },
   },

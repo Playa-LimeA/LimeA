@@ -4,6 +4,7 @@ import type { PluginPageModule } from '@limea/plugin-api/browser';
 import type { PageConnections } from '@limea/plugin-api';
 import type { PluginManagementApi } from '../../shared/contracts/plugin-management';
 import { Button } from '../../ui/default/components/ui/button';
+import { windowAccess } from './open-window';
 import { createSettingsControls } from './settings-controls';
 
 /** Shared module lifecycle for full pages and legacy settings surfaces. */
@@ -13,8 +14,10 @@ export function PluginSurface({
   resourceBase,
   services,
   connections,
+  windows,
 }: {
   pluginId: string;
+  windows?: import('../../shared/contracts/plugin-windows').PluginWindowView | undefined;
   entry: string;
   resourceBase: string;
   services: PluginManagementApi;
@@ -46,6 +49,14 @@ export function PluginSurface({
         language,
         resourceBase,
         signal: controller.signal,
+        ...windowAccess(
+          services,
+          pluginId,
+          windows,
+          language,
+          () =>
+            !controller.signal.aborted && element.isConnected && !!element.getClientRects().length,
+        ),
         controls,
         async command(method, payload) {
           controller.signal.throwIfAborted();
@@ -122,7 +133,17 @@ export function PluginSurface({
       }
       shadow.replaceChildren();
     };
-  }, [element, entry, resourceBase, pluginId, services, connections, language, retry]);
+  }, [
+    element,
+    entry,
+    resourceBase,
+    pluginId,
+    services,
+    connections,
+    language,
+    retry,
+    windows?.activationId,
+  ]);
   return (
     <>
       <div className="plugin-surface" ref={setElement} />

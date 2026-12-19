@@ -1,5 +1,37 @@
 # LimeA 插件契约
 
+## 版本 18 的独立系统窗口
+
+在 `limea.plugin.json` 的 `windows` 数组里添加一个或多个窗口。每项必填 `id`、`title`、`entry`，可选 `width`、`height`、`resizable`。标识使用完整插件标识加点作为前缀，每个声明只打开一份。每个插件最多 4 个声明，全局最多 8 个打开的窗口。顶层后台入口仍需导出 `apply`。可直接导入[双窗秒表示例](../../examples/window-plugin/limea.plugin.json)所在目录。
+
+```json
+{
+  "id": "example.stopwatch.main",
+  "title": "秒表",
+  "entry": "clock.mjs",
+  "width": 510,
+  "height": 340
+}
+```
+
+启用后由用户从插件管理页打开。插件自己的页面、设置弹窗或普通工作区面板也可以在按钮点击处理函数内直接调用 `await context.windows.open('example.stopwatch.main')`。每次真实点击或键盘激活只能发起一次，调用之前不要等待其他任务。成功返回 `opened` 或 `focused`。失败时检查 `error.code`，可能为 `gesture-required`、`unavailable`、`limit-reached`、`canceled` 或 `load-failed`。
+
+窗口模块实现 `@limea/plugin-api/browser` 的 `PluginWindowModule`。例如：
+
+```js
+export function mount(root, context) {
+  const button = document.createElement('button');
+  button.textContent = context.language === 'zh-CN' ? '关闭窗口' : 'Close window';
+  button.onclick = () => context.close();
+  root.append(button);
+  return () => button.remove();
+}
+```
+
+窗口可读取 `windowId`、`language`、`resourceBase`、`signal`，通过 `onVisibilityChange` 订阅可见性，通过 `command` 调用本插件后台。使用 `document.documentElement.dataset.theme` 读取打开时的明暗主题。窗口仅能加载本次入口和 `resources` 中的静态依赖，不能加载远程网页。关闭时及时清理，业务数据在操作发生时保存。详见[窗口接口与生命周期](../../docs/plugins/plugin-windows-design.md)。
+
+## 其他插件接口
+
 接口版本 9 扩展背景 `BackgroundContext`：提供所属插件的 `command`、资源基址、可见性订阅和受控 `setAppearance`。媒体就绪后激活背景，传入 `null` 或停用会恢复默认外观。需要这些能力的插件声明版本 9；旧版清单继续兼容。详细生命周期及独立回环媒体框架见 `docs/plugins/workspace-plugins.md`。
 
 更新后的后台上下文还提供可选的 `images.thumbnail(Uint8Array)`，复用宿主图像解码库。只处理插件传入的字节，不开放路径读取。输入限制 32 MiB、64 MP，输出不超过 320×180 / 128 KiB 的静态 WebP data URL；损坏、不支持或超限返回 `null`。动图封面抽取后续帧避免开场黑屏。兼容旧宿主时先检查 `images`；停用后服务不可调用。

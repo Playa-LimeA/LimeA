@@ -1228,6 +1228,9 @@ export const enUS = {
     about: 'About',
   },
   pluginManager: {
+    openWindow: 'Open window',
+    windowLimit: 'Close one of the 8 open plugin windows first.',
+    windowFailed: 'Could not open the window. Check the plugin and try again.',
     openSettings: 'Settings',
     settingsTitle: '{{name}} · Settings',
     settingsDescription: 'Configure this plugin’s options.',
@@ -1255,6 +1258,7 @@ export const enUS = {
       speech: 'Speech',
       background: 'Wallpaper',
       miniGame: 'Games',
+      window: 'Standalone window',
       teamOffice: 'Team office · member avatars, seats and activity',
       miniApp: 'Apps',
       tab: 'Workspace tab',

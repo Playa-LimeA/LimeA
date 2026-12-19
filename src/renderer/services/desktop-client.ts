@@ -90,6 +90,7 @@ export function createDesktopClient(i18n: i18n): DesktopApi {
     setPluginTeamDirectEnabled: (input) => bridge.setPluginTeamDirectEnabled(input),
     setPluginViewMode: (input) => bridge.setPluginViewMode(input),
     removePlugin: (id) => bridge.removePlugin(id),
+    openPluginWindow: (input) => bridge.openPluginWindow(input),
     pluginCommand: (input) => bridge.pluginCommand(input),
     getTownEventSettings: () => bridge.getTownEventSettings(),
     updateTownEventSettings: (input) => bridge.updateTownEventSettings(input),

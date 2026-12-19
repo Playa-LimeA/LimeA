@@ -1150,6 +1150,9 @@ export const zhCN = {
     about: '介绍',
   },
   pluginManager: {
+    openWindow: '打开窗口',
+    windowLimit: '已打开 8 个插件窗口，请先关闭一个。',
+    windowFailed: '窗口打开失败，请检查插件状态后重试。',
     openSettings: '设置',
     settingsTitle: '{{name}} · 设置',
     settingsDescription: '配置此插件的选项。',
@@ -1177,6 +1180,7 @@ export const zhCN = {
       speech: '语音',
       background: '壁纸',
       miniGame: '小游戏',
+      window: '独立窗口',
       teamOffice: '团队办公室 · 读取成员头像、工位和活动状态',
       miniApp: '小应用',
       tab: '工作区标签',

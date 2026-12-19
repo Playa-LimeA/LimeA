@@ -21,6 +21,7 @@ import type {
   ConnectionApi,
   ConnectionView,
 } from '../../../../shared/contracts/connections';
+import { PluginWindowButton } from './plugin-window-button';
 import { PluginSurface } from '../../../../plugins/renderer/plugin-surface';
 import type { CharacterLibraryApi } from '../../../../shared/contracts/character-library';
 import { PluginTierBadge } from './plugin-tier-badge';
@@ -233,6 +234,7 @@ export function PluginDetailPage({
               {page.author ?? plugin.id} <span aria-hidden="true">·</span> v{plugin.version}
             </p>
           </div>
+          <PluginWindowButton plugin={plugin} services={services} pending={pending} />
           <Popover open={menuOpen} onOpenChange={setMenuOpen}>
             <PopoverTrigger asChild>
               <Button variant="outline">
@@ -291,6 +293,7 @@ export function PluginDetailPage({
         {plugin.status === 'active' ? (
           <>
             <PluginSurface
+              windows={plugin.windows}
               pluginId={plugin.id}
               entry={page.entry}
               resourceBase={page.resourceBase}

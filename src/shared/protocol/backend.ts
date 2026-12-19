@@ -220,6 +220,15 @@ export type BackendOperation =
       input: import('../contracts/speech-channels').MimoReferenceSelection;
       path: string;
     }
+  | {
+      type: 'resolve-plugin-window';
+      target: import('../contracts/plugin-windows').PluginWindowTarget;
+    }
+  | {
+      type: 'plugin-window-command';
+      target: import('../contracts/plugin-windows').PluginWindowTarget;
+      input: import('../contracts/plugin-management').PluginCommandInput;
+    }
   | { type: 'get-plugin-resources' }
   | { type: 'plugin-command'; input: import('../contracts/plugin-management').PluginCommandInput }
   | { type: 'get-town-event-settings' }
@@ -582,6 +591,10 @@ export type BackendEvent =
     }
   | { type: 'file-event'; value: import('../contracts/files').FileEvent }
   | { type: 'speech-event'; value: import('../contracts/speech').SpeechEvent }
+  | {
+      type: 'plugin-window-invalidated';
+      change: import('../contracts/plugin-windows').PluginWindowInvalidation;
+    }
   | { type: 'plugin-model-providers-changed' }
   | {
       type: 'speech-credential-request';

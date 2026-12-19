@@ -19,6 +19,13 @@ test(
     );
     assert.deepEqual(duplicates, []);
 
+    for (const file of [
+      join('out', 'main', 'plugin-window.mjs'),
+      join('out', 'preload', 'plugin-window.cjs'),
+    ]) {
+      const asset = statFile(archive, file);
+      assert.ok('size' in asset && asset.size > 0, file);
+    }
     for (const file of ['index.html', 'renderer-licenses.md']) {
       const entry = statFile(archive, join('out', 'renderer', file));
       assert.ok('size' in entry && entry.size > 0, file);

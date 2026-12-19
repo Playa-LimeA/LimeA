@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { pluginWindowSchema, unsafeTitleCharacter } from './plugin-windows.ts';
 import { memoryDeclarationSchema } from './plugin-memory.ts';
 import { jsonValue } from './json.ts';
 import { pluginId, localAsset, pluginPermissionId } from './plugin-common.ts';
@@ -278,10 +279,10 @@ const townEventsPluginManifestSchema = canvasPluginManifestBase
   })
   .refine(forbidModelProviderPermission, modelProviderPermissionIssue);
 /** 接口版本 17 新增本机模型渠道扩展点（modelProviders），需显式声明 model-provider:local-gateway 权限。 */
-const modelProviderPluginManifestSchema = canvasPluginManifestBase
+const modelProviderBase = canvasPluginManifestBase
   .extend({
     ...teamOfficePluginManifestBase.shape,
-    apiVersion: z.literal(17),
+    apiVersion: z.union([z.literal(17), z.literal(18)]),
     modelProviders: z.array(modelProviderDescriptorSchema).max(4).default([]),
   })
   .refine(validToolContributions)
@@ -307,6 +308,34 @@ const modelProviderPluginManifestSchema = canvasPluginManifestBase
       message: `modelProviders requires ${MODEL_PROVIDER_LOCAL_GATEWAY_PERMISSION} permission`,
     },
   );
+const modelProviderPluginManifestSchema = modelProviderBase.safeExtend({
+  apiVersion: z.literal(17),
+});
+const windowPluginManifestSchema = modelProviderBase
+  .safeExtend({
+    apiVersion: z.literal(18),
+    windows: z.array(pluginWindowSchema).max(4).default([]),
+  })
+  .superRefine((v, ctx) => {
+    if (v.windows.length && unsafeTitleCharacter.test(v.name))
+      ctx.addIssue({ code: 'custom', path: ['name'], message: 'invalid window title' });
+    const ids = new Set<string>();
+    for (const [i, w] of v.windows.entries()) {
+      if (!w.id.startsWith(v.id + '.') || w.id.length <= v.id.length + 1 || ids.has(w.id))
+        ctx.addIssue({
+          code: 'custom',
+          path: ['windows', i, 'id'],
+          message: 'window ids must be unique and prefixed with plugin id',
+        });
+      if (w.entry === v.entry)
+        ctx.addIssue({
+          code: 'custom',
+          path: ['windows', i, 'entry'],
+          message: 'window cannot use backend entry',
+        });
+      ids.add(w.id);
+    }
+  });
 const legacyManifests = [
   legacySearchPluginManifestSchema,
   abilityPluginManifestSchema,
@@ -349,6 +378,7 @@ const legacyManifests = [
   teamOfficePluginManifestSchema,
   townEventsPluginManifestSchema,
   modelProviderPluginManifestSchema,
+  windowPluginManifestSchema,
 ] as const;
 export const pluginManifestSchema = z.union(legacyManifests);
 export type PluginManifest = z.infer<typeof pluginManifestSchema>;
@@ -400,6 +430,9 @@ export function pluginBackgroundResource(manifest: PluginManifest): string | und
 /** 声明式权限列表：旧版本插件视为空。 */
 export function pluginPermissions(manifest: PluginManifest): string[] {
   return 'permissions' in manifest ? manifest.permissions : [];
+}
+export function pluginWindows(manifest: PluginManifest) {
+  return 'windows' in manifest ? manifest.windows : [];
 }
 export function pluginPanels(manifest: PluginManifest) {
   return 'panels' in manifest ? manifest.panels : [];

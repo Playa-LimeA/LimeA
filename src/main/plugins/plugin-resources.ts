@@ -17,6 +17,10 @@ import { type PluginRecord } from '../../shared/contracts/plugin-management';
 export function registerPluginScheme() {
   protocol.registerSchemesAsPrivileged([
     {
+      scheme: 'limea-plugin-window',
+      privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true },
+    },
+    {
       scheme: 'limea-plugin',
       privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true },
     },
@@ -61,6 +65,33 @@ const dataTypes: Record<string, string> = {
   '.mov': 'video/quicktime',
   '.m4v': 'video/x-m4v',
 };
+export async function readPluginFile(
+  checked: Awaited<ReturnType<typeof inspectPlugin>>,
+  name: string,
+) {
+  const type = types[extname(name)];
+  if (
+    !type ||
+    name ===
+      relative(checked.root, resolve(checked.root, checked.manifest.entry)).replaceAll('\\', '/') ||
+    !checked.files.some((p) => p.replaceAll('\\', '/') === name)
+  )
+    return null;
+  const target = resolve(checked.root, name),
+    child = relative(checked.root, target);
+  if (!child || child.startsWith('..') || isAbsolute(child)) return null;
+  const bytes = await readFile(target);
+  if (createHash('sha256').update(bytes).digest('hex') !== checked.hashes[name]) return null;
+  if (
+    type === 'image/svg+xml' &&
+    /<(?:script|foreignObject)\b|\bon\w+\s*=|(?:href|src)\s*=\s*["']\s*(?:https?:|data:|javascript:|\/\/)/i.test(
+      bytes.toString('utf8'),
+    )
+  )
+    return null;
+
+  return { bytes, type };
+}
 export function createPluginResources(options: {
   records: () => Promise<PluginRecord[]>;
   windowUrl: () => string | undefined;
@@ -166,31 +197,9 @@ export function createPluginResources(options: {
           for (const modelProvider of pluginModelProviders(checked.manifest))
             if (modelProvider.icon) declared.add(modelProvider.icon);
           if (!declared.has(name)) return new Response(null, { status: 403 });
-          const type = types[extname(name)];
-          if (
-            !type ||
-            name ===
-              relative(checked.root, resolve(checked.root, checked.manifest.entry)).replaceAll(
-                '\\',
-                '/',
-              ) ||
-            !checked.files.some((p) => p.replaceAll('\\', '/') === name)
-          )
-            return new Response(null, { status: 403 });
-          const target = resolve(checked.root, name),
-            child = relative(checked.root, target);
-          if (!child || child.startsWith('..') || isAbsolute(child))
-            return new Response(null, { status: 403 });
-          const bytes = await readFile(target);
-          if (createHash('sha256').update(bytes).digest('hex') !== checked.hashes[name])
-            return new Response(null, { status: 403 });
-          if (
-            type === 'image/svg+xml' &&
-            /<(?:script|foreignObject)\b|\bon\w+\s*=|(?:href|src)\s*=\s*["']\s*(?:https?:|data:|javascript:|\/\/)/i.test(
-              bytes.toString('utf8'),
-            )
-          )
-            return new Response(null, { status: 403 });
+          const resource = await readPluginFile(checked, name);
+          if (!resource) return new Response(null, { status: 403 });
+          const { bytes, type } = resource;
           return new Response(request.method === 'HEAD' ? null : bytes, {
             headers: {
               'Content-Type': type,

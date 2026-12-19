@@ -1,0 +1,25 @@
+{
+  "id": "example.stopwatch",
+  "name": "双窗秒表",
+  "version": "1.0.0",
+  "apiVersion": 18,
+  "hostVersion": ">=0.1.4 <1",
+  "entry": "backend.mjs",
+  "windows": [
+    {
+      "id": "example.stopwatch.main",
+      "title": "秒表",
+      "entry": "clock.mjs",
+      "width": 510,
+      "height": 340
+    },
+    {
+      "id": "example.stopwatch.display",
+      "title": "计时显示",
+      "entry": "clock.mjs",
+      "width": 380,
+      "height": 244,
+      "resizable": false
+    }
+  ]
+}

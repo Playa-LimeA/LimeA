@@ -1,5 +1,9 @@
 # 工作区插件
 
+## 从面板打开独立窗口（接口版本 18）
+
+有 `windows` 声明的插件可以在可见工作区面板的原生按钮点击事件中直接调用 `context.windows.open(id)`。切换会话或关闭面板后，已打开的窗口继续存在。窗口没有工作区面板的会话上下文，数据通过本插件后台命令共享。团队办公室、背景层、后台和模型工具不获得开窗接口。详见[插件独立窗口](./plugin-windows-design.md)。
+
 ## 陪伴小镇随机事件（接口版本 16）
 
 接口版本 16 在版本 15 基础上新增权限 `character:town-events`（旧版本声明该权限时清单校验拒绝）。仅当插件标识为 `chat.town`、版本为 16 及以上，且同时声明 `character:town-state`、`character:town-residents` 与 `character:town-events` 时，宿主才向后台上下文注入受限的 `AbilityPluginContext.townEvents`（包含 `polish(input)` 与 `getSettings()`），并在插件详情页「入住角色」下方提供总开关（默认关闭）、每日润色上限（默认 3 次，可选 0 / 1 / 3 / 5）与「清空小镇日志」（转发 `clear-town-events`）入口。

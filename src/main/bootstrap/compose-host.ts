@@ -12,6 +12,9 @@ import {
 } from '../../shared/contracts/plugin-management';
 import { app, BrowserWindow, dialog, powerMonitor, safeStorage, screen } from 'electron';
 import log from 'electron-log/main';
+import { createPluginWindows } from '../windows/plugin-windows';
+import { createPluginWindowHost } from '../windows/plugin-window-host';
+import { registerPluginWindowIpc } from '../ipc/plugin-window-ipc';
 import { createWindowManager } from '../windows/window-manager';
 import { createFirstLaunchWindow } from '../windows/first-launch-window';
 import { createGameCenterWindow } from '../windows/game-center-window';
@@ -176,6 +179,7 @@ export function composeHost(
       if (window && !window.isDestroyed() && !window.webContents.isDestroyed())
         window.webContents.send(DESKTOP_IPC.speechEvent, value);
     },
+    onWindowInvalidation: (change) => pluginWindows.invalidate(change),
     onModelProvidersChanged: () => {
       const window = windows.getMainWindow();
       if (window && !window.isDestroyed() && !window.webContents.isDestroyed())
@@ -233,6 +237,7 @@ export function composeHost(
       return { connection, userProfile: profile, ...(effective ? { selection: effective } : {}) };
     },
     onFailure: (error) => {
+      pluginWindows.closeAll();
       void fail(error);
     },
   });
@@ -325,6 +330,21 @@ export function composeHost(
       backend.request({ type: 'save-character-market-preferences', input: { source } }),
     savePermission: (mode) => backend.request({ type: 'save-default-permission', mode }),
   });
+  const pluginWindows = createPluginWindows({
+    root: join(app.getPath('userData'), 'settings', 'plugin-windows'),
+    isQuitting: windowOptions.isQuitting,
+    resolve: (target) => backend.request({ type: 'resolve-plugin-window', target }),
+    areas: () => ({
+      displays: screen.getAllDisplays().map((d) => d.workArea),
+      primary: screen.getPrimaryDisplay().workArea,
+    }),
+    create: (binding, placement, origin, live) =>
+      createPluginWindowHost(binding, placement, origin, live, iconPath),
+    onError: (error) => log.warn('插件窗口操作失败', error),
+  });
+  screen.on('display-removed', pluginWindows.fit);
+  screen.on('display-metrics-changed', pluginWindows.fit);
+  const disposeWindowIpc = registerPluginWindowIpc(pluginWindows, windows.getMainWindow, backend);
   const disposeIpc = registerDesktopIpc(
     windows,
     startup,
@@ -369,6 +389,12 @@ export function composeHost(
         disposeEarlyStartup,
         async () => disposeTray?.(),
         firstLaunch.dispose,
+        async () => {
+          screen.removeListener('display-removed', pluginWindows.fit);
+          screen.removeListener('display-metrics-changed', pluginWindows.fit);
+          await pluginWindows.dispose();
+        },
+        disposeWindowIpc,
         backend.dispose,
         async () => browser.dispose(),
         modelSettings.dispose,

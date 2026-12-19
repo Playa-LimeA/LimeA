@@ -19,6 +19,7 @@ import {
   isConnectorPluginManifest,
   pluginBackgroundResource,
   pluginPanels,
+  pluginWindows,
   pluginSettingsResource,
   pluginIconResource,
   pluginPermissions,
@@ -41,6 +42,12 @@ import type {
   PluginTeamDirectStore,
 } from '../ports/plugin-store.ts';
 
+import {
+  pluginWindowTarget,
+  type PluginWindowBinding,
+  type PluginWindowInvalidation,
+  type PluginWindowTarget,
+} from '../../shared/contracts/plugin-windows.ts';
 type TeamDirectGrantTarget = Omit<ConnectionGrantIdentity, 'grantVersion'>;
 
 function matchesTeamDirectGrantTarget(left: TeamDirectGrantTarget, right: TeamDirectGrantTarget) {
@@ -55,6 +62,7 @@ function matchesTeamDirectGrantTarget(left: TeamDirectGrantTarget, right: TeamDi
 export function createPluginService(options: {
   store: PluginStore & Partial<PluginTeamDirectStore>;
   host: PluginHost;
+  onWindowInvalidation?: (change: PluginWindowInvalidation) => void;
   dataDirectory: string;
   hostVersion?: string;
   currentTeamDirectGrant?: (pluginId: string) => ConnectionGrantIdentity | undefined;
@@ -83,6 +91,32 @@ export function createPluginService(options: {
       ? grant
       : undefined;
   };
+  function resolveWindow(input: PluginWindowTarget): PluginWindowBinding | null {
+    const target = pluginWindowTarget.parse(input);
+    const record = host.installations.get(target.pluginId);
+    const active = host.records.get(target.pluginId);
+    if (
+      !record?.enabled ||
+      !record.installationId ||
+      record.pendingUpdate ||
+      !active ||
+      active.installationId !== record.installationId ||
+      active.digest !== record.digest ||
+      host.failures.has(target.pluginId) ||
+      host.windowActivations.get(target.pluginId) !== target.activationId
+    )
+      return null;
+    const descriptor = pluginWindows(record.manifest).find((w) => w.id === target.windowId);
+    if (!descriptor) return null;
+    return {
+      ...target,
+      installationId: record.installationId,
+      name: record.manifest.name,
+      digest: record.digest,
+      directory: record.directory,
+      descriptor,
+    };
+  }
   const settings = (): PluginSettingsView => ({
     revision: state.revision,
     viewMode: state.viewMode ?? 'auto',
@@ -100,8 +134,19 @@ export function createPluginService(options: {
       if (settingsEntry) capabilities.add('settings');
       for (const panel of pluginPanels(p.manifest)) capabilities.add(panel.placement);
       if ('tools' in p.manifest && p.manifest.tools.length) capabilities.add('tools');
+      const declared = pluginWindows(p.manifest);
+      if (declared.length) capabilities.add('window');
       const loadable = p.enabled && !p.pendingUpdate && !host.failures.has(p.manifest.id);
+      const activationId =
+        loadable && declared.length ? host.windowActivations.get(p.manifest.id) : undefined;
+      const windows = declared.length
+        ? {
+            items: declared.map(({ id, title }) => ({ id, title })),
+            ...(activationId ? { activationId } : {}),
+          }
+        : undefined;
       return {
+        ...(windows ? { windows } : {}),
         id: p.manifest.id,
         name: p.manifest.name,
         ...('skills' in p.manifest
@@ -185,6 +230,7 @@ export function createPluginService(options: {
         panels: loadable
           ? pluginPanels(p.manifest).map((panel) => ({
               ...panel,
+              ...(activationId && windows && panel.placement !== 'teamOffice' ? { windows } : {}),
               pluginId: p.manifest.id,
               resourceBase: `limea-plugin://${p.digest}/`,
               ...('tools' in p.manifest
@@ -213,15 +259,42 @@ export function createPluginService(options: {
     for (const p of state.plugins) host.installations.set(p.manifest.id, p);
   };
   const persist = async (next: typeof state) => {
+    const previous = state;
     state = await options.store.savePluginState({
       expectedRevision: state.revision,
       state: { ...next, revision: state.revision + 1 },
     });
     synchronizeInstallations();
+    for (const old of previous.plugins) {
+      const id = old.manifest.id;
+      const current = host.installations.get(id);
+      const activationId = host.windowActivations.get(id);
+      if (
+        activationId &&
+        (!current?.enabled ||
+          current.pendingUpdate ||
+          current.digest !== old.digest ||
+          current.installationId !== old.installationId)
+      ) {
+        host.windowActivations.delete(id);
+        options.onWindowInvalidation?.({ type: 'revoke', activationId });
+      }
+      if (old.installationId && old.installationId !== current?.installationId)
+        options.onWindowInvalidation?.({ type: 'remove', installationId: old.installationId });
+    }
   };
 
   return {
     tools: host.tools,
+    resolveWindow,
+    async windowCommand(target: PluginWindowTarget, input: PluginCommandInput) {
+      if (!resolveWindow(target) || input.pluginId !== target.pluginId)
+        throw new FileReadError('plugin-command-unknown');
+      const parsed = pluginCommandInputSchema.parse(input);
+      const result = await host.invokeCommand(parsed.pluginId, parsed.method, parsed.payload);
+      if (!resolveWindow(target)) throw new FileReadError('plugin-command-unknown');
+      return result ?? null;
+    },
     resources: (options?: { includeInactiveIcons?: boolean }) =>
       options?.includeInactiveIcons
         ? state.plugins.map((record) =>

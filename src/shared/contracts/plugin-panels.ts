@@ -36,5 +36,6 @@ export type PluginPanelDescriptor = z.infer<typeof teamOfficePanelDescriptorSche
 export interface PluginPanelView extends PluginPanelDescriptor {
   tools?: { id: string; name: string; title: string }[];
   pluginId: string;
+  windows?: import('./plugin-windows.ts').PluginWindowView;
   resourceBase: string;
 }

@@ -13,6 +13,80 @@ import type { PluginState } from '../../shared/contracts/plugin-management.ts';
 import { pluginToolName } from '../../plugins/backend/tool-registry.ts';
 import type { ConnectionGrantIdentity, PluginTeamDirectGrant } from '../ports/plugin-store.ts';
 
+test('独立窗口只向本次启用的插件派发，保存成功后撤销，更新或卸载不能复用旧命令', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'limea-window-'));
+  const directory = join(root, 'source');
+  const pluginId = 'player.test',
+    windowId = pluginId + '.main';
+  const host = createAbilityPluginHost(undefined, undefined, { dataRoot: root });
+  let state: PluginState = { revision: 0, plugins: [] },
+    fail = false;
+  const changes: unknown[] = [];
+  const service = createPluginService({
+    host,
+    dataDirectory: root,
+    onWindowInvalidation: (c) => changes.push(c),
+    store: {
+      getPluginState: async () => structuredClone(state),
+      savePluginState: async (input) => {
+        if (fail) throw new Error('conflict');
+        state = structuredClone(input.state);
+        return state;
+      },
+    },
+  });
+  t.after(async () => {
+    await service.dispose();
+    await rm(root, { recursive: true, force: true, maxRetries: 5 });
+  });
+  await mkdir(directory);
+  const manifest = {
+    id: pluginId,
+    name: 'Player',
+    apiVersion: 18,
+    entry: 'backend.mjs',
+    hostVersion: '>=0.1.0',
+    windows: [{ id: windowId, title: 'Player', entry: 'player.mjs' }],
+  };
+  const save = (version: string) =>
+    writeFile(join(directory, 'limea.plugin.json'), JSON.stringify({ ...manifest, version }));
+  await save('1.0.0');
+  await writeFile(
+    join(directory, 'backend.mjs'),
+    "export function apply(ctx){ctx.commands.register('ping',()=>23)}",
+  );
+  await service.initialize();
+  await assert.rejects(service.import(directory), /windows.0.entry/);
+  await writeFile(join(directory, 'player.mjs'), 'export function mount(){}');
+  const disabled = (await service.import(directory)).plugins[0]!;
+  assert.deepEqual(disabled.windows, { items: [{ id: windowId, title: 'Player' }] });
+  const enable = async () =>
+    (await service.enable(pluginId, true)).plugins[0]!.windows!.activationId!;
+  const target = { pluginId, windowId, activationId: await enable() };
+  const input = { pluginId, method: 'ping' };
+  const binding = service.resolveWindow(target)!;
+  assert.equal(binding.descriptor.width, 960);
+  assert.equal(service.resolveWindow({ ...target, windowId: 'other.main' }), null);
+  assert.equal(await service.windowCommand(target, input), 23);
+  await assert.rejects(service.windowCommand(target, { ...input, pluginId: 'other' }));
+  fail = true;
+  await assert.rejects(service.enable(pluginId, false));
+  fail = false;
+  await service.setViewMode('grid');
+  assert.equal(changes.length, 0);
+  assert.ok(service.resolveWindow(target));
+  await service.enable(pluginId, false);
+  assert.deepEqual(changes, [{ type: 'revoke', activationId: target.activationId }]);
+  const next = { ...target, activationId: await enable() };
+  await assert.rejects(service.windowCommand(target, input));
+  assert.ok(service.resolveWindow(next));
+  await save('2.0.0');
+  assert.equal((await service.import(directory, pluginId)).plugins[0]?.status, 'pending-restart');
+  assert.equal(service.resolveWindow(next), null);
+  assert.deepEqual(changes.at(-1), { type: 'revoke', activationId: next.activationId });
+  await service.remove(pluginId);
+  assert.deepEqual(changes.at(-1), { type: 'remove', installationId: binding.installationId });
+});
 test('memory suppression conflicts reject before persistence and disabling revokes contributions', async () => {
   const root = await mkdtemp(join(tmpdir(), 'limea-memory-plugin-'));
   let state: PluginState = { revision: 0, plugins: [] };

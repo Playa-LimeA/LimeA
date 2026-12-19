@@ -86,6 +86,7 @@ export const DESKTOP_IPC = {
   setPluginTeamDirectEnabled: 'limea:plugin:team-direct-enabled',
   setPluginViewMode: 'limea:plugin:view-mode',
   removePlugin: 'limea:plugin:remove',
+  openPluginWindow: 'limea:plugin:open-window',
   pluginCommand: 'limea:plugin:command',
   getTownEventSettings: 'limea:town:events:settings:get',
   updateTownEventSettings: 'limea:town:events:settings:save',

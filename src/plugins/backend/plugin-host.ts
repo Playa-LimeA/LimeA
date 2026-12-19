@@ -23,6 +23,7 @@ import {
   pluginModelProviders,
   pluginPermissions,
   pluginPanels,
+  pluginWindows,
   pluginSettingsResource,
   pluginPage,
 } from '../../shared/contracts/plugin-manifest.ts';
@@ -120,6 +121,7 @@ export function createAbilityPluginHost(
     { run: (payload?: import('@limea/plugin-api').JsonValue) => unknown; pluginId: string }
   >();
   const installations = new Map<string, PluginRecord>();
+  const windowActivations = new Map<string, string>();
   const records = new Map<string, PluginRecord>();
   const active = new Map<string, Fiber>();
   const tokens = new Map<string, { active: boolean }>();
@@ -141,6 +143,7 @@ export function createAbilityPluginHost(
     providers,
     speechProviders,
     records,
+    windowActivations,
     installations,
     failures,
     registerSpeechBuiltin(provider: SpeechChannelProvider, descriptor: SpeechDescriptor) {
@@ -492,6 +495,7 @@ export function createAbilityPluginHost(
         if (permissions.length)
           console.info(`[LimeA] 插件 ${manifest.id} 声明权限：${permissions.join(', ')}（仅审计）`);
         records.set(manifest.id, record);
+        if (pluginWindows(manifest).length) windowActivations.set(manifest.id, randomUUID());
         failures.delete(manifest.id);
       } catch (error) {
         token.active = false;
@@ -536,6 +540,7 @@ export function createAbilityPluginHost(
       memory.remove(pluginId);
       const token = tokens.get(pluginId);
       if (token) token.active = false;
+      windowActivations.delete(pluginId);
       records.delete(pluginId);
       for (const [id, entry] of speechProviders)
         if (entry.pluginId === pluginId) speechProviders.delete(id);
@@ -565,6 +570,7 @@ export function createAbilityPluginHost(
       modelProviders.dispose();
       commands.clear();
       records.clear();
+      windowActivations.clear();
       active.clear();
     },
     notifyTownCharacterDeleted() {
@@ -699,6 +705,13 @@ export async function inspectPlugin(directory: string) {
   // 背景页是渲染侧入口，与 speech 面板同待遇：必须出现在插件文件清单内。
   if (background && !files.some((f) => f.replaceAll('\\', '/') === background))
     throw searchError('speech-resource-denied');
+  for (const [i, win] of pluginWindows(manifest).entries()) {
+    if (
+      win.entry === entryRelative.replaceAll('\\', '/') ||
+      !files.some((file) => file.replaceAll('\\', '/') === win.entry)
+    )
+      throw new Error(`plugin-manifest-field: windows.${i}.entry: invalid window module`);
+  }
   for (const panel of pluginPanels(manifest))
     for (const asset of [panel.entry, panel.icon])
       if (

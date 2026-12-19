@@ -72,6 +72,7 @@ export function PluginSettingsDialog({
         <div className="plugin-settings-content">
           {plugin.settingsPanel && (
             <PluginSurface
+              windows={plugin.windows}
               pluginId={plugin.id}
               entry={plugin.settingsPanel.entry}
               resourceBase={plugin.settingsPanel.resourceBase}

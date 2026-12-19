@@ -233,6 +233,7 @@ export function startBackend(modelFetch: typeof fetch): void {
     onTeamDesktopReminder: (value) => send({ type: 'team-desktop-reminder', value }),
     onTeamGroupChanged: (value) => send({ type: 'team-group-changed', value }),
     onGameCenterEvent: (value) => send({ type: 'game-center-event', value }),
+    onWindowInvalidation: (change) => send({ type: 'plugin-window-invalidated', change }),
     onModelProvidersChanged: () => send({ type: 'plugin-model-providers-changed' }),
     skipSandboxSetup: process.argv.includes('--skip-sandbox-setup'),
     modelHttpDebug: process.argv.includes('--model-http-debug'),
@@ -365,6 +366,10 @@ export function startBackend(modelFetch: typeof fetch): void {
         return services.speech.prepareMimoReference(operation.input);
       case 'stage-mimo-reference':
         return services.speech.stageMimoReference(operation.input, operation.path);
+      case 'resolve-plugin-window':
+        return services.plugins.resolveWindow(operation.target);
+      case 'plugin-window-command':
+        return services.plugins.windowCommand(operation.target, operation.input);
       case 'get-plugin-resources':
         return services.plugins.resources({ includeInactiveIcons: true });
       case 'plugin-command':

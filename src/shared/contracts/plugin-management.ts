@@ -22,6 +22,7 @@ export type PluginCapability =
   | 'tab'
   | 'teamOffice'
   | 'tools'
+  | 'window'
   | 'settings';
 /** 插件管理页视图偏好；auto 仍按插件数量自适应。 */
 export const pluginViewMode = z.enum(['auto', 'list', 'grid']);
@@ -96,6 +97,7 @@ export interface PluginView {
   backgroundUrl?: string;
   iconUrl?: string;
   capabilities?: PluginCapability[];
+  windows?: import('./plugin-windows.ts').PluginWindowView;
   panels?: PluginPanelView[];
   /** 声明式聊天展示；停用时保留供历史记录使用，不授予执行能力。 */
   tools?: PluginToolPresentation[];
@@ -153,6 +155,9 @@ export const setPluginTeamDirectEnabledSchema = z.discriminatedUnion('enabled', 
 export type SetPluginTeamDirectEnabledInput = z.infer<typeof setPluginTeamDirectEnabledSchema>;
 
 export interface PluginManagementApi {
+  openPluginWindow(
+    input: import('./plugin-windows.ts').PluginWindowRequest,
+  ): Promise<import('./plugin-windows.ts').PluginWindowResult>;
   getPluginSettings(): Promise<PluginSettingsView>;
   importPlugin(updatePluginId?: string): Promise<PluginSettingsView | null>;
   setPluginEnabled(input: { pluginId: string; enabled: boolean }): Promise<PluginSettingsView>;

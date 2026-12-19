@@ -55,6 +55,7 @@ export interface WorkspacePanelCharacter {
 
 /** 可信插件的工作区面板；样式隔离不构成系统权限沙箱。 */
 export interface WorkspacePanelContext {
+  readonly windows?: PluginWindows;
   /** 可选：向当前草稿追加紧凑提示并聚焦，不发送。标签≤40字，正文≤6000字；拒绝时返回 false。 */
   insertPrompt?(prompt: PluginPromptDraft): boolean;
   /** Host-owned reusable canvas; plugins persist documents through managed storage. */
@@ -127,8 +128,29 @@ export interface TeamOfficePanelModule {
   ): void | (() => void) | Promise<void | (() => void)>;
 }
 
+/** 版本 18，主窗口中处于活动状态的声明方可以使用。 */
+export interface PluginWindows {
+  /** 直接响应用户点击调用。已打开的窗口会恢复并聚焦。失败时检查 error.code。 */
+  open(id: string): Promise<'opened' | 'focused'>;
+}
+export interface PluginWindowContext {
+  readonly windowId: string;
+  readonly language: string;
+  readonly resourceBase: string;
+  readonly signal: AbortSignal;
+  command(method: string, payload?: JsonValue): Promise<JsonValue>;
+  onVisibilityChange(listener: (visible: boolean) => void): () => void;
+  close(): Promise<void>;
+}
+export interface PluginWindowModule {
+  mount(
+    container: HTMLElement,
+    context: PluginWindowContext,
+  ): void | (() => void) | Promise<void | (() => void)>;
+}
 /** 插件管理页中的独立设置界面；不绑定聊天、不启动模型运行。 */
 export interface SettingsPanelContext {
+  readonly windows?: PluginWindows;
   language: string;
   resourceBase: string;
   signal: AbortSignal;

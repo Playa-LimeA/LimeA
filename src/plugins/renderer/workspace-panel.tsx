@@ -8,6 +8,7 @@ import type { JsonValue } from '../../shared/contracts/json';
 import type { PluginManagementApi } from '../../shared/contracts/plugin-management';
 import type { PluginPanelView } from '../../shared/contracts/plugin-panels';
 import type { ConversationMode } from '../../shared/conversation-modes';
+import { windowAccess } from './open-window';
 import { PluginPanelSurface, type PanelContextFactory } from './panel-surface';
 import {
   extractTownResidentIds,
@@ -137,6 +138,13 @@ export function PluginWorkspacePanel({
       );
       return {
         ...environment,
+        ...windowAccess(
+          services,
+          pluginId,
+          hostRef.current.panel.windows,
+          environment.language,
+          visible,
+        ),
         canvas: {
           async mount(container, options) {
             signal.throwIfAborted();
@@ -294,6 +302,7 @@ export function PluginWorkspacePanel({
       sessionId,
       workspaceId,
       draftId,
+      panel.windows?.activationId,
       readsCharacterAvatar,
       readsTownResidentAvatars,
       characterId,

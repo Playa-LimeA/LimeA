@@ -34,6 +34,7 @@ import type {
 import { PluginSettingsDialog } from '../../../../plugins/renderer/settings-dialog';
 import type { ConnectionApi } from '../../../../shared/contracts/connections';
 import type { CharacterLibraryApi } from '../../../../shared/contracts/character-library';
+import { PluginWindowButton } from './plugin-window-button';
 import { PluginDetailPage } from './plugin-detail-page';
 import { PluginTierBadge } from './plugin-tier-badge';
 import { pluginPermissionLabel } from './plugin-permission-label';
@@ -51,6 +52,7 @@ type InstalledPlugin = PluginSettingsView['plugins'][number];
 type Filter = 'all' | 'active' | 'disabled' | 'attention';
 type MarketGroupCategory = (typeof pluginCategories)[number];
 type PluginActionProps = {
+  services: PluginManagementApi;
   pending: boolean;
   onToggle: (pluginId: string, enabled: boolean) => void;
   onImport: (pluginId?: string) => void;
@@ -86,6 +88,7 @@ function marketCategoryOf(plugin: InstalledPlugin): MarketGroupCategory {
     plugin.capabilities?.includes('speech') ||
     plugin.capabilities?.includes('miniApp') ||
     plugin.capabilities?.includes('tab') ||
+    plugin.capabilities?.includes('window') ||
     plugin.capabilities?.includes('settings')
   )
     return 'efficiency';
@@ -207,6 +210,7 @@ function PluginActionsMenu({
 
 function PluginCard({
   plugin,
+  services,
   pending,
   onToggle,
   onImport,
@@ -298,6 +302,12 @@ function PluginCard({
           <span>{t('pluginManager.toggle')}</span>
         </label>
         <div className="plugin-manager-actions">
+          <PluginWindowButton
+            compact={!!plugin.page}
+            plugin={plugin}
+            pending={pending}
+            services={services}
+          />
           <OpenPluginButton plugin={plugin} onOpen={onOpenPage} />
           <PluginSettingsButton
             plugin={plugin}
@@ -319,6 +329,7 @@ function PluginCard({
 
 function PluginRow({
   plugin,
+  services,
   pending,
   onToggle,
   onImport,
@@ -398,6 +409,12 @@ function PluginRow({
           checked={plugin.enabled}
           disabled={pending}
           onCheckedChange={(enabled) => onToggle(plugin.id, enabled)}
+        />
+        <PluginWindowButton
+          compact={!!plugin.page}
+          plugin={plugin}
+          pending={pending}
+          services={services}
         />
         <OpenPluginButton plugin={plugin} onOpen={onOpenPage} />
         <PluginSettingsButton plugin={plugin} pending={pending} onOpen={onOpenSettings} />
@@ -591,6 +608,7 @@ export function PluginManagementPage({
   const view =
     viewMode === 'auto' ? (plugins.length >= VIEW_LIST_THRESHOLD ? 'list' : 'grid') : viewMode;
   const actionProps: PluginActionProps = {
+    services,
     pending,
     onToggle,
     onImport,

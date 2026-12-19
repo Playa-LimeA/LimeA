@@ -246,6 +246,9 @@ export function composeServices(options: {
   onTeamGroupChanged?: (event: TeamGroupChange) => void;
   onGameCenterEvent?: (event: GameCenterEvent) => void;
   onSpeechEvent?: (value: SpeechEvent) => void;
+  onWindowInvalidation?: (
+    change: import('../../shared/contracts/plugin-windows').PluginWindowInvalidation,
+  ) => void;
   onModelProvidersChanged?: () => void;
   resolveSpeechCredential?: (request: {
     providerId: string;
@@ -582,6 +585,7 @@ export function composeServices(options: {
       : {}),
   });
   const plugins = createPluginService({
+    ...(options.onWindowInvalidation ? { onWindowInvalidation: options.onWindowInvalidation } : {}),
     host: pluginHost,
     store: database.store,
     dataDirectory: options.dataDirectory,
