@@ -1,5 +1,6 @@
 import { parsePartialJson } from 'ai';
 import type { ModelDriver } from '../../harness/ports/model-driver.ts';
+import { submitProposalName } from '../../shared/games/limea-world/chat-proposal.ts';
 import { replyTableName } from '../../shared/games/reply-table.ts';
 
 // 只为短回复解析有界前缀。超限、格式不明或没有增量时，等私有模型返回校验后的结果。
@@ -15,7 +16,7 @@ async function readNote(raw: string, fromText: boolean) {
   }
 }
 
-/** 只旁观私有 respond 的参数和兼容文本，不改变原流和最终校验。 */
+/** 只旁观私有发言的顶层 note 和兼容文本，不改变原流和最终校验。 */
 export function withGameReplyPreview(
   driver: ModelDriver,
   preview: (text: string) => void,
@@ -28,16 +29,16 @@ export function withGameReplyPreview(
       if (
         !input.privateTask ||
         !input.exclusiveTools ||
-        !(
-          input.tools?.length === 1 ||
-          (input.tools?.length === 2 && input.tools[1]?.name === replyTableName)
-        ) ||
+        input.tools
+          ?.slice(1)
+          .some((t) => t.name !== replyTableName && t.name !== submitProposalName) ||
         !respond ||
         !respond.endsWith('_respond')
       ) {
         yield* driver.stream(input);
         return;
       }
+      const allowProposal = input.tools?.some((tool) => tool.name === submitProposalName);
       function publish(text: string) {
         if (input.signal.aborted || text === shown) return;
         shown = text;
@@ -57,7 +58,10 @@ export function withGameReplyPreview(
         ) {
           raw = undefined;
           publish('');
-        } else if (event.type === 'tool-input-start' && event.name === respond) {
+        } else if (
+          event.type === 'tool-input-start' &&
+          (event.name === respond || (allowProposal && event.name === submitProposalName))
+        ) {
           toolId = event.id;
           raw = '';
           publish('');

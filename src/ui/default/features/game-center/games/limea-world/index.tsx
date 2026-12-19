@@ -35,6 +35,10 @@ export default function WorldPage(props: GamePageProps) {
   const { world: w, loading, busy, error, act } = client;
   const [panel, setPanel] = useState<Panel | null>(null);
   const [selected, select] = useState<number | null>(null);
+  // 从会话打开的详情沿用提案或项目页，保留原会话实例和未发送的草稿。
+  const fromChat =
+    panel === 'staff' && selected !== null ? w?.projects.find((p) => p.id === selected) : null;
+  const section = fromChat ? (fromChat.status === 'idea' ? 'ideas' : 'projects') : panel;
   const computer = useComputer(w?.id);
   const dock = useRef<HTMLElement>(null);
   const previousPanel = useRef<Panel | null>(null);
@@ -79,7 +83,7 @@ export default function WorldPage(props: GamePageProps) {
   }, [w?.id, backToOffice]);
 
   return (
-    <div className="lw" data-day={w?.day} data-page={w && panel ? panel : 'office'}>
+    <div className="lw" data-day={w?.day} data-page={w && section ? section : 'office'}>
       <div className="lw-viewport" hidden={!!w && !!panel}>
         <Office
           open={(id) => {
@@ -178,17 +182,17 @@ export default function WorldPage(props: GamePageProps) {
               </nav>
             </>
           )}
-          {panel && (
-            <section key={panel} className="lw-page" aria-label={t(panel)} data-section={panel}>
+          {section && (
+            <section key={panel} className="lw-page" aria-label={t(section)} data-section={section}>
               <div className="lw-heading">
                 <button
                   onClick={selected === null ? backToOffice : () => select(null)}
-                  data-action={selected === null ? 'office' : 'list'}
+                  data-action={fromChat ? 'chat' : selected === null ? 'office' : 'list'}
                 >
                   <ArrowLeft size={17} />
-                  {t(selected === null ? 'home' : 'backList')}
+                  {t(fromChat ? 'backChat' : selected === null ? 'home' : 'backList')}
                 </button>
-                <h2>{t(panel)}</h2>
+                <h2>{t(section)}</h2>
                 <div className="lw-identity">
                   <Brand name={w.company} />
                   <div>
@@ -202,14 +206,16 @@ export default function WorldPage(props: GamePageProps) {
                 </div>
               </div>
               <div className="lw-scroll">
-                {panel === 'staff' && <Chat client={client} w={w} />}
-                {(panel === 'projects' || panel === 'ideas') && (
+                {panel === 'staff' && (
+                  <Chat client={client} w={w} selected={fromChat?.id ?? null} onSelect={select} />
+                )}
+                {(section === 'projects' || section === 'ideas') && (
                   <Projects
                     selected={selected}
                     onSelect={select}
                     client={client}
                     w={w}
-                    ideas={panel === 'ideas'}
+                    ideas={section === 'ideas'}
                   />
                 )}
                 {panel === 'money' && <Ledger client={client} w={w} />}

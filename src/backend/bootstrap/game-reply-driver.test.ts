@@ -1,0 +1,157 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { getOfferingsOfProvider } from '@limea/model-catalog';
+import { z } from 'zod';
+import { prompt, proposalReply, responseFor } from '../../application/games/limea-world/agents.ts';
+import { initial, plan } from '../../application/games/limea-world/rules.ts';
+import { createPrivateModel } from '../../harness/core/private-model.ts';
+import { DEFAULT_USER_PROFILE } from '../../shared/contracts/user-profile.ts';
+import { submitProposalName } from '../../shared/games/limea-world/chat-proposal.ts';
+import { replyTableName } from '../../shared/games/reply-table.ts';
+import { withGameReplyPreview } from './game-reply-preview.ts';
+import { withGameReplyTools } from './game-reply-tools.ts';
+import { createModelDriver } from './model-driver.ts';
+
+const respond = 'plugin_0000000000000000_respond';
+const note = '先做试点';
+const proposal = {
+  author: 'product',
+  title: '跟拍日历',
+  description: '排好拍摄日程',
+  readme: '## 内部计划\n先招募十人。',
+  cost: 3000,
+  price: 19,
+  channel: 'forum',
+};
+const table = { title: '预算', columns: ['项目', '金额'], rows: [['跟拍', '3000']] };
+
+// 只替换供应商网络响应。工具声明、增量参数、回执都走实际协议适配和私有驱动。
+function toolStream(name: string, args: unknown) {
+  function frame(delta: unknown, finish_reason: string | null = null) {
+    return (
+      'data: ' +
+      JSON.stringify({
+        id: 'local',
+        object: 'chat.completion.chunk',
+        created: 1,
+        model: 'local-test',
+        choices: [{ index: 0, delta, finish_reason }],
+      }) +
+      '\n\n'
+    );
+  }
+  const text = JSON.stringify(args);
+  const split = Math.max(1, text.indexOf('试点'));
+  const first = {
+    index: 0,
+    id: 'call-' + name,
+    type: 'function',
+    function: { name, arguments: text.slice(0, split) },
+  };
+  const last = { index: 0, function: { arguments: text.slice(split) } };
+  return new Response(
+    frame({ role: 'assistant', tool_calls: [first] }) +
+      frame({ tool_calls: [last] }) +
+      frame({}, 'tool_calls') +
+      'data: [DONE]\n\n',
+    { headers: { 'content-type': 'text/event-stream' } },
+  );
+}
+
+test('游戏私有驱动在首轮提供三选一，提案一次结束，表格回执后只给正文工具', async () => {
+  const offering = getOfferingsOfProvider('deepseek').find(
+    (item) => item.apiModelId === 'deepseek-v4-pro',
+  );
+  assert.ok(offering);
+  for (const submit of [true, false]) {
+    const state = initial(
+      '试点公司',
+      [{ role: 'product', characterId: 'p', instruction: '', name: '产品策划', model: '测试' }],
+      1,
+    );
+    const text = submit ? '请提交跟拍日历提案' : '请列表说明预算';
+    const turn = plan(state, { kind: 'ask', role: 'product', text }, 'discussion', 0);
+    const response = responseFor(turn, 'product');
+    const previews: string[] = [];
+    const attachments: unknown[] = [];
+    const requests: {
+      tools: { function: { name: string; parameters: unknown } }[];
+      messages: unknown[];
+      tool_choice?: unknown;
+    }[] = [];
+    const driver = await createModelDriver(
+      {
+        offeringId: offering.id,
+        protocol: 'chat-completions',
+        baseURL: 'http://127.0.0.1:8199/custom',
+        apiKey: 'test-only-key',
+        settings: { maxOutputTokens: 1024 },
+      },
+      undefined,
+      {
+        async fetch(_url, init) {
+          assert.equal(typeof init?.body, 'string');
+          requests.push(JSON.parse(String(init?.body)));
+          if (submit) return toolStream(submitProposalName, { proposal, note });
+          return requests.length === 1
+            ? toolStream(replyTableName, table)
+            : toolStream(respond, {
+                note,
+                title: '预算',
+                price: 19,
+                cost: 3000,
+                channel: 'forum',
+                pick: 0,
+                score: 50,
+              });
+        },
+      },
+      DEFAULT_USER_PROFILE,
+    );
+    const observed = withGameReplyPreview(driver, (text) => previews.push(text));
+    const wrapped = withGameReplyTools(observed, {
+      async beginTableReply(value) {
+        attachments.push(value);
+      },
+      submitProposal(value) {
+        const submission = proposalReply(value, 'product');
+        attachments.push(submission.proposal);
+        return submission.reply;
+      },
+    });
+    const result = await createPrivateModel(wrapped, new AbortController().signal).request({
+      inheritCharacter: true,
+      prompt: prompt(state, turn, 'product', true),
+      outputSchema: z.toJSONSchema(response) as never,
+    });
+    const answer = response.parse(result.value);
+    assert.equal(answer.note, note);
+    assert.equal(answer.title, submit ? proposal.title : '预算');
+    assert.deepEqual(previews, ['先做', note]);
+    assert.deepEqual(attachments, [submit ? proposal : table]);
+    assert.equal(requests.length, submit ? 1 : 2);
+    assert.deepEqual(
+      requests[0]!.tools.map((t) => t.function.name),
+      [respond, replyTableName, submitProposalName],
+    );
+    assert.ok(requests[0]!.tool_choice === undefined || requests[0]!.tool_choice === 'auto');
+    assert.ok(JSON.stringify(requests[0]!.messages).includes(submitProposalName));
+    assert.partialDeepStrictEqual(requests[0]!.tools[2]!.function.parameters, {
+      additionalProperties: false,
+      required: ['note', 'proposal'],
+      properties: {
+        proposal: { additionalProperties: false, properties: { readme: { maxLength: 2000 } } },
+      },
+    });
+    if (!submit) {
+      assert.deepEqual(
+        requests[1]!.tools.map((t) => t.function.name),
+        [respond],
+      );
+      assert.partialDeepStrictEqual(requests[1]!.messages.at(-1), {
+        role: 'tool',
+        tool_call_id: 'call-' + replyTableName,
+      });
+    }
+  }
+});

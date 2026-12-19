@@ -102,6 +102,9 @@ export interface Project {
   revenue: number;
   followers: number;
 }
+export function canPropose(projects: Project[]) {
+  return projects.length < 60 && projects.filter((p) => p.status === 'idea').length < 6;
+}
 export interface Decision {
   role: Role;
   source: 'model' | 'local';
@@ -126,6 +129,8 @@ export interface World {
     room: ChatRoom;
     text: string;
     table?: ReplyTable;
+    /** 仅在发言和提案一起落盘后关联，详情跟随项目当前状态。 */
+    proposalId?: number;
   }[];
   log: Decision[];
   heat: Record<Channel, number>;

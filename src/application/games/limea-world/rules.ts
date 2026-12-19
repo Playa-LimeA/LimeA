@@ -1,5 +1,6 @@
 import {
   callBudget,
+  canPropose,
   channels,
   initialCash,
   lastDay,
@@ -19,6 +20,7 @@ import {
 import { GameCenterError } from '../kernel/model-calls.ts';
 import { randomInt } from '../kernel/rng.ts';
 import type { ResponseData } from './agents.ts';
+import type { ChatProposal } from '../../../shared/games/limea-world/chat-proposal.ts';
 import { ideas } from './briefs.ts';
 
 export type Intent = Exclude<Command, { kind: 'cancel' | 'local' | 'retry' }>;
@@ -87,7 +89,8 @@ function entry(s: State, label: string, amount: number) {
   s.cash += amount;
   s.ledger.push({ day: s.day, label, amount });
 }
-function pitch(s: State, author: Role, answer?: ResponseData) {
+type Brief = Pick<ResponseData, 'title' | 'note' | 'readme' | 'cost' | 'price' | 'channel'>;
+function pitch(s: State, author: Role, answer?: Brief) {
   const n = s.projects.length;
   const content = author === 'growth';
   const index = n === 0 ? 1 : n === 1 ? 2 : content ? [2, 3, 5, 7][n % 4]! : [0, 1, 4, 6][n % 4]!;
@@ -140,7 +143,7 @@ export function plan(s: State, cmd: Intent, id: string, calls: number): Turn {
   requireRule(!s.closed);
   let roles: Role[] = [];
   if (cmd.kind === 'pitch') {
-    requireRule(s.projects.length < 60 && s.projects.filter((p) => p.status === 'idea').length < 6);
+    requireRule(canPropose(s.projects));
     roles = [cmd.role];
   } else if (cmd.kind === 'advance') roles = dayRoles(s);
   else if (cmd.kind === 'ask') roles = cmd.role === 'meeting' ? [...staff] : [cmd.role];
@@ -208,10 +211,66 @@ export function turnMessages(s: State, t: Turn, before?: Role): World['messages'
   }
   return lines;
 }
+export function canSubmitProposal(s: State, t: Turn, role: Role) {
+  if (t.command.kind !== 'ask' || !canPropose(s.projects)) return false;
+  if (Object.values(t.answers).some((answer) => answer?.proposal)) return false;
+  // 开会时优先让实际负责的员工起草。只绑定了助理的对局也能开会征集。
+  return role === 'assistant'
+    ? t.command.role !== 'meeting' || t.actors.length === 1
+    : role === 'product' || role === 'studio' || role === 'growth';
+}
+
+// 本地模拟只接受直接的起草请求。只看当前发言，不把引用、回顾和查询当成指令。
+function requestsDraft(sentence: string) {
+  if (/^(?:please )?(?:draft|write|create|submit) (?:a |one )?(?:new )?proposal\b/i.test(sentence))
+    return true;
+  const request = sentence.replace(
+    /^(?:麻烦|请|能不能|能否|可以|让|你|帮我|直接|再|先|产品策划|制作主管|内容运营|助理|\s)+/,
+    '',
+  );
+  const action = /^(?:给我)?(?:写|起草|生成|提交|拟|做|来[一份个]|征集|出[一份个])|^给我[一份个]/;
+  if (
+    !action.test(request) ||
+    /已有|现有|之前|上次|待批|列表|清单|怎么|如何|写的|写过|写了/.test(request)
+  )
+    return false;
+  return /(?:提案|企划|方案)(?:书)?(?:吧|吗|可以吗|给我|给我看看)?$/.test(request);
+}
+
+function localProposal(t: Turn): ChatProposal['proposal']['author'] | undefined {
+  if (t.command.kind !== 'ask' || t.actors.length) return;
+  const text = t.command.text.replace(/^[ \t]*>.*$|「[^」]*」|“[^”]*”/gm, '').trim();
+  if (!text.split(/[，,。！？!?；;\n]/).some((part) => requestsDraft(part.trim()))) return;
+  const room = t.command.role;
+  if (room !== 'meeting' && room !== 'assistant') return room;
+  if (text.includes('制作主管')) return 'studio';
+  if (text.includes('产品策划')) return 'product';
+  if (text.includes('内容运营')) return 'growth';
+  return /视频|自媒体|赞助/.test(text) && !/工具|软件/.test(text) ? 'growth' : 'product';
+}
+
 function talk(s: State, t: Turn) {
   const lines = turnMessages(s, t);
+  const local = localProposal(t);
+  const speaker = t.command.kind === 'ask' && t.command.role === 'assistant' ? 'assistant' : local;
   for (const line of lines) {
     if (line.role === 'owner') continue;
+    const draft = t.answers[line.role]?.proposal;
+    const author = draft?.author ?? (line.role === speaker ? local : undefined);
+    if (author) {
+      if (canPropose(s.projects)) {
+        const project = pitch(s, author, draft && { ...draft, note: draft.description });
+        line.proposalId = project.id;
+        if (!draft)
+          line.text = `我选了一份本地样例《${project.title}》，预算 **${project.cost} 元**，工期 ${project.days} 天。请看提案。`;
+        record(s, t, line.role, project.title, 'pitch', '对话征集');
+      } else {
+        line.text =
+          s.projects.length >= 60
+            ? '本局已达到 60 个项目的上限。'
+            : '已有 6 份待决定的提案，先处理一份再来征集吧。';
+      }
+    }
     record(s, t, line.role, '已回复', 'talk', line.room === 'meeting' ? '远程会议' : '单独咨询');
   }
   s.messages = s.messages.concat(lines).slice(-100);

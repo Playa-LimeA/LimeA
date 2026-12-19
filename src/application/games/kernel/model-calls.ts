@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { GameMatchRecord, GameModelPurpose, GameStore } from '../../ports/game-store.ts';
 import type { ReplyTable } from '../../../shared/games/reply-table.ts';
+import type { ChatProposal } from '../../../shared/games/limea-world/chat-proposal.ts';
 import type {
   GameCenterErrorCode,
   GameCharacterOption,
@@ -51,6 +52,8 @@ export interface GameModelGateway {
     onReplyPreview?: (text: string) => void;
     /** 表格校验通过后、生成正文前交接两步的调用记录。未提供时不可请求表格。 */
     beginTableReply?: (table: ReplyTable, usage?: unknown) => Promise<void>;
+    /** 把唯一的终结型提案调用转换为角色答复，游戏在回合完成后才写入项目。 */
+    submitProposal?: (input: ChatProposal) => unknown;
     signal: AbortSignal;
   }): Promise<{ value: unknown; usage?: unknown }>;
 }
@@ -104,6 +107,7 @@ export async function callCharacterModel(
     reasoning?: GameReasoning;
     onReplyPreview?: (text: string) => void;
     onReplyTable?: (table: ReplyTable) => void;
+    submitProposal?: (input: ChatProposal) => unknown;
     signal: AbortSignal;
   },
 ): Promise<unknown> {
@@ -134,10 +138,16 @@ export async function callCharacterModel(
     });
     callId = undefined;
   }
-  let usedTable = false;
+  let usedTool = false;
+  function submitProposal(draft: ChatProposal) {
+    if (usedTool || !input.submitProposal) throw new Error('game-proposal-unavailable');
+    input.signal.throwIfAborted();
+    usedTool = true;
+    return input.submitProposal(draft);
+  }
   async function beginTableReply(table: ReplyTable, usage?: unknown) {
-    if (usedTable || !input.onReplyTable) throw new Error('game-table-unavailable');
-    usedTable = true;
+    if (usedTool || !input.onReplyTable) throw new Error('game-table-unavailable');
+    usedTool = true;
     input.signal.throwIfAborted();
     await settle(usage);
     input.signal.throwIfAborted();
@@ -162,6 +172,7 @@ export async function callCharacterModel(
       ...(input.reasoning ? { reasoning: input.reasoning } : {}),
       ...(input.onReplyPreview ? { onReplyPreview: input.onReplyPreview } : {}),
       ...(input.purpose === 'world-ask' && input.onReplyTable ? { beginTableReply } : {}),
+      ...(input.purpose === 'world-ask' && input.submitProposal ? { submitProposal } : {}),
       signal: input.signal,
     });
     await settle(result.usage);

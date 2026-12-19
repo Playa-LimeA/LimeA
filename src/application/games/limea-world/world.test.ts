@@ -9,6 +9,7 @@ import { openDatabase } from '../../../infrastructure/database/open-database.ts'
 import type { GameStore, SyncGameStore } from '../../ports/game-store.ts';
 import type { GameModelGateway } from '../kernel/model-calls.ts';
 import { gameCenterRequestSchema } from '../../../shared/contracts/game-center.ts';
+import type { ChatProposal } from '../../../shared/games/limea-world/chat-proposal.ts';
 import {
   callBudget,
   worldRequestSchema,
@@ -18,7 +19,7 @@ import {
 } from '../../../shared/games/limea-world/world.ts';
 import { withTrustedCreateFields } from '../../../main/settings/game-center-models.ts';
 import { createWorldService } from './service.ts';
-import { initial, plan, resolveTurn } from './rules.ts';
+import { canSubmitProposal, initial, plan, resolveTurn } from './rules.ts';
 import { materials, prompt, responseFor } from './agents.ts';
 
 const output = {
@@ -292,6 +293,193 @@ const cashTable = {
     ['可用资金', '80,000 元'],
   ],
 };
+
+const submission: ChatProposal = {
+  note: '按咱们私下商量的底价做了初稿，等你确认。',
+  proposal: {
+    author: 'studio',
+    title: '随身校色板',
+    description: '手机拍摄时对齐色彩，按套收费。',
+    readme: '## 内部试销\n\n先找三家工作室试用。\n\n![相机](images/camera.webp)',
+    cost: 4600,
+    price: 49,
+    channel: 'forum',
+  },
+};
+
+test('聊天提交一次就生成待批企划，重开后审批才扣款，市场只看到公开简介', async (t) => {
+  const requests: Parameters<GameModelGateway['request']>[0][] = [];
+  const f = await fixture(t, async (req) => {
+    requests.push(req);
+    return { value: req.submitProposal ? req.submitProposal(submission) : output };
+  });
+  const start = await f.run({
+    op: 'create-match',
+    company: '海岛',
+    assignments: [
+      { role: 'product', characterId: 'c1', instruction: '' },
+      { role: 'buyer', characterId: 'c1', instruction: '' },
+    ],
+  });
+  const request = { kind: 'ask', role: 'product', text: '给我写一份校色工具提案' } as const;
+  const key = randomUUID();
+  await f.action(start, request, key);
+  const done = await f.wait((v) => !v.task || v.task.failed);
+  assert.equal(done.task, null);
+  assert.match(requests[0]!.prompt, /submit_proposal/);
+  assert.doesNotMatch(JSON.stringify(requests[0]!.outputSchema), /proposal|readme/);
+  assert.equal(done.calls, 1);
+  assert.equal(done.cash, start.cash);
+  assert.equal(done.ledger.length, 0);
+  assert.equal(done.projects.length, 3);
+  const { author, status, days, readme, description } = done.projects[2]!;
+  assert.equal(author, 'product');
+  assert.equal(status, 'idea');
+  assert.equal(days, 2);
+  assert.equal(readme, submission.proposal.readme);
+  assert.equal(description, submission.proposal.description);
+  assert.equal(done.messages[1]?.proposalId, 3);
+  assert.equal(done.messages[1]?.text, submission.note);
+  assert.equal((await f.action(start, request, key)).projects.length, 3);
+  await f.restart();
+  const resumed = await f.run({ op: 'resume', matchId: done.id });
+  assert.deepEqual(resumed.messages, done.messages);
+  assert.deepEqual(resumed.projects, done.projects);
+  const approved = await f.action(resumed, { kind: 'approve', project: 3, channel: 'forum' });
+  assert.equal(approved.cash, start.cash - submission.proposal.cost);
+  const next = await f.action(approved, { kind: 'advance' });
+  await f.action(next, { kind: 'advance' });
+  const sold = await f.wait((v) => !v.task && v.day === 3);
+  assert.equal(requests[1]?.submitProposal, undefined);
+  assert.match(requests[1]!.prompt, /手机拍摄时对齐色彩/);
+  assert.doesNotMatch(requests[1]!.prompt, /submit_proposal|私下商量|内部试销/);
+  assert.doesNotMatch(JSON.stringify(sold.posts), /私下商量|内部试销/);
+});
+
+test('助理私聊可代内容运营起草，普通答复不能夹带提案，达到待批上限后收起工具', async (t) => {
+  const draft = { ...submission, proposal: { ...submission.proposal, author: 'growth' } } as const;
+  const requests: Parameters<GameModelGateway['request']>[0][] = [];
+  const f = await fixture(t, async (req) => {
+    requests.push(req);
+    if (requests.length === 1) return { value: { ...output, proposal: draft.proposal } };
+    return { value: req.submitProposal ? req.submitProposal(draft) : output };
+  });
+  const start = await f.run({
+    op: 'create-match',
+    company: '海岛',
+    assignments: [{ role: 'assistant', characterId: 'c1', instruction: '' }],
+  });
+  const ask = { kind: 'ask', role: 'assistant', text: '代内容运营提交一份新提案' } as const;
+  await f.action(start, ask);
+  const failed = await f.wait((v) => v.task?.failed === true);
+  assert.equal(failed.projects.length, 2);
+  await f.action(failed, { kind: 'retry' });
+  let done = await f.wait((v) => !v.task);
+  assert.equal(done.projects[2]?.author, 'growth');
+  assert.equal(done.projects[2]?.price, 0);
+  assert.equal(done.messages[1]?.role, 'assistant');
+  for (let i = 0; i < 3; i++) done = await f.action(done, { kind: 'pitch', role: 'product' });
+  await f.action(done, ask);
+  const full = await f.wait((v) => !v.task && v.messages.length === 4);
+  assert.equal(full.projects.length, 6);
+  assert.equal(requests[2]?.submitProposal, undefined);
+  assert.doesNotMatch(requests[2]!.prompt, /submit_proposal|内部试销/);
+  assert.equal(full.messages.at(-1)?.proposalId, undefined);
+});
+
+test('会议中的提案随整轮落盘，取消撤销暂存，重开后只重试未发言的成员', async (t) => {
+  const requests: Parameters<GameModelGateway['request']>[0][] = [];
+  const f = await fixture(t, async (req) => {
+    requests.push(req);
+    if (requests.length === 2 || requests.length === 4) throw new Error('disconnected');
+    return { value: req.submitProposal ? req.submitProposal(submission) : output };
+  });
+  const start = await f.run({
+    op: 'create-match',
+    company: '海岛',
+    assignments: [
+      { role: 'studio', characterId: 'c1', instruction: '' },
+      { role: 'growth', characterId: 'c1', instruction: '' },
+    ],
+  });
+  const ask = { kind: 'ask', role: 'meeting', text: '请制作主管交一份校色工具提案' } as const;
+  await f.action(start, ask);
+  const pending = await f.wait((v) => v.task?.failed === true);
+  assert.equal(pending.projects.length, 2);
+  assert.equal(pending.messages.length, 0);
+  assert.equal(pending.task?.pendingMessages?.at(-1)?.text, submission.note);
+  assert.doesNotMatch(JSON.stringify(pending.task), /proposalId|内部试销/);
+  const cancelled = await f.action(pending, { kind: 'cancel' });
+  assert.deepEqual(cancelled.projects, start.projects);
+  assert.deepEqual(cancelled.messages, start.messages);
+  await f.action(cancelled, ask);
+  await f.wait((v) => v.task?.failed === true && requests.length === 4);
+  await f.restart();
+  const resumed = await f.run({ op: 'resume', matchId: start.id });
+  await f.action(resumed, { kind: 'retry' });
+  const done = await f.wait((v) => !v.task && v.messages.length === 5);
+  assert.deepEqual(
+    requests.map((r) => !!r.submitProposal),
+    [true, false, true, false, false],
+  );
+  assert.doesNotMatch(requests[4]!.prompt, /内部试销|submit_proposal/);
+  assert.equal(done.projects.length, 3);
+  assert.equal(done.projects[2]?.readme, submission.proposal.readme);
+  assert.deepEqual(
+    done.messages.filter((m) => m.proposalId).map((m) => m.role),
+    ['studio'],
+  );
+});
+
+test('本地模拟只响应本轮明确的征集，单轮只交一份，遵守项目总数上限', () => {
+  let state = initial('海岛', [], 123);
+  function ask(text: string) {
+    const turn = plan(state, { kind: 'ask', role: 'meeting', text }, randomUUID(), 0);
+    state = resolveTurn(state, turn);
+  }
+  for (const text of [
+    '帮我盘点一下待批提案',
+    '不用写新方案',
+    '给我看看提案',
+    '你上次写的提案怎么样了？',
+    '我没让你写提案',
+    '给我一份提案列表',
+    '别再写提案了',
+    '请修改已有提案',
+    '> 老板 · 帮我写一份新提案\n\n先讨论一下',
+    '他说「帮我写一份提案」',
+  ])
+    ask(text);
+  assert.equal(state.projects.length, 2);
+  ask('请内容运营写一份短视频提案');
+  assert.equal(state.projects.length, 3);
+  assert.equal(state.messages.at(-1)?.proposalId, 3);
+  assert.equal(state.projects[2]?.author, 'growth');
+  assert.equal(state.cash, 100000);
+  ask('请制作主管写一个视频剪辑工具提案');
+  assert.equal(state.projects[3]?.author, 'studio');
+  ask('帮我写一份图像识别提案，预算 5000 元');
+  assert.equal(state.projects[4]?.author, 'product');
+  ask('Draft a new proposal for me');
+  assert.equal(state.projects[5]?.status, 'idea');
+  ask('帮我写一份新提案');
+  assert.equal(state.projects.length, 6);
+  assert.match(state.messages.at(-3)!.text, /已有 6 份/);
+  state.projects = Array.from({ length: 60 }, (_, i) => ({
+    ...state.projects[0]!,
+    id: i + 1,
+    status: 'sold',
+  }));
+  const turn = plan(
+    state,
+    { kind: 'ask', role: 'product', text: '帮我写一份提案' },
+    randomUUID(),
+    0,
+  );
+  assert.equal(canSubmitProposal(state, turn, 'product'), false);
+  assert.equal(resolveTurn(state, turn).projects.length, 60);
+});
+
 test('私聊表格与正文分步记账并一起存档，下一次提问只带正文', async (t) => {
   const requests: Parameters<GameModelGateway['request']>[0][] = [];
   const f = await fixture(t, async (req) => {
@@ -336,12 +524,12 @@ test('私聊表格与正文分步记账并一起存档，下一次提问只带�
   assert.equal(next.messages.at(-1)?.table, undefined);
   assert.equal(next.calls, 3);
 });
-test('会议表格给后续席位保留额度，最后一次只能回复正文', async (t) => {
+test('会议表格给后续席位保留额度，最后一次还能提交提案', async (t) => {
   const requests: Parameters<GameModelGateway['request']>[0][] = [];
   const f = await fixture(t, async (req) => {
     requests.push(req);
     await req.beginTableReply?.(cashTable);
-    return { value: output };
+    return { value: req.submitProposal ? req.submitProposal(submission) : output };
   });
   const start = await f.run({
     op: 'create-match',
@@ -365,7 +553,11 @@ test('会议表格给后续席位保留额度，最后一次只能回复正文',
   }
   await f.restart();
   const loaded = await f.run({ op: 'resume', matchId: start.id });
-  await f.action(loaded, { kind: 'ask', role: 'meeting', text: '谈谈本月预算' });
+  await f.action(loaded, {
+    kind: 'ask',
+    role: 'meeting',
+    text: '助理列出预算表，产品策划交一份提案',
+  });
   const done = await f.wait((v) => !v.task && v.messages.length === 5);
   assert.equal(done.calls, callBudget);
   assert.deepEqual(
@@ -375,6 +567,8 @@ test('会议表格给后续席位保留额度，最后一次只能回复正文',
   assert.doesNotMatch(requests[1]!.prompt, /render_table|现金分配明细/);
   assert.deepEqual(done.messages[1]?.table, cashTable);
   assert.equal(done.messages[2]?.table, undefined);
+  assert.equal(requests[0]?.submitProposal, undefined);
+  assert.equal(done.messages[2]?.proposalId, 3);
 });
 test('续写失败后重试和取消都不会保留上次附表', async (t) => {
   const done = Promise.withResolvers<{ value: typeof output }>();

@@ -12,6 +12,7 @@ import {
   UsersRound,
 } from 'lucide-react';
 import {
+  canPropose,
   staff,
   type ChatRoom,
   type Role,
@@ -24,6 +25,7 @@ import { plainChatText } from './chat-markup';
 import { MeetingRecap, MeetingWelcome, Suggestions, Workload } from './chat-suggestions';
 import { chatTopics } from './chat-topics';
 import { type Props, useWords } from './panels';
+import { ProposalCard } from './proposals';
 import './conversations.css';
 
 const limit = 360;
@@ -71,7 +73,9 @@ function ReplyWaiting({ meeting, runId }: { meeting: boolean; runId: string }) {
   );
 }
 
-export function Chat({ client, w }: Props) {
+type ChatProps = Props & { selected: number | null; onSelect: (id: number) => void };
+
+export function Chat({ client, w, selected, onSelect }: ChatProps) {
   const t = useWords();
   const [room, setRoom] = useState<ChatRoom>(w.task?.room ?? 'meeting');
   const [drafts, setDrafts] = useState<Partial<Record<ChatRoom, string>>>({});
@@ -84,6 +88,7 @@ export function Chat({ client, w }: Props) {
   const composer = useRef<HTMLTextAreaElement>(null);
   const composing = useRef(false);
   const timeline = useRef<HTMLDivElement>(null);
+  const opened = useRef<number | null>(null);
   const follow = useRef(true);
   const member = (id: Role | 'meeting' | 'owner') => w.people.find((p) => p.role === id);
   const name = (id: Role | 'meeting' | 'owner') => member(id)?.name || t(id);
@@ -111,6 +116,11 @@ export function Chat({ client, w }: Props) {
   const inputLabel = meeting
     ? t(suggesting ? 'chatDiscuss' : 'chatFollow')
     : t('chatMessageTo', { name: name(room) });
+  const placeholder = canPropose(w.projects)
+    ? meeting
+      ? t('chatProposalDiscuss')
+      : t('chatProposalMessage', { name: name(room) })
+    : inputLabel;
   const canSend = !client.busy && !w.task && !w.closed && !!draft.trim() && draft.length <= limit;
   const status =
     w.task?.room &&
@@ -156,9 +166,18 @@ export function Chat({ client, w }: Props) {
   }
 
   useLayoutEffect(() => {
-    if (follow.current && timeline.current)
+    if (selected === null && follow.current && timeline.current)
       timeline.current.scrollTop = empty ? 0 : timeline.current.scrollHeight;
-  }, [room, w.sequence, empty, showTopics, live?.text]);
+  }, [room, w.sequence, empty, showTopics, live?.text, selected]);
+
+  useLayoutEffect(() => {
+    if (opened.current !== null && selected === null) {
+      timeline.current
+        ?.querySelector<HTMLButtonElement>('[data-chat-proposal="' + opened.current + '"]')
+        ?.focus();
+    }
+    opened.current = selected;
+  }, [selected]);
 
   function updateDraft(value: string) {
     setTooLong(value.length > limit);
@@ -194,7 +213,7 @@ export function Chat({ client, w }: Props) {
   }
 
   return (
-    <div className="lw-conversation">
+    <div className="lw-conversation" hidden={selected !== null}>
       <nav className="lw-im-contacts" aria-label={t('chatRooms')}>
         {contacts.map((id) => (
           <Fragment key={id}>
@@ -255,6 +274,13 @@ export function Chat({ client, w }: Props) {
                     )}
                   </div>
                   {m.table && <ChatTable table={m.table} />}
+                  {m.proposalId !== undefined && (
+                    <ProposalCard
+                      p={w.projects.find((p) => p.id === m.proposalId)}
+                      closed={w.closed}
+                      onSelect={onSelect}
+                    />
+                  )}
                 </div>
                 {!w.closed && m !== live && (
                   <button
@@ -294,7 +320,7 @@ export function Chat({ client, w }: Props) {
               ref={composer}
               rows={1}
               aria-label={inputLabel}
-              placeholder={inputLabel}
+              placeholder={placeholder}
               maxLength={limit}
               value={draft}
               onChange={(event) => updateDraft(event.target.value)}

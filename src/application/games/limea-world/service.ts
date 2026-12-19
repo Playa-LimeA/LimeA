@@ -1,6 +1,7 @@
 import { randomInt, randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import type { ReplyTable } from '../../../shared/games/reply-table.ts';
+import type { ChatProposal } from '../../../shared/games/limea-world/chat-proposal.ts';
 import {
   callBudget,
   lastDay,
@@ -20,8 +21,16 @@ import {
   type GameModelGateway,
   type SeatModelAssignment,
 } from '../kernel/model-calls.ts';
-import { prompt, responseFor, type ResponseData } from './agents.ts';
-import { initial, plan, resolveTurn, turnMessages, type State, type Turn } from './rules.ts';
+import { prompt, proposalReply, responseFor, type ResponseData } from './agents.ts';
+import {
+  canSubmitProposal,
+  initial,
+  plan,
+  resolveTurn,
+  turnMessages,
+  type State,
+  type Turn,
+} from './rules.ts';
 
 interface Deps {
   store: GameStore;
@@ -240,6 +249,11 @@ export function createWorldService(deps: Deps): RoutedGameService<WorldRequest> 
               task.command.kind === 'ask' &&
               run.modelCalls + task.actors.filter((r) => !task.answers[r]).length < callBudget;
             let table: ReplyTable | undefined;
+            let submission: ReturnType<typeof proposalReply> | undefined;
+            const submitProposal = (input: ChatProposal) => {
+              submission = proposalReply(input, seat);
+              return submission.reply;
+            };
             const live =
               task.command.kind === 'ask'
                 ? observeReply(run, task, seat, signal, () => {
@@ -258,6 +272,7 @@ export function createWorldService(deps: Deps): RoutedGameService<WorldRequest> 
               schema: z.toJSONSchema(response),
               timeoutMs: 45000,
               ...(live ? { onReplyPreview: live.update } : {}),
+              ...(canSubmitProposal(run.state, task, seat) ? { submitProposal } : {}),
               ...(allowTable
                 ? {
                     onReplyTable: (value: ReplyTable) => {
@@ -269,6 +284,11 @@ export function createWorldService(deps: Deps): RoutedGameService<WorldRequest> 
             }).finally(live?.stop);
             const answer: ResponseData = response.parse(raw);
             if (table) answer.table = table;
+            if (submission) {
+              if (answer.note !== submission.reply.note || answer.title !== submission.reply.title)
+                throw new Error('game-proposal-mismatch');
+              answer.proposal = submission.proposal;
+            }
             await rt.serial(run, async () => {
               if (signal.aborted || !current()) return;
               const updated = { ...task, answers: { ...task.answers, [seat]: answer } };

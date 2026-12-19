@@ -1,26 +1,40 @@
 import type { ModelMessage } from 'ai';
+import type { GameModelGateway } from '../../application/games/kernel/model-calls.ts';
 import type { ModelDriver, ModelEvent } from '../../harness/ports/model-driver.ts';
 import type { ToolDefinition } from '../../harness/ports/tool.ts';
 import {
-  replyTableName,
-  replyTableSchema,
-  type ReplyTable,
-} from '../../shared/games/reply-table.ts';
+  chatProposalSchema,
+  submitProposalName,
+} from '../../shared/games/limea-world/chat-proposal.ts';
+import { replyTableName, replyTableSchema } from '../../shared/games/reply-table.ts';
 
+// 游戏工具只接收结构化数据，不经过通用工具派发器。
+async function privateResultOnly(): Promise<never> {
+  throw new Error('private-result-only');
+}
 const tableTool: ToolDefinition = {
   name: replyTableName,
   description:
     '需要对比数据时可单独调用一次，在发言气泡外展示表格。每行与列数一致，所有单元格填纯文本。收到回执后再调用 respond 提交正文，不要在正文中重复表格。',
   inputSchema: replyTableSchema,
-  async execute() {
-    throw new Error('private-result-only');
-  },
+  execute: privateResultOnly,
+};
+const proposalTool: ToolDefinition = {
+  name: submitProposalName,
+  description:
+    '将一份完整企划提交给老板审批，同时在 note 里回复老板。proposal.description 是公开摘要，proposal.readme 是内部企划书。此次调用直接完成发言，不能同时调用 respond 或其他工具。',
+  inputSchema: chatProposalSchema,
+  execute: privateResultOnly,
 };
 
 type Call = Extract<ModelEvent, { type: 'tool-call' }>;
 type Finish = Extract<ModelEvent, { type: 'finish' }>;
+type ReplyTools = Pick<
+  Parameters<GameModelGateway['request']>[0],
+  'beginTableReply' | 'submitProposal'
+>;
 
-function tableFeedback(call: Call, finish: Finish): ModelMessage[] {
+function checkedHistory(call: Call, finish: Finish): ModelMessage[] {
   // 供应商的推理签名等只在本次私有调用中回传。没有原消息时按实际调用补齐。
   const assistant = [...(finish.responseMessages ?? [])];
   let matched = false;
@@ -39,27 +53,33 @@ function tableFeedback(call: Call, finish: Finish): ModelMessage[] {
       role: 'assistant',
       content: [{ type: 'tool-call', toolCallId: call.id, toolName: call.name, input: call.input }],
     });
-  return [
-    ...assistant,
-    {
-      role: 'tool',
-      content: [
-        {
-          type: 'tool-result',
-          toolCallId: call.id,
-          toolName: call.name,
-          output: { type: 'text', value: '表格已接收。现在只调用 respond 提交正文。' },
-        },
-      ],
-    },
-  ];
+  return assistant;
 }
 
-/** 每次游戏发言创建一个实例。只有首轮能选表格，续轮和私有模型的纠正都只能提交正文。 */
-export function withGameReplyTable(
+function tableFeedback(call: Call): ModelMessage {
+  return {
+    role: 'tool',
+    content: [
+      {
+        type: 'tool-result',
+        toolCallId: call.id,
+        toolName: call.name,
+        output: { type: 'text', value: '表格已接收。现在只调用 respond 提交正文。' },
+      },
+    ],
+  };
+}
+
+/** 每席发言首轮可选一个工具。提案直接完成发言，表格续轮和私有模型的纠正只能提交正文。 */
+export function withGameReplyTools(
   driver: ModelDriver,
-  beginTableReply: (table: ReplyTable, usage?: unknown) => Promise<void>,
+  { beginTableReply, submitProposal }: ReplyTools,
 ): ModelDriver {
+  if (driver.toolsSupported === false || (!beginTableReply && !submitProposal)) return driver;
+  const choices = [
+    ...(beginTableReply ? [tableTool] : []),
+    ...(submitProposal ? [proposalTool] : []),
+  ];
   let first = true;
   let feedback: ModelMessage[] = [];
   return {
@@ -70,14 +90,13 @@ export function withGameReplyTable(
         !input.privateTask ||
         !input.exclusiveTools ||
         !input.allowToolCalls ||
-        driver.toolsSupported === false ||
         !respond ||
         respond.name !== 'plugin_0000000000000000_respond'
       ) {
         yield* driver.stream(input);
         return;
       }
-      const steps = first ? [[respond, tableTool], [respond]] : [[respond]];
+      const steps = first ? [[respond, ...choices], [respond]] : [[respond]];
       first = false;
       for (const tools of steps) {
         input.signal.throwIfAborted();
@@ -103,19 +122,19 @@ export function withGameReplyTable(
             else call = event;
           }
           if (event.type === 'finish') finish = event;
-          else if (event.type === 'text-delta' && tools.length === 2) {
+          else if (event.type === 'text-delta' && tools.length > 1) {
             // 预览层已逐段观察文本，避免表格前的解释混入续轮的兼容 JSON。
             text += event.delta;
             if (text.length > 100000) throw new Error('private-model-output-limit');
-          } else if (event.type !== 'tool-call' || event.name !== replyTableName) {
+          } else if (event.type !== 'tool-call' || event.name === respond.name) {
             yield event;
             if (event.type === 'error' || event.type === 'aborted') return;
           }
         }
         input.signal.throwIfAborted();
-        if (!finish || (start?.name === replyTableName && !call))
+        if (!finish || (start && start.name !== respond.name && !call))
           throw new Error('private-model-incomplete');
-        if (call?.name !== replyTableName) {
+        if (!call || call.name === respond.name) {
           if (text) yield { type: 'text-delta', delta: text };
           yield finish;
           return;
@@ -124,10 +143,23 @@ export function withGameReplyTable(
           call.invalid ||
           (finish.finishReason && !['tool-calls', 'stop'].includes(finish.finishReason))
         )
-          throw new Error('game-reply-invalid-table');
+          throw new Error('game-reply-invalid-tool');
+        const history = checkedHistory(call, finish);
+        if (call.name === submitProposalName && submitProposal) {
+          const draft = chatProposalSchema.safeParse(call.input);
+          if (!draft.success) throw new Error('game-reply-invalid-proposal');
+          // 先等整条流结束，再把发言映射回私有模型原有的结果格式，不追加模型请求。
+          const value = submitProposal(draft.data);
+          input.signal.throwIfAborted();
+          yield { type: 'tool-call', id: call.id, name: respond.name, input: value };
+          yield finish;
+          return;
+        }
+        if (call.name !== replyTableName || !beginTableReply)
+          throw new Error('game-reply-invalid-tool');
         const table = replyTableSchema.safeParse(call.input);
         if (!table.success) throw new Error('game-reply-invalid-table');
-        feedback = tableFeedback(call, finish);
+        feedback = [...history, tableFeedback(call)];
         await beginTableReply(table.data, finish.usage ? [{ ...finish.usage }] : []);
       }
     },

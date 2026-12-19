@@ -2,15 +2,27 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createPrivateModel } from '../../harness/core/private-model.ts';
 import type { ModelDriver, ModelEvent } from '../../harness/ports/model-driver.ts';
+import { submitProposalName } from '../../shared/games/limea-world/chat-proposal.ts';
 import { replyTableName } from '../../shared/games/reply-table.ts';
 import { withGameReplyPreview } from './game-reply-preview.ts';
-import { withGameReplyTable } from './game-reply-table.ts';
+import { withGameReplyTools } from './game-reply-tools.ts';
 
 const respond = 'plugin_0000000000000000_respond';
 const table = { title: '预算', columns: ['项目', '金额'], rows: [['试点', '500']] };
 const tableCall = { type: 'tool-call', id: 't1', name: replyTableName, input: table } as const;
 const reply = { note: '先做试点' };
 const submit = { type: 'tool-call', id: 'r1', name: respond, input: reply } as const;
+const proposal = {
+  author: 'product',
+  title: '试点工具',
+  description: '帮摄影师梳理待修的照片',
+  readme: '## 内部验证计划\n访谈十位摄影师。',
+  cost: 3000,
+  price: 19,
+  channel: 'forum',
+} as const;
+const draft = { proposal, note: reply.note };
+const pitch = { type: 'tool-call', id: 'p1', name: submitProposalName, input: draft } as const;
 const usage = {
   inputTokens: 100,
   outputTokens: 22,
@@ -22,12 +34,12 @@ const usage = {
 
 function ask(
   driver: ModelDriver,
-  begin: Parameters<typeof withGameReplyTable>[1] = async () => assert.fail('不应追加模型请求'),
+  tools: Parameters<typeof withGameReplyTools>[1],
   preview: (text: string) => void = () => {},
   signal = new AbortController().signal,
 ) {
   const observed = withGameReplyPreview(driver, preview);
-  return createPrivateModel(withGameReplyTable(observed, begin), signal).request({
+  return createPrivateModel(withGameReplyTools(observed, tools), signal).request({
     inheritCharacter: true,
     prompt: '下周的预算怎么分？',
     outputSchema: {
@@ -88,11 +100,13 @@ test('私有表格先结算首轮再续答，只回传同编号回执和供应�
         yield { type: 'finish', usage: lastUsage };
       },
     },
-    async (accepted, cost) => {
-      assert.deepEqual(accepted, table);
-      assert.deepEqual(cost, [usage]);
-      await Promise.resolve();
-      booked = true;
+    {
+      async beginTableReply(accepted, cost) {
+        assert.deepEqual(accepted, table);
+        assert.deepEqual(cost, [usage]);
+        await Promise.resolve();
+        booked = true;
+      },
     },
     (text) => previews.push(text),
   );
@@ -125,7 +139,7 @@ test('直答、兼容文本与无工具模型仍在首段展示正文，不要�
           yield { type: 'finish' };
         },
       },
-      undefined,
+      { beginTableReply: async () => assert.fail('不应追加模型请求') },
       (text) => previews.push(text),
     );
     assert.equal(requests, 1);
@@ -134,7 +148,7 @@ test('直答、兼容文本与无工具模型仍在首段展示正文，不要�
   }
 });
 
-test('纠正时不再提供表工具，保留已有回执但不再次记账', async () => {
+test('表格续轮和纠正时只提供正文工具，保留已有回执但不再次记账', async () => {
   for (const useTable of [true, false]) {
     let calls = 0;
     let bookings = 0;
@@ -142,7 +156,10 @@ test('纠正时不再提供表工具，保留已有回执但不再次记账', as
       {
         async *stream(input) {
           const first = ++calls === 1;
-          assert.equal(input.tools!.length, first ? 2 : 1);
+          assert.deepEqual(
+            input.tools!.map((t) => t.name),
+            first ? [respond, replyTableName, submitProposalName] : [respond],
+          );
           if (first && useTable) {
             yield tableCall;
             yield { type: 'finish', responseMessages: [] };
@@ -160,8 +177,11 @@ test('纠正时不再提供表工具，保留已有回执但不再次记账', as
           yield { type: 'finish' };
         },
       },
-      async () => {
-        bookings++;
+      {
+        async beginTableReply() {
+          bookings++;
+        },
+        submitProposal: () => assert.fail('不应提交提案'),
       },
     );
     assert.equal(bookings, useTable ? 1 : 0);
@@ -211,8 +231,10 @@ test('混用工具、重复调用、坏表格、截断和异常流均不发起�
             yield* events;
           },
         },
-        async () => {
-          bookings++;
+        {
+          async beginTableReply() {
+            bookings++;
+          },
         },
       ),
     );
@@ -235,10 +257,12 @@ test('续轮记账失败或取消立即停止，续轮拒绝二次出表', async
             yield { type: 'finish' };
           },
         },
-        async () => {
-          bookings++;
-          if (mode === 'failed') throw new Error('booking-failed');
-          if (mode === 'cancel') controller.abort();
+        {
+          async beginTableReply() {
+            bookings++;
+            if (mode === 'failed') throw new Error('booking-failed');
+            if (mode === 'cancel') controller.abort();
+          },
         },
         undefined,
         controller.signal,
@@ -246,5 +270,93 @@ test('续轮记账失败或取消立即停止，续轮拒绝二次出表', async
     );
     assert.equal(requests, mode === 'again' ? 2 : 1);
     assert.equal(bookings, 1);
+  }
+});
+
+test('有无表格额度都可在一次请求内提交提案，只预览外层正文，结束后才接收完整企划', async () => {
+  for (const offerTable of [true, false]) {
+    const drafts: unknown[] = [];
+    const previews: string[] = [];
+    let requests = 0;
+    const result = await ask(
+      {
+        async *stream(input) {
+          requests++;
+          const expected = offerTable
+            ? [respond, replyTableName, submitProposalName]
+            : [respond, submitProposalName];
+          assert.deepEqual(
+            input.tools!.map((t) => t.name),
+            expected,
+          );
+          yield { type: 'tool-input-start', id: pitch.id, name: submitProposalName };
+          const prefix = '{"proposal":' + JSON.stringify(proposal);
+          yield { type: 'tool-input-delta', id: pitch.id, delta: prefix };
+          assert.deepEqual(previews, []);
+          yield { type: 'tool-input-delta', id: pitch.id, delta: ',"note":"先做' };
+          assert.deepEqual(previews, ['先做']);
+          yield { type: 'tool-input-delta', id: pitch.id, delta: '试点"}' };
+          yield { type: 'tool-input-end', id: pitch.id };
+          yield pitch;
+          assert.deepEqual(drafts, []);
+          yield { type: 'finish', finishReason: 'tool-calls', usage };
+        },
+      },
+      {
+        ...(offerTable ? { beginTableReply: async () => assert.fail('不应追加模型请求') } : {}),
+        submitProposal(data) {
+          drafts.push(data);
+          return { note: data.note };
+        },
+      },
+      (text) => previews.push(text),
+    );
+    assert.equal(requests, 1);
+    assert.deepEqual(previews, ['先做', reply.note]);
+    assert.deepEqual(drafts, [draft]);
+    assert.deepEqual(result, { value: reply, usage: [usage] });
+  }
+});
+
+test('混用、重复、截断、伪造、取消及不合规的提案不会触发接收回调', async () => {
+  const done: ModelEvent = { type: 'finish' };
+  const cases: ModelEvent[][] = [
+    [pitch, tableCall, done],
+    [tableCall, pitch, done],
+    [pitch, submit, done],
+    [pitch, pitch, done],
+    [{ ...pitch, invalid: true }, done],
+    [{ ...pitch, input: { ...draft, proposal: { ...proposal, readme: '' } } }, done],
+    [{ ...pitch, input: { ...draft, projectId: 1 } }, done],
+    [{ type: 'tool-input-start', id: pitch.id, name: submitProposalName }, done],
+    [pitch],
+    [pitch, { type: 'finish', finishReason: 'length' }],
+    [pitch, { type: 'aborted', reason: 'cancelled' }],
+    [pitch, { type: 'error', code: 'request-failed' }],
+    [pitch, done, submit],
+    [{ ...submit, input: draft }, done],
+    [{ type: 'text-delta', delta: JSON.stringify(draft) }, done],
+  ];
+  for (const events of cases) {
+    let accepted = 0;
+    await assert.rejects(
+      ask(
+        {
+          async *stream() {
+            yield* events;
+          },
+        },
+        {
+          async beginTableReply() {
+            accepted++;
+          },
+          submitProposal() {
+            accepted++;
+            return reply;
+          },
+        },
+      ),
+    );
+    assert.equal(accepted, 0);
   }
 });

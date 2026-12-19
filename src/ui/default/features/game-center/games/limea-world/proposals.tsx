@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { BookOpen, Check, ChevronRight } from 'lucide-react';
 import {
+  canPropose,
   channels,
   lastDay,
   type Channel,
@@ -26,11 +27,37 @@ function ProjectStatus({ p, closed }: { p: Project; closed: boolean }) {
   );
 }
 
+export function ProposalCard({
+  p,
+  closed,
+  onSelect,
+}: {
+  p: Project | undefined;
+  closed: boolean;
+  onSelect: (id: number) => void;
+}) {
+  const t = useWords();
+  if (!p) return null;
+  return (
+    <button className="lw-chat-proposal" data-chat-proposal={p.id} onClick={() => onSelect(p.id)}>
+      <Brand name={p.title} />
+      <span>
+        <strong>{p.title}</strong>
+        <small>
+          {t('budget')} {money(p.cost)} · {t('days', { n: p.days })}
+        </small>
+      </span>
+      <ProjectStatus p={p} closed={closed} />
+      <ChevronRight size={16} aria-hidden />
+    </button>
+  );
+}
+
 export function Projects({ w, client, ideas, selected, onSelect }: ProjectsProps) {
   const t = useWords();
   const projects = w.projects.filter((p) => (p.status === 'idea') === ideas).reverse();
   const current = projects.find((p) => p.id === selected);
-  const limit = w.projects.length >= 60 ? 'proposalLimit' : projects.length >= 6 ? 'cap' : null;
+  const accepting = canPropose(w.projects);
   const list = useRef<HTMLDivElement>(null);
   const previous = useRef<number | null>(null);
   useLayoutEffect(() => {
@@ -57,22 +84,6 @@ export function Projects({ w, client, ideas, selected, onSelect }: ProjectsProps
 
   return (
     <div className="lw-proposal-list" ref={list}>
-      {ideas && !w.closed && (
-        <div className="lw-proposal-request">
-          <strong>{t('request')}</strong>
-          {(['product', 'studio', 'growth'] as const).map((role) => (
-            <button
-              key={role}
-              data-pitch={role}
-              disabled={client.busy || !!w.task || !!limit}
-              onClick={() => void client.act({ kind: 'pitch', role })}
-            >
-              {t(role)}
-            </button>
-          ))}
-          {limit && <small>{t(limit)}</small>}
-        </div>
-      )}
       {projects.length ? (
         <>
           <div className="lw-proposal-row lw-proposal-labels">
@@ -100,13 +111,21 @@ export function Projects({ w, client, ideas, selected, onSelect }: ProjectsProps
               <ChevronRight size={16} />
             </button>
           ))}
-          {ideas && !w.closed && projects.some((p) => p.id <= 2) && (
+          {ideas && !w.closed && accepting && projects.some((p) => p.id <= 2) && (
             <small className="lw-proposal-note">{t('localHint')}</small>
           )}
         </>
       ) : (
         <p className="lw-proposal-empty">
-          {t(!ideas ? 'noProjects' : w.closed ? 'ideasClosed' : 'noIdeas')}
+          {t(
+            !ideas
+              ? 'noProjects'
+              : w.closed
+                ? 'ideasClosed'
+                : accepting
+                  ? 'noIdeas'
+                  : 'proposalLimit',
+          )}
         </p>
       )}
     </div>

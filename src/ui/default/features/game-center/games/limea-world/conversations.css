@@ -1,6 +1,9 @@
 .lw-page[data-section='staff'] {
   max-width: none;
 }
+.lw-conversation[hidden] {
+  display: none;
+}
 .lw-conversation {
   --im-line: #e8e6e1;
   height: 100%;
@@ -439,10 +442,10 @@
   color: var(--lw-sub);
   opacity: 0;
 }
-.lw-im-message:is(:hover, :focus-within) button {
+.lw-im-message:is(:hover, :focus-within) button[data-action='quote'] {
   opacity: 1;
 }
-.lw-im-message button:hover {
+.lw-im-message button[data-action='quote']:hover {
   color: var(--lw-accent-ink);
   background: white;
 }
