@@ -1,0 +1,71 @@
+.wn-path,
+.wn-path button {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.wn-path {
+  padding: 0 12px;
+  font-size: 13px;
+}
+.wn-path > svg {
+  color: var(--lw-sub);
+}
+.wn-path button {
+  flex: none;
+  height: 32px;
+  padding: 0 7px;
+  border-radius: 6px;
+  app-region: no-drag;
+  -webkit-app-region: no-drag;
+}
+.wn-path button:enabled:hover {
+  background: var(--surface-hover);
+}
+.wn-path button:disabled {
+  opacity: 1;
+}
+.wn-path strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wn-files {
+  padding: 22px;
+}
+.wn-folders {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(142px, 1fr));
+  gap: 12px;
+}
+.wn-folders button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 12px 8px;
+  border-radius: 9px;
+}
+.wn-folders button:hover,
+.wn-folders button:focus-visible {
+  background: var(--lw-accent-subtle);
+}
+.wn-folders strong {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.wn-folder-empty {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 14px;
+  min-height: 100%;
+  color: var(--lw-sub);
+}
+.wn-files .lw-proposal-detail {
+  max-width: 900px;
+  margin: 0 auto;
+}

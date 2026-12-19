@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Check, ChevronRight } from 'lucide-react';
 import {
   channels,
@@ -158,76 +158,32 @@ function Summary({ w, client, p, onDecided }: Props & { p: Project; onDecided: (
       tabIndex={-1}
       aria-label={p.title}
     >
-      <div className="lw-proposal-main">
-        <div className="lw-proposal-brief">
-          <header>
-            <Brand name={p.title} />
-            <div>
-              <h3>{p.title}</h3>
-              <small>
-                {author && <>{author} · </>}
-                {t(p.author)} · {t(p.kind === 'content' ? 'content' : 'tool')}
-              </small>
-            </div>
-            <ProjectStatus p={p} closed={w.closed} />
-          </header>
-          <h4>{t('check')}</h4>
-          <p>{p.description}</p>
-          {p.status === 'active' && (
-            <progress aria-label={t('status')} max={p.days} value={p.days - p.due + w.day} />
-          )}
-          {p.status === 'sold' && <LaunchResults p={p} />}
-          {deciding && (
-            <div className="lw-proposal-channels" role="group" aria-label={t('publish')}>
-              <span>{t('publish')}</span>
-              {channels.map((c) => (
-                <button
-                  key={c}
-                  data-channel={c}
-                  aria-pressed={channel === c}
-                  disabled={disabled || edit}
-                  onClick={() => setChannel(c)}
-                >
-                  {channel === c && <Check size={14} />}
-                  {t(c)} <small>{t('channelScore', { n: w.heat[c] })}</small>
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-        <dl className="lw-proposal-facts">
-          <dt>{t('budget')}</dt>
-          <dd>
-            <strong>{money(p.cost)}</strong>
-          </dd>
-          <dt>{t('projectDuration')}</dt>
-          <dd>{t('projectDays', { n: p.days })}</dd>
-          {p.price > 0 && (
-            <>
-              <dt>{t('projectPrice')}</dt>
-              <dd>{money(p.price)}</dd>
-            </>
-          )}
-          {!deciding && (
-            <>
-              <dt>{t('publish')}</dt>
-              <dd>{t(p.channel)}</dd>
-            </>
-          )}
-          {due > 0 && (
-            <>
-              <dt>{t('releaseDate')}</dt>
-              <dd>{t('day', { n: due })}</dd>
-            </>
-          )}
-          {deciding && !problem && (
-            <>
-              <dt>{t('afterFunding')}</dt>
-              <dd>{money(w.cash - p.cost)}</dd>
-            </>
-          )}
-        </dl>
-      </div>
+      <ProjectSheet
+        p={p}
+        author={author}
+        day={w.day}
+        closed={w.closed}
+        due={due}
+        afterFunding={deciding && !problem ? w.cash - p.cost : undefined}
+      >
+        {deciding && (
+          <div className="lw-proposal-channels" role="group" aria-label={t('publish')}>
+            <span>{t('publish')}</span>
+            {channels.map((c) => (
+              <button
+                key={c}
+                data-channel={c}
+                aria-pressed={channel === c}
+                disabled={disabled || edit}
+                onClick={() => setChannel(c)}
+              >
+                {channel === c && <Check size={14} />}
+                {t(c)} <small>{t('channelScore', { n: w.heat[c] })}</small>
+              </button>
+            ))}
+          </div>
+        )}
+      </ProjectSheet>
       {deciding && (
         <footer>
           {edit ? (
@@ -287,12 +243,97 @@ function Summary({ w, client, p, onDecided }: Props & { p: Project; onDecided: (
   );
 }
 
+/** 审批页和电脑里的只读项目档案共用同一份简报、工期和结算数据。 */
+export function ProjectSheet({
+  p,
+  author,
+  day,
+  closed = false,
+  due = p.due,
+  afterFunding,
+  children,
+}: {
+  p: Project;
+  author: string | undefined;
+  day: number;
+  closed?: boolean;
+  due?: number;
+  afterFunding?: number | undefined;
+  children?: ReactNode;
+}) {
+  const t = useWords();
+  const deciding = p.status === 'idea' && !closed;
+  const elapsed = p.days - p.due + day;
+  return (
+    <div className="lw-proposal-main">
+      <div className="lw-proposal-brief">
+        <header>
+          <Brand name={p.title} />
+          <div>
+            <h3>{p.title}</h3>
+            <small>
+              {author && <>{author} · </>}
+              {t(p.author)} · {t(p.kind === 'content' ? 'content' : 'tool')}
+            </small>
+          </div>
+          <ProjectStatus p={p} closed={closed} />
+        </header>
+        <h4>{t('check')}</h4>
+        <p>{p.description}</p>
+        {p.status === 'active' && (
+          <div className="lw-project-progress">
+            <span>{t('status')}</span>
+            <span>
+              {elapsed} / {t('projectDays', { n: p.days })}
+            </span>
+            <progress aria-label={t('status')} max={p.days} value={elapsed} />
+          </div>
+        )}
+        {p.status === 'sold' && <LaunchResults p={p} />}
+        {children}
+      </div>
+      <dl className="lw-proposal-facts">
+        <dt>{t('budget')}</dt>
+        <dd>
+          <strong>{money(p.cost)}</strong>
+        </dd>
+        <dt>{t('projectDuration')}</dt>
+        <dd>{t('projectDays', { n: p.days })}</dd>
+        {p.price > 0 && (
+          <>
+            <dt>{t('projectPrice')}</dt>
+            <dd>{money(p.price)}</dd>
+          </>
+        )}
+        {!deciding && (
+          <>
+            <dt>{t('publish')}</dt>
+            <dd>{t(p.channel)}</dd>
+          </>
+        )}
+        {due > 0 && (
+          <>
+            <dt>{t('releaseDate')}</dt>
+            <dd>{t('day', { n: due })}</dd>
+          </>
+        )}
+        {afterFunding !== undefined && (
+          <>
+            <dt>{t('afterFunding')}</dt>
+            <dd>{money(afterFunding)}</dd>
+          </>
+        )}
+      </dl>
+    </div>
+  );
+}
+
 function LaunchResults({ p }: { p: Project }) {
   const t = useWords();
   return (
     <>
       <h4>{t('releaseSummary')}</h4>
-      <dl className="lw-proposal-facts">
+      <dl className="lw-proposal-facts" data-release-results="">
         <dt>{t('reach')}</dt>
         <dd>{p.reach.toLocaleString()}</dd>
         <dt>{t('followers')}</dt>

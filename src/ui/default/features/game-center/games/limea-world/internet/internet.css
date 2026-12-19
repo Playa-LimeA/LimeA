@@ -1,3 +1,30 @@
+.app-titlebar.wn-titlebar {
+  --foreground: var(--lw-ink);
+  --surface-hover: rgb(32 43 51 / 8%);
+  --ui-titlebar-height: 46px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  background: #e9edf1;
+  border-bottom: 1px solid #dce1e6;
+}
+.wn-desk .wn-titlebar {
+  /* 壁纸铺满窗口，透明拖动区避开左侧第一列图标。 */
+  position: absolute;
+  inset: 0 0 auto 112px;
+  height: 36px;
+  background: transparent;
+  border: 0;
+}
+.wn-titlebar .app-titlebar-controls {
+  grid-column: 2;
+}
+.wn-bar button,
+.wn-bar form {
+  app-region: no-drag;
+  -webkit-app-region: no-drag;
+}
+.lw[data-computer] .app-window-control:focus-visible {
+  outline-offset: -3px;
+}
 .wn-window,
 .wn-desk {
   height: 100%;
@@ -18,38 +45,30 @@
 .wn-icons {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 10px;
   align-items: start;
-  margin: 20px;
+  margin: 16px;
 }
 .wn-icons button {
   display: grid;
   justify-items: center;
-  gap: 6px;
+  gap: 2px;
   font-size: 13px;
-  font-weight: 550;
-  width: 84px;
-  padding: 8px 2px;
+  font-weight: 600;
+  width: 94px;
+  padding: 6px 2px;
   color: #142a34;
-  text-shadow: 0 1px 6px #fff;
+  text-shadow:
+    0 0 2px #fff,
+    0 0 2px #fff,
+    0 1px 3px #fff,
+    0 0 8px #fff;
 }
-.wn-icons span {
-  display: grid;
-  place-items: center;
-  background: #f8fbff;
-  color: #245873;
-  box-shadow: 0 2px 6px #192d351c;
-  width: 42px;
-  height: 42px;
-  border-radius: 10px;
+.wn-icons img {
+  width: 60px;
+  height: 60px;
+  filter: drop-shadow(0 3px 3px rgb(18 49 66 / 18%));
 }
-.wn-icons .wn-edge {
-  background: linear-gradient(40deg, #16409e, #078dce 54%, #52d8ae);
-  color: white;
-  border-radius: 100%;
-}
-.wn-taskbar,
-.wn-taskbar span,
 .wn-links,
 .wn-bar,
 .wn-tab,
@@ -69,34 +88,10 @@
   display: flex;
   align-items: center;
 }
-.wn-taskbar {
-  position: absolute;
-  left: 0;
-  bottom: 0;
-  width: 100%;
-  height: 33px;
-  justify-content: space-between;
-  background: #f8fbfbe8;
-  padding: 0 16px;
-  font-size: 12px;
-}
-.wn-taskbar span {
-  gap: 7px;
-}
 .wn-links {
   width: min(820px, 95%);
   margin-inline: auto;
   justify-content: center;
-}
-.wn-desk .wn-links {
-  background: #fffefaed;
-  border-radius: 14px;
-  position: absolute;
-  bottom: 56px;
-  left: 50%;
-  translate: -50% 0;
-  padding: 8px;
-  box-shadow: 0 6px 20px #18282215;
 }
 .wn-links button {
   flex: 1;
@@ -128,10 +123,8 @@
   isolation: isolate;
 }
 .wn-bar {
-  padding: 7px 12px;
+  padding: 0 8px 0 12px;
   gap: 4px;
-  background: #e9edf1;
-  border-bottom: 1px solid #dce1e6;
   color: #444f5a;
 }
 .wn-tab {
@@ -603,10 +596,6 @@
   }
   .wn-wordmark {
     font-size: 42px;
-  }
-  .wn-desk .wn-links {
-    bottom: 42px;
-    padding: 4px;
   }
   .wn-icons {
     gap: 5px;

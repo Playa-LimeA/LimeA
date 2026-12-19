@@ -125,6 +125,28 @@
 .lw-proposal-brief p {
   color: #38454e;
 }
+.lw-project-progress {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 7px;
+  margin-top: 20px;
+  font-size: 13px;
+  color: var(--proposal-sub);
+}
+.lw-project-progress progress {
+  grid-column: 1 / -1;
+  width: 100%;
+  height: 6px;
+  appearance: none;
+  overflow: hidden;
+  border-radius: 4px;
+}
+.lw-project-progress progress::-webkit-progress-bar {
+  background: #e8edf0;
+}
+.lw-project-progress progress::-webkit-progress-value {
+  background: var(--lw-accent-ink);
+}
 .lw-proposal-facts {
   display: grid;
   grid-template-columns: 1fr auto;

@@ -6,7 +6,6 @@ import { Button } from './ui/button';
 
 /** 无边框窗口右上角的最小化、最大化与关闭按钮，按发送方窗口执行。 */
 export function WindowControls({ services }: { services: DesktopApi }) {
-  const { t } = useTranslation('shell');
   const [isMaximized, setIsMaximized] = useState(false);
 
   useEffect(() => {
@@ -32,13 +31,33 @@ export function WindowControls({ services }: { services: DesktopApi }) {
   };
 
   return (
+    <WindowControlButtons
+      isMaximized={isMaximized}
+      onMinimize={() => void services.minimizeWindow().catch(() => undefined)}
+      onToggleMaximize={toggleMaximize}
+      onClose={() => void services.closeWindow().catch(() => undefined)}
+    />
+  );
+}
+
+export function WindowControlButtons({
+  isMaximized,
+  onMinimize,
+  onToggleMaximize,
+  onClose,
+}: {
+  isMaximized: boolean;
+  onMinimize: () => void;
+  onToggleMaximize: () => void;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation('shell');
+  return (
     <div aria-label={t('windowControls.label')} className="app-titlebar-controls" role="group">
       <Button
         aria-label={t('windowControls.minimize')}
         className="app-window-control"
-        onClick={() => {
-          void services.minimizeWindow().catch(() => undefined);
-        }}
+        onClick={onMinimize}
         title={t('windowControls.minimize')}
         variant="ghost"
       >
@@ -48,7 +67,7 @@ export function WindowControls({ services }: { services: DesktopApi }) {
         aria-label={t(isMaximized ? 'windowControls.restore' : 'windowControls.maximize')}
         aria-pressed={isMaximized}
         className="app-window-control"
-        onClick={toggleMaximize}
+        onClick={onToggleMaximize}
         title={t(isMaximized ? 'windowControls.restore' : 'windowControls.maximize')}
         variant="ghost"
       >
@@ -61,9 +80,7 @@ export function WindowControls({ services }: { services: DesktopApi }) {
       <Button
         aria-label={t('windowControls.close')}
         className="app-window-control app-window-control-close"
-        onClick={() => {
-          void services.closeWindow().catch(() => undefined);
-        }}
+        onClick={onClose}
         title={t('windowControls.close')}
         variant="ghost"
       >

@@ -1,9 +1,8 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
   House,
-  X,
   Search,
   BarChart3,
   TvMinimal,
@@ -11,13 +10,15 @@ import {
   Heart,
   Globe2,
   Music2,
-  Compass,
   MessageSquareText,
   Hash,
   Monitor,
   ArrowUpRight,
 } from 'lucide-react';
 import { Brand, useWords } from '../panels';
+import edgeIcon from '../icons/edge.png?url';
+import competitionIcon from '../icons/competition.png?url';
+import projectsIcon from '../icons/projects-folder.png?url';
 import {
   type Browser,
   type PublicWorld,
@@ -71,34 +72,26 @@ function Links({ browser }: { browser: Browser }) {
     </nav>
   );
 }
-function Desktop({ browser, world }: Props) {
+function Desktop({ browser, onProjects }: { browser: Browser; onProjects: () => void }) {
   const t = useWords();
   return (
-    <div className="wn-desk" data-net="desktop">
+    <>
       <Coast />
       <div className="wn-icons">
         <button data-app="edge" onClick={() => browser.go({ site: 'guge' })}>
-          <span className="wn-edge">
-            <Compass size={28} />
-          </span>
+          <img src={edgeIcon} alt="" draggable={false} />
           Edge
         </button>
         <button data-app="market" onClick={() => browser.go({ site: 'guge', filter: 'overview' })}>
-          <span>
-            <BarChart3 size={25} />
-          </span>
+          <img src={competitionIcon} alt="" draggable={false} />
           {t('netHeat')}
         </button>
+        <button data-app="projects" onClick={onProjects}>
+          <img src={projectsIcon} alt="" draggable={false} />
+          {t('projects')}
+        </button>
       </div>
-      <div className="wn-taskbar">
-        <span>
-          <Monitor size={16} />
-          {world.company}
-        </span>
-        <span>{t('day', { n: world.day })}</span>
-      </div>
-      <Links browser={browser} />
-    </div>
+    </>
   );
 }
 function SearchBox({ browser, global = false }: { browser: Browser; global?: boolean }) {
@@ -135,7 +128,7 @@ function Toolbar({ browser }: { browser: Browser }) {
   return (
     <div className="wn-bar">
       <span className="wn-tab">
-        <Compass size={17} />
+        <img src={edgeIcon} width={21} height={21} alt="" draggable={false} />
         Edge
       </span>
       <button
@@ -183,7 +176,7 @@ function Toolbar({ browser }: { browser: Browser }) {
         title={t('netDesk')}
         onClick={() => reset()}
       >
-        <X size={17} />
+        <Monitor size={17} />
       </button>
     </div>
   );
@@ -533,16 +526,27 @@ function Website(props: View) {
     </div>
   );
 }
-export function Market(props: Props) {
+export function Market({
+  children,
+  onProjects,
+  ...props
+}: Props & { children: ReactNode; onProjects: () => void }) {
   const t = useWords();
   const { browser, world } = props;
-  if (browser.page.site === 'desktop') return <Desktop {...props} />;
+  const desktop = browser.page.site === 'desktop';
   return (
-    <div className="wn-window" data-net={browser.page.site}>
-      <Toolbar key={address(browser.page)} browser={browser} />
-      <div className="wn-surface" key={JSON.stringify(browser.page)}>
-        <Website {...props} entries={feed(world, t)} />
-      </div>
+    <div className={desktop ? 'wn-desk' : 'wn-window'} data-net={browser.page.site}>
+      <header className="app-titlebar wn-titlebar">
+        {!desktop && <Toolbar key={address(browser.page)} browser={browser} />}
+        {children}
+      </header>
+      {desktop ? (
+        <Desktop browser={browser} onProjects={onProjects} />
+      ) : (
+        <div className="wn-surface" key={JSON.stringify(browser.page)}>
+          <Website {...props} entries={feed(world, t)} />
+        </div>
+      )}
     </div>
   );
 }

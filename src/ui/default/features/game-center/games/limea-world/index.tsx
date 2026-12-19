@@ -175,14 +175,23 @@ export default function WorldPage(props: GamePageProps) {
               </div>
             </section>
           )}
-          {computer.desktop({
-            company: w.company,
-            posts: w.posts,
-            followers: w.followers,
-            heat: w.heat,
-            rivals: w.rivals,
-            day: w.day,
-          })}
+          {computer.isOpen &&
+            computer.desktop(
+              {
+                company: w.company,
+                posts: w.posts,
+                followers: w.followers,
+                heat: w.heat,
+                rivals: w.rivals,
+                day: w.day,
+              },
+              w.projects
+                .filter((p) => p.status === 'active' || p.status === 'sold')
+                .map((project) => ({
+                  project,
+                  author: w.people.find((a) => a.role === project.author)?.name,
+                })),
+            )}
           <nav className="lw-dock" aria-label={t('controls')} ref={dock}>
             <button className="lw-cash lw-glass" onClick={() => open('money')}>
               <img src={cashIcon} alt="" draggable={false} />

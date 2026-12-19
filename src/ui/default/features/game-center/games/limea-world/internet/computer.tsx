@@ -1,9 +1,27 @@
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { computerFrame } from '../../../../../../../shared/games/limea-world/computer';
+import { WindowControlButtons } from '../../../../../components/window-controls';
 import { useWords } from '../panels';
 import { useBrowser, type Page, type PublicWorld } from './browser';
 import { Market } from './market';
+import { ProjectFolders, type Directory, type FolderEntry } from './project-folders';
+
+function ComputerButtons({ popup }: { popup: Window }) {
+  // 事件处理在游戏中心执行。关闭指向弹窗本身，避免触发游戏中心的窗口操作。
+  const controls = window.limeaWorldComputer;
+  const [maximized, setMaximized] = useState(false);
+  useEffect(() => controls?.onMaximizedChange(setMaximized), [controls]);
+  if (!controls) return null;
+  return (
+    <WindowControlButtons
+      isMaximized={maximized}
+      onMinimize={() => controls.minimize()}
+      onToggleMaximize={() => controls.toggleMaximize()}
+      onClose={() => popup.close()}
+    />
+  );
+}
 
 // 只复制应用样式。电脑没有独立的应用入口，也不需要读取宿主设置。
 function prepareDesktop(popup: Window) {
@@ -33,10 +51,13 @@ export function useComputer(matchId: string | undefined) {
   const [session, setSession] = useState<{ matchId: string; popup: Window }>();
   const popup = session?.matchId === matchId ? session?.popup : undefined;
   const [failed, setFailed] = useState(false);
+  // 本地目录只记录层级和项目编号，不进入浏览器历史、地址栏或公开搜索。
+  const [directory, setDirectory] = useState<Directory>(null);
   const browser = useBrowser();
   const { canBack, step } = browser;
   useEffect(() => {
     setSession(undefined);
+    setDirectory(null);
     setFailed(false);
   }, [matchId]);
   useEffect(() => {
@@ -53,12 +74,13 @@ export function useComputer(matchId: string | undefined) {
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.isComposing || event.keyCode === 229) return;
       event.preventDefault();
-      if (canBack) step(-1);
+      if (directory !== null) setDirectory(directory === 'root' ? null : 'root');
+      else if (canBack) step(-1);
       else popup.close();
     };
     popup.addEventListener('keydown', onKey);
     return () => popup.removeEventListener('keydown', onKey);
-  }, [popup, canBack, step]);
+  }, [popup, canBack, step, directory]);
 
   function open(start?: Page) {
     if (!matchId) return;
@@ -68,11 +90,15 @@ export function useComputer(matchId: string | undefined) {
       created = window.open('about:blank', computerFrame, 'popup');
       if (created && !created.closed) {
         prepareDesktop(created);
+        setDirectory(null);
         browser.reset(start);
         setSession({ matchId, popup: created });
       } else if (popup && !popup.closed) {
         // 已有窗口会被唤回。普通点击保留站点，新闻入口直接前往相应文章。
-        if (start) browser.go(start);
+        if (start) {
+          setDirectory(null);
+          browser.go(start);
+        }
       } else {
         setFailed(true);
       }
@@ -81,12 +107,26 @@ export function useComputer(matchId: string | undefined) {
       setFailed(true);
     }
   }
-  function desktop(world: PublicWorld) {
+  function desktop(world: PublicWorld, folders: readonly FolderEntry[]) {
     if (!popup || popup.closed) return null;
+    const title = t('market') + ' · ' + world.company;
     return createPortal(
       <div className="lw" data-computer="">
-        <title>{t('market') + ' · ' + world.company}</title>
-        <Market browser={browser} world={world} />
+        <title>{title}</title>
+        {directory === null ? (
+          <Market browser={browser} world={world} onProjects={() => setDirectory('root')}>
+            <ComputerButtons popup={popup} />
+          </Market>
+        ) : (
+          <ProjectFolders
+            entries={folders}
+            day={world.day}
+            directory={directory}
+            navigate={setDirectory}
+          >
+            <ComputerButtons popup={popup} />
+          </ProjectFolders>
+        )}
       </div>,
       popup.document.body,
     );
