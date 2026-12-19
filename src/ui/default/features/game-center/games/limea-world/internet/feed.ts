@@ -3,6 +3,11 @@ import type { PublicWorld, Site } from './browser';
 import { sites } from './browser';
 import type { useWords } from '../panels';
 import { type VideoInfo, videoEntries } from './blibili/catalog';
+import { forumEntries } from './forum/catalog';
+import type { Seed } from './forum/types';
+import { type ShortInfo, shortEntries } from './douying/catalog';
+import { type NoteInfo, noteEntries } from './notes/catalog';
+import { type QuestionInfo, questionEntries } from './zhihu/catalog';
 
 export type Entry = {
   id: string;
@@ -14,45 +19,13 @@ export type Entry = {
   cover: Motif;
   mine?: boolean;
   video?: VideoInfo;
+  thread?: Seed;
+  short?: ShortInfo;
+  note?: NoteInfo;
+  question?: QuestionInfo;
 };
 // Opening editorial content is separate from live posts and never participates in sales or model context.
 const guides: [Site, Motif, string, string][] = [
-  [
-    'forum',
-    'studio',
-    '小团队用什么工具整理会议记录？',
-    '试过共享文档，也试过每个人写一份总结。想找一个能把会议结论按负责人自动拆开的工具，最好不用切换窗口。',
-  ],
-  [
-    'forum',
-    'street',
-    '征集城市散步路线，想看看大家的周末',
-    '沿途有能坐下来休息的小店吗？带一张街角的照片，聊聊最喜欢的一段路。',
-  ],
-  [
-    'question',
-    'paper',
-    '第一款产品应该怎么定价？',
-    '先算出在不同定价下分别要售出多少份才回本。再看看用户有什么免费替代品，谁愿意为省下的时间付费。',
-  ],
-  [
-    'question',
-    'photo',
-    '怎样判断一个热点适不适合自己的账号？',
-    '把新话题放在以前的评论旁边，看粉丝有没有主动问过。先做一期低成本内容，对比新增关注和后续成交。',
-  ],
-  [
-    'shorts',
-    'street',
-    '十五秒，沿着海边走过一座城',
-    '镜头跟着光影从街口走到防波堤。用街道、路人和海浪各做一个转场。',
-  ],
-  [
-    'shorts',
-    'audio',
-    '声音挑战 · 猜猜这是哪里',
-    '关掉画面，只保留三段环境声。你能听出这是清晨的哪条街吗？',
-  ],
   [
     'open',
     'studio',
@@ -95,8 +68,8 @@ const editorial: Entry[] = guides.map(([site, cover, title, body], i) => ({
   cover,
   title,
   body,
-  // guide-0 至 guide-4 属于视频站，保留其他站点原有地址。
-  id: 'guide-' + (5 + i),
+  // 品牌专栏沿用原有地址，guide-0 到 guide-10 由各站目录维护。
+  id: 'guide-' + (11 + i),
   author: sites[site].name,
 }));
 function motif(text: string): Motif {
@@ -128,19 +101,34 @@ export function feed(w: PublicWorld, t: ReturnType<typeof useWords>): Entry[] {
       cover: motif(clean),
     };
   });
-  return [...live.reverse(), ...videoEntries, ...editorial];
+  return [
+    ...live.reverse(),
+    ...videoEntries,
+    ...forumEntries,
+    ...shortEntries,
+    ...noteEntries,
+    ...questionEntries,
+    ...editorial,
+  ];
 }
 export function includesQuery(item: Entry, query: string) {
-  const series = item.video?.series;
-  if (
-    series &&
-    series
-      .replaceAll(' ', '')
-      .toLowerCase()
-      .includes(query.trim().replaceAll(' ', '').toLowerCase())
-  )
-    return true;
-  return [item.author, item.body, item.title, sites[item.site].name].some((field) =>
-    field.toLowerCase().includes(query.trim().toLowerCase()),
+  const compact = (text: string) => text.replace(/\s+/g, '').toLowerCase();
+  const keyword = compact(query);
+  if (!keyword) return true;
+  const contains = (value?: string) => !!value && compact(value).includes(keyword);
+  return (
+    [
+      item.author,
+      item.body,
+      item.title,
+      sites[item.site].name,
+      item.thread?.topic,
+      item.video?.series,
+      item.question?.prompt,
+      item.note?.quote,
+    ].some(contains) ||
+    !!item.question?.answers.some(({ author, body }) => contains(author) || contains(body)) ||
+    !!item.note?.tags.some(contains) ||
+    !!item.short?.tags.some(contains)
   );
 }

@@ -38,9 +38,16 @@ async function checkDesktop(page: Page) {
 
 async function openEdge(page: Page) {
   await page.locator('[data-net=desktop] [data-app=edge]').click();
-  const home = page.locator('[data-net=guge]');
+  const home = page.locator('[data-net=edge]');
   await home.waitFor();
-  assert.equal(await home.locator('[data-site]').count(), 8);
+  assert.deepEqual(
+    await home
+      .locator('[data-site]')
+      .evaluateAll((links) => links.map((link) => link.getAttribute('data-site'))),
+    ['video', 'forum', 'shorts', 'notes', 'question', 'open', 'anthropic', 'gpu'],
+  );
+  assert.doesNotMatch(await home.innerText(), /谷鸽|Guge/);
+  assert.equal(await page.locator('[data-browser=address]').inputValue(), 'edge.world');
   return home;
 }
 
@@ -57,7 +64,7 @@ async function checkVideoAd(ad: Locator, slot: string) {
 }
 
 async function openVideo(page: Page) {
-  await page.locator('[data-net=guge] [data-site=video]').click();
+  await page.locator('[data-net=edge] [data-site=video]').click();
   const video = page.locator('[data-website=video]');
   await video.locator('[data-entry=live-1]').waitFor();
   const feed = video.locator('.bv-grid > :is([data-entry], [data-ad-slot])');
@@ -172,6 +179,188 @@ async function checkDiscussion(page: Page) {
   assert.equal(await replies.count(), 1);
   await discussion.locator('[data-sort=top]').click();
   assert.equal(await posts.nth(1).getAttribute('data-thread'), hottest);
+}
+
+async function checkForum(page: Page) {
+  const forum = page.locator('[data-website=forum]');
+  const seeds = forum.locator('.wn-posts [data-entry^=guide-]');
+  const live = forum.locator('.wn-posts [data-entry^=live-]');
+  const ids = await seeds.evaluateAll((items) => items.map((el) => el.getAttribute('data-entry')));
+  assert.ok(ids.length >= 36);
+  assert.equal(new Set(ids).size, ids.length);
+  assert.ok(ids.includes('guide-5') && ids.includes('guide-6'));
+  assert.ok((await forum.locator('[data-rank]').count()) > 0);
+  assert.equal(await forum.locator('[data-ad-slot=forum-sidebar]').count(), 1);
+  assert.ok(
+    await page.locator('.wn-surface').evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+    '贴吧侧栏与帖子应完整容纳在电脑窗口中',
+  );
+  assert.equal(await forum.locator('[data-entry]:is([data-rank], [data-ad-slot])').count(), 0);
+
+  const trip = forum.locator('[data-entry=guide-340]');
+  await trip.scrollIntoViewIfNeeded();
+  const photos = await trip.evaluate(async (el) => {
+    const images = [...el.querySelectorAll('img')];
+    await Promise.all(images.map((img) => img.decode()));
+    return images.map((img) => img.currentSrc);
+  });
+  assert.equal(new Set(photos).size, 3);
+  await trip.click();
+  const thread = forum.locator('[data-article=guide-340]');
+  const second = thread.locator('[data-floor="2"]');
+  assert.equal(await second.locator('[data-reply]').count(), 0);
+  await second.locator('[data-toggle-replies]').click();
+  assert.ok((await second.locator('[data-reply]').count()) > 0);
+  const floorNumbers = () =>
+    thread
+      .locator('[data-floor]')
+      .evaluateAll((items) => items.map((el) => el.getAttribute('data-floor')));
+  const original = await floorNumbers();
+  await thread.locator('[data-reverse]').click();
+  assert.deepEqual(await floorNumbers(), original.reverse());
+  await thread.locator('[data-only-owner]').click();
+  assert.ok((await thread.locator('[data-floor][data-owner=true]').count()) > 0);
+  assert.equal(await thread.locator('[data-floor][data-owner=false]').count(), 0);
+
+  const search = forum.locator('.wn-search input');
+  await search.fill('汽水分镜');
+  await search.press('Enter');
+  await forum.locator('[data-entry=guide-321]').waitFor();
+  assert.equal(await seeds.count(), 1);
+  await seeds.first().click();
+  const attached = forum.locator('[data-article=guide-321] [data-video-link=guide-220]');
+  await attached.click();
+  await page.locator('[data-website=video] [data-article=guide-220]').waitFor();
+  await page.locator('[data-browser=back]').click();
+  await attached.waitFor();
+
+  await forum.locator('[data-topic=all]').click();
+  await forum.locator('[data-topic=live]').click();
+  assert.equal(await seeds.count(), 0);
+  assert.equal(await live.count(), 1);
+  await forum.locator('[data-topic=photo]').click();
+  assert.equal(await live.count(), 1);
+  assert.ok((await seeds.count()) >= 4);
+}
+
+async function checkSocialSites(page: Page, shot: (name: string, page: Page) => Promise<void>) {
+  const address = page.locator('[data-browser=address]');
+  const visit = async (url: string) => {
+    await address.fill(url);
+    await address.press('Enter');
+  };
+  const back = () => page.locator('[data-browser=back]').click();
+  for (const [site, alias, host, seed, topic, term] of [
+    ['shorts', '抖音', 'douying', 'guide-500', 'pets', 'DeepSeek'],
+    ['notes', '小红书', 'xiaohongshu', 'guide-600', 'food', '樱桃红'],
+    ['question', '知乎', 'zhihu', 'guide-400', 'work', '老吴'],
+  ] as const) {
+    await visit(alias);
+    const root = page.locator('[data-website=' + site + ']');
+    const entry = root.locator('[data-entry=' + seed + ']').first();
+    await entry.waitFor();
+    assert.equal(await address.inputValue(), host + '.world');
+    const ids = await root
+      .locator('[data-entry^=guide-]')
+      .evaluateAll((items) => items.map((el) => el.getAttribute('data-entry')));
+    assert.ok(new Set(ids).size >= 16, site);
+    const ads = root.locator('[data-ad-slot]');
+    assert.ok((await ads.count()) > 0);
+    for (const ad of await ads.all()) {
+      assert.match(await ad.innerText(), /广告|\bAd\b/i);
+      assert.ok(await ad.getAttribute('data-product'));
+      assert.ok(
+        await ad.evaluate(
+          (el) => !el.closest('[data-entry], button, a') && !el.querySelector('button, a'),
+        ),
+      );
+    }
+    await shot(site, page);
+    await root
+      .locator('[data-topic=' + topic + ']')
+      .first()
+      .click();
+    const n = await root.locator('[data-entry^=guide-]').count();
+    assert.ok(n > 0 && n < ids.length);
+    await back();
+    const search = root.locator('.wn-search input');
+    await search.fill('没有对外发布的聊天草稿');
+    await search.press('Enter');
+    assert.equal(await root.locator('[data-entry], [data-ad-slot]').count(), 0);
+    await search.fill(term);
+    await search.press('Enter');
+    await entry.waitFor();
+    assert.equal(await ads.count(), 0);
+    const url = await address.inputValue();
+    await entry.click();
+    const article = root.locator('[data-article=' + seed + ']');
+    await article.waitFor();
+    assert.equal(await address.inputValue(), host + '.world/post/' + seed);
+    await shot(site + '-detail', page);
+    const reaction = article
+      .locator('[data-short-like], [data-note-like], [data-zhi-vote]')
+      .first();
+    assert.equal(await reaction.getAttribute('aria-pressed'), 'false');
+    await reaction.click();
+    assert.equal(await reaction.getAttribute('aria-pressed'), 'true');
+    if (site === 'shorts') {
+      assert.ok((await root.locator('[data-short-comment]').count()) >= 2);
+      await article.locator('[data-short-step=next]').click();
+      await article.waitFor({ state: 'detached' });
+      await back();
+      assert.equal(await reaction.getAttribute('aria-pressed'), 'true');
+    } else if (site === 'notes') {
+      assert.ok((await root.locator('[data-note-comment]').count()) >= 2);
+      const photo = article.locator('.xs-album img');
+      const first = await photo.getAttribute('src');
+      await root.locator('[data-note-next]').click();
+      assert.notEqual(await photo.getAttribute('src'), first);
+    } else {
+      assert.ok((await root.locator('[data-answer]').count()) >= 2);
+      await article.locator('[data-zhi-comments]').first().click();
+      await article.locator('[data-zhi-replies]').first().waitFor();
+      await article.locator('.zhi-down').first().click();
+      assert.equal(await reaction.getAttribute('aria-pressed'), 'false');
+    }
+    await back();
+    await entry.waitFor();
+    assert.equal(await address.inputValue(), url);
+    assert.equal(await search.inputValue(), term);
+  }
+  for (const [host, id] of [
+    ['zhihu', 7],
+    ['zhihu', 8],
+    ['douying', 9],
+    ['douying', 10],
+    ['openay', 11],
+    ['nvidya', 16],
+  ] as const) {
+    await visit(host + '.world/post/guide-' + id);
+    await page.locator('[data-article=guide-' + id + ']').waitFor();
+  }
+  await visit('edge.world/channel/overview');
+  await page.locator('.wn-metrics').waitFor();
+  await visit('edge.world/search?q=DeepSeek');
+  await page.locator('[data-source=shorts]').click();
+  await page.locator('[data-website=shorts] [data-entry=guide-500]').first().waitFor();
+  await back();
+  await page.locator('[data-net=edge] [data-entry=guide-500]').click();
+  await page.locator('[data-website=shorts] [data-article=guide-500]').waitFor();
+  const like = page.locator('[data-short-like]');
+  assert.equal(await like.getAttribute('aria-pressed'), 'true');
+  await like.click();
+  assert.equal(await like.getAttribute('aria-pressed'), 'false');
+  await page.locator('[data-browser=close]').click();
+  await openEdge(page);
+  await visit('能否直接说事');
+  await page.locator('[data-net=edge] [data-entry=guide-606]').click();
+  await page.locator('[data-article=guide-606]').waitFor();
+  await visit('xiaohongshu.world/post/guide-600');
+  assert.equal(
+    await page.locator('[data-article=guide-600] [data-note-like]').getAttribute('aria-pressed'),
+    'false',
+  );
+  assert.equal(page.url(), 'about:blank');
 }
 
 async function checkAddressRow(page: Page) {
@@ -388,7 +577,7 @@ test(
               const address = await checkAddressRow(net);
               await address.fill('谷歌');
               await address.press('Enter');
-              await net.locator('[data-net=guge]').waitFor();
+              await net.locator('[data-net=edge]').waitFor();
               await address.fill('私聊测试');
               await address.press('Enter');
               assert.equal(await net.locator('[data-entry]').count(), 0);
@@ -531,19 +720,20 @@ test(
               await home.locator('[data-site=forum]').click();
               await net.locator('[data-website=forum]').waitFor();
               await shot('forum', net);
-              await net.locator('[data-topic=photo]').click();
-              assert.equal(await net.locator('[data-entry]').count(), 1);
+              await checkForum(net);
               await net.locator('[data-topic=own]').click();
               assert.equal(await net.locator('[data-entry]').count(), 0);
               await net.locator('[data-topic=all]').click();
               await net.locator('[data-entry=live-0]').click();
               await net.locator('[data-article=live-0]').waitFor();
+              assert.equal(await net.locator('[data-floors]').count(), 0);
               const postUrl = await address.inputValue();
               await net.locator('[data-browser=home]').click();
               await address.fill(postUrl);
               await address.press('Enter');
               await net.locator('[data-article=live-0]').waitFor();
-              for (const site of ['question', 'shorts', 'open', 'anthropic', 'gpu']) {
+              await checkSocialSites(net, shot);
+              for (const site of ['open', 'anthropic', 'gpu']) {
                 await net.locator('[data-browser=home]').click();
                 await home.locator('[data-site=' + site + ']').click();
                 await net
@@ -779,11 +969,26 @@ test(
                       .evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
                   );
                   await shot('forum-small', small);
+                  for (const site of ['shorts', 'notes', 'question']) {
+                    await small.locator('[data-browser=home]').click();
+                    await smallHome.locator('[data-site=' + site + ']').click();
+                    await small
+                      .locator('[data-website=' + site + '] [data-entry]')
+                      .first()
+                      .waitFor();
+                    assert.ok(
+                      await small
+                        .locator('.wn-surface')
+                        .evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+                      site,
+                    );
+                    await shot(site + '-small', small);
+                  }
                   const search = await checkAddressRow(small);
                   for (const query of ['仅私聊可见', '周五去哪儿', '咔嚓合影']) {
                     await search.fill(query);
                     await search.press('Enter');
-                    await small.locator('[data-net=guge]').waitFor();
+                    await small.locator('[data-net=edge]').waitFor();
                     assert.equal(await small.locator('[data-entry]').count(), 0);
                   }
                   assert.equal(await messages.count(), 5);

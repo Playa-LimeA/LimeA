@@ -7,11 +7,8 @@ import {
   BarChart3,
   TvMinimal,
   ChevronRight,
-  Heart,
   Globe2,
   Music2,
-  MessageSquareText,
-  Hash,
   Monitor,
   ArrowUpRight,
 } from 'lucide-react';
@@ -28,23 +25,20 @@ import {
   address,
   navigate,
 } from './browser';
-import { Coast, Cover, type Motif } from './art';
+import { Coast, Cover } from './art';
 import { type Entry, feed, includesQuery } from './feed';
 import { Blibili } from './blibili/blibili';
 import { videoImage } from './blibili/catalog';
+import { Tieba } from './forum/tieba';
+import { Douying } from './douying/douying';
+import { Notes } from './notes/notes';
+import { Zhihu } from './zhihu/zhihu';
+import { BrowserReactions } from './reactions';
 import './internet.css';
 
 type Props = { browser: Browser; world: PublicWorld };
 type View = Props & { entries: Entry[] };
 
-const topicKeys = {
-  photo: 'netPhoto',
-  studio: 'netStudio',
-  street: 'netStreet',
-  chip: 'netChip',
-  audio: 'netAudio',
-  paper: 'netPaper',
-} as const satisfies Record<Motif, string>;
 function Mark({ id }: { id: Site }) {
   const site = sites[id];
   return (
@@ -78,11 +72,11 @@ function Desktop({ browser, onProjects }: { browser: Browser; onProjects: () => 
     <>
       <Coast />
       <div className="wn-icons">
-        <button data-app="edge" onClick={() => browser.go({ site: 'guge' })}>
+        <button data-app="edge" onClick={() => browser.go({ site: 'edge' })}>
           <img src={edgeIcon} alt="" draggable={false} />
           Edge
         </button>
-        <button data-app="market" onClick={() => browser.go({ site: 'guge', filter: 'overview' })}>
+        <button data-app="market" onClick={() => browser.go({ site: 'edge', filter: 'overview' })}>
           <img src={competitionIcon} alt="" draggable={false} />
           {t('netHeat')}
         </button>
@@ -147,7 +141,7 @@ function Toolbar({ browser }: { browser: Browser }) {
       >
         <ArrowRight size={17} />
       </button>
-      <button aria-label={t('netHome')} data-browser="home" onClick={() => go({ site: 'guge' })}>
+      <button aria-label={t('netHome')} data-browser="home" onClick={() => go({ site: 'edge' })}>
         <House size={16} />
       </button>
       <form
@@ -181,60 +175,41 @@ function Toolbar({ browser }: { browser: Browser }) {
     </div>
   );
 }
-function EntryButton({
-  item,
-  browser,
-  layout = 'list',
-}: {
-  item: Entry;
-  browser: Browser;
-  layout?: 'video' | 'list' | 'forum';
-}) {
+function EntryButton({ item, browser }: { item: Entry; browser: Browser }) {
   const t = useWords();
-  const caption = item.day ? t('day', { n: item.day }) : t('netFeatured');
-  const video = layout === 'video';
+  const image =
+    item.short?.image ??
+    item.note?.image ??
+    item.question?.image ??
+    item.thread?.images?.[0] ??
+    (item.site === 'video' ? videoImage(item) : undefined);
   const summary = item.body.startsWith(item.title)
     ? item.body.slice(item.title.length).replace(/^[，、。？！\s]+/, '')
     : item.body;
   return (
     <button
-      className={'wn-card wn-' + layout}
+      className="wn-card"
       data-entry={item.id}
       onClick={() => browser.go({ site: item.site, article: item.id })}
     >
       <div className="wn-thumb">
-        {item.site === 'video' ? (
-          <img className="wn-cover" src={videoImage(item)} alt="" />
+        {image ? (
+          <img className="wn-cover" src={image} alt="" loading="lazy" />
+        ) : item.note?.quote ? (
+          <span className="wn-note-quote">{item.note.quote}</span>
         ) : (
           <Cover kind={item.cover} />
-        )}
-        {video && (
-          <small>
-            <TvMinimal size={13} />
-            {t('netBrief')}
-          </small>
         )}
       </div>
       <div className="wn-copy">
         <small>
-          {layout === 'forum' &&
-            (item.author === sites[item.site].name ? (
-              <Mark id={item.site} />
-            ) : (
-              <Brand name={item.author} />
-            ))}
-          {item.author}
-          <span>·</span>
-          {caption}
+          <Mark id={item.site} />
+          <strong>{sites[item.site].name}</strong>
+          {item.author !== sites[item.site].name && <span>· {item.author}</span>}
+          {item.day && <span>· {t('day', { n: item.day })}</span>}
         </small>
         <b>{item.title}</b>
-        {!video && summary && <p>{summary}</p>}
-        {layout === 'forum' && (
-          <span className="wn-tag">
-            <Hash size={13} />
-            {t(topicKeys[item.cover])}
-          </span>
-        )}
+        {summary && <p>{summary}</p>}
       </div>
     </button>
   );
@@ -258,7 +233,7 @@ function Overview({ world, browser, entries }: View) {
           </button>
         ))}
         {world.rivals.map((r, i) => (
-          <button key={i} onClick={() => browser.go({ site: 'guge', query: r.name })}>
+          <button key={i} onClick={() => browser.go({ site: 'edge', query: r.name })}>
             <Brand name={r.name} />
             <span>
               <b>{r.name}</b>
@@ -279,11 +254,12 @@ function Overview({ world, browser, entries }: View) {
     </div>
   );
 }
-function Guge(props: View) {
+function EdgeHome(props: View) {
   const { browser, world, entries } = props;
   const t = useWords();
   const q = browser.page.query?.trim();
   const matching = q ? entries.filter((e) => includesQuery(e, q)) : [];
+  const sources = new Set(matching.map((item) => item.site));
   const hits = q
     ? shortcuts.filter((id) =>
         [sites[id].name, sites[id].host, sites[id].alias].some((s) =>
@@ -292,12 +268,10 @@ function Guge(props: View) {
       )
     : [];
   return (
-    <div className="wn-guge" data-results={!!q}>
+    <div className="wn-home" data-results={!!q}>
       <div className="wn-wordmark">
-        <span>G</span>
-        <span>u</span>
-        <span>g</span>
-        <span>e</span>
+        <img src={edgeIcon} alt="" draggable={false} />
+        Edge
       </div>
       <SearchBox browser={browser} global />
       {!q ? (
@@ -305,7 +279,7 @@ function Guge(props: View) {
           <Links browser={browser} />
           <button
             className="wn-preview"
-            onClick={() => browser.go({ site: 'guge', filter: 'overview' })}
+            onClick={() => browser.go({ site: 'edge', filter: 'overview' })}
           >
             <span>
               <BarChart3 size={16} />
@@ -320,6 +294,22 @@ function Guge(props: View) {
           <small>
             {t('netFind')} · {q}
           </small>
+          {sources.size > 1 && (
+            <nav className="wn-sources" aria-label={t('netInSite')}>
+              {shortcuts
+                .filter((site) => sources.has(site))
+                .map((site) => (
+                  <button
+                    key={site}
+                    data-source={site}
+                    onClick={() => browser.go({ site, query: q })}
+                  >
+                    {sites[site].name}
+                    <ArrowUpRight size={13} />
+                  </button>
+                ))}
+            </nav>
+          )}
           {hits.map((id) => (
             <button className="wn-site-hit" key={id} onClick={() => browser.go({ site: id })}>
               <Mark id={id} />
@@ -338,7 +328,6 @@ function Guge(props: View) {
   );
 }
 function Masthead({ site, browser, world }: { site: Site } & Props) {
-  const t = useWords();
   return (
     <div className="wn-mast">
       <button
@@ -349,108 +338,8 @@ function Masthead({ site, browser, world }: { site: Site } & Props) {
         <Mark id={site} />
         {sites[site].name}
       </button>
-      {site === 'forum' ? (
-        <small>
-          {t('netTraffic')} · {world.heat[site]}
-        </small>
-      ) : null}
       <SearchBox browser={browser} />
       <Brand name={world.company} />
-    </div>
-  );
-}
-function Forum({ site, browser, entries, world }: View & { site: 'forum' | 'question' }) {
-  const t = useWords();
-  const filter = browser.page.filter ?? 'all';
-  const own = entries.filter((e) => e.mine);
-  const topics = [...new Set(entries.map((e) => e.cover))];
-  const visible = entries
-    .filter((e) =>
-      filter === 'own'
-        ? e.mine
-        : filter === 'live'
-          ? !!e.day
-          : filter === 'all' || filter === e.cover,
-    )
-    .filter((e) => includesQuery(e, browser.page.query ?? ''));
-  return (
-    <div className="wn-forum-layout">
-      <aside>
-        <section className="wn-profile">
-          <Brand name={world.company} />
-          <b>{world.company}</b>
-          <div>
-            <span>
-              <strong>{world.followers.toLocaleString()}</strong>
-              {t('followers')}
-            </span>
-            <span>
-              <strong>{own.length}</strong>
-              {t('netReleases')}
-            </span>
-          </div>
-        </section>
-        <nav>
-          {(
-            [
-              ['all', MessageSquareText, t('all')],
-              ['own', Heart, t('netUser')],
-              ...topics.map((topic) => [topic, Hash, t(topicKeys[topic])] as const),
-            ] as const
-          ).map(([id, Icon, label]) => (
-            <button
-              key={id}
-              data-topic={id}
-              aria-pressed={id === filter}
-              onClick={() => browser.go({ site, filter: id })}
-            >
-              <Icon size={16} />
-              {label}
-            </button>
-          ))}
-        </nav>
-      </aside>
-      <div className="wn-posts">
-        {visible.map((item) => (
-          <EntryButton layout="forum" key={item.id} item={item} browser={browser} />
-        ))}
-        {!visible.length && <p>{filter === 'own' ? t('netNoPosts') : t('netNone')}</p>}
-      </div>
-    </div>
-  );
-}
-function Shorts({ browser, entries }: Pick<View, 'browser' | 'entries'>) {
-  const t = useWords();
-  const filter = browser.page.filter ?? 'all';
-  const visible = entries
-    .filter((item) => (filter === 'live' ? !!item.day : filter === 'featured' ? !item.day : true))
-    .filter((item) => includesQuery(item, browser.page.query ?? ''));
-  return (
-    <div className="wn-video-page">
-      <nav>
-        {(
-          [
-            ['all', t('netPopular')],
-            ['live', t('netNew')],
-            ['featured', t('netFeatured')],
-          ] as const
-        ).map(([id, label]) => (
-          <button
-            data-topic={id}
-            key={id}
-            aria-pressed={id === filter}
-            onClick={() => browser.go({ site: 'shorts', filter: id })}
-          >
-            {label}
-          </button>
-        ))}
-      </nav>
-      <div className="wn-videos">
-        {visible.map((item) => (
-          <EntryButton key={item.id} layout="video" item={item} browser={browser} />
-        ))}
-      </div>
-      {!visible.length && <p>{t('netNone')}</p>}
     </div>
   );
 }
@@ -460,26 +349,22 @@ function Website(props: View) {
   const { site } = page;
   const t = useWords();
   if (site === 'desktop') return null;
-  if (site === 'guge')
-    return page.filter === 'overview' ? <Overview {...props} /> : <Guge {...props} />;
-  const single = entries.filter((e) => e.site === site);
-  if (site === 'video')
-    return (
-      <Blibili
-        browser={browser}
-        world={world}
-        entries={single}
-        search={<SearchBox browser={browser} />}
-      />
-    );
-  const filtered =
-    site === 'question'
-      ? entries.filter(
-          (e) => e.site === site || (e.day && e.site === 'forum' && /[?？]/.test(e.body)),
-        )
-      : site === 'shorts'
-        ? entries.filter((e) => e.site === site || (e.day && e.site === 'video'))
-        : single;
+  if (site === 'edge')
+    return page.filter === 'overview' ? <Overview {...props} /> : <EdgeHome {...props} />;
+  // 抖映和知呼也索引本局已公开的视频和问句，保留原站点与地址。
+  const filtered = entries.filter(
+    (entry) =>
+      entry.site === site ||
+      (entry.day && site === 'shorts' && entry.site === 'video') ||
+      (entry.day && site === 'question' && entry.site === 'forum' && /[?？]/.test(entry.body)),
+  );
+  const view = { browser, world, entries: filtered, search: <SearchBox browser={browser} /> };
+  if (site === 'forum') return <Tieba {...view} />;
+  if (site === 'video') return <Blibili {...view} />;
+  if (site === 'shorts') return <Douying {...view} />;
+  if (site === 'notes') return <Notes {...view} />;
+  if (site === 'question') return <Zhihu {...view} />;
+
   const item = page.article ? filtered.find((e) => e.id === page.article) : undefined;
   const matches = entries.filter(
     (e) =>
@@ -494,7 +379,6 @@ function Website(props: View) {
           <article>
             <small>
               {item.author} · {item.day ? t('day', { n: item.day }) : t('netFeatured')}
-              {site === 'shorts' ? ' · ' + t('netBrief') : ''}
             </small>
             <h2>{item.title}</h2>
             <Cover kind={item.cover} />
@@ -510,10 +394,6 @@ function Website(props: View) {
               ))}
           </aside>
         </div>
-      ) : site === 'forum' || site === 'question' ? (
-        <Forum {...props} site={site} entries={filtered} />
-      ) : site === 'shorts' ? (
-        <Shorts browser={browser} entries={filtered} />
       ) : (
         <div className="wn-results">
           <h2>{t('netOfficial')}</h2>
@@ -543,9 +423,11 @@ export function Market({
       {desktop ? (
         <Desktop browser={browser} onProjects={onProjects} />
       ) : (
-        <div className="wn-surface" key={JSON.stringify(browser.page)}>
-          <Website {...props} entries={feed(world, t)} />
-        </div>
+        <BrowserReactions>
+          <div className="wn-surface" key={JSON.stringify(browser.page)}>
+            <Website {...props} entries={feed(world, t)} />
+          </div>
+        </BrowserReactions>
       )}
     </div>
   );

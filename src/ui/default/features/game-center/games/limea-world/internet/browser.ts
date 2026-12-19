@@ -3,7 +3,7 @@ import { channelNames } from '../../../../../../../shared/games/limea-world/bran
 import type { WorldView } from '../../../../../../../shared/games/limea-world/world';
 
 export const sites = {
-  guge: { name: '谷鸽', host: 'guge', color: '#3464d6', letter: 'G', alias: 'google 谷歌' },
+  edge: { name: 'Edge', host: 'edge', color: '#1483bd', letter: 'E', alias: '首页' },
   video: {
     name: channelNames.video,
     host: 'blibili',
@@ -19,6 +19,13 @@ export const sites = {
     alias: '百度论坛 百度贴吧',
   },
   shorts: { name: '抖映', host: 'douying', color: '#22242d', letter: '♪', alias: '抖音 douyin' },
+  notes: {
+    name: '小红薯',
+    host: 'xiaohongshu',
+    color: '#ff2742',
+    letter: '薯',
+    alias: '小红书 xhs',
+  },
   question: { name: '知呼', host: 'zhihu', color: '#1676ef', letter: '知', alias: '知乎' },
   open: { name: 'OpenAY', host: 'openay', color: '#176956', letter: 'O', alias: 'OpenAI' },
   anthropic: {
@@ -31,7 +38,8 @@ export const sites = {
   gpu: { name: '英维达', host: 'nvidya', color: '#51851d', letter: 'N', alias: '英伟达 nvidia' },
 } as const;
 export type Site = keyof typeof sites;
-export const shortcuts = Object.keys(sites) as Site[];
+const destinations = Object.keys(sites) as Site[];
+export const shortcuts = destinations.filter((id) => id !== 'edge');
 export type Page = { site: 'desktop' | Site; query?: string; article?: string; filter?: string };
 export function address(page: Page) {
   if (page.site === 'desktop') return '';
@@ -52,7 +60,7 @@ export function navigate(raw: string): Page {
   const match =
     /^(?:https?:\/\/)?(?:www\.)?([a-z]+)\.world\/(post|search|channel)(?:\/|\?)(.*)$/i.exec(input);
   if (match) {
-    const site = shortcuts.find((id) => sites[id].host === match[1]?.toLowerCase());
+    const site = destinations.find((id) => sites[id].host === match[1]?.toLowerCase());
     const value = match[3] ?? '';
     if (site && match[2] === 'post' && /^(?:guide|live)-\d+$/.test(value))
       return { site, article: value };
@@ -64,13 +72,13 @@ export function navigate(raw: string): Page {
     .toLowerCase()
     .replace(/^https?:\/\/(www\.)?/, '')
     .replace(/\/$/, '');
-  const known = shortcuts.find((id) => {
+  const known = destinations.find((id) => {
     const s = sites[id];
     return [s.name, s.host, s.host + '.world', ...s.alias.split(' ')].some(
       (name) => name.toLowerCase() === key,
     );
   });
-  return known ? { site: known } : { site: 'guge', query: input.slice(0, 180) };
+  return known ? { site: known } : { site: 'edge', query: input.slice(0, 180) };
 }
 const start = { pages: [{ site: 'desktop' } as Page], index: 0 };
 export function useBrowser() {

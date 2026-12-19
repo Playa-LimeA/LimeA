@@ -23,7 +23,7 @@ const samples: Partial<Record<Placement, (t: ReturnType<typeof useWords>) => Cre
     headline: t('bvAssistantOffer'),
   }),
   'detail-banner': (t) => ({
-    productId: 'guge-maps',
+    productId: 'baidu-maps',
     image: coast,
     product: t('bvMaps'),
     headline: t('bvMapsOffer'),

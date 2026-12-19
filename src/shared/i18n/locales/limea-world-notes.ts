@@ -1,0 +1,33 @@
+export const notesZh = {
+  xhsDiscover: '发现',
+  xhsTrendy: '人气笔记',
+  xhsFresh: '最新笔记',
+  xhsPictures: '相册',
+  xhsPostcards: '文字卡片',
+  xhsFashion: '穿搭',
+  xhsHome: '家居',
+  xhsPets: '萌宠',
+  xhsCraft: '手工',
+  xhsWork: '职场',
+  xhsNext: '下一张图片',
+  xhsCamera: '海盐胶片机',
+  xhsAd: '把夏天装进口袋',
+  xhsAuthor: '作者',
+};
+
+export const notesEn: Record<keyof typeof notesZh, string> = {
+  xhsDiscover: 'Discover',
+  xhsTrendy: 'Popular',
+  xhsFresh: 'Latest',
+  xhsPictures: 'Albums',
+  xhsPostcards: 'Postcards',
+  xhsFashion: 'Fashion',
+  xhsHome: 'Home',
+  xhsPets: 'Pets',
+  xhsCraft: 'Crafts',
+  xhsWork: 'Work',
+  xhsNext: 'Next photo',
+  xhsCamera: 'Sea Salt Camera',
+  xhsAd: 'Pocket a little summer',
+  xhsAuthor: 'Author',
+};

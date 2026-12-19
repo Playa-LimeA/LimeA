@@ -268,7 +268,10 @@ function sell(s: State, t: Turn, due: Project[]) {
   }
 }
 const reservedNames = new Set<string>(
-  [...platformBrands, ...Object.values(rivalLabels)].map((name) => name.toLowerCase()),
+  // 退役的平台名也不分配给新公司，避免旧帖子里的名称指向新对手。
+  [...platformBrands, '谷鸽', 'Guge', ...Object.values(rivalLabels)].map((name) =>
+    name.toLowerCase(),
+  ),
 );
 function usableCompanyName(s: State, title: string): boolean {
   const name = title.toLowerCase();

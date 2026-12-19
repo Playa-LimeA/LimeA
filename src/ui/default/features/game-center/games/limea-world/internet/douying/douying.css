@@ -1,0 +1,453 @@
+.dy-site {
+  --dy-panel: #2b2d38;
+  --dy-muted: #a5a7b2;
+  --dy-accent: #fe3764;
+  --dy-gap: clamp(11px, 1cqw, 20px);
+  --dy-rail: clamp(120px, 11.5cqw, 158px);
+  color-scheme: dark;
+  display: grid;
+  grid-template-columns: var(--dy-rail) minmax(0, 1fr);
+  min-height: 100%;
+  background: #171822;
+  color: #f5f5f7;
+}
+.dy-site .dy-rail {
+  display: flex;
+  flex-direction: column;
+  align-self: start;
+  position: sticky;
+  top: 0;
+  height: calc(100vh - 48px);
+  padding: 0 10px 16px;
+  gap: 6px;
+  overflow: auto;
+  scrollbar-width: none;
+}
+.dy-rail button,
+.dy-head,
+.dy-head button,
+.dy-tabs,
+.dy-tools,
+.dy-tools button,
+.dy-meta,
+.dy-meta button,
+.dy-stats,
+.dy-arrows,
+.dy-tags,
+.dy-comment,
+.dy-comment-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.dy-rail .dy-logo {
+  min-height: 55px;
+  justify-content: center;
+  font-weight: 750;
+  font-size: clamp(15px, 1.2cqw, 19px);
+}
+.dy-logo svg {
+  filter: drop-shadow(-2px -1px #12f6ef) drop-shadow(2px 1px #fb285b);
+}
+.dy-rail nav button {
+  width: 100%;
+  padding: 10px 13px;
+  gap: 12px;
+  border-radius: 9px;
+  color: #bebfca;
+  font-size: 15px;
+  margin-bottom: 4px;
+}
+.dy-rail nav button:nth-child(4) {
+  margin-top: 22px;
+  position: relative;
+}
+.dy-rail nav button:nth-child(4)::before {
+  content: '';
+  position: absolute;
+  inset: -12px 6px auto;
+  height: 1px;
+  background: #ffffff12;
+}
+.dy-rail nav button:is(:hover, [aria-pressed='true']) {
+  color: #fff;
+  background: var(--dy-panel);
+}
+.dy-rail .dy-ad {
+  margin-top: auto;
+  padding: 7px;
+  border-radius: 10px;
+  background: #20232e;
+  border: 1px solid #343744;
+  color: #c5c7d1;
+  font-size: 12px;
+}
+.dy-ad .dy-art {
+  margin-bottom: 7px;
+}
+.dy-ad small {
+  position: absolute;
+  bottom: 4px;
+  right: 4px;
+  padding: 1px 5px;
+  background: #0009;
+  color: white;
+  border-radius: 4px;
+  font-size: 11px;
+}
+.dy-main {
+  min-width: 0;
+  padding: 0 clamp(14px, 1.6cqw, 32px) 30px var(--dy-gap);
+}
+.dy-head {
+  position: relative;
+  min-height: 56px;
+  justify-content: center;
+}
+.dy-head .wn-search {
+  width: min(47%, 590px);
+  border-radius: 10px;
+  padding: 2px 8px 2px 14px;
+  background: #383a45;
+  color: #fbfbff;
+  border: 1px solid #5c5e69;
+  gap: 10px;
+}
+.dy-head .wn-search:focus-within {
+  box-shadow: none;
+  border-color: #dfe0eb;
+}
+.dy-head .wn-search input {
+  color: white;
+  min-width: 0;
+  font-size: 14px;
+}
+.dy-head .wn-search input::placeholder {
+  color: var(--dy-muted);
+}
+.dy-head .wn-search button {
+  border-left: 1px solid #ffffff2e;
+  border-radius: 0;
+  padding: 2px 4px 2px 14px;
+}
+.dy-head > button {
+  position: absolute;
+  right: 0;
+  color: #d5d6e0;
+  font-size: 13px;
+}
+.dy-head .lw-brand {
+  border-radius: 50%;
+  width: 30px;
+  height: 30px;
+  margin-left: 7px;
+}
+.dy-tabs {
+  gap: clamp(14px, 2cqw, 36px);
+  flex-wrap: wrap;
+  row-gap: 0;
+  margin: 1px 0 13px;
+}
+.dy-tabs button {
+  position: relative;
+  font-size: clamp(13px, 1.06cqw, 16px);
+  color: #bfc0cc;
+  padding: 7px 0;
+}
+.dy-tabs button[aria-pressed='true'] {
+  color: white;
+  font-weight: 700;
+}
+.dy-tabs button[aria-pressed='true']::after {
+  position: absolute;
+  content: '';
+  height: 3px;
+  width: 18px;
+  bottom: 0;
+  border-radius: 3px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--dy-accent);
+}
+.dy-find {
+  padding-bottom: 16px;
+  overflow-wrap: anywhere;
+}
+.dy-empty {
+  text-align: center;
+  color: var(--dy-muted);
+  padding-block: 60px;
+}
+.dy-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: clamp(18px, 1.6cqw, 32px) var(--dy-gap);
+}
+.dy-grid .dy-ad,
+.dy-site .dy-card {
+  display: block;
+  text-align: left;
+  align-self: start;
+  min-width: 0;
+  font-size: clamp(13px, 1cqw, 15px);
+}
+.dy-art,
+.dy-hero {
+  position: relative;
+  overflow: hidden;
+  border-radius: clamp(7px, 0.7cqw, 12px);
+  background: #272934;
+}
+.dy-art {
+  display: block;
+  aspect-ratio: 16/9;
+}
+.dy-art img,
+.dy-lead img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.dy-title {
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  line-height: 1.5;
+  min-height: 3em;
+  margin: 8px 0 6px;
+}
+.dy-author {
+  display: block;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  color: var(--dy-muted);
+  font-size: clamp(12px, 0.9cqw, 14px);
+}
+.dy-stats,
+.dy-label {
+  position: absolute;
+  inset: auto 0 0;
+  text-shadow: 0 1px 3px #0008;
+  background: linear-gradient(transparent, #000b);
+}
+.dy-stats {
+  font-size: 12px;
+  padding: 23px 9px 7px;
+  gap: 4px;
+  color: white;
+}
+.dy-stats time {
+  margin-left: auto;
+}
+.dy-site button:hover,
+.dy-tags button:hover {
+  color: white;
+}
+.dy-site .dy-card:hover .dy-author {
+  color: #e5e6ee;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .dy-card img {
+    transition: transform 0.2s;
+  }
+  .dy-card:hover img {
+    transform: scale(1.04);
+  }
+}
+.dy-hero {
+  grid-column: span 3;
+  grid-row: span 2;
+}
+.dy-hero .dy-lead {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  text-align: left;
+  color: white;
+}
+.dy-label {
+  display: grid;
+  gap: 4px;
+  padding: 15% 92px 16px 17px;
+}
+.dy-label .dy-author,
+.dy-label > span:last-child {
+  font-size: 12px;
+  color: #ececf4;
+}
+.dy-label strong {
+  font-size: clamp(15px, 1.3cqw, 22px);
+  line-height: 1.45;
+}
+.dy-arrows {
+  position: absolute;
+  bottom: 14px;
+  right: 14px;
+  gap: 5px;
+}
+.dy-arrows button {
+  background: #17182280;
+  border: 1px solid #ffffff52;
+  border-radius: 50%;
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+}
+.dy-arrows button:hover {
+  background: #171822d1;
+}
+.dy-detail {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(225px, 23cqw, 360px);
+  gap: clamp(20px, 2cqw, 40px);
+}
+.dy-detail article {
+  min-width: 0;
+}
+.dy-detail aside {
+  display: grid;
+  align-content: start;
+  gap: 16px;
+  min-width: 0;
+}
+.dy-detail aside .dy-card {
+  width: 100%;
+}
+.dy-detail aside h3,
+.dy-tools {
+  min-height: 38px;
+  display: flex;
+  align-items: center;
+}
+.dy-detail aside h3 {
+  margin-bottom: -16px;
+}
+.dy-tools {
+  gap: 20px;
+}
+.dy-tools button,
+.dy-meta button {
+  font-size: 13px;
+  color: #c6c7d3;
+  gap: 4px;
+}
+.dy-tools button:first-child {
+  margin-right: auto;
+}
+.dy-meta {
+  justify-content: space-between;
+  margin: 17px 0 9px;
+}
+.dy-meta .dy-author {
+  color: #e9eaf0;
+  font-size: 14px;
+}
+.dy-meta button[aria-pressed='true'] {
+  color: #ff527b;
+}
+.dy-detail article p {
+  margin: 10px 0;
+  color: #d7d8e2;
+}
+.dy-tags {
+  flex-wrap: wrap;
+}
+.dy-tags button {
+  color: #89cbff;
+}
+.dy-detail .dy-comment-label {
+  border-top: 1px solid #ffffff1c;
+  margin: 23px 0 20px;
+  padding-top: 18px;
+}
+.dy-comment {
+  align-items: start;
+  gap: 10px;
+  padding-bottom: 12px;
+}
+.dy-comment .bv-avatar {
+  width: 34px;
+  height: 34px;
+}
+.dy-comment div > span {
+  font-size: 12px;
+  color: var(--dy-muted);
+}
+.dy-detail .dy-comment p {
+  margin: 2px 0 6px;
+}
+@container (max-width:1250px) {
+  .dy-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .dy-hero {
+    grid-column: span 2;
+  }
+  .dy-hero .dy-lead img {
+    object-position: 53% center;
+  }
+  .dy-rail nav button {
+    font-size: 14px;
+    gap: 8px;
+    padding: 10px 8px;
+  }
+}
+@container (max-width:1010px) {
+  .dy-site {
+    --dy-rail: 86px;
+  }
+  .dy-rail .dy-logo,
+  .dy-rail nav button {
+    flex-direction: column;
+    justify-content: center;
+    font-size: 12px;
+    gap: 3px;
+    padding: 6px 0;
+  }
+  .dy-rail .dy-ad {
+    display: none;
+  }
+  .dy-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .dy-tabs {
+    gap: 0 15px;
+  }
+  .dy-detail {
+    grid-template-columns: minmax(0, 1fr) 200px;
+  }
+  .dy-detail article h2 {
+    font-size: 17px;
+  }
+  .dy-head {
+    justify-content: space-between;
+  }
+  .dy-head .wn-search {
+    width: 60%;
+  }
+}
+@container (max-width:775px) {
+  .dy-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .dy-hero {
+    aspect-ratio: 16/9;
+    grid-row: span 1;
+  }
+  .dy-detail {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .dy-detail aside {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .dy-detail aside h3 {
+    grid-column: 1/-1;
+    margin: 0;
+  }
+}

@@ -339,8 +339,12 @@ test('竞品采用模型首次有效起名，保留旧存档名，排除占位�
   const first = advance('今日简报');
   assert.match(first, /百渡贴吧/);
   assert.match(first, /Blibili/);
+  assert.match(first, /小红薯/);
+  assert.doesNotMatch(first, /谷鸽|Guge/);
   assert.match(first, /为自己的小公司/);
   advance('谷鸽');
+  advance('小红薯');
+  advance('Guge');
   advance('海岛');
   assert.deepEqual(
     state.rivals.map((r) => r.name),
