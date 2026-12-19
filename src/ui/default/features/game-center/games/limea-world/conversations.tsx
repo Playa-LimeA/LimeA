@@ -299,6 +299,7 @@ export function Chat({ client, w, selected, onSelect }: ChatProps) {
                       closed={w.closed}
                       revision={m.proposalRevision}
                       approval={m.proposalApproval}
+                      rejection={m.proposalRejection}
                       onSelect={openProposal}
                     />
                   )}

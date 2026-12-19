@@ -3,21 +3,23 @@ import test from 'node:test';
 import { getOfferingsOfProvider } from '@limea/model-catalog';
 import { z } from 'zod';
 import {
-  approvalReply,
+  decisionReply,
   prompt,
   proposalReply,
   responseFor,
   revisionReply,
 } from '../../application/games/limea-world/agents.ts';
-import { approvalTarget } from '../../application/games/limea-world/proposal-approval.ts';
+import { decisionTarget } from '../../application/games/limea-world/proposal-decision.ts';
 import { revisionTarget } from '../../application/games/limea-world/proposal-revision.ts';
 import { initial, plan } from '../../application/games/limea-world/rules.ts';
 import { createPrivateModel } from '../../harness/core/private-model.ts';
 import { DEFAULT_USER_PROFILE } from '../../shared/contracts/user-profile.ts';
 import {
   approveProposalName,
+  rejectProposalName,
   reviseProposalName,
   submitProposalName,
+  type ChatDecision,
 } from '../../shared/games/limea-world/chat-proposal.ts';
 import { callBudget } from '../../shared/games/limea-world/world.ts';
 import { replyTableName } from '../../shared/games/reply-table.ts';
@@ -115,29 +117,30 @@ function company() {
   );
 }
 
-test('游戏私有驱动只让模型确认提案编号并答复，整轮结束前保持原预算和状态', async () => {
+async function checkDecision(kind: 'approve' | 'reject') {
   const state = company();
-  const turn = plan(
-    state,
-    { kind: 'ask', role: 'product', text: '批准 #1' },
-    'approval',
-    callBudget - 1,
-  );
-  const project = approvalTarget(state, turn, 'product');
-  assert.ok(project);
+  const approve = kind === 'approve';
+  const text = approve ? '批准 #1' : '驳回 #1';
+  const name = approve ? approveProposalName : rejectProposalName;
+  const turn = plan(state, { kind: 'ask', role: 'product', text }, kind, callBudget - 1);
+  const target = decisionTarget(state, turn, 'product');
+  assert.ok(target);
+  assert.equal(target.kind, kind);
+  const { project } = target;
   const before = structuredClone(state);
   const response = responseFor(turn, 'product');
-  const approval = { projectId: project.id };
-  const note = '收到，按原方案准备试点。';
+  const decision = { projectId: project.id };
+  const prefix = approve ? '收到，按原方案准备' : '收到，这次不做';
+  const note = prefix + '试点。';
   const { requests, previews, observed } = await captureDriver(() =>
-    toolStream(approveProposalName, { ...approval, note }),
+    toolStream(name, { ...decision, note }),
   );
   const accepted: unknown[] = [];
   const wrapped = withGameReplyTools(observed, {
-    approveProposal(value) {
-      const result = approvalReply(state, turn, 'product', value);
-      accepted.push(result.approval);
-      return result.reply;
+    [approve ? 'approveProposal' : 'rejectProposal'](value: ChatDecision) {
+      const { reply, ...attachment } = decisionReply(state, turn, 'product', kind, value);
+      accepted.push(attachment);
+      return reply;
     },
   });
   const result = await createPrivateModel(wrapped, new AbortController().signal).request({
@@ -149,16 +152,16 @@ test('游戏私有驱动只让模型确认提案编号并答复，整轮结束�
   assert.equal(answer.note, note);
   assert.equal(answer.cost, project.cost);
   assert.equal(answer.channel, project.channel);
-  assert.deepEqual(accepted, [approval]);
+  assert.deepEqual(accepted, [approve ? { approval: decision } : { rejection: decision }]);
   assert.deepEqual(state, before);
-  assert.deepEqual(previews, ['收到，按原方案准备', note]);
+  assert.deepEqual(previews, [prefix, note]);
   assert.equal(requests.length, 1);
   const request = requests[0]!;
   assert.deepEqual(
     request.tools.map((t) => t.function.name),
-    [respond, approveProposalName],
+    [respond, name],
   );
-  assert.ok(JSON.stringify(request.messages).includes(approveProposalName));
+  assert.ok(JSON.stringify(request.messages).includes(name));
   const parameters = request.tools[1]!.function.parameters;
   assert.deepEqual(Object.keys(parameters.properties).sort(), ['note', 'projectId']);
   assert.partialDeepStrictEqual(parameters, {
@@ -169,7 +172,10 @@ test('游戏私有驱动只让模型确认提案编号并答复，整轮结束�
       projectId: { type: 'integer', minimum: 1, maximum: 60 },
     },
   });
-});
+}
+
+test('批准工具只收提案编号与答复，整轮结束前保持原预算和状态', () => checkDecision('approve'));
+test('驳回工具只收提案编号与答复，整轮结束前保持原预算和状态', () => checkDecision('reject'));
 
 test('游戏私有驱动用最后一次额度直接修订原提案，仅传入变更的预算字段', async () => {
   const state = company();

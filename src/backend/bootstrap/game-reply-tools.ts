@@ -4,9 +4,10 @@ import type { ModelDriver, ModelEvent } from '../../harness/ports/model-driver.t
 import type { ToolDefinition } from '../../harness/ports/tool.ts';
 import {
   approveProposalName,
-  chatApprovalSchema,
+  chatDecisionSchema,
   chatProposalSchema,
   chatRevisionSchema,
+  rejectProposalName,
   reviseProposalName,
   submitProposalName,
 } from '../../shared/games/limea-world/chat-proposal.ts';
@@ -41,7 +42,14 @@ const approvalTool: ToolDefinition = {
   name: approveProposalName,
   description:
     '仅在老板本轮明确批准指定提案时，填写原提案编号 projectId 和给老板的答复 note。游戏会在整轮结束后按原预算和渠道核验并处理，不要声称已经扣款或开工。此次调用直接结束发言，不再调用其他工具。',
-  inputSchema: chatApprovalSchema,
+  inputSchema: chatDecisionSchema,
+  execute: privateResultOnly,
+};
+const rejectionTool: ToolDefinition = {
+  name: rejectProposalName,
+  description:
+    '仅在老板本轮明确决定放弃指定的待批提案时，填写原提案编号 projectId 和给老板的答复 note。仅表达不满、要求修改或询问时不要驳回。整轮结束后由游戏处理。调用后直接结束发言，不再调用其他工具。',
+  inputSchema: chatDecisionSchema,
   execute: privateResultOnly,
 };
 
@@ -49,17 +57,21 @@ type Call = Extract<ModelEvent, { type: 'tool-call' }>;
 type Finish = Extract<ModelEvent, { type: 'finish' }>;
 type ReplyTools = Pick<
   Parameters<GameModelGateway['request']>[0],
-  'beginTableReply' | 'submitProposal' | 'reviseProposal' | 'approveProposal'
+  'beginTableReply' | 'submitProposal' | 'reviseProposal' | 'approveProposal' | 'rejectProposal'
 >;
 
 function acceptProposal(
   call: Call,
-  { submitProposal, reviseProposal, approveProposal }: ReplyTools,
+  { submitProposal, reviseProposal, approveProposal, rejectProposal }: ReplyTools,
 ) {
-  if (call.name === approveProposalName && approveProposal) {
-    const approval = chatApprovalSchema.safeParse(call.input);
-    if (!approval.success) throw new Error('game-reply-invalid-approval');
-    return approveProposal(approval.data);
+  if (call.name === approveProposalName || call.name === rejectProposalName) {
+    const approve = call.name === approveProposalName;
+    const decide = approve ? approveProposal : rejectProposal;
+    if (!decide) throw new Error('game-reply-invalid-tool');
+    const decision = chatDecisionSchema.safeParse(call.input);
+    if (!decision.success)
+      throw new Error(approve ? 'game-reply-invalid-approval' : 'game-reply-invalid-rejection');
+    return decide(decision.data);
   }
   if (call.name === reviseProposalName && reviseProposal) {
     const revision = chatRevisionSchema.safeParse(call.input);
@@ -110,14 +122,16 @@ function tableFeedback(call: Call): ModelMessage {
   };
 }
 
-/** 首轮只能选择一项。提交、修改或批准提案直接完成发言，表格续轮和纠正只能提交正文。 */
+/** 首轮只能选择一项。提案工具直接完成发言，表格续轮和纠正只能提交正文。 */
 export function withGameReplyTools(driver: ModelDriver, handlers: ReplyTools): ModelDriver {
   if (driver.toolsSupported === false) return driver;
-  const { beginTableReply, submitProposal, reviseProposal, approveProposal } = handlers;
+  const { beginTableReply, submitProposal, reviseProposal, approveProposal, rejectProposal } =
+    handlers;
   const proposalTools = [
     ...(submitProposal ? [proposalTool] : []),
     ...(reviseProposal ? [revisionTool] : []),
     ...(approveProposal ? [approvalTool] : []),
+    ...(rejectProposal ? [rejectionTool] : []),
   ];
   if (proposalTools.length > 1) throw new Error('game-reply-conflicting-tools');
   if (!beginTableReply && !proposalTools.length) return driver;

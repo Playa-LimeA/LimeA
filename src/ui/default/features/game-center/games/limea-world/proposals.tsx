@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
-import { BookOpen, Check, ChevronRight, CircleCheck } from 'lucide-react';
+import { BookOpen, Check, ChevronRight, CircleCheck, CircleX } from 'lucide-react';
 import {
   approvalProblem,
   canPropose,
@@ -33,12 +33,14 @@ export function ProposalCard({
   closed,
   revision,
   approval,
+  rejection,
   onSelect,
 }: {
   p: Project | undefined;
   closed: boolean;
   revision: World['messages'][number]['proposalRevision'];
   approval: World['messages'][number]['proposalApproval'];
+  rejection: World['messages'][number]['proposalRejection'];
   onSelect: (id: number, trigger: HTMLButtonElement) => void;
 }) {
   const t = useWords();
@@ -54,6 +56,15 @@ export function ProposalCard({
             {t('chatCharged', { cost: money(approval.cost) })} · {t('due', { n: approval.due })}
           </small>
         </span>
+        <ChevronRight size={14} aria-hidden />
+      </button>
+    );
+  }
+  if (rejection) {
+    return (
+      <button className="lw-chat-receipt" data-chat-rejection={p.id} onClick={open}>
+        <CircleX size={15} aria-hidden />
+        <span>{t('chatProposalRejected', { title: p.title })}</span>
         <ChevronRight size={14} aria-hidden />
       </button>
     );

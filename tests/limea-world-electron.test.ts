@@ -439,6 +439,57 @@ async function assertMeetingSummary(chat: Locator, subject: string) {
     assert.equal(items.filter((text) => member.test(text)).length, 1, member.source);
 }
 
+async function checkChatRejection(page: Page, shot: (name: string) => Promise<void>) {
+  const cash = page.locator('.lw-cash');
+  const before = await cash.innerText();
+  await page.locator('[data-tool=staff]').click();
+  const staff = await assertOfficeSubpage(page, 'staff');
+  await staff.locator('[data-room=growth]').click();
+  const composer = staff.locator('textarea');
+  await composer.fill('帮我写一份新提案');
+  await composer.press('Enter');
+  const card = staff.locator('[data-message=growth] [data-chat-proposal="4"]');
+  await card.locator('[data-state=idea]').waitFor();
+  const title = await card.locator('strong').innerText();
+  assert.match(
+    (await composer.getAttribute('placeholder')) ?? '',
+    /这个不做了|Reject this proposal/,
+  );
+
+  const rejection = '这个方案不行，咱们不做了';
+  await composer.fill(rejection);
+  await composer.press('Enter');
+  const receipt = staff.locator('[data-message=growth] [data-chat-rejection="4"]');
+  await receipt.waitFor();
+  assert.ok((await receipt.innerText()).includes(title));
+  assert.match(await receipt.innerText(), /已驳回.*未扣款|Rejected.*No charge/);
+  await card.locator('[data-state=rejected]').waitFor();
+  await page.mouse.move(4, 4);
+  await shot('chat-rejection');
+
+  const draft = '下次可以试试哪些选题？';
+  await composer.fill(draft);
+  await receipt.click();
+  const detail = page.locator('[data-project-detail="4"]');
+  await detail.locator('[data-state=rejected]').waitFor();
+  assert.equal(await detail.locator('h1').first().innerText(), title);
+  assert.equal(await detail.locator('[data-action], progress').count(), 0);
+  await page.keyboard.press('Escape');
+  await receipt.waitFor();
+  assert.ok(await receipt.evaluate((el) => el === document.activeElement));
+  assert.equal(await composer.inputValue(), draft);
+
+  await composer.fill(rejection);
+  await composer.press('Enter');
+  await staff.locator('[data-message=growth]').filter({ hasText: '不会重复处理' }).waitFor();
+  assert.equal(await staff.locator('[data-chat-rejection]').count(), 1);
+  assert.equal(await staff.locator('[data-chat-proposal]').count(), 1);
+  await staff.locator('[data-action=office]').click();
+  assert.equal(await cash.innerText(), before);
+  assert.equal(await page.locator('[data-tool=ideas] i').innerText(), '1');
+  assert.equal(await page.locator('[data-tool=projects] i').innerText(), '1');
+}
+
 async function checkReplyTableLayout(
   page: Page,
   nativeWindow: Awaited<ReturnType<ElectronApplication['browserWindow']>>,
@@ -1600,6 +1651,7 @@ test(
                 /到店暗号|train\.webp/,
               );
               await net.close();
+              await checkChatRejection(page, shot);
               for (let i = 4; i <= 30; i++) {
                 await page.locator('[data-action=advance]').click();
                 await page.locator(`[data-day="${i}"]`).waitFor();

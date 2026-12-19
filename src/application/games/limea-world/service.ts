@@ -2,7 +2,7 @@ import { randomInt, randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import type { ReplyTable } from '../../../shared/games/reply-table.ts';
 import type {
-  ChatApproval,
+  ChatDecision,
   ChatProposal,
   ChatRevision,
 } from '../../../shared/games/limea-world/chat-proposal.ts';
@@ -26,14 +26,14 @@ import {
   type SeatModelAssignment,
 } from '../kernel/model-calls.ts';
 import {
-  approvalReply,
+  decisionReply,
   prompt,
   proposalReply,
   revisionReply,
   responseFor,
   type ResponseData,
 } from './agents.ts';
-import { approvalTarget } from './proposal-approval.ts';
+import { decisionTarget } from './proposal-decision.ts';
 import { revisionTarget } from './proposal-revision.ts';
 import {
   canSubmitProposal,
@@ -257,15 +257,15 @@ export function createWorldService(deps: Deps): RoutedGameService<WorldRequest> 
               return;
             }
             const response = responseFor(task, seat);
-            const approval = approvalTarget(run.state, task, seat);
+            const decision = decisionTarget(run.state, task, seat);
             // 给每个未完成的席位预留一次回复，余量足够才允许表格后的第二步。
             const allowTable =
               task.command.kind === 'ask' &&
-              !approval &&
+              !decision &&
               run.modelCalls + task.actors.filter((r) => !task.answers[r]).length < callBudget;
             let table: ReplyTable | undefined;
             let submission:
-              | ReturnType<typeof proposalReply | typeof revisionReply | typeof approvalReply>
+              | ReturnType<typeof proposalReply | typeof revisionReply | typeof decisionReply>
               | undefined;
             const submitProposal = (input: ChatProposal) => {
               submission = proposalReply(input, seat);
@@ -275,8 +275,9 @@ export function createWorldService(deps: Deps): RoutedGameService<WorldRequest> 
               submission = revisionReply(run.state, task, seat, input);
               return submission.reply;
             };
-            const approveProposal = (input: ChatApproval) => {
-              submission = approvalReply(run.state, task, seat, input);
+            const decide = (input: ChatDecision) => {
+              if (!decision) throw new Error('game-decision-unavailable');
+              submission = decisionReply(run.state, task, seat, decision.kind, input);
               return submission.reply;
             };
             const live =
@@ -299,7 +300,8 @@ export function createWorldService(deps: Deps): RoutedGameService<WorldRequest> 
               ...(live ? { onReplyPreview: live.update } : {}),
               ...(canSubmitProposal(run.state, task, seat) ? { submitProposal } : {}),
               ...(revisionTarget(run.state, task, seat) ? { reviseProposal } : {}),
-              ...(approval ? { approveProposal } : {}),
+              ...(decision?.kind === 'approve' ? { approveProposal: decide } : {}),
+              ...(decision?.kind === 'reject' ? { rejectProposal: decide } : {}),
               ...(allowTable
                 ? {
                     onReplyTable: (value: ReplyTable) => {
@@ -312,11 +314,11 @@ export function createWorldService(deps: Deps): RoutedGameService<WorldRequest> 
             const answer: ResponseData = response.parse(raw);
             if (table) answer.table = table;
             if (submission) {
-              if (answer.note !== submission.reply.note || answer.title !== submission.reply.title)
+              const { reply, ...action } = submission;
+              if (answer.note !== reply.note || answer.title !== reply.title)
                 throw new Error('game-proposal-mismatch');
-              if ('approval' in submission) answer.approval = submission.approval;
-              else if ('revision' in submission) answer.revision = submission.revision;
-              else answer.proposal = submission.proposal;
+              // 仅将游戏工具已校验的动作暂存在本轮，普通模型答复不能携带这些字段。
+              Object.assign(answer, action);
             }
             await rt.serial(run, async () => {
               if (signal.aborted || !current()) return;

@@ -2,6 +2,7 @@ import { parsePartialJson } from 'ai';
 import type { ModelDriver } from '../../harness/ports/model-driver.ts';
 import {
   approveProposalName,
+  rejectProposalName,
   reviseProposalName,
   submitProposalName,
 } from '../../shared/games/limea-world/chat-proposal.ts';
@@ -13,6 +14,7 @@ const proposalNames = new Set<string>([
   submitProposalName,
   reviseProposalName,
   approveProposalName,
+  rejectProposalName,
 ]);
 
 async function readNote(raw: string, fromText: boolean) {

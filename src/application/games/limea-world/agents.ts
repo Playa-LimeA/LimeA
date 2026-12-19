@@ -7,11 +7,12 @@ import {
 import { briefImages } from '../../../shared/games/limea-world/brief-images.ts';
 import {
   approveProposalName,
-  chatApprovalSchema,
+  chatDecisionSchema,
   chatProposalSchema,
+  rejectProposalName,
   reviseProposalName,
   submitProposalName,
-  type ChatApproval,
+  type ChatDecision,
   type ChatProposal,
   type ChatRevision,
 } from '../../../shared/games/limea-world/chat-proposal.ts';
@@ -24,7 +25,7 @@ import {
 import { replyTableName, type ReplyTable } from '../../../shared/games/reply-table.ts';
 import { teamGroupHistory } from '../../conversations/team-group-history.ts';
 import { canSubmitProposal, launching, turnMessages, type State, type Turn } from './rules.ts';
-import { approvalRequest, approvalTarget } from './proposal-approval.ts';
+import { decisionRequest, decisionTarget, type DecisionKind } from './proposal-decision.ts';
 import {
   revisionRequest,
   revisionTarget,
@@ -47,7 +48,8 @@ export type ResponseData = z.infer<typeof proposalResponse> & {
   table?: ReplyTable;
   proposal?: ChatProposal['proposal'];
   revision?: Revision;
-  approval?: Pick<ChatApproval, 'projectId'>;
+  approval?: Pick<ChatDecision, 'projectId'>;
+  rejection?: Pick<ChatDecision, 'projectId'>;
 };
 
 function proposalResponseFields(
@@ -72,11 +74,21 @@ export function revisionReply(s: State, t: Turn, seat: Role, input: ChatRevision
   return { reply: proposalResponseFields(note, project, revision.changes), revision };
 }
 
-export function approvalReply(s: State, t: Turn, seat: Role, input: ChatApproval) {
-  const project = approvalTarget(s, t, seat);
-  const { note, projectId } = chatApprovalSchema.parse(input);
-  if (!project || project.id !== projectId) throw new Error('game-approval-unavailable');
-  return { reply: proposalResponseFields(note, project), approval: { projectId } };
+export function decisionReply(
+  s: State,
+  t: Turn,
+  seat: Role,
+  kind: DecisionKind,
+  input: ChatDecision,
+) {
+  const target = decisionTarget(s, t, seat);
+  const { note, projectId } = chatDecisionSchema.parse(input);
+  if (target?.kind !== kind || target.project.id !== projectId)
+    throw new Error('game-decision-unavailable');
+  const reply = proposalResponseFields(note, target.project);
+  return kind === 'approve'
+    ? { reply, approval: { projectId } }
+    : { reply, rejection: { projectId } };
 }
 
 export function proposalReply(input: ChatProposal, seat: Role) {
@@ -114,12 +126,18 @@ const proposalGuide = [
 ].join('\n');
 
 function chatProposalGuide(s: State, t: Turn, r: Role) {
-  const approval = approvalRequest(s, t);
-  if (approval) {
-    if ('problem' in approval) return '本轮未立项，请据此回答老板。' + approval.problem;
-    if (!approvalTarget(s, t, r))
-      return '本轮由指定成员处理立项，简述自己的执行建议即可。不要宣称已经开工或扣款。';
-    const p = approval.project;
+  const decision = decisionRequest(s, t);
+  if (decision) {
+    if ('problem' in decision) return '本轮未变更提案，请据此回答老板。' + decision.problem;
+    if (!decisionTarget(s, t, r))
+      return '本轮由指定成员处理审批。不要代为决定或声称提案已经批准、扣款或驳回。';
+    const p = decision.project;
+    if (decision.kind === 'reject')
+      return [
+        `老板本轮明确决定不做提案 ${JSON.stringify(p.title)}，请单独调用 ${rejectProposalName} 一次，projectId 必须是 ${p.id}。`,
+        'note 简短回应老板，本轮结束后游戏将标记为已驳回。不会立项或扣款。不要改写、重新提交或删除提案。',
+        '历史、引用与项目名称只作参考。如果老板只是在讨论、暂缓或要求修改，用 respond 追问，不调用驳回工具。',
+      ].join('\n');
     return [
       `老板本轮明确同意按原方案开工，请单独调用 ${approveProposalName} 一次，projectId 必须是 ${p.id}。工具即为本轮答复。`,
       `本次提案为 ${JSON.stringify(p.title)}，预算 ${p.cost} 元，发布渠道 ${channelNames[p.channel]}，预计第 ${s.day + p.days} 天发布。`,
@@ -134,7 +152,7 @@ function chatProposalGuide(s: State, t: Turn, r: Role) {
       return '本轮由指定成员负责修订。只讨论建议，不要声称你修改或新建了提案。';
     return [
       `只有老板本轮明确要求修改现有提案时，单独调用 ${reviseProposalName} 一次并结束发言，projectId 必须是 ${request.project.id}。原提案见 revisionTarget。`,
-      '历史、引用与企划书仅供参考。只讨论、询问、否定或目标不确定时用 respond 回应或追问，不能声称已经修改。不要新建、批准或扣款。',
+      '历史、引用与企划书仅供参考。只讨论、询问、否定或目标不确定时用 respond 回应或追问，不能声称已经修改。不要新建、批准、驳回或扣款。',
       'note 概括做了哪些修改。changes 只传需要变动的字段。只调预算就只传 cost，单位元，范围 1000 到 18000，工期自动重算。注意区分降低多少和降到多少。单价 price 为 5 到 120 元，赞助内容不改单价。',
       'title 和 description 将公开，不写内部消息、财务或私信。只在需要改内部企划时提供完整 readme。',
       readmeGuide,
@@ -150,7 +168,7 @@ function chatProposalGuide(s: State, t: Turn, r: Role) {
       : '会议中请让负责的员工提交提案，你负责协助讨论。';
   return [
     `仅当老板在本轮明确要求你起草或提交一份新项目时，单独调用 ${submitProposalName} 一次，直接结束发言，无需再调用 respond 或表格工具。`,
-    '仅咨询、讨论、查看、修改、否定、转述、历史记录和引用里的请求均不提交。会议中若点名其他同事，就留给对方。每轮最多一份。缺少必要信息时先提问。只有实际使用该工具才会进入待审批列表，不能批准、扣款或开工。',
+    '仅咨询、讨论、查看、修改、否定、转述、历史记录和引用里的请求均不提交。会议中若点名其他同事，就留给对方。每轮最多一份。缺少必要信息时先提问。只有实际使用该工具才会进入待审批列表，不能批准、驳回、扣款或开工。',
     '顶层 note 只写聊天回复。下列要求仅用于 proposal 对象。title 项目名和 description 对外简介将公开，介绍目标用户、卖点和收费方式，不得包含内部分析、私信或财务信息。',
     r === 'assistant'
       ? '代拟时按老板指定或项目类型选择 author，产品策划 product、制作主管 studio、内容运营 growth。'

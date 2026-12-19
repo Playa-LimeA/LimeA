@@ -23,7 +23,7 @@ import {
 import { withTrustedCreateFields } from '../../../main/settings/game-center-models.ts';
 import { createWorldService } from './service.ts';
 import { canSubmitProposal, initial, plan, resolveTurn } from './rules.ts';
-import { approvalTarget } from './proposal-approval.ts';
+import { decisionTarget } from './proposal-decision.ts';
 import { revisionTarget, validateRevision } from './proposal-revision.ts';
 import { materials, prompt, responseFor } from './agents.ts';
 
@@ -768,7 +768,9 @@ test('批准只接受老板本轮的明确指令，不能由引文、条件、�
     'Approve this proposal',
   ]) {
     const turn = ask(text);
-    assert.equal(approvalTarget(state, turn, 'product')?.id, 1, text);
+    const target = decisionTarget(state, turn, 'product');
+    assert.equal(target?.kind, 'approve', text);
+    assert.equal(target?.project.id, 1, text);
     assert.equal(canSubmitProposal(state, turn, 'product'), false);
     assert.equal(revisionTarget(state, turn, 'product'), undefined);
     const active = resolveTurn(state, turn);
@@ -794,7 +796,7 @@ test('批准只接受老板本轮的明确指令，不能由引文、条件、�
     '预算改到5000元再立项',
   ]) {
     const turn = ask(text);
-    assert.equal(approvalTarget(state, turn, 'product'), undefined, text);
+    assert.equal(decisionTarget(state, turn, 'product'), undefined, text);
     const next = resolveTurn(state, turn);
     assert.deepEqual(next.ledger, [], text);
     assert.equal(next.projects[0]?.status, 'idea', text);
@@ -805,7 +807,7 @@ test('批准只接受老板本轮的明确指令，不能由引文、条件、�
     ['吗', '批准吗'],
   ] as const) {
     state.projects[0]!.title = title;
-    assert.equal(approvalTarget(state, ask(text), 'product'), undefined);
+    assert.equal(decisionTarget(state, ask(text), 'product'), undefined);
     assert.equal(resolveTurn(state, ask(text)).cash, state.cash);
   }
 });
@@ -819,10 +821,12 @@ test('批准原卡沿用最新修订，引用、会话和负责人有边界，�
     { room: 'assistant', role: 'assistant', day: 1, text: '第一份。', proposalId: 1 },
     { room: 'assistant', role: 'assistant', day: 1, text: '第二份。', proposalId: 2 },
   );
-  assert.equal(approvalTarget(state, ask('就按这个来吧', 'meeting'), 'product'), undefined);
-  assert.equal(approvalTarget(state, ask('就按这个来吧'), 'assistant')?.id, 2);
-  assert.equal(approvalTarget(state, ask('批准 #1', 'growth'), 'growth'), undefined);
-  assert.equal(approvalTarget(state, ask(quote + '批准 #2'), 'assistant'), undefined);
+  assert.equal(decisionTarget(state, ask('就按这个来吧', 'meeting'), 'product'), undefined);
+  const target = decisionTarget(state, ask('就按这个来吧'), 'assistant');
+  assert.equal(target?.kind, 'approve');
+  assert.equal(target?.project.id, 2);
+  assert.equal(decisionTarget(state, ask('批准 #1', 'growth'), 'growth'), undefined);
+  assert.equal(decisionTarget(state, ask(quote + '批准 #2'), 'assistant'), undefined);
   const revised = resolveTurn(state, ask(quote + '把预算改到 5000 元'));
   const approved = resolveTurn(revised, ask('就按这个来吧'));
   assert.deepEqual(approved.projects, [
@@ -835,13 +839,103 @@ test('批准原卡沿用最新修订，引用、会话和负责人有边界，�
   assert.deepEqual(resolveTurn(rejected, ask(quote + '就按这个来吧')).projects, rejected.projects);
 });
 
+test('驳回需要本轮明确决定，意见、改价、疑问、暂缓和引用他人的话不能触发', () => {
+  const state = initial('海岛', [], 123);
+  const ask = (text: string) =>
+    plan(state, { kind: 'ask', role: 'product', text }, randomUUID(), 0);
+  const reject = '这个方案不行，咱们不做了';
+  const missing = resolveTurn(state, ask(reject));
+  assert.match(missing.messages.at(-1)!.text, /引用/);
+  assert.deepEqual(missing.projects, state.projects);
+  state.messages.push({ room: 'product', role: 'product', day: 1, text: '请看。', proposalId: 1 });
+  for (const text of [
+    reject,
+    '这份提案驳回吧',
+    '请把这个方案驳回',
+    '这个项目我们不做了',
+    '驳回《咔嚓合影》',
+    '否决 1 号',
+    'Reject this proposal',
+  ]) {
+    const turn = ask(text);
+    const target = decisionTarget(state, turn, 'product');
+    assert.equal(target?.kind, 'reject', text);
+    assert.equal(target?.project.id, 1, text);
+    assert.equal(canSubmitProposal(state, turn, 'product'), false);
+    assert.equal(revisionTarget(state, turn, 'product'), undefined);
+    const done = resolveTurn(state, turn);
+    assert.deepEqual(done.projects, [
+      { ...state.projects[0], status: 'rejected' },
+      state.projects[1],
+    ]);
+    assert.equal(done.messages.at(-1)?.proposalRejection, true);
+  }
+  for (const text of [
+    '这个方案不行',
+    '这个预算不行，改到 5000 元',
+    '先不做了',
+    '暂时不做了',
+    '不要驳回',
+    '不批准',
+    '如果不行就驳回',
+    '这个不做了吗',
+    '驳回 #1？',
+    '有人说不做了',
+    '> 老板 · 驳回 #1\n\n聊一下',
+    '> 负责人 · 讨论过了\n\n驳回吧',
+    '驳回 #1 和 #2',
+    '驳回《不存在》',
+    '驳回 #50',
+  ]) {
+    const turn = ask(text);
+    assert.equal(decisionTarget(state, turn, 'product'), undefined, text);
+    const done = resolveTurn(state, turn);
+    assert.equal(done.projects[0]?.status, 'idea', text);
+    assert.equal(done.messages.at(-1)?.proposalRejection, undefined, text);
+  }
+});
+
+test('驳回只处理目标原卡，不受现金、交期或档期限制，不影响其他提案或已立项项目', () => {
+  const base = initial('海岛', [], 123);
+  const state = resolveTurn(base, plan(base, { kind: 'pitch', role: 'product' }, 'pitch', 0));
+  state.projects[2]!.status = 'active';
+  state.day = 30;
+  state.cash = 0;
+  state.messages.push(
+    { room: 'assistant', role: 'assistant', day: 1, text: '第一份。', proposalId: 1 },
+    { room: 'assistant', role: 'assistant', day: 1, text: '第二份。', proposalId: 2 },
+  );
+  const ask = (text: string, role: 'assistant' | 'meeting' | 'growth' = 'assistant') =>
+    plan(state, { kind: 'ask', role, text }, randomUUID(), 0);
+  const quote = '> 助理 · 提案 #1《咔嚓合影》\n\n';
+  for (const turn of [
+    ask('不做了', 'meeting'),
+    ask('驳回 #1', 'growth'),
+    ask(quote + '驳回 #2'),
+    ask('驳回 #3'),
+  ]) {
+    assert.deepEqual(resolveTurn(state, turn).projects, state.projects);
+  }
+  const manual = resolveTurn(state, plan(state, { kind: 'reject', project: 1 }, 'manual', 0));
+  const done = resolveTurn(state, ask(quote + '咱们不做了'));
+  assert.deepEqual(done.projects, manual.projects);
+  assert.equal(done.messages.at(-1)?.proposalId, 1);
+  assert.equal(done.day, state.day);
+  assert.equal(done.cash, state.cash);
+  assert.deepEqual(done.ledger, state.ledger);
+  const repeat = resolveTurn(done, ask('驳回吧'));
+  assert.deepEqual(repeat.projects, done.projects);
+  assert.match(repeat.messages.at(-1)!.text, /已驳回/);
+  assert.equal(repeat.messages.at(-1)?.proposalRejection, undefined);
+});
+
 test('聊天批准与手动批准共用现金、交期和档期限制，混合会议未调用工具不代扣', () => {
   const base = initial('海岛', [], 123);
   const busy = resolveTurn(base, plan(base, { kind: 'pitch', role: 'product' }, 'pitch', 0));
   busy.projects[2]!.status = 'active';
   for (const state of [{ ...base, cash: 8999 }, { ...base, day: 28 }, busy]) {
     const turn = plan(state, { kind: 'ask', role: 'product', text: '批准 #1' }, 'ask', 0);
-    assert.equal(approvalTarget(state, turn, 'product'), undefined);
+    assert.equal(decisionTarget(state, turn, 'product'), undefined);
     assert.throws(
       () => plan(state, { kind: 'approve', project: 1, channel: 'forum' }, 'manual', 0),
       /game-rule/,
@@ -857,143 +951,166 @@ test('聊天批准与手动批准共用现金、交期和档期限制，混合�
   assert.deepEqual(resolveTurn(base, meeting).ledger, []);
 });
 
-test('私聊按刚提交的方案立项，重放、重开和再次批准都只扣款一次', async (t) => {
-  const requests: Parameters<GameModelGateway['request']>[0][] = [];
-  const note = '校色板按原计划开工。';
-  const f = await fixture(t, async (req) => {
-    requests.push(req);
-    if (requests.length === 1) return { value: req.submitProposal!(submission) };
-    return { value: req.approveProposal?.({ projectId: 3, note }) ?? output };
+for (const [verb, tool, other] of [
+  ['批准', 'approveProposal', 'rejectProposal'],
+  ['驳回', 'rejectProposal', 'approveProposal'],
+] as const) {
+  const approve = verb === '批准';
+  test(`私聊${verb}刚提交的方案，重放、重开和再次操作都只生效一次`, async (t) => {
+    const requests: Parameters<GameModelGateway['request']>[0][] = [];
+    const note = approve ? '校色板按原计划开工。' : '这版校色板不做了。';
+    const f = await fixture(t, async (req) => {
+      requests.push(req);
+      if (requests.length === 1) return { value: req.submitProposal!(submission) };
+      return { value: req[tool]?.({ projectId: 3, note }) ?? output };
+    });
+    const start = await f.run({
+      op: 'create-match',
+      company: '海岛',
+      assignments: [{ role: 'studio', characterId: 'c1', instruction: '' }],
+    });
+    await f.action(start, { kind: 'ask', role: 'studio', text: '写一份校色工具提案' });
+    const before = await f.wait((v) => !v.task && v.projects.length === 3);
+    const text = approve ? '这个方案可以，就按这个来吧' : '这个方案不行，咱们不做了';
+    const ask = { kind: 'ask', role: 'studio', text } as const;
+    const key = randomUUID();
+    await f.action(before, ask, key);
+    const done = await f.wait((v) => !v.task && v.messages.length === 4);
+    assert.equal(requests[0]?.[tool], undefined);
+    assert.match(requests[1]!.prompt, approve ? /approve_proposal/ : /reject_proposal/);
+    assert.equal(requests[1]?.[other], undefined);
+    assert.equal(requests[1]?.beginTableReply, undefined);
+    assert.equal(requests[1]?.submitProposal, undefined);
+    assert.equal(requests[1]?.reviseProposal, undefined);
+    assert.equal(done.calls, 2);
+    assert.equal(done.day, start.day);
+    assert.deepEqual(done.projects, [
+      ...start.projects,
+      { ...before.projects[2], status: approve ? 'active' : 'rejected', due: approve ? 3 : 0 },
+    ]);
+    assert.equal(done.cash, approve ? start.cash - 4600 : start.cash);
+    assert.deepEqual(
+      done.ledger,
+      approve ? [{ day: 1, label: submission.proposal.title, amount: -4600 }] : [],
+    );
+    assert.equal(done.messages.at(-1)?.text, note);
+    assert.equal(done.messages.at(-1)?.proposalId, 3);
+    assert.deepEqual(
+      done.messages.at(-1)?.proposalApproval,
+      approve ? { cost: 4600, due: 3 } : undefined,
+    );
+    assert.equal(done.messages.at(-1)?.proposalRejection, approve ? undefined : true);
+    const replay = await f.action(before, ask, key);
+    assert.deepEqual(replay.ledger, done.ledger);
+    assert.deepEqual(replay.messages, done.messages);
+    await f.restart();
+    const resumed = await f.run({ op: 'resume', matchId: done.id });
+    assert.deepEqual(resumed.messages, done.messages);
+    assert.deepEqual(resumed.projects, done.projects);
+    await assert.rejects(
+      f.action(resumed, { kind: 'approve', project: 3, channel: 'video' }),
+      /game-rule/,
+    );
+    await f.action(resumed, ask);
+    const repeated = await f.wait((v) => !v.task && v.messages.length === 6);
+    assert.equal(requests[2]?.[tool], undefined);
+    assert.deepEqual(repeated.projects, done.projects);
+    assert.deepEqual(repeated.ledger, done.ledger);
+    assert.equal(repeated.cash, done.cash);
+    assert.equal(repeated.messages.at(-1)?.proposalApproval, undefined);
+    assert.equal(repeated.messages.at(-1)?.proposalRejection, undefined);
   });
-  const start = await f.run({
-    op: 'create-match',
-    company: '海岛',
-    assignments: [{ role: 'studio', characterId: 'c1', instruction: '' }],
-  });
-  await f.action(start, { kind: 'ask', role: 'studio', text: '写一份校色工具提案' });
-  const before = await f.wait((v) => !v.task && v.projects.length === 3);
-  const ask = { kind: 'ask', role: 'studio', text: '这个方案可以，就按这个来吧' } as const;
-  const key = randomUUID();
-  await f.action(before, ask, key);
-  const done = await f.wait((v) => !v.task && v.messages.length === 4);
-  assert.equal(requests[0]?.approveProposal, undefined);
-  assert.match(requests[1]!.prompt, /approve_proposal/);
-  assert.equal(requests[1]?.submitProposal, undefined);
-  assert.equal(requests[1]?.reviseProposal, undefined);
-  assert.equal(done.calls, 2);
-  assert.equal(done.day, start.day);
-  assert.deepEqual(done.projects, [
-    ...start.projects,
-    { ...before.projects[2], status: 'active', due: 3 },
-  ]);
-  assert.equal(done.cash, start.cash - 4600);
-  assert.deepEqual(done.ledger, [{ day: 1, label: submission.proposal.title, amount: -4600 }]);
-  assert.equal(done.messages.at(-1)?.text, note);
-  assert.equal(done.messages.at(-1)?.proposalId, 3);
-  assert.deepEqual(done.messages.at(-1)?.proposalApproval, { cost: 4600, due: 3 });
-  assert.deepEqual((await f.action(before, ask, key)).ledger, done.ledger);
-  await f.restart();
-  const resumed = await f.run({ op: 'resume', matchId: done.id });
-  assert.deepEqual(resumed.messages, done.messages);
-  assert.deepEqual(resumed.projects, done.projects);
-  await assert.rejects(
-    f.action(resumed, { kind: 'approve', project: 3, channel: 'video' }),
-    /game-rule/,
-  );
-  await f.action(resumed, ask);
-  const repeated = await f.wait((v) => !v.task && v.messages.length === 6);
-  assert.equal(requests[2]?.approveProposal, undefined);
-  assert.deepEqual(repeated.ledger, done.ledger);
-  assert.equal(repeated.cash, done.cash);
-  assert.equal(repeated.messages.at(-1)?.proposalApproval, undefined);
-});
 
-test('批准工具拒绝错号、空回复和额外字段，失败后本地继续或只口头确认都不扣款', async (t) => {
-  const invalid = [
-    { projectId: 2, note: '批准另一份。' },
-    { projectId: 1, note: '  ' },
-    { projectId: 1, note: '按新预算开工。', cost: 1000 },
-  ];
-  const requests: Parameters<GameModelGateway['request']>[0][] = [];
-  const f = await fixture(t, async (req) => {
-    requests.push(req);
-    const input = invalid[requests.length - 1];
-    return { value: input ? req.approveProposal!(input) : { ...output, note: '已经批准。' } };
-  });
-  const start = await f.run({
-    op: 'create-match',
-    company: '海岛',
-    assignments: [{ role: 'assistant', characterId: 'c1', instruction: '' }],
-  });
-  let w = start;
-  const ask = { kind: 'ask', role: 'assistant', text: '批准 #1' } as const;
-  for (let i = 0; i < invalid.length; i++) {
+  test(`${verb}工具拒绝错号、空回复和额外字段，失败后本地继续或只口头确认都不改变提案`, async (t) => {
+    const invalid = [
+      { projectId: 2, note: verb + '另一份。' },
+      { projectId: 1, note: '  ' },
+      { projectId: 1, note: '顺便调整预算。', cost: 1000 },
+    ];
+    const requests: Parameters<GameModelGateway['request']>[0][] = [];
+    const f = await fixture(t, async (req) => {
+      requests.push(req);
+      const input = invalid[requests.length - 1];
+      return { value: input ? req[tool]!(input) : { ...output, note: '已经' + verb + '。' } };
+    });
+    const start = await f.run({
+      op: 'create-match',
+      company: '海岛',
+      assignments: [{ role: 'assistant', characterId: 'c1', instruction: '' }],
+    });
+    let w = start;
+    const ask = { kind: 'ask', role: 'assistant', text: verb + ' #1' } as const;
+    for (let i = 0; i < invalid.length; i++) {
+      await f.action(w, ask);
+      const failed = await f.wait((v) => v.task?.failed === true && requests.length === i + 1);
+      w = await f.action(failed, { kind: 'local' });
+      assert.deepEqual(w.projects, start.projects);
+      assert.deepEqual(w.ledger, []);
+    }
     await f.action(w, ask);
-    const failed = await f.wait((v) => v.task?.failed === true && requests.length === i + 1);
-    w = await f.action(failed, { kind: 'local' });
-    assert.deepEqual(w.projects, start.projects);
-    assert.deepEqual(w.ledger, []);
-  }
-  await f.action(w, ask);
-  const done = await f.wait((v) => !v.task && v.messages.length > w.messages.length);
-  assert.ok(requests.every((req) => req.approveProposal));
-  assert.deepEqual(done.projects, start.projects);
-  assert.equal(done.cash, start.cash);
-  assert.deepEqual(done.ledger, []);
-  assert.ok(done.messages.every((m) => !m.proposalApproval));
-});
+    const done = await f.wait((v) => !v.task && v.messages.length > w.messages.length);
+    assert.ok(requests.every((req) => req[tool] && !req[other]));
+    assert.deepEqual(done.projects, start.projects);
+    assert.equal(done.cash, start.cash);
+    assert.deepEqual(done.ledger, []);
+    assert.ok(done.messages.every((m) => !m.proposalApproval && !m.proposalRejection));
+  });
 
-test('会议批准等整轮完成才扣款，取消丢弃暂存，重开后只重试未完成成员', async (t) => {
-  const requests: Parameters<GameModelGateway['request']>[0][] = [];
-  const f = await fixture(t, async (req) => {
-    requests.push(req);
-    if (requests.length === 2 || requests.length === 4) throw new Error('offline');
-    return { value: req.approveProposal?.({ projectId: 1, note: '合影项目开工。' }) ?? output };
+  test(`会议${verb}等整轮完成才生效，取消丢弃暂存，重开后只重试未完成成员`, async (t) => {
+    const requests: Parameters<GameModelGateway['request']>[0][] = [];
+    const f = await fixture(t, async (req) => {
+      requests.push(req);
+      if (requests.length === 2 || requests.length === 4) throw new Error('offline');
+      return { value: req[tool]?.({ projectId: 1, note: '按决定处理合影提案。' }) ?? output };
+    });
+    const start = await f.run({
+      op: 'create-match',
+      company: '海岛',
+      assignments: [
+        { role: 'product', characterId: 'c1', instruction: '' },
+        { role: 'growth', characterId: 'c1', instruction: '' },
+      ],
+    });
+    const ask = { kind: 'ask', role: 'meeting', text: verb + '《咔嚓合影》' } as const;
+    await f.action(start, ask);
+    const failed = await f.wait((v) => v.task?.failed === true);
+    assert.deepEqual(failed.projects, start.projects);
+    assert.equal(failed.cash, start.cash);
+    assert.deepEqual(failed.ledger, []);
+    assert.ok(
+      failed.task?.pendingMessages?.every((m) => !m.proposalApproval && !m.proposalRejection),
+    );
+    const cancelled = await f.action(failed, { kind: 'cancel' });
+    assert.deepEqual(cancelled.projects, start.projects);
+    assert.deepEqual(cancelled.messages, []);
+    assert.deepEqual(cancelled.ledger, []);
+    await f.action(cancelled, ask);
+    await f.wait((v) => v.task?.failed === true && requests.length === 4);
+    await f.restart();
+    const resumed = await f.run({ op: 'resume', matchId: start.id });
+    assert.equal(resumed.cash, start.cash);
+    assert.deepEqual(resumed.projects, start.projects);
+    await f.action(resumed, { kind: 'retry' });
+    const done = await f.wait((v) => !v.task && v.messages.length === 5);
+    assert.deepEqual(
+      requests.map((r) => !!r[tool]),
+      [true, false, true, false, false],
+    );
+    assert.ok(requests.every((r) => !r.submitProposal && !r.reviseProposal && !r[other]));
+    assert.equal(done.cash, approve ? start.cash - 9000 : start.cash);
+    assert.deepEqual(done.ledger, approve ? [{ day: 1, label: '咔嚓合影', amount: -9000 }] : []);
+    assert.deepEqual(done.projects, [
+      { ...start.projects[0], status: approve ? 'active' : 'rejected', due: approve ? 4 : 0 },
+      start.projects[1],
+    ]);
+    const receipts = done.messages.filter((m) => m.proposalApproval || m.proposalRejection);
+    assert.equal(receipts.length, 1);
+    assert.equal(receipts[0]?.role, 'product');
+    assert.equal(receipts[0]?.proposalId, 1);
+    assert.deepEqual(receipts[0]?.proposalApproval, approve ? { cost: 9000, due: 4 } : undefined);
+    assert.equal(receipts[0]?.proposalRejection, approve ? undefined : true);
   });
-  const start = await f.run({
-    op: 'create-match',
-    company: '海岛',
-    assignments: [
-      { role: 'product', characterId: 'c1', instruction: '' },
-      { role: 'growth', characterId: 'c1', instruction: '' },
-    ],
-  });
-  const ask = { kind: 'ask', role: 'meeting', text: '批准《咔嚓合影》' } as const;
-  await f.action(start, ask);
-  const failed = await f.wait((v) => v.task?.failed === true);
-  assert.deepEqual(failed.projects, start.projects);
-  assert.equal(failed.cash, start.cash);
-  assert.deepEqual(failed.ledger, []);
-  assert.ok(failed.task?.pendingMessages?.every((m) => !m.proposalApproval));
-  const cancelled = await f.action(failed, { kind: 'cancel' });
-  assert.deepEqual(cancelled.projects, start.projects);
-  assert.deepEqual(cancelled.messages, []);
-  assert.deepEqual(cancelled.ledger, []);
-  await f.action(cancelled, ask);
-  await f.wait((v) => v.task?.failed === true && requests.length === 4);
-  await f.restart();
-  const resumed = await f.run({ op: 'resume', matchId: start.id });
-  assert.equal(resumed.cash, start.cash);
-  assert.deepEqual(resumed.projects, start.projects);
-  await f.action(resumed, { kind: 'retry' });
-  const done = await f.wait((v) => !v.task && v.messages.length === 5);
-  assert.deepEqual(
-    requests.map((r) => !!r.approveProposal),
-    [true, false, true, false, false],
-  );
-  assert.ok(requests.every((r) => !r.submitProposal && !r.reviseProposal));
-  assert.equal(done.cash, start.cash - 9000);
-  assert.deepEqual(done.ledger, [{ day: 1, label: '咔嚓合影', amount: -9000 }]);
-  assert.deepEqual(done.projects, [
-    { ...start.projects[0], status: 'active', due: 4 },
-    start.projects[1],
-  ]);
-  const receipts = done.messages.filter((m) => m.proposalApproval);
-  assert.equal(receipts.length, 1);
-  assert.equal(receipts[0]?.role, 'product');
-  assert.equal(receipts[0]?.proposalId, 1);
-  assert.deepEqual(receipts[0]?.proposalApproval, { cost: 9000, due: 4 });
-});
+}
 
 test('私聊表格与正文分步记账并一起存档，下一次提问只带正文', async (t) => {
   const requests: Parameters<GameModelGateway['request']>[0][] = [];

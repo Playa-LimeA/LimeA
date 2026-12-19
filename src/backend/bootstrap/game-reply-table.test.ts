@@ -4,6 +4,7 @@ import { createPrivateModel } from '../../harness/core/private-model.ts';
 import type { ModelDriver, ModelEvent } from '../../harness/ports/model-driver.ts';
 import {
   approveProposalName,
+  rejectProposalName,
   reviseProposalName,
   submitProposalName,
 } from '../../shared/games/limea-world/chat-proposal.ts';
@@ -33,17 +34,22 @@ const revision = {
   note: reply.note,
 };
 const revise = { type: 'tool-call', id: 'p2', name: reviseProposalName, input: revision } as const;
-const approval = { projectId: 1, note: reply.note };
+const decision = { projectId: 1, note: reply.note };
 const approve = {
   type: 'tool-call',
   id: 'p3',
   name: approveProposalName,
-  input: approval,
+  input: decision,
 } as const;
+const reject = { ...approve, id: 'p4', name: rejectProposalName } as const;
+const decisionActions = [
+  { label: '批准', action: approve, handler: 'approveProposal' },
+  { label: '驳回', action: reject, handler: 'rejectProposal' },
+] as const;
 const proposalActions = [
   { label: '提交', action: pitch, handler: 'submitProposal' },
   { label: '修改', action: revise, handler: 'reviseProposal' },
-  { label: '批准', action: approve, handler: 'approveProposal' },
+  ...decisionActions,
 ] as const;
 const usage = {
   inputTokens: 100,
@@ -352,41 +358,44 @@ test('同一发言不能同时注册多个提案工具', () => {
     },
   };
   const accept = () => reply;
-  for (const handlers of [
-    { submitProposal: accept, reviseProposal: accept },
-    { submitProposal: accept, approveProposal: accept },
-    { reviseProposal: accept, approveProposal: accept },
-  ])
-    assert.throws(() => withGameReplyTools(driver, handlers), /game-reply-conflicting-tools/);
+  for (const [index, first] of proposalActions.entries())
+    for (const second of proposalActions.slice(index + 1))
+      assert.throws(
+        () => withGameReplyTools(driver, { [first.handler]: accept, [second.handler]: accept }),
+        /game-reply-conflicting-tools/,
+      );
 });
 
-test('模型在制表续轮或纠正时强行调用批准工具会被拒绝', async () => {
-  for (const useTable of [true, false]) {
-    let requests = 0;
-    let approvals = 0;
-    await assert.rejects(
-      ask(
-        {
-          async *stream() {
-            if (++requests === 1) yield useTable ? tableCall : { type: 'text-delta', delta: '{}' };
-            else yield approve;
-            yield { type: 'finish' };
+for (const { action, label, handler } of decisionActions) {
+  test('模型在制表续轮或纠正时强行调用' + label + '工具会被拒绝', async () => {
+    for (const useTable of [true, false]) {
+      let requests = 0;
+      let decisions = 0;
+      await assert.rejects(
+        ask(
+          {
+            async *stream() {
+              if (++requests === 1)
+                yield useTable ? tableCall : { type: 'text-delta', delta: '{}' };
+              else yield action;
+              yield { type: 'finish' };
+            },
           },
-        },
-        {
-          async beginTableReply() {},
-          approveProposal() {
-            approvals++;
-            return reply;
+          {
+            async beginTableReply() {},
+            [handler]() {
+              decisions++;
+              return reply;
+            },
           },
-        },
-      ),
-      /game-reply-invalid-tool/,
-    );
-    assert.equal(requests, 2);
-    assert.equal(approvals, 0);
-  }
-});
+        ),
+        /game-reply-invalid-tool/,
+      );
+      assert.equal(requests, 2);
+      assert.equal(decisions, 0);
+    }
+  });
+}
 
 async function expectRejectedCalls(
   handler: (typeof proposalActions)[number]['handler'],
@@ -416,39 +425,43 @@ async function expectRejectedCalls(
   }
 }
 
-test('批准只接受编号和答复，拒绝改写提案、伪造、混用、重复和未完整结束的调用', async () => {
-  const done: ModelEvent = { type: 'finish' };
-  const cases: ModelEvent[][] = [
-    [pitch, done],
-    [revise, done],
-    [approve, submit, done],
-    [approve, tableCall, done],
-    [approve, approve, done],
-    [approve, { type: 'aborted', reason: 'cancelled' }],
-    [approve, { type: 'finish', finishReason: 'length' }],
-    [{ ...submit, input: approval }, done],
-    [{ type: 'text-delta', delta: JSON.stringify(approval) }, done],
-  ];
-  for (const fields of [
-    { projectId: 0 },
-    { projectId: 61 },
-    { projectId: 1.5 },
-    { note: ' ' },
-    { note: '字'.repeat(361) },
-    { cost: 2000 },
-    { channel: 'video' },
-    { status: 'active' },
-    { changes: revision.changes },
-  ])
-    cases.push([{ ...approve, input: { ...approval, ...fields } }, done]);
-  await expectRejectedCalls('approveProposal', cases);
-});
+for (const { action, label, handler } of decisionActions) {
+  test(label + '只接受编号和答复，拒绝改写提案、伪造、混用、重复和未完整结束的调用', async () => {
+    const done: ModelEvent = { type: 'finish' };
+    const cases: ModelEvent[][] = [
+      [pitch, done],
+      [revise, done],
+      [action === approve ? reject : approve, done],
+      [action, submit, done],
+      [action, tableCall, done],
+      [action, action, done],
+      [action, { type: 'aborted', reason: 'cancelled' }],
+      [action, { type: 'finish', finishReason: 'length' }],
+      [{ ...submit, input: decision }, done],
+      [{ type: 'text-delta', delta: JSON.stringify(decision) }, done],
+    ];
+    for (const fields of [
+      { projectId: 0 },
+      { projectId: 61 },
+      { projectId: 1.5 },
+      { note: ' ' },
+      { note: '字'.repeat(361) },
+      { cost: 2000 },
+      { channel: 'video' },
+      { status: 'active' },
+      { changes: revision.changes },
+    ])
+      cases.push([{ ...action, input: { ...decision, ...fields } }, done]);
+    await expectRejectedCalls(handler, cases);
+  });
+}
 
 test('修改仅接受合法的原提案编号及非空变更，不能伪造审批、替换负责人或同时新建', async () => {
   const done: ModelEvent = { type: 'finish' };
   const cases: ModelEvent[][] = [
     [pitch, done],
     [approve, done],
+    [reject, done],
     [revise, pitch, done],
     [revise, tableCall, done],
     [revise, revise, done],
@@ -473,6 +486,7 @@ test('混用、重复、截断、伪造、取消及不合规的提案不会触�
   const done: ModelEvent = { type: 'finish' };
   const cases: ModelEvent[][] = [
     [approve, done],
+    [reject, done],
     [pitch, tableCall, done],
     [tableCall, pitch, done],
     [pitch, submit, done],

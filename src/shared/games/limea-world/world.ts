@@ -144,6 +144,8 @@ export interface World {
     proposalRevision?: { previousCost: number; cost: number };
     /** 整轮结算后保存实际扣款和发布日期。 */
     proposalApproval?: { cost: number; due: number };
+    /** 保留原卡片和企划书，驳回回执只引用原编号。 */
+    proposalRejection?: true;
   }[];
   log: Decision[];
   heat: Record<Channel, number>;

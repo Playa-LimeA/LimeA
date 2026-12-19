@@ -23,7 +23,7 @@ import { randomInt } from '../kernel/rng.ts';
 import type { ResponseData } from './agents.ts';
 import type { ChatProposal } from '../../../shared/games/limea-world/chat-proposal.ts';
 import { ideas } from './briefs.ts';
-import { approvalRequest } from './proposal-approval.ts';
+import { decisionRequest } from './proposal-decision.ts';
 import { hasProposalAction } from './proposal-target.ts';
 import { localRevision, revisionRequest, validateRevision } from './proposal-revision.ts';
 
@@ -99,6 +99,10 @@ function startProject(s: State, p: Project, channel: Channel) {
   p.due = s.day + p.days;
   p.status = 'active';
   entry(s, p.title, -p.cost);
+}
+function rejectProject(s: State, p: Project) {
+  requireRule(!s.closed && p.status === 'idea');
+  p.status = 'rejected';
 }
 type Brief = Pick<ResponseData, 'title' | 'note' | 'readme' | 'cost' | 'price' | 'channel'>;
 function projectDays(cost: number) {
@@ -221,7 +225,7 @@ export function turnMessages(s: State, t: Turn, before?: Role): World['messages'
 }
 export function canSubmitProposal(s: State, t: Turn, role: Role) {
   if (t.command.kind !== 'ask' || !canPropose(s.projects)) return false;
-  if (hasProposalAction(t) || approvalRequest(s, t) || revisionRequest(s, t)) return false;
+  if (hasProposalAction(t) || decisionRequest(s, t) || revisionRequest(s, t)) return false;
   // 开会时优先让实际负责的员工起草。只绑定了助理的对局也能开会征集。
   return role === 'assistant'
     ? t.command.role !== 'meeting' || t.actors.length === 1
@@ -291,8 +295,8 @@ function reviseFromChat(s: State, t: Turn, lines: World['messages']) {
   return true;
 }
 
-function approveFromChat(s: State, t: Turn, lines: World['messages']) {
-  const request = approvalRequest(s, t);
+function decideFromChat(s: State, t: Turn, lines: World['messages']) {
+  const request = decisionRequest(s, t);
   if (!request) return false;
   const line = lines.find((m) => m.role === request.seat)!;
   if ('problem' in request) {
@@ -301,14 +305,24 @@ function approveFromChat(s: State, t: Turn, lines: World['messages']) {
   }
   const p = request.project;
   const answer = t.answers[request.seat];
+  const rejecting = request.kind === 'reject';
+  const action = rejecting ? answer?.rejection : answer?.approval;
   // 绑定模型时，口头答应或者失败后选“本地继续”均不能代替工具调用。
-  if (t.actors.length && !answer?.approval) {
-    line.text = '这次没有完成立项，预算未扣除。请联系负责人或助理确认，也可以在提案详情中批准。';
+  if (t.actors.length && !action) {
+    line.text = rejecting
+      ? '这次没有完成驳回，提案仍待决定。也可以在提案详情中驳回。'
+      : '这次没有完成立项，预算未扣除。请联系负责人或助理确认，也可以在提案详情中批准。';
     return true;
   }
-  if (answer?.approval) requireRule(answer.approval.projectId === p.id);
-  startProject(s, p, p.channel);
+  if (action) requireRule(action.projectId === p.id);
   line.proposalId = p.id;
+  if (rejecting) {
+    rejectProject(s, p);
+    line.proposalRejection = true;
+    if (!answer) line.text = `收到，《${p.title}》已驳回，原提案会保留在列表里。`;
+    return true;
+  }
+  startProject(s, p, p.channel);
   line.proposalApproval = { cost: p.cost, due: p.due };
   if (!answer)
     line.text = `收到，《${p.title}》按原方案开工，预计第 ${p.due} 天在${channelNames[p.channel]}发布。`;
@@ -317,7 +331,7 @@ function approveFromChat(s: State, t: Turn, lines: World['messages']) {
 
 function talk(s: State, t: Turn) {
   const lines = turnMessages(s, t);
-  const handled = approveFromChat(s, t, lines) || reviseFromChat(s, t, lines);
+  const handled = decideFromChat(s, t, lines) || reviseFromChat(s, t, lines);
   const local = handled ? undefined : localProposal(t);
   const speaker = t.command.kind === 'ask' && t.command.role === 'assistant' ? 'assistant' : local;
   for (const line of lines) {
@@ -483,7 +497,7 @@ export function resolveTurn(prev: State, t: Turn): State {
     default: {
       const p = s.projects.find((item) => item.id === cmd.project)!;
       if (cmd.kind === 'approve') startProject(s, p, cmd.channel);
-      else if (cmd.kind === 'reject') p.status = 'rejected';
+      else if (cmd.kind === 'reject') rejectProject(s, p);
       else {
         const a = t.answers[p.author];
         p.description = a?.note ?? `${p.description.slice(0, 95)} · ${cmd.brief}`;

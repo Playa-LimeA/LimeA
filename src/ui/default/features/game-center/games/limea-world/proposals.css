@@ -43,6 +43,9 @@
   text-align: left;
   overflow-wrap: anywhere;
 }
+.lw .lw-chat-receipt[data-chat-rejection] {
+  color: var(--lw-ink);
+}
 .lw :is(.lw-chat-proposal, .lw-chat-receipt):is(:hover, :focus-visible) {
   border-color: var(--lw-accent-line);
   background: var(--lw-accent-subtle);

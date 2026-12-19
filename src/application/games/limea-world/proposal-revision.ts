@@ -4,7 +4,7 @@ import {
 } from '../../../shared/games/limea-world/chat-proposal.ts';
 import type { Project, Role } from '../../../shared/games/limea-world/world.ts';
 import type { State, Turn } from './rules.ts';
-import { approvalRequest } from './proposal-approval.ts';
+import { decisionRequest } from './proposal-decision.ts';
 import {
   hasProposalAction,
   projectNumber,
@@ -44,7 +44,7 @@ function asksToRevise(text: string, referenced: boolean) {
 
 export function revisionRequest(s: State, t: Turn): Request | undefined {
   const cmd = t.command;
-  if (cmd.kind !== 'ask' || approvalRequest(s, t)) return;
+  if (cmd.kind !== 'ask' || decisionRequest(s, t)) return;
   const reference = proposalReference(cmd.text);
   const { body, quoted } = reference;
   const text = body.replace(/「[^」]*」|“[^”]*”/g, '').trim();
