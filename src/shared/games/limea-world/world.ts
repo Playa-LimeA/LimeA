@@ -105,6 +105,15 @@ export interface Project {
 export function canPropose(projects: Project[]) {
   return projects.length < 60 && projects.filter((p) => p.status === 'idea').length < 6;
 }
+
+/** 待批提案在详情页和聊天中遵循相同的立项条件。 */
+export function approvalProblem(w: Pick<World, 'cash' | 'day' | 'projects'>, p: Project) {
+  if (p.cost > w.cash) return 'noMoney';
+  if (w.day + p.days > lastDay) return 'late';
+  if (w.projects.some((other) => other.status === 'active' && other.author === p.author))
+    return 'occupied';
+  return null;
+}
 export interface Decision {
   role: Role;
   source: 'model' | 'local';
@@ -133,6 +142,8 @@ export interface World {
     proposalId?: number;
     /** 回执记录本次调整，点击时仍读取原提案的最新内容。 */
     proposalRevision?: { previousCost: number; cost: number };
+    /** 整轮结算后保存实际扣款和发布日期。 */
+    proposalApproval?: { cost: number; due: number };
   }[];
   log: Decision[];
   heat: Record<Channel, number>;

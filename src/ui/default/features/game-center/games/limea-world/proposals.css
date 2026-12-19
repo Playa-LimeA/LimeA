@@ -28,7 +28,7 @@
   border-radius: 12px;
   text-align: left;
 }
-.lw .lw-chat-revision {
+.lw .lw-chat-receipt {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -43,11 +43,11 @@
   text-align: left;
   overflow-wrap: anywhere;
 }
-.lw :is(.lw-chat-proposal, .lw-chat-revision):is(:hover, :focus-visible) {
+.lw :is(.lw-chat-proposal, .lw-chat-receipt):is(:hover, :focus-visible) {
   border-color: var(--lw-accent-line);
   background: var(--lw-accent-subtle);
 }
-.lw-chat-proposal strong {
+:is(.lw-chat-proposal, .lw-chat-receipt) strong {
   display: block;
   margin-bottom: 2px;
   overflow-wrap: anywhere;

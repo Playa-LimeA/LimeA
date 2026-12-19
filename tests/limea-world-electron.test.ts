@@ -1511,6 +1511,7 @@ test(
             } else {
               await page.locator('[data-launch-id=continue]').click();
               await page.locator('[data-day="2"]').waitFor();
+              assert.match(await page.locator('.lw-cash').innerText(), /97,000/);
               await page.locator('[data-tool=staff]').click();
               const staff = await assertOfficeSubpage(page, 'staff');
               await assertMeetingSummary(staff, latestTopic);
@@ -1524,18 +1525,50 @@ test(
               await restoredCard.waitFor();
               assert.match(await restoredCard.innerText(), /5,000.*2\s*(?:天|days)/);
               assert.equal(await staff.locator('[data-chat-revision="3"]').count(), 1);
-              assert.equal(await staff.locator('textarea').inputValue(), '');
-              await restoredCard.click();
-              const detail = page.locator('[data-project-detail="3"]');
-              await detail.locator('[data-action=approve]').click();
+              const composer = staff.locator('textarea');
+              assert.equal(await composer.inputValue(), '');
+              assert.match((await composer.getAttribute('placeholder')) ?? '', /5,000/);
+              const approval = '这个方案可以，就按这个来吧';
+              await composer.fill(approval);
+              await composer.press('Enter');
+              const receipt = staff.locator('[data-message=studio] [data-chat-approval="3"]');
+              await receipt.waitFor();
+              assert.match(await receipt.innerText(), /小票管家/);
+              assert.match(await receipt.innerText(), /已立项|Approved/);
+              assert.match(await receipt.innerText(), /5,000.*(?:第 4 天发布|Launch on day 4)/);
               await restoredCard.locator('[data-state=active]').waitFor();
+              await page.mouse.move(4, 4);
+              await shot('chat-approval');
+
+              const draft = '上线前还需要准备什么？';
+              await composer.fill(draft);
+              await receipt.click();
+              const detail = page.locator('[data-project-detail="3"]');
+              await detail.locator('progress').waitFor();
+              assert.match(await detail.locator('.lw-proposal-facts').innerText(), /5,000/);
+              assert.equal(await detail.locator('[data-action=approve]').count(), 0);
+              await page.keyboard.press('Escape');
+              await receipt.waitFor();
+              assert.ok(await receipt.evaluate((el) => el === document.activeElement));
+              assert.equal(await composer.inputValue(), draft);
+
+              await composer.fill(approval);
+              await composer.press('Enter');
+              await staff
+                .locator('[data-message=studio]')
+                .filter({ hasText: '不会重复扣款' })
+                .waitFor();
+              assert.equal(await staff.locator('[data-chat-approval]').count(), 1);
+              assert.equal(await staff.locator('[data-chat-proposal]').count(), 1);
               await restoredCard.click();
-              await detail.waitFor();
+              await detail.locator('[data-state=active]').waitFor();
               assert.equal(await detail.locator('[data-action=approve]').count(), 0);
               await page.keyboard.press('Escape');
               await restoredCard.waitFor();
               await staff.locator('[data-action=office]').click();
               assert.match(await page.locator('.lw-cash').innerText(), /92,000/);
+              assert.equal(await page.locator('[data-tool=ideas] i').innerText(), '1');
+              assert.equal(await page.locator('[data-tool=projects] i').innerText(), '2');
               const net = await openComputer();
               const home = await openEdge(net);
               await home.locator('[data-site=forum]').click();

@@ -1,9 +1,9 @@
 import { useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
-import { BookOpen, Check, ChevronRight } from 'lucide-react';
+import { BookOpen, Check, ChevronRight, CircleCheck } from 'lucide-react';
 import {
+  approvalProblem,
   canPropose,
   channels,
-  lastDay,
   type Channel,
   type Project,
   type World,
@@ -32,19 +32,35 @@ export function ProposalCard({
   p,
   closed,
   revision,
+  approval,
   onSelect,
 }: {
   p: Project | undefined;
   closed: boolean;
   revision: World['messages'][number]['proposalRevision'];
+  approval: World['messages'][number]['proposalApproval'];
   onSelect: (id: number, trigger: HTMLButtonElement) => void;
 }) {
   const t = useWords();
   if (!p) return null;
   const open = (event: MouseEvent<HTMLButtonElement>) => onSelect(p.id, event.currentTarget);
+  if (approval) {
+    return (
+      <button className="lw-chat-receipt" data-chat-approval={p.id} onClick={open}>
+        <CircleCheck size={17} aria-hidden />
+        <span>
+          <strong>{t('chatProposalApproved', { title: p.title })}</strong>
+          <small>
+            {t('chatCharged', { cost: money(approval.cost) })} · {t('due', { n: approval.due })}
+          </small>
+        </span>
+        <ChevronRight size={14} aria-hidden />
+      </button>
+    );
+  }
   if (revision) {
     return (
-      <button className="lw-chat-revision" data-chat-revision={p.id} onClick={open}>
+      <button className="lw-chat-receipt" data-chat-revision={p.id} onClick={open}>
         <Check size={15} aria-hidden />
         <span>
           {t('chatProposalUpdated', { title: p.title })}
@@ -163,14 +179,7 @@ function Summary({ w, client, p, onDecided }: Props & { p: Project; onDecided: (
   const author = w.people.find((a) => a.role === p.author)?.name;
   const deciding = p.status === 'idea' && !w.closed;
   const disabled = client.busy || !!w.task || w.closed;
-  const problem =
-    p.cost > w.cash
-      ? 'noMoney'
-      : p.days + w.day > lastDay
-        ? 'late'
-        : w.projects.some((a) => a.status === 'active' && a.author === p.author)
-          ? 'occupied'
-          : null;
+  const problem = approvalProblem(w, p);
   const due = deciding && !problem ? p.days + w.day : p.due;
   useLayoutEffect(() => {
     detail.current?.focus({ preventScroll: true });

@@ -4,13 +4,17 @@ import {
 } from '../../../shared/games/limea-world/chat-proposal.ts';
 import type { Project, Role } from '../../../shared/games/limea-world/world.ts';
 import type { State, Turn } from './rules.ts';
+import { approvalRequest } from './proposal-approval.ts';
+import {
+  hasProposalAction,
+  projectNumber,
+  proposalReference,
+  proposalSeat,
+  resolveProject,
+} from './proposal-target.ts';
 
 export type Revision = Pick<ChatRevision, 'projectId' | 'changes'>;
 type Request = { seat: Role; text: string } & ({ project: Project } | { problem: string });
-
-// 定位与读取预算共用编号语法，避免把“3 号”当金额或回退到另一张卡。
-const projectNumber =
-  /(?:[#＃]|编号|提案\s*第?|proposal)\s*(\d+)(?!\d|\s*[元块万千])|(?:第\s*)?(\d+)\s*号/gi;
 
 // 只识别本轮老板的指令。卡片引用可定位提案，引用里的动词不能触发修订。
 function asksToRevise(text: string, referenced: boolean) {
@@ -38,68 +42,36 @@ function asksToRevise(text: string, referenced: boolean) {
   );
 }
 
-function resolveProject(s: State, room: string, text: string, quoted: number[]) {
-  // 序号、批量修改或未识别的编号都需要确认，不能猜成最近一份。
-  if (
-    /上一份|上一个|前一份|第.+?[份个]|[那这]几份|所有提案|全部提案|都改|都降|[零一二三四五六七八九十两]\s*号/.test(
-      text,
-    )
-  )
-    return;
-  const ids = new Set(quoted);
-  for (const match of text.matchAll(projectNumber)) ids.add(Number(match[1] ?? match[2]));
-  // 新标题不参与定位，引用旧卡即使已改名也以编号为准。
-  const subject = text.split(/改名为?|改成|改为|换成|命名为/)[0]!;
-  const titles = [...subject.matchAll(/《([^》]+)》/g)].map((m) => m[1]!);
-  if (titles.some((title) => !s.projects.some((p) => p.title === title))) return;
-  for (const p of s.projects) {
-    if (titles.length ? titles.includes(p.title) : subject.includes(p.title)) ids.add(p.id);
-  }
-  if (ids.size) return ids.size === 1 ? s.projects.find((p) => ids.has(p.id)) : undefined;
-  const last = s.messages.findLast((line) => line.room === room && line.proposalId !== undefined);
-  if (last) return s.projects.find((p) => p.id === last.proposalId);
-  const pending = s.projects.filter(
-    (p) => p.status === 'idea' && (room === 'meeting' || room === 'assistant' || p.author === room),
-  );
-  return pending.length === 1 ? pending[0] : undefined;
-}
-
 export function revisionRequest(s: State, t: Turn): Request | undefined {
   const cmd = t.command;
-  if (cmd.kind !== 'ask') return;
-  const body = cmd.text.replace(/^[ \t]*>.*$/gm, '').trim();
+  if (cmd.kind !== 'ask' || approvalRequest(s, t)) return;
+  const reference = proposalReference(cmd.text);
+  const { body, quoted } = reference;
   const text = body.replace(/「[^」]*」|“[^”]*”/g, '').trim();
-  const quoted = [...cmd.text.matchAll(/^[ \t]*> .*? · (?:提案|Proposal) #(\d+)《/gim)].map((m) =>
-    Number(m[1]),
-  );
   const referenced =
     quoted.length > 0 ||
     !!text.match(projectNumber) ||
     text.includes('《') ||
     s.projects.some((p) => body.includes(p.title));
   if (!asksToRevise(text.replace(/《[^》]*》/g, ''), referenced)) return;
-  const project = resolveProject(s, cmd.role, body, quoted);
+  const project = resolveProject(s, cmd.role, reference, 'revise');
   const seat = cmd.role === 'meeting' ? 'assistant' : cmd.role;
   if (!project)
     return { seat, text, problem: '请引用要修改的提案卡，或告诉我提案编号和修改要求。' };
   if (project.status !== 'idea')
     return { seat, text, problem: '《' + project.title + '》已经处理过了，只能修改待决定的提案。' };
-  if (cmd.role !== 'meeting' && cmd.role !== 'assistant' && project.author !== cmd.role)
+  const actor = proposalSeat(t, cmd.role, project);
+  if (!actor)
     return {
       seat,
       text,
       problem: '《' + project.title + '》由其他成员负责，请找负责人或助理修改。',
     };
-  const delegate =
-    cmd.role === 'assistant' ||
-    (cmd.role === 'meeting' &&
-      !t.actors.includes(project.author) &&
-      t.actors.includes('assistant'));
-  return { seat: delegate ? 'assistant' : project.author, project, text };
+  return { seat: actor, project, text };
 }
 
 export function revisionTarget(s: State, t: Turn, seat: Role) {
-  if (Object.values(t.answers).some((answer) => answer?.proposal || answer?.revision)) return;
+  if (hasProposalAction(t)) return;
   const request = revisionRequest(s, t);
   if (request?.seat === seat && 'project' in request) return request.project;
 }

@@ -12,6 +12,7 @@ import {
   UsersRound,
 } from 'lucide-react';
 import {
+  approvalProblem,
   canPropose,
   staff,
   type ChatRoom,
@@ -24,7 +25,7 @@ import { ChatMarkdown, ChatTable } from './chat-content';
 import { plainChatText } from './chat-markup';
 import { MeetingRecap, MeetingWelcome, Suggestions, Workload } from './chat-suggestions';
 import { chatTopics } from './chat-topics';
-import { type Props, useWords } from './panels';
+import { money, type Props, useWords } from './panels';
 import { ProposalCard } from './proposals';
 import './conversations.css';
 
@@ -126,8 +127,11 @@ export function Chat({ client, w, selected, onSelect }: ChatProps) {
     ? t(suggesting ? 'chatDiscuss' : 'chatFollow')
     : t('chatMessageTo', { name: name(room) });
   let placeholder = inputLabel;
-  if (latest?.status === 'idea') placeholder = t('chatReviseHint');
-  else if (canPropose(w.projects))
+  if (latest?.status === 'idea') {
+    placeholder = approvalProblem(w, latest)
+      ? t('chatReviseHint')
+      : t('chatApproveHint', { cost: money(latest.cost) });
+  } else if (canPropose(w.projects))
     placeholder = meeting
       ? t('chatProposalDiscuss')
       : t('chatProposalMessage', { name: name(room) });
@@ -181,7 +185,7 @@ export function Chat({ client, w, selected, onSelect }: ChatProps) {
   }, [room, w.sequence, empty, showTopics, live?.text, selected]);
 
   function openProposal(id: number, trigger: HTMLButtonElement) {
-    // 同一份提案可以有多条修订回执，返回时应聚焦刚刚点开的那一条。
+    // 同一份提案可以有多条回执，返回时应聚焦刚刚点开的那一条。
     opened.current = trigger;
     onSelect(id);
   }
@@ -294,6 +298,7 @@ export function Chat({ client, w, selected, onSelect }: ChatProps) {
                       p={proposal(m.proposalId)}
                       closed={w.closed}
                       revision={m.proposalRevision}
+                      approval={m.proposalApproval}
                       onSelect={openProposal}
                     />
                   )}

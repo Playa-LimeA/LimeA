@@ -2,6 +2,7 @@ import { randomInt, randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import type { ReplyTable } from '../../../shared/games/reply-table.ts';
 import type {
+  ChatApproval,
   ChatProposal,
   ChatRevision,
 } from '../../../shared/games/limea-world/chat-proposal.ts';
@@ -24,7 +25,15 @@ import {
   type GameModelGateway,
   type SeatModelAssignment,
 } from '../kernel/model-calls.ts';
-import { prompt, proposalReply, revisionReply, responseFor, type ResponseData } from './agents.ts';
+import {
+  approvalReply,
+  prompt,
+  proposalReply,
+  revisionReply,
+  responseFor,
+  type ResponseData,
+} from './agents.ts';
+import { approvalTarget } from './proposal-approval.ts';
 import { revisionTarget } from './proposal-revision.ts';
 import {
   canSubmitProposal,
@@ -248,19 +257,26 @@ export function createWorldService(deps: Deps): RoutedGameService<WorldRequest> 
               return;
             }
             const response = responseFor(task, seat);
+            const approval = approvalTarget(run.state, task, seat);
             // 给每个未完成的席位预留一次回复，余量足够才允许表格后的第二步。
             const allowTable =
               task.command.kind === 'ask' &&
+              !approval &&
               run.modelCalls + task.actors.filter((r) => !task.answers[r]).length < callBudget;
             let table: ReplyTable | undefined;
             let submission:
-              ReturnType<typeof proposalReply> | ReturnType<typeof revisionReply> | undefined;
+              | ReturnType<typeof proposalReply | typeof revisionReply | typeof approvalReply>
+              | undefined;
             const submitProposal = (input: ChatProposal) => {
               submission = proposalReply(input, seat);
               return submission.reply;
             };
             const reviseProposal = (input: ChatRevision) => {
               submission = revisionReply(run.state, task, seat, input);
+              return submission.reply;
+            };
+            const approveProposal = (input: ChatApproval) => {
+              submission = approvalReply(run.state, task, seat, input);
               return submission.reply;
             };
             const live =
@@ -283,6 +299,7 @@ export function createWorldService(deps: Deps): RoutedGameService<WorldRequest> 
               ...(live ? { onReplyPreview: live.update } : {}),
               ...(canSubmitProposal(run.state, task, seat) ? { submitProposal } : {}),
               ...(revisionTarget(run.state, task, seat) ? { reviseProposal } : {}),
+              ...(approval ? { approveProposal } : {}),
               ...(allowTable
                 ? {
                     onReplyTable: (value: ReplyTable) => {
@@ -297,7 +314,8 @@ export function createWorldService(deps: Deps): RoutedGameService<WorldRequest> 
             if (submission) {
               if (answer.note !== submission.reply.note || answer.title !== submission.reply.title)
                 throw new Error('game-proposal-mismatch');
-              if ('revision' in submission) answer.revision = submission.revision;
+              if ('approval' in submission) answer.approval = submission.approval;
+              else if ('revision' in submission) answer.revision = submission.revision;
               else answer.proposal = submission.proposal;
             }
             await rt.serial(run, async () => {

@@ -3,6 +3,7 @@ import test from 'node:test';
 import { createPrivateModel } from '../../harness/core/private-model.ts';
 import type { ModelDriver, ModelEvent } from '../../harness/ports/model-driver.ts';
 import {
+  approveProposalName,
   reviseProposalName,
   submitProposalName,
 } from '../../shared/games/limea-world/chat-proposal.ts';
@@ -32,6 +33,18 @@ const revision = {
   note: reply.note,
 };
 const revise = { type: 'tool-call', id: 'p2', name: reviseProposalName, input: revision } as const;
+const approval = { projectId: 1, note: reply.note };
+const approve = {
+  type: 'tool-call',
+  id: 'p3',
+  name: approveProposalName,
+  input: approval,
+} as const;
+const proposalActions = [
+  { label: '提交', action: pitch, handler: 'submitProposal' },
+  { label: '修改', action: revise, handler: 'reviseProposal' },
+  { label: '批准', action: approve, handler: 'approveProposal' },
+] as const;
 const usage = {
   inputTokens: 100,
   outputTokens: 22,
@@ -157,8 +170,7 @@ test('直答、兼容文本与无工具模型仍在首段展示正文，不要�
   }
 });
 
-for (const action of [pitch, revise]) {
-  const label = action === pitch ? '提交' : '修改';
+for (const { action, label, handler } of proposalActions) {
   test(label + '提案工具只在首轮提供，表格续轮和纠正只给正文工具', async () => {
     for (const useTable of [true, false]) {
       let calls = 0;
@@ -192,9 +204,7 @@ for (const action of [pitch, revise]) {
           async beginTableReply() {
             bookings++;
           },
-          ...(action === pitch
-            ? { submitProposal: () => assert.fail('不应提交提案') }
-            : { reviseProposal: () => assert.fail('不应修改提案') }),
+          [handler]: () => assert.fail('不应' + label + '提案'),
         },
       );
       assert.equal(bookings, useTable ? 1 : 0);
@@ -287,9 +297,8 @@ test('续轮记账失败或取消立即停止，续轮拒绝二次出表', async
   }
 });
 
-for (const action of [pitch, revise]) {
-  const label = action === pitch ? '提交' : '修改';
-  test(label + '提案仅用一次额度，只预览外层正文，结束后才接收企划内容', async () => {
+for (const { action, label, handler } of proposalActions) {
+  test(label + '提案仅用一次额度，只预览外层正文，结束后才接收工具参数', async () => {
     for (const offerTable of [true, false]) {
       const drafts: unknown[] = [];
       const previews: string[] = [];
@@ -324,7 +333,7 @@ for (const action of [pitch, revise]) {
         },
         {
           ...(offerTable ? { beginTableReply: async () => assert.fail('不应追加模型请求') } : {}),
-          ...(action === pitch ? { submitProposal: accept } : { reviseProposal: accept }),
+          [handler]: accept,
         },
         (text) => previews.push(text),
       );
@@ -336,10 +345,110 @@ for (const action of [pitch, revise]) {
   });
 }
 
+test('同一发言不能同时注册多个提案工具', () => {
+  const driver: ModelDriver = {
+    async *stream() {
+      yield submit;
+    },
+  };
+  const accept = () => reply;
+  for (const handlers of [
+    { submitProposal: accept, reviseProposal: accept },
+    { submitProposal: accept, approveProposal: accept },
+    { reviseProposal: accept, approveProposal: accept },
+  ])
+    assert.throws(() => withGameReplyTools(driver, handlers), /game-reply-conflicting-tools/);
+});
+
+test('模型在制表续轮或纠正时强行调用批准工具会被拒绝', async () => {
+  for (const useTable of [true, false]) {
+    let requests = 0;
+    let approvals = 0;
+    await assert.rejects(
+      ask(
+        {
+          async *stream() {
+            if (++requests === 1) yield useTable ? tableCall : { type: 'text-delta', delta: '{}' };
+            else yield approve;
+            yield { type: 'finish' };
+          },
+        },
+        {
+          async beginTableReply() {},
+          approveProposal() {
+            approvals++;
+            return reply;
+          },
+        },
+      ),
+      /game-reply-invalid-tool/,
+    );
+    assert.equal(requests, 2);
+    assert.equal(approvals, 0);
+  }
+});
+
+async function expectRejectedCalls(
+  handler: (typeof proposalActions)[number]['handler'],
+  cases: ModelEvent[][],
+) {
+  for (const events of cases) {
+    let accepted = 0;
+    await assert.rejects(
+      ask(
+        {
+          async *stream() {
+            yield* events;
+          },
+        },
+        {
+          [handler]() {
+            accepted++;
+            return reply;
+          },
+          async beginTableReply() {
+            accepted++;
+          },
+        },
+      ),
+    );
+    assert.equal(accepted, 0);
+  }
+}
+
+test('批准只接受编号和答复，拒绝改写提案、伪造、混用、重复和未完整结束的调用', async () => {
+  const done: ModelEvent = { type: 'finish' };
+  const cases: ModelEvent[][] = [
+    [pitch, done],
+    [revise, done],
+    [approve, submit, done],
+    [approve, tableCall, done],
+    [approve, approve, done],
+    [approve, { type: 'aborted', reason: 'cancelled' }],
+    [approve, { type: 'finish', finishReason: 'length' }],
+    [{ ...submit, input: approval }, done],
+    [{ type: 'text-delta', delta: JSON.stringify(approval) }, done],
+  ];
+  for (const fields of [
+    { projectId: 0 },
+    { projectId: 61 },
+    { projectId: 1.5 },
+    { note: ' ' },
+    { note: '字'.repeat(361) },
+    { cost: 2000 },
+    { channel: 'video' },
+    { status: 'active' },
+    { changes: revision.changes },
+  ])
+    cases.push([{ ...approve, input: { ...approval, ...fields } }, done]);
+  await expectRejectedCalls('approveProposal', cases);
+});
+
 test('修改仅接受合法的原提案编号及非空变更，不能伪造审批、替换负责人或同时新建', async () => {
   const done: ModelEvent = { type: 'finish' };
   const cases: ModelEvent[][] = [
     [pitch, done],
+    [approve, done],
     [revise, pitch, done],
     [revise, tableCall, done],
     [revise, revise, done],
@@ -357,33 +466,13 @@ test('修改仅接受合法的原提案编号及非空变更，不能伪造审�
     { readme: '' },
   ])
     cases.push([{ ...revise, input: { ...revision, changes } }, done]);
-  for (const events of cases) {
-    let edits = 0;
-    await assert.rejects(
-      ask(
-        {
-          async *stream() {
-            yield* events;
-          },
-        },
-        {
-          reviseProposal() {
-            edits++;
-            return reply;
-          },
-          async beginTableReply() {
-            edits++;
-          },
-        },
-      ),
-    );
-    assert.equal(edits, 0);
-  }
+  await expectRejectedCalls('reviseProposal', cases);
 });
 
 test('混用、重复、截断、伪造、取消及不合规的提案不会触发接收回调', async () => {
   const done: ModelEvent = { type: 'finish' };
   const cases: ModelEvent[][] = [
+    [approve, done],
     [pitch, tableCall, done],
     [tableCall, pitch, done],
     [pitch, submit, done],
@@ -400,26 +489,5 @@ test('混用、重复、截断、伪造、取消及不合规的提案不会触�
     [{ ...submit, input: draft }, done],
     [{ type: 'text-delta', delta: JSON.stringify(draft) }, done],
   ];
-  for (const events of cases) {
-    let accepted = 0;
-    await assert.rejects(
-      ask(
-        {
-          async *stream() {
-            yield* events;
-          },
-        },
-        {
-          async beginTableReply() {
-            accepted++;
-          },
-          submitProposal() {
-            accepted++;
-            return reply;
-          },
-        },
-      ),
-    );
-    assert.equal(accepted, 0);
-  }
+  await expectRejectedCalls('submitProposal', cases);
 });

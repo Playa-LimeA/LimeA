@@ -3,16 +3,19 @@ import test from 'node:test';
 import { getOfferingsOfProvider } from '@limea/model-catalog';
 import { z } from 'zod';
 import {
+  approvalReply,
   prompt,
   proposalReply,
   responseFor,
   revisionReply,
 } from '../../application/games/limea-world/agents.ts';
+import { approvalTarget } from '../../application/games/limea-world/proposal-approval.ts';
 import { revisionTarget } from '../../application/games/limea-world/proposal-revision.ts';
 import { initial, plan } from '../../application/games/limea-world/rules.ts';
 import { createPrivateModel } from '../../harness/core/private-model.ts';
 import { DEFAULT_USER_PROFILE } from '../../shared/contracts/user-profile.ts';
 import {
+  approveProposalName,
   reviseProposalName,
   submitProposalName,
 } from '../../shared/games/limea-world/chat-proposal.ts';
@@ -74,7 +77,7 @@ async function captureDriver(reply: (step: number) => Response) {
   );
   assert.ok(offering);
   const requests: {
-    tools: { function: { name: string; parameters: unknown } }[];
+    tools: { function: { name: string; parameters: { properties: Record<string, unknown> } } }[];
     messages: unknown[];
     tool_choice?: unknown;
   }[] = [];
@@ -111,6 +114,62 @@ function company() {
     1,
   );
 }
+
+test('游戏私有驱动只让模型确认提案编号并答复，整轮结束前保持原预算和状态', async () => {
+  const state = company();
+  const turn = plan(
+    state,
+    { kind: 'ask', role: 'product', text: '批准 #1' },
+    'approval',
+    callBudget - 1,
+  );
+  const project = approvalTarget(state, turn, 'product');
+  assert.ok(project);
+  const before = structuredClone(state);
+  const response = responseFor(turn, 'product');
+  const approval = { projectId: project.id };
+  const note = '收到，按原方案准备试点。';
+  const { requests, previews, observed } = await captureDriver(() =>
+    toolStream(approveProposalName, { ...approval, note }),
+  );
+  const accepted: unknown[] = [];
+  const wrapped = withGameReplyTools(observed, {
+    approveProposal(value) {
+      const result = approvalReply(state, turn, 'product', value);
+      accepted.push(result.approval);
+      return result.reply;
+    },
+  });
+  const result = await createPrivateModel(wrapped, new AbortController().signal).request({
+    inheritCharacter: true,
+    prompt: prompt(state, turn, 'product'),
+    outputSchema: z.toJSONSchema(response) as never,
+  });
+  const answer = response.parse(result.value);
+  assert.equal(answer.note, note);
+  assert.equal(answer.cost, project.cost);
+  assert.equal(answer.channel, project.channel);
+  assert.deepEqual(accepted, [approval]);
+  assert.deepEqual(state, before);
+  assert.deepEqual(previews, ['收到，按原方案准备', note]);
+  assert.equal(requests.length, 1);
+  const request = requests[0]!;
+  assert.deepEqual(
+    request.tools.map((t) => t.function.name),
+    [respond, approveProposalName],
+  );
+  assert.ok(JSON.stringify(request.messages).includes(approveProposalName));
+  const parameters = request.tools[1]!.function.parameters;
+  assert.deepEqual(Object.keys(parameters.properties).sort(), ['note', 'projectId']);
+  assert.partialDeepStrictEqual(parameters, {
+    additionalProperties: false,
+    required: ['note', 'projectId'],
+    properties: {
+      note: { minLength: 1, maxLength: 360 },
+      projectId: { type: 'integer', minimum: 1, maximum: 60 },
+    },
+  });
+});
 
 test('游戏私有驱动用最后一次额度直接修订原提案，仅传入变更的预算字段', async () => {
   const state = company();

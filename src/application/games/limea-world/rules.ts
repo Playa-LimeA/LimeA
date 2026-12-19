@@ -1,4 +1,5 @@
 import {
+  approvalProblem,
   callBudget,
   canPropose,
   channels,
@@ -22,6 +23,8 @@ import { randomInt } from '../kernel/rng.ts';
 import type { ResponseData } from './agents.ts';
 import type { ChatProposal } from '../../../shared/games/limea-world/chat-proposal.ts';
 import { ideas } from './briefs.ts';
+import { approvalRequest } from './proposal-approval.ts';
+import { hasProposalAction } from './proposal-target.ts';
 import { localRevision, revisionRequest, validateRevision } from './proposal-revision.ts';
 
 export type Intent = Exclude<Command, { kind: 'cancel' | 'local' | 'retry' }>;
@@ -90,6 +93,13 @@ function entry(s: State, label: string, amount: number) {
   s.cash += amount;
   s.ledger.push({ day: s.day, label, amount });
 }
+function startProject(s: State, p: Project, channel: Channel) {
+  requireRule(!s.closed && p.status === 'idea' && !approvalProblem(s, p));
+  p.channel = channel;
+  p.due = s.day + p.days;
+  p.status = 'active';
+  entry(s, p.title, -p.cost);
+}
 type Brief = Pick<ResponseData, 'title' | 'note' | 'readme' | 'cost' | 'price' | 'channel'>;
 function projectDays(cost: number) {
   return cost <= 5000 ? 2 : cost <= 10000 ? 3 : 4;
@@ -153,12 +163,7 @@ export function plan(s: State, cmd: Intent, id: string, calls: number): Turn {
   else {
     const p = s.projects.find((item) => item.id === cmd.project);
     requireRule(p?.status === 'idea');
-    if (cmd.kind === 'approve')
-      requireRule(
-        p.cost <= s.cash &&
-          s.day + p.days <= lastDay &&
-          !active(s).some((x) => x.author === p.author),
-      );
+    if (cmd.kind === 'approve') requireRule(!approvalProblem(s, p));
     if (cmd.kind === 'revise') roles = [p.author];
   }
   const actors = roles.filter((r) => s.people.some((a) => a.role === r && a.characterId));
@@ -216,8 +221,7 @@ export function turnMessages(s: State, t: Turn, before?: Role): World['messages'
 }
 export function canSubmitProposal(s: State, t: Turn, role: Role) {
   if (t.command.kind !== 'ask' || !canPropose(s.projects)) return false;
-  if (revisionRequest(s, t)) return false;
-  if (Object.values(t.answers).some((answer) => answer?.proposal)) return false;
+  if (hasProposalAction(t) || approvalRequest(s, t) || revisionRequest(s, t)) return false;
   // 开会时优先让实际负责的员工起草。只绑定了助理的对局也能开会征集。
   return role === 'assistant'
     ? t.command.role !== 'meeting' || t.actors.length === 1
@@ -287,14 +291,38 @@ function reviseFromChat(s: State, t: Turn, lines: World['messages']) {
   return true;
 }
 
+function approveFromChat(s: State, t: Turn, lines: World['messages']) {
+  const request = approvalRequest(s, t);
+  if (!request) return false;
+  const line = lines.find((m) => m.role === request.seat)!;
+  if ('problem' in request) {
+    line.text = request.problem;
+    return true;
+  }
+  const p = request.project;
+  const answer = t.answers[request.seat];
+  // 绑定模型时，口头答应或者失败后选“本地继续”均不能代替工具调用。
+  if (t.actors.length && !answer?.approval) {
+    line.text = '这次没有完成立项，预算未扣除。请联系负责人或助理确认，也可以在提案详情中批准。';
+    return true;
+  }
+  if (answer?.approval) requireRule(answer.approval.projectId === p.id);
+  startProject(s, p, p.channel);
+  line.proposalId = p.id;
+  line.proposalApproval = { cost: p.cost, due: p.due };
+  if (!answer)
+    line.text = `收到，《${p.title}》按原方案开工，预计第 ${p.due} 天在${channelNames[p.channel]}发布。`;
+  return true;
+}
+
 function talk(s: State, t: Turn) {
   const lines = turnMessages(s, t);
-  const revised = reviseFromChat(s, t, lines);
-  const local = revised ? undefined : localProposal(t);
+  const handled = approveFromChat(s, t, lines) || reviseFromChat(s, t, lines);
+  const local = handled ? undefined : localProposal(t);
   const speaker = t.command.kind === 'ask' && t.command.role === 'assistant' ? 'assistant' : local;
   for (const line of lines) {
     if (line.role === 'owner') continue;
-    const draft = revised ? undefined : t.answers[line.role]?.proposal;
+    const draft = handled ? undefined : t.answers[line.role]?.proposal;
     const author = draft?.author ?? (line.role === speaker ? local : undefined);
     if (author) {
       if (canPropose(s.projects)) {
@@ -454,12 +482,8 @@ export function resolveTurn(prev: State, t: Turn): State {
     }
     default: {
       const p = s.projects.find((item) => item.id === cmd.project)!;
-      if (cmd.kind === 'approve') {
-        p.channel = cmd.channel;
-        p.due = s.day + p.days;
-        p.status = 'active';
-        entry(s, p.title, -p.cost);
-      } else if (cmd.kind === 'reject') p.status = 'rejected';
+      if (cmd.kind === 'approve') startProject(s, p, cmd.channel);
+      else if (cmd.kind === 'reject') p.status = 'rejected';
       else {
         const a = t.answers[p.author];
         p.description = a?.note ?? `${p.description.slice(0, 95)} · ${cmd.brief}`;

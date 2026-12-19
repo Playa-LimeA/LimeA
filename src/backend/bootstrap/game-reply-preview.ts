@@ -1,6 +1,7 @@
 import { parsePartialJson } from 'ai';
 import type { ModelDriver } from '../../harness/ports/model-driver.ts';
 import {
+  approveProposalName,
   reviseProposalName,
   submitProposalName,
 } from '../../shared/games/limea-world/chat-proposal.ts';
@@ -8,6 +9,11 @@ import { replyTableName } from '../../shared/games/reply-table.ts';
 
 // 只为短回复解析有界前缀。超限、格式不明或没有增量时，等私有模型返回校验后的结果。
 const previewLimit = 8192;
+const proposalNames = new Set<string>([
+  submitProposalName,
+  reviseProposalName,
+  approveProposalName,
+]);
 
 async function readNote(raw: string, fromText: boolean) {
   const json = fromText ? raw.trim().replace(/^```(?:json)?\s*|```$/g, '') : raw.trimStart();
@@ -29,9 +35,7 @@ export function withGameReplyPreview(
     ...driver,
     async *stream(input) {
       const respond = input.tools?.[0]?.name;
-      const proposal = input.tools?.find(
-        (tool) => tool.name === submitProposalName || tool.name === reviseProposalName,
-      )?.name;
+      const proposal = input.tools?.find((tool) => proposalNames.has(tool.name))?.name;
       if (
         !input.privateTask ||
         !input.exclusiveTools ||

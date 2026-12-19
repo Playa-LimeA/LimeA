@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { GameMatchRecord, GameModelPurpose, GameStore } from '../../ports/game-store.ts';
 import type { ReplyTable } from '../../../shared/games/reply-table.ts';
 import type {
+  ChatApproval,
   ChatProposal,
   ChatRevision,
 } from '../../../shared/games/limea-world/chat-proposal.ts';
@@ -58,6 +59,7 @@ export interface GameModelGateway {
     /** 把唯一的终结型提案调用转换为角色答复，游戏在回合完成后才写入项目。 */
     submitProposal?: (input: ChatProposal) => unknown;
     reviseProposal?: (input: ChatRevision) => unknown;
+    approveProposal?: (input: ChatApproval) => unknown;
     signal: AbortSignal;
   }): Promise<{ value: unknown; usage?: unknown }>;
 }
@@ -113,6 +115,7 @@ export async function callCharacterModel(
     onReplyTable?: (table: ReplyTable) => void;
     submitProposal?: (input: ChatProposal) => unknown;
     reviseProposal?: (input: ChatRevision) => unknown;
+    approveProposal?: (input: ChatApproval) => unknown;
     signal: AbortSignal;
   },
 ): Promise<unknown> {
@@ -184,6 +187,9 @@ export async function callCharacterModel(
         : {}),
       ...(input.purpose === 'world-ask' && input.reviseProposal
         ? { reviseProposal: receiveProposal(input.reviseProposal) }
+        : {}),
+      ...(input.purpose === 'world-ask' && input.approveProposal
+        ? { approveProposal: receiveProposal(input.approveProposal) }
         : {}),
       signal: input.signal,
     });

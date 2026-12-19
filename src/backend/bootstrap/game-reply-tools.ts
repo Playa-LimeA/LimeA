@@ -3,6 +3,8 @@ import type { GameModelGateway } from '../../application/games/kernel/model-call
 import type { ModelDriver, ModelEvent } from '../../harness/ports/model-driver.ts';
 import type { ToolDefinition } from '../../harness/ports/tool.ts';
 import {
+  approveProposalName,
+  chatApprovalSchema,
   chatProposalSchema,
   chatRevisionSchema,
   reviseProposalName,
@@ -35,15 +37,30 @@ const revisionTool: ToolDefinition = {
   inputSchema: chatRevisionSchema,
   execute: privateResultOnly,
 };
+const approvalTool: ToolDefinition = {
+  name: approveProposalName,
+  description:
+    '仅在老板本轮明确批准指定提案时，填写原提案编号 projectId 和给老板的答复 note。游戏会在整轮结束后按原预算和渠道核验并处理，不要声称已经扣款或开工。此次调用直接结束发言，不再调用其他工具。',
+  inputSchema: chatApprovalSchema,
+  execute: privateResultOnly,
+};
 
 type Call = Extract<ModelEvent, { type: 'tool-call' }>;
 type Finish = Extract<ModelEvent, { type: 'finish' }>;
 type ReplyTools = Pick<
   Parameters<GameModelGateway['request']>[0],
-  'beginTableReply' | 'submitProposal' | 'reviseProposal'
+  'beginTableReply' | 'submitProposal' | 'reviseProposal' | 'approveProposal'
 >;
 
-function acceptProposal(call: Call, { submitProposal, reviseProposal }: ReplyTools) {
+function acceptProposal(
+  call: Call,
+  { submitProposal, reviseProposal, approveProposal }: ReplyTools,
+) {
+  if (call.name === approveProposalName && approveProposal) {
+    const approval = chatApprovalSchema.safeParse(call.input);
+    if (!approval.success) throw new Error('game-reply-invalid-approval');
+    return approveProposal(approval.data);
+  }
   if (call.name === reviseProposalName && reviseProposal) {
     const revision = chatRevisionSchema.safeParse(call.input);
     if (!revision.success) throw new Error('game-reply-invalid-revision');
@@ -93,17 +110,18 @@ function tableFeedback(call: Call): ModelMessage {
   };
 }
 
-/** 首轮只能选择一项。提交或修改提案直接完成发言，表格续轮和纠正只能提交正文。 */
+/** 首轮只能选择一项。提交、修改或批准提案直接完成发言，表格续轮和纠正只能提交正文。 */
 export function withGameReplyTools(driver: ModelDriver, handlers: ReplyTools): ModelDriver {
-  const { beginTableReply, submitProposal, reviseProposal } = handlers;
-  if (driver.toolsSupported === false || (!beginTableReply && !submitProposal && !reviseProposal))
-    return driver;
-  if (submitProposal && reviseProposal) throw new Error('game-reply-conflicting-tools');
-  const choices = [
-    ...(beginTableReply ? [tableTool] : []),
+  if (driver.toolsSupported === false) return driver;
+  const { beginTableReply, submitProposal, reviseProposal, approveProposal } = handlers;
+  const proposalTools = [
     ...(submitProposal ? [proposalTool] : []),
     ...(reviseProposal ? [revisionTool] : []),
+    ...(approveProposal ? [approvalTool] : []),
   ];
+  if (proposalTools.length > 1) throw new Error('game-reply-conflicting-tools');
+  if (!beginTableReply && !proposalTools.length) return driver;
+  const choices = beginTableReply ? [tableTool, ...proposalTools] : proposalTools;
   let first = true;
   let feedback: ModelMessage[] = [];
   return {

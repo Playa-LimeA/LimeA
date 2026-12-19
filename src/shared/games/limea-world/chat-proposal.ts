@@ -3,6 +3,7 @@ import { channels } from './world.ts';
 
 export const submitProposalName = 'plugin_0000000000000000_submit_proposal';
 export const reviseProposalName = 'plugin_0000000000000000_revise_proposal';
+export const approveProposalName = 'plugin_0000000000000000_approve_proposal';
 
 // 顶层 note 只用于聊天。项目对外发布时只取标题和 description，正文留在公司内部。
 export const chatProposalSchema = z.strictObject({
@@ -30,3 +31,10 @@ export const chatRevisionSchema = z.strictObject({
     .refine((changes) => Object.values(changes).some((v) => v !== undefined)),
 });
 export type ChatRevision = z.infer<typeof chatRevisionSchema>;
+
+// 立项只确认提案编号。成本、工期、渠道均取自当前存档。
+export const chatApprovalSchema = z.strictObject({
+  note: chatProposalSchema.shape.note,
+  projectId: chatRevisionSchema.shape.projectId,
+});
+export type ChatApproval = z.infer<typeof chatApprovalSchema>;
