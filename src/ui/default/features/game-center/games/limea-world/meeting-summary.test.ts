@@ -31,6 +31,16 @@ test('同日只摘录最新会议，保留完整议题和本地答复中的经�
   });
 });
 
+test('会议小结保留建议，去掉标题和列表标记、引用及表格附件', () => {
+  const messages = meeting('# **预算会**');
+  messages[1].text =
+    '> 老板 · 上轮建议先投放\n\n## 支出\n1. 建议先预留 **两万元**。\n2. 余款下周再定。';
+  messages[1].table = { title: '明细', columns: ['项目', '金额'], rows: [['试用', '500']] };
+  const result = meetingSummary(messages);
+  assert.equal(result?.subject, '预算会');
+  assert.deepEqual(result?.notes[0], { role: 'assistant', text: '建议先预留 两万元。' });
+});
+
 test('所有房间共用 100 条历史，被截掉会议议题后不再生成小结', () => {
   let state = initial('海岛', [], 25);
   state.messages = meeting('要不要投放？');

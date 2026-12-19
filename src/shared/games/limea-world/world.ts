@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { ReplyTable } from '../reply-table.ts';
 
 export const roles = [
   'assistant',
@@ -119,7 +120,13 @@ export interface World {
   projects: Project[];
   ledger: { day: number; amount: number; label: string }[];
   posts: { day: number; author: Role; channel: Channel; text: string }[];
-  messages: { day: number; role: Role | 'owner'; room: ChatRoom; text: string }[];
+  messages: {
+    day: number;
+    role: Role | 'owner';
+    room: ChatRoom;
+    text: string;
+    table?: ReplyTable;
+  }[];
   log: Decision[];
   heat: Record<Channel, number>;
   rivals: { name: string; score: number }[];
@@ -136,6 +143,8 @@ export interface WorldView extends World {
     total: number;
     room?: ChatRoom;
     pendingMessages?: World['messages'];
+    /** 仅当前发言人的未定稿正文，revision 在本次对局动作序号内递增。 */
+    preview?: { text: string; revision: number };
   } | null;
 }
 export interface WorldSummary {

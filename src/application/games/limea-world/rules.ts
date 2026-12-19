@@ -196,8 +196,15 @@ export function turnMessages(s: State, t: Turn, before?: Role): World['messages'
   const lines: World['messages'] = [{ room, role: 'owner', text: cmd.text, day: s.day }];
   for (const r of room === 'meeting' ? staff : [room]) {
     if (r === before || (before && t.actors.includes(r) && !t.answers[r])) break;
-    const text = t.answers[r]?.note ?? localAdvice(s, r);
-    lines.push({ room, role: r, text, day: s.day });
+    const answer = t.answers[r];
+    const text = answer?.note ?? localAdvice(s, r);
+    lines.push({
+      room,
+      role: r,
+      text,
+      day: s.day,
+      ...(answer?.table ? { table: answer.table } : {}),
+    });
   }
   return lines;
 }

@@ -1,3 +1,6 @@
+.lw-page[data-section='staff'] {
+  max-width: none;
+}
 .lw-conversation {
   --im-line: #e8e6e1;
   height: 100%;
@@ -45,7 +48,7 @@
 }
 
 .lw-im-contacts {
-  width: clamp(184px, 24%, 264px);
+  width: clamp(184px, 24%, 298px);
   flex: none;
   border-right: 1px solid var(--im-line);
   overflow: auto;
@@ -265,7 +268,7 @@
   margin-top: 15px;
 }
 .lw-im-message > div {
-  max-width: min(80%, 42em);
+  max-width: min(80%, 68em);
   min-width: 0;
   overflow-wrap: anywhere;
 }
@@ -284,8 +287,6 @@
   flex: none;
 }
 .lw .lw-im-bubble {
-  --proposal-line: var(--im-line);
-  --proposal-sub: var(--lw-sub);
   width: fit-content;
   max-width: 100%;
   border-radius: 4px 13px 13px;
@@ -301,17 +302,123 @@
   white-space: pre-wrap;
   text-wrap: pretty;
 }
-.lw-im-bubble :is(h2, h3, h4) {
-  font-size: 1.08em;
-  margin: 0.8em 0 0.3em;
-  padding: 0;
-  border-bottom: none;
+.lw .lw-im-bubble .team-reply-indicator,
+.lw-im-typing {
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.65em;
+  padding-inline: 1px;
+  vertical-align: top;
+  color: var(--lw-sub);
+}
+.lw-im-message[data-streaming] .lw-im-bubble > :is(p, h1, h2, h3, blockquote):last-child::after,
+.lw-im-message[data-streaming] .lw-im-bubble > :last-child > li:last-child::after {
+  content: '';
+  display: inline-block;
+  width: 2px;
+  height: 1em;
+  margin-left: 3px;
+  vertical-align: -0.12em;
+  border-radius: 2px;
+  background: var(--lw-accent-ink);
+  animation: var(--im-caret, none);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .lw-im-bubble {
+    --im-caret: lw-im-caret 0.7s ease-in-out infinite alternate;
+  }
+}
+@keyframes lw-im-caret {
+  to {
+    opacity: 0.25;
+  }
+}
+.lw .lw-im-bubble > * {
+  margin: 0;
+}
+.lw .lw-im-bubble > * + * {
+  margin-top: 0.5em;
+}
+.lw .lw-im-bubble :is(h1, h2, h3) {
+  font-weight: 660;
+  line-height: 1.45;
+}
+.lw .lw-im-bubble h1 {
+  font-size: 1.28em;
+}
+.lw .lw-im-bubble h2 {
+  font-size: 1.16em;
+}
+.lw .lw-im-bubble h3 {
+  font-size: 1.06em;
+}
+.lw-im-bubble :is(ul, ol) {
+  padding-left: 1.6em;
+}
+.lw-im-bubble ul {
+  list-style: disc;
+}
+.lw-im-bubble ol {
+  list-style: decimal;
+}
+.lw-im-bubble li + li {
+  margin-top: 0.2em;
+}
+.lw-im-bubble li::marker {
+  color: var(--lw-accent-ink);
 }
 .lw-im-bubble blockquote {
+  border-left: 3px solid var(--lw-accent-line);
   background: #ffffff8c;
   padding: 4px 10px;
-  margin-bottom: 0.55em;
   font-size: 13px;
+}
+.lw-im-table {
+  width: 100%;
+  max-width: 54em;
+  margin: 8px 0 0;
+  border: 1px solid var(--im-line);
+  border-radius: 12px;
+  overflow: hidden;
+  background: white;
+  user-select: text;
+}
+.lw-im-table figcaption {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 11px 14px;
+  font-weight: 600;
+}
+.lw-im-table figcaption svg {
+  flex: none;
+  color: var(--lw-accent-ink);
+}
+.lw-im-table > div {
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+}
+.lw-im-table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.lw-im-table :is(td, th) {
+  border-top: 1px solid var(--im-line);
+  padding: 9px 14px;
+  min-width: 7em;
+  text-align: left;
+  vertical-align: top;
+}
+.lw-im-table th {
+  background: var(--lw-accent-subtle);
+  color: var(--lw-accent-ink);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.lw-im-table tbody tr:hover {
+  background: #faf9f6;
 }
 .lw-im-message[data-message='owner'] {
   flex-direction: row-reverse;

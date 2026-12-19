@@ -6,6 +6,7 @@ import {
 } from '../../../shared/games/limea-world/brands.ts';
 import { briefImages } from '../../../shared/games/limea-world/brief-images.ts';
 import { staff, type Role, type World } from '../../../shared/games/limea-world/world.ts';
+import { replyTableName, type ReplyTable } from '../../../shared/games/reply-table.ts';
 import { teamGroupHistory } from '../../conversations/team-group-history.ts';
 import { launching, turnMessages, type State, type Turn } from './rules.ts';
 
@@ -19,7 +20,8 @@ const response = z.strictObject({
   channel: z.enum(['video', 'forum']),
 });
 const proposalResponse = response.extend({ readme: z.string().trim().max(2000).optional() });
-export type ResponseData = z.infer<typeof proposalResponse>;
+// 附件由游戏接收工具结果后另行附加，respond 的模型参数始终不接受 table。
+export type ResponseData = z.infer<typeof proposalResponse> & { table?: ReplyTable };
 
 // 同一次推进也有平台、竞品和消费者发言，只有写提案的员工需要正文。
 function writesProposal(t: Turn, role: Role) {
@@ -61,11 +63,23 @@ const brief: Record<Role, string> = {
 };
 function conversation(s: State, t: Turn, r: Role) {
   const cmd = t.command;
+  // 历史只引用正式文字。不要把附件和私有工具参数混进后续决策。
+  const words = ({ day, role, room, text }: World['messages'][number]) => ({
+    day,
+    role,
+    room,
+    text,
+  });
   if (cmd.kind === 'ask' && cmd.role !== 'meeting') {
-    return cmd.role === r ? s.messages.filter((m) => m.room === r).slice(-10) : [];
+    return cmd.role === r
+      ? s.messages
+          .filter((m) => m.room === r)
+          .slice(-10)
+          .map(words)
+      : [];
   }
   const meeting = s.messages.filter((m) => m.room === 'meeting');
-  if (cmd.kind !== 'ask') return meeting.slice(-6);
+  if (cmd.kind !== 'ask') return meeting.slice(-6).map(words);
 
   // 沿用 Team 的引用格式和历史裁剪。只传游戏内会议发言，不携带真实会话或工具。
   const line = (m: World['messages'][number], current: boolean) => {
@@ -125,12 +139,19 @@ export function materials(s: State, t: Turn, r: Role) {
             : cmd,
   };
 }
-function direction(s: State, t: Turn, r: Role) {
+function direction(s: State, t: Turn, r: Role, allowTable: boolean) {
   if (writesProposal(t, r)) return proposalGuide;
   if (t.command.kind === 'ask' && staff.some((x) => x === r)) {
-    return t.command.role === 'meeting'
-      ? '在note中回应老板本轮议题。参考已发言同事的观点，补充依据或指出分歧，不替其他人发言。'
-      : '这是与老板的私聊。在note中直接回答问题并承接前文。';
+    return [
+      t.command.role === 'meeting'
+        ? '在note中回应老板本轮议题。参考已发言同事的观点，补充依据或指出分歧，不替其他人发言。'
+        : '这是与老板的私聊。在note中直接回答问题并承接前文。',
+      'note 最多 360 字，先说结论。简短问候用自然短句。信息较多时分行，按需用 #、##、### 标题，1. 2. 3. 有序列表，- 无序列表和 **重点**。每个标题、列表项独占一行，标记后留空格。',
+      '正文禁止输出任何表格，包括用竖线、空格或 HTML 拼出的表格。不要输出代码块或图片。',
+      allowTable
+        ? `如果有 ${replyTableName} 工具，老板明确要求表格或有多组数据需要对比时，先单独调用它一次。表格会独立显示在气泡下方。收到回执后再调用 respond 给出可独立理解的结论，别重复表格。其他情况直接回答。`
+        : '请直接用短句或列表回答。',
+    ].join('\n');
   }
   if (r === 'rivalA' || r === 'rivalB') {
     const name = s.rivals[r === 'rivalA' ? 0 : 1]!.name;
@@ -142,7 +163,7 @@ function direction(s: State, t: Turn, r: Role) {
   }
   return '只看公开资料。与竞品、免费替代和放弃购买比较，在pick填最愿购买或推荐的发行编号，无合适项目填0。score表示购买意愿或平台热度。note写独立判断或公开动态。不要捏造交易结果。';
 }
-export function prompt(s: State, t: Turn, r: Role) {
+export function prompt(s: State, t: Turn, r: Role, allowTable = false) {
   const person = s.people.find((a) => a.role === r)!;
   const info = materials(s, t, r);
   const history =
@@ -158,7 +179,7 @@ export function prompt(s: State, t: Turn, r: Role) {
       '。可为新出现的中小公司取原创名称，已有名称保持不变。',
     brief[r],
     '岗位要求：' + person.instruction,
-    direction(s, t, r),
+    direction(s, t, r, allowTable),
     '所有字段必填。无关字段可用title=简报、cost=3000、price=29、pick=0、score=50、channel=forum。',
     JSON.stringify(history ? { ...info, conversation: undefined } : info),
     history,

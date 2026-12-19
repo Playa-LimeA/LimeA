@@ -4,9 +4,16 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
-import { _electron as electron, type Locator, type Page } from 'playwright';
+import {
+  _electron as electron,
+  type ElectronApplication,
+  type Locator,
+  type Page,
+} from 'playwright';
 import type { DesktopApi } from '../src/shared/contracts/app.ts';
 import { computerFrame } from '../src/shared/games/limea-world/computer.ts';
+import { staff as worldStaff, type WorldView } from '../src/shared/games/limea-world/world.ts';
+import { DESKTOP_IPC } from '../src/shared/protocol/desktop-ipc.ts';
 import { resolveAccentPalette } from '../src/ui/default/theme/accent-color.ts';
 
 declare const window: Window & { limea: DesktopApi };
@@ -430,6 +437,221 @@ async function assertMeetingSummary(chat: Locator, subject: string) {
     /内容运营|Creator/,
   ])
     assert.equal(items.filter((text) => member.test(text)).length, 1, member.source);
+}
+
+async function checkReplyTableLayout(
+  page: Page,
+  nativeWindow: Awaited<ReturnType<ElectronApplication['browserWindow']>>,
+  shot: (name: string) => Promise<void>,
+) {
+  const chat = page.locator('.lw-conversation');
+  const log = chat.locator('[role=log]');
+  const reply = log.locator('[data-message=assistant]').last();
+  const card = reply.locator('.lw-im-bubble + figure');
+  assert.equal(await card.locator('figcaption').innerText(), '不同支出下的现金余量');
+  assert.deepEqual(await card.locator('th').allTextContents(), [
+    '经营方案',
+    '每日净支出',
+    '可支撑天数',
+    '两周后余量',
+  ]);
+  assert.equal(await card.locator('tbody tr').count(), 3);
+  assert.equal(await card.locator('tbody tr').nth(1).locator('td').last().innerText(), '43,400 元');
+  assert.equal(await log.locator('.lw-im-bubble table').count(), 0);
+  const original = await nativeWindow.evaluate((win) => win.getContentSize() as [number, number]);
+  async function resize(width: number, height: number) {
+    // 原生窗口可能被显示器工作区约束，等渲染进程跟上实际窗口尺寸。
+    const actual = await nativeWindow.evaluate(
+      (win, size) => {
+        win.setContentSize(size.width, size.height);
+        return win.getContentSize()[0] as number;
+      },
+      { width, height },
+    );
+    await page.waitForFunction((w) => Math.abs(innerWidth - w) < 2, actual);
+    await log.evaluate((el) => {
+      el.scrollTop = el.scrollHeight;
+    });
+    assert.ok(await log.evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
+    assert.ok(
+      await card.evaluate((el) => {
+        const { left, right, bottom, top } = el.getBoundingClientRect();
+        const log = el.closest('[role=log]')!.getBoundingClientRect();
+        return left >= log.left && right <= log.right && bottom <= log.bottom && top >= log.top;
+      }),
+    );
+    return actual;
+  }
+  try {
+    await page.mouse.move(4, 4);
+    const wide = await resize(2240, 1100);
+    assert.ok(await chat.evaluate((el, w) => el.clientWidth > Math.min(1600, w * 0.8), wide));
+    if (wide >= 1400)
+      assert.ok(await reply.locator('.lw-im-bubble').evaluate((el) => el.clientWidth > 680));
+    await shot('reply-table-wide');
+    assert.ok((await resize(852, 940)) <= 860);
+    await shot('reply-table-small');
+  } finally {
+    await nativeWindow.evaluate((win, [w, h]) => win.setContentSize(w, h), original);
+  }
+}
+
+async function checkStreamingReplies(
+  app: ElectronApplication,
+  page: Page,
+  shot: (name: string) => Promise<void>,
+) {
+  const saves = await page.evaluate(() =>
+    window.limea.gameCenterRequest({
+      op: 'game',
+      game: 'limea-world',
+      input: { op: 'list-matches' },
+    }),
+  );
+  assert.ok(
+    saves.op === 'list-matches' && saves.game === 'limea-world' && saves.matches.length === 1,
+  );
+  const result = await page.evaluate(
+    (matchId) =>
+      window.limea.gameCenterRequest({
+        op: 'game',
+        game: 'limea-world',
+        input: { op: 'get-match', matchId },
+      }),
+    saves.matches[0]!.id,
+  );
+  assert.ok(result.op === 'match' && result.game === 'limea-world');
+  let view = result.view;
+  const nativeWindow = await app.browserWindow(page);
+  const send = (view: WorldView) =>
+    nativeWindow.evaluate(
+      (win, { channel, view }) =>
+        win.webContents.send(channel, { type: 'match', game: 'limea-world', view }),
+      { channel: DESKTOP_IPC.gameCenterEvent, view },
+    );
+  await page.locator('[data-tool=staff]').click();
+  const chat = page.locator('.lw-conversation');
+  const log = chat.locator('[role=log]');
+  const row = log.locator('[data-streaming]');
+  const bubble = row.locator('.lw-im-bubble');
+  for (const room of ['assistant', 'meeting'] as const) {
+    const meeting = room === 'meeting';
+    const contact = chat.locator(`[data-room=${room}]`);
+    await contact.click();
+    const before = await log.locator('[data-message=assistant]').count();
+    const owner = {
+      day: view.day,
+      room,
+      role: 'owner',
+      text: meeting ? '会议安排？' : '我们现在的现金还能撑多久？帮我比较一下不同的支出方案。',
+    } as const;
+    const task: NonNullable<WorldView['task']> = {
+      room,
+      role: 'assistant',
+      step: 1,
+      total: 1,
+      failed: false,
+      pendingMessages: [owner],
+    };
+    const pending = { ...view, sequence: view.sequence + 1, task };
+    const preview = (revision: number, text: string) =>
+      send({ ...pending, task: { ...task, preview: { revision, text } } });
+    await send(pending);
+    await bubble.locator('.team-reply-dots').waitFor();
+    const dots = bubble.locator('.team-reply-dots > span');
+    assert.equal(await dots.count(), 3);
+    assert.ok(
+      await dots.evaluateAll((list) =>
+        list.every((dot) => dot.clientWidth > 0 && dot.clientHeight > 0),
+      ),
+    );
+    assert.equal(await bubble.locator('.team-reply-indicator').count(), meeting ? 0 : 1);
+    assert.equal(await log.locator('[data-meeting-summary]').count(), 0);
+    const original = await bubble.elementHandle();
+    if (!meeting) await shot('reply-waiting');
+    const first = meeting ? '会议上' : '先预留';
+    const second = first + (meeting ? '先讨论两个提案' : '月底的工资和房租');
+    const corrected = first + (meeting ? '先核价' : '固定开支');
+    await preview(1, first);
+    await bubble.filter({ hasText: first }).waitFor();
+    assert.equal(await log.locator('.team-reply-dots').count(), 0);
+    await preview(2, second);
+    await bubble.filter({ hasText: second }).waitFor();
+    assert.ok(await bubble.evaluate((el, initial) => el === initial, original));
+    assert.equal(await row.locator('[data-action=quote]').count(), 0);
+    await original.dispose();
+    if (meeting) await shot('reply-streaming');
+    await preview(3, corrected);
+    await bubble.filter({ hasText: corrected }).waitFor();
+
+    await chat.locator(meeting ? '[data-room=assistant]' : '[data-room=meeting]').click();
+    await preview(2, second);
+    await send(pending);
+    assert.equal(await row.count(), 0);
+    assert.ok(!(await log.innerText()).includes(corrected));
+    await contact.click();
+    assert.equal(await bubble.innerText(), corrected);
+    const latest = await bubble.elementHandle();
+
+    const answer = meeting
+      ? corrected + '，再决定预算。'
+      : [
+          '## 现在的现金够撑多久？',
+          '先预留固定开支 **20,000 元**，账上的 97,000 元还剩 **77,000 元** 可以调度。如果每天净支出 2,400 元，能撑 **32 天**。',
+          '### 今天先做两件事',
+          '1. 等《周五去哪儿》上线，看首日的实际回款。',
+          '2. 暂缓第二个项目，先找 10 位用户确认付费意愿。',
+          '',
+          '- 下表按没有新增回款估算。',
+          '- 每天少花 800 元，就能多留出 16 天。',
+        ].join('\n');
+    if (!meeting) {
+      await preview(4, answer);
+      await bubble.locator('h2').waitFor();
+      assert.equal(await bubble.locator('strong').last().innerText(), '32 天');
+      assert.equal(await bubble.locator('ol li').count(), 2);
+      assert.equal(await bubble.locator('ul li').count(), 2);
+      assert.equal(await row.locator('figure, table').count(), 0);
+    }
+    const speakers = meeting ? worldStaff : (['assistant'] as const);
+    const replies = speakers.map((role) => ({
+      day: view.day,
+      room,
+      role,
+      text: role === 'assistant' ? answer : '同意先核价。',
+      ...(!meeting && role === 'assistant'
+        ? {
+            table: {
+              title: '不同支出下的现金余量',
+              columns: ['经营方案', '每日净支出', '可支撑天数', '两周后余量'],
+              rows: [
+                ['控制成本', '1,600 元', '48 天', '54,600 元'],
+                ['维持现状', '2,400 元', '32 天', '43,400 元'],
+                ['加大投放', '3,500 元', '22 天', '28,000 元'],
+              ],
+            },
+          }
+        : {}),
+    }));
+    view = {
+      ...view,
+      sequence: pending.sequence + 1,
+      messages: [...view.messages, owner, ...replies],
+    };
+    await send(view);
+    await row.waitFor({ state: 'detached' });
+    const repliesInLog = log.locator('[data-message=assistant] .lw-im-bubble');
+    assert.equal(await repliesInLog.count(), before + 1);
+    if (meeting) assert.equal(await repliesInLog.last().innerText(), answer);
+    else {
+      assert.equal(await repliesInLog.last().locator('h2').innerText(), '现在的现金够撑多久？');
+      await checkReplyTableLayout(page, nativeWindow, shot);
+    }
+    assert.ok(await repliesInLog.last().evaluate((el, initial) => el === initial, latest));
+    await latest.dispose();
+    if (meeting) await assertMeetingSummary(chat, owner.text);
+  }
+  await page.locator('[data-action=office]').click();
 }
 
 async function assertOfficeControls(page: Page) {
@@ -1053,18 +1275,49 @@ test(
                   await size(1280, 820);
                   await shot('chat');
                   await input.fill(
-                    '宣传简报：**保留原文**\n\n> 预算表\n\n![桌面](images/desk.webp) ![站外](https://example.invalid/photo.jpg)',
+                    [
+                      '> 产品策划 · 核对预算',
+                      '',
+                      '# 项目安排',
+                      '## 本周',
+                      '1. **确认需求**',
+                      '2. 核算成本',
+                      '3. 制作样片',
+                      '',
+                      '### 需要的材料',
+                      '- 用户访谈',
+                      '- 收支记录',
+                      '',
+                      '|项目|预算|',
+                      '|---|---|',
+                      '|试点|3000|',
+                      '',
+                      '![桌面](images/desk.webp) ![站外](https://example.invalid/photo.jpg)',
+                    ].join('\n'),
                   );
                   await input.press('Enter');
                   await messages.nth(3).waitFor();
                   const formatted = log.locator('[data-message=owner]').last();
-                  assert.match(await formatted.innerText(), /宣传简报/);
-                  assert.equal(await formatted.locator('strong').innerText(), '保留原文');
-                  assert.equal(await formatted.locator('blockquote').innerText(), '预算表');
-                  assert.equal(await formatted.locator('img').count(), 1);
-                  await formatted
-                    .locator('img[alt="桌面"]')
-                    .evaluate((img: HTMLImageElement) => img.decode());
+                  assert.equal(
+                    await formatted.locator('blockquote').innerText(),
+                    '产品策划 · 核对预算',
+                  );
+                  assert.deepEqual(await formatted.locator('h1, h2, h3').allTextContents(), [
+                    '项目安排',
+                    '本周',
+                    '需要的材料',
+                  ]);
+                  assert.equal(await formatted.locator('strong').innerText(), '确认需求');
+                  assert.deepEqual(await formatted.locator('ol li').allTextContents(), [
+                    '确认需求',
+                    '核算成本',
+                    '制作样片',
+                  ]);
+                  assert.deepEqual(await formatted.locator('ul li').allTextContents(), [
+                    '用户访谈',
+                    '收支记录',
+                  ]);
+                  assert.equal(await formatted.locator('img, table, figure, a').count(), 0);
                   await assistant.click();
                   assert.equal(await input.inputValue(), '帮我盘点一下待批提案');
                   assert.equal(await messages.count(), 0);
@@ -1174,6 +1427,8 @@ test(
               assert.ok(await page.locator('.lw-scene').isVisible());
               assert.equal(await page.locator('.game-center-back').count(), 0);
               assert.ok(!small.isClosed());
+              // 仅在本次启动最后一次真实操作后模拟进度帧，重启仍应读到原来的对话。
+              await checkStreamingReplies(app, page, shot);
               await page.locator('.gc-home-indicator').click();
               await page.locator('.gc-app-layer').waitFor({ state: 'detached' });
               await page.locator('.gc-statusbar-clock').waitFor();

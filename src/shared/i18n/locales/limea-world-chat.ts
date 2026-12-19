@@ -29,6 +29,7 @@ export const chatZh = {
   chatUnread: '有新消息',
   chatEmpty: '还没有消息',
   chatPending: '{{name}}正在回复…',
+  chatTyping: '正在回复',
   chatInterrupted: '{{name}}的回复中断了',
   chatDraft: '草稿',
 };
@@ -62,6 +63,7 @@ export const chatEn: Record<keyof typeof chatZh, string> = {
   chatUnread: 'New messages',
   chatEmpty: 'No messages yet',
   chatPending: '{{name}} is replying…',
+  chatTyping: 'Replying',
   chatInterrupted: 'Reply from {{name}} interrupted',
   chatDraft: 'Draft',
 };

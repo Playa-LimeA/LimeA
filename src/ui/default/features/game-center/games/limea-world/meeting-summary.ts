@@ -1,13 +1,14 @@
 import { staff, type World } from '../../../../../../shared/games/limea-world/world.ts';
+import { plainChatText } from './chat-markup.ts';
 
 type Note = { role: (typeof staff)[number]; text: string };
 const sentences = new Intl.Segmenter('zh', { granularity: 'sentence' });
 const characters = new Intl.Segmenter('zh', { granularity: 'grapheme' });
 
 function excerpt(text: string) {
-  const lines = Array.from(sentences.segment(text), ({ segment }) => segment.trim()).filter(
-    Boolean,
-  );
+  const lines = Array.from(sentences.segment(plainChatText(text)), ({ segment }) =>
+    segment.trim(),
+  ).filter(Boolean);
   // 只摘录一句原话，优先保留分歧，其次是具体建议或经营依据。
   const line =
     lines.find((s) => /反对|不同意|不赞成|不建议|不支持|暂缓/.test(s)) ??
@@ -29,5 +30,5 @@ export function meetingSummary(
     if (reply?.role !== role || reply.day !== owner.day || !reply.text.trim()) return null;
     notes.push({ role, text: excerpt(reply.text) });
   }
-  return { subject: owner.text, notes };
+  return { subject: plainChatText(owner.text), notes };
 }

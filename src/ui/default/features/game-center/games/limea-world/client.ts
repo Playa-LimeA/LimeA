@@ -30,9 +30,15 @@ export function useWorld({ services, resumeMatchId }: GamePageProps) {
   }, [request]);
   const receive = useCallback((incoming: WorldView) => {
     if (current.current !== incoming.id) return;
-    setWorld((prev) =>
-      prev?.id === incoming.id && prev.sequence > incoming.sequence ? prev : incoming,
-    );
+    setWorld((prev) => {
+      if (prev?.id !== incoming.id) return incoming;
+      if (prev.sequence !== incoming.sequence)
+        return prev.sequence > incoming.sequence ? prev : incoming;
+      // 推送可能比发送动作的响应先到。纠正后正文可能更短，不能按字数排序。
+      return (prev.task?.preview?.revision ?? 0) > (incoming.task?.preview?.revision ?? 0)
+        ? prev
+        : incoming;
+    });
   }, []);
   const pause = useCallback(async () => {
     const matchId = current.current;

@@ -18,7 +18,9 @@ import {
   type World,
 } from '../../../../../../shared/games/limea-world/world';
 import { CharacterAvatar } from '../../../../components/character-avatar';
-import { ChatMarkdown } from './brief-markdown';
+import { TeamReplyDots, TeamReplyIndicator } from '../../../team/team-reply-indicator';
+import { ChatMarkdown, ChatTable } from './chat-content';
+import { plainChatText } from './chat-markup';
 import { MeetingRecap, MeetingWelcome, Suggestions, Workload } from './chat-suggestions';
 import { chatTopics } from './chat-topics';
 import { type Props, useWords } from './panels';
@@ -58,9 +60,15 @@ function receipt(messages: World['messages'], room: ChatRoom) {
   return { count: thread.length, day: last?.day, text: last?.text };
 }
 
-function snippet(text: string) {
-  const body = text.replace(/^>[^\n]*\n\s*/, '').trim();
-  return body || text;
+function ReplyWaiting({ meeting, runId }: { meeting: boolean; runId: string }) {
+  const t = useWords();
+  if (!meeting) return <TeamReplyIndicator key={runId} runId={runId} />;
+  return (
+    <span className="lw-im-typing">
+      <span className="sr-only">{t('chatTyping')}</span>
+      <TeamReplyDots />
+    </span>
+  );
 }
 
 export function Chat({ client, w }: Props) {
@@ -90,8 +98,14 @@ export function Chat({ client, w }: Props) {
   const participants = t('chatMembers', { n: staff.length });
   const messages = w.messages.concat(w.task?.pendingMessages ?? []);
   const thread = messages.filter((m) => m.room === room);
-  const empty = thread.length === 0;
   const pending = w.task?.room === room ? w.task : null;
+  // 临时行只出现在当前会话里。正式发言到达后复用这一行的头像和气泡。
+  const live =
+    pending && !pending.failed
+      ? { day: w.day, role: pending.role, room, text: pending.preview?.text ?? '' }
+      : null;
+  if (live) thread.push(live);
+  const empty = thread.length === 0;
   const suggesting = empty || showTopics;
   const topics = chatTopics(w, room, t);
   const inputLabel = meeting
@@ -108,14 +122,14 @@ export function Chat({ client, w }: Props) {
     if (unsent)
       return (
         <>
-          <span className="lw-im-draft">{t('chatDraft')}</span> {snippet(unsent)}
+          <span className="lw-im-draft">{t('chatDraft')}</span> {plainChatText(unsent)}
         </>
       );
     const last = messages.findLast((m) => m.room === id);
     if (last)
       return id === 'meeting'
-        ? t('chatPreview', { name: name(last.role), text: snippet(last.text) })
-        : snippet(last.text);
+        ? t('chatPreview', { name: name(last.role), text: plainChatText(last.text) })
+        : plainChatText(last.text);
     if (id === 'meeting') return participants;
     return member(id)?.name ? t(id) : t(focusLabels[id]);
   }
@@ -144,7 +158,7 @@ export function Chat({ client, w }: Props) {
   useLayoutEffect(() => {
     if (follow.current && timeline.current)
       timeline.current.scrollTop = empty ? 0 : timeline.current.scrollHeight;
-  }, [room, w.sequence, empty, showTopics]);
+  }, [room, w.sequence, empty, showTopics, live?.text]);
 
   function updateDraft(value: string) {
     setTooLong(value.length > limit);
@@ -161,7 +175,7 @@ export function Chat({ client, w }: Props) {
   }
 
   function quote(message: World['messages'][number]) {
-    const line = message.text.replace(/\s+/g, ' ').trim();
+    const line = plainChatText(message.text).replace(/\s+/g, ' ').trim();
     const excerpt = Array.from(line);
     const text = excerpt.length > 86 ? excerpt.slice(0, 85).join('') + '…' : line;
     updateDraft('> ' + name(message.role) + ' · ' + text + '\n\n' + draft);
@@ -220,7 +234,11 @@ export function Chat({ client, w }: Props) {
               {thread[index - 1]?.day !== m.day && (
                 <small className="lw-im-day">{t('day', { n: m.day })}</small>
               )}
-              <div data-message={m.role} className="lw-im-message">
+              <div
+                data-message={m.role}
+                data-streaming={m === live || undefined}
+                className="lw-im-message"
+              >
                 {m.role !== 'owner' && avatar(m.role)}
                 <div>
                   {m.role !== 'owner' && (
@@ -229,9 +247,16 @@ export function Chat({ client, w }: Props) {
                       {member(m.role)?.name && <small>{t(m.role)}</small>}
                     </div>
                   )}
-                  <ChatMarkdown text={m.text} />
+                  <div className="lw-im-bubble">
+                    {m === live && !m.text ? (
+                      <ReplyWaiting meeting={meeting} runId={w.id + '-' + w.sequence} />
+                    ) : (
+                      <ChatMarkdown text={m.text} />
+                    )}
+                  </div>
+                  {m.table && <ChatTable table={m.table} />}
                 </div>
-                {!w.closed && (
+                {!w.closed && m !== live && (
                   <button
                     data-action="quote"
                     aria-label={t('chatQuote')}
@@ -244,7 +269,7 @@ export function Chat({ client, w }: Props) {
               </div>
             </Fragment>
           ))}
-          {pending && <small className="lw-im-status">{status}</small>}
+          {pending?.failed && <small className="lw-im-status">{status}</small>}
           {meeting && !empty && !pending && <MeetingRecap w={w} name={name} />}
           {!pending && (empty || (!w.closed && (!meeting || showTopics))) && (
             <div className={empty ? 'lw-im-empty' : 'lw-im-suggestions'}>

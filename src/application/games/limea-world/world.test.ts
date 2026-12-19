@@ -10,6 +10,7 @@ import type { GameStore, SyncGameStore } from '../../ports/game-store.ts';
 import type { GameModelGateway } from '../kernel/model-calls.ts';
 import { gameCenterRequestSchema } from '../../../shared/contracts/game-center.ts';
 import {
+  callBudget,
   worldRequestSchema,
   type WorldRequest,
   type WorldView,
@@ -81,8 +82,10 @@ async function fixture(t: TestContext, request: GameModelGateway['request']) {
     return run({ op: 'act', matchId: w.id, sequence: w.sequence, command, clientActionId });
   }
   return {
+    store,
     run,
     action,
+    latest: () => version!,
     async restart() {
       svc.close();
       svc = make();
@@ -156,6 +159,7 @@ test('提案图文随存档恢复，修订只带目标原文，市场与发布�
   await f.action(progress, { kind: 'advance' });
   const released = await f.wait((v) => !v.task && v.day === 3);
   assert.equal(released.calls, 3);
+  assert.ok(requests.every((r) => r.onReplyPreview === undefined));
   const buyer = requests[2]!;
   assert.match(buyer.prompt, /一份新方案/);
   assert.doesNotMatch(buyer.prompt, /readme|内部验证|内测计划/);
@@ -199,6 +203,7 @@ test('卡片修订与授权模型由宿主确定，失败只重试未完成岗�
     assert.equal(req.selection?.offeringId, 'trusted');
     assert.equal(req.character?.revision, 2);
     ids.push(req.prompt);
+    if (ids.length === 2) req.onReplyPreview?.('无效答复');
     return { value: ids.length === 2 ? {} : output };
   });
   const trusted = withTrustedCreateFields(
@@ -225,6 +230,7 @@ test('卡片修订与授权模型由宿主确定，失败只重试未完成岗�
   const failed = await f.wait((v) => !!v.task?.failed);
   assert.equal(failed.messages.length, 0);
   assert.equal(failed.task?.room, 'meeting');
+  assert.equal(failed.task?.preview, undefined);
   assert.deepEqual(
     failed.task?.pendingMessages?.map((m) => m.text),
     ['谈谈定价', output.note],
@@ -236,6 +242,175 @@ test('卡片修订与授权模型由宿主确定，失败只重试未完成岗�
   assert.equal(ids.length, 3);
   assert.equal(ids[1], ids[2]);
   assert.equal(finished.calls, 3);
+});
+test('私聊首段即时可见，后续显示累计正文，纠正清空，只有正式答复写入历史', async (t) => {
+  const active = Promise.withResolvers<Parameters<GameModelGateway['request']>[0]>();
+  const done = Promise.withResolvers<{ value: typeof output }>();
+  const f = await fixture(t, async (req) => {
+    active.resolve(req);
+    return done.promise;
+  });
+  const start = await f.run({
+    op: 'create-match',
+    company: '海岛',
+    assignments: [{ role: 'assistant', characterId: 'c1', instruction: '' }],
+  });
+  const pending = await f.action(start, { kind: 'ask', role: 'assistant', text: '怎么做' });
+  const { onReplyPreview: preview } = await active.promise;
+  assert.ok(preview);
+  preview('初');
+  const first = f.latest().task?.preview;
+  assert.equal(first?.text, '初');
+  preview('初稿');
+  preview('初稿待改');
+  const draft = await f.wait((v) => v.task?.preview?.text === '初稿待改');
+  assert.ok(draft.task!.preview!.revision > first.revision);
+  assert.equal(draft.sequence, pending.sequence);
+  assert.deepEqual(draft.task?.pendingMessages, pending.task?.pendingMessages);
+  assert.deepEqual(draft.messages, []);
+
+  preview('初稿待改，未完成');
+  preview('');
+  const reset = f.latest().task?.preview;
+  assert.equal(reset?.text, '');
+  assert.ok(reset.revision > draft.task!.preview!.revision);
+  preview('一份');
+  assert.equal(f.latest().task?.preview?.text, '一份');
+  done.resolve({ value: output });
+  const finished = await f.wait((v) => !v.task);
+  assert.equal(finished.sequence, pending.sequence + 1);
+  assert.deepEqual(
+    finished.messages.map((m) => m.text),
+    ['怎么做', output.note],
+  );
+});
+const cashTable = {
+  title: '现金分配明细',
+  columns: ['项目', '金额'],
+  rows: [
+    ['工资与房租', '20,000 元'],
+    ['可用资金', '80,000 元'],
+  ],
+};
+test('私聊表格与正文分步记账并一起存档，下一次提问只带正文', async (t) => {
+  const requests: Parameters<GameModelGateway['request']>[0][] = [];
+  const f = await fixture(t, async (req) => {
+    requests.push(req);
+    if (requests.length === 1) await req.beginTableReply!(cashTable, [{ inputTokens: 15 }]);
+    return {
+      value: { ...output, note: '## 现金\n可用 **8 万元**。' },
+      usage: [{ inputTokens: 32 }],
+    };
+  });
+  const settled = t.mock.method(f.store, 'settleGameModelCall');
+  const start = await f.run({
+    op: 'create-match',
+    company: '海岛',
+    assignments: [{ role: 'assistant', characterId: 'c1', instruction: '' }],
+  });
+  await f.action(start, { kind: 'ask', role: 'assistant', text: '请用表格分析可用现金' });
+  const done = await f.wait((v) => !v.task || v.task.failed);
+  assert.equal(done.task, null);
+  assert.match(requests[0]!.prompt, /禁止输出任何表格/);
+  assert.match(requests[0]!.prompt, /render_table/);
+  assert.doesNotMatch(JSON.stringify(requests[0]!.outputSchema), /"table"/);
+  assert.equal(done.calls, 2);
+  const records = settled.mock.calls.map((c) => c.arguments[0]);
+  assert.notEqual(records[0]!.callId, records[1]!.callId);
+  assert.deepEqual(
+    records.map((r) => r.usage),
+    [[{ inputTokens: 15 }], [{ inputTokens: 32 }]],
+  );
+  assert.deepEqual(
+    done.messages.map((m) => m.table),
+    [undefined, cashTable],
+  );
+  await f.restart();
+  const loaded = await f.run({ op: 'resume', matchId: done.id });
+  assert.equal(loaded.calls, 2);
+  assert.deepEqual(loaded.messages, done.messages);
+  await f.action(loaded, { kind: 'ask', role: 'assistant', text: '好，继续' });
+  const next = await f.wait((v) => !v.task && v.messages.length === 4);
+  assert.match(requests[1]!.prompt, /可用 \*\*8 万元/);
+  assert.doesNotMatch(requests[1]!.prompt, /现金分配明细/);
+  assert.equal(next.messages.at(-1)?.table, undefined);
+  assert.equal(next.calls, 3);
+});
+test('会议表格给后续席位保留额度，最后一次只能回复正文', async (t) => {
+  const requests: Parameters<GameModelGateway['request']>[0][] = [];
+  const f = await fixture(t, async (req) => {
+    requests.push(req);
+    await req.beginTableReply?.(cashTable);
+    return { value: output };
+  });
+  const start = await f.run({
+    op: 'create-match',
+    company: '海岛',
+    assignments: [
+      { role: 'assistant', characterId: 'c1', instruction: '' },
+      { role: 'product', characterId: 'c1', instruction: '' },
+    ],
+  });
+  for (let i = 0; i < callBudget - 3; i++) {
+    const callId = randomUUID();
+    await f.store.beginGameModelCall({
+      callId,
+      matchId: start.id,
+      round: 1,
+      seatId: 'assistant',
+      purpose: 'world-ask',
+      now: Date.now(),
+    });
+    await f.store.settleGameModelCall({ callId, status: 'settled', now: Date.now() });
+  }
+  await f.restart();
+  const loaded = await f.run({ op: 'resume', matchId: start.id });
+  await f.action(loaded, { kind: 'ask', role: 'meeting', text: '谈谈本月预算' });
+  const done = await f.wait((v) => !v.task && v.messages.length === 5);
+  assert.equal(done.calls, callBudget);
+  assert.deepEqual(
+    requests.map((req) => !!req.beginTableReply),
+    [true, false],
+  );
+  assert.doesNotMatch(requests[1]!.prompt, /render_table|现金分配明细/);
+  assert.deepEqual(done.messages[1]?.table, cashTable);
+  assert.equal(done.messages[2]?.table, undefined);
+});
+test('续写失败后重试和取消都不会保留上次附表', async (t) => {
+  const done = Promise.withResolvers<{ value: typeof output }>();
+  const active = Promise.withResolvers<AbortSignal>();
+  let count = 0;
+  const f = await fixture(t, async (req) => {
+    count++;
+    if (count === 2) return { value: output };
+    await req.beginTableReply!(cashTable);
+    if (count === 1) throw new Error('model-output-blocked');
+    active.resolve(req.signal);
+    return done.promise;
+  });
+  const start = await f.run({
+    op: 'create-match',
+    company: '海岛',
+    assignments: [{ role: 'assistant', characterId: 'c1', instruction: '' }],
+  });
+  const ask = { kind: 'ask', role: 'assistant', text: '现金情况？' } as const;
+  await f.action(start, ask);
+  const failed = await f.wait((v) => !!v.task?.failed);
+  assert.equal(failed.calls, 2);
+  assert.doesNotMatch(JSON.stringify(failed), /现金分配明细/);
+  await f.action(failed, { kind: 'retry' });
+  const retry = await f.wait((v) => !v.task);
+  assert.equal(retry.calls, 3);
+  assert.equal(retry.messages.at(-1)?.table, undefined);
+  await f.action(retry, ask);
+  const signal = await active.promise;
+  const cancelled = await f.action(f.latest(), { kind: 'cancel' });
+  assert.ok(signal.aborted);
+  done.resolve({ value: output });
+  await new Promise((resolve) => setImmediate(resolve));
+  const after = await f.run({ op: 'get-match', matchId: start.id });
+  assert.equal(cancelled.calls, 5);
+  assert.deepEqual(after.messages, retry.messages);
 });
 test('会议逐席引用本轮已完成的模型与本地发言，私聊只读本房间', async (t) => {
   const prompts: string[] = [];
@@ -282,10 +457,15 @@ test('会议逐席引用本轮已完成的模型与本地发言，私聊只读�
   assert.doesNotMatch(prompts[3]!, /确认市场计划|先售十份|同意试售/);
   assert.equal(latest.calls, 4);
 });
-test('会议暂停后只展示已完成部分，重启不重发，取消撤回未提交的发言', async (t) => {
+test('会议换人、暂停和重启清除预览，重试隔离迟到片段，取消撤回暂存发言', async (t) => {
   const late = Promise.withResolvers<{ value: typeof output }>();
-  let calls = 0;
-  const f = await fixture(t, async () => (++calls === 1 ? { value: output } : late.promise));
+  const calls: Parameters<GameModelGateway['request']>[0][] = [];
+  const f = await fixture(t, async (req) => {
+    calls.push(req);
+    if (calls.length !== 1) return late.promise;
+    req.onReplyPreview?.('助理草稿');
+    return { value: output };
+  });
   const start = await f.run({
     op: 'create-match',
     company: '海岛',
@@ -295,24 +475,41 @@ test('会议暂停后只展示已完成部分，重启不重发，取消撤回�
     ],
   });
   await f.action(start, { kind: 'ask', role: 'meeting', text: '计划讨论' });
-  const pending = await f.wait((v) => v.task?.role === 'studio' && calls === 2);
+  const pending = await f.wait((v) => v.task?.role === 'studio' && calls.length === 2);
+  assert.equal(pending.task?.preview, undefined);
+  assert.doesNotMatch(calls[1]!.prompt, /助理草稿/);
   assert.deepEqual(
     pending.task?.pendingMessages?.map((m) => m.role),
     ['owner', 'assistant', 'product'],
   );
-  await f.run({ op: 'pause', matchId: start.id });
+  calls[0]!.onReplyPreview!('助理迟到片段');
+  assert.equal(f.latest().task?.preview, undefined);
+  calls[1]!.onReplyPreview!('制作草稿');
+  assert.equal(f.latest().task?.preview?.text, '制作草稿');
+  const paused = await f.run({ op: 'pause', matchId: start.id });
+  assert.equal(paused.task?.preview, undefined);
   await f.restart();
   const resumed = await f.run({ op: 'resume', matchId: start.id });
   assert.deepEqual(resumed.task?.pendingMessages, pending.task?.pendingMessages);
   assert.ok(resumed.task?.failed);
-  const cancelled = await f.action(resumed, { kind: 'cancel' });
+  assert.equal(resumed.task.preview, undefined);
+  assert.equal(calls.length, 2);
+  await f.action(resumed, { kind: 'retry' });
+  await f.wait((v) => v.task?.role === 'studio' && calls.length === 3);
+  calls[2]!.onReplyPreview!('重试草稿');
+  calls[1]!.onReplyPreview!('旧请求迟到片段');
+  assert.equal(f.latest().task?.preview?.text, '重试草稿');
+  const cancelled = await f.action(f.latest(), { kind: 'cancel' });
+  assert.ok(calls[2]!.signal.aborted);
   assert.equal(cancelled.task, null);
   assert.equal(cancelled.messages.length, 0);
+  calls[2]!.onReplyPreview!('取消后迟到片段');
   late.resolve({ value: output });
   await new Promise((resolve) => setImmediate(resolve));
   const after = await f.run({ op: 'get-match', matchId: start.id });
   assert.deepEqual(after, cancelled);
-  assert.equal(calls, 2);
+  assert.deepEqual(f.latest(), cancelled);
+  assert.equal(calls.length, 3);
 });
 test('中断中的外部调用在重启后不重发，迟到结果不能替代本地决定', async (t) => {
   let signal: AbortSignal | undefined;

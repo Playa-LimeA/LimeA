@@ -1,9 +1,11 @@
 import { randomInt, randomUUID } from 'node:crypto';
 import { z } from 'zod';
+import type { ReplyTable } from '../../../shared/games/reply-table.ts';
 import {
   callBudget,
   lastDay,
   roles,
+  type Role,
   type WorldRequest,
   type WorldSummary,
   type WorldView,
@@ -28,7 +30,8 @@ interface Deps {
   emit: (view: WorldView) => void;
   log: (message: string) => void;
 }
-type Runtime = MatchRuntime<State>;
+type Live = { preview: { text: string; revision: number } | null };
+type Runtime = MatchRuntime<State, Live>;
 const game = 'limea-world';
 const now = () => Date.now();
 function summary(record: GameMatchRecord): WorldSummary {
@@ -47,6 +50,53 @@ function summary(record: GameMatchRecord): WorldSummary {
 function nextActor(t: Turn) {
   return t.actors.find((r) => !t.answers[r]);
 }
+
+// 每次只观察一个席位。首段和纠正清空立即展示，其余合并，避免逐字推送整个对局。
+function observeReply(
+  run: Runtime,
+  task: Turn,
+  seat: Role,
+  signal: AbortSignal,
+  publish: () => void,
+) {
+  let stopped = false;
+  let latest = '';
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let lastSent = 0;
+  const active = () =>
+    !stopped &&
+    !signal.aborted &&
+    run.status === 'active' &&
+    run.state.taskState === task &&
+    !task.failed &&
+    nextActor(task) === seat;
+  function flush() {
+    clearTimeout(timer);
+    timer = undefined;
+    const previous = run.extra.preview;
+    if (!active() || latest === (previous?.text ?? '')) return;
+    run.extra.preview = { text: latest, revision: (previous?.revision ?? 0) + 1 };
+    lastSent = now();
+    publish();
+  }
+  function update(text: string) {
+    if (!active() || text.length > 360) return;
+    latest = text.trimStart();
+    const wait = lastSent + 60 - now();
+    if (!latest || !run.extra.preview?.text || wait <= 0) flush();
+    else timer ??= setTimeout(flush, wait);
+  }
+  function stop() {
+    if (stopped) return;
+    stopped = true;
+    clearTimeout(timer);
+    signal.removeEventListener('abort', stop);
+    run.extra.preview = null;
+  }
+  signal.addEventListener('abort', stop, { once: true });
+  return { update, stop };
+}
+
 function view(rt: Runtime): WorldView {
   const { seed: _seed, taskState: t, ...world } = rt.state;
   const role = t && nextActor(t);
@@ -64,7 +114,11 @@ function view(rt: Runtime): WorldView {
             step: Object.keys(t.answers).length + 1,
             total: t.actors.length,
             ...(t.command.kind === 'ask'
-              ? { room: t.command.role, pendingMessages: turnMessages(rt.state, t, role) }
+              ? {
+                  room: t.command.role,
+                  pendingMessages: turnMessages(rt.state, t, role),
+                  ...(rt.extra.preview ? { preview: rt.extra.preview } : {}),
+                }
               : {}),
           }
         : null,
@@ -120,7 +174,7 @@ async function create(deps: Deps, input: Extract<WorldRequest, { op: 'create-mat
 }
 
 export function createWorldService(deps: Deps): RoutedGameService<WorldRequest> {
-  const rt = createMatchRuntime<State, WorldView>({
+  const rt = createMatchRuntime<State, WorldView, Live>({
     game,
     ruleVersion: 1,
     callConcurrency: 1,
@@ -129,7 +183,7 @@ export function createWorldService(deps: Deps): RoutedGameService<WorldRequest> 
     emit: deps.emit,
     loadExtra: (record) => {
       if (record.ruleVersion !== 1) throw new GameCenterError('game-invalid-request');
-      return undefined;
+      return { preview: null };
     },
     isFinished: (s) => s.closed,
     resultOf: (s) => ({ cash: s.cash, followers: s.followers }),
@@ -181,16 +235,40 @@ export function createWorldService(deps: Deps): RoutedGameService<WorldRequest> 
               return;
             }
             const response = responseFor(task, seat);
+            // 给每个未完成的席位预留一次回复，余量足够才允许表格后的第二步。
+            const allowTable =
+              task.command.kind === 'ask' &&
+              run.modelCalls + task.actors.filter((r) => !task.answers[r]).length < callBudget;
+            let table: ReplyTable | undefined;
+            const live =
+              task.command.kind === 'ask'
+                ? observeReply(run, task, seat, signal, () => {
+                    try {
+                      rt.publish(run);
+                    } catch {
+                      deps.log('world-preview-publish-failed');
+                    }
+                  })
+                : undefined;
             const raw = await callCharacterModel({ ...deps, now }, run, {
               seat,
               purpose: 'world-' + task.command.kind,
               round: run.state.day,
-              prompt: prompt(run.state, task, seat),
+              prompt: prompt(run.state, task, seat, allowTable),
               schema: z.toJSONSchema(response),
               timeoutMs: 45000,
+              ...(live ? { onReplyPreview: live.update } : {}),
+              ...(allowTable
+                ? {
+                    onReplyTable: (value: ReplyTable) => {
+                      table = value;
+                    },
+                  }
+                : {}),
               signal,
-            });
+            }).finally(live?.stop);
             const answer: ResponseData = response.parse(raw);
+            if (table) answer.table = table;
             await rt.serial(run, async () => {
               if (signal.aborted || !current()) return;
               const updated = { ...task, answers: { ...task.answers, [seat]: answer } };

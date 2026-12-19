@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { GameMatchRecord, GameModelPurpose, GameStore } from '../../ports/game-store.ts';
+import type { ReplyTable } from '../../../shared/games/reply-table.ts';
 import type {
   GameCenterErrorCode,
   GameCharacterOption,
@@ -46,6 +47,10 @@ export interface GameModelGateway {
     idleTimeoutMs?: number;
     /** 推理档位：缺省用模型能选的最轻档；model-default 不传档位，由模型目录的默认档决定。 */
     reasoning?: GameReasoning;
+    /** 只读预览角色回复的累计正文。纠正上一条结果时清空。 */
+    onReplyPreview?: (text: string) => void;
+    /** 表格校验通过后、生成正文前交接两步的调用记录。未提供时不可请求表格。 */
+    beginTableReply?: (table: ReplyTable, usage?: unknown) => Promise<void>;
     signal: AbortSignal;
   }): Promise<{ value: unknown; usage?: unknown }>;
 }
@@ -78,7 +83,7 @@ export function formatModelErrorCode(
   return error.name.slice(0, 60) || 'failed';
 }
 
-/** 对一个角色发起一次模型调用，先记下“已发出”，再记结果。被中止或失败时抛出。 */
+/** 每个模型步骤先登记，再记结果。被中止或失败时抛出。 */
 export async function callCharacterModel(
   deps: {
     store: GameStore;
@@ -97,22 +102,49 @@ export async function callCharacterModel(
     timeoutMs: number;
     idleTimeoutMs?: number;
     reasoning?: GameReasoning;
+    onReplyPreview?: (text: string) => void;
+    onReplyTable?: (table: ReplyTable) => void;
     signal: AbortSignal;
   },
 ): Promise<unknown> {
   const stored = runtime.record.seats.find((item) => item.seatId === input.seat);
   if (stored?.kind !== 'character' || !stored.characterId || !stored.characterRevision)
     throw new Error('not-a-character');
-  const callId = randomUUID();
-  await deps.store.beginGameModelCall({
-    callId,
-    matchId: runtime.id,
-    round: input.round,
-    seatId: input.seat,
-    purpose: input.purpose,
-    now: deps.now(),
-  });
-  runtime.modelCalls += 1;
+  async function begin() {
+    const callId = randomUUID();
+    await deps.store.beginGameModelCall({
+      callId,
+      matchId: runtime.id,
+      round: input.round,
+      seatId: input.seat,
+      purpose: input.purpose,
+      now: deps.now(),
+    });
+    runtime.modelCalls += 1;
+    return callId;
+  }
+  let callId: string | undefined = await begin();
+  async function settle(usage: unknown) {
+    if (!callId) throw new Error('game-model-call-inactive');
+    await deps.store.settleGameModelCall({
+      callId,
+      status: 'settled',
+      ...(usage !== undefined ? { usage } : {}),
+      now: deps.now(),
+    });
+    callId = undefined;
+  }
+  let usedTable = false;
+  async function beginTableReply(table: ReplyTable, usage?: unknown) {
+    if (usedTable || !input.onReplyTable) throw new Error('game-table-unavailable');
+    usedTable = true;
+    input.signal.throwIfAborted();
+    await settle(usage);
+    input.signal.throwIfAborted();
+    callId = await begin();
+    input.signal.throwIfAborted();
+    input.onReplyTable(table);
+  }
   try {
     const selection = runtime.seatModels[input.seat]?.selection;
     const result = await deps.model.request({
@@ -128,16 +160,14 @@ export async function callCharacterModel(
       timeoutMs: input.timeoutMs,
       ...(input.idleTimeoutMs !== undefined ? { idleTimeoutMs: input.idleTimeoutMs } : {}),
       ...(input.reasoning ? { reasoning: input.reasoning } : {}),
+      ...(input.onReplyPreview ? { onReplyPreview: input.onReplyPreview } : {}),
+      ...(input.purpose === 'world-ask' && input.onReplyTable ? { beginTableReply } : {}),
       signal: input.signal,
     });
-    await deps.store.settleGameModelCall({
-      callId,
-      status: 'settled',
-      ...(result.usage !== undefined ? { usage: result.usage } : {}),
-      now: deps.now(),
-    });
+    await settle(result.usage);
     return result.value;
   } catch (error) {
+    if (!callId) throw error;
     await deps.store
       .settleGameModelCall({
         callId,

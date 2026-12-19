@@ -136,10 +136,6 @@ function typeset(source: string) {
   }
 }
 
-export const ChatMarkdown = memo(function ChatMarkdown({ text }: { text: string }) {
-  return <div className="lw-brief-markdown lw-im-bubble">{typeset(text)}</div>;
-});
-
 // 旧提案可能把三个段落连在同一行。只把已知栏目提为小标题，不改写存档。
 function legacyBrief(text: string) {
   return text

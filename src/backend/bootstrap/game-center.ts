@@ -23,6 +23,8 @@ import type {
 import { BLANK_CHARACTER_ID } from '../../shared/contracts/character-library.ts';
 import type { GameCenterEvent, GameModelSelection } from '../../shared/contracts/game-center.ts';
 import type { BackendModelContext } from '../../shared/protocol/backend.ts';
+import { withGameReplyPreview } from './game-reply-preview.ts';
+import { withGameReplyTable } from './game-reply-table.ts';
 import { createModelDriver, resolveCallCapabilities } from './model-driver.ts';
 
 /** 游戏中心的后台装配：角色库只读、默认模型、结构化调用与按游戏分流。 */
@@ -122,8 +124,11 @@ export function createGameCenter(options: {
         undefined,
         characterRuntime as Parameters<typeof createModelDriver>[6],
       );
+      const observed = input.onReplyPreview
+        ? withGameReplyPreview(driver, input.onReplyPreview)
+        : driver;
       const privateModel = createPrivateModel(
-        driver,
+        input.beginTableReply ? withGameReplyTable(observed, input.beginTableReply) : observed,
         input.signal,
         input.timeoutMs,
         input.idleTimeoutMs !== undefined ? { idleTimeoutMs: input.idleTimeoutMs } : {},
