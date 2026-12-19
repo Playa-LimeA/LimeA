@@ -1,11 +1,9 @@
-import { useEffect, useState, useSyncExternalStore } from 'react';
-import { Check, ChevronDown, FolderOpen, SquareCode } from 'lucide-react';
+import { useSyncExternalStore } from 'react';
+import { Check, ChevronDown } from 'lucide-react';
 import { DropdownMenu } from 'radix-ui';
 import { useTranslation } from 'react-i18next';
-import type {
-  ExternalFileApplication,
-  FileExternalOpenIcons,
-} from '../../../../../shared/contracts/files';
+import type { ExternalFileApplication } from '../../../../../shared/contracts/files';
+import { ExternalFileIcon } from '../../../components/external-file-icon';
 import { Button } from '../../../components/ui/button';
 
 const STORAGE_KEY = 'limea.files.external-open-app';
@@ -50,31 +48,16 @@ export function FileExternalOpen({
   ready,
   pending,
   errorId,
-  getExternalOpenIcons,
   open,
 }: {
   directory: boolean;
   ready: boolean;
   pending: boolean;
   errorId?: string | undefined;
-  getExternalOpenIcons?: (() => Promise<FileExternalOpenIcons>) | undefined;
   open: (application: ExternalFileApplication) => Promise<boolean>;
 }) {
   const { t } = useTranslation('shell');
   const selection = useSyncExternalStore(subscribePreference, getPreferredApplication);
-  const [icons, setIcons] = useState<FileExternalOpenIcons>({});
-  useEffect(() => {
-    if (!getExternalOpenIcons) return;
-    let active = true;
-    void getExternalOpenIcons()
-      .then((result) => {
-        if (active) setIcons(result);
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, [getExternalOpenIcons]);
   const platform = navigator.userAgent;
   const mac = platform.includes('Macintosh');
   const manager = t(
@@ -93,8 +76,6 @@ export function FileExternalOpen({
     vscode: t(directory ? 'files.externalOpen.vscodeFolder' : 'files.externalOpen.vscodeFile'),
   };
   const menuLabel = t(directory ? 'files.externalOpen.menuFolder' : 'files.externalOpen.menuFile');
-  const SelectedIcon = selection === 'vscode' ? SquareCode : FolderOpen;
-  const selectedIcon = icons[selection];
   async function select(application: ExternalFileApplication) {
     if (!ready || pending) return;
     const sequence = ++nextOpen;
@@ -117,11 +98,7 @@ export function FileExternalOpen({
         disabled={!ready}
         onClick={() => void select(selection)}
       >
-        {selectedIcon ? (
-          <img src={selectedIcon} alt="" className="size-icon-sm object-contain" />
-        ) : (
-          <SelectedIcon aria-hidden="true" className="size-icon-sm" />
-        )}
+        <ExternalFileIcon application={selection} />
       </Button>
       <DropdownMenu.Root>
         <DropdownMenu.Trigger asChild>
@@ -153,11 +130,7 @@ export function FileExternalOpen({
                   disabled={!ready || pending}
                   onSelect={() => void select(application)}
                 >
-                  {icons[application] ? (
-                    <img src={icons[application]} alt="" className="size-icon-sm object-contain" />
-                  ) : (
-                    <span aria-hidden="true" className="size-icon-sm" />
-                  )}
+                  <ExternalFileIcon application={application} />
                   <span>{applicationNames[application]}</span>
                   <DropdownMenu.ItemIndicator>
                     <Check aria-hidden="true" className="size-icon-xs" />

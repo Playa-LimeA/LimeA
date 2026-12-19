@@ -16,7 +16,7 @@ import type {
   AgentTask,
   AgentUsage,
 } from '../../../../shared/contracts/subagents';
-import type { FileReference } from '../../../../shared/file-reference';
+import type { OpenFileReference } from '../../components/ai-elements/file-reference-context';
 import { Button } from '../../components/ui/button';
 import { Textarea } from '../../components/ui/textarea';
 import { MessageList } from './message-list';
@@ -40,7 +40,7 @@ interface SubagentsPanelProps {
   taskId: string | null;
   onSelect: (taskId: string | null) => void;
   onOpenChanges: (identity: FileChangeDetailsIdentity) => void;
-  onOpenFileReference?: ((reference: FileReference, sessionId: string) => void) | undefined;
+  onOpenFileReference?: OpenFileReference | undefined;
 }
 
 export function SubagentsPanel(props: SubagentsPanelProps) {

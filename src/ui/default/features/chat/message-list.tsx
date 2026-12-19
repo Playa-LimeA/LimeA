@@ -27,7 +27,7 @@ import { Button } from '../../components/ui/button';
 import { Skeleton } from '../../components/ui/skeleton';
 import { useProcessDensity } from '../../theme/appearance-settings-context';
 import type { ChatMessage, ChatApi } from '../../../../shared/contracts/chat';
-import type { FileReference } from '../../../../shared/file-reference';
+import type { OpenFileReference } from '../../components/ai-elements/file-reference-context';
 import { AssistantMessage, type ProcessPreference } from './assistant-message';
 import { UserMessageContent } from './user-message-content';
 import { AttachmentList } from './composer-attachments';
@@ -48,7 +48,7 @@ interface MessageListProps {
   variant?: 'conversation' | 'subagent';
   fileChangeServices: FileChangeCardApi;
   onOpenChanges: (identity: FileChangeDetailsIdentity) => void;
-  onOpenFileReference?: ((reference: FileReference, sessionId: string) => void) | undefined;
+  onOpenFileReference?: OpenFileReference | undefined;
   onOpenRequestDetails: (identity: RequestDetailsIdentity) => void;
   messages: ChatMessage[];
   getToolResult: ChatApi['getToolResult'];

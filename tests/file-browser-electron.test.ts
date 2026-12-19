@@ -3,8 +3,15 @@ import test from 'node:test';
 import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
-import { basename, delimiter, dirname, join, resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import { _electron as electron, type ElectronApplication, type Page } from 'playwright';
+import {
+  observeExternalFileCalls,
+  prepareEditorExecutable,
+  waitForExternalFileCalls,
+  type FileOpenCall,
+  type FileOpenProbe,
+} from './fixtures/external-file-open.ts';
 import type { DesktopApi } from '../src/shared/contracts/app.ts';
 declare const window: Window & { limea: DesktopApi };
 
@@ -29,6 +36,18 @@ function launchFileApplication(profile: string, environment?: NodeJS.ProcessEnv)
       Object.entries(env).filter((entry): entry is [string, string] => entry[1] !== undefined),
     ),
   });
+}
+
+async function openFileBrowser(application: ElectronApplication, page: Page) {
+  const window = await application.browserWindow(page);
+  await window.evaluate((win) => win.setSize(1700, 1000));
+  // 新工作区默认收起右栏，重启后则可能已经展开。
+  const expand = page.getByRole('button', { name: '展开右侧栏', exact: true });
+  const files = page.getByRole('button', { name: '文件', exact: true });
+  await expand.or(files).first().waitFor();
+  if (await expand.isVisible()) await expand.click();
+  await files.click();
+  return window;
 }
 
 async function assertWrappedPreview(page: Page) {
@@ -195,10 +214,7 @@ test('真实桌面文件树按需展开、预览与搜索，返回后重建视�
       join(root, 'reading.txt'),
       Array.from({ length: 3000 }, (_, i) => `reading line ${i + 1}`).join('\n'),
     );
-    await application.evaluate(({ BrowserWindow }) =>
-      BrowserWindow.getAllWindows()[0]?.setSize(1700, 1000),
-    );
-    await page.getByRole('button', { name: '文件', exact: true }).click();
+    const mainWindow = await openFileBrowser(application, page);
     const tree = page.getByRole('tree', { name: '文件', exact: true });
     await tree.waitFor({ timeout: 8000 }).catch(async (error) => {
       await page.screenshot({ path: 'artifacts/file-browser-ui-failure.png' });
@@ -428,9 +444,7 @@ test('真实桌面文件树按需展开、预览与搜索，返回后重建视�
     // 窄窗口会自动收起文件树；先从仍可见的树选择文件，再验证窄屏预览。
     await page.locator('[data-key="src/data.json"]').click();
     await page.locator('.file-code-line code').filter({ hasText: '真实中文😀' }).waitFor();
-    await application.evaluate(({ BrowserWindow }) =>
-      BrowserWindow.getAllWindows()[0]?.setSize(1000, 760),
-    );
+    await mainWindow.evaluate((win) => win.setSize(1000, 760));
     await page.getByRole('tree', { name: '文件', exact: true }).waitFor({ state: 'hidden' });
     assert.equal(await page.getByRole('tree', { name: '文件', exact: true }).count(), 0);
     await page.screenshot({ path: 'artifacts/file-browser-real-narrow.png' });
@@ -449,9 +463,7 @@ test('真实桌面文件树按需展开、预览与搜索，返回后重建视�
     await page.screenshot({ path: 'artifacts/file-browser-markdown-narrow.png' });
     await page.getByRole('tab', { name: 'wrapped-reading.ts', exact: true }).click();
     await assertReadingLine(page, readingLine);
-    await application.evaluate(({ BrowserWindow }) =>
-      BrowserWindow.getAllWindows()[0]?.setSize(1700, 1000),
-    );
+    await mainWindow.evaluate((win) => win.setSize(1700, 1000));
     await page.getByRole('button', { name: '显示文件树', exact: true }).click();
     await assertReadingLine(page, readingLine);
     assert.deepEqual(errors, []);
@@ -460,103 +472,6 @@ test('真实桌面文件树按需展开、预览与搜索，返回后重建视�
     await rm(profile, { recursive: true, force: true });
   }
 });
-
-type FileOpenCall =
-  | ['directory' | 'reveal', string]
-  | ['editor', command: string, args: string[], windowsHide: boolean];
-type FileOpenProbe = { calls: FileOpenCall[]; failEditorLaunch: boolean };
-
-async function prepareEditorExecutable(profile: string) {
-  if (process.platform === 'darwin') return { executable: '/usr/bin/open' };
-  const localAppData = join(profile, 'editor-data');
-  const executable =
-    process.platform === 'win32'
-      ? join(localAppData, 'Programs', 'Microsoft VS Code', 'Code.exe')
-      : join(profile, 'bin', 'code');
-  await mkdir(dirname(executable), { recursive: true });
-  await writeFile(executable, '', { mode: 0o755 });
-  return {
-    executable,
-    environment:
-      process.platform === 'win32'
-        ? { LOCALAPPDATA: localAppData }
-        : { PATH: [dirname(executable), process.env.PATH].filter(Boolean).join(delimiter) },
-  };
-}
-
-async function observeExternalFileCalls(application: ElectronApplication, executable: string) {
-  await application.evaluate(
-    ({ app, nativeImage, shell, BrowserWindow }, { executable, editorName }) => {
-      const probe: FileOpenProbe = { calls: [], failEditorLaunch: false };
-      Object.defineProperty(globalThis, 'fileOpenProbe', { value: probe });
-      shell.openPath = async (path) => {
-        probe.calls.push(['directory', path]);
-        return '';
-      };
-      shell.showItemInFolder = (path) => {
-        probe.calls.push(['reveal', path]);
-      };
-
-      const childProcess = process.getBuiltinModule('node:child_process');
-      const { EventEmitter } = process.getBuiltinModule('node:events');
-      const { syncBuiltinESMExports } = process.getBuiltinModule('node:module');
-      const { basename } = process.getBuiltinModule('node:path');
-      if (process.platform === 'win32') {
-        const getFileIcon = app.getFileIcon.bind(app);
-        app.getFileIcon = async (path, options) => {
-          const name = basename(path).toLowerCase();
-          const color =
-            name === 'explorer.exe'
-              ? [0, 165, 255, 255]
-              : name === editorName
-                ? [255, 120, 0, 255]
-                : null;
-          return color
-            ? nativeImage.createFromBitmap(Buffer.from(color), { width: 1, height: 1 })
-            : getFileIcon(path, options);
-        };
-      }
-      const spawn = childProcess.spawn;
-      childProcess.spawn = ((command: string, ...parameters: unknown[]) => {
-        const argv = Array.isArray(parameters[0]) ? (parameters[0] as string[]) : [];
-        const editorCommand =
-          process.platform === 'darwin'
-            ? command === executable && argv[0] === '-b' && argv[1] === 'com.microsoft.VSCode'
-            : basename(command).toLowerCase() === editorName;
-        if (!editorCommand) return Reflect.apply(spawn, childProcess, [command, ...parameters]);
-        const options = parameters[1] as { windowsHide?: boolean } | undefined;
-        probe.calls.push(['editor', command, argv, options?.windowsHide ?? false]);
-        const child = Object.assign(new EventEmitter(), { unref() {} });
-        process.nextTick(() => {
-          if (probe.failEditorLaunch) {
-            child.emit(
-              'error',
-              Object.assign(new Error('editor launch failed'), { code: 'EACCES' }),
-            );
-          } else {
-            child.emit('spawn');
-            setImmediate(() => child.emit('exit', 0, null));
-          }
-        });
-        return child;
-      }) as typeof childProcess.spawn;
-      syncBuiltinESMExports();
-      BrowserWindow.getAllWindows()[0]?.setSize(1700, 1000);
-    },
-    { executable, editorName: basename(executable).toLowerCase() },
-  );
-}
-
-function waitForExternalFileCalls(application: ElectronApplication, count: number) {
-  return application.evaluate(async (_, count) => {
-    const probe = (globalThis as typeof globalThis & { fileOpenProbe: FileOpenProbe })
-      .fileOpenProbe;
-    const deadline = Date.now() + 5000;
-    while (probe.calls.length < count && Date.now() < deadline)
-      await new Promise((resolve) => setTimeout(resolve, 25));
-    return probe.calls;
-  }, count);
-}
 
 test(
   '文件区外部打开定位当前文件、反馈失败并在重启后保留应用选择',
@@ -591,7 +506,7 @@ test(
       );
       const path = join(root, filename);
       await writeFile(path, '# 外部打开验证\n');
-      await page.getByRole('button', { name: '文件', exact: true }).click();
+      await openFileBrowser(application, page);
       const folderAction = process.platform === 'darwin' ? '定位' : '打开';
       const folderCall = process.platform === 'darwin' ? 'reveal' : 'directory';
       await page.getByRole('button', { name: `在${manager}中${folderAction}工作区文件夹` }).click();
@@ -671,7 +586,7 @@ test(
         await reopened.evaluate(() => localStorage.getItem('limea.files.external-open-app')),
         'vscode',
       );
-      await reopened.getByRole('button', { name: '文件', exact: true }).click();
+      await openFileBrowser(application, reopened);
       await reopened.getByRole('button', { name: '用 VS Code 打开工作区文件夹' }).click();
       assert.deepEqual(await waitForExternalFileCalls(application, 1), [editorCall(root)]);
     } finally {

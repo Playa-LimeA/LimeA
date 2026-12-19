@@ -35,6 +35,7 @@ import type { DesktopApi } from '../../../../shared/contracts/app';
 import type { CharacterSummary } from '../../../../shared/contracts/character-library';
 import type { Workspace } from '../../../../shared/contracts/workspaces';
 import type { FileNavigationRequest } from '../../../../shared/file-reference';
+import type { OpenFileReference } from '../../components/ai-elements/file-reference-context';
 import type { MessageImageNavigation } from '../../../../shared/contracts/local-images';
 import type { FileChangeCard } from '../../../../shared/contracts/file-changes';
 import type { ChatMessage } from '../../../../shared/contracts/chat';
@@ -112,6 +113,7 @@ export function RightWorkspacePanel({
   changesRefresh,
   onCloseChanges,
   pendingNavigation,
+  onOpenFileReference,
   onNavigationComplete,
   imageNavigation,
   onImageNavigationComplete,
@@ -149,6 +151,7 @@ export function RightWorkspacePanel({
   changesRefresh: FileChangeCard | null;
   onCloseChanges: () => void;
   pendingNavigation: FileNavigationRequest | null;
+  onOpenFileReference: OpenFileReference;
   onNavigationComplete: (navigationId: string) => void;
   imageNavigation?: MessageImageNavigation | null;
   onImageNavigationComplete?: () => void;
@@ -668,7 +671,6 @@ export function RightWorkspacePanel({
                   pendingNavigation={navigation}
                   onNavigationComplete={finishNavigation}
                   snapshot={selected?.kind === 'image' ? selected : undefined}
-                  getExternalOpenIcons={services.files.getExternalOpenIcons}
                   getMessageImage={services.getMessageImage}
                   annotations={annotationApi}
                   onInsertText={onInsertDraftText}
@@ -763,8 +765,16 @@ export function RightWorkspacePanel({
                     openEntry('review', false);
                   }}
                   onOpenFileReference={
-                    workspace
-                      ? (reference) => {
+                    workspace && sessionId
+                      ? (reference, _childSessionId, application) => {
+                          if (application) {
+                            if (
+                              focusRef.current.active &&
+                              focusRef.current.selectedId === 'subagents'
+                            )
+                              onOpenFileReference(reference, sessionId, application);
+                            return;
+                          }
                           setLocalNavigation({
                             navigationId: crypto.randomUUID(),
                             workspaceId: workspace.workspaceId,

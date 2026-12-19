@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { FileViewController } from './file-view-controller.ts';
+import { openFileReferenceExternally } from './use-external-file-reference.ts';
 import type {
   FileEvent,
   FilesApi,
@@ -121,6 +122,68 @@ test('收起时尚未返回的 openView 会释放迟到视图，不提交后续�
     ['openView', 'disposeView'],
   );
   assert.equal(controller.getSnapshot().status, 'idle');
+});
+
+const externalReference = {
+  sessionId: 'source-session',
+  workspaceId: 'source-workspace',
+  relativePath: 'docs/中文 (示例).txt',
+  application: 'vscode',
+} as const;
+
+test('聊天引用按消息的会话与工作区打开外部文件，失败仍释放视图且不加载预览', async () => {
+  const calls: FileRequest[] = [];
+  const failure = new Error('external-app-unavailable');
+  const files: Pick<FilesApi['files'], 'request'> = {
+    async request(input: FileRequest) {
+      calls.push(input);
+      if (input.type === 'openView') return { ...root, generation: input.generation } as never;
+      if (input.type === 'openExternally') throw failure;
+      if (input.type === 'disposeView') throw new Error('view-closed');
+      return null as never;
+    },
+  };
+  await assert.rejects(
+    openFileReferenceExternally(files, externalReference, new AbortController().signal),
+    failure,
+  );
+  assert.deepEqual(
+    calls.map(({ type }) => type),
+    ['openView', 'ackSnapshot', 'openExternally', 'disposeView'],
+  );
+  assert.partialDeepStrictEqual(calls, [
+    { sessionId: 'source-session', workspaceId: 'source-workspace' },
+    { viewId: root.viewId, initialSnapshotId: root.initialSnapshotId },
+    { viewId: root.viewId, relativePath: 'docs/中文 (示例).txt', application: 'vscode' },
+    { viewId: root.viewId },
+  ]);
+});
+
+test('外部打开期间切换会话会立即释放已取得的视图，迟到的视图也只释放一次', async () => {
+  for (const stage of ['openView', 'ackSnapshot', 'openExternally'] as const) {
+    const calls: string[] = [];
+    const started = Promise.withResolvers<void>();
+    const finish = Promise.withResolvers<void>();
+    const abort = new AbortController();
+    const files: Pick<FilesApi['files'], 'request'> = {
+      async request(input: FileRequest) {
+        calls.push(input.type);
+        if (input.type === stage) {
+          started.resolve();
+          await finish.promise;
+        }
+        return (input.type === 'openView' ? root : null) as never;
+      },
+    };
+    const pending = openFileReferenceExternally(files, externalReference, abort.signal);
+    await started.promise;
+    abort.abort();
+    if (stage !== 'openView') assert.equal(calls.at(-1), 'disposeView');
+    finish.resolve();
+    await pending;
+    const stages = ['openView', 'ackSnapshot', 'openExternally'];
+    assert.deepEqual(calls, [...stages.slice(0, stages.indexOf(stage) + 1), 'disposeView']);
+  }
 });
 
 test('外部打开固定本次目标并合并在途点击，切换视图后忽略迟到错误', async () => {

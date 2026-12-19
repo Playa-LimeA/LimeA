@@ -14,7 +14,10 @@ import { Collapsible } from 'radix-ui';
 import { ChevronRight, LoaderCircle } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { ChatApi, ChatMessage, ChatMessagePart } from '../../../../shared/contracts/chat';
-import type { FileReference } from '../../../../shared/file-reference';
+import type {
+  FileReferenceActions,
+  OpenFileReference,
+} from '../../components/ai-elements/file-reference-context';
 import { CharacterAvatar } from '../../components/character-avatar';
 import {
   collectNativeSearchSources,
@@ -59,7 +62,7 @@ export interface ProcessPreference {
 }
 
 interface AssistantMessageProps {
-  onOpenFileReference?: ((reference: FileReference, sessionId: string) => void) | undefined;
+  onOpenFileReference?: OpenFileReference | undefined;
   avatarUrl: string | null;
   message: ChatMessage;
   isStreaming: boolean;
@@ -113,9 +116,9 @@ export const AssistantMessage = memo(function AssistantMessage({
   }, [generatedReferences, readGeneratedImage, sessionId, messageId]);
   const [gallerySelection, setGallerySelection] = useState<{ id: string }>();
   const locateGeneratedImage = useCallback((id: string) => setGallerySelection({ id }), []);
-  const openReference = useCallback(
-    (reference: FileReference) => onOpenFileReference?.(reference, message.sessionId),
-    [onOpenFileReference, message.sessionId],
+  const openReference = useCallback<FileReferenceActions['onOpen']>(
+    (reference, application) => onOpenFileReference?.(reference, sessionId, application),
+    [onOpenFileReference, sessionId],
   );
   const [preference, setPreference] = useState(() => processPreferences.get(message.messageId));
   const savePreference = useCallback(
