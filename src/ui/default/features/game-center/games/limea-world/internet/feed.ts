@@ -24,54 +24,6 @@ export type Entry = {
   note?: NoteInfo;
   question?: QuestionInfo;
 };
-// Opening editorial content is separate from live posts and never participates in sales or model context.
-const guides: [Site, Motif, string, string][] = [
-  [
-    'open',
-    'studio',
-    '用对话整理用户反馈',
-    '选取公开评论，按使用场景、遇到的问题和想要的改进分类。保留原话供人工核对。',
-  ],
-  [
-    'open',
-    'paper',
-    '为产品撰写一页发布说明',
-    '从用户最关心的一个问题开始，说明适用范围、价格和限制。发布前检查每个承诺是否能够兑现。',
-  ],
-  [
-    'anthropic',
-    'paper',
-    '怎样让长文档里的信息更好找',
-    '把引用按主题整理，记录每个结论在原文的位置，把尚未核实的判断单独列出。',
-  ],
-  [
-    'anthropic',
-    'photo',
-    '阅读带图报告时如何交叉检查',
-    '先核对图例、坐标轴和单位，再将图中趋势与正文数字逐项对照。',
-  ],
-  [
-    'gpu',
-    'chip',
-    '开发者专栏 · 选择适合的显卡',
-    '在同一份工作负载下比较处理速度、峰值显存和功耗。优先测试平时最常用的项目。',
-  ],
-  [
-    'gpu',
-    'studio',
-    '小型工作室的渲染工作流',
-    '先做低分辨率预览，确认镜头再输出高质量画面。相同的静态物体可以批量处理。',
-  ],
-];
-const editorial: Entry[] = guides.map(([site, cover, title, body], i) => ({
-  site,
-  cover,
-  title,
-  body,
-  // 品牌专栏沿用原有地址，guide-0 到 guide-10 由各站目录维护。
-  id: 'guide-' + (11 + i),
-  author: sites[site].name,
-}));
 function motif(text: string): Motif {
   if (/照片|拍|合影|毕业/.test(text)) return 'photo';
   if (/城市|散步|漫步|生活/.test(text)) return 'street';
@@ -108,7 +60,6 @@ export function feed(w: PublicWorld, t: ReturnType<typeof useWords>): Entry[] {
     ...shortEntries,
     ...noteEntries,
     ...questionEntries,
-    ...editorial,
   ];
 }
 export function includesQuery(item: Entry, query: string) {

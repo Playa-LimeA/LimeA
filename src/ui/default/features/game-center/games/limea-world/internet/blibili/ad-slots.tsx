@@ -11,13 +11,13 @@ type Creative = { productId: string; image: string; product: string; headline: s
 // 仅用于站内排版。每个位置都可以独立撤下，不向视频目录添加投稿。
 const samples: Partial<Record<Placement, (t: ReturnType<typeof useWords>) => Creative>> = {
   'home-feed': (t) => ({
-    productId: 'nvidya-render',
+    productId: 'cloud-render',
     image: render,
     product: t('bvRender'),
     headline: t('bvRenderOffer'),
   }),
   'detail-related': (t) => ({
-    productId: 'openay-meeting',
+    productId: 'meeting-assistant',
     image: assistant,
     product: t('bvAssistant'),
     headline: t('bvAssistantOffer'),

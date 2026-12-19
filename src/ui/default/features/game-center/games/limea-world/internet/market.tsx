@@ -327,27 +327,10 @@ function EdgeHome(props: View) {
     </div>
   );
 }
-function Masthead({ site, browser, world }: { site: Site } & Props) {
-  return (
-    <div className="wn-mast">
-      <button
-        className="wn-site-name"
-        style={{ color: sites[site].color }}
-        onClick={() => browser.go({ site })}
-      >
-        <Mark id={site} />
-        {sites[site].name}
-      </button>
-      <SearchBox browser={browser} />
-      <Brand name={world.company} />
-    </div>
-  );
-}
 function Website(props: View) {
   const { browser, entries, world } = props;
   const { page } = browser;
   const { site } = page;
-  const t = useWords();
   if (site === 'desktop') return null;
   if (site === 'edge')
     return page.filter === 'overview' ? <Overview {...props} /> : <EdgeHome {...props} />;
@@ -363,48 +346,7 @@ function Website(props: View) {
   if (site === 'video') return <Blibili {...view} />;
   if (site === 'shorts') return <Douying {...view} />;
   if (site === 'notes') return <Notes {...view} />;
-  if (site === 'question') return <Zhihu {...view} />;
-
-  const item = page.article ? filtered.find((e) => e.id === page.article) : undefined;
-  const matches = entries.filter(
-    (e) =>
-      (e.site === site || (e.day && includesQuery(e, sites[site].name))) &&
-      includesQuery(e, page.query ?? ''),
-  );
-  return (
-    <div className="wn-site" data-website={site}>
-      <Masthead site={site} world={world} browser={browser} />
-      {item ? (
-        <div className="wn-article" data-article={item.id}>
-          <article>
-            <small>
-              {item.author} · {item.day ? t('day', { n: item.day }) : t('netFeatured')}
-            </small>
-            <h2>{item.title}</h2>
-            <Cover kind={item.cover} />
-            <p>{item.body}</p>
-          </article>
-          <aside>
-            <h4>{t('netRelated')}</h4>
-            {filtered
-              .filter((i) => i.id !== item.id)
-              .slice(0, 4)
-              .map((i) => (
-                <EntryButton key={i.id} item={i} browser={browser} />
-              ))}
-          </aside>
-        </div>
-      ) : (
-        <div className="wn-results">
-          <h2>{t('netOfficial')}</h2>
-          {matches.map((e) => (
-            <EntryButton key={e.id} item={e} browser={browser} />
-          ))}
-          {!matches.length && <p>{t('netNone')}</p>}
-        </div>
-      )}
-    </div>
-  );
+  return <Zhihu {...view} />;
 }
 export function Market({
   children,

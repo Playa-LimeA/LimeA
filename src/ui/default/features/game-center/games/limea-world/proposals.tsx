@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { Check, ChevronRight } from 'lucide-react';
+import { BookOpen, Check, ChevronRight } from 'lucide-react';
 import {
   channels,
   lastDay,
@@ -7,6 +7,7 @@ import {
   type Project,
 } from '../../../../../../shared/games/limea-world/world';
 import { Brand, money, useWords, type Props } from './panels';
+import { BriefMarkdown } from './brief-markdown';
 import './proposals.css';
 
 type ProjectsProps = Props & {
@@ -183,62 +184,62 @@ function Summary({ w, client, p, onDecided }: Props & { p: Project; onDecided: (
             ))}
           </div>
         )}
+        {deciding && (
+          <footer>
+            {edit ? (
+              <>
+                <textarea
+                  aria-label={t('revise')}
+                  placeholder={t('brief')}
+                  maxLength={140}
+                  value={brief}
+                  rows={2}
+                  autoFocus
+                  disabled={disabled}
+                  onChange={(e) => setBrief(e.target.value)}
+                />
+                <button
+                  data-action="cancel-revision"
+                  disabled={disabled}
+                  onClick={() => setEdit(false)}
+                >
+                  {t('cancel')}
+                </button>
+                <button
+                  className="lw-proposal-primary"
+                  data-action="submit-revision"
+                  disabled={disabled || !brief.trim()}
+                  onClick={() => void revise()}
+                >
+                  {t('send')}
+                </button>
+              </>
+            ) : (
+              <>
+                {problem && <span role="status">{t(problem)}</span>}
+                <button
+                  data-action="reject"
+                  disabled={disabled}
+                  onClick={() => void decide('reject')}
+                >
+                  {t('reject')}
+                </button>
+                <button data-action="revise" disabled={disabled} onClick={() => setEdit(true)}>
+                  {t('revise')}
+                </button>
+                <button
+                  className="lw-proposal-primary"
+                  disabled={disabled || !!problem}
+                  data-action="approve"
+                  onClick={() => void decide('approve')}
+                >
+                  {t('approve')}
+                </button>
+              </>
+            )}
+          </footer>
+        )}
       </ProjectSheet>
-      {deciding && (
-        <footer>
-          {edit ? (
-            <>
-              <textarea
-                aria-label={t('revise')}
-                placeholder={t('brief')}
-                maxLength={140}
-                value={brief}
-                rows={2}
-                autoFocus
-                disabled={disabled}
-                onChange={(e) => setBrief(e.target.value)}
-              />
-              <button
-                data-action="cancel-revision"
-                disabled={disabled}
-                onClick={() => setEdit(false)}
-              >
-                {t('cancel')}
-              </button>
-              <button
-                className="lw-proposal-primary"
-                data-action="submit-revision"
-                disabled={disabled || !brief.trim()}
-                onClick={() => void revise()}
-              >
-                {t('send')}
-              </button>
-            </>
-          ) : (
-            <>
-              {problem && <span role="status">{t(problem)}</span>}
-              <button
-                data-action="reject"
-                disabled={disabled}
-                onClick={() => void decide('reject')}
-              >
-                {t('reject')}
-              </button>
-              <button data-action="revise" disabled={disabled} onClick={() => setEdit(true)}>
-                {t('revise')}
-              </button>
-              <button
-                className="lw-proposal-primary"
-                disabled={disabled || !!problem}
-                data-action="approve"
-                onClick={() => void decide('approve')}
-              >
-                {t('approve')}
-              </button>
-            </>
-          )}
-        </footer>
-      )}
     </article>
   );
 }
@@ -267,19 +268,62 @@ export function ProjectSheet({
   return (
     <div className="lw-proposal-main">
       <div className="lw-proposal-brief">
+        <div className="lw-brief-file">
+          <BookOpen size={16} aria-hidden="true" />
+          README.md
+          <span>
+            {t('check')} &nbsp; / &nbsp; {String(p.id).padStart(3, '0')}
+          </span>
+        </div>
         <header>
           <Brand name={p.title} />
           <div>
-            <h3>{p.title}</h3>
+            <h1>{p.title}</h1>
             <small>
               {author && <>{author} · </>}
               {t(p.author)} · {t(p.kind === 'content' ? 'content' : 'tool')}
             </small>
           </div>
+        </header>
+        <BriefMarkdown description={p.description} readme={p.readme} />
+      </div>
+      <aside className="lw-proposal-side">
+        <header>
+          <h3>{t(deciding ? 'reviewProposal' : 'projectOverview')}</h3>
           <ProjectStatus p={p} closed={closed} />
         </header>
-        <h4>{t('check')}</h4>
-        <p>{p.description}</p>
+        <dl className="lw-proposal-facts">
+          <dt>{t('budget')}</dt>
+          <dd>
+            <strong>{money(p.cost)}</strong>
+          </dd>
+          <dt>{t('projectDuration')}</dt>
+          <dd>{t('projectDays', { n: p.days })}</dd>
+          {p.price > 0 && (
+            <>
+              <dt>{t('projectPrice')}</dt>
+              <dd>{money(p.price)}</dd>
+            </>
+          )}
+          {!deciding && (
+            <>
+              <dt>{t('publish')}</dt>
+              <dd>{t(p.channel)}</dd>
+            </>
+          )}
+          {due > 0 && (
+            <>
+              <dt>{t('releaseDate')}</dt>
+              <dd>{t('day', { n: due })}</dd>
+            </>
+          )}
+          {afterFunding !== undefined && (
+            <>
+              <dt>{t('afterFunding')}</dt>
+              <dd>{money(afterFunding)}</dd>
+            </>
+          )}
+        </dl>
         {p.status === 'active' && (
           <div className="lw-project-progress">
             <span>{t('status')}</span>
@@ -291,39 +335,7 @@ export function ProjectSheet({
         )}
         {p.status === 'sold' && <LaunchResults p={p} />}
         {children}
-      </div>
-      <dl className="lw-proposal-facts">
-        <dt>{t('budget')}</dt>
-        <dd>
-          <strong>{money(p.cost)}</strong>
-        </dd>
-        <dt>{t('projectDuration')}</dt>
-        <dd>{t('projectDays', { n: p.days })}</dd>
-        {p.price > 0 && (
-          <>
-            <dt>{t('projectPrice')}</dt>
-            <dd>{money(p.price)}</dd>
-          </>
-        )}
-        {!deciding && (
-          <>
-            <dt>{t('publish')}</dt>
-            <dd>{t(p.channel)}</dd>
-          </>
-        )}
-        {due > 0 && (
-          <>
-            <dt>{t('releaseDate')}</dt>
-            <dd>{t('day', { n: due })}</dd>
-          </>
-        )}
-        {afterFunding !== undefined && (
-          <>
-            <dt>{t('afterFunding')}</dt>
-            <dd>{money(afterFunding)}</dd>
-          </>
-        )}
-      </dl>
+      </aside>
     </div>
   );
 }

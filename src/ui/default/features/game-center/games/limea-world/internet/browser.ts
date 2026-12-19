@@ -27,15 +27,6 @@ export const sites = {
     alias: '小红书 xhs',
   },
   question: { name: '知呼', host: 'zhihu', color: '#1676ef', letter: '知', alias: '知乎' },
-  open: { name: 'OpenAY', host: 'openay', color: '#176956', letter: 'O', alias: 'OpenAI' },
-  anthropic: {
-    name: 'AnthroPeak',
-    host: 'anthropeak',
-    color: '#be654b',
-    letter: 'A',
-    alias: 'Anthropic',
-  },
-  gpu: { name: '英维达', host: 'nvidya', color: '#51851d', letter: 'N', alias: '英伟达 nvidia' },
 } as const;
 export type Site = keyof typeof sites;
 const destinations = Object.keys(sites) as Site[];

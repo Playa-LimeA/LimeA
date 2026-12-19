@@ -4,6 +4,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { randomUUID } from 'node:crypto';
+import { z } from 'zod';
 import { openDatabase } from '../../../infrastructure/database/open-database.ts';
 import type { GameStore, SyncGameStore } from '../../ports/game-store.ts';
 import type { GameModelGateway } from '../kernel/model-calls.ts';
@@ -17,7 +18,7 @@ import {
 import { withTrustedCreateFields } from '../../../main/settings/game-center-models.ts';
 import { createWorldService } from './service.ts';
 import { initial, plan, resolveTurn } from './rules.ts';
-import { materials, prompt } from './agents.ts';
+import { materials, prompt, responseFor } from './agents.ts';
 
 const output = {
   title: '试售',
@@ -114,6 +115,83 @@ test('同一动作重放、过期序号、月结与重开共用真实存档', as
   assert.equal(w.ledger.length, 3);
   assert.equal(w.calls, 0);
   await assert.rejects(f.action(w, { kind: 'advance' }), /game-not-active/);
+});
+test('提案图文随存档恢复，修订只带目标原文，市场与发布只收到摘要', async (t) => {
+  const draft = '## 内测计划\n\n![通勤](images/city.webp)\n\n' + '交付范围。'.repeat(80);
+  const revised = '## 试用条件\n\n- **内部验证**第一版';
+  const requests: Parameters<GameModelGateway['request']>[0][] = [];
+  const f = await fixture(t, async (req) => {
+    requests.push(req);
+    const readme = [draft, revised][requests.length - 1];
+    return { value: readme ? { ...output, cost: 3000, readme } : output };
+  });
+  const start = await f.run({
+    op: 'create-match',
+    company: '海岛',
+    assignments: [
+      { role: 'studio', characterId: 'c1', instruction: '' },
+      { role: 'buyer', characterId: 'c1', instruction: '' },
+    ],
+  });
+  await f.action(start, { kind: 'pitch', role: 'studio' });
+  const proposed = await f.wait((v) => !v.task && v.projects.length === 3);
+  assert.equal(proposed.projects[2]?.readme, draft);
+  const request = requests[0]!;
+  assert.match(request.prompt, /GitHub Markdown/);
+  assert.match(request.prompt, /images\/city\.webp/);
+  const proposal = z.fromJSONSchema(request.outputSchema);
+  assert.ok(proposal.safeParse({ ...output, readme: draft }).success);
+  assert.ok(proposal.safeParse(output).success);
+  assert.ok(!proposal.safeParse({ ...output, readme: '图'.repeat(2001) }).success);
+
+  await f.restart();
+  const resumed = await f.run({ op: 'resume', matchId: start.id });
+  assert.equal(resumed.projects[2]?.readme, draft);
+  await f.action(resumed, { kind: 'revise', project: 3, brief: '增加试用条件' });
+  const updated = await f.wait((v) => !v.task && v.calls === 2);
+  assert.equal(requests[1]!.prompt.match(/内测计划/g)?.length, 1);
+  assert.equal(updated.projects[2]?.readme, revised);
+  const approved = await f.action(updated, { kind: 'approve', project: 3, channel: 'forum' });
+  const progress = await f.action(approved, { kind: 'advance' });
+  await f.action(progress, { kind: 'advance' });
+  const released = await f.wait((v) => !v.task && v.day === 3);
+  assert.equal(released.calls, 3);
+  const buyer = requests[2]!;
+  assert.match(buyer.prompt, /一份新方案/);
+  assert.doesNotMatch(buyer.prompt, /readme|内部验证|内测计划/);
+  assert.ok(!z.fromJSONSchema(buyer.outputSchema).safeParse({ ...output, readme: draft }).success);
+  assert.equal(released.projects[2]?.readme, revised);
+  assert.equal(released.posts.at(-1)?.text, '海岛 发布《试售》。一份新方案');
+});
+test('本地修改保留图文，旧式模型只给摘要时不混用旧正文或样例正文', () => {
+  let s = initial('海岛', [], 40);
+  const original = s.projects[0]!.readme;
+  assert.ok(original);
+  const revision = { kind: 'revise', project: 1, brief: '先做试用版' } as const;
+  s = resolveTurn(s, plan(s, revision, 'local', 0));
+  assert.equal(s.projects[0]?.readme, original);
+  assert.match(s.projects[0]!.description, /先做试用版/);
+  const turn = plan(s, revision, 'model', 0);
+  turn.answers.product = output;
+  s = resolveTurn(s, turn);
+  assert.equal(s.projects[0]?.description, output.note);
+  assert.equal(s.projects[0]?.readme, undefined);
+  const pitch = plan(s, { kind: 'pitch', role: 'product' }, 'model', 0);
+  pitch.answers.product = output;
+  assert.equal(resolveTurn(s, pitch).projects.at(-1)?.readme, undefined);
+});
+test('逐日提案与同轮市场、团队对话使用各自的答复格式', () => {
+  const s = initial('海岛', [], 25);
+  s.day = 3;
+  const advance = plan(s, { kind: 'advance' }, 'day', 0);
+  const ask = plan(s, { kind: 'ask', role: 'product', text: '进展如何' }, 'talk', 0);
+  const answer = { ...output, readme: '## 自动提案' };
+  assert.ok(!responseFor(ask, 'product').safeParse(answer).success);
+  assert.ok(!responseFor(advance, 'video').safeParse(answer).success);
+  advance.answers.product = responseFor(advance, 'product').parse(answer);
+  const next = resolveTurn(s, advance);
+  assert.equal(next.projects.at(-1)?.readme, answer.readme);
+  assert.doesNotMatch(JSON.stringify(materials(next, ask, 'product')), /readme|自动提案/);
 });
 test('卡片修订与授权模型由宿主确定，失败只重试未完成岗位，支持本地继续', async (t) => {
   const ids: string[] = [];
@@ -340,12 +418,10 @@ test('竞品采用模型首次有效起名，保留旧存档名，排除占位�
   assert.match(first, /百渡贴吧/);
   assert.match(first, /Blibili/);
   assert.match(first, /小红薯/);
-  assert.doesNotMatch(first, /谷鸽|Guge/);
+  assert.doesNotMatch(first, /谷鸽|Guge|OpenAY|AnthroPeak|英维达/i);
   assert.match(first, /为自己的小公司/);
-  advance('谷鸽');
-  advance('小红薯');
-  advance('Guge');
-  advance('海岛');
+  for (const name of ['谷鸽', '小红薯', 'Guge', '海岛', 'OpenAY', 'AnthroPeak', '英维达', 'openay'])
+    advance(name);
   assert.deepEqual(
     state.rivals.map((r) => r.name),
     ['软件公司', '内容公司'],

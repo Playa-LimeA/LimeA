@@ -1,13 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
-import { Focus, Minus, Plus, MessagesSquare, Lightbulb, Coffee } from 'lucide-react';
+import { Focus, Minus, Plus, MessagesSquare, Lightbulb } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { buildOffice } from './office';
 
 const anchors = [
   ['ideas', -2.15, 2.19, -1.45, Lightbulb],
   ['staff', 3.8, 1.82, -1.37, MessagesSquare],
-  ['assistant', -2.15, 2.58, 1, Coffee],
 ] as const;
 export function Office({
   open,

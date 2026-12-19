@@ -6,7 +6,4 @@ export const platformBrands = [
   '小红薯',
   '知呼',
   channelNames.forum,
-  'OpenAY',
-  'AnthroPeak',
-  '英维达',
 ] as const;

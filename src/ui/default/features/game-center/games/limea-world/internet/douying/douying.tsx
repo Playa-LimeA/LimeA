@@ -46,7 +46,7 @@ function Promo({ slot }: { slot: 'douying-feed' | 'douying-side' }) {
   if (hidden) return null;
   const side = slot === 'douying-side';
   return (
-    <div className="dy-ad" data-ad-slot={slot} data-product={side ? 'baidu-maps' : 'nvidya-render'}>
+    <div className="dy-ad" data-ad-slot={slot} data-product={side ? 'baidu-maps' : 'cloud-render'}>
       <div className="dy-art">
         <img alt="" src={side ? coast : render} onError={() => setHidden(true)} />
         <small>{t('bvAd')}</small>

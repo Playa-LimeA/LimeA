@@ -85,7 +85,10 @@ export interface Project {
   title: string;
   author: Role;
   kind: 'content' | 'product';
+  /** 公开摘要，供市场评估及发布。 */
   description: string;
+  /** 内部图文企划。旧项目和仅提供摘要的答复可以没有正文。 */
+  readme?: string;
   cost: number;
   days: number;
   price: number;

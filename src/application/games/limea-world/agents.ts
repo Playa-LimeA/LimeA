@@ -4,11 +4,12 @@ import {
   platformBrands,
   rivalLabels,
 } from '../../../shared/games/limea-world/brands.ts';
+import { briefImages } from '../../../shared/games/limea-world/brief-images.ts';
 import { staff, type Role, type World } from '../../../shared/games/limea-world/world.ts';
 import { teamGroupHistory } from '../../conversations/team-group-history.ts';
 import { launching, turnMessages, type State, type Turn } from './rules.ts';
 
-export const response = z.strictObject({
+const response = z.strictObject({
   title: z.string().trim().min(1).max(28),
   note: z.string().trim().min(1).max(360),
   score: z.number().int().min(0).max(100),
@@ -17,7 +18,31 @@ export const response = z.strictObject({
   price: z.number().int().min(5).max(120),
   channel: z.enum(['video', 'forum']),
 });
-export type ResponseData = z.infer<typeof response>;
+const proposalResponse = response.extend({ readme: z.string().trim().max(2000).optional() });
+export type ResponseData = z.infer<typeof proposalResponse>;
+
+// 同一次推进也有平台、竞品和消费者发言，只有写提案的员工需要正文。
+function writesProposal(t: Turn, role: Role) {
+  return (
+    (role === 'product' || role === 'studio' || role === 'growth') &&
+    (t.command.kind === 'pitch' || t.command.kind === 'revise' || t.command.kind === 'advance')
+  );
+}
+export function responseFor(t: Turn, role: Role) {
+  return writesProposal(t, role) ? proposalResponse : response;
+}
+const proposalGuide = [
+  '提交可落地的企划。title 填项目名，note 用简短纯文本介绍用户、卖点和收费方式。两者将公开，不写内部分析、财务或私信。',
+  'readme 写给老板的完整 GitHub Markdown 正文，最多 2000 字符。修订时按要求重写全文。页面已有标题、摘要、预算、工期和单价，无需重复。',
+  '用 ## 小标题、列表或表格讲清需求证据、交付内容、主要风险和验证方法。区分观察和假设。直接写正文，不要给全文套代码块。',
+  '选择贴合提案的配图，独立成段，如 ![城市通勤](images/city.webp)。可选图片有 ' +
+    Object.entries(briefImages)
+      .map(([key, scene]) => `images/${key}.webp（${scene}）`)
+      .join('、') +
+    '。',
+  '也可用 svg 围栏代码块画示意图。根元素只设 viewBox 和 aria-label，内部仅平铺 rect、circle、line、text，使用纯数字坐标和十六进制颜色。禁止样式、外链、脚本及本机路径。',
+].join('\n');
+
 const brief: Record<Role, string> = {
   assistant: '私人助理，核实现金与期限，区分事实和判断。',
   product: '产品策划，设计能解决具体需求的付费工具。',
@@ -87,7 +112,8 @@ export function materials(s: State, t: Turn, r: Role) {
     company: s.company,
     cash: s.cash,
     followers: s.followers,
-    projects: s.projects.slice(-6),
+    // 仅在修订的 previous 中带上目标项目全文。
+    projects: s.projects.slice(-6).map(({ readme: _readme, ...summary }) => summary),
     conversation: conversation(s, t, r),
     request:
       cmd.kind === 'revise'
@@ -100,9 +126,8 @@ export function materials(s: State, t: Turn, r: Role) {
   };
 }
 function direction(s: State, t: Turn, r: Role) {
-  if (staff.some((x) => x === r)) {
-    if (t.command.kind !== 'ask')
-      return '提交可落地的企划。title为项目名，note写宣传简报、需求证据和主要风险，不写内部财务或私信。';
+  if (writesProposal(t, r)) return proposalGuide;
+  if (t.command.kind === 'ask' && staff.some((x) => x === r)) {
     return t.command.role === 'meeting'
       ? '在note中回应老板本轮议题。参考已发言同事的观点，补充依据或指出分歧，不替其他人发言。'
       : '这是与老板的私聊。在note中直接回答问题并承接前文。';

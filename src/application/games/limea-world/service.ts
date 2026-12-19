@@ -18,7 +18,7 @@ import {
   type GameModelGateway,
   type SeatModelAssignment,
 } from '../kernel/model-calls.ts';
-import { prompt, response, type ResponseData } from './agents.ts';
+import { prompt, responseFor, type ResponseData } from './agents.ts';
 import { initial, plan, resolveTurn, turnMessages, type State, type Turn } from './rules.ts';
 
 interface Deps {
@@ -180,6 +180,7 @@ export function createWorldService(deps: Deps): RoutedGameService<WorldRequest> 
               await fail();
               return;
             }
+            const response = responseFor(task, seat);
             const raw = await callCharacterModel({ ...deps, now }, run, {
               seat,
               purpose: 'world-' + task.command.kind,

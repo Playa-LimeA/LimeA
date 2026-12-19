@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, Check, ChevronsRight, Globe2, LoaderCircle, X } from 'lucide-react';
 import type { GamePageProps } from '../../game-registry';
 import { callBudget } from '../../../../../../shared/games/limea-world/world';
@@ -9,7 +9,6 @@ import { useComputer } from './internet/computer';
 import { Office } from './scene';
 import { useWorld } from './client';
 import { Brand, History, Ledger, Saves, Setup, money, useWords } from './panels';
-import assistantIcon from './icons/assistant.png?url';
 import staffIcon from './icons/staff.png?url';
 import ideasIcon from './icons/ideas.png?url';
 import projectsIcon from './icons/projects.png?url';
@@ -20,7 +19,6 @@ import savesIcon from './icons/saves.png?url';
 import cashIcon from './icons/cash.png?url';
 
 const menu = [
-  ['assistant', assistantIcon, 'left'],
   ['staff', staffIcon, 'left'],
   ['ideas', ideasIcon, 'left'],
   ['projects', projectsIcon, 'left'],
@@ -39,19 +37,27 @@ export default function WorldPage(props: GamePageProps) {
   const [selected, select] = useState<number | null>(null);
   const computer = useComputer(w?.id);
   const dock = useRef<HTMLElement>(null);
+  const previousPanel = useRef<Panel | null>(null);
   const active = w?.projects.filter((p) => p.status === 'active') ?? [];
   const waiting = w?.projects.filter((p) => p.status === 'idea').length ?? 0;
   const released = w?.projects.filter((p) => p.status === 'sold' && p.due === w.day) ?? [];
   const task = w?.task;
   const open = (name: Panel) => {
     select(null);
-    setPanel((prev) => (prev === name ? null : name));
+    setPanel(name);
   };
   const backToOffice = useCallback(() => {
     select(null);
     setPanel(null);
-    dock.current?.querySelector<HTMLButtonElement>('[aria-pressed=true]')?.focus();
   }, []);
+  useLayoutEffect(() => {
+    if (!panel && previousPanel.current) {
+      dock.current
+        ?.querySelector<HTMLButtonElement>(`[data-tool="${previousPanel.current}"]`)
+        ?.focus();
+    }
+    previousPanel.current = panel;
+  }, [panel]);
   useEffect(() => {
     if (!panel) return;
     const close = (e: KeyboardEvent) => {
@@ -69,9 +75,8 @@ export default function WorldPage(props: GamePageProps) {
     return () => window.removeEventListener('keydown', close, true);
   }, [panel, selected, backToOffice]);
   useEffect(() => {
-    select(null);
-    setPanel(w?.closed ? 'money' : null);
-  }, [w?.id, w?.closed]);
+    backToOffice();
+  }, [w?.id, backToOffice]);
 
   return (
     <div className="lw" data-day={w?.day} data-page={w && panel ? panel : 'office'}>
@@ -131,6 +136,46 @@ export default function WorldPage(props: GamePageProps) {
                   <span>{w.posts.at(-1)?.text}</span>
                 </button>
               </header>
+              <nav className="lw-dock" aria-label={t('controls')} ref={dock}>
+                <button className="lw-cash lw-glass" onClick={() => open('money')}>
+                  <img src={cashIcon} alt="" draggable={false} />
+                  <span>
+                    {money(w.cash)}
+                    <small>
+                      {t('followers')} · {w.followers.toLocaleString()}
+                    </small>
+                  </span>
+                </button>
+                <div className="lw-tools">
+                  {menu.map(([name, icon, side]) => (
+                    <button
+                      key={name}
+                      data-tool={name}
+                      data-side={side}
+                      data-running={name === 'market' && computer.isOpen ? true : undefined}
+                      title={t(name)}
+                      onClick={() => (name === 'market' ? computer.open() : open(name))}
+                    >
+                      <img src={icon} alt="" draggable={false} />
+                      <span>{t(name)}</span>
+                      {name === 'ideas' && waiting > 0 && <i>{waiting}</i>}
+                      {name === 'projects' && active.length > 0 && <i>{active.length}</i>}
+                    </button>
+                  ))}
+                </div>
+                <button
+                  data-action="advance"
+                  className="lw-clock"
+                  disabled={busy || !!task}
+                  onClick={() => (w.closed ? open('money') : void act({ kind: 'advance' }))}
+                >
+                  <div>
+                    <small>{t('month', { n: w.day })}</small>
+                    <b>{t(w.closed ? 'finish' : 'next')}</b>
+                  </div>
+                  <span>{w.closed ? <Check size={21} /> : <ChevronsRight size={23} />}</span>
+                </button>
+              </nav>
             </>
           )}
           {panel && (
@@ -157,9 +202,7 @@ export default function WorldPage(props: GamePageProps) {
                 </div>
               </div>
               <div className="lw-scroll">
-                {(panel === 'assistant' || panel === 'staff') && (
-                  <Chat client={client} w={w} assistant={panel === 'assistant'} />
-                )}
+                {panel === 'staff' && <Chat client={client} w={w} />}
                 {(panel === 'projects' || panel === 'ideas') && (
                   <Projects
                     selected={selected}
@@ -192,52 +235,6 @@ export default function WorldPage(props: GamePageProps) {
                   author: w.people.find((a) => a.role === project.author)?.name,
                 })),
             )}
-          <nav className="lw-dock" aria-label={t('controls')} ref={dock}>
-            <button className="lw-cash lw-glass" onClick={() => open('money')}>
-              <img src={cashIcon} alt="" draggable={false} />
-              <span>
-                {money(w.cash)}
-                <small>
-                  {t('followers')} · {w.followers.toLocaleString()}
-                </small>
-              </span>
-            </button>
-            <div className="lw-tools">
-              {menu.map(([name, icon, side]) => (
-                <button
-                  key={name}
-                  data-tool={name}
-                  data-side={side}
-                  aria-pressed={name === 'market' ? undefined : panel === name}
-                  data-running={name === 'market' && computer.isOpen ? true : undefined}
-                  title={t(name)}
-                  onClick={() => (name === 'market' ? computer.open() : open(name))}
-                >
-                  <img src={icon} alt="" draggable={false} />
-                  <span>{t(name)}</span>
-                  {name === 'ideas' && waiting > 0 && <i>{waiting}</i>}
-                  {name === 'projects' && active.length > 0 && <i>{active.length}</i>}
-                </button>
-              ))}
-            </div>
-            <button
-              data-action="advance"
-              className="lw-clock"
-              disabled={busy || !!task}
-              onClick={() => {
-                if (w.closed) {
-                  select(null);
-                  setPanel('money');
-                } else void act({ kind: 'advance' });
-              }}
-            >
-              <div>
-                <small>{t('month', { n: w.day })}</small>
-                <b>{t(w.closed ? 'finish' : 'next')}</b>
-              </div>
-              <span>{w.closed ? <Check size={21} /> : <ChevronsRight size={23} />}</span>
-            </button>
-          </nav>
           {task && (
             <div className="lw-notice lw-glass" role="status">
               {!task.failed && <LoaderCircle size={18} className="lw-spin" />}

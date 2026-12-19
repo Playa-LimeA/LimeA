@@ -19,6 +19,7 @@ import {
 import { GameCenterError } from '../kernel/model-calls.ts';
 import { randomInt } from '../kernel/rng.ts';
 import type { ResponseData } from './agents.ts';
+import { ideas } from './briefs.ts';
 
 export type Intent = Exclude<Command, { kind: 'cancel' | 'local' | 'retry' }>;
 export interface Turn {
@@ -32,16 +33,6 @@ export interface State extends World {
   seed: number;
   taskState: Turn | null;
 }
-const ideas = [
-  ['像素日落', '给加班的人一扇实时变色的桌面窗，预览免费，付费解锁城市主题。'],
-  ['咔嚓合影', '把几张连拍里最自然的表情合成一张毕业照，导出高清原图收费。'],
-  ['周五去哪儿', '周末短途散步路线，每周一集，向沿线小店出售片尾广告位。'],
-  ['白噪电台', '收集整座城市的雨声，面向夜读和备考人群开设助眠频道。'],
-  ['小票管家', '把散落的小票整理成报销清单，按团队收取单次服务费。'],
-  ['工位改造社', '实测百元以内的桌面改造，靠办公用品合作获得收入。'],
-  ['纸飞机', '把冗长的会议记录压缩成带截止日的任务便签。'],
-  ['幕后一分钟', '用一分钟讲清一件互联网产品的小设计，片尾开放品牌合作。'],
-] as const;
 const topics = [
   '毕业合影修复需求上升',
   '白噪音剪辑悄悄走红',
@@ -100,13 +91,15 @@ function pitch(s: State, author: Role, answer?: ResponseData) {
   const n = s.projects.length;
   const content = author === 'growth';
   const index = n === 0 ? 1 : n === 1 ? 2 : content ? [2, 3, 5, 7][n % 4]! : [0, 1, 4, 6][n % 4]!;
-  const [title, description] = ideas[index]!;
+  const [title, description, localReadme] = ideas[index]!;
+  const readme = answer ? answer.readme : localReadme;
   const cost = answer?.cost ?? (content ? 3000 : 9000);
   const days = cost <= 5000 ? 2 : cost <= 10000 ? 3 : 4;
   const p: Project = {
     id: n + 1,
     title: answer?.title ?? (n >= 4 ? `${title} · ${n + 1}` : title),
     description: answer?.note ?? description,
+    ...(readme ? { readme } : {}),
     author,
     kind: content ? 'content' : 'product',
     cost,
@@ -267,9 +260,10 @@ function sell(s: State, t: Turn, due: Project[]) {
     }
   }
 }
+// 退役的平台名也不分配给新公司，避免旧帖子里的名称指向新对手。
+const retiredBrands = ['谷鸽', 'Guge', 'OpenAY', 'AnthroPeak', '英维达'];
 const reservedNames = new Set<string>(
-  // 退役的平台名也不分配给新公司，避免旧帖子里的名称指向新对手。
-  [...platformBrands, '谷鸽', 'Guge', ...Object.values(rivalLabels)].map((name) =>
+  [...platformBrands, ...retiredBrands, ...Object.values(rivalLabels)].map((name) =>
     name.toLowerCase(),
   ),
 );
@@ -368,6 +362,8 @@ export function resolveTurn(prev: State, t: Turn): State {
         p.cost = a?.cost ?? Math.max(1000, Math.round(p.cost * 0.8));
         p.days = p.cost <= 5000 ? 2 : p.cost <= 10000 ? 3 : 4;
         if (a) {
+          if (a.readme) p.readme = a.readme;
+          else delete p.readme;
           p.channel = a.channel;
           if (p.kind === 'product') p.price = a.price;
         }

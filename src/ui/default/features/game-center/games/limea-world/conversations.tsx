@@ -1,11 +1,31 @@
 import { Fragment, useLayoutEffect, useRef, useState } from 'react';
-import { BriefcaseBusiness, Headset, Lightbulb, Megaphone, Send, UsersRound } from 'lucide-react';
-import { staff, type ChatRoom, type Role } from '../../../../../../shared/games/limea-world/world';
+import {
+  BriefcaseBusiness,
+  CalendarDays,
+  Headset,
+  Lightbulb,
+  LockKeyhole,
+  Megaphone,
+  MessagesSquare,
+  Reply,
+  Send,
+  UsersRound,
+} from 'lucide-react';
+import {
+  staff,
+  type ChatRoom,
+  type Role,
+  type World,
+} from '../../../../../../shared/games/limea-world/world';
 import { CharacterAvatar } from '../../../../components/character-avatar';
-import { Brand, type Props, useWords } from './panels';
+import { ChatMarkdown } from './brief-markdown';
+import { MeetingRecap, MeetingWelcome, Suggestions, Workload } from './chat-suggestions';
+import { chatTopics } from './chat-topics';
+import { type Props, useWords } from './panels';
 import './conversations.css';
 
-const contacts: ChatRoom[] = ['meeting', ...staff.filter((role) => role !== 'assistant')];
+const limit = 360;
+const contacts: ChatRoom[] = ['meeting', ...staff];
 const icons = {
   assistant: Headset,
   product: Lightbulb,
@@ -13,6 +33,12 @@ const icons = {
   growth: Megaphone,
   meeting: UsersRound,
 };
+const focusLabels = {
+  assistant: 'chatAssistantFocus',
+  product: 'chatProductFocus',
+  studio: 'chatStudioFocus',
+  growth: 'chatGrowthFocus',
+} as const;
 
 function Avatar({ room, photo }: { room: ChatRoom; photo: string | null }) {
   const Icon = icons[room];
@@ -20,17 +46,32 @@ function Avatar({ room, photo }: { room: ChatRoom; photo: string | null }) {
     <CharacterAvatar
       src={photo}
       className={'lw-im-face lw-im-' + room}
-      fallback={<Icon size={18} aria-hidden />}
+      fallback={<Icon size={room === 'meeting' ? 21 : 18} aria-hidden />}
     />
   );
 }
 
-export function Chat({ client, w, assistant }: Props & { assistant: boolean }) {
+// 只对本次打开团队页后、切去其他会话时才完成的回复标记未读。
+function receipt(messages: World['messages'], room: ChatRoom) {
+  const thread = messages.filter((m) => m.room === room);
+  const last = thread.at(-1);
+  return { count: thread.length, day: last?.day, text: last?.text };
+}
+
+function snippet(text: string) {
+  const body = text.replace(/^>[^\n]*\n\s*/, '').trim();
+  return body || text;
+}
+
+export function Chat({ client, w }: Props) {
   const t = useWords();
-  const [room, setRoom] = useState<ChatRoom>(() =>
-    assistant ? 'assistant' : w.task?.room && w.task.room !== 'assistant' ? w.task.room : 'meeting',
-  );
+  const [room, setRoom] = useState<ChatRoom>(w.task?.room ?? 'meeting');
   const [drafts, setDrafts] = useState<Partial<Record<ChatRoom, string>>>({});
+  const [seen, setSeen] = useState(
+    () => new Map(contacts.map((id) => [id, receipt(w.messages, id)])),
+  );
+  const [showTopics, setShowTopics] = useState(false);
+  const [tooLong, setTooLong] = useState(false);
   const draft = drafts[room] ?? '';
   const composer = useRef<HTMLTextAreaElement>(null);
   const composing = useRef(false);
@@ -45,104 +86,124 @@ export function Chat({ client, w, assistant }: Props & { assistant: boolean }) {
     const card = characterId ? client.cards.find((c) => c.characterId === characterId) : undefined;
     return <Avatar room={contact} photo={card?.avatar || card?.portrait || null} />;
   };
-  const person = member(room);
   const meeting = room === 'meeting';
   const participants = t('chatMembers', { n: staff.length });
-  const description = meeting
-    ? staff.map(name).join(' · ')
-    : [person?.name && t(room), person?.model || t('local'), person?.instruction]
-        .filter(Boolean)
-        .join(' · ');
   const messages = w.messages.concat(w.task?.pendingMessages ?? []);
   const thread = messages.filter((m) => m.room === room);
+  const empty = thread.length === 0;
   const pending = w.task?.room === room ? w.task : null;
-  const inputLabel = meeting ? t('chatDiscuss') : t('chatMessageTo', { name: name(room) });
-  const canSend = !client.busy && !w.task && !w.closed && !!draft.trim();
-
-  function emptyHint() {
-    if (w.closed) return t('chatEmpty');
-    if (meeting) return t('chatInvite');
-    if (assistant)
-      return t('report', {
-        ideas: w.projects.filter((p) => p.status === 'idea').length,
-        active: w.projects.filter((p) => p.status === 'active').length,
-      });
-    return t(person?.characterId ? 'chatEmpty' : 'chatLocal');
-  }
+  const suggesting = empty || showTopics;
+  const topics = chatTopics(w, room, t);
+  const inputLabel = meeting
+    ? t(suggesting ? 'chatDiscuss' : 'chatFollow')
+    : t('chatMessageTo', { name: name(room) });
+  const canSend = !client.busy && !w.task && !w.closed && !!draft.trim() && draft.length <= limit;
+  const status =
+    w.task?.room &&
+    t(w.task.failed ? 'chatInterrupted' : 'chatPending', { name: name(w.task.role) });
 
   function preview(id: ChatRoom) {
+    if (w.task?.room === id) return status;
     const unsent = !w.closed && room !== id && drafts[id]?.trim();
     if (unsent)
       return (
         <>
-          <span className="lw-im-draft">{t('chatDraft')}</span> {unsent}
+          <span className="lw-im-draft">{t('chatDraft')}</span> {snippet(unsent)}
         </>
       );
     const last = messages.findLast((m) => m.room === id);
     if (last)
       return id === 'meeting'
-        ? t('chatPreview', { name: name(last.role), text: last.text })
-        : last.text;
+        ? t('chatPreview', { name: name(last.role), text: snippet(last.text) })
+        : snippet(last.text);
     if (id === 'meeting') return participants;
-    return member(id)?.name ? t(id) : t('chatPrivate');
+    return member(id)?.name ? t(id) : t(focusLabels[id]);
+  }
+
+  function unread(id: ChatRoom) {
+    const prev = seen.get(id);
+    const last = receipt(w.messages, id);
+    return (
+      id !== room &&
+      prev &&
+      last.count > 0 &&
+      (last.count > prev.count || last.day !== prev.day || last.text !== prev.text)
+    );
+  }
+
+  function switchRoom(id: ChatRoom) {
+    if (room === id) return;
+    setSeen((prev) => new Map(prev).set(room, receipt(w.messages, room)));
+    follow.current = true;
+    composing.current = false;
+    setShowTopics(false);
+    setTooLong(false);
+    setRoom(id);
   }
 
   useLayoutEffect(() => {
     if (follow.current && timeline.current)
-      timeline.current.scrollTop = timeline.current.scrollHeight;
-  }, [room, w.sequence]);
+      timeline.current.scrollTop = empty ? 0 : timeline.current.scrollHeight;
+  }, [room, w.sequence, empty, showTopics]);
+
+  function updateDraft(value: string) {
+    setTooLong(value.length > limit);
+    if (value.length > limit) return false;
+    setDrafts((prev) => ({ ...prev, [room]: value }));
+    return true;
+  }
+
+  function pick(text: string) {
+    const keep = draft.trim() && !topics.some((topic) => topic.text === draft);
+    const accepted = updateDraft(keep ? draft + '\n' + text : text);
+    if (accepted && meeting) setShowTopics(false);
+    composer.current?.focus();
+  }
+
+  function quote(message: World['messages'][number]) {
+    const line = message.text.replace(/\s+/g, ' ').trim();
+    const excerpt = Array.from(line);
+    const text = excerpt.length > 86 ? excerpt.slice(0, 85).join('') + '…' : line;
+    updateDraft('> ' + name(message.role) + ' · ' + text + '\n\n' + draft);
+    composer.current?.focus();
+  }
+
   function submit() {
     if (!canSend || composing.current) return;
     follow.current = true;
+    setShowTopics(false);
+    setTooLong(false);
     composer.current?.focus();
     void client.act({ kind: 'ask', role: room, text: draft.trim() }).then((ok) => {
       if (ok) setDrafts((prev) => (prev[room] === draft ? { ...prev, [room]: '' } : prev));
     });
   }
+
   return (
     <div className="lw-conversation">
-      {!assistant && (
-        <nav className="lw-im-contacts" aria-label={t('chatRooms')}>
-          {contacts.map((id) => (
-            <button
-              key={id}
-              data-room={id}
-              aria-pressed={room === id}
-              onClick={() => {
-                if (room === id) return;
-                follow.current = true;
-                composing.current = false;
-                setRoom(id);
-              }}
-            >
+      <nav className="lw-im-contacts" aria-label={t('chatRooms')}>
+        {contacts.map((id) => (
+          <Fragment key={id}>
+            {id === 'assistant' && <small className="lw-im-label">{t('chatPrivate')}</small>}
+            <button data-room={id} aria-pressed={room === id} onClick={() => switchRoom(id)}>
               {avatar(id)}
               <span>
                 <b>{name(id)}</b>
                 <small>{preview(id)}</small>
               </span>
+              {unread(id) && <i className="lw-im-unread" role="img" aria-label={t('chatUnread')} />}
             </button>
-          ))}
-        </nav>
-      )}
+          </Fragment>
+        ))}
+      </nav>
       <section className="lw-im-thread" aria-label={name(room)}>
         <header>
-          {!meeting && avatar(room)}
-          <div>
-            <b>
-              {name(room)}
-              {meeting && <small>{participants}</small>}
-            </b>
-            <small title={description}>{description}</small>
-          </div>
-          {meeting && (
-            <div className="lw-im-members">
-              {staff.map((id) => (
-                <span key={id} title={name(id)}>
-                  {avatar(id)}
-                </span>
-              ))}
-            </div>
-          )}
+          <b title={name(room)}>{name(room)}</b>
+          <small>{meeting ? participants : member(room)?.name ? t(room) : t('chatPrivate')}</small>
+          <small className="lw-im-date">
+            <CalendarDays size={15} aria-hidden />
+            {t('day', { n: w.day })}
+          </small>
         </header>
         <div
           ref={timeline}
@@ -154,31 +215,51 @@ export function Chat({ client, w, assistant }: Props & { assistant: boolean }) {
             follow.current = el.scrollHeight - el.clientHeight - el.scrollTop < 44;
           }}
         >
-          {!thread.length && (
-            <div className="lw-im-empty">
-              {avatar(room)}
-              <b>{name(room)}</b>
-              <small>{emptyHint()}</small>
-            </div>
-          )}
           {thread.map((m, index) => (
             <Fragment key={index}>
               {thread[index - 1]?.day !== m.day && (
                 <small className="lw-im-day">{t('day', { n: m.day })}</small>
               )}
               <div data-message={m.role} className="lw-im-message">
-                {m.role === 'owner' ? <Brand name={w.company} /> : avatar(m.role)}
+                {m.role !== 'owner' && avatar(m.role)}
                 <div>
-                  <small>{name(m.role)}</small>
-                  <p>{m.text}</p>
+                  {m.role !== 'owner' && (
+                    <div className="lw-im-author">
+                      <b>{name(m.role)}</b>
+                      {member(m.role)?.name && <small>{t(m.role)}</small>}
+                    </div>
+                  )}
+                  <ChatMarkdown text={m.text} />
                 </div>
+                {!w.closed && (
+                  <button
+                    data-action="quote"
+                    aria-label={t('chatQuote')}
+                    title={t('chatQuote')}
+                    onClick={() => quote(m)}
+                  >
+                    <Reply size={15} aria-hidden />
+                  </button>
+                )}
               </div>
             </Fragment>
           ))}
-          {pending && (
-            <small className="lw-im-status">
-              {t(pending.failed ? 'chatInterrupted' : 'chatPending', { name: name(pending.role) })}
-            </small>
+          {pending && <small className="lw-im-status">{status}</small>}
+          {meeting && !empty && !pending && <MeetingRecap w={w} name={name} />}
+          {!pending && (empty || (!w.closed && (!meeting || showTopics))) && (
+            <div className={empty ? 'lw-im-empty' : 'lw-im-suggestions'}>
+              {empty &&
+                (meeting && !w.closed ? (
+                  <MeetingWelcome w={w} />
+                ) : (
+                  <>
+                    {avatar(room)}
+                    <b>{name(room)}</b>
+                    {w.closed ? <small>{t('chatEmpty')}</small> : <Workload w={w} />}
+                  </>
+                ))}
+              {!!topics.length && <Suggestions meeting={meeting} topics={topics} pick={pick} />}
+            </div>
           )}
         </div>
         {!w.closed && (
@@ -189,12 +270,9 @@ export function Chat({ client, w, assistant }: Props & { assistant: boolean }) {
               rows={1}
               aria-label={inputLabel}
               placeholder={inputLabel}
-              maxLength={360}
+              maxLength={limit}
               value={draft}
-              onChange={(event) => {
-                const value = event.target.value;
-                setDrafts((prev) => ({ ...prev, [room]: value }));
-              }}
+              onChange={(event) => updateDraft(event.target.value)}
               onCompositionStart={() => {
                 composing.current = true;
               }}
@@ -214,10 +292,41 @@ export function Chat({ client, w, assistant }: Props & { assistant: boolean }) {
                 if (!event.repeat) submit();
               }}
             />
-            <button data-action="send" disabled={!canSend} onClick={submit}>
-              <Send size={15} />
-              {t('send')}
-            </button>
+            <div className="lw-im-actions">
+              {!meeting ? (
+                <small>
+                  <LockKeyhole size={14} aria-hidden />
+                  {t('chatOnly', { name: name(room) })}
+                </small>
+              ) : empty || pending ? (
+                <small>
+                  <UsersRound size={15} aria-hidden />
+                  {t('chatEveryone')}
+                </small>
+              ) : (
+                <button
+                  data-action="topics"
+                  aria-expanded={showTopics}
+                  onClick={() => {
+                    follow.current = true;
+                    setShowTopics(!showTopics);
+                  }}
+                >
+                  <MessagesSquare size={15} aria-hidden />
+                  {t(showTopics ? 'chatCollapse' : 'chatTopics')}
+                </button>
+              )}
+              {tooLong && <small role="alert">{t('chatTooLong')}</small>}
+              {draft.length >= 300 && (
+                <small>
+                  {draft.length}/{limit}
+                </small>
+              )}
+              <button data-action="send" disabled={!canSend} onClick={submit}>
+                <Send size={15} aria-hidden />
+                {t(meeting ? (suggesting ? 'chatStart' : 'chatContinue') : 'send')}
+              </button>
+            </div>
           </div>
         )}
       </section>

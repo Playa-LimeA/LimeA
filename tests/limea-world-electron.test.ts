@@ -44,9 +44,19 @@ async function openEdge(page: Page) {
     await home
       .locator('[data-site]')
       .evaluateAll((links) => links.map((link) => link.getAttribute('data-site'))),
-    ['video', 'forum', 'shorts', 'notes', 'question', 'open', 'anthropic', 'gpu'],
+    ['video', 'forum', 'shorts', 'notes', 'question'],
   );
-  assert.doesNotMatch(await home.innerText(), /谷鸽|Guge/);
+  assert.ok(
+    await home.locator('.wn-links').evaluate((links) => {
+      const row = links.getBoundingClientRect();
+      const container = links.parentElement!.getBoundingClientRect();
+      return (
+        Math.abs(row.left + row.right - container.left - container.right) < 2 &&
+        new Set([...links.children].map((el) => el.getBoundingClientRect().top)).size === 1
+      );
+    }),
+  );
+  assert.doesNotMatch(await home.innerText(), /谷鸽|Guge|OpenAY|AnthroPeak|英维达/i);
   assert.equal(await page.locator('[data-browser=address]').inputValue(), 'edge.world');
   return home;
 }
@@ -332,11 +342,22 @@ async function checkSocialSites(page: Page, shot: (name: string, page: Page) => 
     ['zhihu', 8],
     ['douying', 9],
     ['douying', 10],
-    ['openay', 11],
-    ['nvidya', 16],
   ] as const) {
     await visit(host + '.world/post/guide-' + id);
     await page.locator('[data-article=guide-' + id + ']').waitFor();
+  }
+  for (const query of [
+    'openay.world/post/guide-11',
+    'anthropeak.world',
+    'nvidya.world/post/guide-16',
+    '用对话整理用户反馈',
+    '怎样让长文档里的信息更好找',
+    '小型工作室的渲染工作流',
+  ]) {
+    await visit(query);
+    await page.locator('[data-net=edge] .wn-home[data-results=true]').waitFor();
+    assert.equal(await page.locator('.wn-home .wn-search input').inputValue(), query);
+    assert.equal(await page.locator('.wn-site-hit, [data-entry], [data-article]').count(), 0);
   }
   await visit('edge.world/channel/overview');
   await page.locator('.wn-metrics').waitFor();
@@ -382,6 +403,35 @@ async function checkAddressRow(page: Page) {
   return address;
 }
 
+async function assertOfficeSubpage(page: Page, name: string) {
+  const panel = page.locator(`[data-section=${name}]`);
+  await panel.locator('[data-action=office]').waitFor();
+  assert.equal(await page.locator('.lw-page').count(), 1);
+  assert.equal(await page.locator('.lw-scene').isVisible(), false);
+  assert.equal(await page.locator('.lw-dock').count(), 0);
+  // 留出底部回桌面的手势区，原来的操作栏空间应归还给正文。
+  const gap = await panel.evaluate(
+    (el) => el.closest('.lw')!.getBoundingClientRect().bottom - el.getBoundingClientRect().bottom,
+  );
+  assert.ok(gap >= 24 && gap <= 36, `${name} bottom gap: ${gap}px`);
+  return panel;
+}
+
+async function assertMeetingSummary(chat: Locator, subject: string) {
+  const summary = chat.locator('[data-meeting-summary]');
+  assert.equal(await summary.count(), 1);
+  assert.equal(await summary.locator('[data-meeting-subject]').textContent(), subject);
+  const items = await summary.locator('li').allTextContents();
+  assert.equal(items.length, 4);
+  for (const member of [
+    /助理|Assistant/,
+    /产品策划|Product/,
+    /制作主管|Producer/,
+    /内容运营|Creator/,
+  ])
+    assert.equal(items.filter((text) => member.test(text)).length, 1, member.source);
+}
+
 async function assertOfficeControls(page: Page) {
   const { iconCount, sides, blocked } = await page
     .locator('.lw[data-page=office]')
@@ -416,10 +466,10 @@ async function assertOfficeControls(page: Page) {
       }
       return { iconCount: new Set(icons).size, sides, blocked };
     });
-  assert.equal(iconCount, 9);
+  assert.equal(iconCount, 8);
+  assert.equal(await page.locator('[data-tool=assistant], [data-pin=assistant]').count(), 0);
   assert.deepEqual(blocked, []);
   assert.deepEqual(sides, {
-    assistant: 'left',
     staff: 'left',
     ideas: 'left',
     projects: 'left',
@@ -453,6 +503,7 @@ test(
         args: [resolve('.')],
         env,
       });
+    let latestTopic = '';
     try {
       for (const restart of [false, true]) {
         const app = await launch();
@@ -733,22 +784,11 @@ test(
               await address.press('Enter');
               await net.locator('[data-article=live-0]').waitFor();
               await checkSocialSites(net, shot);
-              for (const site of ['open', 'anthropic', 'gpu']) {
-                await net.locator('[data-browser=home]').click();
-                await home.locator('[data-site=' + site + ']').click();
-                await net
-                  .locator('[data-website=' + site + '] [data-entry]')
-                  .first()
-                  .click();
-                await net.locator('[data-article]').waitFor();
-              }
               await net.locator('[data-browser=close]').click();
               await desk.waitFor();
               await page.locator('[data-tool=ideas]').click();
-              const panel = page.locator('[data-section=ideas]');
-              await panel.waitFor();
+              const panel = await assertOfficeSubpage(page, 'ideas');
               await settled();
-              assert.equal(await page.locator('.lw-scene').isVisible(), false);
               const rows = panel.locator('button[data-project-id]');
               const proposal = panel.locator('[data-project-id="2"]');
               const detail = panel.locator('[data-project-detail="2"]');
@@ -759,18 +799,38 @@ test(
               await shot('ideas');
               await proposal.click();
               await detail.waitFor();
+              assert.equal(await page.locator('.lw-dock').count(), 0);
               assert.equal(await rows.count(), 0);
-              const description = await detail.locator('p').innerText();
+              const brief = detail.locator('[data-brief]');
+              const summary = brief.locator('.lw-brief-lead');
+              const description = await summary.innerText();
               assert.ok(description.length > 0);
+              await brief.locator('img').evaluate((img: HTMLImageElement) => img.decode());
+              assert.ok((await brief.locator('h2').count()) >= 2);
+              assert.ok((await brief.locator('tbody tr').count()) >= 2);
+              assert.ok(
+                await brief.evaluate((article) => {
+                  const ink = getComputedStyle(article).color;
+                  return [...article.querySelectorAll('th, td')].every(
+                    (cell) => getComputedStyle(cell).color === ink,
+                  );
+                }),
+              );
+              assert.ok((await brief.locator('li, blockquote').count()) >= 2);
+              assert.equal(await brief.locator('a, button, input, iframe, script').count(), 0);
+              assert.doesNotMatch(await brief.innerText(), /images\/train\.webp|##|\*\*/);
               await openEdge(net);
               await net.keyboard.press('Escape');
               await desk.waitFor();
               // 桌面的 Escape 在按下时就销毁系统窗口，无法向它继续派发抬键。
               await net.keyboard.down('Escape');
               await t.waitFor(() => assert.ok(net.isClosed()));
-              assert.equal(await detail.locator('p').innerText(), description);
+              assert.equal(await summary.innerText(), description);
               await settled();
               await shot('idea-detail');
+              await brief.locator('table').scrollIntoViewIfNeeded();
+              await shot('idea-table');
+              await detail.evaluate((el) => el.scrollIntoView({ block: 'start' }));
               // 通过主窗口保存外观，切回同一份未审批提案，验证真实窗口的外观刷新。
               const original = await main.evaluate(() => window.limea.getAppearanceSettings());
               const mainWindow = await app.browserWindow(main);
@@ -815,17 +875,15 @@ test(
                   const world = el.closest('.lw')!;
                   const css = (query: string) => getComputedStyle(world.querySelector(query)!);
                   return {
-                    clock: css('.lw-clock').backgroundColor,
-                    text: css('.lw-clock').color,
                     approval: css('[data-action=approve]').backgroundColor,
-                    active: css('[data-tool=ideas][aria-pressed=true]').backgroundColor,
+                    text: css('[data-action=approve]').color,
+                    active: css('[data-channel][aria-pressed=true]').backgroundColor,
                     paper: getComputedStyle(world).backgroundColor,
                     grid: getComputedStyle(world).backgroundImage,
                   };
                 });
-                assert.equal(colors.clock, rgb(primary));
+                assert.equal(colors.approval, rgb(primary));
                 assert.equal(colors.text, rgb(foreground));
-                assert.equal(colors.approval, colors.clock);
                 assert.equal(colors.paper, rgb('#f4f2ec'));
                 assert.match(colors.grid, /linear-gradient/);
                 selectedColors.add(colors.active);
@@ -838,7 +896,11 @@ test(
               await detail.locator('textarea').fill('优先做成本更低的版本');
               assert.ok(await detail.locator('[data-action=submit-revision]').isEnabled());
               await detail.locator('[data-action=cancel-revision]').click();
-              assert.equal(await detail.locator('p').innerText(), description);
+              assert.equal(await summary.innerText(), description);
+              const cover = brief.locator('img');
+              const alt = await cover.getAttribute('alt');
+              await cover.dispatchEvent('error');
+              assert.equal(await brief.locator('.lw-brief-alt').innerText(), alt);
               await panel.locator('[data-action=list]').click();
               await proposal.waitFor();
               assert.ok(!(await panel.innerText()).includes(description));
@@ -857,16 +919,24 @@ test(
               await forum.click();
               assert.equal(await forum.getAttribute('aria-pressed'), 'true');
               assert.ok(await detail.evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
+              await shot('idea-detail-small');
               await approve.click();
-              await page.locator('[data-tool=projects] i').waitFor();
               await rows.first().waitFor();
               assert.equal(await rows.count(), 1);
               assert.equal(await approve.count(), 0);
-              assert.match(await page.locator('.lw-cash').innerText(), /97,000/);
+              await panel.locator('[data-pitch=product]').click();
+              await panel.locator('[data-project-id="3"]').click();
+              const diagram = panel.locator('[data-brief] svg[role=img]');
+              await diagram.waitFor();
+              assert.equal(await diagram.locator('text').count(), 3);
+              await shot('idea-figure');
+              await panel.locator('[data-action=list]').click();
               await page.keyboard.press('Escape');
               await panel.waitFor({ state: 'detached' });
               assert.ok(await page.locator('.lw-scene').isVisible());
               assert.equal(await page.locator('[data-tool=ideas]:focus').count(), 1);
+              assert.equal(await page.locator('[data-tool=projects] i').innerText(), '1');
+              assert.match(await page.locator('.lw-cash').innerText(), /97,000/);
               await assertOfficeControls(page);
               await shot('office-small');
               const news = await openComputer(page.locator('.lw-ticker'));
@@ -890,29 +960,64 @@ test(
               const files = small.locator('[data-folder-detail="2"]');
               await files.locator('progress').waitFor();
               assert.ok((await files.innerText()).includes(description));
+              await files
+                .locator('[data-brief] img')
+                .evaluate((img: HTMLImageElement) => img.decode());
+              assert.equal(await files.locator('[data-action=approve]').count(), 0);
+              assert.ok(await files.evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
               await shot('project-files', small);
               await small.locator('[data-files=projects]').click();
               await folder.waitFor();
               await small.locator('[data-files=desktop]').click();
               await smallDesk.waitFor();
-              for (const name of ['assistant', 'staff', 'money', 'history', 'saves', 'projects']) {
-                await page.locator(`[data-tool=${name}]`).click();
-                await page.locator(`[data-section=${name}]`).waitFor();
-                assert.equal(await page.locator('.lw-page').count(), 1);
-                assert.equal(await page.locator('.lw-scene').isVisible(), false);
+              for (const name of ['staff', 'money', 'history', 'saves', 'projects']) {
+                const tool = page.locator(`[data-tool=${name}]`);
+                await tool.click();
+                const section = await assertOfficeSubpage(page, name);
                 if (name === 'staff') {
                   const chat = page.locator('.lw-conversation');
                   const product = chat.locator('[data-room=product]');
+                  const assistant = chat.locator('[data-room=assistant]');
                   const meeting = chat.locator('[data-room=meeting]');
                   const log = chat.locator('[role=log]');
                   const input = chat.locator('textarea');
+                  const messages = log.locator('[data-message]');
+                  const topics = chat.locator('button[data-topic-prompt]');
+                  const followups = chat.locator('button[data-followup]');
+                  assert.deepEqual(
+                    await chat
+                      .locator('[data-room]')
+                      .evaluateAll((items) => items.map((el) => el.getAttribute('data-room'))),
+                    ['meeting', 'assistant', 'product', 'studio', 'growth'],
+                  );
+                  assert.equal(await meeting.getAttribute('aria-pressed'), 'true');
+                  await settled();
+                  await size(1280, 820);
+                  await page.waitForFunction(() => innerWidth > 1000);
+                  await chat
+                    .locator('[data-meeting-welcome] img')
+                    .evaluate((img: HTMLImageElement) => img.decode());
+                  assert.equal(await topics.count(), 3);
+                  assert.equal(await chat.locator('[data-meeting-summary]').count(), 0);
+                  await shot('meeting-home');
+                  await size(852, 570);
+                  await page.waitForFunction(() => innerWidth <= 852);
+                  assert.ok(await chat.evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
+                  assert.ok(await log.evaluate((el) => el.scrollHeight <= el.clientHeight + 1));
+                  await shot('meeting-home-small');
+                  for (const topic of await topics.all()) await topic.click({ trial: true });
                   await product.click();
                   await input.fill('仅私聊可见');
+                  await assistant.click();
+                  assert.equal(await input.inputValue(), '');
+                  await input.fill('帮我盘点一下待批提案');
                   await meeting.click();
                   assert.equal(await input.inputValue(), '');
+                  await topics.first().click();
+                  assert.match(await input.inputValue(), /9,000/);
+                  assert.equal(await messages.count(), 0);
                   await input.fill('这周先做什么？');
                   await input.press('Enter');
-                  const messages = log.locator('[data-message]');
                   await messages.nth(4).waitFor();
                   assert.deepEqual(
                     await messages.evaluateAll((items) =>
@@ -925,6 +1030,9 @@ test(
                     /这周先做什么/,
                   );
                   assert.doesNotMatch(await log.innerText(), /仅私聊可见/);
+                  assert.equal(await chat.locator('[data-meeting-welcome]').count(), 0);
+                  assert.equal(await followups.count(), 0);
+                  await assertMeetingSummary(chat, '这周先做什么？');
                   await settled();
                   assert.ok(
                     await input.evaluate(
@@ -937,16 +1045,65 @@ test(
                   await product.click();
                   assert.equal(await input.inputValue(), '仅私聊可见');
                   assert.equal(await messages.count(), 0);
+                  assert.equal(await chat.locator('[data-meeting-summary]').count(), 0);
                   await chat.locator('[data-action=send]').click();
                   await log.locator('[data-message=product]').waitFor();
                   assert.equal(await messages.count(), 2);
                   await shot('chat-small');
                   await size(1280, 820);
                   await shot('chat');
-                  await size(852, 570);
+                  await input.fill(
+                    '宣传简报：**保留原文**\n\n> 预算表\n\n![桌面](images/desk.webp) ![站外](https://example.invalid/photo.jpg)',
+                  );
+                  await input.press('Enter');
+                  await messages.nth(3).waitFor();
+                  const formatted = log.locator('[data-message=owner]').last();
+                  assert.match(await formatted.innerText(), /宣传简报/);
+                  assert.equal(await formatted.locator('strong').innerText(), '保留原文');
+                  assert.equal(await formatted.locator('blockquote').innerText(), '预算表');
+                  assert.equal(await formatted.locator('img').count(), 1);
+                  await formatted
+                    .locator('img[alt="桌面"]')
+                    .evaluate((img: HTMLImageElement) => img.decode());
+                  await assistant.click();
+                  assert.equal(await input.inputValue(), '帮我盘点一下待批提案');
+                  assert.equal(await messages.count(), 0);
+                  await input.press('Enter');
+                  await log.locator('[data-message=assistant]').waitFor();
+                  assert.equal(await messages.count(), 2);
+                  assert.match(await log.innerText(), /帮我盘点一下待批提案/);
+                  assert.equal(await followups.count(), 2);
+                  await shot('assistant');
+                  await followups.first().click();
+                  const followup = await input.inputValue();
+                  assert.match(followup, /97,000.*20,000/);
+                  await log.locator('[data-message=assistant]').hover();
+                  await log.locator('[data-message=assistant] [data-action=quote]').click();
+                  const quoted = await input.inputValue();
+                  assert.ok(quoted.includes(followup));
+                  assert.match(quoted, /预留 20000/);
+                  assert.equal(await messages.count(), 2);
+                  const fullDraft = '字'.repeat(360);
+                  await input.fill(fullDraft);
+                  await followups.last().click();
+                  assert.equal(await input.inputValue(), fullDraft);
+                  await chat.locator('[role=alert]').waitFor();
+                  await input.fill(quoted);
                   await meeting.click();
+                  assert.equal(await input.inputValue(), '');
                   assert.equal(await messages.count(), 5);
-                  assert.doesNotMatch(await log.innerText(), /仅私聊可见/);
+                  assert.doesNotMatch(await log.innerText(), /仅私聊可见|帮我盘点一下待批提案/);
+                  await shot('meeting');
+                  await chat.locator('[data-action=topics]').click();
+                  assert.equal(await topics.count(), 3);
+                  await topics.last().click();
+                  latestTopic = (await input.inputValue()).trim();
+                  assert.match(latestTopic, /市场动态|market story/);
+                  assert.equal(await messages.count(), 5);
+                  await input.press('Enter');
+                  await messages.nth(9).waitFor();
+                  await assertMeetingSummary(chat, latestTopic);
+                  await size(852, 570);
                   const smallHome = await openEdge(small);
                   await openVideo(small);
                   await shot('video-small', small);
@@ -991,18 +1148,21 @@ test(
                     await small.locator('[data-net=edge]').waitFor();
                     assert.equal(await small.locator('[data-entry]').count(), 0);
                   }
-                  assert.equal(await messages.count(), 5);
+                  assert.equal(await messages.count(), 10);
                 }
                 if (name === 'projects') {
-                  const projects = page.locator('[data-section=projects]');
-                  await projects.locator('[data-project-id="2"]').click();
-                  const project = projects.locator('[data-project-detail="2"]');
+                  await section.locator('[data-project-id="2"]').click();
+                  const project = section.locator('[data-project-detail="2"]');
                   await project.locator('progress').waitFor();
+                  assert.equal(await page.locator('.lw-dock').count(), 0);
                   assert.ok((await project.innerText()).includes(channel));
                   assert.equal(await project.locator('[data-action=approve]').count(), 0);
-                  await projects.locator('[data-action=list]').click();
-                  await projects.locator('[data-project-id="2"]').waitFor();
+                  await section.locator('[data-action=list]').click();
+                  await section.locator('[data-project-id="2"]').waitFor();
                 }
+                await section.locator('[data-action=office]').click();
+                await tool.waitFor();
+                assert.ok(await tool.evaluate((el) => el === document.activeElement), name);
               }
               assert.ok(
                 await page
@@ -1011,7 +1171,6 @@ test(
               );
               await page.locator('[data-action=advance]').click();
               await page.locator('[data-day="2"]').waitFor();
-              await page.locator('[data-action=office]').click();
               assert.ok(await page.locator('.lw-scene').isVisible());
               assert.equal(await page.locator('.game-center-back').count(), 0);
               assert.ok(!small.isClosed());
@@ -1022,6 +1181,15 @@ test(
             } else {
               await page.locator('[data-launch-id=continue]').click();
               await page.locator('[data-day="2"]').waitFor();
+              await page.locator('[data-tool=staff]').click();
+              const staff = await assertOfficeSubpage(page, 'staff');
+              await assertMeetingSummary(staff, latestTopic);
+              assert.equal(await staff.locator('[role=log] [data-message]').count(), 10);
+              await staff.locator('[data-room=assistant]').click();
+              assert.equal(await staff.locator('textarea').inputValue(), '');
+              assert.match(await staff.locator('[role=log]').innerText(), /帮我盘点一下待批提案/);
+              assert.equal(await staff.locator('[data-message=assistant]').count(), 1);
+              await staff.locator('[data-action=office]').click();
               const net = await openComputer();
               const home = await openEdge(net);
               await home.locator('[data-site=forum]').click();
@@ -1037,6 +1205,7 @@ test(
               await page.locator('[data-action=advance]').click();
               await page.locator('[data-day="3"]').waitFor();
               await files.locator('[data-release-results]').waitFor();
+              await files.locator('[data-brief] table').waitFor();
               assert.equal(await files.locator('progress').count(), 0);
               await shot('project-results', net);
               await net.keyboard.press('Escape');
@@ -1047,12 +1216,19 @@ test(
               await net.locator('[data-topic=own]').click();
               await published.first().click();
               assert.match(await net.locator('[data-article] article').innerText(), /周五去哪儿/);
+              assert.doesNotMatch(
+                await net.locator('[data-article] article').innerText(),
+                /到店暗号|train\.webp/,
+              );
               await net.close();
               for (let i = 4; i <= 30; i++) {
                 await page.locator('[data-action=advance]').click();
                 await page.locator(`[data-day="${i}"]`).waitFor();
               }
-              await page.locator('[data-section=money]').waitFor();
+              const report = page.locator('[data-action=advance]');
+              assert.match(await report.innerText(), /本月结算|Monthly report/);
+              await report.click();
+              await assertOfficeSubpage(page, 'money');
               await settled();
               assert.match(await page.locator('.lw-page').innerText(), /20,000/);
               await shot('month');

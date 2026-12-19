@@ -77,15 +77,13 @@
 .wn-preview,
 .wn-preview span,
 .wn-site-hit,
-.wn-mast,
-.wn-site-name,
 .wn-metrics button,
 .wn-copy small {
   display: flex;
   align-items: center;
 }
 .wn-links {
-  width: min(758px, 100%);
+  width: min(475px, 100%);
   margin-inline: auto;
   justify-content: center;
 }
@@ -176,6 +174,7 @@
   box-shadow: 0 0 0 2px #5386bb;
 }
 .wn-surface {
+  container-type: inline-size;
   flex: 1;
   min-height: 0;
   overflow: auto;
@@ -306,34 +305,6 @@
   text-overflow: ellipsis;
   overflow: hidden;
 }
-.wn-mast {
-  gap: 18px;
-  border-bottom: 1px solid var(--lw-line);
-  padding: 12px 24px;
-}
-.wn-site-name {
-  gap: 9px;
-  font-size: 19px !important;
-  font-weight: 750 !important;
-  letter-spacing: -0.02em;
-}
-.wn-mast .wn-search {
-  margin-left: auto;
-  width: min(35%, 360px);
-  padding: 0 6px 0 12px;
-  background: #f5f6f7;
-  border: 1px solid #edeff1;
-  border-radius: 8px;
-}
-.wn-mast .lw-brand {
-  width: 31px;
-  height: 31px;
-  border-radius: 50%;
-}
-.wn-site,
-.wn-surface {
-  container-type: inline-size;
-}
 .wn-thumb {
   position: relative;
   border-radius: 9px;
@@ -412,40 +383,6 @@
 .wn-card .wn-thumb {
   width: 126px;
 }
-.wn-article {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(235px, 32%);
-  gap: 36px;
-  padding: 25px 32px;
-  max-width: 980px;
-  margin: auto;
-}
-.wn-article h2 {
-  margin: 7px 0 15px;
-  overflow-wrap: anywhere;
-}
-.wn-article article .wn-cover {
-  aspect-ratio: 16/9;
-  height: auto;
-  max-height: 268px;
-  border-radius: 10px;
-  object-fit: cover;
-}
-.wn-article p {
-  margin-top: 12px;
-}
-.wn-article aside .wn-thumb {
-  width: 74px;
-}
-.wn-article aside b {
-  font-size: 13px;
-}
-.wn-article aside p {
-  display: none;
-}
-.wn-article aside .wn-card {
-  gap: 10px;
-}
 .wn-links button:hover,
 .wn-icons button:hover,
 .wn-bar button:enabled:hover,
@@ -459,21 +396,8 @@
   background: #ffffff55;
 }
 @container (max-width:920px) {
-  .wn-article {
-    gap: 20px;
-    padding: 18px;
-  }
-  .wn-article aside .wn-thumb {
-    display: none;
-  }
   .wn-metrics {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-@container (max-width:700px) {
-  .wn-links {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
 @media (max-height: 650px) {
@@ -490,8 +414,5 @@
   }
   .wn-icons button {
     padding: 4px;
-  }
-  .wn-mast {
-    padding: 8px 16px;
   }
 }

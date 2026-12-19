@@ -1,16 +1,20 @@
 .lw-proposal-list,
 .lw-proposal-detail {
   --proposal-line: #e1e6e8;
-  --proposal-sub: #68747d;
+  --proposal-sub: #606e7a;
   color: #202b33;
+}
+.lw-proposal-list,
+.lw-proposal-brief,
+.lw-proposal-side {
   background: white;
   border: 1px solid var(--proposal-line);
   border-radius: 10px;
+}
+.lw-proposal-list {
   overflow: clip;
 }
-.lw-proposal-request,
-.lw-proposal-detail footer,
-.lw-proposal-channels {
+.lw-proposal-request {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -101,29 +105,38 @@
   padding: 42px 20px;
   text-align: center;
 }
+.lw-proposal-detail {
+  container-type: inline-size;
+}
 .lw-proposal-main {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(235px, 28%);
-  gap: 26px;
-  padding: 24px;
+  grid-template-columns: minmax(0, 1fr) clamp(252px, 27%, 300px);
+  align-items: start;
+  gap: 20px;
+  padding-bottom: 6px;
 }
-.lw-proposal-brief header {
+.lw-proposal-side {
+  position: sticky;
+  top: 0;
+  padding: 20px;
+  box-shadow: 0 2px 6px #47392108;
+}
+.lw-proposal-side > header {
   display: flex;
   align-items: center;
-  gap: 13px;
-  overflow-wrap: anywhere;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 18px;
 }
-.lw-proposal-brief header .lw-proposal-state {
-  margin-left: auto;
+.lw-proposal-side .lw-proposal-state {
+  padding: 3px 9px;
+  border-radius: 5px;
+  background: var(--lw-accent-subtle);
 }
-.lw-proposal-brief h3 {
-  font-size: 19px;
-}
-.lw-proposal-brief h4 {
-  margin: 22px 0 7px;
-}
-.lw-proposal-brief p {
-  color: #38454e;
+.lw-proposal-side > h4 {
+  margin: 18px 0 12px;
+  padding-top: 15px;
+  border-top: 1px solid var(--proposal-line);
 }
 .lw-project-progress {
   display: grid;
@@ -154,10 +167,6 @@
   gap: 13px;
   margin: 0;
 }
-.lw-proposal-main > .lw-proposal-facts {
-  padding-left: 23px;
-  border-left: 1px solid var(--proposal-line);
-}
 .lw-proposal-facts dt {
   color: var(--proposal-sub);
   font-size: 13px;
@@ -167,10 +176,13 @@
   text-align: right;
 }
 .lw-proposal-channels {
-  margin-top: 24px;
+  display: grid;
+  gap: 8px;
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--proposal-line);
 }
 .lw-proposal-channels > span {
-  margin-right: 5px;
   color: var(--proposal-sub);
   font-size: 13px;
 }
@@ -179,23 +191,28 @@
   align-items: center;
   gap: 6px;
 }
+.lw-proposal-channels small {
+  margin-left: auto;
+}
 .lw-proposal-channels button[aria-pressed='true'] small {
   color: inherit;
 }
 .lw-proposal-detail footer {
-  justify-content: flex-end;
-  padding: 15px 24px;
-  border-top: 1px solid var(--proposal-line);
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+  margin-top: 20px;
+}
+.lw-proposal-detail footer :is([data-action='approve'], textarea, [role='status']) {
+  grid-column: 1 / -1;
 }
 .lw-proposal-detail footer > span {
   color: #995023;
-  margin-right: auto;
+  font-size: 13px;
 }
 .lw-proposal-detail textarea {
   resize: vertical;
-  flex: 1;
   padding: 9px 12px;
-  min-width: 180px;
   font: inherit;
   color: inherit;
   background: white;
@@ -214,26 +231,53 @@
   background: var(--lw-accent-hover);
   color: var(--primary-foreground);
 }
-@media (max-width: 940px), (max-height: 640px) {
+@container (max-width: 920px) {
   .lw-proposal-main {
-    padding: 16px;
-    gap: 15px;
+    gap: 12px;
+  }
+  .lw-proposal-side {
+    padding: 15px;
+  }
+}
+@container (max-width: 690px) {
+  .lw-proposal-main {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lw-proposal-side {
+    position: static;
+  }
+}
+@media (max-width: 940px), (max-height: 640px) {
+  .lw-proposal-request {
+    padding: 12px 16px;
   }
   .lw-proposal-list .lw-proposal-row {
     padding: 12px 16px;
     gap: 10px;
     grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) 85px 75px 80px 16px;
   }
-  .lw-proposal-main > .lw-proposal-facts {
-    padding-left: 15px;
-    gap: 9px;
+}
+@media (max-height: 700px) {
+  .lw-proposal-side {
+    padding: 12px 15px;
+    position: static;
   }
-  .lw-proposal-brief h4,
+  .lw-proposal-side > header {
+    margin-bottom: 10px;
+  }
+  .lw-proposal-facts {
+    gap: 6px;
+  }
   .lw-proposal-channels {
-    margin-top: 14px;
+    padding-top: 9px;
+    margin-top: 10px;
+    gap: 5px;
   }
-  .lw-proposal-request,
-  .lw-proposal-detail footer {
-    padding: 12px 16px;
+  .lw-proposal-side footer {
+    margin-top: 10px;
+    gap: 6px;
+  }
+  .lw-proposal-side button {
+    padding-block: 5px;
   }
 }

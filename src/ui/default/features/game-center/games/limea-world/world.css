@@ -157,8 +157,6 @@
 .lw-top,
 .lw-line,
 .lw-between,
-.lw-dock,
-.lw-tools,
 .lw-heading,
 .lw-notice,
 .lw-company,
@@ -222,8 +220,7 @@
 .lw-camera button:hover,
 .lw-top button:hover,
 .lw-heading button:hover,
-.lw .lw-cash:hover,
-.lw-tools button:hover {
+.lw .lw-cash:hover {
   background: var(--lw-accent-subtle);
 }
 .lw:has(.lw-start) {
@@ -325,12 +322,17 @@
   min-width: 120px;
   user-select: text;
 }
+/* 经营入口只在办公室显示，分列画布边缘，留出中央的拖动和缩放区域。 */
 .lw-dock {
-  --lw-icon: 40px;
+  --lw-icon: clamp(44px, min(8vh, 6vw), 96px);
   position: absolute;
-  inset: auto 24px 21px;
-  max-width: 1120px;
-  margin: auto;
+  inset: calc(var(--lw-top) + clamp(76px, 8vh, 112px)) 20px 22px;
+  display: grid;
+  align-items: center;
+  grid-auto-flow: column;
+  grid-template-columns: auto 1fr auto;
+  grid-template-rows: repeat(3, max-content) 1fr auto;
+  gap: clamp(5px, 1.4vh, 22px) 14px;
   pointer-events: none;
 }
 .lw-dock button {
@@ -342,9 +344,7 @@
   pointer-events: none;
 }
 .lw-tools {
-  flex: 1;
-  min-width: 0;
-  gap: 3px;
+  display: contents;
 }
 .lw-tools button {
   position: relative;
@@ -352,16 +352,23 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  flex: 1;
-  padding-block: 3px;
+  justify-self: start;
+  min-width: max(64px, var(--lw-icon));
+  margin-inline: clamp(0px, 2vw - 24px, 24px);
   border-radius: 12px;
-  color: #394751;
-  font-size: 12px;
-  font-weight: 550;
+  color: white;
+  font-size: clamp(13px, 1.65vh, 17px);
+  font-weight: 700;
   white-space: nowrap;
+  text-shadow: 0 2px 3px #162637b3;
+  -webkit-text-stroke: 3px #203047cc;
+  paint-order: stroke fill;
+}
+.lw-tools button:focus-visible {
+  box-shadow: 0 0 0 3px white;
 }
 .lw-tools img {
-  filter: drop-shadow(0 2px 1px #3e27131f);
+  filter: drop-shadow(0 3px 3px #13243461);
 }
 @media (prefers-reduced-motion: no-preference) {
   .lw-tools img {
@@ -373,12 +380,6 @@
   .lw-tools button:active img {
     transform: scale(0.96);
   }
-}
-.lw-tools button[aria-pressed='true'] {
-  background: var(--lw-accent-soft);
-  box-shadow: inset 0 0 0 1px var(--lw-accent-line);
-  color: var(--lw-accent-ink);
-  font-weight: 650;
 }
 .lw-tools button[data-running]::after {
   content: '';
@@ -394,12 +395,14 @@
   position: absolute;
   top: 2px;
   left: calc(50% + var(--lw-icon) * 0.2);
-  font: 700 11px/16px var(--font-ui);
+  font: 700 clamp(11px, 1.4vh, 14px) / 1.55 var(--font-ui);
+  -webkit-text-stroke: 0;
+  text-shadow: none;
   border-radius: 99px;
   background: #d84527;
   color: white;
   padding: 0 4px;
-  min-width: 16px;
+  min-width: 1.55em;
   box-shadow:
     0 0 0 1.5px white,
     0 2px 4px #33160847;
@@ -414,6 +417,7 @@
 }
 .lw .lw-cash {
   --lw-icon: 42px;
+  grid-area: -2 / 1;
   padding-left: 8px;
   gap: 6px;
 }
@@ -437,69 +441,27 @@
   color: inherit;
   font-size: 11px;
 }
-.lw[data-page]:not([data-page='office']) {
-  padding: var(--lw-top) 24px var(--lw-foot);
-}
-/* 办公室把同一组入口分布到画布边缘，留出中央的拖动和缩放区域。 */
-.lw[data-page='office'] .lw-dock {
-  --lw-icon: clamp(44px, min(8vh, 6vw), 96px);
-  inset: calc(var(--lw-top) + clamp(76px, 8vh, 112px)) 20px 22px;
-  max-width: none;
-  display: grid;
-  grid-auto-flow: column;
-  grid-template-columns: auto 1fr auto;
-  grid-template-rows: repeat(4, max-content) 1fr auto;
-  gap: clamp(5px, 1.4vh, 22px) 14px;
-}
-.lw[data-page='office'] .lw-tools {
-  display: contents;
-}
-.lw[data-page='office'] .lw-tools button {
-  justify-self: start;
-  min-width: max(64px, var(--lw-icon));
-  margin-inline: clamp(0px, 2vw - 24px, 24px);
-  padding: 0;
-  color: white;
-  background: transparent;
-  font-size: clamp(13px, 1.65vh, 17px);
-  font-weight: 700;
-  text-shadow: 0 2px 3px #162637b3;
-  -webkit-text-stroke: 3px #203047cc;
-  paint-order: stroke fill;
-}
-.lw[data-page='office'] .lw-tools button:focus-visible {
-  box-shadow: 0 0 0 3px white;
-}
-.lw[data-page='office'] .lw-tools img {
-  filter: drop-shadow(0 3px 3px #13243461);
-}
-.lw[data-page='office'] .lw-tools i {
-  -webkit-text-stroke: 0;
-  text-shadow: none;
-  font-size: clamp(11px, 1.4vh, 14px);
-  min-width: 1.55em;
-  line-height: 1.55;
-}
-.lw[data-page='office'] [data-side='left'] {
+.lw-tools [data-side='left'] {
   grid-column: 1;
 }
-.lw[data-page='office'] .lw-tools [data-side='right'] {
+.lw-tools [data-side='right'] {
   grid-column: 3;
   justify-self: end;
 }
-.lw[data-page='office'] .lw-cash {
-  grid-area: 6 / 1;
-}
-.lw[data-page='office'] .lw-tools [data-side='bottom'] {
+.lw-tools [data-side='bottom'] {
   --lw-icon: 42px;
-  grid-area: 6 / 2;
+  grid-area: -2 / 2;
   margin: 0;
 }
-.lw[data-page='office'] .lw-clock {
-  grid-area: 6 / 3;
+.lw .lw-clock {
+  grid-area: -2 / 3;
   box-shadow:
     0 3px 0 color-mix(in oklab, var(--primary), black 28%),
     0 5px 12px #15273640;
+}
+.lw[data-page]:not([data-page='office']) {
+  /* 为游戏中心底部的回桌面手势留出空间。 */
+  padding: var(--lw-top) 24px 28px;
 }
 .lw-page {
   height: 100%;
@@ -611,11 +573,6 @@
   }
 }
 @media (max-width: 960px) {
-  .lw-dock {
-    inset-inline: 16px;
-    gap: 6px;
-    --lw-icon: 36px;
-  }
   .lw .lw-cash {
     --lw-icon: 35px;
     padding: 5px 8px;
@@ -628,9 +585,6 @@
     padding: 6px 9px;
     gap: 6px;
   }
-  .lw-tools {
-    gap: 1px;
-  }
   .lw[data-page]:not([data-page='office']) {
     padding-inline: 16px;
   }
@@ -640,9 +594,6 @@
   .lw-heading h2 {
     padding-left: 12px;
   }
-  .lw-tools button {
-    font-size: 11px;
-  }
 }
 @media (max-height: 640px) {
   .lw {
@@ -651,9 +602,6 @@
   }
   .lw-heading {
     padding-bottom: 10px;
-  }
-  .lw-dock {
-    bottom: 17px;
   }
   .lw .lw-start {
     padding-block: 8px;
