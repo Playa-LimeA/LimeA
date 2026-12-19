@@ -7,6 +7,7 @@ directories:
 files:
   - out/main/**
   - out/native/limea-file-diff.node
+  - out/native/limea-workspace-search.node
   - out/preload/**
   - out/renderer/**
   - package.json
@@ -22,6 +23,7 @@ asarUnpack:
   - '**/node_modules/@img/**/*'
   - out/main/database-worker.cjs
   - out/native/limea-file-diff.node
+  - out/native/limea-workspace-search.node
   - out/main/plugin-database-worker.cjs
   - out/main/highlight-worker.cjs
   - out/main/knowledge-pdf-worker.mjs

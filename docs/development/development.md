@@ -19,7 +19,9 @@
 
 ## 环境与依赖
 
-构建文件差异模块需要稳定版 Rust（系统编程语言）与 Cargo（Rust 包管理和构建工具），并安装当前平台的链接工具。Windows x64 使用 MSVC（微软 C++ 工具链）及 Windows SDK（开发工具包）。开发启动、内核构建和数据库构建会执行 `pnpm build:diff`，使用 [Cargo.lock](../../native/file-diff/Cargo.lock) 锁定依赖，首次构建需下载依赖。发布时在目标平台和架构构建，`out/native/limea-file-diff.node` 随应用解包到 ASAR（Electron 资源归档）外。用户无需安装 Rust。修改 Rust 源码后重新构建并重启应用。
+构建文件差异和工作区搜索原生模块需要稳定版 Rust（系统编程语言）、Cargo（Rust 包管理和构建工具）及当前平台的链接工具。Windows x64 使用 MSVC（微软 C++ 工具链）及 Windows SDK（开发工具包）。两个模块共用 [Cargo.lock](../../native/Cargo.lock)，首次构建需下载依赖。开发启动和内核构建会执行 `pnpm build:diff` 和 `pnpm build:workspace-search`，数据库构建只需前者。发布时在目标平台和架构构建，`out/native/` 下的两个扩展随应用解包到 ASAR（Electron 资源归档）外。用户无需安装 Rust。修改 Rust 源码后重新构建并重启应用。
+
+`pnpm test:workspace-search` 核对遍历、取消、路径变化、文件名排序和缓存失效。`pnpm bench:workspace-search` 从本地 Git（版本控制系统）历史读取改写前的 `5d89d726`，需要本地包含该提交。脚本在临时目录复制当前 `src`，另建 1 万个文件，交替运行新旧实现。首轮单列，其余轮次报告中位数，逐轮核对扫描状态和结果。文件名搜索分别测量新建索引和缓存查询，均不包含界面输入等待或绘制。
 
 `pnpm test:diff` 将原生输出与旧版 jsdiff（JavaScript 差异库）逐片段对照。`pnpm bench:diff` 比较预览、卡片统计、审查三个入口，首轮含加载时间单列，常规样本预热两次后交替执行 11 次取中位数。计时包含原生调用与结果传输，排除磁盘、数据库、工具预览的最终排版和界面绘制。出现超时的组不计算倍数。大面积改写另以双方相同的 10 秒预算运行 5 次，单独对比完整计算。
 

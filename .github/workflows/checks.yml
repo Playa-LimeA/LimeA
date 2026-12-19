@@ -115,6 +115,8 @@ jobs:
         run: pnpm test:database
       - name: Test - file diff
         run: pnpm test:diff
+      - name: Test - workspace search
+        run: pnpm test:workspace-search
       - name: Test - annotations
         run: pnpm test:annotations
       - name: Test - local images

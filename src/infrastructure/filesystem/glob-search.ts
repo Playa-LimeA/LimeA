@@ -1,4 +1,5 @@
 import { join, relative } from 'node:path';
+import type { directoryBatches } from '../../native/workspace-search.ts';
 import type { FileSearchScope } from '../../harness/ports/file-search.ts';
 import { FileSearchError } from '../../harness/ports/file-search.ts';
 import {
@@ -28,12 +29,14 @@ interface GlobFileInfo {
   identity?: string;
 }
 
-interface GlobSource {
+type GlobSource = {
   root(): Promise<string>;
-  entries(root: string, directory: string): AsyncIterable<GlobDirectoryEntry>;
   inspect(root: string, path: string): Promise<GlobFileInfo>;
   display(path: string): string;
-}
+} & (
+  | { batches: typeof directoryBatches }
+  | { entries(root: string, directory: string): AsyncIterable<GlobDirectoryEntry> }
+);
 
 class ScanLimit extends Error {
   readonly reason: 'time-limit' | 'entry-limit';
@@ -67,41 +70,63 @@ export async function searchGlob(
   let root = '';
   const order = (a: (typeof candidates)[number], b: (typeof candidates)[number]) =>
     b.mtimeMs - a.mtimeMs || (a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
+  const consider = (path: string, mtimeMs: number, identity?: string) => {
+    if (!matcher(relative(root, path).replaceAll('\\', '/'))) return;
+    matchedFiles++;
+    const candidate = { path, mtimeMs, identity };
+    const index = candidates.findIndex((current) => order(candidate, current) < 0);
+    candidates.splice(index < 0 ? candidates.length : index, 0, candidate);
+    if (candidates.length > GLOB_MAX_RESULTS) candidates.pop();
+  };
 
   try {
     check();
     root = await source.root();
-    const walk = async (directory: string): Promise<void> => {
-      check();
-      const before = await source.inspect(root, directory);
-      check();
-      if (!before.isDirectory()) throw new FileSearchError('search-path-changed');
-      for await (const entry of source.entries(root, directory)) {
-        check();
-        if (visitedEntries >= maximum) throw new ScanLimit('entry-limit');
-        visitedEntries++;
-        const path = join(directory, entry.name);
-        if (entry.isSymbolicLink()) continue;
-        if (entry.isDirectory()) {
-          if (!SEARCH_VCS_DIRECTORIES.some((name) => name === entry.name)) await walk(path);
-        } else if (entry.isFile()) {
-          const info = await source.inspect(root, path);
+    check();
+    if ('batches' in source) {
+      for await (const batch of source.batches(root, scope.signal, {
+        maximum,
+        deadline,
+        excluded: SEARCH_VCS_DIRECTORIES,
+      })) {
+        visitedEntries = batch.visited;
+        for (const entry of batch.entries) {
           check();
-          if (!info.isFile()) throw new FileSearchError('search-path-changed');
-          if (!matcher(relative(root, path).replaceAll('\\', '/'))) continue;
-          matchedFiles++;
-          const candidate = { path, mtimeMs: info.mtimeMs, identity: info.identity };
-          const index = candidates.findIndex((current) => order(candidate, current) < 0);
-          candidates.splice(index < 0 ? candidates.length : index, 0, candidate);
-          if (candidates.length > GLOB_MAX_RESULTS) candidates.pop();
+          consider(entry.path, entry.mtimeMs);
         }
+        check();
+        if (batch.status === 'entry-limit' || batch.status === 'time-limit')
+          throw new ScanLimit(batch.status);
       }
-      check();
-      const after = await source.inspect(root, directory);
-      check();
-      if (!after.isDirectory()) throw new FileSearchError('search-path-changed');
-    };
-    await walk(root);
+    } else {
+      // Team sessions enumerate pinned handles and verify the original identities.
+      const walk = async (directory: string): Promise<void> => {
+        check();
+        const before = await source.inspect(root, directory);
+        check();
+        if (!before.isDirectory()) throw new FileSearchError('search-path-changed');
+        for await (const entry of source.entries(root, directory)) {
+          check();
+          if (visitedEntries >= maximum) throw new ScanLimit('entry-limit');
+          visitedEntries++;
+          const path = join(directory, entry.name);
+          if (entry.isSymbolicLink()) continue;
+          if (entry.isDirectory()) {
+            if (!SEARCH_VCS_DIRECTORIES.some((name) => name === entry.name)) await walk(path);
+          } else if (entry.isFile()) {
+            const info = await source.inspect(root, path);
+            check();
+            if (!info.isFile()) throw new FileSearchError('search-path-changed');
+            consider(path, info.mtimeMs, info.identity);
+          }
+        }
+        check();
+        const after = await source.inspect(root, directory);
+        check();
+        if (!after.isDirectory()) throw new FileSearchError('search-path-changed');
+      };
+      await walk(root);
+    }
   } catch (error) {
     if (scope.signal.aborted) throw new FileSearchError('search-cancelled');
     if (!(error instanceof ScanLimit)) throw searchFailure(error);

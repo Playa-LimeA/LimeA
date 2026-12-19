@@ -19,6 +19,7 @@ export function searchFailure(error: unknown): Error {
       error.code === 'workspace-changed' ? error.code : 'search-path-denied',
     );
   const code = error && typeof error === 'object' && 'code' in error ? error.code : undefined;
+  if (code === 'path-changed') return new FileSearchError('search-path-changed');
   return new FileSearchError(
     code === 'ENOENT' || code === 'ENOTDIR'
       ? 'search-path-missing'

@@ -9,12 +9,8 @@ publish = false
 crate-type = ["cdylib"]
 
 [dependencies]
-napi = { version = "3", default-features = false, features = ["napi8", "dyn-symbols"] }
-napi-derive = { version = "3", default-features = false }
+napi.workspace = true
+napi-derive.workspace = true
 
 [build-dependencies]
-napi-build = "2"
-
-[profile.release]
-strip = "symbols"
-lto = "thin"
+napi-build.workspace = true

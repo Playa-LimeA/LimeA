@@ -1,4 +1,4 @@
-import { opendir } from 'node:fs/promises';
+import { directoryBatches } from '../../native/workspace-search.ts';
 import { searchGlob } from './glob-search.ts';
 import { grepFiles } from './grep-search.ts';
 import type { FileSearch } from '../../harness/ports/file-search.ts';
@@ -21,9 +21,7 @@ export function createFileSearch(
           root: async () =>
             (await resolveSearchTarget(scope.approvedSearchPath ?? input.path ?? '.', scope, true))
               .path,
-          async *entries(_root, directory) {
-            yield* await opendir(directory);
-          },
+          batches: directoryBatches,
           inspect: inspectSearchEntry,
           display: (path) => displaySearchPath(scope.workspaceRoot, path),
         },

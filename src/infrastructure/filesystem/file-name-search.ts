@@ -1,5 +1,5 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
-import { setImmediate as yieldTask } from 'node:timers/promises';
+import { createNameIndex, matchNames, type NameIndex } from '../../native/workspace-search.ts';
 import {
   FileBrowserError,
   relativePathSchema,
@@ -34,7 +34,8 @@ export const FILE_NAME_SEARCH_ARGS = [
   ...EXCLUDED.flatMap((name) => ['--glob', `!${name}/**`, '--glob', `!**/${name}/**`]),
 ];
 interface Index {
-  paths: string[];
+  paths: NameIndex;
+  count: number;
   bytes: number;
   builtAt: number;
   stale: boolean;
@@ -47,6 +48,7 @@ interface Scan {
   child?: ChildProcessWithoutNullStreams;
   stopping: boolean;
   invalidated: boolean;
+  removed: Set<string>;
 }
 
 /** 候选扫描按工作区共享；signal 只移除当前消费者，最后一名退出才终止进程。 */
@@ -60,6 +62,13 @@ export function createFileNameSearch(
   const resolveEngine = runtime.resolveEngine ?? createRipgrepResolver(resourcesDirectory);
   const scans = new Map<string, Scan>();
   const cache = new Map<string, Index>();
+  const shutdown = new AbortController();
+  const queries = new Set<{
+    key: string;
+    index: Index;
+    removed: Set<string>;
+    task: Promise<string[]>;
+  }>();
   let liveChildren = 0;
   let disposed = false;
 
@@ -68,19 +77,22 @@ export function createFileNameSearch(
       consumers: new Set(),
       stopping: false,
       invalidated: false,
+      removed: new Set(),
       promise: undefined!,
     };
     scans.set(key, job);
     job.promise = (async (): Promise<Index> => {
       const engine = await resolveEngine();
       if (job.stopping || disposed) throw new FileBrowserError('cancelled');
+      const paths = createNameIndex();
       return new Promise<Index>((resolveIndex, reject) => {
         const child = runtime.spawn
           ? runtime.spawn(engine, FILE_NAME_SEARCH_ARGS, root)
           : spawn(engine, FILE_NAME_SEARCH_ARGS, { cwd: root, windowsHide: true, stdio: 'pipe' });
         job.child = child;
         liveChildren++;
-        const paths: string[] = [];
+        const decoder = new TextDecoder('utf-8', { fatal: true });
+        let count = 0;
         let bytes = 0,
           carry = Buffer.alloc(0),
           stderr = '',
@@ -94,14 +106,13 @@ export function createFileNameSearch(
         child.stdout.on('data', (chunk: Buffer) => {
           if (reason || job.stopping) return;
           const input = carry.length ? Buffer.concat([carry, chunk]) : chunk;
+          const batch: string[] = [];
           let start = 0,
             end: number;
           while ((end = input.indexOf(0, start)) >= 0) {
             let path: string;
             try {
-              path = new TextDecoder('utf-8', { fatal: true })
-                .decode(input.subarray(start, end))
-                .replace(/^\.\//, '');
+              path = decoder.decode(input.subarray(start, end)).replace(/^\.\//, '');
               if (process.platform === 'win32') path = path.replaceAll('\\', '/');
             } catch {
               stop('io');
@@ -110,7 +121,7 @@ export function createFileNameSearch(
             start = end + 1;
             if (!relativePathSchema.safeParse(path).success) continue;
             const length = Buffer.byteLength(path);
-            if (paths.length >= 200_000) {
+            if (count >= 200_000) {
               stop('candidate-limit');
               break;
             }
@@ -118,8 +129,17 @@ export function createFileNameSearch(
               stop('byte-limit');
               break;
             }
-            paths.push(path);
+            batch.push(path);
+            count++;
             bytes += length;
+          }
+          if (batch.length) {
+            const joined = batch.join('\0');
+            try {
+              paths.append(joined, joined.toLowerCase());
+            } catch {
+              stop('io');
+            }
           }
           carry = Buffer.from(input.subarray(start));
           if (carry.length > 32768) stop('io');
@@ -145,6 +165,7 @@ export function createFileNameSearch(
           if (carry.length && !reason) reason = 'io';
           resolveIndex({
             paths,
+            count,
             bytes,
             builtAt: Date.now(),
             stale: false,
@@ -162,7 +183,7 @@ export function createFileNameSearch(
           while (
             cache.size > 2 ||
             [...cache.values()].reduce((sum, item) => sum + item.bytes, 0) > 32 * 1024 * 1024 ||
-            [...cache.values()].reduce((sum, item) => sum + item.paths.length, 0) > 200_000
+            [...cache.values()].reduce((sum, item) => sum + item.count, 0) > 200_000
           )
             cache.delete(cache.keys().next().value!);
         }
@@ -176,50 +197,29 @@ export function createFileNameSearch(
   }
 
   async function match(
+    key: string,
     index: Index,
     query: string,
     scope: string | undefined,
     signal: AbortSignal,
+    removed = new Set<string>(),
   ): Promise<FileSearchResult> {
-    const normalized = query.toLowerCase();
-    const selected: { path: string; tier: number; position: number }[] = [];
-    const compare = (a: (typeof selected)[number], b: (typeof selected)[number]) =>
-      a.tier - b.tier ||
-      a.position - b.position ||
-      a.path.length - b.path.length ||
-      (a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
-    for (let indexPath = 0; indexPath < index.paths.length; indexPath++) {
-      if (indexPath % 2048 === 0) {
-        signal.throwIfAborted();
-        await yieldTask();
-      }
-      const path = index.paths[indexPath]!;
-      if (scope && scope !== '.' && !path.startsWith(scope + '/')) continue;
-      const basename = path.slice(path.lastIndexOf('/') + 1).toLowerCase();
-      const namePosition = basename.indexOf(normalized);
-      const pathPosition = path.toLowerCase().indexOf(normalized);
-      if (pathPosition < 0) continue;
-      const item = {
-        path,
-        tier: basename === normalized ? 0 : namePosition === 0 ? 1 : namePosition > 0 ? 2 : 3,
-        position: namePosition >= 0 ? namePosition : pathPosition,
-      };
-      let low = 0,
-        high = selected.length;
-      while (low < high) {
-        const mid = (low + high) >>> 1;
-        if (compare(item, selected[mid]!) < 0) high = mid;
-        else low = mid + 1;
-      }
-      if (low < 200) {
-        selected.splice(low, 0, item);
-        if (selected.length > 200) selected.pop();
-      }
+    const task = matchNames(index.paths, query, scope, AbortSignal.any([signal, shutdown.signal]));
+    const active = { key, index, removed, task };
+    queries.add(active);
+    let selected: string[];
+    try {
+      selected = await task;
+    } finally {
+      queries.delete(active);
     }
     let bytes = 0;
-    const results = selected.flatMap((item) => {
-      bytes += Buffer.byteLength(JSON.stringify(item.path)) + 1;
-      return bytes <= 256 * 1024 - 8192 ? [item.path] : [];
+    const results = selected.flatMap((path) => {
+      for (const deleted of removed) {
+        if (path === deleted || path.startsWith(deleted + '/')) return [];
+      }
+      bytes += Buffer.byteLength(JSON.stringify(path)) + 1;
+      return bytes <= 256 * 1024 - 8192 ? [path] : [];
     });
     return {
       results,
@@ -246,7 +246,7 @@ export function createFileNameSearch(
         cache.delete(key);
         cache.set(key, cached);
         attached?.();
-        return match(cached, query, scope, signal);
+        return match(key, cached, query, scope, signal);
       }
       let job = scans.get(key);
       if (job?.stopping) {
@@ -278,7 +278,7 @@ export function createFileNameSearch(
       if (signal.aborted) onAbort();
       try {
         const index = await Promise.race([owned.promise, aborted.promise]);
-        return await match(index, query, scope, signal);
+        return await match(key, index, query, scope, signal, owned.removed);
       } finally {
         signal.removeEventListener('abort', onAbort);
         release();
@@ -287,14 +287,17 @@ export function createFileNameSearch(
     },
     invalidate(key: string, removed?: string) {
       const job = scans.get(key);
-      if (job) job.invalidated = true;
+      if (job) {
+        job.invalidated = true;
+        if (removed) job.removed.add(removed);
+      }
       const index = cache.get(key);
-      if (index) {
-        index.stale = true;
-        if (removed)
-          index.paths = index.paths.filter(
-            (path) => path !== removed && !path.startsWith(removed + '/'),
-          );
+      if (index) index.stale = true;
+      // An in-flight reader can still hold a previous index after cache eviction.
+      for (const reader of queries) {
+        if (reader.key !== key) continue;
+        reader.index.stale = true;
+        if (removed) reader.removed.add(removed);
       }
     },
     diagnostics: () => ({
@@ -305,11 +308,15 @@ export function createFileNameSearch(
     }),
     async dispose() {
       disposed = true;
+      shutdown.abort(new FileBrowserError('cancelled'));
       for (const job of scans.values()) {
         job.stopping = true;
         job.child?.kill();
       }
-      await Promise.allSettled([...scans.values()].map((job) => job.promise));
+      await Promise.allSettled([
+        ...[...scans.values()].map((job) => job.promise),
+        ...[...queries].map((reader) => reader.task),
+      ]);
       cache.clear();
     },
   };

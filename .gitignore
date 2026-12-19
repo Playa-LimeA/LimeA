@@ -14,6 +14,7 @@
 # 依赖、构建及验证产物
 node_modules/
 /out/
+/native/target/
 /native/*/target/
 /dist/
 /packages/*/dist/

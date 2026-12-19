@@ -1,4 +1,4 @@
-LimeA file diff | Rust dependencies, including build dependencies
+LimeA file diff and workspace search | Rust dependencies, including build dependencies
 
 bitflags 2.13.2, cfg-if 1.0.5, ctor 1.0.15, futures 0.3.34, futures-channel 0.3.34, futures-core 0.3.34, futures-executor 0.3.34, futures-io 0.3.34, futures-macro 0.3.34, futures-sink 0.3.34, futures-task 0.3.34, futures-util 0.3.34, libc 0.2.191, link-section 0.19.5, nohash-hasher 0.2.0, pin-project-lite 0.2.19, proc-macro2 1.0.107, quote 1.0.47, rustc-hash 2.1.5, syn 3.0.10, unicode-ident 1.0.27, unicode-segmentation 1.14.0, windows-link 0.2.1
 ========================================================================

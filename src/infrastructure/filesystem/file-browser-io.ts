@@ -1,5 +1,6 @@
 import { constants } from 'node:fs';
-import { lstat, open, opendir, stat } from 'node:fs/promises';
+import { lstat, open, stat } from 'node:fs/promises';
+import { directoryBatches } from '../../native/workspace-search.ts';
 import { join, relative, sep, extname } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { fileTypeFromBuffer } from 'file-type';
@@ -22,6 +23,7 @@ export { fileIdentity } from './workspace-path.ts';
 export function browserFailure(error: unknown): FileBrowserError {
   if (error instanceof FileBrowserError) return error;
   const code = error && typeof error === 'object' && 'code' in error ? error.code : '';
+  if (code === 'path-changed') return new FileBrowserError('version-changed');
   return new FileBrowserError(
     code === 'ENOENT' || code === 'ENOTDIR' || code === 'read-file-missing'
       ? 'entry-missing'
@@ -79,40 +81,22 @@ export async function readBrowserDirectory(root: string, requested: string, sign
   const entries: DirectoryEntry[] = [];
   let bytes = 0;
   let exceeded: 'items' | 'bytes' | undefined;
-  const directory = await opendir(path, { bufferSize: 512 });
-  try {
-    for await (const entry of directory) {
+  const directory = relativeBrowserPath(root, path);
+  const prefix = directory === '.' ? '' : directory + '/';
+  listing: for await (const batch of directoryBatches(path, signal)) {
+    for (const entry of batch.entries) {
       signal.throwIfAborted();
-      const relativePath = relativeBrowserPath(root, join(path, entry.name));
+      const relativePath = prefix + entry.path;
       // 当前协议不表示 Windows 设备/ADS 等名称，也不把 POSIX 反斜杠悄悄改成路径段。
       if (!relativePathSchema.safeParse(relativePath).success) continue;
-      let kind: DirectoryEntry['kind'] = entry.isSymbolicLink()
-        ? 'symlink'
-        : entry.isDirectory()
-          ? 'directory'
-          : entry.isFile()
-            ? 'file'
-            : 'unknown';
-      if (kind === 'unknown') {
-        const info = await lstat(join(path, entry.name)).catch(() => null);
-        kind = info?.isSymbolicLink()
-          ? 'symlink'
-          : info?.isDirectory()
-            ? 'directory'
-            : info?.isFile()
-              ? 'file'
-              : 'unknown';
-      }
-      const item = { relativePath, name: entry.name, kind };
+      const item = { relativePath, name: entry.path, kind: entry.kind };
       bytes += Buffer.byteLength(JSON.stringify(item)) + 1;
       if (entries.length >= FILE_LIMITS.directoryItems || bytes > FILE_LIMITS.directoryBytes) {
         exceeded = entries.length >= FILE_LIMITS.directoryItems ? 'items' : 'bytes';
-        break;
+        break listing;
       }
       entries.push(item);
     }
-  } finally {
-    await directory.close().catch(() => {}); // for-await 同样负责正常关闭。
   }
   if ((await resolveBrowserPath(root, requested)) !== path)
     throw new FileBrowserError('version-changed');
@@ -122,7 +106,7 @@ export async function readBrowserDirectory(root: string, requested: string, sign
   const observedCount = entries.length + (exceeded ? 1 : 0);
   if (exceeded)
     return {
-      relativePath: relativeBrowserPath(root, path),
+      relativePath: directory,
       kind: 'too-large' as const,
       entries: [],
       observedCount,
@@ -135,7 +119,7 @@ export async function readBrowserDirectory(root: string, requested: string, sign
       (a.relativePath < b.relativePath ? -1 : a.relativePath > b.relativePath ? 1 : 0),
   );
   return {
-    relativePath: relativeBrowserPath(root, path),
+    relativePath: directory,
     kind: 'complete' as const,
     entries,
     totalCount: entries.length,

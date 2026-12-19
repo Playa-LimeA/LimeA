@@ -12,7 +12,9 @@
 
 ## 复用方案与引擎选择
 
-Glob 使用 Node.js 标准库 `fs.promises.opendir` 逐目录读取，模式匹配复用 picomatch（文件路径模式匹配库），显式设置 `dot: true`。这替代自写 glob 解析器，同时允许在枚举每个目录项前核对访问预算、取消和 VCS 排除规则。picomatch 是成熟的纯 JavaScript 库，需在实施时添加并锁定直接依赖，不能依赖锁文件中已有的传递依赖；LimeA 仅保留路径授权、遍历预算和排序适配。[picomatch 选项](https://github.com/micromatch/picomatch#options)
+工作区 Glob 先在后台核对搜索根和授权，再由 [Rust（系统编程语言）遍历模块](../../native/workspace-search/src/walk.rs)在工作线程中深度优先枚举。进入和离开目录时核对路径，逐文件核对类型和规范路径，不跟随链接。每批至多访问 512 个目录项，累计路径达到 256 KiB 或有结果且本批已用 10 毫秒时也会交回。各批共享一次搜索的总预算，取消、失败或提前截断时释放目录栈。
+
+工作区和团队私聊共用 [Glob 匹配与结果整理](../../src/infrastructure/filesystem/glob-search.ts)。picomatch（文件路径模式匹配库）沿用 `dot: true` 等[匹配选项](https://github.com/micromatch/picomatch#options)。返回前按各自的授权方式复核候选文件。团队私聊维持独立的 Windows 句柄枚举。
 
 不直接采用 `fs.promises.glob` 默认行为。2026-10-18 在 Node.js 24.18.0 的临时目录中实测：`*` / `**/*` 不包含 `.env`、`src/.eslintrc` 或隐藏目录中的文件；传入已取消的 `signal` 仍会枚举结果。Node 24 的公开选项也没有 `dot` 或 `signal`。API 稳定不代表满足本方案的隐藏文件和取消契约，不能靠丢弃迭代结果宣称底层扫描已停止。[Node.js 文件系统 API](https://nodejs.org/docs/latest-v24.x/api/fs.html#fspromisesglobpattern-options)
 
@@ -91,7 +93,7 @@ WASM 候选 `ripgrep@0.3.1` 已因源码契约不通过而淘汰：公开包装�
 ## LimeA 接入范围
 
 1. 在 `shared/contracts/tools` 增加 Glob / Grep 输入、输出和错误模式；将两种名称加入 `ToolName`、输入输出解析、工具结果预算及消息恢复校验。
-2. 新增 Harness `FileSearch` 端口，接口只接受已规范化的根路径、搜索参数和 `AbortSignal`。基础设施分别承载 Node Glob 遍历和原生 Grep 引擎，业务工具只负责模式校验、结果整理和模型描述。
+2. Harness（执行内核）的 `FileSearch` 端口接收根路径、搜索参数和取消信号。基础设施负责工作区原生遍历和 Grep 引擎，业务工具负责参数校验和结果展示。
 3. 把读取授权门从只接受 `file_path` 扩为可核验文件或目录根；外部目录审批明确为递归只读范围。完全访问仍通过现有文件读取能力，不复用命令沙箱执行器。
 4. 固定工具表顺序为 Read、Glob、Grep、Edit、Write、shell、job。更新 shell 工具描述，优先推荐 Glob / Grep 搜索和专用文件工具，避免模型用命令搜索项目。
 5. 当前[迁移清单](../../src/infrastructure/database/migrations/manifest.json)已包含随 Edit / Write 提交的 `0011_file_mutation_tools`，不是预留空号。基于该清单追加 `0012_search_tools` 扩展工具名约束；实施前再核对下一可用编号。保留并复制已有执行、审批、消息和命令记录，历史迁移保持冻结，不新增搜索专用表。
@@ -114,13 +116,13 @@ Glob 固定 30 秒、50,000 个访问目录项、100 条结果、总结果不超
 ## 后续备选
 
 - 若将来提供显式拒绝路径规则，可把规则编译成搜索引擎的排除条件，在遍历和结果阶段都过滤，避免被拒路径出现在结果中。引擎参数只是优化，不能替代已有路径授权和链接检查；当前没有这类规则时不提前搭建配置体系。
-- Grep 已选择 `@vscode/ripgrep`，Glob 后续可另行评估复用 `rg --files --hidden --no-ignore --null`，保留 VCS 排除和应用侧 mtime 降序。`--null` 用于可靠解析特殊文件名。它必须满足同样的隐藏、ignore、链接、访问预算和取消契约；输出文件数不等于访问目录项数，无法验证该上限时继续使用标准库遍历和 picomatch，不因共用引擎而放宽语义。
+- `rg --files` 适用于侧栏文件名搜索。它的输出不包含已访问的目录、链接等条目，不能直接用于执行 Glob 的访问上限。
 
 实施顺序为 Glob 端到端、Grep 候选验证、Grep 与审批/界面回归；已按该顺序接入。首版不开放 macOS、Linux 或其他架构的“已验收”声明；搜索代码通道与命令沙箱支持范围分别记录。
 
 ## 实施与验证
 
-- 直接依赖固定为 `picomatch@4.0.7`、`@vscode/ripgrep@1.18.0`；不复制它们的解析或搜索实现。
+- 直接依赖固定为 `picomatch@4.0.7`、`@vscode/ripgrep@1.18.0`。原生构建、回归测试和新旧性能对照方法见[开发说明](../development/development.md)。
 - `pnpm test:search-tools` 覆盖真实文件、三种输出模式、权限、取消、超时、结果限制及数据库重启；`pnpm test:search-tools:electron` 覆盖桌面三协议调用、展开详情、外部审批及恢复。`pnpm check` 核对格式、类型和冻结迁移。
 - 固定注册 Read、Glob、Grep、Edit、Write、shell、job；追加迁移 `0012_search_tools`，旧迁移没有改动。完整结果保存在工具记录中，消息只带摘要，展开时按执行标识读取。
 - 文件通道复用现有规范化、授权与前后路径复核，不是命令沙箱。检查会拒绝已发现的链接或根变更；没有声称宿主文件系统检查能在恶意并发替换下提供内核级原子隔离。
@@ -130,7 +132,7 @@ Glob 固定 30 秒、50,000 个访问目录项、100 条结果、总结果不超
 
 Windows x64 / Node.js 24.18.0 / Electron 44.7.0：`pnpm check`、生产构建、138 项内核与工具测试、数据库迁移测试、搜索与既有读取的桌面三协议测试通过。使用 `electron-builder --dir --win` 生成的 `release/win-unpacked/LimeA.exe`，以独立 `--user-data-dir` 再跑搜索界面测试通过，确认实际 ASAR 外资源定位、摘要校验、原生搜索及重启恢复；未运行 NSIS 安装/卸载流程。
 
-50,100 个生成文件附带隐藏项、ignore 和 VCS 目录的单次压力检查：Glob 访问 50,000 项后停止，返回 100 条，约 26.38 秒，明确标记 `entry-limit` 与不完整；Grep 高命中内容搜索返回 100 条并截断，约 188 毫秒；无命中完整扫描约 16.39 秒。以上只是单次压力记录，不能替代跨平台或两轮性能比较。
+以下为改写前的单次压力记录。50,100 个生成文件附带隐藏项、忽略规则和版本控制目录。Glob 访问 50,000 项后停止，返回 100 条，约 26.38 秒，标记 `entry-limit` 与不完整。Grep 高命中内容搜索返回 100 条并截断，约 188 毫秒，无命中完整扫描约 16.39 秒。
 
 候选探针需要先独立安装开发依赖：`pnpm --dir node_modules/.cache/limea-search-probe add ripgrep@0.3.1 @vscode/ripgrep@1.18.0 --ignore-scripts`，随后执行 `pnpm probe:search-engines`；加 `--benchmark` 才运行完整对比，不自动把失败候选加入产品依赖。
 

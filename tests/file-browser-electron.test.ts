@@ -15,6 +15,20 @@ import {
 import type { DesktopApi } from '../src/shared/contracts/app.ts';
 declare const window: Window & { limea: DesktopApi };
 
+async function createFileProfile(prefix: string) {
+  const profile = await mkdtemp(join(tmpdir(), prefix));
+  // The packaged application ignores LIMEA_SKIP_FIRST_LAUNCH. Open the main window
+  // with an initialized test profile, just as in the file-change desktop tests.
+  if (process.env['LIMEA_FILE_TEST_EXECUTABLE']) {
+    await mkdir(join(profile, 'settings'));
+    await writeFile(
+      join(profile, 'settings', 'first-launch.json'),
+      JSON.stringify({ version: 1, status: 'skipped' }),
+    );
+  }
+  return profile;
+}
+
 function launchFileApplication(profile: string, environment?: NodeJS.ProcessEnv) {
   const env: NodeJS.ProcessEnv = {
     ...process.env,
@@ -122,7 +136,7 @@ async function assertReadingLine(page: Page, lineIndex: number, offset?: number)
 }
 
 test('真实桌面文件树按需展开、预览与搜索，返回后重建视图', { timeout: 90_000 }, async () => {
-  const profile = await mkdtemp(join(tmpdir(), 'limea-files-electron-'));
+  const profile = await createFileProfile('limea-files-electron-');
   let application: ElectronApplication | undefined;
   try {
     application = await launchFileApplication(profile);
@@ -477,7 +491,7 @@ test(
   '文件区外部打开定位当前文件、反馈失败并在重启后保留应用选择',
   { timeout: 60_000 },
   async () => {
-    const profile = await mkdtemp(join(tmpdir(), 'limea-external-file-test-'));
+    const profile = await createFileProfile('limea-external-file-test-');
     const manager =
       process.platform === 'win32'
         ? '文件资源管理器'

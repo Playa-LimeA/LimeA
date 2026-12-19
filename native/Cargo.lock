@@ -146,6 +146,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "limea-workspace-search"
+version = "0.1.0"
+dependencies = [
+ "memchr",
+ "napi",
+ "napi-build",
+ "napi-derive",
+]
+
+[[package]]
 name = "link-section"
 version = "0.19.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"

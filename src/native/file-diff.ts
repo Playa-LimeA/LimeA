@@ -1,6 +1,4 @@
-import { createRequire } from 'node:module';
-import { basename, dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { loadNative } from './load.ts';
 import type { FileChangeDiffHunk } from '../shared/contracts/file-change-diff.ts';
 
 interface Patch {
@@ -30,16 +28,7 @@ interface FileDiffEngine {
 let engine: FileDiffEngine | undefined;
 
 function load() {
-  if (engine) return engine;
-  // Source, tsc's out/{storage,execution}/native and Electron's out/main[/chunks].
-  // Never resolve a native library from the user's workspace or current directory.
-  const url = import.meta.url;
-  const dir = dirname(fileURLToPath(url)).replace(/app\.asar(?=[\\/])/, 'app.asar.unpacked');
-  const out = url.endsWith('.ts')
-    ? resolve(dir, '../../out')
-    : resolve(dir, basename(dir) === 'main' ? '..' : '../..');
-  const binary = resolve(out, 'native/limea-file-diff.node');
-  engine = createRequire(url)(binary) as FileDiffEngine;
+  engine ??= loadNative('file-diff') as FileDiffEngine;
   return engine;
 }
 

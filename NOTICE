@@ -338,10 +338,10 @@ Typeset 排版样式来自 https://ui.shadcn.com/typeset.css，保存在 src/ui/
 完整许可:         LICENSES/Kevin-MacLeod-Music-LICENSE.txt
 
 ================================================================================
-27. 文件行差异原生模块
+27. 文件行差异与工作区搜索原生模块
 ================================================================================
-模块:             LimeA 自有 Rust 行差异实现，使用 napi-rs 接入 Node-API
-来源:             https://github.com/napi-rs/napi-rs
-依赖:             napi 3.17.0、napi-derive 3.8.0 等，版本见 native/file-diff/Cargo.lock
-分发:             out/native/limea-file-diff.node
-完整声明:         LICENSES/File-Diff-Dependencies.txt、LICENSE
+模块:             LimeA 自有 Rust 行差异、目录遍历和文件名搜索实现，使用 napi-rs 接入 Node-API
+来源:             https://github.com/napi-rs/napi-rs、https://github.com/BurntSushi/memchr
+依赖:             napi 3.17.0、napi-derive 3.8.0、memchr 2.8.4 等，版本见 native/Cargo.lock
+分发:             out/native/limea-file-diff.node、out/native/limea-workspace-search.node
+完整声明:         LICENSES/Rust-Dependencies.txt、LICENSE
