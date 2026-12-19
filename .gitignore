@@ -9,6 +9,7 @@
 
 # 本机专用的界面设计上下文
 /PRODUCT.md
+/.impeccable/
 
 # 依赖、构建及验证产物
 node_modules/
