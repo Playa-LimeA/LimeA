@@ -4,6 +4,8 @@ import type { ModelDriver, ModelEvent } from '../../harness/ports/model-driver.t
 import type { ToolDefinition } from '../../harness/ports/tool.ts';
 import {
   chatProposalSchema,
+  chatRevisionSchema,
+  reviseProposalName,
   submitProposalName,
 } from '../../shared/games/limea-world/chat-proposal.ts';
 import { replyTableName, replyTableSchema } from '../../shared/games/reply-table.ts';
@@ -26,13 +28,34 @@ const proposalTool: ToolDefinition = {
   inputSchema: chatProposalSchema,
   execute: privateResultOnly,
 };
+const revisionTool: ToolDefinition = {
+  name: reviseProposalName,
+  description:
+    '按老板要求修改指定的待审批提案。projectId 填原提案编号，changes 只填需要改动的字段，至少一项。cost 是修改后的总预算。note 回复老板本次改了什么。调用后直接结束发言，不再调用其他工具。',
+  inputSchema: chatRevisionSchema,
+  execute: privateResultOnly,
+};
 
 type Call = Extract<ModelEvent, { type: 'tool-call' }>;
 type Finish = Extract<ModelEvent, { type: 'finish' }>;
 type ReplyTools = Pick<
   Parameters<GameModelGateway['request']>[0],
-  'beginTableReply' | 'submitProposal'
+  'beginTableReply' | 'submitProposal' | 'reviseProposal'
 >;
+
+function acceptProposal(call: Call, { submitProposal, reviseProposal }: ReplyTools) {
+  if (call.name === reviseProposalName && reviseProposal) {
+    const revision = chatRevisionSchema.safeParse(call.input);
+    if (!revision.success) throw new Error('game-reply-invalid-revision');
+    return reviseProposal(revision.data);
+  }
+  if (call.name === submitProposalName && submitProposal) {
+    const draft = chatProposalSchema.safeParse(call.input);
+    if (!draft.success) throw new Error('game-reply-invalid-proposal');
+    return submitProposal(draft.data);
+  }
+  throw new Error('game-reply-invalid-tool');
+}
 
 function checkedHistory(call: Call, finish: Finish): ModelMessage[] {
   // 供应商的推理签名等只在本次私有调用中回传。没有原消息时按实际调用补齐。
@@ -70,15 +93,16 @@ function tableFeedback(call: Call): ModelMessage {
   };
 }
 
-/** 每席发言首轮可选一个工具。提案直接完成发言，表格续轮和私有模型的纠正只能提交正文。 */
-export function withGameReplyTools(
-  driver: ModelDriver,
-  { beginTableReply, submitProposal }: ReplyTools,
-): ModelDriver {
-  if (driver.toolsSupported === false || (!beginTableReply && !submitProposal)) return driver;
+/** 首轮只能选择一项。提交或修改提案直接完成发言，表格续轮和纠正只能提交正文。 */
+export function withGameReplyTools(driver: ModelDriver, handlers: ReplyTools): ModelDriver {
+  const { beginTableReply, submitProposal, reviseProposal } = handlers;
+  if (driver.toolsSupported === false || (!beginTableReply && !submitProposal && !reviseProposal))
+    return driver;
+  if (submitProposal && reviseProposal) throw new Error('game-reply-conflicting-tools');
   const choices = [
     ...(beginTableReply ? [tableTool] : []),
     ...(submitProposal ? [proposalTool] : []),
+    ...(reviseProposal ? [revisionTool] : []),
   ];
   let first = true;
   let feedback: ModelMessage[] = [];
@@ -145,18 +169,15 @@ export function withGameReplyTools(
         )
           throw new Error('game-reply-invalid-tool');
         const history = checkedHistory(call, finish);
-        if (call.name === submitProposalName && submitProposal) {
-          const draft = chatProposalSchema.safeParse(call.input);
-          if (!draft.success) throw new Error('game-reply-invalid-proposal');
+        if (call.name !== replyTableName) {
           // 先等整条流结束，再把发言映射回私有模型原有的结果格式，不追加模型请求。
-          const value = submitProposal(draft.data);
+          const value = acceptProposal(call, handlers);
           input.signal.throwIfAborted();
           yield { type: 'tool-call', id: call.id, name: respond.name, input: value };
           yield finish;
           return;
         }
-        if (call.name !== replyTableName || !beginTableReply)
-          throw new Error('game-reply-invalid-tool');
+        if (!beginTableReply) throw new Error('game-reply-invalid-tool');
         const table = replyTableSchema.safeParse(call.input);
         if (!table.success) throw new Error('game-reply-invalid-table');
         feedback = [...history, tableFeedback(call)];

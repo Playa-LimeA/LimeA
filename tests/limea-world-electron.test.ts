@@ -1160,6 +1160,7 @@ test(
               const card = team.locator('[data-message=studio] [data-chat-proposal="3"]');
               await card.waitFor();
               assert.match(await card.innerText(), /小票管家/);
+              assert.match(await card.innerText(), /9,000.*3\s*(?:天|days)/);
               await settled();
               await shot('chat-proposal');
               const draft = '如果只做小票识别，能提前几天上线？';
@@ -1167,6 +1168,7 @@ test(
               await card.click();
               const fromChat = page.locator('[data-project-detail="3"]');
               await fromChat.locator('[data-brief] svg[role=img]').waitFor();
+              const originalBrief = await fromChat.locator('[data-brief]').innerText();
               assert.equal(await fromChat.locator('[data-state=idea]').count(), 1);
               assert.ok(await fromChat.locator('[data-action=approve]').isEnabled());
               await settled();
@@ -1175,6 +1177,41 @@ test(
               await card.waitFor();
               assert.equal(await studio.getAttribute('aria-pressed'), 'true');
               assert.equal(await composer.inputValue(), draft);
+              assert.ok(await card.evaluate((el) => el === document.activeElement));
+
+              // 引用时带上稳定编号。修订回执和旧卡都指向同一个待批项目。
+              await composer.fill('');
+              await card.hover();
+              await team
+                .locator('[data-message=studio]:has([data-chat-proposal="3"]) [data-action=quote]')
+                .click();
+              const quote = await composer.inputValue();
+              assert.match(quote, /^> .+ · (?:提案|Proposal) #3《小票管家》\n\n$/);
+              await composer.fill(quote + '这个提案预算有点高，帮我改到 5000 元');
+              await composer.press('Enter');
+              const receipt = team.locator('[data-message=studio] [data-chat-revision="3"]');
+              await receipt.waitFor();
+              assert.match(await receipt.innerText(), /9,000[\s\S]*5,000/);
+              assert.equal(await team.locator('[data-chat-proposal]').count(), 1);
+              assert.match(await card.innerText(), /5,000.*2\s*(?:天|days)/);
+              await page.mouse.move(4, 4);
+              await shot('chat-revision');
+              const followupDraft = '这版预算能覆盖哪些交付内容？';
+              await composer.fill(followupDraft);
+              await receipt.click();
+              await fromChat.locator('[data-brief] svg[role=img]').waitFor();
+              assert.equal(await fromChat.locator('[data-brief]').innerText(), originalBrief);
+              const facts = fromChat.locator('.lw-proposal-facts dd');
+              assert.match(await facts.nth(0).innerText(), /5,000/);
+              assert.match(await facts.nth(1).innerText(), /^2\s*(?:天|days)$/);
+              assert.equal(await fromChat.locator('[data-state=idea]').count(), 1);
+              await settled();
+              await shot('chat-revision-detail');
+              await page.keyboard.press('Escape');
+              await receipt.waitFor();
+              assert.ok(await receipt.evaluate((el) => el === document.activeElement));
+              assert.equal(await studio.getAttribute('aria-pressed'), 'true');
+              assert.equal(await composer.inputValue(), followupDraft);
               await team.locator('[data-action=office]').click();
               assert.equal(await page.locator('[data-tool=ideas] i').innerText(), '2');
               assert.match(await page.locator('.lw-cash').innerText(), /97,000/);
@@ -1183,7 +1220,9 @@ test(
               await page.locator('[data-tool=ideas]').click();
               await rows.first().waitFor();
               assert.equal(await rows.count(), 2);
-              await panel.locator('[data-project-id="3"]').click();
+              const revised = panel.locator('[data-project-id="3"]');
+              assert.match(await revised.innerText(), /5,000[\s\S]*2\s*(?:天|days)/);
+              await revised.click();
               const diagram = panel.locator('[data-brief] svg[role=img]');
               await diagram.waitFor();
               assert.equal(await diagram.locator('text').count(), 3);
@@ -1483,6 +1522,8 @@ test(
               await staff.locator('[data-room=studio]').click();
               const restoredCard = staff.locator('[data-chat-proposal="3"]');
               await restoredCard.waitFor();
+              assert.match(await restoredCard.innerText(), /5,000.*2\s*(?:天|days)/);
+              assert.equal(await staff.locator('[data-chat-revision="3"]').count(), 1);
               assert.equal(await staff.locator('textarea').inputValue(), '');
               await restoredCard.click();
               const detail = page.locator('[data-project-detail="3"]');
@@ -1494,7 +1535,7 @@ test(
               await page.keyboard.press('Escape');
               await restoredCard.waitFor();
               await staff.locator('[data-action=office]').click();
-              assert.match(await page.locator('.lw-cash').innerText(), /88,000/);
+              assert.match(await page.locator('.lw-cash').innerText(), /92,000/);
               const net = await openComputer();
               const home = await openEdge(net);
               await home.locator('[data-site=forum]').click();

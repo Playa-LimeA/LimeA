@@ -62,6 +62,12 @@ function receipt(messages: World['messages'], room: ChatRoom) {
   return { count: thread.length, day: last?.day, text: last?.text };
 }
 
+function quoteExcerpt(text: string) {
+  const line = plainChatText(text).replace(/\s+/g, ' ').trim();
+  const chars = Array.from(line);
+  return chars.length > 86 ? chars.slice(0, 85).join('') + '…' : line;
+}
+
 function ReplyWaiting({ meeting, runId }: { meeting: boolean; runId: string }) {
   const t = useWords();
   if (!meeting) return <TeamReplyIndicator key={runId} runId={runId} />;
@@ -88,7 +94,7 @@ export function Chat({ client, w, selected, onSelect }: ChatProps) {
   const composer = useRef<HTMLTextAreaElement>(null);
   const composing = useRef(false);
   const timeline = useRef<HTMLDivElement>(null);
-  const opened = useRef<number | null>(null);
+  const opened = useRef<HTMLButtonElement | null>(null);
   const follow = useRef(true);
   const member = (id: Role | 'meeting' | 'owner') => w.people.find((p) => p.role === id);
   const name = (id: Role | 'meeting' | 'owner') => member(id)?.name || t(id);
@@ -103,6 +109,9 @@ export function Chat({ client, w, selected, onSelect }: ChatProps) {
   const participants = t('chatMembers', { n: staff.length });
   const messages = w.messages.concat(w.task?.pendingMessages ?? []);
   const thread = messages.filter((m) => m.room === room);
+  const proposal = (id?: number) =>
+    id === undefined ? undefined : w.projects.find((p) => p.id === id);
+  const latest = proposal(thread.findLast((m) => m.proposalId !== undefined)?.proposalId);
   const pending = w.task?.room === room ? w.task : null;
   // 临时行只出现在当前会话里。正式发言到达后复用这一行的头像和气泡。
   const live =
@@ -116,11 +125,12 @@ export function Chat({ client, w, selected, onSelect }: ChatProps) {
   const inputLabel = meeting
     ? t(suggesting ? 'chatDiscuss' : 'chatFollow')
     : t('chatMessageTo', { name: name(room) });
-  const placeholder = canPropose(w.projects)
-    ? meeting
+  let placeholder = inputLabel;
+  if (latest?.status === 'idea') placeholder = t('chatReviseHint');
+  else if (canPropose(w.projects))
+    placeholder = meeting
       ? t('chatProposalDiscuss')
-      : t('chatProposalMessage', { name: name(room) })
-    : inputLabel;
+      : t('chatProposalMessage', { name: name(room) });
   const canSend = !client.busy && !w.task && !w.closed && !!draft.trim() && draft.length <= limit;
   const status =
     w.task?.room &&
@@ -170,13 +180,16 @@ export function Chat({ client, w, selected, onSelect }: ChatProps) {
       timeline.current.scrollTop = empty ? 0 : timeline.current.scrollHeight;
   }, [room, w.sequence, empty, showTopics, live?.text, selected]);
 
+  function openProposal(id: number, trigger: HTMLButtonElement) {
+    // 同一份提案可以有多条修订回执，返回时应聚焦刚刚点开的那一条。
+    opened.current = trigger;
+    onSelect(id);
+  }
+
   useLayoutEffect(() => {
-    if (opened.current !== null && selected === null) {
-      timeline.current
-        ?.querySelector<HTMLButtonElement>('[data-chat-proposal="' + opened.current + '"]')
-        ?.focus();
-    }
-    opened.current = selected;
+    if (selected !== null) return;
+    opened.current?.focus();
+    opened.current = null;
   }, [selected]);
 
   function updateDraft(value: string) {
@@ -194,10 +207,12 @@ export function Chat({ client, w, selected, onSelect }: ChatProps) {
   }
 
   function quote(message: World['messages'][number]) {
-    const line = plainChatText(message.text).replace(/\s+/g, ' ').trim();
-    const excerpt = Array.from(line);
-    const text = excerpt.length > 86 ? excerpt.slice(0, 85).join('') + '…' : line;
-    updateDraft('> ' + name(message.role) + ' · ' + text + '\n\n' + draft);
+    const project = proposal(message.proposalId);
+    const text = project
+      ? t('chatProposalQuote', { id: project.id, title: project.title })
+      : quoteExcerpt(message.text);
+    const header = ('> ' + name(message.role) + ' · ' + text).replace(/[\r\n]+/g, ' ');
+    updateDraft(header + '\n\n' + draft);
     composer.current?.focus();
   }
 
@@ -276,9 +291,10 @@ export function Chat({ client, w, selected, onSelect }: ChatProps) {
                   {m.table && <ChatTable table={m.table} />}
                   {m.proposalId !== undefined && (
                     <ProposalCard
-                      p={w.projects.find((p) => p.id === m.proposalId)}
+                      p={proposal(m.proposalId)}
                       closed={w.closed}
-                      onSelect={onSelect}
+                      revision={m.proposalRevision}
+                      onSelect={openProposal}
                     />
                   )}
                 </div>

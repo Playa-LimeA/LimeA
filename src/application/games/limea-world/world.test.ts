@@ -9,7 +9,10 @@ import { openDatabase } from '../../../infrastructure/database/open-database.ts'
 import type { GameStore, SyncGameStore } from '../../ports/game-store.ts';
 import type { GameModelGateway } from '../kernel/model-calls.ts';
 import { gameCenterRequestSchema } from '../../../shared/contracts/game-center.ts';
-import type { ChatProposal } from '../../../shared/games/limea-world/chat-proposal.ts';
+import type {
+  ChatProposal,
+  ChatRevision,
+} from '../../../shared/games/limea-world/chat-proposal.ts';
 import {
   callBudget,
   worldRequestSchema,
@@ -20,6 +23,7 @@ import {
 import { withTrustedCreateFields } from '../../../main/settings/game-center-models.ts';
 import { createWorldService } from './service.ts';
 import { canSubmitProposal, initial, plan, resolveTurn } from './rules.ts';
+import { revisionTarget, validateRevision } from './proposal-revision.ts';
 import { materials, prompt, responseFor } from './agents.ts';
 
 const output = {
@@ -478,6 +482,262 @@ test('本地模拟只响应本轮明确的征集，单轮只交一份，遵守�
   );
   assert.equal(canSubmitProposal(state, turn, 'product'), false);
   assert.equal(resolveTurn(state, turn).projects.length, 60);
+});
+
+test('私聊只调整原卡片的预算和工期，修订回执独立存档，审批按最新金额扣款', async (t) => {
+  const calls: Parameters<GameModelGateway['request']>[0][] = [];
+  const f = await fixture(t, async (req) => {
+    calls.push(req);
+    if (calls.length === 1)
+      return {
+        value: req.submitProposal!({
+          ...submission,
+          proposal: { ...submission.proposal, cost: 9000 },
+        }),
+      };
+    if (calls.length === 2)
+      return {
+        value: req.reviseProposal!({
+          projectId: 3,
+          note: '分两轮试销，细节留在团队。',
+          changes: { cost: 4800 },
+        }),
+      };
+    return { value: output };
+  });
+  const w = await f.run({
+    op: 'create-match',
+    company: '海岛',
+    assignments: [{ role: 'studio', characterId: 'c1', instruction: '' }],
+  });
+  await f.action(w, { kind: 'ask', role: 'studio', text: '写个校色工具提案' });
+  const before = await f.wait((v) => !v.task && v.projects.length === 3);
+  const cmd = { kind: 'ask', role: 'studio', text: '这个提案预算有点高，帮我改一下' } as const;
+  const key = randomUUID();
+  await f.action(before, cmd, key);
+  const after = await f.wait((v) => !v.task && v.messages.length === 4);
+  assert.equal(calls[1]!.submitProposal, undefined);
+  assert.match(calls[1]!.prompt, /revise_proposal/);
+  assert.match(calls[1]!.prompt, /内部试销/);
+  assert.doesNotMatch(calls[1]!.prompt, /submit_proposal/);
+  assert.equal(after.calls, 2);
+  assert.equal(after.cash, before.cash);
+  assert.deepEqual(after.ledger, []);
+  assert.deepEqual(
+    after.projects,
+    before.projects.map((p) => (p.id === 3 ? { ...p, cost: 4800, days: 2 } : p)),
+  );
+  assert.deepEqual(
+    after.messages.filter((m) => m.proposalId).map((m) => m.proposalId),
+    [3, 3],
+  );
+  assert.deepEqual(after.messages[3]?.proposalRevision, { previousCost: 9000, cost: 4800 });
+  assert.equal(after.log.filter((x) => x.purpose === 'revise').length, 1);
+  assert.equal((await f.action(before, cmd, key)).messages.length, 4);
+  await f.restart();
+  const loaded = await f.run({ op: 'resume', matchId: w.id });
+  assert.deepEqual(loaded.messages, after.messages);
+  assert.deepEqual(loaded.projects, after.projects);
+  const active = await f.action(loaded, { kind: 'approve', project: 3, channel: 'forum' });
+  assert.equal(active.cash, before.cash - 4800);
+  await f.action(active, cmd);
+  const blocked = await f.wait((v) => !v.task && v.messages.length === 6);
+  assert.deepEqual(blocked.projects, active.projects);
+  assert.equal(calls[2]?.reviseProposal, undefined);
+  assert.equal(calls[2]?.submitProposal, undefined);
+  assert.doesNotMatch(calls[2]!.prompt, /内部试销/);
+});
+
+test('会议修订在整轮完成后生效，取消、暂停恢复和重试不会重复修改或外传原文', async (t) => {
+  const requests: Parameters<GameModelGateway['request']>[0][] = [];
+  const f = await fixture(t, async (req) => {
+    requests.push(req);
+    if (requests.length === 2 || requests.length === 4) throw new Error('offline');
+    if (req.reviseProposal)
+      return {
+        value: req.reviseProposal({
+          projectId: 1,
+          note: '重新整理了交付范围。',
+          changes: {
+            title: '小班合影',
+            readme: '## 新的内部范围',
+            description: '提供班级合影试用。',
+            price: 25,
+            channel: 'video',
+          },
+        }),
+      };
+    return { value: output };
+  });
+  const start = await f.run({
+    op: 'create-match',
+    company: '海岛',
+    assignments: [
+      { role: 'product', characterId: 'c1', instruction: '' },
+      { role: 'growth', characterId: 'c1', instruction: '' },
+    ],
+  });
+  const ask = {
+    kind: 'ask',
+    role: 'meeting',
+    text: '请修订《咔嚓合影》的标题、正文、简介、价格和渠道',
+  } as const;
+  await f.action(start, ask);
+  const failed = await f.wait((v) => v.task?.failed === true);
+  assert.deepEqual(failed.projects, start.projects);
+  assert.doesNotMatch(JSON.stringify(failed.task), /新的内部范围|proposalRevision/);
+  const cancelled = await f.action(failed, { kind: 'cancel' });
+  assert.deepEqual(cancelled.projects, start.projects);
+  assert.equal(cancelled.messages.length, 0);
+  await f.action(cancelled, ask);
+  await f.wait((v) => v.task?.failed === true && requests.length === 4);
+  await f.restart();
+  const resumed = await f.run({ op: 'resume', matchId: start.id });
+  await f.action(resumed, { kind: 'retry' });
+  const done = await f.wait((v) => !v.task && v.messages.length === 5);
+  assert.deepEqual(
+    requests.map((r) => !!r.reviseProposal),
+    [true, false, true, false, false],
+  );
+  assert.ok(requests.every((r) => !r.submitProposal));
+  assert.match(requests[0]!.prompt, /班长/);
+  assert.doesNotMatch(requests[4]!.prompt, /班长|新的内部范围/);
+  assert.deepEqual(done.projects, [
+    {
+      ...start.projects[0],
+      title: '小班合影',
+      readme: '## 新的内部范围',
+      description: '提供班级合影试用。',
+      price: 25,
+      channel: 'video',
+    },
+    start.projects[1],
+  ]);
+  assert.equal(done.messages.filter((m) => m.proposalRevision).length, 1);
+  assert.equal(done.messages[2]?.proposalId, 1);
+});
+
+test('明确引用旧卡优先于最近的提案，助理可代改，满额、错号、跨岗、已驳回与否定请求均受约束', () => {
+  let s = initial('海岛', [], 123);
+  for (let i = 0; i < 4; i++) {
+    s = resolveTurn(
+      s,
+      plan(s, { kind: 'ask', role: 'product', text: '帮我写一份新提案' }, randomUUID(), 0),
+    );
+  }
+  assert.equal(s.projects.length, 6);
+  const ask = (text: string, role: 'assistant' | 'product' | 'meeting' | 'growth' = 'product') =>
+    plan(s, { kind: 'ask', role, text }, randomUUID(), 0);
+  const quote = '> 产品策划 · 提案 #3《旧名字》\n\n';
+  const change = ask(quote + '请把预算改到 5,000 元');
+  assert.equal(revisionTarget(s, change, 'product')?.id, 3);
+  assert.equal(revisionTarget(s, ask('把3号的预算改到5000元'), 'product')?.id, 3);
+  assert.equal(canSubmitProposal(s, change, 'product'), false);
+  assert.equal(revisionTarget(s, ask('把 #3 的预算改为 4800 元', 'assistant'), 'assistant')?.id, 3);
+  assert.equal(
+    revisionTarget(s, ask('请将 3 号提案预算降到 4800 元', 'growth'), 'growth'),
+    undefined,
+  );
+  assert.equal(revisionTarget(s, ask('这个提案预算有点高，帮我改一下'), 'product')?.id, 6);
+  assert.equal(
+    revisionTarget(s, ask('把这个提案预算降到 5000 元', 'meeting'), 'product'),
+    undefined,
+  );
+  for (const text of [
+    quote + '先别改，看看就好',
+    '别把预算降到 5000 元',
+    '把这个提案预算降到5000元可行吗？',
+    quote + '这份企划能改吗？',
+    '> 产品策划 · 预算改到5000元\n\n只讨论',
+    '把 #3 和 #4 的预算降低',
+    '把《不存在》的预算改成 4000 元',
+    '请修改 #55 的预算',
+    '把三号提案的预算改到5000元',
+    '把 55 号的预算改到5000元',
+    '请降低公司成本',
+    '如果预算降到5000元，会影响工期吗？',
+    '之前为什么把预算改到 5000 元？',
+    '如何降低公司成本？',
+  ]) {
+    const turn = ask(text);
+    assert.equal(revisionTarget(s, turn, 'product'), undefined, text);
+    assert.deepEqual(resolveTurn(s, turn).projects, s.projects, text);
+  }
+  const edited = resolveTurn(s, change);
+  assert.equal(edited.projects[2]?.cost, 5000);
+  assert.equal(edited.projects[2]?.days, 2);
+  assert.equal(edited.projects[5]?.cost, 9000);
+  assert.equal(edited.projects[2]?.description, s.projects[2]?.description);
+  assert.deepEqual(resolveTurn(s, ask('请压缩提案的篇幅')).projects, s.projects);
+  assert.deepEqual(resolveTurn(s, ask('请降低这个提案的风险')).projects, s.projects);
+  s = edited;
+  s = resolveTurn(s, ask('这个提案预算有点高，帮我调低一些'));
+  assert.equal(s.projects[2]?.cost, 4000);
+  s = resolveTurn(s, ask('预算再减少 1000 元'));
+  assert.equal(s.projects[2]?.cost, 3000);
+  s = resolveTurn(s, plan(s, { kind: 'reject', project: 3 }, 'reject', 0));
+  assert.deepEqual(resolveTurn(s, ask('这个提案预算改到 4500 元')).projects, s.projects);
+});
+
+test('助理不能改错目标，工具调用失败后本地继续也不猜测预算', async (t) => {
+  const calls: Parameters<GameModelGateway['request']>[0][] = [];
+  const f = await fixture(t, async (req) => {
+    calls.push(req);
+    return {
+      value: req.reviseProposal!({
+        note: '建议减少不必要的支出。',
+        projectId: calls.length === 1 ? 2 : 1,
+        changes: { cost: 5000 },
+      }),
+    };
+  });
+  const start = await f.run({
+    op: 'create-match',
+    company: '海岛',
+    assignments: [{ role: 'assistant', characterId: 'c1', instruction: '' }],
+  });
+  const cmd = { kind: 'ask', role: 'assistant', text: '把 #1 的预算降到 5000 元' } as const;
+  await f.action(start, cmd);
+  const failed = await f.wait((v) => v.task?.failed === true);
+  assert.equal(calls[0]?.submitProposal, undefined);
+  assert.ok(calls[0]?.reviseProposal);
+  const done = await f.action(failed, { kind: 'local' });
+  assert.deepEqual(done.projects, start.projects);
+  assert.equal(done.messages.at(-1)?.proposalId, undefined);
+  assert.match(done.messages.at(-1)!.text, /保持不变/);
+  await f.action(done, cmd);
+  const edited = await f.wait((v) => !v.task && v.messages.length === 4);
+  assert.deepEqual(edited.projects, [
+    { ...start.projects[0], cost: 5000, days: 2 },
+    start.projects[1],
+  ]);
+  assert.equal(edited.messages.at(-1)?.role, 'assistant');
+  assert.equal(edited.messages.at(-1)?.proposalId, 1);
+});
+
+test('提案工具拒绝目标不符、越界、空改、身份与状态注入，不能由普通回复伪造', () => {
+  const s = initial('海岛', [], 21);
+  const turn = plan(s, { kind: 'ask', role: 'product', text: '调整预算' }, 'ask', 0);
+  const input = { note: '改好了', projectId: 1, changes: { cost: 3500 } };
+  assert.equal(
+    responseFor(turn, 'product').safeParse({ ...output, revision: input }).success,
+    false,
+  );
+  for (const changes of [
+    {},
+    { cost: 9000 },
+    { cost: 200 },
+    { price: 0 },
+    { readme: '' },
+    { author: 'growth' },
+    { status: 'sold' },
+    { cost: 5000, days: 1 },
+  ])
+    assert.throws(() => validateRevision(s.projects[0]!, { ...input, changes } as ChatRevision));
+  assert.throws(() => validateRevision(s.projects[1]!, input));
+  assert.throws(() =>
+    validateRevision(s.projects[1]!, { ...input, projectId: 2, changes: { price: 40 } }),
+  );
 });
 
 test('私聊表格与正文分步记账并一起存档，下一次提问只带正文', async (t) => {

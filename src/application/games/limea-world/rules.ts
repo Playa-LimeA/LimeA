@@ -22,6 +22,7 @@ import { randomInt } from '../kernel/rng.ts';
 import type { ResponseData } from './agents.ts';
 import type { ChatProposal } from '../../../shared/games/limea-world/chat-proposal.ts';
 import { ideas } from './briefs.ts';
+import { localRevision, revisionRequest, validateRevision } from './proposal-revision.ts';
 
 export type Intent = Exclude<Command, { kind: 'cancel' | 'local' | 'retry' }>;
 export interface Turn {
@@ -90,6 +91,9 @@ function entry(s: State, label: string, amount: number) {
   s.ledger.push({ day: s.day, label, amount });
 }
 type Brief = Pick<ResponseData, 'title' | 'note' | 'readme' | 'cost' | 'price' | 'channel'>;
+function projectDays(cost: number) {
+  return cost <= 5000 ? 2 : cost <= 10000 ? 3 : 4;
+}
 function pitch(s: State, author: Role, answer?: Brief) {
   const n = s.projects.length;
   const content = author === 'growth';
@@ -97,7 +101,6 @@ function pitch(s: State, author: Role, answer?: Brief) {
   const [title, description, localReadme] = ideas[index]!;
   const readme = answer ? answer.readme : localReadme;
   const cost = answer?.cost ?? (content ? 3000 : 9000);
-  const days = cost <= 5000 ? 2 : cost <= 10000 ? 3 : 4;
   const p: Project = {
     id: n + 1,
     title: answer?.title ?? (n >= 4 ? `${title} · ${n + 1}` : title),
@@ -107,7 +110,7 @@ function pitch(s: State, author: Role, answer?: Brief) {
     kind: content ? 'content' : 'product',
     cost,
     price: content ? 0 : (answer?.price ?? 29),
-    days,
+    days: projectDays(cost),
     status: 'idea',
     channel: answer?.channel ?? (content ? 'video' : 'forum'),
     due: 0,
@@ -213,6 +216,7 @@ export function turnMessages(s: State, t: Turn, before?: Role): World['messages'
 }
 export function canSubmitProposal(s: State, t: Turn, role: Role) {
   if (t.command.kind !== 'ask' || !canPropose(s.projects)) return false;
+  if (revisionRequest(s, t)) return false;
   if (Object.values(t.answers).some((answer) => answer?.proposal)) return false;
   // 开会时优先让实际负责的员工起草。只绑定了助理的对局也能开会征集。
   return role === 'assistant'
@@ -249,13 +253,48 @@ function localProposal(t: Turn): ChatProposal['proposal']['author'] | undefined 
   return /视频|自媒体|赞助/.test(text) && !/工具|软件/.test(text) ? 'growth' : 'product';
 }
 
+function reviseFromChat(s: State, t: Turn, lines: World['messages']) {
+  const request = revisionRequest(s, t);
+  if (!request) return false;
+  const line = lines.find((m) => m.role === request.seat)!;
+  const answer = t.answers[request.seat];
+  if (answer && !answer.revision) return true;
+  if ('problem' in request) {
+    line.text = request.problem;
+    return true;
+  }
+  if (!answer && t.actors.includes(request.seat)) {
+    // 模型中断后选择本地继续，不能用猜测的预算代替失败的修改。
+    line.text = '这次修改没有完成，原提案保持不变。';
+    return true;
+  }
+  const p = request.project;
+  const revision = answer?.revision ?? localRevision(p, request.text);
+  if (typeof revision === 'string') {
+    line.text = revision;
+    return true;
+  }
+  // 与会议消息一起提交，完成前不改原项目。仅应用经过校验的局部字段。
+  const { changes } = validateRevision(p, { ...revision, note: line.text });
+  const previousCost = p.cost;
+  Object.assign(p, changes);
+  p.days = projectDays(p.cost);
+  line.proposalId = p.id;
+  line.proposalRevision = { previousCost, cost: p.cost };
+  if (!answer)
+    line.text = `《${p.title}》的预算已调到 **${p.cost} 元**，工期 ${p.days} 天，等你审批。`;
+  record(s, t, request.seat, p.title, 'revise', '对话修订');
+  return true;
+}
+
 function talk(s: State, t: Turn) {
   const lines = turnMessages(s, t);
-  const local = localProposal(t);
+  const revised = reviseFromChat(s, t, lines);
+  const local = revised ? undefined : localProposal(t);
   const speaker = t.command.kind === 'ask' && t.command.role === 'assistant' ? 'assistant' : local;
   for (const line of lines) {
     if (line.role === 'owner') continue;
-    const draft = t.answers[line.role]?.proposal;
+    const draft = revised ? undefined : t.answers[line.role]?.proposal;
     const author = draft?.author ?? (line.role === speaker ? local : undefined);
     if (author) {
       if (canPropose(s.projects)) {
@@ -426,7 +465,7 @@ export function resolveTurn(prev: State, t: Turn): State {
         p.description = a?.note ?? `${p.description.slice(0, 95)} · ${cmd.brief}`;
         p.title = a?.title ?? p.title;
         p.cost = a?.cost ?? Math.max(1000, Math.round(p.cost * 0.8));
-        p.days = p.cost <= 5000 ? 2 : p.cost <= 10000 ? 3 : 4;
+        p.days = projectDays(p.cost);
         if (a) {
           if (a.readme) p.readme = a.readme;
           else delete p.readme;

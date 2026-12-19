@@ -1,7 +1,10 @@
 import { randomInt, randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import type { ReplyTable } from '../../../shared/games/reply-table.ts';
-import type { ChatProposal } from '../../../shared/games/limea-world/chat-proposal.ts';
+import type {
+  ChatProposal,
+  ChatRevision,
+} from '../../../shared/games/limea-world/chat-proposal.ts';
 import {
   callBudget,
   lastDay,
@@ -21,7 +24,8 @@ import {
   type GameModelGateway,
   type SeatModelAssignment,
 } from '../kernel/model-calls.ts';
-import { prompt, proposalReply, responseFor, type ResponseData } from './agents.ts';
+import { prompt, proposalReply, revisionReply, responseFor, type ResponseData } from './agents.ts';
+import { revisionTarget } from './proposal-revision.ts';
 import {
   canSubmitProposal,
   initial,
@@ -249,9 +253,14 @@ export function createWorldService(deps: Deps): RoutedGameService<WorldRequest> 
               task.command.kind === 'ask' &&
               run.modelCalls + task.actors.filter((r) => !task.answers[r]).length < callBudget;
             let table: ReplyTable | undefined;
-            let submission: ReturnType<typeof proposalReply> | undefined;
+            let submission:
+              ReturnType<typeof proposalReply> | ReturnType<typeof revisionReply> | undefined;
             const submitProposal = (input: ChatProposal) => {
               submission = proposalReply(input, seat);
+              return submission.reply;
+            };
+            const reviseProposal = (input: ChatRevision) => {
+              submission = revisionReply(run.state, task, seat, input);
               return submission.reply;
             };
             const live =
@@ -273,6 +282,7 @@ export function createWorldService(deps: Deps): RoutedGameService<WorldRequest> 
               timeoutMs: 45000,
               ...(live ? { onReplyPreview: live.update } : {}),
               ...(canSubmitProposal(run.state, task, seat) ? { submitProposal } : {}),
+              ...(revisionTarget(run.state, task, seat) ? { reviseProposal } : {}),
               ...(allowTable
                 ? {
                     onReplyTable: (value: ReplyTable) => {
@@ -287,7 +297,8 @@ export function createWorldService(deps: Deps): RoutedGameService<WorldRequest> 
             if (submission) {
               if (answer.note !== submission.reply.note || answer.title !== submission.reply.title)
                 throw new Error('game-proposal-mismatch');
-              answer.proposal = submission.proposal;
+              if ('revision' in submission) answer.revision = submission.revision;
+              else answer.proposal = submission.proposal;
             }
             await rt.serial(run, async () => {
               if (signal.aborted || !current()) return;

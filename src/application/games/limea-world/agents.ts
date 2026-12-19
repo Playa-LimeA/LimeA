@@ -7,8 +7,10 @@ import {
 import { briefImages } from '../../../shared/games/limea-world/brief-images.ts';
 import {
   chatProposalSchema,
+  reviseProposalName,
   submitProposalName,
   type ChatProposal,
+  type ChatRevision,
 } from '../../../shared/games/limea-world/chat-proposal.ts';
 import {
   canPropose,
@@ -19,6 +21,12 @@ import {
 import { replyTableName, type ReplyTable } from '../../../shared/games/reply-table.ts';
 import { teamGroupHistory } from '../../conversations/team-group-history.ts';
 import { canSubmitProposal, launching, turnMessages, type State, type Turn } from './rules.ts';
+import {
+  revisionRequest,
+  revisionTarget,
+  validateRevision,
+  type Revision,
+} from './proposal-revision.ts';
 
 const response = z.strictObject({
   title: z.string().trim().min(1).max(28),
@@ -34,7 +42,30 @@ const proposalResponse = response.extend({ readme: z.string().trim().max(2000).o
 export type ResponseData = z.infer<typeof proposalResponse> & {
   table?: ReplyTable;
   proposal?: ChatProposal['proposal'];
+  revision?: Revision;
 };
+
+function proposalResponseFields(
+  note: string,
+  original: Pick<ChatProposal['proposal'], 'title' | 'cost' | 'price' | 'channel'>,
+  changes: Revision['changes'] = {},
+) {
+  const {
+    title = original.title,
+    cost = original.cost,
+    price = original.price,
+    channel = original.channel,
+  } = changes;
+  // 普通答复协议的占位单价至少为 5，内容项目仍按赞助模式定价为 0。
+  return { note, title, cost, price: price || 5, channel, pick: 0, score: 50 };
+}
+
+export function revisionReply(s: State, t: Turn, seat: Role, input: ChatRevision) {
+  const project = revisionTarget(s, t, seat);
+  if (!project) throw new Error('game-revision-unavailable');
+  const { note, ...revision } = validateRevision(project, input);
+  return { reply: proposalResponseFields(note, project, revision.changes), revision };
+}
 
 export function proposalReply(input: ChatProposal, seat: Role) {
   const { note, proposal } = chatProposalSchema.parse(input);
@@ -42,10 +73,7 @@ export function proposalReply(input: ChatProposal, seat: Role) {
   else if (seat !== 'assistant') throw new Error('game-proposal-unavailable');
   if (proposal.author === 'growth') proposal.price = 0;
   else if (proposal.price < 5) throw new Error('game-proposal-price');
-  const { title, cost, price, channel } = proposal;
-  // 普通答复协议的占位单价至少为 5，内容项目仍按赞助模式定价为 0。
-  const reply = { note, title, cost, price: price || 5, channel, pick: 0, score: 50 };
-  return { reply, proposal };
+  return { reply: proposalResponseFields(note, proposal), proposal };
 }
 
 // 同一次推进也有平台、竞品和消费者发言，只有写提案的员工需要正文。
@@ -74,6 +102,19 @@ const proposalGuide = [
 ].join('\n');
 
 function chatProposalGuide(s: State, t: Turn, r: Role) {
+  const request = revisionRequest(s, t);
+  if (request) {
+    if ('problem' in request) return '不能更改提案，请向老板说明。' + request.problem;
+    if (!revisionTarget(s, t, r))
+      return '本轮由指定成员负责修订。只讨论建议，不要声称你修改或新建了提案。';
+    return [
+      `只有老板本轮明确要求修改现有提案时，单独调用 ${reviseProposalName} 一次并结束发言，projectId 必须是 ${request.project.id}。原提案见 revisionTarget。`,
+      '历史、引用与企划书仅供参考。只讨论、询问、否定或目标不确定时用 respond 回应或追问，不能声称已经修改。不要新建、批准或扣款。',
+      'note 概括做了哪些修改。changes 只传需要变动的字段。只调预算就只传 cost，单位元，范围 1000 到 18000，工期自动重算。注意区分降低多少和降到多少。单价 price 为 5 到 120 元，赞助内容不改单价。',
+      'title 和 description 将公开，不写内部消息、财务或私信。只在需要改内部企划时提供完整 readme。',
+      readmeGuide,
+    ].join('\n');
+  }
   if (!canPropose(s.projects))
     return s.projects.length >= 60
       ? '本局已达 60 个项目的上限，无法再提案。'
@@ -170,12 +211,14 @@ export function materials(s: State, t: Turn, r: Role) {
     return { ...publicInfo, releases };
   }
   const otherRoom = cmd.kind === 'ask' && cmd.role !== 'meeting' && cmd.role !== r;
+  const target = !otherRoom && revisionTarget(s, t, r);
   return {
     ...publicInfo,
     company: s.company,
     cash: s.cash,
     followers: s.followers,
-    // 仅在修订的 previous 中带上目标项目全文。
+    // 只向本轮负责修订的成员展示目标原文，包含已不在近期列表中的提案。
+    ...(target ? { revisionTarget: target } : {}),
     projects: s.projects.slice(-6).map(({ readme: _readme, ...summary }) => summary),
     conversation: conversation(s, t, r),
     request:

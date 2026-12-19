@@ -28,7 +28,22 @@
   border-radius: 12px;
   text-align: left;
 }
-.lw .lw-chat-proposal:is(:hover, :focus-visible) {
+.lw .lw-chat-revision {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  margin-top: 7px;
+  padding: 6px 10px;
+  border: 1px solid var(--im-line);
+  border-radius: 8px;
+  background: white;
+  color: var(--lw-accent-ink);
+  font-size: 13px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.lw :is(.lw-chat-proposal, .lw-chat-revision):is(:hover, :focus-visible) {
   border-color: var(--lw-accent-line);
   background: var(--lw-accent-subtle);
 }

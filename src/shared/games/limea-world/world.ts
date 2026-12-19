@@ -131,6 +131,8 @@ export interface World {
     table?: ReplyTable;
     /** 仅在发言和提案一起落盘后关联，详情跟随项目当前状态。 */
     proposalId?: number;
+    /** 回执记录本次调整，点击时仍读取原提案的最新内容。 */
+    proposalRevision?: { previousCost: number; cost: number };
   }[];
   log: Decision[];
   heat: Record<Channel, number>;

@@ -2,11 +2,21 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { getOfferingsOfProvider } from '@limea/model-catalog';
 import { z } from 'zod';
-import { prompt, proposalReply, responseFor } from '../../application/games/limea-world/agents.ts';
+import {
+  prompt,
+  proposalReply,
+  responseFor,
+  revisionReply,
+} from '../../application/games/limea-world/agents.ts';
+import { revisionTarget } from '../../application/games/limea-world/proposal-revision.ts';
 import { initial, plan } from '../../application/games/limea-world/rules.ts';
 import { createPrivateModel } from '../../harness/core/private-model.ts';
 import { DEFAULT_USER_PROFILE } from '../../shared/contracts/user-profile.ts';
-import { submitProposalName } from '../../shared/games/limea-world/chat-proposal.ts';
+import {
+  reviseProposalName,
+  submitProposalName,
+} from '../../shared/games/limea-world/chat-proposal.ts';
+import { callBudget } from '../../shared/games/limea-world/world.ts';
 import { replyTableName } from '../../shared/games/reply-table.ts';
 import { withGameReplyPreview } from './game-reply-preview.ts';
 import { withGameReplyTools } from './game-reply-tools.ts';
@@ -58,57 +68,121 @@ function toolStream(name: string, args: unknown) {
   );
 }
 
-test('游戏私有驱动在首轮提供三选一，提案一次结束，表格回执后只给正文工具', async () => {
+async function captureDriver(reply: (step: number) => Response) {
   const offering = getOfferingsOfProvider('deepseek').find(
     (item) => item.apiModelId === 'deepseek-v4-pro',
   );
   assert.ok(offering);
+  const requests: {
+    tools: { function: { name: string; parameters: unknown } }[];
+    messages: unknown[];
+    tool_choice?: unknown;
+  }[] = [];
+  const driver = await createModelDriver(
+    {
+      offeringId: offering.id,
+      protocol: 'chat-completions',
+      baseURL: 'http://127.0.0.1:8199/custom',
+      apiKey: 'test-only-key',
+      settings: { maxOutputTokens: 1024 },
+    },
+    undefined,
+    {
+      async fetch(_url, init) {
+        assert.equal(typeof init?.body, 'string');
+        requests.push(JSON.parse(String(init?.body)));
+        return reply(requests.length);
+      },
+    },
+    DEFAULT_USER_PROFILE,
+  );
+  const previews: string[] = [];
+  return {
+    requests,
+    previews,
+    observed: withGameReplyPreview(driver, (text) => previews.push(text)),
+  };
+}
+
+function company() {
+  return initial(
+    '试点公司',
+    [{ role: 'product', characterId: 'p', instruction: '', name: '产品策划', model: '测试' }],
+    1,
+  );
+}
+
+test('游戏私有驱动用最后一次额度直接修订原提案，仅传入变更的预算字段', async () => {
+  const state = company();
+  const text = '这个提案预算有点高，改成 2500 元';
+  const turn = plan(state, { kind: 'ask', role: 'product', text }, 'revision', callBudget - 1);
+  const project = revisionTarget(state, turn, 'product');
+  assert.ok(project);
+  const response = responseFor(turn, 'product');
+  const revision = { projectId: project.id, changes: { cost: 2500 } };
+  const note = '预算降到 2500 元，先做试点。';
+  const { requests, previews, observed } = await captureDriver(() =>
+    toolStream(reviseProposalName, { ...revision, note }),
+  );
+  const accepted: unknown[] = [];
+  const wrapped = withGameReplyTools(observed, {
+    reviseProposal(value) {
+      const result = revisionReply(state, turn, 'product', value);
+      accepted.push(result.revision);
+      return result.reply;
+    },
+  });
+  const result = await createPrivateModel(wrapped, new AbortController().signal).request({
+    inheritCharacter: true,
+    prompt: prompt(state, turn, 'product', false),
+    outputSchema: z.toJSONSchema(response) as never,
+  });
+  const answer = response.parse(result.value);
+  assert.equal(answer.note, note);
+  assert.equal(answer.title, project.title);
+  assert.equal(answer.cost, 2500);
+  assert.deepEqual(accepted, [revision]);
+  assert.deepEqual(previews, ['预算降到 2500 元，先做', note]);
+  assert.equal(requests.length, 1);
+  const request = requests[0]!;
+  assert.deepEqual(
+    request.tools.map((t) => t.function.name),
+    [respond, reviseProposalName],
+  );
+  assert.ok(JSON.stringify(request.messages).includes(reviseProposalName));
+  assert.partialDeepStrictEqual(request.tools[1]!.function.parameters, {
+    additionalProperties: false,
+    required: ['note', 'projectId', 'changes'],
+    properties: {
+      changes: {
+        additionalProperties: false,
+        properties: { cost: { minimum: 1000, maximum: 18000 }, readme: { maxLength: 2000 } },
+      },
+    },
+  });
+});
+
+test('游戏私有驱动在首轮提供三选一，提案一次结束，表格回执后只给正文工具', async () => {
   for (const submit of [true, false]) {
-    const state = initial(
-      '试点公司',
-      [{ role: 'product', characterId: 'p', instruction: '', name: '产品策划', model: '测试' }],
-      1,
-    );
+    const state = company();
     const text = submit ? '请提交跟拍日历提案' : '请列表说明预算';
     const turn = plan(state, { kind: 'ask', role: 'product', text }, 'discussion', 0);
     const response = responseFor(turn, 'product');
-    const previews: string[] = [];
     const attachments: unknown[] = [];
-    const requests: {
-      tools: { function: { name: string; parameters: unknown } }[];
-      messages: unknown[];
-      tool_choice?: unknown;
-    }[] = [];
-    const driver = await createModelDriver(
-      {
-        offeringId: offering.id,
-        protocol: 'chat-completions',
-        baseURL: 'http://127.0.0.1:8199/custom',
-        apiKey: 'test-only-key',
-        settings: { maxOutputTokens: 1024 },
-      },
-      undefined,
-      {
-        async fetch(_url, init) {
-          assert.equal(typeof init?.body, 'string');
-          requests.push(JSON.parse(String(init?.body)));
-          if (submit) return toolStream(submitProposalName, { proposal, note });
-          return requests.length === 1
-            ? toolStream(replyTableName, table)
-            : toolStream(respond, {
-                note,
-                title: '预算',
-                price: 19,
-                cost: 3000,
-                channel: 'forum',
-                pick: 0,
-                score: 50,
-              });
-        },
-      },
-      DEFAULT_USER_PROFILE,
-    );
-    const observed = withGameReplyPreview(driver, (text) => previews.push(text));
+    const { requests, previews, observed } = await captureDriver((step) => {
+      if (submit) return toolStream(submitProposalName, { proposal, note });
+      return step === 1
+        ? toolStream(replyTableName, table)
+        : toolStream(respond, {
+            note,
+            title: '预算',
+            price: 19,
+            cost: 3000,
+            channel: 'forum',
+            pick: 0,
+            score: 50,
+          });
+    });
     const wrapped = withGameReplyTools(observed, {
       async beginTableReply(value) {
         attachments.push(value);

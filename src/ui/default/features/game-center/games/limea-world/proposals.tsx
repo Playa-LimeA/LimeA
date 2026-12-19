@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { BookOpen, Check, ChevronRight } from 'lucide-react';
 import {
   canPropose,
@@ -6,6 +6,7 @@ import {
   lastDay,
   type Channel,
   type Project,
+  type World,
 } from '../../../../../../shared/games/limea-world/world';
 import { Brand, money, useWords, type Props } from './panels';
 import { BriefMarkdown } from './brief-markdown';
@@ -30,16 +31,36 @@ function ProjectStatus({ p, closed }: { p: Project; closed: boolean }) {
 export function ProposalCard({
   p,
   closed,
+  revision,
   onSelect,
 }: {
   p: Project | undefined;
   closed: boolean;
-  onSelect: (id: number) => void;
+  revision: World['messages'][number]['proposalRevision'];
+  onSelect: (id: number, trigger: HTMLButtonElement) => void;
 }) {
   const t = useWords();
   if (!p) return null;
+  const open = (event: MouseEvent<HTMLButtonElement>) => onSelect(p.id, event.currentTarget);
+  if (revision) {
+    return (
+      <button className="lw-chat-revision" data-chat-revision={p.id} onClick={open}>
+        <Check size={15} aria-hidden />
+        <span>
+          {t('chatProposalUpdated', { title: p.title })}
+          {revision.previousCost !== revision.cost && (
+            <>
+              {' '}
+              · {t('budget')} {money(revision.previousCost)} → {money(revision.cost)}
+            </>
+          )}
+        </span>
+        <ChevronRight size={14} aria-hidden />
+      </button>
+    );
+  }
   return (
-    <button className="lw-chat-proposal" data-chat-proposal={p.id} onClick={() => onSelect(p.id)}>
+    <button className="lw-chat-proposal" data-chat-proposal={p.id} onClick={open}>
       <Brand name={p.title} />
       <span>
         <strong>{p.title}</strong>
