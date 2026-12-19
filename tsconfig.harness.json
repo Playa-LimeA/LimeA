@@ -11,6 +11,7 @@
   },
   "include": [
     "src/harness/**/*.ts",
+    "src/native/**/*.ts",
     "src/infrastructure/filesystem/**/*.ts",
     "src/application/connections/providers/**/*.ts",
     "src/infrastructure/web/**/*.ts",

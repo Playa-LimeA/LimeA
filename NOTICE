@@ -336,3 +336,12 @@ Typeset 排版样式来自 https://ui.shadcn.com/typeset.css，保存在 src/ui/
 修改:             转码为 Opus（48 kHz、96 kbps），开头加 0.3 秒淡入、结尾加 2 秒淡出，去除元数据。
 署名位置:         游戏中心“设置 · 声音”页的“音乐来源”。
 完整许可:         LICENSES/Kevin-MacLeod-Music-LICENSE.txt
+
+================================================================================
+27. 文件行差异原生模块
+================================================================================
+模块:             LimeA 自有 Rust 行差异实现，使用 napi-rs 接入 Node-API
+来源:             https://github.com/napi-rs/napi-rs
+依赖:             napi 3.17.0、napi-derive 3.8.0 等，版本见 native/file-diff/Cargo.lock
+分发:             out/native/limea-file-diff.node
+完整声明:         LICENSES/File-Diff-Dependencies.txt、LICENSE

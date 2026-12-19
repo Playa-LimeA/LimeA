@@ -294,6 +294,44 @@ function fakeRecorder(mode = 'ok') {
   };
 }
 
+test('异步预览中取消时不写入文件，也不创建快照意图', async () =>
+  fixture(async ({ root }) => {
+    const controller = new AbortController();
+    const recorder = fakeRecorder();
+    const files = createFileMutationStore();
+    const tool = createWriteTool(
+      {
+        ...files,
+        async read() {
+          // Abort after the read continuation starts, before the native task can resolve.
+          queueMicrotask(() => queueMicrotask(() => controller.abort()));
+          return null;
+        },
+      },
+      recorder,
+    );
+    await assert.rejects(
+      tool.execute(
+        { file_path: 'new.txt', content: 'line\n'.repeat(4000) },
+        { ...changeScope(root), signal: controller.signal },
+      ),
+      { code: 'file-write-cancelled' },
+    );
+    assert.deepEqual(recorder.calls, []);
+    await assert.rejects(readFile(join(root, 'new.txt')), { code: 'ENOENT' });
+  }));
+
+test('达到写入上限的单行仍有截短预览和完整统计', async () =>
+  fixture(async ({ root }) => {
+    const result = await createWriteTool(createFileMutationStore()).execute(
+      { file_path: 'long.txt', content: 'a'.repeat(256 * 1024) },
+      scopeFor(root),
+    );
+    assert.deepEqual(result.lineChanges, { added: 1, removed: 0 });
+    assert.equal(result.diffPreview?.truncated, true);
+    assert.equal(result.diffPreview?.lines[1]?.text, 'a'.repeat(511) + '…');
+  }));
+
 test('写入前先记快照意图，写盘后确认；写失败则标记未生效', async () =>
   fixture(async ({ root }) => {
     const files = createFileMutationStore();

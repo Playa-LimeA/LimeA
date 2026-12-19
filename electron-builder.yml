@@ -6,6 +6,7 @@ directories:
   output: release
 files:
   - out/main/**
+  - out/native/limea-file-diff.node
   - out/preload/**
   - out/renderer/**
   - package.json
@@ -20,6 +21,7 @@ asarUnpack:
   - '**/node_modules/sharp/**/*'
   - '**/node_modules/@img/**/*'
   - out/main/database-worker.cjs
+  - out/native/limea-file-diff.node
   - out/main/plugin-database-worker.cjs
   - out/main/highlight-worker.cjs
   - out/main/knowledge-pdf-worker.mjs

@@ -1,4 +1,4 @@
-import { structuredPatch } from 'diff';
+import { fileDiffPreview } from '../../../native/file-diff.ts';
 import { isAbsolute, relative, resolve, sep } from 'node:path';
 import type { FileMutationStore } from '../../ports/file-reader.ts';
 import { FileReadError } from '../../ports/file-reader.ts';
@@ -6,6 +6,7 @@ import type { BeginFileChange, FileChangeRecorder } from '../../ports/file-chang
 import type { ToolScope } from '../../ports/tool.ts';
 import { reduceToolResultModelView } from '../../../shared/contracts/tools/model-view.ts';
 import {
+  FILE_MUTATION_MAX_BYTES,
   editInputSchema,
   editInputSchemaForLanguage,
   fileMutationResultSchema,
@@ -36,27 +37,24 @@ function formatHunkRange(start: number, count: number): string {
   return count === 1 ? String(start) : `${start},${count}`;
 }
 
-function buildFileMutationDiff(
+async function buildFileMutationDiff(
   before: string,
   after: string,
-):
+): Promise<
   | {
       lineChanges: NonNullable<FileMutationResult['lineChanges']>;
       diffPreview?: NonNullable<FileMutationResult['diffPreview']>;
     }
-  | undefined {
-  // 统计与展示共用成熟 diff 算法；复杂差异超时后省略预览，不阻止文件写入。
-  const patch = structuredPatch('', '', before, after, undefined, undefined, {
-    context: 3,
-    stripTrailingCr: true,
-    timeout: 200,
-  });
+  | undefined
+> {
+  // A replace_all expansion can exceed the write budget. Avoid an extra
+  // native copy and let the writer report the usual file-write-too-large.
+  if (after.length > FILE_MUTATION_MAX_BYTES) return undefined;
+  const patch = await fileDiffPreview(before, after, FILE_DIFF_PREVIEW_MAX_LINES);
   if (!patch) return undefined;
 
   const lines: NonNullable<FileMutationResult['diffPreview']>['lines'] = [];
-  let added = 0;
-  let removed = 0;
-  let truncated = false;
+  let truncated = patch.truncated;
   let acceptingLines = true;
   const append = (
     kind: NonNullable<FileMutationResult['diffPreview']>['lines'][number]['kind'],
@@ -94,10 +92,8 @@ function buildFileMutationDiff(
       if (patchLine.startsWith('\\ ')) {
         append('meta', null, patchLine.slice(2));
       } else if (patchLine.startsWith('-')) {
-        removed++;
         append('removed', oldLine++, patchLine.slice(1).replace(/\r?\n$/, ''));
       } else if (patchLine.startsWith('+')) {
-        added++;
         append('added', newLine++, patchLine.slice(1).replace(/\r?\n$/, ''));
       } else if (patchLine.startsWith(' ')) {
         append('context', newLine, patchLine.slice(1).replace(/\r?\n$/, ''));
@@ -108,7 +104,7 @@ function buildFileMutationDiff(
   }
 
   return {
-    lineChanges: { added, removed },
+    lineChanges: { added: patch.added, removed: patch.removed },
     ...(lines.length > 0 ? { diffPreview: { lines, truncated } } : {}),
   };
 }
@@ -192,6 +188,8 @@ async function writeWithChange(
   >,
   write: () => Promise<{ filePath: string; bytesWritten: number }>,
 ): Promise<{ filePath: string; bytesWritten: number }> {
+  // The asynchronous preview can finish after cancellation. Do not start a new intent.
+  if (scope.signal.aborted) throw new FileReadError('file-write-cancelled');
   if (!recorder) return write();
   const { changeId } = await recorder.begin({ ...changeContext(scope), ...change });
   let written: { filePath: string; bytesWritten: number };
@@ -244,7 +242,7 @@ export function createEditTool(files: FileMutationStore, recorder?: FileChangeRe
       const lineEnding = current.content.includes('\r\n') ? '\r\n' : '\n';
       const content =
         lineEnding === '\n' ? replaced.content : replaced.content.replace(/\n/g, lineEnding);
-      const diff = buildFileMutationDiff(current.content, content);
+      const diff = await buildFileMutationDiff(current.content, content);
       const written = await writeWithChange(
         recorder,
         scope,
@@ -308,7 +306,7 @@ export function createWriteTool(files: FileMutationStore, recorder?: FileChangeR
       } else if (scope.latestReadSnapshot) {
         throw new FileReadError('file-read-stale');
       }
-      const diff = buildFileMutationDiff(current?.content ?? '', input.content);
+      const diff = await buildFileMutationDiff(current?.content ?? '', input.content);
       const written = await writeWithChange(
         recorder,
         scope,

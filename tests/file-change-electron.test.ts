@@ -14,8 +14,21 @@ import { protocolStream, stripRuntimeNotices } from './fixtures/model-protocol-s
 import { readProtocolStream } from './fixtures/read-protocol-stream.ts';
 declare const window: Window & { limea: DesktopApi };
 
+async function createProfile(prefix: string) {
+  const profile = await mkdtemp(join(tmpdir(), prefix));
+  // Packaged builds intentionally ignore LIMEA_SKIP_FIRST_LAUNCH.
+  if (process.env['LIMEA_FILE_TEST_EXECUTABLE']) {
+    await mkdir(join(profile, 'settings'));
+    await writeFile(
+      join(profile, 'settings', 'first-launch.json'),
+      JSON.stringify({ version: 1, status: 'skipped' }),
+    );
+  }
+  return profile;
+}
+
 test('真实桌面文件撤销通道：卡片空轮次、缺失轮次与未知撤销记录', { timeout: 90_000 }, async () => {
-  const profile = await mkdtemp(join(tmpdir(), 'limea-file-changes-electron-'));
+  const profile = await createProfile('limea-file-changes-electron-');
   let application: ElectronApplication | undefined;
   try {
     const env: Record<string, string> = {
@@ -116,7 +129,7 @@ test(
   '真实桌面文件改动：逐轮卡片、工具更新、快照差异、隔离恢复与失败取消',
   { timeout: 120_000 },
   async () => {
-    const profile = await mkdtemp(join(tmpdir(), 'limea-file-changes-visible-'));
+    const profile = await createProfile('limea-file-changes-visible-');
     const changePrompt = '文件改动卡片真实回归';
     const secondPrompt = '第二轮文件改动卡片回归';
     const plainPrompt = '无文件改动隔离会话';
@@ -415,6 +428,10 @@ test(
         if (!firstCard) await new Promise((resolve) => setTimeout(resolve, 200));
       }
       assert.ok(firstCard, 'Edit 快照未在整轮结束前写入');
+      assert.equal(firstCard.netAdded, 1);
+      assert.equal(firstCard.netDeleted, 1);
+      const expand = page.getByRole('button', { name: '展开右侧栏', exact: true });
+      if (await expand.isVisible()) await expand.click();
       await page.getByRole('button', { name: '审查', exact: true }).click();
       await expectSnapshot(page);
       assert.equal(await page.locator('.file-change-review-file-heading').count(), 1);

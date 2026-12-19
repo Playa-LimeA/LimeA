@@ -16,6 +16,7 @@
 /src/ui/default/components/**/*.css text eol=lf
 /src/renderer/index.html text eol=lf
 /scripts/** text eol=lf
+/native/** text eol=lf
 /tests/** text eol=lf
 /docs/** text eol=lf
 /prompts/**/*.md text eol=lf

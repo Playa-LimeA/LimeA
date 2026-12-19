@@ -38,4 +38,6 @@
 
 ## 实现入口
 
+[Rust（系统编程语言）差异模块](../../native/file-diff/src/lib.rs)通过 [Node-API（原生扩展接口）](../../src/native/file-diff.ts)提供行级比较。工具预览在后台异步计算，卡片和审查在数据库工作线程中比较快照。卡片仅计算完整增删数，审查按展示预算返回差异片段。资源上限见[运行限制](../development/runtime-limits.md)。
+
 `file-change-details.tsx` 负责文件折叠、定位、分页和设置；`file-change-tree.tsx` 把变更列表交给现有 `FileTree` 展示。`file-change-diff-view.tsx` 调用 `@pierre/diffs` 完成差异渲染，语法高亮通过浏览器工作线程按需加载。快照读取仍经受限桌面接口进入数据库，不向渲染进程开放任意磁盘路径读取。

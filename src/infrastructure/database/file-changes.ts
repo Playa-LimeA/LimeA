@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
-import { structuredPatch } from 'diff';
+import { fileDiff } from '../../native/file-diff.ts';
 import { z } from 'zod';
 import type {
   FileChangeRecord,
@@ -28,7 +28,6 @@ import {
   fileChangeDiffRequestSchema,
   fileChangeDiffSchema,
   type FileChangeDiff,
-  type FileChangeDiffHunk,
 } from '../../shared/contracts/file-change-diff.ts';
 
 function treeSource(db: DatabaseSync) {
@@ -612,25 +611,6 @@ function decodeBlob(value: unknown): string | null {
   return value instanceof Uint8Array ? new TextDecoder('utf-8').decode(value) : null;
 }
 
-/** 净行数变化；复杂差异超时返回 null，卡片因此不显示行数。 */
-function lineDelta(before: string, after: string): { added: number; removed: number } | null {
-  const patch = structuredPatch('', '', before, after, undefined, undefined, {
-    context: 0,
-    stripTrailingCr: true,
-    timeout: 500,
-  });
-  if (!patch) return null;
-  let added = 0;
-  let removed = 0;
-  for (const hunk of patch.hunks) {
-    for (const line of hunk.lines) {
-      if (line.startsWith('+')) added++;
-      else if (line.startsWith('-')) removed++;
-    }
-  }
-  return { added, removed };
-}
-
 interface CardRow {
   sourceTask: string | null;
   changeId: string;
@@ -732,7 +712,7 @@ function buildFileChangeCard(
       diffAvailability = 'unavailable';
       reason ??= 'after-missing';
     } else {
-      const delta = lineDelta(beforeContent, afterContent);
+      const delta = fileDiff(beforeContent, afterContent, null);
       if (delta) {
         netAdded = delta.added;
         netDeleted = delta.removed;
@@ -822,66 +802,19 @@ function buildFileChangeDiff(
   const after = content(last.afterBlob);
   if (before === null) return unavailable('before-missing');
   if (after === null) return unavailable('after-missing');
-  // diff 的行比较会透传 comparator；不使用其仅 trim 的 ignoreWhitespace，
-  // 也不改写快照文本，确保差异行仍保留原始空白、行号和末尾换行状态。
-  const comparisonOptions = {
-    context: 3,
-    stripTrailingCr: true,
-    timeout: 500,
-    ...(input.ignoreWhitespace
-      ? {
-          comparator: (left: string, right: string): boolean =>
-            left.replace(/[ \t]/g, '') === right.replace(/[ \t]/g, ''),
-        }
-      : {}),
-  };
-  const patch = structuredPatch('', '', before, after, undefined, undefined, comparisonOptions);
+  const patch = fileDiff(before, after, {
+    ignoreWhitespace: input.ignoreWhitespace,
+    maxLines: FILE_CHANGE_DIFF_MAX_LINES,
+    maxBytes: FILE_CHANGE_DIFF_MAX_BYTES,
+  });
   if (!patch) return unavailable('diff-failed');
-
-  let netAdded = 0;
-  let netDeleted = 0;
-  for (const hunk of patch.hunks) {
-    for (const line of hunk.lines) {
-      if (line.startsWith('+')) netAdded++;
-      else if (line.startsWith('-')) netDeleted++;
-    }
-  }
-  const hunks: FileChangeDiffHunk[] = [];
-  let lineCount = 0;
-  let byteCount = 0;
-  let truncated = false;
-  for (const hunk of patch.hunks) {
-    const lines: string[] = [];
-    for (const line of hunk.lines) {
-      const bytes = Buffer.byteLength(line, 'utf8');
-      if (
-        lineCount >= FILE_CHANGE_DIFF_MAX_LINES ||
-        byteCount + bytes > FILE_CHANGE_DIFF_MAX_BYTES
-      ) {
-        truncated = true;
-        break;
-      }
-      lines.push(line);
-      lineCount++;
-      byteCount += bytes;
-    }
-    if (lines.length > 0)
-      hunks.push({
-        oldStart: hunk.oldStart,
-        oldLines: hunk.oldLines,
-        newStart: hunk.newStart,
-        newLines: hunk.newLines,
-        lines,
-      });
-    if (truncated) break;
-  }
   return fileChangeDiffSchema.parse({
     ...identity,
     status: 'ready',
     reason: null,
-    hunks,
-    netAdded,
-    netDeleted,
-    truncated,
+    hunks: patch.hunks,
+    netAdded: patch.added,
+    netDeleted: patch.removed,
+    truncated: patch.truncated,
   });
 }
