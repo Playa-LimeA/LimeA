@@ -263,6 +263,99 @@
 .lw-im-day:first-child {
   margin-top: 0;
 }
+.lw-chat-assets {
+  --asset-min: 132px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--asset-min)), 1fr));
+  gap: 9px;
+  width: 800px;
+  max-width: 100%;
+  margin: 12px 0 0;
+}
+.lw-chat-assets[data-prompts='true'] {
+  --asset-min: 180px;
+}
+.lw-chat-assets figcaption {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--lw-sub);
+  font-size: 13px;
+}
+.lw-chat-assets > div {
+  border: 1px solid var(--im-line);
+  border-radius: 11px;
+  background: white;
+}
+.lw-chat-assets > div:has(button:enabled:is(:hover, :focus-visible)) {
+  border-color: var(--lw-accent-line);
+  background: var(--lw-accent-subtle);
+}
+.lw .lw-chat-assets button {
+  display: grid;
+  width: 100%;
+  border-radius: inherit;
+  text-align: left;
+  font-size: 13px;
+}
+.lw-chat-assets img {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  border-radius: 10px 10px 0 0;
+}
+.lw-chat-assets strong {
+  margin: 7px 9px 1px;
+  font-size: 12px;
+  text-wrap: balance;
+}
+.lw .lw-chat-assets small {
+  margin: 0 9px 7px;
+  color: var(--lw-accent-ink);
+  font-family: ui-monospace, monospace;
+}
+.lw .lw-chat-assets p {
+  margin: 0 9px 9px;
+  color: var(--lw-sub);
+  font-size: 12px;
+  line-height: 1.6;
+}
+.lw .lw-chat-post {
+  display: grid;
+  align-items: center;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 12px;
+  margin-top: 7px;
+  width: min(384px, 100%);
+  padding: 9px 12px;
+  background: white;
+  border: 1px solid var(--im-line);
+  border-radius: 12px;
+  text-align: left;
+  color: var(--lw-accent-ink);
+}
+.lw .lw-chat-post:is(:hover, :focus-visible) {
+  border-color: var(--lw-accent-line);
+  background: var(--lw-accent-subtle);
+}
+.lw-chat-post img {
+  width: 84px;
+  height: 54px;
+  object-fit: cover;
+  border-radius: 7px;
+}
+.lw-chat-post strong {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 14px;
+  color: var(--lw-ink);
+}
+.lw-chat-post small {
+  font-size: 12px;
+}
 .lw-im-message {
   display: flex;
   gap: 10px;
@@ -274,6 +367,9 @@
   max-width: min(80%, 68em);
   min-width: 0;
   overflow-wrap: anywhere;
+}
+.lw-im-message > div:has(> .lw-chat-assets) {
+  max-width: min(800px, 90%);
 }
 .lw-im-message .lw-im-face {
   height: 34px;

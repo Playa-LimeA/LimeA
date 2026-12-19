@@ -1,6 +1,7 @@
 import { randomInt, randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import type { ReplyTable } from '../../../shared/games/reply-table.ts';
+import type { ChatPost, ListAssets } from '../../../shared/games/limea-world/chat-post.ts';
 import type {
   ChatDecision,
   ChatProposal,
@@ -34,6 +35,7 @@ import {
   type ResponseData,
 } from './agents.ts';
 import { decisionTarget } from './proposal-decision.ts';
+import { listPostAssets, postRequest, publicationReply } from './publications.ts';
 import { revisionTarget } from './proposal-revision.ts';
 import {
   canSubmitProposal,
@@ -257,16 +259,33 @@ export function createWorldService(deps: Deps): RoutedGameService<WorldRequest> 
               return;
             }
             const response = responseFor(task, seat);
-            const decision = decisionTarget(run.state, task, seat);
-            // 给每个未完成的席位预留一次回复，余量足够才允许表格后的第二步。
-            const allowTable =
+            const post = postRequest(task);
+            const publisher = post?.seat === seat && post.kind !== 'clarify';
+            const decision = post ? undefined : decisionTarget(run.state, task, seat);
+            // 为未发言席位预留额度，只有余量足够才开放制表或查素材的续轮。
+            const allowFollowup =
               task.command.kind === 'ask' &&
               !decision &&
               run.modelCalls + task.actors.filter((r) => !task.answers[r]).length < callBudget;
             let table: ReplyTable | undefined;
+            let assets: ResponseData['assets'];
+            const listAssets = (query: ListAssets) => {
+              const result = listPostAssets(query);
+              assets = result.assets;
+              return result.feedback;
+            };
             let submission:
-              | ReturnType<typeof proposalReply | typeof revisionReply | typeof decisionReply>
+              | ReturnType<
+                  | typeof proposalReply
+                  | typeof revisionReply
+                  | typeof decisionReply
+                  | typeof publicationReply
+                >
               | undefined;
+            const publishPost = (input: ChatPost) => {
+              submission = publicationReply(task, seat, input);
+              return submission.reply;
+            };
             const submitProposal = (input: ChatProposal) => {
               submission = proposalReply(input, seat);
               return submission.reply;
@@ -294,15 +313,17 @@ export function createWorldService(deps: Deps): RoutedGameService<WorldRequest> 
               seat,
               purpose: 'world-' + task.command.kind,
               round: run.state.day,
-              prompt: prompt(run.state, task, seat, allowTable),
+              prompt: prompt(run.state, task, seat, allowFollowup),
               schema: z.toJSONSchema(response),
               timeoutMs: 45000,
               ...(live ? { onReplyPreview: live.update } : {}),
               ...(canSubmitProposal(run.state, task, seat) ? { submitProposal } : {}),
-              ...(revisionTarget(run.state, task, seat) ? { reviseProposal } : {}),
+              ...(publisher && post.kind === 'publish' ? { publishPost } : {}),
+              ...(publisher && allowFollowup ? { listAssets } : {}),
+              ...(!post && revisionTarget(run.state, task, seat) ? { reviseProposal } : {}),
               ...(decision?.kind === 'approve' ? { approveProposal: decide } : {}),
               ...(decision?.kind === 'reject' ? { rejectProposal: decide } : {}),
-              ...(allowTable
+              ...(!post && allowFollowup
                 ? {
                     onReplyTable: (value: ReplyTable) => {
                       table = value;
@@ -313,6 +334,7 @@ export function createWorldService(deps: Deps): RoutedGameService<WorldRequest> 
             }).finally(live?.stop);
             const answer: ResponseData = response.parse(raw);
             if (table) answer.table = table;
+            if (post?.kind === 'assets' && assets?.ids.length) answer.assets = assets;
             if (submission) {
               const { reply, ...action } = submission;
               if (answer.note !== reply.note || answer.title !== reply.title)

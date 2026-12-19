@@ -1,6 +1,7 @@
 import type { Motif } from './art';
 import type { PublicWorld, Site } from './browser';
 import { sites } from './browser';
+import { postImage } from './post-image';
 import type { useWords } from '../panels';
 import { type VideoInfo, videoEntries } from './blibili/catalog';
 import { forumEntries } from './forum/catalog';
@@ -18,6 +19,8 @@ export type Entry = {
   day?: number;
   cover: Motif;
   mine?: boolean;
+  /** 团队投稿与旧版市场动态共用 live 编号。纯文字投稿不补占位图。 */
+  post?: { image: string | undefined };
   video?: VideoInfo;
   thread?: Seed;
   short?: ShortInfo;
@@ -32,7 +35,19 @@ function motif(text: string): Motif {
   return /桌|办公|工具|软件/.test(text) ? 'studio' : 'paper';
 }
 export function feed(w: PublicWorld, t: ReturnType<typeof useWords>): Entry[] {
-  const live: Entry[] = w.posts.map(({ day, channel, text, author }, i) => {
+  const live: Entry[] = w.posts.map((post, i) => {
+    const { day, channel, text, author } = post;
+    const common = { id: 'live-' + i, site: channel, day };
+    if (post.title)
+      return {
+        ...common,
+        title: post.title,
+        author: w.company,
+        mine: true,
+        body: text,
+        cover: motif(post.title + text),
+        post: { image: postImage(post) },
+      };
     const mine = author === 'product' || author === 'studio' || author === 'growth';
     const rival =
       author === 'rivalA' || author === 'rivalB'
@@ -43,9 +58,7 @@ export function feed(w: PublicWorld, t: ReturnType<typeof useWords>): Entry[] {
     const headline = clean.split(/[。？！\n]/, 1)[0]?.trim() || clean;
     const title = headline.length > 38 ? headline.slice(0, 37) + '…' : headline;
     return {
-      id: 'live-' + i,
-      site: channel,
-      day,
+      ...common,
       title,
       author: by,
       mine,

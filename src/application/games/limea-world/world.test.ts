@@ -9,6 +9,8 @@ import { openDatabase } from '../../../infrastructure/database/open-database.ts'
 import type { GameStore, SyncGameStore } from '../../ports/game-store.ts';
 import type { GameModelGateway } from '../kernel/model-calls.ts';
 import { gameCenterRequestSchema } from '../../../shared/contracts/game-center.ts';
+import { postAssets } from '../../../shared/games/limea-world/post-assets.ts';
+import '../../../shared/games/limea-world/post-svg.test.ts';
 import type {
   ChatProposal,
   ChatRevision,
@@ -1112,6 +1114,268 @@ for (const [verb, tool, other] of [
   });
 }
 
+const noteIssue = { kind: 'ask', role: 'growth', text: '在小红薯发布笔记：鲸的海边日记' } as const;
+const beachNote = {
+  channel: 'notes',
+  title: '鲸的海边日记',
+  text: '正文',
+  assetId: 'deepseek',
+} as const;
+const forumIssue = { kind: 'ask', role: 'meeting', text: '在贴吧发帖：今天聊聊海边' } as const;
+const beachThread = {
+  channel: 'forum',
+  title: '今天聊聊海边',
+  text: '你们去过哪些海滩？',
+} as const;
+
+test('本地按关键词列出角色图片和提示词，带图提案仍交给提案工具', () => {
+  const state = initial('海岛', [], 123);
+  const ask = (text: string) =>
+    resolveTurn(state, plan(state, { kind: 'ask', role: 'growth', text }, randomUUID(), 0));
+  const images = ask('列出 AI 娘配图');
+  assert.deepEqual(images.messages.at(-1)?.assets, {
+    ids: ['deepseek', 'claude', 'gpt', 'gemini', 'qwen'],
+    prompts: false,
+  });
+  const words = ask('列出 DeepSeek 提示词');
+  assert.deepEqual(words.messages.at(-1)?.assets, { ids: ['deepseek'], prompts: true });
+  assert.equal(
+    ask('List assets').messages.at(-1)?.assets?.ids.length,
+    Object.keys(postAssets).length,
+  );
+  assert.equal(ask('列出火星配图').messages.at(-1)?.assets, undefined);
+  const proposal = ask('给我写一份带图片的提案');
+  assert.equal(proposal.messages.at(-1)?.assets, undefined);
+  assert.equal(proposal.messages.at(-1)?.proposalId, state.projects.length + 1);
+  for (const result of [images, words, proposal]) assert.deepEqual(result.posts, state.posts);
+});
+
+test('请人润色、修改文案或暂缓发布不会发帖，正文里的 SVG 和配图指令分开处理', () => {
+  const state = initial('海岛', [], 123);
+  const ask = (text: string) =>
+    resolveTurn(state, plan(state, { kind: 'ask', role: 'growth', text }, randomUUID(), 0));
+  assert.match(ask('在小红薯发布笔记：只发文字，不配图').messages.at(-1)!.text, /需要配图/);
+  for (const text of [
+    '在贴吧发帖前先润色：咱团队首次上新',
+    '请帮我把在小红薯发帖的文案改一下：夏日蔬果',
+    '在贴吧发帖：今天开业，暂时别发',
+    '在小红薯发布笔记：只发文字，不配图',
+    '在贴吧和小红书发帖：今天开业',
+    '> 在贴吧发帖：这只是引用\n\n你觉得这句话怎么样？',
+  ]) {
+    const done = ask(text);
+    assert.deepEqual(done.posts, state.posts, text);
+    assert.equal(done.messages.at(-1)?.postIndex, undefined, text);
+  }
+  for (const [text, channel, content, assetId] of [
+    ['在知呼提问：知识库怎么搭建，不配图', 'question', '知识库怎么搭建', undefined],
+    ['在贴吧发帖：SVG 语法谁会', 'forum', 'SVG 语法谁会', undefined],
+    ['用小红书发个帖子：夏日夜市，配图 deepseek', 'notes', '夏日夜市', 'deepseek'],
+    ['用 qwen 配图，帮我在抖音上发一条视频：和 Claude 喝茶', 'shorts', '和 Claude 喝茶', 'qwen'],
+    ['Use image gpt, Post on XHS: Library', 'notes', 'Library', 'gpt'],
+  ] as const) {
+    const result = ask(text);
+    assert.equal(result.posts.length, state.posts.length + 1, text);
+    const published = result.posts.at(-1)!;
+    assert.equal(published.channel, channel, text);
+    assert.equal(published.text, content, text);
+    assert.equal(published.assetId, assetId, text);
+    assert.equal(published.svg, undefined, text);
+  }
+});
+
+test('手绘封面随公开稿保存，发帖模型不接收私聊与账本，市场不接收图形源码和内部回执', async (t) => {
+  const svg = '<svg viewBox="0 0 960 540"><circle cx="480" cy="270" r="200" fill="#abc"/></svg>';
+  const requests: Parameters<GameModelGateway['request']>[0][] = [];
+  const f = await fixture(t, async (req) => {
+    requests.push(req);
+    return {
+      value: req.publishPost?.({
+        note: '内部回执',
+        post: { channel: 'video', title: '夏日发布会', text: '周六见！', svg },
+      }) ?? { ...output, note: '内部讨论内容' },
+    };
+  });
+  const start = await f.run({
+    op: 'create-match',
+    company: '海岛',
+    assignments: [{ role: 'assistant', characterId: 'c1', instruction: '' }],
+  });
+  await f.action(start, { kind: 'ask', role: 'assistant', text: '不要公开我的备忘' });
+  const prior = await f.wait((v) => !v.task && v.messages.length === 2);
+  await f.action(prior, {
+    kind: 'ask',
+    role: 'assistant',
+    text: '在B站发布视频：夏日发布会，配SVG海报',
+  });
+  const done = await f.wait((v) => !v.task && v.messages.length === 4);
+  assert.doesNotMatch(requests[1]!.prompt, /我的备忘|内部讨论内容|"cash"|"projects"/);
+  assert.match(done.posts.at(-1)?.svg ?? '', /<circle/);
+  assert.equal(done.posts.at(-1)?.author, 'assistant');
+  assert.equal(done.messages.at(-1)?.postIndex, start.posts.length);
+  const state = { ...initial('海岛', [], 123), posts: done.posts, messages: done.messages };
+  const market = materials(state, plan(state, { kind: 'advance' }, randomUUID(), 2), 'forum');
+  assert.match(JSON.stringify(market), /夏日发布会/);
+  assert.doesNotMatch(JSON.stringify(market), /内部回执|内部讨论内容|circle|我的备忘/);
+});
+
+test('单独查千问提示词只开放一次查询，聊天附件保存编号，后续对话不携带提示词', async (t) => {
+  const requests: Parameters<GameModelGateway['request']>[0][] = [];
+  let result = '';
+  const f = await fixture(t, async (req) => {
+    requests.push(req);
+    if (requests.length === 1) result = await req.listAssets!({ query: '千问', kind: 'prompt' });
+    return { value: { ...output, note: '素材已整理。' } };
+  });
+  const start = await f.run({
+    op: 'create-match',
+    company: '海岛',
+    assignments: [{ role: 'growth', characterId: 'c1', instruction: '' }],
+  });
+  await f.action(start, { kind: 'ask', role: 'growth', text: '列出千问提示词' });
+  const done = await f.wait((v) => !v.task || v.task.failed);
+  assert.equal(done.task, null);
+  assert.equal(done.calls, 2);
+  assert.ok(result.includes(postAssets.qwen[1]));
+  assert.equal(requests[0]?.publishPost, undefined);
+  assert.equal(requests[0]?.submitProposal, undefined);
+  assert.equal(requests[0]?.beginTableReply, undefined);
+  assert.deepEqual(done.messages.at(-1)?.assets, { ids: ['qwen'], prompts: true });
+  assert.ok(!JSON.stringify(done.messages).includes(postAssets.qwen[1]));
+  assert.deepEqual(done.posts, start.posts);
+  await f.action(done, { kind: 'ask', role: 'growth', text: '接下来做什么？' });
+  await f.wait((v) => !v.task && v.messages.length === 4);
+  assert.equal(requests[1]?.listAssets, undefined);
+  assert.match(requests[1]!.prompt, /素材已整理/);
+  assert.ok(!requests[1]!.prompt.includes(postAssets.qwen[1]));
+});
+
+test('私聊先查素材再发布图文，分别记账，重放与重启只有一条动态和回执', async (t) => {
+  const requests: Parameters<GameModelGateway['request']>[0][] = [];
+  const note = '内部回执';
+  let assets = '';
+  const f = await fixture(t, async (req) => {
+    requests.push(req);
+    assets = await req.listAssets!({ query: '鲸' }, [{ inputTokens: 15 }]);
+    return { value: req.publishPost!({ note, post: beachNote }), usage: [{ inputTokens: 32 }] };
+  });
+  const settled = t.mock.method(f.store, 'settleGameModelCall');
+  const start = await f.run({
+    op: 'create-match',
+    company: '海岛',
+    assignments: [{ role: 'growth', characterId: 'c1', instruction: '' }],
+  });
+  const key = randomUUID();
+  await f.action(start, noteIssue, key);
+  const done = await f.wait((v) => !v.task || v.task.failed);
+  assert.equal(done.task, null);
+  assert.match(assets, /deepseek/);
+  assert.match(requests[0]!.prompt, /publish_post/);
+  assert.match(requests[0]!.prompt, /list_assets/);
+  assert.equal(requests[0]!.beginTableReply, undefined);
+  assert.equal(requests[0]!.submitProposal, undefined);
+  assert.equal(done.calls, 2);
+  const records = settled.mock.calls.map((c) => c.arguments[0]);
+  assert.notEqual(records[0]!.callId, records[1]!.callId);
+  assert.deepEqual(
+    records.map((r) => r.usage),
+    [[{ inputTokens: 15 }], [{ inputTokens: 32 }]],
+  );
+  assert.deepEqual(done.posts, [
+    ...start.posts,
+    { day: start.day, author: 'growth', ...beachNote },
+  ]);
+  assert.equal(done.messages.at(-1)?.postIndex, start.posts.length);
+  assert.equal(done.messages.at(-1)?.text, note);
+  assert.equal(done.day, start.day);
+  assert.equal(done.cash, start.cash);
+  assert.deepEqual(done.projects, start.projects);
+  assert.deepEqual(done.ledger, start.ledger);
+  const replay = await f.action(start, noteIssue, key);
+  assert.deepEqual(replay.posts, done.posts);
+  assert.deepEqual(replay.messages, done.messages);
+  await f.restart();
+  const resumed = await f.run({ op: 'resume', matchId: done.id });
+  assert.deepEqual(resumed.posts, done.posts);
+  assert.deepEqual(resumed.messages, done.messages);
+  assert.equal(resumed.calls, 2);
+  assert.equal(requests.length, 1);
+});
+
+test('发帖拒绝错站、缺图或不安全的矢量图，失败本地继续和口头答应均不发布', async (t) => {
+  const invalid = [
+    beachThread,
+    { ...beachNote, assetId: undefined },
+    { ...beachNote, assetId: undefined, svg: '<svg viewBox="0 0 10 10"><script/></svg>' },
+  ];
+  const requests: Parameters<GameModelGateway['request']>[0][] = [];
+  const f = await fixture(t, async (req) => {
+    const post = invalid[requests.length];
+    requests.push(req);
+    const note = '已经发布。';
+    return { value: post ? req.publishPost!({ note, post }) : { ...output, note } };
+  });
+  const start = await f.run({
+    op: 'create-match',
+    company: '海岛',
+    assignments: [{ role: 'growth', characterId: 'c1', instruction: '' }],
+  });
+  let w = start;
+  for (let i = 0; i < invalid.length; i++) {
+    await f.action(w, noteIssue);
+    const failed = await f.wait((v) => requests.length === i + 1 && !!v.task?.failed);
+    assert.ok(requests[i]?.publishPost);
+    assert.deepEqual(failed.posts, start.posts);
+    w = await f.action(failed, { kind: 'local' });
+    assert.deepEqual(w.posts, start.posts);
+  }
+  await f.action(w, noteIssue);
+  const done = await f.wait((v) => !v.task && v.messages.length > w.messages.length);
+  assert.deepEqual(done.posts, start.posts);
+  assert.ok(done.messages.every((m) => m.postIndex === undefined));
+  assert.notEqual(done.messages.at(-1)?.text, '已经发布。');
+});
+
+test('会议无运营时只有首个绑定成员可发纯文字帖，取消丢弃暂存，重启只重试后续发言', async (t) => {
+  const publishers: boolean[] = [];
+  const f = await fixture(t, async (req) => {
+    publishers.push(!!req.publishPost);
+    if (publishers.length === 2 || publishers.length === 4) throw new Error('offline');
+    return { value: req.publishPost?.({ post: beachThread, note: '收到。' }) ?? output };
+  });
+  const start = await f.run({
+    op: 'create-match',
+    company: '海岛',
+    assignments: [
+      { role: 'product', characterId: 'c1', instruction: '' },
+      { role: 'studio', characterId: 'c1', instruction: '' },
+    ],
+  });
+  await f.action(start, forumIssue);
+  const failed = await f.wait((v) => !!v.task?.failed);
+  assert.deepEqual(failed.posts, start.posts);
+  assert.ok(failed.task?.pendingMessages?.every((m) => m.postIndex === undefined));
+  const cancelled = await f.action(failed, { kind: 'cancel' });
+  assert.deepEqual(cancelled.posts, start.posts);
+  assert.deepEqual(cancelled.messages, []);
+  await f.action(cancelled, forumIssue);
+  await f.wait((v) => !!v.task?.failed && publishers.length === 4);
+  await f.restart();
+  const resumed = await f.run({ op: 'resume', matchId: start.id });
+  assert.deepEqual(resumed.posts, start.posts);
+  await f.action(resumed, { kind: 'retry' });
+  const done = await f.wait((v) => !v.task && v.messages.length === 5);
+  assert.deepEqual(publishers, [true, false, true, false, false]);
+  assert.deepEqual(done.posts, [
+    ...start.posts,
+    { day: start.day, author: 'product', ...beachThread },
+  ]);
+  assert.deepEqual(
+    done.messages.filter((m) => m.postIndex !== undefined).map((m) => m.role),
+    ['product'],
+  );
+});
+
 test('私聊表格与正文分步记账并一起存档，下一次提问只带正文', async (t) => {
   const requests: Parameters<GameModelGateway['request']>[0][] = [];
   const f = await fixture(t, async (req) => {
@@ -1156,6 +1420,58 @@ test('私聊表格与正文分步记账并一起存档，下一次提问只带�
   assert.equal(next.messages.at(-1)?.table, undefined);
   assert.equal(next.calls, 3);
 });
+async function reserveCalls(
+  f: Awaited<ReturnType<typeof fixture>>,
+  start: WorldView,
+  remaining: number,
+) {
+  for (let i = 0; i < callBudget - remaining; i++) {
+    const callId = randomUUID();
+    await f.store.beginGameModelCall({
+      callId,
+      matchId: start.id,
+      round: 1,
+      seatId: 'assistant',
+      purpose: 'world-ask',
+      now: Date.now(),
+    });
+    await f.store.settleGameModelCall({ callId, status: 'settled', now: Date.now() });
+  }
+  await f.restart();
+  return f.run({ op: 'resume', matchId: start.id });
+}
+
+test('会议优先运营发帖，只有最后一次额度仍能直接发布，不能再查图', async (t) => {
+  const requests: Parameters<GameModelGateway['request']>[0][] = [];
+  const f = await fixture(t, async (req) => {
+    requests.push(req);
+    return { value: req.publishPost?.({ post: beachThread, note: '收到。' }) ?? output };
+  });
+  const start = await f.run({
+    op: 'create-match',
+    company: '海岛',
+    assignments: [
+      { role: 'assistant', characterId: 'c1', instruction: '' },
+      { role: 'growth', characterId: 'c1', instruction: '' },
+    ],
+  });
+  const loaded = await reserveCalls(f, start, 2);
+  await f.action(loaded, forumIssue);
+  const done = await f.wait((v) => !v.task && v.messages.length === 5);
+  assert.equal(done.calls, callBudget);
+  assert.deepEqual(
+    requests.map((r) => !!r.publishPost),
+    [false, true],
+  );
+  assert.ok(requests.every((r) => !r.listAssets));
+  assert.doesNotMatch(requests[1]!.prompt, /list_assets/);
+  assert.deepEqual(done.posts, [
+    ...start.posts,
+    { day: start.day, author: 'growth', ...beachThread },
+  ]);
+  assert.equal(done.messages.at(-1)?.postIndex, start.posts.length);
+});
+
 test('会议表格给后续席位保留额度，最后一次还能提交提案', async (t) => {
   const requests: Parameters<GameModelGateway['request']>[0][] = [];
   const f = await fixture(t, async (req) => {
@@ -1171,20 +1487,7 @@ test('会议表格给后续席位保留额度，最后一次还能提交提案',
       { role: 'product', characterId: 'c1', instruction: '' },
     ],
   });
-  for (let i = 0; i < callBudget - 3; i++) {
-    const callId = randomUUID();
-    await f.store.beginGameModelCall({
-      callId,
-      matchId: start.id,
-      round: 1,
-      seatId: 'assistant',
-      purpose: 'world-ask',
-      now: Date.now(),
-    });
-    await f.store.settleGameModelCall({ callId, status: 'settled', now: Date.now() });
-  }
-  await f.restart();
-  const loaded = await f.run({ op: 'resume', matchId: start.id });
+  const loaded = await reserveCalls(f, start, 3);
   await f.action(loaded, {
     kind: 'ask',
     role: 'meeting',

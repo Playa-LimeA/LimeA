@@ -1,5 +1,7 @@
 import { z } from 'zod';
 import type { ReplyTable } from '../reply-table.ts';
+import type { PostChannel } from './chat-post.ts';
+import type { AssetSelection, PostAssetId } from './post-assets.ts';
 
 export const roles = [
   'assistant',
@@ -131,13 +133,25 @@ export interface World {
   people: (Assignment & { name: string; model: string })[];
   projects: Project[];
   ledger: { day: number; amount: number; label: string }[];
-  posts: { day: number; author: Role; channel: Channel; text: string }[];
+  posts: {
+    day: number;
+    author: Role;
+    channel: PostChannel;
+    text: string;
+    /** 团队投稿独立填写标题。旧动态及自动上线的项目沿用原有摘要。 */
+    title?: string;
+    assetId?: PostAssetId;
+    svg?: string;
+  }[];
   messages: {
     day: number;
     role: Role | 'owner';
     room: ChatRoom;
     text: string;
     table?: ReplyTable;
+    assets?: AssetSelection;
+    /** 本局动态按顺序追加，回执沿用电脑里 live-N 的下标。 */
+    postIndex?: number;
     /** 仅在发言和提案一起落盘后关联，详情跟随项目当前状态。 */
     proposalId?: number;
     /** 回执记录本次调整，点击时仍读取原提案的最新内容。 */

@@ -94,6 +94,8 @@ function Card({ item, browser }: CardProps) {
               {count.format(clip.likes + Number(liked))}
               <time>{clip.duration}</time>
             </>
+          ) : item.post ? (
+            t('netUser')
           ) : (
             t('dyViewSource')
           )}
@@ -167,7 +169,8 @@ function Browse({ entries, browser }: Listing) {
   const lead = home ? visible[slide] : undefined;
   if (lead) {
     visible.splice(slide, 1);
-    visible.splice(7, 0, ...entries.filter((e) => e.day).slice(0, 2));
+    const recent = entries.filter((e) => e.day).slice(0, 2);
+    visible.splice(recent[0]?.post ? 0 : 7, 0, ...recent);
   }
   const empty = filter === 'own' ? 'netNoPosts' : filter === 'live' ? 'dyNoUpdates' : 'netNone';
   return (
@@ -213,7 +216,7 @@ function Detail({ browser, entries, item }: Listing & { item: Entry }) {
   const t = useWords();
   const { liked, mark } = useReaction(item.short);
   const clip = item.short;
-  const clips = entries.filter((e) => e.short);
+  const clips = entries.filter((e) => e.site === 'shorts');
   const index = clips.indexOf(item);
   const step = (delta: number) => {
     const next = clips[(index + delta + clips.length) % clips.length];
@@ -232,7 +235,7 @@ function Detail({ browser, entries, item }: Listing & { item: Entry }) {
             <ArrowLeft size={16} />
             {t('dyBack')}
           </button>
-          {clip && (
+          {item.site === 'shorts' && (
             <>
               <button data-short-step="prev" onClick={() => step(-1)}>
                 <ChevronLeft size={16} />
@@ -248,7 +251,7 @@ function Detail({ browser, entries, item }: Listing & { item: Entry }) {
         <div className="dy-art">
           <img src={clip?.image ?? videoImage(item)} alt={item.title} />
           <span className="dy-stats">
-            {clip ? t('dyPreview') : t('netBrief')}
+            {item.site === 'shorts' ? t('dyPreview') : t('netBrief')}
             <time>{clip?.duration}</time>
           </span>
         </div>
@@ -264,12 +267,12 @@ function Detail({ browser, entries, item }: Listing & { item: Entry }) {
               <Heart size={18} fill={liked ? 'currentColor' : 'none'} />
               {(clip.likes + Number(liked)).toLocaleString()}
             </button>
-          ) : (
+          ) : item.site === 'video' ? (
             <button onClick={() => openEntry(browser, item)}>{t('dyViewSource')}</button>
-          )}
+          ) : null}
         </div>
         <h2>{item.title}</h2>
-        <p>{item.body}</p>
+        {item.body !== item.title && <p>{item.body}</p>}
         {clip && (
           <>
             <div className="dy-tags">

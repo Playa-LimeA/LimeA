@@ -195,9 +195,14 @@ button:hover > .xs-cover img {
   margin: 0 6px;
   gap: 5px;
 }
-.xs-by .bv-avatar {
+.xs-by :is(.bv-avatar, .lw-brand) {
   width: 20px;
   height: 20px;
+  flex: none;
+}
+.xs-by time {
+  margin-left: auto;
+  white-space: nowrap;
 }
 .xs-by svg:last-of-type:not(:first-child) {
   margin-left: auto;
@@ -335,6 +340,7 @@ button:hover > .xs-cover img {
 }
 .xs-copy {
   padding: clamp(18px, 2cqw, 32px);
+  overflow-wrap: anywhere;
 }
 .xs-author {
   gap: 12px;

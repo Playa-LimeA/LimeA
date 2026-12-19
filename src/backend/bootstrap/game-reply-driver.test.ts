@@ -14,6 +14,7 @@ import { revisionTarget } from '../../application/games/limea-world/proposal-rev
 import { initial, plan } from '../../application/games/limea-world/rules.ts';
 import { createPrivateModel } from '../../harness/core/private-model.ts';
 import { DEFAULT_USER_PROFILE } from '../../shared/contracts/user-profile.ts';
+import { listAssetsName, publishPostName } from '../../shared/games/limea-world/chat-post.ts';
 import {
   approveProposalName,
   rejectProposalName,
@@ -116,6 +117,64 @@ function company() {
     1,
   );
 }
+
+test('私有驱动支持直接发帖和先查一次素材再发帖，流式预览只显示给老板的回复', async () => {
+  for (const lookup of [false, true]) {
+    const post = { channel: 'video', title: '蓝鲸', text: '今天聊聊蓝鲸。', assetId: 'deepseek' };
+    const assets = 'deepseek · 蓝色长发，鲸尾发饰';
+    const query = { query: '鲸', kind: 'image' };
+    const { requests, previews, observed } = await captureDriver((step) =>
+      lookup && step === 1
+        ? toolStream(listAssetsName, query)
+        : toolStream(publishPostName, { post, note }),
+    );
+    const accepted: unknown[] = [];
+    const wrapped = withGameReplyTools(observed, {
+      ...(lookup
+        ? {
+            async listAssets(input) {
+              assert.deepEqual(input, query);
+              assert.deepEqual(previews, []);
+              return assets;
+            },
+          }
+        : {}),
+      publishPost(input) {
+        accepted.push(input.post);
+        return { note: input.note };
+      },
+    });
+    const result = await createPrivateModel(wrapped, new AbortController().signal).request({
+      inheritCharacter: true,
+      prompt: '在视频站发布一条关于蓝鲸的动态。',
+      outputSchema: z.toJSONSchema(z.strictObject({ note: z.string() })) as never,
+    });
+    assert.deepEqual(result.value, { note });
+    assert.deepEqual(accepted, [post]);
+    assert.deepEqual(previews, ['先做', note]);
+    assert.equal(requests.length, lookup ? 2 : 1);
+    const last = requests.at(-1)!;
+    assert.deepEqual(
+      last.tools.map((t) => t.function.name),
+      [respond, publishPostName],
+    );
+    assert.partialDeepStrictEqual(last.tools[1]!.function.parameters, {
+      additionalProperties: false,
+      properties: { post: { additionalProperties: false } },
+    });
+    if (lookup) {
+      assert.deepEqual(
+        requests[0]!.tools.map((t) => t.function.name),
+        [respond, listAssetsName, publishPostName],
+      );
+      assert.partialDeepStrictEqual(last.messages.at(-1), {
+        role: 'tool',
+        tool_call_id: 'call-' + listAssetsName,
+        content: assets,
+      });
+    }
+  }
+});
 
 async function checkDecision(kind: 'approve' | 'reject') {
   const state = company();

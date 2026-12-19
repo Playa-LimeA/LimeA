@@ -23,6 +23,7 @@ import { randomInt } from '../kernel/rng.ts';
 import type { ResponseData } from './agents.ts';
 import type { ChatProposal } from '../../../shared/games/limea-world/chat-proposal.ts';
 import { ideas } from './briefs.ts';
+import { finishPublication, postRequest } from './publications.ts';
 import { decisionRequest } from './proposal-decision.ts';
 import { hasProposalAction } from './proposal-target.ts';
 import { localRevision, revisionRequest, validateRevision } from './proposal-revision.ts';
@@ -224,7 +225,7 @@ export function turnMessages(s: State, t: Turn, before?: Role): World['messages'
   return lines;
 }
 export function canSubmitProposal(s: State, t: Turn, role: Role) {
-  if (t.command.kind !== 'ask' || !canPropose(s.projects)) return false;
+  if (t.command.kind !== 'ask' || !canPropose(s.projects) || postRequest(t)) return false;
   if (hasProposalAction(t) || decisionRequest(s, t) || revisionRequest(s, t)) return false;
   // 开会时优先让实际负责的员工起草。只绑定了助理的对局也能开会征集。
   return role === 'assistant'
@@ -331,7 +332,8 @@ function decideFromChat(s: State, t: Turn, lines: World['messages']) {
 
 function talk(s: State, t: Turn) {
   const lines = turnMessages(s, t);
-  const handled = decideFromChat(s, t, lines) || reviseFromChat(s, t, lines);
+  const handled =
+    finishPublication(s, t, lines) || decideFromChat(s, t, lines) || reviseFromChat(s, t, lines);
   const local = handled ? undefined : localProposal(t);
   const speaker = t.command.kind === 'ask' && t.command.role === 'assistant' ? 'assistant' : local;
   for (const line of lines) {

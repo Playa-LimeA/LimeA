@@ -23,6 +23,7 @@ import { CharacterAvatar } from '../../../../components/character-avatar';
 import { TeamReplyDots, TeamReplyIndicator } from '../../../team/team-reply-indicator';
 import { ChatMarkdown, ChatTable } from './chat-content';
 import { plainChatText } from './chat-markup';
+import { AssetGallery, PostReceipt, withAsset } from './chat-posts';
 import { MeetingRecap, MeetingWelcome, Suggestions, Workload } from './chat-suggestions';
 import { chatTopics } from './chat-topics';
 import { money, type Props, useWords } from './panels';
@@ -80,9 +81,13 @@ function ReplyWaiting({ meeting, runId }: { meeting: boolean; runId: string }) {
   );
 }
 
-type ChatProps = Props & { selected: number | null; onSelect: (id: number) => void };
+type ChatProps = Props & {
+  selected: number | null;
+  onSelect: (id: number) => void;
+  openPost: (index: number) => void;
+};
 
-export function Chat({ client, w, selected, onSelect }: ChatProps) {
+export function Chat({ client, w, selected, onSelect, openPost }: ChatProps) {
   const t = useWords();
   const [room, setRoom] = useState<ChatRoom>(w.task?.room ?? 'meeting');
   const [drafts, setDrafts] = useState<Partial<Record<ChatRoom, string>>>({});
@@ -131,11 +136,13 @@ export function Chat({ client, w, selected, onSelect }: ChatProps) {
     placeholder = approvalProblem(w, latest)
       ? t('chatReviseHint')
       : t('chatApproveHint', { cost: money(latest.cost) });
-  } else if (canPropose(w.projects))
+  } else if (room === 'growth') placeholder = t('chatPostHint');
+  else if (canPropose(w.projects))
     placeholder = meeting
       ? t('chatProposalDiscuss')
       : t('chatProposalMessage', { name: name(room) });
-  const canSend = !client.busy && !w.task && !w.closed && !!draft.trim() && draft.length <= limit;
+  const canCompose = !client.busy && !w.task && !w.closed && draft.length <= limit;
+  const canSend = canCompose && !!draft.trim();
   const status =
     w.task?.room &&
     t(w.task.failed ? 'chatInterrupted' : 'chatPending', { name: name(w.task.role) });
@@ -293,6 +300,20 @@ export function Chat({ client, w, selected, onSelect }: ChatProps) {
                     )}
                   </div>
                   {m.table && <ChatTable table={m.table} />}
+                  {m.assets && (
+                    <AssetGallery
+                      assets={m.assets}
+                      disabled={!canCompose}
+                      select={(id) => {
+                        if (composing.current) return;
+                        updateDraft(withAsset(draft, id, t));
+                        composer.current?.focus();
+                      }}
+                    />
+                  )}
+                  {m.postIndex !== undefined && (
+                    <PostReceipt post={w.posts[m.postIndex]} index={m.postIndex} open={openPost} />
+                  )}
                   {m.proposalId !== undefined && (
                     <ProposalCard
                       p={proposal(m.proposalId)}

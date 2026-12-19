@@ -43,10 +43,10 @@ export function recommendations(entries: Entry[], offset: number) {
   const mixed = [...picks.slice(first), ...picks.slice(0, first)];
   // 只折叠同一账号重复发出的原文。「本局动态」保留所有原帖和地址。
   const seen = new Set<string>();
-  let insert = 1;
+  let insert = entries[0]?.post ? 0 : 1;
   for (const item of entries) {
     if (!item.day) continue;
-    const key = JSON.stringify([item.author, item.body]);
+    const key = JSON.stringify([item.author, item.body, item.post && item.title, item.post?.image]);
     if (seen.has(key)) continue;
     seen.add(key);
     mixed.splice(insert, 0, item);

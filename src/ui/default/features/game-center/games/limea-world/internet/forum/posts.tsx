@@ -94,12 +94,13 @@ export function Stats({ thread }: { thread: Seed }) {
   );
 }
 
-export function Pictures({ images, detail = false }: { images: string[]; detail?: boolean }) {
+export function Pictures({ item, detail = false }: { item: Entry; detail?: boolean }) {
   const t = useWords();
   const [zoom, setZoom] = useState<string>();
   const [broken, setBroken] = useState<string[]>([]);
-  const available = images.filter((src) => !broken.includes(src));
-  if (!available.length) return null;
+  const images = item.post?.image ? [item.post.image] : item.thread?.images;
+  const available = images?.filter((src) => !broken.includes(src));
+  if (!available?.length) return null;
   return (
     <span className="tb-pictures" data-count={available.length} data-detail={detail}>
       {available.map((src, i) => {
@@ -153,7 +154,7 @@ export function PostCard({ item, browser }: { item: Entry; browser: Browser }) {
       >
         <span className="tb-title">{item.title}</span>
         {preview && <span className="tb-preview">{preview}</span>}
-        {thread?.images && <Pictures images={thread.images} />}
+        <Pictures item={item} />
         {thread && <Stats thread={thread} />}
       </button>
     </article>

@@ -490,6 +490,122 @@ async function checkChatRejection(page: Page, shot: (name: string) => Promise<vo
   assert.equal(await page.locator('[data-tool=projects] i').innerText(), '1');
 }
 
+async function checkChatPosts(
+  page: Page,
+  openComputer: (trigger: Locator) => Promise<Page>,
+  shot: (name: string, target?: Page) => Promise<void>,
+) {
+  const cash = page.locator('.lw-cash');
+  const before = await cash.innerText();
+  await page.locator('[data-tool=staff]').click();
+  const staff = await assertOfficeSubpage(page, 'staff');
+  await staff.locator('[data-room=growth]').click();
+  const composer = staff.locator('textarea');
+  const receipts = staff.locator('[data-message=growth] [data-chat-post]');
+  await composer.fill('列出 AI 娘配图');
+  await composer.press('Enter');
+  const assets = staff.locator('[data-chat-asset]');
+  const deepseek = staff.locator('[data-chat-asset=deepseek]');
+  await deepseek.waitFor();
+  assert.deepEqual(
+    await assets.evaluateAll((buttons) =>
+      buttons.map((b) => b.getAttribute('data-chat-asset')).sort(),
+    ),
+    ['claude', 'deepseek', 'gemini', 'gpt', 'qwen'],
+  );
+  for (const asset of await assets.all()) {
+    await asset.click({ trial: true });
+    await asset.locator('img').evaluate((img: HTMLImageElement) => img.decode());
+  }
+  const selected = await deepseek
+    .locator('img')
+    .evaluate((img: HTMLImageElement) => img.currentSrc);
+  await composer.fill('在论坛发帖：海边日记');
+  await deepseek.click();
+  assert.equal(await composer.inputValue(), '在论坛发帖：海边日记，配图 deepseek');
+  assert.equal(await receipts.count(), 0);
+  await shot('chat-assets');
+  await composer.press('Enter');
+  const first = receipts.first();
+  await first.waitFor();
+  assert.equal(await first.locator('strong').innerText(), '海边日记');
+  assert.equal(await first.locator('img').evaluate((img: HTMLImageElement) => img.src), selected);
+  const net = await openComputer(first);
+  const diary = net.locator('[data-website=forum] [data-article^=live-] article');
+  assert.equal(await diary.locator('h2').innerText(), '海边日记');
+  assert.doesNotMatch(await diary.innerText(), /配图|deepseek/i);
+  const photo = diary.locator('.tb-pictures img');
+  await photo.evaluate((img: HTMLImageElement) => img.decode());
+  assert.equal(await photo.evaluate((img: HTMLImageElement) => img.currentSrc), selected);
+  await shot('post-asset', net);
+
+  const posts = [
+    ['video', 'blibili', '在B站发布一条视频', 'DeepSeek的海边办公日记', 'photo'],
+    ['forum', 'baidu', '在贴吧发帖', '大家用什么工具写脚本', 'text'],
+    ['shorts', 'douying', '在抖映发布短视频', 'Claude今天改完了吗', 'photo'],
+    ['notes', 'xiaohongshu', '在小红薯发布笔记', '千问的江南茶馆', 'photo'],
+    ['question', 'zhihu', '在知呼提问', '你如何搭建个人知识库', 'text'],
+    ['notes', 'xiaohongshu', '在小红薯发布笔记', '夏日见面会', 'svg'],
+  ] as const;
+  for (const [i, [, , command, title, image]] of posts.entries()) {
+    await composer.fill(command + '：' + title + (image === 'svg' ? '，配SVG海报' : ''));
+    await composer.press('Enter');
+    await receipts.nth(i + 1).waitFor();
+    assert.equal(await receipts.count(), i + 2);
+  }
+  await shot('chat-posts');
+
+  // 后续回执应复用已打开的电脑窗口，旧回执也必须指向各自的原帖。
+  const address = net.locator('[data-browser=address]');
+  const photos = new Set<string>();
+  for (const [i, [site, host, , title, image]] of posts.entries()) {
+    await receipts.nth(i + 1).click();
+    const root = net.locator(`[data-website=${site}]`);
+    const article = root.locator('[data-article^=live-]');
+    await article.locator('article h2').filter({ hasText: title }).waitFor();
+    const id = await article.getAttribute('data-article');
+    assert.equal(await address.inputValue(), host + '.world/post/' + id);
+    assert.match(await article.innerText(), /晨风网络/);
+    const cover = article.locator(
+      'article :is(.bv-screen img, .dy-art img, .xs-album img, .tb-pictures img, .zhi-photo)',
+    );
+    assert.equal(await cover.count(), image === 'text' ? 0 : 1, title);
+    if (image !== 'text') {
+      const src = await cover.evaluate(async (img: HTMLImageElement) => {
+        await img.decode();
+        return img.clientWidth && img.clientHeight ? img.currentSrc : '';
+      });
+      assert.ok(src, title);
+      if (image === 'svg') assert.match(src, /^data:image\/svg\+xml/);
+      else photos.add(src);
+    }
+    await shot('post-' + (image === 'svg' ? 'svg' : site), net);
+
+    await root.locator('[data-topic=own]').click();
+    const entry = root.locator(`[data-entry=${id}]`);
+    await entry.waitFor();
+    assert.ok((await entry.innerText()).includes(title));
+    const search = root.locator('.wn-search input');
+    await search.fill(title);
+    await search.press('Enter');
+    await entry.waitFor();
+    assert.equal(await root.locator('[data-entry^=live-]').count(), 1);
+    await address.fill(title);
+    await address.press('Enter');
+    const result = net.locator(`[data-net=edge] [data-entry=${id}]`);
+    await result.waitFor();
+    assert.equal(await result.locator('.wn-thumb').count(), image === 'text' ? 0 : 1);
+    await result.click();
+    await article.waitFor();
+  }
+  assert.equal(photos.size, 3);
+  assert.equal(net.url(), 'about:blank');
+  await net.close();
+  await staff.locator('[data-action=office]').click();
+  assert.equal(await cash.innerText(), before);
+  assert.ok(await page.locator('[data-day="3"]').isVisible());
+}
+
 async function checkReplyTableLayout(
   page: Page,
   nativeWindow: Awaited<ReturnType<ElectronApplication['browserWindow']>>,
@@ -1652,6 +1768,7 @@ test(
               );
               await net.close();
               await checkChatRejection(page, shot);
+              await checkChatPosts(page, openComputer, shot);
               for (let i = 4; i <= 30; i++) {
                 await page.locator('[data-action=advance]').click();
                 await page.locator(`[data-day="${i}"]`).waitFor();

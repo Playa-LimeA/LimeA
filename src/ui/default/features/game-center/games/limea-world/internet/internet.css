@@ -180,6 +180,15 @@
   overflow: auto;
   overscroll-behavior: contain;
 }
+.wn-surface [data-article^='live-'] article {
+  overflow-wrap: anywhere;
+}
+.wn-surface [data-article^='live-'] article > p {
+  white-space: pre-line;
+}
+.wn-surface [data-article^='live-'] article :is(.bv-screen, .dy-art) img {
+  object-fit: contain;
+}
 .wn-home {
   min-height: 100%;
   display: flex;

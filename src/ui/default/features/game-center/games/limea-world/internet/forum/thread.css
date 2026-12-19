@@ -20,6 +20,11 @@
   aspect-ratio: 1;
   cursor: zoom-in;
 }
+.tb-main[data-article^='live-'] .tb-pictures button,
+.tb-main[data-article^='live-'] .tb-pictures img {
+  aspect-ratio: auto;
+  height: auto;
+}
 .tb-article .tb-pictures[data-count='1'] {
   grid-template-columns: minmax(0, min(100%, 380px));
 }

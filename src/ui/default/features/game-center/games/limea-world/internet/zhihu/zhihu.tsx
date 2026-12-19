@@ -21,7 +21,7 @@ type Props = { browser: Browser; entries: Entry[]; world: PublicWorld; search: R
 type Question = Entry & { question: QuestionInfo };
 const isQuestion = (e: Entry): e is Question => !!e.question;
 const count = new Intl.NumberFormat('zh-CN', { notation: 'compact', maximumFractionDigits: 1 });
-const tabs = { all: 'netPopular', hot: 'zhiRank', live: 'zhiLive' } as const;
+const tabs = { all: 'netPopular', hot: 'zhiRank', live: 'zhiLive', own: 'netUser' } as const;
 // 正文和评论的展开位置跟随对应的历史页面。
 const positions = new WeakMap<Browser['page'], number>();
 type Reading = { expanded: boolean; comments: boolean };
@@ -30,6 +30,7 @@ const reading = new WeakMap<Browser['page'], Map<Answer, Reading>>();
 function Header({ browser, world, search }: Omit<Props, 'entries'>) {
   const t = useWords();
   const { page, go } = browser;
+  const active = page.filter && Object.hasOwn(tabs, page.filter) ? page.filter : 'all';
   return (
     <header className="zhi-header">
       <div className="zhi-wrap">
@@ -41,11 +42,7 @@ function Header({ browser, world, search }: Omit<Props, 'entries'>) {
             <button
               key={id}
               data-topic={id}
-              aria-pressed={
-                !page.query &&
-                !page.article &&
-                (id === 'all' ? !['live', 'hot'].includes(page.filter ?? '') : id === page.filter)
-              }
+              aria-pressed={!page.query && !page.article && active === id}
               onClick={() => go({ site: 'question', filter: id })}
             >
               {t(label)}
@@ -209,6 +206,54 @@ function QuestionPage({ item, browser }: { item: Question; browser: Browser }) {
   );
 }
 
+function CompanyQuestion({
+  item,
+  browser,
+  detail = false,
+}: {
+  item: Entry;
+  browser: Browser;
+  detail?: boolean;
+}) {
+  const t = useWords();
+  const image = item.post?.image;
+  const open = () => browser.go({ site: 'question', article: item.id });
+  return (
+    <article className={detail ? 'zhi-panel zhi-question' : undefined} data-question={item.id}>
+      {detail ? (
+        <h2>{item.title}</h2>
+      ) : (
+        <button className="zhi-title" data-entry={item.id} onClick={open}>
+          {item.title}
+        </button>
+      )}
+      <div className="zhi-answer">
+        {detail ? (
+          <>
+            <div className="zhi-author">
+              <Brand name={item.author} />
+              <b>{item.author}</b>
+              <span>{t('day', { n: item.day })}</span>
+            </div>
+            {image && <img className="zhi-photo" src={image} alt={item.title} />}
+            {item.body !== item.title && <p>{item.body}</p>}
+          </>
+        ) : (
+          <button className="zhi-excerpt" onClick={open}>
+            {image && <img src={image} alt="" />}
+            <span>
+              {item.body !== item.title && <span className="zhi-snippet">{item.body}</span>}
+              <span className="zhi-more">
+                {item.author} · {t('day', { n: item.day })} <ChevronRight size={15} />
+              </span>
+            </span>
+          </button>
+        )}
+      </div>
+    </article>
+  );
+}
+
 function Listing({
   browser,
   entries,
@@ -221,10 +266,13 @@ function Listing({
     if (query) return entries.filter((entry) => includesQuery(entry, query));
     if (filter === 'hot') return hot;
     if (filter === 'live') return entries.filter((entry) => entry.day);
+    if (filter === 'own') return entries.filter((entry) => entry.post);
     if (filter !== 'all') return entries.filter((entry) => entry.question?.topic === filter);
     const questions: Entry[] = entries.filter(isQuestion);
     const live = entries.filter((entry) => entry.day);
-    live.slice(0, 3).forEach((entry, i) => questions.splice(2 + i * 5, 0, entry));
+    live
+      .slice(0, 3)
+      .forEach((entry, i) => questions.splice(i === 0 && entry.post ? 0 : 2 + i * 5, 0, entry));
     return questions;
   }
   const list = visible();
@@ -234,8 +282,8 @@ function Listing({
         <h3>
           {t('netFind')} · {query}
         </h3>
-      ) : filter === 'live' || filter === 'hot' ? (
-        <h3>{filter === 'hot' ? t('zhiTrending') : t('zhiLive')}</h3>
+      ) : filter === 'live' || filter === 'hot' || filter === 'own' ? (
+        <h3>{filter === 'hot' ? t('zhiTrending') : t(tabs[filter])}</h3>
       ) : (
         <nav className="zhi-topics">
           {Object.entries({ all: 'all', ...topics } as const).map(([id, label]) => (
@@ -263,6 +311,8 @@ function Listing({
             </button>
             <AnswerBlock item={entry} answer={entry.question.answers[0]} browser={browser} />
           </article>
+        ) : entry.post ? (
+          <CompanyQuestion key={entry.id} item={entry} browser={browser} />
         ) : (
           <article key={entry.id}>
             <button
@@ -282,7 +332,9 @@ function Listing({
         ),
       )}
       {!list.length && (
-        <p className="zhi-empty">{filter === 'live' ? t('zhiEmpty') : t('netNone')}</p>
+        <p className="zhi-empty">
+          {filter === 'own' ? t('netNoPosts') : filter === 'live' ? t('zhiEmpty') : t('netNone')}
+        </p>
       )}
     </section>
   );
@@ -354,12 +406,19 @@ export function Zhihu({ browser, entries, world, search }: Props) {
   }, [page]);
   const hot = entries.filter(isQuestion).sort((a, b) => b.question.views - a.question.views);
   const item = page.article ? hot.find((entry) => entry.id === page.article) : undefined;
+  const post = page.article
+    ? entries.find((entry) => entry.post && entry.id === page.article)
+    : undefined;
   return (
     <div className="zhi-site" ref={root} data-website="question">
       <Header browser={browser} world={world} search={search} />
       <div className="zhi-wrap zhi-layout">
         {item ? (
           <QuestionPage browser={browser} item={item} />
+        ) : post ? (
+          <div data-article={post.id}>
+            <CompanyQuestion item={post} browser={browser} detail />
+          </div>
         ) : page.article ? (
           <div className="zhi-panel zhi-empty">
             <p>{t('zhiMissing')}</p>

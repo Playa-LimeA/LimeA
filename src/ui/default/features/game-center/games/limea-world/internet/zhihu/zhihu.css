@@ -43,6 +43,7 @@
   color: #727b89;
   font-size: 16px;
   height: 100%;
+  white-space: nowrap;
 }
 .zhi-header nav button {
   height: 100%;
@@ -256,6 +257,9 @@
   max-height: 330px;
   border-radius: 5px;
   margin: 0 auto 16px;
+}
+.zhi-question .zhi-photo {
+  max-height: 60vh;
 }
 .zhi-answer > p {
   white-space: pre-line;

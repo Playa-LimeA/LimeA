@@ -10,19 +10,19 @@ import {
   Images,
   MessageCircle,
   Quote,
+  UserRound,
 } from 'lucide-react';
 import { Brand, useWords } from '../../panels';
 import { sites, type Browser, type PublicWorld } from '../browser';
 import { includesQuery, type Entry } from '../feed';
 import { VideoAvatar } from '../blibili/comments/discussion';
 import { useReaction } from '../reactions';
-import { categories, type NoteInfo } from './catalog';
+import { categories } from './catalog';
 import camera from './photos/camera.webp?url';
 import './notes.css';
 
 type Props = { browser: Browser; entries: Entry[]; world: PublicWorld; search: ReactNode };
-type Note = Entry & { note: NoteInfo };
-type ListProps = { browser: Browser; notes: Note[] };
+type ListProps = { browser: Browser; notes: Entry[] };
 const count = new Intl.NumberFormat('zh-CN', { notation: 'compact', maximumFractionDigits: 1 });
 const menu = [
   ['all', 'xhsDiscover', Compass],
@@ -30,42 +30,49 @@ const menu = [
   ['new', 'xhsFresh', Clock3],
   ['album', 'xhsPictures', Images],
   ['quotes', 'xhsPostcards', Quote],
+  ['own', 'netUser', UserRound],
 ] as const;
 const scroll = new WeakMap<Browser['page'], number>();
 
-function Photo({ item, index = 0 }: { item: Note; index?: number }) {
-  const { image, quote, second } = item.note;
-  const url = index ? second : image;
+function Photo({ item, index = 0 }: { item: Entry; index?: number }) {
+  const url = index ? item.note?.second : (item.post?.image ?? item.note?.image);
   const [broken, setBroken] = useState(false);
   if (!url || broken)
     return (
       <span className="xs-quote" data-tone={Number(item.id.slice(-2)) % 5}>
-        {quote ?? item.title}
+        {item.note?.quote ?? item.title}
       </span>
     );
   return <img src={url} alt="" draggable={false} onError={() => setBroken(true)} />;
 }
 
-function Card({ item, browser }: { item: Note; browser: Browser }) {
+function Card({ item, browser }: { item: Entry; browser: Browser }) {
+  const t = useWords();
   const { note } = item;
   const { liked } = useReaction(note);
   return (
     <button
       className="xs-card"
       data-entry={item.id}
-      data-category={note.category}
+      data-category={note?.category ?? 'live'}
       onClick={() => browser.go({ site: 'notes', article: item.id })}
     >
-      <span className="xs-cover" style={{ aspectRatio: note.ratio }}>
+      <span className="xs-cover" style={{ aspectRatio: note?.ratio }}>
         <Photo item={item} />
-        {note.second && <Images className="xs-stack" size={18} />}
+        {note?.second && <Images className="xs-stack" size={18} />}
       </span>
       <span className="xs-heading">{item.title}</span>
       <span className="xs-by">
-        <VideoAvatar index={note.avatar} />
+        {note ? <VideoAvatar index={note.avatar} /> : <Brand name={item.author} />}
         <span>{item.author}</span>
-        <Heart size={15} fill={liked ? '#ff4664' : 'none'} />
-        {count.format(note.likes + Number(liked))}
+        {note ? (
+          <>
+            <Heart size={15} fill={liked ? '#ff4664' : 'none'} />
+            {count.format(note.likes + Number(liked))}
+          </>
+        ) : (
+          <time>{t('day', { n: item.day })}</time>
+        )}
       </span>
     </button>
   );
@@ -116,7 +123,7 @@ function Masonry({ browser, notes, showAd }: ListProps & { showAd: boolean }) {
       scroll.set(page, surface.scrollTop);
       observer.disconnect();
     };
-  }, [page]);
+  }, [page, notes.length]);
   const cards = notes.map((item) => <Card key={item.id} browser={browser} item={item} />);
   if (showAd && cards.length > 2) cards.splice(2, 0, <Sponsor key="ad" />);
   return (
@@ -131,12 +138,14 @@ function Browse({ browser, notes }: ListProps) {
   const { filter = 'all', query } = browser.page;
   const visible = notes.filter((item) => {
     if (query) return includesQuery(item, query);
-    if (filter === 'album') return !!item.note.second;
-    if (filter === 'quotes') return !!item.note.quote;
-    return ['all', 'hot', 'new'].includes(filter) || item.note.category === filter;
+    if (filter === 'album') return !!item.note?.second;
+    if (filter === 'quotes') return !!item.note?.quote;
+    if (filter === 'own') return item.mine;
+    if (filter === 'hot') return !!item.note;
+    return filter === 'all' || filter === 'new' || item.note?.category === filter;
   });
-  if (filter === 'hot') visible.sort((a, b) => b.note.likes - a.note.likes);
-  if (filter === 'new') visible.sort((a, b) => a.note.minutes - b.note.minutes);
+  if (filter === 'hot') visible.sort((a, b) => (b.note?.likes ?? 0) - (a.note?.likes ?? 0));
+  if (filter === 'new') visible.sort((a, b) => (a.note?.minutes ?? 0) - (b.note?.minutes ?? 0));
   const discover = filter === 'all' || Object.hasOwn(categories, filter);
   return (
     <>
@@ -169,27 +178,29 @@ function Browse({ browser, notes }: ListProps) {
       {visible.length ? (
         <Masonry browser={browser} notes={visible} showAd={!query && filter === 'all'} />
       ) : (
-        <p className="xs-empty">{t('netNone')}</p>
+        <p className="xs-empty">{t(filter === 'own' ? 'netNoPosts' : 'netNone')}</p>
       )}
     </>
   );
 }
 
-function Detail({ browser, item, notes }: ListProps & { item: Note }) {
+function Detail({ browser, item, notes }: ListProps & { item: Entry }) {
   const t = useWords();
   const { liked, mark } = useReaction(item.note);
   const [index, setIndex] = useState(0);
   const { note } = item;
-  const others = notes.filter(
-    (entry) => entry.id !== item.id && entry.note.category === note.category,
-  );
-  const minutes = note.minutes;
+  const others = notes
+    .filter((entry) => entry.id !== item.id && (!note || entry.note?.category === note.category))
+    .slice(0, 5);
+  const minutes = note?.minutes;
   const ago =
-    minutes < 60
-      ? t('bvMinutes', { n: minutes })
-      : minutes < 1440
-        ? t('bvHours', { n: Math.floor(minutes / 60) })
-        : t('bvDays', { n: Math.floor(minutes / 1440) });
+    minutes == null
+      ? t('day', { n: item.day })
+      : minutes < 60
+        ? t('bvMinutes', { n: minutes })
+        : minutes < 1440
+          ? t('bvHours', { n: Math.floor(minutes / 60) })
+          : t('bvDays', { n: Math.floor(minutes / 1440) });
   return (
     <div className="xs-detail" data-article={item.id}>
       <button
@@ -202,7 +213,7 @@ function Detail({ browser, item, notes }: ListProps & { item: Note }) {
       <article>
         <div className="xs-album">
           <Photo key={index} item={item} index={index} />
-          {note.second && (
+          {note?.second && (
             <button data-note-next aria-label={t('xhsNext')} onClick={() => setIndex(1 - index)}>
               <span>{index + 1} / 2</span>
               <ChevronRight size={18} />
@@ -211,46 +222,50 @@ function Detail({ browser, item, notes }: ListProps & { item: Note }) {
         </div>
         <div className="xs-copy">
           <div className="xs-author">
-            <VideoAvatar index={note.avatar} />
+            {note ? <VideoAvatar index={note.avatar} /> : <Brand name={item.author} />}
             {item.author}
             <small>{ago}</small>
           </div>
           <h2>{item.title}</h2>
-          <p>{item.body}</p>
-          <div className="xs-links">
-            {note.tags.map((tag) => (
-              <button key={tag} onClick={() => browser.go({ site: 'notes', query: tag })}>
-                #{tag}
-              </button>
-            ))}
-          </div>
-          <div className="xs-actions">
-            <button
-              data-note-like
-              aria-pressed={liked}
-              aria-label={t('bvLikes')}
-              onClick={() => mark(1)}
-            >
-              <Heart size={22} fill={liked ? 'currentColor' : 'none'} />
-              {(note.likes + Number(liked)).toLocaleString()}
-            </button>
-            <MessageCircle size={20} />
-            {t('bvComments')} {note.comments.length}
-          </div>
-          {note.comments.map(([name, body], i) => (
-            <div key={name} className="xs-comment" data-note-comment>
-              <VideoAvatar
-                index={name === item.author ? note.avatar : (note.avatar + (i + 1) * 7) % 36}
-              />
-              <div>
-                <small>
-                  {name}
-                  {name === item.author && <b>{t('xhsAuthor')}</b>}
-                </small>
-                <p>{body}</p>
+          {item.body !== item.title && <p>{item.body}</p>}
+          {note && (
+            <>
+              <div className="xs-links">
+                {note.tags.map((tag) => (
+                  <button key={tag} onClick={() => browser.go({ site: 'notes', query: tag })}>
+                    #{tag}
+                  </button>
+                ))}
               </div>
-            </div>
-          ))}
+              <div className="xs-actions">
+                <button
+                  data-note-like
+                  aria-pressed={liked}
+                  aria-label={t('bvLikes')}
+                  onClick={() => mark(1)}
+                >
+                  <Heart size={22} fill={liked ? 'currentColor' : 'none'} />
+                  {(note.likes + Number(liked)).toLocaleString()}
+                </button>
+                <MessageCircle size={20} />
+                {t('bvComments')} {note.comments.length}
+              </div>
+              {note.comments.map(([name, body], i) => (
+                <div key={name} className="xs-comment" data-note-comment>
+                  <VideoAvatar
+                    index={name === item.author ? note.avatar : (note.avatar + (i + 1) * 7) % 36}
+                  />
+                  <div>
+                    <small>
+                      {name}
+                      {name === item.author && <b>{t('xhsAuthor')}</b>}
+                    </small>
+                    <p>{body}</p>
+                  </div>
+                </div>
+              ))}
+            </>
+          )}
         </div>
       </article>
       <h3 className="xs-group">{t('netRelated')}</h3>
@@ -266,8 +281,7 @@ function Detail({ browser, item, notes }: ListProps & { item: Note }) {
 export function Notes({ browser, entries, world, search }: Props) {
   const t = useWords();
   const { page, go } = browser;
-  const notes = entries.filter((item): item is Note => !!item.note);
-  const item = notes.find((entry) => entry.id === page.article);
+  const item = entries.find((entry) => entry.id === page.article);
   const active = page.query || item ? null : (page.filter ?? 'all');
   return (
     <div className="xs-site" data-website="notes">
@@ -301,9 +315,9 @@ export function Notes({ browser, entries, world, search }: Props) {
         </nav>
         <div>
           {item ? (
-            <Detail browser={browser} notes={notes} item={item} />
+            <Detail browser={browser} notes={entries} item={item} />
           ) : (
-            <Browse browser={browser} notes={notes} />
+            <Browse browser={browser} notes={entries} />
           )}
         </div>
       </div>

@@ -3,6 +3,12 @@ import type { GameModelGateway } from '../../application/games/kernel/model-call
 import type { ModelDriver, ModelEvent } from '../../harness/ports/model-driver.ts';
 import type { ToolDefinition } from '../../harness/ports/tool.ts';
 import {
+  chatPostSchema,
+  listAssetsName,
+  listAssetsSchema,
+  publishPostName,
+} from '../../shared/games/limea-world/chat-post.ts';
+import {
   approveProposalName,
   chatDecisionSchema,
   chatProposalSchema,
@@ -52,18 +58,43 @@ const rejectionTool: ToolDefinition = {
   inputSchema: chatDecisionSchema,
   execute: privateResultOnly,
 };
+const assetsTool: ToolDefinition = {
+  name: listAssetsName,
+  description:
+    '按需查询一次游戏内的配图和提示词。query 可填角色名或画面关键词。结果中的素材编号可直接用于配图。查询不会发布内容，也不会生成图片。',
+  inputSchema: listAssetsSchema,
+  execute: privateResultOnly,
+};
+const postTool: ToolDefinition = {
+  name: publishPostName,
+  description:
+    '仅在老板明确要求发布时调用。post 是发到指定游戏站点的公开内容，不能包含内部资料。视频、短片和笔记须用 assetId 或静态 svg 配图，论坛和问答可纯文字。note 仅回复老板。提交直接结束发言，整轮完成后生效。',
+  inputSchema: chatPostSchema,
+  execute: privateResultOnly,
+};
 
 type Call = Extract<ModelEvent, { type: 'tool-call' }>;
 type Finish = Extract<ModelEvent, { type: 'finish' }>;
 type ReplyTools = Pick<
   Parameters<GameModelGateway['request']>[0],
-  'beginTableReply' | 'submitProposal' | 'reviseProposal' | 'approveProposal' | 'rejectProposal'
+  | 'beginTableReply'
+  | 'submitProposal'
+  | 'reviseProposal'
+  | 'approveProposal'
+  | 'rejectProposal'
+  | 'listAssets'
+  | 'publishPost'
 >;
 
-function acceptProposal(
+function acceptSubmission(
   call: Call,
-  { submitProposal, reviseProposal, approveProposal, rejectProposal }: ReplyTools,
+  { submitProposal, reviseProposal, approveProposal, rejectProposal, publishPost }: ReplyTools,
 ) {
+  if (call.name === publishPostName && publishPost) {
+    const draft = chatPostSchema.safeParse(call.input);
+    if (!draft.success) throw new Error('game-reply-invalid-post');
+    return publishPost(draft.data);
+  }
   if (call.name === approveProposalName || call.name === rejectProposalName) {
     const approve = call.name === approveProposalName;
     const decide = approve ? approveProposal : rejectProposal;
@@ -108,7 +139,7 @@ function checkedHistory(call: Call, finish: Finish): ModelMessage[] {
   return assistant;
 }
 
-function tableFeedback(call: Call): ModelMessage {
+function toolFeedback(call: Call, value: string): ModelMessage {
   return {
     role: 'tool',
     content: [
@@ -116,26 +147,42 @@ function tableFeedback(call: Call): ModelMessage {
         type: 'tool-result',
         toolCallId: call.id,
         toolName: call.name,
-        output: { type: 'text', value: '表格已接收。现在只调用 respond 提交正文。' },
+        output: { type: 'text', value },
       },
     ],
   };
 }
 
-/** 首轮只能选择一项。提案工具直接完成发言，表格续轮和纠正只能提交正文。 */
+/** 表格和查素材各可续答一次，只有查素材后仍允许发布。纠正时只给正文工具。 */
 export function withGameReplyTools(driver: ModelDriver, handlers: ReplyTools): ModelDriver {
   if (driver.toolsSupported === false) return driver;
-  const { beginTableReply, submitProposal, reviseProposal, approveProposal, rejectProposal } =
-    handlers;
+  const {
+    beginTableReply,
+    submitProposal,
+    reviseProposal,
+    approveProposal,
+    rejectProposal,
+    listAssets,
+    publishPost,
+  } = handlers;
   const proposalTools = [
     ...(submitProposal ? [proposalTool] : []),
     ...(reviseProposal ? [revisionTool] : []),
     ...(approveProposal ? [approvalTool] : []),
     ...(rejectProposal ? [rejectionTool] : []),
   ];
-  if (proposalTools.length > 1) throw new Error('game-reply-conflicting-tools');
-  if (!beginTableReply && !proposalTools.length) return driver;
-  const choices = beginTableReply ? [tableTool, ...proposalTools] : proposalTools;
+  if (
+    proposalTools.length > 1 ||
+    ((listAssets || publishPost) && (beginTableReply || proposalTools.length))
+  )
+    throw new Error('game-reply-conflicting-tools');
+  const choices = [
+    ...(beginTableReply ? [tableTool] : []),
+    ...proposalTools,
+    ...(listAssets ? [assetsTool] : []),
+    ...(publishPost ? [postTool] : []),
+  ];
+  if (!choices.length) return driver;
   let first = true;
   let feedback: ModelMessage[] = [];
   return {
@@ -152,7 +199,8 @@ export function withGameReplyTools(driver: ModelDriver, handlers: ReplyTools): M
         yield* driver.stream(input);
         return;
       }
-      const steps = first ? [[respond, ...choices], [respond]] : [[respond]];
+      const next = listAssets && publishPost ? [respond, postTool] : [respond];
+      const steps = first ? [[respond, ...choices], next] : [[respond]];
       first = false;
       for (const tools of steps) {
         input.signal.throwIfAborted();
@@ -201,19 +249,24 @@ export function withGameReplyTools(driver: ModelDriver, handlers: ReplyTools): M
         )
           throw new Error('game-reply-invalid-tool');
         const history = checkedHistory(call, finish);
-        if (call.name !== replyTableName) {
+        if (call.name === listAssetsName && listAssets) {
+          const query = listAssetsSchema.safeParse(call.input);
+          if (!query.success) throw new Error('game-reply-invalid-assets');
+          const assets = await listAssets(query.data, finish.usage ? [{ ...finish.usage }] : []);
+          feedback = [...history, toolFeedback(call, assets)];
+        } else if (call.name === replyTableName && beginTableReply) {
+          const table = replyTableSchema.safeParse(call.input);
+          if (!table.success) throw new Error('game-reply-invalid-table');
+          await beginTableReply(table.data, finish.usage ? [{ ...finish.usage }] : []);
+          feedback = [...history, toolFeedback(call, '表格已接收。现在只调用 respond 提交正文。')];
+        } else {
           // 先等整条流结束，再把发言映射回私有模型原有的结果格式，不追加模型请求。
-          const value = acceptProposal(call, handlers);
+          const value = acceptSubmission(call, handlers);
           input.signal.throwIfAborted();
           yield { type: 'tool-call', id: call.id, name: respond.name, input: value };
           yield finish;
           return;
         }
-        if (!beginTableReply) throw new Error('game-reply-invalid-tool');
-        const table = replyTableSchema.safeParse(call.input);
-        if (!table.success) throw new Error('game-reply-invalid-table');
-        feedback = [...history, tableFeedback(call)];
-        await beginTableReply(table.data, finish.usage ? [{ ...finish.usage }] : []);
       }
     },
   };

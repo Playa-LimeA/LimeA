@@ -1,5 +1,6 @@
 import { parsePartialJson } from 'ai';
 import type { ModelDriver } from '../../harness/ports/model-driver.ts';
+import { listAssetsName, publishPostName } from '../../shared/games/limea-world/chat-post.ts';
 import {
   approveProposalName,
   rejectProposalName,
@@ -10,7 +11,8 @@ import { replyTableName } from '../../shared/games/reply-table.ts';
 
 // 只为短回复解析有界前缀。超限、格式不明或没有增量时，等私有模型返回校验后的结果。
 const previewLimit = 8192;
-const proposalNames = new Set<string>([
+const submissionNames = new Set<string>([
+  publishPostName,
   submitProposalName,
   reviseProposalName,
   approveProposalName,
@@ -37,11 +39,15 @@ export function withGameReplyPreview(
     ...driver,
     async *stream(input) {
       const respond = input.tools?.[0]?.name;
-      const proposal = input.tools?.find((tool) => proposalNames.has(tool.name))?.name;
+      const submission = input.tools?.find((tool) => submissionNames.has(tool.name))?.name;
       if (
         !input.privateTask ||
         !input.exclusiveTools ||
-        input.tools?.slice(1).some((t) => t.name !== replyTableName && t.name !== proposal) ||
+        input.tools
+          ?.slice(1)
+          .some(
+            (t) => t.name !== replyTableName && t.name !== listAssetsName && t.name !== submission,
+          ) ||
         !respond ||
         !respond.endsWith('_respond')
       ) {
@@ -63,13 +69,13 @@ export function withGameReplyPreview(
       for await (const event of driver.stream(input)) {
         if (
           (event.type === 'tool-input-start' || event.type === 'tool-call') &&
-          event.name === replyTableName
+          (event.name === replyTableName || event.name === listAssetsName)
         ) {
           raw = undefined;
           publish('');
         } else if (
           event.type === 'tool-input-start' &&
-          (event.name === respond || event.name === proposal)
+          (event.name === respond || event.name === submission)
         ) {
           toolId = event.id;
           raw = '';

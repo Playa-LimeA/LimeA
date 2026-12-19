@@ -137,7 +137,7 @@ export default function WorldPage(props: GamePageProps) {
                   }
                 >
                   <Globe2 size={16} />
-                  <span>{w.posts.at(-1)?.text}</span>
+                  <span>{w.posts.at(-1)?.title ?? w.posts.at(-1)?.text}</span>
                 </button>
               </header>
               <nav className="lw-dock" aria-label={t('controls')} ref={dock}>
@@ -207,7 +207,16 @@ export default function WorldPage(props: GamePageProps) {
               </div>
               <div className="lw-scroll">
                 {panel === 'staff' && (
-                  <Chat client={client} w={w} selected={fromChat?.id ?? null} onSelect={select} />
+                  <Chat
+                    client={client}
+                    w={w}
+                    selected={fromChat?.id ?? null}
+                    onSelect={select}
+                    openPost={(index) => {
+                      const post = w.posts[index];
+                      if (post) computer.open({ site: post.channel, article: 'live-' + index });
+                    }}
+                  />
                 )}
                 {(section === 'projects' || section === 'ideas') && (
                   <Projects

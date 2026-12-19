@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createPrivateModel } from '../../harness/core/private-model.ts';
 import type { ModelDriver, ModelEvent } from '../../harness/ports/model-driver.ts';
+import { listAssetsName, publishPostName } from '../../shared/games/limea-world/chat-post.ts';
 import {
   approveProposalName,
   rejectProposalName,
@@ -17,6 +18,24 @@ const table = { title: '预算', columns: ['项目', '金额'], rows: [['试点'
 const tableCall = { type: 'tool-call', id: 't1', name: replyTableName, input: table } as const;
 const reply = { note: '先做试点' };
 const submit = { type: 'tool-call', id: 'r1', name: respond, input: reply } as const;
+const lookup = {
+  type: 'tool-call',
+  id: 'a1',
+  name: listAssetsName,
+  input: { query: '鲸' },
+} as const;
+const post = {
+  channel: 'video',
+  title: '蓝鲸',
+  text: '今天聊聊蓝鲸。',
+  assetId: 'deepseek',
+} as const;
+const publish = {
+  type: 'tool-call',
+  id: 'a2',
+  name: publishPostName,
+  input: { post, note: reply.note },
+} as const;
 const proposal = {
   author: 'product',
   title: '试点工具',
@@ -141,6 +160,156 @@ test('私有表格先结算首轮再续答，只回传同编号回执和供应�
   assert.equal(requests, 2);
   assert.deepEqual(previews, ['先做', reply.note]);
   assert.deepEqual(result, { value: reply, usage: [lastUsage] });
+});
+
+test('独立查图后仅续答正文，按调用编号回传素材，查询参数不进入聊天预览', async () => {
+  const previews: string[] = [];
+  let requests = 0;
+  const assets = 'deepseek · 蓝发鲸尾';
+  const result = await ask(
+    {
+      async *stream(input) {
+        if (++requests === 1) {
+          assert.deepEqual(
+            input.tools!.map((tool) => tool.name),
+            [respond, listAssetsName],
+          );
+          yield { type: 'tool-input-start', id: lookup.id, name: lookup.name };
+          yield { type: 'tool-input-delta', id: lookup.id, delta: '{"note":"私有查询"}' };
+          yield { type: 'tool-input-end', id: lookup.id };
+          yield lookup;
+          yield { type: 'finish', usage };
+          return;
+        }
+        assert.deepEqual(
+          input.tools!.map((tool) => tool.name),
+          [respond],
+        );
+        assert.deepEqual(previews, []);
+        assert.partialDeepStrictEqual(input.messages.at(-1), {
+          role: 'tool',
+          content: [
+            {
+              toolName: lookup.name,
+              toolCallId: lookup.id,
+              output: { type: 'text', value: assets },
+            },
+          ],
+        });
+        yield submit;
+        yield { type: 'finish' };
+      },
+    },
+    {
+      async listAssets(query, firstUsage) {
+        assert.deepEqual(query, lookup.input);
+        assert.deepEqual(firstUsage, [usage]);
+        return assets;
+      },
+    },
+    (text) => previews.push(text),
+  );
+  assert.equal(requests, 2);
+  assert.deepEqual(result.value, reply);
+});
+
+test('发帖不能和提案或表格工具混用，查素材和发布各最多一次，纠正时禁止再发', async () => {
+  const done = { type: 'finish' } as const;
+  const driver: ModelDriver = {
+    async *stream() {
+      yield submit;
+    },
+  };
+  const posts = { listAssets: async () => '素材', publishPost: () => reply };
+  for (const other of [{ submitProposal: () => reply }, { beginTableReply: async () => {} }])
+    assert.throws(
+      () => withGameReplyTools(driver, { ...posts, ...other }),
+      /game-reply-conflicting-tools/,
+    );
+
+  const cases: ModelEvent[][][] = [
+    [[lookup, publish, done]],
+    [[publish, publish, done]],
+    [[publish, { type: 'finish', finishReason: 'length' }]],
+    [[{ ...lookup, input: { file: '/local/file' } }, done]],
+    [[{ ...publish, input: { post: { ...post, assetId: undefined }, note: reply.note } }, done]],
+    [
+      [lookup, done],
+      [lookup, done],
+    ],
+    [
+      [lookup, done],
+      [publish, submit, done],
+    ],
+    [
+      [lookup, done],
+      [{ type: 'text-delta', delta: '{}' }, done],
+      [publish, done],
+    ],
+  ];
+  for (const steps of cases) {
+    let calls = 0;
+    let queries = 0;
+    let accepted = 0;
+    await assert.rejects(
+      ask(
+        {
+          async *stream(input) {
+            if (calls === 2)
+              assert.deepEqual(
+                input.tools!.map((t) => t.name),
+                [respond],
+              );
+            yield* steps[calls++]!;
+          },
+        },
+        {
+          async listAssets() {
+            queries++;
+            return '素材';
+          },
+          publishPost() {
+            accepted++;
+            return reply;
+          },
+        },
+      ),
+      /game-reply-invalid-/,
+    );
+    assert.equal(calls, steps.length);
+    assert.equal(queries, steps.length > 1 ? 1 : 0);
+    assert.equal(accepted, 0);
+  }
+});
+
+test('查询素材记账失败或取消时不发起发布续轮', async () => {
+  for (const abort of [true, false]) {
+    const controller = new AbortController();
+    let calls = 0;
+    await assert.rejects(
+      ask(
+        {
+          async *stream() {
+            calls++;
+            yield lookup;
+            yield { type: 'finish' };
+          },
+        },
+        {
+          async listAssets() {
+            if (!abort) throw new Error('booking-failed');
+            controller.abort();
+            return '素材';
+          },
+          publishPost: () => assert.fail('不能发布'),
+        },
+        undefined,
+        controller.signal,
+      ),
+      abort ? /abort/i : /booking-failed/,
+    );
+    assert.equal(calls, 1);
+  }
 });
 
 test('直答、兼容文本与无工具模型仍在首段展示正文，不要求第二次请求', async () => {

@@ -213,7 +213,7 @@ function recommendations(entries: Entry[], head: Entry, offset: number) {
   const mixed = [...picks.slice(first), ...picks.slice(0, first)];
   // 保留新发布的作品在首屏，其余动态可在「动态」分区完整查看。
   const latest = entries.filter((e) => e.day).slice(0, 4);
-  latest.forEach((item, i) => mixed.splice(3 + i * 5, 0, item));
+  latest.forEach((item, i) => mixed.splice(i === 0 && item.post ? 0 : 3 + i * 5, 0, item));
   return mixed;
 }
 
@@ -328,8 +328,12 @@ function Detail({ item, browser, entries }: Listing & { item: Entry }) {
             </button>
           )}
         </div>
-        <h3>{t('bvIntro')}</h3>
-        <p>{item.body}</p>
+        {item.body !== item.title && (
+          <>
+            <h3>{t('bvIntro')}</h3>
+            <p>{item.body}</p>
+          </>
+        )}
         <AdSlot slot="detail-banner" />
         {video && <Discussion videoId={item.id} author={item.author} avatar={video.avatar} />}
       </article>

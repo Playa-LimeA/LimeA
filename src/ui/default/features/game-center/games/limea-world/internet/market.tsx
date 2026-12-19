@@ -178,6 +178,7 @@ function Toolbar({ browser }: { browser: Browser }) {
 function EntryButton({ item, browser }: { item: Entry; browser: Browser }) {
   const t = useWords();
   const image =
+    item.post?.image ??
     item.short?.image ??
     item.note?.image ??
     item.question?.image ??
@@ -192,15 +193,17 @@ function EntryButton({ item, browser }: { item: Entry; browser: Browser }) {
       data-entry={item.id}
       onClick={() => browser.go({ site: item.site, article: item.id })}
     >
-      <div className="wn-thumb">
-        {image ? (
-          <img className="wn-cover" src={image} alt="" loading="lazy" />
-        ) : item.note?.quote ? (
-          <span className="wn-note-quote">{item.note.quote}</span>
-        ) : (
-          <Cover kind={item.cover} />
-        )}
-      </div>
+      {(!item.post || image) && (
+        <div className="wn-thumb">
+          {image ? (
+            <img className="wn-cover" src={image} alt="" loading="lazy" />
+          ) : item.note?.quote ? (
+            <span className="wn-note-quote">{item.note.quote}</span>
+          ) : (
+            <Cover kind={item.cover} />
+          )}
+        </div>
+      )}
       <div className="wn-copy">
         <small>
           <Mark id={item.site} />
@@ -334,12 +337,16 @@ function Website(props: View) {
   if (site === 'desktop') return null;
   if (site === 'edge')
     return page.filter === 'overview' ? <Overview {...props} /> : <EdgeHome {...props} />;
-  // 抖映和知呼也索引本局已公开的视频和问句，保留原站点与地址。
+  // 市场动态可跨站索引，团队投稿只在指定站点和全网搜索展示。
   const filtered = entries.filter(
     (entry) =>
       entry.site === site ||
-      (entry.day && site === 'shorts' && entry.site === 'video') ||
-      (entry.day && site === 'question' && entry.site === 'forum' && /[?？]/.test(entry.body)),
+      (!entry.post && entry.day && site === 'shorts' && entry.site === 'video') ||
+      (!entry.post &&
+        entry.day &&
+        site === 'question' &&
+        entry.site === 'forum' &&
+        /[?？]/.test(entry.body)),
   );
   const view = { browser, world, entries: filtered, search: <SearchBox browser={browser} /> };
   if (site === 'forum') return <Tieba {...view} />;

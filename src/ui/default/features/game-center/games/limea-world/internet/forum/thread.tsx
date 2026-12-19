@@ -110,7 +110,7 @@ export function Thread({ item, browser }: { item: Entry; browser: Browser }) {
         <h2>{item.title}</h2>
         <PostAuthor item={item} detail />
         {item.body !== item.title && <p>{item.body}</p>}
-        {thread?.images && <Pictures images={thread.images} detail />}
+        <Pictures item={item} detail />
         {video && (
           <button
             className="tb-reference"

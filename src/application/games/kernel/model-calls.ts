@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { GameMatchRecord, GameModelPurpose, GameStore } from '../../ports/game-store.ts';
 import type { ReplyTable } from '../../../shared/games/reply-table.ts';
+import type { ChatPost, ListAssets } from '../../../shared/games/limea-world/chat-post.ts';
 import type {
   ChatDecision,
   ChatProposal,
@@ -61,6 +62,9 @@ export interface GameModelGateway {
     reviseProposal?: (input: ChatRevision) => unknown;
     approveProposal?: (input: ChatDecision) => unknown;
     rejectProposal?: (input: ChatDecision) => unknown;
+    /** 查素材需要留出一次续答额度。发布只暂存本轮公开稿。 */
+    listAssets?: (input: ListAssets, usage?: unknown) => Promise<string>;
+    publishPost?: (input: ChatPost) => unknown;
     signal: AbortSignal;
   }): Promise<{ value: unknown; usage?: unknown }>;
 }
@@ -118,6 +122,8 @@ export async function callCharacterModel(
     reviseProposal?: (input: ChatRevision) => unknown;
     approveProposal?: (input: ChatDecision) => unknown;
     rejectProposal?: (input: ChatDecision) => unknown;
+    listAssets?: (input: ListAssets) => string;
+    publishPost?: (input: ChatPost) => unknown;
     signal: AbortSignal;
   },
 ): Promise<unknown> {
@@ -148,27 +154,46 @@ export async function callCharacterModel(
     });
     callId = undefined;
   }
-  let usedTool = false;
+  // 续答期间不能重入。只有成功查过素材，才允许在第二步交稿。
+  let phase: 'first' | 'after-assets' | 'closed' = 'first';
   function receiveProposal<T>(receive: (input: T) => unknown) {
     return (draft: T) => {
-      if (usedTool) throw new Error('game-proposal-unavailable');
+      if (phase !== 'first') throw new Error('game-proposal-unavailable');
       input.signal.throwIfAborted();
-      usedTool = true;
+      phase = 'closed';
       return receive(draft);
     };
   }
-  async function beginTableReply(table: ReplyTable, usage?: unknown) {
-    if (usedTool || !input.onReplyTable) throw new Error('game-table-unavailable');
-    usedTool = true;
+  async function continueReply(usage: unknown) {
+    phase = 'closed';
     input.signal.throwIfAborted();
     await settle(usage);
     input.signal.throwIfAborted();
     callId = await begin();
     input.signal.throwIfAborted();
+  }
+  async function beginTableReply(table: ReplyTable, usage?: unknown) {
+    if (phase !== 'first' || !input.onReplyTable) throw new Error('game-table-unavailable');
+    await continueReply(usage);
     input.onReplyTable(table);
+  }
+  async function listAssets(query: ListAssets, usage?: unknown) {
+    if (phase !== 'first' || !input.listAssets) throw new Error('game-assets-unavailable');
+    input.signal.throwIfAborted();
+    const assets = input.listAssets(query);
+    await continueReply(usage);
+    phase = 'after-assets';
+    return assets;
+  }
+  function publishPost(draft: ChatPost) {
+    if (phase === 'closed' || !input.publishPost) throw new Error('game-post-unavailable');
+    input.signal.throwIfAborted();
+    phase = 'closed';
+    return input.publishPost(draft);
   }
   try {
     const selection = runtime.seatModels[input.seat]?.selection;
+    const worldChat = runtime.record.game === 'limea-world' && input.purpose === 'world-ask';
     const result = await deps.model.request({
       character: {
         characterId: stored.characterId,
@@ -183,24 +208,28 @@ export async function callCharacterModel(
       ...(input.idleTimeoutMs !== undefined ? { idleTimeoutMs: input.idleTimeoutMs } : {}),
       ...(input.reasoning ? { reasoning: input.reasoning } : {}),
       ...(input.onReplyPreview ? { onReplyPreview: input.onReplyPreview } : {}),
-      ...(input.purpose === 'world-ask' && input.onReplyTable ? { beginTableReply } : {}),
-      ...(input.purpose === 'world-ask' && input.submitProposal
+      ...(worldChat && input.onReplyTable ? { beginTableReply } : {}),
+      ...(worldChat && input.submitProposal
         ? { submitProposal: receiveProposal(input.submitProposal) }
         : {}),
-      ...(input.purpose === 'world-ask' && input.reviseProposal
+      ...(worldChat && input.reviseProposal
         ? { reviseProposal: receiveProposal(input.reviseProposal) }
         : {}),
-      ...(input.purpose === 'world-ask' && input.approveProposal
+      ...(worldChat && input.approveProposal
         ? { approveProposal: receiveProposal(input.approveProposal) }
         : {}),
-      ...(input.purpose === 'world-ask' && input.rejectProposal
+      ...(worldChat && input.rejectProposal
         ? { rejectProposal: receiveProposal(input.rejectProposal) }
         : {}),
+      ...(worldChat && input.listAssets ? { listAssets } : {}),
+      ...(worldChat && input.publishPost ? { publishPost } : {}),
       signal: input.signal,
     });
+    phase = 'closed';
     await settle(result.usage);
     return result.value;
   } catch (error) {
+    phase = 'closed';
     if (!callId) throw error;
     await deps.store
       .settleGameModelCall({

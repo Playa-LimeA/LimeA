@@ -370,5 +370,5 @@ const liveCovers = {
   paper: liveStudio,
 };
 export function videoImage(item: Entry) {
-  return item.video?.image ?? liveCovers[item.cover];
+  return item.post?.image ?? item.video?.image ?? liveCovers[item.cover];
 }
