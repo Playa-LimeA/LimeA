@@ -1,0 +1,102 @@
+.bv-ad {
+  display: flex;
+  gap: 8px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.bv-ad-art {
+  position: relative;
+  border-radius: 7px;
+  overflow: hidden;
+}
+.bv-ad-art img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.bv-ad-art small {
+  position: absolute;
+  right: 5px;
+  bottom: 5px;
+  padding: 1px 5px;
+  border-radius: 3px;
+  color: white;
+  font-size: 11px;
+  line-height: 1.4;
+  background: #101a29aa;
+}
+.bv-ad[data-ad-slot='home-feed'] {
+  flex-direction: column;
+}
+.bv-grid .bv-ad-art {
+  aspect-ratio: 16/9;
+}
+.bv-ad-copy {
+  display: grid;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--bv-grey);
+}
+.bv-ad-copy strong {
+  font-weight: 500;
+  font-size: 14px;
+  color: #18191c;
+}
+.bv-ad[data-ad-slot='detail-related'] {
+  gap: 12px;
+  align-items: center;
+  padding: 14px 0;
+  margin-bottom: 13px;
+  border-block: 1px solid #edf0f2;
+}
+.bv-detail aside .bv-ad-art {
+  flex: none;
+  width: clamp(68px, 5.6cqw, 88px);
+  aspect-ratio: 1;
+  padding: 4px;
+  border-radius: 14px;
+  background: linear-gradient(145deg, #d6fff3, #9fe6f1);
+}
+.bv-ad[data-ad-slot='detail-banner'] {
+  position: relative;
+  align-items: center;
+  margin-top: 20px;
+  min-height: clamp(68px, 6cqw, 100px);
+  border-radius: 7px;
+  background: linear-gradient(115deg, #c7f3fa, #fffadf 55%);
+}
+.bv-detail article .bv-ad-art {
+  position: absolute;
+  inset: 0 0 0 40%;
+}
+.bv-detail article .bv-ad-art img {
+  object-position: 50% 51%;
+  mask-image: linear-gradient(to right, transparent, black 37%);
+}
+.bv-detail article .bv-ad-art small {
+  top: 5px;
+  bottom: auto;
+}
+.bv-detail article .bv-ad-copy {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  width: 54%;
+  padding: 8px 0 8px 3%;
+  gap: 2px 1.3cqw;
+  color: #084469;
+  font-weight: 700;
+  font-size: clamp(15px, 1.45cqw, 24px);
+}
+.bv-detail article .bv-ad-copy strong {
+  font-size: 0.88em;
+  font-weight: 800;
+  color: #007e85;
+}
+@container (max-width: 1000px) {
+  .bv-ad[data-ad-slot='home-feed'] {
+    gap: 6px;
+  }
+}

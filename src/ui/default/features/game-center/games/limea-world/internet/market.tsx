@@ -29,6 +29,8 @@ import {
 } from './browser';
 import { Coast, Cover, type Motif } from './art';
 import { type Entry, feed, includesQuery } from './feed';
+import { Blibili } from './blibili/blibili';
+import { videoImage } from './blibili/catalog';
 import './internet.css';
 
 type Props = { browser: Browser; world: PublicWorld };
@@ -208,7 +210,11 @@ function EntryButton({
       onClick={() => browser.go({ site: item.site, article: item.id })}
     >
       <div className="wn-thumb">
-        <Cover kind={item.cover} />
+        {item.site === 'video' ? (
+          <img className="wn-cover" src={videoImage(item)} alt="" />
+        ) : (
+          <Cover kind={item.cover} />
+        )}
         {video && (
           <small>
             <TvMinimal size={13} />
@@ -350,7 +356,7 @@ function Masthead({ site, browser, world }: { site: Site } & Props) {
         <Mark id={site} />
         {sites[site].name}
       </button>
-      {site === 'forum' || site === 'video' ? (
+      {site === 'forum' ? (
         <small>
           {t('netTraffic')} · {world.heat[site]}
         </small>
@@ -420,7 +426,7 @@ function Forum({ site, browser, entries, world }: View & { site: 'forum' | 'ques
     </div>
   );
 }
-function Video({ site, browser, entries }: View & { site: 'video' | 'shorts' }) {
+function Shorts({ browser, entries }: Pick<View, 'browser' | 'entries'>) {
   const t = useWords();
   const filter = browser.page.filter ?? 'all';
   const visible = entries
@@ -440,7 +446,7 @@ function Video({ site, browser, entries }: View & { site: 'video' | 'shorts' }) 
             data-topic={id}
             key={id}
             aria-pressed={id === filter}
-            onClick={() => browser.go({ site, filter: id })}
+            onClick={() => browser.go({ site: 'shorts', filter: id })}
           >
             {label}
           </button>
@@ -464,7 +470,15 @@ function Website(props: View) {
   if (site === 'guge')
     return page.filter === 'overview' ? <Overview {...props} /> : <Guge {...props} />;
   const single = entries.filter((e) => e.site === site);
-  const channel = site === 'video' || site === 'shorts';
+  if (site === 'video')
+    return (
+      <Blibili
+        browser={browser}
+        world={world}
+        entries={single}
+        search={<SearchBox browser={browser} />}
+      />
+    );
   const filtered =
     site === 'question'
       ? entries.filter(
@@ -487,7 +501,7 @@ function Website(props: View) {
           <article>
             <small>
               {item.author} · {item.day ? t('day', { n: item.day }) : t('netFeatured')}
-              {channel ? ' · ' + t('netBrief') : ''}
+              {site === 'shorts' ? ' · ' + t('netBrief') : ''}
             </small>
             <h2>{item.title}</h2>
             <Cover kind={item.cover} />
@@ -505,8 +519,8 @@ function Website(props: View) {
         </div>
       ) : site === 'forum' || site === 'question' ? (
         <Forum {...props} site={site} entries={filtered} />
-      ) : site === 'video' || site === 'shorts' ? (
-        <Video {...props} site={site} entries={filtered} />
+      ) : site === 'shorts' ? (
+        <Shorts browser={browser} entries={filtered} />
       ) : (
         <div className="wn-results">
           <h2>{t('netOfficial')}</h2>

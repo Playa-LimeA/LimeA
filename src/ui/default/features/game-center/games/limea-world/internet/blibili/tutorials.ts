@@ -1,0 +1,148 @@
+import type { VideoEntry } from './catalog';
+import soda from './covers/learn-soda.webp?url';
+import stickers from './covers/learn-stickers.webp?url';
+import interview from './covers/learn-interview.webp?url';
+import capsule from './covers/learn-capsule.webp?url';
+import mushrooms from './covers/learn-mushrooms.webp?url';
+import wave from './covers/learn-wave.webp?url';
+import glass from './covers/learn-glass.webp?url';
+import platform from './covers/learn-platform.webp?url';
+
+export const tutorials: VideoEntry[] = [
+  {
+    id: 'guide-220',
+    site: 'video',
+    cover: 'photo',
+    title: 'DeepSeek 分镜课｜一瓶橘子汽水，怎么拍出 15 秒的清凉？',
+    author: '镜头盖别丢',
+    body: '把「一部手机、一扇窗、半袋冰」交给 DeepSeek，要求每个镜头写清秒数、景别和动作。先排五张草图，拿开瓶声当剪辑点。试拍才发现，瓶盖飞走只要一瞬间，剩下的时间正好留给瓶身那滴慢吞吞的水。',
+    video: {
+      image: soda,
+      avatar: 3,
+      category: 'tutorial',
+      duration: '12:43',
+      views: 386140,
+      danmaku: 731,
+      lines: ['把预算写进第一句！', '打光板居然是外卖盒盖', '救命，听着就渴了'],
+    },
+  },
+  {
+    id: 'guide-221',
+    site: 'video',
+    cover: 'paper',
+    title: '跟 Claude 做摆摊成本表，猫猫贴纸一张赚多少？',
+    author: '一沓贴纸',
+    body: '先把材料费、整批运费和当天摊位费分开记，再请 Claude 写出每列的计算式。印一百张，裁坏八张，按九十二张算单张成本。带你拿三笔小订单手算一遍，检查表格有没有把摊位费扣了三次。',
+    video: {
+      image: stickers,
+      avatar: 26,
+      category: 'tutorial',
+      duration: '09:21',
+      views: 149358,
+      danmaku: 268,
+      lines: ['我也把废品数漏了', '猫包子给我留两张', '昨天的摊位费终于对上了'],
+    },
+  },
+  {
+    id: 'guide-222',
+    site: 'video',
+    cover: 'audio',
+    title: '长访谈从哪一刀开始剪？用 Gemini 给唱片店访谈切章节',
+    author: '小武在剪了',
+    body: '给逐字稿标好说话人和原片时间码，请 Gemini 按话题分段，每章附上开头原话和建议标题。回到时间线搜原句，把剪辑点往前挪到提问开始。最后试听每章的前十秒，看看单独点进来的观众能不能听懂。',
+    video: {
+      image: interview,
+      avatar: 14,
+      category: 'tutorial',
+      duration: '16:07',
+      views: 92631,
+      danmaku: 195,
+      lines: ['嘉宾的「然后呢」保住了', '给时间线插小旗真的很解压', '这家店的猫也有单独一章'],
+    },
+  },
+  {
+    id: 'guide-223',
+    site: 'video',
+    cover: 'studio',
+    title: 'Blender 新手建模｜从默认方块捏一台复古扭蛋机',
+    author: '倒角小卖部',
+    body: '先摆一颗扭蛋，用它的直径量出出货口。把方块拉成机身，应用缩放再倒角，用小方块做布尔差集切出门洞。透明罩从球体切开，补上厚度，最后把旋钮和托盘单独装回去，方便随时换颜色。',
+    video: {
+      image: capsule,
+      avatar: 15,
+      category: 'tutorial',
+      duration: '28:36',
+      views: 517236,
+      danmaku: 1462,
+      lines: ['今天方块活下来了', '我的旋钮可以当方向盘', '紫色那颗能单卖吗'],
+    },
+  },
+  {
+    id: 'guide-224',
+    site: 'video',
+    cover: 'studio',
+    title: 'Blender 几何节点种蘑菇，怎么让它们一丛一丛地长？',
+    author: '节点种植户',
+    body: '在倒木上分布点，用低频噪波控制哪一片长得密，再把三种蘑菇随机放到点上。打开实例的随机缩放，给小蘑菇多留点位置。最后用表面朝向筛掉木头底下的点，顺手把镜头前那颗巨菇请走。',
+    video: {
+      image: mushrooms,
+      avatar: 32,
+      category: 'tutorial',
+      duration: '19:54',
+      views: 341809,
+      danmaku: 872,
+      lines: ['密度拉满变金针菇', '终于知道为什么我家蘑菇站军姿了', '这个角度像住着小精灵'],
+    },
+  },
+  {
+    id: 'guide-225',
+    site: 'video',
+    cover: 'chip',
+    title: 'C4D 克隆动画｜不用逐个打关键帧，做一排起伏的方块浪',
+    author: '帧间躲猫猫',
+    body: '先把小方块克隆成一条直线，用简易效果器只抬高竖直方向的位置。让一个带柔和衰减的球形域沿队列移动，调它的半径就能改变浪头宽度。等第一排走顺，再扩成网格，斜着推过去看一遍。',
+    video: {
+      image: wave,
+      avatar: 33,
+      category: 'tutorial',
+      duration: '08:52',
+      views: 238470,
+      danmaku: 413,
+      lines: ['原来动的是那个球', '方块们开始做广播体操', '斜着走一下突然贵了'],
+    },
+  },
+  {
+    id: 'guide-226',
+    site: 'video',
+    cover: 'photo',
+    title: 'Cycles 产品渲染｜透明香水瓶的边缘去哪了？',
+    author: '倒角小卖部',
+    body: '锁定相机，先给玻璃瓶做出内外两层表面和瓶底厚度。左右各摆一盏细长的面光，观察高光怎么沿倒角移动。再把黑卡从画面外慢慢推近，等瓶肩出现一条清楚的暗边，换回浅色背景看看轮廓还在不在。',
+    video: {
+      image: glass,
+      avatar: 15,
+      category: 'tutorial',
+      duration: '14:29',
+      views: 176594,
+      danmaku: 347,
+      lines: ['瓶盖先别抢戏啊', '关掉一盏灯反而看明白了', '这个粉色好像白桃汽水'],
+    },
+  },
+  {
+    id: 'guide-227',
+    site: 'video',
+    cover: 'street',
+    title: 'UE5 雨夜站台打光实操，怎么让人一眼看到那张长椅？',
+    author: '末班车美术组',
+    body: '先固定曝光，用冷色天光交代远山和铁轨，再把一盏暖灯放到候车棚下。给地面粗糙度加上不均匀的水迹，把最亮的一块反光留在长椅前。最后把画面缩到明信片大小，找出抢眼的远处路灯，逐个调暗。',
+    video: {
+      image: platform,
+      avatar: 31,
+      category: 'tutorial',
+      duration: '22:18',
+      views: 452813,
+      danmaku: 1087,
+      lines: ['灯亮的一刻突然有点想家', '谁把雨停了，刚才还在下', '这车到底还来不来'],
+    },
+  },
+];

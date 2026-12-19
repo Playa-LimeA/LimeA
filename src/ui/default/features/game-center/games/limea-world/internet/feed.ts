@@ -2,6 +2,7 @@ import type { Motif } from './art';
 import type { PublicWorld, Site } from './browser';
 import { sites } from './browser';
 import type { useWords } from '../panels';
+import { type VideoInfo, videoEntries } from './blibili/catalog';
 
 export type Entry = {
   id: string;
@@ -12,39 +13,10 @@ export type Entry = {
   day?: number;
   cover: Motif;
   mine?: boolean;
+  video?: VideoInfo;
 };
 // Opening editorial content is separate from live posts and never participates in sales or model context.
 const guides: [Site, Motif, string, string][] = [
-  [
-    'video',
-    'studio',
-    '预算有限，怎么把桌面改成小型摄影棚？',
-    '靠窗放一张白桌，拿快递盒垫高手机。对着同一件物品拍两遍，比较正午和傍晚的窗光。',
-  ],
-  [
-    'video',
-    'audio',
-    '深夜电台 · 雨落在屋檐下',
-    '放学后的走廊、窗台上的花盆、雨打在旧铁棚上。把三种生活里的声音剪成一段夜晚。',
-  ],
-  [
-    'video',
-    'photo',
-    '拍照时有人闭眼，我试了三种补救方式',
-    '拍合影时打开连拍，先找出构图最好的一张，再对齐其他帧。导出前要检查光线和发丝。',
-  ],
-  [
-    'video',
-    'paper',
-    '从一张小票开始的月度复盘',
-    '记下开支、销售额和退货，把一次投入和每月支出分开。看清利润来自哪里。',
-  ],
-  [
-    'video',
-    'chip',
-    '本地跑模型，显存都花在哪儿？',
-    '模型权重和对话上下文都要占用显存。用同一份素材比较不同长度的对话，观察速度和占用。',
-  ],
   [
     'forum',
     'studio',
@@ -123,7 +95,8 @@ const editorial: Entry[] = guides.map(([site, cover, title, body], i) => ({
   cover,
   title,
   body,
-  id: 'guide-' + i,
+  // guide-0 至 guide-4 属于视频站，保留其他站点原有地址。
+  id: 'guide-' + (5 + i),
   author: sites[site].name,
 }));
 function motif(text: string): Motif {
@@ -155,9 +128,18 @@ export function feed(w: PublicWorld, t: ReturnType<typeof useWords>): Entry[] {
       cover: motif(clean),
     };
   });
-  return [...live.reverse(), ...editorial];
+  return [...live.reverse(), ...videoEntries, ...editorial];
 }
 export function includesQuery(item: Entry, query: string) {
+  const series = item.video?.series;
+  if (
+    series &&
+    series
+      .replaceAll(' ', '')
+      .toLowerCase()
+      .includes(query.trim().replaceAll(' ', '').toLowerCase())
+  )
+    return true;
   return [item.author, item.body, item.title, sites[item.site].name].some((field) =>
     field.toLowerCase().includes(query.trim().toLowerCase()),
   );

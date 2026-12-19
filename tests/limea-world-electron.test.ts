@@ -4,12 +4,150 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
-import { _electron as electron, type Page } from 'playwright';
+import { _electron as electron, type Locator, type Page } from 'playwright';
 import type { DesktopApi } from '../src/shared/contracts/app.ts';
 import { computerFrame } from '../src/shared/games/limea-world/computer.ts';
 import { resolveAccentPalette } from '../src/ui/default/theme/accent-color.ts';
 
 declare const window: Window & { limea: DesktopApi };
+
+async function openEdge(page: Page) {
+  await page.locator('[data-net=desktop] [data-app=edge]').click();
+  const home = page.locator('[data-net=guge]');
+  await home.waitFor();
+  assert.equal(await home.locator('[data-site]').count(), 8);
+  return home;
+}
+
+async function checkVideoAd(ad: Locator, slot: string) {
+  assert.equal(await ad.getAttribute('data-ad-slot'), slot);
+  assert.ok(await ad.isVisible());
+  assert.match(await ad.innerText(), /广告|\bAd\b/i);
+  assert.ok(
+    await ad.evaluate(
+      (el) => !el.closest('a, button, [data-entry], .bv-card') && !el.querySelector('a, button'),
+    ),
+  );
+  await ad.locator('img').evaluate((img: HTMLImageElement) => img.decode());
+}
+
+async function openVideo(page: Page) {
+  await page.locator('[data-net=guge] [data-site=video]').click();
+  const video = page.locator('[data-website=video]');
+  await video.locator('[data-entry=live-1]').waitFor();
+  const feed = video.locator('.bv-grid > :is([data-entry], [data-ad-slot])');
+  await checkVideoAd(feed.nth(3), 'home-feed');
+  assert.equal(await video.locator('[data-ad-slot]').count(), 1);
+  const { ids, covers, visible } = await video.evaluate(async (el) => {
+    const images = [...el.querySelectorAll<HTMLImageElement>('.bv-cover img')];
+    await Promise.all(images.map((image) => image.decode()));
+    const visible = images.some((image) => {
+      const box = image.getBoundingClientRect();
+      return box.width > 0 && box.top < innerHeight && box.bottom > 0;
+    });
+    // 轮播首图也占一个推荐位。本局动态可以共用封面，预设投稿应各有一张。
+    const presets = [...el.querySelectorAll<HTMLElement>('[data-entry^=guide-]')];
+    return {
+      ids: presets.map((entry) => entry.dataset.entry),
+      covers: presets.map(
+        (entry) => entry.querySelector<HTMLImageElement>('.bv-cover img')!.currentSrc,
+      ),
+      visible,
+    };
+  });
+  assert.ok(visible);
+  assert.ok(ids.length >= 45);
+  assert.equal(new Set(ids).size, ids.length);
+  assert.equal(new Set(covers).size, ids.length);
+  assert.ok(
+    await page.locator('.wn-surface').evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+  );
+  return video;
+}
+
+async function checkVideoChannels(video: Locator) {
+  const cards = video.locator('[data-entry]');
+  for (const [channel, minimum] of Object.entries({
+    drama: 4,
+    tutorial: 8,
+    digital: 4,
+    satire: 4,
+    fandom: 1,
+  })) {
+    await video.locator(`[data-topic=${channel}]`).click();
+    await video.locator(`[data-topic=${channel}][aria-pressed=true]`).waitFor();
+    assert.equal(await video.locator('[data-ad-slot]').count(), 0);
+    assert.ok((await cards.count()) >= minimum, channel);
+    assert.equal(await video.locator(`[data-entry]:not([data-category=${channel}])`).count(), 0);
+  }
+  assert.match((await cards.allInnerTexts()).join(' '), /Claude × DeepSeek/);
+
+  const search = video.locator('.wn-search input');
+  await search.fill('AI公寓');
+  await search.press('Enter');
+  await video.locator('[data-entry=guide-210]').waitFor();
+  assert.equal(await video.locator('[data-ad-slot]').count(), 0);
+  const episodes = ['guide-210', 'guide-211', 'guide-212', 'guide-213'];
+  const ids = await cards.evaluateAll((items) => items.map((el) => el.getAttribute('data-entry')));
+  assert.deepEqual(ids.slice(0, 4), episodes);
+  await video.locator('[data-entry=guide-210]').click();
+  const related = video.locator('[data-article=guide-210] [data-related] [data-entry]');
+  await related.first().waitFor();
+  assert.deepEqual(
+    await related.evaluateAll((items) =>
+      items.slice(0, 3).map((el) => el.getAttribute('data-entry')),
+    ),
+    episodes.slice(1),
+  );
+  const sidebar = video.locator('[data-related] > :is([data-entry], [data-ad-slot])');
+  await checkVideoAd(sidebar.nth(1), 'detail-related');
+  const banner = video.locator('article > p + [data-ad-slot]');
+  await checkVideoAd(banner, 'detail-banner');
+  assert.ok(await banner.evaluate((el) => el.nextElementSibling?.hasAttribute('data-discussion')));
+  // 横幅加载失败只收起这一处，保留相关推荐及其广告。
+  await banner.locator('img').dispatchEvent('error');
+  await video.locator('[data-ad-slot=detail-banner]').waitFor({ state: 'detached' });
+  assert.ok(await video.locator('[data-ad-slot=detail-related]').isVisible());
+  assert.equal(await related.first().getAttribute('data-entry'), episodes[1]);
+  await video.locator('[data-video-home]').click();
+  await video.locator('[data-carousel=next]').waitFor();
+}
+
+async function checkDiscussion(page: Page) {
+  const feature = page.locator('[data-article=guide-100]');
+  const danmaku = feature.locator('[data-danmaku]');
+  const lines = feature.locator('[data-comment]:visible');
+  assert.equal(await danmaku.getAttribute('aria-pressed'), 'true');
+  assert.equal(await lines.count(), 3);
+  const discussion = feature.locator('[data-discussion]');
+  const posts = discussion.locator('[data-thread]');
+  assert.ok((await posts.count()) > 1);
+  for (const text of await lines.allInnerTexts())
+    assert.ok(!(await discussion.innerText()).includes(text));
+  await danmaku.click();
+  assert.equal(await lines.count(), 0);
+  assert.ok(await discussion.isVisible());
+  await danmaku.click();
+  assert.equal(await lines.count(), 3);
+  await danmaku.click();
+
+  const pinned = posts.first();
+  assert.equal(await pinned.getAttribute('data-pinned'), 'true');
+  assert.ok((await pinned.innerText()).includes('鲸落放映厅'));
+  const replies = pinned.locator('[data-reply]');
+  assert.equal(await replies.count(), 1);
+  await pinned.locator('button').click();
+  assert.ok((await replies.count()) > 1);
+  const hottest = await posts.nth(1).getAttribute('data-thread');
+  await discussion.locator('[data-sort=recent]').click();
+  assert.equal(await pinned.getAttribute('data-pinned'), 'true');
+  assert.notEqual(await posts.nth(1).getAttribute('data-thread'), hottest);
+  assert.ok((await replies.count()) > 1);
+  await pinned.locator('button').click();
+  assert.equal(await replies.count(), 1);
+  await discussion.locator('[data-sort=top]').click();
+  assert.equal(await posts.nth(1).getAttribute('data-thread'), hottest);
+}
 
 async function assertOfficeControls(page: Page) {
   const { iconCount, sides, blocked } = await page
@@ -203,11 +341,95 @@ test(
               await address.press('Enter');
               await net.locator('[data-entry=live-0]').waitFor();
               await net.locator('[data-browser=home]').click();
-              await net.locator('[data-site=video]').click();
-              await net.locator('[data-website=video]').waitFor();
+              const video = await openVideo(net);
               await shot('video', net);
+              const lead = video.locator('[data-entry]:visible').first();
+              assert.equal(await lead.getAttribute('data-entry'), 'guide-100');
+              await video.locator('[data-carousel=next]').click();
+              assert.notEqual(await lead.getAttribute('data-entry'), 'guide-100');
+              await video.locator('[data-carousel=prev]').click();
+              await lead.click();
+              const feature = video.locator('[data-article=guide-100]');
+              assert.match(await feature.innerText(), /DeepSeek/i);
+              const related = feature.locator(
+                '[data-related] [data-entry], [data-related][data-entry]',
+              );
+              assert.ok((await related.count()) > 0);
+              assert.equal(
+                await feature.locator('[data-related] [data-entry=guide-100]').count(),
+                0,
+              );
+              const featureUrl = await address.inputValue();
+              await shot('video-detail', net);
+              await checkDiscussion(net);
+              const nextVideo = feature.locator('[data-related] [data-entry^=guide-]').first();
+              const nextId = await nextVideo.getAttribute('data-entry');
+              await nextVideo.click();
+              await video.locator(`[data-discussion="${nextId}"]`).waitFor();
+              assert.equal(await video.locator('[data-comment]:visible').count(), 3);
+              const videoHome = video.locator('[data-video-home]');
+              await videoHome.click();
+              const cards = video.locator('.bv-card[data-entry]');
+              const firstCard = await cards.first().getAttribute('data-entry');
+              await video.locator('[data-shuffle]').click();
+              assert.notEqual(await cards.first().getAttribute('data-entry'), firstCard);
+              await video.locator('[data-carousel=next]').click();
+              const rotated = await lead.getAttribute('data-entry');
+              const shuffled = await cards.first().getAttribute('data-entry');
+              const surface = net.locator('.wn-surface');
+              await surface.evaluate((el) => {
+                el.scrollTop = 180;
+              });
+              await cards.first().click();
+              await video.locator('[data-article]').waitFor();
+              await net.locator('[data-browser=back]').click();
+              await video.locator('[data-carousel=next]').waitFor();
+              assert.equal(await lead.getAttribute('data-entry'), rotated);
+              assert.equal(await cards.first().getAttribute('data-entry'), shuffled);
+              assert.ok(Math.abs((await surface.evaluate((el) => el.scrollTop)) - 180) <= 1);
+              await video.locator('[data-topic=ai]').click();
+              const ai = video.locator('[data-entry][data-category=ai]');
+              await ai.first().waitFor();
+              const titles = (await ai.allInnerTexts()).join(' ');
+              for (const model of ['Claude', 'GPT', 'Gemini', '通义千问', 'DeepSeek'])
+                assert.ok(titles.includes(model), model);
+              await videoHome.click();
+              await video.locator('[data-carousel=next]').waitFor();
+              assert.equal(await lead.getAttribute('data-entry'), 'guide-100');
+              assert.equal(await cards.first().getAttribute('data-entry'), firstCard);
+              assert.equal(await surface.evaluate((el) => el.scrollTop), 0);
+              const cardIds = await cards.evaluateAll((items) =>
+                items.map((el) => el.getAttribute('data-entry')),
+              );
+              assert.equal(new Set(cardIds).size, cardIds.length);
+              await video.locator('[data-topic=food]').click();
+              await video.locator('[data-entry][data-category=food]').first().waitFor();
+              assert.equal(
+                await video.locator('[data-entry]:not([data-category=food])').count(),
+                0,
+              );
+              await videoHome.click();
+              await checkVideoChannels(video);
+              const videoSearch = video.locator('.wn-search input');
+              await videoSearch.fill('DeepSeek');
+              await videoSearch.press('Enter');
+              await video.locator('[data-entry=guide-100]').first().waitFor();
+              await address.fill(featureUrl);
+              await address.press('Enter');
+              await feature.waitFor();
+              await net.locator('[data-browser=back]').click();
+              await video.locator('[data-entry=guide-100]').first().waitFor();
+              assert.equal(await videoSearch.inputValue(), 'DeepSeek');
+              await videoHome.click();
+              await video.locator('[data-topic=live]').click();
+              await video.locator('[data-entry=live-1]').waitFor();
+              assert.equal(await video.locator('[data-entry^=guide-]').count(), 0);
+              await videoHome.click();
+              await video.locator('[data-carousel=next]').waitFor();
               await net.locator('[data-entry=live-1]').click();
               await net.locator('[data-article=live-1]').waitFor();
+              assert.equal(await video.locator('[data-ad-slot]').count(), 2);
+              assert.equal(await video.locator('[data-discussion], [data-danmaku]').count(), 0);
               const windowCount = app.windows().length;
               await computerWindow.evaluate((win) => win.minimize());
               await t.waitFor(async () =>
@@ -440,7 +662,21 @@ test(
                   await meeting.click();
                   assert.equal(await messages.count(), 5);
                   assert.doesNotMatch(await log.innerText(), /仅私聊可见/);
-                  await smallDesk.locator('[data-site=forum]').click();
+                  const smallHome = await openEdge(small);
+                  await openVideo(small);
+                  await shot('video-small', small);
+                  await small.locator('[data-entry=guide-106]').click();
+                  const discussion = small.locator('[data-discussion=guide-106]');
+                  await discussion.locator('[data-pinned] button').click();
+                  await discussion.evaluate((el) => el.scrollIntoView({ block: 'start' }));
+                  assert.ok(
+                    await small
+                      .locator('.wn-surface')
+                      .evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+                  );
+                  await shot('video-comments-small', small);
+                  await small.locator('[data-browser=home]').click();
+                  await smallHome.locator('[data-site=forum]').click();
                   await small.locator('[data-website=forum]').waitFor();
                   await shot('forum-small', small);
                   const search = small.locator('[data-browser=address]');
