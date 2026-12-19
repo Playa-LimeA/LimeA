@@ -1,4 +1,7 @@
+import { worldZh, worldEn } from './limea-world.ts';
+
 export const gameCenterZh = {
+  world: worldZh,
   launch: '游戏中心',
   launchHint: '在新窗口打开游戏中心',
   launchFailed: '游戏中心打开失败，请重试',
@@ -17,6 +20,7 @@ export const gameCenterZh = {
     continueHint: '开一局之后，可以从这里回到上次的进度。',
     continueRound: '第 {{index}} / {{count}} 轮 · 已暂停',
     continueGame: '第 {{index}} / {{count}} 局 · 已暂停',
+    continueDay: '第 {{index}} / {{count}} 天',
     continueWith: '和 {{names}}',
     continueAction: '继续',
     companionMatches: '{{name}} · 一起玩过 {{count}} 局',
@@ -654,6 +658,7 @@ export const gameCenterZh = {
       name: '谎言监狱',
       description: '和 AI 嫌疑人们围坐一桌，出牌时真真假假，被拆穿就记一个章，攒满就被收押。',
     },
+    'limea-world': { name: 'LimeA 世界', description: '经营一家远程公司，决定下一笔投入。' },
     'estate-tycoon': {
       name: '地产大亨',
       description: '掷骰、买地、盖房、谈交易，和角色们一起经营到最后。',
@@ -666,6 +671,7 @@ export const gameCenterZh = {
 };
 
 export const gameCenterEn = {
+  world: worldEn,
   launch: 'Game Center',
   launchHint: 'Open Game Center in a new window',
   launchFailed: "Couldn't open Game Center. Try again.",
@@ -684,6 +690,7 @@ export const gameCenterEn = {
     continueHint: 'Once you start a game, you can pick it back up from here.',
     continueRound: 'Round {{index}} / {{count}} · Paused',
     continueGame: 'Game {{index}} / {{count}} · Paused',
+    continueDay: 'Day {{index}} / {{count}}',
     continueWith: 'With {{names}}',
     continueAction: 'Continue',
     companionMatches: '{{name}} · {{count}} games together',
@@ -1336,6 +1343,10 @@ export const gameCenterEn = {
       name: 'Prison of Lies',
       description:
         'Sit at the table with the AI suspects and play cards true or false. Get caught and you earn a stamp; collect too many and you are locked up.',
+    },
+    'limea-world': {
+      name: 'LimeA World',
+      description: 'Run a remote company and choose your next investment.',
     },
     'estate-tycoon': {
       name: 'Estate Tycoon',

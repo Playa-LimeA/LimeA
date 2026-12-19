@@ -7,6 +7,8 @@ import {
 } from 'electron';
 import type { WindowState } from '../../shared/contracts/app.ts';
 import { DEFAULT_SHELL_CANVAS_COLOR } from '../../shared/contracts/appearance.ts';
+import { computerFrame } from '../../shared/games/limea-world/computer.ts';
+import { createComputerOpener } from './world-computer.ts';
 
 export async function readRendererBackgroundColor(read?: () => Promise<string>): Promise<string> {
   return read ? read().catch(() => DEFAULT_SHELL_CANVAS_COLOR) : DEFAULT_SHELL_CANVAS_COLOR;
@@ -46,7 +48,10 @@ export function loadRendererWindow(
   surface?: 'first-launch' | 'game-center',
 ): Promise<void> {
   const contents = window.webContents;
-  contents.setWindowOpenHandler(({ url }) => {
+  const openComputer = surface === 'game-center' ? createComputerOpener(window) : undefined;
+  contents.setWindowOpenHandler((details) => {
+    if (openComputer && details.frameName === computerFrame) return openComputer(details);
+    const { url } = details;
     try {
       const target = new URL(url);
       if (['https:', 'http:'].includes(target.protocol) && !target.username && !target.password)

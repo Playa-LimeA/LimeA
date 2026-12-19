@@ -1,0 +1,377 @@
+import {
+  callBudget,
+  channels,
+  initialCash,
+  lastDay,
+  overhead,
+  staff,
+  type Command,
+  type Role,
+  type World,
+  type Project,
+  type Channel,
+} from '../../../shared/games/limea-world/world.ts';
+import {
+  channelNames,
+  platformBrands,
+  rivalLabels,
+} from '../../../shared/games/limea-world/brands.ts';
+import { GameCenterError } from '../kernel/model-calls.ts';
+import { randomInt } from '../kernel/rng.ts';
+import type { ResponseData } from './agents.ts';
+
+export type Intent = Exclude<Command, { kind: 'cancel' | 'local' | 'retry' }>;
+export interface Turn {
+  id: string;
+  command: Intent;
+  actors: Role[];
+  answers: Partial<Record<Role, ResponseData>>;
+  failed: boolean;
+}
+export interface State extends World {
+  seed: number;
+  taskState: Turn | null;
+}
+const ideas = [
+  ['像素日落', '给加班的人一扇实时变色的桌面窗，预览免费，付费解锁城市主题。'],
+  ['咔嚓合影', '把几张连拍里最自然的表情合成一张毕业照，导出高清原图收费。'],
+  ['周五去哪儿', '周末短途散步路线，每周一集，向沿线小店出售片尾广告位。'],
+  ['白噪电台', '收集整座城市的雨声，面向夜读和备考人群开设助眠频道。'],
+  ['小票管家', '把散落的小票整理成报销清单，按团队收取单次服务费。'],
+  ['工位改造社', '实测百元以内的桌面改造，靠办公用品合作获得收入。'],
+  ['纸飞机', '把冗长的会议记录压缩成带截止日的任务便签。'],
+  ['幕后一分钟', '用一分钟讲清一件互联网产品的小设计，片尾开放品牌合作。'],
+] as const;
+const topics = [
+  '毕业合影修复需求上升',
+  '白噪音剪辑悄悄走红',
+  '免费办公工具遭遇隐私质疑',
+  '极简桌面改造引发讨论',
+  '城市漫步路线被频繁收藏',
+  '创作者寻找轻量协作软件',
+];
+
+export function initial(company: string, people: World['people'], seed: number): State {
+  const s: State = {
+    company,
+    people,
+    seed,
+    day: 1,
+    cash: initialCash,
+    followers: 0,
+    closed: false,
+    projects: [],
+    ledger: [],
+    posts: [],
+    log: [],
+    messages: [],
+    heat: { forum: 65, video: 78 },
+    rivals: [
+      { name: rivalLabels.rivalA, score: 56 },
+      { name: rivalLabels.rivalB, score: 68 },
+    ],
+    taskState: null,
+  };
+  for (const author of ['product', 'growth'] as const) pitch(s, author);
+  s.posts.push(
+    {
+      day: 1,
+      author: 'forum',
+      channel: 'forum',
+      text: '毕业照总有人闭眼，有没有一次就能修好的工具？评论里已经有人在问报价。',
+    },
+    {
+      day: 1,
+      author: 'video',
+      channel: 'video',
+      text: '周末散步与租房改造热度上涨，品牌方正在寻找本地生活账号。',
+    },
+  );
+  return s;
+}
+function requireRule(valid: unknown): asserts valid {
+  if (!valid) throw new GameCenterError('game-rule');
+}
+function entry(s: State, label: string, amount: number) {
+  s.cash += amount;
+  s.ledger.push({ day: s.day, label, amount });
+}
+function pitch(s: State, author: Role, answer?: ResponseData) {
+  const n = s.projects.length;
+  const content = author === 'growth';
+  const index = n === 0 ? 1 : n === 1 ? 2 : content ? [2, 3, 5, 7][n % 4]! : [0, 1, 4, 6][n % 4]!;
+  const [title, description] = ideas[index]!;
+  const cost = answer?.cost ?? (content ? 3000 : 9000);
+  const days = cost <= 5000 ? 2 : cost <= 10000 ? 3 : 4;
+  const p: Project = {
+    id: n + 1,
+    title: answer?.title ?? (n >= 4 ? `${title} · ${n + 1}` : title),
+    description: answer?.note ?? description,
+    author,
+    kind: content ? 'content' : 'product',
+    cost,
+    price: content ? 0 : (answer?.price ?? 29),
+    days,
+    status: 'idea',
+    channel: answer?.channel ?? (content ? 'video' : 'forum'),
+    due: 0,
+    reach: 0,
+    orders: 0,
+    refunds: 0,
+    revenue: 0,
+    followers: 0,
+  };
+  s.projects.push(p);
+  return p;
+}
+const active = (s: State) => s.projects.filter((p) => p.status === 'active');
+export const launching = (s: State) => active(s).filter((p) => p.due === s.day + 1);
+const publishers: Role[] = ['press', 'blogA', 'blogB'];
+export function dayRoles(s: State): Role[] {
+  const day = s.day + 1;
+  const due = launching(s);
+  const actors: Role[] = [day % 2 ? 'rivalA' : 'rivalB', publishers[day % 3]!];
+  for (const c of channels)
+    if (c === (day % 2 ? 'video' : 'forum') || due.some((p) => p.channel === c)) actors.push(c);
+  if (due.length) actors.push('buyer', 'teams', 'fans');
+  if (
+    day % 4 === 0 &&
+    s.projects.filter((p) => p.status === 'idea').length < 4 &&
+    day <= 26 &&
+    s.projects.length < 60
+  )
+    actors.push(day % 8 === 0 ? 'growth' : 'product');
+  return actors;
+}
+export function plan(s: State, cmd: Intent, id: string, calls: number): Turn {
+  requireRule(!s.closed);
+  let roles: Role[] = [];
+  if (cmd.kind === 'pitch') {
+    requireRule(s.projects.length < 60 && s.projects.filter((p) => p.status === 'idea').length < 6);
+    roles = [cmd.role];
+  } else if (cmd.kind === 'advance') roles = dayRoles(s);
+  else if (cmd.kind === 'ask') roles = cmd.role === 'meeting' ? [...staff] : [cmd.role];
+  else {
+    const p = s.projects.find((item) => item.id === cmd.project);
+    requireRule(p?.status === 'idea');
+    if (cmd.kind === 'approve')
+      requireRule(
+        p.cost <= s.cash &&
+          s.day + p.days <= lastDay &&
+          !active(s).some((x) => x.author === p.author),
+      );
+    if (cmd.kind === 'revise') roles = [p.author];
+  }
+  const actors = roles.filter((r) => s.people.some((a) => a.role === r && a.characterId));
+  return { id, command: cmd, actors, answers: {}, failed: calls + actors.length > callBudget };
+}
+
+function record(
+  s: State,
+  turn: Turn,
+  role: Role,
+  note: string,
+  purpose: World['log'][number]['purpose'],
+  subject: string,
+) {
+  s.log.push({
+    day: s.day,
+    role,
+    note,
+    source: turn.answers[role] ? 'model' : 'local',
+    purpose,
+    subject,
+  });
+}
+function localAdvice(s: State, role: Role) {
+  const hot = s.heat.forum > s.heat.video ? channelNames.forum : channelNames.video;
+  const reserve = s.cash - overhead;
+  const idea = s.projects.find((p) => p.status === 'idea');
+  if (role === 'growth')
+    return `${hot}当前热度更高。先发小规模演示，别把浏览量当成成交。已有 ${s.followers} 人关注我们。`;
+  if (role === 'studio')
+    return `还有 ${lastDay - s.day} 天发薪。${reserve < 10000 ? '控制成本，暂缓新开发。' : '可以并行做内容和工具，给每位负责人留足工期。'}`;
+  if (role === 'product' && idea)
+    return `《${idea.title}》需要 ${idea.days} 天。${idea.price ? '至少要卖出 ' + Math.ceil(idea.cost / idea.price) + ' 份才够本。' : '得先拿到品牌合作才能覆盖制作费。'}`;
+  return `预留 ${overhead} 元工资与房租后还剩 ${reserve} 元。${active(s).length} 个项目执行中，${idea ? '有提案等待决定。' : '可向团队征集新提案。'}`;
+}
+// 在轮到某个岗位前，只展示排在它前面的发言。整轮完成或选择本地继续时才写入历史。
+export function turnMessages(s: State, t: Turn, before?: Role): World['messages'] {
+  const cmd = t.command;
+  if (cmd.kind !== 'ask') return [];
+  const room = cmd.role;
+  const lines: World['messages'] = [{ room, role: 'owner', text: cmd.text, day: s.day }];
+  for (const r of room === 'meeting' ? staff : [room]) {
+    if (r === before || (before && t.actors.includes(r) && !t.answers[r])) break;
+    const text = t.answers[r]?.note ?? localAdvice(s, r);
+    lines.push({ room, role: r, text, day: s.day });
+  }
+  return lines;
+}
+function talk(s: State, t: Turn) {
+  const lines = turnMessages(s, t);
+  for (const line of lines) {
+    if (line.role === 'owner') continue;
+    record(s, t, line.role, '已回复', 'talk', line.room === 'meeting' ? '远程会议' : '单独咨询');
+  }
+  s.messages = s.messages.concat(lines).slice(-100);
+}
+
+// 同日同渠道的作品竞争同一个曝光池。消费者用同一笔可支配资金比价，退款不再释放当日预算。
+function sell(s: State, t: Turn, due: Project[]) {
+  const competing = s.rivals.reduce((sum, r) => sum + r.score, 0);
+  let spending = 35000 + randomInt(s, 0, 12000);
+  const demand = ['buyer', 'teams', 'fans'] as const;
+  for (const c of channels) {
+    const items = due.filter((p) => p.channel === c);
+    const pool = s.heat[c] * 320;
+    const recommendation = t.answers[c];
+    const weights = items.map(
+      (p) =>
+        (p.channel === (p.kind === 'content' ? 'video' : 'forum') ? 90 : 58) *
+        (recommendation ? (recommendation.pick === p.id ? 1.6 : 0.45) : 1),
+    );
+    const total = competing + weights.reduce((a, b) => a + b, 0);
+    for (const [i, p] of items.entries()) {
+      p.reach = Math.floor((pool * weights[i]!) / total);
+      const interest =
+        demand.reduce((sum, r) => {
+          const vote = t.answers[r];
+          return sum + (vote ? (vote.pick === p.id ? vote.score : 0) : randomInt(s, 20, 95));
+        }, 0) / 300;
+      p.followers = Math.floor(p.reach * interest * (p.kind === 'content' ? 0.21 : 0.04));
+      s.followers += p.followers;
+      if (p.kind === 'content') {
+        p.revenue = Math.min(
+          spending,
+          Math.floor(interest * (p.reach * 1.25 + Math.min(2000, s.followers) * 1.5)),
+        );
+        spending -= p.revenue;
+      } else {
+        p.orders = Math.min(
+          Math.floor(spending / p.price),
+          Math.floor(p.reach * interest * 0.145 * Math.min(1, 39 / p.price)),
+        );
+        spending -= p.orders * p.price;
+        p.refunds = Math.floor((p.orders * randomInt(s, 2, 15)) / 100);
+        p.revenue = (p.orders - p.refunds) * p.price;
+      }
+      p.status = 'sold';
+      entry(s, p.title, p.revenue);
+      s.posts.push({
+        day: s.day,
+        author: p.author,
+        channel: c,
+        text: `${s.company} 发布《${p.title}》。${p.description}`,
+      });
+    }
+  }
+}
+const reservedNames = new Set<string>(
+  [...platformBrands, ...Object.values(rivalLabels)].map((name) => name.toLowerCase()),
+);
+function usableCompanyName(s: State, title: string): boolean {
+  const name = title.toLowerCase();
+  return (
+    /^[\p{L}\p{N}][\p{L}\p{N} &·.-]{1,23}$/u.test(title) &&
+    /\p{L}/u.test(title) &&
+    !/(?:简报|报告|公告|动态|快讯|待定|未命名|公司名称|^公司$|^匿名$|^none$|^null$|^unknown$)/u.test(
+      name,
+    ) &&
+    !reservedNames.has(name) &&
+    name !== s.company.toLowerCase() &&
+    !s.rivals.some((other) => name === other.name.toLowerCase())
+  );
+}
+function nextDay(s: State, t: Turn) {
+  const actors = dayRoles(s);
+  const due = launching(s);
+  s.day++;
+  for (const r of actors) {
+    const a = t.answers[r];
+    if (r === 'product' || r === 'growth') {
+      const p = pitch(s, r, a);
+      record(s, t, r, p.title, 'pitch', '市场调研');
+      continue;
+    }
+    const channel: Channel = r === 'video' || r === 'rivalB' || r === 'blogB' ? 'video' : 'forum';
+    let text = a?.note;
+    if (r === 'rivalA' || r === 'rivalB') {
+      const rival = s.rivals[r === 'rivalA' ? 0 : 1]!;
+      if (rival.name === rivalLabels[r] && a && usableCompanyName(s, a.title)) {
+        rival.name = a.title;
+      }
+      rival.score = a?.score ?? randomInt(s, 22, 94);
+      text ??=
+        rival.score > 65
+          ? '宣布新一轮渠道推广，将加大对热门品类的投入。'
+          : '缩减广告投入，开始招募下一批测试用户。';
+      text = `${rival.name} · ${text}`;
+    } else if (r === 'forum' || r === 'video') {
+      s.heat[r] = a?.score ?? randomInt(s, 32, 98);
+      text ??= topics[randomInt(s, 0, topics.length - 1)]!;
+    } else if (publishers.includes(r)) {
+      const previous = s.posts.at(-3);
+      text ??= previous
+        ? `社区跟进 · ${previous.text.replace(/^社区跟进 · /, '').slice(0, 56)}`
+        : '本周热门产品开始争夺推荐位。';
+    }
+    record(
+      s,
+      t,
+      r,
+      text ?? '按价格及需求分配消费预算',
+      'market',
+      due.map((p) => p.title).join(' / ') || '公开市场动态',
+    );
+    if (text && !['buyer', 'teams', 'fans'].includes(r))
+      s.posts.push({ author: r, day: s.day, channel, text });
+  }
+  sell(s, t, due);
+  if (s.day === lastDay) {
+    entry(s, '工资与房租', -overhead);
+    s.closed = true;
+  }
+}
+
+export function resolveTurn(prev: State, t: Turn): State {
+  const s = structuredClone(prev);
+  s.taskState = null;
+  const cmd = t.command;
+  switch (cmd.kind) {
+    case 'ask':
+      talk(s, t);
+      break;
+    case 'advance':
+      nextDay(s, t);
+      break;
+    case 'pitch': {
+      const p = pitch(s, cmd.role, t.answers[cmd.role]);
+      record(s, t, cmd.role, p.title, 'pitch', '征集提案');
+      break;
+    }
+    default: {
+      const p = s.projects.find((item) => item.id === cmd.project)!;
+      if (cmd.kind === 'approve') {
+        p.channel = cmd.channel;
+        p.due = s.day + p.days;
+        p.status = 'active';
+        entry(s, p.title, -p.cost);
+      } else if (cmd.kind === 'reject') p.status = 'rejected';
+      else {
+        const a = t.answers[p.author];
+        p.description = a?.note ?? `${p.description.slice(0, 95)} · ${cmd.brief}`;
+        p.title = a?.title ?? p.title;
+        p.cost = a?.cost ?? Math.max(1000, Math.round(p.cost * 0.8));
+        p.days = p.cost <= 5000 ? 2 : p.cost <= 10000 ? 3 : 4;
+        if (a) {
+          p.channel = a.channel;
+          if (p.kind === 'product') p.price = a.price;
+        }
+        record(s, t, p.author, p.title, 'revise', '按要求修订');
+      }
+    }
+  }
+  s.log = s.log.slice(-180);
+  return s;
+}

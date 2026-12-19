@@ -159,6 +159,18 @@ export function withTrustedCreateFields(
   const models = (ids: readonly string[]) =>
     Object.fromEntries(ids.flatMap((id) => (usable[id] ? [[id, usable[id]]] : [])));
   switch (input.game) {
+    case 'limea-world':
+      if (input.input.op !== 'create-match') return input;
+      return {
+        ...input,
+        input: {
+          ...input.input,
+          userName,
+          models: models(
+            input.input.assignments.flatMap((item) => (item.characterId ? [item.characterId] : [])),
+          ),
+        },
+      };
     case 'draw-guess':
       if (input.input.op !== 'create-match') return input;
       return {

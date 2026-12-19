@@ -5,6 +5,7 @@ import { resolveEffectiveModelInfo } from '../../integrations/models/effective-m
 import { getModelReasoningControls } from '../../shared/models/model-reasoning.ts';
 import { createDrawGuessService } from '../../application/games/draw-guess/match-service.ts';
 import { createUndercoverService } from '../../application/games/undercover/match-service.ts';
+import { createWorldService } from '../../application/games/limea-world/service.ts';
 import { createBluffTavernService } from '../../application/games/bluff-tavern/match-service.ts';
 import {
   createMysteryScriptService,
@@ -198,6 +199,13 @@ export function createGameCenter(options: {
     model,
     speech,
     games: {
+      'limea-world': createWorldService({
+        store: options.store,
+        characters,
+        model,
+        emit: (view) => options.emit({ type: 'match', game: 'limea-world', view }),
+        log,
+      }),
       'draw-guess': drawGuess,
       undercover,
       'bluff-tavern': bluffTavern,

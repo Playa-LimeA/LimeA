@@ -81,11 +81,11 @@ test(
       );
       await main.waitForSelector('.workspace-root:visible .sidebar-game-center');
 
-      // 打开游戏中心：你画我猜和三个占位游戏，主窗口仍在。
+      // 打开游戏中心，主窗口仍在。
       const before = stderr.length;
       const game = await openGameCenter(application, main);
       assert.equal(await windowCount(application), 2);
-      assert.equal(await game.locator('.game-tile').count(), 5);
+      assert.equal(await game.locator('.game-tile').count(), 6);
       assert.match(await game.title(), /LimeA (游戏中心|Game Center)/);
       assert.equal(await game.locator('.workspace-layout').count(), 0);
 

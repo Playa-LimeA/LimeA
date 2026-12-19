@@ -1,0 +1,317 @@
+import { useLayoutEffect, useRef, useState } from 'react';
+import { Check, ChevronRight } from 'lucide-react';
+import {
+  channels,
+  lastDay,
+  type Channel,
+  type Project,
+} from '../../../../../../shared/games/limea-world/world';
+import { Brand, money, useWords, type Props } from './panels';
+import './proposals.css';
+
+type ProjectsProps = Props & {
+  ideas: boolean;
+  selected: number | null;
+  onSelect: (id: number | null) => void;
+};
+
+function ProjectStatus({ p, closed }: { p: Project; closed: boolean }) {
+  const t = useWords();
+  const state = p.status === 'idea' && closed ? 'expiredIdea' : p.status;
+  return (
+    <span className="lw-proposal-state" data-state={state}>
+      {t(state)}
+    </span>
+  );
+}
+
+export function Projects({ w, client, ideas, selected, onSelect }: ProjectsProps) {
+  const t = useWords();
+  const projects = w.projects.filter((p) => (p.status === 'idea') === ideas).reverse();
+  const current = projects.find((p) => p.id === selected);
+  const limit = w.projects.length >= 60 ? 'proposalLimit' : projects.length >= 6 ? 'cap' : null;
+  const list = useRef<HTMLDivElement>(null);
+  const previous = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    if (previous.current !== null && selected === null) {
+      const row = list.current?.querySelector<HTMLButtonElement>(
+        '[data-project-id="' + previous.current + '"]',
+      );
+      row?.focus();
+    }
+    previous.current = selected;
+  }, [selected]);
+
+  if (current) {
+    return (
+      <Summary
+        key={current.id}
+        p={current}
+        client={client}
+        w={w}
+        onDecided={() => onSelect(null)}
+      />
+    );
+  }
+
+  return (
+    <div className="lw-proposal-list" ref={list}>
+      {ideas && !w.closed && (
+        <div className="lw-proposal-request">
+          <strong>{t('request')}</strong>
+          {(['product', 'studio', 'growth'] as const).map((role) => (
+            <button
+              key={role}
+              data-pitch={role}
+              disabled={client.busy || !!w.task || !!limit}
+              onClick={() => void client.act({ kind: 'pitch', role })}
+            >
+              {t(role)}
+            </button>
+          ))}
+          {limit && <small>{t(limit)}</small>}
+        </div>
+      )}
+      {projects.length ? (
+        <>
+          <div className="lw-proposal-row lw-proposal-labels">
+            <span>{t(ideas ? 'proposalName' : 'projectName')}</span>
+            <span>{t('proposedBy')}</span>
+            <span>{t('budget')}</span>
+            <span>{t('projectDuration')}</span>
+            <span>{t('projectState')}</span>
+          </div>
+          {projects.map((p) => (
+            <button
+              key={p.id}
+              className="lw-proposal-row"
+              data-project-id={p.id}
+              onClick={() => onSelect(p.id)}
+            >
+              <span className="lw-proposal-title">
+                <Brand name={p.title} />
+                <strong>{p.title}</strong>
+              </span>
+              <span>{w.people.find((a) => a.role === p.author)?.name || t(p.author)}</span>
+              <span>{money(p.cost)}</span>
+              <span>{t('projectDays', { n: p.days })}</span>
+              <ProjectStatus p={p} closed={w.closed} />
+              <ChevronRight size={16} />
+            </button>
+          ))}
+          {ideas && !w.closed && projects.some((p) => p.id <= 2) && (
+            <small className="lw-proposal-note">{t('localHint')}</small>
+          )}
+        </>
+      ) : (
+        <p className="lw-proposal-empty">
+          {t(!ideas ? 'noProjects' : w.closed ? 'ideasClosed' : 'noIdeas')}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function Summary({ w, client, p, onDecided }: Props & { p: Project; onDecided: () => void }) {
+  const t = useWords();
+  const [selectedChannel, setChannel] = useState<Channel | null>(null);
+  const [brief, setBrief] = useState('');
+  const [edit, setEdit] = useState(false);
+  const detail = useRef<HTMLElement>(null);
+  const channel = selectedChannel ?? p.channel;
+  const author = w.people.find((a) => a.role === p.author)?.name;
+  const deciding = p.status === 'idea' && !w.closed;
+  const disabled = client.busy || !!w.task || w.closed;
+  const problem =
+    p.cost > w.cash
+      ? 'noMoney'
+      : p.days + w.day > lastDay
+        ? 'late'
+        : w.projects.some((a) => a.status === 'active' && a.author === p.author)
+          ? 'occupied'
+          : null;
+  const due = deciding && !problem ? p.days + w.day : p.due;
+  useLayoutEffect(() => {
+    detail.current?.focus({ preventScroll: true });
+    detail.current?.scrollIntoView({ block: 'start' });
+  }, []);
+  async function decide(kind: 'approve' | 'reject') {
+    const ok = await client.act(
+      kind === 'approve' ? { kind, project: p.id, channel } : { kind, project: p.id },
+    );
+    if (ok) onDecided();
+  }
+  async function revise() {
+    const ok = await client.act({ kind: 'revise', project: p.id, brief: brief.trim() });
+    if (ok) {
+      setEdit(false);
+      setBrief('');
+      setChannel(null);
+    }
+  }
+
+  return (
+    <article
+      className="lw-proposal-detail"
+      ref={detail}
+      data-project-detail={p.id}
+      tabIndex={-1}
+      aria-label={p.title}
+    >
+      <div className="lw-proposal-main">
+        <div className="lw-proposal-brief">
+          <header>
+            <Brand name={p.title} />
+            <div>
+              <h3>{p.title}</h3>
+              <small>
+                {author && <>{author} · </>}
+                {t(p.author)} · {t(p.kind === 'content' ? 'content' : 'tool')}
+              </small>
+            </div>
+            <ProjectStatus p={p} closed={w.closed} />
+          </header>
+          <h4>{t('check')}</h4>
+          <p>{p.description}</p>
+          {p.status === 'active' && (
+            <progress aria-label={t('status')} max={p.days} value={p.days - p.due + w.day} />
+          )}
+          {p.status === 'sold' && <LaunchResults p={p} />}
+          {deciding && (
+            <div className="lw-proposal-channels" role="group" aria-label={t('publish')}>
+              <span>{t('publish')}</span>
+              {channels.map((c) => (
+                <button
+                  key={c}
+                  data-channel={c}
+                  aria-pressed={channel === c}
+                  disabled={disabled || edit}
+                  onClick={() => setChannel(c)}
+                >
+                  {channel === c && <Check size={14} />}
+                  {t(c)} <small>{t('channelScore', { n: w.heat[c] })}</small>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+        <dl className="lw-proposal-facts">
+          <dt>{t('budget')}</dt>
+          <dd>
+            <strong>{money(p.cost)}</strong>
+          </dd>
+          <dt>{t('projectDuration')}</dt>
+          <dd>{t('projectDays', { n: p.days })}</dd>
+          {p.price > 0 && (
+            <>
+              <dt>{t('projectPrice')}</dt>
+              <dd>{money(p.price)}</dd>
+            </>
+          )}
+          {!deciding && (
+            <>
+              <dt>{t('publish')}</dt>
+              <dd>{t(p.channel)}</dd>
+            </>
+          )}
+          {due > 0 && (
+            <>
+              <dt>{t('releaseDate')}</dt>
+              <dd>{t('day', { n: due })}</dd>
+            </>
+          )}
+          {deciding && !problem && (
+            <>
+              <dt>{t('afterFunding')}</dt>
+              <dd>{money(w.cash - p.cost)}</dd>
+            </>
+          )}
+        </dl>
+      </div>
+      {deciding && (
+        <footer>
+          {edit ? (
+            <>
+              <textarea
+                aria-label={t('revise')}
+                placeholder={t('brief')}
+                maxLength={140}
+                value={brief}
+                rows={2}
+                autoFocus
+                disabled={disabled}
+                onChange={(e) => setBrief(e.target.value)}
+              />
+              <button
+                data-action="cancel-revision"
+                disabled={disabled}
+                onClick={() => setEdit(false)}
+              >
+                {t('cancel')}
+              </button>
+              <button
+                className="lw-proposal-primary"
+                data-action="submit-revision"
+                disabled={disabled || !brief.trim()}
+                onClick={() => void revise()}
+              >
+                {t('send')}
+              </button>
+            </>
+          ) : (
+            <>
+              {problem && <span role="status">{t(problem)}</span>}
+              <button
+                data-action="reject"
+                disabled={disabled}
+                onClick={() => void decide('reject')}
+              >
+                {t('reject')}
+              </button>
+              <button data-action="revise" disabled={disabled} onClick={() => setEdit(true)}>
+                {t('revise')}
+              </button>
+              <button
+                className="lw-proposal-primary"
+                disabled={disabled || !!problem}
+                data-action="approve"
+                onClick={() => void decide('approve')}
+              >
+                {t('approve')}
+              </button>
+            </>
+          )}
+        </footer>
+      )}
+    </article>
+  );
+}
+
+function LaunchResults({ p }: { p: Project }) {
+  const t = useWords();
+  return (
+    <>
+      <h4>{t('releaseSummary')}</h4>
+      <dl className="lw-proposal-facts">
+        <dt>{t('reach')}</dt>
+        <dd>{p.reach.toLocaleString()}</dd>
+        <dt>{t('followers')}</dt>
+        <dd>+{p.followers.toLocaleString()}</dd>
+        {p.kind === 'product' && (
+          <>
+            <dt>{t('orders')}</dt>
+            <dd>{p.orders.toLocaleString()}</dd>
+            <dt>{t('refunds')}</dt>
+            <dd>{p.refunds.toLocaleString()}</dd>
+          </>
+        )}
+        <dt>{t('sales')}</dt>
+        <dd>{money(p.revenue)}</dd>
+        <dt>{t('profit')}</dt>
+        <dd className={p.revenue < p.cost ? 'lw-debit' : 'lw-credit'}>
+          {money(p.revenue - p.cost)}
+        </dd>
+      </dl>
+    </>
+  );
+}

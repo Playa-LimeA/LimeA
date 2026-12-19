@@ -178,7 +178,11 @@ export function GameCenterApp({ services }: { services: DesktopApi }) {
             src={wallpaper.active.photo.image}
           />
         )}
-        <StatusBar appName={appName} onHome={open ? goHome : undefined} services={services} />
+        <StatusBar
+          appName={appName}
+          onHome={open && !game?.hideStatusBack ? goHome : undefined}
+          services={services}
+        />
         <main className="gc-stage">
           <HomeScreen hidden={Boolean(open)} onLaunch={launch} recent={recent} summary={summary} />
           {open && (
@@ -244,7 +248,7 @@ function StatusBar({
   return (
     <header className="app-titlebar gc-statusbar">
       <div className="gc-statusbar-start">
-        {onHome ? (
+        {onHome && (
           <button
             aria-label={t('gameCenter.back')}
             className="game-center-back"
@@ -255,7 +259,8 @@ function StatusBar({
             <ChevronLeft aria-hidden="true" className="size-icon-md" strokeWidth={2} />
             <span>{t('gameCenter.home')}</span>
           </button>
-        ) : (
+        )}
+        {appName === undefined && (
           <p className="gc-statusbar-clock">
             <time dateTime={now.toISOString()}>{time}</time>
             <span>{date}</span>

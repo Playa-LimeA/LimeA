@@ -1,6 +1,14 @@
 import type { ComponentType } from 'react';
 import type { DesktopApi } from '../../../../shared/contracts/app';
-import { Dices, Landmark, Palette, Search, VenetianMask, type LucideIcon } from 'lucide-react';
+import {
+  Building2,
+  Dices,
+  Landmark,
+  Palette,
+  Search,
+  VenetianMask,
+  type LucideIcon,
+} from 'lucide-react';
 import drawGuessIcon from '../../assets/game-center/draw-guess/icon.jpg';
 import undercoverIcon from '../../assets/game-center/undercover/icon.jpg';
 import bluffTavernIcon from '../../assets/game-center/bluff-tavern/icon.jpg';
@@ -8,7 +16,7 @@ import mysteryScriptIcon from '../../assets/game-center/mystery-script/icon.jpg'
 import estateTycoonIcon from '../../assets/game-center/estate-tycoon/icon.jpg';
 
 export type GameId =
-  'draw-guess' | 'undercover' | 'bluff-tavern' | 'estate-tycoon' | 'mystery-script';
+  'draw-guess' | 'undercover' | 'bluff-tavern' | 'estate-tycoon' | 'mystery-script' | 'limea-world';
 
 export interface GamePageProps {
   onExit: () => void;
@@ -33,6 +41,8 @@ export interface GameEntry {
   status: 'available' | 'coming-soon';
   /** 游戏画面是浅色底时设为 dark，状态栏改用深色字。默认浅色字。 */
   statusInk?: 'dark';
+  /** 隐藏状态栏的主屏幕按钮，保留底部指示条。 */
+  hideStatusBack?: boolean;
   /** 游戏做好后提供，按需加载游戏代码与资源。 */
   load?: () => Promise<{ default: ComponentType<GamePageProps> }>;
 }
@@ -49,6 +59,13 @@ function entry(id: GameId, glyph: LucideIcon, tint: readonly [string, string]): 
 }
 
 export const GAMES: readonly GameEntry[] = [
+  {
+    ...entry('limea-world', Building2, ['#4c9181', '#15514d']),
+    statusInk: 'dark',
+    hideStatusBack: true,
+    status: 'available',
+    load: () => import('./games/limea-world'),
+  },
   {
     ...entry('draw-guess', Palette, ['#3d5bff', '#1a238f']),
     icon: drawGuessIcon,

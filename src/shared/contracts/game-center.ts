@@ -1,4 +1,9 @@
 import { z } from 'zod';
+import {
+  worldRequestSchema,
+  type WorldSummary,
+  type WorldView,
+} from '../games/limea-world/world.ts';
 import { canvasDocumentSchema } from '../canvas.ts';
 import type {
   DrawGuessWordBankSummary,
@@ -352,6 +357,11 @@ const sharedRequestSchema = z.discriminatedUnion('op', [
 const gameRequestSchema = z.discriminatedUnion('game', [
   z.strictObject({
     op: z.literal('game'),
+    game: z.literal('limea-world'),
+    input: worldRequestSchema,
+  }),
+  z.strictObject({
+    op: z.literal('game'),
     game: z.literal('draw-guess'),
     input: drawGuessRequestSchema,
   }),
@@ -395,13 +405,13 @@ export interface GameUserIdentity {
 }
 
 export type GameMatchSummary =
-  MatchSummary | UndercoverMatchSummary | BluffMatchSummary | MysteryMatchSummary;
+  MatchSummary | UndercoverMatchSummary | BluffMatchSummary | MysteryMatchSummary | WorldSummary;
 
 /** 主屏小组件：最近一局没下完的对局，以及一起玩过的角色。 */
 export interface GameHomeSummary {
   resume:
     | (GameMatchSummary & {
-        game: 'draw-guess' | 'undercover' | 'bluff-tavern' | 'mystery-script';
+        game: 'draw-guess' | 'undercover' | 'bluff-tavern' | 'mystery-script' | 'limea-world';
       })
     | null;
   companions: { characterId: string; name: string; avatar: string | null; matches: number }[];
@@ -430,6 +440,8 @@ export interface GameModelInfo {
 }
 
 export type GameCenterResponse =
+  | { op: 'list-matches'; game: 'limea-world'; matches: WorldSummary[] }
+  | { op: 'match'; game: 'limea-world'; view: WorldView }
   | { op: 'list-characters'; characters: GameCharacterOption[] }
   | { op: 'user-identity'; user: GameUserIdentity }
   | ({ op: 'home-summary' } & GameHomeSummary)
@@ -474,6 +486,7 @@ export type GameSpeechEvent =
   | { requestId: string; type: 'error'; code: string };
 
 export type GameCenterEvent =
+  | { type: 'match'; game: 'limea-world'; view: WorldView }
   | { type: 'match'; game: 'draw-guess'; view: MatchView }
   | { type: 'match'; game: 'undercover'; view: UndercoverMatchView }
   | { type: 'match'; game: 'bluff-tavern'; view: BluffMatchView }
