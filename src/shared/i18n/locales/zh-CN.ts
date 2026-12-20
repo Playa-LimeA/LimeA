@@ -1435,6 +1435,8 @@ export const zhCN = {
     sandboxShort_installing: '准备沙箱',
     sandboxShort_unavailable: '沙箱未就绪',
     sandboxDeployerIntegrityFailed: '沙箱部署程序校验失败。请重新安装 LimeA。',
+    sandboxExecutorBusy:
+      '存在正在运行或待核对的命令占用执行器，沙箱暂无法完成恢复；请等待或停止相关命令后重试，聊天仍可使用',
     primaryNavigation: '主导航',
     expandSidebar: '展开左侧栏',
     collapseSidebar: '收起左侧栏',

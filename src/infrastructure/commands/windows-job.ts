@@ -32,6 +32,9 @@ public static partial class LimeCommandJob {
  [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true)] static extern bool CreateProcess(string app,StringBuilder cmd,IntPtr pa,IntPtr ta,bool inherit,uint flags,IntPtr env,string cwd,ref SX si,out PI pi);
  [DllImport("kernel32.dll",SetLastError=true)] static extern bool TerminateJobObject(IntPtr j,uint code);
  [DllImport("kernel32.dll",SetLastError=true)] static extern bool GetExitCodeProcess(IntPtr p,out uint code);
+ [DllImport("kernel32.dll")] static extern IntPtr GetCurrentProcess();
+ [DllImport("kernel32.dll")] static extern uint GetCurrentProcessId();
+ [DllImport("kernel32.dll",SetLastError=true)] static extern bool GetProcessTimes(IntPtr process,out long creation,out long exit,out long kernel,out long user);
  [DllImport("kernel32.dll")] static extern IntPtr GetStdHandle(int n);
  [DllImport("kernel32.dll")] static extern uint GetFileType(IntPtr h);
  [DllImport("kernel32.dll",SetLastError=true)] static extern bool PeekNamedPipe(IntPtr h,IntPtr buf,uint size,IntPtr read,out uint avail,IntPtr left);
@@ -61,8 +64,12 @@ public static partial class LimeCommandJob {
    step="AssignProcessToJobObject";Check(AssignProcessToJobObject(job,pi.process),step);
    step="IsProcessInJob";bool inJob;Check(IsProcessInJob(pi.process,job,out inJob),step);if(!inJob)throw new Exception("job_membership_unconfirmed");
    if(StopPending()){step="CancelledBeforeStart";throw new Exception("cancelled_before_start");}
+   long ctrlCreate=0,childCreate=0,t1,t2,t3;
+   if(!GetProcessTimes(GetCurrentProcess(),out ctrlCreate,out t1,out t2,out t3)||ctrlCreate<=0)ctrlCreate=0;
+   if(!GetProcessTimes(pi.process,out childCreate,out t1,out t2,out t3)||childCreate<=0)childCreate=0;
    step="ResumeThread";Check(ResumeThread(pi.thread)!=uint.MaxValue,step);started=true;
-   File.WriteAllText(status,"{\"phase\":\"running\",\"startedAt\":"+startedAt+",\"pid\":"+pi.pid+"}",new UTF8Encoding(false));
+   var inv=System.Globalization.CultureInfo.InvariantCulture;
+   File.WriteAllText(status,"{\"phase\":\"running\",\"startedAt\":"+startedAt.ToString(inv)+",\"pid\":"+pi.pid.ToString(inv)+",\"controllerPid\":"+GetCurrentProcessId().ToString(inv)+(ctrlCreate>0?",\"controllerCreationTime\":\""+ctrlCreate.ToString(inv)+"\"":"")+(childCreate>0?",\"childCreationTime\":\""+childCreate.ToString(inv)+"\"":"")+"}",new UTF8Encoding(false));
    // 控制管道不传给命令。父进程退出导致 EOF 时同样收掉整个进程组。
    Task<string> stop=Task.Factory.StartNew(()=>Console.ReadLine(),TaskCreationOptions.LongRunning);bool stopping=false;long stopAt=0;var lifetime=System.Diagnostics.Stopwatch.StartNew();string stopReason="";
    for(;;){

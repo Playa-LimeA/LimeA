@@ -19,6 +19,11 @@ import {
 } from './windows-acl/windows-acl-process.ts';
 import { restrictedShellReason } from './shell-support.ts';
 import { createWindowsBootReader } from './windows-boot.ts';
+import {
+  probeWindowsProcess as defaultProbeWindowsProcess,
+  type WindowsProcessProbe,
+  type WindowsProcessState,
+} from './windows-process-probe.ts';
 import { reconcileBwrap, startBwrapProcess, type BwrapProxyResources } from './bwrap-process.ts';
 import { startProcessGroup } from './process-group.ts';
 
@@ -84,10 +89,63 @@ type FullReceipt = {
   exitCode?: unknown;
   startedAt?: unknown;
   pid?: unknown;
+  controllerPid?: unknown;
+  controllerCreationTime?: unknown;
+  childCreationTime?: unknown;
   reason?: unknown;
   errorStep?: unknown;
   errorCode?: unknown;
 };
+
+const MAX_WIN32_PID = 0xffffffff;
+const FILETIME_PATTERN = /^[1-9]\d{0,18}$/;
+const WINDOWS_JOB_IDENTITY_PATTERN = /^windows-job:([1-9]\d{0,9}):([1-9]\d{0,9}):(\d{1,16}):(.+)$/;
+const LEGACY_PID_REUSE_MARGIN_MS = 5_000;
+
+function isWin32Pid(value: unknown): value is number {
+  return (
+    typeof value === 'number' && Number.isSafeInteger(value) && value > 0 && value <= MAX_WIN32_PID
+  );
+}
+
+function parseWindowsJobIdentity(
+  record: CommandRecord,
+): { controllerPid: number; commandPid: number } | null {
+  if (
+    record.permissionMode !== 'full' ||
+    record.policyVersion !== 'windows-job-v2' ||
+    record.pid === null ||
+    typeof record.processIdentity !== 'string'
+  )
+    return null;
+  const match = WINDOWS_JOB_IDENTITY_PATTERN.exec(record.processIdentity);
+  if (!match) return null;
+  const controllerPid = Number(match[1]);
+  const commandPid = Number(match[2]);
+  const identityStartedAt = Number(match[3]);
+  const identityLogVersion = match[4];
+  if (
+    !isWin32Pid(controllerPid) ||
+    !isWin32Pid(commandPid) ||
+    controllerPid === commandPid ||
+    commandPid !== record.pid ||
+    identityStartedAt !== record.startedAt ||
+    identityLogVersion !== record.logVersion
+  )
+    return null;
+  return { controllerPid, commandPid };
+}
+
+function isWindowsProcessGone(
+  state: WindowsProcessState,
+  expectedCreationTime: string | undefined,
+  recordStartedAt: number,
+): boolean {
+  if (state.status === 'gone') return true;
+  if (state.status !== 'alive') return false;
+  if (expectedCreationTime !== undefined) return state.creationFileTime !== expectedCreationTime;
+  return state.creationTimeMs > recordStartedAt + LEGACY_PID_REUSE_MARGIN_MS;
+}
 
 async function readFullReceipt(
   controlDirectory: string,
@@ -134,6 +192,7 @@ export function createCommandProcessDriver(options: {
   windowsBackend?: () => 'mxc' | 'windows-acl' | null;
   nativeResources?: string;
   readBootTime?: () => Promise<number | null>;
+  probeWindowsProcess?: WindowsProcessProbe;
   /** Linux：系统 bwrap 路径与可用性探测结果；不可用时受限档位拒绝，完全访问退回进程组。 */
   linux?: {
     bwrap: string;
@@ -143,6 +202,7 @@ export function createCommandProcessDriver(options: {
   };
 }): CommandProcessDriver {
   const readBootTime = options.readBootTime ?? createWindowsBootReader();
+  const probeProcess = options.probeWindowsProcess ?? defaultProbeWindowsProcess;
   const activeWindowsBackend = (): 'mxc' | 'windows-acl' | null =>
     options.windowsBackend ? options.windowsBackend() : 'mxc';
   /** 解析域名代理所需的程序；任一缺失时命令未运行。 */
@@ -387,6 +447,63 @@ export function createCommandProcessDriver(options: {
             pid,
             startedAt,
           };
+        }
+        if (receipt.phase === 'running' && receipt.verified !== true) {
+          const identity = parseWindowsJobIdentity(record);
+          if (
+            record.pid !== null &&
+            (receipt.pid !== record.pid || receipt.startedAt !== record.startedAt)
+          )
+            return null;
+          if (receipt.controllerPid !== undefined) {
+            if (!isWin32Pid(receipt.controllerPid)) return null;
+            if (identity && receipt.controllerPid !== identity.controllerPid) return null;
+          }
+          let controllerCreationTime: string | undefined;
+          if (receipt.controllerCreationTime !== undefined) {
+            if (
+              typeof receipt.controllerCreationTime !== 'string' ||
+              !FILETIME_PATTERN.test(receipt.controllerCreationTime)
+            )
+              return null;
+            controllerCreationTime = receipt.controllerCreationTime;
+          }
+          let childCreationTime: string | undefined;
+          if (receipt.childCreationTime !== undefined) {
+            if (
+              typeof receipt.childCreationTime !== 'string' ||
+              !FILETIME_PATTERN.test(receipt.childCreationTime)
+            )
+              return null;
+            childCreationTime = receipt.childCreationTime;
+          }
+          // windows-job-v2 使用匿名不可继承 Job Object 并开启 KILL_ON_JOB_CLOSE；
+          // 写出 running 回执说明纳管已生效，只读核实控制器与目标子进程均已退出即可确认内核已收掉作业树。
+          if (
+            record.status === 'unknown' &&
+            identity &&
+            (WINDOWS || Boolean(options.probeWindowsProcess))
+          ) {
+            const [controllerState, childState] = await Promise.all([
+              probeProcess(identity.controllerPid),
+              probeProcess(identity.commandPid),
+            ]);
+            const controllerGone = isWindowsProcessGone(
+              controllerState,
+              controllerCreationTime,
+              record.startedAt,
+            );
+            const childGone = isWindowsProcessGone(childState, childCreationTime, record.startedAt);
+            if (controllerGone && childGone) {
+              await unlink(scriptPath).catch(() => {});
+              return {
+                exitCode: null,
+                treeExited: true,
+                cleanupVerified: true,
+                reason: 'EXECUTION_UNKNOWN_CONTROLLER_EXITED',
+              };
+            }
+          }
         }
       }
       if (

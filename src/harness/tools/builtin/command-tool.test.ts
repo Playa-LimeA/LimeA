@@ -32,6 +32,10 @@ import {
   commandEnvironment,
 } from '../../../../out/execution/infrastructure/commands/process-driver.js';
 import {
+  probeWindowsProcess,
+  type WindowsProcessState,
+} from '../../../../out/execution/infrastructure/commands/windows-process-probe.js';
+import {
   windowsJobScript,
   WINDOWS_JOB_SOURCE,
 } from '../../../../out/execution/infrastructure/commands/windows-job.js';
@@ -3268,5 +3272,249 @@ test(
       assert.ok(directory.startsWith(join(tmpdir(), 'limea-win-stop-before-start-')));
       await rm(directory, { recursive: true, force: true });
     }
+  },
+);
+
+test('完全访问 running 遗留回执的只读控制器退出核对：支持存量与精确创建时间、严拒错配且不短路整机重启', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'limea-full-controller-exit-'));
+  const baseTime = Date.now() - 60_000;
+  let bootedAt: number | null = baseTime - 5_000;
+  const states = new Map<number, WindowsProcessState>();
+  const driver = createCommandProcessDriver({
+    controlDirectory: directory,
+    readBootTime: async () => bootedAt,
+    probeWindowsProcess: (pid) => states.get(pid) ?? { status: 'unknown' },
+  });
+  const baseRecord = {
+    executionId: 'exec-running',
+    logVersion: 'log-v2',
+    permissionMode: 'full',
+    policyVersion: 'windows-job-v2',
+    status: 'unknown',
+    pid: 50552,
+    processIdentity: `windows-job:29304:50552:${baseTime}:log-v2`,
+    startedAt: baseTime,
+    finishedAt: null,
+  } as unknown as CommandRecord;
+  const receiptFile = join(directory, 'exec-running.json');
+  const scriptFile = join(directory, 'exec-running.ps1');
+  try {
+    // 1. 存量 running 回执（无 controllerCreationTime/childCreationTime）：控制器仍存活时拒绝恢复
+    await writeFile(scriptFile, 'Write-Output "running"');
+    await writeFile(
+      receiptFile,
+      JSON.stringify({ phase: 'running', startedAt: baseTime, pid: 50552 }),
+    );
+    states.set(29304, {
+      status: 'alive',
+      creationTimeMs: baseTime - 500,
+      creationFileTime: '134000000000000000',
+    });
+    states.set(50552, { status: 'gone' });
+    assert.equal(await driver.reconcile!(baseRecord), null);
+
+    // 2. 存量 running 回执：控制器与子进程均已退出时核实恢复并清理 .ps1
+    states.set(29304, { status: 'gone' });
+    states.set(50552, { status: 'gone' });
+    assert.deepEqual(await driver.reconcile!(baseRecord), {
+      exitCode: null,
+      treeExited: true,
+      cleanupVerified: true,
+      reason: 'EXECUTION_UNKNOWN_CONTROLLER_EXITED',
+    });
+    assert.equal(existsSync(scriptFile), false, '控制器退出核实后应清理残留 .ps1');
+
+    // 3. 存量 running 回执：同 PID 被晚于 startedAt + 5s 的新进程复用时同样判定已退出
+    states.set(29304, {
+      status: 'alive',
+      creationTimeMs: baseTime + 6_000,
+      creationFileTime: '134000000060000000',
+    });
+    states.set(50552, { status: 'gone' });
+    assert.deepEqual(await driver.reconcile!(baseRecord), {
+      exitCode: null,
+      treeExited: true,
+      cleanupVerified: true,
+      reason: 'EXECUTION_UNKNOWN_CONTROLLER_EXITED',
+    });
+
+    // 4. 新版 running 回执带精确 FILETIME：匹配则认为仍存活，不匹配（即使 1ms 内复用）立即判定已退出
+    await writeFile(
+      receiptFile,
+      JSON.stringify({
+        phase: 'running',
+        startedAt: baseTime,
+        pid: 50552,
+        controllerPid: 29304,
+        controllerCreationTime: '134000000000000001',
+        childCreationTime: '134000000000000002',
+      }),
+    );
+    states.set(29304, {
+      status: 'alive',
+      creationTimeMs: baseTime,
+      creationFileTime: '134000000000000001',
+    });
+    states.set(50552, { status: 'gone' });
+    assert.equal(await driver.reconcile!(baseRecord), null);
+
+    states.set(29304, {
+      status: 'alive',
+      creationTimeMs: baseTime + 1,
+      creationFileTime: '134000000000010001',
+    });
+    states.set(50552, {
+      status: 'alive',
+      creationTimeMs: baseTime + 1,
+      creationFileTime: '134000000000010002',
+    });
+    assert.deepEqual(await driver.reconcile!(baseRecord), {
+      exitCode: null,
+      treeExited: true,
+      cleanupVerified: true,
+      reason: 'EXECUTION_UNKNOWN_CONTROLLER_EXITED',
+    });
+
+    // 5. 非法新增字段或身份错配必须 fail-closed 返回 null，且即使整机已重启也不落入 readBootTime
+    bootedAt = baseTime + 40_000;
+    states.set(29304, { status: 'gone' });
+    states.set(50552, { status: 'gone' });
+    for (const invalid of [
+      { phase: 'running', startedAt: baseTime, pid: 99999 },
+      { phase: 'running', startedAt: baseTime + 1, pid: 50552 },
+      { phase: 'running', startedAt: baseTime, pid: 50552, controllerPid: 11111 },
+      { phase: 'running', startedAt: baseTime, pid: 50552, controllerPid: 0xffffffff + 1 },
+      { phase: 'running', startedAt: baseTime, pid: 50552, controllerCreationTime: '0' },
+      { phase: 'running', startedAt: baseTime, pid: 50552, controllerCreationTime: '' },
+      { phase: 'running', startedAt: baseTime, pid: 50552, controllerCreationTime: null },
+      { phase: 'running', startedAt: baseTime, pid: 50552, childCreationTime: 'bad' },
+    ]) {
+      await writeFile(receiptFile, JSON.stringify(invalid));
+      assert.equal(await driver.reconcile!(baseRecord), null);
+    }
+
+    // 6. controllerPid === commandPid 或越界 PID 不触发控制器退出核对（但合法 running 回执可继续走整机重启）
+    await writeFile(
+      receiptFile,
+      JSON.stringify({ phase: 'running', startedAt: baseTime, pid: 50552 }),
+    );
+    bootedAt = baseTime - 5_000;
+    const samePidRecord = {
+      ...baseRecord,
+      processIdentity: `windows-job:50552:50552:${baseTime}:log-v2`,
+    } as unknown as CommandRecord;
+    assert.equal(await driver.reconcile!(samePidRecord), null);
+
+    // 7. 探针返回 unknown（如重启后 PID 被高权限系统进程复用）时不短路，仍走整机重启兜底
+    states.set(29304, { status: 'unknown' });
+    states.set(50552, { status: 'unknown' });
+    bootedAt = baseTime + 40_000;
+    const rebooted = await driver.reconcile!(baseRecord);
+    assert.equal(rebooted?.treeExited, true);
+    assert.equal(rebooted?.cleanupVerified, true);
+    assert.equal(rebooted?.reason, 'EXECUTION_UNKNOWN_AFTER_SYSTEM_RESTART');
+  } finally {
+    assert.ok(directory.startsWith(join(tmpdir(), 'limea-full-controller-exit-')));
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test('完全访问后台服务崩溃重启后经控制器退出核对解封，沙箱维护 maintain 不再报 sandbox-executor-busy', () =>
+  fixture(async ({ start, directory, store, handles }) => {
+    const running = await start(
+      {
+        command: 'python -m http.server 4173',
+        completion_policy: 'detached',
+        wait_for_output_ms: 0,
+      },
+      'full',
+    );
+    await running.done;
+    const record = await running.record();
+    // 先结束旧进程内句柄，再将数据库还原为崩溃前 running 状态，模拟新进程重启恢复。
+    handles.at(-1)!.finish();
+    await delay(80);
+    const control = join(directory, 'control');
+    const controllerPid = 29304;
+    const commandPid = record.pid!;
+    const current = await running.record();
+    const raw = new DatabaseSync(join(directory, 'test.sqlite'));
+    try {
+      const crashed = {
+        ...record,
+        status: 'running',
+        cleanupState: 'pending',
+        finishedAt: null,
+        exitCode: null,
+        terminationReason: null,
+        policyVersion: 'windows-job-v2',
+        processIdentity: `windows-job:${controllerPid}:${commandPid}:${record.startedAt}:${record.logVersion}`,
+        revision: current.revision + 1,
+      };
+      raw
+        .prepare(
+          "UPDATE command_executions SET status='running',cleanup_state='pending',finished_at=NULL,revision=?,payload=? WHERE execution_id=?",
+        )
+        .run(crashed.revision, JSON.stringify(crashed), record.executionId);
+    } finally {
+      raw.close();
+    }
+    await writeFile(
+      join(control, record.executionId + '.json'),
+      JSON.stringify({ phase: 'running', startedAt: record.startedAt, pid: commandPid }),
+    );
+
+    const native = createCommandProcessDriver({
+      controlDirectory: control,
+      readBootTime: async () => record.startedAt - 10_000,
+      probeWindowsProcess: () => ({ status: 'gone' }),
+    });
+    const restarted = createCommandService({
+      store,
+      driver: native,
+      logs: createCommandLogs(join(directory, 'logs')),
+      shells: createShellCatalog(store),
+      controlDirectory: control,
+    });
+    try {
+      await restarted.initialize();
+      const maintained = await restarted.maintain(async () => 'sandbox-ready');
+      assert.equal(maintained, 'sandbox-ready');
+      const recovered = await running.record();
+      assert.equal(recovered.status, 'failed');
+      assert.equal(recovered.cleanupState, 'verified');
+      assert.equal(recovered.terminationReason, 'EXECUTION_UNKNOWN_CONTROLLER_EXITED');
+      assert.equal((await store.listCommands({ active: true })).length, 0);
+    } finally {
+      await restarted.dispose();
+    }
+  }));
+
+test(
+  'Windows 只读进程探针：当前进程返回 alive 与合法创建时间，已退出子进程返回 gone，非法 PID 返回 unknown',
+  { skip: process.platform !== 'win32', timeout: 15000 },
+  async () => {
+    const self = probeWindowsProcess(process.pid);
+    assert.equal(self.status, 'alive');
+    if (self.status === 'alive') {
+      assert.ok(self.creationTimeMs > 0 && self.creationTimeMs <= Date.now());
+      assert.match(self.creationFileTime, /^[1-9]\d{0,18}$/);
+    }
+    assert.deepEqual(probeWindowsProcess(0), { status: 'unknown' });
+    assert.deepEqual(probeWindowsProcess(-1), { status: 'unknown' });
+    assert.deepEqual(probeWindowsProcess(0xffffffff + 1), { status: 'unknown' });
+
+    const child = spawn(process.execPath, ['-e', 'process.exit(0)'], {
+      windowsHide: true,
+      stdio: 'ignore',
+    });
+    const pid = child.pid!;
+    assert.ok(pid > 0);
+    await once(child, 'close');
+    const after = probeWindowsProcess(pid);
+    assert.ok(
+      after.status === 'gone' ||
+        (after.status === 'alive' && after.creationTimeMs >= Date.now() - 5_000),
+    );
   },
 );

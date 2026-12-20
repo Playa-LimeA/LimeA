@@ -4,8 +4,6 @@ export const WINDOWS_AGENT_LAUNCHER_SOURCE =
   WINDOWS_JOB_SOURCE +
   String.raw`
 public static partial class LimeCommandJob {
- [DllImport("kernel32.dll",SetLastError=true)] static extern bool GetProcessTimes(IntPtr process,out long creation,out long exit,out long kernel,out long user);
-
  static string AgentIdentity(string launchId,int controllerPid,long controllerCreationTime,uint targetPid,long targetCreationTime) {
   return "{\"launchId\":\""+launchId+"\",\"controllerPid\":"+controllerPid+",\"controllerCreationTime\":\""+controllerCreationTime+"\",\"targetPid\":"+targetPid+",\"targetCreationTime\":\""+targetCreationTime+"\"}";
  }

@@ -1518,6 +1518,8 @@ export const enUS = {
     sandboxShort_unavailable: 'Sandbox unavailable',
     sandboxDeployerIntegrityFailed:
       'The sandbox deployer failed its integrity check. Reinstall LimeA.',
+    sandboxExecutorBusy:
+      'Sandbox recovery is waiting on a running or unconfirmed command; wait for or stop active commands and retry. Chat remains available.',
     primaryNavigation: 'Primary navigation',
     expandSidebar: 'Expand sidebar',
     collapseSidebar: 'Collapse sidebar',
