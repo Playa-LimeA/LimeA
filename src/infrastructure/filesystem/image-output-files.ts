@@ -196,13 +196,29 @@ export function createImageOutputFiles(staging: string): ImageOutputFiles {
       if (hash(original) !== sourceDigest) throw new FileReadError('image-file-changed');
       const format = imageFormat(target.path);
       const type = await fileTypeFromBuffer(original);
-      const bytes =
+      let bytes =
         type?.mime === 'image/' + format
           ? original
           : await sharp(original, { limitInputPixels: IMAGE_SOURCE_MAX_PIXELS })
               .autoOrient()
               .toFormat(format)
               .toBuffer();
+      if (
+        bytes.byteLength > IMAGE_SOURCE_MAX_BYTES &&
+        format === 'png' &&
+        type?.mime !== 'image/png'
+      ) {
+        bytes = await sharp(original, { limitInputPixels: IMAGE_SOURCE_MAX_PIXELS })
+          .autoOrient()
+          .png({ compressionLevel: 9 })
+          .toBuffer();
+        if (bytes.byteLength > IMAGE_SOURCE_MAX_BYTES) {
+          bytes = await sharp(original, { limitInputPixels: IMAGE_SOURCE_MAX_PIXELS })
+            .autoOrient()
+            .png({ compressionLevel: 9, palette: true })
+            .toBuffer();
+        }
+      }
       if (bytes.byteLength > IMAGE_SOURCE_MAX_BYTES) throw new FileReadError('image-size-exceeded');
       signal.throwIfAborted();
       return { bytes, digest: hash(bytes) };

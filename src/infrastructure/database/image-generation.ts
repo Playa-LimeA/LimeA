@@ -20,15 +20,19 @@ export function createImageGenerationRepositories(
   function getImageService(): ImageServiceRecord {
     const row = db
       .prepare(
-        'SELECT revision,enabled,endpoint,model,reference_mode AS refs,credential FROM image_generation_service WHERE singleton=1',
+        'SELECT revision,enabled,protocol,endpoint,model,reference_mode AS refs,edit_transport AS editTransport,reference_limit AS referenceLimit,resolution,credential FROM image_generation_service WHERE singleton=1',
       )
       .get()!;
     return {
       revision: Number(row.revision),
       enabled: !!row.enabled,
+      protocol: String(row.protocol) as ImageServiceRecord['protocol'],
       endpoint: String(row.endpoint),
       model: String(row.model),
       references: row.refs as ImageServiceRecord['references'],
+      editTransport: String(row.editTransport) as ImageServiceRecord['editTransport'],
+      referenceLimit: row.referenceLimit == null ? null : Number(row.referenceLimit),
+      resolution: String(row.resolution) as ImageServiceRecord['resolution'],
       credential: row.credential as string | null,
     };
   }
@@ -38,16 +42,24 @@ export function createImageGenerationRepositories(
       const old = getImageService();
       const key = input.credential ?? (old.endpoint === input.endpoint ? old.credential : null);
       if (input.enabled && !key) throw new Error('image-key-required');
+      const protocol = input.protocol ?? 'openai-images';
+      const editTransport = input.editTransport ?? 'auto';
+      const referenceLimit = input.referenceLimit ?? null;
+      const resolution = input.resolution ?? 'auto';
       if (
         !db
           .prepare(
-            'UPDATE image_generation_service SET revision=revision+1, enabled=?,endpoint=?,model=?,reference_mode=?,credential=? WHERE singleton=1 AND revision=?',
+            'UPDATE image_generation_service SET revision=revision+1, enabled=?,protocol=?,endpoint=?,model=?,reference_mode=?,edit_transport=?,reference_limit=?,resolution=?,credential=? WHERE singleton=1 AND revision=?',
           )
           .run(
             Number(input.enabled),
+            protocol,
             input.endpoint,
             input.model,
             input.references,
+            editTransport,
+            referenceLimit,
+            resolution,
             key,
             input.expectedRevision,
           ).changes

@@ -14,9 +14,11 @@ import {
   imagePreviewRequest,
   type ImageConfig,
   type ImageConfigWrite,
+  type ImageConfigWriteInput,
   type ImageModelTestResult,
   type ImagePreviewRequest,
   type ImageOutputRequest,
+  type ImageTraceRoute,
 } from '../../shared/contracts/image-generation.ts';
 import type { CharacterReference } from '../../shared/contracts/character-library.ts';
 import { attachmentImagePartId } from '../conversations/user-model-content.ts';
@@ -28,7 +30,7 @@ import { abortable } from '../../shared/abortable.ts';
 import type { createImageOutputService } from './image-output-service.ts';
 
 interface ImageTraceDetail {
-  route?: 'GET /models/{id}' | 'POST /images/generations' | 'POST /images/edits';
+  route?: ImageTraceRoute;
   outcome?: ImageModelTestResult['outcome'] | 'cancelled' | 'failed';
   status?: number;
   hasRequestId?: boolean;
@@ -80,6 +82,10 @@ export function createGenerationService(
       endpoint: string,
       model: string,
       mode: ImageServiceRecord['references'],
+      options?: {
+        protocol?: ImageServiceRecord['protocol'];
+        referenceLimit?: ImageServiceRecord['referenceLimit'];
+      },
     ) => number;
     imageOutput?: ReturnType<typeof createImageOutputService>;
     generate: ImageGenerationProvider;
@@ -116,7 +122,10 @@ export function createGenerationService(
     return {
       ...rest,
       hasKey: !!credential,
-      maxReferences: options.referenceLimit(record.endpoint, record.model, record.references),
+      maxReferences: options.referenceLimit(record.endpoint, record.model, record.references, {
+        protocol: record.protocol,
+        referenceLimit: record.referenceLimit,
+      }),
     };
   }
   return {
@@ -143,6 +152,7 @@ export function createGenerationService(
           return { outcome: 'settingsChanged' };
         signal.throwIfAborted();
         const result = await options.lookupModel({
+          protocol: record.protocol,
           endpoint: record.endpoint,
           model: record.model,
           apiKey,
@@ -162,7 +172,7 @@ export function createGenerationService(
       report('result', result);
       return { ...result, elapsedMs: Math.round(performance.now() - started) };
     },
-    save: async (input: ImageConfigWrite, credential?: string) =>
+    save: async (input: ImageConfigWriteInput | ImageConfigWrite, credential?: string) =>
       view(
         await store.saveImageService({
           ...imageConfigSchema.parse(input),
@@ -212,7 +222,7 @@ export function createGenerationService(
       return {
         name: 'GenerateImage',
         description:
-          'Generate one image per call. Respect the requested number; for a set, plan each image and call again as needed. New images appear automatically in the reply gallery. Reply in text without adding image references for those new images. With a workspace, images are saved under images/ by default. For a requested filename, set outputPath to a workspace-relative path with an existing parent folder. Mention the path only if the user asks for it or specifies a save location, and only after saving is confirmed. If saving fails after generation, tell the user the image is available in the gallery. The gallery can retry saving while the original is available. ' +
+          'Generate one image per call. Respect the requested number; for a set, plan each image and call again as needed. Set aspectRatio only when the user requests a specific framing or orientation (such as 16:9, 9:16, 1:1, 4:3, 3:4, 3:2, 2:3, or 21:9); otherwise omit it. New images appear automatically in the reply gallery. Reply in text without adding image references for those new images. With a workspace, images are saved under images/ by default. For a requested filename, set outputPath to a workspace-relative path with an existing parent folder. Mention the path only if the user asks for it or specifies a save location, and only after saving is confirmed. If saving fails after generation, tell the user the image is available in the gallery. The gallery can retry saving while the original is available. ' +
           references +
           (hasCharacterReferences
             ? ' This conversation has saved reference images for its bound character. When the user asks to draw that character (including a self-portrait), set useCharacterReferences to true unless the user specifies a different reference or asks to draw without references. Reference images specified by the user take priority. For any other subject, omit useCharacterReferences. If the requested reference cannot be used, report the issue before trying a different approach.'
@@ -221,7 +231,7 @@ export function createGenerationService(
               : ''),
         descriptionByLanguage: {
           'zh-CN':
-            '每次调用生成一张图片。用户指定张数时遵循数量要求。用户需要一套图片时，按内容规划并逐张调用。本轮新图自动出现在回复的图库中。正文直接回复，无需引用本轮的新图。有工作区时默认保存到 images/。用户指定文件名时，用 outputPath 传入父目录已存在的工作区相对路径。用户询问路径或指定保存位置时，在确认保存成功后告知路径。出图后保存失败时，告诉用户仍可在图库查看。原图仍在时，可以在图库重试保存。' +
+            '每次调用生成一张图片。用户指定张数时遵循数量要求。用户需要一套图片时，按内容规划并逐张调用。仅在用户明确要求画面比例或横竖构图时设置 aspectRatio（如 16:9、9:16、1:1、4:3、3:4、3:2、2:3、21:9），否则省略。本轮新图自动出现在回复的图库中。正文直接回复，无需引用本轮的新图。有工作区时默认保存到 images/。用户指定文件名时，用 outputPath 传入父目录已存在的工作区相对路径。用户询问路径或指定保存位置时，在确认保存成功后告知路径。出图后保存失败时，告诉用户仍可在图库查看。原图仍在时，可以在图库重试保存。' +
             (maxReferences
               ? `每次最多引用 ${maxReferences} 张用户指定的附件或先前生成成功的图片。使用附件说明或工具结果中的引用标识。`
               : '当前配置仅支持文生图。若用户要求使用参考图，包括角色设定图，先说明限制，取得同意后再按文字绘制。') +
@@ -259,7 +269,7 @@ export function createGenerationService(
             const current = await store.getImageService();
             if (!current.enabled || current.revision !== record.revision || !current.credential)
               throw new FileReadError('image-config-changed');
-            deadline = AbortSignal.timeout(5 * 60_000);
+            deadline = AbortSignal.timeout(10 * 60_000);
             const signal = AbortSignal.any([scope.signal, deadline]);
             const images: Uint8Array[] = [];
             let bytes = 0;
@@ -298,18 +308,23 @@ export function createGenerationService(
             });
             if (!apiKey) throw new FileReadError('image-key-unavailable');
             let denied = false;
+            let responseStatus: number | undefined;
             let responseDetail: string | undefined;
             let sendUnavailable = false;
             try {
               const data = await options.generate({
+                protocol: record.protocol,
                 endpoint: record.endpoint,
                 model: record.model,
                 apiKey,
                 prompt: input.prompt,
                 images,
+                editTransport: record.editTransport,
+                resolution: record.resolution,
+                ...(input.aspectRatio ? { aspectRatio: input.aspectRatio } : {}),
                 signal,
                 fetch: options.fetch,
-                beforeSend: async () => {
+                beforeSend: async (route) => {
                   signal.throwIfAborted();
                   if (scope.imageOutputTarget)
                     await options.imageOutput?.checkDestination(scope.imageOutputTarget);
@@ -320,12 +335,14 @@ export function createGenerationService(
                     throw new FileReadError('image-config-changed');
                   }
                   report('send', {
-                    route: images.length ? 'POST /images/edits' : 'POST /images/generations',
+                    route:
+                      route ?? (images.length ? 'POST /images/edits' : 'POST /images/generations'),
                   });
                 },
                 received: async ({ rejected, status, requestId }) => {
                   report('headers', { status, hasRequestId: Boolean(requestId) });
                   denied = rejected;
+                  responseStatus = status;
                   responseDetail =
                     [
                       status >= 400 ? 'HTTP ' + status : null,
@@ -338,6 +355,23 @@ export function createGenerationService(
                       executionId,
                       rejected,
                       ...(responseDetail ? { detail: responseDetail } : {}),
+                    });
+                },
+                recordRequestId: async (requestId) => {
+                  responseDetail =
+                    [
+                      responseStatus !== undefined && responseStatus >= 400
+                        ? 'HTTP ' + responseStatus
+                        : null,
+                      'Request ID: ' + requestId,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ') || undefined;
+                  if (responseDetail)
+                    await store.recordImageResponse({
+                      executionId,
+                      rejected: denied,
+                      detail: responseDetail,
                     });
                 },
               });

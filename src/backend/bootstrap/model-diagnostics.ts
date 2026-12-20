@@ -251,7 +251,7 @@ export function createModelDiagnosticLogger(
         { time: new Date().toISOString(), ...context, event, detail },
         (key, value: unknown) => {
           if (
-            /^(?:authorization|proxy-authorization|api[-_]?key|access[-_]?token|cookie|set-cookie|requestBodyValues|requestHeaders)$/i.test(
+            /^(?:authorization|proxy-authorization|x-goog-api-key|api[-_]?key|access[-_]?token|cookie|set-cookie|requestBodyValues|requestHeaders)$/i.test(
               key,
             )
           )

@@ -320,6 +320,32 @@ test('密钥与根地址绑定，关闭、换模型与重复保存使旧调用�
   assert.equal(store.getImageDispatchStatus(executionId), null);
 });
 
+test('多协议与高级配置字段持久保存且缺省回落默认值', async (t) => {
+  const { store, config } = await fixture(t);
+  assert.equal(config.protocol, 'openai-images');
+  assert.equal(config.editTransport, 'auto');
+  assert.equal(config.referenceLimit, null);
+  assert.equal(config.resolution, 'auto');
+
+  const updated = store.saveImageService({
+    enabled: true,
+    protocol: 'google-gemini',
+    endpoint: 'https://generativelanguage.googleapis.com/v1beta',
+    model: 'gemini-3-pro-image-preview',
+    references: 'images',
+    editTransport: 'edits-json',
+    referenceLimit: 8,
+    resolution: '2K',
+    expectedRevision: config.revision,
+    credential: 'gemini-ciphertext',
+  });
+  assert.equal(updated.protocol, 'google-gemini');
+  assert.equal(updated.editTransport, 'edits-json');
+  assert.equal(updated.referenceLimit, 8);
+  assert.equal(updated.resolution, '2K');
+  assert.deepEqual(store.getImageService(), updated);
+});
+
 test('分支只引用分叉点以前的成功结果与自己绑定的附件', async (t) => {
   const { db, store, config } = await fixture(t);
   async function draw(runId: string) {

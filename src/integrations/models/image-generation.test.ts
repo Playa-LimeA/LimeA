@@ -1,8 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { generateServiceImage, imageReferenceLimit, lookupImageModel } from './image-generation.ts';
 import {
+  generateServiceImage,
+  imageReferenceLimit,
+  lookupImageModel,
+  normalizeGeminiModelId,
+  resolveEditTransport,
+} from './image-generation.ts';
+import {
+  IMAGE_ARK_DEFAULT_ENDPOINT,
   IMAGE_DEFAULT_ENDPOINT,
+  IMAGE_GEMINI_DEFAULT_ENDPOINT,
+  IMAGE_MINIMAX_DEFAULT_ENDPOINT,
+  IMAGE_XAI_DEFAULT_ENDPOINT,
   generateImageInput,
   generateTextImageInput,
   imageConfigSchema,
@@ -154,7 +164,7 @@ test('编码响应超限时取消读取，保留明确原因', async () => {
   assert.ok(chunks < 32);
 });
 
-for (const status of [401, 429, 500])
+for (const status of [401, 402, 429, 500])
   test('服务错误不触发第二次请求 ' + status, async () => {
     let calls = 0;
     const facts: unknown[] = [];
@@ -178,3 +188,220 @@ for (const status of [401, 429, 500])
       { rejected: status !== 500, status, ...(status === 401 ? {} : { requestId: 'req-test' }) },
     ]);
   });
+
+test('多协议参考图上限、传输方式自动推断与比例/清晰度映射', () => {
+  assert.equal(imageReferenceLimit(IMAGE_MINIMAX_DEFAULT_ENDPOINT, 'MiniMax-H3-Image', 'auto'), 16);
+  assert.equal(
+    imageReferenceLimit(IMAGE_ARK_DEFAULT_ENDPOINT, 'doubao-seedream-5-0-pro', 'auto'),
+    10,
+  );
+  assert.equal(
+    imageReferenceLimit(IMAGE_XAI_DEFAULT_ENDPOINT, 'grok-imagine-image-2.0', 'auto'),
+    5,
+  );
+  assert.equal(
+    imageReferenceLimit(IMAGE_GEMINI_DEFAULT_ENDPOINT, 'gemini-2.5-flash-image', 'auto', {
+      protocol: 'google-gemini',
+    }),
+    3,
+  );
+  assert.equal(
+    imageReferenceLimit(IMAGE_GEMINI_DEFAULT_ENDPOINT, 'gemini-3-pro-image-preview', 'auto', {
+      protocol: 'google-gemini',
+    }),
+    14,
+  );
+  assert.equal(imageReferenceLimit(service, 'custom', 'auto', { referenceLimit: 8 }), 0);
+  assert.equal(imageReferenceLimit(service, 'custom', 'images', { referenceLimit: 8 }), 8);
+  assert.equal(
+    imageReferenceLimit(IMAGE_DEFAULT_ENDPOINT, 'gpt-image-1.5', 'text', { referenceLimit: 8 }),
+    0,
+  );
+  assert.equal(
+    resolveEditTransport(IMAGE_ARK_DEFAULT_ENDPOINT, 'doubao-seedream-5-0-pro', 'auto'),
+    'generations-json',
+  );
+  assert.equal(
+    resolveEditTransport(IMAGE_XAI_DEFAULT_ENDPOINT, 'grok-imagine-image-2.0', 'auto'),
+    'edits-json',
+  );
+  assert.equal(
+    resolveEditTransport(IMAGE_MINIMAX_DEFAULT_ENDPOINT, 'MiniMax-H3-Image', 'auto'),
+    'edits-multipart',
+  );
+  assert.equal(normalizeGeminiModelId('models/gemini-2.5-flash-image'), 'gemini-2.5-flash-image');
+  assert.equal(normalizeGeminiModelId('models/a/b'), null);
+  assert.equal(normalizeGeminiModelId('..'), null);
+  assert.equal(generateImageInput.safeParse({ prompt: 'x', aspectRatio: '16:9' }).success, true);
+  assert.equal(generateImageInput.safeParse({ prompt: 'x', aspectRatio: '7:5' }).success, false);
+});
+
+test('MiniMax H3 编辑表单自动补 b64_json、映射 aspect_ratio/area 并从响应体兜底提取 request_id', async () => {
+  const routes: unknown[] = [];
+  const bodyRequestIds: string[] = [];
+  const options: ImageGenerationRequest = {
+    ...request(async (url, init) => {
+      assert.equal(String(url), IMAGE_MINIMAX_DEFAULT_ENDPOINT + '/images/edits');
+      const form = init?.body as FormData;
+      assert.equal(form.get('model'), 'MiniMax-H3-Image');
+      assert.equal(form.get('response_format'), 'b64_json');
+      assert.equal(form.get('aspect_ratio'), '16:9');
+      assert.equal(form.get('area'), '2K');
+      assert.equal(form.get('size'), null);
+      const file = form.get('image');
+      assert.ok(file instanceof Blob);
+      assert.equal(file.type, 'image/png');
+      return Response.json({
+        data: [{ b64_json: Buffer.from(reference).toString('base64') }],
+        request_id: 'minimax-trace-001',
+      });
+    }),
+    endpoint: IMAGE_MINIMAX_DEFAULT_ENDPOINT,
+    model: 'MiniMax-H3-Image',
+    images: [reference],
+    aspectRatio: '16:9',
+    resolution: '2K',
+    beforeSend: async (route) => {
+      routes.push(route);
+    },
+    recordRequestId: async (id) => {
+      bodyRequestIds.push(id);
+    },
+  };
+  assert.deepEqual(await generateServiceImage(options), reference);
+  assert.deepEqual(routes, ['POST /images/edits']);
+  assert.deepEqual(bodyRequestIds, ['minimax-trace-001']);
+});
+
+test('Seedream generations-json 与 xAI edits-json 正确编码参考图和尺寸参数', async () => {
+  const seedreamRoutes: unknown[] = [];
+  const seedreamResult = await generateServiceImage({
+    ...request(async (url, init) => {
+      assert.equal(String(url), IMAGE_ARK_DEFAULT_ENDPOINT + '/images/generations');
+      const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+      assert.equal(body.response_format, 'b64_json');
+      assert.equal(body.size, '2560x1440');
+      assert.equal(typeof body.image, 'string');
+      assert.match(String(body.image), /^data:image\/png;base64,/);
+      return Response.json({ data: [{ b64_json: Buffer.from(reference).toString('base64') }] });
+    }),
+    endpoint: IMAGE_ARK_DEFAULT_ENDPOINT,
+    model: 'doubao-seedream-5-0-pro',
+    images: [reference],
+    aspectRatio: '16:9',
+    resolution: '2K',
+    beforeSend: async (route) => {
+      seedreamRoutes.push(route);
+    },
+  });
+  assert.deepEqual(seedreamResult, reference);
+  assert.deepEqual(seedreamRoutes, ['POST /images/generations']);
+
+  const xaiResult = await generateServiceImage({
+    ...request(async (url, init) => {
+      assert.equal(String(url), IMAGE_XAI_DEFAULT_ENDPOINT + '/images/edits');
+      const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+      assert.equal(body.response_format, 'b64_json');
+      assert.equal(body.aspect_ratio, '9:16');
+      assert.equal(body.resolution, '2k');
+      assert.ok(Array.isArray(body.images));
+      assert.equal(body.images.length, 2);
+      return Response.json({ data: [{ b64_json: Buffer.from(reference).toString('base64') }] });
+    }),
+    endpoint: IMAGE_XAI_DEFAULT_ENDPOINT,
+    model: 'grok-imagine-image-2.0',
+    images: [reference, reference],
+    aspectRatio: '9:16',
+    resolution: '4K',
+  });
+  assert.deepEqual(xaiResult, reference);
+});
+
+test('Google Gemini 原生协议支持文生图、多图 inlineData 编辑与模型查询', async () => {
+  const routes: unknown[] = [];
+  const generated = await generateServiceImage({
+    ...request(async (url, init) => {
+      assert.equal(
+        String(url),
+        IMAGE_GEMINI_DEFAULT_ENDPOINT + '/models/gemini-3-pro-image-preview:generateContent',
+      );
+      const headers = new Headers(init?.headers);
+      assert.equal(headers.get('x-goog-api-key'), 'offline');
+      assert.equal(headers.get('authorization'), null);
+      const body = JSON.parse(String(init?.body)) as {
+        contents: Array<{ parts: Array<Record<string, unknown>> }>;
+        generationConfig: {
+          responseModalities: string[];
+          imageConfig?: { aspectRatio?: string; imageSize?: string };
+        };
+      };
+      assert.equal(body.contents[0].parts.length, 2);
+      assert.deepEqual(body.contents[0].parts[1], {
+        inlineData: {
+          mimeType: 'image/png',
+          data: Buffer.from(reference).toString('base64'),
+        },
+      });
+      assert.deepEqual(body.generationConfig, {
+        responseModalities: ['IMAGE', 'TEXT'],
+        imageConfig: { aspectRatio: '16:9', imageSize: '2K' },
+      });
+      return Response.json({
+        candidates: [
+          {
+            content: {
+              parts: [
+                { text: 'done' },
+                {
+                  inlineData: {
+                    mimeType: 'image/png',
+                    data: Buffer.from(reference).toString('base64'),
+                  },
+                },
+              ],
+            },
+          },
+        ],
+      });
+    }),
+    protocol: 'google-gemini',
+    endpoint: IMAGE_GEMINI_DEFAULT_ENDPOINT,
+    model: 'models/gemini-3-pro-image-preview',
+    images: [reference],
+    aspectRatio: '16:9',
+    resolution: '2K',
+    beforeSend: async (route) => {
+      routes.push(route);
+    },
+  });
+  assert.deepEqual(generated, reference);
+  assert.deepEqual(routes, ['POST /models/{id}:generateContent']);
+
+  for (const [status, data, expected] of [
+    [200, { name: 'models/gemini-3-pro-image-preview' }, 'visible'],
+    [200, { name: 'models/other' }, 'invalidResponse'],
+    [401, {}, 'unauthorized'],
+    [403, {}, 'forbidden'],
+    [404, { error: { status: 'NOT_FOUND' } }, 'modelUnavailable'],
+    [404, {}, 'lookupUnavailable'],
+    [429, { error: { status: 'RESOURCE_EXHAUSTED' } }, 'quotaExceeded'],
+    [429, {}, 'rateLimited'],
+  ] as const) {
+    const result = await lookupImageModel({
+      protocol: 'google-gemini',
+      endpoint: IMAGE_GEMINI_DEFAULT_ENDPOINT,
+      model: 'models/gemini-3-pro-image-preview',
+      apiKey: 'offline',
+      signal: new AbortController().signal,
+      fetch: async (url, init) => {
+        assert.equal(
+          String(url),
+          IMAGE_GEMINI_DEFAULT_ENDPOINT + '/models/gemini-3-pro-image-preview',
+        );
+        assert.equal(new Headers(init?.headers).get('x-goog-api-key'), 'offline');
+        return Response.json(data, { status });
+      },
+    });
+    assert.deepEqual(result, { outcome: expected, status });
+  }
+});

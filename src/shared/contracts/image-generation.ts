@@ -3,6 +3,111 @@ import { imageReadResultSchema } from './tools/image-read.ts';
 
 export const IMAGE_SERVICE_ID = 'limea.image-generation';
 export const IMAGE_DEFAULT_ENDPOINT = 'https://api.openai.com/v1';
+export const IMAGE_GEMINI_DEFAULT_ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta';
+export const IMAGE_MINIMAX_DEFAULT_ENDPOINT = 'https://api.minimax.cn/v1';
+export const IMAGE_ARK_DEFAULT_ENDPOINT = 'https://ark.cn-beijing.volces.com/api/v3';
+export const IMAGE_XAI_DEFAULT_ENDPOINT = 'https://api.x.ai/v1';
+
+export const imageProtocolSchema = z.enum(['openai-images', 'google-gemini']);
+export type ImageProtocol = z.infer<typeof imageProtocolSchema>;
+
+export const imageEditTransportSchema = z.enum([
+  'auto',
+  'edits-multipart',
+  'edits-json',
+  'generations-json',
+]);
+export type ImageEditTransport = z.infer<typeof imageEditTransportSchema>;
+
+export const imageResolutionSchema = z.enum(['auto', '1K', '2K', '4K']);
+export type ImageResolution = z.infer<typeof imageResolutionSchema>;
+
+export const imageAspectRatioSchema = z.enum([
+  'auto',
+  '1:1',
+  '16:9',
+  '9:16',
+  '4:3',
+  '3:4',
+  '3:2',
+  '2:3',
+  '21:9',
+]);
+export type ImageAspectRatio = z.infer<typeof imageAspectRatioSchema>;
+
+export type ImageTraceRoute =
+  | 'GET /models/{id}'
+  | 'POST /images/generations'
+  | 'POST /images/edits'
+  | 'POST /models/{id}:generateContent';
+
+export interface ImageServicePreset {
+  readonly id: 'openai' | 'gemini' | 'minimax' | 'ark' | 'xai';
+  readonly protocol: ImageProtocol;
+  readonly endpoint: string;
+  readonly defaultModel: string;
+  readonly models: readonly string[];
+  readonly editTransport: ImageEditTransport;
+  readonly defaultMaxReferences: number;
+}
+
+export const IMAGE_SERVICE_PRESETS: readonly ImageServicePreset[] = [
+  {
+    id: 'openai',
+    protocol: 'openai-images',
+    endpoint: IMAGE_DEFAULT_ENDPOINT,
+    defaultModel: 'gpt-image-1.5',
+    models: ['gpt-image-1.5', 'gpt-image-2', 'gpt-image-1', 'gpt-image-1-mini'],
+    editTransport: 'edits-multipart',
+    defaultMaxReferences: 16,
+  },
+  {
+    id: 'gemini',
+    protocol: 'google-gemini',
+    endpoint: IMAGE_GEMINI_DEFAULT_ENDPOINT,
+    defaultModel: 'gemini-3-pro-image-preview',
+    models: [
+      'gemini-3-pro-image-preview',
+      'gemini-3.1-flash-image-preview',
+      'gemini-2.5-flash-image',
+    ],
+    editTransport: 'auto',
+    defaultMaxReferences: 14,
+  },
+  {
+    id: 'minimax',
+    protocol: 'openai-images',
+    endpoint: IMAGE_MINIMAX_DEFAULT_ENDPOINT,
+    defaultModel: 'MiniMax-H3-Image',
+    models: ['MiniMax-H3-Image', 'MiniMax-H3-Image-Highspeed'],
+    editTransport: 'edits-multipart',
+    defaultMaxReferences: 16,
+  },
+  {
+    id: 'ark',
+    protocol: 'openai-images',
+    endpoint: IMAGE_ARK_DEFAULT_ENDPOINT,
+    defaultModel: 'doubao-seedream-5-0-pro',
+    models: [
+      'doubao-seedream-5-0-pro',
+      'doubao-seedream-4-5',
+      'doubao-seedream-4-0',
+      'doubao-seedream-5-0-lite',
+    ],
+    editTransport: 'generations-json',
+    defaultMaxReferences: 10,
+  },
+  {
+    id: 'xai',
+    protocol: 'openai-images',
+    endpoint: IMAGE_XAI_DEFAULT_ENDPOINT,
+    defaultModel: 'grok-imagine-image-2.0',
+    models: ['grok-imagine-image-2.0', 'grok-2-image'],
+    editTransport: 'edits-json',
+    defaultMaxReferences: 5,
+  },
+];
+
 const endpoint = z
   .string()
   .trim()
@@ -19,16 +124,21 @@ const endpoint = z
 export const imageConfigSchema = z
   .object({
     enabled: z.boolean(),
+    protocol: imageProtocolSchema.default('openai-images'),
     endpoint,
     model: z.string().trim().min(1).max(160),
     references: z.enum(['auto', 'text', 'images']),
+    editTransport: imageEditTransportSchema.default('auto'),
+    referenceLimit: z.number().int().min(1).max(16).nullable().default(null),
+    resolution: imageResolutionSchema.default('auto'),
     expectedRevision: z.number().int().nonnegative(),
   })
   .strict();
 export const saveImageConfigSchema = imageConfigSchema.extend({
   apiKey: z.string().trim().min(1).max(4096).optional(),
 });
-export type ImageConfigWrite = z.infer<typeof imageConfigSchema>;
+export type ImageConfigWrite = z.output<typeof imageConfigSchema>;
+export type ImageConfigWriteInput = z.input<typeof imageConfigSchema>;
 export type ImageConfig = Omit<ImageConfigWrite, 'expectedRevision'> & {
   revision: number;
   hasKey: boolean;
@@ -85,7 +195,7 @@ export interface ImageModelTestResult {
 export interface ImageGenerationApi {
   getImageGenerationSettings(): Promise<ImageConfig>;
   testImageGenerationModel(expectedRevision: number): Promise<ImageModelTestResult>;
-  saveImageGenerationSettings(input: z.infer<typeof saveImageConfigSchema>): Promise<ImageConfig>;
+  saveImageGenerationSettings(input: z.input<typeof saveImageConfigSchema>): Promise<ImageConfig>;
   getGeneratedImage(input: ImagePreviewRequest): Promise<{
     data: Uint8Array;
     mediaType: string;
@@ -98,6 +208,7 @@ const prompt = z.string().trim().min(1).max(12000);
 export const generateTextImageInput = z
   .object({
     prompt,
+    aspectRatio: imageAspectRatioSchema.optional(),
     outputPath: z.string().trim().min(1).max(1024).optional(),
   })
   .strict();

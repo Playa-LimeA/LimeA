@@ -1,5 +1,6 @@
 import type {
   ImageConfigWrite,
+  ImageConfigWriteInput,
   ImageOutputRequest,
   ImageOutputTarget,
 } from '../../shared/contracts/image-generation.ts';
@@ -35,7 +36,9 @@ export interface ImageOutputStore {
 }
 export interface ImageGenerationStore {
   getImageService(): Promise<ImageServiceRecord>;
-  saveImageService(input: ImageConfigWrite & { credential?: string }): Promise<ImageServiceRecord>;
+  saveImageService(
+    input: ImageConfigWriteInput & { credential?: string },
+  ): Promise<ImageServiceRecord>;
   beginImageDispatch(input: { executionId: string; revision: number }): Promise<boolean>;
   recordImageResponse(input: {
     executionId: string;

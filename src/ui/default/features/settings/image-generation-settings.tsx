@@ -2,18 +2,41 @@ import { useEffect, useState } from 'react';
 import { Check, ChevronDown, ImageIcon } from 'lucide-react';
 import { DropdownMenu } from 'radix-ui';
 import { useTranslation } from 'react-i18next';
-import type {
-  ImageGenerationApi,
-  ImageConfig,
-  ImageConfigWrite,
-  ImageModelTestResult,
+import {
+  IMAGE_SERVICE_PRESETS,
+  type ImageConfig,
+  type ImageConfigWrite,
+  type ImageEditTransport,
+  type ImageGenerationApi,
+  type ImageModelTestResult,
+  type ImageProtocol,
+  type ImageResolution,
+  type ImageServicePreset,
 } from '../../../../shared/contracts/image-generation';
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
 import { Switch } from '../../components/ui/switch';
 import { Select } from '../../components/ui/select';
 
-const modelPresets = ['gpt-image-1.5', 'gpt-image-2', 'gpt-image-1', 'gpt-image-1-mini'];
+type ImageServicePresetChoice = ImageServicePreset['id'] | 'custom';
+
+const presetChoices: readonly ImageServicePresetChoice[] = [
+  ...IMAGE_SERVICE_PRESETS.map((preset) => preset.id),
+  'custom',
+];
+const protocolOptions: readonly ImageProtocol[] = ['openai-images', 'google-gemini'];
+const editTransportOptions: readonly ImageEditTransport[] = [
+  'auto',
+  'edits-multipart',
+  'edits-json',
+  'generations-json',
+];
+const referenceLimitPresets = [1, 4, 5, 10, 14, 16] as const;
+const resolutionOptions: readonly ImageResolution[] = ['auto', '1K', '2K', '4K'];
+
+function normalizeEndpoint(value: string) {
+  return value.trim().replace(/\/+$/, '');
+}
 
 export function ImageGenerationSettings({ services }: { services: ImageGenerationApi }) {
   const { t } = useTranslation('shell');
@@ -75,18 +98,58 @@ function ImageServiceForm({
 }) {
   const { t } = useTranslation('shell');
   const [expanded, setExpanded] = useState(config.enabled);
+  const [protocol, setProtocol] = useState<ImageProtocol>(config.protocol);
   const [endpoint, setEndpoint] = useState(config.endpoint);
   const [key, setKey] = useState('');
   const [model, setModel] = useState(config.model);
   const [references, setReferences] = useState(config.references);
+  const [editTransport, setEditTransport] = useState<ImageEditTransport>(config.editTransport);
+  const [referenceLimit, setReferenceLimit] = useState<number | null>(config.referenceLimit);
+  const [resolution, setResolution] = useState<ImageResolution>(config.resolution);
   const [pending, setPending] = useState<'save' | 'test' | null>(null);
   const [testResult, setTestResult] = useState<ImageModelTestResult | 'failed' | null>(null);
+  const normalizedEndpoint = normalizeEndpoint(endpoint);
+  const matchedPreset = IMAGE_SERVICE_PRESETS.find(
+    (preset) =>
+      preset.protocol === protocol && normalizeEndpoint(preset.endpoint) === normalizedEndpoint,
+  );
+  const selectedPreset: ImageServicePresetChoice = matchedPreset?.id ?? 'custom';
+  const modelOptions = [
+    ...new Set([
+      ...(matchedPreset
+        ? matchedPreset.models
+        : IMAGE_SERVICE_PRESETS.filter((preset) => preset.protocol === protocol).flatMap(
+            (preset) => preset.models,
+          )),
+      config.model,
+    ]),
+  ];
+  const referenceLimitChoices =
+    referenceLimit !== null &&
+    !referenceLimitPresets.includes(referenceLimit as (typeof referenceLimitPresets)[number])
+      ? [...referenceLimitPresets, referenceLimit].sort((a, b) => a - b)
+      : referenceLimitPresets;
   const dirty =
-    endpoint.trim().replace(/\/+$/, '') !== config.endpoint ||
+    protocol !== config.protocol ||
+    normalizedEndpoint !== config.endpoint ||
     model.trim() !== config.model ||
     key !== '' ||
-    references !== config.references;
+    references !== config.references ||
+    editTransport !== config.editTransport ||
+    referenceLimit !== config.referenceLimit ||
+    resolution !== config.resolution;
   const canTest = config.enabled && config.hasKey && !dirty;
+  function selectPreset(next: ImageServicePresetChoice) {
+    if (next === 'custom') return;
+    const preset = IMAGE_SERVICE_PRESETS.find((item) => item.id === next);
+    if (!preset) return;
+    setTestResult(null);
+    setProtocol(preset.protocol);
+    setEndpoint(preset.endpoint);
+    setModel(preset.defaultModel);
+    setEditTransport(preset.editTransport);
+    setReferenceLimit(null);
+  }
   async function testModel() {
     if (pending || !canTest) return;
     setPending('test');
@@ -110,9 +173,13 @@ function ImageServiceForm({
         await services.saveImageGenerationSettings({
           enabled,
           expectedRevision: config.revision,
+          protocol: edit ? protocol : config.protocol,
           endpoint: edit ? endpoint : config.endpoint,
           model: edit ? model : config.model,
           references: edit ? references : config.references,
+          editTransport: edit ? editTransport : config.editTransport,
+          referenceLimit: edit ? referenceLimit : config.referenceLimit,
+          resolution: edit ? resolution : config.resolution,
           ...(edit && key ? { apiKey: key } : {}),
         }),
       );
@@ -149,6 +216,29 @@ function ImageServiceForm({
           }}
         >
           <fieldset className="search-source-fields" disabled={!!pending}>
+            <label id="generation-preset">{t('imageGeneration.preset')}</label>
+            <Select
+              aria-labelledby="generation-preset"
+              value={selectedPreset}
+              onValueChange={selectPreset}
+              options={presetChoices.map((value) => ({
+                value,
+                label: t(`imageGeneration.presets.${value}`),
+              }))}
+            />
+            <label id="generation-protocol">{t('imageGeneration.protocol')}</label>
+            <Select
+              aria-labelledby="generation-protocol"
+              value={protocol}
+              onValueChange={(value) => {
+                setTestResult(null);
+                setProtocol(value);
+              }}
+              options={protocolOptions.map((value) => ({
+                value,
+                label: t(`imageGeneration.protocols.${value}`),
+              }))}
+            />
             <label htmlFor="generation-endpoint">{t('imageGeneration.endpoint')}</label>
             <Input
               id="generation-endpoint"
@@ -162,7 +252,7 @@ function ImageServiceForm({
               id="generation-key"
               type="password"
               autoComplete="new-password"
-              required={!config.hasKey || endpoint.trim().replace(/\/+$/, '') !== config.endpoint}
+              required={!config.hasKey || normalizedEndpoint !== config.endpoint}
               placeholder={config.hasKey ? t('imageGeneration.savedKey') : undefined}
               value={key}
               onChange={(e) => setKey(e.target.value)}
@@ -205,7 +295,7 @@ function ImageServiceForm({
                         setModel(value);
                       }}
                     >
-                      {[...new Set([...modelPresets, config.model])].map((name) => (
+                      {modelOptions.map((name) => (
                         <DropdownMenu.RadioItem className="ui-select-item" key={name} value={name}>
                           <span className="ui-select-item-label">{name}</span>
                           <DropdownMenu.ItemIndicator className="ui-select-item-indicator">
@@ -232,6 +322,60 @@ function ImageServiceForm({
                   options={(['auto', 'text', 'images'] as const).map((value) => ({
                     value,
                     label: t(`imageGeneration.${value}`),
+                  }))}
+                />
+                {protocol === 'openai-images' && references !== 'text' && (
+                  <>
+                    <label id="generation-edit-transport">
+                      {t('imageGeneration.editTransport')}
+                    </label>
+                    <Select
+                      aria-labelledby="generation-edit-transport"
+                      value={editTransport}
+                      onValueChange={(value) => {
+                        setTestResult(null);
+                        setEditTransport(value);
+                      }}
+                      options={editTransportOptions.map((value) => ({
+                        value,
+                        label: t(`imageGeneration.editTransports.${value}`),
+                      }))}
+                    />
+                  </>
+                )}
+                {references === 'images' && (
+                  <>
+                    <label id="generation-reference-limit">
+                      {t('imageGeneration.referenceLimit')}
+                    </label>
+                    <Select
+                      aria-labelledby="generation-reference-limit"
+                      value={referenceLimit === null ? 'auto' : String(referenceLimit)}
+                      onValueChange={(value) => {
+                        setTestResult(null);
+                        setReferenceLimit(value === 'auto' ? null : Number(value));
+                      }}
+                      options={[
+                        { value: 'auto', label: t('imageGeneration.referenceLimitAuto') },
+                        ...referenceLimitChoices.map((count) => ({
+                          value: String(count),
+                          label: t('imageGeneration.referenceLimitCount', { count }),
+                        })),
+                      ]}
+                    />
+                  </>
+                )}
+                <label id="generation-resolution">{t('imageGeneration.resolution')}</label>
+                <Select
+                  aria-labelledby="generation-resolution"
+                  value={resolution}
+                  onValueChange={(value) => {
+                    setTestResult(null);
+                    setResolution(value);
+                  }}
+                  options={resolutionOptions.map((value) => ({
+                    value,
+                    label: t(`imageGeneration.resolutions.${value}`),
                   }))}
                 />
               </div>
