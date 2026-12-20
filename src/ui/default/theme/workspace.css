@@ -1809,8 +1809,11 @@ body[data-sidebar-resizing='true'] * {
   & > :where(h1, h2, h3, h4, h5, h6):not(:first-child) {
     margin-block-start: var(--ui-message-heading-space-before);
   }
-  & > :where(h1, h2, h3, h4, h5, h6) + :where(*) {
-    margin-block-start: var(--ui-message-heading-space-after);
+  & > :where(h1, h2, h3, h4, h5, h6):not(:last-child) {
+    margin-block-end: var(--ui-message-heading-space-after);
+  }
+  & > :where(h1, h2, h3, h4, h5, h6):last-child {
+    margin-block-end: 0;
   }
   & :where(li):not(:where([data-not-typeset] *)) {
     margin-block-start: var(--ui-message-list-gap);
@@ -1943,7 +1946,7 @@ body[data-sidebar-resizing='true'] * {
 .chat-assistant-content :where(ul, ol):not(:where(.typeset *)) {
   padding-left: 1.5em;
 }
-.chat-assistant-content li + li:not(:where(.typeset *)) {
+.chat-assistant-content li:not(:first-child):not(:where(.typeset *)) {
   margin-top: var(--ui-message-list-gap);
 }
 .chat-assistant-content blockquote {
@@ -2116,14 +2119,14 @@ body[data-sidebar-resizing='true'] * {
 .chat-assistant-content :where([data-streamdown='table-wrapper']) {
   position: relative;
   gap: 0;
-  margin-block: var(--ui-message-block-space) 0;
+  margin-block: 0 var(--ui-message-block-space);
   padding: 0;
   border: 0;
   border-radius: 0;
   background: transparent;
 }
-.chat-assistant-content :where([data-streamdown='table-wrapper']):first-child {
-  margin-block-start: 0;
+.chat-assistant-content :where([data-streamdown='table-wrapper']):last-child {
+  margin-block-end: 0;
 }
 /* 复制与下载收进表头右上角浮层，不独占整行把表格往下推。 */
 .chat-assistant-content [data-streamdown='table-wrapper'] > div:first-child {

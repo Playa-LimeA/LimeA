@@ -103,9 +103,11 @@ export function ModelProfileList({
                   {status && <span className="settings-status is-warning">{status}</span>}
                 </div>
                 <p className="settings-profile-meta">
-                  {channel && channel.name !== title && <span>{channel.name}</span>}
+                  {channel && channel.name !== title && (
+                    <span className="settings-profile-meta-item">{channel.name}</span>
+                  )}
                   {profile.defaultOfferingId && (
-                    <span>
+                    <span className="settings-profile-meta-item">
                       {t('settings.defaultModel')}{' '}
                       {modelDisplayName(
                         profile.defaultOfferingId,
@@ -115,10 +117,15 @@ export function ModelProfileList({
                     </span>
                   )}
                   {profile.models.length > 0 && (
-                    <span>{t('settings.availableModels', { count: profile.models.length })}</span>
+                    <span className="settings-profile-meta-item">
+                      {t('settings.availableModels', { count: profile.models.length })}
+                    </span>
                   )}
                   {baseURL && (
-                    <span className="settings-profile-endpoint" title={baseURL}>
+                    <span
+                      className="settings-profile-meta-item settings-profile-endpoint"
+                      title={baseURL}
+                    >
                       {endpointHost(baseURL)}
                     </span>
                   )}

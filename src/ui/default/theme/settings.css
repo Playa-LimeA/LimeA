@@ -394,7 +394,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.settings-profile-meta > span + span::before {
+.settings-profile-meta > .settings-profile-meta-item + .settings-profile-meta-item::before {
   margin-right: var(--ui-space-2);
   color: var(--subtle-foreground);
   content: '·';
@@ -1738,7 +1738,7 @@
   margin: 0;
   padding: 0;
 }
-.speech-voice-list li + li {
+.speech-voice-list li:not(:first-child) {
   border-top: 1px solid var(--border);
 }
 .speech-voice-option {

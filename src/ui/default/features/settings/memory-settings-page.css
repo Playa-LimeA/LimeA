@@ -90,8 +90,10 @@
 .memory-entry .memory-settings-actions {
   margin-top: var(--ui-space-3);
 }
-.memory-settings-empty p + p {
-  margin-top: var(--ui-space-2);
+.memory-settings-empty {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-2);
 }
 .memory-settings-details > summary {
   cursor: pointer;
@@ -110,8 +112,10 @@
   margin-top: var(--ui-space-2);
   max-width: 75ch;
 }
-.memory-history-content > * + * {
-  margin-top: var(--ui-space-3);
+.memory-history-content {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-3);
 }
 .memory-history-content .command-setting-row {
   padding-inline: 0;

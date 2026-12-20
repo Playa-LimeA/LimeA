@@ -754,7 +754,7 @@ button.team-title-pill[aria-expanded='true'] {
   min-height: var(--ui-control-md);
   padding-block: var(--ui-space-1);
 }
-.team-skill-list > li + li {
+.team-skill-list > li:not(:first-child) {
   border-block-start: 1px solid var(--border-subtle);
 }
 .team-follow-up-list svg,
@@ -892,8 +892,8 @@ button.team-title-pill[aria-expanded='true'] {
   padding: 0;
   border: 0;
 }
-.team-ask fieldset + fieldset,
-.team-ask-settled > div + div {
+.team-ask fieldset:not(:first-child),
+.team-ask-settled > div:not(:first-child) {
   margin-top: var(--ui-space-4);
 }
 .team-ask legend {
@@ -934,8 +934,8 @@ button.team-title-pill[aria-expanded='true'] {
   white-space: pre-wrap;
 }
 .team-ask-answer + .team-ask-answer,
-.team-ask-answer + p,
-.team-ask-settled > div + p {
+.team-ask-settled > div > p,
+.team-ask-settled > p:not(:first-child) {
   margin-top: var(--ui-space-2);
 }
 .team-ask-letter {

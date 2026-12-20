@@ -41,7 +41,7 @@
   padding-block: var(--ui-space-2);
 }
 
-.cover-album-list > li + li {
+.cover-album-list > li:not(:first-child) {
   border-top: 1px solid var(--border-subtle);
 }
 

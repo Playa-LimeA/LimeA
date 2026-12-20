@@ -9,7 +9,7 @@ export function KnowledgeLoading() {
           <span />
           <div>
             <span />
-            <span />
+            <span className="knowledge-loading-line-secondary" />
           </div>
         </div>
       ))}

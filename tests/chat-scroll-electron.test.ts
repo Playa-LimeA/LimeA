@@ -6,8 +6,9 @@ import { createServer, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import electronPath from 'electron';
-import { _electron as electron, type Page } from 'playwright';
+import { _electron as electron, type CDPSession, type Page } from 'playwright';
 import type { DesktopApi } from '../src/shared/contracts/app.ts';
 
 declare const window: Window & { limea: DesktopApi };
@@ -459,6 +460,215 @@ test('输入框焦点与消息流阅读意图的桌面回归', { timeout: 60_000
     await new Promise<void>((done) => server.close(() => done()));
     assert.equal(resolve(dirname(profile)), resolve(tmpdir()));
     assert.ok(basename(profile).startsWith('limea-chat-scroll-'));
+    await rm(profile, { recursive: true, force: true, maxRetries: 8, retryDelay: 200 });
+  }
+});
+
+function seedRichMarkdownConversation(profileDir: string, turnCount: number): void {
+  const db = new DatabaseSync(join(profileDir, 'storage/limea.sqlite'));
+  try {
+    db.exec('BEGIN');
+    const now = Date.now();
+    db.prepare(
+      'INSERT INTO sessions(session_id,title,created_at,updated_at,next_sequence) VALUES (?,?,?,?,?)',
+    ).run('recalc-guard', '样式重算回归测试', now, now, turnCount * 2 + 1);
+    const insertRun = db.prepare(
+      "INSERT INTO runs(run_id,session_id,request_key,input_message_id,output_message_id,status,started_at,finished_at) VALUES (?,'recalc-guard',?,?,?,'completed',?,?)",
+    );
+    const insertMessage = db.prepare(
+      "INSERT INTO messages(message_id,session_id,run_id,sequence,role,status,revision,content,created_at,updated_at) VALUES (?,'recalc-guard',?,?,?,'complete',1,?,?,?)",
+    );
+    const insertPart = db.prepare(
+      "INSERT INTO message_parts(message_id,part_id,ordinal,kind,content,state,started_at,ended_at) VALUES (?,?,?,?,?,'complete',?,?)",
+    );
+    for (let turn = 0; turn < turnCount; turn++) {
+      const userId = `recalc-user:${turn}`;
+      const assistantId = `recalc-assistant:${turn}`;
+      const runId = `recalc-run:${turn}`;
+      const reply = Array.from({ length: 6 }, (_, section) => {
+        const paragraph = `第 ${turn + 1} 轮第 ${section + 1} 节：**粗体内容**、*斜体说明* 与 \`inline-code\` 组合校验样式重算边界。`;
+        return `### ${section + 1}. 章节 ${turn + 1}-${section + 1}\n\n${paragraph}\n\n${paragraph}\n\n- 列表项甲 \`token\`\n- 列表项乙 **emphasis**`;
+      }).join('\n\n');
+      insertRun.run(runId, runId, userId, assistantId, now + turn * 10, now + turn * 10 + 5);
+      insertMessage.run(
+        userId,
+        runId,
+        turn * 2 + 1,
+        'user',
+        `第 ${turn + 1} 轮提问`,
+        now + turn * 10,
+        now + turn * 10,
+      );
+      insertMessage.run(
+        assistantId,
+        runId,
+        turn * 2 + 2,
+        'assistant',
+        reply,
+        now + turn * 10 + 1,
+        now + turn * 10 + 5,
+      );
+      insertPart.run(
+        assistantId,
+        `recalc-text:${turn}`,
+        0,
+        'text',
+        reply,
+        now + turn * 10 + 1,
+        now + turn * 10 + 5,
+      );
+    }
+    db.exec('COMMIT');
+  } finally {
+    db.close();
+  }
+}
+
+async function measureStyleRecalcElements(
+  cdp: CDPSession,
+  action: () => Promise<void>,
+): Promise<number> {
+  const events: Array<{ name?: string; args?: { elementCount?: number } }> = [];
+  const onData = ({ value }: { value: unknown }) => {
+    if (Array.isArray(value)) {
+      events.push(...(value as Array<{ name?: string; args?: { elementCount?: number } }>));
+    }
+  };
+  const completed = Promise.withResolvers<void>();
+  const onComplete = () => completed.resolve();
+  cdp.on('Tracing.dataCollected', onData);
+  cdp.on('Tracing.tracingComplete', onComplete);
+  await cdp.send('Tracing.start', {
+    categories: 'devtools.timeline',
+    transferMode: 'ReportEvents',
+  });
+  try {
+    await action();
+  } finally {
+    await cdp.send('Tracing.end');
+    await completed.promise;
+    cdp.off('Tracing.dataCollected', onData);
+    cdp.off('Tracing.tracingComplete', onComplete);
+  }
+  let totalElements = 0;
+  for (const event of events) {
+    if (event.name === 'UpdateLayoutTree') {
+      totalElements += event.args?.elementCount ?? 0;
+    }
+  }
+  return totalElements;
+}
+
+test('顶部插入和移除空消息行不触发整棵消息列表样式重算', { timeout: 60_000 }, async () => {
+  const profile = await mkdtemp(join(tmpdir(), 'limea-chat-scroll-recalc-'));
+  const env: NodeJS.ProcessEnv = {
+    ...process.env,
+    LIMEA_DISABLE_SANDBOX_SETUP: '1',
+    LIMEA_USER_DATA_DIR: profile,
+    LIMEA_SKIP_FIRST_LAUNCH: '1',
+  };
+  delete env['ELECTRON_RUN_AS_NODE'];
+  delete env['ELECTRON_RENDERER_URL'];
+  let app;
+  const errors: string[] = [];
+  const launch = async () => {
+    const instance = await electron.launch({
+      executablePath: electronPath as unknown as string,
+      args: [resolve('.')],
+      env,
+    });
+    const page = await instance.firstWindow();
+    page.setDefaultTimeout(10_000);
+    page.on('pageerror', (error) => errors.push(error.message));
+    await waitForReady(page);
+    await instance.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()[0]!.setBounds({ width: 1536, height: 920 }),
+    );
+    const collapse = page.getByRole('button', { name: '收起右侧栏', exact: true });
+    if (await collapse.count()) await collapse.click();
+    return { instance, page };
+  };
+  try {
+    const first = await launch();
+    await first.instance.close();
+
+    seedRichMarkdownConversation(profile, 20);
+
+    const second = await launch();
+    app = second.instance;
+    const page = second.page;
+
+    const sessionRow = page.locator('.sidebar-session').filter({ hasText: '样式重算回归测试' });
+    await sessionRow.waitFor();
+    await sessionRow.click();
+
+    await page.waitForFunction(
+      () => document.querySelectorAll('.chat-virtual-space .chat-message-row').length >= 2,
+    );
+    await page.evaluate(() => {
+      const scroll = document.querySelector('.chat-scroll')!;
+      scroll.scrollTop = Math.floor((scroll.scrollHeight - scroll.clientHeight) * 0.5);
+    });
+    await paint(page);
+    await paint(page);
+
+    const mounted = await page.evaluate(() => {
+      const space = document.querySelector('.chat-virtual-space')!;
+      return {
+        rows: space.querySelectorAll('.chat-message-row').length,
+        elements: space.querySelectorAll('*').length,
+      };
+    });
+    assert.ok(mounted.rows >= 10, `预期至少挂载 10 行消息，实际为 ${mounted.rows}`);
+    assert.ok(
+      mounted.elements >= 1000,
+      `预期消息列表至少含 1000 个元素，实际为 ${mounted.elements}`,
+    );
+
+    const cdp = await page.context().newCDPSession(page);
+    const runProbe = async () => {
+      const insertElements = await measureStyleRecalcElements(cdp, async () => {
+        await page.evaluate(async () => {
+          const space = document.querySelector<HTMLElement>('.chat-virtual-space')!;
+          const row = document.createElement('article');
+          row.className = 'chat-message-row';
+          row.dataset.probe = 'empty';
+          space.prepend(row);
+          void space.offsetHeight;
+          await new Promise<void>((done) =>
+            requestAnimationFrame(() => requestAnimationFrame(() => done())),
+          );
+        });
+      });
+      const removeElements = await measureStyleRecalcElements(cdp, async () => {
+        await page.evaluate(async () => {
+          const space = document.querySelector<HTMLElement>('.chat-virtual-space')!;
+          space.querySelector('[data-probe="empty"]')?.remove();
+          void space.offsetHeight;
+          await new Promise<void>((done) =>
+            requestAnimationFrame(() => requestAnimationFrame(() => done())),
+          );
+        });
+      });
+      return { insertElements, removeElements };
+    };
+
+    // 预热一次，再记录稳态插入与移除的样式重算元素数。
+    await runProbe();
+    const { insertElements, removeElements } = await runProbe();
+    assert.ok(
+      insertElements < 100,
+      `顶部插入空行不应触发整棵消息列表样式重算（当前 ${insertElements} / 总节点 ${mounted.elements}）`,
+    );
+    assert.ok(
+      removeElements < 100,
+      `顶部移除空行不应触发整棵消息列表样式重算（当前 ${removeElements} / 总节点 ${mounted.elements}）`,
+    );
+    assert.deepEqual(errors, []);
+  } finally {
+    await app?.close();
+    assert.equal(resolve(dirname(profile)), resolve(tmpdir()));
+    assert.ok(basename(profile).startsWith('limea-chat-scroll-recalc-'));
     await rm(profile, { recursive: true, force: true, maxRetries: 8, retryDelay: 200 });
   }
 });

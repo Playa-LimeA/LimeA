@@ -255,6 +255,46 @@ function FlightMark({ landed }: { landed: boolean }) {
   );
 }
 
+function markAnnouncementDates(container: HTMLElement): void {
+  const dateParagraphs = new Set<Element>();
+  const dateEmphases = new Set<Element>();
+  for (const heading of container.querySelectorAll('h1, h2')) {
+    const sibling = heading.nextElementSibling;
+    if (!sibling || sibling.tagName !== 'P') continue;
+    let onlyEm: Element | null = null;
+    let valid = true;
+    for (const node of sibling.childNodes) {
+      if (node.nodeType === Node.TEXT_NODE && !node.textContent?.trim()) continue;
+      if (node.nodeType === Node.ELEMENT_NODE && (node as Element).tagName === 'EM' && !onlyEm) {
+        onlyEm = node as Element;
+      } else {
+        valid = false;
+        break;
+      }
+    }
+    if (valid && onlyEm) {
+      dateParagraphs.add(sibling);
+      dateEmphases.add(onlyEm);
+    }
+  }
+  for (const element of container.querySelectorAll('.announcement-dialog-date')) {
+    if (!dateParagraphs.has(element)) element.classList.remove('announcement-dialog-date');
+  }
+  for (const element of container.querySelectorAll('.announcement-dialog-date-em')) {
+    if (!dateEmphases.has(element)) element.classList.remove('announcement-dialog-date-em');
+  }
+  for (const element of dateParagraphs) {
+    if (!element.classList.contains('announcement-dialog-date')) {
+      element.classList.add('announcement-dialog-date');
+    }
+  }
+  for (const element of dateEmphases) {
+    if (!element.classList.contains('announcement-dialog-date-em')) {
+      element.classList.add('announcement-dialog-date-em');
+    }
+  }
+}
+
 function AnnouncementMarkdown({
   acknowledge,
   attempted,
@@ -266,14 +306,25 @@ function AnnouncementMarkdown({
   markdown: NonNullable<ReturnType<typeof selectAnnouncementMarkdown>>;
   noticeRevision: number | undefined;
 }) {
+  const containerRef = useRef<HTMLDivElement>(null);
+
   useEffect(() => {
     if (noticeRevision === undefined || attempted.current === noticeRevision) return;
     attempted.current = noticeRevision;
     void acknowledge(noticeRevision);
   }, [acknowledge, attempted, noticeRevision]);
 
+  useLayoutEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+    markAnnouncementDates(container);
+    const observer = new MutationObserver(() => markAnnouncementDates(container));
+    observer.observe(container, { childList: true, subtree: true });
+    return () => observer.disconnect();
+  }, [markdown.language, markdown.text]);
+
   return (
-    <div lang={markdown.language}>
+    <div lang={markdown.language} ref={containerRef}>
       <AssistantMarkdown
         className="announcement-dialog-markdown"
         content={markdown.text}

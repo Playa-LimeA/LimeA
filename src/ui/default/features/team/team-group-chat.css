@@ -204,11 +204,11 @@
   text-overflow: ellipsis;
 }
 
-.team-group-quote span:first-child {
+.team-group-quote-author {
   font-weight: 650;
 }
 
-.team-group-quote span + span {
+.team-group-quote-text {
   opacity: 0.8;
 }
 

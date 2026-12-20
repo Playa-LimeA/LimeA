@@ -174,14 +174,14 @@
 }
 
 /* 公告里紧跟标题的单独斜体段落是日期行，弱化为小号说明文字。 */
-.announcement-dialog-markdown :is(h1, h2) + p:has(> em:only-child) {
+.announcement-dialog-markdown .announcement-dialog-date {
   margin-top: var(--ui-space-1);
   color: var(--muted-foreground);
   font-size: var(--ui-text-sm);
   font-variant-numeric: tabular-nums;
 }
 
-.announcement-dialog-markdown :is(h1, h2) + p > em:only-child {
+.announcement-dialog-markdown .announcement-dialog-date-em {
   font-style: normal;
 }
 

@@ -47,7 +47,7 @@
   font-weight: var(--ui-weight-normal);
   font-variant-numeric: tabular-nums;
 }
-.subagent-settings-list > div + div {
+.subagent-settings-list > .subagent-settings-list-row + .subagent-settings-list-row {
   border-top: 1px solid var(--border-subtle);
 }
 .subagent-settings-preset {

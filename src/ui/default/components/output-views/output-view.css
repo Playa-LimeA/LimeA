@@ -33,7 +33,7 @@
   padding-block: var(--ui-space-4);
 }
 
-.chat-output-images > li + li {
+.chat-output-images > li:not(:first-child) {
   border-top: 1px solid var(--border-subtle);
 }
 .chat-markdown .chat-output-images > li:first-child {
@@ -155,18 +155,17 @@
 }
 .chat-output-bar {
   display: flex;
+  gap: 1px;
   height: 16px;
   overflow: hidden;
   border-radius: var(--ui-radius-xs);
+  background: var(--background);
   margin-bottom: var(--ui-space-4);
 }
 .chat-output-bar > span {
   flex-basis: 0;
   min-width: 0;
   background: color-mix(in srgb, var(--primary) var(--view-shade), var(--surface));
-}
-.chat-output-bar > span + span {
-  border-left: 1px solid var(--background);
 }
 .chat-markdown .chat-output-values > li {
   display: flex;

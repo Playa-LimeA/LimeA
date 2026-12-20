@@ -169,8 +169,8 @@ export function TeamGroupChat({
   function renderQuote(quote: GroupQuote) {
     return (
       <div className="team-group-quote">
-        <span>{quoteAuthor(quote)}</span>
-        <span>{quote.text}</span>
+        <span className="team-group-quote-author">{quoteAuthor(quote)}</span>
+        <span className="team-group-quote-text">{quote.text}</span>
       </div>
     );
   }

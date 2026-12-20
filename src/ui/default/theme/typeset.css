@@ -21,7 +21,7 @@
     line-height: var(--typeset-leading);
     color: var(--color-foreground, currentColor);
     overflow-wrap: break-word;
-    margin-trim: block-start;
+    margin-trim: block;
 
     @media (min-width: 48rem), print {
       font-size: var(--typeset-size);
@@ -47,16 +47,16 @@
     ) {
     /* Paragraphs. */
     &:where(p) {
-      margin-block-start: var(--typeset-flow);
-      margin-block-end: 0;
+      margin-block-start: 0;
+      margin-block-end: var(--typeset-flow);
     }
 
-    /* Headings. */
+    /* Headings own the space below them via margin-block-end so we avoid adjacent-sibling `*` selectors. */
     &:where(h1, h2, h3, h4, h5, h6) {
       color: var(--color-foreground, currentColor);
       font-family: var(--typeset-font-heading);
       font-weight: 600;
-      margin-block-end: 0;
+      margin-block-end: 1em;
     }
     &:where(h1) {
       font-size: 1.75em;
@@ -99,10 +99,6 @@
       scroll-margin-block-start: var(--typeset-flow);
     }
 
-    /* Headings own the space below them. */
-    &:where(h1 + *, h2 + *, h3 + *, h4 + *, h5 + *, h6 + *) {
-      margin-block-start: 1em;
-    }
     &:where(:is(h1, h2, h3, h4) :is(code)) {
       font-size: 0.9em;
     }
@@ -187,16 +183,21 @@
       list-style-type: upper-roman;
     }
     &:where(ul, ol) {
-      margin-block-start: var(--typeset-flow);
-      margin-block-end: 0;
+      margin-block-start: 0;
+      margin-block-end: var(--typeset-flow);
       padding-inline-start: 1.5em;
     }
     &:where(li) {
       margin-block-start: 0.5em;
       padding-inline-start: 0.4em;
     }
-    &:where(li > p, li > ul, li > ol) {
+    &:where(li > p) {
+      margin-block-start: 0;
+      margin-block-end: 0.5em;
+    }
+    &:where(li > ul, li > ol) {
       margin-block-start: 0.5em;
+      margin-block-end: 0.5em;
     }
     &:where(ul > li)::marker {
       color: var(--typeset-muted);
@@ -218,8 +219,8 @@
 
     /* Disclosures. */
     &:where(details) {
-      margin-block-start: var(--typeset-flow);
-      margin-block-end: 0;
+      margin-block-start: 0;
+      margin-block-end: var(--typeset-flow);
     }
     &:where(summary) {
       cursor: pointer;
@@ -242,18 +243,16 @@
 
     /* Definition lists. */
     &:where(dl) {
-      margin-block-start: var(--typeset-flow);
-      margin-block-end: 0;
+      margin-block-start: 0;
+      margin-block-end: var(--typeset-flow);
     }
     &:where(dt) {
       font-weight: 500;
-      margin-block-start: 1em;
-    }
-    &:where(dt + dt) {
       margin-block-start: 0.25em;
     }
     &:where(dd) {
       margin-block-start: 0.25em;
+      margin-block-end: 1em;
       margin-inline-start: 0;
       padding-inline-start: 1em;
       color: var(--typeset-muted);
@@ -279,8 +278,8 @@
       border-radius: var(--radius, 0.5em);
       padding: 0.75em 1em;
       overflow-x: auto;
-      margin-block-start: calc(var(--typeset-flow) / 0.875);
-      margin-block-end: 0;
+      margin-block-start: 0;
+      margin-block-end: calc(var(--typeset-flow) / 0.875);
     }
     &:where(pre code) {
       background-color: transparent;
@@ -294,8 +293,8 @@
     &:where(blockquote) {
       border-inline-start: 2px solid var(--typeset-rule);
       padding-inline-start: 1em;
-      margin-block-start: var(--typeset-flow);
-      margin-block-end: 0;
+      margin-block-start: 0;
+      margin-block-end: var(--typeset-flow);
       margin-inline: 0;
     }
 
@@ -304,10 +303,7 @@
       border: 0;
       border-block-start: 1px solid var(--typeset-rule);
       margin-block-start: calc(var(--typeset-flow) * 2.4);
-      margin-block-end: 0;
-    }
-    &:where(hr + h1, hr + h2, hr + h3, hr + h4) {
-      margin-block-start: var(--typeset-flow);
+      margin-block-end: var(--typeset-flow);
     }
 
     /* GFM footnotes. */
@@ -321,8 +317,8 @@
 
     /* Math. */
     &:where(math[display='block']) {
-      margin-block-start: var(--typeset-flow);
-      margin-block-end: 0;
+      margin-block-start: 0;
+      margin-block-end: var(--typeset-flow);
       overflow-x: auto;
       overflow-y: hidden;
       padding-block: 0.25em;
@@ -333,15 +329,15 @@
       border-radius: var(--radius, 0.5em);
       max-width: 100%;
       height: auto;
-      margin-block-start: var(--typeset-flow);
-      margin-block-end: 0;
+      margin-block-start: 0;
+      margin-block-end: var(--typeset-flow);
     }
     &:where(p img) {
-      margin-block-start: 0;
+      margin-block: 0;
     }
     &:where(figure) {
-      margin-block-start: var(--typeset-flow);
-      margin-block-end: 0;
+      margin-block-start: 0;
+      margin-block-end: var(--typeset-flow);
       margin-inline: 0;
     }
     &:where(figcaption, caption) {
@@ -364,8 +360,8 @@
       border-collapse: separate;
       border-spacing: 0;
       border-block-end: 1px solid var(--typeset-rule);
-      margin-block-start: var(--typeset-flow);
-      margin-block-end: 0;
+      margin-block-start: 0;
+      margin-block-end: var(--typeset-flow);
     }
 
     /* Horizontal scroll for any wide block. Wrap it and the wrapper owns the
@@ -373,10 +369,11 @@
        instead of compress. */
     &:where(.typeset-scroll) {
       overflow-x: auto;
-      margin-block-start: var(--typeset-flow);
+      margin-block-start: 0;
+      margin-block-end: var(--typeset-flow);
     }
     &:where(.typeset-scroll > *) {
-      margin-block-start: 0;
+      margin-block: 0;
     }
     &:where(.typeset-scroll table) {
       width: max-content;
@@ -409,10 +406,12 @@
 
     /* Blocks inside list items keep the list's tighter rhythm. */
     &:where(li > blockquote, li > table, li > figure) {
-      margin-block-start: 0.5em;
+      margin-block-start: 0;
+      margin-block-end: 0.5em;
     }
     &:where(li > pre) {
-      margin-block-start: calc(0.5em / 0.875);
+      margin-block-start: 0;
+      margin-block-end: calc(0.5em / 0.875);
     }
 
     @media print {
@@ -433,34 +432,279 @@
   }
 
   /* Components (anything with data-slot) keep their own styles. A component
-     placed directly in the flow gets the same space above as a paragraph. */
+     placed directly in the flow gets the same space below as a paragraph. */
   .typeset
     > :where([data-slot]):not(
       :where(.not-typeset, [data-not-typeset], .not-typeset *, [data-not-typeset] *)
     ) {
-    margin-block-start: var(--typeset-flow);
+    margin-block-start: 0;
+    margin-block-end: var(--typeset-flow);
   }
 
-  /* First child adds no space above. Last so it wins ties. */
+  /* First child adds no space above; last child adds no space below. Last so it wins ties. */
   .typeset
-    > :where(:first-child):not(
-      :where(.not-typeset, [data-not-typeset], .not-typeset *, [data-not-typeset] *)
-    ),
-  .typeset
-    > :where(:first-child)
-    > :where(:first-child):not(
+    > :where(
+      p,
+      ul,
+      ol,
+      blockquote,
+      pre,
+      table,
+      dl,
+      details,
+      figure,
+      hr,
+      h1,
+      h2,
+      h3,
+      h4,
+      h5,
+      h6,
+      math,
+      img,
+      video,
+      .typeset-scroll,
+      .footnotes,
+      [data-footnotes],
+      [data-slot],
+      [data-streamdown]
+    ):first-child:not(
       :where(.not-typeset, [data-not-typeset], .not-typeset *, [data-not-typeset] *)
     ),
   .typeset
     :where(
-      li > :first-child,
-      blockquote > :first-child,
-      td > :first-child,
-      th > :first-child,
-      dd > :first-child,
-      figure > :first-child,
+      li
+        > :where(
+          p,
+          ul,
+          ol,
+          blockquote,
+          pre,
+          table,
+          dl,
+          details,
+          figure,
+          hr,
+          h1,
+          h2,
+          h3,
+          h4,
+          h5,
+          h6
+        ):first-child,
+      blockquote
+        > :where(
+          p,
+          ul,
+          ol,
+          blockquote,
+          pre,
+          table,
+          dl,
+          details,
+          figure,
+          hr,
+          h1,
+          h2,
+          h3,
+          h4,
+          h5,
+          h6
+        ):first-child,
+      td
+        > :where(
+          p,
+          ul,
+          ol,
+          blockquote,
+          pre,
+          table,
+          dl,
+          details,
+          figure,
+          hr,
+          h1,
+          h2,
+          h3,
+          h4,
+          h5,
+          h6
+        ):first-child,
+      th
+        > :where(
+          p,
+          ul,
+          ol,
+          blockquote,
+          pre,
+          table,
+          dl,
+          details,
+          figure,
+          hr,
+          h1,
+          h2,
+          h3,
+          h4,
+          h5,
+          h6
+        ):first-child,
+      dd
+        > :where(
+          p,
+          ul,
+          ol,
+          blockquote,
+          pre,
+          table,
+          dl,
+          details,
+          figure,
+          hr,
+          h1,
+          h2,
+          h3,
+          h4,
+          h5,
+          h6
+        ):first-child,
+      dl > dt:first-child,
+      figure > :where(img, video, picture, blockquote, pre, table):first-child,
       figure > picture > img
     ):not(:where(.not-typeset, [data-not-typeset], .not-typeset *, [data-not-typeset] *)) {
     margin-block-start: 0;
+  }
+
+  .typeset
+    > :where(
+      p,
+      ul,
+      ol,
+      blockquote,
+      pre,
+      table,
+      dl,
+      details,
+      figure,
+      hr,
+      h1,
+      h2,
+      h3,
+      h4,
+      h5,
+      h6,
+      math,
+      img,
+      video,
+      .typeset-scroll,
+      .footnotes,
+      [data-footnotes],
+      [data-slot],
+      [data-streamdown]
+    ):last-child:not(
+      :where(.not-typeset, [data-not-typeset], .not-typeset *, [data-not-typeset] *)
+    ),
+  .typeset
+    :where(
+      li
+        > :where(
+          p,
+          ul,
+          ol,
+          blockquote,
+          pre,
+          table,
+          dl,
+          details,
+          figure,
+          hr,
+          h1,
+          h2,
+          h3,
+          h4,
+          h5,
+          h6
+        ):last-child,
+      blockquote
+        > :where(
+          p,
+          ul,
+          ol,
+          blockquote,
+          pre,
+          table,
+          dl,
+          details,
+          figure,
+          hr,
+          h1,
+          h2,
+          h3,
+          h4,
+          h5,
+          h6
+        ):last-child,
+      td
+        > :where(
+          p,
+          ul,
+          ol,
+          blockquote,
+          pre,
+          table,
+          dl,
+          details,
+          figure,
+          hr,
+          h1,
+          h2,
+          h3,
+          h4,
+          h5,
+          h6
+        ):last-child,
+      th
+        > :where(
+          p,
+          ul,
+          ol,
+          blockquote,
+          pre,
+          table,
+          dl,
+          details,
+          figure,
+          hr,
+          h1,
+          h2,
+          h3,
+          h4,
+          h5,
+          h6
+        ):last-child,
+      dd
+        > :where(
+          p,
+          ul,
+          ol,
+          blockquote,
+          pre,
+          table,
+          dl,
+          details,
+          figure,
+          hr,
+          h1,
+          h2,
+          h3,
+          h4,
+          h5,
+          h6
+        ):last-child,
+      dl > dd:last-child,
+      figure > :where(img, video, picture, blockquote, pre, table, figcaption):last-child,
+      figure > picture > img
+    ):not(:where(.not-typeset, [data-not-typeset], .not-typeset *, [data-not-typeset] *)) {
+    margin-block-end: 0;
   }
 }

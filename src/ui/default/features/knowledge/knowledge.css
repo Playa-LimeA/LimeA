@@ -473,7 +473,7 @@
   width: 42%;
   height: var(--ui-space-3);
 }
-.knowledge-loading-row > div > span + span {
+.knowledge-loading-row .knowledge-loading-line-secondary {
   width: 64%;
 }
 .knowledge-error {
