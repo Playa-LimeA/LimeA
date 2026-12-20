@@ -2201,6 +2201,7 @@ body[data-sidebar-resizing='true'] * {
 :is(.chat-file-token, .chat-file-token > .chat-link-decoration)
   > :is(img, svg, .file-icon-fallback) {
   display: inline-block;
+  margin-block: 0;
   margin-inline-end: 0.3em;
   vertical-align: -0.12em;
 }
@@ -2208,6 +2209,7 @@ body[data-sidebar-resizing='true'] * {
   display: inline-block;
   width: var(--ui-icon-sm);
   height: var(--ui-icon-sm);
+  margin-block: 0;
   margin-right: var(--ui-space-1);
   border-radius: var(--ui-radius-xs);
   object-fit: contain;

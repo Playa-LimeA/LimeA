@@ -332,7 +332,7 @@
       margin-block-start: 0;
       margin-block-end: var(--typeset-flow);
     }
-    &:where(p img) {
+    &:where(:is(p, li, td, th, dt, dd, h1, h2, h3, h4, h5, h6, a, code, span, button) img) {
       margin-block: 0;
     }
     &:where(figure) {
