@@ -2205,6 +2205,9 @@ body[data-sidebar-resizing='true'] * {
   margin-inline-end: 0.3em;
   vertical-align: -0.12em;
 }
+.chat-inline-link > .chat-link-decoration > :is(.site-icon, img, svg, .file-icon-fallback) {
+  margin-inline: 0.25em 0.3em;
+}
 .site-icon {
   display: inline-block;
   width: var(--ui-icon-sm);
