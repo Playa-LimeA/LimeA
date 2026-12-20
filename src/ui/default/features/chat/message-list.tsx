@@ -28,6 +28,7 @@ import { Skeleton } from '../../components/ui/skeleton';
 import { useProcessDensity } from '../../theme/appearance-settings-context';
 import type { ChatMessage, ChatApi } from '../../../../shared/contracts/chat';
 import type { OpenFileReference } from '../../components/ai-elements/file-reference-context';
+import type { StreamingBoundaryStore } from '../../components/ai-elements/streaming-timeline/boundary-store';
 import { AssistantMessage, type ProcessPreference } from './assistant-message';
 import { UserMessageContent } from './user-message-content';
 import { AttachmentList } from './composer-attachments';
@@ -53,6 +54,7 @@ interface MessageListProps {
   messages: ChatMessage[];
   getToolResult: ChatApi['getToolResult'];
   reasoningPreferences: Map<string, boolean>;
+  streamingBoundaryStore?: StreamingBoundaryStore | undefined;
   userAvatarUrl: string | null;
   assistantAvatarUrl: string | null;
   isLoading: boolean;
@@ -102,6 +104,7 @@ export function MessageList({
   onOpenRequestDetails,
   getToolResult,
   reasoningPreferences,
+  streamingBoundaryStore,
   userAvatarUrl,
   assistantAvatarUrl,
   isLoading,
@@ -468,6 +471,7 @@ export function MessageList({
                           waitingForCommand={commandWaitRunId === message.runId}
                           getToolResult={getToolResult}
                           reasoningPreferences={reasoningPreferences}
+                          streamingBoundaryStore={streamingBoundaryStore}
                           toolPreferences={toolPreferences.current}
                           processPreferences={processPreferences.current}
                         />

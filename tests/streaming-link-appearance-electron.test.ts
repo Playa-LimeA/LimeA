@@ -82,9 +82,9 @@ function sampleLinkAppearance({ marker, displayedLabel, kind, syntax }: LinkScen
     const paragraph = Array.from(document.querySelectorAll('.chat-assistant-content p')).find(
       (element) => element.textContent?.startsWith(marker),
     );
-    const prefixEnd = Array.from(paragraph?.querySelectorAll('[data-sd-animate]') ?? []).find(
-      (element) => element.textContent?.trim() === '终',
-    );
+    const prefixEnd = Array.from(
+      paragraph?.querySelectorAll('[data-u="c"], [data-sd-animate]') ?? [],
+    ).find((element) => element.textContent?.trim() === '终');
     const link = Array.from(paragraph?.querySelectorAll('a.chat-inline-link') ?? []).find(
       (element) => {
         const label = element.textContent?.trim();
@@ -227,18 +227,6 @@ test('流式文件引用及网页图标沿正文顺序淡入', { timeout: 90_000
           frames.some(({ prefixEnd }) => prefixEnd < 0.05),
           '应采到前文末字尚未淡入的帧',
         );
-        if (scenario.syntax === 'bare') {
-          assert.ok(
-            frames.some(({ icon }) => icon < 0.05),
-            '应采到裸网址图标尚未淡入的帧',
-          );
-          assert.equal(
-            frames.find(({ prefixEnd, icon }) => icon - prefixEnd > 0.08),
-            undefined,
-            '裸网址图标的淡入不能超过前文末字',
-          );
-          return;
-        }
         assert.ok(
           frames.some(({ firstLetter }) => firstLetter < 0.05),
           '应采到链接文字尚未淡入的帧',

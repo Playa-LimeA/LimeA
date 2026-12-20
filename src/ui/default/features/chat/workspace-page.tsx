@@ -1164,6 +1164,7 @@ function WorkspaceContent({
             messages={displayMessages}
             getToolResult={services.getToolResult}
             reasoningPreferences={chat.reasoningPreferences}
+            streamingBoundaryStore={chat.streamingBoundaryStore}
             userAvatarUrl={avatarUrl}
             assistantAvatarUrl={assistantAvatarUrl}
             onLoadOlder={() => {

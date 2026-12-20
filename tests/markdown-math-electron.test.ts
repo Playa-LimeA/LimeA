@@ -138,41 +138,29 @@ test('数学公式与图片流式渲染、排版与持久历史回放', { timeou
       await paragraph.getByText('c', { exact: true }).waitFor();
       await paragraph.evaluate(async (element) => {
         await Promise.all(element.getAnimations({ subtree: true }).map((fade) => fade.finished));
-        // 在浏览器开始绘制新字时固定观察时刻，断言不依赖测试机的帧率。
-        element.addEventListener('transitionrun', function freeze(event) {
-          const letter = event.target;
-          if (!(letter instanceof HTMLElement) || letter.textContent !== 'd') return;
-          element.removeEventListener('transitionrun', freeze);
-          const fade = letter.getAnimations()[0]!;
-          fade.pause();
-          fade.currentTime = fade.effect!.getTiming().delay + 64;
-        });
       });
       append('defghi');
       const fourth = paragraph.getByText('d', { exact: true });
-      await page.waitForFunction(() => {
-        const letter = document.querySelector(
-          '.chat-assistant-content p [data-sd-animate]:nth-child(4)',
-        );
-        return letter?.getAnimations()[0]?.playState === 'paused';
+      await paragraph.getByText('i', { exact: true }).waitFor();
+      const timings = await paragraph.locator('[data-u="c"]').evaluateAll((letters) => {
+        const batch = letters.slice(3, 9);
+        const firstAnim = batch[0]?.getAnimations()[0];
+        const baseStart = typeof firstAnim?.startTime === 'number' ? firstAnim.startTime : 0;
+        const result = batch.map((letter) => {
+          const anim = letter.getAnimations()[0];
+          const timing = anim?.effect?.getTiming();
+          const start = typeof anim?.startTime === 'number' ? anim.startTime : 0;
+          return [timing?.duration ?? 0, timing?.easing ?? '', Math.round(start - baseStart)];
+        });
+        if (firstAnim) {
+          firstAnim.pause();
+          firstAnim.currentTime = 64;
+        }
+        return result;
       });
-      const timings = await paragraph.locator('[data-sd-animate]').evaluateAll((letters) =>
-        letters.slice(3).map((letter) => {
-          const style = getComputedStyle(letter);
-          return [
-            style.transitionDuration,
-            style.transitionTimingFunction,
-            parseFloat(style.transitionDelay),
-          ];
-        }),
-      );
       assert.deepEqual(
         timings,
-        [0, 24, 48, 72, 96, 120].map((ms) => [
-          '0.3s',
-          'cubic-bezier(0.22, 0.61, 0.36, 1)',
-          ms / 1000,
-        ]),
+        [0, 24, 48, 72, 96, 120].map((ms) => [300, 'cubic-bezier(0.22, 0.61, 0.36, 1)', ms]),
       );
       const opacity = () => fourth.evaluate((letter) => Number(getComputedStyle(letter).opacity));
       const partialOpacity = await opacity();
@@ -224,19 +212,26 @@ test('数学公式与图片流式渲染、排版与持久历史回放', { timeou
         }));
         for (const [name, value] of Object.entries(typography)) overrides.setProperty(name, value);
         try {
-          const firstItem = element.querySelector('h3 + ul > li')!.getBoundingClientRect();
-          const heading = element.querySelector('h3')!.getBoundingClientRect();
+          const rect = (selector: string) =>
+            element.querySelector(selector)!.getBoundingClientRect();
+          const h2 = rect('h2');
+          const p1 = rect('h2 + p');
+          const p2 = rect('h2 + p + p');
+          const heading = rect('h3');
+          const list = rect('h3 + ul');
+          const firstItem = rect('h3 + ul > li');
+          const afterList = rect('ul + p');
           return {
             fontSize: style('h2 + p').fontSize,
             lineHeight: style('h2 + p').lineHeight,
             fontFamily: getComputedStyle(element).fontFamily,
             parentFontFamily: getComputedStyle(element.parentElement!).fontFamily,
-            paragraphSpace: style('h2 + p + p').marginBlockStart,
+            paragraphSpace: Math.round(p2.top - p1.bottom),
             headingBefore: style('h2').marginBlockStart,
-            headingAfter: style('h2 + p').marginBlockStart,
-            listAfterHeading: style('h3 + ul').marginBlockStart,
-            firstItemGap: firstItem.top - heading.bottom,
-            paragraphAfterList: style('ul + p').marginBlockStart,
+            headingAfter: Math.round(p1.top - h2.bottom),
+            listAfterHeading: Math.round(list.top - heading.bottom),
+            firstItemGap: Math.round(firstItem.top - heading.bottom),
+            paragraphAfterList: Math.round(afterList.top - list.bottom),
             itemPadding: style('li').paddingBlockStart,
             listPosition: style('ul').listStylePosition,
             listMarker: style('ul').listStyleType,
@@ -259,12 +254,12 @@ test('数学公式与图片流式渲染、排版与持久历史回放', { timeou
       assert.deepEqual(spacing, {
         fontSize: '20px',
         lineHeight: '38px',
-        paragraphSpace: '14px',
+        paragraphSpace: 14,
         headingBefore: '22px',
-        headingAfter: '9px',
-        listAfterHeading: '9px',
+        headingAfter: 9,
+        listAfterHeading: 9,
         firstItemGap: 9,
-        paragraphAfterList: '14px',
+        paragraphAfterList: 14,
         itemPadding: '0px',
         listPosition: 'outside',
         listMarker: 'disc',
@@ -433,7 +428,10 @@ test('数学公式与图片流式渲染、排版与持久历史回放', { timeou
         response.end(protocolStream('chat-completions', { chunks: [] }));
         await page.getByRole('button', { name: '停止', exact: true }).waitFor({ state: 'hidden' });
       }
-      await markdown().locator('[data-sd-animate]').first().waitFor({ state: 'detached' });
+      await markdown()
+        .locator('[data-u="c"], [data-sd-animate]')
+        .first()
+        .waitFor({ state: 'detached' });
       const completedTable = markdown().locator('[data-streamdown="table-wrapper"]');
       await completedTable.scrollIntoViewIfNeeded();
       await completedTable.hover();

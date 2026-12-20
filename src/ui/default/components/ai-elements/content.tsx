@@ -72,11 +72,33 @@ import {
   ContextMenuSeparator,
   ContextMenuTrigger,
 } from '../ui/context-menu';
+import { isStreamingTimelineEnabled } from './streaming-timeline/flags';
+import { annotateStreamingPresentation } from './streaming-timeline/rehype-streaming-presentation';
+import { StreamingMarkdownTimeline } from './streaming-timeline/streaming-markdown-timeline';
+import type {
+  StreamingBoundaryStore,
+  StreamingTimelineIdentity,
+} from './streaming-timeline/boundary-store';
 
 // 正文和工具代码共享一个延迟入口，复用 Streamdown，避免分包把共同依赖拉进主入口。
 export { CodeBlock } from 'streamdown';
 const ExternalMediaContext = createContext(true);
 const OutputStreamingContext = createContext(false);
+const CustomTimelineContext = createContext(false);
+const OutputViewFallbackContext = createContext(false);
+
+type BlockRehypePlugins = NonNullable<BlockProps['rehypePlugins']>;
+const EMPTY_REHYPE_PLUGINS: BlockRehypePlugins = [];
+const presentationRehypeCache = new WeakMap<BlockRehypePlugins, BlockRehypePlugins>();
+
+function withStreamingPresentationPlugin(plugins: BlockProps['rehypePlugins']): BlockRehypePlugins {
+  const base = plugins ?? EMPTY_REHYPE_PLUGINS;
+  const cached = presentationRehypeCache.get(base);
+  if (cached) return cached;
+  const next: BlockRehypePlugins = [...base, annotateStreamingPresentation];
+  presentationRehypeCache.set(base, next);
+  return next;
+}
 
 const codeIconExtensions: Record<string, string> = {
   bash: 'sh',
@@ -152,10 +174,13 @@ function MarkdownInlineCode({
   style,
   ...rest
 }: ComponentProps<'code'> & { node?: unknown }) {
-  const animation = firstWordAnimation(children);
-  const props = animation
-    ? { ...rest, style: { ...style, ...animation }, 'data-sd-animate-box': true }
-    : { ...rest, style };
+  const useCustomTimeline = useContext(CustomTimelineContext);
+  const animation = useCustomTimeline ? undefined : firstWordAnimation(children);
+  const props = useCustomTimeline
+    ? { ...rest, style, 'data-limea-deco': 'inline-code' }
+    : animation
+      ? { ...rest, style: { ...style, ...animation }, 'data-sd-animate-box': true }
+      : { ...rest, style };
   const path = extractCodeText(children).trim();
   const looksLikeFile =
     path.length > 0 &&
@@ -179,11 +204,20 @@ function MarkdownInlineCode({
 function MarkdownCodeBlock({ code, language }: { code: string; language: string }) {
   const { t } = useTranslation('shell');
   const isIncomplete = useIsCodeFenceIncomplete();
+  const useCustomTimeline = useContext(CustomTimelineContext);
+  const inOutputViewFallback = useContext(OutputViewFallbackContext);
+  const atomicCodeBlock = useCustomTimeline && !inOutputViewFallback;
   const [wrapLongLines, setWrapLongLines] = useState(false);
   const iconExtension = codeIconExtensions[language] ?? language;
 
   return (
-    <div className="chat-code-block" data-wrapped={wrapLongLines} data-not-typeset>
+    <div
+      className="chat-code-block"
+      data-wrapped={wrapLongLines}
+      data-not-typeset
+      data-u={atomicCodeBlock ? 'o' : undefined}
+      data-ok={atomicCodeBlock ? 'code-block' : undefined}
+    >
       <div className="chat-code-block-header">
         <div className="chat-code-block-language">
           <FileIcon path={`code.${iconExtension}`} size="var(--ui-icon-sm)" />
@@ -229,6 +263,7 @@ function MarkdownLink({
   const [copied, setCopied] = useState(false);
   const CopyIcon = copied ? Check : Copy;
   const streaming = useContext(OutputStreamingContext);
+  const useCustomTimeline = useContext(CustomTimelineContext);
   const [decorationAnimation, setDecorationAnimation] = useState<TextAnimationStyle>();
   const fileReferences = useContext(FileReferenceContext);
   const knowledgeReferences = useContext(KnowledgeReferenceContext);
@@ -244,7 +279,7 @@ function MarkdownLink({
     referencePath + (sourceLabel && sourceLabel !== label ? ` (${sourceLabel})` : '');
 
   // 占位链接补齐后，库会把原标签视为旧字。保留占位开始时的过渡，供后来填入的图标和文件名使用。
-  if (streaming && !decorationAnimation) {
+  if (streaming && !useCustomTimeline && !decorationAnimation) {
     const animation = firstWordAnimation(children, true);
     if (animation) setDecorationAnimation(animation);
   }
@@ -281,6 +316,8 @@ function MarkdownLink({
           {...props}
           aria-label={reference ? t('files.openReference', { path: referencePath }) : undefined}
           className={`${className ?? ''} chat-inline-link${reference ? ' chat-file-token' : ''}`}
+          data-u={useCustomTimeline && reference ? 'o' : undefined}
+          data-ok={useCustomTimeline && reference ? 'file-ref' : undefined}
           href={url}
           rel="noreferrer"
           target={reference || citationId ? undefined : '_blank'}
@@ -300,9 +337,16 @@ function MarkdownLink({
         >
           <span
             className="chat-link-decoration"
-            data-sd-animate-box={streaming && decorationAnimation ? true : undefined}
-            data-sd-pending-link={streaming && !decorationAnimation ? true : undefined}
-            style={streaming ? decorationAnimation : undefined}
+            data-limea-deco={
+              useCustomTimeline && !reference && externalMedia && isExternal ? 'link' : undefined
+            }
+            data-sd-animate-box={
+              !useCustomTimeline && streaming && decorationAnimation ? true : undefined
+            }
+            data-sd-pending-link={
+              !useCustomTimeline && streaming && !decorationAnimation ? true : undefined
+            }
+            style={!useCustomTimeline && streaming ? decorationAnimation : undefined}
           >
             {reference ? (
               <>
@@ -357,35 +401,49 @@ function MarkdownLink({
 
 const MarkdownImage: NonNullable<Components['img']> = (props) => {
   const externalMedia = useContext(ExternalMediaContext);
+  const useCustomTimeline = useContext(CustomTimelineContext);
   const { t } = useTranslation('shell');
   const source = typeof props.src === 'string' ? props.src : '';
-  if (!externalMedia) return <span>{props.alt || t('knowledge.imageOmitted')}</span>;
-  const generatedPrefix = source.startsWith(GENERATED_IMAGE_GALLERY_PREFIX)
-    ? GENERATED_IMAGE_GALLERY_PREFIX
-    : source.startsWith(GENERATED_IMAGE_PREVIEW_PREFIX)
-      ? GENERATED_IMAGE_PREVIEW_PREFIX
-      : null;
-  if (generatedPrefix)
-    return (
-      <GeneratedImageReference
-        executionId={source.slice(generatedPrefix.length)}
-        alt={props.alt ?? ''}
-        inGallery={generatedPrefix === GENERATED_IMAGE_GALLERY_PREFIX}
-      />
-    );
-  if (source.startsWith(LOCAL_IMAGE_PREFIX)) {
-    try {
-      return (
-        <LocalImage
-          source={decodeURIComponent(source.slice(LOCAL_IMAGE_PREFIX.length))}
+  let rendered: ReactNode;
+  if (!externalMedia) {
+    rendered = <span>{props.alt || t('knowledge.imageOmitted')}</span>;
+  } else {
+    const generatedPrefix = source.startsWith(GENERATED_IMAGE_GALLERY_PREFIX)
+      ? GENERATED_IMAGE_GALLERY_PREFIX
+      : source.startsWith(GENERATED_IMAGE_PREVIEW_PREFIX)
+        ? GENERATED_IMAGE_PREVIEW_PREFIX
+        : null;
+    if (generatedPrefix) {
+      rendered = (
+        <GeneratedImageReference
+          executionId={source.slice(generatedPrefix.length)}
           alt={props.alt ?? ''}
+          inGallery={generatedPrefix === GENERATED_IMAGE_GALLERY_PREFIX}
         />
       );
-    } catch {
-      return <span>{props.alt}</span>;
+    } else if (source.startsWith(LOCAL_IMAGE_PREFIX)) {
+      try {
+        rendered = (
+          <LocalImage
+            source={decodeURIComponent(source.slice(LOCAL_IMAGE_PREFIX.length))}
+            alt={props.alt ?? ''}
+          />
+        );
+      } catch {
+        rendered = <span>{props.alt}</span>;
+      }
+    } else {
+      rendered = <defaultComponents.img {...props} />;
     }
   }
-  return <defaultComponents.img {...props} />;
+  if (useCustomTimeline) {
+    return (
+      <span className="chat-stream-image-slot" data-u="o" data-ok="image">
+        {rendered}
+      </span>
+    );
+  }
+  return rendered;
 };
 
 const markdownComponents: Components = {
@@ -448,16 +506,30 @@ function parseOutputMarkdownIntoBlocks(content: string): string[] {
 /** 复用库的块解析；检查真实围栏，不以 isIncomplete（静态模式恒为 false）判断数据完成。 */
 function AssistantContentBlock(props: BlockProps) {
   const streaming = useContext(OutputStreamingContext);
+  const useCustomTimeline = useContext(CustomTimelineContext);
   const externalMedia = useContext(ExternalMediaContext);
   const localImageHost = useContext(LocalImageHostContext);
   const localImageMessage = useContext(LocalImageMessageContext);
   const { t } = useTranslation('shell');
   const block = useMemo(() => readOutputViewBlock(props.content), [props.content]);
   const view = useMemo(() => (block?.closed ? parseOutputView(block.code) : null), [block]);
-  if (!block) return <StreamdownBlock {...props} />;
+  if (!block) {
+    return useCustomTimeline ? (
+      <StreamdownBlock
+        {...props}
+        rehypePlugins={withStreamingPresentationPlugin(props.rehypePlugins)}
+      />
+    ) : (
+      <StreamdownBlock {...props} />
+    );
+  }
   if (!block.closed && streaming)
     return (
-      <div className="chat-output-status chat-output-pending" role="status">
+      <div
+        className="chat-output-status chat-output-pending"
+        data-limea-view="pending"
+        role="status"
+      >
         {t('chat.outputView.pending')}
       </div>
     );
@@ -474,12 +546,14 @@ function AssistantContentBlock(props: BlockProps) {
       />
     );
   return (
-    <div className="chat-output-fallback" data-not-typeset>
-      <p className="chat-output-status">
-        {t(block.closed ? 'chat.outputView.invalid' : 'chat.outputView.incomplete')}
-      </p>
-      <MarkdownCodeBlock code={block.code} language="json" />
-    </div>
+    <OutputViewFallbackContext.Provider value={true}>
+      <div className="chat-output-fallback" data-limea-view="fallback" data-not-typeset>
+        <p className="chat-output-status">
+          {t(block.closed ? 'chat.outputView.invalid' : 'chat.outputView.incomplete')}
+        </p>
+        <MarkdownCodeBlock code={block.code} language="json" />
+      </div>
+    </OutputViewFallbackContext.Provider>
   );
 }
 
@@ -503,6 +577,8 @@ export function AssistantMarkdown({
   gallerySources = '',
   outputViews = false,
   externalMedia = true,
+  streamingTimeline,
+  streamingBoundaryStore,
 }: {
   content: string;
   streaming: boolean;
@@ -513,6 +589,10 @@ export function AssistantMarkdown({
   outputViews?: boolean;
   /** 受管知识页预览关闭远程图片与站点图标的自动获取。 */
   externalMedia?: boolean;
+  /** 仅主聊天流式正文分块传入，启用统一显示顺序时间表。 */
+  streamingTimeline?: StreamingTimelineIdentity | undefined;
+  /** 视图层快照与重挂边界存储，随主会话生命周期清理。 */
+  streamingBoundaryStore?: StreamingBoundaryStore | undefined;
 }) {
   const { t } = useTranslation('shell');
   const [highlighter, setHighlighter] = useState(() => loadedHighlighter);
@@ -556,10 +636,52 @@ export function AssistantMarkdown({
     Boolean(fileReferences || localImages || knowledgeReferences) &&
     fileReferenceMarkdownAdapter.available;
   const useOutputBlocks = outputViews && content.includes('limea-view');
+  const useCustomTimeline = Boolean(isStreamingTimelineEnabled() && streaming && streamingTimeline);
   useEffect(() => {
     if (fileReferences && !fileReferenceMarkdownAdapter.available)
       console.warn('File references disabled: incompatible Markdown cleanup plugin order');
   }, [fileReferences]);
+
+  const renderStreamdown = (presentationEnabled: boolean) => {
+    const timelineActive = useCustomTimeline && presentationEnabled;
+    const needsCustomBlock = useOutputBlocks || timelineActive;
+    return (
+      <CustomTimelineContext.Provider value={timelineActive}>
+        <Streamdown
+          // Streamdown 的 memo 不比较 rehypePlugins；上下文启停必须重建清理配置。
+          key={
+            referencesAvailable
+              ? `file-references:${gallerySources}:${generatedReferencesKey ?? '-'}`
+              : 'markdown'
+          }
+          className={cn('chat-markdown', className)}
+          codeBlockMaxHeight="min(80vh, 720px)"
+          components={markdownComponents}
+          controls={markdownControls}
+          linkSafety={{ enabled: false }}
+          // 自定义 BlockComponent 仅在 streaming 模式被库调用；静态回放关闭未完成文本补全。
+          mode={streaming || useOutputBlocks ? 'streaming' : 'static'}
+          parseIncompleteMarkdown={streaming}
+          remend={streamingRemendOptions}
+          isAnimating={streaming}
+          animated={streaming && !useCustomTimeline && streamingTextFade}
+          {...(needsCustomBlock
+            ? {
+                BlockComponent: AssistantContentBlock,
+                ...(useOutputBlocks
+                  ? { parseMarkdownIntoBlocksFn: parseOutputMarkdownIntoBlocks }
+                  : {}),
+              }
+            : {})}
+          plugins={plugins}
+          rehypePlugins={referencesAvailable ? adapter.rehypePlugins : markdownRehypePlugins}
+          tableMaxHeight="65vh"
+        >
+          {streaming ? holdBackPendingSyntax(content) : content}
+        </Streamdown>
+      </CustomTimelineContext.Provider>
+    );
+  };
 
   return (
     <ExternalMediaContext.Provider value={externalMedia}>
@@ -570,36 +692,18 @@ export function AssistantMarkdown({
           </p>
         )}
         <OutputStreamingContext.Provider value={streaming}>
-          <Streamdown
-            // Streamdown 的 memo 不比较 rehypePlugins；上下文启停必须重建清理配置。
-            key={
-              referencesAvailable
-                ? `file-references:${gallerySources}:${generatedReferencesKey ?? '-'}`
-                : 'markdown'
-            }
-            className={cn('chat-markdown', className)}
-            codeBlockMaxHeight="min(80vh, 720px)"
-            components={markdownComponents}
-            controls={markdownControls}
-            linkSafety={{ enabled: false }}
-            // 自定义 BlockComponent 仅在 streaming 模式被库调用；静态回放关闭未完成文本补全。
-            mode={streaming || useOutputBlocks ? 'streaming' : 'static'}
-            parseIncompleteMarkdown={streaming}
-            remend={streamingRemendOptions}
-            isAnimating={streaming}
-            animated={streaming && streamingTextFade}
-            {...(useOutputBlocks
-              ? {
-                  BlockComponent: AssistantContentBlock,
-                  parseMarkdownIntoBlocksFn: parseOutputMarkdownIntoBlocks,
-                }
-              : {})}
-            plugins={plugins}
-            rehypePlugins={referencesAvailable ? adapter.rehypePlugins : markdownRehypePlugins}
-            tableMaxHeight="65vh"
-          >
-            {streaming ? holdBackPendingSyntax(content) : content}
-          </Streamdown>
+          {useCustomTimeline && streamingTimeline ? (
+            <StreamingMarkdownTimeline
+              identity={streamingTimeline}
+              boundaryStore={streamingBoundaryStore}
+              streaming={streaming}
+              content={content}
+            >
+              {(presentationEnabled) => renderStreamdown(presentationEnabled)}
+            </StreamingMarkdownTimeline>
+          ) : (
+            renderStreamdown(false)
+          )}
         </OutputStreamingContext.Provider>
       </FileReferenceContext.Provider>
     </ExternalMediaContext.Provider>

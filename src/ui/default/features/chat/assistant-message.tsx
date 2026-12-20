@@ -18,6 +18,7 @@ import type {
   FileReferenceActions,
   OpenFileReference,
 } from '../../components/ai-elements/file-reference-context';
+import type { StreamingBoundaryStore } from '../../components/ai-elements/streaming-timeline/boundary-store';
 import { CharacterAvatar } from '../../components/character-avatar';
 import {
   collectNativeSearchSources,
@@ -73,6 +74,7 @@ interface AssistantMessageProps {
   waitingForCommand: boolean;
   getToolResult: ChatApi['getToolResult'];
   reasoningPreferences: Map<string, boolean>;
+  streamingBoundaryStore?: StreamingBoundaryStore | undefined;
   toolPreferences: Map<string, boolean>;
   processPreferences: Map<string, ProcessPreference>;
 }
@@ -90,6 +92,7 @@ export const AssistantMessage = memo(function AssistantMessage({
   waitingForCommand,
   getToolResult,
   reasoningPreferences,
+  streamingBoundaryStore,
   toolPreferences,
   processPreferences,
 }: AssistantMessageProps) {
@@ -278,6 +281,23 @@ export const AssistantMessage = memo(function AssistantMessage({
                 className="typeset"
                 content={part.text}
                 streaming={isStreaming && part.state === 'streaming'}
+                streamingTimeline={
+                  activeMainRunId !== undefined && isStreaming && part.state === 'streaming'
+                    ? {
+                        sessionId: message.sessionId,
+                        runId: message.runId,
+                        messageId: message.messageId,
+                        partId: part.partId,
+                        partOrdinal: part.ordinal,
+                        attemptId: part.attemptId ?? '',
+                      }
+                    : undefined
+                }
+                streamingBoundaryStore={
+                  activeMainRunId !== undefined && isStreaming && part.state === 'streaming'
+                    ? streamingBoundaryStore
+                    : undefined
+                }
                 fileReferences={onOpenFileReference ? { onOpen: openReference } : undefined}
               />
             </LocalImageMessageContext.Provider>

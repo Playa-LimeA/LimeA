@@ -94,15 +94,25 @@ function installProbe() {
       result.frames += 1;
       const parent = content.parentElement!;
       for (const code of content.querySelectorAll('code.chat-inline-code')) {
-        const letters = code.querySelectorAll('[data-sd-animate]');
+        const letters = code.querySelectorAll('[data-u="c"], [data-sd-animate]');
         if (!letters.length) {
-          if (code.hasAttribute('data-sd-animate-box')) continue;
+          if (code.hasAttribute('data-limea-deco') || code.hasAttribute('data-sd-animate-box'))
+            continue;
           continue;
         }
-        if (code.hasAttribute('data-sd-animate-box')) result.codeWithAnimateAttr += 1;
+        if (code.hasAttribute('data-limea-deco') || code.hasAttribute('data-sd-animate-box'))
+          result.codeWithAnimateAttr += 1;
         else result.codeWithoutAnimateAttr += 1;
         // 底色的实际强度 = 当前底色透明度 / 稳态底色透明度，再乘上 code 自身及祖先的 opacity。
-        const alpha = (value: string) => Number(/\/\s*([\d.]+)\)$/.exec(value)?.[1] ?? 1);
+        // 同时兼容现代 color(... / alpha) 与 rgba(r, g, b, alpha)（0% 透明帧）。
+        const alpha = (value: string) => {
+          const slash = /\/\s*([\d.]+)\)$/.exec(value);
+          if (slash) return Number(slash[1]);
+          const rgba = /^rgba\([^,]+,[^,]+,[^,]+,\s*([\d.]+)\)$/.exec(value);
+          if (rgba) return Number(rgba[1]);
+          if (value === 'transparent') return 0;
+          return 1;
+        };
         target ??= (() => {
           const reference = document.createElement('code');
           reference.className = 'chat-inline-code';
@@ -122,7 +132,8 @@ function installProbe() {
               .slice(0, 6)
               .map((letter) => [
                 letter.textContent,
-                (letter as HTMLElement).style.getPropertyValue('--sd-duration'),
+                (letter as HTMLElement).style.getPropertyValue('--limea-delay') ||
+                  (letter as HTMLElement).style.getPropertyValue('--sd-duration'),
                 (letter as HTMLElement).style.getPropertyValue('--sd-delay'),
                 chain(letter, parent),
               ]),
@@ -157,52 +168,56 @@ function installProbe() {
                 transition: style.transition,
                 opacity: style.opacity,
                 inlineStyle: code.getAttribute('style') ?? '',
-                attribute: String(code.hasAttribute('data-sd-animate-box')),
+                attribute: String(
+                  code.hasAttribute('data-limea-deco') || code.hasAttribute('data-sd-animate-box'),
+                ),
               };
             }
           }
         }
       }
-      for (const block of content.querySelectorAll('p, li, td, th, h1, h2, h3, h4')) {
-        const letters = [...block.querySelectorAll(':scope [data-sd-animate]')];
-        let lastShown = -1;
-        letters.forEach((letter, index) => {
-          if (chain(letter, parent) >= 0.99) lastShown = index;
-        });
-        for (let index = 0; index < lastShown; index += 1) {
-          const letter = letters[index]!;
-          if (misjudged.has(letter) || chain(letter, parent) >= 0.2) continue;
-          misjudged.add(letter);
-          const later = letters[lastShown] as HTMLElement;
-          if (result.misSamples.length < 4)
-            result.misSamples.push({
-              block: block.tagName,
-              hidden: [index, letter.textContent, (letter as HTMLElement).style.cssText],
-              shown: [lastShown, later.textContent, later.style.cssText],
-              total: letters.length,
-              parentChain: (() => {
-                const names: string[] = [];
-                for (let n: Element | null = later; n && n !== block; n = n.parentElement)
-                  names.push(n.tagName + ':' + getComputedStyle(n).opacity);
-                return names;
-              })(),
-              around: letters
-                .slice(Math.max(0, index - 2), index + 4)
-                .map(
-                  (l) =>
-                    (l.textContent ?? '') +
-                    '/' +
-                    (l as HTMLElement).style.getPropertyValue('--sd-duration') +
-                    '/' +
-                    chain(l, parent).toFixed(2),
-                ),
-              text: (block.textContent ?? '').slice(0, 80),
-            });
-          result.oldMisjudged.push({
-            duration: later.style.getPropertyValue('--sd-duration'),
-            text: later.textContent ?? '',
+      // 跨段落、列表项与块检查整篇阅读顺序：后文不得在更早字元尚未显示时提前显现。
+      const allLetters = [...content.querySelectorAll('[data-u="c"], [data-sd-animate]')];
+      let lastShown = -1;
+      allLetters.forEach((letter, index) => {
+        if (chain(letter, parent) >= 0.99) lastShown = index;
+      });
+      for (let index = 0; index < lastShown; index += 1) {
+        const letter = allLetters[index]!;
+        if (misjudged.has(letter) || chain(letter, parent) >= 0.2) continue;
+        misjudged.add(letter);
+        const later = allLetters[lastShown] as HTMLElement;
+        if (result.misSamples.length < 4)
+          result.misSamples.push({
+            block: letter.closest('p, li, td, th, h1, h2, h3, h4')?.tagName ?? 'CONTENT',
+            hidden: [index, letter.textContent, (letter as HTMLElement).style.cssText],
+            shown: [lastShown, later.textContent, later.style.cssText],
+            total: allLetters.length,
+            parentChain: (() => {
+              const names: string[] = [];
+              for (let n: Element | null = later; n && n !== content; n = n.parentElement)
+                names.push(n.tagName + ':' + getComputedStyle(n).opacity);
+              return names;
+            })(),
+            around: allLetters
+              .slice(Math.max(0, index - 2), index + 4)
+              .map(
+                (l) =>
+                  (l.textContent ?? '') +
+                  '/' +
+                  ((l as HTMLElement).style.getPropertyValue('--limea-delay') ||
+                    (l as HTMLElement).style.getPropertyValue('--sd-duration')) +
+                  '/' +
+                  chain(l, parent).toFixed(2),
+              ),
+            text: (letter.closest('p, li, td, th, h1, h2, h3, h4')?.textContent ?? '').slice(0, 80),
           });
-        }
+        result.oldMisjudged.push({
+          duration:
+            later.style.getPropertyValue('--limea-delay') ||
+            later.style.getPropertyValue('--sd-duration'),
+          text: later.textContent ?? '',
+        });
       }
     }
     requestAnimationFrame(sample);

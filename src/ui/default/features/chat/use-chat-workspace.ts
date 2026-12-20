@@ -16,6 +16,7 @@ import type {
 } from '../../../../shared/contracts/chat';
 import { ConversationViewSubscription } from './message-events';
 import { preloadAssistantMarkdown } from './assistant-markdown';
+import { StreamingBoundaryStore } from '../../components/ai-elements/streaming-timeline/boundary-store';
 import { useWorkspaceChoice } from './use-workspace-choice';
 import { useSessionCharacterAvatars } from './use-session-character-avatars';
 import type { PermissionMode } from '../../../../shared/contracts/workspaces';
@@ -120,6 +121,7 @@ export function useChatWorkspace(
   const submittingDraftId = useRef<string | null>(null);
   const olderRequest = useRef<ConversationViewSubscription | null>(null);
   const [reasoningPreferences] = useState(() => new Map<string, boolean>());
+  const [streamingBoundaryStore] = useState(() => new StreamingBoundaryStore());
   const recoverRef = useRef<(sessionId: string) => Promise<void>>(async () => {});
 
   useEffect(() => {
@@ -307,9 +309,12 @@ export function useChatWorkspace(
       sessionId: string,
       clear: boolean,
       suggestionRun?: { runId: string; outputMessageId: string; activity: number },
+      options?: { newlyStartedRunId?: string },
     ) => {
       closeSubscription();
       const currentGeneration = generation.current;
+      if (clear || activeSessionRef.current !== sessionId) streamingBoundaryStore.clear();
+      else streamingBoundaryStore.clearSession(sessionId);
       activeSessionRef.current = sessionId;
       setActiveSessionId(sessionId);
       const session = sessionsRef.current.find((item) => item.sessionId === sessionId);
@@ -350,6 +355,11 @@ export function useChatWorkspace(
       const subscription = new ConversationViewSubscription(sessionId, subscriptionId, {
         onSnapshot(snapshot, currentMessages) {
           if (!isCurrent()) return;
+          if (snapshot.activeRun) {
+            streamingBoundaryStore.recordSnapshot(currentMessages, options?.newlyStartedRunId);
+          } else {
+            streamingBoundaryStore.clearSession(sessionId);
+          }
           setMessages(currentMessages);
           setOlderCursor(snapshot.messages.nextCursor);
           setRunning(sessionId, snapshot.activeRun?.runId ?? null);
@@ -371,6 +381,7 @@ export function useChatWorkspace(
         },
         onChange(currentMessages, frame) {
           if (!isCurrent()) return;
+          if (frame.status !== 'partial') streamingBoundaryStore.clearSession(sessionId);
           setMessages(currentMessages);
           if (frame.status !== 'partial') {
             setRunning(sessionId, null);
@@ -425,6 +436,7 @@ export function useChatWorkspace(
       refreshFinishedSession,
       services,
       setRunning,
+      streamingBoundaryStore,
       conversationMode,
     ],
   );
@@ -649,6 +661,7 @@ export function useChatWorkspace(
       setCharacterId(readLastUsedCharacter(characters.length ? characters : undefined));
       setCharacterBinding(null);
       closeSubscription();
+      streamingBoundaryStore.clear();
       activeSessionRef.current = null;
       setActiveSessionId(null);
       setMessages([]);
@@ -671,7 +684,7 @@ export function useChatWorkspace(
         }
       }
     },
-    [characters, closeSubscription, services, conversationMode],
+    [characters, closeSubscription, services, streamingBoundaryStore, conversationMode],
   );
 
   const setPermission = useCallback(
@@ -901,7 +914,9 @@ export function useChatWorkspace(
           result.inputMessage,
           result.outputMessage,
         ]);
-        await openSession(result.session.sessionId, false, suggestionRun);
+        await openSession(result.session.sessionId, false, suggestionRun, {
+          newlyStartedRunId: result.run.runId,
+        });
         return true;
       } catch (cause) {
         if (mounted.current && generation.current === requestGeneration) {
@@ -990,6 +1005,7 @@ export function useChatWorkspace(
     markSuggestionActivity,
     isNativeWindowVisible,
     reasoningPreferences,
+    streamingBoundaryStore,
     modelOptions,
     modelServices,
     modelSettings,

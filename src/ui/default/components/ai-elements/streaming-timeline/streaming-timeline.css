@@ -1,0 +1,34 @@
+.chat-stream-timeline {
+  display: contents;
+}
+
+.chat-stream-image-slot {
+  display: inline-block;
+  max-width: 100%;
+  vertical-align: baseline;
+}
+
+/* 尚不可见的交互元素：保留占位但禁用指针操作 */
+.chat-assistant-content [data-limea-hidden='true'] {
+  pointer-events: none;
+}
+
+.chat-assistant-content
+  [data-streamdown='table-wrapper']
+  > div:first-child[data-limea-hidden='true'] {
+  opacity: 0;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat-assistant-content [data-limea-hidden='true'] {
+    pointer-events: auto;
+  }
+
+  .chat-assistant-content
+    [data-streamdown='table-wrapper']
+    > div:first-child[data-limea-hidden='true'] {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
