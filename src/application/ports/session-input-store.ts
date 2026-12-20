@@ -47,7 +47,7 @@ export interface SessionInputStore {
     runId: string;
     stepId: string;
     state: 'requested' | 'delivered';
-  }): Promise<void>;
+  }): Promise<number>;
   sessionSteerHistory(
     runId: string,
   ): Promise<{ content: string; beforePartOrdinal: number | null }[]>;

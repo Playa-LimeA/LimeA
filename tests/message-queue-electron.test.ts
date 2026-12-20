@@ -168,6 +168,7 @@ test(
       return value;
     };
     const first = gate();
+    const steerStep = gate();
     const server = createServer(async (request, response) => {
       let body = '';
       for await (const chunk of request) body += chunk;
@@ -185,6 +186,7 @@ test(
           )
           .at(-1) ?? '';
       if (index === 1) await first.promise;
+      if (last.includes('顺便检查')) await steerStep.promise;
       if (last.includes('长任务')) await gates.at(-1)!.promise;
       response.writeHead(200, { 'content-type': 'text/event-stream' });
       response.end(
@@ -643,6 +645,12 @@ test(
       // 放行当前轮。引导仍进同一轮，编辑中的队首和后续普通消息留在队列里。
       first.resolve();
       await until(() => received.some((body) => body.includes('顺便检查')));
+      // 引导已进入请求但该步仍在运行：必须立即离开输入框队列并出现在过程区，不再滞留“发送中”。
+      await steerItem.waitFor({ state: 'hidden' });
+      const inFlightSteer = page.locator('.chat-steer', { hasText: '顺便检查' });
+      await inFlightSteer.waitFor();
+      assert.equal(await inFlightSteer.getAttribute('data-steer-state'), 'requested');
+      steerStep.resolve();
       await page.locator('.chat-assistant-content', { hasText: '已按调整完成' }).first().waitFor();
       await waitFor(async (sessionId) => {
         const { queue } = await window.limea.sessionInput({ action: 'snapshot', sessionId });

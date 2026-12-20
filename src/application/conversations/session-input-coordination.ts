@@ -30,11 +30,13 @@ export function coordinateSessionInputs(
     },
     async requestStarting(run, stepId) {
       await inner.requestStarting?.(run, stepId);
-      await store.markSessionSteers({ runId: run.runId, stepId, state: 'requested' });
+      if (await store.markSessionSteers({ runId: run.runId, stepId, state: 'requested' }))
+        changed(run.sessionId);
     },
     async afterStep(run, stepId) {
       await inner.afterStep(run, stepId);
-      await store.markSessionSteers({ runId: run.runId, stepId, state: 'delivered' });
+      if (await store.markSessionSteers({ runId: run.runId, stepId, state: 'delivered' }))
+        changed(run.sessionId);
     },
   };
 }

@@ -760,3 +760,122 @@ test('运行失败后暂停队列；未请求的引导退回排队，重启后�
   assert.equal(restarted.paused, true);
   assert.equal(restarted.pauseReason, 'restart');
 });
+
+test('引导在冻结、请求中与送达阶段依次通知变更并原子切换队列与过程区归属', async (t) => {
+  const preparingSecond = Promise.withResolvers<void>();
+  const releasePrepare = Promise.withResolvers<void>();
+  const releaseFirst = Promise.withResolvers<void>();
+  const releaseSecond = Promise.withResolvers<void>();
+  const ctx = await setup(t, undefined, {
+    async prepareSkillContext(_run, { texts }) {
+      if (texts.includes('中途调整')) {
+        preparingSecond.resolve();
+        await releasePrepare.promise;
+      }
+      return undefined;
+    },
+  });
+  ctx.replies.push(
+    { body: readCall(join(ctx.directory, 'alpha.md')), gate: releaseFirst.promise },
+    { body: text('已按调整完成'), gate: releaseSecond.promise },
+  );
+  const firstRequest = ctx.nextRequest();
+  const secondRequest = ctx.nextRequest();
+  const run = await ctx.start('先读文件');
+  try {
+    await firstRequest;
+    assert.deepEqual(ctx.changes, [], '无引导的步骤不发出队列变更通知');
+    assert.equal((await ctx.enqueue('中途调整', run.runId)).outcome, 'ok');
+    releaseFirst.resolve();
+    await preparingSecond.promise;
+    assert.equal(ctx.changes.length, 1, '冻结引导后通知界面刷新');
+    const frozen = (await ctx.inputs.action({ action: 'snapshot', sessionId: ctx.sessionId }))
+      .queue;
+    assert.deepEqual(
+      frozen.items.map((item) => [item.content, item.state]),
+      [['中途调整', 'frozen']],
+    );
+    assert.deepEqual(frozen.steers, [], '尚未进入请求的冻结引导不进入过程区');
+    releasePrepare.resolve();
+    await secondRequest;
+    assert.equal(ctx.changes.length, 2, '进入请求后通知界面将引导移出输入框队列');
+    const requested = (await ctx.inputs.action({ action: 'snapshot', sessionId: ctx.sessionId }))
+      .queue;
+    assert.deepEqual(requested.items, []);
+    assert.deepEqual(
+      requested.steers.map((steer) => [steer.content, steer.state]),
+      [['中途调整', 'requested']],
+    );
+    releaseSecond.resolve();
+    assert.equal(await ctx.waitRun(run.runId), 'completed');
+    assert.equal(ctx.changes.length, 3, '步骤完成后通知引导已送达');
+    const delivered = (await ctx.inputs.action({ action: 'snapshot', sessionId: ctx.sessionId }))
+      .queue;
+    assert.deepEqual(delivered.items, []);
+    assert.deepEqual(
+      delivered.steers.map((steer) => [steer.content, steer.state]),
+      [['中途调整', 'delivered']],
+    );
+    assert.deepEqual(
+      (await ctx.store.getMessage(run.outputMessageId))?.steers?.map((steer) => [
+        steer.content,
+        steer.state,
+      ]),
+      [['中途调整', 'delivered']],
+    );
+  } finally {
+    releaseFirst.resolve();
+    releasePrepare.resolve();
+    releaseSecond.resolve();
+  }
+});
+
+test('冻结后在发起请求前取消运行时，引导不出现在过程区并干净退回普通排队', async (t) => {
+  const preparingSecond = Promise.withResolvers<void>();
+  const releaseFirst = Promise.withResolvers<void>();
+  const ctx = await setup(t, undefined, {
+    async prepareSkillContext(_run, { texts, signal }) {
+      if (texts.includes('准备期取消的引导')) {
+        preparingSecond.resolve();
+        if (!signal.aborted)
+          await new Promise<void>((done) =>
+            signal.addEventListener('abort', () => done(), { once: true }),
+          );
+        signal.throwIfAborted();
+      }
+      return undefined;
+    },
+  });
+  ctx.replies.push({
+    body: readCall(join(ctx.directory, 'alpha.md')),
+    gate: releaseFirst.promise,
+  });
+  const firstRequest = ctx.nextRequest();
+  const run = await ctx.start('先读文件');
+  try {
+    await firstRequest;
+    assert.equal((await ctx.enqueue('准备期取消的引导', run.runId)).outcome, 'ok');
+    releaseFirst.resolve();
+    await preparingSecond.promise;
+    const frozen = (await ctx.inputs.action({ action: 'snapshot', sessionId: ctx.sessionId }))
+      .queue;
+    assert.deepEqual(
+      frozen.items.map((item) => [item.content, item.state]),
+      [['准备期取消的引导', 'frozen']],
+    );
+    assert.deepEqual(frozen.steers, []);
+    await ctx.chat.cancelRun(run.runId);
+    assert.equal(await ctx.waitRun(run.runId), 'cancelled');
+    assert.equal(ctx.bodies.length, 1, '取消发生在第二次模型请求之前');
+    const settled = (await ctx.inputs.action({ action: 'snapshot', sessionId: ctx.sessionId }))
+      .queue;
+    assert.deepEqual(
+      settled.items.map((item) => [item.content, item.state]),
+      [['准备期取消的引导', 'queued']],
+    );
+    assert.deepEqual(settled.steers, []);
+    assert.equal((await ctx.store.getMessage(run.outputMessageId))?.steers, undefined);
+  } finally {
+    releaseFirst.resolve();
+  }
+});

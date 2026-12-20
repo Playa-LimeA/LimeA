@@ -54,18 +54,18 @@ export interface SessionInputQueue {
   items: SessionInput[];
   /** 会话当前运行；后台派发开启新一轮时界面据此重开展示订阅。 */
   activeRunId: string | null;
-  /** 当前或最近一轮已固定到步骤的引导，供界面插入正在进行的过程区。 */
+  /** 当前或最近一轮已进入请求的引导，供界面插入正在进行的过程区。 */
   steers: DeliveredSteer[];
 }
 
-/** 输入框上展示的已投递引导；按运行与分块位置插入助手过程。 */
+/** 助手过程区展示的已进入请求引导；按运行与分块位置插入助手过程。 */
 export interface DeliveredSteer {
   inputId: string;
   runId: string;
   content: string;
   sequence: number;
   beforePartOrdinal: number | null;
-  state: 'frozen' | 'requested' | 'delivered';
+  state: 'requested' | 'delivered';
   createdAt: number;
 }
 

@@ -264,7 +264,7 @@ export function listRunSteers(db: DatabaseSync, runIds: string[]): DeliveredStee
   return db
     .prepare(
       `SELECT input_id,run_id,content,sequence,before_part_ordinal,state,created_at FROM session_inputs
-       WHERE run_id IN (${runIds.map(() => '?').join(',')}) AND step_id IS NOT NULL AND state IN ('frozen','requested','delivered')
+       WHERE run_id IN (${runIds.map(() => '?').join(',')}) AND step_id IS NOT NULL AND state IN ('requested','delivered')
        ORDER BY before_part_ordinal,sequence`,
     )
     .all(...runIds)
@@ -656,13 +656,17 @@ export function createSessionInputRepositories(
       });
     },
     /** frozen→requested 在发起请求前提交；requested→delivered 在该步成功响应后提交。 */
-    markSessionSteers(value: { runId: string; stepId: string; state: 'requested' | 'delivered' }) {
+    markSessionSteers(value: {
+      runId: string;
+      stepId: string;
+      state: 'requested' | 'delivered';
+    }): number {
       const input = z
         .object({ runId: id, stepId: id, state: z.enum(['requested', 'delivered']) })
         .strict()
         .parse(value);
-      if (!available()) return;
-      transact(() => {
+      if (!available()) return 0;
+      return transact(() => {
         const from = input.state === 'requested' ? 'frozen' : 'requested';
         const result = db
           .prepare(
@@ -673,6 +677,7 @@ export function createSessionInputRepositories(
           const run = db.prepare('SELECT session_id FROM runs WHERE run_id=?').get(input.runId);
           if (run) bump(db, String(run['session_id']));
         }
+        return Number(result.changes);
       });
     },
     /** 已进入请求的引导按运行和插入位置还原；未请求的冻结项和普通待发项不进入历史。 */
