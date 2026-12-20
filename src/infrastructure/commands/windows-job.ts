@@ -33,13 +33,17 @@ public static partial class LimeCommandJob {
  [DllImport("kernel32.dll",SetLastError=true)] static extern bool TerminateJobObject(IntPtr j,uint code);
  [DllImport("kernel32.dll",SetLastError=true)] static extern bool GetExitCodeProcess(IntPtr p,out uint code);
  [DllImport("kernel32.dll")] static extern IntPtr GetStdHandle(int n);
+ [DllImport("kernel32.dll")] static extern uint GetFileType(IntPtr h);
+ [DllImport("kernel32.dll",SetLastError=true)] static extern bool PeekNamedPipe(IntPtr h,IntPtr buf,uint size,IntPtr read,out uint avail,IntPtr left);
  [DllImport("kernel32.dll",SetLastError=true)] static extern bool SetHandleInformation(IntPtr h,uint mask,uint flags);
  [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true)] static extern IntPtr CreateFile(string n,uint a,uint share,ref Security s,uint disposition,uint flags,IntPtr t);
  [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
+ static bool StopPending(){IntPtr input=GetStdHandle(-10);if(input==IntPtr.Zero||input==new IntPtr(-1)||GetFileType(input)!=3)return false;uint avail;if(PeekNamedPipe(input,IntPtr.Zero,0,IntPtr.Zero,out avail,IntPtr.Zero))return avail>0;int err=Marshal.GetLastWin32Error();return err==109||err==233;}
  static void Check(bool value,string step="native"){if(!value){int code=Marshal.GetLastWin32Error();throw new Win32Exception(code,step+": "+new Win32Exception(code).Message+" ("+code+")");}}
  public static int Run(string exe,string commandLine,string cwd,string status,int timeoutMs){
   IntPtr job=IntPtr.Zero,attrs=IntPtr.Zero,handles=IntPtr.Zero,nul=IntPtr.Zero;PI pi=new PI();bool started=false;long startedAt=0;string step="CreateJobObject";
   try {
+   if(StopPending()){step="CancelledBeforeStart";throw new Exception("cancelled_before_start");}
    job=CreateJobObject(IntPtr.Zero,null);if(job==IntPtr.Zero)throw new Win32Exception();
    step="SetInformationJobObject";Extended limit=new Extended();limit.basic.flags=0x2000;Check(SetInformationJobObject(job,9,ref limit,Marshal.SizeOf(typeof(Extended))),step);
    step="InitializeProcThreadAttributeList";IntPtr size=IntPtr.Zero;InitializeProcThreadAttributeList(IntPtr.Zero,1,0,ref size);attrs=Marshal.AllocHGlobal(size);Check(InitializeProcThreadAttributeList(attrs,1,0,ref size),step);
@@ -51,10 +55,12 @@ public static partial class LimeCommandJob {
    SX sx=new SX();sx.si.cb=Marshal.SizeOf(typeof(SX));sx.si.flags=0x100;sx.si.input=nul;sx.si.output=stdout;sx.si.error=stderr;sx.attrs=attrs;
    // JOB_LIST 在商店版 PowerShell 的包初始化阶段会被拒绝。挂起创建期间不执行命令，
    // Assign 和成员核对均成功后才恢复主线程；失败时直接清理尚未执行的进程，不普通重跑。
+   if(StopPending()){step="CancelledBeforeStart";throw new Exception("cancelled_before_start");}
    step="CreateProcessW";Check(CreateProcess(exe,new StringBuilder(commandLine),IntPtr.Zero,IntPtr.Zero,true,0x08080004,IntPtr.Zero,cwd,ref sx,out pi),step);startedAt=DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
    File.WriteAllText(status,"{\"phase\":\"created\",\"started\":false,\"startedAt\":"+startedAt+",\"pid\":"+pi.pid+"}",new UTF8Encoding(false));
    step="AssignProcessToJobObject";Check(AssignProcessToJobObject(job,pi.process),step);
    step="IsProcessInJob";bool inJob;Check(IsProcessInJob(pi.process,job,out inJob),step);if(!inJob)throw new Exception("job_membership_unconfirmed");
+   if(StopPending()){step="CancelledBeforeStart";throw new Exception("cancelled_before_start");}
    step="ResumeThread";Check(ResumeThread(pi.thread)!=uint.MaxValue,step);started=true;
    File.WriteAllText(status,"{\"phase\":\"running\",\"startedAt\":"+startedAt+",\"pid\":"+pi.pid+"}",new UTF8Encoding(false));
    // 控制管道不传给命令。父进程退出导致 EOF 时同样收掉整个进程组。

@@ -286,53 +286,97 @@ export function createCommandService(options: {
       needs.domains && mode !== 'full' ? options.driver.domainAvailability?.(mode) : null;
     if (domainReason) throw new CommandError('DOMAIN_SCOPE_UNSUPPORTED', domainReason);
   }
-  async function reconcileUnknown() {
+  let reconciling: Promise<void> | null = null;
+  let reconcileAgain: Promise<void> | null = null;
+  async function runReconcileUnknown() {
     if (!options.driver.reconcile) return;
-    for (const record of await options.store.listCommands({ active: true })) {
-      if (active.has(record.executionId)) continue;
-      const proof = await options.driver.reconcile(record);
+    for (const initial of await options.store.listCommands({ active: true })) {
+      if (active.has(initial.executionId)) continue;
+      const proof = await options.driver.reconcile(initial);
       if (!proof?.treeExited || !proof.cleanupVerified) continue;
-      const reason =
-        record.terminationReason === 'app_restarted_execution_unknown'
-          ? (proof.reason ?? record.terminationReason)
-          : (record.terminationReason ?? proof.reason ?? null);
-      const status =
-        reason === 'timeout'
-          ? 'timed_out'
-          : reason === 'cancelled' || reason === 'user_stop' || reason === 'app_shutdown'
-            ? 'stopped'
-            : reason === 'log_limit' ||
-                reason === 'log_write_failed' ||
-                (reason !== null && /^[A-Z_]+$/.test(reason))
-              ? 'failed'
-              : 'exited';
-      await options.store.saveCommand({
-        record: {
-          ...record,
-          status,
-          cleanupState: 'verified',
-          terminationReason: reason,
-          exitCode: proof.exitCode,
-          ...(proof.pid ? { pid: proof.pid } : {}),
-          ...(proof.startedAt
-            ? {
-                startedAt: proof.startedAt,
-                deadlineAt:
-                  record.deadlineAt === null
-                    ? null
-                    : proof.startedAt + (record.deadlineAt - record.startedAt),
-              }
-            : {}),
-          ...(proof.environment ? { environment: proof.environment } : {}),
-          ...(proof.recovery ? { recovery: proof.recovery } : {}),
-          finishedAt: Date.now(),
-          notification:
-            record.jobId && record.notification !== 'suppressed' ? 'pending' : record.notification,
-        },
-        expectedRevision: record.revision,
-      });
-      notify(record.sessionId);
+      let latest: CommandRecord | null = initial;
+      for (let attempt = 0; ; attempt++) {
+        if (
+          !latest ||
+          active.has(latest.executionId) ||
+          (terminal(latest) && ['verified', 'not-required'].includes(latest.cleanupState))
+        )
+          break;
+        const reason =
+          latest.terminationReason === 'app_restarted_execution_unknown'
+            ? (proof.reason ?? latest.terminationReason)
+            : (latest.terminationReason ?? proof.reason ?? null);
+        const status =
+          reason === 'timeout'
+            ? 'timed_out'
+            : reason === 'cancelled' || reason === 'user_stop' || reason === 'app_shutdown'
+              ? 'stopped'
+              : reason === 'log_limit' ||
+                  reason === 'log_write_failed' ||
+                  (reason !== null && /^[A-Z_]+$/.test(reason))
+                ? 'failed'
+                : 'exited';
+        const fillStart = latest.pid === null;
+        try {
+          await options.store.saveCommand({
+            record: {
+              ...latest,
+              status,
+              cleanupState: 'verified',
+              terminationReason: reason,
+              exitCode: proof.exitCode,
+              ...(fillStart && proof.pid ? { pid: proof.pid } : {}),
+              ...(fillStart && proof.startedAt
+                ? {
+                    startedAt: proof.startedAt,
+                    deadlineAt:
+                      latest.deadlineAt === null
+                        ? null
+                        : proof.startedAt + (latest.deadlineAt - latest.startedAt),
+                  }
+                : {}),
+              ...(proof.environment ? { environment: proof.environment } : {}),
+              ...(proof.recovery ? { recovery: proof.recovery } : {}),
+              finishedAt: Date.now(),
+              notification:
+                latest.jobId && latest.notification !== 'suppressed'
+                  ? 'pending'
+                  : latest.notification,
+            },
+            expectedRevision: latest.revision,
+          });
+          notify(latest.sessionId);
+          break;
+        } catch (error) {
+          const code = (error as { detail?: { code?: string } } | null)?.detail?.code;
+          if (code !== 'command-revision-conflict' || attempt >= 3) throw error;
+          latest = await options.store.getCommand({
+            executionId: initial.executionId,
+            sessionId: initial.sessionId,
+          });
+        }
+      }
     }
+  }
+  function reconcileUnknown(): Promise<void> {
+    if (!options.driver.reconcile) return Promise.resolve();
+    if (!reconciling) {
+      const current: Promise<void> = runReconcileUnknown().finally(() => {
+        if (reconciling === current) reconciling = null;
+      });
+      reconciling = current;
+      return current;
+    }
+    if (!reconcileAgain) {
+      const wait = reconciling;
+      reconcileAgain = wait
+        .catch(() => {})
+        .then(() => {
+          reconcileAgain = null;
+          return reconcileUnknown();
+        });
+    }
+    return reconcileAgain;
   }
   async function cleanupLogs() {
     for (const record of await options.store.listCommandLogsForCleanup(
@@ -363,6 +407,7 @@ export function createCommandService(options: {
     let entry: Active | undefined;
     let abort: () => void = () => {};
     try {
+      await reconcileUnknown();
       const occupied = await options.store.listCommands({ active: true });
       const unknown = occupied.find(
         (r) => r.status === 'unknown' || ['unknown', 'failed'].includes(r.cleanupState),
@@ -662,7 +707,16 @@ export function createCommandService(options: {
       ...(input.job_id ? { jobId: input.job_id } : { executionId: input.execution_id! }),
     });
     if (!record) throw new CommandError('JOB_NOT_FOUND', '任务不存在或不属于当前会话');
-    const entry = active.get(record.executionId);
+    let entry = active.get(record.executionId);
+    if (record.status === 'unknown' && !entry) {
+      await reconcileUnknown();
+      record = await options.store.getCommand({
+        sessionId: scope.sessionId,
+        ...(input.job_id ? { jobId: input.job_id } : { executionId: input.execution_id! }),
+      });
+      if (!record) throw new CommandError('JOB_NOT_FOUND', '任务不存在或不属于当前会话');
+      entry = active.get(record.executionId);
+    }
     if (action === 'detach') {
       const detach = () =>
         options.store.detachCommand({
@@ -785,6 +839,7 @@ export function createCommandService(options: {
       if (disposed || starting) throw new Error('sandbox-executor-busy');
       starting = true;
       try {
+        await reconcileUnknown();
         if ((await options.store.listCommands({ active: true })).length)
           throw new Error('sandbox-executor-busy');
         return await action();
@@ -792,6 +847,7 @@ export function createCommandService(options: {
         starting = false;
       }
     },
+    reconcile: reconcileUnknown,
     settings: readSettings,
     async select(selected: string) {
       await options.shells.select(selected);

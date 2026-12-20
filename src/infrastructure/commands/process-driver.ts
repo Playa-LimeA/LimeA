@@ -74,6 +74,50 @@ export function commandEnvironment(): NodeJS.ProcessEnv {
   result['NO_COLOR'] = '1';
   return result;
 }
+
+type FullReceipt = {
+  executionId?: unknown;
+  logVersion?: unknown;
+  phase?: unknown;
+  started?: unknown;
+  verified?: unknown;
+  exitCode?: unknown;
+  startedAt?: unknown;
+  pid?: unknown;
+  reason?: unknown;
+  errorStep?: unknown;
+  errorCode?: unknown;
+};
+
+async function readFullReceipt(
+  controlDirectory: string,
+  record: Pick<CommandRecord, 'executionId' | 'logVersion'>,
+): Promise<{ kind: 'missing' } | { kind: 'mismatch' } | { kind: 'valid'; receipt: FullReceipt }> {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(
+      await readFile(join(controlDirectory, record.executionId + '.json'), 'utf8'),
+    );
+  } catch {
+    return { kind: 'missing' };
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return { kind: 'missing' };
+  const receipt = parsed as FullReceipt;
+  if (
+    (receipt.executionId !== undefined && receipt.executionId !== record.executionId) ||
+    (receipt.logVersion !== undefined && receipt.logVersion !== record.logVersion)
+  )
+    return { kind: 'mismatch' };
+  return { kind: 'valid', receipt };
+}
+
+function formatFullFailureDetail(receipt: FullReceipt): string {
+  if (typeof receipt.errorStep === 'string' && /^[A-Za-z]{1,64}$/.test(receipt.errorStep)) {
+    return `（${receipt.errorStep}${typeof receipt.errorCode === 'number' && Number.isInteger(receipt.errorCode) ? `，系统错误 ${receipt.errorCode}` : ''}）`;
+  }
+  return '';
+}
+
 export function createCommandProcessDriver(options: {
   controlDirectory: string;
   mxc?: {
@@ -299,28 +343,86 @@ export function createCommandProcessDriver(options: {
             : {}),
         };
       }
-      try {
-        const receipt = JSON.parse(
-          await readFile(join(options.controlDirectory, record.executionId + '.json'), 'utf8'),
-        ) as {
-          phase?: string;
-          started?: boolean;
-          verified?: boolean;
-          exitCode?: number;
-          startedAt?: number;
-        };
-        if (receipt.phase === 'failed' && receipt.started === false && receipt.verified === true)
+      const scriptPath = join(options.controlDirectory, record.executionId + '.ps1');
+      const loaded = await readFullReceipt(options.controlDirectory, record);
+      if (loaded.kind === 'mismatch') return null;
+      if (loaded.kind === 'valid') {
+        const { receipt } = loaded;
+        if (receipt.phase === 'failed' && receipt.started === false && receipt.verified === true) {
+          await unlink(scriptPath).catch(() => {});
           return {
             exitCode: null,
             treeExited: true,
             cleanupVerified: true,
             reason: 'SPAWN_FAILED',
           };
-        if (receipt.verified !== true || receipt.startedAt !== record.startedAt) return null;
-        return { exitCode: receipt.exitCode ?? null, treeExited: true, cleanupVerified: true };
-      } catch {
-        return null;
+        }
+        if (receipt.phase === 'finished' && receipt.verified === true) {
+          const validPid =
+            typeof receipt.pid === 'number' && Number.isSafeInteger(receipt.pid) && receipt.pid > 0;
+          const validStartedAt =
+            typeof receipt.startedAt === 'number' &&
+            Number.isSafeInteger(receipt.startedAt) &&
+            receipt.startedAt > 0;
+          const validExitCode =
+            receipt.exitCode === undefined ||
+            receipt.exitCode === null ||
+            (typeof receipt.exitCode === 'number' && Number.isSafeInteger(receipt.exitCode));
+          const validReason =
+            receipt.reason === undefined ||
+            (typeof receipt.reason === 'string' && receipt.reason.length <= 128);
+          if (!validPid || !validStartedAt || !validExitCode || !validReason) return null;
+          const pid = receipt.pid as number;
+          const startedAt = receipt.startedAt as number;
+          if (record.pid !== null && (pid !== record.pid || startedAt !== record.startedAt))
+            return null;
+          await unlink(scriptPath).catch(() => {});
+          const reason =
+            typeof receipt.reason === 'string' && receipt.reason ? receipt.reason : undefined;
+          return {
+            exitCode: (receipt.exitCode as number | null | undefined) ?? null,
+            treeExited: true,
+            cleanupVerified: true,
+            ...(reason ? { reason } : {}),
+            pid,
+            startedAt,
+          };
+        }
       }
+      if (
+        record.status === 'unknown' &&
+        (loaded.kind === 'missing' || loaded.receipt.verified !== true)
+      ) {
+        const bootedAt = await readBootTime();
+        const receiptStartedAt =
+          loaded.kind === 'valid' &&
+          typeof loaded.receipt.startedAt === 'number' &&
+          Number.isSafeInteger(loaded.receipt.startedAt) &&
+          loaded.receipt.startedAt > 0
+            ? loaded.receipt.startedAt
+            : 0;
+        if (
+          bootedAt !== null &&
+          Number.isSafeInteger(bootedAt) &&
+          bootedAt > Math.max(record.startedAt, record.finishedAt ?? 0, receiptStartedAt) &&
+          bootedAt <= Date.now()
+        ) {
+          await unlink(scriptPath).catch(() => {});
+          return {
+            exitCode: null,
+            treeExited: true,
+            cleanupVerified: true,
+            reason: 'EXECUTION_UNKNOWN_AFTER_SYSTEM_RESTART',
+            recovery: {
+              kind: 'system-restart',
+              bootedAt,
+              verifiedAt: Date.now(),
+              executionResult: 'unknown',
+            },
+          };
+        }
+      }
+      return null;
     },
     async start(record, scope) {
       if (LINUX) {
@@ -489,9 +591,20 @@ export function createCommandProcessDriver(options: {
         if (!child.stdin.writableEnded) child.stdin.end('stop\n');
         const proof = await Promise.race([ended.promise, delay(10000, undefined, { ref: false })]);
         await cleanup();
-        if (failedBeforeStart && proof?.treeExited) {
-          await unlink(scriptPath).catch(() => {});
-          throw new CommandError('SPAWN_FAILED', `原生执行器确认命令未能启动${failureDetail}`);
+        if (proof !== undefined && proof.treeExited) {
+          const finalLoaded = await readFullReceipt(options.controlDirectory, record);
+          const confirmedUnstarted =
+            finalLoaded.kind === 'valid' &&
+            finalLoaded.receipt.phase === 'failed' &&
+            finalLoaded.receipt.started === false &&
+            finalLoaded.receipt.verified === true;
+          if (confirmedUnstarted || (failedBeforeStart && finalLoaded.kind !== 'mismatch')) {
+            if (!failureDetail && finalLoaded.kind === 'valid')
+              failureDetail = formatFullFailureDetail(finalLoaded.receipt);
+            await unlink(scriptPath).catch(() => {});
+            if (scope.signal.aborted) throw new CommandError('COMMAND_CANCELLED');
+            throw new CommandError('SPAWN_FAILED', `原生执行器确认命令未能启动${failureDetail}`);
+          }
         }
         throw new CommandError('SPAWN_UNCONFIRMED', '命令启动或进程树状态未能确认，请核对执行记录');
       }

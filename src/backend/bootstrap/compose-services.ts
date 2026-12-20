@@ -80,7 +80,11 @@ import { abortable } from '../../shared/abortable.ts';
 import { BLANK_CHARACTER_ID } from '../../shared/contracts/character-library.ts';
 import { pluginPermissions } from '../../shared/contracts/plugin-manifest.ts';
 import { createTownRunAccess } from './town-run-access.ts';
-import { coordinateCommands } from '../../application/commands/command-coordination.ts';
+import {
+  assertFileRewindAllowed,
+  assertWorkspaceWriteAllowed,
+  coordinateCommands,
+} from '../../application/commands/command-coordination.ts';
 import { createUserTerminalService } from '../../application/commands/user-terminal-service.ts';
 import { spawnUserTerminal } from '../../infrastructure/commands/user-terminal-process.ts';
 import { discoverShells } from '../../infrastructure/commands/shell-discovery.ts';
@@ -1445,15 +1449,13 @@ export function composeServices(options: {
           throw error;
         }
         try {
-          signal.throwIfAborted();
-          const active = await database.store.listCommands({ active: true });
-          if (
-            active.some(
-              (r) => r.status === 'unknown' || ['failed', 'unknown'].includes(r.cleanupState),
-            ) ||
-            (tool.name !== 'shell' && active.some((r) => r.workspaceId === run.workspaceId))
-          )
-            throw new FileReadError('subagent-command-owns-workspace');
+          await assertWorkspaceWriteAllowed({
+            store: database.store,
+            commands,
+            toolName: tool.name,
+            workspaceId: run.workspaceId,
+            signal,
+          });
           await agents.checkPermission(run);
           return release;
         } catch (error) {
@@ -2001,8 +2003,7 @@ export function composeServices(options: {
       async apply(input: Parameters<typeof fileChangeRewinds.apply>[0]) {
         const release = await writeGate.acquire(new AbortController().signal);
         try {
-          if ((await database.store.listCommands({ active: true })).length)
-            throw new FileReadError('subagent-command-owns-workspace');
+          await assertFileRewindAllowed({ store: database.store, commands });
           return await fileChangeRewinds.apply(input);
         } finally {
           release();

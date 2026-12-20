@@ -1,9 +1,15 @@
 import { performCommandUserAction } from '../../../application/commands/command-user-action.ts';
 import { createWorkspacePaths } from '../../../../out/execution/infrastructure/filesystem/workspace-paths.js';
 import { DEFAULT_SUBAGENT_SETTINGS } from '../../../../out/execution/shared/contracts/subagents.js';
-import { coordinateCommands } from '../../../../out/execution/application/commands/command-coordination.js';
+import {
+  assertFileRewindAllowed,
+  assertWorkspaceWriteAllowed,
+  coordinateCommands,
+} from '../../../../out/execution/application/commands/command-coordination.js';
+import { FileReadError } from '../../../../out/execution/harness/ports/file-reader.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { existsSync } from 'node:fs';
 import { cp, mkdtemp, mkdir, rm, readFile, realpath, writeFile } from 'node:fs/promises';
 import { join, resolve, sep } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -546,6 +552,144 @@ test('完全访问只有已核实清理的未启动失败回执能解除重启�
     });
   } finally {
     assert.ok(directory.startsWith(join(tmpdir(), 'limea-full-receipt-')));
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test('完全访问迟到已核实回执与整机重启恢复：严格校验身份、拒绝错配并清理残留脚本', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'limea-full-reconcile-'));
+  const baseTime = Date.now() - 60_000;
+  let bootedAt: number | null = baseTime - 5_000;
+  const driver = createCommandProcessDriver({
+    controlDirectory: directory,
+    readBootTime: async () => bootedAt,
+  });
+  const baseRecord = {
+    executionId: 'exec-full',
+    logVersion: 'log-v1',
+    permissionMode: 'full',
+    status: 'unknown',
+    pid: null,
+    startedAt: baseTime,
+    finishedAt: baseTime + 22_000,
+  } as unknown as CommandRecord;
+  const receiptFile = join(directory, 'exec-full.json');
+  const scriptFile = join(directory, 'exec-full.ps1');
+  try {
+    // 1. pid === null（SPAWN_UNCONFIRMED）收到迟到的存量格式 finished + verified 回执（startedAt 晚于准备时间）
+    await writeFile(scriptFile, 'Write-Output "leftover"');
+    await writeFile(
+      receiptFile,
+      JSON.stringify({
+        phase: 'finished',
+        reason: '',
+        verified: true,
+        startedAt: baseTime + 30_000,
+        pid: 68384,
+        exitCode: 137,
+      }),
+    );
+    assert.deepEqual(await driver.reconcile!(baseRecord), {
+      exitCode: 137,
+      treeExited: true,
+      cleanupVerified: true,
+      pid: 68384,
+      startedAt: baseTime + 30_000,
+    });
+    assert.equal(existsSync(scriptFile), false, '核实完成后应清理残留 .ps1 脚本');
+
+    // 2. record.pid !== null 时必须精确匹配 pid 与 startedAt；错配时即使整机重启也不得误放行
+    bootedAt = baseTime + 40_000;
+    const runningRecord = {
+      ...baseRecord,
+      pid: 68384,
+      startedAt: baseTime + 30_000,
+    } as unknown as CommandRecord;
+    await writeFile(
+      receiptFile,
+      JSON.stringify({
+        phase: 'finished',
+        reason: '',
+        verified: true,
+        startedAt: baseTime + 30_000,
+        pid: 99999,
+        exitCode: 0,
+      }),
+    );
+    assert.equal(await driver.reconcile!(runningRecord), null);
+    await writeFile(
+      receiptFile,
+      JSON.stringify({
+        phase: 'finished',
+        reason: 'timeout',
+        verified: true,
+        startedAt: baseTime + 30_000,
+        pid: 68384,
+        exitCode: 137,
+      }),
+    );
+    assert.deepEqual(await driver.reconcile!(runningRecord), {
+      exitCode: 137,
+      treeExited: true,
+      cleanupVerified: true,
+      reason: 'timeout',
+      pid: 68384,
+      startedAt: baseTime + 30_000,
+    });
+
+    // 3. 非法类型字段或 executionId/logVersion 错配均 fail-closed，不落入整机重启恢复
+    for (const invalid of [
+      {
+        executionId: 'other-exec',
+        phase: 'finished',
+        verified: true,
+        pid: 68384,
+        startedAt: baseTime + 30_000,
+      },
+      {
+        logVersion: 'wrong-log',
+        phase: 'failed',
+        started: false,
+        verified: false,
+      },
+      { phase: 'finished', verified: true, pid: '68384', startedAt: baseTime + 30_000 },
+      { phase: 'finished', verified: true, pid: 68384, startedAt: '12345' },
+      {
+        phase: 'finished',
+        verified: true,
+        pid: 68384,
+        startedAt: baseTime + 30_000,
+        exitCode: '0',
+      },
+      {
+        phase: 'finished',
+        verified: true,
+        pid: 68384,
+        startedAt: baseTime + 30_000,
+        reason: 'r'.repeat(129),
+      },
+    ]) {
+      await writeFile(receiptFile, JSON.stringify(invalid));
+      assert.equal(await driver.reconcile!(baseRecord), null);
+    }
+
+    // 4. 无已核实回执时：同次开机与未来启动时间拒绝，整机重启后恢复并清理 .ps1
+    await rm(receiptFile, { force: true });
+    await writeFile(scriptFile, 'Write-Output "reboot-leftover"');
+    bootedAt = baseTime - 1_000;
+    assert.equal(await driver.reconcile!(baseRecord), null);
+    bootedAt = Date.now() + 60_000;
+    assert.equal(await driver.reconcile!(baseRecord), null);
+    bootedAt = baseTime + 40_000;
+    const rebooted = await driver.reconcile!(baseRecord);
+    assert.equal(rebooted?.treeExited, true);
+    assert.equal(rebooted?.cleanupVerified, true);
+    assert.equal(rebooted?.reason, 'EXECUTION_UNKNOWN_AFTER_SYSTEM_RESTART');
+    assert.equal(rebooted?.recovery?.kind, 'system-restart');
+    assert.equal(rebooted?.recovery?.bootedAt, bootedAt);
+    assert.equal(existsSync(scriptFile), false, '整机重启恢复后应清理残留 .ps1 脚本');
+  } finally {
+    assert.ok(directory.startsWith(join(tmpdir(), 'limea-full-reconcile-')));
     await rm(directory, { recursive: true, force: true });
   }
 });
@@ -2896,3 +3040,233 @@ test('lifecycle: concurrent detach during progress persistence does not stop the
     { coordinated: true },
   );
 });
+
+test('reconcileUnknown 双槽合并不会吞掉在途落盘回执，且遇并发已读版本冲突能重读收敛', () =>
+  fixture(async ({ start, driver, directory, commands, store, handles }) => {
+    const originalStart = driver.start;
+    driver.start = async () => {
+      throw new CommandError('SPAWN_UNCONFIRMED');
+    };
+    const failed = await start({ command: 'slow powershell' }, 'full');
+    await failed.done;
+    driver.start = originalStart;
+    const stuck = await failed.record();
+    assert.equal(stuck.status, 'unknown');
+    assert.equal(stuck.cleanupState, 'unknown');
+
+    const control = join(directory, 'control');
+    const native = createCommandProcessDriver({
+      controlDirectory: control,
+      readBootTime: async () => stuck.startedAt - 10_000,
+    });
+    const gate = Promise.withResolvers<void>();
+    let calls = 0;
+    let bumpedRead = false;
+    driver.reconcile = async (record) => {
+      calls++;
+      if (calls === 1) {
+        // 模拟首轮核对尚未看到迟到回执，在途期间磁盘才落盘。
+        await gate.promise;
+        return null;
+      }
+      const proof = await native.reconcile!(record);
+      if (proof && !bumpedRead) {
+        // 模拟用户在核对完成、写库之前点击已读导致 revision 递增。
+        bumpedRead = true;
+        await store.commandUserAction({
+          action: 'read',
+          sessionId: record.sessionId,
+          executionId: record.executionId,
+        });
+      }
+      return proof;
+    };
+
+    const firstPass = commands.reconcile();
+    await delay(20);
+    // 在首轮核对进行中写出迟到的已核实完成回执。
+    await writeFile(
+      join(control, stuck.executionId + '.json'),
+      JSON.stringify({
+        phase: 'finished',
+        reason: '',
+        verified: true,
+        startedAt: stuck.startedAt + 30_000,
+        pid: 68384,
+        exitCode: 137,
+      }),
+    );
+    const secondPass = commands.reconcile();
+    gate.resolve();
+    await Promise.all([firstPass, secondPass]);
+
+    assert.equal(calls, 2, '在途期间并发请求的核对必须补跑新一轮，不能被首轮空结果吞掉');
+    assert.equal(bumpedRead, true);
+    const recovered = await failed.record();
+    assert.equal(recovered.status, 'failed');
+    assert.equal(recovered.cleanupState, 'verified');
+    assert.equal(recovered.pid, 68384);
+    assert.equal(recovered.exitCode, 137);
+    assert.equal(recovered.terminationReason, 'SPAWN_UNCONFIRMED');
+    assert.equal((await store.listCommands({ active: true })).length, 0);
+
+    // 解封后新命令立即可以执行，不再阻塞。
+    const next = await start({ command: 'echo ok' }, 'full');
+    await delay(30);
+    handles.at(-1)!.finish();
+    await next.done;
+    assert.equal((await next.record()).status, 'exited');
+  }));
+
+test('工作区写锁与回退门禁：未确认命令区分 shell 与写工具报错，迟到回执落盘后即时核对放行', () =>
+  fixture(async ({ start, driver, directory, commands, store, handles }) => {
+    const originalStart = driver.start;
+    driver.start = async () => {
+      throw new CommandError('SPAWN_UNCONFIRMED');
+    };
+    const failed = await start({ command: 'blocked command' }, 'full');
+    await failed.done;
+    driver.start = originalStart;
+    const stuck = await failed.record();
+    const control = join(directory, 'control');
+    const native = createCommandProcessDriver({
+      controlDirectory: control,
+      readBootTime: async () => stuck.startedAt - 10_000,
+    });
+    driver.reconcile = native.reconcile;
+
+    // 1. 回执尚未落盘时：shell 放行给 commands.shell() 报 EXECUTOR_BUSY；Write/Edit 与回退报带明确原因的错误。
+    await assertWorkspaceWriteAllowed({
+      store,
+      commands,
+      toolName: 'shell',
+      workspaceId: stuck.workspaceId,
+      signal: new AbortController().signal,
+    });
+    const busyShell = await start({ command: 'preview' }, 'full');
+    await busyShell.done;
+    assert.equal((await busyShell.tool()).errorCode, 'EXECUTOR_BUSY');
+    assert.match((await busyShell.tool()).errorMessage!, /当前会话的执行或清理结果尚未确认/);
+
+    await assert.rejects(
+      assertWorkspaceWriteAllowed({
+        store,
+        commands,
+        toolName: 'Edit',
+        workspaceId: stuck.workspaceId,
+        signal: new AbortController().signal,
+      }),
+      (error: unknown) =>
+        error instanceof FileReadError &&
+        error.code === 'subagent-command-owns-workspace' &&
+        /尚未确认/.test(error.detail ?? ''),
+    );
+    await assert.rejects(
+      assertFileRewindAllowed({ store, commands }),
+      (error: unknown) =>
+        error instanceof FileReadError &&
+        error.code === 'subagent-command-owns-workspace' &&
+        /尚未确认/.test(error.detail ?? ''),
+    );
+
+    // 2. 迟到回执落盘后：Write/Edit 门禁直接触发即时核对并放行，无需等待 60 秒定时器。
+    await writeFile(
+      join(control, stuck.executionId + '.json'),
+      JSON.stringify({
+        phase: 'finished',
+        reason: '',
+        verified: true,
+        startedAt: stuck.startedAt + 12_000,
+        pid: 4242,
+        exitCode: 137,
+      }),
+    );
+    await assertWorkspaceWriteAllowed({
+      store,
+      commands,
+      toolName: 'Write',
+      workspaceId: stuck.workspaceId,
+      signal: new AbortController().signal,
+    });
+    await assertFileRewindAllowed({ store, commands });
+    assert.equal((await failed.record()).cleanupState, 'verified');
+
+    // 3. 活跃运行中的命令占用同一工作区时：Write/Edit 报错说明为“正在运行”，非“尚未确认”。
+    const running = await start(
+      { command: 'dev server', run_in_background: true, wait_for_output_ms: 0 },
+      'full',
+    );
+    await running.done;
+    const activeRecord = await running.record();
+    await assert.rejects(
+      assertWorkspaceWriteAllowed({
+        store,
+        commands,
+        toolName: 'Write',
+        workspaceId: activeRecord.workspaceId,
+        signal: new AbortController().signal,
+      }),
+      (error: unknown) =>
+        error instanceof FileReadError &&
+        error.code === 'subagent-command-owns-workspace' &&
+        /正在运行/.test(error.detail ?? ''),
+    );
+    handles.at(-1)!.finish();
+    await delay(50);
+  }));
+
+test(
+  'Windows 完全访问启动前收到停止信号时同步中止且不执行目标命令',
+  { skip: process.platform !== 'win32', timeout: 30000 },
+  async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'limea-win-stop-before-start-'));
+    try {
+      const helper = join(
+        process.env.SystemRoot ?? 'C:\\Windows',
+        'System32/WindowsPowerShell/v1.0/powershell.exe',
+      );
+      const marker = join(directory, 'must-not-exist.txt');
+      const status = join(directory, 'status.json');
+      const scriptPath = join(directory, 'run.ps1');
+      const script = windowsJobScript(
+        process.execPath,
+        ['-e', `require('node:fs').writeFileSync(${JSON.stringify(marker)}, 'ran')`],
+        directory,
+        status,
+        false,
+        10_000,
+      );
+      await writeFile(scriptPath, script, 'utf8');
+      const child = spawn(
+        helper,
+        ['-NoLogo', '-NoProfile', '-NonInteractive', '-File', scriptPath],
+        {
+          cwd: directory,
+          env: commandEnvironment(),
+          windowsHide: true,
+          stdio: ['pipe', 'pipe', 'pipe'],
+        },
+      );
+      child.stdout.resume();
+      child.stderr.resume();
+      // 模拟宿主等待超时：在 PowerShell 完成 Add-Type 前发送 stop 并关闭控制管道。
+      child.stdin.end('stop\n');
+      const [code] = (await once(child, 'close')) as [number | null];
+      assert.equal(code, 125);
+      assert.equal(existsSync(marker), false, '启动前已停止时不得启动或恢复目标命令');
+      const receipt = JSON.parse(await readFile(status, 'utf8')) as {
+        phase?: string;
+        started?: boolean;
+        verified?: boolean;
+        errorStep?: string;
+      };
+      assert.equal(receipt.phase, 'failed');
+      assert.equal(receipt.started, false);
+      assert.equal(receipt.verified, true);
+      assert.equal(receipt.errorStep, 'CancelledBeforeStart');
+    } finally {
+      assert.ok(directory.startsWith(join(tmpdir(), 'limea-win-stop-before-start-')));
+      await rm(directory, { recursive: true, force: true });
+    }
+  },
+);
