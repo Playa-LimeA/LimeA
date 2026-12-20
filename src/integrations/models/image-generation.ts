@@ -179,8 +179,9 @@ function buildOpenAiOptionFields(
   }
 
   if (isArkSeedreamService(endpoint, model)) {
-    if (!ratio && res) return { size: res };
-    if (ratio) return { size: SIZE_TABLE[res ?? '2K'][ratio] };
+    const cappedRes = res === '4K' && /seedream-(?:5-5|5-0-pro)/i.test(model) ? '2K' : res;
+    if (!ratio && cappedRes) return { size: cappedRes };
+    if (ratio) return { size: SIZE_TABLE[cappedRes ?? '2K'][ratio] };
     return {};
   }
 

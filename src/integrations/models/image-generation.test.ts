@@ -286,10 +286,10 @@ test('Seedream generations-json 与 xAI edits-json 正确编码参考图和尺�
       return Response.json({ data: [{ b64_json: Buffer.from(reference).toString('base64') }] });
     }),
     endpoint: IMAGE_ARK_DEFAULT_ENDPOINT,
-    model: 'doubao-seedream-5-0-pro',
+    model: 'doubao-seedream-5-5-261028',
     images: [reference],
     aspectRatio: '16:9',
-    resolution: '2K',
+    resolution: '4K',
     beforeSend: async (route) => {
       seedreamRoutes.push(route);
     },
