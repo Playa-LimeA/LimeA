@@ -20,7 +20,8 @@ export const publicPostSchema = z
     channel: z.enum(postChannels),
     title: z.string().trim().min(1).max(64),
     text: z.string().trim().min(1).max(1200),
-    assetId: z.enum(postAssetIds).optional(),
+    // attached 仅表示玩家本轮已选图，不能由模型指定个人资产编号。
+    assetId: z.enum([...postAssetIds, 'attached'] as const).optional(),
     svg: z
       .string()
       .trim()

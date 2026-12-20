@@ -3,6 +3,7 @@ import {
   BriefcaseBusiness,
   CalendarDays,
   Headset,
+  ImagePlus,
   Lightbulb,
   LockKeyhole,
   Megaphone,
@@ -10,6 +11,7 @@ import {
   Reply,
   Send,
   UsersRound,
+  X,
 } from 'lucide-react';
 import {
   approvalProblem,
@@ -23,6 +25,8 @@ import { CharacterAvatar } from '../../../../components/character-avatar';
 import { TeamReplyDots, TeamReplyIndicator } from '../../../team/team-reply-indicator';
 import { ChatMarkdown, ChatTable } from './chat-content';
 import { plainChatText } from './chat-markup';
+import type { AssetItem } from './internet/asset-library';
+import { AssetImage } from './internet/asset-image';
 import { AssetGallery, PostReceipt, withAsset } from './chat-posts';
 import { MeetingRecap, MeetingWelcome, Suggestions, Workload } from './chat-suggestions';
 import { chatTopics } from './chat-topics';
@@ -82,15 +86,35 @@ function ReplyWaiting({ meeting, runId }: { meeting: boolean; runId: string }) {
 }
 
 type ChatProps = Props & {
+  assets: AssetItem[];
+  pictures: ReadonlyMap<string, string>;
+  incoming: string | undefined;
+  received: () => void;
+  pickAsset: () => void;
   selected: number | null;
   onSelect: (id: number) => void;
   openPost: (index: number) => void;
 };
 
-export function Chat({ client, w, selected, onSelect, openPost }: ChatProps) {
+export function Chat({
+  client,
+  w,
+  selected,
+  onSelect,
+  openPost,
+  assets,
+  pictures,
+  incoming,
+  received,
+  pickAsset,
+}: ChatProps) {
   const t = useWords();
-  const [room, setRoom] = useState<ChatRoom>(w.task?.room ?? 'meeting');
+  const [room, setRoom] = useState<ChatRoom>(w.task?.room ?? (incoming ? 'growth' : 'meeting'));
   const [drafts, setDrafts] = useState<Partial<Record<ChatRoom, string>>>({});
+  const [attachments, setAttachments] = useState<Partial<Record<ChatRoom, string>>>({});
+  const attachmentId = attachments[room];
+  const attachment =
+    attachmentId && assets.find((item) => item.id === attachmentId && item.source === 'mine');
   const [seen, setSeen] = useState(
     () => new Map(contacts.map((id) => [id, receipt(w.messages, id)])),
   );
@@ -132,7 +156,8 @@ export function Chat({ client, w, selected, onSelect, openPost }: ChatProps) {
     ? t(suggesting ? 'chatDiscuss' : 'chatFollow')
     : t('chatMessageTo', { name: name(room) });
   let placeholder = inputLabel;
-  if (latest?.status === 'idea') {
+  if (attachment) placeholder = t('chatAttachmentHint');
+  else if (latest?.status === 'idea') {
     placeholder = approvalProblem(w, latest)
       ? t('chatReviseHint')
       : t('chatApproveHint', { cost: money(latest.cost) });
@@ -142,7 +167,7 @@ export function Chat({ client, w, selected, onSelect, openPost }: ChatProps) {
       ? t('chatProposalDiscuss')
       : t('chatProposalMessage', { name: name(room) });
   const canCompose = !client.busy && !w.task && !w.closed && draft.length <= limit;
-  const canSend = canCompose && !!draft.trim();
+  const canSend = canCompose && !!draft.trim() && (!attachmentId || !!attachment);
   const status =
     w.task?.room &&
     t(w.task.failed ? 'chatInterrupted' : 'chatPending', { name: name(w.task.role) });
@@ -184,6 +209,24 @@ export function Chat({ client, w, selected, onSelect, openPost }: ChatProps) {
     setShowTopics(false);
     setTooLong(false);
     setRoom(id);
+  }
+
+  // 从虚拟电脑返回时，只替换当前会话的配图。未发送的附件不进入存档。
+  useLayoutEffect(() => {
+    if (!incoming) return;
+    setAttachments((prev) => ({ ...prev, [room]: incoming }));
+    setDrafts((prev) => ({ ...prev, [room]: withAsset(prev[room] ?? '', null, t) }));
+    received();
+    composer.current?.focus();
+  }, [incoming, room, received, t]);
+
+  function removeAttachment() {
+    setAttachments((prev) => {
+      if (prev[room] !== attachmentId) return prev;
+      const next = { ...prev };
+      delete next[room];
+      return next;
+    });
   }
 
   useLayoutEffect(() => {
@@ -233,9 +276,18 @@ export function Chat({ client, w, selected, onSelect, openPost }: ChatProps) {
     setShowTopics(false);
     setTooLong(false);
     composer.current?.focus();
-    void client.act({ kind: 'ask', role: room, text: draft.trim() }).then((ok) => {
-      if (ok) setDrafts((prev) => (prev[room] === draft ? { ...prev, [room]: '' } : prev));
-    });
+    void client
+      .act({
+        kind: 'ask',
+        role: room,
+        text: draft.trim(),
+        ...(attachment ? { attachmentId: attachment.id } : {}),
+      })
+      .then((ok) => {
+        if (!ok) return;
+        setDrafts((prev) => (prev[room] === draft ? { ...prev, [room]: '' } : prev));
+        if (attachment) removeAttachment();
+      });
   }
 
   return (
@@ -306,13 +358,18 @@ export function Chat({ client, w, selected, onSelect, openPost }: ChatProps) {
                       disabled={!canCompose}
                       select={(id) => {
                         if (composing.current) return;
-                        updateDraft(withAsset(draft, id, t));
+                        if (updateDraft(withAsset(draft, id, t))) removeAttachment();
                         composer.current?.focus();
                       }}
                     />
                   )}
                   {m.postIndex !== undefined && (
-                    <PostReceipt post={w.posts[m.postIndex]} index={m.postIndex} open={openPost} />
+                    <PostReceipt
+                      pictures={pictures}
+                      post={w.posts[m.postIndex]}
+                      index={m.postIndex}
+                      open={openPost}
+                    />
                   )}
                   {m.proposalId !== undefined && (
                     <ProposalCard
@@ -358,6 +415,19 @@ export function Chat({ client, w, selected, onSelect, openPost }: ChatProps) {
         </div>
         {!w.closed && (
           <div className="lw-im-compose">
+            {attachmentId && (
+              <div data-chat-attachment="">
+                {attachment && <AssetImage key={attachment.id} item={attachment} />}
+                <span>{attachment ? attachment.name : t('chatMissingAsset')}</span>
+                <button
+                  data-chat-remove-asset=""
+                  aria-label={t('chatRemoveAsset')}
+                  onClick={removeAttachment}
+                >
+                  <X size={15} aria-hidden />
+                </button>
+              </div>
+            )}
             <textarea
               key={room}
               ref={composer}
@@ -416,6 +486,16 @@ export function Chat({ client, w, selected, onSelect, openPost }: ChatProps) {
                   {draft.length}/{limit}
                 </small>
               )}
+              <button
+                data-chat-pick-asset=""
+                disabled={!canCompose}
+                onClick={pickAsset}
+                title={t('chatPickAsset')}
+                aria-label={t('chatPickAsset')}
+              >
+                <ImagePlus size={18} aria-hidden />
+                <span>{t('chatAssetButton')}</span>
+              </button>
               <button data-action="send" disabled={!canSend} onClick={submit}>
                 <Send size={15} aria-hidden />
                 {t(meeting ? (suggesting ? 'chatStart' : 'chatContinue') : 'send')}

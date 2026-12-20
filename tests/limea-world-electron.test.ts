@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -35,12 +35,40 @@ async function checkDesktop(page: Page) {
     return new Set(images.filter((image) => image.clientWidth > 0).map((image) => image.currentSrc))
       .size;
   });
-  assert.equal(icons, 3);
+  assert.equal(icons, 4);
   const buttons = desk.locator('.wn-icons button, .wn-titlebar .app-window-control');
-  assert.equal(await buttons.count(), 3 + 3);
+  assert.equal(await buttons.count(), 4 + 3);
   for (const button of await buttons.all()) await button.click({ trial: true });
   await page.mouse.move(0, 0);
   return desk;
+}
+
+async function importAsset(net: Page) {
+  await net.locator('[data-app=assets]').click();
+  const library = net.locator('[data-net=assets]');
+  await library.locator('[data-asset-source=mine]').click();
+  await library.locator('[data-asset-action=upload]:enabled').waitFor();
+  const upload = library.locator('input[data-asset-upload]');
+  const png = await readFile(resolve('resources/icon.png'));
+  await upload.setInputFiles([
+    { name: 'valid.png', mimeType: 'image/png', buffer: png },
+    {
+      name: 'broken.png',
+      mimeType: 'image/png',
+      buffer: png.subarray(0, 12),
+    },
+  ]);
+  await library.locator('[data-asset-error]').waitFor();
+  assert.equal(await library.locator('[data-asset-source=mine] small').innerText(), '0');
+  await upload.setInputFiles(resolve('resources/icon.png'));
+  const imported = library.locator('[data-asset-item]').filter({ hasText: 'icon' });
+  await imported.waitFor();
+  await imported.locator('img[src]').evaluate((img: HTMLImageElement) => img.decode());
+  assert.equal(await library.locator('[data-asset-error]').count(), 0);
+  const id = await imported.getAttribute('data-asset-item');
+  assert.ok(id);
+  await library.locator('[data-asset-action=desktop]').click();
+  return id;
 }
 
 async function openEdge(page: Page) {
@@ -606,6 +634,149 @@ async function checkChatPosts(
   assert.ok(await page.locator('[data-day="3"]').isVisible());
 }
 
+async function checkChatAssets(
+  page: Page,
+  openComputer: (trigger: Locator) => Promise<Page>,
+  shot: (name: string, target?: Page) => Promise<void>,
+  importedId: string,
+) {
+  const source = (image: Locator) =>
+    image.evaluate(async (img: HTMLImageElement) => {
+      await img.decode();
+      return img.naturalWidth && img.naturalHeight ? img.currentSrc : '';
+    });
+  const item = `[data-asset-item="${importedId}"]`;
+  const gallery = await openComputer(page.locator('[data-tool=market]'));
+  await gallery.locator('[data-app=assets]').click();
+  const library = gallery.locator('[data-net=assets]');
+  await library.locator('[data-asset-source=starter]').click();
+  const pictures = library.locator('[data-asset-item]');
+  await pictures.nth(10).waitFor();
+  assert.equal(await pictures.count(), 11);
+  await shot('asset-starter', gallery);
+  await library.locator('[data-asset-search]').fill('DeepSeek');
+  await pictures.filter({ hasText: 'DeepSeek' }).click();
+  assert.equal(await pictures.count(), 1);
+  const preview = library.locator('[data-asset-preview]');
+  assert.ok(await source(preview.locator('img')));
+  assert.equal(
+    await library.locator('[data-asset-action=rename], [data-asset-action=trash]').count(),
+    0,
+  );
+  await shot('asset-preview', gallery);
+  await gallery.keyboard.press('Escape');
+  await preview.waitFor({ state: 'hidden' });
+
+  // 把刚才发布的 SVG 海报另存到个人图库，回到团队时仅附图，不自动发消息。
+  await library.locator('[data-asset-source=generated]').click();
+  await pictures.filter({ hasText: '夏日见面会' }).click();
+  const generated = await source(preview.locator('img'));
+  assert.match(generated, /^data:image\/svg\+xml/);
+  await library.locator('[data-asset-action=save]').click();
+  await library.locator('[data-asset-action=rename]').waitFor();
+  const saved = await preview.getAttribute('data-asset-preview');
+  assert.ok(saved && saved !== importedId);
+  await Promise.all([
+    gallery.waitForEvent('close'),
+    library.locator('[data-asset-action=use]').click(),
+  ]);
+  const staff = await assertOfficeSubpage(page, 'staff');
+  const attachment = staff.locator('[data-chat-attachment]');
+  assert.equal(await source(attachment.locator('img')), generated);
+  assert.equal(await staff.locator('[data-room=growth]').getAttribute('aria-pressed'), 'true');
+  assert.equal(await staff.locator('[data-chat-post]').count(), 7);
+  await staff.locator('[data-chat-remove-asset]').click();
+  await attachment.waitFor({ state: 'hidden' });
+
+  // 重启后用原编号找到上传图，重命名和换图都应保留当前私聊与草稿。
+  await staff.locator('[data-room=assistant]').click();
+  const title = '青柠女孩贴纸上新啦';
+  const draft = '在小红薯发布笔记：' + title;
+  const composer = staff.locator('textarea');
+  await composer.fill(draft);
+  const picker = await openComputer(staff.locator('[data-chat-pick-asset]'));
+  await picker.locator('[data-asset-source=mine]').click();
+  assert.equal(await source(picker.locator(`[data-asset-item="${saved}"] img`)), generated);
+  await picker.locator(item).click();
+  const uploaded = await source(picker.locator('[data-asset-preview] img[src]'));
+  assert.ok(uploaded.startsWith('data:image/webp;base64,'));
+  await picker.locator('[data-asset-action=rename]').click();
+  const name = picker.locator('[data-asset-rename]');
+  await name.fill('夏日见面会');
+  await name.press('Enter');
+  await picker.locator('[data-asset-error]').waitFor();
+  const label = '晨风社团迎新贴纸';
+  await name.fill(label);
+  await name.press('Enter');
+  await name.waitFor({ state: 'hidden' });
+  await picker.locator('[data-asset-preview] h3').filter({ hasText: label }).waitFor();
+  await shot('asset-library', picker);
+  await Promise.all([
+    picker.waitForEvent('close'),
+    picker.locator('[data-asset-action=use]').click(),
+  ]);
+  assert.equal(await source(attachment.locator('img[src]')), uploaded);
+  assert.equal(await staff.locator('[data-room=assistant]').getAttribute('aria-pressed'), 'true');
+  assert.equal(await composer.inputValue(), draft);
+  await staff.locator('[data-room=meeting]').click();
+  assert.equal(await attachment.count(), 0);
+  assert.equal(await composer.inputValue(), '');
+  await staff.locator('[data-room=assistant]').click();
+  assert.equal(await composer.inputValue(), draft);
+  assert.equal(await source(attachment.locator('img[src]')), uploaded);
+  await shot('chat-attachment');
+  await composer.press('Enter');
+  const receipt = staff
+    .locator('[data-message=assistant] [data-chat-post]')
+    .filter({ hasText: title });
+  assert.equal(await source(receipt.locator('img[src^="data:image/webp"]')), uploaded);
+  assert.equal(await attachment.count(), 0);
+
+  const net = await openComputer(receipt);
+  const article = net.locator('[data-website=notes] [data-article^=live-] article');
+  const cover = article.locator('.xs-album img');
+  assert.equal(await article.locator('h2').innerText(), title);
+  assert.ok(!(await article.innerText()).includes(label));
+  assert.equal(await source(cover), uploaded);
+  await shot('post-attachment', net);
+
+  // 回收只隐藏可选素材，已发布的帖子依旧可以加载原图。
+  await net.locator('[data-browser=close]').click();
+  await net.locator('[data-app=assets]').click();
+  await net.locator('[data-asset-source=mine]').click();
+  await net.locator(item).filter({ hasText: label }).click();
+  await net.locator('[data-asset-action=trash]').click();
+  await net.locator(item).waitFor({ state: 'hidden' });
+  await receipt.click();
+  assert.equal(await source(cover), uploaded);
+  await net.locator('[data-browser=close]').click();
+  await net.locator('[data-app=assets]').click();
+  await net.locator('[data-asset-source=trash]').click();
+  await net.locator(item).click();
+  await net.locator('[data-asset-action=restore]').click();
+  await net.locator('[data-asset-action=rename]').waitFor();
+  await net.locator(`[data-asset-preview="${importedId}"] h3`).filter({ hasText: label }).waitFor();
+  // 扶持素材是只读原图，重复另存应自动避开同名文件。
+  for (const suffix of ['', ' (2)']) {
+    await net.locator('[data-asset-source=starter]').click();
+    await net.locator('[data-asset-item=deepseek]').click();
+    const original = await source(net.locator('[data-asset-preview] img'));
+    await net.locator('[data-asset-action=save]').click();
+    await net.locator('[data-asset-action=rename]').waitFor();
+    assert.equal(
+      await net.locator('[data-asset-preview] h3').innerText(),
+      'DeepSeek · 鲸鱼工作室' + suffix,
+    );
+    assert.equal(await source(net.locator('[data-asset-preview] img')), original);
+  }
+  await net.keyboard.press('F2');
+  await net.locator('[data-asset-rename]').waitFor();
+  await net.keyboard.press('Escape');
+  await net.locator('[data-asset-action=rename]').waitFor();
+  await net.close();
+  await staff.locator('[data-action=office]').click();
+}
+
 async function checkReplyTableLayout(
   page: Page,
   nativeWindow: Awaited<ReturnType<ElectronApplication['browserWindow']>>,
@@ -893,6 +1064,7 @@ test(
         env,
       });
     let latestTopic = '';
+    let importedId = '';
     try {
       for (const restart of [false, true]) {
         const app = await launch();
@@ -1004,6 +1176,7 @@ test(
               await net.evaluate(() => window.location.assign('data:text/plain,blocked'));
               const desk = await checkDesktop(net);
               await shot('desktop', net);
+              importedId = await importAsset(net);
               await desk.locator('[data-app=projects]').click();
               await net.locator('[data-net=projects] [data-folder-empty]').waitFor();
               assert.equal(await net.locator('[data-project-folder]').count(), 0);
@@ -1769,6 +1942,7 @@ test(
               await net.close();
               await checkChatRejection(page, shot);
               await checkChatPosts(page, openComputer, shot);
+              await checkChatAssets(page, openComputer, shot, importedId);
               for (let i = 4; i <= 30; i++) {
                 await page.locator('[data-action=advance]').click();
                 await page.locator(`[data-day="${i}"]`).waitFor();

@@ -1128,6 +1128,130 @@ const beachThread = {
   text: '你们去过哪些海滩？',
 } as const;
 
+test('本地投稿在五站复用本轮选图，冲突先澄清，普通聊天和草稿不发布', () => {
+  const state = initial('海岛', [], 123);
+  const attachmentId = randomUUID();
+  const ask = (text: string) =>
+    resolveTurn(state, plan(state, { ...noteIssue, text, attachmentId }, randomUUID(), 0));
+  for (const [instruction, channel] of [
+    ['在小红薯发布笔记', 'notes'],
+    ['在抖映发视频', 'shorts'],
+    ['在B站投稿', 'video'],
+    ['在知呼提问', 'question'],
+    ['在论坛发帖', 'forum'],
+  ]) {
+    const done = ask(instruction + '：夏日');
+    assert.deepEqual(done.posts.at(-1), {
+      day: state.day,
+      author: 'growth',
+      channel,
+      title: '夏日',
+      text: '夏日',
+      libraryId: attachmentId,
+    });
+    assert.equal(done.messages.at(-1)?.postIndex, state.posts.length);
+    assert.ok(!JSON.stringify(done.messages).includes(attachmentId));
+  }
+  for (const text of [
+    '在贴吧发帖：夏日，纯文字',
+    '在B站投稿：夏日，配SVG海报',
+    '用 gpt 配图，在贴吧发帖：夏日',
+  ]) {
+    const done = ask(text);
+    assert.deepEqual(done.posts, state.posts);
+    assert.match(done.messages.at(-1)!.text, /取消选图/);
+  }
+  for (const text of ['今天怎么样？', '在贴吧发帖：夏日，先给我看', '> 在贴吧发帖：夏日\n先不发']) {
+    assert.deepEqual(ask(text).posts, state.posts);
+  }
+});
+
+test('私聊拒绝无图冒用、换图或忽略附件，只有合法本轮选图可落入动态', async (t) => {
+  const attachmentId = randomUUID();
+  const selected = { ...noteIssue, attachmentId };
+  const attached = { ...beachNote, assetId: 'attached' } as const;
+  const drafts = [attached, beachNote, beachThread, attached];
+  const requests: Parameters<GameModelGateway['request']>[0][] = [];
+  const f = await fixture(t, async (req) => {
+    requests.push(req);
+    return { value: req.publishPost?.({ note: '收到。', post: drafts.shift()! }) ?? output };
+  });
+  const start = await f.run({
+    op: 'create-match',
+    company: '海岛',
+    assignments: [{ role: 'growth', characterId: 'c1', instruction: '' }],
+  });
+  await assert.rejects(
+    f.action(start, { ...selected, attachmentId: 'file:///image.png' }),
+    z.ZodError,
+  );
+  let current = start;
+  for (const command of [noteIssue, selected, { ...selected, text: forumIssue.text }]) {
+    await f.action(current, command);
+    const failed = await f.wait((v) => !!v.task?.failed);
+    assert.deepEqual(failed.posts, start.posts);
+    current = await f.action(failed, { kind: 'cancel' });
+  }
+  await f.action(current, selected);
+  const done = await f.wait((v) => !v.task && v.posts.length > start.posts.length);
+  assert.deepEqual(done.posts.at(-1), {
+    day: start.day,
+    author: 'growth',
+    channel: 'notes',
+    title: beachNote.title,
+    text: beachNote.text,
+    libraryId: attachmentId,
+  });
+  assert.match(requests.at(-1)!.prompt, /post\.assetId="attached"/);
+  assert.equal(requests.at(-1)?.listAssets, undefined);
+  await f.action(done, { ...selected, text: '下一步做什么？' });
+  const chat = await f.wait((v) => !v.task && v.messages.length === 4);
+  assert.deepEqual(chat.posts, done.posts);
+  assert.equal(requests.at(-1)?.publishPost, undefined);
+  assert.ok(!JSON.stringify(requests).includes(attachmentId));
+});
+
+test('选图会议对所有成员隐藏编号，后续发言失败只在重启重试完成后发布一次', async (t) => {
+  const attachmentId = randomUUID();
+  const requests: Parameters<GameModelGateway['request']>[0][] = [];
+  const f = await fixture(t, async (req) => {
+    requests.push(req);
+    if (requests.length === 2) throw new Error('offline');
+    return {
+      value:
+        req.publishPost?.({ note: '收到。', post: { ...beachThread, assetId: 'attached' } }) ??
+        output,
+    };
+  });
+  const start = await f.run({
+    op: 'create-match',
+    company: '海岛',
+    assignments: [
+      { role: 'product', characterId: 'c1', instruction: '' },
+      { role: 'studio', characterId: 'c1', instruction: '' },
+    ],
+  });
+  await f.action(start, { ...forumIssue, attachmentId });
+  const failed = await f.wait((v) => !!v.task?.failed);
+  assert.deepEqual(failed.posts, start.posts);
+  await f.restart();
+  const resumed = await f.run({ op: 'resume', matchId: start.id });
+  await f.action(resumed, { kind: 'retry' });
+  const done = await f.wait((v) => !v.task && v.messages.length === 5);
+  assert.deepEqual(done.posts, [
+    ...start.posts,
+    { day: start.day, author: 'product', ...beachThread, libraryId: attachmentId },
+  ]);
+  assert.deepEqual(
+    requests.map((req) => !!req.publishPost),
+    [true, false, false],
+  );
+  assert.ok(!JSON.stringify(requests).includes(attachmentId));
+  await f.restart();
+  const loaded = await f.run({ op: 'resume', matchId: done.id });
+  assert.deepEqual(loaded.posts, done.posts);
+});
+
 test('本地按关键词列出角色图片和提示词，带图提案仍交给提案工具', () => {
   const state = initial('海岛', [], 123);
   const ask = (text: string) =>

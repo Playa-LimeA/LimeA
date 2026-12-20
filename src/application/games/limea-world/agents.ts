@@ -268,6 +268,8 @@ export function materials(s: State, t: Turn, r: Role) {
   if (publication && publication.seat === r)
     return { ...publicInfo, company: s.company, request: publication.body };
   const target = !otherRoom && revisionTarget(s, t, r);
+  // 只提供本轮文字，会议中其他成员和普通私聊也不应获取资产库引用。
+  const request = cmd.kind === 'ask' ? { kind: cmd.kind, role: cmd.role, text: cmd.text } : cmd;
   return {
     ...publicInfo,
     company: s.company,
@@ -284,7 +286,7 @@ export function materials(s: State, t: Turn, r: Role) {
           ? '根据市场主动提交新提案'
           : otherRoom
             ? undefined
-            : cmd,
+            : request,
   };
 }
 function direction(s: State, t: Turn, r: Role, allowFollowup: boolean) {

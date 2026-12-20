@@ -3,6 +3,8 @@ import { createPortal } from 'react-dom';
 import { computerFrame } from '../../../../../../../shared/games/limea-world/computer';
 import { WindowControlButtons } from '../../../../../components/window-controls';
 import { useWords } from '../panels';
+import type { AssetItem, AssetLibrary } from './asset-library';
+import { AssetManager } from './asset-manager';
 import { useBrowser, type Page, type PublicWorld } from './browser';
 import { Market } from './market';
 import { ProjectFolders, type Directory, type FolderEntry } from './project-folders';
@@ -52,7 +54,7 @@ export function useComputer(matchId: string | undefined) {
   const popup = session?.matchId === matchId ? session?.popup : undefined;
   const [failed, setFailed] = useState(false);
   // 本地目录只记录层级和项目编号，不进入浏览器历史、地址栏或公开搜索。
-  const [directory, setDirectory] = useState<Directory>(null);
+  const [directory, setDirectory] = useState<Directory | 'assets'>(null);
   const browser = useBrowser();
   const { canBack, step } = browser;
   useEffect(() => {
@@ -72,6 +74,7 @@ export function useComputer(matchId: string | undefined) {
   useEffect(() => {
     if (!popup) return;
     const onKey = (event: KeyboardEvent) => {
+      if (directory === 'assets') return;
       if (event.key !== 'Escape' || event.isComposing || event.keyCode === 229) return;
       event.preventDefault();
       if (directory !== null) setDirectory(directory === 'root' ? null : 'root');
@@ -82,7 +85,7 @@ export function useComputer(matchId: string | undefined) {
     return () => popup.removeEventListener('keydown', onKey);
   }, [popup, canBack, step, directory]);
 
-  function open(start?: Page) {
+  function open(start?: Page | 'assets') {
     if (!matchId) return;
     setFailed(false);
     let created: Window | null = null;
@@ -90,12 +93,13 @@ export function useComputer(matchId: string | undefined) {
       created = window.open('about:blank', computerFrame, 'popup');
       if (created && !created.closed) {
         prepareDesktop(created);
-        setDirectory(null);
-        browser.reset(start);
+        setDirectory(start === 'assets' ? 'assets' : null);
+        browser.reset(start === 'assets' ? undefined : start);
         setSession({ matchId, popup: created });
       } else if (popup && !popup.closed) {
         // 已有窗口会被唤回。普通点击保留站点，新闻入口直接前往相应文章。
-        if (start) {
+        if (start === 'assets') setDirectory('assets');
+        else if (start) {
           setDirectory(null);
           browser.go(start);
         }
@@ -107,16 +111,40 @@ export function useComputer(matchId: string | undefined) {
       setFailed(true);
     }
   }
-  function desktop(world: PublicWorld, folders: readonly FolderEntry[]) {
+  function desktop(
+    world: PublicWorld,
+    folders: readonly FolderEntry[],
+    library: AssetLibrary,
+    onUse?: (item: AssetItem) => void,
+  ) {
     if (!popup || popup.closed) return null;
     const title = t('market') + ' · ' + world.company;
     return createPortal(
       <div className="lw" data-computer="">
         <title>{title}</title>
         {directory === null ? (
-          <Market browser={browser} world={world} onProjects={() => setDirectory('root')}>
+          <Market
+            browser={browser}
+            world={world}
+            onProjects={() => setDirectory('root')}
+            onAssets={() => setDirectory('assets')}
+          >
             <ComputerButtons popup={popup} />
           </Market>
+        ) : directory === 'assets' ? (
+          <AssetManager
+            library={library}
+            close={() => setDirectory(null)}
+            canUse={!!onUse}
+            use={(item) => {
+              if (!onUse) return;
+              onUse(item);
+              popup.close();
+              window.focus();
+            }}
+          >
+            <ComputerButtons popup={popup} />
+          </AssetManager>
         ) : (
           <ProjectFolders
             entries={folders}

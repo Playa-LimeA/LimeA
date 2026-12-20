@@ -319,7 +319,9 @@ export function createWorldService(deps: Deps): RoutedGameService<WorldRequest> 
               ...(live ? { onReplyPreview: live.update } : {}),
               ...(canSubmitProposal(run.state, task, seat) ? { submitProposal } : {}),
               ...(publisher && post.kind === 'publish' ? { publishPost } : {}),
-              ...(publisher && allowFollowup ? { listAssets } : {}),
+              ...(publisher && allowFollowup && (post.kind === 'assets' || !post.attachmentId)
+                ? { listAssets }
+                : {}),
               ...(!post && revisionTarget(run.state, task, seat) ? { reviseProposal } : {}),
               ...(decision?.kind === 'approve' ? { approveProposal: decide } : {}),
               ...(decision?.kind === 'reject' ? { rejectProposal: decide } : {}),

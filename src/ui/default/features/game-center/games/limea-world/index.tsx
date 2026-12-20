@@ -6,6 +6,7 @@ import './world.css';
 import { Chat } from './conversations';
 import { Projects } from './proposals';
 import { useComputer } from './internet/computer';
+import { useAssetLibrary } from './internet/asset-library';
 import { Office } from './scene';
 import { useWorld } from './client';
 import { Brand, History, Ledger, Saves, Setup, money, useWords } from './panels';
@@ -40,6 +41,8 @@ export default function WorldPage(props: GamePageProps) {
     panel === 'staff' && selected !== null ? w?.projects.find((p) => p.id === selected) : null;
   const section = fromChat ? (fromChat.status === 'idea' ? 'ideas' : 'projects') : panel;
   const computer = useComputer(w?.id);
+  const { library, pictures } = useAssetLibrary(w?.posts);
+  const [incoming, setIncoming] = useState<string>();
   const dock = useRef<HTMLElement>(null);
   const previousPanel = useRef<Panel | null>(null);
   const active = w?.projects.filter((p) => p.status === 'active') ?? [];
@@ -80,6 +83,7 @@ export default function WorldPage(props: GamePageProps) {
   }, [panel, selected, backToOffice]);
   useEffect(() => {
     backToOffice();
+    setIncoming(undefined);
   }, [w?.id, backToOffice]);
 
   return (
@@ -208,6 +212,11 @@ export default function WorldPage(props: GamePageProps) {
               <div className="lw-scroll">
                 {panel === 'staff' && (
                   <Chat
+                    assets={library.items}
+                    pictures={pictures}
+                    incoming={incoming}
+                    received={() => setIncoming(undefined)}
+                    pickAsset={() => computer.open('assets')}
                     client={client}
                     w={w}
                     selected={fromChat?.id ?? null}
@@ -238,6 +247,7 @@ export default function WorldPage(props: GamePageProps) {
               {
                 company: w.company,
                 posts: w.posts,
+                pictures,
                 followers: w.followers,
                 heat: w.heat,
                 rivals: w.rivals,
@@ -249,6 +259,13 @@ export default function WorldPage(props: GamePageProps) {
                   project,
                   author: w.people.find((a) => a.role === project.author)?.name,
                 })),
+              library,
+              w.closed || task || busy
+                ? undefined
+                : (item) => {
+                    setIncoming(item.id);
+                    open('staff');
+                  },
             )}
           {task && (
             <div className="lw-notice lw-glass" role="status">

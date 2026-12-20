@@ -11,10 +11,10 @@ import { postImage } from './internet/post-image';
 import { useWords } from './panels';
 
 // 只替换按钮加入的配图指令，保留正文中提到的其他角色名。
-export function withAsset(draft: string, id: PostAssetId, t: ReturnType<typeof useWords>) {
-  const prefix = t('chatAssetPrefix', { id });
+export function withAsset(draft: string, id: PostAssetId | null, t: ReturnType<typeof useWords>) {
+  const prefix = id ? t('chatAssetPrefix', { id }) : '';
   if (!draft.trim()) return prefix;
-  const suffix = t('chatAssetSuffix', { id });
+  const suffix = id ? t('chatAssetSuffix', { id }) : '';
   for (const previous of postAssetIds) {
     const start = t('chatAssetPrefix', { id: previous });
     if (draft.startsWith(start)) return prefix + draft.slice(start.length);
@@ -68,14 +68,16 @@ export function PostReceipt({
   post,
   index,
   open,
+  pictures,
 }: {
   post: World['posts'][number] | undefined;
   index: number;
   open: (index: number) => void;
+  pictures: ReadonlyMap<string, string>;
 }) {
   const t = useWords();
   if (!post?.title) return null;
-  const image = postImage(post);
+  const image = postImage(post, pictures);
   return (
     <button className="lw-chat-post" data-chat-post={index} onClick={() => open(index)}>
       {image ? <img src={image} alt="" /> : <FileText size={24} aria-hidden />}

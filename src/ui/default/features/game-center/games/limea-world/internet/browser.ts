@@ -109,4 +109,4 @@ export type Browser = ReturnType<typeof useBrowser>;
 export type PublicWorld = Pick<
   WorldView,
   'company' | 'day' | 'posts' | 'rivals' | 'heat' | 'followers'
->;
+> & { pictures?: ReadonlyMap<string, string> };

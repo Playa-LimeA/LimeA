@@ -29,16 +29,17 @@ const sites: Record<PostChannel, RegExp> = {
 type Request = { seat: Role; body: string } & (
   | { kind: 'assets' }
   | { kind: 'clarify'; reason: string }
-  | { kind: 'publish'; channel: PostChannel }
+  | { kind: 'publish'; channel: PostChannel; attachmentId?: string }
 );
+type Publication = Extract<Request, { kind: 'publish' }>;
 
 // 素材卡只向草稿填入一种可编辑的指令，不占用另一份会话状态。
 const imagePrefix = /^(?:用\s*([a-z]+)\s*配图|use image ([a-z]+))\s*[,，]\s*/i;
 const imageSuffix =
-  /[,，]\s*(?:配图\s*([a-z]+)|image ([a-z]+)|配\s*svg\s*海报|不配图|纯文字)\s*[。.!！]?$/i;
+  /[,，]\s*(?:配图\s*([a-z]+)|image ([a-z]+)|配\s*svg\s*海报|不配图|纯文字|只发文字|无需配图|不要配图)\s*[。.!！]?$/i;
 function imageChoice(body: string) {
   const tag = imageSuffix.exec(body) ?? imagePrefix.exec(body);
-  if (/纯文字|不配图|无需配图|不要配图/.test(body)) return 'text';
+  if (/纯文字|只发文字|不配图|无需配图|不要配图/.test(body)) return 'text';
   if (/配\s*svg\s*海报|用\s*svg\s*(?:画|绘|配|做|制作)/i.test(body)) return 'svg';
   return (tag?.[1] ?? tag?.[2])?.toLowerCase();
 }
@@ -101,14 +102,28 @@ export function postRequest(t: Turn): Request | undefined {
       reason: '请指定一个要发布的平台，例如“在小红薯发布笔记：夏日桌搭”。',
     };
   const channel = candidates[0]!;
-  if (needsImage(channel) && imageChoice(body) === 'text')
+  const choice = imageChoice(body);
+  if (cmd.attachmentId && choice)
+    return {
+      seat,
+      body,
+      kind: 'clarify',
+      reason: '已选择资产库图片，请移除文字里的配图或纯文字要求，或先取消选图再发布。',
+    };
+  if (needsImage(channel) && choice === 'text')
     return {
       seat,
       body,
       kind: 'clarify',
       reason: '这个平台需要配图。可以先说“列出可用配图”，或到百渡贴吧、知呼发纯文字。',
     };
-  return { seat, body, kind: 'publish', channel };
+  return {
+    seat,
+    body,
+    kind: 'publish',
+    channel,
+    ...(cmd.attachmentId && { attachmentId: cmd.attachmentId }),
+  };
 }
 
 function matches(query: string) {
@@ -150,20 +165,35 @@ export function postGuide(request: Request, seat: Role, allowLookup: boolean) {
       ' 只向老板介绍素材，不发布。请按需查询，AI 娘合集可查 ai娘。结果会自动展示配图，想看提示词时用 prompt，答复不用复述提示词。' +
       (!allowLookup ? listPostAssets({ kind: 'all' }).feedback : '')
     );
-  return [
+  const instructions = [
     '仅按老板本轮明确指令，用公司账号在游戏虚拟站点发布一条内容。只是在讨论、要求草稿或指令不清时用 respond 追问，不发布。',
     '调用 ' +
       publishPostName +
       ' 一次即交稿。post.channel 必须为 ' +
       request.channel +
       '，title 为 64 字内标题，text 为 1200 字内的公开正文。note 单独回复老板，整轮完成后才发布。禁止公开私信、财务和内部企划。',
+  ];
+  if (request.attachmentId)
+    return [
+      ...instructions,
+      '老板已在本机选图，必须填 post.assetId="attached"，不要填写 post.svg。你看不到图片，请按老板的文字写稿，不猜测画面、不在正文写配图标记。',
+    ].join('\n');
+  return [
+    ...instructions,
     needsImage(request.channel)
       ? '必须配图，视频使用静态封面。'
       : '可以只发文字，纯文字时省略配图字段。',
-    '配图二选一：post.assetId 选本地图片编号，或直接编写 post.svg。无外链和额外生图。按指定的配图编号、SVG 或纯文字要求交稿，配图指令不写入标题或正文。常用素材 deepseek 鲸鱼、claude 编程、gpt 星图、gemini 猫耳、qwen 千问、desk 桌面。',
+    '本轮没有附件，禁止使用 attached。配图二选一：post.assetId 选本地图片编号，或直接编写 post.svg。无外链和额外生图。按指定的配图编号、SVG 或纯文字要求交稿，配图指令不写入标题或正文。常用素材 deepseek 鲸鱼、claude 编程、gpt 星图、gemini 猫耳、qwen 千问、desk 桌面。',
     lookup,
     postSvgGuide,
   ].join('\n');
+}
+
+function validatePicture(request: Publication, post: ChatPost['post']) {
+  const choice = imageChoice(request.body);
+  const selected = post.assetId ?? (post.svg ? 'svg' : 'text');
+  if ((selected === 'attached') !== !!request.attachmentId || (choice && choice !== selected))
+    throw new Error('game-post-image');
 }
 
 export function publicationReply(t: Turn, seat: Role, input: ChatPost) {
@@ -171,9 +201,7 @@ export function publicationReply(t: Turn, seat: Role, input: ChatPost) {
   const { note, post } = chatPostSchema.parse(input);
   if (request?.kind !== 'publish' || request.seat !== seat || post.channel !== request.channel)
     throw new Error('game-post-unavailable');
-  const choice = imageChoice(request.body);
-  const selected = post.assetId ?? (post.svg ? 'svg' : 'text');
-  if (choice && choice !== selected) throw new Error('game-post-image');
+  validatePicture(request, post);
   // 兼容游戏的普通答复结构，真实站点只取经过校验的 post.channel。
   const reply = {
     title: '团队投稿',
@@ -210,7 +238,7 @@ function localSelection(body: string) {
   return { ids: matches(query), prompts: /提示词|prompts?/i.test(body) };
 }
 
-function localPost({ body, channel }: Request & { kind: 'publish' }): ChatPost['post'] | undefined {
+function localPost({ body, channel, attachmentId }: Publication): ChatPost['post'] | undefined {
   // 本地模式只刊登玩家给出的正文，避免把聊天指令直接当成帖子。
   const text = body
     .match(/[:：\n]([\s\S]+)$/)?.[1]
@@ -219,6 +247,7 @@ function localPost({ body, channel }: Request & { kind: 'publish' }): ChatPost['
   const choice = imageChoice(body);
   if (!text || (needsImage(channel) && choice === 'text')) return;
   const title = Array.from(text.split('\n')[0]!).slice(0, 32).join('');
+  if (attachmentId) return { channel, title, text, assetId: 'attached' };
   if (choice === 'text') return { channel, title, text };
   if (choice === 'svg') {
     const caption = Array.from(title)
@@ -263,11 +292,16 @@ export function finishPublication(s: World, t: Turn, lines: World['messages']) {
         ? '本轮没有发布成功，请重新确认平台和内容。'
         : '请在冒号后写出要发布的正文。视频、短片和笔记需要配图。';
     } else {
-      const { assetId, svg, ...post } = publicPostSchema.parse(draft);
+      const checked = publicPostSchema.parse(draft);
+      validatePicture(request, checked);
+      const { assetId, svg, ...post } = checked;
       if (post.channel !== request.channel) throw new Error('game-post-channel');
-      const picture = svg ? { svg: sanitizePostSvg(svg)! } : assetId ? { assetId } : {};
+      const published: World['posts'][number] = { ...post, day: s.day, author: seat };
+      if (assetId === 'attached') published.libraryId = request.attachmentId!;
+      else if (assetId) published.assetId = assetId;
+      else if (svg) published.svg = sanitizePostSvg(svg)!;
       line.postIndex = s.posts.length;
-      s.posts.push({ ...post, ...picture, day: s.day, author: seat });
+      s.posts.push(published);
       if (!answer) line.text = '已用公司账号发布，可以点开查看原帖。';
     }
   }

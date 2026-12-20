@@ -1,8 +1,10 @@
+import { assetsEn, assetsZh } from './limea-world-assets.ts';
 import { douyingEn, douyingZh } from './limea-world-douying.ts';
 import { notesEn, notesZh } from './limea-world-notes.ts';
 import { zhihuEn, zhihuZh } from './limea-world-zhihu.ts';
 
 export const webZh = {
+  ...assetsZh,
   ...douyingZh,
   ...notesZh,
   ...zhihuZh,
@@ -111,6 +113,7 @@ export const webZh = {
   netAddress: '地址栏',
 };
 export const webEn: Record<keyof typeof webZh, string> = {
+  ...assetsEn,
   ...douyingEn,
   ...notesEn,
   ...zhihuEn,

@@ -46,6 +46,7 @@ const command = z.discriminatedUnion('kind', [
     kind: z.literal('ask'),
     role: z.enum([...staff, 'meeting']),
     text: z.string().trim().min(1).max(360),
+    attachmentId: z.uuid().optional(),
   }),
   z.strictObject({ kind: z.literal('advance') }),
   z.strictObject({ kind: z.literal('cancel') }),
@@ -141,6 +142,8 @@ export interface World {
     /** 团队投稿独立填写标题。旧动态及自动上线的项目沿用原有摘要。 */
     title?: string;
     assetId?: PostAssetId;
+    /** 本机资产库的稳定引用。只有渲染端解析图片，不随动态传给模型。 */
+    libraryId?: string;
     svg?: string;
   }[];
   messages: {

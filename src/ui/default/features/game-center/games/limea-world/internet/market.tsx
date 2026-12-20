@@ -16,6 +16,7 @@ import { Brand, useWords } from '../panels';
 import edgeIcon from '../icons/edge.png?url';
 import competitionIcon from '../icons/competition.png?url';
 import projectsIcon from '../icons/projects-folder.png?url';
+import assetsIcon from '../icons/asset-library.png?url';
 import {
   type Browser,
   type PublicWorld,
@@ -66,7 +67,8 @@ function Links({ browser }: { browser: Browser }) {
     </nav>
   );
 }
-function Desktop({ browser, onProjects }: { browser: Browser; onProjects: () => void }) {
+type DesktopActions = { onProjects: () => void; onAssets: () => void };
+function Desktop({ browser, onProjects, onAssets }: { browser: Browser } & DesktopActions) {
   const t = useWords();
   return (
     <>
@@ -83,6 +85,10 @@ function Desktop({ browser, onProjects }: { browser: Browser; onProjects: () => 
         <button data-app="projects" onClick={onProjects}>
           <img src={projectsIcon} alt="" draggable={false} />
           {t('projects')}
+        </button>
+        <button data-app="assets" onClick={onAssets}>
+          <img src={assetsIcon} alt="" draggable={false} />
+          {t('assets')}
         </button>
       </div>
     </>
@@ -358,8 +364,9 @@ function Website(props: View) {
 export function Market({
   children,
   onProjects,
+  onAssets,
   ...props
-}: Props & { children: ReactNode; onProjects: () => void }) {
+}: Props & DesktopActions & { children: ReactNode }) {
   const t = useWords();
   const { browser, world } = props;
   const desktop = browser.page.site === 'desktop';
@@ -370,7 +377,7 @@ export function Market({
         {children}
       </header>
       {desktop ? (
-        <Desktop browser={browser} onProjects={onProjects} />
+        <Desktop browser={browser} onProjects={onProjects} onAssets={onAssets} />
       ) : (
         <BrowserReactions>
           <div className="wn-surface" key={JSON.stringify(browser.page)}>

@@ -46,7 +46,7 @@ export function feed(w: PublicWorld, t: ReturnType<typeof useWords>): Entry[] {
         mine: true,
         body: text,
         cover: motif(post.title + text),
-        post: { image: postImage(post) },
+        post: { image: postImage(post, w.pictures) },
       };
     const mine = author === 'product' || author === 'studio' || author === 'growth';
     const rival =
