@@ -1,13 +1,13 @@
 .tb-site {
   --tb-blue: #2864ea;
-  --tb-ink: #1b2333;
-  --tb-muted: #758197;
-  --tb-line: #edf0f5;
+  --tb-ink: var(--lw-ink);
+  --tb-muted: var(--lw-sub);
+  --tb-line: var(--lw-line);
   --tb-gap: clamp(12px, 1.2cqw, 20px);
   --tb-pad: clamp(16px, 1.5cqw, 24px);
   --tb-head: 68px;
   min-height: 100%;
-  background: #f3f5f9;
+  background: #f3f2fc var(--lw-dots) 0 0 / 20px 20px;
   color: var(--tb-ink);
   font-family: 'Segoe UI', 'Microsoft YaHei', sans-serif;
   overflow-wrap: anywhere;
@@ -64,27 +64,9 @@
   color: var(--tb-blue);
   gap: 9px;
 }
-.tb-logo span {
-  position: relative;
-  display: grid;
-  place-items: center;
-  width: 36px;
-  height: 32px;
-  padding-bottom: 2px;
-  line-height: 1;
-  color: white;
-  font-size: 22px;
-  background: linear-gradient(145deg, #528fff, #2257ed);
-  border-radius: 10px;
-}
-.tb-logo span::after {
-  content: '';
-  position: absolute;
-  left: 7px;
-  bottom: -4px;
-  border: 5px solid transparent;
-  border-top-color: #356cf5;
-  border-left-color: #356cf5;
+.tb-logo .wn-mark {
+  filter: var(--lw-sticker);
+  transform: rotate(-7deg);
 }
 .tb-mast .wn-search {
   width: min(100%, 568px);
@@ -135,7 +117,7 @@
 .tb-panel,
 .tb-card {
   background: white;
-  box-shadow: 0 1px 3px #2c436309;
+  box-shadow: var(--lw-lift);
   border-radius: 12px;
 }
 .tb-left,
@@ -217,12 +199,15 @@
   background: #f5f7fa;
 }
 .tb-nav button[aria-pressed='true'] {
-  color: var(--tb-blue);
+  color: white;
   font-weight: 600;
-  background: #edf4ff;
+  background: var(--tb-blue);
+  box-shadow: 0 3px 0 #26469c;
 }
-.tb-nav button > svg {
-  margin: 0 3px;
+.tb-nav button > img {
+  width: 23px;
+  height: 23px;
+  flex: none;
 }
 .tb-nav h4 {
   margin: 8px 6px 3px;
@@ -231,38 +216,13 @@
   color: var(--tb-muted);
   font-size: 13px;
 }
-.tb-icon {
-  display: grid;
-  place-items: center;
-  width: 24px;
-  height: 24px;
-  color: white;
-  border-radius: 7px;
-  background: linear-gradient(145deg, #69b5ff, #4569ef);
-}
-[data-topic='anime'] .tb-icon {
-  background: linear-gradient(145deg, #ffacc1, #f2619d);
-}
-[data-topic='games'] .tb-icon {
-  background: linear-gradient(145deg, #bc9bff, #7756e5);
-}
-[data-topic='chip'] .tb-icon {
-  background: linear-gradient(145deg, #899bb4, #3a5574);
-}
-[data-topic='studio'] .tb-icon {
-  background: linear-gradient(145deg, #66ddd9, #12a5b9);
-}
-[data-topic='paper'] .tb-icon {
-  background: linear-gradient(145deg, #ffb351, #fb7542);
-}
-[data-topic='photo'] .tb-icon {
-  background: linear-gradient(145deg, #96a5ff, #5961d4);
-}
-[data-topic='street'] .tb-icon {
-  background: linear-gradient(145deg, #85d681, #1ab794);
-}
-[data-topic='audio'] .tb-icon {
-  background: linear-gradient(145deg, #ff9483, #f24d66);
+.tb-tabs::after {
+  content: '';
+  margin-left: auto;
+  width: 52px;
+  height: 32px;
+  background: url('../../icons/mail.svg') center / contain no-repeat;
+  transform: rotate(-8deg);
 }
 .tb-tabs {
   min-height: 56px;
@@ -460,6 +420,8 @@
   padding: 16px 17px;
 }
 .tb-right h3 {
+  width: fit-content;
+  background: url('../../icons/swipe.svg') bottom left / 100% 7px no-repeat;
   gap: 7px;
   line-height: 24px;
   margin-bottom: 10px;

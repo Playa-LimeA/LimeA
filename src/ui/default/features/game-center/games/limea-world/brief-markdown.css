@@ -1,11 +1,8 @@
 .lw .lw-proposal-brief {
   --gutter: clamp(24px, 4.2cqi, 48px);
   padding: 0 var(--gutter) var(--gutter);
-  border-color: #deded9;
-  border-radius: 6px;
-  box-shadow:
-    0 1px 2px #42341d09,
-    0 4px 12px #42341d06;
+  border-radius: 15px;
+  box-shadow: var(--lw-lift);
   min-width: 0;
   user-select: text;
   overflow-wrap: anywhere;
@@ -16,14 +13,13 @@
   gap: 8px;
   margin: 0 calc(-1 * var(--gutter));
   padding: 13px 20px;
+  border-radius: 15px 15px 0 0;
+  background: var(--lw-accent-subtle);
   border-bottom: 1px solid var(--proposal-line);
   font:
     600 13px/1.5 ui-monospace,
     Consolas,
     monospace;
-}
-.lw-brief-file svg {
-  color: var(--lw-accent-ink);
 }
 .lw-brief-file span {
   margin-left: auto;
@@ -59,7 +55,7 @@
 .lw-brief-markdown {
   font-size: 15px;
   line-height: 1.8;
-  color: #303c47;
+  color: #39344f;
 }
 .lw-brief-markdown p {
   line-height: inherit;
@@ -76,8 +72,8 @@
 }
 .lw-brief-markdown h2 {
   font-size: 21px;
-  padding-bottom: 8px;
-  border-bottom: 1px solid var(--proposal-line);
+  width: fit-content;
+  background: url('./icons/swipe.svg') left bottom / 100% 8px no-repeat;
 }
 .lw-brief-markdown h3 {
   font-size: 18px;
@@ -122,7 +118,7 @@
   border-top: 2px solid var(--proposal-line);
 }
 .lw-brief-markdown code {
-  color: #303c47;
+  color: #39344f;
   padding: 0.12em 0.32em;
   font:
     0.9em/1.6 ui-monospace,
@@ -151,7 +147,7 @@
   line-height: 1.6;
 }
 .lw-brief-table :is(td, th) {
-  color: #303c47;
+  color: #39344f;
   padding: 9px 14px;
   border: 1px solid #dce1e6;
   min-width: 5.5em;

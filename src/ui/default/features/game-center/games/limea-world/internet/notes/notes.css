@@ -2,16 +2,16 @@
   --xs-gap: clamp(16px, 1.5cqw, 30px);
   --xs-ink: #efeff0;
   --xs-grey: #aeaeaf;
-  --xs-black: #0a0a0a;
+  --xs-black: #231f29;
   --xs-pink: #ff2c4d;
-  --xs-active: #191919;
+  --xs-active: #3c3246;
   --xs-head: 72px;
   --xs-columns: 5;
   --lw-sub: var(--xs-grey);
   min-height: 100%;
   padding-bottom: 36px;
   color-scheme: dark;
-  background: var(--xs-black);
+  background: var(--xs-black) radial-gradient(#ffffff0f 1px, transparent 1px) 0 0 / 20px 20px;
   color: var(--xs-ink);
 }
 .lw[data-computer] .xs-site :focus-visible {
@@ -35,7 +35,14 @@
 }
 .xs-site .xs-logo {
   justify-self: start;
-  border-radius: 22px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  transform: rotate(-4deg);
+  border-radius: 13px;
+  box-shadow:
+    0 0 0 2px #fff6ed,
+    0 4px 0 #b07b90;
   padding: 5px 11px 6px;
   background: var(--xs-pink);
   font-size: 18px;
@@ -44,6 +51,10 @@
   -webkit-text-stroke: 0.035em;
   line-height: 1.2;
   color: white;
+}
+.xs-logo .wn-mark {
+  width: 22px;
+  height: 22px;
 }
 .xs-top .wn-search {
   width: 100%;
@@ -120,6 +131,12 @@
   background: var(--xs-active);
   color: white;
 }
+.xs-nav button[aria-pressed='true'],
+.xs-tags button[aria-pressed='true'] {
+  background: #ffd2db;
+  color: #522539;
+  box-shadow: 0 3px 0 #ae7081;
+}
 .xs-tags {
   flex-wrap: wrap;
   gap: 2px;
@@ -156,6 +173,27 @@
   border-radius: clamp(11px, 1cqw, 17px);
   background: #1a1a1a;
   container-type: inline-size;
+}
+.xs-grid .xs-cover,
+.xs-others .xs-cover {
+  box-shadow:
+    0 0 0 2px #fff6ed,
+    0 4px 0 #a08a9d;
+}
+.xs-grid button.xs-card:nth-child(4n + 1) {
+  position: relative;
+}
+.xs-grid button.xs-card:nth-child(4n + 1)::before {
+  content: '';
+  position: absolute;
+  width: min(37%, 82px);
+  aspect-ratio: 100/28;
+  top: -9px;
+  left: 7%;
+  transform: rotate(-6deg);
+  z-index: 1;
+  pointer-events: none;
+  background: url('../../icons/tape-art.svg') center / contain no-repeat;
 }
 .xs-cover img,
 .xs-quote {

@@ -6,25 +6,14 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import {
-  ArrowLeft,
-  ChevronRight,
-  FolderPlus,
-  ImageOff,
-  Monitor,
-  PenLine,
-  Search,
-  Send,
-  Trash2,
-  Undo2,
-  Upload,
-  X,
-} from 'lucide-react';
+import { ArrowLeft, ChevronRight, ImageOff, Search, Undo2, Upload, X } from 'lucide-react';
 import { useWords } from '../panels';
-import libraryIcon from '../icons/asset-library.png?url';
-import photosIcon from '../icons/asset-photos.png?url';
-import starterIcon from '../icons/asset-starter.png?url';
-import generatedIcon from '../icons/asset-generated.png?url';
+import trashIcon from '../icons/trash.svg?url';
+import desktopIcon from '../icons/market.svg?url';
+import libraryIcon from '../icons/asset-library.svg?url';
+import photosIcon from '../icons/asset-photos.svg?url';
+import starterIcon from '../icons/asset-starter.svg?url';
+import generatedIcon from '../icons/asset-generated.svg?url';
 import type { AssetItem, AssetLibrary } from './asset-library';
 import { AssetImage } from './asset-image';
 import './asset-manager.css';
@@ -42,7 +31,7 @@ const folders = {
   mine: { label: 'assetMine', icon: photosIcon },
   starter: { label: 'assetStarter', icon: starterIcon },
   generated: { label: 'assetGenerated', icon: generatedIcon },
-  trash: { label: 'assetTrash', icon: null },
+  trash: { label: 'assetTrash', icon: trashIcon },
 } as const;
 
 function errorKey(error: unknown) {
@@ -196,7 +185,7 @@ export function AssetManager({ library, children, close, use: onUse, canUse }: P
             <ArrowLeft size={17} />
           </button>
           <button data-asset-action="desktop" onClick={close}>
-            <Monitor size={16} />
+            <img src={desktopIcon} width="20" alt="" />
             {t('fileDesktop')}
           </button>
           <ChevronRight size={14} />
@@ -226,7 +215,7 @@ export function AssetManager({ library, children, close, use: onUse, canUse }: P
                 aria-label={t(label)}
                 onClick={() => navigate(key)}
               >
-                {icon ? <img src={icon} alt="" draggable={false} /> : <Trash2 size={19} />}
+                <img src={icon} alt="" draggable={false} />
                 <span>{t(label)}</span>
                 <small>{items.filter((item) => item.source === key).length}</small>
               </button>
@@ -479,7 +468,6 @@ function AssetActions({
         disabled={blocked}
         onClick={() => act('save')}
       >
-        <FolderPlus size={15} />
         {t('assetSave')}
       </button>
     );
@@ -492,15 +480,12 @@ function AssetActions({
         title={canUse ? undefined : t('assetCannotUse')}
         onClick={() => act('use')}
       >
-        <Send size={15} />
         {t('assetUse')}
       </button>
       <button data-asset-action="rename" disabled={blocked} onClick={() => act('rename')}>
-        <PenLine size={15} />
         {t('assetRename')}
       </button>
       <button data-asset-action="trash" disabled={blocked} onClick={() => act('trash')}>
-        <Trash2 size={15} />
         {t('assetRemove')}
       </button>
     </>

@@ -1,18 +1,16 @@
-import {
-  ArrowDownLeft,
-  Clapperboard,
-  FileText,
-  MessagesSquare,
-  NotebookPen,
-  Wallet,
-} from 'lucide-react';
+import { ArrowDownLeft } from 'lucide-react';
+import idea from './icons/ideas.svg?url';
+import project from './icons/studio.svg?url';
+import market from './icons/news.svg?url';
+import cash from './icons/cash.svg?url';
+import book from './icons/history.svg?url';
 import type { ChatRoom, WorldView } from '../../../../../../shared/games/limea-world/world';
 import type { chatTopics } from './chat-topics';
 import { meetingSummary } from './meeting-summary';
 import teamArt from './meeting-team.webp?url';
 import { useWords } from './panels';
 
-const icons = { idea: FileText, project: Clapperboard, market: MessagesSquare, money: Wallet };
+const icons = { idea, project, market, money: cash };
 
 export function Workload({ w }: { w: WorldView }) {
   const t = useWords();
@@ -50,7 +48,6 @@ export function Suggestions({
   return (
     <div className={meeting ? 'lw-im-topics' : 'lw-im-followups'}>
       {topics.map(({ kind, text, label }) => {
-        const Icon = icons[kind];
         return (
           <button
             key={label}
@@ -59,7 +56,7 @@ export function Suggestions({
             data-followup={!meeting || undefined}
             onClick={() => pick(text)}
           >
-            {meeting && <Icon size={17} aria-hidden />}
+            {meeting && <img src={icons[kind]} alt="" width="23" />}
             <span>{label}</span>
             {meeting && <ArrowDownLeft size={15} aria-hidden />}
           </button>
@@ -76,7 +73,7 @@ export function MeetingRecap({ w, name }: { w: WorldView; name: (role: ChatRoom)
   return (
     <section className="lw-im-summary" data-meeting-summary="">
       <div>
-        <NotebookPen size={16} aria-hidden />
+        <img src={book} alt="" width="20" />
         <b>{t('chatSummary')}</b>
         <small data-meeting-subject="" title={summary.subject}>
           {summary.subject}

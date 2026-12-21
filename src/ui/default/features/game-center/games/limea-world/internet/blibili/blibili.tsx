@@ -3,15 +3,15 @@ import {
   ChevronLeft,
   ChevronRight,
   CirclePlay,
-  Flame,
   MessageSquareText,
-  Radio,
   RefreshCw,
   SquarePlay,
   TrendingUp,
-  Tv,
   Video,
 } from 'lucide-react';
+import homeIcon from '../../icons/home.svg?url';
+import hotIcon from '../../icons/hot.svg?url';
+import liveIcon from '../../icons/news.svg?url';
 import { Brand, useWords } from '../../panels';
 import { sites, type Browser, type PublicWorld } from '../browser';
 import { includesQuery, type Entry } from '../feed';
@@ -31,6 +31,7 @@ function Header({ browser, world, search }: Omit<Props, 'entries'>) {
   const home = () => go({ site: 'video' });
   const brand = (
     <button className="bv-logo" onClick={home}>
+      <span className="wn-mark" data-mark="video" aria-hidden="true" />
       {sites.video.name}
     </button>
   );
@@ -40,7 +41,7 @@ function Header({ browser, world, search }: Omit<Props, 'entries'>) {
         <nav>
           {page.article && brand}
           <button data-video-home onClick={home}>
-            <Tv size={18} />
+            <img src={homeIcon} width="20" alt="" />
             {t('bvHome')}
           </button>
           <button onClick={() => go({ site: 'video', filter: 'featured' })}>
@@ -79,13 +80,13 @@ function Channels({ browser, shuffle }: { browser: Browser; shuffle: () => void 
     <nav className="bv-channels">
       <button className="bv-round" {...channel('live')}>
         <span>
-          <Radio size={21} />
+          <img src={liveIcon} width="26" alt="" />
         </span>
         {t('bvNow')}
       </button>
       <button className="bv-round" {...channel('hot')}>
         <span>
-          <Flame size={21} />
+          <img src={hotIcon} width="26" alt="" />
         </span>
         {t('bvTrending')}
       </button>

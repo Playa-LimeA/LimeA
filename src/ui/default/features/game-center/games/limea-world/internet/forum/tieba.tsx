@@ -1,21 +1,16 @@
 import { type ReactNode, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
-import {
-  Bot,
-  Camera,
-  ChevronRight,
-  CirclePlay,
-  Cpu,
-  Flame,
-  Gamepad2,
-  Headphones,
-  Home,
-  Images,
-  Laptop,
-  MapPin,
-  MessagesSquare,
-  RefreshCw,
-  Rocket,
-} from 'lucide-react';
+import { ChevronRight, CirclePlay, Flame, RefreshCw } from 'lucide-react';
+import ai from '../../icons/assistant.svg?url';
+import anime from '../../icons/anime.svg?url';
+import games from '../../icons/games.svg?url';
+import chip from '../../icons/tools.svg?url';
+import studio from '../../icons/market.svg?url';
+import paper from '../../icons/asset-starter.svg?url';
+import photo from '../../icons/camera.svg?url';
+import street from '../../icons/city.svg?url';
+import audio from '../../icons/audio.svg?url';
+import house from '../../icons/home.svg?url';
+import own from '../../icons/person.svg?url';
 import { Brand, useWords } from '../../panels';
 import { sites, type Browser, type PublicWorld } from '../browser';
 import { includesQuery, type Entry } from '../feed';
@@ -29,17 +24,7 @@ import './tieba.css';
 import './thread.css';
 
 type Props = { browser: Browser; entries: Entry[]; world: PublicWorld; search: ReactNode };
-const icons = {
-  ai: Bot,
-  anime: Images,
-  games: Gamepad2,
-  chip: Cpu,
-  studio: Laptop,
-  paper: Rocket,
-  photo: Camera,
-  street: MapPin,
-  audio: Headphones,
-};
+const icons = { ai, anime, games, chip, studio, paper, photo, street, audio };
 const tabs = { all: 'netPopular', hot: 'tbHot', new: 'netNew', live: 'tbLive' } as const;
 const positions = new WeakMap<Browser['page'], { top: number; offset: number }>();
 
@@ -49,7 +34,7 @@ function Header({ browser, world, search }: Omit<Props, 'entries'>) {
     <header className="tb-mast">
       <div className="tb-wrap">
         <button className="tb-logo" onClick={() => browser.go({ site: 'forum' })}>
-          <span aria-hidden="true">贴</span>
+          <span className="wn-mark" data-mark="forum" aria-hidden="true" />
           {sites.forum.name}
         </button>
         {search}
@@ -90,21 +75,18 @@ function Sidebar({ world, browser, entries }: Omit<Props, 'search'>) {
       </section>
       <nav className="tb-panel tb-nav">
         <button {...nav('all')}>
-          <Home size={18} />
+          <img src={house} alt="" />
           {t('tbBars')}
         </button>
         <button {...nav('own')}>
-          <MessagesSquare size={18} />
+          <img src={own} alt="" />
           {t('netUser')}
         </button>
         <h4>{t('tbBoards')}</h4>
         {(Object.keys(boards) as Board[]).map((id) => {
-          const Icon = icons[id];
           return (
             <button key={id} {...nav(id)}>
-              <span className="tb-icon">
-                <Icon size={16} />
-              </span>
+              <img src={icons[id]} alt="" />
               {t(boards[id])}
             </button>
           );

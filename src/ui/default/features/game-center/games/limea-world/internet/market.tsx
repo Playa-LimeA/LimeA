@@ -1,22 +1,10 @@
 import { useState, type ReactNode } from 'react';
-import {
-  ArrowLeft,
-  ArrowRight,
-  House,
-  Search,
-  BarChart3,
-  TvMinimal,
-  ChevronRight,
-  Globe2,
-  Music2,
-  Monitor,
-  ArrowUpRight,
-} from 'lucide-react';
+import { ArrowLeft, ArrowRight, Search, ChevronRight, Globe2, ArrowUpRight } from 'lucide-react';
 import { Brand, useWords } from '../panels';
-import edgeIcon from '../icons/edge.png?url';
-import competitionIcon from '../icons/competition.png?url';
-import projectsIcon from '../icons/projects-folder.png?url';
-import assetsIcon from '../icons/asset-library.png?url';
+import edgeIcon from '../icons/edge.svg?url';
+import competitionIcon from '../icons/competition.svg?url';
+import projectsIcon from '../icons/projects-folder.svg?url';
+import assetsIcon from '../icons/asset-library.svg?url';
 import {
   type Browser,
   type PublicWorld,
@@ -26,7 +14,9 @@ import {
   address,
   navigate,
 } from './browser';
-import { Coast, Cover } from './art';
+import { Cover } from './art';
+import homeIcon from '../icons/home.svg?url';
+import desktopIcon from '../icons/market.svg?url';
 import { type Entry, feed, includesQuery } from './feed';
 import { Blibili } from './blibili/blibili';
 import { videoImage } from './blibili/catalog';
@@ -41,18 +31,7 @@ type Props = { browser: Browser; world: PublicWorld };
 type View = Props & { entries: Entry[] };
 
 function Mark({ id }: { id: Site }) {
-  const site = sites[id];
-  return (
-    <span className="wn-mark" style={{ background: site.color }}>
-      {id === 'video' ? (
-        <TvMinimal size={21} />
-      ) : id === 'shorts' ? (
-        <Music2 size={21} />
-      ) : (
-        site.letter
-      )}
-    </span>
-  );
+  return <span className="wn-mark" data-mark={id} aria-hidden="true" />;
 }
 function Links({ browser }: { browser: Browser }) {
   const t = useWords();
@@ -72,23 +51,25 @@ function Desktop({ browser, onProjects, onAssets }: { browser: Browser } & Deskt
   const t = useWords();
   return (
     <>
-      <Coast />
+      <div className="wn-coast" aria-hidden="true">
+        <div className="wn-postcard" />
+      </div>
       <div className="wn-icons">
         <button data-app="edge" onClick={() => browser.go({ site: 'edge' })}>
           <img src={edgeIcon} alt="" draggable={false} />
-          Edge
+          <span>Edge</span>
         </button>
         <button data-app="market" onClick={() => browser.go({ site: 'edge', filter: 'overview' })}>
           <img src={competitionIcon} alt="" draggable={false} />
-          {t('netHeat')}
+          <span>{t('netHeat')}</span>
         </button>
         <button data-app="projects" onClick={onProjects}>
           <img src={projectsIcon} alt="" draggable={false} />
-          {t('projects')}
+          <span>{t('projects')}</span>
         </button>
         <button data-app="assets" onClick={onAssets}>
           <img src={assetsIcon} alt="" draggable={false} />
-          {t('assets')}
+          <span>{t('assets')}</span>
         </button>
       </div>
     </>
@@ -148,7 +129,7 @@ function Toolbar({ browser }: { browser: Browser }) {
         <ArrowRight size={17} />
       </button>
       <button aria-label={t('netHome')} data-browser="home" onClick={() => go({ site: 'edge' })}>
-        <House size={16} />
+        <img src={homeIcon} width="19" alt="" />
       </button>
       <form
         onSubmit={(e) => {
@@ -176,7 +157,7 @@ function Toolbar({ browser }: { browser: Browser }) {
         title={t('netDesk')}
         onClick={() => reset()}
       >
-        <Monitor size={17} />
+        <img src={desktopIcon} width="20" alt="" />
       </button>
     </div>
   );
@@ -291,7 +272,7 @@ function EdgeHome(props: View) {
             onClick={() => browser.go({ site: 'edge', filter: 'overview' })}
           >
             <span>
-              <BarChart3 size={16} />
+              <img src={competitionIcon} width="21" alt="" />
               {t('netHeat')}
             </span>
             {sites.video.name} {world.heat.video} · {sites.forum.name} {world.heat.forum}

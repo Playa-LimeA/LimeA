@@ -5,14 +5,14 @@
   display: none;
 }
 .lw-conversation {
-  --im-line: #e8e6e1;
+  --im-line: var(--lw-line);
   height: 100%;
   min-height: 230px;
   display: flex;
   overflow: hidden;
-  border: 1px solid #e1e1de;
+  border: 1px solid #d7cee8;
   border-radius: 15px;
-  box-shadow: 0 4px 15px #49391c05;
+  box-shadow: var(--lw-lift);
   background: white;
 }
 
@@ -32,28 +32,23 @@
   height: 100%;
   object-fit: cover;
 }
-.lw-im-meeting {
+.lw-im-face:has(.lw-im-sticker) {
   border-radius: 12px;
-  background: var(--primary);
-  color: var(--primary-foreground);
+  background: white;
+  box-shadow: 0 1px 0 #39335924;
 }
-.lw-im-product {
-  color: #876135;
-  background: #f5ebdb;
+.lw-im-face .lw-im-sticker {
+  object-fit: contain;
 }
-.lw-im-studio {
-  color: #405e86;
-  background: #e4ecf7;
+.lw-im-face.lw-im-meeting {
+  background: #eee8ff;
+  padding: 4px;
 }
-.lw-im-growth {
-  color: #7c5268;
-  background: #f3e6ef;
-}
-
 .lw-im-contacts {
   width: clamp(184px, 24%, 298px);
   flex: none;
-  border-right: 1px solid var(--im-line);
+  border-right: 1px dashed #cec5df;
+  background: var(--lw-sheet);
   overflow: auto;
   padding: 14px 10px;
 }
@@ -61,13 +56,17 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  margin: 20px 10px 6px;
+  margin: 20px 10px 8px;
+  color: var(--lw-ink);
+  font-weight: 650;
+  background: url('./icons/tape-theater.svg') left center / 80px 22px no-repeat;
+  padding: 3px 0 3px 16px;
 }
 .lw-im-label::after {
   content: '';
   flex: 1;
-  height: 1px;
-  background: var(--im-line);
+  margin-left: 32px;
+  border-bottom: 1px dashed #c4bcd6;
 }
 .lw-conversation .lw-im-contacts button {
   position: relative;
@@ -80,20 +79,15 @@
   border-radius: 10px;
 }
 .lw-im-contacts button:hover {
-  background: #f7f7f6;
+  background: #f2eef7;
 }
 .lw-im-contacts button[aria-pressed='true'] {
-  background: var(--lw-accent-soft);
-  color: var(--lw-accent-ink);
-}
-.lw-im-contacts button[aria-pressed='true']::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  width: 3px;
-  height: 21px;
-  border-radius: 3px;
   background: var(--primary);
+  color: var(--primary-foreground);
+  box-shadow: var(--lw-key-shadow);
+}
+.lw-im-contacts button[aria-pressed='true'] small {
+  color: inherit;
 }
 .lw-im-contacts button > span:nth-child(2) {
   min-width: 0;
@@ -133,10 +127,11 @@
   align-items: baseline;
   gap: 10px;
   border-bottom: 1px solid var(--im-line);
-  padding: 19px 24px;
+  padding: 17px 24px;
 }
 .lw-im-thread header b {
-  font-size: 16px;
+  font-size: 17px;
+  background: url('./icons/swipe.svg') left bottom / 100% 7px no-repeat;
 }
 .lw-im-thread header small {
   flex: none;
@@ -149,12 +144,12 @@
   align-self: center;
 }
 .lw .lw-im-thread .lw-im-log {
-  --lw-grid-line: rgb(108 98 74 / 3%);
+  --lw-grid-line: transparent;
   flex: 1;
   overflow: auto;
   overscroll-behavior: contain;
   padding: 20px 24px;
-  background-color: color-mix(in srgb, var(--lw-paper) 46%, white);
+  background-color: var(--lw-sheet);
   background-size: 24px 24px;
 }
 
@@ -171,10 +166,8 @@
   height: 62px;
   width: 62px;
   margin-bottom: 7px;
-}
-.lw-im-empty .lw-im-face svg {
-  width: 26px;
-  height: 26px;
+  box-shadow: var(--lw-lift);
+  border: 2px solid white;
 }
 .lw-im-empty b {
   font-size: 18px;
@@ -186,6 +179,7 @@
   width: min(100%, clamp(218px, 33vh, 320px));
   height: auto;
   margin: 0 auto 16px;
+  filter: var(--lw-sticker);
 }
 .lw .lw-im-welcome h2 {
   font-size: 22px;
@@ -201,7 +195,19 @@
   border-radius: 13px;
   margin: 14px auto 0;
   padding-inline: 16px;
-  box-shadow: 0 3px 10px #46381a0d;
+  box-shadow: var(--lw-lift);
+  position: relative;
+}
+.lw-im-topics::before {
+  content: '';
+  pointer-events: none;
+  position: absolute;
+  left: -14px;
+  top: -6px;
+  width: 58px;
+  height: 16px;
+  transform: rotate(-22deg);
+  background: url('./icons/tape-art.svg') center / contain no-repeat;
 }
 .lw-im-suggestions {
   margin-top: 20px;
@@ -215,8 +221,8 @@
   padding: 0 6px;
   min-height: 48px;
 }
-.lw-im-topics svg:first-child {
-  color: var(--lw-accent-ink);
+.lw-im-topics img {
+  flex: none;
 }
 .lw-im-topics svg:last-child {
   margin-left: auto;
@@ -226,7 +232,7 @@
   overflow-wrap: anywhere;
 }
 .lw-conversation .lw-im-topics button + button {
-  border-top: 1px solid #efeeeb;
+  border-top: 1px dashed var(--im-line);
 }
 .lw-im-topics button:hover,
 .lw-im-topics button:hover svg {
@@ -243,7 +249,8 @@
 }
 .lw-conversation .lw-im-followups button {
   border: 1px solid color-mix(in srgb, var(--lw-accent-line) 60%, white);
-  border-radius: 20px;
+  border-radius: 14px;
+  box-shadow: 0 2px 0 #39335914;
   background: white;
   padding: 7px 14px;
   font-size: 13px;
@@ -390,7 +397,8 @@
   max-width: 100%;
   border-radius: 4px 13px 13px;
   background: white;
-  box-shadow: 0 1px 3px #42341d10;
+  border: 1px solid var(--im-line);
+  box-shadow: 0 2px 0 #46375e10;
   padding: 10px 14px;
   color: inherit;
   font-size: 14px;
@@ -524,7 +532,7 @@
 }
 .lw-im-message[data-message='owner'] .lw-im-bubble {
   background: var(--lw-accent-soft);
-  box-shadow: none;
+  border-color: var(--lw-accent-line);
   border-radius: 13px 4px 13px 13px;
 }
 .lw-im-message button[data-action='quote'] {
@@ -683,7 +691,8 @@
 .lw-im-actions [data-action='send'] {
   background: var(--primary);
   color: var(--primary-foreground);
-  border-radius: 8px;
+  border-radius: 11px;
+  box-shadow: var(--lw-key-shadow);
   padding: 0 16px;
 }
 .lw-im-actions [data-action='send']:enabled:hover {

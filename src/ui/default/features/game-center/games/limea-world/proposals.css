@@ -1,15 +1,16 @@
 .lw-proposal-list,
 .lw-proposal-detail {
-  --proposal-line: #e1e6e8;
-  --proposal-sub: #606e7a;
-  color: #202b33;
+  --proposal-line: var(--lw-line);
+  --proposal-sub: var(--lw-sub);
+  color: var(--lw-ink);
 }
 .lw-proposal-list,
 .lw-proposal-brief,
 .lw-proposal-side {
   background: white;
   border: 1px solid var(--proposal-line);
-  border-radius: 10px;
+  border-radius: 15px;
+  box-shadow: var(--lw-lift);
 }
 .lw-proposal-list {
   overflow: clip;
@@ -63,7 +64,7 @@
   font-size: 13px;
   font-weight: 560;
   border: 1px solid var(--proposal-line);
-  border-radius: 7px;
+  border-radius: 10px;
 }
 .lw-proposal-detail button:enabled:hover,
 .lw-proposal-detail button[aria-pressed='true'] {
@@ -80,12 +81,13 @@
   padding: 15px 21px;
   text-align: left;
   font-size: 14px;
-  border-top: 1px solid #edf0f1;
+  border-top: 1px dashed var(--proposal-line);
 }
 .lw-proposal-list .lw-proposal-labels {
-  font-size: 12px;
-  color: var(--proposal-sub);
-  background: #f8fafa;
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--lw-ink);
+  background: var(--lw-accent-subtle);
   padding-block: 11px;
   border: none;
 }
@@ -125,10 +127,31 @@
   color: var(--lw-accent-ink);
   font-weight: 600;
 }
+.lw-proposal-row .lw-proposal-state {
+  justify-self: start;
+}
+.lw-proposal-row .lw-proposal-state:is([data-state='active'], [data-state='idea']) {
+  padding: 3px 14px;
+  min-width: 78px;
+  text-align: center;
+  background: url('./icons/tape-theater.svg') center / 100% 100% no-repeat;
+  color: #65421d;
+}
+.lw-proposal-row .lw-proposal-state[data-state='active'] {
+  background-image: url('./icons/tape-art.svg');
+  color: #205455;
+}
 .lw-proposal-note {
   display: block;
   padding: 13px 21px;
   border-top: 1px solid var(--proposal-line);
+}
+.lw-proposal-empty::before {
+  content: '';
+  display: block;
+  height: 84px;
+  background: url('./icons/claude.svg') center / contain no-repeat;
+  margin-bottom: 10px;
 }
 .lw-proposal-empty {
   padding: 42px 20px;
@@ -148,7 +171,7 @@
   position: sticky;
   top: 0;
   padding: 20px;
-  box-shadow: 0 2px 6px #47392108;
+  background: var(--lw-sheet);
 }
 .lw-proposal-side > header {
   display: flex;
@@ -158,9 +181,9 @@
   margin-bottom: 18px;
 }
 .lw-proposal-side .lw-proposal-state {
-  padding: 3px 9px;
-  border-radius: 5px;
-  background: var(--lw-accent-subtle);
+  padding: 4px 16px;
+  background: url('./icons/tape-story.svg') center / 100% 100% no-repeat;
+  color: #403475;
 }
 .lw-proposal-side > h4 {
   margin: 18px 0 12px;
@@ -246,7 +269,7 @@
   color: inherit;
   background: white;
   border: 1px solid var(--proposal-line);
-  border-radius: 7px;
+  border-radius: 10px;
   outline-color: var(--lw-accent-ink);
   user-select: text;
 }
@@ -255,6 +278,7 @@
   border-color: color-mix(in oklab, currentColor 13%, transparent);
   color: var(--primary-foreground);
   padding-inline: 18px;
+  box-shadow: var(--lw-key-shadow);
 }
 .lw-proposal-detail .lw-proposal-primary:enabled:hover {
   background: var(--lw-accent-hover);

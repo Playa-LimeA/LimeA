@@ -1,18 +1,5 @@
 import { Fragment, useLayoutEffect, useRef, useState } from 'react';
-import {
-  BriefcaseBusiness,
-  CalendarDays,
-  Headset,
-  ImagePlus,
-  Lightbulb,
-  LockKeyhole,
-  Megaphone,
-  MessagesSquare,
-  Reply,
-  Send,
-  UsersRound,
-  X,
-} from 'lucide-react';
+import { CalendarDays, LockKeyhole, MessagesSquare, Reply, UsersRound, X } from 'lucide-react';
 import {
   approvalProblem,
   canPropose,
@@ -32,17 +19,18 @@ import { MeetingRecap, MeetingWelcome, Suggestions, Workload } from './chat-sugg
 import { chatTopics } from './chat-topics';
 import { money, type Props, useWords } from './panels';
 import { ProposalCard } from './proposals';
+import assistant from './icons/whale.svg?url';
+import product from './icons/qwen.svg?url';
+import studio from './icons/gpt.svg?url';
+import growth from './icons/claude.svg?url';
+import meeting from './icons/staff.svg?url';
+import imageIcon from './icons/asset-library.svg?url';
+import sendIcon from './icons/send.svg?url';
 import './conversations.css';
 
 const limit = 360;
 const contacts: ChatRoom[] = ['meeting', ...staff];
-const icons = {
-  assistant: Headset,
-  product: Lightbulb,
-  studio: BriefcaseBusiness,
-  growth: Megaphone,
-  meeting: UsersRound,
-};
+const icons = { assistant, product, studio, growth, meeting };
 const focusLabels = {
   assistant: 'chatAssistantFocus',
   product: 'chatProductFocus',
@@ -51,12 +39,11 @@ const focusLabels = {
 } as const;
 
 function Avatar({ room, photo }: { room: ChatRoom; photo: string | null }) {
-  const Icon = icons[room];
   return (
     <CharacterAvatar
       src={photo}
       className={'lw-im-face lw-im-' + room}
-      fallback={<Icon size={room === 'meeting' ? 21 : 18} aria-hidden />}
+      fallback={<img className="lw-im-sticker" src={icons[room]} alt="" draggable={false} />}
     />
   );
 }
@@ -493,11 +480,11 @@ export function Chat({
                 title={t('chatPickAsset')}
                 aria-label={t('chatPickAsset')}
               >
-                <ImagePlus size={18} aria-hidden />
+                <img src={imageIcon} width="21" alt="" />
                 <span>{t('chatAssetButton')}</span>
               </button>
               <button data-action="send" disabled={!canSend} onClick={submit}>
-                <Send size={15} aria-hidden />
+                <img src={sendIcon} width="20" alt="" />
                 {t(meeting ? (suggesting ? 'chatStart' : 'chatContinue') : 'send')}
               </button>
             </div>

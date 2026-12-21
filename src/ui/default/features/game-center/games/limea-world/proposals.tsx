@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
-import { BookOpen, Check, ChevronRight, CircleCheck, CircleX } from 'lucide-react';
+import book from './icons/history.svg?url';
+import { Check, ChevronRight, CircleCheck, CircleX } from 'lucide-react';
 import {
   approvalProblem,
   canPropose,
@@ -329,7 +330,7 @@ export function ProjectSheet({
     <div className="lw-proposal-main">
       <div className="lw-proposal-brief">
         <div className="lw-brief-file">
-          <BookOpen size={16} aria-hidden="true" />
+          <img src={book} width="21" alt="" />
           README.md
           <span>
             {t('check')} &nbsp; / &nbsp; {String(p.id).padStart(3, '0')}

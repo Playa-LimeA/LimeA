@@ -1,10 +1,13 @@
 .bv-site {
   --bv-blue: #008cbe;
-  --bv-grey: #737982;
+  --bv-grey: var(--lw-sub);
   --bv-gap: clamp(12px, 1.2cqw, 22px);
   min-height: 100%;
+  background: var(--lw-sheet) var(--lw-dots) 0 0 / 20px 20px;
+  color: var(--lw-ink);
+}
+.bv-site:has(.bv-detail) {
   background: white;
-  color: #18191c;
 }
 .bv-container {
   width: min(1580px, calc(100% - clamp(36px, 8cqw, 168px)));
@@ -97,6 +100,9 @@
   background: #e64d7d;
 }
 .bv-head .bv-logo {
+  display: inline-flex;
+  gap: 0.18em;
+  align-items: center;
   font:
     800 26px/1.08 'Trebuchet MS',
     'Segoe UI',
@@ -104,6 +110,11 @@
   letter-spacing: -0.025em;
   transform: rotate(-5deg) skew(-7deg);
   color: #00a1d6;
+}
+.bv-logo .wn-mark {
+  width: 1.12em;
+  height: 1.12em;
+  filter: var(--lw-sticker);
 }
 .bv-head .bv-container .bv-logo {
   font-size: clamp(34px, 3.45cqw, 66px);
@@ -129,10 +140,13 @@
   height: 36px;
   border-radius: 50%;
   color: white;
-  background: #51b4ed;
+  background: #def1ff;
+  border: 1px solid #b6d6f9;
+  box-shadow: 0 2px 0 #39335924;
 }
 .bv-round[data-topic='hot'] span {
-  background: #ff716b;
+  background: #ffe6dc;
+  border-color: #ffbaa9;
 }
 .bv-channels > div {
   flex: 1;
@@ -142,11 +156,12 @@
 }
 .bv-channels > div button,
 .bv-channels .bv-shuffle {
-  border-radius: 6px;
-  background: #f6f7f8;
-  color: #525762;
+  border-radius: 10px;
+  background: white;
+  color: var(--lw-ink);
   padding: 5px 0;
-  border: 1px solid #f0f1f2;
+  border: 1px solid var(--lw-line);
+  box-shadow: 0 2px 0 #3933591f;
 }
 .bv-channels > div button:hover,
 .bv-channels .bv-shuffle:hover {
@@ -157,8 +172,10 @@
   color: var(--bv-blue);
 }
 .bv-channels > div button[aria-pressed='true'] {
-  background: #e8f7ff;
-  border-color: #e1f4ff;
+  background: #bfeafb;
+  color: #144663;
+  border-color: #a9d9f4;
+  box-shadow: 0 2px 0 #6eaacf;
 }
 .bv-channels .bv-shuffle {
   display: flex;
@@ -199,6 +216,30 @@
   display: block;
   color: white;
 }
+.bv-grid .bv-card .bv-cover,
+.bv-grid .bv-feature {
+  outline: 3px solid white;
+  box-shadow:
+    0 3px 0 3px #39335920,
+    0 5px 11px #42386629;
+  border-radius: 11px;
+}
+.bv-grid .bv-card {
+  position: relative;
+  gap: 12px;
+}
+.bv-grid .bv-card:nth-child(5n + 2)::before {
+  content: '';
+  position: absolute;
+  top: -10px;
+  left: 9px;
+  width: min(34%, 86px);
+  aspect-ratio: 100/28;
+  transform: rotate(-5deg);
+  background: url('../../icons/tape-lavender.svg') center / contain no-repeat;
+  pointer-events: none;
+  z-index: 1;
+}
 .bv-cover img,
 .bv-screen img {
   width: 100%;
@@ -221,9 +262,10 @@
 .bv-stamp {
   top: 8px;
   left: 8px;
-  background: #057dad;
-  padding: 2px 7px;
-  border-radius: 4px;
+  background: url('../../icons/tape-theater.svg') center / 100% 100% no-repeat;
+  padding: 3px 13px;
+  color: #513311;
+  font-weight: 650;
 }
 .bv-stats {
   inset: auto 0 0;

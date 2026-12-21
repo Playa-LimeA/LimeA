@@ -4,15 +4,14 @@ import {
   ChevronLeft,
   ChevronRight,
   Clapperboard,
-  Flame,
   Heart,
   MessageCircle,
-  Music2,
-  Radio,
-  Sparkles,
-  TvMinimal,
-  UserRound,
 } from 'lucide-react';
+import featured from '../../icons/studio.svg?url';
+import hotIcon from '../../icons/hot.svg?url';
+import aiIcon from '../../icons/assistant.svg?url';
+import live from '../../icons/news.svg?url';
+import person from '../../icons/person.svg?url';
 import { Brand, useWords } from '../../panels';
 import type { Browser, PublicWorld } from '../browser';
 import { includesQuery, type Entry } from '../feed';
@@ -29,11 +28,11 @@ type Listing = Pick<Props, 'browser' | 'entries'>;
 type CardProps = { item: Entry; browser: Browser };
 const count = new Intl.NumberFormat('zh-CN', { notation: 'compact', maximumFractionDigits: 1 });
 const nav = [
-  ['featured', 'dyFeatured', TvMinimal],
-  ['hot', 'dyHot', Flame],
-  ['ai', 'dyAI', Sparkles],
-  ['live', 'dyActive', Radio],
-  ['own', 'dyOwn', UserRound],
+  ['featured', 'dyFeatured', featured],
+  ['hot', 'dyHot', hotIcon],
+  ['ai', 'dyAI', aiIcon],
+  ['live', 'dyActive', live],
+  ['own', 'dyOwn', person],
 ] as const;
 
 function openEntry(browser: Browser, item: Entry) {
@@ -318,18 +317,18 @@ export function Douying({ browser, world, entries, search }: Props) {
     <div className="dy-site" data-website="shorts">
       <aside className="dy-rail">
         <button className="dy-logo" onClick={() => go({ site: 'shorts' })}>
-          <Music2 size={25} strokeWidth={3} />
+          <span className="wn-mark" data-mark="shorts" aria-hidden="true" />
           {t('dyBrand')}
         </button>
         <nav>
-          {nav.map(([id, label, Icon]) => (
+          {nav.map(([id, label, icon]) => (
             <button
               key={id}
               data-topic={id}
               aria-pressed={active === id}
               onClick={() => go({ site: 'shorts', filter: id })}
             >
-              <Icon size={18} />
+              <img className="wn-sticker" src={icon} alt="" width="22" />
               {t(label)}
             </button>
           ))}

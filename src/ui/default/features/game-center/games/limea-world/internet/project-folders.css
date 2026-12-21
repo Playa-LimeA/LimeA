@@ -36,7 +36,7 @@
 .wn-folders {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(142px, 1fr));
-  gap: 12px;
+  gap: 16px;
 }
 .wn-folders button {
   display: flex;
@@ -44,7 +44,10 @@
   align-items: center;
   gap: 5px;
   padding: 12px 8px;
-  border-radius: 9px;
+  border-radius: 14px;
+  border: 1px solid var(--lw-line);
+  box-shadow: var(--lw-lift);
+  background: white;
 }
 .wn-folders button:hover,
 .wn-folders button:focus-visible {

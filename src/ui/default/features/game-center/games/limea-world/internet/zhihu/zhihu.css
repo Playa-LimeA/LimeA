@@ -1,11 +1,11 @@
 .zhi-site {
   --zhi-blue: #176ff0;
-  --zhi-line: #edf0f4;
-  --zhi-grey: #758398;
+  --zhi-line: var(--lw-line);
+  --zhi-grey: var(--lw-sub);
   --zhi-inset: clamp(16px, 1.6cqw, 25px);
   min-height: 100%;
-  background: #f6f7f9;
-  color: #16191e;
+  background: #f2f6ff var(--lw-dots) 0 0 / 21px 21px;
+  color: var(--lw-ink);
   overflow-wrap: anywhere;
 }
 .zhi-wrap {
@@ -33,8 +33,12 @@
   height: 62px;
 }
 .zhi-header .zhi-logo {
-  font-size: 32px;
-  font-weight: 560;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  font-size: 27px;
+  font-weight: 800;
   letter-spacing: 0.04em;
   color: var(--zhi-blue);
 }
@@ -52,6 +56,7 @@
 }
 .zhi-header nav button[aria-pressed='true'] {
   border-color: var(--zhi-blue);
+  background: url('../../icons/swipe.svg') center 76% / 100% 7px no-repeat;
   font-weight: 650;
   color: #171c22;
 }
@@ -80,8 +85,8 @@
 .zhi-panel,
 .zhi-class {
   background: white;
-  border-radius: 5px;
-  box-shadow: 0 1px 4px #1b31500e;
+  border-radius: 14px;
+  box-shadow: var(--lw-lift);
   padding-inline: var(--zhi-inset);
 }
 .zhi-topics,
@@ -268,6 +273,14 @@
 }
 .zhi-rank {
   padding: 0 17px 8px;
+}
+.zhi-rank h3::after {
+  content: '';
+  width: 65px;
+  height: 19px;
+  margin-left: auto;
+  background: url('../../icons/tape-sky.svg') center / contain no-repeat;
+  transform: rotate(6deg);
 }
 .zhi-rank h3 {
   font-size: 16px;

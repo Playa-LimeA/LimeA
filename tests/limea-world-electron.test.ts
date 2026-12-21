@@ -1115,10 +1115,29 @@ test(
               );
             await size(1280, 820);
             if (!restart) {
+              await page
+                .locator('.game-tile[data-game-id="limea-world"] img')
+                .evaluate((image: HTMLImageElement) => image.decode());
+              await shot('game-center');
               await page.locator('[data-game-id="limea-world"]').first().click();
               await page.locator('[data-action=create]').waitFor();
               assert.equal(await page.locator('.game-center-back, .gc-statusbar-clock').count(), 0);
               assert.ok(await page.locator('.gc-home-indicator').isVisible());
+              for (const selector of ['.lw-wordmark', '.lw-group']) {
+                const artwork = page.locator(selector);
+                await artwork.evaluate((image: HTMLImageElement) => image.decode());
+                assert.ok(await artwork.isVisible());
+              }
+              await size(840, 560);
+              await page.waitForFunction(() => innerWidth < 900);
+              await page.locator('[data-action=create]').click({ trial: true });
+              await shot('create-small');
+              await page.locator('.lw-start .lw-between').click();
+              await page.locator('.lw-role-list').waitFor();
+              await shot('roles-small');
+              await page.locator('.lw-start .lw-primary').click();
+              await size(1280, 820);
+              await page.waitForFunction(() => innerWidth > 1000);
               await page.locator('.lw-start input').fill('晨风网络');
               await shot('create');
               await page.locator('[data-action=create]').click();
@@ -1611,6 +1630,7 @@ test(
                 const tool = page.locator(`[data-tool=${name}]`);
                 await tool.click();
                 const section = await assertOfficeSubpage(page, name);
+                await shot(name + '-panel');
                 if (name === 'staff') {
                   const chat = page.locator('.lw-conversation');
                   const product = chat.locator('[data-room=product]');

@@ -1,10 +1,11 @@
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
-import { ArrowLeft, ChevronRight, Monitor } from 'lucide-react';
+import { ArrowLeft, ChevronRight } from 'lucide-react';
 import type { Project } from '../../../../../../../shared/games/limea-world/world';
 import { useWords } from '../panels';
 import { ProjectSheet } from '../proposals';
-import projectsIcon from '../icons/projects-folder.png?url';
-import folderIcon from '../icons/project-folder.png?url';
+import desktopIcon from '../icons/market.svg?url';
+import projectsIcon from '../icons/projects-folder.svg?url';
+import folderIcon from '../icons/project-folder.svg?url';
 import './project-folders.css';
 
 export type Directory = null | 'root' | number;
@@ -45,7 +46,7 @@ export function ProjectFolders({ entries, day, directory, navigate, children }: 
             <ArrowLeft size={17} />
           </button>
           <button data-files="desktop" onClick={() => navigate(null)}>
-            <Monitor size={16} />
+            <img src={desktopIcon} width="20" alt="" />
             {t('fileDesktop')}
           </button>
           <ChevronRight size={14} />

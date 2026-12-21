@@ -1,17 +1,11 @@
 import { type ReactNode, useLayoutEffect, useRef, useState } from 'react';
-import {
-  ArrowLeft,
-  Camera,
-  ChevronRight,
-  Clock3,
-  Compass,
-  Flame,
-  Heart,
-  Images,
-  MessageCircle,
-  Quote,
-  UserRound,
-} from 'lucide-react';
+import { ArrowLeft, Camera, ChevronRight, Heart, Images, MessageCircle } from 'lucide-react';
+import discover from '../../icons/home.svg?url';
+import hotIcon from '../../icons/hot.svg?url';
+import fresh from '../../icons/fresh.svg?url';
+import album from '../../icons/asset-library.svg?url';
+import quotes from '../../icons/mail.svg?url';
+import person from '../../icons/person.svg?url';
 import { Brand, useWords } from '../../panels';
 import { sites, type Browser, type PublicWorld } from '../browser';
 import { includesQuery, type Entry } from '../feed';
@@ -25,12 +19,12 @@ type Props = { browser: Browser; entries: Entry[]; world: PublicWorld; search: R
 type ListProps = { browser: Browser; notes: Entry[] };
 const count = new Intl.NumberFormat('zh-CN', { notation: 'compact', maximumFractionDigits: 1 });
 const menu = [
-  ['all', 'xhsDiscover', Compass],
-  ['hot', 'xhsTrendy', Flame],
-  ['new', 'xhsFresh', Clock3],
-  ['album', 'xhsPictures', Images],
-  ['quotes', 'xhsPostcards', Quote],
-  ['own', 'netUser', UserRound],
+  ['all', 'xhsDiscover', discover],
+  ['hot', 'xhsTrendy', hotIcon],
+  ['new', 'xhsFresh', fresh],
+  ['album', 'xhsPictures', album],
+  ['quotes', 'xhsPostcards', quotes],
+  ['own', 'netUser', person],
 ] as const;
 const scroll = new WeakMap<Browser['page'], number>();
 
@@ -288,6 +282,7 @@ export function Notes({ browser, entries, world, search }: Props) {
       <header className="xs-top">
         <div className="xs-limit">
           <button className="xs-logo" onClick={() => go({ site: 'notes' })}>
+            <span className="wn-mark" data-mark="notes" aria-hidden="true" />
             {sites.notes.name}
           </button>
           {search}
@@ -299,7 +294,7 @@ export function Notes({ browser, entries, world, search }: Props) {
       </header>
       <div className="xs-limit xs-layout">
         <nav className="xs-nav">
-          {menu.map(([id, label, Icon]) => (
+          {menu.map(([id, label, icon]) => (
             <button
               key={id}
               title={t(label)}
@@ -308,7 +303,7 @@ export function Notes({ browser, entries, world, search }: Props) {
               aria-pressed={active === id}
               onClick={() => go(id === 'all' ? { site: 'notes' } : { site: 'notes', filter: id })}
             >
-              <Icon size={20} />
+              <img className="wn-sticker" src={icon} alt="" width="22" />
               <span>{t(label)}</span>
             </button>
           ))}

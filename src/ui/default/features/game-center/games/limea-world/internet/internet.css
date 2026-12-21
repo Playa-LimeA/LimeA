@@ -3,8 +3,8 @@
   --surface-hover: rgb(32 43 51 / 8%);
   --ui-titlebar-height: 46px;
   grid-template-columns: minmax(0, 1fr) auto;
-  background: #e9edf1;
-  border-bottom: 1px solid #dce1e6;
+  background: var(--lw-sheet);
+  border-bottom: 1px solid var(--lw-line);
 }
 .wn-desk .wn-titlebar {
   /* 壁纸铺满窗口，透明拖动区避开左侧第一列图标。 */
@@ -41,6 +41,63 @@
   width: 100%;
   height: 100%;
   z-index: -1;
+  display: grid;
+  padding: 8vh 7vw 7vh max(145px, 15vw);
+  background: #ebe8fd var(--lw-dots) 0 0 / 18px 18px;
+}
+.wn-postcard {
+  position: relative;
+  transform: rotate(-1.5deg);
+  background: url('./assets/deepseek.webp') center 32% / cover no-repeat;
+  border: clamp(8px, 1vw, 16px) solid white;
+  border-bottom-width: clamp(26px, 5vh, 64px);
+  border-radius: 9px;
+  box-shadow:
+    0 4px 0 #44345b1f,
+    0 12px 24px #51407526;
+}
+.wn-postcard::before,
+.wn-postcard::after,
+.wn-coast::before,
+.wn-coast::after {
+  content: '';
+  position: absolute;
+  pointer-events: none;
+  background: center / contain no-repeat;
+}
+.wn-postcard::before,
+.wn-postcard::after {
+  width: clamp(86px, 14vw, 190px);
+  aspect-ratio: 100 / 28;
+  background-image: url('../icons/tape-theater.svg');
+  top: -14px;
+  left: -30px;
+  transform: rotate(-22deg);
+}
+.wn-postcard::after {
+  inset: -10px -30px auto auto;
+  transform: rotate(25deg);
+  background-image: url('../icons/tape-art.svg');
+}
+.wn-coast::before {
+  width: 8vw;
+  aspect-ratio: 1;
+  bottom: 9vh;
+  left: max(106px, 12vw);
+  background-image: url('../icons/twinkles.svg');
+  z-index: 1;
+}
+.wn-coast::after {
+  width: clamp(140px, 22vw, 345px);
+  aspect-ratio: 3.4;
+  bottom: 5vh;
+  right: 5vw;
+  background-image: url('../icons/wordmark.svg');
+  transform: rotate(-5deg);
+}
+.wn-desk .app-titlebar-controls {
+  background: #fffcf6dd;
+  border-bottom-left-radius: 14px;
 }
 .wn-icons {
   display: flex;
@@ -57,17 +114,18 @@
   font-weight: 600;
   width: 94px;
   padding: 6px 2px;
-  color: #142a34;
-  text-shadow:
-    0 0 2px #fff,
-    0 0 2px #fff,
-    0 1px 3px #fff,
-    0 0 8px #fff;
+  color: var(--lw-ink);
+}
+.wn-icons button span {
+  padding: 1px 6px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 .wn-icons img {
-  width: 60px;
-  height: 60px;
-  filter: drop-shadow(0 3px 3px rgb(18 49 66 / 18%));
+  width: clamp(46px, 8.2vh, 65px);
+  aspect-ratio: 1;
+  pointer-events: none;
+  filter: var(--lw-sticker);
 }
 .wn-links,
 .wn-bar,
@@ -99,28 +157,47 @@
   font-weight: 510;
   white-space: nowrap;
 }
-.wn-links .wn-mark {
-  width: 42px;
-  height: 42px;
-  border-radius: 12px;
-  box-shadow:
-    inset 0 1px 2px #ffffff38,
-    0 2px 5px #26354d18;
-}
-.wn-links [data-site='shorts'] svg {
-  filter: drop-shadow(-1px -1px #36eff2) drop-shadow(1px 1px #fa3760);
-}
 .wn-mark {
-  display: inline-grid;
-  place-items: center;
-  color: white;
+  display: inline-block;
   flex: none;
   width: 35px;
   height: 35px;
-  border-radius: 10px;
-  font-size: 21px;
-  font-weight: 640;
-  line-height: 1;
+  background: center / contain no-repeat;
+}
+.wn-mark[data-mark='video'] {
+  background-image: url('../icons/video.svg');
+}
+.wn-mark[data-mark='forum'] {
+  background-image: url('../icons/forum.svg');
+}
+.wn-mark[data-mark='shorts'] {
+  background-image: url('../icons/shorts.svg');
+}
+.wn-mark[data-mark='notes'] {
+  background-image: url('../icons/notes.svg');
+}
+.wn-mark[data-mark='question'] {
+  background-image: url('../icons/question.svg');
+}
+.wn-sticker {
+  flex: none;
+  filter: drop-shadow(1px 0 white) drop-shadow(-1px 0 white) drop-shadow(0 1px white)
+    drop-shadow(0 -1px white);
+}
+.wn-links .wn-mark {
+  width: 46px;
+  height: 46px;
+  filter: var(--lw-sticker);
+}
+.wn-links button {
+  font-size: 14px;
+  font-weight: 650;
+  border-radius: 14px;
+}
+.wn-bar img,
+.wn-preview img,
+.wn-path img {
+  flex: none;
 }
 .wn-window {
   display: flex;
@@ -130,14 +207,14 @@
 .wn-bar {
   padding: 0 8px 0 12px;
   gap: 4px;
-  color: #444f5a;
+  color: var(--lw-ink);
 }
 .wn-tab {
   gap: 7px;
   margin: 0 9px 0 3px;
   font-weight: 610;
   font-size: 13px;
-  color: #265471;
+  color: var(--lw-ink);
 }
 .wn-bar button,
 .wn-search button {
@@ -152,7 +229,8 @@
   padding: 0 4px 0 12px;
   background: white;
   border-radius: 50px;
-  color: #75818b;
+  color: var(--lw-sub);
+  border: 1px solid var(--lw-line);
   min-width: 0;
 }
 .wn-bar input,
@@ -171,7 +249,7 @@
 }
 .wn-search:focus-within,
 .wn-bar form:focus-within {
-  box-shadow: 0 0 0 2px #5386bb;
+  box-shadow: 0 0 0 2px var(--lw-accent-line);
 }
 .wn-surface {
   container-type: inline-size;
@@ -189,6 +267,11 @@
 .wn-surface [data-article^='live-'] article :is(.bv-screen, .dy-art) img {
   object-fit: contain;
 }
+.wn-window[data-net='edge'] .wn-surface,
+.wn-files,
+.wa-browser {
+  background: var(--lw-sheet) var(--lw-dots) 0 0 / 20px 20px;
+}
 .wn-home {
   min-height: 100%;
   display: flex;
@@ -203,10 +286,12 @@
   align-items: center;
   gap: 0.18em;
   font:
-    650 52px/1 'Segoe UI',
+    900 52px/1 'Trebuchet MS',
     sans-serif;
   letter-spacing: -0.05em;
-  color: #20364c;
+  color: #5d56d7;
+  filter: var(--lw-sticker);
+  transform: rotate(-4deg);
 }
 .wn-wordmark img {
   width: 1.4em;
@@ -219,16 +304,23 @@
   gap: 6px;
 }
 .wn-home .wn-search {
-  box-shadow: 0 3px 10px #203c5610;
+  background: white;
+  border: 2px solid #b7aad9;
+  color: var(--lw-ink);
+  box-shadow: var(--lw-lift);
 }
 .wn-home .wn-search:focus-within {
-  border-color: #6897dd;
+  border-color: var(--lw-accent-ink);
 }
 .wn-home .wn-preview {
   gap: 24px;
   padding: 10px 18px;
   font-size: 13px;
-  color: #55666c;
+  color: var(--lw-ink);
+  border-radius: 14px;
+  border: 1px solid var(--lw-line);
+  background: white;
+  box-shadow: var(--lw-lift);
 }
 .wn-preview span {
   gap: 5px;
@@ -249,11 +341,17 @@
 .wn-results {
   width: min(860px, 96%);
   margin: 0 auto;
-  padding: 24px 12px;
+  padding: 24px 18px;
+  background: white;
+  box-shadow: var(--lw-lift);
+  border-radius: 16px;
+  border: 1px solid var(--lw-line);
 }
 .wn-results h2,
 .wn-results h3 {
-  margin-bottom: 10px;
+  width: fit-content;
+  background: url('../icons/swipe.svg') bottom left / 100% 8px no-repeat;
+  margin-bottom: 14px;
 }
 .wn-results > small {
   overflow-wrap: anywhere;
@@ -302,7 +400,10 @@
   padding: 12px 10px;
   gap: 8px;
   text-align: left;
-  background: #f6f8f9;
+  background: var(--lw-sheet);
+  border-radius: 12px;
+  border: 1px solid var(--lw-line);
+  box-shadow: var(--lw-lift);
 }
 .wn-metrics button > span:not(.wn-mark) {
   display: grid;
@@ -380,14 +481,8 @@
   overflow-wrap: anywhere;
 }
 .wn-copy small .wn-mark {
-  font-size: 13px;
   width: 20px;
   height: 20px;
-  border-radius: 6px;
-}
-.wn-copy small .wn-mark svg {
-  width: 14px;
-  height: 14px;
 }
 .wn-card .wn-thumb {
   width: 126px;
@@ -402,7 +497,7 @@
   background: #668bac18;
 }
 .wn-icons button:hover {
-  background: #ffffff55;
+  background: #ffffff80;
 }
 @container (max-width:920px) {
   .wn-metrics {

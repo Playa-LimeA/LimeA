@@ -35,6 +35,7 @@ function Header({ browser, world, search }: Omit<Props, 'entries'>) {
     <header className="zhi-header">
       <div className="zhi-wrap">
         <button className="zhi-logo" onClick={() => go({ site: 'question' })}>
+          <span className="wn-mark" data-mark="question" aria-hidden="true" />
           {sites.question.name}
         </button>
         <nav>

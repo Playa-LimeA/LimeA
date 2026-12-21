@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ArrowUpRight, ChartNoAxesCombined, Check, ChevronRight, Users } from 'lucide-react';
+import { ArrowUpRight, Check, ChevronRight } from 'lucide-react';
 import {
   initialCash,
   overhead,
@@ -11,6 +11,12 @@ import {
   type WorldView,
 } from '../../../../../../shared/games/limea-world/world';
 import type { Client } from './client';
+import wordmark from './icons/wordmark.svg?url';
+import team from './meeting-team.webp?url';
+import staffIcon from './icons/staff.svg?url';
+import cashIcon from './icons/cash.svg?url';
+import savesIcon from './icons/saves.svg?url';
+import historyIcon from './icons/history.svg?url';
 
 export const money = (n: number) =>
   new Intl.NumberFormat('zh-CN', {
@@ -27,7 +33,16 @@ export function Brand({ name }: { name: string }) {
   const mark = (seed >>> 5) % 3;
   return (
     <svg className="lw-brand" width="38" height="38" viewBox="0 0 40 40" aria-hidden="true">
-      <rect width="40" height="40" rx="11" fill={`hsl(${hue}, 56%, 41%)`} />
+      <rect
+        x="1.5"
+        y="1.5"
+        width="37"
+        height="37"
+        rx="12"
+        stroke="#393359"
+        strokeWidth="2.5"
+        fill={`hsl(${hue}, 53%, 56%)`}
+      />
       {mark === 0 ? (
         <>
           <path d="M8 26L18 9l5 8-8 13H8z" fill="#fff" />
@@ -60,13 +75,20 @@ export function Setup({ client }: { client: Client }) {
   return (
     <section className="lw-start">
       <div className="lw-stack">
-        <div className="lw-line">
-          <Brand name={company} />
-          <div>
-            <small>LIMEA WORLD</small>
-            <h2>{t(archive ? 'saveList' : expanded ? 'roles' : 'first')}</h2>
+        {!archive && !expanded && (
+          <div className="lw-cover">
+            <img className="lw-wordmark" src={wordmark} alt="" draggable={false} />
+            <img className="lw-group" src={team} alt="" draggable={false} />
           </div>
-        </div>
+        )}
+        <h2 className="lw-chapter">
+          {archive || expanded ? (
+            <img src={archive ? savesIcon : staffIcon} alt="" width="30" />
+          ) : (
+            <Brand name={company} />
+          )}
+          {t(archive ? 'saveList' : expanded ? 'roles' : 'first')}
+        </h2>
         {archive ? (
           <>
             <Saves client={client} />
@@ -86,7 +108,7 @@ export function Setup({ client }: { client: Client }) {
                   />
                 </label>
                 <button className="lw-between" onClick={() => setExpanded(true)}>
-                  <Users size={17} />
+                  <img src={staffIcon} width="22" alt="" />
                   {t('choose')}
                   <small>
                     {assignments.length ? t('aiCount', { n: assignments.length }) : t('local')}
@@ -157,7 +179,10 @@ export function Setup({ client }: { client: Client }) {
                     <button disabled={client.busy} onClick={() => void client.resume(recent.id)}>
                       {t(recent.status === 'finished' ? 'review' : 'load')} · {recent.company}
                     </button>
-                    <button onClick={() => setArchive(true)}>{t('saves')}</button>
+                    <button onClick={() => setArchive(true)}>
+                      <img src={savesIcon} alt="" width="19" />
+                      {t('saves')}
+                    </button>
                   </div>
                 )}
               </>
@@ -171,7 +196,7 @@ export function Setup({ client }: { client: Client }) {
 export function Saves({ client }: { client: Client }) {
   const t = useWords();
   return (
-    <div className="lw-stack">
+    <div className="lw-stack lw-archive">
       <small>{t('saveHint')}</small>
       {client.world ? (
         <button disabled={client.busy} onClick={() => void client.leave()}>
@@ -263,7 +288,7 @@ export function Ledger({ w }: Props) {
   return (
     <div className="lw-stack">
       <div className="lw-line">
-        <ChartNoAxesCombined size={29} />
+        <img src={cashIcon} width="36" alt="" />
         <h2>
           {t('cash')} · {money(w.cash)}
         </h2>
@@ -312,7 +337,10 @@ export function History({ w }: Props) {
   const t = useWords();
   return (
     <div className="lw-stack">
-      <b>{t('calls', { n: w.calls })}</b>
+      <div className="lw-line">
+        <img src={historyIcon} width="30" alt="" />
+        <b>{t('calls', { n: w.calls })}</b>
+      </div>
       {!w.log.length && <p>{t('empty')}</p>}
       {w.log
         .slice()

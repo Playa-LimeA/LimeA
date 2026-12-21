@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
-import { Focus, Minus, Plus, MessagesSquare, Lightbulb } from 'lucide-react';
+import { Focus, Minus, Plus } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { buildOffice } from './office';
+import ideaIcon from './icons/ideas.svg?url';
+import teamIcon from './icons/staff.svg?url';
 
 const anchors = [
-  ['ideas', -2.15, 2.19, -1.45, Lightbulb],
-  ['staff', 3.8, 1.82, -1.37, MessagesSquare],
+  ['ideas', -2.15, 2.19, -1.45, ideaIcon],
+  ['staff', 3.8, 1.82, -1.37, teamIcon],
 ] as const;
 export function Office({
   open,
@@ -155,7 +157,7 @@ export function Office({
     <div className="lw-scene" ref={mount} data-dusk={day % 3 === 0}>
       <canvas aria-label={t('office')} />
       {!offline &&
-        anchors.map(([id, , , , Icon]) => (
+        anchors.map(([id, , , , icon]) => (
           <button
             key={id}
             className="lw-pin"
@@ -164,7 +166,7 @@ export function Office({
             aria-label={t(id)}
             onClick={() => open(id)}
           >
-            <Icon size={16} />
+            <img src={icon} alt="" width="22" draggable={false} />
           </button>
         ))}
       {offline ? (

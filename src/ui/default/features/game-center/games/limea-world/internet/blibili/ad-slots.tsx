@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import assistant from '../../icons/assistant.png?url';
+import assistant from '../../icons/assistant.svg?url';
 import { useWords } from '../../panels';
 import render from './covers/cloud-render.webp?url';
 import coast from './covers/street.webp?url';

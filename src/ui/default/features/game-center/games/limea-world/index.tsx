@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, Check, ChevronsRight, Globe2, LoaderCircle, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, ChevronsRight, LoaderCircle, X } from 'lucide-react';
 import type { GamePageProps } from '../../game-registry';
 import { callBudget } from '../../../../../../shared/games/limea-world/world';
 import './world.css';
@@ -10,14 +10,16 @@ import { useAssetLibrary } from './internet/asset-library';
 import { Office } from './scene';
 import { useWorld } from './client';
 import { Brand, History, Ledger, Saves, Setup, money, useWords } from './panels';
-import staffIcon from './icons/staff.png?url';
-import ideasIcon from './icons/ideas.png?url';
-import projectsIcon from './icons/projects.png?url';
-import marketIcon from './icons/market.png?url';
-import moneyIcon from './icons/money.png?url';
-import historyIcon from './icons/history.png?url';
-import savesIcon from './icons/saves.png?url';
-import cashIcon from './icons/cash.png?url';
+import newsIcon from './icons/news.svg?url';
+import homeIcon from './icons/home.svg?url';
+import staffIcon from './icons/staff.svg?url';
+import ideasIcon from './icons/ideas.svg?url';
+import projectsIcon from './icons/projects.svg?url';
+import marketIcon from './icons/market.svg?url';
+import moneyIcon from './icons/money.svg?url';
+import historyIcon from './icons/history.svg?url';
+import savesIcon from './icons/saves.svg?url';
+import cashIcon from './icons/cash.svg?url';
 
 const menu = [
   ['staff', staffIcon, 'left'],
@@ -140,7 +142,7 @@ export default function WorldPage(props: GamePageProps) {
                     })
                   }
                 >
-                  <Globe2 size={16} />
+                  <img src={newsIcon} alt="" width="22" />
                   <span>{w.posts.at(-1)?.title ?? w.posts.at(-1)?.text}</span>
                 </button>
               </header>
@@ -193,10 +195,17 @@ export default function WorldPage(props: GamePageProps) {
                   onClick={selected === null ? backToOffice : () => select(null)}
                   data-action={fromChat ? 'chat' : selected === null ? 'office' : 'list'}
                 >
-                  <ArrowLeft size={17} />
+                  {selected === null ? (
+                    <img src={homeIcon} alt="" width="20" />
+                  ) : (
+                    <ArrowLeft size={17} />
+                  )}
                   {t(fromChat ? 'backChat' : selected === null ? 'home' : 'backList')}
                 </button>
-                <h2>{t(section)}</h2>
+                <h2>
+                  <img src={menu.find(([id]) => id === section)?.[1]} alt="" width="32" />
+                  {t(section)}
+                </h2>
                 <div className="lw-identity">
                   <Brand name={w.company} />
                   <div>
