@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="dseTitle dseDesc">
+  <title id="dseTitle">深海快递 DEEP SEA EXPRESS</title>
+  <desc id="dseDesc">深海蓝的快递包裹浮在浅蓝海浪上，旁边冒出一颗气泡</desc>
+  <rect x="11" y="9" width="38" height="30" rx="8" fill="none" stroke="#1E5A8A" stroke-width="5"/>
+  <path d="M30 9v12" stroke="#7ED0F2" stroke-width="5" stroke-linecap="round"/>
+  <path d="M7 50c5-6 10 6 15 0s10-6 15 0 10 6 15 0" fill="none" stroke="#1E5A8A" stroke-width="5" stroke-linecap="round"/>
+  <circle cx="55" cy="13" r="4.5" fill="#7ED0F2"/>
+</svg>

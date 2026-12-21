@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="jobTitle jobDesc">
+  <title id="jobTitle">澄湾人才网 CHENGWAN JOBS</title>
+  <desc id="jobDesc">蓝色线条勾勒的公文包，包扣和右上角圆点是暖橙色</desc>
+  <rect x="8" y="22" width="48" height="32" rx="9" fill="none" stroke="#2563EB" stroke-width="5"/>
+  <path d="M23 22v-5a5 5 0 0 1 5-5h8a5 5 0 0 1 5 5v5" fill="none" stroke="#2563EB" stroke-width="5" stroke-linecap="round"/>
+  <rect x="26" y="33" width="12" height="9" rx="3" fill="#F59E0B"/>
+  <circle cx="50" cy="14" r="5" fill="#F59E0B"/>
+</svg>

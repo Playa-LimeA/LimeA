@@ -82,6 +82,8 @@ export default defineConfig(
     'LimeA-Characters/**',
     'LimeA-Plugins/**',
     'LimeA-Web/**',
+    // 虚拟互联网站点是独立静态网页，不参与主程序质量门禁。
+    'resources/limea-world/**',
     'src/ui/default/assets/**',
     'src/infrastructure/database/migrations/**',
     'packages/*/dist/**',

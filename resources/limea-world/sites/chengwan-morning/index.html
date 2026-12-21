@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>澄湾晨报 CHENGWAN MORNING POST · 今日晴，24°C</title>
+  <meta name="description" content="澄湾晨报，澄湾市本地都市报。连续第 328 个晴天，为你报道这座刚刚好的海滨小城：要闻、民生、财经、文体、科技、天气与读者来信。">
+  <meta name="theme-color" content="#FBF6EC">
+  <link rel="icon" type="image/svg+xml" href="logo.svg">
+  <link rel="stylesheet" href="styles.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main-content">跳到主要内容</a>
+
+  <!-- ===================== 页头：信息条 / 报头 / 导航 ===================== -->
+  <header class="site-header">
+    <div class="topbar">
+      <div class="container topbar-inner">
+        <div class="topbar-meta" role="group" aria-label="今日澄湾">
+          <span class="tb-item">2026年12月21日 星期一</span>
+          <span class="tb-item">
+            <svg class="tb-ico" viewBox="0 0 16 16" aria-hidden="true">
+              <circle cx="8" cy="8" r="3.2" fill="#E3BC72"/>
+              <g fill="none" stroke="#E3BC72" stroke-width="1.4" stroke-linecap="round">
+                <path d="M8 1.2v1.8M8 13v1.8M1.2 8H3M13 8h1.8M3.2 3.2l1.3 1.3M11.5 11.5l1.3 1.3M12.8 3.2l-1.3 1.3M4.5 11.5l-1.3 1.3"/>
+              </g>
+            </svg>
+            晴 24°C
+          </span>
+          <span class="tb-item">
+            <svg class="tb-ico" viewBox="0 0 16 16" aria-hidden="true">
+              <g fill="none" stroke="#E3BC72" stroke-width="1.4" stroke-linecap="round">
+                <path d="M1.5 5.2h7.3a2 2 0 1 0-2-2"/>
+                <path d="M1.5 8.3h10.7a2.1 2.1 0 1 1-2.1 2.1"/>
+                <path d="M1.5 11.4h4.7"/>
+              </g>
+            </svg>
+            海风 3 级
+          </span>
+          <span class="tb-item tb-sunny"><span class="tb-dot" aria-hidden="true"></span>连续第 328 个晴天</span>
+        </div>
+
+        <div class="ticker" aria-label="滚动快讯">
+          <span class="ticker-label">快讯</span>
+          <div class="ticker-viewport">
+            <div class="ticker-track">
+              <ul class="ticker-group">
+                <li class="ticker-item"><span class="ticker-tag">灯会</span><a href="#article/harbor-lantern" data-article="harbor-lantern">旧码头灯会今晚 18:00 亮灯，328 盏手工灯笼等你来</a></li>
+                <li class="ticker-item"><span class="ticker-tag">交通</span><a href="#article/tide-express" data-article="tide-express">潮汐交通 1 号线早八专列已开通，6 分钟一班</a></li>
+                <li class="ticker-item"><span class="ticker-tag">科技</span><a href="#article/tidemind-assistant" data-article="tidemind-assistant">汐灵智能新一代生活助理下月公测，预约量突破 12 万</a></li>
+              </ul>
+              <ul class="ticker-group" aria-hidden="true">
+                <li class="ticker-item"><span class="ticker-tag">灯会</span><a href="#article/harbor-lantern" data-article="harbor-lantern" tabindex="-1">旧码头灯会今晚 18:00 亮灯，328 盏手工灯笼等你来</a></li>
+                <li class="ticker-item"><span class="ticker-tag">交通</span><a href="#article/tide-express" data-article="tide-express" tabindex="-1">潮汐交通 1 号线早八专列已开通，6 分钟一班</a></li>
+                <li class="ticker-item"><span class="ticker-tag">科技</span><a href="#article/tidemind-assistant" data-article="tidemind-assistant" tabindex="-1">汐灵智能新一代生活助理下月公测，预约量突破 12 万</a></li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="masthead">
+      <div class="container masthead-inner">
+        <div class="masthead-side masthead-left">
+          <strong>澄湾市新闻传媒中心 主管主办</strong>
+          <span>今日 12 版 · 零售价：免费</span><br>
+          <span>刊号：澄湾邮发 0328 号</span>
+        </div>
+
+        <div class="masthead-brand">
+          <img class="masthead-logo" src="logo.svg" width="72" height="72" alt="澄湾晨报报徽：太阳、灯塔光束、海浪与海鸥">
+          <div class="masthead-titles">
+            <p class="masthead-name">澄湾晨报</p>
+            <p class="masthead-en" lang="en">Chengwan Morning Post</p>
+          </div>
+        </div>
+
+        <div class="masthead-side masthead-right">
+          <p class="masthead-tagline">连续第 328 个晴天 · 明日依旧晴</p>
+          <button class="btn btn-subscribe" type="button" data-subscribe>订阅晨报</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- 栏目导航独立于页头，滚动时吸顶 -->
+  <nav class="mainnav" aria-label="栏目导航">
+    <div class="container mainnav-inner">
+      <div class="nav-filters" role="group" aria-label="按栏目筛选新闻">
+        <button class="nav-link is-active" type="button" data-filter="全部" aria-pressed="true">全部</button>
+        <button class="nav-link" type="button" data-filter="要闻" aria-pressed="false">要闻</button>
+        <button class="nav-link" type="button" data-filter="民生" aria-pressed="false">民生</button>
+        <button class="nav-link" type="button" data-filter="财经" aria-pressed="false">财经</button>
+        <button class="nav-link" type="button" data-filter="文体" aria-pressed="false">文体</button>
+        <button class="nav-link" type="button" data-filter="科技" aria-pressed="false">科技</button>
+        <button class="nav-link" type="button" data-filter="天气" aria-pressed="false">天气</button>
+        <button class="nav-link" type="button" data-filter="交通" aria-pressed="false">交通</button>
+        <button class="nav-link" type="button" data-filter="消费" aria-pressed="false">消费</button>
+        <button class="nav-link" type="button" data-filter="评论" aria-pressed="false">评论</button>
+      </div>
+      <p class="nav-extra">
+        <svg class="nav-sun" viewBox="0 0 16 16" aria-hidden="true">
+          <circle cx="8" cy="8" r="3.2" fill="currentColor"/>
+          <g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round">
+            <path d="M8 1.2v1.8M8 13v1.8M1.2 8H3M13 8h1.8M3.2 3.2l1.3 1.3M11.5 11.5l1.3 1.3M12.8 3.2l-1.3 1.3M4.5 11.5l-1.3 1.3"/>
+          </g>
+        </svg>
+        2026.12.21 · DAY 328
+      </p>
+    </div>
+  </nav>
+
+  <main id="main-content">
+    <!-- ===================== 首页视图 ===================== -->
+    <div id="home-view">
+      <div class="container layout">
+        <!-- 主栏 -->
+        <div class="main-col">
+          <!-- 头条 -->
+          <section class="lead" aria-labelledby="lead-title">
+            <article class="lead-card" data-article="sunny-328">
+              <a class="card-hit" href="#article/sunny-328" aria-label="阅读头条：连续第 328 个晴天，澄湾人把日子过成了从从容容、游刃有余"></a>
+              <figure class="lead-media">
+                <img src="images/lead.jpg" width="1600" height="799" alt="晨光里的澄湾海滨集市：彩色房屋之间摆满面包、柑橘与鲜花，人们不紧不慢地挑选，远处是晴空与大海" fetchpriority="high">
+                <figcaption class="lead-caption">晨光里的青柠港晨间集市。面包六点整出炉，海风刚好三级。　摄影 / 本报记者 沈知夏</figcaption>
+              </figure>
+              <div class="lead-body">
+                <p class="kicker">
+                  <span class="kicker-tag">今日头条</span>
+                  要闻 · 第 328 个晴天
+                </p>
+                <h2 class="lead-title" id="lead-title">连续第 328 个晴天，澄湾人把日子过成了从从容容、游刃有余</h2>
+                <p class="lead-summary">清晨六点，青柠港的集市准时开张，面包出炉、柑橘上架、海风刚好三级。气象台说，明天还是晴。对这座小城来说，“刚刚好”早已不是运气，而是一种需要认真维护的日常。</p>
+                <div class="lead-foot">
+                  <p class="meta-row">
+                    <span class="meta-strong">本报记者 沈知夏</span>
+                    <span>2026年12月21日</span>
+                    <span>阅读约 6 分钟</span>
+                  </p>
+                  <span class="read-more">
+                    阅读全文
+                    <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8h11M9 3.5L13.5 8 9 12.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                  </span>
+                </div>
+              </div>
+            </article>
+          </section>
+
+          <!-- 新闻网格 -->
+          <section class="news-section" aria-labelledby="news-heading">
+            <header class="section-head">
+              <h2 class="section-title" id="news-heading">今日版面</h2>
+              <p class="section-sub" id="grid-count" aria-live="polite">共 12 篇报道</p>
+            </header>
+            <div class="news-grid" id="news-grid"></div>
+            <p class="empty-state" id="empty-state" hidden>该栏目今日暂无报道。澄湾一切如常，请稍后再来看看。</p>
+          </section>
+        </div>
+
+        <!-- 侧栏 -->
+        <aside class="sidebar" aria-label="侧栏">
+          <!-- 热榜 -->
+          <section class="side-card hot-card" aria-labelledby="hot-title">
+            <h2 class="side-title" id="hot-title"><span>今日热榜</span><small>TOP 5</small></h2>
+            <ol class="hot-list" id="hot-list"></ol>
+          </section>
+
+          <!-- 天气卡 -->
+          <section class="side-card weather-card" aria-labelledby="weather-title">
+            <h2 class="side-title" id="weather-title"><span>澄湾天气</span><small>WEATHER</small></h2>
+            <div class="weather-now">
+              <svg class="sun-icon" viewBox="0 0 64 64" aria-hidden="true">
+                <g class="sun-rays" fill="none" stroke="#E3BC72" stroke-width="3" stroke-linecap="round">
+                  <path d="M32 5v8M32 51v8M5 32h8M51 32h8M12.9 12.9l5.7 5.7M45.4 45.4l5.7 5.7M51.1 12.9l-5.7 5.7M18.6 45.4l-5.7 5.7"/>
+                </g>
+                <circle cx="32" cy="32" r="13.5" fill="#E3BC72"/>
+                <circle cx="32" cy="32" r="13.5" fill="none" stroke="#FBF6EC" stroke-width="1.6" opacity=".55"/>
+              </svg>
+              <div class="weather-temp">
+                <strong>24<sup>°C</sup></strong>
+                <span>晴 · 海风 3 级</span>
+              </div>
+            </div>
+            <dl class="weather-grid">
+              <div><dt>湿度</dt><dd>62%</dd></div>
+              <div><dt>能见度</dt><dd>20 km</dd></div>
+              <div><dt>紫外线</dt><dd>中等</dd></div>
+              <div><dt>降水概率</dt><dd>0%</dd></div>
+            </dl>
+            <div class="weather-streak">
+              <div>
+                <p class="weather-streak-label">连续晴天</p>
+                <p class="weather-streak-num">328<small>天</small></p>
+              </div>
+              <div class="weather-week" role="img" aria-label="未来七天均为晴天">
+                <i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+              </div>
+            </div>
+            <p class="weather-note">自 2026 年 1 月 27 日起，澄湾日日放晴。明日预报：晴，24°C（第 329 天）。</p>
+          </section>
+
+          <!-- 电子报推广 -->
+          <section class="side-card epaper-card" aria-labelledby="epaper-title">
+            <h2 class="side-title" id="epaper-title"><span>电子报</span><small>E-PAPER</small></h2>
+            <div class="epaper-mock" aria-hidden="true">
+              <div class="epaper-mock-head">
+                <strong>澄湾晨报</strong>
+                <span>MORNING POST</span>
+              </div>
+              <div class="epaper-mock-date">
+                <span>2026年12月22日 星期二</span>
+                <span>第 329 个晴天</span>
+              </div>
+              <p class="epaper-mock-title">第 <em>329</em> 个晴天<br>照常抵达</p>
+              <img class="epaper-mock-img" src="images/lead.jpg" alt="" width="1600" height="799" loading="lazy">
+              <div class="epaper-mock-lines"><i></i><i></i><i></i></div>
+              <span class="epaper-mock-stamp">明日纸刊</span>
+            </div>
+            <p class="epaper-desc"><strong>明日纸刊头版预览</strong>同样晴朗，同样刚刚好。</p>
+            <button class="btn btn-outline" type="button" data-epaper>预览明日头版</button>
+          </section>
+
+          <!-- 读者来信 -->
+          <section class="side-card letters-card" aria-labelledby="letters-title">
+            <h2 class="side-title" id="letters-title"><span>读者来信</span><small>LETTERS</small></h2>
+            <figure class="letter">
+              <blockquote>早八人表示：专列真的夯爆了，现在每天能多睡十二分钟。</blockquote>
+              <figcaption>林小满 · 潮汐大道</figcaption>
+            </figure>
+            <figure class="letter">
+              <blockquote>搬来澄湾三年，最大的压力是不知道怎么回答“你最近怎么样”——因为真的挺好的。</blockquote>
+              <figcaption>老周 · 栖鹭湾</figcaption>
+            </figure>
+            <figure class="letter">
+              <blockquote>白饭海盐味？我一开始是拒绝的，现在冰箱里已经摆了两排。</blockquote>
+              <figcaption>阿盐 · 珊瑚湾</figcaption>
+            </figure>
+          </section>
+        </aside>
+      </div>
+
+      <!-- 图片故事 -->
+      <section class="photo-essay" id="photo-essay" aria-labelledby="photo-heading">
+        <div class="container">
+          <header class="photo-head">
+            <div>
+              <span class="photo-eyebrow">PHOTO ESSAY · 镜头里的澄湾</span>
+              <h2 class="photo-title" id="photo-heading">图片故事</h2>
+            </div>
+            <p class="photo-sub">两处地标，两种光线。摄影记者用镜头记下这座小城入夜与清晨的样子。</p>
+          </header>
+          <div class="essay-grid">
+            <article class="essay-card" data-article="harbor-lantern">
+              <a class="card-hit" href="#article/harbor-lantern" aria-label="阅读图片故事：旧码头灯会今晚亮灯：一盏灯，等一个刚刚好的人"></a>
+              <img src="images/harbor.jpg" width="1600" height="799" alt="旧码头灯会夜景：暖黄灯笼沿木栈桥一路延伸，海面倒映着灯火与烟花" loading="lazy">
+              <div class="essay-shade" aria-hidden="true"></div>
+              <span class="essay-no" aria-hidden="true">01 / 02</span>
+              <div class="essay-content">
+                <span class="essay-cat">文体 · 旧码头</span>
+                <h3 class="essay-title">旧码头灯会今晚亮灯：一盏灯，等一个刚刚好的人</h3>
+                <p class="essay-desc">328 盏手工灯笼沿栈桥一路挂到海中央，暖黄的光落在水面，也落在每一个刚好路过的人身上。</p>
+                <span class="read-more">
+                  查看图文
+                  <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8h11M9 3.5L13.5 8 9 12.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                </span>
+              </div>
+            </article>
+
+            <article class="essay-card" data-article="tide-express">
+              <a class="card-hit" href="#article/tide-express" aria-label="阅读图片故事：潮汐交通 1 号线增开早八专列，通勤路上也能松弛感拉满"></a>
+              <img src="images/tram.jpg" width="1600" height="1066" alt="薄荷绿复古电车行驶在开满鲜花的海滨街道上，远处是晴空与大海" loading="lazy">
+              <div class="essay-shade" aria-hidden="true"></div>
+              <span class="essay-no" aria-hidden="true">02 / 02</span>
+              <div class="essay-content">
+                <span class="essay-cat">交通 · 潮汐大道</span>
+                <h3 class="essay-title">潮汐交通 1 号线增开早八专列，通勤路上也能松弛感拉满</h3>
+                <p class="essay-desc">薄荷绿电车穿过开满三角梅的街道，6 分钟一班，把早八人稳稳地送到每一个刚刚好的绿灯前。</p>
+                <span class="read-more">
+                  查看图文
+                  <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8h11M9 3.5L13.5 8 9 12.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                </span>
+              </div>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- 订阅区 -->
+      <section class="subscribe" id="subscribe" aria-labelledby="subscribe-heading">
+        <div class="container">
+          <div class="subscribe-card">
+            <div class="subscribe-copy">
+              <span class="subscribe-eyebrow">订阅晨报 · NEWSLETTER</span>
+              <h2 class="subscribe-title" id="subscribe-heading">把澄湾的晴天，<br>装进你的邮箱</h2>
+              <p class="subscribe-lead">订阅后，您将每天收到<strong>同样晴朗的澄湾</strong>。没有暴雨预警，没有台风路径，只有准时抵达的 24°C，和一句轻轻的“早安”。</p>
+              <ul class="subscribe-perks">
+                <li>每天 06:30 准时送达，比第一炉面包早十分钟</li>
+                <li>只报道刚刚好的事：晴天、礼让、白鲸汽水与灯会</li>
+                <li>随时可以退订，我们不会追问，也不会下雨</li>
+              </ul>
+            </div>
+            <div class="subscribe-form-wrap">
+              <div id="subscribe-panel">
+                <form class="subscribe-form" id="subscribe-form" novalidate>
+                  <label class="form-label" for="sub-email">邮箱地址</label>
+                  <div class="form-row">
+                    <input class="form-input" id="sub-email" name="email" type="email" inputmode="email" autocomplete="email" placeholder="name@example.com" aria-describedby="sub-msg" required>
+                    <button class="btn btn-submit" type="submit">立即订阅</button>
+                  </div>
+                  <p class="form-msg" id="sub-msg" role="status" aria-live="polite"></p>
+                </form>
+                <p class="form-note">已有 128,328 位邻居订阅<span class="dot">·</span>不发广告，不卖邮箱<span class="dot">·</span>本页为静态演示，不会真的发送邮件。</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- ===================== 文章详情视图 ===================== -->
+    <div id="article-view" class="article-view" hidden>
+      <div class="container article-wrap">
+        <nav class="article-topbar" aria-label="文章导航">
+          <button class="btn-back" type="button" data-back>
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M14 8H3M7 3.5L2.5 8 7 12.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            返回列表
+          </button>
+          <p class="article-crumb" id="article-crumb"></p>
+        </nav>
+        <article class="article" id="article-content" aria-labelledby="article-title"></article>
+        <nav class="article-pager" id="article-pager" aria-label="上一篇与下一篇"></nav>
+        <section class="related" id="related" aria-labelledby="related-heading" hidden>
+          <header class="section-head">
+            <h2 class="section-title" id="related-heading">相关阅读</h2>
+            <p class="section-sub">继续看看澄湾</p>
+          </header>
+          <div class="related-grid" id="related-grid"></div>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <!-- ===================== 页脚 ===================== -->
+  <footer class="site-footer">
+    <div class="container footer-main">
+      <div class="footer-brand-col">
+        <div class="footer-brand">
+          <img src="logo.svg" width="46" height="46" alt="" loading="lazy">
+          <div>
+            <strong>澄湾晨报</strong>
+            <span>CHENGWAN MORNING POST</span>
+          </div>
+        </div>
+        <p class="footer-about">澄湾市新闻传媒中心主办，创刊于 1998 年。我们报道这座海滨小城的每一天——以及每一个晴天。</p>
+        <p class="footer-weather"><i aria-hidden="true"></i>今日晴 24°C · 海风 3 级 · 连续第 328 个晴天</p>
+      </div>
+
+      <div class="footer-col">
+        <h3>报社信息</h3>
+        <ul>
+          <li><span class="fl-label">地址</span>澄湾市白堤路 328 号 澄湾日报大厦</li>
+          <li><span class="fl-label">热线</span><a class="footer-link" href="tel:00003280000">000-0328-0000</a></li>
+          <li><span class="fl-label">发行</span>000-0328-0001（每日 05:30 前送达）</li>
+          <li><span class="fl-label">邮箱</span>morning@morningpost.world</li>
+        </ul>
+      </div>
+
+      <div class="footer-col">
+        <h3>友情链接</h3>
+        <ul>
+          <li><a class="footer-link" href="#" data-host="tide.world">潮汐交通 <span class="ext">tide.world</span> <span class="arrow" aria-hidden="true">↗</span></a></li>
+          <li><a class="footer-link" href="#" data-host="beluga.world">白鲸汽水 <span class="ext">beluga.world</span> <span class="arrow" aria-hidden="true">↗</span></a></li>
+          <li><a class="footer-link" href="#" data-host="tidemind.world">汐灵智能 <span class="ext">tidemind.world</span> <span class="arrow" aria-hidden="true">↗</span></a></li>
+        </ul>
+      </div>
+
+      <div class="footer-col footer-quick">
+        <h3>快速入口</h3>
+        <ul>
+          <li><a href="#main-content" data-goto="main-content">今日头条</a></li>
+          <li><a href="#news-heading" data-goto="news-heading">今日版面</a></li>
+          <li><a href="#photo-essay" data-goto="photo-essay">图片故事</a></li>
+          <li><a href="#subscribe" data-goto="subscribe">订阅晨报</a></li>
+          <li><button type="button" data-back-to-top>返回顶部 ↑</button></li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="container footer-bottom">
+      <p>© 2026 澄湾晨报 CHENGWAN MORNING POST 版权所有 · 未经授权禁止转载</p>
+      <p class="fb-right">
+        <span>澄湾网备 2026-0328 号</span>
+        <span>互联网新闻信息服务许可证：澄湾备 0328 号</span>
+        <span>本站所有天气均为真实天气（在澄湾）</span>
+      </p>
+    </div>
+  </footer>
+
+  <div class="toast-region" id="toast-region" role="status" aria-live="polite" aria-atomic="true"></div>
+</body>
+</html>

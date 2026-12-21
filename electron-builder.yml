@@ -8,6 +8,7 @@ files:
   - out/main/**
   - out/native/limea-file-diff.node
   - out/native/limea-workspace-search.node
+  - out/native/limea-world-search.node
   - out/preload/**
   - out/renderer/**
   - package.json
@@ -24,6 +25,7 @@ asarUnpack:
   - out/main/database-worker.cjs
   - out/native/limea-file-diff.node
   - out/native/limea-workspace-search.node
+  - out/native/limea-world-search.node
   - out/main/plugin-database-worker.cjs
   - out/main/highlight-worker.cjs
   - out/main/knowledge-pdf-worker.mjs

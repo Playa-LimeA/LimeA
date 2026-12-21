@@ -4,13 +4,23 @@ import {
   type HandlerDetails,
   type WindowOpenHandlerResponse,
 } from 'electron';
-import { computerControl, computerMaximized } from '../../shared/games/limea-world/computer.ts';
+import { createWorldSearch } from '../../native/world-search.ts';
+import {
+  computerControl,
+  computerMaximized,
+  computerSearch,
+} from '../../shared/games/limea-world/computer.ts';
 import { resolveWindowPlacement } from './window-placement.ts';
 
 /** 只供游戏中心挂载本地的虚拟电脑。窗口不接收网址，也不加入桌面 IPC 的来源白名单。 */
 export function createComputerOpener(owner: BrowserWindow) {
   let current: BrowserWindow | undefined;
   const contents = owner.webContents;
+  let search: ReturnType<typeof createWorldSearch> | undefined;
+  contents.ipc.handle(computerSearch, (event, request: unknown) => {
+    if (event.senderFrame !== contents.mainFrame || !current || current.isDestroyed()) return null;
+    return search?.(request) ?? null;
+  });
   const dispose = () => {
     if (current && !current.isDestroyed()) current.destroy();
   };
@@ -35,6 +45,7 @@ export function createComputerOpener(owner: BrowserWindow) {
   });
   contents.on('did-create-window', (window) => {
     current = window;
+    search = createWorldSearch();
     window.setMenu(null);
     window.on('maximize', publishMaximized);
     window.on('unmaximize', publishMaximized);
@@ -44,7 +55,10 @@ export function createComputerOpener(owner: BrowserWindow) {
     window.webContents.on('will-navigate', (event) => event.preventDefault());
     window.webContents.on('will-frame-navigate', (event) => event.preventDefault());
     window.once('closed', () => {
-      if (current === window) current = undefined;
+      if (current === window) {
+        current = undefined;
+        search = undefined;
+      }
     });
   });
 

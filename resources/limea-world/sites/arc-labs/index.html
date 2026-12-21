@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Arc Foundry — AI Research &amp; Safety Lab</title>
+  <meta name="description" content="Independent research lab building reliable, interpretable, and steerable foundation models.">
+  <meta name="theme-color" content="#FAF9F6">
+  <link rel="icon" type="image/svg+xml" href="logo.svg">
+  <link rel="stylesheet" href="styles.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header__inner">
+      <a class="brand" href="#top">
+        <img src="logo.svg" width="28" height="28" alt="">
+        <span>Arc Foundry</span>
+      </a>
+      <nav class="primary-nav" aria-label="Primary">
+        <a href="#research">Research</a>
+        <a href="#models">Models</a>
+        <a href="#safety">Safety</a>
+      </nav>
+      <a class="btn btn--dark" href="#models">API Pricing</a>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="hero" id="top">
+      <div class="container hero__inner">
+        <p class="eyebrow">RESEARCH LAB &middot; ESTABLISHED 2023</p>
+        <h1>Intelligence built to be <span class="rust">understood,</span> not merely scaled.</h1>
+        <p class="lead">
+          Arc Foundry publishes open interpretability notes, formal robustness benchmarks,
+          and production reasoning models deployed across the .world network.
+        </p>
+        <div class="hero__actions">
+          <a class="btn btn--dark btn--lg" href="#research">Read latest papers</a>
+          <a class="btn btn--outline btn--lg" href="#safety">View evaluations</a>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="research">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <p class="eyebrow">PUBLICATIONS</p>
+            <h2>Selected Research</h2>
+          </div>
+          <div class="chips" id="paperFilter">
+            <button class="chip is-active" data-f="all" type="button">All</button>
+            <button class="chip" data-f="Models" type="button">Models</button>
+            <button class="chip" data-f="Safety" type="button">Safety</button>
+            <button class="chip" data-f="Systems" type="button">Systems</button>
+          </div>
+        </div>
+        <div class="paper-grid" id="paperGrid"></div>
+      </div>
+    </section>
+
+    <section class="section section--tinted" id="models">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <p class="eyebrow">MODEL FAMILY</p>
+            <h2>Arc-4 Lineup</h2>
+          </div>
+          <span class="mono muted" style="font-size:12px">Served via orbitalgrid.world</span>
+        </div>
+        <div class="table-wrap">
+          <table class="spec-table">
+            <thead>
+              <tr>
+                <th>Model</th>
+                <th>Context</th>
+                <th>Input / 1M</th>
+                <th>Output / 1M</th>
+                <th>Best For</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Arc-4 Opus</strong></td>
+                <td class="mono">200k</td>
+                <td class="mono">$3.00</td>
+                <td class="mono">$15.00</td>
+                <td>Deep reasoning, code architecture &amp; formal proofs</td>
+              </tr>
+              <tr>
+                <td><strong>Arc-4 Core</strong></td>
+                <td class="mono">200k</td>
+                <td class="mono">$0.80</td>
+                <td class="mono">$4.00</td>
+                <td>Balanced production agents &amp; multi-tool workflows</td>
+              </tr>
+              <tr>
+                <td><strong>Arc-4 Mini</strong></td>
+                <td class="mono">128k</td>
+                <td class="mono">$0.15</td>
+                <td class="mono">$0.60</td>
+                <td>Low-latency routing, classification &amp; extraction</td>
+              </tr>
+              <tr>
+                <td><strong>Arc-Embed-v3</strong></td>
+                <td class="mono">32k</td>
+                <td class="mono">$0.04</td>
+                <td class="mono">&mdash;</td>
+                <td>Hybrid semantic search &amp; pgvector indexing</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="safety">
+      <div class="container safety-layout">
+        <div>
+          <p class="eyebrow">SAFETY &amp; ALIGNMENT</p>
+          <h2>Measured honesty over marketing benchmarks.</h2>
+          <p class="muted">Before every release, our red-team evaluates hallucination rate, prompt-injection resistance, and refusal calibration against independent datasets hosted on <a class="rust-link" href="#" data-host="codeharbor.world">Codeharbor &#8599;</a>.</p>
+        </div>
+        <div class="eval-card" id="evalCard"></div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer__inner">
+      <span>&copy; 2026 Arc Foundry &middot; arcfoundry.world</span>
+      <div class="footer__links mono">
+        <a href="#" data-host="tidemind.world">tidemind.world</a>
+        <a href="#" data-host="patchnote.world">patchnote.world</a>
+        <a href="#" data-host="heliosdb.world">heliosdb.world</a>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Paper Reader Modal -->
+  <div class="modal" id="paperModal" hidden>
+    <div class="modal__backdrop" data-close></div>
+    <article class="modal__dialog" role="dialog" aria-modal="true" aria-labelledby="pmTitle">
+      <button class="modal__close" type="button" data-close aria-label="Close">&times;</button>
+      <p class="eyebrow" id="pmCat"></p>
+      <h3 id="pmTitle"></h3>
+      <p class="muted mono" id="pmMeta" style="font-size:12px"></p>
+      <p id="pmAbstract" style="margin:18px 0"></p>
+      <div class="bib-box mono" id="pmBib"></div>
+      <button class="btn btn--dark" id="copyBibBtn" type="button">Copy BibTeX Citation</button>
+    </article>
+  </div>
+
+  <div class="toast mono" id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>

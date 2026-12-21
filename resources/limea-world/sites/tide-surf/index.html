@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>潮汐冲浪俱乐部 TIDE SURF CLUB｜浪来了就站起来，没来就再等一会儿。</title>
+  <meta name="description" content="澄湾海边冲浪俱乐部：今日浪况、体验课、进阶课、亲子课与教练团队。浪来了就站起来，没来就再等一会儿。">
+  <meta name="theme-color" content="#0E7490">
+  <link rel="icon" type="image/svg+xml" href="logo.svg">
+  <link rel="stylesheet" href="styles.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">跳到主要内容</a>
+
+  <header class="site-header">
+    <div class="container header__inner">
+      <a class="brand" href="#top" aria-label="潮汐冲浪俱乐部首页">
+        <img src="logo.svg" width="44" height="44" alt="">
+        <span class="brand__text">
+          <strong>潮汐冲浪俱乐部</strong>
+          <small>TIDE SURF CLUB · 澄湾</small>
+        </span>
+      </a>
+      <nav class="nav" aria-label="主导航">
+        <a href="#forecast">浪况预报</a>
+        <a href="#courses">课程列表</a>
+        <a href="#coaches">教练团队</a>
+      </nav>
+      <p class="wave-pill"><i aria-hidden="true"></i>今日浪高 1.2m</p>
+    </div>
+  </header>
+
+  <main id="main">
+    <!-- Hero -->
+    <section class="hero" id="top" aria-labelledby="hero-title">
+      <div class="hero__stripe" aria-hidden="true"></div>
+      <div class="container hero__grid">
+        <div class="hero__copy">
+          <p class="hero__issue"><span>ISSUE 328</span>澄湾 · 晴 · 24°C · 海风 3 级</p>
+          <h1 id="hero-title">浪来了就站起来，<br><em>没来就再等一会儿。</em></h1>
+          <p class="hero__lead">潮汐冲浪俱乐部，一家开在海边浪尖上的小俱乐部。零基础有人扶板，进阶有人录像复盘；不想下水，也可以在沙滩上喝汽水看别人摔。</p>
+          <div class="hero__actions">
+            <a class="btn btn--orange" href="#courses">看看课程</a>
+            <a class="btn btn--outline" href="#forecast">今日浪况</a>
+          </div>
+          <ul class="hero__ticker" aria-label="俱乐部速览">
+            <li>零基础友好</li><li>教练 1 对 4</li><li>板具全包</li><li>不催你下水</li>
+          </ul>
+        </div>
+
+        <div class="hero__visual">
+          <figure class="hero__frame">
+            <img src="images/hero.jpg" width="1600" height="900" alt="傍晚海边浪尖，少女抱着冲浪板走向大海，逆光水花与积云">
+          </figure>
+          <div class="hero__badge" aria-hidden="true"><strong>1.2m</strong><span>今日浪高</span></div>
+          <p class="hero__caption"><span>FIG. 01</span>傍晚的浪尖，板比人先到海边。</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 浪况预报 -->
+    <section class="section forecast" id="forecast" aria-labelledby="forecast-title">
+      <div class="container">
+        <div class="section-head reveal">
+          <div>
+            <p class="eyebrow">01 — 浪况预报</p>
+            <h2 id="forecast-title">今天的海，<br>脾气怎么样？</h2>
+          </div>
+          <p class="section-head__note">每天 07:00 和 15:00 更新。点一下切换今天 / 明天，看看浪高、风向、水温和适合谁。</p>
+        </div>
+
+        <div class="forecast__tabs reveal" role="group" aria-label="切换浪况日期">
+          <button class="forecast-tab is-active" type="button" data-day="today" aria-pressed="true">今天 <small>TODAY</small></button>
+          <button class="forecast-tab" type="button" data-day="tomorrow" aria-pressed="false">明天 <small>TOMORROW</small></button>
+        </div>
+
+        <div class="forecast__panel reveal" id="forecastPanel" aria-live="polite">
+          <div class="forecast__hero">
+            <p class="forecast__label">浪高 <small>WAVE HEIGHT</small></p>
+            <p class="forecast__wave" id="forecastWave">1.2m</p>
+            <p class="forecast__range" id="forecastRange">预计 1.1–1.4 m</p>
+            <div class="wave-meter" id="waveMeter" aria-label="浪况强度">
+              <i class="is-on"></i><i class="is-on"></i><i></i><i></i><i></i>
+            </div>
+            <p class="forecast__status" id="forecastStatus">新手友好</p>
+          </div>
+
+          <dl class="forecast__metrics">
+            <div><dt>风向 <small>WIND</small></dt><dd id="forecastWind">东南风 3 级 · 离岸风</dd></div>
+            <div><dt>水温 <small>WATER</small></dt><dd id="forecastWater">24°C · 长袖防晒衣刚好</dd></div>
+            <div><dt>潮汐 <small>TIDE</small></dt><dd id="forecastTide">涨潮 09:40 / 退潮 16:10</dd></div>
+            <div><dt>适合人群 <small>LEVEL</small></dt><dd id="forecastCrowd">新手友好 · 体验课正合适</dd></div>
+          </dl>
+
+          <p class="forecast__tip"><strong>教练小贴士</strong><span id="forecastTip">浪型干净，白花浪推得稳。第一次下水别急着站，先趴稳、看教练手势。</span></p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 课程列表 -->
+    <section class="section courses" id="courses" aria-labelledby="courses-title">
+      <div class="container">
+        <div class="section-head reveal">
+          <div>
+            <p class="eyebrow">02 — 课程列表</p>
+            <h2 id="courses-title">从趴板到站起来，<br>总有一节课适合你。</h2>
+          </div>
+          <p class="section-head__note">所有课程含冲浪板、防磨衣、防晒泥和保险。不会游泳也能先来体验课，教练会先确认水性。</p>
+        </div>
+
+        <div class="course-list reveal">
+          <article class="course-row course-row--featured">
+            <div class="course-row__no">01</div>
+            <div class="course-row__main">
+              <div class="course-row__head">
+                <h3>体验课 <small>FIRST WAVE</small></h3>
+                <span class="course-row__badge">新手首选</span>
+              </div>
+              <p>从沙滩安全课、趴板滑水到第一次尝试起乘。教练在浅水区扶板，站不起来也没关系，先感受浪推着你走。</p>
+              <ul class="course-row__tags"><li>90 分钟</li><li>1 对 4</li><li>含板具与防晒衣</li><li>每日 08:30 / 15:30</li></ul>
+            </div>
+            <div class="course-row__side">
+              <p class="course-row__price"><strong>¥268</strong><span>/ 人</span></p>
+              <button class="course-btn" type="button" data-course="体验课">预约体验课</button>
+            </div>
+          </article>
+
+          <article class="course-row">
+            <div class="course-row__no">02</div>
+            <div class="course-row__main">
+              <div class="course-row__head">
+                <h3>进阶课 <small>NEXT LEVEL</small></h3>
+                <span class="course-row__badge course-row__badge--blue">能独立起乘</span>
+              </div>
+              <p>纠正起乘重心、学习读浪与转向，每次课后有视频复盘。目标很具体：让你在板上多站三秒，再从容地多站三秒。</p>
+              <ul class="course-row__tags"><li>120 分钟</li><li>1 对 3</li><li>含视频复盘</li><li>预约制 07:00 / 16:00</li></ul>
+            </div>
+            <div class="course-row__side">
+              <p class="course-row__price"><strong>¥428</strong><span>/ 人</span></p>
+              <button class="course-btn" type="button" data-course="进阶课">预约进阶课</button>
+            </div>
+          </article>
+
+          <article class="course-row">
+            <div class="course-row__no">03</div>
+            <div class="course-row__main">
+              <div class="course-row__head">
+                <h3>亲子课 <small>FAMILY WAVE</small></h3>
+                <span class="course-row__badge course-row__badge--blue">6 岁以上</span>
+              </div>
+              <p>一位大人加一位小朋友，一起在浅水区认识海浪。教练 1 对 2 照看，先玩水、再趴板，敢不敢站起来交给孩子自己决定。</p>
+              <ul class="course-row__tags"><li>90 分钟</li><li>1 大 1 小</li><li>含儿童浮力背心</li><li>周末 09:30 / 14:30</li></ul>
+            </div>
+            <div class="course-row__side">
+              <p class="course-row__price"><strong>¥398</strong><span>/ 组</span></p>
+              <button class="course-btn" type="button" data-course="亲子课">预约亲子课</button>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- 教练团队 -->
+    <section class="section coaches" id="coaches" aria-labelledby="coaches-title">
+      <div class="container">
+        <div class="section-head reveal">
+          <div>
+            <p class="eyebrow">03 — 教练团队</p>
+            <h2 id="coaches-title">教你冲浪的人，<br>先学会了等浪。</h2>
+          </div>
+          <p class="section-head__note">三位常驻教练，晴天在海边，起风也在海边。他们不保证你第一次就站起来，但保证不会让你一个人泡在水里。</p>
+        </div>
+
+        <div class="coaches__grid reveal">
+          <article class="coach-card">
+            <div class="coach-card__avatar coach-card__avatar--ocean" aria-hidden="true">
+              <span>浪</span><small>12 YRS</small>
+            </div>
+            <div class="coach-card__body">
+              <p class="coach-card__no">01 / 主理人 · 总教练</p>
+              <h3>阿浪</h3>
+              <p>冲浪 12 年，去过很多海，最后还是回到澄湾。最擅长把“我站不起来”讲成“再来一次”。</p>
+              <ul class="coach-card__tags"><li>长板</li><li>海况判断</li><li>新手心理按摩</li></ul>
+              <p class="coach-card__quote">“浪没来就再等一会儿。”</p>
+            </div>
+          </article>
+
+          <article class="coach-card">
+            <div class="coach-card__avatar coach-card__avatar--orange" aria-hidden="true">
+              <span>汐</span><small>328+</small>
+            </div>
+            <div class="coach-card__body">
+              <p class="coach-card__no">02 / 体验课教练</p>
+              <h3>小汐</h3>
+              <p>海边长大，能一眼看出你的重心偏到哪边。耐心值满格，已教会 328 个新手在板上站稳 3 秒。</p>
+              <ul class="coach-card__tags"><li>体验课</li><li>亲子课</li><li>防晒提醒</li></ul>
+              <p class="coach-card__quote">“先趴稳，再谈站起来。”</p>
+            </div>
+          </article>
+
+          <article class="coach-card">
+            <div class="coach-card__avatar coach-card__avatar--blue" aria-hidden="true">
+              <span>橙</span><small>PRO</small>
+            </div>
+            <div class="coach-card__body">
+              <p class="coach-card__no">03 / 进阶课教练</p>
+              <h3>阿橙</h3>
+              <p>前冲浪赛事选手，负责视频复盘和“为什么你又掉水里”的温柔分析。要求不高：听口令，别跟浪硬碰硬。</p>
+              <ul class="coach-card__tags"><li>短板</li><li>视频复盘</li><li>浪尖技巧</li></ul>
+              <p class="coach-card__quote">“看浪三秒，再决定划不划。”</p>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <div class="site-footer__grid">
+        <div class="site-footer__brand">
+          <a class="brand brand--footer" href="#top" aria-label="回到潮汐冲浪俱乐部首页">
+            <img src="logo.svg" width="44" height="44" alt="">
+            <span class="brand__text"><strong>潮汐冲浪俱乐部</strong><small>TIDE SURF CLUB · 澄湾</small></span>
+          </a>
+          <p>浪来了就站起来，没来就再等一会儿。海边的小俱乐部，教冲浪，也教人别跟浪硬碰硬。</p>
+        </div>
+        <nav class="site-footer__col" aria-label="页脚导航">
+          <h3>逛一逛</h3>
+          <ul>
+            <li><a href="#forecast">浪况预报</a></li>
+            <li><a href="#courses">课程列表</a></li>
+            <li><a href="#coaches">教练团队</a></li>
+          </ul>
+        </nav>
+        <div class="site-footer__col">
+          <h3>澄湾友链</h3>
+          <ul>
+            <li><a href="#" data-host="weather.world">澄湾气象台</a></li>
+            <li><a href="#" data-host="tidegym.world">潮汐健身</a></li>
+            <li><a href="#" data-host="lighthouse.world">澄湾灯塔景区</a></li>
+          </ul>
+        </div>
+        <div class="site-footer__col">
+          <h3>海边见</h3>
+          <p>澄湾市潮汐湾浪花路 18 号<br>沙滩入口右手边，橙色遮阳棚就是。</p>
+          <p class="footer-weather">晴 · 24°C · 浪高 1.2m</p>
+        </div>
+      </div>
+      <div class="site-footer__bottom">
+        <p>© 2026 潮汐冲浪俱乐部 TIDE SURF CLUB · 浪来了就站起来，没来就再等一会儿。</p>
+        <p>澄湾网备 2026-0808 号 · 本站为澄湾市虚构站点，浪况、课程与教练信息均为设定。</p>
+      </div>
+    </div>
+  </footer>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" aria-atomic="true"></div>
+</body>
+</html>

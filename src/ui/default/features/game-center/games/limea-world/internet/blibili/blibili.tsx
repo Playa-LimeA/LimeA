@@ -1,4 +1,12 @@
-import { Fragment, type ReactNode, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
+import {
+  Fragment,
+  type ReactNode,
+  useContext,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import {
   ChevronLeft,
   ChevronRight,
@@ -14,7 +22,8 @@ import hotIcon from '../../icons/hot.svg?url';
 import liveIcon from '../../icons/news.svg?url';
 import { Brand, useWords } from '../../panels';
 import { sites, type Browser, type PublicWorld } from '../browser';
-import { includesQuery, type Entry } from '../feed';
+import type { Entry } from '../feed';
+import { SiteMatches } from '../use-world-search';
 import { AdSlot } from './ad-slots';
 import { categories, videoImage } from './catalog';
 import { Discussion, VideoAvatar } from './comments/discussion';
@@ -238,19 +247,21 @@ function Browse({ browser, entries }: Listing) {
     return () => remember(surface.scrollTop);
   }, [page, saved]);
   const { filter = 'all', query } = page;
+  const matches = useContext(SiteMatches);
   const home = !query && filter === 'all';
   const slides = entries.filter((e) => e.video).slice(0, 5);
   const lead = slides[slide];
   const visible =
     home && lead
       ? recommendations(entries, lead, offset)
-      : entries.filter((item) => {
-          if (query) return includesQuery(item, query);
-          if (filter === 'own') return item.mine;
-          if (filter === 'live') return !!item.day;
-          if (filter === 'hot' || filter === 'featured') return !!item.video;
-          return item.video?.category === filter;
-        });
+      : query
+        ? matches
+        : entries.filter((item) => {
+            if (filter === 'own') return item.mine;
+            if (filter === 'live') return !!item.day;
+            if (filter === 'hot' || filter === 'featured') return !!item.video;
+            return item.video?.category === filter;
+          });
   if (filter === 'hot') visible.sort((a, b) => (b.video?.views ?? 0) - (a.video?.views ?? 0));
   return (
     <div className="bv-container" ref={list}>

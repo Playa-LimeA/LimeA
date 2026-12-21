@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>海猫便利店 SEAGULL MART｜每个路口，都有一盏不关的灯。</title>
+  <meta name="description" content="海猫便利店，澄湾市 24 小时便利店。热便当、关东煮、饭团、白鲸汽水联名限定，海猫积分扭蛋，门店查找。">
+  <meta name="theme-color" content="#155EAF">
+  <link rel="icon" type="image/svg+xml" href="logo.svg">
+  <link rel="stylesheet" href="styles.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">跳到主要内容</a>
+
+  <!-- 滚动快讯 -->
+  <div class="ticker" aria-label="店内快讯">
+    <div class="ticker__track" id="tickerTrack">
+      <ul class="ticker__group">
+        <li>★ 关东煮全品 第二串半价（每天 17:00 后）</li>
+        <li>★ 白鲸汽水 × 海猫 联名「海盐柚子」本周到店</li>
+        <li>★ 澄湾今日晴 24°C · 第 328 个晴天 · 雨伞仍可免费借</li>
+        <li>★ 深海快递代收点：全澄湾 9 家门店可用</li>
+      </ul>
+      <ul class="ticker__group" aria-hidden="true">
+        <li>★ 关东煮全品 第二串半价（每天 17:00 后）</li>
+        <li>★ 白鲸汽水 × 海猫 联名「海盐柚子」本周到店</li>
+        <li>★ 澄湾今日晴 24°C · 第 328 个晴天 · 雨伞仍可免费借</li>
+        <li>★ 深海快递代收点：全澄湾 9 家门店可用</li>
+      </ul>
+    </div>
+  </div>
+
+  <header class="site-header" id="siteHeader">
+    <div class="container site-header__inner">
+      <a class="brand" href="#home" aria-label="海猫便利店首页">
+        <img src="logo.svg" width="44" height="44" alt="">
+        <span class="brand__text">
+          <strong>海猫便利店</strong>
+          <small>SEAGULL MART · 24H</small>
+        </span>
+      </a>
+
+      <button class="nav-toggle" id="navToggle" type="button" aria-expanded="false" aria-controls="primaryNav" aria-label="打开导航菜单">
+        <span></span><span></span><span></span>
+      </button>
+
+      <nav class="primary-nav" id="primaryNav" aria-label="主导航">
+        <ul>
+          <li><a href="#new">本周新品</a></li>
+          <li><a href="#oden">关东煮</a></li>
+          <li><a href="#points">积分扭蛋</a></li>
+          <li><a href="#services">店内服务</a></li>
+          <li><a href="#stores">找门店</a></li>
+        </ul>
+      </nav>
+
+      <div class="points-pill" title="海猫积分">
+        <span aria-hidden="true">✦</span>
+        <b id="pointsHeader">0</b>
+        <small>积分</small>
+      </div>
+    </div>
+  </header>
+
+  <main id="main">
+
+    <!-- HERO -->
+    <section class="hero" id="home" aria-labelledby="heroTitle">
+      <div class="hero__sky" aria-hidden="true">
+        <span class="star" style="--x:8%;--y:12%;--d:0s"></span>
+        <span class="star" style="--x:22%;--y:28%;--d:.8s"></span>
+        <span class="star" style="--x:40%;--y:8%;--d:1.6s"></span>
+        <span class="star" style="--x:66%;--y:18%;--d:.4s"></span>
+        <span class="star" style="--x:84%;--y:10%;--d:1.2s"></span>
+        <span class="star" style="--x:92%;--y:34%;--d:2s"></span>
+        <span class="moon"></span>
+        <span class="sun"></span>
+      </div>
+
+      <div class="container hero__grid">
+        <div class="hero__copy">
+          <p class="eyebrow"><span class="live-dot" aria-hidden="true"></span><span id="heroClock">澄湾时间 --:--</span> · 全部门店营业中</p>
+          <h1 class="hero__title" id="heroTitle">每个路口，<br>都有一盏<span class="hl">不关的灯</span>。</h1>
+          <p class="hero__lead">从清晨的第一个饭团，到凌晨三点的那碗关东煮。<br>海猫便利店，澄湾 23 家门店，一年 365 天，一天 24 小时。</p>
+          <div class="hero__actions">
+            <a class="btn btn--yellow" href="#oden">来一碗关东煮</a>
+            <button class="btn btn--line" id="dayNight" type="button">切换到夜晚 🌙</button>
+          </div>
+          <ul class="hero__stats">
+            <li><b data-count="23">0</b><span>家门店</span></li>
+            <li><b data-count="1460">0</b><span>种商品</span></li>
+            <li><b data-count="8760">0</b><span>小时 / 年 不打烊</span></li>
+          </ul>
+        </div>
+
+        <!-- CSS 店面 -->
+        <div class="store" aria-label="海猫便利店店面插画" role="img">
+          <div class="store__gull" id="gull" title="戳我">
+            <svg viewBox="0 0 80 50" aria-hidden="true">
+              <path d="M4 22c10-12 22-12 34-2 12-10 24-10 38 2-12-4-22-2-28 6-4 4-10 4-14 0-6-8-18-10-30-6Z" fill="#fff"/>
+              <ellipse cx="40" cy="28" rx="10" ry="9" fill="#fff"/>
+              <circle cx="44" cy="25" r="1.8" fill="#12263F"/>
+              <path d="M49 28l7 2-7 2Z" fill="#FFB703"/>
+            </svg>
+          </div>
+          <div class="store__roof">
+            <span class="store__sign">海猫便利店 <em>SEAGULL MART</em></span>
+          </div>
+          <div class="store__stripe"></div>
+          <div class="store__body">
+            <div class="store__window">
+              <div class="shelf"><i style="--c:#FF6B5E"></i><i style="--c:#FFB703"></i><i style="--c:#7CC6FE"></i><i style="--c:#C8F04B"></i><i style="--c:#FF6B5E"></i></div>
+              <div class="shelf"><i style="--c:#fff"></i><i style="--c:#F4A261"></i><i style="--c:#fff"></i><i style="--c:#2A9D8F"></i></div>
+              <div class="shelf"><i style="--c:#FFB703"></i><i style="--c:#7CC6FE"></i><i style="--c:#FFB703"></i><i style="--c:#E76F51"></i><i style="--c:#fff"></i></div>
+              <span class="poster">关东煮<br><b>¥2</b>起</span>
+            </div>
+            <div class="store__door" id="storeDoor">
+              <span class="door door--l"></span><span class="door door--r"></span>
+              <span class="store__open">24H</span>
+            </div>
+          </div>
+          <div class="store__ground">
+            <span class="bike"></span>
+            <span class="vending">
+              <i></i><i></i><i></i><i></i><i></i><i></i>
+            </span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 新品 -->
+    <section class="section" id="new" aria-labelledby="newTitle">
+      <div class="container">
+        <div class="section-head reveal">
+          <div>
+            <p class="eyebrow">NEW THIS WEEK · 第 51 周</p>
+            <h2 class="section-title" id="newTitle">本周新品</h2>
+            <p class="section-sub">每周二上新。点 ♡ 收藏，下次进店店员会帮你留一份（大概）。</p>
+          </div>
+          <div class="chips" id="catFilter" role="group" aria-label="新品分类">
+            <button class="chip is-on" data-cat="all" type="button">全部</button>
+            <button class="chip" data-cat="bento" type="button">便当</button>
+            <button class="chip" data-cat="onigiri" type="button">饭团</button>
+            <button class="chip" data-cat="sweet" type="button">甜品</button>
+            <button class="chip" data-cat="drink" type="button">饮料</button>
+            <button class="chip" data-cat="collab" type="button">联名</button>
+          </div>
+        </div>
+        <div class="product-grid" id="productGrid"></div>
+      </div>
+    </section>
+
+    <!-- 联名横幅 -->
+    <section class="collab reveal" aria-labelledby="collabTitle">
+      <div class="container collab__inner">
+        <div class="collab__can" aria-hidden="true">
+          <div class="can can--a"><span>白鲸<br>汽水</span></div>
+          <div class="can can--b"><span>海盐<br>柚子</span></div>
+          <div class="bubbles"><i></i><i></i><i></i><i></i><i></i></div>
+        </div>
+        <div class="collab__copy">
+          <p class="eyebrow eyebrow--yellow">LIMITED COLLAB</p>
+          <h2 id="collabTitle">白鲸汽水 × 海猫便利店<br>「海盐柚子」限定罐</h2>
+          <p>白鲸娘和海猫店长在码头吵了一下午，最后决定：柚子归你，海盐归我。<br>仅在海猫便利店冷柜发售，每人每天限购 3 罐。</p>
+          <div class="collab__actions">
+            <span class="price-tag">¥5.5</span>
+            <a class="btn btn--yellow" href="#" data-host="beluga.world">去白鲸汽水官网 ↗</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 关东煮 -->
+    <section class="section oden" id="oden" aria-labelledby="odenTitle">
+      <div class="container">
+        <div class="section-head reveal">
+          <div>
+            <p class="eyebrow">ODEN BAR</p>
+            <h2 class="section-title" id="odenTitle">自己夹一碗关东煮</h2>
+            <p class="section-sub">点锅里的串串放进杯子，最多 8 串。汤免费续，萝卜永远是最先卖完的。</p>
+          </div>
+          <p class="oden__time" id="odenTime"></p>
+        </div>
+
+        <div class="oden__grid">
+          <div class="pot reveal">
+            <div class="pot__steam" aria-hidden="true"><i></i><i></i><i></i></div>
+            <div class="pot__rim">
+              <div class="pot__cells" id="potCells"></div>
+            </div>
+            <p class="pot__label">海猫特制 · 昆布鲣鱼高汤</p>
+          </div>
+
+          <aside class="cup reveal" aria-label="我的关东煮杯">
+            <div class="cup__head">
+              <h3>我的杯子</h3>
+              <span id="cupCount">0 / 8</span>
+            </div>
+            <ul class="cup__list" id="cupList"></ul>
+            <div class="cup__soup">
+              <label><input type="checkbox" id="soupMore" checked> 多加汤</label>
+              <label><input type="checkbox" id="mustard"> 黄芥末</label>
+            </div>
+            <div class="cup__total">
+              <span>合计</span>
+              <b id="cupTotal">¥0</b>
+            </div>
+            <p class="cup__hint" id="cupHint">17:00 后第二串半价</p>
+            <div class="cup__actions">
+              <button class="btn btn--ghost" id="cupClear" type="button">倒掉重来</button>
+              <button class="btn btn--blue" id="cupPay" type="button">结账 · 得积分</button>
+            </div>
+          </aside>
+        </div>
+      </div>
+    </section>
+
+    <!-- 排行 -->
+    <section class="section ranking" aria-labelledby="rankTitle">
+      <div class="container ranking__grid">
+        <div class="reveal">
+          <p class="eyebrow">ONIGIRI RANKING</p>
+          <h2 class="section-title" id="rankTitle">饭团人气榜</h2>
+          <p class="section-sub">统计范围：全澄湾 23 家门店，本周一至今。数据每小时更新一次。</p>
+          <p class="ranking__note">金枪鱼蛋黄酱已经连续 141 周第一。<br>店员们怀疑它从来没有输过。</p>
+        </div>
+        <ol class="rank-list reveal" id="rankList"></ol>
+      </div>
+    </section>
+
+    <!-- 积分扭蛋 -->
+    <section class="section gacha-sec" id="points" aria-labelledby="pointsTitle">
+      <div class="container gacha__grid">
+        <div class="reveal">
+          <p class="eyebrow eyebrow--yellow">SEAGULL POINTS</p>
+          <h2 class="section-title section-title--light" id="pointsTitle">海猫积分 · 扭蛋机</h2>
+          <p class="gacha__lead">每消费 ¥1 得 10 积分，每天签到再送 50。<br>100 积分扭一次，集齐 8 款「海猫徽章」可以到店换一只海猫店长玩偶。</p>
+
+          <div class="points-box">
+            <div>
+              <small>我的积分</small>
+              <b id="pointsMain">0</b>
+            </div>
+            <button class="btn btn--yellow" id="checkin" type="button">每日签到 +50</button>
+          </div>
+
+          <h3 class="collect-title">我的徽章 <span id="collectCount">0 / 8</span></h3>
+          <ul class="badges" id="badges"></ul>
+        </div>
+
+        <div class="gacha reveal">
+          <div class="gacha__machine">
+            <div class="gacha__dome" id="gachaDome">
+              <i style="--c:#FF6B5E;--x:18%;--y:58%"></i>
+              <i style="--c:#FFB703;--x:44%;--y:66%"></i>
+              <i style="--c:#7CC6FE;--x:68%;--y:56%"></i>
+              <i style="--c:#C8F04B;--x:30%;--y:36%"></i>
+              <i style="--c:#fff;--x:58%;--y:34%"></i>
+              <i style="--c:#B79CFF;--x:76%;--y:30%"></i>
+              <i style="--c:#FF9BC2;--x:12%;--y:30%"></i>
+            </div>
+            <div class="gacha__base">
+              <span class="gacha__brand">GULL-PON</span>
+              <button class="gacha__knob" id="gachaKnob" type="button" aria-label="转动扭蛋机（100 积分）"><span></span></button>
+              <div class="gacha__slot"><span class="capsule" id="capsule"></span></div>
+            </div>
+          </div>
+          <p class="gacha__hint">点旋钮扭一次 · 100 积分</p>
+          <div class="gacha__result" id="gachaResult" aria-live="polite"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 服务 -->
+    <section class="section" id="services" aria-labelledby="svcTitle">
+      <div class="container">
+        <div class="section-head section-head--center reveal">
+          <p class="eyebrow">IN-STORE SERVICES</p>
+          <h2 class="section-title" id="svcTitle">除了吃的，还有这些</h2>
+        </div>
+        <div class="svc-grid">
+          <article class="svc reveal"><span class="svc__icon">📦</span><h3>快递代收寄</h3><p>与 <a href="#" data-host="deepsea-express.world">深海快递</a> 合作，到店凭取件码领取，可保管 7 天。</p></article>
+          <article class="svc reveal"><span class="svc__icon">🏧</span><h3>ATM 取款</h3><p><a href="#" data-host="tidebank.world">潮汐银行</a> 本行卡取款免手续费，24 小时可用。</p></article>
+          <article class="svc reveal"><span class="svc__icon">🖨️</span><h3>打印复印</h3><p>黑白 ¥0.5 / 张，彩色 ¥2 / 张。证件照请去隔壁 <a href="#" data-host="starphoto.world">星光照相馆</a>。</p></article>
+          <article class="svc reveal"><span class="svc__icon">🔋</span><h3>充电宝租借</h3><p>首 30 分钟免费。在任意门店都能还。</p></article>
+          <article class="svc reveal"><span class="svc__icon">🎫</span><h3>交通卡充值</h3><p>潮汐交通卡、电车季票都可以在收银台充值。</p></article>
+          <article class="svc reveal svc--odd"><span class="svc__icon">☂️</span><h3>雨伞免费借</h3><p>借伞不用押金。不过澄湾已经连续 328 天没下雨，伞架上积了一点灰。</p></article>
+        </div>
+      </div>
+    </section>
+
+    <!-- 门店 -->
+    <section class="section stores-sec" id="stores" aria-labelledby="storesTitle">
+      <div class="container">
+        <div class="section-head reveal">
+          <div>
+            <p class="eyebrow">STORE FINDER</p>
+            <h2 class="section-title" id="storesTitle">找一家离你最近的海猫</h2>
+          </div>
+          <div class="chips" id="storeFilter" role="group" aria-label="门店筛选">
+            <button class="chip is-on" data-f="all" type="button">全部</button>
+            <button class="chip" data-f="seat" type="button">有座位</button>
+            <button class="chip" data-f="oden" type="button">有关东煮</button>
+            <button class="chip" data-f="atm" type="button">有 ATM</button>
+          </div>
+        </div>
+
+        <div class="stores__grid">
+          <div class="city-map reveal">
+            <svg viewBox="0 0 400 300" aria-hidden="true">
+              <rect width="400" height="300" rx="18" fill="#E8F1FB"/>
+              <path d="M0 210 Q90 180 170 220 T400 200 V300 H0Z" fill="#9CCBF2"/>
+              <path d="M0 230 Q90 200 170 240 T400 220" stroke="#fff" stroke-width="2" fill="none" opacity=".7"/>
+              <path d="M20 40 L380 40 M20 110 L380 110 M20 170 L380 170 M80 10 L80 200 M200 10 L200 220 M320 10 L320 200" stroke="#fff" stroke-width="8" stroke-linecap="round"/>
+              <path d="M30 150 C120 120 220 140 370 90" stroke="#0B6B68" stroke-width="3" fill="none" stroke-dasharray="1 7" stroke-linecap="round"/>
+              <text x="340" y="270" font-size="12" fill="#2b6aa6">澄湾</text>
+              <text x="34" y="30" font-size="10" fill="#7b8aa0">老街</text>
+              <text x="210" y="30" font-size="10" fill="#7b8aa0">大学城</text>
+              <text x="330" y="30" font-size="10" fill="#7b8aa0">灯塔区</text>
+              <text x="90" y="196" font-size="10" fill="#7b8aa0">青柠港</text>
+            </svg>
+            <div class="pins" id="pins"></div>
+          </div>
+          <ul class="store-list reveal" id="storeList"></ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- 夜班日记 -->
+    <section class="section diary" aria-labelledby="diaryTitle">
+      <div class="container">
+        <div class="section-head section-head--center reveal">
+          <p class="eyebrow">NIGHT SHIFT DIARY</p>
+          <h2 class="section-title" id="diaryTitle">夜班店员小鸥的日记</h2>
+          <p class="section-sub">青柠港店 · 夜班 22:00–06:00 · 不定期更新</p>
+        </div>
+        <div class="diary__list" id="diaryList"></div>
+      </div>
+    </section>
+
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer__grid">
+      <div>
+        <a class="brand brand--light" href="#home">
+          <img src="logo.svg" width="40" height="40" alt="">
+          <span class="brand__text"><strong>海猫便利店</strong><small>SEAGULL MART · 24H</small></span>
+        </a>
+        <p class="footer__tagline">每个路口，都有一盏不关的灯。</p>
+      </div>
+      <div>
+        <h3>逛逛</h3>
+        <ul>
+          <li><a href="#new">本周新品</a></li>
+          <li><a href="#oden">关东煮</a></li>
+          <li><a href="#points">积分扭蛋</a></li>
+          <li><a href="#stores">找门店</a></li>
+        </ul>
+      </div>
+      <div>
+        <h3>合作伙伴</h3>
+        <ul>
+          <li><a href="#" data-host="beluga.world">白鲸汽水 ↗</a></li>
+          <li><a href="#" data-host="deepsea-express.world">深海快递 ↗</a></li>
+          <li><a href="#" data-host="tidebank.world">潮汐银行 ↗</a></li>
+          <li><a href="#" data-host="tide.world">潮汐交通 ↗</a></li>
+        </ul>
+      </div>
+      <div>
+        <h3>联系我们</h3>
+        <ul>
+          <li>客服热线 0328-24-24-24</li>
+          <li>hello@seagullmart.world</li>
+          <li>加盟合作：join@seagullmart.world</li>
+        </ul>
+      </div>
+    </div>
+    <div class="container footer__bottom">
+      <span>© 2026 海猫便利店 SEAGULL MART · 澄湾市</span>
+      <span>seagullmart.world</span>
+    </div>
+  </footer>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>

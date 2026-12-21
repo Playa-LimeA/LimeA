@@ -1,4 +1,4 @@
-import { type ReactNode, useLayoutEffect, useRef, useState } from 'react';
+import { type ReactNode, useContext, useLayoutEffect, useRef, useState } from 'react';
 import {
   ArrowUpRight,
   ChevronDown,
@@ -10,7 +10,8 @@ import {
 } from 'lucide-react';
 import { Brand, useWords } from '../../panels';
 import { sites, type Browser, type PublicWorld } from '../browser';
-import { includesQuery, type Entry } from '../feed';
+import type { Entry } from '../feed';
+import { SiteMatches } from '../use-world-search';
 import { VideoAvatar } from '../blibili/comments/discussion';
 import { useReaction } from '../reactions';
 import { topics, type Answer, type QuestionInfo } from './catalog';
@@ -263,8 +264,9 @@ function Listing({
   const t = useWords();
   const { page, go } = browser;
   const { filter = 'all', query } = page;
+  const matches = useContext(SiteMatches);
   function visible() {
-    if (query) return entries.filter((entry) => includesQuery(entry, query));
+    if (query) return matches;
     if (filter === 'hot') return hot;
     if (filter === 'live') return entries.filter((entry) => entry.day);
     if (filter === 'own') return entries.filter((entry) => entry.post);

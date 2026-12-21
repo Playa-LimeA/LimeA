@@ -124,6 +124,7 @@ export function useComputer(matchId: string | undefined) {
         <title>{title}</title>
         {directory === null ? (
           <Market
+            matchId={session!.matchId}
             browser={browser}
             world={world}
             onProjects={() => setDirectory('root')}

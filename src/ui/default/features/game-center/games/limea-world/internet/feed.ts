@@ -1,6 +1,8 @@
 import type { Motif } from './art';
 import type { PublicWorld, Site } from './browser';
 import { sites } from './browser';
+import type { SearchDocument } from './search';
+import type { WorldSite } from 'virtual:world-sites';
 import { postImage } from './post-image';
 import type { useWords } from '../panels';
 import { type VideoInfo, videoEntries } from './blibili/catalog';
@@ -26,6 +28,7 @@ export type Entry = {
   short?: ShortInfo;
   note?: NoteInfo;
   question?: QuestionInfo;
+  web?: WorldSite;
 };
 function motif(text: string): Motif {
   if (/照片|拍|合影|毕业/.test(text)) return 'photo';
@@ -75,24 +78,36 @@ export function feed(w: PublicWorld, t: ReturnType<typeof useWords>): Entry[] {
     ...questionEntries,
   ];
 }
-export function includesQuery(item: Entry, query: string) {
-  const compact = (text: string) => text.replace(/\s+/g, '').toLowerCase();
-  const keyword = compact(query);
-  if (!keyword) return true;
-  const contains = (value?: string) => !!value && compact(value).includes(keyword);
-  return (
-    [
-      item.author,
-      item.body,
-      item.title,
-      sites[item.site].name,
+
+// 与公开列表共用条目，显式选择可检索的字段，图片、广告和私有数据都不参与匹配。
+export function describe(item: Entry): SearchDocument {
+  const { web } = item;
+  if (web)
+    return {
+      title: web.name,
+      siteName: web.host,
+      aliases: [web.host.split('.')[0]!],
+      labels: [web.category, ...web.labels],
+      passages: [
+        { author: web.host, body: web.description },
+        { author: web.host, body: web.title + ' ' + web.body },
+      ],
+    };
+  const site = sites[item.site];
+  const question = item.question;
+  return {
+    title: item.title,
+    siteName: site.name,
+    aliases: [site.host, ...site.alias.split(' ')],
+    labels: [
       item.thread?.topic,
       item.video?.series,
-      item.question?.prompt,
       item.note?.quote,
-    ].some(contains) ||
-    !!item.question?.answers.some(({ author, body }) => contains(author) || contains(body)) ||
-    !!item.note?.tags.some(contains) ||
-    !!item.short?.tags.some(contains)
-  );
+      ...(item.note?.tags ?? []),
+      ...(item.short?.tags ?? []),
+    ],
+    passages: question
+      ? [...question.answers, { author: '', body: question.prompt }]
+      : [{ author: item.author, body: item.body }],
+  };
 }

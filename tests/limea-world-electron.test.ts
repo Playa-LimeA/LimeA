@@ -396,6 +396,23 @@ async function checkSocialSites(page: Page, shot: (name: string, page: Page) => 
   }
   await visit('edge.world/channel/overview');
   await page.locator('.wn-metrics').waitFor();
+  await visit('老吴 Ｇｅｍｉｎｉ');
+  const results = page.locator('.wn-home .wn-results');
+  const question = results.locator('[data-entry=guide-400]');
+  await question.waitFor();
+  assert.deepEqual(await question.locator('b mark').allTextContents(), ['Gemini', '老吴']);
+  await shot('search', page);
+  await results.locator('[data-source=question]').click();
+  await page.locator('[data-website=question] [data-entry=guide-400]').waitFor();
+  await back();
+  await question.waitFor();
+  await visit('知乎 哪一扇');
+  await question.locator('p mark').waitFor();
+  assert.match(await question.locator('small').innerText(), /团团今天剪片吗/);
+  assert.equal(await question.locator('p mark').innerText(), '哪一扇');
+  await visit('抖音 曲奇');
+  await results.locator('[data-entry=guide-500]').waitFor();
+  assert.equal(await results.locator('[data-entry]').count(), 1);
   await visit('edge.world/search?q=DeepSeek');
   await page.locator('[data-source=shorts]').click();
   await page.locator('[data-website=shorts] [data-entry=guide-500]').first().waitFor();
@@ -416,6 +433,99 @@ async function checkSocialSites(page: Page, shot: (name: string, page: Page) => 
     await page.locator('[data-article=guide-600] [data-note-like]').getAttribute('aria-pressed'),
     'false',
   );
+  assert.equal(page.url(), 'about:blank');
+}
+
+async function checkWorldSites(page: Page, shot: (name: string, page: Page) => Promise<void>) {
+  const address = page.locator('[data-browser=address]');
+  async function visit(url: string) {
+    await address.fill(url);
+    await address.press('Enter');
+  }
+  await page.locator('[data-browser=home]').click();
+  await page.locator('[data-directory]').click();
+  const directory = page.locator('.wn-directory [data-host]');
+  await directory.first().waitFor();
+  assert.ok((await directory.count()) >= 44);
+  await shot('world-directory', page);
+  const sites = await directory.evaluateAll((buttons) =>
+    buttons.map((button) => ({
+      name: button.querySelector('b')!.textContent!,
+      host: button.getAttribute('data-host')!,
+    })),
+  );
+  for (const site of sites) {
+    await visit(site.name);
+    const first = page.locator('[data-engine=tantivy] .wn-card').first();
+    await first.waitFor();
+    assert.equal(await first.getAttribute('data-host'), site.host, site.name);
+    await first.click();
+    const local = page.frameLocator('iframe[data-host="' + site.host + '"]');
+    await local.locator('body').waitFor();
+    assert.equal(await address.inputValue(), site.host);
+    assert.ok((await local.locator('body').innerText()).trim().length > 0);
+  }
+  await visit('连续第328个晴天');
+  await page.locator('[data-engine=tantivy] button[data-host="morningpost.world"]').waitFor();
+  await page.locator('[data-clear-interests]').click();
+  await visit('澄湾');
+  const top = page.locator('[data-engine=tantivy] .wn-card').first();
+  const initial = await top.getAttribute('data-host');
+  assert.notEqual(initial, 'zoo.world');
+  await page.locator('button[data-host="zoo.world"]').click();
+  await page.locator('iframe[data-host="zoo.world"]').waitFor();
+  await page.locator('[data-browser=back]').click();
+  assert.equal(await top.getAttribute('data-host'), 'zoo.world');
+  await page.locator('[data-clear-interests]').click();
+  assert.equal(await top.getAttribute('data-host'), initial);
+  await visit('澄湾 地铁');
+  const transit = page.locator('[data-engine=tantivy] button[data-host="tide.world"]');
+  await transit.waitFor();
+  await shot('world-search', page);
+  await transit.click();
+  const frame = page.frameLocator('iframe[data-host="tide.world"]');
+  await frame.locator('#fare-from option').first().waitFor({ state: 'attached' });
+  assert.equal(await address.inputValue(), 'tide.world');
+  assert.equal(
+    await frame
+      .locator('body')
+      .evaluate(
+        () =>
+          window.origin === 'null' &&
+          !('limeaWorldComputer' in window) &&
+          !('limea' in window) &&
+          !('require' in window),
+      ),
+    true,
+  );
+  await shot('world-transit', page);
+  const from = await frame.locator('#fare-from').inputValue();
+  await frame.locator('#swap-stations').click();
+  assert.equal(await frame.locator('#fare-to').inputValue(), from);
+  await frame.locator('body').evaluate(() => {
+    const script = document.createElement('script');
+    script.textContent = 'document.body.dataset.illegal = "1"';
+    document.body.append(script);
+    window.parent.postMessage({ type: 'limea-world:navigate', host: 'outside.invalid' }, '*');
+  });
+  assert.equal(await frame.locator('body').getAttribute('data-illegal'), null);
+  await frame.locator('a[data-host="beluga.world"]').first().click();
+  await page.locator('iframe[data-host="beluga.world"]').waitFor();
+  await page.locator('[data-browser=back]').click();
+  await frame.locator('#fare-line option').first().waitFor({ state: 'attached' });
+  await page.locator('[data-browser=back]').click();
+  await transit.waitFor();
+  await page.locator('[data-clear-interests]').click();
+  assert.equal(await page.locator('[data-clear-interests]').count(), 0);
+  await visit('AI娘 鲸鲸');
+  await page.locator('button[data-host="ai-niang.world"]').click();
+  await page
+    .frameLocator('iframe[data-host="ai-niang.world"]')
+    .locator('img[src^="data:image/"]')
+    .first()
+    .waitFor({ state: 'attached' });
+  await visit('library.world');
+  await page.locator('iframe[data-host="library.world"]').waitFor();
   assert.equal(page.url(), 'about:blank');
 }
 
@@ -1365,6 +1475,7 @@ test(
               await address.press('Enter');
               await net.locator('[data-article=live-0]').waitFor();
               await checkSocialSites(net, shot);
+              await checkWorldSites(net, shot);
               await net.locator('[data-browser=close]').click();
               await desk.waitFor();
               await page.locator('[data-tool=ideas]').click();

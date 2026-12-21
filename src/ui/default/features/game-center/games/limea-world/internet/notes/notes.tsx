@@ -1,4 +1,4 @@
-import { type ReactNode, useLayoutEffect, useRef, useState } from 'react';
+import { type ReactNode, useContext, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowLeft, Camera, ChevronRight, Heart, Images, MessageCircle } from 'lucide-react';
 import discover from '../../icons/home.svg?url';
 import hotIcon from '../../icons/hot.svg?url';
@@ -8,7 +8,8 @@ import quotes from '../../icons/mail.svg?url';
 import person from '../../icons/person.svg?url';
 import { Brand, useWords } from '../../panels';
 import { sites, type Browser, type PublicWorld } from '../browser';
-import { includesQuery, type Entry } from '../feed';
+import type { Entry } from '../feed';
+import { SiteMatches } from '../use-world-search';
 import { VideoAvatar } from '../blibili/comments/discussion';
 import { useReaction } from '../reactions';
 import { categories } from './catalog';
@@ -130,14 +131,16 @@ function Masonry({ browser, notes, showAd }: ListProps & { showAd: boolean }) {
 function Browse({ browser, notes }: ListProps) {
   const t = useWords();
   const { filter = 'all', query } = browser.page;
-  const visible = notes.filter((item) => {
-    if (query) return includesQuery(item, query);
-    if (filter === 'album') return !!item.note?.second;
-    if (filter === 'quotes') return !!item.note?.quote;
-    if (filter === 'own') return item.mine;
-    if (filter === 'hot') return !!item.note;
-    return filter === 'all' || filter === 'new' || item.note?.category === filter;
-  });
+  const matches = useContext(SiteMatches);
+  const visible = query
+    ? matches
+    : notes.filter((item) => {
+        if (filter === 'album') return !!item.note?.second;
+        if (filter === 'quotes') return !!item.note?.quote;
+        if (filter === 'own') return item.mine;
+        if (filter === 'hot') return !!item.note;
+        return filter === 'all' || filter === 'new' || item.note?.category === filter;
+      });
   if (filter === 'hot') visible.sort((a, b) => (b.note?.likes ?? 0) - (a.note?.likes ?? 0));
   if (filter === 'new') visible.sort((a, b) => (a.note?.minutes ?? 0) - (b.note?.minutes ?? 0));
   const discover = filter === 'all' || Object.hasOwn(categories, filter);

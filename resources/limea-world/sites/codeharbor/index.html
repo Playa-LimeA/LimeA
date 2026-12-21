@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>tidemind/harbor-runtime &mdash; Codeharbor</title>
+  <meta name="description" content="Fast, sandboxed edge runtime for WebAssembly and lightweight microVMs.">
+  <meta name="theme-color" content="#24292F">
+  <link rel="icon" type="image/svg+xml" href="logo.svg">
+  <link rel="stylesheet" href="styles.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header class="gh-header">
+    <div class="container gh-header__inner">
+      <a class="gh-brand" href="#top">
+        <img src="logo.svg" width="28" height="28" alt="">
+        <strong>Codeharbor</strong>
+      </a>
+      <input class="gh-search" type="search" placeholder="Type / to search repositories..." aria-label="Search repositories">
+      <nav class="gh-nav">
+        <a href="#" data-host="patchnote.world">Explore</a>
+        <a href="#" data-host="orbitalgrid.world">Cloud</a>
+        <a href="#" data-host="heliosdb.world">Docs</a>
+      </nav>
+    </div>
+  </header>
+
+  <div class="repo-header">
+    <div class="container">
+      <div class="repo-top">
+        <div class="repo-title">
+          <a href="#" data-host="tidemind.world">tidemind</a>
+          <span class="slash">/</span>
+          <strong>harbor-runtime</strong>
+          <span class="pill-pub">Public</span>
+        </div>
+        <div class="repo-actions">
+          <button class="act-btn" id="watchBtn" type="button">Watch <b id="watchCount">214</b></button>
+          <button class="act-btn" id="forkBtn" type="button">Fork <b id="forkCount">642</b></button>
+          <button class="act-btn act-btn--star" id="starBtn" type="button">&#9734; Star <b id="starCount">4812</b></button>
+        </div>
+      </div>
+
+      <div class="repo-tabs" role="tablist" aria-label="Repository sections">
+        <button class="r-tab is-active" data-tab="code" type="button" role="tab">Code</button>
+        <button class="r-tab" data-tab="issues" type="button" role="tab">Issues <span class="cnt">12</span></button>
+        <button class="r-tab" data-tab="pulls" type="button" role="tab">Pull requests <span class="cnt">4</span></button>
+        <button class="r-tab" data-tab="releases" type="button" role="tab">Releases <span class="cnt">v2.8</span></button>
+      </div>
+    </div>
+  </div>
+
+  <main class="container repo-main" id="top">
+    <!-- CODE TAB -->
+    <div class="tab-pane" id="pane-code">
+      <div class="code-layout">
+        <div>
+          <div class="file-bar">
+            <span class="branch-pill mono">&#9095; main</span>
+            <span class="muted" style="font-size:12.5px">Last commit <strong>9f4a21d</strong> &middot; 2 hours ago</span>
+            <button class="btn-green" id="cloneBtn" type="button">&lt;&gt; Code</button>
+          </div>
+
+          <div class="file-box">
+            <ul class="file-list" id="fileList"></ul>
+          </div>
+
+          <div class="viewer">
+            <div class="viewer__head mono" id="viewerHead">README.md</div>
+            <div class="viewer__body" id="viewerBody"></div>
+          </div>
+
+          <div class="heatmap-card">
+            <div class="heatmap-card__head">
+              <strong>1,248 contributions in the last year</strong>
+              <span class="muted mono" style="font-size:11px">Less &nbsp;<i class="lv0"></i><i class="lv1"></i><i class="lv2"></i><i class="lv3"></i><i class="lv4"></i>&nbsp; More</span>
+            </div>
+            <div class="heatmap" id="heatmap" aria-label="Contribution activity heatmap"></div>
+          </div>
+        </div>
+
+        <aside class="repo-side">
+          <h3>About</h3>
+          <p>Lightweight, deterministic WebAssembly &amp; microVM runtime powering edge workers on <a class="gh-link" href="#" data-host="orbitalgrid.world">orbitalgrid.world</a>.</p>
+          <div class="side-tags">
+            <span>rust</span><span>wasm</span><span>firecracker</span><span>edge</span><span>security</span>
+          </div>
+          <ul class="side-meta">
+            <li>&#9733; <strong>4.8k</strong> stars</li>
+            <li>&#9095; <strong>642</strong> forks</li>
+            <li>&#9878; <strong>Apache-2.0</strong> license</li>
+          </ul>
+          <hr>
+          <h3>Languages</h3>
+          <div class="lang-bar">
+            <i style="width:74%;background:#DEA584"></i>
+            <i style="width:16%;background:#3178C6"></i>
+            <i style="width:10%;background:#555555"></i>
+          </div>
+          <div class="lang-legend">
+            <span><b style="background:#DEA584"></b>Rust 74%</span>
+            <span><b style="background:#3178C6"></b>TypeScript 16%</span>
+            <span><b style="background:#555555"></b>C 10%</span>
+          </div>
+        </aside>
+      </div>
+    </div>
+
+    <!-- ISSUES TAB -->
+    <div class="tab-pane" id="pane-issues" hidden>
+      <div class="list-box" id="issuesBox"></div>
+    </div>
+
+    <!-- PULLS TAB -->
+    <div class="tab-pane" id="pane-pulls" hidden>
+      <div class="list-box" id="pullsBox"></div>
+    </div>
+
+    <!-- RELEASES TAB -->
+    <div class="tab-pane" id="pane-releases" hidden>
+      <div class="list-box" id="releasesBox"></div>
+    </div>
+  </main>
+
+  <footer class="container gh-footer mono">
+    <span>&copy; 2026 Codeharbor &middot; codeharbor.world</span>
+    <span>Open-source mirror for the .world ecosystem</span>
+  </footer>
+
+  <div class="toast mono" id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>

@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>澄湾邮政 CHENGWAN POST｜有些话，值得慢慢送到。</title>
+  <meta name="description" content="澄湾邮政：写一张虚拟明信片、看看三枚澄湾邮票，再查一查身边的网点与邮编。有些话，值得慢慢送到。">
+  <meta name="theme-color" content="#1F6B4A">
+  <link rel="icon" type="image/svg+xml" href="logo.svg">
+  <link rel="stylesheet" href="styles.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">跳到主要内容</a>
+
+  <!-- 邮票图形符号：灯塔 / 白鲸 / 晴天 -->
+  <svg class="svg-defs" width="0" height="0" aria-hidden="true" focusable="false">
+    <defs>
+      <symbol id="stamp-lighthouse" viewBox="0 0 80 100">
+        <rect width="80" height="100" fill="#1F6B4A"/>
+        <circle cx="58" cy="24" r="12" fill="#F4E3B1" opacity=".22"/>
+        <path d="M8 74c8-5 13 5 21 0s13 5 21 0 13 5 21 0v26H8Z" fill="#154D36"/>
+        <path d="M8 82c8-5 13 5 21 0s13 5 21 0 13 5 21 0v18H8Z" fill="#2F7D5C"/>
+        <path d="M31 74h18l-3-38H34Z" fill="#F4E3B1"/>
+        <path d="M35 47h10l-1-11H36Z" fill="#FFFDF6"/>
+        <rect x="32" y="35" width="16" height="4" rx="2" fill="#154D36"/>
+        <rect x="35" y="27" width="10" height="8" rx="1.5" fill="#FFFDF6"/>
+        <path d="M40 19 36 27h8Z" fill="#F4E3B1"/>
+        <path d="M35 28 10 18v12l25-2ZM45 28l25-10v12l-25-2Z" fill="#F4E3B1" opacity=".55"/>
+        <circle cx="18" cy="18" r="1.4" fill="#F4E3B1"/><circle cx="64" cy="44" r="1.2" fill="#F4E3B1"/><circle cx="22" cy="42" r="1" fill="#F4E3B1"/>
+        <path d="M13 92h54" stroke="#F4E3B1" stroke-width="1.5" stroke-linecap="round" opacity=".5"/>
+      </symbol>
+      <symbol id="stamp-whale" viewBox="0 0 80 100">
+        <rect width="80" height="100" fill="#F4E3B1"/>
+        <circle cx="61" cy="21" r="10" fill="#1F6B4A" opacity=".14"/>
+        <path d="M8 68c8-5 13 5 21 0s13 5 21 0 13 5 21 0v32H8Z" fill="#1F6B4A" opacity=".9"/>
+        <path d="M8 79c8-5 13 5 21 0s13 5 21 0 13 5 21 0v21H8Z" fill="#2F7D5C"/>
+        <path d="M16 56c7-13 26-18 40-11 5 2 8 6 8 10 0 5-5 9-12 9-9 0-16-3-23-3-6 0-11 2-13-5Z" fill="#1F6B4A"/>
+        <path d="M61 49c4-6 9-7 12-5-2 4-5 7-9 8 4 2 6 6 6 9-4-1-8-4-10-8Z" fill="#1F6B4A"/>
+        <path d="M26 42c-2-5 0-9 4-11M31 42c0-5 3-8 7-9" fill="none" stroke="#1F6B4A" stroke-width="2" stroke-linecap="round"/>
+        <circle cx="27" cy="54" r="1.8" fill="#F4E3B1"/><circle cx="25" cy="28" r="2.2" fill="none" stroke="#1F6B4A" stroke-width="1.6"/><circle cx="38" cy="24" r="1.6" fill="none" stroke="#1F6B4A" stroke-width="1.4"/>
+        <path d="M15 64c6-4 10 4 16 0" fill="none" stroke="#FFFDF6" stroke-width="2" stroke-linecap="round" opacity=".65"/>
+      </symbol>
+      <symbol id="stamp-sun" viewBox="0 0 80 100">
+        <rect width="80" height="100" fill="#2F7D5C"/>
+        <circle cx="40" cy="38" r="17" fill="#F4E3B1"/>
+        <g fill="none" stroke="#F4E3B1" stroke-width="2.4" stroke-linecap="round"><path d="M40 10v7M40 59v7M12 38h7M61 38h7M20 18l5 5M55 53l5 5M60 18l-5 5M25 53l-5 5"/></g>
+        <path d="M25 31c3-3 6-3 9 0M46 31c3-3 6-3 9 0" fill="none" stroke="#1F6B4A" stroke-width="1.8" stroke-linecap="round"/>
+        <path d="M8 72c8-5 13 5 21 0s13 5 21 0 13 5 21 0v28H8Z" fill="#1F6B4A"/>
+        <path d="M8 83c8-5 13 5 21 0s13 5 21 0 13 5 21 0v17H8Z" fill="#F4E3B1" opacity=".9"/>
+        <path d="M20 90c5-3 8 3 13 0M47 90c5-3 8 3 13 0" fill="none" stroke="#1F6B4A" stroke-width="1.6" stroke-linecap="round" opacity=".6"/>
+      </symbol>
+    </defs>
+  </svg>
+
+  <header class="site-header">
+    <div class="container header__inner">
+      <a class="brand" href="#top" aria-label="澄湾邮政首页">
+        <img src="logo.svg" width="44" height="44" alt="">
+        <span class="brand__text">
+          <strong>澄湾邮政</strong>
+          <small>CHENGWAN POST · 慢慢送</small>
+        </span>
+      </a>
+      <nav class="nav" aria-label="主导航">
+        <a href="#postcard">写明信片</a>
+        <a href="#stamps">邮票图鉴</a>
+        <a href="#branches">网点查询</a>
+      </nav>
+      <p class="cutoff-pill"><i aria-hidden="true"></i>今日截邮 17:00</p>
+    </div>
+  </header>
+
+  <main id="main">
+    <!-- Hero -->
+    <section class="hero" id="top" aria-labelledby="hero-title">
+      <div class="container hero__grid">
+        <div class="hero__copy">
+          <p class="eyebrow">澄湾市 · 海风大道 1 号 · 钟楼旁</p>
+          <h1 id="hero-title">有些话，<br>值得<span class="mark">慢慢送到</span>。</h1>
+          <p class="hero__lead">澄湾邮政管着三间小邮局、几枚好看的邮票，和一条走了很多年的投递路线。这里没有已读不回，只有“今天晴天，邮差在路上”。</p>
+          <div class="hero__actions">
+            <a class="btn btn--primary" href="#postcard">写一张明信片</a>
+            <a class="btn btn--ghost" href="#branches">查网点与邮编</a>
+          </div>
+          <p class="hero__meta">今日澄湾 晴 · 24°C · 海风 3 级 · 连续第 328 个晴天</p>
+        </div>
+
+        <div class="hero__post" aria-label="航空信封插画">
+          <div class="airmail-card">
+            <div class="postcard-stamp perforated hero__stamp" aria-hidden="true">
+              <svg viewBox="0 0 80 100"><use href="#stamp-lighthouse"></use></svg>
+            </div>
+            <div class="postmark" aria-hidden="true"><span>澄湾</span><strong>328</strong><small>晴天邮局</small></div>
+            <p class="airmail-card__to">致 · 正在慢慢生活的人</p>
+            <div class="airmail-card__lines" aria-hidden="true"><i></i><i></i><i></i></div>
+            <p class="airmail-card__from">FROM 澄湾邮政 · 航空 AIR MAIL</p>
+          </div>
+          <p class="hero__post-note"><span>不赶时间</span>但答应你的事，一定送到。</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 写明信片 -->
+    <section class="section postcard-section" id="postcard" aria-labelledby="postcard-title">
+      <div class="container">
+        <div class="section-head reveal">
+          <div>
+            <p class="eyebrow">01 — 虚拟明信片</p>
+            <h2 id="postcard-title">把想说的话，<br>交给邮差。</h2>
+          </div>
+          <p class="section-head__note">写下收件人和留言，右边会同步变成一张明信片。挑一枚喜欢的邮票，再点“寄出”。不消耗人情，也不真的贴邮票。</p>
+        </div>
+
+        <div class="postcard__grid reveal">
+          <form class="postcard-form" id="postcardForm" novalidate>
+            <div class="field">
+              <label for="postcardTo">收件人</label>
+              <input id="postcardTo" name="to" type="text" maxlength="16" placeholder="比如：小汐 / 远方的你" autocomplete="off">
+              <span class="field__count"><span id="toCount">0</span> / 16</span>
+            </div>
+
+            <div class="field">
+              <label for="postcardMessage">想说的话</label>
+              <textarea id="postcardMessage" name="message" rows="5" maxlength="90" placeholder="今天澄湾又是晴天，海风把晾在门口的床单吹得鼓鼓的……"></textarea>
+              <span class="field__count"><span id="messageCount">0</span> / 90</span>
+            </div>
+
+            <div class="field">
+              <span class="field__label" id="stampPickerLabel">挑一枚邮票</span>
+              <div class="stamp-picker" role="group" aria-labelledby="stampPickerLabel">
+                <button class="stamp-choice is-active" type="button" data-stamp="lighthouse" aria-pressed="true">
+                  <span class="mini-stamp perforated" aria-hidden="true"><svg viewBox="0 0 80 100"><use href="#stamp-lighthouse"></use></svg></span>
+                  <small>灯塔守夜</small>
+                </button>
+                <button class="stamp-choice" type="button" data-stamp="whale" aria-pressed="false">
+                  <span class="mini-stamp perforated" aria-hidden="true"><svg viewBox="0 0 80 100"><use href="#stamp-whale"></use></svg></span>
+                  <small>白鲸与浪</small>
+                </button>
+                <button class="stamp-choice" type="button" data-stamp="sun" aria-pressed="false">
+                  <span class="mini-stamp perforated" aria-hidden="true"><svg viewBox="0 0 80 100"><use href="#stamp-sun"></use></svg></span>
+                  <small>第 328 个晴天</small>
+                </button>
+              </div>
+            </div>
+
+            <button class="btn btn--primary btn--wide" type="submit" id="sendBtn">寄出这张明信片</button>
+            <p class="postcard-form__hint">虚拟明信片不会真的寄出，但写下来的话，通常会先暖到自己。</p>
+          </form>
+
+          <div class="postcard-preview-wrap">
+            <article class="postcard-preview" id="postcardPreview" aria-label="明信片实时预览">
+              <div class="postcard-preview__left">
+                <p class="postcard-preview__kicker">POSTCARD · 来自澄湾</p>
+                <p class="postcard-preview__message is-placeholder" id="previewMessage">今天澄湾又是晴天，海风把晾在门口的床单吹得鼓鼓的。想把这一小片晴天寄给你。</p>
+                <p class="postcard-preview__sign">—— 连续第 328 个晴天，于海风大道 1 号</p>
+              </div>
+              <div class="postcard-preview__right">
+                <div class="postcard-stamp perforated" id="previewStamp" data-stamp="lighthouse">
+                  <svg class="preview-stamp__art is-active" data-stamp-art="lighthouse" viewBox="0 0 80 100" aria-hidden="true"><use href="#stamp-lighthouse"></use></svg>
+                  <svg class="preview-stamp__art" data-stamp-art="whale" viewBox="0 0 80 100" aria-hidden="true"><use href="#stamp-whale"></use></svg>
+                  <svg class="preview-stamp__art" data-stamp-art="sun" viewBox="0 0 80 100" aria-hidden="true"><use href="#stamp-sun"></use></svg>
+                  <span class="postcard-stamp__label" id="previewStampName">灯塔守夜</span>
+                </div>
+                <div class="postmark postcard-preview__postmark" aria-hidden="true"><span>澄湾</span><strong>328</strong><small>晴天邮局</small></div>
+                <p class="postcard-preview__to-label">TO</p>
+                <p class="postcard-preview__to is-placeholder" id="previewTo">正在慢慢生活的人</p>
+                <div class="postcard-preview__lines" aria-hidden="true"><i></i><i></i><i></i></div>
+                <p class="postcard-preview__from">FROM · 澄湾邮政 CHENGWAN POST</p>
+              </div>
+            </article>
+            <p class="postcard-preview__caption">明信片预览 · 写完点左侧“寄出这张明信片”</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 邮票图鉴 -->
+    <section class="section stamps-section" id="stamps" aria-labelledby="stamps-title">
+      <div class="container">
+        <div class="section-head reveal">
+          <div>
+            <p class="eyebrow">02 — 邮票图鉴</p>
+            <h2 id="stamps-title">三枚小邮票，<br>三种澄湾天气。</h2>
+          </div>
+          <p class="section-head__note">灯塔、白鲸和晴天，是澄湾人最熟悉的三个意象。面值都是 328 分，发行于第 328 个晴天。</p>
+        </div>
+
+        <div class="stamps__grid reveal">
+          <figure class="stamp-card">
+            <div class="stamp-large perforated" aria-hidden="true"><svg viewBox="0 0 80 100"><use href="#stamp-lighthouse"></use></svg></div>
+            <figcaption>
+              <p class="stamp-card__no">01 / 灯塔守夜</p>
+              <h3>给晚归的人留一盏灯</h3>
+              <p>海雾起来的时候，灯塔的光会慢慢扫过海面。邮差说，看见它就知道家快到了。</p>
+              <span class="stamp-card__meta">面值 328 分 · 发行于第 328 个晴天</span>
+            </figcaption>
+          </figure>
+          <figure class="stamp-card">
+            <div class="stamp-large perforated" aria-hidden="true"><svg viewBox="0 0 80 100"><use href="#stamp-whale"></use></svg></div>
+            <figcaption>
+              <p class="stamp-card__no">02 / 白鲸与浪</p>
+              <h3>蓝色大肥鱼也爱慢慢游</h3>
+              <p>它偶尔浮上来换口气，喷出的水花在晴天里亮晶晶的。没有人催它，它也不着急。</p>
+              <span class="stamp-card__meta">面值 328 分 · 发行于第 328 个晴天</span>
+            </figcaption>
+          </figure>
+          <figure class="stamp-card">
+            <div class="stamp-large perforated" aria-hidden="true"><svg viewBox="0 0 80 100"><use href="#stamp-sun"></use></svg></div>
+            <figcaption>
+              <p class="stamp-card__no">03 / 第 328 个晴天</p>
+              <h3>把今天的太阳寄给你</h3>
+              <p>澄湾常年 24°C，海风三级。太阳每天准时上班，比很多人都从从容容。</p>
+              <span class="stamp-card__meta">面值 328 分 · 发行于第 328 个晴天</span>
+            </figcaption>
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <!-- 网点与邮编查询 -->
+    <section class="section branches-section" id="branches" aria-labelledby="branches-title">
+      <div class="container">
+        <div class="section-head reveal">
+          <div>
+            <p class="eyebrow">03 — 网点与邮编查询</p>
+            <h2 id="branches-title">三间小邮局，<br>总有一间顺路。</h2>
+          </div>
+          <p class="section-head__note">输入网点名、地址或邮编，看看哪一间离你更近。寄信之前，也可以先来这里确认一下邮编。</p>
+        </div>
+
+        <div class="branch-search reveal">
+          <label for="branchSearch">查网点或邮编</label>
+          <div class="branch-search__box">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m16.5 16.5 4 4"/></svg>
+            <input id="branchSearch" type="search" placeholder="试试输入“老城”“潮汐湾”或“328000”" autocomplete="off">
+          </div>
+          <p class="branch-search__count" id="branchCount" aria-live="polite">共 3 个网点</p>
+        </div>
+
+        <div class="branches__grid reveal" id="branchGrid">
+          <article class="branch-card" data-search="澄湾老城支局 328000 海风大道 1 号 钟楼 集邮 挂号 快递 老城">
+            <div class="branch-card__top"><span class="branch-card__zip">328000</span><span class="branch-card__no">01</span></div>
+            <h3>澄湾老城支局</h3>
+            <p class="branch-card__addr">海风大道 1 号 · 钟楼旁</p>
+            <dl class="branch-card__meta">
+              <div><dt>营业时间</dt><dd>08:30–17:30 · 全年无休</dd></div>
+              <div><dt>今日截邮</dt><dd>17:00（挂号信 16:30）</dd></div>
+            </dl>
+            <ul class="branch-card__tags"><li>集邮</li><li>挂号</li><li>快递</li></ul>
+          </article>
+          <article class="branch-card" data-search="潮汐湾邮政所 328012 灯塔路 28 号 潮汐湾 明信片 包裹 自助寄件">
+            <div class="branch-card__top"><span class="branch-card__zip">328012</span><span class="branch-card__no">02</span></div>
+            <h3>潮汐湾邮政所</h3>
+            <p class="branch-card__addr">灯塔路 28 号 · 潮汐湾公交站旁</p>
+            <dl class="branch-card__meta">
+              <div><dt>营业时间</dt><dd>09:00–17:00 · 周日休息</dd></div>
+              <div><dt>今日截邮</dt><dd>16:30（明信片 17:00）</dd></div>
+            </dl>
+            <ul class="branch-card__tags"><li>明信片</li><li>包裹</li><li>自助寄件</li></ul>
+          </article>
+          <article class="branch-card" data-search="灯塔景区主题邮局 328028 灯塔景区观海台 3 号 纪念邮戳 慢递 文创 灯塔">
+            <div class="branch-card__top"><span class="branch-card__zip">328028</span><span class="branch-card__no">03</span></div>
+            <h3>灯塔景区主题邮局</h3>
+            <p class="branch-card__addr">灯塔景区观海台 3 号 · 白色小木屋</p>
+            <dl class="branch-card__meta">
+              <div><dt>营业时间</dt><dd>09:30–18:00 · 随景区开放</dd></div>
+              <div><dt>今日截邮</dt><dd>17:30（慢递可预约）</dd></div>
+            </dl>
+            <ul class="branch-card__tags"><li>纪念邮戳</li><li>慢递</li><li>文创</li></ul>
+          </article>
+        </div>
+        <p class="branch-empty" id="branchEmpty" hidden>没找到这间邮局。澄湾不大，试试“老城”“潮汐湾”或“灯塔”。</p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <div class="site-footer__grid">
+        <div class="site-footer__brand">
+          <a class="brand brand--footer" href="#top" aria-label="回到澄湾邮政首页">
+            <img src="logo.svg" width="44" height="44" alt="">
+            <span class="brand__text"><strong>澄湾邮政</strong><small>CHENGWAN POST · 慢慢送</small></span>
+          </a>
+          <p>有些话，值得慢慢送到。三间小邮局，一条不着急的投递路线，和连续第 328 个晴天。</p>
+        </div>
+        <nav class="site-footer__col" aria-label="页脚导航">
+          <h3>逛一逛</h3>
+          <ul>
+            <li><a href="#postcard">写一张明信片</a></li>
+            <li><a href="#stamps">邮票图鉴</a></li>
+            <li><a href="#branches">网点与邮编</a></li>
+          </ul>
+        </nav>
+        <div class="site-footer__col">
+          <h3>澄湾友链</h3>
+          <ul>
+            <li><a href="#" data-host="morningpost.world">澄湾晨报</a></li>
+            <li><a href="#" data-host="tidebooks.world">潮汐书店</a></li>
+            <li><a href="#" data-host="radio328.world">潮汐FM</a></li>
+          </ul>
+        </div>
+        <div class="site-footer__col">
+          <h3>寄信小贴士</h3>
+          <p>邮编写对，地址写清，心情可以慢慢补。<br>今日晴 · 24°C · 海风 3 级，适合寄一封不着急的信。</p>
+        </div>
+      </div>
+      <div class="site-footer__bottom">
+        <p>© 2026 澄湾邮政 CHENGWAN POST · 有些话，值得慢慢送到。</p>
+        <p>澄湾网备 2026-0318 号 · 本站为澄湾市虚构站点，网点、邮编与邮戳均为设定。</p>
+      </div>
+    </div>
+  </footer>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" aria-atomic="true"></div>
+</body>
+</html>

@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Orbital Grid — Edge Compute &amp; GPU Mesh</title>
+  <meta name="description" content="Deploy containers, inference endpoints, and low-latency edge workers across 38 global regions in under 400ms.">
+  <meta name="theme-color" content="#090B10">
+  <link rel="icon" type="image/svg+xml" href="logo.svg">
+  <link rel="stylesheet" href="styles.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <!-- Status ribbon -->
+  <div class="status-bar" role="status">
+    <div class="container status-bar__inner">
+      <span class="status-dot" aria-hidden="true"></span>
+      <span><strong>All Systems Operational</strong> &middot; 99.994% 30-day uptime</span>
+      <span class="status-bar__sep" aria-hidden="true">|</span>
+      <span class="mono muted">POP: CGW-1 (Chengwan) 11ms</span>
+      <a class="status-bar__link" href="#status">View telemetry &rarr;</a>
+    </div>
+  </div>
+
+  <!-- Header -->
+  <header class="site-header">
+    <div class="container header__inner">
+      <a class="brand" href="#top" aria-label="Orbital Grid home">
+        <img src="logo.svg" width="34" height="34" alt="">
+        <span>ORBITAL<strong>GRID</strong></span>
+      </a>
+
+      <button class="nav-toggle" id="navToggle" type="button" aria-expanded="false" aria-controls="primaryNav" aria-label="Toggle navigation">
+        <span></span><span></span>
+      </button>
+
+      <nav class="primary-nav" id="primaryNav" aria-label="Primary">
+        <a href="#platform">Platform</a>
+        <a href="#network">Edge Network</a>
+        <a href="#deploy">CLI &amp; SDK</a>
+        <a href="#pricing">Pricing</a>
+        <a href="#status">Status</a>
+      </nav>
+
+      <div class="header__actions">
+        <a class="btn btn--ghost btn--sm" href="#deploy">Docs</a>
+        <button class="btn btn--primary btn--sm" id="launchBtn" type="button">Launch Console</button>
+      </div>
+    </div>
+  </header>
+
+  <main id="main">
+    <!-- Hero -->
+    <section class="hero" id="top">
+      <div class="hero__grid-bg" aria-hidden="true"></div>
+      <div class="container hero__layout">
+        <div class="hero__copy">
+          <div class="pill">
+            <span class="pill__dot"></span>
+            <span>NEW &middot; H200 Clusters live in CGW-1 &amp; TYO-2</span>
+          </div>
+          <h1>Compute that orbits <span class="grad">closer to your users.</span></h1>
+          <p class="hero__lead">
+            Spin up serverless GPUs, microVMs, and global Postgres replicas on a single control plane.
+            Zero cold-start anxiety. Sub-15ms p95 routing across 38 edge PoPs.
+          </p>
+          <div class="hero__cta">
+            <a class="btn btn--primary" href="#pricing">Estimate Cluster</a>
+            <button class="btn btn--ghost mono" id="copyCliHero" type="button">
+              <span>$ curl -fsSL orbitalgrid.world/cli | sh</span>
+              <span class="copy-tag" id="copyHeroTag">COPY</span>
+            </button>
+          </div>
+          <dl class="hero__metrics">
+            <div><dt>Global PoPs</dt><dd class="mono">38</dd></div>
+            <div><dt>Cold Start (p95)</dt><dd class="mono">184ms</dd></div>
+            <div><dt>Active Containers</dt><dd class="mono" id="activeCount">142,890</dd></div>
+            <div><dt>Backbone Capacity</dt><dd class="mono">44 Tbps</dd></div>
+          </dl>
+        </div>
+
+        <!-- Live Terminal Card -->
+        <div class="terminal-card">
+          <div class="terminal-card__head">
+            <div class="dots"><i></i><i></i><i></i></div>
+            <span class="mono">og-cli &mdash; prod-inference</span>
+            <span class="badge-live">READY</span>
+          </div>
+          <div class="terminal-card__body mono" id="heroTerm">
+            <p><span class="t-prompt">$</span> og deploy ./model-gateway --gpu h200 --regions cgw,tyo,fra</p>
+            <p class="t-dim">&rsaquo; Packing OCI image (sha256:9d4a&hellip;e12c) &mdash; 412 MB</p>
+            <p class="t-dim">&rsaquo; Streaming delta layers to 3 edge hubs&hellip;</p>
+            <p class="t-ok">&check; CGW-1 booted in 172ms &middot; 11ms RTT</p>
+            <p class="t-ok">&check; TYO-2 booted in 204ms &middot; 28ms RTT</p>
+            <p class="t-ok">&check; FRA-3 booted in 249ms &middot; 96ms RTT</p>
+            <p><span class="t-cyan">URL</span> https://gateway-8f1c.orbitalgrid.world</p>
+          </div>
+          <div class="terminal-card__foot">
+            <button class="btn btn--ghost btn--sm" id="rerunDeploy" type="button">Simulate Redeploy</button>
+            <span class="mono muted">Region lock: none</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Trust bar -->
+    <section class="logos" aria-label="Trusted teams">
+      <div class="container logos__inner">
+        <span class="logos__label mono">RUNNING PRODUCTION WORKLOADS FOR</span>
+        <div class="logos__row">
+          <span>TIDEMIND</span>
+          <span>KESTREL</span>
+          <span>PATCHNOTE</span>
+          <span>NORTHLINE</span>
+          <span>HELIO&middot;DB</span>
+          <span>SOLSTICE AI</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Platform Bento -->
+    <section class="section" id="platform">
+      <div class="container">
+        <div class="section-head">
+          <p class="eyebrow mono">01 / PLATFORM PRIMITIVES</p>
+          <h2>Built for inference, streams, and stateful edge apps.</h2>
+          <p class="muted">Four composable primitives that share private WireGuard networking, unified observability, and per-second billing.</p>
+        </div>
+
+        <div class="bento">
+          <article class="card bento__wide">
+            <div class="card__tag mono">COMPUTE &middot; MICROVMS</div>
+            <h3>Instant Firecracker isolation</h3>
+            <p>Each tenant runs in a dedicated hardware-virtualized microVM with snapshot-restore memory boot. Scale from zero to 2,000 replicas during traffic spikes and back down in seconds.</p>
+            <div class="spec-row mono">
+              <span><b>vCPU</b> 1&ndash;128</span>
+              <span><b>RAM</b> 256MB&ndash;512GB</span>
+              <span><b>NVMe</b> Up to 4TB</span>
+              <span><b>Egress</b> Anycast TLS</span>
+            </div>
+          </article>
+
+          <article class="card">
+            <div class="card__tag mono">AI &middot; GPU MESH</div>
+            <h3>Serverless H200 &amp; L40S</h3>
+            <p>Pre-warmed weight caches mounted over RDMA so large models start serving tokens before the first retry fires.</p>
+            <div class="mini-bars" aria-hidden="true">
+              <i style="height:35%"></i><i style="height:60%"></i><i style="height:48%"></i><i style="height:82%"></i><i style="height:74%"></i><i style="height:95%"></i><i style="height:66%"></i>
+            </div>
+          </article>
+
+          <article class="card">
+            <div class="card__tag mono">DATA &middot; REPLICAS</div>
+            <h3>Read-local Postgres</h3>
+            <p>Automatic WAL streaming to edge regions with smart write forwarding. Your queries hit RAM microseconds away.</p>
+            <p class="mono accent-lime">0.8ms local read p50</p>
+          </article>
+
+          <article class="card bento__wide">
+            <div class="card__tag mono">NETWORK &middot; ANYCAST</div>
+            <h3>Private mesh without VPN misery</h3>
+            <p>Every container joins an encrypted IPv6 mesh automatically. Route service-to-service traffic by hostname with zero-trust identity headers and automatic mTLS rotation every 24 hours.</p>
+            <div class="mesh-diagram mono" aria-hidden="true">
+              <span>edge-gateway</span>
+              <i class="line"></i>
+              <span class="node-active">auth.internal</span>
+              <i class="line"></i>
+              <span>gpu-worker-04</span>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Edge Network Interactive Map -->
+    <section class="section section--alt" id="network">
+      <div class="container">
+        <div class="section-head">
+          <p class="eyebrow mono">02 / EDGE NETWORK</p>
+          <h2>Click a region node to inspect live routing telemetry.</h2>
+        </div>
+
+        <div class="network-layout">
+          <div class="map-card">
+            <svg viewBox="0 0 800 380" class="world-svg" role="img" aria-label="Orbital Grid global region map">
+              <defs>
+                <pattern id="dotGrid" width="16" height="16" patternUnits="userSpaceOnUse">
+                  <circle cx="2" cy="2" r="1.2" fill="#243044"/>
+                </pattern>
+              </defs>
+              <rect width="800" height="380" fill="url(#dotGrid)"/>
+              <!-- Simplified stylized continents -->
+              <g fill="#172030" stroke="#26344A" stroke-width="1">
+                <path d="M70 85 L210 65 L245 125 L195 190 L130 185 L80 140 Z"/>
+                <path d="M185 215 L255 210 L275 280 L230 340 L195 300 Z"/>
+                <path d="M350 75 L465 65 L490 135 L420 155 L355 130 Z"/>
+                <path d="M365 165 L465 165 L495 250 L440 315 L385 265 Z"/>
+                <path d="M495 85 L685 75 L715 170 L620 215 L520 185 Z"/>
+                <path d="M625 245 L710 245 L725 305 L650 315 Z"/>
+              </g>
+              <!-- Arcs -->
+              <g id="mapArcs" fill="none" stroke="#38BDF8" stroke-opacity="0.35" stroke-width="1.5" stroke-dasharray="4 4"></g>
+              <!-- Region Nodes rendered by JS -->
+              <g id="mapNodes"></g>
+            </svg>
+            <div class="map-legend mono">
+              <span><i class="dot-cyan"></i> Active Edge Hub</span>
+              <span><i class="dot-lime"></i> Selected Region</span>
+            </div>
+          </div>
+
+          <aside class="region-panel" id="regionPanel" aria-live="polite">
+            <div class="region-panel__top">
+              <span class="mono tag-code" id="regCode">CGW-1</span>
+              <span class="badge-live" id="regHealth">HEALTHY</span>
+            </div>
+            <h3 id="regName">Chengwan Harbor</h3>
+            <p class="muted" id="regDesc">Primary coastal GPU &amp; low-latency gateway cluster serving East Asia &amp; TideMind inference traffic.</p>
+            <dl class="region-stats mono">
+              <div><dt>Latency (p95)</dt><dd id="regPing">11 ms</dd></div>
+              <div><dt>GPU Util</dt><dd id="regGpu">64%</dd></div>
+              <div><dt>Available H200</dt><dd id="regStock">48 nodes</dd></div>
+              <div><dt>Power Source</dt><dd id="regPower">Tidal + Solar</dd></div>
+            </dl>
+            <button class="btn btn--primary btn--block" id="pinRegion" type="button">Pin as Default Deploy Region</button>
+          </aside>
+        </div>
+      </div>
+    </section>
+
+    <!-- Deploy Code Tabs -->
+    <section class="section" id="deploy">
+      <div class="container">
+        <div class="section-head">
+          <p class="eyebrow mono">03 / DEVELOPER EXPERIENCE</p>
+          <h2>Ship from any repo in one command.</h2>
+        </div>
+
+        <div class="code-card">
+          <div class="code-tabs" role="tablist" aria-label="Deployment examples">
+            <button class="code-tab is-active" data-tab="cli" type="button" role="tab">CLI</button>
+            <button class="code-tab" data-tab="docker" type="button" role="tab">orbital.toml</button>
+            <button class="code-tab" data-tab="sdk" type="button" role="tab">TypeScript SDK</button>
+            <button class="btn btn--ghost btn--sm code-copy" id="copyCodeBtn" type="button">Copy snippet</button>
+          </div>
+          <pre class="mono"><code id="codeSnippet"></code></pre>
+        </div>
+      </div>
+    </section>
+
+    <!-- Pricing Calculator -->
+    <section class="section section--alt" id="pricing">
+      <div class="container">
+        <div class="section-head">
+          <p class="eyebrow mono">04 / PRICING ESTIMATOR</p>
+          <h2>Predictable compute. No surprise NAT bills.</h2>
+          <div class="billing-toggle" role="group" aria-label="Billing interval">
+            <button class="bt-btn is-active" data-bill="monthly" type="button">On-Demand</button>
+            <button class="bt-btn" data-bill="reserved" type="button">Reserved (-30%)</button>
+          </div>
+        </div>
+
+        <div class="calc-layout">
+          <div class="card calc-controls">
+            <div class="control">
+              <div class="control__label">
+                <label for="gpuSelect">Instance Profile</label>
+                <span class="mono muted" id="profileSpec">8 vCPU / 32 GB / 1x L40S</span>
+              </div>
+              <select id="gpuSelect">
+                <option value="cpu">Core-M &mdash; General MicroVM ($29/mo)</option>
+                <option value="l40s" selected>Inference-L40S &mdash; 48GB VRAM ($189/mo)</option>
+                <option value="h200">Cluster-H200 &mdash; 141GB VRAM ($620/mo)</option>
+              </select>
+            </div>
+
+            <div class="control">
+              <div class="control__label">
+                <label for="nodeRange">Replica Nodes</label>
+                <strong class="mono accent-cyan" id="nodeVal">4 nodes</strong>
+              </div>
+              <input id="nodeRange" type="range" min="1" max="32" value="4">
+            </div>
+
+            <div class="control">
+              <div class="control__label">
+                <label for="egressRange">Global Egress (TB / mo)</label>
+                <strong class="mono accent-cyan" id="egressVal">6 TB</strong>
+              </div>
+              <input id="egressRange" type="range" min="1" max="100" value="6">
+            </div>
+          </div>
+
+          <div class="card calc-summary">
+            <p class="eyebrow mono">ESTIMATED TOTAL</p>
+            <div class="price-big mono">$<span id="totalPrice">756</span><small>/mo</small></div>
+            <p class="muted" id="savingNote">First 10 TB egress included free every month.</p>
+            <ul class="summary-list mono">
+              <li><span>Aggregate Throughput</span><b id="estTflops">1.4 PFLOPS</b></li>
+              <li><span>Included Egress</span><b>10 TB / mo</b></li>
+              <li><span>Extra Egress Rate</span><b>$0.04 / GB</b></li>
+              <li><span>SLA Guarantee</span><b>99.99%</b></li>
+            </ul>
+            <button class="btn btn--primary btn--block" id="requestQuote" type="button">Create Cluster Plan</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Status -->
+    <section class="section" id="status">
+      <div class="container">
+        <div class="section-head">
+          <p class="eyebrow mono">05 / LIVE SYSTEM STATUS</p>
+          <h2>30-day operational telemetry.</h2>
+        </div>
+        <div class="status-grid" id="statusGrid"></div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer__inner">
+      <div>
+        <a class="brand" href="#top">
+          <img src="logo.svg" width="28" height="28" alt="">
+          <span>ORBITAL<strong>GRID</strong></span>
+        </a>
+        <p class="muted footer__copy">Autonomous cloud &amp; GPU mesh engineered for the .world network.</p>
+      </div>
+      <div class="footer__links">
+        <div>
+          <h4 class="mono">PRODUCT</h4>
+          <a href="#platform">MicroVMs</a>
+          <a href="#network">Edge Mesh</a>
+          <a href="#pricing">Pricing</a>
+        </div>
+        <div>
+          <h4 class="mono">ECOSYSTEM</h4>
+          <a href="#" data-host="tidemind.world">TideMind AI &#8599;</a>
+          <a href="#" data-host="kestrel.world">Kestrel Systems &#8599;</a>
+          <a href="#" data-host="patchnote.world">Patchnote &#8599;</a>
+        </div>
+        <div>
+          <h4 class="mono">OPERATIONS</h4>
+          <a href="#status">Status Page</a>
+          <a href="#deploy">CLI Reference</a>
+          <span>noc@orbitalgrid.world</span>
+        </div>
+      </div>
+    </div>
+    <div class="container footer__bottom mono">
+      <span>&copy; 2026 Orbital Grid Inc.</span>
+      <span>orbitalgrid.world &middot; Simulated Static Site</span>
+    </div>
+  </footer>
+
+  <!-- Console Modal -->
+  <div class="modal" id="consoleModal" hidden>
+    <div class="modal__backdrop" data-close></div>
+    <div class="modal__dialog" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+      <button class="modal__close" type="button" data-close aria-label="Close">&times;</button>
+      <p class="eyebrow mono">SANDBOX CONSOLE</p>
+      <h3 id="modalTitle">Request Orbital API Token</h3>
+      <p class="muted">Enter a workspace handle to generate a mock preview token for this simulation.</p>
+      <form id="tokenForm" class="token-form">
+        <label class="mono" for="wsInput">Workspace slug</label>
+        <input id="wsInput" type="text" placeholder="e.g. tide-inference-prod" required>
+        <button class="btn btn--primary btn--block" type="submit">Generate Preview Token</button>
+      </form>
+      <div class="token-out mono" id="tokenOut" hidden></div>
+    </div>
+  </div>
+
+  <div class="toast mono" id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>

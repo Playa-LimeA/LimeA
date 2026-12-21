@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Helios — Serverless Postgres &amp; Realtime Backend</title>
+  <meta name="description" content="Build in a weekend, scale to millions. Instant Postgres databases, Auth, Realtime subscriptions, and Edge Functions.">
+  <meta name="theme-color" content="#0C0F14">
+  <link rel="icon" type="image/svg+xml" href="logo.svg">
+  <link rel="stylesheet" href="styles.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header__inner">
+      <a class="brand" href="#top">
+        <img src="logo.svg" width="30" height="30" alt="">
+        <span>helios</span>
+      </a>
+      <nav class="primary-nav" aria-label="Primary">
+        <a href="#features">Product</a>
+        <a href="#sql">SQL Studio</a>
+        <a href="#realtime">Realtime</a>
+        <a href="#branches">Branching</a>
+      </nav>
+      <div class="header__actions">
+        <a class="btn btn--ghost" href="#sql">Sign in</a>
+        <button class="btn btn--green" id="startBtn" type="button">Start project</button>
+      </div>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="hero" id="top">
+      <div class="hero__glow" aria-hidden="true"></div>
+      <div class="container hero__inner">
+        <div class="badge mono"><span class="dot"></span> Helios Postgres 17 &middot; pgvector 0.8 now GA</div>
+        <h1>Build in a weekend.<br><span class="green">Scale to millions.</span></h1>
+        <p class="hero__lead">
+          Every Helios project ships with a dedicated Postgres database, instant Auth,
+          Edge Functions, and WebSocket Realtime listeners &mdash; zero YAML required.
+        </p>
+        <div class="hero__cta">
+          <a class="btn btn--green btn--lg" href="#sql">Try SQL Studio</a>
+          <a class="btn btn--ghost btn--lg mono" href="#realtime">Watch live stream</a>
+        </div>
+        <div class="hero__stats mono">
+          <div><b>480k+</b><span>active databases</span></div>
+          <div><b>&lt;1.8ms</b><span>local read p50</span></div>
+          <div><b>99.99%</b><span>multi-AZ SLA</span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Feature Grid -->
+    <section class="section" id="features">
+      <div class="container">
+        <div class="feature-grid">
+          <article class="fcard">
+            <span class="fcard__icon mono">DB</span>
+            <h3>Dedicated Postgres</h3>
+            <p>Full root extensions, Row Level Security policies, automatic daily backups, and point-in-time recovery.</p>
+          </article>
+          <article class="fcard">
+            <span class="fcard__icon mono">AU</span>
+            <h3>Auth &amp; Passkeys</h3>
+            <p>Drop-in email magic links, OAuth providers, MFA, and WebAuthn passkeys wired directly into Postgres roles.</p>
+          </article>
+          <article class="fcard">
+            <span class="fcard__icon mono">RT</span>
+            <h3>Realtime Channels</h3>
+            <p>Subscribe to row changes, presence states, and broadcast messages over multiplexed WebSockets.</p>
+          </article>
+          <article class="fcard">
+            <span class="fcard__icon mono">EF</span>
+            <h3>Edge Functions</h3>
+            <p>Deploy globally distributed TypeScript handlers co-located beside your Orbital Grid read replicas.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Interactive SQL Studio -->
+    <section class="section section--alt" id="sql">
+      <div class="container">
+        <div class="section-head">
+          <p class="eyebrow mono">INTERACTIVE SQL EDITOR</p>
+          <h2>Query a sample database right in your browser.</h2>
+          <p class="muted">Pick a preset query below and run it against our mock Chengwan harbor telemetry schema.</p>
+        </div>
+
+        <div class="studio">
+          <div class="studio__sidebar">
+            <div class="studio__label mono">PRESET QUERIES</div>
+            <button class="q-btn is-active" data-q="stations" type="button">Harbor stations</button>
+            <button class="q-btn" data-q="latency" type="button">Edge latency p95</button>
+            <button class="q-btn" data-q="deploys" type="button">Recent deploys</button>
+            <div class="studio__label mono" style="margin-top:18px">SCHEMA</div>
+            <ul class="schema-list mono">
+              <li>public.stations</li>
+              <li>public.edge_metrics</li>
+              <li>public.deployments</li>
+            </ul>
+          </div>
+
+          <div class="studio__main">
+            <div class="studio__toolbar">
+              <span class="mono muted" id="sqlMeta">query_01.sql &middot; read-only</span>
+              <button class="btn btn--green btn--sm" id="runSqlBtn" type="button">&#9654; Run query</button>
+            </div>
+            <pre class="sql-code mono" id="sqlCode"></pre>
+            <div class="result-wrap">
+              <div class="result-meta mono">
+                <span id="rowCount">0 rows</span>
+                <span id="execTime">0.0 ms</span>
+              </div>
+              <div class="table-scroll">
+                <table class="data-table mono" id="resultTable"></table>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Realtime Stream -->
+    <section class="section" id="realtime">
+      <div class="container realtime-layout">
+        <div>
+          <p class="eyebrow mono">REALTIME ENGINE</p>
+          <h2>Stream every INSERT, UPDATE, and DELETE.</h2>
+          <p class="muted">Toggle the simulated WebSocket feed to watch Postgres WAL events arrive as JSON payloads with row-level permissions already evaluated.</p>
+          <div class="rt-controls">
+            <button class="btn btn--green" id="rtToggle" type="button">Pause stream</button>
+            <button class="btn btn--ghost" id="rtClear" type="button">Clear log</button>
+          </div>
+        </div>
+        <div class="rt-console mono">
+          <div class="rt-console__head">
+            <span class="dot" id="rtDot"></span>
+            <span id="rtStatus">SUBSCRIBED &middot; public:deployments</span>
+          </div>
+          <div class="rt-log" id="rtLog"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Database Branching -->
+    <section class="section section--alt" id="branches">
+      <div class="container">
+        <div class="section-head">
+          <p class="eyebrow mono">DATABASE BRANCHING</p>
+          <h2>Preview branches that spin up with every PR.</h2>
+        </div>
+        <div class="branch-bar">
+          <button class="br-btn is-active" data-br="main" type="button">main</button>
+          <button class="br-btn" data-br="staging" type="button">staging</button>
+          <button class="br-btn" data-br="pr42" type="button">pr-42-pgvector</button>
+        </div>
+        <div class="branch-card mono" id="branchCard"></div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer__inner mono">
+      <span>&copy; 2026 Helios Database Corp. &middot; heliosdb.world</span>
+      <div class="footer__links">
+        <a href="#" data-host="orbitalgrid.world">orbitalgrid.world</a>
+        <a href="#" data-host="codeharbor.world">codeharbor.world</a>
+        <a href="#" data-host="patchnote.world">patchnote.world</a>
+      </div>
+    </div>
+  </footer>
+
+  <div class="toast mono" id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>

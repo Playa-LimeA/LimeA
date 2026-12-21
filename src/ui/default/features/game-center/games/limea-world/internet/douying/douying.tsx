@@ -1,4 +1,12 @@
-import { Fragment, type ReactNode, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
+import {
+  Fragment,
+  type ReactNode,
+  useContext,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import {
   ArrowLeft,
   ChevronLeft,
@@ -14,7 +22,8 @@ import live from '../../icons/news.svg?url';
 import person from '../../icons/person.svg?url';
 import { Brand, useWords } from '../../panels';
 import type { Browser, PublicWorld } from '../browser';
-import { includesQuery, type Entry } from '../feed';
+import type { Entry } from '../feed';
+import { SiteMatches } from '../use-world-search';
 import { videoImage } from '../blibili/catalog';
 import { useReaction } from '../reactions';
 import { VideoAvatar } from '../blibili/comments/discussion';
@@ -141,6 +150,7 @@ function Browse({ entries, browser }: Listing) {
   const t = useWords();
   const { page, go } = browser;
   const { query, filter = 'all' } = page;
+  const matches = useContext(SiteMatches);
   const home = !query && (filter === 'all' || filter === 'featured');
   const list = useRef<HTMLDivElement>(null);
   const [saved] = useState(() => positions.get(page));
@@ -154,15 +164,16 @@ function Browse({ entries, browser }: Listing) {
     if (saved) surface.scrollTop = saved.top;
     return () => remember(surface.scrollTop);
   }, [page, saved]);
-  const visible = entries.filter((item) => {
-    if (query) return includesQuery(item, query);
-    if (home) return !!item.short;
-    if (filter === 'hot') return !!item.short;
-    if (filter === 'ai') return item.short?.tags.some((tag) => tag.startsWith('AI'));
-    if (filter === 'live') return !!item.day;
-    if (filter === 'own') return item.mine;
-    return item.short?.topic === filter;
-  });
+  const visible = query
+    ? matches
+    : entries.filter((item) => {
+        if (home) return !!item.short;
+        if (filter === 'hot') return !!item.short;
+        if (filter === 'ai') return item.short?.tags.some((tag) => tag.startsWith('AI'));
+        if (filter === 'live') return !!item.day;
+        if (filter === 'own') return item.mine;
+        return item.short?.topic === filter;
+      });
   if (filter === 'hot') visible.sort((a, b) => (b.short?.likes ?? 0) - (a.short?.likes ?? 0));
   const slideCount = Math.min(5, visible.length);
   const lead = home ? visible[slide] : undefined;

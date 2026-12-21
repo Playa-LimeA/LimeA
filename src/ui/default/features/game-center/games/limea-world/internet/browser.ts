@@ -31,22 +31,31 @@ export const sites = {
 export type Site = keyof typeof sites;
 const destinations = Object.keys(sites) as Site[];
 export const shortcuts = destinations.filter((id) => id !== 'edge');
-export type Page = { site: 'desktop' | Site; query?: string; article?: string; filter?: string };
+export type Page = {
+  web?: string;
+  site: 'desktop' | Site;
+  query?: string;
+  article?: string;
+  filter?: string;
+};
 export function address(page: Page) {
   if (page.site === 'desktop') return '';
+  if (page.web) return page.web;
   return (
     sites[page.site].host +
     '.world' +
-    (page.article
-      ? '/post/' + page.article
-      : page.query
-        ? '/search?' + new URLSearchParams({ q: page.query })
-        : page.filter && page.filter !== 'all'
-          ? '/channel/' + page.filter
-          : '')
+    (page.filter === 'web' && page.query
+      ? '/search?' + new URLSearchParams({ q: page.query, only: 'web' })
+      : page.article
+        ? '/post/' + page.article
+        : page.query
+          ? '/search?' + new URLSearchParams({ q: page.query })
+          : page.filter && page.filter !== 'all'
+            ? '/channel/' + page.filter
+            : '')
   );
 }
-export function navigate(raw: string): Page {
+export function navigate(raw: string, hosts: ReadonlySet<string>): Page {
   const input = raw.trim().slice(0, 2048);
   const match =
     /^(?:https?:\/\/)?(?:www\.)?([a-z]+)\.world\/(post|search|channel)(?:\/|\?)(.*)$/i.exec(input);
@@ -56,13 +65,20 @@ export function navigate(raw: string): Page {
     if (site && match[2] === 'post' && /^(?:guide|live)-\d+$/.test(value))
       return { site, article: value };
     if (site && match[2] === 'channel' && /^[a-z]+$/.test(value)) return { site, filter: value };
-    if (site && match[2] === 'search')
-      return { site, query: new URLSearchParams(value).get('q')?.slice(0, 180) ?? '' };
+    if (site && match[2] === 'search') {
+      const params = new URLSearchParams(value);
+      return {
+        site,
+        query: params.get('q')?.slice(0, 180) ?? '',
+        ...(site === 'edge' && params.get('only') === 'web' ? { filter: 'web' } : {}),
+      };
+    }
   }
   const key = input
     .toLowerCase()
     .replace(/^https?:\/\/(www\.)?/, '')
     .replace(/\/$/, '');
+  if (hosts.has(key)) return { site: 'edge', web: key };
   const known = destinations.find((id) => {
     const s = sites[id];
     return [s.name, s.host, s.host + '.world', ...s.alias.split(' ')].some(

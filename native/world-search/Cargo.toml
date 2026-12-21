@@ -1,0 +1,17 @@
+[package]
+name = "limea-world-search"
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+napi.workspace = true
+napi-derive.workspace = true
+tantivy = { version = "0.27", default-features = false, features = ["lz4-compression"] }
+
+[build-dependencies]
+napi-build.workspace = true

@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>澄湾电视台 CHENGWAN TV｜澄湾的一天，从早间新闻到晚间剧场。</title>
+  <meta name="description" content="澄湾电视台官网：三个频道的模拟电视屏幕、今日节目单与台前幕后。">
+  <meta name="theme-color" content="#1E3A8A">
+  <link rel="icon" type="image/svg+xml" href="logo.svg">
+  <link rel="stylesheet" href="styles.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">跳到主要内容</a>
+  <div class="crt" aria-hidden="true"></div>
+
+  <header class="site-header">
+    <div class="container header__inner">
+      <a class="brand" href="#top" aria-label="澄湾电视台首页">
+        <img src="logo.svg" width="42" height="42" alt="">
+        <span class="brand__text">
+          <strong>澄湾电视台</strong>
+          <small>CHENGWAN TV · CWTV</small>
+        </span>
+      </a>
+      <nav class="nav" aria-label="主导航">
+        <a href="#screen">电视屏幕</a>
+        <a href="#schedule">今日节目单</a>
+        <a href="#about">台前幕后</a>
+      </nav>
+      <p class="onair-pill"><span class="onair-pill__dot" aria-hidden="true"></span><span id="onairText">正在播出 · CWTV-1 澄湾新闻</span></p>
+    </div>
+  </header>
+
+  <main id="main">
+    <!-- 模拟电视屏幕 -->
+    <section class="section section--screen" id="screen" aria-labelledby="hero-title">
+      <div class="container">
+        <div class="section__head">
+          <p class="eyebrow">澄湾电视台 · 建台第 328 天 · 高清信号</p>
+          <h1 id="hero-title">澄湾的一天，<br>从早间新闻到<span>晚间剧场</span>。</h1>
+          <p>三个频道，十一个人，一栋三层小楼。按下机身上的频道键，看看今天的澄湾正在播什么。</p>
+        </div>
+
+        <div class="tv">
+          <div class="tv__top" aria-hidden="true">
+            <span class="tv__brand">CHENGWAN TV</span>
+            <span class="tv__model">MODEL CW-328</span>
+          </div>
+
+          <div class="tv__screen" id="tvScreen" data-channel="0">
+            <!-- 频道 1：澄湾新闻 -->
+            <div class="scene scene--news is-active" data-scene="0" aria-hidden="true">
+              <div class="news__glow"></div>
+              <p class="news__wall">澄湾新闻</p>
+              <div class="news__anchor">
+                <span class="anchor__head"></span>
+                <span class="anchor__body"></span>
+                <span class="anchor__tie"></span>
+              </div>
+              <div class="news__desk"><span>CWTV · 澄湾新闻</span></div>
+              <p class="bug">CWTV <em>1</em></p>
+              <p class="live"><i></i>LIVE</p>
+              <div class="ticker"><p>今日要闻：澄湾连续第 328 个晴天 · 明日依旧 24°C · 老街口新开一家像素游戏厅 · 潮汐交通提醒：晚高峰请从从容容</p></div>
+            </div>
+
+            <!-- 频道 2：海风天气 -->
+            <div class="scene scene--weather" data-scene="1" aria-hidden="true">
+              <div class="weather__sun"></div>
+              <div class="weather__cloud weather__cloud--a"></div>
+              <div class="weather__cloud weather__cloud--b"></div>
+              <div class="weather__card">
+                <p class="weather__label">海风天气 · 今日澄湾</p>
+                <p class="weather__temp">24<em>°C</em></p>
+                <p class="weather__meta">晴 · 海风 3 级 · 连续第 328 个晴天</p>
+              </div>
+              <div class="weather__sea">
+                <span class="weather__wave weather__wave--a"></span>
+                <span class="weather__wave weather__wave--b"></span>
+              </div>
+              <p class="bug">CWTV <em>2</em></p>
+              <div class="ticker"><p>海风天气：明日晴，24°C，东南风 3 级 · 气象台提醒：连续第 328 个晴天，防晒霜请从从容容地涂</p></div>
+            </div>
+
+            <!-- 频道 3：晚间剧场 -->
+            <div class="scene scene--drama" data-scene="2" aria-hidden="true">
+              <div class="drama__stars"></div>
+              <div class="drama__moon"></div>
+              <div class="drama__sea"></div>
+              <div class="drama__lighthouse">
+                <span class="lh__beam"></span>
+                <span class="lh__tower"></span>
+                <span class="lh__lamp"></span>
+                <span class="lh__roof"></span>
+              </div>
+              <div class="drama__title">
+                <p>晚间剧场 · 第 12 集</p>
+                <h3>《海边的第 328 天》</h3>
+              </div>
+              <p class="bug">CWTV <em>3</em></p>
+              <div class="ticker"><p>晚间剧场：《海边的第 328 天》第 12 集 · 他数到第 328 次日落，终于发现潮水每天退得一模一样 · 下集预告：一封没有邮戳的信</p></div>
+            </div>
+
+            <div class="static" id="tvStatic" aria-hidden="true"></div>
+            <div class="scan" aria-hidden="true"></div>
+          </div>
+
+          <div class="tv__panel">
+            <div class="tv__bars" aria-hidden="true"></div>
+            <div class="tv__buttons" role="group" aria-label="频道切换">
+              <button class="ch-btn is-active" type="button" data-channel="0" aria-pressed="true"><i>1</i>澄湾新闻</button>
+              <button class="ch-btn" type="button" data-channel="1" aria-pressed="false"><i>2</i>海风天气</button>
+              <button class="ch-btn" type="button" data-channel="2" aria-pressed="false"><i>3</i>晚间剧场</button>
+            </div>
+            <p class="tv__clock">澄湾时间 <strong id="tvClock">20:00</strong></p>
+          </div>
+          <div class="tv__feet" aria-hidden="true"><span></span><span></span></div>
+        </div>
+
+        <div class="nowbar" aria-live="polite">
+          <p class="nowbar__ch" id="nowChannel">CWTV-1</p>
+          <div class="nowbar__text">
+            <h2 id="nowTitle">澄湾新闻</h2>
+            <p id="nowDesc">晚间版：连续第 328 个晴天，城市一切正常，老街的灯比平时早亮了十分钟。</p>
+          </div>
+          <p class="nowbar__time" id="nowTime">18:30 · 正在播出</p>
+        </div>
+        <p class="tv__note">画面由 CSS 动画模拟，没有真实信号，也不消耗电视机寿命。请放心换台。</p>
+      </div>
+    </section>
+
+    <!-- 今日节目单 -->
+    <section class="section" id="schedule" aria-labelledby="schedule-title">
+      <div class="container">
+        <div class="section__head">
+          <p class="eyebrow">TODAY'S SCHEDULE</p>
+          <h2 id="schedule-title">今日节目单</h2>
+          <p>每天 07:00 开播，23:00 收台，中间从不迟到——像这座城市的天气一样准时。</p>
+        </div>
+        <ol class="schedule">
+          <li class="schedule__row">
+            <p class="schedule__time">07:00</p>
+            <div class="schedule__info">
+              <h3>澄湾早间新闻</h3>
+              <p>主播在早班渡轮上连线，顺便报一遍今天的晴天，以及哪条路又在慢慢堵。</p>
+            </div>
+            <span class="ch-chip">CWTV-1</span>
+            <span class="badge">已播出</span>
+          </li>
+          <li class="schedule__row schedule__row--live">
+            <p class="schedule__time">12:00</p>
+            <div class="schedule__info">
+              <h3>海风天气 <span class="live-tag"><i aria-hidden="true"></i>直播中</span></h3>
+              <p>24°C，海风 3 级，连续第 328 个晴天。气象台表示：明天继续保持，不烧心。</p>
+            </div>
+            <span class="ch-chip">CWTV-2</span>
+            <span class="badge badge--live">直播中</span>
+          </li>
+          <li class="schedule__row">
+            <p class="schedule__time">18:30</p>
+            <div class="schedule__info">
+              <h3>澄湾新闻 · 晚间版</h3>
+              <p>一天里最重要的三件事，和一件不太重要但很有意思的事。</p>
+            </div>
+            <span class="ch-chip">CWTV-1</span>
+            <span class="badge badge--soon">今晚播出</span>
+          </li>
+          <li class="schedule__row">
+            <p class="schedule__time">20:00</p>
+            <div class="schedule__info">
+              <h3>晚间剧场《海边的第 328 天》</h3>
+              <p>第 12 集：他数到第 328 次日落，终于发现潮水每天退得一模一样。</p>
+            </div>
+            <span class="ch-chip">CWTV-3</span>
+            <span class="badge badge--soon">今晚播出</span>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <!-- 台前幕后 -->
+    <section class="section section--about" id="about" aria-labelledby="about-title">
+      <div class="container">
+        <div class="section__head">
+          <p class="eyebrow">BEHIND THE SCENES</p>
+          <h2 id="about-title">台前幕后</h2>
+        </div>
+        <div class="about__grid">
+          <div class="about__story">
+            <p>澄湾电视台只有一栋三层小楼：一楼是演播厅，二楼是剪辑室，三楼是天台。天气好的时候，气象主播就在天台上播报，背景里的海是真的海，风也是真的风。</p>
+            <p>全台一共十一个人，导播、摄像、主持和盒饭都归同一个人管。大家手搓节目单、手搓字幕条，连测试卡都是美术老师傅拿尺子画的。</p>
+            <p>台长说，我们只播澄湾人自己的事：哪条路在堵，哪片海最蓝，以及今天的太阳有没有准时下班。</p>
+          </div>
+          <ul class="about__stats">
+            <li><strong>3</strong><span>个频道，轮着播</span></li>
+            <li><strong>328</strong><span>天不间断播出</span></li>
+            <li><strong>11</strong><span>个人撑起全台</span></li>
+            <li><strong>0</strong><span>次播出事故（大概）</span></li>
+          </ul>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <div class="site-footer__grid">
+        <div class="site-footer__brand">
+          <a class="brand brand--footer" href="#top" aria-label="回到澄湾电视台首页">
+            <img src="logo.svg" width="42" height="42" alt="">
+            <span class="brand__text"><strong>澄湾电视台</strong><small>CHENGWAN TV</small></span>
+          </a>
+          <p>澄湾的一天，从早间新闻到晚间剧场。三个频道，一栋三层小楼，信号覆盖全城每一台老电视。</p>
+        </div>
+        <nav class="site-footer__col" aria-label="页脚导航">
+          <h3>逛一逛</h3>
+          <ul>
+            <li><a href="#screen">电视屏幕</a></li>
+            <li><a href="#schedule">今日节目单</a></li>
+            <li><a href="#about">台前幕后</a></li>
+          </ul>
+        </nav>
+        <div class="site-footer__col">
+          <h3>澄湾友链</h3>
+          <ul>
+            <li><a href="#" data-host="morningpost.world">澄湾晨报</a></li>
+            <li><a href="#" data-host="weather.world">澄湾气象台</a></li>
+            <li><a href="#" data-host="cinema.world">澄湾电影院</a></li>
+          </ul>
+        </div>
+        <div class="site-footer__col">
+          <h3>今日澄湾</h3>
+          <p class="footer-weather">晴 · 24°C · 连续第 328 个晴天</p>
+          <p>今晚 20:00，CWTV-3 晚间剧场，记得提前把茶泡好。</p>
+        </div>
+      </div>
+      <div class="site-footer__bottom">
+        <p>© 2026 澄湾电视台 CHENGWAN TV · 澄湾的一天，从早间新闻到晚间剧场。</p>
+        <p>澄湾网备 2026-0330 号 · 本网站为澄湾市虚构站点，频道、节目与播出时间均为设定。</p>
+      </div>
+    </div>
+  </footer>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" aria-atomic="true"></div>
+</body>
+</html>

@@ -9,6 +9,7 @@
     "electron.vite.config.ts",
     "scripts/migration-build-guard.ts",
     "scripts/renderer-license-notices.ts",
+    "scripts/world-sites.ts",
     "src/infrastructure/sandbox/windows-pe-identity.ts",
     "src/main/announcements/announcement-sources.ts",
     "src/main/updates/update-manifest.ts",

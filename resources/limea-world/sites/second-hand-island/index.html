@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>闲置小岛 SECOND HAND ISLAND · 你的闲置，是别人的刚好</title>
+  <meta name="description" content="闲置小岛是澄湾市的二手交易集市：分类筛选、商品点赞、发布闲置，把放错地方的好东西交给刚好需要的人。">
+  <link rel="icon" type="image/svg+xml" href="logo.svg">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body id="top">
+  <a class="skip-link" href="#main">跳到主要内容</a>
+
+  <header class="site-header" id="site-header">
+    <div class="wrap header-inner">
+      <a class="brand" href="#top" aria-label="闲置小岛首页">
+        <img src="logo.svg" alt="" width="40" height="40">
+        <span class="brand-text"><strong>闲置小岛</strong><small>SECOND HAND ISLAND</small></span>
+      </a>
+      <nav class="nav" aria-label="主导航">
+        <a href="#market">逛小岛</a>
+        <a href="#post">发布闲置</a>
+      </nav>
+      <span class="weather-pill"><span class="sun-dot" aria-hidden="true"></span>岛上第 328 个晴天 · 今日 8 件闲置</span>
+    </div>
+  </header>
+
+  <main id="main">
+    <!-- 首屏 -->
+    <section class="hero" aria-labelledby="hero-title">
+      <div class="wrap hero-grid">
+        <div class="hero-copy">
+          <p class="eyebrow">SECOND HAND ISLAND · 澄湾二手集市</p>
+          <h1 id="hero-title">你的闲置，<br><span class="hl">是别人的刚好。</span></h1>
+          <p class="lead">吃灰的相机、只看过一遍的书、煮泡面刚刚好的小奶锅。把它们挂上小岛，交给刚好需要的那个人，顺便换一顿海鲜面。</p>
+          <div class="hero-actions">
+            <a class="btn btn-primary" href="#market">去逛小岛 <span aria-hidden="true">→</span></a>
+            <a class="btn btn-ghost" href="#post">我也要发布</a>
+          </div>
+          <dl class="hero-stats">
+            <div><dt>岛上闲置</dt><dd>8<small> 件</small></dd></div>
+            <div><dt>今日成交</dt><dd>12<small> 单</small></dd></div>
+            <div><dt>摊位费</dt><dd>0<small> 元</small></dd></div>
+          </dl>
+        </div>
+        <div class="hero-art" aria-hidden="true">
+          <div class="collage-card card-a"><span class="collage-emoji">📷</span><span class="collage-tag">¥188 · 九成新</span></div>
+          <div class="collage-card card-b"><span class="collage-emoji">🪑</span><span class="collage-tag">¥120 · 适合看海</span></div>
+          <div class="sticky-note">闲置不是垃圾，<br>只是放错了地方的<br>好东西。</div>
+          <span class="price-sticker">岛上包邮 · 当面交易</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 跳蚤市场 -->
+    <section class="section market-section" id="market" aria-labelledby="market-title">
+      <div class="wrap">
+        <div class="market-head">
+          <div class="section-head">
+            <p class="eyebrow">FLEA MARKET · 跳蚤市场</p>
+            <h2 id="market-title">今天岛上，有什么好东西？</h2>
+            <p>每一件都带着上一位主人的故事，点个赞再带走也不迟。</p>
+          </div>
+          <p class="market-count" id="market-count" aria-live="polite">岛上共有 8 件闲置 · 当前显示 8 件</p>
+        </div>
+        <div class="filter-row" role="group" aria-label="闲置分类筛选">
+          <button class="chip-btn is-active" type="button" data-category="all" aria-pressed="true">全部 <span data-count="all">8</span></button>
+          <button class="chip-btn" type="button" data-category="数码" aria-pressed="false">数码 <span data-count="数码">2</span></button>
+          <button class="chip-btn" type="button" data-category="书籍" aria-pressed="false">书籍 <span data-count="书籍">2</span></button>
+          <button class="chip-btn" type="button" data-category="家居" aria-pressed="false">家居 <span data-count="家居">2</span></button>
+          <button class="chip-btn" type="button" data-category="服饰" aria-pressed="false">服饰 <span data-count="服饰">2</span></button>
+        </div>
+        <div class="item-grid" id="item-grid" aria-live="polite"></div>
+      </div>
+    </section>
+
+    <!-- 发布闲置 -->
+    <section class="section post-section" id="post" aria-labelledby="post-title">
+      <div class="wrap">
+        <div class="section-head">
+          <p class="eyebrow">POST AN ITEM · 发布闲置</p>
+          <h2 id="post-title">三秒钟，把闲置挂上小岛。</h2>
+          <p>填名称、价格、分类，点一下“挂上小岛”，它就会出现在上面的瀑布流里。</p>
+        </div>
+        <div class="post-layout">
+          <div class="post-info">
+            <h3>小岛发布须知</h3>
+            <p>岛上没有摊位费，也没有中间商赚差价。只有三条不成文的小规矩，大家从从容容地逛。</p>
+            <ul class="post-notes">
+              <li><span class="note-mark" aria-hidden="true">1</span><p><strong>成色写实话。</strong>九成新就是九成新，有划痕也可以直说，省得见面时互相尴尬。</p></li>
+              <li><span class="note-mark" aria-hidden="true">2</span><p><strong>价格别带幻想。</strong>闲置不是传家宝，标一个让下一个人心动的数字，成交会快很多。</p></li>
+              <li><span class="note-mark" aria-hidden="true">3</span><p><strong>岛上只卖物品。</strong>不卖活人、不卖焦虑、不卖画饼，成交后记得和买家说声谢谢。</p></li>
+            </ul>
+          </div>
+          <form class="post-form" id="post-form" novalidate>
+            <h3>发布一件闲置</h3>
+            <p class="post-sub">填三样东西就行，挂上去只要一秒。</p>
+            <div class="field">
+              <label for="post-name">闲置名称</label>
+              <input class="input" id="post-name" name="name" type="text" maxlength="24" autocomplete="off" placeholder="例如：九成新台灯（照亮过 328 个夜晚）">
+            </div>
+            <div class="form-row">
+              <div class="field">
+                <label for="post-price">价格（元）</label>
+                <input class="input" id="post-price" name="price" type="number" min="1" max="99999" step="1" inputmode="numeric" placeholder="例如：45">
+              </div>
+              <div class="field">
+                <label for="post-category">分类</label>
+                <select class="select" id="post-category" name="category">
+                  <option value="数码">数码</option>
+                  <option value="书籍">书籍</option>
+                  <option value="家居">家居</option>
+                  <option value="服饰">服饰</option>
+                </select>
+              </div>
+            </div>
+            <p class="form-error" id="post-error" role="alert" hidden></p>
+            <button class="btn btn-primary btn-wide" type="submit">挂上小岛</button>
+          </form>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-grid">
+      <div class="footer-brand">
+        <a class="brand brand-light" href="#top" aria-label="回到顶部">
+          <img src="logo.svg" alt="" width="40" height="40">
+          <span class="brand-text"><strong>闲置小岛</strong><small>SECOND HAND ISLAND</small></span>
+        </a>
+        <p>你的闲置，是别人的刚好。澄湾市旧码头跳蚤街 28 号摊位，周末全天开岛。</p>
+      </div>
+      <nav class="footer-col" aria-label="站内导航">
+        <h3>站内逛逛</h3>
+        <a href="#market">逛小岛</a>
+        <a href="#post">发布闲置</a>
+        <a href="#top">回到岛上</a>
+      </nav>
+      <nav class="footer-col" aria-label="友情传送门">
+        <h3>友情传送门</h3>
+        <a href="#" data-host="fishmarket.world">旧码头渔市</a>
+        <a href="#" data-host="tidebooks.world">潮汐书店</a>
+        <a href="#" data-host="slowbakery.world">慢慢面包房</a>
+      </nav>
+      <div class="footer-col">
+        <h3>开岛时间</h3>
+        <p>每天 09:00–21:00</p>
+        <p>岛主小汐在线，已老实看摊。</p>
+      </div>
+    </div>
+    <div class="wrap footer-bottom">
+      <span>© 2026 闲置小岛 SECOND HAND ISLAND · 保留所有权利</span>
+      <span>澄湾网备 2026-0917 号</span>
+    </div>
+  </footer>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script src="app.js"></script>
+</body>
+</html>

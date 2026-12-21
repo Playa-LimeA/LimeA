@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="星光照相馆">
+  <path d="M22 18l3-6h14l3 6Z" fill="#C96A7A"/>
+  <rect x="8" y="18" width="48" height="36" rx="10" fill="#C96A7A"/>
+  <circle cx="32" cy="36" r="12" fill="#F4D6C8"/>
+  <circle cx="32" cy="36" r="7.6" fill="#C96A7A"/>
+  <path d="M32 29.6l1.9 4.5 4.5 1.9-4.5 1.9L32 42.4l-1.9-4.5-4.5-1.9 4.5-1.9Z" fill="#F4D6C8"/>
+  <circle cx="49" cy="25.5" r="2.6" fill="#F4D6C8"/>
+</svg>

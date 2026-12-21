@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="logoTitle">
+  <title id="logoTitle">Patchnote</title>
+  <rect x="4" y="4" width="56" height="56" rx="14" fill="#4F46E5"/>
+  <path d="M18 18h20l8 8v20a2 2 0 0 1-2 2H18a2 2 0 0 1-2-2V20a2 2 0 0 1 2-2Z" fill="#FFFFFF"/>
+  <path d="M38 18v8h8" fill="#C7D2FE"/>
+  <rect x="23" y="30" width="18" height="3.2" rx="1.6" fill="#4F46E5"/>
+  <rect x="23" y="37" width="12" height="3.2" rx="1.6" fill="#818CF8"/>
+</svg>

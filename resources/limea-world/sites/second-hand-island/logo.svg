@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="shiTitle shiDesc">
+  <title id="shiTitle">闲置小岛 SECOND HAND ISLAND</title>
+  <desc id="shiDesc">青绿色的小岛与海浪，上面斜插着一枚暖橙色的闲置价签</desc>
+  <path d="M8 45c6-8 14-12 24-12s18 4 24 12c-7 5-15 7-24 7s-17-2-24-7Z" fill="#2A9D8F"/>
+  <path d="M9 56c4-4 8 4 12 0s8-4 12 0 8 4 12 0 6-3 8-1" fill="none" stroke="#2A9D8F" stroke-width="3.6" stroke-linecap="round" opacity=".55"/>
+  <g transform="rotate(30 31 21)">
+    <path d="M18 10h20l10 10-10 10H18a4 4 0 0 1-4-4V14a4 4 0 0 1 4-4Z" fill="#F4A261"/>
+    <circle cx="21" cy="20" r="2.8" fill="none" stroke="#2A9D8F" stroke-width="2.6"/>
+  </g>
+</svg>

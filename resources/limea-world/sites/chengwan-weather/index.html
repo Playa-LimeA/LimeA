@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>澄湾气象台｜明日晴，未来很多日也晴。</title>
+  <meta name="description" content="澄湾市气象台官方网站：实时天气、七日预报、空气质量与连续晴天计数。今日晴 24°C，连续第 328 个晴天。">
+  <meta name="theme-color" content="#1D6FB8">
+  <link rel="icon" type="image/svg+xml" href="logo.svg">
+  <link rel="stylesheet" href="styles.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">跳到主要内容</a>
+
+  <header class="topbar">
+    <div class="container topbar__inner">
+      <a class="brand" href="#now" aria-label="澄湾气象台首页">
+        <img src="logo.svg" width="40" height="40" alt="">
+        <span class="brand__text">
+          <strong>澄湾气象台</strong>
+          <small>CHENGWAN METEO</small>
+        </span>
+      </a>
+      <nav class="nav" aria-label="主导航">
+        <a href="#now">实况</a>
+        <a href="#forecast">七日预报</a>
+        <a href="#air">空气质量</a>
+      </nav>
+      <p class="topbar__live"><span class="live-dot" aria-hidden="true"></span>14:00 观测更新</p>
+    </div>
+  </header>
+
+  <main id="main">
+    <!-- 实况 -->
+    <section class="hero" id="now" aria-labelledby="hero-title">
+      <div class="container hero__grid">
+        <div class="hero__copy">
+          <p class="eyebrow">澄湾市气象台 · 海滨观测站</p>
+          <h1 id="hero-title">明日<span class="mark">晴</span>，<br>未来很多日也<span class="mark">晴</span>。</h1>
+          <p class="hero__lead">本台郑重承诺：澄湾的天气预报从不说谎。七天全晴，海风准时，适合出门、洗晒，以及把日子过得从从容容。</p>
+          <dl class="hero__meta">
+            <div>
+              <dt>观测站</dt>
+              <dd>澄湾海滨站 · 海拔 12 m</dd>
+            </div>
+            <div>
+              <dt>发布时间</dt>
+              <dd>每日 06:00 / 14:00</dd>
+            </div>
+          </dl>
+        </div>
+
+        <article class="now-card" id="nowCard" aria-live="polite">
+          <header class="now-card__head">
+            <span class="pill" id="detailDay">今天</span>
+            <span class="now-card__streak" id="detailStreak">连续第 328 个晴天</span>
+          </header>
+          <div class="now-card__main">
+            <p class="now-card__temp"><span id="detailTemp">24</span><sup>°C</sup></p>
+            <div class="now-card__cond">
+              <svg class="wx wx--lg" viewBox="0 0 64 64" aria-hidden="true">
+                <circle cx="32" cy="32" r="13" fill="#FFD166"/>
+                <g class="wx__rays" stroke="#FFD166" stroke-width="4.5" stroke-linecap="round" fill="none">
+                  <path d="M32 6v8M32 50v8M6 32h8M50 32h8M13.6 13.6l5.7 5.7M44.7 44.7l5.7 5.7M50.4 13.6l-5.7 5.7M19.3 44.7l-5.7 5.7"/>
+                </g>
+              </svg>
+              <div>
+                <strong id="detailCond">晴</strong>
+                <span id="detailFeel">体感 25°C</span>
+              </div>
+            </div>
+          </div>
+          <p class="now-card__range" id="detailRange">最高 26°C · 最低 19°C</p>
+          <dl class="stats">
+            <div class="stat">
+              <dt>风力</dt>
+              <dd id="statWind">海风 3 级</dd>
+            </div>
+            <div class="stat">
+              <dt>湿度</dt>
+              <dd id="statHumidity">62%</dd>
+            </div>
+            <div class="stat">
+              <dt>紫外线</dt>
+              <dd id="statUv">中等</dd>
+            </div>
+            <div class="stat">
+              <dt>能见度</dt>
+              <dd id="statVisibility">18 km</dd>
+            </div>
+          </dl>
+          <p class="now-card__note" id="detailNote">海面能见度极佳，适合下班后绕去海边走一圈。</p>
+        </article>
+      </div>
+    </section>
+
+    <!-- 七日预报 -->
+    <section class="forecast" id="forecast" aria-labelledby="forecast-title">
+      <div class="container">
+        <header class="section-head">
+          <div>
+            <p class="eyebrow">7-DAY FORECAST</p>
+            <h2 id="forecast-title">七日预报</h2>
+          </div>
+          <p class="section-head__sub">七天，全是晴。点任意一天，看当天详情。</p>
+        </header>
+
+        <div class="forecast__panel">
+          <div class="chart-wrap">
+            <div class="chart__legend">
+              <span><i class="legend-dot legend-dot--high"></i>最高气温</span>
+              <span><i class="legend-dot legend-dot--low"></i>最低气温</span>
+              <span class="chart__unit">单位：°C</span>
+            </div>
+            <svg class="chart" id="tempChart" viewBox="0 0 700 220" role="img" aria-label="七日气温曲线：最高 25 至 28 度，最低 18 至 21 度">
+              <defs>
+                <linearGradient id="areaGrad" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="#1D6FB8" stop-opacity=".24"/>
+                  <stop offset="100%" stop-color="#1D6FB8" stop-opacity="0"/>
+                </linearGradient>
+              </defs>
+              <g class="chart__grid" aria-hidden="true">
+                <line x1="24" y1="44" x2="676" y2="44"/>
+                <line x1="24" y1="107" x2="676" y2="107"/>
+                <line x1="24" y1="170" x2="676" y2="170"/>
+              </g>
+              <g id="chartBody"></g>
+            </svg>
+          </div>
+          <div class="days" id="dayList" role="group" aria-label="选择日期查看详情"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 空气质量与连续晴天 -->
+    <section class="air" id="air" aria-labelledby="air-title">
+      <div class="container air__grid">
+        <article class="card aqi-card">
+          <header class="card__head">
+            <p class="eyebrow">AIR QUALITY</p>
+            <h2 id="air-title">空气质量</h2>
+          </header>
+          <div class="aqi-card__main">
+            <p class="aqi-card__value"><span id="aqiValue">28</span><small>AQI</small></p>
+            <div class="aqi-card__verdict">
+              <span class="badge-good">优</span>
+              <p>空气清新得像刚洗过的白衬衫，深呼吸就对了。</p>
+            </div>
+          </div>
+          <div class="aqi-scale" aria-hidden="true">
+            <span class="aqi-scale__pointer"></span>
+          </div>
+          <div class="aqi-scale__labels" aria-hidden="true">
+            <span>优</span><span>良</span><span>轻度</span><span>中度</span><span>重度</span>
+          </div>
+          <dl class="pollutants">
+            <div><dt>PM2.5</dt><dd>12</dd></div>
+            <div><dt>PM10</dt><dd>21</dd></div>
+            <div><dt>O₃</dt><dd>46</dd></div>
+            <div><dt>NO₂</dt><dd>9</dd></div>
+          </dl>
+        </article>
+
+        <article class="card streak-card">
+          <p class="eyebrow">SUNNY STREAK</p>
+          <h2>连续晴天</h2>
+          <p class="streak-card__count"><span id="streakCount">328</span><small>天</small></p>
+          <p class="streak-card__line">第 328 天，晴。明天第 329 天，还是晴。</p>
+          <div class="streak-progress" role="img" aria-label="距离连续 365 个晴天还有 37 天">
+            <span class="streak-progress__fill"></span>
+          </div>
+          <div class="streak-progress__meta">
+            <span>已连续 328 天</span>
+            <span>目标 365 天</span>
+          </div>
+          <ul class="streak-facts">
+            <li><span>本年度降水日</span><strong>0 天</strong></li>
+            <li><span>上一次下雨</span><strong>查无此事</strong></li>
+            <li><span>明日带伞指数</span><strong>0%</strong></li>
+          </ul>
+        </article>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer__grid">
+      <div class="footer__brand">
+        <img src="logo.svg" width="44" height="44" alt="">
+        <div>
+          <strong>澄湾气象台</strong>
+          <p>明日晴，未来很多日也晴。</p>
+        </div>
+      </div>
+      <nav class="footer__links" aria-label="友链">
+        <p class="footer__label">附近站点</p>
+        <a href="#" data-host="morningpost.world">澄湾晨报</a>
+        <a href="#" data-host="tide.world">潮汐交通</a>
+        <a href="#" data-host="radio328.world">潮汐FM</a>
+      </nav>
+    </div>
+    <div class="container footer__bottom">
+      <span>© 2026 澄湾气象台 · 保留所有晴天</span>
+      <span>澄湾网备 2026-0328 号</span>
+    </div>
+  </footer>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>

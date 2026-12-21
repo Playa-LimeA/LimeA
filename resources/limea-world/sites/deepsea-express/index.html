@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>深海快递 DEEP SEA EXPRESS · 再远的海岛，也给你送到</title>
+  <meta name="description" content="深海快递是澄湾市的快递公司：运单查询、运费估算、深海直达全岛，最远的海岛也送到门口。">
+  <link rel="icon" type="image/svg+xml" href="logo.svg">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body id="top">
+  <a class="skip-link" href="#main">跳到主要内容</a>
+
+  <header class="site-header" id="site-header">
+    <div class="wrap header-inner">
+      <a class="brand" href="#top" aria-label="深海快递首页">
+        <img src="logo.svg" alt="" width="40" height="40">
+        <span class="brand-text"><strong>深海快递</strong><small>DEEP SEA EXPRESS</small></span>
+      </a>
+      <nav class="nav" aria-label="主导航">
+        <a href="#track">运单查询</a>
+        <a href="#quote">运费估算</a>
+        <a href="#services">服务介绍</a>
+      </nav>
+      <span class="weather-pill"><span class="sun-dot" aria-hidden="true"></span>全岛通航 · 第 328 个晴天</span>
+    </div>
+  </header>
+
+  <main id="main">
+    <!-- 首屏 -->
+    <section class="hero" aria-labelledby="hero-title">
+      <div class="wrap hero-grid">
+        <div class="hero-copy">
+          <p class="eyebrow">CHENGWAN · DEEP SEA EXPRESS · 澄湾快递</p>
+          <h1 id="hero-title">再远的海岛，<br><span class="hl">也给你送到。</span></h1>
+          <p class="lead">海底隧道加上海岛快艇，六座岛屿、十二条航线。从青柠港的一杯咖啡到云顶岛的一箱汽水，深海小蓝都给你稳稳送到门口。</p>
+          <div class="hero-actions">
+            <a class="btn btn-primary" href="#track">查一下运单 <span aria-hidden="true">→</span></a>
+            <a class="btn btn-ghost" href="#quote">先算算运费</a>
+          </div>
+          <dl class="hero-stats">
+            <div><dt>覆盖岛屿</dt><dd>6<small> 座</small></dd></div>
+            <div><dt>深海航线</dt><dd>12<small> 条</small></dd></div>
+            <div><dt>今日在途</dt><dd>1280<small> 件</small></dd></div>
+          </dl>
+        </div>
+        <div class="hero-art" aria-hidden="true">
+          <span class="hero-blob"></span>
+          <svg class="hero-scene" viewBox="0 0 420 320">
+            <circle cx="366" cy="52" r="24" fill="#FFD35C" opacity=".9"/>
+            <path d="M52 96c46-54 122-62 182-34s104 38 144 10" fill="none" stroke="#7ED0F2" stroke-width="4" stroke-linecap="round" stroke-dasharray="2 12"/>
+            <path d="M10 240c40-26 80 26 120 0s80-26 120 0 80 26 120 0 30-10 50-6v86H10z" fill="#7ED0F2" opacity=".55"/>
+            <path d="M10 262c40-24 80 24 120 0s80-24 120 0 80 24 120 0 30-9 50-5v63H10z" fill="#1E5A8A"/>
+            <g transform="translate(132 122)">
+              <rect x="0" y="0" width="144" height="106" rx="16" fill="#FFFFFF" stroke="#143F63" stroke-width="7"/>
+              <path d="M0 34h144" fill="none" stroke="#143F63" stroke-width="7"/>
+              <path d="M58 0v34" fill="none" stroke="#7ED0F2" stroke-width="7"/>
+              <rect x="86" y="54" width="42" height="30" rx="6" fill="#E8F6FC" stroke="#1E5A8A" stroke-width="4"/>
+              <path d="M96 66h22M96 74h14" fill="none" stroke="#1E5A8A" stroke-width="4" stroke-linecap="round"/>
+            </g>
+          </svg>
+          <span class="bubble b1"></span><span class="bubble b2"></span><span class="bubble b3"></span>
+          <span class="bubble b4"></span><span class="bubble b5"></span>
+          <span class="chip chip-a">已揽收 · 08:12</span>
+          <span class="chip chip-b">珊瑚岛 · 次日达</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 运单查询 -->
+    <section class="section" id="track" aria-labelledby="track-title">
+      <div class="wrap">
+        <div class="section-head">
+          <p class="eyebrow">TRACKING · 运单查询</p>
+          <h2 id="track-title">包裹到哪了？查一下就知道。</h2>
+          <p>输入运单号，看看深海小蓝现在游到了哪片海。</p>
+        </div>
+        <div class="track-card">
+          <form class="track-form" id="track-form" novalidate>
+            <label class="field-label" for="track-input">运单号</label>
+            <div class="track-row">
+              <input class="input" id="track-input" name="tracking" type="text" autocomplete="off" maxlength="20" placeholder="输入运单号，例如 DS3282026" aria-describedby="track-hint">
+              <button class="btn btn-primary" type="submit">查询运单</button>
+              <button class="btn btn-ghost" type="button" id="track-sample">填入示例单号</button>
+            </div>
+            <p class="field-hint" id="track-hint">可试示例单号：DS3282026（运输中）、DS0520328（已签收）。</p>
+          </form>
+          <div class="track-result is-empty" id="track-result" aria-live="polite">
+            <div class="track-empty">
+              <span class="track-empty-icon" aria-hidden="true">
+                <svg viewBox="0 0 48 48"><rect x="9" y="12" width="30" height="24" rx="6" fill="none" stroke="currentColor" stroke-width="3"/><path d="M9 20h30M22 12v8" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>
+              </span>
+              <strong>还没有查询结果</strong>
+              <p>输入单号或点“填入示例单号”，这里会出现 4 步物流轨迹。</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 运费估算 -->
+    <section class="section quote-section" id="quote" aria-labelledby="quote-title">
+      <div class="wrap">
+        <div class="section-head">
+          <p class="eyebrow">FREIGHT CALCULATOR · 运费估算</p>
+          <h2 id="quote-title">选好岛屿和重量，价格立刻出来。</h2>
+          <p>首重 1 kg 内 ¥6，续重每公斤 ¥1.5，再加上海岛里程费。没有起步套路，也不烧心。</p>
+        </div>
+        <div class="quote-layout">
+          <form class="quote-form" id="quote-form" novalidate>
+            <div class="field">
+              <label class="field-label" for="quote-island">送达岛屿</label>
+              <select class="select" id="quote-island" name="island">
+                <option value="青柠港本岛">青柠港本岛 · 0 km</option>
+                <option value="旧码头">旧码头 · 2 km</option>
+                <option value="灯塔岛">灯塔岛 · 6 km</option>
+                <option value="珊瑚岛" selected>珊瑚岛 · 12 km</option>
+                <option value="鲸鱼湾">鲸鱼湾 · 20 km</option>
+                <option value="云顶岛">云顶岛 · 28 km</option>
+              </select>
+            </div>
+            <div class="field">
+              <div class="field-row">
+                <label class="field-label" for="quote-weight">包裹重量</label>
+                <output class="weight-out" id="quote-weight-out" for="quote-weight">2.0 kg</output>
+              </div>
+              <input class="range" id="quote-weight" name="weight" type="range" min="0.5" max="20" step="0.5" value="2">
+              <div class="range-scale" aria-hidden="true"><span>0.5 kg</span><span>10 kg</span><span>20 kg</span></div>
+            </div>
+            <ul class="quote-rules">
+              <li><span>首重</span><strong>1 kg 内 ¥6.00</strong></li>
+              <li><span>续重</span><strong>每公斤 ¥1.50</strong></li>
+              <li><span>里程</span><strong>每公里 ¥0.80</strong></li>
+              <li><span>包装</span><strong>气泡防震免费</strong></li>
+            </ul>
+          </form>
+          <aside class="quote-result" aria-live="polite">
+            <p class="quote-kicker">ESTIMATED FREIGHT · 预估运费</p>
+            <p class="quote-price" id="quote-price">¥17.10</p>
+            <p class="quote-eta-row"><span>预计时效</span><strong id="quote-eta">次日达</strong></p>
+            <ul class="quote-breakdown" id="quote-breakdown"></ul>
+            <p class="quote-tip" id="quote-tip">气泡防震包装免费，玻璃瓶汽水也能安心上路。</p>
+          </aside>
+        </div>
+      </div>
+    </section>
+
+    <!-- 服务介绍 -->
+    <section class="section" id="services" aria-labelledby="services-title">
+      <div class="wrap">
+        <div class="section-head">
+          <p class="eyebrow">SERVICES · 服务介绍</p>
+          <h2 id="services-title">三件小事，做到很夯。</h2>
+          <p>快递这件事，说到底就是把别人的期待完整地送过去。</p>
+        </div>
+        <div class="service-grid">
+          <article class="service-card">
+            <span class="service-no" aria-hidden="true">01</span>
+            <span class="service-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M12 4v11M8 8h8M4 14c1.6 3.2 4.4 5 8 5s6.4-1.8 8-5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="4" r="1.6" fill="currentColor"/></svg>
+            </span>
+            <h3>深海直达</h3>
+            <p>海底隧道加上海岛快艇双线并行，328 个晴天全年无休。本岛当日达，海岛次日达，最远云顶岛两天左右也能敲门。</p>
+          </article>
+          <article class="service-card">
+            <span class="service-no" aria-hidden="true">02</span>
+            <span class="service-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="7.5" fill="none" stroke="currentColor" stroke-width="1.9"/><circle cx="9.6" cy="10.6" r="1.5" fill="currentColor"/><circle cx="18" cy="5.5" r="2.2" fill="none" stroke="currentColor" stroke-width="1.9"/></svg>
+            </span>
+            <h3>气泡防震</h3>
+            <p>易碎品专属充气柱和气泡膜，玻璃瓶汽水也能稳稳落岛。外箱压坏、瓶身磕碰直接包赔，不用来回扯皮。</p>
+          </article>
+          <article class="service-card">
+            <span class="service-no" aria-hidden="true">03</span>
+            <span class="service-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M12 21s7-6.2 7-11a7 7 0 1 0-14 0c0 4.8 7 11 7 11Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><circle cx="12" cy="10" r="2.4" fill="none" stroke="currentColor" stroke-width="1.9"/></svg>
+            </span>
+            <h3>全岛签收</h3>
+            <p>从旧码头到云顶岛，最远的海岛也送到门口。支持预约时段、码头代收点，以及让邻居帮忙签收。</p>
+          </article>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-grid">
+      <div class="footer-brand">
+        <a class="brand brand-light" href="#top" aria-label="回到顶部">
+          <img src="logo.svg" alt="" width="40" height="40">
+          <span class="brand-text"><strong>深海快递</strong><small>DEEP SEA EXPRESS</small></span>
+        </a>
+        <p>再远的海岛，也给你送到。澄湾市旧码头深海路 12 号，常年晴 24°C。</p>
+      </div>
+      <nav class="footer-col" aria-label="站内导航">
+        <h3>站内逛逛</h3>
+        <a href="#track">运单查询</a>
+        <a href="#quote">运费估算</a>
+        <a href="#services">服务介绍</a>
+      </nav>
+      <nav class="footer-col" aria-label="友情传送门">
+        <h3>友情传送门</h3>
+        <a href="#" data-host="fishmarket.world">旧码头渔市</a>
+        <a href="#" data-host="beluga.world">白鲸汽水</a>
+        <a href="#" data-host="weather.world">澄湾气象台</a>
+      </nav>
+      <div class="footer-col">
+        <h3>客服时间</h3>
+        <p>08:00–20:00</p>
+        <p>深海小蓝在线，已老实待命。</p>
+      </div>
+    </div>
+    <div class="wrap footer-bottom">
+      <span>© 2026 深海快递 DEEP SEA EXPRESS · 保留所有权利</span>
+      <span>澄湾网备 2026-1108 号</span>
+    </div>
+  </footer>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script src="app.js"></script>
+</body>
+</html>

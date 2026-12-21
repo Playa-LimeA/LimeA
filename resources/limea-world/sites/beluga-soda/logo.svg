@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="logoTitle logoDesc">
+  <title id="logoTitle">白鲸汽水 BELUGA SODA</title>
+  <desc id="logoDesc">一头圆润的深海军蓝白鲸，带奶油色肚皮与青柠色鳍，头顶冒着青柠、珊瑚与天空色气泡，下方是一道珊瑚色海浪。</desc>
+  <g fill="none">
+    <!-- 气泡 -->
+    <circle cx="30" cy="10.5" r="4.5" fill="#C8F04B"/>
+    <circle cx="39.5" cy="8" r="2.6" fill="#FF6B5E"/>
+    <circle cx="22" cy="8.6" r="2.1" fill="#8FDDE0"/>
+    <!-- 尾巴 -->
+    <path d="M15.5 31.5C10.2 31.5 5 27.2 2.8 21.2C8 21 13 23.8 16.2 28C17.2 22 20.4 17 25.4 14C26.4 20.2 24.2 27 20 32Z" fill="#12303A"/>
+    <!-- 身体 -->
+    <path d="M8 35C8 25.2 17 18.2 29.2 18.2C41.4 18.2 50.2 25.2 51.2 35C52.2 44.2 43 51 31 51C18.4 51 8 45 8 35Z" fill="#12303A"/>
+    <!-- 肚皮 -->
+    <path d="M12.2 40C17.2 46 24.2 48.5 32 48.5C40 48.5 46 45 49.5 39.5C45 43.5 39 45.5 32 45.5C24 45.5 17.2 43.5 12.2 40Z" fill="#FFF8E8"/>
+    <!-- 青柠色胸鳍 -->
+    <path d="M23 37.5C26 36 31 38 33 43C29 44.5 24.5 42.5 23 37.5Z" fill="#C8F04B"/>
+    <!-- 眼睛与珊瑚色脸颊 -->
+    <circle cx="41" cy="32" r="2.4" fill="#FFF8E8"/>
+    <circle cx="42" cy="31.2" r="1" fill="#12303A"/>
+    <circle cx="44.8" cy="36.2" r="1.9" fill="#FF6B5E"/>
+    <!-- 海浪 -->
+    <path d="M5 55.5C10 50.5 15 50.5 20 55.5C25 60.5 30 60.5 35 55.5C40 50.5 45 50.5 50 55.5C53 58.5 57 58.5 60 55" stroke="#FF6B5E" stroke-width="4" stroke-linecap="round"/>
+  </g>
+</svg>

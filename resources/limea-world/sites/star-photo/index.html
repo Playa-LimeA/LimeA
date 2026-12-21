@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>星光照相馆｜把今天，洗成一张不会褪色的照片。</title>
+  <meta name="description" content="澄湾老街上的星光照相馆，开了三十年：样片墙、证件照与写真套餐、在线预约拍摄。">
+  <meta name="theme-color" content="#C96A7A">
+  <link rel="icon" type="image/svg+xml" href="logo.svg">
+  <link rel="stylesheet" href="styles.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">跳到主要内容</a>
+
+  <header class="topbar">
+    <div class="container topbar__inner">
+      <a class="brand" href="#home" aria-label="星光照相馆首页">
+        <img src="logo.svg" width="42" height="42" alt="">
+        <span class="brand__text">
+          <strong>星光照相馆</strong>
+          <small>STARLIGHT PHOTO STUDIO</small>
+        </span>
+      </a>
+      <nav class="nav" aria-label="主导航">
+        <a href="#gallery">样片墙</a>
+        <a href="#pricing">套餐价目</a>
+        <a href="#booking">预约拍摄</a>
+      </nav>
+      <a class="topbar__cta" href="#booking">预约拍照</a>
+    </div>
+  </header>
+
+  <main id="main">
+    <!-- Hero -->
+    <section class="hero" id="home" aria-labelledby="hero-title">
+      <div class="container hero__grid">
+        <div class="hero__copy">
+          <p class="eyebrow">星光照相馆 · EST. 1996 · 澄湾老街</p>
+          <h1 id="hero-title">把今天，<br>洗成一张<span class="hl">不会褪色</span>的照片。</h1>
+          <p class="hero__lead">三十年，一台老相机，一块暖色背景布。我们见过澄湾 328 个晴天里的每一次大笑，也想把你的这一次留下来。</p>
+          <div class="hero__actions">
+            <a class="btn btn--primary" href="#booking">预约拍照</a>
+            <a class="btn btn--ghost" href="#gallery">先看样片</a>
+          </div>
+          <ul class="hero__facts">
+            <li><strong>30</strong><span>年老店</span></li>
+            <li><strong>1</strong><span>块背景布</span></li>
+            <li><strong>0</strong><span>隐形消费</span></li>
+          </ul>
+        </div>
+
+        <figure class="hero__print">
+          <div class="hero__photo">
+            <img src="images/hero.jpg" width="1600" height="900" alt="老照相馆里，摄影师举着胶片相机，穿酒红色背带裙的少女在背景布前被逗得自然大笑">
+            <span class="grain" aria-hidden="true"></span>
+          </div>
+          <figcaption>“笑一个，别动——这张留给你自己。”<span>—— 摄影师 老周</span></figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <!-- 样片墙 -->
+    <section class="gallery" id="gallery" aria-labelledby="gallery-title">
+      <div class="container">
+        <header class="section-head">
+          <p class="eyebrow">SAMPLE WALL</p>
+          <h2 id="gallery-title">样片墙</h2>
+          <p class="section-head__sub">同一张底片，三种冲印方式。点一下，换一种心情。</p>
+        </header>
+
+        <div class="gallery__grid">
+          <div class="polaroid-wrap">
+            <span class="tape tape--left" aria-hidden="true"></span>
+            <span class="tape tape--right" aria-hidden="true"></span>
+            <figure class="polaroid" id="polaroid" data-filter="original">
+              <div class="polaroid__photo">
+                <img id="samplePhoto" src="images/hero.jpg" width="1600" height="900" alt="星光照相馆样片：少女在背景布前自然大笑，摄影师举着相机">
+                <span class="grain" aria-hidden="true"></span>
+              </div>
+              <figcaption class="polaroid__caption">
+                <span>第 328 个晴天 · 笑一个</span>
+                <small id="sampleCaption">原片 · 所见即所得</small>
+              </figcaption>
+            </figure>
+            <div class="filters" role="group" aria-label="选择冲印滤镜">
+              <button type="button" class="filter-btn is-active" data-filter="original" aria-pressed="true">原片</button>
+              <button type="button" class="filter-btn" data-filter="film" aria-pressed="false">胶片</button>
+              <button type="button" class="filter-btn" data-filter="mono" aria-pressed="false">黑白</button>
+            </div>
+          </div>
+
+          <aside class="gallery__side">
+            <div class="film-card" aria-live="polite">
+              <p class="eyebrow">DARKROOM NOTES</p>
+              <h3 id="filterTitle">原片</h3>
+              <p id="filterDesc">没有修饰，没有滤镜，还原你按下快门那一刻最真实的样子。</p>
+              <dl class="film-card__meta">
+                <div><dt>色温</dt><dd id="filterTemp">5200K</dd></div>
+                <div><dt>颗粒</dt><dd id="filterGrain">无</dd></div>
+                <div><dt>加洗</dt><dd>¥5 / 张</dd></div>
+              </dl>
+            </div>
+            <ul class="gallery__notes">
+              <li>所有样片均出自本店真实客片，已获本人同意。</li>
+              <li>底片保留 5 年，丢了随时回来找我们。</li>
+              <li>加急冲印 30 分钟取片，从从容容，不催你。</li>
+            </ul>
+          </aside>
+        </div>
+      </div>
+    </section>
+
+    <!-- 套餐价目 -->
+    <section class="pricing" id="pricing" aria-labelledby="pricing-title">
+      <div class="container">
+        <header class="section-head">
+          <p class="eyebrow">PRICE LIST</p>
+          <h2 id="pricing-title">套餐价目</h2>
+          <p class="section-head__sub">三十年没涨过几次价，涨的只有相纸。</p>
+        </header>
+
+        <div class="plans">
+          <article class="plan">
+            <span class="plan__no">01</span>
+            <h3>证件照</h3>
+            <p class="plan__price"><small>¥</small>38</p>
+            <p class="plan__desc">一寸 / 二寸 / 签证照，立等可取。</p>
+            <ul>
+              <li>含电子版底片</li>
+              <li>精修 1 次</li>
+              <li>换底色不加钱</li>
+            </ul>
+            <button type="button" class="btn btn--ghost plan__pick" data-plan="证件照">预约这个</button>
+          </article>
+
+          <article class="plan plan--featured">
+            <span class="plan__badge">最多人选</span>
+            <span class="plan__no">02</span>
+            <h3>写真</h3>
+            <p class="plan__price"><small>¥</small>199</p>
+            <p class="plan__desc">单人棚拍 30 分钟，像来朋友家坐坐。</p>
+            <ul>
+              <li>2 套造型，服装可自带</li>
+              <li>精修 6 张，底片全送</li>
+              <li>6 寸冲印 3 张</li>
+            </ul>
+            <button type="button" class="btn btn--primary plan__pick" data-plan="写真">预约这个</button>
+          </article>
+
+          <article class="plan">
+            <span class="plan__no">03</span>
+            <h3>全家福</h3>
+            <p class="plan__price"><small>¥</small>299</p>
+            <p class="plan__desc">一家 3–5 口，长辈坐中间，狗子也可以来。</p>
+            <ul>
+              <li>精修 8 张</li>
+              <li>10 寸放大一张，带相框</li>
+              <li>拍摄时长 45 分钟</li>
+            </ul>
+            <button type="button" class="btn btn--ghost plan__pick" data-plan="全家福">预约这个</button>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- 预约表单 -->
+    <section class="booking" id="booking" aria-labelledby="booking-title">
+      <div class="container booking__panel">
+        <div class="booking__copy">
+          <p class="eyebrow">BOOK A SESSION</p>
+          <h2 id="booking-title">预约拍摄</h2>
+          <p>留下名字、想来的日子和想拍的套餐。我们会提前把背景布熨好、灯打好，等你推门进来。</p>
+          <ul class="booking__meta">
+            <li><span>营业时间</span><strong>每天 09:30 – 19:00</strong></li>
+            <li><span>地址</span><strong>澄湾市老街 17 号，邮局隔壁</strong></li>
+            <li><span>电话</span><strong>0580-328-1996</strong></li>
+          </ul>
+        </div>
+
+        <form class="booking-form" id="bookingForm" novalidate>
+          <div class="field">
+            <label for="name">怎么称呼你</label>
+            <input id="name" name="name" type="text" autocomplete="name" placeholder="比如：小汐" maxlength="20" required>
+          </div>
+          <div class="field">
+            <label for="date">想哪天来拍</label>
+            <input id="date" name="date" type="date" required>
+          </div>
+          <div class="field">
+            <label for="plan">想拍什么</label>
+            <select id="plan" name="plan">
+              <option value="证件照">证件照 · ¥38</option>
+              <option value="写真" selected>写真 · ¥199</option>
+              <option value="全家福">全家福 · ¥299</option>
+            </select>
+          </div>
+          <button type="submit" class="btn btn--primary booking-form__submit">预约拍摄</button>
+          <p class="booking-form__hint" id="bookingHint" role="status" aria-live="polite">不办卡、不推销，到店再付。</p>
+        </form>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer__grid">
+      <div class="footer__brand">
+        <img src="logo.svg" width="44" height="44" alt="">
+        <div>
+          <strong>星光照相馆</strong>
+          <p>把今天，洗成一张不会褪色的照片。</p>
+        </div>
+      </div>
+      <nav class="footer__links" aria-label="友链">
+        <p class="footer__label">老街邻居</p>
+        <a href="#" data-host="cinema.world">澄湾电影院</a>
+        <a href="#" data-host="tidebooks.world">潮汐书店</a>
+        <a href="#" data-host="morningpost.world">澄湾晨报</a>
+      </nav>
+    </div>
+    <div class="container footer__bottom">
+      <span>© 2026 星光照相馆 · 保留所有好笑容</span>
+      <span>澄湾网备 2026-0512 号</span>
+    </div>
+  </footer>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>

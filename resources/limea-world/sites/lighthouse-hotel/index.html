@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>灯塔民宿 LIGHTHOUSE INN｜推窗是海，关灯是浪</title>
+  <meta name="description" content="灯塔民宿，澄湾海岬上的 12 间房。听潮大床房、灯塔景观房与阁楼亲子房，推窗见海，步行 6 分钟到灯塔。">
+  <meta name="theme-color" content="#2C5F6F">
+  <link rel="icon" type="image/svg+xml" href="logo.svg">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">跳到主要内容</a>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="#top" aria-label="灯塔民宿首页">
+        <img src="logo.svg" width="42" height="42" alt="">
+        <span class="brand-text">
+          <strong>灯塔民宿</strong>
+          <span>LIGHTHOUSE INN · CHENGWAN</span>
+        </span>
+      </a>
+      <nav class="nav" aria-label="主导航">
+        <a href="#rooms">三种房型</a>
+        <a href="#walks">散步路线</a>
+        <a href="#booking">预订试算</a>
+      </nav>
+      <a class="btn btn-teal btn-small header-cta" href="#booking">预订住宿</a>
+    </div>
+  </header>
+
+  <main id="main">
+    <!-- Hero -->
+    <section class="hero" id="top" aria-labelledby="hero-title">
+      <div class="container hero-grid">
+        <div class="hero-copy">
+          <p class="eyebrow">LIGHTHOUSE INN · 海岬上的 12 间房</p>
+          <h1 id="hero-title">推窗是海，<br><em>关灯是浪。</em></h1>
+          <p class="hero-lead">灯塔民宿藏在海岬最高的一排白房子里，只有 12 间房。早上把早餐端到露台，傍晚走 6 分钟去看灯塔亮起，剩下的时间，交给海风安排。</p>
+          <ul class="hero-pills" aria-label="民宿亮点">
+            <li>12 间房</li>
+            <li>步行 6 分钟到灯塔</li>
+            <li>含双人早餐</li>
+          </ul>
+          <div class="hero-actions">
+            <a class="btn btn-teal" href="#rooms">看看三种房型</a>
+            <a class="btn btn-ghost" href="#booking">试算住几晚</a>
+          </div>
+        </div>
+
+        <figure class="hero-figure">
+          <div class="hero-photo">
+            <img src="images/hero.jpg" width="1600" height="900" alt="清晨的海边民宿露台，木桌上摆着吐司、煎蛋与青柠气泡水，少女推开白色木窗，望向海面与远处的白色灯塔。" fetchpriority="high" decoding="async">
+          </div>
+          <div class="hero-badge">
+            <span class="badge-sun" aria-hidden="true">☀</span>
+            <span><strong>晴 24°C</strong><small>海风 3 级 · 第 328 个晴天</small></span>
+          </div>
+          <figcaption>201 房 · 推窗见灯塔</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <!-- 房型切换 -->
+    <section class="section rooms-section" id="rooms" aria-labelledby="rooms-title">
+      <div class="container">
+        <header class="section-head">
+          <div>
+            <p class="eyebrow">ROOMS · 三种房型</p>
+            <h2 id="rooms-title">选一扇窗，<br>住进海里。</h2>
+          </div>
+          <p class="section-lead">每间房都含双人早餐和一份手绘散步地图。点击房型标签，看看哪一扇窗更像你的。</p>
+        </header>
+
+        <div class="room-tabs" role="tablist" aria-label="选择房型">
+          <button class="room-tab is-active" type="button" role="tab" id="tab-tide" data-room="tide" aria-selected="true" aria-controls="room-panel">
+            <span class="tab-no">01</span>
+            <span class="tab-name">听潮大床房</span>
+            <span class="tab-price">¥680<small>/ 晚</small></span>
+          </button>
+          <button class="room-tab" type="button" role="tab" id="tab-lighthouse" data-room="lighthouse" aria-selected="false" aria-controls="room-panel">
+            <span class="tab-no">02</span>
+            <span class="tab-name">灯塔景观房</span>
+            <span class="tab-price">¥880<small>/ 晚</small></span>
+          </button>
+          <button class="room-tab" type="button" role="tab" id="tab-attic" data-room="attic" aria-selected="false" aria-controls="room-panel">
+            <span class="tab-no">03</span>
+            <span class="tab-name">阁楼亲子房</span>
+            <span class="tab-price">¥1080<small>/ 晚</small></span>
+          </button>
+        </div>
+
+        <div class="room-panel" id="room-panel" role="tabpanel" aria-labelledby="tab-tide" data-room="tide">
+          <div class="room-visual" id="room-visual">
+            <svg viewBox="0 0 520 340" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+              <defs>
+                <linearGradient id="room-sky" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0" stop-color="#9FD3DD"/>
+                  <stop offset="1" stop-color="#F7D9A6"/>
+                </linearGradient>
+              </defs>
+              <rect width="520" height="340" fill="url(#room-sky)"/>
+              <circle cx="392" cy="104" r="38" fill="#E8B86D"/>
+              <path d="M0 222c60-18 110 12 170 0s120-28 180-8 110 18 170-4v130H0Z" fill="#2C5F6F" opacity="0.88"/>
+              <path d="M0 254c70-18 120 12 190 0s120-22 190-4 100 12 140 2v88H0Z" fill="#1E4653"/>
+              <path d="M150 196h26l8 60h-42Z" fill="#FFFDF7"/>
+              <path d="M158 183h10l4 13h-18Z" fill="#E8B86D"/>
+              <path d="M158 183 120 173v20zM168 183l38-10v20z" fill="#E8B86D" opacity="0.82"/>
+              <g fill="none" stroke="#FFFDF7" stroke-width="10">
+                <rect x="14" y="14" width="492" height="312" rx="20"/>
+                <path d="M260 14v312M14 170h492"/>
+              </g>
+            </svg>
+            <span class="room-visual-tag" id="room-visual-label">听潮大床房 · 2F</span>
+          </div>
+
+          <div class="room-info">
+            <p class="room-tag" id="room-tag">侧海景 · 2F</p>
+            <h3 id="room-name">听潮大床房</h3>
+            <p class="room-en" id="room-en">TIDE LISTENING KING</p>
+            <p class="room-desc" id="room-desc">窗户朝东，早上不用闹钟，浪声会准时把人叫醒。房间不大不小，刚好放下一张 1.8 米大床、一只浴缸和两个人的慢周末。</p>
+
+            <dl class="room-stats">
+              <div><dt>价格</dt><dd><span id="room-price">¥680</span><small>/ 晚</small></dd></div>
+              <div><dt>面积</dt><dd id="room-area">32㎡</dd></div>
+              <div><dt>入住</dt><dd id="room-guests">2 人</dd></div>
+            </dl>
+
+            <ul class="room-amenities" id="room-amenities" aria-label="房间设施">
+              <li>1.8 m 大床</li>
+              <li>独立浴缸</li>
+              <li>手冲咖啡角</li>
+              <li>双人早餐</li>
+            </ul>
+
+            <button class="btn btn-teal room-book-btn" id="room-book-btn" type="button">选这间，去试算</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 周边散步路线 -->
+    <section class="section walks-section" id="walks" aria-labelledby="walks-title">
+      <div class="container">
+        <header class="section-head">
+          <div>
+            <p class="eyebrow">WALKING MAP · 周边散步</p>
+            <h2 id="walks-title">不用攻略，<br>出门左转就是海。</h2>
+          </div>
+          <p class="section-lead">从民宿出发的三条散步路线，最远 12 分钟。点击地图上的圆点，查看步行时间和路上会遇见什么。</p>
+        </header>
+
+        <div class="walks-layout">
+          <div class="map-card">
+            <div class="map-canvas">
+              <svg viewBox="0 0 600 360" role="img" aria-label="灯塔民宿周边散步简笔地图，标注灯塔栈道、旧码头渔市与青柠咖啡三个位置">
+                <defs>
+                  <pattern id="map-dots" width="16" height="16" patternUnits="userSpaceOnUse">
+                    <circle cx="2" cy="2" r="1.2" fill="rgba(44,95,111,0.14)"/>
+                  </pattern>
+                </defs>
+                <rect width="600" height="360" rx="28" fill="#F8F0E2"/>
+                <rect width="600" height="360" rx="28" fill="url(#map-dots)"/>
+                <path d="M0 258c80-25 150 20 220 5s120-50 190-35 130 35 190 15v117H0Z" fill="#CFE4E6"/>
+                <path d="M40 300c20-8 36 8 56 0M210 322c20-8 36 8 56 0M430 312c20-8 36 8 56 0" fill="none" stroke="#FFFDF7" stroke-width="3" stroke-linecap="round"/>
+                <path d="M300 210C250 190 220 130 150 95M300 210C360 200 420 220 480 255M300 210C340 170 370 145 410 125" fill="none" stroke="#2C5F6F" stroke-width="3.5" stroke-dasharray="7 9" stroke-linecap="round" opacity="0.62"/>
+                <circle cx="95" cy="82" r="26" fill="#DCEBD7"/>
+                <circle cx="95" cy="82" r="11" fill="#B7D3B0"/>
+                <circle cx="525" cy="88" r="32" fill="#DCEBD7"/>
+                <circle cx="525" cy="88" r="13" fill="#B7D3B0"/>
+                <circle cx="238" cy="60" r="20" fill="#DCEBD7"/>
+                <circle cx="238" cy="60" r="8" fill="#B7D3B0"/>
+                <path d="M118 258h34l7 34h-48Z" fill="#FFFDF7" stroke="#2C5F6F" stroke-width="3"/>
+                <path d="M124 250h22l4 8h-30Z" fill="#E8B86D"/>
+                <text x="46" y="338" fill="#2C5F6F" font-size="13" font-family="sans-serif" letter-spacing="2">海岬湾</text>
+              </svg>
+
+              <div class="map-inn" style="--x: 50%; --y: 58.3%">
+                <span class="inn-dot">宿</span>
+                <span class="inn-label">灯塔民宿</span>
+              </div>
+
+              <button class="map-pin is-active" type="button" data-route="lighthouse" style="--x: 25%; --y: 26.4%" aria-label="查看灯塔栈道步行路线" aria-pressed="true">
+                <span class="pin-dot">1</span>
+                <span class="pin-label">灯塔栈道</span>
+              </button>
+              <button class="map-pin" type="button" data-route="pier" style="--x: 80%; --y: 70.8%" aria-label="查看旧码头渔市步行路线" aria-pressed="false">
+                <span class="pin-dot">2</span>
+                <span class="pin-label">旧码头渔市</span>
+              </button>
+              <button class="map-pin" type="button" data-route="coffee" style="--x: 68.3%; --y: 34.7%" aria-label="查看青柠咖啡步行路线" aria-pressed="false">
+                <span class="pin-dot">3</span>
+                <span class="pin-label">青柠咖啡</span>
+              </button>
+            </div>
+            <p class="map-hint"><span aria-hidden="true">●</span> 点击圆点查看路线 · 步行时间按慢慢走估算</p>
+          </div>
+
+          <aside class="route-card" aria-live="polite" aria-atomic="true">
+            <p class="route-kicker" id="route-kicker">WALK 01 · 最近的海</p>
+            <h3 id="route-name">灯塔栈道</h3>
+            <p class="route-time"><strong id="route-minutes">8</strong><span>分钟</span><small id="route-distance">约 550 m</small></p>
+            <p class="route-desc" id="route-desc">出民宿右转，沿木栈道慢慢上坡，会经过一片野花坡。傍晚 16:40 出发，刚好赶上灯塔亮灯，从从容容，不赶时间。</p>
+            <div class="route-tip">
+              <span>散步小贴士</span>
+              <p id="route-tip">穿平底鞋，带件薄外套；海风 3 级，帽子记得按住。</p>
+            </div>
+          </aside>
+        </div>
+      </div>
+    </section>
+
+    <!-- 预订试算 -->
+    <section class="section booking-section" id="booking" aria-labelledby="booking-title">
+      <div class="container booking-layout">
+        <div class="booking-copy">
+          <p class="eyebrow">BOOKING · 预订试算</p>
+          <h2 id="booking-title">住几晚，<br>海就陪你几天。</h2>
+          <p>选好房型和晚数，总价会实时算好。这里只是演示试算，不会真的扣款，也不会收集你的任何信息。</p>
+          <ul class="booking-perks">
+            <li><span aria-hidden="true">✓</span>所有房型含双人早餐，可送到露台</li>
+            <li><span aria-hidden="true">✓</span>入住前 24 小时可免费取消</li>
+            <li><span aria-hidden="true">✓</span>行李可寄存到离店当天 18:00</li>
+          </ul>
+        </div>
+
+        <div class="book-card" aria-label="预订试算卡片">
+          <div class="book-head">
+            <span>STAY CALCULATOR</span>
+            <span class="book-chip">住客专享</span>
+          </div>
+
+          <label class="book-field" for="book-room">
+            <span class="field-label">选择房型</span>
+            <select id="book-room" name="room">
+              <option value="tide">听潮大床房 · ¥680 / 晚</option>
+              <option value="lighthouse">灯塔景观房 · ¥880 / 晚</option>
+              <option value="attic">阁楼亲子房 · ¥1080 / 晚</option>
+            </select>
+          </label>
+
+          <div class="book-field">
+            <p class="field-label">入住晚数</p>
+            <div class="nights-stepper" role="group" aria-label="调整入住晚数">
+              <button class="step-btn" id="nights-minus" type="button" aria-label="减少一晚">−</button>
+              <output class="step-value" id="nights-count" aria-live="polite">2</output>
+              <button class="step-btn" id="nights-plus" type="button" aria-label="增加一晚">+</button>
+              <span class="step-unit">晚</span>
+            </div>
+          </div>
+
+          <dl class="book-breakdown">
+            <div><dt>房费</dt><dd id="book-subtotal">¥1360</dd></div>
+            <div><dt>双人早餐</dt><dd>已包含</dd></div>
+            <div><dt>服务费</dt><dd>¥0</dd></div>
+            <div class="book-total"><dt>合计 <small id="book-summary">听潮大床房 × 2 晚</small></dt><dd><span id="book-total">¥1360</span></dd></div>
+          </dl>
+
+          <button class="btn btn-sand book-submit" id="book-submit" type="button">预订这间房</button>
+          <p class="book-hint">演示预订，不会真实提交，也不会保存任何信息。</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-top">
+        <div class="footer-brand">
+          <a class="brand" href="#top" aria-label="灯塔民宿首页">
+            <img src="logo.svg" width="40" height="40" alt="">
+            <span class="brand-text"><strong>灯塔民宿</strong><span>LIGHTHOUSE INN</span></span>
+          </a>
+          <p>推窗是海，关灯是浪。<br>澄湾市灯塔区海岬路 326 号 · 入住 14:00 / 退房 12:00</p>
+        </div>
+        <div class="footer-col">
+          <h2>快速导航</h2>
+          <ul>
+            <li><a href="#rooms">三种房型</a></li>
+            <li><a href="#walks">散步路线</a></li>
+            <li><a href="#booking">预订试算</a></li>
+          </ul>
+        </div>
+        <div class="footer-col">
+          <h2>澄湾友链</h2>
+          <ul>
+            <li><a href="#" data-host="lighthouse.world">澄湾灯塔景区</a></li>
+            <li><a href="#" data-host="limecoffee.world">青柠咖啡</a></li>
+            <li><a href="#" data-host="slowbakery.world">慢慢面包房</a></li>
+          </ul>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <p>© 2026 灯塔民宿 LIGHTHOUSE INN · 保留所有权利</p>
+        <p>澄湾网备 2026-0412 号 · 本站为澄湾市虚拟互联网世界的一部分</p>
+      </div>
+    </div>
+  </footer>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script src="app.js"></script>
+</body>
+</html>

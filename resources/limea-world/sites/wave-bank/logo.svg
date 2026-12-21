@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="tideBankLogoTitle tideBankLogoDesc">
+  <title id="tideBankLogoTitle">潮汐银行标志</title>
+  <desc id="tideBankLogoDesc">深蓝色圆形金币，外圈描金，内有两道金色海浪与一枚金色圆点。</desc>
+  <circle cx="32" cy="32" r="27" fill="#0F2D52" stroke="#D8B25E" stroke-width="3"/>
+  <path d="M13 30.5c4.8-5.6 9.6-5.6 14.4 0s9.6 5.6 14.4 0 6.4-4.4 8.7-2.1" fill="none" stroke="#D8B25E" stroke-width="4" stroke-linecap="round"/>
+  <path d="M13 41c4.8-5.6 9.6-5.6 14.4 0s9.6 5.6 14.4 0 6.4-4.4 8.7-2.1" fill="none" stroke="#D8B25E" stroke-width="3" stroke-linecap="round" opacity=".65"/>
+  <circle cx="32" cy="17.5" r="3" fill="#D8B25E"/>
+</svg>

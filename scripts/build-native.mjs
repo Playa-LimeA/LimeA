@@ -4,7 +4,8 @@ import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
 
 const name = process.argv[2];
-if (!['file-diff', 'workspace-search'].includes(name)) throw new Error('Unknown Rust module');
+if (!['file-diff', 'workspace-search', 'world-search'].includes(name))
+  throw new Error('Unknown Rust module');
 const target = resolve('node_modules/.cache/limea-native');
 const stem = 'limea_' + name.replaceAll('-', '_');
 const library = {
@@ -34,7 +35,11 @@ const compiled = readFileSync(join(target, 'release', library));
 // Repeated test builds can share the same binary, even when loaded on Windows.
 if (!existsSync(binary) || !readFileSync(binary).equals(compiled)) writeFileSync(binary, compiled);
 const engine = createRequire(import.meta.url)(binary);
-if (name === 'workspace-search') {
+if (name === 'world-search') {
+  const index = new engine.WorldIndex();
+  const rows = await index.search([0, 1], ['潮汐交通', '青柠咖啡'], ['咖啡']);
+  if (rows.length !== 1 || rows[0] !== 1) throw new Error('Invalid world search binary');
+} else if (name === 'workspace-search') {
   const index = new engine.NameIndex();
   index.append('file.TS', 'file.ts');
   const matches = await index.query().search('ts', '');

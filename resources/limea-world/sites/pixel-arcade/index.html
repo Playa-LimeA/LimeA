@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>像素游戏厅 PIXEL ARCADE｜投一枚币，回到没有烦恼的下午。</title>
+  <meta name="description" content="澄湾老街的像素游戏厅：可玩的接青柠小游戏、本次访问高分榜与三台常驻街机。">
+  <meta name="theme-color" content="#14102B">
+  <link rel="icon" type="image/svg+xml" href="logo.svg">
+  <link rel="stylesheet" href="styles.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">跳到主要内容</a>
+  <div class="crt" aria-hidden="true"></div>
+
+  <header class="site-header">
+    <div class="container header__inner">
+      <a class="brand" href="#top" aria-label="像素游戏厅首页">
+        <img src="logo.svg" width="40" height="40" alt="">
+        <span class="brand__text">
+          <strong>像素游戏厅</strong>
+          <small>PIXEL ARCADE · EST. 328</small>
+        </span>
+      </a>
+      <nav class="nav" aria-label="主导航">
+        <a href="#game">接住青柠</a>
+        <a href="#scores">高分榜</a>
+        <a href="#machines">机台</a>
+      </nav>
+      <p class="open-pill"><span class="open-pill__dot" aria-hidden="true"></span>营业中 · 1 币 = 1 个下午</p>
+    </div>
+  </header>
+
+  <main id="main">
+    <!-- Hero -->
+    <section class="hero" id="top" aria-labelledby="hero-title">
+      <div class="container hero__inner">
+        <p class="eyebrow">澄湾老街 17 号 · 地下一层 · 冷气很足</p>
+        <h1 id="hero-title">投一枚币，<br><span class="glow">回到没有烦恼的下午。</span></h1>
+        <p class="hero__lead">三台老机台、一根刚换的摇杆，和一台永远差 10 分破纪录的「接住青柠」。外面是连续第 328 个晴天，里面是 8-bit 的下午四点。</p>
+        <div class="hero__actions">
+          <a class="btn btn--primary" href="#game">投币开始</a>
+          <a class="btn btn--ghost" href="#machines">先看看机台</a>
+        </div>
+        <ul class="hero__stats" aria-label="游戏厅概况">
+          <li><strong>3</strong><span>台常驻街机</span></li>
+          <li><strong>328</strong><span>个晴天不打烊</span></li>
+          <li><strong>0</strong><span>次催客人回家</span></li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- 招牌小游戏 -->
+    <section class="section" id="game" aria-labelledby="game-title">
+      <div class="container">
+        <div class="section__head">
+          <p class="section__kicker">CABINET 01 · 招牌小游戏</p>
+          <h2 id="game-title">接住青柠</h2>
+          <p>← → 方向键、鼠标或手指移动篮子。接住掉落的青柠 +10 分，漏掉一个扣一条命，限时 30 秒。青柠是澄湾特产，掉了不心疼，扣命才心疼。</p>
+        </div>
+
+        <div class="game__layout">
+          <div class="cabinet">
+            <div class="cabinet__marquee" aria-hidden="true"><span>LIME CATCHER · 328</span></div>
+            <div class="cabinet__screen" id="gameStage">
+              <div class="hud" aria-hidden="true">
+                <p class="hud__item">SCORE <strong id="hudScore">000</strong></p>
+                <p class="hud__item">LIFE <strong id="hudLives">♥♥♥</strong></p>
+                <p class="hud__item">TIME <strong id="hudTime">30</strong></p>
+              </div>
+              <canvas id="gameCanvas" width="480" height="300" aria-label="接住青柠小游戏画面，使用左右方向键或拖动移动篮子"></canvas>
+              <div class="game-overlay" id="gameOverlay">
+                <p class="game-overlay__kicker" id="overlayKicker">READY?</p>
+                <h3 id="overlayTitle">接住青柠</h3>
+                <p id="overlayText">按「投币开始」，30 秒内接住尽可能多的青柠。</p>
+                <button class="btn btn--primary" id="gameStart" type="button">投币开始</button>
+              </div>
+            </div>
+            <div class="cabinet__controls" aria-hidden="true">
+              <span class="stick"></span>
+              <span class="btn-round btn-round--a"></span>
+              <span class="btn-round btn-round--b"></span>
+              <span class="cabinet__plate">1 COIN · 1 PLAY</span>
+            </div>
+          </div>
+
+          <aside class="game__side">
+            <div class="panel" id="scores">
+              <h3 class="panel__title">本次高分榜</h3>
+              <p class="panel__note">只记在这次访问里，刷新页面就清空——像街机厅的规矩，走了就把机台留给下一个人。</p>
+              <ol class="score-list" id="scoreList">
+                <li class="score-list__empty">还没有成绩，榜上虚位以待。</li>
+              </ol>
+            </div>
+            <div class="panel">
+              <h3 class="panel__title">机台小贴士</h3>
+              <ul class="tips">
+                <li>青柠落到篮子前会先出现在同一条竖线上，提前挪过去。</li>
+                <li>漏掉 3 个青柠，本局提前结束。</li>
+                <li>切到别的标签页或划出屏幕，机台会自动暂停。</li>
+                <li>每局结束，分数会自动记进左边的榜。</li>
+              </ul>
+            </div>
+          </aside>
+        </div>
+      </div>
+    </section>
+
+    <!-- 机台介绍 -->
+    <section class="section section--machines" id="machines" aria-labelledby="machines-title">
+      <div class="container">
+        <div class="section__head">
+          <p class="section__kicker">FLOOR · 三台常驻机台</p>
+          <h2 id="machines-title">今天的机台都在岗</h2>
+          <p>都是老板从旧货市场一台一台背回来的，手搓维护，从从容容。投币口偶尔挑食，拍两下就好。</p>
+        </div>
+        <div class="machines__grid">
+          <article class="machine">
+            <div class="machine__art">
+              <svg viewBox="0 0 48 48" aria-hidden="true" shape-rendering="crispEdges">
+                <rect x="18" y="8" width="12" height="4" fill="#5CFF8F"/>
+                <rect x="12" y="12" width="24" height="20" fill="#5CFF8F"/>
+                <rect x="16" y="32" width="16" height="4" fill="#5CFF8F"/>
+                <rect x="32" y="4" width="8" height="4" fill="#5CFF8F" opacity=".5"/>
+                <rect x="16" y="16" width="6" height="6" fill="#5CFF8F" opacity=".4"/>
+                <rect x="26" y="24" width="6" height="4" fill="#0B0820"/>
+                <rect x="10" y="40" width="4" height="4" fill="#5CFF8F" opacity=".5"/>
+                <rect x="34" y="40" width="4" height="4" fill="#5CFF8F" opacity=".5"/>
+              </svg>
+            </div>
+            <p class="machine__status">运转中</p>
+            <h3>青柠大作战</h3>
+            <p class="machine__en">LIME BUSTER · 横版闯关</p>
+            <p class="machine__desc">玩家扮演一颗不肯被榨汁的青柠，跳过八个关卡，最后要躲开一台榨汁机。老板说通关的不超过三个人，其中两个是他自己。</p>
+            <dl class="machine__meta">
+              <div><dt>难度</dt><dd>★★☆</dd></div>
+              <div><dt>人数</dt><dd>双人轮流</dd></div>
+              <div><dt>纪录</dt><dd>98,400</dd></div>
+            </dl>
+          </article>
+
+          <article class="machine">
+            <div class="machine__art">
+              <svg viewBox="0 0 48 48" aria-hidden="true" shape-rendering="crispEdges">
+                <path d="M4 26h8v-6h8v-6h8v6h8v6h8v8h-8v-4h-8v-6h-8v6h-8v4H4z" fill="#5CFF8F"/>
+                <rect x="32" y="8" width="4" height="4" fill="#5CFF8F" opacity=".5"/>
+                <rect x="40" y="12" width="4" height="4" fill="#5CFF8F" opacity=".5"/>
+                <rect x="8" y="38" width="32" height="4" fill="#5CFF8F" opacity=".4"/>
+              </svg>
+            </div>
+            <p class="machine__status machine__status--busy">排队 1 人</p>
+            <h3>海风快打</h3>
+            <p class="machine__en">SEA BREEZE · 对战格斗</p>
+            <p class="machine__desc">出招表用透明胶贴在机台侧面，最常用的一招叫「幸福者退让」——往后跳一步，等对手先动手。据说这招胜率最高。</p>
+            <dl class="machine__meta">
+              <div><dt>难度</dt><dd>★★★</dd></div>
+              <div><dt>人数</dt><dd>单人 / 对战</dd></div>
+              <div><dt>纪录</dt><dd>32 连胜</dd></div>
+            </dl>
+          </article>
+
+          <article class="machine">
+            <div class="machine__art">
+              <svg viewBox="0 0 48 48" aria-hidden="true" shape-rendering="crispEdges">
+                <rect x="28" y="6" width="4" height="24" fill="#5CFF8F"/>
+                <rect x="32" y="6" width="10" height="4" fill="#5CFF8F"/>
+                <rect x="16" y="26" width="16" height="8" fill="#5CFF8F"/>
+                <rect x="20" y="34" width="8" height="4" fill="#5CFF8F"/>
+                <rect x="8" y="14" width="4" height="4" fill="#5CFF8F" opacity=".5"/>
+                <rect x="10" y="38" width="4" height="4" fill="#5CFF8F" opacity=".5"/>
+                <rect x="4" y="24" width="4" height="4" fill="#5CFF8F" opacity=".5"/>
+              </svg>
+            </div>
+            <p class="machine__status">摇杆刚换过</p>
+            <h3>328 连击</h3>
+            <p class="machine__en">SUNNY COMBO · 节奏音游</p>
+            <p class="machine__desc">曲库只有一首《第 328 个晴天》，节拍器由气象台友情校准，永远是 24°C 的速度。连击到 328 会触发一段没人见过的隐藏动画。</p>
+            <dl class="machine__meta">
+              <div><dt>难度</dt><dd>★★☆</dd></div>
+              <div><dt>人数</dt><dd>单人</dd></div>
+              <div><dt>纪录</dt><dd>311 连击</dd></div>
+            </dl>
+          </article>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <div class="site-footer__grid">
+        <div class="site-footer__brand">
+          <a class="brand brand--footer" href="#top" aria-label="回到像素游戏厅首页">
+            <img src="logo.svg" width="40" height="40" alt="">
+            <span class="brand__text"><strong>像素游戏厅</strong><small>PIXEL ARCADE</small></span>
+          </a>
+          <p>澄湾老街 17 号地下一层。投一枚币，回到没有烦恼的下午。机台每日手搓除尘，摇杆从从容容。</p>
+        </div>
+        <nav class="site-footer__col" aria-label="页脚导航">
+          <h3>逛一逛</h3>
+          <ul>
+            <li><a href="#game">接住青柠</a></li>
+            <li><a href="#scores">本次高分榜</a></li>
+            <li><a href="#machines">机台介绍</a></li>
+          </ul>
+        </nav>
+        <div class="site-footer__col">
+          <h3>澄湾友链</h3>
+          <ul>
+            <li><a href="#" data-host="beluga.world">白鲸汽水</a></li>
+            <li><a href="#" data-host="radio328.world">潮汐FM</a></li>
+            <li><a href="#" data-host="truman.world">楚门论坛</a></li>
+          </ul>
+        </div>
+        <div class="site-footer__col">
+          <h3>今日澄湾</h3>
+          <p class="footer-weather">晴 · 24°C · 连续第 328 个晴天</p>
+          <p>街机厅里没有天气，只有冷气和荧光绿。</p>
+        </div>
+      </div>
+      <div class="site-footer__bottom">
+        <p>© 2026 像素游戏厅 PIXEL ARCADE · 投币请趁早。</p>
+        <p>澄湾网备 2026-0328 号 · 本网站为澄湾市虚构站点，机台、分数与营业时间均为设定。</p>
+      </div>
+    </div>
+  </footer>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" aria-atomic="true"></div>
+</body>
+</html>

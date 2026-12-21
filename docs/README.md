@@ -166,6 +166,7 @@
 | [游戏中心建设清单](./games/game-center-roadmap.md)                   | 设计与实施 | 内置游戏中心的目标、共用底座、各游戏里程碑、美术清单和待决问题。         |
 | [《LimeA World》游戏策划案](./games/limea-world/README.md)           | 概念策划   | 私人助理、远程员工、虚拟互联网、公司经营、动态美术与三维原型验收。       |
 | [LimeA World 工作台原型](./games/limea-world/workbench.md)           | 设计与实施 | 游戏中心斜俯视办公室、图标导航、提案、逐日市场结算和原型验收。           |
+| [LimeA World 资源拆包评估](./games/limea-world/resource-pack.md)     | 设计评估   | 站点和美术体积、选装边界、加载与验证方案。                               |
 | [游戏中心入口与独立窗口设计](./games/game-center-window-design.md)   | 设计与实施 | 侧栏入口、独立窗口生命周期、IPC 白名单、图标首页与游戏注册表。           |
 | [游戏中心“你画我猜”设计](./games/draw-guess-design.md)               | 设计与实施 | 多人轮流作画、角色逐笔作画与看图竞猜、时间分与名次分、计时与暂停。       |
 | [游戏中心“你画我猜”接龙模式设计](./games/draw-guess-chain-design.md) | 设计与实施 | 词画猜交替接龙、断棒与系统代答、角色投票、走查回放与计分。               |

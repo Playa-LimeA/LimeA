@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="logoTitle">
+  <title id="logoTitle">ORBITAL GRID</title>
+  <rect x="4" y="4" width="56" height="56" rx="14" fill="#090B10"/>
+  <rect x="4" y="4" width="56" height="56" rx="14" fill="none" stroke="#38BDF8" stroke-opacity="0.35" stroke-width="2"/>
+  <ellipse cx="32" cy="32" rx="20" ry="9" transform="rotate(-28 32 32)" fill="none" stroke="#38BDF8" stroke-width="2.5"/>
+  <ellipse cx="32" cy="32" rx="20" ry="9" transform="rotate(28 32 32)" fill="none" stroke="#94A3B8" stroke-width="1.8" stroke-opacity="0.7"/>
+  <circle cx="32" cy="32" r="5" fill="#A3E635"/>
+  <circle cx="48" cy="23" r="3" fill="#38BDF8"/>
+  <circle cx="16" cy="41" r="2.2" fill="#FFFFFF"/>
+</svg>

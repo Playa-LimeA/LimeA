@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>潮汐FM TIDE FM 328｜把海风调到合适的音量。</title>
+  <meta name="description" content="澄湾本地广播电台潮汐FM：模拟收音机播放器、今日节目表与点歌留言。">
+  <meta name="theme-color" content="#B4532A">
+  <link rel="icon" type="image/svg+xml" href="logo.svg">
+  <link rel="stylesheet" href="styles.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">跳到主要内容</a>
+
+  <header class="site-header">
+    <div class="container header__inner">
+      <a class="brand" href="#top" aria-label="潮汐FM首页">
+        <img src="logo.svg" width="42" height="42" alt="">
+        <span class="brand__text">
+          <strong>潮汐FM</strong>
+          <small>TIDE FM 328 · 澄湾本地广播</small>
+        </span>
+      </a>
+      <nav class="nav" aria-label="主导航">
+        <a href="#radio">收音机</a>
+        <a href="#schedule">节目表</a>
+        <a href="#request">点歌留言</a>
+      </nav>
+      <p class="onair-pill"><span class="onair-pill__dot" aria-hidden="true"></span>FM 104.8 · 直播中</p>
+    </div>
+  </header>
+
+  <main id="main">
+    <!-- 收音机播放器 -->
+    <section class="booth" id="top" aria-labelledby="hero-title">
+      <div class="container">
+        <div class="booth__head">
+          <p class="eyebrow">澄湾本地广播 · 调频 88 – 108 MHz</p>
+          <h1 id="hero-title">把海风调到<span>合适的音量</span>。</h1>
+          <p class="booth__lead">潮汐FM 从早到晚陪着这座小城。连续第 328 个晴天，信号很好，海风 3 级，适合把收音机放在窗台上，听点不着调的东西。</p>
+        </div>
+
+        <div class="booth__grid" id="radio">
+          <!-- CSS 复古收音机 -->
+          <div class="radio" id="radioBody" data-channel="0" role="img" aria-label="一台橙棕色的复古收音机，奶油色刻度盘，当前指针停在 104.8 兆赫">
+            <span class="radio__antenna" aria-hidden="true"></span>
+            <div class="radio__body">
+              <div class="radio__top">
+                <span class="radio__brand">TIDE FM <em>328</em></span>
+                <span class="radio__onair"><i aria-hidden="true"></i>ON AIR</span>
+              </div>
+              <div class="radio__dial">
+                <div class="dial__numbers" aria-hidden="true">
+                  <span>88</span><span>92</span><span>96</span><span>100</span><span>104</span><span>108</span>
+                </div>
+                <div class="dial__track" aria-hidden="true">
+                  <span class="dial__needle" id="dialNeedle"></span>
+                </div>
+                <p class="dial__readout"><strong id="dialFreq">104.8</strong><span>MHz</span></p>
+              </div>
+              <div class="radio__lower">
+                <div class="radio__speaker" aria-hidden="true">
+                  <span>澄湾海风 · 3 级</span>
+                </div>
+                <div class="radio__side" aria-hidden="true">
+                  <span class="knob knob--big"></span>
+                  <span class="knob knob--small"></span>
+                  <p class="radio__caption">手搓调频 · 从从容容</p>
+                </div>
+              </div>
+            </div>
+            <div class="radio__feet" aria-hidden="true"><span></span><span></span></div>
+          </div>
+
+          <!-- 播放面板 -->
+          <div class="player" id="player">
+            <p class="player__eyebrow">NOW PLAYING · <span id="playerStatus">已暂停</span></p>
+            <h2 class="player__station" id="stationName">潮汐早班</h2>
+            <p class="player__meta"><span id="stationFreq">FM 104.8</span> · <span id="stationHost">主播 小汐</span></p>
+            <p class="player__desc" id="stationDesc">早间新闻、路况和一杯温豆浆。小汐会替你数一遍今天的晴天，顺便提醒你带伞——虽然从来用不上。</p>
+
+            <div class="wave" id="waveBars" aria-hidden="true"></div>
+
+            <div class="player__controls">
+              <button class="play-btn" id="playBtn" type="button" aria-pressed="false">
+                <span class="play-btn__icon" aria-hidden="true"></span>
+                <span id="playLabel">播放</span>
+              </button>
+              <div class="channels" role="group" aria-label="频道切换">
+                <button class="channel is-active" type="button" data-channel="0" aria-pressed="true">104.8 潮汐早班</button>
+                <button class="channel" type="button" data-channel="1" aria-pressed="false">98.6 海风慢调</button>
+                <button class="channel" type="button" data-channel="2" aria-pressed="false">107.9 夜航灯塔</button>
+              </div>
+            </div>
+
+            <p class="player__note">本机台为纯视觉模拟，不输出真实声音——海风请自行脑补，音量调到刚好吹动窗帘就行。</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 今日节目表 -->
+    <section class="section" id="schedule" aria-labelledby="schedule-title">
+      <div class="container">
+        <div class="section__head">
+          <p class="eyebrow">TODAY'S SCHEDULE</p>
+          <h2 id="schedule-title">今日节目表</h2>
+          <p>全天候放送。节目单以直播间门口的小黑板为准，小黑板以主播的心情为准。</p>
+        </div>
+        <ol class="schedule">
+          <li class="schedule__row">
+            <p class="schedule__time">06:00 – 09:00</p>
+            <div class="schedule__info">
+              <h3>潮汐早班</h3>
+              <p>主播 小汐 · 早间新闻、路况和一杯温豆浆，顺便报一遍今天的晴天。</p>
+            </div>
+            <span class="badge">已播出</span>
+          </li>
+          <li class="schedule__row schedule__row--live">
+            <p class="schedule__time">09:00 – 12:00</p>
+            <div class="schedule__info">
+              <h3>海风点歌台 <span class="live-tag"><i aria-hidden="true"></i>直播中</span></h3>
+              <p>主播 阿岸 · 念听众的点歌单，放到哪首算哪首，幸福者退让，先点先听。</p>
+            </div>
+            <span class="badge badge--live">直播中</span>
+          </li>
+          <li class="schedule__row">
+            <p class="schedule__time">12:00 – 15:00</p>
+            <div class="schedule__info">
+              <h3>午间慢调</h3>
+              <p>无人值守 · 自动播放。适合午睡、晾衣服，或者把一碗白米饭吃得很有活人感。</p>
+            </div>
+            <span class="badge">稍后播出</span>
+          </li>
+          <li class="schedule__row">
+            <p class="schedule__time">18:00 – 20:00</p>
+            <div class="schedule__info">
+              <h3>澄湾晚高峰</h3>
+              <p>主播 老周 · 路况、天气和下班路上的一点点牢骚，语速比潮汐交通的广播慢半拍。</p>
+            </div>
+            <span class="badge">稍后播出</span>
+          </li>
+          <li class="schedule__row">
+            <p class="schedule__time">21:00 – 23:00</p>
+            <div class="schedule__info">
+              <h3>深夜灯塔来信</h3>
+              <p>主播 小汐 · 读听众来信，放点歌，把音量调小一点。灯塔每晚八点整会多亮一下。</p>
+            </div>
+            <span class="badge">稍后播出</span>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <!-- 点歌留言 -->
+    <section class="section section--request" id="request" aria-labelledby="request-title">
+      <div class="container">
+        <div class="section__head">
+          <p class="eyebrow">SONG REQUEST</p>
+          <h2 id="request-title">点歌留言</h2>
+          <p>留个昵称、写首歌、说一句话。直播时主播会挑着念——被念到的人，今天运气应该不错。</p>
+        </div>
+
+        <div class="request__layout">
+          <form class="request-form" id="requestForm" novalidate>
+            <div class="field">
+              <label for="nickInput">你的昵称</label>
+              <input id="nickInput" name="nick" type="text" maxlength="16" placeholder="例如：蓝色大肥鱼" autocomplete="off">
+            </div>
+            <div class="field">
+              <label for="songInput">想点的歌</label>
+              <input id="songInput" name="song" type="text" maxlength="30" placeholder="例如：第 328 个晴天" autocomplete="off">
+            </div>
+            <div class="field">
+              <label for="msgInput">一句话</label>
+              <textarea id="msgInput" name="msg" rows="3" maxlength="60" placeholder="想对主播、或者某个人说的话，60 字以内。"></textarea>
+            </div>
+            <p class="form-hint" id="formHint" role="status" aria-live="polite"></p>
+            <button class="btn btn--primary" type="submit">投递点歌单</button>
+          </form>
+
+          <div class="requests">
+            <div class="requests__head">
+              <h3>正在排队的点歌单</h3>
+              <p><span id="requestCount">3</span> 张</p>
+            </div>
+            <ol class="song-list" id="songList">
+              <li class="song-card">
+                <p class="song-card__head"><strong>海边的猫</strong><span>2 分钟前</span></p>
+                <p class="song-card__song">点播《慢慢来》</p>
+                <p class="song-card__msg">希望明天也准时放晴，但别太准时，留一点点意外给我。</p>
+              </li>
+              <li class="song-card">
+                <p class="song-card__head"><strong>已老实的打工人</strong><span>11 分钟前</span></p>
+                <p class="song-card__song">点播《从从容容下班》</p>
+                <p class="song-card__msg">给晚高峰的老周：今天能不能少堵一个路口，我请你喝白鲸汽水。</p>
+              </li>
+              <li class="song-card">
+                <p class="song-card__head"><strong>灯塔下的阿灯</strong><span>26 分钟前</span></p>
+                <p class="song-card__song">点播《第 328 个晴天》</p>
+                <p class="song-card__msg">小汐，晚上八点我会准时抬头看灯塔，你也记得抬头。</p>
+              </li>
+            </ol>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <div class="site-footer__grid">
+        <div class="site-footer__brand">
+          <a class="brand brand--footer" href="#top" aria-label="回到潮汐FM首页">
+            <img src="logo.svg" width="42" height="42" alt="">
+            <span class="brand__text"><strong>潮汐FM</strong><small>TIDE FM 328</small></span>
+          </a>
+          <p>把海风调到合适的音量。澄湾本地广播，全天候放送，信号覆盖整座小城和附近三海里。</p>
+        </div>
+        <nav class="site-footer__col" aria-label="页脚导航">
+          <h3>逛一逛</h3>
+          <ul>
+            <li><a href="#radio">收音机</a></li>
+            <li><a href="#schedule">今日节目表</a></li>
+            <li><a href="#request">点歌留言</a></li>
+          </ul>
+        </nav>
+        <div class="site-footer__col">
+          <h3>澄湾友链</h3>
+          <ul>
+            <li><a href="#" data-host="limecoffee.world">青柠咖啡</a></li>
+            <li><a href="#" data-host="morningpost.world">澄湾晨报</a></li>
+            <li><a href="#" data-host="arcade.world">像素游戏厅</a></li>
+          </ul>
+        </div>
+        <div class="site-footer__col">
+          <h3>今日澄湾</h3>
+          <p class="footer-weather">晴 · 24°C · 海风 3 级</p>
+          <p>连续第 328 个晴天。今晚 21:00，小汐在《深夜灯塔来信》等你。</p>
+        </div>
+      </div>
+      <div class="site-footer__bottom">
+        <p>© 2026 潮汐FM TIDE FM 328 · 把海风调到合适的音量。</p>
+        <p>澄湾网备 2026-0329 号 · 本网站为澄湾市虚构站点，频率、节目与点歌均为设定。</p>
+      </div>
+    </div>
+  </footer>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" aria-atomic="true"></div>
+</body>
+</html>

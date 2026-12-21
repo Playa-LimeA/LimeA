@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="oldTownLogoTitle oldTownLogoDesc">
+  <title id="oldTownLogoTitle">老街租房标志</title>
+  <desc id="oldTownLogoDesc">暖棕色拱形骑楼门洞，米色底上有一把暖棕色钥匙。</desc>
+  <path d="M14 55V31C14 20.5 22 12 32 12s18 8.5 18 19v24Z" fill="#E7C9A5"/>
+  <path d="M14 55V31C14 20.5 22 12 32 12s18 8.5 18 19v24" fill="none" stroke="#7A4E2D" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M9 55h46" fill="none" stroke="#7A4E2D" stroke-width="5" stroke-linecap="round"/>
+  <circle cx="32" cy="30" r="6.5" fill="none" stroke="#7A4E2D" stroke-width="4.5"/>
+  <path d="M32 36.5V46M32 41h7M32 46h5" fill="none" stroke="#7A4E2D" stroke-width="4.5" stroke-linecap="round"/>
+</svg>

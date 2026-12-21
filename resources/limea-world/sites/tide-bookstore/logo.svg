@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="logoTitle logoDesc">
+  <title id="logoTitle">潮汐书店 TIDE BOOKS</title>
+  <desc id="logoDesc">墨绿色圆章里，一道米白色潮汐卷浪托着一本摊开的书。</desc>
+  <circle cx="32" cy="32" r="28" fill="#1F4D3A"/>
+  <path d="M12.5 27.5C16.5 22.5 21.5 22.5 25.5 27.5C29.5 32.5 34.5 32.5 38.5 27.5C42.5 22.5 47.5 22.5 51.5 27.5" fill="none" stroke="#E8DCC0" stroke-width="3.4" stroke-linecap="round"/>
+  <path d="M32 34.5C28 31.1 22.5 30.5 17 31.9V47C22.5 45.6 28 46.2 32 49.6C36 46.2 41.5 45.6 47 47V31.9C41.5 30.5 36 31.1 32 34.5Z" fill="#E8DCC0"/>
+  <path d="M32 34.5V49.6" fill="none" stroke="#1F4D3A" stroke-width="2.4" stroke-linecap="round"/>
+</svg>

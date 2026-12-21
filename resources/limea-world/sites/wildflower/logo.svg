@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="野花与鲸花店">
+  <g fill="#D98A8A">
+    <ellipse cx="32" cy="14" rx="7" ry="10"/>
+    <ellipse cx="32" cy="14" rx="7" ry="10" transform="rotate(72 32 24)"/>
+    <ellipse cx="32" cy="14" rx="7" ry="10" transform="rotate(144 32 24)"/>
+    <ellipse cx="32" cy="14" rx="7" ry="10" transform="rotate(216 32 24)"/>
+    <ellipse cx="32" cy="14" rx="7" ry="10" transform="rotate(288 32 24)"/>
+  </g>
+  <circle cx="32" cy="24" r="5.5" fill="#8FAE7B"/>
+  <path d="M32 29c0 12-2 20 0 30" fill="none" stroke="#8FAE7B" stroke-width="4" stroke-linecap="round"/>
+  <path d="M32 46c-9 0-15-5-16-12 8 0 14 4 16 12Z" fill="#8FAE7B"/>
+  <path d="M32 51c9 0 15-5 16-12-8 0-14 4-16 12Z" fill="#8FAE7B"/>
+</svg>

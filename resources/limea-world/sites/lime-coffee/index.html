@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>青柠咖啡 LIME COFFEE ROASTERS｜慢一点，咖啡不会跑。</title>
+  <meta name="description" content="青柠港边的小咖啡馆：自家烘焙手冲豆单、常驻菜单与门店信息。慢一点，咖啡不会跑。">
+  <meta name="theme-color" content="#3F5E3A">
+  <link rel="icon" type="image/svg+xml" href="logo.svg">
+  <link rel="stylesheet" href="styles.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">跳到主要内容</a>
+
+  <header class="site-header">
+    <div class="container header__inner">
+      <a class="brand" href="#top" aria-label="青柠咖啡首页">
+        <img src="logo.svg" width="44" height="44" alt="">
+        <span class="brand__text">
+          <strong>青柠咖啡</strong>
+          <small>LIME COFFEE ROASTERS</small>
+        </span>
+      </a>
+      <nav class="nav" aria-label="主导航">
+        <a href="#beans">手冲豆单</a>
+        <a href="#menu">常驻菜单</a>
+        <a href="#visit">门店信息</a>
+      </nav>
+      <p class="open-pill" id="openState">今日 08:00 开门</p>
+    </div>
+  </header>
+
+  <main id="main">
+    <!-- Hero -->
+    <section class="hero" id="top" aria-labelledby="hero-title">
+      <div class="container hero__grid">
+        <div class="hero__copy">
+          <p class="eyebrow">澄湾市 · 青柠港 · 海风坡道 12 号</p>
+          <h1 id="hero-title">慢一点，<br><span class="mark">咖啡不会跑</span>。</h1>
+          <p class="hero__lead">青柠港边的一间小咖啡馆。自家烘焙，手冲为主，靠窗留了两个能看见海的位子。我们不催单，也请你别催自己。</p>
+          <ul class="hero__facts" aria-label="青柠咖啡速览">
+            <li><span>自家烘焙</span><small>每周三烘一次豆</small></li>
+            <li><span>手冲为主</span><small>一杯大约等 6 分钟</small></li>
+            <li><span>靠窗两位</span><small>下午三点光线最好</small></li>
+          </ul>
+          <a class="text-link" href="#beans">看看今天的手冲豆单 <span aria-hidden="true">↓</span></a>
+        </div>
+
+        <div class="hero__visual">
+          <span class="hero__vertical" aria-hidden="true">青柠咖啡 · 海风坡道十二号</span>
+          <figure class="hero__photo">
+            <img src="images/hero.jpg" width="1600" height="900" alt="午后的青柠咖啡，咖啡师在窗边吧台手冲咖啡，穿浅绿开衫的少女捧着杯子望向窗外的街道与海">
+          </figure>
+          <p class="hero__caption"><span>FIG. 01</span>午后的窗边位，海就在坡道尽头。</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 手冲豆单 -->
+    <section class="section beans" id="beans" aria-labelledby="beans-title">
+      <div class="container">
+        <div class="section-head reveal">
+          <div>
+            <p class="eyebrow">01 — 手冲豆单</p>
+            <h2 id="beans-title">今天想喝哪一支？</h2>
+          </div>
+          <p class="section-head__note">豆单每周三微调。点一下名字，看看它的产地、风味和今天的价格。</p>
+        </div>
+
+        <div class="beans__grid reveal">
+          <figure class="beans__photo">
+            <img src="images/detail.jpg" width="1600" height="900" loading="lazy" alt="靠窗木桌上的玻璃分享壶与青柠特写，午后阳光投下窗格光影">
+            <figcaption><span>FIG. 02</span>手冲与青柠，窗边木桌的固定搭配。</figcaption>
+          </figure>
+
+          <div class="beans__panel">
+            <div class="bean-tabs" role="tablist" aria-label="选择手冲豆子">
+              <button class="bean-tab is-active" id="tab-mist" type="button" role="tab" aria-selected="true" aria-controls="beanPanel" data-bean="mist" tabindex="0">
+                <span class="bean-tab__no">01</span>
+                <span class="bean-tab__name">晨雾拼配</span>
+                <span class="bean-tab__roast">中浅烘</span>
+              </button>
+              <button class="bean-tab" id="tab-sun" type="button" role="tab" aria-selected="false" aria-controls="beanPanel" data-bean="sun" tabindex="-1">
+                <span class="bean-tab__no">02</span>
+                <span class="bean-tab__name">海风日晒</span>
+                <span class="bean-tab__roast">浅烘</span>
+              </button>
+              <button class="bean-tab" id="tab-dusk" type="button" role="tab" aria-selected="false" aria-controls="beanPanel" data-bean="dusk" tabindex="-1">
+                <span class="bean-tab__no">03</span>
+                <span class="bean-tab__name">夕照蜜处理</span>
+                <span class="bean-tab__roast">中烘</span>
+              </button>
+            </div>
+
+            <div class="bean-panel" id="beanPanel" role="tabpanel" aria-labelledby="tab-mist" tabindex="0">
+              <div class="bean-panel__top">
+                <span class="bean-panel__index" id="beanIndex">01 / 03</span>
+                <span class="bean-panel__price"><span id="beanPrice">¥32</span><small> / 杯</small></span>
+              </div>
+              <h3 class="bean-panel__name" id="beanName">晨雾拼配</h3>
+              <p class="bean-panel__en" id="beanEn">MORNING MIST BLEND</p>
+              <dl class="bean-meta">
+                <div><dt>产地</dt><dd id="beanOrigin">哥伦比亚 慧兰 · 巴西 喜拉多</dd></div>
+                <div><dt>处理法</dt><dd id="beanProcess">水洗</dd></div>
+                <div><dt>烘焙度</dt><dd id="beanRoast">中浅烘</dd></div>
+                <div><dt>挂耳装</dt><dd id="beanDrip">¥12 / 袋 · 一盒 8 袋</dd></div>
+              </dl>
+              <ul class="bean-flavors" id="beanFlavors" aria-label="风味">
+                <li>青柠皮</li>
+                <li>白花</li>
+                <li>蜂蜜</li>
+              </ul>
+              <p class="bean-desc" id="beanDesc">酸质明亮，像清晨推开窗那一口带海味的空气。适合什么都不赶的上午。</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 常驻菜单 -->
+    <section class="section menu" id="menu" aria-labelledby="menu-title">
+      <div class="container">
+        <div class="section-head section-head--light reveal">
+          <div>
+            <p class="eyebrow eyebrow--light">02 — 常驻菜单</p>
+            <h2 id="menu-title">不用想太多，<br>闭眼点也不会错。</h2>
+          </div>
+          <p class="section-head__note">豆单会换，这些一直都在。燕麦奶 +¥4，自带杯 −¥3。</p>
+        </div>
+
+        <div class="menu__grid reveal">
+          <article class="menu-card">
+            <h3>咖啡 <small>COFFEE</small></h3>
+            <ul>
+              <li><span>美式</span><i aria-hidden="true"></i><strong>¥22</strong></li>
+              <li><span>拿铁</span><i aria-hidden="true"></i><strong>¥28</strong></li>
+              <li><span>澳白</span><i aria-hidden="true"></i><strong>¥30</strong></li>
+              <li><span>手冲（今日豆单）</span><i aria-hidden="true"></i><strong>¥32 起</strong></li>
+            </ul>
+            <p class="menu-card__note">浓缩默认双份，怕苦可以换单份。</p>
+          </article>
+
+          <article class="menu-card">
+            <h3>特调 <small>SPECIAL</small></h3>
+            <ul>
+              <li><span>青柠气泡冷萃</span><i aria-hidden="true"></i><strong>¥34</strong></li>
+              <li><span>海盐焦糖拿铁</span><i aria-hidden="true"></i><strong>¥36</strong></li>
+              <li><span>青柠汤力美式</span><i aria-hidden="true"></i><strong>¥32</strong></li>
+              <li><span>柚子蜂蜜拿铁</span><i aria-hidden="true"></i><strong>¥34</strong></li>
+            </ul>
+            <p class="menu-card__note">青柠都是当天现切，放久了会苦，所以不外卖。</p>
+          </article>
+
+          <article class="menu-card">
+            <h3>甜点 <small>DESSERT</small></h3>
+            <ul>
+              <li><span>青柠巴斯克</span><i aria-hidden="true"></i><strong>¥32</strong></li>
+              <li><span>盐可颂</span><i aria-hidden="true"></i><strong>¥16</strong></li>
+              <li><span>可露丽</span><i aria-hidden="true"></i><strong>¥18</strong></li>
+              <li><span>开心果费南雪</span><i aria-hidden="true"></i><strong>¥20</strong></li>
+            </ul>
+            <p class="menu-card__note">每天限量，卖完就只剩下咖啡香。</p>
+          </article>
+        </div>
+        <p class="menu__footnote reveal">* 手冲大约需要 6 分钟。慢一点，咖啡不会跑。</p>
+      </div>
+    </section>
+
+    <!-- 门店信息 -->
+    <section class="section visit" id="visit" aria-labelledby="visit-title">
+      <div class="container visit__grid">
+        <div class="visit__info reveal">
+          <p class="eyebrow">03 — 门店信息</p>
+          <h2 id="visit-title">顺着海风走，<br>闻到咖啡就到了。</h2>
+          <dl class="visit-list">
+            <div>
+              <dt>营业时间</dt>
+              <dd>周一至周五 08:00–19:00<br>周六、周日 09:00–20:00<small>周二烘焙日，手冲照常，甜点减半。</small></dd>
+            </div>
+            <div>
+              <dt>地址</dt>
+              <dd>澄湾市 青柠港 海风坡道 12 号 1F<small>门口有一棵老青柠树，树下是木质长椅。</small></dd>
+            </div>
+            <div>
+              <dt>交通</dt>
+              <dd>潮汐交通 2 号线「青柠港站」B 口，步行 3 分钟<small>门口可停 4 辆青柠单车，骑坡上来记得刹车。</small></dd>
+            </div>
+          </dl>
+        </div>
+
+        <aside class="visit__card reveal" aria-label="到店小贴士">
+          <span class="visit__card-tag">今日小贴士</span>
+          <h3>靠窗的位子，<br>留给不赶时间的人。</h3>
+          <ul>
+            <li>下午三点到四点，阳光会斜着铺满窗边木桌。</li>
+            <li>周三下午常有人在这里写论文，请轻声。</li>
+            <li>如果看到小汐在窗边发呆，别打扰，她大概在等咖啡凉一点。</li>
+            <li>连续第 328 个晴天，窗外的海蓝得很不真实。</li>
+          </ul>
+          <p class="visit__card-foot">晴 · 24°C · 海风 3 级</p>
+        </aside>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <div class="site-footer__grid">
+        <div class="site-footer__brand">
+          <a class="brand brand--footer" href="#top" aria-label="回到青柠咖啡首页">
+            <img src="logo.svg" width="44" height="44" alt="">
+            <span class="brand__text"><strong>青柠咖啡</strong><small>LIME COFFEE ROASTERS</small></span>
+          </a>
+          <p>慢一点，咖啡不会跑。青柠港边的小咖啡馆，自家烘焙，手冲为主。</p>
+        </div>
+        <nav class="site-footer__col" aria-label="页脚导航">
+          <h3>逛一逛</h3>
+          <ul>
+            <li><a href="#beans">手冲豆单</a></li>
+            <li><a href="#menu">常驻菜单</a></li>
+            <li><a href="#visit">门店信息</a></li>
+          </ul>
+        </nav>
+        <div class="site-footer__col">
+          <h3>澄湾友链</h3>
+          <ul>
+            <li><a href="#" data-host="slowbakery.world">慢慢面包房</a></li>
+            <li><a href="#" data-host="tidebooks.world">潮汐书店</a></li>
+            <li><a href="#" data-host="beluga.world">白鲸汽水</a></li>
+          </ul>
+        </div>
+        <div class="site-footer__col">
+          <h3>今日澄湾</h3>
+          <p class="footer-weather">晴 · 24°C · 海风 3 级</p>
+          <p>连续第 <strong>328</strong> 个晴天。窗边第二个位子还空着。</p>
+        </div>
+      </div>
+      <div class="site-footer__bottom">
+        <p>© 2026 青柠咖啡 LIME COFFEE ROASTERS · 慢慢喝，不着急。</p>
+        <p>澄湾网备 2026-0712 号 · 本网站为澄湾市虚构站点，豆单、价格与门店均为设定。</p>
+      </div>
+    </div>
+  </footer>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" aria-atomic="true"></div>
+</body>
+</html>

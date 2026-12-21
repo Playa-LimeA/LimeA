@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>楚门论坛 THE TRUMAN FORUM｜你有没有觉得，今天的天气有点太准时了？</title>
+  <meta name="description" content="澄湾本地匿名论坛楚门论坛：热帖列表、帖子详情、发帖模拟与一些不该被置顶的讨论。">
+  <meta name="theme-color" content="#1A1B4B">
+  <link rel="icon" type="image/svg+xml" href="logo.svg">
+  <link rel="stylesheet" href="styles.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">跳到主要内容</a>
+  <div class="crt" aria-hidden="true"></div>
+
+  <header class="site-header">
+    <div class="container header__inner">
+      <a class="brand" href="#top" aria-label="楚门论坛首页">
+        <img src="logo.svg" width="42" height="42" alt="">
+        <span class="brand__text">
+          <strong>楚门论坛</strong>
+          <small>THE TRUMAN FORUM · 澄湾匿名版</small>
+        </span>
+      </a>
+      <nav class="nav" aria-label="主导航">
+        <a href="#board">热帖</a>
+        <a href="#post">发帖</a>
+        <a href="#rules">版规</a>
+      </nav>
+      <p class="online-pill"><span class="online-pill__dot" aria-hidden="true"></span>328 人在线</p>
+    </div>
+  </header>
+
+  <main id="main">
+    <!-- Hero -->
+    <section class="hero" id="top" aria-labelledby="hero-title">
+      <div class="container hero__inner">
+        <p class="eyebrow">澄湾本地匿名论坛 · 第 328 个晴天 · 在线 328 人</p>
+        <h1 id="hero-title">你有没有觉得，<br>今天的天气有点<span>太准时了</span>？</h1>
+        <p class="hero__lead">楚门论坛，澄湾人自己的角落。发帖不用真名，回帖不必当真——但请记得，你看到的每一朵云，都是按计划飘过去的。</p>
+        <ul class="hero__chips" aria-label="论坛实时状态">
+          <li><span class="rec-dot" aria-hidden="true"></span>镜头 03 正在录制</li>
+          <li>今日新帖 <strong id="todayPosts">12</strong></li>
+          <li>连续第 <strong>328</strong> 个晴天</li>
+          <li>服务器：老街地下室 · 一台旧电视散热</li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- 热帖与详情 -->
+    <section class="section section--board" id="board" aria-label="热帖与帖子详情">
+      <div class="container">
+        <div class="board__layout">
+          <div class="board" id="boardPanel">
+            <!-- 列表视图 -->
+            <div class="list-view" id="listView">
+              <div class="board__head">
+                <div>
+                  <p class="eyebrow">HOT THREADS</p>
+                  <h2>热帖</h2>
+                </div>
+                <p class="board__count">按热度排序 · <span id="threadCount">共 5 帖</span></p>
+              </div>
+              <ul class="thread-list" id="threadList"></ul>
+              <p class="board__foot">热度由点赞、回复和一个没人知道的公式共同决定。点开任意一帖，看看楼下怎么说。</p>
+            </div>
+
+            <!-- 详情视图 -->
+            <div class="thread-view" id="threadView" hidden>
+              <div class="thread-view__top">
+                <button class="back-btn" id="backBtn" type="button">← 返回热帖列表</button>
+                <p class="thread-view__crumb">楚门论坛 / <span id="detailCat">日常</span></p>
+              </div>
+
+              <article class="post post--main">
+                <header class="post__head">
+                  <span class="tag tag--daily" id="detailTag">日常</span>
+                  <h2 id="detailTitle"></h2>
+                </header>
+                <p class="post__meta">
+                  <span class="floor">楼主</span>
+                  <strong id="detailAuthor"></strong>
+                  <span id="detailTime"></span>
+                  <span id="detailViews"></span>
+                </p>
+                <div class="post__body" id="detailBody"></div>
+                <footer class="post__foot">
+                  <button class="like-btn" id="likeBtn" type="button" aria-pressed="false">
+                    <span class="like-btn__heart" aria-hidden="true">♥</span>
+                    <span id="likeLabel">赞</span>
+                    <strong id="likeCount">0</strong>
+                  </button>
+                  <span class="post__hint">点赞只在本次访问里有效，像好感一样，刷新就清零。</span>
+                </footer>
+              </article>
+
+              <section class="replies" aria-labelledby="repliesTitle">
+                <h3 id="repliesTitle">回复 <span id="replyCount">0</span></h3>
+                <ol class="reply-list" id="replyList"></ol>
+                <p class="replies__note">回复区仅供围观。想说的话，请到楼下开一张新帖——这里的人吵着吵着就成朋友了。</p>
+              </section>
+            </div>
+          </div>
+
+          <aside class="board__side" aria-label="版规与在线人数">
+            <div class="side-card side-card--online">
+              <h3 class="side-card__title">此刻在线</h3>
+              <p class="online__num"><strong>328</strong><small>人在线</small></p>
+              <p class="online__breakdown">游客 <strong>327</strong> 人 · 注册用户 <strong>1</strong> 人（ID：楚门）</p>
+              <div class="online__status">
+                <p><span class="rec-dot" aria-hidden="true"></span>镜头 03 正在录制，请保持自然</p>
+                <p>今日新帖 <strong>12</strong> 张 · 在线峰值 328 人</p>
+                <p>当前天气：晴，24°C，海风 3 级（第 328 天）</p>
+              </div>
+            </div>
+
+            <div class="side-card" id="rules">
+              <h3 class="side-card__title">版规 · 入坛必读</h3>
+              <ol class="rules">
+                <li>友善发言，幸福者退让，实在不行就说一句“已老实”。</li>
+                <li>请勿在帖子里询问“出口在哪里”，问了也不会被置顶。</li>
+                <li>每晚 20:00 以后，不要盯着旧码头的灯塔看超过 10 秒。</li>
+                <li>本论坛没有管理员，只有一位不愿意透露姓名的导播。</li>
+              </ol>
+              <p class="rules__note">本论坛所有发言均会被完整记录，用于提升第 329 天的观看体验。</p>
+            </div>
+          </aside>
+        </div>
+      </div>
+    </section>
+
+    <!-- 发帖模拟 -->
+    <section class="section section--post" id="post" aria-labelledby="post-title">
+      <div class="container">
+        <div class="post__layout">
+          <div class="section__head">
+            <p class="eyebrow">NEW THREAD</p>
+            <h2 id="post-title">发帖模拟</h2>
+            <p>不用注册，不用真名，也不用组织语言。写完点发布，帖子会出现在热帖最上面——如果它还在的话。</p>
+            <p class="post__tip">提示：这里的人对“楚门”“出口”“摄像”“天空”之类的词有点敏感。你可以试试，看看会发生什么。</p>
+          </div>
+
+          <form class="post-form" id="postForm" novalidate>
+            <div class="field field--cat">
+              <label for="postCat">分类</label>
+              <select id="postCat" name="cat">
+                <option value="日常">日常</option>
+                <option value="求助">求助</option>
+                <option value="闲聊">闲聊</option>
+                <option value="都市传说">都市传说</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="postTitle">标题</label>
+              <input id="postTitle" name="title" type="text" maxlength="36" placeholder="一句话说清楚，别学晨报写标题" autocomplete="off">
+            </div>
+            <div class="field">
+              <label for="postBody">内容</label>
+              <textarea id="postBody" name="body" rows="4" maxlength="240" placeholder="发生了什么？你看到了什么？或者只是想说点什么。"></textarea>
+            </div>
+            <p class="form-hint" id="postHint" role="status" aria-live="polite"></p>
+            <button class="btn btn--primary" type="submit">发布新帖</button>
+          </form>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <div class="site-footer__grid">
+        <div class="site-footer__brand">
+          <a class="brand brand--footer" href="#top" aria-label="回到楚门论坛首页">
+            <img src="logo.svg" width="42" height="42" alt="">
+            <span class="brand__text"><strong>楚门论坛</strong><small>THE TRUMAN FORUM</small></span>
+          </a>
+          <p>你有没有觉得，今天的天气有点太准时了？澄湾本地匿名论坛，由一位不愿意透露姓名的导播友情赞助播出。</p>
+        </div>
+        <nav class="site-footer__col" aria-label="页脚导航">
+          <h3>逛一逛</h3>
+          <ul>
+            <li><a href="#board">热帖</a></li>
+            <li><a href="#post">发帖模拟</a></li>
+            <li><a href="#rules">版规</a></li>
+          </ul>
+        </nav>
+        <div class="site-footer__col">
+          <h3>澄湾友链</h3>
+          <ul>
+            <li><a href="#" data-host="radio328.world">潮汐FM</a></li>
+            <li><a href="#" data-host="lighthouse.world">澄湾灯塔景区</a></li>
+            <li><a href="#" data-host="arcade.world">像素游戏厅</a></li>
+          </ul>
+        </div>
+        <div class="site-footer__col">
+          <h3>今日澄湾</h3>
+          <p class="footer-weather">晴 · 24°C · 连续第 328 个晴天</p>
+          <p>今晚 20:00，旧码头灯塔会多亮一下。看过的人都说，只是巧合。</p>
+        </div>
+      </div>
+      <div class="site-footer__bottom">
+        <p>© 2026 楚门论坛 THE TRUMAN FORUM · 请继续正常生活。</p>
+        <p>澄湾网备 2026-0331 号 · 本网站为澄湾市虚构站点，帖子、用户与在线人数均为设定。</p>
+      </div>
+    </div>
+  </footer>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" aria-atomic="true"></div>
+</body>
+</html>

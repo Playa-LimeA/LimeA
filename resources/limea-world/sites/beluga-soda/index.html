@@ -1,0 +1,779 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>白鲸汽水 BELUGA SODA｜每一口，都刚刚好。</title>
+  <meta name="description" content="白鲸汽水，1987 年始于澄湾市青柠港的气泡水。海盐青柠、白桃气泡、荔枝薄荷、柚子苏打，还有与汐灵智能联名的白饭海盐限定。">
+  <meta name="theme-color" content="#12303A">
+  <link rel="icon" type="image/svg+xml" href="logo.svg">
+  <link rel="stylesheet" href="styles.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">跳到主要内容</a>
+
+  <!-- 顶部滚动快讯 -->
+  <div class="ticker" aria-label="澄湾快讯">
+    <div class="ticker__track">
+      <ul class="ticker__group">
+        <li><span class="ticker__star" aria-hidden="true">✦</span>夯爆了！海盐青柠连续 12 年销量第一</li>
+        <li><span class="ticker__star" aria-hidden="true">✦</span>0 糖 0 卡？尊嘟假嘟</li>
+        <li><span class="ticker__star" aria-hidden="true">✦</span>限定白饭海盐味，已老实，求补货</li>
+        <li><span class="ticker__star" aria-hidden="true">✦</span>澄湾今日晴 24°C，连续第 328 个晴天</li>
+      </ul>
+      <ul class="ticker__group" aria-hidden="true">
+        <li><span class="ticker__star">✦</span>夯爆了！海盐青柠连续 12 年销量第一</li>
+        <li><span class="ticker__star">✦</span>0 糖 0 卡？尊嘟假嘟</li>
+        <li><span class="ticker__star">✦</span>限定白饭海盐味，已老实，求补货</li>
+        <li><span class="ticker__star">✦</span>澄湾今日晴 24°C，连续第 328 个晴天</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- 吸顶页头 -->
+  <header class="site-header" id="siteHeader">
+    <div class="container site-header__inner">
+      <a class="brand" href="#home" aria-label="白鲸汽水首页">
+        <img class="brand__logo" src="logo.svg" width="44" height="44" alt="">
+        <span class="brand__text">
+          <strong>白鲸汽水</strong>
+          <small>BELUGA SODA</small>
+        </span>
+      </a>
+
+      <button class="nav-toggle" id="navToggle" type="button" aria-expanded="false" aria-controls="primaryNav" aria-label="打开导航菜单">
+        <span></span>
+        <span></span>
+        <span></span>
+      </button>
+
+      <nav class="primary-nav" id="primaryNav" aria-label="主导航">
+        <ul>
+          <li><a href="#home" class="is-active">首页</a></li>
+          <li><a href="#flavors">口味</a></li>
+          <li><a href="#lab">汽水实验室</a></li>
+          <li><a href="#story">品牌故事</a></li>
+          <li><a href="#find" class="primary-nav__cta">找到我们</a></li>
+        </ul>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <!-- Hero -->
+    <section class="hero" id="home" aria-labelledby="hero-title">
+      <div class="hero__bubbles" aria-hidden="true">
+        <span class="bubble bubble--1"></span>
+        <span class="bubble bubble--2"></span>
+        <span class="bubble bubble--3"></span>
+        <span class="bubble bubble--4"></span>
+        <span class="bubble bubble--5"></span>
+        <span class="bubble bubble--6"></span>
+      </div>
+
+      <div class="container hero__grid">
+        <div class="hero__copy">
+          <p class="eyebrow"><span class="eyebrow__dot" aria-hidden="true"></span>澄湾市 · 青柠港 · EST. 1987</p>
+          <h1 class="hero__title" id="hero-title">
+            每一口，
+            <span class="hero__title-line">都<span class="hero__title-mark">刚刚好</span>。</span>
+          </h1>
+          <p class="hero__lead">1987 年始于青柠港的气泡水。气够足，不烧心；冰镇三小时，快乐一整天。</p>
+
+          <div class="hero__actions">
+            <a class="btn btn--primary" href="#flavors">
+              挑个口味
+              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h11M11 5l5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </a>
+            <a class="btn btn--ghost" href="#find">找到我们</a>
+          </div>
+
+          <ul class="hero__meta" aria-label="品牌速览">
+            <li><strong>5</strong><span>种刚刚好的口味</span></li>
+            <li><strong>2.4 亿</strong><span>瓶 / 年被喝掉</span></li>
+            <li><strong>328</strong><span>个连续晴天</span></li>
+          </ul>
+        </div>
+
+        <div class="hero__visual">
+          <figure class="hero__frame">
+            <img src="images/hero.jpg" width="1600" height="799" alt="白鲸娘在夏日码头的木栈桥上举起一罐青柠汽水，身后是晴空、白云和澄澈海面">
+            <figcaption class="sr-only">白鲸娘在青柠港码头举起青柠汽水</figcaption>
+          </figure>
+
+          <span class="sticker sticker--lime hero__sticker-top">冰镇后更好喝</span>
+          <span class="sticker sticker--coral hero__sticker-bottom">气够足，不烧心。</span>
+
+          <div class="seal" aria-hidden="true">
+            <svg viewBox="0 0 120 120">
+              <defs>
+                <path id="sealPath" d="M60 60m-44 0a44 44 0 1 1 88 0a44 44 0 1 1 -88 0"/>
+              </defs>
+              <circle cx="60" cy="60" r="57" fill="#FFF8E8" stroke="#12303A" stroke-width="2.5"/>
+              <circle cx="60" cy="60" r="36" fill="none" stroke="#12303A" stroke-width="1.2" stroke-dasharray="2 4"/>
+              <text class="seal__text">
+                <textPath href="#sealPath" startOffset="0">JUST RIGHT · SINCE 1987 · CHENGWAN BAY ·</textPath>
+              </text>
+              <text x="60" y="57" text-anchor="middle" class="seal__big">1987</text>
+              <text x="60" y="74" text-anchor="middle" class="seal__small">白鲸汽水</text>
+            </svg>
+          </div>
+
+          <aside class="mascot-mini" aria-label="白鲸娘今日值班">
+            <img src="images/mascot.jpg" width="1600" height="1066" alt="白鲸娘眨着眼，手拿一瓶青柠汽水">
+            <div class="mascot-mini__text">
+              <span class="mascot-mini__name">白鲸娘 <em>值班中</em></span>
+              <p>今天也要刚刚好。</p>
+            </div>
+          </aside>
+
+          <div class="weather-chip" aria-label="澄湾天气：晴，24 摄氏度，海风 3 级，连续第 328 个晴天">
+            <span class="weather-chip__sun" aria-hidden="true"></span>
+            <div>
+              <span>澄湾天气</span>
+              <strong>晴 · 24°C</strong>
+            </div>
+            <span class="weather-chip__wind">海风 3 级<br>第 328 个晴天</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 口味区 -->
+    <section class="section flavors" id="flavors" aria-labelledby="flavors-title">
+      <div class="container">
+        <div class="section-head" data-reveal>
+          <div>
+            <p class="eyebrow"><span class="eyebrow__dot" aria-hidden="true"></span>01 / 五种刚刚好</p>
+            <h2 class="section-title" id="flavors-title">今天，想被哪一口<br>气泡击中？</h2>
+          </div>
+          <p class="section-head__note">
+            点一下口味，整页都会跟着变味。
+            <svg viewBox="0 0 70 34" aria-hidden="true"><path d="M3 26C18 6 36 4 60 16M60 16l-10-8M60 16l-11 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </p>
+        </div>
+
+        <div class="flavor-layout" data-reveal>
+          <!-- 口味标签 -->
+          <div class="flavor-tabs" role="tablist" aria-label="选择汽水口味" aria-orientation="vertical">
+            <button class="flavor-tab is-active" id="tab-lime" type="button" role="tab" aria-selected="true" aria-controls="flavorPanel" data-flavor="lime" tabindex="0">
+              <span class="flavor-tab__num">01</span>
+              <span class="flavor-tab__dot" style="--dot:#C8F04B" aria-hidden="true"></span>
+              <span class="flavor-tab__text"><strong>海盐青柠</strong><small>经典招牌 · 夏天本夏</small></span>
+              <span class="flavor-tab__arrow" aria-hidden="true">→</span>
+            </button>
+            <button class="flavor-tab" id="tab-peach" type="button" role="tab" aria-selected="false" aria-controls="flavorPanel" data-flavor="peach" tabindex="-1">
+              <span class="flavor-tab__num">02</span>
+              <span class="flavor-tab__dot" style="--dot:#FF9EB0" aria-hidden="true"></span>
+              <span class="flavor-tab__text"><strong>白桃气泡</strong><small>温柔一击 · 软乎乎</small></span>
+              <span class="flavor-tab__arrow" aria-hidden="true">→</span>
+            </button>
+            <button class="flavor-tab" id="tab-lychee" type="button" role="tab" aria-selected="false" aria-controls="flavorPanel" data-flavor="lychee" tabindex="-1">
+              <span class="flavor-tab__num">03</span>
+              <span class="flavor-tab__dot" style="--dot:#7EE0C8" aria-hidden="true"></span>
+              <span class="flavor-tab__text"><strong>荔枝薄荷</strong><small>一秒降温 · 凉丝丝</small></span>
+              <span class="flavor-tab__arrow" aria-hidden="true">→</span>
+            </button>
+            <button class="flavor-tab" id="tab-yuzu" type="button" role="tab" aria-selected="false" aria-controls="flavorPanel" data-flavor="yuzu" tabindex="-1">
+              <span class="flavor-tab__num">04</span>
+              <span class="flavor-tab__dot" style="--dot:#FFD45C" aria-hidden="true"></span>
+              <span class="flavor-tab__text"><strong>柚子苏打</strong><small>微苦回甘 · 大结果</small></span>
+              <span class="flavor-tab__arrow" aria-hidden="true">→</span>
+            </button>
+            <button class="flavor-tab" id="tab-rice" type="button" role="tab" aria-selected="false" aria-controls="flavorPanel" data-flavor="rice" tabindex="-1">
+              <span class="flavor-tab__num">05</span>
+              <span class="flavor-tab__dot" style="--dot:#F4EBD7" aria-hidden="true"></span>
+              <span class="flavor-tab__text"><strong>白饭海盐 <i>限定</i></strong><small>联名款 · 碳水快乐</small></span>
+              <span class="flavor-tab__arrow" aria-hidden="true">→</span>
+            </button>
+          </div>
+
+          <!-- 手绘汽水罐舞台 -->
+          <div class="can-stage" id="flavorStage" data-flavor="lime">
+            <span class="can-stage__word" id="stageWord" aria-hidden="true">LIME</span>
+            <span class="can-stage__index" id="stageIndex" aria-hidden="true">01</span>
+            <div class="can-stage__bubbles" aria-hidden="true">
+              <span></span><span></span><span></span><span></span><span></span>
+            </div>
+
+            <div class="can-wrap" id="canWrap">
+              <span class="can-flag" id="canFlag" hidden>限定联名</span>
+              <svg class="can-svg" viewBox="0 0 260 440" role="img" aria-labelledby="canTitle canDesc">
+                <title id="canTitle">海盐青柠味白鲸汽水罐</title>
+                <desc id="canDesc">手绘汽水罐，罐身印有白鲸图案与口味名称。</desc>
+                <defs>
+                  <linearGradient id="canBodyGrad" x1="0" y1="0" x2="1" y2="0">
+                    <stop offset="0" stop-color="var(--can-dark)"/>
+                    <stop offset=".14" stop-color="var(--can-main)"/>
+                    <stop offset=".46" stop-color="var(--can-light)"/>
+                    <stop offset=".82" stop-color="var(--can-main)"/>
+                    <stop offset="1" stop-color="var(--can-dark)"/>
+                  </linearGradient>
+                  <linearGradient id="canLidGrad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0" stop-color="#F7FAF7"/>
+                    <stop offset=".55" stop-color="#C9D5D2"/>
+                    <stop offset="1" stop-color="#8FA5A2"/>
+                  </linearGradient>
+                  <clipPath id="canClip">
+                    <path d="M62 78C62 66 82 58 130 58C178 58 198 66 198 78L192 366C191 388 164 402 130 402C96 402 69 388 68 366Z"/>
+                  </clipPath>
+                </defs>
+
+                <ellipse cx="130" cy="416" rx="84" ry="12" fill="rgba(18,48,58,.16)"/>
+
+                <!-- 罐身 -->
+                <path d="M62 78C62 66 82 58 130 58C178 58 198 66 198 78L192 366C191 388 164 402 130 402C96 402 69 388 68 366Z" fill="url(#canBodyGrad)"/>
+
+                <g clip-path="url(#canClip)">
+                  <circle cx="204" cy="112" r="62" fill="rgba(255,255,255,.18)"/>
+                  <circle cx="52" cy="300" r="46" fill="rgba(255,255,255,.12)"/>
+
+                  <!-- 罐身白鲸图案 -->
+                  <g class="can-whale" fill="#FFF8E8">
+                    <path d="M80 116C80 97 96 84 119 84C142 84 159 97 161 115C169 115 177 111 183 104C184 114 179 123 171 127C168 138 153 147 132 147C106 147 80 135 80 116Z"/>
+                    <path d="M170 114C178 118 186 117 192 111C191 121 185 129 175 130Z" fill="#FFF8E8"/>
+                    <path d="M86 124C96 136 113 140 130 140" fill="none" stroke="#12303A" stroke-opacity=".14" stroke-width="4" stroke-linecap="round"/>
+                    <circle cx="148" cy="106" r="3.4" fill="#12303A"/>
+                    <circle cx="149.2" cy="104.8" r="1" fill="#FFF8E8"/>
+                    <circle cx="155" cy="115" r="3" fill="#FF6B5E" opacity=".9"/>
+                    <path d="M108 127C112 122 120 121 126 125C121 131 113 132 108 127Z" fill="#C8F04B"/>
+                  </g>
+
+                  <!-- 上升气泡 -->
+                  <g fill="rgba(255,255,255,.55)">
+                    <circle cx="90" cy="86" r="4"/>
+                    <circle cx="177" cy="94" r="3"/>
+                    <circle cx="188" cy="150" r="5"/>
+                    <circle cx="76" cy="152" r="3.2"/>
+                    <circle cx="160" cy="80" r="2.2"/>
+                  </g>
+
+                  <!-- 底部波浪 -->
+                  <path d="M40 338C76 318 96 358 130 342C164 326 184 350 220 332L220 420L40 420Z" fill="var(--can-deep)"/>
+                  <path d="M40 356C74 338 98 372 132 356C166 340 188 364 220 350L220 420L40 420Z" fill="rgba(255,255,255,.24)"/>
+
+                  <!-- 罐身标签 -->
+                  <g transform="rotate(-4 130 232)">
+                    <rect x="44" y="172" width="172" height="116" rx="20" fill="var(--label-bg)"/>
+                    <text x="130" y="198" class="can-svg__brand">白鲸汽水</text>
+                    <text id="canFlavorName" x="130" y="237" class="can-svg__name">海盐青柠</text>
+                    <text id="canFlavorEn" x="130" y="260" class="can-svg__en">SEA SALT LIME</text>
+                    <path d="M104 267h52" stroke="var(--label-accent)" stroke-width="3" stroke-linecap="round"/>
+                  </g>
+
+                  <!-- 高光 -->
+                  <rect x="77" y="68" width="9" height="330" rx="4.5" fill="rgba(255,255,255,.3)"/>
+                  <rect x="179" y="92" width="4" height="280" rx="2" fill="rgba(255,255,255,.16)"/>
+                </g>
+
+                <!-- 罐口 -->
+                <ellipse cx="130" cy="72" rx="68" ry="16" fill="url(#canLidGrad)"/>
+                <ellipse cx="130" cy="72" rx="55" ry="10.5" fill="#DDE7E4"/>
+                <ellipse cx="130" cy="72" rx="55" ry="10.5" fill="none" stroke="#8FA5A2" stroke-width="1.5"/>
+                <ellipse cx="139" cy="70" rx="17" ry="6.5" fill="#B5C4C0"/>
+                <ellipse cx="139" cy="68" rx="9" ry="3.2" fill="#F4F8F6"/>
+                <circle cx="139" cy="72" r="4" fill="#8FA5A2"/>
+                <path d="M68 366C69 388 96 402 130 402C164 402 191 388 192 366" fill="none" stroke="rgba(18,48,58,.24)" stroke-width="3"/>
+              </svg>
+            </div>
+
+            <div class="can-stage__caption">
+              <span class="sticker sticker--cream">冰镇 3 小时</span>
+              <span class="can-stage__hand">手绘罐身，随口味换装</span>
+            </div>
+          </div>
+
+          <!-- 口味信息 + 白鲸娘推荐 -->
+          <div class="flavor-side">
+            <div class="flavor-panel" id="flavorPanel" role="tabpanel" aria-labelledby="tab-lime" tabindex="0">
+              <div class="flavor-panel__top">
+                <span class="flavor-panel__index" id="flavorIndex">01 / 05</span>
+                <span class="flavor-panel__tag" id="flavorTag">夏天本夏</span>
+              </div>
+              <h3 class="flavor-panel__name" id="flavorName">海盐青柠</h3>
+              <p class="flavor-panel__en" id="flavorEn">SEA SALT LIME</p>
+              <blockquote class="flavor-panel__quote" id="flavorQuote">“微咸气泡，把海风含在嘴里。”</blockquote>
+              <p class="flavor-panel__desc" id="flavorDesc">经典招牌，不解释。青柠的酸撞上一小撮海盐，气泡细密地上涌，像在舌尖办了一场小型烟花。</p>
+
+              <div class="flavor-collab" id="flavorCollab" hidden>
+                <span class="flavor-collab__label">联名企划</span>
+                <p>与 <a href="#" data-host="tidemind.world">汐灵智能</a> 一起，把“蓝色大肥鱼爱吃白米饭”做成了汽水。碳水快乐，气泡负责。</p>
+              </div>
+
+              <div class="meters">
+                <div class="meter">
+                  <div class="meter__head"><span>糖度</span><strong id="sugarValue">35%</strong></div>
+                  <div class="meter__track" id="sugarBar" role="progressbar" aria-label="糖度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="35">
+                    <span class="meter__fill" id="sugarFill" style="width:35%"></span>
+                  </div>
+                </div>
+                <div class="meter">
+                  <div class="meter__head"><span>气泡感</span><strong><span id="fizzValue">5</span> / 5</strong></div>
+                  <div class="fizz-dots" id="fizzDots" role="img" aria-label="气泡感 5 / 5">
+                    <span class="is-on"></span><span class="is-on"></span><span class="is-on"></span><span class="is-on"></span><span class="is-on"></span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="flavor-scene">
+                <span class="flavor-scene__label">推荐场景</span>
+                <ul class="chips" id="flavorScenes">
+                  <li>海边散步</li>
+                  <li>烧烤摊</li>
+                  <li>空调房追剧</li>
+                </ul>
+              </div>
+
+              <p class="flavor-panel__note" id="flavorNote">0 糖 0 卡？尊嘟假嘟。经典款表示：好喝就完事了。</p>
+            </div>
+
+            <aside class="mascot-card" aria-label="白鲸娘的今日推荐">
+              <div class="mascot-card__photo">
+                <img src="images/mascot.jpg" width="1600" height="1066" loading="lazy" alt="白鲸娘眨着眼，手拿一瓶青柠汽水">
+              </div>
+              <div class="mascot-card__body">
+                <div class="mascot-card__head">
+                  <span class="mascot-card__role">白鲸娘 · 值班推荐</span>
+                  <span class="mascot-card__live"><i aria-hidden="true"></i>在线</span>
+                </div>
+                <p class="mascot-card__speech" id="mascotSpeech">“海盐青柠，包的。”</p>
+                <span class="mascot-card__sign" id="mascotSign">第 328 天也在喝</span>
+              </div>
+            </aside>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 汽水实验室 -->
+    <section class="section lab" id="lab" aria-labelledby="lab-title">
+      <div class="lab__deco" aria-hidden="true">
+        <span class="lab__ring lab__ring--1"></span>
+        <span class="lab__ring lab__ring--2"></span>
+        <span class="lab__bubble lab__bubble--1"></span>
+        <span class="lab__bubble lab__bubble--2"></span>
+        <span class="lab__bubble lab__bubble--3"></span>
+      </div>
+
+      <div class="container">
+        <div class="lab__head" data-reveal>
+          <div>
+            <p class="eyebrow eyebrow--light"><span class="eyebrow__dot" aria-hidden="true"></span>02 / 汽水实验室</p>
+            <h2 class="section-title section-title--light" id="lab-title">手搓一瓶，<br>只此一口。</h2>
+          </div>
+          <p class="lab__intro">选个基味，再丢点加料，配方实时生成。不好喝……那咋了，反正是你亲手搓的。气泡负责上头，你负责松弛感。</p>
+        </div>
+
+        <div class="lab__grid" data-reveal>
+          <div class="lab-controls" role="group" aria-label="汽水配方选择">
+            <fieldset class="lab-group">
+              <legend><span>01</span> 选个基味</legend>
+              <div class="lab-options" id="labBases">
+                <button class="lab-chip is-active" type="button" data-base="lime" aria-pressed="true"><i style="--chip:#C8F04B" aria-hidden="true"></i>海盐青柠</button>
+                <button class="lab-chip" type="button" data-base="peach" aria-pressed="false"><i style="--chip:#FF9EB0" aria-hidden="true"></i>白桃气泡</button>
+                <button class="lab-chip" type="button" data-base="lychee" aria-pressed="false"><i style="--chip:#7EE0C8" aria-hidden="true"></i>荔枝薄荷</button>
+                <button class="lab-chip" type="button" data-base="yuzu" aria-pressed="false"><i style="--chip:#FFD45C" aria-hidden="true"></i>柚子苏打</button>
+                <button class="lab-chip" type="button" data-base="salt" aria-pressed="false"><i style="--chip:#FFF8E8" aria-hidden="true"></i>海盐苏打</button>
+              </div>
+            </fieldset>
+
+            <fieldset class="lab-group">
+              <legend><span>02</span> 加点料 <small>可多选，最多 3 样</small></legend>
+              <div class="lab-options" id="labAddons">
+                <button class="lab-chip lab-chip--addon" type="button" data-addon="fizz" aria-pressed="false"><i style="--chip:#8FDDE0" aria-hidden="true"></i>气泡加倍</button>
+                <button class="lab-chip lab-chip--addon" type="button" data-addon="mint" aria-pressed="false"><i style="--chip:#7EE0C8" aria-hidden="true"></i>薄荷</button>
+                <button class="lab-chip lab-chip--addon" type="button" data-addon="salt" aria-pressed="false"><i style="--chip:#FFF8E8" aria-hidden="true"></i>海盐</button>
+                <button class="lab-chip lab-chip--addon" type="button" data-addon="rice" aria-pressed="false"><i style="--chip:#F4EBD7" aria-hidden="true"></i>白米饭</button>
+                <button class="lab-chip lab-chip--addon" type="button" data-addon="ice" aria-pressed="false"><i style="--chip:#DDF7F0" aria-hidden="true"></i>冰块</button>
+              </div>
+            </fieldset>
+
+            <div class="lab-controls__foot">
+              <button class="btn btn--lime" id="shakeBtn" type="button">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10l-1.2 3.2H8.2L7 4Zm1 4.2h8L17 20H7L8 8.2Zm2 3.3c1.4-1.2 2.8-1.2 4.2 0M9.5 15.5c1.4-1.2 2.8-1.2 4.2 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                摇一摇，换一杯
+              </button>
+              <span class="lab-controls__count" id="shakeCount">已手搓 0 杯</span>
+            </div>
+          </div>
+
+          <div class="lab-result" id="labResult">
+            <div class="lab-result__ticket" id="recipeTicket">
+              <div class="ticket__head">
+                <span>BELUGA LAB / 手搓配方</span>
+                <span id="recipeNo">NO. 1987-001</span>
+              </div>
+              <p class="lab-result__kicker" id="recipeKicker">青柠打底 · 原味手搓</p>
+              <h3 class="lab-result__name" id="recipeName">海盐青柠·原味手搓</h3>
+              <p class="lab-result__desc" id="recipeDesc">青柠的酸撞上海风的咸，什么都没多加，却什么都刚刚好。适合刚下班的海边散步，走着走着就把班味吹散了。</p>
+
+              <dl class="lab-result__meta">
+                <div>
+                  <dt>适配心情</dt>
+                  <dd id="recipeMood">刚下班的海边散步</dd>
+                </div>
+                <div>
+                  <dt>气泡指数</dt>
+                  <dd><strong id="recipeFizz">5</strong><span> / 10</span></dd>
+                </div>
+              </dl>
+
+              <div class="fizz-meter" id="recipeFizzBar" aria-hidden="true">
+                <span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span>
+              </div>
+
+              <div class="ticket__foot">
+                <span class="ticket__tags" id="recipeTags">#手搓 #刚刚好</span>
+                <span class="ticket__stamp" id="recipeStamp">JUST RIGHT</span>
+              </div>
+            </div>
+            <div class="lab-result__burst" id="labBurst" aria-hidden="true">
+              <span></span><span></span><span></span><span></span><span></span><span></span>
+            </div>
+          </div>
+        </div>
+        <p class="sr-only" id="labStatus" role="status" aria-live="polite"></p>
+      </div>
+    </section>
+
+    <!-- 品牌故事 -->
+    <section class="section story" id="story" aria-labelledby="story-title">
+      <div class="container">
+        <div class="story__grid">
+          <figure class="story__visual" data-reveal>
+            <div class="story__photo">
+              <img src="images/picnic.jpg" width="1600" height="799" loading="lazy" alt="金色时刻的海边，四位朋友坐在野餐垫前，画面中央三只手举起粉、蓝、黄三瓶汽水碰瓶">
+            </div>
+            <span class="sticker sticker--coral story__sticker">碰瓶，就是自己人</span>
+            <figcaption>
+              <span class="story__caption-no">FIG. 01</span>
+              澄湾珊瑚湾，傍晚 18:42，第 328 个晴天。
+            </figcaption>
+          </figure>
+
+          <div class="story__copy" data-reveal>
+            <p class="eyebrow"><span class="eyebrow__dot" aria-hidden="true"></span>03 / 品牌故事</p>
+            <h2 class="section-title" id="story-title">从青柠港的小作坊，<br>到 2.4 亿瓶的刚刚好。</h2>
+            <p>1987 年，青柠港的退潮声里，一间只有两口锅的小作坊开始熬青柠糖浆。老师傅认死理：<strong>气要足，盐要少，冰要够。</strong> 第一瓶海盐青柠递出去的时候，街坊只说了一句——“刚刚好”。</p>
+            <p>后来我们有了自己的吉祥物白鲸娘，有了 0 糖 0 卡系列，也在 2026 年和 <a href="#" data-host="tidemind.world">汐灵智能</a> 一起，把“蓝色大肥鱼爱吃白米饭”手搓成了一罐限定汽水。世界变来变去，我们的配方哲学没变：不追求惊天动地，只负责在某一口里，让你松一口气。</p>
+
+            <blockquote class="story__quote">
+              “气够足，不烧心。”
+              <cite>—— 这句话我们说了 39 年，还没打算改。</cite>
+            </blockquote>
+
+            <ul class="stats" aria-label="白鲸汽水小档案">
+              <li>
+                <strong>2.4 亿<span>瓶</span></strong>
+                <p>每年被喝掉的汽水，连起来能绕澄湾海岸线好几圈</p>
+              </li>
+              <li>
+                <strong>328<span>个</span></strong>
+                <p>连续晴天，每一个都适合把汽水冰到刚刚好</p>
+              </li>
+              <li>
+                <strong>100<span>%</span></strong>
+                <p>白鲸认可度，白鲸娘本人表示：包的</p>
+              </li>
+            </ul>
+
+            <button class="btn btn--dark" id="openNutrition" type="button">
+              看看营养成分
+              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <!-- 时间线 -->
+        <div class="timeline-block" data-reveal>
+          <div class="timeline-block__head">
+            <h3>一条时间线，五口气泡。</h3>
+            <span class="sticker sticker--lime">since 1987</span>
+          </div>
+          <ol class="timeline">
+            <li class="timeline__item">
+              <span class="timeline__year">1987</span>
+              <span class="timeline__dot" aria-hidden="true"></span>
+              <h4>青柠港小作坊</h4>
+              <p>两口锅、三个人，和一条总来蹭糖浆的海风。</p>
+            </li>
+            <li class="timeline__item">
+              <span class="timeline__year">1998</span>
+              <span class="timeline__dot" aria-hidden="true"></span>
+              <h4>第一瓶海盐青柠</h4>
+              <p>盐少一点，气足一点。招牌口味正式下线，夯爆了。</p>
+            </li>
+            <li class="timeline__item">
+              <span class="timeline__year">2012</span>
+              <span class="timeline__dot" aria-hidden="true"></span>
+              <h4>白鲸娘成为吉祥物</h4>
+              <p>她眨眨眼举起汽水，从此成为澄湾最显眼的显眼包。</p>
+            </li>
+            <li class="timeline__item">
+              <span class="timeline__year">2024</span>
+              <span class="timeline__dot" aria-hidden="true"></span>
+              <h4>0 糖 0 卡系列</h4>
+              <p>快乐不加糖。尊嘟假嘟？罐身上写得明明白白。</p>
+            </li>
+            <li class="timeline__item timeline__item--hot">
+              <span class="timeline__year">2026</span>
+              <span class="timeline__dot" aria-hidden="true"></span>
+              <h4>白饭海盐联名限定</h4>
+              <p>和汐灵智能一起，致敬“蓝色大肥鱼爱吃白米饭”。</p>
+            </li>
+          </ol>
+        </div>
+      </div>
+    </section>
+
+    <!-- 找到我们 -->
+    <section class="section find" id="find" aria-labelledby="find-title">
+      <div class="container">
+        <div class="find__head" data-reveal>
+          <div>
+            <p class="eyebrow"><span class="eyebrow__dot" aria-hidden="true"></span>04 / 线下点位</p>
+            <h2 class="section-title" id="find-title">澄湾市里，<br>哪里能抓到我们？</h2>
+          </div>
+          <div class="find__tools">
+            <p class="find__lead">全城 6 个点位，晴天上新，雨天也上新。找不到就跟着海风走，或者认准那只圆滚滚的白鲸。</p>
+            <div class="find-filters" role="group" aria-label="筛选点位类型">
+              <button class="filter-btn is-active" type="button" data-filter="all" aria-pressed="true">全部 <span>6</span></button>
+              <button class="filter-btn" type="button" data-filter="store" aria-pressed="false">门店 <span>4</span></button>
+              <button class="filter-btn" type="button" data-filter="vending" aria-pressed="false">贩卖机 <span>2</span></button>
+            </div>
+            <p class="find__count" id="findCount" role="status" aria-live="polite">正在显示全部 6 个点位</p>
+          </div>
+        </div>
+
+        <div class="locations" id="locations">
+          <article class="location-card location-card--lime" data-type="store" data-reveal>
+            <div class="location-card__top">
+              <span class="location-card__no">01</span>
+              <span class="location-card__type">门店</span>
+            </div>
+            <h3>青柠港旗舰店</h3>
+            <p class="location-card__area">
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 14.5s4.5-4.1 4.5-7.5a4.5 4.5 0 1 0-9 0C3.5 10.4 8 14.5 8 14.5Z" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="8" cy="7" r="1.6" fill="currentColor"/></svg>
+              青柠港 · 灯塔区入口
+            </p>
+            <dl>
+              <div><dt>营业时间</dt><dd>09:00–21:00</dd></div>
+              <div><dt>到店特色</dt><dd>现调气泡吧、1987 年第一只汽水瓶，还有一整面白鲸娘限定周边墙。</dd></div>
+            </dl>
+            <div class="location-card__foot">
+              <span class="location-card__tag"># 冰镇最全</span>
+              <span class="location-card__mark" aria-hidden="true">01</span>
+            </div>
+          </article>
+
+          <article class="location-card location-card--sky" data-type="vending" data-reveal>
+            <div class="location-card__top">
+              <span class="location-card__no">02</span>
+              <span class="location-card__type">贩卖机</span>
+            </div>
+            <h3>海风广场自动贩卖机</h3>
+            <p class="location-card__area">
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 14.5s4.5-4.1 4.5-7.5a4.5 4.5 0 1 0-9 0C3.5 10.4 8 14.5 8 14.5Z" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="8" cy="7" r="1.6" fill="currentColor"/></svg>
+              海风广场 · 喷泉东侧
+            </p>
+            <dl>
+              <div><dt>营业时间</dt><dd>24 小时，晴雨无休</dd></div>
+              <div><dt>到点特色</dt><dd>整点补货，买一罐随机掉落白鲸娘贴纸。手气这事，那咋了。</dd></div>
+            </dl>
+            <div class="location-card__foot">
+              <span class="location-card__tag"># 深夜也冰</span>
+              <span class="location-card__mark" aria-hidden="true">02</span>
+            </div>
+          </article>
+
+          <article class="location-card location-card--cream" data-type="vending" data-reveal>
+            <div class="location-card__top">
+              <span class="location-card__no">03</span>
+              <span class="location-card__type">贩卖机</span>
+            </div>
+            <h3>澄湾图书馆休息区</h3>
+            <p class="location-card__area">
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 14.5s4.5-4.1 4.5-7.5a4.5 4.5 0 1 0-9 0C3.5 10.4 8 14.5 8 14.5Z" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="8" cy="7" r="1.6" fill="currentColor"/></svg>
+              白堤路 · 澄湾图书馆 1F
+            </p>
+            <dl>
+              <div><dt>营业时间</dt><dd>08:30–21:30</dd></div>
+              <div><dt>到点特色</dt><dd>安静开罐区，翻书声配气泡声，活人感拉满的下午。</dd></div>
+            </dl>
+            <div class="location-card__foot">
+              <span class="location-card__tag"># 自习搭子</span>
+              <span class="location-card__mark" aria-hidden="true">03</span>
+            </div>
+          </article>
+
+          <article class="location-card location-card--coral" data-type="store" data-reveal>
+            <div class="location-card__top">
+              <span class="location-card__no">04</span>
+              <span class="location-card__type">门店</span>
+            </div>
+            <h3>旧码头夜市摊</h3>
+            <p class="location-card__area">
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 14.5s4.5-4.1 4.5-7.5a4.5 4.5 0 1 0-9 0C3.5 10.4 8 14.5 8 14.5Z" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="8" cy="7" r="1.6" fill="currentColor"/></svg>
+              旧码头 · 3 号摊位
+            </p>
+            <dl>
+              <div><dt>营业时间</dt><dd>17:30–23:30（晴夜限定）</dd></div>
+              <div><dt>到摊特色</dt><dd>烧烤最佳搭子。冰桶里的海盐青柠永远比你的烤串先到。</dd></div>
+            </dl>
+            <div class="location-card__foot">
+              <span class="location-card__tag"># 夜宵显眼包</span>
+              <span class="location-card__mark" aria-hidden="true">04</span>
+            </div>
+          </article>
+
+          <article class="location-card location-card--sky" data-type="store" data-reveal>
+            <div class="location-card__top">
+              <span class="location-card__no">05</span>
+              <span class="location-card__type">门店</span>
+            </div>
+            <h3>白鲸汽水厂参观中心</h3>
+            <p class="location-card__area">
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 14.5s4.5-4.1 4.5-7.5a4.5 4.5 0 1 0-9 0C3.5 10.4 8 14.5 8 14.5Z" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="8" cy="7" r="1.6" fill="currentColor"/></svg>
+              栖鹭湾 · 白鲸路 1987 号
+            </p>
+            <dl>
+              <div><dt>营业时间</dt><dd>10:00–17:00（周一闭馆）</dd></div>
+              <div><dt>到馆特色</dt><dd>看一瓶汽水从糖浆到封罐，出口处每人送一罐，不玩虚的。</dd></div>
+            </dl>
+            <div class="location-card__foot">
+              <span class="location-card__tag"># 手搓源头</span>
+              <span class="location-card__mark" aria-hidden="true">05</span>
+            </div>
+          </article>
+
+          <article class="location-card location-card--lime" data-type="store" data-reveal>
+            <div class="location-card__top">
+              <span class="location-card__no">06</span>
+              <span class="location-card__type">门店</span>
+            </div>
+            <h3>珊瑚湾沙滩小卖部</h3>
+            <p class="location-card__area">
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 14.5s4.5-4.1 4.5-7.5a4.5 4.5 0 1 0-9 0C3.5 10.4 8 14.5 8 14.5Z" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="8" cy="7" r="1.6" fill="currentColor"/></svg>
+              珊瑚湾 · 沙滩木栈道口
+            </p>
+            <dl>
+              <div><dt>营业时间</dt><dd>10:00–19:00（看日落顺延）</dd></div>
+              <div><dt>到店特色</dt><dd>冲脚池旁边，冰桶里泡着五种口味。第二瓶半价，认真的。</dd></div>
+            </dl>
+            <div class="location-card__foot">
+              <span class="location-card__tag"># 日落限定</span>
+              <span class="location-card__mark" aria-hidden="true">06</span>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- 页脚 -->
+  <footer class="site-footer" id="siteFooter">
+    <div class="site-footer__wave" aria-hidden="true">
+      <svg viewBox="0 0 1440 70" preserveAspectRatio="none"><path d="M0 42C120 8 240 8 360 38C480 68 600 68 720 38C840 8 960 8 1080 38C1200 68 1320 68 1440 34V70H0Z" fill="var(--theme-soft)"/></svg>
+    </div>
+
+    <div class="container">
+      <div class="site-footer__grid">
+        <div class="site-footer__brand">
+          <a class="brand brand--footer" href="#home" aria-label="回到白鲸汽水首页">
+            <span class="brand__logo-wrap"><img class="brand__logo" src="logo.svg" width="46" height="46" alt=""></span>
+            <span class="brand__text"><strong>白鲸汽水</strong><small>BELUGA SODA</small></span>
+          </a>
+          <p>1987 年生于澄湾市青柠港。气够足，不烧心；每一口，都刚刚好。</p>
+          <div class="hotline">
+            <span>订水热线（澄湾市内）</span>
+            <a href="tel:000-1987-0000">000-1987-0000</a>
+            <small>每天 09:00–21:00 · 白鲸娘偶尔接听</small>
+          </div>
+        </div>
+
+        <nav class="site-footer__col" aria-label="页脚导航">
+          <h3>逛一逛</h3>
+          <ul>
+            <li><a href="#home">首页</a></li>
+            <li><a href="#flavors">五种口味</a></li>
+            <li><a href="#lab">汽水实验室</a></li>
+            <li><a href="#story">品牌故事</a></li>
+            <li><a href="#find">找到我们</a></li>
+          </ul>
+        </nav>
+
+        <div class="site-footer__col">
+          <h3>澄湾友情链接</h3>
+          <ul>
+            <li><a href="#" data-host="tide.world">潮汐交通 <span aria-hidden="true">↗</span></a></li>
+            <li><a href="#" data-host="morningpost.world">澄湾晨报 <span aria-hidden="true">↗</span></a></li>
+            <li><a href="#" data-host="tidemind.world">汐灵智能 <span aria-hidden="true">↗</span></a></li>
+          </ul>
+        </div>
+
+        <div class="site-footer__col site-footer__weather">
+          <h3>今日澄湾</h3>
+          <p class="footer-weather"><span class="footer-weather__sun" aria-hidden="true"></span>晴 · 24°C · 海风 3 级</p>
+          <p>连续第 <strong>328</strong> 个晴天。<br>适合开罐，适合碰瓶，适合什么都不干。</p>
+          <span class="sticker sticker--lime">已老实，求补货</span>
+        </div>
+      </div>
+
+      <div class="site-footer__bottom">
+        <p>© 2026 白鲸汽水 BELUGA SODA · 保留所有刚刚好。</p>
+        <p class="site-footer__legal">
+          <span>澄湾网备 1987-0001 号</span>
+          <span>本网站为澄湾市虚构品牌展示，所有口味、点位与热线均为设定。</span>
+        </p>
+        <a class="site-footer__top" href="#home">回到顶部 <span aria-hidden="true">↑</span></a>
+      </div>
+    </div>
+  </footer>
+
+  <!-- 营养成分弹窗 -->
+  <dialog class="nutrition-dialog" id="nutritionDialog" aria-labelledby="nutritionTitle">
+    <div class="dialog__inner">
+      <div class="dialog__head">
+        <div>
+          <p class="eyebrow"><span class="eyebrow__dot" aria-hidden="true"></span>营养成分表</p>
+          <h3 id="nutritionTitle">每 100ml，刚刚好的底气。</h3>
+        </div>
+        <button class="icon-btn" id="closeNutrition" type="button" aria-label="关闭营养成分表">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5l10 10M15 5 5 15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        </button>
+      </div>
+
+      <div class="dialog__scroll" tabindex="0" role="region" aria-label="营养成分数据表，可横向滚动">
+        <table class="nutrition-table">
+          <caption class="sr-only">白鲸汽水经典系列每 100ml 营养成分</caption>
+          <thead>
+            <tr>
+              <th scope="col">项目</th>
+              <th scope="col">海盐青柠</th>
+              <th scope="col">白桃气泡</th>
+              <th scope="col">荔枝薄荷</th>
+              <th scope="col">柚子苏打</th>
+              <th scope="col">白饭海盐·限定</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><th scope="row">能量</th><td>112 kJ</td><td>128 kJ</td><td>104 kJ</td><td>96 kJ</td><td>142 kJ</td></tr>
+            <tr><th scope="row">蛋白质</th><td>0 g</td><td>0 g</td><td>0 g</td><td>0 g</td><td>0.2 g</td></tr>
+            <tr><th scope="row">脂肪</th><td>0 g</td><td>0 g</td><td>0 g</td><td>0 g</td><td>0 g</td></tr>
+            <tr><th scope="row">碳水化合物</th><td>8.4 g</td><td>9.6 g</td><td>7.8 g</td><td>7.2 g</td><td>11.2 g</td></tr>
+            <tr><th scope="row">糖</th><td>8.2 g</td><td>9.4 g</td><td>7.5 g</td><td>7.0 g</td><td>10.8 g</td></tr>
+            <tr><th scope="row">钠</th><td>42 mg</td><td>18 mg</td><td>16 mg</td><td>20 mg</td><td>55 mg</td></tr>
+            <tr><th scope="row">气泡感</th><td>5 / 5</td><td>3 / 5</td><td>4 / 5</td><td>4 / 5</td><td>3 / 5</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <p class="dialog__note">以上为经典系列每 100ml 的虚构演示数据；0 糖 0 卡系列营养成分以罐身标示为准。白饭海盐为限定联名款，含微量“碳水快乐因子”，请放心大笑。</p>
+    </div>
+  </dialog>
+
+  <!-- 跨站跳转提示 -->
+  <div class="toast" id="worldToast" role="status" aria-live="polite" aria-atomic="true"></div>
+</body>
+</html>

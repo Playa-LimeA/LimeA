@@ -1,4 +1,11 @@
-import { type ReactNode, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
+import {
+  type ReactNode,
+  useContext,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import { ChevronRight, CirclePlay, Flame, RefreshCw } from 'lucide-react';
 import ai from '../../icons/assistant.svg?url';
 import anime from '../../icons/anime.svg?url';
@@ -13,7 +20,8 @@ import house from '../../icons/home.svg?url';
 import own from '../../icons/person.svg?url';
 import { Brand, useWords } from '../../panels';
 import { sites, type Browser, type PublicWorld } from '../browser';
-import { includesQuery, type Entry } from '../feed';
+import type { Entry } from '../feed';
+import { SiteMatches } from '../use-world-search';
 import { videoEntries } from '../blibili/catalog';
 import { boardOf, boards, recommendations } from './catalog';
 import { compact, PostCard } from './posts';
@@ -166,9 +174,10 @@ function Listing({
   const t = useWords();
   const { page, go } = browser;
   const { query, filter = 'all' } = page;
+  const matches = useContext(SiteMatches);
   const selected = (Object.keys(boards) as Board[]).find((id) => id === filter);
   function posts() {
-    if (query) return entries.filter((e) => includesQuery(e, query));
+    if (query) return matches;
     if (selected) return entries.filter((e) => boardOf(e) === selected);
     if (filter === 'own') return entries.filter((e) => e.mine);
     if (filter === 'live') return entries.filter((e) => e.day);

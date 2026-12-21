@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>夜猫子小酒馆 NIGHT OWL TAVERN｜天亮之前，都算昨晚。</title>
+  <meta name="description" content="澄湾老街拐角的夜猫子小酒馆：特调、精酿与无酒精酒单，驻唱排期，还有一颗决定今晚谁请客的骰子。天亮之前，都算昨晚。">
+  <meta name="theme-color" content="#231942">
+  <link rel="icon" type="image/svg+xml" href="logo.svg">
+  <link rel="stylesheet" href="styles.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">跳到主要内容</a>
+
+  <header class="site-header">
+    <div class="container header__inner">
+      <a class="brand" href="#top" aria-label="夜猫子小酒馆首页">
+        <img src="logo.svg" width="44" height="44" alt="">
+        <span class="brand__text">
+          <strong>夜猫子小酒馆</strong>
+          <small>NIGHT OWL TAVERN</small>
+        </span>
+      </a>
+      <nav class="nav" aria-label="主导航">
+        <a href="#menu">酒单</a>
+        <a href="#live">驻唱排期</a>
+        <a href="#dice">摇骰子</a>
+      </nav>
+      <p class="open-pill" id="openState">今晚 18:00 开门</p>
+    </div>
+  </header>
+
+  <main id="main">
+    <!-- Hero -->
+    <section class="hero" id="top" aria-labelledby="hero-title">
+      <div class="container hero__grid">
+        <div class="hero__copy">
+          <p class="kicker">澄湾老街 · 7 号拐角 · 地下一层</p>
+          <h1 id="hero-title">天亮之前，<br><span class="neon">都算昨晚。</span></h1>
+          <p class="hero__lead">一间开在老街拐角的小酒馆。霓虹亮起，调酒师开始摇壶，驻唱抱着木吉他试音。这里不查你几点下班，也不催你几点回家——天亮之前，都算昨晚。</p>
+          <div class="hero__actions">
+            <a class="btn btn--primary" href="#menu">今晚喝点什么</a>
+            <a class="btn btn--ghost" href="#live">看看驻唱排期</a>
+          </div>
+          <ul class="hero__meta" aria-label="营业速览">
+            <li><span>营业</span><strong>18:00 – 02:00</strong></li>
+            <li><span>店休</span><strong>周一、周二</strong></li>
+            <li><span>低消</span><strong>一杯就好</strong></li>
+          </ul>
+        </div>
+
+        <div class="hero__visual">
+          <figure class="hero__photo">
+            <img src="images/hero.jpg" width="1600" height="900" alt="深夜的夜猫子小酒馆，调酒师在霓虹猫头鹰灯牌下摇壶，吧台边两位朋友举着鸡尾酒杯碰杯">
+          </figure>
+          <span class="neon-tag neon-tag--pink">OPEN · 18:00 — 02:00</span>
+          <span class="neon-tag neon-tag--cyan">第 328 个晴夜</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 酒单 -->
+    <section class="section menu" id="menu" aria-labelledby="menu-title">
+      <div class="container">
+        <div class="section-head reveal">
+          <div>
+            <p class="eyebrow">01 / 今晚酒单</p>
+            <h2 id="menu-title">先点一杯，<br>故事慢慢讲。</h2>
+          </div>
+          <p class="section-head__note">特调每季换三款，精酿常驻三款，无酒精也一样认真。理性饮酒，微醺就好。</p>
+        </div>
+
+        <div class="tabs reveal" role="tablist" aria-label="选择酒单分类">
+          <button class="tab is-active" id="tab-special" type="button" role="tab" aria-selected="true" aria-controls="panel-special" tabindex="0">特调 <span>3</span></button>
+          <button class="tab" id="tab-craft" type="button" role="tab" aria-selected="false" aria-controls="panel-craft" tabindex="-1">精酿 <span>3</span></button>
+          <button class="tab" id="tab-zero" type="button" role="tab" aria-selected="false" aria-controls="panel-zero" tabindex="-1">无酒精 <span>3</span></button>
+        </div>
+
+        <div class="drink-panel is-anim" id="panel-special" role="tabpanel" aria-labelledby="tab-special" tabindex="0">
+          <div class="drink-grid">
+            <article class="drink-card">
+              <div class="drink-card__top"><span class="drink-card__tag">12% vol</span><span class="drink-card__price">¥58</span></div>
+              <h3>夜猫子酸</h3>
+              <p class="drink-card__en">NIGHT OWL SOUR</p>
+              <p class="drink-card__desc">先酸后甜，泡沫绵密，像把一整晚的困意摇醒了。</p>
+              <p class="drink-card__mix">金酒 · 接骨木花 · 青柠 · 蛋白霜</p>
+            </article>
+            <article class="drink-card">
+              <div class="drink-card__top"><span class="drink-card__tag">15% vol</span><span class="drink-card__price">¥62</span></div>
+              <h3>昨日延长线</h3>
+              <p class="drink-card__en">YESTERDAY EXTENDED</p>
+              <p class="drink-card__desc">茶香压住烈度，适合想把今天再拖一会儿的人。</p>
+              <p class="drink-card__mix">威士忌 · 乌龙茶 · 蜂蜜 · 橙皮</p>
+            </article>
+            <article class="drink-card">
+              <div class="drink-card__top"><span class="drink-card__tag">10% vol</span><span class="drink-card__price">¥60</span></div>
+              <h3>粉色凌晨</h3>
+              <p class="drink-card__en">PINK 02:00</p>
+              <p class="drink-card__desc">气泡很细，颜色很显眼，喝完刚好敢去点歌。</p>
+              <p class="drink-card__mix">龙舌兰 · 西柚 · 海盐 · 苏打</p>
+            </article>
+          </div>
+        </div>
+
+        <div class="drink-panel" id="panel-craft" role="tabpanel" aria-labelledby="tab-craft" tabindex="0" hidden>
+          <div class="drink-grid">
+            <article class="drink-card">
+              <div class="drink-card__top"><span class="drink-card__tag">6.5% vol · 45 IBU</span><span class="drink-card__price">¥48</span></div>
+              <h3>猫头鹰 IPA</h3>
+              <p class="drink-card__en">OWL IPA</p>
+              <p class="drink-card__desc">酒花香气冲在前面，苦味收得干净，越喝越清醒。</p>
+              <p class="drink-card__mix">柑橘 · 松针 · 麦芽</p>
+            </article>
+            <article class="drink-card">
+              <div class="drink-card__top"><span class="drink-card__tag">5.0% vol</span><span class="drink-card__price">¥42</span></div>
+              <h3>深夜小麦</h3>
+              <p class="drink-card__en">MIDNIGHT WHEAT</p>
+              <p class="drink-card__desc">浑浊绵软，像一口液体面包，顺口也不烧心。</p>
+              <p class="drink-card__mix">香蕉 · 丁香 · 小麦</p>
+            </article>
+            <article class="drink-card">
+              <div class="drink-card__top"><span class="drink-card__tag">5.8% vol</span><span class="drink-card__price">¥52</span></div>
+              <h3>黑猫世涛</h3>
+              <p class="drink-card__en">BLACK CAT STOUT</p>
+              <p class="drink-card__desc">厚、滑、微苦，喝完想把外套裹紧一点。</p>
+              <p class="drink-card__mix">可可 · 烘焙咖啡 · 燕麦</p>
+            </article>
+          </div>
+        </div>
+
+        <div class="drink-panel" id="panel-zero" role="tabpanel" aria-labelledby="tab-zero" tabindex="0" hidden>
+          <div class="drink-grid">
+            <article class="drink-card">
+              <div class="drink-card__top"><span class="drink-card__tag drink-card__tag--zero">0% vol</span><span class="drink-card__price">¥32</span></div>
+              <h3>假睡莫吉托</h3>
+              <p class="drink-card__en">FAKE SLEEP MOJITO</p>
+              <p class="drink-card__desc">清醒版的微醺氛围，青柠薄荷管够，明早不会后悔。</p>
+              <p class="drink-card__mix">青柠 · 薄荷 · 苏打</p>
+            </article>
+            <article class="drink-card">
+              <div class="drink-card__top"><span class="drink-card__tag drink-card__tag--zero">0% vol</span><span class="drink-card__price">¥34</span></div>
+              <h3>零度日出</h3>
+              <p class="drink-card__en">ZERO SUNRISE</p>
+              <p class="drink-card__desc">苦甜交织，颜色像凌晨四点还没亮透的天。</p>
+              <p class="drink-card__mix">血橙 · 汤力水 · 迷迭香</p>
+            </article>
+            <article class="drink-card">
+              <div class="drink-card__top"><span class="drink-card__tag drink-card__tag--zero">0% vol</span><span class="drink-card__price">¥28</span></div>
+              <h3>热牛奶肉桂</h3>
+              <p class="drink-card__en">WARM MILK & CINNAMON</p>
+              <p class="drink-card__desc">暖、甜、安神。喝完已老实，准备回家睡觉。</p>
+              <p class="drink-card__mix">全脂牛奶 · 肉桂 · 蜂蜜</p>
+            </article>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 驻唱排期 -->
+    <section class="section live" id="live" aria-labelledby="live-title">
+      <div class="container">
+        <div class="section-head reveal">
+          <div>
+            <p class="eyebrow">02 / 驻唱排期</p>
+            <h2 id="live-title">周四到周日，<br>舞台灯准时亮起。</h2>
+          </div>
+          <p class="section-head__note">驻唱 21:30 开始，唱到末班车之前。免票入场，点一杯就能坐整晚。周一至周三舞台休息。</p>
+        </div>
+
+        <div class="live-grid reveal" id="liveGrid">
+          <article class="day-card" data-day="4">
+            <span class="day-card__day">周四 THU</span>
+            <h3>阿汐 &amp; 木吉他</h3>
+            <p class="day-card__style">民谣与海风</p>
+            <p class="day-card__time">21:30 – 23:30</p>
+          </article>
+          <article class="day-card" data-day="5">
+            <span class="day-card__day">周五 FRI</span>
+            <h3>蓝调双子</h3>
+            <p class="day-card__style">Jazz 二重奏</p>
+            <p class="day-card__time">21:30 – 23:30</p>
+          </article>
+          <article class="day-card" data-day="6">
+            <span class="day-card__day">周六 SAT</span>
+            <h3>夜猫乐队</h3>
+            <p class="day-card__style">City Pop 现场</p>
+            <p class="day-card__time">21:30 – 00:00</p>
+          </article>
+          <article class="day-card" data-day="0">
+            <span class="day-card__day">周日 SUN</span>
+            <h3>慢慢先生</h3>
+            <p class="day-card__style">点歌台开放</p>
+            <p class="day-card__time">21:00 – 23:00</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- 摇骰子小游戏 -->
+    <section class="section dice" id="dice" aria-labelledby="dice-title">
+      <div class="container dice__inner">
+        <div class="dice__copy reveal">
+          <p class="eyebrow">03 / 今晚手气</p>
+          <h2 id="dice-title">摇一把骰子，<br>决定今晚谁请客。</h2>
+          <p>两颗骰子定不了终身，但足够决定下一轮谁买单。点一下，让手气说话——输了别赖酒，赢了别声张。</p>
+          <button class="btn btn--primary" id="rollBtn" type="button">摇骰子</button>
+          <p class="dice__count" id="rollCount">已经摇了 0 次，骰子还热着。</p>
+        </div>
+
+        <div class="dice__stage reveal">
+          <div class="dice-pair" id="dicePair" aria-hidden="true">
+            <span class="die" id="die1" data-value="0"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
+            <span class="die" id="die2" data-value="0"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
+          </div>
+          <p class="dice__total">点数 <strong id="diceSum" aria-live="polite">—</strong></p>
+          <p class="dice__comment" id="diceComment" aria-live="polite">还没摇，手气都藏在骰子里。</p>
+          <p class="dice__hint">* 本游戏纯属娱乐，不兑换任何酒水与免单。</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <div class="site-footer__grid">
+        <div class="site-footer__brand">
+          <a class="brand brand--footer" href="#top" aria-label="回到夜猫子小酒馆首页">
+            <img src="logo.svg" width="44" height="44" alt="">
+            <span class="brand__text"><strong>夜猫子小酒馆</strong><small>NIGHT OWL TAVERN</small></span>
+          </a>
+          <p>天亮之前，都算昨晚。老街拐角地下一层，霓虹亮着，位子留着。</p>
+        </div>
+        <nav class="site-footer__col" aria-label="页脚导航">
+          <h3>逛一逛</h3>
+          <ul>
+            <li><a href="#menu">今晚酒单</a></li>
+            <li><a href="#live">驻唱排期</a></li>
+            <li><a href="#dice">摇骰子</a></li>
+          </ul>
+        </nav>
+        <div class="site-footer__col">
+          <h3>澄湾友链</h3>
+          <ul>
+            <li><a href="#" data-host="limecoffee.world">青柠咖啡</a></li>
+            <li><a href="#" data-host="arcade.world">像素游戏厅</a></li>
+            <li><a href="#" data-host="radio328.world">潮汐FM</a></li>
+          </ul>
+        </div>
+        <div class="site-footer__col">
+          <h3>今日澄湾</h3>
+          <p class="footer-weather">晴 · 24°C · 夜风 3 级</p>
+          <p>连续第 <strong>328</strong> 个晴天。今晚也适合坐到打烊，再沿着老街慢慢走回家。</p>
+        </div>
+      </div>
+      <div class="site-footer__bottom">
+        <p>© 2026 夜猫子小酒馆 NIGHT OWL TAVERN · 天亮之前，都算昨晚。</p>
+        <p>澄湾网备 2026-0927 号 · 本网站为澄湾市虚构站点，酒单、排期与骰子评语均为设定。未成年人请勿饮酒。</p>
+      </div>
+    </div>
+  </footer>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" aria-atomic="true"></div>
+</body>
+</html>

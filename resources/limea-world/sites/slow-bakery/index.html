@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>慢慢面包房 SLOW BAKERY｜面团醒得慢，日子过得软。</title>
+  <meta name="description" content="澄湾老街拐角的慢慢面包房：每日出炉时刻表、六款常驻面包图鉴与门店信息。面团醒得慢，日子过得软。">
+  <meta name="theme-color" content="#8B5E34">
+  <link rel="icon" type="image/svg+xml" href="logo.svg">
+  <link rel="stylesheet" href="styles.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">跳到主要内容</a>
+
+  <header class="site-header">
+    <div class="container header__inner">
+      <a class="brand" href="#top" aria-label="慢慢面包房首页">
+        <img src="logo.svg" width="44" height="44" alt="">
+        <span class="brand__text">
+          <strong>慢慢面包房</strong>
+          <small>SLOW BAKERY · 老街 17 号</small>
+        </span>
+      </a>
+      <nav class="nav" aria-label="主导航">
+        <a href="#bakes">出炉时刻</a>
+        <a href="#atlas">面包图鉴</a>
+        <a href="#visit">门店</a>
+      </nav>
+      <p class="next-pill" id="nextBakePill">下一炉 07:00 · 黄油可颂</p>
+    </div>
+  </header>
+
+  <main id="main">
+    <!-- Hero -->
+    <section class="hero" id="top" aria-labelledby="hero-title">
+      <div class="hero__blob hero__blob--1" aria-hidden="true"></div>
+      <div class="hero__blob hero__blob--2" aria-hidden="true"></div>
+      <div class="container hero__grid">
+        <div class="hero__copy">
+          <p class="badge">老街 17 号 · 每日 07:00 开炉</p>
+          <h1 id="hero-title">面团醒得慢，<br>日子过得<span class="mark">软</span>。</h1>
+          <p class="hero__lead">慢慢面包房开在澄湾老街的拐角，只有一间铺面、一台老烤箱和一块从不催人的面团。每天六炉，卖完就收，剩下的时间用来发呆和等它发酵。</p>
+          <div class="hero__actions">
+            <a class="btn btn--primary" href="#bakes">看今日出炉时刻</a>
+            <a class="btn btn--ghost" href="#atlas">翻翻面包图鉴</a>
+          </div>
+          <ul class="hero__icons" aria-label="店里的招牌面包">
+            <li>
+              <svg viewBox="0 0 64 48" aria-hidden="true"><path d="M10 34c0-14 10-24 22-24s22 10 22 24c-7-4-11-10-12-16-4 7-9 10-10 10s-6-3-10-10c-1 6-5 12-12 16Z" fill="#F3D08A" stroke="#8B5E34" stroke-width="3" stroke-linejoin="round"/><path d="M26 18c0 5 2 8 6 10M38 18c0 5-2 8-6 10" fill="none" stroke="#8B5E34" stroke-width="2.4" stroke-linecap="round"/></svg>
+              <span>可颂</span>
+            </li>
+            <li>
+              <svg viewBox="0 0 64 48" aria-hidden="true"><path d="M14 20c0-6 5-10 11-10 3-4 11-4 14 0 6 0 11 4 11 10v16a5 5 0 0 1-5 5H19a5 5 0 0 1-5-5Z" fill="#F3D08A" stroke="#8B5E34" stroke-width="3" stroke-linejoin="round"/><rect x="27" y="22" width="10" height="9" rx="2" fill="#8B5E34"/></svg>
+              <span>吐司</span>
+            </li>
+            <li>
+              <svg viewBox="0 0 64 48" aria-hidden="true"><path d="M12 34c-4-4 10-20 24-26 6-3 12-1 14 3s-2 10-8 14C30 34 16 38 12 34Z" fill="#F3D08A" stroke="#8B5E34" stroke-width="3" stroke-linejoin="round"/><path d="M22 27l5 4M30 20l5 4M38 14l5 4" fill="none" stroke="#8B5E34" stroke-width="2.4" stroke-linecap="round"/></svg>
+              <span>法棍</span>
+            </li>
+          </ul>
+        </div>
+
+        <div class="hero__visual">
+          <figure class="hero__photo">
+            <img src="images/hero.jpg" width="1600" height="900" alt="清晨的慢慢面包房，店员端着刚出炉的可颂与吐司，穿奶油色连衣裙的少女在柜台前指着面包挑选">
+          </figure>
+          <span class="sticker sticker--hot">刚出炉，烫手</span>
+          <span class="sticker sticker--soft">慢慢来，比较快</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 今日出炉时刻表 -->
+    <section class="section bakes" id="bakes" aria-labelledby="bakes-title">
+      <div class="container">
+        <div class="section-head reveal">
+          <div>
+            <p class="eyebrow">01 / 今日出炉时刻表</p>
+            <h2 id="bakes-title">每一炉，<br>都有它自己的时间。</h2>
+          </div>
+          <p class="section-head__note">高亮的是下一炉。面包出炉后放凉十分钟最好吃，别急着咬。</p>
+        </div>
+
+        <p class="bake-hint" id="bakeHint" role="status" aria-live="polite">正在看烤箱……</p>
+
+        <ol class="bake-grid reveal" id="bakeGrid">
+          <li class="bake-card" data-time="07:00" data-name="黄油可颂">
+            <span class="bake-card__flag">等待出炉</span>
+            <time class="bake-card__time">07:00</time>
+            <h3>黄油可颂</h3>
+            <p>第一炉，酥皮最响</p>
+          </li>
+          <li class="bake-card" data-time="08:30" data-name="山形吐司">
+            <span class="bake-card__flag">等待出炉</span>
+            <time class="bake-card__time">08:30</time>
+            <h3>山形吐司</h3>
+            <p>切厚片，抹黄油</p>
+          </li>
+          <li class="bake-card" data-time="10:00" data-name="海盐贝果">
+            <span class="bake-card__flag">等待出炉</span>
+            <time class="bake-card__time">10:00</time>
+            <h3>海盐贝果</h3>
+            <p>越嚼越香</p>
+          </li>
+          <li class="bake-card" data-time="12:30" data-name="乡村法棍">
+            <span class="bake-card__flag">等待出炉</span>
+            <time class="bake-card__time">12:30</time>
+            <h3>乡村法棍</h3>
+            <p>外脆里韧，会唱歌</p>
+          </li>
+          <li class="bake-card" data-time="15:00" data-name="肉桂卷">
+            <span class="bake-card__flag">等待出炉</span>
+            <time class="bake-card__time">15:00</time>
+            <h3>肉桂卷</h3>
+            <p>下午茶的最佳搭子</p>
+          </li>
+          <li class="bake-card" data-time="16:30" data-name="黄油小餐包">
+            <span class="bake-card__flag">等待出炉</span>
+            <time class="bake-card__time">16:30</time>
+            <h3>黄油小餐包</h3>
+            <p>一袋四个，趁热吃</p>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <!-- 面包图鉴 -->
+    <section class="section atlas" id="atlas" aria-labelledby="atlas-title">
+      <div class="container">
+        <div class="section-head reveal">
+          <div>
+            <p class="eyebrow">02 / 面包图鉴</p>
+            <h2 id="atlas-title">点一下，<br>看看它的价格和脾气。</h2>
+          </div>
+          <p class="section-head__note">六款常驻面包，每一款都有自己的出炉时间和最佳吃法。</p>
+        </div>
+
+        <div class="atlas__grid reveal">
+          <div class="atlas__detail">
+            <figure class="atlas__photo">
+              <img src="images/detail.jpg" width="1600" height="900" loading="lazy" alt="清晨木托盘上的可颂与厚吐司特写，黄油正在融化，阳光洒下窗格光影">
+            </figure>
+            <div class="atlas__panel" id="breadPanel" aria-live="polite">
+              <div class="atlas__panel-top">
+                <span class="atlas__index" id="breadIndex">01 / 06</span>
+                <span class="atlas__price" id="breadPrice">¥14</span>
+              </div>
+              <h3 id="breadName">黄油可颂</h3>
+              <p class="atlas__time">出炉 <span id="breadTime">07:00</span></p>
+              <dl>
+                <div><dt>口感</dt><dd id="breadTexture">二十七层酥皮，咬下去会掉渣。奶香先到，黄油味慢慢跟上，最后一口最舍不得。</dd></div>
+                <div><dt>搭配</dt><dd id="breadPair">配一杯热美式，趁热吃，别顾着拍照。</dd></div>
+              </dl>
+            </div>
+          </div>
+
+          <div class="bread-grid" id="breadGrid" role="group" aria-label="选择面包查看详情">
+            <button class="bread-card is-active" type="button" data-bread="croissant" aria-pressed="true">
+              <svg class="bread-card__icon" viewBox="0 0 64 48" aria-hidden="true"><path d="M10 34c0-14 10-24 22-24s22 10 22 24c-7-4-11-10-12-16-4 7-9 10-10 10s-6-3-10-10c-1 6-5 12-12 16Z" fill="#F3D08A" stroke="#8B5E34" stroke-width="3" stroke-linejoin="round"/><path d="M26 18c0 5 2 8 6 10M38 18c0 5-2 8-6 10" fill="none" stroke="#8B5E34" stroke-width="2.4" stroke-linecap="round"/></svg>
+              <span class="bread-card__name">黄油可颂</span>
+              <span class="bread-card__hint">点一下看价格</span>
+            </button>
+            <button class="bread-card" type="button" data-bread="toast" aria-pressed="false">
+              <svg class="bread-card__icon" viewBox="0 0 64 48" aria-hidden="true"><path d="M14 20c0-6 5-10 11-10 3-4 11-4 14 0 6 0 11 4 11 10v16a5 5 0 0 1-5 5H19a5 5 0 0 1-5-5Z" fill="#F3D08A" stroke="#8B5E34" stroke-width="3" stroke-linejoin="round"/><rect x="27" y="22" width="10" height="9" rx="2" fill="#8B5E34"/></svg>
+              <span class="bread-card__name">山形吐司</span>
+              <span class="bread-card__hint">点一下看价格</span>
+            </button>
+            <button class="bread-card" type="button" data-bread="bagel" aria-pressed="false">
+              <svg class="bread-card__icon" viewBox="0 0 64 48" aria-hidden="true"><circle cx="32" cy="24" r="16" fill="#F3D08A" stroke="#8B5E34" stroke-width="3"/><circle cx="32" cy="24" r="5.5" fill="#FFF8EA" stroke="#8B5E34" stroke-width="3"/><g fill="#8B5E34"><circle cx="22" cy="15" r="1.4"/><circle cx="42" cy="16" r="1.4"/><circle cx="44" cy="30" r="1.4"/><circle cx="21" cy="32" r="1.4"/><circle cx="32" cy="11" r="1.4"/></g></svg>
+              <span class="bread-card__name">海盐贝果</span>
+              <span class="bread-card__hint">点一下看价格</span>
+            </button>
+            <button class="bread-card" type="button" data-bread="baguette" aria-pressed="false">
+              <svg class="bread-card__icon" viewBox="0 0 64 48" aria-hidden="true"><path d="M12 34c-4-4 10-20 24-26 6-3 12-1 14 3s-2 10-8 14C30 34 16 38 12 34Z" fill="#F3D08A" stroke="#8B5E34" stroke-width="3" stroke-linejoin="round"/><path d="M22 27l5 4M30 20l5 4M38 14l5 4" fill="none" stroke="#8B5E34" stroke-width="2.4" stroke-linecap="round"/></svg>
+              <span class="bread-card__name">乡村法棍</span>
+              <span class="bread-card__hint">点一下看价格</span>
+            </button>
+            <button class="bread-card" type="button" data-bread="cinnaroll" aria-pressed="false">
+              <svg class="bread-card__icon" viewBox="0 0 64 48" aria-hidden="true"><circle cx="32" cy="24" r="17" fill="#F3D08A" stroke="#8B5E34" stroke-width="3"/><path d="M32 24c0-3 4-3 4 0 0 5-7 5-7 0 0-8 11-8 11 0 0 6-6 10-12 8" fill="none" stroke="#8B5E34" stroke-width="2.6" stroke-linecap="round"/></svg>
+              <span class="bread-card__name">肉桂卷</span>
+              <span class="bread-card__hint">点一下看价格</span>
+            </button>
+            <button class="bread-card" type="button" data-bread="buns" aria-pressed="false">
+              <svg class="bread-card__icon" viewBox="0 0 64 48" aria-hidden="true"><circle cx="18" cy="30" r="10" fill="#F3D08A" stroke="#8B5E34" stroke-width="3"/><circle cx="46" cy="30" r="10" fill="#F3D08A" stroke="#8B5E34" stroke-width="3"/><circle cx="32" cy="24" r="11" fill="#F3D08A" stroke="#8B5E34" stroke-width="3"/></svg>
+              <span class="bread-card__name">黄油小餐包</span>
+              <span class="bread-card__hint">点一下看价格</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 门店信息 -->
+    <section class="visit" id="visit" aria-labelledby="visit-title">
+      <div class="container">
+        <div class="visit__head reveal">
+          <div>
+            <p class="eyebrow eyebrow--light">03 / 门店</p>
+            <h2 id="visit-title">闻到黄油香，<br>就说明快到了。</h2>
+          </div>
+          <p class="visit__quote">“面团醒得慢，日子过得软。别催它，也别催自己。”</p>
+        </div>
+
+        <div class="visit__grid reveal">
+          <article class="visit-card">
+            <h3>地址</h3>
+            <p>澄湾市 老街 17 号<br>青柠咖啡斜对面，门口放着一只藤编面包篮。</p>
+          </article>
+          <article class="visit-card">
+            <h3>营业时间</h3>
+            <p>每日 07:00–19:00<br>周一揉面日不营业，烤箱也要休息。</p>
+          </article>
+          <article class="visit-card">
+            <h3>到店提示</h3>
+            <p>下午四点半后吐司常售罄。<br>出炉前十分钟最香，欢迎在门口闻一会儿。</p>
+          </article>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <div class="site-footer__grid">
+        <div class="site-footer__brand">
+          <a class="brand brand--footer" href="#top" aria-label="回到慢慢面包房首页">
+            <img src="logo.svg" width="44" height="44" alt="">
+            <span class="brand__text"><strong>慢慢面包房</strong><small>SLOW BAKERY</small></span>
+          </a>
+          <p>面团醒得慢，日子过得软。老街拐角的一间小铺面，每天六炉，卖完就收。</p>
+        </div>
+        <nav class="site-footer__col" aria-label="页脚导航">
+          <h3>逛一逛</h3>
+          <ul>
+            <li><a href="#bakes">出炉时刻表</a></li>
+            <li><a href="#atlas">面包图鉴</a></li>
+            <li><a href="#visit">门店信息</a></li>
+          </ul>
+        </nav>
+        <div class="site-footer__col">
+          <h3>澄湾友链</h3>
+          <ul>
+            <li><a href="#" data-host="limecoffee.world">青柠咖啡</a></li>
+            <li><a href="#" data-host="tidebooks.world">潮汐书店</a></li>
+            <li><a href="#" data-host="wildflower.world">野花与鲸花店</a></li>
+          </ul>
+        </div>
+        <div class="site-footer__col">
+          <h3>今日澄湾</h3>
+          <p class="footer-weather">晴 · 24°C · 海风 3 级</p>
+          <p>连续第 <strong>328</strong> 个晴天。适合买一只可颂，坐在老街台阶上慢慢吃。</p>
+        </div>
+      </div>
+      <div class="site-footer__bottom">
+        <p>© 2026 慢慢面包房 SLOW BAKERY · 保留所有柔软。</p>
+        <p>澄湾网备 2026-0317 号 · 本网站为澄湾市虚构站点，出炉时刻与价格均为设定。</p>
+      </div>
+    </div>
+  </footer>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" aria-atomic="true"></div>
+</body>
+</html>

@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>澄湾市图书馆 · 安静一点，故事会自己走过来。</title>
+  <meta name="description" content="澄湾市图书馆官网：检索馆藏、查看借阅规则、本周活动与开放时间。">
+  <link rel="icon" type="image/svg+xml" href="logo.svg">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a class="skip" href="#main">跳到主要内容</a>
+
+  <header class="site-header" id="siteHeader">
+    <div class="wrap header-inner">
+      <a class="brand" href="#top" aria-label="澄湾市图书馆 首页">
+        <img src="logo.svg" alt="" width="40" height="40">
+        <span class="brand-text">
+          <strong>澄湾市图书馆</strong>
+          <small>CHENGWAN PUBLIC LIBRARY</small>
+        </span>
+      </a>
+      <button type="button" class="nav-toggle" id="navToggle" aria-expanded="false" aria-controls="siteNav">
+        <span></span><span></span><span></span>
+        <span class="sr-only">导航菜单</span>
+      </button>
+      <nav class="site-nav" id="siteNav" aria-label="主导航">
+        <a href="#catalog">馆藏检索</a>
+        <a href="#rules">借阅规则</a>
+        <a href="#events">本周活动</a>
+        <a href="#hours">开放时间</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <!-- 首屏：标语 + 借书卡 -->
+    <section class="hero" id="top">
+      <div class="wrap hero-grid">
+        <div class="hero-copy">
+          <p class="eyebrow"><span class="eyebrow-line"></span>澄湾市图书馆 · 建馆第 41 年</p>
+          <h1>安静一点，<br>故事会自己走过来。</h1>
+          <p class="hero-lead">窗外是连续第 328 个晴天，窗内是十二万册不着急的书。不用赶路，挑一本坐下，翻到哪页算哪页。</p>
+          <div class="hero-actions">
+            <a class="btn btn-solid" href="#catalog">检索馆藏</a>
+            <a class="btn btn-ghost" href="#events">本周活动</a>
+          </div>
+          <dl class="hero-stats">
+            <div><dt>在架藏书</dt><dd>12.8 万册</dd></div>
+            <div><dt>阅览座位</dt><dd>240 个</dd></div>
+            <div><dt>今日天气</dt><dd>晴 · 24°C</dd></div>
+          </dl>
+        </div>
+        <div class="hero-card" aria-hidden="true">
+          <div class="card-head"><span>澄湾市图书馆</span><span>借 书 卡</span></div>
+          <p class="card-no">NO. 0328 · 阅览室通用</p>
+          <h2 class="card-book">《潮间带手记》</h2>
+          <p class="card-meta">林听澜 著 · 索书号 I267/L541 · 二层 地方文献区</p>
+          <ul class="card-rows">
+            <li><span>03.02</span><span>03.09</span><em class="stamp">已归还</em></li>
+            <li><span>05.18</span><span>05.25</span><em class="stamp">已归还</em></li>
+            <li><span>11.30</span><span>应还 12.30</span><em class="stamp stamp-pending">在借中</em></li>
+          </ul>
+          <div class="card-foot"><span>请勿折页 · 请勿划线</span><span>拾光路 1 号</span></div>
+        </div>
+      </div>
+      <div class="wrap shelf" aria-hidden="true">
+        <i style="--h:76%;--c:#5B4636"></i><i style="--h:92%;--c:#C8A97E"></i><i style="--h:64%;--c:#3E6B89"></i>
+        <i style="--h:84%;--c:#7A7B4F"></i><i style="--h:58%;--c:#9A4B38"></i><i style="--h:88%;--c:#4F7A5B"></i>
+        <i style="--h:70%;--c:#3B4A6B"></i><i style="--h:96%;--c:#6B4A63"></i><i style="--h:62%;--c:#C8A97E"></i>
+        <i style="--h:80%;--c:#5B4636"></i><i style="--h:90%;--c:#9A4B38"></i><i style="--h:68%;--c:#4F7A5B"></i>
+        <i style="--h:82%;--c:#3E6B89"></i><i style="--h:72%;--c:#7A7B4F"></i>
+      </div>
+    </section>
+
+    <!-- 01 馆藏检索 -->
+    <section class="section catalog" id="catalog">
+      <div class="wrap">
+        <div class="section-head">
+          <p class="sec-no">01 / 馆藏检索</p>
+          <h2>在架的书，先替你翻一翻</h2>
+          <p class="sec-lead">输入书名、作者或索书号，卡片会立刻替你筛出来。看不中的，就当路过。</p>
+        </div>
+        <div class="search-box">
+          <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="10.5" cy="10.5" r="6.5"/>
+            <path d="M15.5 15.5 21 21"/>
+          </svg>
+          <label class="sr-only" for="catalogSearch">搜索馆藏</label>
+          <input id="catalogSearch" type="search" placeholder="试试「潮」「手搓」或索书号「I247」" autocomplete="off" spellcheck="false">
+          <button type="button" class="search-clear" id="catalogClear" hidden>清空</button>
+        </div>
+        <div class="catalog-bar">
+          <p id="catalogCount" aria-live="polite">共 8 本 · 当前显示 8 本</p>
+          <ul class="legend">
+            <li><i class="dot dot-on"></i>在架可借</li>
+            <li><i class="dot dot-out"></i>借出中</li>
+            <li><i class="dot dot-read"></i>仅限阅览</li>
+          </ul>
+        </div>
+        <ul class="book-list" id="catalogList">
+          <li class="book" data-keywords="潮间带手记 林听澜 i267/l541 二层 地方文献 散文">
+            <span class="spine" style="--c:#5B4636" aria-hidden="true"></span>
+            <div class="book-info">
+              <h3>潮间带手记</h3>
+              <p class="book-author">林听澜 著</p>
+              <p class="book-meta"><span>索书号 <b>I267/L541</b></span><span>二层 · 地方文献区</span></p>
+            </div>
+            <div class="book-side"><span class="status status-on">在架</span><button type="button" class="reserve" data-reserve>预留</button><em class="reserve-stamp" aria-hidden="true">已预留</em></div>
+          </li>
+          <li class="book" data-keywords="328 个晴天 周予安 i247.5/z812 一层 文学借阅 小说">
+            <span class="spine" style="--c:#C8A97E" aria-hidden="true"></span>
+            <div class="book-info">
+              <h3>328 个晴天</h3>
+              <p class="book-author">周予安 著</p>
+              <p class="book-meta"><span>索书号 <b>I247.5/Z812</b></span><span>一层 · 文学借阅区</span></p>
+            </div>
+            <div class="book-side"><span class="status status-on">在架</span><button type="button" class="reserve" data-reserve>预留</button><em class="reserve-stamp" aria-hidden="true">已预留</em></div>
+          </li>
+          <li class="book" data-keywords="蓝色大肥鱼爱吃白米饭 小汐 j228/x203 一层 少儿绘本 绘本">
+            <span class="spine" style="--c:#3E6B89" aria-hidden="true"></span>
+            <div class="book-info">
+              <h3>蓝色大肥鱼爱吃白米饭</h3>
+              <p class="book-author">小汐 绘</p>
+              <p class="book-meta"><span>索书号 <b>J228/X203</b></span><span>一层 · 少儿绘本区</span></p>
+            </div>
+            <div class="book-side"><span class="status status-out">借出 · 12.24 还</span><button type="button" class="reserve" data-reserve>预约</button><em class="reserve-stamp" aria-hidden="true">已预留</em></div>
+          </li>
+          <li class="book" data-keywords="澄湾潮汐表 2026 气象台 p732/c426 二层 工具书 年鉴">
+            <span class="spine" style="--c:#4F7A5B" aria-hidden="true"></span>
+            <div class="book-info">
+              <h3>澄湾潮汐表 2026</h3>
+              <p class="book-author">澄湾气象台 编</p>
+              <p class="book-meta"><span>索书号 <b>P732/C426</b></span><span>二层 · 工具书区</span></p>
+            </div>
+            <div class="book-side"><span class="status status-read">仅限阅览</span><button type="button" class="reserve" data-reserve>留座</button><em class="reserve-stamp" aria-hidden="true">已预留</em></div>
+          </li>
+          <li class="book" data-keywords="老街的十七种声音 沈默 i267/s396 一层 文学借阅 随笔">
+            <span class="spine" style="--c:#7A7B4F" aria-hidden="true"></span>
+            <div class="book-info">
+              <h3>老街的十七种声音</h3>
+              <p class="book-author">沈默 著</p>
+              <p class="book-meta"><span>索书号 <b>I267/S396</b></span><span>一层 · 文学借阅区</span></p>
+            </div>
+            <div class="book-side"><span class="status status-on">在架</span><button type="button" class="reserve" data-reserve>预留</button><em class="reserve-stamp" aria-hidden="true">已预留</em></div>
+          </li>
+          <li class="book" data-keywords="灯塔看守人日记 顾南舟 i247.5/g521 二层 地方文献 小说">
+            <span class="spine" style="--c:#9A4B38" aria-hidden="true"></span>
+            <div class="book-info">
+              <h3>灯塔看守人日记</h3>
+              <p class="book-author">顾南舟 著</p>
+              <p class="book-meta"><span>索书号 <b>I247.5/G521</b></span><span>二层 · 地方文献区</span></p>
+            </div>
+            <div class="book-side"><span class="status status-out">借出 · 12.27 还</span><button type="button" class="reserve" data-reserve>预约</button><em class="reserve-stamp" aria-hidden="true">已预留</em></div>
+          </li>
+          <li class="book" data-keywords="从零手搓一台收音机 陈夯 tn85/c321 三层 科技借阅 手作">
+            <span class="spine" style="--c:#3B4A6B" aria-hidden="true"></span>
+            <div class="book-info">
+              <h3>从零手搓一台收音机</h3>
+              <p class="book-author">陈夯 著</p>
+              <p class="book-meta"><span>索书号 <b>TN85/C321</b></span><span>三层 · 科技借阅区</span></p>
+            </div>
+            <div class="book-side"><span class="status status-on">在架</span><button type="button" class="reserve" data-reserve>预留</button><em class="reserve-stamp" aria-hidden="true">已预留</em></div>
+          </li>
+          <li class="book" data-keywords="慢慢来 比较快 苏从容 b84/s712 三层 社科借阅 心理">
+            <span class="spine" style="--c:#6B4A63" aria-hidden="true"></span>
+            <div class="book-info">
+              <h3>慢慢来，比较快</h3>
+              <p class="book-author">苏从容 著</p>
+              <p class="book-meta"><span>索书号 <b>B84/S712</b></span><span>三层 · 社科借阅区</span></p>
+            </div>
+            <div class="book-side"><span class="status status-on">在架</span><button type="button" class="reserve" data-reserve>预留</button><em class="reserve-stamp" aria-hidden="true">已预留</em></div>
+          </li>
+        </ul>
+        <div class="empty" id="catalogEmpty" hidden>
+          <p>书架上暂时没有匹配的书。</p>
+          <p class="empty-sub">换个关键词试试，或者让馆员帮你从闭架书库调一本，两天后到馆。</p>
+          <button type="button" class="btn btn-ghost" id="emptyReset">清空关键词</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 02 借阅规则 -->
+    <section class="section rules" id="rules">
+      <div class="wrap">
+        <div class="section-head section-head-light">
+          <p class="sec-no">02 / 借阅规则</p>
+          <h2>三张卡片，说清怎么借书</h2>
+          <p class="sec-lead">规则不多，也不必背。真忘了，服务台的馆员会再说一遍。</p>
+        </div>
+        <ol class="rule-list">
+          <li class="rule-card">
+            <span class="rule-tab">规则 01</span>
+            <h3>一次 5 本，借期 30 天</h3>
+            <p>到期前可续借一次，再陪你 15 天。逾期每天每本 0.1 元，封顶不超过书价，不烧心。</p>
+            <div class="rule-foot"><span>续借电话 0580-328 0101</span><em class="stamp">已阅</em></div>
+          </li>
+          <li class="rule-card">
+            <span class="rule-tab">规则 02</span>
+            <h3>读者证当场办，押金 100 元</h3>
+            <p>带身份证到一层服务台，三分钟办完，即办即借。退证时押金原路退回。</p>
+            <div class="rule-foot"><span>办理时间 09:00–17:00</span><em class="stamp">已阅</em></div>
+          </li>
+          <li class="rule-card">
+            <span class="rule-tab">规则 03</span>
+            <h3>安静，是最高级的礼貌</h3>
+            <p>阅览区请把手机调成静音，接电话移步门厅。幸福者退让，翻书声和哈欠除外。</p>
+            <div class="rule-foot"><span>自习区 三层东侧</span><em class="stamp">已阅</em></div>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <!-- 03 本周活动 -->
+    <section class="section events" id="events">
+      <div class="wrap">
+        <div class="section-head">
+          <p class="sec-no">03 / 本周活动</p>
+          <h2>这周有三场，坐得下</h2>
+          <p class="sec-lead">12 月 21 日至 12 月 27 日 · 全部免费，提前十分钟现场签到即可。</p>
+        </div>
+        <ul class="event-list">
+          <li class="event">
+            <div class="event-date"><span>12 月</span><strong>26</strong><span>周六</span></div>
+            <div class="event-body">
+              <p class="event-tag">新书分享会</p>
+              <h3>《328 个晴天》作者见面会</h3>
+              <p class="event-meta">14:30 · 二层分享厅 · 嘉宾 周予安 · 限 60 人</p>
+            </div>
+            <span class="event-state">余 9 席</span>
+          </li>
+          <li class="event">
+            <div class="event-date"><span>12 月</span><strong>27</strong><span>周日</span></div>
+            <div class="event-body">
+              <p class="event-tag">亲子共读</p>
+              <h3>绘本共读：《蓝色大肥鱼爱吃白米饭》</h3>
+              <p class="event-meta">10:00 · 一层少儿绘本区 · 领读 小汐 · 适合 4–8 岁</p>
+            </div>
+            <span class="event-state">余 12 席</span>
+          </li>
+          <li class="event">
+            <div class="event-date"><span>12 月</span><strong>27</strong><span>周日</span></div>
+            <div class="event-body">
+              <p class="event-tag">手作小课堂</p>
+              <h3>从零手搓一台收音机</h3>
+              <p class="event-meta">15:00 · 三层手作区 · 主讲 陈夯 · 材料费 20 元</p>
+            </div>
+            <span class="event-state event-state-full">已约满</span>
+          </li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- 04 开放时间 -->
+    <section class="section hours" id="hours">
+      <div class="wrap hours-grid">
+        <div class="hours-main">
+          <div class="section-head">
+            <p class="sec-no">04 / 开放时间</p>
+            <h2>门开着，或者快开了</h2>
+          </div>
+          <dl class="hours-list">
+            <div class="hours-row is-today"><dt>周一 <span>今日</span></dt><dd>闭馆整理 · 还书箱照常开放</dd></div>
+            <div class="hours-row"><dt>周二至周五</dt><dd>09:00 – 21:00</dd></div>
+            <div class="hours-row"><dt>周六、周日</dt><dd>09:00 – 18:00</dd></div>
+            <div class="hours-row"><dt>法定节假日</dt><dd>10:00 – 17:00</dd></div>
+          </dl>
+          <p class="hours-note">闭馆前 15 分钟停止入馆；三层自习区每周五延时至 22:00。</p>
+        </div>
+        <aside class="visit-card">
+          <h3>到馆一趟</h3>
+          <dl>
+            <div><dt>地址</dt><dd>澄湾市澄海区拾光路 1 号</dd></div>
+            <div><dt>电话</dt><dd>0580-328 0101</dd></div>
+            <div><dt>公交</dt><dd>潮汐交通 2 路「图书馆站」下车即到</dd></div>
+            <div><dt>单车</dt><dd>青柠单车还车点就在东门梧桐树下</dd></div>
+          </dl>
+          <p class="visit-tip">今天晴，24°C。从老街慢慢走过来大约十二分钟，树荫够用。</p>
+        </aside>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-grid">
+      <div class="footer-brand">
+        <a class="brand" href="#top" aria-label="回到页面顶部">
+          <img src="logo.svg" alt="" width="36" height="36">
+          <span class="brand-text">
+            <strong>澄湾市图书馆</strong>
+            <small>CHENGWAN PUBLIC LIBRARY</small>
+          </span>
+        </a>
+        <p>安静一点，故事会自己走过来。<br>澄湾市虚拟互联网世界 · 文化场馆。</p>
+      </div>
+      <nav class="footer-col" aria-label="站内导航">
+        <h4>馆内导航</h4>
+        <a href="#catalog">馆藏检索</a>
+        <a href="#rules">借阅规则</a>
+        <a href="#events">本周活动</a>
+        <a href="#hours">开放时间</a>
+      </nav>
+      <nav class="footer-col" aria-label="友情链接">
+        <h4>隔壁的澄湾</h4>
+        <a href="#" data-host="tidebooks.world">潮汐书店</a>
+        <a href="#" data-host="morningpost.world">澄湾晨报</a>
+        <a href="#" data-host="cwu.world">澄湾大学</a>
+      </nav>
+    </div>
+    <div class="wrap footer-bottom">
+      <span>© 2026 澄湾市图书馆 · 保留所有翻页的权利</span>
+      <span>澄湾网备 2026-0328 号</span>
+    </div>
+  </footer>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script src="app.js"></script>
+</body>
+</html>

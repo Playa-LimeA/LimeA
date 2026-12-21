@@ -1,5 +1,5 @@
 [workspace]
-members = ["file-diff", "workspace-search"]
+members = ["file-diff", "workspace-search", "world-search"]
 resolver = "3"
 
 [workspace.dependencies]
