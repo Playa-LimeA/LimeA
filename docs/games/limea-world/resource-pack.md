@@ -4,11 +4,13 @@
 
 ## 安装与移除
 
-1. 打开游戏中心里的「LimeA 世界」，选择「导入资源包」，选取与页面版本一致的 `LimeA-World-1.limeaworld`。首版约 36.93 MiB（兆二进制字节），包括 180 份游戏美术、146 条平台内容、45 组视频评论和 44 个网站。
+1. 打开游戏中心里的「LimeA 世界」，选择「导入资源包」，选取 `LimeA-World-2.limeaworld`。第二版约 78.05 MiB（兆二进制字节），包括 180 份游戏美术、146 条平台内容、45 组视频评论和 45 个网站。
 2. 校验并保存成功后会打开游戏。可移走原文件，重启后仍可离线使用。同一个应用用户目录下的各局共用一份安装。
 3. 在开局页选择「管理资源包」可以重新导入或确认卸载。正在经营时先从存档页回到开局页。卸载会清除本机安装的包及保留的上一版，不会移除原文件、经营存档、个人资产和搜索偏好。重新导入后可继续旧档。
 
-首版支持本地文件导入。暂未提供下载服务器、自动更新或断点续传。未选择文件直接取消会保留现状。版本不兼容、文件损坏或本机空间不足时可以重试，原有安装不会被失败的导入覆盖。
+已安装的首版（36.93 MiB，44 个网站）可以继续使用。在开局页选择「管理资源包」并导入第二版，就能从澄湾网站导航和搜索结果进入新增的「AI 公寓」。同一窗口即可生效。两个版本共用存档和个人资产。
+
+资源包支持本地文件导入。暂未提供下载服务器、自动更新或断点续传。未选择文件直接取消会保留现状。版本不兼容、文件损坏或本机空间不足时可以重试，原有安装不会被失败的导入覆盖。
 
 ## 制作资源
 
@@ -29,12 +31,16 @@ pnpm build:world-pack
 pnpm build:world-pack ../LimeA-World-Content --update-lock
 ```
 
-更新生成的 `src/shared/games/limea-world/pack-lock.ts` 后重新构建应用。应用只接受清单中固定的单份内容。包内目录不能授予新的脚本权限。保留资源编号、`guide-数字` 帖子编号和虚拟域名，避免破坏存档和收藏引用。文件使用 `LIMEAW01` 标识、目录长度、文件名与字节数清单以及按顺序排列的原始数据段。网站大图单独存放，打开对应网站时才转为内嵌图片。
+更新生成的 `src/shared/games/limea-world/pack-lock.ts` 后重新构建应用。应用只接受当前清单和 `pack-versions.ts` 中保留的兼容版本。保留旧版本的前提是其所有脚本仍在精确许可清单内。包内目录不能授予新的脚本权限。保留资源编号、`guide-数字` 帖子编号和虚拟域名，避免破坏存档和收藏引用。文件使用 `LIMEAW01` 标识、目录长度、文件名与字节数清单以及按顺序排列的原始数据段。网站插画和音视频单独存放。搜索预览只读取相应封面，打开站点后才向隔离页提供本站媒体。
+
+### AI 公寓的制包输入
+
+将独立站发布目录中的 `index.html`、四份样式文件、`logo.svg`、`logo-wink.svg`、`images/`、`media/`、`THIRD-PARTY-NOTICES.txt` 复制到创作目录的 `sites/ai-apartment/`。再将同一次发布的 `scripts/app.js`、`src/works.json`、`src/residents.json` 按原相对路径放进该站的 `scripts/` 和 `src/` 目录。`scripts/world-apartment.ts` 使用作品与住户目录构建检索数据和媒体清单。站点代码、作品和媒体均留在外置包里。
 
 ## 校验和存储
 
 - 游戏入口先比对文件长度和 SHA-256（内容摘要），再检查目录、重复项、越界和路径。不解压到文件系统，不从包中执行宿主模块。只在校验成功后加载游戏界面。站点仍使用[游戏中心的隔离策略](../game-center-window-design.md)和应用预先许可的脚本哈希。
-- 游戏中心在单独的 IndexedDB（浏览器本地数据库）`limea-world-content` 中保存已校验的字节副本。更新在一个事务中完成，跨版本保留上一版供回退应用时使用。重新进入会复核内容。用户资产库与资源包分开存放。
+- 游戏中心在单独的 IndexedDB（浏览器本地数据库）`limea-world-content` 中保存已校验的字节副本。更新在一个事务中完成，跨版本保留上一版供回退应用时使用。重新进入会复核内容。当前副本损坏时尝试读取已保留的兼容副本。用户资产库与资源包分开存放。
 - 游戏代码按已安装的目录和当前对局的公开动态创建搜索索引。关闭虚拟电脑释放内存索引。网站中的临时状态不进入搜索或存档。
 
 ## 验证
@@ -42,7 +48,9 @@ pnpm build:world-pack ../LimeA-World-Content --update-lock
 不提供资源文件时，原生搜索测试仍验证索引更新和文件格式，窗口测试验证安装入口、无效文件拒绝和退出。提供实包时还会检查各站检索与脚本许可、移走导入文件后重启、卸载重装、存档恢复、搜索和站内交互。
 
 ```powershell
-$env:LIMEA_WORLD_PACK = (Resolve-Path ../LimeA-World-Content/dist/LimeA-World-1.limeaworld).Path
+$env:LIMEA_WORLD_PACK = (Resolve-Path ../LimeA-World-Content/dist/LimeA-World-2.limeaworld).Path
+# 有首版实包时可同时验证原窗口升级
+$env:LIMEA_WORLD_PREVIOUS_PACK = (Resolve-Path ../LimeA-World-Content/dist/LimeA-World-1.limeaworld).Path
 pnpm test:world-search
 pnpm test:limea-world:electron
 ```

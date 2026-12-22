@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { highlight, search } from './search.ts';
+import { highlight, indexedText, search, type SearchDocument } from './search.ts';
 import { affinity, loadInterests, record, saveInterests } from './interests.ts';
 
 test('偏好只保留有限计数，五个游戏日减半，按局保存和清除', () => {
@@ -105,4 +105,30 @@ test('高亮保留原文字形、空格和表情，长文从命中位置附近�
   );
   const snippet = highlight('👩‍🎨'.repeat(12) + '旧车站', ['车站'], true);
   assert.match(snippet.map((part) => part.text).join(''), /^…(👩‍🎨)+旧车站$/);
+});
+
+test('站名优先首页，作品的标题、作者和正文均可直达同一篇文章', () => {
+  const front = { author: 'journal.world', body: '晚间读物' };
+  const work = {
+    article: 'night',
+    title: '海边夜话',
+    author: '小言',
+    body: '在码头看一场露天电影',
+  };
+  const doc: SearchDocument = {
+    title: 'AI 夜刊',
+    siteName: 'journal.world',
+    labels: [],
+    aliases: [],
+    passages: [front, work],
+  };
+  const find = (q: string) => search([doc], q, (x) => x)[0]?.preview;
+  assert.ok(indexedText(doc).includes(work.title));
+  const commentary = { ...doc, title: '再读海边夜话', passages: [front] as [typeof front] };
+  assert.equal(search([commentary, doc], '海边夜话', (x) => x)[0]?.item, doc);
+  assert.equal(find('AI夜刊'), front);
+  assert.equal(find('海边夜话'), work);
+  assert.equal(find('小言 露天电影'), work);
+  assert.equal(find('AI 夜刊 码头'), work);
+  assert.equal(find('没有的电影'), undefined);
 });

@@ -10,6 +10,7 @@
     "scripts/migration-build-guard.ts",
     "scripts/renderer-license-notices.ts",
     "scripts/world-sites.ts",
+    "scripts/world-apartment.ts",
     "scripts/build-world-pack.ts",
     "src/shared/games/limea-world/pack-*.ts",
     "src/infrastructure/sandbox/windows-pe-identity.ts",

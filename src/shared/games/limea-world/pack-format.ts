@@ -3,6 +3,15 @@ export const packMagic = 'LIMEAW01';
 export const headerSize = packMagic.length + 4;
 export type PackIdentity = { bytes: number; sha256: string };
 
+const mediaTypes = new Map([
+  ['mp4', 'video/mp4'],
+  ['m4a', 'audio/mp4'],
+  ['svg', 'image/svg+xml'],
+  ['webp', 'image/webp'],
+  ['jpg', 'image/jpeg'],
+  ['png', 'image/png'],
+]);
+
 export function packHeader(files: [string, number][]) {
   const manifest = new TextEncoder().encode(JSON.stringify(files));
   const bytes = new Uint8Array(headerSize + manifest.byteLength);
@@ -34,7 +43,7 @@ export async function openPack(source: Blob, expected: PackIdentity) {
     const [path, size] = row;
     if (
       typeof path !== 'string' ||
-      !/^[a-zA-Z0-9_-]+(?:\/[a-zA-Z0-9_-]+)*\.[a-z]+$/.test(path) ||
+      !/^[a-zA-Z0-9_-]+(?:\/[a-zA-Z0-9_-]+)*\.(?:[a-z]+|mp4|m4a)$/.test(path) ||
       files.has(path) ||
       !Number.isSafeInteger(size) ||
       size <= 0 ||
@@ -42,15 +51,7 @@ export async function openPack(source: Blob, expected: PackIdentity) {
     ) {
       throw new Error('Invalid pack entry');
     }
-    const type = path.endsWith('.svg')
-      ? 'image/svg+xml'
-      : path.endsWith('.webp')
-        ? 'image/webp'
-        : path.endsWith('.jpg')
-          ? 'image/jpeg'
-          : path.endsWith('.png')
-            ? 'image/png'
-            : '';
+    const type = mediaTypes.get(path.slice(path.lastIndexOf('.') + 1)) ?? '';
     files.set(path, data.slice(offset, offset + size, type));
     offset += size;
   }

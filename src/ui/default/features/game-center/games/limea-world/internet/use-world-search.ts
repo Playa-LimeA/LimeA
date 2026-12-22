@@ -1,6 +1,6 @@
 import { createContext, useEffect, useMemo, useState } from 'react';
 import { describe, type Entry } from './feed';
-import { indexedText, search } from './search';
+import { compareHits, indexedText, search } from './search';
 import { affinity, loadInterests, record, saveInterests } from './interests';
 import { SearchClient } from './search-client';
 import type { Browser, Page, PublicWorld } from './browser';
@@ -96,7 +96,7 @@ export function useWorldSearch(
       hit.score =
         75 * relevance + 15 * affinity(interests, topics(item), day) + 5 * fresh + 5 * popular;
     }
-    return matches.sort((a, b) => b.score - a.score);
+    return matches.sort(compareHits);
   }, [entries, query, rows, loading, interests, day, heat]);
   return { hits, engine: !query ? 'idle' : loading ? 'loading' : rows ? 'tantivy' : 'local' };
 }

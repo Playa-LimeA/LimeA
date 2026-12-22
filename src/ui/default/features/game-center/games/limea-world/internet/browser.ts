@@ -40,7 +40,7 @@ export type Page = {
 };
 export function address(page: Page) {
   if (page.site === 'desktop') return '';
-  if (page.web) return page.web;
+  if (page.web) return page.web + (page.article ? '/#/work/' + page.article : '');
   return (
     sites[page.site].host +
     '.world' +
@@ -78,6 +78,8 @@ export function navigate(raw: string, hosts: ReadonlySet<string>): Page {
     .toLowerCase()
     .replace(/^https?:\/\/(www\.)?/, '')
     .replace(/\/$/, '');
+  const work = /^([a-z0-9-]+\.world)\/?#\/work\/([a-z0-9-]+)$/.exec(key);
+  if (work && hosts.has(work[1]!)) return { site: 'edge', web: work[1]!, article: work[2]! };
   if (hosts.has(key)) return { site: 'edge', web: key };
   const known = destinations.find((id) => {
     const s = sites[id];

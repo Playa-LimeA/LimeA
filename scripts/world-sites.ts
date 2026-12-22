@@ -2,6 +2,8 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { resolve, sep } from 'node:path';
 
+import { prepareApartment } from './world-apartment.ts';
+
 type Source = {
   id: string;
   host: string;
@@ -43,7 +45,11 @@ function prepare(root: string, site: Source) {
     }
     return 'data:image/svg+xml;base64,' + Buffer.from(read(name)).toString('base64');
   };
-  let html = read('index.html');
+  const apartment =
+    id === 'ai-apartment'
+      ? prepareApartment(read, (path) => pictures.set(path, bytes(path)))
+      : undefined;
+  let html = apartment?.html ?? read('index.html');
   const scripts: string[] = [];
   html = html.replace(
     /<script\b([^>]*)>([\s\S]*?)<\/script>/gi,
@@ -79,6 +85,7 @@ function prepare(root: string, site: Source) {
     title: visibleText(html.match(/<title>(.*?)<\/title>/i)?.[1] ?? name),
     body: [visibleText(html.split(/<body\b[^>]*>/i)[1] ?? ''), ...news].join(' '),
     icon: image('logo.svg'),
+    ...apartment?.info,
   };
   const media: Record<string, string> = {};
   const source = scripts
@@ -96,14 +103,16 @@ function prepare(root: string, site: Source) {
     "const worldImages = JSON.parse(document.getElementById('world-images').content.textContent);",
     'const store = new Map();',
     'const localStorage = {getItem:k=>store.get(k)??null, setItem:(k,v)=>store.set(k,String(v)), removeItem:k=>store.delete(k)};',
-    source,
+    apartment?.script ?? source,
     '})();',
   ]
     .join('\n')
     .replace(/<\/script/gi, '<\\/script');
   const hash = "'sha256-" + createHash('sha256').update(script).digest('base64') + "'";
   const policy =
-    "default-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; script-src " +
+    "default-src 'none'; img-src data:; " +
+    (apartment ? 'media-src blob:; ' : '') +
+    "style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; script-src " +
     hash;
   const page = html
     .replace(

@@ -1,4 +1,4 @@
-type Passage = { author: string; body: string };
+type Passage = { author: string; body: string; article?: string; title?: string };
 export type SearchDocument = {
   title: string;
   siteName: string;
@@ -10,9 +10,15 @@ export type SearchDocument = {
 export type SearchHit<T> = {
   item: T;
   score: number;
+  exactTitle: boolean;
   terms: string[];
   preview: Passage;
 };
+
+// 完整站名或标题优先，再按相关性（含本局偏好）排序。
+export function compareHits(a: SearchHit<unknown>, b: SearchHit<unknown>) {
+  return Number(b.exactTitle) - Number(a.exactTitle) || b.score - a.score;
+}
 
 function compact(text: string) {
   return text.normalize('NFKC').toLowerCase().replace(/\s+/gu, '');
@@ -24,7 +30,7 @@ export function indexedText(doc: SearchDocument) {
     doc.siteName,
     ...doc.aliases,
     ...doc.labels,
-    ...doc.passages.flatMap((p) => [p.author, p.body]),
+    ...doc.passages.flatMap((p) => [p.title, p.author, p.body]),
   ]
     .filter((s): s is string => !!s)
     .map(compact)
@@ -68,11 +74,18 @@ export function search<T>(
       return matches + Number(continuous);
     }
     measure(siteName, 1);
+    const heading = compact(title);
+    const titleMatch = heading.includes(phrase);
     measure(title, 8);
     let preview = passages[0];
     let best = 0;
-    for (const part of passages) {
-      const relevance = measure(part.author, 5) + measure(part.body, 2);
+    // 搜索站名时展示首页介绍，匹配作品则优先展示标题并直达阅读页。
+    const home = titleMatch && passages.some((p) => p.article);
+    for (const part of home ? [passages[0]] : passages) {
+      const relevance =
+        measure(part.author, 5) +
+        measure(part.body, 2) +
+        (part.title ? 2 * measure(part.title, 8) : 0);
       if (relevance > best) {
         preview = part;
         best = relevance;
@@ -84,14 +97,15 @@ export function search<T>(
       if (!compact(title).includes(compact(label))) tags.push(label);
     }
     if (weights.includes(0)) continue;
-    if (tags.length && !best) {
+    if (tags.length && !best && !titleMatch) {
       preview = { author: preview.author, body: tags.join(' · ') + ' · ' + preview.body };
     }
     // 每个词只取最强字段，避免长文、重复标签和多条回答挤掉标题命中。
+    const exactTitle = heading === phrase || (!!preview.title && compact(preview.title) === phrase);
     const score = weights.reduce((sum, value) => sum + value, 0) + whole * terms.length;
-    hits.push({ item, score, terms, preview });
+    hits.push({ item, score, terms, preview, exactTitle });
   }
-  return hits.sort((a, b) => b.score - a.score);
+  return hits.sort(compareHits);
 }
 
 const characters = new Intl.Segmenter('zh', { granularity: 'grapheme' });

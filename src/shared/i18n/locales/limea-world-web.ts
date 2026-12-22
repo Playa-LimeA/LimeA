@@ -16,6 +16,7 @@ export const webZh = {
   packKeep: '存档、个人资产和搜索偏好都会保留。下次进入游戏需要重新导入资源包。',
   packSites: '{{n}} 个网站',
   packPosts: '{{n}} 条内容',
+  packUpgrade: '已安装首版。导入新版即可访问 AI 公寓，已有存档和素材会保留。',
   packInstalled: '已安装到本机。可以移走原文件，或重新导入同一版本进行修复。',
   packChecking: '正在校验资源包…',
   packInvalid: '文件不完整或与当前应用不匹配，请选择完整的 V{{version}} 资源包。',
@@ -134,6 +135,12 @@ export const webZh = {
   netHeat: '平台与竞争',
   netNew: '最新',
   netFind: '搜索结果',
+  netResultCount: '找到 {{n}} 条结果',
+  netClearQuery: '清空搜索词',
+  netRelatedSites: '相关网站',
+  netFeaturedWorks: '精选作品',
+  netTry: '试试搜索',
+  netOpenSite: '访问网站',
   netPublic: '公开动态',
   netAddress: '地址栏',
 };
@@ -151,6 +158,8 @@ export const webEn: Record<keyof typeof webZh, string> = {
     'Your saves, personal assets and search preferences will stay here. Import the pack again to play.',
   packSites: '{{n}} sites',
   packPosts: '{{n}} posts',
+  packUpgrade:
+    'Version 1 is installed. Import the new pack to visit AI Apartment and keep your saves and assets.',
   packInstalled:
     'Installed locally. You can move the original file or import the same version again to repair it.',
   packChecking: 'Checking the pack…',
@@ -271,6 +280,12 @@ export const webEn: Record<keyof typeof webZh, string> = {
   netHeat: 'Market overview',
   netNew: 'Latest',
   netFind: 'Search results',
+  netResultCount: '{{n}} results',
+  netClearQuery: 'Clear search',
+  netRelatedSites: 'Related sites',
+  netFeaturedWorks: 'Featured works',
+  netTry: 'Try searching for',
+  netOpenSite: 'Visit website',
   netPublic: 'Public updates',
   netAddress: 'Address bar',
 };

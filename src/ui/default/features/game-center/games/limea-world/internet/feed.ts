@@ -87,10 +87,16 @@ export function describe(item: Entry): SearchDocument {
       title: web.name,
       siteName: web.host,
       aliases: [web.host.split('.')[0]!],
-      labels: [web.category, ...web.labels],
+      labels: [web.category, ...web.labels, ...(web.residents ?? [])],
       passages: [
         { author: web.host, body: web.description },
         { author: web.host, body: web.title + ' ' + web.body },
+        ...(web.works ?? []).map(({ id, title, body, author }) => ({
+          article: id,
+          title,
+          author,
+          body,
+        })),
       ],
     };
   const site = sites[item.site];

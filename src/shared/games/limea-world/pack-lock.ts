@@ -1,9 +1,9 @@
 // 由 pnpm build:world-pack --update-lock 生成。只在审核资源和脚本后更新。
 export const worldPack = {
-  version: 1,
-  bytes: 38720862,
-  sha256: '7e5b66dfa6c841609c4cd79a487da508ed9c27fbf6cccb100f025438fdb2ecf9',
-  sites: 44,
+  version: 2,
+  bytes: 81839802,
+  sha256: '200720dda69c9fe20b40307a37dfa7bf5973a1f9a95d4228253e57bb2e246a0d',
+  sites: 45,
   posts: 146,
 } as const;
 export const worldScripts = [
@@ -11,6 +11,7 @@ export const worldScripts = [
   "'sha256-/8nc2DayXGju1ZJtsfUwS3eIh56lbF0Q6M0KfK2yc30='",
   "'sha256-2eEzujLdcEGQ3foRwG77nbz/LFM5G3who25F4weszyo='",
   "'sha256-3i7du31vfM3xoq4AjTvEgRbyGyLYkC7dQwi3ZPKw7Ec='",
+  "'sha256-4F2GMvM6XE02FCWMZX3c/n6I/q7s9C4xCvDAX/l0Tug='",
   "'sha256-6GgCll/w+crb9Rl727sw9N+0DHpbKlyw0zo8ZC0VZHQ='",
   "'sha256-7TQKapPJ+yI+F+JtcM4FIteF8ZyYcqQmNRBjZa0iCss='",
   "'sha256-7fOAXX5/81RSzjBlmSs5o6vUxfNcRYaV9KS8suUC7eI='",

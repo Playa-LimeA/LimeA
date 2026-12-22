@@ -436,7 +436,11 @@ async function checkSocialSites(page: Page, shot: (name: string, page: Page) => 
   assert.equal(page.url(), 'about:blank');
 }
 
-async function checkWorldSites(page: Page, shot: (name: string, page: Page) => Promise<void>) {
+async function checkWorldSites(
+  page: Page,
+  nativeWindow: Awaited<ReturnType<ElectronApplication['browserWindow']>>,
+  shot: (name: string, page: Page) => Promise<void>,
+) {
   const address = page.locator('[data-browser=address]');
   async function visit(url: string) {
     await address.fill(url);
@@ -454,6 +458,99 @@ async function checkWorldSites(page: Page, shot: (name: string, page: Page) => P
       host: button.getAttribute('data-host')!,
     })),
   );
+
+  if (process.env.LIMEA_WORLD_PREVIOUS_PACK) assert.equal(sites.length, 45);
+  if (sites.some((site) => site.host === 'aidorms.world')) {
+    const apartment = page.frameLocator('iframe[data-host="aidorms.world"]');
+    await visit('AI');
+    const hit = page.locator('[data-engine=tantivy] .wn-card[data-host="aidorms.world"]');
+    await hit.waitFor();
+
+    const preview = page.locator('.wn-feature img');
+    await preview.evaluate((img: HTMLImageElement) => img.decode());
+    await page.mouse.move(3, 3);
+    await shot('edge-ai', page);
+    const original = await nativeWindow.evaluate((win) => win.getContentSize() as [number, number]);
+    try {
+      for (const width of [2240, 852]) {
+        const actual = await nativeWindow.evaluate((win, w) => {
+          win.setContentSize(w, w > 1500 ? 1100 : 640);
+          return win.getContentSize()[0] as number;
+        }, width);
+        await page.waitForFunction((w) => Math.abs(innerWidth - w) < 2, actual);
+        const surface = page.locator('.wn-surface');
+        assert.ok(
+          await surface.evaluate(
+            (el) =>
+              el.querySelector('.wn-wordmark')!.getBoundingClientRect().right + 10 <
+              el.querySelector('.wn-search')!.getBoundingClientRect().left,
+          ),
+        );
+        assert.ok(await surface.evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
+        assert.equal(
+          await preview.isVisible(),
+          (await surface.evaluate((el) => el.clientWidth)) > 980,
+        );
+        await surface.evaluate((el) => {
+          el.scrollTop = 380;
+        });
+        const header = page.locator('.wn-query-header');
+        assert.ok(
+          await header.evaluate(
+            (el) =>
+              Math.abs(
+                el.getBoundingClientRect().top -
+                  el.closest('.wn-surface')!.getBoundingClientRect().top,
+              ) < 2,
+          ),
+        );
+        await surface.evaluate((el) => {
+          el.scrollTop = 0;
+        });
+        await shot(width > 1500 ? 'edge-ai-wide' : 'edge-ai-small', page);
+      }
+    } finally {
+      await nativeWindow.evaluate((win, [w, h]) => win.setContentSize(w, h), original);
+    }
+    await page.locator('[data-source=edge]').click();
+    await page.locator('[data-source=edge][aria-pressed=true]').waitFor();
+    assert.equal(await page.locator('.wn-card:not([data-host])').count(), 0);
+    await page.locator('.wn-query-reset').click();
+    assert.equal(await page.locator('.wn-search input').inputValue(), '');
+    await page.locator('[data-browser=back]').click();
+    await page.locator('.wn-feature').click();
+    await apartment.locator('.reader h1').waitFor();
+
+    await visit('屋顶电影院');
+    await hit.click();
+    await apartment.locator('.reader h1').waitFor();
+    assert.equal(await apartment.locator('.reader h1').innerText(), '屋顶电影院');
+    assert.equal(await address.inputValue(), 'aidorms.world/#/work/cinema');
+    await apartment
+      .locator('.reader .print img')
+      .first()
+      .evaluate((img: HTMLImageElement) => img.decode());
+    await shot('apartment-cinema', page);
+    await apartment.locator('a[href="#/residents"]').first().click();
+    await apartment.locator('.rooms').waitFor();
+    assert.equal(await apartment.locator('.room-face').count(), 9);
+    await visit('aidorms.world/#/work/gpt-master');
+    for (const mode of ['video', 'audio']) {
+      if (mode === 'audio') await apartment.locator('.recording-modes button').last().click();
+      const player = apartment.locator('.recording ' + mode);
+      const duration = await player.evaluate(async (media: HTMLMediaElement) => {
+        media.muted = true;
+        await media.play();
+        return media.duration;
+      });
+      assert.ok(duration > 0);
+    }
+    await visit('AI公寓');
+    await hit.click();
+    await apartment.locator('.brand').waitFor();
+    assert.equal(await apartment.locator('.recording').count(), 0);
+    await shot('apartment-home', page);
+  }
   for (const site of sites) {
     await visit(site.name);
     const first = page.locator('[data-engine=tantivy] .wn-card').first();
@@ -461,7 +558,7 @@ async function checkWorldSites(page: Page, shot: (name: string, page: Page) => P
     assert.equal(await first.getAttribute('data-host'), site.host, site.name);
     await first.click();
     const local = page.frameLocator('iframe[data-host="' + site.host + '"]');
-    await local.locator('body').waitFor();
+    await local.locator(site.host === 'aidorms.world' ? '.brand' : 'body').waitFor();
     assert.equal(await address.inputValue(), site.host);
     assert.ok((await local.locator('body').innerText()).trim().length > 0);
   }
@@ -1247,6 +1344,13 @@ test(
                 );
                 return;
               }
+              const previous = process.env.LIMEA_WORLD_PREVIOUS_PACK;
+              if (previous) {
+                await picker.setInputFiles(previous);
+                await page.locator('[data-action=manage-pack]').click();
+                await page.locator('[data-pack=manage]').waitFor();
+                assert.match(await page.locator('.lw-pack header').innerText(), /V1.*V2/);
+              }
               const imported = join(userData, 'test.limeaworld');
               await copyFile(pack, imported);
               await picker.setInputFiles(imported);
@@ -1496,7 +1600,7 @@ test(
               await address.press('Enter');
               await net.locator('[data-article=live-0]').waitFor();
               await checkSocialSites(net, shot);
-              await checkWorldSites(net, shot);
+              await checkWorldSites(net, computerWindow, shot);
               await net.locator('[data-browser=close]').click();
               await desk.waitFor();
               await page.locator('[data-tool=ideas]').click();

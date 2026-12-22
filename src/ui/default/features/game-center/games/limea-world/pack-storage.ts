@@ -1,5 +1,5 @@
 import { createStore, del, get, update } from 'idb-keyval';
-import { worldPack } from '../../../../../../shared/games/limea-world/pack-lock';
+import { supportedPacks } from '../../../../../../shared/games/limea-world/pack-versions';
 
 type Installed = { hash: string; data: Blob; icon: string };
 type Library = { active: Installed; previous?: Installed };
@@ -14,7 +14,8 @@ export function installedPack() {
 export async function installedIcon() {
   const current = (await installedPack())?.active;
   if (
-    current?.hash === worldPack.sha256 &&
+    current &&
+    supportedPacks.some((pack) => pack.sha256 === current.hash) &&
     typeof current.icon === 'string' &&
     current.icon.startsWith('data:image/svg+xml;base64,')
   )
@@ -22,11 +23,11 @@ export async function installedIcon() {
   return undefined;
 }
 
-export function installPack(data: Blob, icon: string) {
+export function installPack(data: Blob, icon: string, hash: string) {
   return update<Library>(
     key,
     (library) => {
-      const active = { hash: worldPack.sha256, data, icon };
+      const active = { hash, data, icon };
       const previous = library?.active?.hash === active.hash ? library.previous : library?.active;
       return previous ? { active, previous } : { active };
     },

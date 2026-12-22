@@ -1,8 +1,14 @@
 import type { CSSProperties } from 'react';
 import { openPack } from '../../../../../../shared/games/limea-world/pack-format';
-import { worldPack } from '../../../../../../shared/games/limea-world/pack-lock';
+import { supportedPacks } from '../../../../../../shared/games/limea-world/pack-versions';
+
+export type Work = { id: string; title: string; author: string; body: string; issue?: number };
 
 export interface WorldSite {
+  works?: Work[];
+  residents?: string[];
+  media?: () => Record<string, Blob>;
+  preview?: (id: string) => Promise<string>;
   host: string;
   name: string;
   category: string;
@@ -24,7 +30,9 @@ function image(data: Blob) {
 }
 
 export async function preparePack(source: Blob) {
-  const { data, files } = await openPack(source, worldPack);
+  const identity = supportedPacks.find((pack) => pack.bytes === source.size);
+  if (!identity) throw new Error('Unsupported pack');
+  const { data, files } = await openPack(source, identity);
   function file(path: string) {
     const part = files.get(path);
     if (!part) throw new Error('Missing content: ' + path);
@@ -51,13 +59,22 @@ export async function preparePack(source: Blob) {
       ),
     );
   }
-  const directory: (Omit<WorldSite, 'load'> & { id: string })[] = JSON.parse(
-    await file('directory.json').text(),
-  );
-  const sites: WorldSite[] = directory.map(({ id, ...info }) => ({
-    ...info,
-    load: () => content().loadPage(id),
-  }));
+  const directory: (Omit<WorldSite, 'load' | 'media' | 'preview'> & {
+    id: string;
+    assets?: Record<string, string>;
+  })[] = JSON.parse(await file('directory.json').text());
+  const sites: WorldSite[] = directory.map(({ id, assets, ...info }) => {
+    const part = (name: string) => file('sites/' + id + '/' + name);
+    return {
+      ...info,
+      load: () => loadPage(id),
+      ...(assets && {
+        media: () =>
+          Object.fromEntries(Object.entries(assets).map(([key, path]) => [key, part(path)])),
+        preview: (key: string) => image(part(assets[key]!)),
+      }),
+    };
+  });
   async function loadPage(id: string) {
     // 只在打开该站时把图片写入隔离页。站点拿不到包、文件路径或其他站点的数据。
     const page = await file('sites/' + id + '/index.html').text();
@@ -70,10 +87,10 @@ export async function preparePack(source: Blob) {
     );
     return page.replace(/@@world:images\/[\w/-]+\.(?:png|jpg)@@/g, (token) => urls.get(token)!);
   }
-  return { data, picture, catalogs, sites, loadPage };
+  return { data, picture, catalogs, sites, identity };
 }
 
-// 资源的唯一受信版本由应用决定。游戏模块只在资源就绪后加载。
+// 可用的资源版本由应用决定。游戏模块只在资源就绪后加载。
 type Content = Awaited<ReturnType<typeof preparePack>>;
 let current: Content | undefined;
 

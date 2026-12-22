@@ -3,7 +3,8 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { openPack, packHeader } from '../shared/games/limea-world/pack-format.ts';
-import { worldPack, worldScripts } from '../shared/games/limea-world/pack-lock.ts';
+import { supportedPacks } from '../shared/games/limea-world/pack-versions.ts';
+import { worldScripts } from '../shared/games/limea-world/pack-lock.ts';
 import { createWorldSearch } from './world-search.ts';
 import {
   indexedText,
@@ -44,7 +45,10 @@ test(
   '每个站点都能用名称和域名找到，脚本与精确许可一致',
   { skip: !packFile && '指定 LIMEA_WORLD_PACK 可验证完整资源包' },
   async () => {
-    const { files } = await openPack(new Blob([readFileSync(packFile!)]), worldPack);
+    const source = new Blob([readFileSync(packFile!)]);
+    const worldPack = supportedPacks.find((p) => p.bytes === source.size);
+    assert.ok(worldPack);
+    const { files } = await openPack(source, worldPack);
     const sites: {
       id: string;
       host: string;
@@ -54,13 +58,28 @@ test(
       description: string;
       title: string;
       body: string;
+      works?: { id: string; title: string; body: string; author: string }[];
+      residents?: string[];
+      assets?: Record<string, string>;
     }[] = JSON.parse(await files.get('directory.json')!.text());
     assert.equal(sites.length, worldPack.sites);
+    if (worldPack.version === 2) {
+      const site = sites.find((site) => site.host === 'aidorms.world');
+      assert.equal(site?.works?.length, 49);
+      assert.equal(site?.residents?.length, 9);
+      assert.equal(files.get('sites/ai-apartment/media/gpt-master.mp4')?.type, 'video/mp4');
+      assert.equal(files.get('sites/ai-apartment/media/gpt-master.m4a')?.type, 'audio/mp4');
+      for (const work of site.works) {
+        assert.equal(files.get('sites/ai-apartment/' + site.assets?.[work.id])?.type, 'image/webp');
+      }
+      assert.ok(files.has('sites/ai-apartment/THIRD-PARTY-NOTICES.txt'));
+    }
     const docs = await Promise.all(
       sites.map(async (info): Promise<SearchDocument> => {
         const page = await files.get('sites/' + info.id + '/index.html')!.text();
         const hash = worldScripts.find((hash) => page.includes('script-src ' + hash));
         assert.ok(hash);
+        assert.equal(page.includes('media-src blob:;'), info.host === 'aidorms.world');
         const scripts = [...page.matchAll(/<script>([\s\S]*?)<\/script>/g)];
         assert.equal(scripts.length, 1);
         assert.equal(
@@ -76,6 +95,7 @@ test(
           passages: [
             { author: '', body: info.description },
             { author: '', body: info.title + ' ' + info.body },
+            ...(info.works ?? []).map((work) => ({ ...work, article: work.id })),
           ],
         };
       }),
@@ -84,6 +104,18 @@ test(
     const run = createWorldSearch();
     const client = new SearchClient();
     const signal = new AbortController().signal;
+    const apartment = docs.find((d) => d.siteName === 'aidorms.world');
+    if (apartment) {
+      for (const work of apartment.passages.filter((p) => p.title)) {
+        const rows = await client.lookup(data, work.title!, run, signal);
+        assert.ok(rows?.includes(docs.indexOf(apartment)), work.title);
+        assert.equal(
+          search([apartment], work.title!, (x) => x)[0]?.preview.article,
+          work.article,
+          work.title,
+        );
+      }
+    }
     for (const doc of docs) {
       for (const q of [doc.title, doc.siteName]) {
         const rows = await client.lookup(data, q, run, signal);

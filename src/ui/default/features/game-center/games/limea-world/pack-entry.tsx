@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, FolderOpen, PackageOpen, Trash2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { worldPack } from '../../../../../../shared/games/limea-world/pack-lock';
+import { supportedPacks } from '../../../../../../shared/games/limea-world/pack-versions';
 import type { GamePageProps } from '../../game-registry';
 import { activatePack, preparePack, releasePack } from './pack';
 import { installedPack, installPack, removePack } from './pack-storage';
@@ -18,6 +19,7 @@ export default function PackEntry(props: GamePageProps) {
   const [screen, show] = useState<Screen>('checking');
   const [confirming, confirm] = useState(false);
   const [working, busy] = useState(false);
+  const [version, installedVersion] = useState<number>();
   const [error, report] = useState('');
   const picker = useRef<HTMLInputElement>(null);
   const mounted = useRef(false);
@@ -30,18 +32,17 @@ export default function PackEntry(props: GamePageProps) {
         if (active) show('empty');
         return;
       }
-      const item = [library.active, library.previous].find(
-        (item) => item?.hash === worldPack.sha256,
-      );
-      if (!item) {
-        if (active) show('repair');
-        return;
+      for (const item of [library.active, library.previous]) {
+        if (!item || !active || !supportedPacks.some((pack) => pack.sha256 === item.hash)) continue;
+        const content = await preparePack(item.data).catch(() => undefined);
+        if (content && content.identity.sha256 === item.hash && active) {
+          activatePack(content);
+          installedVersion(content.identity.version);
+          show('play');
+          return;
+        }
       }
-      const content = await preparePack(item.data);
-      if (active) {
-        activatePack(content);
-        show('play');
-      }
+      if (active) show('repair');
     }
     void restore().catch(() => {
       if (active) show('repair');
@@ -61,13 +62,14 @@ export default function PackEntry(props: GamePageProps) {
       const pack = await preparePack(file);
       if (!mounted.current) return;
       try {
-        await installPack(pack.data, pack.picture('icons/world.svg'));
+        await installPack(pack.data, pack.picture('icons/world.svg'), pack.identity.sha256);
       } catch {
         report(t('packStorageError'));
         return;
       }
       if (mounted.current) {
         activatePack(pack);
+        installedVersion(pack.identity.version);
         show('play');
       }
     } catch {
@@ -112,6 +114,7 @@ export default function PackEntry(props: GamePageProps) {
       </Suspense>
     );
   const installed = screen === 'manage';
+  const update = installed && version !== worldPack.version;
 
   const back = () => {
     report('');
@@ -127,7 +130,9 @@ export default function PackEntry(props: GamePageProps) {
             <PackageOpen size={34} strokeWidth={1.7} />
           </span>
           <div>
-            <small>LimeA World · V{worldPack.version}</small>
+            <small>
+              LimeA World · {update && <>V{version} → </>}V{worldPack.version}
+            </small>
             <h2>{t(confirming ? 'packRemoveQuestion' : installed ? 'packManage' : 'packTitle')}</h2>
           </div>
         </header>
@@ -135,11 +140,13 @@ export default function PackEntry(props: GamePageProps) {
           {t(
             confirming
               ? 'packKeep'
-              : installed
-                ? 'packInstalled'
-                : screen === 'repair'
-                  ? 'packRepair'
-                  : 'packIntro',
+              : update
+                ? 'packUpgrade'
+                : installed
+                  ? 'packInstalled'
+                  : screen === 'repair'
+                    ? 'packRepair'
+                    : 'packIntro',
           )}
         </p>
         <div className="lw-pack-facts">

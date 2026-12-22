@@ -1,29 +1,21 @@
 import { useMemo, useState, type ReactNode } from 'react';
-import { ArrowLeft, ArrowRight, Search, ChevronRight, Globe2, ArrowUpRight } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Search, ChevronRight, Globe2, X } from 'lucide-react';
 import { Brand, useWords } from '../panels';
-import {
-  type Browser,
-  type PublicWorld,
-  type Site,
-  sites,
-  shortcuts,
-  address,
-  navigate,
-} from './browser';
-import { Cover } from './art';
+import { type Browser, type PublicWorld, sites, shortcuts, address, navigate } from './browser';
+import { EntryButton, Mark, Results } from './search-results';
 import { type Entry, feed } from './feed';
 import { Directory, hosts, LocalPage, webEntries } from './web';
 import { SiteMatches, useInterests, useWorldSearch } from './use-world-search';
-import { highlight, type SearchHit } from './search';
+import type { SearchHit } from './search';
 import { Blibili } from './blibili/blibili';
-import { videoImage } from './blibili/catalog';
 import { Tieba } from './forum/tieba';
 import { Douying } from './douying/douying';
 import { Notes } from './notes/notes';
 import { Zhihu } from './zhihu/zhihu';
 import { BrowserReactions } from './reactions';
 import './internet.css';
-import { picture } from '../pack';
+import './search-results.css';
+import { picture, worldSites } from '../pack';
 
 const edgeIcon = picture('icons/edge.svg');
 const competitionIcon = picture('icons/competition.svg');
@@ -40,9 +32,6 @@ type View = Props & {
   personalized: boolean;
 };
 
-function Mark({ id }: { id: Site }) {
-  return <span className="wn-mark" data-mark={id} aria-hidden="true" />;
-}
 function Links({ browser }: { browser: Browser }) {
   const t = useWords();
   return (
@@ -96,7 +85,7 @@ function SearchBox({ browser, global = false }: { browser: Browser; global?: boo
       onSubmit={(e) => {
         e.preventDefault();
         browser.go(
-          global ? navigate(text, hosts) : { site: browser.page.site, query: text.trim() },
+          global ? navigate(text, hosts()) : { site: browser.page.site, query: text.trim() },
         );
       }}
     >
@@ -107,6 +96,19 @@ function SearchBox({ browser, global = false }: { browser: Browser; global?: boo
         value={text}
         onChange={(e) => setText(e.target.value)}
       />
+      {global && text && (
+        <button
+          type="button"
+          className="wn-query-reset"
+          aria-label={t('netClearQuery')}
+          onClick={(e) => {
+            setText('');
+            e.currentTarget.form?.querySelector('input')?.focus();
+          }}
+        >
+          <X size={18} />
+        </button>
+      )}
       <button type="submit" aria-label={t('netSearch')}>
         <Search size={17} />
       </button>
@@ -146,7 +148,7 @@ function Toolbar({ browser }: { browser: Browser }) {
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          if (text.trim() !== url) go(navigate(text, hosts));
+          if (text.trim() !== url) go(navigate(text, hosts()));
         }}
       >
         <Globe2 size={14} />
@@ -172,71 +174,6 @@ function Toolbar({ browser }: { browser: Browser }) {
         <img src={desktopIcon} width="20" alt="" />
       </button>
     </div>
-  );
-}
-function EntryButton({
-  item,
-  browser,
-  hit,
-}: {
-  item: Entry;
-  browser: Browser;
-  hit?: SearchHit<Entry>;
-}) {
-  const t = useWords();
-  const image =
-    item.post?.image ??
-    item.short?.image ??
-    item.note?.image ??
-    item.question?.image ??
-    item.thread?.images?.[0] ??
-    (item.site === 'video' ? videoImage(item) : undefined);
-  const { author, body } = hit?.preview ?? item;
-  const summary = body.startsWith(item.title)
-    ? body.slice(item.title.length).replace(/^[，、。？！\s]+/, '')
-    : body;
-  function marked(text: string, excerpt = false) {
-    if (!hit) return text;
-    return highlight(text, hit.terms, excerpt).map((part, i) =>
-      part.match ? <mark key={i}>{part.text}</mark> : part.text,
-    );
-  }
-  return (
-    <button
-      className="wn-card"
-      data-entry={item.id}
-      data-host={item.web?.host}
-      onClick={() =>
-        browser.go(
-          item.web ? { site: 'edge', web: item.web.host } : { site: item.site, article: item.id },
-        )
-      }
-    >
-      {item.web && (
-        <img className="wn-site-logo" width="54" height="54" src={item.web.icon} alt="" />
-      )}
-      {!item.web && (!item.post || image) && (
-        <div className="wn-thumb">
-          {image ? (
-            <img className="wn-cover" src={image} alt="" loading="lazy" />
-          ) : item.note?.quote ? (
-            <span className="wn-note-quote">{item.note.quote}</span>
-          ) : (
-            <Cover kind={item.cover} />
-          )}
-        </div>
-      )}
-      <div className="wn-copy">
-        <small>
-          {!item.web && <Mark id={item.site} />}
-          <strong>{item.web?.category ?? sites[item.site].name}</strong>
-          {author && author !== sites[item.site].name && <span>· {marked(author)}</span>}
-          {item.day && <span>· {t('day', { n: item.day })}</span>}
-        </small>
-        <b>{marked(item.title)}</b>
-        {summary && <p>{marked(summary, true)}</p>}
-      </div>
-    </button>
   );
 }
 function Overview({ world, browser, entries }: View) {
@@ -280,32 +217,22 @@ function Overview({ world, browser, entries }: View) {
   );
 }
 function EdgeHome(props: View) {
-  const { browser, world, matching, clear, personalized } = props;
+  const { browser, world } = props;
   const t = useWords();
   const q = browser.page.query?.trim();
-  const [limit, setLimit] = useState(30);
-  const sources = new Map<Site, number>();
-  for (const { item } of matching) sources.set(item.site, (sources.get(item.site) ?? 0) + 1);
-  const keyword = q?.normalize('NFKC').toLowerCase();
-  const hits =
-    keyword && browser.page.filter !== 'web'
-      ? shortcuts.filter((id) => {
-          const site = sites[id];
-          return (
-            site.name.toLowerCase().includes(keyword) ||
-            [site.host, ...site.alias.split(' ')].some((s) => s.toLowerCase().startsWith(keyword))
-          );
-        })
-      : [];
   return (
     <div className="wn-home" data-results={!!q}>
-      <div className="wn-wordmark">
-        <img src={edgeIcon} alt="" draggable={false} />
-        Edge
-      </div>
-      <SearchBox browser={browser} global />
-      {!q ? (
+      {q ? (
+        <Results {...props} q={q} logo={edgeIcon}>
+          <SearchBox browser={browser} global />
+        </Results>
+      ) : (
         <>
+          <div className="wn-wordmark">
+            <img src={edgeIcon} alt="" draggable={false} />
+            Edge
+          </div>
+          <SearchBox browser={browser} global />
           <Links browser={browser} />
           <button
             className="wn-preview"
@@ -316,7 +243,7 @@ function EdgeHome(props: View) {
               <Globe2 size={18} />
               {t('netDirectory')}
             </span>
-            {webEntries.length}
+            {worldSites().length}
             <ChevronRight size={15} />
           </button>
           <button
@@ -331,60 +258,6 @@ function EdgeHome(props: View) {
             <ChevronRight size={15} />
           </button>
         </>
-      ) : (
-        <div className="wn-results">
-          <small>
-            {t('netFind')} ({matching.length + hits.length}) · {q}
-          </small>
-          {personalized && (
-            <button className="wn-clear" data-clear-interests="" onClick={clear}>
-              {t('netClearInterests')}
-            </button>
-          )}
-          {sources.size > 1 && (
-            <nav className="wn-sources" aria-label={t('netInSite')}>
-              {sources.has('edge') && (
-                <button
-                  data-source="edge"
-                  onClick={() => browser.go({ site: 'edge', filter: 'web', query: q! })}
-                >
-                  <Globe2 size={16} />
-                  {t('netSites')} {sources.get('edge')}
-                </button>
-              )}
-              {shortcuts
-                .filter((site) => sources.has(site))
-                .map((site) => (
-                  <button
-                    key={site}
-                    data-source={site}
-                    onClick={() => browser.go({ site, query: q })}
-                  >
-                    <Mark id={site} />
-                    {sites[site].name} {sources.get(site)}
-                    <ArrowUpRight size={13} />
-                  </button>
-                ))}
-            </nav>
-          )}
-          {hits.map((id) => (
-            <button className="wn-site-hit" key={id} onClick={() => browser.go({ site: id })}>
-              <Mark id={id} />
-              <b>{sites[id].name}</b>
-              {sites[id].host}.world
-              <ArrowUpRight size={16} />
-            </button>
-          ))}
-          {matching.slice(0, limit).map((hit) => (
-            <EntryButton key={hit.item.id} item={hit.item} browser={browser} hit={hit} />
-          ))}
-          {matching.length > limit && (
-            <button className="wn-more" onClick={() => setLimit((n) => n + 30)}>
-              {t('netMoreResults')}
-            </button>
-          )}
-          {!matching.length && !hits.length && <p>{t('netNone')}</p>}
-        </div>
       )}
     </div>
   );
@@ -395,7 +268,7 @@ function Website(props: View) {
   const { site } = page;
   if (site === 'desktop') return null;
   if (site === 'edge') {
-    const local = page.web && webEntries.find((item) => item.web?.host === page.web)?.web;
+    const local = page.web && worldSites().find((site) => site.host === page.web);
     if (local) return <LocalPage browser={browser} site={local} />;
     if (page.filter === 'directory') return <Directory browser={browser} />;
     if (page.filter === 'overview') return <Overview {...props} />;
@@ -430,7 +303,7 @@ export function Market({
 }: Props & DesktopActions & { matchId: string; children: ReactNode }) {
   const t = useWords();
   const { world } = props;
-  const entries = useMemo(() => [...feed(world, t), ...webEntries], [world, t]);
+  const entries = useMemo(() => [...feed(world, t), ...webEntries()], [world, t]);
   const { browser, interests, clear } = useInterests(props.browser, matchId, entries, world.day);
   const { hits, engine } = useWorldSearch(
     entries,
