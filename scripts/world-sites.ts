@@ -1,7 +1,6 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { resolve, sep } from 'node:path';
-import type { Plugin } from 'vite';
 
 type Source = {
   id: string;
@@ -12,10 +11,6 @@ type Source = {
   description: string;
   tags: string[];
 };
-
-const root = resolve('resources/limea-world');
-const catalogId = 'virtual:world-sites';
-const pagePrefix = catalogId + '/';
 
 function visibleText(html: string) {
   return html
@@ -28,8 +23,8 @@ function visibleText(html: string) {
     .trim();
 }
 
-// The build reads only the checked-in site manifest. Never import or evaluate site code in Node.
-function prepare(site: Source) {
+// The pack builder reads the authoring manifest. Never import or evaluate site code in Node.
+function prepare(root: string, site: Source) {
   const { id, host, name, englishName, category, description, tags } = site;
   if (!/^[a-z0-9-]+$/.test(id) || !/^[a-z0-9-]+\.world$/.test(host))
     throw new Error('Bad world site');
@@ -40,9 +35,13 @@ function prepare(site: Source) {
     return readFileSync(file);
   }
   const read = (name: string) => bytes(name).toString('utf8').replace(/\r\n?/g, '\n');
+  const pictures = new Map<string, Buffer>();
   const image = (name: string) => {
-    const kind = name.endsWith('.svg') ? 'svg+xml' : name.endsWith('.png') ? 'png' : 'jpeg';
-    return 'data:image/' + kind + ';base64,' + bytes(name).toString('base64');
+    if (name !== 'logo.svg') {
+      pictures.set(name, bytes(name));
+      return '@@world:' + name + '@@';
+    }
+    return 'data:image/svg+xml;base64,' + Buffer.from(read(name)).toString('base64');
   };
   let html = read('index.html');
   const scripts: string[] = [];
@@ -125,10 +124,10 @@ function prepare(site: Source) {
         script +
         '</script></body>',
     );
-  return { id, info, hash, page };
+  return { id, info, hash, page, pictures };
 }
 
-export function readWorldSites() {
+export function readWorldSites(root: string) {
   const manifest: { sites: Source[] } = JSON.parse(
     readFileSync(resolve(root, 'index.json'), 'utf8'),
   );
@@ -136,42 +135,6 @@ export function readWorldSites() {
   return manifest.sites.map((site) => {
     if (hosts.has(site.host)) throw new Error('Duplicate virtual host ' + site.host);
     hosts.add(site.host);
-    return prepare(site);
+    return prepare(root, site);
   });
-}
-
-export function worldSites() {
-  let cached: ReturnType<typeof readWorldSites> | undefined;
-  const pages = () => (cached ??= readWorldSites());
-  const plugin: Plugin = {
-    name: 'limea-world-sites',
-    resolveId(id) {
-      if (id === catalogId || id.startsWith(pagePrefix)) return '\0' + id;
-    },
-    load(id) {
-      if (id === '\0' + catalogId) {
-        const entries = pages().map(
-          ({ id, info }) =>
-            '{ ...' +
-            JSON.stringify(info) +
-            ', load: () => import("' +
-            pagePrefix +
-            id +
-            '").then(m => m.default) }',
-        );
-        return 'export default [' + entries.join(',') + ']';
-      }
-      if (id.startsWith('\0' + pagePrefix)) {
-        const site = pages().find((s) => id === '\0' + pagePrefix + s.id);
-        if (site) return 'export default ' + JSON.stringify(site.page);
-      }
-    },
-  };
-  return {
-    plugin,
-    hashes: () =>
-      pages()
-        .map((s) => s.hash)
-        .join(' '),
-  };
 }

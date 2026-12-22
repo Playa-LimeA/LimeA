@@ -1,3 +1,4 @@
+import { installedIcon } from './games/limea-world/pack-storage';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { CSSProperties, KeyboardEvent, WheelEvent } from 'react';
 import { Gamepad2, Play, Settings, Users } from 'lucide-react';
@@ -35,6 +36,19 @@ interface HomeScreenProps {
 
 export function HomeScreen({ recent, hidden, summary, onLaunch }: HomeScreenProps) {
   const { t } = useTranslation('shell');
+  const [worldIcon, setWorldIcon] = useState<string>();
+  useEffect(() => {
+    if (hidden) return;
+    let active = true;
+    void installedIcon()
+      .catch(() => undefined)
+      .then((icon) => {
+        if (active) setWorldIcon(icon);
+      });
+    return () => {
+      active = false;
+    };
+  }, [hidden]);
   const viewport = useRef<HTMLDivElement>(null);
   const [layout, setLayout] = useState<HomeLayout | undefined>(undefined);
   const [page, setPage] = useState(0);
@@ -127,7 +141,7 @@ export function HomeScreen({ recent, hidden, summary, onLaunch }: HomeScreenProp
                 />
               ))}
             {GAMES.slice(range.start, range.end).map((game) => (
-              <GameIcon game={game} key={game.id} onLaunch={onLaunch} />
+              <GameIcon game={game} worldIcon={worldIcon} key={game.id} onLaunch={onLaunch} />
             ))}
           </section>
         ))}
@@ -151,7 +165,15 @@ export function HomeScreen({ recent, hidden, summary, onLaunch }: HomeScreenProp
   );
 }
 
-function GameIcon({ game, onLaunch }: { game: GameEntry; onLaunch: HomeScreenProps['onLaunch'] }) {
+function GameIcon({
+  game,
+  onLaunch,
+  worldIcon,
+}: {
+  game: GameEntry;
+  worldIcon: string | undefined;
+  onLaunch: HomeScreenProps['onLaunch'];
+}) {
   const { t } = useTranslation('shell');
   return (
     <button
@@ -161,7 +183,11 @@ function GameIcon({ game, onLaunch }: { game: GameEntry; onLaunch: HomeScreenPro
       onClick={(event) => onLaunch({ kind: 'game', id: game.id }, event.currentTarget)}
       type="button"
     >
-      <AppIcon glyph={game.glyph} image={game.icon} tint={game.tint} />
+      <AppIcon
+        glyph={game.glyph}
+        image={game.id === 'limea-world' ? worldIcon : game.icon}
+        tint={game.tint}
+      />
       <span className="gc-label">{t(game.nameKey)}</span>
     </button>
   );

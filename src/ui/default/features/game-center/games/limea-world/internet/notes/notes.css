@@ -193,7 +193,7 @@
   transform: rotate(-6deg);
   z-index: 1;
   pointer-events: none;
-  background: url('../../icons/tape-art.svg') center / contain no-repeat;
+  background: var(--lw-art-icons-tape-art-svg) center / contain no-repeat;
 }
 .xs-cover img,
 .xs-quote {

@@ -152,7 +152,7 @@
   height: 61px;
   background:
     linear-gradient(#b5e8ff15, #d1ecff40),
-    url('../blibili/covers/street.webp') center 31% / cover;
+    var(--lw-art-internet-blibili-covers-street-webp) center 31% / cover;
 }
 .tb-profile .lw-brand {
   position: relative;
@@ -221,7 +221,7 @@
   margin-left: auto;
   width: 52px;
   height: 32px;
-  background: url('../../icons/mail.svg') center / contain no-repeat;
+  background: var(--lw-art-icons-mail-svg) center / contain no-repeat;
   transform: rotate(-8deg);
 }
 .tb-tabs {
@@ -421,7 +421,7 @@
 }
 .tb-right h3 {
   width: fit-content;
-  background: url('../../icons/swipe.svg') bottom left / 100% 7px no-repeat;
+  background: var(--lw-art-icons-swipe-svg) bottom left / 100% 7px no-repeat;
   gap: 7px;
   line-height: 24px;
   margin-bottom: 10px;

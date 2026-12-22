@@ -1,6 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="tideCodeLogoTitle tideCodeLogoDesc">
-  <title id="tideCodeLogoTitle">潮汐码农学院标志</title>
-  <desc id="tideCodeLogoDesc">荧光绿色的终端提示符大于号，后接一道化作下划线的海浪。</desc>
-  <path d="M11 15 29 31 11 47" fill="none" stroke="#5CFF8F" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M34 47c5-4 10-4 15 0s7 3.2 10 1.2" fill="none" stroke="#5CFF8F" stroke-width="7" stroke-linecap="round"/>
-</svg>

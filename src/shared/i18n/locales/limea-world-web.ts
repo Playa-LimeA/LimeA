@@ -4,6 +4,24 @@ import { notesEn, notesZh } from './limea-world-notes.ts';
 import { zhihuEn, zhihuZh } from './limea-world-zhihu.ts';
 
 export const webZh = {
+  packTitle: '安装世界资源包',
+  packIntro: '导入游戏插画、平台内容和澄湾市的网站。安装一次，之后即可离线使用。',
+  packFile: '选择 {{file}}',
+  packImport: '导入资源包',
+  packManage: '管理资源包',
+  packRemove: '卸载',
+  packConfirm: '确认卸载',
+  packReplace: '重新导入',
+  packRemoveQuestion: '卸载世界资源包？',
+  packKeep: '存档、个人资产和搜索偏好都会保留。下次进入游戏需要重新导入资源包。',
+  packSites: '{{n}} 个网站',
+  packPosts: '{{n}} 条内容',
+  packInstalled: '已安装到本机。可以移走原文件，或重新导入同一版本进行修复。',
+  packChecking: '正在校验资源包…',
+  packInvalid: '文件不完整或与当前应用不匹配，请选择完整的 V{{version}} 资源包。',
+  packRepair: '已安装的资源包与当前版本不匹配或无法读取。请重新导入，原有存档会保留。',
+  packStorageError: '保存失败，请检查本机可用空间后重试。',
+  packRemoveError: '未能卸载，请重试。',
   ...assetsZh,
   ...douyingZh,
   ...notesZh,
@@ -120,6 +138,27 @@ export const webZh = {
   netAddress: '地址栏',
 };
 export const webEn: Record<keyof typeof webZh, string> = {
+  packTitle: 'Install the world pack',
+  packIntro: 'Import the art, posts and sites of Chengwan once to play offline.',
+  packFile: 'Choose {{file}}',
+  packImport: 'Import pack',
+  packManage: 'Manage pack',
+  packRemove: 'Remove',
+  packConfirm: 'Confirm removal',
+  packReplace: 'Reimport',
+  packRemoveQuestion: 'Remove the world pack?',
+  packKeep:
+    'Your saves, personal assets and search preferences will stay here. Import the pack again to play.',
+  packSites: '{{n}} sites',
+  packPosts: '{{n}} posts',
+  packInstalled:
+    'Installed locally. You can move the original file or import the same version again to repair it.',
+  packChecking: 'Checking the pack…',
+  packInvalid: 'This file is incomplete or incompatible. Choose the complete V{{version}} pack.',
+  packRepair:
+    'The installed pack is incompatible or unreadable. Import it again to continue with your saves.',
+  packStorageError: 'Could not save. Check available storage and try again.',
+  packRemoveError: 'Could not remove the pack. Try again.',
   ...assetsEn,
   ...douyingEn,
   ...notesEn,

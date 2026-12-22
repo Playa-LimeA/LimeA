@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { readdirSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { readWorldSites } from '../../scripts/world-sites.ts';
+import { openPack, packHeader } from '../shared/games/limea-world/pack-format.ts';
+import { worldPack, worldScripts } from '../shared/games/limea-world/pack-lock.ts';
 import { createWorldSearch } from './world-search.ts';
 import {
   indexedText,
@@ -11,57 +12,101 @@ import {
 } from '../ui/default/features/game-center/games/limea-world/internet/search.ts';
 import { SearchClient } from '../ui/default/features/game-center/games/limea-world/internet/search-client.ts';
 
-test('每个站点都能用名称和域名找到，脚本与精确许可一致', async () => {
-  const pages = readWorldSites();
-  const dirs = readdirSync('resources/limea-world/sites', { withFileTypes: true }).filter((f) =>
-    f.isDirectory(),
-  );
-  assert.deepEqual(pages.map((p) => p.id).sort(), dirs.map((d) => d.name).sort());
-  const docs = pages.map(({ info, hash, page }): SearchDocument => {
-    const scripts = [...page.matchAll(/<script>([\s\S]*?)<\/script>/g)];
-    assert.equal(scripts.length, 1);
-    assert.equal(
-      hash,
-      "'sha256-" + createHash('sha256').update(scripts[0]![1]!).digest('base64') + "'",
-    );
-    assert.ok(page.includes("form-action 'none'; script-src " + hash));
+test('资源包要求精确长度和摘要，拒绝路径穿越、重复目录、越界和多余数据', async () => {
+  const fixture = (names: [string, number][]) => {
+    const bytes = Buffer.concat([packHeader(names), Buffer.from('hello')]);
     return {
-      title: info.name,
-      siteName: info.host,
-      aliases: [],
-      labels: [info.category, ...info.labels],
-      passages: [
-        { author: '', body: info.description },
-        { author: '', body: info.title + ' ' + info.body },
-      ],
+      blob: new Blob([bytes]),
+      expected: { bytes: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex') },
     };
-  });
-  const data = docs.map(indexedText);
-  const run = createWorldSearch();
-  const client = new SearchClient();
-  const signal = new AbortController().signal;
-  for (const doc of docs) {
-    for (const q of [doc.title, doc.siteName]) {
-      const rows = await client.lookup(data, q, run, signal);
-      assert.ok(rows);
-      const filtered = search(
-        rows.map((id) => docs[id]!),
-        q,
-        (item) => item,
-      );
-      assert.deepEqual(
-        filtered,
-        search(docs, q, (item) => item),
-        q,
-      );
-      assert.ok(
-        filtered.some((hit) => hit.item === doc),
-        q,
-      );
-      if (q === doc.title) assert.equal(filtered[0]?.item.title, doc.title);
-    }
+  };
+  const { blob, expected } = fixture([['test/page.html', 5]]);
+  const { files } = await openPack(blob, expected);
+  assert.equal(await files.get('test/page.html')!.text(), 'hello');
+  await assert.rejects(openPack(blob.slice(1), expected), /size/);
+  await assert.rejects(openPack(new Blob([blob.slice(0, -1), '!']), expected), /hash/);
+  for (const entries of [
+    [['../x.svg', 5]],
+    [
+      ['a.svg', 2],
+      ['a.svg', 3],
+    ],
+    [['a.svg', 6]],
+    [['a.svg', 4]],
+  ] as [string, number][][]) {
+    const invalid = fixture(entries);
+    await assert.rejects(openPack(invalid.blob, invalid.expected));
   }
 });
+
+const packFile = process.env.LIMEA_WORLD_PACK;
+test(
+  '每个站点都能用名称和域名找到，脚本与精确许可一致',
+  { skip: !packFile && '指定 LIMEA_WORLD_PACK 可验证完整资源包' },
+  async () => {
+    const { files } = await openPack(new Blob([readFileSync(packFile!)]), worldPack);
+    const sites: {
+      id: string;
+      host: string;
+      name: string;
+      category: string;
+      labels: string[];
+      description: string;
+      title: string;
+      body: string;
+    }[] = JSON.parse(await files.get('directory.json')!.text());
+    assert.equal(sites.length, worldPack.sites);
+    const docs = await Promise.all(
+      sites.map(async (info): Promise<SearchDocument> => {
+        const page = await files.get('sites/' + info.id + '/index.html')!.text();
+        const hash = worldScripts.find((hash) => page.includes('script-src ' + hash));
+        assert.ok(hash);
+        const scripts = [...page.matchAll(/<script>([\s\S]*?)<\/script>/g)];
+        assert.equal(scripts.length, 1);
+        assert.equal(
+          hash,
+          "'sha256-" + createHash('sha256').update(scripts[0]![1]!).digest('base64') + "'",
+        );
+        assert.ok(page.includes("form-action 'none'; script-src " + hash));
+        return {
+          title: info.name,
+          siteName: info.host,
+          aliases: [],
+          labels: [info.category, ...info.labels],
+          passages: [
+            { author: '', body: info.description },
+            { author: '', body: info.title + ' ' + info.body },
+          ],
+        };
+      }),
+    );
+    const data = docs.map(indexedText);
+    const run = createWorldSearch();
+    const client = new SearchClient();
+    const signal = new AbortController().signal;
+    for (const doc of docs) {
+      for (const q of [doc.title, doc.siteName]) {
+        const rows = await client.lookup(data, q, run, signal);
+        assert.ok(rows);
+        const filtered = search(
+          rows.map((id) => docs[id]!),
+          q,
+          (item) => item,
+        );
+        assert.deepEqual(
+          filtered,
+          search(docs, q, (item) => item),
+          q,
+        );
+        assert.ok(
+          filtered.some((hit) => hit.item === doc),
+          q,
+        );
+        if (q === doc.title) assert.equal(filtered[0]?.item.title, doc.title);
+      }
+    }
+  },
+);
 
 test('相邻双字仅给候选，保留跨字段、多词、单字、中英混输和同编号更新', async () => {
   const run = createWorldSearch();

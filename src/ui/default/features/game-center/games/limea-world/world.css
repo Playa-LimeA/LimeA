@@ -211,13 +211,13 @@
   z-index: 1;
   width: 65px;
   aspect-ratio: 100 / 28;
-  background: url('./icons/tape-theater.svg') center / contain no-repeat;
+  background: var(--lw-art-icons-tape-theater-svg) center / contain no-repeat;
   top: -10px;
   left: 6px;
   transform: rotate(-7deg);
 }
 .lw-ticker::before {
-  background-image: url('./icons/tape-art.svg');
+  background-image: var(--lw-art-icons-tape-art-svg);
   left: auto;
   right: 9px;
   transform: rotate(7deg);
@@ -257,7 +257,7 @@
   width: clamp(84px, 9vw, 140px);
   top: -5px;
   left: -20px;
-  background-image: url('./icons/tape-lavender.svg');
+  background-image: var(--lw-art-icons-tape-lavender-svg);
   transform: rotate(-23deg);
 }
 .lw:has(.lw-start) .lw-viewport::after {
@@ -265,7 +265,7 @@
   left: auto;
   right: -18px;
   bottom: -4px;
-  background-image: url('./icons/tape-theater.svg');
+  background-image: var(--lw-art-icons-tape-theater-svg);
 }
 .lw:has(.lw-start) .lw-camera {
   bottom: 42px;
@@ -614,7 +614,7 @@
   font-size: 21px;
   line-height: 1.25;
   padding-right: 8px;
-  background: url('./icons/swipe.svg') bottom right / calc(100% - 36px) 9px no-repeat;
+  background: var(--lw-art-icons-swipe-svg) bottom right / calc(100% - 36px) 9px no-repeat;
 }
 .lw-heading h2 img {
   filter: var(--lw-sticker);
@@ -624,7 +624,7 @@
   order: 1;
   width: clamp(85px, 10vw, 125px);
   height: 43px;
-  background: url('./icons/trail.svg') center / contain no-repeat;
+  background: var(--lw-art-icons-trail-svg) center / contain no-repeat;
 }
 .lw-heading .lw-identity {
   order: 2;
@@ -653,7 +653,7 @@
 .lw-archive::before {
   content: '';
   display: block;
-  background: url('./icons/qwen.svg') center / contain no-repeat;
+  background: var(--lw-art-icons-qwen-svg) center / contain no-repeat;
   height: 80px;
   margin-bottom: 8px;
 }

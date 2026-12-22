@@ -40,6 +40,7 @@
     "dist": "pnpm build && electron-builder --publish never",
     "prepare:announcements": "node scripts/prepare-announcements.mjs",
     "build:diff": "node scripts/build-native.mjs file-diff",
+    "build:world-pack": "node scripts/build-world-pack.ts",
     "build:world-search": "node scripts/build-native.mjs world-search",
     "test:world-search": "pnpm build:world-search && node --test src/native/world-search.test.ts",
     "build:workspace-search": "node scripts/build-native.mjs workspace-search",

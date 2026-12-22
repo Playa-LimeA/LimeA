@@ -1,3 +1,4 @@
+import { worldStyle } from '../pack-styles';
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { computerFrame } from '../../../../../../../shared/games/limea-world/computer';
@@ -120,7 +121,7 @@ export function useComputer(matchId: string | undefined) {
     if (!popup || popup.closed) return null;
     const title = t('market') + ' · ' + world.company;
     return createPortal(
-      <div className="lw" data-computer="">
+      <div className="lw" style={worldStyle} data-computer="">
         <title>{title}</title>
         {directory === null ? (
           <Market

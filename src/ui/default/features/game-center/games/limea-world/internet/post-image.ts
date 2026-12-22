@@ -1,16 +1,18 @@
 import type { PostAssetId } from '../../../../../../../shared/games/limea-world/post-assets';
 import { sanitizePostSvg } from '../../../../../../../shared/games/limea-world/post-svg';
-import deepseek from './assets/deepseek.webp?url';
-import claude from './assets/claude.webp?url';
-import gpt from './assets/gpt.webp?url';
-import gemini from './assets/gemini.webp?url';
-import qwen from './assets/qwen.webp?url';
-import desk from './forum/photos/maker-after.webp?url';
-import train from './forum/photos/city-train.webp?url';
-import camera from './notes/photos/camera.webp?url';
-import keyboard from './notes/photos/keyboard.webp?url';
-import city from './blibili/covers/live-street.webp?url';
-import audio from './blibili/covers/live-audio.webp?url';
+import { picture } from '../pack';
+
+const deepseek = picture('internet/assets/deepseek.webp');
+const claude = picture('internet/assets/claude.webp');
+const gpt = picture('internet/assets/gpt.webp');
+const gemini = picture('internet/assets/gemini.webp');
+const qwen = picture('internet/assets/qwen.webp');
+const desk = picture('internet/forum/photos/maker-after.webp');
+const train = picture('internet/forum/photos/city-train.webp');
+const camera = picture('internet/notes/photos/camera.webp');
+const keyboard = picture('internet/notes/photos/keyboard.webp');
+const city = picture('internet/blibili/covers/live-street.webp');
+const audio = picture('internet/blibili/covers/live-audio.webp');
 
 const pictures: Record<PostAssetId, string> = {
   deepseek,

@@ -77,7 +77,7 @@
 .wa-toolbar h3 {
   margin-right: auto;
   white-space: nowrap;
-  background: url('../icons/swipe.svg') bottom / 100% 7px no-repeat;
+  background: var(--lw-art-icons-swipe-svg) bottom / 100% 7px no-repeat;
 }
 .wa-toolbar label,
 .wa-preview input,
@@ -117,16 +117,16 @@
   content: '';
   width: 18px;
   height: 18px;
-  background: url('../icons/send.svg') center / contain no-repeat;
+  background: var(--lw-art-icons-send-svg) center / contain no-repeat;
 }
 .wa-body [data-asset-action='rename']::before {
-  background-image: url('../icons/edit.svg');
+  background-image: var(--lw-art-icons-edit-svg);
 }
 .wa-body [data-asset-action='trash']::before {
-  background-image: url('../icons/trash.svg');
+  background-image: var(--lw-art-icons-trash-svg);
 }
 .wa-body [data-asset-action='save']::before {
-  background-image: url('../icons/project-folder.svg');
+  background-image: var(--lw-art-icons-project-folder-svg);
 }
 .wa-body button.wa-primary {
   background: var(--primary);

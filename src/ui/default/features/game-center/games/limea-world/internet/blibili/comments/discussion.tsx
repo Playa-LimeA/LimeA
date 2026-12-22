@@ -1,26 +1,11 @@
 import { useState } from 'react';
 import { ChevronDown, ChevronUp, ThumbsUp } from 'lucide-react';
 import { useWords } from '../../../panels';
-import { aiComments } from './ai';
-import { cultureComments } from './culture';
-import { lifeComments } from './life';
-import { apartmentComments } from './apartment';
-import { fanComments } from './fandom';
-import { socialComments } from './social';
-import { tutorialComments } from './tutorials';
 import type { Discussions, Thread } from './types';
 import './discussion.css';
+import { catalog } from '../../../pack';
 
-const discussions: Discussions = {
-  ...aiComments,
-  ...cultureComments,
-  ...lifeComments,
-  ...apartmentComments,
-  ...fanComments,
-  ...socialComments,
-  ...tutorialComments,
-};
-
+const discussions = catalog<Discussions>('comments');
 export function VideoAvatar({ index }: { index: number }) {
   return (
     <span

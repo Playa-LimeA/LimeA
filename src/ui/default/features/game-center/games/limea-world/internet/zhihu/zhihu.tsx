@@ -15,8 +15,10 @@ import { SiteMatches } from '../use-world-search';
 import { VideoAvatar } from '../blibili/comments/discussion';
 import { useReaction } from '../reactions';
 import { topics, type Answer, type QuestionInfo } from './catalog';
-import classroom from './class.webp?url';
 import './zhihu.css';
+import { picture } from '../../pack';
+
+const classroom = picture('internet/zhihu/class.webp');
 
 type Props = { browser: Browser; entries: Entry[]; world: PublicWorld; search: ReactNode };
 type Question = Entry & { question: QuestionInfo };

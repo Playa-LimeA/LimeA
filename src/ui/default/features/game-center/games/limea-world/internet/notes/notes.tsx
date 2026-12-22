@@ -1,11 +1,5 @@
 import { type ReactNode, useContext, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowLeft, Camera, ChevronRight, Heart, Images, MessageCircle } from 'lucide-react';
-import discover from '../../icons/home.svg?url';
-import hotIcon from '../../icons/hot.svg?url';
-import fresh from '../../icons/fresh.svg?url';
-import album from '../../icons/asset-library.svg?url';
-import quotes from '../../icons/mail.svg?url';
-import person from '../../icons/person.svg?url';
 import { Brand, useWords } from '../../panels';
 import { sites, type Browser, type PublicWorld } from '../browser';
 import type { Entry } from '../feed';
@@ -13,8 +7,16 @@ import { SiteMatches } from '../use-world-search';
 import { VideoAvatar } from '../blibili/comments/discussion';
 import { useReaction } from '../reactions';
 import { categories } from './catalog';
-import camera from './photos/camera.webp?url';
 import './notes.css';
+import { picture } from '../../pack';
+
+const discover = picture('icons/home.svg');
+const hotIcon = picture('icons/hot.svg');
+const fresh = picture('icons/fresh.svg');
+const album = picture('icons/asset-library.svg');
+const quotes = picture('icons/mail.svg');
+const person = picture('icons/person.svg');
+const camera = picture('internet/notes/photos/camera.webp');
 
 type Props = { browser: Browser; entries: Entry[]; world: PublicWorld; search: ReactNode };
 type ListProps = { browser: Browser; notes: Entry[] };

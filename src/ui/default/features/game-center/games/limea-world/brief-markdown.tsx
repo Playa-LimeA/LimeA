@@ -1,18 +1,20 @@
 import { Fragment, memo, useState, type ReactNode } from 'react';
 import { marked, type MarkedToken, type Token } from 'marked';
 import type { briefImages } from '../../../../../../shared/games/limea-world/brief-images';
-import graduation from './internet/blibili/covers/live-photo.webp?url';
-import city from './internet/blibili/covers/live-street.webp?url';
-import studio from './internet/blibili/covers/live-studio.webp?url';
-import audio from './internet/blibili/covers/live-audio.webp?url';
-import sunset from './internet/forum/photos/city-window.webp?url';
-import train from './internet/forum/photos/city-train.webp?url';
-import desk from './internet/forum/photos/maker-after.webp?url';
-import rain from './internet/forum/photos/city-puddle.webp?url';
-import camera from './internet/notes/photos/camera.webp?url';
-import keyboard from './internet/notes/photos/keyboard.webp?url';
 import { BriefFigure } from './brief-figure';
 import './brief-markdown.css';
+import { picture } from './pack';
+
+const graduation = picture('internet/blibili/covers/live-photo.webp');
+const city = picture('internet/blibili/covers/live-street.webp');
+const studio = picture('internet/blibili/covers/live-studio.webp');
+const audio = picture('internet/blibili/covers/live-audio.webp');
+const sunset = picture('internet/forum/photos/city-window.webp');
+const train = picture('internet/forum/photos/city-train.webp');
+const desk = picture('internet/forum/photos/maker-after.webp');
+const rain = picture('internet/forum/photos/city-puddle.webp');
+const camera = picture('internet/notes/photos/camera.webp');
+const keyboard = picture('internet/notes/photos/keyboard.webp');
 
 const art: Record<keyof typeof briefImages, string> = {
   graduation,

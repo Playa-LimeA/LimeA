@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import sites, { type WorldSite } from 'virtual:world-sites';
+import { worldSites, type WorldSite } from '../pack';
 import { useWords } from '../panels';
 import type { Browser } from './browser';
 import type { Entry } from './feed';
 
+const sites = worldSites();
 export const hosts = new Set(sites.map((site) => site.host));
 export const webEntries: Entry[] = sites.map((web) => ({
   id: 'web-' + web.host,

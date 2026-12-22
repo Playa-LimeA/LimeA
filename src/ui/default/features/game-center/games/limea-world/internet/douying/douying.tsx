@@ -15,11 +15,6 @@ import {
   Heart,
   MessageCircle,
 } from 'lucide-react';
-import featured from '../../icons/studio.svg?url';
-import hotIcon from '../../icons/hot.svg?url';
-import aiIcon from '../../icons/assistant.svg?url';
-import live from '../../icons/news.svg?url';
-import person from '../../icons/person.svg?url';
 import { Brand, useWords } from '../../panels';
 import type { Browser, PublicWorld } from '../browser';
 import type { Entry } from '../feed';
@@ -27,10 +22,17 @@ import { SiteMatches } from '../use-world-search';
 import { videoImage } from '../blibili/catalog';
 import { useReaction } from '../reactions';
 import { VideoAvatar } from '../blibili/comments/discussion';
-import coast from '../forum/photos/coast.webp?url';
-import render from '../blibili/covers/cloud-render.webp?url';
 import { topics } from './catalog';
 import './douying.css';
+import { picture } from '../../pack';
+
+const featured = picture('icons/studio.svg');
+const hotIcon = picture('icons/hot.svg');
+const aiIcon = picture('icons/assistant.svg');
+const live = picture('icons/news.svg');
+const person = picture('icons/person.svg');
+const coast = picture('internet/forum/photos/coast.webp');
+const render = picture('internet/blibili/covers/cloud-render.webp');
 
 type Props = { browser: Browser; entries: Entry[]; world: PublicWorld; search: ReactNode };
 type Listing = Pick<Props, 'browser' | 'entries'>;

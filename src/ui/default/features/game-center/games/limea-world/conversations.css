@@ -59,7 +59,7 @@
   margin: 20px 10px 8px;
   color: var(--lw-ink);
   font-weight: 650;
-  background: url('./icons/tape-theater.svg') left center / 80px 22px no-repeat;
+  background: var(--lw-art-icons-tape-theater-svg) left center / 80px 22px no-repeat;
   padding: 3px 0 3px 16px;
 }
 .lw-im-label::after {
@@ -131,7 +131,7 @@
 }
 .lw-im-thread header b {
   font-size: 17px;
-  background: url('./icons/swipe.svg') left bottom / 100% 7px no-repeat;
+  background: var(--lw-art-icons-swipe-svg) left bottom / 100% 7px no-repeat;
 }
 .lw-im-thread header small {
   flex: none;
@@ -207,7 +207,7 @@
   width: 58px;
   height: 16px;
   transform: rotate(-22deg);
-  background: url('./icons/tape-art.svg') center / contain no-repeat;
+  background: var(--lw-art-icons-tape-art-svg) center / contain no-repeat;
 }
 .lw-im-suggestions {
   margin-top: 20px;

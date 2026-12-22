@@ -1,5 +1,4 @@
 import { useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
-import book from './icons/history.svg?url';
 import { Check, ChevronRight, CircleCheck, CircleX } from 'lucide-react';
 import {
   approvalProblem,
@@ -12,6 +11,9 @@ import {
 import { Brand, money, useWords, type Props } from './panels';
 import { BriefMarkdown } from './brief-markdown';
 import './proposals.css';
+import { picture } from './pack';
+
+const book = picture('icons/history.svg');
 
 type ProjectsProps = Props & {
   ideas: boolean;

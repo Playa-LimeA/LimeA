@@ -48,7 +48,7 @@
 .wn-postcard {
   position: relative;
   transform: rotate(-1.5deg);
-  background: url('./assets/deepseek.webp') center 32% / cover no-repeat;
+  background: var(--lw-art-internet-assets-deepseek-webp) center 32% / cover no-repeat;
   border: clamp(8px, 1vw, 16px) solid white;
   border-bottom-width: clamp(26px, 5vh, 64px);
   border-radius: 9px;
@@ -69,7 +69,7 @@
 .wn-postcard::after {
   width: clamp(86px, 14vw, 190px);
   aspect-ratio: 100 / 28;
-  background-image: url('../icons/tape-theater.svg');
+  background-image: var(--lw-art-icons-tape-theater-svg);
   top: -14px;
   left: -30px;
   transform: rotate(-22deg);
@@ -77,14 +77,14 @@
 .wn-postcard::after {
   inset: -10px -30px auto auto;
   transform: rotate(25deg);
-  background-image: url('../icons/tape-art.svg');
+  background-image: var(--lw-art-icons-tape-art-svg);
 }
 .wn-coast::before {
   width: 8vw;
   aspect-ratio: 1;
   bottom: 9vh;
   left: max(106px, 12vw);
-  background-image: url('../icons/twinkles.svg');
+  background-image: var(--lw-art-icons-twinkles-svg);
   z-index: 1;
 }
 .wn-coast::after {
@@ -92,7 +92,7 @@
   aspect-ratio: 3.4;
   bottom: 5vh;
   right: 5vw;
-  background-image: url('../icons/wordmark.svg');
+  background-image: var(--lw-art-icons-wordmark-svg);
   transform: rotate(-5deg);
 }
 .wn-desk .app-titlebar-controls {
@@ -165,19 +165,19 @@
   background: center / contain no-repeat;
 }
 .wn-mark[data-mark='video'] {
-  background-image: url('../icons/video.svg');
+  background-image: var(--lw-art-icons-video-svg);
 }
 .wn-mark[data-mark='forum'] {
-  background-image: url('../icons/forum.svg');
+  background-image: var(--lw-art-icons-forum-svg);
 }
 .wn-mark[data-mark='shorts'] {
-  background-image: url('../icons/shorts.svg');
+  background-image: var(--lw-art-icons-shorts-svg);
 }
 .wn-mark[data-mark='notes'] {
-  background-image: url('../icons/notes.svg');
+  background-image: var(--lw-art-icons-notes-svg);
 }
 .wn-mark[data-mark='question'] {
-  background-image: url('../icons/question.svg');
+  background-image: var(--lw-art-icons-question-svg);
 }
 .wn-sticker {
   flex: none;
@@ -426,7 +426,7 @@
 .wn-results h2,
 .wn-results h3 {
   width: fit-content;
-  background: url('../icons/swipe.svg') bottom left / 100% 8px no-repeat;
+  background: var(--lw-art-icons-swipe-svg) bottom left / 100% 8px no-repeat;
   margin-bottom: 14px;
 }
 .wn-results > small {

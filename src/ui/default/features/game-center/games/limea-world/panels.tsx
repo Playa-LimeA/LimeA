@@ -11,12 +11,14 @@ import {
   type WorldView,
 } from '../../../../../../shared/games/limea-world/world';
 import type { Client } from './client';
-import wordmark from './icons/wordmark.svg?url';
-import team from './meeting-team.webp?url';
-import staffIcon from './icons/staff.svg?url';
-import cashIcon from './icons/cash.svg?url';
-import savesIcon from './icons/saves.svg?url';
-import historyIcon from './icons/history.svg?url';
+import { picture } from './pack';
+
+const wordmark = picture('icons/wordmark.svg');
+const team = picture('meeting-team.webp');
+const staffIcon = picture('icons/staff.svg');
+const cashIcon = picture('icons/cash.svg');
+const savesIcon = picture('icons/saves.svg');
+const historyIcon = picture('icons/history.svg');
 
 export const money = (n: number) =>
   new Intl.NumberFormat('zh-CN', {
@@ -64,7 +66,7 @@ export function Brand({ name }: { name: string }) {
     </svg>
   );
 }
-export function Setup({ client }: { client: Client }) {
+export function Setup({ client, managePack }: { client: Client; managePack: () => void }) {
   const t = useWords();
   const [company, setCompany] = useState<string>(t('defaultName'));
   const [picks, setPicks] = useState<Partial<Record<Role, Assignment>>>({});
@@ -173,6 +175,14 @@ export function Setup({ client }: { client: Client }) {
                 >
                   {t('start')}
                   <ArrowUpRight size={17} />
+                </button>
+                <button
+                  className="lw-pack-link"
+                  data-action="manage-pack"
+                  disabled={client.busy}
+                  onClick={managePack}
+                >
+                  {t('packManage')}
                 </button>
                 {recent && (
                   <div className="lw-line">

@@ -19,14 +19,16 @@ import { MeetingRecap, MeetingWelcome, Suggestions, Workload } from './chat-sugg
 import { chatTopics } from './chat-topics';
 import { money, type Props, useWords } from './panels';
 import { ProposalCard } from './proposals';
-import assistant from './icons/whale.svg?url';
-import product from './icons/qwen.svg?url';
-import studio from './icons/gpt.svg?url';
-import growth from './icons/claude.svg?url';
-import meeting from './icons/staff.svg?url';
-import imageIcon from './icons/asset-library.svg?url';
-import sendIcon from './icons/send.svg?url';
 import './conversations.css';
+import { picture } from './pack';
+
+const assistant = picture('icons/whale.svg');
+const product = picture('icons/qwen.svg');
+const studio = picture('icons/gpt.svg');
+const growth = picture('icons/claude.svg');
+const meeting = picture('icons/staff.svg');
+const imageIcon = picture('icons/asset-library.svg');
+const sendIcon = picture('icons/send.svg');
 
 const limit = 360;
 const contacts: ChatRoom[] = ['meeting', ...staff];

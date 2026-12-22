@@ -1,14 +1,16 @@
 import { ArrowDownLeft } from 'lucide-react';
-import idea from './icons/ideas.svg?url';
-import project from './icons/studio.svg?url';
-import market from './icons/news.svg?url';
-import cash from './icons/cash.svg?url';
-import book from './icons/history.svg?url';
 import type { ChatRoom, WorldView } from '../../../../../../shared/games/limea-world/world';
 import type { chatTopics } from './chat-topics';
 import { meetingSummary } from './meeting-summary';
-import teamArt from './meeting-team.webp?url';
 import { useWords } from './panels';
+import { picture } from './pack';
+
+const idea = picture('icons/ideas.svg');
+const project = picture('icons/studio.svg');
+const market = picture('icons/news.svg');
+const cash = picture('icons/cash.svg');
+const book = picture('icons/history.svg');
+const teamArt = picture('meeting-team.webp');
 
 const icons = { idea, project, market, money: cash };
 

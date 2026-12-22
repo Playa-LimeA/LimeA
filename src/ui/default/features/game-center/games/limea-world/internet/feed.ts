@@ -2,7 +2,7 @@ import type { Motif } from './art';
 import type { PublicWorld, Site } from './browser';
 import { sites } from './browser';
 import type { SearchDocument } from './search';
-import type { WorldSite } from 'virtual:world-sites';
+import type { WorldSite } from '../pack';
 import { postImage } from './post-image';
 import type { useWords } from '../panels';
 import { type VideoInfo, videoEntries } from './blibili/catalog';

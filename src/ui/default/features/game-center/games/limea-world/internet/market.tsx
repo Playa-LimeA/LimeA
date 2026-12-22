@@ -1,10 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { ArrowLeft, ArrowRight, Search, ChevronRight, Globe2, ArrowUpRight } from 'lucide-react';
 import { Brand, useWords } from '../panels';
-import edgeIcon from '../icons/edge.svg?url';
-import competitionIcon from '../icons/competition.svg?url';
-import projectsIcon from '../icons/projects-folder.svg?url';
-import assetsIcon from '../icons/asset-library.svg?url';
 import {
   type Browser,
   type PublicWorld,
@@ -15,8 +11,6 @@ import {
   navigate,
 } from './browser';
 import { Cover } from './art';
-import homeIcon from '../icons/home.svg?url';
-import desktopIcon from '../icons/market.svg?url';
 import { type Entry, feed } from './feed';
 import { Directory, hosts, LocalPage, webEntries } from './web';
 import { SiteMatches, useInterests, useWorldSearch } from './use-world-search';
@@ -29,6 +23,14 @@ import { Notes } from './notes/notes';
 import { Zhihu } from './zhihu/zhihu';
 import { BrowserReactions } from './reactions';
 import './internet.css';
+import { picture } from '../pack';
+
+const edgeIcon = picture('icons/edge.svg');
+const competitionIcon = picture('icons/competition.svg');
+const projectsIcon = picture('icons/projects-folder.svg');
+const assetsIcon = picture('icons/asset-library.svg');
+const homeIcon = picture('icons/home.svg');
+const desktopIcon = picture('icons/market.svg');
 
 type Props = { browser: Browser; world: PublicWorld };
 type View = Props & {

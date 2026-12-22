@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { copyFile, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -1225,12 +1225,33 @@ test(
               );
             await size(1280, 820);
             if (!restart) {
-              await page
-                .locator('.game-tile[data-game-id="limea-world"] img')
-                .evaluate((image: HTMLImageElement) => image.decode());
               await shot('game-center');
               await page.locator('[data-game-id="limea-world"]').first().click();
+              const picker = page.locator('.lw-pack input[type=file]');
+              await page.locator('[data-pack=empty]').waitFor();
+              await shot('pack-install');
+              await picker.setInputFiles({
+                name: 'incomplete.limeaworld',
+                mimeType: 'application/octet-stream',
+                buffer: Buffer.from('x'),
+              });
+              await page.locator('.lw-pack [role=alert]').waitFor();
+              assert.equal(await page.locator('.lw-scene').count(), 0);
+              const pack = process.env.LIMEA_WORLD_PACK;
+              if (!pack) {
+                await page.locator('.lw-pack footer button').first().click();
+                await page.locator('.gc-app-layer').waitFor({ state: 'detached' });
+                assert.deepEqual(errors, []);
+                t.diagnostic(
+                  '无外置资源包，已验证安装入口和损坏文件拒绝。设置 LIMEA_WORLD_PACK 可运行完整对局。',
+                );
+                return;
+              }
+              const imported = join(userData, 'test.limeaworld');
+              await copyFile(pack, imported);
+              await picker.setInputFiles(imported);
               await page.locator('[data-action=create]').waitFor();
+              await rm(imported);
               assert.equal(await page.locator('.game-center-back, .gc-statusbar-clock').count(), 0);
               assert.ok(await page.locator('.gc-home-indicator').isVisible());
               for (const selector of ['.lw-wordmark', '.lw-group']) {
@@ -1980,6 +2001,30 @@ test(
               await page.locator('.gc-statusbar-clock').waitFor();
               await t.waitFor(() => assert.ok(small.isClosed()));
             } else {
+              await page
+                .locator('.game-tile[data-game-id="limea-world"] img')
+                .evaluate((img: HTMLImageElement) => img.decode());
+              await page.locator('.game-tile[data-game-id="limea-world"]').click();
+              await page.locator('[data-action=manage-pack]').click();
+              await page.locator('[data-pack=manage]').waitFor();
+              await shot('pack-manage');
+              await page.locator('.lw-pack input[type=file]').setInputFiles({
+                name: 'bad.limeaworld',
+                mimeType: 'application/octet-stream',
+                buffer: Buffer.from('bad'),
+              });
+              await page.locator('.lw-pack [role=alert]').waitFor();
+              await page.locator('.lw-pack footer button').first().click();
+              await page.locator('[data-action=manage-pack]').click();
+              await page.locator('[data-action=remove-pack]').click();
+              await page.locator('[data-action=confirm-remove]').click();
+              await page.locator('[data-pack=empty]').waitFor();
+              await page
+                .locator('.lw-pack input[type=file]')
+                .setInputFiles(process.env.LIMEA_WORLD_PACK!);
+              await page.locator('[data-action=create]').waitFor();
+              await page.locator('.gc-home-indicator').click();
+              await page.locator('.gc-app-layer').waitFor({ state: 'detached' });
               await page.locator('[data-launch-id=continue]').click();
               await page.locator('[data-day="2"]').waitFor();
               assert.match(await page.locator('.lw-cash').innerText(), /97,000/);

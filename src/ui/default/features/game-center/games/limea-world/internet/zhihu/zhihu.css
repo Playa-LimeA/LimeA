@@ -56,7 +56,7 @@
 }
 .zhi-header nav button[aria-pressed='true'] {
   border-color: var(--zhi-blue);
-  background: url('../../icons/swipe.svg') center 76% / 100% 7px no-repeat;
+  background: var(--lw-art-icons-swipe-svg) center 76% / 100% 7px no-repeat;
   font-weight: 650;
   color: #171c22;
 }
@@ -279,7 +279,7 @@
   width: 65px;
   height: 19px;
   margin-left: auto;
-  background: url('../../icons/tape-sky.svg') center / contain no-repeat;
+  background: var(--lw-art-icons-tape-sky-svg) center / contain no-repeat;
   transform: rotate(6deg);
 }
 .zhi-rank h3 {

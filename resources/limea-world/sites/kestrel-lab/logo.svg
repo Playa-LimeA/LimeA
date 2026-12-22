@@ -1,8 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="logoTitle">
-  <title id="logoTitle">Kestrel Systems</title>
-  <rect x="4" y="4" width="56" height="56" rx="10" fill="#141414"/>
-  <rect x="14" y="14" width="36" height="36" fill="none" stroke="#ECEAE4" stroke-width="2.5"/>
-  <line x1="14" y1="50" x2="50" y2="14" stroke="#FF4D00" stroke-width="3.5"/>
-  <circle cx="23" cy="23" r="4" fill="#ECEAE4"/>
-  <rect x="37" y="37" width="8" height="8" fill="#FF4D00"/>
-</svg>

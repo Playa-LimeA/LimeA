@@ -52,3 +52,7 @@ node_modules/
 
 # 官网静态站点（独立维护，不随仓库分发）
 /LimeA-Web/
+
+# LimeA 世界的内容包和本地创作文件
+*.limeaworld
+/resources/limea-world/

@@ -8,15 +8,17 @@ import {
 } from 'react';
 import { ArrowLeft, ChevronRight, ImageOff, Search, Undo2, Upload, X } from 'lucide-react';
 import { useWords } from '../panels';
-import trashIcon from '../icons/trash.svg?url';
-import desktopIcon from '../icons/market.svg?url';
-import libraryIcon from '../icons/asset-library.svg?url';
-import photosIcon from '../icons/asset-photos.svg?url';
-import starterIcon from '../icons/asset-starter.svg?url';
-import generatedIcon from '../icons/asset-generated.svg?url';
 import type { AssetItem, AssetLibrary } from './asset-library';
 import { AssetImage } from './asset-image';
 import './asset-manager.css';
+import { picture } from '../pack';
+
+const trashIcon = picture('icons/trash.svg');
+const desktopIcon = picture('icons/market.svg');
+const libraryIcon = picture('icons/asset-library.svg');
+const photosIcon = picture('icons/asset-photos.svg');
+const starterIcon = picture('icons/asset-starter.svg');
+const generatedIcon = picture('icons/asset-generated.svg');
 
 type Source = AssetItem['source'];
 type Props = {

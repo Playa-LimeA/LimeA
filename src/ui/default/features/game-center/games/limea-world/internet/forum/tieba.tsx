@@ -7,17 +7,6 @@ import {
   useState,
 } from 'react';
 import { ChevronRight, CirclePlay, Flame, RefreshCw } from 'lucide-react';
-import ai from '../../icons/assistant.svg?url';
-import anime from '../../icons/anime.svg?url';
-import games from '../../icons/games.svg?url';
-import chip from '../../icons/tools.svg?url';
-import studio from '../../icons/market.svg?url';
-import paper from '../../icons/asset-starter.svg?url';
-import photo from '../../icons/camera.svg?url';
-import street from '../../icons/city.svg?url';
-import audio from '../../icons/audio.svg?url';
-import house from '../../icons/home.svg?url';
-import own from '../../icons/person.svg?url';
 import { Brand, useWords } from '../../panels';
 import { sites, type Browser, type PublicWorld } from '../browser';
 import type { Entry } from '../feed';
@@ -27,9 +16,22 @@ import { boardOf, boards, recommendations } from './catalog';
 import { compact, PostCard } from './posts';
 import { Thread } from './thread';
 import type { Board } from './types';
-import coast from './photos/coast.webp?url';
 import './tieba.css';
 import './thread.css';
+import { picture } from '../../pack';
+
+const ai = picture('icons/assistant.svg');
+const anime = picture('icons/anime.svg');
+const games = picture('icons/games.svg');
+const chip = picture('icons/tools.svg');
+const studio = picture('icons/market.svg');
+const paper = picture('icons/asset-starter.svg');
+const photo = picture('icons/camera.svg');
+const street = picture('icons/city.svg');
+const audio = picture('icons/audio.svg');
+const house = picture('icons/home.svg');
+const own = picture('icons/person.svg');
+const coast = picture('internet/forum/photos/coast.webp');
 
 type Props = { browser: Browser; entries: Entry[]; world: PublicWorld; search: ReactNode };
 const icons = { ai, anime, games, chip, studio, paper, photo, street, audio };

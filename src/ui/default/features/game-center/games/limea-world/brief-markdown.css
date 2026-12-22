@@ -73,7 +73,7 @@
 .lw-brief-markdown h2 {
   font-size: 21px;
   width: fit-content;
-  background: url('./icons/swipe.svg') left bottom / 100% 8px no-repeat;
+  background: var(--lw-art-icons-swipe-svg) left bottom / 100% 8px no-repeat;
 }
 .lw-brief-markdown h3 {
   font-size: 18px;

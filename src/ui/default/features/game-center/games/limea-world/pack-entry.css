@@ -1,0 +1,110 @@
+.lw.lw-pack {
+  display: flex;
+  align-items: safe center;
+  justify-content: center;
+  padding: calc(var(--lw-top) + 18px) 24px 44px;
+  overflow: auto;
+}
+.lw .lw-pack-sheet {
+  width: min(100%, 490px);
+  padding: 30px;
+  position: relative;
+}
+.lw-pack-sheet::before {
+  content: '';
+  position: absolute;
+  inset: -11px auto auto 37%;
+  width: 26%;
+  height: 21px;
+  background: repeating-linear-gradient(120deg, transparent 0 6px, #fff6 6px 9px), #f8db8fe0;
+  transform: rotate(-3deg);
+}
+.lw-pack-sheet header,
+.lw-pack-sheet footer,
+.lw-pack-sheet button,
+.lw-pack-facts {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.lw-pack-sheet header {
+  gap: 16px;
+  margin-bottom: 20px;
+}
+.lw-pack-sheet header > span {
+  display: grid;
+  place-items: center;
+  color: var(--lw-accent-ink);
+  background: var(--lw-accent-soft);
+  width: 56px;
+  height: 56px;
+  border-radius: 17px;
+  transform: rotate(-6deg);
+}
+.lw-pack-sheet header small {
+  font-weight: 650;
+  letter-spacing: 0.05em;
+  color: var(--lw-accent-ink);
+}
+.lw-pack-facts {
+  margin: 19px 0 12px;
+  padding: 12px 0;
+  justify-content: space-between;
+  font-weight: 600;
+  flex-wrap: wrap;
+  border-block: 1px dashed var(--lw-accent-line);
+}
+.lw-pack-sheet small {
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.lw-pack-sheet footer {
+  margin-top: 25px;
+  flex-wrap: wrap;
+}
+.lw-pack-sheet button {
+  min-height: 38px;
+  font-weight: 600;
+  font-size: 13px;
+  gap: 6px;
+}
+.lw-pack-sheet button:first-child {
+  margin-right: auto;
+}
+.lw-pack-sheet button:hover {
+  color: var(--lw-accent-ink);
+}
+.lw-pack-sheet .lw-pack-import,
+.lw-pack-sheet .lw-pack-remove {
+  padding: 0 16px;
+  color: var(--primary-foreground, white);
+  background: var(--primary);
+  border-radius: 11px;
+  box-shadow: var(--lw-key-shadow);
+}
+.lw-pack-sheet .lw-pack-import:hover {
+  color: var(--primary-foreground);
+  background: var(--lw-accent-hover);
+}
+.lw-pack-sheet .lw-pack-remove,
+.lw-pack-sheet .lw-pack-remove:hover {
+  background: #ab3633;
+  color: white;
+}
+.lw-pack-sheet [role='alert'] {
+  color: #a83031;
+  margin-top: 12px;
+}
+.lw .lw-start .lw-stack .lw-pack-link {
+  padding: 0;
+  min-height: 26px;
+  font-size: 12px;
+  color: var(--lw-sub);
+  border: none;
+  box-shadow: none;
+  background: none;
+}
+.lw .lw-start .lw-stack .lw-pack-link:hover {
+  color: var(--lw-accent-ink);
+  text-decoration: underline;
+}

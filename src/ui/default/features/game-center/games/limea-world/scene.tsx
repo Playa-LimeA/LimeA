@@ -3,8 +3,10 @@ import * as THREE from 'three';
 import { Focus, Minus, Plus } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { buildOffice } from './office';
-import ideaIcon from './icons/ideas.svg?url';
-import teamIcon from './icons/staff.svg?url';
+import { picture } from './pack';
+
+const ideaIcon = picture('icons/ideas.svg');
+const teamIcon = picture('icons/staff.svg');
 
 const anchors = [
   ['ideas', -2.15, 2.19, -1.45, ideaIcon],

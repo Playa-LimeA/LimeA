@@ -17,9 +17,6 @@ import {
   TrendingUp,
   Video,
 } from 'lucide-react';
-import homeIcon from '../../icons/home.svg?url';
-import hotIcon from '../../icons/hot.svg?url';
-import liveIcon from '../../icons/news.svg?url';
 import { Brand, useWords } from '../../panels';
 import { sites, type Browser, type PublicWorld } from '../browser';
 import type { Entry } from '../feed';
@@ -28,6 +25,11 @@ import { AdSlot } from './ad-slots';
 import { categories, videoImage } from './catalog';
 import { Discussion, VideoAvatar } from './comments/discussion';
 import './blibili.css';
+import { picture } from '../../pack';
+
+const homeIcon = picture('icons/home.svg');
+const hotIcon = picture('icons/hot.svg');
+const liveIcon = picture('icons/news.svg');
 
 type Props = { browser: Browser; entries: Entry[]; world: PublicWorld; search: ReactNode };
 type Listing = Pick<Props, 'browser' | 'entries'>;

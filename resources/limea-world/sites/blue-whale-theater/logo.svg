@@ -1,9 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="logoTitle logoDesc">
-  <title id="logoTitle">蓝鲸剧场 BLUE WHALE THEATER</title>
-  <desc id="logoDesc">酒红色圆章里，一头金色蓝鲸摆尾游过，眼睛是一点酒红。</desc>
-  <circle cx="32" cy="32" r="28" fill="#6E1423"/>
-  <path d="M11 34C11 26.5 18 21 27 21C33 21 38 23.6 41.5 27.8C42.4 28.9 43.2 30.2 43.6 31.6L43.6 36.4C43.2 37.8 42.4 39.1 41.5 40.2C38 44.4 33 47 27 47C18 47 11 41.5 11 34Z" fill="#D4A24C"/>
-  <path d="M42 34C46 33 49 29.5 50 25.5C52 29.5 52.6 32.5 52.6 34C52.6 35.5 52 38.5 50 42.5C49 38.5 46 35 42 34Z" fill="#D4A24C"/>
-  <circle cx="20.5" cy="31.5" r="2.3" fill="#6E1423"/>
-  <path d="M25 16.5C25 13.5 27 11.5 29.8 11.5M25 16.5C25 13.5 23 11.5 20.2 11.5" fill="none" stroke="#D4A24C" stroke-width="2.4" stroke-linecap="round"/>
-</svg>

@@ -3,10 +3,12 @@ import { ArrowLeft, ChevronRight } from 'lucide-react';
 import type { Project } from '../../../../../../../shared/games/limea-world/world';
 import { useWords } from '../panels';
 import { ProjectSheet } from '../proposals';
-import desktopIcon from '../icons/market.svg?url';
-import projectsIcon from '../icons/projects-folder.svg?url';
-import folderIcon from '../icons/project-folder.svg?url';
 import './project-folders.css';
+import { picture } from '../pack';
+
+const desktopIcon = picture('icons/market.svg');
+const projectsIcon = picture('icons/projects-folder.svg');
+const folderIcon = picture('icons/project-folder.svg');
 
 export type Directory = null | 'root' | number;
 export type FolderEntry = { project: Project; author: string | undefined };

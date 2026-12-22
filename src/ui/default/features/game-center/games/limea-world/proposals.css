@@ -134,11 +134,11 @@
   padding: 3px 14px;
   min-width: 78px;
   text-align: center;
-  background: url('./icons/tape-theater.svg') center / 100% 100% no-repeat;
+  background: var(--lw-art-icons-tape-theater-svg) center / 100% 100% no-repeat;
   color: #65421d;
 }
 .lw-proposal-row .lw-proposal-state[data-state='active'] {
-  background-image: url('./icons/tape-art.svg');
+  background-image: var(--lw-art-icons-tape-art-svg);
   color: #205455;
 }
 .lw-proposal-note {
@@ -150,7 +150,7 @@
   content: '';
   display: block;
   height: 84px;
-  background: url('./icons/claude.svg') center / contain no-repeat;
+  background: var(--lw-art-icons-claude-svg) center / contain no-repeat;
   margin-bottom: 10px;
 }
 .lw-proposal-empty {
@@ -182,7 +182,7 @@
 }
 .lw-proposal-side .lw-proposal-state {
   padding: 4px 16px;
-  background: url('./icons/tape-story.svg') center / 100% 100% no-repeat;
+  background: var(--lw-art-icons-tape-story-svg) center / 100% 100% no-repeat;
   color: #403475;
 }
 .lw-proposal-side > h4 {

@@ -10,6 +10,8 @@
     "scripts/migration-build-guard.ts",
     "scripts/renderer-license-notices.ts",
     "scripts/world-sites.ts",
+    "scripts/build-world-pack.ts",
+    "src/shared/games/limea-world/pack-*.ts",
     "src/infrastructure/sandbox/windows-pe-identity.ts",
     "src/main/announcements/announcement-sources.ts",
     "src/main/updates/update-manifest.ts",

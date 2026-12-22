@@ -1,8 +1,6 @@
 import type { Entry } from '../feed';
 import type { Board, Seed } from './types';
-import { fans } from './fans';
-import { city } from './city';
-import { makers } from './makers';
+import { catalog } from '../../pack';
 
 export const boards = {
   ai: 'tbAI',
@@ -16,19 +14,7 @@ export const boards = {
   audio: 'tbAudio',
 } as const satisfies Record<Board, string>;
 
-function toEntry(thread: Seed): Entry {
-  const { id, title, author, body, board } = thread;
-  const cover = board === 'ai' || board === 'games' ? 'chip' : board === 'anime' ? 'photo' : board;
-  return { site: 'forum', id: 'guide-' + id, title, body, author, cover, thread };
-}
-
-// 只读开站内容。分组交错展示，同一组中手动编排的上下篇保持原顺序。
-const groups = [fans, city, makers];
-export const forumEntries = Array.from(
-  { length: Math.max(...groups.map((g) => g.length)) },
-  (_, i) => groups.flatMap((group) => (group[i] ? [toEntry(group[i])] : [])),
-).flat();
-
+export const forumEntries = catalog<Entry[]>('forum');
 export function boardOf(entry: Entry) {
   return entry.thread?.board ?? entry.cover;
 }

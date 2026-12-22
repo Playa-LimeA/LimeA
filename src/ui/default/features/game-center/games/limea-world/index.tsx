@@ -1,3 +1,4 @@
+import { worldStyle } from './pack-styles';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, Check, ChevronsRight, LoaderCircle, X } from 'lucide-react';
 import type { GamePageProps } from '../../game-registry';
@@ -10,16 +11,18 @@ import { useAssetLibrary } from './internet/asset-library';
 import { Office } from './scene';
 import { useWorld } from './client';
 import { Brand, History, Ledger, Saves, Setup, money, useWords } from './panels';
-import newsIcon from './icons/news.svg?url';
-import homeIcon from './icons/home.svg?url';
-import staffIcon from './icons/staff.svg?url';
-import ideasIcon from './icons/ideas.svg?url';
-import projectsIcon from './icons/projects.svg?url';
-import marketIcon from './icons/market.svg?url';
-import moneyIcon from './icons/money.svg?url';
-import historyIcon from './icons/history.svg?url';
-import savesIcon from './icons/saves.svg?url';
-import cashIcon from './icons/cash.svg?url';
+import { picture } from './pack';
+
+const newsIcon = picture('icons/news.svg');
+const homeIcon = picture('icons/home.svg');
+const staffIcon = picture('icons/staff.svg');
+const ideasIcon = picture('icons/ideas.svg');
+const projectsIcon = picture('icons/projects.svg');
+const marketIcon = picture('icons/market.svg');
+const moneyIcon = picture('icons/money.svg');
+const historyIcon = picture('icons/history.svg');
+const savesIcon = picture('icons/saves.svg');
+const cashIcon = picture('icons/cash.svg');
 
 const menu = [
   ['staff', staffIcon, 'left'],
@@ -32,7 +35,7 @@ const menu = [
 ] as const;
 type Panel = Exclude<(typeof menu)[number][0], 'market'>;
 
-export default function WorldPage(props: GamePageProps) {
+export default function WorldPage(props: GamePageProps & { managePack: () => void }) {
   const t = useWords();
   const client = useWorld(props);
   const { world: w, loading, busy, error, act } = client;
@@ -89,7 +92,12 @@ export default function WorldPage(props: GamePageProps) {
   }, [w?.id, backToOffice]);
 
   return (
-    <div className="lw" data-day={w?.day} data-page={w && section ? section : 'office'}>
+    <div
+      className="lw"
+      style={worldStyle}
+      data-day={w?.day}
+      data-page={w && section ? section : 'office'}
+    >
       <div className="lw-viewport" hidden={!!w && !!panel}>
         <Office
           open={(id) => {
@@ -102,7 +110,7 @@ export default function WorldPage(props: GamePageProps) {
       {loading ? (
         <div className="lw-start lw-glass">{t('loading')}</div>
       ) : !w ? (
-        <Setup client={client} />
+        <Setup client={client} managePack={props.managePack} />
       ) : (
         <>
           {!panel && (

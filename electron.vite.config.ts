@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto';
 import { rgPath } from '@vscode/ripgrep';
 import { build } from 'vite';
 import { migrationBuildGuard } from './scripts/migration-build-guard.ts';
-import { worldSites } from './scripts/world-sites.ts';
+import { worldScripts } from './src/shared/games/limea-world/pack-lock.ts';
 import { rendererLicenseNotices } from './scripts/renderer-license-notices.ts';
 import { windowsPeIdentity } from './src/infrastructure/sandbox/windows-pe-identity.ts';
 import { parseUpdateTrust } from './src/main/updates/update-manifest.ts';
@@ -75,8 +75,6 @@ function knowledgePdfResources(includeParser: boolean) {
     },
   };
 }
-
-const world = worldSites();
 
 export default defineConfig({
   main: {
@@ -321,7 +319,6 @@ export default defineConfig({
       dedupe: ['react', 'react-dom', 'embla-carousel-react', 'devignerui', 'motion'],
     },
     plugins: [
-      world.plugin,
       knowledgePdfResources(false),
       rendererLicenseNotices(false),
       react(),
@@ -332,7 +329,7 @@ export default defineConfig({
           // 差异高亮的本地 Oniguruma WASM 需要编译权限，不开放字符串脚本求值。
           const scripts = context.server
             ? "'self' 'unsafe-inline' 'wasm-unsafe-eval'"
-            : "'self' 'wasm-unsafe-eval' " + world.hashes();
+            : "'self' 'wasm-unsafe-eval' " + worldScripts.join(' ');
           const connections = context.server ? "'self' ws://localhost:*" : "'self'";
           return [
             {

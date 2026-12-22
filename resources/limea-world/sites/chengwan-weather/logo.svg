@@ -1,7 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="澄湾气象台">
-  <circle cx="32" cy="25" r="10" fill="#FFD166"/>
-  <g stroke="#FFD166" stroke-width="4" stroke-linecap="round" fill="none">
-    <path d="M32 5v5M32 40v5M12 25h5M47 25h5M17.9 10.9l3.5 3.5M42.6 35.6l3.5 3.5M46.1 10.9l-3.5 3.5M21.4 35.6l-3.5 3.5"/>
-  </g>
-  <path d="M7 53c4.2-5 8.3-5 12.5 0s8.3 5 12.5 0 8.3-5 12.5 0 8.3 5 12.5 0" fill="none" stroke="#1D6FB8" stroke-width="5" stroke-linecap="round"/>
-</svg>

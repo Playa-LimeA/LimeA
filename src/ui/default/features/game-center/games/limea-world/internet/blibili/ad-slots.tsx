@@ -1,9 +1,11 @@
 import { useState } from 'react';
-import assistant from '../../icons/assistant.svg?url';
 import { useWords } from '../../panels';
-import render from './covers/cloud-render.webp?url';
-import coast from './covers/street.webp?url';
 import './ad-slots.css';
+import { picture } from '../../pack';
+
+const assistant = picture('icons/assistant.svg');
+const render = picture('internet/blibili/covers/cloud-render.webp');
+const coast = picture('internet/blibili/covers/street.webp');
 
 type Placement = 'home-feed' | 'detail-related' | 'detail-banner';
 type Creative = { productId: string; image: string; product: string; headline: string };
