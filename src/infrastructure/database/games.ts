@@ -128,6 +128,12 @@ const assetSchema = z
 
 const beginCallSchema = z
   .object({
+    expected: z
+      .strictObject({
+        sequence: z.number().int().nonnegative(),
+        calls: z.number().int().nonnegative(),
+      })
+      .optional(),
     callId: id,
     matchId: id,
     round: z.number().int().nonnegative(),
@@ -301,6 +307,15 @@ export function createGamesRepositories(db: DatabaseSync, transact: GamesTransac
     updatedAt: row.updated_at,
     seats: seatsOf(row.match_id),
     modelCalls: callsOf(row.match_id),
+    ...(row.game === 'limea-world' && row.rule_version === 4
+      ? {
+          modelCallGroups: db
+            .prepare(
+              'SELECT purpose, round, count(*) AS calls FROM game_model_calls WHERE match_id = ? GROUP BY purpose, round',
+            )
+            .all(row.match_id) as unknown as NonNullable<GameMatchRecord['modelCallGroups']>,
+        }
+      : {}),
   });
 
   return {
@@ -376,9 +391,9 @@ export function createGamesRepositories(db: DatabaseSync, transact: GamesTransac
           return { ok: false as const, reason: 'conflict' as const, sequence: row.sequence };
         if (
           input.worldTransfers?.length &&
-          (row.game !== 'limea-world' || ![2, 3].includes(row.rule_version))
+          (row.game !== 'limea-world' || ![2, 3, 4].includes(row.rule_version))
         )
-          throw new Error('只有澄湾市场规则第 2 版或第 3 版对局可以写入市场流水');
+          throw new Error('只有澄湾市场规则第 2 版至第 4 版对局可以写入市场流水');
         const sequence = row.sequence + 1;
         db.prepare(
           `INSERT INTO game_actions(match_id, sequence, seat_id, actor, action, events, client_action_id, created_at)
@@ -467,18 +482,28 @@ export function createGamesRepositories(db: DatabaseSync, transact: GamesTransac
     },
     beginGameModelCall(raw) {
       const input = beginCallSchema.parse(raw);
-      db.prepare(
-        `INSERT INTO game_model_calls(call_id, match_id, round, seat_id, purpose, status, usage, error_code, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, 'sent', NULL, NULL, ?, ?)`,
-      ).run(
-        input.callId,
-        input.matchId,
-        input.round,
-        input.seatId,
-        input.purpose,
-        input.now,
-        input.now,
-      );
+      const { expected } = input;
+      // 比较和预扣在同一条语句内完成，过期的回合、重连的旧队列均不能再取得额度。
+      const guard = expected
+        ? `FROM game_matches WHERE match_id=? AND status='active' AND sequence=?
+        AND (SELECT count(*) FROM game_model_calls WHERE match_id=?)=?`
+        : '';
+      const result = db
+        .prepare(
+          `INSERT INTO game_model_calls(call_id, match_id, round, seat_id, purpose, status, usage, error_code, created_at, updated_at)
+         SELECT ?, ?, ?, ?, ?, 'sent', NULL, NULL, ?, ? ${guard}`,
+        )
+        .run(
+          input.callId,
+          input.matchId,
+          input.round,
+          input.seatId,
+          input.purpose,
+          input.now,
+          input.now,
+          ...(expected ? [input.matchId, expected.sequence, input.matchId, expected.calls] : []),
+        );
+      if (!result.changes) throw new Error('game-conflict');
     },
     settleGameModelCall(raw) {
       const input = settleCallSchema.parse(raw);

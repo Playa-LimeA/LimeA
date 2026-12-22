@@ -1,5 +1,13 @@
 import { Fragment, useLayoutEffect, useRef, useState } from 'react';
-import { CalendarDays, LockKeyhole, MessagesSquare, Reply, UsersRound, X } from 'lucide-react';
+import {
+  CalendarDays,
+  ClipboardCheck,
+  LockKeyhole,
+  MessagesSquare,
+  Reply,
+  UsersRound,
+  X,
+} from 'lucide-react';
 import {
   approvalProblem,
   canPropose,
@@ -19,6 +27,7 @@ import { MeetingRecap, MeetingWelcome, Suggestions, Workload } from './chat-sugg
 import { chatTopics } from './chat-topics';
 import { money, type Props, useWords } from './panels';
 import { ProposalCard } from './proposals';
+import { ChatReceipt, OrderPrompts } from './delegation';
 import './conversations.css';
 import { picture } from './pack';
 
@@ -108,6 +117,7 @@ export function Chat({
     () => new Map(contacts.map((id) => [id, receipt(w.messages, id)])),
   );
   const [showTopics, setShowTopics] = useState(false);
+  const [showOrders, setShowOrders] = useState(false);
   const [tooLong, setTooLong] = useState(false);
   const draft = drafts[room] ?? '';
   const composer = useRef<HTMLTextAreaElement>(null);
@@ -128,6 +138,13 @@ export function Chat({
   const participants = t('chatMembers', { n: staff.length });
   const messages = w.messages.concat(w.task?.pendingMessages ?? []);
   const thread = messages.filter((m) => m.room === room);
+  // 授权、撤销和发布都会追加回执。同一委托只在最后一条回执提供操作。
+  const latestOrders = new Map<number, World['messages'][number]>();
+  const latestDrafts = new Map<number, World['messages'][number]>();
+  for (const message of thread) {
+    if (message.ticketId !== undefined) latestOrders.set(message.ticketId, message);
+    if (message.draftId !== undefined) latestDrafts.set(message.draftId, message);
+  }
   const proposal = (id?: number) =>
     id === undefined ? undefined : w.projects.find((p) => p.id === id);
   const latest = proposal(thread.findLast((m) => m.proposalId !== undefined)?.proposalId);
@@ -196,6 +213,7 @@ export function Chat({
     follow.current = true;
     composing.current = false;
     setShowTopics(false);
+    setShowOrders(false);
     setTooLong(false);
     setRoom(id);
   }
@@ -221,7 +239,7 @@ export function Chat({
   useLayoutEffect(() => {
     if (selected === null && follow.current && timeline.current)
       timeline.current.scrollTop = empty ? 0 : timeline.current.scrollHeight;
-  }, [room, w.sequence, empty, showTopics, live?.text, selected]);
+  }, [room, w.sequence, empty, showTopics, showOrders, live?.text, selected]);
 
   function openProposal(id: number, trigger: HTMLButtonElement) {
     // 同一份提案可以有多条回执，返回时应聚焦刚刚点开的那一条。
@@ -249,6 +267,12 @@ export function Chat({
     composer.current?.focus();
   }
 
+  function orderPrompt(text: string) {
+    if (composing.current || !canCompose || draft.trim() || attachmentId) return;
+    setShowOrders(false);
+    pick(text);
+  }
+
   function quote(message: World['messages'][number]) {
     const project = proposal(message.proposalId);
     const text = project
@@ -263,6 +287,7 @@ export function Chat({
     if (!canSend || composing.current) return;
     follow.current = true;
     setShowTopics(false);
+    setShowOrders(false);
     setTooLong(false);
     composer.current?.focus();
     void client
@@ -341,6 +366,15 @@ export function Chat({
                     )}
                   </div>
                   {m.table && <ChatTable table={m.table} />}
+                  {((m.ticketId !== undefined && latestOrders.get(m.ticketId) === m) ||
+                    (m.draftId !== undefined && latestDrafts.get(m.draftId) === m)) && (
+                    <ChatReceipt
+                      client={client}
+                      w={w}
+                      message={m}
+                      pick={draft.trim() || attachmentId ? undefined : orderPrompt}
+                    />
+                  )}
                   {m.assets && (
                     <AssetGallery
                       assets={m.assets}
@@ -404,6 +438,14 @@ export function Chat({
         </div>
         {!w.closed && (
           <div className="lw-im-compose">
+            {showOrders && !meeting && w.delegation && (
+              <OrderPrompts
+                w={w}
+                room={room}
+                pick={orderPrompt}
+                disabled={!canCompose || !!draft.trim() || !!attachmentId}
+              />
+            )}
             {attachmentId && (
               <div data-chat-attachment="">
                 {attachment && <AssetImage key={attachment.id} item={attachment} />}
@@ -470,6 +512,16 @@ export function Chat({
                 </button>
               )}
               {tooLong && <small role="alert">{t('chatTooLong')}</small>}
+              {!meeting && w.delegation && (
+                <button
+                  data-order-prompts=""
+                  aria-expanded={showOrders}
+                  onClick={() => setShowOrders(!showOrders)}
+                >
+                  <ClipboardCheck size={16} aria-hidden />
+                  {t('orderExamples')}
+                </button>
+              )}
               {draft.length >= 300 && (
                 <small>
                   {draft.length}/{limit}

@@ -55,10 +55,11 @@ export function createGameCenter(options: {
   };
 
   /** 指定的档案或模型解析不了（被删掉或改坏）时，退回当前聊天模型。 */
-  async function connectionFor(selection?: GameModelSelection) {
+  async function connectionFor(selection?: GameModelSelection, strict = false) {
+    if (strict && !selection) return null;
     if (selection) {
       const chosen = await options.resolveModelConnection(selection).catch(() => null);
-      if (chosen) return chosen;
+      if (chosen || strict) return chosen;
     }
     return options.resolveModelConnection().catch(() => null);
   }
@@ -81,8 +82,8 @@ export function createGameCenter(options: {
   }
 
   const model: GameModelGateway = {
-    async describe(selection) {
-      const current = await connectionFor(selection);
+    async describe(selection, strict) {
+      const current = await connectionFor(selection, strict);
       if (!current) return null;
       const capabilities = await resolveCallCapabilities(current.connection).catch(() => null);
       const effective = resolveEffectiveModelInfo(current.connection);
@@ -92,7 +93,7 @@ export function createGameCenter(options: {
       };
     },
     async request(input) {
-      const current = await connectionFor(input.selection);
+      const current = await connectionFor(input.selection, input.strictSelection);
       if (!current) throw new Error('game-model-unavailable');
       let characterRuntime:
         | ({
@@ -131,7 +132,10 @@ export function createGameCenter(options: {
         withGameReplyTools(observed, input),
         input.signal,
         input.timeoutMs,
-        input.idleTimeoutMs !== undefined ? { idleTimeoutMs: input.idleTimeoutMs } : {},
+        {
+          ...(input.idleTimeoutMs !== undefined ? { idleTimeoutMs: input.idleTimeoutMs } : {}),
+          ...(input.singleAttempt ? { singleAttempt: true } : {}),
+        },
       );
       const result = await privateModel.request(
         {

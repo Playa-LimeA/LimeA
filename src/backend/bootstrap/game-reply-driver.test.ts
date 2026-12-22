@@ -14,6 +14,11 @@ import { decisionTarget } from '../../application/games/limea-world/proposal-dec
 import { revisionTarget } from '../../application/games/limea-world/proposal-revision.ts';
 import { initial, plan } from '../../application/games/limea-world/rules.ts';
 import { createPrivateModel } from '../../harness/core/private-model.ts';
+import {
+  judgementRequest,
+  parseJudgements,
+  type JudgementBatch,
+} from '../../application/games/limea-world/judgements.ts';
 import { DEFAULT_USER_PROFILE } from '../../shared/contracts/user-profile.ts';
 import { listAssetsName, publishPostName } from '../../shared/games/limea-world/chat-post.ts';
 import {
@@ -353,6 +358,62 @@ test('游戏私有驱动在首轮提供三选一，提案一次结束，表格�
       });
     }
   }
+});
+
+test('独立市场分析经协议查阅公开材料并返回结构化判断，不获得写入工具', async () => {
+  const batch: JudgementBatch = {
+    role: 'software',
+    day: 3,
+    cases: [
+      {
+        key: 'item1',
+        project: 1,
+        title: '一键合影',
+        price: 29,
+        topic: 'photo',
+        channel: 'forum',
+        heat: { forum: 68, video: 72 },
+        trigger: '软件上架',
+        evidence: [{ id: 'version', text: '多人合影修复' }],
+      },
+    ],
+  };
+  const answer = {
+    judgements: [
+      {
+        key: 'item1',
+        level: 1,
+        confidence: 'medium',
+        audience: '影楼',
+        evidence: ['version'],
+        reason: '多人合影有使用场景',
+        review: '关注批量处理进度',
+      },
+    ],
+  };
+  const { requests, observed } = await captureDriver((step) =>
+    step === 1 ? toolStream(searchWorldName, { query: '合影' }) : toolStream(respond, answer),
+  );
+  const driver = withGameReplyTools(observed, {
+    web: {
+      directory: new Map([['apps.world', '软件市场']]),
+      canReadAfterSearch: false,
+      async lookup(query) {
+        assert.deepEqual(query, { query: '合影' });
+        return '当前在售合影产品';
+      },
+    },
+  });
+  const job = judgementRequest(batch);
+  const result = await createPrivateModel(driver, new AbortController().signal, 10000, {
+    singleAttempt: true,
+  }).request({ inheritCharacter: false, prompt: job.prompt, outputSchema: job.schema as never });
+  assert.equal(parseJudgements(batch, result.value)[0]?.level, 1);
+  assert.deepEqual(
+    requests.map((r) => r.tools.map((t) => t.function.name)),
+    [[respond, searchWorldName, readSiteName], [respond]],
+  );
+  assert.match(JSON.stringify(requests[1]!.messages), /当前在售合影产品/);
 });
 
 test('虚拟联网可再读一次站点，驱动只给回答工具收尾，完整保留两轮回执', async () => {

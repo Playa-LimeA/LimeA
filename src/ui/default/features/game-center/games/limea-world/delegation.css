@@ -1,0 +1,102 @@
+.lw .lw-order {
+  display: grid;
+  gap: 10px;
+  border: 1px solid var(--lw-accent-line);
+  border-radius: 14px;
+  background: white;
+  box-shadow: var(--lw-lift);
+  padding: 14px 16px;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+.lw-im-message .lw-order {
+  max-width: 46em;
+  margin-top: 8px;
+}
+.lw-order .lw-line:first-child {
+  color: var(--lw-accent-ink);
+  border-bottom: 1px dashed var(--lw-line);
+  padding-bottom: 8px;
+}
+.lw-order strong {
+  margin-inline-start: auto;
+  background: var(--lw-accent-soft);
+  border-radius: 8px;
+  padding: 2px 8px;
+}
+.lw .lw-order:is([data-status='done'], [data-draft]) strong {
+  color: #156145;
+  background: #d7f5e9;
+}
+.lw-order[data-status='failed'] strong {
+  color: #942f14;
+  background: #ffebe4;
+}
+.lw-order h4 {
+  font-size: 15px;
+}
+.lw-order summary {
+  color: var(--lw-sub);
+  cursor: pointer;
+}
+.lw .lw-order button,
+.lw .lw-order-prompts button {
+  padding: 6px 11px;
+  font-weight: 600;
+  font-size: 13px;
+  border-radius: 10px;
+  border: 1px solid var(--lw-line);
+  box-shadow: var(--lw-lift);
+  background: white;
+}
+.lw .lw-order button:enabled:hover,
+.lw .lw-order-prompts button:enabled:hover {
+  color: var(--lw-accent-ink);
+  background: var(--lw-accent-subtle);
+}
+.lw .lw-order button:is([data-delegate='execute'], [data-delegate='publish']) {
+  color: var(--primary-foreground);
+  background: var(--primary);
+  border-color: transparent;
+  box-shadow: var(--lw-key-shadow);
+}
+.lw .lw-order button:is([data-delegate='execute'], [data-delegate='publish']):enabled:hover {
+  color: var(--primary-foreground);
+  background: var(--lw-accent-hover);
+}
+.lw-draft-preview {
+  display: grid;
+  gap: 10px;
+  padding: 18px;
+  background: var(--lw-sheet);
+  border: 1px solid var(--lw-line);
+  border-radius: 10px;
+}
+.lw-draft-preview b {
+  color: var(--lw-accent-ink);
+}
+.lw .lw-order-prompts {
+  display: grid;
+  gap: 8px;
+  background: var(--lw-accent-subtle);
+  padding: 10px 12px;
+  border-radius: 10px;
+  margin-bottom: 8px;
+  max-height: 21vh;
+  overflow: auto;
+}
+.lw-order-prompts .lw-line {
+  gap: 7px;
+}
+.lw .lw-im-actions [data-order-prompts] {
+  color: var(--lw-accent-ink);
+}
+.lw-im-actions [data-order-prompts]:is(:hover, [aria-expanded='true']) {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+@media (max-width: 980px) {
+  .lw .lw-im-actions:has([data-order-prompts]) {
+    gap: 8px;
+  }
+}

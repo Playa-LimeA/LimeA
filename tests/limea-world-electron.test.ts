@@ -2348,6 +2348,63 @@ test(
                   await shot('commerce-product', screen);
                   await screen.close();
                 }
+                if (i === 10) {
+                  await page.locator('[data-tool=staff]').click();
+                  const chat = await assertOfficeSubpage(page, 'staff');
+                  await chat.locator('[data-room=assistant]').click();
+                  const editor = chat.locator('textarea');
+                  await editor.fill('帮我比较一下 .com 和 .top，哪个连续用两期便宜？');
+                  await editor.press('Enter');
+                  await chat
+                    .locator('[data-message=assistant]')
+                    .filter({ hasText: 'names.world' })
+                    .last()
+                    .waitFor();
+                  await chat.locator('[data-order-prompts]').click();
+                  await chat.locator('[data-order-example=domain]').click();
+                  assert.match(await editor.inputValue(), /注册/);
+                  assert.equal(await chat.locator('[data-ticket]').count(), 0);
+                  await editor.press('Enter');
+                  await chat.locator('[data-ticket="1"] [data-delegate=authorize]').first().click();
+                  const authorized = chat
+                    .locator('[data-ticket="1"][data-status=authorized]')
+                    .last();
+                  await authorized.waitFor();
+                  await authorized.locator('[data-delegate=revoke]').click();
+                  await chat.locator('[data-ticket="1"][data-status=revoked]').last().waitFor();
+                  await editor.fill('给项目 #3 做个官网，先出草稿');
+                  await editor.press('Enter');
+                  const draftCard = chat.locator('[data-draft="1"]').first();
+                  await draftCard.locator('[data-delegate=publish]').waitFor();
+                  await shot('delegation');
+                  await draftCard.locator('[data-delegate=revise]').click();
+                  await editor.fill('把官网草稿 #1 的标题改成「澄湾每日一页」');
+                  await editor.press('Enter');
+                  await chat.locator('[data-draft="2"] [data-delegate=publish]').first().click();
+                  await chat
+                    .locator('[data-draft="2"] [data-delegate=publish]')
+                    .first()
+                    .waitFor({ state: 'detached' });
+                  await chat.locator('[data-action=office]').click();
+                  await page.locator('[data-tool=history]').click();
+                  const history = await assertOfficeSubpage(page, 'history');
+                  await history.locator('[data-judgement]').first().waitFor();
+                  const save = history.locator('[data-director-save]');
+                  await history.locator('[data-director-limit=team]').fill('65');
+                  assert.equal(await save.isDisabled(), true);
+                  await history.locator('[data-director-limit=world]').fill('40');
+                  await save.click();
+                  await history.locator('[data-director-save]:disabled').waitFor();
+                  await shot('director');
+                  await history.locator('[data-director-tab=directorTickets]').click();
+                  await history.locator('[data-ticket="1"][data-status=revoked]').waitFor();
+                  assert.match(
+                    await history.locator('[data-draft="2"]').innerText(),
+                    /澄湾每日一页/,
+                  );
+                  await shot('receipts');
+                  await history.locator('[data-action=office]').click();
+                }
                 if (i === 9) {
                   const screen = await openComputer();
                   const windowHandle = await app.browserWindow(screen);

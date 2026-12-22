@@ -40,12 +40,15 @@ export interface GameCharacterSource {
 /** 模型调用出口：用指定或默认模型发起一次结构化调用；传 character 时继承角色设定。 */
 export interface GameModelGateway {
   /** 不传 selection 时描述当前聊天模型。 */
-  describe(selection?: GameModelSelection): Promise<GameModelInfo | null>;
+  describe(selection?: GameModelSelection, strict?: boolean): Promise<GameModelInfo | null>;
   request(input: {
     /** 缺省时不绑定角色人设，用于题库生成等非角色任务。 */
     character?: GameCharacterPersona;
     /** 开局时为这个座位固定的档案和模型；没有时用当前聊天模型。 */
     selection?: GameModelSelection;
+    /** 明确指定的模型不可退回聊天模型。 */
+    strictSelection?: boolean;
+    singleAttempt?: boolean;
     prompt: string;
     outputSchema: Record<string, unknown>;
     image?: { dataUrl: string; width: number; height: number };
@@ -112,6 +115,7 @@ export async function callCharacterModel(
   input: {
     seat: string;
     purpose: GameModelPurpose;
+    analysisModel?: GameModelSelection;
     round: number;
     prompt: string;
     schema: Record<string, unknown>;
@@ -132,9 +136,24 @@ export async function callCharacterModel(
   },
 ): Promise<unknown> {
   const stored = runtime.record.seats.find((item) => item.seatId === input.seat);
-  if (stored?.kind !== 'character' || !stored.characterId || !stored.characterRevision)
-    throw new Error('not-a-character');
+  const directed = runtime.record.game === 'limea-world' && runtime.record.ruleVersion === 4;
+  const analysis = directed && input.purpose.startsWith('analysis-');
+  let character: GameCharacterPersona | undefined;
+  if (analysis) {
+    if (!input.analysisModel) throw new Error('game-model-unavailable');
+  } else {
+    if (stored?.kind !== 'character' || !stored.characterId || !stored.characterRevision)
+      throw new Error('not-a-character');
+    // 建站只借用该席位的模型配置，角色设定和私聊都不交给网站文案任务。
+    if (!directed || input.purpose !== 'site-draft')
+      character = {
+        characterId: stored.characterId,
+        revision: stored.characterRevision,
+        name: stored.displayName,
+      };
+  }
   async function begin() {
+    input.signal.throwIfAborted();
     const callId = randomUUID();
     await deps.store.beginGameModelCall({
       callId,
@@ -142,9 +161,19 @@ export async function callCharacterModel(
       round: input.round,
       seatId: input.seat,
       purpose: input.purpose,
+      ...(directed
+        ? { expected: { sequence: runtime.record.sequence, calls: runtime.modelCalls } }
+        : {}),
       now: deps.now(),
     });
     runtime.modelCalls += 1;
+    if (directed) {
+      (runtime.record.modelCallGroups ??= []).push({
+        purpose: input.purpose,
+        round: input.round,
+        calls: 1,
+      });
+    }
     return callId;
   }
   let callId: string | undefined = await begin();
@@ -207,14 +236,13 @@ export async function callCharacterModel(
     return input.publishPost(draft);
   }
   try {
-    const selection = runtime.seatModels[input.seat]?.selection;
+    input.signal.throwIfAborted();
+    const selection = analysis ? input.analysisModel : runtime.seatModels[input.seat]?.selection;
     const worldChat = runtime.record.game === 'limea-world' && input.purpose === 'world-ask';
     const result = await deps.model.request({
-      character: {
-        characterId: stored.characterId,
-        revision: stored.characterRevision,
-        name: stored.displayName,
-      },
+      ...(character ? { character } : {}),
+      ...(directed && selection ? { strictSelection: true } : {}),
+      ...(directed ? { singleAttempt: true } : {}),
       ...(selection ? { selection } : {}),
       prompt: input.prompt,
       outputSchema: input.schema,
@@ -236,7 +264,7 @@ export async function callCharacterModel(
       ...(worldChat && input.rejectProposal
         ? { rejectProposal: receiveProposal(input.rejectProposal) }
         : {}),
-      ...(worldChat && input.web ? { web: { ...input.web, lookup } } : {}),
+      ...((worldChat || analysis) && input.web ? { web: { ...input.web, lookup } } : {}),
       ...(worldChat && input.listAssets ? { listAssets } : {}),
       ...(worldChat && input.publishPost ? { publishPost } : {}),
       signal: input.signal,

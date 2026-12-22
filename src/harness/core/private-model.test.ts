@@ -41,6 +41,21 @@ test('私有请求使用独立消息和受限工具，忽略推理，仅纠正�
   assert.deepEqual(result, { value: { word: '苹果' }, usage: [] });
   assert.equal(count, 2);
 });
+test('按步登记的任务遇到无效输出不会自行发送第二次', async () => {
+  let calls = 0;
+  const driver: ModelDriver = {
+    async *stream() {
+      calls++;
+      yield { type: 'text-delta', delta: '无效回答' };
+      yield { type: 'finish', finishReason: 'stop' };
+    },
+  };
+  const model = createPrivateModel(driver, new AbortController().signal, 5000, {
+    singleAttempt: true,
+  });
+  await assert.rejects(model.request(request), /private-model-invalid-result/);
+  assert.equal(calls, 1);
+});
 test('失败、不完整和截断的私有请求不返回部分结果', async () => {
   for (const ending of ['error', 'incomplete', 'length']) {
     const driver: ModelDriver = {

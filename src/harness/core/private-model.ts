@@ -32,6 +32,8 @@ export function createPrivateModel(
   parent: AbortSignal,
   timeoutMs = MODEL_IMAGE_STEP_TIMEOUT_MS,
   options: {
+    /** 由调用方逐次登记用量的任务自行决定是否重试。 */
+    singleAttempt?: boolean;
     /** 流式空闲时限：每收到一个流事件（含推理增量）重新计时；超时报 private-model-idle-timeout。
      * 不传时只有 timeoutMs 这一个总时限。 */
     idleTimeoutMs?: number;
@@ -114,7 +116,7 @@ export function createPrivateModel(
         ];
         const usage: JsonValue[] = [];
         // One correction for missing/invalid structured output; no unbounded hot loop.
-        for (let attempt = 0; attempt < 2; attempt++) {
+        for (let attempt = 0; attempt < (options.singleAttempt ? 1 : 2); attempt++) {
           let text = '',
             value: unknown,
             finished = false;

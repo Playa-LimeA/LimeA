@@ -238,11 +238,11 @@ test('澄湾跨局引用、重复流水和二次退款均回滚整个动作，�
   assert.equal(transfers(databasePath, 'a').length, 2);
 });
 
-test('市场流水仅限第 2、3 版，拒绝越界日期、非法金额、无原单退款和超长批次', async (t) => {
+test('市场流水仅限第 2 至 4 版，拒绝越界日期、非法金额、无原单退款和超长批次', async (t) => {
   const { store } = await createFixture(t);
   for (const [matchId, game, ruleVersion] of [
     ['legacy', 'limea-world', 1],
-    ['future', 'limea-world', 4],
+    ['future', 'limea-world', 5],
     ['other', 'draw-guess', 2],
   ] as const) {
     store.createGameMatch({ ...market, matchId, game, ruleVersion });
@@ -266,6 +266,33 @@ test('市场流水仅限第 2、3 版，拒绝越界日期、非法金额、无�
   assert.throws(() => store.commitGameAction(marketAction('a', batch)));
   assert.equal(store.getGameMatch('a')?.sequence, 0);
   assert.equal(store.commitGameAction(marketAction('a', batch.slice(1))).ok, true);
+});
+
+test('经营局按回合序号和总调用数原子占用，重复、过期均不再登记', async (t) => {
+  const { store } = await createFixture(t);
+  store.createGameMatch({ ...market, matchId: 'd', ruleVersion: 4 });
+  const call = {
+    callId: 'n1',
+    matchId: 'd',
+    round: 1,
+    seatId: 'analyst-content',
+    purpose: 'analysis-content',
+    now: 2,
+    expected: { sequence: 0, calls: 0 },
+  };
+  store.beginGameModelCall(call);
+  assert.throws(() => store.beginGameModelCall({ ...call, callId: 'n2' }), /game-conflict/);
+  assert.equal(store.commitGameAction(marketAction('d', [sale])).ok, true);
+  assert.throws(
+    () => store.beginGameModelCall({ ...call, callId: 'n3', expected: { sequence: 0, calls: 1 } }),
+    /game-conflict/,
+  );
+  const record = store.getGameMatch('d')!;
+  assert.equal(record.modelCalls, 1);
+  assert.deepEqual(
+    record.modelCallGroups?.map((row) => ({ ...row })),
+    [{ round: 1, purpose: 'analysis-content', calls: 1 }],
+  );
 });
 
 test('重启后进行中的对局交给服务暂停，未结束的调用标为未知；画作按段保存', async (t) => {

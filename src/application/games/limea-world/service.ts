@@ -8,7 +8,6 @@ import type {
   ChatRevision,
 } from '../../../shared/games/limea-world/chat-proposal.ts';
 import {
-  callBudget,
   lastDay,
   roles,
   staff,
@@ -43,6 +42,21 @@ import {
 import { createWebLookup, verifiedCatalog, catalogIdentity } from './web-lookup.ts';
 import { openBusiness } from './economy.ts';
 import { initialCommerce } from './commerce.ts';
+import { initialDelegation } from '../../../shared/games/limea-world/delegation.ts';
+import {
+  directorCommand,
+  initialDirector,
+  type DirectorCommand,
+} from '../../../shared/games/limea-world/director.ts';
+import { actDelegation } from './delegation.ts';
+import {
+  prepareTurn,
+  finishTurn,
+  specialistInput,
+  usageOf,
+  remaining,
+  needsReply,
+} from './specialists.ts';
 import { decisionRequest, decisionTarget } from './proposal-decision.ts';
 import { listPostAssets, postRequest, publicationReply } from './publications.ts';
 import { revisionRequest, revisionTarget } from './proposal-revision.ts';
@@ -50,8 +64,6 @@ import {
   canSubmitProposal,
   businessCommand,
   initial,
-  plan,
-  resolveTurn,
   turnMessages,
   type State,
   type Turn,
@@ -74,9 +86,25 @@ const now = () => Date.now();
 function supportsMatch(record: GameMatchRecord) {
   const state = record.state as State | null;
   if (!state || !Array.isArray(state.projects) || !Number.isInteger(state.day)) return false;
+  if (record.ruleVersion === 4) {
+    const { director, delegation } = state;
+    if (
+      !director ||
+      !directorCommand.safeParse({
+        kind: 'director',
+        limits: director.limits,
+        model: director.model,
+      }).success ||
+      !Array.isArray(director.judgements) ||
+      !Array.isArray(delegation?.tickets) ||
+      !Array.isArray(delegation?.drafts) ||
+      record.modelCallGroups?.reduce((sum, g) => sum + g.calls, 0) !== record.modelCalls
+    )
+      return false;
+  } else if (state.director || state.delegation) return false;
   if (record.ruleVersion === 1) return !state.market && !state.economy && !state.commerce;
   if (record.ruleVersion === 2 && state.commerce) return false;
-  if (record.ruleVersion === 3) {
+  if (record.ruleVersion === 3 || record.ruleVersion === 4) {
     const c = state.commerce;
     if (
       !c ||
@@ -91,7 +119,7 @@ function supportsMatch(record: GameMatchRecord) {
   }
   const pack = lockedPack(record);
   return (
-    (record.ruleVersion === 2 || record.ruleVersion === 3) &&
+    [2, 3, 4].includes(record.ruleVersion) &&
     !!state.market &&
     !!state.economy &&
     Array.isArray(state.market.offers) &&
@@ -119,6 +147,8 @@ function summary(record: GameMatchRecord): WorldSummary {
   };
 }
 function nextActor(t: Turn) {
+  if (t.work?.kind === 'judge') return 'press';
+  if (t.work?.kind === 'employee') return t.work.request.role;
   return t.actors.find((r) => !t.answers[r]);
 }
 
@@ -187,6 +217,14 @@ function view(rt: Runtime): WorldView {
     market,
   } = rt.state;
   const role = t && nextActor(t);
+  const batch = t?.work?.kind === 'judge' ? t.work : null;
+  const work =
+    batch?.batches[batch.index]?.role ??
+    (t?.work?.kind === 'employee'
+      ? t.work.request.kind === 'build'
+        ? 'build'
+        : 'order'
+      : undefined);
   return {
     company,
     day,
@@ -203,6 +241,9 @@ function view(rt: Runtime): WorldView {
     rivals,
     ...(market ? { market } : {}),
     ...(rt.state.commerce ? { commerce: rt.state.commerce } : {}),
+    ...(rt.state.director && rt.state.delegation
+      ? { director: rt.state.director, delegation: rt.state.delegation, usage: usageOf(rt) }
+      : {}),
     id: rt.id,
     status: rt.status,
     sequence: rt.record.sequence,
@@ -212,8 +253,9 @@ function view(rt: Runtime): WorldView {
         ? {
             failed: t.failed,
             role,
-            step: Object.keys(t.answers).length + 1,
-            total: t.actors.length,
+            ...(work ? { work } : {}),
+            step: batch ? batch.index + 1 : Object.keys(t.answers).length + 1,
+            total: batch ? batch.batches.length : t.actors.length,
             ...(t.command.kind === 'ask'
               ? {
                   room: t.command.role,
@@ -225,7 +267,16 @@ function view(rt: Runtime): WorldView {
         : null,
   };
 }
+async function modelLabel(deps: Deps, model: DirectorCommand['model']) {
+  if (!model) return '';
+  const info = await deps.model.describe(model, true);
+  if (!info) throw new GameCenterError('game-model-unavailable');
+  return info.label;
+}
+
 async function create(deps: Deps, input: Extract<WorldRequest, { op: 'create-match' }>) {
+  if (input.worldModel && input.market !== 'director')
+    throw new GameCenterError('game-invalid-request');
   if (
     input.market &&
     (!input.webCatalog ||
@@ -256,7 +307,7 @@ async function create(deps: Deps, input: Extract<WorldRequest, { op: 'create-mat
     const card = library.find((x) => x.characterId === pick.characterId);
     if (!card) throw new GameCenterError('game-character-missing');
     const selection = input.models?.[pick.characterId];
-    const info = await deps.model.describe(selection);
+    const info = await deps.model.describe(selection, input.market === 'director' && !!selection);
     if (!info) throw new GameCenterError('game-model-unavailable');
     seats.push({
       seatId: role,
@@ -270,11 +321,17 @@ async function create(deps: Deps, input: Extract<WorldRequest, { op: 'create-mat
     people.push({ ...pick, name: card.name, model: info.label });
   }
   const state = initial(input.company, people, randomInt(0x100000000));
-  if (input.market === 'commerce') state.commerce = initialCommerce();
+  if (input.market === 'commerce' || input.market === 'director')
+    state.commerce = initialCommerce();
+  if (input.market === 'director') {
+    const model = input.worldModel ?? null;
+    state.director = initialDirector(model, await modelLabel(deps, model));
+    state.delegation = initialDelegation();
+  }
   await deps.store.createGameMatch({
     matchId: id,
     game,
-    ruleVersion: state.commerce ? 3 : pack ? 2 : 1,
+    ruleVersion: state.director ? 4 : state.commerce ? 3 : pack ? 2 : 1,
     seats,
     state: pack ? openBusiness(state) : state,
     options: {
@@ -347,8 +404,31 @@ export function createWorldService(deps: Deps): RoutedGameService<WorldRequest> 
         try {
           while (!signal.aborted && current()) {
             const task = run.state.taskState!;
+            if (task.work) {
+              const request = specialistInput(run, task.work, catalog);
+              const value = await callCharacterModel({ ...deps, now }, run, {
+                ...request,
+                round: run.state.day,
+                timeoutMs: 45000,
+                signal,
+              });
+              const judge = task.work.kind === 'judge';
+              await rt.serial(run, async () => {
+                if (signal.aborted || !current() || run.state.taskState !== task) return;
+                const worldTransfers: WorldTransfer[] = [];
+                const state = finishTurn(run, task, worldTransfers, { value });
+                await rt.commit(run, state, {
+                  worldTransfers,
+                  actor: judge ? 'system' : 'character',
+                  seat: judge ? null : request.seat,
+                  action: { op: request.purpose, id },
+                });
+                rt.publish(run);
+              });
+              continue;
+            }
             const seat = nextActor(task)!;
-            if (run.modelCalls >= callBudget) {
+            if (remaining(run) <= 0) {
               await fail();
               return;
             }
@@ -357,8 +437,7 @@ export function createWorldService(deps: Deps): RoutedGameService<WorldRequest> 
             const publisher = post?.seat === seat && post.kind !== 'clarify';
             const decision = post ? undefined : decisionTarget(run.state, task, seat);
             // 每个尚未发言的席位（含当前发言者）至少保留一次模型调用。
-            const spare =
-              callBudget - run.modelCalls - task.actors.filter((r) => !task.answers[r]).length;
+            const spare = remaining(run) - task.actors.filter((r) => !task.answers[r]).length;
             const allowFollowup = task.command.kind === 'ask' && !decision && spare > 0;
             const web =
               allowFollowup &&
@@ -451,7 +530,7 @@ export function createWorldService(deps: Deps): RoutedGameService<WorldRequest> 
               const worldTransfers: WorldTransfer[] = [];
               const state = nextActor(updated)
                 ? { ...run.state, taskState: updated }
-                : resolveTurn(run.state, updated, worldTransfers);
+                : finishTurn(run, updated, worldTransfers);
               await rt.commit(run, state, {
                 worldTransfers,
                 actor: 'character',
@@ -477,15 +556,33 @@ export function createWorldService(deps: Deps): RoutedGameService<WorldRequest> 
     if (input.sequence !== run.record.sequence) throw new GameCenterError('game-conflict');
     const task = run.state.taskState;
     let next: State;
-    if (cmd.kind === 'cancel' || cmd.kind === 'retry' || cmd.kind === 'local') {
+    if (cmd.kind === 'director') {
+      const director = run.state.director;
+      if (!director || (task && !task.failed)) throw new GameCenterError('game-rule');
+      const used = usageOf(run);
+      if (
+        cmd.limits.site < used.site ||
+        cmd.limits.team < used.team ||
+        cmd.limits.world < used.world
+      )
+        throw new GameCenterError('game-rule');
+      const label = await modelLabel(deps, cmd.model);
+      next = {
+        ...run.state,
+        director: { ...director, model: cmd.model, label, limits: cmd.limits },
+      };
+    } else if (cmd.kind === 'delegate') {
+      if (task || !run.state.delegation) throw new GameCenterError('game-rule');
+      next = actDelegation(run.state, cmd, worldTransfers);
+    } else if (cmd.kind === 'cancel' || cmd.kind === 'retry' || cmd.kind === 'local') {
       if (!task || (cmd.kind !== 'cancel' && !task.failed)) throw new GameCenterError('game-rule');
       if (cmd.kind === 'retry') {
-        if (run.modelCalls >= callBudget) throw new GameCenterError('game-rule');
+        if (remaining(run, task.work) <= 0) throw new GameCenterError('game-rule');
         next = { ...run.state, taskState: { ...task, id: randomUUID(), failed: false } };
       } else
         next =
           cmd.kind === 'local'
-            ? resolveTurn(run.state, task, worldTransfers)
+            ? finishTurn(run, task, worldTransfers)
             : { ...run.state, taskState: null };
     } else if (
       cmd.kind === 'bid' ||
@@ -498,10 +595,10 @@ export function createWorldService(deps: Deps): RoutedGameService<WorldRequest> 
       next = businessCommand(run.state, cmd, worldTransfers);
     } else {
       if (task) throw new GameCenterError('game-rule');
-      const turn = plan(run.state, cmd, randomUUID(), run.modelCalls);
-      next = turn.actors.length
+      const turn = prepareTurn(run, cmd, randomUUID());
+      next = needsReply(run, turn)
         ? { ...run.state, taskState: turn }
-        : resolveTurn(run.state, turn, worldTransfers);
+        : finishTurn(run, turn, worldTransfers);
     }
     const saved = await rt.commit(
       run,

@@ -32,14 +32,23 @@ import { advanceBusiness, refreshBusiness, isBusiness, type Economy } from './ec
 import { adjustBusiness } from './commissions.ts';
 import { commerceAction, type CommercialAction } from './commerce.ts';
 import { photoChannel } from './demand.ts';
+import { publicResearch } from './research.ts';
 import type { MarketAction } from '../../../shared/games/limea-world/market.ts';
+import type { DirectorCommand } from '../../../shared/games/limea-world/director.ts';
+import type { DelegationCommand } from '../../../shared/games/limea-world/delegation.ts';
+import type { SpecialistWork } from './specialists.ts';
 import type { WorldTransfer } from '../../ports/game-store.ts';
 
 export type Intent = Exclude<
   Command,
-  MarketAction | CommercialAction | { kind: 'cancel' | 'local' | 'retry' }
+  | MarketAction
+  | CommercialAction
+  | DirectorCommand
+  | DelegationCommand
+  | { kind: 'cancel' | 'local' | 'retry' }
 >;
 export interface Turn {
+  work?: SpecialistWork;
   id: string;
   command: Intent;
   actors: Role[];
@@ -266,7 +275,7 @@ export function turnMessages(s: State, t: Turn, before?: Role): World['messages'
   for (const r of room === 'meeting' ? staff : [room]) {
     if (r === before || (before && t.actors.includes(r) && !t.answers[r])) break;
     const answer = t.answers[r];
-    const text = answer?.note ?? localAdvice(s, r);
+    const text = answer?.note ?? publicResearch(s, t) ?? localAdvice(s, r);
     lines.push({
       room,
       role: r,
@@ -278,7 +287,8 @@ export function turnMessages(s: State, t: Turn, before?: Role): World['messages'
   return lines;
 }
 export function canSubmitProposal(s: State, t: Turn, role: Role) {
-  if (t.command.kind !== 'ask' || !canPropose(s.projects) || postRequest(t)) return false;
+  if (t.command.kind !== 'ask' || !canPropose(s.projects) || postRequest(t) || publicResearch(s, t))
+    return false;
   if (hasProposalAction(t) || decisionRequest(s, t) || revisionRequest(s, t)) return false;
   // 开会时优先让实际负责的员工起草。只绑定了助理的对局也能开会征集。
   return role === 'assistant'
@@ -386,6 +396,7 @@ function decideFromChat(s: State, t: Turn, lines: World['messages'], transfers: 
 function talk(s: State, t: Turn, transfers: WorldTransfer[]) {
   const lines = turnMessages(s, t);
   const handled =
+    !!publicResearch(s, t) ||
     finishPublication(s, t, lines) ||
     decideFromChat(s, t, lines, transfers) ||
     reviseFromChat(s, t, lines);

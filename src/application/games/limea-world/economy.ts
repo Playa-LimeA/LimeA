@@ -10,6 +10,7 @@ import {
   type Business,
 } from './commissions.ts';
 import { initialDemand, settleDemand, photoChannel } from './demand.ts';
+import { judgementEffects } from './judgements.ts';
 import { channelNames } from '../../../shared/games/limea-world/brands.ts';
 import { hasCommerce, settleLicenses } from './commerce.ts';
 import { openHostingDay } from './hosting.ts';
@@ -154,6 +155,7 @@ function trade(s: CommercialWorld, report: MarketReport, transfers: WorldTransfe
     seed,
     listings,
     allPublished,
+    ...(s.director ? { effects: judgementEffects(s) } : {}),
     ...(hasCommerce(s) ? { traffic: createTraffic(s, transfers) } : {}),
   });
   transfers.push(...result.transfers);

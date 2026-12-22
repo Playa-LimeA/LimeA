@@ -27,6 +27,8 @@ export interface GameMatchRecord {
   updatedAt: number;
   seats: GameSeatRecord[];
   modelCalls: number;
+  /** 按实际发送记录重建各岗位额度，包括失败和中断的请求。 */
+  modelCallGroups?: { purpose: string; round: number; calls: number }[];
 }
 
 export interface CreateGameMatchInput {
@@ -175,6 +177,7 @@ export interface SyncGameStore {
   putGameAsset(input: GameAssetRecord & { matchId: string; now: number }): void;
   listGameAssets(matchId: string): GameAssetRecord[];
   beginGameModelCall(input: {
+    expected?: { sequence: number; calls: number };
     callId: string;
     matchId: string;
     round: number;

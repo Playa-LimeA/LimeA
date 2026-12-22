@@ -1,0 +1,158 @@
+.lw-model-picker {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px;
+}
+.lw-model-picker label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  font-weight: 600;
+  font-size: 13px;
+}
+.lw .lw-model-picker select {
+  flex: 1;
+  padding: 8px;
+  text-overflow: ellipsis;
+}
+.lw .lw-model-picker button {
+  padding: 10px;
+}
+.lw-model-picker small {
+  grid-column: 1/-1;
+}
+.lw-director-settings {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(305px, 100%), 1fr));
+  align-items: center;
+  gap: 16px 28px;
+  padding: 18px;
+  border: 1px solid var(--lw-line);
+  border-radius: 14px;
+  background: var(--lw-dots) var(--lw-sheet) 0 0/18px 18px;
+}
+.lw-director-settings > div {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.lw-director-settings h3 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.lw-director-settings img {
+  transform: rotate(-5deg);
+  filter: var(--lw-sticker);
+}
+.lw-director-settings small {
+  display: block;
+}
+.lw-director-quotas {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.lw-director-quotas label {
+  display: grid;
+  align-content: end;
+  gap: 4px;
+  min-width: 0;
+  font-size: 13px;
+}
+.lw .lw-director-quotas input {
+  min-width: 0;
+  width: 100%;
+  padding: 6px 10px;
+}
+.lw-director-quotas progress {
+  width: 100%;
+  height: 6px;
+  margin-bottom: 4px;
+}
+.lw-director-settings button {
+  flex-shrink: 0;
+}
+.lw .lw-director-settings [role='alert'] {
+  color: #9b3913;
+}
+.lw .lw-director-tabs {
+  gap: 6px;
+  border-bottom: 1px solid var(--lw-line);
+}
+.lw .lw-director-tabs button {
+  box-shadow: none;
+  border: 0;
+  border-radius: 10px 10px 0 0;
+}
+.lw .lw-director-tabs button[aria-pressed='true'] {
+  background: var(--lw-accent-soft);
+  color: var(--lw-accent-ink);
+  box-shadow: inset 0 -2px var(--lw-accent-line);
+}
+.lw-review {
+  display: grid;
+  gap: 6px;
+  padding: 0 4px 14px;
+  border-bottom: 1px dashed var(--lw-line);
+  overflow-wrap: anywhere;
+}
+.lw-review strong {
+  font-size: 13px;
+  margin-inline-start: auto;
+  color: var(--lw-sub);
+}
+.lw-review strong[data-level='1'] {
+  color: #11704a;
+}
+.lw-review strong[data-level='-1'] {
+  color: #aa411a;
+}
+.lw-review[data-review-state] :is(.lw-line, p, summary) {
+  color: var(--lw-sub);
+}
+.lw-review details {
+  font-size: 13px;
+}
+.lw-review summary {
+  cursor: pointer;
+  color: var(--lw-accent-ink);
+}
+.lw-review details p {
+  margin-top: 6px;
+}
+.lw-review ul {
+  list-style: disc;
+  padding-inline-start: 20px;
+  color: var(--lw-sub);
+  user-select: text;
+}
+.lw .lw-notice[data-director-failed] {
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.lw .lw-notice[data-director-failed] span {
+  flex: 1 1 14em;
+}
+.lw[data-page='office'] .lw-notice[data-director-failed] {
+  top: calc(var(--lw-top) + 78px);
+  max-width: calc(100% - 236px);
+}
+/* 失败时留出处理区，尤其是窄窗口里的返回和额度设置按钮。 */
+.lw[data-page]:not([data-page='office']):has(> [data-director-failed]) {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
+}
+.lw:has(> [data-director-failed]) > .lw-page {
+  grid-row: 2;
+  width: 100%;
+}
+.lw:not([data-page='office']) .lw-notice[data-director-failed] {
+  position: static;
+  grid-row: 1;
+  margin: 0 auto 12px;
+  translate: none;
+}

@@ -1,4 +1,13 @@
 import { catalogLimit } from './web-directory.ts';
+import {
+  directorCommand,
+  worldModelSchema,
+  totalCalls,
+  type Director,
+  type Usage,
+} from './director.ts';
+import { delegationCommand, type Delegation } from './delegation.ts';
+import type { JudgementRole } from './judgements.ts';
 import { shopCommand, type Commerce } from './commerce.ts';
 import { hostingCommand } from './hosting.ts';
 import { promotionCommand } from './promotions.ts';
@@ -29,7 +38,7 @@ export const staff = ['assistant', 'product', 'studio', 'growth'] as const;
 export const channels = ['forum', 'video'] as const;
 export type Channel = (typeof channels)[number];
 export const lastDay = 30;
-export const callBudget = 120;
+export const callBudget = totalCalls;
 export const overhead = 20000;
 export const initialCash = 100000;
 const role = z.enum(roles);
@@ -43,6 +52,8 @@ const id = z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/);
 const project = z.number().int().min(1).max(10000);
 const channel = z.enum(channels);
 const command = z.discriminatedUnion('kind', [
+  directorCommand,
+  delegationCommand,
   ...marketActions,
   shopCommand,
   hostingCommand,
@@ -71,7 +82,8 @@ export const worldRequestSchema = z.discriminatedUnion('op', [
   z.strictObject({
     op: z.literal('create-match'),
     // 旧客户端没有此字段，继续使用原本的一次性销售规则。
-    market: z.union([z.literal(true), z.literal('commerce')]).optional(),
+    market: z.union([z.literal(true), z.literal('commerce'), z.literal('director')]).optional(),
+    worldModel: worldModelSchema.optional(),
     webCatalog,
     company: z.string().trim().min(1).max(24),
     assignments: z.array(assignment).max(roles.length),
@@ -181,6 +193,8 @@ export interface Decision {
   subject: string;
 }
 export interface World {
+  director?: Director;
+  delegation?: Delegation;
   commerce?: Commerce;
   market?: MarketView;
   company: string;
@@ -212,6 +226,8 @@ export interface World {
     assets?: AssetSelection;
     /** 本局动态按顺序追加，回执沿用电脑里 live-N 的下标。 */
     postIndex?: number;
+    ticketId?: number;
+    draftId?: number;
     /** 仅在发言和提案一起落盘后关联，详情跟随项目当前状态。 */
     proposalId?: number;
     /** 回执记录本次调整，点击时仍读取原提案的最新内容。 */
@@ -226,11 +242,13 @@ export interface World {
   rivals: { name: string; score: number }[];
 }
 export interface WorldView extends World {
+  usage?: Usage;
   id: string;
   sequence: number;
   status: 'active' | 'paused' | 'finished' | 'abandoned';
   calls: number;
   task: {
+    work?: JudgementRole | 'order' | 'build';
     role: Role;
     failed: boolean;
     step: number;

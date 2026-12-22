@@ -11,6 +11,8 @@ import {
   type WorldView,
 } from '../../../../../../shared/games/limea-world/world';
 import type { Client } from './client';
+import type { GameModelSelection } from '../../../../../../shared/contracts/game-center';
+import { DirectorDesk, WorldModelPicker } from './director';
 import { picture, worldPackVersion } from './pack';
 
 const wordmark = picture('icons/wordmark.svg');
@@ -84,6 +86,7 @@ export function Setup({ client, managePack }: { client: Client; managePack: () =
   const t = useWords();
   const [company, setCompany] = useState<string>(t('defaultName'));
   const [picks, setPicks] = useState<Partial<Record<Role, Assignment>>>({});
+  const [worldModel, setWorldModel] = useState<GameModelSelection | null>(null);
   const [expanded, setExpanded] = useState(false);
   const assignments = Object.values(picks).filter((a) => a?.characterId);
   const [archive, setArchive] = useState(false);
@@ -180,11 +183,12 @@ export function Setup({ client, managePack }: { client: Client; managePack: () =
             {!expanded && (
               <>
                 {assignments.length > 0 && <small>{t('costHint')}</small>}
+                <WorldModelPicker client={client} model={worldModel} change={setWorldModel} />
                 <button
                   data-action="create"
                   disabled={!company.trim() || client.busy}
                   className="lw-primary"
-                  onClick={() => void client.create(company.trim(), assignments)}
+                  onClick={() => void client.create(company.trim(), assignments, worldModel)}
                 >
                   {t('start')}
                   <ArrowUpRight size={17} />
@@ -377,10 +381,10 @@ export function CashRecords({ w }: Pick<Props, 'w'>) {
     </>
   );
 }
-export function History({ w }: Props) {
+export function History({ client, w }: Props) {
   const t = useWords();
-  return (
-    <div className="lw-stack">
+  const log = (
+    <>
       <div className="lw-line">
         <img src={historyIcon} width="30" alt="" />
         <b>{t('calls', { n: w.calls })}</b>
@@ -410,6 +414,17 @@ export function History({ w }: Props) {
             </small>
           </div>
         ))}
+    </>
+  );
+  return (
+    <div className="lw-stack">
+      {w.director ? (
+        <DirectorDesk client={client} w={w} director={w.director}>
+          {log}
+        </DirectorDesk>
+      ) : (
+        log
+      )}
     </div>
   );
 }

@@ -6,6 +6,7 @@ import { adsZh, adsEn } from './limea-world-ads.ts';
 import { shopZh, shopEn } from './limea-world-shop.ts';
 import { hostZh, hostEn } from './limea-world-host.ts';
 import { webZh, webEn } from './limea-world-web.ts';
+import { directorZh, directorEn } from './limea-world-director.ts';
 const zh = {
   ...chatZh,
   ...proposalsZh,
@@ -14,6 +15,7 @@ const zh = {
   ...shopZh,
   ...hostZh,
   ...webZh,
+  ...directorZh,
   backList: '返回列表',
   backChat: '返回会话',
   assistant: '助理',
@@ -163,6 +165,7 @@ export const worldEn: Record<keyof typeof worldZh, string> = {
   ...shopEn,
   ...hostEn,
   ...webEn,
+  ...directorEn,
   backList: 'Back to list',
   backChat: 'Back to chat',
   assistant: 'Assistant',

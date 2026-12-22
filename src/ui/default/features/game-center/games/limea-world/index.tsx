@@ -3,6 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { ArrowLeft, ArrowRight, Check, ChevronsRight, LoaderCircle, X } from 'lucide-react';
 import type { GamePageProps } from '../../game-registry';
 import { callBudget, lastDay } from '../../../../../../shared/games/limea-world/world';
+import { dailyReviews } from '../../../../../../shared/games/limea-world/director';
 import './world.css';
 import { Chat } from './conversations';
 import { Projects } from './proposals';
@@ -13,6 +14,7 @@ import { useWorld } from './client';
 import { Brand, History, Ledger, Saves, Setup, money, useWords } from './panels';
 import { MarketBrief, MarketDesk } from './market-desk';
 import { picture } from './pack';
+import { workLabels } from './director';
 
 const newsIcon = picture('icons/news.svg');
 const homeIcon = picture('icons/home.svg');
@@ -55,6 +57,19 @@ export default function WorldPage(props: GamePageProps & { managePack: () => voi
   const waiting = w?.projects.filter((p) => p.status === 'idea').length ?? 0;
   const released = w?.projects.filter((p) => p.status === 'sold' && p.due === w.day) ?? [];
   const task = w?.task;
+  const taskName = task && t(task.work ? workLabels[task.work] : task.role);
+  const group =
+    !task?.work || task.work === 'order' ? 'team' : task.work === 'build' ? 'site' : 'world';
+  const retryBlocked =
+    w && w.calls >= callBudget
+      ? 'exhausted'
+      : group === 'world' && !w?.director?.model
+        ? 'directorLocal'
+        : group === 'world' && w?.usage && w.usage.today >= dailyReviews
+          ? 'directorDaily'
+          : w?.director && w.usage && w.usage[group] >= w.director.limits[group]
+            ? 'directorExhausted'
+            : null;
   const open = (name: Panel) => {
     select(null);
     setPanel(name);
@@ -233,7 +248,7 @@ export default function WorldPage(props: GamePageProps & { managePack: () => voi
                   <div>
                     <b>{w.company}</b>
                     <small>
-                      {w.people.some((p) => p.characterId)
+                      {w.director?.model || w.calls || w.people.some((p) => p.characterId)
                         ? t('calls', { n: w.calls })
                         : t('emptyCard')}
                     </small>
@@ -320,19 +335,32 @@ export default function WorldPage(props: GamePageProps & { managePack: () => voi
                 : undefined,
             )}
           {task && (
-            <div className="lw-notice lw-glass" role="status">
+            <div
+              className="lw-notice lw-glass"
+              role="status"
+              data-director-failed={(w.director && task.failed) || undefined}
+            >
               {!task.failed && <LoaderCircle size={18} className="lw-spin" />}
               <span>
                 {task.failed
-                  ? w.calls >= callBudget
-                    ? t('exhausted')
-                    : t('failed', { name: t(task.role) })
-                  : t('waiting', { name: t(task.role), step: task.step, total: task.total })}
+                  ? retryBlocked
+                    ? t(retryBlocked)
+                    : t('failed', { name: taskName })
+                  : t('waiting', { name: taskName, step: task.step, total: task.total })}
               </span>
               {task.failed && (
                 <>
+                  {w.director && panel !== 'history' && (
+                    <button
+                      data-director-settings=""
+                      disabled={busy}
+                      onClick={() => open('history')}
+                    >
+                      {t('directorSettings')}
+                    </button>
+                  )}
                   <button
-                    disabled={busy || w.calls >= callBudget}
+                    disabled={busy || !!retryBlocked}
                     onClick={() => void act({ kind: 'retry' })}
                   >
                     {t('try')}

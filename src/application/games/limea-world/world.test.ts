@@ -2016,6 +2016,260 @@ test('开会只有一次富余调用时先查后答，仍给下一位预留发�
 const packPaths = [process.env.LIMEA_WORLD_PACK, process.env.LIMEA_WORLD_PREVIOUS_PACK].filter(
   (path): path is string => !!path,
 );
+const worldPackTest = { skip: !packPaths.length && '指定 LIMEA_WORLD_PACK 验证经营第四版' };
+const analystModel = { profileId: 'budget-profile', offeringId: 'affordable' };
+async function directorCatalog() {
+  const blob = new Blob([await readFile(packPaths[0]!)]);
+  return packWebCatalog(
+    (
+      await openPack(
+        blob,
+        supportedPacks.find((p) => p.bytes === blob.size)!,
+      )
+    ).files,
+  );
+}
+const directorNewGame = {
+  op: 'create-match',
+  company: '回声',
+  market: 'director',
+  assignments: [],
+} as const;
+function assess(prompt: string) {
+  const batch = JSON.parse(prompt.split('\n').at(-1)!) as import('./judgements.ts').JudgementBatch;
+  return {
+    judgements: batch.cases.map((c) => ({
+      key: c.key,
+      level: 1,
+      confidence: 'high',
+      audience: '小型影楼',
+      evidence: [c.evidence[0]!.id],
+      reason: '支持合影',
+      review: '同类工具支持合影后复核',
+    })),
+  };
+}
+
+test('第四版未配模型也能完成委托并完整经营一个月，重启不重复支付', worldPackTest, async (t) => {
+  const f = await fixture(t, async () => assert.fail('纯本地局'));
+  const webCatalog = await directorCatalog();
+  let w = await f.run({ ...directorNewGame, assignments: [], webCatalog });
+  assert.equal((await f.store.getGameMatch(w.id))!.ruleVersion, 4);
+  assert.deepEqual(w.director?.limits, { team: 60, world: 45, site: 15 });
+  const ask = { kind: 'ask', role: 'assistant', text: '帮我花 10 元注册 qimu.top' } as const;
+  w = await f.action(w, ask);
+  assert.equal(w.delegation!.tickets[0]?.status, 'pending');
+  w = await f.action(w, { kind: 'delegate', action: 'authorize', id: 1 });
+  assert.equal(w.cash, 100000);
+  await f.restart();
+  w = await f.run({ op: 'resume', matchId: w.id, webCatalog });
+  assert.equal(w.delegation!.tickets[0]?.status, 'authorized');
+  w = await f.action(w, { ...ask, text: '帮我花 10 元注册 nope.top' });
+  w = await f.action(w, { kind: 'delegate', action: 'authorize', id: 2 });
+  w = await f.action(w, { kind: 'delegate', action: 'revoke', id: 2 });
+  w = await f.action(w, { kind: 'approve', channel: 'forum', project: 1 });
+  const key = randomUUID();
+  const day = await f.action(w, { kind: 'advance' }, key);
+  assert.deepEqual(await f.action(w, { kind: 'advance' }, key), day);
+  assert.equal(day.cash, 90990);
+  assert.equal(day.delegation!.tickets[0]?.paid, 10);
+  assert.equal(day.delegation!.tickets[1]?.status, 'revoked');
+  assert.equal(day.commerce!.hosting.domains.length, 1);
+  await assert.rejects(f.action(day, { kind: 'delegate', id: 1, action: 'execute' }), /game-rule/);
+  w = day;
+  for (let i = 1; i < 30; i++) w = await f.action(w, { kind: 'advance' });
+  assert.equal(w.calls, 0);
+  assert.equal(w.status, 'finished');
+  assert.equal(w.market!.reports.length, 30);
+  assert.equal(w.director!.judgements[0]!.source, 'local');
+  assert.deepEqual(w.usage, { team: 0, world: 0, site: 0, today: 0 });
+  await f.restart();
+  assert.deepEqual((await f.run({ op: 'get-match', matchId: w.id })).director, w.director);
+});
+
+test('第四版各岗隔离，续查消耗当日额度，后岗失败时只恢复未完成的部分', worldPackTest, async (t) => {
+  const webCatalog = await directorCatalog();
+  const invocations: Parameters<GameModelGateway['request']>[0][] = [];
+  const f = await fixture(t, async (input) => {
+    invocations.push(input);
+    if (invocations.length === 1) {
+      await input.web!.lookup({ query: '毕业照' });
+    } else if (invocations.length === 2) return { value: { judgements: [] } };
+    return { value: assess(input.prompt) };
+  });
+  let w = await f.run({
+    ...directorNewGame,
+    assignments: [],
+    webCatalog,
+    worldModel: analystModel,
+  });
+  w = await f.action(w, { kind: 'ask', role: 'assistant', text: '保密计划天马行空' });
+  w = await f.action(w, { kind: 'approve', channel: 'forum', project: 1 });
+  w = await f.action(w, { kind: 'advance' });
+  w = await f.action(w, { kind: 'approve', channel: 'video', project: 2 });
+  w = await f.action(w, { kind: 'advance' });
+  assert.equal(w.day, 3);
+  assert.equal(w.calls, 0);
+  const pending = await f.action(w, { kind: 'advance' });
+  assert.ok(pending.task?.work);
+  w = await f.wait((v) => !!v.task?.failed);
+  assert.deepEqual(w.usage, { team: 0, site: 0, world: 3, today: 3 });
+  assert.equal(w.day, 3);
+  assert.equal(w.director!.judgements.length, 1);
+  assert.equal(invocations[0]!.web!.canReadAfterSearch, false);
+  assert.equal(invocations[1]!.web, undefined);
+  for (const input of invocations) {
+    assert.equal(input.singleAttempt, true);
+    assert.equal(input.strictSelection, true);
+    assert.deepEqual(input.selection, analystModel);
+    assert.equal(input.character, undefined);
+    assert.equal(input.publishPost, undefined);
+    assert.equal(input.submitProposal, undefined);
+    assert.doesNotMatch(
+      input.prompt,
+      /保密计划天马行空|小型影楼|同类工具支持合影后复核|ledger|held|profit/,
+    );
+  }
+  assert.notEqual(invocations[0]!.prompt, invocations[1]!.prompt);
+  await f.restart();
+  w = await f.run({ op: 'resume', matchId: w.id, webCatalog });
+  assert.equal(w.usage!.today, 3);
+  await assert.rejects(f.action(w, { kind: 'retry' }), /game-rule/);
+  await assert.rejects(
+    f.action(w, { kind: 'director', model: null, limits: { team: 100, world: 2, site: 18 } }),
+    /game-rule/,
+  );
+  w = await f.action(w, {
+    kind: 'director',
+    model: null,
+    limits: { team: 100, world: 3, site: 17 },
+  });
+  assert.ok(w.task?.failed);
+  w = await f.action(w, { kind: 'local' });
+  assert.equal(w.day, 4);
+  assert.deepEqual(
+    w.director!.judgements.map((j) => j.source),
+    ['model', 'local'],
+  );
+  assert.deepEqual(w.usage, { team: 0, world: 3, site: 0, today: 0 });
+  assert.equal(invocations.length, 2);
+});
+
+test('第四版专用委托与独立建站任务隔离，草稿确认发布，调额不借用', worldPackTest, async (t) => {
+  const inputs: Parameters<GameModelGateway['request']>[0][] = [];
+  const webCatalog = await directorCatalog();
+  const f = await fixture(t, async (input) => {
+    inputs.push(input);
+    return {
+      value:
+        inputs.length === 1
+          ? { accept: true }
+          : { title: '我们一起入镜', body: '让毕业季的笑容留在同一张合影里。' },
+    };
+  });
+  let w = await f.run({
+    ...directorNewGame,
+    webCatalog,
+    models: { c1: { profileId: 'studio', offeringId: 'writer' } },
+    assignments: [{ role: 'assistant', characterId: 'c1', instruction: '' }],
+  });
+  const ask = { kind: 'ask', role: 'assistant', text: '帮我花 10 元注册 qimu.top' } as const;
+  w = await f.action(w, ask);
+  assert.equal(w.task?.work, 'order');
+  w = await f.wait((v) => !v.task);
+  assert.equal(w.delegation!.tickets[0]?.source, 'model');
+  assert.equal(w.cash, 100000);
+  w = await f.action(w, { kind: 'delegate', id: 1, action: 'execute' });
+  assert.equal(w.cash, 99990);
+  w = await f.action(w, { kind: 'approve', channel: 'forum', project: 1 });
+  for (let i = 0; i < 3; i++) w = await f.action(w, { kind: 'advance' });
+  w = await f.action(w, { ...ask, text: '给《' + w.projects[0]!.title + '》做个官网，先出草稿' });
+  assert.equal(w.task?.work, 'build');
+  w = await f.wait((v) => !v.task);
+  assert.deepEqual(w.usage, { team: 1, world: 0, site: 1, today: 0 });
+  assert.equal(inputs.length, 2);
+  assert.equal(inputs[0]!.character?.characterId, 'c1');
+  assert.equal(inputs[1]!.character, undefined);
+  assert.deepEqual(inputs[1]!.selection, { profileId: 'studio', offeringId: 'writer' });
+  assert.equal(inputs[1]!.strictSelection, true);
+  assert.doesNotMatch(inputs[1]!.prompt, /qimu\.top|委托 #1|99990/);
+  assert.equal(inputs[1]!.web, undefined);
+  assert.equal(inputs[1]!.publishPost, undefined);
+  assert.equal(w.commerce!.hosting.versions.length, 0);
+  assert.equal(w.delegation!.drafts[0]?.source, 'model');
+  w = await f.action(w, { kind: 'delegate', action: 'publish', id: 1 });
+  assert.equal(w.commerce!.hosting.versions.length, 1);
+  await assert.rejects(f.action(w, { kind: 'delegate', action: 'publish', id: 1 }), /game-rule/);
+  w = await f.action(w, {
+    kind: 'director',
+    model: null,
+    limits: { team: 60, world: 59, site: 1 },
+  });
+  w = await f.action(w, { ...ask, text: '把官网草稿 #1 的标题改成「毕业合影」' });
+  assert.equal(w.delegation!.drafts[1]?.source, 'local');
+  assert.equal(w.delegation!.drafts[1]?.title, '毕业合影');
+  assert.equal(w.usage!.site, 1);
+  assert.equal(inputs.length, 2);
+});
+
+test(
+  '第四版等待分析期间可以取消，授权未提前花钱，过期回复失效并可更换档案重试',
+  worldPackTest,
+  async (t) => {
+    const webCatalog = await directorCatalog();
+    const started = Promise.withResolvers<AbortSignal>();
+    const delayed = Promise.withResolvers<{ value: unknown }>();
+    const inputs: Parameters<GameModelGateway['request']>[0][] = [];
+    const f = await fixture(t, async (req) => {
+      inputs.push(req);
+      if (inputs.length === 1) {
+        started.resolve(req.signal);
+        return delayed.promise;
+      }
+      if (inputs.length === 2) throw new Error('connection unavailable');
+      return { value: assess(req.prompt) };
+    });
+    let w = await f.run({
+      ...directorNewGame,
+      assignments: [],
+      webCatalog,
+      worldModel: analystModel,
+    });
+    w = await f.action(w, { kind: 'approve', channel: 'video', project: 2 });
+    w = await f.action(w, { kind: 'advance' });
+    w = await f.action(w, { kind: 'ask', role: 'assistant', text: '帮我花 10 元注册 qimu.top' });
+    w = await f.action(w, { kind: 'delegate', action: 'authorize', id: 1 });
+    const before = w.cash;
+    w = await f.action(w, { kind: 'advance' });
+    const signal = await started.promise;
+    const model = { ...analystModel, offeringId: 'replacement' };
+    const reselect = { kind: 'director', model, limits: w.director!.limits } as const;
+    await assert.rejects(f.action(w, reselect), /game-rule/);
+    w = await f.action(w, { kind: 'cancel' });
+    assert.ok(signal.aborted);
+    delayed.resolve({ value: assess(inputs[0]!.prompt) });
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(w.cash, before);
+    assert.equal(w.director?.judgements.length, 0);
+    assert.equal(w.delegation?.tickets[0]?.status, 'authorized');
+    await f.action(w, { kind: 'advance' });
+    w = await f.wait((v) => !!v.task?.failed);
+    assert.equal(w.cash, before);
+    assert.equal(w.usage!.world, 2);
+    w = await f.action(w, reselect);
+    assert.equal(inputs.length, 2);
+    await f.action(w, { kind: 'retry' });
+    w = await f.wait((v) => !v.task);
+    assert.equal(inputs.length, 3);
+    assert.deepEqual(inputs[2]?.selection, model);
+    assert.equal(inputs[2]?.web, undefined);
+    assert.equal(w.day, 3);
+    assert.equal(w.delegation!.tickets[0]?.paid, 10);
+    assert.equal(w.director!.judgements.length, 1);
+    assert.equal(w.usage!.world, 3);
+  },
+);
+
 test('新局拒绝缺少内容的请求，旧档拒绝经营指令，损坏存档不影响其他局恢复', async (t) => {
   const f = await fixture(t, async () => assert.fail());
   await assert.rejects(

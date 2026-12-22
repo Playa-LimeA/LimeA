@@ -1,5 +1,6 @@
 import type { WorldTransfer } from '../../ports/game-store.ts';
 import type { Project, Channel } from '../../../shared/games/limea-world/world.ts';
+import { judgementImpact, type Judgement } from '../../../shared/games/limea-world/judgements.ts';
 import { topicOf } from '../../../shared/games/limea-world/promotions.ts';
 import { nextRandom } from '../kernel/rng.ts';
 import type { Traffic } from './promotions.ts';
@@ -52,6 +53,8 @@ interface DemandInput {
   allPublished?: readonly Project[];
   /** 新规则把广告和官网访问并入同一次比价，不在成交后额外生成顾客。 */
   traffic?: Traffic;
+  /** 已按版本、有效期和事件核验的档位，一项只影响项目所属的一个环节。 */
+  effects?: ReadonlyMap<number, Judgement['level']>;
 }
 
 export function initialDemand(): DemandState {
@@ -109,6 +112,7 @@ interface Product {
   cost: number;
   group: boolean;
   batch: boolean;
+  level?: Judgement['level'];
   sale: Sale;
 }
 
@@ -241,7 +245,12 @@ function trade(
         offer.sale.reach++;
         if (price > budget || (group && !offer.group) || (batch && !offer.batch)) continue;
         const quality = Math.min(42, 12 + Math.sqrt(offer.cost) / 4);
-        const utility = quality - price * 0.35 + 42 * pick('preference:' + owner);
+        // 预算和任务适配先行。分析只微调比较时的偏好，不能让不合格商品入选。
+        const utility =
+          quality -
+          price * 0.35 +
+          42 * pick('preference:' + owner) +
+          judgementImpact.software * (offer.level ?? 0);
         if (utility < best) continue;
         if (
           utility === best &&
@@ -280,6 +289,7 @@ interface Work {
   owner: CreatorId | 'company';
   subject: string;
   published: number;
+  level?: Judgement['level'];
   cost: number;
   channel: Channel;
   sale: Sale;
@@ -357,9 +367,13 @@ function shareAds(
   const slots = recommend(works, day);
   const total = slots.reduce((sum, slot) => sum + slot.weight, 0);
   const audience = 22000 + 240 * heat.video;
-  const views = slots.map(({ work: { sale, cost }, weight }) => {
+  const views = slots.map(({ work: { sale, cost, level }, weight }) => {
     sale.reach = Math.floor((audience * weight) / total);
-    const qualified = Math.floor(sale.reach * Math.min(0.68, 0.32 + cost / 20000));
+    // 只影响看完比例，保留原有上限。推荐流量和广告预算完全由平台计算。
+    const rate = Math.min(0.68, 0.32 + cost / 20000);
+    const qualified = Math.floor(
+      sale.reach * Math.min(0.68, rate + (judgementImpact.content / 100) * (level ?? 0)),
+    );
     sale.followers = Math.floor(qualified / 60);
     return qualified;
   });
@@ -382,7 +396,7 @@ function shareAds(
   }
 }
 
-function workKey(p: Project) {
+export function workKey(p: Project) {
   return (
     'work:' +
     p.description
@@ -392,8 +406,12 @@ function workKey(p: Project) {
   );
 }
 
+export function workSubject(text: string) {
+  return /散步|探店|旅行|路线|租房|生活/.test(text) ? 'life' : topicOf(text);
+}
+
 function addListings(
-  { listings, allPublished = listings }: DemandInput,
+  { listings, allPublished = listings, effects }: DemandInput,
   products: Product[],
   works: Work[],
 ) {
@@ -407,17 +425,23 @@ function addListings(
   const sorted = [...listings].sort((a, b) => a.due - b.due || a.id - b.id);
   return sorted.map((p) => {
     const sale = emptySale(p.id);
-    const item = { owner: 'company' as const, cost: p.cost, channel: p.channel, sale };
+    const item = {
+      owner: 'company' as const,
+      cost: p.cost,
+      channel: p.channel,
+      sale,
+      level: effects?.get(p.id) ?? 0,
+    };
     const text = p.title + ' ' + p.description;
-    const topic = topicOf(text);
     if (p.kind === 'content') {
       // 跨平台重发同一稿不重置首发日期。
       const key = workKey(p);
       if (copies.has(key)) return sale;
       copies.add(key);
-      const subject = /散步|探店|旅行|路线|租房|生活/.test(text) ? 'life' : topic;
+      const subject = workSubject(text);
       works.push({ ...item, published: firstPublished.get(key) ?? p.due, subject });
     } else {
+      const topic = topicOf(text);
       const { group, batch } = capabilities(p);
       const key = [topic, group, batch, p.price, p.cost].join(':');
       if (copies.has(key)) return sale;

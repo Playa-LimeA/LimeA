@@ -1,6 +1,10 @@
 import { worldCatalog, worldPackVersion } from './pack';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { GameCharacterOption } from '../../../../../../shared/contracts/game-center';
+import type {
+  GameCharacterOption,
+  GameModelProfileOption,
+  GameModelSelection,
+} from '../../../../../../shared/contracts/game-center';
 import type {
   Assignment,
   Command,
@@ -13,6 +17,8 @@ import { usePauseOnLeave } from '../use-pause-on-leave';
 
 export function useWorld({ services, resumeMatchId }: GamePageProps) {
   const [cards, setCards] = useState<GameCharacterOption[]>([]);
+  const [profiles, setProfiles] = useState<GameModelProfileOption[]>([]);
+  const [modelError, setModelError] = useState(false);
   const [saves, setSaves] = useState<WorldSummary[]>([]);
   const [world, setWorld] = useState<WorldView>();
   const [busy, setBusy] = useState(false);
@@ -21,6 +27,16 @@ export function useWorld({ services, resumeMatchId }: GamePageProps) {
   const current = useRef<string | null>(null);
   const locked = useRef(false);
   const mounted = useRef(true);
+  const refreshModels = useCallback(async () => {
+    try {
+      const result = await services.gameCenterRequest({ op: 'character-models' });
+      if (!mounted.current || result.op !== 'character-models') return;
+      setProfiles(result.profiles);
+      setModelError(false);
+    } catch {
+      if (mounted.current) setModelError(true);
+    }
+  }, [services]);
   const request = useCallback(
     (input: WorldRequest) =>
       services.gameCenterRequest({
@@ -146,14 +162,23 @@ export function useWorld({ services, resumeMatchId }: GamePageProps) {
   return {
     world,
     cards,
+    profiles,
+    modelError,
+    refreshModels,
     busy,
     error,
     loading,
     saves,
     leave,
     dismiss: () => setError(false),
-    create: (company: string, assignments: Assignment[]) =>
-      transact({ op: 'create-match', market: 'commerce', company, assignments }),
+    create: (company: string, assignments: Assignment[], worldModel: GameModelSelection | null) =>
+      transact({
+        op: 'create-match',
+        market: 'director',
+        company,
+        assignments,
+        ...(worldModel ? { worldModel } : {}),
+      }),
     resume: (matchId: string) => transact({ op: 'resume', matchId }),
     act: (command: Command) =>
       world
