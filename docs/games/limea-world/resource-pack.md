@@ -4,11 +4,11 @@
 
 ## 安装与移除
 
-1. 打开游戏中心里的「LimeA 世界」，选择「导入资源包」，选取 `LimeA-World-2.limeaworld`。第二版约 78.05 MiB（兆二进制字节），包括 180 份游戏美术、146 条平台内容、45 组视频评论和 45 个网站。
+1. 打开游戏中心里的「LimeA 世界」，选择「导入资源包」，选取 `LimeA-World-3.limeaworld`。第三版约 79.98 MiB（兆二进制字节），包括 180 份游戏美术、146 条平台内容、45 组视频评论和 45 个网站。
 2. 校验并保存成功后会打开游戏。可移走原文件，重启后仍可离线使用。同一个应用用户目录下的各局共用一份安装。
 3. 在开局页选择「管理资源包」可以重新导入或确认卸载。正在经营时先从存档页回到开局页。卸载会清除本机安装的包及保留的上一版，不会移除原文件、经营存档、个人资产和搜索偏好。重新导入后可继续旧档。
 
-已安装的首版（36.93 MiB，44 个网站）可以继续使用。在开局页选择「管理资源包」并导入第二版，就能从澄湾网站导航和搜索结果进入新增的「AI 公寓」。同一窗口即可生效。两个版本共用存档和个人资产。
+已安装的首版（36.93 MiB，44 个网站）和第二版（78.05 MiB，45 个网站）可以继续使用。第三版扩充了 44 个普通站点的正文和搜索标签，沿用第二版的「AI 公寓」及脚本许可。在开局页选择「管理资源包」并导入第三版即可升级，三个版本共用存档和个人资产。
 
 资源包支持本地文件导入。暂未提供下载服务器、自动更新或断点续传。未选择文件直接取消会保留现状。版本不兼容、文件损坏或本机空间不足时可以重试，原有安装不会被失败的导入覆盖。
 
@@ -48,9 +48,9 @@ pnpm build:world-pack ../LimeA-World-Content --update-lock
 不提供资源文件时，原生搜索测试仍验证索引更新和文件格式，窗口测试验证安装入口、无效文件拒绝和退出。提供实包时还会检查各站检索与脚本许可、移走导入文件后重启、卸载重装、存档恢复、搜索和站内交互。
 
 ```powershell
-$env:LIMEA_WORLD_PACK = (Resolve-Path ../LimeA-World-Content/dist/LimeA-World-2.limeaworld).Path
-# 有首版实包时可同时验证原窗口升级
-$env:LIMEA_WORLD_PREVIOUS_PACK = (Resolve-Path ../LimeA-World-Content/dist/LimeA-World-1.limeaworld).Path
+$env:LIMEA_WORLD_PACK = (Resolve-Path ../LimeA-World-Content/dist/LimeA-World-3.limeaworld).Path
+# 有第二版实包时可同时验证原窗口升级
+$env:LIMEA_WORLD_PREVIOUS_PACK = (Resolve-Path ../LimeA-World-Content/dist/LimeA-World-2.limeaworld).Path
 pnpm test:world-search
 pnpm test:limea-world
 pnpm test:limea-world:electron

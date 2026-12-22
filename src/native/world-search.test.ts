@@ -63,7 +63,7 @@ test(
       assets?: Record<string, string>;
     }[] = JSON.parse(await files.get('directory.json')!.text());
     assert.equal(sites.length, worldPack.sites);
-    if (worldPack.version === 2) {
+    if (worldPack.version >= 2) {
       const site = sites.find((site) => site.host === 'aidorms.world');
       assert.equal(site?.works?.length, 49);
       assert.equal(site?.residents?.length, 9);
@@ -113,6 +113,24 @@ test(
           search([apartment], work.title!, (x) => x)[0]?.preview.article,
           work.article,
           work.title,
+        );
+      }
+    }
+    if (worldPack.version >= 3) {
+      for (const [query, host] of [
+        ['毕业季 修图', 'job.world'],
+        ['宠物防晒衣 退货率', 'pet.world'],
+      ] as const) {
+        const rows = await client.lookup(data, query, run, signal);
+        assert.ok(rows);
+        const matches = search(
+          rows.map((id) => docs[id]!),
+          query,
+          (item) => item,
+        );
+        assert.ok(
+          matches.some(({ item }) => item.siteName === host),
+          query,
         );
       }
     }

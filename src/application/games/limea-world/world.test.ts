@@ -2019,10 +2019,12 @@ test(
   '实包域名和公开投影匹配，按资料包恢复，跨站搜索后能读 AI 公寓作品',
   { skip: !packPaths.length && '指定 LIMEA_WORLD_PACK 验证资源' },
   async (t) => {
-    const directories: number[] = [];
+    const lookups: { domains: number; results: string; job: string }[] = [];
     const f = await fixture(t, async (req) => {
       assert.ok(req.web);
-      directories.push(req.web.directory.size);
+      const results = await req.web.lookup({ query: '毕业季 修图' });
+      const job = await req.web.lookup({ domain: 'job.world', query: '修图' });
+      lookups.push({ domains: req.web.directory.size, results, job });
       return { value: output };
     });
     let match: WorldView | undefined;
@@ -2049,7 +2051,7 @@ test(
       assert.match(fares.text, /单程票/);
       assert.match(fares.text, /月票/);
       assert.match(web.lookup({ query: '老吴 Gemini' }), /douying\.world/);
-      if (pack.version === 2) {
+      if (pack.version >= 2) {
         const works = JSON.parse(
           web.lookup({ domain: 'aidorms.world', query: 'DeepSeek' }),
         ).results;
@@ -2073,9 +2075,23 @@ test(
         });
       }
       const before = match.calls;
-      await f.action(match, { kind: 'ask', role: 'assistant', text: '查询游戏站点' });
+      await f.action(match, {
+        kind: 'ask',
+        role: 'assistant',
+        text: '查查毕业季的修图需求，再看看人才网的报价',
+      });
       match = await f.wait((v) => !v.task && v.calls > before);
-      assert.equal(directories.at(-1), pack.sites + 5);
+      const lookup = lookups.at(-1)!;
+      assert.equal(lookup.domains, pack.sites + 5);
+      assert.equal(match.calls, before + 3);
+      if (pack.version >= 3) {
+        assert.match(lookup.results, /morningpost\.world/);
+        assert.match(lookup.results, /job\.world/);
+        assert.match(lookup.job, /毕业季兼职修图师（日结） 8–15 元\/张/);
+        assert.match(web.lookup({ query: '宠物防晒衣 退货率' }), /退货率 45%/);
+      } else {
+        assert.doesNotMatch(lookup.job, /毕业季兼职修图师/);
+      }
       assert.doesNotMatch(JSON.stringify(match), /webCatalog|tide\.world/);
     }
   },

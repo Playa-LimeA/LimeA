@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { copyFile, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { copyFile, mkdtemp, readFile, rm, stat } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -12,6 +12,7 @@ import {
 } from 'playwright';
 import type { DesktopApi } from '../src/shared/contracts/app.ts';
 import { computerFrame } from '../src/shared/games/limea-world/computer.ts';
+import { supportedPacks } from '../src/shared/games/limea-world/pack-versions.ts';
 import { staff as worldStaff, type WorldView } from '../src/shared/games/limea-world/world.ts';
 import { DESKTOP_IPC } from '../src/shared/protocol/desktop-ipc.ts';
 import { resolveAccentPalette } from '../src/ui/default/theme/accent-color.ts';
@@ -436,6 +437,13 @@ async function checkSocialSites(page: Page, shot: (name: string, page: Page) => 
   assert.equal(page.url(), 'about:blank');
 }
 
+async function identifyPack(file: string) {
+  const { size } = await stat(file);
+  const pack = supportedPacks.find((entry) => entry.bytes === size);
+  assert.ok(pack);
+  return pack;
+}
+
 async function checkWorldSites(
   page: Page,
   nativeWindow: Awaited<ReturnType<ElectronApplication['browserWindow']>>,
@@ -459,7 +467,8 @@ async function checkWorldSites(
     })),
   );
 
-  if (process.env.LIMEA_WORLD_PREVIOUS_PACK) assert.equal(sites.length, 45);
+  const pack = await identifyPack(process.env.LIMEA_WORLD_PACK!);
+  assert.equal(sites.length, pack.sites);
   if (sites.some((site) => site.host === 'aidorms.world')) {
     const apartment = page.frameLocator('iframe[data-host="aidorms.world"]');
     await visit('AI');
@@ -561,6 +570,13 @@ async function checkWorldSites(
     await local.locator(site.host === 'aidorms.world' ? '.brand' : 'body').waitFor();
     assert.equal(await address.inputValue(), site.host);
     assert.ok((await local.locator('body').innerText()).trim().length > 0);
+  }
+  if (pack.version >= 3) {
+    await visit('毕业季 修图');
+    await page.locator('[data-engine=tantivy] .wn-card[data-host="job.world"]').click();
+    const jobs = page.frameLocator('iframe[data-host="job.world"]').locator('#extra-jobs');
+    await jobs.waitFor();
+    assert.match(await jobs.innerText(), /8–15 元\/张/);
   }
   await visit('连续第328个晴天');
   await page.locator('[data-engine=tantivy] button[data-host="morningpost.world"]').waitFor();
@@ -1349,7 +1365,9 @@ test(
                 await picker.setInputFiles(previous);
                 await page.locator('[data-action=manage-pack]').click();
                 await page.locator('[data-pack=manage]').waitFor();
-                assert.match(await page.locator('.lw-pack header').innerText(), /V1.*V2/);
+                const from = (await identifyPack(previous)).version;
+                const header = await page.locator('.lw-pack header').innerText();
+                assert.ok(header.includes('V' + from + ' → V' + supportedPacks[0].version), header);
               }
               const imported = join(userData, 'test.limeaworld');
               await copyFile(pack, imported);
