@@ -1,36 +1,14 @@
+import {
+  platforms,
+  sites,
+  type Site,
+} from '../../../../../../../shared/games/limea-world/web-directory';
+export { sites, type Site };
 import { useCallback, useState } from 'react';
-import { channelNames } from '../../../../../../../shared/games/limea-world/brands';
 import type { WorldView } from '../../../../../../../shared/games/limea-world/world';
 
-export const sites = {
-  edge: { name: 'Edge', host: 'edge', color: '#1483bd', letter: 'E', alias: '首页' },
-  video: {
-    name: channelNames.video,
-    host: 'blibili',
-    color: '#ee78a1',
-    letter: 'B',
-    alias: 'b站 哔哩哔哩 bilibili',
-  },
-  forum: {
-    name: channelNames.forum,
-    host: 'baidu',
-    color: '#4275db',
-    letter: '贴',
-    alias: '百度论坛 百度贴吧',
-  },
-  shorts: { name: '抖映', host: 'douying', color: '#22242d', letter: '♪', alias: '抖音 douyin' },
-  notes: {
-    name: '小红薯',
-    host: 'xiaohongshu',
-    color: '#ff2742',
-    letter: '薯',
-    alias: '小红书 xhs',
-  },
-  question: { name: '知呼', host: 'zhihu', color: '#1676ef', letter: '知', alias: '知乎' },
-} as const;
-export type Site = keyof typeof sites;
 const destinations = Object.keys(sites) as Site[];
-export const shortcuts = destinations.filter((id) => id !== 'edge');
+export const shortcuts = platforms;
 export type Page = {
   web?: string;
   site: 'desktop' | Site;

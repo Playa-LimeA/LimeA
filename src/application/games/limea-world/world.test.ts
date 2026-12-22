@@ -1,3 +1,8 @@
+import { readFile } from 'node:fs/promises';
+import { supportedPacks } from '../../../shared/games/limea-world/pack-versions.ts';
+import { openPack } from '../../../shared/games/limea-world/pack-format.ts';
+import { packWebCatalog } from '../../../shared/games/limea-world/web-directory.ts';
+import { createWebLookup, verifiedCatalog } from './web-lookup.ts';
 import test, { type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -1896,3 +1901,182 @@ test('竞品采用模型首次有效起名，保留旧存档名，排除占位�
   advance('再取一个名字');
   assert.equal(state.rivals[0]!.name, '旧存档企业');
 });
+
+test('只检索本局公开帖子，不返回内部资料、素材或其他存档的帖子', () => {
+  const state = initial('试点公司', [], 1);
+  const path = '/post/live-' + state.posts.length;
+  state.posts.push({
+    author: 'studio',
+    channel: 'forum',
+    day: 1,
+    title: '热带鱼观察',
+    text: '大海的颜色',
+    libraryId: '内部素材',
+    svg: '私有图片',
+  });
+  const web = createWebLookup([], state, true);
+  const answer = web.lookup({ query: '贴吧 热带鱼' });
+  assert.ok(answer.includes('baidu.world' + path));
+  assert.match(answer, /试点公司/);
+  assert.doesNotMatch(answer, /内部素材|私有图片/);
+  assert.match(web.lookup({ domain: 'baidu.world', path }), /大海的颜色/);
+  assert.doesNotMatch(web.lookup({ domain: 'zhihu.world', path }), /热带鱼/);
+  assert.doesNotMatch(
+    createWebLookup([], initial('其他公司', [], 2), true).lookup({ query: '热带鱼' }),
+    /观察/,
+  );
+  assert.throws(() => web.lookup({ domain: 'edge.world' }), /game-unknown-world-site/);
+  assert.throws(() => web.lookup({ domain: 'https://tide.world' }), /game-unknown-world-site/);
+});
+
+test('篡改搜索目录不能开局或恢复，校验失败不写入存档', async (t) => {
+  const f = await fixture(t, async () => assert.fail());
+  const create = { op: 'create-match', company: '海岛' } as const;
+  await assert.rejects(
+    f.run({ ...create, assignments: [], webCatalog: '[]' }),
+    /game-invalid-request/,
+  );
+  assert.equal((await f.store.listGameMatches({ game: 'limea-world', limit: 30 })).length, 0);
+  const start = await f.run({ ...create, assignments: [] });
+  await f.run({ op: 'pause', matchId: start.id });
+  await assert.rejects(
+    f.run({ op: 'resume', matchId: start.id, webCatalog: '[]' }),
+    /game-invalid-request/,
+  );
+  assert.equal((await f.run({ op: 'get-match', matchId: start.id })).status, 'paused');
+});
+
+test('私聊搜索后只可读一次站点，逐步结算，重试和取消隔离上次搜索', async (t) => {
+  const step = Promise.withResolvers<void>();
+  const late = Promise.withResolvers<{ value: typeof output }>();
+  const seen: Parameters<GameModelGateway['request']>[0][] = [];
+  const f = await fixture(t, async (req) => {
+    seen.push(req);
+    assert.ok(req.web);
+    await req.web.lookup({ query: '澄湾' });
+    assert.throws(() => req.submitProposal!(submission), /game-proposal-unavailable/);
+    await assert.rejects(req.web.lookup({ query: '再次查找' }), /game-search-unavailable/);
+    if (seen.length === 1) throw new Error('model-output-blocked');
+    if (seen.length === 3) {
+      step.resolve();
+      return late.promise;
+    }
+    await req.web.lookup({ domain: 'baidu.world' });
+    await assert.rejects(req.web.lookup({ domain: 'zhihu.world' }), /game-search-unavailable/);
+    return { value: output };
+  });
+  const start = await f.run({
+    op: 'create-match',
+    company: '海岛',
+    assignments: [{ role: 'assistant', characterId: 'c1', instruction: '' }],
+  });
+  const ask = { kind: 'ask', role: 'assistant', text: '帮我查一下' } as const;
+  await f.action(start, ask);
+  const failed = await f.wait((v) => !!v.task?.failed);
+  assert.equal(failed.calls, 2);
+  await f.action(failed, { kind: 'retry' });
+  const done = await f.wait((v) => !v.task);
+  assert.equal(done.calls, 5);
+  assert.equal(done.messages.at(-1)?.text, output.note);
+  await f.action(done, ask);
+  await step.promise;
+  const cancelled = await f.action(f.latest(), { kind: 'cancel' });
+  assert.equal(cancelled.calls, 7);
+  await assert.rejects(seen.at(-1)!.web!.lookup({ domain: 'baidu.world' }), /game-paused/);
+  late.resolve({ value: output });
+  assert.deepEqual(cancelled.messages, done.messages);
+});
+
+test('开会只有一次富余调用时先查后答，仍给下一位预留发言', async (t) => {
+  const seen: (boolean | undefined)[] = [];
+  const f = await fixture(t, async (req) => {
+    seen.push(req.web?.canReadAfterSearch);
+    if (req.web) {
+      await req.web.lookup({ query: '交通' });
+      await assert.rejects(req.web.lookup({ domain: 'baidu.world' }), /game-search-unavailable/);
+    }
+    return { value: output };
+  });
+  const start = await f.run({
+    op: 'create-match',
+    company: '海岛',
+    assignments: [
+      { role: 'assistant', characterId: 'c1', instruction: '' },
+      { role: 'product', characterId: 'c1', instruction: '' },
+    ],
+  });
+  const loaded = await reserveCalls(f, start, 3);
+  await f.action(loaded, { kind: 'ask', role: 'meeting', text: '查一下交通' });
+  const done = await f.wait((v) => !v.task && v.messages.length === 5);
+  assert.deepEqual(seen, [false, undefined]);
+  assert.equal(done.calls, callBudget);
+});
+
+const packPaths = [process.env.LIMEA_WORLD_PACK, process.env.LIMEA_WORLD_PREVIOUS_PACK].filter(
+  (path): path is string => !!path,
+);
+test(
+  '实包域名和公开投影匹配，按资料包恢复，跨站搜索后能读 AI 公寓作品',
+  { skip: !packPaths.length && '指定 LIMEA_WORLD_PACK 验证资源' },
+  async (t) => {
+    const directories: number[] = [];
+    const f = await fixture(t, async (req) => {
+      assert.ok(req.web);
+      directories.push(req.web.directory.size);
+      return { value: output };
+    });
+    let match: WorldView | undefined;
+    for (const file of packPaths) {
+      const blob = new Blob([await readFile(file)]);
+      const pack = supportedPacks.find((x) => x.bytes === blob.size)!;
+      const { files } = await openPack(blob, pack);
+      const webCatalog = await packWebCatalog(files);
+      const docs = verifiedCatalog(webCatalog);
+      assert.equal(docs.length, pack.sites + pack.posts);
+      assert.doesNotMatch(webCatalog, /art:|data:image|<script|avatar":/);
+      const web = createWebLookup(docs, initial('试点', [], 1), true);
+      assert.equal(web.directory.size, pack.sites + 5);
+      assert.equal(web.directory.has('aidorms.world'), pack.version >= 2);
+      const guide = await readFile('docs/games/limea-world/domains.md', 'utf8');
+      for (const [domain, name] of web.directory) {
+        assert.ok(guide.includes(domain) && guide.includes(name), domain);
+        const data = JSON.parse(web.lookup({ domain }));
+        assert.ok(data.results.length, domain);
+        assert.ok(data.results.every((item: { domain: string }) => item.domain === domain));
+      }
+      const fares = JSON.parse(web.lookup({ domain: 'tide.world', query: '票价' })).results[0];
+      assert.equal(fares.path, '/');
+      assert.match(fares.text, /单程票/);
+      assert.match(fares.text, /月票/);
+      assert.match(web.lookup({ query: '老吴 Gemini' }), /douying\.world/);
+      if (pack.version === 2) {
+        const works = JSON.parse(
+          web.lookup({ domain: 'aidorms.world', query: 'DeepSeek' }),
+        ).results;
+        assert.ok(works.length >= 2);
+        assert.equal(new Set(works.map((it: { url: string }) => it.url)).size, works.length);
+        const top = JSON.parse(web.lookup({ query: '屋顶电影院' })).results[0];
+        assert.equal(top.url, 'aidorms.world/#/work/cinema');
+        const body = web.lookup({ domain: top.domain, path: top.path });
+        assert.ok(body.length > 1000 && body.length < 5000);
+        assert.match(body, /屋顶电影院/);
+      }
+      if (match) {
+        await f.restart();
+        match = await f.run({ op: 'resume', matchId: match.id, webCatalog });
+      } else {
+        match = await f.run({
+          op: 'create-match',
+          company: '海岛',
+          assignments: [{ role: 'assistant', characterId: 'c1', instruction: '' }],
+          webCatalog,
+        });
+      }
+      const before = match.calls;
+      await f.action(match, { kind: 'ask', role: 'assistant', text: '查询游戏站点' });
+      match = await f.wait((v) => !v.task && v.calls > before);
+      assert.equal(directories.at(-1), pack.sites + 5);
+      assert.doesNotMatch(JSON.stringify(match), /webCatalog|tide\.world/);
+    }
+  },
+);

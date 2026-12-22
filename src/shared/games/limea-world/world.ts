@@ -1,3 +1,4 @@
+import { catalogLimit } from './web-directory.ts';
 import { z } from 'zod';
 import type { ReplyTable } from '../reply-table.ts';
 import type { PostChannel } from './chat-post.ts';
@@ -55,10 +56,13 @@ const command = z.discriminatedUnion('kind', [
 ]);
 export type Command = z.infer<typeof command>;
 export type ChatRoom = Extract<Command, { kind: 'ask' }>['role'];
+// 仅开局或读档传递已锁定的公开搜索文档，不进入 command 或存档。
+const webCatalog = z.string().min(1).max(catalogLimit).optional();
 export const worldRequestSchema = z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('list-matches') }),
   z.strictObject({
     op: z.literal('create-match'),
+    webCatalog,
     company: z.string().trim().min(1).max(24),
     assignments: z.array(assignment).max(roles.length),
     userName: z.string().max(64).optional(),
@@ -73,7 +77,7 @@ export const worldRequestSchema = z.discriminatedUnion('op', [
       .optional(),
   }),
   z.strictObject({ op: z.literal('get-match'), matchId: id }),
-  z.strictObject({ op: z.literal('resume'), matchId: id }),
+  z.strictObject({ op: z.literal('resume'), matchId: id, webCatalog }),
   z.strictObject({ op: z.literal('pause'), matchId: id }),
   z.strictObject({
     op: z.literal('act'),

@@ -1,3 +1,4 @@
+import { worldCatalog } from './pack';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { GameCharacterOption } from '../../../../../../shared/contracts/game-center';
 import type {
@@ -21,7 +22,15 @@ export function useWorld({ services, resumeMatchId }: GamePageProps) {
   const locked = useRef(false);
   const mounted = useRef(true);
   const request = useCallback(
-    (input: WorldRequest) => services.gameCenterRequest({ op: 'game', game: 'limea-world', input }),
+    (input: WorldRequest) =>
+      services.gameCenterRequest({
+        op: 'game',
+        game: 'limea-world',
+        input:
+          input.op === 'create-match' || input.op === 'resume'
+            ? { ...input, webCatalog: worldCatalog() }
+            : input,
+      }),
     [services],
   );
   const refresh = useCallback(async () => {

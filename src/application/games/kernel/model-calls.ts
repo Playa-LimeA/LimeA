@@ -1,3 +1,4 @@
+import type { WebLookup, WebQuery } from '../../../shared/games/limea-world/chat-web.ts';
 import { randomUUID } from 'node:crypto';
 import type { GameMatchRecord, GameModelPurpose, GameStore } from '../../ports/game-store.ts';
 import type { ReplyTable } from '../../../shared/games/reply-table.ts';
@@ -62,6 +63,8 @@ export interface GameModelGateway {
     reviseProposal?: (input: ChatRevision) => unknown;
     approveProposal?: (input: ChatDecision) => unknown;
     rejectProposal?: (input: ChatDecision) => unknown;
+    /** 仅用于游戏内的公开资料，不调用外部搜索。 */
+    web?: WebLookup<Promise<string>>;
     /** 查素材需要留出一次续答额度。发布只暂存本轮公开稿。 */
     listAssets?: (input: ListAssets, usage?: unknown) => Promise<string>;
     publishPost?: (input: ChatPost) => unknown;
@@ -122,6 +125,7 @@ export async function callCharacterModel(
     reviseProposal?: (input: ChatRevision) => unknown;
     approveProposal?: (input: ChatDecision) => unknown;
     rejectProposal?: (input: ChatDecision) => unknown;
+    web?: WebLookup<string>;
     listAssets?: (input: ListAssets) => string;
     publishPost?: (input: ChatPost) => unknown;
     signal: AbortSignal;
@@ -155,7 +159,7 @@ export async function callCharacterModel(
     callId = undefined;
   }
   // 续答期间不能重入。只有成功查过素材，才允许在第二步交稿。
-  let phase: 'first' | 'after-assets' | 'closed' = 'first';
+  let phase: 'first' | 'after-assets' | 'after-search' | 'closed' = 'first';
   function receiveProposal<T>(receive: (input: T) => unknown) {
     return (draft: T) => {
       if (phase !== 'first') throw new Error('game-proposal-unavailable');
@@ -185,8 +189,19 @@ export async function callCharacterModel(
     phase = 'after-assets';
     return assets;
   }
+  async function lookup(query: WebQuery, usage?: unknown) {
+    const site = 'domain' in query;
+    if (!input.web || (phase !== 'first' && !(phase === 'after-search' && site)))
+      throw new Error('game-search-unavailable');
+    input.signal.throwIfAborted();
+    const result = input.web.lookup(query);
+    await continueReply(usage);
+    if (!site && input.web.canReadAfterSearch) phase = 'after-search';
+    return result;
+  }
   function publishPost(draft: ChatPost) {
-    if (phase === 'closed' || !input.publishPost) throw new Error('game-post-unavailable');
+    if ((phase !== 'first' && phase !== 'after-assets') || !input.publishPost)
+      throw new Error('game-post-unavailable');
     input.signal.throwIfAborted();
     phase = 'closed';
     return input.publishPost(draft);
@@ -221,6 +236,7 @@ export async function callCharacterModel(
       ...(worldChat && input.rejectProposal
         ? { rejectProposal: receiveProposal(input.rejectProposal) }
         : {}),
+      ...(worldChat && input.web ? { web: { ...input.web, lookup } } : {}),
       ...(worldChat && input.listAssets ? { listAssets } : {}),
       ...(worldChat && input.publishPost ? { publishPost } : {}),
       signal: input.signal,

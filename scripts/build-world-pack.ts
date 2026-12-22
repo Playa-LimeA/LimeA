@@ -1,3 +1,4 @@
+import { packWebCatalog } from '../src/shared/games/limea-world/web-directory.ts';
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync, realpathSync, mkdirSync, writeFileSync } from 'node:fs';
 import { resolve, sep } from 'node:path';
@@ -75,12 +76,15 @@ const identity = {
   sites: pages.length,
   posts: ids.size,
 };
-await openPack(new Blob([bytes]), identity);
+const { files: verified } = await openPack(new Blob([bytes]), identity);
+const catalogSha256 = createHash('sha256')
+  .update(await packWebCatalog(verified))
+  .digest('hex');
 const scripts = [...new Set(pages.map(({ hash }) => hash))].sort();
 const source = await format(
   '// 由 pnpm build:world-pack --update-lock 生成。只在审核资源和脚本后更新。\n' +
     'export const worldPack = ' +
-    JSON.stringify(identity) +
+    JSON.stringify({ ...identity, catalogSha256 }) +
     ' as const;\n' +
     'export const worldScripts = ' +
     JSON.stringify(scripts) +

@@ -52,8 +52,13 @@ $env:LIMEA_WORLD_PACK = (Resolve-Path ../LimeA-World-Content/dist/LimeA-World-2.
 # 有首版实包时可同时验证原窗口升级
 $env:LIMEA_WORLD_PREVIOUS_PACK = (Resolve-Path ../LimeA-World-Content/dist/LimeA-World-1.limeaworld).Path
 pnpm test:world-search
+pnpm test:limea-world
 pnpm test:limea-world:electron
 ```
+
+## 团队可检索资料
+
+制包时同时锁定公开搜索文档的摘要。游戏开局和恢复时从已验证的资源包提取相同的纯文本目录，后端校验通过后按版本在内存中共用。目录不写进存档，不包含图片、网页脚本和私有资产。旧客户端未传目录时只查本局五个平台的公开动态。更改投影格式、平台别名或公开字段时，需要用每个仍受支持的资源包复核摘要，并同步[域名清单](./domains.md)。
 
 ## 体积记录
 

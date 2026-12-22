@@ -1,21 +1,17 @@
+import {
+  packWebCatalog,
+  type PublicSite,
+} from '../../../../../../shared/games/limea-world/web-directory';
 import type { CSSProperties } from 'react';
 import { openPack } from '../../../../../../shared/games/limea-world/pack-format';
 import { supportedPacks } from '../../../../../../shared/games/limea-world/pack-versions';
 
 export type Work = { id: string; title: string; author: string; body: string; issue?: number };
 
-export interface WorldSite {
+export interface WorldSite extends PublicSite {
   works?: Work[];
-  residents?: string[];
   media?: () => Record<string, Blob>;
   preview?: (id: string) => Promise<string>;
-  host: string;
-  name: string;
-  category: string;
-  description: string;
-  title: string;
-  labels: string[];
-  body: string;
   icon: string;
   load(): Promise<string>;
 }
@@ -87,7 +83,7 @@ export async function preparePack(source: Blob) {
     );
     return page.replace(/@@world:images\/[\w/-]+\.(?:png|jpg)@@/g, (token) => urls.get(token)!);
   }
-  return { data, picture, catalogs, sites, identity };
+  return { data, picture, catalogs, sites, identity, webCatalog: await packWebCatalog(files) };
 }
 
 // 可用的资源版本由应用决定。游戏模块只在资源就绪后加载。
@@ -113,6 +109,7 @@ function content() {
 }
 
 export const picture = (path: string) => content().picture(path);
+export const worldCatalog = () => content().webCatalog;
 export const worldSites = () => content().sites;
 export function catalog<T>(name: string): T {
   const data = content().catalogs.get('platforms/' + name + '.json');

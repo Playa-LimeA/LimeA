@@ -1,3 +1,4 @@
+import { searchWorldName, readSiteName } from '../../shared/games/limea-world/chat-web.ts';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { getOfferingsOfProvider } from '@limea/model-catalog';
@@ -352,4 +353,55 @@ test('游戏私有驱动在首轮提供三选一，提案一次结束，表格�
       });
     }
   }
+});
+
+test('虚拟联网可再读一次站点，驱动只给回答工具收尾，完整保留两轮回执', async () => {
+  const domain = 'tide.world';
+  const { requests, previews, observed } = await captureDriver((step) =>
+    step === 1
+      ? toolStream(searchWorldName, { query: '票价' })
+      : step === 2
+        ? toolStream(readSiteName, { domain })
+        : toolStream(respond, { note }),
+  );
+  const queries: unknown[] = [];
+  const driver = withGameReplyTools(observed, {
+    submitProposal: () => assert.fail(),
+    web: {
+      directory: new Map([[domain, '潮汐交通']]),
+      canReadAfterSearch: true,
+      async lookup(query) {
+        queries.push(query);
+        assert.deepEqual(previews, []);
+        return '材料' + queries.length;
+      },
+    },
+  });
+  const result = await createPrivateModel(driver, new AbortController().signal).request({
+    inheritCharacter: true,
+    prompt: '查一下交通票价',
+    outputSchema: z.toJSONSchema(z.strictObject({ note: z.string() })) as never,
+  });
+  assert.deepEqual(result.value, { note });
+  assert.deepEqual(queries, [{ query: '票价' }, { domain }]);
+  assert.deepEqual(
+    requests.map((r) => r.tools.map((t) => t.function.name)),
+    [
+      [respond, searchWorldName, readSiteName, submitProposalName],
+      [respond, readSiteName],
+      [respond],
+    ],
+  );
+  assert.partialDeepStrictEqual(requests[0]!.tools[2]!.function.parameters, {
+    properties: { domain: { enum: [domain] } },
+  });
+  assert.deepEqual(
+    requests[2]!.messages.filter((m) => (m as { role: string }).role === 'tool'),
+    [searchWorldName, readSiteName].map((name, i) => ({
+      role: 'tool',
+      tool_call_id: 'call-' + name,
+      content: '材料' + (i + 1),
+    })),
+  );
+  assert.deepEqual(previews, ['先做', note]);
 });

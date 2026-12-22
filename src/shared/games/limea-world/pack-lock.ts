@@ -5,6 +5,7 @@ export const worldPack = {
   sha256: '200720dda69c9fe20b40307a37dfa7bf5973a1f9a95d4228253e57bb2e246a0d',
   sites: 45,
   posts: 146,
+  catalogSha256: '3b7de57ce65c6bc89d692bbcc2a7d5517b3747c975a5d65ef8a6d1b940e37ebb',
 } as const;
 export const worldScripts = [
   "'sha256-+IpXimRLLLp+BI3WWF+LZjLI3vWL1XsgqymmBrUHoYA='",

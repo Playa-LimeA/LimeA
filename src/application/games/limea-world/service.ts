@@ -34,9 +34,10 @@ import {
   responseFor,
   type ResponseData,
 } from './agents.ts';
-import { decisionTarget } from './proposal-decision.ts';
+import { createWebLookup, verifiedCatalog } from './web-lookup.ts';
+import { decisionRequest, decisionTarget } from './proposal-decision.ts';
 import { listPostAssets, postRequest, publicationReply } from './publications.ts';
-import { revisionTarget } from './proposal-revision.ts';
+import { revisionRequest, revisionTarget } from './proposal-revision.ts';
 import {
   canSubmitProposal,
   initial,
@@ -54,7 +55,10 @@ interface Deps {
   emit: (view: WorldView) => void;
   log: (message: string) => void;
 }
-type Live = { preview: { text: string; revision: number } | null };
+type Live = {
+  catalog: ReturnType<typeof verifiedCatalog>;
+  preview: { text: string; revision: number } | null;
+};
 type Runtime = MatchRuntime<State, Live>;
 const game = 'limea-world';
 const now = () => Date.now();
@@ -207,7 +211,7 @@ export function createWorldService(deps: Deps): RoutedGameService<WorldRequest> 
     emit: deps.emit,
     loadExtra: (record) => {
       if (record.ruleVersion !== 1) throw new GameCenterError('game-invalid-request');
-      return { preview: null };
+      return { preview: null, catalog: [] };
     },
     isFinished: (s) => s.closed,
     resultOf: (s) => ({ cash: s.cash, followers: s.followers }),
@@ -231,6 +235,7 @@ export function createWorldService(deps: Deps): RoutedGameService<WorldRequest> 
     }
   }
   function start(run: Runtime, id: string) {
+    const catalog = run.extra.catalog;
     const current = () =>
       run.status === 'active' && run.state.taskState?.id === id && !run.state.taskState.failed;
     async function fail() {
@@ -262,11 +267,17 @@ export function createWorldService(deps: Deps): RoutedGameService<WorldRequest> 
             const post = postRequest(task);
             const publisher = post?.seat === seat && post.kind !== 'clarify';
             const decision = post ? undefined : decisionTarget(run.state, task, seat);
-            // 为未发言席位预留额度，只有余量足够才开放制表或查素材的续轮。
-            const allowFollowup =
-              task.command.kind === 'ask' &&
-              !decision &&
-              run.modelCalls + task.actors.filter((r) => !task.answers[r]).length < callBudget;
+            // 每个尚未发言的席位（含当前发言者）至少保留一次模型调用。
+            const spare =
+              callBudget - run.modelCalls - task.actors.filter((r) => !task.answers[r]).length;
+            const allowFollowup = task.command.kind === 'ask' && !decision && spare > 0;
+            const web =
+              allowFollowup &&
+              !post &&
+              !decisionRequest(run.state, task) &&
+              !revisionRequest(run.state, task)
+                ? createWebLookup(catalog, run.state, spare >= 2)
+                : undefined;
             let table: ReplyTable | undefined;
             let assets: ResponseData['assets'];
             const listAssets = (query: ListAssets) => {
@@ -313,7 +324,8 @@ export function createWorldService(deps: Deps): RoutedGameService<WorldRequest> 
               seat,
               purpose: 'world-' + task.command.kind,
               round: run.state.day,
-              prompt: prompt(run.state, task, seat, allowFollowup),
+              prompt: prompt(run.state, task, seat, allowFollowup, !!web),
+              ...(web ? { web } : {}),
               schema: z.toJSONSchema(response),
               timeoutMs: 45000,
               ...(live ? { onReplyPreview: live.update } : {}),
@@ -408,8 +420,13 @@ export function createWorldService(deps: Deps): RoutedGameService<WorldRequest> 
           matches: list.filter((r) => r.ruleVersion === 1).map(summary),
         };
       }
+      const catalog =
+        input.op === 'create-match' || input.op === 'resume'
+          ? verifiedCatalog(input.webCatalog)
+          : undefined;
       const id = input.op === 'create-match' ? await create(deps, input) : input.matchId;
       const runtime = await load(id);
+      if (input.op === 'create-match') runtime.extra.catalog = catalog!;
       if (input.op === 'get-match' || input.op === 'create-match')
         return { op: 'match', game, view: view(runtime) };
       const updated = await rt.act(
@@ -425,6 +442,7 @@ export function createWorldService(deps: Deps): RoutedGameService<WorldRequest> 
               null,
               'active',
             );
+          if (input.op === 'resume') run.extra.catalog = catalog!;
         },
         input.op === 'act' ? input.clientActionId : undefined,
       );

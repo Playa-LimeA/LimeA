@@ -1,3 +1,4 @@
+import { searchWorldName, readSiteName } from '../../shared/games/limea-world/chat-web.ts';
 import { parsePartialJson } from 'ai';
 import type { ModelDriver } from '../../harness/ports/model-driver.ts';
 import { listAssetsName, publishPostName } from '../../shared/games/limea-world/chat-post.ts';
@@ -11,6 +12,12 @@ import { replyTableName } from '../../shared/games/reply-table.ts';
 
 // 只为短回复解析有界前缀。超限、格式不明或没有增量时，等私有模型返回校验后的结果。
 const previewLimit = 8192;
+const hiddenTools = new Set<string>([
+  replyTableName,
+  listAssetsName,
+  searchWorldName,
+  readSiteName,
+]);
 const submissionNames = new Set<string>([
   publishPostName,
   submitProposalName,
@@ -43,11 +50,7 @@ export function withGameReplyPreview(
       if (
         !input.privateTask ||
         !input.exclusiveTools ||
-        input.tools
-          ?.slice(1)
-          .some(
-            (t) => t.name !== replyTableName && t.name !== listAssetsName && t.name !== submission,
-          ) ||
+        input.tools?.slice(1).some((t) => !hiddenTools.has(t.name) && t.name !== submission) ||
         !respond ||
         !respond.endsWith('_respond')
       ) {
@@ -69,7 +72,7 @@ export function withGameReplyPreview(
       for await (const event of driver.stream(input)) {
         if (
           (event.type === 'tool-input-start' || event.type === 'tool-call') &&
-          (event.name === replyTableName || event.name === listAssetsName)
+          hiddenTools.has(event.name)
         ) {
           raw = undefined;
           publish('');

@@ -1,4 +1,4 @@
-import { channelNames, rivalLabels } from '../../games/limea-world/brands.ts';
+import { publicAuthors, channelNames, rivalLabels } from '../../games/limea-world/brands.ts';
 import { chatZh, chatEn } from './limea-world-chat.ts';
 import { proposalsZh, proposalsEn } from './limea-world-proposals.ts';
 import { webZh, webEn } from './limea-world-web.ts';
@@ -14,12 +14,7 @@ const zh = {
   growth: '内容运营',
   ...rivalLabels,
   ...channelNames,
-  press: '商业记者',
-  blogA: '测评博主',
-  blogB: '视频博主',
-  buyer: '个人买家',
-  teams: '团队采购',
-  fans: '内容受众',
+  ...publicAuthors,
   owner: '我',
   staff: '团队',
   ideas: '提案',
