@@ -4,14 +4,14 @@ import { ArrowUpRight, Check, ChevronRight } from 'lucide-react';
 import {
   initialCash,
   overhead,
-  roles,
   staff,
   type Assignment,
   type Role,
+  type WorldSummary,
   type WorldView,
 } from '../../../../../../shared/games/limea-world/world';
 import type { Client } from './client';
-import { picture } from './pack';
+import { picture, worldPackVersion } from './pack';
 
 const wordmark = picture('icons/wordmark.svg');
 const team = picture('meeting-team.webp');
@@ -66,6 +66,20 @@ export function Brand({ name }: { name: string }) {
     </svg>
   );
 }
+function needsPack(save: WorldSummary) {
+  return save.packVersion !== undefined && save.packVersion !== worldPackVersion();
+}
+
+function SaveLabel({ save }: { save: WorldSummary }) {
+  const t = useWords();
+  return (
+    <small>
+      {t(save.market ? 'marketSave' : 'classicSave')}
+      {needsPack(save) && <> · {t('marketNeedPack', { n: save.packVersion })}</>}
+    </small>
+  );
+}
+
 export function Setup({ client, managePack }: { client: Client; managePack: () => void }) {
   const t = useWords();
   const [company, setCompany] = useState<string>(t('defaultName'));
@@ -100,7 +114,7 @@ export function Setup({ client, managePack }: { client: Client; managePack: () =
           <>
             {!expanded && (
               <>
-                <p>{t('goal')}</p>
+                <p>{t('marketGoal')}</p>
                 <label>
                   {t('newName')}
                   <input
@@ -123,13 +137,12 @@ export function Setup({ client, managePack }: { client: Client; managePack: () =
               <>
                 <p>{t('costHint')}</p>
                 <div className="lw-role-list">
-                  {roles.map((r, i) => {
+                  {staff.map((r) => {
                     const a = picks[r];
                     const update = (patch: Partial<Assignment>) =>
                       setPicks({ ...picks, [r]: { role: r, instruction: '', ...a, ...patch } });
                     return (
                       <div key={r}>
-                        {(i === 0 || i === 4) && <h4>{t(i === 0 ? 'company' : 'external')}</h4>}
                         <label className="lw-between">
                           {t(r)}
                           <select
@@ -186,8 +199,15 @@ export function Setup({ client, managePack }: { client: Client; managePack: () =
                 </button>
                 {recent && (
                   <div className="lw-line">
-                    <button disabled={client.busy} onClick={() => void client.resume(recent.id)}>
-                      {t(recent.status === 'finished' ? 'review' : 'load')} · {recent.company}
+                    <button
+                      disabled={client.busy || needsPack(recent)}
+                      onClick={() => void client.resume(recent.id)}
+                    >
+                      <span>
+                        {t(recent.status === 'finished' ? 'review' : 'load')} · {recent.company}
+                        <br />
+                        <SaveLabel save={recent} />
+                      </span>
                     </button>
                     <button onClick={() => setArchive(true)}>
                       <img src={savesIcon} alt="" width="19" />
@@ -217,10 +237,13 @@ export function Saves({ client }: { client: Client }) {
           <button
             key={x.id}
             className="lw-between"
-            disabled={client.busy}
+            disabled={client.busy || needsPack(x)}
             onClick={() => void client.resume(x.id)}
           >
-            <b>{x.company}</b>
+            <span className="lw-save-name">
+              <b>{x.company}</b>
+              <SaveLabel save={x} />
+            </span>
             <span>
               {t('day', { n: x.roundIndex + 1 })} · {money(x.cash)}
             </span>
@@ -235,13 +258,15 @@ export function Saves({ client }: { client: Client }) {
 export type Props = { client: Client; w: WorldView };
 function CashChart({ w }: { w: WorldView }) {
   const t = useWords();
-  const balances = Array<number>(w.day + 1).fill(0);
+  // 经营挑战在第 30 天结束后仍可能有旧单清算流水。
+  const end = w.ledger.reduce((day, row) => Math.max(day, row.day), w.day);
+  const balances = Array<number>(end + 1).fill(0);
   balances[0] = initialCash;
   for (const row of w.ledger) balances[row.day] = balances[row.day]! + row.amount;
-  for (let i = 1; i <= w.day; i++) balances[i] = balances[i]! + balances[i - 1]!;
+  for (let i = 1; i <= end; i++) balances[i] = balances[i]! + balances[i - 1]!;
   const low = Math.min(initialCash - 1000, ...balances);
   const high = Math.max(initialCash + 1000, ...balances);
-  const x = (day: number) => (1000 * day) / w.day;
+  const x = (day: number) => (1000 * day) / end;
   const y = (cash: number) => 100 - ((cash - low) * 90) / (high - low);
   const points = balances.map((cash, i) => x(i) + ',' + y(cash)).join(' ');
   return (
@@ -276,7 +301,7 @@ function CashChart({ w }: { w: WorldView }) {
           points={points}
         />
         {balances.map((cash, i) => (
-          <rect key={i} x={x(i) - 500 / w.day} width={1000 / w.day} height="110" fill="transparent">
+          <rect key={i} x={x(i) - 500 / end} width={1000 / end} height="110" fill="transparent">
             <title>
               {i ? t('day', { n: i }) : t('initial')} · {money(cash)}
             </title>
@@ -286,7 +311,7 @@ function CashChart({ w }: { w: WorldView }) {
       <div className="lw-between">
         <small>{t('initial')}</small>
         <small>
-          {t('day', { n: w.day })} · {money(w.cash)}
+          {t('day', { n: end })} · {money(w.cash)}
         </small>
       </div>
     </div>
@@ -327,6 +352,15 @@ export function Ledger({ w }: Props) {
           {t('balance')} · {money(overhead)}
         </p>
       )}
+      <CashRecords w={w} />
+    </div>
+  );
+}
+
+export function CashRecords({ w }: Pick<Props, 'w'>) {
+  const t = useWords();
+  return (
+    <>
       <CashChart w={w} />
       <h4>{t('deal')}</h4>
       {!w.ledger.length && <p>{t('noLedger')}</p>}
@@ -340,7 +374,7 @@ export function Ledger({ w }: Props) {
             <b className={row.amount < 0 ? 'lw-debit' : 'lw-credit'}>{money(row.amount)}</b>
           </div>
         ))}
-    </div>
+    </>
   );
 }
 export function History({ w }: Props) {

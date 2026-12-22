@@ -1,4 +1,5 @@
 import { catalogLimit } from './web-directory.ts';
+import { marketActions, type MarketView, type MarketOffer } from './market.ts';
 import { z } from 'zod';
 import type { ReplyTable } from '../reply-table.ts';
 import type { PostChannel } from './chat-post.ts';
@@ -39,6 +40,7 @@ const id = z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/);
 const project = z.number().int().min(1).max(10000);
 const channel = z.enum(channels);
 const command = z.discriminatedUnion('kind', [
+  ...marketActions,
   z.strictObject({ kind: z.literal('approve'), project, channel }),
   z.strictObject({ kind: z.literal('reject'), project }),
   z.strictObject({ kind: z.literal('revise'), project, brief: z.string().trim().min(1).max(140) }),
@@ -62,6 +64,8 @@ export const worldRequestSchema = z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('list-matches') }),
   z.strictObject({
     op: z.literal('create-match'),
+    // 旧客户端没有此字段，继续使用原本的一次性销售规则。
+    market: z.literal(true).optional(),
     webCatalog,
     company: z.string().trim().min(1).max(24),
     assignments: z.array(assignment).max(roles.length),
@@ -102,6 +106,7 @@ export interface Project {
   price: number;
   channel: Channel;
   status: 'idea' | 'active' | 'sold' | 'rejected';
+  started?: number;
   due: number;
   reach: number;
   orders: number;
@@ -113,12 +118,52 @@ export function canPropose(projects: Project[]) {
   return projects.length < 60 && projects.filter((p) => p.status === 'idea').length < 6;
 }
 
+export function projectDue(w: Pick<World, 'day' | 'market'>, days: number) {
+  return w.day + days - (w.market ? 1 : 0);
+}
+export function offerRole(kind: MarketOffer['kind']) {
+  return kind === 'service' ? 'studio' : 'growth';
+}
+export function hasSample(w: Pick<World, 'projects' | 'market'>, exceptProject?: number) {
+  return w.projects.some(
+    (p) =>
+      p.kind === 'content' &&
+      p.status === 'sold' &&
+      p.id !== exceptProject &&
+      !w.market?.paused.includes(p.id),
+  );
+}
+export function canPauseListing(w: Pick<World, 'projects' | 'market'>, project: Project): boolean {
+  return (
+    project.kind !== 'content' ||
+    !w.market?.offers.some((o) => o.kind === 'sponsor' && o.bid) ||
+    hasSample(w, project.id)
+  );
+}
+export function occupied(
+  w: Pick<World, 'people' | 'projects' | 'market'>,
+  role: Role,
+  exceptOffer?: number,
+) {
+  const key = (r: Role) => {
+    const card = w.market && w.people.find((p) => p.role === r)?.characterId;
+    return card ? 'person:' + card : 'role:' + r;
+  };
+  const same = (r: Role) => key(role) === key(r);
+  return (
+    w.projects.some((p) => p.status === 'active' && same(p.author)) ||
+    w.market?.contracts.some((c) => c.status === 'working' && same(offerRole(c.kind))) ||
+    w.market?.offers.some((o) => o.id !== exceptOffer && o.bid && same(offerRole(o.kind)))
+  );
+}
 /** 待批提案在详情页和聊天中遵循相同的立项条件。 */
-export function approvalProblem(w: Pick<World, 'cash' | 'day' | 'projects'>, p: Project) {
-  if (p.cost > w.cash) return 'noMoney';
-  if (w.day + p.days > lastDay) return 'late';
-  if (w.projects.some((other) => other.status === 'active' && other.author === p.author))
-    return 'occupied';
+export function approvalProblem(
+  w: Pick<World, 'cash' | 'day' | 'projects' | 'market' | 'people'>,
+  p: Project,
+) {
+  if (p.cost > w.cash - (w.market?.held ?? 0)) return 'noMoney';
+  if (projectDue(w, p.days) > lastDay) return 'late';
+  if (occupied(w, p.author)) return 'occupied';
   return null;
 }
 export interface Decision {
@@ -130,6 +175,7 @@ export interface Decision {
   subject: string;
 }
 export interface World {
+  market?: MarketView;
   company: string;
   day: number;
   cash: number;
@@ -189,6 +235,8 @@ export interface WorldView extends World {
   } | null;
 }
 export interface WorldSummary {
+  market?: boolean;
+  packVersion?: number;
   id: string;
   company: string;
   seatNames: string[];

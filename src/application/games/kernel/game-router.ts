@@ -17,6 +17,7 @@ export type RoutedGameKey = Extract<GameCenterRequest, { op: 'game' }>['game'];
 export interface RoutedGameService<TInput = unknown> {
   request(input: TInput): Promise<GameCenterResponse>;
   summary(record: GameMatchRecord): GameMatchSummary;
+  supportsMatch?(record: GameMatchRecord): boolean;
   pauseAll(): Promise<void>;
   recover(matchIds?: readonly string[]): Promise<void>;
   close(): void;
@@ -44,7 +45,12 @@ export function createGameRouter(options: {
     const lists = await Promise.all(
       summaryGames.map((game) => options.store.listGameMatches({ game, limit: 100 })),
     );
-    const records = lists.flat().sort((a, b) => b.updatedAt - a.updatedAt);
+    const records = lists
+      .flat()
+      .filter(
+        (record) => options.games[record.game as RoutedGameKey]?.supportsMatch?.(record) !== false,
+      )
+      .sort((a, b) => b.updatedAt - a.updatedAt);
     const unfinished = records.find(
       (record) => record.status === 'paused' || record.status === 'active',
     );

@@ -1,5 +1,6 @@
 import {
   lastDay,
+  approvalProblem,
   overhead,
   type ChatRoom,
   type WorldView,
@@ -67,10 +68,7 @@ export function chatTopics(w: WorldView, room: ChatRoom, t: ReturnType<typeof us
   }
 
   const topics: Topic[] = [];
-  const idea = ideas.find(
-    (p) =>
-      p.cost <= w.cash && w.day + p.days <= lastDay && !active.some((a) => a.author === p.author),
-  );
+  const idea = ideas.find((p) => !approvalProblem(w, p));
   if (idea) {
     const cost = money(idea.cost);
     topics.push(

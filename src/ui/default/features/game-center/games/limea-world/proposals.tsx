@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } fr
 import { Check, ChevronRight, CircleCheck, CircleX } from 'lucide-react';
 import {
   approvalProblem,
+  projectDue,
   canPropose,
   channels,
   type Channel,
@@ -194,7 +195,7 @@ function Summary({ w, client, p, onDecided }: Props & { p: Project; onDecided: (
   const deciding = p.status === 'idea' && !w.closed;
   const disabled = client.busy || !!w.task || w.closed;
   const problem = approvalProblem(w, p);
-  const due = deciding && !problem ? p.days + w.day : p.due;
+  const due = deciding && !problem ? projectDue(w, p.days) : p.due;
   useLayoutEffect(() => {
     detail.current?.focus({ preventScroll: true });
     detail.current?.scrollIntoView({ block: 'start' });
@@ -228,7 +229,7 @@ function Summary({ w, client, p, onDecided }: Props & { p: Project; onDecided: (
         day={w.day}
         closed={w.closed}
         due={due}
-        afterFunding={deciding && !problem ? w.cash - p.cost : undefined}
+        afterFunding={deciding && !problem ? w.cash - (w.market?.held ?? 0) - p.cost : undefined}
       >
         {deciding && (
           <div className="lw-proposal-channels" role="group" aria-label={t('publish')}>
@@ -327,7 +328,7 @@ export function ProjectSheet({
 }) {
   const t = useWords();
   const deciding = p.status === 'idea' && !closed;
-  const elapsed = p.days - p.due + day;
+  const elapsed = day - (p.started ?? p.due - p.days);
   return (
     <div className="lw-proposal-main">
       <div className="lw-proposal-brief">

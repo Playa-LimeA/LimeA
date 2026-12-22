@@ -39,6 +39,18 @@ export interface CreateGameMatchInput {
   now: number;
 }
 
+/** 澄湾市场的一笔等额收支。流水编号在同一局内唯一，退款引用原流水。 */
+export interface WorldTransfer {
+  id: string;
+  day: number;
+  from: string;
+  to: string;
+  /** 正整数，单位为分。 */
+  amount: number;
+  kind: string;
+  reference?: string;
+}
+
 export interface CommitGameActionInput {
   matchId: string;
   /** 提交前读到的序号；与库里不一致时拒绝。 */
@@ -53,6 +65,8 @@ export interface CommitGameActionInput {
   result?: unknown;
   /** 剧本杀：和这次动作同一事务写入的发言行；序号冲突或重复提交时不写。 */
   mysteryLines?: MysteryLineInput[];
+  /** 规则 2 的市场流水与对局快照、动作回执一起提交。 */
+  worldTransfers?: WorldTransfer[];
   now: number;
 }
 

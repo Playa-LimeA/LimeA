@@ -1,5 +1,7 @@
 # SQLite 存储地基与运行环境验证
 
+`0135_world_transfers` 为 [LimeA 世界经营局](../games/limea-world/workbench.md) 增加局内收付流水。每行记录付款方、收款方、正整数分币、业务编号、日期和动作序号，与动作及对局快照在同一事务提交。退款按同一存档的原流水编号去重，原单可在本次关账内生成。删除存档级联清理。旧规则没有逐单记录，不回填历史交易。
+
 > 插件安装状态与搜索配置已独立管理，契约、共享宿主与 0057 拆表迁移见[插件管理说明](../plugins/plugin-management.md)。
 
 `0100_conversation_memory_tools` 与 `0100_todoist_connections` 并行开发，合入后保留完整标识、原文和摘要。已有 Todoist 分支数据库，以及已升级到 `0101_team_member_list` 或 `0102_team_character_skills` 的团队分支数据库，在启动时先备份，再补齐另一条分支的迁移。兼容范围只包含已核实的账本顺序与摘要。

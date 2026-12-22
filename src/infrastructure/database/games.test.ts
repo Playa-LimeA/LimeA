@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test, { type TestContext } from 'node:test';
+import type { CommitGameActionInput, WorldTransfer } from '../../application/ports/game-store.ts';
 import { loadMigrations, migrateDatabase } from './migrations.ts';
 import { openDatabase } from './open-database.ts';
 
@@ -18,6 +19,7 @@ async function createFixture(t: TestContext) {
     await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 60 });
   });
   return {
+    databasePath,
     get store() {
       return database.store;
     },
@@ -81,6 +83,189 @@ test('对局提交校验期望序号，clientActionId 去重返回第一次的�
   assert.equal(match?.sequence, 1);
   assert.deepEqual(match?.state, { step: 1 });
   assert.equal(match?.seats[1]?.characterRevision, 3);
+});
+
+const sale: WorldTransfer = {
+  id: 'sale:30:1',
+  day: 30,
+  from: 'customer:30:1',
+  to: 'shop-1.software_v2',
+  amount: 4900,
+  kind: 'sale',
+};
+const refund: WorldTransfer = {
+  id: 'refund:30:1',
+  day: 32,
+  from: sale.to,
+  to: sale.from,
+  amount: sale.amount,
+  kind: 'refund',
+  reference: sale.id,
+};
+function marketAction(
+  matchId: string,
+  worldTransfers: WorldTransfer[],
+  expectedSequence = 0,
+  clientActionId = 'advance-1',
+): CommitGameActionInput {
+  return {
+    matchId,
+    expectedSequence,
+    clientActionId,
+    seatId: 'u',
+    actor: 'user',
+    action: { kind: 'advance' },
+    events: { receipt: clientActionId },
+    state: { closed: true },
+    status: 'finished',
+    result: { cash: 80000 },
+    worldTransfers,
+    now: 2,
+  };
+}
+
+function transfers(path: string, matchId: string) {
+  const reader = new DatabaseSync(path, { readOnly: true });
+  try {
+    return reader
+      .prepare(
+        `SELECT transfer_id AS id, day, from_account AS "from", to_account AS "to",
+           amount, kind, reference, action_sequence AS sequence
+         FROM world_transfers WHERE match_id = ? ORDER BY day, transfer_id`,
+      )
+      .all(matchId)
+      .map((row) => ({ ...row }));
+  } finally {
+    reader.close();
+  }
+}
+
+const market = {
+  game: 'limea-world',
+  ruleVersion: 2,
+  options: {},
+  state: { day: 30 },
+  seats,
+  now: 1,
+};
+
+test('迁移 0135 保留第 1 版对局与历史回执，不补写市场流水', async (t) => {
+  const db = new DatabaseSync(':memory:');
+  t.after(() => db.close());
+  const migrations = loadMigrations(migrationsDirectory);
+  const migrate = (through: string) =>
+    migrateDatabase(
+      db,
+      migrations.filter((item) => item.id <= through),
+      () => undefined,
+      async () => undefined,
+    );
+  await migrate('0134_image_generation_protocols');
+  db.exec(`
+    INSERT INTO game_matches(match_id, game, rule_version, status, options, sequence, state, created_at, updated_at)
+    VALUES ('old', 'limea-world', 1, 'paused', '{}', 1, '{"day":20,"cash":92500}', 10, 20);
+    INSERT INTO game_actions(match_id, sequence, actor, action, events, client_action_id, created_at)
+    VALUES ('old', 1, 'user', '{"kind":"advance"}', '[]', 'old-advance', 20);
+  `);
+  const snapshot = () => [
+    db.prepare('SELECT * FROM game_matches').all(),
+    db.prepare('SELECT * FROM game_actions').all(),
+  ];
+  const before = snapshot();
+  await migrate('0135_world_transfers');
+  assert.deepEqual(snapshot(), before);
+  assert.deepEqual(db.prepare('SELECT * FROM world_transfers').all(), []);
+});
+
+test('澄湾第 30 天销售和清算退款同批提交，重启重试返回原回执，删档只清本局流水', async (t) => {
+  const f = await createFixture(t);
+  for (const matchId of ['a', 'b']) {
+    f.store.createGameMatch({ ...market, matchId });
+    // 同批的写入顺序不应改变原单关联。
+    assert.deepEqual(f.store.commitGameAction(marketAction(matchId, [refund, sale])), {
+      ok: true,
+      sequence: 1,
+    });
+  }
+  await f.reopen();
+  const retry = marketAction('a', [{ ...sale, id: 'retry' }]);
+  assert.deepEqual(f.store.commitGameAction(retry), {
+    ok: false,
+    reason: 'duplicate',
+    sequence: 1,
+    events: { receipt: 'advance-1' },
+  });
+  assert.deepEqual(f.store.commitGameAction({ ...retry, clientActionId: 'stale' }), {
+    ok: false,
+    reason: 'conflict',
+    sequence: 1,
+  });
+  const expected = [
+    { ...sale, reference: null, sequence: 1 },
+    { ...refund, sequence: 1 },
+  ];
+  assert.deepEqual(transfers(f.databasePath, 'a'), expected);
+  assert.deepEqual(f.store.getGameMatch('a')?.state, { closed: true });
+  f.store.deleteGameMatch('a');
+  assert.deepEqual(transfers(f.databasePath, 'a'), []);
+  assert.deepEqual(transfers(f.databasePath, 'b'), expected);
+});
+
+test('澄湾跨局引用、重复流水和二次退款均回滚整个动作，原动作编号可重试', async (t) => {
+  const { store, databasePath } = await createFixture(t);
+  for (const matchId of ['a', 'b']) store.createGameMatch({ ...market, matchId });
+  store.commitGameAction(marketAction('b', [sale]));
+  const before = store.getGameMatch('a');
+  for (const batch of [
+    [{ ...sale, id: 'different' }, refund],
+    [sale, sale],
+    [sale, refund, { ...refund, id: 'second-refund' }],
+  ]) {
+    assert.throws(() => store.commitGameAction(marketAction('a', batch)), /constraint failed/i);
+    assert.deepEqual(store.getGameMatch('a'), before);
+    assert.equal(store.findGameAction({ matchId: 'a', clientActionId: 'advance-1' }), null);
+    assert.deepEqual(transfers(databasePath, 'a'), []);
+  }
+  assert.deepEqual(store.commitGameAction(marketAction('a', [sale, refund])), {
+    ok: true,
+    sequence: 1,
+  });
+  assert.throws(
+    () => store.commitGameAction(marketAction('a', [{ ...refund, id: 'retry' }], 1, 'another')),
+    /UNIQUE constraint failed/i,
+  );
+  assert.equal(store.getGameMatch('a')?.sequence, 1);
+  assert.equal(transfers(databasePath, 'a').length, 2);
+});
+
+test('市场流水仅限第 2 版，拒绝越界日期、非法金额、无原单退款和超长批次', async (t) => {
+  const { store } = await createFixture(t);
+  for (const [matchId, game, ruleVersion] of [
+    ['legacy', 'limea-world', 1],
+    ['future', 'limea-world', 3],
+    ['other', 'draw-guess', 2],
+  ] as const) {
+    store.createGameMatch({ ...market, matchId, game, ruleVersion });
+    assert.throws(() => store.commitGameAction(marketAction(matchId, [sale])), /第 2 版/);
+    assert.equal(store.getGameMatch(matchId)?.sequence, 0);
+  }
+  store.createGameMatch({ ...market, matchId: 'a' });
+  for (const change of [
+    { day: 0 },
+    { day: 33 },
+    { id: 'a/b' },
+    { to: sale.from },
+    { amount: 0 },
+    { amount: 1.5 },
+    { amount: Number.MAX_SAFE_INTEGER + 1 },
+    { kind: 'refund' },
+    { reference: sale.id },
+  ])
+    assert.throws(() => store.commitGameAction(marketAction('a', [{ ...sale, ...change }])));
+  const batch = Array.from({ length: 5001 }, (_, i) => ({ ...sale, id: 'sale:' + i }));
+  assert.throws(() => store.commitGameAction(marketAction('a', batch)));
+  assert.equal(store.getGameMatch('a')?.sequence, 0);
+  assert.equal(store.commitGameAction(marketAction('a', batch.slice(1))).ok, true);
 });
 
 test('重启后进行中的对局交给服务暂停，未结束的调用标为未知；画作按段保存', async (t) => {

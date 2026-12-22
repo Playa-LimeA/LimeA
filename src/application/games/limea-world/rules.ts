@@ -1,5 +1,6 @@
 import {
   approvalProblem,
+  projectDue,
   callBudget,
   canPropose,
   channels,
@@ -27,8 +28,13 @@ import { finishPublication, postRequest } from './publications.ts';
 import { decisionRequest } from './proposal-decision.ts';
 import { hasProposalAction } from './proposal-target.ts';
 import { localRevision, revisionRequest, validateRevision } from './proposal-revision.ts';
+import { advanceBusiness, refreshBusiness, isBusiness, type Economy } from './economy.ts';
+import { adjustBusiness } from './commissions.ts';
+import { photoChannel } from './demand.ts';
+import type { MarketAction } from '../../../shared/games/limea-world/market.ts';
+import type { WorldTransfer } from '../../ports/game-store.ts';
 
-export type Intent = Exclude<Command, { kind: 'cancel' | 'local' | 'retry' }>;
+export type Intent = Exclude<Command, MarketAction | { kind: 'cancel' | 'local' | 'retry' }>;
 export interface Turn {
   id: string;
   command: Intent;
@@ -37,6 +43,7 @@ export interface Turn {
   failed: boolean;
 }
 export interface State extends World {
+  economy?: Economy;
   seed: number;
   taskState: Turn | null;
 }
@@ -94,12 +101,22 @@ function entry(s: State, label: string, amount: number) {
   s.cash += amount;
   s.ledger.push({ day: s.day, label, amount });
 }
-function startProject(s: State, p: Project, channel: Channel) {
+function startProject(s: State, p: Project, channel: Channel, transfers: WorldTransfer[]) {
   requireRule(!s.closed && p.status === 'idea' && !approvalProblem(s, p));
   p.channel = channel;
-  p.due = s.day + p.days;
+  p.due = projectDue(s, p.days);
+  if (s.market) p.started = s.day;
   p.status = 'active';
   entry(s, p.title, -p.cost);
+  if (s.market)
+    transfers.push({
+      id: 'project:' + p.id,
+      from: 'company',
+      to: 'supplies',
+      amount: p.cost * 100,
+      day: s.day,
+      kind: 'project',
+    });
 }
 function rejectProject(s: State, p: Project) {
   requireRule(!s.closed && p.status === 'idea');
@@ -142,6 +159,7 @@ const active = (s: State) => s.projects.filter((p) => p.status === 'active');
 export const launching = (s: State) => active(s).filter((p) => p.due === s.day + 1);
 const publishers: Role[] = ['press', 'blogA', 'blogB'];
 export function dayRoles(s: State): Role[] {
+  if (s.market) return [];
   const day = s.day + 1;
   const due = launching(s);
   const actors: Role[] = [day % 2 ? 'rivalA' : 'rivalB', publishers[day % 3]!];
@@ -193,8 +211,39 @@ function record(
   });
 }
 function localAdvice(s: State, role: Role) {
+  const reserve = s.cash - overhead - (s.market ? s.market.held - s.market.wageReserve : 0);
+  if (s.market && role === 'assistant') {
+    const m = s.market;
+    const last = m.reports.at(-1);
+    const job = m.offers.find((o) => !o.blocked && !o.bid);
+    return [
+      '预留 ' +
+        overhead +
+        ' 元工资与房租，扣除其他冻结款后，' +
+        (reserve < 0 ? '还差 **' + -reserve + ' 元**。' : '还有 **' + reserve + ' 元** 可以安排。'),
+      last
+        ? '昨天成交 ' +
+          last.orders +
+          ' 单，退款 ' +
+          last.returned +
+          ' 元，媒体分成 ' +
+          last.media +
+          ' 元。'
+        : '毕业合影在前七天最旺。这届摄影师常在' +
+          channelNames[photoChannel(s.seed)] +
+          '找工具，建议先去看看。',
+      job
+        ? '《' +
+          job.title +
+          '》第 ' +
+          job.deadline +
+          ' 天截标，预算 ' +
+          job.budget +
+          ' 元。可在财务里报价。'
+        : '待交付的合同和项目会占用负责人，别把同一段工期许给两位客户。',
+    ].join('\n\n');
+  }
   const hot = s.heat.forum > s.heat.video ? channelNames.forum : channelNames.video;
-  const reserve = s.cash - overhead;
   const idea = s.projects.find((p) => p.status === 'idea');
   if (role === 'growth')
     return `${hot}当前热度更高。先发小规模演示，别把浏览量当成成交。已有 ${s.followers} 人关注我们。`;
@@ -296,7 +345,7 @@ function reviseFromChat(s: State, t: Turn, lines: World['messages']) {
   return true;
 }
 
-function decideFromChat(s: State, t: Turn, lines: World['messages']) {
+function decideFromChat(s: State, t: Turn, lines: World['messages'], transfers: WorldTransfer[]) {
   const request = decisionRequest(s, t);
   if (!request) return false;
   const line = lines.find((m) => m.role === request.seat)!;
@@ -323,17 +372,19 @@ function decideFromChat(s: State, t: Turn, lines: World['messages']) {
     if (!answer) line.text = `收到，《${p.title}》已驳回，原提案会保留在列表里。`;
     return true;
   }
-  startProject(s, p, p.channel);
+  startProject(s, p, p.channel, transfers);
   line.proposalApproval = { cost: p.cost, due: p.due };
   if (!answer)
     line.text = `收到，《${p.title}》按原方案开工，预计第 ${p.due} 天在${channelNames[p.channel]}发布。`;
   return true;
 }
 
-function talk(s: State, t: Turn) {
+function talk(s: State, t: Turn, transfers: WorldTransfer[]) {
   const lines = turnMessages(s, t);
   const handled =
-    finishPublication(s, t, lines) || decideFromChat(s, t, lines) || reviseFromChat(s, t, lines);
+    finishPublication(s, t, lines) ||
+    decideFromChat(s, t, lines, transfers) ||
+    reviseFromChat(s, t, lines);
   const local = handled ? undefined : localProposal(t);
   const speaker = t.command.kind === 'ask' && t.command.role === 'assistant' ? 'assistant' : local;
   for (const line of lines) {
@@ -480,16 +531,25 @@ function nextDay(s: State, t: Turn) {
   }
 }
 
-export function resolveTurn(prev: State, t: Turn): State {
+export function businessCommand(prev: State, cmd: MarketAction, transfers: WorldTransfer[]) {
+  const s = structuredClone(prev);
+  requireRule(isBusiness(s) && !s.closed && !s.taskState);
+  adjustBusiness(s, cmd, transfers);
+  refreshBusiness(s);
+  return s;
+}
+
+export function resolveTurn(prev: State, t: Turn, transfers: WorldTransfer[] = []): State {
   const s = structuredClone(prev);
   s.taskState = null;
   const cmd = t.command;
   switch (cmd.kind) {
     case 'ask':
-      talk(s, t);
+      talk(s, t, transfers);
       break;
     case 'advance':
-      nextDay(s, t);
+      if (isBusiness(s)) advanceBusiness(s, transfers);
+      else nextDay(s, t);
       break;
     case 'pitch': {
       const p = pitch(s, cmd.role, t.answers[cmd.role]);
@@ -498,7 +558,7 @@ export function resolveTurn(prev: State, t: Turn): State {
     }
     default: {
       const p = s.projects.find((item) => item.id === cmd.project)!;
-      if (cmd.kind === 'approve') startProject(s, p, cmd.channel);
+      if (cmd.kind === 'approve') startProject(s, p, cmd.channel, transfers);
       else if (cmd.kind === 'reject') rejectProject(s, p);
       else {
         const a = t.answers[p.author];
@@ -516,6 +576,7 @@ export function resolveTurn(prev: State, t: Turn): State {
       }
     }
   }
+  if (isBusiness(s)) refreshBusiness(s);
   s.log = s.log.slice(-180);
   return s;
 }

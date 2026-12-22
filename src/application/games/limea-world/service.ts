@@ -11,12 +11,18 @@ import {
   callBudget,
   lastDay,
   roles,
+  staff,
   type Role,
   type WorldRequest,
   type WorldSummary,
   type WorldView,
 } from '../../../shared/games/limea-world/world.ts';
-import type { GameMatchRecord, GameSeatRecord, GameStore } from '../../ports/game-store.ts';
+import type {
+  GameMatchRecord,
+  GameSeatRecord,
+  GameStore,
+  WorldTransfer,
+} from '../../ports/game-store.ts';
 import type { RoutedGameService } from '../kernel/game-router.ts';
 import { createMatchRuntime, type MatchRuntime } from '../kernel/match-runtime.ts';
 import {
@@ -34,12 +40,14 @@ import {
   responseFor,
   type ResponseData,
 } from './agents.ts';
-import { createWebLookup, verifiedCatalog } from './web-lookup.ts';
+import { createWebLookup, verifiedCatalog, catalogIdentity } from './web-lookup.ts';
+import { openBusiness } from './economy.ts';
 import { decisionRequest, decisionTarget } from './proposal-decision.ts';
 import { listPostAssets, postRequest, publicationReply } from './publications.ts';
 import { revisionRequest, revisionTarget } from './proposal-revision.ts';
 import {
   canSubmitProposal,
+  businessCommand,
   initial,
   plan,
   resolveTurn,
@@ -62,9 +70,29 @@ type Live = {
 type Runtime = MatchRuntime<State, Live>;
 const game = 'limea-world';
 const now = () => Date.now();
+function supportsMatch(record: GameMatchRecord) {
+  const state = record.state as State | null;
+  if (!state || !Array.isArray(state.projects) || !Number.isInteger(state.day)) return false;
+  if (record.ruleVersion === 1) return !state.market && !state.economy;
+  const pack = lockedPack(record);
+  return (
+    record.ruleVersion === 2 &&
+    !!state.market &&
+    !!state.economy &&
+    Array.isArray(state.market.offers) &&
+    Array.isArray(state.economy.pending) &&
+    Number.isInteger(pack?.version) &&
+    typeof pack?.sha256 === 'string'
+  );
+}
+function lockedPack(record: GameMatchRecord) {
+  return (record.options as { pack?: { version: number; sha256: string } } | null)?.pack;
+}
 function summary(record: GameMatchRecord): WorldSummary {
   const state = record.state as State;
+  const pack = lockedPack(record);
   return {
+    ...(record.ruleVersion === 2 && pack ? { market: true, packVersion: pack.version } : {}),
     id: record.matchId,
     company: state.company,
     cash: state.cash,
@@ -126,10 +154,39 @@ function observeReply(
 }
 
 function view(rt: Runtime): WorldView {
-  const { seed: _seed, taskState: t, ...world } = rt.state;
+  const {
+    taskState: t,
+    company,
+    day,
+    cash,
+    followers,
+    closed,
+    people,
+    projects,
+    ledger,
+    posts,
+    messages,
+    log,
+    heat,
+    rivals,
+    market,
+  } = rt.state;
   const role = t && nextActor(t);
   return {
-    ...world,
+    company,
+    day,
+    cash,
+    followers,
+    closed,
+    people,
+    projects,
+    ledger,
+    posts,
+    messages,
+    log,
+    heat,
+    rivals,
+    ...(market ? { market } : {}),
     id: rt.id,
     status: rt.status,
     sequence: rt.record.sequence,
@@ -153,6 +210,13 @@ function view(rt: Runtime): WorldView {
   };
 }
 async function create(deps: Deps, input: Extract<WorldRequest, { op: 'create-match' }>) {
+  if (
+    input.market &&
+    (!input.webCatalog ||
+      input.assignments.some((a) => a.characterId && !staff.some((r) => r === a.role)))
+  )
+    throw new GameCenterError('game-invalid-request');
+  const pack = input.market && input.webCatalog ? catalogIdentity(input.webCatalog) : null;
   const id = randomUUID();
   if (new Set(input.assignments.map((p) => p.role)).size !== input.assignments.length)
     throw new GameCenterError('game-invalid-request');
@@ -189,13 +253,17 @@ async function create(deps: Deps, input: Extract<WorldRequest, { op: 'create-mat
     seatModels[role] = { label: info.label, ...(selection ? { selection } : {}) };
     people.push({ ...pick, name: card.name, model: info.label });
   }
+  const state = initial(input.company, people, randomInt(0x100000000));
   await deps.store.createGameMatch({
     matchId: id,
     game,
-    ruleVersion: 1,
+    ruleVersion: pack ? 2 : 1,
     seats,
-    state: initial(input.company, people, randomInt(0x100000000)),
-    options: { seatModels },
+    state: pack ? openBusiness(state) : state,
+    options: {
+      seatModels,
+      ...(pack ? { pack: { version: pack.version, sha256: pack.sha256 } } : {}),
+    },
     now: now(),
   });
   return id;
@@ -204,17 +272,21 @@ async function create(deps: Deps, input: Extract<WorldRequest, { op: 'create-mat
 export function createWorldService(deps: Deps): RoutedGameService<WorldRequest> {
   const rt = createMatchRuntime<State, WorldView, Live>({
     game,
-    ruleVersion: 1,
+    ruleVersion: supportsMatch,
     callConcurrency: 1,
     store: deps.store,
     now,
     emit: deps.emit,
     loadExtra: (record) => {
-      if (record.ruleVersion !== 1) throw new GameCenterError('game-invalid-request');
+      if (!supportsMatch(record)) throw new GameCenterError('game-invalid-request');
       return { preview: null, catalog: [] };
     },
     isFinished: (s) => s.closed,
-    resultOf: (s) => ({ cash: s.cash, followers: s.followers }),
+    resultOf: (s) => ({
+      cash: s.cash,
+      followers: s.followers,
+      ...(s.market ? { profit: s.market.profit, verdict: s.market.verdict } : {}),
+    }),
     view,
     onPause: ({ state }) => ({
       ...state,
@@ -359,10 +431,12 @@ export function createWorldService(deps: Deps): RoutedGameService<WorldRequest> 
             await rt.serial(run, async () => {
               if (signal.aborted || !current()) return;
               const updated = { ...task, answers: { ...task.answers, [seat]: answer } };
+              const worldTransfers: WorldTransfer[] = [];
               const state = nextActor(updated)
                 ? { ...run.state, taskState: updated }
-                : resolveTurn(run.state, updated);
+                : resolveTurn(run.state, updated, worldTransfers);
               await rt.commit(run, state, {
+                worldTransfers,
                 actor: 'character',
                 seat,
                 action: { op: 'response', id },
@@ -379,6 +453,9 @@ export function createWorldService(deps: Deps): RoutedGameService<WorldRequest> 
 
   async function act(run: Runtime, input: Extract<WorldRequest, { op: 'act' }>) {
     const cmd = input.command;
+    if (run.record.ruleVersion === 2 && !run.extra.catalog.length)
+      throw new GameCenterError('game-invalid-request');
+    const worldTransfers: WorldTransfer[] = [];
     if (run.status !== 'active') throw new GameCenterError('game-not-active');
     if (input.sequence !== run.record.sequence) throw new GameCenterError('game-conflict');
     const task = run.state.taskState;
@@ -390,16 +467,22 @@ export function createWorldService(deps: Deps): RoutedGameService<WorldRequest> 
         next = { ...run.state, taskState: { ...task, id: randomUUID(), failed: false } };
       } else
         next =
-          cmd.kind === 'local' ? resolveTurn(run.state, task) : { ...run.state, taskState: null };
+          cmd.kind === 'local'
+            ? resolveTurn(run.state, task, worldTransfers)
+            : { ...run.state, taskState: null };
+    } else if (cmd.kind === 'bid' || cmd.kind === 'buy-license' || cmd.kind === 'list') {
+      next = businessCommand(run.state, cmd, worldTransfers);
     } else {
       if (task) throw new GameCenterError('game-rule');
       const turn = plan(run.state, cmd, randomUUID(), run.modelCalls);
-      next = turn.actors.length ? { ...run.state, taskState: turn } : resolveTurn(run.state, turn);
+      next = turn.actors.length
+        ? { ...run.state, taskState: turn }
+        : resolveTurn(run.state, turn, worldTransfers);
     }
     const saved = await rt.commit(
       run,
       next,
-      { seat: 'owner', actor: 'user', action: cmd },
+      { seat: 'owner', actor: 'user', action: cmd, worldTransfers },
       input.clientActionId,
     );
     if (saved === 'duplicate') return;
@@ -408,6 +491,7 @@ export function createWorldService(deps: Deps): RoutedGameService<WorldRequest> 
   }
   return {
     summary,
+    supportsMatch,
     pauseAll: rt.pauseAll,
     recover: rt.recover,
     close: rt.close,
@@ -417,7 +501,7 @@ export function createWorldService(deps: Deps): RoutedGameService<WorldRequest> 
         return {
           op: 'list-matches',
           game,
-          matches: list.filter((r) => r.ruleVersion === 1).map(summary),
+          matches: list.filter(supportsMatch).map(summary),
         };
       }
       const catalog =
@@ -426,6 +510,12 @@ export function createWorldService(deps: Deps): RoutedGameService<WorldRequest> 
           : undefined;
       const id = input.op === 'create-match' ? await create(deps, input) : input.matchId;
       const runtime = await load(id);
+      if (input.op === 'resume' && runtime.record.ruleVersion === 2) {
+        const pack = lockedPack(runtime.record);
+        const present = input.webCatalog ? catalogIdentity(input.webCatalog) : null;
+        if (!pack || !present || present.version !== pack.version || present.sha256 !== pack.sha256)
+          throw new GameCenterError('game-invalid-request');
+      }
       if (input.op === 'create-match') runtime.extra.catalog = catalog!;
       if (input.op === 'get-match' || input.op === 'create-match')
         return { op: 'match', game, view: view(runtime) };

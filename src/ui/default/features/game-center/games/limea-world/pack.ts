@@ -110,6 +110,7 @@ function content() {
 
 export const picture = (path: string) => content().picture(path);
 export const worldCatalog = () => content().webCatalog;
+export const worldPackVersion = () => content().identity.version;
 export const worldSites = () => content().sites;
 export function catalog<T>(name: string): T {
   const data = content().catalogs.get('platforms/' + name + '.json');

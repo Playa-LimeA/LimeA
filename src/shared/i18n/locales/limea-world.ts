@@ -1,10 +1,12 @@
 import { publicAuthors, channelNames, rivalLabels } from '../../games/limea-world/brands.ts';
 import { chatZh, chatEn } from './limea-world-chat.ts';
 import { proposalsZh, proposalsEn } from './limea-world-proposals.ts';
+import { marketZh, marketEn } from './limea-world-market.ts';
 import { webZh, webEn } from './limea-world-web.ts';
 const zh = {
   ...chatZh,
   ...proposalsZh,
+  ...marketZh,
   ...webZh,
   backList: '返回列表',
   backChat: '返回会话',
@@ -150,6 +152,7 @@ export const worldZh: Record<keyof typeof zh, string> = zh;
 export const worldEn: Record<keyof typeof worldZh, string> = {
   ...chatEn,
   ...proposalsEn,
+  ...marketEn,
   ...webEn,
   backList: 'Back to list',
   backChat: 'Back to chat',

@@ -24,11 +24,15 @@ import { GameCenterError } from '../kernel/model-calls.ts';
 
 // 仅信任制包时已审核的投影。不同存档共用不可变的静态资料，本局帖子不进缓存。
 const verified = new Map<string, readonly WebDocument[]>();
+export function catalogIdentity(text: string) {
+  const hash = createHash('sha256').update(text).digest('hex');
+  const pack = supportedPacks.find((p) => p.catalogSha256 === hash);
+  if (!pack) throw new GameCenterError('game-invalid-request');
+  return pack;
+}
 export function verifiedCatalog(text?: string): readonly WebDocument[] {
   if (text === undefined) return [];
-  const hash = createHash('sha256').update(text).digest('hex');
-  if (!supportedPacks.some((p) => p.catalogSha256 === hash))
-    throw new GameCenterError('game-invalid-request');
+  const hash = catalogIdentity(text).catalogSha256;
   let documents = verified.get(hash);
   if (!documents) {
     documents = JSON.parse(text) as WebDocument[];

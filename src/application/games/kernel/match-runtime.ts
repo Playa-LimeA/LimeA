@@ -1,4 +1,9 @@
-import type { GameMatchRecord, GameStore, MysteryLineInput } from '../../ports/game-store.ts';
+import type {
+  GameMatchRecord,
+  GameStore,
+  MysteryLineInput,
+  WorldTransfer,
+} from '../../ports/game-store.ts';
 import { CallQueue } from './call-queue.ts';
 import { GameCenterError, type SeatModelAssignment } from './model-calls.ts';
 
@@ -25,11 +30,12 @@ export interface MatchChange {
   action: unknown;
   /** 剧本杀：随这次动作同一事务写入的发言。 */
   mysteryLines?: MysteryLineInput[];
+  worldTransfers?: WorldTransfer[];
 }
 
 export interface MatchRuntimeOptions<TState, TView, TExtra = undefined> {
   game: string;
-  ruleVersion: number;
+  ruleVersion: number | ((record: GameMatchRecord) => boolean);
   callConcurrency: number;
   store: GameStore;
   now: () => number;
@@ -103,6 +109,7 @@ export function createMatchRuntime<TState, TView, TExtra = undefined>(
       status: finalStatus,
       ...(finished ? { result: options.resultOf(next) } : {}),
       ...(change.mysteryLines?.length ? { mysteryLines: change.mysteryLines } : {}),
+      ...(change.worldTransfers?.length ? { worldTransfers: change.worldTransfers } : {}),
       now: options.now(),
     });
     if (result.ok === false) {
@@ -164,7 +171,12 @@ export function createMatchRuntime<TState, TView, TExtra = undefined>(
     const ids = matchIds ?? (await options.store.recoverGameMatches()).matchIds;
     for (const id of ids) {
       const record = await options.store.getGameMatch(id);
-      if (!record || record.game !== options.game || record.ruleVersion !== options.ruleVersion)
+      if (!record || record.game !== options.game) continue;
+      if (
+        typeof options.ruleVersion === 'number'
+          ? record.ruleVersion !== options.ruleVersion
+          : !options.ruleVersion(record)
+      )
         continue;
       const runtime = await load(id);
       await serial(runtime, () => {

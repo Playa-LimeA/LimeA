@@ -227,7 +227,7 @@ async function checkDiscussion(page: Page) {
   assert.equal(await posts.nth(1).getAttribute('data-thread'), hottest);
 }
 
-async function checkForum(page: Page) {
+async function checkForum(page: Page, surveyOnForum: boolean) {
   const forum = page.locator('[data-website=forum]');
   const seeds = forum.locator('.wn-posts [data-entry^=guide-]');
   const live = forum.locator('.wn-posts [data-entry^=live-]');
@@ -283,9 +283,10 @@ async function checkForum(page: Page) {
   await forum.locator('[data-topic=all]').click();
   await forum.locator('[data-topic=live]').click();
   assert.equal(await seeds.count(), 0);
-  assert.equal(await live.count(), 1);
+  assert.equal(await live.count(), surveyOnForum ? 2 : 1);
+  assert.equal(await live.filter({ hasText: '毕业季调研' }).count(), Number(surveyOnForum));
   await forum.locator('[data-topic=photo]').click();
-  assert.equal(await live.count(), 1);
+  assert.equal(await live.count(), surveyOnForum ? 2 : 1);
   assert.ok((await seeds.count()) >= 4);
 }
 
@@ -1407,6 +1408,19 @@ test(
               }
               await assertOfficeControls(page);
               await shot('office');
+              {
+                await page.locator('[data-action=market-brief]').click();
+                const desk = await assertOfficeSubpage(page, 'money');
+                await desk.locator('[data-market-verdict=running]').waitFor();
+                const job = desk.locator('[data-market-offer="1"]');
+                await job.locator('input').fill('2900');
+                await job.locator('[data-action=bid]').click();
+                await job.locator('[data-action=withdraw]').waitFor();
+                await shot('market-quote');
+                await job.locator('[data-action=withdraw]').click();
+                await job.locator('[data-action=withdraw]').waitFor({ state: 'detached' });
+                await desk.locator('[data-action=office]').click();
+              }
               assert.match(await market.innerText(), /电脑|Computer/);
               assert.ok(await page.evaluate(() => 'limeaWorldComputer' in window));
               assert.ok(await main.evaluate(() => !('limeaWorldComputer' in window)));
@@ -1605,7 +1619,10 @@ test(
               await home.locator('[data-site=forum]').click();
               await net.locator('[data-website=forum]').waitFor();
               await shot('forum', net);
-              await checkForum(net);
+              const survey = await page.locator('.lw-ticker').innerText();
+              assert.match(survey, /摄影师最近集中在(百渡贴吧|Blibili)/);
+              const surveyOnForum = survey.includes('百渡贴吧');
+              await checkForum(net, surveyOnForum);
               await net.locator('[data-topic=own]').click();
               assert.equal(await net.locator('[data-entry]').count(), 0);
               await net.locator('[data-topic=all]').click();
@@ -1850,7 +1867,8 @@ test(
               await assertOfficeControls(page);
               await shot('office-small');
               const news = await openComputer(page.locator('.lw-ticker'));
-              await news.locator('[data-article=live-1]').waitFor();
+              const surveySite = surveyOnForum ? 'forum' : 'video';
+              await news.locator(`[data-website=${surveySite}] [data-article=live-2]`).waitFor();
               await news.locator('.wn-titlebar .app-window-control-close').click();
               await t.waitFor(() => assert.ok(news.isClosed()));
               assert.ok(await page.locator('.lw-scene').isVisible());
@@ -2173,7 +2191,7 @@ test(
               await receipt.waitFor();
               assert.match(await receipt.innerText(), /小票管家/);
               assert.match(await receipt.innerText(), /已立项|Approved/);
-              assert.match(await receipt.innerText(), /5,000.*(?:第 4 天发布|Launch on day 4)/);
+              assert.match(await receipt.innerText(), /5,000.*(?:第 3 天发布|Launch on day 3)/);
               await restoredCard.locator('[data-state=active]').waitFor();
               await page.mouse.move(4, 4);
               await shot('chat-approval');
@@ -2241,11 +2259,21 @@ test(
               await checkChatRejection(page, shot);
               await checkChatPosts(page, openComputer, shot);
               await checkChatAssets(page, openComputer, shot, importedId);
+              await page.locator('[data-tool=money]').click();
+              const finance = await assertOfficeSubpage(page, 'money');
+              await finance.locator('[data-action=buy-license]').click();
+              await finance.locator('[data-action=buy-license]').waitFor({ state: 'detached' });
+              await finance.locator('[data-market-page=reports]').click();
+              await finance.locator('[data-market-report="2"]').waitFor();
+              await shot('market-report');
+              await finance.locator('[data-action=office]').click();
               for (let i = 4; i <= 30; i++) {
                 await page.locator('[data-action=advance]').click();
                 await page.locator(`[data-day="${i}"]`).waitFor();
               }
               const report = page.locator('[data-action=advance]');
+              await report.click();
+              await report.filter({ hasText: /本月结算|Monthly report/ }).waitFor();
               assert.match(await report.innerText(), /本月结算|Monthly report/);
               await report.click();
               await assertOfficeSubpage(page, 'money');

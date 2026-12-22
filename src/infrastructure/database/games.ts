@@ -56,6 +56,17 @@ const mysteryLineSchema = z
   })
   .strict();
 
+const transferId = z.string().regex(/^[a-zA-Z0-9:._-]{1,128}$/);
+const worldTransferSchema = z.strictObject({
+  id: transferId,
+  day: z.number().int().min(1).max(32),
+  from: transferId,
+  to: transferId,
+  amount: z.number().int().positive(),
+  kind: z.string().min(1).max(64),
+  reference: transferId.optional(),
+});
+
 const listLinesSchema = z
   .object({
     matchId: id,
@@ -99,6 +110,7 @@ const commitSchema = z
     status,
     result: json.optional(),
     mysteryLines: z.array(mysteryLineSchema).max(50).optional(),
+    worldTransfers: z.array(worldTransferSchema).max(5000).optional(),
     now,
   })
   .strict();
@@ -237,6 +249,21 @@ interface SeatRow {
   display_name: string;
 }
 
+function writeWorldTransfers(
+  db: DatabaseSync,
+  matchId: string,
+  sequence: number,
+  transfers: z.output<typeof worldTransferSchema>[],
+) {
+  const insert = db.prepare(
+    `INSERT INTO world_transfers
+       (match_id, transfer_id, action_sequence, day, from_account, to_account, amount, kind, reference)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  );
+  for (const t of transfers)
+    insert.run(matchId, t.id, sequence, t.day, t.from, t.to, t.amount, t.kind, t.reference ?? null);
+}
+
 export function createGamesRepositories(db: DatabaseSync, transact: GamesTransact): SyncGameStore {
   const seatsOf = (matchId: string): GameSeatRecord[] =>
     (
@@ -327,8 +354,8 @@ export function createGamesRepositories(db: DatabaseSync, transact: GamesTransac
       const input = commitSchema.parse(raw);
       return transact(() => {
         const row = db
-          .prepare('SELECT sequence FROM game_matches WHERE match_id = ?')
-          .get(input.matchId) as { sequence: number } | undefined;
+          .prepare('SELECT sequence, game, rule_version FROM game_matches WHERE match_id = ?')
+          .get(input.matchId) as Pick<MatchRow, 'sequence' | 'game' | 'rule_version'> | undefined;
         if (!row) return { ok: false as const, reason: 'missing' as const, sequence: 0 };
         if (input.clientActionId) {
           const previous = db
@@ -347,6 +374,8 @@ export function createGamesRepositories(db: DatabaseSync, transact: GamesTransac
         }
         if (row.sequence !== input.expectedSequence)
           return { ok: false as const, reason: 'conflict' as const, sequence: row.sequence };
+        if (input.worldTransfers?.length && (row.game !== 'limea-world' || row.rule_version !== 2))
+          throw new Error('只有澄湾市场规则第 2 版对局可以写入市场流水');
         const sequence = row.sequence + 1;
         db.prepare(
           `INSERT INTO game_actions(match_id, sequence, seat_id, actor, action, events, client_action_id, created_at)
@@ -392,6 +421,8 @@ export function createGamesRepositories(db: DatabaseSync, transact: GamesTransac
             line.status,
             input.now,
           );
+        if (input.worldTransfers?.length)
+          writeWorldTransfers(db, input.matchId, sequence, input.worldTransfers);
         return { ok: true as const, sequence };
       });
     },

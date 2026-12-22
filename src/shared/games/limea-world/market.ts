@@ -1,0 +1,61 @@
+import { z } from 'zod';
+
+// 只在财务和员工简报中使用。金额均为整元，持久化交易分录另按分记账。
+export const marketActions = [
+  z.strictObject({ kind: z.literal('buy-license') }),
+  z.strictObject({
+    kind: z.literal('bid'),
+    offer: z.number().int().positive().max(100),
+    amount: z.number().int().min(0).max(100000),
+  }),
+  z.strictObject({
+    kind: z.literal('list'),
+    project: z.number().int().positive().max(60),
+    paused: z.boolean(),
+    price: z.number().int().min(0).max(999),
+  }),
+] as const;
+export type MarketAction = z.infer<(typeof marketActions)[number]>;
+export const licensePrice = 600;
+export interface MarketOffer {
+  id: number;
+  kind: 'service' | 'sponsor';
+  title: string;
+  budget: number;
+  deadline: number;
+  days: number;
+  cost: number;
+  bid?: number;
+  blocked?: 'cash' | 'busy' | 'content';
+}
+export interface MarketContract extends Pick<MarketOffer, 'id' | 'kind' | 'title' | 'cost'> {
+  amount: number;
+  due: number;
+  status: 'working' | 'paid' | 'lost';
+}
+export interface MarketReport {
+  day: number;
+  reach: number;
+  orders: number;
+  refunds: number;
+  sales: number;
+  media: number;
+  services: number;
+  returned: number;
+  released: number;
+  headline: string;
+}
+export interface MarketView {
+  held: number;
+  wageReserve: number;
+  arrears: number;
+  profit: number;
+  verdict: 'running' | 'profit' | 'loss' | 'default';
+  tools: boolean;
+  openSource: boolean;
+  rivals: { score: number; price: number; active: boolean }[];
+  offers: MarketOffer[];
+  contracts: MarketContract[];
+  reports: MarketReport[];
+  paused: number[];
+}

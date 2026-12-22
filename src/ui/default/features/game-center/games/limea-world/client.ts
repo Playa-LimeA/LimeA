@@ -1,4 +1,4 @@
-import { worldCatalog } from './pack';
+import { worldCatalog, worldPackVersion } from './pack';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { GameCharacterOption } from '../../../../../../shared/contracts/game-center';
 import type {
@@ -35,7 +35,11 @@ export function useWorld({ services, resumeMatchId }: GamePageProps) {
   );
   const refresh = useCallback(async () => {
     const answer = await request({ op: 'list-matches' });
-    if (answer.op === 'list-matches' && answer.game === 'limea-world') setSaves(answer.matches);
+    if (answer.op === 'list-matches' && answer.game === 'limea-world') {
+      setSaves(answer.matches);
+      return answer.matches;
+    }
+    return [];
   }, [request]);
   const receive = useCallback((incoming: WorldView) => {
     if (current.current !== incoming.id) return;
@@ -104,8 +108,10 @@ export function useWorld({ services, resumeMatchId }: GamePageProps) {
         if (!cancelled) setError(true);
       });
     void refresh()
-      .then(async () => {
-        if (!cancelled && resumeMatchId) await transact({ op: 'resume', matchId: resumeMatchId });
+      .then(async (saves) => {
+        const version = saves.find((item) => item.id === resumeMatchId)?.packVersion;
+        if (!cancelled && resumeMatchId && (!version || version === worldPackVersion()))
+          await transact({ op: 'resume', matchId: resumeMatchId });
       })
       .catch(() => {
         if (!cancelled) setError(true);
@@ -147,7 +153,7 @@ export function useWorld({ services, resumeMatchId }: GamePageProps) {
     leave,
     dismiss: () => setError(false),
     create: (company: string, assignments: Assignment[]) =>
-      transact({ op: 'create-match', company, assignments }),
+      transact({ op: 'create-match', market: true, company, assignments }),
     resume: (matchId: string) => transact({ op: 'resume', matchId }),
     act: (command: Command) =>
       world

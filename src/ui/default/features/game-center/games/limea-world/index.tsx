@@ -2,7 +2,7 @@ import { worldStyle } from './pack-styles';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, Check, ChevronsRight, LoaderCircle, X } from 'lucide-react';
 import type { GamePageProps } from '../../game-registry';
-import { callBudget } from '../../../../../../shared/games/limea-world/world';
+import { callBudget, lastDay } from '../../../../../../shared/games/limea-world/world';
 import './world.css';
 import { Chat } from './conversations';
 import { Projects } from './proposals';
@@ -11,6 +11,7 @@ import { useAssetLibrary } from './internet/asset-library';
 import { Office } from './scene';
 import { useWorld } from './client';
 import { Brand, History, Ledger, Saves, Setup, money, useWords } from './panels';
+import { MarketBrief, MarketDesk } from './market-desk';
 import { picture } from './pack';
 
 const newsIcon = picture('icons/news.svg');
@@ -119,7 +120,7 @@ export default function WorldPage(props: GamePageProps & { managePack: () => voi
                 <button
                   onClick={() =>
                     open(
-                      w.closed
+                      w.closed || w.market
                         ? 'money'
                         : released.length || (!waiting && active.length)
                           ? 'projects'
@@ -127,16 +128,21 @@ export default function WorldPage(props: GamePageProps & { managePack: () => voi
                     )
                   }
                   className="lw-glass lw-company"
+                  data-action={w.market && 'market-brief'}
                 >
                   <Brand name={w.company} />
                   <div>
                     <b>{w.company}</b>
                     <small>
-                      {w.closed
-                        ? t('finish')
-                        : released.length
-                          ? t('sales') + ' ' + money(released.reduce((n, p) => n + p.revenue, 0))
-                          : t('report', { ideas: waiting, active: active.length })}
+                      {w.market ? (
+                        <MarketBrief market={w.market} day={w.day} />
+                      ) : w.closed ? (
+                        t('finish')
+                      ) : released.length ? (
+                        t('sales') + ' ' + money(released.reduce((n, p) => n + p.revenue, 0))
+                      ) : (
+                        t('report', { ideas: waiting, active: active.length })
+                      )}
                     </small>
                   </div>
                   <ArrowRight size={15} />
@@ -158,7 +164,7 @@ export default function WorldPage(props: GamePageProps & { managePack: () => voi
                 <button className="lw-cash lw-glass" onClick={() => open('money')}>
                   <img src={cashIcon} alt="" draggable={false} />
                   <span>
-                    {money(w.cash)}
+                    {money(w.cash - (w.market?.held ?? 0))}
                     <small>
                       {t('followers')} · {w.followers.toLocaleString()}
                     </small>
@@ -189,7 +195,15 @@ export default function WorldPage(props: GamePageProps & { managePack: () => voi
                 >
                   <div>
                     <small>{t('month', { n: w.day })}</small>
-                    <b>{t(w.closed ? 'finish' : 'next')}</b>
+                    <b>
+                      {t(
+                        w.closed
+                          ? 'finish'
+                          : w.market && w.day === lastDay
+                            ? 'marketClose'
+                            : 'next',
+                      )}
+                    </b>
                   </div>
                   <span>{w.closed ? <Check size={21} /> : <ChevronsRight size={23} />}</span>
                 </button>
@@ -253,7 +267,12 @@ export default function WorldPage(props: GamePageProps & { managePack: () => voi
                     ideas={section === 'ideas'}
                   />
                 )}
-                {panel === 'money' && <Ledger client={client} w={w} />}
+                {panel === 'money' &&
+                  (w.market ? (
+                    <MarketDesk key={w.id} client={client} w={w} market={w.market} />
+                  ) : (
+                    <Ledger client={client} w={w} />
+                  ))}
                 {panel === 'history' && <History client={client} w={w} />}
                 {panel === 'saves' && <Saves client={client} />}
               </div>

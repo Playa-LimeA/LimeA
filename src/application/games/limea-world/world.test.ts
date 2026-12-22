@@ -1,4 +1,5 @@
 import { readFile } from 'node:fs/promises';
+import { DatabaseSync } from 'node:sqlite';
 import { supportedPacks } from '../../../shared/games/limea-world/pack-versions.ts';
 import { openPack } from '../../../shared/games/limea-world/pack-format.ts';
 import { packWebCatalog } from '../../../shared/games/limea-world/web-directory.ts';
@@ -29,7 +30,7 @@ import {
 } from '../../../shared/games/limea-world/world.ts';
 import { withTrustedCreateFields } from '../../../main/settings/game-center-models.ts';
 import { createWorldService } from './service.ts';
-import { canSubmitProposal, initial, plan, resolveTurn } from './rules.ts';
+import { canSubmitProposal, initial, plan, resolveTurn, type Intent } from './rules.ts';
 import { decisionTarget } from './proposal-decision.ts';
 import { revisionTarget, validateRevision } from './proposal-revision.ts';
 import { materials, prompt, responseFor } from './agents.ts';
@@ -96,6 +97,7 @@ async function fixture(t: TestContext, request: GameModelGateway['request']) {
   }
   return {
     store,
+    databasePath: join(dir, 'test.sqlite'),
     run,
     action,
     latest: () => version!,
@@ -1824,8 +1826,7 @@ test('取消模型请求后可以继续经营，迟到的提案不会进入下�
   assert.equal(after.day, 2);
 });
 test('竞品与市场看不到内网，匿名候选允许所有消费者弃选', () => {
-  const resolveDay = (s: ReturnType<typeof initial>, cmd: Command) => {
-    if (cmd.kind === 'cancel' || cmd.kind === 'local' || cmd.kind === 'retry') assert.fail();
+  const resolveDay = (s: ReturnType<typeof initial>, cmd: Intent) => {
     return resolveTurn(s, plan(s, cmd, 'test', 0));
   };
   let s = initial('暂不披露', [], 45);
@@ -2014,6 +2015,105 @@ test('开会只有一次富余调用时先查后答，仍给下一位预留发�
 
 const packPaths = [process.env.LIMEA_WORLD_PACK, process.env.LIMEA_WORLD_PREVIOUS_PACK].filter(
   (path): path is string => !!path,
+);
+test('新局拒绝缺少内容的请求，旧档拒绝经营指令，损坏存档不影响其他局恢复', async (t) => {
+  const f = await fixture(t, async () => assert.fail());
+  await assert.rejects(
+    f.run({ op: 'create-match', company: '空包', market: true, assignments: [] }),
+    /game-invalid-request/,
+  );
+  await f.store.createGameMatch({
+    game: 'limea-world',
+    matchId: 'incomplete',
+    ruleVersion: 2,
+    seats: [{ position: 0, seatId: 'owner', kind: 'user', displayName: '店主' }],
+    options: {},
+    state: initial('缺损', [], 1),
+    now: Date.now(),
+  });
+  const old = await f.run({ op: 'create-match', company: '旧店', assignments: [] });
+  await assert.rejects(f.action(old, { kind: 'buy-license' }), /game-rule/);
+  await f.restart();
+  const paused = await f.run({ op: 'get-match', matchId: old.id });
+  assert.equal(paused.status, 'paused');
+  assert.equal(paused.market, undefined);
+  await assert.rejects(f.run({ op: 'resume', matchId: 'incomplete' }), /game-invalid-request/);
+});
+
+test(
+  '实包新局锁定内容，恢复后按原单退款，并发提交只扣一次，整局现金与数据库对账',
+  { skip: !packPaths.length && '指定 LIMEA_WORLD_PACK 验证资源' },
+  async (t) => {
+    const f = await fixture(t, async () => assert.fail());
+    async function catalog(file: string) {
+      const blob = new Blob([await readFile(file)]);
+      const pack = supportedPacks.find((p) => p.bytes === blob.size)!;
+      const { files } = await openPack(blob, pack);
+      return packWebCatalog(files);
+    }
+    const webCatalog = await catalog(packPaths[0]!);
+    let w = await f.run({
+      op: 'create-match',
+      company: '青柠',
+      market: true,
+      assignments: [],
+      webCatalog,
+    });
+    assert.doesNotMatch(JSON.stringify(w), /economy|seed|contractors|adBudget|pending|sha256/);
+    assert.equal((await f.store.getGameMatch(w.id))!.ruleVersion, 2);
+    const purchase = { kind: 'buy-license' } as const;
+    const key = randomUUID();
+    const [first, replay] = await Promise.all([
+      f.action(w, purchase, key),
+      f.action(w, purchase, key),
+    ]);
+    assert.equal(first.cash, 99400);
+    assert.deepEqual(first, replay);
+    await assert.rejects(f.action(w, { kind: 'advance' }), /game-conflict/);
+    w = await f.action(first, { kind: 'ask', role: 'assistant', text: '批准《咔嚓合影》' });
+    assert.equal(w.projects[0]?.status, 'active');
+    for (let d = 1; d <= 4; d++) w = await f.action(w, { kind: 'advance' });
+    assert.ok(w.market!.held > 0);
+    const held = w.market!.held;
+    await f.restart();
+    await assert.rejects(f.run({ op: 'resume', matchId: w.id }), /game-invalid-request/);
+    if (packPaths[1]) {
+      const other = await catalog(packPaths[1]);
+      if (other !== webCatalog)
+        await assert.rejects(
+          f.run({ op: 'resume', matchId: w.id, webCatalog: other }),
+          /game-invalid-request/,
+        );
+    }
+    assert.equal((await f.run({ op: 'get-match', matchId: w.id })).status, 'paused');
+    w = await f.run({ op: 'resume', matchId: w.id, webCatalog });
+    assert.equal(w.market!.held, held);
+    w = await f.action(w, { kind: 'list', project: 1, price: 39, paused: false });
+    for (let d = 5; d <= 30; d++) w = await f.action(w, { kind: 'advance' });
+    assert.equal(w.status, 'finished');
+    assert.equal(w.market!.held, 0);
+    assert.equal(w.market!.reports.length, 30);
+    assert.equal(w.calls, 0);
+    const db = new DatabaseSync(f.databasePath, { readOnly: true });
+    try {
+      const sum = db
+        .prepare(
+          `SELECT SUM(CASE WHEN to_account='company' THEN amount WHEN from_account='company' THEN -amount ELSE 0 END) AS net, SUM(kind='license') AS licenses, SUM(kind='project') AS projects FROM world_transfers WHERE match_id=?`,
+        )
+        .get(w.id)!;
+      assert.equal(sum.net, (w.cash - 100000) * 100);
+      assert.equal(sum.projects, 1);
+      assert.equal(sum.licenses, 1);
+      const bad = db
+        .prepare(
+          `SELECT COUNT(*) AS n FROM world_transfers r JOIN world_transfers s ON s.match_id=r.match_id AND s.transfer_id=r.reference WHERE r.match_id=? AND r.kind='refund' AND (r.day<>s.day+2 OR r.amount<>s.amount OR r.to_account<>s.from_account OR r.from_account<>s.to_account)`,
+        )
+        .get(w.id);
+      assert.equal(bad!.n, 0);
+    } finally {
+      db.close();
+    }
+  },
 );
 test(
   '实包域名和公开投影匹配，按资料包恢复，跨站搜索后能读 AI 公寓作品',
