@@ -238,18 +238,18 @@ test('澄湾跨局引用、重复流水和二次退款均回滚整个动作，�
   assert.equal(transfers(databasePath, 'a').length, 2);
 });
 
-test('市场流水仅限第 2 版，拒绝越界日期、非法金额、无原单退款和超长批次', async (t) => {
+test('市场流水仅限第 2、3 版，拒绝越界日期、非法金额、无原单退款和超长批次', async (t) => {
   const { store } = await createFixture(t);
   for (const [matchId, game, ruleVersion] of [
     ['legacy', 'limea-world', 1],
-    ['future', 'limea-world', 3],
+    ['future', 'limea-world', 4],
     ['other', 'draw-guess', 2],
   ] as const) {
     store.createGameMatch({ ...market, matchId, game, ruleVersion });
     assert.throws(() => store.commitGameAction(marketAction(matchId, [sale])), /第 2 版/);
     assert.equal(store.getGameMatch(matchId)?.sequence, 0);
   }
-  store.createGameMatch({ ...market, matchId: 'a' });
+  store.createGameMatch({ ...market, matchId: 'a', ruleVersion: 3 });
   for (const change of [
     { day: 0 },
     { day: 33 },

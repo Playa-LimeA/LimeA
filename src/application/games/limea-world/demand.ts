@@ -1,10 +1,12 @@
 import type { WorldTransfer } from '../../ports/game-store.ts';
 import type { Project, Channel } from '../../../shared/games/limea-world/world.ts';
+import { topicOf } from '../../../shared/games/limea-world/promotions.ts';
 import { nextRandom } from '../kernel/rng.ts';
+import type { Traffic } from './promotions.ts';
 
 type RivalId = 'rivalA' | 'rivalB';
 type CreatorId = 'blogA' | 'blogB';
-type Topic = 'photo' | 'office' | 'desktop' | 'other';
+type Topic = ReturnType<typeof topicOf>;
 type News = {
   author: RivalId | CreatorId | 'forum' | 'video' | 'press';
   channel: Channel;
@@ -48,6 +50,8 @@ interface DemandInput {
   listings: readonly Project[];
   /** 本局曾发布的项目，包含暂停推广的作品。仅用于认定首发日期。 */
   allPublished?: readonly Project[];
+  /** 新规则把广告和官网访问并入同一次比价，不在成交后额外生成顾客。 */
+  traffic?: Traffic;
 }
 
 export function initialDemand(): DemandState {
@@ -110,14 +114,6 @@ interface Product {
 
 function emptySale(project: number): Sale {
   return { project, reach: 0, orders: 0, refunds: 0, refundIds: [], income: 0, followers: 0 };
-}
-
-function topicOf(text: string): Topic {
-  if (/合影|合照|毕业照|证件照|修图|修片|照片|图片处理|影像|人像|闭眼|摄影|相片|photo/i.test(text))
-    return 'photo';
-  if (/桌面|壁纸|主题|白噪|助眠/.test(text)) return 'desktop';
-  if (/会议|协作|便签|清单|报销|小票|办公|排班|预约|记账/.test(text)) return 'office';
-  return 'other';
 }
 
 // 首期只识别公开简报里的当前能力。内部企划、未来计划和已注明的限制不产生额外市场。
@@ -216,6 +212,7 @@ function trade(
   for (const [topic, size] of Object.entries(sizes)) {
     const offers = products.filter((p) => p.topic === topic);
     if (!offers.length) continue;
+    const projects = offers.filter((p) => p.owner === 'company').map((p) => p.sale.project);
     const preferred = topic === 'photo' ? photoChannel(seed) : 'forum';
     for (let i = 0; i < size; i++) {
       const buyer = `customer:${topic}:${day}:${i}`;
@@ -233,9 +230,13 @@ function trade(
         pick('plugin') < Math.min(0.78, 0.16 + 0.12 * (day - release));
       let best = plugin ? 48 : 12 + 18 * pick('wait');
       let chosen: Product | undefined;
+      const visits = input.traffic?.visit(projects, pick);
       for (const offer of offers) {
         const { owner, channel, price } = offer;
-        if (pick('visit:' + owner) > (channel === preferred ? 0.68 : 0.49) + heat[channel] / 300)
+        if (
+          !(owner === 'company' && visits?.has(offer.sale.project)) &&
+          pick('visit:' + owner) > (channel === preferred ? 0.68 : 0.49) + heat[channel] / 300
+        )
           continue;
         offer.sale.reach++;
         if (price > budget || (group && !offer.group) || (batch && !offer.batch)) continue;
@@ -263,6 +264,8 @@ function trade(
         `${topic}:${i}:${owner}:${sale.project}`,
       );
       transfers.push(order);
+      if (owner === 'company')
+        input.traffic?.order(order.id, sale.project, price, visits?.get(sale.project));
       sale.orders++;
       sale.income += price;
       if (pick('fault') < Math.max(0.025, 0.13 - cost / 120000)) {

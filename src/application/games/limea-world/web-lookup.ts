@@ -13,12 +13,14 @@ import {
 } from '../../../shared/games/limea-world/search.ts';
 import {
   platforms,
+  describe,
   platformDomain,
   postDocument,
   sites,
   type WebDocument,
 } from '../../../shared/games/limea-world/web-directory.ts';
 import { publicPost } from '../../../shared/games/limea-world/live-post.ts';
+import { publicCommerce, serviceHosts } from '../../../shared/games/limea-world/commerce.ts';
 import type { World, Role } from '../../../shared/games/limea-world/world.ts';
 import { GameCenterError } from '../kernel/model-calls.ts';
 
@@ -142,15 +144,45 @@ const authors: Partial<Record<Role, string>> = {
   ...publicAuthors,
   ...rivalLabels,
 };
+function withBusinessDirectory(pack: readonly WebDocument[], w: World): readonly WebDocument[] {
+  if (!w.commerce || !w.market) return pack;
+  const pages = [...pack];
+  for (const web of publicCommerce({ ...w, commerce: w.commerce, market: w.market })) {
+    const doc = describe({ site: 'edge', title: web.name, author: web.host, body: web.body, web });
+    const i = pages.findIndex((row) => row.domain === web.host && !row.path);
+    if (i < 0) pages.push({ domain: web.host, path: '', doc });
+    else {
+      // 保留原站的分段、别名和正文。不能改写同一资源包的共享缓存。
+      const original = pages[i]!;
+      const [lead, ...rest] = original.doc.passages;
+      pages[i] = {
+        ...original,
+        doc: {
+          ...original.doc,
+          labels: [...original.doc.labels, ...web.labels],
+          passages: [{ ...lead, body: [web.description, web.body, lead.body].join('\n') }, ...rest],
+        },
+      };
+    }
+  }
+  return pages;
+}
 export function createWebLookup(
-  catalog: readonly WebDocument[],
-  world: Pick<World, 'posts' | 'rivals' | 'company'>,
+  pack: readonly WebDocument[],
+  world: World,
   canReadAfterSearch: boolean,
 ): WebLookup<string> {
+  const catalog = withBusinessDirectory(pack, world);
   const directory = new Map<string, string>(
     platforms.map((site) => [platformDomain(site), sites[site].name]),
   );
-  for (const { domain, path, doc } of catalog) if (!path) directory.set(domain, doc.title);
+  // 模型的工具说明只列出内置站名。玩家提供的公司名仅出现在查询结果里。
+  for (const { domain, path, doc } of catalog)
+    if (!path) {
+      const builtin =
+        serviceHosts.some((h) => h === domain) || pack.some((item) => item.domain === domain);
+      directory.set(domain, builtin ? doc.title : '公司官网');
+    }
   function lookup(request: WebQuery) {
     const scoped = 'domain' in request;
     if (scoped && !directory.has(request.domain)) throw new Error('game-unknown-world-site');

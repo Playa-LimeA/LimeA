@@ -1,4 +1,7 @@
 import { catalogLimit } from './web-directory.ts';
+import { shopCommand, type Commerce } from './commerce.ts';
+import { hostingCommand } from './hosting.ts';
+import { promotionCommand } from './promotions.ts';
 import { marketActions, type MarketView, type MarketOffer } from './market.ts';
 import { z } from 'zod';
 import type { ReplyTable } from '../reply-table.ts';
@@ -41,6 +44,9 @@ const project = z.number().int().min(1).max(10000);
 const channel = z.enum(channels);
 const command = z.discriminatedUnion('kind', [
   ...marketActions,
+  shopCommand,
+  hostingCommand,
+  promotionCommand,
   z.strictObject({ kind: z.literal('approve'), project, channel }),
   z.strictObject({ kind: z.literal('reject'), project }),
   z.strictObject({ kind: z.literal('revise'), project, brief: z.string().trim().min(1).max(140) }),
@@ -65,7 +71,7 @@ export const worldRequestSchema = z.discriminatedUnion('op', [
   z.strictObject({
     op: z.literal('create-match'),
     // 旧客户端没有此字段，继续使用原本的一次性销售规则。
-    market: z.literal(true).optional(),
+    market: z.union([z.literal(true), z.literal('commerce')]).optional(),
     webCatalog,
     company: z.string().trim().min(1).max(24),
     assignments: z.array(assignment).max(roles.length),
@@ -175,6 +181,7 @@ export interface Decision {
   subject: string;
 }
 export interface World {
+  commerce?: Commerce;
   market?: MarketView;
   company: string;
   day: number;

@@ -286,6 +286,31 @@ export function materials(s: State, t: Turn, r: Role) {
             contracts: s.market.contracts.filter((c) => c.status === 'working'),
             openSource: s.market.openSource,
             batchLicense: s.market.tools,
+            ...(s.commerce
+              ? {
+                  website: {
+                    plan: s.commerce.hosting.plan,
+                    domains: s.commerce.hosting.domains.map(({ host, until }) => ({ host, until })),
+                    published: s.commerce.hosting.live.map(({ project, version }) => ({
+                      project,
+                      version,
+                    })),
+                  },
+                  recentCampaigns: s.commerce.promotions.campaigns
+                    .slice(-3)
+                    .map(({ id, placement, spent, held, visits, broken, blocked, trials }) => ({
+                      id,
+                      project: placement.project,
+                      channel: placement.kind,
+                      spent,
+                      held,
+                      visits,
+                      broken,
+                      blocked,
+                      trials,
+                    })),
+                }
+              : {}),
             paused: s.market.paused,
             recent: s.market.reports.slice(-3),
           },
@@ -320,6 +345,11 @@ function direction(s: State, t: Turn, r: Role, allowFollowup: boolean) {
       ...(s.market
         ? [
             '只使用 available 作为可动用资金。销售在退款期内冻结两天，旧作和软件持续分成或销售。月底需留 20000 元发薪付租。按商机、工期和实际日报给建议，投标、采购和改价由老板在财务中执行，不声称已替老板操作。',
+            ...(s.commerce
+              ? [
+                  '电脑里的软件市场可试用、采购和查单。官网、域名及广告由老板在电脑管理。投放的 held 是占款，spent 是已付推广费，不含佣金。按实际到站、试用和受阻数据给建议，预览不计费。',
+                ]
+              : []),
           ]
         : []),
       allowFollowup

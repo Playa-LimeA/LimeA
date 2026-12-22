@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { ArrowUpRight, ChevronRight, Globe2, Search } from 'lucide-react';
 import { useWords } from '../panels';
-import { type WorldSite, worldSites } from '../pack';
+import { worldSites } from '../pack';
 import { sites, shortcuts, type Browser, type Site } from './browser';
 import { highlight, type SearchHit } from './search';
 import type { Entry } from './feed';
@@ -114,6 +114,7 @@ export function Results({
   matching,
   clear,
   personalized,
+  sponsor,
   children,
   logo,
   q,
@@ -122,6 +123,7 @@ export function Results({
   matching: SearchHit<Entry>[];
   clear: () => void;
   personalized: boolean;
+  sponsor?: ReactNode;
   children: ReactNode;
   logo: string;
   q: string;
@@ -209,6 +211,7 @@ export function Results({
               </button>
             )}
           </div>
+          {sponsor}
           {hits.map((id) => (
             <button className="wn-site-hit" key={id} onClick={() => browser.go({ site: id })}>
               <Mark id={id} />
@@ -286,7 +289,7 @@ function Spotlight({
   browser,
   article,
 }: {
-  site: WorldSite;
+  site: NonNullable<Entry['web']>;
   browser: Browser;
   article: string | undefined;
 }) {

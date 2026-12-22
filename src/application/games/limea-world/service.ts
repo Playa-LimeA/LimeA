@@ -42,6 +42,7 @@ import {
 } from './agents.ts';
 import { createWebLookup, verifiedCatalog, catalogIdentity } from './web-lookup.ts';
 import { openBusiness } from './economy.ts';
+import { initialCommerce } from './commerce.ts';
 import { decisionRequest, decisionTarget } from './proposal-decision.ts';
 import { listPostAssets, postRequest, publicationReply } from './publications.ts';
 import { revisionRequest, revisionTarget } from './proposal-revision.ts';
@@ -73,10 +74,24 @@ const now = () => Date.now();
 function supportsMatch(record: GameMatchRecord) {
   const state = record.state as State | null;
   if (!state || !Array.isArray(state.projects) || !Number.isInteger(state.day)) return false;
-  if (record.ruleVersion === 1) return !state.market && !state.economy;
+  if (record.ruleVersion === 1) return !state.market && !state.economy && !state.commerce;
+  if (record.ruleVersion === 2 && state.commerce) return false;
+  if (record.ruleVersion === 3) {
+    const c = state.commerce;
+    if (
+      !c ||
+      !Array.isArray(c.hosting?.domains) ||
+      !Array.isArray(c.hosting?.versions) ||
+      !Array.isArray(c.hosting?.live) ||
+      !Array.isArray(c.shop?.licenses) ||
+      !Array.isArray(c.promotions?.campaigns) ||
+      !Array.isArray(c.promotions?.orders)
+    )
+      return false;
+  }
   const pack = lockedPack(record);
   return (
-    record.ruleVersion === 2 &&
+    (record.ruleVersion === 2 || record.ruleVersion === 3) &&
     !!state.market &&
     !!state.economy &&
     Array.isArray(state.market.offers) &&
@@ -92,7 +107,7 @@ function summary(record: GameMatchRecord): WorldSummary {
   const state = record.state as State;
   const pack = lockedPack(record);
   return {
-    ...(record.ruleVersion === 2 && pack ? { market: true, packVersion: pack.version } : {}),
+    ...(record.ruleVersion >= 2 && pack ? { market: true, packVersion: pack.version } : {}),
     id: record.matchId,
     company: state.company,
     cash: state.cash,
@@ -187,6 +202,7 @@ function view(rt: Runtime): WorldView {
     heat,
     rivals,
     ...(market ? { market } : {}),
+    ...(rt.state.commerce ? { commerce: rt.state.commerce } : {}),
     id: rt.id,
     status: rt.status,
     sequence: rt.record.sequence,
@@ -254,10 +270,11 @@ async function create(deps: Deps, input: Extract<WorldRequest, { op: 'create-mat
     people.push({ ...pick, name: card.name, model: info.label });
   }
   const state = initial(input.company, people, randomInt(0x100000000));
+  if (input.market === 'commerce') state.commerce = initialCommerce();
   await deps.store.createGameMatch({
     matchId: id,
     game,
-    ruleVersion: pack ? 2 : 1,
+    ruleVersion: state.commerce ? 3 : pack ? 2 : 1,
     seats,
     state: pack ? openBusiness(state) : state,
     options: {
@@ -453,7 +470,7 @@ export function createWorldService(deps: Deps): RoutedGameService<WorldRequest> 
 
   async function act(run: Runtime, input: Extract<WorldRequest, { op: 'act' }>) {
     const cmd = input.command;
-    if (run.record.ruleVersion === 2 && !run.extra.catalog.length)
+    if (run.record.ruleVersion >= 2 && !run.extra.catalog.length)
       throw new GameCenterError('game-invalid-request');
     const worldTransfers: WorldTransfer[] = [];
     if (run.status !== 'active') throw new GameCenterError('game-not-active');
@@ -470,7 +487,14 @@ export function createWorldService(deps: Deps): RoutedGameService<WorldRequest> 
           cmd.kind === 'local'
             ? resolveTurn(run.state, task, worldTransfers)
             : { ...run.state, taskState: null };
-    } else if (cmd.kind === 'bid' || cmd.kind === 'buy-license' || cmd.kind === 'list') {
+    } else if (
+      cmd.kind === 'bid' ||
+      cmd.kind === 'buy-license' ||
+      cmd.kind === 'list' ||
+      cmd.kind === 'shop' ||
+      cmd.kind === 'hosting' ||
+      cmd.kind === 'promotion'
+    ) {
       next = businessCommand(run.state, cmd, worldTransfers);
     } else {
       if (task) throw new GameCenterError('game-rule');
@@ -510,7 +534,7 @@ export function createWorldService(deps: Deps): RoutedGameService<WorldRequest> 
           : undefined;
       const id = input.op === 'create-match' ? await create(deps, input) : input.matchId;
       const runtime = await load(id);
-      if (input.op === 'resume' && runtime.record.ruleVersion === 2) {
+      if (input.op === 'resume' && runtime.record.ruleVersion >= 2) {
         const pack = lockedPack(runtime.record);
         const present = input.webCatalog ? catalogIdentity(input.webCatalog) : null;
         if (!pack || !present || present.version !== pack.version || present.sha256 !== pack.sha256)

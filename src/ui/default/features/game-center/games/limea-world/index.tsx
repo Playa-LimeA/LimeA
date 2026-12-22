@@ -302,6 +302,22 @@ export default function WorldPage(props: GamePageProps & { managePack: () => voi
                     setIncoming(item.id);
                     open('staff');
                   },
+              w.commerce && w.market
+                ? {
+                    w: {
+                      company: w.company,
+                      day: w.day,
+                      cash: w.cash,
+                      closed: w.closed,
+                      projects: w.projects,
+                      followers: w.followers,
+                      market: w.market,
+                      commerce: w.commerce,
+                    },
+                    act,
+                    disabled: w.closed || !!task || busy,
+                  }
+                : undefined,
             )}
           {task && (
             <div className="lw-notice lw-glass" role="status">

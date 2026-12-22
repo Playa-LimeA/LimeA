@@ -11,6 +11,9 @@ import {
 } from './commissions.ts';
 import { initialDemand, settleDemand, photoChannel } from './demand.ts';
 import { channelNames } from '../../../shared/games/limea-world/brands.ts';
+import { hasCommerce, settleLicenses } from './commerce.ts';
+import { openHostingDay } from './hosting.ts';
+import { reservePromotions, createTraffic, clearPromotions } from './promotions.ts';
 
 interface PendingSale {
   project: number;
@@ -77,6 +80,12 @@ export function refreshBusiness(s: CommercialWorld) {
   m.profit = s.cash - initialCash - m.arrears;
   if (s.closed && m.verdict !== 'default') m.verdict = m.profit > 0 ? 'profit' : 'loss';
   refreshOffers(s, outstanding(s.economy));
+  if (hasCommerce(s) && !s.closed) {
+    m.held += reservePromotions(s);
+    for (const offer of m.offers) {
+      if (!offer.bid && !offer.blocked && offer.cost > s.cash - m.held) offer.blocked = 'cash';
+    }
+  }
 }
 
 function release(
@@ -109,6 +118,17 @@ function release(
     report.released += batch.total - returned;
   }
   s.economy.pending = s.economy.pending.filter((b) => b.until > day);
+  if (hasCommerce(s)) {
+    const bids = s.market.offers.reduce(
+      (sum, o) => sum + (o.bid && o.deadline > day ? o.cost : 0),
+      0,
+    );
+    const campaigns = s.commerce.promotions.campaigns.reduce((sum, c) => sum + c.held, 0);
+    s.market.held =
+      outstanding(s.economy) + (day <= lastDay ? s.market.wageReserve + bids + campaigns : 0);
+    clearPromotions(s, day, transfers);
+    settleLicenses(s, s.economy.demand, day);
+  }
 }
 
 function launch(s: CommercialWorld) {
@@ -129,7 +149,13 @@ function trade(s: CommercialWorld, report: MarketReport, transfers: WorldTransfe
   const { day, seed } = s;
   const allPublished = s.projects.filter((p) => p.status === 'sold');
   const listings = allPublished.filter((p) => !m.paused.includes(p.id));
-  const result = settleDemand(s.economy.demand, { day, seed, listings, allPublished });
+  const result = settleDemand(s.economy.demand, {
+    day,
+    seed,
+    listings,
+    allPublished,
+    ...(hasCommerce(s) ? { traffic: createTraffic(s, transfers) } : {}),
+  });
   transfers.push(...result.transfers);
   const originals = new Map(result.transfers.map((row) => [row.id, row]));
   for (const sale of result.sales) {
@@ -219,6 +245,13 @@ export function advanceBusiness(s: CommercialWorld, transfers: WorldTransfer[]) 
   trade(s, report, transfers);
   release(s, s.day, report, transfers);
   if (s.day === lastDay) closeMonth(s, report, transfers);
-  else s.day++;
+  else {
+    s.day++;
+    if (hasCommerce(s)) {
+      // 先给次日工资和未截止的报价留钱，随后才允许续费和新投放。
+      refreshOffers(s, outstanding(s.economy));
+      openHostingDay(s, transfers);
+    }
+  }
   s.market.reports.push(report);
 }

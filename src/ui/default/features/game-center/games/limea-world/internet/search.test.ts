@@ -2,6 +2,187 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { highlight, indexedText, search, type SearchDocument } from './search.ts';
 import { affinity, loadInterests, record, saveInterests } from './interests.ts';
+import { address, businessPage, navigate } from './browser.ts';
+import { browserHosts, mergeSites, querySponsor, visibleSponsors } from './commerce-list.ts';
+import {
+  commerceHosts,
+  publicCommerce,
+  serviceHosts,
+  type ShopWorld,
+} from '../../../../../../../shared/games/limea-world/commerce.ts';
+import {
+  initialHosting,
+  normalizeDomain,
+} from '../../../../../../../shared/games/limea-world/hosting.ts';
+import {
+  initialPromotions,
+  emptyReach,
+  type Placement,
+} from '../../../../../../../shared/games/limea-world/promotions.ts';
+
+test('经营服务地址可以回放，双入口原站、作品深链和旧档不变', () => {
+  const original = new Set(['job.world', 'codeharbor.world', 'aidorms.world']);
+  const idn = normalizeDomain('青柠小店.cn');
+  const services = new Set([...serviceHosts, idn, 'studio.pages.world']);
+  for (const host of services) {
+    const page = businessPage(host);
+    assert.deepEqual(navigate(address(page), original, services), page);
+    assert.equal(navigate(address(page), original).web, undefined);
+  }
+  assert.deepEqual(navigate('https://青柠小店.CN/', original, services), businessPage(idn));
+  assert.deepEqual(navigate('job.world', original, services), { site: 'edge', web: 'job.world' });
+  assert.equal(navigate('aidorms.world/#/work/night', original, services).article, 'night');
+  for (const input of [
+    'ads.world:443',
+    'https://x@ads.world',
+    'file://job.world/business',
+    'apps.world/offer',
+    'cloud.world?x',
+    'studio.pages.world#bad',
+    '青柠小店.cn/..',
+    'others.com',
+  ]) {
+    assert.deepEqual(navigate(input, original, services), { site: 'edge', query: input });
+  }
+});
+
+function publishedCompany() {
+  const w: ShopWorld = {
+    day: 3,
+    company: '青柠',
+    cash: 2000,
+    followers: 0,
+    closed: false,
+    projects: [
+      {
+        id: 1,
+        kind: 'product',
+        author: 'product',
+        title: '相册',
+        description: '公开介绍',
+        readme: '内部计划',
+        channel: 'forum',
+        status: 'sold',
+        cost: 100,
+        days: 1,
+        due: 2,
+        price: 39,
+        reach: 0,
+        orders: 0,
+        refunds: 0,
+        revenue: 0,
+        followers: 0,
+      },
+    ],
+    market: {
+      held: 0,
+      wageReserve: 0,
+      arrears: 0,
+      profit: 0,
+      verdict: 'running',
+      tools: false,
+      openSource: true,
+      rivals: [],
+      offers: [],
+      contracts: [],
+      reports: [],
+      paused: [],
+    },
+    commerce: {
+      hosting: initialHosting(),
+      promotions: initialPromotions(),
+      shop: { licenses: [], tried: [], installed: false, supported: false },
+    },
+  };
+  const { hosting } = w.commerce;
+  const host = 'album.top';
+  hosting.domains.push({ host, lease: 2, since: 3, until: 10 });
+  hosting.versions.push({ day: 3, version: 1, project: 1, title: '青柠相册', body: '公开产品页' });
+  hosting.live.push({ project: 1, version: 1, since: 3 });
+  return { w, host };
+}
+
+test('官网发布即能直达，保留期内地址栏仍能提示停用，域名释放后按关键词查询', () => {
+  const { w, host } = publishedCompany();
+  const visit = (value: string) => navigate(value, new Set(), browserHosts(w));
+  assert.equal(visit('https://studio.pages.world/').web, 'studio.pages.world');
+  assert.equal(visit(host).web, host);
+  for (const day of [10, 11]) {
+    w.day = day;
+    assert.equal(visit(host).web, host);
+    assert.ok(!commerceHosts(w).includes(host));
+    assert.ok(!publicCommerce(w).some((site) => site.host === host));
+  }
+  w.day = 12;
+  assert.deepEqual(visit(host), { site: 'edge', query: host });
+  assert.equal(visit('studio.pages.world').web, 'studio.pages.world');
+});
+
+test('官网次日才收录，搜索合并原站，推广按有效项目、官网版本和租期筛选', () => {
+  const { w, host } = publishedCompany();
+  const { promotions } = w.commerce;
+  assert.ok(commerceHosts(w).includes(host));
+  assert.ok(!publicCommerce(w).some((s) => s.host === host));
+  w.day++;
+  const pages = publicCommerce(w);
+  assert.match(pages.find((s) => s.host === host)!.body, /公开产品页/);
+  assert.ok(!JSON.stringify(pages).includes('内部计划'));
+  const original = {
+    ...pages.find((p) => p.host === 'job.world')!,
+    name: '人才网',
+    body: '旧站文章',
+    residents: ['老吴'],
+  };
+  const jobs = mergeSites([original], pages).filter((s) => s.host === original.host);
+  assert.equal(jobs.length, 1);
+  assert.equal(jobs[0]!.name, original.name);
+  assert.deepEqual(jobs[0]!.residents, original.residents);
+  assert.ok(jobs[0]!.body.endsWith(original.body));
+  const ad: Placement = {
+    kind: 'search',
+    title: '青柠相册',
+    keyword: 'AI',
+    host,
+    lease: 2,
+    version: 1,
+    project: 1,
+    sponsor: w.company,
+  };
+  const campaign = {
+    ...emptyReach(),
+    id: 1,
+    placement: ad,
+    start: 3,
+    end: 12,
+    bid: 5,
+    rank: 1,
+    daily: 100,
+    budget: 500,
+    held: 100,
+    accrued: 0,
+    spent: 0,
+  };
+  promotions.campaigns.push(campaign, {
+    ...campaign,
+    id: 2,
+    bid: 10,
+    placement: { ...ad, kind: 'video', host: 'apps.world' },
+  });
+  assert.equal(querySponsor(visibleSponsors(w), 'ai 修图')?.host, host);
+  assert.equal(querySponsor(visibleSponsors(w), '相册'), undefined);
+  assert.equal(promotions.campaigns[0]!.held, 100);
+  ad.version = 2;
+  assert.equal(visibleSponsors(w).length, 1);
+  ad.version = 1;
+  ad.lease = 3;
+  assert.equal(visibleSponsors(w).length, 1);
+  ad.lease = 2;
+  w.day = 10;
+  assert.equal(visibleSponsors(w).length, 1);
+  assert.ok(!commerceHosts(w).includes(host));
+  w.market.paused.push(1);
+  assert.equal(visibleSponsors(w).length, 0);
+});
 
 test('偏好只保留有限计数，五个游戏日减半，按局保存和清除', () => {
   const before = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');

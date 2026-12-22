@@ -2,11 +2,17 @@ import { publicAuthors, channelNames, rivalLabels } from '../../games/limea-worl
 import { chatZh, chatEn } from './limea-world-chat.ts';
 import { proposalsZh, proposalsEn } from './limea-world-proposals.ts';
 import { marketZh, marketEn } from './limea-world-market.ts';
+import { adsZh, adsEn } from './limea-world-ads.ts';
+import { shopZh, shopEn } from './limea-world-shop.ts';
+import { hostZh, hostEn } from './limea-world-host.ts';
 import { webZh, webEn } from './limea-world-web.ts';
 const zh = {
   ...chatZh,
   ...proposalsZh,
   ...marketZh,
+  ...adsZh,
+  ...shopZh,
+  ...hostZh,
   ...webZh,
   backList: '返回列表',
   backChat: '返回会话',
@@ -153,6 +159,9 @@ export const worldEn: Record<keyof typeof worldZh, string> = {
   ...chatEn,
   ...proposalsEn,
   ...marketEn,
+  ...adsEn,
+  ...shopEn,
+  ...hostEn,
   ...webEn,
   backList: 'Back to list',
   backChat: 'Back to chat',

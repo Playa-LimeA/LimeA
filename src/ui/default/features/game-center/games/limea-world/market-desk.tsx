@@ -183,6 +183,7 @@ export function MarketDesk({ w, market, client }: Market & Props) {
     disabled: client.busy || !!w.task || w.status !== 'active' || w.closed,
   };
   const available = w.cash - market.held;
+  const promotionReserve = w.commerce?.promotions.campaigns.reduce((n, c) => n + c.held, 0) ?? 0;
   const labels = {
     overview: t(w.closed ? 'finish' : 'marketOverview'),
     reports: t('marketReports'),
@@ -209,6 +210,7 @@ export function MarketDesk({ w, market, client }: Market & Props) {
         </span>
       </header>
       {market.held > 0 && <small>{t('marketHeldHint')}</small>}
+      {promotionReserve > 0 && <small>{t('shopHeld', { amount: money(promotionReserve) })}</small>}
       <div className="lw-line lw-market-pages" role="group" aria-label={t('money')}>
         {pages.map((name) => (
           <button

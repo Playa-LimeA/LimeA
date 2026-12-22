@@ -153,7 +153,7 @@ export function useWorld({ services, resumeMatchId }: GamePageProps) {
     leave,
     dismiss: () => setError(false),
     create: (company: string, assignments: Assignment[]) =>
-      transact({ op: 'create-match', market: true, company, assignments }),
+      transact({ op: 'create-match', market: 'commerce', company, assignments }),
     resume: (matchId: string) => transact({ op: 'resume', matchId }),
     act: (command: Command) =>
       world

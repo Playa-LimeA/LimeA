@@ -1473,6 +1473,39 @@ test(
               const home = await openEdge(net);
               assert.equal(net.url(), 'about:blank');
               await shot('edge', net);
+              for (const host of [
+                'apps.world',
+                'job.world',
+                'codeharbor.world',
+                'names.world',
+                'cloud.world',
+                'ads.world',
+                'creators.world',
+              ]) {
+                await home.locator('[data-service="' + host + '"]').click();
+                const site = net.locator('[data-commerce="' + host + '"]');
+                await site.waitFor();
+                if (host === 'apps.world') {
+                  await site.locator('[data-shop-try=rivalA]').click();
+                  await site.locator('[data-shop-trial=rivalA]').waitFor();
+                  await shot('commerce-apps', net);
+                  await site.locator('[data-shop-buy=rivalA]').click();
+                  await site.locator('[data-shop-buy=rivalA]').waitFor({ state: 'detached' });
+                  await site.locator('[data-shop-tab=shopReceipts]').click();
+                  await site.locator('[data-shop-refund]').click();
+                  await site.locator('[data-shop-refund]').waitFor({ state: 'detached' });
+                  await site.locator('[data-shop-tab=shopTools]').click();
+                  await site.getByText(/明天可再购|Available again tomorrow/).waitFor();
+                } else if (host === 'job.world' || host === 'codeharbor.world') {
+                  await net.locator('[data-original="' + host + '"]').click();
+                  await site.waitFor({ state: 'detached' });
+                  await net.locator('[data-service="' + host + '"]').click();
+                  await site.waitFor();
+                } else {
+                  await shot('commerce-' + host.split('.')[0], net);
+                }
+                await net.locator('[data-browser=home]').click();
+              }
               const address = await checkAddressRow(net);
               await address.fill('谷歌');
               await address.press('Enter');
@@ -2270,6 +2303,72 @@ test(
               for (let i = 4; i <= 30; i++) {
                 await page.locator('[data-action=advance]').click();
                 await page.locator(`[data-day="${i}"]`).waitFor();
+                if (i === 4) {
+                  const screen = await openComputer();
+                  await openEdge(screen);
+                  const url = screen.locator('[data-browser=address]');
+                  const visit = async (text: string) => {
+                    await url.fill(text);
+                    await url.press('Enter');
+                  };
+                  await visit('names.world');
+                  await screen.locator('[data-domain-input]').fill('qimu.top');
+                  await screen.locator('[data-hosting=register]').click();
+                  await screen.locator('[data-domain-lease]').waitFor();
+                  await visit('cloud.world');
+                  await screen.locator('[data-hosting=import]').setInputFiles({
+                    name: 'home.html',
+                    mimeType: 'text/html',
+                    buffer: Buffer.from(
+                      '<h1>小票管家</h1><p>让出差报销清单更整齐。</p><script>throw new Error("no-script")</script>',
+                    ),
+                  });
+                  await screen.waitForFunction(() =>
+                    document
+                      .querySelector<HTMLTextAreaElement>('textarea[data-hosting-body]')
+                      ?.value.includes('更整齐'),
+                  );
+                  await screen.locator('[data-hosting=publish]').click();
+                  await screen.locator('[data-hosting=unpublish]').waitFor();
+                  await shot('commerce-published', screen);
+                  await visit('ads.world');
+                  const campaign = screen.getByTestId('world-promotions');
+                  await campaign.locator('select').last().selectOption('qimu.top');
+                  await campaign.locator('form input[maxlength="24"]').fill('小票');
+                  await campaign.getByTestId('promotion-create').click();
+                  await campaign.getByTestId('promotion-stop-1').waitFor();
+                  await shot('commerce-promotion', screen);
+                  await visit('小票');
+                  await screen.locator('[data-sponsor=search]').click();
+                  const landing = screen.locator('[data-product-page]');
+                  await landing.waitFor();
+                  assert.match(await landing.innerText(), /更整齐/);
+                  assert.doesNotMatch(await landing.innerText(), /no-script/);
+                  assert.equal(await url.inputValue(), 'qimu.top');
+                  await shot('commerce-product', screen);
+                  await screen.close();
+                }
+                if (i === 9) {
+                  const screen = await openComputer();
+                  const windowHandle = await app.browserWindow(screen);
+                  await windowHandle.evaluate((win) => win.setContentSize(852, 570));
+                  await screen.waitForFunction(() => window.innerWidth <= 852);
+                  const edge = await openEdge(screen);
+                  await edge.locator('[data-service="apps.world"]').click();
+                  await screen.locator('[data-shop-product="3"]').waitFor();
+                  await screen.locator('[data-shop-tab=shopSales]').click();
+                  const shop = screen.locator('[data-commerce="apps.world"]');
+                  const filter = shop.locator('input[type=search]');
+                  await filter.fill('qimu.top');
+                  const item = shop.locator('[data-sale]').first();
+                  await item.locator('summary').click();
+                  assert.match(await item.innerText(), /更整齐/);
+                  await shot('commerce-receipt', screen);
+                  assert.ok(await shop.evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
+                  await filter.fill('zz-no-registered-order');
+                  assert.equal(await shop.locator('[data-sale]').count(), 0);
+                  await screen.close();
+                }
               }
               const report = page.locator('[data-action=advance]');
               await report.click();

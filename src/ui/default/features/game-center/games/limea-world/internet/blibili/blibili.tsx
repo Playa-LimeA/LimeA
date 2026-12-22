@@ -31,8 +31,14 @@ const homeIcon = picture('icons/home.svg');
 const hotIcon = picture('icons/hot.svg');
 const liveIcon = picture('icons/news.svg');
 
-type Props = { browser: Browser; entries: Entry[]; world: PublicWorld; search: ReactNode };
-type Listing = Pick<Props, 'browser' | 'entries'>;
+type Props = {
+  browser: Browser;
+  entries: Entry[];
+  world: PublicWorld;
+  search: ReactNode;
+  sponsor?: ReactNode;
+};
+type Listing = Pick<Props, 'browser' | 'entries' | 'sponsor'>;
 type CardProps = { item: Entry; browser: Browser };
 const count = new Intl.NumberFormat('zh-CN', { notation: 'compact', maximumFractionDigits: 1 });
 
@@ -232,7 +238,7 @@ function recommendations(entries: Entry[], head: Entry, offset: number) {
 // 前进和后退复用同一条浏览记录。重新打开同一地址会得到新的页面对象。
 const positions = new WeakMap<Browser['page'], { top: number; slide: number; offset: number }>();
 
-function Browse({ browser, entries }: Listing) {
+function Browse({ browser, entries, sponsor }: Listing) {
   const t = useWords();
   const { page } = browser;
   const list = useRef<HTMLDivElement>(null);
@@ -292,7 +298,7 @@ function Browse({ browser, entries }: Listing) {
         {visible.map((item, index) => (
           <Fragment key={item.id}>
             <Card item={item} browser={browser} />
-            {home && index === 2 && <AdSlot slot="home-feed" />}
+            {home && index === 2 && (sponsor ?? <AdSlot slot="home-feed" />)}
           </Fragment>
         ))}
       </div>
@@ -371,7 +377,7 @@ function Detail({ item, browser, entries }: Listing & { item: Entry }) {
   );
 }
 
-export function Blibili({ browser, world, entries, search }: Props) {
+export function Blibili({ browser, world, entries, search, sponsor }: Props) {
   const article = browser.page.article;
   const item = article ? entries.find((entry) => entry.id === article) : undefined;
   return (
@@ -380,7 +386,7 @@ export function Blibili({ browser, world, entries, search }: Props) {
       {item ? (
         <Detail browser={browser} entries={entries} item={item} />
       ) : (
-        <Browse browser={browser} entries={entries} />
+        <Browse browser={browser} entries={entries} sponsor={sponsor} />
       )}
     </div>
   );

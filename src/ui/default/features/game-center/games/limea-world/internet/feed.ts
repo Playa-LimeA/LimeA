@@ -29,7 +29,7 @@ export type Entry = {
   short?: ShortInfo;
   note?: NoteInfo;
   question?: QuestionInfo;
-  web?: WorldSite;
+  web?: Omit<WorldSite, 'load' | 'media'>;
 };
 function motif(text: string): Motif {
   if (/照片|拍|合影|毕业/.test(text)) return 'photo';

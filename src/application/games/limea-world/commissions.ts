@@ -1,4 +1,5 @@
 import type { WorldTransfer } from '../../ports/game-store.ts';
+import { effectiveLicense, serviceTerms } from '../../../shared/games/limea-world/commerce.ts';
 import {
   licensePrice,
   type MarketAction,
@@ -62,15 +63,16 @@ export function refreshOffers(s: Business, unsettled: number) {
     if (i < 0) continue;
     const id = w.kind === 'service' ? i + 1 : i + 13;
     const bid = previous.find((o) => o.id === id)?.bid;
-    if (bid) m.held += w.cost;
+    const terms =
+      w.kind === 'service' ? serviceTerms(s.commerce, m.tools) : { cost: w.cost, days: 2 };
+    if (bid) m.held += terms.cost;
     m.offers.push({
       id,
       kind: w.kind,
       title: w.titles[i]!,
       deadline: w.dates[i]!,
       budget: 4000,
-      days: w.kind === 'service' && !m.tools ? 4 : 2,
-      cost: w.cost,
+      ...terms,
       ...(bid ? { bid } : {}),
     });
   }
@@ -164,7 +166,8 @@ function compete(
     return o.budget - price + relevance + reputation;
   };
   const bids = registry.contractors.flatMap((v) => {
-    if (v.kind !== o.kind || v.cash < o.cost || v.busyUntil >= s.day) return [];
+    if (v.kind !== o.kind || v.cash < (o.kind === 'service' ? 400 : 500) || v.busyUntil >= s.day)
+      return [];
     const amount = 3100 + (draw(s.seed, o.id + ':price:' + v.id) % 901);
     return [{ provider: v.id, amount, score: score(v.id, amount, v.audience) }];
   });
@@ -176,6 +179,7 @@ function compete(
   )[0];
   if (!best) return;
   const won = best.provider === 'company';
+  const production = won ? o.cost : o.kind === 'service' ? 400 : 500;
   const due = s.day + o.days;
   if (o.bid)
     s.market.contracts.push({
@@ -187,10 +191,13 @@ function compete(
       due,
       status: won ? 'working' : 'lost',
     });
-  if (won) book(s, s.day, o.title + ' · 制作', -o.cost);
-  else {
+  if (won) {
+    book(s, s.day, o.title + ' · 制作', -o.cost);
+    const license = o.kind === 'service' && s.commerce && effectiveLicense(s.commerce);
+    if (license) license.used = true;
+  } else {
     const vendor = registry.contractors.find((v) => v.id === best.provider)!;
-    vendor.cash -= o.cost;
+    vendor.cash -= production;
     vendor.busyUntil = s.day + 2;
   }
   transfers.push({
@@ -198,7 +205,7 @@ function compete(
     from: best.provider,
     to: 'supplies',
     day: s.day,
-    amount: o.cost * 100,
+    amount: production * 100,
     kind: 'production',
   });
   registry.jobs.push({

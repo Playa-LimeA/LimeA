@@ -374,8 +374,11 @@ export function createGamesRepositories(db: DatabaseSync, transact: GamesTransac
         }
         if (row.sequence !== input.expectedSequence)
           return { ok: false as const, reason: 'conflict' as const, sequence: row.sequence };
-        if (input.worldTransfers?.length && (row.game !== 'limea-world' || row.rule_version !== 2))
-          throw new Error('只有澄湾市场规则第 2 版对局可以写入市场流水');
+        if (
+          input.worldTransfers?.length &&
+          (row.game !== 'limea-world' || ![2, 3].includes(row.rule_version))
+        )
+          throw new Error('只有澄湾市场规则第 2 版或第 3 版对局可以写入市场流水');
         const sequence = row.sequence + 1;
         db.prepare(
           `INSERT INTO game_actions(match_id, sequence, seat_id, actor, action, events, client_action_id, created_at)

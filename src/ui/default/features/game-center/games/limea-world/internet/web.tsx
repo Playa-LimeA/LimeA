@@ -3,10 +3,11 @@ import { worldSites, type WorldSite } from '../pack';
 import { useWords } from '../panels';
 import type { Browser } from './browser';
 import type { Entry } from './feed';
+import { mergeSites } from './commerce-list';
 
 export const hosts = () => new Set(worldSites().map((site) => site.host));
-export const webEntries = (): Entry[] =>
-  worldSites().map((web) => ({
+export const webEntries = (additions: NonNullable<Entry['web']>[] = []): Entry[] =>
+  mergeSites(worldSites(), additions).map((web) => ({
     id: 'web-' + web.host,
     site: 'edge',
     web,

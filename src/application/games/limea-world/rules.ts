@@ -30,11 +30,15 @@ import { hasProposalAction } from './proposal-target.ts';
 import { localRevision, revisionRequest, validateRevision } from './proposal-revision.ts';
 import { advanceBusiness, refreshBusiness, isBusiness, type Economy } from './economy.ts';
 import { adjustBusiness } from './commissions.ts';
+import { commerceAction, type CommercialAction } from './commerce.ts';
 import { photoChannel } from './demand.ts';
 import type { MarketAction } from '../../../shared/games/limea-world/market.ts';
 import type { WorldTransfer } from '../../ports/game-store.ts';
 
-export type Intent = Exclude<Command, MarketAction | { kind: 'cancel' | 'local' | 'retry' }>;
+export type Intent = Exclude<
+  Command,
+  MarketAction | CommercialAction | { kind: 'cancel' | 'local' | 'retry' }
+>;
 export interface Turn {
   id: string;
   command: Intent;
@@ -531,10 +535,16 @@ function nextDay(s: State, t: Turn) {
   }
 }
 
-export function businessCommand(prev: State, cmd: MarketAction, transfers: WorldTransfer[]) {
+export function businessCommand(
+  prev: State,
+  cmd: MarketAction | CommercialAction,
+  transfers: WorldTransfer[],
+) {
   const s = structuredClone(prev);
   requireRule(isBusiness(s) && !s.closed && !s.taskState);
-  adjustBusiness(s, cmd, transfers);
+  if (cmd.kind === 'shop' || cmd.kind === 'promotion' || cmd.kind === 'hosting')
+    commerceAction(s, cmd, transfers);
+  else adjustBusiness(s, cmd, transfers);
   refreshBusiness(s);
   return s;
 }

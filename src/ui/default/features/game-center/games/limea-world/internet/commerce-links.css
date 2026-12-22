@@ -1,0 +1,113 @@
+.wn-services {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  width: min(654px, 100%);
+  gap: 4px;
+  padding: 7px;
+  border-radius: 18px;
+  background: #fffefa;
+  border: 1px solid var(--lw-line);
+  box-shadow: var(--lw-lift);
+}
+.wn-services button {
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 8px 1px;
+  border-radius: 12px;
+}
+.wn-services img {
+  width: 34px;
+  height: 34px;
+  filter: var(--lw-sticker);
+}
+.wn-services button:hover img {
+  transform: rotate(-6deg);
+}
+.wn-service-page[data-original-mode='true'] {
+  height: 100%;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+}
+.wn-service-toggle {
+  display: flex;
+  justify-content: center;
+  padding: 6px;
+  gap: 4px;
+  background: white;
+  border-bottom: 1px solid var(--lw-line);
+}
+.wn-service-toggle button {
+  font-weight: 600;
+  border-radius: 9px;
+  padding: 6px 14px;
+}
+.wn-service-toggle button:is([aria-pressed='true'], :hover),
+.wn-services button:hover {
+  color: var(--lw-accent-ink);
+  background: var(--lw-accent-soft);
+}
+.wn-paid-hit {
+  display: grid;
+  text-align: left;
+  gap: 8px;
+  margin-bottom: 26px;
+  font-size: 14px;
+  color: #474e59;
+  overflow-wrap: anywhere;
+}
+.wn-paid-hit small {
+  display: inline-block;
+  margin-right: 10px;
+  padding: 1px 5px;
+  color: #785210;
+  background: #fff2cb;
+  border-radius: 5px;
+}
+.wn-paid-hit b {
+  color: var(--link);
+  font-size: 20px;
+  font-weight: 500;
+}
+.wn-paid-hit b svg {
+  display: inline;
+}
+.wn-paid-hit:hover b,
+.wn-paid-video:hover .bv-title {
+  text-decoration: underline;
+}
+.bv-grid .wn-paid-video {
+  align-items: stretch;
+  text-align: left;
+}
+.wn-paid-video .bv-ad-art {
+  display: flex;
+  align-items: center;
+  gap: 6%;
+  padding: 6%;
+  background: #eae5ff var(--lw-dots) 0 0 / 14px 14px;
+  border: 1px solid var(--lw-line);
+  border-radius: 11px;
+}
+.wn-paid-video .bv-ad-art img {
+  width: 32%;
+  height: auto;
+  filter: var(--lw-sticker);
+  transform: rotate(-8deg);
+}
+.wn-paid-video .bv-ad-art b {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  color: var(--lw-accent-ink);
+  font-size: clamp(15px, 1.5cqw, 28px);
+  line-height: 1.3;
+}
+@container (max-width: 640px) {
+  .wn-services {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}

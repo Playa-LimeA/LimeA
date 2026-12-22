@@ -8,6 +8,7 @@ import type { AssetItem, AssetLibrary } from './asset-library';
 import { AssetManager } from './asset-manager';
 import { useBrowser, type Page, type PublicWorld } from './browser';
 import { Market } from './market';
+import type { CommerceDesk } from './commerce-desk';
 import { ProjectFolders, type Directory, type FolderEntry } from './project-folders';
 
 function ComputerButtons({ popup }: { popup: Window }) {
@@ -117,6 +118,7 @@ export function useComputer(matchId: string | undefined) {
     folders: readonly FolderEntry[],
     library: AssetLibrary,
     onUse?: (item: AssetItem) => void,
+    desk?: CommerceDesk,
   ) {
     if (!popup || popup.closed) return null;
     const title = t('market') + ' · ' + world.company;
@@ -128,6 +130,7 @@ export function useComputer(matchId: string | undefined) {
             matchId={session!.matchId}
             browser={browser}
             world={world}
+            desk={desk}
             onProjects={() => setDirectory('root')}
             onAssets={() => setDirectory('assets')}
           >

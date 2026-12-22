@@ -2,7 +2,8 @@ import {
   platforms,
   sites,
   type Site,
-} from '../../../../../../../shared/games/limea-world/web-directory';
+} from '../../../../../../../shared/games/limea-world/web-directory.ts';
+import { normalizeDomain } from '../../../../../../../shared/games/limea-world/hosting.ts';
 export { sites, type Site };
 import { useCallback, useState } from 'react';
 import type { WorldView } from '../../../../../../../shared/games/limea-world/world';
@@ -16,8 +17,16 @@ export type Page = {
   article?: string;
   filter?: string;
 };
+export function hasOriginal(host: string) {
+  return host === 'job.world' || host === 'codeharbor.world';
+}
+export function businessPage(host: string): Page {
+  return { site: 'edge', web: host, ...(hasOriginal(host) && { filter: 'business' }) };
+}
 export function address(page: Page) {
   if (page.site === 'desktop') return '';
+  if (page.web && page.filter === 'business' && hasOriginal(page.web))
+    return page.web + '/business';
   if (page.web) return page.web + (page.article ? '/#/work/' + page.article : '');
   return (
     sites[page.site].host +
@@ -33,7 +42,11 @@ export function address(page: Page) {
             : '')
   );
 }
-export function navigate(raw: string, hosts: ReadonlySet<string>): Page {
+export function navigate(
+  raw: string,
+  hosts: ReadonlySet<string>,
+  commerce?: ReadonlySet<string>,
+): Page {
   const input = raw.trim().slice(0, 2048);
   const match =
     /^(?:https?:\/\/)?(?:www\.)?([a-z]+)\.world\/(post|search|channel)(?:\/|\?)(.*)$/i.exec(input);
@@ -59,6 +72,13 @@ export function navigate(raw: string, hosts: ReadonlySet<string>): Page {
   const work = /^([a-z0-9-]+\.world)\/?#\/work\/([a-z0-9-]+)$/.exec(key);
   if (work && hosts.has(work[1]!)) return { site: 'edge', web: work[1]!, article: work[2]! };
   if (hosts.has(key)) return { site: 'edge', web: key };
+  if (commerce) {
+    // 只解析游戏内地址，不允许任意路径、端口、凭据或跨到外部浏览器。
+    const service = key.endsWith('/business') && key.slice(0, -'/business'.length);
+    if (service && hasOriginal(service) && commerce.has(service)) return businessPage(service);
+    const host = commerce.has(key) ? key : normalizeDomain(key);
+    if (host && commerce.has(host)) return businessPage(host);
+  }
   const known = destinations.find((id) => {
     const s = sites[id];
     return [s.name, s.host, s.host + '.world', ...s.alias.split(' ')].some(

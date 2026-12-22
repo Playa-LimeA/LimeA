@@ -44,7 +44,7 @@ export const marketZh = {
   marketContent: '至少有一份分发中的作品才能接商单。',
   marketKeepContent: '商单截标前需保留一份作品，可以先撤回报价。',
   marketLicense: '批量修图授权',
-  marketLicenseHint: '一次采购，本局新接外包的工期从 4 天缩短到 2 天。',
+  marketLicenseHint: '一次采购，本局新接的修图外包只需 2 天。已签合同的工期不变。',
   marketBuy: '采购并扣款 {{amount}}',
   marketOwned: '已购入 · 本局有效',
   marketListings: '软件与作品',
@@ -122,7 +122,8 @@ export const marketEn: Record<keyof typeof marketZh, string> = {
   marketContent: 'You need at least one live work to bid for sponsorships.',
   marketKeepContent: 'Keep one work live until sponsorship bids close, or withdraw your bid first.',
   marketLicense: 'Batch retouching license',
-  marketLicenseHint: 'Buy once to cut new service jobs from 4 days to 2 for this run.',
+  marketLicenseHint:
+    'New retouching jobs take 2 days after purchase. Signed contracts keep their original deadlines.',
   marketBuy: 'Buy for {{amount}}',
   marketOwned: 'Licensed for this run',
   marketListings: 'Software & content',

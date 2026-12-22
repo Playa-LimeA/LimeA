@@ -1,0 +1,143 @@
+.wn-service-page .ws-store {
+  max-width: 1080px;
+  margin: clamp(14px, 4cqw, 52px) auto;
+  width: 94%;
+  background: #fff;
+  border: 1px solid var(--lw-line);
+  box-shadow: var(--lw-lift);
+  padding: clamp(16px, 3cqw, 36px);
+  border-radius: 12px 24px 9px 16px;
+  color: var(--lw-ink);
+  overflow-wrap: anywhere;
+}
+.ws-store > header,
+.ws-store nav,
+.ws-list article {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.ws-store > header {
+  border-bottom: 1px dashed var(--lw-accent-line);
+  padding-bottom: 20px;
+  margin-bottom: 20px;
+}
+.ws-store > header > img {
+  width: 60px;
+  transform: rotate(-6deg);
+  filter: var(--lw-sticker);
+}
+.ws-store > header > div:last-child {
+  text-align: right;
+  margin-left: auto;
+}
+.ws-store > header strong,
+.ws-store .ws-list strong {
+  color: var(--lw-accent-ink);
+}
+.ws-store h2 {
+  font-size: 24px;
+  line-height: 1.2;
+}
+.ws-store h3 {
+  font-size: 16px;
+}
+.ws-store :is(p, small) {
+  color: var(--lw-sub);
+  line-height: 1.7;
+}
+.ws-store p {
+  margin: 10px 0;
+}
+.ws-store :is(header, .ws-list) small {
+  display: block;
+  font-size: 13px;
+}
+.ws-store nav {
+  margin-bottom: 18px;
+  gap: 7px;
+}
+.wn-service-page .ws-store :is(button, input) {
+  padding: 7px 12px;
+  font-size: 13px;
+  font-weight: 600;
+  border: 1px solid var(--lw-line);
+  border-radius: 10px;
+  background-color: #fff;
+  color: var(--lw-ink);
+}
+.wn-service-page .ws-store button[aria-pressed='true'],
+.wn-service-page .ws-store button:hover:enabled {
+  color: var(--lw-accent-ink);
+  background-color: var(--lw-accent-soft);
+  border-color: var(--lw-accent-line);
+}
+.wn-service-page .ws-store button.lw-primary {
+  background: var(--primary);
+  color: var(--primary-foreground);
+  border-color: transparent;
+}
+.ws-store .lw-market-spread {
+  align-items: start;
+}
+.ws-store aside {
+  display: grid;
+  gap: 16px;
+  justify-items: start;
+}
+.ws-store aside .lw-market-license {
+  width: 100%;
+}
+.ws-list article {
+  padding: 18px 0;
+}
+.ws-list input[type='search'] {
+  flex: 1;
+  min-width: 0;
+}
+.ws-list details {
+  font-size: 13px;
+  margin-top: 6px;
+}
+.ws-list summary {
+  cursor: pointer;
+  color: var(--lw-accent-ink);
+  margin-bottom: 4px;
+}
+.ws-list details[open] {
+  padding: 10px 12px;
+  border-left: 3px solid var(--lw-accent-line);
+  background: var(--lw-sheet);
+}
+.ws-list details p {
+  white-space: pre-line;
+}
+.ws-list .ws-product {
+  flex: 1;
+  min-width: min(180px, 100%);
+}
+.ws-list .ws-product p {
+  margin: 3px 0;
+}
+.ws-list article + article {
+  border-top: 1px solid var(--lw-line);
+}
+.ws-list article > :last-child {
+  margin-left: auto;
+}
+.ws-store .lw-line {
+  flex-wrap: wrap;
+}
+@container (max-width:850px) {
+  .ws-store .lw-market-spread {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@container (max-width:490px) {
+  .ws-store > header > div:last-child,
+  .ws-list article > :last-child {
+    margin-left: 0;
+    text-align: left;
+  }
+}

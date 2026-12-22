@@ -2041,6 +2041,96 @@ test('新局拒绝缺少内容的请求，旧档拒绝经营指令，损坏存�
 });
 
 test(
+  '经营第三版实包跨重启还原官网与授权，广告、商单和退款按原单落账',
+  { skip: !packPaths.length && '指定 LIMEA_WORLD_PACK 验证资源' },
+  async (t) => {
+    const f = await fixture(t, async () => assert.fail());
+    const blob = new Blob([await readFile(packPaths[0]!)]);
+    const pack = supportedPacks.find((p) => p.bytes === blob.size)!;
+    const webCatalog = await packWebCatalog((await openPack(blob, pack)).files);
+    let w = await f.run({
+      op: 'create-match',
+      company: '澄湾影像',
+      market: 'commerce',
+      assignments: [],
+      webCatalog,
+    });
+    assert.equal((await f.store.getGameMatch(w.id))!.ruleVersion, 3);
+    const price = w.market!.rivals[0]!.price;
+    const cmd = { kind: 'shop', action: { op: 'buy', vendor: 'rivalA', price } } as const;
+    const key = randomUUID();
+    const [purchase, replay] = await Promise.all([f.action(w, cmd, key), f.action(w, cmd, key)]);
+    assert.deepEqual(purchase, replay);
+    assert.equal(purchase.cash, 100000 - price);
+    w = await f.action(purchase, { kind: 'shop', action: { op: 'refund', order: 1 } });
+    assert.equal(w.cash, 100000);
+    await assert.rejects(
+      f.action(w, { kind: 'shop', action: { op: 'refund', order: 1 } }),
+      /game-rule/,
+    );
+    w = await f.action(w, { kind: 'approve', project: 1, channel: 'forum' });
+    for (let i = 0; i < 4; i++) w = await f.action(w, { kind: 'advance' });
+    const host = 'lemonphoto.top';
+    const register = { kind: 'hosting', action: { op: 'register', host, price: 10 } } as const;
+    w = await f.action(w, register);
+    await assert.rejects(f.action(w, register), /game-rule/);
+    w = await f.action(w, {
+      kind: 'hosting',
+      action: {
+        op: 'publish',
+        project: 1,
+        title: '澄湾合影助手',
+        body: '合影里有人眨眼？从连拍里找回那一帧。',
+      },
+    });
+    w = await f.action(w, {
+      kind: 'promotion',
+      action: 'create',
+      channel: 'search',
+      project: 1,
+      host,
+      bid: 3,
+      daily: 60,
+      total: 180,
+      keyword: '合影',
+    });
+    w = await f.action(w, {
+      kind: 'promotion',
+      action: 'book',
+      project: 1,
+      host,
+      creator: 'blogA',
+    });
+    const saved = w.commerce;
+    await f.restart();
+    w = await f.run({ op: 'resume', matchId: w.id, webCatalog });
+    assert.deepEqual(w.commerce, saved);
+    for (let i = 5; i <= 30; i++) w = await f.action(w, { kind: 'advance' });
+    assert.equal(w.status, 'finished');
+    assert.equal(w.market!.held, 0);
+    assert.equal(w.calls, 0);
+    assert.ok(w.commerce!.promotions.campaigns[1]!.spent > 0);
+    assert.doesNotMatch(JSON.stringify(w), /"economy"|"contractors"|"seed"/);
+    const db = new DatabaseSync(f.databasePath, { readOnly: true });
+    try {
+      const summary = db
+        .prepare(
+          `SELECT SUM(CASE WHEN to_account='company' THEN amount WHEN from_account='company' THEN -amount ELSE 0 END) AS net,
+        SUM(kind='promotion') AS ads, SUM(kind='refund' AND reference='software:1') AS refunds
+        FROM world_transfers WHERE match_id=?`,
+        )
+        .get(w.id)!;
+      assert.equal(summary.net, (w.cash - 100000) * 100);
+      assert.equal(summary.refunds, 1);
+      assert.ok(Number(summary.ads) > 0);
+      assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
+    } finally {
+      db.close();
+    }
+  },
+);
+
+test(
   '实包新局锁定内容，恢复后按原单退款，并发提交只扣一次，整局现金与数据库对账',
   { skip: !packPaths.length && '指定 LIMEA_WORLD_PACK 验证资源' },
   async (t) => {
