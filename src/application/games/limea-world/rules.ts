@@ -11,6 +11,7 @@ import {
   type Command,
   type Role,
   type World,
+  type WorldReplyFailure,
   type Project,
   type Channel,
 } from '../../../shared/games/limea-world/world.ts';
@@ -54,6 +55,7 @@ export interface Turn {
   actors: Role[];
   answers: Partial<Record<Role, ResponseData>>;
   failed: boolean;
+  failure?: WorldReplyFailure;
 }
 export interface State extends World {
   economy?: Economy;

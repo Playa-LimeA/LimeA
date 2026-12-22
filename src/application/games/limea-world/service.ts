@@ -1,5 +1,6 @@
 import { randomInt, randomUUID } from 'node:crypto';
 import { z } from 'zod';
+import { chatReplySchema } from '../../../shared/games/limea-world/chat-reply.ts';
 import type { ReplyTable } from '../../../shared/games/reply-table.ts';
 import type { ChatPost, ListAssets } from '../../../shared/games/limea-world/chat-post.ts';
 import type {
@@ -13,6 +14,7 @@ import {
   staff,
   type Role,
   type WorldRequest,
+  type WorldReplyFailure,
   type WorldSummary,
   type WorldView,
 } from '../../../shared/games/limea-world/world.ts';
@@ -32,7 +34,9 @@ import {
   type SeatModelAssignment,
 } from '../kernel/model-calls.ts';
 import {
+  chatAnswer,
   decisionReply,
+  isGreeting,
   prompt,
   proposalReply,
   revisionReply,
@@ -83,6 +87,21 @@ type Live = {
 type Runtime = MatchRuntime<State, Live>;
 const game = 'limea-world';
 const now = () => Date.now();
+
+// 存档和界面只用固定分类，不能带出供应商错误原文、工具参数或角色提示。
+function replyFailure(error: unknown): WorldReplyFailure | undefined {
+  if (!(error instanceof Error)) return;
+  if (error.name === 'TimeoutError' || error.message === 'private-model-idle-timeout')
+    return 'timeout';
+  if (error.message === 'game-model-unavailable') return 'unavailable';
+  if (error.message === 'private-model-request-failed') return 'request';
+  if (
+    /^(game-reply-invalid-|private-model-(invalid-result|output-limit|incomplete))/.test(
+      error.message,
+    )
+  )
+    return 'format';
+}
 function supportsMatch(record: GameMatchRecord) {
   const state = record.state as State | null;
   if (!state || !Array.isArray(state.projects) || !Number.isInteger(state.day)) return false;
@@ -252,6 +271,7 @@ function view(rt: Runtime): WorldView {
       t && role
         ? {
             failed: t.failed,
+            ...(t.failed && t.failure ? { failure: t.failure } : {}),
             role,
             ...(work ? { work } : {}),
             step: batch ? batch.index + 1 : Object.keys(t.answers).length + 1,
@@ -384,13 +404,17 @@ export function createWorldService(deps: Deps): RoutedGameService<WorldRequest> 
     const catalog = run.extra.catalog;
     const current = () =>
       run.status === 'active' && run.state.taskState?.id === id && !run.state.taskState.failed;
-    async function fail() {
+    async function fail(error?: unknown) {
       await rt
         .serial(run, async () => {
           if (!current()) return;
+          const failure = replyFailure(error);
           await rt.commit(
             run,
-            { ...run.state, taskState: { ...run.state.taskState!, failed: true } },
+            {
+              ...run.state,
+              taskState: { ...run.state.taskState!, failed: true, ...(failure ? { failure } : {}) },
+            },
             { actor: 'system', seat: null, action: { op: 'interrupted' } },
           );
           rt.publish(run);
@@ -438,7 +462,9 @@ export function createWorldService(deps: Deps): RoutedGameService<WorldRequest> 
             const decision = post ? undefined : decisionTarget(run.state, task, seat);
             // 每个尚未发言的席位（含当前发言者）至少保留一次模型调用。
             const spare = remaining(run) - task.actors.filter((r) => !task.answers[r]).length;
-            const allowFollowup = task.command.kind === 'ask' && !decision && spare > 0;
+            const chat = task.command.kind === 'ask';
+            const greeting = isGreeting(task);
+            const allowFollowup = chat && !greeting && !decision && spare > 0;
             const web =
               allowFollowup &&
               !post &&
@@ -494,10 +520,10 @@ export function createWorldService(deps: Deps): RoutedGameService<WorldRequest> 
               round: run.state.day,
               prompt: prompt(run.state, task, seat, allowFollowup, !!web),
               ...(web ? { web } : {}),
-              schema: z.toJSONSchema(response),
+              schema: z.toJSONSchema(chat ? chatReplySchema : response),
               timeoutMs: 45000,
               ...(live ? { onReplyPreview: live.update } : {}),
-              ...(canSubmitProposal(run.state, task, seat) ? { submitProposal } : {}),
+              ...(!greeting && canSubmitProposal(run.state, task, seat) ? { submitProposal } : {}),
               ...(publisher && post.kind === 'publish' ? { publishPost } : {}),
               ...(publisher && allowFollowup && (post.kind === 'assets' || !post.attachmentId)
                 ? { listAssets }
@@ -514,7 +540,9 @@ export function createWorldService(deps: Deps): RoutedGameService<WorldRequest> 
                 : {}),
               signal,
             }).finally(live?.stop);
-            const answer: ResponseData = response.parse(raw);
+            const answer: ResponseData = chat
+              ? chatAnswer(raw, submission?.reply)
+              : response.parse(raw);
             if (table) answer.table = table;
             if (post?.kind === 'assets' && assets?.ids.length) answer.assets = assets;
             if (submission) {
@@ -540,8 +568,8 @@ export function createWorldService(deps: Deps): RoutedGameService<WorldRequest> 
               rt.publish(run);
             });
           }
-        } catch {
-          if (!signal.aborted) await fail();
+        } catch (error) {
+          if (!signal.aborted) await fail(error);
         }
       },
     });
@@ -578,7 +606,8 @@ export function createWorldService(deps: Deps): RoutedGameService<WorldRequest> 
       if (!task || (cmd.kind !== 'cancel' && !task.failed)) throw new GameCenterError('game-rule');
       if (cmd.kind === 'retry') {
         if (remaining(run, task.work) <= 0) throw new GameCenterError('game-rule');
-        next = { ...run.state, taskState: { ...task, id: randomUUID(), failed: false } };
+        const { failure: _failure, ...pending } = task;
+        next = { ...run.state, taskState: { ...pending, id: randomUUID(), failed: false } };
       } else
         next =
           cmd.kind === 'local'

@@ -241,6 +241,8 @@ export interface World {
   heat: Record<Channel, number>;
   rivals: { name: string; score: number }[];
 }
+export type WorldReplyFailure = 'unavailable' | 'request' | 'timeout' | 'format';
+
 export interface WorldView extends World {
   usage?: Usage;
   id: string;
@@ -251,6 +253,7 @@ export interface WorldView extends World {
     work?: JudgementRole | 'order' | 'build';
     role: Role;
     failed: boolean;
+    failure?: WorldReplyFailure;
     step: number;
     total: number;
     room?: ChatRoom;

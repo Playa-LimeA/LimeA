@@ -20,6 +20,7 @@ import {
   type JudgementBatch,
 } from '../../application/games/limea-world/judgements.ts';
 import { DEFAULT_USER_PROFILE } from '../../shared/contracts/user-profile.ts';
+import { chatReplySchema } from '../../shared/games/limea-world/chat-reply.ts';
 import { listAssetsName, publishPostName } from '../../shared/games/limea-world/chat-post.ts';
 import {
   approveProposalName,
@@ -48,7 +49,7 @@ const proposal = {
 const table = { title: '预算', columns: ['项目', '金额'], rows: [['跟拍', '3000']] };
 
 // 只替换供应商网络响应。工具声明、增量参数、回执都走实际协议适配和私有驱动。
-function toolStream(name: string, args: unknown) {
+function chatStream(deltas: unknown[], reason = 'stop') {
   function frame(delta: unknown, finish_reason: string | null = null) {
     return (
       'data: ' +
@@ -62,6 +63,13 @@ function toolStream(name: string, args: unknown) {
       '\n\n'
     );
   }
+  return new Response(
+    deltas.map((delta) => frame(delta)).join('') + frame({}, reason) + 'data: [DONE]\n\n',
+    { headers: { 'content-type': 'text/event-stream' } },
+  );
+}
+
+function toolStream(name: string, args: unknown) {
   const text = JSON.stringify(args);
   const split = Math.max(1, text.indexOf('试点'));
   const first = {
@@ -71,12 +79,9 @@ function toolStream(name: string, args: unknown) {
     function: { name, arguments: text.slice(0, split) },
   };
   const last = { index: 0, function: { arguments: text.slice(split) } };
-  return new Response(
-    frame({ role: 'assistant', tool_calls: [first] }) +
-      frame({ tool_calls: [last] }) +
-      frame({}, 'tool_calls') +
-      'data: [DONE]\n\n',
-    { headers: { 'content-type': 'text/event-stream' } },
+  return chatStream(
+    [{ role: 'assistant', tool_calls: [first] }, { tool_calls: [last] }],
+    'tool_calls',
   );
 }
 
@@ -123,6 +128,116 @@ function company() {
     1,
   );
 }
+
+test('员工私聊、会议接收完整工具名、短名、旧格式和正常结束的短文本，同一请求只发一次', async () => {
+  const legacy = {
+    note,
+    title: '简报',
+    price: 29,
+    cost: 3000,
+    channel: 'forum',
+    pick: 0,
+    score: 50,
+  };
+  const state = company();
+  const turn = plan(state, { kind: 'ask', role: 'meeting', text: '都在吗？' }, 'greeting', 0);
+  for (const reply of [
+    () => toolStream(respond, { note }),
+    () => toolStream('respond', { note }),
+    () => toolStream(respond, legacy),
+    () =>
+      chatStream([
+        { role: 'assistant', reasoning_content: '内部推理' },
+        { content: '先做' },
+        { content: '试点' },
+      ]),
+    () => chatStream([{ role: 'assistant', content: JSON.stringify(legacy) }]),
+    () =>
+      chatStream([
+        { role: 'assistant', content: '```json\n' + JSON.stringify({ note }) + '\n```' },
+      ]),
+  ]) {
+    const { requests, observed } = await captureDriver(reply);
+    const driver = withGameReplyTools(observed, { worldChat: true });
+    const result = await createPrivateModel(driver, new AbortController().signal, 10000, {
+      singleAttempt: true,
+    }).request({
+      inheritCharacter: true,
+      prompt: prompt(state, turn, 'product'),
+      outputSchema: z.toJSONSchema(chatReplySchema) as never,
+    });
+    assert.deepEqual(result.value, { note });
+    assert.equal(requests.length, 1);
+    assert.deepEqual(
+      requests[0]!.tools.map((tool) => tool.function.name),
+      [respond],
+    );
+    assert.deepEqual(Object.keys(requests[0]!.tools[0]!.function.parameters.properties), ['note']);
+    assert.match(JSON.stringify(requests[0]!.messages), /plugin_0000000000000000_respond/);
+  }
+});
+
+test('没有业务工具时仍拒绝多调用、越权、残缺输出、推理和非正常结束，不回退到伴随正文', async () => {
+  const body = { role: 'assistant', content: JSON.stringify({ note }) };
+  const tool = (name: string, index: number) => ({
+    index,
+    id: 'call' + index,
+    type: 'function',
+    function: { name, arguments: body.content },
+  });
+  for (const reply of [
+    () => chatStream([{ ...body, tool_calls: [tool(respond, 0), tool(respond, 1)] }], 'tool_calls'),
+    () => chatStream([{ ...body, tool_calls: [tool(approveProposalName, 0)] }], 'tool_calls'),
+    () => toolStream('respond', { note, approval: { projectId: 1 } }),
+    () => toolStream(respond, { note, post: { title: '发文' } }),
+    () => chatStream([body], 'content_filter'),
+    () => chatStream([body], 'tool_calls'),
+    () => chatStream([{ content: '这还没说完' }], 'length'),
+    () => chatStream([{ content: '{"note":"断了' }]),
+    () => chatStream([{ content: '<think>内部推理</think>' }]),
+    () => chatStream([{ content: '字'.repeat(361) }]),
+  ]) {
+    const { requests, observed } = await captureDriver(reply);
+    const driver = withGameReplyTools(observed, { worldChat: true });
+    await assert.rejects(
+      createPrivateModel(driver, new AbortController().signal, 10000, {
+        singleAttempt: true,
+      }).request({
+        inheritCharacter: true,
+        prompt: '都在吗？',
+        outputSchema: z.toJSONSchema(chatReplySchema) as never,
+      }),
+      /game-reply-invalid|private-model/,
+    );
+    assert.equal(requests.length, 1);
+  }
+});
+
+test('只有实际调用已注册的提案工具才提交，动作回执只返回正文', async () => {
+  for (const submit of [false, true]) {
+    let accepted = 0;
+    const { requests, observed } = await captureDriver(() =>
+      submit ? toolStream(submitProposalName, { note, proposal }) : chatStream([{ content: note }]),
+    );
+    const driver = withGameReplyTools(observed, {
+      worldChat: true,
+      submitProposal(value) {
+        accepted++;
+        return proposalReply(value, 'product').reply;
+      },
+    });
+    const result = await createPrivateModel(driver, new AbortController().signal, 10000, {
+      singleAttempt: true,
+    }).request({
+      inheritCharacter: true,
+      prompt: '请提交一份提案',
+      outputSchema: z.toJSONSchema(chatReplySchema) as never,
+    });
+    assert.deepEqual(result.value, { note });
+    assert.equal(accepted, submit ? 1 : 0);
+    assert.equal(requests.length, 1);
+  }
+});
 
 test('私有驱动支持直接发帖和先查一次素材再发帖，流式预览只显示给老板的回复', async () => {
   for (const lookup of [false, true]) {

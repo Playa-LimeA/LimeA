@@ -2035,6 +2035,86 @@ const directorNewGame = {
   market: 'director',
   assignments: [],
 } as const;
+
+test('四人会议只用正文回应问候，出错后重开存档只重试中断的员工', worldPackTest, async (t) => {
+  const inputs: Parameters<GameModelGateway['request']>[0][] = [];
+  const f = await fixture(t, async (req) => {
+    inputs.push(req);
+    if (inputs.length === 2) throw new Error('game-reply-invalid-tool');
+    return { value: { note: '在场回复' + inputs.length } };
+  });
+  const webCatalog = await directorCatalog();
+  const roles = ['assistant', 'product', 'studio', 'growth'] as const;
+  let w = await f.run({
+    ...directorNewGame,
+    webCatalog,
+    assignments: roles.map((role) => ({ role, characterId: 'c1', instruction: '' })),
+  });
+  const { cash, projects, posts } = w;
+  await f.action(w, { kind: 'ask', role: 'meeting', text: '都在吗？' });
+  w = await f.wait((v) => !!v.task?.failed);
+  assert.equal(w.task?.failure, 'format');
+  assert.equal(w.task?.role, 'product');
+  assert.equal(w.calls, 2);
+  await f.restart();
+  w = await f.run({ op: 'resume', matchId: w.id, webCatalog });
+  assert.equal(w.task?.failure, 'format');
+  w = await f.action(w, { kind: 'retry' });
+  assert.equal(w.task?.failure, undefined);
+  w = await f.wait((v) => !v.task || v.task.failed);
+  assert.equal(w.task, null);
+  assert.equal(w.calls, 5);
+  assert.equal(w.usage!.team, 5);
+  assert.equal(w.cash, cash);
+  assert.deepEqual(w.projects, projects);
+  assert.deepEqual(w.posts, posts);
+  assert.deepEqual(
+    w.messages.slice(-5).map((m) => m.text),
+    ['都在吗？', '在场回复1', '在场回复3', '在场回复4', '在场回复5'],
+  );
+  for (const req of inputs) {
+    assert.ok(req.worldChat && req.singleAttempt);
+    assert.deepEqual(req.outputSchema.required, ['note']);
+    assert.match(req.prompt, /plugin_0000000000000000_respond/);
+    assert.doesNotMatch(req.prompt, /cost=3000|search_world|submit_proposal|"market"|"cash"/);
+    assert.ok(!req.web && !req.beginTableReply && !req.submitProposal && !req.publishPost);
+  }
+  assert.match(inputs[2]!.prompt, /在场回复1/);
+  await f.action(w, { kind: 'ask', role: 'assistant', text: '在吗？帮我查一下澄湾的新品' });
+  w = await f.wait((v) => !v.task || v.task.failed);
+  assert.equal(w.task, null);
+  assert.ok(inputs[5]!.web && inputs[5]!.beginTableReply);
+});
+
+test('模型请求、配置、超时和未知错误只向玩家提供固定的错误类别', async (t) => {
+  const cases = [
+    [new Error('private-model-request-failed'), 'request'],
+    [new Error('game-model-unavailable'), 'unavailable'],
+    [new DOMException('sensitive', 'TimeoutError'), 'timeout'],
+    [new Error('sensitive'), undefined],
+  ] as const;
+  let i = 0;
+  const f = await fixture(t, async () => {
+    throw cases[i++]![0];
+  });
+  let w = await f.run({
+    op: 'create-match',
+    company: '海岛',
+    assignments: [{ role: 'assistant', characterId: 'c1', instruction: '' }],
+  });
+  for (const [, failure] of cases) {
+    await f.action(
+      w,
+      w.task ? { kind: 'retry' } : { kind: 'ask', role: 'assistant', text: '你好' },
+    );
+    w = await f.wait((v) => !!v.task?.failed);
+    assert.equal(w.task?.failure, failure);
+    assert.doesNotMatch(JSON.stringify(w), /sensitive/);
+  }
+  w = await f.action(w, { kind: 'cancel' });
+  assert.equal(w.task, null);
+  assert.equal(w.calls, cases.length);
+});
 function assess(prompt: string) {
   const batch = JSON.parse(prompt.split('\n').at(-1)!) as import('./judgements.ts').JudgementBatch;
   return {

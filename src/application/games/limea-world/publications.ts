@@ -1,3 +1,4 @@
+import { respondName } from '../../../shared/games/limea-world/chat-reply.ts';
 import {
   chatPostSchema,
   listAssetsSchema,
@@ -166,7 +167,7 @@ export function postGuide(request: Request, seat: Role, allowLookup: boolean) {
       (!allowLookup ? listPostAssets({ kind: 'all' }).feedback : '')
     );
   const instructions = [
-    '仅按老板本轮明确指令，用公司账号在游戏虚拟站点发布一条内容。只是在讨论、要求草稿或指令不清时用 respond 追问，不发布。',
+    `仅按老板本轮明确指令，用公司账号在游戏虚拟站点发布一条内容。只是在讨论、要求草稿或指令不清时用 ${respondName} 追问，不发布。`,
     '调用 ' +
       publishPostName +
       ' 一次即交稿。post.channel 必须为 ' +

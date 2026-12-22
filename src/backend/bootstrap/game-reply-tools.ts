@@ -1,4 +1,9 @@
 import {
+  chatReplySchema,
+  respondName,
+  worldResponseSchema,
+} from '../../shared/games/limea-world/chat-reply.ts';
+import {
   searchWorldName,
   readSiteName,
   searchWorldSchema,
@@ -31,15 +36,13 @@ async function privateResultOnly(): Promise<never> {
 }
 const tableTool: ToolDefinition = {
   name: replyTableName,
-  description:
-    '需要对比数据时可单独调用一次，在发言气泡外展示表格。每行与列数一致，所有单元格填纯文本。收到回执后再调用 respond 提交正文，不要在正文中重复表格。',
+  description: `需要对比数据时可单独调用一次，在发言气泡外展示表格。每行与列数一致，所有单元格填纯文本。收到回执后再调用 ${respondName} 提交正文，不要在正文中重复表格。`,
   inputSchema: replyTableSchema,
   execute: privateResultOnly,
 };
 const proposalTool: ToolDefinition = {
   name: submitProposalName,
-  description:
-    '将一份完整企划提交给老板审批，同时在 note 里回复老板。proposal.description 是公开摘要，proposal.readme 是内部企划书。此次调用直接完成发言，不能同时调用 respond 或其他工具。',
+  description: `将一份完整企划提交给老板审批，同时在 note 里回复老板。proposal.description 是公开摘要，proposal.readme 是内部企划书。此次调用直接完成发言，不能同时调用 ${respondName} 或其他工具。`,
   inputSchema: chatProposalSchema,
   execute: privateResultOnly,
 };
@@ -83,6 +86,7 @@ type Call = Extract<ModelEvent, { type: 'tool-call' }>;
 type Finish = Extract<ModelEvent, { type: 'finish' }>;
 type ReplyTools = Pick<
   Parameters<GameModelGateway['request']>[0],
+  | 'worldChat'
   | 'beginTableReply'
   | 'submitProposal'
   | 'reviseProposal'
@@ -92,6 +96,36 @@ type ReplyTools = Pick<
   | 'listAssets'
   | 'publishPost'
 >;
+
+// 只兼容无副作用的发言。短名和旧七字段格式可能被 SDK 标为 invalid，
+// 必须重新校验整个参数对象，不能从任意工具参数中捡一个 note 当答复。
+function chatNote(value: unknown) {
+  const reply = chatReplySchema.safeParse(value);
+  if (reply.success) return reply.data;
+  const legacy = worldResponseSchema.safeParse(value);
+  if (legacy.success) return { note: legacy.data.note };
+  throw new Error('game-reply-invalid-response');
+}
+
+function textReply(text: string, finish: Finish) {
+  if (finish.finishReason !== 'stop' || finish.toolCalls || finish.rawFinishReason === 'tool_calls')
+    throw new Error('game-reply-invalid-stream');
+  const raw = text.trim();
+  let value: unknown;
+  try {
+    value = JSON.parse(raw.replace(/^```(?:json)?\s*([\s\S]*?)\s*```$/i, '$1'));
+  } catch {
+    // 正常结束且从未调用工具时才允许纯文本，残缺的结构化输出不能冒充发言。
+    if (
+      /[{}]|```|^\[|<\/?(?:think|reasoning|tool|function)|plugin_0000000000000000_|^(?:respond|tool_calls?)\s*[(：:]/i.test(
+        raw,
+      )
+    )
+      throw new Error('game-reply-invalid-response');
+    value = { note: raw };
+  }
+  return chatNote(value);
+}
 
 function acceptSubmission(
   call: Call,
@@ -171,6 +205,7 @@ const searchTool: ToolDefinition = {
 export function withGameReplyTools(driver: ModelDriver, handlers: ReplyTools): ModelDriver {
   if (driver.toolsSupported === false) return driver;
   const {
+    worldChat,
     beginTableReply,
     web,
     submitProposal,
@@ -211,7 +246,7 @@ export function withGameReplyTools(driver: ModelDriver, handlers: ReplyTools): M
     ...(listAssets ? [assetsTool] : []),
     ...(publishPost ? [postTool] : []),
   ];
-  if (!choices.length) return driver;
+  if (!choices.length && !worldChat) return driver;
   let first = true;
   let feedback: ModelMessage[] = [];
   return {
@@ -223,7 +258,7 @@ export function withGameReplyTools(driver: ModelDriver, handlers: ReplyTools): M
         !input.exclusiveTools ||
         !input.allowToolCalls ||
         !respond ||
-        respond.name !== 'plugin_0000000000000000_respond'
+        respond.name !== respondName
       ) {
         yield* driver.stream(input);
         return;
@@ -239,34 +274,57 @@ export function withGameReplyTools(driver: ModelDriver, handlers: ReplyTools): M
         let call: Call | undefined;
         let start: { id: string; name: string } | undefined;
         let finish: Finish | undefined;
+        let toolInput = false;
         let text = '';
         for await (const event of driver.stream({ ...input, messages, tools })) {
           input.signal.throwIfAborted();
           if (finish) throw new Error('game-reply-invalid-stream');
+          if (event.type === 'tool-input-delta' || event.type === 'tool-input-end')
+            toolInput = true;
           if (event.type === 'tool-input-start' || event.type === 'tool-call') {
+            const alias = worldChat && event.name === 'respond';
             if (
               call ||
               !event.id ||
-              !tools.some((tool) => tool.name === event.name) ||
+              (!alias && !tools.some((tool) => tool.name === event.name)) ||
               (start && (start.id !== event.id || start.name !== event.name))
             )
               throw new Error('game-reply-invalid-tool');
             if (event.type === 'tool-input-start') start = event;
-            else call = event;
+            else call = alias ? { ...event, name: respondName } : event;
           }
           if (event.type === 'finish') finish = event;
-          else if (event.type === 'text-delta' && tools.length > 1) {
+          else if (event.type === 'text-delta' && (worldChat || tools.length > 1)) {
             // 预览层已逐段观察文本，避免表格前的解释混入续轮的兼容 JSON。
             text += event.delta;
             if (text.length > 100000) throw new Error('private-model-output-limit');
-          } else if (event.type !== 'tool-call' || event.name === respond.name) {
+          } else if (event.type !== 'tool-call' || (!worldChat && event.name === respond.name)) {
             yield event;
             if (event.type === 'error' || event.type === 'aborted') return;
           }
         }
         input.signal.throwIfAborted();
-        if (!finish || (start && start.name !== respond.name && !call))
+        if (
+          !finish ||
+          (!call && (worldChat ? start || toolInput : start && start.name !== respond.name))
+        )
           throw new Error('private-model-incomplete');
+        if (worldChat && (!call || call.name === respondName)) {
+          if (call) {
+            if (finish.finishReason !== 'tool-calls' && finish.finishReason !== 'stop')
+              throw new Error('game-reply-invalid-stream');
+            yield {
+              type: 'tool-call',
+              id: call.id,
+              name: respondName,
+              input: chatNote(call.input),
+            };
+          } else {
+            yield { type: 'text-delta', delta: JSON.stringify(textReply(text, finish)) };
+          }
+          yield finish;
+          return;
+        }
         if (!call || call.name === respond.name) {
           if (text) yield { type: 'text-delta', delta: text };
           yield finish;
@@ -300,12 +358,20 @@ export function withGameReplyTools(driver: ModelDriver, handlers: ReplyTools): M
           const table = replyTableSchema.safeParse(call.input);
           if (!table.success) throw new Error('game-reply-invalid-table');
           await beginTableReply(table.data, finish.usage ? [{ ...finish.usage }] : []);
-          feedback = [...history, toolFeedback(call, '表格已接收。现在只调用 respond 提交正文。')];
+          feedback = [
+            ...history,
+            toolFeedback(call, `表格已接收。现在只调用 ${respondName} 提交正文。`),
+          ];
         } else {
           // 先等整条流结束，再把发言映射回私有模型原有的结果格式，不追加模型请求。
           const value = acceptSubmission(call, handlers);
           input.signal.throwIfAborted();
-          yield { type: 'tool-call', id: call.id, name: respond.name, input: value };
+          yield {
+            type: 'tool-call',
+            id: call.id,
+            name: respond.name,
+            input: worldChat ? chatNote(value) : value,
+          };
           yield finish;
           return;
         }

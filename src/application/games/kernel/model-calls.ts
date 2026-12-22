@@ -49,6 +49,8 @@ export interface GameModelGateway {
     /** 明确指定的模型不可退回聊天模型。 */
     strictSelection?: boolean;
     singleAttempt?: boolean;
+    /** 仅世界内的会议和私聊可用短文本答复。 */
+    worldChat?: boolean;
     prompt: string;
     outputSchema: Record<string, unknown>;
     image?: { dataUrl: string; width: number; height: number };
@@ -243,6 +245,7 @@ export async function callCharacterModel(
       ...(character ? { character } : {}),
       ...(directed && selection ? { strictSelection: true } : {}),
       ...(directed ? { singleAttempt: true } : {}),
+      ...(worldChat ? { worldChat: true } : {}),
       ...(selection ? { selection } : {}),
       prompt: input.prompt,
       outputSchema: input.schema,

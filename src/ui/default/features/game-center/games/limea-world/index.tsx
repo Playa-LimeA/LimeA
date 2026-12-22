@@ -36,6 +36,12 @@ const menu = [
   ['history', historyIcon, 'right'],
   ['saves', savesIcon, 'bottom'],
 ] as const;
+const failureLabels = {
+  unavailable: 'replyUnavailable',
+  request: 'replyRequestFailed',
+  timeout: 'replyTimeout',
+  format: 'replyInvalid',
+} as const;
 type Panel = Exclude<(typeof menu)[number][0], 'market'>;
 
 export default function WorldPage(props: GamePageProps & { managePack: () => void }) {
@@ -345,7 +351,7 @@ export default function WorldPage(props: GamePageProps & { managePack: () => voi
                 {task.failed
                   ? retryBlocked
                     ? t(retryBlocked)
-                    : t('failed', { name: taskName })
+                    : t(task.failure ? failureLabels[task.failure] : 'failed', { name: taskName })
                   : t('waiting', { name: taskName, step: task.step, total: task.total })}
               </span>
               {task.failed && (
