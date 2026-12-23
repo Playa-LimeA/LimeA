@@ -10,6 +10,7 @@
 # 本机专用的界面设计上下文
 /PRODUCT.md
 /.impeccable/
+/.oil-ui/
 
 # 依赖、构建及验证产物
 node_modules/
@@ -30,6 +31,7 @@ node_modules/
 
 # TRAE 本机工作目录
 /.trae/
+/.trae-html-share-packages/
 
 # Claude Code 本机工作目录
 /.claude/
