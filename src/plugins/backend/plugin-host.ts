@@ -118,13 +118,17 @@ export function createAbilityPluginHost(
   const speechProviders = new Map<string, RegisteredSpeechProvider>();
   const commands = new Map<
     string,
-    { run: (payload?: import('@limea/plugin-api').JsonValue) => unknown; pluginId: string }
+    {
+      run: (payload?: import('@limea/plugin-api').JsonValue) => unknown;
+      pluginId: string;
+      windowId: string | undefined;
+    }
   >();
   const installations = new Map<string, PluginRecord>();
   const windowActivations = new Map<string, string>();
   const records = new Map<string, PluginRecord>();
   const active = new Map<string, Fiber>();
-  const tokens = new Map<string, { active: boolean }>();
+  const tokens = new Map<string, { active: boolean; controller: AbortController }>();
   const blocked = new Set<string>();
   const failures = new Map<string, string>();
   const listeners = new Set<(pluginId: string) => void>();
@@ -144,6 +148,15 @@ export function createAbilityPluginHost(
     speechProviders,
     records,
     windowActivations,
+    revokeWindows(id: string) {
+      if (!windowActivations.delete(id)) return;
+      const token = tokens.get(id);
+      if (token) {
+        token.active = false;
+        token.controller.abort();
+      }
+      tools.remove(id);
+    },
     installations,
     failures,
     registerSpeechBuiltin(provider: SpeechChannelProvider, descriptor: SpeechDescriptor) {
@@ -168,7 +181,7 @@ export function createAbilityPluginHost(
     async load(record: PluginRecord, timeoutMs = lifecycleTimeoutMs) {
       const { manifest } = record;
       if (active.has(manifest.id)) return;
-      const token = { active: true };
+      const token = { active: true, controller: new AbortController() };
       tokens.set(manifest.id, token);
       const deadline = Date.now() + Math.min(timeoutMs, lifecycleTimeoutMs);
       const guard = <T>(work: PromiseLike<T> | T) => within(work, deadline - Date.now());
@@ -207,7 +220,29 @@ export function createAbilityPluginHost(
               ...(bridge.databaseWorkerPath ? { workerPath: bridge.databaseWorkerPath } : {}),
             });
             ctx.effect(() => () => storage.dispose());
-            const pluginAbortController = new AbortController();
+            const pluginAbortController = token.controller;
+            const registerCommand = (
+              method: string,
+              handler: Parameters<AbilityPluginContext['commands']['register']>[1],
+              windowId?: string,
+            ) => {
+              if (!token.active) throw searchError('search-plugin-restart-required');
+              if (typeof handler !== 'function' || !pluginMethodName.safeParse(method).success)
+                throw searchError('search-plugin-invalid-entry');
+              // 方法名自动限定在插件 ID 命名空间内，渲染侧只能按 pluginId + method 调用。
+              const key = `${manifest.id}.${method}`;
+              if (commands.has(key)) throw searchError('search-plugin-invalid-provider');
+              const entry = { run: handler, pluginId: manifest.id, windowId };
+              const revoke = () => {
+                if (commands.get(key) === entry) commands.delete(key);
+              };
+              ctx.effect(() => {
+                if (!token.active) throw searchError('search-plugin-restart-required');
+                commands.set(key, entry);
+                return revoke;
+              });
+              return revoke;
+            };
             ctx.effect(() => () => pluginAbortController.abort());
             const facade: AbilityPluginContext = {
               ...(memoryFacade ? { memory: memoryFacade } : {}),
@@ -449,26 +484,24 @@ export function createAbilityPluginHost(
                 if (!token.active) throw searchError('search-plugin-restart-required');
                 ctx.effect(() => dispose);
               },
-              commands: {
-                register(method, handler) {
-                  if (!token.active) throw searchError('search-plugin-restart-required');
-                  if (typeof handler !== 'function' || !pluginMethodName.safeParse(method).success)
-                    throw searchError('search-plugin-invalid-entry');
-                  // 方法名自动限定在插件 ID 命名空间内，渲染侧只能按 pluginId + method 调用。
-                  const key = `${manifest.id}.${method}`;
-                  if (commands.has(key)) throw searchError('search-plugin-invalid-provider');
-                  const entry = { run: handler, pluginId: manifest.id };
-                  const revoke = () => {
-                    if (commands.get(key) === entry) commands.delete(key);
-                  };
-                  ctx.effect(() => {
-                    if (!token.active) throw searchError('search-plugin-restart-required');
-                    commands.set(key, entry);
-                    return revoke;
-                  });
-                  return revoke;
-                },
-              },
+              commands: { register: (method, handler) => registerCommand(method, handler) },
+              ...(manifest.apiVersion === 18 &&
+              record.installationId &&
+              pluginWindows(manifest).length
+                ? {
+                    windowHost: {
+                      installationKey: createHash('sha256')
+                        .update(JSON.stringify([record.installationId, record.digest]))
+                        .digest('hex'),
+                      signal: pluginAbortController.signal,
+                      registerCommand(windowId, method, handler) {
+                        if (!pluginWindows(manifest).some((win) => win.id === windowId))
+                          throw searchError('search-plugin-invalid-entry');
+                        return registerCommand(method, handler, windowId);
+                      },
+                    },
+                  }
+                : {}),
               dialog: {
                 async pickFile(filters) {
                   if (!token.active) throw searchError('search-plugin-restart-required');
@@ -499,6 +532,7 @@ export function createAbilityPluginHost(
         failures.delete(manifest.id);
       } catch (error) {
         token.active = false;
+        token.controller.abort();
         tools.remove(manifest.id);
         memory.remove(manifest.id);
         if (
@@ -539,7 +573,10 @@ export function createAbilityPluginHost(
       tools.remove(pluginId);
       memory.remove(pluginId);
       const token = tokens.get(pluginId);
-      if (token) token.active = false;
+      if (token) {
+        token.active = false;
+        token.controller.abort();
+      }
       windowActivations.delete(pluginId);
       records.delete(pluginId);
       for (const [id, entry] of speechProviders)
@@ -561,6 +598,7 @@ export function createAbilityPluginHost(
       for (const id of active.keys()) for (const listener of listeners) listener(id);
       for (const [id, token] of tokens) {
         token.active = false;
+        token.controller.abort();
         tools.remove(id);
         memory.remove(id);
       }
@@ -585,6 +623,7 @@ export function createAbilityPluginHost(
       pluginId: string,
       method: string,
       payload?: import('@limea/plugin-api').JsonValue,
+      windowId?: string,
     ) {
       if (
         !pluginIdSchema.safeParse(pluginId).success ||
@@ -592,7 +631,13 @@ export function createAbilityPluginHost(
       )
         throw searchError('plugin-command-unknown');
       const entry = commands.get(`${pluginId}.${method}`);
-      if (!entry || !active.has(pluginId)) throw searchError('plugin-command-unknown');
+      if (
+        !entry ||
+        !active.has(pluginId) ||
+        !tokens.get(pluginId)?.active ||
+        (entry.windowId !== undefined && entry.windowId !== windowId)
+      )
+        throw searchError('plugin-command-unknown');
       let timer: ReturnType<typeof setTimeout> | undefined;
       try {
         return await Promise.race([

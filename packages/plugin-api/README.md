@@ -30,6 +30,21 @@ export function mount(root, context) {
 
 窗口可读取 `windowId`、`language`、`resourceBase`、`signal`，通过 `onVisibilityChange` 订阅可见性，通过 `command` 调用本插件后台。使用 `document.documentElement.dataset.theme` 读取打开时的明暗主题。窗口仅能加载本次入口和 `resources` 中的静态依赖，不能加载远程网页。关闭时及时清理，业务数据在操作发生时保存。详见[窗口接口与生命周期](../../docs/plugins/plugin-windows-design.md)。
 
+### 窗口专属命令
+
+声明窗口的版本 18 插件可以在后台使用可选的 `windowHost` 接口。宿主缺少该能力时，应提示升级并停用依赖窗口身份的操作。
+
+```js
+export function apply(ctx) {
+  if (!ctx.windowHost) return;
+  const { registerCommand, signal } = ctx.windowHost;
+  registerCommand('sample.player.main', 'read-settings', () => ({ enabled: !signal.aborted }));
+}
+```
+
+- `registerCommand` 使用本插件声明的完整窗口标识。方法名与普通命令共享命名空间，处理器仍只收载荷。后台核对实际窗口来源，主界面、其他窗口和旧启用期不能调用。
+- `installationKey` 用于区分同名插件的不同安装及包内容。它在同一次安装、同一包的普通重启后保持稳定，不可当作凭据。停用、移除、更新待重启、装载失败或退出会中止 `windowHost.signal`。关闭某个窗口只中止该窗口的前端信号。
+
 ## 其他插件接口
 
 接口版本 9 扩展背景 `BackgroundContext`：提供所属插件的 `command`、资源基址、可见性订阅和受控 `setAppearance`。媒体就绪后激活背景，传入 `null` 或停用会恢复默认外观。需要这些能力的插件声明版本 9；旧版清单继续兼容。详细生命周期及独立回环媒体框架见 `docs/plugins/workspace-plugins.md`。

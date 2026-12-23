@@ -276,7 +276,7 @@ export function createPluginService(options: {
           current.digest !== old.digest ||
           current.installationId !== old.installationId)
       ) {
-        host.windowActivations.delete(id);
+        host.revokeWindows(id);
         options.onWindowInvalidation?.({ type: 'revoke', activationId });
       }
       if (old.installationId && old.installationId !== current?.installationId)
@@ -291,7 +291,12 @@ export function createPluginService(options: {
       if (!resolveWindow(target) || input.pluginId !== target.pluginId)
         throw new FileReadError('plugin-command-unknown');
       const parsed = pluginCommandInputSchema.parse(input);
-      const result = await host.invokeCommand(parsed.pluginId, parsed.method, parsed.payload);
+      const result = await host.invokeCommand(
+        parsed.pluginId,
+        parsed.method,
+        parsed.payload,
+        target.windowId,
+      );
       if (!resolveWindow(target)) throw new FileReadError('plugin-command-unknown');
       return result ?? null;
     },

@@ -57,7 +57,11 @@ test(
     await write();
     await writeFile(
       join(directory, 'backend.mjs'),
-      "export function apply(ctx){let n=0;ctx.commands.register('count',()=>++n)}",
+      `export function apply(ctx){
+        let n=0;
+        ctx.commands.register('count',()=>++n);
+        ctx.windowHost.registerCommand('fixture.player.player','private',()=> 'allowed');
+      }`,
     );
     await writeFile(
       join(directory, 'open.mjs'),
@@ -75,6 +79,7 @@ test(
   root.innerHTML='<button>计数</button><output></output><button>本窗关闭</button>';
   root.querySelector('button').onclick=async()=>root.querySelector('output').textContent=await ctx.command('count');
   root.lastElementChild.onclick=()=>ctx.close();
+  root.dataset.private=await ctx.command('private').catch(()=> 'denied');
   root.dataset.data=String((await (await fetch(ctx.resourceBase+'data.json')).json()).ok);
  }`;
     await writeFile(join(directory, 'player.mjs'), content);
@@ -129,6 +134,12 @@ test(
         )!.windows!;
       }, pluginId);
       assert.equal(publicView.items.length, 2);
+      await assert.rejects(
+        main.evaluate(
+          (pluginId) => window.limea.pluginCommand({ pluginId, method: 'private' }),
+          pluginId,
+        ),
+      );
       assert.equal('entry' in publicView.items[0]!, false);
       assert.deepEqual(
         await main.evaluate(
@@ -167,6 +178,7 @@ test(
       const marker = player.locator('#app[data-visible="true"][data-data="true"]');
       const identity = await marker.getAttribute('data-identity');
       assert.ok(identity);
+      assert.equal(await marker.getAttribute('data-private'), 'allowed');
       assert.equal(await player.evaluate(() => typeof window.limea), 'undefined');
       assert.equal(await player.evaluate(() => typeof process), 'undefined');
       assert.equal(await player.evaluate(() => window.open('about:blank') === null), true);
@@ -211,6 +223,7 @@ test(
       list.setDefaultTimeout(8000);
       await list.getByText('计数').click();
       await list.locator('output').filter({ hasText: '2' }).waitFor();
+      assert.equal(await list.locator('#app').getAttribute('data-private'), 'denied');
       assert.equal(
         await app.evaluate(
           ({ BrowserWindow }) =>

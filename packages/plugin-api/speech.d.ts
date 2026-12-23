@@ -117,7 +117,20 @@ export interface PluginFileFilter {
   extensions: string[];
 }
 export type PluginDialogResult = { status: 'canceled' } | { status: 'selected'; path: string };
+/** Available to v18 plugins declaring a window on hosts supporting scoped commands. */
+export interface PluginWindowHost {
+  /** Opaque installation and package identity. Never use it as a credential. */
+  readonly installationKey: string;
+  /** Aborted on revocation of this activation, independent of window visibility. */
+  readonly signal: AbortSignal;
+  registerCommand(
+    windowId: string,
+    method: string,
+    handler: (payload?: JsonValue) => unknown,
+  ): () => void;
+}
 export interface AbilityPluginContext {
+  readonly windowHost?: PluginWindowHost;
   /** Interface version 14, only when the manifest declares memory contributions. */
   memory?: import('./memory.d.ts').PluginMemory;
   canvas?: { validate(value: unknown): import('./canvas.d.ts').CanvasDocument };

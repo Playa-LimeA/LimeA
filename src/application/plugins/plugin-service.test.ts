@@ -46,20 +46,37 @@ test('独立窗口只向本次启用的插件派发，保存成功后撤销，�
     apiVersion: 18,
     entry: 'backend.mjs',
     hostVersion: '>=0.1.0',
-    windows: [{ id: windowId, title: 'Player', entry: 'player.mjs' }],
+    windows: [
+      { id: windowId, title: 'Player', entry: 'player.mjs' },
+      { id: pluginId + '.other', title: 'Other', entry: 'player.mjs' },
+    ],
   };
   const save = (version: string) =>
     writeFile(join(directory, 'limea.plugin.json'), JSON.stringify({ ...manifest, version }));
   await save('1.0.0');
   await writeFile(
     join(directory, 'backend.mjs'),
-    "export function apply(ctx){ctx.commands.register('ping',()=>23)}",
+    `export function apply(ctx){
+      const w=ctx.windowHost;
+      ctx.commands.register('ping',()=>23);
+      w.registerCommand('player.test.main','private',()=>w.installationKey);
+      w.registerCommand('player.test.main','revoked',()=>new Promise(resolve=>w.signal.addEventListener('abort',()=>resolve(true))));
+      for(const invalid of [()=>w.registerCommand('other.main','bad',()=>0),()=>ctx.commands.register('private',()=>0),()=>w.registerCommand('player.test.main','ping',()=>0)]) {
+        try {invalid()} catch {continue}
+        throw Error('invalid registration succeeded');
+      }
+    }`,
   );
   await service.initialize();
   await assert.rejects(service.import(directory), /windows.0.entry/);
   await writeFile(join(directory, 'player.mjs'), 'export function mount(){}');
   const disabled = (await service.import(directory)).plugins[0]!;
-  assert.deepEqual(disabled.windows, { items: [{ id: windowId, title: 'Player' }] });
+  assert.deepEqual(disabled.windows, {
+    items: [
+      { id: windowId, title: 'Player' },
+      { id: pluginId + '.other', title: 'Other' },
+    ],
+  });
   const enable = async () =>
     (await service.enable(pluginId, true)).plugins[0]!.windows!.activationId!;
   const target = { pluginId, windowId, activationId: await enable() };
@@ -68,6 +85,12 @@ test('独立窗口只向本次启用的插件派发，保存成功后撤销，�
   assert.equal(binding.descriptor.width, 960);
   assert.equal(service.resolveWindow({ ...target, windowId: 'other.main' }), null);
   assert.equal(await service.windowCommand(target, input), 23);
+  const secret = { pluginId, method: 'private', payload: { windowId } };
+  await assert.rejects(service.command(secret));
+  await assert.rejects(service.windowCommand({ ...target, windowId: pluginId + '.other' }, secret));
+  const key = await service.windowCommand(target, secret);
+  assert.match(String(key), /^[a-f0-9]{64}$/);
+  const disabledSignal = host.invokeCommand(pluginId, 'revoked', undefined, windowId);
   await assert.rejects(service.windowCommand(target, { ...input, pluginId: 'other' }));
   fail = true;
   await assert.rejects(service.enable(pluginId, false));
@@ -75,14 +98,20 @@ test('独立窗口只向本次启用的插件派发，保存成功后撤销，�
   await service.setViewMode('grid');
   assert.equal(changes.length, 0);
   assert.ok(service.resolveWindow(target));
+  assert.equal(await service.windowCommand(target, secret), key);
   await service.enable(pluginId, false);
+  assert.equal(await disabledSignal, true);
   assert.deepEqual(changes, [{ type: 'revoke', activationId: target.activationId }]);
   const next = { ...target, activationId: await enable() };
   await assert.rejects(service.windowCommand(target, input));
   assert.ok(service.resolveWindow(next));
+  assert.equal(await service.windowCommand(next, secret), key);
+  const updateSignal = host.invokeCommand(pluginId, 'revoked', undefined, windowId);
   await save('2.0.0');
   assert.equal((await service.import(directory, pluginId)).plugins[0]?.status, 'pending-restart');
   assert.equal(service.resolveWindow(next), null);
+  assert.equal(await updateSignal, true);
+  await assert.rejects(host.invokeCommand(pluginId, 'private', undefined, windowId));
   assert.deepEqual(changes.at(-1), { type: 'revoke', activationId: next.activationId });
   await service.remove(pluginId);
   assert.deepEqual(changes.at(-1), { type: 'remove', installationId: binding.installationId });
