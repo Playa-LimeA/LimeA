@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { getOfferingsOfProvider } from '@limea/model-catalog';
 import { z } from 'zod';
+import { createReplySession } from '../../application/games/kernel/reply-tools.ts';
 import {
   decisionReply,
   prompt,
@@ -20,7 +21,8 @@ import {
   type JudgementBatch,
 } from '../../application/games/limea-world/judgements.ts';
 import { DEFAULT_USER_PROFILE } from '../../shared/contracts/user-profile.ts';
-import { chatReplySchema } from '../../shared/games/limea-world/chat-reply.ts';
+import { chatReplyLimit, chatReplySchema } from '../../shared/games/limea-world/chat-reply.ts';
+import { inviteReplyName } from '../../shared/games/limea-world/chat-invite.ts';
 import { listAssetsName, publishPostName } from '../../shared/games/limea-world/chat-post.ts';
 import {
   approveProposalName,
@@ -69,12 +71,12 @@ function chatStream(deltas: unknown[], reason = 'stop') {
   );
 }
 
-function toolStream(name: string, args: unknown) {
+function toolStream(name: string, args: unknown, id = 'call-' + name) {
   const text = JSON.stringify(args);
   const split = Math.max(1, text.indexOf('试点'));
   const first = {
     index: 0,
-    id: 'call-' + name,
+    id,
     type: 'function',
     function: { name, arguments: text.slice(0, split) },
   };
@@ -195,7 +197,7 @@ test('没有业务工具时仍拒绝多调用、越权、残缺输出、推理�
     () => chatStream([{ content: '这还没说完' }], 'length'),
     () => chatStream([{ content: '{"note":"断了' }]),
     () => chatStream([{ content: '<think>内部推理</think>' }]),
-    () => chatStream([{ content: '字'.repeat(361) }]),
+    () => chatStream([{ content: '字'.repeat(chatReplyLimit + 1) }]),
   ]) {
     const { requests, observed } = await captureDriver(reply);
     const driver = withGameReplyTools(observed, { worldChat: true });
@@ -580,4 +582,230 @@ test('虚拟联网可再读一次站点，驱动只给回答工具收尾，完�
     })),
   );
   assert.deepEqual(previews, ['先做', note]);
+});
+
+async function researchedReply(
+  final: () => Response,
+  options: {
+    retry?: () => Response;
+    spare?: number;
+    cancel?: boolean;
+  } = {},
+) {
+  const { requests, observed, previews } = await captureDriver((step) => {
+    if (step === 1) return toolStream(searchWorldName, { query: '试拍' });
+    if (step === 2) return final();
+    return options.retry ? options.retry() : toolStream(respond, { note });
+  });
+  const controller = new AbortController();
+  const activities: string[] = [];
+  let reads = 0;
+  let settlements = 0;
+  const session = createReplySession(
+    {
+      chatLoop: {
+        spare: options.spare ?? 4,
+        allowCorrection: true,
+        onActivity: (activity) => activities.push(activity),
+      },
+      web: {
+        directory: new Map(),
+        canReadAfterSearch: false,
+        lookup() {
+          reads++;
+          return '只读试拍资料';
+        },
+      },
+    },
+    controller.signal,
+    async () => {
+      if (++settlements === 2 && options.cancel) controller.abort();
+    },
+  );
+  const driver = withGameReplyTools(observed, { worldChat: true, ...session.tools });
+  const result = createPrivateModel(driver, controller.signal, 10000, {
+    singleAttempt: true,
+  }).request({
+    inheritCharacter: true,
+    prompt: '查查试拍的需求。',
+    outputSchema: z.toJSONSchema(chatReplySchema) as never,
+  });
+  return { result, requests, activities, previews, stats: () => ({ reads, settlements }) };
+}
+
+test('查资料后的长正文、完整序列化工具参数和流式预览不再被 360 字截断', async () => {
+  const long = '材料'.repeat(chatReplyLimit / 2 - 1) + '试点';
+  const streamed = () => toolStream(respond, { note: long });
+  for (const final of [
+    streamed,
+    () => toolStream(respond, JSON.stringify({ note: long })),
+    () => chatStream([{ content: long }]),
+  ]) {
+    const { result, requests, previews } = await researchedReply(final);
+    assert.deepEqual((await result).value, { note: long });
+    assert.equal(requests.length, 2);
+    if (final === streamed) assert.equal(previews.at(-1), long);
+  }
+});
+
+test('仅对可纠正的收尾正文续答一次，保留已取得的回执，撤回草稿且不开放任何业务工具', async () => {
+  const failed = '失败原文'.repeat(chatReplyLimit / 4 + 1);
+  const oversized = () => toolStream(respond, { note: failed });
+  for (const final of [
+    oversized,
+    () => toolStream(respond, { content: '失败原文' }),
+    () => chatStream([{ content: '   ' }]),
+  ]) {
+    const { result, requests, activities, stats, previews } = await researchedReply(final);
+    assert.deepEqual((await result).value, { note });
+    assert.deepEqual(activities, ['search', 'correct']);
+    assert.deepEqual(stats(), { reads: 1, settlements: 2 });
+    assert.equal(requests.length, 3);
+    const correction = requests[2]!;
+    assert.deepEqual(
+      correction.tools.map((tool) => tool.function.name),
+      [respond],
+    );
+    assert.match(JSON.stringify(correction.messages), /只读试拍资料/);
+    assert.doesNotMatch(JSON.stringify(correction.messages), /失败原文/);
+    if (final === oversized)
+      assert.deepEqual(previews, [failed.slice(0, chatReplyLimit), '', '先做', note]);
+  }
+});
+
+test('不纠正混合操作、未知工具、截断、过滤或没有续答额度的回复，取消期间不发请求', async () => {
+  for (const final of [
+    () => toolStream(respond, { note: '', approval: {} }),
+    () => toolStream(publishPostName, { note }),
+    () => chatStream([{ content: ' ' }], 'length'),
+    () => chatStream([{ content: ' ' }], 'content_filter'),
+    () => chatStream([{ content: '{"note":"未完' }]),
+  ]) {
+    const { result, requests } = await researchedReply(final);
+    await assert.rejects(result);
+    assert.equal(requests.length, 2);
+  }
+  const blank = () => toolStream(respond, { note: '' });
+  for (const options of [{ spare: 1 }, { cancel: true }]) {
+    const { result, requests } = await researchedReply(blank, options);
+    await assert.rejects(result);
+    assert.equal(requests.length, 2);
+  }
+  for (const retry of [blank, () => toolStream(searchWorldName, { query: '再查' })]) {
+    const { result, requests, stats } = await researchedReply(blank, { retry });
+    await assert.rejects(result);
+    assert.equal(requests.length, 3);
+    assert.equal(stats().reads, 1);
+  }
+});
+
+test('员工连续查阅不同资料再制表，每步重取允许工具，收尾保留全部私有回执', async () => {
+  const domain = 'tide.world';
+  const steps = [
+    [searchWorldName, { query: '合影' }],
+    [readSiteName, { domain }],
+    [searchWorldName, { query: '定价' }],
+    [replyTableName, table],
+    [respond, { note }],
+  ] as const;
+  const { requests, observed, previews } = await captureDriver((step) => {
+    const [name, args] = steps[step - 1]!;
+    return toolStream(name, args, 'step-' + step);
+  });
+  const research = [searchWorldName, readSiteName, replyTableName];
+  const queries: unknown[] = [];
+  const activities: string[] = [];
+  const signal = new AbortController().signal;
+  const session = createReplySession(
+    {
+      chatLoop: { spare: 4, onActivity: (activity) => activities.push(activity) },
+      web: {
+        directory: new Map([[domain, '潮汐交通']]),
+        canReadAfterSearch: false,
+        lookup(query) {
+          queries.push(query);
+          return '材料' + queries.length;
+        },
+      },
+      submitProposal: () => assert.fail('查阅公开资料后不能提交提案'),
+      onReplyTable(value) {
+        assert.deepEqual(value, table);
+        assert.deepEqual(previews, []);
+      },
+    },
+    signal,
+    async () => {
+      assert.equal(requests.length, activities.length + 1);
+    },
+  );
+  const driver = withGameReplyTools(observed, { worldChat: true, ...session.tools });
+  const result = await createPrivateModel(driver, signal, 10000, {
+    singleAttempt: true,
+  }).request({
+    inheritCharacter: true,
+    prompt: '请查两个来源，再做个对比表。',
+    outputSchema: z.toJSONSchema(chatReplySchema) as never,
+  });
+  assert.deepEqual(
+    queries,
+    steps.slice(0, 3).map(([, query]) => query),
+  );
+  assert.deepEqual(activities, ['search', 'read', 'search', 'table']);
+  assert.deepEqual(result.value, { note });
+  assert.deepEqual(previews, ['先做', note]);
+  assert.deepEqual(
+    requests.map((request) => request.tools.map((tool) => tool.function.name)),
+    [
+      [respond, ...research, submitProposalName],
+      ...Array(3).fill([respond, ...research]),
+      [respond],
+    ],
+  );
+  for (const [index, request] of requests.entries()) {
+    const results = request.messages.filter((m) => (m as { role: string }).role === 'tool');
+    assert.equal(results.length, index);
+    for (let i = 0; i < index; i++)
+      assert.partialDeepStrictEqual(results[i], {
+        tool_call_id: 'step-' + (i + 1),
+        ...(i < 3 ? { content: '材料' + (i + 1) } : {}),
+      });
+  }
+});
+
+test('会议追问只允许指定岗位，发言可预览且与提案工具互不触发', async () => {
+  const invitation = { role: 'studio', note };
+  const { requests, observed, previews } = await captureDriver(() =>
+    toolStream(inviteReplyName, invitation),
+  );
+  const invitations: unknown[] = [];
+  const driver = withGameReplyTools(observed, {
+    worldChat: true,
+    // 非游戏工具即使误列在允许列表里也没有可供注册的定义。
+    worldTools: () => [submitProposalName, inviteReplyName, 'Read', 'WebSearch'],
+    submitProposal: () => assert.fail('会议追问不提交提案'),
+    inviteReply: {
+      roles: ['studio', 'growth'],
+      submit(input) {
+        invitations.push(input);
+        return { note: input.note };
+      },
+    },
+  });
+  const result = await createPrivateModel(driver, new AbortController().signal).request({
+    inheritCharacter: true,
+    prompt: '请讨论一下试点的成本。',
+    outputSchema: z.toJSONSchema(chatReplySchema) as never,
+  });
+  assert.equal(requests.length, 1);
+  assert.deepEqual(
+    requests[0]!.tools.map((tool) => tool.function.name),
+    [respond, submitProposalName, inviteReplyName],
+  );
+  assert.partialDeepStrictEqual(requests[0]!.tools[2]!.function.parameters, {
+    additionalProperties: false,
+    properties: { role: { enum: ['studio', 'growth'] }, note: { maxLength: 360 } },
+  });
+  assert.deepEqual(invitations, [invitation]);
+  assert.deepEqual(previews, ['先做', note]);
+  assert.deepEqual(result.value, { note });
 });

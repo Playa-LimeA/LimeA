@@ -2036,6 +2036,227 @@ const directorNewGame = {
   assignments: [],
 } as const;
 
+const meetingAssignments = (['assistant', 'product', 'studio', 'growth'] as const).map((role) => ({
+  role,
+  characterId: 'c1',
+  instruction: '',
+}));
+
+test('点名排到首轮之后，补充可追问其他成员，重开后只重试最后一位', worldPackTest, async (t) => {
+  const requests: Parameters<GameModelGateway['request']>[0][] = [];
+  const f = await fixture(t, async (req) => {
+    requests.push(req);
+    switch (requests.length) {
+      case 2:
+        return {
+          value: req.inviteReply!.submit({ role: 'assistant', note: '助理，现金能撑多久？' }),
+        };
+      case 5:
+        return {
+          value: req.inviteReply!.submit({ role: 'product', note: '现金够一月，产品能提前吗？' }),
+        };
+      case 6:
+        throw new Error('game-reply-invalid-tool');
+      default:
+        return { value: { note: '发言' + requests.length } };
+    }
+  });
+  const webCatalog = await directorCatalog();
+  let w = await f.run({ ...directorNewGame, webCatalog, assignments: meetingAssignments });
+  await f.action(w, { kind: 'ask', role: 'meeting', text: '大家讨论首发计划' });
+  w = await f.wait((v) => !v.task || v.task.failed);
+  assert.equal(w.task?.step, 6);
+  assert.equal(w.task?.total, 6);
+  assert.equal(w.task?.role, 'product');
+  assert.equal(w.task?.followupFrom, 'assistant');
+  assert.equal(w.task?.pendingMessages?.at(-1)?.followupFrom, 'product');
+  assert.equal(w.messages.length, 0);
+  assert.deepEqual(requests[1]?.inviteReply?.roles, ['assistant']);
+  assert.match(requests[4]!.prompt, /现金能撑多久/);
+  assert.match(requests[4]!.prompt, /发言4/);
+  await f.restart();
+  w = await f.run({ op: 'resume', matchId: w.id, webCatalog });
+  assert.equal(w.task?.followupFrom, 'assistant');
+  await f.action(w, { kind: 'retry' });
+  w = await f.wait((v) => !v.task || v.task.failed);
+  assert.equal(w.task, null);
+  assert.equal(w.calls, 7);
+  assert.deepEqual(
+    w.messages.map((m) => m.text),
+    [
+      '大家讨论首发计划',
+      '发言1',
+      '助理，现金能撑多久？',
+      '发言3',
+      '发言4',
+      '现金够一月，产品能提前吗？',
+      '发言7',
+    ],
+  );
+  assert.deepEqual(
+    w.messages.slice(-2).map((m) => [m.role, m.followupFrom]),
+    [
+      ['assistant', 'product'],
+      ['product', 'assistant'],
+    ],
+  );
+  assert.match(requests[6]!.prompt, /产品能提前吗/);
+  assert.ok(requests.slice(4).every((r) => !r.web && !r.submitProposal && !r.publishPost));
+  assert.ok(requests.slice(5).every((r) => !r.inviteReply));
+});
+
+test(
+  '多次查站和制表逐步记账，不能并发抢额度、在查站后写入或继续第六步',
+  worldPackTest,
+  async (t) => {
+    const activities: unknown[] = [];
+    const f = await fixture(t, async (req) => {
+      assert.ok(req.web && req.submitProposal && req.worldTools);
+      const first = req.web.lookup({ query: '澄湾' });
+      await assert.rejects(req.web.lookup({ domain: 'baidu.world' }), /game-search-unavailable/);
+      await first;
+      activities.push(f.latest().task?.activity);
+      assert.throws(() => req.submitProposal!(submission), /game-proposal-unavailable/);
+      assert.ok(!req.worldTools().some((n) => n.includes('proposal')));
+      await req.web.lookup({ domain: 'baidu.world' });
+      activities.push(f.latest().task?.activity);
+      await req.web.lookup({ query: '摄影' });
+      activities.push(f.latest().task?.activity);
+      await req.beginTableReply!(cashTable);
+      activities.push(f.latest().task?.activity);
+      assert.deepEqual(req.worldTools(), []);
+      await assert.rejects(req.web.lookup({ query: '再查' }), /game-search-unavailable/);
+      return { value: { note: '建议先试拍。' } };
+    });
+    const w = await f.run({
+      ...directorNewGame,
+      webCatalog: await directorCatalog(),
+      assignments: meetingAssignments,
+    });
+    await f.action(w, { kind: 'ask', role: 'product', text: '看看本地的摄影需求，整理个表' });
+    const done = await f.wait((v) => !v.task || v.task.failed);
+    assert.equal(done.task, null);
+    assert.deepEqual(activities, ['search', 'read', 'search', 'table']);
+    assert.equal(done.usage?.team, 5);
+    assert.deepEqual(done.messages.at(-1)?.table, cashTable);
+    assert.equal(done.projects.length, w.projects.length);
+  },
+);
+
+test(
+  '会议制表后纠正只占一次续答，清掉旧草稿并保存完整长消息，后续成员只收到节选',
+  worldPackTest,
+  async (t) => {
+    const long = '先试拍。' + '资料'.repeat(270) + '省略部分' + '数据'.repeat(180) + '来源是晨报。';
+    const requests: Parameters<GameModelGateway['request']>[0][] = [];
+    const f = await fixture(t, async (req) => {
+      requests.push(req);
+      if (requests.length !== 1) return { value: { note: '认同' } };
+      assert.equal(await req.beginReplyCorrection!([]), false);
+      await req.beginTableReply!(cashTable);
+      req.onReplyPreview!('无效草稿');
+      assert.equal(f.latest().task?.preview?.text, '无效草稿');
+      assert.equal(await req.beginReplyCorrection!([]), true);
+      assert.equal(f.latest().task?.activity, 'correct');
+      assert.equal(f.latest().task?.preview?.text, '');
+      assert.deepEqual(req.worldTools!(), []);
+      assert.equal(await req.beginReplyCorrection!([]), false);
+      req.onReplyPreview!(long);
+      assert.equal(f.latest().task?.preview?.text, long);
+      return { value: { note: long } };
+    });
+    const webCatalog = await directorCatalog();
+    const start = await f.run({ ...directorNewGame, webCatalog, assignments: meetingAssignments });
+    await f.action(start, { kind: 'ask', role: 'meeting', text: '大家分析试拍预算，按表讨论' });
+    const done = await f.wait((v) => !v.task || v.task.failed);
+    assert.equal(done.task, null);
+    assert.equal(done.usage?.team, 6);
+    assert.equal(requests.length, 4);
+    assert.match(requests[1]!.prompt, /先试拍。.*来源是晨报。/);
+    assert.doesNotMatch(requests[1]!.prompt, /省略部分|无效草稿/);
+    await f.restart();
+    const loaded = await f.run({ op: 'resume', matchId: start.id, webCatalog });
+    assert.equal(loaded.messages[1]?.text, long);
+    assert.deepEqual(loaded.messages[1]?.table, cashTable);
+    assert.equal(loaded.messages.length, 5);
+  },
+);
+
+test('团队额度仅多一次时，首位查阅后其他人仍能发言且不再追加点名', worldPackTest, async (t) => {
+  const requests: Parameters<GameModelGateway['request']>[0][] = [];
+  const f = await fixture(t, async (req) => {
+    requests.push(req);
+    if (requests.length === 1) {
+      await req.web!.lookup({ domain: 'baidu.world' });
+      assert.deepEqual(req.worldTools!(), []);
+      assert.equal(await req.beginReplyCorrection!([]), false);
+    }
+    return { value: { note: '意见' + requests.length } };
+  });
+  let w = await f.run({
+    ...directorNewGame,
+    webCatalog: await directorCatalog(),
+    assignments: meetingAssignments,
+  });
+  w = await f.action(w, {
+    kind: 'director',
+    model: null,
+    limits: { team: 5, world: 100, site: 15 },
+  });
+  await f.action(w, { kind: 'ask', role: 'meeting', text: '讨论下一步行动' });
+  w = await f.wait((v) => !v.task || v.task.failed);
+  assert.equal(w.task, null);
+  assert.equal(w.usage?.team, 5);
+  assert.equal(requests.length, 4);
+  assert.ok(requests.slice(1).every((r) => !r.inviteReply && !r.web && !r.beginTableReply));
+});
+
+test('连续查阅达到发言上限后只可答复，取消撤回首轮和已排队的点名', worldPackTest, async (t) => {
+  const requests: Parameters<GameModelGateway['request']>[0][] = [];
+  const late = Promise.withResolvers<{ value: { note: string } }>();
+  const f = await fixture(t, async (req) => {
+    requests.push(req);
+    if (requests.length === 2)
+      return {
+        value: req.inviteReply!.submit({ role: 'assistant', note: '助理，能否再核一下账？' }),
+      };
+    if (requests.length === 3) {
+      for (const query of ['跟拍', '摄影', '合影', '修图']) await req.web!.lookup({ query });
+      return late.promise;
+    }
+    return { value: { note: '先听听大家的意见' } };
+  });
+  const start = await f.run({
+    ...directorNewGame,
+    webCatalog: await directorCatalog(),
+    assignments: meetingAssignments,
+  });
+  await f.action(start, { kind: 'ask', role: 'meeting', text: '讨论摄影市场' });
+  const reading = await f.wait((v) => v.task?.preview?.revision === 4 || !!v.task?.failed);
+  assert.equal(reading.task?.activity, 'search');
+  assert.equal(reading.task?.total, 5);
+  const reader = requests[2]!;
+  assert.deepEqual(reader.worldTools!(), []);
+  await assert.rejects(reader.web!.lookup({ query: '超额查询' }), /game-search-unavailable/);
+  assert.throws(
+    () => reader.inviteReply!.submit({ role: 'product', note: '产品，怎么看？' }),
+    /game-invite-unavailable/,
+  );
+  const cancelled = await f.action(reading, { kind: 'cancel' });
+  assert.ok(reader.signal.aborted);
+  late.resolve({ value: { note: '过期答复' } });
+  assert.equal(cancelled.usage?.team, 7);
+  assert.deepEqual(cancelled.messages, start.messages);
+  await f.action(cancelled, { kind: 'ask', role: 'assistant', text: '在吗？' });
+  const done = await f.wait((v) => !v.task || v.task.failed);
+  assert.equal(done.task, null);
+  assert.equal(done.usage?.team, 8);
+  assert.deepEqual(
+    done.messages.map((m) => m.text),
+    ['在吗？', '先听听大家的意见'],
+  );
+});
+
 test('四人会议只用正文回应问候，出错后重开存档只重试中断的员工', worldPackTest, async (t) => {
   const inputs: Parameters<GameModelGateway['request']>[0][] = [];
   const f = await fixture(t, async (req) => {

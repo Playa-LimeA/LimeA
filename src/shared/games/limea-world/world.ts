@@ -221,6 +221,7 @@ export interface World {
     day: number;
     role: Role | 'owner';
     room: ChatRoom;
+    followupFrom?: Role;
     text: string;
     table?: ReplyTable;
     assets?: AssetSelection;
@@ -242,6 +243,7 @@ export interface World {
   rivals: { name: string; score: number }[];
 }
 export type WorldReplyFailure = 'unavailable' | 'request' | 'timeout' | 'format';
+export type WorldActivity = 'search' | 'read' | 'table' | 'assets' | 'correct';
 
 export interface WorldView extends World {
   usage?: Usage;
@@ -254,6 +256,8 @@ export interface WorldView extends World {
     role: Role;
     failed: boolean;
     failure?: WorldReplyFailure;
+    activity?: WorldActivity;
+    followupFrom?: Role;
     step: number;
     total: number;
     room?: ChatRoom;

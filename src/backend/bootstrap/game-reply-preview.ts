@@ -1,6 +1,8 @@
 import { searchWorldName, readSiteName } from '../../shared/games/limea-world/chat-web.ts';
 import { parsePartialJson } from 'ai';
 import type { ModelDriver } from '../../harness/ports/model-driver.ts';
+import { inviteReplyName } from '../../shared/games/limea-world/chat-invite.ts';
+import { chatReplyLimit } from '../../shared/games/limea-world/chat-reply.ts';
 import { listAssetsName, publishPostName } from '../../shared/games/limea-world/chat-post.ts';
 import {
   approveProposalName,
@@ -19,6 +21,7 @@ const hiddenTools = new Set<string>([
   readSiteName,
 ]);
 const submissionNames = new Set<string>([
+  inviteReplyName,
   publishPostName,
   submitProposalName,
   reviseProposalName,
@@ -26,12 +29,12 @@ const submissionNames = new Set<string>([
   rejectProposalName,
 ]);
 
-async function readNote(raw: string, fromText: boolean) {
+async function readNote(raw: string, fromText: boolean, limit: number) {
   const json = fromText ? raw.trim().replace(/^```(?:json)?\s*|```$/g, '') : raw.trimStart();
   if (!json.startsWith('{')) return;
   const { value } = await parsePartialJson(json);
   if (value && typeof value === 'object' && 'note' in value && typeof value.note === 'string') {
-    const note = value.note.trim().slice(0, 360);
+    const note = value.note.trim().slice(0, limit);
     if (note.isWellFormed()) return note;
   }
 }
@@ -46,11 +49,13 @@ export function withGameReplyPreview(
     ...driver,
     async *stream(input) {
       const respond = input.tools?.[0]?.name;
-      const submission = input.tools?.find((tool) => submissionNames.has(tool.name))?.name;
+      const submissions = new Set<string>(
+        input.tools?.filter((tool) => submissionNames.has(tool.name)).map((tool) => tool.name),
+      );
       if (
         !input.privateTask ||
         !input.exclusiveTools ||
-        input.tools?.slice(1).some((t) => !hiddenTools.has(t.name) && t.name !== submission) ||
+        input.tools?.slice(1).some((t) => !hiddenTools.has(t.name) && !submissions.has(t.name)) ||
         !respond ||
         !respond.endsWith('_respond')
       ) {
@@ -68,6 +73,7 @@ export function withGameReplyPreview(
       }
       publish(''); // 私有模型纠正无效输出时重新开流，撤回上次草稿。
       let toolId: string | undefined;
+      let limit = chatReplyLimit;
       let raw: string | undefined = '';
       for await (const event of driver.stream(input)) {
         if (
@@ -78,9 +84,10 @@ export function withGameReplyPreview(
           publish('');
         } else if (
           event.type === 'tool-input-start' &&
-          (event.name === respond || event.name === submission)
+          (event.name === respond || submissions.has(event.name))
         ) {
           toolId = event.id;
+          limit = event.name === respond ? chatReplyLimit : 360;
           raw = '';
           publish('');
         } else if (event.type === 'tool-input-end' && event.id === toolId) {
@@ -93,7 +100,7 @@ export function withGameReplyPreview(
           if (raw.length + event.delta.length > previewLimit) raw = undefined;
           else {
             raw += event.delta;
-            const note = await readNote(raw, toolId === undefined).catch(() => undefined);
+            const note = await readNote(raw, toolId === undefined, limit).catch(() => undefined);
             if (note) publish(note);
           }
         }

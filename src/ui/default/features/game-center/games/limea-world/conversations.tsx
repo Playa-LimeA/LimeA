@@ -15,6 +15,7 @@ import {
   type ChatRoom,
   type Role,
   type World,
+  type WorldActivity,
 } from '../../../../../../shared/games/limea-world/world';
 import { CharacterAvatar } from '../../../../components/character-avatar';
 import { TeamReplyDots, TeamReplyIndicator } from '../../../team/team-reply-indicator';
@@ -48,6 +49,13 @@ const focusLabels = {
   studio: 'chatStudioFocus',
   growth: 'chatGrowthFocus',
 } as const;
+export const activityLabels = {
+  search: 'chatSearchResults',
+  read: 'chatPageReview',
+  table: 'chatTableSummary',
+  assets: 'chatAssetReview',
+  correct: 'chatCorrecting',
+} as const;
 
 function Avatar({ room, photo }: { room: ChatRoom; photo: string | null }) {
   return (
@@ -72,13 +80,21 @@ function quoteExcerpt(text: string) {
   return chars.length > 86 ? chars.slice(0, 85).join('') + '…' : line;
 }
 
-function ReplyWaiting({ meeting, runId }: { meeting: boolean; runId: string }) {
+function ReplyWaiting({
+  meeting,
+  runId,
+  activity,
+}: {
+  meeting: boolean;
+  runId: string;
+  activity: WorldActivity | undefined;
+}) {
   const t = useWords();
-  if (!meeting) return <TeamReplyIndicator key={runId} runId={runId} />;
+  if (!meeting && !activity) return <TeamReplyIndicator key={runId} runId={runId} />;
   return (
     <span className="lw-im-typing">
-      <span className="sr-only">{t('chatTyping')}</span>
       <TeamReplyDots />
+      {activity ? t(activityLabels[activity]) : <span className="sr-only">{t('chatTyping')}</span>}
     </span>
   );
 }
@@ -127,6 +143,10 @@ export function Chat({
   const follow = useRef(true);
   const member = (id: Role | 'meeting' | 'owner') => w.people.find((p) => p.role === id);
   const name = (id: Role | 'meeting' | 'owner') => member(id)?.name || t(id);
+  const followupName = (id: Role) => {
+    const label = name(id);
+    return staff.some((other) => other !== id && name(other) === label) ? t(id) : label;
+  };
   const avatar = (id: Role | 'meeting') => {
     const contact = id === 'meeting' ? id : staff.find((item) => item === id);
     if (!contact) return null;
@@ -151,8 +171,14 @@ export function Chat({
   const pending = w.task?.room === room ? w.task : null;
   // 临时行只出现在当前会话里。正式发言到达后复用这一行的头像和气泡。
   const live =
-    pending && !pending.failed
-      ? { day: w.day, role: pending.role, room, text: pending.preview?.text ?? '' }
+    pending && !pending.failed && w.status === 'active'
+      ? {
+          day: w.day,
+          role: pending.role,
+          room,
+          text: pending.preview?.text ?? '',
+          ...(pending.followupFrom ? { followupFrom: pending.followupFrom } : {}),
+        }
       : null;
   if (live) thread.push(live);
   const empty = thread.length === 0;
@@ -239,7 +265,7 @@ export function Chat({
   useLayoutEffect(() => {
     if (selected === null && follow.current && timeline.current)
       timeline.current.scrollTop = empty ? 0 : timeline.current.scrollHeight;
-  }, [room, w.sequence, empty, showTopics, showOrders, live?.text, selected]);
+  }, [room, w.sequence, empty, showTopics, showOrders, live?.text, pending?.activity, selected]);
 
   function openProposal(id: number, trigger: HTMLButtonElement) {
     // 同一份提案可以有多条回执，返回时应聚焦刚刚点开的那一条。
@@ -356,11 +382,20 @@ export function Chat({
                     <div className="lw-im-author">
                       <b>{name(m.role)}</b>
                       {member(m.role)?.name && <small>{t(m.role)}</small>}
+                      {meeting && m.followupFrom && (
+                        <small className="lw-im-followup" title={t(m.followupFrom)}>
+                          {t('chatRespondingTo', { name: followupName(m.followupFrom) })}
+                        </small>
+                      )}
                     </div>
                   )}
                   <div className="lw-im-bubble">
                     {m === live && !m.text ? (
-                      <ReplyWaiting meeting={meeting} runId={w.id + '-' + w.sequence} />
+                      <ReplyWaiting
+                        meeting={meeting}
+                        runId={w.id + '-' + w.sequence}
+                        activity={pending?.activity}
+                      />
                     ) : (
                       <ChatMarkdown text={m.text} />
                     )}

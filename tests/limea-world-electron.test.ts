@@ -1131,23 +1131,39 @@ async function checkStreamingReplies(
     assert.equal(await log.locator('[data-meeting-summary]').count(), 0);
     const original = await bubble.elementHandle();
     if (!meeting) await shot('reply-waiting');
+    let revision = 0;
+    if (!meeting) {
+      for (const [activity, label] of [
+        ['search', /搜索结果|search results/i],
+        ['read', /网页内容|page details/i],
+        ['table', /表格内容|summarizing the table/i],
+        ['correct', /重新整理答复|Revising the reply/i],
+      ] as const) {
+        await send({
+          ...pending,
+          task: { ...task, activity, preview: { revision: ++revision, text: '' } },
+        });
+        await bubble.locator('.lw-im-typing').filter({ hasText: label }).waitFor();
+        await page.locator('.lw-notice[role=status]').filter({ hasText: label }).waitFor();
+      }
+    }
     const first = meeting ? '会议上' : '先预留';
     const second = first + (meeting ? '先讨论两个提案' : '月底的工资和房租');
     const corrected = first + (meeting ? '先核价' : '固定开支');
-    await preview(1, first);
+    await preview(revision + 1, first);
     await bubble.filter({ hasText: first }).waitFor();
     assert.equal(await log.locator('.team-reply-dots').count(), 0);
-    await preview(2, second);
+    await preview(revision + 2, second);
     await bubble.filter({ hasText: second }).waitFor();
     assert.ok(await bubble.evaluate((el, initial) => el === initial, original));
     assert.equal(await row.locator('[data-action=quote]').count(), 0);
     await original.dispose();
     if (meeting) await shot('reply-streaming');
-    await preview(3, corrected);
+    await preview(revision + 3, corrected);
     await bubble.filter({ hasText: corrected }).waitFor();
 
     await chat.locator(meeting ? '[data-room=assistant]' : '[data-room=meeting]').click();
-    await preview(2, second);
+    await preview(revision + 2, second);
     await send(pending);
     assert.equal(await row.count(), 0);
     assert.ok(!(await log.innerText()).includes(corrected));
@@ -1168,7 +1184,7 @@ async function checkStreamingReplies(
           '- 每天少花 800 元，就能多留出 16 天。',
         ].join('\n');
     if (!meeting) {
-      await preview(4, answer);
+      await preview(revision + 4, answer);
       await bubble.locator('h2').waitFor();
       assert.equal(await bubble.locator('strong').last().innerText(), '32 天');
       assert.equal(await bubble.locator('ol li').count(), 2);
@@ -1211,7 +1227,35 @@ async function checkStreamingReplies(
     }
     assert.ok(await repliesInLog.last().evaluate((el, initial) => el === initial, latest));
     await latest.dispose();
-    if (meeting) await assertMeetingSummary(chat, owner.text);
+    if (meeting) {
+      await assertMeetingSummary(chat, owner.text);
+      const followup = {
+        ...replies[0]!,
+        role: 'assistant',
+        followupFrom: 'product',
+        text: '我核过了，先试售。',
+      } as const;
+      const following = {
+        ...task,
+        step: 5,
+        total: 5,
+        followupFrom: followup.followupFrom,
+        pendingMessages: [owner, ...replies],
+        preview: { revision: 1, text: followup.text },
+      };
+      await send({ ...pending, sequence: view.sequence + 1, task: following });
+      await row.locator('.lw-im-followup').waitFor();
+      await page
+        .locator('.lw-notice[role=status]')
+        .filter({ hasText: /5 \/ 5/ })
+        .waitFor();
+      view = { ...view, sequence: view.sequence + 2, messages: [...view.messages, followup] };
+      await send(view);
+      await row.waitFor({ state: 'detached' });
+      assert.equal(await repliesInLog.last().innerText(), followup.text);
+      assert.equal(await log.locator('.lw-im-followup').count(), 1);
+      await assertMeetingSummary(chat, owner.text);
+    }
   }
   await page.locator('[data-action=office]').click();
 }

@@ -5,7 +5,7 @@ import type { GamePageProps } from '../../game-registry';
 import { callBudget, lastDay } from '../../../../../../shared/games/limea-world/world';
 import { dailyReviews } from '../../../../../../shared/games/limea-world/director';
 import './world.css';
-import { Chat } from './conversations';
+import { activityLabels, Chat } from './conversations';
 import { Projects } from './proposals';
 import { useComputer } from './internet/computer';
 import { useAssetLibrary } from './internet/asset-library';
@@ -64,6 +64,15 @@ export default function WorldPage(props: GamePageProps & { managePack: () => voi
   const released = w?.projects.filter((p) => p.status === 'sold' && p.due === w.day) ?? [];
   const task = w?.task;
   const taskName = task && t(task.work ? workLabels[task.work] : task.role);
+  function progress() {
+    if (!task) return null;
+    const current = { name: taskName, step: task.step, total: task.total };
+    if (w?.status === 'active' && task.followupFrom)
+      return t('chatFollowupProgress', { ...current, from: t(task.followupFrom) });
+    if (w?.status === 'active' && task.activity)
+      return t('chatActivityProgress', { ...current, activity: t(activityLabels[task.activity]) });
+    return t('waiting', current);
+  }
   const group =
     !task?.work || task.work === 'order' ? 'team' : task.work === 'build' ? 'site' : 'world';
   const retryBlocked =
@@ -352,7 +361,7 @@ export default function WorldPage(props: GamePageProps & { managePack: () => voi
                   ? retryBlocked
                     ? t(retryBlocked)
                     : t(task.failure ? failureLabels[task.failure] : 'failed', { name: taskName })
-                  : t('waiting', { name: taskName, step: task.step, total: task.total })}
+                  : progress()}
               </span>
               {task.failed && (
                 <>

@@ -392,6 +392,17 @@
 .lw-im-author small {
   flex: none;
 }
+.lw-im-author:has(.lw-im-followup) {
+  flex-wrap: wrap;
+  row-gap: 2px;
+}
+.lw-im-author .lw-im-followup {
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--lw-accent-ink);
+}
 .lw .lw-im-bubble {
   width: fit-content;
   max-width: 100%;
@@ -417,6 +428,9 @@
   padding-inline: 1px;
   vertical-align: top;
   color: var(--lw-sub);
+}
+.lw-im-typing {
+  gap: 8px;
 }
 .lw-im-message[data-streaming] .lw-im-bubble > :is(p, h1, h2, h3, blockquote):last-child::after,
 .lw-im-message[data-streaming] .lw-im-bubble > :last-child > li:last-child::after {

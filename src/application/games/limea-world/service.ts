@@ -1,6 +1,7 @@
 import { randomInt, randomUUID } from 'node:crypto';
 import { z } from 'zod';
-import { chatReplySchema } from '../../../shared/games/limea-world/chat-reply.ts';
+import { chatReplyLimit, chatReplySchema } from '../../../shared/games/limea-world/chat-reply.ts';
+import type { InviteReply } from '../../../shared/games/limea-world/chat-invite.ts';
 import type { ReplyTable } from '../../../shared/games/reply-table.ts';
 import type { ChatPost, ListAssets } from '../../../shared/games/limea-world/chat-post.ts';
 import type {
@@ -13,6 +14,7 @@ import {
   roles,
   staff,
   type Role,
+  type WorldActivity,
   type WorldRequest,
   type WorldReplyFailure,
   type WorldSummary,
@@ -26,6 +28,7 @@ import type {
 } from '../../ports/game-store.ts';
 import type { RoutedGameService } from '../kernel/game-router.ts';
 import { createMatchRuntime, type MatchRuntime } from '../kernel/match-runtime.ts';
+import { maxSpeechCalls } from '../kernel/reply-tools.ts';
 import {
   callCharacterModel,
   GameCenterError,
@@ -36,13 +39,20 @@ import {
 import {
   chatAnswer,
   decisionReply,
-  isGreeting,
   prompt,
   proposalReply,
   revisionReply,
   responseFor,
   type ResponseData,
 } from './agents.ts';
+import {
+  currentFollowup,
+  inviteRoles,
+  isGreeting,
+  nextSpeaker,
+  pendingSpeakers,
+  recordSpeech,
+} from './discussion.ts';
 import { createWebLookup, verifiedCatalog, catalogIdentity } from './web-lookup.ts';
 import { openBusiness } from './economy.ts';
 import { initialCommerce } from './commerce.ts';
@@ -83,6 +93,7 @@ interface Deps {
 type Live = {
   catalog: ReturnType<typeof verifiedCatalog>;
   preview: { text: string; revision: number } | null;
+  activity?: WorldActivity;
 };
 type Runtime = MatchRuntime<State, Live>;
 const game = 'limea-world';
@@ -168,7 +179,7 @@ function summary(record: GameMatchRecord): WorldSummary {
 function nextActor(t: Turn) {
   if (t.work?.kind === 'judge') return 'press';
   if (t.work?.kind === 'employee') return t.work.request.role;
-  return t.actors.find((r) => !t.answers[r]);
+  return nextSpeaker(t);
 }
 
 // 每次只观察一个席位。首段和纠正清空立即展示，其余合并，避免逐字推送整个对局。
@@ -200,11 +211,21 @@ function observeReply(
     publish();
   }
   function update(text: string) {
-    if (!active() || text.length > 360) return;
+    if (!active() || text.length > chatReplyLimit) return;
     latest = text.trimStart();
     const wait = lastSent + 60 - now();
     if (!latest || !run.extra.preview?.text || wait <= 0) flush();
     else timer ??= setTimeout(flush, wait);
+  }
+  function activity(kind: WorldActivity) {
+    if (!active()) return;
+    clearTimeout(timer);
+    timer = undefined;
+    latest = '';
+    run.extra.activity = kind;
+    // 同一条发言内也要压过先前的草稿和迟到的发送回执。
+    run.extra.preview = { text: '', revision: (run.extra.preview?.revision ?? 0) + 1 };
+    publish();
   }
   function stop() {
     if (stopped) return;
@@ -212,9 +233,10 @@ function observeReply(
     clearTimeout(timer);
     signal.removeEventListener('abort', stop);
     run.extra.preview = null;
+    delete run.extra.activity;
   }
   signal.addEventListener('abort', stop, { once: true });
-  return { update, stop };
+  return { update, activity, stop };
 }
 
 function view(rt: Runtime): WorldView {
@@ -236,6 +258,8 @@ function view(rt: Runtime): WorldView {
     market,
   } = rt.state;
   const role = t && nextActor(t);
+  const followup = t && currentFollowup(t);
+  const total = t ? t.actors.length + (t.followups?.length ?? 0) : 0;
   const batch = t?.work?.kind === 'judge' ? t.work : null;
   const work =
     batch?.batches[batch.index]?.role ??
@@ -274,11 +298,13 @@ function view(rt: Runtime): WorldView {
             ...(t.failed && t.failure ? { failure: t.failure } : {}),
             role,
             ...(work ? { work } : {}),
-            step: batch ? batch.index + 1 : Object.keys(t.answers).length + 1,
-            total: batch ? batch.batches.length : t.actors.length,
+            step: batch ? batch.index + 1 : total - pendingSpeakers(t).length + 1,
+            total: batch ? batch.batches.length : total,
             ...(t.command.kind === 'ask'
               ? {
                   room: t.command.role,
+                  ...(followup ? { followupFrom: followup.from } : {}),
+                  ...(rt.extra.activity ? { activity: rt.extra.activity } : {}),
                   pendingMessages: turnMessages(rt.state, t, role),
                   ...(rt.extra.preview ? { preview: rt.extra.preview } : {}),
                 }
@@ -461,15 +487,24 @@ export function createWorldService(deps: Deps): RoutedGameService<WorldRequest> 
             const publisher = post?.seat === seat && post.kind !== 'clarify';
             const decision = post ? undefined : decisionTarget(run.state, task, seat);
             // 每个尚未发言的席位（含当前发言者）至少保留一次模型调用。
-            const spare = remaining(run) - task.actors.filter((r) => !task.answers[r]).length;
+            const spare = Math.max(0, remaining(run) - pendingSpeakers(task).length);
             const chat = task.command.kind === 'ask';
             const greeting = isGreeting(task);
+            const supplement = currentFollowup(task);
+            const invites = spare > 0 ? inviteRoles(run.state, task, seat) : [];
+            let invitation: InviteReply | undefined;
+            const invite = (input: InviteReply) => {
+              invitation = input;
+              return { note: input.note };
+            };
             const allowFollowup = chat && !greeting && !decision && spare > 0;
-            const web =
+            const ordinaryChat =
               allowFollowup &&
               !post &&
               !decisionRequest(run.state, task) &&
-              !revisionRequest(run.state, task)
+              !revisionRequest(run.state, task);
+            const web =
+              ordinaryChat && !supplement
                 ? createWebLookup(catalog, run.state, spare >= 2)
                 : undefined;
             let table: ReplyTable | undefined;
@@ -518,10 +553,26 @@ export function createWorldService(deps: Deps): RoutedGameService<WorldRequest> 
               seat,
               purpose: 'world-' + task.command.kind,
               round: run.state.day,
-              prompt: prompt(run.state, task, seat, allowFollowup, !!web),
+              prompt: prompt(run.state, task, seat, allowFollowup, !!web, invites),
               ...(web ? { web } : {}),
               schema: z.toJSONSchema(chat ? chatReplySchema : response),
-              timeoutMs: 45000,
+              timeoutMs:
+                45000 *
+                (run.state.director && allowFollowup ? Math.min(maxSpeechCalls, spare + 1) : 1),
+              ...(live && run.state.director
+                ? {
+                    idleTimeoutMs: 45000,
+                    chatLoop: {
+                      spare,
+                      allowCorrection:
+                        ordinaryChat && task.command.kind === 'ask' && !task.command.attachmentId,
+                      onActivity: live.activity,
+                      ...(invites.length
+                        ? { inviteReply: { roles: invites, submit: invite } }
+                        : {}),
+                    },
+                  }
+                : {}),
               ...(live ? { onReplyPreview: live.update } : {}),
               ...(!greeting && canSubmitProposal(run.state, task, seat) ? { submitProposal } : {}),
               ...(publisher && post.kind === 'publish' ? { publishPost } : {}),
@@ -543,6 +594,8 @@ export function createWorldService(deps: Deps): RoutedGameService<WorldRequest> 
             const answer: ResponseData = chat
               ? chatAnswer(raw, submission?.reply)
               : response.parse(raw);
+            if (invitation && (submission || answer.note !== invitation.note))
+              throw new Error('game-reply-invalid-invitation');
             if (table) answer.table = table;
             if (post?.kind === 'assets' && assets?.ids.length) answer.assets = assets;
             if (submission) {
@@ -554,7 +607,7 @@ export function createWorldService(deps: Deps): RoutedGameService<WorldRequest> 
             }
             await rt.serial(run, async () => {
               if (signal.aborted || !current()) return;
-              const updated = { ...task, answers: { ...task.answers, [seat]: answer } };
+              const updated = recordSpeech(task, seat, answer, invitation?.role);
               const worldTransfers: WorldTransfer[] = [];
               const state = nextActor(updated)
                 ? { ...run.state, taskState: updated }

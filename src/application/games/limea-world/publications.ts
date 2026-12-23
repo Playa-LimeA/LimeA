@@ -152,13 +152,14 @@ export function listPostAssets(input: ListAssets) {
   return { assets: { ids, prompts: kind !== 'image' }, feedback };
 }
 
-export function postGuide(request: Request, seat: Role, allowLookup: boolean) {
+export function postGuide(request: Request, seat: Role, allowLookup: boolean, multiple = false) {
   if (request.kind === 'clarify') return request.reason + ' 本轮未发布。';
   if (request.seat !== seat) return '本轮由其他成员负责，讨论选题即可，不能声称已发布。';
   const lookup = allowLookup
     ? '按需调用 ' +
       listAssetsName +
-      ' 一次，query 填单个关键词或留空，kind 选 image 素材、prompt 提示词或 all。返回的 assetId 可直接用，无需读取文件。'
+      (multiple ? '，可换词再查，展示最后一次结果。' : ' 一次，') +
+      'query 填单个关键词或留空，kind 选 image 素材、prompt 提示词或 all。返回的 assetId 可直接用，无需读取文件。'
     : '本轮不查图库。';
   if (request.kind === 'assets')
     return (

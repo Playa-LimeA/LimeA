@@ -41,6 +41,25 @@ test('会议小结保留建议，去掉标题和列表标记、引用及表格�
   assert.deepEqual(result?.notes[0], { role: 'assistant', text: '建议先预留 两万元。' });
 });
 
+test('点名补充后小结按原岗位顺序采用各自的最新意见，缺少首轮时不补齐', () => {
+  const round = meeting('先做试用吗？');
+  const answer = { ...round[2], followupFrom: 'growth' as const, text: '建议先做试用。' };
+  const response = { ...round[1], followupFrom: 'product' as const, text: '我反对免费试用。' };
+  const summary = meetingSummary([...meeting('上一个问题'), ...round, answer, response]);
+  assert.equal(summary?.subject, '先做试用吗？');
+  assert.deepEqual(
+    summary?.notes.map((n) => n.role),
+    ['assistant', 'product', 'studio', 'growth'],
+  );
+  assert.deepEqual(summary?.notes.slice(0, 2), [
+    { role: 'assistant', text: '我反对免费试用。' },
+    { role: 'product', text: '建议先做试用。' },
+  ]);
+  assert.equal(meetingSummary([...round.slice(1), answer]), null);
+  assert.equal(meetingSummary([...round.slice(0, 2), answer, ...round.slice(3)]), null);
+  assert.equal(meetingSummary([...round, { ...answer, day: 2 }]), null);
+});
+
 test('所有房间共用 100 条历史，被截掉会议议题后不再生成小结', () => {
   let state = initial('海岛', [], 25);
   state.messages = meeting('要不要投放？');

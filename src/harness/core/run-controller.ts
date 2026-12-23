@@ -32,6 +32,7 @@ import {
   type ExecutionOutcome,
 } from './run-outcome.ts';
 import { executeModelStep, projectInstructionsUserMessage } from './model-step.ts';
+import { toolLoop } from './tool-loop.ts';
 import { executeToolRound } from './tool-round.ts';
 import {
   EMPTY_TOOL_RESULT_MODEL_BUDGET,
@@ -367,7 +368,7 @@ export function createRunController(options: RunControllerOptions) {
         let policyRevision: string | undefined;
         let consecutiveMissingToolCalls = 0;
         // 不按固定次数截断；无工具调用时自然完成，取消与失败沿各自路径结束。
-        for (let stepOrdinal = 0; !controller.signal.aborted; stepOrdinal++) {
+        for (const { stepOrdinal, continueWith } of toolLoop(messages, controller.signal)) {
           // 轮中切换在 step 边界生效：重解析只发生在下一次模型调用前，进行中的调用不受影响。
           if (stepOrdinal > 0 && input.prepareModel) {
             input = {
@@ -595,11 +596,11 @@ export function createRunController(options: RunControllerOptions) {
                 },
               ];
             if (interaction?.required || (latest && latest.revision !== interaction?.revision)) {
-              messages.push(...response());
+              continueWith(response());
               continue;
             }
             if (await coordination?.beforeComplete(record, controller.signal)) {
-              messages.push(...response());
+              continueWith(response());
               continue;
             }
             outcome = output.parts
@@ -631,8 +632,7 @@ export function createRunController(options: RunControllerOptions) {
           }
           if (controller.signal.aborted) break;
           if (observedTokens !== undefined) observedTokens += estimateContextTokens(round.results);
-          const resultsStart = messages.length + round.responseForContext.length;
-          messages.push(...round.responseForContext, ...round.results);
+          const resultsStart = continueWith(round.responseForContext, round.results);
           // 检查点边界覆盖本步全部持久分块（含工具调用之后的文本、推理或搜索分块）。
           const throughPartOrdinal = output.parts
             .slice(step.stepStart)

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createPrivateModel } from '../../harness/core/private-model.ts';
 import type { ModelDriver, ModelEvent } from '../../harness/ports/model-driver.ts';
+import { inviteReplyName } from '../../shared/games/limea-world/chat-invite.ts';
 import { listAssetsName, publishPostName } from '../../shared/games/limea-world/chat-post.ts';
 import {
   approveProposalName,
@@ -214,7 +215,7 @@ test('独立查图后仅续答正文，按调用编号回传素材，查询参�
   assert.deepEqual(result.value, reply);
 });
 
-test('发帖不能和提案或表格工具混用，查素材和发布各最多一次，纠正时禁止再发', async () => {
+test('旧版投稿与提案和表格互斥，查素材和发布各最多一次，纠正时禁止再发', async () => {
   const done = { type: 'finish' } as const;
   const driver: ModelDriver = {
     async *stream() {
@@ -310,6 +311,119 @@ test('查询素材记账失败或取消时不发起发布续轮', async () => {
       abort ? /abort/i : /booking-failed/,
     );
     assert.equal(calls, 1);
+  }
+});
+
+test('员工可以换词查素材再交稿，第二次查询取消时不再发起模型请求', async () => {
+  for (const cancel of [false, true]) {
+    const controller = new AbortController();
+    let requests = 0,
+      accepted = 0;
+    const queries: string[] = [];
+    const result = ask(
+      {
+        async *stream(input) {
+          assert.deepEqual(
+            input.tools!.map((tool) => tool.name),
+            queries.length < 2
+              ? [respond, listAssetsName, publishPostName]
+              : [respond, publishPostName],
+          );
+          assert.equal(input.messages.length, 1 + requests * 2);
+          if (requests === 2) {
+            assert.partialDeepStrictEqual(input.messages[2], {
+              role: 'tool',
+              content: [{ toolCallId: 'a1', output: { value: '鲸' } }],
+            });
+            assert.partialDeepStrictEqual(input.messages[4], {
+              role: 'tool',
+              content: [{ toolCallId: 'b1', output: { value: '蓝色' } }],
+            });
+          }
+          yield [lookup, { ...lookup, id: 'b1', input: { query: '蓝色' } }, publish][requests++]!;
+          yield { type: 'finish', finishReason: 'tool-calls', usage };
+        },
+      },
+      {
+        worldChat: true,
+        worldTools: () =>
+          queries.length < 2 ? [listAssetsName, publishPostName] : [publishPostName],
+        async listAssets(query, cost) {
+          assert.deepEqual(cost, [usage]);
+          queries.push(query.query!);
+          if (cancel && queries.length === 2) controller.abort();
+          return query.query!;
+        },
+        publishPost(input) {
+          accepted++;
+          assert.deepEqual(input, publish.input);
+          return reply;
+        },
+      },
+      undefined,
+      controller.signal,
+    );
+    if (cancel) await assert.rejects(result, /abort/i);
+    else assert.deepEqual((await result).value, reply);
+    assert.deepEqual(queries, ['鲸', '蓝色']);
+    assert.equal(requests, cancel ? 2 : 3);
+    assert.equal(accepted, cancel ? 0 : 1);
+  }
+});
+
+test('会议追问拒绝越权岗位、额外字段、混用、截断和已撤销的调用', async () => {
+  const invite = {
+    type: 'tool-call',
+    id: 'ask1',
+    name: inviteReplyName,
+    input: { role: 'studio', ...reply },
+  } as const;
+  const done = { type: 'finish', finishReason: 'tool-calls' } as const;
+  const cases: ModelEvent[][][] = [
+    [[{ ...invite, input: { role: 'product', ...reply } }, done]],
+    [[{ ...invite, input: { ...invite.input, task: '外部委托' } }, done]],
+    [[invite, submit, done]],
+    [[invite, { type: 'finish', finishReason: 'length' }]],
+    [
+      [tableCall, done],
+      [invite, done],
+    ],
+  ];
+  for (const steps of cases) {
+    let requests = 0;
+    let accepted = 0;
+    let tableReceived = false;
+    await assert.rejects(
+      ask(
+        {
+          async *stream(input) {
+            if (tableReceived)
+              assert.deepEqual(
+                input.tools!.map((tool) => tool.name),
+                [respond],
+              );
+            yield* steps[requests++]!;
+          },
+        },
+        {
+          worldChat: true,
+          worldTools: () => (tableReceived ? [] : [replyTableName, inviteReplyName]),
+          async beginTableReply() {
+            tableReceived = true;
+          },
+          inviteReply: {
+            roles: ['studio'],
+            submit() {
+              accepted++;
+              return reply;
+            },
+          },
+        },
+      ),
+      /game-reply-invalid-(invitation|tool)/,
+    );
+    assert.equal(accepted, 0);
+    assert.equal(requests, steps.length);
   }
 });
 
@@ -676,7 +790,7 @@ test('混用、重复、截断、伪造、取消及不合规的提案不会触�
   await expectRejectedCalls('submitProposal', cases);
 });
 
-test('站内工具拒绝外部域名和越界地址，查阅后不能重查、制表或提交提案', async () => {
+test('旧版站内工具拒绝外部域名和越界地址，查阅后不能重查、制表或提交提案', async () => {
   const read = { ...lookup, name: readSiteName, input: { domain: 'tide.world' } };
   const keyword = { ...lookup, name: searchWorldName };
   for (const calls of [

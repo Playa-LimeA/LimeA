@@ -23,6 +23,7 @@ import {
 import { GameCenterError } from '../kernel/model-calls.ts';
 import { randomInt } from '../kernel/rng.ts';
 import type { ResponseData } from './agents.ts';
+import { isFollowup, type Followup } from './discussion.ts';
 import type { ChatProposal } from '../../../shared/games/limea-world/chat-proposal.ts';
 import { ideas } from './briefs.ts';
 import { finishPublication, postRequest } from './publications.ts';
@@ -54,6 +55,7 @@ export interface Turn {
   command: Intent;
   actors: Role[];
   answers: Partial<Record<Role, ResponseData>>;
+  followups?: Followup[];
   failed: boolean;
   failure?: WorldReplyFailure;
 }
@@ -274,8 +276,10 @@ export function turnMessages(s: State, t: Turn, before?: Role): World['messages'
   if (cmd.kind !== 'ask') return [];
   const room = cmd.role;
   const lines: World['messages'] = [{ room, role: 'owner', text: cmd.text, day: s.day }];
+  // 补充发言者已经在首轮说过话，仍需看到完整的首轮和排在前面的补充。
+  const opening = before && !isFollowup(t);
   for (const r of room === 'meeting' ? staff : [room]) {
-    if (r === before || (before && t.actors.includes(r) && !t.answers[r])) break;
+    if (opening && (r === before || (t.actors.includes(r) && !t.answers[r]))) break;
     const answer = t.answers[r];
     const text = answer?.note ?? publicResearch(s, t) ?? localAdvice(s, r);
     lines.push({
@@ -286,10 +290,29 @@ export function turnMessages(s: State, t: Turn, before?: Role): World['messages'
       ...(answer?.table ? { table: answer.table } : {}),
     });
   }
+  if (room === 'meeting' && !opening) {
+    for (const extra of t.followups ?? []) {
+      if (!extra.note) break;
+      lines.push({
+        room,
+        role: extra.role,
+        followupFrom: extra.from,
+        text: extra.note,
+        day: s.day,
+        ...(extra.table && { table: extra.table }),
+      });
+    }
+  }
   return lines;
 }
 export function canSubmitProposal(s: State, t: Turn, role: Role) {
-  if (t.command.kind !== 'ask' || !canPropose(s.projects) || postRequest(t) || publicResearch(s, t))
+  if (
+    t.command.kind !== 'ask' ||
+    isFollowup(t) ||
+    !canPropose(s.projects) ||
+    postRequest(t) ||
+    publicResearch(s, t)
+  )
     return false;
   if (hasProposalAction(t) || decisionRequest(s, t) || revisionRequest(s, t)) return false;
   // 开会时优先让实际负责的员工起草。只绑定了助理的对局也能开会征集。
@@ -406,6 +429,10 @@ function talk(s: State, t: Turn, transfers: WorldTransfer[]) {
   const speaker = t.command.kind === 'ask' && t.command.role === 'assistant' ? 'assistant' : local;
   for (const line of lines) {
     if (line.role === 'owner') continue;
+    if (line.followupFrom) {
+      record(s, t, line.role, '已补充', 'talk', '远程会议');
+      continue;
+    }
     const draft = handled ? undefined : t.answers[line.role]?.proposal;
     const author = draft?.author ?? (line.role === speaker ? local : undefined);
     if (author) {

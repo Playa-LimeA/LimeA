@@ -737,6 +737,77 @@ for (const phase of ['afterStep', 'beforeComplete', 'interactionPolicy', 'prepar
   );
 }
 
+test(
+  '工作模式在交互要求和新输入下可连续续答，保留每步正文与补充输入的顺序',
+  { timeout: 5000 },
+  async () => {
+    await fixture(async ({ create, store, terminal }) => {
+      const requests: ModelMessage[][] = [];
+      const runs = create({
+        tools: {
+          store,
+          definitions: [
+            {
+              name: 'Glob',
+              description: '首步交互',
+              inputSchema: z.object({}),
+              execute: async () => assert.fail('模型本步未调用工具'),
+            },
+          ],
+          // 首次请求期间交互已经关闭，本步仍需按开始时的策略续答。
+          async interactionPolicy() {
+            return requests.length
+              ? null
+              : {
+                  revision: 'first',
+                  toolNames: ['Glob'],
+                  required: true,
+                  instruction: '请查找文件',
+                };
+          },
+        },
+        coordination: {
+          async started() {},
+          permits: () => true,
+          async beforeStep() {
+            return requests.length === 2 ? [{ role: 'user', content: '补充输入' }] : [];
+          },
+          async afterStep() {},
+          async beforeComplete() {
+            return requests.length === 2;
+          },
+          async finishing() {},
+        },
+      });
+      await runs.start({
+        ...defaults,
+        workspaceRoot: process.cwd(),
+        model: {
+          toolsSupported: true,
+          async *stream(input) {
+            requests.push([...input.messages]);
+            yield { type: 'text-delta', delta: '回复' + requests.length };
+            yield { type: 'finish' };
+          },
+        },
+      });
+      assert.equal((await terminal()).status, 'completed');
+      const initial = { role: 'user', content: defaults.content };
+      const first = { role: 'assistant', content: '回复1' };
+      assert.deepEqual(requests, [
+        [initial],
+        [initial, first],
+        [
+          initial,
+          first,
+          { role: 'assistant', content: '回复2' },
+          { role: 'user', content: '补充输入' },
+        ],
+      ]);
+    });
+  },
+);
+
 test('本步完成检查点期间取消，不进入步骤后处理或整轮完成决策', { timeout: 5000 }, async () => {
   await fixture(async ({ create, terminal, database, store }) => {
     let afterSteps = 0,

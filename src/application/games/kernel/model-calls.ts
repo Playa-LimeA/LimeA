@@ -1,13 +1,6 @@
-import type { WebLookup, WebQuery } from '../../../shared/games/limea-world/chat-web.ts';
+import { createReplySession, type ModelReplyTools, type ReplyHandlers } from './reply-tools.ts';
 import { randomUUID } from 'node:crypto';
 import type { GameMatchRecord, GameModelPurpose, GameStore } from '../../ports/game-store.ts';
-import type { ReplyTable } from '../../../shared/games/reply-table.ts';
-import type { ChatPost, ListAssets } from '../../../shared/games/limea-world/chat-post.ts';
-import type {
-  ChatDecision,
-  ChatProposal,
-  ChatRevision,
-} from '../../../shared/games/limea-world/chat-proposal.ts';
 import type {
   GameCenterErrorCode,
   GameCharacterOption,
@@ -41,40 +34,30 @@ export interface GameCharacterSource {
 export interface GameModelGateway {
   /** 不传 selection 时描述当前聊天模型。 */
   describe(selection?: GameModelSelection, strict?: boolean): Promise<GameModelInfo | null>;
-  request(input: {
-    /** 缺省时不绑定角色人设，用于题库生成等非角色任务。 */
-    character?: GameCharacterPersona;
-    /** 开局时为这个座位固定的档案和模型；没有时用当前聊天模型。 */
-    selection?: GameModelSelection;
-    /** 明确指定的模型不可退回聊天模型。 */
-    strictSelection?: boolean;
-    singleAttempt?: boolean;
-    /** 仅世界内的会议和私聊可用短文本答复。 */
-    worldChat?: boolean;
-    prompt: string;
-    outputSchema: Record<string, unknown>;
-    image?: { dataUrl: string; width: number; height: number };
-    timeoutMs: number;
-    /** 流式空闲时限；传了以后 timeoutMs 只是兜底总时限。 */
-    idleTimeoutMs?: number;
-    /** 推理档位：缺省用模型能选的最轻档；model-default 不传档位，由模型目录的默认档决定。 */
-    reasoning?: GameReasoning;
-    /** 只读预览角色回复的累计正文。纠正上一条结果时清空。 */
-    onReplyPreview?: (text: string) => void;
-    /** 表格校验通过后、生成正文前交接两步的调用记录。未提供时不可请求表格。 */
-    beginTableReply?: (table: ReplyTable, usage?: unknown) => Promise<void>;
-    /** 把唯一的终结型提案调用转换为角色答复，游戏在回合完成后才写入项目。 */
-    submitProposal?: (input: ChatProposal) => unknown;
-    reviseProposal?: (input: ChatRevision) => unknown;
-    approveProposal?: (input: ChatDecision) => unknown;
-    rejectProposal?: (input: ChatDecision) => unknown;
-    /** 仅用于游戏内的公开资料，不调用外部搜索。 */
-    web?: WebLookup<Promise<string>>;
-    /** 查素材需要留出一次续答额度。发布只暂存本轮公开稿。 */
-    listAssets?: (input: ListAssets, usage?: unknown) => Promise<string>;
-    publishPost?: (input: ChatPost) => unknown;
-    signal: AbortSignal;
-  }): Promise<{ value: unknown; usage?: unknown }>;
+  request(
+    input: ModelReplyTools & {
+      /** 缺省时不绑定角色人设，用于题库生成等非角色任务。 */
+      character?: GameCharacterPersona;
+      /** 开局时为这个座位固定的档案和模型；没有时用当前聊天模型。 */
+      selection?: GameModelSelection;
+      /** 明确指定的模型不可退回聊天模型。 */
+      strictSelection?: boolean;
+      singleAttempt?: boolean;
+      /** 仅世界内的会议和私聊可用短文本答复。 */
+      worldChat?: boolean;
+      prompt: string;
+      outputSchema: Record<string, unknown>;
+      image?: { dataUrl: string; width: number; height: number };
+      timeoutMs: number;
+      /** 流式空闲时限；传了以后 timeoutMs 只是兜底总时限。 */
+      idleTimeoutMs?: number;
+      /** 推理档位：缺省用模型能选的最轻档；model-default 不传档位，由模型目录的默认档决定。 */
+      reasoning?: GameReasoning;
+      /** 只读预览角色回复的累计正文。纠正上一条结果时清空。 */
+      onReplyPreview?: (text: string) => void;
+      signal: AbortSignal;
+    },
+  ): Promise<{ value: unknown; usage?: unknown }>;
 }
 
 export type GameReasoning = 'lightest' | 'model-default';
@@ -114,7 +97,7 @@ export async function callCharacterModel(
     customErrorCode?: (error: unknown) => string | undefined;
   },
   runtime: ModelCallRuntime,
-  input: {
+  input: ReplyHandlers & {
     seat: string;
     purpose: GameModelPurpose;
     analysisModel?: GameModelSelection;
@@ -126,14 +109,6 @@ export async function callCharacterModel(
     idleTimeoutMs?: number;
     reasoning?: GameReasoning;
     onReplyPreview?: (text: string) => void;
-    onReplyTable?: (table: ReplyTable) => void;
-    submitProposal?: (input: ChatProposal) => unknown;
-    reviseProposal?: (input: ChatRevision) => unknown;
-    approveProposal?: (input: ChatDecision) => unknown;
-    rejectProposal?: (input: ChatDecision) => unknown;
-    web?: WebLookup<string>;
-    listAssets?: (input: ListAssets) => string;
-    publishPost?: (input: ChatPost) => unknown;
     signal: AbortSignal;
   },
 ): Promise<unknown> {
@@ -189,58 +164,23 @@ export async function callCharacterModel(
     });
     callId = undefined;
   }
-  // 续答期间不能重入。只有成功查过素材，才允许在第二步交稿。
-  let phase: 'first' | 'after-assets' | 'after-search' | 'closed' = 'first';
-  function receiveProposal<T>(receive: (input: T) => unknown) {
-    return (draft: T) => {
-      if (phase !== 'first') throw new Error('game-proposal-unavailable');
-      input.signal.throwIfAborted();
-      phase = 'closed';
-      return receive(draft);
-    };
-  }
   async function continueReply(usage: unknown) {
-    phase = 'closed';
     input.signal.throwIfAborted();
     await settle(usage);
     input.signal.throwIfAborted();
     callId = await begin();
     input.signal.throwIfAborted();
   }
-  async function beginTableReply(table: ReplyTable, usage?: unknown) {
-    if (phase !== 'first' || !input.onReplyTable) throw new Error('game-table-unavailable');
-    await continueReply(usage);
-    input.onReplyTable(table);
-  }
-  async function listAssets(query: ListAssets, usage?: unknown) {
-    if (phase !== 'first' || !input.listAssets) throw new Error('game-assets-unavailable');
-    input.signal.throwIfAborted();
-    const assets = input.listAssets(query);
-    await continueReply(usage);
-    phase = 'after-assets';
-    return assets;
-  }
-  async function lookup(query: WebQuery, usage?: unknown) {
-    const site = 'domain' in query;
-    if (!input.web || (phase !== 'first' && !(phase === 'after-search' && site)))
-      throw new Error('game-search-unavailable');
-    input.signal.throwIfAborted();
-    const result = input.web.lookup(query);
-    await continueReply(usage);
-    if (!site && input.web.canReadAfterSearch) phase = 'after-search';
-    return result;
-  }
-  function publishPost(draft: ChatPost) {
-    if ((phase !== 'first' && phase !== 'after-assets') || !input.publishPost)
-      throw new Error('game-post-unavailable');
-    input.signal.throwIfAborted();
-    phase = 'closed';
-    return input.publishPost(draft);
-  }
+  let reply: ReturnType<typeof createReplySession> | undefined;
   try {
     input.signal.throwIfAborted();
     const selection = analysis ? input.analysisModel : runtime.seatModels[input.seat]?.selection;
     const worldChat = runtime.record.game === 'limea-world' && input.purpose === 'world-ask';
+    if (worldChat || analysis) {
+      const { chatLoop: _chatLoop, ...legacy } = input;
+      const handlers = analysis ? (input.web ? { web: input.web } : {}) : directed ? input : legacy;
+      reply = createReplySession(handlers, input.signal, continueReply);
+    }
     const result = await deps.model.request({
       ...(character ? { character } : {}),
       ...(directed && selection ? { strictSelection: true } : {}),
@@ -254,29 +194,14 @@ export async function callCharacterModel(
       ...(input.idleTimeoutMs !== undefined ? { idleTimeoutMs: input.idleTimeoutMs } : {}),
       ...(input.reasoning ? { reasoning: input.reasoning } : {}),
       ...(input.onReplyPreview ? { onReplyPreview: input.onReplyPreview } : {}),
-      ...(worldChat && input.onReplyTable ? { beginTableReply } : {}),
-      ...(worldChat && input.submitProposal
-        ? { submitProposal: receiveProposal(input.submitProposal) }
-        : {}),
-      ...(worldChat && input.reviseProposal
-        ? { reviseProposal: receiveProposal(input.reviseProposal) }
-        : {}),
-      ...(worldChat && input.approveProposal
-        ? { approveProposal: receiveProposal(input.approveProposal) }
-        : {}),
-      ...(worldChat && input.rejectProposal
-        ? { rejectProposal: receiveProposal(input.rejectProposal) }
-        : {}),
-      ...((worldChat || analysis) && input.web ? { web: { ...input.web, lookup } } : {}),
-      ...(worldChat && input.listAssets ? { listAssets } : {}),
-      ...(worldChat && input.publishPost ? { publishPost } : {}),
+      ...reply?.tools,
       signal: input.signal,
     });
-    phase = 'closed';
+    reply?.close();
     await settle(result.usage);
     return result.value;
   } catch (error) {
-    phase = 'closed';
+    reply?.close();
     if (!callId) throw error;
     await deps.store
       .settleGameModelCall({

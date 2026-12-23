@@ -22,13 +22,23 @@ function excerpt(text: string) {
 export function meetingSummary(
   messages: World['messages'],
 ): { subject: string; notes: Note[] } | null {
-  const [owner, ...replies] = messages.filter((m) => m.room === 'meeting').slice(-1 - staff.length);
-  if (owner?.role !== 'owner' || !owner.text.trim()) return null;
+  const meeting = messages.filter((m) => m.room === 'meeting');
+  const index = meeting.findLastIndex((m) => m.role === 'owner');
+  const owner = meeting[index];
+  if (!owner?.text.trim()) return null;
+  const replies = meeting.slice(index + 1);
+  if (replies.some((m) => m.day !== owner.day || !m.text.trim())) return null;
   const notes: Note[] = [];
-  for (const [index, role] of staff.entries()) {
-    const reply = replies[index];
-    if (reply?.role !== role || reply.day !== owner.day || !reply.text.trim()) return null;
-    notes.push({ role, text: excerpt(reply.text) });
+  for (const [i, role] of staff.entries()) {
+    const first = replies[i];
+    if (first?.role !== role || first.followupFrom) return null;
+    notes.push({ role, text: excerpt(first.text) });
+  }
+  // 只在完整的首轮之后接受有来源的补充。保留岗位顺序，摘录本人最后的意见。
+  for (const reply of replies.slice(staff.length)) {
+    const note = notes.find((n) => n.role === reply.role);
+    if (!note || !reply.followupFrom || reply.followupFrom === reply.role) return null;
+    note.text = excerpt(reply.text);
   }
   return { subject: plainChatText(owner.text), notes };
 }
