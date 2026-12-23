@@ -342,7 +342,7 @@ async function modelLabel(deps: Deps, model: DirectorCommand['model']) {
 }
 
 async function create(deps: Deps, input: Extract<WorldRequest, { op: 'create-match' }>) {
-  if (input.worldModel && input.market !== 'director')
+  if ((input.worldModel || input.opening) && input.market !== 'director')
     throw new GameCenterError('game-invalid-request');
   if (
     input.market &&
@@ -387,7 +387,7 @@ async function create(deps: Deps, input: Extract<WorldRequest, { op: 'create-mat
     seatModels[role] = { label: info.label, ...(selection ? { selection } : {}) };
     people.push({ ...pick, name: card.name, model: info.label });
   }
-  const state = initial(input.company, people, randomInt(0x100000000));
+  const state = initial(input.company, people, randomInt(0x100000000), input.opening);
   state.callLimit = input.callLimit ?? null;
   if (input.market === 'commerce' || input.market === 'director')
     state.commerce = initialCommerce();

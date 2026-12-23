@@ -5,14 +5,11 @@ import { useTranslation } from 'react-i18next';
 import { buildOffice } from './office';
 import { picture } from './pack';
 
-const ideaIcon = picture('icons/ideas.svg');
-const teamIcon = picture('icons/staff.svg');
-
 const anchors = [
-  ['ideas', -2.15, 2.19, -1.45, ideaIcon],
-  ['staff', 3.8, 1.82, -1.37, teamIcon],
+  ['ideas', -2.15, 2.19, -1.45, 'icons/ideas.svg'],
+  ['staff', 3.8, 1.82, -1.37, 'icons/staff.svg'],
 ] as const;
-export function Office({
+export default function Office({
   open,
   day,
 }: {
@@ -168,7 +165,7 @@ export function Office({
             aria-label={t(id)}
             onClick={() => open(id)}
           >
-            <img src={icon} alt="" width="22" draggable={false} />
+            <img src={picture(icon)} alt="" width="22" draggable={false} />
           </button>
         ))}
       {offline ? (

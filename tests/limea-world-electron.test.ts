@@ -1473,26 +1473,56 @@ test(
               const imported = join(userData, 'test.limeaworld');
               await copyFile(pack, imported);
               await picker.setInputFiles(imported);
-              await page.locator('[data-action=create]').waitFor();
+              await page.locator('[data-opening=mixed]').waitFor();
               await rm(imported);
               assert.equal(await page.locator('.game-center-back, .gc-statusbar-clock').count(), 0);
               assert.ok(await page.locator('.gc-home-indicator').isVisible());
-              for (const selector of ['.lw-wordmark', '.lw-group']) {
+              assert.equal(
+                await page
+                  .locator('.lw-viewport, .lw-scene, .lw-camera, [data-action=create]')
+                  .count(),
+                0,
+              );
+              assert.equal(await page.locator('[data-opening]').count(), 3);
+              for (const selector of [
+                '.lw-wordmark',
+                '.lw-group',
+                ...['mixed', 'software', 'media'].map(
+                  (id) => '[data-opening=' + id + '] .lw-opening-art',
+                ),
+              ]) {
                 const artwork = page.locator(selector);
                 await artwork.evaluate((image: HTMLImageElement) => image.decode());
                 assert.ok(await artwork.isVisible());
               }
+              await shot('menu');
+              await page.locator('[data-opening=software]').click();
+              const company = page.locator('[data-company]');
+              await company.fill('晨风网络');
+              await page.keyboard.press('Escape');
+              await page.locator('[data-action=archive]').click();
+              assert.equal(await page.locator('.lw-archive button').count(), 0);
+              await page.locator('[data-action=back-to-menu]').click();
               await size(840, 560);
               await page.waitForFunction(() => innerWidth < 900);
+              await shot('menu-small');
+              assert.ok(
+                await page.locator('.lw-start').evaluate((el) => el.scrollWidth <= el.clientWidth),
+              );
+              await page.locator('[data-opening=media]').click();
+              assert.equal(await company.inputValue(), '晨风网络');
+              assert.equal(await page.locator('.lw-role-list select').count(), 4);
+              assert.equal(await page.locator('.lw-scene').count(), 0);
+              assert.ok(
+                await page.locator('.lw-start').evaluate((el) => el.scrollWidth <= el.clientWidth),
+              );
               await page.locator('[data-action=create]').click({ trial: true });
               await shot('create-small');
-              await page.locator('.lw-start .lw-between').click();
-              await page.locator('.lw-role-list').waitFor();
-              await shot('roles-small');
-              await page.locator('.lw-start .lw-primary').click();
+              await page.locator('[data-action=back-to-menu]').click();
+              await page.locator('[data-opening=mixed]').click();
               await size(1280, 820);
               await page.waitForFunction(() => innerWidth > 1000);
-              await page.locator('.lw-start input').first().fill('晨风网络');
+              assert.equal(await company.inputValue(), '晨风网络');
               const initialLimit = page.locator('.lw-start [data-director-limit=total]');
               assert.equal(await initialLimit.inputValue(), '');
               await initialLimit.fill('-1');
@@ -2283,6 +2313,20 @@ test(
                 .locator('.game-tile[data-game-id="limea-world"] img')
                 .evaluate((img: HTMLImageElement) => img.decode());
               await page.locator('.game-tile[data-game-id="limea-world"]').click();
+              const recent = page.locator('[data-action=recent]');
+              await recent.waitFor();
+              assert.match(await recent.innerText(), /晨风网络/);
+              await shot('menu-resume');
+              await page.locator('[data-action=archive]').click();
+              assert.equal(await page.locator('.lw-archive button').count(), 1);
+              await shot('companies');
+              await page.locator('[data-action=back-to-menu]').click();
+              await recent.click();
+              await page.locator('[data-day="2"] .lw-scene').waitFor();
+              await page.locator('[data-tool=saves]').click();
+              await page.locator('.lw-archive button').click();
+              await recent.waitFor();
+              assert.equal(await page.locator('.lw-scene').count(), 0);
               await page.locator('[data-action=manage-pack]').click();
               await page.locator('[data-pack=manage]').waitFor();
               await shot('pack-manage');
@@ -2300,7 +2344,7 @@ test(
               await page
                 .locator('.lw-pack input[type=file]')
                 .setInputFiles(process.env.LIMEA_WORLD_PACK!);
-              await page.locator('[data-action=create]').waitFor();
+              await page.locator('[data-opening=mixed]').waitFor();
               await page.locator('.gc-home-indicator').click();
               await page.locator('.gc-app-layer').waitFor({ state: 'detached' });
               await page.locator('[data-launch-id=continue]').click();

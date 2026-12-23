@@ -1,5 +1,5 @@
 import { worldStyle } from './pack-styles';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -19,13 +19,14 @@ import { staffingView } from './staffing';
 import { Projects } from './proposals';
 import { useComputer } from './internet/computer';
 import { useAssetLibrary } from './internet/asset-library';
-import { Office } from './scene';
+import { Setup } from './setup';
 import { useWorld } from './client';
-import { Brand, History, Ledger, Saves, Setup, money, useWords, callSummary } from './panels';
+import { Brand, History, Ledger, Saves, money, useWords, callSummary } from './panels';
 import { MarketBrief, MarketDesk } from './market-desk';
 import { picture } from './pack';
 import { workLabels } from './director';
 
+const Office = lazy(() => import('./scene'));
 const newsIcon = picture('icons/news.svg');
 const homeIcon = picture('icons/home.svg');
 const staffIcon = picture('icons/staff.svg');
@@ -180,19 +181,20 @@ export default function WorldPage(props: GamePageProps & { managePack: () => voi
       className="lw"
       style={worldStyle}
       data-day={w?.day}
-      data-page={w && section ? section : 'office'}
+      data-page={w ? (section ?? 'office') : 'start'}
     >
-      <div className="lw-viewport" hidden={!!w && !!panel}>
-        <Office
-          open={(id) => {
-            if (w) open(id);
-          }}
-          day={w?.day ?? 1}
-        />
-        <div className="lw-fade" />
-      </div>
+      {w && (
+        <div className="lw-viewport" hidden={!!panel}>
+          <Suspense fallback={null}>
+            <Office open={open} day={w.day} />
+          </Suspense>
+          <div className="lw-fade" />
+        </div>
+      )}
       {loading ? (
-        <div className="lw-start lw-glass">{t('loading')}</div>
+        <div className="lw-start" role="status">
+          {t('loading')}
+        </div>
       ) : !w ? (
         <Setup client={client} managePack={props.managePack} />
       ) : (

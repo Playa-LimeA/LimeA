@@ -8,6 +8,7 @@ import type {
 import type {
   Assignment,
   Command,
+  Opening,
   WorldRequest,
   WorldSummary,
   WorldView,
@@ -176,10 +177,12 @@ export function useWorld({ services, resumeMatchId }: GamePageProps) {
       assignments: Assignment[],
       worldModel: GameModelSelection | null,
       callLimit: number | null,
+      opening: Opening,
     ) =>
       transact({
         op: 'create-match',
         market: 'director',
+        opening,
         callLimit,
         company,
         assignments,

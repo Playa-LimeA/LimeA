@@ -44,6 +44,13 @@ export const roles = [
 ] as const;
 export type Role = (typeof roles)[number];
 export const staff = ['assistant', 'product', 'studio', 'growth'] as const;
+export const openings = ['mixed', 'software', 'media'] as const;
+export type Opening = (typeof openings)[number];
+export const openingIdeas = {
+  mixed: ['photo', 'friday'],
+  software: ['photo', 'sunset'],
+  media: ['friday', 'radio'],
+} as const satisfies Record<Opening, readonly [string, string]>;
 export const channels = ['forum', 'video'] as const;
 export type Channel = (typeof channels)[number];
 export { lastDay };
@@ -101,6 +108,7 @@ export const worldRequestSchema = z.discriminatedUnion('op', [
     op: z.literal('create-match'),
     // 旧客户端没有此字段，继续使用原本的一次性销售规则。
     market: z.union([z.literal(true), z.literal('commerce'), z.literal('director')]).optional(),
+    opening: z.enum(openings).optional(),
     worldModel: worldModelSchema.optional(),
     callLimit: callLimitSchema.optional(),
     webCatalog,

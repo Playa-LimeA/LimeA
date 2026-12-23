@@ -1,31 +1,17 @@
-import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ArrowUpRight, Check, ChevronRight } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
 import {
   initialCash,
   overhead,
   staff,
-  type Assignment,
-  type Role,
   type WorldSummary,
   type WorldView,
 } from '../../../../../../shared/games/limea-world/world';
 import type { Client } from './client';
-import type { GameModelSelection } from '../../../../../../shared/contracts/game-center';
-import {
-  DirectorDesk,
-  WorldModelPicker,
-  ModelSettings,
-  parseCallLimit,
-  CallLimitField,
-} from './director';
+import { DirectorDesk, ModelSettings } from './director';
 import { picture, worldPackVersion } from './pack';
 
-const wordmark = picture('icons/wordmark.svg');
-const team = picture('meeting-team.webp');
-const staffIcon = picture('icons/staff.svg');
 const cashIcon = picture('icons/cash.svg');
-const savesIcon = picture('icons/saves.svg');
 const historyIcon = picture('icons/history.svg');
 
 export const money = (n: number) =>
@@ -82,11 +68,11 @@ export function Brand({ name }: { name: string }) {
     </svg>
   );
 }
-function needsPack(save: WorldSummary) {
+export function needsPack(save: WorldSummary) {
   return save.packVersion !== undefined && save.packVersion !== worldPackVersion();
 }
 
-function SaveLabel({ save }: { save: WorldSummary }) {
+export function SaveLabel({ save }: { save: WorldSummary }) {
   const t = useWords();
   return (
     <small>
@@ -96,157 +82,6 @@ function SaveLabel({ save }: { save: WorldSummary }) {
   );
 }
 
-export function Setup({ client, managePack }: { client: Client; managePack: () => void }) {
-  const t = useWords();
-  const [company, setCompany] = useState<string>(t('defaultName'));
-  const [picks, setPicks] = useState<Partial<Record<Role, Assignment>>>({});
-  const [worldModel, setWorldModel] = useState<GameModelSelection | null>(null);
-  const [budget, setBudget] = useState('');
-  const callLimit = parseCallLimit(budget);
-  const [expanded, setExpanded] = useState(false);
-  const assignments = Object.values(picks).filter((a) => a?.characterId);
-  const [archive, setArchive] = useState(false);
-  const recent = client.saves[0];
-  return (
-    <section className="lw-start">
-      <div className="lw-stack">
-        {!archive && !expanded && (
-          <div className="lw-cover">
-            <img className="lw-wordmark" src={wordmark} alt="" draggable={false} />
-            <img className="lw-group" src={team} alt="" draggable={false} />
-          </div>
-        )}
-        <h2 className="lw-chapter">
-          {archive || expanded ? (
-            <img src={archive ? savesIcon : staffIcon} alt="" width="30" />
-          ) : (
-            <Brand name={company} />
-          )}
-          {t(archive ? 'saveList' : expanded ? 'roles' : 'first')}
-        </h2>
-        {archive ? (
-          <>
-            <Saves client={client} />
-            <button onClick={() => setArchive(false)}>{t('goBack')}</button>
-          </>
-        ) : (
-          <>
-            {!expanded && (
-              <>
-                <p>{t('marketGoal')}</p>
-                <label>
-                  {t('newName')}
-                  <input
-                    value={company}
-                    onChange={(e) => setCompany(e.target.value)}
-                    maxLength={24}
-                  />
-                </label>
-                <button className="lw-between" onClick={() => setExpanded(true)}>
-                  <img src={staffIcon} width="22" alt="" />
-                  {t('choose')}
-                  <small>
-                    {assignments.length ? t('aiCount', { n: assignments.length }) : t('local')}
-                  </small>
-                  <ChevronRight size={15} />
-                </button>
-              </>
-            )}
-            {expanded && (
-              <>
-                <p>{t('costHint')}</p>
-                <div className="lw-role-list">
-                  {staff.map((r) => {
-                    const a = picks[r];
-                    const update = (patch: Partial<Assignment>) =>
-                      setPicks({ ...picks, [r]: { role: r, instruction: '', ...a, ...patch } });
-                    return (
-                      <div key={r}>
-                        <label className="lw-between">
-                          {t(r)}
-                          <select
-                            aria-label={t(r)}
-                            value={a?.characterId ?? ''}
-                            onChange={(e) => update({ characterId: e.target.value })}
-                          >
-                            <option value="">{t('emptyCard')}</option>
-                            {client.cards.map((c) => (
-                              <option key={c.characterId} value={c.characterId}>
-                                {c.name}
-                              </option>
-                            ))}
-                          </select>
-                        </label>
-                        {a?.characterId && (
-                          <input
-                            placeholder={t('optional')}
-                            aria-label={t('prompt')}
-                            maxLength={240}
-                            value={a.instruction}
-                            onChange={(e) => update({ instruction: e.target.value })}
-                          />
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-                <button className="lw-primary" onClick={() => setExpanded(false)}>
-                  <Check size={17} />
-                  {t('aiCount', { n: assignments.length })}
-                </button>
-              </>
-            )}
-            {!expanded && (
-              <>
-                {assignments.length > 0 && <small>{t('costHint')}</small>}
-                <WorldModelPicker client={client} model={worldModel} change={setWorldModel} />
-                <CallLimitField value={budget} change={setBudget} disabled={client.busy} />
-                {Number.isNaN(callLimit) && <small role="alert">{t('directorInvalid')}</small>}
-                <button
-                  data-action="create"
-                  disabled={!company.trim() || client.busy || Number.isNaN(callLimit)}
-                  className="lw-primary"
-                  onClick={() =>
-                    void client.create(company.trim(), assignments, worldModel, callLimit)
-                  }
-                >
-                  {t('start')}
-                  <ArrowUpRight size={17} />
-                </button>
-                <button
-                  className="lw-pack-link"
-                  data-action="manage-pack"
-                  disabled={client.busy}
-                  onClick={managePack}
-                >
-                  {t('packManage')}
-                </button>
-                {recent && (
-                  <div className="lw-line">
-                    <button
-                      disabled={client.busy || needsPack(recent)}
-                      onClick={() => void client.resume(recent.id)}
-                    >
-                      <span>
-                        {t(recent.status === 'finished' ? 'review' : 'load')} · {recent.company}
-                        <br />
-                        <SaveLabel save={recent} />
-                      </span>
-                    </button>
-                    <button onClick={() => setArchive(true)}>
-                      <img src={savesIcon} alt="" width="19" />
-                      {t('saves')}
-                    </button>
-                  </div>
-                )}
-              </>
-            )}
-          </>
-        )}
-      </div>
-    </section>
-  );
-}
 export function Saves({ client }: { client: Client }) {
   const t = useWords();
   return (

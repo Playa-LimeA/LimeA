@@ -2044,6 +2044,67 @@ const directorNewGame = {
   assignments: [],
 } as const;
 
+test('开局方向只替换本地首批提案，旧请求仍为综合创业', () => {
+  const original = initial('澄湾', [], 1);
+  assert.deepEqual(initial('澄湾', [], 1, 'mixed'), original);
+  assert.deepEqual(
+    original.projects.map((p) => p.title),
+    ['咔嚓合影', '周五去哪儿'],
+  );
+  const software = initial('澄湾', [], 1, 'software');
+  const media = initial('澄湾', [], 1, 'media');
+  assert.deepEqual(software.projects[0], original.projects[0]);
+  assert.deepEqual({ ...media.projects[0], id: 2 }, original.projects[1]);
+  assert.match(software.projects[1]!.readme!, /桌面上的一扇窗/);
+  assert.match(media.projects[1]!.readme!, /先录三场雨/);
+  for (const s of [software, media]) {
+    assert.deepEqual({ ...s, projects: original.projects }, original);
+    for (const p of s.projects) {
+      assert.equal(p.status, 'idea');
+      assert.deepEqual(
+        [p.kind, p.cost, p.price, p.channel],
+        s === software ? ['product', 9000, 29, 'forum'] : ['content', 3000, 0, 'video'],
+      );
+    }
+  }
+  assert.equal(
+    worldRequestSchema.safeParse({ ...directorNewGame, opening: 'unknown' }).success,
+    false,
+  );
+});
+
+test('新局按方向落档，重启与立项不会重新生成首批提案', worldPackTest, async (t) => {
+  const webCatalog = await directorCatalog();
+  const f = await fixture(t, async () => assert.fail());
+  const request = { ...directorNewGame, webCatalog, assignments: [] };
+  await assert.rejects(
+    f.run({ ...request, market: 'commerce', opening: 'media' }),
+    /game-invalid-request/,
+  );
+  for (const opening of ['mixed', 'software', 'media'] as const) {
+    const w = await f.run({ ...request, opening });
+    const expected =
+      opening === 'mixed'
+        ? ['咔嚓合影', '周五去哪儿']
+        : opening === 'software'
+          ? ['咔嚓合影', '像素日落']
+          : ['周五去哪儿', '白噪电台'];
+    assert.deepEqual(
+      w.projects.map((p) => p.title),
+      expected,
+    );
+    assert.equal(w.calls, 0);
+    const p = w.projects[1]!;
+    const approved = await f.action(w, { kind: 'approve', project: p.id, channel: p.channel });
+    assert.equal(approved.cash, w.cash - p.cost);
+    await f.restart();
+    const resumed = await f.run({ op: 'resume', matchId: w.id, webCatalog });
+    assert.deepEqual(resumed.projects, approved.projects);
+    assert.equal(resumed.calls, 0);
+    await f.run({ op: 'pause', matchId: w.id });
+  }
+});
+
 const meetingAssignments = (['assistant', 'product', 'studio', 'growth'] as const).map((role) => ({
   role,
   characterId: 'c1',

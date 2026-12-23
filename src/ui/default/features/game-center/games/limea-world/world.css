@@ -140,9 +140,6 @@
   background: var(--primary);
   color: var(--primary-foreground);
 }
-.lw:has(.lw-start) .lw-pin {
-  display: none;
-}
 .lw-camera {
   position: absolute;
   right: 20px;
@@ -202,9 +199,7 @@
   position: relative;
 }
 .lw-company::before,
-.lw-ticker::before,
-.lw-viewport::before,
-.lw-viewport::after {
+.lw-ticker::before {
   content: '';
   pointer-events: none;
   position: absolute;
@@ -224,51 +219,6 @@
 }
 .lw-scene {
   overflow: hidden;
-}
-.lw-viewport::before,
-.lw-viewport::after {
-  display: none;
-}
-.lw:has(.lw-start) {
-  --setup-width: clamp(360px, 38%, 520px);
-}
-.lw:has(.lw-start) .lw-viewport {
-  position: absolute;
-  inset: var(--lw-top) 26px 32px var(--setup-width);
-  border-radius: 18px;
-  padding: 7px;
-  background: white;
-  box-shadow:
-    var(--lw-lift),
-    0 0 0 1px var(--lw-line);
-}
-.lw:has(.lw-start) .lw-scene {
-  inset: 7px;
-  width: auto;
-  height: auto;
-  border-radius: 12px;
-}
-.lw:has(.lw-start) .lw-fade {
-  display: none;
-}
-.lw:has(.lw-start) .lw-viewport::before,
-.lw:has(.lw-start) .lw-viewport::after {
-  display: block;
-  width: clamp(84px, 9vw, 140px);
-  top: -5px;
-  left: -20px;
-  background-image: var(--lw-art-icons-tape-lavender-svg);
-  transform: rotate(-23deg);
-}
-.lw:has(.lw-start) .lw-viewport::after {
-  top: auto;
-  left: auto;
-  right: -18px;
-  bottom: -4px;
-  background-image: var(--lw-art-icons-tape-theater-svg);
-}
-.lw:has(.lw-start) .lw-camera {
-  bottom: 42px;
 }
 .lw-company .lw-brand,
 .lw-identity .lw-brand {
@@ -328,68 +278,6 @@
 .lw .lw-cash:hover {
   background: var(--lw-accent-subtle);
 }
-.lw .lw-start {
-  position: absolute;
-  inset: var(--lw-top) auto 24px 0;
-  width: var(--setup-width);
-  padding: 10px clamp(25px, 2.6vw, 44px);
-  display: flex;
-  flex-direction: column;
-  overflow: auto;
-}
-.lw-start > .lw-stack {
-  margin-block: auto;
-  gap: clamp(12px, 2vh, 20px);
-}
-.lw-cover {
-  display: grid;
-  justify-items: center;
-  gap: 10px;
-}
-.lw-wordmark {
-  width: min(80%, 34vh);
-}
-.lw-group {
-  width: min(100%, 44vh);
-  filter: var(--lw-sticker);
-}
-.lw .lw-chapter {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: clamp(19px, 1.7vw, 24px);
-  letter-spacing: 0.025em;
-}
-.lw-chapter .lw-brand {
-  width: 32px;
-  height: 32px;
-}
-.lw-start p {
-  margin-top: -4px;
-  color: #554e6a;
-  text-wrap: pretty;
-}
-.lw .lw-start label {
-  font-size: 13px;
-  font-weight: 600;
-}
-.lw-start input {
-  margin-top: 5px;
-}
-.lw-role-list {
-  display: grid;
-  gap: 8px;
-  overflow: auto;
-  max-height: clamp(140px, 100vh - 360px, 650px);
-  padding: 4px 8px 4px 4px;
-}
-.lw-role-list h4 {
-  color: var(--lw-accent-ink);
-  margin-block: 6px;
-}
-.lw-role-list select {
-  width: 62%;
-}
 .lw-stack {
   display: flex;
   flex-direction: column;
@@ -427,14 +315,6 @@
   box-shadow: var(--lw-key-shadow);
   font-weight: 700;
 }
-.lw-start .lw-stack [data-action='create'] {
-  padding-block: 12px;
-  font-size: 16px;
-}
-.lw-start .lw-line button:first-child {
-  flex: 1;
-  overflow-wrap: anywhere;
-}
 .lw-archive button b {
   min-width: 0;
   overflow: hidden;
@@ -443,9 +323,6 @@
 }
 .lw-archive button span {
   flex: none;
-}
-.lw-start .lw-line:has(button) {
-  flex-wrap: nowrap;
 }
 .lw-stack .lw-primary:enabled:hover,
 .lw .lw-clock:enabled:hover {
@@ -811,30 +688,7 @@
     display: none;
   }
 }
-@media (max-height: 720px) {
-  .lw-group {
-    width: min(88%, 32vh);
-  }
-  .lw-wordmark {
-    width: min(70%, 33vh);
-  }
-  .lw-cover {
-    gap: 6px;
-  }
-}
 @media (max-height: 640px) {
-  .lw-group {
-    width: min(50%, 26vh);
-  }
-  .lw-start:has(.lw-line) .lw-group {
-    display: none;
-  }
-  .lw-wordmark {
-    width: min(60%, 31vh);
-  }
-  .lw .lw-chapter {
-    font-size: 18px;
-  }
   .lw .lw-company,
   .lw .lw-ticker {
     padding-block: 6px;
@@ -850,14 +704,7 @@
   .lw-heading {
     padding-bottom: 10px;
   }
-  .lw .lw-start {
-    padding-block: 8px;
-  }
-  .lw-stack,
-  .lw-start > .lw-stack {
+  .lw-stack {
     gap: 9px;
-  }
-  .lw-role-list {
-    max-height: calc(100vh - 300px);
   }
 }

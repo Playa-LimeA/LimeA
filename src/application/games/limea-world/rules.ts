@@ -9,6 +9,8 @@ import {
   lastDay,
   overhead,
   staff,
+  openingIdeas,
+  type Opening,
   type Command,
   type Role,
   type World,
@@ -89,7 +91,19 @@ const topics = [
   '创作者寻找轻量协作软件',
 ];
 
-export function initial(company: string, people: World['people'], seed: number): State {
+const starters = {
+  sunset: ['studio', ideas[0]],
+  photo: ['product', ideas[1]],
+  friday: ['growth', ideas[2]],
+  radio: ['growth', ideas[3]],
+} as const;
+
+export function initial(
+  company: string,
+  people: World['people'],
+  seed: number,
+  opening: Opening = 'mixed',
+): State {
   const s: State = {
     company,
     people,
@@ -110,7 +124,10 @@ export function initial(company: string, people: World['people'], seed: number):
     ],
     taskState: null,
   };
-  for (const author of ['product', 'growth'] as const) pitch(s, author);
+  for (const key of openingIdeas[opening]) {
+    const [author, idea] = starters[key];
+    pitch(s, author, undefined, idea);
+  }
   s.posts.push(
     {
       day: 1,
@@ -168,11 +185,11 @@ type Brief = Pick<ResponseData, 'title' | 'note' | 'readme' | 'cost' | 'price' |
 function projectDays(cost: number) {
   return cost <= 5000 ? 2 : cost <= 10000 ? 3 : 4;
 }
-export function pitch(s: State, author: Role, answer?: Brief) {
+export function pitch(s: State, author: Role, answer?: Brief, starter?: (typeof ideas)[number]) {
   const n = s.projects.length;
   const content = author === 'growth';
-  const index = n === 0 ? 1 : n === 1 ? 2 : content ? [2, 3, 5, 7][n % 4]! : [0, 1, 4, 6][n % 4]!;
-  const [title, description, localReadme] = ideas[index]!;
+  const index = content ? [2, 3, 5, 7][n % 4]! : [0, 1, 4, 6][n % 4]!;
+  const [title, description, localReadme] = starter ?? ideas[index]!;
   const readme = answer ? answer.readme : localReadme;
   const cost = answer?.cost ?? (content ? 3000 : 9000);
   const p: Project = {
