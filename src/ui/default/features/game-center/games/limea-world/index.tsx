@@ -10,9 +10,9 @@ import {
   X,
 } from 'lucide-react';
 import type { GamePageProps } from '../../game-registry';
-import { callBudget, lastDay } from '../../../../../../shared/games/limea-world/world';
+import { lastDay } from '../../../../../../shared/games/limea-world/world';
 import { canAssign, canRest } from '../../../../../../shared/games/limea-world/staffing';
-import { dailyReviews } from '../../../../../../shared/games/limea-world/director';
+import { callsLeft } from '../../../../../../shared/games/limea-world/director';
 import './world.css';
 import { activityLabels, Chat } from './conversations';
 import { staffingView } from './staffing';
@@ -21,7 +21,7 @@ import { useComputer } from './internet/computer';
 import { useAssetLibrary } from './internet/asset-library';
 import { Office } from './scene';
 import { useWorld } from './client';
-import { Brand, History, Ledger, Saves, Setup, money, useWords } from './panels';
+import { Brand, History, Ledger, Saves, Setup, money, useWords, callSummary } from './panels';
 import { MarketBrief, MarketDesk } from './market-desk';
 import { picture } from './pack';
 import { workLabels } from './director';
@@ -126,16 +126,17 @@ export default function WorldPage(props: GamePageProps & { managePack: () => voi
   }
   const group =
     !task?.work || task.work === 'order' ? 'team' : task.work === 'build' ? 'site' : 'world';
+  const required = task && !task.work ? Math.max(1, task.total - task.step + 1) : 1;
   const retryBlocked =
-    w && w.calls >= callBudget
-      ? 'exhausted'
-      : group === 'world' && !w?.director?.model
-        ? 'directorLocal'
-        : group === 'world' && w?.usage && w.usage.today >= dailyReviews
-          ? 'directorDaily'
-          : w?.director && w.usage && w.usage[group] >= w.director.limits[group]
-            ? 'directorExhausted'
-            : null;
+    w &&
+    task?.failed &&
+    (group === 'world' && !w.director?.model
+      ? 'directorLocal'
+      : callsLeft(w, w.calls, w.usage, group) < required
+        ? required > 1
+          ? 'directorMeetingLimit'
+          : 'directorExhausted'
+        : null);
   const open = (name: Panel, worker?: string) => {
     setInitialWorker(worker);
     select(null);
@@ -319,7 +320,7 @@ export default function WorldPage(props: GamePageProps & { managePack: () => voi
                     <b>{w.company}</b>
                     <small>
                       {w.director?.model || w.calls || w.people.some((p) => p.characterId)
-                        ? t('calls', { n: w.calls })
+                        ? callSummary(t, w)
                         : t('emptyCard')}
                     </small>
                   </div>
@@ -410,19 +411,19 @@ export default function WorldPage(props: GamePageProps & { managePack: () => voi
             <div
               className="lw-notice lw-glass"
               role="status"
-              data-director-failed={(w.director && task.failed) || undefined}
+              data-director-failed={task.failed || undefined}
             >
               {!task.failed && <LoaderCircle size={18} className="lw-spin" />}
               <span>
                 {task.failed
                   ? retryBlocked
-                    ? t(retryBlocked)
+                    ? t(retryBlocked, { n: required })
                     : t(task.failure ? failureLabels[task.failure] : 'failed', { name: taskName })
                   : progress()}
               </span>
               {task.failed && (
                 <>
-                  {w.director && panel !== 'history' && (
+                  {panel !== 'history' && (
                     <button
                       data-director-settings=""
                       disabled={busy}

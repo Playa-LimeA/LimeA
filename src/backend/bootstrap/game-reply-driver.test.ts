@@ -37,7 +37,6 @@ import {
   submitProposalName,
   type ChatDecision,
 } from '../../shared/games/limea-world/chat-proposal.ts';
-import { callBudget } from '../../shared/games/limea-world/world.ts';
 import { replyTableName } from '../../shared/games/reply-table.ts';
 import { withGameReplyPreview } from './game-reply-preview.ts';
 import { withGameReplyTools } from './game-reply-tools.ts';
@@ -310,7 +309,7 @@ async function checkDecision(kind: 'approve' | 'reject') {
   const approve = kind === 'approve';
   const text = approve ? '批准 #1' : '驳回 #1';
   const name = approve ? approveProposalName : rejectProposalName;
-  const turn = plan(state, { kind: 'ask', role: 'product', text }, kind, callBudget - 1);
+  const turn = plan({ ...state, callLimit: 1 }, { kind: 'ask', role: 'product', text }, kind, 0);
   const target = decisionTarget(state, turn, 'product');
   assert.ok(target);
   assert.equal(target.kind, kind);
@@ -368,7 +367,12 @@ test('驳回工具只收提案编号与答复，整轮结束前保持原预算�
 test('游戏私有驱动用最后一次额度直接修订原提案，仅传入变更的预算字段', async () => {
   const state = company();
   const text = '这个提案预算有点高，改成 2500 元';
-  const turn = plan(state, { kind: 'ask', role: 'product', text }, 'revision', callBudget - 1);
+  const turn = plan(
+    { ...state, callLimit: 1 },
+    { kind: 'ask', role: 'product', text },
+    'revision',
+    0,
+  );
   const project = revisionTarget(state, turn, 'product');
   assert.ok(project);
   const response = responseFor(turn, 'product');

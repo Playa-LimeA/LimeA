@@ -1492,7 +1492,12 @@ test(
               await page.locator('.lw-start .lw-primary').click();
               await size(1280, 820);
               await page.waitForFunction(() => innerWidth > 1000);
-              await page.locator('.lw-start input').fill('晨风网络');
+              await page.locator('.lw-start input').first().fill('晨风网络');
+              const initialLimit = page.locator('.lw-start [data-director-limit=total]');
+              assert.equal(await initialLimit.inputValue(), '');
+              await initialLimit.fill('-1');
+              assert.equal(await page.locator('[data-action=create]').isDisabled(), true);
+              await initialLimit.fill('500');
               await shot('create');
               await page.locator('[data-action=create]').click();
               await page.locator('[data-day="1"]').waitFor();
@@ -2534,11 +2539,26 @@ test(
                   const history = await assertOfficeSubpage(page, 'history');
                   await history.locator('[data-judgement]').first().waitFor();
                   const save = history.locator('[data-director-save]');
-                  await history.locator('[data-director-limit=team]').fill('65');
+                  const limit = (name: string) =>
+                    history.locator('[data-director-limit=' + name + ']');
+                  assert.equal(await limit('total').inputValue(), '500');
+                  assert.equal(await limit('team').inputValue(), '');
+                  await limit('team').fill('2.5');
                   assert.equal(await save.isDisabled(), true);
-                  await history.locator('[data-director-limit=world]').fill('40');
+                  await limit('team').fill('365');
+                  await limit('world').fill('40');
+                  await limit('site').fill('0');
+                  await limit('daily').fill('6');
                   await save.click();
                   await history.locator('[data-director-save]:disabled').waitFor();
+                  await settled();
+                  await shot('director-limits');
+                  await history.locator('[data-director-reset]').click();
+                  await save.click();
+                  await history.locator('[data-director-save]:disabled').waitFor();
+                  await settled();
+                  for (const name of ['total', 'team', 'world', 'site', 'daily'])
+                    assert.equal(await limit(name).inputValue(), '');
                   await shot('director');
                   await history.locator('[data-director-tab=directorTickets]').click();
                   await history.locator('[data-ticket="1"][data-status=revoked]').waitFor();

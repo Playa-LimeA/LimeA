@@ -2,10 +2,9 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Check, RefreshCw } from 'lucide-react';
 import type { GameModelSelection } from '../../../../../../shared/contracts/game-center';
 import {
-  dailyReviews,
-  totalCalls,
+  validLimit,
+  callSettings,
   type Director,
-  type Quota,
 } from '../../../../../../shared/games/limea-world/director';
 import {
   judgementImpact,
@@ -18,14 +17,19 @@ import { picture } from './pack';
 import './director.css';
 
 const worldIcon = picture('icons/news.svg');
-const quotaKeys = ['team', 'world', 'site'] as const;
+const quotaKeys = ['team', 'world', 'site', 'daily'] as const;
 const reviews = {
   software: 'directorSoftware',
   content: 'directorContent',
   consumer: 'directorConsumer',
 } as const;
 export const workLabels = { ...reviews, order: 'directorOrder', build: 'directorBuild' } as const;
-const quotaNames = { team: 'directorTeam', world: 'directorWorld', site: 'directorSite' } as const;
+const quotaNames = {
+  team: 'directorTeam',
+  world: 'directorWorld',
+  site: 'directorSite',
+  daily: 'directorToday',
+} as const;
 
 function modelKey(model: GameModelSelection | null) {
   return model ? JSON.stringify([model.profileId, model.offeringId]) : '';
@@ -107,91 +111,149 @@ export function WorldModelPicker({
         <RefreshCw size={15} />
       </button>
       {(model || client.modelError) && (
-        <small>
-          {client.modelError ? t('directorLoadError') : t('directorCost', { n: dailyReviews })}
-        </small>
+        <small>{client.modelError ? t('directorLoadError') : t('directorCost')}</small>
       )}
     </div>
   );
 }
 
-function Settings({ client, w, director }: { director: Director } & Props) {
+export function parseCallLimit(value: string) {
+  const raw = value.trim();
+  if (!raw) return null;
+  return /^[0-9]+$/.test(raw) && Number.isSafeInteger(Number(raw)) ? Number(raw) : NaN;
+}
+
+export function CallLimitField({
+  value,
+  change,
+  disabled,
+  used = 0,
+}: {
+  value: string;
+  change: (value: string) => void;
+  disabled: boolean;
+  used?: number;
+}) {
   const t = useWords();
-  const { usage } = w;
-  const [model, change] = useState(director.model);
-  const [input, setInput] = useState<Partial<Record<keyof Quota, string>>>({});
-  const limits = { ...director.limits };
-  for (const name of quotaKeys)
-    if (input[name] !== undefined) limits[name] = input[name] === '' ? NaN : Number(input[name]);
-  const total = limits.team + limits.world + limits.site;
+  return (
+    <label className="lw-call-limit">
+      <b>{t('directorTotal')}</b>
+      <input
+        data-director-limit="total"
+        inputMode="numeric"
+        placeholder={t('directorUnlimited')}
+        value={value}
+        disabled={disabled}
+        aria-invalid={!validLimit(parseCallLimit(value), used)}
+        onChange={(e) => change(e.currentTarget.value)}
+      />
+    </label>
+  );
+}
+
+export function ModelSettings({ client, w }: Props) {
+  const t = useWords();
+  const { director, usage } = w;
+  const [model, change] = useState(director?.model ?? null);
+  const saved = callSettings(w);
+  const [input, setInput] = useState(() => ({
+    total: String(saved.callLimit ?? ''),
+    team: String(saved.limits.team ?? ''),
+    world: String(saved.limits.world ?? ''),
+    site: String(saved.limits.site ?? ''),
+    daily: String(saved.limits.daily ?? ''),
+  }));
+  const callLimit = parseCallLimit(input.total);
+  const limits = { ...saved.limits };
+  for (const name of quotaKeys) limits[name] = parseCallLimit(input[name]);
+  const used = (name: (typeof quotaKeys)[number]) =>
+    usage?.[name === 'daily' ? 'today' : name] ?? 0;
   const valid =
-    total === totalCalls &&
-    quotaKeys.every(
-      (name) => Number.isInteger(limits[name]) && limits[name] >= (usage?.[name] ?? 0),
-    );
+    validLimit(callLimit, w.calls) &&
+    quotaKeys.every((name) => validLimit(limits[name], used(name)));
   const edited =
-    modelKey(model) !== modelKey(director.model) ||
-    quotaKeys.some((name) => limits[name] !== director.limits[name]);
+    callLimit !== saved.callLimit ||
+    modelKey(model) !== modelKey(director?.model ?? null) ||
+    quotaKeys.some((name) => limits[name] !== saved.limits[name]);
   const locked = w.closed || client.busy || !!(w.task && !w.task.failed);
+  const limited = Object.values(input).some((value) => value !== '');
   return (
     <section className="lw-director-settings" data-director="">
       <div>
         <h3>
           <img src={worldIcon} width="34" alt="" />
-          {t('directorTitle')}
+          {t(director ? 'directorTitle' : 'directorSettings')}
         </h3>
-        <WorldModelPicker
-          client={client}
-          model={model}
-          change={change}
-          label={director.label}
+        {director && (
+          <>
+            <WorldModelPicker
+              client={client}
+              model={model}
+              change={change}
+              label={director.label}
+              disabled={locked}
+            />
+            <small>{t('directorScope')}</small>
+          </>
+        )}
+        <CallLimitField
+          value={input.total}
+          change={(total) => setInput({ ...input, total })}
           disabled={locked}
+          used={w.calls}
         />
-        <small>{t('directorScope')}</small>
+        <small>{t('directorHint')}</small>
       </div>
       <div>
-        <div className="lw-director-quotas">
-          {quotaKeys.map((name) => {
-            const used = usage?.[name] ?? 0;
-            const max = director.limits[name];
-            return (
+        {director && (
+          <div className="lw-director-quotas">
+            {quotaKeys.map((name) => (
               <label key={name}>
                 <b>{t(quotaNames[name])}</b>
-                <small>{t('directorUsed', { n: used, max })}</small>
-                <progress value={used} max={max || 1} />
+                <small>{t('directorUsed', { n: used(name) })}</small>
                 <input
                   data-director-limit={name}
-                  type="number"
+                  type="text"
+                  inputMode="numeric"
                   aria-label={t(quotaNames[name])}
+                  aria-invalid={!validLimit(limits[name], used(name))}
                   disabled={locked}
-                  min={used}
-                  max={totalCalls}
-                  value={input[name] ?? max}
+                  placeholder={t('directorUnlimited')}
+                  value={input[name]}
                   onChange={(e) => setInput({ ...input, [name]: e.currentTarget.value })}
                 />
               </label>
-            );
-          })}
-        </div>
-        <div className="lw-between">
-          <div aria-live="polite">
-            <b>{t('calls', { n: w.calls })}</b>
-            <small>{t('directorToday', { n: usage?.today ?? 0, max: dailyReviews })}</small>
-            {!valid && (
-              <small role="alert">
-                {t('directorInvalid', { n: Number.isFinite(total) ? total : '—', max: totalCalls })}
-              </small>
-            )}
+            ))}
           </div>
-          <button
-            data-director-save=""
-            className="lw-primary"
-            disabled={locked || !edited || !valid}
-            onClick={() => void client.act({ kind: 'director', model, limits })}
-          >
-            <Check size={15} />
-            {t('directorSave')}
-          </button>
+        )}
+        {!valid && <small role="alert">{t('directorInvalid')}</small>}
+        <div className="lw-between lw-limit-actions">
+          <b aria-live="polite">{t('calls', { n: w.calls })}</b>
+          <div className="lw-line">
+            {limited && !locked && (
+              <button
+                data-director-reset=""
+                onClick={() => setInput({ total: '', team: '', world: '', site: '', daily: '' })}
+              >
+                {t('directorReset')}
+              </button>
+            )}
+            <button
+              data-director-save=""
+              className="lw-primary"
+              disabled={locked || !edited || !valid}
+              onClick={() =>
+                void client.act(
+                  director
+                    ? { kind: 'director', model, limits, callLimit }
+                    : { kind: 'call-limit', callLimit },
+                )
+              }
+            >
+              <Check size={15} />
+              {t('directorSave')}
+            </button>
+          </div>
         </div>
       </div>
     </section>
@@ -276,12 +338,6 @@ export function DirectorDesk({
   const latest = new Map(director.judgements.map((item) => [item.project, item]));
   return (
     <>
-      <Settings
-        key={JSON.stringify([director.model, director.limits])}
-        client={client}
-        w={w}
-        director={director}
-      />
       <div className="lw-line lw-director-tabs">
         {(['directorReviews', 'directorTickets', 'directorLog'] as const).map((name) => (
           <button

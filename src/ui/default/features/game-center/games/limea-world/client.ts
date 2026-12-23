@@ -171,10 +171,16 @@ export function useWorld({ services, resumeMatchId }: GamePageProps) {
     saves,
     leave,
     dismiss: () => setError(false),
-    create: (company: string, assignments: Assignment[], worldModel: GameModelSelection | null) =>
+    create: (
+      company: string,
+      assignments: Assignment[],
+      worldModel: GameModelSelection | null,
+      callLimit: number | null,
+    ) =>
       transact({
         op: 'create-match',
         market: 'director',
+        callLimit,
         company,
         assignments,
         ...(worldModel ? { worldModel } : {}),

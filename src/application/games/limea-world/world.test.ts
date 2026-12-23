@@ -24,7 +24,6 @@ import type {
   ChatRevision,
 } from '../../../shared/games/limea-world/chat-proposal.ts';
 import {
-  callBudget,
   monthlyPayroll,
   worldRequestSchema,
   type WorldRequest,
@@ -1554,12 +1553,20 @@ test('私聊表格与正文分步记账并一起存档，下一次提问只带�
   assert.equal(next.messages.at(-1)?.table, undefined);
   assert.equal(next.calls, 3);
 });
+const testLimit = 7;
 async function reserveCalls(
   f: Awaited<ReturnType<typeof fixture>>,
   start: WorldView,
   remaining: number,
 ) {
-  for (let i = 0; i < callBudget - remaining; i++) {
+  await f.action(start, { kind: 'call-limit', callLimit: testLimit });
+  await recordCalls(f, start, testLimit - remaining);
+  await f.restart();
+  return f.run({ op: 'resume', matchId: start.id });
+}
+
+async function recordCalls(f: Awaited<ReturnType<typeof fixture>>, start: WorldView, n: number) {
+  for (let i = 0; i < n; i++) {
     const callId = randomUUID();
     await f.store.beginGameModelCall({
       callId,
@@ -1571,8 +1578,6 @@ async function reserveCalls(
     });
     await f.store.settleGameModelCall({ callId, status: 'settled', now: Date.now() });
   }
-  await f.restart();
-  return f.run({ op: 'resume', matchId: start.id });
 }
 
 test('会议优先运营发帖，只有最后一次额度仍能直接发布，不能再查图', async (t) => {
@@ -1592,7 +1597,7 @@ test('会议优先运营发帖，只有最后一次额度仍能直接发布，�
   const loaded = await reserveCalls(f, start, 2);
   await f.action(loaded, forumIssue);
   const done = await f.wait((v) => !v.task && v.messages.length === 5);
-  assert.equal(done.calls, callBudget);
+  assert.equal(done.calls, testLimit);
   assert.deepEqual(
     requests.map((r) => !!r.publishPost),
     [false, true],
@@ -1628,7 +1633,7 @@ test('会议表格给后续席位保留额度，最后一次还能提交提案',
     text: '助理列出预算表，产品策划交一份提案',
   });
   const done = await f.wait((v) => !v.task && v.messages.length === 5);
-  assert.equal(done.calls, callBudget);
+  assert.equal(done.calls, testLimit);
   assert.deepEqual(
     requests.map((req) => !!req.beginTableReply),
     [true, false],
@@ -2013,7 +2018,7 @@ test('开会只有一次富余调用时先查后答，仍给下一位预留发�
   await f.action(loaded, { kind: 'ask', role: 'meeting', text: '查一下交通' });
   const done = await f.wait((v) => !v.task && v.messages.length === 5);
   assert.deepEqual(seen, [false, undefined]);
-  assert.equal(done.calls, callBudget);
+  assert.equal(done.calls, testLimit);
 });
 
 const packPaths = [process.env.LIMEA_WORLD_PACK, process.env.LIMEA_WORLD_PREVIOUS_PACK].filter(
@@ -2044,6 +2049,114 @@ const meetingAssignments = (['assistant', 'product', 'studio', 'growth'] as cons
   characterId: 'c1',
   instruction: '',
 }));
+
+test('默认不限可跨过第 120 次，整局与分类取较小值，调额重试不清零', worldPackTest, async (t) => {
+  const webCatalog = await directorCatalog();
+  const seen: Parameters<GameModelGateway['request']>[0][] = [];
+  const f = await fixture(t, async (req) => {
+    seen.push(req);
+    if (seen.length === 1) await req.beginTableReply!(cashTable);
+    return { value: { note: '交付时间已核对。' } };
+  });
+  let w = await f.run({ ...directorNewGame, webCatalog, assignments: meetingAssignments });
+  assert.equal(w.callLimit, null);
+  const resume = async () => {
+    await f.restart();
+    return f.run({ op: 'resume', matchId: w.id, webCatalog });
+  };
+  await recordCalls(f, w, 120);
+  w = await resume();
+  const ask = { kind: 'ask', role: 'assistant', text: '算一下交付时间，列张表' } as const;
+  await f.action(w, ask);
+  w = await f.wait((v) => !v.task || v.task.failed);
+  assert.equal(w.task, null);
+  assert.equal(w.calls, 122);
+  assert.equal(w.usage?.team, 122);
+  const set = (callLimit: number | null, team: number | null) =>
+    f.action(w, {
+      kind: 'director',
+      model: null,
+      callLimit,
+      limits: { team, world: null, site: 0, daily: null },
+    });
+  await assert.rejects(set(121, null), /game-rule/);
+  await assert.rejects(set(null, 121), /game-rule/);
+  w = await set(123, 300);
+  w = await resume();
+  assert.equal(w.director!.limits.team, 300);
+  await f.action(w, ask);
+  w = await f.wait((v) => !v.task || v.task.failed);
+  assert.equal(w.calls, 123);
+  assert.equal(seen[1]!.beginTableReply, undefined);
+  w = await f.action(w, ask);
+  assert.equal(w.task?.failed, true);
+  await assert.rejects(f.action(w, { kind: 'retry' }), /game-rule/);
+  w = await set(null, 0);
+  await assert.rejects(f.action(w, { kind: 'retry' }), /game-rule/);
+  assert.equal(seen.length, 2);
+  w = await set(null, null);
+  await f.action(w, { kind: 'retry' });
+  w = await f.wait((v) => !v.task);
+  assert.equal(w.calls, 124);
+  assert.equal(w.usage!.team, 124);
+  assert.equal(seen.length, 3);
+});
+
+test('开局总预算为零时不请求模型，会议重试须留足每位成员的调用次数', worldPackTest, async (t) => {
+  const f = await fixture(t, async () => ({ value: { note: '收到' } }));
+  let w = await f.run({
+    ...directorNewGame,
+    webCatalog: await directorCatalog(),
+    assignments: meetingAssignments,
+    callLimit: 0,
+  });
+  w = await f.action(w, { kind: 'ask', role: 'meeting', text: '大家好' });
+  assert.equal(w.task?.failed, true);
+  assert.equal(w.calls, 0);
+  const adjust = (callLimit: number) =>
+    f.action(w, { kind: 'director', model: null, callLimit, limits: w.director!.limits });
+  w = await adjust(3);
+  await assert.rejects(f.action(w, { kind: 'retry' }), /game-rule/);
+  w = await adjust(4);
+  await f.action(w, { kind: 'retry' });
+  w = await f.wait((v) => !v.task);
+  assert.equal(w.calls, 4);
+});
+
+test('原默认档去掉配额，旧档自定义额度保留，新设的相同数字不会被误认', worldPackTest, async (t) => {
+  const f = await fixture(t, async () => assert.fail());
+  const webCatalog = await directorCatalog();
+  const initial = await f.run({ ...directorNewGame, webCatalog, assignments: [] });
+  const record = (await f.store.getGameMatch(initial.id))!;
+  const old = async (team: number, world: number) => {
+    const state = structuredClone(record.state) as WorldView;
+    delete state.callLimit;
+    state.director!.limits = { team, world, site: 15 };
+    const matchId = randomUUID();
+    await f.store.createGameMatch({
+      matchId,
+      game: 'limea-world',
+      ruleVersion: 4,
+      options: record.options,
+      seats: record.seats,
+      state,
+      now: Date.now(),
+    });
+    return f.run({ op: 'get-match', matchId });
+  };
+  const previous = await old(60, 45);
+  assert.equal(previous.callLimit, null);
+  assert.deepEqual(previous.director?.limits, initial.director!.limits);
+  const custom = await old(80, 25);
+  assert.equal(custom.callLimit, 120);
+  assert.deepEqual(custom.director?.limits, { team: 80, world: 25, site: 15, daily: 3 });
+  const limits = { team: 60, world: 45, site: 15, daily: null };
+  await f.action(initial, { kind: 'director', model: null, limits, callLimit: 500 });
+  await f.restart();
+  const again = await f.run({ op: 'resume', matchId: initial.id, webCatalog });
+  assert.equal(again.callLimit, 500);
+  assert.deepEqual(again.director!.limits, limits);
+});
 
 test('私信只按交办动词后的收件人授权，排除否定、引述、普通咨询和正文提及的人', () => {
   const w = initial(
@@ -2750,7 +2863,7 @@ test('第四版未配模型也能完成委托并完整经营一个月，重启�
   const webCatalog = await directorCatalog();
   let w = await f.run({ ...directorNewGame, assignments: [], webCatalog });
   assert.equal((await f.store.getGameMatch(w.id))!.ruleVersion, 4);
-  assert.deepEqual(w.director?.limits, { team: 60, world: 45, site: 15 });
+  assert.deepEqual(w.director?.limits, { team: null, world: null, site: null, daily: null });
   const ask = { kind: 'ask', role: 'assistant', text: '帮我花 10 元注册 qimu.top' } as const;
   w = await f.action(w, ask);
   assert.equal(w.delegation!.tickets[0]?.status, 'pending');
@@ -2797,6 +2910,11 @@ test('第四版各岗隔离，续查消耗当日额度，后岗失败时只恢�
     assignments: [],
     webCatalog,
     worldModel: analystModel,
+  });
+  w = await f.action(w, {
+    kind: 'director',
+    model: analystModel,
+    limits: { team: null, world: null, site: null, daily: 3 },
   });
   w = await f.action(w, { kind: 'ask', role: 'assistant', text: '保密计划天马行空' });
   w = await f.action(w, { kind: 'approve', channel: 'forum', project: 1 });
@@ -2922,6 +3040,7 @@ test(
         return delayed.promise;
       }
       if (inputs.length === 2) throw new Error('connection unavailable');
+      await req.web!.lookup({ query: '毕业照' });
       return { value: assess(req.prompt) };
     });
     let w = await f.run({
@@ -2957,11 +3076,12 @@ test(
     w = await f.wait((v) => !v.task);
     assert.equal(inputs.length, 3);
     assert.deepEqual(inputs[2]?.selection, model);
-    assert.equal(inputs[2]?.web, undefined);
+    assert.equal(inputs[2]?.web?.canReadAfterSearch, true);
     assert.equal(w.day, 3);
     assert.equal(w.delegation!.tickets[0]?.paid, 10);
     assert.equal(w.director!.judgements.length, 1);
-    assert.equal(w.usage!.world, 3);
+    assert.equal(w.usage!.world, 4);
+    assert.equal(w.calls, 4);
   },
 );
 

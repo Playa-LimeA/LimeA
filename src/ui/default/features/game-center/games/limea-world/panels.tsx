@@ -12,7 +12,13 @@ import {
 } from '../../../../../../shared/games/limea-world/world';
 import type { Client } from './client';
 import type { GameModelSelection } from '../../../../../../shared/contracts/game-center';
-import { DirectorDesk, WorldModelPicker } from './director';
+import {
+  DirectorDesk,
+  WorldModelPicker,
+  ModelSettings,
+  parseCallLimit,
+  CallLimitField,
+} from './director';
 import { picture, worldPackVersion } from './pack';
 
 const wordmark = picture('icons/wordmark.svg');
@@ -31,6 +37,14 @@ export const money = (n: number) =>
 export function useWords() {
   return useTranslation('shell', { keyPrefix: 'gameCenter.world' }).t;
 }
+export function callSummary(t: ReturnType<typeof useWords>, w: WorldView) {
+  return w.callLimit === 0
+    ? t('callsPaused', { n: w.calls })
+    : w.callLimit == null
+      ? t('calls', { n: w.calls })
+      : t('callsLimited', { n: w.calls, max: w.callLimit });
+}
+
 export function Brand({ name }: { name: string }) {
   const seed = Array.from(name).reduce((sum, s) => (Math.imul(sum, 31) + s.charCodeAt(0)) >>> 0, 0);
   const hue = seed % 360;
@@ -87,6 +101,8 @@ export function Setup({ client, managePack }: { client: Client; managePack: () =
   const [company, setCompany] = useState<string>(t('defaultName'));
   const [picks, setPicks] = useState<Partial<Record<Role, Assignment>>>({});
   const [worldModel, setWorldModel] = useState<GameModelSelection | null>(null);
+  const [budget, setBudget] = useState('');
+  const callLimit = parseCallLimit(budget);
   const [expanded, setExpanded] = useState(false);
   const assignments = Object.values(picks).filter((a) => a?.characterId);
   const [archive, setArchive] = useState(false);
@@ -184,11 +200,15 @@ export function Setup({ client, managePack }: { client: Client; managePack: () =
               <>
                 {assignments.length > 0 && <small>{t('costHint')}</small>}
                 <WorldModelPicker client={client} model={worldModel} change={setWorldModel} />
+                <CallLimitField value={budget} change={setBudget} disabled={client.busy} />
+                {Number.isNaN(callLimit) && <small role="alert">{t('directorInvalid')}</small>}
                 <button
                   data-action="create"
-                  disabled={!company.trim() || client.busy}
+                  disabled={!company.trim() || client.busy || Number.isNaN(callLimit)}
                   className="lw-primary"
-                  onClick={() => void client.create(company.trim(), assignments, worldModel)}
+                  onClick={() =>
+                    void client.create(company.trim(), assignments, worldModel, callLimit)
+                  }
                 >
                   {t('start')}
                   <ArrowUpRight size={17} />
@@ -387,7 +407,7 @@ export function History({ client, w }: Props) {
     <>
       <div className="lw-line">
         <img src={historyIcon} width="30" alt="" />
-        <b>{t('calls', { n: w.calls })}</b>
+        <b>{callSummary(t, w)}</b>
       </div>
       {!w.log.length && <p>{t('empty')}</p>}
       {w.log
@@ -418,6 +438,11 @@ export function History({ client, w }: Props) {
   );
   return (
     <div className="lw-stack">
+      <ModelSettings
+        client={client}
+        w={w}
+        key={JSON.stringify([w.id, w.callLimit, w.director?.model, w.director?.limits])}
+      />
       {w.director ? (
         <DirectorDesk client={client} w={w} director={w.director}>
           {log}

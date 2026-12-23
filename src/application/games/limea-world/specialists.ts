@@ -1,9 +1,8 @@
 import {
-  dailyReviews,
+  callsLeft,
   type Usage,
-  type Quota,
+  type CallGroup,
 } from '../../../shared/games/limea-world/director.ts';
-import { callBudget } from '../../../shared/games/limea-world/world.ts';
 import type { WorldTransfer } from '../../ports/game-store.ts';
 import { GameCenterError, type ModelCallRuntime } from '../kernel/model-calls.ts';
 import {
@@ -42,24 +41,16 @@ export function usageOf(run: Run): Usage {
 }
 
 export function remaining(run: Run, work?: SpecialistWork) {
-  const available = callBudget - run.modelCalls;
-  const director = run.state.director;
-  if (!director) return available;
-  const group: keyof Quota =
+  const group: CallGroup =
     work?.kind === 'judge' ? 'world' : work?.request.kind === 'build' ? 'site' : 'team';
-  const used = usageOf(run);
-  if (group === 'world' && !director.model) return 0;
-  return Math.min(
-    available,
-    director.limits[group] - used[group],
-    group === 'world' ? dailyReviews - used.today : available,
-  );
+  if (group === 'world' && !run.state.director?.model) return 0;
+  return callsLeft(run.state, run.modelCalls, usageOf(run), group);
 }
 
 // 同一时刻只有一项待办。专岗任务把已批准输入与批次位置写入回合，恢复时不重做前序岗位。
 export function prepareTurn(run: Run, cmd: Intent, id: string): Turn {
   const s = run.state;
-  const turn = plan(s, cmd, id, callBudget - remaining(run));
+  const turn = plan(s, cmd, id, run.modelCalls, usageOf(run));
   if (prepareMail(s, turn) && turn.contact?.kind !== 'directory') return turn;
   if (!s.director) return turn;
   if (cmd.kind === 'advance' && s.director.model) {

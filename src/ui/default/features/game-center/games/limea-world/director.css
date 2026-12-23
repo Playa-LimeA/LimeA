@@ -52,25 +52,53 @@
 }
 .lw-director-quotas {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
+}
+.lw .lw-call-limit {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13px;
+}
+.lw .lw-call-limit input {
+  width: clamp(100px, 35%, 170px);
+  min-width: 0;
+  padding: 6px 10px;
 }
 .lw-director-quotas label {
   display: grid;
-  align-content: end;
+  grid-template-columns: auto 1fr;
+  align-items: center;
   gap: 4px;
   min-width: 0;
   font-size: 13px;
 }
+.lw-director-quotas small {
+  text-align: right;
+  overflow-wrap: anywhere;
+}
 .lw .lw-director-quotas input {
+  grid-column: 1/-1;
   min-width: 0;
   width: 100%;
   padding: 6px 10px;
 }
-.lw-director-quotas progress {
-  width: 100%;
-  height: 6px;
-  margin-bottom: 4px;
+.lw .lw-director-settings input[aria-invalid='true'],
+.lw .lw-call-limit input[aria-invalid='true'] {
+  border-color: #b64d1b;
+  background: #fff5ed;
+}
+.lw-limit-actions {
+  flex-wrap: wrap;
+  font-size: 13px;
+}
+.lw-limit-actions .lw-line {
+  gap: 6px;
+}
+.lw .lw-limit-actions button {
+  padding: 7px 10px;
 }
 .lw-director-settings button {
   flex-shrink: 0;

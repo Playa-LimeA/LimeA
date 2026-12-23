@@ -2,7 +2,7 @@ import { catalogLimit } from './web-directory.ts';
 import {
   directorCommand,
   worldModelSchema,
-  totalCalls,
+  callLimitSchema,
   type Director,
   type Usage,
 } from './director.ts';
@@ -47,7 +47,6 @@ export const staff = ['assistant', 'product', 'studio', 'growth'] as const;
 export const channels = ['forum', 'video'] as const;
 export type Channel = (typeof channels)[number];
 export { lastDay };
-export const callBudget = totalCalls;
 export const overhead = 20000;
 export const initialCash = 100000;
 const role = z.enum(roles);
@@ -62,6 +61,7 @@ const project = z.number().int().min(1).max(10000);
 const channel = z.enum(channels);
 const command = z.discriminatedUnion('kind', [
   directorCommand,
+  z.strictObject({ kind: z.literal('call-limit'), callLimit: callLimitSchema }),
   delegationCommand,
   ...marketActions,
   shopCommand,
@@ -102,6 +102,7 @@ export const worldRequestSchema = z.discriminatedUnion('op', [
     // 旧客户端没有此字段，继续使用原本的一次性销售规则。
     market: z.union([z.literal(true), z.literal('commerce'), z.literal('director')]).optional(),
     worldModel: worldModelSchema.optional(),
+    callLimit: callLimitSchema.optional(),
     webCatalog,
     company: z.string().trim().min(1).max(24),
     assignments: z.array(assignment).max(roles.length),
@@ -240,6 +241,7 @@ export interface Decision {
   subject: string;
 }
 export interface World {
+  callLimit?: number | null;
   staffing?: Staffing;
   handoffs?: Handoff[];
   director?: Director;

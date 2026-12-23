@@ -61,6 +61,9 @@ import { initialCommerce } from './commerce.ts';
 import { initialDelegation } from '../../../shared/games/limea-world/delegation.ts';
 import {
   directorCommand,
+  callSettings,
+  callLimitSchema,
+  validLimit,
   initialDirector,
   type DirectorCommand,
 } from '../../../shared/games/limea-world/director.ts';
@@ -118,6 +121,8 @@ function replyFailure(error: unknown): WorldReplyFailure | undefined {
 function supportsMatch(record: GameMatchRecord) {
   const state = record.state as State | null;
   if (!state || !Array.isArray(state.projects) || !Number.isInteger(state.day)) return false;
+  if (state.callLimit !== undefined && !callLimitSchema.safeParse(state.callLimit).success)
+    return false;
   if (record.ruleVersion === 4) {
     const { director, delegation } = state;
     if (
@@ -261,6 +266,7 @@ function view(rt: Runtime): WorldView {
     rivals,
     market,
   } = rt.state;
+  const { callLimit, limits } = callSettings(rt.state);
   const role = t && nextActor(t);
   const followup = t && currentFollowup(t);
   const total = t ? t.actors.length + (t.followups?.length ?? 0) : 0;
@@ -291,12 +297,17 @@ function view(rt: Runtime): WorldView {
     ...(rt.state.staffing ? { staffing: rt.state.staffing } : {}),
     ...(rt.state.commerce ? { commerce: rt.state.commerce } : {}),
     ...(rt.state.director && rt.state.delegation
-      ? { director: rt.state.director, delegation: rt.state.delegation, usage: usageOf(rt) }
+      ? {
+          director: { ...rt.state.director, limits },
+          delegation: rt.state.delegation,
+          usage: usageOf(rt),
+        }
       : {}),
     id: rt.id,
     status: rt.status,
     sequence: rt.record.sequence,
     calls: rt.modelCalls,
+    callLimit,
     task:
       t && role
         ? {
@@ -377,6 +388,7 @@ async function create(deps: Deps, input: Extract<WorldRequest, { op: 'create-mat
     people.push({ ...pick, name: card.name, model: info.label });
   }
   const state = initial(input.company, people, randomInt(0x100000000));
+  state.callLimit = input.callLimit ?? null;
   if (input.market === 'commerce' || input.market === 'director')
     state.commerce = initialCommerce();
   if (input.market === 'director') {
@@ -494,7 +506,7 @@ export function createWorldService(deps: Deps): RoutedGameService<WorldRequest> 
               return;
             }
             if (task.contact || task.handoff) {
-              const spare = remaining(run) - 1;
+              const spare = Math.min(maxSpeechCalls - 1, remaining(run) - 1);
               const { request, consume } = mailStep(run.state, task, spare);
               const live = observeReply(run, task, seat, signal, () => rt.publish(run));
               const raw = await callCharacterModel({ ...deps, now }, run, {
@@ -522,7 +534,10 @@ export function createWorldService(deps: Deps): RoutedGameService<WorldRequest> 
             const publisher = post?.seat === seat && post.kind !== 'clarify';
             const decision = post ? undefined : decisionTarget(run.state, task, seat);
             // 每个尚未发言的席位（含当前发言者）至少保留一次模型调用。
-            const spare = Math.max(0, remaining(run) - pendingSpeakers(task).length);
+            const spare = Math.min(
+              maxSpeechCalls - 1,
+              Math.max(0, remaining(run) - pendingSpeakers(task).length),
+            );
             const chat = task.command.kind === 'ask';
             const greeting = isGreeting(task);
             const supplement = currentFollowup(task);
@@ -672,20 +687,40 @@ export function createWorldService(deps: Deps): RoutedGameService<WorldRequest> 
     if (input.sequence !== run.record.sequence) throw new GameCenterError('game-conflict');
     const task = run.state.taskState;
     let next: State;
-    if (cmd.kind === 'director') {
+    if (cmd.kind === 'call-limit') {
+      if (
+        run.state.director ||
+        (task && !task.failed) ||
+        !validLimit(cmd.callLimit, run.modelCalls)
+      )
+        throw new GameCenterError('game-rule');
+      next = { ...run.state, callLimit: cmd.callLimit };
+    } else if (cmd.kind === 'director') {
       const director = run.state.director;
       if (!director || (task && !task.failed)) throw new GameCenterError('game-rule');
       const used = usageOf(run);
+      const saved = callSettings(run.state);
+      const callLimit = cmd.callLimit === undefined ? saved.callLimit : cmd.callLimit;
+      const limits = {
+        ...cmd.limits,
+        daily: cmd.limits.daily === undefined ? saved.limits.daily : cmd.limits.daily,
+      };
       if (
-        cmd.limits.site < used.site ||
-        cmd.limits.team < used.team ||
-        cmd.limits.world < used.world
+        !validLimit(callLimit, run.modelCalls) ||
+        !validLimit(limits.site, used.site) ||
+        !validLimit(limits.team, used.team) ||
+        !validLimit(limits.world, used.world) ||
+        !validLimit(limits.daily, used.today)
       )
         throw new GameCenterError('game-rule');
-      const label = await modelLabel(deps, cmd.model);
+      const unchanged =
+        director.model?.profileId === cmd.model?.profileId &&
+        director.model?.offeringId === cmd.model?.offeringId;
+      const label = unchanged ? director.label : await modelLabel(deps, cmd.model);
       next = {
         ...run.state,
-        director: { ...director, model: cmd.model, label, limits: cmd.limits },
+        callLimit,
+        director: { ...director, model: cmd.model, label, limits },
       };
     } else if (cmd.kind === 'delegate') {
       if (task || !run.state.delegation) throw new GameCenterError('game-rule');
@@ -693,7 +728,8 @@ export function createWorldService(deps: Deps): RoutedGameService<WorldRequest> 
     } else if (cmd.kind === 'cancel' || cmd.kind === 'retry' || cmd.kind === 'local') {
       if (!task || (cmd.kind !== 'cancel' && !task.failed)) throw new GameCenterError('game-rule');
       if (cmd.kind === 'retry') {
-        if (remaining(run, task.work) <= 0) throw new GameCenterError('game-rule');
+        const required = task.work ? 1 : Math.max(1, pendingSpeakers(task).length);
+        if (remaining(run, task.work) < required) throw new GameCenterError('game-rule');
         const { failure: _failure, ...pending } = task;
         next = { ...run.state, taskState: { ...pending, id: randomUUID(), failed: false } };
       } else

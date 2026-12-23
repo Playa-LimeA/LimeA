@@ -1,8 +1,8 @@
+import { callsLeft, type Usage } from '../../../shared/games/limea-world/director.ts';
 import {
   approvalProblem,
   projectSchedule,
   monthlyPayroll,
-  callBudget,
   canPropose,
   channels,
   initialCash,
@@ -58,6 +58,7 @@ export type Intent = Exclude<
   | MarketAction
   | StaffCommand
   | CommercialAction
+  | { kind: 'call-limit' }
   | DirectorCommand
   | DelegationCommand
   | { kind: 'cancel' | 'local' | 'retry' }
@@ -216,7 +217,7 @@ export function dayRoles(s: State): Role[] {
     actors.push(day % 8 === 0 ? 'growth' : 'product');
   return actors;
 }
-export function plan(s: State, cmd: Intent, id: string, calls: number): Turn {
+export function plan(s: State, cmd: Intent, id: string, calls: number, usage?: Usage): Turn {
   requireRule(!s.closed);
   let roles: Role[] = [];
   if (cmd.kind === 'pitch') {
@@ -231,7 +232,13 @@ export function plan(s: State, cmd: Intent, id: string, calls: number): Turn {
     if (cmd.kind === 'revise') roles = [p.author];
   }
   const actors = roles.filter((r) => s.people.some((a) => a.role === r && a.characterId));
-  return { id, command: cmd, actors, answers: {}, failed: calls + actors.length > callBudget };
+  return {
+    id,
+    command: cmd,
+    actors,
+    answers: {},
+    failed: actors.length > callsLeft(s, calls, usage, 'team'),
+  };
 }
 
 function record(
