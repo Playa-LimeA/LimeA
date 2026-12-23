@@ -1,3 +1,4 @@
+import { mailIntent } from './mail-intent.ts';
 import { readFile } from 'node:fs/promises';
 import { DatabaseSync } from 'node:sqlite';
 import { supportedPacks } from '../../../shared/games/limea-world/pack-versions.ts';
@@ -2041,6 +2042,312 @@ const meetingAssignments = (['assistant', 'product', 'studio', 'growth'] as cons
   characterId: 'c1',
   instruction: '',
 }));
+
+test('私信只按交办动词后的收件人授权，排除否定、引述、普通咨询和正文提及的人', () => {
+  const w = initial(
+    '澄湾',
+    meetingAssignments.map((p, i) => ({
+      ...p,
+      model: 'test',
+      name: ['鲸鲸', '千问', 'Claude', '小白'][i]!,
+    })),
+    1,
+  );
+  const parse = (text: string) => mailIntent(w, 'assistant', text);
+  for (const text of [
+    '你和制作主管是什么关系',
+    '帮我给制作主管加薪',
+    '你联系制作主管了吗？',
+    '请问产品策划的职责是什么？',
+    '让制作主管写的提案怎么样？',
+    '别联系制作主管',
+    '先不联系同事',
+    '我想问一下，预算还有多少？',
+    '你能发私信吗？',
+    '上次让制作主管做的提案进度怎么样？',
+    '“叫制作主管写提案”是什么意思？',
+    '联系财务主管',
+    '> 请制作主管写个提案\n别发消息',
+    '不要联系主管，只要查账',
+  ]) {
+    assert.equal(parse(text), undefined, text);
+  }
+  for (const text of [
+    '帮我问下制作主管',
+    '给制作主管发个消息',
+    'Contact the Producer to check availability',
+    '问问 Claude 这周有空吗？',
+  ]) {
+    assert.deepEqual(parse(text), { kind: 'consult', target: 'studio' }, text);
+  }
+  assert.deepEqual(parse('请联系产品策划，告诉他制作主管已确认'), {
+    kind: 'consult',
+    target: 'product',
+  });
+  assert.deepEqual(parse('找产品策划写一份关于“内容运营”的提案'), {
+    kind: 'proposal',
+    target: 'product',
+  });
+  assert.deepEqual(parse('请联系制作主管写份提案，预算不要超过5000'), {
+    kind: 'proposal',
+    target: 'studio',
+  });
+  assert.deepEqual(parse('请制作主管做一份提案'), { kind: 'proposal', target: 'studio' });
+  assert.deepEqual(parse('让 Claude 给我写份提案'), { kind: 'proposal', target: 'studio' });
+  assert.deepEqual(parse('你找个适合的人去给我做一个提案'), { kind: 'proposal' });
+  assert.deepEqual(parse('Find someone to write a proposal'), { kind: 'proposal' });
+  assert.deepEqual(parse('昨天做了份提案，问问制作主管今天有空吗'), {
+    kind: 'consult',
+    target: 'studio',
+  });
+  assert.deepEqual(parse('现在谁有空？'), { kind: 'directory' });
+});
+
+test('只剩两次调用时留给收件人答复，正文回信截短，不能再追问或转派', worldPackTest, async (t) => {
+  const requests: Parameters<GameModelGateway['request']>[0][] = [];
+  const f = await fixture(t, async (req) => {
+    requests.push(req);
+    if (requests.length === 1)
+      return { value: req.mail!.send!({ role: 'studio', kind: 'consult', content: '周末档期' }) };
+    return { value: { note: '字'.repeat(358) + '🙂！' } };
+  });
+  const start = await f.run({
+    ...directorNewGame,
+    webCatalog: await directorCatalog(),
+    assignments: meetingAssignments,
+  });
+  const ready = await f.action(start, {
+    kind: 'director',
+    model: null,
+    limits: { team: 2, world: 103, site: 15 },
+  });
+  await f.action(ready, { kind: 'ask', role: 'assistant', text: '问问制作主管周末档期' });
+  const w = await f.wait((v) => !v.task || v.task.failed);
+  assert.equal(w.task, null);
+  assert.equal(w.usage?.team, 2);
+  assert.equal(requests[0]!.mail?.workload, undefined);
+  assert.equal(requests[1]!.mail?.send, undefined);
+  assert.ok(!requests[1]!.mail?.replies?.includes('clarify'));
+  assert.equal(w.handoffs?.[0]?.letters.at(-1)?.content, '字'.repeat(358) + '…');
+});
+
+test(
+  '私信交接只传简报，追问回到原发件人，重启续办仅由接单人提交一份待批提案',
+  worldPackTest,
+  async (t) => {
+    const requests: Parameters<GameModelGateway['request']>[0][] = [];
+    const f = await fixture(t, async (req) => {
+      requests.push(req);
+      switch (requests.length) {
+        case 1:
+          await req.mail!.colleagues!();
+          await req.mail!.workload!();
+          return {
+            value: req.mail!.send!({
+              role: 'studio',
+              kind: 'proposal',
+              content: '给影楼做一版筛片工具',
+            }),
+          };
+        case 2:
+          return { value: req.mail!.reply!({ kind: 'clarify', content: '要导出名单吗？' }) };
+        case 3:
+          return { value: req.mail!.reply!({ kind: 'answer', content: '需要导出，预算 5000。' }) };
+        case 4:
+          throw new Error('private-model-request-failed');
+        default:
+          return { value: req.submitProposal!(submission) };
+      }
+    });
+    const webCatalog = await directorCatalog();
+    let w = await f.run({ ...directorNewGame, webCatalog, assignments: meetingAssignments });
+    await f.action(w, {
+      kind: 'ask',
+      role: 'assistant',
+      text: '助理专属暗号。上次聊的毕业照批修工具，找个合适的人给我做份提案，预算 5000。',
+    });
+    w = await f.wait((v) => !v.task || v.task.failed);
+    assert.equal(w.task?.role, 'studio');
+    assert.equal(w.task?.handoff?.letters.length, 3);
+    assert.equal(w.projects.length, 2);
+    assert.deepEqual(w.messages, []);
+    assert.ok(requests[0]!.mail?.roles.includes('studio'));
+    assert.equal(requests[0]!.submitProposal, undefined);
+    assert.doesNotMatch(requests[1]!.prompt, /助理专属暗号|100000|wageReserve|咔嚓合影/);
+    assert.match(requests[1]!.prompt, /给影楼做一版筛片工具/);
+    assert.match(requests[2]!.prompt, /要导出名单吗/);
+    assert.match(requests[2]!.prompt, /助理专属暗号/);
+    assert.equal(requests[2]!.submitProposal, undefined);
+    await f.restart();
+    w = await f.run({ op: 'resume', matchId: w.id, webCatalog });
+    await f.action(w, { kind: 'retry' });
+    w = await f.wait((v) => !v.task || v.task.failed);
+    assert.equal(w.task, null);
+    assert.equal(w.usage?.team, 7);
+    assert.equal(requests.length, 5);
+    assert.match(requests[4]!.prompt, /预算 5000/);
+    assert.doesNotMatch(requests[4]!.prompt, /助理专属暗号/);
+    assert.ok(!requests[4]!.mail?.replies?.includes('clarify'));
+    assert.equal(w.projects.length, 3);
+    assert.equal(w.projects[2]?.author, 'studio');
+    assert.equal(w.projects[2]?.status, 'idea');
+    assert.equal(w.projects[2]?.readme, submission.proposal.readme);
+    assert.equal(w.cash, 100000);
+    assert.equal(w.handoffs?.[0]?.letters.length, 4);
+    assert.equal(w.handoffs?.[0]?.proposalId, 3);
+    assert.equal(w.messages[1]?.proposalId, 3);
+    assert.equal(w.messages[1]?.handoffId, 1);
+    assert.ok(
+      requests
+        .slice(1)
+        .every(
+          (r) => !r.mail?.send && !r.approveProposal && !r.publishPost && !r.web && !r.inviteReply,
+        ),
+    );
+    await assert.rejects(
+      f.action(w, { kind: 'ask', role: 'assistant', text: '请再交一次', handoffId: 1 }),
+      /game-rule/,
+    );
+  },
+);
+
+test(
+  '私信缺条件时先解锁游戏，跨日重启后只能由原房间补资料，补答不会触发审批或经营操作',
+  worldPackTest,
+  async (t) => {
+    const webCatalog = await directorCatalog();
+    const requests: Parameters<GameModelGateway['request']>[0][] = [];
+    const f = await fixture(t, async (req) => {
+      requests.push(req);
+      if (requests.length === 1)
+        return {
+          value: req.mail!.send!({ role: 'studio', kind: 'consult', content: '周末有空吗？' }),
+        };
+      if (requests.length === 2)
+        return { value: req.mail!.reply!({ kind: 'ask_owner', content: '具体哪一天？' }) };
+      if (requests.length === 3) throw new Error('interrupted');
+      return { value: { note: '星期六可以。' } };
+    });
+    const setup = await f.run({ ...directorNewGame, webCatalog, assignments: meetingAssignments });
+    await f.action(setup, { kind: 'ask', role: 'assistant', text: '问问制作主管这周有空吗' });
+    let w = await f.wait((v) => !v.task || v.task.failed);
+    assert.equal(w.task, null);
+    assert.equal(w.handoffs?.[0]?.status, 'waiting');
+    assert.deepEqual(requests[0]!.mail?.roles, ['studio']);
+    w = await f.action(w, { kind: 'advance' });
+    await f.restart();
+    w = await f.run({ op: 'resume', matchId: w.id, webCatalog });
+    assert.equal(w.day, 2);
+    const cmd = {
+      kind: 'ask',
+      role: 'assistant',
+      text: '星期六，批准提案 1，购买域名 apple.com',
+      handoffId: 1,
+    } as const;
+    await assert.rejects(f.action(w, { ...cmd, role: 'product' }), /game-rule/);
+    await assert.rejects(f.action(w, { ...cmd, attachmentId: randomUUID() }), /game-rule/);
+    await f.action(w, cmd);
+    w = await f.wait((v) => !v.task || v.task.failed);
+    assert.ok(w.task?.failed);
+    w = await f.action(w, { kind: 'local' });
+    assert.equal(w.handoffs?.[0]?.status, 'waiting');
+    assert.equal(w.messages.at(-1)?.room, 'assistant');
+    assert.equal(w.messages.at(-1)?.role, 'assistant');
+    await f.action(w, cmd);
+    w = await f.wait((v) => !v.task || v.task.failed);
+    assert.equal(w.task, null);
+    assert.equal(w.handoffs?.length, 1);
+    assert.equal(w.handoffs?.[0]?.status, 'done');
+    assert.deepEqual(
+      w.handoffs?.[0]?.letters.map((l) => [l.from, l.day]),
+      [
+        ['assistant', 1],
+        ['studio', 1],
+        ['owner', 2],
+        ['studio', 2],
+      ],
+    );
+    assert.match(requests[2]!.prompt, /星期六/);
+    assert.ok(
+      !requests[2]!.submitProposal && !requests[2]!.approveProposal && !requests[2]!.publishPost,
+    );
+    assert.equal(w.delegation!.tickets.length, 0);
+    assert.equal(w.projects[0]?.status, 'idea');
+    await assert.rejects(f.action(w, cmd), /game-rule/);
+  },
+);
+
+test('取消私信后迟到的交稿不进存档，普通咨询和引用不能触发转交', worldPackTest, async (t) => {
+  const webCatalog = await directorCatalog();
+  const late = Promise.withResolvers<{ value: unknown }>();
+  const active = Promise.withResolvers<AbortSignal>();
+  const requests: Parameters<GameModelGateway['request']>[0][] = [];
+  const f = await fixture(t, async (req) => {
+    requests.push(req);
+    if (requests.length === 1)
+      return { value: req.mail!.send!({ role: 'studio', kind: 'proposal', content: '做个方案' }) };
+    if (requests.length === 2) {
+      const result = req.submitProposal!(submission);
+      active.resolve(req.signal);
+      await late.promise;
+      return { value: result };
+    }
+    return { value: { note: '明白' } };
+  });
+  const start = await f.run({ ...directorNewGame, webCatalog, assignments: meetingAssignments });
+  await f.action(start, { kind: 'ask', role: 'assistant', text: '找合适的人写份提案' });
+  const pending = await f.wait((v) => v.task?.role === 'studio' || v.task?.failed === true);
+  assert.equal(pending.task?.role, 'studio');
+  const sig = await active.promise;
+  let w = await f.action(f.latest(), { kind: 'cancel' });
+  assert.equal(sig.aborted, true);
+  late.resolve({ value: null });
+  for (const text of [
+    '> 找合适的人写份提案\n先别联系同事',
+    '不要问问制作主管这周有空吗',
+    '今天的工作安排是什么？',
+  ]) {
+    await f.action(w, { kind: 'ask', role: 'assistant', text });
+    w = await f.wait((v) => !v.task || v.task.failed);
+    assert.equal(w.task, null);
+    assert.equal(requests.at(-1)?.mail?.send, undefined);
+  }
+  assert.equal(w.handoffs, undefined);
+  assert.equal(w.projects.length, 2);
+  assert.equal(w.messages.length, 6);
+});
+
+test('主管招聘、并行与两人排期跨重启保留，月末工资逐分入账', worldPackTest, async (t) => {
+  const webCatalog = await directorCatalog();
+  const f = await fixture(t, async () => assert.fail());
+  let w = await f.run({ ...directorNewGame, webCatalog, assignments: [] });
+  const base = w.staffing!;
+  assert.deepEqual(base.hires, []);
+  const hire = { kind: 'hire', candidate: 'product-1' } as const;
+  const key = randomUUID();
+  const hired = await f.action(w, hire, key);
+  assert.deepEqual((await f.action(w, hire, key)).staffing, hired.staffing);
+  w = hired;
+  await assert.rejects(f.action(w, hire), /game-rule/);
+  w = await f.action(w, { kind: 'pitch', role: 'product' });
+  w = await f.action(w, { kind: 'approve', project: 1, workers: 2, channel: 'forum' });
+  assert.equal(w.projects[0]?.days, 2);
+  assert.equal(w.projects[0]?.workerIds?.length, 2);
+  await assert.rejects(f.action(w, { kind: 'approve', project: 3, channel: 'forum' }), /game-rule/);
+  w = await f.action(w, { kind: 'hire', candidate: 'product-2' });
+  w = await f.action(w, { kind: 'approve', project: 3, channel: 'forum' });
+  await f.restart();
+  w = await f.run({ op: 'resume', matchId: w.id, webCatalog });
+  assert.equal(w.staffing?.hires.length, 2);
+  assert.equal(w.projects[0]?.due, 2);
+  assert.deepEqual(w.projects[2]?.workerIds, ['product-2']);
+  while (w.day < 30) w = await f.action(w, { kind: 'advance' });
+  assert.equal(w.market?.wageReserve, 20000 + 30 * (150 + 240));
+  w = await f.action(w, { kind: 'advance' });
+  assert.equal(w.status, 'finished');
+  assert.equal(w.market?.arrears, 0);
+  assert.equal(w.calls, 0);
+});
 
 test('点名排到首轮之后，补充可追问其他成员，重开后只重试最后一位', worldPackTest, async (t) => {
   const requests: Parameters<GameModelGateway['request']>[0][] = [];

@@ -6,6 +6,16 @@ import {
   type StaffRole,
 } from '../../../shared/games/limea-world/chat-invite.ts';
 import {
+  checkWorkloadName,
+  listColleaguesName,
+  replyMessageName,
+  replyMessageSchema,
+  sendMessageName,
+  sendMessageSchema,
+  type MailHandlers,
+  type MailTools,
+} from '../../../shared/games/limea-world/chat-mail.ts';
+import {
   listAssetsName,
   publishPostName,
   type ChatPost,
@@ -40,6 +50,7 @@ interface Invitation {
 }
 export interface ReplyHandlers extends FinalActions {
   onReplyTable?: (table: ReplyTable) => void;
+  mail?: MailHandlers;
   web?: WebLookup<string>;
   listAssets?: (input: ListAssets) => string;
   chatLoop?: {
@@ -51,6 +62,7 @@ export interface ReplyHandlers extends FinalActions {
   };
 }
 export interface ModelReplyTools extends FinalActions {
+  mail?: MailTools;
   /** 每步重新读取允许声明的工具。普通正文始终可用。 */
   worldTools?: () => readonly string[];
   /** 只给已有只读回执的普通发言一次正文纠正机会，复用续答额度。 */
@@ -70,7 +82,9 @@ export function createReplySession(
   continueReply: (usage: unknown) => Promise<void>,
 ) {
   const { chatLoop: loop, web, onReplyTable, listAssets } = input;
+  const mail = loop && input.mail;
   const invite = loop?.inviteReply;
+  const pendingMailQueries = new Set<string>();
   let spare = loop ? Math.min(loop.spare, maxSpeechCalls - 1) : 2;
   const tools: ModelReplyTools = {};
   let available: string[] = [];
@@ -82,9 +96,9 @@ export function createReplySession(
     canCorrect = false;
     available = [];
   }
-  function terminal<T>(
+  function terminal<T, Result = unknown>(
     name: string,
-    receive: (draft: T) => unknown,
+    receive: (draft: T) => Result,
     error = 'game-proposal-unavailable',
   ) {
     available.push(name);
@@ -130,13 +144,64 @@ export function createReplySession(
       } else if (!loop && activity === 'search' && web?.canReadAfterSearch) {
         available.push(readSiteName);
       }
+    } else if (activity === 'colleagues' || activity === 'workload') {
+      // 人事查询每项限一次。发送还需为接收方留一次答复额度。
+      if (spare > 0) {
+        if (!tools.mail?.send || spare > 1) available.push(...pendingMailQueries);
+        if (tools.mail?.send) available.push(sendMessageName);
+      }
     } else if (activity === 'assets') {
       if (loop && spare > 0) available.push(listAssetsName);
       if (input.publishPost) available.push(publishPostName);
     }
     canCorrect =
-      spare > 0 && (activity === 'search' || activity === 'read' || activity === 'table');
+      spare > 0 &&
+      (activity === 'search' ||
+        activity === 'read' ||
+        activity === 'table' ||
+        activity === 'colleagues' ||
+        activity === 'workload');
     loop?.onActivity(activity);
+  }
+  function mailQuery(name: string, activity: 'colleagues' | 'workload', read: () => string) {
+    pendingMailQueries.add(name);
+    available.push(name);
+    return async (usage?: unknown) => {
+      claim(name, 'game-mail-unavailable');
+      pendingMailQueries.delete(name);
+      const result = read();
+      await resume(activity, usage);
+      return result;
+    };
+  }
+  if (mail) {
+    const { roles, proposal, send, replies, reply, colleagues, workload } = mail;
+    if (reply && (send || colleagues || workload)) throw new Error('game-reply-conflicting-tools');
+    const actions: MailTools = { roles };
+    if (reply && replies?.length) {
+      const schema = replyMessageSchema(replies);
+      actions.replies = replies;
+      actions.reply = terminal(
+        replyMessageName,
+        (draft) => reply(schema.parse(draft)),
+        'game-mail-unavailable',
+      );
+    }
+    if (spare > 0) {
+      if (colleagues) actions.colleagues = mailQuery(listColleaguesName, 'colleagues', colleagues);
+      if (workload) actions.workload = mailQuery(checkWorkloadName, 'workload', workload);
+      if (send && roles.length) {
+        const schema = sendMessageSchema(roles, proposal);
+        actions.proposal = proposal === true;
+        actions.send = terminal(
+          sendMessageName,
+          (draft) => send(schema.parse(draft)),
+          'game-mail-unavailable',
+        );
+      }
+    }
+    if (actions.send || actions.reply || actions.colleagues || actions.workload)
+      tools.mail = actions;
   }
   if (loop?.allowCorrection) {
     tools.beginReplyCorrection = async (usage) => {

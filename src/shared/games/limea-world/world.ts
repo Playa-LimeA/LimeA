@@ -12,8 +12,10 @@ import { shopCommand, type Commerce } from './commerce.ts';
 import { hostingCommand } from './hosting.ts';
 import { promotionCommand } from './promotions.ts';
 import { marketActions, type MarketView, type MarketOffer } from './market.ts';
+import { departmentStaff, productionDays, type Staffing } from './staffing.ts';
 import { z } from 'zod';
 import type { ReplyTable } from '../reply-table.ts';
+import type { Handoff } from './handoff.ts';
 import type { PostChannel } from './chat-post.ts';
 import type { AssetSelection, PostAssetId } from './post-assets.ts';
 
@@ -58,7 +60,13 @@ const command = z.discriminatedUnion('kind', [
   shopCommand,
   hostingCommand,
   promotionCommand,
-  z.strictObject({ kind: z.literal('approve'), project, channel }),
+  z.strictObject({ kind: z.literal('hire'), candidate: id }),
+  z.strictObject({
+    kind: z.literal('approve'),
+    project,
+    channel,
+    workers: z.number().int().min(1).max(3).optional(),
+  }),
   z.strictObject({ kind: z.literal('reject'), project }),
   z.strictObject({ kind: z.literal('revise'), project, brief: z.string().trim().min(1).max(140) }),
   z.strictObject({ kind: z.literal('pitch'), role: z.enum(['product', 'studio', 'growth']) }),
@@ -67,6 +75,7 @@ const command = z.discriminatedUnion('kind', [
     role: z.enum([...staff, 'meeting']),
     text: z.string().trim().min(1).max(360),
     attachmentId: z.uuid().optional(),
+    handoffId: z.number().int().positive().optional(),
   }),
   z.strictObject({ kind: z.literal('advance') }),
   z.strictObject({ kind: z.literal('cancel') }),
@@ -125,6 +134,7 @@ export interface Project {
   channel: Channel;
   status: 'idea' | 'active' | 'sold' | 'rejected';
   started?: number;
+  workerIds?: string[];
   due: number;
   reach: number;
   orders: number;
@@ -138,6 +148,30 @@ export function canPropose(projects: Project[]) {
 
 export function projectDue(w: Pick<World, 'day' | 'market'>, days: number) {
   return w.day + days - (w.market ? 1 : 0);
+}
+type SchedulingWorld = Pick<World, 'day' | 'projects' | 'market' | 'people' | 'staffing'>;
+
+/** 待批时用于预览，立项后只读已锁定的排期。 */
+export function projectSchedule(w: SchedulingWorld, p: Project, workers = 1) {
+  if (p.status !== 'idea') return { workerIds: p.workerIds ?? [], days: p.days, due: p.due };
+  const team = departmentStaff(w, p.author)
+    .filter((member) => !member.assignment)
+    .slice(0, workers);
+  const ability = team.reduce((sum, member) => sum + member.ability, 0);
+  const days = ability ? productionDays(p.days, ability) : p.days;
+  return { workerIds: team.map((member) => member.id), days, due: projectDue(w, days) };
+}
+
+function extraWages(w: Pick<World, 'staffing'>, through: number) {
+  return (
+    w.staffing?.hires.reduce((sum, h) => sum + h.dailyWage * (through - h.hiredDay + 1), 0) ?? 0
+  );
+}
+export function accruedWages(w: Pick<World, 'staffing' | 'day'>) {
+  return extraWages(w, Math.min(w.day, lastDay));
+}
+export function monthlyPayroll(w: Pick<World, 'staffing'>) {
+  return overhead + extraWages(w, lastDay);
 }
 export function offerRole(kind: MarketOffer['kind']) {
   return kind === 'service' ? 'studio' : 'growth';
@@ -159,10 +193,14 @@ export function canPauseListing(w: Pick<World, 'projects' | 'market'>, project: 
   );
 }
 export function occupied(
-  w: Pick<World, 'people' | 'projects' | 'market'>,
+  w: Pick<World, 'people' | 'projects' | 'market' | 'staffing'>,
   role: Role,
   exceptOffer?: number,
 ) {
+  if (w.staffing)
+    return departmentStaff(w, role).every(
+      ({ assignment: work }) => work && !(work.kind === 'bid' && work.id === exceptOffer),
+    );
   const key = (r: Role) => {
     const card = w.market && w.people.find((p) => p.role === r)?.characterId;
     return card ? 'person:' + card : 'role:' + r;
@@ -176,12 +214,17 @@ export function occupied(
 }
 /** 待批提案在详情页和聊天中遵循相同的立项条件。 */
 export function approvalProblem(
-  w: Pick<World, 'cash' | 'day' | 'projects' | 'market' | 'people'>,
+  w: SchedulingWorld & Pick<World, 'cash'>,
   p: Project,
+  workers?: number,
 ) {
   if (p.cost > w.cash - (w.market?.held ?? 0)) return 'noMoney';
-  if (projectDue(w, p.days) > lastDay) return 'late';
-  if (occupied(w, p.author)) return 'occupied';
+  const schedule = projectSchedule(w, p, workers);
+  if (schedule.due > lastDay) return 'late';
+  if (w.staffing) {
+    if (!schedule.workerIds.length || schedule.workerIds.length !== (workers ?? 1))
+      return 'occupied';
+  } else if (workers !== undefined || occupied(w, p.author)) return 'occupied';
   return null;
 }
 export interface Decision {
@@ -193,6 +236,8 @@ export interface Decision {
   subject: string;
 }
 export interface World {
+  staffing?: Staffing;
+  handoffs?: Handoff[];
   director?: Director;
   delegation?: Delegation;
   commerce?: Commerce;
@@ -228,6 +273,7 @@ export interface World {
     /** 本局动态按顺序追加，回执沿用电脑里 live-N 的下标。 */
     postIndex?: number;
     ticketId?: number;
+    handoffId?: number;
     draftId?: number;
     /** 仅在发言和提案一起落盘后关联，详情跟随项目当前状态。 */
     proposalId?: number;
@@ -243,7 +289,8 @@ export interface World {
   rivals: { name: string; score: number }[];
 }
 export type WorldReplyFailure = 'unavailable' | 'request' | 'timeout' | 'format';
-export type WorldActivity = 'search' | 'read' | 'table' | 'assets' | 'correct';
+export type WorldActivity =
+  'search' | 'read' | 'table' | 'assets' | 'correct' | 'colleagues' | 'workload';
 
 export interface WorldView extends World {
   usage?: Usage;
@@ -252,6 +299,7 @@ export interface WorldView extends World {
   status: 'active' | 'paused' | 'finished' | 'abandoned';
   calls: number;
   task: {
+    handoff?: Handoff;
     work?: JudgementRole | 'order' | 'build';
     role: Role;
     failed: boolean;

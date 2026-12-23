@@ -1,5 +1,6 @@
 import type { WorldTransfer } from '../../ports/game-store.ts';
 import { effectiveLicense, serviceTerms } from '../../../shared/games/limea-world/commerce.ts';
+import { departmentStaff, productionDays } from '../../../shared/games/limea-world/staffing.ts';
 import {
   licensePrice,
   type MarketAction,
@@ -10,7 +11,7 @@ import {
   lastDay,
   offerRole,
   occupied,
-  overhead,
+  monthlyPayroll,
   hasSample,
   canPauseListing,
   type World,
@@ -50,19 +51,32 @@ const windows = [
   { kind: 'sponsor' as const, dates: [4, 8, 12, 16, 21, 27], titles: sponsor, cost: 500 },
 ];
 
+// 投标先占一人，改价或变更授权只重算该人的工期，不将已承诺的报价转派给别人。
+export function bidSchedule(s: Business, offer: MarketOffer) {
+  const base = offer.kind === 'service' ? serviceTerms(s.commerce, s.market.tools).days : 2;
+  for (const member of departmentStaff(s, offerRole(offer.kind))) {
+    const work = member.assignment;
+    if (offer.bid && offer.workerId !== member.id) continue;
+    if (work && !(work.kind === 'bid' && work.id === offer.id)) continue;
+    const days = productionDays(base, member.ability);
+    if (offer.deadline + days <= lastDay) return { workerId: member.id, days };
+  }
+}
+
 // 同一档位只开放一轮密封报价。撤销和重报不重新抽取竞争者。
 export function refreshOffers(s: Business, unsettled: number) {
   const m = s.market;
   const previous = m.offers;
   m.offers = [];
-  m.wageReserve = !s.closed && s.day === lastDay ? Math.min(overhead, s.cash - unsettled) : 0;
+  m.wageReserve =
+    !s.closed && s.day === lastDay ? Math.min(monthlyPayroll(s), s.cash - unsettled) : 0;
   m.held = unsettled + m.wageReserve;
   if (s.closed) return;
   for (const w of windows) {
     const i = w.dates.findIndex((day) => day >= s.day);
     if (i < 0) continue;
     const id = w.kind === 'service' ? i + 1 : i + 13;
-    const bid = previous.find((o) => o.id === id)?.bid;
+    const { bid, workerId } = previous.find((o) => o.id === id) ?? {};
     const terms =
       w.kind === 'service' ? serviceTerms(s.commerce, m.tools) : { cost: w.cost, days: 2 };
     if (bid) m.held += terms.cost;
@@ -74,12 +88,19 @@ export function refreshOffers(s: Business, unsettled: number) {
       budget: 4000,
       ...terms,
       ...(bid ? { bid } : {}),
+      ...(bid && workerId ? { workerId } : {}),
     });
   }
+  // 先恢复两类报价的占用，再检查空闲人选，兼岗主管只能出现在其中一单。
   for (const o of m.offers) {
-    if (o.bid) continue;
-    if (occupied(s, offerRole(o.kind), o.id)) o.blocked = 'busy';
-    else if (o.kind === 'sponsor' && !hasSample(s)) o.blocked = 'content';
+    if (s.staffing) {
+      const schedule = bidSchedule(s, o);
+      if (schedule) o.days = schedule.days;
+      else if (o.bid) throw new GameCenterError('game-rule');
+      else o.blocked = 'busy';
+    } else if (occupied(s, offerRole(o.kind), o.id)) o.blocked = 'busy';
+    if (o.bid || o.blocked) continue;
+    if (o.kind === 'sponsor' && !hasSample(s)) o.blocked = 'content';
     else if (s.cash - m.held < o.cost) o.blocked = 'cash';
   }
 }
@@ -107,9 +128,18 @@ export function adjustBusiness(s: Business, cmd: MarketAction, transfers: WorldT
   } else if (cmd.kind === 'bid') {
     const o = m.offers.find((x) => x.id === cmd.offer);
     if (!o || o.blocked) throw new GameCenterError('game-rule');
-    if (cmd.amount === 0 && o.bid) delete o.bid;
-    else if (cmd.amount >= Math.ceil(o.budget / 2) && cmd.amount <= o.budget) o.bid = cmd.amount;
-    else throw new GameCenterError('game-rule');
+    if (cmd.amount === 0 && o.bid) {
+      delete o.bid;
+      delete o.workerId;
+    } else if (cmd.amount >= Math.ceil(o.budget / 2) && cmd.amount <= o.budget) {
+      if (s.staffing) {
+        const schedule = bidSchedule(s, o);
+        if (!schedule) throw new GameCenterError('game-rule');
+        o.workerId = schedule.workerId;
+        o.days = schedule.days;
+      }
+      o.bid = cmd.amount;
+    } else throw new GameCenterError('game-rule');
   } else {
     const p = s.projects.find((x) => x.id === cmd.project);
     if (!p || p.status !== 'sold' || (p.kind === 'content' ? cmd.price !== 0 : cmd.price < 1))
@@ -189,6 +219,7 @@ function compete(
       amount: o.bid,
       cost: o.cost,
       due,
+      ...(o.workerId && { workerId: o.workerId }),
       status: won ? 'working' : 'lost',
     });
   if (won) {

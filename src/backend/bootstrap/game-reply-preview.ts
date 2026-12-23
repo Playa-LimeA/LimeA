@@ -2,6 +2,12 @@ import { searchWorldName, readSiteName } from '../../shared/games/limea-world/ch
 import { parsePartialJson } from 'ai';
 import type { ModelDriver } from '../../harness/ports/model-driver.ts';
 import { inviteReplyName } from '../../shared/games/limea-world/chat-invite.ts';
+import {
+  checkWorkloadName,
+  listColleaguesName,
+  replyMessageName,
+  sendMessageName,
+} from '../../shared/games/limea-world/chat-mail.ts';
 import { chatReplyLimit } from '../../shared/games/limea-world/chat-reply.ts';
 import { listAssetsName, publishPostName } from '../../shared/games/limea-world/chat-post.ts';
 import {
@@ -15,6 +21,10 @@ import { replyTableName } from '../../shared/games/reply-table.ts';
 // 只为短回复解析有界前缀。超限、格式不明或没有增量时，等私有模型返回校验后的结果。
 const previewLimit = 8192;
 const hiddenTools = new Set<string>([
+  listColleaguesName,
+  checkWorkloadName,
+  sendMessageName,
+  replyMessageName,
   replyTableName,
   listAssetsName,
   searchWorldName,

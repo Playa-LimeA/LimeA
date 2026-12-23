@@ -11,6 +11,7 @@ import { orderDetails } from '../../../../../../../shared/games/limea-world/prom
 import { money, useWords, Brand } from '../panels';
 import { picture } from '../pack';
 import { Offers, License, Contracts } from '../market-trade';
+import { StaffingDesk } from '../staffing';
 import type { CommerceDesk, CommercePageProps } from './commerce-desk';
 import { HostingPage } from './hosting';
 import { PromotionsPage } from './promotions';
@@ -310,10 +311,41 @@ function Repository({ w, act, disabled }: CommerceDesk) {
     </section>
   );
 }
+function Jobs({ desk: { w, disabled, act, roster }, go }: CommercePageProps) {
+  const t = useWords();
+  const [hiring, showHiring] = useState(false);
+  return (
+    <>
+      {roster && (
+        <nav>
+          <button data-jobs-tab="offers" aria-pressed={!hiring} onClick={() => showHiring(false)}>
+            {t('marketOffers')}
+          </button>
+          <button data-jobs-tab="staffing" aria-pressed={hiring} onClick={() => showHiring(true)}>
+            {t('staffDesk')}
+          </button>
+        </nav>
+      )}
+      {hiring && roster ? (
+        <StaffingDesk roster={roster} act={act} disabled={disabled} />
+      ) : (
+        <div className="lw-market-spread">
+          <Offers offers={w.market.offers} disabled={disabled} act={act} />
+          <aside>
+            <p>{t('shopNotice')}</p>
+            <button onClick={() => go('apps.world')}>{t('shopTools')} ↗</button>
+            <Contracts contracts={w.market.contracts} />
+          </aside>
+        </div>
+      )}
+    </>
+  );
+}
+
 export function CommercePage(props: CommercePageProps) {
   const t = useWords();
-  const { desk, host, go } = props,
-    { w, disabled, act } = desk;
+  const { desk, host } = props,
+    { w } = desk;
   const term = serviceTerms(w.commerce, w.market.tools);
   if (host === 'ads.world' || host === 'creators.world') return <PromotionsPage {...props} />;
   const jobs = host === 'job.world',
@@ -333,27 +365,16 @@ export function CommercePage(props: CommercePageProps) {
         />
         <div>
           <small>{host}</small>
-          <h2>{t(jobs ? 'netJobs' : code ? 'netCode' : 'netSoftware')}</h2>
+          <h2>
+            {t(jobs ? (desk.roster ? 'staffJobs' : 'netJobs') : code ? 'netCode' : 'netSoftware')}
+          </h2>
         </div>
         <div>
           <strong>{t('shopPaid', { amount: money(w.cash - w.market.held) })}</strong>
           <small>{t('shopCost', { amount: money(term.cost), days: term.days })}</small>
         </div>
       </header>
-      {jobs ? (
-        <div className="lw-market-spread">
-          <Offers offers={w.market.offers} disabled={disabled} act={act} />
-          <aside>
-            <p>{t('shopNotice')}</p>
-            <button onClick={() => go('apps.world')}>{t('shopTools')} ↗</button>
-            <Contracts contracts={w.market.contracts} />
-          </aside>
-        </div>
-      ) : code ? (
-        <Repository {...desk} />
-      ) : (
-        <Store {...props} />
-      )}
+      {jobs ? <Jobs {...props} /> : code ? <Repository {...desk} /> : <Store {...props} />}
     </main>
   );
 }

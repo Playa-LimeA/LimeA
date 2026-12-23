@@ -1,7 +1,11 @@
 import { useState } from 'react';
 import { ArrowRight } from 'lucide-react';
 import type { MarketView } from '../../../../../../shared/games/limea-world/market';
-import { initialCash, overhead } from '../../../../../../shared/games/limea-world/world';
+import {
+  accruedWages,
+  initialCash,
+  monthlyPayroll,
+} from '../../../../../../shared/games/limea-world/world';
 import { CashRecords, money, useWords, type Props } from './panels';
 import { Contracts, License, Listings, Offers } from './market-trade';
 import { picture } from './pack';
@@ -25,7 +29,7 @@ export function MarketBrief({ market, day }: Market & { day: number }) {
   return t('briefTitle') + ' · ' + t('marketProfit') + ' ' + money(market.profit);
 }
 
-function MonthlyResults({ market, cash }: Market & { cash: number }) {
+function MonthlyResults({ market, cash, payroll }: Market & { cash: number; payroll: number }) {
   const t = useWords();
   const income = market.reports.reduce(
     (sum, r) => sum + r.sales - r.returned + r.media + r.services,
@@ -56,7 +60,7 @@ function MonthlyResults({ market, cash }: Market & { cash: number }) {
         </div>
         <div>
           <dt>{t('marketFixed')}</dt>
-          <dd>{money(overhead)}</dd>
+          <dd data-monthly-payroll="">{money(payroll)}</dd>
         </div>
         <div>
           <dt>{t('marketCashDelta')}</dt>
@@ -183,6 +187,7 @@ export function MarketDesk({ w, market, client }: Market & Props) {
     disabled: client.busy || !!w.task || w.status !== 'active' || w.closed,
   };
   const available = w.cash - market.held;
+  const payroll = monthlyPayroll(w);
   const promotionReserve = w.commerce?.promotions.campaigns.reduce((n, c) => n + c.held, 0) ?? 0;
   const labels = {
     overview: t(w.closed ? 'finish' : 'marketOverview'),
@@ -223,10 +228,13 @@ export function MarketDesk({ w, market, client }: Market & Props) {
           </button>
         ))}
         {!w.closed && (
-          <small>
-            {t('marketWages', { amount: money(overhead) })}
+          <small data-monthly-payroll="">
+            {t('marketWages', { amount: money(payroll) })}
             {market.wageReserve > 0 && (
               <> · {t('marketReserved', { amount: money(market.wageReserve) })}</>
+            )}
+            {!!w.staffing?.hires.length && (
+              <> · {t('staffAccrued', { amount: money(accruedWages(w)) })}</>
             )}
           </small>
         )}
@@ -238,7 +246,7 @@ export function MarketDesk({ w, market, client }: Market & Props) {
         <div className="lw-market-spread">
           <div className="lw-stack">
             {w.closed ? (
-              <MonthlyResults market={market} cash={w.cash} />
+              <MonthlyResults market={market} cash={w.cash} payroll={payroll} />
             ) : (
               <>
                 <Offers offers={market.offers} {...trade} />

@@ -1,0 +1,115 @@
+.lw-conversation .lw-im-thread[hidden] {
+  display: none;
+}
+.lw-conversation > .lw-staffing {
+  flex: 1;
+  min-width: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: clamp(14px, 2.4vw, 36px);
+}
+.lw-staffing {
+  container-type: inline-size;
+  color: var(--lw-ink);
+  overflow-wrap: anywhere;
+}
+.lw-staffing > * {
+  max-width: 940px;
+  margin-inline: auto;
+}
+.lw .lw-staff-intro h2 {
+  display: inline-block;
+  margin-bottom: 9px;
+  background: var(--lw-art-icons-swipe-svg) left bottom / 100% 8px no-repeat;
+  font-size: 19px;
+}
+.lw .lw-staff-intro .lw-line {
+  gap: 4px 15px;
+  margin-bottom: 6px;
+  color: var(--lw-accent-ink);
+}
+.lw-staff-intro .lw-line small {
+  margin-inline-start: auto;
+}
+.lw .lw-staff-intro p {
+  margin: 0;
+  color: var(--lw-sub);
+  font-size: 13px;
+}
+.lw-staffing [data-department] {
+  margin-top: 22px;
+  border: 1px solid var(--lw-line);
+  border-radius: 14px;
+  background: var(--lw-sheet);
+  box-shadow: var(--lw-lift);
+  padding: 12px 17px 14px;
+  font-size: 13px;
+}
+.lw-staffing h3 {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 9px;
+  margin-bottom: 5px;
+}
+.lw-staffing h3 small {
+  margin-left: auto;
+  background: var(--lw-art-icons-tape-theater-svg) center / 100% 100% no-repeat;
+  padding: 3px 14px;
+  color: #65421d;
+}
+.lw-staffing :is([data-worker], [data-candidate]) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, 1.6fr);
+  align-items: center;
+  gap: 5px 12px;
+  padding-block: 9px;
+}
+.lw-staffing [data-worker] + [data-worker],
+.lw-staffing [data-candidate] + [data-candidate] {
+  border-top: 1px dashed var(--lw-line);
+}
+.lw-staffing :is([data-worker], [data-candidate]) small {
+  display: block;
+  margin-top: 2px;
+}
+.lw-staff-open,
+.lw .lw-staffing [data-hire] {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #196347;
+}
+.lw-applicants {
+  border-top: 1px dashed var(--lw-accent-line);
+  margin-top: 4px;
+  padding-top: 11px;
+}
+.lw-staffing .lw-applicants h4 {
+  font-size: 13px;
+  color: var(--lw-accent-ink);
+}
+.lw .lw-staffing [data-hire] {
+  justify-self: end;
+  border-radius: 9px;
+  padding: 7px 12px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--lw-accent-ink);
+  background: white;
+  border: 1px solid var(--lw-accent-line);
+  box-shadow: 0 2px 0 #39335914;
+}
+.lw .lw-staffing [data-hire]:enabled:hover {
+  background: var(--lw-accent-soft);
+}
+@container (max-width: 530px) {
+  .lw-staffing :is([data-worker], [data-candidate]) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) auto;
+  }
+  .lw-staffing [data-worker] > div:last-child {
+    grid-column: 1 / -1;
+    border-left: 2px solid var(--lw-accent-line);
+    padding-left: 8px;
+  }
+}

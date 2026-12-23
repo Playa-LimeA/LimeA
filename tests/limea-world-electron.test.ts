@@ -1137,6 +1137,8 @@ async function checkStreamingReplies(
         ['search', /搜索结果|search results/i],
         ['read', /网页内容|page details/i],
         ['table', /表格内容|summarizing the table/i],
+        ['colleagues', /同事名单|team directory/i],
+        ['workload', /工作安排|work schedules/i],
         ['correct', /重新整理答复|Revising the reply/i],
       ] as const) {
         await send({
@@ -1257,6 +1259,40 @@ async function checkStreamingReplies(
       await assertMeetingSummary(chat, owner.text);
     }
   }
+  const question = '需要包含差旅吗？';
+  await send({
+    ...view,
+    sequence: view.sequence + 1,
+    people: view.people.map((p) =>
+      p.role === 'assistant' || p.role === 'studio'
+        ? { ...p, characterId: 'fixture-' + p.role }
+        : p,
+    ),
+    handoffs: [
+      {
+        id: 1,
+        kind: 'proposal',
+        from: 'assistant',
+        to: 'studio',
+        status: 'waiting',
+        letters: [
+          { day: view.day, from: 'assistant', to: 'studio', content: '请准备一份毕业跟拍报价。' },
+          { day: view.day, from: 'studio', to: 'owner', content: question },
+        ],
+      },
+    ],
+    messages: [
+      ...view.messages,
+      { room: 'assistant', role: 'assistant', day: view.day, handoffId: 1, text: question },
+    ],
+  });
+  await chat.locator('[data-room=assistant]').click();
+  await chat.locator('[data-handoff="1"] summary').click();
+  assert.equal(await chat.locator('[data-handoff-letter]').count(), 2);
+  await chat.locator('[data-handoff-reply="1"]').click();
+  await chat.locator('[data-handoff-draft="1"]').waitFor();
+  await shot('employee-mail');
+  await chat.locator('[data-handoff-cancel]').click();
   await page.locator('[data-action=office]').click();
 }
 
@@ -2336,6 +2372,23 @@ test(
               await checkChatRejection(page, shot);
               await checkChatPosts(page, openComputer, shot);
               await checkChatAssets(page, openComputer, shot, importedId);
+              await page.locator('[data-tool=staff]').click();
+              const officeStaff = await assertOfficeSubpage(page, 'staff');
+              await officeStaff.locator('[data-action=staffing]').click();
+              await officeStaff.locator('[data-hire="product-1"]').click();
+              await officeStaff.locator('[data-worker="product-1"]').waitFor();
+              assert.match(await officeStaff.locator('[data-staffing]').innerText(), /24,200/);
+              await shot('hiring');
+              await officeStaff.locator('[data-action=office]').click();
+              await page.locator('[data-tool=ideas]').click();
+              const pitches = await assertOfficeSubpage(page, 'ideas');
+              await pitches.locator('[data-project-id="1"]').click();
+              await pitches.locator('[data-project-workers]').selectOption('2');
+              assert.match(await pitches.locator('[data-project-duration]').innerText(), /2/);
+              assert.match(await pitches.locator('[data-project-due]').innerText(), /4/);
+              await shot('staff-allocation');
+              await pitches.locator('[data-action=list]').click();
+              await pitches.locator('[data-action=office]').click();
               await page.locator('[data-tool=money]').click();
               const finance = await assertOfficeSubpage(page, 'money');
               await finance.locator('[data-action=buy-license]').click();
@@ -2355,6 +2408,9 @@ test(
                     await url.fill(text);
                     await url.press('Enter');
                   };
+                  await screen.locator('[data-service="job.world"]').click();
+                  await screen.locator('[data-jobs-tab=staffing]').click();
+                  await screen.locator('[data-worker="product-1"]').waitFor();
                   await visit('names.world');
                   await screen.locator('[data-domain-input]').fill('qimu.top');
                   await screen.locator('[data-hosting=register]').click();
@@ -2478,7 +2534,7 @@ test(
               await report.click();
               await assertOfficeSubpage(page, 'money');
               await settled();
-              assert.match(await page.locator('.lw-page').innerText(), /20,000/);
+              assert.match(await page.locator('.lw-page').innerText(), /24,200/);
               await shot('month');
             }
             assert.deepEqual(errors, []);

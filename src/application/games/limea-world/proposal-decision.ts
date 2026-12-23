@@ -65,7 +65,7 @@ function givesApproval(text: string) {
 const blocked = {
   noMoney: '公司现金不足，无法支付这份提案的预算。',
   late: '这个月剩下的时间不够完成项目，暂时无法立项。',
-  occupied: '负责人正在制作其他项目，等交付后再立项吧。',
+  occupied: '目前没有空闲人手，等交付或撤标后再立项吧。',
 };
 
 export function decisionRequest(s: State, t: Turn): Request | undefined {
@@ -101,7 +101,15 @@ export function decisionRequest(s: State, t: Turn): Request | undefined {
     };
   if (kind === 'approve') {
     const problem = approvalProblem(s, project);
-    if (problem) return { kind, seat: actor, problem: blocked[problem] };
+    if (problem)
+      return {
+        kind,
+        seat: actor,
+        problem:
+          problem === 'occupied' && !s.staffing
+            ? '负责人正在制作其他项目，等交付后再立项吧。'
+            : blocked[problem],
+      };
   }
   return { kind, seat: actor, project };
 }

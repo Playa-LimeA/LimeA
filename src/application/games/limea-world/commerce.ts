@@ -12,7 +12,7 @@ import {
   type PromotionCommand,
 } from '../../../shared/games/limea-world/promotions.ts';
 import { GameCenterError } from '../kernel/model-calls.ts';
-import { book, type Business } from './commissions.ts';
+import { bidSchedule, book, type Business } from './commissions.ts';
 import { spend } from './commerce-payments.ts';
 import { manageHosting } from './hosting.ts';
 import { adjustPromotion } from './promotions.ts';
@@ -67,6 +67,7 @@ export function commerceAction(s: Business, cmd: CommercialAction, transfers: Wo
       const term = serviceTerms(s.commerce, s.market.tools);
       const bid = s.market.offers.find((o) => o.kind === 'service' && o.bid);
       requireShop(!bid || s.cash + license.price >= s.market.held + term.cost - bid.cost);
+      requireShop(!bid || !s.staffing || bidSchedule(s, bid));
       book(s, s.day, vendors[license.vendor].name + ' · 退款', license.price);
       const ref = 'software:' + license.id;
       transfers.push({

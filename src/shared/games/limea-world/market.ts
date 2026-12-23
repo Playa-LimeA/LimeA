@@ -26,9 +26,13 @@ export interface MarketOffer {
   days: number;
   cost: number;
   bid?: number;
+  workerId?: string;
   blocked?: 'cash' | 'busy' | 'content';
 }
-export interface MarketContract extends Pick<MarketOffer, 'id' | 'kind' | 'title' | 'cost'> {
+export interface MarketContract extends Pick<
+  MarketOffer,
+  'id' | 'kind' | 'title' | 'cost' | 'workerId'
+> {
   amount: number;
   due: number;
   status: 'working' | 'paid' | 'lost';

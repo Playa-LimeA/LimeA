@@ -23,6 +23,12 @@ import {
 import { DEFAULT_USER_PROFILE } from '../../shared/contracts/user-profile.ts';
 import { chatReplyLimit, chatReplySchema } from '../../shared/games/limea-world/chat-reply.ts';
 import { inviteReplyName } from '../../shared/games/limea-world/chat-invite.ts';
+import {
+  checkWorkloadName,
+  listColleaguesName,
+  replyMessageName,
+  sendMessageName,
+} from '../../shared/games/limea-world/chat-mail.ts';
 import { listAssetsName, publishPostName } from '../../shared/games/limea-world/chat-post.ts';
 import {
   approveProposalName,
@@ -808,4 +814,128 @@ test('会议追问只允许指定岗位，发言可预览且与提案工具互�
   assert.deepEqual(invitations, [invitation]);
   assert.deepEqual(previews, ['先做', note]);
   assert.deepEqual(result.value, { note });
+});
+
+test('员工先查同事和档期再交接，逐步收窄工具，私信正文只交给游戏', async () => {
+  const draft = { role: 'product', kind: 'proposal', content: '请准备试点的产品提案。' };
+  const steps = [
+    [listColleaguesName, {}],
+    [checkWorkloadName, {}],
+    [sendMessageName, draft],
+  ] as const;
+  const { requests, observed, previews } = await captureDriver((step) => {
+    const [name, args] = steps[step - 1]!;
+    return toolStream(name, args);
+  });
+  const sent: unknown[] = [];
+  const activities: string[] = [];
+  const signal = new AbortController().signal;
+  const session = createReplySession(
+    {
+      chatLoop: { spare: 3, onActivity: (activity) => activities.push(activity) },
+      submitProposal: () => assert.fail(),
+      onReplyTable: () => assert.fail(),
+      mail: {
+        roles: ['product', 'studio'],
+        proposal: true,
+        colleagues: () => '同事清单',
+        workload: () => '档期回执',
+        send(input) {
+          sent.push(input);
+          return { note };
+        },
+      },
+    },
+    signal,
+    async () => {
+      assert.equal(requests.length, activities.length + 1);
+      assert.deepEqual(session.tools.worldTools!(), []);
+    },
+  );
+  const driver = withGameReplyTools(observed, { worldChat: true, ...session.tools });
+  const result = await createPrivateModel(driver, signal, 10000, { singleAttempt: true }).request({
+    inheritCharacter: true,
+    prompt: '查一下谁有空，请产品策划给我一份提案。',
+    outputSchema: z.toJSONSchema(chatReplySchema) as never,
+  });
+  assert.deepEqual(result.value, { note });
+  assert.deepEqual(sent, [draft]);
+  assert.deepEqual(activities, ['colleagues', 'workload']);
+  assert.deepEqual(previews, []);
+  assert.deepEqual(session.tools.worldTools!(), []);
+  assert.deepEqual(
+    requests.map((request) => request.tools.map((tool) => tool.function.name)),
+    [
+      [
+        respond,
+        replyTableName,
+        submitProposalName,
+        listColleaguesName,
+        checkWorkloadName,
+        sendMessageName,
+      ],
+      [respond, checkWorkloadName, sendMessageName],
+      [respond, sendMessageName],
+    ],
+  );
+  assert.partialDeepStrictEqual(requests[2]!.tools[1]!.function.parameters, {
+    additionalProperties: false,
+    properties: {
+      role: { enum: ['product', 'studio'] },
+      kind: { enum: ['proposal', 'consult'] },
+      content: { maxLength: 360 },
+    },
+  });
+  assert.deepEqual(
+    requests[2]!.messages.filter((m) => (m as { role: string }).role === 'tool'),
+    [
+      { role: 'tool', tool_call_id: 'call-' + listColleaguesName, content: '同事清单' },
+      { role: 'tool', tool_call_id: 'call-' + checkWorkloadName, content: '档期回执' },
+    ],
+  );
+});
+
+test('最后一次额度可回复当前私信，不能指定收件人或另发新信', async () => {
+  const draft = { kind: 'deliver', content: '试点排期已确认。' };
+  const { requests, observed, previews } = await captureDriver(() =>
+    toolStream(replyMessageName, draft),
+  );
+  const signal = new AbortController().signal;
+  const replies: unknown[] = [];
+  const session = createReplySession(
+    {
+      chatLoop: { spare: 0, onActivity: () => assert.fail() },
+      submitProposal: () => assert.fail(),
+      mail: {
+        roles: [],
+        replies: ['deliver', 'ask_owner'],
+        reply(input) {
+          replies.push(input);
+          return { note };
+        },
+      },
+    },
+    signal,
+    async () => assert.fail(),
+  );
+  const driver = withGameReplyTools(observed, { worldChat: true, ...session.tools });
+  const result = await createPrivateModel(driver, signal).request({
+    inheritCharacter: true,
+    prompt: '请交付试点排期。',
+    outputSchema: z.toJSONSchema(chatReplySchema) as never,
+  });
+  assert.deepEqual(result.value, { note });
+  assert.deepEqual(replies, [draft]);
+  assert.deepEqual(previews, []);
+  assert.equal(requests.length, 1);
+  assert.deepEqual(
+    requests[0]!.tools.map((tool) => tool.function.name),
+    [respond, submitProposalName, replyMessageName],
+  );
+  const schema = requests[0]!.tools[2]!.function.parameters;
+  assert.partialDeepStrictEqual(schema, {
+    additionalProperties: false,
+    properties: { kind: { enum: ['deliver', 'ask_owner'] } },
+  });
+  assert.deepEqual(Object.keys(schema.properties).sort(), ['content', 'kind']);
 });

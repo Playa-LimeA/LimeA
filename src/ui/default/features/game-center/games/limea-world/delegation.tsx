@@ -9,8 +9,9 @@ import { listed } from '../../../../../../shared/games/limea-world/commerce';
 import { domainQuote, domainLimit } from '../../../../../../shared/games/limea-world/hosting';
 import { licensePrice } from '../../../../../../shared/games/limea-world/market';
 import { creators } from '../../../../../../shared/games/limea-world/promotions';
-import type { WorldView } from '../../../../../../shared/games/limea-world/world';
+import { canPropose, type WorldView } from '../../../../../../shared/games/limea-world/world';
 import { money, type Props, useWords } from './panels';
+import { colleague } from './handoffs';
 import './delegation.css';
 
 const statuses = {
@@ -43,6 +44,7 @@ export function OrderPrompts({
   const t = useWords();
   if (!w.market || !w.commerce) return null;
   const hosting = w.commerce.hosting;
+  const target = colleague(w, room);
   const domain = ['qimu.top', 'qimu.shop', 'qimu.site', 'qimu.tech', 'qimu.com']
     .map((name) => domainQuote(hosting, name))
     .find((q) => q && !q.taken);
@@ -56,6 +58,26 @@ export function OrderPrompts({
     <div className="lw-order-prompts">
       <small>{t('orderExamplesHint')}</small>
       <div className="lw-line">
+        {target && (
+          <>
+            <button
+              disabled={disabled}
+              data-handoff-example="consult"
+              onClick={() => pick(t('handoffConsultExample', { role: t(target) }))}
+            >
+              {t('handoffContact')}
+            </button>
+            {target !== 'assistant' && canPropose(w.projects) && (
+              <button
+                disabled={disabled}
+                data-handoff-example="proposal"
+                onClick={() => pick(t('handoffProposalExample'))}
+              >
+                {t('handoffRequest')}
+              </button>
+            )}
+          </>
+        )}
         <button
           disabled={disabled}
           data-order-example="research"

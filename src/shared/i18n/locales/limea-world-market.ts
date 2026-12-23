@@ -1,5 +1,6 @@
 export const marketZh = {
-  marketGoal: '用十万元开公司，卖软件、做内容或接外包。30 天内实现盈利，月底付清两万元工资和房租。',
+  marketGoal:
+    '用十万元开公司，卖软件、做内容或接外包。30 天内实现盈利，月底付清两万元基本工资和房租，另付新员工薪资。',
   marketSave: '澄湾商业市场',
   classicSave: '经典规则',
   marketNeedPack: '请先导入第 {{n}} 版资源包',
@@ -28,7 +29,7 @@ export const marketZh = {
   marketClearing: '第 30 天的日报已计入随后两天的旧单清算。',
   marketOffers: '委托与商单',
   marketBidHint:
-    '报价低、符合需求更有机会中标，商单还看受众。投标占用负责人并冻结制作费，撤回或未中标自动释放。',
+    '报价低、符合需求更有机会中标，商单还看受众。投标会占用一人的档期并冻结制作费，撤回或未中标自动释放。',
   marketNoOffers: '今天没有开放的委托。推进一天后再来看。',
   marketService: '外包',
   marketSponsor: '商单',
@@ -44,7 +45,7 @@ export const marketZh = {
   marketContent: '至少有一份分发中的作品才能接商单。',
   marketKeepContent: '商单截标前需保留一份作品，可以先撤回报价。',
   marketLicense: '批量修图授权',
-  marketLicenseHint: '一次采购，本局新接的修图外包只需 2 天。已签合同的工期不变。',
+  marketLicenseHint: '一次采购，本局新接的修图外包基础工期缩短至 2 天。已签合同的工期不变。',
   marketBuy: '采购并扣款 {{amount}}',
   marketOwned: '已购入 · 本局有效',
   marketListings: '软件与作品',
@@ -76,7 +77,7 @@ export const marketZh = {
 
 export const marketEn: Record<keyof typeof marketZh, string> = {
   marketGoal:
-    'Start with ¥100,000. Sell software, publish content or take on contracts. Turn a profit in 30 days and pay ¥20,000 for payroll and rent.',
+    'Start with ¥100,000. Sell software, publish content or take on contracts. Turn a profit in 30 days and cover ¥20,000 in payroll and rent plus any new hires’ wages.',
   marketSave: 'Chengwan market',
   classicSave: 'Classic rules',
   marketNeedPack: 'Import resource pack v{{n}} to play',
@@ -123,7 +124,7 @@ export const marketEn: Record<keyof typeof marketZh, string> = {
   marketKeepContent: 'Keep one work live until sponsorship bids close, or withdraw your bid first.',
   marketLicense: 'Batch retouching license',
   marketLicenseHint:
-    'New retouching jobs take 2 days after purchase. Signed contracts keep their original deadlines.',
+    'New retouching jobs have a base duration of 2 days after purchase. Signed contracts keep their original deadlines.',
   marketBuy: 'Buy for {{amount}}',
   marketOwned: 'Licensed for this run',
   marketListings: 'Software & content',

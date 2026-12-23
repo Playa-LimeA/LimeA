@@ -1,6 +1,6 @@
 import type { WorldTransfer } from '../../ports/game-store.ts';
 import type { State } from './rules.ts';
-import { initialCash, lastDay, overhead } from '../../../shared/games/limea-world/world.ts';
+import { initialCash, lastDay, monthlyPayroll } from '../../../shared/games/limea-world/world.ts';
 import type { MarketReport } from '../../../shared/games/limea-world/market.ts';
 import {
   contractors,
@@ -215,7 +215,7 @@ function pay(s: CommercialWorld, day: number, amount: number, transfers: WorldTr
 
 function closeMonth(s: CommercialWorld, report: MarketReport, transfers: WorldTransfer[]) {
   const m = s.market;
-  m.arrears = overhead;
+  m.arrears = monthlyPayroll(s);
   // 开市已预留的工资先付。当天新收的款项不能倒流用于当日支付。
   pay(s, lastDay, m.wageReserve, transfers);
   if (m.arrears) m.verdict = 'default';

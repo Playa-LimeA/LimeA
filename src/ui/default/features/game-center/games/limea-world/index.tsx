@@ -6,6 +6,7 @@ import { callBudget, lastDay } from '../../../../../../shared/games/limea-world/
 import { dailyReviews } from '../../../../../../shared/games/limea-world/director';
 import './world.css';
 import { activityLabels, Chat } from './conversations';
+import { staffingView } from './staffing';
 import { Projects } from './proposals';
 import { useComputer } from './internet/computer';
 import { useAssetLibrary } from './internet/asset-library';
@@ -345,6 +346,7 @@ export default function WorldPage(props: GamePageProps & { managePack: () => voi
                       commerce: w.commerce,
                     },
                     act,
+                    roster: staffingView(w),
                     disabled: w.closed || !!task || busy,
                   }
                 : undefined,

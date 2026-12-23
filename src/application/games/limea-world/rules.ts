@@ -1,6 +1,7 @@
 import {
   approvalProblem,
-  projectDue,
+  projectSchedule,
+  monthlyPayroll,
   callBudget,
   canPropose,
   channels,
@@ -15,6 +16,7 @@ import {
   type Project,
   type Channel,
 } from '../../../shared/games/limea-world/world.ts';
+import { candidates } from '../../../shared/games/limea-world/staffing.ts';
 import {
   channelNames,
   platformBrands,
@@ -25,6 +27,7 @@ import { randomInt } from '../kernel/rng.ts';
 import type { ResponseData } from './agents.ts';
 import { isFollowup, type Followup } from './discussion.ts';
 import type { ChatProposal } from '../../../shared/games/limea-world/chat-proposal.ts';
+import type { Handoff } from '../../../shared/games/limea-world/handoff.ts';
 import { ideas } from './briefs.ts';
 import { finishPublication, postRequest } from './publications.ts';
 import { decisionRequest } from './proposal-decision.ts';
@@ -39,17 +42,22 @@ import type { MarketAction } from '../../../shared/games/limea-world/market.ts';
 import type { DirectorCommand } from '../../../shared/games/limea-world/director.ts';
 import type { DelegationCommand } from '../../../shared/games/limea-world/delegation.ts';
 import type { SpecialistWork } from './specialists.ts';
+import type { Contact } from './mail-intent.ts';
 import type { WorldTransfer } from '../../ports/game-store.ts';
 
+type HireCommand = Extract<Command, { kind: 'hire' }>;
 export type Intent = Exclude<
   Command,
   | MarketAction
+  | HireCommand
   | CommercialAction
   | DirectorCommand
   | DelegationCommand
   | { kind: 'cancel' | 'local' | 'retry' }
 >;
 export interface Turn {
+  contact?: Contact;
+  handoff?: Handoff;
   work?: SpecialistWork;
   id: string;
   command: Intent;
@@ -118,10 +126,19 @@ function entry(s: State, label: string, amount: number) {
   s.cash += amount;
   s.ledger.push({ day: s.day, label, amount });
 }
-function startProject(s: State, p: Project, channel: Channel, transfers: WorldTransfer[]) {
-  requireRule(!s.closed && p.status === 'idea' && !approvalProblem(s, p));
+function startProject(
+  s: State,
+  p: Project,
+  channel: Channel,
+  transfers: WorldTransfer[],
+  workers?: number,
+) {
+  requireRule(!s.closed && p.status === 'idea' && !approvalProblem(s, p, workers));
+  const schedule = projectSchedule(s, p, workers);
   p.channel = channel;
-  p.due = projectDue(s, p.days);
+  p.days = schedule.days;
+  p.due = schedule.due;
+  if (s.staffing) p.workerIds = schedule.workerIds;
   if (s.market) p.started = s.day;
   p.status = 'active';
   entry(s, p.title, -p.cost);
@@ -143,7 +160,7 @@ type Brief = Pick<ResponseData, 'title' | 'note' | 'readme' | 'cost' | 'price' |
 function projectDays(cost: number) {
   return cost <= 5000 ? 2 : cost <= 10000 ? 3 : 4;
 }
-function pitch(s: State, author: Role, answer?: Brief) {
+export function pitch(s: State, author: Role, answer?: Brief) {
   const n = s.projects.length;
   const content = author === 'growth';
   const index = n === 0 ? 1 : n === 1 ? 2 : content ? [2, 3, 5, 7][n % 4]! : [0, 1, 4, 6][n % 4]!;
@@ -203,7 +220,7 @@ export function plan(s: State, cmd: Intent, id: string, calls: number): Turn {
   else {
     const p = s.projects.find((item) => item.id === cmd.project);
     requireRule(p?.status === 'idea');
-    if (cmd.kind === 'approve') requireRule(!approvalProblem(s, p));
+    if (cmd.kind === 'approve') requireRule(!approvalProblem(s, p, cmd.workers));
     if (cmd.kind === 'revise') roles = [p.author];
   }
   const actors = roles.filter((r) => s.people.some((a) => a.role === r && a.characterId));
@@ -228,14 +245,15 @@ function record(
   });
 }
 function localAdvice(s: State, role: Role) {
-  const reserve = s.cash - overhead - (s.market ? s.market.held - s.market.wageReserve : 0);
+  const payroll = monthlyPayroll(s);
+  const reserve = s.cash - payroll - (s.market ? s.market.held - s.market.wageReserve : 0);
   if (s.market && role === 'assistant') {
     const m = s.market;
     const last = m.reports.at(-1);
     const job = m.offers.find((o) => !o.blocked && !o.bid);
     return [
       '预留 ' +
-        overhead +
+        payroll +
         ' 元工资与房租，扣除其他冻结款后，' +
         (reserve < 0 ? '还差 **' + -reserve + ' 元**。' : '还有 **' + reserve + ' 元** 可以安排。'),
       last
@@ -257,7 +275,7 @@ function localAdvice(s: State, role: Role) {
           ' 天截标，预算 ' +
           job.budget +
           ' 元。可在财务里报价。'
-        : '待交付的合同和项目会占用负责人，别把同一段工期许给两位客户。',
+        : '投标、合同和项目都要占用人手，别把同一段工期许给两位客户。',
     ].join('\n\n');
   }
   const hot = s.heat.forum > s.heat.video ? channelNames.forum : channelNames.video;
@@ -267,8 +285,8 @@ function localAdvice(s: State, role: Role) {
   if (role === 'studio')
     return `还有 ${lastDay - s.day} 天发薪。${reserve < 10000 ? '控制成本，暂缓新开发。' : '可以并行做内容和工具，给每位负责人留足工期。'}`;
   if (role === 'product' && idea)
-    return `《${idea.title}》需要 ${idea.days} 天。${idea.price ? '至少要卖出 ' + Math.ceil(idea.cost / idea.price) + ' 份才够本。' : '得先拿到品牌合作才能覆盖制作费。'}`;
-  return `预留 ${overhead} 元工资与房租后还剩 ${reserve} 元。${active(s).length} 个项目执行中，${idea ? '有提案等待决定。' : '可向团队征集新提案。'}`;
+    return `《${idea.title}》需要 ${projectSchedule(s, idea).days} 天。${idea.price ? '至少要卖出 ' + Math.ceil(idea.cost / idea.price) + ' 份才够本。' : '得先拿到品牌合作才能覆盖制作费。'}`;
+  return `预留 ${payroll} 元工资与房租后还剩 ${reserve} 元。${active(s).length} 个项目执行中，${idea ? '有提案等待决定。' : '可向团队征集新提案。'}`;
 }
 // 在轮到某个岗位前，只展示排在它前面的发言。整轮完成或选择本地继续时才写入历史。
 export function turnMessages(s: State, t: Turn, before?: Role): World['messages'] {
@@ -577,12 +595,16 @@ function nextDay(s: State, t: Turn) {
 
 export function businessCommand(
   prev: State,
-  cmd: MarketAction | CommercialAction,
+  cmd: MarketAction | CommercialAction | HireCommand,
   transfers: WorldTransfer[],
 ) {
   const s = structuredClone(prev);
   requireRule(isBusiness(s) && !s.closed && !s.taskState);
-  if (cmd.kind === 'shop' || cmd.kind === 'promotion' || cmd.kind === 'hosting')
+  if (cmd.kind === 'hire') {
+    const candidate = candidates.find((person) => person.id === cmd.candidate);
+    requireRule(s.staffing && candidate && !s.staffing.hires.some((h) => h.id === candidate.id));
+    s.staffing.hires.push({ ...candidate, hiredDay: s.day });
+  } else if (cmd.kind === 'shop' || cmd.kind === 'promotion' || cmd.kind === 'hosting')
     commerceAction(s, cmd, transfers);
   else adjustBusiness(s, cmd, transfers);
   refreshBusiness(s);
@@ -608,7 +630,7 @@ export function resolveTurn(prev: State, t: Turn, transfers: WorldTransfer[] = [
     }
     default: {
       const p = s.projects.find((item) => item.id === cmd.project)!;
-      if (cmd.kind === 'approve') startProject(s, p, cmd.channel, transfers);
+      if (cmd.kind === 'approve') startProject(s, p, cmd.channel, transfers, cmd.workers);
       else if (cmd.kind === 'reject') rejectProject(s, p);
       else {
         const a = t.answers[p.author];

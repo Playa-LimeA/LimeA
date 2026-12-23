@@ -1,9 +1,16 @@
 import { searchWorldName, readSiteName } from '../../shared/games/limea-world/chat-web.ts';
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { createReplySession } from '../../application/games/kernel/reply-tools.ts';
 import { createPrivateModel } from '../../harness/core/private-model.ts';
 import type { ModelDriver, ModelEvent } from '../../harness/ports/model-driver.ts';
 import { inviteReplyName } from '../../shared/games/limea-world/chat-invite.ts';
+import {
+  checkWorkloadName,
+  listColleaguesName,
+  replyMessageName,
+  sendMessageName,
+} from '../../shared/games/limea-world/chat-mail.ts';
 import { listAssetsName, publishPostName } from '../../shared/games/limea-world/chat-post.ts';
 import {
   approveProposalName,
@@ -425,6 +432,199 @@ test('会议追问拒绝越权岗位、额外字段、混用、截断和已撤�
     assert.equal(accepted, 0);
     assert.equal(requests, steps.length);
   }
+});
+
+test('私信只接受授权岗位和种类，拒绝额外字段、混用、截断、串行重提和越权续答', async () => {
+  const send = {
+    type: 'tool-call',
+    id: 'm1',
+    name: sendMessageName,
+    input: { role: 'product', kind: 'consult', content: '有空吗？' },
+  } as const;
+  const answer = { ...send, name: replyMessageName, input: { kind: 'answer', content: '有空' } };
+  const colleagues = { ...send, name: listColleaguesName, input: {} };
+  const workload = { ...send, name: checkWorkloadName, id: 'm2', input: {} };
+  const search = { ...send, name: searchWorldName, input: { query: '样片' } };
+  const done = { type: 'finish', finishReason: 'tool-calls', usage } as const;
+  const sequence = (...calls: ModelEvent[]) => calls.map((call) => [call, done]);
+  const cases: { steps: ModelEvent[][]; answering?: boolean; spare?: number }[] = [
+    { steps: [[{ ...send, input: { ...send.input, role: 'assistant' } }, done]] },
+    { steps: [[{ ...send, input: { ...send.input, kind: 'proposal' } }, done]] },
+    { steps: [[{ ...send, input: { ...send.input, content: ' ' } }, done]] },
+    { steps: [[{ ...send, input: { ...send.input, content: '字'.repeat(361) } }, done]] },
+    { steps: [[{ ...send, input: { ...send.input, from: 'growth' } }, done]] },
+    {
+      steps: [[{ ...answer, input: { ...answer.input, kind: 'clarify' } }, done]],
+      answering: true,
+    },
+    { steps: [[{ ...answer, input: { ...answer.input, role: 'studio' } }, done]], answering: true },
+    { steps: [[answer, done]] },
+    { steps: [[send, done]], answering: true },
+    { steps: [[send, submit, done]] },
+    { steps: [[send, send, done]] },
+    { steps: [[send, { type: 'finish', finishReason: 'length' }]] },
+    { steps: [[{ ...colleagues, input: { role: 'growth' } }, done]] },
+    { steps: sequence(colleagues, colleagues) },
+    { steps: sequence(workload, pitch) },
+    { steps: sequence(search, send) },
+    { steps: sequence(tableCall, colleagues) },
+    { steps: [[send, done]], spare: 0 },
+    { steps: sequence(workload, send), spare: 1 },
+    { steps: sequence(workload, colleagues), spare: 1 },
+  ];
+  for (const { steps, answering, spare } of cases) {
+    let requests = 0;
+    let settled = 0;
+    const signal = new AbortController().signal;
+    const session = createReplySession(
+      {
+        chatLoop: { spare: spare ?? 4, onActivity() {} },
+        web: { directory: new Map(), canReadAfterSearch: false, lookup: () => '公开资料' },
+        onReplyTable() {},
+        submitProposal: () => assert.fail(),
+        mail: answering
+          ? { roles: [], replies: ['answer'], reply: () => assert.fail() }
+          : {
+              roles: ['product'],
+              send: () => assert.fail(),
+              colleagues: () => '同事',
+              workload: () => '档期',
+            },
+      },
+      signal,
+      async (cost) => {
+        assert.deepEqual(cost, [usage]);
+        settled++;
+      },
+    );
+    await assert.rejects(
+      ask(
+        {
+          async *stream() {
+            yield* steps[requests++]!;
+          },
+        },
+        { worldChat: true, ...session.tools },
+        undefined,
+        signal,
+      ),
+      /game-reply-invalid-(mail|tool)/,
+    );
+    assert.equal(requests, steps.length);
+    assert.equal(settled, steps.length - 1);
+  }
+});
+
+test('查询交接人手期间关闭工具，记账失败或取消后不续答、不接受迟到的交接', async () => {
+  for (const abort of [true, false]) {
+    const controller = new AbortController();
+    let requests = 0;
+    const session = createReplySession(
+      {
+        chatLoop: { spare: 2, onActivity: () => assert.fail() },
+        mail: { roles: ['product'], send: () => assert.fail(), workload: () => '空闲' },
+      },
+      controller.signal,
+      async () => {
+        assert.deepEqual(session.tools.worldTools!(), []);
+        if (abort) controller.abort();
+        else throw new Error('booking-failed');
+      },
+    );
+    await assert.rejects(
+      ask(
+        {
+          async *stream() {
+            requests++;
+            yield { type: 'tool-call', id: 'w', name: checkWorkloadName, input: {} };
+            yield { type: 'finish', finishReason: 'tool-calls', usage };
+          },
+        },
+        { worldChat: true, ...session.tools },
+        undefined,
+        controller.signal,
+      ),
+      abort ? /abort/i : /booking-failed/,
+    );
+    assert.equal(requests, 1);
+    assert.deepEqual(session.tools.worldTools!(), []);
+    assert.throws(
+      () => session.tools.mail!.send!({ role: 'product', kind: 'consult', content: '迟到的交接' }),
+      abort ? /abort/i : /game-mail-unavailable/,
+    );
+  }
+});
+
+test('旧规则不注册私信，会议追问和审批、投稿等专用工具不能和私信混用', () => {
+  const mail = { roles: ['product'], send: () => assert.fail() } as const;
+  const legacy = createReplySession({ mail }, new AbortController().signal, async () =>
+    assert.fail(),
+  );
+  assert.equal(legacy.tools.mail, undefined);
+  const context = { worldChat: true, worldTools: () => [sendMessageName], mail };
+  const driver: ModelDriver = {
+    async *stream() {
+      yield submit;
+    },
+  };
+  const conflicts: Parameters<typeof withGameReplyTools>[1][] = [
+    { mail, worldChat: true },
+    { ...context, worldChat: false },
+    { ...context, inviteReply: { roles: ['studio'], submit: () => assert.fail() } },
+    { ...context, approveProposal: () => assert.fail() },
+    { ...context, rejectProposal: () => assert.fail() },
+    { ...context, reviseProposal: () => assert.fail() },
+    { ...context, publishPost: () => assert.fail() },
+    { ...context, listAssets: async () => assert.fail() },
+    { ...context, mail: { ...mail, reply: () => assert.fail(), replies: ['answer'] } },
+  ];
+  for (const handlers of conflicts)
+    assert.throws(() => withGameReplyTools(driver, handlers), /game-reply-conflicting-tools/);
+});
+
+test('查询档期后纠正空答复只能提交正文，私信查询参数不显示在正文预览中', async () => {
+  const activities: string[] = [];
+  const previews: string[] = [];
+  const signal = new AbortController().signal;
+  const session = createReplySession(
+    {
+      chatLoop: { spare: 3, allowCorrection: true, onActivity: (value) => activities.push(value) },
+      mail: { roles: ['product'], send: () => assert.fail(), workload: () => '空闲' },
+    },
+    signal,
+    async () => {},
+  );
+  let requests = 0;
+  const result = await ask(
+    {
+      async *stream(input) {
+        if (++requests === 1) {
+          yield { type: 'tool-input-start', id: 'w', name: checkWorkloadName };
+          yield { type: 'tool-input-delta', id: 'w', delta: '{"note":"私信内文"}' };
+          yield { type: 'tool-input-end', id: 'w' };
+          yield { type: 'tool-call', id: 'w', name: checkWorkloadName, input: {} };
+        } else if (requests === 2) {
+          yield { ...submit, input: { note: '' } };
+        } else {
+          assert.deepEqual(
+            input.tools!.map((t) => t.name),
+            [respond],
+          );
+          assert.deepEqual(session.tools.worldTools!(), []);
+          assert.match(JSON.stringify(input.messages), /空闲/);
+          yield submit;
+        }
+        yield { type: 'finish', finishReason: 'tool-calls', usage };
+      },
+    },
+    { worldChat: true, ...session.tools },
+    (text) => previews.push(text),
+    signal,
+  );
+  assert.deepEqual(result.value, reply);
+  assert.deepEqual(activities, ['workload', 'correct']);
+  assert.deepEqual(previews, []);
+  assert.equal(requests, 3);
 });
 
 test('直答、兼容文本与无工具模型仍在首段展示正文，不要求第二次请求', async () => {

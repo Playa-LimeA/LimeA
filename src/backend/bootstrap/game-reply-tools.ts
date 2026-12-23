@@ -16,6 +16,16 @@ import type { ModelDriver, ModelEvent } from '../../harness/ports/model-driver.t
 import type { ToolDefinition } from '../../harness/ports/tool.ts';
 import { inviteReplyName, inviteReplySchema } from '../../shared/games/limea-world/chat-invite.ts';
 import {
+  checkWorkloadName,
+  listColleaguesName,
+  mailQuerySchema,
+  replyMessageName,
+  replyMessageSchema,
+  sendMessageName,
+  sendMessageSchema,
+  type MailTools,
+} from '../../shared/games/limea-world/chat-mail.ts';
+import {
   chatPostSchema,
   listAssetsName,
   listAssetsSchema,
@@ -92,6 +102,7 @@ type ReplyTools = Pick<
   | 'worldTools'
   | 'beginReplyCorrection'
   | 'inviteReply'
+  | 'mail'
   | 'beginTableReply'
   | 'submitProposal'
   | 'reviseProposal'
@@ -165,6 +176,7 @@ function acceptSubmission(
   call: Call,
   {
     inviteReply,
+    mail,
     submitProposal,
     reviseProposal,
     approveProposal,
@@ -172,6 +184,16 @@ function acceptSubmission(
     publishPost,
   }: ReplyTools,
 ) {
+  if (call.name === sendMessageName && mail?.send) {
+    const draft = sendMessageSchema(mail.roles, mail.proposal).safeParse(call.input);
+    if (!draft.success) throw new Error('game-reply-invalid-mail');
+    return mail.send(draft.data);
+  }
+  if (call.name === replyMessageName && mail?.reply && mail.replies?.length) {
+    const draft = replyMessageSchema(mail.replies).safeParse(call.input);
+    if (!draft.success) throw new Error('game-reply-invalid-mail');
+    return mail.reply(draft.data);
+  }
   if (call.name === inviteReplyName && inviteReply) {
     const invitation = inviteReplySchema(inviteReply.roles).safeParse(call.input);
     if (!invitation.success) throw new Error('game-reply-invalid-invitation');
@@ -247,6 +269,50 @@ const searchTool: ToolDefinition = {
   inputSchema: searchWorldSchema,
   execute: privateResultOnly,
 };
+const replyKinds = {
+  clarify: '追问细节',
+  answer: '回答同事',
+  ask_owner: '请老板补充',
+  deliver: '交付结果',
+};
+function mailDefinitions(mail: MailTools): ToolDefinition[] {
+  const tools: ToolDefinition[] = [];
+  if (mail.colleagues)
+    tools.push({
+      name: listColleaguesName,
+      description: '查询本公司可联系的同事及岗位。无需参数，每次发言限查一次。',
+      inputSchema: mailQuerySchema,
+      execute: privateResultOnly,
+    });
+  if (mail.workload)
+    tools.push({
+      name: checkWorkloadName,
+      description: '查看本公司各部门当前的人手和档期。无需参数，每次发言限查一次，不会安排工作。',
+      inputSchema: mailQuerySchema,
+      execute: privateResultOnly,
+    });
+  if (mail.send && mail.roles.length)
+    tools.push({
+      name: sendMessageName,
+      description:
+        '给本公司一位同事发私信。role 选收件岗位，content 只写需要交接的事项，不转发私聊记录。consult 表示咨询。' +
+        (mail.proposal ? '老板明确要求提案时可用 proposal 交办。' : '') +
+        '本次调用结束发言，不代替同事作答。',
+      inputSchema: sendMessageSchema(mail.roles, mail.proposal),
+      execute: privateResultOnly,
+    });
+  if (mail.reply && mail.replies?.length)
+    tools.push({
+      name: replyMessageName,
+      description:
+        '回复当前私信。content 只写本次回复，kind 从可用项中选择。' +
+        mail.replies.map((kind) => kind + ' ' + replyKinds[kind]).join('，') +
+        '。调用后结束发言。',
+      inputSchema: replyMessageSchema(mail.replies),
+      execute: privateResultOnly,
+    });
+  return tools;
+}
 /** 游戏只在私有请求中开放已注册且本步获准的工具。每个工具步骤必须完整结束才可续答。 */
 export function withGameReplyTools(driver: ModelDriver, handlers: ReplyTools): ModelDriver {
   if (driver.toolsSupported === false) return driver;
@@ -254,6 +320,7 @@ export function withGameReplyTools(driver: ModelDriver, handlers: ReplyTools): M
     worldChat,
     worldTools,
     inviteReply,
+    mail,
     beginTableReply,
     web,
     submitProposal,
@@ -271,6 +338,16 @@ export function withGameReplyTools(driver: ModelDriver, handlers: ReplyTools): M
   ];
   if (
     (inviteReply && (!worldChat || !worldTools || !inviteReply.roles.length)) ||
+    (mail &&
+      (!worldChat ||
+        !worldTools ||
+        inviteReply ||
+        listAssets ||
+        publishPost ||
+        reviseProposal ||
+        approveProposal ||
+        rejectProposal ||
+        (mail.reply && (mail.send || mail.colleagues || mail.workload)))) ||
     proposalTools.length > 1 ||
     (web && (reviseProposal || approveProposal || rejectProposal)) ||
     ((listAssets || publishPost) && (web || beginTableReply || proposalTools.length))
@@ -304,6 +381,7 @@ export function withGameReplyTools(driver: ModelDriver, handlers: ReplyTools): M
     ...(listAssets ? [assetsTool] : []),
     ...(publishPost ? [postTool] : []),
     ...(invitation ? [invitation] : []),
+    ...(mail ? mailDefinitions(mail) : []),
   ];
   if (!choices.length && !worldChat) return driver;
   let first = true;
@@ -431,6 +509,11 @@ export function withGameReplyTools(driver: ModelDriver, handlers: ReplyTools): M
           if (!query.success) throw new Error('game-reply-invalid-query');
           result = await web.lookup(query.data, usage);
           if (globalSearch && web.canReadAfterSearch) fallback = [readTool];
+        } else if (call.name === listColleaguesName || call.name === checkWorkloadName) {
+          const query = call.name === listColleaguesName ? mail?.colleagues : mail?.workload;
+          if (!query || !mailQuerySchema.safeParse(call.input).success)
+            throw new Error('game-reply-invalid-mail');
+          result = await query(usage);
         } else if (call.name === listAssetsName && listAssets) {
           const query = listAssetsSchema.safeParse(call.input);
           if (!query.success) throw new Error('game-reply-invalid-assets');

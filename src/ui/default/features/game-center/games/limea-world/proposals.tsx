@@ -2,13 +2,14 @@ import { useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } fr
 import { Check, ChevronRight, CircleCheck, CircleX } from 'lucide-react';
 import {
   approvalProblem,
-  projectDue,
+  projectSchedule,
   canPropose,
   channels,
   type Channel,
   type Project,
   type World,
 } from '../../../../../../shared/games/limea-world/world';
+import { departmentStaff } from '../../../../../../shared/games/limea-world/staffing';
 import { Brand, money, useWords, type Props } from './panels';
 import { BriefMarkdown } from './brief-markdown';
 import './proposals.css';
@@ -42,9 +43,9 @@ export function ProposalCard({
 }: {
   p: Project | undefined;
   closed: boolean;
-  revision: World['messages'][number]['proposalRevision'];
-  approval: World['messages'][number]['proposalApproval'];
-  rejection: World['messages'][number]['proposalRejection'];
+  revision?: World['messages'][number]['proposalRevision'];
+  approval?: World['messages'][number]['proposalApproval'];
+  rejection?: World['messages'][number]['proposalRejection'];
   onSelect: (id: number, trigger: HTMLButtonElement) => void;
 }) {
   const t = useWords();
@@ -189,20 +190,27 @@ function Summary({ w, client, p, onDecided }: Props & { p: Project; onDecided: (
   const [selectedChannel, setChannel] = useState<Channel | null>(null);
   const [brief, setBrief] = useState('');
   const [edit, setEdit] = useState(false);
+  const [workers, setWorkers] = useState(1);
   const detail = useRef<HTMLElement>(null);
   const channel = selectedChannel ?? p.channel;
   const author = w.people.find((a) => a.role === p.author)?.name;
   const deciding = p.status === 'idea' && !w.closed;
   const disabled = client.busy || !!w.task || w.closed;
-  const problem = approvalProblem(w, p);
-  const due = deciding && !problem ? projectDue(w, p.days) : p.due;
+  const team = departmentStaff(w, p.author);
+  const available = team.filter((member) => !member.assignment);
+  const count = w.staffing ? Math.min(workers, available.length || 1) : undefined;
+  const schedule = projectSchedule(w, p, count);
+  const problem = approvalProblem(w, p, count);
+  const due = deciding && (!problem || schedule.workerIds.length > 0) ? schedule.due : p.due;
   useLayoutEffect(() => {
     detail.current?.focus({ preventScroll: true });
     detail.current?.scrollIntoView({ block: 'start' });
   }, []);
   async function decide(kind: 'approve' | 'reject') {
     const ok = await client.act(
-      kind === 'approve' ? { kind, project: p.id, channel } : { kind, project: p.id },
+      kind === 'approve'
+        ? { kind, project: p.id, channel, ...(count && { workers: count }) }
+        : { kind, project: p.id },
     );
     if (ok) onDecided();
   }
@@ -229,8 +237,40 @@ function Summary({ w, client, p, onDecided }: Props & { p: Project; onDecided: (
         day={w.day}
         closed={w.closed}
         due={due}
+        days={deciding ? schedule.days : p.days}
         afterFunding={deciding && !problem ? w.cash - (w.market?.held ?? 0) - p.cost : undefined}
       >
+        {deciding && w.staffing && (
+          <div className="lw-proposal-workers">
+            <label>
+              {t('staffAssign')}
+              <select
+                data-project-workers=""
+                disabled={disabled || edit || !available.length}
+                value={available.length ? count : 0}
+                onChange={(event) => setWorkers(Number(event.target.value))}
+              >
+                {!available.length && <option value="0">{t('staffNone')}</option>}
+                {available.map((member, index) => (
+                  <option key={member.id} value={index + 1}>
+                    {t('staffCount', { n: index + 1 })}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {!!available.length && (
+              <span>
+                {available
+                  .slice(0, count)
+                  .map((member) => member.name || t(member.role))
+                  .join(' · ')}
+              </span>
+            )}
+            <small>
+              {t(available.length ? 'staffDurationHint' : 'staffBusyHint', { days: p.days })}
+            </small>
+          </div>
+        )}
         {deciding && (
           <div className="lw-proposal-channels" role="group" aria-label={t('publish')}>
             <span>{t('publish')}</span>
@@ -280,7 +320,11 @@ function Summary({ w, client, p, onDecided }: Props & { p: Project; onDecided: (
               </>
             ) : (
               <>
-                {problem && <span role="status">{t(problem)}</span>}
+                {problem && (
+                  <span role="status">
+                    {t(problem === 'occupied' && w.staffing ? 'staffNone' : problem)}
+                  </span>
+                )}
                 <button
                   data-action="reject"
                   disabled={disabled}
@@ -315,6 +359,7 @@ export function ProjectSheet({
   day,
   closed = false,
   due = p.due,
+  days = p.days,
   afterFunding,
   children,
 }: {
@@ -323,6 +368,7 @@ export function ProjectSheet({
   day: number;
   closed?: boolean;
   due?: number;
+  days?: number;
   afterFunding?: number | undefined;
   children?: ReactNode;
 }) {
@@ -362,7 +408,13 @@ export function ProjectSheet({
             <strong>{money(p.cost)}</strong>
           </dd>
           <dt>{t('projectDuration')}</dt>
-          <dd>{t('projectDays', { n: p.days })}</dd>
+          <dd data-project-duration="">{t('projectDays', { n: days })}</dd>
+          {p.workerIds && p.workerIds.length > 0 && (
+            <>
+              <dt>{t('staffAssign')}</dt>
+              <dd>{t('staffCount', { n: p.workerIds.length })}</dd>
+            </>
+          )}
           {p.price > 0 && (
             <>
               <dt>{t('projectPrice')}</dt>
@@ -378,7 +430,7 @@ export function ProjectSheet({
           {due > 0 && (
             <>
               <dt>{t('releaseDate')}</dt>
-              <dd>{t('day', { n: due })}</dd>
+              <dd data-project-due="">{t('day', { n: due })}</dd>
             </>
           )}
           {afterFunding !== undefined && (

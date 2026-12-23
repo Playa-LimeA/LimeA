@@ -18,6 +18,7 @@ import {
   type WorldActivity,
 } from '../../../../../../shared/games/limea-world/world';
 import { CharacterAvatar } from '../../../../components/character-avatar';
+import type { Handoff } from '../../../../../../shared/games/limea-world/handoff';
 import { TeamReplyDots, TeamReplyIndicator } from '../../../team/team-reply-indicator';
 import { ChatMarkdown, ChatTable } from './chat-content';
 import { plainChatText } from './chat-markup';
@@ -29,6 +30,8 @@ import { chatTopics } from './chat-topics';
 import { money, type Props, useWords } from './panels';
 import { ProposalCard } from './proposals';
 import { ChatReceipt, OrderPrompts } from './delegation';
+import { colleague, HandoffCard, HandoffDraft, HandoffHistory, roomHandoffs } from './handoffs';
+import { StaffingDesk, staffingView } from './staffing';
 import './conversations.css';
 import { picture } from './pack';
 
@@ -37,6 +40,7 @@ const product = picture('icons/qwen.svg');
 const studio = picture('icons/gpt.svg');
 const growth = picture('icons/claude.svg');
 const meeting = picture('icons/staff.svg');
+const schedule = picture('icons/studio.svg');
 const imageIcon = picture('icons/asset-library.svg');
 const sendIcon = picture('icons/send.svg');
 
@@ -55,6 +59,8 @@ export const activityLabels = {
   table: 'chatTableSummary',
   assets: 'chatAssetReview',
   correct: 'chatCorrecting',
+  colleagues: 'chatColleagues',
+  workload: 'chatWorkload',
 } as const;
 
 function Avatar({ room, photo }: { room: ChatRoom; photo: string | null }) {
@@ -124,8 +130,16 @@ export function Chat({
 }: ChatProps) {
   const t = useWords();
   const [room, setRoom] = useState<ChatRoom>(w.task?.room ?? (incoming ? 'growth' : 'meeting'));
+  const [showStaffing, setShowStaffing] = useState(false);
+  const scheduling = showStaffing && !!w.staffing && !incoming;
+  const roster = scheduling ? staffingView(w) : undefined;
   const [drafts, setDrafts] = useState<Partial<Record<ChatRoom, string>>>({});
   const [attachments, setAttachments] = useState<Partial<Record<ChatRoom, string>>>({});
+  const [replies, setReplies] = useState<Partial<Record<ChatRoom, number | undefined>>>({});
+  const replyId = replies[room];
+  const reply = w.handoffs?.find(
+    (item) => item.id === replyId && item.from === room && item.status === 'waiting',
+  );
   const attachmentId = attachments[room];
   const attachment =
     attachmentId && assets.find((item) => item.id === attachmentId && item.source === 'mine');
@@ -155,6 +169,7 @@ export function Chat({
     return <Avatar room={contact} photo={card?.avatar || card?.portrait || null} />;
   };
   const meeting = room === 'meeting';
+  const coworker = colleague(w, room);
   const participants = t('chatMembers', { n: staff.length });
   const messages = w.messages.concat(w.task?.pendingMessages ?? []);
   const thread = messages.filter((m) => m.room === room);
@@ -169,9 +184,10 @@ export function Chat({
     id === undefined ? undefined : w.projects.find((p) => p.id === id);
   const latest = proposal(thread.findLast((m) => m.proposalId !== undefined)?.proposalId);
   const pending = w.task?.room === room ? w.task : null;
+  const { running, linked, history, waiting } = roomHandoffs(w, room, thread);
   // 临时行只出现在当前会话里。正式发言到达后复用这一行的头像和气泡。
   const live =
-    pending && !pending.failed && w.status === 'active'
+    pending && !running && !pending.failed && w.status === 'active'
       ? {
           day: w.day,
           role: pending.role,
@@ -181,14 +197,15 @@ export function Chat({
         }
       : null;
   if (live) thread.push(live);
-  const empty = thread.length === 0;
+  const empty = thread.length === 0 && !running && !history.length && !waiting.length;
   const suggesting = empty || showTopics;
   const topics = chatTopics(w, room, t);
   const inputLabel = meeting
     ? t(suggesting ? 'chatDiscuss' : 'chatFollow')
     : t('chatMessageTo', { name: name(room) });
   let placeholder = inputLabel;
-  if (attachment) placeholder = t('chatAttachmentHint');
+  if (reply) placeholder = t('handoffPlaceholder', { id: reply.id });
+  else if (attachment) placeholder = t('chatAttachmentHint');
   else if (latest?.status === 'idea') {
     placeholder = approvalProblem(w, latest)
       ? t('chatReviseHint')
@@ -199,20 +216,25 @@ export function Chat({
       ? t('chatProposalDiscuss')
       : t('chatProposalMessage', { name: name(room) });
   const canCompose = !client.busy && !w.task && !w.closed && draft.length <= limit;
-  const canSend = canCompose && !!draft.trim() && (!attachmentId || !!attachment);
+  const canSend =
+    canCompose &&
+    !!draft.trim() &&
+    (replyId !== undefined ? !!reply && !attachmentId : !attachmentId || !!attachment);
   const status =
     w.task?.room &&
     t(w.task.failed ? 'chatInterrupted' : 'chatPending', { name: name(w.task.role) });
 
   function preview(id: ChatRoom) {
     if (w.task?.room === id) return status;
-    const unsent = !w.closed && room !== id && drafts[id]?.trim();
+    const unsent = !w.closed && (room !== id || scheduling) && drafts[id]?.trim();
     if (unsent)
       return (
         <>
           <span className="lw-im-draft">{t('chatDraft')}</span> {plainChatText(unsent)}
         </>
       );
+    const question = !w.closed && w.handoffs?.find((h) => h.from === id && h.status === 'waiting');
+    if (question) return t('handoffQuestion', { id: question.id });
     const last = messages.findLast((m) => m.room === id);
     if (last)
       return id === 'meeting'
@@ -226,7 +248,7 @@ export function Chat({
     const prev = seen.get(id);
     const last = receipt(w.messages, id);
     return (
-      id !== room &&
+      (id !== room || scheduling) &&
       prev &&
       last.count > 0 &&
       (last.count > prev.count || last.day !== prev.day || last.text !== prev.text)
@@ -234,8 +256,9 @@ export function Chat({
   }
 
   function switchRoom(id: ChatRoom) {
+    setShowStaffing(false);
     if (room === id) return;
-    setSeen((prev) => new Map(prev).set(room, receipt(w.messages, room)));
+    if (!scheduling) setSeen((prev) => new Map(prev).set(room, receipt(w.messages, room)));
     follow.current = true;
     composing.current = false;
     setShowTopics(false);
@@ -247,6 +270,7 @@ export function Chat({
   // 从虚拟电脑返回时，只替换当前会话的配图。未发送的附件不进入存档。
   useLayoutEffect(() => {
     if (!incoming) return;
+    setShowStaffing(false);
     setAttachments((prev) => ({ ...prev, [room]: incoming }));
     setDrafts((prev) => ({ ...prev, [room]: withAsset(prev[room] ?? '', null, t) }));
     received();
@@ -263,9 +287,19 @@ export function Chat({
   }
 
   useLayoutEffect(() => {
-    if (selected === null && follow.current && timeline.current)
+    if (selected === null && !scheduling && follow.current && timeline.current)
       timeline.current.scrollTop = empty ? 0 : timeline.current.scrollHeight;
-  }, [room, w.sequence, empty, showTopics, showOrders, live?.text, pending?.activity, selected]);
+  }, [
+    room,
+    w.sequence,
+    empty,
+    showTopics,
+    showOrders,
+    live?.text,
+    pending?.activity,
+    selected,
+    scheduling,
+  ]);
 
   function openProposal(id: number, trigger: HTMLButtonElement) {
     // 同一份提案可以有多条回执，返回时应聚焦刚刚点开的那一条。
@@ -294,9 +328,29 @@ export function Chat({
   }
 
   function orderPrompt(text: string) {
-    if (composing.current || !canCompose || draft.trim() || attachmentId) return;
+    if (composing.current || !canCompose || draft.trim() || attachmentId || reply) return;
     setShowOrders(false);
     pick(text);
+  }
+
+  function selectReply(id?: number) {
+    setReplies((prev) => ({ ...prev, [room]: id }));
+    setShowOrders(false);
+    composer.current?.focus();
+  }
+
+  function handoff(item: Handoff | undefined, standalone = false) {
+    if (!item) return null;
+    return (
+      <HandoffCard
+        key={item.id}
+        item={item}
+        w={w}
+        standalone={standalone}
+        reply={selectReply}
+        disabled={!canCompose || !!attachmentId || replyId === item.id}
+      />
+    );
   }
 
   function quote(message: World['messages'][number]) {
@@ -322,11 +376,14 @@ export function Chat({
         role: room,
         text: draft.trim(),
         ...(attachment ? { attachmentId: attachment.id } : {}),
+        ...(reply ? { handoffId: reply.id } : {}),
       })
       .then((ok) => {
         if (!ok) return;
         setDrafts((prev) => (prev[room] === draft ? { ...prev, [room]: '' } : prev));
         if (attachment) removeAttachment();
+        if (reply)
+          setReplies((prev) => (prev[room] === reply.id ? { ...prev, [room]: undefined } : prev));
       });
   }
 
@@ -336,7 +393,11 @@ export function Chat({
         {contacts.map((id) => (
           <Fragment key={id}>
             {id === 'assistant' && <small className="lw-im-label">{t('chatPrivate')}</small>}
-            <button data-room={id} aria-pressed={room === id} onClick={() => switchRoom(id)}>
+            <button
+              data-room={id}
+              aria-pressed={!roster && room === id}
+              onClick={() => switchRoom(id)}
+            >
               {avatar(id)}
               <span>
                 <b>{name(id)}</b>
@@ -344,10 +405,36 @@ export function Chat({
               </span>
               {unread(id) && <i className="lw-im-unread" role="img" aria-label={t('chatUnread')} />}
             </button>
+            {id === 'meeting' && w.staffing && (
+              <button
+                data-action="staffing"
+                aria-pressed={!!roster}
+                onClick={() => {
+                  if (scheduling) return;
+                  setSeen((prev) => new Map(prev).set(room, receipt(w.messages, room)));
+                  setShowStaffing(true);
+                }}
+              >
+                <span className="lw-im-face">
+                  <img className="lw-im-sticker" src={schedule} alt="" />
+                </span>
+                <span>
+                  <b>{t('staffNav')}</b>
+                  <small>{t('staffHeadcount', { n: w.staffing.hires.length })}</small>
+                </span>
+              </button>
+            )}
           </Fragment>
         ))}
       </nav>
-      <section className="lw-im-thread" aria-label={name(room)}>
+      {roster && (
+        <StaffingDesk
+          roster={roster}
+          act={client.act}
+          disabled={client.busy || !!w.task || w.closed || w.status !== 'active'}
+        />
+      )}
+      <section className="lw-im-thread" aria-label={name(room)} hidden={!!roster}>
         <header>
           <b title={name(room)}>{name(room)}</b>
           <small>{meeting ? participants : member(room)?.name ? t(room) : t('chatPrivate')}</small>
@@ -366,8 +453,9 @@ export function Chat({
             follow.current = el.scrollHeight - el.clientHeight - el.scrollTop < 44;
           }}
         >
+          <HandoffHistory key={room} items={history} w={w} onSelect={openProposal} />
           {thread.map((m, index) => (
-            <Fragment key={index}>
+            <Fragment key={room + '-' + index}>
               {thread[index - 1]?.day !== m.day && (
                 <small className="lw-im-day">{t('day', { n: m.day })}</small>
               )}
@@ -401,19 +489,20 @@ export function Chat({
                     )}
                   </div>
                   {m.table && <ChatTable table={m.table} />}
+                  {handoff(linked.get(m))}
                   {((m.ticketId !== undefined && latestOrders.get(m.ticketId) === m) ||
                     (m.draftId !== undefined && latestDrafts.get(m.draftId) === m)) && (
                     <ChatReceipt
                       client={client}
                       w={w}
                       message={m}
-                      pick={draft.trim() || attachmentId ? undefined : orderPrompt}
+                      pick={draft.trim() || attachmentId || reply ? undefined : orderPrompt}
                     />
                   )}
                   {m.assets && (
                     <AssetGallery
                       assets={m.assets}
-                      disabled={!canCompose}
+                      disabled={!canCompose || !!reply}
                       select={(id) => {
                         if (composing.current) return;
                         if (updateDraft(withAsset(draft, id, t))) removeAttachment();
@@ -453,9 +542,11 @@ export function Chat({
               </div>
             </Fragment>
           ))}
+          {waiting.map((item) => handoff(item, true))}
+          {handoff(running, true)}
           {pending?.failed && <small className="lw-im-status">{status}</small>}
           {meeting && !empty && !pending && <MeetingRecap w={w} name={name} />}
-          {!pending && (empty || (!w.closed && (!meeting || showTopics))) && (
+          {!pending && !reply && (empty || (!w.closed && (!meeting || showTopics))) && (
             <div className={empty ? 'lw-im-empty' : 'lw-im-suggestions'}>
               {empty &&
                 (meeting && !w.closed ? (
@@ -473,12 +564,20 @@ export function Chat({
         </div>
         {!w.closed && (
           <div className="lw-im-compose">
-            {showOrders && !meeting && w.delegation && (
+            {showOrders && !meeting && w.delegation && !reply && (
               <OrderPrompts
                 w={w}
                 room={room}
                 pick={orderPrompt}
                 disabled={!canCompose || !!draft.trim() || !!attachmentId}
+              />
+            )}
+            {replyId !== undefined && (
+              <HandoffDraft
+                id={replyId}
+                item={reply}
+                hasImage={!!attachmentId}
+                cancel={() => selectReply()}
               />
             )}
             {attachmentId && (
@@ -525,8 +624,16 @@ export function Chat({
             <div className="lw-im-actions">
               {!meeting ? (
                 <small>
-                  <LockKeyhole size={14} aria-hidden />
-                  {t('chatOnly', { name: name(room) })}
+                  {coworker ? (
+                    <MessagesSquare size={14} aria-hidden />
+                  ) : (
+                    <LockKeyhole size={14} aria-hidden />
+                  )}
+                  {reply
+                    ? t('handoffRecipient', { name: followupName(reply.to) })
+                    : coworker
+                      ? t('handoffScope')
+                      : t('chatOnly', { name: name(room) })}
                 </small>
               ) : empty || pending ? (
                 <small>
@@ -547,7 +654,7 @@ export function Chat({
                 </button>
               )}
               {tooLong && <small role="alert">{t('chatTooLong')}</small>}
-              {!meeting && w.delegation && (
+              {!meeting && w.delegation && !reply && (
                 <button
                   data-order-prompts=""
                   aria-expanded={showOrders}
@@ -564,7 +671,7 @@ export function Chat({
               )}
               <button
                 data-chat-pick-asset=""
-                disabled={!canCompose}
+                disabled={!canCompose || !!reply}
                 onClick={pickAsset}
                 title={t('chatPickAsset')}
                 aria-label={t('chatPickAsset')}

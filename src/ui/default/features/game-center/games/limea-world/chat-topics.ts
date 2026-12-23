@@ -1,7 +1,8 @@
 import {
   lastDay,
   approvalProblem,
-  overhead,
+  monthlyPayroll,
+  projectSchedule,
   type ChatRoom,
   type WorldView,
 } from '../../../../../../shared/games/limea-world/world';
@@ -27,7 +28,7 @@ export function chatTopics(w: WorldView, room: ChatRoom, t: ReturnType<typeof us
       t(room === 'meeting' ? 'topicCash' : 'topicCashShort'),
       t('topicCashDraft', {
         cash: money(w.cash),
-        overhead: money(overhead),
+        overhead: money(monthlyPayroll(w)),
       }),
     );
   const need = () => topic('idea', t('topicNeed'), t('topicNeedDraft'));
@@ -78,7 +79,7 @@ export function chatTopics(w: WorldView, room: ChatRoom, t: ReturnType<typeof us
         t('topicInvestDraft', {
           title: idea.title,
           cost,
-          days: idea.days,
+          days: projectSchedule(w, idea).days,
         }),
       ),
     );

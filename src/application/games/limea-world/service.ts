@@ -29,6 +29,8 @@ import type {
 import type { RoutedGameService } from '../kernel/game-router.ts';
 import { createMatchRuntime, type MatchRuntime } from '../kernel/match-runtime.ts';
 import { maxSpeechCalls } from '../kernel/reply-tools.ts';
+import { mailActor, mailStep, pendingMail } from './handoffs.ts';
+import { validStaffing } from '../../../shared/games/limea-world/staffing.ts';
 import {
   callCharacterModel,
   GameCenterError,
@@ -119,6 +121,7 @@ function supportsMatch(record: GameMatchRecord) {
   if (record.ruleVersion === 4) {
     const { director, delegation } = state;
     if (
+      (state.staffing !== undefined && !validStaffing(state)) ||
       !director ||
       !directorCommand.safeParse({
         kind: 'director',
@@ -131,7 +134,7 @@ function supportsMatch(record: GameMatchRecord) {
       record.modelCallGroups?.reduce((sum, g) => sum + g.calls, 0) !== record.modelCalls
     )
       return false;
-  } else if (state.director || state.delegation) return false;
+  } else if (state.director || state.delegation || state.staffing || state.handoffs) return false;
   if (record.ruleVersion === 1) return !state.market && !state.economy && !state.commerce;
   if (record.ruleVersion === 2 && state.commerce) return false;
   if (record.ruleVersion === 3 || record.ruleVersion === 4) {
@@ -177,6 +180,7 @@ function summary(record: GameMatchRecord): WorldSummary {
   };
 }
 function nextActor(t: Turn) {
+  if (t.handoff || t.contact) return mailActor(t);
   if (t.work?.kind === 'judge') return 'press';
   if (t.work?.kind === 'employee') return t.work.request.role;
   return nextSpeaker(t);
@@ -283,6 +287,8 @@ function view(rt: Runtime): WorldView {
     heat,
     rivals,
     ...(market ? { market } : {}),
+    ...(rt.state.handoffs ? { handoffs: rt.state.handoffs } : {}),
+    ...(rt.state.staffing ? { staffing: rt.state.staffing } : {}),
     ...(rt.state.commerce ? { commerce: rt.state.commerce } : {}),
     ...(rt.state.director && rt.state.delegation
       ? { director: rt.state.director, delegation: rt.state.delegation, usage: usageOf(rt) }
@@ -305,7 +311,11 @@ function view(rt: Runtime): WorldView {
                   room: t.command.role,
                   ...(followup ? { followupFrom: followup.from } : {}),
                   ...(rt.extra.activity ? { activity: rt.extra.activity } : {}),
-                  pendingMessages: turnMessages(rt.state, t, role),
+                  ...(t.handoff ? { handoff: t.handoff } : {}),
+                  pendingMessages:
+                    t.handoff || t.contact
+                      ? pendingMail(rt.state, t)
+                      : turnMessages(rt.state, t, role),
                   ...(rt.extra.preview ? { preview: rt.extra.preview } : {}),
                 }
               : {}),
@@ -373,6 +383,7 @@ async function create(deps: Deps, input: Extract<WorldRequest, { op: 'create-mat
     const model = input.worldModel ?? null;
     state.director = initialDirector(model, await modelLabel(deps, model));
     state.delegation = initialDelegation();
+    state.staffing = { hires: [] };
   }
   await deps.store.createGameMatch({
     matchId: id,
@@ -481,6 +492,30 @@ export function createWorldService(deps: Deps): RoutedGameService<WorldRequest> 
             if (remaining(run) <= 0) {
               await fail();
               return;
+            }
+            if (task.contact || task.handoff) {
+              const spare = remaining(run) - 1;
+              const { request, consume } = mailStep(run.state, task, spare);
+              const live = observeReply(run, task, seat, signal, () => rt.publish(run));
+              const raw = await callCharacterModel({ ...deps, now }, run, {
+                ...request,
+                round: run.state.day,
+                signal,
+                timeoutMs: 45000 * Math.min(3, spare + 1),
+                idleTimeoutMs: 45000,
+                chatLoop: { spare, onActivity: live.activity },
+              }).finally(live.stop);
+              await rt.serial(run, async () => {
+                if (signal.aborted || !current() || run.state.taskState !== task) return;
+                const state = consume(raw);
+                await rt.commit(run, state, {
+                  actor: 'character',
+                  seat,
+                  action: { op: 'employee-letter', id },
+                });
+                rt.publish(run);
+              });
+              continue;
             }
             const response = responseFor(task, seat);
             const post = postRequest(task);
@@ -667,6 +702,7 @@ export function createWorldService(deps: Deps): RoutedGameService<WorldRequest> 
             ? finishTurn(run, task, worldTransfers)
             : { ...run.state, taskState: null };
     } else if (
+      cmd.kind === 'hire' ||
       cmd.kind === 'bid' ||
       cmd.kind === 'buy-license' ||
       cmd.kind === 'list' ||

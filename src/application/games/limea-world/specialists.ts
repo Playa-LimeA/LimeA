@@ -21,6 +21,7 @@ import {
 } from './judgements.ts';
 import { plan, resolveTurn, type Intent, type State, type Turn } from './rules.ts';
 import { createWebLookup } from './web-lookup.ts';
+import { prepareMail, unfinishedMail } from './handoffs.ts';
 
 export type SpecialistWork =
   | { kind: 'judge'; batches: JudgementBatch[]; index: number }
@@ -59,6 +60,7 @@ export function remaining(run: Run, work?: SpecialistWork) {
 export function prepareTurn(run: Run, cmd: Intent, id: string): Turn {
   const s = run.state;
   const turn = plan(s, cmd, id, callBudget - remaining(run));
+  if (prepareMail(s, turn) && turn.contact?.kind !== 'directory') return turn;
   if (!s.director) return turn;
   if (cmd.kind === 'advance' && s.director.model) {
     const batches = judgementBatches(s);
@@ -66,7 +68,11 @@ export function prepareTurn(run: Run, cmd: Intent, id: string): Turn {
   }
   if (cmd.kind === 'ask' && cmd.role !== 'meeting') {
     const request = delegationRequest(s, cmd);
-    if (request) turn.work = { kind: 'employee', request };
+    if (request) {
+      // 开出明确的经营委托单时，“档期”等合同字段不单独触发人员查询。
+      delete turn.contact;
+      turn.work = { kind: 'employee', request };
+    }
   }
   if (turn.work) turn.failed = false;
   return turn;
@@ -118,6 +124,7 @@ export function finishTurn(
 ): State {
   const work = turn.work;
   let state = run.state;
+  if (turn.handoff || turn.contact) return unfinishedMail(state, turn);
   if (work) {
     state = structuredClone(state);
     state.taskState = null;
