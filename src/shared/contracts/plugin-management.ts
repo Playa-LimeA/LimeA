@@ -154,11 +154,22 @@ export const setPluginTeamDirectEnabledSchema = z.discriminatedUnion('enabled', 
 ]);
 export type SetPluginTeamDirectEnabledInput = z.infer<typeof setPluginTeamDirectEnabledSchema>;
 
+export interface PluginSubmission {
+  content: string;
+  sessionId: string | null;
+  conversationMode: ConversationMode;
+}
+
 export interface PluginManagementApi {
   openPluginWindow(
     input: import('./plugin-windows.ts').PluginWindowRequest,
   ): Promise<import('./plugin-windows.ts').PluginWindowResult>;
   getPluginSettings(): Promise<PluginSettingsView>;
+  /** 仅在目录检查的同步回调内允许原消息沿用本次发送操作。 */
+  checkPluginSubmission(
+    input: PluginSubmission,
+    onChecked: (view: PluginSettingsView) => void,
+  ): Promise<void>;
   importPlugin(updatePluginId?: string): Promise<PluginSettingsView | null>;
   setPluginEnabled(input: { pluginId: string; enabled: boolean }): Promise<PluginSettingsView>;
   setPluginTeamDirectEnabled(input: SetPluginTeamDirectEnabledInput): Promise<PluginSettingsView>;

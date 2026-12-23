@@ -1856,84 +1856,89 @@ export function registerDesktopIpc(
     if (!icon && !app.isPackaged) console.warn('[site-icon] unavailable:', url);
     return icon;
   });
-  ipcMain.handle(DESKTOP_IPC.chatStartRun, async (event, input: StartChatRunInput) => {
-    assertMainFrame(event);
-    const attachmentOwnerKey = input?.attachmentIds?.length
-      ? attachmentIpc.ownerKey(event)
-      : undefined;
-    // Electron 丢弃抛出错误上的自定义属性；沿用受限入口的编码回执，保留可翻译的失败原因。
-    try {
-      if (input?.sessionId) {
-        const sessionId = z.string().min(1).max(128).parse(input.sessionId);
-        const route = await backend.request<{
-          external: boolean;
-          receipt: StartChatRunResult | null;
-        }>({
-          type: 'get-external-work-receipt',
-          source: 'work',
-          input,
-        });
-        if (route.receipt) {
-          assertMainFrame(event);
-          return { ok: true, value: route.receipt };
-        }
-        if (route.external) {
-          if (input.permissionMode && input.permissionMode !== 'full')
-            throw Object.assign(new Error('external-work-permission-required'), {
-              code: 'external-work-permission-required',
-            });
-          const parent = windows.getMainWindow();
-          if (!parent) throw new Error('External work parent is missing');
-          const isCurrent = ownRequest(event);
-          const launch = await backend.request<ExternalWorkLaunchConfirmation | null>({
-            type: 'get-external-work-launch',
-            sessionId,
+  ipcMain.handle(
+    DESKTOP_IPC.chatStartRun,
+    async (event, input: StartChatRunInput, gesture?: unknown) => {
+      const mainWindow = assertMainFrame(event);
+      const directUserSend = gesture === true && mainWindow.isVisible() && mainWindow.isFocused();
+      const attachmentOwnerKey = input?.attachmentIds?.length
+        ? attachmentIpc.ownerKey(event)
+        : undefined;
+      // Electron 丢弃抛出错误上的自定义属性；沿用受限入口的编码回执，保留可翻译的失败原因。
+      try {
+        if (input?.sessionId) {
+          const sessionId = z.string().min(1).max(128).parse(input.sessionId);
+          const route = await backend.request<{
+            external: boolean;
+            receipt: StartChatRunResult | null;
+          }>({
+            type: 'get-external-work-receipt',
+            source: 'work',
+            input,
           });
-          if (!launch || !isCurrent())
-            throw Object.assign(new Error('external-work-binding'), {
-              code: 'external-work-binding',
+          if (route.receipt) {
+            assertMainFrame(event);
+            return { ok: true, value: route.receipt };
+          }
+          if (route.external) {
+            if (input.permissionMode && input.permissionMode !== 'full')
+              throw Object.assign(new Error('external-work-permission-required'), {
+                code: 'external-work-permission-required',
+              });
+            const parent = windows.getMainWindow();
+            if (!parent) throw new Error('External work parent is missing');
+            const isCurrent = ownRequest(event);
+            const launch = await backend.request<ExternalWorkLaunchConfirmation | null>({
+              type: 'get-external-work-launch',
+              sessionId,
             });
-          assertMainFrame(event);
-          const authorizationId = await confirmExternalWork(parent, {
-            target: sessionId,
-            key: z.string().uuid().parse(input.requestKey),
-            content: z.string().max(1048576).parse(input.content),
-            launch,
-          });
-          if (!isCurrent()) throw new Error('External work requester changed');
-          assertMainFrame(event);
-          return {
-            ok: true,
-            value: await backend.request<StartChatRunResult>({
-              type: 'start-external-work-run',
-              input,
-              authorizationId,
-            }),
-          };
+            if (!launch || !isCurrent())
+              throw Object.assign(new Error('external-work-binding'), {
+                code: 'external-work-binding',
+              });
+            assertMainFrame(event);
+            const authorizationId = await confirmExternalWork(parent, {
+              target: sessionId,
+              key: z.string().uuid().parse(input.requestKey),
+              content: z.string().max(1048576).parse(input.content),
+              launch,
+            });
+            if (!isCurrent()) throw new Error('External work requester changed');
+            assertMainFrame(event);
+            return {
+              ok: true,
+              value: await backend.request<StartChatRunResult>({
+                type: 'start-external-work-run',
+                input,
+                authorizationId,
+              }),
+            };
+          }
         }
+        const [connection, profile] = await Promise.all([
+          modelSettings.getConnection(),
+          userProfile.get(),
+        ]);
+        return {
+          ok: true,
+          value: await backend.request<StartChatRunResult>({
+            type: 'start-run',
+            ...(directUserSend ? { directUserSend: true as const } : {}),
+            input,
+            connection,
+            userProfile: profile,
+            ...(attachmentOwnerKey ? { attachmentOwnerKey } : {}),
+          }),
+        };
+      } catch (error) {
+        const code =
+          error instanceof Error && 'code' in error && typeof error.code === 'string'
+            ? error.code
+            : 'chat-request-failed';
+        return { ok: false, code };
       }
-      const [connection, profile] = await Promise.all([
-        modelSettings.getConnection(),
-        userProfile.get(),
-      ]);
-      return {
-        ok: true,
-        value: await backend.request<StartChatRunResult>({
-          type: 'start-run',
-          input,
-          connection,
-          userProfile: profile,
-          ...(attachmentOwnerKey ? { attachmentOwnerKey } : {}),
-        }),
-      };
-    } catch (error) {
-      const code =
-        error instanceof Error && 'code' in error && typeof error.code === 'string'
-          ? error.code
-          : 'chat-request-failed';
-      return { ok: false, code };
-    }
-  });
+    },
+  );
   ipcMain.handle(DESKTOP_IPC.chatCancelRun, (event, runId: string) => {
     assertMainFrame(event);
     return backend.request<void>({ type: 'cancel-run', runId });

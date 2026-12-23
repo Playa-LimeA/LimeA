@@ -45,6 +45,25 @@ export function apply(ctx) {
 - `registerCommand` 使用本插件声明的完整窗口标识。方法名与普通命令共享命名空间，处理器仍只收载荷。后台核对实际窗口来源，主界面、其他窗口和旧启用期不能调用。
 - `installationKey` 用于区分同名插件的不同安装及包内容。它在同一次安装、同一包的普通重启后保持稳定，不可当作凭据。停用、移除、更新待重启、装载失败或退出会中止 `windowHost.signal`。关闭某个窗口只中止该窗口的前端信号。
 
+### 限定用户主动发送的工具
+
+可选的 `ctx.tools.registerForUserRun` 沿用 `register` 的签名和写入审批规则。只有用户在绑定工作区的工作或聊天主会话中直接发送消息时，本轮才可使用这类工具。宿主不支持此接口时，应提示升级并为清单中的受限工具注册无副作用的占位处理器。
+
+```js
+export function apply(ctx) {
+  if (!ctx.tools.registerForUserRun) {
+    ctx.tools.register('inspect', async () => ({ code: 'host-upgrade-required' }));
+    return;
+  }
+  ctx.tools.registerForUserRun('inspect', async (_, run) => {
+    run.signal.throwIfAborted();
+    return { available: true };
+  });
+}
+```
+
+桌面预加载脚本只接受真实点击发送或按回车。消息引用插件时，宿主检查最新目录，检查完成后仅允许原会话、模式和正文在同步回调内使用一次发送凭据。草稿变化或目录检查被取代时，取消旧提交。脚本代发、排队、自动化和委托运行均不会获得凭据。宿主在本轮结束时撤销工具访问权限。
+
 ## 其他插件接口
 
 接口版本 9 扩展背景 `BackgroundContext`：提供所属插件的 `command`、资源基址、可见性订阅和受控 `setAppearance`。媒体就绪后激活背景，传入 `null` 或停用会恢复默认外观。需要这些能力的插件声明版本 9；旧版清单继续兼容。详细生命周期及独立回环媒体框架见 `docs/plugins/workspace-plugins.md`。

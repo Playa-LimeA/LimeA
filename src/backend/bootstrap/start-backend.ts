@@ -867,6 +867,7 @@ export function startBackend(modelFetch: typeof fetch): void {
           operation.userProfile,
           undefined,
           operation.attachmentOwnerKey,
+          operation.directUserSend,
         );
       case 'cancel-run':
         return services.chat.cancelRun(operation.runId);

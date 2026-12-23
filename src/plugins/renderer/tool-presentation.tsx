@@ -9,6 +9,8 @@ import {
 } from 'react';
 import type {
   PluginManagementApi,
+  PluginSettingsView,
+  PluginSubmission,
   PluginToolPresentation,
   PluginView,
 } from '../../shared/contracts/plugin-management';
@@ -21,8 +23,11 @@ export const PluginToolPresentationContext = createContext<
 export const PluginCatalogContext = createContext<{
   plugins: readonly PluginView[];
   failed: boolean;
-  refresh(): Promise<readonly PluginView[] | null>;
-}>({ plugins: [], failed: false, refresh: async () => null });
+  refresh(
+    submission?: PluginSubmission,
+    onChecked?: (plugins: readonly PluginView[]) => void,
+  ): Promise<void>;
+}>({ plugins: [], failed: false, refresh: async () => {} });
 
 /** One catalog per UI, shared by live tools, history and subagents. Never loads plugin code. */
 export function PluginToolPresentationProvider({
@@ -34,26 +39,28 @@ export function PluginToolPresentationProvider({
 }) {
   const [plugins, setPlugins] = useState<PluginView[]>([]);
   const [failed, setFailed] = useState(false);
-  const latest = useRef<Promise<readonly PluginView[] | null> | null>(null);
-  const refresh = useCallback(() => {
-    // A concurrent focus or directory change can supersede a send check; return the newest result.
-    const current: Promise<readonly PluginView[] | null> = services.getPluginSettings().then(
-      (view) => {
-        if (latest.current !== current) return latest.current;
+  const latest = useRef(0);
+  const refresh = useCallback(
+    async (submission?: PluginSubmission, onChecked?: (plugins: readonly PluginView[]) => void) => {
+      const current = ++latest.current;
+      const apply = (view: PluginSettingsView) => {
+        // 新的目录读取取代旧检查时，旧回调不能借用新的读取结果发送。
+        if (latest.current !== current) return;
         setPlugins(view.plugins);
         setFailed(false);
-        return view.plugins;
-      },
-      () => {
-        if (latest.current !== current) return latest.current;
+        onChecked?.(view.plugins);
+      };
+      try {
+        if (submission) await services.checkPluginSubmission(submission, apply);
+        else apply(await services.getPluginSettings());
+      } catch {
+        if (latest.current !== current) return;
         setPlugins([]);
         setFailed(true);
-        return null;
-      },
-    );
-    latest.current = current;
-    return current;
-  }, [services]);
+      }
+    },
+    [services],
+  );
   const tools = useMemo(
     () =>
       new Map(
@@ -68,7 +75,7 @@ export function PluginToolPresentationProvider({
     window.addEventListener('focus', onChange);
     onChange();
     return () => {
-      latest.current = null;
+      latest.current++;
       unsubscribe();
       window.removeEventListener('focus', onChange);
     };

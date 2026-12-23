@@ -516,6 +516,7 @@ export type BackendOperation =
     }
   | {
       type: 'start-run';
+      directUserSend?: true;
       input: StartChatRunInput;
       userProfile?: UserProfile;
       connection: BackendModelConnection;

@@ -57,7 +57,7 @@ test(
           : `export function apply(ctx) {
         let release; const gate = new Promise(resolve => {release=resolve;});
         ctx.commands.register('release', () => {release();return null;});
-        ctx.tools.register('search', async () => {await gate;return {pages:['项目笔记']};});
+        ctx.tools.registerForUserRun('search', async () => {await gate;return {pages:['项目笔记']};});
         ctx.tools.register('info', async () => {throw Error('fixture-read-failed');});
       }`,
       );
@@ -240,10 +240,13 @@ test(
       await input.press('End');
       await input.pressSequentially('/Notion');
       await notion.click();
+      // 替换斜杠菜单文本时编辑器会重建引用节点，等待新节点挂载后再检查去重。
+      await chip.waitFor();
       assert.equal(await chip.count(), 1);
       await input.press('End');
       await input.pressSequentially('/Broken');
       await menu.getByRole('option', { name: /Broken plugin/ }).click();
+      await chip.nth(1).waitFor();
       assert.deepEqual(await chip.allInnerTexts(), ['Notion 只读', 'Broken plugin']);
       await chip.nth(1).getByRole('button').click();
       await input.press('End');
@@ -405,6 +408,59 @@ test(
         .nth(1)
         .waitFor();
       assert.equal(await page.locator('.chat-message-user .plugin-mention-chip').count(), 1);
+      // 前面的回车已验证真实工具执行。这里截获最后一段 IPC，验证点击、错配和重放。
+      await app.evaluate(({ ipcMain }, channel) => {
+        ipcMain.removeHandler(channel);
+        ipcMain.handle(channel, (_event, _input, direct) => ({ ok: true, value: direct === true }));
+      }, DESKTOP_IPC.chatStartRun);
+      await input.fill('验证发送按钮');
+      const send = composer.locator('[data-main-submit="true"]');
+      for (const scenario of ['click', 'script', 'late', 'session', 'mode', 'content']) {
+        const pending = await page.evaluateHandle((scenario) => {
+          const done = Promise.withResolvers<unknown[]>();
+          const original = {
+            sessionId: 'bound',
+            conversationMode: 'work' as const,
+            content: '引用插件',
+          };
+          const start = (changes = {}) =>
+            window.limea.startRun({ ...original, requestKey: crypto.randomUUID(), ...changes });
+          document.addEventListener(
+            'click',
+            (event) => {
+              event.preventDefault();
+              event.stopImmediatePropagation();
+              void window.limea
+                .checkPluginSubmission(original, () => {
+                  const changes =
+                    scenario === 'session'
+                      ? { sessionId: 'other' }
+                      : scenario === 'mode'
+                        ? { conversationMode: 'chat' }
+                        : scenario === 'content'
+                          ? { content: '其他内容' }
+                          : {};
+                  if (scenario === 'late') {
+                    queueMicrotask(() => done.resolve(Promise.all([start(), start()])));
+                  } else {
+                    done.resolve(Promise.all([start(changes), start()]));
+                  }
+                })
+                .catch(done.reject);
+            },
+            { capture: true, once: true },
+          );
+          return { result: done.promise };
+        }, scenario);
+        if (scenario === 'script') await send.evaluate((node: HTMLElement) => node.click());
+        else await send.click();
+        assert.deepEqual(
+          await pending.evaluate((entry) => entry.result),
+          [scenario === 'click', false],
+          scenario,
+        );
+        await pending.dispose();
+      }
       assert.deepEqual(errors, []);
     } finally {
       await app.close();

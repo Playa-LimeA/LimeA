@@ -28,6 +28,8 @@ export interface PluginTools {
     id: string,
     execute: (input: Record<string, JsonValue>, context: PluginToolContext) => Promise<JsonValue>,
   ): () => void;
+  /** Only available during directly submitted desktop main chat/work runs. */
+  registerForUserRun?: PluginTools['register'];
   /** At most one interactive plugin can own a run. State belongs in plugin storage. */
   interaction(hooks: {
     policy(context: PluginRunContext): Promise<PluginInteractionPolicy | null>;

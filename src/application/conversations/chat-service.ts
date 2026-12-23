@@ -204,6 +204,7 @@ export function createChatService(
       connection: ChatModelConnection,
       profile: UserProfile,
       internal?: InternalRunContext,
+      directUserSend?: boolean,
     ) => Promise<void>;
     prepareAutoTitle?: (
       content: string,
@@ -357,6 +358,7 @@ export function createChatService(
     internal?: InternalRunContext,
     queuedInput?: { inputId: string; version: number; generation: number },
     attachmentOwnerKey?: string,
+    directUserSend = false,
   ): Promise<StartChatRunResult> => {
     const command = internal?.conversationCommand;
     const parsed = (command ? startInputSchema : startMessageInputSchema).safeParse(input);
@@ -621,6 +623,15 @@ export function createChatService(
           connection,
           userProfile,
           notificationExecutions ? { origin: 'automation' } : internal,
+          directUserSend &&
+            !notificationExecutions &&
+            !internal &&
+            !queuedInput &&
+            !input.pluginTool &&
+            !variant &&
+            !command &&
+            !!input.content.trim() &&
+            !!run.workspaceId,
         );
       },
       ...(input.pluginTool
@@ -800,9 +811,19 @@ export function createChatService(
     userProfile?: UserProfile,
     internal?: InternalRunContext,
     attachmentOwnerKey?: string,
+    directUserSend = false,
   ): Promise<StartChatRunResult> {
     return trackStart(() =>
-      start(input, connection, userProfile, undefined, internal, undefined, attachmentOwnerKey),
+      start(
+        input,
+        connection,
+        userProfile,
+        undefined,
+        internal,
+        undefined,
+        attachmentOwnerKey,
+        directUserSend,
+      ),
     );
   }
 

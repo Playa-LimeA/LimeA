@@ -4,11 +4,12 @@ import type { DesktopApi, StartupState, WindowState } from '../shared/contracts/
 import type { AppUpdateSnapshot } from '../shared/contracts/app-updates';
 import type { AnnouncementSnapshot } from '../shared/contracts/announcements';
 import type { ChatEvent } from '../shared/contracts/chat';
+import type { PluginSubmission } from '../shared/contracts/plugin-management';
 import { DESKTOP_IPC } from '../shared/protocol/desktop-ipc';
 import type { SpeechEvent } from '../shared/contracts/speech';
 
-async function invokeCoded<T>(channel: string, input?: unknown): Promise<T> {
-  const reply = (await ipcRenderer.invoke(channel, input)) as
+async function invokeCoded<T>(channel: string, input?: unknown, ...extra: unknown[]): Promise<T> {
+  const reply = (await ipcRenderer.invoke(channel, input, ...extra)) as
     { ok: true; value: T } | { ok: false; code: string };
   if (!reply.ok) throw Object.assign(new Error(reply.code), { code: reply.code });
   return reply.value;
@@ -30,6 +31,34 @@ export function createDesktopApi(): DesktopApi {
       },
       true,
     );
+  // 发送手势只在隔离的预加载环境内消费。目录检查只保留原消息，不保留事件。
+  let submit: Event | undefined;
+  let pending: PluginSubmission | undefined;
+  let checked: PluginSubmission | undefined;
+  if (process.isMainFrame && typeof window !== 'undefined') {
+    const capture = (event: MouseEvent | KeyboardEvent) => {
+      if (!event.isTrusted || !(event.target instanceof Element)) return;
+      if (event instanceof KeyboardEvent) {
+        if (
+          event.key !== 'Enter' ||
+          event.isComposing ||
+          event.shiftKey ||
+          event.repeat ||
+          !event.target.closest(
+            '.chat-composer-area textarea, .chat-composer-area [contenteditable="true"]',
+          )
+        )
+          return;
+      } else if (!event.target.closest('.chat-composer-area [data-main-submit="true"]')) return;
+      pending = undefined;
+      submit = event;
+      setTimeout(() => {
+        if (submit === event) submit = undefined;
+      }, 0);
+    };
+    window.addEventListener('click', capture, true);
+    window.addEventListener('keydown', capture, true);
+  }
   return {
     openPluginWindow(input) {
       if (!gesture?.eventPhase) return Promise.resolve({ ok: false, code: 'gesture-required' });
@@ -145,6 +174,24 @@ export function createDesktopApi(): DesktopApi {
     rescanSkills: () => ipcRenderer.invoke(DESKTOP_IPC.rescanSkills),
     openSkillsFolder: () => ipcRenderer.invoke(DESKTOP_IPC.openSkillsFolder),
     getPluginSettings: () => ipcRenderer.invoke(DESKTOP_IPC.getPluginSettings),
+    async checkPluginSubmission(input, onChecked) {
+      const direct = Boolean(submit?.eventPhase);
+      submit = undefined;
+      pending = direct ? input : undefined;
+      try {
+        const view = await ipcRenderer.invoke(DESKTOP_IPC.getPluginSettings);
+        if (direct && pending !== input) return;
+        checked = pending === input ? input : undefined;
+        // 回调内的首个 startRun 消费本次证明。不可等待回调或跨异步任务复用。
+        try {
+          onChecked(view);
+        } finally {
+          checked = undefined;
+        }
+      } finally {
+        if (pending === input) pending = undefined;
+      }
+    },
     getImageGenerationSettings: () => ipcRenderer.invoke(DESKTOP_IPC.getImageGenerationSettings),
     testImageGenerationModel: (revision) =>
       ipcRenderer.invoke(DESKTOP_IPC.testImageGenerationModel, revision),
@@ -395,7 +442,18 @@ export function createDesktopApi(): DesktopApi {
     removeModelProfile: (profileId) =>
       ipcRenderer.invoke(DESKTOP_IPC.modelRemoveProfile, profileId),
     subagentRequest: (input) => ipcRenderer.invoke(DESKTOP_IPC.subagentRequest, input),
-    startRun: (input) => invokeCoded(DESKTOP_IPC.chatStartRun, input),
+    startRun: (input) => {
+      const original = checked;
+      checked = pending = undefined;
+      const direct = Boolean(submit?.eventPhase);
+      submit = undefined;
+      const matches =
+        original !== undefined &&
+        original.sessionId === input.sessionId &&
+        original.conversationMode === input.conversationMode &&
+        original.content === input.content;
+      return invokeCoded(DESKTOP_IPC.chatStartRun, input, direct || matches);
+    },
     cancelRun: (runId) => ipcRenderer.invoke(DESKTOP_IPC.chatCancelRun, runId),
     onChatEvent(listener) {
       const onEvent = (_event: IpcRendererEvent, value: ChatEvent): void => listener(value);

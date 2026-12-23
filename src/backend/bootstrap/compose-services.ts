@@ -1464,6 +1464,11 @@ export function composeServices(options: {
         }
       },
       authorize: async (run, record, signal, pending, definition) => {
+        plugins.tools.assertRunAccess(record.name, {
+          runId: run.runId,
+          sessionId: run.sessionId,
+          mode: run.conversationMode ?? 'work',
+        });
         if (isTeamOnboardingInput(run.inputMessageId)) {
           if (!teamCanCall(run.requestKey, run.inputMessageId, record.name))
             throw new FileReadError('team-tools-unavailable');
@@ -1629,7 +1634,15 @@ export function composeServices(options: {
         })),
       ];
     },
-    onRunAdmitted: async (run, connection, profile, internal) => {
+    onRunAdmitted: async (run, connection, profile, internal, directUserSend) => {
+      const admitUserTools = () => {
+        if (directUserSend && !internal && !isTeamDirectSession(run.sessionId))
+          plugins.tools.admitUserRun({
+            runId: run.runId,
+            sessionId: run.sessionId,
+            mode: run.conversationMode ?? 'work',
+          });
+      };
       if (isTeamGroupSessionId(run.sessionId)) return;
       await connections.bindRun(run.runId, run.sessionId);
       if (internal?.teamDirect && !isTeamUserRun(run.requestKey)) {
@@ -1649,7 +1662,8 @@ export function composeServices(options: {
         await agents.bind(internal.agentTask, run);
         return;
       }
-      if (internal?.origin || internal?.sideChat || run.conversationMode !== 'work') return;
+      if (internal?.origin || internal?.sideChat || run.conversationMode !== 'work')
+        return admitUserTools();
       await mcp.prepare(run);
       const childConnections = new Map<string, typeof connection>();
       agents.registerParent(
@@ -1722,6 +1736,7 @@ export function composeServices(options: {
           childConnections.delete(task.taskId);
         },
       );
+      admitUserTools();
     },
     runs,
     commands,

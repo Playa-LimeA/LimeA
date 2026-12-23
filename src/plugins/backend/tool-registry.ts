@@ -83,10 +83,22 @@ export function createPluginToolRegistry(
   connections?: PluginConnectionFactory,
   resolveTownActor?: TownToolActorResolver,
 ) {
+  const userRuns = new Map<string, PluginRunContext>();
+  function admitted(context: PluginRunContext) {
+    const grant = userRuns.get(context.runId);
+    return grant?.sessionId === context.sessionId && grant.mode === context.mode;
+  }
+  function available(
+    entry: { modes: ConversationMode[]; userOnly: boolean },
+    context: PluginRunContext,
+  ) {
+    return entry.modes.includes(context.mode) && (!entry.userOnly || admitted(context));
+  }
   const entries = new Map<
     string,
     {
       pluginId: string;
+      userOnly: boolean;
       modes: ConversationMode[];
       /** 未声明的旧清单按只读处理，仍走策略快照但不弹审批。 */
       access: 'read' | 'write' | 'local';
@@ -99,6 +111,14 @@ export function createPluginToolRegistry(
   const owners = new Map<string, string>();
   const controllers = new Map<string, AbortController>();
   return {
+    admitUserRun(context: PluginRunContext) {
+      if (context.mode === 'work' || context.mode === 'chat')
+        userRuns.set(context.runId, { ...context });
+    },
+    assertRunAccess(name: string, context: PluginRunContext) {
+      if (entries.get(name)?.userOnly && !admitted(context))
+        throw new FileReadError('plugin-tool-unavailable');
+    },
     facade(
       manifest: PluginManifest,
       alive: () => boolean,
@@ -107,151 +127,163 @@ export function createPluginToolRegistry(
       const controller = new AbortController();
       controllers.set(manifest.id, controller);
       const townTool = manifest.id === TOWN_PLUGIN_ID;
-      return {
-        register(id, handler) {
-          const descriptor =
-            'tools' in manifest ? manifest.tools.find((tool) => tool.id === id) : undefined;
-          if (!alive() || !descriptor || typeof handler !== 'function')
-            throw new Error('plugin-tool-undeclared');
-          const panel =
-            'panels' in manifest
-              ? manifest.panels.find((item) => item.id === descriptor.panelId)
-              : undefined;
-          const modes = descriptor.modes.filter(
-            (mode) =>
-              MODE_CONFIG[mode].available &&
-              (!descriptor.panelId || (panel && panelAvailableInMode(panel, mode))),
-          );
-          const name = pluginToolName(manifest.id, id);
-          if (entries.has(name)) throw new Error('plugin-tool-duplicate');
-          if (descriptor.inputSchema.type !== 'object') throw new Error('plugin-tool-schema');
-          // Reuse the installed schema converter. Unsupported schemas fail at registration.
-          const schema = z.fromJSONSchema(descriptor.inputSchema);
-          const definition = (grant?: TownToolGrant): ToolDefinition => ({
-            name,
-            description: `Plugin: plugin://${manifest.id}. An @ mention requests this plugin for that message.\n${descriptor.description}`,
-            inputSchema: schema,
-            async execute(input, scope) {
-              if (scope.pluginAccessAllowed?.() === false)
-                throw new FileReadError('team-tools-unavailable');
-              const mode = scope.conversationMode ?? 'work';
+      const register = (
+        id: string,
+        handler: Parameters<PluginTools['register']>[1],
+        userOnly: boolean,
+      ) => {
+        const descriptor =
+          'tools' in manifest ? manifest.tools.find((tool) => tool.id === id) : undefined;
+        if (!alive() || !descriptor || typeof handler !== 'function')
+          throw new Error('plugin-tool-undeclared');
+        const panel =
+          'panels' in manifest
+            ? manifest.panels.find((item) => item.id === descriptor.panelId)
+            : undefined;
+        const modes = descriptor.modes.filter(
+          (mode) =>
+            MODE_CONFIG[mode].available &&
+            (!descriptor.panelId || (panel && panelAvailableInMode(panel, mode))),
+        );
+        const name = pluginToolName(manifest.id, id);
+        if (entries.has(name)) throw new Error('plugin-tool-duplicate');
+        if (descriptor.inputSchema.type !== 'object') throw new Error('plugin-tool-schema');
+        // Reuse the installed schema converter. Unsupported schemas fail at registration.
+        const schema = z.fromJSONSchema(descriptor.inputSchema);
+        const definition = (grant?: TownToolGrant): ToolDefinition => ({
+          name,
+          description: `Plugin: plugin://${manifest.id}. An @ mention requests this plugin for that message.\n${descriptor.description}`,
+          inputSchema: schema,
+          async execute(input, scope) {
+            if (scope.pluginAccessAllowed?.() === false)
+              throw new FileReadError('team-tools-unavailable');
+            const mode = scope.conversationMode ?? 'work';
+            if (
+              !alive() ||
+              !MODE_CONFIG[mode].available ||
+              !modes.includes(mode) ||
+              !scope.runId ||
+              !scope.sessionId ||
+              !scope.executionId
+            )
+              throw new FileReadError('plugin-tool-unavailable');
+            const context = { runId: scope.runId, sessionId: scope.sessionId, mode };
+            const assertActive = () => {
+              if (!alive() || entries.get(name) !== entry || (userOnly && !admitted(context)))
+                throw new FileReadError('plugin-tool-unavailable');
+            };
+            assertActive();
+            let actor: TownToolActor | undefined;
+            if (townTool) {
               if (
-                !alive() ||
-                !MODE_CONFIG[mode].available ||
-                !modes.includes(mode) ||
-                !scope.runId ||
-                !scope.sessionId ||
-                !scope.executionId
+                !grant ||
+                mode !== 'chat' ||
+                context.runId !== grant.context.runId ||
+                context.sessionId !== grant.context.sessionId
               )
                 throw new FileReadError('plugin-tool-unavailable');
-              const context = { runId: scope.runId, sessionId: scope.sessionId, mode };
-              let actor: TownToolActor | undefined;
-              if (townTool) {
-                if (
-                  !grant ||
-                  mode !== 'chat' ||
-                  context.runId !== grant.context.runId ||
-                  context.sessionId !== grant.context.sessionId
-                )
-                  throw new FileReadError('plugin-tool-unavailable');
-                scope.signal.throwIfAborted();
-                const current = await resolveTownActor?.(context);
-                if (
-                  !current ||
-                  current.characterId !== grant.actor.characterId ||
-                  current.residentGeneration !== grant.actor.residentGeneration
-                )
-                  throw new FileReadError('plugin-tool-unavailable');
-                actor = current;
-              }
-              const owner = owners.get(context.runId);
-              if (owner && owner !== manifest.id)
-                throw new FileReadError('plugin-interaction-busy');
-              const policy = await interactions.get(manifest.id)?.policy(context);
-              if (scope.pluginAccessAllowed?.() === false)
-                throw new FileReadError('team-tools-unavailable');
-              if (policy && !policy.toolIds.includes(id))
-                throw new FileReadError('plugin-tool-out-of-turn');
-              const parsed = validatedInput(schema, input);
-              if (interactions.has(manifest.id)) owners.set(context.runId, manifest.id);
-              const signal = AbortSignal.any([scope.signal, controller.signal]);
-              signal.throwIfAborted();
-              const lifetime = new AbortController();
-              let data;
-              try {
-                data = await handler(parsed, {
-                  ...context,
-                  executionId: scope.executionId,
-                  signal,
-                  ...(actor ?? {}),
-                  ...(manifest.apiVersion === 10 &&
-                  manifest.connections.length > 0 &&
-                  connections &&
-                  record
-                    ? {
-                        connections: connections(record, {
-                          ...context,
-                          executionId: scope.executionId,
-                          signal: AbortSignal.any([signal, lifetime.signal]),
-                          ...(scope.pluginAccessAllowed
-                            ? { pluginAccessAllowed: scope.pluginAccessAllowed }
-                            : {}),
-                        }),
-                      }
-                    : {}),
-                  ...(PRIVATE_MODEL_VERSIONS.has(manifest.apiVersion) && scope.privateModel
-                    ? {
-                        privateModel: {
-                          imageInputSupported: scope.privateModel.imageInputSupported,
-                          request: (input, cancellation) =>
-                            scope.privateModel!.request(
-                              input,
-                              AbortSignal.any([
-                                signal,
-                                lifetime.signal,
-                                ...(cancellation ? [cancellation] : []),
-                              ]),
-                            ),
-                        },
-                      }
-                    : {}),
-                });
-              } catch (error) {
-                if (error instanceof ConnectionError)
-                  throw new FileReadError(error.code, connectionFailureDetails[error.code]);
-                if (
-                  manifest.apiVersion === 10 &&
-                  error instanceof Error &&
-                  /^connection-[a-z-]{1,64}$/.test(error.message)
-                )
-                  throw new FileReadError(error.message, connectionFailureDetails[error.message]);
-                throw error;
-              } finally {
-                lifetime.abort();
-              }
-              signal.throwIfAborted();
-              return pluginToolResultSchema.parse({
-                type: 'plugin',
-                pluginId: manifest.id,
-                toolId: id,
-                title: descriptor.name,
-                data,
+              scope.signal.throwIfAborted();
+              const current = await resolveTownActor?.(context);
+              if (
+                !current ||
+                current.characterId !== grant.actor.characterId ||
+                current.residentGeneration !== grant.actor.residentGeneration
+              )
+                throw new FileReadError('plugin-tool-unavailable');
+              actor = current;
+            }
+            const owner = owners.get(context.runId);
+            if (owner && owner !== manifest.id) throw new FileReadError('plugin-interaction-busy');
+            const policy = await interactions.get(manifest.id)?.policy(context);
+            if (scope.pluginAccessAllowed?.() === false)
+              throw new FileReadError('team-tools-unavailable');
+            if (policy && !policy.toolIds.includes(id))
+              throw new FileReadError('plugin-tool-out-of-turn');
+            assertActive();
+            const parsed = validatedInput(schema, input);
+            if (interactions.has(manifest.id)) owners.set(context.runId, manifest.id);
+            const signal = AbortSignal.any([scope.signal, controller.signal]);
+            signal.throwIfAborted();
+            const lifetime = new AbortController();
+            let data;
+            try {
+              data = await handler(parsed, {
+                ...context,
+                executionId: scope.executionId,
+                signal,
+                ...(actor ?? {}),
+                ...(manifest.apiVersion === 10 &&
+                manifest.connections.length > 0 &&
+                connections &&
+                record
+                  ? {
+                      connections: connections(record, {
+                        ...context,
+                        executionId: scope.executionId,
+                        signal: AbortSignal.any([signal, lifetime.signal]),
+                        ...(scope.pluginAccessAllowed
+                          ? { pluginAccessAllowed: scope.pluginAccessAllowed }
+                          : {}),
+                      }),
+                    }
+                  : {}),
+                ...(PRIVATE_MODEL_VERSIONS.has(manifest.apiVersion) && scope.privateModel
+                  ? {
+                      privateModel: {
+                        imageInputSupported: scope.privateModel.imageInputSupported,
+                        request: (input, cancellation) =>
+                          scope.privateModel!.request(
+                            input,
+                            AbortSignal.any([
+                              signal,
+                              lifetime.signal,
+                              ...(cancellation ? [cancellation] : []),
+                            ]),
+                          ),
+                      },
+                    }
+                  : {}),
               });
-            },
-          });
-          const entry = {
-            pluginId: manifest.id,
-            schema,
-            access: descriptor.access ?? 'read',
-            modes,
-            definition: definition(),
-            ...(supportsTownResidents(manifest) ? { townDefinition: definition } : {}),
-          };
-          entries.set(name, entry);
-          return () => {
-            if (entries.get(name) === entry) entries.delete(name);
-          };
-        },
+            } catch (error) {
+              if (error instanceof ConnectionError)
+                throw new FileReadError(error.code, connectionFailureDetails[error.code]);
+              if (
+                manifest.apiVersion === 10 &&
+                error instanceof Error &&
+                /^connection-[a-z-]{1,64}$/.test(error.message)
+              )
+                throw new FileReadError(error.message, connectionFailureDetails[error.message]);
+              throw error;
+            } finally {
+              lifetime.abort();
+            }
+            signal.throwIfAborted();
+            return pluginToolResultSchema.parse({
+              type: 'plugin',
+              pluginId: manifest.id,
+              toolId: id,
+              title: descriptor.name,
+              data,
+            });
+          },
+        });
+        const entry = {
+          userOnly,
+          pluginId: manifest.id,
+          schema,
+          access: descriptor.access ?? 'read',
+          modes,
+          definition: definition(),
+          ...(supportsTownResidents(manifest) ? { townDefinition: definition } : {}),
+        };
+        entries.set(name, entry);
+        return () => {
+          if (entries.get(name) === entry) entries.delete(name);
+        };
+      };
+      return {
+        register: (id, handler) => register(id, handler, false),
+        registerForUserRun: (id, handler) => register(id, handler, true),
         interaction(hooks) {
           if (!alive() || interactions.has(manifest.id))
             throw new Error('plugin-interaction-duplicate');
@@ -287,7 +319,7 @@ export function createPluginToolRegistry(
     definitions(context: PluginRunContext, townActor?: TownToolActor | null) {
       return MODE_CONFIG[context.mode].available
         ? [...entries.values()]
-            .filter((entry) => entry.modes.includes(context.mode))
+            .filter((entry) => available(entry, context))
             .flatMap((entry) => {
               if (entry.pluginId !== TOWN_PLUGIN_ID) return [entry.definition];
               if (context.mode !== 'chat' || !townActor || !entry.townDefinition) return [];
@@ -304,14 +336,17 @@ export function createPluginToolRegistry(
       return {
         ...policy,
         revision: `${owner}:${policy.revision}`,
-        // 只保留本轮真正注册过的工具：交互插件跨模式拆分时给出可读错误，
-        // 而不是让下游 definitions.find(...)! 抛 TypeError。
+        // 重试会强制选择第一项，必须与本轮提供给模型的工具范围一致。
         toolNames: policy.toolIds
           .map((id) => pluginToolName(owner, id))
-          .filter((name) => entries.get(name)?.modes.includes(context.mode) === true),
+          .filter((name) => {
+            const entry = entries.get(name);
+            return entry && available(entry, context);
+          }),
       };
     },
     async finished(context: PluginRunContext) {
+      userRuns.delete(context.runId);
       const owner = owners.get(context.runId);
       try {
         if (owner) await interactions.get(owner)?.finished(context);

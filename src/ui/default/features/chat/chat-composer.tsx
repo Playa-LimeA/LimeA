@@ -295,12 +295,15 @@ export function ChatComposer({
     (command ? commandBlocked : !executionReady || senderLoading);
   // Invalidate pending directory reads when the draft or its destination changes, including unmount.
   const draftRevision = useRef(0);
+  const attachmentRevision = JSON.stringify(attachments?.submission);
   useLayoutEffect(
     () => () => {
       draftRevision.current++;
     },
     [
       draftId,
+      attachmentRevision,
+      attachments?.uploading,
       value,
       command,
       commandSessionId,
@@ -333,6 +336,12 @@ export function ChatComposer({
       (!command && !content.trim() && !hasAttachments)
     )
       return;
+    const send = command ? onSendCommand : onSend;
+    const sendDraft = () =>
+      send?.(
+        content,
+        nativeExecution && showReasoning && reasoningLevel ? reasoningLevel : undefined,
+      );
     if (nativeExecution && content.includes('](plugin://')) {
       const mentions = composerDraftBlocks(content, inputContext).filter(
         (block) => block.kind === 'plugin',
@@ -342,20 +351,28 @@ export function ChatComposer({
         const revision = draftRevision.current;
         checkingRevision.current = revision;
         try {
-          const fresh = await catalog.refresh();
-          if (!fresh || revision !== draftRevision.current) return;
-          const options = composerPluginOptions(fresh, availableMode);
-          if (mentions.some((item) => !options.some((option) => option.name === item.name))) return;
+          await catalog.refresh(
+            command || isRunning
+              ? undefined
+              : {
+                  content: content.trim(),
+                  sessionId: commandSessionId ?? null,
+                  conversationMode: availableMode,
+                },
+            (fresh) => {
+              if (revision !== draftRevision.current) return;
+              const options = composerPluginOptions(fresh, availableMode);
+              if (mentions.every((item) => options.some((option) => option.name === item.name)))
+                void sendDraft();
+            },
+          );
         } finally {
           if (checkingRevision.current === revision) checkingRevision.current = null;
         }
+        return;
       }
     }
-    const send = command ? onSendCommand : onSend;
-    await send?.(
-      content,
-      nativeExecution && showReasoning && reasoningLevel ? reasoningLevel : undefined,
-    );
+    await sendDraft();
   };
 
   return (
@@ -542,6 +559,7 @@ export function ChatComposer({
                               (enqueueing && (value.trim() || hasAttachments)) ||
                               (acceptingSteer && !inputContext && value.trim())) && (
                               <components.SendButton
+                                data-main-submit={!isRunning && !command ? 'true' : undefined}
                                 icon={<ArrowUp aria-hidden="true" />}
                                 disabled={
                                   !executionReady ||

@@ -40,6 +40,85 @@ const runtimeContext = (run: RunRecord) => ({
 });
 const name = pluginToolName(manifest.id, 'start');
 
+test('主会话工具要求本轮准入，目录、审批和缓存定义都检查会话与模式', async () => {
+  const reg = createPluginToolRegistry();
+  const facade = reg.facade(manifest, () => true);
+  let calls = 0;
+  facade.registerForUserRun!('start', async () => ++calls);
+  assert.deepEqual(reg.definitions(context), []);
+  assert.throws(() => reg.assertRunAccess(name, context));
+  reg.admitUserRun(context);
+  reg.assertRunAccess(name, context);
+  const tool = reg.definitions(context)[0]!;
+  const scope = {
+    workspaceRoot: resolve('.'),
+    ...context,
+    conversationMode: 'chat' as const,
+    executionId: 'one',
+    signal: new AbortController().signal,
+  };
+  for (const wrong of [
+    { ...context, runId: 'other' },
+    { ...context, sessionId: 'other' },
+    { ...context, mode: 'work' as const },
+  ]) {
+    assert.deepEqual(reg.definitions(wrong), []);
+    assert.throws(() => reg.assertRunAccess(name, wrong));
+    await assert.rejects(tool.execute({}, { ...scope, ...wrong, conversationMode: wrong.mode }));
+  }
+  await tool.execute({}, scope);
+  const late = tool.execute({}, scope);
+  await reg.finished(context);
+  await assert.rejects(late);
+  await assert.rejects(tool.execute({}, scope));
+  reg.admitUserRun(context);
+  reg.remove(manifest.id);
+  await assert.rejects(tool.execute({}, scope));
+  assert.equal(calls, 1);
+});
+
+test('混合交互重试只选择本轮开放的工具，不能强制调用排在前面的受限工具', async () => {
+  const registry = createPluginToolRegistry();
+  const tools = ['start', 'read'].map((id) => ({
+    id,
+    name: id,
+    description: id,
+    modes: ['chat'],
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+  }));
+  const api = registry.facade(pluginManifestSchema.parse({ ...manifest, tools }), () => true);
+  api.registerForUserRun!('start', async () => true);
+  api.register('read', async () => true);
+  let toolIds = ['start', 'read'];
+  api.interaction({
+    policy: async () => ({ revision: 'one', toolIds, required: true, instruction: '继续' }),
+    finished: async () => {},
+  });
+  const read = pluginToolName(manifest.id, 'read');
+  await registry.definitions(context)[0]!.execute(
+    {},
+    {
+      ...context,
+      workspaceRoot: resolve('.'),
+      executionId: 'read',
+      conversationMode: context.mode,
+      signal: new AbortController().signal,
+    },
+  );
+  assert.deepEqual((await registry.policy(context))?.toolNames, [read]);
+  toolIds = ['start'];
+  assert.deepEqual((await registry.policy(context))?.toolNames, []);
+  registry.admitUserRun(context);
+  toolIds = ['start', 'read'];
+  assert.deepEqual((await registry.policy(context))?.toolNames, [name, read]);
+  await registry.finished(context);
+  assert.equal(await registry.policy(context), null);
+  assert.deepEqual(
+    registry.definitions(context).map((tool) => tool.name),
+    [read],
+  );
+});
+
 test('小镇工具只接受宿主绑定的本轮住客与入住所代次', async () => {
   const originalActor = { characterId: 'role-a', residentGeneration: 4 };
   let actor: typeof originalActor | null = originalActor;

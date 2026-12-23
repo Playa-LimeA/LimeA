@@ -76,6 +76,7 @@ export function createDesktopClient(i18n: i18n): DesktopApi {
     rescanSkills: () => bridge.rescanSkills(),
     openSkillsFolder: () => bridge.openSkillsFolder(),
     getPluginSettings: () => bridge.getPluginSettings(),
+    checkPluginSubmission: (input, onChecked) => bridge.checkPluginSubmission(input, onChecked),
     getImageGenerationSettings: () => bridge.getImageGenerationSettings(),
     testImageGenerationModel: (revision) => bridge.testImageGenerationModel(revision),
     saveImageGenerationSettings: (input) => bridge.saveImageGenerationSettings(input),
