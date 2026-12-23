@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { mkdtemp, realpath, unlink, rmdir, writeFile } from 'node:fs/promises';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
@@ -32,11 +32,13 @@ test(
     }
     const aclHost = statFile(archive, join('out', 'main', 'windows-acl-command-host.cjs'));
     assert.ok('size' in aclHost && aclHost.size > 0, 'windows-acl-command-host.cjs');
-    const koffiBinary = join(
-      packageDirectory,
-      'resources/app.asar.unpacked/node_modules/koffi/build/koffi/win32_x64/koffi.node',
-    );
-    assert.ok(readFileSync(koffiBinary).length > 0, 'koffi.node unpacked');
+    const unpacked = join(packageDirectory, 'resources/app.asar.unpacked/node_modules');
+    // Koffi 3 ships a platform package when a prebuilt binary is available.
+    const koffiBinary = [
+      join(unpacked, '@koromix/koffi-win32-x64/win32_x64/koffi.node'),
+      join(unpacked, 'koffi/build/koffi/win32_x64/koffi.node'),
+    ].find(existsSync);
+    assert.ok(koffiBinary && readFileSync(koffiBinary).length > 0, 'koffi.node unpacked');
     const catalogLicense = join('packages', 'model-catalog', 'LICENSE');
     assert.deepEqual(extractFile(archive, catalogLicense), readFileSync(catalogLicense));
     // 游戏中心的背景音乐按文件打包，音效内嵌进游戏中心的代码块。
@@ -54,9 +56,18 @@ test(
       /\/out\/renderer\/assets\/game-center-app-[^/]+\.js$/.test(entry),
     );
     assert.ok(gameCenterChunk, '游戏中心代码块');
-    assert.match(
-      extractFile(archive, join(...gameCenterChunk.slice(1).split('/'))).toString('utf8'),
-      /data:audio\/ogg;base64,/,
+    const appChunk = extractFile(archive, join(...gameCenterChunk.slice(1).split('/'))).toString(
+      'utf8',
+    );
+    // Rollup can place the shared audio module in a direct dependency of the app chunk.
+    const audioChunks = [appChunk];
+    for (const match of appChunk.matchAll(/from\s*["']\.\/(game-center-[\w-]+\.js)["']/g)) {
+      audioChunks.push(
+        extractFile(archive, join('out', 'renderer', 'assets', match[1]!)).toString('utf8'),
+      );
+    }
+    assert.ok(
+      audioChunks.some((chunk) => chunk.includes('data:audio/ogg;base64,')),
       '音效已内嵌',
     );
   },
