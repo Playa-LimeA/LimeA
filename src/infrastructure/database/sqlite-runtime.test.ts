@@ -11,6 +11,7 @@ import electronPath from 'electron';
 import test from 'node:test';
 
 const project = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
+const manifest = JSON.parse(await readFile(join(project, 'package.json'), 'utf8'));
 const probeDirectory = join(project, 'out/probes/sqlite');
 const results = [];
 
@@ -128,7 +129,7 @@ for (const layout of ['files', 'asar']) {
       const dataDirectory = join(directory, 'persistent-data');
       await mkdir(dataDirectory);
       const core = await runElectron(entry, dataDirectory, 'core');
-      assert.equal(core.initial.electron, '44.7.0');
+      assert.equal(core.initial.electron, manifest.devDependencies.electron);
       assert.equal(core.mainNode, core.initial.node);
       assertState(core.validation.state, 103);
       assert.deepEqual(core.shutdown, { result: { closed: true }, exitCode: 0, pending: 0 });
