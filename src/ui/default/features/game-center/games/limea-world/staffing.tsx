@@ -11,9 +11,9 @@ import {
   type Department,
   type Worker,
 } from '../../../../../../shared/games/limea-world/staffing';
+import { monthEnd } from '../../../../../../shared/games/limea-world/calendar';
 import {
   accruedWages,
-  lastDay,
   monthlyPayroll,
   type World,
 } from '../../../../../../shared/games/limea-world/world';
@@ -44,6 +44,8 @@ export function staffingView(w: World) {
   return {
     day: w.day,
     closed: w.closed,
+    wageHold: !!w.market?.arrears,
+    remainingDays: monthEnd(w.day) - w.day + 1,
     payroll: monthlyPayroll(w),
     accrued: accruedWages(w),
     departments: departments.map((role) => ({ role, team: departmentStaff(w, role) })),
@@ -61,7 +63,7 @@ function WorkerRow({ roster, worker, act, disabled }: Props & { worker: Worker }
   const rest = !roster.closed && canRest(worker);
   const raise = !roster.closed && canRaise(worker);
   const increase = raiseAmount(dailyWage);
-  const extra = increase * (lastDay - roster.day + 1);
+  const extra = increase * roster.remainingDays;
   return (
     <div data-worker={id} data-assignment={assignment?.kind}>
       <div>
@@ -121,7 +123,7 @@ function WorkerRow({ roster, worker, act, disabled }: Props & { worker: Worker }
           {raise && (
             <button
               data-raise={id}
-              disabled={disabled}
+              disabled={disabled || roster.wageHold}
               aria-expanded={preview}
               aria-label={t('staffRaiseName', { name })}
               onClick={() => setPreview(!preview)}
@@ -160,7 +162,7 @@ function WorkerRow({ roster, worker, act, disabled }: Props & { worker: Worker }
             <button
               data-confirm-raise={id}
               className="lw-primary"
-              disabled={disabled}
+              disabled={disabled || roster.wageHold}
               onClick={() => void act({ kind: 'raise', worker: id })}
             >
               {t('staffConfirmRaise')}
@@ -224,11 +226,11 @@ function DepartmentSheet({
               <div>
                 <span>{t('staffWage', { amount: money(dailyWage) })}</span>
                 <small>
-                  {t('staffExtraWage', { amount: money(dailyWage * (lastDay - roster.day + 1)) })}
+                  {t('staffExtraWage', { amount: money(dailyWage * roster.remainingDays) })}
                 </small>
               </div>
               <button
-                disabled={disabled}
+                disabled={disabled || roster.wageHold}
                 data-hire={id}
                 aria-label={t('staffHireName', { name })}
                 onClick={() => void act({ kind: 'hire', candidate: id })}
@@ -258,6 +260,7 @@ export function StaffingDesk(props: Props) {
         </div>
         {!roster.closed && (
           <>
+            {roster.wageHold && <strong className="lw-debit">{t('staffWageHold')}</strong>}
             <p>{t('staffTerms')}</p>
             <details>
               <summary>{t('staffRules')}</summary>

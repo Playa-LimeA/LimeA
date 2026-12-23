@@ -25,7 +25,7 @@ export type ChatProposal = z.infer<typeof chatProposalSchema>;
 // 修改只传变更的字段。负责人、工期、状态和收支都由游戏决定。
 export const chatRevisionSchema = z.strictObject({
   note: chatProposalSchema.shape.note,
-  projectId: z.number().int().min(1).max(60),
+  projectId: z.number().int().min(1),
   changes: chatProposalSchema.shape.proposal
     .omit({ author: true })
     .partial()

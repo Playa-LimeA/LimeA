@@ -356,7 +356,7 @@ async function checkDecision(kind: 'approve' | 'reject') {
     required: ['note', 'projectId'],
     properties: {
       note: { minLength: 1, maxLength: 360 },
-      projectId: { type: 'integer', minimum: 1, maximum: 60 },
+      projectId: { type: 'integer', minimum: 1, maximum: Number.MAX_SAFE_INTEGER },
     },
   });
 }

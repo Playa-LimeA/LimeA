@@ -1,9 +1,9 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, ArrowUpRight } from 'lucide-react';
 import type { GameModelSelection } from '../../../../../../shared/contracts/game-center';
+import { monthDays } from '../../../../../../shared/games/limea-world/calendar';
 import {
   initialCash,
-  lastDay,
   openingIdeas,
   openings,
   overhead,
@@ -141,7 +141,7 @@ function Menu({ client, managePack, select }: Props & { select: (screen: Screen)
             {t('initial')} <b>{money(initialCash)}</b>
           </span>
           <span>
-            {t('period')} <b>{t('periodLength', { n: lastDay })}</b>
+            {t('period')} <b>{t('periodLength', { n: monthDays })}</b>
           </span>
           <span>
             {t('fixedCosts')} <b>{money(overhead)}</b>

@@ -8,7 +8,6 @@ import {
   type Hosting,
   type HostingCommand,
 } from '../../../shared/games/limea-world/hosting.ts';
-import { lastDay } from '../../../shared/games/limea-world/world.ts';
 import type { WorldTransfer } from '../../ports/game-store.ts';
 import { GameCenterError } from '../kernel/model-calls.ts';
 import type { TradingCompany } from './commerce.ts';
@@ -26,7 +25,7 @@ function renew(
   atOpening = false,
 ) {
   const h = s.commerce.hosting;
-  requireRule(s.day < d.until + 2 && d.until <= lastDay && fee === domainQuote(h, d.host)?.renewal);
+  requireRule(s.day < d.until + 2 && fee === domainQuote(h, d.host)?.renewal);
   spend(s, transfers, 'renew:' + (h.sequence + 1), 'renew', 'registrar', fee, d.host + ' · 续费');
   h.sequence++;
   // 开市续费不中断解析，只有停用后补缴才重新等待收录。
@@ -92,7 +91,7 @@ export function manageHosting(s: TradingCompany, cmd: HostingCommand, transfers:
       if (a.op === 'renew') renew(s, d, a.price, transfers);
       else if (!a.policy.count) delete d.policy;
       else {
-        requireRule(s.day < d.until && d.until <= lastDay);
+        requireRule(s.day < d.until);
         d.policy = { ...a.policy };
       }
       break;
@@ -100,7 +99,7 @@ export function manageHosting(s: TradingCompany, cmd: HostingCommand, transfers:
     case 'plan': {
       const plan = hostingPlans[a.plan];
       const same = a.plan === h.plan;
-      requireRule(plan.cost === a.price && (!same || (a.plan !== 'free' && h.until <= lastDay)));
+      requireRule(plan.cost === a.price && (!same || a.plan !== 'free'));
       if (a.price) {
         spend(
           s,

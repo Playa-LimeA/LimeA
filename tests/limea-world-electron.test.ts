@@ -1365,7 +1365,7 @@ async function assertOfficeControls(page: Page) {
 }
 
 test(
-  'LimeA World · 游戏中心开局、独立子页面与电脑窗口、重点色同步、审批、重启续玩与月结',
+  'LimeA World · 游戏中心开局、独立子页面与电脑窗口、重点色同步、审批、重启续玩与跨月经营',
   { timeout: 150000 },
   async (t) => {
     const userData = await mkdtemp(join(tmpdir(), 'limea-world-'));
@@ -2635,15 +2635,38 @@ test(
                   await screen.close();
                 }
               }
-              const report = page.locator('[data-action=advance]');
-              await report.click();
-              await report.filter({ hasText: /本月结算|Monthly report/ }).waitFor();
-              assert.match(await report.innerText(), /本月结算|Monthly report/);
-              await report.click();
-              await assertOfficeSubpage(page, 'money');
+              const advance = page.locator('[data-action=advance]');
+              assert.match(await advance.innerText(), /月末结算|Settle month/);
+              await page.locator('[data-tool=ideas]').click();
+              await pitches.locator('[data-project-id="1"]').click();
+              await pitches.locator('[data-project-workers]').selectOption('2');
+              assert.match(await pitches.locator('[data-project-due]').innerText(), /31/);
+              await pitches.locator('[data-action=approve]').click();
+              await pitches.locator('[data-action=office]').click();
+              await advance.click();
+              await page.locator('[data-day="31"]').waitFor();
+              assert.match(await advance.innerText(), /第 2 月|Month 2/);
+              assert.match(await advance.innerText(), /推进一天|Next day/);
+              await page.locator('[data-action=market-brief]').click();
+              const desk = await assertOfficeSubpage(page, 'money');
+              await desk.locator('[data-market-verdict=running]').waitFor();
+              const month = desk.locator('[data-market-month="30"]');
+              assert.match(await month.locator('[data-monthly-payroll]').innerText(), /25,040/);
+              assert.match(await desk.locator('[data-expected-payroll]').innerText(), /60.*25,400/);
               await settled();
-              assert.match(await page.locator('.lw-page').innerText(), /25,040/);
               await shot('month');
+              await desk.locator('[data-market-page=reports]').click();
+              await desk.locator('[data-market-report="30"]').waitFor();
+              await desk.locator('[data-action=office]').click();
+              await advance.click();
+              await page.locator('[data-day="32"]').waitFor();
+              await page.locator('[data-tool=projects]').click();
+              const delivered = await assertOfficeSubpage(page, 'projects');
+              await delivered.locator('[data-project-id="1"] [data-state=sold]').waitFor();
+              await delivered.locator('[data-action=office]').click();
+              await page.locator('[data-tool=money]').click();
+              await desk.locator('[data-market-page=months]').click();
+              assert.match(await month.locator('[data-monthly-payroll]').innerText(), /25,040/);
             }
             assert.deepEqual(errors, []);
           } catch (err) {

@@ -67,7 +67,7 @@ export function OrderPrompts({
             >
               {t('handoffContact')}
             </button>
-            {target !== 'assistant' && canPropose(w.projects) && (
+            {target !== 'assistant' && canPropose(w.projects, w.day) && (
               <button
                 disabled={disabled}
                 data-handoff-example="proposal"

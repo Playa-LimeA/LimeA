@@ -3,6 +3,7 @@ import { ArrowUpRight, CalendarCheck, Search, Video } from 'lucide-react';
 import { listed, type ShopWorld } from '../../../../../../../shared/games/limea-world/commerce';
 import { hostedSites } from '../../../../../../../shared/games/limea-world/hosting';
 import {
+  canPromote,
   creators,
   keywordRelevance,
   marketplace,
@@ -11,7 +12,6 @@ import {
   type Campaign,
   type PromotionCommand,
 } from '../../../../../../../shared/games/limea-world/promotions';
-import { lastDay } from '../../../../../../../shared/games/limea-world/world';
 import { money, useWords } from '../panels';
 import { picture } from '../pack';
 import type { CommercePageProps } from './commerce-desk';
@@ -139,11 +139,9 @@ function Booking({ w, target, send }: FormProps) {
           );
           const reason = busy
             ? t('adsBusy', { day: busy.end })
-            : end > lastDay
-              ? t('adsNoTime')
-              : author.fee > w.cash - w.market.held
-                ? t('adsNoFunds')
-                : '';
+            : author.fee > w.cash - w.market.held
+              ? t('adsNoFunds')
+              : '';
           return (
             <div className="wp-book" key={id}>
               <h3>
@@ -193,11 +191,11 @@ function CampaignRow({ c, w, send }: { c: Campaign; w: ShopWorld; send: Send }) 
               ? t('adsScheduled')
               : t('adsActive');
   const rows = w.commerce.promotions.orders.filter((row) => row.campaign === c.id);
-  let revenue = 0,
-    orders = 0,
-    refunds = 0,
+  let revenue = c.archived?.revenue ?? 0,
+    orders = c.archived?.orders ?? 0,
+    refunds = c.archived?.refunds ?? 0,
     pending = 0,
-    fees = 0;
+    fees = c.archived?.fees ?? 0;
   for (const row of rows) {
     const count = row.ids.length - row.refunds.length;
     orders += row.ids.length;
@@ -320,7 +318,7 @@ export function PromotionsPage({ desk, host, go }: CommercePageProps) {
           <h2>{creatorPage ? t('adsRequest') : t('adsNew')}</h2>
           {!product ? (
             <p>{t('adsNoSoftware')}</p>
-          ) : campaigns.length >= promotionLimit ? (
+          ) : !canPromote(campaigns, w.day) ? (
             <p>{t('adsMax', { limit: promotionLimit })}</p>
           ) : (
             <fieldset disabled={desk.disabled}>

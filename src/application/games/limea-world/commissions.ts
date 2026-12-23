@@ -1,4 +1,5 @@
 import type { WorldTransfer } from '../../ports/game-store.ts';
+import { isMonthEnd, monthNumber, monthStart } from '../../../shared/games/limea-world/calendar.ts';
 import { effectiveLicense, serviceTerms } from '../../../shared/games/limea-world/commerce.ts';
 import {
   canAssign,
@@ -13,7 +14,6 @@ import {
   type MarketView,
 } from '../../../shared/games/limea-world/market.ts';
 import {
-  lastDay,
   offerRole,
   occupied,
   monthlyPayroll,
@@ -63,7 +63,7 @@ export function bidSchedule(s: Business, offer: MarketOffer) {
     // 已报价者保留原档期，包括在等待交接期间。只有新投标才检查是否能接新工作。
     if (offer.bid ? offer.workerId !== member.id : !canAssign(member)) continue;
     const days = productionDays(base, member.ability);
-    if (offer.deadline + days <= lastDay) return { workerId: member.id, days };
+    return { workerId: member.id, days };
   }
 }
 
@@ -72,14 +72,15 @@ export function refreshOffers(s: Business, unsettled: number) {
   const m = s.market;
   const previous = m.offers;
   m.offers = [];
-  m.wageReserve =
-    !s.closed && s.day === lastDay ? Math.min(monthlyPayroll(s), s.cash - unsettled) : 0;
-  m.held = unsettled + m.wageReserve;
+  m.wageReserve = 0;
+  m.held = unsettled;
   if (s.closed) return;
+  const offset = monthStart(s.day) - 1;
+  const firstId = (monthNumber(s.day) - 1) * (service.length + sponsor.length) + 1;
   for (const w of windows) {
-    const i = w.dates.findIndex((day) => day >= s.day);
+    const i = w.dates.findIndex((day) => offset + day >= s.day);
     if (i < 0) continue;
-    const id = w.kind === 'service' ? i + 1 : i + 13;
+    const id = firstId + i + (w.kind === 'service' ? 0 : service.length);
     const { bid, workerId } = previous.find((o) => o.id === id) ?? {};
     const terms =
       w.kind === 'service' ? serviceTerms(s.commerce, m.tools) : { cost: w.cost, days: 2 };
@@ -88,12 +89,19 @@ export function refreshOffers(s: Business, unsettled: number) {
       id,
       kind: w.kind,
       title: w.titles[i]!,
-      deadline: w.dates[i]!,
+      deadline: offset + w.dates[i]!,
       budget: 4000,
       ...terms,
       ...(bid ? { bid } : {}),
       ...(bid && workerId ? { workerId } : {}),
     });
+  }
+  if (isMonthEnd(s.day)) {
+    m.wageReserve = Math.min(monthlyPayroll(s), s.cash - m.held);
+    m.held += m.wageReserve;
+  } else if (m.arrears) {
+    // 补救期保留原有排期，暂停新报价、投放与自动续费。
+    m.held = s.cash;
   }
   // 先恢复两类报价的占用，再检查空闲人选，兼岗主管只能出现在其中一单。
   for (const o of m.offers) {

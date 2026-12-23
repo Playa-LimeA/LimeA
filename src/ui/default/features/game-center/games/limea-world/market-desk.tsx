@@ -1,6 +1,13 @@
 import { useState } from 'react';
 import { ArrowRight } from 'lucide-react';
-import type { MarketView } from '../../../../../../shared/games/limea-world/market';
+import {
+  detailDays,
+  graceDays,
+  monthStart,
+  monthEnd,
+  monthNumber,
+} from '../../../../../../shared/games/limea-world/calendar';
+import type { MarketView, MonthReport } from '../../../../../../shared/games/limea-world/market';
 import {
   accruedWages,
   initialCash,
@@ -17,8 +24,15 @@ type Market = { market: MarketView };
 
 export function MarketBrief({ market, day }: Market & { day: number }) {
   const t = useWords();
-  if (market.verdict !== 'running') return t('finish');
-  if (market.arrears) return t('marketUnpaid', { amount: money(market.arrears) });
+  if (market.verdict !== 'running') return t(market.months?.length ? 'marketClosed' : 'finish');
+  if (market.arrears)
+    return t('marketGraceBrief', {
+      amount: money(market.arrears),
+      day: monthStart(day) + graceDays - 1,
+    });
+  const latest = market.months?.at(-1);
+  if (latest?.day === day - 1)
+    return t('marketNewMonth', { m: monthNumber(latest.day), amount: money(latest.profit) });
   const offer = market.offers
     .filter((o) => !o.bid && !o.blocked)
     .sort((a, b) => a.deadline - b.deadline)[0];
@@ -29,7 +43,7 @@ export function MarketBrief({ market, day }: Market & { day: number }) {
   return t('briefTitle') + ' · ' + t('marketProfit') + ' ' + money(market.profit);
 }
 
-function MonthlyResults({ market, cash, payroll }: Market & { cash: number; payroll: number }) {
+function LegacyClosing({ market, cash, payroll }: Market & { cash: number; payroll: number }) {
   const t = useWords();
   const income = market.reports.reduce(
     (sum, r) => sum + r.sales - r.returned + r.media + r.services,
@@ -72,6 +86,67 @@ function MonthlyResults({ market, cash, payroll }: Market & { cash: number; payr
   );
 }
 
+function MonthlyResults({ months }: { months: MonthReport[] }) {
+  const t = useWords();
+  const [selected, select] = useState<number>();
+  const report = months.find((r) => r.day === selected) ?? months.at(-1);
+  if (!report) return null;
+  return (
+    <section className="lw-market-sheet lw-market-report" data-market-month={report.day}>
+      <h3>
+        <img src={reportIcon} alt="" />
+        {t('marketSummary')}
+        <select
+          aria-label={t('marketMonths')}
+          value={report.day}
+          onChange={(e) => select(Number(e.target.value))}
+        >
+          {months.map(({ day }) => (
+            <option key={day} value={day}>
+              {t('marketMonthRange', { m: monthNumber(day), start: monthStart(day), end: day })}
+            </option>
+          ))}
+        </select>
+      </h3>
+      <dl>
+        <div>
+          <dt>{t('marketOpening')}</dt>
+          <dd>{money(report.opening)}</dd>
+        </div>
+        <div>
+          <dt>{t('marketClosing')}</dt>
+          <dd>{money(report.closing)}</dd>
+        </div>
+        <div>
+          <dt>{t('marketInflow')}</dt>
+          <dd>{money(report.income)}</dd>
+        </div>
+        <div>
+          <dt>{t('marketOutflow')}</dt>
+          <dd>{money(report.expenses)}</dd>
+        </div>
+        <div>
+          <dt>{t('marketPayroll')}</dt>
+          <dd data-monthly-payroll="">{money(report.payroll)}</dd>
+        </div>
+        <div>
+          <dt>{t('marketDebt')}</dt>
+          <dd className={report.arrears ? 'lw-debit' : undefined}>{money(report.arrears)}</dd>
+        </div>
+        <div>
+          <dt>{t('marketCashDelta')}</dt>
+          <dd>{money(report.closing - report.opening)}</dd>
+        </div>
+        <div>
+          <dt>{t('marketMonthlyProfit')}</dt>
+          <dd className={report.profit < 0 ? 'lw-debit' : 'lw-credit'}>{money(report.profit)}</dd>
+        </div>
+      </dl>
+      <small>{t('marketMonthHint')}</small>
+    </section>
+  );
+}
+
 function Reports({ market }: Market) {
   const t = useWords();
   const [selected, select] = useState<number>();
@@ -95,6 +170,7 @@ function Reports({ market }: Market) {
           </select>
         )}
       </h3>
+      <small>{t('marketDetailDays', { n: detailDays })}</small>
       {report ? (
         <>
           {report.headline && <p>{report.headline}</p>}
@@ -178,10 +254,14 @@ function Watch({
   );
 }
 
-const pages = ['overview', 'reports', 'ledger'] as const;
+const pages = ['overview', 'reports', 'months', 'ledger'] as const;
 export function MarketDesk({ w, market, client }: Market & Props) {
   const t = useWords();
-  const [page, setPage] = useState<(typeof pages)[number]>('overview');
+  const months = market.months ?? [];
+  const legacy = w.closed && !months.length;
+  const [page, setPage] = useState<(typeof pages)[number]>(
+    months.at(-1)?.day === w.day - 1 || (w.closed && !legacy) ? 'months' : 'overview',
+  );
   const trade = {
     act: client.act,
     disabled: client.busy || !!w.task || w.status !== 'active' || w.closed,
@@ -190,8 +270,9 @@ export function MarketDesk({ w, market, client }: Market & Props) {
   const payroll = monthlyPayroll(w);
   const promotionReserve = w.commerce?.promotions.campaigns.reduce((n, c) => n + c.held, 0) ?? 0;
   const labels = {
-    overview: t(w.closed ? 'finish' : 'marketOverview'),
+    overview: t(legacy ? 'finish' : 'marketOverview'),
     reports: t('marketReports'),
+    months: t('marketMonths'),
     ledger: t('marketLedger'),
   };
   return (
@@ -216,20 +297,30 @@ export function MarketDesk({ w, market, client }: Market & Props) {
       </header>
       {market.held > 0 && <small>{t('marketHeldHint')}</small>}
       {promotionReserve > 0 && <small>{t('shopHeld', { amount: money(promotionReserve) })}</small>}
+      {!legacy && market.arrears > 0 && (
+        <strong className="lw-debit" role="status">
+          {t(w.closed ? 'marketBankrupt' : 'marketGrace', {
+            day: w.closed ? w.day : monthStart(w.day) + graceDays - 1,
+            amount: money(market.arrears),
+          })}
+        </strong>
+      )}
       <div className="lw-line lw-market-pages" role="group" aria-label={t('money')}>
-        {pages.map((name) => (
-          <button
-            key={name}
-            data-market-page={name}
-            aria-pressed={name === page}
-            onClick={() => setPage(name)}
-          >
-            {labels[name]}
-          </button>
-        ))}
+        {pages
+          .filter((name) => name !== 'months' || months.length > 0)
+          .map((name) => (
+            <button
+              key={name}
+              data-market-page={name}
+              aria-pressed={name === page}
+              onClick={() => setPage(name)}
+            >
+              {labels[name]}
+            </button>
+          ))}
         {!w.closed && (
-          <small data-monthly-payroll="">
-            {t('marketWages', { amount: money(payroll) })}
+          <small data-expected-payroll="">
+            {t('marketWages', { amount: money(payroll), day: monthEnd(w.day) })}
             {market.wageReserve > 0 && (
               <> · {t('marketReserved', { amount: money(market.wageReserve) })}</>
             )}
@@ -238,16 +329,15 @@ export function MarketDesk({ w, market, client }: Market & Props) {
             )}
           </small>
         )}
-        {market.arrears > 0 && (
+        {legacy && market.arrears > 0 && (
           <b className="lw-debit">{t('marketUnpaid', { amount: money(market.arrears) })}</b>
         )}
       </div>
       <div hidden={page !== 'overview'}>
         <div className="lw-market-spread">
           <div className="lw-stack">
-            {w.closed ? (
-              <MonthlyResults market={market} cash={w.cash} payroll={payroll} />
-            ) : (
+            {legacy && <LegacyClosing market={market} cash={w.cash} payroll={payroll} />}
+            {!w.closed && (
               <>
                 <Offers offers={market.offers} {...trade} />
                 <Listings w={w} {...trade} />
@@ -262,6 +352,7 @@ export function MarketDesk({ w, market, client }: Market & Props) {
         </div>
       </div>
       {page === 'reports' && <Reports market={market} />}
+      {page === 'months' && <MonthlyResults months={months} />}
       {page === 'ledger' && <CashRecords w={w} />}
     </div>
   );

@@ -55,11 +55,20 @@ test('同一市场的三条经营路线都能盈利和亏损，账本、工时�
     }
     const s = f.read(),
       m = s.market!;
-    assert.equal(s.day, 30);
-    assert.equal(s.closed, true);
-    assert.equal(m.held, 0);
+    assert.equal(s.day, 31);
+    assert.equal(s.closed, false);
+    assert.equal(m.verdict, 'running');
+    assert.equal(
+      m.held,
+      s.economy!.pending.reduce((sum, batch) => sum + batch.total, 0),
+    );
     assert.equal(m.reports.length, 30);
     assert.equal(m.profit, s.cash - initialCash);
+    assert.equal(m.months![0]!.profit, m.profit);
+    assert.equal(m.months![0]!.opening, initialCash);
+    assert.equal(m.months![0]!.closing, s.cash);
+    assert.equal(m.months![0]!.payroll, overhead);
+    assert.ok(f.transfers.every((t) => t.day <= 30));
     assert.equal(new Set(f.transfers.map((t) => t.id)).size, f.transfers.length);
     assert.equal(
       m.contracts.some((c) => c.status === 'working'),
@@ -68,18 +77,17 @@ test('同一市场的三条经营路线都能盈利和亏损，账本、工时�
     assert.equal(f.transfers.filter((t) => t.kind === 'payroll').length, 1);
     assert.ok(s.posts.some((p) => p.text.includes('免费')));
     assert.ok(m.openSource);
-    assert.throws(() => f.advance(), /game-rule/);
-    return s;
+    assert.equal(f.advance().day, 32);
+    return m.profit;
   }
   const idle = play('idle');
-  assert.equal(idle.cash, initialCash - overhead);
-  assert.equal(idle.market!.verdict, 'loss');
-  assert.equal(play('forum').market!.verdict, 'profit');
-  assert.equal(play('video').market!.verdict, 'loss');
-  assert.equal(play('sponsor', 3400).market!.verdict, 'profit');
-  assert.equal(play('sponsor', 2000).market!.verdict, 'loss');
-  assert.equal(play('service', 3100).market!.verdict, 'profit');
-  assert.equal(play('service', 2700).market!.verdict, 'loss');
+  assert.equal(idle, -overhead);
+  assert.ok(play('forum') > 0);
+  assert.ok(play('video') < 0);
+  assert.ok(play('sponsor', 3400) > 0);
+  assert.ok(play('sponsor', 2000) < 0);
+  assert.ok(play('service', 3100) > 0);
+  assert.ok(play('service', 2700) < 0);
 });
 
 test('手动批准、本地助理与员工工具批准同一提案，整月逐笔成交和对手决策一致', () => {
@@ -181,7 +189,7 @@ test('投标冻结当日预算和兼职岗位，撤回释放，商业合作期�
   assert.equal(f.read().market!.offers.find((o) => o.kind === 'service')!.days, 2);
 });
 
-test('月末先预留工资，缺口记违约，后两日只能结旧账', () => {
+test('月末先预留工资，缺口冻结可用款，补救两天仍未付清才停业', () => {
   const s = openBusiness(initial('海岛', [], 40));
   s.day = 30;
   s.cash = 20050;
@@ -190,11 +198,94 @@ test('月末先预留工资，缺口记违约，后两日只能结旧账', () =>
   assert.throws(() => businessCommand(s, { kind: 'buy-license' }, []), /game-rule/);
   s.cash = 12000;
   refreshBusiness(s);
-  const end = resolveTurn(s, plan(s, { kind: 'advance' }, 'end', 0));
-  assert.equal(end.market!.verdict, 'default');
+  const step = (state: State) => resolveTurn(state, plan(state, { kind: 'advance' }, 'end', 0));
+  const end = step(s);
+  assert.equal(end.market!.verdict, 'running');
   assert.equal(end.market!.arrears, 8000);
   assert.equal(end.cash, 0);
   assert.equal(end.market!.profit, -108000);
+  const extra = step(end);
+  assert.equal(extra.day, 32);
+  assert.equal(extra.closed, false);
+  const failed = step(extra);
+  assert.equal(failed.closed, true);
+  assert.equal(failed.day, 32);
+  assert.equal(failed.market!.verdict, 'default');
+  assert.equal(failed.market!.arrears, 8000);
+  assert.throws(() => step(failed), /game-rule/);
+});
+
+test('跨月委托按绝对日交付，月末招标与生产分录编号不重复', () => {
+  const f = company();
+  for (let day = 1; day <= 64; day++) {
+    if ((day - 1) % 30 === 0) {
+      const id = 1 + ((day - 1) / 30) * 18;
+      const job = f.read().market!.offers[0]!;
+      assert.deepEqual([job.id, job.deadline], [id, day]);
+      f.run({ kind: 'bid', offer: id, amount: 2000 });
+    }
+    f.advance();
+  }
+  const { market: m } = f.read();
+  assert.deepEqual(
+    m!.contracts.map((c) => [c.id, c.due, c.status]),
+    [
+      [1, 5, 'paid'],
+      [19, 35, 'paid'],
+      [37, 65, 'working'],
+    ],
+  );
+  assert.equal(new Set(f.transfers.map((row) => row.id)).size, f.transfers.length);
+  assert.deepEqual(
+    f.transfers.filter((row) => row.kind === 'payroll').map((row) => row.day),
+    [30, 60],
+  );
+  assert.equal(m!.months![0]!.closing, m!.months![1]!.opening);
+  assert.equal(m!.months![1]!.profit, 2000 - 400 - overhead);
+});
+
+test('补救日用到期回款补齐欠款，月报留存欠薪快照，次月利润不重复计费', () => {
+  const s = openBusiness(initial('海岛', [], 40));
+  s.day = 30;
+  s.cash = 19500;
+  s.ledger.push({ day: 25, label: '前期投入', amount: -80500 });
+  s.market.contracts.push({
+    id: 12,
+    kind: 'service',
+    title: '海岛画廊',
+    amount: 2400,
+    cost: 400,
+    status: 'working',
+    due: 32,
+  });
+  s.economy.commissions.jobs.push({ offer: 12, due: 32, amount: 2400, provider: 'company' });
+  refreshBusiness(s);
+  const transfers: WorldTransfer[] = [];
+  const step = (state: State) =>
+    resolveTurn(state, plan(state, { kind: 'advance' }, 'end', 0), transfers);
+  let next = step(s);
+  assert.equal(next.market!.arrears, 500);
+  assert.equal(next.market!.months![0]!.profit, -100500);
+  next = step(next);
+  assert.equal(next.market!.arrears, 500);
+  next = step(next);
+  assert.equal(next.day, 33);
+  assert.equal(next.cash, 1900);
+  assert.equal(next.market!.arrears, 0);
+  assert.equal(next.closed, false);
+  assert.deepEqual(
+    transfers.filter((t) => t.kind === 'payroll').map((t) => [t.day, t.amount]),
+    [
+      [30, 1950000],
+      [32, 50000],
+    ],
+  );
+  while (next.day <= 60 && !next.closed) next = step(next);
+  const months = next.market!.months!;
+  assert.equal(months[0]!.arrears, 500);
+  assert.equal(months[1]!.expenses, 2400);
+  assert.equal(months[1]!.profit, 2400 - overhead);
+  assert.equal(months[0]!.profit + months[1]!.profit, next.market!.profit);
 });
 
 test('投标数据与私人判断仅限公司内部，员工不获取原单、种子或同行财务', () => {

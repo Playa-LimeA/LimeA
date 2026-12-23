@@ -5,12 +5,12 @@ export const marketActions = [
   z.strictObject({ kind: z.literal('buy-license') }),
   z.strictObject({
     kind: z.literal('bid'),
-    offer: z.number().int().positive().max(100),
+    offer: z.number().int().positive(),
     amount: z.number().int().min(0).max(100000),
   }),
   z.strictObject({
     kind: z.literal('list'),
-    project: z.number().int().positive().max(60),
+    project: z.number().int().positive(),
     paused: z.boolean(),
     price: z.number().int().min(0).max(999),
   }),
@@ -49,7 +49,19 @@ export interface MarketReport {
   released: number;
   headline: string;
 }
+/** 月末快照。收支按现金流，盈亏按工资房租实际归属月，补付不重算。 */
+export interface MonthReport {
+  day: number;
+  opening: number;
+  closing: number;
+  income: number;
+  expenses: number;
+  payroll: number;
+  arrears: number;
+  profit: number;
+}
 export interface MarketView {
+  months?: MonthReport[];
   held: number;
   wageReserve: number;
   arrears: number;

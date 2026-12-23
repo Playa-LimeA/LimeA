@@ -18,7 +18,7 @@ import {
   type HostingCommand,
   type HostingPlan,
 } from '../../../../../../../shared/games/limea-world/hosting';
-import { lastDay, type Project } from '../../../../../../../shared/games/limea-world/world';
+import type { Project } from '../../../../../../../shared/games/limea-world/world';
 import { Brand, money, useWords } from '../panels';
 import { picture } from '../pack';
 import type { CommercePageProps } from './commerce-desk';
@@ -176,15 +176,13 @@ function Names({ desk: { w }, go, send }: Panel) {
                     ? t('hostExpires', { day: d.until })
                     : t('hostRelease', { day: d.until + 2 })}
                 </span>
-                {d.until <= lastDay && (
-                  <button
-                    data-hosting="renew"
-                    disabled={w.cash - w.market.held < fee}
-                    onClick={() => send({ op: 'renew', lease: d.lease, price: fee })}
-                  >
-                    {t('hostRenew')} · {money(fee)}
-                  </button>
-                )}
+                <button
+                  data-hosting="renew"
+                  disabled={w.cash - w.market.held < fee}
+                  onClick={() => send({ op: 'renew', lease: d.lease, price: fee })}
+                >
+                  {t('hostRenew')} · {money(fee)}
+                </button>
               </div>
               {left <= 2 && (
                 <p className="wh-warning">
@@ -201,14 +199,8 @@ function Names({ desk: { w }, go, send }: Panel) {
                   })}
                 </p>
               )}
-              {((left > 0 && d.until <= lastDay) || d.policy) && (
-                <Automatic
-                  key={d.policy?.count}
-                  d={d}
-                  fee={fee}
-                  send={send}
-                  available={left > 0 && d.until <= lastDay}
-                />
+              {(left > 0 || d.policy) && (
+                <Automatic key={d.policy?.count} d={d} fee={fee} send={send} available={left > 0} />
               )}
             </article>
           );
@@ -346,7 +338,6 @@ function Cloud({ desk: { w }, go, send }: Panel) {
           {(Object.keys(hostingPlans) as HostingPlan[]).map((id) => {
             const p = hostingPlans[id],
               current = id === h.plan;
-            const canRenew = id !== 'free' && h.until <= lastDay;
             return (
               <div key={id} className={current ? 'wh-current' : ''}>
                 <h3>
@@ -356,14 +347,15 @@ function Cloud({ desk: { w }, go, send }: Panel) {
                 <p>{t('hostCapacity', { visits: p.visits, trials: p.trials })}</p>
                 <button
                   data-hosting-plan={id}
-                  disabled={(current && !canRenew) || w.cash - w.market.held < p.cost}
+                  disabled={(current && id === 'free') || w.cash - w.market.held < p.cost}
                   onClick={() => send({ op: 'plan', plan: id, price: p.cost })}
                 >
                   {current
                     ? id === 'free'
                       ? t('hostCurrent')
                       : (active ? t('hostExpires', { day: h.until }) : t('hostExpired')) +
-                        (canRenew ? ' · ' + t('hostRenew') : '')
+                        ' · ' +
+                        t('hostRenew')
                     : t('hostSwitch', { name: p.name })}
                 </button>
               </div>

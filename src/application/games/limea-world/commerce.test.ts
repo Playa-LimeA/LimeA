@@ -146,7 +146,7 @@ test('网站同日可直达，次日上索引，员工和玩家共用公开数�
     () => createWebLookup([], f.read(), true).lookup({ domain: host }),
     /game-unknown-world-site/,
   );
-  while (!f.read().closed) f.advance();
+  while (f.read().day < 33) f.advance();
   const end = f.read(),
     orders = orderDetails(end.commerce!.promotions),
     reports = end.market!.reports;
@@ -160,7 +160,11 @@ test('网站同日可直达，次日上索引，员工和玩家共用公开数�
     reports.reduce((n, r) => n + r.refunds, 0),
   );
   assert.equal(new Set(orders.map((o) => o.id)).size, orders.length);
-  assert.equal(end.market!.held, 0);
+  assert.equal(
+    end.market!.held,
+    reports.slice(-2).reduce((sum, r) => sum + r.sales, 0),
+  );
+  assert.ok(orders.some((o) => o.day > 30));
   assert.equal(
     end.ledger.reduce((n, r) => n + r.amount, 0),
     end.market!.profit,

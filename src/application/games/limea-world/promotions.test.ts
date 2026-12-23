@@ -9,6 +9,7 @@ import {
   type PromotionCommand,
 } from '../../../shared/games/limea-world/promotions.ts';
 import { initialCommerce } from './commerce.ts';
+import { trimBusinessHistory } from './business-history.ts';
 import { advanceBusiness, openBusiness, refreshBusiness } from './economy.ts';
 import { initial } from './rules.ts';
 import { adjustPromotion, createTraffic, clearPromotions } from './promotions.ts';
@@ -68,6 +69,36 @@ test('广告须落到本公司的在售产品，浏览不收费，停投立即�
   assert.deepEqual(sponsorPlacements(p, s.day), []);
   advance();
   assert.ok(!transfers.some((t) => t.kind === 'promotion'));
+});
+
+test('归档只合并超过 90 天的已结订单，原推广的退款与佣金不丢失、不重复', () => {
+  const { s, p, act, advance } = setup();
+  act(book);
+  for (let i = 0; i < 91; i++) advance();
+  const batch = { project: 1, host: target.host, campaign: 1, price: 100, commission: 5 };
+  const recent = { ...batch, day: 90, ids: ['pending'], refunds: [] };
+  p.orders = [{ ...batch, day: 1, ids: ['first', 'second', 'third'], refunds: ['second'] }, recent];
+  trimBusinessHistory(s);
+  trimBusinessHistory(s);
+  assert.deepEqual(p.orders, [recent]);
+  assert.deepEqual(p.campaigns[0]!.archived, { revenue: 200, orders: 3, refunds: 1, fees: 10 });
+  assert.equal(s.market.reports[0]!.day, 2);
+});
+
+test('本月停投不返还投放名额，次月可继续创建且保留唯一编号', () => {
+  const { s, p, act, advance } = setup(30);
+  for (let i = 1; i <= 48; i++) {
+    act(search);
+    act({ kind: 'promotion', action: 'stop', id: i });
+  }
+  assert.throws(() => act(search), /game-rule/);
+  advance();
+  assert.equal(s.day, 31);
+  act(search);
+  assert.equal(p.campaigns.at(-1)!.id, 49);
+  assert.equal(p.campaigns.at(-1)!.end, 60);
+  act({ kind: 'promotion', action: 'stop', id: 49 });
+  assert.equal(p.campaigns.at(-1)!.stopped, true);
 });
 
 test('每份需求只有一个搜索位置，按出价与相关度排序，点击费和视频展示费不突破预算', () => {
@@ -134,7 +165,9 @@ test('只冻结今天能支付的整次出价，暂停销售与月末工资优�
   assert.equal(p.campaigns[0]!.spent, 4);
   assert.equal(p.campaigns[0]!.held, 0);
   advance();
-  assert.equal(s.market.held, 0);
+  assert.equal(s.market.held, s.cash);
+  assert.equal(s.market.arrears, 19999);
+  assert.throws(() => act(search), /game-rule/);
   assert.equal(transfers.filter((t) => t.kind === 'promotion').length, 1);
   assert.ok(s.cash >= 0);
 });
@@ -218,18 +251,29 @@ test('博主首次履约前可撤销，过期链接不再获客，预留余额�
   assert.ok(s.market.held >= 0);
 });
 
-test('末日保留工资，清算日仅补结佣金，账本与流水守恒', () => {
-  const { s, p, act, advance, transfers } = setup(28);
+test('跨月档期不中断，旧单逐日结佣金，账本与流水守恒', () => {
+  const { s, p, act, advance, transfers } = setup(30);
   const initial = s.cash;
   act(book);
   act({ ...search, daily: 3000, total: 3000 });
-  for (let i = 0; i < 3; i++) advance();
-  assert.ok(s.closed);
+  advance();
+  assert.equal(s.closed, false);
+  assert.equal(s.day, 31);
+  assert.equal(p.campaigns[1]!.end, 30);
+  assert.equal(p.campaigns[0]!.end, 32);
+  assert.equal(sponsorPlacements(p, s.day).length, 1);
+  assert.ok(!transfers.some((t) => t.kind === 'commission'));
+  for (let i = 0; i < 4; i++) advance();
   const after = structuredClone(s);
-  clearPromotions(s, 32, transfers);
+  clearPromotions(s, 34, transfers);
   assert.deepEqual(s, after);
   assert.deepEqual(sponsorPlacements(p, s.day), []);
-  assert.equal(s.market.held, 0);
+  assert.equal(
+    s.market.held,
+    s.economy.pending.reduce((sum, b) => sum + b.total, 0),
+  );
+  assert.equal(transfers.filter((t) => t.kind === 'promotion' && t.to === 'blogA').length, 1);
+  assert.ok(transfers.some((t) => t.kind === 'commission'));
   assert.ok(p.campaigns.every((c) => !c.held));
   const net = transfers.reduce(
     (sum, t) => sum + (t.to === 'company' ? t.amount : t.from === 'company' ? -t.amount : 0),

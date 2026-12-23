@@ -1,12 +1,17 @@
 import { z } from 'zod';
 import { publicAuthors } from './brands.ts';
+import { monthStart } from './calendar.ts';
 
 const target = {
-  project: z.number().int().min(1).max(60),
+  project: z.number().int().positive(),
   host: z.string().trim().min(1).max(253),
 };
 const amount = z.number().int().min(1).max(100000);
 export const promotionLimit = 48;
+export function canPromote(campaigns: Campaign[], day: number) {
+  const first = monthStart(day);
+  return campaigns.filter((c) => c.start >= first).length < promotionLimit;
+}
 const create = z.strictObject({
   kind: z.literal('promotion'),
   action: z.literal('create'),
@@ -28,7 +33,7 @@ export const promotionCommand = z.discriminatedUnion('action', [
   z.strictObject({
     kind: z.literal('promotion'),
     action: z.literal('stop'),
-    id: amount.max(promotionLimit),
+    id: z.number().int().positive(),
   }),
 ]);
 export type PromotionCommand = z.infer<typeof promotionCommand>;
@@ -78,6 +83,7 @@ export function emptyReach(): Reach {
   return { impressions: 0, clicks: 0, visits: 0, broken: 0, blocked: 0, attempts: 0, trials: 0 };
 }
 export interface Campaign extends Reach {
+  archived?: { revenue: number; orders: number; refunds: number; fees: number };
   id: number;
   placement: Placement;
   author?: Creator;

@@ -145,7 +145,7 @@ function finish(
         h.status !== 'done' ||
         h.kind !== 'proposal' ||
         h.proposalId ||
-        !canPropose(next.projects) ||
+        !canPropose(next.projects, next.day) ||
         draft.author !== h.to
       )
         throw new GameCenterError('game-rule');
@@ -191,7 +191,10 @@ function dispatch(s: State, t: Turn, cmd: Action, seat: StaffRole, spare: number
   );
   const roles = eligible.filter((r) => !target || r === target);
   const canSend =
-    kind !== 'directory' && spare > 0 && roles.length > 0 && (!proposal || canPropose(s.projects));
+    kind !== 'directory' &&
+    spare > 0 &&
+    roles.length > 0 &&
+    (!proposal || canPropose(s.projects, s.day));
   const canQuery = spare > (canSend ? 1 : 0);
   const roster = staff
     .filter((r) => member(s, r))
@@ -259,7 +262,7 @@ function dispatch(s: State, t: Turn, cmd: Action, seat: StaffRole, spare: number
 function respond(s: State, t: Turn, h: Handoff, seat: StaffRole, spare: number) {
   const receiver = seat === h.to;
   const canDraft =
-    receiver && h.kind === 'proposal' && seat !== 'assistant' && canPropose(s.projects);
+    receiver && h.kind === 'proposal' && seat !== 'assistant' && canPropose(s.projects, s.day);
   const replies: ReplyMessage['kind'][] = ['ask_owner'];
   if (receiver) {
     replies.push('deliver');

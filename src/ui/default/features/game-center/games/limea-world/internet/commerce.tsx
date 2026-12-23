@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { detailDays } from '../../../../../../../shared/games/limea-world/calendar';
 import {
   commerceHosts,
   shopVendors,
@@ -79,6 +80,7 @@ function Sales({ desk: { w }, go }: CommercePageProps) {
   return (
     <div className="lw-market-spread">
       <section className="ws-list">
+        <small>{t('marketDetailDays', { n: detailDays })}</small>
         {history.length > 0 && (
           <div className="lw-line">
             <input

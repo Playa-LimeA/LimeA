@@ -1,5 +1,5 @@
+import { monthEnd } from '../../../../../../shared/games/limea-world/calendar';
 import {
-  lastDay,
   approvalProblem,
   monthlyPayroll,
   projectSchedule,
@@ -21,7 +21,7 @@ function shortTitle(title: string) {
 
 export function chatTopics(w: WorldView, room: ChatRoom, t: ReturnType<typeof useWords>): Topic[] {
   if (w.closed) return [];
-  const dates = { day: w.day, end: lastDay };
+  const dates = { day: w.day, end: monthEnd(w.day) };
   const cash = () =>
     topic(
       'money',

@@ -12,7 +12,7 @@ import { shopCommand, type Commerce } from './commerce.ts';
 import { hostingCommand } from './hosting.ts';
 import { promotionCommand } from './promotions.ts';
 import { marketActions, type MarketView, type MarketOffer } from './market.ts';
-import { lastDay } from './calendar.ts';
+import { lastDay, monthEnd, monthStart } from './calendar.ts';
 import {
   canAssign,
   departmentStaff,
@@ -64,7 +64,7 @@ const assignment = z.strictObject({
 });
 export type Assignment = z.infer<typeof assignment>;
 const id = z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/);
-const project = z.number().int().min(1).max(10000);
+const project = z.number().int().positive();
 const channel = z.enum(channels);
 const command = z.discriminatedUnion('kind', [
   directorCommand,
@@ -139,6 +139,8 @@ export const worldRequestSchema = z.discriminatedUnion('op', [
 export type WorldRequest = z.infer<typeof worldRequestSchema>;
 export interface Project {
   id: number;
+  /** 未记录提案日期的旧项目都属于首月。 */
+  proposedDay?: number;
   title: string;
   author: Role;
   kind: 'content' | 'product';
@@ -160,8 +162,15 @@ export interface Project {
   revenue: number;
   followers: number;
 }
-export function canPropose(projects: Project[]) {
-  return projects.length < 60 && projects.filter((p) => p.status === 'idea').length < 6;
+export function monthlyProposalLimitReached(projects: Project[], day: number) {
+  const first = monthStart(day);
+  return projects.filter((p) => (p.proposedDay ?? 1) >= first).length >= 60;
+}
+export function canPropose(projects: Project[], day: number) {
+  return (
+    !monthlyProposalLimitReached(projects, day) &&
+    projects.filter((p) => p.status === 'idea').length < 6
+  );
 }
 
 export function projectDue(w: Pick<World, 'day' | 'market'>, days: number) {
@@ -179,10 +188,10 @@ export function projectSchedule(w: SchedulingWorld, p: Project, workers = 1) {
 }
 
 export function accruedWages(w: Pick<World, 'staffing' | 'day'>) {
-  return staffWages(w.staffing, Math.min(w.day, lastDay));
+  return staffWages(w.staffing, w.day);
 }
-export function monthlyPayroll(w: Pick<World, 'staffing'>) {
-  return overhead + staffWages(w.staffing, lastDay);
+export function monthlyPayroll(w: Pick<World, 'staffing' | 'day'>) {
+  return overhead + staffWages(w.staffing, monthEnd(w.day));
 }
 export function offerRole(kind: MarketOffer['kind']) {
   return kind === 'service' ? 'studio' : 'growth';
@@ -233,7 +242,7 @@ export function approvalProblem(
 ) {
   if (p.cost > w.cash - (w.market?.held ?? 0)) return 'noMoney';
   const schedule = projectSchedule(w, p, workers);
-  if (schedule.due > lastDay) return 'late';
+  if (!w.market && schedule.due > lastDay) return 'late';
   if (w.staffing) {
     if (!schedule.workerIds.length || schedule.workerIds.length !== (workers ?? 1))
       return 'occupied';

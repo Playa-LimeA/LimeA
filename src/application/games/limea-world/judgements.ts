@@ -3,7 +3,7 @@ import { z } from 'zod';
 import type { Judgement, JudgementRole } from '../../../shared/games/limea-world/judgements.ts';
 import { topicOf } from '../../../shared/games/limea-world/promotions.ts';
 import { channelNames } from '../../../shared/games/limea-world/brands.ts';
-import { lastDay, type Project, type World } from '../../../shared/games/limea-world/world.ts';
+import type { Project, World } from '../../../shared/games/limea-world/world.ts';
 import { workKey, workSubject } from './demand.ts';
 
 type Evidence = { id: string; text: string; offer?: { name: string; price: number } };
@@ -147,7 +147,7 @@ function eventFor(
 }
 
 export function judgementBatches(s: World): JudgementBatch[] {
-  if (!s.director || !s.market || s.closed || s.day > lastDay) return [];
+  if (!s.director || !s.market || s.closed) return [];
   const history = s.director.judgements;
   const latest = new Map(history.map((j) => [j.project, j]));
   const batches = new Map<JudgementRole, JudgementBatch>();
@@ -199,7 +199,7 @@ function record(batch: JudgementBatch, item: Case) {
     key: item.key,
     role: batch.role,
     day: batch.day,
-    until: Math.min(lastDay, batch.day + 2),
+    until: batch.day + 2,
     project: item.project,
     title: item.title,
     price: item.price,

@@ -1,9 +1,12 @@
 import { callsLeft, type Usage } from '../../../shared/games/limea-world/director.ts';
+import { graceDays, monthEnd, monthStart } from '../../../shared/games/limea-world/calendar.ts';
+import { trimBusinessHistory } from './business-history.ts';
 import {
   approvalProblem,
   projectSchedule,
   monthlyPayroll,
   canPropose,
+  monthlyProposalLimitReached,
   channels,
   initialCash,
   lastDay,
@@ -194,6 +197,7 @@ export function pitch(s: State, author: Role, answer?: Brief, starter?: (typeof 
   const cost = answer?.cost ?? (content ? 3000 : 9000);
   const p: Project = {
     id: n + 1,
+    proposedDay: s.day,
     title: answer?.title ?? (n >= 4 ? `${title} · ${n + 1}` : title),
     description: answer?.note ?? description,
     ...(readme ? { readme } : {}),
@@ -238,7 +242,7 @@ export function plan(s: State, cmd: Intent, id: string, calls: number, usage?: U
   requireRule(!s.closed);
   let roles: Role[] = [];
   if (cmd.kind === 'pitch') {
-    requireRule(canPropose(s.projects));
+    requireRule(canPropose(s.projects, s.day));
     roles = [cmd.role];
   } else if (cmd.kind === 'advance') roles = dayRoles(s);
   else if (cmd.kind === 'ask') roles = cmd.role === 'meeting' ? [...staff] : [cmd.role];
@@ -315,6 +319,10 @@ function localAdvice(s: State, role: Role) {
   const reserve = s.cash - payroll - (s.market ? s.market.held - s.market.wageReserve : 0);
   if (s.market && role === 'assistant') {
     const m = s.market;
+    if (m.arrears) {
+      const deadline = monthStart(s.day) + graceDays - 1;
+      return `上月工资与房租还差 **${m.arrears} 元**，最晚第 ${deadline} 天收工时补齐。可用资金已冻结，已接项目继续履约，回款会自动补缴。到期仍欠款，公司将停止经营。`;
+    }
     const last = m.reports.at(-1);
     const job = m.offers.find((o) => !o.blocked && !o.bid);
     return [
@@ -349,7 +357,7 @@ function localAdvice(s: State, role: Role) {
   if (role === 'growth')
     return `${hot}当前热度更高。先发小规模演示，别把浏览量当成成交。已有 ${s.followers} 人关注我们。`;
   if (role === 'studio')
-    return `还有 ${lastDay - s.day} 天发薪。${reserve < 10000 ? '控制成本，暂缓新开发。' : '可以并行做内容和工具，给每位负责人留足工期。'}`;
+    return `第 ${monthEnd(s.day)} 天发薪。${reserve < 10000 ? '控制成本，暂缓新开发。' : '可以并行做内容和工具，给每位负责人留足工期。'}`;
   if (role === 'product' && idea)
     return `《${idea.title}》需要 ${projectSchedule(s, idea).days} 天。${idea.price ? '至少要卖出 ' + Math.ceil(idea.cost / idea.price) + ' 份才够本。' : '得先拿到品牌合作才能覆盖制作费。'}`;
   return `预留 ${payroll} 元工资与房租后还剩 ${reserve} 元。${active(s).length} 个项目执行中，${idea ? '有提案等待决定。' : '可向团队征集新提案。'}`;
@@ -397,7 +405,7 @@ export function canSubmitProposal(s: State, t: Turn, role: Role) {
   if (
     t.command.kind !== 'ask' ||
     isFollowup(t) ||
-    !canPropose(s.projects) ||
+    !canPropose(s.projects, s.day) ||
     postRequest(t) ||
     publicResearch(s, t)
   )
@@ -524,17 +532,16 @@ function talk(s: State, t: Turn, transfers: WorldTransfer[]) {
     const draft = handled ? undefined : t.answers[line.role]?.proposal;
     const author = draft?.author ?? (line.role === speaker ? local : undefined);
     if (author) {
-      if (canPropose(s.projects)) {
+      if (canPropose(s.projects, s.day)) {
         const project = pitch(s, author, draft && { ...draft, note: draft.description });
         line.proposalId = project.id;
         if (!draft)
           line.text = `我选了一份本地样例《${project.title}》，预算 **${project.cost} 元**，工期 ${project.days} 天。请看提案。`;
         record(s, t, line.role, project.title, 'pitch', '对话征集');
       } else {
-        line.text =
-          s.projects.length >= 60
-            ? '本局已达到 60 个项目的上限。'
-            : '已有 6 份待决定的提案，先处理一份再来征集吧。';
+        line.text = monthlyProposalLimitReached(s.projects, s.day)
+          ? '本月已达到 60 个项目的上限。'
+          : '已有 6 份待决定的提案，先处理一份再来征集吧。';
       }
     }
     record(s, t, line.role, '已回复', 'talk', line.room === 'meeting' ? '远程会议' : '单独咨询');
@@ -671,6 +678,7 @@ export function businessCommand(
   const s = structuredClone(prev);
   requireRule(isBusiness(s) && !s.closed && !s.taskState);
   if (cmd.kind === 'hire') {
+    requireRule(!s.market.arrears);
     const candidate = candidates.find((person) => person.id === cmd.candidate);
     requireRule(s.staffing && candidate && !s.staffing.hires.some((h) => h.id === candidate.id));
     s.staffing.hires.push({ ...candidate, hiredDay: s.day });
@@ -692,8 +700,10 @@ export function resolveTurn(prev: State, t: Turn, transfers: WorldTransfer[] = [
       talk(s, t, transfers);
       break;
     case 'advance':
-      if (isBusiness(s)) advanceBusiness(s, transfers);
-      else nextDay(s, t);
+      if (isBusiness(s)) {
+        advanceBusiness(s, transfers);
+        trimBusinessHistory(s);
+      } else nextDay(s, t);
       break;
     case 'pitch': {
       const p = pitch(s, cmd.role, t.answers[cmd.role]);

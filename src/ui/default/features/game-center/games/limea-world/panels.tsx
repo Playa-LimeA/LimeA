@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { ChevronRight } from 'lucide-react';
+import { detailDays } from '../../../../../../shared/games/limea-world/calendar';
 import {
   initialCash,
   overhead,
@@ -117,23 +118,30 @@ export function Saves({ client }: { client: Client }) {
 export type Props = { client: Client; w: WorldView };
 function CashChart({ w }: { w: WorldView }) {
   const t = useWords();
-  // 经营挑战在第 30 天结束后仍可能有旧单清算流水。
+  // 旧挑战的清算流水可能晚于经营截止日。长期经营仅绘制近期余额。
   const end = w.ledger.reduce((day, row) => Math.max(day, row.day), w.day);
-  const balances = Array<number>(end + 1).fill(0);
+  const start = Math.max(0, end - detailDays);
+  const days = end - start;
+  const balances = Array<number>(days + 1).fill(0);
   balances[0] = initialCash;
-  for (const row of w.ledger) balances[row.day] = balances[row.day]! + row.amount;
-  for (let i = 1; i <= end; i++) balances[i] = balances[i]! + balances[i - 1]!;
-  const low = Math.min(initialCash - 1000, ...balances);
-  const high = Math.max(initialCash + 1000, ...balances);
-  const x = (day: number) => (1000 * day) / end;
+  for (const row of w.ledger) {
+    const index = Math.max(0, row.day - start);
+    balances[index] = balances[index]! + row.amount;
+  }
+  for (let i = 1; i <= days; i++) balances[i] = balances[i]! + balances[i - 1]!;
+  const base = balances[0]!;
+  const low = Math.min(base - 1000, ...balances);
+  const high = Math.max(base + 1000, ...balances);
+  const x = (day: number) => (1000 * day) / days;
   const y = (cash: number) => 100 - ((cash - low) * 90) / (high - low);
   const points = balances.map((cash, i) => x(i) + ',' + y(cash)).join(' ');
+  const first = start ? t('day', { n: start }) : t('initial');
   return (
     <div className="lw-curve">
       <div className="lw-between">
         <b>{t('trend')}</b>
         <small>
-          {t('initial')} {money(initialCash)}
+          {first} {money(base)}
         </small>
       </div>
       <svg viewBox="0 0 1000 110" preserveAspectRatio="none" role="img" aria-label={t('trend')}>
@@ -143,14 +151,7 @@ function CashChart({ w }: { w: WorldView }) {
             <stop offset="1" stopColor="var(--lw-accent-ink)" stopOpacity="0" />
           </linearGradient>
         </defs>
-        <line
-          x1="0"
-          x2="1000"
-          y1={y(initialCash)}
-          y2={y(initialCash)}
-          stroke="#6a8b944f"
-          strokeDasharray="5 6"
-        />
+        <line x1="0" x2="1000" y1={y(base)} y2={y(base)} stroke="#6a8b944f" strokeDasharray="5 6" />
         <polygon fill="url(#lw-area)" points={'0,110 ' + points + ' 1000,110'} />
         <polyline
           fill="none"
@@ -160,15 +161,15 @@ function CashChart({ w }: { w: WorldView }) {
           points={points}
         />
         {balances.map((cash, i) => (
-          <rect key={i} x={x(i) - 500 / end} width={1000 / end} height="110" fill="transparent">
+          <rect key={i} x={x(i) - 500 / days} width={1000 / days} height="110" fill="transparent">
             <title>
-              {i ? t('day', { n: i }) : t('initial')} · {money(cash)}
+              {i ? t('day', { n: start + i }) : first} · {money(cash)}
             </title>
           </rect>
         ))}
       </svg>
       <div className="lw-between">
-        <small>{t('initial')}</small>
+        <small>{first}</small>
         <small>
           {t('day', { n: end })} · {money(w.cash)}
         </small>
@@ -222,6 +223,7 @@ export function CashRecords({ w }: Pick<Props, 'w'>) {
     <>
       <CashChart w={w} />
       <h4>{t('deal')}</h4>
+      {w.day > detailDays && <small>{t('marketOldCash', { n: detailDays })}</small>}
       {!w.ledger.length && <p>{t('noLedger')}</p>}
       {w.ledger
         .slice()

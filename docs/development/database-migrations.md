@@ -142,3 +142,4 @@
 |  133 | `0133_context_pressure_compaction_schema` | 重建压力裁剪标记表主键并调整步骤检查点外键。                       |
 |  134 | `0134_image_generation_protocols`         | 扩展图像生成服务配置，记录协议、参考图传输方式、张数上限与清晰度。 |
 |  135 | `0135_world_transfers`                    | 记录澄湾商业市场逐笔收付与原单退款，随动作和对局级联删除。         |
+|  136 | `0136_world_transfer_days`                | 放宽澄湾流水日期约束，支持跨月连续经营，保留旧流水和退款关联。     |

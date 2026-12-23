@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { lastDay } from './calendar.ts';
+import { monthStart } from './calendar.ts';
 import type { Role, World } from './world.ts';
 
 export const departments = ['product', 'studio', 'growth'] as const;
@@ -24,7 +24,7 @@ export const candidates: readonly Candidate[] = [
 
 const reviewDays = 6;
 const responseDays = 3;
-const day = z.number().int().min(1).max(lastDay);
+const day = z.number().int().positive();
 const hireSchema = z.strictObject({
   id: z.string(),
   role: z.enum(departments),
@@ -35,7 +35,7 @@ const hireSchema = z.strictObject({
 });
 const careSchema = z.strictObject({
   energy: z.number().int().min(0).max(100),
-  daysWorked: z.number().int().min(0).max(lastDay),
+  daysWorked: z.number().int().nonnegative(),
   resting: z.boolean().optional(),
   raiseDue: day.optional(),
   raisedDay: day.optional(),
@@ -122,14 +122,16 @@ export function raiseAmount(wage: number) {
   return Math.ceil(wage / 5);
 }
 
-/** 从入职日到离职日都计薪。新日薪只适用于加薪当天及以后。 */
+/** 只计当月截至 through 的工资。入离职当天均计薪，加薪当天起按新日薪。 */
 export function staffWages(staffing: Staffing | undefined, through: number) {
   if (!staffing) return 0;
+  const first = monthStart(through);
   return staffing.hires.reduce((sum, hire) => {
     const care = staffing.care?.[hire.id];
-    const end = Math.min(through, care?.leftDay ?? lastDay);
-    const paidDays = Math.max(0, end - hire.hiredDay + 1);
-    const raisedDays = care?.raisedDay ? Math.max(0, end - care.raisedDay + 1) : 0;
+    const start = Math.max(first, hire.hiredDay);
+    const end = Math.min(through, care?.leftDay ?? through);
+    const paidDays = Math.max(0, end - start + 1);
+    const raisedDays = care?.raisedDay ? Math.max(0, end - Math.max(start, care.raisedDay) + 1) : 0;
     return sum + paidDays * hire.dailyWage + raisedDays * raiseAmount(hire.dailyWage);
   }, 0);
 }
@@ -154,7 +156,7 @@ export function careAction(w: World, kind: 'rest' | 'raise', workerId: string) {
     if (!canRest(worker)) return false;
     writableCare(w.staffing, workerId).resting = true;
   } else {
-    if (kind !== 'raise' || !canRaise(worker)) return false;
+    if (kind !== 'raise' || w.market?.arrears || !canRaise(worker)) return false;
     const care = writableCare(w.staffing, workerId);
     care.raisedDay = w.day;
     delete care.raiseDue;
@@ -176,8 +178,7 @@ export function closeStaffDay(w: World) {
     } else if (worker.assignment.kind !== 'bid') {
       care.energy = Math.max(0, care.energy - 14);
       care.daysWorked++;
-      if (canRaise(worker) && care.daysWorked === reviewDays && w.day + responseDays <= lastDay)
-        care.raiseDue = w.day + responseDays;
+      if (canRaise(worker) && care.daysWorked === reviewDays) care.raiseDue = w.day + responseDays;
     }
     if (care.raiseDue && w.day >= care.raiseDue) {
       delete care.raiseDue;
@@ -220,6 +221,8 @@ export function validStaffing(w: World) {
   if (w.projects.some((p) => p.workerIds !== undefined && !Array.isArray(p.workerIds)))
     return false;
   const managers = new Set(departments.map((role) => supervisor(w, role).id));
+  // 停业后不再开新的一天，员工记录已经包含停业当天的劳动和答复期限。
+  const settledThrough = w.closed ? w.day : w.day - 1;
   for (const [id, record] of Object.entries(care)) {
     if (!careSchema.safeParse(record).success) return false;
     const hire = hires.find((h) => h.id === id);
@@ -231,11 +234,13 @@ export function validStaffing(w: World) {
     if (raisedDay && (raisedDay < start || raisedDay > w.day)) return false;
     if (
       raiseDue &&
-      (raiseDue < firstDeadline || raiseDue < w.day || raiseDue >= w.day + responseDays)
+      (raiseDue < firstDeadline ||
+        raiseDue <= settledThrough ||
+        raiseDue > settledThrough + responseDays)
     )
       return false;
     if ((raiseDue || leaving || leftDay) && daysWorked < reviewDays) return false;
-    if (leaving && w.day <= firstDeadline) return false;
+    if (leaving && settledThrough < firstDeadline) return false;
     if (leftDay && (leftDay < firstDeadline || leftDay > w.day)) return false;
     if ([raisedDay, raiseDue, leaving, leftDay].filter(Boolean).length > 1) return false;
     const work = assignment(w, id);

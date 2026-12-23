@@ -310,7 +310,7 @@ test('合作须确认标准合同的全部条款，缺项给可用报价，混�
   }
   assert.equal(s.delegation!.tickets.length, 0);
   assert.equal(s.commerce!.promotions.campaigns.length, 0);
-  assert.equal(request({ ...s, day: 29 }, review)?.kind, 'clarify');
+  assert.equal(request({ ...s, day: 29 }, review)?.kind, 'order');
   assert.equal(request({ ...s, cash: 399 }, video)?.kind, 'clarify');
 });
 
@@ -355,6 +355,15 @@ test('博主授权只预留制作费，佣金单列。执行时重验在售价�
       ['blogB', s.day + 1, 'apps.world'],
     ],
   );
+});
+
+test('次月广告委托按新的月底截止，拒绝已过期的天数', () => {
+  const s = launch();
+  s.day = 31;
+  assert.equal(request(s, ad.replace('月底', '第30天'))?.kind, 'clarify');
+  ask(s, ad.replace('月底', '第60天'));
+  const result = act(s, 'execute');
+  assert.equal(result.commerce!.promotions.campaigns[0]!.end, 60);
 });
 
 test('广告要求明确出价、商品、期限和预算，锁定官网版本和每日资金', () => {

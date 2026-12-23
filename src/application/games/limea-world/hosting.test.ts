@@ -160,6 +160,25 @@ test('按日结算只在开市扣一次续费，连续解析不掉索引，限�
   );
 });
 
+test('跨月自动续费不中断，次月还能续域名与托管', () => {
+  const { h, run, day, transfers } = company();
+  day(24);
+  run(register);
+  run({ op: 'automatic', lease: 1, policy: { cap: 199, count: 1, floor: 0 } });
+  run({ op: 'plan', plan: 'basic', price: 100 });
+  day(31);
+  day(31);
+  assert.equal(h.domains[0]!.until, 38);
+  run({ op: 'renew', lease: 1, price: 199 });
+  run({ op: 'plan', plan: 'basic', price: 100 });
+  assert.equal(h.domains[0]!.until, 45);
+  assert.equal(h.until, 38);
+  assert.deepEqual(
+    transfers.filter((row) => row.kind === 'renew').map((row) => row.day),
+    [31, 31],
+  );
+});
+
 test('托管套餐共享容量，到期停止访问，切换免费托管保留原版本和域名', () => {
   const { s, h, run, day, sites, transfers } = company();
   s.projects[0]!.status = 'sold';

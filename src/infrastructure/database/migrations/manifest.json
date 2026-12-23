@@ -643,5 +643,10 @@
     "id": "0135_world_transfers",
     "file": "0135_world_transfers.sql",
     "sha256": "91020369c3ea0afbde6f13e51f2f3387fa560f4ca7b81b66f751e18afd31309e"
+  },
+  {
+    "id": "0136_world_transfer_days",
+    "file": "0136_world_transfer_days.sql",
+    "sha256": "fe3639e3601b013487cc647c8483245b1733da73365caf4b8558d516fa2824f1"
   }
 ]

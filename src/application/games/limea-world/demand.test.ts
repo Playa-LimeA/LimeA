@@ -37,19 +37,23 @@ const video: Project = {
   due: 2,
 };
 
-function replay(listings: readonly Project[], seed = 1) {
+function replay(listings: readonly Project[], seed = 1, length = 30) {
   const state = initialDemand();
-  return Array.from({ length: 32 }, (_, i) => {
+  return Array.from({ length }, (_, i) => {
     const day = i + 1;
     return settleDemand(state, { day, seed, listings: listings.filter((p) => p.due <= day) });
   });
 }
 
-test('三千份修图任务分三个阶段进入，余数发在每段最前面，清算日没有新需求', () => {
-  const daily = Array.from({ length: 32 }, (_, i) => photoDemand(i + 1));
+test('每月三千份修图任务分三个阶段进入，余数发在每段最前面', () => {
+  const daily = Array.from({ length: 30 }, (_, i) => photoDemand(i + 1));
   assert.deepEqual(daily.slice(0, 7), [172, 172, 172, 171, 171, 171, 171]);
   assert.deepEqual(daily.slice(7, 20), [...Array(5).fill(116), ...Array(8).fill(115)]);
-  assert.deepEqual(daily.slice(20), [...Array(10).fill(30), 0, 0]);
+  assert.deepEqual(daily.slice(20), Array(10).fill(30));
+  assert.deepEqual(
+    daily,
+    Array.from({ length: 30 }, (_, i) => photoDemand(i + 31)),
+  );
   assert.equal(
     daily.reduce((sum, n) => sum + n),
     3000,
@@ -87,9 +91,8 @@ test('整月动态跟随开源进度，作者连载和社区消息在同一局�
         ],
       );
       const seen = new Set<string>();
-      for (const [i, { news, openSource }] of days.entries()) {
-        if (i >= 30) assert.equal(news.length, 0);
-        else assert.ok(news.length === 1 || news.length === 2);
+      for (const { news, openSource } of days) {
+        assert.ok(news.length === 1 || news.length === 2);
         for (const { text } of news) {
           assert.ok(text.trim());
           assert.ok(!seen.has(text), text);
@@ -179,12 +182,13 @@ test('无人经营时对手照常成交、降价和退场，关店后仍从受�
   const buyers = new Set<string>();
   let afterExit = false;
   let paid = 0;
+  let budget = initialDemand().adBudget;
   for (let day = 1; day <= 32; day++) {
+    if (day === 31) budget += initialDemand().adBudget - state.adBudget;
     const result = settleDemand(state, { day, seed: 1, listings: [] });
     assert.equal(result.sales.length, 0);
     assert.ok(result.transfers.length < 2000);
-    if (day <= 30) assert.ok(result.news.length > 0 && result.news.length <= 2);
-    else assert.ok(result.transfers.every((t) => t.kind === 'refund'));
+    assert.ok(result.news.length > 0 && result.news.length <= 2);
     for (const t of result.transfers) {
       assert.ok(Number.isInteger(t.amount) && t.amount > 0);
       if (t.kind === 'sale') {
@@ -213,13 +217,13 @@ test('无人经营时对手照常成交、降价和退场，关店后仍从受�
       assert.ok(account.cash >= 0);
     }
   }
-  assert.ok(sales.size > 0 && sales.size < 3000);
-  assert.ok(afterExit && state.rivals.every((r) => !r.pending.length));
+  assert.ok(sales.size > 0 && sales.size < 3344);
+  assert.ok(afterExit && state.rivals.every((r) => r.active || !r.pending.length));
   assert.ok(state.rivals[1].price < initialDemand().rivals[1].price);
-  assert.equal(paid, (initialDemand().adBudget - state.adBudget) * 100);
+  assert.equal(paid, (budget - state.adBudget) * 100);
 });
 
-test('免费单张插件只发布一次，单张工具的成交率下降，末日退货如期清算', () => {
+test('免费单张插件只发布一次，单张工具的成交率下降，月末原单在次月如期退款', () => {
   const basic = {
     ...photo,
     title: '随手修图',
@@ -228,7 +232,7 @@ test('免费单张插件只发布一次，单张工具的成交率下降，末�
     price: 19,
     cost: 2400,
   };
-  const days = replay([basic], 4);
+  const days = replay([basic], 4, 32);
   assert.equal(days.flatMap((d) => d.news).filter((n) => n.text.includes('通过测试')).length, 1);
   assert.ok(!days[1].openSource && days.slice(4).every((d) => d.openSource));
   const conversion = (segment: typeof days) => {
@@ -236,7 +240,9 @@ test('免费单张插件只发布一次，单张工具的成交率下降，末�
     return sales.reduce((n, s) => n + s.orders, 0) / sales.reduce((n, s) => n + s.reach, 0);
   };
   assert.ok(conversion(days.slice(0, 2)) > conversion(days.slice(9, 20)));
-  assert.ok(days[31].transfers.some((t) => t.kind === 'refund'));
+  const ids = new Set(days[29].transfers.filter((t) => t.kind === 'sale').map((t) => t.id));
+  assert.ok(days[31].transfers.some((t) => t.kind === 'refund' && ids.has(t.reference!)));
+  assert.ok(days[31].transfers.some((t) => t.kind === 'sale'));
 });
 
 test('跨渠道比价只扣一次钱，退款原单都能对应到这位顾客的真实付款', () => {
@@ -337,4 +343,11 @@ test('分成只来自当日广告实收，出资耗尽后仍可观看但不能�
   const next = settleDemand(state, { ...input, day: 4 });
   assert.ok(next.sales[0].reach > 0 && !next.sales[0].income);
   assert.ok(!next.transfers.some((t) => t.kind === 'share' || t.kind === 'advertising'));
+  const renewed = settleDemand(state, { ...input, day: 31 });
+  assert.ok(renewed.sales[0].income > 0);
+  assert.equal(
+    state.adBudget * 100,
+    initialDemand().adBudget * 100 -
+      renewed.transfers.find((t) => t.kind === 'advertising')!.amount,
+  );
 });

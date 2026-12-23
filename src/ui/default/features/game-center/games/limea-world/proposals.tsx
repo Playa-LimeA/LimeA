@@ -110,7 +110,7 @@ export function Projects({ w, client, ideas, selected, onSelect }: ProjectsProps
   const t = useWords();
   const projects = w.projects.filter((p) => (p.status === 'idea') === ideas).reverse();
   const current = projects.find((p) => p.id === selected);
-  const accepting = canPropose(w.projects);
+  const accepting = canPropose(w.projects, w.day);
   const list = useRef<HTMLDivElement>(null);
   const previous = useRef<number | null>(null);
   useLayoutEffect(() => {

@@ -35,7 +35,8 @@ import { createWorldService } from './service.ts';
 import { canSubmitProposal, initial, plan, resolveTurn, type Intent } from './rules.ts';
 import { decisionTarget } from './proposal-decision.ts';
 import { revisionTarget, validateRevision } from './proposal-revision.ts';
-import { materials, prompt, responseFor } from './agents.ts';
+import { decisionReply, materials, prompt, responseFor } from './agents.ts';
+import { openBusiness } from './economy.ts';
 
 const output = {
   title: '试售',
@@ -114,7 +115,7 @@ async function fixture(t: TestContext, request: GameModelGateway['request']) {
     },
   };
 }
-test('同一动作重放、过期序号、月结与重开共用真实存档', async (t) => {
+test('旧版一次性销售原型保留原结局，动作重放、过期序号与重开共用真实存档', async (t) => {
   const f = await fixture(t, async () => assert.fail());
   const start = await f.run({ op: 'create-match', company: '海岛', assignments: [] });
   const cmd = { kind: 'approve', project: 1, channel: 'forum' } as const;
@@ -447,7 +448,7 @@ test('会议中的提案随整轮落盘，取消撤销暂存，重开后只重�
   );
 });
 
-test('本地模拟只响应本轮明确的征集，单轮只交一份，遵守项目总数上限', () => {
+test('本地模拟只响应本轮明确的征集，单轮只交一份，遵守月度项目上限', () => {
   let state = initial('海岛', [], 123);
   function ask(text: string) {
     const turn = plan(state, { kind: 'ask', role: 'meeting', text }, randomUUID(), 0);
@@ -494,6 +495,29 @@ test('本地模拟只响应本轮明确的征集，单轮只交一份，遵守�
   );
   assert.equal(canSubmitProposal(state, turn, 'product'), false);
   assert.equal(resolveTurn(state, turn).projects.length, 60);
+});
+
+test('上月已满 60 份的旧档可在新月提交并批准第 61 号，工具仍须匹配指定编号', () => {
+  const state = openBusiness(initial('海岛', [], 123));
+  state.projects = Array.from({ length: 60 }, (_, i) => {
+    const p = { ...state.projects[0]!, id: i + 1, status: 'rejected' as const };
+    delete p.proposedDay;
+    return p;
+  });
+  const pitch = { kind: 'pitch', role: 'product' } as const;
+  assert.throws(() => plan(state, pitch, 'prior', 0), /game-rule/);
+  state.day = 31;
+  const next = resolveTurn(state, plan(state, pitch, 'new', 0));
+  assert.equal(next.projects.at(-1)!.proposedDay, 31);
+  const turn = plan(next, { kind: 'ask', role: 'product', text: '批准 #61' }, 'approval', 0);
+  const confirm = (projectId: number) =>
+    decisionReply(next, turn, 'product', 'approve', { projectId, note: '按原计划开工。' });
+  assert.throws(() => confirm(60), /game-decision-unavailable/);
+  const { reply, approval } = confirm(61);
+  turn.answers.product = { ...reply, approval };
+  const approved = resolveTurn(next, turn);
+  assert.equal(approved.projects.at(-1)!.status, 'active');
+  assert.equal(approved.cash, next.cash - next.projects.at(-1)!.cost);
 });
 
 test('私聊只调整原卡片的预算和工期，修订回执独立存档，审批按最新金额扣款', async (t) => {
@@ -2044,6 +2068,70 @@ const directorNewGame = {
   assignments: [],
 } as const;
 
+test(
+  '商业存档逐月扣薪，重放、暂停与重启都不会重复扣款，欠薪两天后才停业',
+  worldPackTest,
+  async (t) => {
+    const f = await fixture(t, async () => assert.fail());
+    const webCatalog = await directorCatalog();
+    let w = await f.run({ ...directorNewGame, webCatalog, assignments: [] });
+    const advance = { kind: 'advance' } as const;
+    for (let month = 1; month <= 6; month++) {
+      const end = month * 30;
+      while (w.day < end) w = await f.action(w, advance);
+      assert.equal(w.day, end);
+      assert.equal(w.market!.wageReserve, month === 6 ? 0 : 20000);
+      const key = randomUUID();
+      const before = w;
+      w = await f.action(w, advance, key);
+      assert.deepEqual(await f.action(before, advance, key), w);
+      assert.equal(w.status, 'active');
+      assert.equal(w.day, end + 1);
+      assert.equal(w.market!.months!.length, month);
+      assert.equal(w.market!.months!.at(-1)!.profit, -20000);
+      assert.equal(w.market!.profit, -20000 * month);
+      assert.equal(w.cash, Math.max(0, 100000 - 20000 * month));
+      assert.equal(w.market!.reports.length, Math.min(end, 90));
+      assert.equal(
+        w.ledger.reduce((sum, r) => sum + r.amount, 100000),
+        w.cash,
+      );
+      await f.restart();
+      const again = await f.run({ op: 'resume', matchId: w.id, webCatalog });
+      assert.equal(again.day, w.day);
+      assert.deepEqual(again.market, w.market);
+      w = again;
+    }
+    assert.equal(w.market!.arrears, 20000);
+    await assert.rejects(f.action(w, { kind: 'hire', candidate: 'product-1' }), /game-rule/);
+    w = await f.action(w, { kind: 'ask', role: 'assistant', text: '还要交多少工资？' });
+    assert.match(w.messages.at(-1)!.text, /20000.*第 182 天/);
+    w = await f.action(w, advance);
+    assert.equal(w.status, 'active');
+    assert.equal(w.day, 182);
+    w = await f.action(w, advance);
+    assert.equal(w.status, 'finished');
+    assert.equal(w.market!.verdict, 'default');
+    await assert.rejects(f.action(w, advance), /game-not-active/);
+    await f.restart();
+    assert.equal((await f.run({ op: 'get-match', matchId: w.id })).closed, true);
+    const db = new DatabaseSync(f.databasePath, { readOnly: true });
+    try {
+      const rows = db
+        .prepare(
+          "SELECT day, amount FROM world_transfers WHERE match_id=? AND kind='payroll' ORDER BY day",
+        )
+        .all(w.id);
+      assert.deepEqual(
+        rows.map((r) => [r.day, r.amount]),
+        [30, 60, 90, 120, 150].map((day) => [day, 2000000]),
+      );
+    } finally {
+      db.close();
+    }
+  },
+);
+
 test('开局方向只替换本地首批提案，旧请求仍为综合创业', () => {
   const original = initial('澄湾', [], 1);
   assert.deepEqual(initial('澄湾', [], 1, 'mixed'), original);
@@ -2526,7 +2614,9 @@ test('主管招聘、并行与两人排期跨重启保留，月末工资逐分�
   while (w.day < 30) w = await f.action(w, { kind: 'advance' });
   assert.equal(w.market?.wageReserve, 20000 + 30 * (150 + 240));
   w = await f.action(w, { kind: 'advance' });
-  assert.equal(w.status, 'finished');
+  assert.equal(w.day, 31);
+  assert.equal(w.status, 'active');
+  assert.equal(w.market!.months![0]!.payroll, 20000 + 30 * (150 + 240));
   assert.equal(w.market?.arrears, 0);
   assert.equal(w.calls, 0);
 });
@@ -2604,7 +2694,9 @@ test('精力、调薪期限和新工资跨重启保留，重发命令不重复�
   while (w.day < 30) w = await f.action(w, { kind: 'advance' });
   assert.equal(w.market?.wageReserve, total);
   w = await f.action(w, { kind: 'advance' });
-  assert.equal(w.status, 'finished');
+  assert.equal(w.status, 'active');
+  assert.equal(w.day, 31);
+  assert.equal(monthlyPayroll(w), 20000 + 30 * 180);
   assert.equal(w.market?.arrears, 0);
   assert.equal(w.ledger.find((e) => e.label === '工资与房租')?.amount, -total);
   assert.equal(w.calls, 0);
@@ -2948,7 +3040,8 @@ test('第四版未配模型也能完成委托并完整经营一个月，重启�
   w = day;
   for (let i = 1; i < 30; i++) w = await f.action(w, { kind: 'advance' });
   assert.equal(w.calls, 0);
-  assert.equal(w.status, 'finished');
+  assert.equal(w.status, 'active');
+  assert.equal(w.day, 31);
   assert.equal(w.market!.reports.length, 30);
   assert.equal(w.director!.judgements[0]!.source, 'local');
   assert.deepEqual(w.usage, { team: 0, world: 0, site: 0, today: 0 });
@@ -3236,8 +3329,12 @@ test(
     w = await f.run({ op: 'resume', matchId: w.id, webCatalog });
     assert.deepEqual(w.commerce, saved);
     for (let i = 5; i <= 30; i++) w = await f.action(w, { kind: 'advance' });
-    assert.equal(w.status, 'finished');
-    assert.equal(w.market!.held, 0);
+    assert.equal(w.status, 'active');
+    assert.equal(w.day, 31);
+    assert.equal(
+      w.market!.held,
+      w.market!.reports.slice(-2).reduce((n, r) => n + r.sales, 0),
+    );
     assert.equal(w.calls, 0);
     assert.ok(w.commerce!.promotions.campaigns[1]!.spent > 0);
     assert.doesNotMatch(JSON.stringify(w), /"economy"|"contractors"|"seed"/);
@@ -3310,8 +3407,12 @@ test(
     assert.equal(w.market!.held, held);
     w = await f.action(w, { kind: 'list', project: 1, price: 39, paused: false });
     for (let d = 5; d <= 30; d++) w = await f.action(w, { kind: 'advance' });
-    assert.equal(w.status, 'finished');
-    assert.equal(w.market!.held, 0);
+    assert.equal(w.status, 'active');
+    assert.equal(w.day, 31);
+    assert.equal(
+      w.market!.held,
+      w.market!.reports.slice(-2).reduce((n, r) => n + r.sales, 0),
+    );
     assert.equal(w.market!.reports.length, 30);
     assert.equal(w.calls, 0);
     const db = new DatabaseSync(f.databasePath, { readOnly: true });

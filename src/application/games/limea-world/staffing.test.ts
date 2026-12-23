@@ -121,7 +121,12 @@ test('多人仅加速获批的项目，跨日锁定工期，交付后可再次�
   assert.deepEqual(second.projects[2]!.workerIds, ['product-1']);
   assert.ok(occupied(second, 'product'));
   const late = { ...s, day: 29 };
-  assert.equal(approvalProblem(late, p), 'late');
+  assert.equal(approvalProblem(late, p), null);
+  const cross = turn(late, approve);
+  assert.equal(cross.projects[0]!.due, 31);
+  const nextMonth = turn(turn(cross, advance), advance);
+  assert.equal(nextMonth.projects[0]!.status, 'active');
+  assert.equal(turn(nextMonth, advance).projects[0]!.status, 'sold');
   assert.equal(turn(late, { ...approve, workers: 2 }).projects[0]!.due, 30);
 });
 
@@ -179,16 +184,14 @@ test('商单和外包同一天开放时，先投的商单也能占用兼岗主�
   assert.equal(signed.market!.held, 0);
 });
 
-test('末批报价必须能在当月交付，退掉提速软件不能使已投的报价跨月', () => {
+test('末批报价可跨月交付，退掉提速软件后按原人选重算工期', () => {
   const start = company(sharedManager);
   start.day = 26;
   refreshBusiness(start);
   const s = hire(turn(start, approve), 'studio-1');
   const offer = { ...bid, offer: 12 };
-  assert.equal(s.market!.offers[0]!.blocked, 'busy');
-  assert.throws(() => businessCommand(s, offer, []), /game-rule/);
-  const eligible = businessCommand(hire(s, 'studio-2'), offer, []);
-  assert.equal(eligible.market!.offers[0]!.workerId, 'studio-2');
+  const eligible = businessCommand(s, offer, []);
+  assert.equal(eligible.market!.offers[0]!.workerId, 'studio-1');
   const price = s.market!.rivals[0]!.price;
   const licensed = businessCommand(
     s,
@@ -199,8 +202,15 @@ test('末批报价必须能在当月交付，退掉提速软件不能使已投�
   assert.equal(quoted.market!.offers[0]!.days, 4);
   const rows: WorldTransfer[] = [];
   const refund = { kind: 'shop', action: { op: 'refund', order: 1 } } as const;
-  assert.throws(() => businessCommand(quoted, refund, rows), /game-rule/);
-  assert.deepEqual(rows, []);
+  const returned = businessCommand(quoted, refund, rows);
+  assert.equal(returned.cash, s.cash);
+  assert.equal(returned.market!.offers[0]!.workerId, 'studio-1');
+  const next = turn(returned, advance);
+  const due = next.market!.contracts[0]!.due;
+  assert.ok(due > 30);
+  let delivered = next;
+  while (delivered.day <= due && !delivered.closed) delivered = turn(delivered, advance);
+  assert.equal(delivered.market!.contracts[0]!.status, 'paid');
   assert.equal(turn(quoted, advance).market!.contracts[0]!.due, 30);
   const free = businessCommand(quoted, { ...offer, amount: 0 }, []);
   assert.equal(businessCommand(free, refund, rows).cash, s.cash);
@@ -232,7 +242,10 @@ test('工资含入职当天，只在月底预留并支付，月底追加录用�
     rows.filter((r) => r.kind === 'payroll').map((r) => r.amount),
     [2613000],
   );
-  assert.throws(() => hire(end, 'growth-2'), /game-rule/);
+  assert.equal(end.day, 31);
+  assert.equal(accruedWages(end), 380);
+  assert.equal(monthlyPayroll(end), overhead + 380 * 30);
+  assert.equal(hire(end, 'growth-2').staffing!.hires.at(-1)!.hiredDay, 31);
 });
 
 test('开市先为新增工资预留资金，再处理域名自动续费', () => {
@@ -277,7 +290,7 @@ test('不足支付时优先冻结全部可用现金，余款只计一次欠薪',
   const rows: WorldTransfer[] = [];
   const end = turn(hired, advance, rows);
   assert.equal(end.cash, 0);
-  assert.equal(end.market!.verdict, 'default');
+  assert.equal(end.market!.verdict, 'running');
   assert.equal(end.market!.arrears, 50);
   assert.equal(end.market!.profit, -initialCash - 50);
   assert.equal(rows.find((r) => r.kind === 'payroll')!.amount, 2005000);
@@ -439,6 +452,7 @@ test('第六个工日结束后低精力暂停派工，第三天仍可加薪留�
   assert.equal(departmentStaff(kept, 'product')[1]!.leftDay, undefined);
   const closed = turn(kept, advance, rows);
   assert.equal(closed.market!.arrears, 0);
+  assert.equal(monthlyPayroll(closed), overhead + 30 * 180);
   assert.deepEqual(
     rows.filter((r) => r.kind === 'payroll').map((r) => r.amount),
     [total * 100],
@@ -472,6 +486,8 @@ test('逾期未加薪的员工在交付后离职，保留本月工资和工作�
   assert.throws(() => hire(completed, 'product-1'), /game-rule/);
   assert.equal(accruedWages(completed), 10 * 150);
   assert.equal(monthlyPayroll(turn(completed, advance)), overhead + 10 * 150);
+  assert.equal(monthlyPayroll({ ...completed, day: 31 }), overhead);
+  assert.equal(accruedWages({ ...completed, day: 31 }), 0);
 });
 
 test('离职截止日仍有报价时，撤标、落选即时离岗，中标则保留人手至履约', () => {
@@ -502,13 +518,46 @@ test('离职截止日仍有报价时，撤标、落选即时离岗，中标则�
   assert.equal(monthlyPayroll(delivered), overhead + 13 * 230);
 });
 
-test('月底申请不跨月，主动加薪立即更新第30天工资预留', () => {
+test('月底申请允许跨月，主动加薪立即更新第30天工资预留', () => {
   const day28 = sixWorkdays('product', 22);
   assert.equal(departmentStaff(day28, 'product')[1]!.raiseDue, 30);
   const day29 = sixWorkdays('product', 23);
-  assert.equal(departmentStaff(day29, 'product')[1]!.raiseDue, undefined);
+  assert.equal(departmentStaff(day29, 'product')[1]!.raiseDue, 31);
   const monthEnd = turn(day29, advance);
   const promoted = businessCommand(monthEnd, raise, []);
   assert.equal(promoted.market!.wageReserve, overhead + 7 * 150 + 180);
   assert.equal(promoted.market!.held - monthEnd.market!.held, 30);
+  const next = turn(monthEnd, advance);
+  assert.equal(validStaffing(next), true);
+  assert.equal(departmentStaff(next, 'product')[1]!.raiseDue, 31);
+  assert.equal(accruedWages(businessCommand(next, raise, [])), 180);
+});
+
+test('停业日保留当天刚提出加薪和刚开始离职交接的员工，读档仍有效', () => {
+  const s = company();
+  s.day = 24;
+  const first = hire(s, 'product-1');
+  first.day = 27;
+  const last = hire(first, 'product-2');
+  last.day = 32;
+  last.cash = 0;
+  last.market!.arrears = overhead;
+  last.staffing!.care = {
+    'product-1': { energy: 40, daysWorked: 6, raiseDue: 32 },
+    'product-2': { energy: 30, daysWorked: 5 },
+  };
+  Object.assign(last.projects[0]!, {
+    status: 'active',
+    due: 33,
+    workerIds: ['product-1', 'product-2'],
+  });
+  assert.ok(validStaffing(last));
+  const stopped = turn(last, advance);
+  assert.equal(stopped.closed, true);
+  assert.equal(stopped.day, 32);
+  const [, leaving, applicant] = departmentStaff(stopped, 'product');
+  assert.equal(leaving!.leaving, true);
+  assert.equal(applicant!.raiseDue, 35);
+  assert.ok(validStaffing(stopped));
+  assert.equal(validStaffing({ ...stopped, closed: false }), false);
 });

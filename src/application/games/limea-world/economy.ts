@@ -1,6 +1,7 @@
 import type { WorldTransfer } from '../../ports/game-store.ts';
 import type { State } from './rules.ts';
-import { initialCash, lastDay, monthlyPayroll } from '../../../shared/games/limea-world/world.ts';
+import { initialCash, monthlyPayroll } from '../../../shared/games/limea-world/world.ts';
+import { graceDays, isMonthEnd, monthStart } from '../../../shared/games/limea-world/calendar.ts';
 import { closeStaffDay, finishDepartures } from '../../../shared/games/limea-world/staffing.ts';
 import type { MarketReport } from '../../../shared/games/limea-world/market.ts';
 import {
@@ -80,7 +81,6 @@ function outstanding(e: Economy) {
 export function refreshBusiness(s: CommercialWorld) {
   const m = s.market;
   m.profit = s.cash - initialCash - m.arrears;
-  if (s.closed && m.verdict !== 'default') m.verdict = m.profit > 0 ? 'profit' : 'loss';
   refreshOffers(s, outstanding(s.economy));
   if (hasCommerce(s) && !s.closed) {
     m.held += reservePromotions(s);
@@ -120,14 +120,13 @@ function release(
     report.released += batch.total - returned;
   }
   s.economy.pending = s.economy.pending.filter((b) => b.until > day);
+  const bids = s.market.offers.reduce(
+    (sum, o) => sum + (o.bid && o.deadline > day ? o.cost : 0),
+    0,
+  );
+  s.market.held = outstanding(s.economy) + s.market.wageReserve + bids;
   if (hasCommerce(s)) {
-    const bids = s.market.offers.reduce(
-      (sum, o) => sum + (o.bid && o.deadline > day ? o.cost : 0),
-      0,
-    );
-    const campaigns = s.commerce.promotions.campaigns.reduce((sum, c) => sum + c.held, 0);
-    s.market.held =
-      outstanding(s.economy) + (day <= lastDay ? s.market.wageReserve + bids + campaigns : 0);
+    s.market.held += s.commerce.promotions.campaigns.reduce((sum, c) => sum + c.held, 0);
     clearPromotions(s, day, transfers);
     settleLicenses(s, s.economy.demand, day);
   }
@@ -214,19 +213,42 @@ function pay(s: CommercialWorld, day: number, amount: number, transfers: WorldTr
   s.market.arrears -= amount;
 }
 
-function closeMonth(s: CommercialWorld, report: MarketReport, transfers: WorldTransfer[]) {
+function closeMonth(s: CommercialWorld, transfers: WorldTransfer[]) {
   const m = s.market;
-  m.arrears = monthlyPayroll(s);
+  const payroll = monthlyPayroll(s);
+  m.arrears = payroll;
   // 开市已预留的工资先付。当天新收的款项不能倒流用于当日支付。
-  pay(s, lastDay, m.wageReserve, transfers);
-  if (m.arrears) m.verdict = 'default';
-  for (const day of [31, 32]) {
-    pay(s, day, Math.min(m.arrears, s.cash - outstanding(s.economy)), transfers);
-    const tail = settleDemand(s.economy.demand, { day, seed: s.seed, listings: [] });
-    transfers.push(...tail.transfers);
-    release(s, day, report, transfers);
+  pay(s, s.day, m.wageReserve, transfers);
+  const months = (m.months ??= []);
+  const start = monthStart(s.day);
+  let income = 0;
+  let expenses = 0;
+  for (const entry of s.ledger) {
+    if (entry.day < start || entry.day > s.day) continue;
+    if (entry.amount > 0) income += entry.amount;
+    else expenses -= entry.amount;
   }
-  s.closed = true;
+  // 补发的上月欠薪计入本月现金流，利润只在欠薪发生的月份计入成本。
+  const profit = income - expenses - m.arrears + (months.at(-1)?.arrears ?? 0);
+  months.push({
+    day: s.day,
+    opening: s.cash - income + expenses,
+    closing: s.cash,
+    income,
+    expenses,
+    payroll,
+    arrears: m.arrears,
+    profit,
+  });
+}
+
+function settleArrears(s: CommercialWorld, transfers: WorldTransfer[]) {
+  // 先履约并结清当日到期的退款和佣金，仍在退货期的货款不能用于补薪。
+  pay(s, s.day, Math.min(s.market.arrears, s.cash - s.market.held), transfers);
+  if (s.market.arrears && s.day - monthStart(s.day) + 1 >= graceDays) {
+    s.market.verdict = 'default';
+    s.closed = true;
+  }
 }
 
 // 在同一份克隆内完成整日。只有 game_matches 与逐笔收支同时提交后才发布视图。
@@ -250,8 +272,9 @@ export function advanceBusiness(s: CommercialWorld, transfers: WorldTransfer[]) 
   if (s.staffing) finishDepartures(s, true);
   trade(s, report, transfers);
   release(s, s.day, report, transfers);
-  if (s.day === lastDay) closeMonth(s, report, transfers);
-  else {
+  if (isMonthEnd(s.day)) closeMonth(s, transfers);
+  else if (s.market.arrears) settleArrears(s, transfers);
+  if (!s.closed) {
     s.day++;
     if (hasCommerce(s)) {
       // 先给次日工资和未截止的报价留钱，随后才允许续费和新投放。

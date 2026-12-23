@@ -30,7 +30,7 @@ export const domainLimit = 8;
 export const revisionLimit = 60;
 export const bodyLimit = 900;
 export const titleLimit = 48;
-const positive = z.number().int().positive().max(10000);
+const positive = z.number().int().positive();
 const auto = z.strictObject({
   count: z.number().int().min(0).max(4),
   cap: z.number().int().min(0).max(999),
@@ -42,9 +42,9 @@ export const hostingCommand = z.strictObject({
     z.strictObject({
       op: z.literal('register'),
       host: z.string().trim().min(1).max(96),
-      price: positive,
+      price: positive.max(10000),
     }),
-    z.strictObject({ op: z.literal('renew'), lease: positive, price: positive }),
+    z.strictObject({ op: z.literal('renew'), lease: positive, price: positive.max(10000) }),
     z.strictObject({ op: z.literal('automatic'), lease: positive, policy: auto }),
     z.strictObject({
       op: z.literal('plan'),

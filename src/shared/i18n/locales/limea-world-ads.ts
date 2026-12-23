@@ -17,7 +17,6 @@ export const adsZh = {
   adsBookingRule:
     '当天发布前可撤销，发布后支付一次制作费。成交满两天后按未退款的订单逐单计佣，佣金向下取整到元。',
   adsBusy: '已约至第 {{day}} 天',
-  adsNoTime: '本月档期不足',
   adsNoFunds: '资金不足',
   adsReview: '逐项实测，演示软件的操作步骤。',
   adsClip: '结合日常场景，拍摄上手短片。',
@@ -87,7 +86,6 @@ export const adsEn: Record<keyof typeof adsZh, string> = {
   adsBookingRule:
     'Cancel before publication today. A one-time production fee applies on publication. After two days, commission is paid on each unreturned sale, rounded down to whole yuan.',
   adsBusy: 'Booked through day {{day}}',
-  adsNoTime: 'No time this month',
   adsNoFunds: 'Insufficient funds',
   adsReview: 'Hands-on software reviews and walkthroughs.',
   adsClip: 'Short demos featuring everyday use.',

@@ -1,5 +1,6 @@
 import type { WorldTransfer } from '../../ports/game-store.ts';
 import type { Project, Channel } from '../../../shared/games/limea-world/world.ts';
+import { monthDays, monthStart } from '../../../shared/games/limea-world/calendar.ts';
 import { judgementImpact, type Judgement } from '../../../shared/games/limea-world/judgements.ts';
 import { topicOf } from '../../../shared/games/limea-world/promotions.ts';
 import { nextRandom } from '../kernel/rng.ts';
@@ -57,6 +58,8 @@ interface DemandInput {
   effects?: ReadonlyMap<number, Judgement['level']>;
 }
 
+const monthlyAdBudget = 45000;
+
 export function initialDemand(): DemandState {
   return {
     rivals: [
@@ -67,7 +70,7 @@ export function initialDemand(): DemandState {
       { id: 'blogA', cash: 4200, published: 0 },
       { id: 'blogB', cash: 3100, published: 0 },
     ],
-    adBudget: 45000,
+    adBudget: monthlyAdBudget,
   };
 }
 
@@ -88,8 +91,9 @@ function transfer(
   return { id: `${kind}:${day}:${key}`, day, kind, from, to, amount: yuan * 100 };
 }
 
-export function photoDemand(day: number) {
-  if (day < 1 || day > 30) return 0;
+export function photoDemand(absoluteDay: number) {
+  if (absoluteDay < 1) return 0;
+  const day = absoluteDay - monthStart(absoluteDay) + 1;
   const [start, length, total] =
     day <= 7
       ? ([1, 7, 1200] as const)
@@ -322,14 +326,15 @@ function publish(
             '坐一站慢车去看灯塔。视频最后留了张路线图，想赶落日的记得截屏。',
             '月底翻相册，最喜欢的还是旧码头那张。今天带大家沿原路走一遍，看看换个角度能拍到什么。',
           ];
+      const episode = Math.floor((day - 1) / (tutorial ? 8 : 6));
       news.push({
         author: creator.id,
         channel: 'video',
         text:
-          series[Math.floor((day - 1) / (tutorial ? 8 : 6))] ??
+          series[episode] ??
           (tutorial
-            ? '最新一期修图实测已上线，欢迎带着自己的样片来试。'
-            : '新一期澄湾散步上线了，这次沿海岸线找拍照机位。'),
+            ? `修图实测第 ${episode + 1} 期 · 这回拿${['合影', '逆光人像', '证件照', '夜景'][episode % 4]}测试导出效果。欢迎带着样片来试。`
+            : `澄湾散步第 ${episode + 1} 期 · 今天从${['青柠咖啡', '海湾站', '东屿岛', '旧码头'][episode % 4]}出发，沿海岸线找拍照机位。`),
       });
     }
   }
@@ -474,6 +479,27 @@ function dailyNews(day: number, release: number, products: Product[], works: Wor
           : '毕业合影高峰已过，个人修图询价明显回落。还在接活的工作室可以留意这几天的交片委托。',
     };
   const tools = products.filter((p) => p.topic === 'photo');
+  if (day > monthDays) {
+    if (day === monthStart(day)) {
+      return {
+        author: 'press',
+        channel: 'forum',
+        text: `第 ${day} 天，新一批影楼订单开始询价，澄湾人才网也已开放本月首批委托。`,
+      };
+    }
+    if (day % 3 === 1 || (day % 3 === 0 && tools.length)) {
+      const total = tools.length;
+      const bulk = tools.filter((p) => p.batch).length;
+      return {
+        author: 'forum',
+        channel: 'forum',
+        text:
+          day % 3 === 0
+            ? `第 ${day} 天修图比价 · 在售 ${total} 款，最低 ${Math.min(...tools.map((p) => p.price))} 元，支持批处理的有 ${bulk} 款。`
+            : `第 ${day} 天交片互助 · ${['婚礼跟拍', '同学会', '全家福', '演出合照'][day % 4]}拍了一大批，大家怎么挑出每个人都睁眼的那张？`,
+      };
+    }
+  }
   if (day % 3 === 0 && tools.length) {
     const price = Math.min(...tools.map((p) => p.price));
     const quotes: Record<number, string> = {
@@ -534,7 +560,6 @@ export function settleDemand(state: DemandState, input: DemandInput) {
   const { day, seed } = input;
   const transfers: WorldTransfer[] = [];
   const news: News[] = [];
-  let sales: Sale[] = [];
   const release = 3 + Math.floor(draw(seed, 'plugin:tests') * 3);
   const heat = {
     forum: 50 + Math.floor(draw(seed, 'forum:' + day) * 46),
@@ -543,33 +568,33 @@ export function settleDemand(state: DemandState, input: DemandInput) {
   const products: Product[] = [];
   state.rivals.sort((a, b) => a.id.localeCompare(b.id));
   state.creators.sort((a, b) => a.id.localeCompare(b.id));
-  if (day <= 30) {
-    if (day === release)
-      news.push({
-        author: 'press',
-        channel: 'forum',
-        text: '开源修图插件通过测试，单张修复现已免费。合影多帧合成和批处理仍需另找工具。',
-      });
-    for (const rival of state.rivals) {
-      const product = rivalProduct(rival, day, transfers, news);
-      if (product) products.push(product);
-    }
-    if (day === 1 && products.length === 2)
-      news.push({
-        author: 'press',
-        channel: 'forum',
-        text: '两款修图软件在售，开源插件正在测试单张修复。影楼还在找批量导出工具。',
-      });
-    const works: Work[] = [];
-    for (const creator of state.creators) {
-      const work = publish(creator, day, transfers, news);
-      if (work) works.push(work);
-    }
-    sales = addListings(input, products, works);
-    trade(input, products, heat, release, transfers);
-    shareAds(state, day, heat, works, transfers);
-    if (!news.length) news.push(dailyNews(day, release, products, works));
+  // 仅每月的需求节奏与平台预算更新。首发日、竞品余额、在途退款按绝对日延续。
+  if (day > 1 && day === monthStart(day)) state.adBudget = monthlyAdBudget;
+  if (day === release)
+    news.push({
+      author: 'press',
+      channel: 'forum',
+      text: '开源修图插件通过测试，单张修复现已免费。合影多帧合成和批处理仍需另找工具。',
+    });
+  for (const rival of state.rivals) {
+    const product = rivalProduct(rival, day, transfers, news);
+    if (product) products.push(product);
   }
+  if (day === 1 && products.length === 2)
+    news.push({
+      author: 'press',
+      channel: 'forum',
+      text: '两款修图软件在售，开源插件正在测试单张修复。影楼还在找批量导出工具。',
+    });
+  const works: Work[] = [];
+  for (const creator of state.creators) {
+    const work = publish(creator, day, transfers, news);
+    if (work) works.push(work);
+  }
+  const sales = addListings(input, products, works);
+  trade(input, products, heat, release, transfers);
+  shareAds(state, day, heat, works, transfers);
+  if (!news.length) news.push(dailyNews(day, release, products, works));
   for (const rival of state.rivals) {
     closeRival(
       rival,

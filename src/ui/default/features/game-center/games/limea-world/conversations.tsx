@@ -216,7 +216,7 @@ export function Chat({
       ? t('chatReviseHint')
       : t('chatApproveHint', { cost: money(latest.cost) });
   } else if (room === 'growth') placeholder = t('chatPostHint');
-  else if (canPropose(w.projects))
+  else if (canPropose(w.projects, w.day))
     placeholder = meeting
       ? t('chatProposalDiscuss')
       : t('chatProposalMessage', { name: name(room) });

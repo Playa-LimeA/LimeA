@@ -59,7 +59,7 @@ const mysteryLineSchema = z
 const transferId = z.string().regex(/^[a-zA-Z0-9:._-]{1,128}$/);
 const worldTransferSchema = z.strictObject({
   id: transferId,
-  day: z.number().int().min(1).max(32),
+  day: z.number().int().positive(),
   from: transferId,
   to: transferId,
   amount: z.number().int().positive(),

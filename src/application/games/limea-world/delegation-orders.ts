@@ -14,14 +14,14 @@ import {
 } from '../../../shared/games/limea-world/hosting.ts';
 import { licensePrice, type MarketAction } from '../../../shared/games/limea-world/market.ts';
 import {
+  canPromote,
   creators,
   keywordRelevance,
   marketplace,
   promotionCommand,
-  promotionLimit,
   type Creator,
 } from '../../../shared/games/limea-world/promotions.ts';
-import { lastDay } from '../../../shared/games/limea-world/world.ts';
+import { monthEnd } from '../../../shared/games/limea-world/calendar.ts';
 import type { CommercialAction } from './commerce.ts';
 
 export interface Quote {
@@ -111,7 +111,7 @@ function hosting(s: ShopWorld, text: string) {
     if (price ? !exactFee(text, price) : prices(text).some((n) => n !== 0))
       return clarify(name + ' 本期为 ' + price + ' 元，请按此价格确认托管。');
     const same = plan === h.plan;
-    if (same && (plan === 'free' || h.until > lastDay)) return clarify('现有托管已覆盖本局。');
+    if (same && plan === 'free') return clarify('已使用免费托管。');
     if ((/续费/.test(text) && !same) || (same && !/续费/.test(text)))
       return clarify('这不是当前托管方案。切换托管会替换原方案，请明确说明。');
     return order(
@@ -130,8 +130,7 @@ function hosting(s: ShopWorld, text: string) {
   const { host, price, renewal } = quote;
   if (/续费/.test(text)) {
     const d = h.domains.find((row) => row.host === host);
-    if (!d || s.day >= d.until + 2 || d.until > lastDay)
-      return clarify('这个域名当前无法续费，请检查归属和到期日。');
+    if (!d || s.day >= d.until + 2) return clarify('这个域名当前无法续费，请检查归属和到期日。');
     if (!exactFee(text, renewal))
       return clarify(host + ' 续费 7 天需 ' + renewal + ' 元，请按现价确认。');
     return order(
@@ -233,8 +232,8 @@ function bookCreator(s: ShopWorld, raw: string) {
     return details();
   const end = s.day + days - 1;
   const { campaigns } = s.commerce.promotions;
-  if (campaigns.length >= promotionLimit) return clarify('本局投放单已满。');
-  if (end > lastDay || campaigns.some((c) => c.author === creator && !c.stopped && s.day <= c.end))
+  if (!canPromote(campaigns, s.day)) return clarify('本月投放单已满。');
+  if (campaigns.some((c) => c.author === creator && !c.stopped && s.day <= c.end))
     return clarify(name + ' 没有从今天起连续 ' + days + ' 天的可用档期。');
   if (s.cash - s.market.held < fee) return clarify('可用余额不足，无法预留 ' + fee + ' 元制作费。');
   return order(
@@ -254,7 +253,7 @@ function bookCreator(s: ShopWorld, raw: string) {
 
 function promotion(s: ShopWorld, text: string) {
   const campaigns = s.commerce.promotions.campaigns;
-  if (campaigns.length >= promotionLimit) return clarify('本局投放单已满。');
+  if (!canPromote(campaigns, s.day)) return clarify('本月投放单已满。');
   const p = selectedProduct(s, text);
   if (!p) return clarify('请用《产品全名》或项目编号指定一个在售商品。');
   const keyword = text.match(/关键词\s*[:为]?\s*[「“"]([^」”"]+)[」”"]/)?.[1]?.trim() ?? '';
@@ -283,6 +282,8 @@ function promotion(s: ShopWorld, text: string) {
     daily,
     total,
   });
+  const end = monthEnd(s.day);
+  const deadline = new RegExp(`(?:到|至)(?:本?月[底末]|第?\\s*${end}\\s*天)`);
   if (
     !result.success ||
     search === /视频|推流/.test(text) ||
@@ -291,10 +292,8 @@ function promotion(s: ShopWorld, text: string) {
     bid > daily ||
     daily > total ||
     !(search ? keywordRelevance(p.title + ' ' + p.description, keyword) : !keyword) ||
-    !/(?:到|至)(?:本?月[底末]|第?\s*30\s*天)/.test(text) ||
-    /(?:\d+|[一二两三四五六七八九十])\s*(?:天|日|周|月)/.test(
-      text.replace(/(?:到|至)第?\s*30\s*天/, ''),
-    )
+    !deadline.test(text) ||
+    /(?:\d+|[一二两三四五六七八九十])\s*(?:天|日|周|月)/.test(text.replace(deadline, ''))
   )
     return clarify(
       '请注明投放渠道、出价、日限额、总预算和结束时间。例如“为《产品名》投放搜索广告，关键词「合影」，出价 2 元，每天 60 元，总预算 180 元，投到月底”。视频推流不用关键词。',
@@ -326,7 +325,7 @@ function promotion(s: ShopWorld, text: string) {
       ' 元，总计不超 ' +
       total +
       ' 元，最晚投至第 ' +
-      lastDay +
+      end +
       ' 天。',
     total,
     [p.price, site?.lease, site?.version],

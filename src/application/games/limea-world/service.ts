@@ -1,4 +1,5 @@
 import { randomInt, randomUUID } from 'node:crypto';
+import { monthEnd } from '../../../shared/games/limea-world/calendar.ts';
 import { z } from 'zod';
 import { chatReplyLimit, chatReplySchema } from '../../../shared/games/limea-world/chat-reply.ts';
 import type { InviteReply } from '../../../shared/games/limea-world/chat-invite.ts';
@@ -120,7 +121,8 @@ function replyFailure(error: unknown): WorldReplyFailure | undefined {
 }
 function supportsMatch(record: GameMatchRecord) {
   const state = record.state as State | null;
-  if (!state || !Array.isArray(state.projects) || !Number.isInteger(state.day)) return false;
+  if (!state || !Array.isArray(state.projects) || !Number.isSafeInteger(state.day) || state.day < 1)
+    return false;
   if (state.callLimit !== undefined && !callLimitSchema.safeParse(state.callLimit).success)
     return false;
   if (record.ruleVersion === 4) {
@@ -161,6 +163,7 @@ function supportsMatch(record: GameMatchRecord) {
     !!state.market &&
     !!state.economy &&
     Array.isArray(state.market.offers) &&
+    (state.market.months === undefined || Array.isArray(state.market.months)) &&
     Array.isArray(state.economy.pending) &&
     Number.isInteger(pack?.version) &&
     typeof pack?.sha256 === 'string'
@@ -178,7 +181,7 @@ function summary(record: GameMatchRecord): WorldSummary {
     company: state.company,
     cash: state.cash,
     roundIndex: state.day - 1,
-    roundCount: lastDay,
+    roundCount: state.market ? monthEnd(state.day) : lastDay,
     seatNames: record.seats.map((x) => x.displayName),
     updatedAt: record.updatedAt,
     status: record.status,

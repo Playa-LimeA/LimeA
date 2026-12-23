@@ -14,7 +14,7 @@ export const shopCommand = z.strictObject({
       vendor: z.enum(['rivalA', 'rivalB']),
       price: z.number().int().min(1).max(999),
     }),
-    z.strictObject({ op: z.literal('refund'), order: z.number().int().min(1).max(60) }),
+    z.strictObject({ op: z.literal('refund'), order: z.number().int().positive() }),
     z.strictObject({ op: z.literal('install') }),
     z.strictObject({ op: z.literal('support') }),
   ]),

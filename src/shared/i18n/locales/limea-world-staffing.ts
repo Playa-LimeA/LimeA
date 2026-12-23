@@ -5,13 +5,13 @@ export const staffingZh = {
   staffHeadcount: '新员工在职 {{n}} 人',
   staffTotal: '月底工资和房租 {{amount}}',
   staffAccrued: '新员工已计薪 {{amount}}',
-  staffTerms:
-    '入职当天起按日计薪，当月不能辞退。月底统一支付，现金不足会违约。精力低于 30 时暂停接新单。',
+  staffTerms: '入职当天起按日计薪，每 30 天发薪。欠薪后有两天补缴。精力低于 30 时暂停接新单。',
+  staffWageHold: '付清上月欠款后才能招聘或加薪。',
   staffRules: '查看排期、休整与加薪规则',
   staffEnergyRules:
     '制作和履约每天消耗 14 点精力，投标期间不变。空闲一天恢复 24 点，安排休整当天不接单，恢复 45 点。休整照常计薪，已接任务按期交付。',
   staffRaiseRules:
-    '新员工在第 27 天结束前累计出勤满 6 天，会申请加薪。请在接下来的 3 天内处理，逾期未加薪的员工交接后离职，当月无法再次录用。每人可加薪一次，日薪增加 20%。提前加薪后，员工不会再申请。',
+    '新员工累计出勤满 6 天会申请加薪。请在接下来的 3 天内处理，逾期未加薪的员工交接后离职，无法再次录用。每人可加薪一次，日薪增加 20%。提前加薪后，员工不会再申请。',
   staffPriority:
     '主管优先接单，兼岗共享档期。其余员工按入职顺序派工，只参与制作和交付，不参与聊天。',
   staffProduct: '产品部',
@@ -27,7 +27,7 @@ export const staffingZh = {
   staffRestName: '安排{{name}}今天休整',
   staffRestHint: '今日不再派工，收工时恢复 45 点精力',
   staffResting: '今日休整',
-  staffMonthClosed: '本月已结算',
+  staffMonthClosed: '经营已结束',
   staffRaise: '加薪',
   staffRaiseName: '查看{{name}}的加薪成本',
   staffRaiseCost: '今天起加薪 20%，本月多付 {{extra}}，月底工资和房租共 {{total}}。',
@@ -63,12 +63,13 @@ export const staffingEn: Record<keyof typeof staffingZh, string> = {
   staffTotal: 'Payroll and rent due at month-end · {{amount}}',
   staffAccrued: 'Wages accrued for new hires · {{amount}}',
   staffTerms:
-    'Wages accrue from the first day. Hires cannot be dismissed this month. A shortfall at month-end means default. Staff below 30 energy cannot take new work.',
+    'Wages accrue daily from the first day and are paid every 30 days. You have two days to cover any shortfall. Staff below 30 energy cannot take new work.',
+  staffWageHold: 'Settle last month’s balance before hiring or giving raises.',
   staffRules: 'How schedules, rest and raises work',
   staffEnergyRules:
     'Projects and contracts cost 14 energy per day. Pending bids do not affect energy. An idle day restores 24, a paid rest day restores 45 and blocks new assignments. Existing deadlines stay fixed.',
   staffRaiseRules:
-    'Hires who complete six workdays by day 27 request a raise. After three days without a raise, they leave once they finish their work. You cannot rehire them this month. Each hire can receive one 20% raise. Grant it early and they won’t ask again.',
+    'Hires request a raise after six workdays. After three days without a raise, they leave once they finish their work. You cannot rehire them. Each hire can receive one 20% raise. Grant it early and they won’t ask again.',
   staffPriority:
     'Leads take work first and share their schedule across roles. Employees take work in hiring order and handle production and delivery only.',
   staffProduct: 'Product',
@@ -84,7 +85,7 @@ export const staffingEn: Record<keyof typeof staffingZh, string> = {
   staffRestName: 'Schedule a rest day for {{name}}',
   staffRestHint: 'No new assignments today. Restore 45 energy at day’s end.',
   staffResting: 'Resting today',
-  staffMonthClosed: 'Month settled',
+  staffMonthClosed: 'Business closed',
   staffRaise: 'Raise',
   staffRaiseName: 'Review a raise for {{name}}',
   staffRaiseCost:

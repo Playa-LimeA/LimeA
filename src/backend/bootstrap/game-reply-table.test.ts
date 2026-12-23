@@ -926,7 +926,7 @@ for (const { action, label, handler } of decisionActions) {
     ];
     for (const fields of [
       { projectId: 0 },
-      { projectId: 61 },
+      { projectId: Number.MAX_SAFE_INTEGER + 1 },
       { projectId: 1.5 },
       { note: ' ' },
       { note: '字'.repeat(361) },
@@ -951,7 +951,7 @@ test('修改仅接受合法的原提案编号及非空变更，不能伪造审�
     [revise, revise, done],
     [revise, { type: 'aborted', reason: 'cancelled' }],
     [{ ...revise, input: { ...revision, projectId: 0 } }, done],
-    [{ ...revise, input: { ...revision, projectId: 61 } }, done],
+    [{ ...revise, input: { ...revision, projectId: Number.MAX_SAFE_INTEGER + 1 } }, done],
     [{ ...submit, input: revision }, done],
     [{ type: 'text-delta', delta: JSON.stringify(revision) }, done],
   ];

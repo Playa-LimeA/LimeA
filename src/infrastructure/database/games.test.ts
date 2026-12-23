@@ -177,6 +177,76 @@ test('迁移 0135 保留第 1 版对局与历史回执，不补写市场流水',
   assert.deepEqual(db.prepare('SELECT * FROM world_transfers').all(), []);
 });
 
+test('迁移 0136 保留旧单、退款与索引，升级后可跨月记账与级联删档', async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), 'limea-world-upgrade-'));
+  const databasePath = join(directory, 'data.sqlite');
+  t.after(() => rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 60 }));
+  const old = new DatabaseSync(databasePath);
+  const indexes = (db: DatabaseSync) =>
+    db
+      .prepare(
+        "SELECT name, sql FROM sqlite_schema WHERE type='index' AND tbl_name='world_transfers' AND sql IS NOT NULL ORDER BY name",
+      )
+      .all();
+  let originalIndexes;
+  try {
+    await migrateDatabase(
+      old,
+      loadMigrations(migrationsDirectory).filter((item) => item.id <= '0135_world_transfers'),
+      () => undefined,
+      async () => undefined,
+    );
+    old.exec(`
+      INSERT INTO game_matches(match_id, game, rule_version, status, options, sequence, state, created_at, updated_at)
+      VALUES ('old', 'limea-world', 4, 'finished', '{}', 1, '{"day":30,"closed":true}', 10, 20);
+      INSERT INTO game_actions(match_id, sequence, actor, action, events, client_action_id, created_at)
+      VALUES ('old', 1, 'user', '{"kind":"advance"}', '[]', 'old-advance', 20);
+      INSERT INTO world_transfers VALUES
+        ('old','sale:30:1',1,30,'buyer','company',4900,'sale',NULL),
+        ('old','refund:30:1',1,32,'company','buyer',4900,'refund','sale:30:1');
+    `);
+    originalIndexes = indexes(old);
+  } finally {
+    old.close();
+  }
+  const original = transfers(databasePath, 'old');
+  const db = await openDatabase({ databasePath, migrationsDirectory });
+  try {
+    assert.deepEqual(transfers(databasePath, 'old'), original);
+    const reader = new DatabaseSync(databasePath, { readOnly: true });
+    try {
+      assert.deepEqual(indexes(reader), originalIndexes);
+      assert.deepEqual(reader.prepare('PRAGMA foreign_key_check').all(), []);
+    } finally {
+      reader.close();
+    }
+    db.store.createGameMatch({ ...market, matchId: 'new', ruleVersion: 4 });
+    const secondSale = { ...sale, day: 60, id: 'sale:60:1' };
+    const secondRefund = { ...refund, day: 62, id: 'refund:60:1', reference: secondSale.id };
+    assert.equal(
+      db.store.commitGameAction({
+        ...marketAction('new', [secondSale]),
+        status: 'active',
+        state: { day: 61 },
+        result: null,
+      }).ok,
+      true,
+    );
+    assert.equal(
+      db.store.commitGameAction(marketAction('new', [secondRefund], 1, 'advance-2')).ok,
+      true,
+    );
+    db.store.deleteGameMatch('old');
+    assert.deepEqual(transfers(databasePath, 'old'), []);
+    assert.deepEqual(transfers(databasePath, 'new'), [
+      { ...secondSale, reference: null, sequence: 1 },
+      { ...secondRefund, sequence: 2 },
+    ]);
+  } finally {
+    db.close();
+  }
+});
+
 test('澄湾第 30 天销售和清算退款同批提交，重启重试返回原回执，删档只清本局流水', async (t) => {
   const f = await createFixture(t);
   for (const matchId of ['a', 'b']) {
@@ -252,7 +322,8 @@ test('市场流水仅限第 2 至 4 版，拒绝越界日期、非法金额、�
   store.createGameMatch({ ...market, matchId: 'a', ruleVersion: 3 });
   for (const change of [
     { day: 0 },
-    { day: 33 },
+    { day: 33.5 },
+    { day: Number.MAX_SAFE_INTEGER + 1 },
     { id: 'a/b' },
     { to: sale.from },
     { amount: 0 },

@@ -232,6 +232,24 @@ test('本地判断按批次快照引用真实比价、频道、改价和免费�
   }
 });
 
+test('月底发布的分析在次月继续生效，过期后新项目仍能送审', () => {
+  const s = setup();
+  s.day = 30;
+  s.market.openSource = true;
+  for (const p of s.projects) p.due = s.day;
+  for (const batch of judgementBatches(s)) {
+    s.director.judgements.push(...parseJudgements(batch, response(batch)));
+  }
+  assert.ok(s.director.judgements.length > 0);
+  for (const p of s.projects) p.status = 'sold';
+  s.day = 32;
+  assert.equal(judgementEffects(s).get(1), 1);
+  s.day = 33;
+  assert.equal(judgementEffects(s).has(1), false);
+  s.projects.push({ ...s.projects[0]!, id: 3, due: 33, title: '次月新版' });
+  assert.ok(judgementBatches(s).some((b) => b.cases.some((item) => item.project === 3)));
+});
+
 test('全月无模型结算与旧市场逐笔一致，记录保留来源且没有空转调用', () => {
   const s = setup();
   const old: ReturnType<typeof openBusiness> = structuredClone(s);

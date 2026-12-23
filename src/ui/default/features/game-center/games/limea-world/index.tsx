@@ -10,7 +10,7 @@ import {
   X,
 } from 'lucide-react';
 import type { GamePageProps } from '../../game-registry';
-import { lastDay } from '../../../../../../shared/games/limea-world/world';
+import { isMonthEnd, monthNumber } from '../../../../../../shared/games/limea-world/calendar';
 import { canAssign, canRest } from '../../../../../../shared/games/limea-world/staffing';
 import { callsLeft } from '../../../../../../shared/games/limea-world/director';
 import './world.css';
@@ -282,12 +282,18 @@ export default function WorldPage(props: GamePageProps & { managePack: () => voi
                   onClick={() => (w.closed ? open('money') : void act({ kind: 'advance' }))}
                 >
                   <div>
-                    <small>{t('month', { n: w.day })}</small>
+                    <small>
+                      {w.market
+                        ? t('month', { m: monthNumber(w.day), n: w.day })
+                        : t('day', { n: w.day })}
+                    </small>
                     <b>
                       {t(
                         w.closed
-                          ? 'finish'
-                          : w.market && w.day === lastDay
+                          ? w.market?.months?.length
+                            ? 'review'
+                            : 'finish'
+                          : w.market && isMonthEnd(w.day)
                             ? 'marketClose'
                             : 'next',
                       )}

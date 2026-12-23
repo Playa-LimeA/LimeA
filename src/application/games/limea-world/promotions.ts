@@ -5,14 +5,14 @@ import {
   hostingCapacity,
   trialCapacity,
 } from '../../../shared/games/limea-world/hosting.ts';
-import { lastDay } from '../../../shared/games/limea-world/world.ts';
+import { monthEnd } from '../../../shared/games/limea-world/calendar.ts';
 import {
+  canPromote,
   creators,
   emptyReach,
   isPromoting,
   keywordRelevance,
   marketplace,
-  promotionLimit,
   type Campaign,
   type PromotionCommand,
   type Reach,
@@ -45,7 +45,7 @@ export function adjustPromotion(
   const site = hostedSites(commerce.hosting, day).find(
     (p) => p.project === cmd.project && p.host === cmd.host,
   );
-  requireAd(product && campaigns.length < promotionLimit && (site || cmd.host === marketplace));
+  requireAd(product && canPromote(campaigns, day) && (site || cmd.host === marketplace));
   const common = {
     id: campaigns.length + 1,
     start: day,
@@ -66,8 +66,7 @@ export function adjustPromotion(
     const author = creators[cmd.creator],
       end = day + author.days - 1;
     requireAd(
-      end <= lastDay &&
-        balance >= author.fee &&
+      balance >= author.fee &&
         !campaigns.some((c) => c.author === cmd.creator && !c.stopped && day <= c.end),
     );
     campaigns.push({
@@ -90,7 +89,7 @@ export function adjustPromotion(
   requireAd(relevance && cmd.bid <= cmd.daily && cmd.daily <= cmd.total && balance >= cmd.bid);
   campaigns.push({
     ...common,
-    end: lastDay,
+    end: monthEnd(day),
     budget: cmd.total,
     daily: cmd.daily,
     bid: cmd.bid,
