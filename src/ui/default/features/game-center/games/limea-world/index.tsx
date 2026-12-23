@@ -1,8 +1,17 @@
 import { worldStyle } from './pack-styles';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, Check, ChevronsRight, LoaderCircle, X } from 'lucide-react';
+import {
+  ArrowLeft,
+  ArrowRight,
+  BellRing,
+  Check,
+  ChevronsRight,
+  LoaderCircle,
+  X,
+} from 'lucide-react';
 import type { GamePageProps } from '../../game-registry';
 import { callBudget, lastDay } from '../../../../../../shared/games/limea-world/world';
+import { canAssign, canRest } from '../../../../../../shared/games/limea-world/staffing';
 import { dailyReviews } from '../../../../../../shared/games/limea-world/director';
 import './world.css';
 import { activityLabels, Chat } from './conversations';
@@ -45,11 +54,51 @@ const failureLabels = {
 } as const;
 type Panel = Exclude<(typeof menu)[number][0], 'market'>;
 
+function StaffNotice({
+  roster,
+  onSelect,
+}: {
+  roster: ReturnType<typeof staffingView>;
+  onSelect: (id: string) => void;
+}) {
+  const t = useWords();
+  if (!roster || roster.closed) return null;
+  const team = roster.departments.flatMap((d) => d.team);
+  const worker =
+    team.filter((m) => m.raiseDue).sort((a, b) => a.raiseDue! - b.raiseDue!)[0] ??
+    team.find((m) => m.leftDay && m.leftDay >= roster.day - 1) ??
+    team.find((m) => m.leaving) ??
+    team.find((m) => canRest(m) && !canAssign(m));
+  if (!worker) return null;
+  const message = worker.raiseDue
+    ? t('officeRaise', { day: worker.raiseDue })
+    : worker.leftDay
+      ? t('officeLeft', { day: worker.leftDay })
+      : worker.leaving
+        ? t('officeLeaving')
+        : t('staffTired');
+  return (
+    <button
+      className="lw-glass lw-team-alert"
+      data-staff-notice={worker.id}
+      onClick={() => onSelect(worker.id)}
+    >
+      <BellRing aria-hidden size={19} />
+      <span>
+        <b>{worker.name || t(worker.role)}</b>
+        <small>{message}</small>
+      </span>
+      <ArrowRight aria-hidden size={15} />
+    </button>
+  );
+}
+
 export default function WorldPage(props: GamePageProps & { managePack: () => void }) {
   const t = useWords();
   const client = useWorld(props);
   const { world: w, loading, busy, error, act } = client;
   const [panel, setPanel] = useState<Panel | null>(null);
+  const [initialWorker, setInitialWorker] = useState<string>();
   const [selected, select] = useState<number | null>(null);
   // 从会话打开的详情沿用提案或项目页，保留原会话实例和未发送的草稿。
   const fromChat =
@@ -64,6 +113,7 @@ export default function WorldPage(props: GamePageProps & { managePack: () => voi
   const waiting = w?.projects.filter((p) => p.status === 'idea').length ?? 0;
   const released = w?.projects.filter((p) => p.status === 'sold' && p.due === w.day) ?? [];
   const task = w?.task;
+  const roster = w && staffingView(w);
   const taskName = task && t(task.work ? workLabels[task.work] : task.role);
   function progress() {
     if (!task) return null;
@@ -86,7 +136,8 @@ export default function WorldPage(props: GamePageProps & { managePack: () => voi
           : w?.director && w.usage && w.usage[group] >= w.director.limits[group]
             ? 'directorExhausted'
             : null;
-  const open = (name: Panel) => {
+  const open = (name: Panel, worker?: string) => {
+    setInitialWorker(worker);
     select(null);
     setPanel(name);
   };
@@ -178,6 +229,9 @@ export default function WorldPage(props: GamePageProps & { managePack: () => voi
                   </div>
                   <ArrowRight size={15} />
                 </button>
+                {!task && (
+                  <StaffNotice roster={roster} onSelect={(worker) => open('staff', worker)} />
+                )}
                 <button
                   className="lw-glass lw-ticker"
                   onClick={() =>
@@ -274,6 +328,7 @@ export default function WorldPage(props: GamePageProps & { managePack: () => voi
               <div className="lw-scroll">
                 {panel === 'staff' && (
                   <Chat
+                    initialWorker={initialWorker}
                     assets={library.items}
                     pictures={pictures}
                     incoming={incoming}
@@ -346,7 +401,7 @@ export default function WorldPage(props: GamePageProps & { managePack: () => voi
                       commerce: w.commerce,
                     },
                     act,
-                    roster: staffingView(w),
+                    roster,
                     disabled: w.closed || !!task || busy,
                   }
                 : undefined,

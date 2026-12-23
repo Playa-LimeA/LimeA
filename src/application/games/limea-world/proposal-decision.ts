@@ -65,7 +65,7 @@ function givesApproval(text: string) {
 const blocked = {
   noMoney: '公司现金不足，无法支付这份提案的预算。',
   late: '这个月剩下的时间不够完成项目，暂时无法立项。',
-  occupied: '目前没有空闲人手，等交付或撤标后再立项吧。',
+  occupied: '暂无可派人手，请到「招聘与排期」查看档期与精力。',
 };
 
 export function decisionRequest(s: State, t: Turn): Request | undefined {

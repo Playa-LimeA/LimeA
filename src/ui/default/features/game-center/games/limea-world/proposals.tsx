@@ -9,7 +9,7 @@ import {
   type Project,
   type World,
 } from '../../../../../../shared/games/limea-world/world';
-import { departmentStaff } from '../../../../../../shared/games/limea-world/staffing';
+import { canAssign, departmentStaff } from '../../../../../../shared/games/limea-world/staffing';
 import { Brand, money, useWords, type Props } from './panels';
 import { BriefMarkdown } from './brief-markdown';
 import './proposals.css';
@@ -197,7 +197,7 @@ function Summary({ w, client, p, onDecided }: Props & { p: Project; onDecided: (
   const deciding = p.status === 'idea' && !w.closed;
   const disabled = client.busy || !!w.task || w.closed;
   const team = departmentStaff(w, p.author);
-  const available = team.filter((member) => !member.assignment);
+  const available = team.filter(canAssign);
   const count = w.staffing ? Math.min(workers, available.length || 1) : undefined;
   const schedule = projectSchedule(w, p, count);
   const problem = approvalProblem(w, p, count);

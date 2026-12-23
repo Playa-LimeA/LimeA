@@ -106,6 +106,7 @@ function ReplyWaiting({
 }
 
 type ChatProps = Props & {
+  initialWorker?: string | undefined;
   assets: AssetItem[];
   pictures: ReadonlyMap<string, string>;
   incoming: string | undefined;
@@ -119,6 +120,7 @@ type ChatProps = Props & {
 export function Chat({
   client,
   w,
+  initialWorker,
   selected,
   onSelect,
   openPost,
@@ -130,7 +132,10 @@ export function Chat({
 }: ChatProps) {
   const t = useWords();
   const [room, setRoom] = useState<ChatRoom>(w.task?.room ?? (incoming ? 'growth' : 'meeting'));
-  const [showStaffing, setShowStaffing] = useState(false);
+  const target = w.staffing && !w.task?.room && !incoming ? initialWorker : undefined;
+  const [showStaffing, setShowStaffing] = useState(!!target);
+  const pendingWorker = useRef(target);
+  const conversation = useRef<HTMLDivElement>(null);
   const scheduling = showStaffing && !!w.staffing && !incoming;
   const roster = scheduling ? staffingView(w) : undefined;
   const [drafts, setDrafts] = useState<Partial<Record<ChatRoom, string>>>({});
@@ -309,6 +314,14 @@ export function Chat({
 
   useLayoutEffect(() => {
     if (selected !== null) return;
+    // 从办公室提醒进入时只定位一次，后续操作或切换会话不抢滚动位置。
+    if (pendingWorker.current) {
+      const id = CSS.escape(pendingWorker.current);
+      conversation.current
+        ?.querySelector(`[data-worker="${id}"], [data-left="${id}"]`)
+        ?.scrollIntoView({ block: 'center' });
+      pendingWorker.current = undefined;
+    }
     opened.current?.focus();
     opened.current = null;
   }, [selected]);
@@ -388,7 +401,7 @@ export function Chat({
   }
 
   return (
-    <div className="lw-conversation" hidden={selected !== null}>
+    <div ref={conversation} className="lw-conversation" hidden={selected !== null}>
       <nav className="lw-im-contacts" aria-label={t('chatRooms')}>
         {contacts.map((id) => (
           <Fragment key={id}>
@@ -420,7 +433,11 @@ export function Chat({
                 </span>
                 <span>
                   <b>{t('staffNav')}</b>
-                  <small>{t('staffHeadcount', { n: w.staffing.hires.length })}</small>
+                  <small>
+                    {t('staffHeadcount', {
+                      n: w.staffing.hires.filter((h) => !w.staffing?.care?.[h.id]?.leftDay).length,
+                    })}
+                  </small>
                 </span>
               </button>
             )}

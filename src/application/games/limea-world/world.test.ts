@@ -1,3 +1,4 @@
+import { departmentStaff } from '../../../shared/games/limea-world/staffing.ts';
 import { mailIntent } from './mail-intent.ts';
 import { readFile } from 'node:fs/promises';
 import { DatabaseSync } from 'node:sqlite';
@@ -24,6 +25,7 @@ import type {
 } from '../../../shared/games/limea-world/chat-proposal.ts';
 import {
   callBudget,
+  monthlyPayroll,
   worldRequestSchema,
   type WorldRequest,
   type WorldView,
@@ -2136,12 +2138,13 @@ test(
   worldPackTest,
   async (t) => {
     const requests: Parameters<GameModelGateway['request']>[0][] = [];
+    let workload = '';
     const f = await fixture(t, async (req) => {
       requests.push(req);
       switch (requests.length) {
         case 1:
           await req.mail!.colleagues!();
-          await req.mail!.workload!();
+          workload = await req.mail!.workload!();
           return {
             value: req.mail!.send!({
               role: 'studio',
@@ -2161,6 +2164,8 @@ test(
     });
     const webCatalog = await directorCatalog();
     let w = await f.run({ ...directorNewGame, webCatalog, assignments: meetingAssignments });
+    w = await f.action(w, { kind: 'hire', candidate: 'studio-1' });
+    w = await f.action(w, { kind: 'rest', worker: 'manager-product' });
     await f.action(w, {
       kind: 'ask',
       role: 'assistant',
@@ -2168,6 +2173,9 @@ test(
     });
     w = await f.wait((v) => !v.task || v.task.failed);
     assert.equal(w.task?.role, 'studio');
+    assert.match(workload, /"available":true/);
+    assert.match(workload, /"resting":true/);
+    assert.doesNotMatch(workload, /dailyWage|raiseDue|raisedDay/);
     assert.equal(w.task?.handoff?.letters.length, 3);
     assert.equal(w.projects.length, 2);
     assert.deepEqual(w.messages, []);
@@ -2346,6 +2354,85 @@ test('主管招聘、并行与两人排期跨重启保留，月末工资逐分�
   w = await f.action(w, { kind: 'advance' });
   assert.equal(w.status, 'finished');
   assert.equal(w.market?.arrears, 0);
+  assert.equal(w.calls, 0);
+});
+
+async function raiseRequest(t: TestContext) {
+  const webCatalog = await directorCatalog();
+  const f = await fixture(t, async () => assert.fail());
+  let w = await f.run({ ...directorNewGame, webCatalog, assignments: [] });
+  const worker = 'product-1';
+  const resume = async () => {
+    await f.restart();
+    return f.run({ op: 'resume', matchId: w.id, webCatalog });
+  };
+  w = await f.action(w, { kind: 'hire', candidate: worker });
+  w = await f.action(w, { kind: 'pitch', role: 'product' });
+  for (const project of [1, 3]) {
+    w = await f.action(w, { kind: 'rest', worker: 'manager-product' });
+    w = await f.action(w, { kind: 'approve', project, channel: 'forum' });
+    assert.deepEqual(w.projects[project - 1]?.workerIds, [worker]);
+    await assert.rejects(f.action(w, { kind: 'rest', worker }), /game-rule/);
+    for (let day = 0; day < 3; day++) w = await f.action(w, { kind: 'advance' });
+  }
+  return { f, resume, worker };
+}
+
+test('离职交接中读档仍按原工期交付，离职后读档不恢复雇佣和未来工资', worldPackTest, async (t) => {
+  const { f, resume, worker } = await raiseRequest(t);
+  let w = await resume();
+  w = await f.action(w, { kind: 'advance' });
+  w = await f.action(w, { kind: 'rest', worker: 'manager-product' });
+  w = await f.action(w, { kind: 'pitch', role: 'product' });
+  w = await f.action(w, { kind: 'approve', project: 4, channel: 'forum' });
+  assert.deepEqual(w.projects[3]?.workerIds, [worker]);
+  while (w.day < 10) w = await f.action(w, { kind: 'advance' });
+  w = await resume();
+  assert.equal(w.staffing?.care?.[worker]?.leaving, true);
+  assert.equal(w.projects[3]?.status, 'active');
+  await assert.rejects(f.action(w, { kind: 'raise', worker }), /game-rule/);
+  await f.action(w, { kind: 'advance' });
+  w = await resume();
+  assert.equal(w.staffing?.care?.[worker]?.leftDay, 10);
+  assert.equal(w.projects[3]?.status, 'sold');
+  assert.equal(monthlyPayroll(w), 21500);
+  await assert.rejects(f.action(w, { kind: 'hire', candidate: worker }), /game-rule/);
+});
+
+test('精力、调薪期限和新工资跨重启保留，重发命令不重复加薪', worldPackTest, async (t) => {
+  const { f, resume, worker } = await raiseRequest(t);
+  let w = await resume();
+  const hire = () => departmentStaff(w, 'product').find((m) => m.id === worker)!;
+  assert.equal(w.day, 7);
+  assert.equal(hire().energy, 16);
+  assert.equal(hire().raiseDue, 9);
+  w = await f.action(w, { kind: 'ask', role: 'assistant', text: '谁要加薪？精力怎么样？' });
+  assert.match(w.messages.at(-1)!.text, /林知夏.*16.*第 9 天/);
+  assert.equal(hire().raisedDay, undefined);
+  w = await f.action(w, { kind: 'rest', worker });
+  w = await resume();
+  assert.equal(hire().resting, true);
+  w = await f.action(w, { kind: 'advance' });
+  assert.equal(hire().energy, 61);
+  w = await f.action(w, { kind: 'advance' });
+  const raise = { kind: 'raise', worker } as const;
+  const key = randomUUID();
+  const after = await f.action(w, raise, key);
+  assert.deepEqual((await f.action(w, raise, key)).staffing, after.staffing);
+  w = await resume();
+  assert.equal(hire().raisedDay, 9);
+  assert.equal(hire().raiseDue, undefined);
+  assert.equal(hire().dailyWage, 180);
+  await assert.rejects(f.action(w, raise), /game-rule/);
+  const total = 20000 + 8 * 150 + 22 * 180;
+  assert.equal(monthlyPayroll(w), total);
+  assert.equal(w.market?.wageReserve, 0);
+  while (w.day < 30) w = await f.action(w, { kind: 'advance' });
+  assert.equal(w.market?.wageReserve, total);
+  w = await f.action(w, { kind: 'advance' });
+  assert.equal(w.status, 'finished');
+  assert.equal(w.market?.arrears, 0);
+  assert.equal(w.ledger.find((e) => e.label === '工资与房租')?.amount, -total);
   assert.equal(w.calls, 0);
 });
 

@@ -2,7 +2,11 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { initialDelegation } from '../../../shared/games/limea-world/delegation.ts';
 import { initialDirector } from '../../../shared/games/limea-world/director.ts';
-import { departmentStaff, validStaffing } from '../../../shared/games/limea-world/staffing.ts';
+import {
+  canAssign,
+  departmentStaff,
+  validStaffing,
+} from '../../../shared/games/limea-world/staffing.ts';
 import {
   accruedWages,
   approvalProblem,
@@ -277,4 +281,234 @@ test('不足支付时优先冻结全部可用现金，余款只计一次欠薪',
   assert.equal(end.market!.arrears, 50);
   assert.equal(end.market!.profit, -initialCash - 50);
   assert.equal(rows.find((r) => r.kind === 'payroll')!.amount, 2005000);
+});
+
+const rest = { kind: 'rest', worker: 'manager-product' } as const;
+const raise = { kind: 'raise', worker: 'product-1' } as const;
+
+test('只有玩家能安排休整和加薪，拒绝自定待遇、无效人选、旧局、执行中和已结账', () => {
+  const s = hire(company(), 'product-1');
+  const request = { op: 'act', matchId: 'test', clientActionId: 'staffing', sequence: 0 };
+  const pending = plan(s, { kind: 'ask', role: 'assistant', text: '你好' }, 'ask', 0);
+  const old = structuredClone(s);
+  delete old.staffing;
+  for (const command of [rest, raise]) {
+    assert.ok(worldRequestSchema.safeParse({ ...request, command }).success);
+    for (const extra of [{ dailyWage: 5 }, { energy: 100 }, { day: 0 }]) {
+      assert.ok(
+        !worldRequestSchema.safeParse({ ...request, command: { ...command, ...extra } }).success,
+      );
+    }
+    for (const invalid of [old, { ...s, taskState: pending }, { ...s, closed: true }]) {
+      assert.throws(() => businessCommand(invalid, command, []), /game-rule/);
+    }
+    assert.throws(() => businessCommand(s, { ...command, worker: 'product-2' }, []), /game-rule/);
+  }
+  assert.throws(() => businessCommand(s, { ...raise, worker: rest.worker }, []), /game-rule/);
+  for (const text of ['替林知夏加薪', '让产品主管今天休整']) {
+    assert.equal(delegationRequest(s, { kind: 'ask', role: 'assistant', text }), undefined);
+  }
+});
+
+test('兼岗按人扣精力，交付日计入工日，主管休整时不能接单或投标', () => {
+  const s = company(sharedManager);
+  const ready = turn(s, approve);
+  assert.throws(() => businessCommand(ready, rest, []), /game-rule/);
+  let active = ready;
+  for (let i = 1; i <= 3; i++) {
+    active = turn(active, advance);
+    for (const role of ['product', 'studio'] as const) {
+      const manager = departmentStaff(active, role)[0]!;
+      assert.equal(manager.daysWorked, i);
+      assert.equal(manager.energy, 100 - 14 * i);
+    }
+  }
+  const dayOff = businessCommand(active, rest, []);
+  assert.ok(departmentStaff(dayOff, 'studio')[0]!.resting);
+  assert.equal(occupied(dayOff, 'product'), true);
+  assert.equal(dayOff.market!.offers[0]!.blocked, 'busy');
+  assert.throws(() => businessCommand(dayOff, rest, []), /game-rule/);
+  const extra = hire(dayOff, 'product-1');
+  const proposal = turn(extra, { kind: 'pitch', role: 'product' });
+  assert.deepEqual(projectSchedule(proposal, proposal.projects.at(-1)!).workerIds, ['product-1']);
+  const rested = departmentStaff(turn(dayOff, advance), 'product')[0]!;
+  assert.equal(rested.energy, 100);
+  assert.equal(rested.resting, false);
+  assert.equal(departmentStaff(turn(active, advance), 'studio')[0]!.energy, 82);
+});
+
+test('已有招聘记录的旧局不追扣工日或重置薪资，恢复时拒绝损坏的精力档案', () => {
+  const s = hire(company(), 'product-1');
+  const current = turn(s, { ...approve, workers: 2 });
+  const old = turn(current, advance);
+  delete old.staffing!.care;
+  assert.ok(validStaffing(old));
+  const next = turn(old, advance);
+  const worker = departmentStaff(next, 'product')[1]!;
+  assert.equal(worker.daysWorked, 1);
+  assert.equal(worker.energy, 86);
+  assert.equal(accruedWages(next), 3 * 150);
+  assert.equal(monthlyPayroll(next), overhead + 30 * 150);
+  const care = next.staffing!.care!;
+  care['product-1']!.energy = 101;
+  assert.equal(validStaffing(next), false);
+});
+
+test('精力恰好 30 仍可开工，跌破后不影响已接项目，下一单由空闲员工接手', () => {
+  const people = [...sharedManager, { ...sharedManager[0]!, role: 'growth' as const }];
+  let s = turn(company(people), approve);
+  while (s.day < 4) s = turn(s, advance);
+  s = turn(s, { ...approve, project: 2 });
+  while (s.day < 6) s = turn(s, advance);
+  const manager = departmentStaff(s, 'studio')[0]!;
+  assert.equal(manager.energy, 30);
+  assert.equal(canAssign(manager), true);
+  s = turn(turn(s, { kind: 'pitch', role: 'studio' }), { ...approve, project: 3 });
+  assert.throws(() => businessCommand(s, { ...rest, worker: manager.id }, []), /game-rule/);
+  while (s.day < 9) s = turn(s, advance);
+  assert.equal(s.projects[2]!.status, 'sold');
+  assert.equal(departmentStaff(s, 'studio')[0]!.energy, 0);
+  assert.equal(s.market!.offers[0]!.blocked, 'busy');
+  const extra = hire(s, 'studio-1');
+  const assignment = turn(turn(extra, { kind: 'pitch', role: 'studio' }), {
+    ...approve,
+    project: 4,
+  });
+  assert.deepEqual(assignment.projects[3]!.workerIds, ['studio-1']);
+});
+
+// 主管与新员工一起做三个各需两天的项目，走实际审批与逐日结算，避免伪造加薪申请。
+function sixWorkdays(role: 'product' | 'studio', start = 1, earlyRaise = false) {
+  let s: State = company();
+  while (s.day < start) s = turn(s, advance);
+  s = hire(s, role === 'product' ? 'product-1' : 'studio-2');
+  for (let i = 0; i < 3; i++) {
+    s = turn(s, { kind: 'pitch', role });
+    s = turn(s, { ...approve, project: s.projects.length, workers: 2 });
+    if (i === 0 && earlyRaise) s = businessCommand(s, raise, []);
+    s = turn(turn(s, advance), advance);
+  }
+  return s;
+}
+
+test('在岗时主动加薪可留人，未处理申请的空闲员工仅计薪至截止日', () => {
+  const kept = sixWorkdays('product', 3, true);
+  const unraised = sixWorkdays('product', 3);
+  const stay = departmentStaff(kept, 'product')[1]!;
+  assert.equal(stay.raiseDue, undefined);
+  assert.equal(stay.raisedDay, 3);
+  assert.equal(stay.energy, 16);
+  assert.equal(monthlyPayroll(kept), overhead + 28 * 180);
+  let quit = unraised;
+  while (quit.day <= 11) quit = turn(quit, advance);
+  assert.equal(departmentStaff(quit, 'product')[1]!.leftDay, 11);
+  assert.equal(monthlyPayroll(quit), overhead + 9 * 150);
+  assert.equal(accruedWages(quit), 9 * 150);
+});
+
+test('第六个工日结束后低精力暂停派工，第三天仍可加薪留人，按实际生效日分段计薪', () => {
+  const s = sixWorkdays('product');
+  const [lead, hire] = departmentStaff(s, 'product');
+  assert.equal(lead!.raiseDue, undefined);
+  assert.equal(hire!.daysWorked, 6);
+  assert.equal(hire!.energy, 16);
+  assert.equal(hire!.raiseDue, 9);
+  assert.equal(approvalProblem(s, s.projects[0]!), 'occupied');
+  assert.equal(canAssign(hire!), false);
+  const resting = businessCommand(s, { ...rest, worker: 'product-1' }, []);
+  const recovered = turn(resting, advance);
+  const [manager, person] = departmentStaff(recovered, 'product');
+  assert.equal(manager!.energy, 40);
+  assert.equal(person!.energy, 61);
+  assert.equal(canAssign(person!), true);
+  const lastChance = turn(recovered, advance);
+  const rows: WorldTransfer[] = [];
+  let kept: State = businessCommand(lastChance, raise, rows);
+  assert.deepEqual(rows, []);
+  assert.equal(kept.cash, lastChance.cash);
+  const promoted = departmentStaff(kept, 'product')[1]!;
+  assert.equal(promoted.raisedDay, 9);
+  assert.equal(promoted.dailyWage, 180);
+  assert.equal(promoted.raiseDue, undefined);
+  assert.throws(() => businessCommand(kept, raise, []), /game-rule/);
+  assert.equal(accruedWages(kept), 8 * 150 + 180);
+  const total = overhead + 8 * 150 + 22 * 180;
+  assert.equal(monthlyPayroll(kept), total);
+  while (kept.day < 30) kept = turn(kept, advance, rows);
+  assert.equal(kept.market!.wageReserve, total);
+  assert.equal(departmentStaff(kept, 'product')[1]!.leftDay, undefined);
+  const closed = turn(kept, advance, rows);
+  assert.equal(closed.market!.arrears, 0);
+  assert.deepEqual(
+    rows.filter((r) => r.kind === 'payroll').map((r) => r.amount),
+    [total * 100],
+  );
+});
+
+test('逾期未加薪的员工在交付后离职，保留本月工资和工作历史，不重复招聘', () => {
+  const s = turn(sixWorkdays('product'), advance);
+  const scheduled = turn(s, { ...approve, workers: 1 });
+  const proposal = turn(scheduled, { kind: 'pitch', role: 'product' });
+  const busy = turn(proposal, { ...approve, project: proposal.projects.length });
+  const waiting = turn(turn(busy, advance), advance);
+  assert.equal(waiting.day, 10);
+  const worker = departmentStaff(waiting, 'product')[1]!;
+  assert.equal(worker.leaving, true);
+  assert.equal(worker.assignment?.due, 10);
+  assert.throws(() => businessCommand(waiting, raise, []), /game-rule/);
+  const completed = turn(waiting, advance);
+  assert.equal(completed.projects.at(-1)!.status, 'sold');
+  const departed = departmentStaff(completed, 'product')[1]!;
+  assert.equal(departed.leftDay, 10);
+  assert.equal(departed.daysWorked, 9);
+  assert.equal(departed.energy, 0);
+  assert.equal(canAssign(departed), false);
+  assert.ok(validStaffing(completed));
+  assert.throws(
+    () => businessCommand(completed, { ...rest, worker: 'product-1' }, []),
+    /game-rule/,
+  );
+  assert.throws(() => businessCommand(completed, raise, []), /game-rule/);
+  assert.throws(() => hire(completed, 'product-1'), /game-rule/);
+  assert.equal(accruedWages(completed), 10 * 150);
+  assert.equal(monthlyPayroll(turn(completed, advance)), overhead + 10 * 150);
+});
+
+test('离职截止日仍有报价时，撤标、落选即时离岗，中标则保留人手至履约', () => {
+  const s = turn(turn(sixWorkdays('studio', 2), advance), advance);
+  const ready = businessCommand(s, { ...rest, worker: 'manager-studio' }, []);
+  const quote = { ...bid, offer: 6 };
+  const pending = businessCommand(ready, quote, []);
+  assert.equal(pending.market!.offers[0]!.workerId, 'studio-2');
+  const waiting = turn(pending, advance);
+  const worker = departmentStaff(waiting, 'studio')[1]!;
+  assert.equal(worker.leaving, true);
+  assert.equal(worker.assignment?.kind, 'bid');
+  assert.equal(worker.energy, 64);
+  assert.equal(worker.daysWorked, 6);
+  const withdrawn = businessCommand(waiting, { ...quote, amount: 0 }, []);
+  assert.equal(departmentStaff(withdrawn, 'studio')[1]!.leftDay, 11);
+  const lost = turn(businessCommand(waiting, { ...quote, amount: 4000 }, []), advance);
+  assert.equal(lost.market!.contracts.at(-1)!.status, 'lost');
+  assert.equal(departmentStaff(lost, 'studio')[1]!.leftDay, 11);
+  const won = turn(waiting, advance);
+  assert.equal(departmentStaff(won, 'studio')[1]!.assignment?.kind, 'contract');
+  assert.equal(departmentStaff(won, 'studio')[1]!.daysWorked, 6);
+  const delivered = turn(turn(turn(won, advance), advance), advance);
+  assert.equal(delivered.market!.contracts.at(-1)!.status, 'paid');
+  const left = departmentStaff(delivered, 'studio')[1]!;
+  assert.equal(left.leftDay, 14);
+  assert.equal(left.daysWorked, 9);
+  assert.equal(monthlyPayroll(delivered), overhead + 13 * 230);
+});
+
+test('月底申请不跨月，主动加薪立即更新第30天工资预留', () => {
+  const day28 = sixWorkdays('product', 22);
+  assert.equal(departmentStaff(day28, 'product')[1]!.raiseDue, 30);
+  const day29 = sixWorkdays('product', 23);
+  assert.equal(departmentStaff(day29, 'product')[1]!.raiseDue, undefined);
+  const monthEnd = turn(day29, advance);
+  const promoted = businessCommand(monthEnd, raise, []);
+  assert.equal(promoted.market!.wageReserve, overhead + 7 * 150 + 180);
+  assert.equal(promoted.market!.held - monthEnd.market!.held, 30);
 });

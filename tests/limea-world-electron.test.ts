@@ -1294,6 +1294,26 @@ async function checkStreamingReplies(
   await shot('employee-mail');
   await chat.locator('[data-handoff-cancel]').click();
   await page.locator('[data-action=office]').click();
+  // 仅推送提醒状态验证入口和定位，不修改接下来要恢复的真实对局。
+  await send({
+    ...view,
+    sequence: view.sequence + 2,
+    day: 7,
+    staffing: {
+      hires: [
+        { id: 'growth-1', role: 'growth', name: '苏梨', ability: 100, dailyWage: 130, hiredDay: 1 },
+      ],
+      care: { 'growth-1': { energy: 16, daysWorked: 6, raiseDue: 9 } },
+    },
+  });
+  const alert = page.locator('[data-staff-notice="growth-1"]');
+  await alert.waitFor();
+  assert.match(await alert.innerText(), /苏梨.*9/s);
+  await shot('employee-alert');
+  await alert.click();
+  await page.locator('[data-raise-due="growth-1"]').waitFor();
+  await shot('employee-review');
+  await page.locator('[data-action=office]').click();
 }
 
 async function assertOfficeControls(page: Page) {
@@ -2379,6 +2399,23 @@ test(
               await officeStaff.locator('[data-worker="product-1"]').waitFor();
               assert.match(await officeStaff.locator('[data-staffing]').innerText(), /24,200/);
               await shot('hiring');
+              assert.match(
+                await officeStaff.locator('[data-energy="product-1"]').innerText(),
+                /100/,
+              );
+              const raise = officeStaff.locator('[data-raise="product-1"]');
+              await raise.click();
+              assert.match(
+                await officeStaff.locator('[data-raise-preview="product-1"]').innerText(),
+                /150.*180.*840.*25,040/s,
+              );
+              await shot('raise-preview');
+              await officeStaff.locator('[data-cancel-raise="product-1"]').click();
+              assert.match(await officeStaff.locator('[data-staffing]').innerText(), /24,200/);
+              await raise.click();
+              await officeStaff.locator('[data-confirm-raise="product-1"]').click();
+              await raise.waitFor({ state: 'detached' });
+              assert.match(await officeStaff.locator('[data-staffing]').innerText(), /25,040/);
               await officeStaff.locator('[data-action=office]').click();
               await page.locator('[data-tool=ideas]').click();
               const pitches = await assertOfficeSubpage(page, 'ideas');
@@ -2411,6 +2448,13 @@ test(
                   await screen.locator('[data-service="job.world"]').click();
                   await screen.locator('[data-jobs-tab=staffing]').click();
                   await screen.locator('[data-worker="product-1"]').waitFor();
+                  const rest = screen.locator('[data-rest="product-1"]');
+                  await rest.click();
+                  await rest.waitFor({ state: 'detached' });
+                  assert.match(
+                    await screen.locator('[data-worker="product-1"]').innerText(),
+                    /今日休整|Resting today/,
+                  );
                   await visit('names.world');
                   await screen.locator('[data-domain-input]').fill('qimu.top');
                   await screen.locator('[data-hosting=register]').click();
@@ -2534,7 +2578,7 @@ test(
               await report.click();
               await assertOfficeSubpage(page, 'money');
               await settled();
-              assert.match(await page.locator('.lw-page').innerText(), /24,200/);
+              assert.match(await page.locator('.lw-page').innerText(), /25,040/);
               await shot('month');
             }
             assert.deepEqual(errors, []);

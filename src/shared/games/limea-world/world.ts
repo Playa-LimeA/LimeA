@@ -12,7 +12,14 @@ import { shopCommand, type Commerce } from './commerce.ts';
 import { hostingCommand } from './hosting.ts';
 import { promotionCommand } from './promotions.ts';
 import { marketActions, type MarketView, type MarketOffer } from './market.ts';
-import { departmentStaff, productionDays, type Staffing } from './staffing.ts';
+import { lastDay } from './calendar.ts';
+import {
+  canAssign,
+  departmentStaff,
+  productionDays,
+  staffWages,
+  type Staffing,
+} from './staffing.ts';
 import { z } from 'zod';
 import type { ReplyTable } from '../reply-table.ts';
 import type { Handoff } from './handoff.ts';
@@ -39,7 +46,7 @@ export type Role = (typeof roles)[number];
 export const staff = ['assistant', 'product', 'studio', 'growth'] as const;
 export const channels = ['forum', 'video'] as const;
 export type Channel = (typeof channels)[number];
-export const lastDay = 30;
+export { lastDay };
 export const callBudget = totalCalls;
 export const overhead = 20000;
 export const initialCash = 100000;
@@ -61,6 +68,8 @@ const command = z.discriminatedUnion('kind', [
   hostingCommand,
   promotionCommand,
   z.strictObject({ kind: z.literal('hire'), candidate: id }),
+  z.strictObject({ kind: z.literal('rest'), worker: id }),
+  z.strictObject({ kind: z.literal('raise'), worker: id }),
   z.strictObject({
     kind: z.literal('approve'),
     project,
@@ -154,24 +163,17 @@ type SchedulingWorld = Pick<World, 'day' | 'projects' | 'market' | 'people' | 's
 /** 待批时用于预览，立项后只读已锁定的排期。 */
 export function projectSchedule(w: SchedulingWorld, p: Project, workers = 1) {
   if (p.status !== 'idea') return { workerIds: p.workerIds ?? [], days: p.days, due: p.due };
-  const team = departmentStaff(w, p.author)
-    .filter((member) => !member.assignment)
-    .slice(0, workers);
+  const team = departmentStaff(w, p.author).filter(canAssign).slice(0, workers);
   const ability = team.reduce((sum, member) => sum + member.ability, 0);
   const days = ability ? productionDays(p.days, ability) : p.days;
   return { workerIds: team.map((member) => member.id), days, due: projectDue(w, days) };
 }
 
-function extraWages(w: Pick<World, 'staffing'>, through: number) {
-  return (
-    w.staffing?.hires.reduce((sum, h) => sum + h.dailyWage * (through - h.hiredDay + 1), 0) ?? 0
-  );
-}
 export function accruedWages(w: Pick<World, 'staffing' | 'day'>) {
-  return extraWages(w, Math.min(w.day, lastDay));
+  return staffWages(w.staffing, Math.min(w.day, lastDay));
 }
 export function monthlyPayroll(w: Pick<World, 'staffing'>) {
-  return overhead + extraWages(w, lastDay);
+  return overhead + staffWages(w.staffing, lastDay);
 }
 export function offerRole(kind: MarketOffer['kind']) {
   return kind === 'service' ? 'studio' : 'growth';
@@ -199,7 +201,9 @@ export function occupied(
 ) {
   if (w.staffing)
     return departmentStaff(w, role).every(
-      ({ assignment: work }) => work && !(work.kind === 'bid' && work.id === exceptOffer),
+      (worker) =>
+        !canAssign(worker) &&
+        !(worker.assignment?.kind === 'bid' && worker.assignment.id === exceptOffer),
     );
   const key = (r: Role) => {
     const card = w.market && w.people.find((p) => p.role === r)?.characterId;

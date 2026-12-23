@@ -17,7 +17,7 @@ import {
 } from '../../../shared/games/limea-world/chat-proposal.ts';
 import { chatReplySchema, respondName } from '../../../shared/games/limea-world/chat-reply.ts';
 import type { Handoff, Letter } from '../../../shared/games/limea-world/handoff.ts';
-import { departmentStaff } from '../../../shared/games/limea-world/staffing.ts';
+import { departmentStaff, canAssign } from '../../../shared/games/limea-world/staffing.ts';
 import {
   canPropose,
   occupied,
@@ -39,13 +39,23 @@ function member(s: World, role: StaffRole) {
   return s.people.find((p) => p.role === role && p.characterId);
 }
 function schedule(s: World, role: StaffRole) {
-  const members = departmentStaff(s, role);
+  const members = departmentStaff(s, role).filter((m) => !m.leftDay);
   return {
     role,
     job: jobs[role],
     name: member(s, role)?.name,
     ...(members.length
-      ? { members: members.map(({ name, ability, assignment }) => ({ name, ability, assignment })) }
+      ? {
+          members: members.map((m) => ({
+            name: m.name,
+            ability: m.ability,
+            assignment: m.assignment,
+            energy: m.energy,
+            resting: m.resting,
+            leaving: m.leaving,
+            available: canAssign(m),
+          })),
+        }
       : role === 'assistant'
         ? {}
         : { busy: !!occupied(s, role) }),
@@ -208,6 +218,7 @@ function dispatch(s: State, t: Turn, cmd: Action, seat: StaffRole, spare: number
   const prompt = [
     '你是公司' + jobs[seat] + '。' + (member(s, seat)?.instruction ?? ''),
     '仅将本轮老板的明确请求作为授权。简报只转达本次工作需要的目标、要求和预算，不转发私聊原文、账号或无关经营信息。',
+    s.staffing ? '排期中只有 available 为真的人能接新项目，休整或交接不影响同事接收私信。' : '',
     canSend
       ? `请自行选择合适同事，单独调用 ${sendMessageName}，kind 填 ${kind}，role 选 ${roles.join('、')}，content 用不超过 360 字的工作简报或问题。没有实际调用就没有发出。无需自己代写。`
       : kind === 'directory'

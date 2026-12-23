@@ -1,9 +1,15 @@
-import { CalendarCheck, UserRoundPlus } from 'lucide-react';
+import { useState } from 'react';
+import { CalendarCheck, Coffee, TrendingUp, UserRoundPlus } from 'lucide-react';
 import {
+  canAssign,
+  canRaise,
+  canRest,
   candidates,
   departments,
   departmentStaff,
+  raiseAmount,
   type Department,
+  type Worker,
 } from '../../../../../../shared/games/limea-world/staffing';
 import {
   accruedWages,
@@ -46,6 +52,126 @@ export function staffingView(w: World) {
 type StaffingView = NonNullable<ReturnType<typeof staffingView>>;
 type Props = { roster: StaffingView; act: Client['act']; disabled: boolean };
 
+function WorkerRow({ roster, worker, act, disabled }: Props & { worker: Worker }) {
+  const t = useWords();
+  const [preview, setPreview] = useState(false);
+  const { id, role, ability, dailyWage, assignment, energy, daysWorked, raisedDay, raiseDue } =
+    worker;
+  const name = worker.name || t(role);
+  const rest = !roster.closed && canRest(worker);
+  const raise = !roster.closed && canRaise(worker);
+  const increase = raiseAmount(dailyWage);
+  const extra = increase * (lastDay - roster.day + 1);
+  return (
+    <div data-worker={id} data-assignment={assignment?.kind}>
+      <div>
+        <b>{name}</b>
+        <small>
+          {worker.hiredDay ? t('staffWage', { amount: money(dailyWage) }) : t('staffLead')}
+        </small>
+        {raisedDay && <small>{t('staffRaised', { day: raisedDay })}</small>}
+      </div>
+      <div data-energy={id} data-low={energy < 30 || undefined}>
+        <span>{t('staffEnergy', { n: energy })}</span>
+        <i aria-hidden>
+          <i style={{ width: energy + '%' }} />
+        </i>
+        <small>{t('staffAbility', { n: ability })}</small>
+      </div>
+      <div>
+        {assignment ? (
+          <>
+            <b>{assignment.title}</b>
+            <small>{t(workLabels[assignment.kind], { day: assignment.due })}</small>
+          </>
+        ) : roster.closed ? (
+          <span>{t('staffMonthClosed')}</span>
+        ) : worker.resting ? (
+          <span className="lw-staff-open">
+            <Coffee size={15} aria-hidden />
+            {t('staffResting')}
+          </span>
+        ) : canAssign(worker) ? (
+          <span className="lw-staff-open">
+            <CalendarCheck size={15} aria-hidden />
+            {t('staffAvailable')}
+          </span>
+        ) : (
+          <b className="lw-staff-alert">{t('staffTired')}</b>
+        )}
+        <small>
+          {worker.hiredDay && t('staffJoined', { day: worker.hiredDay }) + ' · '}
+          {t('staffWorked', { n: daysWorked })}
+        </small>
+      </div>
+      {(rest || raise) && (
+        <div className="lw-staff-actions">
+          {rest && (
+            <button
+              data-rest={id}
+              disabled={disabled}
+              aria-label={t('staffRestName', { name })}
+              title={t('staffRestHint')}
+              onClick={() => void act({ kind: 'rest', worker: id })}
+            >
+              <Coffee size={15} aria-hidden />
+              {t('staffRest')}
+            </button>
+          )}
+          {raise && (
+            <button
+              data-raise={id}
+              disabled={disabled}
+              aria-expanded={preview}
+              aria-label={t('staffRaiseName', { name })}
+              onClick={() => setPreview(!preview)}
+            >
+              <TrendingUp size={15} aria-hidden />
+              {t('staffRaise')}
+            </button>
+          )}
+        </div>
+      )}
+      {worker.leaving && (
+        <b className="lw-staff-notice" data-leaving={id}>
+          {t('staffLeaving')}
+        </b>
+      )}
+      {raiseDue && raise && (
+        <b className="lw-staff-notice" data-raise-due={id}>
+          {t('staffRaiseDue', { name, day: raiseDue })}
+        </b>
+      )}
+      {preview && raise && (
+        <div className="lw-staff-confirm" data-raise-preview={id}>
+          <div aria-live="polite">
+            <b>
+              {name} · {t('staffWage', { amount: money(dailyWage) })} →{' '}
+              {money(dailyWage + increase)}
+            </b>
+            <small>
+              {t('staffRaiseCost', { extra: money(extra), total: money(roster.payroll + extra) })}
+            </small>
+          </div>
+          <div className="lw-staff-actions">
+            <button data-cancel-raise={id} onClick={() => setPreview(false)}>
+              {t('staffCancel')}
+            </button>
+            <button
+              data-confirm-raise={id}
+              className="lw-primary"
+              disabled={disabled}
+              onClick={() => void act({ kind: 'raise', worker: id })}
+            >
+              {t('staffConfirmRaise')}
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function DepartmentSheet({
   roster,
   role,
@@ -54,7 +180,8 @@ function DepartmentSheet({
   disabled,
 }: Props & { role: Department; team: ReturnType<typeof departmentStaff> }) {
   const t = useWords();
-  const open = team.filter((member) => !member.assignment).length;
+  const current = team.filter((member) => !member.leftDay);
+  const open = current.filter(canAssign).length;
   const applicants = candidates.filter(
     (c) => c.role === role && !team.some((member) => member.id === c.id),
   );
@@ -63,31 +190,28 @@ function DepartmentSheet({
       <h3>
         <img src={icons[role]} width="30" alt="" />
         {t(titles[role])}
-        <small>{t('staffCapacity', { open, total: team.length })}</small>
+        <small>
+          {t(roster.closed ? 'staffActive' : 'staffCapacity', { open, total: current.length })}
+        </small>
       </h3>
-      {team.map(({ id, name, ability, hiredDay, assignment, dailyWage }) => (
-        <div key={id} data-worker={id} data-assignment={assignment?.kind}>
-          <div>
-            <b>{name || t(role)}</b>
-            <small>{hiredDay ? t('staffJoined', { day: hiredDay }) : t('staffLead')}</small>
-          </div>
-          <div>
-            <span>{t('staffAbility', { n: ability })}</span>
-            {hiredDay && <small>{t('staffWage', { amount: money(dailyWage) })}</small>}
-          </div>
-          {assignment ? (
-            <div>
-              <b>{assignment.title}</b>
-              <small>{t(workLabels[assignment.kind], { day: assignment.due })}</small>
-            </div>
-          ) : (
-            <span className="lw-staff-open">
-              <CalendarCheck size={15} aria-hidden />
-              {t('staffAvailable')}
-            </span>
-          )}
-        </div>
+      {current.map((worker) => (
+        <WorkerRow
+          key={worker.id + '-' + roster.day}
+          roster={roster}
+          worker={worker}
+          act={act}
+          disabled={disabled}
+        />
       ))}
+      {team.map(
+        (worker) =>
+          worker.leftDay && (
+            <div key={worker.id} data-left={worker.id}>
+              <b>{worker.name}</b>
+              <span>{t('staffLeft', { day: worker.leftDay })}</span>
+            </div>
+          ),
+      )}
       {!roster.closed && applicants.length > 0 && (
         <div className="lw-applicants">
           <h4>{t('staffApplicants')}</h4>
@@ -135,7 +259,12 @@ export function StaffingDesk(props: Props) {
         {!roster.closed && (
           <>
             <p>{t('staffTerms')}</p>
-            <p>{t('staffPriority')}</p>
+            <details>
+              <summary>{t('staffRules')}</summary>
+              <p>{t('staffPriority')}</p>
+              <p>{t('staffEnergyRules')}</p>
+              <p>{t('staffRaiseRules')}</p>
+            </details>
           </>
         )}
       </div>

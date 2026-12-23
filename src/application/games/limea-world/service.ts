@@ -703,6 +703,8 @@ export function createWorldService(deps: Deps): RoutedGameService<WorldRequest> 
             : { ...run.state, taskState: null };
     } else if (
       cmd.kind === 'hire' ||
+      cmd.kind === 'rest' ||
+      cmd.kind === 'raise' ||
       cmd.kind === 'bid' ||
       cmd.kind === 'buy-license' ||
       cmd.kind === 'list' ||

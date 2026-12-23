@@ -1,6 +1,11 @@
 import type { WorldTransfer } from '../../ports/game-store.ts';
 import { effectiveLicense, serviceTerms } from '../../../shared/games/limea-world/commerce.ts';
-import { departmentStaff, productionDays } from '../../../shared/games/limea-world/staffing.ts';
+import {
+  canAssign,
+  departmentStaff,
+  finishDepartures,
+  productionDays,
+} from '../../../shared/games/limea-world/staffing.ts';
 import {
   licensePrice,
   type MarketAction,
@@ -55,9 +60,8 @@ const windows = [
 export function bidSchedule(s: Business, offer: MarketOffer) {
   const base = offer.kind === 'service' ? serviceTerms(s.commerce, s.market.tools).days : 2;
   for (const member of departmentStaff(s, offerRole(offer.kind))) {
-    const work = member.assignment;
-    if (offer.bid && offer.workerId !== member.id) continue;
-    if (work && !(work.kind === 'bid' && work.id === offer.id)) continue;
+    // 已报价者保留原档期，包括在等待交接期间。只有新投标才检查是否能接新工作。
+    if (offer.bid ? offer.workerId !== member.id : !canAssign(member)) continue;
     const days = productionDays(base, member.ability);
     if (offer.deadline + days <= lastDay) return { workerId: member.id, days };
   }
@@ -131,6 +135,7 @@ export function adjustBusiness(s: Business, cmd: MarketAction, transfers: WorldT
     if (cmd.amount === 0 && o.bid) {
       delete o.bid;
       delete o.workerId;
+      if (s.staffing) finishDepartures(s);
     } else if (cmd.amount >= Math.ceil(o.budget / 2) && cmd.amount <= o.budget) {
       if (s.staffing) {
         const schedule = bidSchedule(s, o);

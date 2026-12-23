@@ -1,6 +1,7 @@
 import type { WorldTransfer } from '../../ports/game-store.ts';
 import type { State } from './rules.ts';
 import { initialCash, lastDay, monthlyPayroll } from '../../../shared/games/limea-world/world.ts';
+import { closeStaffDay, finishDepartures } from '../../../shared/games/limea-world/staffing.ts';
 import type { MarketReport } from '../../../shared/games/limea-world/market.ts';
 import {
   contractors,
@@ -242,8 +243,11 @@ export function advanceBusiness(s: CommercialWorld, transfers: WorldTransfer[]) 
     released: 0,
     headline: '',
   };
+  // 交付当天仍消耗精力。中标从次日开始工作，落选和交付则在今天收工后释放。
+  if (s.staffing) closeStaffDay(s);
   launch(s);
   report.services = settleCommissions(s, s.economy.commissions, transfers);
+  if (s.staffing) finishDepartures(s, true);
   trade(s, report, transfers);
   release(s, s.day, report, transfers);
   if (s.day === lastDay) closeMonth(s, report, transfers);

@@ -1,6 +1,9 @@
 import { searchWorldName, readSiteName } from '../../../shared/games/limea-world/chat-web.ts';
 import {
   candidates,
+  canAssign,
+  canRaise,
+  raiseAmount,
   departments,
   departmentStaff,
 } from '../../../shared/games/limea-world/staffing.ts';
@@ -319,7 +322,14 @@ export function materials(s: State, t: Turn, r: Role) {
       ? {
           staffing: {
             monthEnd: monthlyPayroll(s),
-            departments: departments.map((role) => ({ role, staff: departmentStaff(s, role) })),
+            departments: departments.map((role) => ({
+              role,
+              staff: departmentStaff(s, role).map((member) => ({
+                ...member,
+                available: canAssign(member),
+                ...(canRaise(member) && { dailyRaise: raiseAmount(member.dailyWage) }),
+              })),
+            })),
             candidates: candidates.filter((c) => !s.staffing!.hires.some((h) => h.id === c.id)),
           },
         }
@@ -405,7 +415,7 @@ function direction(s: State, t: Turn, r: Role, allowFollowup: boolean, research:
       '聊天正文 note 禁止输出任何表格，包括用竖线、空格或 HTML 拼出的表格。不要输出代码块或图片。',
       ...(s.market
         ? [
-            `只使用 available 作为可动用资金。销售在退款期内冻结两天，旧作和软件持续分成或销售。月底需留 ${monthlyPayroll(s)} 元发薪付租。按商机、工期和实际日报给建议` +
+            `只使用 market.available 作为可动用资金。销售在退款期内冻结两天，旧作和软件持续分成或销售。月底需留 ${monthlyPayroll(s)} 元发薪付租。按商机、工期和实际日报给建议` +
               (s.director
                 ? '。可以协助调查市场并拟定经营委托报价草案。询价只查资料，执行委托须由老板明确授权。没有游戏回执时不要声称已经提交、购买、投放或成交。'
                 : '，投标、采购和改价由老板在财务中执行，不声称已替老板操作。'),
@@ -467,7 +477,7 @@ export function prompt(
     brief[r],
     '岗位要求：' + person.instruction,
     s.staffing && staff.some((role) => role === r) && t.command.kind === 'ask' && !postRequest(t)
-      ? '人手按实际员工占用，兼岗主管共享，同一人不能重复排期。能力100为标准。招人从入职日起按日计薪，月底结算。可建议招聘但只有老板能录用。聊天批准默认派一人，增派人手需要老板在详情页选择。'
+      ? '兼岗主管共用档期。只有员工的 available 为真可接新工作，能力100为标准。工作每天耗14精力，投标只占档期，空闲恢复24，休整恢复45。低于30不接新工作，不改已接工期。仅新员工申请加薪，每人每局只加一次，提前加薪可留人。累计工作6天后提出，余下不足3天则免申请。raiseDue 为最后答复日，逾期做完手头工作离职。dailyRaise 从批准当天起增加日薪，月底结算。只有老板能在招聘与排期录用、加薪或安排休整，不可代办。聊天批准默认派一人，增派人手需要老板在详情页选择。'
       : '',
     direction(s, t, r, allowFollowup, 'research' in info),
     invites.length &&

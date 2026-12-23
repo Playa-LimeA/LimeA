@@ -16,7 +16,14 @@ import {
   type Project,
   type Channel,
 } from '../../../shared/games/limea-world/world.ts';
-import { candidates } from '../../../shared/games/limea-world/staffing.ts';
+import {
+  candidates,
+  careAction,
+  departments,
+  departmentStaff,
+  canAssign,
+  raiseAmount,
+} from '../../../shared/games/limea-world/staffing.ts';
 import {
   channelNames,
   platformBrands,
@@ -45,11 +52,11 @@ import type { SpecialistWork } from './specialists.ts';
 import type { Contact } from './mail-intent.ts';
 import type { WorldTransfer } from '../../ports/game-store.ts';
 
-type HireCommand = Extract<Command, { kind: 'hire' }>;
+type StaffCommand = Extract<Command, { kind: 'hire' | 'rest' | 'raise' }>;
 export type Intent = Exclude<
   Command,
   | MarketAction
-  | HireCommand
+  | StaffCommand
   | CommercialAction
   | DirectorCommand
   | DelegationCommand
@@ -244,6 +251,41 @@ function record(
     subject,
   });
 }
+function localStaffAdvice(s: State, role: Role, text: string) {
+  if (!s.staffing || !/精力|加薪|涨薪|休整|离职/.test(text)) return;
+  const jobs = { product: '产品策划', studio: '制作主管', growth: '内容运营' };
+  const staff =
+    role === 'assistant'
+      ? departments.flatMap((r) => departmentStaff(s, r))
+      : departmentStaff(s, role);
+  const rows = staff
+    .filter((m, i) => staff.findIndex((other) => other.id === m.id) === i)
+    .map((m) => {
+      const name = m.name || jobs[m.role];
+      if (m.leftDay) return name + '已于第 ' + m.leftDay + ' 天离职。';
+      const item = m.assignment
+        ? '负责《' + m.assignment.title + '》'
+        : m.resting
+          ? '今天休整'
+          : canAssign(m)
+            ? '可以接新工作'
+            : '需要恢复';
+      const pay = m.raiseDue
+        ? '，申请日薪增加 ' +
+          raiseAmount(m.dailyWage) +
+          ' 元，请在第 ' +
+          m.raiseDue +
+          ' 天收工前答复，逾期会交接离职'
+        : m.leaving
+          ? '，交接完成后离职'
+          : m.raisedDay
+            ? '，已加薪至每天 ' + m.dailyWage + ' 元'
+            : '';
+      return name + '精力 ' + m.energy + '，' + item + pay + '。';
+    });
+  return [...rows, '你可以在「团队 → 招聘与排期」安排休整或确认加薪。'].join('\n');
+}
+
 function localAdvice(s: State, role: Role) {
   const payroll = monthlyPayroll(s);
   const reserve = s.cash - payroll - (s.market ? s.market.held - s.market.wageReserve : 0);
@@ -299,7 +341,11 @@ export function turnMessages(s: State, t: Turn, before?: Role): World['messages'
   for (const r of room === 'meeting' ? staff : [room]) {
     if (opening && (r === before || (t.actors.includes(r) && !t.answers[r]))) break;
     const answer = t.answers[r];
-    const text = answer?.note ?? publicResearch(s, t) ?? localAdvice(s, r);
+    const text =
+      answer?.note ??
+      publicResearch(s, t) ??
+      (room === 'meeting' ? undefined : localStaffAdvice(s, r, cmd.text)) ??
+      localAdvice(s, r);
     lines.push({
       room,
       role: r,
@@ -595,7 +641,7 @@ function nextDay(s: State, t: Turn) {
 
 export function businessCommand(
   prev: State,
-  cmd: MarketAction | CommercialAction | HireCommand,
+  cmd: MarketAction | CommercialAction | StaffCommand,
   transfers: WorldTransfer[],
 ) {
   const s = structuredClone(prev);
@@ -604,6 +650,8 @@ export function businessCommand(
     const candidate = candidates.find((person) => person.id === cmd.candidate);
     requireRule(s.staffing && candidate && !s.staffing.hires.some((h) => h.id === candidate.id));
     s.staffing.hires.push({ ...candidate, hiredDay: s.day });
+  } else if (cmd.kind === 'rest' || cmd.kind === 'raise') {
+    requireRule(s.staffing && careAction(s, cmd.kind, cmd.worker));
   } else if (cmd.kind === 'shop' || cmd.kind === 'promotion' || cmd.kind === 'hosting')
     commerceAction(s, cmd, transfers);
   else adjustBusiness(s, cmd, transfers);
