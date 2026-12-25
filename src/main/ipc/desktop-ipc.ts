@@ -1,4 +1,6 @@
 import { registerMcpIpc } from './mcp-ipc';
+import { createGamePackDownloads } from './game-pack-downloads';
+import type { CharacterMarketSource } from '../../shared/contracts/character-market';
 import {
   GAME_CENTER_ERRORS,
   gameCenterRequestSchema,
@@ -175,7 +177,9 @@ export function registerDesktopIpc(
   announcements: ReturnType<typeof createAnnouncementService>,
   gameCenter: GameCenterWindow,
   gameCenterModels: GameCenterModelStore,
+  readMarketSource: () => Promise<CharacterMarketSource>,
 ): () => Promise<void> {
+  const gamePacks = createGamePackDownloads(readMarketSource);
   const confirmExternalWork = createExternalWorkConfirmation();
   const subscriptions = new Map<string, object>();
   const owners = new Map<WebContents, { generation: number; dispose: () => Promise<void> }>();
@@ -335,6 +339,9 @@ export function registerDesktopIpc(
     onMarketSourceChanged(source) {
       appUpdates.sourceChanged(source);
       announcements.sourceChanged(source);
+      const center = gameCenter.getWindow();
+      if (center && !center.isDestroyed() && !center.webContents.isDestroyed())
+        center.webContents.send(DESKTOP_IPC.gameCenterEvent, { type: 'game-pack-source', source });
     },
   });
   ipcMain.handle(DESKTOP_IPC.getAppUpdateState, (event) => {
@@ -1134,6 +1141,15 @@ export function registerDesktopIpc(
     const parsed = gameCenterRequestSchema.safeParse(raw);
     if (!parsed.success) return { ok: false, code: 'game-invalid-request' };
     try {
+      if (
+        parsed.data.op === 'game-pack-source' ||
+        parsed.data.op === 'game-pack-read' ||
+        parsed.data.op === 'game-pack-cancel'
+      ) {
+        const value = await gamePacks.request(event.sender, parsed.data);
+        assertFrame(event, ['game-center']);
+        return { ok: true, value };
+      }
       // 用户资料只开放昵称、头像和立绘封面，其他字段（生日、城市等）不给游戏中心。
       if (parsed.data.op === 'user-identity') {
         const [profile, avatar, cover] = await Promise.all([
@@ -2073,6 +2089,7 @@ export function registerDesktopIpc(
     ipcMain.removeHandler(DESKTOP_IPC.windowClose);
     ipcMain.removeHandler(DESKTOP_IPC.openGameCenter);
     ipcMain.removeHandler(DESKTOP_IPC.gameCenterRequest);
+    gamePacks.dispose();
     ipcMain.removeHandler(DESKTOP_IPC.appQuit);
     ipcMain.removeHandler(DESKTOP_IPC.chatListSessions);
     ipcMain.removeHandler(DESKTOP_IPC.chatListWorkSessionAttention);

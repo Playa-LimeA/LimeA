@@ -9,6 +9,7 @@ import {
   VenetianMask,
   type LucideIcon,
 } from 'lucide-react';
+import limeaWorldIcon from '../../assets/game-center/limea-world/icon.jpg';
 import drawGuessIcon from '../../assets/game-center/draw-guess/icon.jpg';
 import undercoverIcon from '../../assets/game-center/undercover/icon.jpg';
 import bluffTavernIcon from '../../assets/game-center/bluff-tavern/icon.jpg';
@@ -61,6 +62,7 @@ function entry(id: GameId, glyph: LucideIcon, tint: readonly [string, string]): 
 export const GAMES: readonly GameEntry[] = [
   {
     ...entry('limea-world', Building2, ['#b9acff', '#5d56d7']),
+    icon: limeaWorldIcon,
     statusInk: 'dark',
     hideStatusBack: true,
     status: 'available',

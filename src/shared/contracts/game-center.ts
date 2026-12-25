@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { CharacterMarketSource } from './character-market.ts';
 import {
   worldRequestSchema,
   type WorldSummary,
@@ -332,6 +333,14 @@ export const mysteryScriptRequestSchema = z.discriminatedUnion('op', [
 export type MysteryScriptRequest = z.infer<typeof mysteryScriptRequestSchema>;
 
 const sharedRequestSchema = z.discriminatedUnion('op', [
+  z.strictObject({ op: z.literal('game-pack-source') }),
+  z.strictObject({
+    op: z.literal('game-pack-read'),
+    pack: z.enum(['compute-journey', 'limea-world']),
+    requestId: z.string().uuid(),
+    offset: z.number().int().nonnegative(),
+  }),
+  z.strictObject({ op: z.literal('game-pack-cancel'), requestId: z.string().uuid() }),
   z.strictObject({ op: z.literal('list-characters') }),
   z.strictObject({ op: z.literal('user-identity') }),
   z.strictObject({ op: z.literal('home-summary') }),
@@ -440,6 +449,9 @@ export interface GameModelInfo {
 }
 
 export type GameCenterResponse =
+  | { op: 'game-pack-source'; source: CharacterMarketSource }
+  | { op: 'game-pack-read'; source: CharacterMarketSource; bytes: ArrayBuffer; done: boolean }
+  | { op: 'game-pack-cancel' }
   | { op: 'list-matches'; game: 'limea-world'; matches: WorldSummary[] }
   | { op: 'match'; game: 'limea-world'; view: WorldView }
   | { op: 'list-characters'; characters: GameCharacterOption[] }
@@ -486,6 +498,7 @@ export type GameSpeechEvent =
   | { requestId: string; type: 'error'; code: string };
 
 export type GameCenterEvent =
+  | { type: 'game-pack-source'; source: CharacterMarketSource }
   | { type: 'match'; game: 'limea-world'; view: WorldView }
   | { type: 'match'; game: 'draw-guess'; view: MatchView }
   | { type: 'match'; game: 'undercover'; view: UndercoverMatchView }

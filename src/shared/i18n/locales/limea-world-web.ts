@@ -5,8 +5,8 @@ import { zhihuEn, zhihuZh } from './limea-world-zhihu.ts';
 
 export const webZh = {
   packTitle: '安装世界资源包',
-  packIntro: '导入游戏插画、平台内容和澄湾市的网站。安装一次，之后即可离线使用。',
-  packFile: '选择 {{file}}',
+  packIntro: '安装游戏插画、平台内容和澄湾市的网站，之后即可离线使用。',
+  packFile: '本地文件 · {{file}}',
   packImport: '导入资源包',
   packManage: '管理资源包',
   packRemove: '卸载',
@@ -16,8 +16,8 @@ export const webZh = {
   packKeep: '存档、个人资产和搜索偏好都会保留。下次进入游戏需要重新导入资源包。',
   packSites: '{{n}} 个网站',
   packPosts: '{{n}} 条内容',
-  packUpgrade: '已安装首版。导入新版即可访问 AI 公寓，已有存档和素材会保留。',
-  packInstalled: '已安装到本机。可以移走原文件，或重新导入同一版本进行修复。',
+  packUpgrade: '新版扩充了澄湾市的网站内容。更新会保留已有存档和个人素材。',
+  packInstalled: '资源已保存在本机。如果遇到问题，可重新下载或从本机导入。',
   packChecking: '正在校验资源包…',
   packInvalid: '文件不完整或与当前应用不匹配，请选择完整的 V{{version}} 资源包。',
   packRepair: '已安装的资源包与当前版本不匹配或无法读取。请重新导入，原有存档会保留。',
@@ -154,8 +154,8 @@ export const webZh = {
 };
 export const webEn: Record<keyof typeof webZh, string> = {
   packTitle: 'Install the world pack',
-  packIntro: 'Import the art, posts and sites of Chengwan once to play offline.',
-  packFile: 'Choose {{file}}',
+  packIntro: 'Install the art, posts and sites of Chengwan once to play offline.',
+  packFile: 'Local file · {{file}}',
   packImport: 'Import pack',
   packManage: 'Manage pack',
   packRemove: 'Remove',
@@ -166,10 +166,8 @@ export const webEn: Record<keyof typeof webZh, string> = {
     'Your saves, personal assets and search preferences will stay here. Import the pack again to play.',
   packSites: '{{n}} sites',
   packPosts: '{{n}} posts',
-  packUpgrade:
-    'Version 1 is installed. Import the new pack to visit AI Apartment and keep your saves and assets.',
-  packInstalled:
-    'Installed locally. You can move the original file or import the same version again to repair it.',
+  packUpgrade: 'Update the sites of Chengwan and keep your saves and personal assets.',
+  packInstalled: 'Installed locally. Download again or import a local file to repair it.',
   packChecking: 'Checking the pack…',
   packInvalid: 'This file is incomplete or incompatible. Choose the complete V{{version}} pack.',
   packRepair:

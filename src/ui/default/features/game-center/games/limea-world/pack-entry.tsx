@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { worldPack } from '../../../../../../shared/games/limea-world/pack-lock';
 import { supportedPacks } from '../../../../../../shared/games/limea-world/pack-versions';
 import type { GamePageProps } from '../../game-registry';
+import { PackDownload } from '../../pack-download';
 import { activatePack, preparePack, releasePack } from './pack';
 import { installedPack, installPack, removePack } from './pack-storage';
 import './world.css';
@@ -19,6 +20,7 @@ export default function PackEntry(props: GamePageProps) {
   const [screen, show] = useState<Screen>('checking');
   const [confirming, confirm] = useState(false);
   const [working, busy] = useState(false);
+  const [downloading, setDownloading] = useState(false);
   const [version, installedVersion] = useState<number>();
   const [error, report] = useState('');
   const picker = useRef<HTMLInputElement>(null);
@@ -160,6 +162,16 @@ export default function PackEntry(props: GamePageProps) {
           </small>
         )}
         {error && <p role="alert">{error}</p>}
+        {!working && !confirming && (
+          <PackDownload
+            pack="limea-world"
+            services={props.services}
+            action={update ? 'update' : installed || screen === 'repair' ? 'repair' : 'install'}
+            onBusy={setDownloading}
+            onStart={() => report('')}
+            install={install}
+          />
+        )}
         <footer>
           <button disabled={working} onClick={back}>
             <ArrowLeft size={16} />
@@ -167,7 +179,7 @@ export default function PackEntry(props: GamePageProps) {
           </button>
           {!confirming && (installed || screen === 'repair') && (
             <button
-              disabled={working}
+              disabled={working || downloading}
               data-action="remove-pack"
               onClick={() => {
                 report('');
@@ -189,7 +201,7 @@ export default function PackEntry(props: GamePageProps) {
             </button>
           ) : (
             <button
-              disabled={working}
+              disabled={working || downloading}
               className="lw-pack-import"
               onClick={() => picker.current?.click()}
             >
@@ -204,7 +216,7 @@ export default function PackEntry(props: GamePageProps) {
           aria-label={t('packImport')}
           type="file"
           accept=".limeaworld"
-          disabled={working || confirming}
+          disabled={working || confirming || downloading}
           onChange={(e) => {
             const file = e.currentTarget.files?.[0];
             e.currentTarget.value = '';

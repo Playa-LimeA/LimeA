@@ -2,6 +2,17 @@ import { worldZh, worldEn } from './limea-world.ts';
 
 export const gameCenterZh = {
   world: worldZh,
+  downloadPack: {
+    install: '在线安装',
+    update: '在线更新',
+    repair: '重新下载',
+    cancel: '取消下载',
+    retry: '重试',
+    source: '下载源',
+    settings: '可在「设置 → 常规」切换',
+    connecting: '正在连接…',
+    failed: '下载失败或文件校验未通过。请重试、在常规设置切换下载源，或从本机导入。',
+  },
   launch: '游戏中心',
   launchHint: '在新窗口打开游戏中心',
   launchFailed: '游戏中心打开失败，请重试',
@@ -672,6 +683,18 @@ export const gameCenterZh = {
 
 export const gameCenterEn = {
   world: worldEn,
+  downloadPack: {
+    install: 'Download & install',
+    update: 'Update online',
+    repair: 'Redownload',
+    cancel: 'Cancel',
+    retry: 'Retry',
+    source: 'Download source',
+    settings: 'Switch in Settings → General',
+    connecting: 'Connecting…',
+    failed:
+      'Download or verification failed. Retry, switch sources in General settings, or import a local file.',
+  },
   launch: 'Game Center',
   launchHint: 'Open Game Center in a new window',
   launchFailed: "Couldn't open Game Center. Try again.",

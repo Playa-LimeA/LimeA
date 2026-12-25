@@ -1,0 +1,64 @@
+.gc-pack-download {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  justify-content: space-between;
+  padding: 10px 12px 10px 16px;
+  background: var(--pack-surface);
+  border-radius: 14px;
+  margin: 14px 0 10px;
+}
+.gc-pack-download > div {
+  flex: 1;
+  min-width: 0;
+}
+.gc-pack-download strong,
+.gc-pack-download small,
+.gc-pack-download progress {
+  display: block;
+}
+.gc-pack-download strong {
+  font-size: 14px;
+  line-height: 1.4;
+}
+.gc-pack-download small {
+  font-size: 12px;
+  margin-top: 2px;
+  font-variant-numeric: tabular-nums;
+}
+.gc-pack-download progress {
+  width: 100%;
+  margin-top: 4px;
+  height: 6px;
+  border-radius: 3px;
+  overflow: hidden;
+  accent-color: var(--pack-accent);
+}
+.gc-pack-download progress::-webkit-progress-bar {
+  background: #849b9c35;
+}
+.gc-pack-download progress::-webkit-progress-value {
+  background: var(--pack-accent);
+}
+.gc-pack-download button[data-action] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 11px;
+  background: var(--pack-accent);
+  color: white;
+  min-height: 40px;
+  font-weight: 700;
+  font-size: 14px;
+  cursor: pointer;
+}
+.gc-pack-download button[data-action]:hover {
+  filter: brightness(1.08);
+  color: white;
+}
+.lw-pack-sheet .gc-pack-download + footer {
+  margin-top: 12px;
+}

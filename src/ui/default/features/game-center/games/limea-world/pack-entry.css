@@ -74,11 +74,20 @@
 .lw-pack-sheet button:hover {
   color: var(--lw-accent-ink);
 }
-.lw-pack-sheet .lw-pack-import,
+.lw-pack-sheet .gc-pack-download {
+  --pack-accent: var(--lw-accent-ink);
+  --pack-surface: var(--lw-accent-soft);
+}
+.lw-pack-sheet .lw-pack-import {
+  color: var(--lw-accent-ink);
+  background: var(--lw-accent-soft);
+  border-radius: 11px;
+  padding: 0 13px;
+}
 .lw-pack-sheet .lw-pack-remove {
   padding: 0 16px;
-  color: var(--primary-foreground, white);
-  background: var(--primary);
+  color: white;
+  background: #ab3633;
   border-radius: 11px;
   box-shadow: var(--lw-key-shadow);
 }
@@ -86,7 +95,6 @@
   color: var(--primary-foreground);
   background: var(--lw-accent-hover);
 }
-.lw-pack-sheet .lw-pack-remove,
 .lw-pack-sheet .lw-pack-remove:hover {
   background: #ab3633;
   color: white;

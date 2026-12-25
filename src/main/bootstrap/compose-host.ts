@@ -372,6 +372,7 @@ export function composeHost(
     createGameCenterModelStore(
       join(app.getPath('userData'), 'settings', 'game-center-models.json'),
     ),
+    readMarketSource,
   );
 
   const dispose = (): Promise<void> => {

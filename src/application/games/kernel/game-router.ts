@@ -96,6 +96,9 @@ export function createGameRouter(options: {
           characters: characters.map(({ revision: _revision, ...item }) => item),
         };
       }
+      case 'game-pack-source':
+      case 'game-pack-read':
+      case 'game-pack-cancel':
       case 'user-identity':
       case 'character-models':
       case 'set-character-model':
