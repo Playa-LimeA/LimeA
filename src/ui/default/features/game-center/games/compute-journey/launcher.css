@@ -1,0 +1,701 @@
+.jl-desk {
+  --ink: #393359;
+  --paper: #fffbed;
+  --shadow: 0 4px var(--ink);
+  --edge: 2.5px solid var(--ink);
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+  display: flex;
+  padding: clamp(22px, 4.8vh, 65px) 4vw;
+  background-color: #b7e9dc;
+  background-image:
+    linear-gradient(90deg, #ffffff4f 50%, transparent 50%),
+    linear-gradient(#ffffff4f 50%, transparent 50%);
+  background-size: clamp(30px, 4vw, 62px) clamp(30px, 4vw, 62px);
+  color: var(--ink);
+  font-size: clamp(14px, min(1.55vw, 2.2vh), 21px);
+  font-weight: 700;
+  line-height: 1.4;
+  text-align: left;
+  user-select: none;
+}
+.jl-desk * {
+  box-sizing: border-box;
+}
+.jl-book {
+  position: relative;
+  width: min(100%, 1410px, 151vh);
+  margin: auto;
+  border: 3px solid var(--ink);
+  border-radius: 24px 35px 32px 24px;
+  box-shadow:
+    0 5px #fbdfae,
+    0 8px var(--ink),
+    0 14px #8984bb,
+    0 17px var(--ink),
+    6px 24px 30px #39335938;
+  background:
+    radial-gradient(#ead8c0 1px, transparent 1.2px) center/13px 13px,
+    var(--paper);
+  padding: 1.45em 2em 1.7em 3em;
+  flex: none;
+}
+.jl-book:after {
+  content: '';
+  position: absolute;
+  pointer-events: none;
+  inset: 8px 9px 8px 20px;
+  border: 1.5px dashed #daae89;
+  border-radius: 18px 26px 24px 18px;
+}
+.jl-coils {
+  position: absolute;
+  left: -0.93em;
+  top: 5%;
+  bottom: 5%;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-around;
+}
+.jl-coils i {
+  width: 2em;
+  height: 0.78em;
+  border: 2px solid var(--ink);
+  border-radius: 8px;
+  box-shadow: 0 2px var(--ink);
+  background: linear-gradient(#fffaf2 28%, #babde4 32%);
+}
+.jl-coils i:after {
+  content: '';
+  display: block;
+  width: 0.34em;
+  height: 0.32em;
+  border-radius: 100%;
+  background: var(--ink);
+  margin: 0.1em 0 0 auto;
+}
+.jl-book :is(h1, h2, p) {
+  margin: 0;
+  color: var(--ink);
+  font-weight: 900;
+  line-height: 1.35;
+}
+.jl-book h1 {
+  font-size: 1.92em;
+  letter-spacing: 0.05em;
+}
+.jl-book h2 {
+  display: flex;
+  align-items: center;
+  gap: 0.4em;
+  font-size: 1.26em;
+}
+.jl-book h2 img {
+  width: 1.75em;
+  height: 1.75em;
+}
+.jl-book small {
+  font-weight: 700;
+  font-size: 0.82em;
+  color: #6b5a79;
+  display: block;
+}
+.jl-book img {
+  object-fit: contain;
+  pointer-events: none;
+}
+.jl-book button {
+  color: var(--ink);
+  font: inherit;
+  font-weight: 850;
+  cursor: pointer;
+  background: #fffef9;
+  border: var(--edge);
+  border-radius: 1em 0.9em 1.1em 0.85em;
+  box-shadow: var(--shadow);
+  padding: 0.55em 0.95em;
+  transition:
+    transform 0.14s,
+    background 0.14s;
+  white-space: nowrap;
+}
+.jl-book button:is(:hover, :focus-visible):enabled {
+  transform: translateY(-2px);
+  background: #d8f6ec;
+}
+.jl-book button:active:enabled {
+  transform: translateY(2px);
+  box-shadow: 0 1px var(--ink);
+}
+.jl-book button:disabled {
+  opacity: 0.52;
+  cursor: default;
+}
+.jl-book button.jl-yellow,
+.jl-book button[aria-pressed='true'] {
+  background: #ffdf73;
+  box-shadow:
+    inset 0 -4px #ffb352,
+    var(--shadow);
+}
+.jl-book button.jl-yellow:hover:enabled {
+  background: #ffe99a;
+}
+.jl-book button.jl-link {
+  background: none;
+  border: 0;
+  box-shadow: none;
+  text-decoration: underline;
+  text-underline-offset: 0.26em;
+  color: #655684;
+  padding: 0.3em;
+  font-size: 0.88em;
+}
+.jl-cover {
+  display: grid;
+  grid-template-columns: 1.38fr 1fr;
+  align-items: center;
+  gap: 5%;
+}
+.jl-cover {
+  padding-block: 3.15em;
+}
+.jl-postcard {
+  position: relative;
+  background: white;
+  padding: 0.63em 0.63em 0.25em;
+  border: var(--edge);
+  box-shadow:
+    0 5px var(--ink),
+    3px 10px 0 #715b6a26;
+  border-radius: 1em 0.88em 1.3em 0.85em;
+  transform: rotate(-3deg);
+}
+.jl-photo {
+  position: relative;
+  aspect-ratio: 720/570;
+  overflow: hidden;
+  border: var(--edge);
+  border-radius: 0.6em 0.55em 0.9em 0.6em;
+  background: #c7ede9;
+}
+.jl-view {
+  width: 100%;
+  height: 100%;
+  position: absolute;
+  object-fit: cover;
+}
+.jl-tape {
+  position: absolute;
+  top: -7%;
+  left: 34%;
+  width: 32%;
+  height: 14%;
+  transform: rotate(5deg);
+}
+.jl-title {
+  position: absolute;
+  width: 74%;
+  left: 13%;
+  top: 7.5%;
+  transform: rotate(-3deg);
+  filter: drop-shadow(0 4px 0 #fffbee);
+}
+.jl-party {
+  position: absolute;
+  bottom: 1.5%;
+  left: 6%;
+  width: 76%;
+  display: flex;
+  align-items: end;
+  filter: drop-shadow(1px 4px 0 #39335973);
+}
+.jl-party span {
+  width: 35%;
+  flex: none;
+  transform: rotate(-10deg);
+}
+.jl-party span:nth-child(2) {
+  width: 47%;
+  margin: 0 -9%;
+  z-index: 1;
+  transform: rotate(6deg);
+}
+.jl-party span:last-child {
+  transform: rotate(12deg);
+}
+.jl-party img {
+  width: 100%;
+  display: block;
+  filter: drop-shadow(3px 0 white) drop-shadow(-3px 0 white) drop-shadow(0 -3px white);
+}
+.jl-caption {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.8em;
+  padding: 0.64em 0;
+  font-size: 1.05em;
+}
+.jl-caption img {
+  width: 1.7em;
+  height: 1.7em;
+}
+.jl-caption i {
+  border-radius: 50%;
+  background: #ba9083;
+  width: 0.28em;
+  height: 0.28em;
+}
+.jl-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 1.05em;
+  align-items: stretch;
+  justify-content: center;
+  padding: 0 5% 0 1%;
+}
+.jl-heading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.7em;
+  margin-bottom: 0.55em;
+  transform: rotate(-2deg);
+}
+.jl-heading h1 {
+  background: linear-gradient(transparent 66%, #ffc3c5 66% 94%, transparent 94%);
+  white-space: nowrap;
+}
+.jl-heading img {
+  width: 3.3em;
+  height: 3.3em;
+}
+.jl-heading img:last-child {
+  width: 2.6em;
+}
+.jl-menu button.jl-action {
+  display: flex;
+  gap: 0.75em;
+  align-items: center;
+  justify-content: flex-start;
+  text-align: left;
+  font-size: 1.19em;
+  padding: 0.48em 1em;
+  min-height: 3.55em;
+}
+.jl-action img {
+  width: 2.3em;
+  height: 2.3em;
+}
+.jl-action > span {
+  flex: 1;
+}
+.jl-action > b {
+  font-size: 1.5em;
+}
+.jl-action small {
+  font-size: 0.69em;
+}
+.jl-menu button.jl-link {
+  align-self: center;
+}
+.jl-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 1em;
+  padding-bottom: 0.75em;
+  border-bottom: 2px dashed #dec5ac;
+}
+.jl-top > img {
+  width: 8em;
+  height: 2em;
+}
+.jl-top .jl-back {
+  display: flex;
+  align-items: center;
+  gap: 0.42em;
+  padding: 0.34em 0.75em;
+  font-size: 0.9em;
+}
+.jl-back img {
+  width: 1.7em;
+  height: 1.7em;
+}
+.jl-spread {
+  display: grid;
+  grid-template-columns: 1.06fr 1fr;
+  gap: 4%;
+}
+.jl-cast,
+.jl-rules {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 0.8em;
+  min-width: 0;
+}
+.jl-cast .mt-list {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.7em;
+  flex: 1;
+}
+.jl-cast .mt-list button {
+  padding: 0.16em 0.1em 0.28em;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  position: relative;
+  font-size: 0.91em;
+  min-width: 0;
+}
+.jl-cast .mt-list img {
+  height: clamp(48px, min(10.2vh, 7.8vw), 114px);
+  width: 100%;
+  display: block;
+}
+.jl-cast .jl-ink {
+  position: absolute;
+  left: 0.38em;
+  top: 0.38em;
+  height: 0.78em;
+  width: 0.78em;
+  border: 1px solid #39335999;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px white;
+}
+.jl-cast .mt-list button[aria-pressed='true']:after {
+  content: '✓';
+  background: #95efd7;
+  border-radius: 50%;
+  line-height: 1.28;
+  width: 1.36em;
+  position: absolute;
+  right: -0.27em;
+  top: -0.35em;
+  border: 2px solid var(--ink);
+}
+.jl-home,
+.jl-map,
+.jl-seats {
+  border: 2px solid var(--ink);
+  border-radius: 0.74em 0.9em 0.74em 0.85em;
+  padding: 0.5em 0.7em;
+  background: #d9f5ed;
+}
+.jl-home,
+.jl-map,
+.jl-seats > div,
+.jl-seats span {
+  display: flex;
+  align-items: center;
+  gap: 0.55em;
+}
+.jl-home img {
+  width: 2em;
+  height: 2em;
+}
+.jl-home span,
+.jl-map span {
+  margin-left: auto;
+  font-size: 0.84em;
+}
+.jl-map {
+  background: #fff0cc;
+}
+.jl-map img {
+  width: 24%;
+  height: 4em;
+  border: 1.7px solid var(--ink);
+  border-radius: 0.43em;
+  object-fit: cover;
+  object-position: center 61%;
+}
+.jl-map strong {
+  font-size: 1.17em;
+}
+.jl-seats {
+  background: #f2ebff;
+}
+.jl-seats > div {
+  justify-content: space-between;
+}
+.jl-seats span {
+  font-size: 0.89em;
+  gap: 0.22em;
+}
+.jl-seats span img {
+  width: 2.6em;
+  height: 2.6em;
+}
+.jl-choice {
+  display: grid;
+  grid-template-columns: 1.05fr repeat(3, 1fr);
+  align-items: center;
+  gap: 0.38em;
+  font-size: 0.91em;
+}
+.jl-choice button {
+  padding: 0.47em 0.1em;
+  box-shadow: 0 2px var(--ink);
+  border-radius: 0.72em;
+  font-size: 0.97em;
+}
+.jl-rules > small {
+  text-align: center;
+  margin-top: 0.35em;
+}
+.jl-book footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.8em;
+}
+.jl-rules footer button {
+  flex: 1;
+  font-size: 1.08em;
+}
+.jl-rules footer #matchStart {
+  flex: 1.42;
+}
+.jl-slots {
+  display: grid;
+  gap: 1em;
+  padding: 0.65em 4% 1em;
+}
+.jl-slots h2 small {
+  font-size: 0.68em;
+  margin-left: auto;
+}
+.jl-slot {
+  display: flex;
+  gap: 1em;
+  align-items: center;
+  background: #fffdf8;
+  border: var(--edge);
+  border-radius: 1em;
+  box-shadow: var(--shadow);
+  padding: 0.55em 1.2em;
+  min-height: 4.8em;
+}
+.jl-slot:nth-child(2) {
+  background: #d9f5ed;
+}
+.jl-slot img {
+  width: 3.6em;
+  height: 3.6em;
+}
+.jl-slot > b {
+  min-width: 5em;
+}
+.jl-slot > div,
+.jl-slot > span {
+  flex: 1;
+}
+.jl-slot span {
+  color: #907f8f;
+}
+.jl-audio {
+  display: grid;
+  grid-template-columns: 1.17fr 1fr;
+  align-items: stretch;
+  gap: 5%;
+  padding: 1.1em 0.75em 0.5em;
+}
+.jl-audio section {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1.2em;
+  width: 100%;
+}
+.jl-audio-head,
+.jl-volume {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1em;
+}
+.jl-audio-head h2 img {
+  width: 2.05em;
+  height: 2.05em;
+}
+.jl-audio-head button {
+  font-size: 0.9em;
+  padding: 0.4em 0.85em;
+}
+.jl-volume b {
+  text-align: right;
+  width: 3.1em;
+}
+.jl-volume input {
+  flex: 1;
+  min-width: 0;
+  accent-color: #5950a5;
+  cursor: pointer;
+}
+.jl-pad {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 1em 0.8em;
+}
+.jl-pad button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.45em;
+  font-size: 0.94em;
+  padding: 0.86em 0.35em;
+  background: #fff;
+}
+.jl-pad button:nth-child(3n + 1) {
+  background: #e6faf2;
+}
+.jl-pad button:nth-child(3n + 2) {
+  background: #fff1ea;
+}
+.jl-pad button:nth-child(3n) {
+  background: #eeebff;
+}
+.jl-book .jl-pad button[aria-pressed='true'] {
+  background: #ffdf73;
+  transform: translateY(2px);
+}
+.jl-pad img {
+  width: 3em;
+  height: 3em;
+}
+.jl-track {
+  position: relative;
+  flex: 1;
+  background: repeating-linear-gradient(transparent 0 1.79em, #d1e5e6 1.8em 1.85em), #f6fff9;
+  border: var(--edge);
+  border-radius: 0.6em;
+  box-shadow: 0 0.22em var(--ink);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.9em;
+  padding: 1.6em 1.1em;
+  text-align: center;
+}
+.jl-track > img {
+  position: absolute;
+  width: 5.7em;
+  top: -0.75em;
+  left: calc(50% - 2.85em);
+  transform: rotate(-4deg);
+}
+.jl-track strong {
+  font-size: 1.1em;
+  overflow-wrap: anywhere;
+}
+.jl-track [role='alert'] {
+  color: #98264c;
+}
+.jl-prompt {
+  background: #fffbed;
+  color: var(--ink);
+  padding: 1.6em;
+  border: var(--edge);
+  border-radius: 1.4em;
+  box-shadow: var(--shadow);
+  max-width: min(25em, 88vw);
+  font: inherit;
+}
+.jl-prompt::backdrop {
+  background: #33284880;
+  backdrop-filter: blur(4px);
+}
+.jl-prompt p {
+  margin: 1em 0 1.4em;
+  font-weight: 600;
+}
+@media (max-height: 670px), (max-width: 960px) {
+  .jl-desk {
+    font-size: clamp(12px, min(1.6vw, 2.28vh), 15px);
+    padding: 19px 3vw 30px;
+  }
+  .jl-book {
+    width: min(100%, 162vh);
+    padding: 1em 1.45em 1.2em 2.6em;
+  }
+  .jl-cover {
+    padding-block: 2.2em;
+  }
+  .jl-spread {
+    gap: 2.7%;
+  }
+  .jl-top {
+    margin-bottom: 0.67em;
+    padding-bottom: 0.55em;
+  }
+  .jl-cast,
+  .jl-rules {
+    gap: 0.7em;
+  }
+  .jl-map,
+  .jl-home,
+  .jl-seats {
+    padding: 0.32em 0.55em;
+  }
+  .jl-cast .mt-list img {
+    height: min(9.7vh, 7vw);
+  }
+  .jl-menu {
+    gap: 0.86em;
+  }
+  .jl-book button {
+    border-width: 2px;
+  }
+  .jl-top h1 {
+    font-size: 1.55em;
+  }
+  .jl-seats span img {
+    width: 2.23em;
+    height: 2.23em;
+  }
+}
+@media (max-width: 740px) {
+  .jl-cover,
+  .jl-audio,
+  .jl-spread {
+    display: flex;
+    flex-direction: column;
+    gap: 1.8em;
+  }
+  .jl-book {
+    width: min(100%, 490px);
+  }
+  .jl-postcard {
+    width: 88%;
+  }
+  .jl-menu,
+  .jl-cast,
+  .jl-rules {
+    width: 100%;
+    padding: 0;
+  }
+  .jl-slots {
+    padding: 0;
+  }
+  .jl-slot {
+    flex-wrap: wrap;
+    gap: 0.5em;
+  }
+  .jl-slots h2 small,
+  .jl-top > img {
+    display: none;
+  }
+  .jl-cast .mt-list img {
+    height: 13vw;
+    max-height: 65px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .jl-book button {
+    transition: none;
+  }
+}

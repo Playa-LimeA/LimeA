@@ -1,0 +1,399 @@
+/* A fan of blind draws. The finished hand always uses the original card sheet. */
+#cardTable.draw-table {
+  --back: min(18.2vw, 26dvh, 218px);
+  --rim: #94e9cd;
+  --night: #494989;
+  --shade: #343567;
+  gap: 12px;
+  overflow: visible;
+  padding-inline: 0;
+}
+#cardTable.draw-hardware {
+  --rim: #ffda72;
+  --night: #3e5271;
+  --shade: #293654;
+}
+.draw-fan {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: calc(var(--back) * 2.12);
+  width: calc(var(--back) * 4.85);
+  isolation: isolate;
+}
+.draw-back {
+  position: relative;
+  flex: 0 0 var(--back);
+  height: calc(var(--back) * 1.44);
+  margin-inline: calc(var(--back) * -0.109);
+  transform: translateY(calc((var(--depth) - 1) * 4%)) rotate(calc(var(--slot) * 7deg));
+  font-size: calc(var(--back) * 0.097);
+  border-radius: 1.1em;
+  outline-offset: 5px;
+}
+.draw-print {
+  position: absolute;
+  inset: 0;
+  border: 0.25em solid var(--paper);
+  border-radius: inherit;
+  color: var(--paper);
+  background:
+    radial-gradient(#ffffff23 0.055em, transparent 0.07em) 0 0/0.6em 0.6em,
+    radial-gradient(ellipse at top left, var(--night) 34%, var(--shade));
+  box-shadow:
+    inset 0 0 0 0.14em var(--ink),
+    inset 0 0 0 0.32em var(--rim),
+    0 0 0 2px var(--ink),
+    0 0.29em var(--ink),
+    0 0.8em 1em #19163161;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 0.6em;
+  pointer-events: none;
+}
+.draw-print::before {
+  content: '';
+  position: absolute;
+  inset: 0.63em;
+  border: 1.5px dashed var(--rim);
+  border-radius: 0.52em;
+  opacity: 0.8;
+}
+.draw-mark,
+.draw-glints {
+  position: absolute;
+  top: 1.05em;
+  width: 1.6em;
+  height: 1.6em;
+}
+.draw-mark {
+  left: 1em;
+  background: var(--paper);
+  border-radius: 50%;
+  padding: 0.14em;
+}
+.draw-glints {
+  right: 1em;
+  width: 2em;
+}
+.draw-photo {
+  position: relative;
+  display: block;
+  width: 6.4em;
+  height: 6.4em;
+  margin-top: 0.25em;
+  border-radius: 50%;
+  border: 0.18em solid var(--paper);
+  box-shadow:
+    0 0 0 0.12em var(--ink),
+    0 0 0 0.27em var(--rim),
+    0 0.27em var(--ink);
+  background: var(--paper);
+}
+#cardTable .draw-view,
+.draw-actor {
+  position: absolute;
+  height: 100%;
+  width: 100%;
+  inset: 0;
+  border-radius: 50%;
+  object-fit: cover;
+}
+.draw-actor {
+  scale: 1.04;
+  filter: var(--cutout);
+}
+.draw-hardware .draw-actor {
+  border-radius: 0;
+  scale: 1.13;
+  rotate: -9deg;
+}
+.draw-print b {
+  background: var(--rim);
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  border-radius: 2em;
+  padding: 0.16em 0.72em;
+  font-size: 0.91em;
+  rotate: -3deg;
+}
+.draw-print small {
+  position: absolute;
+  bottom: 1.55em;
+  color: #fff3d1;
+  font-size: 0.7em;
+  letter-spacing: 0.22em;
+}
+.draw-back:focus-visible {
+  outline: 0;
+}
+.draw-back:focus-visible .draw-print {
+  outline: 3px solid var(--gold);
+  outline-offset: 2px;
+}
+.draw-back:is(:hover, :focus-visible, .draw-picked) {
+  z-index: 2;
+  filter: none;
+  opacity: 1;
+}
+.draw-back:hover .draw-print,
+.draw-fan:not(:hover) .draw-back:focus-visible .draw-print {
+  translate: 0 -9%;
+  box-shadow:
+    inset 0 0 0 0.27em var(--rim),
+    0 0 0 2px var(--ink),
+    0 0.3em var(--ink),
+    0 0 1.8em #ffec8c87;
+}
+.draw-back:hover {
+  z-index: 4;
+}
+.draw-back.draw-picked .draw-print {
+  translate: 0 -13%;
+  outline: 4px solid var(--gold);
+}
+.draw-picked::after {
+  content: '✓';
+  position: absolute;
+  right: calc(50% - 1em);
+  bottom: 6%;
+  background: var(--gold);
+  line-height: 1.85em;
+  width: 1.85em;
+  border: var(--ct-line);
+  border-radius: 100%;
+}
+.draw-guide {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  color: var(--ink);
+  background: var(--paper);
+  box-shadow: var(--ct-shadow);
+  border: var(--ct-line);
+  border-radius: 25px;
+  padding: 6px 10px 6px 9px;
+  font-size: 1.12em;
+}
+.draw-guide img {
+  width: 36px;
+  height: 36px;
+}
+.draw-guide output {
+  background: var(--gold);
+  padding: 4px 10px;
+  border-radius: 16px;
+  font-weight: 900;
+}
+.draw-skip {
+  margin-top: 6px;
+  color: white;
+  font-size: 0.93em;
+  text-shadow: 0 2px 3px var(--ink);
+}
+.draw-skip:hover {
+  text-decoration: underline;
+}
+/* Anchored to the paid node; the notice never takes focus or stops a turn. */
+#nodeFee {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+  z-index: 3;
+}
+.fee-slip {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: var(--paper);
+  border: 2.5px solid var(--ink);
+  border-radius: 18px 15px 19px 14px;
+  padding: 16px 10px 9px;
+  box-shadow: var(--shadow);
+  font-size: 12px;
+  text-align: center;
+}
+.fee-slip > strong {
+  position: absolute;
+  white-space: nowrap;
+  font-size: 13px;
+  padding: 3px 14px;
+  border-radius: 6px;
+  border: 2px solid var(--ink);
+  background: var(--gold);
+  left: 50%;
+  top: 0;
+  transform: translate(-50%, -64%) rotate(-2deg);
+}
+.fee-slip > span {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.fee-slip img {
+  width: 43px;
+  height: 43px;
+  object-fit: contain;
+}
+.fee-slip b {
+  display: block;
+  font-weight: 900;
+  font-size: 19px;
+  color: #c92e52;
+  white-space: nowrap;
+}
+.fee-slip > span:last-child b {
+  color: #007360;
+}
+.fee-path {
+  position: relative;
+  margin: 0 10px;
+  width: 52px;
+  height: 3px;
+  background: var(--ink);
+}
+.fee-path::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  height: 8px;
+  width: 8px;
+  border-top: 3px solid var(--ink);
+  border-right: 3px solid var(--ink);
+  rotate: 45deg;
+}
+.fee-path i {
+  position: absolute;
+  left: 15px;
+  display: grid;
+  place-items: center;
+  height: 22px;
+  width: 22px;
+  border-radius: 50%;
+  border: 2px solid var(--ink);
+  font-weight: 900;
+  font-style: normal;
+  background: var(--gold);
+  box-shadow:
+    inset 0 -3px #ffae4a,
+    inset 0 2px white;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .draw-back {
+    animation: draw-spread 430ms cubic-bezier(0.2, 0.8, 0.24, 1.14) backwards;
+  }
+  .draw-print {
+    transition: translate 160ms ease-out;
+  }
+  .draw-open .draw-back:not(.draw-picked) {
+    animation: draw-recede 290ms ease-in both;
+  }
+  .draw-open .draw-picked .draw-print {
+    animation: draw-turn 460ms ease-in forwards;
+  }
+  .draw-open .draw-picked::after {
+    display: none;
+  }
+  #ledger .fee-out small,
+  #ledger .fee-in small {
+    --pulse: #ffe1dd;
+    --amount: #be1941;
+    border-radius: 5px;
+    animation: fee-balance 1.35s ease-out;
+  }
+  #ledger .fee-in small {
+    --pulse: #b0f1cf;
+    --amount: #007360;
+    animation-delay: 290ms;
+  }
+  .fee-slip {
+    animation: fee-pop 290ms cubic-bezier(0.2, 0.82, 0.35, 1.3) backwards;
+  }
+  .fee-slip b {
+    animation: fee-pop 310ms ease backwards;
+  }
+  .fee-slip > span:last-child b {
+    animation-delay: 340ms;
+  }
+  .fee-path i {
+    animation: fee-send 750ms ease-in-out 2 both;
+  }
+  .fee-path i:nth-child(2) {
+    animation-delay: 125ms;
+  }
+  .fee-path i:nth-child(3) {
+    animation-delay: 250ms;
+  }
+}
+@keyframes draw-spread {
+  from {
+    translate: calc(var(--slot) * -78%) 18%;
+    transform: rotate(-6deg);
+    opacity: 0;
+  }
+}
+@keyframes draw-recede {
+  to {
+    translate: 0 12%;
+    opacity: 0;
+  }
+}
+@keyframes draw-turn {
+  48% {
+    transform: perspective(850px) rotateY(-8deg) scale(1.14);
+  }
+  to {
+    transform: perspective(850px) rotateY(-90deg) scale(1.17);
+  }
+}
+@keyframes fee-balance {
+  20%,
+  66% {
+    transform: scale(1.12);
+    background-color: var(--pulse);
+    color: var(--amount);
+  }
+}
+@keyframes fee-pop {
+  from {
+    transform: translateY(13px) scale(0.72);
+    opacity: 0;
+  }
+}
+@keyframes fee-send {
+  from {
+    transform: translate(-32px, 5px) scale(0.6);
+    opacity: 0;
+  }
+  24%,
+  74% {
+    opacity: 1;
+  }
+  50% {
+    transform: translate(0, -12px) scale(1.06);
+  }
+  to {
+    transform: translate(32px, 5px) scale(0.6);
+    opacity: 0;
+  }
+}
+@media (max-height: 620px) {
+  #cardTable.draw-table {
+    --back: min(18vw, 22dvh);
+    gap: 8px;
+  }
+}
+@media (max-width: 600px) {
+  .draw-guide {
+    font-size: 13px;
+    gap: 6px;
+  }
+  .draw-guide img {
+    width: 26px;
+    height: 26px;
+  }
+}

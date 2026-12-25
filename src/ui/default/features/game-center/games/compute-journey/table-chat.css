@@ -1,0 +1,206 @@
+#tableChat {
+  position: absolute;
+  z-index: 5;
+  left: var(--outer);
+  top: calc(var(--top) + 125px);
+  width: clamp(232px, 22vw, 322px);
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100% - 345px);
+  background:
+    radial-gradient(#ead8c0ad 1px, transparent 1.2px) center/11px 11px,
+    #fffbed;
+  padding: 8px 10px;
+  box-shadow: var(--shadow);
+  font-size: clamp(12px, 0.98vw, 16px);
+  pointer-events: auto;
+}
+#tableChat [hidden],
+#tableChat.tm-folded .tm-body,
+#board:has(#tokenStage:not([hidden])) #tableChat,
+#board:has(#detail:not([hidden])) #tableChat {
+  display: none;
+}
+#tableFold {
+  justify-content: flex-start;
+  min-height: 29px;
+}
+#tableFold img {
+  width: 26px;
+  height: 26px;
+}
+#tableFold span {
+  font-size: 0.87em;
+  margin-left: auto;
+  color: #675088;
+}
+#tableFold strong {
+  font-size: 1.2em;
+}
+.tm-body {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  gap: 6px;
+}
+#tableLines {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  min-height: 0;
+  padding-right: 3px;
+  border-block: 1.5px dashed #dcc2a6;
+}
+.tm-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 9px 0;
+}
+.tm-line img {
+  width: 2.8em;
+  height: 2.8em;
+  object-fit: contain;
+}
+.tm-line b {
+  display: block;
+  font-size: 0.9em;
+  color: #79608a;
+  margin-bottom: 3px;
+}
+.tm-line span {
+  display: block;
+  border: 1.6px solid var(--ink);
+  box-shadow: 0 2px var(--ink);
+  padding: 5px 8px;
+  border-radius: 3px 10px 10px;
+  background: #fff;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.tm-me {
+  flex-direction: row-reverse;
+}
+.tm-me b {
+  text-align: right;
+}
+.tm-me span {
+  background: #c5f5e4;
+  border-radius: 10px 3px 10px 10px;
+}
+.tm-note span {
+  background: #ffe8be;
+}
+#tableState {
+  margin-top: 3px;
+  font-size: 0.94em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: #675080;
+}
+.tm-controls,
+#tableForm {
+  display: flex;
+  gap: 5px;
+  justify-content: end;
+}
+.tm-controls:has(#stopModels[hidden]) {
+  display: none;
+}
+.tm-controls button {
+  border-radius: 8px;
+  color: #534679;
+  background: #eae2ff;
+  padding: 3px 7px;
+  font-size: 0.93em;
+}
+#tableChat #skipDecision {
+  background: #ffdc76;
+}
+#tableForm input {
+  min-width: 0;
+  flex: 1;
+  padding: 6px;
+  border: 1.6px solid var(--ink);
+  border-radius: 9px;
+  color: var(--ink);
+  background: white;
+  font: inherit;
+}
+#tableForm img {
+  width: 27px;
+  height: 27px;
+}
+@media (max-height: 700px) {
+  #tableChat {
+    top: calc(var(--top) + 106px);
+    max-height: calc(100% - 279px);
+    width: 228px;
+  }
+  #board.match:has(#tableChat:not(.tm-folded)) #mini {
+    display: none;
+  }
+  #board.match #tableChat:not(.tm-folded) {
+    max-height: calc(100% - 212px);
+  }
+}
+@media (max-width: 790px) {
+  #tableChat {
+    top: 119px;
+    width: min(223px, 50vw);
+    max-height: calc(100% - 224px);
+  }
+}
+#labels .tm-bubble {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 6;
+  max-width: min(15em, 30vw);
+  width: max-content;
+  font-size: clamp(12px, 1vw, 17px);
+  font-weight: 800;
+  line-height: 1.5;
+  padding: 0.46em 0.84em;
+  border: 2px solid var(--ink);
+  border-radius: 1.1em 1.2em 1.05em 0.94em;
+  background: #fffdf4;
+  color: var(--ink);
+  box-shadow:
+    0 3px var(--seat-color),
+    0 5px var(--ink);
+  overflow-wrap: anywhere;
+  text-align: center;
+  pointer-events: none;
+}
+#labels .tm-bubble::before {
+  content: attr(data-speaker);
+  position: absolute;
+  left: 0.36em;
+  top: -1.68em;
+  line-height: 1.4;
+  font-size: 0.92em;
+  padding: 0 0.56em;
+  border: 1.6px solid var(--ink);
+  border-radius: 0.7em;
+  color: var(--ink);
+  background: #ffe489;
+  transform: rotate(-3deg);
+}
+#labels .tm-bubble::after {
+  content: '';
+  position: absolute;
+  left: calc(50% + var(--tip) - 7px);
+  bottom: -9px;
+  width: 13px;
+  height: 13px;
+  border: solid var(--ink);
+  border-width: 0 2px 2px 0;
+  background: #fffdf4;
+  transform: rotate(45deg);
+}
+#labels .tm-bubble[hidden] {
+  display: none;
+}

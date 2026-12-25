@@ -92,6 +92,39 @@ export function createGameCenter(options: {
         imageInput: capabilities?.imageInputSupported === true,
       };
     },
+    async journeyLine({ selection, prompt, signal, timeoutMs }) {
+      const current = await connectionFor(selection, true);
+      if (!current) throw new Error('game-model-unavailable');
+      signal.throwIfAborted();
+      const driver = await createModelDriver(
+        { ...current.connection, nativeWebSearch: false },
+        lightestReasoning(current.connection),
+        options.modelFetch ? { fetch: options.modelFetch } : {},
+        current.userProfile,
+      );
+      let text = '';
+      let finished = false;
+      for await (const event of driver.stream({
+        messages: [{ role: 'user', content: prompt }],
+        signal,
+        timeoutMs,
+        privateTask: { inheritCharacter: false },
+        allowToolCalls: false,
+        exclusiveTools: true,
+      })) {
+        signal.throwIfAborted();
+        if (event.type === 'text-delta') text += event.delta;
+        if (event.type === 'finish') finished = event.finishReason === 'stop';
+        if (
+          text.length > 512 ||
+          event.type === 'tool-call' ||
+          event.type === 'error' ||
+          event.type === 'aborted'
+        )
+          return '';
+      }
+      return finished && !signal.aborted ? text : '';
+    },
     async request(input) {
       const current = await connectionFor(input.selection, input.strictSelection);
       if (!current) throw new Error('game-model-unavailable');

@@ -32,6 +32,13 @@ export interface GameCharacterSource {
 
 /** 模型调用出口：用指定或默认模型发起一次结构化调用；传 character 时继承角色设定。 */
 export interface GameModelGateway {
+  /** 算力之旅的回合短评。固定档案，只返回完整正文，不注册工具。 */
+  journeyLine?(input: {
+    selection: GameModelSelection;
+    prompt: string;
+    signal: AbortSignal;
+    timeoutMs: number;
+  }): Promise<string>;
   /** 不传 selection 时描述当前聊天模型。 */
   describe(selection?: GameModelSelection, strict?: boolean): Promise<GameModelInfo | null>;
   request(

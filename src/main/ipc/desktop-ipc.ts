@@ -1210,6 +1210,10 @@ export function registerDesktopIpc(
         return { ok: true, value: { op: 'deleted' } };
       }
       let input = parsed.data;
+      if (input.op === 'journey-decision' || input.op === 'journey-comment') {
+        const usable = usableAssignments({ seat: input.selection }, await gameModelOptions());
+        if (!usable.seat) return { ok: false, code: 'game-model-unavailable' };
+      }
       if (input.op === 'game' && input.game === 'mystery-script') {
         const inner = input.input;
         if (inner.op === 'import-script') {

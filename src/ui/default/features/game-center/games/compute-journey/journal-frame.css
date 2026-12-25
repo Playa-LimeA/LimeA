@@ -1,0 +1,130 @@
+/* Only the installed journal edition decorates the host's draggable title strip. */
+.game-center:has(.cj-root[data-journal]) .gc-statusbar {
+  color: #393359;
+  background:
+    radial-gradient(#decfb786 1px, transparent 1.1px) center/10px 10px,
+    #fff9ea;
+  box-shadow:
+    inset 0 -2px #393359,
+    0 2px #39335925;
+}
+.game-center:has(.cj-root[data-journal]) .gc-statusbar::after {
+  content: '';
+  position: absolute;
+  bottom: 5px;
+  left: 0;
+  right: 0;
+  height: 1px;
+  pointer-events: none;
+  background: repeating-linear-gradient(90deg, #bc9d80a3 0 5px, transparent 5px 10px);
+}
+.game-center:has(.cj-root[data-journal]) .gc-statusbar-title {
+  font-size: 0;
+  width: 164px;
+  height: min(39px, calc(var(--ui-titlebar-height) - 8px));
+  background: var(--cj-wordmark) center/contain no-repeat;
+  margin-bottom: 4px;
+}
+.game-center:has(.cj-root[data-journal]) .game-center-back {
+  background: #fffef6;
+  margin-bottom: 4px;
+  color: #393359;
+  padding: 0 12px 0 7px;
+  font-weight: 800;
+  gap: 6px;
+  border: 1.6px solid #393359;
+  border-radius: 12px 10px 12px 9px;
+  box-shadow: 0 2px #393359;
+}
+.game-center:has(.cj-root[data-journal]) .game-center-back svg {
+  display: none;
+}
+.game-center:has(.cj-root[data-journal]) .game-center-back:before {
+  content: '';
+  background: var(--cj-book-home) center/contain no-repeat;
+  width: 21px;
+  height: 21px;
+}
+.game-center:has(.cj-root[data-journal]) .game-center-back:hover {
+  background: #ffec9c;
+}
+.game-center:has(.cj-root[data-journal]) .app-window-control:not(:hover) {
+  color: #393359;
+}
+.cj-install {
+  background:
+    radial-gradient(#c7becf72 1.15px, transparent 1.3px) center/15px 15px,
+    #f8f3e9;
+}
+.cj-root .cj-sheet {
+  border: 2px solid #393359;
+  box-shadow:
+    0 4px #393359,
+    0 13px 28px #66587124;
+  color: #393359;
+  position: relative;
+}
+.cj-sheet::before {
+  content: '';
+  width: 92px;
+  height: 20px;
+  position: absolute;
+  left: calc(50% - 46px);
+  top: -11px;
+  background: repeating-linear-gradient(55deg, #b7ecdc 0 6px, #a4e2d1 6px 11px);
+  transform: rotate(-3deg);
+  opacity: 0.95;
+  clip-path: polygon(
+    0 0,
+    100% 0,
+    97% 25%,
+    100% 50%,
+    97% 75%,
+    100% 100%,
+    0 100%,
+    3% 75%,
+    0 50%,
+    3% 25%
+  );
+}
+.cj-sheet header {
+  color: #614e99;
+}
+.cj-sheet header span {
+  background: #ffda72;
+  color: #393359;
+  transform: rotate(-2deg);
+}
+.cj-sheet .cj-file {
+  border: 1.5px dashed #756d96;
+  background: #efebff;
+  color: #393359;
+}
+.cj-sheet .cj-file img {
+  border-radius: 12px;
+}
+.cj-sheet small,
+.cj-sheet p:not([role='alert']) {
+  color: #635d76;
+}
+.cj-sheet button:not(.cj-back) {
+  background: #aaebd3;
+  color: #393359;
+  border: 2px solid #393359;
+  box-shadow: 0 3px #393359;
+}
+.cj-sheet .cj-actions {
+  margin-bottom: 15px;
+}
+.cj-sheet .gc-pack-download button[data-action='download-pack'] {
+  background: #ffdb64;
+}
+.cj-sheet .cj-actions .cj-primary {
+  background: #fffdf6;
+}
+.cj-sheet .cj-actions .cj-danger {
+  background: #ff9d94;
+}
+.cj-sheet .cj-back {
+  color: #51427f;
+}

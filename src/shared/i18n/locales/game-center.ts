@@ -655,6 +655,34 @@ export const gameCenterZh = {
       'game-not-active': '对局已暂停或结束。',
     },
   },
+  journey: {
+    trial: '地图试玩',
+    match:
+      '从 12 位 AI 娘中选一位，给三位对手分别安排本地电脑或 LimeA 模型。边走格边聊天，随时保存旅程。',
+    cards: '走进 15 家总部，翻开 150 张手账卡。回到自己的公司三选一，拜访算力厂商可装机。',
+    title: '算力之旅',
+    location: '硅谷街区',
+    summary: '沿着 88 格棋盘穿过五个街区。抽取行动 Token，试建算力中心，探访 15 家公司总部。',
+    region: '硅谷街区游戏包',
+    checking: '正在校验…',
+    installed: '已安装',
+    optional: '未安装',
+    attention: '待检查',
+    invalid: '文件不兼容或已损坏，请选择原始 V10、V10.1、V11、V12、V13、V14 或 V22 游戏包。',
+    storage: '本机存储操作失败，请检查可用空间后重试。',
+    graphics: '地图加载失败，请检查 WebGL 2 硬件加速，或重新导入游戏包。',
+    damaged: '无法读取本机游戏包，请重新导入。',
+    cancel: '取消',
+    removeYes: '确认卸载',
+    replace: '重新导入',
+    import: '导入游戏包',
+    remove: '卸载',
+    warning: '卸载将移除本机安装的游戏包并退出试玩，原文件会保留。',
+    offline: '本地电脑可离线游玩。模型陪玩可能计费。V12 起卸载游戏包会保留本机存档。',
+    resume: '返回游戏',
+    back: '返回游戏中心',
+    loading: '正在搭建硅谷街区…',
+  },
   games: {
     'draw-guess': {
       name: '你画我猜',
@@ -671,8 +699,8 @@ export const gameCenterZh = {
     },
     'limea-world': { name: 'LimeA 世界', description: '经营一家远程公司，决定下一笔投入。' },
     'estate-tycoon': {
-      name: '地产大亨',
-      description: '掷骰、买地、盖房、谈交易，和角色们一起经营到最后。',
+      name: '算力之旅',
+      description: '沿着 88 格棋盘穿过五个街区。抽取行动 Token，试建算力中心，探访 15 家公司总部。',
     },
     'mystery-script': {
       name: '剧本杀',
@@ -1351,6 +1379,38 @@ export const gameCenterEn = {
       'game-not-active': 'The game is paused or over.',
     },
   },
+  journey: {
+    trial: 'Map preview',
+    match:
+      'Choose one of 12 characters. Choose local rivals or LimeA models for each seat, chat and save locally.',
+    cards:
+      'Explore 15 headquarters and 150 event cards. Choose one of three at home or install hardware at a vendor. The game is in Chinese.',
+    title: 'Compute Journey',
+    location: 'Silicon Valley',
+    summary:
+      'Explore 88 spaces across five districts. Draw a movement token, build a data center, and visit 15 headquarters. The map is in Chinese.',
+    region: 'Silicon Valley pack',
+    checking: 'Checking…',
+    installed: 'Installed',
+    optional: 'Not installed',
+    attention: 'Check pack',
+    invalid:
+      'Choose an original V10, V10.1, V11, V12, V13, V14 or V22 pack. This file is damaged or incompatible.',
+    storage: 'Storage unavailable. Check your free space and try again.',
+    graphics: 'Map unavailable. Check WebGL 2 acceleration or reimport the pack.',
+    damaged: 'Cannot read the installed pack. Please import it again.',
+    cancel: 'Cancel',
+    removeYes: 'Confirm removal',
+    replace: 'Reimport',
+    import: 'Import game pack',
+    remove: 'Remove',
+    warning: 'Removing the installed copy ends the preview and keeps the original file.',
+    offline:
+      'Local opponents work offline. Model usage may incur charges. V12 and later keep local saves after removal.',
+    resume: 'Back to game',
+    back: 'Game Center',
+    loading: 'Building Silicon Valley…',
+  },
   games: {
     'draw-guess': {
       name: 'Draw & Guess',
@@ -1372,9 +1432,9 @@ export const gameCenterEn = {
       description: 'Run a remote company and choose your next investment.',
     },
     'estate-tycoon': {
-      name: 'Estate Tycoon',
+      name: 'Compute Journey',
       description:
-        'Roll, buy land, build, and strike deals with your characters until one is left standing.',
+        'Explore 88 spaces across five districts. Draw a movement token, build a data center, and visit 15 headquarters. The map is in Chinese.',
     },
     'mystery-script': {
       name: 'Mystery Script',

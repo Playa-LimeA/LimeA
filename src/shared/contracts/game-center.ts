@@ -332,6 +332,68 @@ export const mysteryScriptRequestSchema = z.discriminatedUnion('op', [
 ]);
 export type MysteryScriptRequest = z.infer<typeof mysteryScriptRequestSchema>;
 
+const journeyRole = z.enum([
+  'DeepSeek',
+  'Claude',
+  'GPT',
+  'Gemini',
+  'Grok',
+  'Muse',
+  'Qwen',
+  'GLM',
+  'Kimi',
+  'Doubao',
+  'MiMo',
+  'MiniMax',
+]);
+const seatNumber = z.number().int().min(0).max(3);
+const journeyDecisionSchema = z.strictObject({
+  op: z.literal('journey-decision'),
+  requestId: z.string().uuid(),
+  selection: modelSelection,
+  round: z.number().int().min(1).max(30),
+  limit: z.union([z.literal(10), z.literal(20), z.literal(30)]),
+  seat: z.number().int().min(1).max(3),
+  players: z
+    .array(
+      z.strictObject({
+        name: journeyRole,
+        position: z.number().int().min(1).max(88),
+        balance: z.number().int().min(0).max(10000),
+        power: z.number().int().min(0).max(20000),
+        gear: z.array(z.string().max(40)).max(2),
+        nodes: z.number().int().min(0).max(52),
+      }),
+    )
+    .length(4),
+  ahead: z.array(z.string().max(90)).length(6),
+  events: z.array(z.string().max(140)).max(4),
+  effects: z.array(z.string().max(60)).max(20),
+  question: z.string().min(1).max(200),
+  choices: z.array(z.string().min(1).max(220)).min(2).max(88),
+  talk: z.boolean(),
+  chat: z.array(z.strictObject({ seat: seatNumber, text: z.string().min(1).max(80) })).max(6),
+});
+export type JourneyDecision = z.infer<typeof journeyDecisionSchema>;
+
+// The engine has already settled this turn. A comment has no action or selectable options.
+const journeyCommentSchema = journeyDecisionSchema
+  .pick({
+    requestId: true,
+    selection: true,
+    seat: true,
+    round: true,
+    limit: true,
+    players: true,
+    events: true,
+    chat: true,
+  })
+  .extend({
+    op: z.literal('journey-comment'),
+    rank: z.number().int().min(1).max(4),
+    outcome: z.string().min(1).max(520),
+  });
+export type JourneyComment = z.infer<typeof journeyCommentSchema>;
 const sharedRequestSchema = z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('game-pack-source') }),
   z.strictObject({
@@ -341,6 +403,9 @@ const sharedRequestSchema = z.discriminatedUnion('op', [
     offset: z.number().int().nonnegative(),
   }),
   z.strictObject({ op: z.literal('game-pack-cancel'), requestId: z.string().uuid() }),
+  journeyDecisionSchema,
+  journeyCommentSchema,
+  z.strictObject({ op: z.literal('journey-cancel'), requestId: z.string().uuid() }),
   z.strictObject({ op: z.literal('list-characters') }),
   z.strictObject({ op: z.literal('user-identity') }),
   z.strictObject({ op: z.literal('home-summary') }),
@@ -448,10 +513,23 @@ export interface GameModelInfo {
   imageInput: boolean;
 }
 
+export type JourneyDecisionFailure =
+  | 'unavailable'
+  | 'idle-timeout'
+  | 'deadline'
+  | 'invalid-result'
+  | 'output-limit'
+  | 'interrupted'
+  | 'request-failed';
+
 export type GameCenterResponse =
   | { op: 'game-pack-source'; source: CharacterMarketSource }
   | { op: 'game-pack-read'; source: CharacterMarketSource; bytes: ArrayBuffer; done: boolean }
   | { op: 'game-pack-cancel' }
+  | { op: 'journey-decision-failed'; requestId: string; reason: JourneyDecisionFailure }
+  | { op: 'journey-decision'; requestId: string; choice: number; say: string }
+  | { op: 'journey-comment'; requestId: string; say: string }
+  | { op: 'journey-cancelled' }
   | { op: 'list-matches'; game: 'limea-world'; matches: WorldSummary[] }
   | { op: 'match'; game: 'limea-world'; view: WorldView }
   | { op: 'list-characters'; characters: GameCharacterOption[] }

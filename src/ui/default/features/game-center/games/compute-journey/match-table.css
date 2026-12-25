@@ -1,0 +1,370 @@
+/* Journal four-seat match */
+#cardTable .mt-results {
+  width: min(88vw, 850px);
+  padding: clamp(16px, 2.3vw, 29px);
+  gap: 19px;
+}
+.mt-ranking > div,
+.mt-records > div,
+#turnNews {
+  border: 2px solid var(--ink);
+  background: var(--paper);
+  box-shadow: 0 3px var(--ink);
+  border-radius: 16px 13px 15px 12px;
+}
+.mt-results footer,
+.mt-ranking > div,
+.mt-records > div,
+.mt-results > header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.mt-records > div img,
+.mt-ranking > div img {
+  width: 37px;
+  height: 37px;
+  border-radius: 50%;
+  background: white;
+  border: 2px solid var(--seat);
+}
+.mt-results footer button {
+  padding-inline: 20px;
+  min-width: 118px;
+}
+.mt-results > header {
+  justify-content: center;
+  text-align: center;
+}
+.mt-results > header img {
+  width: 74px;
+  height: 74px;
+  transform: rotate(-9deg);
+}
+#cardTable .mt-results h2 {
+  font-size: 1.72em;
+  background: linear-gradient(transparent 62%, #ffde79 62% 93%, transparent 93%);
+}
+.mt-ranking,
+.mt-records {
+  display: grid;
+  gap: 11px;
+}
+.mt-ranking > div {
+  padding: 10px 18px;
+  background: white;
+  font-weight: 850;
+}
+.mt-ranking > div[data-rank='1'] {
+  background: #fff1bd;
+}
+.mt-ranking > div img {
+  width: 52px;
+  height: 52px;
+}
+.mt-ranking b {
+  width: 1.6em;
+  text-align: center;
+  font-size: 1.3em;
+}
+.mt-ranking span:first-of-type {
+  flex: 1;
+}
+.mt-ranking span:not(:first-of-type) {
+  text-align: right;
+  min-width: 88px;
+}
+.mt-ranking span:nth-last-child(2) {
+  font-size: 1.2em;
+  color: #116956;
+}
+.mt-ranking small {
+  font-size: 12px;
+  font-weight: 650;
+}
+.mt-tally {
+  text-align: center;
+  font-weight: 750;
+}
+.mt-results footer {
+  justify-content: center;
+}
+.mt-records {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.mt-records > div {
+  padding: 10px;
+  box-shadow: none;
+}
+.mt-history {
+  max-height: 43vh;
+  overflow: auto;
+  padding-right: 8px;
+  user-select: text;
+}
+#cardTable .mt-history p {
+  margin-bottom: 10px;
+  border-bottom: 1.5px dashed #cbbbc7;
+  padding-bottom: 8px;
+}
+#board.match #ledger:not([hidden]) {
+  display: grid;
+  gap: 6px;
+  min-width: 210px;
+  padding: 10px;
+  bottom: 19px;
+}
+#board.match #ledger[hidden],
+#board.match #cardMoves button[hidden],
+#board.match:has(#detail:not([hidden])) #ledger,
+#board.match:has(#tokenStage:not([hidden])) #ledger {
+  display: none;
+}
+#board.match #ledger header,
+#board.match #ledger div {
+  display: grid;
+  grid-template-columns: 27px 1fr auto auto;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  padding: 2px 5px;
+  border-radius: 8px;
+}
+#board.match #ledger header {
+  grid-template-columns: 26px 1fr auto;
+  border-bottom: 1.5px dashed #cbbbc7;
+  padding-bottom: 5px;
+}
+#board.match #ledger div {
+  border-left: 4px solid var(--seat);
+}
+#board.match #ledger .mt-acting {
+  background: #ffe685;
+}
+#board.match #ledger img {
+  width: 26px;
+  height: 26px;
+  object-fit: contain;
+}
+#board.match #ledger b {
+  background: none;
+  border: none;
+  font-size: 12px;
+  position: static;
+  padding: 0;
+  min-width: 75px;
+}
+#board.match #ledger strong {
+  font-size: 13px;
+  min-width: 35px;
+  text-align: right;
+}
+#board.match #ledger small {
+  text-align: right;
+  min-width: 48px;
+}
+#board.match #ledger:disabled {
+  opacity: 1;
+}
+#board.match.overview #dock {
+  left: 50%;
+  right: auto;
+  transform: translateX(-50%);
+}
+#board.match #cardMoves {
+  gap: 12px;
+}
+#board.match #cardMoves #pace {
+  min-width: 57px;
+}
+#board.match #visit[aria-pressed='true'] {
+  background: #ffb6ad;
+}
+#board.match #roll:disabled {
+  opacity: 1;
+}
+#board.match #roll:disabled span {
+  font-size: 16px;
+}
+#turnNews:not([hidden]) {
+  position: absolute;
+  top: calc(var(--top) + 69px);
+  right: var(--outer);
+  padding: 8px 13px;
+  max-width: 295px;
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  font-size: 12px;
+  pointer-events: none;
+}
+#turnNews img {
+  width: 36px;
+  height: 36px;
+  object-fit: contain;
+}
+#turnNews small {
+  display: block;
+  margin-top: 3px;
+  color: #675880;
+  font-size: 12px;
+}
+.lot-flag {
+  position: absolute;
+  background: color-mix(in srgb, var(--owner) 74%, #181330);
+  left: 0;
+  top: 0;
+  border: 1.5px solid white;
+  box-shadow: 0 1px 3px #33335980;
+  border-radius: 7px;
+  padding: 2px 5px;
+  line-height: 1.2;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 850;
+  text-shadow: 0 1px 2px #20214291;
+  pointer-events: none;
+}
+@media (max-height: 720px) {
+  #cardTable .mt-results {
+    padding: 14px 19px;
+    gap: 12px;
+  }
+  .mt-results > header img {
+    width: 50px;
+    height: 50px;
+  }
+  .mt-ranking > div {
+    padding: 5px 14px;
+  }
+  .mt-ranking > div img {
+    width: 43px;
+    height: 43px;
+  }
+  #board.match #ledger:not([hidden]) {
+    gap: 2px;
+    padding: 7px;
+  }
+  #board.match #ledger img {
+    height: 20px;
+    width: 20px;
+  }
+  #turnNews:not([hidden]) {
+    top: calc(var(--top) + 54px);
+    padding: 4px 8px;
+  }
+}
+@media (max-width: 1050px) {
+  #board.match #cardMoves {
+    gap: 10px;
+  }
+  #board.match #cardMoves > button:not(#roll) {
+    padding-inline: 8px;
+    min-width: 44px;
+  }
+  #board.match #cardMoves > button:not(#roll) img {
+    display: none;
+  }
+  #board.match #ledger:not([hidden]) {
+    min-width: 162px;
+  }
+  #board.match #ledger div {
+    grid-template-columns: 20px 1fr auto;
+  }
+  #board.match #ledger img {
+    width: 20px;
+  }
+  #board.match #ledger b {
+    min-width: 58px;
+  }
+  #board.match #ledger div small,
+  #board.match #ledger header small {
+    display: none;
+  }
+  #board.match #ledger .mt-acting small {
+    display: block;
+    grid-column: 2/4;
+  }
+  #board.match #roll {
+    min-width: 146px;
+    padding-inline: 9px;
+  }
+  #board.match #mini {
+    width: 128px;
+  }
+}
+@media (max-width: 785px) {
+  #board.match #mini {
+    display: none;
+  }
+  #board.match #dock,
+  #board.match.overview #dock {
+    left: 28%;
+    transform: translateX(-34%);
+  }
+  .mt-ranking span:not(:first-of-type) {
+    min-width: 60px;
+  }
+}
+@media (max-width: 600px) {
+  .mt-records {
+    display: block;
+  }
+  .mt-ranking > div,
+  .mt-results footer {
+    flex-wrap: wrap;
+  }
+  #board.match #dock {
+    left: 10px;
+    transform: none;
+    max-width: 80vw;
+  }
+  #board.match #ledger:not([hidden]) {
+    bottom: 96px;
+  }
+}
+.mt-menu {
+  display: grid;
+  gap: 16px;
+  text-align: center;
+}
+.mt-menu footer,
+.mt-slots {
+  display: flex;
+  gap: 11px;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+.mt-slots button {
+  flex: 1;
+  background: #e1f8ef;
+}
+.mt-slots small {
+  display: block;
+  margin-top: 6px;
+  white-space: nowrap;
+}
+#cardTable .mt-save {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin: 14px auto 4px;
+  min-height: 32px;
+  padding: 3px 10px;
+  font-size: 13px;
+}
+.mt-save img {
+  width: 21px;
+  height: 21px;
+}
+#saveWarning:not([hidden]) {
+  position: absolute;
+  top: 22%;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #fee5da;
+  border: 2px solid var(--ink);
+  padding: 8px 14px;
+  border-radius: 12px;
+  z-index: 20;
+}

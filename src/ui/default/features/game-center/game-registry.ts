@@ -3,7 +3,7 @@ import type { DesktopApi } from '../../../../shared/contracts/app';
 import {
   Building2,
   Dices,
-  Landmark,
+  Cpu,
   Palette,
   Search,
   VenetianMask,
@@ -13,8 +13,8 @@ import limeaWorldIcon from '../../assets/game-center/limea-world/icon.jpg';
 import drawGuessIcon from '../../assets/game-center/draw-guess/icon.jpg';
 import undercoverIcon from '../../assets/game-center/undercover/icon.jpg';
 import bluffTavernIcon from '../../assets/game-center/bluff-tavern/icon.jpg';
+import computeJourneyIcon from '../../assets/game-center/compute-journey/icon.jpg';
 import mysteryScriptIcon from '../../assets/game-center/mystery-script/icon.jpg';
-import estateTycoonIcon from '../../assets/game-center/estate-tycoon/icon.jpg';
 
 export type GameId =
   'draw-guess' | 'undercover' | 'bluff-tavern' | 'estate-tycoon' | 'mystery-script' | 'limea-world';
@@ -90,7 +90,13 @@ export const GAMES: readonly GameEntry[] = [
     status: 'available',
     load: () => import('./games/bluff-tavern'),
   },
-  { ...entry('estate-tycoon', Landmark, ['#5cc27e', '#1d6b42']), icon: estateTycoonIcon },
+  {
+    ...entry('estate-tycoon', Cpu, ['#39b7a2', '#00685f']),
+    icon: computeJourneyIcon,
+    status: 'available',
+    statusInk: 'dark',
+    load: () => import('./games/compute-journey'),
+  },
   {
     ...entry('mystery-script', Search, ['#8a7ee8', '#30287a']),
     icon: mysteryScriptIcon,

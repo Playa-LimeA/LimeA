@@ -5,6 +5,7 @@ import type {
   GameHomeSummary,
   GameMatchSummary,
 } from '../../../shared/contracts/game-center.ts';
+import { createJourneyCompanions } from '../compute-journey/companions.ts';
 import type { GameSpeech } from './game-speech.ts';
 import { GameCenterError, type GameCharacterSource, type GameModelGateway } from './model-calls.ts';
 
@@ -37,6 +38,7 @@ export function createGameRouter(options: {
   /** 参与主屏小组件汇总的游戏列表；默认汇总全部已注册游戏。 */
   summaryGames?: readonly NonNullable<GameHomeSummary['resume']>['game'][];
 }) {
+  const journey = createJourneyCompanions(options.model);
   const gameKeys = Object.keys(options.games) as RoutedGameKey[];
   const summaryGames =
     options.summaryGames ?? (gameKeys as readonly NonNullable<GameHomeSummary['resume']>['game'][]);
@@ -89,6 +91,13 @@ export function createGameRouter(options: {
 
   async function request(input: GameCenterRequest): Promise<GameCenterResponse> {
     switch (input.op) {
+      case 'journey-decision':
+        return journey.decide(input);
+      case 'journey-comment':
+        return journey.comment(input);
+      case 'journey-cancel':
+        journey.cancel(input.requestId);
+        return { op: 'journey-cancelled' };
       case 'list-characters': {
         const characters = await options.characters.list();
         return {
@@ -135,6 +144,7 @@ export function createGameRouter(options: {
   return {
     request,
     async pauseAll(): Promise<void> {
+      journey.stop();
       await options.speech?.stopAll();
       for (const key of gameKeys) await options.games[key]?.pauseAll();
     },
@@ -143,6 +153,7 @@ export function createGameRouter(options: {
       for (const key of gameKeys) await options.games[key]?.recover(matchIds);
     },
     close(): void {
+      journey.stop();
       void options.speech?.stopAll();
       for (const key of gameKeys) options.games[key]?.close();
     },

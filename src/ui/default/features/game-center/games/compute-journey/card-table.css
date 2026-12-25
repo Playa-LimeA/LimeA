@@ -1,0 +1,667 @@
+/* V11 company cards. All illustration URLs are supplied by the installed edition. */
+#cardMoves {
+  display: flex;
+  gap: 18px;
+  align-items: center;
+  pointer-events: auto;
+}
+#cardMoves > button:not(#roll),
+.ct-button {
+  border: 2px solid var(--ink);
+  border-radius: 15px 13px 16px 13px;
+  background: var(--paper);
+  box-shadow: 0 3px var(--ink);
+  min-height: 42px;
+  padding: 6px 12px;
+  color: var(--ink);
+  font-weight: 800;
+}
+#cardMoves #visit {
+  background: #e0d6ff;
+}
+#cardMoves #reason {
+  background: #b3f2e4;
+}
+#cardMoves > button:not(#roll) img {
+  width: 26px;
+  height: 26px;
+}
+#ledger {
+  right: var(--outer);
+  bottom: 25px;
+  text-align: left;
+  display: flex;
+  gap: 8px;
+  padding: 11px 12px;
+  min-width: 178px;
+}
+#ledger > img:first-child {
+  width: 47px;
+  height: 47px;
+  object-fit: contain;
+  filter: var(--cutout);
+}
+#ledger .ct-log {
+  width: 25px;
+  transform: rotate(8deg);
+}
+#ledger span {
+  display: grid;
+  gap: 1px;
+}
+#ledger small {
+  font-size: 11px;
+}
+#ledger strong {
+  font-size: 19px;
+}
+#ledger b {
+  position: absolute;
+  right: 3px;
+  top: -15px;
+  background: var(--gold);
+  border: 1.7px solid var(--ink);
+  padding: 3px 8px;
+  font-size: 11px;
+  border-radius: 10px;
+}
+#board:has(#detail:not([hidden])) #ledger,
+#board:has(#tokenStage:not([hidden])) #ledger {
+  display: none;
+}
+#board #visitHere {
+  margin-top: 12px;
+  width: 100%;
+}
+#cardTable {
+  position: fixed;
+  inset: 46px 0 0;
+  margin: auto;
+  border: 0;
+  overflow: auto;
+  max-width: 100vw;
+  max-height: calc(100dvh - 48px);
+  background: transparent;
+  color: var(--ink);
+  padding: 20px 18px 24px;
+  outline: 0;
+  scrollbar-width: thin;
+  --ct-line: 2.4px solid var(--ink);
+  --ct-shadow: 0 4px var(--ink), 0 8px 20px #1412303b;
+  --ct-width: clamp(224px, 26vw, 304px);
+  --ct-photo: clamp(122px, 19.8dvh, 174px);
+  --ct-body: clamp(14px, 1.27vw, 16px);
+  font-size: var(--ct-body);
+  width: max-content;
+}
+#cardTable::backdrop {
+  background: #2924479e;
+  backdrop-filter: blur(4px) saturate(0.79);
+}
+#cardTable[open] {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 25px;
+}
+#cardTable h2,
+#cardTable p {
+  margin: 0;
+}
+#cardTable img {
+  object-fit: contain;
+}
+#cardTable h2 {
+  font-size: 1.43em;
+  line-height: 1.35;
+  letter-spacing: 0.025em;
+  font-weight: 900;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.ct-banner,
+.ct-caption,
+.ct-book,
+.ct-sheet,
+.ct-card {
+  background: var(--paper);
+  border: var(--ct-line);
+  box-shadow: var(--ct-shadow);
+  color: var(--ink);
+}
+.ct-banner,
+.ct-caption,
+.ct-funds,
+.ct-book > header,
+.ct-sig,
+.ct-gear > div,
+.ct-players > div {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.ct-banner {
+  position: relative;
+  isolation: isolate;
+  padding: 9px 26px 10px 17px;
+  border-radius: 22px 15px 20px 14px;
+  gap: 13px;
+  transform: rotate(-1deg);
+}
+.ct-banner:before,
+.ct-book:before,
+.ct-sheet:before {
+  position: absolute;
+  content: '';
+  width: 89px;
+  height: 25px;
+  top: -13px;
+  right: 6%;
+  background: var(--tape-mint) center/100% 100% no-repeat;
+  transform: rotate(7deg);
+}
+.ct-banner:after {
+  content: '';
+  position: absolute;
+  bottom: 10px;
+  left: 59px;
+  right: 25px;
+  height: 10px;
+  z-index: -1;
+  transform: rotate(-2deg);
+  background: #ffe784;
+}
+.ct-banner small {
+  font-size: 0.82em;
+  letter-spacing: 0.09em;
+  color: #625885;
+}
+.ct-banner img {
+  width: 44px;
+  height: 44px;
+}
+.ct-banner img:last-child {
+  width: 37px;
+  height: 37px;
+  margin-right: -9px;
+}
+.ct-spread {
+  display: flex;
+  gap: clamp(17px, 2.25vw, 32px);
+  align-items: stretch;
+  justify-content: center;
+}
+.ct-card {
+  --tone: #b7f1d8;
+  --shade: #62ba97;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  flex: none;
+  width: var(--ct-width);
+  border-radius: 23px 20px 24px 20px;
+  padding: 9px 9px 15px;
+  text-align: center;
+  gap: 0;
+  box-shadow:
+    inset 0 0 0 4px var(--tone),
+    inset 0 -6px var(--shade),
+    0 4px var(--ink),
+    0 0 0 3px white,
+    0 5px 0 3px white,
+    2px 13px 18px #25183554;
+}
+.ct-card.rose {
+  --tone: #ffb8bb;
+  --shade: #e07686;
+}
+.ct-card.lilac {
+  --tone: #d8c3ff;
+  --shade: #a38ada;
+}
+.ct-card.lemon {
+  --tone: #ffdc79;
+  --shade: #e69b42;
+}
+.ct-picture {
+  position: relative;
+  display: block;
+  height: var(--ct-photo);
+  border: 2px solid var(--ink);
+  border-radius: 16px 14px 7px 8px;
+  isolation: isolate;
+  background: var(--tone);
+}
+#cardTable .ct-scape {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: 13px 12px 6px 7px;
+  z-index: -1;
+  object-fit: cover;
+}
+.ct-picture .ct-actor {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-52%);
+  bottom: -3px;
+  width: 68%;
+  height: 93%;
+  filter: drop-shadow(2px 2px white) drop-shadow(-2px -1px white) drop-shadow(0px 2px #39335970);
+}
+.ct-picture .ct-actor.ct-hardware {
+  transform: translateX(-52%) rotate(-9deg);
+  height: 76%;
+  bottom: 5%;
+  width: 73%;
+}
+.ct-picture .ct-prop,
+.ct-picture .ct-brand {
+  position: absolute;
+  bottom: 2%;
+  right: 8%;
+  width: 25%;
+  height: 44%;
+  filter: var(--cutout);
+  transform: rotate(12deg);
+}
+.ct-picture b,
+.ct-picture small {
+  position: absolute;
+  top: 9px;
+  font-weight: 900;
+  line-height: 1.2;
+  letter-spacing: 0.04em;
+}
+.ct-picture b {
+  left: -9px;
+  transform: rotate(-6deg);
+  padding: 4px 13px;
+  background: var(--tone);
+  border: 2px solid var(--ink);
+  box-shadow: 0 2px var(--ink);
+  border-radius: 6px 8px;
+  font-size: 0.89em;
+}
+.ct-picture small {
+  right: 8px;
+  background: #fffdf3d9;
+  border-radius: 6px;
+  padding: 3px 5px;
+  font-size: 0.72em;
+}
+.ct-name {
+  margin: 15px 0 7px;
+  line-height: 1.36;
+  font-size: clamp(17px, 1.75vw, 22px);
+  font-weight: 950;
+  text-wrap: balance;
+}
+.ct-quote {
+  align-self: center;
+  font-size: 0.87em;
+  color: #635576;
+  line-height: 1.6;
+  font-weight: 650;
+  padding: 0 3px 2px;
+  background: linear-gradient(
+    transparent 55%,
+    color-mix(in srgb, var(--tone), white 38%) 55% 90%,
+    transparent 90%
+  );
+}
+.ct-text {
+  display: block;
+  flex: 1;
+  margin: 10px 9px 13px;
+  border-top: 1.5px dashed #b1a0a5;
+  padding: 10px 1px 0;
+  font-size: var(--ct-body);
+  text-align: left;
+  line-height: 1.68;
+  font-weight: 600;
+  min-height: 6em;
+}
+.ct-pick {
+  background: var(--tone);
+  border: 2px solid var(--ink);
+  box-shadow:
+    0 3px var(--ink),
+    inset 0 -4px var(--shade);
+  border-radius: 13px 10px 14px 11px;
+  margin: 1px 9px 4px;
+  padding: 7px 6px 9px;
+  font-size: 1.08em;
+  font-weight: 900;
+}
+.ct-sig {
+  font-size: 0.8em;
+  justify-content: center;
+  color: #64537b;
+  margin-bottom: 4px;
+}
+.ct-sig img {
+  width: 22px;
+  height: 22px;
+}
+.ct-caption {
+  border-radius: 25px;
+  padding: 4px 18px 4px 8px;
+  font-size: 0.94em;
+  font-weight: 800;
+}
+.ct-caption img,
+.ct-funds img {
+  width: 34px;
+  height: 34px;
+}
+.ct-single .ct-spread {
+  align-items: center;
+}
+.ct-sheet,
+.ct-book {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  background-color: #fffbee;
+  background-image: radial-gradient(#e7ddca 1px, transparent 1px);
+  background-size: 11px 11px;
+  padding: 24px;
+  border-radius: 19px 16px 22px 15px;
+}
+.ct-sheet {
+  width: clamp(290px, 30vw, 360px);
+  gap: 13px;
+}
+.ct-plain .ct-sheet {
+  width: min(84vw, 470px);
+}
+.ct-sheet:before {
+  background-image: var(--tape-purple);
+  transform: rotate(-5deg);
+}
+.ct-sheet h2 img,
+.ct-book h2 img {
+  width: 34px;
+  height: 34px;
+}
+.ct-funds {
+  background: #fff;
+  padding: 5px 10px;
+  border: 1.6px solid var(--ink);
+  border-radius: 12px;
+  gap: 6px;
+  font-size: 0.92em;
+}
+.ct-funds b {
+  margin-left: auto;
+  white-space: nowrap;
+}
+.ct-total {
+  font-size: 2em;
+  align-self: center;
+  background: linear-gradient(transparent 58%, #ffdf73 58% 88%, transparent 88%);
+}
+.ct-options {
+  display: grid;
+  gap: 10px;
+  max-height: 40dvh;
+  overflow: auto;
+  padding: 3px 4px 7px;
+  margin: -3px -4px;
+}
+.ct-options:has(:nth-child(6)) {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.ct-button.ct-primary {
+  background: var(--gold);
+  box-shadow:
+    inset 0 -4px #ffaf51,
+    0 3px var(--ink);
+}
+.ct-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.59;
+  background: #e7e5ec;
+  box-shadow: none;
+}
+.ct-button:enabled:hover,
+.ct-companies button:hover {
+  background: var(--mint);
+}
+.ct-sheet p,
+.ct-book p {
+  font-size: 0.94em;
+  line-height: 1.65;
+  color: #554467;
+}
+.ct-report:empty {
+  display: none;
+}
+.ct-report {
+  text-align: center;
+}
+.ct-book {
+  width: min(87vw, 750px);
+  gap: 14px;
+}
+.ct-book header {
+  justify-content: space-between;
+}
+.ct-close img {
+  width: 26px;
+  height: 26px;
+}
+.ct-book h3 {
+  margin: 8px 0 0;
+  font-size: 1.08em;
+  border-bottom: 2px dashed #cfbfce;
+  padding-bottom: 5px;
+}
+.ct-companies,
+.ct-players,
+.ct-gear {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 11px;
+}
+.ct-companies button,
+.ct-players > div,
+.ct-gear > div {
+  border: 1.8px solid var(--ink);
+  padding: 7px 10px;
+  gap: 9px;
+  background: white;
+  border-radius: 13px;
+  justify-content: start;
+  text-align: left;
+  box-shadow: 0 2px var(--ink);
+}
+.ct-companies .ct-home,
+.ct-players > div:first-child {
+  background: #ffedab;
+}
+.ct-companies img,
+.ct-players img {
+  width: 43px;
+  height: 43px;
+  flex-shrink: 0;
+}
+.ct-book small {
+  display: block;
+  color: #675880;
+  font-weight: 600;
+  margin-top: 3px;
+}
+.ct-gear {
+  grid-template-columns: 1fr 1fr;
+}
+.ct-gear img {
+  width: 49px;
+  height: 32px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ct-card {
+    animation: ct-deal 0.33s cubic-bezier(0.2, 0.85, 0.32, 1.12) backwards;
+    animation-delay: calc(var(--i) * 0.08s);
+    transition: transform 0.18s ease;
+  }
+  .ct-card .ct-prop {
+    transition: transform 0.22s ease;
+  }
+  button.ct-card:hover,
+  button.ct-card:focus-visible {
+    transform: translateY(-9px) rotate(-1deg);
+    filter: none;
+  }
+  button.ct-card:hover .ct-prop {
+    transform: scale(1.1) rotate(-5deg);
+  }
+  .ct-total {
+    animation: ct-deal 0.3s ease backwards;
+  }
+}
+@keyframes ct-deal {
+  from {
+    opacity: 0;
+    transform: perspective(850px) rotateY(75deg) translateY(22px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (max-width: 940px) {
+  #cardMoves {
+    gap: 12px;
+  }
+  #cardMoves > button:not(#roll) {
+    padding: 5px 9px;
+    font-size: 13px;
+  }
+  #ledger {
+    min-width: auto;
+    padding: 7px 10px;
+  }
+  #ledger .ct-log {
+    display: none;
+  }
+  #ledger > img:first-child {
+    width: 36px;
+    height: 36px;
+  }
+  #ledger strong {
+    font-size: 16px;
+  }
+}
+@media (max-height: 690px) {
+  #cardTable {
+    --ct-photo: clamp(86px, 18vh, 120px);
+    --ct-body: 13px;
+    padding: 13px 15px 18px;
+  }
+  #cardTable[open] {
+    gap: 16px;
+  }
+  #cardTable .ct-name {
+    margin: 8px 0 4px;
+    font-size: 17px;
+  }
+  .ct-text {
+    margin: 6px 7px 8px;
+    padding-top: 6px;
+    line-height: 1.48;
+    min-height: 5em;
+  }
+  .ct-card {
+    padding: 7px 7px 9px;
+  }
+  .ct-picture b {
+    padding: 3px 9px;
+  }
+  .ct-pick {
+    padding: 5px 6px 7px;
+  }
+  .ct-banner {
+    padding: 6px 20px;
+  }
+  .ct-banner img {
+    width: 34px;
+    height: 34px;
+  }
+  #cardTable h2 {
+    font-size: 17px;
+  }
+  .ct-caption {
+    padding-block: 1px;
+  }
+  .ct-caption img {
+    height: 26px;
+    width: 26px;
+  }
+  .ct-sheet,
+  .ct-book {
+    padding: 16px;
+    gap: 10px;
+  }
+  .ct-companies button {
+    padding-block: 3px;
+  }
+  .ct-companies img {
+    width: 36px;
+    height: 36px;
+  }
+}
+@media (max-width: 790px) {
+  #cardTable {
+    --ct-width: 29vw;
+    --ct-body: 13px;
+  }
+  .ct-single .ct-card {
+    width: 240px;
+  }
+  #ledger > img:first-child,
+  #cardMoves > button:not(#roll) img {
+    display: none;
+  }
+  #ledger {
+    right: 11px;
+  }
+  #board:has(#cardMoves) #mini {
+    width: 125px;
+  }
+}
+@media (max-width: 675px) {
+  #board:has(#cardMoves) #mini {
+    display: none;
+  }
+  #board:has(#cardMoves) #dock {
+    left: 12px;
+    transform: none;
+    max-width: 70vw;
+  }
+  #cardMoves {
+    gap: 7px;
+  }
+  #cardMoves #roll {
+    min-width: 0;
+    font-size: 15px;
+    padding: 0 8px;
+  }
+  .ct-companies,
+  .ct-players {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ct-spread {
+    flex-wrap: wrap;
+  }
+  #cardTable {
+    --ct-width: min(80vw, 286px);
+  }
+  .ct-caption {
+    display: none;
+  }
+}

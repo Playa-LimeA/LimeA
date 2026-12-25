@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { protocolStream } from './fixtures/model-protocol-stream.ts';
 import { once } from 'node:events';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { setTimeout as delay } from 'node:timers/promises';
+import { copyFile, mkdtemp, readFile, rm, stat } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -9,6 +12,7 @@ import test from 'node:test';
 import type { ElectronApplication, Page } from 'playwright';
 import { _electron as electron } from 'playwright';
 import type { DesktopApi } from '../src/shared/contracts/app.ts';
+import { editions } from '../src/ui/default/features/game-center/games/compute-journey/storage.ts';
 
 const electronPath: string = createRequire(import.meta.url)('electron');
 const project = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -94,9 +98,21 @@ test(
       await main.waitForTimeout(300);
       assert.equal(await windowCount(application), 2);
 
-      // 进入占位页，Esc 和返回按钮都回到首页。
+      // 进入算力之旅安装页，Esc 和返回按钮都回到首页。
       await game.locator('.game-tile[data-game-id="estate-tycoon"]').click();
-      await game.waitForSelector('.game-coming-soon');
+      await game.waitForSelector('.cj-install');
+      const downloadSource = game.locator('.gc-pack-download strong');
+      await downloadSource.filter({ hasText: 'GitHub' }).waitFor();
+      await main.evaluate(() => window.limea.saveCharacterMarketPreferences({ source: 'gitcode' }));
+      await downloadSource.filter({ hasText: 'GitCode' }).waitFor();
+      await main.evaluate(() => window.limea.saveCharacterMarketPreferences({ source: 'github' }));
+      await downloadSource.filter({ hasText: 'GitHub' }).waitFor();
+      await game.locator('.cj-install input').setInputFiles({
+        name: 'bad.limeajourney',
+        mimeType: 'application/octet-stream',
+        buffer: Buffer.from('bad'),
+      });
+      await game.waitForSelector('.cj-install [role="alert"]');
       await game.keyboard.press('Escape');
       await game.waitForSelector('.gc-app-layer', { state: 'detached' });
       await game.locator('.game-tile[data-game-id="mystery-script"]').click();
@@ -273,6 +289,790 @@ test(
     } finally {
       await application?.close().catch(() => undefined);
       await rm(userData, { recursive: true, force: true });
+    }
+  },
+);
+
+// Two completed rounds from the public save format. No renderer hooks or model calls.
+async function checkJourneyFeedback(game: Page, application: ElectronApplication) {
+  const shots = process.env.LIMEA_JOURNEY_SHOTS;
+  const shot = async (name: string, ms = 560) => {
+    if (!shots) return;
+    await delay(ms);
+    await game.screenshot({ path: join(shots, 'c16-' + name + '.png'), scale: 'css' });
+  };
+  const commands = [
+    -2, 2, 1, 0, 0, -3, 2, 2, 0, 0, -3, 2, 4, 0, 0, -3, 2, 5, 0, 0, -2, 2, 2, 0, -3, 2, 3, 0, 0, -3,
+    2, 2, 0, 0, -3, 2, 5, 0, 0,
+  ];
+  await game.evaluate((steps) => {
+    const save = {
+      version: 1,
+      map: 'silicon-valley',
+      seed: 37,
+      time: Date.now(),
+      names: ['Doubao', 'Grok', 'GPT', 'Claude'],
+      limit: 10,
+      initial: 3600,
+      pace: 1,
+      auto: false,
+      commands: steps,
+    };
+    globalThis.localStorage.setItem(
+      'limea.compute-journey.valley.3',
+      JSON.stringify({ ...save, seed: 1600, commands: [] }),
+    );
+    globalThis.localStorage.setItem(
+      'limea.compute-journey.valley.1',
+      JSON.stringify({ ...save, seed: 1, commands: [-2, 2, 3, 0] }),
+    );
+    for (const slot of [0, 2])
+      globalThis.localStorage.setItem('limea.compute-journey.valley.' + slot, JSON.stringify(save));
+  }, commands);
+  const click = async (selector: string) => game.locator(selector).click();
+  const walk = async (count: number) => {
+    await click('#reason');
+    await game.locator('.ct-options button').nth(2).click();
+    await game
+      .locator('.ct-options button')
+      .nth(count - 1)
+      .click();
+    await game.waitForSelector('#tokenStage:not([hidden])');
+    await game.keyboard.press('Escape');
+  };
+  await click('.game-tile[data-game-id="estate-tycoon"]');
+  await click('#resumeTrip');
+  await game.waitForSelector('#ledger[data-turns="8"]');
+  assert.equal(await game.locator('#nodeFee').count(), 0);
+  assert.equal(await game.locator('.lot-flag').count(), 7);
+  const firstLot = game.locator('.lot-flag').first();
+  const myInk = await game
+    .locator('#ledger [data-player="Doubao"]')
+    .evaluate((row) => (row as HTMLElement).style.getPropertyValue('--seat'));
+  assert.equal(myInk, '#7651ef');
+  assert.match(await firstLot.innerText(), /^我/);
+  assert.equal(
+    await firstLot.evaluate((el) => (el as HTMLElement).style.getPropertyValue('--owner')),
+    myInk,
+  );
+  await shot('lots', 2550);
+  await click('#plus');
+  await shot('stamp', 900);
+  await walk(1);
+  const fee = game.locator('#nodeFee');
+  await fee.waitFor();
+  const payment = await fee.innerText();
+  assert.match(payment, /Doubao[\s\S]*−160 T/);
+  assert.match(payment, /Claude[\s\S]*\+160 T/);
+  await shot('fee', 440);
+  await fee.waitFor({ state: 'detached' });
+  await game.waitForSelector('#roll:enabled');
+  await click('#head');
+  await click('#tripHome');
+  await click('#loadTrips');
+  await click('[data-load="2"]');
+  await click('#confirmTrip');
+  await game.waitForSelector('#roll:enabled');
+  await walk(4);
+  const backs = game.locator('.draw-back');
+  await backs.first().waitFor();
+  assert.equal(await backs.count(), 5);
+  await game.mouse.move(20, 200);
+  await shot('home');
+  await backs.nth(1).click();
+  await backs.nth(3).click();
+  assert.equal(await game.locator('.draw-picked').count(), 2);
+  assert.equal(await game.locator('.ct-card').count(), 0);
+  await shot('picking');
+  await backs.nth(2).click();
+  const hand = game.locator('button.ct-card');
+  await hand.first().waitFor();
+  assert.deepEqual(await hand.evaluateAll((els) => els.map((el) => el.getAttribute('data-id'))), [
+    'C10-03',
+    'C10-07',
+    'C10-02',
+  ]);
+  await shot('hand');
+  await hand.last().click();
+  await game.waitForSelector('#promptSave');
+  assert.equal(await backs.count(), 0);
+  assert.equal(await game.locator('.ct-card').getAttribute('data-id'), 'C10-02');
+  await click('#promptSave');
+  await click('#tripHome');
+  await click('#loadTrips');
+  await click('[data-load="3"]');
+  await click('#confirmTrip');
+  await game.waitForSelector('#roll:enabled');
+  await game.emulateMedia({ reducedMotion: 'reduce' });
+  await application.evaluate(({ BrowserWindow }) =>
+    BrowserWindow.getAllWindows()
+      .find((w) => w.webContents.getURL().includes('surface=game-center'))!
+      .setContentSize(840, 560),
+  );
+  await walk(4);
+  await backs.first().waitFor();
+  assert.equal(await backs.first().evaluate((b) => getComputedStyle(b).animationName), 'none');
+  await shot('small');
+  await game.keyboard.press('Escape');
+  await game.waitForSelector('.ct-total');
+  assert.match(await game.locator('.ct-card').innerText(), /电源不够大/);
+  assert.equal(await game.locator('#ledger').getAttribute('data-turns'), '0');
+
+  // A saved offer must not replay the draw. Declining must not start the rig.
+  async function loadOffer() {
+    await click('#promptSave');
+    await click('#tripHome');
+    await click('#loadTrips');
+    await click('[data-load="1"]');
+    await click('#confirmTrip');
+    await game.waitForSelector('#promptSave');
+    assert.match(await game.locator('.ct-sheet').innerText(), /装入槽位 1/);
+  }
+  await loadOffer();
+  await game.locator('.ct-options button').first().click();
+  await game.waitForSelector('.ws-waiting .ws-auto:enabled');
+  // Reduced motion still requires an explicit installation decision.
+  await game.keyboard.press('Enter');
+  await game.waitForSelector('.ct-total');
+  assert.equal(await game.locator('.ws-machine').count(), 0);
+  await game.emulateMedia({ reducedMotion: 'no-preference' });
+  await loadOffer();
+  await game.locator('.ct-options button').last().click();
+  assert.equal(await game.locator('.ws-machine').count(), 0);
+  await game.waitForSelector('.ct-total');
+  await loadOffer();
+  const savedCommands = () =>
+    game.evaluate(
+      () =>
+        JSON.parse(globalThis.localStorage.getItem('limea.compute-journey.valley.0')!)
+          .commands as number[],
+    );
+  const before = await savedCommands();
+  const price = await game.locator('.ct-funds').innerText();
+  const beginDrag = async (offset: number) => {
+    const card = await game.locator('.ws-new').boundingBox();
+    const slot = await game.locator('.ws-socket').boundingBox();
+    assert.ok(card && slot);
+    await game.mouse.move(card.x + card.width / 2, card.y + card.height / 2);
+    await game.mouse.down();
+    await game.mouse.move(slot.x + slot.width * (0.5 + offset), slot.y + slot.height / 2, {
+      steps: 6,
+    });
+  };
+  await game.locator('.ct-options button').first().click();
+  await game.waitForSelector('#cardTable.ws-waiting[open]');
+  await beginDrag(0.4);
+  await game.mouse.up();
+  assert.match(await game.locator('.ws-ticket').innerText(), /再拖一次/);
+  assert.deepEqual(await savedCommands(), before);
+  await click('.ws-back');
+  await game.locator('.ct-options button').first().click();
+  await beginDrag(0);
+  await game.waitForSelector('.ws-target');
+  await game.keyboard.press('Escape');
+  await game.mouse.up();
+  assert.equal(await game.locator('.ct-funds').innerText(), price);
+  assert.deepEqual(await savedCommands(), before);
+  await game.locator('.ct-options button').first().click();
+  await beginDrag(0);
+  await game.waitForSelector('.ws-target');
+  assert.deepEqual(await savedCommands(), before);
+  await game.mouse.up();
+  await game.waitForSelector('#cardTable.ws-install[data-phase="4"]');
+  assert.deepEqual(await savedCommands(), [...before, 0]);
+  assert.equal(await game.locator('.ws-live').innerText(), '已通电');
+  assert.match(await game.locator('.ws-ticket').innerText(), /200 → 500/);
+  await shot('rig-small', 320);
+  await game.keyboard.press('Escape');
+  await game.waitForSelector('.ct-total');
+  const balance = await game.locator('.ct-funds').innerText();
+  await click('#promptSave');
+  await click('#tripHome');
+  await click('#resumeTrip');
+  await game.waitForSelector('.ct-total');
+  assert.equal(await game.locator('.ct-funds').innerText(), balance);
+  assert.equal(await game.locator('.ws-machine').count(), 0);
+
+  // A computer arriving at NVIDIA accepts the offer without a drag or a click.
+  await click('#promptSave');
+  await game.evaluate(() => {
+    const key = 'limea.compute-journey.valley.1';
+    const save = JSON.parse(globalThis.localStorage.getItem(key)!);
+    save.commands = [-2, 2, 1, 0, 1, -3, 2, 3];
+    globalThis.localStorage.setItem(key, JSON.stringify(save));
+  });
+  await click('#tripHome');
+  await click('#loadTrips');
+  await click('[data-load="1"]');
+  await click('#confirmTrip');
+  await game.waitForSelector('#cardTable.ws-cpu.ws-install[open]');
+  assert.equal(await game.locator('.ws-auto,.ws-waiting').count(), 0);
+  await game.waitForSelector('#ledger[data-turns="2"]');
+  assert.equal(await game.locator('#ledger [data-player="Grok"] strong').innerText(), '500');
+}
+
+const journeyPack = process.env.LIMEA_JOURNEY_PACK;
+test(
+  '算力之旅 · 安装、使用本机副本、拒绝坏包、重启与卸载',
+  {
+    skip: journeyPack ? false : '未指定 LIMEA_JOURNEY_PACK',
+    timeout: 150_000,
+  },
+  async () => {
+    const userData = await mkdtemp(join(tmpdir(), 'limea-journey-'));
+    const env = launcherEnvironment({
+      LIMEA_USER_DATA_DIR: userData,
+      LIMEA_DISABLE_SANDBOX_SETUP: '1',
+      LIMEA_SKIP_FIRST_LAUNCH: '1',
+    });
+    delete env.ELECTRON_RUN_AS_NODE;
+    delete env.ELECTRON_RENDERER_URL;
+    let app: ElectronApplication | undefined;
+    const launch = async () => {
+      app = await electron.launch({ executablePath: electronPath, args: [project], env });
+      const main = await app.firstWindow();
+      await main.waitForSelector('.workspace-root:visible .sidebar-game-center');
+      const page = await openGameCenter(app, main);
+      await app.evaluate(({ BrowserWindow }) => {
+        const center = BrowserWindow.getAllWindows().find((w) =>
+          w.webContents.getURL().includes('surface=game-center'),
+        )!;
+        center.unmaximize();
+        center.setContentSize(1150, 748);
+      });
+      return page;
+    };
+    const tile = '.game-tile[data-game-id="estate-tycoon"]';
+    const dock = '[data-launch-id="dock:estate-tycoon"] img';
+    const input = '.cj-install input';
+    const exit = async (game: Page) => {
+      await game.keyboard.press('Escape');
+      await game.waitForSelector('.gc-app-layer', { state: 'detached' });
+    };
+    try {
+      const file = join(userData, 'trial.limeajourney');
+      await copyFile(journeyPack!, file);
+      const { size } = await stat(file);
+      const edition = editions.find((entry) => entry.bytes === size);
+      assert.ok(edition);
+      const defaultTrack = 'music' in edition ? edition.music.name : null;
+      const checkDefaultTrack = async (page: Page) => {
+        await page.waitForSelector('.jl-track .jl-yellow:enabled');
+        assert.equal(await page.locator('.jl-track strong').getAttribute('title'), defaultTrack);
+        assert.equal(await page.locator('.jl-track .jl-link').count(), 0);
+        if (defaultTrack)
+          assert.match(await page.locator('.jl-track small').innerText(), /随包默认/);
+      };
+      const game = await launch();
+      // The launcher artwork is bundled with the host, independent of the map pack.
+      const icon = await game.locator(tile + ' img').getAttribute('src');
+      assert.ok(icon);
+      const checkIcons = async (page: Page) => {
+        for (const selector of [tile + ' img', dock]) {
+          await page.waitForSelector(selector);
+          assert.equal(await page.locator(selector).getAttribute('src'), icon);
+        }
+      };
+      await game.locator(tile).click();
+      await game.waitForSelector('.cj-primary:enabled');
+      await game.locator(input).setInputFiles(file);
+      await game.waitForSelector('#newTrip,#roll:enabled');
+      const match = await game.locator('#newTrip').count();
+      if (match) {
+        assert.equal(await game.locator('#scene').count(), 0);
+        await game.locator('#soundSettings').click();
+        await checkDefaultTrack(game);
+        assert.equal(await game.locator('#musicSwitch').getAttribute('aria-pressed'), 'true');
+        await game.locator('.jl-back').click();
+        await game.locator('#newTrip').click();
+        assert.equal(await game.locator('.mt-list button').count(), 12);
+        await game.locator('[data-role="Kimi"]').click();
+        await game.locator('#matchStart').click();
+        await game.waitForSelector('#roll:enabled');
+      }
+      await rm(file);
+      const journal = (await game.locator('.cj-root[data-journal]').count()) === 1;
+      const hasWordmark = (page: Page) =>
+        page
+          .locator('.gc-statusbar-title')
+          .evaluate((el) => getComputedStyle(el).backgroundImage.includes('data:image/svg+xml'));
+      assert.equal(await hasWordmark(game), journal);
+      assert.equal(await game.locator('#labels .tag').count(), 15);
+      const screen = await game.locator('#scene').boundingBox();
+      assert.ok(screen);
+      if (match) {
+        assert.match(await game.locator('#ledger').innerText(), /Kimi/);
+        assert.equal(await game.locator('#ledger div').count(), 4);
+      } else {
+        await game.mouse.click(screen.x + screen.width * 0.47, screen.y + screen.height * 0.59);
+        await game.locator('#down').click();
+        assert.match(await game.locator('#details').innerText(), /数据中心/);
+        await game.locator('#up').click();
+        assert.match(await game.locator('#details').innerText(), /智算大厦/);
+        await game.keyboard.press('Escape');
+      }
+      await game.locator('#companies').click();
+      await game.locator('#vendors [data-key=NVIDIA]').click();
+      assert.match(await game.locator('#details').innerText(), /NVIDIA/);
+      await game.keyboard.press('Escape');
+      if (await game.locator('#visit').count()) {
+        await game.locator('#reason').click();
+        await game.locator('.ct-options button').nth(2).click();
+        await game.locator('.ct-options button').nth(3).click();
+        await game.waitForSelector('#tokenStage:not([hidden])');
+        await game.keyboard.press('Escape');
+        if (match) {
+          const deck = game.locator('.draw-back');
+          await deck.first().waitFor();
+          assert.equal(await game.locator('.ct-card').count(), 0);
+          const shots = process.env.LIMEA_JOURNEY_SHOTS;
+          if (shots) {
+            await delay(620);
+            await game.screenshot({ path: join(shots, 'c16-hardware.png'), scale: 'css' });
+          }
+          await deck.nth(2).click();
+        }
+        await game.waitForSelector('#cardTable[open] .ct-card');
+        assert.match(await game.locator('#ct-title').innerText(), /NVIDIA/);
+        if (match) {
+          const card = await game.locator('.ct-card').innerText();
+          const funds = await game.locator('.ct-funds').innerText();
+          await game.locator('#promptSave').click();
+          await game.locator('[data-save="1"]').click();
+          await game.locator('#tripHome').click();
+          await game.locator('#loadTrips').click();
+          await game.locator('[data-load="1"]').click();
+          await game.locator('#confirmTrip').click();
+          await game.waitForSelector('#promptSave');
+          assert.equal(await game.locator('.ct-card').innerText(), card);
+          assert.equal(await game.locator('.ct-funds').innerText(), funds);
+        }
+        if (!(await game.locator('.ct-total').count()))
+          await game.locator('.ct-options button').last().click();
+        await game.locator('.ct-options button').click();
+        if (match) {
+          await game.locator('#pace').click();
+          await game.locator('#pace').click();
+          await game.waitForSelector('#ledger[data-turns="4"]');
+          await game.locator('#visit').click();
+          await game.waitForSelector('.mt-results', { timeout: 60000 });
+          assert.equal(await game.locator('[data-rank]').count(), 4);
+          await game.locator('#matchHistory').click();
+          assert.equal(await game.locator('[data-turn]').count(), 120);
+          assert.equal(await game.locator('[data-turn="30"]').count(), 4);
+          await game.locator('.mt-records').waitFor();
+          await game.locator('#cardTable .ct-close').click();
+          await game.locator('#playAgain').click();
+          await game.locator('#matchStart').click();
+          await game.waitForSelector('#ledger[data-turns="0"]');
+        } else {
+          await game.locator('#visit').click();
+          await game.locator('[data-company="DeepSeek"]').click();
+          const hand = game.locator('button.ct-card');
+          await hand.first().waitFor();
+          assert.equal(
+            new Set(await hand.evaluateAll((list) => list.map((el) => el.getAttribute('data-id'))))
+              .size,
+            3,
+          );
+          await game.keyboard.press('Escape');
+          await game.keyboard.press('r');
+          assert.equal(await hand.count(), 3);
+          await hand.first().click();
+          if (!(await game.locator('.ct-total').count()))
+            await game.locator('.ct-options button').first().click();
+          await game.locator('.ct-options button').click();
+          await game.locator('#ledger').click();
+          assert.match(await game.locator('#cardTable').innerText(), /第 58 格/);
+          await game.keyboard.press('Escape');
+          await game.locator('#help').click();
+          await game.locator('#reset').click();
+          assert.match(await game.locator('#ledger').innerText(), /2,400 T/);
+        }
+      } else {
+        await game.locator('#roll').click();
+        await game.waitForSelector('#tokenStage:not([hidden])');
+        await game.keyboard.press('Escape');
+      }
+      await game.waitForSelector('#roll:enabled');
+      await game.locator('#crossing').click();
+      await game.waitForSelector('#mainlight[data-status]');
+      await game.locator('#head').click();
+      if (match) await game.locator('#gamePack').click();
+      assert.equal(await game.locator('.cj-sheet header span').innerText(), edition.label);
+      const damaged = await readFile(journeyPack!);
+      damaged[0] = damaged[0]! ^ 1;
+      await game.locator(input).setInputFiles({
+        name: 'bad.limeajourney',
+        mimeType: 'application/octet-stream',
+        buffer: damaged,
+      });
+      await game.waitForSelector('.cj-install [role=alert]');
+      await game.keyboard.press('Escape');
+      await game.waitForSelector('#scene');
+      if (match) {
+        await game.keyboard.press('Escape');
+        await game.locator('#tripHome').click();
+        await game.locator('#resumeTrip').waitFor();
+        await game.locator('#soundSettings').click();
+        await game.locator('[data-listen="4"]').click();
+        await game.locator('#soundSwitch').click();
+        assert.equal(await game.locator('[data-listen]:disabled').count(), 6);
+        await game.locator('#soundSwitch').click();
+        // Use an existing short effect as the test track. Keep it muted.
+        await game.locator('#musicSwitch').click();
+        const music = game.locator('#journeyMusic');
+        await music.setInputFiles(
+          join(project, 'src/ui/default/assets/game-center/compute-journey/sfx/ready.ogg'),
+        );
+        await game.waitForSelector('.jl-track strong[title="ready.ogg"]');
+        await music.setInputFiles({
+          name: 'bad.wav',
+          mimeType: 'audio/wav',
+          buffer: Buffer.from('broken'),
+        });
+        await game.waitForSelector('.jl-track [role="alert"]');
+        assert.equal(await game.locator('.jl-track strong').textContent(), 'ready.ogg');
+        await game.locator('.jl-back').click();
+      }
+      await exit(game);
+      assert.equal(await hasWordmark(game), false);
+      await checkIcons(game);
+      await app!.close();
+      const restored = await launch();
+      await restored.locator(tile).click();
+      if (match) {
+        await restored.locator('#soundSettings').click();
+        await restored.waitForSelector('.jl-track strong[title="ready.ogg"]');
+        assert.equal(await restored.locator('#musicSwitch').getAttribute('aria-pressed'), 'false');
+        assert.equal(
+          await restored.locator('.jl-track .jl-link').textContent(),
+          defaultTrack ? '恢复默认' : '移除',
+        );
+        await restored.locator('.jl-track .jl-link').click();
+        await restored.waitForSelector('.jl-track .jl-link', { state: 'detached' });
+        await checkDefaultTrack(restored);
+        assert.equal(await restored.locator('#musicSwitch').getAttribute('aria-pressed'), 'false');
+        await restored.locator('#musicSwitch').click();
+        await restored.locator('.jl-back').click();
+        await restored.locator('#resumeTrip').click();
+      }
+      await restored.waitForSelector('#roll:enabled');
+      assert.equal(await restored.locator('#scene').count(), 1);
+      assert.equal(await hasWordmark(restored), journal);
+      await restored.locator('#head').click();
+      if (match) await restored.locator('#gamePack').click();
+      await restored.locator('.cj-actions button').last().click();
+      await restored.locator('.cj-danger').click();
+      await restored.waitForSelector('.cj-primary:enabled');
+      await restored.waitForSelector('.cj-map', { state: 'detached' });
+      await exit(restored);
+      await checkIcons(restored);
+      await restored.locator(tile).click();
+      await restored.waitForSelector('.cj-primary:enabled');
+      await restored.locator(input).setInputFiles(journeyPack!);
+      await restored.waitForSelector(match ? '#resumeTrip' : '#roll:enabled');
+      if (match) {
+        await restored.locator('#soundSettings').click();
+        await checkDefaultTrack(restored);
+        await restored.locator('.jl-back').click();
+        await restored.locator('#loadTrips').click();
+        await restored.locator('[data-delete="1"]').click();
+        await restored.locator('#confirmTrip').click();
+        assert.equal(await restored.locator('[data-load="1"]').count(), 0);
+        assert.equal(await restored.locator('[data-load="0"]').count(), 1);
+        await restored.keyboard.press('Escape');
+        await restored.waitForSelector('#resumeTrip');
+        await exit(restored);
+        await checkJourneyFeedback(restored, app!);
+      }
+    } finally {
+      await app?.close().catch(() => undefined);
+      await rm(userData, { recursive: true, force: true });
+    }
+  },
+);
+test(
+  '算力之旅 · 三席独立模型、互相接话、存档与本地接管',
+  {
+    skip: process.env.LIMEA_JOURNEY_COMPANIONS !== '1' || !journeyPack,
+    timeout: 150000,
+  },
+  async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'limea-journey-crew-'));
+    const shots = process.env.LIMEA_JOURNEY_SHOTS;
+    const requests: { seat: number; text: string }[] = [];
+    let releaseLine!: () => void;
+    const holdLine = new Promise<void>((done) => {
+      releaseLine = done;
+    });
+    const comment = '说好一起省着点，你都快把街区买下来了！';
+    const lines = [
+      '先占一块地，谁也别跟我抢！',
+      '你忙着圈地，我先去英伟达装个机。',
+      '你俩慢慢卷，我在隔壁收调用费。',
+    ];
+    const server = createServer(async (req, res) => {
+      const body: Buffer[] = [];
+      for await (const chunk of req) body.push(Buffer.from(chunk));
+      const text = Buffer.concat(body).toString('utf8');
+      const seat = Number(req.headers.authorization?.slice(-1));
+      requests.push({ seat, text });
+      const choice = text.includes('选择推理模式') ? [4, 6, 5][seat - 1] : 1;
+      const say = lines[seat - 1];
+      res.writeHead(200, { 'content-type': 'text/event-stream' });
+      const protocol = req.url?.endsWith('/responses') ? 'responses' : 'chat-completions';
+      if (text.includes('本轮行动和收支均已结算')) {
+        await holdLine;
+        if (!res.destroyed)
+          res.end(protocolStream(protocol, { reasoning: '模拟推理', chunks: [comment] }));
+        return;
+      }
+      const chunks = [JSON.stringify({ choice, say })];
+      if (requests.length === 1) {
+        // One reasoning frame, then finish after both the old 15s and 18s deadlines.
+        const stream = protocolStream(protocol, { reasoning: '模拟推理', chunks });
+        const split = stream.indexOf('data: ', stream.indexOf('reasoning_content') + 1);
+        res.write(stream.slice(0, split));
+        await delay(19_500);
+        if (!res.destroyed) res.end(stream.slice(split));
+        return;
+      }
+      res.end(protocolStream(protocol, { chunks }));
+    });
+    await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+    const address = server.address();
+    assert.ok(address && typeof address === 'object');
+    const url = 'http://127.0.0.1:' + address.port + '/v1';
+    let app: ElectronApplication | undefined;
+    try {
+      const env = launcherEnvironment({
+        LIMEA_USER_DATA_DIR: dir,
+        LIMEA_SKIP_FIRST_LAUNCH: '1',
+        LIMEA_DISABLE_SANDBOX_SETUP: '1',
+      });
+      delete env.ELECTRON_RUN_AS_NODE;
+      delete env.ELECTRON_RENDERER_URL;
+      app = await electron.launch({ executablePath: electronPath, args: [project], env });
+      const main = await app.firstWindow();
+      await main.waitForSelector('.workspace-root:visible .sidebar-game-center');
+      await main.evaluate(async (baseURL) => {
+        const api = window.limea;
+        const channel = (await api.listModelServices())
+          .flatMap((v) => v.channels)
+          .find((v) => v.providerId === 'deepseek')!;
+        const offeringId = channel.models.find(
+          (o) => o.apiModelId === 'deepseek-flash',
+        )!.offeringId;
+        for (const n of [1, 2, 3])
+          await api.saveModelSettings({
+            name: '本地测试 ' + n,
+            makeActive: true,
+            protocol: n === 2 ? 'responses' : 'chat-completions',
+            providerId: channel.providerId,
+            defaultOfferingId: offeringId,
+            models: [
+              {
+                offeringId,
+                settings: { maxOutputTokens: 512 },
+                metadata: { input: { image: false } },
+              },
+            ],
+            apiKey: 'journey-test-' + n,
+            baseURL,
+          });
+      }, url);
+      const game = await openGameCenter(app, main);
+      game.setDefaultTimeout(16000);
+      const errors: string[] = [];
+      game.on('pageerror', (e) => errors.push(e.message));
+      if (shots)
+        game.on('console', (m) => {
+          if (m.type() === 'error') console.log(m.text().slice(0, 180));
+        });
+      await app.evaluate(({ BrowserWindow }) => {
+        const center = BrowserWindow.getAllWindows().find((w) =>
+          w.webContents.getURL().includes('surface=game-center'),
+        )!;
+        center.unmaximize();
+        center.setContentSize(1150, 748);
+      });
+      const shot = async (name: string) => {
+        if (!shots) return;
+        await game.mouse.move(5, 100);
+        await game.waitForTimeout(440);
+        await game.screenshot({ path: join(shots, 'c14-' + name + '.png'), scale: 'css' });
+      };
+      const click = async (selector: string) => game.locator(selector).click();
+      try {
+        await click('.game-tile[data-game-id="estate-tycoon"]');
+        await game.waitForSelector('.cj-primary:enabled');
+        await game.locator('.cj-install input').setInputFiles(journeyPack!);
+        await click('#newTrip');
+        await game.locator('.jl-choice').first().locator('button').first().click();
+        await game.locator('.jl-choice').last().locator('button').last().click();
+        await click('#chooseCrew');
+        await game.waitForSelector('select[data-model="1"] optgroup', { state: 'attached' });
+        const profiles = await game.evaluate(async () => {
+          const r = await window.limea.gameCenterRequest({ op: 'character-models' });
+          if (r.op !== 'character-models') throw Error('missing models');
+          return r.profiles;
+        });
+        assert.equal(profiles.length, 3);
+        for (const i of [1, 2, 3]) {
+          const profile = profiles.find((p) => p.name === '本地测试 ' + i)!;
+          await game
+            .locator('[data-model="' + i + '"]')
+            .selectOption(JSON.stringify([profile.profileId, profile.models[0]!.offeringId]));
+        }
+        assert.match(await game.locator('.jl-talk').innerText(), /30 次/);
+        for (const i of [1, 2, 3]) {
+          const mode = game.locator('[data-seat-mode="' + i + '"]');
+          assert.equal(await mode.inputValue(), 'chat');
+          await mode.selectOption('auto');
+        }
+        await shot('models');
+        if (shots) {
+          const resize = async (width: number, height: number) => {
+            await app!.evaluate(
+              ({ BrowserWindow }, sz) =>
+                BrowserWindow.getAllWindows()
+                  .find((w) => w.webContents.getURL().includes('surface=game-center'))!
+                  .setContentSize(sz.width, sz.height),
+              { width, height },
+            );
+          };
+          await resize(840, 560);
+          await shot('small');
+          await resize(1150, 748);
+        }
+        await click('#crewDone');
+        await shot('setup');
+        await click('#matchStart');
+        await shot('confirm');
+        assert.equal(requests.length, 0);
+        await click('#confirmTrip');
+        await game.locator('#tableInput').fill('这局谁先冲英伟达？');
+        await game.locator('#tableInput').press('Enter');
+        assert.equal(requests.length, 0);
+        await click('#reason');
+        await game.locator('.ct-options button').nth(2).click();
+        await game.locator('.ct-options button').nth(1).click();
+        await game.waitForSelector('#tokenStage:not([hidden])');
+        await game.keyboard.press('Escape');
+        await game.waitForSelector('#promptSave');
+        await game.locator('.ct-options button').last().click();
+        await game
+          .locator('#tableState')
+          .filter({ hasText: '已等待 15 秒' })
+          .waitFor({ timeout: 30_000 });
+        assert.equal(requests.length, 1);
+        assert.ok(await game.locator('#skipDecision').isVisible());
+        await shot('waiting');
+        await game.waitForSelector('#ledger[data-turns="4"]', { timeout: 30_000 });
+        await shot('chat');
+        const text = await game.locator('#tableLines').innerText();
+        assert.doesNotMatch(text, /电脑代打|模拟推理/);
+        assert.deepEqual([...new Set(requests.map((r) => r.seat))], [1, 2, 3]);
+        assert.ok(requests[0]?.text.includes('这局谁先冲英伟达'));
+        assert.ok(requests.find((r) => r.seat === 2)?.text.includes(lines[0]!));
+        assert.ok(requests.find((r) => r.seat === 3)?.text.includes(lines[1]!));
+        for (const line of lines) assert.ok(text.includes(line), text);
+        assert.ok(requests.length >= 5 && requests.length <= 9);
+        await click('#head');
+        await click('#tripHome');
+        await click('#resumeTrip');
+        await click('#confirmTrip');
+        await game.waitForSelector('#ledger[data-turns="4"]');
+        assert.equal(await game.locator('#tableLines').innerText(), text);
+        const before = requests.length;
+        await click('#stopModels');
+        await click('#visit');
+        await game.waitForSelector('.mt-results', { timeout: 60000 });
+        assert.equal(requests.length, before);
+
+        // A held comment must not block the autonomous seat, local seat or next human turn.
+        await click('#playAgain');
+        await game.locator('.jl-choice').first().locator('button').first().click();
+        await game.locator('.jl-choice').last().locator('button').last().click();
+        await click('#chooseCrew');
+        for (const i of [1, 2]) {
+          const p = profiles.find((p) => p.name === '本地测试 ' + i)!;
+          await game
+            .locator('[data-model="' + i + '"]')
+            .selectOption(JSON.stringify([p.profileId, p.models[0]!.offeringId]));
+        }
+        await game.locator('[data-seat-mode="2"]').selectOption('auto');
+        assert.match(await game.locator('.jl-talk').innerText(), /40 次/);
+        await click('#tableTalk');
+        assert.match(await game.locator('.jl-talk').innerText(), /30 次/);
+        await click('#tableTalk');
+        await shot('mixed');
+        await click('#crewDone');
+        await shot('mixed-setup');
+        await click('#matchStart');
+        assert.match(await game.locator('.jl-prompt').innerText(), /40 次/);
+        await shot('modes-confirm');
+        await click('#confirmTrip');
+        await game.locator('#tableInput').fill('先说好，一起省着点！');
+        await game.locator('#tableInput').press('Enter');
+        await click('#reason');
+        await game.locator('.ct-options button').nth(2).click();
+        await game.locator('.ct-options button').nth(1).click();
+        await game.waitForSelector('#tokenStage:not([hidden])');
+        await game.keyboard.press('Escape');
+        await game.waitForSelector('#promptSave');
+        await game.locator('.ct-options button').first().click();
+        await game.waitForSelector('#cardTable.ws-build[open][data-phase="stamp"]');
+        assert.match(await game.locator('.ws-ticket').innerText(), /200 → 240/);
+        await game.waitForSelector('#cardTable.ws-build[open][data-phase="ink"]');
+        assert.equal(await game.locator('.ws-progress .lit').count(), 1);
+        await click('.ws-skip');
+        await game.waitForSelector('#ledger[data-turns="4"]');
+        await game.waitForSelector('#roll:enabled');
+        const mixed = requests.slice(before);
+        assert.equal(mixed.filter((r) => r.seat === 1).length, 1);
+        assert.ok(mixed.some((r) => r.seat === 2 && r.text.includes('选择推理模式')));
+        assert.ok(!mixed.some((r) => r.seat === 3));
+        const line = mixed.find((r) => r.seat === 1)!;
+        assert.match(line.text, /本轮行动和收支均已结算/);
+        assert.match(line.text, /一起省着点/);
+        assert.doesNotMatch(line.text, /选择推理模式|plugin_0000000000000000_respond/);
+        assert.equal(JSON.parse(line.text).tools, undefined);
+        assert.doesNotMatch(
+          await game.locator('#tableLines').innerText(),
+          /说好一起省着点|电脑代打/,
+        );
+        releaseLine();
+        await game.locator('#tableLines').getByText(comment).waitFor();
+        assert.doesNotMatch(await game.locator('#tableLines').innerText(), /模拟推理|电脑代打/);
+        assert.equal(await game.locator('.tm-bubble[data-live]').textContent(), comment);
+        await shot('modes-chat');
+        const settled = requests.length;
+        await click('#head');
+        await click('#tripHome');
+        await click('#resumeTrip');
+        await click('#confirmTrip');
+        await game.waitForSelector('#ledger[data-turns="4"]');
+        await game.locator('#tableLines').getByText(comment).waitFor();
+        assert.equal(requests.length, settled);
+        assert.equal(await game.locator('.tm-bubble[data-live]').count(), 0);
+        assert.deepEqual(errors, []);
+      } catch (e) {
+        await shot('error');
+        console.log(
+          'seat requests',
+          requests.map((r) => r.seat),
+          errors,
+        );
+        throw e;
+      }
+    } finally {
+      releaseLine();
+      await app?.close().catch(() => undefined);
+      server.closeAllConnections();
+      server.close();
+      await rm(dir, { recursive: true, force: true });
     }
   },
 );

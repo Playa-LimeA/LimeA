@@ -1,0 +1,264 @@
+.jl-book #chooseCrew {
+  padding: 0.16em 0.58em;
+  font-size: 0.9em;
+  display: flex;
+  align-items: center;
+  gap: 0.4em;
+  background: #ffdf73;
+  box-shadow: 0 2px var(--ink);
+  margin-bottom: 0.25em;
+}
+#chooseCrew img {
+  width: 1.45em;
+  height: 1.45em;
+}
+.jl-seats em {
+  color: #554190;
+  background: #e0d1ff;
+  font-size: 0.69em;
+  padding: 0.1em 0.3em;
+  border-radius: 0.4em;
+  font-style: normal;
+}
+section.jl-crew > header,
+.jl-talk,
+.jl-portraits article > span {
+  display: flex;
+  align-items: center;
+  gap: 0.8em;
+}
+section.jl-crew > header button {
+  margin-left: auto;
+}
+.jl-portraits {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 3%;
+  margin: 1.55em 0.45em 1.2em;
+}
+.jl-portraits article {
+  min-width: 0;
+  display: grid;
+  gap: 0.36em;
+  padding: 0.82em;
+  background: white;
+  border: var(--edge);
+  border-radius: 1em 0.8em 1.1em 0.7em;
+  box-shadow: var(--shadow);
+}
+.jl-portraits article:first-child {
+  transform: rotate(-1.2deg);
+}
+.jl-portraits article:last-child {
+  transform: rotate(1.2deg);
+}
+.jl-polaroid {
+  position: relative;
+  height: clamp(98px, min(17vh, 14vw), 194px);
+  border: 2px solid var(--ink);
+  border-radius: 0.7em;
+}
+.jl-polaroid img:first-child {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 0.6em;
+}
+.jl-polaroid img:nth-child(2) {
+  width: 100%;
+  height: 91%;
+  position: absolute;
+  inset: 7% 0 auto;
+  filter: drop-shadow(0 3px white);
+}
+.jl-polaroid b {
+  position: absolute;
+  top: 0.6em;
+  left: 0.6em;
+  border: 2px solid var(--ink);
+  background: #fffae8;
+  padding: 0.05em 0.43em;
+  border-radius: 0.5em;
+  font-size: 0.8em;
+}
+.jl-polaroid:after {
+  content: '';
+  position: absolute;
+  top: -1.52em;
+  left: 32%;
+  width: 36%;
+  height: 1.25em;
+  transform: rotate(3deg);
+  background: repeating-linear-gradient(90deg, #ffffff44 0 3px, transparent 3px 8px), #ffaabaea;
+}
+.jl-portraits article:nth-child(2) .jl-polaroid:after {
+  background-color: #8ee4d6;
+}
+.jl-portraits article:last-child .jl-polaroid:after {
+  background-color: #b8a0fb;
+}
+.jl-portraits select {
+  font: inherit;
+  color: var(--ink);
+  font-weight: 850;
+  width: 100%;
+  min-width: 0;
+  background: #fff9ea;
+  padding: 0.4em 0.5em;
+  cursor: pointer;
+  border: 2px solid var(--ink);
+  border-radius: 0.64em;
+  text-overflow: ellipsis;
+}
+.jl-portraits select[data-rival] {
+  font-size: 1.22em;
+  text-align: center;
+  border: none;
+  background: white;
+  padding: 0.13em;
+}
+.jl-portraits article > span {
+  justify-content: center;
+  font-size: 0.86em;
+  gap: 0.46em;
+}
+.jl-portraits article > span img {
+  width: 1.55em;
+  height: 1.55em;
+}
+.jl-portraits .jl-control {
+  min-width: 0;
+  font-size: 0.91em;
+  padding-top: 0.45em;
+  border-top: 1.5px dashed #d8c7bc;
+}
+.jl-portraits .jl-control select {
+  margin-top: 0.33em;
+}
+.jl-talk {
+  padding: 0.72em;
+  background: #dff8f1;
+  border: 2px solid var(--ink);
+  border-radius: 0.88em;
+  gap: 1em;
+  font-size: 0.95em;
+}
+.jl-talk > div {
+  flex: 1;
+}
+.jl-talk small {
+  margin-top: 0.2em;
+}
+.jl-prompt:has(#offlineTrip) {
+  max-width: min(33em, 90vw);
+}
+.jl-prompt p {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.jl-prompt footer {
+  flex-wrap: wrap;
+}
+@media (max-width: 740px) {
+  .jl-portraits {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.7em;
+  }
+  .jl-talk {
+    flex-wrap: wrap;
+  }
+  .jl-talk > div {
+    flex-basis: 55%;
+  }
+  .jl-crew header small {
+    display: none;
+  }
+}
+.jl-book dialog.jl-prompt {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: fit-content;
+  height: fit-content;
+  max-height: 90vh;
+}
+.jl-talk > div {
+  min-width: 0;
+}
+.jl-portraits article > .jl-control {
+  display: grid;
+  gap: 0.15em;
+}
+.jl-portraits .jl-control small {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  max-width: 100%;
+}
+@media (max-height: 660px) and (min-width: 741px) {
+  .jl-portraits {
+    margin: 1.42em 0.4em 1.05em;
+  }
+  .jl-portraits article {
+    padding: 0.62em;
+    gap: 0.22em;
+  }
+  .jl-portraits .jl-control select {
+    margin-top: 0.1em;
+  }
+  .jl-polaroid {
+    height: 18vh;
+  }
+  .jl-talk {
+    padding: 0.5em;
+  }
+}
+.jl-portraits .jl-control {
+  grid-template-columns: minmax(0, 1fr);
+}
+.jl-portraits select[data-seat-mode] {
+  margin-top: 0;
+  background: #e9edff;
+  font-size: 1.06em;
+}
+.jl-portraits [data-mode='chat'] select[data-seat-mode] {
+  background: #acf1dc;
+}
+.jl-portraits [data-mode='auto'] select[data-seat-mode] {
+  background: #ffe18e;
+}
+.jl-portraits .jl-control small {
+  font-size: 0.84em;
+  line-height: 1.5;
+}
+.jl-portraits select[aria-invalid='true'] {
+  border-color: #ba4962;
+}
+.jl-portraits .jl-control .jl-profile {
+  font-size: 0.8em;
+  color: #67558c;
+}
+.jl-book:has(.jl-crew) {
+  padding-block: 1.1em 1.25em;
+}
+.jl-book:has(.jl-crew) .jl-top {
+  margin-bottom: 0.8em;
+}
+.jl-seats span {
+  flex-wrap: wrap;
+  justify-content: center;
+}
+@media (min-width: 741px) and (max-height: 660px) {
+  .jl-portraits .jl-polaroid {
+    height: 15vh;
+  }
+  .jl-portraits .jl-control select {
+    padding-block: 0.22em;
+  }
+  .jl-portraits .jl-control small {
+    font-size: 0.78em;
+  }
+  .jl-portraits {
+    margin-block: 1.28em 0.86em;
+  }
+}

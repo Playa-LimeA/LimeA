@@ -1,0 +1,82 @@
+<main id="world">
+  <canvas id="scene" aria-label="硅谷街区立体地图"></canvas>
+  <div id="labels"></div>
+  <div id="load">正在搭建硅谷街区…</div>
+</main>
+<button id="head" class="panel" title="管理游戏包" aria-label="管理游戏包">
+  <img id="symbol" width="36" height="36" alt="" />
+  <div><strong>算力之旅</strong><small id="place">硅谷 · 海湾创客街</small></div>
+  <span id="manage">⌄</span>
+</button>
+<nav id="view" class="panel" aria-label="视角">
+  <button id="companies" aria-haspopup="dialog" title="查看公司名录（B）">
+    <i data-i="tower"></i>公司
+  </button>
+  <button id="crossing"><i data-i="crossing"></i>路口</button>
+  <button id="follow"><i data-i="focus"></i>跟随</button>
+  <button id="street"><i data-i="street"></i>街景</button>
+  <button id="city"><i data-i="city"></i>全城</button>
+  <button id="bird"><i data-i="map"></i>鸟瞰</button>
+</nav>
+<div class="panel" id="traffic" aria-label="车流控制">
+  <div id="signals">
+    <span id="mainlight">主路<i></i></span><span id="sidelight"><b id="arm">桥面</b><i></i></span>
+  </div>
+  <button id="pause" title="暂停车流 (P)" aria-label="暂停车流"><i data-i="pause"></i></button>
+  <button id="speed" title="切换车速" aria-label="切换车速">1×</button>
+</div>
+<button id="help" class="panel" aria-label="操作说明"><i data-i="help"></i></button>
+<div id="zoom" class="panel">
+  <button id="plus" aria-label="放大"><i data-i="plus"></i></button
+  ><button id="minus" aria-label="缩小"><i data-i="minus"></i></button>
+  <button id="locate" aria-label="回到棋子"><i data-i="target"></i></button>
+</div>
+<div id="mini" class="panel">
+  <div><b>硅谷</b><span>88 格</span></div>
+  <canvas id="overview" width="336" height="276" aria-label="可定位的路线小地图"></canvas>
+</div>
+<div id="dock">
+  <div id="notice" role="status"></div>
+  <button id="roll" aria-keyshortcuts="R" title="抽取行动 Token（R）">
+    <i data-i="draw"></i><span>抽 Token</span>
+  </button>
+</div>
+<div id="tokenStage" hidden aria-hidden="true"></div>
+<aside id="detail" class="panel" hidden>
+  <button class="x" aria-label="关闭地块信息"><i data-i="close"></i></button>
+  <div id="details"></div>
+</aside>
+<dialog id="directory" class="panel" aria-labelledby="rosterTitle">
+  <button class="x" aria-label="关闭公司名录"><i data-i="close"></i></button>
+  <h2 id="rosterTitle">公司名录</h2>
+  <p>点击公司前往总部，右上角数字为棋格编号。</p>
+  <h3>AI 公司 <span>12</span></h3>
+  <div id="models" class="grid"></div>
+  <h3>算力厂商 <span>3</span></h3>
+  <div id="vendors" class="grid"></div>
+</dialog>
+<dialog id="guide" class="panel">
+  <button class="x" aria-label="关闭说明"><i data-i="close"></i></button>
+  <h2>V10 · 硅谷街区试玩</h2>
+  <p>沿滨海大道游览五个街区。棋盘全程 88 格，沿途有 52 个建造位、12 家 AI 公司和 3 家算力厂商。</p>
+  <p><b>逛公司</b>　点击「公司」或按 B 打开名录。选中总部后，左右方向键可按棋盘顺序切换公司。</p>
+  <p>
+    <b>看车流</b>　点击路口或按 T
+    切换桥头、金融街口、东岸路口和海湾过街口。信号灯与车流同步，红灯停车，绿灯依次放行。按 P
+    可暂停或继续，点击倍速可以慢放或加速。
+  </p>
+  <p>
+    <b>看地图</b>　滚轮或双指缩放，拖动平移。点击小地图可跳到其他街区。反复点击街景或按 V
+    巡游各区。按 C 看全城，按 M 切换鸟瞰，按空格回到棋子。
+  </p>
+  <p>
+    <b>试盖楼</b
+    >　点击带「＋」的空地、建筑或相邻路格。每块地都有独立的建筑位和停靠位，可以升级、降级或还原。
+  </p>
+  <p>
+    <b>抽 Token</b>　点击下方按钮或按 R，从 6 枚行动票签中等概率抽一枚。DeepSeek 娘按票面前进 1～6
+    格。轻点动画或按 Esc 可跳过翻牌。每次重新抽取，步数可重复。<br />本版试走不扣
+    Token，公司和事件格仅做展示。试建免费，退出后恢复原布局。
+  </p>
+  <button id="reset">还原初始街区</button><button id="pack">管理游戏包</button>
+</dialog>
