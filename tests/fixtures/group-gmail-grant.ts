@@ -18,21 +18,21 @@ export function seedGroupGmailPlugin(db: DatabaseSync) {
     id: plugin,
     name: 'Test Gmail',
     version: '1.0.0',
-    apiVersion: 10,
+    apiVersion: 19,
     hostVersion: '>=0.1.0',
     entry: 'backend.mjs',
     connections: [{ provider: 'google', permissionSet: 'gmail-modify' }],
     tools: [
-      ['send_message', 'write'],
-      ['get_message', 'read'],
-      ['search_messages', 'read'],
-      ['unknown_tool', 'read'],
-    ].map(([id, access]) => ({
+      ['send_message', 'write', ['chat', 'group']],
+      ['get_message', 'read', ['chat', 'group']],
+      ['search_messages', 'read', ['chat', 'group']],
+      ['unknown_tool', 'read', ['chat']],
+    ].map(([id, access, modes]) => ({
       id,
       name: id,
       description: id,
       access,
-      modes: ['chat'],
+      modes,
       inputSchema: { type: 'object' },
     })),
   });

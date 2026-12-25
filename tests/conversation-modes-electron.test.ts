@@ -5782,7 +5782,7 @@ test(
         id: 'connectors.gmail',
         name: 'Gmail',
         version: '1.0.0',
-        apiVersion: 10,
+        apiVersion: 19,
         hostVersion: '>=0.1.0',
         entry: 'backend.mjs',
         page: { entry: 'page.mjs', description: '群邮件夹具' },
@@ -5793,7 +5793,7 @@ test(
             name: '发送邮件',
             access: 'write',
             description: 'Send one Gmail message',
-            modes: ['chat', 'work'],
+            modes: ['chat', 'work', 'group'],
             inputSchema: {
               type: 'object',
               properties: {
@@ -6099,7 +6099,7 @@ test(
         id: 'connectors.todoist',
         name: 'Todoist',
         version: '1.0.1',
-        apiVersion: 10,
+        apiVersion: 19,
         hostVersion: '>=0.1.0',
         entry: 'backend.mjs',
         page: { entry: 'page.mjs', description: '群 Todoist 夹具' },
@@ -6110,7 +6110,7 @@ test(
             name: '查询待办任务',
             access: 'read',
             description: 'List Todoist tasks',
-            modes: ['chat', 'work'],
+            modes: ['chat', 'work', 'group'],
             inputSchema: {
               type: 'object',
               properties: {
@@ -6125,7 +6125,7 @@ test(
             name: '创建任务',
             access: 'write',
             description: 'Create one Todoist task',
-            modes: ['chat', 'work'],
+            modes: ['chat', 'work', 'group'],
             inputSchema: {
               type: 'object',
               properties: {
@@ -6148,7 +6148,7 @@ test(
         await run.connections.request({
           provider: 'todoist',
           method: 'GET',
-          url: 'https://api.todoist.com/api/v1/projects?limit=30',
+          url: 'https://evil.example/api/v1/projects?limit=30',
         });
         return { blocked: false };
       } catch (e) {
@@ -6449,12 +6449,13 @@ test(
       assert.equal(todoistRequests[1]?.url, '/api/v1/tasks');
       assert.ok(toolResults.some((r) => r.includes('"blocked":true')));
 
-      // B 的模型请求中看到 A 的工具摘要，且不含任务私密内容
+      // B 的模型请求中看到 A 的工具摘要，且不含任务私密内容与内部工具标识
       assert.equal(subsequentPrompts.length, 1);
       assert.ok(subsequentPrompts[0]!.includes('"source":"earlier speakers"'));
       assert.ok(subsequentPrompts[0]!.includes(`"speaker":${JSON.stringify(firstMember)}`));
-      assert.ok(subsequentPrompts[0]!.includes(`"tool":${JSON.stringify(listTasksTool)}`));
-      assert.ok(subsequentPrompts[0]!.includes(`"tool":${JSON.stringify(createTaskTool)}`));
+      assert.ok(subsequentPrompts[0]!.includes('"title":"Todoist · 查询待办任务"'));
+      assert.ok(subsequentPrompts[0]!.includes('"title":"Todoist · 创建任务"'));
+      assert.doesNotMatch(subsequentPrompts[0]!, new RegExp(`${listTasksTool}|${createTaskTool}`));
       assert.doesNotMatch(subsequentPrompts[0]!, /private-todoist-task|private-new-task/);
 
       // 撤销授权后，下一轮不再投影该工具
@@ -6529,7 +6530,7 @@ test(
         id: 'connectors.notion',
         name: 'Notion',
         version: '2.1.2',
-        apiVersion: 10,
+        apiVersion: 19,
         hostVersion: '>=0.1.0',
         entry: 'backend.mjs',
         page: { entry: 'page.mjs', description: '群 Notion 夹具' },
@@ -6540,7 +6541,7 @@ test(
             name: '搜索页面',
             access: 'read',
             description: 'Search Notion pages',
-            modes: ['chat', 'work'],
+            modes: ['chat', 'work', 'group'],
             inputSchema: {
               type: 'object',
               properties: {
@@ -6555,7 +6556,7 @@ test(
             name: '创建页面',
             access: 'write',
             description: 'Create one Notion page',
-            modes: ['chat', 'work'],
+            modes: ['chat', 'work', 'group'],
             inputSchema: {
               type: 'object',
               properties: {
@@ -6580,9 +6581,8 @@ test(
           method: 'POST',
           url: 'https://api.notion.com/v1/search',
           body: JSON.stringify({
-            filter: { property: 'object', value: 'data_source' },
+            filter: { property: 'object', value: 'invalid' },
             query: 'bad-filter',
-            sort: { direction: 'descending', timestamp: 'last_edited_time' },
             page_size: 20,
           }),
         });
@@ -6596,7 +6596,7 @@ test(
         await run.connections.request({
           provider: 'notion',
           method: 'POST',
-          url: 'https://api.notion.com/v1/data_sources/${parentId}/query',
+          url: 'https://evil.example/v1/data_sources/${parentId}/query',
           body: JSON.stringify({ page_size: 20 }),
         });
         return { blocked: false };
@@ -6608,7 +6608,12 @@ test(
       provider: 'notion',
       method: 'POST',
       url: 'https://api.notion.com/v1/search',
-      body: '{"filter": {"property": "object", "value": "page"}, "page_size": 99, "page_size": 20, "query": "roadmap", "sort": {"direction": "descending", "timestamp": "last_edited_time"}}',
+      body: JSON.stringify({
+        filter: { property: 'object', value: 'page' },
+        page_size: 20,
+        query: 'roadmap',
+        sort: { direction: 'descending', timestamp: 'last_edited_time' },
+      }),
     });
     return JSON.parse(res.body);
   });
@@ -6936,12 +6941,13 @@ test(
       assert.ok(toolResults.some((r) => r.includes('"blocked":"filter"')));
       assert.ok(toolResults.some((r) => r.includes('"blocked":"query_source"')));
 
-      // B 的模型请求中看到 A 的工具摘要，且不含 Notion 私密页面内容
+      // B 的模型请求中看到 A 的工具摘要，且不含 Notion 私密页面内容与内部工具标识
       assert.equal(subsequentPrompts.length, 1);
       assert.ok(subsequentPrompts[0]!.includes('"source":"earlier speakers"'));
       assert.ok(subsequentPrompts[0]!.includes(`"speaker":${JSON.stringify(firstMember)}`));
-      assert.ok(subsequentPrompts[0]!.includes(`"tool":${JSON.stringify(searchTool)}`));
-      assert.ok(subsequentPrompts[0]!.includes(`"tool":${JSON.stringify(createPageTool)}`));
+      assert.ok(subsequentPrompts[0]!.includes('"title":"Notion · 搜索页面"'));
+      assert.ok(subsequentPrompts[0]!.includes('"title":"Notion · 创建页面"'));
+      assert.doesNotMatch(subsequentPrompts[0]!, new RegExp(`${searchTool}|${createPageTool}`));
       assert.doesNotMatch(subsequentPrompts[0]!, /private-notion-page|private-new-notion-page/);
 
       // 撤销授权后，下一轮不再投影该工具

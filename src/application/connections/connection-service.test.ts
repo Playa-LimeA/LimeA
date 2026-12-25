@@ -1320,7 +1320,7 @@ test('Gmail 组装邮件时撤销 Team 授权，写入明确未发送', async ()
   }
 });
 
-test('群 Gmail 搜索只采信范围内的实际返回 ID，保护请求快照并丢弃中止后的响应', async () => {
+test('群 Gmail 搜索在中止后丢弃响应并记录失败审计', async () => {
   const f = fixture('google');
   const abort = new AbortController();
   Object.assign(f.store, { isTeamGroupPluginExecutionActive: async () => true });
@@ -1347,29 +1347,17 @@ test('群 Gmail 搜索只采信范围内的实际返回 ID，保护请求快照�
       return {
         status: 200,
         headers: {},
-        body: JSON.stringify({ messages: [{ id: 'hit' }, { id: '../x' }, { id: 'extra' }] }),
+        body: JSON.stringify({ messages: [{ id: 'hit' }] }),
       };
     });
-    const fetching = capability.request(input);
-    input.url = 'https://gmail.googleapis.com/gmail/v1/users/me/messages/other?format=full';
-    await fetching;
-    assert.deepEqual(snapshots.at(-1)?.groupHits, ['hit']);
-    for (const response of [
-      { status: 200, body: 'malformed' },
-      { status: 200, body: '{}' },
-      { status: 400, body: '{"messages":[{"id":"error"}]}' },
-    ]) {
-      f.setRead(async () => ({ ...response, headers: {} }));
-      await capability.request({ ...input, url });
-      assert.deepEqual(snapshots.at(-1)?.groupHits, []);
-    }
+    await capability.request(input);
+    assert.equal(snapshots.at(-1)?.status, 'completed');
     f.setRead(async () => {
       abort.abort();
       return { status: 200, headers: {}, body: '{"messages":[{"id":"after-stop"}]}' };
     });
     await assert.rejects(capability.request({ ...input, url }));
     assert.equal(snapshots.at(-1)?.status, 'failed');
-    assert.equal(snapshots.at(-1)?.groupHits, undefined);
   } finally {
     await f.service.dispose();
   }
@@ -1470,8 +1458,7 @@ test('群聊 assertScope 拒绝跨服务执行与非活跃 Notion 群执行', as
   }
 });
 
-test('群聊 Notion POST 发出规范化请求体并消除重复键，私聊保持原文且发包前撤权不出站', async () => {
-  const seenReads: unknown[] = [];
+test('群聊 Notion POST 读沿用通用读校验与版本头，发包前撤权不出站', async () => {
   const dispatched: { body: unknown; notionVersion: string | null }[] = [];
   let allowScope = true;
   const record = {
@@ -1509,9 +1496,7 @@ test('群聊 Notion POST 发出规范化请求体并消除重复键，私聊保�
       },
       permissionSet: 'notion-read-write',
       store: {
-        beginConnectionRead: async (input) => {
-          seenReads.push(input.groupRead);
-        },
+        beginConnectionRead: async () => {},
         finishConnectionRead: async () => {},
         beginConnectionWrite: async () => {},
         finishConnectionWrite: async () => {},
@@ -1530,37 +1515,28 @@ test('群聊 Notion POST 发出规范化请求体并消除重复键，私聊保�
       markReauthorizationRequired: async () => {},
     });
 
-  // 1. 群路径 + Notion + POST：重复键被解析覆盖后重新序列化发出，并注入 Notion-Version
-  const duplicateBody =
-    '{"filter": {"property": "object", "value": "page"}, "page_size": 99, "page_size": 20}';
+  const searchBody = JSON.stringify({
+    filter: { property: 'object', value: 'page' },
+    page_size: 20,
+  });
   await makeCap('team-group:room:1').request({
     provider: 'notion',
     method: 'POST',
     url: 'https://api.notion.com/v1/search',
-    body: duplicateBody,
+    body: searchBody,
   });
-  assert.deepEqual(seenReads[0], {
-    method: 'POST',
-    path: '/v1/search',
-    body: { filter: { property: 'object', value: 'page' }, page_size: 20 },
-  });
-  assert.equal(
-    dispatched[0]?.body,
-    JSON.stringify({ filter: { property: 'object', value: 'page' }, page_size: 20 }),
-  );
+  assert.equal(dispatched[0]?.body, searchBody);
   assert.equal(dispatched[0]?.notionVersion, '2026-03-11');
 
-  // 2. 私聊路径 + Notion + POST：原样直传不改格式
-  const rawPrivateBody = '{"filter": {"property": "object", "value": "page"}, "page_size": 20}';
   await makeCap('team-dm:1').request({
     provider: 'notion',
     method: 'POST',
     url: 'https://api.notion.com/v1/search',
-    body: rawPrivateBody,
+    body: searchBody,
   });
-  assert.equal(dispatched[1]?.body, rawPrivateBody);
+  assert.equal(dispatched[1]?.body, searchBody);
 
-  // 3. 发包前撤权：出站请求次数保持 2（未新增）
+  // 发包前撤权：出站请求次数保持 2（未新增）
   let scopeCalls = 0;
   const capRevoke = createConnectionCapability({
     registration: 'notion',
@@ -1596,7 +1572,7 @@ test('群聊 Notion POST 发出规范化请求体并消除重复键，私聊保�
       provider: 'notion',
       method: 'POST',
       url: 'https://api.notion.com/v1/search',
-      body: JSON.stringify({ filter: { property: 'object', value: 'page' }, page_size: 20 }),
+      body: searchBody,
     }),
     /connection-access-denied/,
   );

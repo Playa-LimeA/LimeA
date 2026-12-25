@@ -3,6 +3,7 @@ export { pluginToolName } from '../../harness/ports/plugin-tool-name.ts';
 import { z } from 'zod';
 import type { PluginTools, PluginRunContext, PluginInteractionPolicy } from '@limea/plugin-api';
 import {
+  isConnectorPluginManifest,
   pluginPermissions,
   TOWN_EVENTS_PERMISSION,
   type PluginManifest,
@@ -10,6 +11,7 @@ import {
 import type { ToolDefinition } from '../../harness/ports/tool.ts';
 import { FileReadError } from '../../harness/ports/file-reader.ts';
 import { ConnectionError } from '../../shared/contracts/connections.ts';
+import { isTeamGroupSessionId } from '../../shared/contracts/team-group-session.ts';
 import {
   MODE_CONFIG,
   panelAvailableInMode,
@@ -140,10 +142,11 @@ export function createPluginToolRegistry(
           'panels' in manifest
             ? manifest.panels.find((item) => item.id === descriptor.panelId)
             : undefined;
-        const modes = descriptor.modes.filter(
-          (mode) =>
-            MODE_CONFIG[mode].available &&
-            (!descriptor.panelId || (panel && panelAvailableInMode(panel, mode))),
+        const modes = descriptor.modes.filter((mode) =>
+          mode === 'group'
+            ? manifest.apiVersion >= 19 && !descriptor.panelId && !userOnly
+            : MODE_CONFIG[mode].available &&
+              (!descriptor.panelId || (panel && panelAvailableInMode(panel, mode))),
         );
         const name = pluginToolName(manifest.id, id);
         if (entries.has(name)) throw new Error('plugin-tool-duplicate');
@@ -157,10 +160,12 @@ export function createPluginToolRegistry(
           async execute(input, scope) {
             if (scope.pluginAccessAllowed?.() === false)
               throw new FileReadError('team-tools-unavailable');
-            const mode = scope.conversationMode ?? 'work';
+            const teamGroup = Boolean(scope.sessionId && isTeamGroupSessionId(scope.sessionId));
+            const mode = teamGroup ? 'group' : (scope.conversationMode ?? 'work');
+            const modeAvailable = mode === 'group' ? teamGroup : MODE_CONFIG[mode].available;
             if (
               !alive() ||
-              !MODE_CONFIG[mode].available ||
+              !modeAvailable ||
               !modes.includes(mode) ||
               !scope.runId ||
               !scope.sessionId ||
@@ -212,10 +217,7 @@ export function createPluginToolRegistry(
                 executionId: scope.executionId,
                 signal,
                 ...(actor ?? {}),
-                ...(manifest.apiVersion === 10 &&
-                manifest.connections.length > 0 &&
-                connections &&
-                record
+                ...(isConnectorPluginManifest(manifest) && connections && record
                   ? {
                       connections: connections(record, {
                         ...context,
@@ -227,7 +229,9 @@ export function createPluginToolRegistry(
                       }),
                     }
                   : {}),
-                ...(PRIVATE_MODEL_VERSIONS.has(manifest.apiVersion) && scope.privateModel
+                ...(!isConnectorPluginManifest(manifest) &&
+                PRIVATE_MODEL_VERSIONS.has(manifest.apiVersion) &&
+                scope.privateModel
                   ? {
                       privateModel: {
                         imageInputSupported: scope.privateModel.imageInputSupported,
@@ -248,7 +252,7 @@ export function createPluginToolRegistry(
               if (error instanceof ConnectionError)
                 throw new FileReadError(error.code, connectionFailureDetails[error.code]);
               if (
-                manifest.apiVersion === 10 &&
+                isConnectorPluginManifest(manifest) &&
                 error instanceof Error &&
                 /^connection-[a-z-]{1,64}$/.test(error.message)
               )
@@ -317,7 +321,11 @@ export function createPluginToolRegistry(
       validatedInput(entry.schema, input);
     },
     definitions(context: PluginRunContext, townActor?: TownToolActor | null) {
-      return MODE_CONFIG[context.mode].available
+      const enabled =
+        context.mode === 'group'
+          ? isTeamGroupSessionId(context.sessionId)
+          : MODE_CONFIG[context.mode].available;
+      return enabled
         ? [...entries.values()]
             .filter((entry) => available(entry, context))
             .flatMap((entry) => {

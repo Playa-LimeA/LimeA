@@ -18,12 +18,6 @@ const statusTextKeys = {
   'reauthorization-required': 'chat.team.groupChat.pluginToolsReauthorizationRequired',
 } as const satisfies Record<Exclude<TeamGroupPluginGroupStatus, 'available'>, string>;
 
-const scopeNoteKeys = {
-  'github-write': 'chat.team.groupChat.pluginToolGithubWriteScope',
-  'dida365-list-tasks': 'chat.team.groupChat.pluginToolDida365ListTasksScope',
-  'notion-request-write': 'chat.team.groupChat.pluginToolNotionRequestWriteScope',
-} as const satisfies Record<NonNullable<TeamGroupPluginTool['scopeNote']>, string>;
-
 export function TeamGroupPluginSettings({
   roomId,
   services,
@@ -101,6 +95,9 @@ export function TeamGroupPluginSettings({
       <h3 id={heading}>{t('chat.team.groupChat.pluginToolsTitle')}</h3>
       <p>{t('chat.team.groupChat.pluginToolsScope')}</p>
       {failed && <p role="alert">{t('chat.team.groupChat.pluginToolsError')}</p>}
+      {groups?.length === 0 && (
+        <p className="team-group-plugin-status">{t('chat.team.groupChat.pluginToolsEmpty')}</p>
+      )}
       {groups?.map((group) => (
         <div key={group.pluginId} className="team-group-plugin-group">
           <h4>{group.pluginName}</h4>
@@ -115,9 +112,7 @@ export function TeamGroupPluginSettings({
                   <div className="team-group-plugin-tool-meta">
                     <span>{tool.title}</span>
                     {tool.scopeNote && (
-                      <p className="team-group-plugin-tool-note">
-                        {t(scopeNoteKeys[tool.scopeNote])}
-                      </p>
+                      <p className="team-group-plugin-tool-note">{tool.scopeNote}</p>
                     )}
                   </div>
                   <Switch

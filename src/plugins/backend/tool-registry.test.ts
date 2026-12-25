@@ -913,3 +913,111 @@ test('pluginIdOf 返回已注册工具所属插件并在卸载后清除', () => 
   registry.remove('connectors.notion');
   assert.equal(registry.pluginIdOf(name), undefined);
 });
+
+test('版本 19 声明 modes 含 group 的工具仅对部门群会话投影，执行时传入 group 模式', async () => {
+  const seenModes: string[] = [];
+  const registry = createPluginToolRegistry();
+  const manifest = pluginManifestSchema.parse({
+    id: 'example.group.helper',
+    name: '群助手',
+    version: '1.0.0',
+    apiVersion: 19,
+    hostVersion: '>=0.1.0',
+    entry: 'backend.mjs',
+    tools: [
+      {
+        id: 'group_ping',
+        name: '群内查询',
+        description: 'Group ping',
+        access: 'read',
+        modes: ['group'],
+        groupNote: '仅在群聊中读取公开状态。',
+        inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+      },
+    ],
+  });
+  const facade = registry.facade(manifest, () => true);
+  facade.register('group_ping', async (_input, context) => {
+    seenModes.push(context.mode);
+    return { ok: true };
+  });
+
+  // 普通会话不会看到仅声明 group 的工具，非部门群会话传 mode: 'group' 也不会暴露
+  assert.equal(
+    registry.definitions({ runId: 'r1', sessionId: 'normal-session', mode: 'chat' }).length,
+    0,
+  );
+  assert.equal(
+    registry.definitions({ runId: 'r1', sessionId: 'normal-session', mode: 'group' }).length,
+    0,
+  );
+
+  const defs = registry.definitions({
+    runId: 'r2',
+    sessionId: 'team-group:reply-1',
+    mode: 'group',
+  });
+  assert.equal(defs.length, 1);
+  await defs[0]!.execute(
+    {},
+    {
+      workspaceRoot: '',
+      runId: 'r2',
+      sessionId: 'team-group:reply-1',
+      executionId: 'exec-1',
+      conversationMode: 'chat',
+      signal: new AbortController().signal,
+    },
+  );
+  assert.deepEqual(seenModes, ['group']);
+
+  // apiVersion < 19 声明 modes: ['group'] 和 registerForUserRun 均不会进入 group 模式
+  const legacyManifest = pluginManifestSchema.parse({
+    id: 'example.legacy.group',
+    name: '旧插件',
+    version: '1.0.0',
+    apiVersion: 10,
+    hostVersion: '>=0.1.0',
+    entry: 'backend.mjs',
+    tools: [
+      {
+        id: 'old_tool',
+        name: '旧工具',
+        description: 'Old',
+        modes: ['group'],
+        inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+      },
+    ],
+  });
+  registry.facade(legacyManifest, () => true).register('old_tool', async () => ({ ok: true }));
+  assert.deepEqual(
+    registry.registeredModes(pluginToolName('example.legacy.group', 'old_tool')),
+    [],
+  );
+
+  const userOnlyManifest = pluginManifestSchema.parse({
+    id: 'example.user.only',
+    name: '用户主会话工具',
+    version: '1.0.0',
+    apiVersion: 19,
+    hostVersion: '>=0.1.0',
+    entry: 'backend.mjs',
+    tools: [
+      {
+        id: 'user_only_tool',
+        name: '仅主会话',
+        description: 'User only',
+        access: 'read',
+        modes: ['chat', 'group'],
+        inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+      },
+    ],
+  });
+  registry.facade(userOnlyManifest, () => true).registerForUserRun!('user_only_tool', async () => ({
+    ok: true,
+  }));
+  assert.deepEqual(
+    registry.registeredModes(pluginToolName('example.user.only', 'user_only_tool')),
+    ['chat'],
+  );
+});

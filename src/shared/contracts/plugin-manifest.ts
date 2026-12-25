@@ -152,42 +152,43 @@ const pluginPageSchema = z
     illustration: localAsset.refine((value) => /\.(png|jpe?g|webp|svg)$/i.test(value)).optional(),
   })
   .strict();
+const connectionDeclarationSchema = z
+  .array(
+    z.discriminatedUnion('provider', [
+      z.strictObject({
+        provider: z.literal('notion'),
+        permissionSet: z.enum(['notion-read', 'notion-read-write']),
+      }),
+      z.strictObject({
+        provider: z.literal('google'),
+        permissionSet: z.literal('gmail-modify'),
+      }),
+      z.strictObject({
+        provider: z.literal('github'),
+        permissionSet: z.literal('github-repository'),
+      }),
+      z.strictObject({
+        provider: z.literal('todoist'),
+        permissionSet: z.literal('todoist-read-write'),
+      }),
+      z.strictObject({
+        provider: z.literal('dida365'),
+        permissionSet: z.literal('dida365-read-write'),
+      }),
+      z.strictObject({
+        provider: z.literal('baidu-netdisk'),
+        permissionSet: z.literal('baidu-netdisk-read-write'),
+      }),
+    ]),
+  )
+  .max(1)
+  .default([]);
 const connectionPluginManifestSchema = toolPluginManifestBase
   .extend({
     apiVersion: z.literal(10),
     page: pluginPageSchema.optional(),
     tools: z.array(toolPluginManifestBase.shape.tools.element).max(32).default([]),
-    connections: z
-      .array(
-        z.discriminatedUnion('provider', [
-          z.strictObject({
-            provider: z.literal('notion'),
-            permissionSet: z.enum(['notion-read', 'notion-read-write']),
-          }),
-          z.strictObject({
-            provider: z.literal('google'),
-            permissionSet: z.literal('gmail-modify'),
-          }),
-          z.strictObject({
-            provider: z.literal('github'),
-            permissionSet: z.literal('github-repository'),
-          }),
-          z.strictObject({
-            provider: z.literal('todoist'),
-            permissionSet: z.literal('todoist-read-write'),
-          }),
-          z.strictObject({
-            provider: z.literal('dida365'),
-            permissionSet: z.literal('dida365-read-write'),
-          }),
-          z.strictObject({
-            provider: z.literal('baidu-netdisk'),
-            permissionSet: z.literal('baidu-netdisk-read-write'),
-          }),
-        ]),
-      )
-      .max(1)
-      .default([]),
+    connections: connectionDeclarationSchema,
   })
   .refine(validToolContributions);
 const pageToolPluginManifestSchema = canvasPluginManifestBase
@@ -282,7 +283,7 @@ const townEventsPluginManifestSchema = canvasPluginManifestBase
 const modelProviderBase = canvasPluginManifestBase
   .extend({
     ...teamOfficePluginManifestBase.shape,
-    apiVersion: z.union([z.literal(17), z.literal(18)]),
+    apiVersion: z.union([z.literal(17), z.literal(18), z.literal(19)]),
     modelProviders: z.array(modelProviderDescriptorSchema).max(4).default([]),
   })
   .refine(validToolContributions)
@@ -311,31 +312,48 @@ const modelProviderBase = canvasPluginManifestBase
 const modelProviderPluginManifestSchema = modelProviderBase.safeExtend({
   apiVersion: z.literal(17),
 });
+function validatePluginWindows(
+  v: { id: string; name: string; entry: string; windows: readonly { id: string; entry: string }[] },
+  ctx: z.RefinementCtx,
+) {
+  if (v.windows.length && unsafeTitleCharacter.test(v.name))
+    ctx.addIssue({ code: 'custom', path: ['name'], message: 'invalid window title' });
+  const ids = new Set<string>();
+  for (const [i, w] of v.windows.entries()) {
+    if (!w.id.startsWith(v.id + '.') || w.id.length <= v.id.length + 1 || ids.has(w.id))
+      ctx.addIssue({
+        code: 'custom',
+        path: ['windows', i, 'id'],
+        message: 'window ids must be unique and prefixed with plugin id',
+      });
+    if (w.entry === v.entry)
+      ctx.addIssue({
+        code: 'custom',
+        path: ['windows', i, 'entry'],
+        message: 'window cannot use backend entry',
+      });
+    ids.add(w.id);
+  }
+}
 const windowPluginManifestSchema = modelProviderBase
   .safeExtend({
     apiVersion: z.literal(18),
     windows: z.array(pluginWindowSchema).max(4).default([]),
   })
-  .superRefine((v, ctx) => {
-    if (v.windows.length && unsafeTitleCharacter.test(v.name))
-      ctx.addIssue({ code: 'custom', path: ['name'], message: 'invalid window title' });
-    const ids = new Set<string>();
-    for (const [i, w] of v.windows.entries()) {
-      if (!w.id.startsWith(v.id + '.') || w.id.length <= v.id.length + 1 || ids.has(w.id))
-        ctx.addIssue({
-          code: 'custom',
-          path: ['windows', i, 'id'],
-          message: 'window ids must be unique and prefixed with plugin id',
-        });
-      if (w.entry === v.entry)
-        ctx.addIssue({
-          code: 'custom',
-          path: ['windows', i, 'entry'],
-          message: 'window cannot use backend entry',
-        });
-      ids.add(w.id);
-    }
-  });
+  .superRefine(validatePluginWindows);
+/** 接口版本 19 统一支持账号连接、显式工具访问级别以及部门群聊工具声明（modes: ['group'] 与可选 groupNote）。 */
+const groupToolSchema = toolPluginManifestBase.shape.tools.element.extend({
+  access: toolAccessSchema,
+  groupNote: z.string().trim().min(1).max(300).optional(),
+});
+const teamGroupPluginManifestSchema = modelProviderBase
+  .safeExtend({
+    apiVersion: z.literal(19),
+    windows: z.array(pluginWindowSchema).max(4).default([]),
+    tools: z.array(groupToolSchema).max(32).default([]),
+    connections: connectionDeclarationSchema,
+  })
+  .superRefine(validatePluginWindows);
 const legacyManifests = [
   legacySearchPluginManifestSchema,
   abilityPluginManifestSchema,
@@ -379,6 +397,7 @@ const legacyManifests = [
   townEventsPluginManifestSchema,
   modelProviderPluginManifestSchema,
   windowPluginManifestSchema,
+  teamGroupPluginManifestSchema,
 ] as const;
 export const pluginManifestSchema = z.union(legacyManifests);
 export type PluginManifest = z.infer<typeof pluginManifestSchema>;
@@ -409,8 +428,10 @@ export function parsePluginManifest(value: unknown): PluginManifest {
 }
 export function isConnectorPluginManifest(
   manifest: PluginManifest,
-): manifest is Extract<PluginManifest, { apiVersion: 10 }> {
-  return manifest.apiVersion === 10 && manifest.connections.length > 0;
+): manifest is Extract<PluginManifest, { apiVersion: 10 | 19 }> {
+  return (
+    (manifest.apiVersion === 10 || manifest.apiVersion === 19) && manifest.connections.length > 0
+  );
 }
 
 export function pluginToolPresentation(manifest: PluginManifest) {

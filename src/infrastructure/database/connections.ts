@@ -18,10 +18,6 @@ import {
   connectionStateTable,
   matchesGroupConnection,
 } from './team-group-plugin-grants.ts';
-import {
-  groupConnectorByRegistration,
-  groupConnectorForTool,
-} from '../../application/connections/providers/group-connector-tools.ts';
 import type { ConnectionRunBinding } from '../../application/ports/connection-store.ts';
 import type { Registration } from '../../shared/contracts/connections.ts';
 const bindingTable = (registration?: Registration) =>
@@ -41,12 +37,6 @@ export function createConnectionRepositories(db: DatabaseSync): {
     ...args: Parameters<ConnectionStore[K]>
   ) => Awaited<ReturnType<ConnectionStore[K]>>;
 } {
-  // Matched IDs authorize only follow-up reads in the same live execution (e.g. Gmail search hits, GitHub installations).
-  // Keep them off disk; a process restart or a new first-step request must acquire its own results.
-  const groupHits = new Map<
-    string,
-    { runId: string; registration: Registration; readId: string; ids: Set<string> }
-  >();
   const getConnectionState = (registration?: Registration) => {
     const row = db
       .prepare(`SELECT payload FROM ${connectionStateTable(registration)} WHERE singleton=1`)
@@ -61,13 +51,9 @@ export function createConnectionRepositories(db: DatabaseSync): {
     executionId: string,
   ) {
     if (!isTeamGroupSessionId(binding.sessionId)) return null;
-    const spec = registration ? groupConnectorByRegistration(registration) : undefined;
-    const execution = activeGroupPluginExecution(db, executionId, registration);
+    const execution = activeGroupPluginExecution(db, executionId, registration ?? 'notion');
     if (
-      !spec ||
-      binding.permissionSet !== spec.permissionSet ||
       !execution ||
-      groupConnectorForTool(execution.toolName)?.spec.pluginId !== spec.pluginId ||
       execution.executionStatus !== 'running' ||
       execution.runId !== binding.runId ||
       execution.sessionId !== binding.sessionId ||
@@ -222,22 +208,7 @@ export function createConnectionRepositories(db: DatabaseSync): {
         !['search', 'page', 'children'].includes(input.operation)
       )
         fail('connection-read-invalid', '连接读取无效');
-      const group = groupExecution(value, input.registration, input.executionId);
-      const spec = input.registration
-        ? groupConnectorByRegistration(input.registration)
-        : undefined;
-      if (
-        group &&
-        (!input.groupRead ||
-          !spec ||
-          !spec.permitsRead(
-            group.toolName,
-            JSON.parse(group.inputJson),
-            input.groupRead,
-            groupHits.get(input.executionId)?.ids,
-          ))
-      )
-        fail('connection-read-invalid', '群聊工具未获准读取此接口');
+      groupExecution(value, input.registration, input.executionId);
       db.prepare(
         'INSERT INTO connection_reads(id,run_id,execution_id,connection_id,generation,operation,status,created_at) VALUES(?,?,?,?,?,?,?,?)',
       ).run(
@@ -250,40 +221,15 @@ export function createConnectionRepositories(db: DatabaseSync): {
         'pending',
         input.createdAt,
       );
-      if (
-        group &&
-        spec &&
-        input.groupRead &&
-        spec.isHitListRequest?.(group.toolName, input.groupRead.path.split('?')[0]!)
-      )
-        groupHits.set(input.executionId, {
-          runId: input.runId,
-          registration: spec.registration,
-          readId: input.id,
-          ids: new Set(),
-        });
     },
     finishConnectionRead(input) {
       if (!['completed', 'failed'].includes(input.status))
         fail('connection-read-invalid', '连接读取无效');
-      const finished = db
-        .prepare(
-          "UPDATE connection_reads SET status=?, error_code=? WHERE id=? AND status='pending' RETURNING execution_id",
-        )
-        .get(input.status, input.code, input.id);
-      if (!groupHits.size) return;
-      // A revoked scope can fail its final check after completion was already recorded.
-      const row =
-        finished ??
-        (input.status === 'failed'
-          ? db.prepare('SELECT execution_id FROM connection_reads WHERE id=?').get(input.id)
-          : undefined);
-      const hit = row && groupHits.get(String(row['execution_id']));
-      if (hit?.readId === input.id)
-        hit.ids = new Set(input.status === 'completed' ? input.groupHits?.slice(0, 10) : []);
+      db.prepare(
+        "UPDATE connection_reads SET status=?, error_code=? WHERE id=? AND status='pending'",
+      ).run(input.status, input.code, input.id);
     },
     recoverConnectionReads() {
-      groupHits.clear();
       db.prepare(
         "UPDATE connection_reads SET status='unknown', error_code='connection-interrupted' WHERE status='pending'",
       ).run();
@@ -329,9 +275,6 @@ export function createConnectionRepositories(db: DatabaseSync): {
     },
     finishConnectionRun(runId, registration) {
       db.prepare(`DELETE FROM ${bindingTable(registration)} WHERE run_id=?`).run(runId);
-      if (registration)
-        for (const [id, hit] of groupHits)
-          if (hit.runId === runId && hit.registration === registration) groupHits.delete(id);
     },
   };
 }

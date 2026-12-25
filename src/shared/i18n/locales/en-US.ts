@@ -2072,8 +2072,9 @@ export const enUS = {
         postAuto: 'Choose responders automatically',
         replyMode: 'Reply mode: {{mode}}',
         replyModeLabel: 'Reply mode',
-        pluginToolsTitle: 'Connected tools',
+        pluginToolsTitle: 'Plugin tools',
         pluginToolsScope: 'Applies to this group. Writes require confirmation each time.',
+        pluginToolsEmpty: 'No installed plugins declare group chat tools yet.',
         pluginToolsNotInstalledOrDisabled: 'Install and enable the {{name}} plugin first.',
         pluginToolsNotConnected: 'Connect your {{name}} account first.',
         pluginToolsOrdinaryGrantRequired:
@@ -2081,12 +2082,6 @@ export const enUS = {
         pluginToolsPendingRestart: 'Restart the app to use the updated {{name}} plugin.',
         pluginToolsLoadFailed: 'The {{name}} plugin failed to load. Check plugin settings.',
         pluginToolsReauthorizationRequired: 'Reconnect your {{name}} account to reauthorize.',
-        pluginToolGithubWriteScope:
-          'Allows approved writes across authorized GitHub repositories; each write still requires manual confirmation.',
-        pluginToolDida365ListTasksScope:
-          'Reads the full task and column data of the selected list; writes still require manual confirmation.',
-        pluginToolNotionRequestWriteScope:
-          'Allows supported create, update, and delete operations across your authorized Notion workspace; each write still requires manual confirmation.',
         pluginToolsError: 'Could not load or save group tool permissions.',
         modeMentions: 'Only when mentioned',
         modeEveryone: 'Everyone replies',

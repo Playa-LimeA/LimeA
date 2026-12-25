@@ -653,5 +653,10 @@
     "id": "0137_team_group_default_everyone_reply",
     "file": "0137_team_group_default_everyone_reply.sql",
     "sha256": "6100033750e0d68dbd0eb2bd1a33de5ea7c12179485196c3303fb65c738300e4"
+  },
+  {
+    "id": "0138_team_group_generic_plugin_grants",
+    "file": "0138_team_group_generic_plugin_grants.sql",
+    "sha256": "1326c56582bd8edcc5f34e9d208c6d5a71c27de3270ea2216a7feb165e3d5d7b"
   }
 ]

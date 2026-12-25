@@ -60,6 +60,53 @@ test('版本 18 的独立窗口保留版本 17 限制，严格校验声明和默
     /permissions/,
   );
 });
+test('版本 19 同时支持账号连接、显式访问级别与部门群聊工具声明（modes 含 group 与 groupNote）', () => {
+  const manifest = parsePluginManifest({
+    ...base,
+    apiVersion: 19,
+    connections: [{ provider: 'notion', permissionSet: 'notion-read-write' }],
+    tools: [
+      {
+        id: 'search_pages',
+        name: '搜索页面',
+        description: 'Search pages',
+        access: 'read',
+        modes: ['chat', 'group'],
+        groupNote: '仅检索已授权页面。',
+        inputSchema: { type: 'object' },
+      },
+    ],
+  });
+  assert.equal(manifest.apiVersion, 19);
+  assert.equal(manifest.connections[0]?.provider, 'notion');
+  assert.equal(manifest.tools[0]?.groupNote, '仅检索已授权页面。');
+  // 版本 19 仍要求工具显式声明 access
+  assert.throws(
+    () =>
+      parsePluginManifest({
+        ...base,
+        apiVersion: 19,
+        tools: [
+          {
+            id: 'missing_access',
+            name: '缺访问级别',
+            description: 'Missing access',
+            modes: ['group'],
+            inputSchema: { type: 'object' },
+          },
+        ],
+      }),
+    /access/,
+  );
+  // 版本 18 不接受 connections 或 groupNote
+  assert.throws(() =>
+    parsePluginManifest({
+      ...base,
+      apiVersion: 18,
+      connections: [{ provider: 'notion', permissionSet: 'notion-read-write' }],
+    }),
+  );
+});
 test('完整插件页独立于连接声明，插图可省略且不能加载外部地址或后台路径', () => {
   const page = { entry: 'page.mjs', description: 'Plugin page', author: 'Fixture' };
   const manifest = pluginManifestSchema.parse({ ...base, apiVersion: 10, page });

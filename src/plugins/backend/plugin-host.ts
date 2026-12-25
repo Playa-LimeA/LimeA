@@ -485,7 +485,7 @@ export function createAbilityPluginHost(
                 ctx.effect(() => dispose);
               },
               commands: { register: (method, handler) => registerCommand(method, handler) },
-              ...(manifest.apiVersion === 18 &&
+              ...(manifest.apiVersion >= 18 &&
               record.installationId &&
               pluginWindows(manifest).length
                 ? {

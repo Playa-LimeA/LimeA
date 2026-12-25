@@ -25,8 +25,7 @@ import {
   teamCanCallAfterRead,
 } from '../../shared/contracts/team-notice.ts';
 import { createTeamPluginToolGate } from './team-plugin-tools.ts';
-import { createTeamGroupPluginTools } from './team-group-plugin-tools.ts';
-import { groupConnectorTools } from '../../application/connections/providers/group-connector-tools.ts';
+import { createTeamGroupPluginTools, type DeclaredGroupPlugin } from './team-group-plugin-tools.ts';
 import { pluginToolName } from '../../harness/ports/plugin-tool-name.ts';
 import { isTeamWorkQuestion } from '../../shared/contracts/team-work.ts';
 import { isTeamDirectSession } from '../../shared/contracts/team-direct.ts';
@@ -78,7 +77,10 @@ import { createPluginService } from '../../application/plugins/plugin-service.ts
 import { createTownEventService } from '../../application/town/town-event-service.ts';
 import { abortable } from '../../shared/abortable.ts';
 import { BLANK_CHARACTER_ID } from '../../shared/contracts/character-library.ts';
-import { pluginPermissions } from '../../shared/contracts/plugin-manifest.ts';
+import {
+  isConnectorPluginManifest,
+  pluginPermissions,
+} from '../../shared/contracts/plugin-manifest.ts';
 import { createTownRunAccess } from './town-run-access.ts';
 import {
   assertFileRewindAllowed,
@@ -559,7 +561,7 @@ export function composeServices(options: {
           digest: record.digest,
           active: true,
           name: record.manifest.name,
-          ...(record.manifest.apiVersion === 10 && record.manifest.connections[0]
+          ...(isConnectorPluginManifest(record.manifest) && record.manifest.connections[0]
             ? { permissionSet: record.manifest.connections[0].permissionSet }
             : {}),
         },
@@ -763,7 +765,7 @@ export function composeServices(options: {
         plugin: () => {
           const p = pluginHost.installations.get(pluginId);
           return p?.installationId &&
-            p.manifest.apiVersion === 10 &&
+            isConnectorPluginManifest(p.manifest) &&
             p.manifest.connections.some((c) => c.provider === registration)
             ? {
                 installationId: p.installationId,
@@ -796,34 +798,74 @@ export function composeServices(options: {
     store: database.store,
     tools: plugins.tools,
     permissions,
-    currentIdentity: (pluginId) => connectors.get(pluginId)?.currentGrantIdentity(),
-    pluginStatus(pluginId) {
-      const plugin = plugins.settings().plugins.find((p) => p.id === pluginId);
-      if (!plugin || plugin.status === 'disabled') return 'not-installed-or-disabled';
-      if (plugin.status === 'pending-restart') return 'pending-restart';
-      if (plugin.status === 'failed') return 'load-failed';
-      const view = connectorFor(pluginId).view();
-      if (view.connection?.status === 'reauthorization_required') return 'reauthorization-required';
-      if (!view.connection || view.connection.status !== 'connected') return 'not-connected';
-      if (!view.plugin.allowed || !connectorFor(pluginId).currentGrantIdentity())
-        return 'ordinary-grant-required';
-      return 'available';
-    },
-    bindRun: (pluginId, runId, sessionId) => connectorFor(pluginId).bindRun(runId, sessionId),
-    toolTitles() {
-      const byId = new Map(plugins.resources().map((item) => [item.manifest.id, item.manifest]));
-      const titles = new Map<string, string>();
-      for (const spec of groupConnectorTools) {
-        const manifest = byId.get(spec.pluginId);
-        if (!manifest || !('tools' in manifest)) continue;
-        for (const tool of manifest.tools) {
-          if (tool.modes.includes('chat')) {
-            titles.set(pluginToolName(spec.pluginId, tool.id), tool.name);
+    listPlugins(): DeclaredGroupPlugin[] {
+      const statuses = new Map(plugins.settings().plugins.map((item) => [item.id, item]));
+      const result: DeclaredGroupPlugin[] = [];
+      for (const installation of pluginHost.installations.values()) {
+        const manifest = installation.manifest;
+        if (manifest.apiVersion < 19 || !('tools' in manifest)) continue;
+        const declared = manifest.tools.filter(
+          (tool) => tool.modes.includes('group') && !tool.panelId,
+        );
+        if (!declared.length) continue;
+        const isConnector = isConnectorPluginManifest(manifest);
+        const state = statuses.get(manifest.id);
+        let status: DeclaredGroupPlugin['status'] = 'available';
+        let identity: DeclaredGroupPlugin['identity'];
+        if (!state || state.status === 'disabled') {
+          status = 'not-installed-or-disabled';
+        } else if (state.status === 'pending-restart') {
+          status = 'pending-restart';
+        } else if (state.status === 'failed') {
+          status = 'load-failed';
+        } else if (isConnector) {
+          const connector = connectors.get(manifest.id);
+          const view = connector?.view();
+          if (!connector || !view) {
+            status = 'load-failed';
+          } else if (view.connection?.status === 'reauthorization_required') {
+            status = 'reauthorization-required';
+          } else if (!view.connection || view.connection.status !== 'connected') {
+            status = 'not-connected';
+          } else {
+            const grantIdentity = connector.currentGrantIdentity();
+            if (!view.plugin.allowed || !grantIdentity) status = 'ordinary-grant-required';
+            else identity = grantIdentity;
           }
+        } else if (
+          installation.installationId &&
+          pluginHost.records.get(manifest.id)?.digest === installation.digest
+        ) {
+          identity = {
+            installationId: installation.installationId,
+            digest: installation.digest,
+            connectionId: null,
+            generation: null,
+            grantVersion: null,
+          };
+        } else {
+          status = 'load-failed';
         }
+        result.push({
+          pluginId: manifest.id,
+          pluginName: manifest.name,
+          isConnector,
+          status,
+          ...(identity ? { identity } : {}),
+          tools: declared.map((tool) => ({
+            id: tool.id,
+            toolName: pluginToolName(manifest.id, tool.id),
+            title: tool.name,
+            ...('groupNote' in tool && typeof tool.groupNote === 'string' && tool.groupNote
+              ? { groupNote: tool.groupNote }
+              : {}),
+          })),
+        });
       }
-      return titles;
+      return result;
     },
+    bindConnectionRun: (pluginId, runId, sessionId) =>
+      connectorFor(pluginId).bindRun(runId, sessionId),
     changed: (roomId) => options.onTeamGroupChanged?.({ roomId, pluginTools: true }),
   });
   const connections = {
@@ -1312,7 +1354,17 @@ export function composeServices(options: {
     groupScheduleTool,
     groupPluginDefinitions: teamGroupPluginTools.project,
     finishGroupPlugins: async (run) => {
-      await connections.finishRun(run.runId);
+      await finishToolServices([
+        async () => {
+          await connections.finishRun(run.runId);
+        },
+        () =>
+          plugins.tools.finished({
+            runId: run.runId,
+            sessionId: run.sessionId,
+            mode: 'group',
+          }),
+      ]);
     },
     tools: {
       memoryWriteTool: (run) => database.store.getMemoryWriteTool(run.runId),

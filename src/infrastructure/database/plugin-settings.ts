@@ -12,7 +12,6 @@ import {
   type PluginTeamDirectStore,
 } from '../../application/ports/plugin-store.ts';
 import { fail } from './errors.ts';
-import { groupConnectorTools } from '../../application/connections/providers/group-connector-tools.ts';
 
 /** 清单解析失败的插件记录：原始条目留在隔离区，不再让整份配置失效。 */
 interface QuarantineEntry {
@@ -142,10 +141,9 @@ export function createPluginRepositories(db: DatabaseSync): {
           for (const { manifest } of removedPlugins) removeGrant.run(manifest.id);
         }
         if (db.prepare("SELECT 1 FROM sqlite_schema WHERE name='team_group_plugin_grants'").get()) {
-          for (const { pluginId } of groupConnectorTools) {
-            const prev = previous.plugins.find((p) => p.manifest.id === pluginId);
-            if (!prev?.installationId) continue;
-            const next = state.plugins.find((p) => p.manifest.id === pluginId);
+          for (const prev of previous.plugins) {
+            if (!prev.installationId) continue;
+            const next = state.plugins.find((p) => p.manifest.id === prev.manifest.id);
             if (
               !next?.enabled ||
               next.pendingUpdate ||

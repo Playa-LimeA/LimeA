@@ -1,6 +1,5 @@
 import { z } from 'zod';
 import type { Registration } from '../../shared/contracts/connections.ts';
-import type { GroupReadRequest } from '../connections/providers/group-connector-tools.ts';
 const ciphertext = z.string().min(1).max(262144);
 const identity = z
   .object({
@@ -197,14 +196,12 @@ export interface ConnectionStore {
     connectionId: string;
     generation: number;
     operation: 'search' | 'page' | 'children';
-    groupRead?: GroupReadRequest;
     createdAt: number;
   }): Promise<void>;
   finishConnectionRead(input: {
     id: string;
     status: 'completed' | 'failed';
     code: string | null;
-    groupHits?: string[];
   }): Promise<void>;
   recoverConnectionReads(): Promise<void>;
   getConnectionState(registration?: Registration): Promise<ConnectionState>;

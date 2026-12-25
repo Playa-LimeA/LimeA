@@ -1,7 +1,14 @@
 import type { Registration } from '../../shared/contracts/connections.ts';
-import type { ConnectionGrantIdentity } from './plugin-store.ts';
 
-export interface TeamGroupPluginGrant extends ConnectionGrantIdentity {
+export interface TeamGroupPluginGrantIdentity {
+  installationId: string;
+  digest: string;
+  connectionId: string | null;
+  generation: number | null;
+  grantVersion: number | null;
+}
+
+export interface TeamGroupPluginGrant extends TeamGroupPluginGrantIdentity {
   roomId: string;
   pluginId: string;
   toolName: string;
@@ -13,7 +20,7 @@ export interface TeamGroupPluginStore {
   setTeamGroupPluginGrant(input: {
     roomId: string;
     toolName: string;
-    grant: ConnectionGrantIdentity | null;
+    grant: TeamGroupPluginGrantIdentity | null;
   }): Promise<void>;
   listTeamGroupRunPluginGrants(runId: string): Promise<TeamGroupPluginGrant[]>;
   bindTeamGroupPluginExecution(input: {

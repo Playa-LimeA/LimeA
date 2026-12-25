@@ -1,5 +1,32 @@
 # LimeA 插件契约
 
+## 版本 19：部门群聊工具与统一连接声明
+
+接口版本 19 继承版本 18 的全部能力，并同时开放可选的 `connections` 与显式工具 `access` 声明，使连接类插件与普通工具插件都可以按同一套清单契约接入 Team 部门群聊：
+
+- 在 `limea.plugin.json` 的 `tools` 条目中，将 `'group'` 加入 `modes`（且不绑定 `panelId`），该工具即可自动出现在部门群「群聊设置 → 插件工具」列表中供用户按群逐项开启。
+- 每个工具必须显式声明 `access`（`'read'`、`'local'` 或 `'write'`），并可填写可选的 `groupNote`（最多 300 字）在群聊设置中向用户说明使用边界。
+- 后台继续使用 `ctx.tools.register(id, execute)` 注册处理器；在部门群中被调用时，`context.mode` 为 `'group'`。
+- 群聊中任何 `access: 'write'` 的工具每次调用均需用户在群聊卡片人工确认；连接类插件需先连接账号并开启普通连接许可，群许可绑定账号与安装包摘要；普通工具插件绑定安装包摘要。
+
+```json
+{
+  "apiVersion": 19,
+  "connections": [{ "provider": "notion", "permissionSet": "notion-read-write" }],
+  "tools": [
+    {
+      "id": "search",
+      "name": "搜索页面",
+      "description": "Search authorized Notion pages",
+      "access": "read",
+      "modes": ["chat", "work", "group"],
+      "groupNote": "仅检索已授权页面，不在群里暴露账号凭据。",
+      "inputSchema": { "type": "object" }
+    }
+  ]
+}
+```
+
 ## 版本 18 的独立系统窗口
 
 在 `limea.plugin.json` 的 `windows` 数组里添加一个或多个窗口。每项必填 `id`、`title`、`entry`，可选 `width`、`height`、`resizable`。标识使用完整插件标识加点作为前缀，每个声明只打开一份。每个插件最多 4 个声明，全局最多 8 个打开的窗口。顶层后台入口仍需导出 `apply`。可直接导入[双窗秒表示例](../../examples/window-plugin/limea.plugin.json)所在目录。

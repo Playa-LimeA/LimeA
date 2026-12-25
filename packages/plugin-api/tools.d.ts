@@ -11,7 +11,7 @@ export interface PluginToolContext extends PluginRunContext {
   characterId?: string;
   /** The residency generation admitted for this run. */
   residentGeneration?: number;
-  /** Interface 10: credential-injected requests, scoped to this admitted tool call. */
+  /** Interface 10 / 19: credential-injected requests, scoped to this admitted tool call. */
   connections?: import('./connections.d.ts').PluginConnections;
   /** Interface 8: isolated, host-managed model calls; never written to public chat. */
   privateModel?: import('./private-model.d.ts').PluginPrivateModel;

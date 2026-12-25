@@ -414,6 +414,8 @@ test('插件卸载、停用与更新仅清理该插件的群聊授权，不影�
     const didaDigest = '2'.repeat(64);
     const todoistConn = randomUUID();
     const didaConn = randomUUID();
+    const localInstall = randomUUID();
+    const localDigest = '5'.repeat(64);
 
     store.savePluginState({
       expectedRevision: 0,
@@ -429,7 +431,7 @@ test('插件卸载、停用与更新仅清理该插件的群聊授权，不影�
               id: 'connectors.todoist',
               name: 'Todoist',
               version: '1.0.0',
-              apiVersion: 10,
+              apiVersion: 19,
               hostVersion: '>=0.1.0',
               entry: 'backend.mjs',
               connections: [{ provider: 'todoist', permissionSet: 'todoist-read-write' }],
@@ -438,7 +440,7 @@ test('插件卸载、停用与更新仅清理该插件的群聊授权，不影�
                   id: 'list_tasks',
                   name: '查询待办任务',
                   description: 'list',
-                  modes: ['chat'],
+                  modes: ['chat', 'group'],
                   access: 'read',
                   inputSchema: { type: 'object' },
                 },
@@ -454,7 +456,7 @@ test('插件卸载、停用与更新仅清理该插件的群聊授权，不影�
               id: 'connectors.dida365',
               name: '滴答清单',
               version: '1.0.0',
-              apiVersion: 10,
+              apiVersion: 19,
               hostVersion: '>=0.1.0',
               entry: 'backend.mjs',
               connections: [{ provider: 'dida365', permissionSet: 'dida365-read-write' }],
@@ -463,7 +465,31 @@ test('插件卸载、停用与更新仅清理该插件的群聊授权，不影�
                   id: 'list_projects',
                   name: '查看清单列表',
                   description: 'list',
-                  modes: ['chat'],
+                  modes: ['chat', 'group'],
+                  access: 'read',
+                  inputSchema: { type: 'object' },
+                },
+              ],
+            }),
+          },
+          {
+            ...record,
+            pendingUpdate: false,
+            installationId: localInstall,
+            digest: localDigest,
+            manifest: parsePluginManifest({
+              id: 'example.group.notes',
+              name: '群笔记',
+              version: '1.0.0',
+              apiVersion: 19,
+              hostVersion: '>=0.1.0',
+              entry: 'backend.mjs',
+              tools: [
+                {
+                  id: 'read_notes',
+                  name: '读取笔记',
+                  description: 'read',
+                  modes: ['group'],
                   access: 'read',
                   inputSchema: { type: 'object' },
                 },
@@ -514,6 +540,7 @@ test('插件卸载、停用与更新仅清理该插件的群聊授权，不影�
     }
     const todoistTool = pluginToolName('connectors.todoist', 'list_tasks');
     const didaTool = pluginToolName('connectors.dida365', 'list_projects');
+    const localTool = pluginToolName('example.group.notes', 'read_notes');
     store.setTeamGroupPluginGrant({
       roomId,
       toolName: todoistTool,
@@ -536,9 +563,20 @@ test('插件卸载、停用与更新仅清理该插件的群聊授权，不影�
         grantVersion: 1,
       },
     });
-    assert.equal(store.listTeamGroupPluginGrants(roomId).length, 2);
+    store.setTeamGroupPluginGrant({
+      roomId,
+      toolName: localTool,
+      grant: {
+        installationId: localInstall,
+        digest: localDigest,
+        connectionId: null,
+        generation: null,
+        grantVersion: null,
+      },
+    });
+    assert.equal(store.listTeamGroupPluginGrants(roomId).length, 3);
 
-    // 停用 Todoist 只清理 Todoist 授权，滴答清单保留
+    // 停用 Todoist 与普通工具插件只清理对应授权，滴答清单保留
     const s1 = store.getPluginState();
     store.savePluginState({
       expectedRevision: s1.revision,
@@ -546,7 +584,9 @@ test('插件卸载、停用与更新仅清理该插件的群聊授权，不影�
         ...s1,
         revision: s1.revision + 1,
         plugins: s1.plugins.map((p) =>
-          p.manifest.id === 'connectors.todoist' ? { ...p, enabled: false } : p,
+          p.manifest.id === 'connectors.todoist' || p.manifest.id === 'example.group.notes'
+            ? { ...p, enabled: false }
+            : p,
         ),
       },
     });

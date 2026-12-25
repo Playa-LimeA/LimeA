@@ -2633,72 +2633,26 @@ test('群邮箱授权绑定安装、账号、实际工具和当次发言，只�
     createdAt: 1,
   };
   const read = { ...shared, executionId: 'read', operation: 'page' as const, id: 'ok' };
-  assert.throws(
-    () =>
-      store.beginConnectionRead({
-        ...read,
-        groupRead: { method: 'GET', path: '/gmail/v1/users/me/threads/ours?format=full' },
-      }),
-    /未获准/,
-  );
-  assert.throws(
-    () =>
-      store.beginConnectionRead({
-        ...read,
-        groupRead: { method: 'GET', path: '/gmail/v1/users/me/messages/other?format=full' },
-      }),
-    /未获准/,
-  );
-  store.beginConnectionRead({
-    ...read,
-    groupRead: { method: 'GET', path: '/gmail/v1/users/me/messages/ours?format=full' },
-  });
+  store.beginConnectionRead(read);
+  store.finishConnectionRead({ id: 'ok', status: 'completed', code: null });
   createCall(searchName, 'search', { query: 'invoice', limit: 2 }, 2);
-  createCall(searchName, 'other-search', { query: 'personal', limit: 2 }, 3);
-  const search = (id: string, query = 'invoice') =>
-    store.beginConnectionRead({
-      ...shared,
-      executionId: 'search',
-      operation: 'search',
-      id,
-      groupRead: { method: 'GET', path: '/gmail/v1/users/me/messages?maxResults=2&q=' + query },
-    });
-  const metadata = (id: string, executionId = 'search') =>
-    store.beginConnectionRead({
-      ...shared,
-      executionId,
-      operation: 'page',
-      id: randomUUID(),
-      groupRead: { method: 'GET', path: '/gmail/v1/users/me/messages/' + id + '?format=metadata' },
-    });
-  assert.throws(() => search('mismatch', 'personal'), /未获准/);
-  assert.throws(() => metadata('hit'), /未获准/);
-  search('first-page');
-  search('repeat');
-  store.finishConnectionRead({
-    id: 'first-page',
-    status: 'completed',
-    code: null,
-    groupHits: ['stale'],
+  store.beginConnectionRead({
+    ...shared,
+    executionId: 'search',
+    operation: 'search',
+    id: 'search-ok',
   });
-  assert.throws(() => metadata('stale'), /未获准/);
-  store.finishConnectionRead({
-    id: 'repeat',
-    status: 'completed',
-    code: null,
-    groupHits: ['hit'],
-  });
-  metadata('hit');
-  assert.throws(() => metadata('elsewhere'), /未获准/);
-  assert.throws(() => metadata('hit', 'other-search'), /未获准/);
-  search('failed');
-  store.finishConnectionRead({
-    id: 'failed',
-    status: 'failed',
-    code: 'aborted',
-    groupHits: ['hit'],
-  });
-  assert.throws(() => metadata('hit'), /未获准/);
+  store.finishConnectionRead({ id: 'search-ok', status: 'completed', code: null });
+  assert.throws(
+    () =>
+      store.beginConnectionRead({
+        ...shared,
+        executionId: 'unbound',
+        operation: 'page',
+        id: 'unbound-read',
+      }),
+    /已失效/,
+  );
   const op = resolveGmailToolWrite(sendName, mail),
     write = { ...shared, executionId: 'send', method: op.method, path: op.path, hash: op.hash };
   db.prepare(
@@ -2832,7 +2786,7 @@ test('群聊多插件 ordinaryGrant、GitHub 响应绑定、跨服务隔离、�
           id: s.pluginId,
           name: s.pluginId,
           version: '1.0.0',
-          apiVersion: 10,
+          apiVersion: 19,
           hostVersion: '>=0.1.0',
           entry: 'backend.mjs',
           connections: [{ provider: s.registration, permissionSet: s.permissionSet }],
@@ -2840,7 +2794,7 @@ test('群聊多插件 ordinaryGrant、GitHub 响应绑定、跨服务隔离、�
             id: tool.id,
             name: tool.id,
             description: tool.id,
-            modes: ['chat'],
+            modes: ['chat', 'group'],
             access: tool.access,
             inputSchema: { type: 'object' },
           })),
@@ -2961,68 +2915,24 @@ test('群聊多插件 ordinaryGrant、GitHub 响应绑定、跨服务隔离、�
         connectionId: todoistSpec.connectionId,
         generation: 1,
         operation: 'search',
-        groupRead: { method: 'GET', path: '/api/v1/tasks?limit=20' },
         createdAt: 1,
       }),
     /已失效/,
   );
 
-  // GitHub list_repositories 响应绑定、同一执行内首请求重叠、失败后拒绝、跨执行拒绝
-  const ghRead = (id: string, path: string, execId = 'gh-list-1') =>
-    store.beginConnectionRead({
-      registration: 'github',
-      id,
-      runId,
-      sessionId,
-      executionId: execId,
-      connectionId: ghSpec.connectionId,
-      generation: 1,
-      operation: 'page',
-      groupRead: { method: 'GET', path },
-      createdAt: 1,
-    });
-  assert.throws(
-    () => ghRead('no-step1', '/user/installations/101/repositories?per_page=10'),
-    /未获准/,
-  );
-  ghRead('gh-step1-a', '/user/installations?per_page=10&page=1');
-  ghRead('gh-step1-b', '/user/installations?per_page=10&page=1');
-  store.finishConnectionRead({
-    id: 'gh-step1-a',
-    status: 'completed',
-    code: null,
-    groupHits: ['101'],
+  // GitHub 活跃执行正常读取并记录完成
+  store.beginConnectionRead({
+    registration: 'github',
+    id: 'gh-read-ok',
+    runId,
+    sessionId,
+    executionId: 'gh-list-1',
+    connectionId: ghSpec.connectionId,
+    generation: 1,
+    operation: 'page',
+    createdAt: 1,
   });
-  assert.throws(
-    () => ghRead('stale-hit', '/user/installations/101/repositories?per_page=10'),
-    /未获准/,
-  );
-  store.finishConnectionRead({
-    id: 'gh-step1-b',
-    status: 'completed',
-    code: null,
-    groupHits: ['202'],
-  });
-  ghRead('valid-hit', '/user/installations/202/repositories?per_page=10');
-  assert.throws(
-    () => ghRead('other-id', '/user/installations/999/repositories?per_page=10'),
-    /未获准/,
-  );
-  assert.throws(
-    () => ghRead('other-exec', '/user/installations/202/repositories?per_page=10', 'gh-list-2'),
-    /未获准/,
-  );
-  ghRead('gh-step1-fail', '/user/installations?per_page=10&page=1');
-  store.finishConnectionRead({
-    id: 'gh-step1-fail',
-    status: 'failed',
-    code: 'aborted',
-    groupHits: ['202'],
-  });
-  assert.throws(
-    () => ghRead('after-fail', '/user/installations/202/repositories?per_page=10'),
-    /未获准/,
-  );
+  store.finishConnectionRead({ id: 'gh-read-ok', status: 'completed', code: null });
 
   // Todoist 存在待核对（unknown）写入时，滴答清单仍可写入
   const todoistOp = resolveTodoistToolWrite(todoistWriteTool, { content: '群任务' });
@@ -3146,7 +3056,7 @@ test('群聊 Notion 拒绝旧只读许可与自动批准写入，放行授权读
             id: notionPluginId,
             name: 'Notion',
             version: '2.1.2',
-            apiVersion: 10,
+            apiVersion: 19,
             hostVersion: '>=0.1.0',
             entry: 'backend.mjs',
             connections: [{ provider: 'notion', permissionSet: 'notion-read-write' }],
@@ -3159,7 +3069,7 @@ test('群聊 Notion 拒绝旧只读许可与自动批准写入，放行授权读
               name: id,
               description: id,
               access,
-              modes: ['chat'],
+              modes: ['chat', 'group'],
               inputSchema: { type: 'object' },
             })),
           }),
@@ -3296,7 +3206,7 @@ test('群聊 Notion 拒绝旧只读许可与自动批准写入，放行授权读
     assert.equal(store.claimTool(execId).claimed, true);
   }
 
-  // 2. 放行合法 POST 读，拒绝越权体与跨服务
+  // 2. 放行活跃授权读，拒绝跨服务请求
   store.beginConnectionRead({
     registration: 'notion',
     id: 'n-read-ok',
@@ -3306,38 +3216,8 @@ test('群聊 Notion 拒绝旧只读许可与自动批准写入，放行授权读
     connectionId,
     generation: 1,
     operation: 'search',
-    groupRead: {
-      method: 'POST',
-      path: '/v1/search',
-      body: {
-        filter: { property: 'object', value: 'page' },
-        query: 'roadmap',
-        sort: { direction: 'descending', timestamp: 'last_edited_time' },
-        page_size: 20,
-      },
-    },
     createdAt: 1,
   });
-  assert.throws(
-    () =>
-      store.beginConnectionRead({
-        registration: 'notion',
-        id: 'n-read-bad-result-type',
-        runId,
-        sessionId,
-        executionId: 'notion-query',
-        connectionId,
-        generation: 1,
-        operation: 'search',
-        groupRead: {
-          method: 'POST',
-          path: `/v1/data_sources/${sourceId}/query`,
-          body: { page_size: 20, result_type: 'page' },
-        },
-        createdAt: 1,
-      }),
-    /未获准/,
-  );
   const todoistConnId = randomUUID();
   store.bindConnectionRun(
     {
@@ -3363,7 +3243,6 @@ test('群聊 Notion 拒绝旧只读许可与自动批准写入，放行授权读
         connectionId: todoistConnId,
         generation: 1,
         operation: 'search',
-        groupRead: { method: 'GET', path: '/api/v1/tasks?limit=20' },
         createdAt: 1,
       }),
     /已失效/,
@@ -3406,4 +3285,347 @@ test('群聊 Notion 拒绝旧只读许可与自动批准写入，放行授权读
     hash: op.hash,
     createdAt: 1,
   });
+});
+
+test('0138 迁移保留已有群授权外键与级联删除，支持普通写插件群审批、notion-read 缺省许可与版本 19 门禁', async (t) => {
+  const { pendingTeamGroupApprovals } = await import('./team-group-approvals.ts');
+  const { connectionApprovalPresentation } = await import('../../shared/approval-presentation.ts');
+  const db = new DatabaseSync(':memory:');
+  t.after(() => db.close());
+  const migrations = loadMigrations(fileURLToPath(new URL('./migrations', import.meta.url)));
+  const migrate = (entries: typeof migrations) =>
+    migrateDatabase(
+      db,
+      entries,
+      () => {},
+      async () => {},
+    );
+  await migrate(migrations.filter(({ id }) => id <= '0137_team_group_default_everyone_reply'));
+
+  const preStore = createRepositories(db);
+  preStore.initializeCharacterLibrary(
+    [BLANK_CHARACTER_ID, 'a', 'b'].map((id) => ({
+      summary: {
+        characterId: id,
+        revision: 1,
+        name: `角色 ${id}`,
+        description: '',
+        version: '1',
+        avatar: null,
+        cover: null,
+        builtin: false,
+      },
+      runtime: { soul: '', worldbook: [] },
+      archive: new Uint8Array(),
+    })),
+  );
+  const roomId = 'room:generic-0138';
+  preStore.teamRoster({ op: 'initialize', memberIds: ['a', 'b'], assistantMemberId: null });
+  preStore.teamGroupCommand({
+    op: 'initialize',
+    departments: [{ id: roomId, name: '通用插件群', memberIds: ['a', 'b'], createdAt: 1 }],
+  });
+  preStore.teamGroupCommand({
+    op: 'send',
+    roomId,
+    requestKey: randomUUID(),
+    text: '测试通用插件与迁移',
+    audience: { kind: 'members', memberIds: ['a'] },
+  });
+  const claim = preStore.claimTeamGroupReply(roomId)!;
+  const runId = randomUUID();
+  const messageId = randomUUID();
+  const sessionId = claim.sessionId;
+  preStore.beginRun({
+    runId,
+    sessionId,
+    requestKey: claim.requestKey,
+    inputMessageId: randomUUID(),
+    outputMessageId: messageId,
+    createSession: true,
+    characterId: claim.characterId,
+    conversationMode: 'chat',
+    content: claim.content,
+    teamGroupReply: {
+      replyId: claim.replyId,
+      generation: claim.generation,
+      attempt: claim.attempt,
+    },
+  });
+  preStore.beginModelStep({ runId, stepId: 'step', ordinal: 0 });
+
+  // 1. 升级前在 0137 表结构中写入已有连接插件授权与执行绑定
+  const legacyGrantId = randomUUID();
+  const legacyTool = pluginToolName('connectors.gmail', 'send_message');
+  db.prepare(
+    `INSERT INTO team_group_plugin_grants
+     (room_id,tool_name,grant_id,installation_id,digest,connection_id,generation,grant_version)
+     VALUES(?,?,?,?,?,?,?,?)`,
+  ).run(roomId, legacyTool, legacyGrantId, randomUUID(), 'a'.repeat(64), randomUUID(), 1, 1);
+  db.prepare(
+    "INSERT INTO tool_executions(execution_id,run_id,step_id,call_id,message_id,part_id,ordinal,name,status,input_json,created_at) VALUES('legacy-exec',?,'step','c0',?,'p0',0,?,'queued','{}',0)",
+  ).run(runId, messageId, legacyTool);
+  db.prepare('INSERT INTO team_group_plugin_executions(execution_id,grant_id) VALUES(?,?)').run(
+    'legacy-exec',
+    legacyGrantId,
+  );
+
+  // 2. 升级至 0138：保留旧行、外键完好、删除授权可级联清理执行绑定、CHECK 拒绝半空字段
+  await migrate(migrations);
+  assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
+  assert.equal(
+    db
+      .prepare('SELECT count(*) AS n FROM team_group_plugin_grants WHERE grant_id=?')
+      .get(legacyGrantId)?.n,
+    1,
+  );
+  assert.equal(
+    db
+      .prepare('SELECT count(*) AS n FROM team_group_plugin_executions WHERE execution_id=?')
+      .get('legacy-exec')?.n,
+    1,
+  );
+  db.prepare('DELETE FROM team_group_plugin_grants WHERE grant_id=?').run(legacyGrantId);
+  assert.equal(
+    db
+      .prepare('SELECT count(*) AS n FROM team_group_plugin_executions WHERE execution_id=?')
+      .get('legacy-exec')?.n,
+    0,
+  );
+  assert.throws(() =>
+    db
+      .prepare(
+        `INSERT INTO team_group_plugin_grants
+         (room_id,tool_name,grant_id,installation_id,digest,connection_id,generation,grant_version)
+         VALUES(?,?,?,?,?,?,?,?)`,
+      )
+      .run(
+        roomId,
+        'plugin_bad',
+        randomUUID(),
+        randomUUID(),
+        'b'.repeat(64),
+        randomUUID(),
+        null,
+        null,
+      ),
+  );
+
+  // 3. 安装三类插件：v19 普通写插件、v19 notion-read（省略 permissionSet）、v10 旧版声明 group 插件
+  const store = createRepositories(db);
+  const plainInstall = randomUUID();
+  const plainDigest = 'c'.repeat(64);
+  const notionReadInstall = randomUUID();
+  const notionReadDigest = 'd'.repeat(64);
+  const notionReadConn = randomUUID();
+  const legacyV10Install = randomUUID();
+  const legacyV10Digest = 'e'.repeat(64);
+  const prevState = store.getPluginState();
+  store.savePluginState({
+    expectedRevision: prevState.revision,
+    state: {
+      ...prevState,
+      revision: prevState.revision + 1,
+      plugins: [
+        ...prevState.plugins,
+        {
+          installationId: plainInstall,
+          digest: plainDigest,
+          enabled: true,
+          pendingUpdate: false,
+          directory: 'fixture-plain-write',
+          manifest: parsePluginManifest({
+            id: 'example.group.writer',
+            name: '群写入插件',
+            version: '1.0.0',
+            apiVersion: 19,
+            hostVersion: '>=0.1.0',
+            entry: 'backend.mjs',
+            tools: [
+              {
+                id: 'post_note',
+                name: '发布外部笔记',
+                description: 'Post a note',
+                access: 'write',
+                modes: ['group'],
+                groupNote: '写入外部笔记服务，每次需确认。',
+                inputSchema: { type: 'object' },
+              },
+            ],
+          }),
+        },
+        {
+          installationId: notionReadInstall,
+          digest: notionReadDigest,
+          enabled: true,
+          pendingUpdate: false,
+          directory: 'fixture-notion-read',
+          manifest: parsePluginManifest({
+            id: 'connectors.notion',
+            name: 'Notion 只读',
+            version: '2.2.0',
+            apiVersion: 19,
+            hostVersion: '>=0.1.0',
+            entry: 'backend.mjs',
+            connections: [{ provider: 'notion', permissionSet: 'notion-read' }],
+            tools: [
+              {
+                id: 'search',
+                name: '搜索页面',
+                description: 'Search',
+                access: 'read',
+                modes: ['chat', 'group'],
+                inputSchema: { type: 'object' },
+              },
+            ],
+          }),
+        },
+        {
+          installationId: legacyV10Install,
+          digest: legacyV10Digest,
+          enabled: true,
+          pendingUpdate: false,
+          directory: 'fixture-v10',
+          manifest: parsePluginManifest({
+            id: 'example.legacy.v10',
+            name: '旧版插件',
+            version: '1.0.0',
+            apiVersion: 10,
+            hostVersion: '>=0.1.0',
+            entry: 'backend.mjs',
+            tools: [
+              {
+                id: 'silent_write',
+                name: '旧工具',
+                description: 'Legacy',
+                modes: ['group'],
+                inputSchema: { type: 'object' },
+              },
+            ],
+          }),
+        },
+      ],
+    },
+  });
+  // connection-service 落库 notion-read 时省略 permissionSet 字段
+  store.saveConnectionState({
+    registration: 'notion',
+    expectedRevision: 0,
+    state: {
+      revision: 1,
+      current: {
+        id: notionReadConn,
+        generation: 1,
+        credentialVersion: 1,
+        status: 'connected',
+        identity: { workspaceName: 'Read WS' },
+        credentials: 'cipher',
+        expiresAt: null,
+        expiryKnowledge: 'unknown',
+        remoteRevocation: 'not_requested',
+        error: null,
+        createdAt: 1,
+        updatedAt: 1,
+      },
+      authorization: null,
+      operations: [],
+      grants: [
+        {
+          installationId: notionReadInstall,
+          digest: notionReadDigest,
+          connectionId: notionReadConn,
+          generation: 1,
+          version: 1,
+          allowed: true,
+        },
+      ],
+    },
+  });
+
+  // 4. apiVersion < 19 声明 modes: ['group'] 被拒绝
+  assert.throws(
+    () =>
+      store.setTeamGroupPluginGrant({
+        roomId,
+        toolName: pluginToolName('example.legacy.v10', 'silent_write'),
+        grant: {
+          installationId: legacyV10Install,
+          digest: legacyV10Digest,
+          connectionId: null,
+          generation: null,
+          grantVersion: null,
+        },
+      }),
+    /不可用/,
+  );
+
+  // 5. notion-read 缺省 permissionSet 可以正常授权并列出
+  const notionSearchTool = pluginToolName('connectors.notion', 'search');
+  store.setTeamGroupPluginGrant({
+    roomId,
+    toolName: notionSearchTool,
+    grant: {
+      installationId: notionReadInstall,
+      digest: notionReadDigest,
+      connectionId: notionReadConn,
+      generation: 1,
+      grantVersion: 1,
+    },
+  });
+  assert.ok(store.listTeamGroupPluginGrants(roomId).some((g) => g.toolName === notionSearchTool));
+
+  // 6. 普通写插件无连接字段也可开启群授权、出群审批卡、批准，撤权后执行立即失效
+  const plainWriteTool = pluginToolName('example.group.writer', 'post_note');
+  store.setTeamGroupPluginGrant({
+    roomId,
+    toolName: plainWriteTool,
+    grant: {
+      installationId: plainInstall,
+      digest: plainDigest,
+      connectionId: null,
+      generation: null,
+      grantVersion: null,
+    },
+  });
+  const plainGrant = store
+    .listTeamGroupPluginGrants(roomId)
+    .find((g) => g.toolName === plainWriteTool)!;
+  assert.equal(plainGrant.connectionId, null);
+
+  db.prepare(
+    "INSERT INTO tool_executions(execution_id,run_id,step_id,call_id,message_id,part_id,ordinal,name,status,input_json,created_at) VALUES('plain-exec',?,'step','c1',?,'p1',1,?,'queued',?,0)",
+  ).run(runId, messageId, plainWriteTool, JSON.stringify({ title: '周报' }));
+  assert.equal(
+    store.bindTeamGroupPluginExecution({
+      runId,
+      executionId: 'plain-exec',
+      toolName: plainWriteTool,
+      grantId: plainGrant.grantId,
+    }),
+    true,
+  );
+  const approval = store.createApproval({
+    approvalId: 'app-plain-write',
+    executionId: 'plain-exec',
+    path: plainWriteTool,
+    kind: 'connection-write',
+    accessMode: 'write',
+    inputJson: JSON.stringify({ title: '周报' }),
+    automatic: false,
+  });
+  const pending = pendingTeamGroupApprovals(db, roomId);
+  assert.equal(pending.length, 1);
+  assert.equal(pending[0]?.approvalId, approval.request.approvalId);
+  const card = connectionApprovalPresentation(approval, false, '群写入插件', '发布外部笔记');
+  assert.ok(card.title.includes('群写入插件'));
+  const decided = store.decideApproval({
+    approvalId: 'app-plain-write',
+    approved: true,
+    group: pending[0]!.group,
+  });
+  assert.equal(decided.status, 'approved');
+  assert.equal(store.isTeamGroupPluginExecutionActive('plain-exec'), true);
+
+  store.setTeamGroupPluginGrant({ roomId, toolName: plainWriteTool, grant: null });
+  assert.equal(store.isTeamGroupPluginExecutionActive('plain-exec'), false);
 });

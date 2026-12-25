@@ -1,13 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
-import type { ConnectionGrantIdentity } from '../../application/ports/plugin-store.ts';
 import type {
   TeamGroupPluginGrant,
+  TeamGroupPluginGrantIdentity,
   TeamGroupPluginStore,
 } from '../../application/ports/team-group-plugin-store.ts';
-import { groupConnectorForTool } from '../../application/connections/providers/group-connector-tools.ts';
-import { isConnectionWriteTool } from '../../application/connections/providers/connection-operations.ts';
+import { pluginToolName } from '../../harness/ports/plugin-tool-name.ts';
 import type { Registration } from '../../shared/contracts/connections.ts';
+import { pluginRecordSchema, type PluginRecord } from '../../shared/contracts/plugin-management.ts';
+import { isConnectorPluginManifest } from '../../shared/contracts/plugin-manifest.ts';
 import { fail } from './errors.ts';
 
 export const connectionStateTable = (registration?: Registration) =>
@@ -27,47 +28,132 @@ const grantFields = `g.room_id AS roomId,g.tool_name AS toolName,g.grant_id AS g
   g.installation_id AS installationId,g.digest,g.connection_id AS connectionId,
   g.generation,g.grant_version AS grantVersion`;
 
-function ordinaryGrant(db: DatabaseSync, name: string): ConnectionGrantIdentity | undefined {
-  const found = groupConnectorForTool(name);
-  if (!found) return undefined;
-  const { spec, toolId } = found;
-  return db
+interface ResolvedGroupTool {
+  pluginId: string;
+  registration?: Registration;
+  identity?: TeamGroupPluginGrantIdentity;
+}
+
+function listStoredPlugins(db: DatabaseSync): PluginRecord[] {
+  const row = db.prepare('SELECT payload FROM plugin_settings WHERE singleton=1').get() as
+    { payload?: string } | undefined;
+  if (!row?.payload) return [];
+  try {
+    const parsed = JSON.parse(row.payload) as { plugins?: unknown };
+    if (!Array.isArray(parsed.plugins)) return [];
+    const records: PluginRecord[] = [];
+    for (const item of parsed.plugins) {
+      const checked = pluginRecordSchema.safeParse(item);
+      if (checked.success) records.push(checked.data);
+    }
+    return records;
+  } catch {
+    return [];
+  }
+}
+
+function readConnectionGrant(
+  db: DatabaseSync,
+  registration: Registration,
+  permissionSet: string,
+  installationId: string,
+  digest: string,
+): TeamGroupPluginGrantIdentity | undefined {
+  const row = db
     .prepare(
-      `SELECT p.value->>'$.installationId' AS installationId,p.value->>'$.digest' AS digest,
-    v.value->>'$.connectionId' AS connectionId,v.value->>'$.generation' AS generation,
-    v.value->>'$.version' AS grantVersion
-    FROM ${connectionStateTable(spec.registration)} c, json_each(c.payload,'$.grants') v,
-      plugin_settings s,json_each(s.payload,'$.plugins') p,json_each(p.value,'$.manifest.tools') t
-    WHERE c.singleton=1 AND s.singleton=1 AND p.value->>'$.manifest.id'=? AND p.value->>'$.manifest.apiVersion'=10
-      AND p.value->>'$.enabled'=1 AND coalesce(p.value->>'$.pendingUpdate',0)=0 AND t.value->>'$.id'=? AND coalesce(t.value->>'$.access','read')=?
-      AND EXISTS(SELECT 1 FROM json_each(t.value,'$.modes') WHERE value='chat')
-      AND EXISTS(SELECT 1 FROM json_each(p.value,'$.manifest.connections') x WHERE x.value->>'$.provider'=? AND x.value->>'$.permissionSet'=?)
-      AND c.payload->>'$.current.status'='connected' AND c.payload->>'$.current.credentials' IS NOT NULL
-      AND v.value->>'$.allowed'=1 AND v.value->>'$.permissionSet'=?
-      AND v.value->>'$.installationId'=p.value->>'$.installationId' AND v.value->>'$.digest'=p.value->>'$.digest'
-      AND v.value->>'$.connectionId'=c.payload->>'$.current.id' AND v.value->>'$.generation'=c.payload->>'$.current.generation'`,
+      `SELECT v.value->>'$.connectionId' AS connectionId,
+        CAST(v.value->>'$.generation' AS INTEGER) AS generation,
+        CAST(v.value->>'$.version' AS INTEGER) AS grantVersion
+      FROM ${connectionStateTable(registration)} c, json_each(c.payload,'$.grants') v
+      WHERE c.singleton=1
+        AND c.payload->>'$.current.status'='connected'
+        AND c.payload->>'$.current.credentials' IS NOT NULL
+        AND v.value->>'$.allowed'=1
+        AND COALESCE(v.value->>'$.permissionSet', CASE WHEN ?='notion' THEN 'notion-read' END)=?
+        AND v.value->>'$.installationId'=?
+        AND v.value->>'$.digest'=?
+        AND v.value->>'$.connectionId'=c.payload->>'$.current.id'
+        AND v.value->>'$.generation'=c.payload->>'$.current.generation'`,
     )
-    .get(
-      spec.pluginId,
-      toolId,
-      isConnectionWriteTool(name) ? 'write' : 'read',
-      spec.registration,
-      spec.permissionSet,
-      spec.permissionSet,
-    ) as ConnectionGrantIdentity | undefined;
+    .get(registration, permissionSet, installationId, digest) as
+    { connectionId?: string; generation?: number; grantVersion?: number } | undefined;
+  if (
+    !row?.connectionId ||
+    typeof row.generation !== 'number' ||
+    typeof row.grantVersion !== 'number'
+  )
+    return undefined;
+  return {
+    installationId,
+    digest,
+    connectionId: row.connectionId,
+    generation: row.generation,
+    grantVersion: row.grantVersion,
+  };
+}
+
+/** 按已安装且启用的版本 19+ 插件清单解析声明支持群聊（modes 含 'group'）的工具及其当前授权身份。 */
+function resolveDeclaredGroupTool(
+  db: DatabaseSync,
+  toolName: string,
+): ResolvedGroupTool | undefined {
+  for (const plugin of listStoredPlugins(db)) {
+    const manifest = plugin.manifest;
+    if (
+      !plugin.enabled ||
+      plugin.pendingUpdate ||
+      !plugin.installationId ||
+      manifest.apiVersion < 19 ||
+      !('tools' in manifest)
+    )
+      continue;
+    const matched = manifest.tools.find(
+      (tool) =>
+        !tool.panelId &&
+        tool.modes.includes('group') &&
+        pluginToolName(manifest.id, tool.id) === toolName,
+    );
+    if (!matched) continue;
+    if (isConnectorPluginManifest(manifest)) {
+      const connection = manifest.connections[0]!;
+      const identity = readConnectionGrant(
+        db,
+        connection.provider,
+        connection.permissionSet,
+        plugin.installationId,
+        plugin.digest,
+      );
+      return {
+        pluginId: manifest.id,
+        registration: connection.provider,
+        ...(identity ? { identity } : {}),
+      };
+    }
+    return {
+      pluginId: manifest.id,
+      identity: {
+        installationId: plugin.installationId,
+        digest: plugin.digest,
+        connectionId: null,
+        generation: null,
+        grantVersion: null,
+      },
+    };
+  }
+  return undefined;
 }
 
 export function matchesGroupConnection(
-  left: ConnectionGrantIdentity,
-  right: ConnectionGrantIdentity | undefined,
+  left: TeamGroupPluginGrantIdentity,
+  right: TeamGroupPluginGrantIdentity | undefined,
 ) {
   return (
     !!right &&
     left.installationId === right.installationId &&
     left.digest === right.digest &&
-    left.connectionId === right.connectionId &&
-    left.generation === right.generation &&
-    left.grantVersion === right.grantVersion
+    (left.connectionId ?? null) === (right.connectionId ?? null) &&
+    (left.generation ?? null) === (right.generation ?? null) &&
+    (left.grantVersion ?? null) === (right.grantVersion ?? null)
   );
 }
 
@@ -90,10 +176,21 @@ function listGrants(db: DatabaseSync, roomId: string): TeamGroupPluginGrant[] {
     )
     .all(roomId);
   return rows.flatMap((row) => {
-    const found = groupConnectorForTool(String(row.toolName));
-    if (!found) return [];
-    const grant = { ...row, pluginId: found.spec.pluginId } as unknown as TeamGroupPluginGrant;
-    return matchesGroupConnection(grant, ordinaryGrant(db, grant.toolName)) ? [grant] : [];
+    const toolName = String(row.toolName);
+    const resolved = resolveDeclaredGroupTool(db, toolName);
+    if (!resolved) return [];
+    const grant: TeamGroupPluginGrant = {
+      roomId: String(row.roomId),
+      pluginId: resolved.pluginId,
+      toolName,
+      grantId: String(row.grantId),
+      installationId: String(row.installationId),
+      digest: String(row.digest),
+      connectionId: row.connectionId == null ? null : String(row.connectionId),
+      generation: row.generation == null ? null : Number(row.generation),
+      grantVersion: row.grantVersion == null ? null : Number(row.grantVersion),
+    };
+    return matchesGroupConnection(grant, resolved.identity) ? [grant] : [];
   });
 }
 
@@ -118,13 +215,13 @@ export function activeGroupPluginExecution(
         sessionId: string;
       })
     | undefined;
-  const found = row ? groupConnectorForTool(row.toolName) : undefined;
+  const resolved = row ? resolveDeclaredGroupTool(db, row.toolName) : undefined;
   if (
     !row ||
-    !found ||
-    (registration && found.spec.registration !== registration) ||
+    !resolved ||
+    (registration && resolved.registration !== registration) ||
     db.prepare(roomForLiveRun).get(row.runId)?.roomId !== row.roomId ||
-    !matchesGroupConnection(row, ordinaryGrant(db, row.toolName))
+    !matchesGroupConnection(row, resolved.identity)
   )
     return null;
   return row;
@@ -146,10 +243,7 @@ export function createTeamGroupPluginRepositories(db: DatabaseSync): {
   return {
     listTeamGroupPluginGrants: (roomId) => listGrants(db, roomId),
     setTeamGroupPluginGrant({ roomId, toolName, grant }) {
-      if (
-        !db.prepare('SELECT 1 FROM team_groups WHERE room_id=?').get(roomId) ||
-        !groupConnectorForTool(toolName)
-      )
+      if (!db.prepare('SELECT 1 FROM team_groups WHERE room_id=?').get(roomId))
         fail('team-group-plugin-unavailable', '群或工具不可用');
       if (!grant) {
         db.prepare('DELETE FROM team_group_plugin_grants WHERE room_id=? AND tool_name=?').run(
@@ -158,7 +252,9 @@ export function createTeamGroupPluginRepositories(db: DatabaseSync): {
         );
         return;
       }
-      if (!matchesGroupConnection(grant, ordinaryGrant(db, toolName)))
+      const resolved = resolveDeclaredGroupTool(db, toolName);
+      if (!resolved) fail('team-group-plugin-unavailable', '群或工具不可用');
+      if (!resolved.identity || !matchesGroupConnection(grant, resolved.identity))
         fail('team-group-plugin-unavailable', '工具或账号许可已变化');
       if (listGrants(db, roomId).some((existing) => existing.toolName === toolName)) return;
       db.prepare(
@@ -171,9 +267,9 @@ export function createTeamGroupPluginRepositories(db: DatabaseSync): {
         randomUUID(),
         grant.installationId,
         grant.digest,
-        grant.connectionId,
-        grant.generation,
-        grant.grantVersion,
+        grant.connectionId ?? null,
+        grant.generation ?? null,
+        grant.grantVersion ?? null,
       );
     },
     listTeamGroupRunPluginGrants(runId) {
