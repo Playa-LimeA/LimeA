@@ -445,7 +445,7 @@ test('全员发送原子校验预览，回执重试从已接收请求读回，�
   );
 });
 
-test('升级保留旧群的仅提及模式和历史，新群默认由首位可用成员回复', async (t) => {
+test('升级将未手动改过的旧默认群切为全员回复，保留手动设置与历史，新群默认所有人都回复', async (t) => {
   const db = new DatabaseSync(':memory:');
   t.after(() => db.close());
   const migrations = loadMigrations(fileURLToPath(new URL('./migrations', import.meta.url)));
@@ -476,19 +476,38 @@ test('升级保留旧群的仅提及模式和历史，新群默认由首位可�
     JSON.stringify(oldSend),
     oldSend.text,
   );
+  await migrate(migrations.filter(({ id }) => id <= '0136_world_transfer_days'));
+  db.exec(`
+    INSERT INTO team_groups(room_id,name,created_at,reply_mode,reply_mode_revision)
+      VALUES('room:default-member','默认单人群',6,'{"kind":"member"}',0);
+    INSERT INTO team_groups(room_id,name,created_at,reply_mode,reply_mode_revision)
+      VALUES('room:manual-mentions','手动仅提及群',7,'{"kind":"mentions"}',1);
+    INSERT INTO team_groups(room_id,name,created_at,reply_mode,reply_mode_revision)
+      VALUES('room:manual-member','手动指定群',8,'{"kind":"member","memberId":"a"}',1);
+  `);
   await migrate(migrations);
   const store = createRepositories(db);
   store.initializeCharacterLibrary([BLANK_CHARACTER_ID, 'a', 'b'].map(revision));
   store.teamRoster({ op: 'initialize', memberIds: ['ghost', 'b', 'a'], assistantMemberId: null });
   const execute = (command: TeamGroupRequest) => store.teamGroupCommand(command).result;
   const oldGroup = roomResult(execute(oldSend));
-  assert.deepEqual(oldGroup.replyMode, { kind: 'mentions' });
+  assert.deepEqual(oldGroup.replyMode, { kind: 'everyone' });
   assert.equal(oldGroup.replyModeRevision, 0);
   assert.deepEqual(
     oldGroup.messages.map(({ text }) => text),
     ['旧消息'],
   );
   assert.equal(oldGroup.batch, null);
+  assert.deepEqual(roomResult(execute({ op: 'open', roomId: 'room:default-member' })).replyMode, {
+    kind: 'everyone',
+  });
+  assert.deepEqual(roomResult(execute({ op: 'open', roomId: 'room:manual-mentions' })).replyMode, {
+    kind: 'mentions',
+  });
+  assert.deepEqual(roomResult(execute({ op: 'open', roomId: 'room:manual-member' })).replyMode, {
+    kind: 'member',
+    memberId: 'a',
+  });
   const created = execute({
     op: 'create',
     name: '新群',
@@ -496,7 +515,7 @@ test('升级保留旧群的仅提及模式和历史，新群默认由首位可�
   });
   assert.equal(created.kind, 'departments');
   const group = created.departments.find(({ id }) => id === created.createdRoomId)!;
-  assert.deepEqual(group.replyMode, { kind: 'member' });
+  assert.deepEqual(group.replyMode, { kind: 'everyone' });
   const posted = roomResult(
     execute({
       ...oldSend,
@@ -505,42 +524,49 @@ test('升级保留旧群的仅提及模式和历史，新群默认由首位可�
       audience: {
         kind: 'default',
         expectedRevision: group.replyModeRevision,
-        expectedMemberIds: ['b'],
+        expectedMemberIds: ['b', 'a'],
       },
     }),
   );
   assert.deepEqual(
     posted.messages[0]?.replies.map(({ characterId }) => characterId),
-    ['b'],
+    ['b', 'a'],
   );
 });
 
 test('默认收件意图检查群模式及名单，已有回执与显式点名不受模式变更影响', async (t) => {
   const { execute, open, send } = await fixture(t);
-  const setEveryone = {
+  const setMentions = {
     op: 'setReplyMode',
     roomId: mainRoom,
     expectedRevision: 0,
-    replyMode: { kind: 'everyone' },
+    replyMode: { kind: 'mentions' },
   } as const;
-  departmentResult(execute(setEveryone));
+  departmentResult(execute(setMentions));
   const stale = { kind: 'error', code: 'team-group-reply-mode-changed' };
-  assert.deepEqual(execute(setEveryone), stale);
+  assert.deepEqual(execute(setMentions), stale);
   assert.deepEqual(
-    send('旧窗口的草稿', { kind: 'default', expectedRevision: 0, expectedMemberIds: [] }),
+    send('旧窗口的草稿', {
+      kind: 'default',
+      expectedRevision: 0,
+      expectedMemberIds: ['a', 'b', 'c', 'd'],
+    }),
     stale,
+  );
+  departmentResult(
+    execute({ ...setMentions, expectedRevision: 1, replyMode: { kind: 'everyone' } }),
   );
   const request: TeamGroupRequest = {
     op: 'send',
     roomId: mainRoom,
     requestKey: randomUUID(),
     text: '早上好',
-    audience: { kind: 'default', expectedRevision: 1, expectedMemberIds: ['a', 'b', 'c', 'd'] },
+    audience: { kind: 'default', expectedRevision: 2, expectedMemberIds: ['a', 'b', 'c', 'd'] },
   };
   assert.deepEqual(
     execute({
       ...request,
-      audience: { kind: 'default', expectedRevision: 1, expectedMemberIds: ['a'] },
+      audience: { kind: 'default', expectedRevision: 2, expectedMemberIds: ['a'] },
     }),
     { kind: 'error', code: 'team-group-members-changed' },
   );
@@ -550,7 +576,7 @@ test('默认收件意图检查群模式及名单，已有回执与显式点名�
     ['a', 'b', 'c', 'd'],
   );
   departmentResult(
-    execute({ ...setEveryone, expectedRevision: 1, replyMode: { kind: 'member', memberId: 'c' } }),
+    execute({ ...setMentions, expectedRevision: 2, replyMode: { kind: 'member', memberId: 'c' } }),
   );
   assert.deepEqual(roomResult(execute(request)).messages, accepted.messages);
   const { id: batchId, generation } = accepted.batch!;
@@ -560,7 +586,7 @@ test('默认收件意图检查群模式及名单，已有回执与显式点名�
     explicit.messages[1]?.replies.map(({ characterId }) => characterId),
     ['b'],
   );
-  assert.equal(open().replyModeRevision, 2);
+  assert.equal(open().replyModeRevision, 3);
 });
 
 test('自动选择占用批次并固定公开历史，移出再加入也无法进入原回复名单', async (t) => {

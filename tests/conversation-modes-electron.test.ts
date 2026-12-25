@@ -990,14 +990,14 @@ test(
           .count(),
         0,
       );
-      await expectDelivery(`请${roster[0]}回复`);
+      await expectDelivery('请所有人回复（共 4 位）');
       await sendPlain(defaultQuestion);
       await waitForReplies(defaultQuestion);
-      assert.deepEqual(await lastSpeakers(), [roster[0]]);
-      assert.equal(requests.length, 1);
+      assert.deepEqual(await lastSpeakers(), roster);
+      assert.equal(requests.length, roster.length);
 
       const userRow = log().locator('.team-group-user-row').last();
-      const memberRow = replyRows().last();
+      const memberRow = replyRows().first();
       const userArrow = userRow.locator('.team-group-reply-button');
       const memberArrow = memberRow.locator('.team-group-reply-button');
       const opacity = (arrow: typeof userArrow) =>
@@ -1393,11 +1393,6 @@ test(
       await details().getByRole('tab', { name: '群聊设置', exact: true }).click();
       await details()
         .getByRole('tabpanel', { name: '群聊设置' })
-        .getByRole('button', { name: /^回复模式/ })
-        .press('Enter');
-      await page.getByRole('menuitemradio', { name: '所有人都回复', exact: true }).press('Enter');
-      await details()
-        .getByRole('tabpanel', { name: '群聊设置' })
         .getByRole('button', { name: '回复模式：所有人都回复' })
         .waitFor();
       await details().getByRole('button', { name: '关闭部门详情' }).click();
@@ -1607,6 +1602,12 @@ test('群角色安排定时跟进并显示回执、受众头像、启停和群�
       if (groups.kind !== 'departments') throw new Error('Group directory unavailable');
       const group = groups.departments.find((item) => item.name === name);
       if (!group) throw new Error('Group was not created');
+      await window.limea.teamGroup({
+        op: 'setReplyMode',
+        roomId: group.id,
+        replyMode: { kind: 'member', memberId: group.eligibleMemberIds[0] },
+        expectedRevision: group.replyModeRevision,
+      });
       const cards = await window.limea.characterLibrary({ type: 'list' });
       return {
         id: group.id,

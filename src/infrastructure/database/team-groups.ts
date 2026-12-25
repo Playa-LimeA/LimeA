@@ -381,7 +381,7 @@ export function createTeamGroupRepositories(
 
   function insertDepartment(
     { id, name, createdAt, memberIds }: LegacyTeamGroupDepartment,
-    mode: TeamGroupReplyMode = { kind: 'mentions' },
+    mode: TeamGroupReplyMode = { kind: 'everyone' },
   ) {
     db.prepare('INSERT INTO team_groups(room_id,name,created_at,reply_mode) VALUES(?,?,?,?)').run(
       id,
@@ -1015,7 +1015,7 @@ export function createTeamGroupRepositories(
           const roomId = 'room:' + randomUUID();
           insertDepartment(
             { id: roomId, name: input.name, memberIds: ids, createdAt: Date.now() },
-            { kind: 'member' },
+            { kind: 'everyone' },
           );
           changedRoomIds.push(roomId);
           return { kind: 'departments', departments: departments(), createdRoomId: roomId };
