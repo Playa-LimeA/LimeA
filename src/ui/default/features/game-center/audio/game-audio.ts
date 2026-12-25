@@ -4,8 +4,8 @@ import type { GameAudioSettings } from './audio-settings';
 /** 压低背景音乐的原因：正在朗读、对局已暂停。只要还有一个原因在，音乐就保持压低。 */
 export type DuckReason = 'speech' | 'paused';
 
-export interface GameAudio {
-  play(cue: SfxCue): void;
+export interface GameAudio<Cue extends string = SfxCue> {
+  play(cue: Cue): void;
   music(track: string | null): void;
   duck(reason: DuckReason, on: boolean): void;
   apply(settings: GameAudioSettings): void;
@@ -41,17 +41,17 @@ function bytesOf(dataUrl: string): ArrayBuffer {
  * 直接改元素音量做淡入淡出和压低，不接进 AudioContext。
  * 任何素材出错都只让那一个声音不响，不抛错、不重试。
  */
-export function createGameAudio(options: {
-  sfx: Record<SfxCue, string>;
-  sfxGain?: Partial<Record<SfxCue, number>>;
+export function createGameAudio<Cue extends string = SfxCue>(options: {
+  sfx: Record<Cue, string>;
+  sfxGain?: Partial<Record<Cue, number>>;
   music: Record<string, string>;
   settings: GameAudioSettings;
-}): GameAudio {
+}): GameAudio<Cue> {
   let settings = options.settings;
   let disposed = false;
   let context: AudioContext | null | undefined;
   let sfxOutput: GainNode | undefined;
-  const buffers = new Map<SfxCue, Promise<AudioBuffer | null>>();
+  const buffers = new Map<Cue, Promise<AudioBuffer | null>>();
 
   const channels = new Map<string, MusicChannel>();
   let current: string | null = null;
@@ -75,7 +75,7 @@ export function createGameAudio(options: {
     return context;
   }
 
-  function buffer(cue: SfxCue, ctx: AudioContext): Promise<AudioBuffer | null> {
+  function buffer(cue: Cue, ctx: AudioContext): Promise<AudioBuffer | null> {
     let loaded = buffers.get(cue);
     if (!loaded) {
       loaded = ctx.decodeAudioData(bytesOf(options.sfx[cue])).catch(() => null);
@@ -84,13 +84,14 @@ export function createGameAudio(options: {
     return loaded;
   }
 
-  function play(cue: SfxCue): void {
+  function play(cue: Cue): void {
     if (disposed || !settings.sfx || settings.sfxVolume <= 0 || hidden) return;
     const ctx = audioContext();
     if (!ctx || !sfxOutput) return;
     if (ctx.state === 'suspended') void ctx.resume().catch(() => undefined);
     void buffer(cue, ctx).then((decoded) => {
-      if (!decoded || disposed || !sfxOutput) return;
+      if (!decoded || disposed || !sfxOutput || !settings.sfx || !settings.sfxVolume || hidden)
+        return;
       const source = ctx.createBufferSource();
       source.buffer = decoded;
       const gain = ctx.createGain();
@@ -196,7 +197,7 @@ export function createGameAudio(options: {
       if (disposed) return;
       settings = next;
       if (sfxOutput && context)
-        sfxOutput.gain.setTargetAtTime(next.sfxVolume, context.currentTime, 0.05);
+        sfxOutput.gain.setTargetAtTime(next.sfx ? next.sfxVolume : 0, context.currentTime, 0.05);
       kick();
     },
     dispose() {
