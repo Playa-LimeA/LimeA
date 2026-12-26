@@ -3013,13 +3013,6 @@ body[data-sidebar-resizing='true'] * {
   background: var(--surface-hover);
   color: var(--subtle-foreground);
 }
-.cy-composer .cy-composer__actions .cy-composer__steer-button:enabled {
-  background: var(--surface-hover);
-  color: var(--foreground);
-}
-.cy-composer .cy-composer__actions .cy-composer__steer-button:enabled:hover {
-  background: color-mix(in oklab, var(--foreground) 14%, var(--surface-hover));
-}
 .cy-composer__actions svg {
   width: var(--ui-icon-sm);
   height: var(--ui-icon-sm);

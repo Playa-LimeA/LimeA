@@ -325,6 +325,15 @@ export function ChatComposer({
   const attachable = Boolean(attachments) && !command;
   const hasAttachments = attachable && Boolean(attachments?.submission);
   const attachmentsBusy = attachable && Boolean(attachments?.uploading);
+  const submitDisabled =
+    sendBlocked ||
+    attachmentsBusy ||
+    Boolean(missingPlugin) ||
+    (!command && !value.trim() && !hasAttachments);
+  // 只有可提交的草稿才占用停止按钮的位置；此时仍能从加号菜单停止并保留草稿。
+  const runningTarget =
+    Boolean(command) || enqueueing || (acceptingSteer && !inputContext && Boolean(value.trim()));
+  const showStop = isRunning && (submitDisabled || !runningTarget);
   const [dropping, setDropping] = useState(false);
   const submit = async (content: string) => {
     if (
@@ -435,6 +444,7 @@ export function ChatComposer({
                 )}
                 <KnowledgeMessageSender
                   onPickAttachment={attachable ? () => void attachments!.pick() : undefined}
+                  stopMenuLabel={isRunning && !showStop ? stopLabel : undefined}
                   key={draftId}
                   focusRequest={focusRequest}
                   suggestion={suggestion}
@@ -536,53 +546,30 @@ export function ChatComposer({
                         )}
                         {nativeExecution && control}
                         <div className="cy-composer__actions">
-                          {command ? (
+                          {showStop ? (
+                            <components.LoadingButton
+                              icon={
+                                <Square aria-hidden="true" className="chat-composer-stop-glyph" />
+                              }
+                              disabled={false}
+                              aria-label={stopLabel}
+                            />
+                          ) : command ? (
                             <button
                               type="button"
                               className="conversation-command-send"
-                              disabled={
-                                commandBlocked ||
-                                skillSendBlocked ||
-                                Boolean(missingPlugin) ||
-                                commandUnconfirmed ||
-                                isSending ||
-                                isSelectingModel ||
-                                isChoosingWorkspace
-                              }
+                              disabled={submitDisabled}
                               aria-label={sendLabel}
                               onClick={() => void submit(value)}
                             >
                               <ArrowUp aria-hidden="true" className="size-icon-md" />
                             </button>
                           ) : (
-                            (!isRunning ||
-                              (enqueueing && (value.trim() || hasAttachments)) ||
-                              (acceptingSteer && !inputContext && value.trim())) && (
-                              <components.SendButton
-                                data-main-submit={!isRunning && !command ? 'true' : undefined}
-                                icon={<ArrowUp aria-hidden="true" />}
-                                disabled={
-                                  !executionReady ||
-                                  commandUnconfirmed ||
-                                  isSending ||
-                                  attachmentsBusy ||
-                                  skillSendBlocked ||
-                                  Boolean(missingPlugin) ||
-                                  (!value.trim() && !hasAttachments)
-                                }
-                                className={isRunning ? 'cy-composer__steer-button' : ''}
-                                aria-label={sendLabel}
-                              />
-                            )
-                          )}
-                          {isRunning && (
-                            <components.LoadingButton
-                              icon={
-                                <Square aria-hidden="true" className="chat-composer-stop-glyph" />
-                              }
-                              // 等待子任务时 Sender 允许发送追加要求，但整轮仍可停止。
-                              disabled={false}
-                              aria-label={stopLabel}
+                            <components.SendButton
+                              data-main-submit={!isRunning && !command ? 'true' : undefined}
+                              icon={<ArrowUp aria-hidden="true" />}
+                              disabled={submitDisabled}
+                              aria-label={sendLabel}
                             />
                           )}
                         </div>

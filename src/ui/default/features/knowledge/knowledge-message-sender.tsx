@@ -163,6 +163,7 @@ type Props = Omit<SenderProps, 'footer' | 'prefix' | 'suffix'> & {
   suggestion?: ComposerSuggestion;
   onRestoreDraft(value: ComposerHistoryValue): void;
   onPickAttachment?: (() => void) | undefined;
+  stopMenuLabel?: string | undefined;
   renderToolbar(addMenu: ReactNode, actions: Parameters<SenderFooter>[1]): ReactNode;
 };
 
@@ -178,6 +179,7 @@ export function KnowledgeMessageSender({
   focusRequest,
   suggestion,
   onPickAttachment,
+  stopMenuLabel,
   renderToolbar,
   ...props
 }: Props) {
@@ -408,6 +410,8 @@ export function KnowledgeMessageSender({
       onChoose={chooseOption}
       onRestoreFocus={focusEditor}
       onPickAttachment={onPickAttachment}
+      stopLabel={stopMenuLabel}
+      onStop={props.onCancel}
       onOpenChange={(open) => {
         if (open && (disabled || composing.current)) return;
         if (open) {

@@ -370,8 +370,8 @@ test(
       );
       await waitUntil(async () => requests.some((request) => request.includes('_HOLD_MAIN_')));
       const requestsBeforeDraft = requests.length;
+      assert.ok(await root().getByRole('button', { name: '停止', exact: true }).isVisible());
       await input().fill('运行中暂存的正文');
-      await input().press('Enter');
       assert.equal(await input().inputValue(), '运行中暂存的正文');
       assert.equal(requests.length, requestsBeforeDraft);
       assert.equal(
@@ -382,17 +382,26 @@ test(
         ),
         false,
       );
-      assert.ok(await root().getByRole('button', { name: '停止', exact: true }).isVisible());
+      assert.equal(await composer().locator('.cy-composer__actions button').count(), 1);
+      assert.ok(await root().getByRole('button', { name: '加入队列', exact: true }).isVisible());
+      assert.equal(await root().getByRole('button', { name: '停止', exact: true }).count(), 0);
       await input().fill('');
+      assert.ok(await root().getByRole('button', { name: '停止', exact: true }).isVisible());
       await openCommands();
       assert.equal(await command('压缩上下文').getAttribute('aria-disabled'), 'true');
       await command('侧边对话').click();
       await input().focus();
       await page.keyboard.press('End');
       await page.keyboard.insertText('主聊运行中的侧聊问题');
-      assert.ok(
-        await root().getByRole('button', { name: '停止当前主聊', exact: true }).isVisible(),
+      assert.equal(await composer().locator('.cy-composer__actions button').count(), 1);
+      assert.equal(await root().getByRole('button', { name: '停止', exact: true }).count(), 0);
+      assert.equal(
+        await root().getByRole('button', { name: '停止当前主聊', exact: true }).count(),
+        0,
       );
+      await add.click();
+      await addMenu.getByRole('menuitem', { name: '停止当前主聊', exact: true }).waitFor();
+      await page.keyboard.press('Escape');
       await root().getByRole('button', { name: '发送到侧聊', exact: true }).click();
       await waitUntil(() =>
         page.evaluate(async () =>
@@ -401,6 +410,7 @@ test(
           ).some((record) => record.content === '主聊运行中的侧聊问题' && record.bodyDispatched),
         ),
       );
+      assert.ok(await root().getByRole('button', { name: '停止', exact: true }).isVisible());
       assert.equal(await root().locator('.side-chat textarea').inputValue(), '尚未发送的侧聊草稿');
       await page.waitForFunction(() => !document.querySelector('.side-chat-focus'));
       await root().locator('.side-chat').getByText('侧聊回答', { exact: true }).waitFor();
@@ -518,7 +528,31 @@ test(
       await page.keyboard.press('Enter');
       await page.locator('.conversation-command-menu').waitFor({ state: 'detached' });
       assert.equal(await composer().locator('.conversation-command-chip').innerText(), '分支对话');
-      await page.evaluate((id) => window.limea.cancelRun(id), runId);
+      // 插件缺失时分支草稿无法发送，仍能原地停止主聊且保留命令和正文。
+      await input().focus();
+      await page.keyboard.press('End');
+      await page.keyboard.insertText('保留这段草稿 [@缺失插件](plugin://missing-test-plugin)');
+      await root()
+        .getByText(/当前无法使用「缺失插件」/)
+        .waitFor();
+      const stopMain = composer().getByRole('button', { name: '停止当前主聊', exact: true });
+      assert.equal(await composer().locator('.cy-composer__actions button').count(), 1);
+      assert.ok(await stopMain.isEnabled());
+      await stopMain.click();
+      await waitUntil(() =>
+        page.evaluate(
+          async (id) =>
+            !(await window.limea.listMessages({ sessionId: 'composer-source' })).items.some(
+              (message) => message.runId === id && message.status === 'partial',
+            ),
+          runId,
+        ),
+      );
+      await composer().getByText('分支对话', { exact: true }).waitFor();
+      assert.match(await input().innerText(), /保留这段草稿/);
+      assert.ok(
+        await composer().getByRole('button', { name: '发送到分支', exact: true }).isDisabled(),
+      );
 
       const readCommand = (requestKey: string) =>
         page.evaluate(

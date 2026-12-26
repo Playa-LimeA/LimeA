@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState, type KeyboardEvent } from 'react';
 import { Input, Menu, Popover, SearchField, SubmenuTrigger } from 'react-aria-components';
-import { ChevronRight, Paperclip, Plus, Puzzle, Search, Sparkle, Zap } from 'lucide-react';
+import { ChevronRight, Paperclip, Plus, Puzzle, Search, Sparkle, Square, Zap } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import {
   Dropdown,
@@ -199,9 +199,13 @@ export function ComposerAddMenu({
   onChoose,
   onRestoreFocus,
   onPickAttachment,
+  stopLabel,
+  onStop,
 }: {
   /** 打开系统选择框添加附件；未提供时入口保持禁用。 */
   onPickAttachment?: (() => void) | undefined;
+  stopLabel?: string | undefined;
+  onStop?: (() => void) | undefined;
   open: boolean;
   disabled: boolean;
   options: readonly ComposerMenuOption[];
@@ -298,6 +302,20 @@ export function ComposerAddMenu({
               </SubmenuTrigger>
             );
           })}
+          {stopLabel && onStop && (
+            <>
+              <DropdownDivider />
+              <DropdownItem
+                id="stop"
+                className="composer-add-item"
+                textValue={stopLabel}
+                onAction={onStop}
+              >
+                <Square aria-hidden="true" className="size-icon-md" />
+                <span>{stopLabel}</span>
+              </DropdownItem>
+            </>
+          )}
         </DropdownMenu>
       </Dropdown>
     </div>

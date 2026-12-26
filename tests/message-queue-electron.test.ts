@@ -431,6 +431,7 @@ test(
         assert.equal(await create.isDisabled(), true);
         await editor.getByLabel('名称', { exact: true }).fill('前后端项目');
         await addFolders.click();
+        await editor.getByTitle(paths[0], { exact: true }).waitFor();
         assert.equal(
           await editor
             .locator('li')
@@ -696,16 +697,18 @@ test(
       await composer.fill('之后再做');
       await composer.press('Enter');
       await queue.getByText('之后再做').waitFor();
+      const stop = page.getByRole('button', { name: '停止', exact: true });
+      assert.equal(await stop.getAttribute('title'), null);
       await composer.fill('停止时保留的草稿');
       assert.equal(
         await page.getByRole('button', { name: '加入队列', exact: true }).isEnabled(),
         true,
       );
-      const stop = page.getByRole('button', { name: '停止', exact: true });
-      assert.equal(await stop.getAttribute('title'), null);
-      await stop.click();
-      assert.equal(await composer.inputValue(), '停止时保留的草稿');
+      assert.equal(await page.getByRole('button', { name: '停止', exact: true }).count(), 0);
+      await add.click();
+      await page.getByRole('menuitem', { name: '停止', exact: true }).click();
       await queue.getByText('已停止，排队消息暂停发送').waitFor();
+      assert.equal(await composer.inputValue(), '停止时保留的草稿');
       // 模型响应仍被测试夹具阻塞，暂停队列本身无法让本轮结束。
       await waitFor(async (sessionId) => {
         const { queue } = await window.limea.sessionInput({ action: 'snapshot', sessionId });
