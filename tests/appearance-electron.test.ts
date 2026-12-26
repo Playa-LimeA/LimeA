@@ -208,8 +208,11 @@ test('个人资料独占活动热力图，封面与昵称跨模式和重启保�
       .getByRole('button', { name: '朋友圈', exact: true })
       .click();
     const momentsSettings = page.locator('.moments-settings:visible');
-    await momentsSettings.getByRole('switch').click();
+    await momentsSettings.getByRole('switch', { name: '启用朋友圈', exact: true }).click();
     await momentsSettings.getByRole('button', { name: '查看朋友圈' }).click();
+    const consent = page.getByRole('dialog', { name: '允许角色互相点赞与评论' });
+    await consent.getByRole('button', { name: '暂不开启' }).click();
+    await consent.waitFor({ state: 'hidden' });
     const momentsCover = page.locator('.mom-cover[data-cover-count="1"]:visible');
     assert.equal(await momentsCover.locator('img').getAttribute('src'), custom);
     await page.locator('.cy-mode-switch__label:visible').getByText('Chat', { exact: true }).click();
