@@ -1,5 +1,5 @@
 import { readFile, readdir } from 'node:fs/promises';
-import { join } from 'node:path';
+import { join, win32 } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { createHash } from 'node:crypto';
 import { MXC_VERSION } from '../../shared/sandbox/mxc-version.ts';
@@ -8,6 +8,41 @@ import type * as Mxc from '../../../node_modules/.cache/limea-mxc/sdk/dist/v1/in
 
 export type MxcSdk = typeof Mxc;
 export type MxcRequest = Mxc.ContainerRequest;
+
+/**
+ * MXC SDK 模块加载时会执行 Windows 专用的 `whoami /user /fo csv /nh`。
+ * 若当前进程 PATH 中 Git Bash / GNU coreutils 排在 System32 前面，GNU `whoami`
+ * 会因不识别 `/user` 向 stderr 打印用法错误。加载模块期间临时将 System32 置顶后恢复。
+ */
+export async function withWindowsSystem32First<T>(
+  run: () => Promise<T>,
+  env: NodeJS.ProcessEnv = process.env,
+  platform: NodeJS.Platform = process.platform,
+): Promise<T> {
+  if (platform !== 'win32') return run();
+  const pathKey = Object.keys(env).find((key) => key.toLowerCase() === 'path') ?? 'PATH';
+  const systemRoot =
+    Object.entries(env).find(([key]) => key.toLowerCase() === 'systemroot')?.[1] || 'C:\\Windows';
+  const system32 = win32.join(systemRoot, 'System32');
+  const previous = env[pathKey];
+  const normalize = (value: string) =>
+    value
+      .trim()
+      .replace(/[\\/]+$/, '')
+      .toLowerCase();
+  const first = previous
+    ?.split(';')
+    .map((entry) => entry.trim())
+    .find(Boolean);
+  if (first && normalize(first) === normalize(system32)) return run();
+  env[pathKey] = previous ? `${system32};${previous}` : system32;
+  try {
+    return await run();
+  } finally {
+    if (previous === undefined) delete env[pathKey];
+    else env[pathKey] = previous;
+  }
+}
 export async function loadMxcRuntime(resources: string): Promise<MxcSdk> {
   if (process.platform !== 'win32' || process.arch !== 'x64')
     throw new CommandError('PLATFORM_UNVERIFIED');
@@ -58,9 +93,12 @@ export async function loadMxcRuntime(resources: string): Promise<MxcSdk> {
   }
   try {
     process.env['MXC_FFI_DIR'] = native;
-    const sdk = (await import(
-      /* @vite-ignore */ pathToFileURL(join(resources, 'sdk/dist/v1/index.js')).href
-    )) as MxcSdk;
+    const sdk = await withWindowsSystem32First(
+      () =>
+        import(
+          /* @vite-ignore */ pathToFileURL(join(resources, 'sdk/dist/v1/index.js')).href
+        ) as Promise<MxcSdk>,
+    );
     const facts = sdk.probe();
     if (
       facts.tier !== 'base-container' ||
