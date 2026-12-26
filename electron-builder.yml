@@ -37,10 +37,12 @@ asarUnpack:
   - out/main/sandbox-resources/mxc/native/**
   - out/main/sandbox-resources/command-native/**
   - out/main/search-resources/**
-# 运行时按 process.resourcesPath/icon.png 读取窗口图标，所以要在 asar 之外单独放一份。
+# 窗口、托盘和 Windows 桌面快捷方式需要可直接读取的图标文件。
 extraResources:
   - from: resources/icon.png
     to: icon.png
+  - from: resources/app-icons
+    to: app-icons
 win:
   target: nsis
   # 仅用于生成 app-update.yml 和 latest.yml。运行时始终使用签名清单提供者。

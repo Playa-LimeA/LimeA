@@ -21,6 +21,7 @@ import { Input } from '../../components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '../../components/ui/popover';
 import { Slider } from '../../components/ui/slider';
 import { Select } from '../../components/ui/select';
+import { AppIconPicker } from './app-icon-picker';
 
 type TypographyFieldKey = keyof MarkdownTypography;
 type ThemeColorKey = 'shellCanvasColor' | 'backgroundColor' | 'panelColor';
@@ -285,6 +286,7 @@ export function AppearanceSettingsPage() {
             {t('settings.appearanceDescription')}
           </p>
         </header>
+        <AppIconPicker />
         <h2 className="settings-preference-heading">
           <Palette aria-hidden="true" />
           {t('settings.accentColorSection')}

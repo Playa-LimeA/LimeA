@@ -29,13 +29,13 @@ export function createWindowManager(options: {
   isQuitting: () => boolean;
   stateFilePath: string;
   onStateError: (error: unknown) => void;
-  iconPath?: string;
+  getIcon?: () => Electron.NativeImage;
   onWindowCreated?: (window: BrowserWindow) => void;
   browserWebviewArgument?: string;
   prepareSession?: (session: Electron.Session) => void;
   readBackgroundColor?: () => Promise<string>;
 }): WindowManager {
-  const { isQuitting, iconPath } = options;
+  const { isQuitting } = options;
   const stateStore = createWindowStateStore(options.stateFilePath, options.onStateError);
   let mainWindow: BrowserWindow | undefined;
   let opening: Promise<void> | undefined;
@@ -114,7 +114,7 @@ export function createWindowManager(options: {
     ]);
     if (disposed || isQuitting()) return;
     const placement = resolvePlacement(saved);
-    const renderer = rendererWindowOptions(backgroundColor, iconPath);
+    const renderer = rendererWindowOptions(backgroundColor, options.getIcon?.());
     const window = new BrowserWindow({
       ...renderer,
       ...(options.browserWebviewArgument

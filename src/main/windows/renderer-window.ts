@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 import {
-  nativeImage,
+  type NativeImage,
   shell,
   type BrowserWindow,
   type BrowserWindowConstructorOptions,
@@ -16,9 +16,8 @@ export async function readRendererBackgroundColor(read?: () => Promise<string>):
 
 export function rendererWindowOptions(
   backgroundColor: string,
-  iconPath?: string,
+  icon?: NativeImage,
 ): BrowserWindowConstructorOptions {
-  const icon = iconPath ? nativeImage.createFromPath(iconPath) : undefined;
   return {
     title: 'LimeA',
     ...(icon && !icon.isEmpty() ? { icon } : {}),

@@ -24,6 +24,24 @@
 
 @custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
 
+/* 这款手写字体只绘制 LimeA 五个字母，连字把白边与下沿接成一张贴纸。 */
+@font-face {
+  font-family: 'LimeA Hand';
+  src: url('../assets/limea-hand.woff2') format('woff2');
+  font-display: swap;
+}
+.limea-wordmark {
+  display: block;
+  color: var(--ui-wordmark-ink);
+  font-family: 'LimeA Hand', var(--font-ui);
+  font-weight: 400;
+  font-variant-ligatures: common-ligatures;
+  letter-spacing: normal;
+  line-height: 1.15;
+  white-space: nowrap;
+  user-select: none;
+}
+
 :root {
   font-family: var(--font-ui);
   font-synthesis: none;

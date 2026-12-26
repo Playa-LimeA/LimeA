@@ -3020,7 +3020,11 @@ export const zhCN = {
     },
     marketSourceReadFailed: '下载源读取失败。',
     appearance: '外观',
-    appearanceDescription: '调整界面配色与消息排版。',
+    appearanceDescription: '选择应用图标，调整界面配色与消息排版。',
+    appIconTitle: '应用图标',
+    appIconDefault: 'LimeA 默认',
+    appIconDescription:
+      '选一位 AI 娘，立即更换标题栏和托盘图标。Windows 安装版还会同步默认的桌面快捷方式。',
     colorSchemeTitle: '明暗主题',
     colorSchemeDescription: '切换整套界面配色，浅色和深色的自定义底色分别保存。',
     colorSchemeDark: '深色',

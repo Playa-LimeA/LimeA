@@ -16,7 +16,7 @@ export function createPluginWindowHost(
   placement: WindowPlacement,
   origin: string,
   live: () => boolean,
-  icon: string,
+  icon: Electron.NativeImage,
 ) {
   const partition = session.fromPartition('plugin-window-' + new URL(origin).hostname, {
     cache: false,

@@ -9,6 +9,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { _electron as electron, type ElectronApplication, type Page } from 'playwright';
 import type { DesktopApi } from '../src/shared/contracts/app.ts';
 import {
+  APP_ICONS,
   DEFAULT_APPEARANCE_SETTINGS,
   type AppearanceSettings,
 } from '../src/shared/contracts/appearance.ts';
@@ -382,6 +383,147 @@ async function waitForSettings(page: Page, expected: AppearanceSettings) {
     return JSON.stringify(actual) === JSON.stringify(expected);
   }, expected);
 }
+
+test('应用图标可用键盘切换，随主题和重启保留并可恢复', { timeout: 60_000 }, async () => {
+  const userData = await mkdtemp(join(tmpdir(), 'limea-app-icon-'));
+  let application: ElectronApplication | undefined;
+  try {
+    const first = await launch(userData);
+    application = first.application;
+    const page = first.page;
+    await openAppearance(page);
+    const icons = page.getByRole('radiogroup', { name: '应用图标' });
+    assert.equal(await icons.getByRole('radio').count(), APP_ICONS.length);
+    assert.equal(await icons.getByRole('radio', { name: 'LimeA 默认' }).isChecked(), true);
+    const urls = await icons.locator('img').evaluateAll(async (images: HTMLImageElement[]) =>
+      Promise.all(
+        images.map(async (img) => {
+          await img.decode();
+          return img.src;
+        }),
+      ),
+    );
+    assert.equal(new Set(urls).size, APP_ICONS.length);
+    const updates = await application.evaluateHandle(({ BrowserWindow, Tray }) => {
+      const changes: string[] = [];
+      if (process.platform !== 'darwin') {
+        const setIcon = BrowserWindow.prototype.setIcon;
+        BrowserWindow.prototype.setIcon = function (icon) {
+          setIcon.call(this, icon);
+          changes.push('window');
+        };
+      }
+      const setImage = Tray.prototype.setImage;
+      Tray.prototype.setImage = function (icon) {
+        setImage.call(this, icon);
+        changes.push('tray');
+      };
+      return changes;
+    });
+    await icons.getByRole('radio', { name: 'DeepSeek' }).click();
+    await waitForSettings(page, { ...DEFAULT_APPEARANCE_SETTINGS, appIcon: 'DeepSeek' });
+    await page.locator('.app-titlebar [data-app-icon="DeepSeek"]:visible').waitFor();
+    if (process.platform === 'win32') {
+      assert.deepEqual(await updates.jsonValue(), ['window', 'tray']);
+    }
+    await icons.getByRole('radio', { name: 'DeepSeek' }).focus();
+    await page.keyboard.down('ArrowRight');
+    await icons.getByRole('radio', { name: 'GPT', checked: true }).waitFor({ timeout: 3000 });
+    await page.keyboard.up('ArrowRight');
+    await page.locator('.app-titlebar [data-app-icon="GPT"]:visible').waitFor();
+    await page.getByRole('combobox', { name: '明暗主题' }).click();
+    await page.getByRole('option', { name: '浅色', exact: true }).click();
+    const saved = { ...DEFAULT_APPEARANCE_SETTINGS, colorScheme: 'light', appIcon: 'GPT' } as const;
+    await waitForSettings(page, saved);
+    if (process.platform === 'win32') {
+      assert.deepEqual(await updates.jsonValue(), ['window', 'tray', 'window', 'tray']);
+    }
+    await application.close();
+    application = undefined;
+    const second = await launch(userData);
+    application = second.application;
+    await second.page.locator('.app-titlebar [data-app-icon="GPT"]:visible').waitFor();
+    await openAppearance(second.page);
+    assert.equal(
+      await second.page.getByRole('radio', { name: 'GPT', exact: true }).isChecked(),
+      true,
+    );
+    await second.page.getByRole('button', { name: '恢复全部外观默认值', exact: true }).click();
+    await waitForSettings(second.page, DEFAULT_APPEARANCE_SETTINGS);
+    assert.equal(await second.page.locator('.app-titlebar [data-app-icon]').count(), 0);
+  } finally {
+    await application?.close();
+    await rm(userData, { recursive: true, force: true, maxRetries: 8, retryDelay: 200 });
+  }
+});
+
+test(
+  'Windows 只更新本安装的默认桌面入口且保留其他字段',
+  { skip: process.platform !== 'win32' },
+  async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'limea-shortcut-'));
+    let application: ElectronApplication | undefined;
+    try {
+      application = (await launch(dir)).application;
+      const result = await application.evaluate(({ app, shell }, desktop) => {
+        const path = process.getBuiltinModule('node:path');
+        const load = process
+          .getBuiltinModule('node:module')
+          .createRequire(path.join(app.getAppPath(), 'package.json'));
+        const { updateDesktopShortcut } = load(
+          './src/main/lifecycle/desktop-shortcut.ts',
+        ) as typeof import('../src/main/lifecycle/desktop-shortcut.ts');
+        const file = path.join(desktop, 'LimeA.lnk');
+        const root = path.join(app.getAppPath(), 'resources');
+        const target = process.execPath;
+        const update = (id: AppearanceSettings['appIcon']) =>
+          updateDesktopShortcut(shell, desktop, target, root, id);
+        update('DeepSeek');
+        const missing = !process.getBuiltinModule('node:fs').existsSync(file);
+        shell.writeShortcutLink(file, 'create', {
+          target,
+          args: '--example',
+          description: 'LimeA',
+          cwd: desktop,
+          appUserModelId: 'com.limea.desktop',
+        });
+        const read = () => shell.readShortcutLink(file);
+        const initial = read();
+        update('DeepSeek');
+        const deep = read();
+        update('GPT');
+        const gpt = read();
+        update('default');
+        const reset = read();
+        const preserved = [
+          { target, icon: path.join(desktop, 'user.ico'), iconIndex: 0 },
+          { target, icon: target, iconIndex: 1 },
+          { target: path.join(desktop, 'other.exe'), icon: target, iconIndex: 0 },
+        ].map((change) => {
+          if (!shell.writeShortcutLink(file, 'update', change)) return false;
+          const before = read();
+          update('Claude');
+          return JSON.stringify(before) === JSON.stringify(read());
+        });
+        return { missing, initial, deep, gpt, reset, preserved };
+      }, dir);
+      assert.equal(result.missing, true);
+      assert.deepEqual(result.deep, {
+        ...result.initial,
+        icon: join(project, 'resources', 'app-icons', 'DeepSeek.ico'),
+      });
+      assert.deepEqual(result.gpt, {
+        ...result.initial,
+        icon: join(project, 'resources', 'app-icons', 'GPT.ico'),
+      });
+      assert.deepEqual(result.reset, { ...result.initial, icon: result.initial.target });
+      assert.deepEqual(result.preserved, [true, true, true]);
+    } finally {
+      await application?.close();
+      await rm(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 200 });
+    }
+  },
+);
 
 async function assertDefaultOverrides(page: Page) {
   const overrides = await page.evaluate(() => {
@@ -1007,6 +1149,9 @@ test('旧保存回包不覆盖新编辑或恢复默认，保存失败回退最�
     await page.getByRole('status').filter({ hasText: '外观设置保存失败' }).waitFor();
     await page.waitForFunction(() => document.documentElement.dataset.theme === 'dark');
     assert.equal(await page.getByRole('combobox', { name: '明暗主题' }).innerText(), '深色');
+    await page.getByRole('radio', { name: 'DeepSeek', exact: true }).click();
+    await page.getByRole('radio', { name: 'LimeA 默认', checked: true }).waitFor();
+    assert.equal(await page.locator('.app-titlebar [data-app-icon]').count(), 0);
 
     await page.getByRole('button', { name: '返回工作区', exact: true }).click();
     await application.evaluate(() => {

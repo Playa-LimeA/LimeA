@@ -28,7 +28,7 @@ import { attachTextContextMenu } from '../windows/text-context-menu';
 import { registerTeamDesktopReminderIpc } from '../ipc/team-desktop-reminder-ipc';
 import { registerDesktopIpc } from '../ipc/desktop-ipc';
 import { registerLifecycle } from '../lifecycle/app-lifecycle';
-import { createAppTray } from '../lifecycle/app-tray';
+import { createAppIcons } from '../lifecycle/app-icons';
 import { handleStartupFailure } from './startup-failure';
 import { createStartupState } from '../lifecycle/startup-state';
 import { join } from 'node:path';
@@ -49,22 +49,22 @@ import type { MemoryOverview } from '../../shared/contracts/memory';
 import { memoryConnectionFingerprint } from '../../application/memory/memory-request';
 import { DESKTOP_IPC } from '../../shared/protocol/desktop-ipc';
 import { getOffering } from '../../integrations/models/catalog';
-import { resolveThemeColors } from '../../shared/contracts/appearance';
+import { DEFAULT_APPEARANCE_SETTINGS, resolveThemeColors } from '../../shared/contracts/appearance';
 
 declare const __LIMEA_ANNOUNCEMENT_SOURCES__: AnnouncementSources;
 
-export function composeHost(
+export async function composeHost(
   disposeEarlyStartup: () => Promise<void>,
   firstLaunchState: Awaited<ReturnType<typeof openFirstLaunchState>>,
 ) {
   const startup = createStartupState();
-  // 打包后从应用资源目录读取，开发时使用仓库里的同一张图。
-  const iconPath = app.isPackaged
-    ? join(process.resourcesPath, 'icon.png')
-    : join(app.getAppPath(), 'resources', 'icon.png');
+  const appearanceSettingsPath = join(app.getPath('userData'), 'settings', 'appearance.json');
+  const appearanceSettings = createAppearanceSettingsStore({ filePath: appearanceSettingsPath });
+  const initial = await appearanceSettings.get().catch(() => DEFAULT_APPEARANCE_SETTINGS);
+  const icons = createAppIcons(initial.appIcon);
   const windowOptions = {
     isQuitting: () => startup.getSnapshot().phase === 'quitting',
-    iconPath,
+    getIcon: icons.getImage,
     prepareSession: (session: Electron.Session) => {
       resources.register(session);
       scriptResources.register(session);
@@ -79,6 +79,7 @@ export function composeHost(
     stateFilePath: join(app.getPath('userData'), 'settings', 'window-state.json'),
     onStateError: (error) => log.warn('窗口偏好读写失败', error),
     onWindowCreated(window) {
+      icons.track(window);
       browserWebview.bind(window);
       attachTextContextMenu(window);
       reminders.attach(window);
@@ -86,6 +87,7 @@ export function composeHost(
   });
   const firstLaunchWindow = createFirstLaunchWindow({
     ...windowOptions,
+    onWindowCreated: icons.track,
     onClose() {
       startup.setPhase('quitting');
       // 等原生 close 事件退出再调用 quit，避免嵌套关闭流程互相取消。
@@ -99,12 +101,13 @@ export function composeHost(
     async createWindow(placement) {
       const backgroundColor = await readRendererBackgroundColor(windowOptions.readBackgroundColor);
       const window = new BrowserWindow({
-        ...rendererWindowOptions(backgroundColor, iconPath),
+        ...rendererWindowOptions(backgroundColor, icons.getImage()),
         title: 'LimeA 游戏中心',
         ...placement.bounds,
         minWidth: placement.minWidth,
         minHeight: placement.minHeight,
       });
+      icons.track(window);
       windowOptions.prepareSession(window.webContents.session);
       attachTextContextMenu(window);
       // 关窗即暂停进行中的对局，进行中的模型调用中止，重开后从剩余时间继续。
@@ -147,7 +150,6 @@ export function composeHost(
   });
   let disposal: Promise<void> | undefined;
   let failure: Promise<void> | undefined;
-  let disposeTray: (() => void) | undefined;
   const modelSettingsStore = createModelSettingsStore({
     filePath: join(app.getPath('userData'), 'settings', 'model-profile.json'),
     storage: safeStorage,
@@ -169,7 +171,6 @@ export function composeHost(
       await backend.request({ type: 'browser-popup', input });
     },
   });
-  const appearanceSettingsPath = join(app.getPath('userData'), 'settings', 'appearance.json');
   const backend = createBackendHost({
     browserHost: browser,
     readAskSettings: askSettings.get,
@@ -273,9 +274,6 @@ export function composeHost(
       return backend.request({ type: 'get-plugin-resources' }) as Promise<PluginRecord[]>;
     },
   });
-  const appearanceSettings = createAppearanceSettingsStore({
-    filePath: appearanceSettingsPath,
-  });
   async function readMarketSource() {
     await backend.start();
     const preferences = await backend.request<CharacterMarketPreferences>({
@@ -338,8 +336,11 @@ export function composeHost(
       displays: screen.getAllDisplays().map((d) => d.workArea),
       primary: screen.getPrimaryDisplay().workArea,
     }),
-    create: (binding, placement, origin, live) =>
-      createPluginWindowHost(binding, placement, origin, live, iconPath),
+    create: (binding, placement, origin, live) => {
+      const host = createPluginWindowHost(binding, placement, origin, live, icons.getImage());
+      icons.track(host.window);
+      return host;
+    },
     onError: (error) => log.warn('插件窗口操作失败', error),
   });
   screen.on('display-removed', pluginWindows.fit);
@@ -351,7 +352,14 @@ export function composeHost(
     backend,
     modelSettings,
     userProfile,
-    appearanceSettings,
+    {
+      ...appearanceSettings,
+      async save(input: unknown) {
+        const saved = await appearanceSettings.save(input);
+        icons.apply(saved.appIcon);
+        return saved;
+      },
+    },
     askSettings,
     browser,
     {
@@ -388,7 +396,7 @@ export function composeHost(
         appUpdates.dispose,
         async () => reminders.dispose(),
         disposeEarlyStartup,
-        async () => disposeTray?.(),
+        async () => icons.dispose(),
         firstLaunch.dispose,
         async () => {
           screen.removeListener('display-removed', pluginWindows.fit);
@@ -453,11 +461,7 @@ export function composeHost(
   });
 
   const { activate } = lifecycle;
-  try {
-    disposeTray = createAppTray(iconPath, activate);
-  } catch (error) {
-    log.warn('系统托盘初始化失败', error);
-  }
+  icons.start(activate);
 
   powerMonitor.on('resume', announcements.resume);
   return { openOrFocus, startup, backend, activate, dispose, fail, startAnnouncementsIfReady };

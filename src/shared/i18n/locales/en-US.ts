@@ -3197,7 +3197,11 @@ export const enUS = {
     },
     marketSourceReadFailed: 'Failed to load the download source.',
     appearance: 'Appearance',
-    appearanceDescription: 'Customize interface colors and message typography.',
+    appearanceDescription: 'Choose an app icon, interface colors and message typography.',
+    appIconTitle: 'App icon',
+    appIconDefault: 'LimeA default',
+    appIconDescription:
+      'Pick a character for the title bar and tray. On Windows, the installed app also updates its default desktop shortcut.',
     colorSchemeTitle: 'Color scheme',
     colorSchemeDescription:
       'Switch the interface palette. Custom backgrounds are saved separately for light and dark.',

@@ -8,11 +8,8 @@ import {
   type InterfaceLanguage,
 } from '../../../../shared/contracts/interface-language';
 import bannerUrl from '../../assets/first-launch/twilight-train.webp?url';
-import limeaLightLogo from '../../assets/limea-logo-light.png?url';
-import limeaLogo from '../../assets/limea-logo.png?url';
 import { applyAccentColor } from '../../theme/accent-color';
 import { useAppearanceSettings } from '../../theme/appearance-settings-context';
-import { useColorScheme } from '../../theme/use-theme';
 import { Button } from '../../components/ui/button';
 import {
   FIRST_LAUNCH_STEPS,
@@ -89,7 +86,6 @@ function ActionBar({
 
 export function FirstLaunchWizard({ services }: { services: DesktopApi }) {
   const { t, i18n } = useTranslation('shell');
-  const colorScheme = useColorScheme();
   const { settings: appearance } = useAppearanceSettings();
   const [draft, setDraftState] = useState<FirstLaunchDraft>(() => ({
     interfaceLanguage: resolveLanguage(i18n.resolvedLanguage ?? i18n.language),
@@ -310,12 +306,7 @@ export function FirstLaunchWizard({ services }: { services: DesktopApi }) {
         <FirstLaunchRail current={-1} />
         <section className="first-launch-welcome" aria-labelledby="first-launch-title">
           <h1 id="first-launch-title" ref={headingRef} tabIndex={-1}>
-            <img
-              alt="LimeA"
-              className="first-launch-logo"
-              draggable={false}
-              src={colorScheme === 'light' ? limeaLightLogo : limeaLogo}
-            />
+            <span className="limea-wordmark">LimeA</span>
           </h1>
           <div className="first-launch-taglines">
             <p className="first-launch-tagline">{t('firstLaunch.welcomeTagline')}</p>

@@ -11,7 +11,7 @@ export async function startMain(): Promise<void> {
     return;
   }
 
-  let host: ReturnType<typeof composeHost> | undefined;
+  let host: Awaited<ReturnType<typeof composeHost>> | undefined;
   try {
     await app.whenReady();
     // 新安装的待配置状态必须先于 SQLite 初始化持久化。
@@ -19,7 +19,7 @@ export async function startMain(): Promise<void> {
       // 自动测试默认绕过首次配置页；发布版忽略此变量。
       skipForNewInstall: !app.isPackaged && process.env['LIMEA_SKIP_FIRST_LAUNCH'] === '1',
     });
-    host = composeHost(early.dispose, firstLaunchState);
+    host = await composeHost(early.dispose, firstLaunchState);
     early.setActivationHandler(host.activate);
     await host.openOrFocus();
     if (host.startup.getSnapshot().phase === 'quitting') return;

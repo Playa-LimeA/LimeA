@@ -153,9 +153,28 @@ export const processAnimationSchema = z.enum(['grid', 'mobius', 'ring']);
 export type ProcessAnimation = z.infer<typeof processAnimationSchema>;
 const defaultProcessAnimation: ProcessAnimation = 'grid';
 
+// 角色名同时是内置资源的文件名。外观设置只接受这些标识。
+export const APP_ICONS = [
+  'default',
+  'DeepSeek',
+  'GPT',
+  'Claude',
+  'Gemini',
+  'Grok',
+  'GLM',
+  'Kimi',
+  'Qwen',
+  'MiniMax',
+  'Muse',
+  'MiMo',
+  'Doubao',
+] as const;
+export type AppIcon = (typeof APP_ICONS)[number];
+
 export const appearanceSettingsSchema = z
   .object({
     colorScheme: z.enum(['dark', 'light']).default('dark'),
+    appIcon: z.enum(APP_ICONS).default('default'),
     accentColorId: accentColorIdSchema,
     customAccentColor: hexColorSchema.default(DEFAULT_CUSTOM_ACCENT_COLOR),
     shellCanvasColor: hexColorSchema.default(DEFAULT_SHELL_CANVAS_COLOR),
@@ -178,6 +197,7 @@ export const appearanceSettingsSchema = z
 
 export interface AppearanceSettings {
   colorScheme: ColorScheme;
+  appIcon: AppIcon;
   accentColorId: AccentColorId;
   customAccentColor: string;
   shellCanvasColor: string;
@@ -191,6 +211,7 @@ export interface AppearanceSettings {
 
 export const DEFAULT_APPEARANCE_SETTINGS: AppearanceSettings = {
   colorScheme: 'dark',
+  appIcon: 'default',
   accentColorId: DEFAULT_ACCENT_COLOR_ID,
   customAccentColor: DEFAULT_CUSTOM_ACCENT_COLOR,
   shellCanvasColor: DEFAULT_SHELL_CANVAS_COLOR,

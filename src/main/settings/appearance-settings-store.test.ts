@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { createAppearanceSettingsStore } from './appearance-settings-store.ts';
 import {
+  APP_ICONS,
   DEFAULT_APPEARANCE_SETTINGS,
   DEFAULT_MARKDOWN_TYPOGRAPHY,
 } from '../../shared/contracts/appearance.ts';
@@ -38,6 +39,30 @@ test('files without a process density use standard and existing choices are reta
       await writeFile(filePath, JSON.stringify({ accentColorId: 'lime', processDensity }));
       assert.equal((await store.get()).processDensity, processDensity);
     }
+  } finally {
+    await store.dispose();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test('旧外观使用默认图标，图标随外观保留且只允许内置选项', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'limea-icons-'));
+  const filePath = join(directory, 'appearance.json');
+  const store = createAppearanceSettingsStore({ filePath });
+  try {
+    await writeFile(filePath, JSON.stringify({ accentColorId: 'rose' }));
+    const old = await store.get();
+    assert.equal(old.appIcon, 'default');
+    for (const id of APP_ICONS) {
+      await store.save({ ...old, appIcon: id });
+      assert.equal((await store.get()).appIcon, id);
+    }
+    await store.save({ ...old, appIcon: 'GPT' });
+    await store.patch({ processDensity: 'compact' });
+    await assert.rejects(store.save({ ...old, appIcon: '../other.png' }), {
+      code: 'invalid-appearance-settings',
+    });
+    assert.deepEqual(await store.get(), { ...old, appIcon: 'GPT', processDensity: 'compact' });
   } finally {
     await store.dispose();
     await rm(directory, { recursive: true, force: true });

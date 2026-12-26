@@ -94,12 +94,8 @@
   margin: 0;
   outline: none;
 }
-.first-launch-logo {
-  display: block;
-  height: 44px;
-  width: auto;
-  user-select: none;
-  -webkit-user-drag: none;
+.first-launch-welcome .limea-wordmark {
+  font-size: 39px;
 }
 .first-launch-taglines {
   display: grid;

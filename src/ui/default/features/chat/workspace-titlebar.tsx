@@ -1,8 +1,7 @@
 import type { DesktopApi } from '../../../../shared/contracts/app';
-import limeaLightLogo from '../../assets/limea-logo-light.png?url';
-import limeaLogo from '../../assets/limea-logo.png?url';
 import { WindowControls } from '../../components/window-controls';
-import { useColorScheme } from '../../theme/use-theme';
+import { appIconUrl } from '../../theme/app-icon';
+import { useAppearanceSettings } from '../../theme/appearance-settings-context';
 import { ModeSwitch, type ConversationMode } from './mode-switch';
 import { SidebarToggle } from './sidebar-toggle';
 
@@ -27,7 +26,7 @@ export function WorkspaceTitlebar({
   showSidebarToggle = true,
   onToggleSidebar,
 }: WorkspaceTitlebarProps) {
-  const colorScheme = useColorScheme();
+  const icon = useAppearanceSettings().settings?.appIcon;
   return (
     <header className="app-titlebar">
       <div className="app-titlebar-brand">
@@ -38,11 +37,16 @@ export function WorkspaceTitlebar({
             onToggle={onToggleSidebar}
           />
         )}
-        <img
-          alt="LimeA"
-          className="app-titlebar-logo"
-          src={colorScheme === 'light' ? limeaLightLogo : limeaLogo}
-        />
+        {icon && icon !== 'default' && (
+          <img
+            alt=""
+            className="size-7"
+            data-app-icon={icon}
+            draggable={false}
+            src={appIconUrl(icon)}
+          />
+        )}
+        <span className="limea-wordmark">LimeA</span>
       </div>
       <div className="app-titlebar-mode">
         {showModes && <ModeSwitch onChange={onModeChange} value={mode} />}

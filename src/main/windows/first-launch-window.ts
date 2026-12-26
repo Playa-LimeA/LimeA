@@ -8,7 +8,8 @@ import {
 } from './renderer-window.ts';
 
 export function createFirstLaunchWindow(options: {
-  iconPath?: string;
+  getIcon?: () => Electron.NativeImage;
+  onWindowCreated?: (window: BrowserWindow) => void;
   isQuitting: () => boolean;
   onClose: () => void;
   prepareSession?: (session: Session) => void;
@@ -27,7 +28,7 @@ export function createFirstLaunchWindow(options: {
     if (isClosing()) return;
     const display = screen.getPrimaryDisplay().workAreaSize;
     const window = new BrowserWindow({
-      ...rendererWindowOptions(backgroundColor, options.iconPath),
+      ...rendererWindowOptions(backgroundColor, options.getIcon?.()),
       width: Math.min(960, display.width),
       height: Math.min(640, display.height),
       center: true,
@@ -58,6 +59,7 @@ export function createFirstLaunchWindow(options: {
       if (current === window) current = undefined;
     });
     try {
+      options.onWindowCreated?.(window);
       options.prepareSession?.(window.webContents.session);
       await loadRendererWindow(window, 'first-launch');
     } catch (error) {

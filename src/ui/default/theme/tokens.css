@@ -52,6 +52,8 @@
   --primary-ink: var(--primary);
   --primary-foreground: #1c2b12;
   --ring: var(--ui-accent-ring, #c9f59d);
+  /* 字标笔画始终落在白色贴纸上，限制亮度以免浅色笔画融入白边。 */
+  --ui-wordmark-ink: oklch(from var(--primary) min(l, 0.63) c h);
   /* 思考滑块以重点色为种子，限制过暗/过亮及过艳的输入；默认终点是青蓝色。
      与用户重点色的值保持联动，浏览器负责 OKLCH 转换，不维护另一份颜色转换算法。 */
   --ui-reasoning-fill: oklch(from var(--primary) clamp(0.62, l, 0.82) min(c, 0.18) h);
