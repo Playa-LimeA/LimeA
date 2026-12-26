@@ -29,7 +29,11 @@ import {
   createCharacterMarketCommunity,
 } from './character-market-community.ts';
 import { createGitCodeMarketCommunity } from './character-market-gitcode-community.ts';
-import { readMarketResponse as readResponse } from './character-market-http.ts';
+import {
+  CharacterMarketError,
+  fetchMarketResponse,
+  readMarketResponse as readResponse,
+} from './character-market-http.ts';
 import { createPositionTemplateMarket } from './position-template-market.ts';
 
 const CATALOG_LIMIT = 1024 * 1024;
@@ -87,7 +91,7 @@ export function createCharacterMarketService(options: {
     maxBytes: number,
     missingIsEmpty = false,
   ): Promise<Buffer | null> {
-    const response = await fetcher(new URL(path, root), {
+    const response = await fetchMarketResponse(fetcher, new URL(path, root), {
       signal: AbortSignal.timeout(TIMEOUT),
       redirect: 'error',
     });
@@ -125,13 +129,17 @@ export function createCharacterMarketService(options: {
     const item = data.works
       .find((work) => work.id === input.workId)
       ?.characters.find((character) => character.id === input.characterId);
-    if (!item || item.sha256 !== input.sha256) throw new Error('商店内容已变化，请刷新后重试');
+    if (!item || item.sha256 !== input.sha256)
+      throw new CharacterMarketError('character-market-changed', '商店内容已变化，请刷新后重试');
     const bytes = await download(root, item.archive, CHARACTER_CARD_MAX_BYTES);
     if (!bytes || createHash('sha256').update(bytes).digest('hex') !== item.sha256)
-      throw new Error('角色卡校验失败，请刷新后重试');
+      throw new CharacterMarketError(
+        'character-market-invalid-data',
+        '角色卡校验失败，请刷新后重试',
+      );
     const inspected = await inspectCharacterFiles(await readCharacterArchive(bytes));
     if (inspected.manifest.id !== item.id || inspected.manifest.name !== item.name)
-      throw new Error('角色卡与商店清单不一致');
+      throw new CharacterMarketError('character-market-invalid-data', '角色卡与商店清单不一致');
     return { bytes, inspected, item, root, source };
   }
   return {

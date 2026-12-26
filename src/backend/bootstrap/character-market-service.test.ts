@@ -6,6 +6,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createCharacterMarketService } from './character-market-service.ts';
+import { CharacterMarketError } from './character-market-http.ts';
 import {
   CHARACTER_MARKET_ROOTS,
   characterMarketIssueUrl,
@@ -308,7 +309,10 @@ test('清单不存在时为空，其他网络错误与过大文件明确失败',
       library: f.library,
       fetch: async () => new Response('x'.repeat(1024 * 1024 + 1)),
     });
-    await assert.rejects(oversized.list(), /大小限制/);
+    await assert.rejects(oversized.list(), {
+      code: 'character-market-response-too-large',
+      message: /大小限制/,
+    });
   } finally {
     await f.close();
   }
@@ -816,6 +820,96 @@ test('下载源读取失败时按 GitHub 回退', async () => {
     });
     assert.equal((await market.list())[0]!.characters[0]!.id, f.entry.id);
     assert.ok(hosts.every((host) => host === 'raw.githubusercontent.com'));
+  } finally {
+    await f.close();
+  }
+});
+
+test('角色商店网络、超时与 HTTP 错误抛出带错误码的 CharacterMarketError', async () => {
+  const f = await fixture();
+  try {
+    const httpError = createCharacterMarketService({
+      library: f.library,
+      fetch: async () => new Response(null, { status: 503 }),
+    });
+    await assert.rejects(
+      httpError.list(),
+      (error: unknown) =>
+        error instanceof CharacterMarketError &&
+        error.code === 'character-market-http-error' &&
+        error.message === '角色商店请求失败 (503)',
+    );
+
+    const timeoutError = createCharacterMarketService({
+      library: f.library,
+      fetch: async () => {
+        throw new DOMException('timed out', 'TimeoutError');
+      },
+    });
+    await assert.rejects(
+      timeoutError.list(),
+      (error: unknown) =>
+        error instanceof CharacterMarketError &&
+        error.code === 'character-market-timeout' &&
+        error.message === '角色商店请求超时',
+    );
+
+    const networkError = createCharacterMarketService({
+      library: f.library,
+      fetch: async () => {
+        throw new TypeError('fetch failed', {
+          cause: Object.assign(new Error('reset'), { code: 'ECONNRESET' }),
+        });
+      },
+    });
+    await assert.rejects(
+      networkError.list(),
+      (error: unknown) =>
+        error instanceof CharacterMarketError &&
+        error.code === 'character-market-network-error' &&
+        error.message === '角色商店网络请求失败 (ECONNRESET)',
+    );
+  } finally {
+    await f.close();
+  }
+});
+
+test('清单收到响应头后区分空正文、读取超时、断流与超限', async () => {
+  const f = await fixture();
+  try {
+    const list = (response: Response) =>
+      createCharacterMarketService({ library: f.library, fetch: async () => response }).list();
+    const interrupted = (error: Error) =>
+      new Response(
+        new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(new TextEncoder().encode('{"version":'));
+          },
+          pull(controller) {
+            controller.error(error);
+          },
+        }),
+      );
+    for (const body of [null, '']) {
+      await assert.rejects(list(new Response(body)), {
+        code: 'character-market-invalid-data',
+        message: '角色商店响应为空',
+      });
+    }
+    for (const name of ['TimeoutError', 'AbortError']) {
+      await assert.rejects(list(interrupted(new DOMException('timed out', name))), {
+        code: 'character-market-timeout',
+        message: '角色商店请求超时',
+      });
+    }
+    const reset = new TypeError('terminated', { cause: { code: 'ECONNRESET' } });
+    await assert.rejects(list(interrupted(reset)), {
+      code: 'character-market-network-error',
+      message: '角色商店网络请求失败 (ECONNRESET)',
+    });
+    await assert.rejects(list(new Response('x', { headers: { 'content-length': '1048577' } })), {
+      code: 'character-market-response-too-large',
+    });
   } finally {
     await f.close();
   }

@@ -29,6 +29,7 @@ import { isTeamGroupSessionId } from '../../shared/contracts/team-group-session.
 import { AutomationServiceError } from '../../application/automations/automation-service';
 import { HarnessError } from '../../harness';
 import { composeServices } from './compose-services';
+import { CharacterMarketError } from './character-market-http.ts';
 import { randomUUID } from 'node:crypto';
 import { FileBrowserError, fileResultSchemas } from '../../shared/contracts/files';
 
@@ -47,6 +48,7 @@ function serializeOperationFailure(error: unknown) {
     error instanceof AutomationServiceError ||
     error instanceof HarnessError ||
     error instanceof GameCenterError ||
+    error instanceof CharacterMarketError ||
     (error instanceof Error && error.name === 'ModelConfigurationError' && 'code' in error) ||
     (error instanceof Error && error.name === 'SpeechFailure' && 'code' in error)
   ) {
