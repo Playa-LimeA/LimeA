@@ -1599,7 +1599,9 @@ export function registerDesktopIpc(
       });
     },
   );
-  ipcMain.handle(DESKTOP_IPC.chatListModels, (event) => {
+  ipcMain.handle(DESKTOP_IPC.chatListModels, async (event) => {
+    assertMainFrame(event);
+    await backend.start();
     assertMainFrame(event);
     return backend.request<ChatModelOption[]>({ type: 'list-chat-models' });
   });
@@ -1617,6 +1619,7 @@ export function registerDesktopIpc(
   ipcMain.handle(DESKTOP_IPC.modelListServices, async (event) => {
     assertMainFrame(event);
     await backend.start();
+    assertMainFrame(event);
     return listModelServices();
   });
   function notifyTeamModelChange<T>(result: T): T {

@@ -71,6 +71,7 @@ export function startBackend(modelFetch: typeof fetch): void {
     port.postMessage(message);
   };
   let fatalSent = false;
+  let readySent = false;
   let stopped = false;
   let disposal: Promise<void> | undefined;
   const notifyFailure = (error: unknown): void => {
@@ -236,13 +237,18 @@ export function startBackend(modelFetch: typeof fetch): void {
     onTeamGroupChanged: (value) => send({ type: 'team-group-changed', value }),
     onGameCenterEvent: (value) => send({ type: 'game-center-event', value }),
     onWindowInvalidation: (change) => send({ type: 'plugin-window-invalidated', change }),
-    onModelProvidersChanged: () => send({ type: 'plugin-model-providers-changed' }),
+    // 启动阶段插件注册提供方会早于 ready；推迟到就绪后再广播变更，避免渲染层在未就绪前重复拉取模型。
+    onModelProvidersChanged: () => {
+      if (readySent && !disposal) send({ type: 'plugin-model-providers-changed' });
+    },
     skipSandboxSetup: process.argv.includes('--skip-sandbox-setup'),
     modelHttpDebug: process.argv.includes('--model-http-debug'),
   });
   void services.ready
     .then(() => {
-      if (!disposal) send({ type: 'ready', epoch });
+      if (disposal) return;
+      readySent = true;
+      send({ type: 'ready', epoch });
     })
     .catch(notifyFailure);
   const handleOperation = async (operation: BackendOperation): Promise<unknown> => {
