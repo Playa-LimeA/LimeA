@@ -97,6 +97,16 @@ test('开局请求按游戏分支注入昵称和角色模型，不改写 game', 
   for (const request of [
     {
       op: 'game',
+      game: 'werewolf',
+      input: {
+        op: 'create-match',
+        characterIds: ['a', 'b', 'c', 'd', 'e'],
+        userName: '窗口伪造',
+        models: { b: { profileId: 'evil', offeringId: 'x' } },
+      },
+    },
+    {
+      op: 'game',
       game: 'draw-guess',
       input: { op: 'create-match', characterIds: ['a', 'b'], laps: 1, banter: 1 },
     },

@@ -177,6 +177,12 @@ export function withTrustedCreateFields(
         ...input,
         input: { ...input.input, userName, models: models(input.input.characterIds) },
       };
+    case 'werewolf':
+      if (input.input.op !== 'create-match') return input;
+      return {
+        ...input,
+        input: { ...input.input, userName, models: models(input.input.characterIds) },
+      };
     case 'undercover':
       if (input.input.op !== 'create-match') return input;
       return {

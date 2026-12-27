@@ -39,6 +39,182 @@ async function openGameCenter(application: ElectronApplication, main: Page): Pro
   return page;
 }
 
+test(
+  '狼人杀：混选角色、夜间行动、公开发言、投票、退出续玩与结算',
+  { timeout: 120_000 },
+  async () => {
+    const userData = await mkdtemp(join(tmpdir(), 'limea-werewolf-'));
+    const shots = process.env.LIMEA_WEREWOLF_SHOTS;
+    const prompts: string[] = [];
+    const server = createServer(async (req, res) => {
+      const body: Buffer[] = [];
+      for await (const chunk of req) body.push(Buffer.from(chunk));
+      const text = Buffer.concat(body).toString('utf8');
+      const prompt = JSON.parse(text)
+        .messages.map((m: { content: unknown }) =>
+          typeof m.content === 'string' ? m.content : JSON.stringify(m.content),
+        )
+        .join('\n');
+      prompts.push(prompt);
+      const options = /choice 只能填 (\[.*?\])/.exec(prompt);
+      const allowed: string[] = options ? JSON.parse(options[1]!.replaceAll('\\"', '"')) : [];
+      const lines = [
+        '我会先核对大家的说法，再决定投谁。',
+        '一号问我怎么看，我先听着六号，明天得对一下票。',
+        '谁愿意说说昨晚查了谁？别等最后一位发言才开口。',
+        '我先不跟票。你们怀疑六号，总得给个理由。',
+        '二号听着很谨慎，我更想知道他准备把票投给谁。',
+        '我看七号一直盯着别人，自己的判断却说得很少。',
+        '先别急着定人。有人拿到查验结果了吗？',
+        '要是两个人都说自己是预言家，我会看他们先验了谁。',
+      ];
+      const seat = Number(/你是(\d+)号，身份是/.exec(prompt)?.[1]);
+      const answer = allowed.length
+        ? { choice: allowed.includes('skip') ? 'skip' : allowed.at(-1) }
+        : { text: lines[seat - 1] };
+      res.writeHead(200, { 'content-type': 'text/event-stream' });
+      res.end(protocolStream('chat-completions', { chunks: [JSON.stringify(answer)] }));
+    });
+    await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+    const address = server.address();
+    assert.ok(address && typeof address === 'object');
+    const env = launcherEnvironment({
+      LIMEA_USER_DATA_DIR: userData,
+      LIMEA_SKIP_FIRST_LAUNCH: '1',
+      LIMEA_DISABLE_SANDBOX_SETUP: '1',
+    });
+    delete env.ELECTRON_RUN_AS_NODE;
+    delete env.ELECTRON_RENDERER_URL;
+    let app: ElectronApplication | undefined;
+    let game: Page | undefined;
+    try {
+      app = await electron.launch({ executablePath: electronPath, args: [project], env });
+      const main = await app.firstWindow();
+      await main.waitForSelector('.workspace-root:visible .sidebar-game-center');
+      await main.evaluate(
+        async (baseURL) => {
+          const api = window.limea;
+          await api.characterLibrary({ type: 'create', name: '露娜' });
+          const channel = (await api.listModelServices())
+            .flatMap((s) => s.channels)
+            .find((c) => c.providerId === 'deepseek')!;
+          const offeringId = channel.models.find(
+            (m) => m.apiModelId === 'deepseek-flash',
+          )!.offeringId;
+          await api.saveModelSettings({
+            name: 'Test',
+            makeActive: true,
+            protocol: 'chat-completions',
+            providerId: channel.providerId,
+            defaultOfferingId: offeringId,
+            models: [
+              {
+                offeringId,
+                settings: { maxOutputTokens: 512 },
+                metadata: { input: { image: false } },
+              },
+            ],
+            apiKey: 'werewolf-test',
+            baseURL,
+          });
+        },
+        'http://127.0.0.1:' + address.port + '/v1',
+      );
+      game = await openGameCenter(app, main);
+      const errors: string[] = [];
+      game.on('pageerror', (e) => errors.push(e.message));
+      game.setDefaultTimeout(12000);
+      const resize = async (width: number, height: number) =>
+        app!.evaluate(
+          ({ BrowserWindow }, size) => {
+            const w = BrowserWindow.getAllWindows().find((x) =>
+              x.webContents.getURL().includes('surface=game-center'),
+            )!;
+            w.unmaximize();
+            w.setContentSize(size.width, size.height);
+          },
+          { width, height },
+        );
+      const shot = async (name: string) => {
+        if (!shots) return;
+        await game!.mouse.move(5, 110);
+        await delay(500);
+        await game!.screenshot({ path: join(shots, name + '.png'), scale: 'css' });
+      };
+      await resize(1150, 748);
+      await game.locator('.game-tile[data-game-id=werewolf]').click();
+      await game.waitForSelector('[data-action=deal]:enabled');
+      const chars = game.locator('.ww-invite');
+      assert.equal(await chars.count(), 8);
+      assert.match(await chars.first().innerText(), /露娜/);
+      await shot('lobby');
+      await chars.nth(5).click();
+      await chars.nth(6).click();
+      await game.click('[data-action=deal]');
+      await game.waitForSelector('.ww-controls[data-turn=ready]');
+      assert.equal(await game.locator('.ww-seats>div').count(), 8);
+      await game.click('[data-action=pause]');
+      await game.click('[data-action=resume]');
+      await game.click('[data-action=next]');
+      await shot('night');
+      const step = async () => {
+        const control = game!.locator('.ww-controls[data-turn] button:enabled,.ww-winner').first();
+        await control.waitFor();
+        const turn = await game!.locator('.ww-controls').getAttribute('data-turn');
+        if (!turn) return 'over';
+        if (turn === 'speech' || turn === 'defense') {
+          await game!.fill('.ww-controls input', '我想知道二号的判断。');
+          if (!prompts.some((p) => p.includes('二号的判断'))) {
+            await game!.click('[data-action=pause]');
+            await game!.click('[data-action=resume]');
+            assert.equal(await game!.inputValue('.ww-controls input'), '我想知道二号的判断。');
+            await shot('speech');
+          }
+          await game!.click('.ww-controls button[type=submit]');
+        } else if (turn === 'potion') await game!.click('.ww-controls [data-action=skip]');
+        else if (turn === 'dusk') await game!.click('.ww-controls [data-action=next]');
+        else await game!.locator('.ww-controls [data-target]').last().click();
+        await game!.waitForSelector('.ww-controls[data-turn="' + turn + '"]', {
+          state: 'detached',
+        });
+        return turn;
+      };
+      for (let i = 0; i < 4; i++) {
+        const turn = await step();
+        if (turn === 'speech') break;
+      }
+      await game.waitForSelector('.ww-controls[data-turn=vote]');
+      await shot('vote');
+      await resize(840, 560);
+      await shot('compact');
+      await step();
+      await game.waitForSelector('.ww-controls[data-turn=dusk]');
+      assert.match(await game.innerText('.ww-log'), /二号的判断/);
+      await resize(1150, 748);
+      await game.keyboard.press('Escape');
+      await game.waitForSelector('.ww', { state: 'detached' });
+      await game.click('.gc-continue');
+      await game.waitForSelector('.ww-controls[data-turn=dusk]');
+      for (let i = 0; i < 36; i++) if ((await step()) === 'over') break;
+      await game.waitForSelector('.ww-winner');
+      await shot('result');
+      assert.ok(prompts.some((p) => p.includes('图书管理员薇拉')));
+      assert.ok(prompts.some((p) => p.includes('二号的判断')));
+      assert.equal(await game.locator('.ww-error').count(), 0);
+      assert.deepEqual(errors, []);
+    } catch (e) {
+      if (game && shots)
+        await game.screenshot({ path: join(shots, 'error.png') }).catch(() => undefined);
+      throw e;
+    } finally {
+      server.closeAllConnections();
+      server.close();
+      await app?.close().catch(() => undefined);
+      await rm(userData, { recursive: true, force: true, maxRetries: 5, retryDelay: 250 });
+    }
+  },
+);
+
 /** 在渲染进程里画一张纯色 PNG，作为上传用的本地图片。 */
 async function solidPng(page: Page, color: string): Promise<Buffer> {
   const url = await page.evaluate((fill) => {
@@ -89,7 +265,7 @@ test(
       const before = stderr.length;
       const game = await openGameCenter(application, main);
       assert.equal(await windowCount(application), 2);
-      assert.equal(await game.locator('.game-tile').count(), 6);
+      assert.equal(await game.locator('.game-tile').count(), 7);
       assert.match(await game.title(), /LimeA (游戏中心|Game Center)/);
       assert.equal(await game.locator('.workspace-layout').count(), 0);
 

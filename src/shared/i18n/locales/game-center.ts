@@ -1,7 +1,9 @@
+import { werewolfZh, werewolfEn } from './werewolf.ts';
 import { worldZh, worldEn } from './limea-world.ts';
 
 export const gameCenterZh = {
   world: worldZh,
+  werewolf: werewolfZh,
   downloadPack: {
     install: '在线安装',
     update: '在线更新',
@@ -684,6 +686,10 @@ export const gameCenterZh = {
     loading: '正在搭建硅谷街区…',
   },
   games: {
+    werewolf: {
+      name: '狼人杀',
+      description: '日落后藏好身份，天亮时听清每一句辩解。和五到七位角色一起找出狼人。',
+    },
     'draw-guess': {
       name: '你画我猜',
       description: '角色一笔一笔地画，大家抢答。三次机会，90 秒，越快分越高。',
@@ -711,6 +717,7 @@ export const gameCenterZh = {
 
 export const gameCenterEn = {
   world: worldEn,
+  werewolf: werewolfEn,
   downloadPack: {
     install: 'Download & install',
     update: 'Update online',
@@ -1412,6 +1419,11 @@ export const gameCenterEn = {
     loading: 'Building Silicon Valley…',
   },
   games: {
+    werewolf: {
+      name: 'Werewolf',
+      description:
+        'Hide your role by night and follow the evidence by day. Play with five to seven characters.',
+    },
     'draw-guess': {
       name: 'Draw & Guess',
       description:

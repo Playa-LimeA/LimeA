@@ -16,6 +16,7 @@ import type {
   UndercoverMatchView,
   UndercoverWordBankSummary,
 } from '../games/undercover/view.ts';
+import type { WerewolfSummary, WerewolfView } from '../games/werewolf/view.ts';
 import type { BluffMatchSummary, BluffMatchView } from '../games/bluff-tavern/view.ts';
 import type {
   MysteryCatalogItem,
@@ -202,6 +203,34 @@ export const undercoverRequestSchema = z.discriminatedUnion('op', [
   }),
 ]);
 export type UndercoverRequest = z.infer<typeof undercoverRequestSchema>;
+
+const werewolfDecision = z.union([
+  z.strictObject({ kind: z.enum(['next', 'save', 'skip']) }),
+  z.strictObject({ kind: z.literal('select'), target: z.number().int().min(1).max(8) }),
+  z.strictObject({ kind: z.literal('say'), text: z.string().trim().min(1).max(200) }),
+]);
+export type WerewolfDecision = z.infer<typeof werewolfDecision>;
+const werewolfRequest = z.discriminatedUnion('op', [
+  z.strictObject({ op: z.literal('list-matches') }),
+  z.strictObject({
+    op: z.literal('create-match'),
+    characterIds: z.array(characterId).min(5).max(7),
+    userName: z.string().max(64).optional(),
+    models: z.record(characterId, modelSelection).optional(),
+  }),
+  z.strictObject({ op: z.literal('get-match'), matchId }),
+  z.strictObject({ op: z.literal('pause'), matchId }),
+  z.strictObject({ op: z.literal('resume'), matchId }),
+  z.strictObject({ op: z.literal('abandon'), matchId }),
+  z.strictObject({
+    op: z.literal('act'),
+    matchId,
+    turnId: z.number().int().positive(),
+    decision: werewolfDecision,
+    clientActionId,
+  }),
+]);
+export type WerewolfRequest = z.infer<typeof werewolfRequest>;
 
 /** 谎言监狱（游戏 ID 沿用立项名 bluff-tavern）的对局请求。 */
 export const bluffTavernRequestSchema = z.discriminatedUnion('op', [
@@ -431,6 +460,11 @@ const sharedRequestSchema = z.discriminatedUnion('op', [
 const gameRequestSchema = z.discriminatedUnion('game', [
   z.strictObject({
     op: z.literal('game'),
+    game: z.literal('werewolf'),
+    input: werewolfRequest,
+  }),
+  z.strictObject({
+    op: z.literal('game'),
     game: z.literal('limea-world'),
     input: worldRequestSchema,
   }),
@@ -479,13 +513,24 @@ export interface GameUserIdentity {
 }
 
 export type GameMatchSummary =
-  MatchSummary | UndercoverMatchSummary | BluffMatchSummary | MysteryMatchSummary | WorldSummary;
+  | MatchSummary
+  | UndercoverMatchSummary
+  | WerewolfSummary
+  | BluffMatchSummary
+  | MysteryMatchSummary
+  | WorldSummary;
 
 /** 主屏小组件：最近一局没下完的对局，以及一起玩过的角色。 */
 export interface GameHomeSummary {
   resume:
     | (GameMatchSummary & {
-        game: 'draw-guess' | 'undercover' | 'bluff-tavern' | 'mystery-script' | 'limea-world';
+        game:
+          | 'draw-guess'
+          | 'undercover'
+          | 'werewolf'
+          | 'bluff-tavern'
+          | 'mystery-script'
+          | 'limea-world';
       })
     | null;
   companions: { characterId: string; name: string; avatar: string | null; matches: number }[];
@@ -539,6 +584,8 @@ export type GameCenterResponse =
   | { op: 'describe-model'; model: GameModelInfo | null }
   | { op: 'list-matches'; game: 'draw-guess'; matches: MatchSummary[] }
   | { op: 'list-matches'; game: 'undercover'; matches: UndercoverMatchSummary[] }
+  | { op: 'list-matches'; game: 'werewolf'; matches: WerewolfSummary[] }
+  | { op: 'match'; game: 'werewolf'; view: WerewolfView }
   | { op: 'list-matches'; game: 'bluff-tavern'; matches: BluffMatchSummary[] }
   | { op: 'word-banks'; game: 'draw-guess'; banks: DrawGuessWordBankSummary[] }
   | { op: 'word-bank'; game: 'draw-guess'; bank: DrawGuessWordBankSummary }
@@ -580,6 +627,7 @@ export type GameCenterEvent =
   | { type: 'match'; game: 'limea-world'; view: WorldView }
   | { type: 'match'; game: 'draw-guess'; view: MatchView }
   | { type: 'match'; game: 'undercover'; view: UndercoverMatchView }
+  | { type: 'match'; game: 'werewolf'; view: WerewolfView }
   | { type: 'match'; game: 'bluff-tavern'; view: BluffMatchView }
   | { type: 'match'; game: 'mystery-script'; view: MysteryMatchView }
   | { type: 'speech'; event: GameSpeechEvent };

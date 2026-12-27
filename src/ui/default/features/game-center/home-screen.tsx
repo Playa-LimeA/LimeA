@@ -288,7 +288,7 @@ function ContinueWidget({
           <span className="gc-continue-name">{t(game.nameKey)}</span>
           <span className="gc-continue-meta">
             {t(
-              resume.game === 'limea-world'
+              resume.game === 'limea-world' || resume.game === 'werewolf'
                 ? 'gameCenter.widgets.continueDay'
                 : resume.game === 'draw-guess'
                   ? 'gameCenter.widgets.continueRound'

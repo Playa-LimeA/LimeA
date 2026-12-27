@@ -4,6 +4,7 @@ import {
   Building2,
   Dices,
   Cpu,
+  MoonStar,
   Palette,
   Search,
   VenetianMask,
@@ -15,9 +16,16 @@ import undercoverIcon from '../../assets/game-center/undercover/icon.jpg';
 import bluffTavernIcon from '../../assets/game-center/bluff-tavern/icon.jpg';
 import computeJourneyIcon from '../../assets/game-center/compute-journey/icon.jpg';
 import mysteryScriptIcon from '../../assets/game-center/mystery-script/icon.jpg';
+import werewolfIcon from '../../assets/game-center/werewolf/icon.svg?url';
 
 export type GameId =
-  'draw-guess' | 'undercover' | 'bluff-tavern' | 'estate-tycoon' | 'mystery-script' | 'limea-world';
+  | 'draw-guess'
+  | 'undercover'
+  | 'werewolf'
+  | 'bluff-tavern'
+  | 'estate-tycoon'
+  | 'mystery-script'
+  | 'limea-world';
 
 export interface GamePageProps {
   onExit: () => void;
@@ -103,6 +111,12 @@ export const GAMES: readonly GameEntry[] = [
     statusInk: 'dark',
     status: 'available',
     load: () => import('./games/mystery-script'),
+  },
+  {
+    ...entry('werewolf', MoonStar, ['#47507e', '#10192f']),
+    icon: werewolfIcon,
+    status: 'available',
+    load: () => import('./games/werewolf'),
   },
 ];
 

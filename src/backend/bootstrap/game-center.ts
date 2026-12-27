@@ -5,6 +5,7 @@ import { resolveEffectiveModelInfo } from '../../integrations/models/effective-m
 import { getModelReasoningControls } from '../../shared/models/model-reasoning.ts';
 import { createDrawGuessService } from '../../application/games/draw-guess/match-service.ts';
 import { createUndercoverService } from '../../application/games/undercover/match-service.ts';
+import { createWerewolfService } from '../../application/games/werewolf/match-service.ts';
 import { createWorldService } from '../../application/games/limea-world/service.ts';
 import { createBluffTavernService } from '../../application/games/bluff-tavern/match-service.ts';
 import {
@@ -250,6 +251,13 @@ export function createGameCenter(options: {
       }),
       'draw-guess': drawGuess,
       undercover,
+      werewolf: createWerewolfService({
+        store: options.store,
+        characters,
+        model,
+        emit: (view) => options.emit({ type: 'match', game: 'werewolf', view }),
+        log,
+      }),
       'bluff-tavern': bluffTavern,
       ...(mysteryScript ? { 'mystery-script': mysteryScript } : {}),
     },
