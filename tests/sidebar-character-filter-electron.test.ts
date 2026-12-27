@@ -183,12 +183,32 @@ test(
       await page.getByRole('option', { name: '昔涟', exact: true }).click();
       assert.deepEqual(await ids(), [fixture.a1, fixture.a2].sort());
       assert.equal(await ws().getByRole('heading', { name: '已置顶', exact: true }).count(), 1);
-      await ws().locator('.sidebar-search input').fill('特殊关键字');
-      assert.deepEqual(await ids(), [fixture.a2]);
-      await ws().locator('.sidebar-search input').fill('芽衣');
-      await ws().getByText('没有匹配的会话', { exact: true }).waitFor();
-      await ws().locator('.sidebar-search input').fill('');
-      await ws().locator(`.sidebar-session[data-session-id="${fixture.a1}"]`).click();
+      const search = ws().getByRole('button', { name: '搜索会话', exact: true });
+      const dialog = page.getByRole('dialog', { name: '搜索会话' });
+      const input = dialog.getByRole('combobox');
+      const results = dialog.getByRole('option');
+      await search.click();
+      await input.waitFor();
+      assert.equal(await results.count(), 2);
+      await input.fill('特殊关键字');
+      assert.equal(await results.count(), 1);
+      assert.equal(await results.locator('mark').first().innerText(), '特殊关键字');
+      assert.deepEqual(await ids(), [fixture.a1, fixture.a2].sort(), '搜索时侧栏保持原样');
+      await input.fill('芽衣');
+      await dialog.getByText('没有匹配的会话', { exact: true }).waitFor();
+      await input.press('Enter');
+      await dialog.getByRole('button', { name: '清空搜索' }).click();
+      assert.equal(await results.count(), 2);
+      await input.press('ArrowDown');
+      assert.equal(await results.nth(1).getAttribute('aria-selected'), 'true');
+      await input.dispatchEvent('keydown', { key: 'Enter', isComposing: true });
+      assert.equal(await dialog.isVisible(), true, '中文选词不打开会话');
+      await input.press('Enter');
+      await dialog.waitFor({ state: 'hidden' });
+      await ws()
+        .locator('.chat-header-title')
+        .getByText('昔涟的第一次旅行', { exact: true })
+        .waitFor();
       await choose(fixture.betaName);
       assert.deepEqual(await ids(), [fixture.b1]);
       assert.equal(
@@ -201,6 +221,17 @@ test(
       );
       await ws().getByRole('button', { name: '查看归档', exact: true }).click();
       assert.deepEqual(await ids(), [fixture.archived]);
+      await search.click();
+      await results.getByText('芽衣的归档对话', { exact: true }).waitFor();
+      assert.equal(await results.count(), 1);
+      await input.fill('本地测试回复');
+      assert.equal(await results.locator('mark').innerText(), '本地测试回复');
+      await results.click();
+      await dialog.waitFor({ state: 'hidden' });
+      await ws()
+        .locator('.chat-header-title')
+        .getByText('芽衣的归档对话', { exact: true })
+        .waitFor();
       await choose('昔涟');
       await ws().getByText('没有匹配的会话', { exact: true }).waitFor();
       await ws().getByRole('button', { name: '返回会话', exact: true }).click();

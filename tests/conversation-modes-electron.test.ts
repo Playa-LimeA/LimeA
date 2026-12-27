@@ -4783,6 +4783,7 @@ test('模式侧栏、草稿、后台流式回复、共享面板与重启回放',
     assert.equal(await visible().getByText('Craft', { exact: true }).count(), 0);
     assert.equal(await visible().getByRole('button', { name: '小游戏', exact: true }).count(), 0);
     // 先确认入口列表本身已渲染，负向断言才有意义。
+    await visible().locator('.cy-sidebar-toggle[data-side=right]').click();
     const workNavigation = visible().getByRole('navigation', { name: '工作区入口', exact: true });
     await workNavigation.waitFor({ state: 'visible' });
     assert.equal(
@@ -5157,9 +5158,16 @@ test('模式侧栏、草稿、后台流式回复、共享面板与重启回放',
       await visible().locator('.chat-assistant-content').getByText('办公回复完成').count(),
       0,
     );
-    await visible().locator('.sidebar-search input').fill('办公模式');
-    assert.equal(await visible().locator('.sidebar-session').count(), 0);
-    await visible().locator('.sidebar-search input').fill('');
+    const searchDialog = page.getByRole('dialog', { name: '搜索会话' });
+    const searchInput = searchDialog.getByRole('combobox');
+    const chatRows = await visible().locator('.sidebar-session').count();
+    await visible().getByRole('button', { name: '搜索会话' }).click();
+    await searchInput.fill('办公模式');
+    await searchDialog.getByText('没有匹配的会话', { exact: true }).waitFor();
+    assert.equal(await searchDialog.getByRole('option').count(), 0);
+    assert.equal(await visible().locator('.sidebar-session').count(), chatRows);
+    await searchInput.press('Escape');
+    await searchDialog.waitFor({ state: 'hidden' });
     // Chat 右侧复用文件与审查面板，默认折叠。
     assert.equal(
       await visible().locator('.workspace-content-layout').getAttribute('data-details-collapsed'),
@@ -5237,12 +5245,11 @@ test('模式侧栏、草稿、后台流式回复、共享面板与重启回放',
     await textarea().press('Control+n');
     assert.equal(await textarea().inputValue(), '');
     await textarea().press('Control+k');
-    assert.equal(
-      await visible()
-        .locator('.sidebar-search input')
-        .evaluate((element) => element === document.activeElement),
-      true,
-    );
+    assert.equal(await searchInput.inputValue(), '');
+    assert.equal(await searchInput.evaluate((element) => element === document.activeElement), true);
+    await searchInput.press('Escape');
+    await searchDialog.waitFor({ state: 'hidden' });
+    await page.waitForFunction(() => document.activeElement?.tagName === 'TEXTAREA');
     await switchTo('Work');
     assert.equal(await textarea().inputValue(), '保留办公草稿');
     await page.screenshot({ path: resolve('artifacts/conversation-modes-work.png') });

@@ -884,6 +884,11 @@ function WorkspaceContent({
       ['queued', 'running', 'waitingApproval', 'waitingWrite', 'stopping'].includes(agent.state),
     );
   const isWelcome = chat.messages.length === 0 && !chat.isLoadingMessages;
+  const headerSession =
+    activeSession ??
+    (activeSessionId
+      ? chat.archivedSessions.find((session) => session.sessionId === activeSessionId)
+      : null);
 
   const showSettings = useCallback((fromTeam: boolean) => {
     setFileNavigation(null);
@@ -1921,8 +1926,8 @@ function WorkspaceContent({
                                 src={assistantAvatarUrl}
                                 className="chat-message-avatar chat-header-avatar"
                               />
-                              <span title={chat.activeSession?.workspaceRoot ?? undefined}>
-                                {chat.activeSession?.title ?? t('chat.newSession')}
+                              <span title={headerSession?.workspaceRoot ?? undefined}>
+                                {headerSession?.title ?? t('chat.newSession')}
                               </span>
                             </div>
                             <div className="chat-header-status">

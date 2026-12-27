@@ -439,43 +439,6 @@ body[data-sidebar-resizing='true'] * {
   font-size: var(--ui-text-xs);
   font-weight: var(--ui-weight-normal);
 }
-.sidebar-search {
-  display: flex;
-  min-width: 0;
-  height: var(--ui-control-nav);
-  align-items: center;
-  gap: var(--ui-gap-icon);
-  padding: 0 var(--ui-padding-control);
-  border-radius: var(--ui-radius-sm);
-  color: var(--muted-foreground);
-}
-.sidebar-search:hover,
-.sidebar-search:focus-within {
-  background: var(--surface-hover);
-}
-.sidebar-search-icon {
-  flex: 0 0 auto;
-  color: var(--muted-foreground);
-}
-.sidebar-search input {
-  min-width: 0;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  box-shadow: none;
-  color: var(--foreground);
-  font-size: var(--ui-text-base);
-  height: 100%;
-}
-.sidebar-search input:focus-visible {
-  border: 0;
-  outline: none;
-  box-shadow: none;
-}
-.sidebar-search input::placeholder {
-  color: var(--muted-foreground);
-  opacity: 1;
-}
 .sidebar-shortcut {
   flex: 0 0 auto;
   margin-left: auto;

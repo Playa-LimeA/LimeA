@@ -1,5 +1,5 @@
 import { createPortal } from 'react-dom';
-import { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useId, useMemo, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -42,7 +42,6 @@ import {
   PinOff,
   Pencil,
   Plus,
-  Search,
   TreePalm,
   X,
 } from 'lucide-react';
@@ -59,6 +58,7 @@ import { CharacterAvatar, characterAvatarUrl } from '../../components/character-
 import { workspaceName, type Workspace } from '../../../../shared/contracts/workspaces';
 import { Button } from '../../components/ui/button';
 import { GameCenterLaunch } from './game-center-launch';
+import { SessionSearchDialog } from './session-search-dialog';
 import { Skeleton } from '../../components/ui/skeleton';
 import {
   Dialog,
@@ -550,7 +550,6 @@ export function WorkspaceSidebar({
   onSetWorkspaceOrder,
 }: WorkspaceSidebarProps) {
   const { t } = useTranslation('shell');
-  const [query, setQuery] = useState('');
   const [characterFilter, setCharacterFilter] = useState(ALL_SESSION_CHARACTERS);
   const [archiveMode, setArchiveMode] = useState(false);
   const [sidebarView, setSidebarView] = useState<SidebarView>('all');
@@ -569,7 +568,6 @@ export function WorkspaceSidebar({
   const [renameValue, setRenameValue] = useState('');
   const [renamePending, setRenamePending] = useState(false);
   const [actionError, setActionError] = useState(false);
-  const searchInputRef = useRef<HTMLInputElement>(null);
   const visibleSessions = archiveMode ? archivedSessions : sessions;
   const allSessions = useMemo(
     () => [...sessions, ...archivedSessions],
@@ -610,16 +608,15 @@ export function WorkspaceSidebar({
     },
     [now, t],
   );
-  const filteredSessions = useMemo(() => {
-    const normalized = query.trim().toLocaleLowerCase();
-    return visibleSessions.filter(
-      (session) =>
-        (effectiveCharacterFilter === ALL_SESSION_CHARACTERS ||
-          sessionCharacterId(session) === effectiveCharacterFilter) &&
-        (!normalized ||
-          `${session.title}\n${session.preview}`.toLocaleLowerCase().includes(normalized)),
-    );
-  }, [query, visibleSessions, effectiveCharacterFilter]);
+  const filteredSessions = useMemo(
+    () =>
+      effectiveCharacterFilter === ALL_SESSION_CHARACTERS
+        ? visibleSessions
+        : visibleSessions.filter(
+            (session) => sessionCharacterId(session) === effectiveCharacterFilter,
+          ),
+    [visibleSessions, effectiveCharacterFilter],
+  );
   const visibleWorkspaces = archiveMode ? archivedWorkspaces : workspaces;
   const runningWorkspaceIds = useMemo(() => {
     const workspaceIds = new Set<string>();
@@ -665,23 +662,6 @@ export function WorkspaceSidebar({
     }
     return groups;
   }, [filteredSessions, now]);
-
-  useEffect(() => {
-    if (!active) return;
-    const onKeyDown = (event: KeyboardEvent): void => {
-      if (
-        !(event.ctrlKey || event.metaKey) ||
-        event.altKey ||
-        event.shiftKey ||
-        event.key.toLowerCase() !== 'k'
-      )
-        return;
-      event.preventDefault();
-      searchInputRef.current?.focus();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [active]);
 
   useEffect(() => {
     const intervalId = window.setInterval(() => setNow(Date.now()), 60_000);
@@ -918,23 +898,23 @@ export function WorkspaceSidebar({
             <kbd className="sidebar-shortcut">Ctrl+N</kbd>
           </Button>
 
-          <div className="sidebar-search">
-            <ScrapbookIcon
-              name="search-chat"
-              fallback={Search}
-              aria-hidden="true"
-              className="sidebar-search-icon size-icon-md"
+          {active && (
+            <SessionSearchDialog
+              archiveMode={archiveMode}
+              characterName={
+                effectiveCharacterFilter === ALL_SESSION_CHARACTERS
+                  ? null
+                  : effectiveCharacterFilter === BLANK_CHARACTER_ID
+                    ? t('chat.noCharacterFilter')
+                    : (characters.find((item) => item.characterId === effectiveCharacterFilter)
+                        ?.name ?? effectiveCharacterFilter)
+              }
+              isLoading={isLoading}
+              onSelectSession={onSelectSession}
+              sessionAvatar={sessionAvatar}
+              sessions={filteredSessions}
             />
-            <Input
-              ref={searchInputRef}
-              aria-keyshortcuts="Control+K Meta+K"
-              aria-label={t('chat.searchSessions')}
-              onChange={(event) => setQuery(event.currentTarget.value)}
-              placeholder={t('chat.searchSessions')}
-              value={query}
-            />
-            <kbd className="sidebar-shortcut">Ctrl+K</kbd>
-          </div>
+          )}
 
           {showAutomations && (
             <Button
@@ -1154,7 +1134,7 @@ export function WorkspaceSidebar({
                 </>
               ) : filteredSessions.length === 0 ? (
                 <div className="sidebar-empty">
-                  {query || effectiveCharacterFilter !== ALL_SESSION_CHARACTERS
+                  {effectiveCharacterFilter !== ALL_SESSION_CHARACTERS
                     ? t('chat.noSearchMatches')
                     : archiveMode
                       ? t('chat.noArchivedSessions')

@@ -305,6 +305,12 @@ test('真实 Electron 冷启动、桥接、单实例、两段式退出与正常�
         );
         assert.equal(await page.locator('.sidebar-project-placeholder').count(), 1);
         assert.equal(await page.locator('.app-titlebar').count(), 1);
+        if (
+          await page.locator('.workspace-content-layout[data-details-collapsed="true"]').count()
+        ) {
+          await page.locator('.cy-sidebar-toggle[data-side="right"]').click();
+          await page.locator('.workspace-content-layout[data-details-collapsed="false"]').waitFor();
+        }
         const shellBounds = await page.locator('.workspace-root').boundingBox();
         const sidebarBounds = await page.locator('.workspace-sidebar').boundingBox();
         const paneBounds = await page.locator('.workspace-panes').boundingBox();
@@ -330,13 +336,15 @@ test('真实 Electron 冷启动、桥接、单实例、两段式退出与正常�
         assert.ok(detailsBounds.x > chatBounds.x + chatBounds.width, '右侧栏应与聊天工作区分开');
         assert.ok(paneSeparatorBounds.width > 0, '聊天区和右侧栏之间应有独立分隔槽');
         assert.equal(await page.getByRole('radio', { name: 'Work' }).isChecked(), true);
-        const searchInput = page.getByRole('textbox', { name: '搜索会话…' });
+        const searchDialog = page.getByRole('dialog', { name: '搜索会话' });
+        const searchInput = searchDialog.getByRole('combobox');
         await page.keyboard.press('Control+k');
         assert.equal(
           await searchInput.evaluate((element) => element === document.activeElement),
           true,
         );
-        await searchInput.blur();
+        await searchInput.press('Escape');
+        await searchDialog.waitFor({ state: 'hidden' });
         const startupState = await waitForShellReady(page);
         assert.equal(
           await page
