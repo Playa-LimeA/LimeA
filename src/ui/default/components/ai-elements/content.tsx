@@ -12,6 +12,8 @@ import {
 } from 'react';
 import { useTranslation } from 'react-i18next';
 import { cn } from 'cn';
+import { ScrapbookIcon } from '../scrapbook-icon';
+import { useScrapbookTheme } from '../../theme/appearance-settings-context';
 import { Check, Copy, FileText, WrapText } from 'lucide-react';
 import { cjk } from '@streamdown/cjk';
 import { marked } from 'marked';
@@ -232,7 +234,7 @@ function MarkdownCodeBlock({ code, language }: { code: string; language: string 
             title={t('chat.wrapCode')}
             type="button"
           >
-            <WrapText aria-hidden="true" size={16} strokeWidth={1.7} />
+            <ScrapbookIcon name="wrap-code" fallback={WrapText} size={16} strokeWidth={1.7} />
           </button>
           <CodeBlockCopyButton
             aria-label={t('chat.copyCode')}
@@ -367,7 +369,13 @@ function MarkdownLink({
             void copyLink();
           }}
         >
-          {reference && <CopyIcon aria-hidden="true" className="size-icon-sm" />}
+          {reference && (
+            <ScrapbookIcon
+              name={copied ? 'copy-done' : 'copy-message'}
+              fallback={CopyIcon}
+              className="size-icon-sm"
+            />
+          )}
           {copied ? t('chat.messageCopied') : t(reference ? 'files.copyPath' : 'chat.copyLink')}
         </ContextMenuItem>
         {reference && fileReferences ? (
@@ -469,6 +477,12 @@ const markdownComponents: Components = {
       {children}
     </MarkdownInlineCode>
   ),
+};
+
+const scrapbookMarkdownIcons = {
+  CopyIcon: () => <ScrapbookIcon name="copy-message" size={16} />,
+  CheckIcon: () => <ScrapbookIcon name="copy-done" size={16} />,
+  DownloadIcon: () => <ScrapbookIcon name="download-file" size={16} />,
 };
 
 const markdownControls: ControlsConfig = {
@@ -595,6 +609,7 @@ export function AssistantMarkdown({
   streamingBoundaryStore?: StreamingBoundaryStore | undefined;
 }) {
   const { t } = useTranslation('shell');
+  const scrapbook = useScrapbookTheme();
   const [highlighter, setHighlighter] = useState(() => loadedHighlighter);
   const needsCodeHighlighter = /```/.test(content);
   useEffect(() => {
@@ -657,6 +672,7 @@ export function AssistantMarkdown({
           className={cn('chat-markdown', className)}
           codeBlockMaxHeight="min(80vh, 720px)"
           components={markdownComponents}
+          {...(scrapbook ? { icons: scrapbookMarkdownIcons } : {})}
           controls={markdownControls}
           linkSafety={{ enabled: false }}
           // 自定义 BlockComponent 仅在 streaming 模式被库调用；静态回放关闭未完成文本补全。

@@ -1,3 +1,4 @@
+import { ScrapbookIcon } from '../../components/scrapbook-icon';
 import { useEffect, useRef, useState } from 'react';
 import { Check, ListMusic, RefreshCw } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -156,7 +157,7 @@ export function SpeechVoicePicker({
             disabled={!canRefresh || loading || refreshing}
             onClick={() => void refresh()}
           >
-            <RefreshCw aria-hidden="true" />
+            <ScrapbookIcon name="retry-reply" fallback={RefreshCw} />
             {t(refreshing ? 'speech.voicesRefreshing' : 'speech.voicesRefresh')}
           </Button>
         </div>

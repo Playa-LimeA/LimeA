@@ -1,3 +1,4 @@
+import { ScrapbookIcon } from '../../components/scrapbook-icon';
 import { Check, Download, Power, RefreshCw } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '../../components/ui/button';
@@ -59,7 +60,7 @@ export function PluginMarketAction({
           onClick={onEnable}
           title={t('pluginMarket.trust')}
         >
-          {working ? spinner : <Power aria-hidden="true" />}
+          {working ? spinner : <ScrapbookIcon name="power" fallback={Power} />}
           {working ? t('pluginMarket.enabling') : t('pluginMarket.enable')}
         </Button>
       );
@@ -67,7 +68,11 @@ export function PluginMarketAction({
     case 'update':
       return (
         <Button size="sm" disabled={locked} onClick={onInstall}>
-          {working ? spinner : <Download aria-hidden="true" />}
+          {working ? (
+            spinner
+          ) : (
+            <ScrapbookIcon name="download-file" fallback={Download} aria-hidden="true" />
+          )}
           {working
             ? t('pluginMarket.installing')
             : t(state === 'update' ? 'pluginMarket.update' : 'pluginMarket.install')}

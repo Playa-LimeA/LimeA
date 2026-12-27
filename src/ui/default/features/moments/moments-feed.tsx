@@ -146,7 +146,7 @@ export function MomentsFeed({
                 <div>
                   <h2>{user.name}</h2>
                   <button type="button" onClick={onManageMembers}>
-                    <UsersRound />
+                    <ScrapbookIcon name="characters" fallback={UsersRound} />
                     {t('moments.circleCount', { count: members.length })}
                   </button>
                 </div>

@@ -1,0 +1,156 @@
+/* 图例、趋势和占比共用彩笔色，限制在使用统计页内。 */
+:root[data-scrapbook] .usage-settings-page {
+  --chart-1: #aaa0f7;
+  --chart-2: #84dace;
+  --chart-3: #ffb3ae;
+  --chart-4: #ffda80;
+  --chart-5: #86c3f6;
+  --chart-6: #eea7d7;
+  --chart-other: #c8c6d5;
+
+  .usage-summary-strip {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    padding-block: var(--ui-space-4);
+  }
+
+  .usage-summary-item {
+    padding: 0 var(--ui-space-2);
+    overflow-wrap: anywhere;
+  }
+
+  .usage-summary-divider {
+    display: none;
+  }
+
+  .usage-summary-item:not(:first-child) {
+    border-inline-start: 1px dashed var(--sb-stitch);
+  }
+
+  .usage-summary-value,
+  .usage-pie-total-value {
+    color: var(--sb-ink);
+    font-size: var(--ui-text-xl);
+    font-weight: 700;
+  }
+
+  .usage-range-tabs,
+  .usage-range-actions [data-slot='select-trigger'],
+  .usage-refresh-button {
+    border: 1.5px solid var(--sb-outline);
+    background-color: var(--card);
+    box-shadow: 1px 2px 0 var(--sb-lavender);
+  }
+
+  .usage-range-tab[data-selected='true'] {
+    background: var(--sb-yellow);
+    color: var(--sb-ink);
+    font-weight: 650;
+  }
+
+  .usage-refresh-button:enabled:hover,
+  .usage-range-tab:not([data-selected]):hover {
+    background: var(--accent);
+  }
+
+  .usage-chart-section {
+    margin-top: var(--ui-space-6);
+    padding: var(--ui-space-5);
+  }
+
+  .usage-chart-legend {
+    gap: var(--ui-space-2) var(--ui-space-4);
+  }
+
+  .usage-chart-legend-item {
+    max-width: 100%;
+  }
+
+  .usage-chart-legend-swatch {
+    width: 13px;
+    height: 13px;
+    border: 1.5px solid var(--sb-outline);
+    border-radius: 4px;
+    transform: rotate(-5deg);
+  }
+
+  .usage-chart-tooltip {
+    width: max-content;
+    max-width: min(440px, 75cqw);
+    border: 2px solid var(--sb-outline);
+    background: var(--card);
+    box-shadow: 1px 2px 0 var(--sb-outline);
+    overflow-wrap: anywhere;
+  }
+
+  .usage-chart-tooltip .tabular-nums {
+    margin-inline-start: var(--ui-space-3);
+    white-space: nowrap;
+    font-weight: 650;
+  }
+
+  .usage-chart-tooltip .text-muted-foreground {
+    line-height: 1.35;
+  }
+
+  .usage-pie-chart .usage-chart-tooltip {
+    max-width: min(248px, 75cqw);
+  }
+
+  .usage-pie-chart .usage-chart-tooltip .flex-1 {
+    flex-direction: column;
+    align-items: start;
+    gap: var(--ui-space-1);
+  }
+
+  .usage-pie-chart .usage-chart-tooltip .tabular-nums {
+    margin-inline-start: 0;
+  }
+
+  .usage-bar-segment {
+    stroke: var(--sb-outline);
+    stroke-width: 1.5px;
+    stroke-linejoin: round;
+  }
+
+  .usage-pie-layout {
+    grid-template-columns: minmax(200px, 0.7fr) minmax(0, 1.3fr);
+  }
+
+  /* 提示浮层跟随图表绘制，须盖住圆心的合计文字。 */
+  .usage-pie-chart {
+    position: relative;
+    z-index: 1;
+  }
+
+  .usage-pie-figure .recharts-pie {
+    filter: drop-shadow(1px 2px 0 var(--sb-outline));
+  }
+
+  .usage-pie-total-value {
+    background: url('../assets/scrapbook/ornaments/marker.svg') left bottom / 100% 0.34em no-repeat;
+  }
+
+  .usage-pie-legend-row:not(:last-child) {
+    border-bottom: 1px dashed var(--sb-stitch);
+  }
+
+  .usage-pie-legend-share {
+    color: var(--sb-ink);
+    font-weight: 650;
+  }
+
+  @container (max-width: 680px) {
+    .usage-pie-layout {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .usage-summary-item {
+      padding-inline: var(--ui-space-1);
+    }
+
+    .usage-summary-value {
+      font-size: var(--ui-text-base);
+    }
+  }
+}

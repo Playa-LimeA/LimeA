@@ -382,20 +382,25 @@ const SessionRow = memo(function SessionRow({
     {
       key: 'pin',
       label: session.pinnedAt == null ? t('chat.pinSession') : t('chat.unpinSession'),
-      icon: session.pinnedAt == null ? <Pin aria-hidden="true" /> : <PinOff aria-hidden="true" />,
+      icon: (
+        <ScrapbookIcon
+          name={session.pinnedAt == null ? 'pin-chat' : 'pinned-chat'}
+          fallback={session.pinnedAt == null ? Pin : PinOff}
+        />
+      ),
       onSelect: () => onAction(session, 'pin'),
     },
     {
       key: 'rename',
       label: t('chat.renameSession'),
-      icon: <Pencil aria-hidden="true" />,
+      icon: <ScrapbookIcon name="edit-file" fallback={Pencil} aria-hidden="true" />,
       onSelect: () => onAction(session, 'rename'),
     },
     {
       key: 'archive',
       label: archived ? t('chat.restoreSession') : t('chat.archiveSession'),
       icon: archived ? (
-        <ArchiveRestore aria-hidden="true" />
+        <ScrapbookIcon name="restore-chat" fallback={ArchiveRestore} aria-hidden="true" />
       ) : (
         <ScrapbookIcon name="archive-chat" fallback={Archive} aria-hidden="true" />
       ),
@@ -804,7 +809,9 @@ export function WorkspaceSidebar({
           {
             key: 'restore',
             label: t('chat.restoreProject'),
-            icon: <ArchiveRestore aria-hidden="true" />,
+            icon: (
+              <ScrapbookIcon name="restore-chat" fallback={ArchiveRestore} aria-hidden="true" />
+            ),
             onSelect: () => onSetWorkspaceArchived(workspace.workspaceId, false),
           },
         ]
@@ -1014,7 +1021,7 @@ export function WorkspaceSidebar({
               variant="ghost"
             >
               {archiveMode ? (
-                <ArchiveRestore aria-hidden="true" />
+                <ScrapbookIcon name="restore-chat" fallback={ArchiveRestore} aria-hidden="true" />
               ) : (
                 <ScrapbookIcon name="archive-chat" fallback={Archive} aria-hidden="true" />
               )}

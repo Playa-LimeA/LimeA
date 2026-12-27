@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32" class="sb-pin"
+     fill="none" stroke="#393359" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round">
+  <style>
+    .sb-pin .switch { display: none; cursor: pointer; }
+    .sb-pin:root .to-pinned { display: inline; }
+    .sb-pin:root #sb-pinned:target ~ .to-pinned { display: none; }
+    .sb-pin:root #sb-pinned:target ~ .to-idle { display: inline; }
+    .sb-pin .needle, .sb-pin .body { transform-origin: 16px 16px; }
+    .sb-pin #sb-pinned:target ~ .needle,
+    .sb-pin[data-pinned="true"] .needle,
+    .sb-pin[data-active="true"] .needle,
+    .sb-pin.pinned .needle,
+    [aria-pressed="true"] > .sb-pin .needle {
+      transform: translate(-1px, 1.2px) rotate(-14deg) scaleY(.76);
+    }
+    .sb-pin #sb-pinned:target ~ .body,
+    .sb-pin[data-pinned="true"] .body,
+    .sb-pin[data-active="true"] .body,
+    .sb-pin.pinned .body,
+    [aria-pressed="true"] > .sb-pin .body {
+      transform: translate(-2.4px, 3px) rotate(-14deg);
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      .sb-pin .needle, .sb-pin .body {
+        transition: transform .3s cubic-bezier(.22, 1.15, .36, 1);
+      }
+    }
+  </style>
+  <g id="sb-idle"/>
+  <g id="sb-pinned"/>
+  <g class="needle">
+    <g transform="rotate(40 16 16)">
+      <path d="M13.9 17 H18.1 L16.6 30.8 Q16 32.2 15.4 30.8 Z" fill="#ccdef3"/>
+    </g>
+  </g>
+  <g class="body">
+    <g transform="rotate(40 16 16)">
+      <path d="M10.8 7.9 H21.2 L20.5 14 Q24.9 15.6 25.6 20 H6.4 Q7.1 15.6 11.5 14 Z" fill="#ff91a1"/>
+      <path d="M12.1 9 H19.9 L19.6 12.6 H12.5 Z" fill="#ed6389" stroke="none"/>
+      <rect x="8.6" y="2.7" width="14.8" height="6.3" rx="3.15" fill="#ff9c83"/>
+      <path d="M12.8 5.8 H15.8" stroke="#fff4de" stroke-width="1.7"/>
+    </g>
+  </g>
+  <a class="switch to-pinned" href="#sb-pinned" aria-label="切换为已置顶">
+    <rect width="32" height="32" fill="transparent" stroke="none"/>
+  </a>
+  <a class="switch to-idle" href="#sb-idle" aria-label="取消置顶">
+    <rect width="32" height="32" fill="transparent" stroke="none"/>
+  </a>
+</svg>

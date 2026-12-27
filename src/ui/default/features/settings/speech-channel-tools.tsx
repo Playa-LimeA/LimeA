@@ -1,3 +1,4 @@
+import { ScrapbookIcon } from '../../components/scrapbook-icon';
 import { useEffect, useRef, useState } from 'react';
 import { FileAudio, Play, Pause, Square, RefreshCw } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -83,7 +84,7 @@ export function SpeechChannelTools({
               })
             }
           >
-            <RefreshCw />
+            <ScrapbookIcon name="retry-reply" fallback={RefreshCw} />
             {t('speechPlugins.refreshModels')}
           </Button>
         </div>
@@ -106,14 +107,14 @@ export function SpeechChannelTools({
           >
             {active ? (
               state.status === 'playing' ? (
-                <Pause />
+                <ScrapbookIcon name="pause" fallback={Pause} />
               ) : state.status === 'paused' ? (
-                <Play />
+                <ScrapbookIcon name="play" fallback={Play} />
               ) : (
-                <Square />
+                <ScrapbookIcon name="stop-reply" fallback={Square} />
               )
             ) : (
-              <Play />
+              <ScrapbookIcon name="play" fallback={Play} />
             )}
             {t(
               active

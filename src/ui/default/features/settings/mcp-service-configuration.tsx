@@ -1,3 +1,4 @@
+import { ScrapbookIcon } from '../../components/scrapbook-icon';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { ArrowLeft, Cable, Upload } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -125,7 +126,7 @@ export function McpServiceConfiguration({
         <fieldset disabled={pending}>
           <legend className="sr-only">{t('mcp.connectionTitle')}</legend>
           <div className="knowledge-config-section-title">
-            <Cable aria-hidden="true" className="size-icon-md" />
+            <ScrapbookIcon name="mcp" fallback={Cable} className="size-icon-md" />
             <h2>{t('mcp.connectionTitle')}</h2>
           </div>
           <div className="knowledge-config-field">
@@ -305,7 +306,7 @@ export function McpImportConfiguration({
         <fieldset disabled={pending}>
           <legend className="sr-only">{t('mcp.importConfiguration')}</legend>
           <div className="knowledge-config-section-title">
-            <Upload aria-hidden="true" className="size-icon-md" />
+            <ScrapbookIcon name="upload-file" fallback={Upload} className="size-icon-md" />
             <h2>{t('mcp.importConfiguration')}</h2>
           </div>
           <div className="knowledge-config-field">

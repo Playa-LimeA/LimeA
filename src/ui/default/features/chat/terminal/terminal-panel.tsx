@@ -1,3 +1,4 @@
+import { ScrapbookIcon } from '../../../components/scrapbook-icon';
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Plus, X, SquareTerminal } from 'lucide-react';
@@ -144,7 +145,7 @@ export function TerminalPanel({
                 onClick={() => setSelected(item.terminalId)}
                 title={item.cwd}
               >
-                <SquareTerminal className="size-icon-sm" />
+                <ScrapbookIcon name="terminal" fallback={SquareTerminal} className="size-icon-sm" />
                 {item.title}
               </button>
               <button
@@ -176,7 +177,7 @@ export function TerminalPanel({
       )}
       {!current ? (
         <div className="user-terminal-empty">
-          <SquareTerminal />
+          <ScrapbookIcon name="terminal" fallback={SquareTerminal} />
           <p>
             {t(
               !sessionId

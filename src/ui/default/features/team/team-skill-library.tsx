@@ -1,3 +1,4 @@
+import { ScrapbookIcon } from '../../components/scrapbook-icon';
 import { useCallback, useEffect, useId, useReducer, useRef, useState } from 'react';
 import { Ellipsis, Sparkle } from 'lucide-react';
 import { DropdownMenu } from 'radix-ui';
@@ -88,7 +89,7 @@ export function TeamSkillLibrary({
       )}
       {names?.length === 0 && !loadFailed && (
         <div className="team-library-empty team-skill-empty">
-          <Sparkle aria-hidden="true" />
+          <ScrapbookIcon name="skill" fallback={Sparkle} aria-hidden="true" />
           <span>{t('chat.team.emptySkills')}</span>
           <span>{t('chat.team.emptySkillsHint')}</span>
         </div>
@@ -97,7 +98,7 @@ export function TeamSkillLibrary({
         <ul className="team-skill-list">
           {names.map((name) => (
             <li key={name}>
-              <Sparkle aria-hidden="true" />
+              <ScrapbookIcon name="skill" fallback={Sparkle} aria-hidden="true" />
               <span className="team-roster-name">{name}</span>
               <DropdownMenu.Root modal={false}>
                 <DropdownMenu.Trigger asChild>

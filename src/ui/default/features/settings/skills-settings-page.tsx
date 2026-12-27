@@ -1,3 +1,4 @@
+import { ScrapbookIcon } from '../../components/scrapbook-icon';
 import { useEffect, useState, type ReactNode } from 'react';
 import {
   BadgeCheck,
@@ -147,7 +148,7 @@ export function SkillsSettingsPage({ services }: { services: SkillsApi }) {
           type="button"
         >
           <span aria-hidden="true" className="skill-row-icon">
-            <Puzzle className="size-icon-level-3" />
+            <ScrapbookIcon name="skill" fallback={Puzzle} className="size-icon-level-3" />
           </span>
           <span className="skill-row-copy">
             <span className="skill-row-heading">
@@ -185,7 +186,7 @@ export function SkillsSettingsPage({ services }: { services: SkillsApi }) {
               title={t('skills.remove', { name: skill.name })}
               variant="ghost"
             >
-              <Trash2 aria-hidden="true" className="size-icon-sm" />
+              <ScrapbookIcon name="delete-file" fallback={Trash2} className="size-icon-sm" />
             </Button>
           ) : null}
         </div>
@@ -233,13 +234,13 @@ export function SkillsSettingsPage({ services }: { services: SkillsApi }) {
             size="sm"
             variant="outline"
           >
-            <Upload aria-hidden="true" className="size-icon-sm" />
+            <ScrapbookIcon name="upload-file" fallback={Upload} className="size-icon-sm" />
             {t('skills.import')}
           </Button>
         </header>
         <div className="settings-skill-toolbar">
           <div className="settings-skill-search">
-            <Search aria-hidden="true" className="size-icon-sm" />
+            <ScrapbookIcon name="search-content" fallback={Search} className="size-icon-sm" />
             <Input
               aria-label={t('skills.searchPlaceholder')}
               onChange={(event) => setSearch(event.currentTarget.value)}
@@ -274,7 +275,7 @@ export function SkillsSettingsPage({ services }: { services: SkillsApi }) {
                   size="icon-sm"
                   variant="ghost"
                 >
-                  <RefreshCw aria-hidden="true" className="size-icon-sm" />
+                  <ScrapbookIcon name="retry-reply" fallback={RefreshCw} className="size-icon-sm" />
                 </Button>
               </TooltipTrigger>
               <TooltipContent>{t('skills.rescan')}</TooltipContent>
@@ -317,7 +318,7 @@ export function SkillsSettingsPage({ services }: { services: SkillsApi }) {
                 size="sm"
                 variant="outline"
               >
-                <RefreshCw aria-hidden="true" className="size-icon-sm" />
+                <ScrapbookIcon name="retry-reply" fallback={RefreshCw} className="size-icon-sm" />
                 {t('skills.rescan')}
               </Button>
             </div>
@@ -337,7 +338,7 @@ export function SkillsSettingsPage({ services }: { services: SkillsApi }) {
           )
         ) : query !== '' && filteredSkills.length === 0 ? (
           <div className="skills-settings-empty">
-            <Search aria-hidden="true" className="size-icon-lg" />
+            <ScrapbookIcon name="search-content" fallback={Search} className="size-icon-lg" />
             <h2>{t('skills.searchNoMatch')}</h2>
             <p>{t('skills.searchHint')}</p>
             <Button onClick={() => setSearch('')} size="sm" variant="outline">
@@ -349,19 +350,19 @@ export function SkillsSettingsPage({ services }: { services: SkillsApi }) {
             {(officialSkills.length > 0 || filteredSkills.length === 0) &&
               renderSkillSection(
                 t('skills.officialSection'),
-                <BadgeCheck aria-hidden="true" />,
+                <ScrapbookIcon name="task-done" fallback={BadgeCheck} />,
                 officialSkills,
               )}
             {pluginSkills.length > 0 &&
               renderSkillSection(
                 t('skills.pluginSection'),
-                <Puzzle aria-hidden="true" />,
+                <ScrapbookIcon name="plugins" fallback={Puzzle} aria-hidden="true" />,
                 pluginSkills,
               )}
             {userSkills.length > 0 &&
               renderSkillSection(
                 t('skills.userSection'),
-                <UserRound aria-hidden="true" />,
+                <ScrapbookIcon name="profile" fallback={UserRound} />,
                 userSkills,
               )}
           </>

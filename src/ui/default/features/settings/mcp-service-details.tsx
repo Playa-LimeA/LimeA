@@ -1,3 +1,4 @@
+import { ScrapbookIcon } from '../../components/scrapbook-icon';
 import { useId, type Ref } from 'react';
 import { ArrowLeft, Cable, FolderOpen, KeyRound, Pencil, RefreshCw, Trash2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -77,7 +78,7 @@ export function McpServiceDetails({
       </Button>
       <div className="mcp-detail-heading">
         <div className="mcp-service-icon" aria-hidden="true">
-          <Cable strokeWidth={1.6} />
+          <ScrapbookIcon name="mcp" fallback={Cable} strokeWidth={1.6} />
         </div>
         <div>
           <h2 ref={headingRef} tabIndex={-1}>
@@ -98,18 +99,18 @@ export function McpServiceDetails({
               disabled={pending}
               onClick={() => onRequest({ action: 'test', serverId: server.serverId })}
             >
-              <RefreshCw aria-hidden="true" className="size-icon-sm" />
+              <ScrapbookIcon name="retry-reply" fallback={RefreshCw} className="size-icon-sm" />
               {t('mcp.testConnection')}
             </Button>
             <Button variant="ghost" disabled={pending} ref={editRef} onClick={onEdit}>
-              <Pencil aria-hidden="true" className="size-icon-sm" />
+              <ScrapbookIcon name="edit-file" fallback={Pencil} className="size-icon-sm" />
               {t('mcp.edit')}
             </Button>
           </div>
         </div>
         <p className="mcp-endpoint">{server.url}</p>
         <p className="mcp-credentials">
-          <KeyRound aria-hidden="true" className="size-icon-sm" />
+          <ScrapbookIcon name="api-key" fallback={KeyRound} className="size-icon-sm" />
           {t(server.hasCredentials ? 'mcp.credentialsSaved' : 'mcp.noCredentials')}
         </p>
         {server.error && <p className="mcp-service-error">{t(mcpErrorKey(server.error))}</p>}
@@ -245,7 +246,7 @@ export function McpServiceDetails({
             })
           }
         >
-          <Trash2 aria-hidden="true" className="size-icon-sm" />
+          <ScrapbookIcon name="delete-file" fallback={Trash2} className="size-icon-sm" />
           {t('mcp.remove')}
         </Button>
       </div>

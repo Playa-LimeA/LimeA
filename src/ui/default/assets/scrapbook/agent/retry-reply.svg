@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32" class="sb-retry"
+     fill="none" stroke="#393359" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round">
+  <style>
+    .sb-retry .switch { display: none; cursor: pointer; }
+    .sb-retry:root .to-retrying { display: inline; }
+    .sb-retry:root #sb-retrying:target ~ .to-retrying { display: none; }
+    .sb-retry:root #sb-retrying:target ~ .to-idle { display: inline; }
+    .sb-retry .arrow { transform-origin: 16px 16px; }
+    .sb-retry .star { transform-origin: 14.5px 15.9px; }
+    @keyframes sb-retry-spin {
+      from { transform: scale(.94) rotate(0deg); }
+      to { transform: scale(.94) rotate(360deg); }
+    }
+    @keyframes sb-retry-star {
+      0%, 100% { transform: scale(.86); opacity: .78; }
+      50% { transform: scale(1.16); opacity: 1; }
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      .sb-retry #sb-retrying:target ~ .arrow,
+      .sb-retry[data-retrying="true"] .arrow,
+      .sb-retry[data-active="true"] .arrow,
+      .sb-retry.retrying .arrow,
+      [aria-pressed="true"] > .sb-retry .arrow {
+        animation: sb-retry-spin var(--retry-speed, 1.25s) linear infinite;
+      }
+      .sb-retry #sb-retrying:target ~ .star,
+      .sb-retry[data-retrying="true"] .star,
+      .sb-retry[data-active="true"] .star,
+      .sb-retry.retrying .star,
+      [aria-pressed="true"] > .sb-retry .star {
+        animation: sb-retry-star var(--retry-speed, 1.25s) ease-in-out infinite;
+      }
+    }
+  </style>
+  <g id="sb-idle"/>
+  <g id="sb-retrying"/>
+  <g class="arrow">
+    <path d="M24.1 25.5 C17.3 31.4 6.2 28.5 3.6 20.1 C1.3 12.7 5.6 5 12.5 3.5 C19 2.1 25.1 5.4 27.3 11.5 L29.8 10 L28 20.1 L20.5 16.1 L22.7 14 C21.3 9.2 16.7 7 12.5 8.9 C8.3 10.7 6.9 15.9 9 19.7 C11.2 23.8 16.8 24.8 20.5 21.9 C23.2 19.8 26.7 23.1 24.1 25.5 Z" fill="#87e0ce"/>
+  </g>
+  <g class="star">
+    <path d="M14.5 11.4 Q15.2 14.9 18.2 15.9 Q15.2 16.9 14.5 20.4 Q13.6 16.9 10.7 15.9 Q13.6 14.9 14.5 11.4 Z" fill="#ffda60" stroke-width="1.5"/>
+  </g>
+  <a class="switch to-retrying" href="#sb-retrying" aria-label="开始重新生成动画">
+    <rect width="32" height="32" fill="transparent" stroke="none"/>
+  </a>
+  <a class="switch to-idle" href="#sb-idle" aria-label="停止重新生成动画">
+    <rect width="32" height="32" fill="transparent" stroke="none"/>
+  </a>
+</svg>

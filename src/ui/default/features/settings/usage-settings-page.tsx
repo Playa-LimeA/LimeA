@@ -8,6 +8,7 @@ import {
 } from '../../../../shared/contracts/usage-stats';
 import { useUsageStats, type UsageServices } from './use-usage-stats';
 import { Select } from '../../components/ui/select';
+import { ScrapbookIcon } from '../../components/scrapbook-icon';
 import { formatTokenCompact } from './usage-stats-view-model.ts';
 
 // 图表库初始化开销较大，且设置页打开时并不一定看图，这里按需加载两个图表模块。
@@ -84,14 +85,14 @@ export function UsageSettingsPage({ services }: { services: UsageServices }) {
   const snapshot = scoped.snapshot;
   const showCharts = snapshot && !empty && snapshot.summary.totalTokens > 0;
   return (
-    <section className="settings-page">
+    <section className="settings-page usage-settings-page">
       <div className="settings-page-content">
         <header className="settings-page-header">
           <h1>{t('settings.usage')}</h1>
           <p>{t('settings.usageDescription')}</p>
         </header>
         <h2 className="settings-preference-heading">
-          <BarChart3 aria-hidden="true" />
+          <ScrapbookIcon name="usage-stats" fallback={BarChart3} />
           {t('settings.usage_lifetimeSection')}
         </h2>
         <LifetimeSummaryStrip snapshot={lifetime.snapshot} />
@@ -143,7 +144,7 @@ export function UsageSettingsPage({ services }: { services: UsageServices }) {
               title={t('settings.usage_refresh')}
               type="button"
             >
-              <RefreshCcw aria-hidden="true" className="size-icon-md" />
+              <ScrapbookIcon name="retry-reply" fallback={RefreshCcw} className="size-icon-md" />
             </button>
           </div>
         </div>

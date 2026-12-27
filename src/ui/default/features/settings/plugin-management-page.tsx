@@ -1,3 +1,4 @@
+import { ScrapbookIcon } from '../../components/scrapbook-icon';
 import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import {
   Blocks,
@@ -151,7 +152,7 @@ function PluginSettingsButton({
       disabled={pending || !plugin.settingsPanel || plugin.status !== 'active'}
       onClick={(event) => onOpen(plugin.id, event.currentTarget)}
     >
-      <Settings2 aria-hidden="true" />
+      <ScrapbookIcon name="preferences" fallback={Settings2} />
     </Button>
   );
 }
@@ -200,7 +201,7 @@ function PluginActionsMenu({
             onRemove(plugin.id);
           }}
         >
-          <Trash2 aria-hidden="true" />
+          <ScrapbookIcon name="delete-file" fallback={Trash2} />
           {t('webSearch.remove')}
         </Button>
       </PopoverContent>
@@ -656,7 +657,7 @@ export function PluginManagementPage({
           <div className="plugin-market-actions">
             {onOpenMarket && (
               <Button variant="outline" size="sm" onClick={onOpenMarket}>
-                <Store aria-hidden="true" />
+                <ScrapbookIcon name="plugin-market" fallback={Store} />
                 {t('chat.pluginMarket')}
               </Button>
             )}
@@ -697,12 +698,12 @@ export function PluginManagementPage({
           </div>
         ) : settings && plugins.length === 0 ? (
           <div className="plugin-manager-empty">
-            <Blocks aria-hidden="true" />
+            <ScrapbookIcon name="plugins" fallback={Blocks} />
             <h2>{t('pluginManager.empty')}</h2>
             <p>{t('pluginManager.emptyHint')}</p>
             {onOpenMarket && (
               <Button onClick={onOpenMarket}>
-                <Store aria-hidden="true" />
+                <ScrapbookIcon name="plugin-market" fallback={Store} />
                 {t('pluginManager.browseMarket')}
               </Button>
             )}
@@ -711,7 +712,7 @@ export function PluginManagementPage({
           <>
             <div className="plugin-manager-toolbar">
               <div className="plugin-market-search">
-                <Search aria-hidden="true" />
+                <ScrapbookIcon name="search-content" fallback={Search} />
                 <Input
                   type="search"
                   aria-label={t('pluginManager.search')}
@@ -781,7 +782,7 @@ export function PluginManagementPage({
             )}
             {visible.length === 0 ? (
               <div className="plugin-manager-empty">
-                <Search aria-hidden="true" />
+                <ScrapbookIcon name="search-content" fallback={Search} />
                 <h2>{t('pluginManager.noMatches')}</h2>
                 <p>{t('pluginMarket.searchHint')}</p>
                 <Button

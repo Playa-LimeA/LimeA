@@ -265,8 +265,8 @@
   font-size: var(--ui-text-base);
   font-weight: 600;
 }
-.plugin-detail-skills h2 svg,
-.plugin-detail-skills li svg {
+.plugin-detail-skills h2 :is(svg, .scrapbook-icon),
+.plugin-detail-skills li :is(svg, .scrapbook-icon) {
   width: 1.125rem;
   height: 1.125rem;
   flex: none;

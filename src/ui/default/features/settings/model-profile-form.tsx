@@ -1,3 +1,4 @@
+import { ScrapbookIcon } from '../../components/scrapbook-icon';
 import { canAttemptNativeWebSearch } from '../../../../shared/models/native-web-search';
 import { useMemo, useRef, useState } from 'react';
 import {
@@ -170,7 +171,7 @@ export function ModelProfileForm({
           >
             <header className="settings-profile-section-heading">
               <h3 id="profile-connection-heading">
-                <Wrench aria-hidden="true" />
+                <ScrapbookIcon name="tools" fallback={Wrench} />
                 {t('settings.connectionSettings')}
               </h3>
             </header>
@@ -264,7 +265,7 @@ export function ModelProfileForm({
                   </Button>
                 </div>
                 <span className="model-form-hint settings-key-note" id="model-key-hint">
-                  <KeyRound aria-hidden="true" className="size-icon-sm" />
+                  <ScrapbookIcon name="api-key" fallback={KeyRound} className="size-icon-sm" />
                   {t('settings.keyStorageHint')}
                 </span>
               </div>
@@ -276,7 +277,7 @@ export function ModelProfileForm({
           >
             <header className="settings-profile-section-heading">
               <h3 id="profile-models-heading">
-                <List aria-hidden="true" />
+                <ScrapbookIcon name="models" fallback={List} />
                 {t('settings.profileModels')}
                 <span>{draft.models.length}</span>
               </h3>
@@ -357,7 +358,11 @@ export function ModelProfileForm({
                           type="button"
                           variant="ghost"
                         >
-                          <Pencil aria-hidden="true" className="size-icon-sm" />
+                          <ScrapbookIcon
+                            name="edit-file"
+                            fallback={Pencil}
+                            className="size-icon-sm"
+                          />
                         </Button>
                         <Button
                           aria-label={t('settings.removeModel') + ' ' + modelName}

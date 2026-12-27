@@ -1,3 +1,4 @@
+import { ScrapbookIcon } from '../../components/scrapbook-icon';
 import { useState } from 'react';
 import { Check, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -33,7 +34,7 @@ export function ModelProfileList({
   if (settings.profiles.length === 0)
     return (
       <div className="settings-services-empty">
-        <Plus aria-hidden="true" className="size-icon-xl" strokeWidth={1.3} />
+        <ScrapbookIcon name="models" fallback={Plus} className="size-icon-xl" strokeWidth={1.3} />
         <h3>{t('settings.noProfiles')}</h3>
         <p>{t('settings.noServicesDescription')}</p>
       </div>
@@ -150,7 +151,7 @@ export function ModelProfileList({
                       size="xs"
                       variant="outline"
                     >
-                      <Pencil aria-hidden="true" className="size-icon-sm" />
+                      <ScrapbookIcon name="edit-file" fallback={Pencil} className="size-icon-sm" />
                       {t('settings.editServiceAction')}
                     </Button>
                     {onRefreshPluginProvider && (
@@ -160,7 +161,11 @@ export function ModelProfileList({
                         size="xs"
                         variant="outline"
                       >
-                        <RefreshCw aria-hidden="true" className="size-icon-sm" />
+                        <ScrapbookIcon
+                          name="retry-reply"
+                          fallback={RefreshCw}
+                          className="size-icon-sm"
+                        />
                         {t('settings.refreshPluginModels')}
                       </Button>
                     )}
@@ -203,7 +208,7 @@ export function ModelProfileList({
                       size="xs"
                       variant="outline"
                     >
-                      <Pencil aria-hidden="true" className="size-icon-sm" />
+                      <ScrapbookIcon name="edit-file" fallback={Pencil} className="size-icon-sm" />
                       {t('settings.editServiceAction')}
                     </Button>
                     <Button
@@ -215,7 +220,11 @@ export function ModelProfileList({
                       title={t('settings.removeService')}
                       variant="ghost"
                     >
-                      <Trash2 aria-hidden="true" className="size-icon-sm" />
+                      <ScrapbookIcon
+                        name="delete-file"
+                        fallback={Trash2}
+                        className="size-icon-sm"
+                      />
                     </Button>
                   </>
                 )}

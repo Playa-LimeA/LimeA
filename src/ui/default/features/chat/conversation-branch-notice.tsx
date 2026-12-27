@@ -1,5 +1,6 @@
+import { ScrapbookIcon } from '../../components/scrapbook-icon';
 import { useEffect, useState } from 'react';
-import { GitBranch } from 'lucide-react';
+import { conversationCommandIcons } from './conversation-command-chip';
 import { useTranslation } from 'react-i18next';
 import type { ChatApi, ChatConversationBranch } from '../../../../shared/contracts/chat';
 
@@ -40,7 +41,7 @@ export function ConversationBranchNotice({
   if (!source) return null;
   return (
     <div className="conversation-branch-notice" role="note">
-      <GitBranch aria-hidden="true" className="size-icon-sm" />
+      <ScrapbookIcon {...conversationCommandIcons.branch} className="size-icon-sm" />
       {source.sourceTitle === null ? (
         <span>{t('chat.branch.sourceMissing')}</span>
       ) : (

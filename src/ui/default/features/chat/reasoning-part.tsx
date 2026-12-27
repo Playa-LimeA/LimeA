@@ -71,16 +71,11 @@ export function ReasoningPart({
       open={open}
     >
       <Collapsible.Trigger className="chat-reasoning-trigger" type="button">
-        {streaming ? (
-          <ScrapbookIcon
-            name="reasoning"
-            fallback={Brain}
-            aria-hidden="true"
-            className="chat-reasoning-icon"
-          />
-        ) : (
-          <Brain aria-hidden="true" className="chat-reasoning-icon" />
-        )}
+        <ScrapbookIcon
+          name={streaming ? 'reasoning' : 'reasoning-still'}
+          fallback={Brain}
+          className="chat-reasoning-icon"
+        />
         <TextShimmer className="chat-reasoning-label" active={streaming}>
           {t(stateKey)}
         </TextShimmer>

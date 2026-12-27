@@ -3,6 +3,7 @@ import { Heart, MessageCircle, Send, X } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
 import { useTranslation } from 'react-i18next';
 import { CharacterAvatar, characterAvatarUrl } from '../../components/character-avatar';
+import { ScrapbookIcon } from '../../components/scrapbook-icon';
 import type { CharacterSummary } from '../../../../shared/contracts/character-library';
 import {
   userId,
@@ -136,7 +137,11 @@ export function MomentCard({
             initial={mine && !reduceMotion ? { scale: 0.78 } : false}
             animate={{ scale: 1 }}
           >
-            <Heart fill={mine ? 'currentColor' : 'none'} />
+            <ScrapbookIcon
+              name={mine ? 'heart-liked' : 'heart'}
+              fallback={Heart}
+              fill={mine ? 'currentColor' : 'none'}
+            />
           </motion.span>
           {t('moments.likeAction')}
         </button>
@@ -147,7 +152,7 @@ export function MomentCard({
           disabled={busy}
           onClick={() => setReplyTo(replyTo === undefined ? null : undefined)}
         >
-          <MessageCircle />
+          <ScrapbookIcon name="comment" fallback={MessageCircle} />
           {t('moments.addComment')}
         </button>
       </div>
@@ -225,7 +230,7 @@ export function MomentCard({
             aria-label={t('moments.sendReply')}
             onClick={() => void reply()}
           >
-            <Send />
+            <ScrapbookIcon name="send-message" fallback={Send} />
           </button>
           <button
             className="mom-icon"

@@ -1,3 +1,4 @@
+import { ScrapbookIcon } from '../../../components/scrapbook-icon';
 import { useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -229,7 +230,12 @@ export function CommitEntry({
         sideOffset={8}
       >
         <div className="session-status-commit-head">
-          <GitBranch className="session-status-row-icon" aria-hidden="true" />
+          <ScrapbookIcon
+            name="git-branch"
+            fallback={GitBranch}
+            className="session-status-row-icon"
+            aria-hidden="true"
+          />
           <span className="session-status-commit-branch" title={git.branch}>
             {git.branch || t('chat.statusPanel.detached')}
           </span>

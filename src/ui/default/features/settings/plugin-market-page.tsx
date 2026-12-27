@@ -1,3 +1,4 @@
+import { ScrapbookIcon } from '../../components/scrapbook-icon';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Blocks, RefreshCw, Settings2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -178,7 +179,7 @@ export function PluginMarketPage({
               </a>
             </Button>
             <Button variant="outline" size="sm" onClick={onManage}>
-              <Settings2 aria-hidden="true" />
+              <ScrapbookIcon name="preferences" fallback={Settings2} aria-hidden="true" />
               {t('pluginMarket.manage')}
             </Button>
             <Button
@@ -189,7 +190,12 @@ export function PluginMarketPage({
               title={t('settings.marketRefresh')}
               variant="outline"
             >
-              <RefreshCw aria-hidden="true" className={loading ? 'animate-spin' : undefined} />
+              <ScrapbookIcon
+                name="retry-reply"
+                fallback={RefreshCw}
+                aria-hidden="true"
+                className={loading ? 'animate-spin' : undefined}
+              />
             </Button>
           </div>
         </header>
@@ -246,7 +252,7 @@ export function PluginMarketPage({
               </div>
             ) : !visible.length && feedback?.kind !== 'error' ? (
               <div className="plugin-market-empty">
-                <Blocks aria-hidden="true" />
+                <ScrapbookIcon name="plugins" fallback={Blocks} />
                 <h2>{t(items.length ? 'pluginMarket.noMatches' : 'pluginMarket.empty')}</h2>
                 <p>{t(items.length ? 'pluginMarket.searchHint' : 'pluginMarket.emptyHint')}</p>
               </div>

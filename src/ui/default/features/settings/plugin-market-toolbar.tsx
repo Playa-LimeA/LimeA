@@ -1,3 +1,4 @@
+import { ScrapbookIcon } from '../../components/scrapbook-icon';
 import { Search } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { pluginMarketCategories } from '../../../../shared/contracts/plugin-market';
@@ -29,7 +30,7 @@ export function PluginMarketToolbar({
   return (
     <div className="plugin-market-toolbar">
       <div className="plugin-market-search">
-        <Search aria-hidden="true" />
+        <ScrapbookIcon name="search-content" fallback={Search} />
         <Input
           type="search"
           aria-label={t('pluginMarket.search')}

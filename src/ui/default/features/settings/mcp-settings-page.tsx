@@ -1,3 +1,4 @@
+import { ScrapbookIcon } from '../../components/scrapbook-icon';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Cable, ChevronRight, Plus, PlugZap, RefreshCw, Upload } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -190,7 +191,7 @@ export function McpSettingsPage({ services }: { services: DesktopApi }) {
         <header className="settings-page-header knowledge-page-header">
           <div>
             <h1>
-              <Cable aria-hidden="true" />
+              <ScrapbookIcon name="mcp" fallback={Cable} />
               {t('mcp.title')}
             </h1>
             <p>{t('mcp.description')}</p>
@@ -203,13 +204,13 @@ export function McpSettingsPage({ services }: { services: DesktopApi }) {
             disabled={pending || loading}
             onClick={() => void refresh()}
           >
-            <RefreshCw aria-hidden="true" className="size-icon-sm" />
+            <ScrapbookIcon name="retry-reply" fallback={RefreshCw} className="size-icon-sm" />
           </Button>
         </header>
         <div className="knowledge-welcome mcp-welcome">
           <div className="knowledge-welcome-main">
             <div className="knowledge-welcome-icon" aria-hidden="true">
-              <PlugZap strokeWidth={1.4} />
+              <ScrapbookIcon name="plug" fallback={PlugZap} strokeWidth={1.4} />
             </div>
             <h2>{t('mcp.welcomeTitle')}</h2>
             <p>{t('mcp.welcomeDescription')}</p>
@@ -234,7 +235,7 @@ export function McpSettingsPage({ services }: { services: DesktopApi }) {
                   setImporting(true);
                 }}
               >
-                <Upload aria-hidden="true" className="size-icon-sm" />
+                <ScrapbookIcon name="upload-file" fallback={Upload} className="size-icon-sm" />
                 {t('mcp.importJson')}
               </Button>
             </div>
@@ -281,7 +282,7 @@ export function McpSettingsPage({ services }: { services: DesktopApi }) {
                 {view!.servers.map((item) => (
                   <article key={item.serverId} className="mcp-service-card">
                     <div className="mcp-service-icon" aria-hidden="true">
-                      <Cable strokeWidth={1.6} />
+                      <ScrapbookIcon name="mcp" fallback={Cable} strokeWidth={1.6} />
                     </div>
                     <div className="mcp-service-copy">
                       <h3>{item.name}</h3>

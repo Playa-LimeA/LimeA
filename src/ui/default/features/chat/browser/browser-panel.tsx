@@ -1,3 +1,4 @@
+import { ScrapbookIcon } from '../../../components/scrapbook-icon';
 import type { BrowserNavigation } from './browser-status';
 import { useEffect, useRef, useState } from 'react';
 import { Globe2, Plus, X, ArrowRight, Hand, LoaderCircle, Square } from 'lucide-react';
@@ -375,7 +376,7 @@ export function BrowserPanel({
                   void action({ action: 'stop', sessionId, pageId: current.pageId })
                 }
               >
-                <Square />
+                <ScrapbookIcon name="stop-reply" fallback={Square} />
               </Button>
             ) : (
               <Button
@@ -435,7 +436,7 @@ export function BrowserPanel({
               }
               onClick={() => sessionId && void action({ action: 'takeover', sessionId })}
             >
-              <Hand />
+              <ScrapbookIcon name="human-takeover" fallback={Hand} />
               {t('browser.takeover')}
             </Button>
           </form>
@@ -454,7 +455,7 @@ export function BrowserPanel({
           <div className="browser-surface" ref={surface} data-limea-browser-anchor={anchorPageId}>
             {(!current || current.status !== 'live') && (
               <div className="browser-empty">
-                <Globe2 />
+                <ScrapbookIcon name="browser-control" fallback={Globe2} />
                 <p>{current ? t('browser.suspended') : t('browser.empty')}</p>
               </div>
             )}

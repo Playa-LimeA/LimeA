@@ -1,3 +1,4 @@
+import { ScrapbookIcon } from '../../components/scrapbook-icon';
 import { useCallback, useState, type ReactNode } from 'react';
 import { ArrowLeft, ChevronRight, Plus, UserRoundPlus } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -273,7 +274,7 @@ function CompanyMembers({
       <header className="settings-page-header company-settings-title-row">
         <h1>{t('chat.team.companyMembers')}</h1>
         <Button type="button" size="sm" variant="outline" onClick={onInvite}>
-          <UserRoundPlus aria-hidden="true" />
+          <ScrapbookIcon name="add-user" fallback={UserRoundPlus} />
           {t('chat.team.inviteEmployees')}
         </Button>
       </header>

@@ -21,6 +21,7 @@ import {
   type ChartConfig,
   type ChartTooltipContentProps,
 } from '../../components/ui/chart';
+import { useScrapbookTheme } from '../../theme/appearance-settings-context';
 import { formatTokenCompact } from './usage-stats-view-model.ts';
 
 /** 图表序列配色；按模型排序循环取色，与占比图共用一套。 */
@@ -77,7 +78,13 @@ function StackedBarShape({
   onMouseLeave,
   onMouseMove,
 }: StackedBarShapeProps & { keys: readonly string[] }) {
-  const interaction = { onClick, onMouseEnter, onMouseLeave, onMouseMove };
+  const interaction = {
+    className: 'usage-bar-segment',
+    onClick,
+    onMouseEnter,
+    onMouseLeave,
+    onMouseMove,
+  };
   if (width <= 0 || height <= 0) return null;
   if (!payload)
     return <rect {...interaction} fill={fill} height={height} width={width} x={x} y={y} />;
@@ -112,6 +119,7 @@ export function UsageTrendChart({
   snapshot: UsageStatsSnapshot;
 }) {
   const { t } = useTranslation('shell');
+  const scrapbook = useScrapbookTheme();
   const { rows, series } = useMemo(() => {
     const topModels = snapshot.models.slice(0, TREND_MODEL_LIMIT);
     const rest = snapshot.models.slice(TREND_MODEL_LIMIT);
@@ -156,7 +164,9 @@ export function UsageTrendChart({
         {series.map((entry) => (
           <div key={entry.key} className="usage-chart-legend-item" role="listitem">
             <span className="usage-chart-legend-swatch" style={{ backgroundColor: entry.color }} />
-            <span className="usage-chart-legend-label">{entry.label}</span>
+            <span className="usage-chart-legend-label" title={entry.label}>
+              {entry.label}
+            </span>
           </div>
         ))}
       </div>
@@ -183,6 +193,7 @@ export function UsageTrendChart({
               content={(props) => (
                 <ChartTooltipContent
                   {...(props as unknown as ChartTooltipContentProps)}
+                  className="usage-chart-tooltip"
                   labelFormatter={(label) => String(label)}
                   valueFormatter={(value) => formatTokenCompact(Number(value))}
                 />
@@ -190,12 +201,17 @@ export function UsageTrendChart({
             />
             {series.map((entry) => (
               <Area
+                isAnimationActive={scrapbook ? false : 'auto'}
                 dataKey={entry.key}
                 fill={entry.color}
-                fillOpacity={0.35}
+                fillOpacity={scrapbook ? 0.68 : 0.35}
                 key={entry.key}
                 stackId="usage"
-                stroke={entry.color}
+                stroke={
+                  scrapbook
+                    ? `color-mix(in srgb, ${entry.color}, var(--sb-outline) 40%)`
+                    : entry.color
+                }
                 strokeWidth={2}
                 type="monotone"
               />
@@ -223,6 +239,7 @@ export function UsageTrendChart({
               content={(props) => (
                 <ChartTooltipContent
                   {...(props as unknown as ChartTooltipContentProps)}
+                  className="usage-chart-tooltip"
                   labelFormatter={(label) => String(label)}
                   valueFormatter={(value) => formatTokenCompact(Number(value))}
                 />
@@ -231,6 +248,7 @@ export function UsageTrendChart({
             />
             {series.map((entry) => (
               <Bar
+                isAnimationActive={scrapbook ? false : 'auto'}
                 key={entry.key}
                 dataKey={entry.key}
                 fill={entry.color}
@@ -254,6 +272,7 @@ export function UsageTrendChart({
 
 export function UsageModelPieChart({ snapshot }: { snapshot: UsageStatsSnapshot }) {
   const { t } = useTranslation('shell');
+  const scrapbook = useScrapbookTheme();
   const slices = useMemo(() => {
     const topModels = snapshot.models.slice(0, TREND_MODEL_LIMIT);
     const restTokens = snapshot.models
@@ -289,6 +308,7 @@ export function UsageModelPieChart({ snapshot }: { snapshot: UsageStatsSnapshot 
                 content={(props) => (
                   <ChartTooltipContent
                     {...(props as unknown as ChartTooltipContentProps)}
+                    className="usage-chart-tooltip"
                     hideLabel
                     valueFormatter={(value, item) => {
                       const share = Number(
@@ -300,15 +320,16 @@ export function UsageModelPieChart({ snapshot }: { snapshot: UsageStatsSnapshot 
                 )}
               />
               <Pie
-                cornerRadius={4}
+                isAnimationActive={scrapbook ? false : 'auto'}
+                cornerRadius={scrapbook ? 2 : 4}
                 data={slices}
                 dataKey="totalTokens"
                 nameKey="label"
                 innerRadius="56%"
                 outerRadius="86%"
-                paddingAngle={slices.length > 1 ? 3 : 0}
-                stroke="var(--background)"
-                strokeWidth={2}
+                paddingAngle={slices.length > 1 ? (scrapbook ? 1 : 3) : 0}
+                stroke={scrapbook ? 'var(--sb-outline)' : 'var(--background)'}
+                strokeWidth={scrapbook ? 1.5 : 2}
               >
                 {slices.map((slice) => (
                   <Cell key={slice.label} fill={slice.color} />
@@ -330,7 +351,9 @@ export function UsageModelPieChart({ snapshot }: { snapshot: UsageStatsSnapshot 
                 className="usage-chart-legend-swatch"
                 style={{ backgroundColor: slice.color }}
               />
-              <span className="usage-pie-legend-model">{slice.label}</span>
+              <span className="usage-pie-legend-model" title={slice.label}>
+                {slice.label}
+              </span>
               <span className="usage-pie-legend-share">{(slice.share * 100).toFixed(1)}%</span>
               <span className="usage-pie-legend-tokens">
                 {formatTokenCompact(slice.totalTokens)}

@@ -1,3 +1,4 @@
+import { ScrapbookIcon } from '../../components/scrapbook-icon';
 import { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
@@ -86,7 +87,12 @@ export function SubagentsPanel(props: SubagentsPanelProps) {
                         key={task.taskId}
                         onClick={() => props.onSelect(task.taskId)}
                       >
-                        <Bot aria-hidden="true" className="subagent-task-icon" />
+                        <ScrapbookIcon
+                          name="subagent"
+                          fallback={Bot}
+                          aria-hidden="true"
+                          className="subagent-task-icon"
+                        />
                         <span className="subagent-task-copy">
                           <strong>{task.title}</strong>
                           <span className="subagent-task-summary">{task.result ?? task.task}</span>
@@ -103,7 +109,7 @@ export function SubagentsPanel(props: SubagentsPanelProps) {
             </div>
           ) : (
             <div className="subagent-empty">
-              <Bot aria-hidden="true" />
+              <ScrapbookIcon name="subagent" fallback={Bot} aria-hidden="true" />
               <h3>{t('subagents.emptyTitle')}</h3>
               <p>{t('subagents.emptyDescription')}</p>
             </div>
@@ -266,7 +272,7 @@ function SubagentDetails({
             aria-label={t('subagents.stop')}
             title={t('subagents.stop')}
           >
-            <Square />
+            <ScrapbookIcon name="stop-reply" fallback={Square} />
           </Button>
         )}
       </header>
@@ -318,7 +324,7 @@ function SubagentDetails({
           <CircleAlert />
           <span>{t('subagents.loadFailed')}</span>
           <Button size="sm" variant="ghost" onClick={() => setRefresh((v) => v + 1)}>
-            <RefreshCw />
+            <ScrapbookIcon name="retry-reply" fallback={RefreshCw} />
             {t('files.retry')}
           </Button>
         </div>
@@ -354,7 +360,7 @@ function SubagentDetails({
       />
       {conversation.error && (
         <Button className="subagent-retry" variant="ghost" size="sm" onClick={conversation.retry}>
-          <RefreshCw />
+          <ScrapbookIcon name="retry-reply" fallback={RefreshCw} />
           {t('subagents.reconnect')}
         </Button>
       )}

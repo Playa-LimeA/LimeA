@@ -1,3 +1,4 @@
+import { ScrapbookIcon } from '../../components/scrapbook-icon';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -74,7 +75,12 @@ export function InputQueue({
             className="cy-input-queue__resume"
             onClick={() => void act({ action: 'resume' }).then((r) => report(r?.outcome))}
           >
-            <Play aria-hidden="true" className="size-icon-sm" />
+            <ScrapbookIcon
+              name="play"
+              fallback={Play}
+              aria-hidden="true"
+              className="size-icon-sm"
+            />
             {t('chat.queue.resume')}
           </button>
         </div>
@@ -218,7 +224,12 @@ function QueueItem({
               void run({ action: 'edit', ...base });
             }}
           >
-            <Pencil aria-hidden="true" className="size-icon-sm" />
+            <ScrapbookIcon
+              name="edit-file"
+              fallback={Pencil}
+              aria-hidden="true"
+              className="size-icon-sm"
+            />
           </button>
         )}
         {!frozen && (

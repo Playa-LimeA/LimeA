@@ -1,3 +1,4 @@
+import { ScrapbookIcon } from '../../components/scrapbook-icon';
 // Adapted from ZCode ComposerModelMenu.tsx and composer-thought-slider.css.
 // Copyright 2026 Z.AI Co., Ltd. Licensed under Apache-2.0; see LICENSES/ZCode-LICENSE.txt.
 // Changes: LimeA popover, explicit model-supported levels and theme tokens.
@@ -65,7 +66,7 @@ export function ReasoningSlider({
             disabled={disabled}
           >
             <span aria-hidden="true" className="ui-select-leading-icon">
-              <Brain className="size-icon-md" />
+              <ScrapbookIcon name="reasoning-still" fallback={Brain} className="size-icon-md" />
             </span>
             <span className="ui-select-value">
               {triggerLabel && triggerLabel + ' '}

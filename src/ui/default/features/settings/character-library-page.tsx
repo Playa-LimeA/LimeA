@@ -1,3 +1,4 @@
+import { ScrapbookIcon } from '../../components/scrapbook-icon';
 import { useCallback, useEffect, useMemo, useState, type ComponentProps } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ArrowLeft, Camera, Copy, Download, Ellipsis, Search, Trash2 } from 'lucide-react';
@@ -255,7 +256,7 @@ export function CharacterLibraryPage({
             {feedback}
             <div className="character-library-toolbar">
               <div className="character-library-search">
-                <Search aria-hidden="true" />
+                <ScrapbookIcon name="search-content" fallback={Search} />
                 <Input
                   type="search"
                   aria-label="搜索角色"
@@ -453,7 +454,12 @@ export function CharacterLibraryPage({
                         })
                       }
                     >
-                      <Copy aria-hidden="true" className="size-icon-md" />
+                      <ScrapbookIcon
+                        name="copy-message"
+                        fallback={Copy}
+                        aria-hidden="true"
+                        className="size-icon-md"
+                      />
                       复制为新角色
                     </DropdownItem>
                     {document.characterId !== BLANK_CHARACTER_ID && <DropdownDivider />}
@@ -464,7 +470,11 @@ export function CharacterLibraryPage({
                         className="character-document-danger"
                         onAction={() => setPendingDelete(true)}
                       >
-                        <Trash2 aria-hidden="true" className="size-icon-md" />
+                        <ScrapbookIcon
+                          name="delete-file"
+                          fallback={Trash2}
+                          className="size-icon-md"
+                        />
                         删除
                       </DropdownItem>
                     )}

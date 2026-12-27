@@ -1,3 +1,4 @@
+import { ScrapbookIcon, type ScrapbookIconSpec } from '../../components/scrapbook-icon';
 import type { PluginPromptDraft } from '@limea/plugin-api/browser';
 import { useEffect, useState } from 'react';
 import { ArrowLeft, Gamepad2, Grid2X2, Settings2 } from 'lucide-react';
@@ -80,7 +81,10 @@ export function PluginLauncher({
     }
   }, [autoOpenTool, panels]);
   const current = panels.find((p) => p.id === selected);
-  const Icon = placement === 'miniGame' ? Gamepad2 : Grid2X2;
+  const icon: ScrapbookIconSpec =
+    placement === 'miniGame'
+      ? { name: 'game-center', fallback: Gamepad2 }
+      : { name: 'plugins', fallback: Grid2X2 };
   return (
     <section
       className="plugin-launcher"
@@ -137,7 +141,7 @@ export function PluginLauncher({
                     {panel.icon ? (
                       <img src={new URL(panel.icon, panel.resourceBase).href} alt="" />
                     ) : (
-                      <Icon size={36} aria-hidden="true" />
+                      <ScrapbookIcon {...icon} size={36} />
                     )}
                   </span>
                   <span>{panel.name}</span>
@@ -146,7 +150,7 @@ export function PluginLauncher({
             </div>
           ) : (
             <div className="plugin-launcher-empty">
-              <Icon size={36} aria-hidden="true" />
+              <ScrapbookIcon {...icon} size={36} />
               <h2>{t('pluginPanels.empty')}</h2>
               <p>{t('pluginPanels.emptyDescription')}</p>
               <Button variant="outline" onClick={onManage}>

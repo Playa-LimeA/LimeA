@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32" class="sb-play"
+     fill="none" stroke="#393359" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round">
+  <style>
+    .sb-play .switch { display: none; cursor: pointer; }
+    .sb-play:root .to-pause { display: inline; }
+    .sb-play:root #sb-pause:target ~ .to-pause { display: none; }
+    .sb-play:root #sb-pause:target ~ .to-play { display: inline; }
+    .sb-play .play, .sb-play .pause { transform-origin: 16px 16px; }
+    .sb-play .pause { opacity: 0; transform: scale(.6) rotate(-20deg); }
+    .sb-play #sb-pause:target ~ .pause,
+    .sb-play[data-playing="true"] .pause,
+    .sb-play[data-active="true"] .pause,
+    [aria-pressed="true"] > .sb-play .pause { opacity: 1; transform: none; }
+    .sb-play #sb-pause:target ~ .play,
+    .sb-play[data-playing="true"] .play,
+    .sb-play[data-active="true"] .play,
+    [aria-pressed="true"] > .sb-play .play { opacity: 0; transform: scale(.6) rotate(20deg); }
+    @media (prefers-reduced-motion: no-preference) {
+      .sb-play .play, .sb-play .pause {
+        transition: transform .28s cubic-bezier(.25,.85,.35,1.18), opacity .18s ease;
+      }
+    }
+  </style>
+  <g id="sb-play"/>
+  <g id="sb-pause"/>
+  <g class="play">
+    <path d="M8.4 6.2 Q8.4 3.8 10.6 5 L25.6 13.8 Q27.8 15 27.8 16 Q27.8 17 25.6 18.2 L10.6 27 Q8.4 28.2 8.4 25.8 Z" fill="#83e8c5"/>
+  </g>
+  <g class="pause">
+    <rect x="6.5" y="5.2" width="6.8" height="21.6" rx="2.8" fill="#b9a8ff"/>
+    <rect x="18.7" y="5.2" width="6.8" height="21.6" rx="2.8" fill="#b9a8ff"/>
+  </g>
+  <a class="switch to-pause" href="#sb-pause" aria-label="切换为暂停">
+    <rect width="32" height="32" fill="transparent" stroke="none"/>
+  </a>
+  <a class="switch to-play" href="#sb-play" aria-label="切换为播放">
+    <rect width="32" height="32" fill="transparent" stroke="none"/>
+  </a>
+</svg>

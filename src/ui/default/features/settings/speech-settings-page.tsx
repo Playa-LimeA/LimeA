@@ -1,3 +1,4 @@
+import { ScrapbookIcon } from '../../components/scrapbook-icon';
 import { useEffect, useRef, useState } from 'react';
 import { Check, Headphones, Plus, Trash2, Volume2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -36,7 +37,12 @@ function SpeechChannelIcon({ channel: c }: { channel: SpeechChannelView }) {
   return url && url !== failed ? (
     <img className="size-icon-lg" src={url} alt="" onError={() => setFailed(url)} />
   ) : (
-    <Volume2 className="size-icon-lg" aria-hidden="true" />
+    <ScrapbookIcon
+      name="speech-synthesis"
+      fallback={Volume2}
+      className="size-icon-lg"
+      aria-hidden="true"
+    />
   );
 }
 export function SpeechSettingsPage() {
@@ -254,7 +260,7 @@ export function SpeechSettingsPage() {
               <section aria-labelledby="speech-playback-heading">
                 <div className="settings-service-heading">
                   <h2 className="settings-preference-heading" id="speech-playback-heading">
-                    <Volume2 />
+                    <ScrapbookIcon name="play" fallback={Volume2} />
                     {t('speech.playbackTitle')}
                   </h2>
                   <p className="search-setting-note">{t('speech.playbackDescription')}</p>
@@ -310,7 +316,10 @@ export function SpeechSettingsPage() {
               <section className="speech-section" aria-label={t('speechProfiles.title')}>
                 <div className="speech-profiles-heading">
                   <div className="settings-service-heading">
-                    <h2 className="settings-preference-heading">{t('speechProfiles.title')}</h2>
+                    <h2 className="settings-preference-heading">
+                      <ScrapbookIcon name="voice-input" />
+                      {t('speechProfiles.title')}
+                    </h2>
                     <p className="search-setting-note">{t('speechProfiles.description')}</p>
                   </div>
                   <Button
@@ -352,7 +361,7 @@ export function SpeechSettingsPage() {
                       }}
                     >
                       <span className="speech-engine-copy">
-                        <span>{profile.name}</span>
+                        <span title={profile.name}>{profile.name}</span>
                         <small>
                           {String(
                             profile.options[
@@ -396,7 +405,11 @@ export function SpeechSettingsPage() {
                         disabled={pending || changed}
                         onClick={() => setDeleting(true)}
                       >
-                        <Trash2 aria-hidden="true" className="size-icon-sm" />
+                        <ScrapbookIcon
+                          name="delete-file"
+                          fallback={Trash2}
+                          className="size-icon-sm"
+                        />
                         {t('speechProfiles.delete')}
                       </Button>
                     )}
@@ -452,7 +465,7 @@ export function SpeechSettingsPage() {
               <section className="speech-section" aria-labelledby="speech-engine-heading">
                 <div className="settings-service-heading">
                   <h2 className="settings-preference-heading" id="speech-engine-heading">
-                    <Headphones />
+                    <ScrapbookIcon name="speech-synthesis" fallback={Headphones} />
                     {t('speech.engineTitle')}
                   </h2>
                   <p className="search-setting-note">{t('speech.engineDescription')}</p>
@@ -501,6 +514,7 @@ export function SpeechSettingsPage() {
                 <section className="speech-section" aria-labelledby="speech-channel-heading">
                   <div className="settings-service-heading">
                     <h2 className="settings-preference-heading" id="speech-channel-heading">
+                      <ScrapbookIcon name="preferences" />
                       {speechLabelText(channel.descriptor.name, language)}{' '}
                       {t('speechPlugins.configuration')}
                     </h2>

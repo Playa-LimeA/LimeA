@@ -1,0 +1,291 @@
+/* 点阵只铺在页面留白，资料、表单和记录各用一层实色纸面。 */
+:root[data-scrapbook] {
+  :is(.automations-page, .game-center .gc-settings) {
+    background: var(--sb-dots) 0 0 / 16px 16px var(--sb-paper);
+  }
+
+  .gc-settings-large-title,
+  .gc-settings-title,
+  .automations-header h1,
+  .team-company-page .team-company-form h1,
+  .first-launch-step-header h1,
+  .first-launch-arrival-copy h1 {
+    width: fit-content;
+    max-width: 100%;
+    padding-inline-end: 1em;
+    background:
+      url('../assets/scrapbook/ornaments/coral-flare.svg') right 0.1em top 0.09em / 0.68em 0.68em
+        no-repeat,
+      url('../assets/scrapbook/ornaments/marker.svg') left bottom 0.05em / calc(100% - 0.76em)
+        0.37em no-repeat;
+  }
+
+  .automations-empty-state,
+  .game-center .gc-settings-card,
+  .automations-template-grid > .automations-template-card,
+  .automations-list,
+  .automations-facts,
+  .automations-detail > .automations-section,
+  .automations-form-section,
+  .knowledge-welcome,
+  .knowledge-library-list > .knowledge-library-card,
+  .knowledge-workspace,
+  .knowledge-configuration-page .knowledge-config-form,
+  .team-company-page > .team-company-form,
+  .team-company-settings-form .team-company-fields,
+  .first-launch-step-body {
+    border: 2px solid var(--sb-outline);
+    border-radius: 16px;
+    background: var(--card);
+    box-shadow: var(--sb-card-lavender);
+  }
+
+  .automations-empty-state,
+  .automations-template-grid > .automations-template-card:nth-child(3n + 2),
+  .automations-form-section:nth-of-type(2),
+  .automations-detail > .automations-section:first-of-type,
+  .knowledge-library-list > .knowledge-library-card:nth-of-type(3n + 2),
+  .company-settings-page .company-overview-links,
+  .first-launch-step-body {
+    box-shadow: var(--sb-card-mint);
+  }
+
+  .automations-facts,
+  .automations-template-grid > .automations-template-card:nth-child(3n),
+  .automations-form-section:nth-of-type(3),
+  .knowledge-library-list > .knowledge-library-card:nth-of-type(3n),
+  .company-settings-page .company-overview-profile,
+  .team-company-page > .team-company-form {
+    box-shadow: var(--sb-card-yellow);
+  }
+
+  :is(.automations-empty-state, .knowledge-welcome, .team-company-page > .team-company-form) {
+    position: relative;
+  }
+
+  :is(
+    .automations-empty-state,
+    .knowledge-welcome,
+    .team-company-page > .team-company-form
+  )::before {
+    content: '';
+    position: absolute;
+    right: 9%;
+    top: -10px;
+    width: min(24%, 90px);
+    height: 18px;
+    background: url('../assets/scrapbook/tape/art.svg') center / 100% 100% no-repeat;
+    transform: rotate(4deg);
+    pointer-events: none;
+  }
+
+  .knowledge-welcome::before {
+    background-image: url('../assets/scrapbook/tape/lavender.svg');
+    transform: rotate(-4deg);
+  }
+
+  .team-company-page > .team-company-form::before {
+    background-image: url('../assets/scrapbook/tape/theater.svg');
+  }
+
+  /* 每组任务共用一张纸，保证暂停、失败和执行中等状态色仍可辨认。 */
+  .automations-list {
+    margin-block-start: var(--ui-space-4);
+    padding-inline: var(--ui-space-2);
+  }
+
+  .automations-task:last-child,
+  .automations-run:last-child {
+    border-bottom: 0;
+  }
+
+  .automations-template-grid {
+    gap: var(--ui-space-5);
+  }
+
+  .automations-template-card:not(:disabled):is(:hover, :focus-visible),
+  .knowledge-library-card:is(:hover, :focus-visible),
+  .company-overview-profile:is(:hover, :focus-visible) {
+    background: var(--surface-hover);
+    border-color: var(--primary);
+  }
+
+  .automations-facts,
+  .automations-detail > .automations-section,
+  .automations-form-section,
+  .team-company-settings-form .team-company-fields {
+    padding: var(--ui-space-5);
+  }
+
+  .automations-form-section > legend {
+    max-width: 100%;
+    padding: 3px 16px;
+    background: url('../assets/scrapbook/tape/story.svg') center / 100% 100% no-repeat;
+    color: var(--sb-ink);
+  }
+
+  .automations-form-section:nth-of-type(2) > legend {
+    background-image: url('../assets/scrapbook/tape/art.svg');
+  }
+
+  .automations-form-section:nth-of-type(3) > legend {
+    background-image: url('../assets/scrapbook/tape/theater.svg');
+  }
+
+  .automations-detail-footer,
+  .automations-form-actions,
+  .team-company-form footer,
+  .first-launch-root:not([data-step='welcome']) .first-launch-actions {
+    border-top-style: dashed;
+  }
+
+  /* 资料库的设置页签与资料列表共用外框，避免重复为内层表单画边。 */
+  .knowledge-library-list {
+    gap: var(--ui-space-4);
+  }
+
+  .knowledge-welcome-icon,
+  .knowledge-library-icon {
+    border: 1px solid var(--sb-outline);
+    box-shadow: 1px 2px 0 var(--sb-outline);
+  }
+
+  .knowledge-guide,
+  .knowledge-management-row,
+  .knowledge-config-footer,
+  .company-overview-row + .company-overview-row,
+  .company-settings-list > li:not(:first-child) {
+    border-top: 1px dashed var(--sb-stitch);
+  }
+
+  .knowledge-browser-toolbar,
+  .knowledge-config-section-title {
+    border-bottom: 1px dashed var(--sb-stitch);
+  }
+
+  .knowledge-browser:first-child .knowledge-browser-toolbar {
+    border-top: none;
+  }
+
+  .knowledge-guide-item h3,
+  .automations-section > h2,
+  .company-overview-copy strong,
+  .announcement-dialog-markdown :is(h1, h2),
+  .announcement-dialog-empty-title {
+    width: fit-content;
+    max-width: 100%;
+    background: url('../assets/scrapbook/ornaments/marker.svg') left bottom / 100% 0.38em no-repeat;
+  }
+
+  /* 创建公司时给外沿和胶带留白。设置页已有卡片组，不再包一层。 */
+  .team-company-page {
+    padding: clamp(18px, 3vw, 32px);
+  }
+
+  .team-company-page > .team-company-form {
+    min-width: 0;
+    padding: clamp(20px, 3vw, 36px);
+  }
+
+  .team-company-form .team-company-cover:not(:focus-visible),
+  .company-settings-page .company-badge-preview:not(:focus-visible) {
+    outline: 1px solid var(--sb-outline);
+    box-shadow: 1px 3px 0 var(--sb-line);
+  }
+
+  .company-member-tag {
+    border-radius: 5px;
+    background: var(--accent);
+  }
+
+  /* 保留公告封面的原色、撕边和操作区，正文与撕边下沿衔接。 */
+  .announcement-dialog[data-slot='dialog-content'] {
+    background: var(--card);
+    box-shadow: var(--sb-card-yellow);
+  }
+
+  .announcement-dialog .announcement-dialog-title {
+    background: none;
+  }
+
+  .announcement-dialog-tear-edge {
+    fill: var(--card);
+  }
+
+  .announcement-dialog-markdown blockquote {
+    border-inline-start: 3px solid var(--sb-mint);
+  }
+
+  /* 车窗照保留原有裁切和动效，侧边纸影不占引导窗口的固定高度。 */
+  .first-launch-root .first-launch-window-frame {
+    outline: 2px solid var(--sb-outline);
+    box-shadow: var(--sb-card-lavender);
+  }
+
+  .first-launch-step-body {
+    padding: var(--ui-space-4);
+  }
+
+  .first-launch-rail li[data-state='current'] .first-launch-rail-label {
+    background: url('../assets/scrapbook/ornaments/marker.svg') left bottom / 100% 0.4em no-repeat;
+    font-weight: 600;
+  }
+
+  /* 大厅主屏独立于游戏和设置面板。保留用户墙纸、图标、分页计算和程序坞尺寸。 */
+  .game-center:not([data-wallpaper='custom']) > .gc-stage > .gc-home {
+    background: radial-gradient(circle, #4943601a 1px, transparent 1.15px) 0 0 / 16px 16px;
+  }
+
+  .game-center > .gc-stage > .gc-home {
+    --wp-material-ink: var(--sb-ink);
+    --wp-material-ink-muted: var(--muted-foreground);
+
+    .gc-material {
+      border: 2px solid var(--sb-outline);
+      background: var(--card);
+      box-shadow: var(--sb-card-lavender);
+      backdrop-filter: none;
+    }
+
+    .gc-widget {
+      padding: 17px 19px;
+    }
+
+    .gc-widget-clock {
+      box-shadow: var(--sb-card-yellow);
+      background: var(--sb-dots) 0 0 / 16px 16px var(--sb-paper);
+    }
+
+    .gc-widget-companions {
+      box-shadow: var(--sb-card-mint);
+    }
+
+    .gc-widget-title,
+    .gc-widget-weekday {
+      width: fit-content;
+      color: var(--sb-ink);
+      background: url('../assets/scrapbook/ornaments/marker.svg') left bottom / 100% 0.38em
+        no-repeat;
+    }
+
+    .gc-continue-action {
+      background: var(--sb-mint);
+      border-color: var(--sb-edge);
+    }
+
+    .gc-material :focus-visible {
+      outline-color: var(--primary);
+    }
+
+    .gc-cell > .gc-icon {
+      box-shadow:
+        0 0 0 3px var(--card),
+        0 0 0 4px var(--sb-outline),
+        0 6px 0 var(--sb-outline);
+    }
+
+    .gc-dock {
+      padding: 9px 13px;
+    }
+  }
+}

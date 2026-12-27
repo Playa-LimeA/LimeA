@@ -1,3 +1,4 @@
+import { ScrapbookIcon } from '../../components/scrapbook-icon';
 import { useState } from 'react';
 import { Search } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -52,7 +53,12 @@ export function NativeSearchSources({ sources }: { sources: readonly SearchSourc
   return (
     <section className="chat-native-sources">
       <p className="chat-native-sources-title">
-        <Search aria-hidden="true" className="size-icon-md" />
+        <ScrapbookIcon
+          name="web-search"
+          fallback={Search}
+          aria-hidden="true"
+          className="size-icon-md"
+        />
         <span>{t('webSearch.nativeSources')}</span>
         <span className="chat-native-sources-count">
           {t('webSearch.nativeSourcesCount', { count: sources.length })}
@@ -127,7 +133,12 @@ export function NativeSearchPart({
   });
   return (
     <p className="chat-native-search">
-      <Search aria-hidden="true" className="size-icon-md" />
+      <ScrapbookIcon
+        name="web-search"
+        fallback={Search}
+        aria-hidden="true"
+        className="size-icon-md"
+      />
       <span>{t('webSearch.nativeActivity')}</span>
       <span>
         {t(

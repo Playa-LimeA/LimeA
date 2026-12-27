@@ -1,3 +1,4 @@
+import { ScrapbookIcon } from '../../components/scrapbook-icon';
 import { useId } from 'react';
 import { ArrowUpRight, ChevronsDownUp, ChevronsUpDown, FileDiff, RefreshCw } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -96,7 +97,13 @@ export function FileChangeSummary({
               aria-controls={filesId}
               onClick={() => onExpandedChange(!expanded)}
             >
-              <FileDiff className="file-change-summary-icon" aria-hidden="true" strokeWidth={1.5} />
+              <ScrapbookIcon
+                name="review"
+                fallback={FileDiff}
+                className="file-change-summary-icon"
+                aria-hidden="true"
+                strokeWidth={1.5}
+              />
               <span>{t('chat.fileChanges.changed', { count: card.total })}</span>
               {expanded ? (
                 <ChevronsDownUp className="file-change-chevron" aria-hidden="true" />

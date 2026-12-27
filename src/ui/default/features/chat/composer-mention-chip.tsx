@@ -1,10 +1,21 @@
+import { ScrapbookIcon } from '../../components/scrapbook-icon';
 import { Puzzle, Sparkle, X } from 'lucide-react';
 import { useContext, useState } from 'react';
 import { PluginCatalogContext } from '../../../../plugins/renderer/tool-presentation';
 import type { MentionKind } from '../../../../shared/composer-mention';
 import { useTranslation } from 'react-i18next';
+import { conversationCommandIcons } from './conversation-command-chip';
+import type { ComposerMenuOption } from './composer-command';
 
-export function ComposerPluginIcon({ name, className }: { name: string; className: string }) {
+export function ComposerOptionIcon({ option }: { option: ComposerMenuOption }) {
+  if (option.kind === 'plugin')
+    return <ComposerPluginIcon name={option.name} className="size-icon-md" />;
+  if (option.kind === 'command')
+    return <ScrapbookIcon {...conversationCommandIcons[option.id]} className="size-icon-md" />;
+  return <ScrapbookIcon name="skill" fallback={Sparkle} className="size-icon-md" />;
+}
+
+function ComposerPluginIcon({ name, className }: { name: string; className: string }) {
   const plugin = useContext(PluginCatalogContext).plugins.find((entry) => entry.id === name);
   const [failed, setFailed] = useState<string[]>([]);
   const url = [plugin?.iconUrl, plugin?.tools?.[0]?.iconUrl].find(
@@ -18,7 +29,7 @@ export function ComposerPluginIcon({ name, className }: { name: string; classNam
       onError={() => setFailed((urls) => [...urls, url])}
     />
   ) : (
-    <Puzzle className={className} aria-hidden="true" />
+    <ScrapbookIcon name="plugins" fallback={Puzzle} className={className} aria-hidden="true" />
   );
 }
 
@@ -39,7 +50,7 @@ export function ComposerMentionChip({
     kind === 'plugin' ? (
       <ComposerPluginIcon name={name} className={className} />
     ) : (
-      <Sparkle aria-hidden="true" className={className} />
+      <ScrapbookIcon name="skill" fallback={Sparkle} aria-hidden="true" className={className} />
     );
   const removeLabel = t(
     kind === 'plugin' ? 'chat.pluginMentions.remove' : 'chat.skillMentions.remove',

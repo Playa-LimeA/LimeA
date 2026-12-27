@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { AtSign, Send } from 'lucide-react';
+import { ScrapbookIcon } from '../../components/scrapbook-icon';
 import { useTranslation } from 'react-i18next';
 import type { CharacterSummary } from '../../../../shared/contracts/character-library';
 import { MomentMentionInput, selectedMomentMentions } from './moment-mention-input';
@@ -64,7 +65,7 @@ export function MomentComposer({
           disabled={busy || !members.length}
           onClick={startMention}
         >
-          <AtSign />
+          <ScrapbookIcon name="mention" fallback={AtSign} />
           {t('moments.mention')}
         </button>
         <Button
@@ -73,7 +74,7 @@ export function MomentComposer({
           onClick={() => void submit()}
           disabled={busy || !text.trim() || text.length > 2000}
         >
-          <Send />
+          <ScrapbookIcon name="send-message" fallback={Send} />
           {t('moments.send')}
         </Button>
       </div>

@@ -1,3 +1,4 @@
+import { ScrapbookIcon } from '../../components/scrapbook-icon';
 import { Pause, Play, Square, Volume2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useSpeech, useSpeechPlayback } from './speech-context';
@@ -36,13 +37,28 @@ export function SpeechButton({
         onClick={() => void playback.toggle({ text, sessionId, messageId })}
       >
         {status === 'playing' ? (
-          <Pause className="size-icon-sm" aria-hidden="true" />
+          <ScrapbookIcon
+            name="pause"
+            fallback={Pause}
+            className="size-icon-sm"
+            aria-hidden="true"
+          />
         ) : status === 'paused' ? (
-          <Play className="size-icon-sm" aria-hidden="true" />
+          <ScrapbookIcon name="play" fallback={Play} className="size-icon-sm" aria-hidden="true" />
         ) : status === 'synthesizing' ? (
-          <Square className="size-icon-sm" aria-hidden="true" />
+          <ScrapbookIcon
+            name="stop-reply"
+            fallback={Square}
+            className="size-icon-sm"
+            aria-hidden="true"
+          />
         ) : (
-          <Volume2 className="size-icon-sm" aria-hidden="true" />
+          <ScrapbookIcon
+            name="speech-synthesis"
+            fallback={Volume2}
+            className="size-icon-sm"
+            aria-hidden="true"
+          />
         )}
       </button>
       {status === 'error' && (

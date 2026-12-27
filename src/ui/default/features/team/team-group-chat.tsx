@@ -1,3 +1,4 @@
+import { ScrapbookIcon } from '../../components/scrapbook-icon';
 import type { DesktopApi } from '../../../../shared/contracts/app';
 import { ConnectionApprovalCard } from '../chat/connection-approval-card';
 import { Fragment, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
@@ -391,7 +392,7 @@ export function TeamGroupChat({
               disabled={chat.pending || chat.failed}
               onClick={() => chat.act({ op: 'stop', ...target })}
             >
-              <Square size={12} aria-hidden="true" />
+              <ScrapbookIcon name="stop-reply" fallback={Square} size={12} aria-hidden="true" />
               {t('chat.team.groupChat.stop')}
             </button>
           )}

@@ -1,3 +1,4 @@
+import { ScrapbookIcon } from '../../components/scrapbook-icon';
 import { useEffect, useRef, useState } from 'react';
 import { Sparkles } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -95,7 +96,7 @@ export function TownEventsSection({
   return (
     <section className="plugin-detail-permission town-events" aria-labelledby="town-events">
       <h2 id="town-events">
-        <Sparkles aria-hidden="true" />
+        <ScrapbookIcon name="moments" fallback={Sparkles} />
         {t('pluginDetail.townEvents')}
       </h2>
       <p className="plugin-detail-note">{t('pluginDetail.townEventsHint')}</p>

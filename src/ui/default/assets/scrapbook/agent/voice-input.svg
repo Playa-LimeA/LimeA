@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32" class="sb-voice"
+     fill="none" stroke="#393359" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round">
+  <style>
+    .sb-voice .switch { display: none; cursor: pointer; }
+    .sb-voice:root .to-recording { display: inline; }
+    .sb-voice:root #sb-recording:target ~ .to-recording { display: none; }
+    .sb-voice:root #sb-recording:target ~ .to-idle { display: inline; }
+    .sb-voice .mic { transform-origin: 16px 12px; }
+    .sb-voice .pulse { opacity: 0; transform-origin: 16px 11.4px; }
+    @keyframes sb-voice-mic {
+      0%, 100% { transform: scale(1); }
+      45% { transform: translateY(-.5px) scale(1.045); }
+    }
+    @keyframes sb-voice-pulse {
+      0%, 100% { opacity: .2; transform: scaleX(.92); }
+      45% { opacity: 1; transform: scaleX(1.04); }
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      .sb-voice #sb-recording:target ~ .mic,
+      .sb-voice[data-recording="true"] .mic,
+      .sb-voice[data-active="true"] .mic,
+      .sb-voice.recording .mic,
+      [aria-pressed="true"] > .sb-voice .mic {
+        animation: sb-voice-mic var(--voice-speed, 1.1s) ease-in-out infinite;
+      }
+      .sb-voice #sb-recording:target ~ .pulse,
+      .sb-voice[data-recording="true"] .pulse,
+      .sb-voice[data-active="true"] .pulse,
+      .sb-voice.recording .pulse,
+      [aria-pressed="true"] > .sb-voice .pulse {
+        animation: sb-voice-pulse var(--voice-speed, 1.1s) ease-in-out infinite;
+      }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .sb-voice #sb-recording:target ~ .pulse,
+      .sb-voice[data-recording="true"] .pulse,
+      .sb-voice[data-active="true"] .pulse,
+      .sb-voice.recording .pulse,
+      [aria-pressed="true"] > .sb-voice .pulse {
+        opacity: 1;
+      }
+    }
+  </style>
+  <g id="sb-idle"/>
+  <g id="sb-recording"/>
+  <g class="stand">
+    <path d="M16 24V28.4M11.6 28.4H20.4M5 14Q5 23.9 16 23.9Q27 23.9 27 14" stroke-width="4"/>
+    <path d="M16 24V28.4M11.6 28.4H20.4M5 14Q5 23.9 16 23.9Q27 23.9 27 14" stroke="#c8b6ff" stroke-width="1.4"/>
+  </g>
+  <g class="mic">
+    <rect x="9.2" y="2.5" width="13.6" height="17.8" rx="6.8" fill="#ffcb63"/>
+    <path d="M10.4 11.5 C11.7 17.9 20.2 17.9 21.6 11.5 V13.5 C21.6 21 10.4 21 10.4 13.5 Z" fill="#ff927c" stroke="none"/>
+    <path d="M9.4 9 H13.2 M18.8 9 H22.6 M9.4 12.9 H13.2 M18.8 12.9 H22.6" stroke-width="1.8"/>
+  </g>
+  <g class="pulse">
+    <path d="M4.6 7.4 Q2.2 11.4 4.6 15.4 M27.4 7.4 Q29.8 11.4 27.4 15.4" stroke="#ff7c8f" stroke-width="2.1"/>
+  </g>
+  <a class="switch to-recording" href="#sb-recording" aria-label="开始录音动画">
+    <rect width="32" height="32" fill="transparent" stroke="none"/>
+  </a>
+  <a class="switch to-idle" href="#sb-idle" aria-label="停止录音动画">
+    <rect width="32" height="32" fill="transparent" stroke="none"/>
+  </a>
+</svg>

@@ -1,3 +1,4 @@
+import { ScrapbookIcon, type ScrapbookIconSpec } from '../../components/scrapbook-icon';
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { BookOpenText, ChevronRight, FileText, Folder, Globe, Terminal } from 'lucide-react';
@@ -217,15 +218,15 @@ function ToolApprovalCard({
     observer.observe(element);
     return () => observer.disconnect();
   }, [isCommand, expanded, command]);
-  const Icon = isKnowledge
-    ? BookOpenText
+  const icon: ScrapbookIconSpec = isKnowledge
+    ? { name: 'knowledge', fallback: BookOpenText }
     : isCommand
-      ? Terminal
+      ? { name: 'terminal', fallback: Terminal }
       : item.kind === 'directory'
-        ? Folder
+        ? { name: 'workspace', fallback: Folder }
         : item.kind === 'domain' || isBrowser
-          ? Globe
-          : FileText;
+          ? { name: 'web-permission', fallback: Globe }
+          : { name: 'approval', fallback: FileText };
   const workingDirectory = `${t('command.approvalWorkingDirectory')}: ${item.path}`;
   return (
     <Item
@@ -235,7 +236,7 @@ function ToolApprovalCard({
       aria-label={title}
     >
       <span className="tool-approval-tile" aria-hidden="true">
-        <Icon className="size-icon-md" />
+        <ScrapbookIcon {...icon} className="size-icon-md" />
       </span>
       <ItemContent className="tool-approval-content">
         <div className="tool-approval-head">

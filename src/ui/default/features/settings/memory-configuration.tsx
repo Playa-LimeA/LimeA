@@ -37,7 +37,7 @@ export function MemoryConfiguration({
       <MemorySettingsSection
         id="memory-settings-heading"
         title={t('memory.settingsTitle')}
-        icon={Brain}
+        icon={{ name: 'memory', fallback: Brain }}
       >
         <div className="settings-preference-group">
           <div className="command-setting-row memory-settings-row">
@@ -92,7 +92,7 @@ export function MemoryConfiguration({
       <MemorySettingsSection
         id="memory-ranges-heading"
         title={t('memory.rangesTitle')}
-        icon={Layers3}
+        icon={{ name: 'memory-scope', fallback: Layers3 }}
         description={draft.enabled ? t('memory.rangesHint') : t('memory.inactiveDraft')}
       >
         <div

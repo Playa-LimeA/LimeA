@@ -1,3 +1,4 @@
+import { ScrapbookIcon } from '../../components/scrapbook-icon';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   BookOpen,
@@ -272,7 +273,7 @@ export function CharacterMarketPage({
               disabled={loading || Boolean(busy)}
               onClick={() => void load()}
             >
-              <RefreshCw aria-hidden="true" />
+              <ScrapbookIcon name="retry-reply" fallback={RefreshCw} aria-hidden="true" />
               {t('settings.marketRefresh')}
             </Button>
           </div>
@@ -289,7 +290,7 @@ export function CharacterMarketPage({
         )}
         {!loadingCatalog && !works.length && !error ? (
           <div className="character-market-empty">
-            <BookOpen aria-hidden="true" />
+            <ScrapbookIcon name="read-file" fallback={BookOpen} />
             <h2>{t('settings.marketEmpty')}</h2>
             <p>{t('settings.marketEmptyDescription')}</p>
           </div>
@@ -311,7 +312,7 @@ export function CharacterMarketPage({
           <>
             <div className="character-market-toolbar">
               <div className="character-market-search">
-                <Search aria-hidden="true" />
+                <ScrapbookIcon name="search-content" fallback={Search} />
                 <Input
                   type="search"
                   aria-label={t('settings.marketSearch')}
@@ -342,7 +343,7 @@ export function CharacterMarketPage({
                 aria-pressed={!selected}
                 onClick={() => setSelected(null)}
               >
-                <BookOpen aria-hidden="true" />
+                <ScrapbookIcon name="read-file" fallback={BookOpen} />
                 {t('settings.marketAllWorks')}
               </button>
               {loadingCatalog &&
@@ -446,7 +447,11 @@ export function CharacterMarketPage({
                         ) : busy === character.id ? (
                           <LoaderCircle className="animate-spin" aria-hidden="true" />
                         ) : (
-                          <Download aria-hidden="true" />
+                          <ScrapbookIcon
+                            name="download-file"
+                            fallback={Download}
+                            aria-hidden="true"
+                          />
                         )}
                         {character.installed
                           ? t('settings.marketInstalled')
@@ -458,7 +463,7 @@ export function CharacterMarketPage({
               </div>
             ) : (
               <div className="character-market-empty">
-                <Search aria-hidden="true" />
+                <ScrapbookIcon name="search-content" fallback={Search} />
                 <h2>{t('settings.marketNoMatches')}</h2>
                 <p>{t('settings.marketSearchHint')}</p>
                 <Button

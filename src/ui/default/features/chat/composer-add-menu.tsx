@@ -10,8 +10,7 @@ import {
   DropdownMenu,
   DropdownTrigger,
 } from '../../components/ui/dropdown';
-import { ComposerPluginIcon } from './composer-mention-chip';
-import { conversationCommandIcons } from './conversation-command-chip';
+import { ComposerOptionIcon } from './composer-mention-chip';
 import { filterComposerCommands, type ComposerMenuOption } from './composer-command';
 
 const groups = [
@@ -38,7 +37,6 @@ function ComposerAddMenuItems({
   return (
     <>
       {options.map((option) => {
-        const Icon = option.kind === 'command' ? conversationCommandIcons[option.id] : Sparkle;
         const description = option.disabled ?? option.description;
         const searchText =
           option.kind === 'skill'
@@ -54,11 +52,7 @@ function ComposerAddMenuItems({
             aria-label={option.label}
             onAction={() => onChoose(option)}
           >
-            {option.kind === 'plugin' ? (
-              <ComposerPluginIcon name={option.name} className="size-icon-md" />
-            ) : (
-              <Icon aria-hidden="true" className="size-icon-md" />
-            )}
+            <ComposerOptionIcon option={option} />
             <span title={description}>{option.label}</span>
           </DropdownItem>
         );

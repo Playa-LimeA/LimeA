@@ -1,3 +1,4 @@
+import { ScrapbookIcon } from '../../../components/scrapbook-icon';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { GitBranch, GitFork, GitMerge, RotateCw, X } from 'lucide-react';
@@ -183,13 +184,21 @@ export function GitGraphDialog({
                         <span className="session-status-graph-subject">
                           {isHead && (
                             <span className="session-status-graph-ref" data-head="true">
-                              <GitBranch aria-hidden="true" />
+                              <ScrapbookIcon
+                                name="git-branch"
+                                fallback={GitBranch}
+                                aria-hidden="true"
+                              />
                               HEAD
                             </span>
                           )}
                           {row.commit.refs.slice(0, 3).map((ref) => (
                             <span className="session-status-graph-ref" key={ref}>
-                              <GitBranch aria-hidden="true" />
+                              <ScrapbookIcon
+                                name="git-branch"
+                                fallback={GitBranch}
+                                aria-hidden="true"
+                              />
                               {ref}
                             </span>
                           ))}

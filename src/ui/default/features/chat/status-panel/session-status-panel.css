@@ -891,7 +891,7 @@
   font-size: var(--ui-text-xs);
   white-space: nowrap;
 }
-.session-status-graph-ref svg {
+.session-status-graph-ref :is(svg, .scrapbook-icon) {
   width: 10px;
   height: 10px;
   flex: 0 0 auto;

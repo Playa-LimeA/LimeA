@@ -70,7 +70,7 @@ import './workspace-panel-tabs.css';
 
 const ENTRY_ICONS = {
   files: { fallback: FileStack, name: 'workspace' },
-  conversation: { fallback: MessageCirclePlus, name: 'branch-chat' },
+  conversation: { fallback: MessageCirclePlus, name: 'side-chat' },
   browser: { fallback: Globe2, name: 'browser-control' },
   terminal: { fallback: SquareTerminal, name: 'terminal' },
   review: { fallback: FileDiff, name: 'review' },

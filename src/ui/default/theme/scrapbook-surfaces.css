@@ -5,10 +5,7 @@
     --settings-card-background: var(--card);
   }
 
-  .character-library-page:has(.character-library-grid),
-  .character-market-page:has(.character-market-characters),
-  .plugin-market-page:has(.plugin-market-grid),
-  .knowledge-overview,
+  .settings-page:not(.disclaimer-page, .knowledge-workspace),
   .team-company-page,
   .mom-scroll,
   .first-launch-root {
@@ -56,6 +53,47 @@
     flex: none;
   }
 
+  :is(.settings-page, [data-slot='dialog-content'])
+    [data-slot='button']
+    > .scrapbook-icon:not([class*='size-']) {
+    width: var(--ui-icon-md);
+    height: var(--ui-icon-md);
+  }
+
+  :is(
+      .settings-model-search,
+      .settings-skill-search,
+      .character-library-search,
+      .character-market-search,
+      .plugin-market-search,
+      .knowledge-search
+    )
+    > .scrapbook-icon {
+    position: absolute;
+    top: 50%;
+    left: var(--ui-space-3);
+    width: var(--ui-icon-md);
+    height: var(--ui-icon-md);
+    transform: translateY(-50%);
+  }
+
+  :is(.character-market-work, .character-market-work-icon) > .scrapbook-icon {
+    width: 16px;
+    height: 16px;
+  }
+
+  :is(
+      .plugin-manager-empty,
+      .plugin-market-empty,
+      .character-market-empty,
+      .settings-services-empty,
+      .skills-settings-empty
+    )
+    > .scrapbook-icon {
+    width: 36px;
+    height: 36px;
+  }
+
   .settings-nav-item[aria-current='page'] {
     color: var(--primary-foreground);
     background: var(--primary);
@@ -68,40 +106,28 @@
   }
 
   .settings-footer-navigation,
-  .settings-preference-group > .command-setting-row + .command-setting-row,
   .skill-setting-row + .skill-setting-row,
-  .mom-config-row + .mom-config-row,
-  .mom-member-row + .mom-member-row,
   .knowledge-guide {
     border-top-style: dashed;
   }
 
   /* 短下划线不会拉长到搜索栏或标题右侧的操作按钮。 */
-  .settings-page-header h1,
   .team-company-form h1,
   .automations-header h1,
-  .mom-settings-header h1,
   .mom-feed-heading h2,
   .first-launch-step-header h1 {
     background: linear-gradient(var(--sb-yellow), var(--sb-yellow)) left bottom 0.08em / 2.4em
       0.32em no-repeat;
   }
 
-  .settings-preference-group,
   .settings-type-group,
   .settings-profile-card,
   .settings-profile-sections,
-  .usage-summary-strip,
-  .usage-chart-section,
-  .plugin-market-card,
+  .plugin-manager-card,
   .plugin-market-detail,
   .knowledge-library-card,
   .knowledge-welcome,
-  .knowledge-workspace,
-  .profile-card,
-  .mom-config,
-  .mom-member-list,
-  .mom-member-roster {
+  .knowledge-workspace {
     border-color: var(--sb-line);
     box-shadow: var(--sb-shadow);
   }
@@ -110,8 +136,7 @@
   .settings-app-icon[data-state='checked'],
   .settings-vendor-card:hover,
   .settings-channel-card:hover,
-  .knowledge-library-card:hover,
-  .plugin-market-card:not(.plugin-manager-card):is(:hover, :focus-within) {
+  .knowledge-library-card:hover {
     border-color: var(--primary);
   }
 
@@ -136,8 +161,7 @@
     padding-block: 6px 4px;
   }
 
-  .character-library-grid > .character-tile,
-  .character-market-characters > article {
+  .character-library-grid > .character-tile {
     position: relative;
     border-color: var(--sb-line);
     border-radius: var(--ui-radius-md);
@@ -145,20 +169,7 @@
     box-shadow: var(--sb-shadow);
   }
 
-  .character-market-characters > article .character-market-card-preview {
-    padding: 6px 6px 0;
-  }
-
-  .character-market-characters > article .character-market-avatar {
-    border-radius: var(--ui-radius-xs);
-  }
-
-  .character-market-characters > article .character-market-card-heading {
-    padding-inline: 6px;
-  }
-
-  .character-library-grid > .character-tile:is(:hover, :focus-visible),
-  .character-market-characters > article:is(:hover, :focus-within) {
+  .character-library-grid > .character-tile:is(:hover, :focus-visible) {
     border-color: var(--primary);
     box-shadow: 0 3px var(--sb-lavender);
   }
@@ -193,8 +204,6 @@
 
   .character-market-detail-cover,
   .character-document-cover,
-  .mom-cover,
-  .profile-cover,
   .team-company-cover {
     border: 5px solid var(--card);
     box-shadow:
@@ -202,9 +211,8 @@
       var(--sb-shadow);
   }
 
-  .profile-card-avatar,
-  .mom-profile-avatar,
-  .plugin-market-icon,
+  .plugin-market-detail .plugin-market-icon,
+  .plugin-manager-card .plugin-market-icon,
   .team-avatar {
     box-shadow:
       0 0 0 1px var(--sb-line),
@@ -221,23 +229,10 @@
     background-image: url('../assets/scrapbook/tape/art.svg');
   }
 
-  .mom-composer,
-  .mom-post,
   .team-compose-box {
     background: var(--card);
     border-color: var(--sb-line);
     box-shadow: var(--sb-shadow);
-  }
-
-  .mom-post {
-    margin-block: var(--ui-space-4);
-    padding: var(--ui-space-4);
-    border: 1px solid var(--sb-line);
-    border-radius: var(--ui-radius-lg);
-  }
-
-  .mom-thread {
-    background: var(--sb-paper);
   }
 
   .knowledge-welcome-icon,

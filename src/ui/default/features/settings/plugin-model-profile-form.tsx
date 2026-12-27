@@ -1,3 +1,4 @@
+import { ScrapbookIcon } from '../../components/scrapbook-icon';
 import { useMemo, useState } from 'react';
 import { Image, List, RefreshCw, Search } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -116,7 +117,7 @@ export function PluginModelProfileForm({
             type="button"
             variant="outline"
           >
-            <RefreshCw aria-hidden="true" className="size-icon-sm" />
+            <ScrapbookIcon name="retry-reply" fallback={RefreshCw} className="size-icon-sm" />
             {t('settings.refreshPluginModels')}
           </Button>
         )}
@@ -126,14 +127,15 @@ export function PluginModelProfileForm({
         <div className="settings-profile-sections">
           <section className="settings-profile-section">
             <div className="settings-section-heading">
-              <List aria-hidden="true" className="size-icon-sm" />
+              <ScrapbookIcon name="models" fallback={List} className="size-icon-sm" />
               <h2>{t('settings.defaultModel')}</h2>
             </div>
             <p className="settings-select-vendor-hint">{t('settings.pluginProfileDescription')}</p>
             {profile.models.length > 6 && (
               <div style={{ position: 'relative', marginBottom: '0.75rem' }}>
-                <Search
-                  aria-hidden="true"
+                <ScrapbookIcon
+                  name="search-content"
+                  fallback={Search}
                   className="size-icon-sm"
                   style={{
                     position: 'absolute',

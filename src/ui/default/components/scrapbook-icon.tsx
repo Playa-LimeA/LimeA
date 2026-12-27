@@ -3,6 +3,7 @@ import { useScrapbookTheme } from '../theme/appearance-settings-context';
 import { scrapbookIcons } from './scrapbook-icons';
 
 export type ScrapbookIconName = keyof typeof scrapbookIcons;
+export type ScrapbookIconSpec = { name: ScrapbookIconName; fallback: LucideIcon };
 
 type ScrapbookIconProps = Omit<LucideProps, 'name' | 'ref'> & {
   name: ScrapbookIconName;

@@ -1,3 +1,4 @@
+import { ScrapbookIcon } from '../../components/scrapbook-icon';
 import { browserTools } from '../../../../shared/contracts/browser';
 import { useEffect, useRef, useState } from 'react';
 import {
@@ -301,7 +302,7 @@ export function SubagentSettingsPage({
               <legend className="sr-only">{t('subagents.editPreset')}</legend>
               <section className="subagent-settings-section" aria-labelledby="agent-basic-title">
                 <h2 className="settings-preference-heading" id="agent-basic-title">
-                  <Settings2 aria-hidden="true" />
+                  <ScrapbookIcon name="preferences" fallback={Settings2} />
                   {t('subagents.basicSettings')}
                 </h2>
                 <div className="settings-preference-group subagent-settings-form-group">
@@ -386,7 +387,7 @@ export function SubagentSettingsPage({
               <section className="subagent-settings-section" aria-labelledby="agent-tools-title">
                 <div className="subagent-settings-section-heading">
                   <h2 className="settings-preference-heading" id="agent-tools-title">
-                    <Wrench aria-hidden="true" />
+                    <ScrapbookIcon name="tools" fallback={Wrench} />
                     {t('subagents.availableTools')}
                     <span className="subagent-settings-count">
                       {t('subagents.toolCount', { count: draft.tools.length })}
@@ -489,7 +490,7 @@ export function SubagentSettingsPage({
           <>
             <section className="subagent-settings-section" aria-labelledby="agents-runtime-title">
               <h2 className="settings-preference-heading" id="agents-runtime-title">
-                <Settings2 aria-hidden="true" />
+                <ScrapbookIcon name="preferences" fallback={Settings2} />
                 {t('subagents.runtimeSettings')}
               </h2>
               <div className="settings-preference-group settings-preferences-group">
@@ -531,7 +532,7 @@ export function SubagentSettingsPage({
             </section>
             <section className="subagent-settings-section" aria-labelledby="agents-custom-title">
               <h2 className="settings-preference-heading" id="agents-custom-title">
-                <Bot aria-hidden="true" />
+                <ScrapbookIcon name="subagent" fallback={Bot} aria-hidden="true" />
                 {t('subagents.myPresets')}
                 <span className="subagent-settings-count">{customPresets.length}</span>
               </h2>
@@ -565,7 +566,7 @@ export function SubagentSettingsPage({
             </section>
             <section className="subagent-settings-section" aria-labelledby="agents-presets-title">
               <h2 className="settings-preference-heading" id="agents-presets-title">
-                <Bot aria-hidden="true" />
+                <ScrapbookIcon name="subagent" fallback={Bot} aria-hidden="true" />
                 {t('subagents.builtinPresets')}
                 <span className="subagent-settings-count">3</span>
               </h2>
@@ -723,7 +724,7 @@ function PresetList({
                 title={t('subagents.copyPreset')}
                 onClick={() => onCopy(preset)}
               >
-                <Copy aria-hidden="true" />
+                <ScrapbookIcon name="copy-message" fallback={Copy} aria-hidden="true" />
               </Button>
               {onDelete && (
                 <Button
@@ -734,7 +735,7 @@ function PresetList({
                   title={t('subagents.deletePreset')}
                   onClick={() => onDelete(preset)}
                 >
-                  <Trash2 aria-hidden="true" />
+                  <ScrapbookIcon name="delete-file" fallback={Trash2} />
                 </Button>
               )}
             </div>

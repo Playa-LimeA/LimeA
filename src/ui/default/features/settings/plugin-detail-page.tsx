@@ -1,3 +1,4 @@
+import { ScrapbookIcon } from '../../components/scrapbook-icon';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
@@ -220,7 +221,7 @@ export function PluginDetailPage({
             {plugin.iconUrl && failedIcon !== plugin.iconUrl ? (
               <img src={plugin.iconUrl} alt="" onError={() => setFailedIcon(plugin.iconUrl!)} />
             ) : (
-              <Blocks aria-hidden="true" />
+              <ScrapbookIcon name="plugins" fallback={Blocks} />
             )}
           </span>
           <div className="plugin-detail-identity">
@@ -238,7 +239,7 @@ export function PluginDetailPage({
           <Popover open={menuOpen} onOpenChange={setMenuOpen}>
             <PopoverTrigger asChild>
               <Button variant="outline">
-                <Settings2 aria-hidden="true" />
+                <ScrapbookIcon name="preferences" fallback={Settings2} />
                 {t('pluginDetail.manage')}
               </Button>
             </PopoverTrigger>
@@ -308,7 +309,7 @@ export function PluginDetailPage({
             {plugin.tools && plugin.tools.length > 0 && (
               <section className="plugin-detail-permission" aria-labelledby="plugin-tools-title">
                 <h2 id="plugin-tools-title">
-                  <ShieldCheck aria-hidden="true" />
+                  <ScrapbookIcon name="approval" fallback={ShieldCheck} />
                   {t('pluginDetail.tools')}
                 </h2>
                 <ul className="plugin-detail-tools">
@@ -333,7 +334,7 @@ export function PluginDetailPage({
                 aria-labelledby="plugin-permission-title"
               >
                 <h2 id="plugin-permission-title">
-                  <ShieldCheck aria-hidden="true" />
+                  <ScrapbookIcon name="approval" fallback={ShieldCheck} />
                   {t('pluginDetail.access')}
                 </h2>
                 <p>
@@ -468,13 +469,13 @@ export function PluginDetailPage({
         {!!plugin.skills?.length && (
           <section className="plugin-detail-skills" aria-labelledby="plugin-skills-title">
             <h2 id="plugin-skills-title">
-              <Puzzle aria-hidden="true" />
+              <ScrapbookIcon name="skill" fallback={Puzzle} aria-hidden="true" />
               {t('skills.pluginSection')}
             </h2>
             <ul>
               {plugin.skills.map((skill) => (
                 <li key={skill.name}>
-                  <Puzzle aria-hidden="true" />
+                  <ScrapbookIcon name="skill" fallback={Puzzle} aria-hidden="true" />
                   <span>{skill.title}</span>
                 </li>
               ))}

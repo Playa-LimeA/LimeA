@@ -1,3 +1,4 @@
+import { ScrapbookIcon } from '../../../components/scrapbook-icon';
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Check, ChevronRight, GitBranch, GitFork, Plus, Search } from 'lucide-react';
@@ -99,7 +100,12 @@ export function BranchEntry({
             title={git.branch || t('chat.statusPanel.detached')}
             type="button"
           >
-            <GitBranch className="session-status-row-icon" aria-hidden="true" />
+            <ScrapbookIcon
+              name="git-branch"
+              fallback={GitBranch}
+              className="session-status-row-icon"
+              aria-hidden="true"
+            />
             <span className="session-status-row-label">{t('chat.statusPanel.branch')}</span>
             <span className="session-status-row-value">
               <span className="session-status-branch">
@@ -158,7 +164,12 @@ export function BranchEntry({
                   role="option"
                   type="button"
                 >
-                  <GitBranch className="session-status-row-icon" aria-hidden="true" />
+                  <ScrapbookIcon
+                    name="git-branch"
+                    fallback={GitBranch}
+                    className="session-status-row-icon"
+                    aria-hidden="true"
+                  />
                   <span className="session-status-branch-item-body">
                     <span className="session-status-branch-item-name">{branch}</span>
                     {current && git.files > 0 && (

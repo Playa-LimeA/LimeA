@@ -1,3 +1,4 @@
+import { ScrapbookIcon } from '../../components/scrapbook-icon';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Dialog } from 'radix-ui';
@@ -168,7 +169,10 @@ export function ModelRequestNotice({
             {t('chat.modelRequest.details')}
           </Button>
           <Button size="xs" variant="ghost" disabled={copying} onClick={() => void copy()}>
-            {diagnostic.copied ? <Check /> : <Copy />}
+            <ScrapbookIcon
+              name={diagnostic.copied ? 'copy-done' : 'copy-message'}
+              fallback={diagnostic.copied ? Check : Copy}
+            />
             {t(
               diagnostic.copied
                 ? 'chat.modelRequest.copied'
@@ -440,7 +444,10 @@ export function ModelRequestDetails({
                 void diagnostic.copy(title + '\n\n' + diagnosticText(attempts, detail))
               }
             >
-              {diagnostic.copied ? <Check /> : <Copy />}
+              <ScrapbookIcon
+                name={diagnostic.copied ? 'copy-done' : 'copy-message'}
+                fallback={diagnostic.copied ? Check : Copy}
+              />
               {t(
                 diagnostic.copied
                   ? 'chat.modelRequest.copied'

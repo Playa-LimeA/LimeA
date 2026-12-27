@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32"
+     fill="none" stroke="#393359" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round">
+  <style>#sb-liked:target { fill: #ff85a2; }</style>
+  <path id="sb-liked" fill="#ffe2ec"
+        d="M16 28C12 25 3 18.7 3 11.8 3 4.3 11.5 1.9 16 8.1 20 .9 29.5 4.9 29 12.1 28.6 18.5 20.7 25 16 28Z"/>
+  <path d="M7 12.5Q6.6 9.4 9.7 8.6" stroke="white" stroke-width="3"/>
+</svg>

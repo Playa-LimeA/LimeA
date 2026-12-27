@@ -355,7 +355,7 @@ export function MemorySettingsPage({
         <MemorySettingsSection
           id="memory-entries-heading"
           title={t('memory.entriesTitle')}
-          icon={BookOpen}
+          icon={{ name: 'memory-saved', fallback: BookOpen }}
           description={t('memory.entriesHint')}
         >
           <div className="settings-preference-group">
@@ -544,7 +544,7 @@ export function MemorySettingsPage({
         <MemorySettingsSection
           id="memory-data-heading"
           title={t('memory.dataTitle')}
-          icon={Database}
+          icon={{ name: 'database', fallback: Database }}
         >
           <div className="settings-preference-group">
             <div className="command-setting-row memory-settings-row memory-data-row">

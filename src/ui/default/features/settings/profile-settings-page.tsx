@@ -1,3 +1,4 @@
+import { ScrapbookIcon } from '../../components/scrapbook-icon';
 import { useMemo } from 'react';
 import { Pencil, UserRound } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -70,7 +71,7 @@ export function ProfileSettingsPage({
                 )}
               </span>
               <Button type="button" size="sm" variant="outline" onClick={onEdit}>
-                <Pencil aria-hidden="true" />
+                <ScrapbookIcon name="edit-file" fallback={Pencil} aria-hidden="true" />
                 {t('settings.profilePage.edit')}
               </Button>
             </div>

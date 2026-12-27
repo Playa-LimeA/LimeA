@@ -14,9 +14,8 @@ import {
   ListChecks,
   SquareTerminal,
   X,
-  type LucideIcon,
 } from 'lucide-react';
-import { ScrapbookIcon } from '../../../components/scrapbook-icon';
+import { ScrapbookIcon, type ScrapbookIconSpec } from '../../../components/scrapbook-icon';
 import { TriangleAlert } from 'lucide-react';
 import { BranchEntry } from './branch-popover';
 import type { GitBranchActions, GitGraphActions } from './git-actions-types';
@@ -95,7 +94,12 @@ export function SessionStatusPanel({
       disabled={!onOpenAgents}
     >
       {activeSubagents.length === 0 && (
-        <Bot className="session-status-section-icon" aria-hidden="true" />
+        <ScrapbookIcon
+          name="subagent"
+          fallback={Bot}
+          className="session-status-section-icon"
+          aria-hidden="true"
+        />
       )}
       <span className="session-status-section-title">{t('chat.statusPanel.subagentHistory')}</span>
       <span className="session-status-section-trailing">
@@ -128,7 +132,7 @@ export function SessionStatusPanel({
       <div className="session-status-panel-body">
         {git && (
           <StatusSection
-            icon={GitBranch}
+            icon={{ name: 'git-branch', fallback: GitBranch }}
             title={t('chat.statusPanel.git')}
             trailing={
               git.changes && !git.error ? (
@@ -151,7 +155,12 @@ export function SessionStatusPanel({
                     title={t('chat.statusPanel.placeholderAction')}
                     type="button"
                   >
-                    <FileDiff className="session-status-row-icon" aria-hidden="true" />
+                    <ScrapbookIcon
+                      name="review"
+                      fallback={FileDiff}
+                      className="session-status-row-icon"
+                      aria-hidden="true"
+                    />
                     <span className="session-status-row-label">
                       {t('chat.statusPanel.changes')}
                     </span>
@@ -186,7 +195,12 @@ export function SessionStatusPanel({
                   />
                 ) : (
                   <div className="session-status-row">
-                    <GitBranch className="session-status-row-icon" aria-hidden="true" />
+                    <ScrapbookIcon
+                      name="git-branch"
+                      fallback={GitBranch}
+                      className="session-status-row-icon"
+                      aria-hidden="true"
+                    />
                     <span className="session-status-row-label">{t('chat.statusPanel.branch')}</span>
                     <span className="session-status-row-value">
                       <span className="session-status-branch">
@@ -202,7 +216,7 @@ export function SessionStatusPanel({
 
         {terminals.length > 0 && (
           <StatusSection
-            icon={SquareTerminal}
+            icon={{ name: 'terminal', fallback: SquareTerminal }}
             title={t('chat.statusPanel.terminals')}
             trailing={t('chat.statusPanel.terminalCount', { count: terminals.length })}
           >
@@ -214,7 +228,12 @@ export function SessionStatusPanel({
                 onClick={() => onOpenTerminal?.(task.terminalId)}
                 title={task.cwd}
               >
-                <SquareTerminal className="session-status-row-icon" aria-hidden="true" />
+                <ScrapbookIcon
+                  name="terminal"
+                  fallback={SquareTerminal}
+                  className="session-status-row-icon"
+                  aria-hidden="true"
+                />
                 <span className="session-status-row-label session-status-ellipsis">
                   {task.title}
                 </span>
@@ -232,7 +251,7 @@ export function SessionStatusPanel({
 
         {jobs.length > 0 && (
           <StatusSection
-            icon={SquareTerminal}
+            icon={{ name: 'terminal', fallback: SquareTerminal }}
             title={t('chat.statusPanel.jobs')}
             trailing={t('chat.statusPanel.jobCount', { count: jobs.length })}
           >
@@ -253,7 +272,12 @@ export function SessionStatusPanel({
                     onClick={() => onOpenJob?.(job.executionId)}
                     title={job.command}
                   >
-                    <SquareTerminal className="session-status-row-icon" aria-hidden="true" />
+                    <ScrapbookIcon
+                      name="terminal"
+                      fallback={SquareTerminal}
+                      className="session-status-row-icon"
+                      aria-hidden="true"
+                    />
                     <span className="session-status-row-label session-status-ellipsis">
                       {job.command}
                     </span>
@@ -270,7 +294,7 @@ export function SessionStatusPanel({
 
         {activeSubagents.length > 0 ? (
           <StatusSection
-            icon={Bot}
+            icon={{ name: 'subagent', fallback: Bot }}
             title={t('chat.statusPanel.subagents')}
             trailing={t('chat.statusPanel.subagentActive', { count: activeSubagents.length })}
           >
@@ -301,7 +325,7 @@ export function SessionStatusPanel({
 
         {todos.length > 0 && (
           <StatusSection
-            icon={ListChecks}
+            icon={{ name: 'todo', fallback: ListChecks }}
             title={t('chat.statusPanel.todos')}
             trailing={t('chat.statusPanel.todoProgress', {
               done: doneTodos,
@@ -321,7 +345,7 @@ export function SessionStatusPanel({
 
         {browser && (
           <StatusSection
-            icon={Globe}
+            icon={{ name: 'browser-control', fallback: Globe }}
             title={t('chat.statusPanel.browser')}
             trailing={t(
               browser.controlled
@@ -336,7 +360,12 @@ export function SessionStatusPanel({
               disabled={!onOpenBrowser}
               title={browser.url}
             >
-              <Globe className="session-status-row-icon" aria-hidden="true" />
+              <ScrapbookIcon
+                name="browser-control"
+                fallback={Globe}
+                className="session-status-row-icon"
+                aria-hidden="true"
+              />
               <span className="session-status-browser-page">
                 <span className="session-status-ellipsis">
                   {browser.title || t('browser.blank')}
@@ -391,13 +420,13 @@ export function SessionStatusToggle({
 function StatusSection({
   children,
   defaultOpen = true,
-  icon: Icon,
+  icon,
   title,
   trailing,
 }: {
   children: ReactNode;
   defaultOpen?: boolean;
-  icon: LucideIcon;
+  icon: ScrapbookIconSpec;
   title: string;
   trailing?: ReactNode;
 }) {
@@ -411,7 +440,7 @@ function StatusSection({
         onClick={() => setOpen((value) => !value)}
         type="button"
       >
-        <Icon className="session-status-section-icon" aria-hidden="true" />
+        <ScrapbookIcon {...icon} className="session-status-section-icon" />
         <span className="session-status-section-title">{title}</span>
         {trailing ? <span className="session-status-section-trailing">{trailing}</span> : null}
         <ChevronDown className="session-status-chevron" aria-hidden="true" />

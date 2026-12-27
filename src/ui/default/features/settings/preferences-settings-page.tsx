@@ -1,3 +1,4 @@
+import { ScrapbookIcon } from '../../components/scrapbook-icon';
 import { useEffect, useState } from 'react';
 import { Network } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -85,7 +86,7 @@ export function PreferencesSettingsPage({
           </p>
         </header>
         <h2 className="settings-preference-heading">
-          <Network aria-hidden="true" />
+          <ScrapbookIcon name="services" fallback={Network} />
           {t('settings.modelRequestSection')}
         </h2>
         <div className="settings-preference-group settings-preferences-group">

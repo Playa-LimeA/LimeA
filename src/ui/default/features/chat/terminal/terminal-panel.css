@@ -61,7 +61,7 @@
   color: var(--muted-foreground);
   font-size: var(--ui-text-sm);
 }
-.user-terminal-empty > svg {
+.user-terminal-empty > :is(svg, .scrapbook-icon) {
   margin: auto;
 }
 .user-terminal-info {

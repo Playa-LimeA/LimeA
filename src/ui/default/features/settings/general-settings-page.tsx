@@ -158,7 +158,7 @@ export function GeneralSettingsPage({
         : [];
     });
   return (
-    <section className="settings-page">
+    <section className="settings-page general-settings-page">
       <div className="settings-page-content">
         <header className="settings-page-header">
           <h1>{t('settings.general')}</h1>
@@ -194,7 +194,7 @@ export function GeneralSettingsPage({
                 onClick={() => void refresh()}
                 aria-label={t('command.settings.refresh')}
               >
-                <RefreshCw className="size-icon-md" />
+                <ScrapbookIcon name="retry-reply" fallback={RefreshCw} className="size-icon-md" />
               </Button>
             </div>
           </div>

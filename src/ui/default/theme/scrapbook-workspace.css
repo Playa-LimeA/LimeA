@@ -35,16 +35,14 @@
 
 /* 为外侧描线预留空间，左侧仍可拖动分隔条。 */
 :root[data-scrapbook] .workspace-layout[data-sidebar-collapsed='false'] > .workspace-main-panel {
-  padding-left: 1px;
+  padding-left: 2px;
 }
-:root[data-scrapbook] .workspace-content-layout {
+:root[data-scrapbook] :is(.workspace-content-layout, .team-layout) {
   border-radius: var(--ui-pane-radius);
   box-shadow:
-    0 0 0 1px var(--sb-edge),
-    var(--sb-shadow);
-}
-:root[data-scrapbook] .workspace-chat {
-  background: var(--card);
+    0 0 0 2px var(--sb-outline),
+    0 2px 0 2px var(--sb-lavender),
+    0 3px 0 2px var(--sb-outline);
 }
 :root[data-scrapbook] .workspace-chat:has(> .chat-welcome),
 :root[data-scrapbook] .details-launcher {
@@ -79,30 +77,63 @@
 :root[data-scrapbook] .sidebar-action-primary {
   background: color-mix(in oklab, var(--sb-lavender) 45%, var(--card));
   box-shadow:
-    inset 0 0 0 1px var(--sb-edge),
-    0 2px 0 var(--sb-line);
+    inset 0 0 0 2px var(--sb-outline),
+    0 2px 0 var(--sb-outline);
   font-weight: var(--ui-weight-semibold);
 }
 :root[data-scrapbook] .sidebar-action-primary:hover {
   background: var(--sb-lavender);
 }
-:root[data-scrapbook] .sidebar-search {
-  background: var(--card);
-  box-shadow: inset 0 0 0 1px var(--sb-line);
+:root[data-scrapbook] .sidebar-action-primary:active {
+  box-shadow: inset 0 0 0 2px var(--sb-outline);
 }
-:root[data-scrapbook] .sidebar-search:focus-within {
-  box-shadow: inset 0 0 0 1px var(--primary);
+
+/* 搜索的图标、输入和清空操作共用纸边，内层输入保留原有尺寸。 */
+:root[data-scrapbook] :is(.sidebar-search, .team-search) {
+  background: var(--card);
+  box-shadow:
+    inset 0 0 0 2px var(--sb-outline),
+    1px 2px 0 var(--sb-mint);
+}
+:root[data-scrapbook] :is(.file-search, .file-change-tree-filter, .workspace-choice-search) {
+  background: var(--card);
+  border-color: var(--sb-edge);
+}
+:root[data-scrapbook] :is(.file-search, .file-change-tree-filter) {
+  box-shadow: 1px 2px 0 var(--sb-mint);
+}
+:root[data-scrapbook]
+  :is(
+    .sidebar-search,
+    .team-search,
+    .file-search,
+    .file-change-tree-filter,
+    .workspace-choice-search
+  )
+  input:not([aria-invalid='true']) {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  outline: none;
+}
+:root[data-scrapbook]
+  :is(
+    .sidebar-search,
+    .team-search,
+    .file-search,
+    .file-change-tree-filter,
+    .workspace-choice-search
+  ):focus-within {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
 }
 :root[data-scrapbook] .sidebar-search input[data-slot='input'] {
   height: 100%;
   padding: 0;
-  border: none;
-  background: transparent;
-  box-shadow: none;
 }
 :root[data-scrapbook] .sidebar-view-switch {
   background: var(--card);
-  box-shadow: inset 0 0 0 1px var(--sb-line);
+  box-shadow: inset 0 0 0 1px var(--sb-edge);
 }
 :root[data-scrapbook] .sidebar-view-switch-item.is-active {
   color: var(--primary-foreground);
@@ -185,13 +216,23 @@
   content: '';
 }
 :root[data-scrapbook] .character-tile-carousel {
-  border-color: var(--sb-line);
+  border: 2px solid var(--sb-outline);
   border-radius: var(--ui-radius-sm);
   background: var(--card);
-  box-shadow: var(--sb-shadow);
+  box-shadow: var(--sb-card-lavender);
+}
+:root[data-scrapbook] .character-carousel-slide:nth-child(3n + 2) .character-tile-carousel {
+  box-shadow: var(--sb-card-mint);
+}
+:root[data-scrapbook] .character-carousel-slide:nth-child(3n) .character-tile-carousel {
+  box-shadow: var(--sb-card-yellow);
 }
 :root[data-scrapbook] .character-tile-carousel:is(:hover, [aria-pressed='true']) {
-  border-color: var(--sb-edge);
+  border-color: var(--primary);
+}
+:root[data-scrapbook] .character-tile-carousel[aria-pressed='true'] .character-tile-name {
+  color: var(--primary-ink);
+  font-weight: var(--ui-weight-semibold);
 }
 :root[data-scrapbook] .character-tile-carousel::before {
   position: absolute;
@@ -250,7 +291,10 @@
   color: var(--sb-ink);
   box-shadow: 0 2px 0 var(--sb-line);
 }
-:root[data-scrapbook] .chat-message-copy .scrapbook-icon,
+:root[data-scrapbook] .chat-message-copy .scrapbook-icon {
+  width: 18px;
+  height: 18px;
+}
 :root[data-scrapbook] .workspace-tab-trigger .scrapbook-icon {
   width: 16px;
   height: 16px;
@@ -266,28 +310,114 @@
 :root[data-scrapbook] :is(.chat-tool-trigger, .chat-reasoning-trigger):hover {
   background: var(--sb-paper);
 }
-:root[data-scrapbook] :is(.tool-approval-card, .ask-card, .chat-request-notice) {
-  border-color: var(--sb-edge);
-  box-shadow: var(--sb-shadow);
+:root[data-scrapbook]
+  :is(.tool-approval-card, .ask-card, .chat-request-notice, .chat-plan, .file-change-summary) {
+  border: 2px solid var(--sb-outline);
+  border-radius: var(--ui-radius-lg);
+  background: var(--card);
+  box-shadow: var(--sb-card-yellow);
+}
+:root[data-scrapbook] :is(.chat-plan, .file-change-summary) {
+  box-shadow: var(--sb-card-mint);
+}
+:root[data-scrapbook] .chat-plan-header {
+  color: var(--sb-ink);
+  font-weight: var(--ui-weight-semibold);
+}
+:root[data-scrapbook] .chat-plan-item[data-state='active'] {
+  border-color: transparent;
+  background: color-mix(in oklab, var(--sb-mint) 34%, var(--card));
+}
+:root[data-scrapbook] .tool-approval-request::before {
+  content: none;
+}
+:root[data-scrapbook] .tool-approval-tile {
+  border-color: var(--sb-outline);
+  background: var(--sb-yellow);
+  color: var(--sb-ink);
+  box-shadow: 0 2px 0 var(--sb-outline);
+}
+:root[data-scrapbook] .ask-option[data-selected='true'] {
+  background: var(--accent);
+  border-color: var(--primary);
+  box-shadow: inset 2px 0 0 var(--primary);
+}
+:root[data-scrapbook] .ask-option:has(:focus-visible) {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+:root[data-scrapbook] :is(.ask-other-answer, .team-ask-other-answer)[data-slot='textarea'] {
+  background: transparent;
+  box-shadow: none;
+}
+:root[data-scrapbook] .team-ask-other-answer[data-slot='textarea']:focus-visible {
+  box-shadow: inset 0 -2px var(--primary);
+}
+:root[data-scrapbook] .ask-resume {
+  border: 2px solid var(--sb-outline);
+  box-shadow: var(--sb-card-yellow);
+}
+:root[data-scrapbook] .ask-progress button[aria-current='step'] {
+  color: var(--primary-ink);
+  background: var(--accent);
+}
+/* 学习抽查保留判分颜色，批改结果用同色标记和虚线区分各题。 */
+:root[data-scrapbook] .quiz-review-question[data-verdict] {
+  border-style: dashed;
+  box-shadow: inset 3px 0 var(--quiz-state);
+}
+:root[data-scrapbook] .quiz-verdict[data-verdict] {
+  box-shadow: inset 0 0 0 1px var(--quiz-state);
+  font-weight: var(--ui-weight-semibold);
 }
 :root[data-scrapbook] .cy-input-queue {
-  border-color: var(--sb-line);
+  border-color: var(--sb-outline);
   background: color-mix(in oklab, var(--sb-yellow) 22%, var(--card));
+  box-shadow: 1px 2px 0 var(--sb-outline);
+}
+:root[data-scrapbook] :is(.cy-input-queue__editor, .session-status-dialog-input) {
+  border-color: var(--sb-edge);
+  background: var(--card);
+}
+:root[data-scrapbook] :is(.cy-input-queue__editor, .session-status-dialog-input):focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
 }
 
-/* 不改变输入框、附件和队列的高度，避免影响长会话的滚动位置。 */
+/* 保留输入框内容宽度和高度，避免切换主题造成编辑器换行或滚动。 */
 :root[data-scrapbook] .chat-composer-frame {
-  box-shadow: var(--sb-shadow);
+  box-shadow: var(--sb-card-lavender);
 }
 :root[data-scrapbook] .chat-composer-frame:has(.chat-composer-workspace) {
   background: color-mix(in oklab, var(--sb-yellow) 38%, var(--card));
   box-shadow:
-    inset 0 0 0 1px var(--sb-edge),
-    var(--sb-shadow);
+    inset 0 0 0 2px var(--sb-outline),
+    var(--sb-card-lavender);
 }
-:root[data-scrapbook] :is(.chat-composer-box, .side-chat-input) {
-  border-color: var(--sb-edge);
+:root[data-scrapbook] .chat-composer-box {
+  border-color: var(--sb-outline);
   background: var(--card);
+  box-shadow: inset 0 0 0 1px var(--sb-outline);
+}
+:root[data-scrapbook] :is(.side-chat-input, .subagent-composer, .team-main .team-compose-box) {
+  border-color: var(--sb-outline);
+  background: var(--card);
+  box-shadow:
+    inset 0 0 0 1px var(--sb-outline),
+    var(--sb-card-mint);
+}
+:root[data-scrapbook]
+  :is(
+    .chat-composer-box,
+    .side-chat-input,
+    .subagent-composer,
+    .team-main .team-compose-box
+  ):focus-within:not(.composer-drop-active) {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+:root[data-scrapbook] .composer-drop-active {
+  outline-color: var(--primary);
 }
 :root[data-scrapbook] .chat-composer-workspace .chat-workspace-button {
   color: var(--sb-ink);
@@ -326,11 +456,12 @@
   width: var(--ui-icon-lg);
   height: var(--ui-icon-lg);
 }
-:root[data-scrapbook] .side-chat-input textarea[data-slot='textarea'] {
+:root[data-scrapbook] :is(.side-chat-input, .subagent-composer) textarea[data-slot='textarea'] {
   padding: var(--ui-space-1-5);
   border: 0;
   background: transparent;
   box-shadow: none;
+  outline: none;
 }
 
 /* 右侧标签和启动页，不覆盖文件预览、终端、浏览器和插件内容。 */
@@ -345,12 +476,83 @@
   color: var(--sb-ink);
   box-shadow: none;
 }
-:root[data-scrapbook] .details-launcher .details-launcher-entry {
+:root[data-scrapbook]
+  :is(.details-launcher .details-launcher-entry, .subagent-task-row, .plugin-launcher-icon) {
   background: var(--card);
-  border-color: var(--sb-line);
-  box-shadow: 0 2px 0 var(--sb-line);
+  border: 2px solid var(--sb-outline);
+  box-shadow: var(--sb-card-lavender);
 }
-:root[data-scrapbook] .details-launcher .details-launcher-entry:hover {
+:root[data-scrapbook] .details-launcher .details-launcher-entry:nth-child(3n + 2) {
+  box-shadow: var(--sb-card-mint);
+}
+:root[data-scrapbook] .details-launcher .details-launcher-entry:nth-child(3n) {
+  box-shadow: var(--sb-card-yellow);
+}
+:root[data-scrapbook] .subagent-task-row {
+  margin-bottom: var(--ui-space-2-5);
+  border-radius: var(--ui-radius-lg);
+}
+:root[data-scrapbook]
+  :is(.details-launcher .details-launcher-entry, .subagent-task-row):is(
+    :hover,
+    :focus-visible,
+    [data-state='open']
+  ) {
   background: var(--accent);
-  border-color: var(--sb-edge);
+  border-color: var(--primary);
+}
+
+:root[data-scrapbook] .project-editor-folder-box {
+  border: 1px dashed var(--sb-edge);
+  background: var(--sb-paper);
+}
+:root[data-scrapbook] .project-editor-primary {
+  background: var(--sb-yellow);
+  border-color: var(--sb-outline);
+}
+
+/* 团队聊天只给需要操作和回看的卡片叠纸，普通消息保留气泡。 */
+:root[data-scrapbook] {
+  .team-title-pill,
+  .team-tools button,
+  .team-invitation button {
+    border-color: var(--sb-edge);
+    box-shadow: 1px 2px 0 var(--sb-mint);
+  }
+  .team-main .team-bubble:is(.team-invitation, .team-work-receipt, .team-ask),
+  .team-reminder-card,
+  .team-follow-up-list,
+  .team-skill-list,
+  .team-group-mention-menu {
+    border: 2px solid var(--sb-outline);
+    background: var(--card);
+    box-shadow: var(--sb-card-mint);
+  }
+  .team-main .team-bubble.team-ask,
+  .team-reminder-card {
+    box-shadow: var(--sb-card-yellow);
+  }
+  .team-reminder-card .team-reminder-open {
+    color: var(--primary-ink);
+    font-weight: var(--ui-weight-semibold);
+  }
+  .team-skill-list > li:not(:first-child) {
+    border-block-start: 1px dashed var(--sb-line);
+  }
+  .team-suggest-reminder {
+    border: 1px dashed var(--sb-edge);
+  }
+  .team-ask-letter {
+    border-color: var(--sb-outline);
+    box-shadow: 0 2px 0 var(--sb-outline);
+  }
+  .team-ask-choice[aria-pressed='true'] .team-ask-letter,
+  .team-ask-answer .team-ask-letter {
+    background: var(--primary);
+    color: var(--primary-foreground);
+    box-shadow: none;
+  }
+  .team-group-mention-option[data-highlighted] {
+    box-shadow: inset 3px 0 0 var(--primary);
+  }
 }

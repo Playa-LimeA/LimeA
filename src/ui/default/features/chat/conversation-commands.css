@@ -44,7 +44,7 @@
   white-space: nowrap;
   cursor: pointer;
 }
-.conversation-command-option > svg {
+.conversation-command-option > :is(svg, .scrapbook-icon) {
   width: var(--ui-icon-md);
   height: var(--ui-icon-md);
   color: var(--primary-ink);
@@ -56,7 +56,7 @@
   color: var(--ui-command-menu-heading);
   cursor: not-allowed;
 }
-.conversation-command-option[aria-disabled='true'] > svg {
+.conversation-command-option[aria-disabled='true'] > :is(svg, .scrapbook-icon) {
   opacity: 0.55;
 }
 .conversation-command-option > span {

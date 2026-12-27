@@ -1,16 +1,16 @@
 import type { ReactNode } from 'react';
-import type { LucideIcon } from 'lucide-react';
+import { ScrapbookIcon, type ScrapbookIconSpec } from '../../components/scrapbook-icon';
 
 export function MemorySettingsSection({
   id,
   title,
-  icon: Icon,
+  icon,
   description,
   children,
 }: {
   id: string;
   title: string;
-  icon: LucideIcon;
+  icon: ScrapbookIconSpec;
   description?: string;
   children: ReactNode;
 }) {
@@ -18,7 +18,7 @@ export function MemorySettingsSection({
     <section className="memory-settings-section" aria-labelledby={id}>
       <div className="memory-settings-section-heading">
         <h2 id={id} className="settings-preference-heading">
-          <Icon aria-hidden="true" />
+          <ScrapbookIcon {...icon} />
           {title}
         </h2>
         {description && <p className="memory-settings-note">{description}</p>}

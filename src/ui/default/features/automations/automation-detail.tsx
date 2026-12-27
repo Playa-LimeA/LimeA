@@ -1,3 +1,4 @@
+import { ScrapbookIcon } from '../../components/scrapbook-icon';
 import { BLANK_CHARACTER_ID } from '../../../../shared/contracts/character-library';
 import { useTeamCompany } from '../team/team-company-store';
 import { useTeamMembers } from '../team/use-team-members';
@@ -176,7 +177,7 @@ export function AutomationDetail({
               })
             }
           >
-            <Play />
+            <ScrapbookIcon name="play" fallback={Play} />
             {t('chat.automations.runNow')}
           </Button>
           {canToggle && (
@@ -194,7 +195,11 @@ export function AutomationDetail({
                 })
               }
             >
-              {lifecycle === 'paused' ? <Play /> : <Pause />}
+              {lifecycle === 'paused' ? (
+                <ScrapbookIcon name="play" fallback={Play} />
+              ) : (
+                <ScrapbookIcon name="pause" fallback={Pause} />
+              )}
               {t(
                 lifecycle === 'paused'
                   ? 'chat.automations.resumePlan'

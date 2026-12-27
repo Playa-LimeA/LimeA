@@ -1,3 +1,4 @@
+import { ScrapbookIcon } from '../../components/scrapbook-icon';
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ChevronDown, ChevronRight, Copy, Redo2, Trash2, Undo2 } from 'lucide-react';
@@ -407,7 +408,7 @@ export function AnnotationPanel({
                           .catch(() => setCopyStatus('copyFailed'));
                       }}
                     >
-                      <Copy size={13} />
+                      <ScrapbookIcon name="copy-message" fallback={Copy} size={13} />
                       {t('annotation.copyList')}
                     </Button>
                   </div>

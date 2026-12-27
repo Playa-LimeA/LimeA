@@ -1,0 +1,407 @@
+/* 外沿和胶带不占用卡片内容的排版空间。 */
+:root[data-scrapbook] {
+  .settings-page .settings-page-header h1,
+  .mom-settings-header h1 {
+    width: fit-content;
+    max-width: 100%;
+    padding-inline-end: 1em;
+    background:
+      url('../assets/scrapbook/ornaments/coral-flare.svg') right 0.1em top 0.09em / 0.68em 0.68em
+        no-repeat,
+      url('../assets/scrapbook/ornaments/marker.svg') left bottom 0.05em / calc(100% - 0.76em)
+        0.37em no-repeat;
+  }
+
+  .speech-engine-options > .speech-engine-card[aria-pressed],
+  :is(
+    .sb-paper-card,
+    .mom-composer,
+    .mom-post,
+    .mom-empty,
+    .settings-preference-group,
+    .usage-summary-strip,
+    .usage-chart-section,
+    .mom-config,
+    .mom-member-list,
+    .mom-member-roster,
+    .mom-roster-empty,
+    .mom-members-empty,
+    .plugin-market-grid > article.plugin-market-card,
+    .character-market-characters > article,
+    .profile-card
+  ) {
+    border: 2px solid var(--sb-outline);
+    border-radius: 16px;
+    background: var(--card);
+    box-shadow:
+      2px 3px 0 -1px var(--sb-sheet, var(--sb-lavender)),
+      var(--sb-card-edge);
+  }
+
+  :is(.settings-preference-heading, .settings-preference-group):nth-of-type(3n + 2),
+  .mom-post:nth-of-type(3n + 2),
+  .speech-profile-card:nth-child(3n + 2),
+  .usage-chart-section:has(.usage-pie-layout),
+  .plugin-market-grid > article:nth-child(3n + 2),
+  .character-market-characters > article:nth-child(3n + 2),
+  .mom-member-roster {
+    --sb-sheet: var(--sb-mint);
+    --sb-tape: url('../assets/scrapbook/tape/art.svg');
+    --sb-angle: -4deg;
+  }
+
+  :is(.settings-preference-heading, .settings-preference-group):nth-of-type(3n),
+  .mom-post:nth-of-type(3n),
+  .speech-profile-card:nth-child(3n),
+  .usage-summary-strip,
+  .plugin-market-grid > article:nth-child(3n),
+  .character-market-characters > article:nth-child(3n) {
+    --sb-sheet: var(--sb-yellow);
+    --sb-tape: url('../assets/scrapbook/tape/theater.svg');
+    --sb-angle: 3deg;
+  }
+
+  /* 胶带贴在标题下方。保留设置分组的圆角裁切与控件焦点。 */
+  .usage-chart-section,
+  .speech-engine-card,
+  .settings-page-content > .settings-preference-heading:has(+ .settings-preference-group),
+  .mom-config,
+  .mom-member-roster,
+  .character-market-characters > article {
+    position: relative;
+  }
+
+  .mom-composer::before,
+  .mom-post::before,
+  .usage-chart-section::before,
+  .speech-profile-card::before,
+  .settings-page-content > .settings-preference-heading:has(+ .settings-preference-group)::after,
+  .mom-config::before,
+  .mom-member-roster::before,
+  .plugin-market-grid > article.plugin-market-card::before,
+  .profile-card-avatar::before {
+    content: '';
+    position: absolute;
+    z-index: 1;
+    pointer-events: none;
+    top: -11px;
+    right: 7%;
+    width: min(22%, 100px);
+    height: 20px;
+    background: var(--sb-tape) center / 100% 100% no-repeat;
+    transform: rotate(var(--sb-angle, 4deg));
+    opacity: 0.92;
+  }
+
+  .settings-page-content > .settings-preference-heading:has(+ .settings-preference-group)::after {
+    top: calc(100% + var(--ui-space-3) - 10px);
+  }
+
+  .settings-preference-group + .command-setting-note:not(:empty) {
+    margin-top: var(--ui-space-3);
+  }
+
+  .settings-page .settings-preference-heading,
+  .usage-settings-page .usage-section-title,
+  .mom-member-heading h2,
+  .profile-card .usage-section-title {
+    font-size: var(--ui-text-lg);
+    font-weight: 650;
+    color: var(--sb-ink);
+  }
+
+  .settings-preference-group > .command-setting-row + .command-setting-row,
+  .mom-config-row + .mom-config-row,
+  .mom-member-row + .mom-member-row {
+    border-top: 1px dashed var(--sb-stitch);
+  }
+
+  .mom-segments {
+    border-color: var(--sb-edge);
+    background-color: var(--card);
+    box-shadow: var(--sb-control-shadow);
+  }
+
+  .mom-segments button[aria-pressed='true'] {
+    background: var(--sb-yellow);
+    box-shadow: inset 0 -2px var(--sb-outline);
+    font-weight: 600;
+  }
+
+  .mom-member-roster {
+    gap: 20px;
+    padding: 24px 20px;
+  }
+
+  .mom-member-roster::before {
+    right: max(18%, 130px);
+  }
+
+  .mom-member-roster li {
+    gap: 12px;
+    font-weight: 550;
+  }
+
+  .mom-member-roster .mom-avatar,
+  .mom-member-toggle .mom-avatar,
+  .profile-card-avatar,
+  .profile-character-avatar,
+  .plugin-market-grid > article .plugin-market-icon {
+    border: 3px solid var(--card);
+    border-radius: 6px;
+    outline: 1.5px solid var(--sb-outline);
+    outline-offset: 0;
+    box-shadow: 2px 4px 0 #39335936;
+    transform: rotate(-4deg);
+  }
+
+  .mom-member-roster .mom-avatar {
+    width: 42px;
+    height: 44px;
+    border-bottom-width: 6px;
+  }
+
+  .mom-member-roster li:nth-child(even) .mom-avatar,
+  .plugin-market-grid > article:nth-child(even) .plugin-market-icon {
+    transform: rotate(3deg);
+  }
+
+  /* 保留插件原图与整卡详情按钮，操作栏单独分隔。 */
+  .plugin-market-grid:not(.plugin-market-skeletons) {
+    gap: 26px 20px;
+    padding-block: 12px 6px;
+  }
+
+  .plugin-market-grid > article.plugin-market-card {
+    padding: 19px 17px 13px;
+  }
+
+  .plugin-market-grid > article.plugin-market-card::before {
+    width: min(22%, 76px);
+    height: 16px;
+    top: -9px;
+  }
+
+  .plugin-market-grid > article .plugin-market-icon {
+    border-radius: 10px;
+    background: var(--card);
+  }
+
+  .plugin-market-grid > article .plugin-market-summary {
+    gap: 15px;
+  }
+
+  .plugin-market-grid > article .plugin-market-summary strong,
+  .character-market-card-heading strong,
+  .usage-settings-page .usage-section-title,
+  .profile-card .usage-section-title {
+    background: linear-gradient(
+        var(--sb-sheet, var(--sb-yellow)),
+        var(--sb-sheet, var(--sb-yellow))
+      )
+      left bottom 0.04em / 100% 0.34em no-repeat;
+  }
+
+  .plugin-market-grid > article .plugin-market-summary strong {
+    font-size: var(--ui-text-input);
+  }
+
+  .plugin-market-grid > article footer,
+  .character-market-characters > article footer {
+    border-top: 1px dashed var(--sb-stitch);
+    padding-top: 10px;
+  }
+
+  .plugin-market-grid > article footer {
+    min-height: calc(var(--ui-control-sm) + 11px);
+  }
+
+  .plugin-market-grid > article .plugin-market-installed {
+    padding: 3px 9px;
+    border-radius: 6px;
+    font-weight: 600;
+    background: #dcf6ea;
+    color: #235846;
+  }
+
+  .plugin-market-grid > article.plugin-market-card:is(:hover, :focus-within),
+  .character-market-characters > article:is(:hover, :focus-within) {
+    --sb-sheet: var(--sb-yellow);
+    border-color: var(--primary);
+  }
+
+  /* 角色立绘保留 3:4；作品名、角色名、简介和操作都落在相纸上。 */
+  .character-market-characters > article {
+    border-radius: 12px;
+  }
+
+  .character-market-characters > article .character-market-card-preview {
+    padding: 7px 7px 0;
+  }
+
+  .character-market-characters > article .character-market-avatar {
+    border-radius: 5px;
+    outline: 1px solid #49436052;
+    outline-offset: -1px;
+  }
+
+  .character-market-characters > article .character-market-card-heading {
+    padding-inline: 5px;
+  }
+
+  .character-market-card-heading strong,
+  .usage-settings-page .usage-section-title,
+  .profile-card .usage-section-title {
+    width: fit-content;
+    max-width: 100%;
+  }
+
+  .character-market-characters > article footer {
+    margin-inline: 10px;
+    padding-inline: 0;
+    padding-bottom: 10px;
+  }
+
+  .character-market-characters > article footer > [data-variant='ghost'] {
+    color: var(--primary-ink);
+    font-weight: 600;
+  }
+
+  /* 头像独立于封面轮播，胶带不遮挡封面操作。 */
+  .profile-card .profile-cover {
+    border: 6px solid var(--card);
+    border-radius: 15px 15px 0 0;
+    box-shadow: 0 1px 0 var(--sb-outline);
+  }
+
+  .profile-card-avatar {
+    --sb-tape: url('../assets/scrapbook/tape/story.svg');
+    overflow: visible;
+    width: 80px;
+    height: 84px;
+    border-width: 5px 5px 10px;
+    background: var(--accent);
+  }
+
+  .profile-card-avatar::before {
+    top: -13px;
+    width: 46px;
+    height: 13px;
+    right: 16%;
+    --sb-angle: -4deg;
+  }
+
+  .profile-card-name {
+    margin-top: 14px;
+  }
+
+  .profile-card-name bdi {
+    background: url('../assets/scrapbook/ornaments/marker.svg') left bottom / 100% 0.38em no-repeat;
+  }
+
+  .profile-card-name::after {
+    content: '';
+    display: inline-block;
+    width: 0.75em;
+    height: 1em;
+    background: #f4ac16;
+    mask: url('../assets/scrapbook/ornaments/ink-ticks.svg') center / contain no-repeat;
+    vertical-align: top;
+    margin-left: 0.15em;
+    transform: translateY(-0.25em) rotate(-12deg);
+  }
+
+  .profile-metrics > div {
+    border-inline-start-style: dashed;
+  }
+
+  .profile-card :is(.usage-heatmap-section, .profile-section) {
+    padding-top: var(--ui-space-5);
+    border-radius: 0;
+    border-top: 1px dashed var(--sb-stitch);
+  }
+
+  .profile-card .usage-section-title {
+    --sb-sheet: var(--sb-pink);
+  }
+
+  .profile-character-avatar {
+    border-width: 5px 5px 9px;
+    transform: none;
+  }
+
+  /* 音色档案是带胶带的索引卡，语音引擎沿用相同的选中标记。 */
+  .speech-engine-options {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 208px), 1fr));
+    gap: 22px 18px;
+    padding-top: 6px;
+  }
+
+  .speech-engine-card {
+    width: 100%;
+    min-width: 0;
+    overflow: visible;
+  }
+
+  .speech-profile-card::before {
+    width: min(32%, 68px);
+    height: 14px;
+    top: -8px;
+    right: 14%;
+  }
+
+  .speech-engine-options .speech-engine-card[aria-pressed='true'] {
+    --sb-sheet: var(--sb-lavender);
+    background-color: color-mix(in srgb, var(--sb-lavender) 33%, var(--card));
+    border-color: var(--primary);
+  }
+
+  .speech-engine-options .speech-engine-card[aria-pressed='false']:enabled:hover {
+    background-color: color-mix(in srgb, var(--sb-sheet, var(--sb-lavender)) 16%, var(--card));
+    border-color: var(--primary);
+  }
+
+  .speech-engine-card .speech-engine-check {
+    width: 22px;
+    height: 22px;
+    padding: 2px;
+    color: var(--sb-ink);
+    stroke-width: 3;
+    background: var(--sb-yellow);
+    border: 2px solid var(--sb-outline);
+    border-radius: 50%;
+    box-shadow: 0 1px var(--sb-outline);
+  }
+
+  .speech-engine-copy > span,
+  .speech-profile-editor-heading label {
+    color: var(--sb-ink);
+    font-weight: 650;
+  }
+
+  .speech-profile-name {
+    margin-top: var(--ui-space-6);
+  }
+
+  .speech-profile-name [data-slot='input']:not([aria-invalid='true']),
+  .speech-profiles-heading > [data-slot='button'][data-variant='outline'] {
+    border: 2px solid var(--sb-outline);
+    box-shadow: 1px 2px 0 var(--sb-lavender);
+  }
+
+  .speech-profiles-heading > [data-slot='button'][data-variant='outline'] {
+    color: var(--sb-ink);
+    background-color: var(--sb-yellow);
+    box-shadow: 1px 2px 0 var(--sb-outline);
+    font-weight: 650;
+  }
+
+  .speech-profiles-heading > button:enabled:hover {
+    background-color: #ffda78;
+  }
+
+  .speech-profiles-heading > button:enabled:active {
+    box-shadow: none;
+  }
+}

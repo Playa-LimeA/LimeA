@@ -28,7 +28,11 @@ export function MemoryHistorySection({
     overview?.jobs.filter((j) => ['failed', 'unknown', 'blocked_connection'].includes(j.state))
       .length ?? 0;
   return (
-    <MemorySettingsSection id="memory-history-heading" title={t('memory.tasks')} icon={History}>
+    <MemorySettingsSection
+      id="memory-history-heading"
+      title={t('memory.tasks')}
+      icon={{ name: 'schedule', fallback: History }}
+    >
       <div className="settings-preference-group">
         <div className="command-setting-row memory-settings-row">
           <div>

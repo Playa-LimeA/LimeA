@@ -1,4 +1,4 @@
-import { ConversationCommandChip } from './conversation-command-chip';
+import { ConversationCommandChip, conversationCommandIcons } from './conversation-command-chip';
 import {
   useCallback,
   useContext,
@@ -10,18 +10,8 @@ import {
   type ReactNode,
 } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import {
-  ArrowDown,
-  Bot,
-  Check,
-  Copy,
-  GitBranch,
-  MessageSquareQuote,
-  TextQuote,
-  UserRound,
-  type LucideIcon,
-} from 'lucide-react';
-import { ScrapbookIcon } from '../../components/scrapbook-icon';
+import { ArrowDown, Bot, Check, Copy, TextQuote, UserRound } from 'lucide-react';
+import { ScrapbookIcon, type ScrapbookIconSpec } from '../../components/scrapbook-icon';
 import { useTranslation } from 'react-i18next';
 import { Bubble, BubbleContent } from '../../components/ui/bubble';
 import { Button } from '../../components/ui/button';
@@ -566,7 +556,7 @@ export function MessageList({
                               {
                                 key: 'ask-side',
                                 label: t('chat.sideChat.ask'),
-                                Icon: MessageSquareQuote,
+                                icon: conversationCommandIcons['side-chat'],
                                 onClick: () => onAskSide(message),
                               },
                             ]
@@ -576,7 +566,7 @@ export function MessageList({
                               {
                                 key: 'quote',
                                 label: t('chat.sideChat.quote'),
-                                Icon: TextQuote,
+                                icon: { name: 'quote-message' as const, fallback: TextQuote },
                                 onClick: () => onQuote(message),
                               },
                             ]
@@ -586,7 +576,7 @@ export function MessageList({
                               {
                                 key: 'branch',
                                 label: t('chat.branch.action'),
-                                Icon: GitBranch,
+                                icon: conversationCommandIcons.branch,
                                 onClick: () => onBranch(message.messageId),
                               },
                             ]
@@ -656,7 +646,12 @@ function MessageActions({
   completedAt,
   extraActions,
 }: {
-  extraActions: { key: string; label: string; Icon: LucideIcon; onClick: () => void }[];
+  extraActions: {
+    key: string;
+    label: string;
+    icon: ScrapbookIconSpec;
+    onClick: () => void;
+  }[];
   allowSpeech: boolean;
   sessionId: string;
   messageId: string;
@@ -711,18 +706,13 @@ function MessageActions({
         title={t(copied ? 'chat.messageCopied' : 'chat.copyMessage')}
         type="button"
       >
-        {copied ? (
-          <Check aria-hidden="true" className="size-icon-sm" />
-        ) : (
-          <ScrapbookIcon
-            name="copy-message"
-            fallback={Copy}
-            aria-hidden="true"
-            className="size-icon-sm"
-          />
-        )}
+        <ScrapbookIcon
+          name={copied ? 'copy-done' : 'copy-message'}
+          fallback={copied ? Check : Copy}
+          className="size-icon-sm"
+        />
       </button>
-      {extraActions.map(({ key, label, Icon, onClick }) => (
+      {extraActions.map(({ key, label, icon, onClick }) => (
         <button
           aria-label={label}
           className="chat-message-copy"
@@ -731,7 +721,7 @@ function MessageActions({
           title={label}
           type="button"
         >
-          <Icon aria-hidden="true" className="size-icon-sm" />
+          <ScrapbookIcon {...icon} className="size-icon-sm" />
         </button>
       ))}
       <time dateTime={date.toISOString()} title={fullDateTime}>

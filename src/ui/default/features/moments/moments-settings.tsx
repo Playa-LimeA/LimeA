@@ -1,3 +1,4 @@
+import { ScrapbookIcon } from '../../components/scrapbook-icon';
 import { ArrowLeft, ArrowRight, Plus, SlidersHorizontal, UsersRound } from 'lucide-react';
 import { useId, useLayoutEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -108,7 +109,7 @@ export function MomentsSettings({
           />
         ) : (
           <div className="mom-empty mom-members-empty">
-            <UsersRound aria-hidden="true" />
+            <ScrapbookIcon name="characters" fallback={UsersRound} aria-hidden="true" />
             <p>{t('moments.noCards')}</p>
             <Button variant="outline" onClick={onManageCards}>
               {t('moments.manageCards')}
@@ -146,7 +147,7 @@ export function MomentsSettings({
             <div className="mom-config-row">
               <div className="mom-mode-description">
                 <strong>
-                  <SlidersHorizontal />
+                  <ScrapbookIcon name="preferences" fallback={SlidersHorizontal} />
                   {t('moments.pace')}
                 </strong>
                 <p>{t(respondOnly ? 'moments.respondOnlyHint' : 'moments.paceHint')}</p>
@@ -169,7 +170,7 @@ export function MomentsSettings({
           <div className="mom-member-heading">
             <div className="mom-roster-title">
               <h2>
-                <UsersRound aria-hidden="true" />
+                <ScrapbookIcon name="characters" fallback={UsersRound} aria-hidden="true" />
                 {t('moments.members')}
               </h2>
               <span className="mom-member-count">
@@ -182,7 +183,7 @@ export function MomentsSettings({
               size="sm"
               onClick={() => onManageMembersChange(true)}
             >
-              <Plus aria-hidden="true" />
+              <ScrapbookIcon name="add-user" fallback={Plus} aria-hidden="true" />
               {t('moments.addMembers')}
             </Button>
           </div>

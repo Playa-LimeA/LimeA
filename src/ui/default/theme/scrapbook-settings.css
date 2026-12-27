@@ -1,0 +1,481 @@
+/* 设置页自有的纸卡。普通表单分组沿用 .settings-preference-group。 */
+:root[data-scrapbook] {
+  :is(
+    .settings-type-group,
+    .settings-services-empty,
+    .settings-profile-card,
+    .settings-profile-sections,
+    .character-library-empty,
+    .character-library-grid > .character-tile,
+    .character-document-hero,
+    .character-profile-section,
+    .character-file-groups,
+    .character-file-main,
+    .plugin-manager-empty,
+    .plugin-manager-list,
+    .plugin-manager-card,
+    .plugin-detail-header,
+    .plugin-detail-unavailable,
+    .plugin-detail-permission,
+    .plugin-detail-review,
+    .plugin-detail-skills,
+    .mcp-review,
+    .mcp-service-card,
+    .mcp-detail-section,
+    .mcp-configuration-page .knowledge-config-form,
+    .skills-settings-empty,
+    .subagent-settings-empty
+  ),
+  .settings-service-picker
+    :is(.settings-vendor-card, .settings-channel-card)[data-variant='outline'] {
+    border: 2px solid var(--sb-outline);
+    border-radius: 16px;
+    background-color: var(--card);
+    box-shadow:
+      2px 3px 0 -1px var(--sb-sheet, var(--sb-lavender)),
+      var(--sb-card-edge);
+  }
+
+  :is(
+    .settings-type-group,
+    .settings-profile-card,
+    .settings-vendor-card,
+    .settings-channel-card,
+    .character-library-grid > .character-tile,
+    .character-profile-section,
+    .plugin-manager-group,
+    .plugin-manager-card,
+    .plugin-detail-permission,
+    .mcp-service-card,
+    .mcp-detail-section
+  ) {
+    &:nth-of-type(3n + 2) {
+      --sb-sheet: var(--sb-mint);
+      --sb-tape: url('../assets/scrapbook/tape/art.svg');
+      --sb-angle: -4deg;
+    }
+
+    &:nth-of-type(3n) {
+      --sb-sheet: var(--sb-yellow);
+      --sb-tape: url('../assets/scrapbook/tape/theater.svg');
+      --sb-angle: 3deg;
+    }
+  }
+
+  .character-file-groups,
+  .plugin-detail-skills {
+    --sb-sheet: var(--sb-mint);
+  }
+
+  .plugin-detail-review,
+  .plugin-detail-unavailable,
+  .mcp-review {
+    --sb-sheet: var(--sb-yellow);
+  }
+
+  /* 只装饰独立空状态、插件卡片和角色照片。长列表的操作区不放胶带。 */
+  :is(.settings-services-empty, .plugin-manager-empty, .plugin-manager-card) {
+    position: relative;
+  }
+
+  :is(
+    .settings-services-empty,
+    .plugin-manager-empty,
+    .plugin-manager-card,
+    .character-document-portrait
+  )::before {
+    content: '';
+    position: absolute;
+    top: -10px;
+    right: 8%;
+    width: min(26%, 88px);
+    height: 18px;
+    z-index: 1;
+    pointer-events: none;
+    background: var(--sb-tape) center / 100% 100% no-repeat;
+    transform: rotate(var(--sb-angle, 4deg));
+  }
+
+  :is(
+    .settings-type-row,
+    .settings-type-preview,
+    .settings-channel-picker,
+    .settings-profile-section + .settings-profile-section,
+    .settings-parameter-section:not(:first-child),
+    .image-service-form,
+    .plugin-manager-card-actions,
+    .plugin-manager-row + .plugin-manager-row,
+    .plugin-detail-permission-toggle,
+    .mcp-form-details,
+    .mcp-review-call,
+    .mcp-tool,
+    .memory-entry,
+    .memory-history-content,
+    .memory-scope-state,
+    .memory-settings-empty,
+    .skill-setting-row + .skill-setting-row,
+    .subagent-settings-tool-group + .subagent-settings-tool-group,
+    .subagent-settings-list-row + .subagent-settings-list-row
+  ) {
+    border-top: 1px dashed var(--sb-stitch);
+  }
+
+  :is(
+    .mcp-enable-row,
+    .plugin-detail-permission h2,
+    .plugin-detail-review h2,
+    .plugin-detail-skills h2
+  ) {
+    border-bottom: 1px dashed var(--sb-stitch);
+  }
+
+  /* 排版参数用浅色栏收住表头，预览保留用户设置的正文和标题样式。 */
+  .settings-type-group-title {
+    padding-block: var(--ui-space-3);
+    background: color-mix(in srgb, var(--sb-sheet, var(--sb-lavender)) 32%, var(--card));
+    color: var(--sb-ink);
+    font-weight: 650;
+  }
+
+  .settings-app-icon-grid .settings-app-icon[data-state='checked'] {
+    border-color: var(--sb-outline);
+    background: color-mix(in srgb, var(--sb-yellow) 45%, var(--card));
+    box-shadow: 1px 2px var(--sb-outline);
+  }
+
+  .settings-app-icon-check {
+    color: var(--sb-ink);
+    background: var(--sb-mint);
+    box-shadow: 0 0 0 1.5px var(--sb-outline);
+  }
+
+  .settings-type-groups,
+  .settings-profiles,
+  .settings-vendor-grid,
+  .settings-channel-grid,
+  .mcp-service-cards,
+  .character-profile,
+  .disclaimer-page .disclaimer-content {
+    gap: var(--ui-space-4);
+  }
+
+  /* 配置列表可同时有当前服务和告警，给状态保留完整的换行空间。 */
+  .settings-profile-card-title,
+  .character-document-hero,
+  .plugin-detail-header,
+  .settings-model-detail-header {
+    flex-wrap: wrap;
+  }
+
+  .settings-profile-card-title .settings-status,
+  .settings-model-detail-header .settings-status,
+  .settings-profile-title-copy p,
+  .plugin-detail-identity,
+  .plugin-detail-description,
+  .plugin-detail-footer,
+  .settings-channel-card-copy {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
+
+  .settings-profile-title-copy,
+  .character-document-title,
+  .plugin-detail-identity {
+    min-width: min(100%, 12rem);
+  }
+
+  .settings-model-detail-fieldset {
+    min-width: 0;
+  }
+
+  .settings-model-detail-fieldset .settings-section-heading {
+    display: flex;
+    align-items: center;
+    gap: var(--ui-space-2);
+    font-weight: 650;
+  }
+
+  .settings-profile-card[data-current='true'] {
+    border-color: var(--primary);
+    background: color-mix(in srgb, var(--sb-lavender) 18%, var(--card));
+  }
+
+  .settings-profile-badge,
+  .settings-profile-card-title .settings-status.is-ready {
+    padding: 2px 6px;
+    border: 1px solid var(--sb-edge);
+    border-radius: 6px;
+    color: var(--sb-ink);
+    background: var(--sb-mint);
+  }
+
+  .settings-service-picker
+    :is(.settings-vendor-card, .settings-channel-card)[data-variant='outline']:enabled:is(
+      :hover,
+      :focus-visible,
+      [aria-pressed='true']
+    ),
+  .mcp-service-card:is(:hover, :focus-within) {
+    border-color: var(--primary);
+    background-color: var(--accent);
+  }
+
+  .settings-service-picker .settings-vendor-card[aria-pressed='true'] {
+    --sb-sheet: var(--sb-yellow);
+    font-weight: 650;
+  }
+
+  .settings-service-picker
+    :is(.settings-vendor-card, .settings-channel-card):is(:active, :disabled) {
+    box-shadow: none;
+  }
+
+  .settings-profile-model-list,
+  .settings-protocol-options,
+  .plugin-manager-view-switch {
+    border-color: var(--sb-edge);
+    background: var(--card);
+  }
+
+  /* 这些页内选项使用原生按钮和单选行，与公共页签保持一致。 */
+  :is(
+      .settings-protocol-options,
+      .character-library-works,
+      .plugin-manager-view-switch,
+      .plugin-manager-toolbar .plugin-market-filters
+    )
+    > button[aria-pressed='true'],
+  .character-document-tablist [data-slot='tabs-trigger'][data-state='active'] {
+    border-color: transparent;
+    background: var(--sb-yellow);
+    box-shadow: inset 0 -2px var(--sb-outline);
+    color: var(--sb-ink);
+    font-weight: 600;
+  }
+
+  .character-document-tablist [data-slot='tabs-trigger'][data-state='active']::after {
+    opacity: 0;
+  }
+
+  .character-file-item[aria-pressed='true'],
+  .settings-catalog-model-option[data-selected='true'],
+  .settings-profile-model-row[data-default='true'] {
+    background: var(--accent);
+    box-shadow: inset 3px 0 var(--primary);
+  }
+
+  .settings-capability-choice[data-state='checked']:not([data-disabled='true']) {
+    border-color: var(--sb-edge);
+    background: var(--accent);
+  }
+
+  .image-service-form {
+    padding-top: var(--ui-space-4);
+  }
+
+  /* 角色库与工作区共用 CharacterTile，只给库中实体卡加相纸。 */
+  .character-library-grid > .character-tile {
+    border-radius: 12px;
+    padding: 7px 7px 10px;
+  }
+
+  .character-library-grid .character-tile-art {
+    border-radius: 5px;
+    outline: 1px solid #49436052;
+    outline-offset: -1px;
+  }
+
+  .character-library-grid > .character-tile:is(:hover, :focus-visible),
+  .plugin-manager-card[data-has-page='true']:is(:hover, :focus-within) {
+    border-color: var(--primary);
+    box-shadow: var(--sb-card-yellow);
+  }
+
+  .character-library-grid .character-tile-name,
+  .character-document-title h2,
+  .settings-profile-title-copy h1,
+  .plugin-detail-title h1,
+  .mcp-detail-heading h2 {
+    width: fit-content;
+    max-width: 100%;
+    background: linear-gradient(
+        var(--sb-sheet, var(--sb-yellow)),
+        var(--sb-sheet, var(--sb-yellow))
+      )
+      left bottom 0.06em / 100% 0.35em no-repeat;
+  }
+
+  .character-library-empty {
+    text-align: center;
+    padding: var(--ui-space-7);
+  }
+
+  .character-document-portrait::before {
+    width: 65%;
+    right: 18%;
+    transform: rotate(-4deg);
+  }
+
+  .character-document-cover,
+  .character-document-avatar,
+  .character-reference-image img {
+    border-color: var(--card);
+    box-shadow:
+      0 0 0 1.5px var(--sb-outline),
+      1px 3px 0 var(--sb-line);
+  }
+
+  .character-reference-image img {
+    border-width: 4px;
+    margin-bottom: 3px;
+  }
+
+  .character-file-groups,
+  .character-file-main {
+    padding: var(--ui-space-3);
+    min-width: 0;
+  }
+
+  .character-file-select,
+  .character-file-create-actions,
+  .character-entry-row {
+    flex-wrap: wrap;
+  }
+
+  .character-file-group-heading strong {
+    color: var(--sb-ink);
+    background: linear-gradient(var(--sb-mint), var(--sb-mint)) left bottom / 100% 0.35em no-repeat;
+  }
+
+  .character-document-preview {
+    background: var(--card);
+  }
+
+  .character-entry-form {
+    background: var(--sb-paper);
+  }
+
+  .character-entry-copy {
+    flex-basis: min(100%, 10rem);
+    overflow-wrap: anywhere;
+  }
+
+  .character-entry-row,
+  .character-reference-add {
+    border-color: var(--sb-edge);
+  }
+
+  .character-save-bar,
+  .memory-settings-savebar {
+    padding: var(--ui-space-3);
+    background: color-mix(in srgb, var(--sb-yellow) 28%, var(--card));
+    border: 2px solid var(--sb-outline);
+    border-radius: var(--ui-radius-lg);
+    box-shadow: var(--sb-card-yellow);
+  }
+
+  /* 插件在网格中显示贴纸，紧凑模式按组装订，保留失败和重启提示。 */
+  .plugin-manager-grid:not([aria-busy='true']) {
+    gap: 24px 20px;
+    padding-block: 8px;
+  }
+
+  .plugin-manager-card .plugin-market-icon,
+  .plugin-detail-icon,
+  .settings-profile-title-icon,
+  .mcp-service-icon,
+  .skill-row-icon,
+  .subagent-settings-preset-icon {
+    border: 2px solid var(--card);
+    outline: 1.5px solid var(--sb-outline);
+    box-shadow: 1px 3px 0 var(--sb-line);
+    background-color: var(--card);
+  }
+
+  .plugin-manager-group-toggle {
+    color: var(--sb-ink);
+    font-size: var(--ui-text-base);
+    font-weight: 650;
+  }
+
+  .plugin-manager-attention {
+    background: color-mix(in srgb, var(--sb-yellow) 24%, var(--card));
+    border-color: var(--warning);
+  }
+
+  .character-document-hero,
+  .plugin-detail-header,
+  .plugin-detail-unavailable,
+  .plugin-detail-permission,
+  .plugin-detail-review,
+  .plugin-detail-skills {
+    padding: var(--ui-space-4);
+    overflow-wrap: anywhere;
+  }
+
+  /* 嵌套设置分组按所在章节选纸色，避免每张卡都被视为第一个同级元素。 */
+  :is(
+    .memory-settings-section,
+    .skills-settings-section,
+    .browser-settings-section,
+    .subagent-settings-section
+  ) {
+    &:nth-of-type(3n + 1) > .settings-preference-group {
+      --sb-sheet: var(--sb-lavender);
+    }
+    &:nth-of-type(3n + 2) > .settings-preference-group {
+      --sb-sheet: var(--sb-mint);
+    }
+    &:nth-of-type(3n) > .settings-preference-group {
+      --sb-sheet: var(--sb-yellow);
+    }
+  }
+
+  .settings-profile-list-heading > span,
+  .plugin-manager-group-count,
+  .skills-settings-count,
+  .subagent-settings-count {
+    padding: 2px 7px;
+    border-radius: 6px;
+    background: var(--accent);
+    color: var(--sb-ink);
+    font-weight: 600;
+  }
+
+  .subagent-settings-tool-group[open] > summary,
+  .memory-settings-details[open]:not(.memory-policy-details) > summary,
+  .mcp-review[open] > summary {
+    background: color-mix(in srgb, var(--sb-lavender) 24%, var(--card));
+    font-weight: 600;
+  }
+
+  .mcp-review[open] > summary {
+    border-radius: 14px 14px 0 0;
+  }
+
+  :is(
+      .mcp-settings,
+      .subagent-settings-page,
+      .memory-settings-page,
+      .image-service-form,
+      .settings-model-parameters-body
+    )
+    summary:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: -2px;
+  }
+
+  /* 暂不生效的范围保留已勾选位置，但不用启用中的薄荷色。 */
+  .memory-settings-page
+    :is(.memory-range-settings, .memory-scope-state)[data-inactive='true']
+    [data-slot='switch'][data-state='checked'] {
+    background: var(--muted-foreground);
+  }
+
+  @container (max-width: 520px) {
+    .settings-service-picker :is(.settings-vendor-grid, .settings-channel-grid),
+    .settings-protocol-options {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+}

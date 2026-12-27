@@ -1,3 +1,4 @@
+import { ScrapbookIcon } from '../../components/scrapbook-icon';
 import { useEffect, useRef, useState } from 'react';
 import { Users } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -113,7 +114,7 @@ export function TownResidentsSection({
   return (
     <section className="plugin-detail-permission town-residents" aria-labelledby="town-residents">
       <h2 id="town-residents">
-        <Users aria-hidden="true" />
+        <ScrapbookIcon name="characters" fallback={Users} />
         {t('pluginDetail.townResidents')}
       </h2>
       <p className="plugin-detail-note">{t('pluginDetail.townResidentsHint')}</p>

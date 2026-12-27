@@ -158,7 +158,12 @@ export function SideChatPanel({
       const turn = sideChat?.turns.find((entry) => entry.runId === message.runId);
       return turn?.focusExcerpt ? (
         <p className="side-chat-turn-focus">
-          <MessageSquareQuote aria-hidden="true" className="size-icon-sm" />
+          <ScrapbookIcon
+            name="side-chat"
+            fallback={MessageSquareQuote}
+            aria-hidden="true"
+            className="size-icon-sm"
+          />
           {t('chat.sideChat.turnFocus', { excerpt: excerptOf(turn.focusExcerpt) })}
         </p>
       ) : null;
@@ -179,7 +184,7 @@ export function SideChatPanel({
           <CircleAlert aria-hidden="true" className="size-icon-sm" />
           <span>{t('chat.sideChat.loadFailed')}</span>
           <Button size="sm" variant="ghost" onClick={() => setRevision((value) => value + 1)}>
-            <RefreshCw />
+            <ScrapbookIcon name="retry-reply" fallback={RefreshCw} />
             {t('files.retry')}
           </Button>
         </div>
@@ -209,7 +214,7 @@ export function SideChatPanel({
       )}
       {conversation.error && sideSessionId && (
         <Button className="side-chat-retry" variant="ghost" size="sm" onClick={conversation.retry}>
-          <RefreshCw />
+          <ScrapbookIcon name="retry-reply" fallback={RefreshCw} />
           {t('subagents.reconnect')}
         </Button>
       )}
@@ -222,7 +227,12 @@ export function SideChatPanel({
       >
         {focus && (
           <div className="side-chat-focus">
-            <MessageSquareQuote aria-hidden="true" className="size-icon-sm" />
+            <ScrapbookIcon
+              name="side-chat"
+              fallback={MessageSquareQuote}
+              aria-hidden="true"
+              className="size-icon-sm"
+            />
             <span>{t('chat.sideChat.focus', { excerpt: focus.excerpt })}</span>
             <button
               type="button"

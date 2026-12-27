@@ -10,7 +10,7 @@
 
 手账期间宿主卸载背景层中的壁纸，停止播放并清理材质，保留插件启用状态和配置。切回深色或浅色后按当前插件配置重新加载背景，恢复对应的底色和原重点色。
 
-手账样式由 `theme/scrapbook.css`、`theme/scrapbook-workspace.css` 和 `theme/scrapbook-surfaces.css` 提供。图标和装饰[按需放在应用内](../../src/ui/default/assets/scrapbook/README.md)，构建时直接打包。用户选用的图片、外部网页、插件自有页面和游戏内美术保持原有设计。
+手账样式由 `theme/base.css` 引入。`theme/scrapbook.css` 定义配色、投影与通用控件，`theme/scrapbook-cards.css` 提供纸卡、胶带和标题样式，其余 `scrapbook-*.css` 处理工作区、设置、朋友圈动态和统计图等页面的布局。新卡片可复用 `.sb-paper-card`，嵌套列表和评论用虚线分隔。图标和装饰[按需放在应用内](../../src/ui/default/assets/scrapbook/README.md)，构建时直接打包。用户选用的图片、外部网页、插件自有页面和游戏内美术保持原有设计。
 
 ## 应用图标
 

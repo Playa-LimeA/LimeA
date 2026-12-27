@@ -50,7 +50,7 @@ export function AutomationRenderer(props: ToolRendererProps) {
         <div className="chat-tool-automation">
           {phrase != null && (
             <p className="chat-tool-automation-schedule">
-              <CalendarClock aria-hidden="true" />
+              <ScrapbookIcon name="schedule" fallback={CalendarClock} aria-hidden="true" />
               {nextRun ? `${phrase} · ${t('chat.automations.nextRun', { when: nextRun })}` : phrase}
             </p>
           )}

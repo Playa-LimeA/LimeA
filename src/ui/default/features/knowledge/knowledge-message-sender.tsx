@@ -1,15 +1,11 @@
-import {
-  ConversationCommandChip,
-  conversationCommandIcons,
-} from '../chat/conversation-command-chip';
-import { Sparkle } from 'lucide-react';
+import { ConversationCommandChip } from '../chat/conversation-command-chip';
 import type { SkillsApi } from '../../../../shared/contracts/skills';
 import { serializeComposerMention } from '../../../../shared/composer-mention';
 import { PluginCatalogContext } from '../../../../plugins/renderer/tool-presentation';
 import type { ConversationMode } from '../../../../shared/contracts/conversation-mode';
 import { composerPluginOptions } from '../chat/composer-plugins';
 import { ComposerAddMenu } from '../chat/composer-add-menu';
-import { ComposerMentionChip, ComposerPluginIcon } from '../chat/composer-mention-chip';
+import { ComposerMentionChip, ComposerOptionIcon } from '../chat/composer-mention-chip';
 import { useComposerSkills } from '../chat/use-composer-skills';
 import type { ComposerSuggestion } from '../chat/use-next-message-suggestion';
 import {
@@ -593,8 +589,6 @@ export function KnowledgeMessageSender({
               aria-label={t('chat.skillMentions.menu')}
             >
               {choices.map((option, index) => {
-                const Icon =
-                  option.kind === 'command' ? conversationCommandIcons[option.id] : Sparkle;
                 return (
                   <Fragment key={option.id}>
                     {(index === 0 || choices[index - 1]?.kind !== option.kind) && (
@@ -620,11 +614,7 @@ export function KnowledgeMessageSender({
                       onMouseEnter={() => setActiveOption(index)}
                       onClick={() => choose(option.id)}
                     >
-                      {option.kind === 'plugin' ? (
-                        <ComposerPluginIcon name={option.name} className="size-icon-md" />
-                      ) : (
-                        <Icon aria-hidden="true" className="size-icon-md" />
-                      )}
+                      <ComposerOptionIcon option={option} />
                       <span>{option.label}</span>
                       <small>{option.disabled ?? option.description}</small>
                     </button>

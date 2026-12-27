@@ -247,7 +247,7 @@ export function KnowledgeSettingsPage({
         <header className="settings-page-header knowledge-page-header">
           <div>
             <h1>
-              <LibraryBig aria-hidden="true" />
+              <ScrapbookIcon name="knowledge" fallback={LibraryBig} />
               {t('settings.knowledgeBase')}
             </h1>
             <p>{t('knowledge.description')}</p>
@@ -260,7 +260,7 @@ export function KnowledgeSettingsPage({
             disabled={loading || morePending}
             onClick={() => setRevision((value) => value + 1)}
           >
-            <RefreshCw aria-hidden="true" className="size-icon-sm" />
+            <ScrapbookIcon name="retry-reply" fallback={RefreshCw} className="size-icon-sm" />
           </Button>
         </header>
         <div className="knowledge-welcome">

@@ -125,7 +125,7 @@
   gap: var(--ui-space-2);
   text-align: center;
 }
-.subagent-empty > svg {
+.subagent-empty > :is(svg, .scrapbook-icon) {
   color: var(--muted-foreground);
   margin-bottom: var(--ui-space-2);
 }

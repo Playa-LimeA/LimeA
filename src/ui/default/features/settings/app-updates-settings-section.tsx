@@ -1,3 +1,4 @@
+import { ScrapbookIcon } from '../../components/scrapbook-icon';
 import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { RefreshCw } from 'lucide-react';
@@ -132,7 +133,7 @@ export function AppUpdatesSettingsSection({ services }: { services: UpdateServic
   return (
     <>
       <h2 id={headingId} className="settings-preference-heading">
-        <RefreshCw aria-hidden="true" />
+        <ScrapbookIcon name="retry-reply" fallback={RefreshCw} aria-hidden="true" />
         {t('appUpdates.title')}
       </h2>
       <div className="settings-preference-group" role="region" aria-labelledby={headingId}>
@@ -172,7 +173,9 @@ export function AppUpdatesSettingsSection({ services }: { services: UpdateServic
                 onClick={() => void request(action)}
               >
                 {(action === 'check' || action === 'load') && (
-                  <RefreshCw
+                  <ScrapbookIcon
+                    name="retry-reply"
+                    fallback={RefreshCw}
                     aria-hidden="true"
                     className={pending === action ? 'size-icon-sm animate-spin' : 'size-icon-sm'}
                   />
@@ -182,7 +185,12 @@ export function AppUpdatesSettingsSection({ services }: { services: UpdateServic
             )}
             {loadingState && (
               <Button variant="outline" disabled>
-                <RefreshCw aria-hidden="true" className="size-icon-sm" />
+                <ScrapbookIcon
+                  name="retry-reply"
+                  fallback={RefreshCw}
+                  aria-hidden="true"
+                  className="size-icon-sm"
+                />
                 {t('appUpdates.check')}
               </Button>
             )}

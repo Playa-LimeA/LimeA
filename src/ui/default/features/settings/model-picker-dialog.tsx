@@ -1,3 +1,4 @@
+import { ScrapbookIcon } from '../../components/scrapbook-icon';
 import { useId, useState } from 'react';
 import { Brain, Image, Search, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -89,7 +90,7 @@ export function ModelPickerDialog({
           </Button>
         </DialogClose>
         <div className="settings-model-search">
-          <Search aria-hidden="true" className="size-icon-sm" />
+          <ScrapbookIcon name="search-content" fallback={Search} className="size-icon-sm" />
           <Input
             aria-label={t('settings.searchModels')}
             disabled={disabled}
@@ -134,7 +135,12 @@ export function ModelPickerDialog({
                     )}
                     {model.reasoningSupport === 'supported' && (
                       <span title={t('settings.reasoningTag')}>
-                        <Brain aria-hidden="true" className="size-icon-sm" />
+                        <ScrapbookIcon
+                          name="reasoning-still"
+                          fallback={Brain}
+                          aria-hidden="true"
+                          className="size-icon-sm"
+                        />
                       </span>
                     )}
                     {model.contextWindow != null && (
