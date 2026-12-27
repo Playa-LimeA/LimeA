@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Check, ChevronDown, ImageIcon } from 'lucide-react';
 import { DropdownMenu } from 'radix-ui';
 import { useTranslation } from 'react-i18next';
+import { ScrapbookIcon } from '../../components/scrapbook-icon';
 import {
   IMAGE_SERVICE_PRESETS,
   type ImageConfig,
@@ -64,7 +65,7 @@ export function ImageGenerationSettings({ services }: { services: ImageGeneratio
     <>
       <div className="settings-service-heading mt-(--ui-gap-section)">
         <h2 className="settings-preference-heading">
-          <ImageIcon aria-hidden="true" />
+          <ScrapbookIcon name="generate-image" fallback={ImageIcon} aria-hidden="true" />
           {t('imageGeneration.title')}
         </h2>
       </div>

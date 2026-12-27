@@ -1,5 +1,6 @@
 import { mcpErrorKey } from '../../../../../../shared/mcp-errors';
 import { Cable } from 'lucide-react';
+import { ScrapbookIcon } from '../../../../components/scrapbook-icon';
 import { useTranslation } from 'react-i18next';
 import { ToolInput, ToolOutput } from '../../../../components/ai-elements/tool';
 import { ToolLayout } from '../tool-layout';
@@ -12,7 +13,7 @@ export function McpRenderer(props: ToolRendererProps) {
     <ToolLayout
       {...props}
       renderer="mcp"
-      icon={<Cable />}
+      icon={<ScrapbookIcon fallback={Cable} name="mcp" />}
       kindLabel="MCP"
       primaryText={result ? `${result.serverName} / ${result.toolName}` : 'MCP'}
       renderContent={() => (

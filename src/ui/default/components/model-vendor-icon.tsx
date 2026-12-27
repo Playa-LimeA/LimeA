@@ -1,4 +1,6 @@
 import { BrandIcon, type BrandIconAppearance, type BrandIconAsset } from './brand-icon';
+import { useScrapbookTheme } from '../theme/appearance-settings-context';
+import { scrapbookModelIcons } from './scrapbook-model-icons';
 import openai from '../assets/model-vendors/openai.svg?url';
 import anthropic from '../assets/model-vendors/anthropic.svg?url';
 import glm from '../assets/model-vendors/zai.svg?url';
@@ -49,5 +51,12 @@ export interface ModelVendorIconProps extends BrandIconAppearance {
 }
 
 export function ModelVendorIcon({ vendorId, iconUrl, ...appearance }: ModelVendorIconProps) {
-  return <BrandIcon asset={iconUrl ? { src: iconUrl } : brandIcons[vendorId]} {...appearance} />;
+  const scrapbook = useScrapbookTheme();
+  const themed = scrapbook ? scrapbookModelIcons[vendorId] : undefined;
+  return (
+    <BrandIcon
+      asset={iconUrl ? { src: iconUrl } : (themed ?? brandIcons[vendorId])}
+      {...appearance}
+    />
+  );
 }

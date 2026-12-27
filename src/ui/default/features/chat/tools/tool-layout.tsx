@@ -1,6 +1,7 @@
 import { useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Collapsible } from 'radix-ui';
 import { ChevronRight } from 'lucide-react';
+import { ScrapbookIcon } from '../../../components/scrapbook-icon';
 import { useTranslation } from 'react-i18next';
 import { TextShimmer } from '../../../components/ui/text-shimmer';
 import type { ToolRendererProps } from './types';
@@ -119,7 +120,11 @@ export function ToolLayout({
         type="button"
       >
         <span className="chat-tool-icon" aria-hidden="true">
-          {icon}
+          {view.approvalPending && renderer !== 'plugin' ? (
+            <ScrapbookIcon name="approval">{icon}</ScrapbookIcon>
+          ) : (
+            icon
+          )}
         </span>
         <TextShimmer className="chat-tool-kind" active={active}>
           {kindLabel}

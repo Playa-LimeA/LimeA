@@ -5,7 +5,7 @@ function subscribe(listener: () => void): () => void {
   const observer = new MutationObserver(listener);
   observer.observe(document.documentElement, {
     attributes: true,
-    attributeFilter: ['data-theme', 'style'],
+    attributeFilter: ['data-theme', 'data-scrapbook', 'style'],
   });
   return () => observer.disconnect();
 }
@@ -24,7 +24,10 @@ export function useColorScheme(): ColorScheme {
 export function useThemeSnapshot(): string {
   return useSyncExternalStore(
     subscribe,
-    () => `${currentColorScheme()}:${document.documentElement.getAttribute('style') ?? ''}`,
+    () => {
+      const root = document.documentElement;
+      return `${root.dataset.scrapbook ? 'scrapbook' : currentColorScheme()}:${root.getAttribute('style') ?? ''}`;
+    },
     () => 'dark:',
   );
 }

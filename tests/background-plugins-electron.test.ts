@@ -38,12 +38,14 @@ test('背景接口9：就绪激活、原生隐藏通知、停用清理与重新�
     join(plugin, 'background.mjs'),
     `export async function mount(node, ctx) {
     const data = document.documentElement.dataset;
+    data.backgroundMounted = 'true';
+    delete data.backgroundCleaned;
     ctx.setAppearance(null);
     data.backgroundReply = await ctx.command('ping');
     ctx.onVisibilityChange(visible => { data.nativeBackgroundVisible = String(visible); });
     node.innerHTML = '<div data-test-background style="position:absolute;inset:0;background:white"></div>';
     ctx.setAppearance({ glass: true, opacity: -1, blur: 1000, shellDim: 0.35 });
-    return () => { data.backgroundCleaned = 'true'; node.replaceChildren(); };
+    return () => { data.backgroundCleaned = String(ctx.signal.aborted); node.replaceChildren(); };
   }`,
   );
   const env: NodeJS.ProcessEnv = {
@@ -224,6 +226,62 @@ test('背景接口9：就绪激活、原生隐藏通知、停用清理与重新�
     assert.equal(
       await page.evaluate(() => document.documentElement.dataset.backgroundActive),
       'wallpaper',
+    );
+
+    // 手账主题只暂停背景插槽，不能停用插件或改写壁纸设置。
+    const appearance = page
+      .locator('.settings-navigation:visible')
+      .getByRole('button', { name: '外观', exact: true });
+    await appearance.click();
+    const scheme = page.getByRole('combobox', { name: '明暗主题' });
+    await scheme.click();
+    await page.getByRole('option', { name: '手账', exact: true }).click();
+    await page.waitForFunction(
+      async () =>
+        document.documentElement.dataset.backgroundCleaned === 'true' &&
+        (await window.limea.getAppearanceSettings()).colorScheme === 'scrapbook',
+    );
+    assert.equal(await page.locator('[data-test-background]').count(), 0);
+    assert.equal(
+      await page.locator('html[data-background-active],html[data-background-glass]').count(),
+      0,
+    );
+    assert.deepEqual(
+      await page.evaluate(() =>
+        ['opacity', 'blur', 'shell-dim'].map((property) =>
+          document.documentElement.style.getPropertyValue(`--ui-wallpaper-${property}`),
+        ),
+      ),
+      ['', '', ''],
+    );
+    await page.reload();
+    await page.locator('html[data-scrapbook]').waitFor();
+    await page.locator('.workspace-root:visible .sidebar-settings').click();
+    await appearance.click();
+    assert.equal(
+      await page.evaluate(
+        async () =>
+          (await window.limea.getPluginSettings()).plugins.find(
+            (item) => item.id === 'fixture.background',
+          )?.enabled,
+      ),
+      true,
+    );
+    assert.equal(
+      await page.evaluate(() => document.documentElement.dataset.backgroundMounted),
+      undefined,
+      '重载手账主题时不应短暂启动壁纸',
+    );
+    await scheme.click();
+    await page.getByRole('option', { name: '浅色', exact: true }).click();
+    await page
+      .locator('html[data-background-active="wallpaper"] [data-test-background]')
+      .waitFor({ state: 'attached' });
+    assert.equal(
+      await page.evaluate(() =>
+        document.documentElement.style.getPropertyValue('--ui-wallpaper-shell-dim'),
+      ),
+      '0.35',
     );
   } finally {
     await app.close();

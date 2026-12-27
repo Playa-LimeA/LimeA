@@ -50,6 +50,24 @@ test('theme colors write ui-theme variables and clear defaults', () => {
     assert.equal(properties.get('--ui-theme-shell-canvas'), '#abcdef');
     assert.equal(properties.get('--ui-theme-background'), '#fafafa');
     assert.equal(properties.get('--ui-theme-panel'), '#f0f0f0');
+    applyThemeColors({
+      ...DEFAULT_APPEARANCE_SETTINGS,
+      colorScheme: 'scrapbook',
+      panelColor: '#001122',
+      lightThemeColors: {
+        shellCanvasColor: '#123456',
+        backgroundColor: '#234567',
+        panelColor: '#345678',
+      },
+    });
+    assert.equal(document.documentElement.dataset.theme, 'light');
+    assert.equal(document.documentElement.dataset.scrapbook, 'true');
+    assert.equal(properties.get('--ui-theme-shell-canvas'), '#fffcf6');
+    assert.equal(properties.get('--ui-theme-background'), '#fffcf6');
+    assert.equal(properties.get('--ui-theme-panel'), '#fffefb');
+    applyThemeColors({ ...DEFAULT_APPEARANCE_SETTINGS, colorScheme: 'light' });
+    assert.equal(document.documentElement.dataset.scrapbook, undefined);
+    assert.equal(properties.size, 0, '切回浅色清除手账纸面覆盖');
     applyThemeColors(DEFAULT_APPEARANCE_SETTINGS);
     assert.equal(properties.size, 0, '切回深色不残留浅色覆盖');
   } finally {

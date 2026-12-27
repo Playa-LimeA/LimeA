@@ -1,6 +1,7 @@
 import { builtinToolInput } from '../types';
 import { useEffect, useState } from 'react';
 import { Globe } from 'lucide-react';
+import { ScrapbookIcon } from '../../../../components/scrapbook-icon';
 import { useTranslation } from 'react-i18next';
 import {
   WEB_FETCH_ERROR_CODES,
@@ -111,7 +112,7 @@ export function WebFetchRenderer(props: ToolRendererProps) {
     <ToolLayout
       {...props}
       renderer="web-fetch"
-      icon={<Globe />}
+      icon={<ScrapbookIcon fallback={Globe} name="web-fetch" />}
       kindLabel={t('chat.tools.webFetch')}
       primaryText={result?.title || input?.url || t('chat.tools.waitingInput')}
       secondaryText={

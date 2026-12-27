@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32" class="sb-speech"
+     fill="none" stroke="#393359" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round">
+  <style>
+    .sb-speech .switch { display: none; cursor: pointer; }
+    .sb-speech:root .to-playing { display: inline; }
+    .sb-speech:root #sb-playing:target ~ .to-playing { display: none; }
+    .sb-speech:root #sb-playing:target ~ .to-idle { display: inline; }
+    .sb-speech .speaker { transform-origin: 11px 16px; }
+    .sb-speech .wave-in { transform-origin: 20px 16px; }
+    .sb-speech .wave-out { transform-origin: 23px 16px; }
+    @keyframes sb-speech-speaker {
+      0%, 100% { transform: scale(1); }
+      35% { transform: scale(1.045) rotate(-2deg); }
+      70% { transform: scale(.99) rotate(.8deg); }
+    }
+    @keyframes sb-speech-wave {
+      0%, 100% { opacity: .22; transform: translateX(-1.3px) scale(.88); }
+      42% { opacity: 1; transform: translateX(.35px) scale(1.03); }
+      75% { opacity: .62; transform: none; }
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      .sb-speech #sb-playing:target ~ .speaker,
+      .sb-speech[data-playing="true"] .speaker,
+      .sb-speech[data-active="true"] .speaker,
+      .sb-speech.playing .speaker,
+      [aria-pressed="true"] > .sb-speech .speaker {
+        animation: sb-speech-speaker var(--speech-speed, 1.15s) ease-in-out infinite;
+      }
+      .sb-speech #sb-playing:target ~ .wave-in,
+      .sb-speech[data-playing="true"] .wave-in,
+      .sb-speech[data-active="true"] .wave-in,
+      .sb-speech.playing .wave-in,
+      [aria-pressed="true"] > .sb-speech .wave-in {
+        animation: sb-speech-wave var(--speech-speed, 1.15s) ease-in-out infinite;
+      }
+      .sb-speech #sb-playing:target ~ .wave-out,
+      .sb-speech[data-playing="true"] .wave-out,
+      .sb-speech[data-active="true"] .wave-out,
+      .sb-speech.playing .wave-out,
+      [aria-pressed="true"] > .sb-speech .wave-out {
+        animation: sb-speech-wave var(--speech-speed, 1.15s) ease-in-out calc(var(--speech-speed, 1.15s) * .22) infinite;
+      }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .sb-speech #sb-playing:target ~ .wave-in,
+      .sb-speech[data-playing="true"] .wave-in,
+      .sb-speech[data-active="true"] .wave-in,
+      .sb-speech.playing .wave-in,
+      [aria-pressed="true"] > .sb-speech .wave-in {
+        stroke-width: 3.1;
+      }
+      .sb-speech #sb-playing:target ~ .wave-out,
+      .sb-speech[data-playing="true"] .wave-out,
+      .sb-speech[data-active="true"] .wave-out,
+      .sb-speech.playing .wave-out,
+      [aria-pressed="true"] > .sb-speech .wave-out {
+        stroke-width: 3.2;
+      }
+    }
+  </style>
+  <g id="sb-idle"/>
+  <g id="sb-playing"/>
+  <g class="speaker">
+    <path d="M5 11h5l7-6v22l-7-6H5q-2 0-2-2v-6q0-2 2-2Z" fill="#c6b9ff"/>
+    <path d="M10 11v10H5q-2 0-2-2v-6q0-2 2-2Z" fill="#fffaf0" stroke-width="1.9"/>
+  </g>
+  <g class="wave-in">
+    <path d="M22 12q3 4 0 8" stroke="#9583e8" stroke-width="2.65"/>
+  </g>
+  <g class="wave-out">
+    <path d="M26 8.7q6.2 7.3 0 14.6" stroke="#f3886e" stroke-width="2.8"/>
+  </g>
+  <a class="switch to-playing" href="#sb-playing" aria-label="开始播放动画">
+    <rect width="32" height="32" fill="transparent" stroke="none"/>
+  </a>
+  <a class="switch to-idle" href="#sb-idle" aria-label="停止播放动画">
+    <rect width="32" height="32" fill="transparent" stroke="none"/>
+  </a>
+</svg>

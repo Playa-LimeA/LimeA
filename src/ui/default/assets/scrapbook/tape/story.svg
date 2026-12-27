@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="100" height="28" viewBox="0 0 100 28">
+  <defs>
+    <path id="tape-story-cut" d="M0 0H100L97.5 4.76 100 9.24 97.5 13.72 100 19.04 97.5 23.52 100 28H0L2.5 22.96 0 18.76 2.5 14.28 0 9.52 2.5 4.76Z" />
+    <pattern id="tape-story-pattern" width="8" height="8" patternUnits="userSpaceOnUse">
+      <circle cx="4" cy="4" r="1.45" fill="white" opacity=".92" />
+    </pattern>
+    <linearGradient id="tape-story-fade">
+      <stop offset=".1" stop-color="white" /><stop offset=".2" />
+      <stop offset=".8" /><stop offset=".9" stop-color="white" />
+    </linearGradient>
+    <mask id="tape-story-ends"><rect width="100" height="28" fill="url(#tape-story-fade)" /></mask>
+  </defs>
+  <use href="#tape-story-cut" fill="#cdc6ff" opacity=".96" />
+  <use href="#tape-story-cut" fill="url(#tape-story-pattern)" mask="url(#tape-story-ends)" />
+</svg>

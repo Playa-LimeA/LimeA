@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState, type KeyboardEvent } from 'react';
 import { Input, Menu, Popover, SearchField, SubmenuTrigger } from 'react-aria-components';
 import { ChevronRight, Paperclip, Plus, Puzzle, Search, Sparkle, Square, Zap } from 'lucide-react';
+import { ScrapbookIcon } from '../../components/scrapbook-icon';
 import { useTranslation } from 'react-i18next';
 import {
   Dropdown,
@@ -14,9 +15,9 @@ import { conversationCommandIcons } from './conversation-command-chip';
 import { filterComposerCommands, type ComposerMenuOption } from './composer-command';
 
 const groups = [
-  { kind: 'command', icon: Zap, label: 'chat.conversationCommands.menu' },
-  { kind: 'skill', icon: Sparkle, label: 'settings.skills' },
-  { kind: 'plugin', icon: Puzzle, label: 'settings.plugins' },
+  { kind: 'command', icon: Zap, illustration: 'tools', label: 'chat.conversationCommands.menu' },
+  { kind: 'skill', icon: Sparkle, illustration: 'skill', label: 'settings.skills' },
+  { kind: 'plugin', icon: Puzzle, illustration: 'plugins', label: 'settings.plugins' },
 ] as const;
 
 interface GroupStatus {
@@ -259,19 +260,24 @@ export function ComposerAddMenu({
             textValue={t('chat.uploadAttachmentPlaceholder')}
             onAction={() => onPickAttachment?.()}
           >
-            <Paperclip aria-hidden="true" className="size-icon-md" />
+            <ScrapbookIcon
+              name="attach-file"
+              fallback={Paperclip}
+              aria-hidden="true"
+              className="size-icon-md"
+            />
             <span title={onPickAttachment ? undefined : t('chat.comingSoon')}>
               {t('chat.uploadAttachmentPlaceholder')}
             </span>
           </DropdownItem>
           <DropdownDivider />
-          {groupChoices.map(({ kind, icon: Icon, label: groupLabel, items }) => {
+          {groupChoices.map(({ kind, icon, illustration, label: groupLabel, items }) => {
             const name = t(groupLabel);
             const groupStatus = kind === 'command' ? undefined : status[kind];
             return (
               <SubmenuTrigger key={kind} delay={150}>
                 <DropdownItem id={kind} className="composer-add-item" textValue={name}>
-                  <Icon aria-hidden="true" className="size-icon-md" />
+                  <ScrapbookIcon name={illustration} fallback={icon} className="size-icon-md" />
                   <span>{name}</span>
                   <ChevronRight aria-hidden="true" className="size-icon-sm composer-add-chevron" />
                 </DropdownItem>
@@ -311,7 +317,7 @@ export function ComposerAddMenu({
                 textValue={stopLabel}
                 onAction={onStop}
               >
-                <Square aria-hidden="true" className="size-icon-md" />
+                <ScrapbookIcon name="stop-reply" fallback={Square} className="size-icon-md" />
                 <span>{stopLabel}</span>
               </DropdownItem>
             </>

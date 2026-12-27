@@ -200,7 +200,7 @@ export function createBadgeScene(
     for (let node: HTMLElement | null = container; node; node = node.parentElement) {
       themeObserver.observe(node, {
         attributes: true,
-        attributeFilter: ['data-theme', 'style', 'class'],
+        attributeFilter: ['data-theme', 'data-scrapbook', 'style', 'class'],
       });
     }
     window

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Cookie, Globe2, ShieldCheck } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { ScrapbookIcon } from '../../components/scrapbook-icon';
 import type { BrowserApi, BrowserSettings } from '../../../../shared/contracts/browser';
 import { Button } from '../../components/ui/button';
 import { Select } from '../../components/ui/select';
@@ -90,7 +91,7 @@ export function BrowserSettingsPage({ services }: { services: BrowserApi }) {
         )}
         <section className="browser-settings-section" aria-labelledby="browser-behavior-title">
           <h2 id="browser-behavior-title" className="settings-preference-heading">
-            <Globe2 aria-hidden="true" />
+            <ScrapbookIcon name="browser-behavior" fallback={Globe2} aria-hidden="true" />
             {t('browser.behaviorTitle')}
           </h2>
           <div
@@ -141,7 +142,7 @@ export function BrowserSettingsPage({ services }: { services: BrowserApi }) {
         <section className="browser-settings-section" aria-labelledby="browser-permissions-title">
           <div className="browser-settings-section-heading">
             <h2 id="browser-permissions-title" className="settings-preference-heading">
-              <ShieldCheck aria-hidden="true" />
+              <ScrapbookIcon name="web-permission" fallback={ShieldCheck} aria-hidden="true" />
               {t('browser.sensitiveTitle')}
             </h2>
             <p>{t('browser.sensitiveHint')}</p>
@@ -183,7 +184,7 @@ export function BrowserSettingsPage({ services }: { services: BrowserApi }) {
         </section>
         <section className="browser-settings-section" aria-labelledby="browser-data-title">
           <h2 id="browser-data-title" className="settings-preference-heading">
-            <Cookie aria-hidden="true" />
+            <ScrapbookIcon name="site-data" fallback={Cookie} aria-hidden="true" />
             {t('browser.cookies')}
           </h2>
           <div className="settings-preference-group browser-settings-group">

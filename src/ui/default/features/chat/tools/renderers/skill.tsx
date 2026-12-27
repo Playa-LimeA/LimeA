@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Sparkles } from 'lucide-react';
+import { ScrapbookIcon } from '../../../../components/scrapbook-icon';
 import { useTranslation } from 'react-i18next';
 import type { SkillInput, SkillResult } from '../../../../../../shared/contracts/tools/skill';
 import { ToolInput, ToolOutput } from '../../../../components/ai-elements/tool';
@@ -90,7 +91,7 @@ export function SkillRenderer(props: ToolRendererProps) {
     <ToolLayout
       {...props}
       renderer="skill"
-      icon={<Sparkles />}
+      icon={<ScrapbookIcon fallback={Sparkles} name="skill" />}
       kindLabel={t('chat.tools.skill')}
       primaryText={input?.name ?? t('chat.tools.waitingInput')}
       secondaryText={secondary}

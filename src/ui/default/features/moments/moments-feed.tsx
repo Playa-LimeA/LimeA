@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowUp, Settings2, TreePalm, UsersRound } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { ScrapbookIcon } from '../../components/scrapbook-icon';
 import {
   BLANK_CHARACTER_ID,
   type CharacterSummary,
@@ -78,7 +79,7 @@ export function MomentsFeed({
           title={t('moments.settings')}
           aria-label={t('moments.settings')}
         >
-          <Settings2 />
+          <ScrapbookIcon name="preferences" fallback={Settings2} />
         </button>
       </header>
       <Dialog
@@ -193,7 +194,7 @@ export function MomentsFeed({
             )}
             {!state.posts.length && (
               <div className="mom-empty">
-                <TreePalm />
+                <ScrapbookIcon name="moments" fallback={TreePalm} />
                 <h2>{t('moments.empty')}</h2>
                 <p>{t('moments.emptyHint')}</p>
                 <Button variant="outline" onClick={onManageMembers}>

@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32" class="sb-thinking"
+     fill="none" stroke="#393359" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round">
+  <style>
+    @media (prefers-reduced-motion: no-preference) {
+      @keyframes sb-dot-hop {
+        0%, 48%, 100% { transform: translateY(0); }
+        24% { transform: translateY(-2px); }
+      }
+      .sb-thinking .dots circle { animation: sb-dot-hop 1.35s ease-in-out infinite; }
+      .sb-thinking .dots circle:nth-child(2) { animation-delay: .16s; }
+      .sb-thinking .dots circle:nth-child(3) { animation-delay: .32s; }
+    }
+  </style>
+  <circle cx="7.3" cy="26.8" r="2.5" fill="#ff91b7"/>
+  <path d="M8.2 21 C0.6 20.8 0 10.9 7 9.4 C8.4 1 20.2 0.2 23 7.2 C31.4 7.1 32.4 18.4 25.1 20 C23.9 24.7 17.2 25.7 14.1 21.8 Q11.3 22.7 8.2 21 Z" fill="#c8b8ff"/>
+  <g class="dots" fill="#393359" stroke="none">
+    <circle cx="9.5" cy="14.4" r="2.05"/>
+    <circle cx="16" cy="11.6" r="2.05"/>
+    <circle cx="22.5" cy="13.7" r="2.05"/>
+  </g>
+</svg>

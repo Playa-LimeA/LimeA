@@ -1,6 +1,7 @@
 import { builtinToolInput } from '../types';
 import { useEffect, useState } from 'react';
 import { Search } from 'lucide-react';
+import { ScrapbookIcon } from '../../../../components/scrapbook-icon';
 import { useTranslation } from 'react-i18next';
 import type { ReadResult } from '../../../../../../shared/contracts/tools/read';
 import { READ_ERROR_CODES } from '../../../../../../shared/contracts/tools/read';
@@ -96,7 +97,7 @@ export function ReadRenderer(props: ToolRendererProps) {
     <ToolLayout
       {...props}
       renderer="read"
-      icon={<Search />}
+      icon={<ScrapbookIcon fallback={Search} name="read-file" />}
       kindLabel={t('chat.tools.read')}
       primaryText={
         name ? (

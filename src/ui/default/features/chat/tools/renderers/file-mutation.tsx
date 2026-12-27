@@ -1,5 +1,6 @@
 import { builtinToolInput } from '../types';
 import { FilePen, Pencil } from 'lucide-react';
+import { ScrapbookIcon } from '../../../../components/scrapbook-icon';
 import { useTranslation } from 'react-i18next';
 import {
   FILE_MUTATION_ERROR_CODES,
@@ -101,7 +102,13 @@ function FileMutationRenderer(props: ToolRendererProps & { operation: 'edit' | '
     <ToolLayout
       {...props}
       renderer={props.operation}
-      icon={props.operation === 'edit' ? <Pencil /> : <FilePen />}
+      icon={
+        props.operation === 'edit' ? (
+          <ScrapbookIcon fallback={Pencil} name="edit-file" />
+        ) : (
+          <ScrapbookIcon fallback={FilePen} name="write-file" />
+        )
+      }
       kindLabel={label}
       changeSummary={
         changes && (changes.added > 0 || changes.removed > 0) ? (

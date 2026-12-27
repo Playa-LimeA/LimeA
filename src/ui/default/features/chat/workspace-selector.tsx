@@ -9,6 +9,7 @@ import {
   Search,
   X,
 } from 'lucide-react';
+import { ScrapbookIcon } from '../../components/scrapbook-icon';
 import { DropdownMenu } from 'radix-ui';
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -46,7 +47,7 @@ export function ComposerWorkspaceBranch({
   if (!branch) return null;
   return (
     <span className="chat-composer-branch" title={branch}>
-      <GitBranch aria-hidden="true" />
+      <ScrapbookIcon name="git-branch" fallback={GitBranch} aria-hidden="true" />
       <span>{branch}</span>
     </span>
   );
@@ -148,7 +149,7 @@ export function WorkspaceSelector({
           aria-label={label === controlLabel ? controlLabel : `${controlLabel}: ${label}`}
           title={workspace?.kind === 'project' ? workspace.root : label}
         >
-          <FolderOpen aria-hidden="true" />
+          <ScrapbookIcon name="workspace" fallback={FolderOpen} aria-hidden="true" />
           <span className="cy-composer__footer-button-label">{label}</span>
           <ChevronDown aria-hidden="true" />
         </button>

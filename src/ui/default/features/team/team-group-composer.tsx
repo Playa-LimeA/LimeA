@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import * as Mention from '@diceui/mention';
 import { ArrowUp, AtSign, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { ScrapbookIcon } from '../../components/scrapbook-icon';
 import {
   teamGroupMentionLimit,
   type TeamGroupAudience,
@@ -388,7 +389,7 @@ export function TeamGroupComposer({
           title={delivery}
           disabled={!canSend}
         >
-          <ArrowUp aria-hidden="true" />
+          <ScrapbookIcon name="send-message" fallback={ArrowUp} aria-hidden="true" />
         </button>
       </div>
       <small

@@ -87,6 +87,7 @@ function ActionBar({
 export function FirstLaunchWizard({ services }: { services: DesktopApi }) {
   const { t, i18n } = useTranslation('shell');
   const { settings: appearance } = useAppearanceSettings();
+  const fixedAccent = appearance?.colorScheme === 'scrapbook';
   const [draft, setDraftState] = useState<FirstLaunchDraft>(() => ({
     interfaceLanguage: resolveLanguage(i18n.resolvedLanguage ?? i18n.language),
     interfaceLanguageChosen: false,
@@ -129,12 +130,12 @@ export function FirstLaunchWizard({ services }: { services: DesktopApi }) {
   }, [services]);
 
   useEffect(() => {
-    if (appearance && draft.accentColorId)
+    if (appearance && !fixedAccent && draft.accentColorId)
       applyAccentColor({
         accentColorId: draft.accentColorId,
         customAccentColor: appearance.customAccentColor,
       });
-  }, [appearance, draft.accentColorId]);
+  }, [appearance, draft.accentColorId, fixedAccent]);
 
   // 切换步骤后把焦点移到标题，读屏和键盘用户能感知页面变化。
   useEffect(() => {
@@ -222,7 +223,10 @@ export function FirstLaunchWizard({ services }: { services: DesktopApi }) {
     try {
       const result =
         kind === 'complete'
-          ? await services.completeFirstLaunch(buildFirstLaunchInput(draft), true)
+          ? await services.completeFirstLaunch(
+              buildFirstLaunchInput(fixedAccent ? { ...draft, accentColorId: null } : draft),
+              true,
+            )
           : await services.skipFirstLaunch();
       if (!result.ok) await handleFailure(result.code);
       else if (result.value.status === 'pending') setNotice('save');
@@ -349,7 +353,11 @@ export function FirstLaunchWizard({ services }: { services: DesktopApi }) {
           <h1 id="first-launch-step-title" ref={headingRef} tabIndex={-1}>
             {t(`firstLaunch.steps.${key}`)}
           </h1>
-          <p>{t(`firstLaunch.stepHints.${key}`)}</p>
+          <p>
+            {key === 'interface' && fixedAccent
+              ? t('firstLaunch.stepHints.interfaceScrapbook')
+              : t(`firstLaunch.stepHints.${key}`)}
+          </p>
         </header>
         <div className="first-launch-step-content">
           {key === 'profile' && (
@@ -368,6 +376,7 @@ export function FirstLaunchWizard({ services }: { services: DesktopApi }) {
             <InterfaceStep
               disabled={disabled}
               draft={draft}
+              fixedAccent={fixedAccent}
               savedAccentColorId={appearance?.accentColorId}
               setDraft={setDraft}
               onLanguageChange={changeInterfaceLanguage}

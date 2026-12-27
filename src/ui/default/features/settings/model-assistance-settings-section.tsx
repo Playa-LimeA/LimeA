@@ -1,5 +1,6 @@
 import { useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { ScrapbookIcon } from '../../components/scrapbook-icon';
 import { Sparkles } from 'lucide-react';
 import type { DesktopApi } from '../../../../shared/contracts/app';
 import type { ModelServiceProfile, ModelServiceVendor } from '../../../../shared/contracts/chat';
@@ -96,7 +97,7 @@ export function ModelAssistanceSettingsSection({
   return (
     <>
       <h2 className="settings-preference-heading">
-        <Sparkles aria-hidden="true" />
+        <ScrapbookIcon name="model-assist" fallback={Sparkles} aria-hidden="true" />
         {t('settings.modelAssistance.heading')}
       </h2>
       <div className="settings-preference-group">

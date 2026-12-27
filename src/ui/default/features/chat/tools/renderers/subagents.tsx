@@ -1,6 +1,7 @@
 import { isAgentTool } from '../../../../../../shared/contracts/subagents';
 import { useContext } from 'react';
 import { Bot } from 'lucide-react';
+import { ScrapbookIcon } from '../../../../components/scrapbook-icon';
 import { useTranslation } from 'react-i18next';
 import { ToolLayout } from '../tool-layout';
 import type { ToolRendererProps } from '../types';
@@ -15,7 +16,7 @@ export function SubagentsRenderer(props: ToolRendererProps) {
     <ToolLayout
       {...props}
       renderer="subagents"
-      icon={<Bot />}
+      icon={<ScrapbookIcon fallback={Bot} name="subagent" />}
       kindLabel={t('subagents.title')}
       primaryText={
         isAgentTool(props.view.name) ? t(`subagents.${props.view.name}`) : t('subagents.title')

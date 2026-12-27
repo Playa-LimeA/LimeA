@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Collapsible } from 'radix-ui';
 import { Brain, ChevronDown } from 'lucide-react';
+import { ScrapbookIcon } from '../../components/scrapbook-icon';
 import { useTranslation } from 'react-i18next';
 import type { ChatMessagePart } from '../../../../shared/contracts/chat';
 import { TextShimmer } from '../../components/ui/text-shimmer';
@@ -70,7 +71,16 @@ export function ReasoningPart({
       open={open}
     >
       <Collapsible.Trigger className="chat-reasoning-trigger" type="button">
-        <Brain aria-hidden="true" className="chat-reasoning-icon" />
+        {streaming ? (
+          <ScrapbookIcon
+            name="reasoning"
+            fallback={Brain}
+            aria-hidden="true"
+            className="chat-reasoning-icon"
+          />
+        ) : (
+          <Brain aria-hidden="true" className="chat-reasoning-icon" />
+        )}
         <TextShimmer className="chat-reasoning-label" active={streaming}>
           {t(stateKey)}
         </TextShimmer>

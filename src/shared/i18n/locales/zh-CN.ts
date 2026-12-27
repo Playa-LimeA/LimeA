@@ -3026,7 +3026,10 @@ export const zhCN = {
     appIconDescription:
       '选一位 AI 娘，立即更换标题栏和托盘图标。Windows 安装版还会同步默认的桌面快捷方式。',
     colorSchemeTitle: '明暗主题',
-    colorSchemeDescription: '切换整套界面配色，浅色和深色的自定义底色分别保存。',
+    colorSchemeDescription: '可选深色、浅色或手账。深色和浅色的自定义底色分别保存。',
+    colorSchemeScrapbook: '手账',
+    scrapbookDescription:
+      '手账使用暖白纸面和靛紫重点色，暂时停用壁纸。切回深色或浅色即可恢复原有配色和壁纸。',
     colorSchemeDark: '深色',
     colorSchemeLight: '浅色',
     accentColorSection: '主题色',

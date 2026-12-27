@@ -23,9 +23,16 @@ interface AppearanceState {
 }
 
 const AppearanceContext = createContext<AppearanceState | null>(null);
+// 图标仅订阅风格切换，拖动排版滑块时无需重绘整个图标列表。
+const ScrapbookContext = createContext(false);
+
+export function useScrapbookTheme() {
+  return useContext(ScrapbookContext);
+}
 
 function apply(settings: AppearanceSettings) {
-  applyAccentColor(settings);
+  // 清除上一个主题的重点色覆盖，让手账使用样式表中的固定色。原值仍保存在设置中。
+  applyAccentColor(settings.colorScheme === 'scrapbook' ? DEFAULT_APPEARANCE_SETTINGS : settings);
   applyThemeColors(settings);
   applyMarkdownTypography(settings.markdownTypography);
 }
@@ -136,7 +143,9 @@ export function AppearanceSettingsProvider({
 
   return (
     <AppearanceContext.Provider value={{ settings, error, update, flushSave, reload }}>
-      {children}
+      <ScrapbookContext.Provider value={settings?.colorScheme === 'scrapbook'}>
+        {children}
+      </ScrapbookContext.Provider>
     </AppearanceContext.Provider>
   );
 }

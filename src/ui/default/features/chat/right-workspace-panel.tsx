@@ -25,6 +25,7 @@ import {
   SquareTerminal,
   X,
 } from 'lucide-react';
+import { ScrapbookIcon } from '../../components/scrapbook-icon';
 import { useTranslation } from 'react-i18next';
 import { Button } from '../../components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '../../components/ui/popover';
@@ -68,15 +69,15 @@ import {
 import './workspace-panel-tabs.css';
 
 const ENTRY_ICONS = {
-  files: FileStack,
-  conversation: MessageCirclePlus,
-  browser: Globe2,
-  terminal: SquareTerminal,
-  review: FileDiff,
-  miniApp: Grid2X2,
-  miniGame: Gamepad2,
-  subagents: Bot,
-};
+  files: { fallback: FileStack, name: 'workspace' },
+  conversation: { fallback: MessageCirclePlus, name: 'branch-chat' },
+  browser: { fallback: Globe2, name: 'browser-control' },
+  terminal: { fallback: SquareTerminal, name: 'terminal' },
+  review: { fallback: FileDiff, name: 'review' },
+  miniApp: { fallback: Grid2X2, name: 'plugins' },
+  miniGame: { fallback: Gamepad2, name: 'game-center' },
+  subagents: { fallback: Bot, name: 'subagent' },
+} as const;
 const loadFiles = () => import('./files/file-workspace');
 const loadChanges = () => import('./file-change-details');
 const FileChangeDetails = lazy(() =>
@@ -556,7 +557,6 @@ export function RightWorkspacePanel({
             <div className="workspace-tabs-scroll" ref={strip}>
               <TabsList className="workspace-tabs-list" aria-label={t('chat.panelTabs.label')}>
                 {tabs.map((tab) => {
-                  const Icon = tab.kind === 'entry' ? ENTRY_ICONS[tab.id] : null;
                   return (
                     <div
                       className="workspace-tab"
@@ -595,7 +595,7 @@ export function RightWorkspacePanel({
                         ) : tab.kind !== 'entry' ? (
                           <FileIcon path={tab.path} size={14} />
                         ) : (
-                          Icon && <Icon size={14} aria-hidden="true" />
+                          <ScrapbookIcon {...ENTRY_ICONS[tab.id]} size={14} aria-hidden="true" />
                         )}
                         <span>{title(tab)}</span>
                       </TabsTrigger>
@@ -791,7 +791,6 @@ export function RightWorkspacePanel({
           {entries
             .filter((id) => id !== 'files' && id !== 'review' && id !== 'subagents')
             .map((id) => {
-              const Icon = ENTRY_ICONS[id];
               return (
                 <TabsContent
                   key={id}
@@ -851,7 +850,7 @@ export function RightWorkspacePanel({
                     />
                   ) : (
                     <div className="workspace-entry-placeholder">
-                      <Icon aria-hidden="true" />
+                      <ScrapbookIcon {...ENTRY_ICONS[id]} aria-hidden="true" />
                       <h2>{t(`chat.workspaceLauncher.${id}.title`)}</h2>
                       <p>{t('chat.notConnected')}</p>
                       <p>{t(`chat.workspaceLauncher.${id}.description`)}</p>
@@ -933,7 +932,6 @@ function WorkspaceEntries({
   return (
     <nav aria-label={t('chat.workspaceLauncher.label')} className="details-launcher-entries">
       {entries.map((id) => {
-        const Icon = ENTRY_ICONS[id];
         const preload = () => {
           if (id === 'files') void loadFiles().catch(() => {});
           if (id === 'review') void loadChanges().catch(() => {});
@@ -948,7 +946,7 @@ function WorkspaceEntries({
             type="button"
             variant="ghost"
           >
-            <Icon aria-hidden="true" className="size-icon-md" />
+            <ScrapbookIcon {...ENTRY_ICONS[id]} aria-hidden="true" className="size-icon-md" />
             <span className="details-launcher-entry-label">
               {t(`chat.workspaceLauncher.${id}.title`)}
             </span>

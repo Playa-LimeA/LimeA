@@ -10,6 +10,7 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { ScrapbookIcon } from '../../components/scrapbook-icon';
 import type { KnowledgeBase } from '../../../../shared/contracts/knowledge';
 import type { KnowledgeApi, KnowledgeReply } from '../../../../shared/contracts/knowledge-api';
 import { Button } from '../../components/ui/button';
@@ -22,7 +23,11 @@ import {
 import { KnowledgeLoading } from '../knowledge/knowledge-loading';
 import '../knowledge/knowledge.css';
 
-const guideIcons = { sources: FileText, pages: BookOpenText, tasks: ListTodo };
+const guideIcons = {
+  sources: { name: 'read-file', fallback: FileText },
+  pages: { name: 'knowledge', fallback: BookOpenText },
+  tasks: { name: 'todo', fallback: ListTodo },
+} as const;
 
 export function KnowledgeSettingsPage({
   services,
@@ -261,7 +266,7 @@ export function KnowledgeSettingsPage({
         <div className="knowledge-welcome">
           <div className="knowledge-welcome-main">
             <div className="knowledge-welcome-icon" aria-hidden="true">
-              <BookOpenText strokeWidth={1.4} />
+              <ScrapbookIcon name="knowledge" fallback={BookOpenText} strokeWidth={1.4} />
             </div>
             <h2>{t('knowledge.welcomeTitle')}</h2>
             <p>{t('knowledge.welcomeDescription')}</p>
@@ -279,18 +284,15 @@ export function KnowledgeSettingsPage({
             <span className="knowledge-welcome-note">{t('knowledge.welcomeHint')}</span>
           </div>
           <div className="knowledge-guide">
-            {(['sources', 'pages', 'tasks'] as const).map((value) => {
-              const Icon = guideIcons[value];
-              return (
-                <div className="knowledge-guide-item" key={value}>
-                  <Icon aria-hidden="true" className="size-icon-lg" />
-                  <div>
-                    <h3>{t(`knowledge.guide.${value}.title`)}</h3>
-                    <p>{t(`knowledge.guide.${value}.description`)}</p>
-                  </div>
+            {(['sources', 'pages', 'tasks'] as const).map((value) => (
+              <div className="knowledge-guide-item" key={value}>
+                <ScrapbookIcon {...guideIcons[value]} aria-hidden="true" className="size-icon-lg" />
+                <div>
+                  <h3>{t(`knowledge.guide.${value}.title`)}</h3>
+                  <p>{t(`knowledge.guide.${value}.description`)}</p>
                 </div>
-              );
-            })}
+              </div>
+            ))}
           </div>
         </div>
         {error && (
@@ -324,7 +326,7 @@ export function KnowledgeSettingsPage({
                   }}
                 >
                   <span className="knowledge-library-icon">
-                    <LibraryBig aria-hidden="true" />
+                    <ScrapbookIcon name="knowledge" fallback={LibraryBig} aria-hidden="true" />
                   </span>
                   <span className="knowledge-library-copy">
                     <strong>{item.name}</strong>

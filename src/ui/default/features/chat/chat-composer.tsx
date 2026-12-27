@@ -18,6 +18,7 @@ import type { ConversationMode } from '../../../../shared/contracts/conversation
 import { composerPluginOptions } from './composer-plugins';
 import { ConfigProvider, theme as antdTheme } from 'antd';
 import { ArrowUp, Shield, Square } from 'lucide-react';
+import { ScrapbookIcon } from '../../components/scrapbook-icon';
 import type {
   PermissionMode,
   Workspace,
@@ -511,7 +512,14 @@ export function ChatComposer({
                               contentClassName="chat-permission-select-content"
                               value={permissionMode}
                               disabled={isSending || isSavingPermission}
-                              icon={<Shield aria-hidden="true" className="size-icon-md" />}
+                              icon={
+                                <ScrapbookIcon
+                                  name="web-permission"
+                                  fallback={Shield}
+                                  aria-hidden="true"
+                                  className="size-icon-md"
+                                />
+                              }
                               options={(['request', 'auto', 'full'] as const).map((mode) => ({
                                 value: mode,
                                 label: t(`chat.permission_${mode}`),
@@ -549,7 +557,12 @@ export function ChatComposer({
                           {showStop ? (
                             <components.LoadingButton
                               icon={
-                                <Square aria-hidden="true" className="chat-composer-stop-glyph" />
+                                <ScrapbookIcon
+                                  name="stop-reply"
+                                  fallback={Square}
+                                  aria-hidden="true"
+                                  className="chat-composer-stop-glyph"
+                                />
                               }
                               disabled={false}
                               aria-label={stopLabel}
@@ -562,12 +575,23 @@ export function ChatComposer({
                               aria-label={sendLabel}
                               onClick={() => void submit(value)}
                             >
-                              <ArrowUp aria-hidden="true" className="size-icon-md" />
+                              <ScrapbookIcon
+                                name="send-message"
+                                fallback={ArrowUp}
+                                aria-hidden="true"
+                                className="size-icon-md"
+                              />
                             </button>
                           ) : (
                             <components.SendButton
                               data-main-submit={!isRunning && !command ? 'true' : undefined}
-                              icon={<ArrowUp aria-hidden="true" />}
+                              icon={
+                                <ScrapbookIcon
+                                  name="send-message"
+                                  fallback={ArrowUp}
+                                  aria-hidden="true"
+                                />
+                              }
                               disabled={submitDisabled}
                               aria-label={sendLabel}
                             />

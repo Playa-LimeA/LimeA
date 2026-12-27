@@ -16,6 +16,7 @@ import {
   X,
   type LucideIcon,
 } from 'lucide-react';
+import { ScrapbookIcon } from '../../../components/scrapbook-icon';
 import { TriangleAlert } from 'lucide-react';
 import { BranchEntry } from './branch-popover';
 import type { GitBranchActions, GitGraphActions } from './git-actions-types';
@@ -376,7 +377,12 @@ export function SessionStatusToggle({
       title={label}
       type="button"
     >
-      <ListChecks className="size-icon-sm" aria-hidden="true" />
+      <ScrapbookIcon
+        name="todo"
+        fallback={ListChecks}
+        className="size-icon-sm"
+        aria-hidden="true"
+      />
       {active && !open && <span aria-hidden="true" className="session-status-toggle-dot" />}
     </button>
   );

@@ -7,6 +7,7 @@ import type { ConnectionApi } from '../../../../shared/contracts/connections';
 import type { CharacterLibraryApi } from '../../../../shared/contracts/character-library';
 import { Search } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { ScrapbookIcon } from '../../components/scrapbook-icon';
 import type {
   SearchSettingsApi,
   SearchSettingsView,
@@ -155,7 +156,7 @@ export function ServiceSettingsPage({
         </header>
         <div className="settings-service-heading">
           <h2 className="settings-preference-heading">
-            <Search aria-hidden="true" />
+            <ScrapbookIcon name="web-search" fallback={Search} aria-hidden="true" />
             {t('webSearch.title')}
           </h2>
           <p className="command-setting-note">{t('webSearch.routingDescription')}</p>

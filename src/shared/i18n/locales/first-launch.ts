@@ -13,6 +13,7 @@ export const firstLaunchZh = {
   stepHints: {
     profile: '填写的昵称和称呼会随模型请求发送，留空则不发送。',
     interface: '选择界面语言、重点色和模型工作过程的展示方式。',
+    interfaceScrapbook: '选择界面语言和模型工作过程的展示方式。',
     work: '新会话默认使用的权限档位，以及角色商店和插件市场的下载来源。',
   },
   interfaceLanguage: '界面语言',
@@ -59,6 +60,7 @@ export const firstLaunchEn: FirstLaunchCopy = {
     profile:
       'Your nickname and preferred form of address are sent with model requests. Empty fields are not sent.',
     interface: 'Choose the interface language, accent color, and how model work is shown.',
+    interfaceScrapbook: 'Choose the interface language and how model work is shown.',
     work: 'The permission mode new sessions start with, and where the character store and plugin market download from.',
   },
   interfaceLanguage: 'Interface language',

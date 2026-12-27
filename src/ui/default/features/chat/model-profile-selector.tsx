@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { Check, ChevronDown, ChevronRight, PackagePlus } from 'lucide-react';
+import { ScrapbookIcon } from '../../components/scrapbook-icon';
 import { DropdownMenu } from 'radix-ui';
 import { useTranslation } from 'react-i18next';
 import type {
@@ -125,7 +126,12 @@ export function ModelProfileSelector({
                   vendorId={activeVendor.vendorId}
                 />
               ) : (
-                <PackagePlus aria-hidden="true" className="size-icon-md" />
+                <ScrapbookIcon
+                  name="models"
+                  fallback={PackagePlus}
+                  aria-hidden="true"
+                  className="size-icon-md"
+                />
               )}
               <span className="chat-composer-model-trigger-label">{label}</span>
               <ChevronDown aria-hidden="true" className="chat-composer-model-trigger-chevron" />
@@ -217,7 +223,12 @@ export function ModelProfileSelector({
                 disabled={isDisabled}
                 onSelect={onOpenSettings}
               >
-                <PackagePlus aria-hidden="true" className="size-icon-md" />
+                <ScrapbookIcon
+                  name="models"
+                  fallback={PackagePlus}
+                  aria-hidden="true"
+                  className="size-icon-md"
+                />
                 <span>{t('chat.addModel')}</span>
               </DropdownMenu.Item>
               <DropdownMenu.Arrow className="chat-model-menu-arrow" height={6} width={12} />

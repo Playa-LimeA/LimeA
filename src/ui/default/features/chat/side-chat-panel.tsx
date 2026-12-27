@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowUp, CircleAlert, MessageSquareQuote, RefreshCw, Square, X } from 'lucide-react';
+import { ScrapbookIcon } from '../../components/scrapbook-icon';
 import { useTranslation } from 'react-i18next';
 import type { DesktopApi } from '../../../../shared/contracts/app';
 import type { ChatMessage, ChatSideChat } from '../../../../shared/contracts/chat';
@@ -263,7 +264,7 @@ export function SideChatPanel({
               title={t('chat.sideChat.stop')}
               onClick={() => void services.cancelRun(activeRunId).catch(() => {})}
             >
-              <Square />
+              <ScrapbookIcon name="stop-reply" fallback={Square} />
             </Button>
           ) : (
             <Button
@@ -273,7 +274,7 @@ export function SideChatPanel({
               aria-label={t('chat.sideChat.send')}
               title={t('chat.sideChat.send')}
             >
-              <ArrowUp />
+              <ScrapbookIcon name="send-message" fallback={ArrowUp} />
             </Button>
           )}
         </div>

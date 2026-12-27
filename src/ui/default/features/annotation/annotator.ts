@@ -227,7 +227,7 @@ export function mountAnnotator(container: HTMLDivElement, options: Options): Ann
   });
   observer.observe(document.documentElement, {
     attributes: true,
-    attributeFilter: ['style', 'data-theme'],
+    attributeFilter: ['style', 'data-theme', 'data-scrapbook'],
   });
   stage.size({
     width: Math.max(1, frame.viewportWidth),

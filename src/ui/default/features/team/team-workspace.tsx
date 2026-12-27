@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { DropdownMenu } from 'radix-ui';
 import { useTranslation } from 'react-i18next';
+import { ScrapbookIcon } from '../../components/scrapbook-icon';
 import { Group, Panel, Separator, usePanelRef } from 'react-resizable-panels';
 import type { DesktopApi } from '../../../../shared/contracts/app';
 import type { ConversationMode } from '../../../../shared/conversation-modes';
@@ -398,7 +399,11 @@ export function TeamWorkspace({
                 onClick={() => onOpenSettings('company')}
               >
                 <span className="team-company-mark">
-                  {company?.icon ? <img src={company.icon} alt="" /> : <Building2 />}
+                  {company?.icon ? (
+                    <img src={company.icon} alt="" />
+                  ) : (
+                    <ScrapbookIcon name="company" fallback={Building2} />
+                  )}
                 </span>
                 <span className="team-label">{company?.name ?? companyAction}</span>
               </button>
@@ -415,7 +420,7 @@ export function TeamWorkspace({
                       setQuery('');
                     }}
                   >
-                    <Search />
+                    <ScrapbookIcon name="search-chat" fallback={Search} />
                   </button>
                   <DropdownMenu.Root modal={false}>
                     <DropdownMenu.Trigger asChild>
@@ -442,7 +447,11 @@ export function TeamWorkspace({
                           className="sidebar-menu-item"
                           onSelect={() => setPicking('invite')}
                         >
-                          <UserRoundPlus aria-hidden="true" />
+                          <ScrapbookIcon
+                            name="add-user"
+                            fallback={UserRoundPlus}
+                            aria-hidden="true"
+                          />
                           {t('chat.team.inviteEmployees')}
                         </DropdownMenu.Item>
                         <DropdownMenu.Item className="sidebar-menu-item" disabled>
@@ -454,7 +463,11 @@ export function TeamWorkspace({
                           disabled={departmentsFailed}
                           onSelect={() => setPicking('group')}
                         >
-                          <UsersRound aria-hidden="true" />
+                          <ScrapbookIcon
+                            name="characters"
+                            fallback={UsersRound}
+                            aria-hidden="true"
+                          />
                           {t('chat.team.startGroup')}
                         </DropdownMenu.Item>
                       </DropdownMenu.Content>
@@ -465,7 +478,7 @@ export function TeamWorkspace({
             </div>
             {searching && !collapsed && (
               <div className="team-search">
-                <Search aria-hidden="true" />
+                <ScrapbookIcon name="search-chat" fallback={Search} aria-hidden="true" />
                 <input
                   ref={search}
                   value={query}

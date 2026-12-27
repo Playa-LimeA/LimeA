@@ -185,12 +185,14 @@ export function InterfaceStep({
   draft,
   setDraft,
   disabled,
+  fixedAccent,
   savedAccentColorId,
   onLanguageChange,
 }: {
   draft: FirstLaunchDraft;
   setDraft: SetDraft;
   disabled: boolean;
+  fixedAccent: boolean;
   savedAccentColorId: AccentColorId | undefined;
   onLanguageChange: (language: InterfaceLanguage) => void;
 }) {
@@ -219,19 +221,21 @@ export function InterfaceStep({
           />
         </div>
       </div>
-      <div className="command-setting-row">
-        <div>
-          <h3 id="first-launch-accent">{t('settings.accentColorTitle')}</h3>
-          <p id="first-launch-accent-hint">{t('settings.accentColorDescription')}</p>
+      {!fixedAccent && (
+        <div className="command-setting-row">
+          <div>
+            <h3 id="first-launch-accent">{t('settings.accentColorTitle')}</h3>
+            <p id="first-launch-accent-hint">{t('settings.accentColorDescription')}</p>
+          </div>
+          <AccentColorSwatches
+            aria-labelledby="first-launch-accent"
+            aria-describedby="first-launch-accent-hint"
+            disabled={disabled || !savedAccentColorId}
+            value={draft.accentColorId ?? savedAccentColorId}
+            onChange={(accentColorId) => setDraft((current) => ({ ...current, accentColorId }))}
+          />
         </div>
-        <AccentColorSwatches
-          aria-labelledby="first-launch-accent"
-          aria-describedby="first-launch-accent-hint"
-          disabled={disabled || !savedAccentColorId}
-          value={draft.accentColorId ?? savedAccentColorId}
-          onChange={(accentColorId) => setDraft((current) => ({ ...current, accentColorId }))}
-        />
-      </div>
+      )}
       <div className="command-setting-row">
         <div>
           <h3 id="first-launch-density">{t('settings.processDensityTitle')}</h3>

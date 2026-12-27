@@ -37,7 +37,10 @@ export const DEFAULT_SHELL_CANVAS_COLOR = '#1d1d1d';
 export const DEFAULT_BACKGROUND_COLOR = '#171717';
 export const DEFAULT_PANEL_COLOR = '#121314';
 
-export type ColorScheme = 'dark' | 'light';
+// 外观选择包含固定配色的手账，系统和第三方控件只接收二值明暗模式。
+export const appearanceThemeSchema = z.enum(['dark', 'light', 'scrapbook']);
+export type AppearanceTheme = z.infer<typeof appearanceThemeSchema>;
+export type ColorScheme = Exclude<AppearanceTheme, 'scrapbook'>;
 export interface ThemeColors {
   shellCanvasColor: string;
   backgroundColor: string;
@@ -47,6 +50,11 @@ export const DEFAULT_LIGHT_THEME_COLORS: ThemeColors = {
   shellCanvasColor: '#e8e9ec',
   backgroundColor: '#ffffff',
   panelColor: '#f6f7f9',
+};
+export const SCRAPBOOK_THEME_COLORS: ThemeColors = {
+  shellCanvasColor: '#fffcf6',
+  backgroundColor: '#fffcf6',
+  panelColor: '#fffefb',
 };
 
 export const hexColorSchema = z.string().regex(/^#[0-9a-f]{6}$/i);
@@ -173,7 +181,7 @@ export type AppIcon = (typeof APP_ICONS)[number];
 
 export const appearanceSettingsSchema = z
   .object({
-    colorScheme: z.enum(['dark', 'light']).default('dark'),
+    colorScheme: appearanceThemeSchema.default('dark'),
     appIcon: z.enum(APP_ICONS).default('default'),
     accentColorId: accentColorIdSchema,
     customAccentColor: hexColorSchema.default(DEFAULT_CUSTOM_ACCENT_COLOR),
@@ -196,7 +204,7 @@ export const appearanceSettingsSchema = z
   .strict();
 
 export interface AppearanceSettings {
-  colorScheme: ColorScheme;
+  colorScheme: AppearanceTheme;
   appIcon: AppIcon;
   accentColorId: AccentColorId;
   customAccentColor: string;
@@ -224,6 +232,7 @@ export const DEFAULT_APPEARANCE_SETTINGS: AppearanceSettings = {
 };
 
 export function resolveThemeColors(settings: AppearanceSettings): ThemeColors {
+  if (settings.colorScheme === 'scrapbook') return SCRAPBOOK_THEME_COLORS;
   return settings.colorScheme === 'light' ? settings.lightThemeColors : settings;
 }
 

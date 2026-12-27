@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { Bot } from 'lucide-react';
+import { ScrapbookIcon } from './scrapbook-icon';
 import type { CharacterState } from '../../../shared/contracts/characters';
 
 export function characterAvatarUrl(
@@ -24,7 +25,7 @@ export function CharacterAvatar({
       {src && src !== failed ? (
         <img alt="" draggable={false} src={src} onError={() => setFailed(src)} />
       ) : (
-        (fallback ?? <Bot className="size-icon-lg" />)
+        (fallback ?? <ScrapbookIcon name="subagent" fallback={Bot} className="size-icon-lg" />)
       )}
     </span>
   );

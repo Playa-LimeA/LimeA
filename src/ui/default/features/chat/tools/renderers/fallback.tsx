@@ -1,4 +1,5 @@
 import { Wrench } from 'lucide-react';
+import { ScrapbookIcon } from '../../../../components/scrapbook-icon';
 import { useContext, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ToolInput, ToolOutput } from '../../../../components/ai-elements/tool';
@@ -47,7 +48,7 @@ export function FallbackRenderer(props: ToolRendererProps) {
         iconUrl && failedIcon !== iconUrl ? (
           <img src={iconUrl} alt="" onError={() => setFailedIcon(iconUrl)} />
         ) : (
-          <Wrench />
+          <ScrapbookIcon fallback={Wrench} name="tools" />
         )
       }
       kindLabel={presentation?.pluginName ?? t('chat.tools.tool')}

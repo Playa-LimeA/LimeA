@@ -8,14 +8,16 @@ import {
   resolveThemeColors,
   MARKDOWN_TYPOGRAPHY_LIMITS,
   type AccentColorId,
-  type ColorScheme,
+  type AppearanceTheme,
   type MarkdownTypography,
   type ProcessAnimation,
   type ProcessDensity,
 } from '../../../../shared/contracts/appearance';
 import { useAppearanceSettings } from '../../theme/appearance-settings-context';
+import { getAppearanceThemeOptions } from '../../theme/appearance-theme-options';
 import { getProcessDensityOptions } from '../../theme/process-density-options';
 import { AccentColorSwatches } from '../../components/accent-color-swatches';
+import { ScrapbookIcon } from '../../components/scrapbook-icon';
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '../../components/ui/popover';
@@ -254,7 +256,7 @@ export function AppearanceSettingsPage() {
     );
   }
 
-  function selectColorScheme(colorScheme: ColorScheme) {
+  function selectColorScheme(colorScheme: AppearanceTheme) {
     update((current) => ({ ...current, colorScheme }));
   }
 
@@ -276,6 +278,7 @@ export function AppearanceSettingsPage() {
   }
 
   const themeColors = resolveThemeColors(settings ?? DEFAULT_APPEARANCE_SETTINGS);
+  const scrapbook = settings?.colorScheme === 'scrapbook';
 
   return (
     <section className="settings-page">
@@ -288,79 +291,82 @@ export function AppearanceSettingsPage() {
         </header>
         <AppIconPicker />
         <h2 className="settings-preference-heading">
-          <Palette aria-hidden="true" />
+          <ScrapbookIcon name="palette" fallback={Palette} />
           {t('settings.accentColorSection')}
         </h2>
         <div className="settings-preference-group settings-appearance-colors">
           <div className="command-setting-row">
             <div>
               <h3 id="color-scheme-title">{t('settings.colorSchemeTitle')}</h3>
-              <p id="color-scheme-description">{t('settings.colorSchemeDescription')}</p>
+              <p id="color-scheme-description">
+                {t(scrapbook ? 'settings.scrapbookDescription' : 'settings.colorSchemeDescription')}
+              </p>
             </div>
             <div className="command-setting-control">
-              <Select<ColorScheme>
+              <Select<AppearanceTheme>
                 aria-labelledby="color-scheme-title"
                 aria-describedby="color-scheme-description"
                 disabled={!settings}
                 value={settings?.colorScheme ?? 'dark'}
                 onValueChange={selectColorScheme}
-                options={[
-                  { value: 'dark', label: t('settings.colorSchemeDark') },
-                  { value: 'light', label: t('settings.colorSchemeLight') },
-                ]}
+                options={getAppearanceThemeOptions(t)}
               />
             </div>
           </div>
-          <div className="command-setting-row">
-            <div>
-              <h3 id="accent-color-title">{t('settings.accentColorTitle')}</h3>
-              <p id="accent-color-description">{t('settings.accentColorDescription')}</p>
-            </div>
-            <AccentColorSwatches
-              aria-labelledby="accent-color-title"
-              aria-describedby="accent-color-description"
-              disabled={!settings}
-              value={settings?.accentColorId}
-              onChange={selectAccentColor}
-            />
-          </div>
-          <ColorSettingRow
-            description={t('settings.customAccentDescription')}
-            onChange={changeCustomAccentColor}
-            onCommit={flushSave}
-            onReset={resetCustomAccentColor}
-            selected={settings?.accentColorId === 'custom'}
-            title={t('settings.customAccentTitle')}
-            value={settings?.customAccentColor ?? DEFAULT_APPEARANCE_SETTINGS.customAccentColor}
-          />
-          <ColorSettingRow
-            description={t('settings.shellCanvasColorDescription')}
-            onChange={(value) => changeThemeColor('shellCanvasColor', value)}
-            onCommit={flushSave}
-            onReset={() => resetThemeColor('shellCanvasColor')}
-            title={t('settings.shellCanvasColorTitle')}
-            value={themeColors.shellCanvasColor}
-          />
-          <ColorSettingRow
-            description={t('settings.backgroundColorDescription')}
-            onChange={(value) => changeThemeColor('backgroundColor', value)}
-            onCommit={flushSave}
-            onReset={() => resetThemeColor('backgroundColor')}
-            title={t('settings.backgroundColorTitle')}
-            value={themeColors.backgroundColor}
-          />
-          <ColorSettingRow
-            description={t('settings.panelColorDescription')}
-            onChange={(value) => changeThemeColor('panelColor', value)}
-            onCommit={flushSave}
-            onReset={() => resetThemeColor('panelColor')}
-            title={t('settings.panelColorTitle')}
-            value={themeColors.panelColor}
-          />
+          {!scrapbook && (
+            <>
+              <div className="command-setting-row">
+                <div>
+                  <h3 id="accent-color-title">{t('settings.accentColorTitle')}</h3>
+                  <p id="accent-color-description">{t('settings.accentColorDescription')}</p>
+                </div>
+                <AccentColorSwatches
+                  aria-labelledby="accent-color-title"
+                  aria-describedby="accent-color-description"
+                  disabled={!settings}
+                  value={settings?.accentColorId}
+                  onChange={selectAccentColor}
+                />
+              </div>
+              <ColorSettingRow
+                description={t('settings.customAccentDescription')}
+                onChange={changeCustomAccentColor}
+                onCommit={flushSave}
+                onReset={resetCustomAccentColor}
+                selected={settings?.accentColorId === 'custom'}
+                title={t('settings.customAccentTitle')}
+                value={settings?.customAccentColor ?? DEFAULT_APPEARANCE_SETTINGS.customAccentColor}
+              />
+              <ColorSettingRow
+                description={t('settings.shellCanvasColorDescription')}
+                onChange={(value) => changeThemeColor('shellCanvasColor', value)}
+                onCommit={flushSave}
+                onReset={() => resetThemeColor('shellCanvasColor')}
+                title={t('settings.shellCanvasColorTitle')}
+                value={themeColors.shellCanvasColor}
+              />
+              <ColorSettingRow
+                description={t('settings.backgroundColorDescription')}
+                onChange={(value) => changeThemeColor('backgroundColor', value)}
+                onCommit={flushSave}
+                onReset={() => resetThemeColor('backgroundColor')}
+                title={t('settings.backgroundColorTitle')}
+                value={themeColors.backgroundColor}
+              />
+              <ColorSettingRow
+                description={t('settings.panelColorDescription')}
+                onChange={(value) => changeThemeColor('panelColor', value)}
+                onCommit={flushSave}
+                onReset={() => resetThemeColor('panelColor')}
+                title={t('settings.panelColorTitle')}
+                value={themeColors.panelColor}
+              />
+            </>
+          )}
         </div>
 
         <h2 className="settings-preference-heading">
-          <ListCollapse aria-hidden="true" />
+          <ScrapbookIcon name="process-view" fallback={ListCollapse} />
           {t('settings.processDensitySection')}
         </h2>
         <div className="settings-preference-group">
@@ -407,7 +413,7 @@ export function AppearanceSettingsPage() {
         </div>
 
         <h2 className="settings-preference-heading">
-          <Type aria-hidden="true" />
+          <ScrapbookIcon name="message-layout" fallback={Type} />
           {t('settings.markdownSection')}
         </h2>
         <p className="settings-preference-note">{t('settings.markdownDescription')}</p>

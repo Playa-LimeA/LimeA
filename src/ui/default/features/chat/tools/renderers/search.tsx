@@ -1,6 +1,7 @@
 import { builtinToolInput } from '../types';
 import { useEffect, useState } from 'react';
 import { FolderSearch, SearchCode } from 'lucide-react';
+import { ScrapbookIcon } from '../../../../components/scrapbook-icon';
 import { useTranslation } from 'react-i18next';
 import {
   SEARCH_ERROR_CODES,
@@ -128,7 +129,13 @@ export function SearchRenderer(props: ToolRendererProps) {
     <ToolLayout
       {...props}
       renderer="search"
-      icon={props.view.name === 'Glob' ? <FolderSearch /> : <SearchCode />}
+      icon={
+        props.view.name === 'Glob' ? (
+          <ScrapbookIcon fallback={FolderSearch} name="find-file" />
+        ) : (
+          <ScrapbookIcon fallback={SearchCode} name="search-content" />
+        )
+      }
       kindLabel={t(props.view.name === 'Glob' ? 'chat.tools.glob' : 'chat.tools.grep')}
       primaryText={input?.pattern ?? t('chat.tools.waitingInput')}
       secondaryText={summary ? <span>{summary}</span> : undefined}

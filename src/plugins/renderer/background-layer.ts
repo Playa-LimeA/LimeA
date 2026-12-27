@@ -25,6 +25,7 @@ export function mountBackgroundLayer(
     { abort: AbortController; clean: (() => void) | undefined; node: HTMLElement } | undefined;
   let retry: ReturnType<typeof setTimeout> | undefined;
   const root = document.documentElement;
+  let themeKnown = false;
   const clearAppearance = () => {
     delete root.dataset.backgroundActive;
     delete root.dataset.backgroundGlass;
@@ -47,6 +48,10 @@ export function mountBackgroundLayer(
   };
   const refresh = async (attempt = 0): Promise<void> => {
     const request = ++generation;
+    if (root.hasAttribute('data-scrapbook')) {
+      teardown();
+      return;
+    }
     let mounting: typeof active;
     try {
       const settings = await services.getPluginSettings();
@@ -56,6 +61,12 @@ export function mountBackgroundLayer(
       if (url === activeUrl) return;
       teardown();
       if (!url || !plugin) return;
+      // 背景层先于默认界面启动。仅在有背景插件时检查初始主题，避免重启时短暂播放壁纸。
+      if (!themeKnown) {
+        const saved = await services.getAppearanceSettings().catch(() => null);
+        if (disposed || request !== generation || saved?.colorScheme === 'scrapbook') return;
+        themeKnown = true;
+      }
       const instance = {
         abort: new AbortController(),
         node: document.createElement('div'),
@@ -85,6 +96,7 @@ export function mountBackgroundLayer(
           return response.result;
         },
         onVisibilityChange(listener) {
+          if (!valid()) return () => {};
           let nativeVisible = true;
           let revision = 0;
           const changed = () => listener(nativeVisible && document.visibilityState !== 'hidden');
@@ -143,15 +155,23 @@ export function mountBackgroundLayer(
       if (attempt < 2) retry = setTimeout(() => void refresh(attempt + 1), 3000);
     }
   };
-  const unsubscribe = subscribePluginsChanged(() => {
+  const reload = () => {
     clearTimeout(retry);
     void refresh();
+  };
+  // 切换时以界面即时预览为准。保存失败回退与主动切换都走同一清理和恢复流程。
+  const observer = new MutationObserver(() => {
+    themeKnown = true;
+    reload();
   });
+  observer.observe(root, { attributes: true, attributeFilter: ['data-scrapbook'] });
+  const unsubscribe = subscribePluginsChanged(reload);
   void refresh();
   return () => {
     disposed = true;
     generation++;
     clearTimeout(retry);
+    observer.disconnect();
     unsubscribe();
     teardown();
     layer.remove();

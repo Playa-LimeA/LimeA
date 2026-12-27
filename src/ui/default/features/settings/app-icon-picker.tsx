@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Check, Sticker } from 'lucide-react';
 import { RadioGroup } from 'radix-ui';
 import { APP_ICONS, type AppIcon } from '../../../../shared/contracts/appearance';
+import { ScrapbookIcon } from '../../components/scrapbook-icon';
 import { useAppearanceSettings } from '../../theme/appearance-settings-context';
 import { appIconUrl } from '../../theme/app-icon';
 
@@ -14,7 +15,7 @@ export function AppIconPicker() {
   return (
     <>
       <h2 className="settings-preference-heading" id={title}>
-        <Sticker aria-hidden="true" />
+        <ScrapbookIcon name="characters" fallback={Sticker} />
         {t('settings.appIconTitle')}
       </h2>
       <div className="settings-preference-group settings-app-icons">

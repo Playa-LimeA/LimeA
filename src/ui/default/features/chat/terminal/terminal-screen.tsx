@@ -46,7 +46,7 @@ export function TerminalScreen({
     const themeObserver = new MutationObserver(paint);
     themeObserver.observe(document.documentElement, {
       attributes: true,
-      attributeFilter: ['class', 'style', 'data-theme'],
+      attributeFilter: ['class', 'style', 'data-theme', 'data-scrapbook'],
     });
     term.textarea?.setAttribute('aria-label', current.current.label);
     let live = true;

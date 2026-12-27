@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { ScrapbookIcon } from '../../components/scrapbook-icon';
 import { Download, RefreshCw, SquareTerminal } from 'lucide-react';
 import type { DesktopApi } from '../../../../shared/contracts/app';
 import type { CommandSettings } from '../../../../shared/contracts/commands';
@@ -166,7 +167,7 @@ export function GeneralSettingsPage({
           </p>
         </header>
         <h2 className="settings-preference-heading">
-          <SquareTerminal aria-hidden="true" />
+          <ScrapbookIcon name="terminal" fallback={SquareTerminal} aria-hidden="true" />
           {t('command.settings.section')}
         </h2>
         <div className="settings-preference-group settings-command-group">
@@ -242,7 +243,7 @@ export function GeneralSettingsPage({
           />
         )}
         <h2 className="settings-preference-heading">
-          <Download aria-hidden="true" />
+          <ScrapbookIcon name="download-file" fallback={Download} aria-hidden="true" />
           {t('settings.marketSourceSection')}
         </h2>
         <div className="settings-preference-group settings-command-group">

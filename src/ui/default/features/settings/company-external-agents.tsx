@@ -1,6 +1,7 @@
 import { useEffect, useId, useState } from 'react';
 import { ChevronRight, Terminal } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { ScrapbookIcon } from '../../components/scrapbook-icon';
 import type { DesktopApi } from '../../../../shared/contracts/app';
 import {
   EXTERNAL_AGENTS,
@@ -33,7 +34,7 @@ export function CompanyExternalAgents({ onOpen }: { onOpen: (engine: ExternalAge
   return (
     <>
       <h2 className="settings-preference-heading">
-        <Terminal aria-hidden="true" />
+        <ScrapbookIcon name="terminal" fallback={Terminal} aria-hidden="true" />
         {t('chat.team.externalAgents.title')}
       </h2>
       <div className="settings-preference-group company-external-agent-list">

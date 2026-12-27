@@ -2,6 +2,7 @@ import { builtinToolInput } from '../types';
 import { useTranslation } from 'react-i18next';
 import { useCallback, useContext, useEffect, useState } from 'react';
 import { SquareTerminal, Activity } from 'lucide-react';
+import { ScrapbookIcon } from '../../../../components/scrapbook-icon';
 import type { CommandRecord, JobResult } from '../../../../../../shared/contracts/commands';
 import { CommandUiContext, usesProcessGroupCleanup } from '../command-context';
 import { commandTitle } from '../command-title';
@@ -329,7 +330,13 @@ export function CommandRenderer(props: ToolRendererProps) {
       renderer="command"
       navigationExecutionId={executionId}
       navigationSessionId={props.sessionId}
-      icon={props.view.name === 'shell' ? <SquareTerminal /> : <Activity />}
+      icon={
+        props.view.name === 'shell' ? (
+          <ScrapbookIcon fallback={SquareTerminal} name="terminal" />
+        ) : (
+          <ScrapbookIcon fallback={Activity} name="tools" />
+        )
+      }
       kindLabel={props.view.name === 'shell' ? t('command.title') : t('command.task')}
       primaryText={<span>{title || t('command.preparing')}</span>}
       secondaryText={

@@ -1,5 +1,6 @@
 import { SegmentedControl } from '@mantine/core';
 import { BookOpen, BuildingComplex, MessageCircle, Monitor } from 'lucide-react';
+import { ScrapbookIcon } from '../../components/scrapbook-icon';
 import { useTranslation } from 'react-i18next';
 
 import {
@@ -40,7 +41,7 @@ export function ModeSwitch({ value, onChange }: ModeSwitchProps) {
           value: 'work',
           label: (
             <>
-              <Monitor {...iconProps} />
+              <ScrapbookIcon name="workspace" fallback={Monitor} {...iconProps} />
               <span className="cy-mode-switch__text">{t('chat.modeWork')}</span>
             </>
           ),
@@ -49,7 +50,7 @@ export function ModeSwitch({ value, onChange }: ModeSwitchProps) {
           value: 'chat',
           label: (
             <>
-              <MessageCircle {...iconProps} />
+              <ScrapbookIcon name="chat-history" fallback={MessageCircle} {...iconProps} />
               <span className="cy-mode-switch__text">{t('chat.modeChat')}</span>
             </>
           ),
@@ -59,7 +60,7 @@ export function ModeSwitch({ value, onChange }: ModeSwitchProps) {
           disabled: !MODE_CONFIG.learn.available,
           label: (
             <>
-              <BookOpen {...iconProps} />
+              <ScrapbookIcon name="knowledge" fallback={BookOpen} {...iconProps} />
               <span
                 className="cy-mode-switch__text"
                 title={MODE_CONFIG.learn.available ? undefined : t('chat.modeUnavailable')}
@@ -75,7 +76,7 @@ export function ModeSwitch({ value, onChange }: ModeSwitchProps) {
           value: 'group',
           label: (
             <>
-              <BuildingComplex {...iconProps} />
+              <ScrapbookIcon name="company" fallback={BuildingComplex} {...iconProps} />
               <span className="cy-mode-switch__text">{t('chat.modeGroup')}</span>
             </>
           ),

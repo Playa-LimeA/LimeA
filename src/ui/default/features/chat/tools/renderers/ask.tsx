@@ -1,4 +1,5 @@
 import { MessageCircleQuestion } from 'lucide-react';
+import { ScrapbookIcon } from '../../../../components/scrapbook-icon';
 import { useTranslation } from 'react-i18next';
 import type { AskInput } from '../../../../../../shared/contracts/tools/ask';
 import { ToolLayout } from '../tool-layout';
@@ -11,7 +12,7 @@ export function AskRenderer(props: ToolRendererProps) {
     <ToolLayout
       {...props}
       renderer="ask"
-      icon={<MessageCircleQuestion />}
+      icon={<ScrapbookIcon fallback={MessageCircleQuestion} name="help" />}
       kindLabel={t('ask.toolName')}
       primaryText={t('ask.questionCount', { count: input?.questions.length ?? 0 })}
       renderContent={() => (

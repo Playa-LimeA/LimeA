@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { ScrapbookIcon } from '../../components/scrapbook-icon';
 import { ArrowRight, CalendarClock, ClockPlus, Plus, RefreshCw } from 'lucide-react';
 import type { Automation } from '../../../../shared/contracts/automations.ts';
 import { BLANK_CHARACTER_ID } from '../../../../shared/contracts/character-library';
@@ -148,7 +149,7 @@ export function AutomationList({
         )}
         {items?.length === 0 && (
           <section className="automations-empty-state">
-            <ClockPlus aria-hidden="true" />
+            <ScrapbookIcon name="schedule" fallback={ClockPlus} aria-hidden="true" />
             <h2>{t('chat.automations.emptyTitle')}</h2>
             <p>{t('chat.automations.emptyDescription')}</p>
             <Button onClick={() => onCreate()}>
@@ -274,7 +275,7 @@ export function AutomationList({
                   title={reachedLimit ? t('chat.automations.limitReached') : undefined}
                   onClick={() => onCreate(template.draft)}
                 >
-                  <CalendarClock aria-hidden="true" />
+                  <ScrapbookIcon name="schedule" fallback={CalendarClock} aria-hidden="true" />
                   <span className="automations-template-title">{template.draft.title}</span>
                   <span className="automations-template-prompt">{template.draft.prompt}</span>
                   <span className="automations-template-schedule">

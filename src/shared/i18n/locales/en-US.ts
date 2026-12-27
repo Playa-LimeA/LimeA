@@ -3204,7 +3204,10 @@ export const enUS = {
       'Pick a character for the title bar and tray. On Windows, the installed app also updates its default desktop shortcut.',
     colorSchemeTitle: 'Color scheme',
     colorSchemeDescription:
-      'Switch the interface palette. Custom backgrounds are saved separately for light and dark.',
+      'Choose Dark, Light or Scrapbook. Dark and Light keep separate background colors.',
+    colorSchemeScrapbook: 'Scrapbook',
+    scrapbookDescription:
+      'Scrapbook uses warm white paper and an indigo accent. Switch back to Dark or Light to restore your colors and wallpaper.',
     colorSchemeDark: 'Dark',
     colorSchemeLight: 'Light',
     accentColorSection: 'Accent color',

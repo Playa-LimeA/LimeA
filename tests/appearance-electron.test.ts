@@ -351,7 +351,9 @@ test('旧版用户的单张封面保持固定，内置三张可重新选入相�
   }
 });
 
-async function openProfileTheme(page: Page, colorScheme: '深色' | '浅色') {
+type ThemeLabel = '深色' | '浅色' | '手账';
+
+async function openProfileTheme(page: Page, colorScheme: ThemeLabel) {
   await page.getByRole('button', { name: '用户菜单', exact: true }).click();
   const theme = page.getByRole('menuitem', { name: `界面主题 ${colorScheme}`, exact: true });
   await theme.waitFor();
@@ -364,8 +366,8 @@ async function openProfileTheme(page: Page, colorScheme: '深色' | '浅色') {
 
 async function selectProfileTheme(
   page: Page,
-  current: '深色' | '浅色',
-  next: '深色' | '浅色',
+  current: ThemeLabel,
+  next: ThemeLabel,
   keyboard = false,
 ) {
   await openProfileTheme(page, current);
@@ -373,8 +375,10 @@ async function selectProfileTheme(
   if (keyboard) await option.press('Enter');
   else await option.click();
   await page.waitForFunction(
-    (scheme) => document.documentElement.dataset.theme === scheme,
-    next === '浅色' ? 'light' : 'dark',
+    (label) =>
+      document.documentElement.dataset.theme === (label === '深色' ? 'dark' : 'light') &&
+      document.documentElement.hasAttribute('data-scrapbook') === (label === '手账'),
+    next,
   );
   assert.equal(await page.getByRole('heading', { name: '外观', exact: true }).isVisible(), false);
   await page.locator('.ant-sender-input:visible').waitFor();
@@ -676,6 +680,159 @@ test(
     }
   },
 );
+
+test('手账主题固定配色，切换与重启保留原有调色和排版', { timeout: 90_000 }, async () => {
+  const userData = await mkdtemp(join(tmpdir(), 'limea-scrapbook-'));
+  const artifacts = join(project, 'artifacts');
+  let application: ElectronApplication | undefined;
+  try {
+    const light: AppearanceSettings = {
+      ...DEFAULT_APPEARANCE_SETTINGS,
+      colorScheme: 'light',
+      accentColorId: 'custom',
+      customAccentColor: '#4d316d',
+      panelColor: '#223344',
+      lightThemeColors: {
+        shellCanvasColor: '#faf1f2',
+        backgroundColor: '#f3f6fa',
+        panelColor: '#eff4ff',
+      },
+      markdownTypography: { ...DEFAULT_APPEARANCE_SETTINGS.markdownTypography, fontSize: 18 },
+      appIcon: 'DeepSeek',
+    };
+    const scrapbook: AppearanceSettings = { ...light, colorScheme: 'scrapbook' };
+    const filePath = join(userData, 'settings', 'appearance.json');
+    await mkdir(dirname(filePath), { recursive: true });
+    await writeFile(filePath, JSON.stringify(light));
+    await mkdir(artifacts, { recursive: true });
+    const first = await launch(userData);
+    application = first.application;
+    const { page } = first;
+    const errors: string[] = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    const mainWindow = await first.application.browserWindow(page);
+    const resize = async (width: number, height: number) => {
+      // 首次显示时系统可能仍在调整窗口。等原生窗口和渲染区都达到目标尺寸后才检查布局。
+      const deadline = Date.now() + 5000;
+      const matches = ([w, h]: number[]) => Math.abs(w - width) <= 1 && Math.abs(h - height) <= 1;
+      while (true) {
+        const content = await mainWindow.evaluate(
+          (win, [w, h]) => {
+            if (win.isMinimized()) win.restore();
+            if (win.isMaximized()) win.unmaximize();
+            const [currentWidth, currentHeight] = win.getContentSize();
+            if (currentWidth !== w || currentHeight !== h) win.setContentSize(w, h);
+            return win.getContentSize();
+          },
+          [width, height],
+        );
+        const viewport = await page.evaluate(() => [innerWidth, innerHeight]);
+        if (matches(content) && matches(viewport)) return;
+        assert.ok(
+          Date.now() < deadline,
+          `期望 ${width}×${height}，实际窗口 ${content.join('×')}，渲染区 ${viewport.join('×')}`,
+        );
+        await delay(100);
+      }
+    };
+    const capture = async (name: string) => {
+      await page.evaluate(async () => {
+        await document.fonts.ready;
+      });
+      assert.ok(
+        await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+        name,
+      );
+      if (name.startsWith('workspace')) {
+        const frame = page.locator('.chat-welcome .chat-composer-frame:visible');
+        await frame.waitFor();
+        assert.ok(
+          await frame.evaluate((node) => {
+            const bounds = node.getBoundingClientRect();
+            const welcome = node.closest('.chat-welcome')!.getBoundingClientRect();
+            return bounds.top >= welcome.top && bounds.bottom <= welcome.bottom;
+          }),
+          `${name} 输入框应完整可见`,
+        );
+      }
+      await page.screenshot({
+        path: join(artifacts, `theme-scrapbook-${name}.png`),
+        animations: 'disabled',
+      });
+    };
+    const colors = (target: Page) =>
+      target.evaluate(() => {
+        const css = getComputedStyle(document.documentElement);
+        return ['--shell-canvas', '--primary', '--panel'].map((key) =>
+          css.getPropertyValue(key).trim().toLowerCase(),
+        );
+      });
+    await openAppearance(page);
+    await resize(1280, 800);
+    const scheme = page.getByRole('combobox', { name: '明暗主题' });
+    await scheme.click();
+    await page.getByRole('option', { name: '手账', exact: true }).click();
+    await waitForSettings(page, scrapbook);
+    await page
+      .locator('html[data-theme="light"][data-scrapbook][data-mantine-color-scheme="light"]')
+      .waitFor();
+    assert.equal(await scheme.innerText(), '手账');
+    assert.deepEqual((await colors(page)).slice(0, 2), ['#fffcf6', '#5752d4']);
+    for (const name of ['界面重点色', '自定义重点色', '窗口底色', '内容底色', '面板底色']) {
+      assert.equal(await page.getByRole('heading', { name, exact: true }).count(), 0, name);
+    }
+    await capture('settings');
+    await resize(900, 650);
+    await scheme.click();
+    await page.getByRole('option', { name: '手账', exact: true }).waitFor();
+    await capture('settings-narrow');
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: '返回工作区', exact: true }).click();
+    await page.locator('.ant-sender-input:visible').waitFor();
+    const icons = page.locator('.sidebar-actions:visible img.scrapbook-icon:visible');
+    await icons.first().waitFor();
+    assert.ok((await icons.count()) >= 5, '侧栏五个主入口应使用手账图标');
+    await icons.evaluateAll(async (images: HTMLImageElement[]) => {
+      await Promise.all(images.map((image) => image.decode()));
+    });
+    await capture('workspace-narrow');
+    await resize(1280, 800);
+    await capture('workspace');
+    await openProfileTheme(page, '手账');
+    await capture('menu');
+    await application.close();
+    application = undefined;
+
+    const restarted = await launch(userData);
+    application = restarted.application;
+    const restored = restarted.page;
+    restored.on('pageerror', (error) => errors.push(error.message));
+    await restored.locator('html[data-scrapbook]').waitFor();
+    assert.deepEqual((await colors(restored)).slice(0, 2), ['#fffcf6', '#5752d4']);
+    assert.equal(
+      await application.evaluate(({ BrowserWindow }) =>
+        BrowserWindow.getAllWindows()[0]!.getBackgroundColor().toLowerCase(),
+      ),
+      '#fffcf6',
+    );
+    await selectProfileTheme(restored, '手账', '浅色', true);
+    await waitForSettings(restored, light);
+    assert.equal(await restored.locator('.sidebar-actions img.scrapbook-icon').count(), 0);
+    assert.deepEqual(await colors(restored), ['#faf1f2', '#4d316d', '#eff4ff']);
+    assert.equal(await restored.locator('.sidebar-actions img.scrapbook-icon:visible').count(), 0);
+    await selectProfileTheme(restored, '浅色', '手账');
+    await waitForSettings(restored, scrapbook);
+    await selectProfileTheme(restored, '手账', '深色');
+    await waitForSettings(restored, { ...light, colorScheme: 'dark' });
+    assert.deepEqual(await colors(restored), ['#1d1d1d', '#4d316d', '#223344']);
+    assert.deepEqual(errors, []);
+  } finally {
+    await application?.close();
+    assert.equal(resolve(dirname(userData)), resolve(tmpdir()));
+    assert.ok(basename(userData).startsWith('limea-scrapbook-'));
+    await rm(userData, { recursive: true, force: true, maxRetries: 8, retryDelay: 200 });
+  }
+});
 
 type SaveProbe = { calls: AppearanceSettings[]; release?: () => void; fail: boolean };
 
@@ -1183,6 +1340,16 @@ test('旧保存回包不覆盖新编辑或恢复默认，保存失败回退最�
     await waitForCalls(3);
     await page.getByRole('alert').filter({ hasText: '外观设置保存失败' }).waitFor();
     await page.waitForFunction(() => document.documentElement.dataset.theme === 'dark');
+    await openProfileTheme(page, '深色');
+    await page.getByRole('menuitemradio', { name: '手账', exact: true }).click();
+    await waitForCalls(4);
+    await page.waitForFunction(
+      () =>
+        document.documentElement.dataset.theme === 'dark' &&
+        !document.documentElement.hasAttribute('data-scrapbook'),
+    );
+    await assertDefaultOverrides(page);
+    assert.equal(await page.locator('.sidebar-actions img.scrapbook-icon').count(), 0);
     await openProfileTheme(page, '深色');
     await page.keyboard.press('Escape');
     await page.keyboard.press('Escape');

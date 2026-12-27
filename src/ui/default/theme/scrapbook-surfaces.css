@@ -1,0 +1,345 @@
+/* 仅在独立页和相册留白上铺点阵。表单、长文、团队消息区沿用纯色纸面。 */
+:root[data-scrapbook] {
+  .settings-page,
+  .first-launch-step {
+    --settings-card-background: var(--card);
+  }
+
+  .character-library-page:has(.character-library-grid),
+  .character-market-page:has(.character-market-characters),
+  .plugin-market-page:has(.plugin-market-grid),
+  .knowledge-overview,
+  .team-company-page,
+  .mom-scroll,
+  .first-launch-root {
+    background-color: var(--sb-paper);
+    background-image: var(--sb-dots);
+    background-size: 16px 16px;
+  }
+
+  /* 文字保持水平，分组标签只倾斜底下的小段纸胶带。 */
+  .settings-nav-label {
+    position: relative;
+    isolation: isolate;
+    width: fit-content;
+    max-width: 100%;
+    margin: 2px 0 6px var(--ui-space-1);
+    padding: 3px 14px;
+    color: var(--sb-ink);
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+
+  .settings-nav-label::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    background: url('../assets/scrapbook/tape/lavender.svg') center / 100% 100% no-repeat;
+    transform: rotate(-2deg);
+    pointer-events: none;
+  }
+
+  .settings-nav-group:nth-child(3n + 2) .settings-nav-label::before {
+    background-image: url('../assets/scrapbook/tape/art.svg');
+    transform: rotate(2deg);
+  }
+
+  .settings-nav-group:nth-child(3n) .settings-nav-label::before {
+    background-image: url('../assets/scrapbook/tape/theater.svg');
+  }
+
+  .settings-nav-item .scrapbook-icon,
+  .settings-preference-heading > .scrapbook-icon {
+    width: var(--ui-icon-lg);
+    height: var(--ui-icon-lg);
+    flex: none;
+  }
+
+  .settings-nav-item[aria-current='page'] {
+    color: var(--primary-foreground);
+    background: var(--primary);
+    font-weight: 600;
+    box-shadow: inset 0 -2px var(--sb-edge);
+  }
+
+  .settings-nav-item[aria-current='page'] .scrapbook-icon {
+    filter: drop-shadow(0 1px 0 var(--card)) drop-shadow(0 -1px 0 var(--card));
+  }
+
+  .settings-footer-navigation,
+  .settings-preference-group > .command-setting-row + .command-setting-row,
+  .skill-setting-row + .skill-setting-row,
+  .mom-config-row + .mom-config-row,
+  .mom-member-row + .mom-member-row,
+  .knowledge-guide {
+    border-top-style: dashed;
+  }
+
+  /* 短下划线不会拉长到搜索栏或标题右侧的操作按钮。 */
+  .settings-page-header h1,
+  .team-company-form h1,
+  .automations-header h1,
+  .mom-settings-header h1,
+  .mom-feed-heading h2,
+  .first-launch-step-header h1 {
+    background: linear-gradient(var(--sb-yellow), var(--sb-yellow)) left bottom 0.08em / 2.4em
+      0.32em no-repeat;
+  }
+
+  .settings-preference-group,
+  .settings-type-group,
+  .settings-profile-card,
+  .settings-profile-sections,
+  .usage-summary-strip,
+  .usage-chart-section,
+  .plugin-market-card,
+  .plugin-market-detail,
+  .knowledge-library-card,
+  .knowledge-welcome,
+  .knowledge-workspace,
+  .profile-card,
+  .mom-config,
+  .mom-member-list,
+  .mom-member-roster {
+    border-color: var(--sb-line);
+    box-shadow: var(--sb-shadow);
+  }
+
+  .settings-profile-card[data-current='true'],
+  .settings-app-icon[data-state='checked'],
+  .settings-vendor-card:hover,
+  .settings-channel-card:hover,
+  .knowledge-library-card:hover,
+  .plugin-market-card:not(.plugin-manager-card):is(:hover, :focus-within) {
+    border-color: var(--primary);
+  }
+
+  .settings-app-icon[data-state='checked'] {
+    background: var(--accent);
+    box-shadow: 0 2px var(--primary);
+    font-weight: 600;
+  }
+
+  .plugin-market-tabs .plugin-market-tab[aria-pressed='true'],
+  .character-market-work[aria-pressed='true'],
+  .mom-segments button[aria-pressed='true'] {
+    color: var(--sb-ink);
+    background: var(--accent);
+    box-shadow: inset 0 -2px var(--primary);
+  }
+
+  /* 只装饰角色列表中的实体卡。轮播、加载占位、封面裁切仍由各自的组件控制。 */
+  .character-library-grid,
+  .character-market-characters:not(.character-market-skeletons) {
+    row-gap: var(--ui-space-6);
+    padding-block: 6px 4px;
+  }
+
+  .character-library-grid > .character-tile,
+  .character-market-characters > article {
+    position: relative;
+    border-color: var(--sb-line);
+    border-radius: var(--ui-radius-md);
+    background: var(--card);
+    box-shadow: var(--sb-shadow);
+  }
+
+  .character-market-characters > article .character-market-card-preview {
+    padding: 6px 6px 0;
+  }
+
+  .character-market-characters > article .character-market-avatar {
+    border-radius: var(--ui-radius-xs);
+  }
+
+  .character-market-characters > article .character-market-card-heading {
+    padding-inline: 6px;
+  }
+
+  .character-library-grid > .character-tile:is(:hover, :focus-visible),
+  .character-market-characters > article:is(:hover, :focus-within) {
+    border-color: var(--primary);
+    box-shadow: 0 3px var(--sb-lavender);
+  }
+
+  .character-library-grid > .character-tile::before,
+  .character-market-characters > article::before,
+  .mom-profile::before,
+  .first-launch-root[data-step='welcome']::before {
+    content: '';
+    position: absolute;
+    top: -9px;
+    left: 50%;
+    z-index: 1;
+    width: min(48%, 78px);
+    height: 16px;
+    transform: translateX(-50%) rotate(-4deg);
+    opacity: 0.92;
+    pointer-events: none;
+    background: url('../assets/scrapbook/tape/lavender.svg') center / 100% 100% no-repeat;
+  }
+
+  .character-library-grid > .character-tile:nth-child(3n + 2)::before,
+  .character-market-characters > article:nth-child(3n + 2)::before {
+    background-image: url('../assets/scrapbook/tape/art.svg');
+    transform: translateX(-50%) rotate(3deg);
+  }
+
+  .character-library-grid > .character-tile:nth-child(3n)::before,
+  .character-market-characters > article:nth-child(3n)::before {
+    background-image: url('../assets/scrapbook/tape/theater.svg');
+  }
+
+  .character-market-detail-cover,
+  .character-document-cover,
+  .mom-cover,
+  .profile-cover,
+  .team-company-cover {
+    border: 5px solid var(--card);
+    box-shadow:
+      0 0 0 1px var(--sb-line),
+      var(--sb-shadow);
+  }
+
+  .profile-card-avatar,
+  .mom-profile-avatar,
+  .plugin-market-icon,
+  .team-avatar {
+    box-shadow:
+      0 0 0 1px var(--sb-line),
+      0 2px var(--sb-line);
+  }
+
+  .mom-profile {
+    position: relative;
+  }
+
+  .mom-profile::before {
+    width: 92px;
+    height: 20px;
+    background-image: url('../assets/scrapbook/tape/art.svg');
+  }
+
+  .mom-composer,
+  .mom-post,
+  .team-compose-box {
+    background: var(--card);
+    border-color: var(--sb-line);
+    box-shadow: var(--sb-shadow);
+  }
+
+  .mom-post {
+    margin-block: var(--ui-space-4);
+    padding: var(--ui-space-4);
+    border: 1px solid var(--sb-line);
+    border-radius: var(--ui-radius-lg);
+  }
+
+  .mom-thread {
+    background: var(--sb-paper);
+  }
+
+  .knowledge-welcome-icon,
+  .team-star {
+    border-color: var(--sb-line);
+    color: var(--sb-ink);
+    background: var(--sb-yellow);
+  }
+
+  .knowledge-welcome-icon .scrapbook-icon,
+  .mom-empty .scrapbook-icon,
+  .automations-empty-state .scrapbook-icon {
+    width: 40px;
+    height: 40px;
+  }
+
+  .knowledge-library-icon,
+  .automations-weekday.is-active {
+    color: var(--sb-ink);
+    background: var(--accent);
+  }
+
+  .automations-template-card {
+    background: var(--card);
+    border-color: var(--sb-line);
+    box-shadow:
+      inset 0 4px var(--sb-lavender),
+      var(--sb-shadow);
+  }
+
+  .automations-template-card:nth-child(3n + 2) {
+    box-shadow:
+      inset 0 4px var(--sb-mint),
+      var(--sb-shadow);
+  }
+
+  .automations-template-card:nth-child(3n) {
+    box-shadow:
+      inset 0 4px var(--sb-yellow),
+      var(--sb-shadow);
+  }
+
+  .automations-template-card > .scrapbook-icon {
+    width: 18px;
+    height: 18px;
+  }
+
+  .automations-task,
+  .automations-run {
+    border-bottom-style: dashed;
+  }
+
+  .team-sidebar {
+    background-color: var(--sb-paper);
+  }
+
+  .team-pinned[aria-pressed='true'],
+  .team-row[aria-pressed='true'] {
+    background: var(--accent);
+    box-shadow: inset 0 0 0 1px var(--sb-lavender);
+  }
+
+  .team-date {
+    padding-inline: 12px;
+    background: linear-gradient(var(--sb-mint), var(--sb-mint)) center 64% / 100% 7px no-repeat;
+    color: var(--sb-ink);
+  }
+
+  .team-bubble:not(.team-bubble-self) {
+    background: var(--card);
+    box-shadow:
+      inset 0 0 0 1px var(--sb-line),
+      0 2px var(--sb-line);
+  }
+
+  .team-send {
+    background: var(--sb-yellow);
+    box-shadow: 0 1px 0 1px var(--sb-edge);
+  }
+
+  .team-send:disabled {
+    background: var(--surface);
+    opacity: 0.55;
+    box-shadow: none;
+  }
+
+  /* 沿用引导的车窗和铁轨，胶带放到车窗外，避免随车窗内容裁切。 */
+  .first-launch-window-frame {
+    border-color: var(--card);
+    box-shadow:
+      0 0 0 1px var(--sb-edge),
+      var(--sb-shadow);
+  }
+
+  .first-launch-root[data-step='welcome']::before {
+    top: calc(var(--ui-space-12) - 13px);
+    width: 110px;
+    height: 26px;
+    background-image: url('../assets/scrapbook/tape/story.svg');
+  }
+
+  .first-launch-rail li[data-state='current'] .first-launch-rail-stop {
+    background: var(--sb-yellow);
+  }
+}

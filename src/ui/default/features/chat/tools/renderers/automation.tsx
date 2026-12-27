@@ -1,4 +1,5 @@
 import { CalendarClock } from 'lucide-react';
+import { ScrapbookIcon } from '../../../../components/scrapbook-icon';
 import { useTranslation } from 'react-i18next';
 import { ToolLayout } from '../tool-layout';
 import type { ToolRendererProps } from '../types';
@@ -41,7 +42,7 @@ export function AutomationRenderer(props: ToolRendererProps) {
   return (
     <ToolLayout
       {...props}
-      icon={<CalendarClock />}
+      icon={<ScrapbookIcon fallback={CalendarClock} name="schedule" />}
       kindLabel={t('chat.tools.automation')}
       primaryText={primaryText}
       renderer="automation"

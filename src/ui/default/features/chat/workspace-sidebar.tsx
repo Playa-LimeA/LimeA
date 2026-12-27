@@ -46,6 +46,7 @@ import {
   TreePalm,
   X,
 } from 'lucide-react';
+import { ScrapbookIcon } from '../../components/scrapbook-icon';
 import type { DesktopApi } from '../../../../shared/contracts/app';
 import type { ChatSession, WorkSessionAttentionKind } from '../../../../shared/contracts/chat';
 import type { CharacterAvatar as CharacterAvatarData } from '../../../../shared/contracts/characters';
@@ -393,7 +394,11 @@ const SessionRow = memo(function SessionRow({
     {
       key: 'archive',
       label: archived ? t('chat.restoreSession') : t('chat.archiveSession'),
-      icon: archived ? <ArchiveRestore aria-hidden="true" /> : <Archive aria-hidden="true" />,
+      icon: archived ? (
+        <ArchiveRestore aria-hidden="true" />
+      ) : (
+        <ScrapbookIcon name="archive-chat" fallback={Archive} aria-hidden="true" />
+      ),
       onSelect: () => onAction(session, 'archive'),
     },
     {
@@ -807,7 +812,7 @@ export function WorkspaceSidebar({
           {
             key: 'archive',
             label: t('chat.archiveProject'),
-            icon: <Archive aria-hidden="true" />,
+            icon: <ScrapbookIcon name="archive-chat" fallback={Archive} aria-hidden="true" />,
             onSelect: () => onSetWorkspaceArchived(workspace.workspaceId, true),
           },
           { key: 'separator', label: '', separator: true },
@@ -901,13 +906,18 @@ export function WorkspaceSidebar({
             variant="ghost"
             size="sm"
           >
-            <MessageCirclePlus aria-hidden="true" />
+            <ScrapbookIcon name="new-chat" fallback={MessageCirclePlus} aria-hidden="true" />
             <span>{t('chat.newSession')}</span>
             <kbd className="sidebar-shortcut">Ctrl+N</kbd>
           </Button>
 
           <div className="sidebar-search">
-            <Search aria-hidden="true" className="sidebar-search-icon size-icon-md" />
+            <ScrapbookIcon
+              name="search-chat"
+              fallback={Search}
+              aria-hidden="true"
+              className="sidebar-search-icon size-icon-md"
+            />
             <Input
               ref={searchInputRef}
               aria-keyshortcuts="Control+K Meta+K"
@@ -926,7 +936,7 @@ export function WorkspaceSidebar({
               variant="ghost"
               size="sm"
             >
-              <ClockPlus aria-hidden="true" />
+              <ScrapbookIcon name="schedule" fallback={ClockPlus} aria-hidden="true" />
               <span>{t('chat.automation')}</span>
             </Button>
           )}
@@ -937,7 +947,7 @@ export function WorkspaceSidebar({
             variant="ghost"
             size="sm"
           >
-            <TreePalm aria-hidden="true" />
+            <ScrapbookIcon name="moments" fallback={TreePalm} aria-hidden="true" />
             <span>{t('chat.moments')}</span>
           </Button>
           <GameCenterLaunch services={services} />
@@ -1003,7 +1013,11 @@ export function WorkspaceSidebar({
               title={archiveMode ? t('chat.backToSessions') : t('chat.showArchive')}
               variant="ghost"
             >
-              {archiveMode ? <ArchiveRestore aria-hidden="true" /> : <Archive aria-hidden="true" />}
+              {archiveMode ? (
+                <ArchiveRestore aria-hidden="true" />
+              ) : (
+                <ScrapbookIcon name="archive-chat" fallback={Archive} aria-hidden="true" />
+              )}
             </Button>
           </div>
         </div>

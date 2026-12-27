@@ -1,5 +1,6 @@
 import { builtinToolInput } from '../types';
 import { Image } from 'lucide-react';
+import { ScrapbookIcon } from '../../../../components/scrapbook-icon';
 import { useTranslation } from 'react-i18next';
 import { IMAGE_ERROR_CODES } from '../../../../../../shared/contracts/tools/image-read';
 import { READ_ERROR_CODES } from '../../../../../../shared/contracts/tools/read';
@@ -24,7 +25,7 @@ export function ReadImageRenderer(props: ToolRendererProps) {
     <ToolLayout
       {...props}
       renderer="read-image"
-      icon={<Image />}
+      icon={<ScrapbookIcon fallback={Image} name="read-image" />}
       kindLabel={t('chat.tools.readImage')}
       primaryText={
         path ? (

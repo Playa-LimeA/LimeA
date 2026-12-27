@@ -1,4 +1,5 @@
 import { GraduationCap } from 'lucide-react';
+import { ScrapbookIcon } from '../../../../components/scrapbook-icon';
 import { useTranslation } from 'react-i18next';
 import type { PopQuizInput } from '../../../../../../shared/contracts/tools/pop-quiz';
 import { QuizVerdict } from '../../pop-quiz-review';
@@ -16,7 +17,7 @@ export function PopQuizRenderer(props: ToolRendererProps) {
       <ToolLayout
         {...props}
         renderer="pop-quiz-grading"
-        icon={<GraduationCap />}
+        icon={<ScrapbookIcon name="review" fallback={GraduationCap} />}
         kindLabel={t('popQuiz.grading')}
         primaryText={t('popQuiz.questionCount', {
           count: savedGrades?.length ?? input.grades?.length ?? 0,
@@ -42,7 +43,7 @@ export function PopQuizRenderer(props: ToolRendererProps) {
     <ToolLayout
       {...props}
       renderer="pop-quiz"
-      icon={<GraduationCap />}
+      icon={<ScrapbookIcon name="knowledge" fallback={GraduationCap} />}
       kindLabel={t('popQuiz.toolName')}
       primaryText={t('popQuiz.questionCount', { count: input?.questions?.length ?? 0 })}
       renderContent={() => (

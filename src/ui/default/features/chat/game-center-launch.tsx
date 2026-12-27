@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Gamepad2 } from 'lucide-react';
+import { ScrapbookIcon } from '../../components/scrapbook-icon';
 import { useTranslation } from 'react-i18next';
 import type { DesktopApi } from '../../../../shared/contracts/app';
 import { Button } from '../../components/ui/button';
@@ -39,7 +40,7 @@ export function GameCenterLaunch({ services }: { services: DesktopApi }) {
         variant="ghost"
         size="sm"
       >
-        <Gamepad2 aria-hidden="true" />
+        <ScrapbookIcon name="game-center" fallback={Gamepad2} aria-hidden="true" />
         <span>{t('gameCenter.launch')}</span>
       </Button>
       {failed && (

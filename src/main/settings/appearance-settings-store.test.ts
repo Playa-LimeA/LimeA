@@ -8,6 +8,7 @@ import {
   APP_ICONS,
   DEFAULT_APPEARANCE_SETTINGS,
   DEFAULT_MARKDOWN_TYPOGRAPHY,
+  resolveThemeColors,
 } from '../../shared/contracts/appearance.ts';
 import { completeFirstLaunchSchema } from '../../shared/contracts/first-launch.ts';
 
@@ -142,6 +143,39 @@ test('legacy dark backgrounds survive light theme changes and restart', async ()
     await restarted.dispose();
   } finally {
     await store.dispose();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test('手账主题重启与首次引导更新保留两套自定义底色和原重点色', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'limea-appearance-'));
+  const filePath = join(directory, 'appearance.json');
+  const store = createAppearanceSettingsStore({ filePath });
+  const reopened = createAppearanceSettingsStore({ filePath });
+  try {
+    const saved = await store.save({
+      ...DEFAULT_APPEARANCE_SETTINGS,
+      colorScheme: 'scrapbook',
+      accentColorId: 'custom',
+      customAccentColor: '#e8ff08',
+      shellCanvasColor: '#004488',
+      lightThemeColors: { shellCanvasColor: '#ffedee' },
+    });
+    assert.deepEqual(await reopened.get(), saved);
+    const patched = await reopened.patch({ processAnimation: 'ring' });
+    assert.deepEqual(patched, { ...saved, processAnimation: 'ring' });
+    assert.equal(resolveThemeColors(patched).shellCanvasColor, '#fffcf6');
+    assert.equal(
+      resolveThemeColors({ ...patched, colorScheme: 'dark' }).shellCanvasColor,
+      '#004488',
+    );
+    assert.equal(
+      resolveThemeColors({ ...patched, colorScheme: 'light' }).shellCanvasColor,
+      '#ffedee',
+    );
+  } finally {
+    await store.dispose();
+    await reopened.dispose();
     await rm(directory, { recursive: true, force: true });
   }
 });

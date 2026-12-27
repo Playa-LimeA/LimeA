@@ -1,0 +1,356 @@
+/* 只在外沿、空会话和工具启动页露出点阵，正文、代码与终端保持平整的底色。 */
+:root[data-scrapbook] .workspace-root {
+  --ui-pane-radius: var(--ui-radius-lg);
+  --ui-mode-border: transparent;
+  --ui-mode-background: transparent;
+  --ui-mode-icon-size: var(--ui-icon-lg);
+  --ui-mode-foreground: var(--sb-ink);
+  --ui-mode-hover-foreground: var(--primary-ink);
+  background-image: var(--sb-dots);
+  background-size: 16px 16px;
+}
+
+:root[data-scrapbook] .cy-mode-switch__indicator {
+  box-shadow: 0 2px 0 color-mix(in oklab, var(--primary) 48%, var(--sb-ink));
+}
+:root[data-scrapbook] .cy-mode-switch__label {
+  font-weight: var(--ui-weight-semibold);
+}
+:root[data-scrapbook] .cy-mode-switch__label[data-active] .scrapbook-icon {
+  filter: drop-shadow(0 1px 0 var(--primary-foreground));
+}
+:root[data-scrapbook] .cy-mode-switch__control:has(:focus-visible) .cy-mode-switch__label {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+}
+:root[data-scrapbook] .cy-sidebar-toggle {
+  color: var(--sb-ink);
+}
+:root[data-scrapbook] .cy-sidebar-toggle rect {
+  fill: var(--sb-mint);
+}
+:root[data-scrapbook] .cy-sidebar-toggle[data-collapsed='true'] rect {
+  fill: var(--sb-paper);
+}
+
+/* 为外侧描线预留空间，左侧仍可拖动分隔条。 */
+:root[data-scrapbook] .workspace-layout[data-sidebar-collapsed='false'] > .workspace-main-panel {
+  padding-left: 1px;
+}
+:root[data-scrapbook] .workspace-content-layout {
+  border-radius: var(--ui-pane-radius);
+  box-shadow:
+    0 0 0 1px var(--sb-edge),
+    var(--sb-shadow);
+}
+:root[data-scrapbook] .workspace-chat {
+  background: var(--card);
+}
+:root[data-scrapbook] .workspace-chat:has(> .chat-welcome),
+:root[data-scrapbook] .details-launcher {
+  background-color: var(--sb-paper);
+  background-image: var(--sb-dots);
+  background-size: 16px 16px;
+}
+:root[data-scrapbook] .chat-header:not([data-welcome='true']),
+:root[data-scrapbook] .workspace-tabs-header {
+  background: var(--sb-paper);
+  border-bottom: 1px dashed var(--sb-line);
+}
+
+/* 侧栏导航保留标签和快捷键的原始顺序；胶带只落在两个短分组标题的底下。 */
+:root[data-scrapbook] .sidebar-action,
+:root[data-scrapbook] .sidebar-search input::placeholder {
+  color: var(--sb-ink);
+}
+:root[data-scrapbook] .sidebar-actions .scrapbook-icon {
+  width: 21px;
+  height: 21px;
+}
+:root[data-scrapbook] .workspace-sidebar {
+  container: scrapbook-sidebar / inline-size;
+}
+@container scrapbook-sidebar (width < 210px) {
+  :root[data-scrapbook] .sidebar-shortcut,
+  :root[data-scrapbook] .sidebar-view-switch-item > svg {
+    display: none;
+  }
+}
+:root[data-scrapbook] .sidebar-action-primary {
+  background: color-mix(in oklab, var(--sb-lavender) 45%, var(--card));
+  box-shadow:
+    inset 0 0 0 1px var(--sb-edge),
+    0 2px 0 var(--sb-line);
+  font-weight: var(--ui-weight-semibold);
+}
+:root[data-scrapbook] .sidebar-action-primary:hover {
+  background: var(--sb-lavender);
+}
+:root[data-scrapbook] .sidebar-search {
+  background: var(--card);
+  box-shadow: inset 0 0 0 1px var(--sb-line);
+}
+:root[data-scrapbook] .sidebar-search:focus-within {
+  box-shadow: inset 0 0 0 1px var(--primary);
+}
+:root[data-scrapbook] .sidebar-search input[data-slot='input'] {
+  height: 100%;
+  padding: 0;
+  border: none;
+  background: transparent;
+  box-shadow: none;
+}
+:root[data-scrapbook] .sidebar-view-switch {
+  background: var(--card);
+  box-shadow: inset 0 0 0 1px var(--sb-line);
+}
+:root[data-scrapbook] .sidebar-view-switch-item.is-active {
+  color: var(--primary-foreground);
+  background: var(--primary);
+}
+:root[data-scrapbook] :is(.sidebar-project-heading-toggle, .sidebar-list-label) {
+  position: relative;
+  isolation: isolate;
+  padding-inline: var(--ui-space-1) var(--ui-space-3);
+  font-weight: var(--ui-weight-semibold);
+  color: var(--sb-ink);
+}
+:root[data-scrapbook] :is(.sidebar-project-heading-toggle, .sidebar-list-label)::before {
+  position: absolute;
+  z-index: -1;
+  inset: -2px 0 -2px -4px;
+  background: url('../assets/scrapbook/tape/theater.svg') center/100% 100% no-repeat;
+  transform: rotate(-2deg);
+  pointer-events: none;
+  content: '';
+}
+:root[data-scrapbook] .sidebar-list-label::before {
+  background-image: url('../assets/scrapbook/tape/story.svg');
+  background-size: 100% auto;
+  transform: rotate(-1deg);
+}
+:root[data-scrapbook] .sidebar-list-label svg {
+  color: inherit;
+}
+:root[data-scrapbook] .sidebar-action[aria-current='page'],
+:root[data-scrapbook] .sidebar-session-item[data-selected='true'] .sidebar-session {
+  color: var(--sb-ink);
+  background: var(--accent);
+  box-shadow: inset 3px 0 0 var(--primary);
+}
+:root[data-scrapbook] .sidebar-footer {
+  border-top: 1px dashed var(--sb-line);
+}
+:root[data-scrapbook] :is(.sidebar-avatar, .chat-message-avatar) {
+  background: var(--card);
+  border-color: var(--sb-line);
+  box-shadow: 0 1px 0 var(--sb-line);
+}
+:root[data-scrapbook] .chat-message-avatar > .scrapbook-icon {
+  width: 76%;
+  height: 76%;
+}
+
+/* 矮窗口给输入框和角色名称留位置，卡片按可用高度等比缩小。仍由轮播组件
+   控制每页张数、对齐和缩放；附件和长输入超出窗口时仍可滚动。 */
+:root[data-scrapbook] .chat-welcome {
+  padding-block: clamp(12px, 8dvh - 40px, 28px);
+}
+:root[data-scrapbook] .chat-welcome .conversation-character[data-draft='true'] {
+  --conversation-character-lift: 0px;
+}
+:root[data-scrapbook] .character-carousel {
+  padding-bottom: 0;
+}
+:root[data-scrapbook] .character-carousel-details {
+  padding-bottom: clamp(12px, 8dvh - 40px, 36px);
+}
+:root[data-scrapbook] .character-carousel-slide {
+  max-width: clamp(96px, 43dvh - 170px, 220px);
+}
+:root[data-scrapbook] .character-carousel-navigation {
+  margin-top: 0;
+}
+
+/* 胶带避开头像，固定于相纸上沿。 */
+:root[data-scrapbook] .character-carousel-name {
+  background: linear-gradient(transparent 64%, var(--sb-yellow) 64% 92%, transparent 92%);
+}
+:root[data-scrapbook] .character-carousel-details::after {
+  flex: none;
+  width: 15px;
+  height: 21px;
+  margin: -10px -15px 0 0;
+  background: url('../assets/scrapbook/ornaments/ink-ticks.svg') center/contain no-repeat;
+  content: '';
+}
+:root[data-scrapbook] .character-tile-carousel {
+  border-color: var(--sb-line);
+  border-radius: var(--ui-radius-sm);
+  background: var(--card);
+  box-shadow: var(--sb-shadow);
+}
+:root[data-scrapbook] .character-tile-carousel:is(:hover, [aria-pressed='true']) {
+  border-color: var(--sb-edge);
+}
+:root[data-scrapbook] .character-tile-carousel::before {
+  position: absolute;
+  top: -10px;
+  left: 24%;
+  width: 52%;
+  height: 18px;
+  background: url('../assets/scrapbook/tape/lavender.svg') center/100% 100% no-repeat;
+  transform: rotate(-4deg);
+  pointer-events: none;
+  content: '';
+}
+:root[data-scrapbook] .character-carousel-slide:nth-child(3n + 2) .character-tile-carousel::before {
+  background-image: url('../assets/scrapbook/tape/art.svg');
+  transform: rotate(4deg);
+}
+:root[data-scrapbook] .character-carousel-slide:nth-child(3n) .character-tile-carousel::before {
+  background-image: url('../assets/scrapbook/tape/theater.svg');
+}
+:root[data-scrapbook] .character-tile-carousel .character-tile-art {
+  background: color-mix(in oklab, var(--sb-lavender) 32%, var(--card));
+  border-radius: var(--ui-radius-xs);
+}
+:root[data-scrapbook] .character-tile-carousel .character-avatar > .scrapbook-icon {
+  width: 90%;
+  height: 90%;
+  object-fit: contain;
+}
+:root[data-scrapbook] .conversation-greeting {
+  top: 0;
+  padding-block: clamp(8px, 4dvh - 18px, 20px);
+  font-weight: var(--ui-weight-semibold);
+  font-size: clamp(21px, 3.1dvh, 28px);
+  line-height: 1.32;
+}
+:root[data-scrapbook] .conversation-greeting-nickname {
+  background: linear-gradient(transparent 68%, var(--sb-mint) 68% 90%, transparent 90%);
+}
+@container chat-pane (width >= 600px) {
+  :root[data-scrapbook] .conversation-greeting::after {
+    display: inline-block;
+    width: 1.15em;
+    height: 1.15em;
+    vertical-align: top;
+    background: url('../assets/scrapbook/ornaments/twinkles.svg') center/contain no-repeat;
+    content: '';
+  }
+}
+
+/* 会话纸面。浅紫用户便笺与正文区分，内嵌引用继续沿用原有尺寸。 */
+:root[data-scrapbook] .chat-message-user [data-slot='bubble-content'] {
+  --primary-foreground: var(--sb-ink);
+  border-color: var(--sb-edge);
+  border-start-end-radius: var(--ui-radius-xs);
+  background: var(--accent);
+  color: var(--sb-ink);
+  box-shadow: 0 2px 0 var(--sb-line);
+}
+:root[data-scrapbook] .chat-message-copy .scrapbook-icon,
+:root[data-scrapbook] .workspace-tab-trigger .scrapbook-icon {
+  width: 16px;
+  height: 16px;
+}
+:root[data-scrapbook] .chat-process {
+  border-bottom: 1px dashed var(--sb-line);
+}
+:root[data-scrapbook] .chat-tool-icon .scrapbook-icon {
+  width: 100%;
+  height: 100%;
+  border-radius: 0;
+}
+:root[data-scrapbook] :is(.chat-tool-trigger, .chat-reasoning-trigger):hover {
+  background: var(--sb-paper);
+}
+:root[data-scrapbook] :is(.tool-approval-card, .ask-card, .chat-request-notice) {
+  border-color: var(--sb-edge);
+  box-shadow: var(--sb-shadow);
+}
+:root[data-scrapbook] .cy-input-queue {
+  border-color: var(--sb-line);
+  background: color-mix(in oklab, var(--sb-yellow) 22%, var(--card));
+}
+
+/* 不改变输入框、附件和队列的高度，避免影响长会话的滚动位置。 */
+:root[data-scrapbook] .chat-composer-frame {
+  box-shadow: var(--sb-shadow);
+}
+:root[data-scrapbook] .chat-composer-frame:has(.chat-composer-workspace) {
+  background: color-mix(in oklab, var(--sb-yellow) 38%, var(--card));
+  box-shadow:
+    inset 0 0 0 1px var(--sb-edge),
+    var(--sb-shadow);
+}
+:root[data-scrapbook] :is(.chat-composer-box, .side-chat-input) {
+  border-color: var(--sb-edge);
+  background: var(--card);
+}
+:root[data-scrapbook] .chat-composer-workspace .chat-workspace-button {
+  color: var(--sb-ink);
+}
+:root[data-scrapbook] .cy-composer-shell .chat-composer-select-trigger[data-slot='select-trigger'] {
+  background-color: transparent;
+  box-shadow: none;
+}
+:root[data-scrapbook]
+  .cy-composer-shell
+  .chat-composer-select-trigger:is(:hover, [data-state='open']) {
+  background-color: var(--accent);
+}
+:root[data-scrapbook]
+  .cy-composer__actions
+  :is(.ant-sender-actions-btn, .conversation-command-send) {
+  background: var(--sb-yellow);
+  border-radius: var(--ui-radius-md);
+  box-shadow:
+    inset 0 0 0 1px var(--sb-edge),
+    0 2px 0 var(--sb-edge);
+}
+:root[data-scrapbook]
+  .cy-composer__actions
+  :is(.ant-sender-actions-btn, .conversation-command-send):enabled:hover {
+  background: var(--sb-mint);
+}
+:root[data-scrapbook]
+  .cy-composer__actions
+  :is(.ant-sender-actions-btn, .conversation-command-send):disabled {
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--sb-line);
+  opacity: 0.55;
+}
+:root[data-scrapbook] .cy-composer__actions img.scrapbook-icon {
+  width: var(--ui-icon-lg);
+  height: var(--ui-icon-lg);
+}
+:root[data-scrapbook] .side-chat-input textarea[data-slot='textarea'] {
+  padding: var(--ui-space-1-5);
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+/* 右侧标签和启动页，不覆盖文件预览、终端、浏览器和插件内容。 */
+:root[data-scrapbook] .workspace-tab:has([data-state='active']) {
+  border-color: var(--sb-line);
+  background: var(--accent);
+}
+:root[data-scrapbook]
+  .workspace-tabs-list[data-slot='tabs-list']
+  .workspace-tab-trigger[data-slot='tabs-trigger'] {
+  background: transparent;
+  color: var(--sb-ink);
+  box-shadow: none;
+}
+:root[data-scrapbook] .details-launcher .details-launcher-entry {
+  background: var(--card);
+  border-color: var(--sb-line);
+  box-shadow: 0 2px 0 var(--sb-line);
+}
+:root[data-scrapbook] .details-launcher .details-launcher-entry:hover {
+  background: var(--accent);
+  border-color: var(--sb-edge);
+}

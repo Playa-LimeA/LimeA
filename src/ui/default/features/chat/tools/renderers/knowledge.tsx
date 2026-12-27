@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { BookOpenText } from 'lucide-react';
+import { ScrapbookIcon } from '../../../../components/scrapbook-icon';
 import { useTranslation } from 'react-i18next';
 import type { ToolResult } from '../../../../../../shared/contracts/tools/tool';
 import { ToolInput, ToolOutput } from '../../../../components/ai-elements/tool';
@@ -58,7 +59,7 @@ export function KnowledgeRenderer(props: ToolRendererProps) {
   return (
     <ToolLayout
       {...props}
-      icon={<BookOpenText />}
+      icon={<ScrapbookIcon fallback={BookOpenText} name="knowledge" />}
       renderer="knowledge"
       kindLabel={t('settings.knowledgeBase')}
       primaryText={result?.summary ?? props.view.name}

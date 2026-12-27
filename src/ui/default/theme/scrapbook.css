@@ -1,0 +1,151 @@
+/* 共享浅色的语法高亮和状态语义。纸面三色由 resolveThemeColors 同步给窗口和渲染层。 */
+:root[data-scrapbook] {
+  --sb-paper: var(--shell-canvas);
+  --sb-ink: #302d4e;
+  --sb-line: #d5cfdd;
+  --sb-edge: #635d80;
+  --sb-lavender: #cdc6ff;
+  --sb-mint: #a9e7db;
+  --sb-yellow: #ffe09a;
+  --sb-dots: radial-gradient(circle, #e9e3dc 1px, transparent 1.15px);
+  --sb-shadow: 0 2px 0 #e3dce0;
+  --foreground: var(--sb-ink);
+  --sidebar: var(--sb-paper);
+  --surface: #f7f4ef;
+  --surface-raised: #fff;
+  --surface-hover: #eeeaff;
+  --card: #fff;
+  --popover: #fffefb;
+  --secondary: #f2effb;
+  --muted: #f2eff5;
+  --accent: #ebe7ff;
+  --input: #aca5bd;
+  --border: var(--sb-line);
+  --border-subtle: #e8e3e8;
+  --muted-foreground: #635e78;
+  --subtle-foreground: #6c657d;
+  --primary: #5752d4;
+  --primary-foreground: #fff;
+  --primary-ink: #4843bc;
+  --ui-accent-ring: #8d84f4;
+  --ui-reasoning-peak: #9e61df;
+  --ui-scrollbar-thumb: #a8a1ba;
+  --ui-shadow-popover: 0 3px 0 #40347526, 0 8px 18px #302d4e10;
+  --ui-shadow-dialog: 0 4px 0 #554f77, 0 14px 36px #302d4e21;
+  --ui-shadow-control: var(--sb-shadow);
+  --ui-shadow-soft: 0 2px 0 #40347518;
+  --ui-overlay-scrim: rgb(48 45 78 / 26%);
+  --ui-radius-sm: 7px;
+  --ui-radius-md: 9px;
+  --ui-radius-lg: 14px;
+}
+
+.scrapbook-icon {
+  display: inline-block;
+  flex: none;
+  object-fit: contain;
+  vertical-align: middle;
+  pointer-events: none;
+  user-select: none;
+}
+
+/* 仅突出有实体底色的操作。工具行的无框按钮和链接保持原有密度。 */
+:root[data-scrapbook] [data-slot='button']:is(:not([data-variant]), [data-variant='default']) {
+  box-shadow: 0 2px 0 #393586;
+}
+:root[data-scrapbook] [data-slot='button'][data-variant='destructive'] {
+  box-shadow: 0 2px 0 color-mix(in srgb, var(--destructive) 65%, var(--sb-ink));
+}
+:root[data-scrapbook] [data-slot='button'][data-variant='secondary'] {
+  box-shadow:
+    inset 0 0 0 1px var(--sb-line),
+    0 2px 0 var(--sb-line);
+}
+:root[data-scrapbook]
+  [data-slot='button'][data-variant='outline']:not(
+    [aria-pressed='true'],
+    [aria-selected='true'],
+    [aria-invalid='true']
+  ) {
+  border-color: var(--input);
+  box-shadow: var(--sb-shadow);
+}
+:root[data-scrapbook]
+  [data-slot='button']:not([data-variant='ghost'], [data-variant='link']):is(:active, :disabled) {
+  box-shadow: none;
+}
+
+:root[data-scrapbook]
+  :is([data-slot='input'], [data-slot='textarea'], [data-slot='select-trigger']):not(
+    [aria-invalid='true']
+  ) {
+  border-color: var(--input);
+  background-color: var(--card);
+  box-shadow: 0 1px 0 #302d4e12;
+}
+:root[data-scrapbook]
+  [data-slot='select-trigger']:not(:disabled, [aria-invalid='true']):is(
+    :hover,
+    [data-state='open']
+  ) {
+  border-color: var(--sb-edge);
+}
+:root[data-scrapbook] [data-slot='switch'] {
+  border-color: var(--sb-edge);
+  box-shadow: 0 1px 0 var(--sb-line);
+}
+:root[data-scrapbook] [data-slot='switch'][data-state='unchecked'] {
+  background-color: var(--muted);
+}
+:root[data-scrapbook] [data-slot='switch-thumb'] {
+  background-color: var(--card);
+  box-shadow: inset 0 0 0 1px var(--sb-edge);
+}
+:root[data-scrapbook] [data-slot='slider-thumb'] {
+  background-color: var(--sb-yellow);
+  border-color: var(--sb-ink);
+  box-shadow: 0 1px 0 var(--sb-ink);
+}
+:root[data-scrapbook] [data-slot='slider-track'] {
+  background-color: var(--sb-line);
+}
+:root[data-scrapbook]
+  [data-slot='tabs-list'][data-variant='default']
+  [data-slot='tabs-trigger'][data-state='active'] {
+  background: var(--card);
+  border-color: var(--sb-line);
+  color: var(--primary-ink);
+  box-shadow: 0 1px 0 var(--sb-edge);
+}
+
+/* 浮层可能挂在 body 下，以根标记为准。 */
+:root[data-scrapbook]
+  :is(
+    [data-slot='popover-content'],
+    [data-slot='select-content'],
+    [data-slot='context-menu-content'],
+    .lui-dropdown-popover,
+    .chat-model-menu-content,
+    .chat-model-menu-subcontent,
+    .sidebar-profile-menu
+  ) {
+  border-color: var(--sb-edge);
+  box-shadow: var(--ui-shadow-popover);
+}
+:root[data-scrapbook] [data-slot='dialog-content'] {
+  background-color: var(--popover);
+  border-color: var(--sb-edge);
+  box-shadow: var(--ui-shadow-dialog);
+}
+:root[data-scrapbook] .sidebar-profile-menu-subitem[data-state='checked'] {
+  color: var(--primary-ink);
+  font-weight: var(--ui-weight-semibold);
+}
+:root[data-scrapbook] :is(button, a, [role='slider'], [role='tab'], [role='switch']):focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+:root[data-scrapbook]
+  :is([data-slot='input'], [data-slot='textarea']):focus-visible:not([aria-invalid='true']) {
+  border-color: var(--primary);
+}

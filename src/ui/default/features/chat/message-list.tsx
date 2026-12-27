@@ -21,6 +21,7 @@ import {
   UserRound,
   type LucideIcon,
 } from 'lucide-react';
+import { ScrapbookIcon } from '../../components/scrapbook-icon';
 import { useTranslation } from 'react-i18next';
 import { Bubble, BubbleContent } from '../../components/ui/bubble';
 import { Button } from '../../components/ui/button';
@@ -509,7 +510,12 @@ export function MessageList({
                   ) : variant === 'subagent' ? (
                     <details className="subagent-assignment">
                       <summary>
-                        <Bot aria-hidden="true" className="size-icon-sm" />
+                        <ScrapbookIcon
+                          name="subagent"
+                          fallback={Bot}
+                          aria-hidden="true"
+                          className="size-icon-sm"
+                        />
                         {t('subagents.assignment')}
                       </summary>
                       <div className="chat-message-bubble">{message.content}</div>
@@ -708,7 +714,12 @@ function MessageActions({
         {copied ? (
           <Check aria-hidden="true" className="size-icon-sm" />
         ) : (
-          <Copy aria-hidden="true" className="size-icon-sm" />
+          <ScrapbookIcon
+            name="copy-message"
+            fallback={Copy}
+            aria-hidden="true"
+            className="size-icon-sm"
+          />
         )}
       </button>
       {extraActions.map(({ key, label, Icon, onClick }) => (

@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { ScrapbookIcon, type ScrapbookIconName } from '../../components/scrapbook-icon';
 import { Button } from '../../components/ui/button';
 import modelContextProtocol from '../../assets/model-vendors/model-context-protocol.svg?url';
 
@@ -57,6 +58,31 @@ export type SettingsPageId =
   | 'characters'
   | 'character-market'
   | 'plugin-market';
+
+const pageIcons: Record<SettingsPageId, ScrapbookIconName> = {
+  general: 'general',
+  appearance: 'appearance',
+  models: 'models',
+  characters: 'characters',
+  moments: 'moments',
+  'moments-members': 'moments',
+  'character-market': 'character-market',
+  preferences: 'preferences',
+  memory: 'memory',
+  subagents: 'subagent',
+  'plugin-market': 'plugin-market',
+  plugins: 'plugins',
+  mcp: 'mcp',
+  skills: 'skill',
+  browser: 'browser-control',
+  company: 'company',
+  knowledge: 'knowledge',
+  services: 'services',
+  speech: 'speech-synthesis',
+  usage: 'usage-stats',
+  profile: 'profile',
+  disclaimer: 'disclaimer',
+};
 
 export function SettingsSidebar({
   onBack,
@@ -210,18 +236,24 @@ export function SettingsSidebar({
       title={item.page ? undefined : t('chat.comingSoon')}
       variant="ghost"
     >
-      {item.iconSrc ? (
-        <span
-          aria-hidden="true"
-          className="settings-nav-brand-icon size-icon-md"
-          style={{
-            maskImage: `url("${item.iconSrc}")`,
-            WebkitMaskImage: `url("${item.iconSrc}")`,
-          }}
-        />
-      ) : item.icon ? (
-        <item.icon aria-hidden="true" className="size-icon-md" strokeWidth={1.7} />
-      ) : null}
+      <ScrapbookIcon
+        aria-hidden="true"
+        className="size-icon-md"
+        name={item.page ? pageIcons[item.page] : 'connect-phone'}
+        {...(item.icon ? { fallback: item.icon } : {})}
+        strokeWidth={1.7}
+      >
+        {item.iconSrc && (
+          <span
+            aria-hidden="true"
+            className="settings-nav-brand-icon size-icon-md"
+            style={{
+              maskImage: `url("${item.iconSrc}")`,
+              WebkitMaskImage: `url("${item.iconSrc}")`,
+            }}
+          />
+        )}
+      </ScrapbookIcon>
       <span>{item.label}</span>
     </Button>
   );

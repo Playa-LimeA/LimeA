@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { ArrowUp, Check, SquareUserRound, UsersRound } from 'lucide-react';
 import { ContextMenu } from 'radix-ui';
 import { useTranslation } from 'react-i18next';
+import { ScrapbookIcon } from '../../components/scrapbook-icon';
 import type { MessageAttachment } from '../../../../shared/contracts/attachments';
 import { CharacterAvatar } from '../../components/character-avatar';
 import { Button } from '../../components/ui/button';
@@ -531,7 +532,7 @@ export function TeamChat({
             title={sendLabel}
             disabled={!canSend}
           >
-            <ArrowUp aria-hidden="true" />
+            <ScrapbookIcon name="send-message" fallback={ArrowUp} aria-hidden="true" />
           </button>
         </div>
         {feedback && <small>{feedback}</small>}

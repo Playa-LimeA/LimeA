@@ -1,6 +1,7 @@
 import { builtinToolInput } from '../types';
 import { useEffect, useState } from 'react';
 import { Search } from 'lucide-react';
+import { ScrapbookIcon } from '../../../../components/scrapbook-icon';
 import { useTranslation } from 'react-i18next';
 import { ToolLayout } from '../tool-layout';
 import type { ToolRendererProps } from '../types';
@@ -75,7 +76,7 @@ export function WebSearchRenderer(props: ToolRendererProps) {
     <ToolLayout
       {...props}
       renderer="web-search"
-      icon={<Search />}
+      icon={<ScrapbookIcon fallback={Search} name="web-search" />}
       kindLabel={t('webSearch.title')}
       primaryText={input?.query ?? t('chat.tools.waitingInput')}
       title={input?.query}

@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32" class="sb-alarm"
+     fill="none" stroke="#393359" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round">
+  <style>
+    .sb-alarm .switch { display: none; cursor: pointer; }
+    .sb-alarm:root .to-alarm { display: inline; }
+    .sb-alarm:root #sb-alarm:target ~ .to-alarm { display: none; }
+    .sb-alarm:root #sb-alarm:target ~ .to-idle { display: inline; }
+    .sb-alarm .ears, .sb-alarm .clock { transform-origin: 16px 17.4px; }
+    @keyframes sb-alarm-ears {
+      0%, 58%, 100% { transform: none; }
+      8%, 24%, 40% { transform: translateY(-.7px) rotate(7deg); }
+      16%, 32%, 48% { transform: translateY(-.7px) rotate(-7deg); }
+    }
+    @keyframes sb-alarm-clock {
+      0%, 58%, 100% { transform: none; }
+      10%, 26%, 42% { transform: rotate(-4deg); }
+      18%, 34%, 50% { transform: rotate(4deg); }
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      .sb-alarm #sb-alarm:target ~ .ears,
+      .sb-alarm[data-alarm="true"] .ears,
+      .sb-alarm[data-active="true"] .ears,
+      .sb-alarm.ringing .ears,
+      [aria-pressed="true"] > .sb-alarm .ears {
+        animation: sb-alarm-ears var(--alarm-speed, 1.4s) ease-in-out infinite;
+      }
+      .sb-alarm #sb-alarm:target ~ .clock,
+      .sb-alarm[data-alarm="true"] .clock,
+      .sb-alarm[data-active="true"] .clock,
+      .sb-alarm.ringing .clock,
+      [aria-pressed="true"] > .sb-alarm .clock {
+        animation: sb-alarm-clock var(--alarm-speed, 1.4s) ease-in-out infinite;
+      }
+    }
+  </style>
+  <g id="sb-idle"/>
+  <g id="sb-alarm"/>
+  <g class="feet">
+    <path d="M9.7 25 L7.4 28.8 M22.3 25 L24.6 28.8"/>
+  </g>
+  <g class="ears">
+    <path d="M16 9 V4.2 M13.5 4.2 H18.5"/>
+    <path d="M3.6 13 C-1.1 7.9 6.8 0 12 4.7 Z M28.4 13 C33.1 7.9 25.2 0 20 4.7 Z" fill="#ff907e"/>
+  </g>
+  <g class="clock">
+    <circle cx="16" cy="17.4" r="10.9" fill="#ffce62"/>
+    <circle cx="16" cy="17.4" r="8.1" fill="#fffaf0" stroke="none"/>
+    <path d="M16 12 V17.4 L20.2 19.9"/>
+    <circle cx="16" cy="17.4" r="1.55" fill="#ff8976" stroke-width="1"/>
+  </g>
+  <a class="switch to-alarm" href="#sb-alarm" aria-label="开始闹钟响铃动画">
+    <rect width="32" height="32" fill="transparent" stroke="none"/>
+  </a>
+  <a class="switch to-idle" href="#sb-idle" aria-label="停止闹钟响铃动画">
+    <rect width="32" height="32" fill="transparent" stroke="none"/>
+  </a>
+</svg>

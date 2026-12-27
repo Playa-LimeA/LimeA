@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Archive } from 'lucide-react';
+import { ScrapbookIcon } from '../../../../components/scrapbook-icon';
 import { useTranslation } from 'react-i18next';
 import type { ContextArchiveResult } from '../../../../../../shared/contracts/tools/context-archive';
 import { ToolInput, ToolOutput } from '../../../../components/ai-elements/tool';
@@ -57,7 +58,7 @@ export function ContextArchiveRenderer(props: ToolRendererProps) {
   return (
     <ToolLayout
       {...props}
-      icon={<Archive />}
+      icon={<ScrapbookIcon fallback={Archive} name="compact-context" />}
       renderer="context-archive"
       kindLabel={t('contextArchive.title')}
       primaryText={result?.summary ?? t('contextArchive.reading')}

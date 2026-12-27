@@ -1,4 +1,5 @@
 import { Circle, CircleCheck, CircleDot, ListChecks } from 'lucide-react';
+import { ScrapbookIcon } from '../../../../components/scrapbook-icon';
 import { useTranslation } from 'react-i18next';
 import { ToolLayout } from '../tool-layout';
 import type { ToolRendererProps } from '../types';
@@ -19,7 +20,7 @@ export function TodoRenderer(props: ToolRendererProps) {
   return (
     <ToolLayout
       {...props}
-      icon={<ListChecks />}
+      icon={<ScrapbookIcon fallback={ListChecks} name="todo" />}
       kindLabel={t('chat.tools.todo')}
       primaryText={progress}
       renderer="todo"
