@@ -74,7 +74,7 @@
 
 ### 3.4 资源
 
-插图 `src/ui/default/assets/first-launch/twilight-train.webp` 随应用打包。`alt`（图片替代文字）为空，由相邻标题和文案提供页面语义。插图的版权与再分发许可有待确认。
+插图 `src/ui/default/assets/profile-covers/02-blackout.webp` 随应用打包。`alt`（图片替代文字）为空，由相邻标题和文案提供页面语义。插图的版权与再分发许可有待确认。
 
 ### 3.5 组件复用
 

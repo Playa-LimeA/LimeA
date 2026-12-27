@@ -3,17 +3,13 @@ import { createRoot } from 'react-dom/client';
 import { ImageGallery } from 'limea-image-generation-preview';
 import 'limea-image-generation-preview/styles.css';
 import './demo.css';
-import clover from '../../src/ui/default/assets/profile-covers/03-clover-letter.webp';
-import train from '../../src/ui/default/assets/profile-covers/02-twilight-train.webp';
-import soda from '../../src/ui/default/assets/profile-covers/01-lime-soda.webp';
+import blackout from '../../src/ui/default/assets/profile-covers/02-blackout.webp';
 import hotaru from '../../docs/assets/readme/avatar/hotaru.png';
 import playa from '../../docs/assets/readme/avatar/playa.png';
 
 const samples = [
-  { name: '三叶草来信', source: clover },
-  { name: '暮色列车', source: train },
+  { name: '狼人杀之夜', source: blackout },
   { name: '角色头像', source: hotaru },
-  { name: '青柠汽水', source: soda },
   { name: '角色肖像', source: playa },
 ];
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));

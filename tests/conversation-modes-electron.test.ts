@@ -4832,7 +4832,7 @@ test('模式侧栏、草稿、后台流式回复、共享面板与重启回放',
         .getAttribute('aria-current'),
       'page',
     );
-    const picture = resolve('src/ui/default/assets/profile-covers/02-twilight-train.webp');
+    const picture = resolve('src/ui/default/assets/profile-covers/02-blackout.webp');
     const openProfile = visible().getByRole('button', { name: /^公司资料/ });
     await openProfile.click();
     await visible().locator('input[type=file][aria-label="公司图标"]').setInputFiles(picture);

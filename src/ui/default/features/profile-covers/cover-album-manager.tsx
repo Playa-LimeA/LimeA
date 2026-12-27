@@ -23,12 +23,6 @@ import {
 } from './cover-album';
 import './cover-album-manager.css';
 
-const coverTitles: Record<string, 'soda' | 'train' | 'letter'> = {
-  soda: 'soda',
-  train: 'train',
-  letter: 'letter',
-};
-
 export function CoverAlbumManager({
   album,
   onOpenChange,
@@ -185,7 +179,7 @@ export function CoverAlbumManager({
             </div>
             <ol className="cover-album-list">
               {entries.map((entry, index) => {
-                const name = entry.name ?? t(coverTitles[entry.id] ?? 'legacy');
+                const name = entry.name ?? t(entry.image ? 'legacy' : 'blackout');
                 const switchId = `${switchGroupId}-${entry.id}`;
                 return (
                   <li key={entry.id}>

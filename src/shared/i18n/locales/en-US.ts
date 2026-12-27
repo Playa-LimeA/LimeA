@@ -3093,9 +3093,7 @@ export const enUS = {
         carousel: 'Cover album',
         previous: 'Previous cover',
         next: 'Next cover',
-        soda: 'Lime Soda Stand',
-        train: 'Twilight Train',
-        letter: 'Clover Letter',
+        blackout: 'Werewolf Game Night',
         legacy: 'Previous cover',
         description:
           'Turn on the covers you want to show on your profile and in Moments. They play in order. Turn on just one for a fixed cover.',

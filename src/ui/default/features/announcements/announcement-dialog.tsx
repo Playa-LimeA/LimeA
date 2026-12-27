@@ -2,7 +2,7 @@ import { Clock, RefreshCw, X } from 'lucide-react';
 import { Suspense, useEffect, useLayoutEffect, useRef } from 'react';
 import type { RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
-import announcementCover from '../../assets/profile-covers/03-clover-letter.webp';
+import announcementCover from '../../assets/profile-covers/02-blackout.webp';
 import { Button } from '../../components/ui/button';
 import {
   Dialog,

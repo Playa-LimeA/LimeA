@@ -72,11 +72,11 @@
 
 /* 欢迎页 */
 .first-launch-root[data-step='welcome'] .first-launch-window-frame {
-  height: 52%;
   margin: var(--ui-space-12) var(--ui-space-10) 0;
 }
 .first-launch-root[data-step='welcome'] .first-launch-window-view {
-  object-position: 60% 32%;
+  height: auto;
+  max-height: 52dvh;
 }
 .first-launch-root[data-step='welcome'] .first-launch-rail {
   margin: var(--ui-space-6) var(--ui-space-12) 0;
@@ -218,7 +218,7 @@
   align-items: end;
   padding: var(--ui-space-12) var(--ui-space-12) var(--ui-space-5);
 }
-/* 每一站的车窗小景：同一张图按站点平移，像列车在前进。 */
+/* 三个小窗依次取景于左侧玩偶、中间牌桌和右侧雨窗。 */
 .first-launch-window-strip {
   grid-area: window;
   align-self: stretch;
@@ -227,17 +227,21 @@
   border-radius: 18px;
 }
 .first-launch-window-strip .first-launch-window-view {
-  object-position: var(--first-launch-window-x, 20%) 40%;
-  transition: object-position 620ms cubic-bezier(0.22, 1, 0.36, 1);
+  object-position: var(--first-launch-window-x, 50%) center;
+  transform-origin: var(--first-launch-window-x, 50%) 64%;
+  transform: scale(var(--first-launch-window-zoom, 1));
+  transition-property: object-position, transform-origin, transform;
+  transition-duration: 620ms;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+.first-launch-root:is([data-step='profile'], [data-step='work']) {
+  --first-launch-window-zoom: 1.55;
 }
 .first-launch-root[data-step='profile'] {
-  --first-launch-window-x: 8%;
-}
-.first-launch-root[data-step='interface'] {
-  --first-launch-window-x: 34%;
+  --first-launch-window-x: 0%;
 }
 .first-launch-root[data-step='work'] {
-  --first-launch-window-x: 62%;
+  --first-launch-window-x: 100%;
 }
 .first-launch-step-header .first-launch-rail {
   grid-area: rail;
@@ -277,9 +281,6 @@
 }
 .first-launch-arrival-window {
   height: clamp(160px, 43dvh, 300px);
-}
-.first-launch-arrival-window .first-launch-window-view {
-  object-position: 84% 45%;
 }
 .first-launch-arrival-copy {
   display: grid;

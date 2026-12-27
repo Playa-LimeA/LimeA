@@ -2,40 +2,54 @@ import { createStore, get, update } from 'idb-keyval';
 import { useSyncExternalStore } from 'react';
 import { z } from 'zod';
 import { prepareImagePreview } from '../../components/prepare-image-preview';
-import soda from '../../assets/profile-covers/01-lime-soda.webp';
-import train from '../../assets/profile-covers/02-twilight-train.webp';
-import letter from '../../assets/profile-covers/03-clover-letter.webp';
+import blackout from '../../assets/profile-covers/02-blackout.webp';
 
-const builtinImages = new Map([
-  ['soda', soda],
-  ['train', train],
-  ['letter', letter],
-]);
-export const fallbackCover = soda;
+// 沿用旧封面 ID，保留本机相册中已有的顺序和开关。
+const builtinId = 'train';
+export const fallbackCover = blackout;
 const store = createStore('limea-profile-covers', 'albums');
 const legacyKey = 'limea.profile.cover';
 const imageSchema = z
   .string()
   .max(1024 * 1024)
   .startsWith('data:image/webp;base64,');
-const entrySchema = z
-  .object({
-    id: z.string().min(1),
-    enabled: z.boolean(),
-    name: z.string().optional(),
-    image: imageSchema.optional(),
-  })
-  .refine((entry) => (builtinImages.has(entry.id) ? entry.image === undefined : !!entry.image));
-export type CoverEntry = z.infer<typeof entrySchema>;
-const entriesSchema = z.array(entrySchema).refine((entries) => {
-  const ids = new Set(entries.map((entry) => entry.id));
-  return (
-    ids.size === entries.length &&
-    [...builtinImages.keys()].every((id) => ids.has(id)) &&
-    entries.some((entry) => entry.enabled)
-  );
+const entrySchema = z.object({
+  id: z.string().min(1),
+  enabled: z.boolean(),
+  name: z.string().optional(),
+  image: imageSchema.optional(),
 });
-const albumSchema = z.object({ revision: z.number().int().positive(), entries: entriesSchema });
+export type CoverEntry = z.infer<typeof entrySchema>;
+
+function albumSchemaFor(builtinIds: string[]) {
+  return z.object({
+    revision: z.number().int().positive(),
+    entries: z.array(entrySchema).refine((entries) => {
+      const ids = new Set(entries.map((entry) => entry.id));
+      return (
+        ids.size === entries.length &&
+        builtinIds.every((id) => ids.has(id)) &&
+        entries.every((entry) =>
+          builtinIds.includes(entry.id) ? entry.image === undefined : !!entry.image,
+        ) &&
+        entries.some((entry) => entry.enabled)
+      );
+    }),
+  });
+}
+
+const albumSchema = albumSchemaFor([builtinId]);
+// 旧相册只在读取时过滤已下架的内置图，等用户保存时再写入新列表。
+const storedAlbumSchema = z.union([
+  albumSchema,
+  albumSchemaFor(['soda', builtinId, 'letter']).transform(({ revision, entries }) => {
+    const kept = entries.filter((entry) => entry.id === builtinId || entry.image !== undefined);
+    if (!kept.some((entry) => entry.enabled)) {
+      kept.find((entry) => entry.id === builtinId)!.enabled = true;
+    }
+    return { revision, entries: kept };
+  }),
+]);
 type CoverAlbum = {
   revision: number;
   entries: CoverEntry[];
@@ -43,11 +57,11 @@ type CoverAlbum = {
 };
 
 export function defaultCoverEntries(): CoverEntry[] {
-  return [...builtinImages.keys()].map((id) => ({ id, enabled: true }));
+  return [{ id: builtinId, enabled: true }];
 }
 
 export function coverSrc(entry: CoverEntry): string {
-  return builtinImages.get(entry.id) ?? entry.image ?? soda;
+  return entry.image ?? fallbackCover;
 }
 
 function initialEntries(): CoverEntry[] {
@@ -78,7 +92,9 @@ export async function refreshCoverAlbum(): Promise<void> {
     const stored = await get<unknown>('profile', store);
     if (read !== latestRead) return;
     const album =
-      stored === undefined ? { revision: 0, entries: initialEntries() } : albumSchema.parse(stored);
+      stored === undefined
+        ? { revision: 0, entries: initialEntries() }
+        : storedAlbumSchema.parse(stored);
     publish({ ...album, status: 'ready' });
   } catch (error) {
     if (read === latestRead && previous === snapshot) publish({ ...snapshot, status: 'error' });
@@ -121,7 +137,7 @@ export async function saveCoverAlbum(
     await update<unknown>(
       'profile',
       (stored) => {
-        const revision = stored === undefined ? 0 : albumSchema.parse(stored).revision;
+        const revision = stored === undefined ? 0 : storedAlbumSchema.parse(stored).revision;
         if (revision !== expectedRevision) throw new Error('conflict');
         return next;
       },

@@ -57,7 +57,7 @@
 - 提交失败时保留草稿，头像失效时返回「关于你」重新选择，其他错误在当前步骤的操作栏提示并允许重试。
 - 「抵达」页显示「基础项已配置完成」，提示在「设置 → 模型设置」添加模型后与角色聊天，并提供「进入工作区」按钮。
 
-横幅插图为 `src/ui/default/assets/first-launch/twilight-train.webp`，随应用打包，不联网加载。
+横幅与个人资料相册共用「狼人杀之夜」插图（`src/ui/default/assets/profile-covers/02-blackout.webp`），随应用打包，不联网加载。
 
 ## 提交字段
 

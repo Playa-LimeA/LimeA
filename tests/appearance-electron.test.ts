@@ -73,6 +73,40 @@ async function openProfile(page: Page) {
   await page.getByTestId('usage-heatmap').waitFor();
 }
 
+async function seedPreviousCoverAlbum(page: Page, enabled: string[]) {
+  await page.evaluate(async (selection) => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 1600;
+    canvas.height = 450;
+    const ctx = canvas.getContext('2d')!;
+    const custom = (id: string, color: string) => {
+      ctx.fillStyle = color;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      return { id, name: id, image: canvas.toDataURL('image/webp') };
+    };
+    const entries = [
+      { id: 'soda' },
+      custom('晨光', 'gold'),
+      { id: 'train' },
+      { id: 'letter' },
+      custom('晚霞', 'salmon'),
+    ].map((entry) => ({ ...entry, enabled: selection.includes(entry.id) }));
+    await new Promise<void>((resolve, reject) => {
+      const open = indexedDB.open('limea-profile-covers');
+      open.onupgradeneeded = () => open.result.createObjectStore('albums');
+      open.onerror = () => reject(open.error);
+      open.onsuccess = () => {
+        const db = open.result;
+        const tx = db.transaction('albums', 'readwrite');
+        tx.objectStore('albums').put({ revision: 7, entries }, 'profile');
+        tx.oncomplete = () => resolve();
+        tx.onabort = () => reject(tx.error);
+        db.close();
+      };
+    });
+  }, enabled);
+}
+
 test('个人资料独占活动热力图，封面与昵称跨模式和重启保留', { timeout: 90_000 }, async () => {
   const userData = await mkdtemp(join(tmpdir(), 'limea-profile-page-'));
   let application: ElectronApplication | undefined;
@@ -90,7 +124,8 @@ test('个人资料独占活动热力图，封面与昵称跨模式和重启保�
       '偏爱模型—',
     ]);
     const cover = profile.locator('.profile-cover');
-    await profile.locator('.profile-cover[data-cover-count="3"][data-cover-id="soda"]').waitFor();
+    await profile.locator('.profile-cover[data-cover-count="1"][data-cover-id="train"]').waitFor();
+    assert.equal(await cover.getByRole('button', { name: '下一张封面' }).count(), 0);
     const actions = profile.locator('.profile-cover-actions');
     const fadeSeconds = () =>
       actions.evaluate((element) => parseFloat(getComputedStyle(element).transitionDuration));
@@ -151,16 +186,15 @@ test('个人资料独占活动热力图，封面与昵称跨模式和重启保�
     await manageCover.click();
     const included = (name: string) => album.getByRole('switch', { name, exact: true });
     const save = album.getByRole('button', { name: '保存', exact: true });
-    await included('青柠汽水铺').press('Space');
-    assert.equal(await included('青柠汽水铺').isChecked(), false);
+    await included('狼人杀之夜').press('Space');
+    assert.equal(await included('狼人杀之夜').isChecked(), false);
     await album.getByRole('button', { name: '取消', exact: true }).click();
     await album.waitFor({ state: 'hidden' });
     await cover.hover();
     await manageCover.click();
-    assert.equal(await included('青柠汽水铺').isChecked(), true);
-    await album.getByText('青柠汽水铺', { exact: true }).click();
-    assert.equal(await included('青柠汽水铺').isChecked(), false);
-    for (const name of ['黄昏列车', '四叶草来信']) await included(name).click();
+    assert.equal(await included('狼人杀之夜').isChecked(), true);
+    await album.getByText('狼人杀之夜', { exact: true }).click();
+    assert.equal(await included('狼人杀之夜').isChecked(), false);
     assert.equal(await save.isDisabled(), true);
     const file = album.locator('input[type=file]');
     await file.setInputFiles({
@@ -169,7 +203,7 @@ test('个人资料独占活动热力图，封面与昵称跨模式和重启保�
       buffer: Buffer.from('broken'),
     });
     await album.getByRole('alert').waitFor();
-    assert.equal(await album.getByRole('switch').count(), 3);
+    assert.equal(await album.getByRole('switch').count(), 1);
     const picker = page.waitForEvent('filechooser');
     await album.getByRole('button', { name: '添加图片', exact: true }).click();
     const buffer = await readFile(join(project, 'tests', 'fixtures', 'test-image.png'));
@@ -234,7 +268,9 @@ test('个人资料独占活动热力图，封面与昵称跨模式和重启保�
     assert.equal(await restoredAlbum.getByRole('switch', { name: '夜灯.png' }).isChecked(), false);
     await restoredAlbum.getByRole('button', { name: '保存', exact: true }).click();
     await restoredAlbum.waitFor({ state: 'hidden' });
-    await restarted.page.locator('.profile-cover[data-cover-count="3"]:visible').waitFor();
+    await restarted.page
+      .locator('.profile-cover[data-cover-id="train"][data-cover-count="1"]:visible')
+      .waitFor();
     await application.evaluate(({ BrowserWindow }) =>
       BrowserWindow.getAllWindows()[0].setSize(840, 620),
     );
@@ -242,7 +278,9 @@ test('个人资料独占活动热力图，封面与昵称跨模式和重启保�
     assert.ok(await card.evaluate((element) => element.scrollWidth <= element.clientWidth));
     await restarted.page.getByRole('button', { name: '使用统计', exact: true }).click();
     await restarted.page.getByRole('button', { name: '个人资料', exact: true }).click();
-    await restarted.page.locator('.profile-cover[data-cover-count="3"]:visible').waitFor();
+    await restarted.page
+      .locator('.profile-cover[data-cover-id="train"][data-cover-count="1"]:visible')
+      .waitFor();
   } finally {
     await application?.close();
     assert.equal(dirname(userData), tmpdir());
@@ -251,7 +289,7 @@ test('个人资料独占活动热力图，封面与昵称跨模式和重启保�
 });
 
 test(
-  '内置封面轮播在悬停时暂停，离开后继续，减少动态效果时可手动切换',
+  '旧相册保留自定义封面顺序，轮播悬停暂停，减少动态效果时可手动切换',
   { timeout: 50_000 },
   async () => {
     const userData = await mkdtemp(join(tmpdir(), 'limea-cover-playback-'));
@@ -260,12 +298,13 @@ test(
       const desktop = await launch(userData);
       application = desktop.application;
       const { page } = desktop;
+      await seedPreviousCoverAlbum(page, ['soda', '晨光', 'train', 'letter', '晚霞']);
       await page.emulateMedia({ reducedMotion: 'no-preference' });
       await openProfile(page);
       const cover = page.locator('.profile-cover[data-cover-count="3"]:visible');
       await cover.hover();
       const first = await cover.getAttribute('data-cover-id');
-      assert.equal(first, 'soda');
+      assert.equal(first, '晨光');
       const originals = await cover
         .locator('img')
         .evaluateAll(async (images: HTMLImageElement[]) => {
@@ -291,7 +330,7 @@ test(
       assert.equal(await cover.getAttribute('data-cover-id'), 'train');
       await cover.hover();
       await cover.getByRole('button', { name: '下一张封面' }).click();
-      await page.locator('.profile-cover[data-cover-id="letter"]:visible').waitFor();
+      await page.locator('.profile-cover[data-cover-id="晚霞"]:visible').waitFor();
     } finally {
       await application?.close();
       await rm(userData, { recursive: true, force: true, maxRetries: 8, retryDelay: 200 });
@@ -299,7 +338,45 @@ test(
   },
 );
 
-test('旧版用户的单张封面保持固定，内置三张可重新选入相册', { timeout: 45_000 }, async () => {
+test('旧相册仅在没有可用封面时启用狼人杀之夜，仍可保存选择', { timeout: 45_000 }, async () => {
+  const userData = await mkdtemp(join(tmpdir(), 'limea-cover-previous-'));
+  let application: ElectronApplication | undefined;
+  try {
+    const desktop = await launch(userData);
+    application = desktop.application;
+    const { page } = desktop;
+    await seedPreviousCoverAlbum(page, ['soda', 'letter']);
+    await openProfile(page);
+    const fixed = page.locator('.profile-cover[data-cover-count="1"]:visible');
+    await fixed.waitFor();
+    assert.equal(await fixed.getAttribute('data-cover-id'), 'train');
+    await seedPreviousCoverAlbum(page, ['晚霞']);
+    await page.reload();
+    await waitForReady(page);
+    await openProfile(page);
+    await fixed.hover();
+    assert.equal(await fixed.getAttribute('data-cover-id'), '晚霞');
+    await fixed.getByRole('button', { name: '管理封面' }).click();
+    const album = page.getByRole('dialog', { name: '管理封面' });
+    const builtin = album.getByRole('switch', { name: '狼人杀之夜' });
+    assert.equal(await builtin.isChecked(), false);
+    assert.equal(await album.getByRole('switch').count(), 3);
+    await builtin.click();
+    await album.getByRole('button', { name: '保存', exact: true }).click();
+    await album.waitFor({ state: 'hidden' });
+    await page.reload();
+    await waitForReady(page);
+    await openProfile(page);
+    await page
+      .locator('.profile-cover[data-cover-id="train"][data-cover-count="2"]:visible')
+      .waitFor();
+  } finally {
+    await application?.close();
+    await rm(userData, { recursive: true, force: true, maxRetries: 8, retryDelay: 200 });
+  }
+});
+
+test('旧版用户的单张封面保持固定，恢复默认后只展示狼人杀之夜', { timeout: 45_000 }, async () => {
   const userData = await mkdtemp(join(tmpdir(), 'limea-cover-legacy-'));
   let application: ElectronApplication | undefined;
   try {
@@ -328,9 +405,8 @@ test('旧版用户的单张封面保持固定，内置三张可重新选入相�
     await fixed.getByRole('button', { name: '管理封面' }).click();
     const album = page.getByRole('dialog', { name: '管理封面' });
     assert.equal(await album.getByRole('switch', { name: '原有封面' }).isChecked(), true);
-    for (const name of ['青柠汽水铺', '黄昏列车', '四叶草来信']) {
-      assert.equal(await album.getByRole('switch', { name }).isChecked(), false);
-    }
+    assert.equal(await album.getByRole('switch', { name: '狼人杀之夜' }).isChecked(), false);
+    assert.equal(await album.getByRole('switch').count(), 2);
     await album.getByRole('button', { name: '恢复默认选择' }).click();
     await album.getByRole('button', { name: '保存', exact: true }).click();
     await album.waitFor({ state: 'hidden' });
@@ -339,12 +415,14 @@ test('旧版用户的单张封面保持固定，内置三张可重新选入相�
     const restarted = await launch(userData);
     application = restarted.application;
     await openProfile(restarted.page);
-    const restored = restarted.page.locator('.profile-cover[data-cover-count="3"]:visible');
+    const restored = restarted.page.locator(
+      '.profile-cover[data-cover-id="train"][data-cover-count="1"]:visible',
+    );
     await restored.hover();
     await restored.getByRole('button', { name: '管理封面' }).click();
     const restoredAlbum = restarted.page.getByRole('dialog', { name: '管理封面' });
     assert.equal(await restoredAlbum.getByRole('switch', { name: '原有封面' }).isChecked(), false);
-    assert.equal(await restoredAlbum.getByRole('switch', { name: '青柠汽水铺' }).isChecked(), true);
+    assert.equal(await restoredAlbum.getByRole('switch', { name: '狼人杀之夜' }).isChecked(), true);
   } finally {
     await application?.close();
     await rm(userData, { recursive: true, force: true, maxRetries: 8, retryDelay: 200 });

@@ -7,7 +7,7 @@ import {
   resolveLanguage,
   type InterfaceLanguage,
 } from '../../../../shared/contracts/interface-language';
-import bannerUrl from '../../assets/first-launch/twilight-train.webp?url';
+import bannerUrl from '../../assets/profile-covers/02-blackout.webp';
 import { applyAccentColor } from '../../theme/accent-color';
 import { useAppearanceSettings } from '../../theme/appearance-settings-context';
 import { Button } from '../../components/ui/button';
