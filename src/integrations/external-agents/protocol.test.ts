@@ -464,9 +464,14 @@ test(
           .trim()
           .split(/\r?\n/)
           .map((line) => JSON.parse(line));
-        assert.deepEqual(frames.find((frame) => frame.subtype === 'init')?.mcp_servers, [
-          { name: 'limea_permissions', status: 'connected' },
-        ]);
+        const servers = frames.find((frame) => frame.subtype === 'init')?.mcp_servers;
+        assert.ok(Array.isArray(servers));
+        assert.equal(servers.length, 1);
+        const [server] = servers;
+        assert.equal(server.name, 'limea_permissions');
+        assert.equal(server.status, 'connected');
+        // 新版 Claude Code 会标注由 --mcp-config 注入的服务来源。
+        if (server.source !== undefined) assert.equal(server.source, 'dynamic');
         const result = frames.findLast((frame) => frame.type === 'result');
         assert.equal(result?.permission_denials?.length, 1);
         assert.equal(approvals.length, 1);
