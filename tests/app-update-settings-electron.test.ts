@@ -72,17 +72,24 @@ test('未配置发布信任时，应用更新设置跟随下载源且不发起�
       await workspace.getByRole('button', { name: '常规', exact: true }).click();
       await updates.getByText('请通过官方渠道获取更新。').waitFor();
     };
+    const source = workspace.getByRole('combobox', { name: '下载来源', exact: true });
+    const checkSource = async (expected: 'github' | 'gitcode') => {
+      const label = expected === 'github' ? 'GitHub' : 'GitCode（国内）';
+      await source.getByText(label, { exact: true }).waitFor();
+      const state = await page.evaluate(() => window.limea.getAppUpdateState());
+      assert.equal(state.source, expected);
+    };
     await openGeneral();
-    await updates.getByText('下载源为 GitHub', { exact: true }).waitFor();
+    await checkSource('github');
     const appInfo = await page.evaluate(() => window.limea.getAppInfo());
-    await updates.getByText(`当前版本 ${appInfo.version}`, { exact: true }).waitFor();
+    await updates.getByText(`v${appInfo.version}`, { exact: true }).waitFor();
     assert.equal(await updates.getByRole('button', { name: '检查更新' }).count(), 0);
     assert.equal(await updates.getByRole('button', { name: '打开发行页' }).count(), 0);
 
-    const source = workspace.getByRole('combobox', { name: '下载来源', exact: true });
     await source.click();
     await page.getByRole('option', { name: 'GitCode（国内）', exact: true }).click();
-    await updates.getByText('下载源为 GitCode（国内）', { exact: true }).waitFor();
+    await workspace.getByText('下载源已保存。', { exact: true }).waitFor();
+    await checkSource('gitcode');
     const snapshot = await page.evaluate(() => window.limea.requestAppUpdate('check'));
     assert.equal(snapshot.source, 'gitcode');
     assert.equal(snapshot.phase, 'unavailable');
@@ -91,7 +98,7 @@ test('未配置发布信任时，应用更新设置跟随下载源且不发起�
     await workspace.getByRole('button', { name: '返回工作区', exact: true }).click();
     await updates.waitFor({ state: 'hidden' });
     await openGeneral();
-    await updates.getByText('下载源为 GitCode（国内）', { exact: true }).waitFor();
+    await checkSource('gitcode');
 
     const hidden = await app.evaluate(({ BrowserWindow }) => {
       const window = BrowserWindow.getAllWindows()[0]!;
@@ -105,7 +112,7 @@ test('未配置发布信任时，应用更新设置跟随下载源且不发起�
       app.emit('activate');
       return shown;
     });
-    await updates.getByText('下载源为 GitCode（国内）', { exact: true }).waitFor();
+    await checkSource('gitcode');
     assert.deepEqual(await updateRequests.jsonValue(), []);
   } finally {
     await app?.close();
