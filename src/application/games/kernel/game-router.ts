@@ -106,6 +106,9 @@ export function createGameRouter(options: {
         };
       }
       case 'game-pack-source':
+      case 'game-pack-manage':
+      case 'game-pack-download':
+      case 'game-pack-import':
       case 'game-pack-read':
       case 'game-pack-cancel':
       case 'user-identity':

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { packKeys, packChunkSize, type PackStatus } from '../games/optional-packs.ts';
 import type { CharacterMarketSource } from './character-market.ts';
 import {
   worldRequestSchema,
@@ -423,15 +424,41 @@ const journeyCommentSchema = journeyDecisionSchema
     outcome: z.string().min(1).max(520),
   });
 export type JourneyComment = z.infer<typeof journeyCommentSchema>;
+const packKey = z.enum(packKeys);
+const hash = z.string().regex(/^[a-f0-9]{64}$/);
 const sharedRequestSchema = z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('game-pack-source') }),
   z.strictObject({
-    op: z.literal('game-pack-read'),
-    pack: z.enum(['compute-journey', 'limea-world']),
-    requestId: z.string().uuid(),
-    offset: z.number().int().nonnegative(),
+    op: z.literal('game-pack-manage'),
+    pack: packKey,
+    action: z.enum(['status', 'choose', 'discard', 'remove', 'verify']),
   }),
-  z.strictObject({ op: z.literal('game-pack-cancel'), requestId: z.string().uuid() }),
+  z.strictObject({
+    op: z.literal('game-pack-download'),
+    pack: packKey,
+    requestId: z.string().uuid(),
+  }),
+  z.strictObject({
+    op: z.literal('game-pack-cancel'),
+    requestId: z.string().uuid(),
+    keep: z.boolean(),
+  }),
+  z.strictObject({
+    op: z.literal('game-pack-read'),
+    pack: packKey,
+    hash,
+    offset: z.number().int().nonnegative(),
+    length: z.number().int().positive().max(packChunkSize),
+  }),
+  z.strictObject({
+    op: z.literal('game-pack-import'),
+    pack: packKey,
+    hash,
+    offset: z.number().int().nonnegative(),
+    bytes: z
+      .instanceof(ArrayBuffer)
+      .refine((b) => b.byteLength > 0 && b.byteLength <= packChunkSize),
+  }),
   journeyDecisionSchema,
   journeyCommentSchema,
   z.strictObject({ op: z.literal('journey-cancel'), requestId: z.string().uuid() }),
@@ -569,7 +596,10 @@ export type JourneyDecisionFailure =
 
 export type GameCenterResponse =
   | { op: 'game-pack-source'; source: CharacterMarketSource }
-  | { op: 'game-pack-read'; source: CharacterMarketSource; bytes: ArrayBuffer; done: boolean }
+  | { op: 'game-pack-manage'; status: PackStatus; valid?: boolean }
+  | { op: 'game-pack-download'; result: 'installed' | 'paused' | 'cancelled' | 'failed' | 'space' }
+  | { op: 'game-pack-import'; done: boolean }
+  | { op: 'game-pack-read'; bytes: ArrayBuffer }
   | { op: 'game-pack-cancel' }
   | { op: 'journey-decision-failed'; requestId: string; reason: JourneyDecisionFailure }
   | { op: 'journey-decision'; requestId: string; choice: number; say: string }
@@ -623,6 +653,13 @@ export type GameSpeechEvent =
   | { requestId: string; type: 'error'; code: string };
 
 export type GameCenterEvent =
+  | {
+      type: 'game-pack-progress';
+      requestId: string;
+      source: CharacterMarketSource;
+      received: number;
+      checking: boolean;
+    }
   | { type: 'game-pack-source'; source: CharacterMarketSource }
   | { type: 'match'; game: 'limea-world'; view: WorldView }
   | { type: 'match'; game: 'draw-guess'; view: MatchView }

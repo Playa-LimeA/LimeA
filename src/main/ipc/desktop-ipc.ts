@@ -179,7 +179,17 @@ export function registerDesktopIpc(
   gameCenterModels: GameCenterModelStore,
   readMarketSource: () => Promise<CharacterMarketSource>,
 ): () => Promise<void> {
-  const gamePacks = createGamePackDownloads(readMarketSource);
+  const gamePacks = createGamePackDownloads(readMarketSource, {
+    userData: app.getPath('userData'),
+    async choose() {
+      const owner = gameCenter.getWindow();
+      if (!owner || owner.isDestroyed()) return;
+      const result = await dialog.showOpenDialog(owner, {
+        properties: ['openDirectory', 'createDirectory'],
+      });
+      if (!result.canceled && !owner.isDestroyed()) return result.filePaths[0];
+    },
+  });
   const confirmExternalWork = createExternalWorkConfirmation();
   const subscriptions = new Map<string, object>();
   const owners = new Map<WebContents, { generation: number; dispose: () => Promise<void> }>();
@@ -1143,10 +1153,16 @@ export function registerDesktopIpc(
     try {
       if (
         parsed.data.op === 'game-pack-source' ||
+        parsed.data.op === 'game-pack-manage' ||
+        parsed.data.op === 'game-pack-import' ||
+        parsed.data.op === 'game-pack-download' ||
         parsed.data.op === 'game-pack-read' ||
         parsed.data.op === 'game-pack-cancel'
       ) {
-        const value = await gamePacks.request(event.sender, parsed.data);
+        const value = await gamePacks.request(event.sender, parsed.data, (progress) => {
+          assertFrame(event, ['game-center']);
+          event.sender.send(DESKTOP_IPC.gameCenterEvent, progress);
+        });
         assertFrame(event, ['game-center']);
         return { ok: true, value };
       }
@@ -2096,7 +2112,7 @@ export function registerDesktopIpc(
     ipcMain.removeHandler(DESKTOP_IPC.windowClose);
     ipcMain.removeHandler(DESKTOP_IPC.openGameCenter);
     ipcMain.removeHandler(DESKTOP_IPC.gameCenterRequest);
-    gamePacks.dispose();
+    await gamePacks.dispose();
     ipcMain.removeHandler(DESKTOP_IPC.appQuit);
     ipcMain.removeHandler(DESKTOP_IPC.chatListSessions);
     ipcMain.removeHandler(DESKTOP_IPC.chatListWorkSessionAttention);

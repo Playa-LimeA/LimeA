@@ -1,147 +1,217 @@
-import { createHash } from 'node:crypto';
 import type { EventEmitter } from 'node:events';
 import type { CharacterMarketSource } from '../../shared/contracts/character-market.ts';
-import type { GameCenterRequest, GameCenterResponse } from '../../shared/contracts/game-center.ts';
+import type {
+  GameCenterRequest,
+  GameCenterResponse,
+  GameCenterEvent,
+} from '../../shared/contracts/game-center.ts';
 import { PLUGIN_MARKET_ROOTS } from '../../shared/contracts/plugin-market.ts';
 import { optionalPacks, type OptionalPack } from '../../shared/games/optional-packs.ts';
+import { PackLibrary, writeChunk } from './game-pack-library.ts';
 
-type Request = Extract<
-  GameCenterRequest,
-  { op: 'game-pack-source' | 'game-pack-read' | 'game-pack-cancel' }
->;
+type Request = Extract<GameCenterRequest, { op: `game-pack-${string}` }>;
+type Progress = Extract<GameCenterEvent, { type: 'game-pack-progress' }>;
 type Owner = Pick<EventEmitter, 'once' | 'removeListener'>;
-const blockSize = 512 * 1024;
-
-// Keep the last block until EOF, so a truncated or oversized response cannot be installed.
-// Each block owns its buffer: the IPC reply never exposes a pooled network buffer.
-async function* readPack(
-  pack: OptionalPack,
-  signal: AbortSignal,
-  readSource: () => Promise<CharacterMarketSource>,
-  fetcher: typeof fetch,
-) {
-  const source = await readSource();
-  signal.throwIfAborted();
-  const target = optionalPacks[pack];
-  const response = await fetcher(
-    PLUGIN_MARKET_ROOTS[source] + 'game-packs/' + pack + '/' + target.file,
-    {
-      signal,
-      redirect: 'error',
-      credentials: 'omit',
-    },
-  );
-  const length = response.headers.get('content-length');
-  if (
-    response.status !== 200 ||
-    !response.body ||
-    (length !== null &&
-      !response.headers.has('content-encoding') &&
-      Number(length) !== target.bytes)
-  ) {
-    await response.body?.cancel();
-    throw Error('Unexpected pack response');
-  }
-  const hash = createHash('sha256');
-  let block = new Uint8Array(Math.min(blockSize, target.bytes));
-  let filled = 0;
-  let received = 0;
-  const reader = response.body.getReader();
-  try {
-    while (true) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      if (received + value.length > target.bytes) throw Error('Oversized pack');
-      hash.update(value);
-      for (let pos = 0; pos < value.length;) {
-        const size = Math.min(block.length - filled, value.length - pos);
-        block.set(value.subarray(pos, pos + size), filled);
-        received += size;
-        filled += size;
-        pos += size;
-        if (filled === block.length && received < target.bytes) {
-          yield { source, bytes: block.buffer, done: false };
-          signal.throwIfAborted();
-          block = new Uint8Array(Math.min(blockSize, target.bytes - received));
-          filled = 0;
-        }
-      }
-    }
-    if (received !== target.bytes || hash.digest('hex') !== target.sha256)
-      throw Error('Incorrect pack content');
-    yield { source, bytes: block.buffer, done: true };
-  } finally {
-    await reader.cancel().catch(() => {});
-  }
+type Result = Extract<GameCenterResponse, { op: 'game-pack-download' }>['result'];
+interface Options {
+  userData: string;
+  choose: () => Promise<string | undefined>;
+  fetcher?: typeof fetch;
+  idleMs?: number;
 }
-
-interface Transfer {
+type Job = {
   owner: Owner;
   id: string;
-  pack: OptionalPack;
-  offset: number;
-  reading: boolean;
-  stream: ReturnType<typeof readPack>;
-  stop(): void;
+  controller: AbortController;
+  finished: Promise<Result>;
+  stop?: 'paused' | 'cancelled';
+};
+
+// Fetch a single immutable release. No renderer-controlled URL, filename, offset or directory.
+// If a mirror ignores Range, truncate only the partial file and consume its full 200 response.
+async function receive(
+  library: PackLibrary,
+  key: OptionalPack,
+  source: CharacterMarketSource,
+  job: Job,
+  opts: Options,
+  notify: (event: Progress) => void,
+) {
+  const target = optionalPacks[key];
+  const { signal } = job.controller;
+  const { file, offset } = await library.staging(key, target.sha256);
+  let pos = offset,
+    last = -Infinity;
+  function report(checking = false) {
+    const now = Date.now();
+    if (!checking && now - last < 100) return;
+    last = now;
+    notify({ type: 'game-pack-progress', requestId: job.id, source, received: pos, checking });
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  function idle() {
+    clearTimeout(timer);
+    timer = setTimeout(() => job.controller.abort(), opts.idleMs ?? 60000);
+  }
+  try {
+    signal.throwIfAborted();
+    report();
+    // Always publish the first successful write, even if the connection then stalls.
+    last = -Infinity;
+    if (pos < target.bytes) {
+      const headers: Record<string, string> = { 'Accept-Encoding': 'identity' };
+      if (pos) headers.Range = 'bytes=' + pos + '-';
+      idle();
+      const response = await (opts.fetcher ?? fetch)(
+        PLUGIN_MARKET_ROOTS[source] + 'game-packs/' + key + '/' + target.file,
+        { signal, redirect: 'error', credentials: 'omit', headers },
+      );
+      if (!response.body) throw Error('No resource stream');
+      const reader = response.body.getReader();
+      const cancel = () => {
+        void reader.cancel().catch(() => {});
+      };
+      signal.addEventListener('abort', cancel, { once: true });
+      try {
+        signal.throwIfAborted();
+        const range = response.status === 206;
+        const encoding = response.headers.get('content-encoding');
+        const encoded = encoding && encoding !== 'identity';
+        const length = response.headers.get('content-length');
+        if (range) {
+          if (
+            !pos ||
+            encoded ||
+            response.headers.get('content-range') !==
+              `bytes ${pos}-${target.bytes - 1}/${target.bytes}`
+          )
+            throw Error('Bad resume response');
+        } else if (response.status !== 200) throw Error('Invalid download response');
+        if (!encoded && length !== null && Number(length) !== target.bytes - (range ? pos : 0))
+          throw Error('Wrong download size');
+        if (!range && pos) {
+          await file.truncate(0);
+          pos = 0;
+        }
+        for (;;) {
+          idle();
+          const item = await reader.read();
+          clearTimeout(timer);
+          signal.throwIfAborted();
+          if (item.done) break;
+          const { value } = item;
+          if (pos + value.byteLength > target.bytes) throw Error('Oversized download');
+          await writeChunk(file, value, pos);
+          pos += value.byteLength;
+          report();
+        }
+      } finally {
+        signal.removeEventListener('abort', cancel);
+        await reader.cancel().catch(() => {});
+      }
+    }
+    signal.throwIfAborted();
+    if (pos !== target.bytes) throw Error('Short download');
+    await file.sync();
+  } finally {
+    clearTimeout(timer);
+    await file.close();
+  }
+  signal.throwIfAborted();
+  report(true);
+  await library.commit(key, target.sha256, false, signal);
 }
 
 export function createGamePackDownloads(
   readSource: () => Promise<CharacterMarketSource>,
-  fetcher: typeof fetch = fetch,
+  options: Options,
 ) {
-  let current: Transfer | undefined;
-
-  function start(owner: Owner, pack: OptionalPack, id: string): Transfer {
-    const controller = new AbortController();
-    const stream = readPack(pack, controller.signal, readSource, fetcher);
-    const timeout = setTimeout(stop, 5 * 60_000);
-    function stop() {
-      if (current !== transfer) return;
-      current = undefined;
-      clearTimeout(timeout);
-      owner.removeListener('destroyed', stop);
-      owner.removeListener('render-process-gone', stop);
-      owner.removeListener('did-start-loading', stop);
-      controller.abort();
-      void stream.return(undefined).catch(() => {});
-    }
-    const transfer = { owner, pack, id, offset: 0, reading: false, stream, stop };
-    owner.once('destroyed', stop);
-    owner.once('render-process-gone', stop);
-    owner.once('did-start-loading', stop);
-    current = transfer;
-    return transfer;
+  const library = new PackLibrary(options.userData);
+  let current: Job | undefined,
+    writing = false;
+  function stop(job: Job, keep = true) {
+    job.stop ??= keep ? 'paused' : 'cancelled';
+    job.controller.abort();
+    return job.finished;
   }
-
-  async function request(owner: Owner, input: Request): Promise<GameCenterResponse> {
-    if (input.op === 'game-pack-source') return { op: input.op, source: await readSource() };
-    if (input.op === 'game-pack-cancel') {
-      if (current?.id === input.requestId && current.owner === owner) current.stop();
-      return { op: input.op };
-    }
-    const task = current ?? (input.offset === 0 && start(owner, input.pack, input.requestId));
-    if (
-      !task ||
-      task.owner !== owner ||
-      task.id !== input.requestId ||
-      task.pack !== input.pack ||
-      task.offset !== input.offset ||
-      task.reading
-    )
-      throw Error('Unexpected pack request');
-    task.reading = true;
+  async function download(
+    job: Job,
+    pack: OptionalPack,
+    notify: (event: Progress) => void,
+  ): Promise<Result> {
+    const leave = () => {
+      void stop(job);
+    };
+    const events = ['destroyed', 'render-process-gone', 'did-start-loading'];
+    for (const event of events) job.owner.once(event, leave);
     try {
-      const next = await task.stream.next();
-      if (current !== task || next.done === true) throw Error('Pack download interrupted');
-      task.offset += next.value.bytes.byteLength;
-      if (next.value.done) task.stop();
-      return { op: input.op, ...next.value };
-    } catch (error) {
-      task.stop();
-      throw error;
+      const source = await readSource();
+      job.controller.signal.throwIfAborted();
+      await receive(library, pack, source, job, options, notify);
+      return 'installed';
+    } catch (e) {
+      if (job.stop === 'cancelled') {
+        try {
+          await library.discard(pack);
+        } catch {
+          return 'failed';
+        }
+      }
+      return job.stop ?? ((e as NodeJS.ErrnoException).code === 'ENOSPC' ? 'space' : 'failed');
     } finally {
-      task.reading = false;
+      for (const event of events) job.owner.removeListener(event, leave);
+      current = undefined;
     }
   }
-  return { request, dispose: () => current?.stop() };
+  async function request(
+    owner: Owner,
+    input: Request,
+    notify: (event: Progress) => void = () => {},
+  ): Promise<GameCenterResponse> {
+    const { op } = input;
+    if (op === 'game-pack-source') return { op, source: await readSource() };
+    if (op === 'game-pack-cancel') {
+      if (current?.id === input.requestId && current.owner === owner)
+        await stop(current, input.keep);
+      return { op };
+    }
+    const { pack } = input;
+    if (op === 'game-pack-read')
+      return { op, bytes: await library.read(pack, input.hash, input.offset, input.length) };
+    if (op === 'game-pack-manage' && input.action === 'status') {
+      if (current) await current.finished;
+      return { op, status: await library.status(pack) };
+    }
+    if (current || writing) throw Error('Another game resource operation is active');
+    if (op === 'game-pack-download') {
+      const job: Job = {
+        owner,
+        id: input.requestId,
+        controller: new AbortController(),
+        finished: Promise.resolve('failed'),
+      };
+      current = job;
+      job.finished = download(job, pack, notify);
+      return { op, result: await job.finished };
+    }
+    writing = true;
+    try {
+      if (op === 'game-pack-import')
+        return { op, done: await library.upload(pack, input.hash, input.offset, input.bytes) };
+      if (input.action === 'choose') await library.choose(pack, options.choose);
+      if (input.action === 'discard') await library.discard(pack);
+      if (input.action === 'remove') await library.remove(pack);
+      const status = await library.status(pack);
+      if (input.action === 'verify') return { op, status, valid: await library.verify(pack) };
+      return { op, status };
+    } finally {
+      writing = false;
+    }
+  }
+  return {
+    request,
+    dispose: async () => {
+      if (current) await stop(current);
+    },
+  };
 }
