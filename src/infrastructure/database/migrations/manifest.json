@@ -658,5 +658,10 @@
     "id": "0138_team_group_generic_plugin_grants",
     "file": "0138_team_group_generic_plugin_grants.sql",
     "sha256": "1326c56582bd8edcc5f34e9d208c6d5a71c27de3270ea2216a7feb165e3d5d7b"
+  },
+  {
+    "id": "0139_ai_wars_decks",
+    "file": "0139_ai_wars_decks.sql",
+    "sha256": "46d32994fd64996887c51bf0b0067295c985224414b32495765eae3525c43f57"
   }
 ]

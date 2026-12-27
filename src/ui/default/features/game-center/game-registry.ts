@@ -4,6 +4,7 @@ import {
   Building2,
   Dices,
   Cpu,
+  Layers,
   MoonStar,
   Palette,
   Search,
@@ -16,6 +17,7 @@ import undercoverIcon from '../../assets/game-center/undercover/icon.jpg';
 import bluffTavernIcon from '../../assets/game-center/bluff-tavern/icon.jpg';
 import computeJourneyIcon from '../../assets/game-center/compute-journey/icon.jpg';
 import mysteryScriptIcon from '../../assets/game-center/mystery-script/icon.jpg';
+import aiWarsIcon from '../../assets/game-center/ai-wars/icon.jpg';
 import werewolfIcon from '../../assets/game-center/werewolf/icon.svg?url';
 
 export type GameId =
@@ -25,7 +27,8 @@ export type GameId =
   | 'bluff-tavern'
   | 'estate-tycoon'
   | 'mystery-script'
-  | 'limea-world';
+  | 'limea-world'
+  | 'ai-wars';
 
 export interface GamePageProps {
   onExit: () => void;
@@ -111,6 +114,13 @@ export const GAMES: readonly GameEntry[] = [
     statusInk: 'dark',
     status: 'available',
     load: () => import('./games/mystery-script'),
+  },
+  {
+    ...entry('ai-wars', Layers, ['#6d54c9', '#241747']),
+    icon: aiWarsIcon,
+    status: 'available',
+    statusInk: 'dark',
+    load: () => import('./games/ai-wars'),
   },
   {
     ...entry('werewolf', MoonStar, ['#47507e', '#10192f']),

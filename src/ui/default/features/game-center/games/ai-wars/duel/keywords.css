@@ -1,0 +1,187 @@
+.aw-keywords {
+  --note-gap: 0.85cqw;
+  --note-type-limit: 1.85cqw;
+  position: absolute;
+  left: calc(100% + var(--note-gap));
+  top: 0;
+  width: clamp(14cqw, 154px, 22cqw);
+  height: calc(var(--preview-width) * 1.4);
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 1.12cqw;
+  padding-top: 0.52cqw;
+  color: var(--pen);
+  text-align: left;
+  pointer-events: none;
+}
+/* On the other turn the hand must fit between the prompt and the played card. */
+.aw-battle[data-active='1'] .aw-zoom .aw-keywords {
+  width: 14cqw;
+  --note-type-limit: 1.4cqw;
+}
+.aw-zoom[data-notes-left] .aw-keywords {
+  left: auto;
+  right: calc(100% + var(--note-gap));
+}
+.aw-event > .aw-keywords {
+  left: calc(50% + var(--preview-width) / 2 + var(--note-gap));
+}
+.aw-center > .aw-keywords {
+  top: calc(50% - var(--preview-width) * 0.7);
+}
+.aw-battle[data-active='1']:has(:is(.aw-held, button.aw-slot):is(:hover, :focus-visible))
+  :is(.aw-center, .aw-event)
+  > .aw-keywords {
+  display: none;
+}
+.aw-keywords > div {
+  flex: none;
+  border: var(--line);
+  border-radius: 0.88cqw;
+  padding: 0 0.76cqw 0.64cqw;
+  background: var(--paper);
+  box-shadow:
+    0 0.18cqw #48406f,
+    0 0.38cqw 0.45cqw #35296438;
+}
+/* If three long notes need extra height on a small board, grow towards the top. */
+.aw-keywords > div:last-child {
+  margin-bottom: auto;
+}
+.aw-keywords b {
+  display: grid;
+  place-items: center;
+  width: 5.7em;
+  height: 1.6em;
+  margin-top: -0.48em;
+  margin-bottom: 0.28em;
+  font-size: clamp(1.13cqw, 12px, calc(var(--note-type-limit) * 1.12));
+  font-weight: 900;
+  line-height: 1;
+  background: url('../../../../../assets/game-center/ai-wars/duel/notes/story.svg') center/contain
+    no-repeat;
+}
+.aw-keywords > div:nth-child(2) b {
+  background-image: url('../../../../../assets/game-center/ai-wars/duel/notes/theater.svg');
+}
+.aw-keywords > div:nth-child(3) b {
+  background-image: url('../../../../../assets/game-center/ai-wars/duel/notes/art.svg');
+}
+.aw-keywords p {
+  font-size: clamp(1cqw, 11px, var(--note-type-limit));
+  font-weight: 600;
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+@container (width < 800px) {
+  .aw-keywords p {
+    line-height: 1.32;
+  }
+}
+
+/* Keep the tip outside the disabled skill button so it stays at full contrast. */
+.aw-hero-tip {
+  display: none;
+  position: absolute;
+  z-index: 8;
+  bottom: calc(100% + 1cqw);
+  left: 50%;
+  translate: -50% 0;
+  width: clamp(20.5cqw, 225px, 25cqw);
+  pointer-events: none;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 0.52em 0.3em;
+  padding: 0.78em 0.9em;
+  color: var(--pen);
+  background: var(--paper);
+  border: var(--line);
+  border-radius: 0.88cqw;
+  box-shadow:
+    0 0.18cqw #48406f,
+    0 0.38cqw 0.45cqw #35296438;
+  font-size: clamp(1.04cqw, 12px, 1.4cqw);
+  font-weight: 600;
+  line-height: 1.48;
+  text-align: left;
+}
+.aw-hero-tip::after {
+  content: '';
+  position: absolute;
+  bottom: -0.46cqw;
+  left: calc(50% - 2.7cqw);
+  translate: -50% 0;
+  width: 0.75cqw;
+  height: 0.75cqw;
+  rotate: 45deg;
+  background: inherit;
+  border-right: inherit;
+  border-bottom: inherit;
+}
+.aw-skill-tip::after {
+  left: calc(50% + 6.4cqw);
+}
+.aw-side[data-seat='1'] .aw-skill-tip::after {
+  left: calc(50% - 6.4cqw);
+}
+.aw-hero-tip strong {
+  width: fit-content;
+  padding: 0 0.5em;
+  background:
+    repeating-linear-gradient(60deg, #ffffff49 0 0.22em, transparent 0.22em 0.48em), var(--tint);
+  clip-path: polygon(0 0, 100% 0, 97% 50%, 100% 100%, 0 100%, 3% 50%);
+  font-size: 1.12em;
+  font-weight: 900;
+}
+.aw-hero-tip :is(p, footer) {
+  grid-column: 1 / -1;
+}
+.aw-hero-tip p {
+  text-wrap: balance;
+}
+.aw-passive-tip footer {
+  border-top: 0.12cqw dashed #d1cadd;
+  padding-top: 0.4em;
+  color: #604da4;
+  font-weight: 800;
+}
+.aw-skill-tip :is(b, footer) {
+  display: flex;
+  align-items: center;
+  gap: 0.27em;
+  font-weight: 800;
+}
+.aw-skill-tip svg {
+  width: 1.1em;
+  height: 1.1em;
+}
+.aw-skill-tip b svg {
+  fill: #ffdf54;
+}
+.aw-skill-tip footer {
+  border-top: 0.12cqw dashed #d1cadd;
+  padding-top: 0.5em;
+  font-size: 0.95em;
+}
+.aw-skill-tip footer span {
+  margin-left: auto;
+  background: #caf2df;
+  padding: 0.05em 0.44em;
+  border-radius: 0.35em;
+}
+.aw-skill-tip footer span[data-blocked='true'] {
+  background: #ffe1ca;
+}
+.aw-battle:not([data-dragging], :has(.aw-veil, .aw-choice-layer, [data-lifted])) {
+  & .aw-health:hover + .aw-passive-tip,
+  & [data-action='skill']:hover + .aw-skill-tip,
+  &:not([data-stage='choice'], [data-stage='select'])
+    .aw-side:has(.aw-avatar:disabled:hover)
+    .aw-passive-tip,
+  &:not(:has(.aw-avatar:hover, .aw-health:hover, .aw-circle:hover, .aw-slot:hover, .aw-held:hover))
+    :is(.aw-health:has(:focus-visible), [data-action='skill']:focus-visible)
+    + .aw-hero-tip {
+    display: grid;
+  }
+}

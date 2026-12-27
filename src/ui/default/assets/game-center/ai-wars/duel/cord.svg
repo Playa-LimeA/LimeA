@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 155" aria-hidden="true">
+  <defs>
+   <pattern id="pk-plaid" width="12" height="12" patternUnits="userSpaceOnUse">
+    <path fill="#fff3f5" stroke="none" d="M0 0H12V12H0Z"/><path stroke="#ff93a8" opacity=".46" stroke-width="6" d="M0 3H12M3 0V12"/>
+   </pattern>
+   <pattern id="lv-plaid" width="12" height="12" patternUnits="userSpaceOnUse">
+    <path fill="#f7f4ff" stroke="none" d="M0 0H12V12H0Z"/><path stroke="#aaa1ff" opacity=".48" stroke-width="6" d="M0 3H12M3 0V12"/>
+   </pattern>
+   <path id="snaptape" stroke="none" d="M0 0H69L66 4L69 8L66 12L69 17H0L3 13L0 9L3 4Z"/>
+  </defs>
+  <path d="M32 21Q244 86 468 20M62 29L60 55M434 29L437 59" fill="none" stroke="#58455e" stroke-width="2.25"/>
+  <path d="M60 48Q62 46 63 50L68 58L78 58Q81 59 78 62L72 69L74 79Q74 82 70 80L61 75L52 81Q48 82 49 78L50 68L42 62Q40 59 44 59L54 58Z" stroke-width="2.6" stroke="#574965" fill="#ffdf76" transform="rotate(-8 60 64) scale(.93) translate(4 4)"/>
+  <path d="M435 76Q414 64 424 57Q429 53 435 60Q443 52 448 60Q453 67 435 76Z" fill="#ff97b3" stroke="#574965" stroke-width="2.5" transform="rotate(10 436 64)"/>
+  <path d="M428 60l2-1M59 56l-2 4" stroke="white" stroke-width="2.3"/>
+  <use href="#snaptape" fill="url(#pk-plaid)" transform="translate(2 23) rotate(-19)" opacity=".93"/>
+  <use href="#snaptape" fill="url(#lv-plaid)" transform="translate(434 1) rotate(18)" opacity=".94"/>
+ </svg>

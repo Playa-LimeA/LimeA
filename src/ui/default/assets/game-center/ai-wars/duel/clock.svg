@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="168" height="146" viewBox="0 0 168 146" role="img" aria-labelledby="turnClockTitle" fill="none" stroke="#332c56" stroke-width="3.6" stroke-linejoin="round" stroke-linecap="round">
+  <title id="turnClockTitle">结束回合</title>
+  <!-- Twin-bell silhouette and palette from scrapbook-ui/assets/icons/agent/chat/schedule.svg. -->
+  <style>
+    .turnClockHand{transform-box:view-box;transform-origin:84px 61px}
+    .turnClockMinute{animation:turnClockSweep 144s linear infinite}
+    .turnClockSecond{animation:turnClockSweep 12s linear infinite}
+    @keyframes turnClockSweep{to{transform:rotate(360deg)}}
+    @media(prefers-reduced-motion:reduce){.turnClockHand{animation:none}}
+  </style>
+  <defs>
+    <linearGradient id="turnClockShell" x2="0" y2="1">
+      <stop stop-color="#fff8a6"/><stop offset=".54" stop-color="#ffcf59"/><stop offset="1" stop-color="#ff9950"/>
+    </linearGradient>
+    <linearGradient id="turnClockBell" x2=".35" y2="1">
+      <stop stop-color="#ffb69e"/><stop offset="1" stop-color="#ff746f"/>
+    </linearGradient>
+  </defs>
+  <g class="turnClockBody">
+    <!-- Bell posts, plunger and two enamel bells -->
+    <path d="M84 17V9M51 30l-9-11m75 11 9-11" stroke-width="5"/>
+    <rect x="75" y="3" width="18" height="8" rx="3.5" fill="#bbabef" stroke-width="3"/>
+    <g fill="url(#turnClockBell)">
+      <path d="M32 35C19 16 46-3 60 14L33 37Z"/>
+      <path d="M136 35C149 16 122-3 108 14L135 37Z"/>
+    </g>
+    <path d="M35 23q1-6 9-9m81 0q5 2 7 7" stroke="#ffebe0" stroke-width="3.5"/>
+    <path d="M31 37 61 13m76 24-30-24" stroke-width="4.4"/>
+    <circle cx="84" cy="63.5" r="46.4" fill="#f69753"/>
+    <circle cx="84" cy="60" r="46" fill="url(#turnClockShell)"/>
+    <path d="M46 46q6-17 25-24m8-2 4-.3" stroke="#fffde4" stroke-width="3"/>
+    <circle cx="84" cy="61" r="37.4" fill="#fff6d4" stroke-width="3.1"/>
+    <circle cx="84" cy="62" r="33.8" fill="#fffdf5" stroke="none"/>
+    <g stroke="#665b83">
+      <path transform="rotate(0 84 61)" d="M84 30v5" stroke-width="3.4"/>
+      <path transform="rotate(30 84 61)" d="M84 30v2" stroke-width="2.5"/>
+      <path transform="rotate(60 84 61)" d="M84 30v2" stroke-width="2.5"/>
+      <path transform="rotate(90 84 61)" d="M84 30v5" stroke-width="3.4"/>
+      <path transform="rotate(120 84 61)" d="M84 30v2" stroke-width="2.5"/>
+      <path transform="rotate(150 84 61)" d="M84 30v2" stroke-width="2.5"/>
+      <path transform="rotate(180 84 61)" d="M84 30v5" stroke-width="3.4"/>
+      <path transform="rotate(210 84 61)" d="M84 30v2" stroke-width="2.5"/>
+      <path transform="rotate(240 84 61)" d="M84 30v2" stroke-width="2.5"/>
+      <path transform="rotate(270 84 61)" d="M84 30v5" stroke-width="3.4"/>
+      <path transform="rotate(300 84 61)" d="M84 30v2" stroke-width="2.5"/>
+      <path transform="rotate(330 84 61)" d="M84 30v2" stroke-width="2.5"/>
+    </g>
+    <path d="M84 61 68 50" stroke-width="6.2"/>
+    <g class="turnClockHand turnClockMinute">
+      <path d="M84 61 104 46" stroke-width="4.5"/>
+    </g>
+    <g class="turnClockHand turnClockSecond">
+      <path d="M79 54 100 83" stroke="#e34b58" stroke-width="2.8"/>
+      <circle cx="100" cy="83" r="2.25" fill="#ec5761" stroke="none"/>
+    </g>
+    <circle cx="84" cy="61" r="5.3" fill="#ff986e" stroke-width="2.8"/>
+    <circle cx="82.6" cy="59.5" r="1.4" fill="#fff" stroke="none"/>
+  </g>
+  <!-- Little hand-drawn timing marks -->
+  <g stroke-width="3.8" stroke="#f6a542">
+    <path d="m13 47 10 4m-10 14 9-2m133-18-10 5m10 14-8-2"/>
+  </g>
+  <path d="M28 72q1 8 8 9-7 1-8 9-1-8-8-9 7-1 8-9Z" stroke-width="2.2" fill="#ffdc62"/>
+  <g transform="rotate(-2 84 117)">
+    <path d="M12 104q0-6 7-6h130q7 0 7 7v27q0 8-8 8H20q-8 0-8-8Z" fill="#f6a54b"/>
+    <path d="M12 101q0-6 7-6h130q7 0 7 7v25q0 8-8 8H20q-8 0-8-8Z" fill="#fff1a7"/>
+    <path d="M17 116v-13q0-3 4-3h118" stroke="#fffbe5" stroke-width="3.2"/>
+    <path d="M20 126h126" stroke="#ffdb5b" stroke-width="8" opacity=".8"/>
+    <text id="turnClockLabel" x="85" y="125" text-anchor="middle" font-family="Noto Sans SC, Microsoft YaHei, PingFang SC, sans-serif" font-weight="900" font-size="26" letter-spacing="2" fill="#312951" stroke="none"></text>
+  </g>
+</svg>

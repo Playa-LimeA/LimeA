@@ -1,8 +1,10 @@
+import { aiWarsZh, aiWarsEn } from './ai-wars.ts';
 import { werewolfZh, werewolfEn } from './werewolf.ts';
 import { worldZh, worldEn } from './limea-world.ts';
 
 export const gameCenterZh = {
   world: worldZh,
+  aiWars: aiWarsZh,
   werewolf: werewolfZh,
   downloadPack: {
     install: '在线安装',
@@ -724,11 +726,16 @@ export const gameCenterZh = {
       name: '剧本杀',
       description: '每个人都有自己的秘密。读本、讨论、分组，拼出真相。',
     },
+    'ai-wars': {
+      name: '谁是模王！',
+      description: '选一位 AI 娘，搭配专属牌和通用牌。分配算力，部署装备，争夺模王的皇冠！',
+    },
   },
 };
 
 export const gameCenterEn = {
   world: worldEn,
+  aiWars: aiWarsEn,
   werewolf: werewolfEn,
   downloadPack: {
     install: 'Download & install',
@@ -1476,6 +1483,11 @@ export const gameCenterEn = {
       name: 'Mystery Script',
       description:
         'Everyone has a secret. Read your script, talk it through in groups, and piece together the truth.',
+    },
+    'ai-wars': {
+      name: 'AI Wars',
+      description:
+        'Pick an AI heroine and build a deck from her signature cards and shared cards. Spend compute, deploy gear, and duel for the crown!',
     },
   },
 } satisfies typeof gameCenterZh;

@@ -1,0 +1,386 @@
+.aw-game {
+  background-color: #f4bf95;
+}
+.aw-desk {
+  background: url('../../../../../assets/game-center/ai-wars/duel/desk.webp') center/100% 100%
+    no-repeat;
+  /* Focusing a hand card that hangs off the desk must never scroll the battlefield. */
+  overflow: clip;
+  --pen: #36305e;
+  --blue: #b4dcff;
+  --pink: #ffbdc9;
+  --lilac: #c6b5ff;
+}
+.aw-desk * {
+  box-sizing: border-box;
+}
+.aw-desk :is(h1, h2, h3, p) {
+  margin: 0;
+}
+.aw-desk button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.43cqw;
+}
+.aw-desk button:disabled {
+  cursor: default;
+}
+.aw-desk button:not(:disabled, .aw-held):hover {
+  filter: brightness(1.045);
+}
+.aw-desk button svg,
+.aw-desk h1 svg {
+  width: 1.18em;
+  height: 1.18em;
+  stroke-width: 2.5;
+}
+.aw-game .aw-paper-button,
+.aw-deck-picker,
+.aw-popup,
+.aw-decision {
+  background: var(--paper);
+  border: 0.16cqw solid var(--pen);
+  border-radius: 1.05cqw;
+  box-shadow:
+    inset 0 -0.24cqw #dacbfc,
+    0 0.23cqw var(--pen),
+    0 0.51cqw 0.35cqw #462c6833;
+}
+.aw-game .aw-paper-button {
+  padding: 0.58cqw 1.05cqw 0.76cqw;
+  font-size: max(12px, 1.18cqw);
+  white-space: nowrap;
+}
+.aw-game .aw-paper-button:not(:disabled):hover {
+  transform: translateY(-0.14cqw);
+}
+.aw-game .aw-paper-button:not(:disabled):active {
+  transform: translateY(0.15cqw);
+}
+.aw-game .aw-paper-button:disabled {
+  opacity: 0.55;
+}
+.aw-game .aw-gold {
+  background: #ffe579;
+  box-shadow:
+    inset 0 -0.31cqw #ffb454,
+    0 0.26cqw var(--pen),
+    0 0.52cqw 0.26cqw #462c6833;
+}
+.aw-setup,
+.aw-battle,
+.aw-veil {
+  position: absolute;
+  inset: 0;
+  font-size: max(12px, 1.12cqw);
+}
+.aw-to-menu {
+  position: absolute;
+  top: 4.9cqw;
+  z-index: 3;
+  left: 16%;
+}
+.aw-team {
+  justify-content: center;
+  position: absolute;
+  left: 12%;
+  top: 9.3cqw;
+  width: 23cqw;
+  display: grid;
+  justify-items: center;
+  gap: 0.86cqw;
+}
+.aw-team[data-side='cpu'] {
+  left: auto;
+  right: 12%;
+}
+.aw-team h2,
+.aw-pairing h1,
+.aw-playbook h3,
+.aw-popup h2 {
+  font-weight: 900;
+  line-height: 1.22;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.8cqw;
+}
+.aw-team h2 {
+  font-size: 2.18cqw;
+  transform: rotate(-3deg);
+}
+.aw-team h2 span {
+  font-size: max(12px, 1.13cqw);
+  background: var(--blue);
+  padding: 0.31cqw 0.98cqw;
+  box-shadow: inset 0 -0.18cqw #fff6;
+  border-radius: 0.26cqw;
+}
+.aw-team[data-side='cpu'] h2 {
+  transform: rotate(3deg);
+}
+.aw-team[data-side='cpu'] h2 span {
+  background: var(--pink);
+}
+.aw-team > img {
+  width: 23.8cqw;
+  max-width: none;
+  filter: drop-shadow(0 0.7cqw 0.35cqw #74548838);
+}
+.aw-pick-hero {
+  display: flex;
+  gap: 0.44cqw;
+  margin-bottom: 0.36cqw;
+}
+.aw-pick-hero button {
+  width: 3.45cqw;
+  height: 3.45cqw;
+  padding: 0.11cqw;
+  border-radius: 0.86cqw;
+  background: var(--paper);
+  box-shadow: 0 0.18cqw #bba2bf80;
+  border: 0.11cqw solid #c1aabb;
+}
+.aw-pick-hero img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.aw-pick-hero button:hover {
+  translate: 0 -0.15cqw;
+}
+.aw-pick-hero button[aria-pressed='true'] {
+  border: var(--line);
+  background: var(--blue);
+  box-shadow: 0 0.21cqw var(--pen);
+  rotate: -5deg;
+}
+.aw-team[data-side='cpu'] .aw-pick-hero button[aria-pressed='true'] {
+  background: var(--pink);
+  rotate: 5deg;
+}
+.aw-deck-picker {
+  width: 22.9cqw;
+  display: flex;
+  align-items: stretch;
+  justify-content: space-between;
+  min-height: 5.4cqw;
+}
+.aw-deck-picker button {
+  width: 3.5cqw;
+  font-size: 1.62cqw;
+}
+.aw-deck-picker button:nth-child(2) {
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  gap: 0.28cqw;
+}
+.aw-deck-picker strong,
+.aw-roster > h2 {
+  max-width: 100%;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.aw-load-deck {
+  width: 14.4cqw;
+  text-align: center;
+  font: inherit;
+  font-size: max(11px, 1.05cqw);
+  padding: 0.25cqw 0.6cqw;
+  background: var(--paper);
+  color: var(--pen);
+  border: 0.12cqw solid #ab91d4;
+  border-radius: 0.7cqw;
+  cursor: pointer;
+}
+.aw-deck-picker button:hover {
+  color: #7058c5;
+}
+.aw-deck-picker button span {
+  display: flex;
+  gap: 0.28cqw;
+  font-size: max(11px, 1.01cqw);
+  color: #6c5a83;
+  align-items: center;
+}
+.aw-pairing {
+  position: absolute;
+  inset: 8.95cqw 35.75% auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1.12cqw;
+}
+.aw-pairing h1 {
+  font-size: 2.06cqw;
+  background: linear-gradient(transparent 65%, #ffdf77 65%);
+  transform: rotate(-2deg);
+}
+.aw-pairing .aw-flip {
+  font-size: max(12px, 1.18cqw);
+  color: #5b4893;
+}
+.aw-pairing .aw-flip:hover {
+  text-decoration: underline;
+}
+.aw-playbook {
+  width: 100%;
+  border: 0.1cqw solid #ceabd1;
+  padding: 1.58cqw 1.35cqw 1.1cqw;
+  background: repeating-linear-gradient(transparent 0 1.77cqw, #dce5fd 1.77cqw 1.83cqw), #fffdfa;
+  box-shadow: 0.2cqw 0.35cqw #b698a852;
+  transform: rotate(1deg);
+  position: relative;
+}
+.aw-playbook:before,
+.aw-playbook:after,
+.aw-popup:before {
+  content: '';
+  position: absolute;
+  top: -0.42cqw;
+  left: -1.08cqw;
+  width: 5.2cqw;
+  height: 1.43cqw;
+  transform: rotate(-22deg);
+  background: repeating-linear-gradient(55deg, #79dcccab 0 0.37cqw, #aaefe4dd 0.37cqw 0.7cqw);
+}
+.aw-playbook:after {
+  left: auto;
+  right: -1.08cqw;
+  transform: rotate(24deg);
+  filter: hue-rotate(113deg);
+}
+.aw-playbook h3 {
+  font-size: 1.44cqw;
+}
+.aw-playbook p {
+  margin: 0.69cqw 0;
+  line-height: 1.62;
+  min-height: 5.6cqw;
+  font-size: max(11px, 1.09cqw);
+  font-weight: 600;
+}
+.aw-playbook > div {
+  display: flex;
+  justify-content: center;
+  gap: 0.54cqw;
+}
+.aw-face {
+  display: block;
+  width: 100%;
+  aspect-ratio: 5/7;
+  object-fit: contain;
+  border-radius: 7%;
+  box-shadow: 0 0.22cqw 0.32cqw #47327140;
+  background: var(--paper);
+}
+.aw-playbook .aw-face {
+  width: 6.55cqw;
+}
+.aw-playbook .aw-face:first-child {
+  transform: rotate(-6deg);
+}
+.aw-playbook .aw-face:last-child {
+  transform: rotate(6deg);
+}
+.aw-initiative {
+  display: flex;
+  justify-content: space-evenly;
+  width: 100%;
+}
+.aw-initiative button {
+  padding: 0.44cqw 0.97cqw;
+  border-radius: 0.6cqw;
+  color: #6e607c;
+  white-space: nowrap;
+}
+.aw-initiative button[aria-pressed='true'] {
+  background: #e6ddff;
+  color: var(--pen);
+  box-shadow: 0 0 0 0.13cqw #675795;
+}
+.aw-game .aw-pairing .aw-gold {
+  font-size: 1.87cqw;
+  min-width: 19cqw;
+  padding: 0.84cqw 1.45cqw 1.08cqw;
+}
+.aw-veil {
+  display: grid;
+  place-items: center;
+  background: #39265052;
+  z-index: 30;
+  backdrop-filter: blur(3px);
+}
+.aw-popup,
+.aw-decision {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1.15cqw;
+  text-align: center;
+  padding: 2.1cqw;
+  max-height: 45.2cqw;
+  max-width: 84%;
+  min-width: 27cqw;
+}
+.aw-popup:before {
+  left: calc(50% - 4.2cqw);
+  width: 8.4cqw;
+  transform: rotate(-4deg);
+  top: -0.77cqw;
+}
+.aw-popup h2 {
+  font-size: 1.97cqw;
+  background: linear-gradient(transparent 72%, #ffe28b 72%);
+}
+.aw-popup p {
+  color: #685b7e;
+  max-width: 58cqw;
+  line-height: 1.5;
+}
+.aw-close {
+  position: absolute;
+  top: 1cqw;
+  right: 1cqw;
+  padding: 0.4cqw;
+}
+.aw-roster {
+  width: 68cqw;
+}
+.aw-roster > div {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.67cqw;
+  overflow: auto;
+  text-align: left;
+  padding-right: 0.6cqw;
+}
+.aw-roster > div > div {
+  padding: 0.6cqw 0.8cqw;
+  background: #ede8ff;
+  border-radius: 0.58cqw;
+}
+.aw-roster b {
+  background: #6455bf;
+  color: white;
+  padding: 0 0.42em;
+  border-radius: 50%;
+  margin-right: 0.46cqw;
+}
+.aw-roster span {
+  display: block;
+  font-weight: 500;
+  margin-top: 0.28cqw;
+}
+@container (width < 1000px) {
+  .aw-pairing {
+    gap: 0.92cqw;
+  }
+  .aw-playbook p {
+    line-height: 1.37;
+  }
+}

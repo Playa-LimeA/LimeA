@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { deckRequest, type SavedDeck } from '../games/ai-wars/decks.ts';
 import { packKeys, packChunkSize, type PackStatus } from '../games/optional-packs.ts';
 import type { CharacterMarketSource } from './character-market.ts';
 import {
@@ -427,6 +428,7 @@ export type JourneyComment = z.infer<typeof journeyCommentSchema>;
 const packKey = z.enum(packKeys);
 const hash = z.string().regex(/^[a-f0-9]{64}$/);
 const sharedRequestSchema = z.discriminatedUnion('op', [
+  z.strictObject({ op: z.literal('ai-wars-decks'), input: deckRequest }),
   z.strictObject({ op: z.literal('game-pack-source') }),
   z.strictObject({
     op: z.literal('game-pack-manage'),
@@ -595,6 +597,10 @@ export type JourneyDecisionFailure =
   | 'request-failed';
 
 export type GameCenterResponse =
+  | { op: 'ai-wars-decks'; decks: SavedDeck[] }
+  | { op: 'ai-wars-saved'; deck: SavedDeck }
+  | { op: 'ai-wars-deleted' }
+  | { op: 'ai-wars-conflict' }
   | { op: 'game-pack-source'; source: CharacterMarketSource }
   | { op: 'game-pack-manage'; status: PackStatus; valid?: boolean }
   | { op: 'game-pack-download'; result: 'installed' | 'paused' | 'cancelled' | 'failed' | 'space' }

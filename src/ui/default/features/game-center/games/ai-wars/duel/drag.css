@@ -1,0 +1,59 @@
+.aw-battle[data-input='true'][data-stage='main'] .aw-held {
+  touch-action: none;
+  cursor: grab;
+}
+.aw-battle[data-dragging],
+.aw-battle[data-dragging] .aw-hand .aw-held {
+  cursor: grabbing;
+}
+.aw-battle[data-dragging] .aw-held .aw-zoom,
+.aw-battle .aw-hand .aw-held[data-lifted] :is(.aw-zoom, .aw-rest) {
+  visibility: hidden;
+}
+.aw-drag-fx {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 13;
+}
+.aw-drag-fx canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.aw-drag-fx > span:not(:empty) {
+  position: absolute;
+  top: calc(max(2.7cqw, 34px) + 8.5cqw);
+  z-index: 1;
+  left: 50%;
+  translate: -50% 0;
+  background: var(--pen);
+  color: white;
+  padding: 0.38cqw 0.95cqw;
+  border-radius: 0.78cqw;
+  box-shadow: 0 0.25cqw 0.45cqw #41316a45;
+}
+.aw-drop-field {
+  position: absolute;
+  left: 37.8%;
+  width: 24.4%;
+  top: calc(max(2.7cqw, 34px) + 12cqw);
+  bottom: 16.25cqw;
+  border-radius: 1.6cqw;
+}
+.aw-battle [data-droppable] {
+  background-color: #87f5d73b;
+  outline: 0.21cqw dashed #298e86;
+  outline-offset: 0.14cqw;
+  box-shadow:
+    0 0 0 0.15cqw #fffae3,
+    0 0.2cqw 0.68cqw #2fafa066;
+}
+.aw-battle [data-droppable][data-aimed] {
+  background-color: #ffea7e72;
+  outline: 0.27cqw solid #f7a32c;
+  box-shadow:
+    0 0 0 0.16cqw #fffdf5,
+    0 0 1.1cqw #ffb835aa;
+}

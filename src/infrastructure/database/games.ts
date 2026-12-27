@@ -1,5 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { z } from 'zod';
+import { deckSchema } from '../../shared/games/ai-wars/decks.ts';
 import type {
   MysteryLineRecord,
   MysteryScriptInstallRecord,
@@ -319,6 +320,44 @@ export function createGamesRepositories(db: DatabaseSync, transact: GamesTransac
   });
 
   return {
+    listAiWarsDecks() {
+      return db
+        .prepare(
+          `SELECT deck_id AS id, hero, name, cards, revision, updated_at AS updatedAt
+        FROM ai_wars_decks ORDER BY updated_at DESC, deck_id`,
+        )
+        .all()
+        .map((row) => deckSchema.parse({ ...row, cards: JSON.parse(String(row.cards)) }));
+    },
+    saveAiWarsDeck(raw) {
+      const { id, hero, name, cards, revision, updatedAt } = deckSchema.parse(raw);
+      const json = JSON.stringify(cards);
+      if (revision === 1) {
+        return (
+          db
+            .prepare(
+              `INSERT INTO ai_wars_decks(deck_id, hero, name, cards, revision, created_at, updated_at)
+          VALUES (?, ?, ?, ?, 1, ?, ?) ON CONFLICT(deck_id) DO NOTHING`,
+            )
+            .run(id, hero, name, json, updatedAt, updatedAt).changes === 1
+        );
+      }
+      // A stale edit must never overwrite a newer version or resurrect a deleted deck.
+      return (
+        db
+          .prepare(
+            `UPDATE ai_wars_decks SET name = ?, cards = ?, revision = revision + 1, updated_at = ?
+        WHERE deck_id = ? AND hero = ? AND revision = ?`,
+          )
+          .run(name, json, updatedAt, id, hero, revision - 1).changes === 1
+      );
+    },
+    deleteAiWarsDeck(id, revision) {
+      return (
+        db.prepare('DELETE FROM ai_wars_decks WHERE deck_id = ? AND revision = ?').run(id, revision)
+          .changes === 1
+      );
+    },
     createGameMatch(raw) {
       const input = createSchema.parse(raw);
       transact(() => {

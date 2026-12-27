@@ -1,0 +1,153 @@
+/* Props live behind the notebook so the same artwork fits both window sizes. */
+.aw-props {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.aw-keyboard {
+  position: absolute;
+  left: -16.5cqw;
+  top: -5cqw;
+  width: 31.2cqw;
+  transform: rotate(-30deg);
+  display: grid;
+  grid-template-columns: repeat(9, 1fr);
+  gap: 0.34cqw 0.23cqw;
+  background: #5c747d;
+  padding: 0.45cqw 0.5cqw 0.79cqw;
+  border: 0.56cqw solid #76dfd0;
+  border-radius: 1cqw;
+  box-shadow:
+    0 0.3cqw #4cb8b3,
+    0 0.63cqw #437e8b,
+    0.1cqw 1.3cqw 1.15cqw #914e3580;
+}
+.aw-keyboard i {
+  display: block;
+  height: 2.52cqw;
+  border-radius: 0.47cqw;
+  background: linear-gradient(157deg, #fffff8, #fff9e8);
+  box-shadow:
+    inset 0 -0.11cqw 0.17cqw #bca894,
+    0.06cqw 0.33cqw #ccb7a2;
+}
+.aw-mug {
+  position: absolute;
+  right: 1.64cqw;
+  top: 3.8cqw;
+  width: 11.18cqw;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  transform: rotate(42deg);
+  background: linear-gradient(110deg, #fff, #f7eee2 70%, #cac1bd);
+  box-shadow:
+    0.35cqw 0.54cqw 0.36cqw #a3868766,
+    1.2cqw 1.3cqw 1.3cqw #81432975;
+}
+.aw-mug::before {
+  content: '';
+  position: absolute;
+  right: -22%;
+  top: 31%;
+  width: 36%;
+  height: 38%;
+  border: 0.92cqw solid #fffbf2;
+  border-radius: 47%;
+  box-shadow:
+    0.18cqw 0.23cqw #b9a5a7,
+    inset 0.2cqw 0.28cqw #ad9896;
+}
+.aw-mug i {
+  position: absolute;
+  inset: 3%;
+  border-radius: 50%;
+  background: url('../../../../assets/game-center/ai-wars/menu/coffee.webp') center/103%;
+  border: 0.41cqw solid #fffefa;
+  box-shadow:
+    0 0 0 0.1cqw #fffefa,
+    inset 0.32cqw 0.17cqw 0.49cqw #69361b68;
+  transform: rotate(-74deg);
+}
+.aw-loose {
+  position: absolute;
+  left: -1.98cqw;
+  bottom: -2.6cqw;
+  width: 11.2cqw;
+  transform: rotate(-24deg);
+}
+.aw-loose img {
+  width: 100%;
+  border-radius: 7%;
+  transform: rotate(-6deg);
+  filter: drop-shadow(0 0.32cqw 0.1cqw #60372d66);
+}
+.aw-loose img + img {
+  position: absolute;
+  left: 36%;
+  bottom: -8%;
+  transform: rotate(23deg);
+}
+.aw-pencil {
+  position: absolute;
+  right: 5.2cqw;
+  bottom: -2.9cqw;
+  width: 1.68cqw;
+  height: 20.1cqw;
+  border-radius: 0.27cqw;
+  transform: rotate(20deg);
+  background: linear-gradient(
+    90deg,
+    #b95d2e 0%,
+    #e8873b 12%,
+    #ffb440 13% 44%,
+    #ffda72 45% 78%,
+    #fff098 79%
+  );
+  filter: drop-shadow(0.16cqw 0.41cqw 0.22cqw #65352455);
+}
+.aw-pencil::before {
+  content: '';
+  position: absolute;
+  bottom: 98%;
+  width: 100%;
+  height: 3.35cqw;
+  clip-path: polygon(50% 0, 100% 100%, 76% 94%, 44% 100%, 16% 94%, 0 100%);
+  background:
+    linear-gradient(#403859 0 28%, transparent 28%), linear-gradient(100deg, #cc9261, #ffe2a7);
+}
+.aw-pencil::after {
+  content: '';
+  position: absolute;
+  top: 89%;
+  width: 100%;
+  height: 3.4cqw;
+  border-radius: 0 0 0.45cqw 0.45cqw;
+  background:
+    linear-gradient(90deg, #8c6671, #ded1ce 21%, #fff5ed 39%, #998796 76%, #efe8df) top/100% 50%
+      no-repeat,
+    #fa939d;
+}
+.aw-clip {
+  position: absolute;
+  bottom: 8.48cqw;
+  left: 50.5cqw;
+  width: 1.84cqw;
+  height: 4.66cqw;
+  transform: rotate(32deg);
+  border: 0.25cqw solid #56b9e4;
+  border-radius: 1cqw;
+  box-shadow:
+    0.04cqw 0.14cqw 0.09cqw #85535366,
+    inset 0.09cqw 0.12cqw 0.09cqw #85535366;
+}
+.aw-clip::before {
+  content: '';
+  position: absolute;
+  top: 0.5cqw;
+  left: 0.2cqw;
+  width: 0.93cqw;
+  height: 3.7cqw;
+  border: 0.21cqw solid #59c5ec;
+  border-bottom: 0;
+  border-radius: 0.5cqw;
+}

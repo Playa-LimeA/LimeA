@@ -215,6 +215,763 @@ test(
   },
 );
 
+async function withAiWars(
+  run: (game: Page, click: (selector: string) => Promise<void>) => Promise<void>,
+) {
+  const userData = await mkdtemp(join(tmpdir(), 'limea-ai-wars-'));
+  const env = launcherEnvironment({
+    LIMEA_DISABLE_SANDBOX_SETUP: '1',
+    LIMEA_USER_DATA_DIR: userData,
+    LIMEA_SKIP_FIRST_LAUNCH: '1',
+  });
+  delete env.ELECTRON_RUN_AS_NODE;
+  delete env.ELECTRON_RENDERER_URL;
+  let app: ElectronApplication | undefined;
+  try {
+    app = await electron.launch({ executablePath: electronPath, args: [project], env });
+    const main = await app.firstWindow();
+    await main.waitForFunction(
+      async () => (await window.limea.getStartupState()).phase === 'shell-ready',
+    );
+    const game = await openGameCenter(app, main);
+    const errors: Error[] = [];
+    game.on('pageerror', (err) => errors.push(err));
+    game.setDefaultTimeout(12000);
+    const click = async (selector: string) => game.locator(selector).first().click();
+    await click('.game-tile[data-game-id="ai-wars"]');
+    await click('[data-menu="play"]');
+    await click('[data-mode="duel"]');
+    await run(game, click);
+    assert.deepEqual(errors, []);
+  } finally {
+    await app?.close().catch(() => {});
+    await rm(userData, { force: true, recursive: true, maxRetries: 5, retryDelay: 300 });
+  }
+}
+
+test('谁是模王可完成本地人机对局、再战和退出', { timeout: 120_000 }, () =>
+  withAiWars(async (game, click) => {
+    await click('[data-flip]');
+    assert.equal(await game.locator('[data-side=player]').getAttribute('data-hero'), 'GLM');
+    await click('[data-flip]');
+    await game.locator('[data-side=player] .aw-deck-picker button').nth(1).click();
+    await game.locator('.aw-roster').waitFor();
+    await game.keyboard.press('Escape');
+    await click('[data-lead=player]');
+    await chooseAiWarsSeed(game);
+    await click('[data-start]');
+    const redraw = game.locator('[data-prompt=redraw] [data-pick]');
+    await redraw.first().waitFor();
+    assert.match(
+      await game.locator('[data-prompt=redraw]').innerText(),
+      /每回合摸 1 张|Draw 1 card per turn/,
+    );
+    assert.equal(await redraw.count(), 4);
+    await click('[data-pick="0"]');
+    await click('[data-confirm]');
+    const stage = game.locator('.aw-battle');
+    const ready = game.locator('.aw-battle[data-input=true],.aw-result').first();
+    const turn = game.locator('.aw-battle[data-input=true][data-stage=main]');
+    await turn.waitFor();
+    await click('[data-fast]');
+    assert.deepEqual((await game.locator('.aw-hand-count').allTextContents()).map(Number), [5, 6]);
+    const before = await stage.getAttribute('data-serial');
+    const blocked = game.locator('.aw-held[aria-disabled="true"]').first();
+    const readyCard = game.locator('.aw-held[aria-disabled="false"]').first();
+    const styleOf = (card: typeof blocked) =>
+      card.locator('.aw-rest').evaluate((node) => ({
+        filter: getComputedStyle(node).filter,
+        outline: getComputedStyle(node.querySelector('.aw-face')!).boxShadow,
+      }));
+    const normal = await styleOf(blocked);
+    assert.equal(normal.filter, 'none');
+    assert.notEqual(normal.outline, (await styleOf(readyCard)).outline);
+    await blocked.hover();
+    await blocked.locator('.aw-zoom').waitFor();
+    // A disabled game action can still be inspected and give feedback on pointer release.
+    await game.mouse.down();
+    await game.mouse.up();
+    assert.equal(await blocked.locator('.aw-return-note').innerText(), '算力不足');
+    assert.equal(await blocked.locator('.aw-zoom').isVisible(), false);
+    assert.equal(await stage.getAttribute('data-serial'), before);
+    await game.mouse.move(1, 1);
+    await blocked.hover();
+    await blocked.locator('.aw-zoom').waitFor();
+    await click('.game-center-back');
+    await click('[data-resume]');
+    assert.equal(await stage.getAttribute('data-serial'), before);
+    await click('[data-log]');
+    await click('.aw-close');
+    await click('.aw-side[data-seat="0"] [data-action=basic]');
+    await turn.waitFor();
+    assert.equal(
+      await game.locator('.aw-side[data-seat="0"] [data-action=basic]').isDisabled(),
+      true,
+    );
+    await click('[data-end]');
+    let played = false;
+    for (let i = 0; i < 160; i++) {
+      await ready.waitFor();
+      if (await game.locator('.aw-result').count()) break;
+      if (await turn.count()) {
+        const card = game.locator('.aw-held[aria-disabled=false]').first();
+        if (!played && (await card.count())) {
+          await card.hover();
+          await card.locator('.aw-zoom').waitFor();
+          await card.click();
+          played = true;
+          assert.equal(await game.locator('.aw-desk').evaluate((element) => element.scrollTop), 0);
+        } else await click('[data-end]');
+      } else if (await game.locator('[data-confirm]:enabled').count())
+        await click('[data-confirm]');
+      else await click('[data-pick]:enabled:not([aria-pressed=true])');
+    }
+    assert.ok(played);
+    assert.match(await game.locator('.aw-result h2').innerText(), /胜利|落败|Victory|Defeat/);
+    await click('[data-replay]');
+    await redraw.first().waitFor();
+    assert.equal(await redraw.count(), 4);
+    await click('.gc-home-indicator');
+    await click('[data-leave]');
+    await game.locator('.game-tile[data-game-id="ai-wars"]').waitFor();
+  }),
+);
+
+async function chooseAiWarsSeed(game: Page, seed = 13) {
+  // Keep fixtures reproducible without exposing the computer's hand.
+  await game.evaluate((value) => {
+    const random = Math.random;
+    Math.random = () => {
+      Math.random = random;
+      return value / 4294967296;
+    };
+  }, seed);
+}
+
+test('谁是模王对方回合可放大查看对方出牌和自己的手牌，选择不受遮挡', { timeout: 60000 }, () =>
+  withAiWars(async (game, click) => {
+    await click('[data-side=player] [data-pick=Qwen]');
+    await click('[data-side=cpu] [data-pick=DeepSeek]');
+    await click('[data-lead=cpu]');
+    await chooseAiWarsSeed(game, 5);
+    await click('[data-start]');
+    await click('[data-confirm]');
+    // The redraw button disappears directly above a hand card.
+    await game.mouse.move(1, 1);
+    const action = game.locator('.aw-event > .aw-face[alt="拼好饭"]');
+    // Measure the card itself, independent of the brief entrance rotation.
+    const playedWidth = await action.evaluate((node) => node.clientWidth);
+    const face = game.locator('.aw-center > .aw-face[alt="拼好饭"]');
+    await face.waitFor();
+    const opponentNotes = game.locator('.aw-center > .aw-keywords');
+    assert.equal(await opponentNotes.locator('b').innerText(), '两难');
+    const layer = game.getByRole('dialog', { name: '拼好饭' });
+    await layer.waitFor();
+    const log = game.locator('[data-log]');
+    assert.equal(await log.evaluate((node) => !!node.closest('[inert]')), true);
+    const logBox = await log.boundingBox();
+    assert.ok(logBox);
+    await game.mouse.click(logBox.x + logBox.width / 2, logBox.y + logBox.height / 2);
+    assert.equal(await game.locator('.aw-log').count(), 0);
+    assert.ok(await layer.isVisible());
+    await game.keyboard.press('Escape');
+    await click('[data-resume]');
+    await game.locator('.aw-choice-layer:focus').waitFor();
+    const prompt = game.locator('.aw-center [data-prompt=choice]');
+    await game.keyboard.press('Shift+Tab');
+    await layer.locator('.aw-held:last-child:focus').waitFor();
+    await game.keyboard.press('Tab');
+    await prompt.locator('[data-pick="0"]:focus').waitFor();
+    const settledBox = async (locator: typeof face) => {
+      await locator.waitFor();
+      await locator.evaluate(async (node) => {
+        await Promise.all(node.getAnimations().map((a) => a.finished));
+      });
+      return locator.boundingBox();
+    };
+    const center = game.locator('.aw-center');
+    await settledBox(center);
+    const resting = await face.boundingBox();
+    const held = game.locator('.aw-held').first();
+    assert.equal(await held.getAttribute('aria-disabled'), 'true');
+    await held.hover();
+    const preview = held.locator('.aw-zoom');
+    const own = await settledBox(preview);
+    assert.equal(await opponentNotes.isVisible(), false);
+    assert.equal(await held.locator('.aw-rest').isVisible(), false);
+    assert.match(await preview.innerText(), /仅查看|Preview only/);
+    await settledBox(center);
+    const options = await prompt.boundingBox();
+    const opponent = await face.boundingBox();
+    assert.ok(own && options && opponent);
+    assert.ok(Math.abs(playedWidth - own.width) < 1 && Math.abs(opponent.width - own.width) < 1);
+    assert.ok(options.x + options.width < own.x && own.x + own.width < opponent.x);
+    await game.mouse.down();
+    await game.mouse.up();
+    assert.ok(await prompt.isVisible());
+    await game.mouse.move(1, 1);
+    assert.equal(await preview.isVisible(), false);
+    assert.ok(await opponentNotes.isVisible());
+    assert.equal(await held.locator('.aw-rest').isVisible(), true);
+    const last = game.locator('.aw-held').last();
+    await last.hover();
+    const rightmost = await settledBox(last.locator('.aw-zoom'));
+    await settledBox(center);
+    const shifted = await face.boundingBox();
+    assert.ok(resting && rightmost && shifted && rightmost.x + rightmost.width < shifted.x);
+    await game.mouse.move(1, 1);
+    await settledBox(center);
+    assert.equal((await face.boundingBox())?.x, resting.x);
+    await held.focus();
+    await game.keyboard.press('Tab');
+    await game.locator('.aw-held').nth(1).locator('.aw-zoom').waitFor();
+    await game.keyboard.press('Enter');
+    assert.ok(await prompt.isVisible());
+    await click('.aw-center [data-pick="0"]');
+    await face.waitFor({ state: 'hidden' });
+    await game.locator('.aw-battle[data-input=true][data-stage=main]').waitFor();
+    assert.equal(await log.evaluate((node) => !!node.closest('[inert]')), false);
+    // The leftmost card keeps the same fan position after the draw.
+    await held.hover();
+    const myTurn = await settledBox(preview);
+    assert.ok(myTurn && Math.abs(myTurn.x - own.x) < 1 && Math.abs(myTurn.y - own.y) < 1);
+    assert.equal(myTurn.width, own.width);
+  }),
+);
+
+test('谁是模王常速可停住阅读电脑出牌，恢复和快进不重复结算', { timeout: 60000 }, () =>
+  withAiWars(async (game, click) => {
+    await click('[data-side=player] [data-pick=DeepSeek]');
+    await click('[data-side=cpu] [data-pick=Gemini]');
+    await click('[data-lead=cpu]');
+    await chooseAiWarsSeed(game, 1);
+    await click('[data-start]');
+    await click('[data-confirm]');
+    const stage = game.locator('.aw-battle');
+    const box = await stage.boundingBox();
+    assert.ok(box);
+    // 出牌前就停在中央的鼠标不应拦住对方行动。
+    await game.mouse.move(box.x + box.width / 2, box.y + box.height * 0.45);
+    const card = game.locator('.aw-event:has(> .aw-face[alt="我知道我知道！"])');
+    const hint = game.locator('.aw-event[data-reading] .aw-reading');
+    await card.waitFor();
+    const serial = await stage.getAttribute('data-serial');
+    assert.match(await game.locator('.aw-event > strong').innerText(), /我方角色/);
+    await delay(1400);
+    assert.ok(await card.isVisible());
+    assert.equal(await hint.count(), 0);
+    await game.mouse.move(box.x + box.width * 0.46, box.y + box.height * 0.4);
+    await hint.waitFor();
+    await delay(2500);
+    assert.equal(await stage.getAttribute('data-serial'), serial);
+    await game.mouse.move(1, 1);
+    const hit = game.locator('.aw-event > strong').filter({ hasText: '我方生命 -1' });
+    await hit.waitFor();
+    assert.equal(await hint.count(), 0);
+    const next = game.locator('.aw-event:has(> .aw-face[alt="重新生成"])');
+    await next.waitFor();
+    await game.mouse.move(box.x + box.width / 2, box.y + box.height * 0.45);
+    await hint.waitFor();
+    await click('[data-fast]');
+    await game.locator('.aw-battle[data-input=true][data-stage=main]').waitFor();
+    assert.match(await game.locator('.aw-side[data-seat="0"] .aw-health').innerText(), /19/);
+    assert.equal(await hint.count(), 0);
+  }),
+);
+
+test('谁是模王手牌的关键词便签跟随放大牌面，拖动和无关键词时收起', { timeout: 60000 }, () =>
+  withAiWars(async (game, click) => {
+    await click('[data-side=player] [data-pick=Qwen]');
+    await click('[data-lead=player]');
+    await chooseAiWarsSeed(game, 6);
+    await click('[data-start]');
+    await click('[data-confirm]');
+    await game.locator('.aw-battle[data-input=true][data-stage=main]').waitFor();
+    await game.locator('.aw-drag-fx canvas').waitFor({ state: 'attached' });
+    const card = game.locator('.aw-held[data-card="Qwen-21"]').last();
+    const notes = card.locator('.aw-keywords');
+    await card.hover();
+    await notes.waitFor();
+    assert.deepEqual(await notes.locator('b').allInnerTexts(), ['护主', '监听 2']);
+    assert.match((await card.getAttribute('aria-description')) ?? '', /第 2 张主动牌结算后/);
+    const face = await card.locator('.aw-zoom .aw-face').boundingBox();
+    const box = await notes.boundingBox();
+    assert.ok(face && box && box.x > face.x + face.width);
+    await game.mouse.down();
+    await game.mouse.move(box.x + 5, box.y + 12, { steps: 5 });
+    await game.locator('.aw-battle[data-dragging]').waitFor();
+    assert.equal(await notes.isVisible(), false);
+    await game.keyboard.press('Escape');
+    await game.mouse.up();
+    await game.locator('.aw-drag-fx canvas').waitFor({ state: 'hidden' });
+    const plain = game.locator('.aw-held[data-card="Neutral-34"]');
+    await plain.hover();
+    await plain.locator('.aw-zoom').waitFor();
+    assert.equal(await game.locator('.aw-keywords:visible').count(), 0);
+    await game.mouse.move(1, 1);
+    await plain.focus();
+    await game.keyboard.press('Tab');
+    await notes.waitFor();
+  }),
+);
+
+test(
+  '谁是模王悬停或聚焦双方设备可看牌和关键词，拖动、选目标和详情不受影响',
+  { timeout: 90000 },
+  () =>
+    withAiWars(async (game, click) => {
+      await click('[data-side=player] [data-pick=DeepSeek]');
+      await click('[data-side=player] .aw-deck-picker button:last-child');
+      await click('[data-side=cpu] [data-pick=Qwen]');
+      await click('[data-lead=cpu]');
+      await chooseAiWarsSeed(game, 1);
+      await click('[data-start]');
+      await click('[data-confirm]');
+      const turn = game.locator('.aw-battle[data-input=true][data-stage=main]');
+      await turn.waitFor();
+      const other = game.locator('.aw-side[data-seat="1"]');
+      const device = other.locator('button.aw-slot');
+      const preview = game.locator('.aw-device-preview:visible');
+      await device.hover();
+      await preview.locator('.aw-face[alt="Qwen3.5-27B"]').waitFor();
+      assert.deepEqual(await preview.locator('.aw-keywords b').allInnerTexts(), ['护主', '报废']);
+      assert.match(await preview.innerText(), /3\/3 耐久/);
+      await device.click();
+      await game.locator('.aw-unit-card').waitFor();
+      assert.equal(await preview.count(), 0);
+      await game.keyboard.press('Escape');
+      await other.locator('div.aw-slot').first().hover();
+      assert.equal(await preview.count(), 0);
+      await game.mouse.move(1, 1);
+      await other.locator('.aw-pile').focus();
+      await game.keyboard.press('Tab');
+      await preview.waitFor();
+      await other.locator('.aw-health img').hover();
+      assert.equal(await preview.count(), 0);
+      assert.match(await other.locator('.aw-passive-tip:visible').innerText(), /通义生态/);
+      assert.equal(await other.locator('.aw-slot').count(), 4);
+      assert.equal(await other.locator('.aw-stock[aria-label="在线伙伴 1/4"]').count(), 1);
+      const shot = game.locator('[data-card="Neutral-01"]');
+      await shot.hover();
+      assert.equal(await game.locator('.aw-hero-tip:visible').count(), 0);
+      assert.equal(await preview.count(), 0);
+      await game.mouse.down();
+      const box = await device.boundingBox();
+      assert.ok(box);
+      await game.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 6 });
+      await other.locator('.aw-slot[data-aimed]').waitFor();
+      assert.equal(await preview.count(), 0);
+      await game.keyboard.press('Escape');
+      await game.mouse.up();
+      await game.locator('.aw-drag-fx canvas').waitFor({ state: 'hidden' });
+      await shot.click();
+      const picker = game.locator('.aw-center .aw-prompt');
+      await picker.waitFor();
+      await device.hover();
+      const target = await preview.locator('.aw-face').boundingBox();
+      const choice = await picker.boundingBox();
+      assert.ok(target && choice && target.x > choice.x + choice.width);
+      await game.keyboard.press('Escape');
+      await turn.waitFor();
+      await click('[data-card="Bonus-01"]');
+      await game.locator('[data-card="Bonus-01"]').waitFor({ state: 'detached' });
+      await turn.waitFor();
+      await click('[data-card="DeepSeek-10"]');
+      const own = game.locator('.aw-side[data-seat="0"] button.aw-slot');
+      await own.waitFor();
+      await turn.waitFor();
+      await own.hover();
+      await preview.locator('.aw-face[alt="DeepInfer"]').waitFor();
+      assert.equal(await preview.locator('.aw-keywords').count(), 0);
+      assert.match(await preview.innerText(), /3\/3 耐久/);
+    }),
+);
+
+test('谁是模王运行槽、悬停卡面和详情电池同步显示受击与修复后的耐久', { timeout: 60000 }, () =>
+  withAiWars(async (game, click) => {
+    await click('[data-side=player] [data-pick=DeepSeek]');
+    await click('[data-side=player] .aw-deck-picker button:last-child');
+    await click('[data-side=cpu] [data-pick=Qwen]');
+    await click('[data-lead=cpu]');
+    await chooseAiWarsSeed(game, 1);
+    await click('[data-start]');
+    await click('[data-confirm]');
+    await click('[data-fast]');
+    const turn = game.locator('.aw-battle[data-input=true][data-stage=main]');
+    const other = game.locator('.aw-side[data-seat="1"]');
+    const device = other.locator('button.aw-slot[aria-label^="Qwen3.5-27B"]');
+    const preview = other.locator('.aw-device-preview:visible');
+    const verify = async (hp: number) => {
+      await turn.waitFor();
+      assert.equal(await device.locator('b').innerText(), String(hp));
+      await device.hover();
+      assert.equal(await preview.locator('.aw-device-face text').textContent(), String(hp));
+      assert.ok((await preview.innerText()).includes(hp + '/3 耐久'));
+      await device.click();
+      const detail = game.locator('.aw-unit-card .aw-device-face');
+      await detail.waitFor();
+      assert.equal(await detail.locator('text').textContent(), String(hp));
+      await game.keyboard.press('Escape');
+      await detail.waitFor({ state: 'detached' });
+    };
+    await verify(3);
+    await click('[data-card="Neutral-01"]');
+    await other.locator('button.aw-slot[data-target=true]').click();
+    await verify(1);
+    await click('[data-end]');
+    await other.locator('button.aw-slot[aria-label^="Qwen3.8-27B"]').waitFor();
+    await verify(3);
+  }),
+);
+
+test('谁是模王老吴只在第一张主动牌后亮起，零算力也能接三连', { timeout: 60000 }, () =>
+  withAiWars(async (game, click) => {
+    await click('[data-side=player] [data-pick=Gemini]');
+    await click('[data-side=cpu] [data-pick=DeepSeek]');
+    await click('[data-lead=player]');
+    await chooseAiWarsSeed(game, 8);
+    await click('[data-start]');
+    await click('[data-confirm]');
+    const turn = game.locator('.aw-battle[data-input=true][data-stage=main]');
+    const own = game.locator('.aw-side[data-seat="0"]');
+    const skill = own.locator('[data-action=skill]');
+    const count = own.locator('.aw-stock b');
+    await turn.waitFor();
+    await click('[data-fast]');
+    assert.ok(await skill.isDisabled());
+    await skill.hover();
+    assert.match(await game.locator('.aw-skill-tip:visible').innerText(), /请先打出 1 张主动牌/);
+    await click('[data-card=Gemini-34]');
+    await own.locator('[data-action=skill]:enabled').waitFor();
+    assert.equal(await count.innerText(), '1');
+    assert.equal(await own.locator('.aw-bolts [data-on=true]').count(), 0);
+    await skill.click();
+    await skill.locator('b').waitFor();
+    await turn.waitFor();
+    assert.equal(await count.innerText(), '2');
+    assert.equal(await skill.locator('b').innerText(), '3');
+    await click('[data-card=Gemini-39]');
+    await own.locator('.aw-stock[aria-label*="主动牌 3 张"]').waitFor();
+    await turn.waitFor();
+    assert.equal(await game.locator('[data-card]').count(), 6);
+  }),
+);
+
+test('谁是模王双方头像显示被动，技能说明跟随各自的冷却和使用条件', { timeout: 90000 }, () =>
+  withAiWars(async (game, click) => {
+    await click('[data-side=player] [data-pick=DeepSeek]');
+    await click('[data-side=cpu] [data-pick=Gemini]');
+    await click('[data-lead=cpu]');
+    await chooseAiWarsSeed(game, 52);
+    await click('[data-start]');
+    await click('[data-confirm]');
+    // Gemini 完整打出首发、技能和第三张。此处只验证冷却，常速另测。
+    await click('[data-fast]');
+    const turn = game.locator('.aw-battle[data-input=true][data-stage=main]');
+    const own = game.locator('.aw-side[data-seat="0"]');
+    const other = game.locator('.aw-side[data-seat="1"]');
+    const tip = game.locator('.aw-hero-tip:visible');
+    const skill = own.locator('[data-action=skill]');
+    const enemySkill = other.locator('[data-action=skill]');
+    await turn.waitFor();
+    await own.locator('.aw-health img').hover();
+    assert.match(await tip.innerText(), /饭票/);
+    await other.locator('.aw-health img').hover();
+    assert.match(await tip.innerText(), /第 3 张主动牌/);
+    await own.locator('.aw-avatar').hover();
+    assert.match(await tip.innerText(), /饭票/);
+
+    await skill.hover();
+    assert.ok(await skill.isDisabled());
+    assert.match(await tip.innerText(), /回复 3 点生命/);
+    assert.match(await tip.innerText(), /算力不足/);
+    await enemySkill.hover();
+    assert.ok(await enemySkill.isDisabled());
+    assert.match(await tip.innerText(), /老吴！/);
+    assert.match(await tip.innerText(), /0 费/);
+    assert.match(await tip.innerText(), /冷却 3 回合/);
+    assert.match(await tip.innerText(), /剩余 3 回合/);
+    assert.doesNotMatch(await tip.innerText(), /算力不足/);
+    await game.mouse.move(1, 1);
+    assert.equal(await tip.count(), 0);
+    await click('[data-card="Bonus-01"]');
+    await game.locator('[data-card="Bonus-01"]').waitFor({ state: 'detached' });
+    await turn.waitFor();
+    await skill.hover();
+    assert.match(await tip.innerText(), /可发动/);
+    await skill.click();
+    await skill.locator('b').waitFor();
+    await turn.waitFor();
+    assert.match(await tip.innerText(), /剩余 2 回合/);
+    for (const remaining of [1, 0]) {
+      await click('[data-end]');
+      await game.locator('.aw-battle[data-active="1"]').waitFor();
+      await turn.waitFor();
+      await skill.hover();
+      assert.match(await tip.innerText(), /冷却 2 回合/);
+      assert.equal(
+        await tip.locator('footer span').innerText(),
+        remaining ? '剩余 1 回合' : '可发动',
+      );
+    }
+    await enemySkill.hover();
+    assert.equal(await tip.locator('footer span').innerText(), '剩余 1 回合');
+    await game.mouse.move(1, 1);
+    assert.equal(await tip.count(), 0);
+  }),
+);
+
+test('谁是模王普攻应对也压暗战场，不显示无关卡面', { timeout: 60000 }, () =>
+  withAiWars(async (game, click) => {
+    await click('[data-side=player] [data-pick=Qwen]');
+    await click('[data-side=cpu] [data-pick=DeepSeek]');
+    await click('[data-lead=cpu]');
+    await chooseAiWarsSeed(game, 14);
+    await click('[data-start]');
+    await click('[data-confirm]');
+    await game.mouse.move(1, 1);
+    const dialog = game.getByRole('dialog', { name: /普通攻击/ });
+    await dialog.locator('[data-prompt=response]').waitFor();
+    assert.equal(await dialog.locator('.aw-center > .aw-face').count(), 0);
+    await dialog.getByRole('button', { name: '防火墙', exact: true }).click();
+    await dialog.waitFor({ state: 'hidden' });
+    await game.locator('.aw-battle[data-input=true][data-stage=main]').waitFor();
+  }),
+);
+
+test('谁是模王千问可将同名伙伴拖到第四格，四位伙伴分别发动奶茶雨', { timeout: 90000 }, () =>
+  withAiWars(async (game, click) => {
+    await click('[data-side=player] [data-pick=Qwen]');
+    await click('[data-side=cpu] [data-pick=GLM]');
+    await click('[data-lead=player]');
+    await chooseAiWarsSeed(game, 1564);
+    await click('[data-start]');
+    await click('[data-confirm]');
+    const turn = game.locator('.aw-battle[data-input=true][data-stage=main]');
+    const own = game.locator('.aw-side[data-seat="0"]');
+    const other = game.locator('.aw-side[data-seat="1"]');
+    await turn.waitFor();
+    assert.equal(await own.locator('.aw-slot').count(), 4);
+    assert.equal(await other.locator('.aw-slot').count(), 3);
+    await click('[data-fast]');
+    for (const [i, id] of ['Qwen-31', 'Qwen-21', 'Qwen-21', 'Qwen-31'].entries()) {
+      const card = game.locator('.aw-held[data-card="' + id + '"]').first();
+      if (i === 3) {
+        await card.hover();
+        await game.mouse.down();
+        const box = await own.locator('[data-drop="slot-3"]').boundingBox();
+        assert.ok(box);
+        await game.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 8 });
+        await own.locator('[data-slot="3"][data-aimed]').waitFor();
+        await game.mouse.up();
+      } else await card.click();
+      await own.locator('button.aw-slot').nth(i).waitFor();
+      await turn.waitFor();
+      await click('[data-end]');
+      await game.locator('.aw-battle[data-active="1"]').waitFor();
+      await turn.waitFor();
+    }
+    await own.locator('.aw-stock[aria-label="在线伙伴 4/4"]').waitFor();
+    const skill = own.locator('[data-action=skill]');
+    await skill.hover();
+    assert.match(await own.locator('.aw-hero-tip:visible').innerText(), /3 费/);
+    await skill.click();
+    // 对手用防火墙挡住 1 段，剩余 3 段各打 2。
+    await other.locator('.aw-health').filter({ hasText: '14' }).waitFor();
+    await turn.waitFor();
+    assert.ok(await skill.isDisabled());
+  }),
+);
+
+test('谁是模王拖拽手牌能取消、退回和吸附部署，松手不会再次触发点击', { timeout: 60000 }, () =>
+  withAiWars(async (game, click) => {
+    await click('[data-side=player] [data-pick=Qwen]');
+    await click('[data-lead=player]');
+    await chooseAiWarsSeed(game, 1);
+    await click('[data-start]');
+    await click('[data-confirm]');
+    const turn = game.locator('.aw-battle[data-input=true][data-stage=main]');
+    await turn.waitFor();
+    const canvas = game.locator('.aw-drag-fx canvas');
+    await canvas.waitFor({ state: 'attached' });
+    const serial = await turn.getAttribute('data-serial');
+    const count = await game.locator('.aw-held').count();
+    async function drag(id: string, to: string) {
+      const card = game.locator('[data-card="' + id + '"]').first();
+      await card.hover();
+      await game.mouse.down();
+      const target = game.locator('[data-drop="' + to + '"]');
+      const box = await target.boundingBox();
+      assert.ok(box);
+      await game.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 7 });
+      await canvas.waitFor({ state: 'visible' });
+      assert.equal(await turn.getAttribute('data-dragging'), await card.getAttribute('data-uid'));
+      assert.equal(await turn.getAttribute('data-serial'), serial);
+      return target;
+    }
+    async function checkReturned() {
+      await game.mouse.up();
+      await canvas.waitFor({ state: 'hidden' });
+      assert.equal(await turn.getAttribute('data-serial'), serial);
+      assert.equal(await game.locator('.aw-held').count(), count);
+      assert.equal(await game.locator('[data-aimed], [data-lifted], [data-droppable]').count(), 0);
+    }
+    const hero = await drag('Neutral-01', 'hero');
+    assert.equal(await hero.getAttribute('data-aimed'), '');
+    await game.keyboard.press('Escape');
+    await checkReturned();
+    assert.equal(await game.getByRole('dialog').count(), 0);
+    await drag('Qwen-34', 'hero');
+    assert.equal(await game.locator('[data-droppable]').count(), 0);
+    assert.match(await game.locator('.aw-drag-fx [role=status]').innerText(), /算力不足/);
+    await checkReturned();
+    const field = await drag('Qwen-45', 'field');
+    assert.equal(await field.getAttribute('data-aimed'), '');
+    await game.mouse.down({ button: 'right' });
+    await game.mouse.up({ button: 'right' });
+    await checkReturned();
+    await drag('Neutral-01', 'field');
+    assert.equal(await game.locator('[data-aimed]').count(), 0);
+    await checkReturned();
+    const slot = await drag('Qwen-31', 'slot-0');
+    assert.equal(await slot.getAttribute('data-aimed'), '');
+    await game.mouse.up();
+    await game.locator('.aw-side[data-seat="0"] button.aw-slot').waitFor();
+    await turn.waitFor();
+    assert.equal(await game.locator('.aw-held').count(), count - 1);
+    assert.equal(await game.locator('[data-card=Qwen-31]').count(), 0);
+  }),
+);
+
+test('谁是模王自建牌组保存后重新读取，按最新卡表进入对战', { timeout: 90000 }, () =>
+  withAiWars(async (game, click) => {
+    await click('.aw-to-menu');
+    await click('[data-menu=decks]');
+    const name = game.locator('.awb-name input');
+    const save = game.locator('[data-save-deck]');
+    const play = game.locator('[data-play-deck]');
+    const chooser = game.locator('[data-library]');
+    await name.waitFor();
+    await click('[data-deck-hero="DeepSeek"]');
+    await click('[data-owner=Neutral]');
+    await click('[data-cost="1"]');
+    assert.ok(await game.locator('[data-add^="Neutral-"]').count());
+    assert.equal(await game.locator('[data-add^="DeepSeek-"]').count(), 0);
+    await click('[data-owner=DeepSeek]');
+    await click('[data-cost="-1"]');
+    const one = game.locator('[data-add="DeepSeek-01"]');
+    await one.click();
+    await one.click();
+    await one.click();
+    assert.equal(await one.getAttribute('data-count'), '2');
+    await one.click({ button: 'right' });
+    assert.equal(await one.getAttribute('data-count'), '1');
+    await name.fill('试验草稿');
+    assert.ok(await play.isDisabled());
+    await click('.game-center-back');
+    await game.locator('.aw-deck-confirm').waitFor();
+    await game.keyboard.press('Escape');
+    await save.click();
+    await game.locator('.awb-status').filter({ hasText: '草稿已保存' }).waitFor();
+    const draft = await chooser.inputValue();
+    assert.ok(draft);
+    await click('[data-new]');
+    await click('[data-template="0"]');
+    await name.fill('夜宵食堂');
+    assert.ok(await play.isEnabled());
+    await game.locator('[data-row="DeepSeek-01"] button').first().click();
+    assert.ok(await play.isDisabled());
+    const search = game.locator('.awb-tools input');
+    await click('[data-owner=""]');
+    await search.fill('二手市场');
+    await click('[data-add="Neutral-52"]');
+    assert.ok(await play.isEnabled());
+    assert.deepEqual(await game.locator('.awb-summary b').allTextContents(), ['19', '11']);
+    await click('[data-add="Neutral-52"]');
+    assert.equal(await game.locator('.awb-status').innerText(), '牌组已满 30 张');
+    await search.clear();
+    await game.mouse.move(2, 2);
+    await game.locator('[data-add="DeepSeek-01"]').hover();
+    await game.locator('.awb-preview').waitFor();
+    await save.click();
+    await game.locator('.awb-status').filter({ hasText: '已保存' }).waitFor();
+    const saved = await chooser.inputValue();
+    assert.notEqual(saved, draft);
+    await click('[data-copy]');
+    await save.click();
+    await game.locator('.awb-status').filter({ hasText: '已保存' }).waitFor();
+    assert.equal(await chooser.locator('option').count(), 3);
+    await click('[data-remove-deck]');
+    await click('[data-accept]');
+    await game.locator('.awb-status').filter({ hasText: '牌组已删除' }).waitFor();
+    assert.equal(await chooser.locator('option').count(), 2);
+    await click('[data-deck-back]');
+    await click('.game-center-back');
+    await click('.game-tile[data-game-id="ai-wars"]');
+    await click('[data-menu=decks]');
+    await chooser.selectOption(draft);
+    assert.equal(await name.inputValue(), '试验草稿');
+    assert.ok(await play.isDisabled());
+    await chooser.selectOption(saved);
+    assert.equal(await name.inputValue(), '夜宵食堂');
+    await play.click();
+    const selected = game.locator('[data-side=player] .aw-deck-picker strong');
+    assert.equal(await selected.innerText(), '夜宵食堂');
+    const available = game.locator('.aw-load-deck');
+    assert.equal(await available.locator('optgroup option').count(), 6);
+    await available.selectOption('0');
+    assert.notEqual(await selected.innerText(), '夜宵食堂');
+    await available.selectOption({ label: '夜宵食堂' });
+    assert.equal(await selected.innerText(), '夜宵食堂');
+    assert.match(await game.locator('.aw-playbook p').innerText(), /专属 19 张 · 通用 11 张/);
+    await game.mouse.move(2, 2);
+    await click('[data-flip]');
+    assert.notEqual(
+      await game.locator('[data-side=cpu] .aw-deck-picker strong').innerText(),
+      '夜宵食堂',
+    );
+    await click('[data-flip]');
+    assert.equal(await selected.innerText(), '夜宵食堂');
+    await selected.click();
+    const contents = await game.locator('.aw-roster').innerText();
+    assert.match(contents, /先记账 × 1/);
+    await game.keyboard.press('Escape');
+    await click('[data-lead=player]');
+    await click('[data-start]');
+    await game.locator('[data-prompt=redraw]').waitFor();
+    assert.equal(await game.locator('[data-prompt=redraw] [data-pick]').count(), 4);
+    await click('[data-confirm]');
+    await game.locator('.aw-battle[data-input=true][data-stage=main]').waitFor();
+  }),
+);
+
+test('谁是模王可独立选择六名角色和预组，交换时预组跟随角色', { timeout: 60000 }, () =>
+  withAiWars(async (game, click) => {
+    for (const side of ['player', 'cpu']) {
+      const choices = game.locator('[data-side=' + side + '] [data-pick]');
+      await choices.first().waitFor();
+      assert.equal(await choices.count(), 6);
+      for (const id of ['GPT', 'Claude', 'Gemini', 'Qwen', 'GLM', 'DeepSeek']) {
+        await click('[data-side=' + side + '] [data-pick=' + id + ']');
+        assert.equal(await game.locator('[data-side=' + side + ']').getAttribute('data-hero'), id);
+      }
+    }
+    await click('[data-side=player] [data-pick=Qwen]');
+    await click('[data-side=cpu] [data-pick=Gemini]');
+    await click('[data-side=player] .aw-deck-picker button:last-child');
+    const selected = await game.locator('[data-side=player] .aw-deck-picker strong').innerText();
+    await click('[data-flip]');
+    assert.equal(
+      await game.locator('[data-side=cpu] .aw-deck-picker strong').innerText(),
+      selected,
+    );
+    await click('[data-start]');
+    await click('[data-confirm]');
+    await game.locator('.aw-side[data-seat="0"][data-hero=Gemini] .aw-avatar').waitFor();
+    await game.locator('.aw-side[data-seat="1"][data-hero=Qwen] .aw-avatar').waitFor();
+  }),
+);
+
 /** 在渲染进程里画一张纯色 PNG，作为上传用的本地图片。 */
 async function solidPng(page: Page, color: string): Promise<Buffer> {
   const url = await page.evaluate((fill) => {
@@ -265,7 +1022,7 @@ test(
       const before = stderr.length;
       const game = await openGameCenter(application, main);
       assert.equal(await windowCount(application), 2);
-      assert.equal(await game.locator('.game-tile').count(), 7);
+      assert.equal(await game.locator('.game-tile').count(), 8);
       assert.match(await game.title(), /LimeA (游戏中心|Game Center)/);
       assert.equal(await game.locator('.workspace-layout').count(), 0);
 
@@ -273,6 +1030,88 @@ test(
       await main.locator('.workspace-root:visible .sidebar-game-center').click();
       await main.waitForTimeout(300);
       assert.equal(await windowCount(application), 2);
+
+      // 谁是模王可预览菜单和角色，无需下载游戏包。
+      const aiWars = game.locator('.game-tile[data-game-id="ai-wars"]');
+      const title = await aiWars.locator('.gc-label').innerText();
+      assert.match(title, /^(谁是模王！|AI Wars)$/);
+      const icon = await aiWars.locator('img').evaluate(async (img: HTMLImageElement) => {
+        await img.decode();
+        return [img.naturalWidth, img.naturalHeight];
+      });
+      assert.deepEqual(icon, [512, 512]);
+      await aiWars.click();
+      const menu = game.locator('.aw-menu');
+      await menu.locator('[data-hero="deepseek"]').waitFor();
+      assert.equal(await menu.locator('.aw-logo').getAttribute('alt'), title);
+      assert.equal(await menu.locator('[data-cast]').count(), 6);
+      const rank = menu.locator('[data-menu="rank"]');
+      const unranked = await rank.innerText();
+      assert.match(unranked, /^(未定级|Unranked)$/);
+      await rank.click();
+      await menu.locator('.aw-ranks').waitFor();
+      assert.deepEqual(await menu.locator('.aw-ranks li').allTextContents(), [
+        'RNN',
+        'Transformer',
+        'LLM',
+        'AGI',
+        'ASI',
+      ]);
+      assert.match(
+        await menu.locator('.aw-rank-status').innerText(),
+        /排位赛暂未开放|Ranked play is coming soon/,
+      );
+      await menu.locator('[data-cast="glm"]').click();
+      assert.equal(await rank.innerText(), unranked);
+      assert.equal(await menu.locator('.aw-rank-status strong').innerText(), unranked);
+      await game.keyboard.press('Escape');
+      await menu.locator('[data-menu="rank"]:focus').waitFor();
+      const line = await menu.locator('.aw-quote').innerText();
+      await menu.locator('[data-hero="glm"]').click();
+      assert.notEqual(await menu.locator('.aw-quote').innerText(), line);
+      await menu.locator('[data-menu="play"]').click();
+      await menu.locator('.aw-modes').waitFor();
+      assert.equal(await game.locator('.gc-pack-download').count(), 0);
+      await game.keyboard.press('Escape');
+      const characters = menu.locator('[data-menu="characters"]');
+      await characters.click();
+      const profile = menu.locator('.aw-character');
+      await profile.locator('.aw-bio').waitFor();
+      assert.equal(await profile.getAttribute('data-character'), 'glm');
+      assert.match(await profile.locator('.aw-skill-cost').innerText(), /0 (费|cost)/);
+      await profile.locator('[data-view=tactics]').click();
+      assert.equal(await profile.locator('.aw-sequence li').count(), 7);
+      await menu.locator('[data-cast="gemini"]').click();
+      assert.equal(await profile.getAttribute('data-character'), 'gemini');
+      assert.equal(await profile.locator('.aw-sequence li').count(), 3);
+      const next = profile.locator('.aw-flip button').last();
+      await next.click();
+      assert.equal(await menu.locator('.aw-hero').getAttribute('data-hero'), 'deepseek');
+      assert.equal(await profile.getAttribute('data-character'), 'deepseek');
+      await profile.locator('[data-view=profile]').click();
+      for (const id of ['deepseek', 'gpt', 'glm', 'claude', 'qwen', 'gemini']) {
+        assert.equal(await profile.getAttribute('data-character'), id);
+        assert.equal(
+          await menu.locator('[data-cast][aria-pressed=true]').getAttribute('data-cast'),
+          id,
+        );
+        assert.ok(await profile.locator('.aw-bio').innerText());
+        await profile
+          .locator('img')
+          .evaluateAll((images) =>
+            Promise.all(images.map((img) => (img as HTMLImageElement).decode())),
+          );
+        await next.click();
+      }
+      await profile.locator('.aw-flip button').first().click();
+      await game.keyboard.press('Escape');
+      await menu.locator('[data-menu="characters"]:focus').waitFor();
+      await game.keyboard.press('Escape');
+      await game.waitForSelector('.gc-app-layer', { state: 'detached' });
+      await game.locator('[data-launch-id="dock:ai-wars"]').click();
+      await menu.locator('[data-hero="gemini"]').waitFor();
+      await game.locator('.game-center-back').click();
+      await game.waitForSelector('.gc-app-layer', { state: 'detached' });
 
       // 进入算力之旅安装页，Esc 和返回按钮都回到首页。
       await game.locator('.game-tile[data-game-id="estate-tycoon"]').click();
@@ -296,7 +1135,7 @@ test(
       await game.waitForSelector('.gc-app-layer', { state: 'detached' });
 
       // 关闭后最近打开的游戏出现在程序坞；设置里换墙纸立即生效并在重开后保留。
-      assert.equal(await game.locator('.gc-dock-item').count(), 3);
+      assert.equal(await game.locator('.gc-dock-item').count(), 4);
       await game.locator('.gc-dock-item[data-launch-id="settings"]').click();
       await game.locator('[data-wallpaper-option="tide"]').click();
       assert.equal(await game.locator('.game-center').getAttribute('data-wallpaper'), 'tide');

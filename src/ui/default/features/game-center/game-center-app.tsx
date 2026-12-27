@@ -144,14 +144,19 @@ export function GameCenterApp({ services }: { services: DesktopApi }) {
     running.onfinish = finish;
   }, [closing, open]);
 
+  // A live match may ask for confirmation. GameApp.onExit is the already confirmed path.
+  const requestHome = useCallback(() => {
+    if (window.dispatchEvent(new Event('game-center:before-home', { cancelable: true }))) goHome();
+  }, [goHome]);
+
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape' && !event.defaultPrevented) goHome();
+      if (event.key === 'Escape' && !event.defaultPrevented) requestHome();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [goHome, open]);
+  }, [requestHome, open]);
 
   const game = open?.target.kind === 'game' ? findGame(open.target.id) : undefined;
   const appName = game
@@ -180,7 +185,7 @@ export function GameCenterApp({ services }: { services: DesktopApi }) {
         )}
         <StatusBar
           appName={appName}
-          onHome={open && !game?.hideStatusBack ? goHome : undefined}
+          onHome={open && !game?.hideStatusBack ? requestHome : undefined}
           services={services}
         />
         <main className="gc-stage">
@@ -211,7 +216,7 @@ export function GameCenterApp({ services }: { services: DesktopApi }) {
               <button
                 aria-label={t('gameCenter.homeIndicator')}
                 className="gc-home-indicator"
-                onClick={goHome}
+                onClick={requestHome}
                 title={t('gameCenter.homeIndicator')}
                 type="button"
               />

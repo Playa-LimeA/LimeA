@@ -7,6 +7,9 @@ import test, { type TestContext } from 'node:test';
 import type { CommitGameActionInput, WorldTransfer } from '../../application/ports/game-store.ts';
 import { loadMigrations, migrateDatabase } from './migrations.ts';
 import { openDatabase } from './open-database.ts';
+import { requestDecks } from '../../application/games/ai-wars/decks.ts';
+import { gameCenterRequestSchema } from '../../shared/contracts/game-center.ts';
+import { buildsFor, ids } from '../../shared/games/ai-wars/catalog.ts';
 
 const migrationsDirectory = resolve('src/infrastructure/database/migrations');
 
@@ -29,6 +32,90 @@ async function createFixture(t: TestContext) {
     },
   };
 }
+
+test('0139 在旧库追加牌组表，保留其他游戏的存档', async (t) => {
+  const db = new DatabaseSync(':memory:');
+  t.after(() => db.close());
+  const all = loadMigrations(migrationsDirectory);
+  const migrate = (n: string) =>
+    migrateDatabase(
+      db,
+      all.filter((m) => m.id <= n),
+      () => undefined,
+      async () => undefined,
+    );
+  await migrate('0138_team_group_generic_plugin_grants');
+  db.exec(`INSERT INTO game_matches(match_id,game,rule_version,status,options,sequence,state,created_at,updated_at)
+    VALUES ('keep','limea-world',1,'paused','{}',1,'{"day":20}',10,20)`);
+  const before = db.prepare('SELECT * FROM game_matches').all();
+  await migrate('0139_ai_wars_decks');
+  assert.deepEqual(db.prepare('SELECT * FROM game_matches').all(), before);
+  assert.deepEqual(db.prepare('SELECT * FROM ai_wars_decks').all(), []);
+});
+
+test('自建牌组可存草稿、重启、修改与删除，非法卡表和过期版本不能写入', async (t) => {
+  const db = await createFixture(t);
+  const store = {
+    listAiWarsDecks: async () => db.store.listAiWarsDecks(),
+    saveAiWarsDeck: async (deck: Parameters<typeof db.store.saveAiWarsDeck>[0]) =>
+      db.store.saveAiWarsDeck(deck),
+    deleteAiWarsDeck: async (id: string, v: number) => db.store.deleteAiWarsDeck(id, v),
+  };
+  const save = {
+    action: 'save',
+    name: '夜宵食堂',
+    hero: 'DeepSeek',
+    cards: ['DeepSeek-01'],
+  } as const;
+  const input = (cards: string[]) => ({ ...save, cards });
+  const check = (raw: unknown) =>
+    gameCenterRequestSchema.safeParse({ op: 'ai-wars-decks', input: raw }).success;
+  assert.ok(check(save));
+  assert.ok(!check({ ...save, name: '  ' }));
+  assert.ok(!check({ ...save, revision: 1 }));
+  assert.ok(!check({ ...save, cards: Array(31).fill('DeepSeek-01') }));
+  const cards = ids(buildsFor('DeepSeek')[0]!);
+  for (const bad of [
+    ['Bonus-01'],
+    ['GPT-01'],
+    ['Neutral-99'],
+    Array<string>(3).fill('DeepSeek-01'),
+    [...cards, 'DeepSeek-51'],
+  ]) {
+    await assert.rejects(requestDecks(store, input(bad)));
+  }
+  const draft = [...cards.slice(20), 'Neutral-52'];
+  const created = await requestDecks(store, input(draft));
+  assert.ok(created.op === 'ai-wars-saved');
+  await db.reopen();
+  assert.deepEqual(db.store.listAiWarsDecks(), [created.deck]);
+  const { id, revision } = created.deck;
+  const update = {
+    ...input([...cards.slice(0, 29), 'DeepSeek-51']),
+    name: '正式牌组',
+    previous: { id, revision },
+  };
+  const changed = await requestDecks(store, update);
+  assert.ok(changed.op === 'ai-wars-saved');
+  assert.equal(changed.deck.revision, 2);
+  assert.deepEqual(changed.deck.cards, update.cards);
+  assert.equal((await requestDecks(store, update)).op, 'ai-wars-conflict');
+  assert.equal(
+    (await requestDecks(store, { action: 'delete', id, revision })).op,
+    'ai-wars-conflict',
+  );
+  await db.reopen();
+  assert.deepEqual(db.store.listAiWarsDecks(), [changed.deck]);
+  assert.equal(
+    (await requestDecks(store, { action: 'delete', id, revision: 2 })).op,
+    'ai-wars-deleted',
+  );
+  assert.equal(
+    (await requestDecks(store, { ...update, previous: { id, revision: 2 } })).op,
+    'ai-wars-conflict',
+  );
+  assert.deepEqual(db.store.listAiWarsDecks(), []);
+});
 
 const seats = [
   { seatId: 'u', position: 0, kind: 'user' as const, displayName: '你' },

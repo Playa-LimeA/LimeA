@@ -1,4 +1,5 @@
 /** 游戏中心对局存储。所有内置游戏共用，规则状态以 JSON 快照保存。 */
+import type { SavedDeck } from '../../shared/games/ai-wars/decks.ts';
 
 export type GameMatchStatus = 'active' | 'paused' | 'finished' | 'abandoned' | 'incompatible';
 export type GameActor = 'user' | 'character' | 'system';
@@ -167,6 +168,9 @@ export interface CreateUndercoverWordBankInput {
 }
 
 export interface SyncGameStore {
+  listAiWarsDecks(): SavedDeck[];
+  saveAiWarsDeck(deck: SavedDeck): boolean;
+  deleteAiWarsDeck(id: string, revision: number): boolean;
   createGameMatch(input: CreateGameMatchInput): void;
   getGameMatch(matchId: string): GameMatchRecord | null;
   listGameMatches(input: { game: string; limit: number }): GameMatchRecord[];

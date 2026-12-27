@@ -1,0 +1,131 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" data-character="doubao" role="img" aria-labelledby="doubao-title">
+  <title id="doubao-title">Doubao · 紫蓝侧马尾头像</title>
+  <defs>
+    <linearGradient id="doubao-hair-color" gradientUnits="userSpaceOnUse" x1="0" y1="15.764" x2="0" y2="51.038">
+      <stop offset="0" stop-color="#aa8bf3"/>
+      <stop offset="0.42" stop-color="#ae92f4"/>
+      <stop offset="0.98" stop-color="#84d9f3"/>
+    </linearGradient>
+    <linearGradient id="doubao-shadow-color" gradientUnits="userSpaceOnUse" x1="0" y1="19.147" x2="0" y2="51.038">
+      <stop offset="0" stop-color="#6950ad"/>
+      <stop offset="1" stop-color="#678fcd"/>
+    </linearGradient>
+    <linearGradient id="doubao-tail-color" gradientUnits="userSpaceOnUse" x1="0" y1="20.113" x2="0" y2="54.565">
+      <stop offset="0" stop-color="#ab87f1"/>
+      <stop offset="0.5" stop-color="#a493ee"/>
+      <stop offset="1" stop-color="#7fdef2"/>
+    </linearGradient>
+    <linearGradient id="doubao-tail-shadow" gradientUnits="userSpaceOnUse" x1="0" y1="22.046" x2="0" y2="53.937">
+      <stop offset="0" stop-color="#6448a8"/>
+      <stop offset="1" stop-color="#628ed4"/>
+    </linearGradient>
+  </defs>
+  <!-- 左右按画面方向命名。data-pivot 与 viewBox 使用同一坐标系。 -->
+  <g id="doubao-head" data-part="head" fill="url(#doubao-hair-color)" stroke-linecap="round" stroke-linejoin="round">
+    <g id="doubao-hair-back" data-part="hair-back">
+      <g id="doubao-flyaway-left" data-part="flyaway-left" data-pivot="7.937 35.092">
+        <path fill="url(#doubao-hair-color)" stroke="#423265" stroke-width="0.725" d="M6.39 35.092C3.25 40.021 2.621 45.626 8.275 46.448Q5.666 43.548 8.613 39.538Z"/>
+        <path id="doubao-flyaway-left-shadow" data-part="shadow" fill="url(#doubao-shadow-color)" d="M8.178 38.958C6.1 41.664 5.086 44.177 7.26 45.82Q6.149 42.679 8.613 39.538Z"/>
+      </g>
+      <g id="doubao-lock-left" data-part="lock-left" data-pivot="12.285 39.151">
+        <path fill="url(#doubao-hair-color)" stroke="#423265" stroke-width="0.773" d="M8.275 38.233Q7.308 46.834 12.43 48.767Q16.344 53.309 20.162 51.908C17.456 51.231 18.76 48.912 19.63 46.689L14.267 39.973Z"/>
+        <path id="doubao-lock-left-shadow" data-part="shadow" fill="url(#doubao-shadow-color)" d="M10.111 39.103Q12.43 45.385 15.668 45.964Q16.199 48.767 18.325 50.893Q18.422 48.574 19.872 45.626L15.813 42.292Z"/>
+        <path fill="#423265" d="M11.077 44.95Q11.222 47.414 12.43 48.96L14.508 50.313Q12.189 48.477 11.077 44.95Z"/>
+      </g>
+      <g id="doubao-lock-right" data-part="lock-right" data-pivot="37.798 39.538">
+        <path fill="url(#doubao-hair-color)" stroke="#423265" stroke-width="0.773" d="M43.645 37.122Q44.515 44.177 39.731 46.496C37.267 51.038 33.788 53.261 30.405 51.908C33.111 51.376 33.256 48.767 32.193 46.641L37.219 40.118Z"/>
+        <path id="doubao-lock-right-shadow" data-part="shadow" fill="url(#doubao-shadow-color)" d="M38.813 38.765Q36.832 46.496 34.803 48.912L32.628 51.086Q33.933 48.767 31.952 46.254ZM41.181 42.147Q40.988 44.273 39.876 46.351Q42.582 44.756 43.162 40.456Z"/>
+        <path fill="#423265" d="M41.229 41.616Q40.746 46.448 37.412 49.588Q39.49 47.172 41.229 41.616Z"/>
+      </g>
+    </g>
+    <g id="doubao-hair-base" data-part="hair-base">
+      <path fill="url(#doubao-hair-color)" stroke="#423265" stroke-width="0.773" d="M8.903 38.91C6.777 34.899 6.825 28.086 9.628 19.485C15.62 9.096 29.052 4.796 38.572 11.851Q46.834 18.325 45.771 35.141L42.196 40.069L28.038 41.712L11.174 39.296Z"/>
+      <path id="doubao-crown-left-shadow" data-part="shadow" fill="url(#doubao-shadow-color)" d="M9.676 18.905Q13.977 14.895 17.069 14.17Q12.624 16.634 8.903 21.128Z"/>
+      <g id="doubao-flyaway-top" data-part="flyaway-top" data-pivot="12.479 18.18">
+        <path d="M17.069 14.17C8.178 18.519 3.829 26.008 2.67 31.903C2.138 34.658 2.67 37.074 4.554 37.798C3.008 32.628 8.565 26.298 11.802 22.239L16.296 18.422Z"/>
+        <path fill="#423265" d="M17.069 14.17C8.903 16.924 2.96 26.685 2.283 31.903C1.848 34.948 2.525 37.653 5.037 37.992C2.766 33.836 8.227 26.975 11.996 22.143C7.26 27.168 1.897 34.271 4.168 37.267C0.205 33.643 6.874 18.954 17.069 14.17Z"/>
+      </g>
+    </g>
+    <g id="doubao-face" data-part="face">
+      <path fill="#fee2db" stroke="#423265" stroke-width="0.821" d="M13.252 34.851C13.832 44.515 17.891 48.767 26.25 48.767C33.45 48.767 37.702 44.612 38.668 35.092C39.586 26.298 32.29 20.596 25.428 20.596C18.954 20.596 12.575 25.912 13.252 34.851Z"/>
+    </g>
+    <g id="doubao-brow-left" data-part="brow-left" data-pivot="17.746 29.826">
+      <path fill="#423265" d="M14.653 31.565Q16.683 29.004 19.872 28.811L20.162 29.439Q17.166 29.584 14.798 31.903Z"/>
+    </g>
+    <g id="doubao-brow-right" data-part="brow-right" data-pivot="33.933 29.874">
+      <path fill="#423265" d="M30.647 29.487Q33.788 28.763 37.315 30.84L37.267 31.324Q34.078 29.584 30.647 29.971Z"/>
+    </g>
+    <g id="doubao-mouth" data-part="mouth" data-pivot="26.443 43.259">
+      <path id="doubao-mouth-open" data-part="mouth-open" fill="#ae4c5c" d="M23.592 41.712Q25.428 40.939 29.004 40.939Q29.342 40.939 29.294 41.374C29.391 44.128 28.424 45.916 26.588 45.916C25.09 45.916 23.979 44.563 23.592 41.712Z"/>
+      <path id="doubao-tongue" data-part="tongue" fill="#ff999b" d="M24.22 43.5C24.704 41.664 26.926 41.181 29.004 41.422Q28.956 45.723 26.588 45.675Q25.139 45.675 24.22 43.5Z"/>
+      <path id="doubao-tooth-edge" fill="#ae4c5c" d="M27.361 41.132L29.052 41.132L28.328 42.389Z"/>
+      <path id="doubao-tooth" data-part="tooth" fill="#fff" d="M27.651 41.181L28.859 41.181L28.328 42.051Z"/>
+    </g>
+    <g id="doubao-hair-front" data-part="hair-front">
+      <g id="doubao-sidelock-left" data-part="sidelock-left" data-pivot="13.348 22.578">
+        <path d="M11.754 22.481Q15.281 15.426 24.317 17.359L18.857 25.863Q14.75 30.647 13.783 35.334C13.88 38.088 15.426 41.374 17.842 42.389Q14.412 43.5 10.788 40.843C5.907 40.504 3.25 33.401 8.516 26.83Z"/>
+        <path id="doubao-sidelock-left-shadow" data-part="shadow" fill="url(#doubao-shadow-color)" d="M8.565 33.498Q8.951 38.572 12.382 41.181Q8.227 39.876 8.565 33.498ZM13.928 23.882Q11.319 29.246 13.59 34.948L14.46 34.271Q11.947 29.971 13.928 23.882Z"/>
+        <path id="doubao-sidelock-left-back-edge" fill="#423265" d="M11.996 22.143C5.666 30.985 4.071 39.538 11.126 41.084C4.651 40.891 2.38 30.647 11.996 22.143Z"/>
+        <path id="doubao-sidelock-left-fringe-shadow" data-part="shadow" fill="url(#doubao-shadow-color)" d="M18.712 24.462Q14.991 29.101 13.493 35.189L14.315 35.431Q15.861 29.681 19.147 26.202Z"/>
+        <path id="doubao-sidelock-left-edge" fill="#423265" d="M18.615 25.284Q14.798 30.55 13.493 35.044L14.267 35.334Q15.813 30.116 18.809 26.443Z"/>
+        <path id="doubao-sidelock-left-rim" fill="#423265" d="M13.397 35.237Q14.267 40.553 17.117 42.389Q13.638 42.775 10.304 39.248Q13.687 44.225 18.422 42.34Q15.088 40.988 14.17 34.948Z"/>
+      </g>
+      <g id="doubao-sidelock-right" data-part="sidelock-right" data-pivot="35.817 20.452">
+        <path d="M27.555 17.407L38.765 16.199L43.693 26.588L43.693 36.445Q41.326 43.452 34.271 42.582C36.3 41.761 37.847 38.523 38.233 35.189Q38.572 32.676 31.758 24.994Z"/>
+        <path id="doubao-sidelock-right-shadow" data-part="shadow" fill="url(#doubao-shadow-color)" d="M36.687 26.202Q38.185 29.681 38.282 34.271L37.557 33.353Q37.46 30.067 36.687 26.202ZM38.91 25.573Q42.051 32.242 41.229 39.538Q44.418 33.788 38.91 25.573Z"/>
+        <path id="doubao-sidelock-right-edge" fill="#423265" d="M31.034 23.689C34.561 27.555 37.557 31.372 38.378 34.899L37.605 34.899Q36.059 30.405 31.565 25.718Z"/>
+        <path id="doubao-sidelock-right-rim" fill="#423265" d="M38.572 35.092C37.702 39.635 36.3 41.374 34.754 42.485Q37.557 43.21 39.876 39.973Q37.847 44.322 33.546 42.582Q36.832 41.036 37.798 34.948Z"/>
+      </g>
+    </g>
+    <g id="doubao-eye-left" data-part="eye-left" data-pivot="19.582 37.025">
+      <g id="doubao-eye-left-open" data-part="eye-open">
+        <g id="doubao-eye-left-iris" data-part="iris" data-pivot="19.582 37.025">
+          <path fill="#693994" d="M17.456 34.706Q16.828 35.866 17.069 37.75L17.456 38.62L21.515 38.475L22.143 37.508Q22.239 35.817 21.804 34.561Z"/>
+          <path fill="#b585e4" d="M17.069 37.75Q19.292 36.977 22.143 37.508C21.901 39.345 21.225 40.504 19.63 40.504C18.18 40.504 17.262 39.393 17.069 37.75Z"/>
+          <circle id="doubao-eye-left-highlight" data-part="highlight" fill="#fff" cx="20.983" cy="36.445" r="0.628"/>
+        </g>
+        <path id="doubao-eye-left-lash" data-part="lash" fill="#422d62" d="M22.239 35.479Q21.998 34.754 21.611 34.368C19.823 33.353 17.262 33.256 12.479 34.996Q13.493 36.059 14.267 36.832Q14.846 38.137 15.861 38.91Q15.281 37.025 15.233 36.059Q18.325 34.609 22.239 35.479Z"/>
+      </g>
+    </g>
+    <g id="doubao-eye-right" data-part="eye-right" data-pivot="33.063 37.025">
+      <g id="doubao-eye-right-open" data-part="eye-open">
+        <g id="doubao-eye-right-iris" data-part="iris" data-pivot="33.063 37.025">
+          <path fill="#693994" d="M30.889 34.658Q30.309 36.059 30.502 37.508L30.937 38.378L35.286 38.572L35.576 37.75Q35.672 35.817 35.237 34.658Z"/>
+          <path fill="#b585e4" d="M30.502 37.508Q33.16 37.025 35.576 37.75C35.431 39.393 34.416 40.504 33.063 40.504C31.517 40.504 30.695 39.345 30.502 37.508Z"/>
+          <circle id="doubao-eye-right-highlight" data-part="highlight" fill="#fff" cx="34.464" cy="36.445" r="0.628"/>
+        </g>
+        <path id="doubao-eye-right-lash" data-part="lash" fill="#422d62" d="M30.116 35.479Q30.357 34.754 30.695 34.368C32.483 33.353 35.286 33.256 40.021 34.996Q38.958 36.059 38.233 36.832Q37.605 38.137 36.639 38.91Q37.219 37.025 37.267 36.059Q34.174 34.609 30.116 35.479Z"/>
+      </g>
+    </g>
+    <g id="doubao-bangs" data-part="bangs" data-pivot="25.67 17.504">
+      <path d="M20.79 17.456L24.655 13.832L29.439 17.794Q31.903 22.288 31.758 25.284C31.903 30.55 28.666 38.088 24.655 38.62L26.105 37.219Q23.592 35.576 21.998 33.208L22.191 34.368Q18.76 29.922 18.567 24.994Z"/>
+      <path id="doubao-parting" data-part="shadow" fill="url(#doubao-shadow-color)" d="M19.34 12.237Q22.578 9.724 25.573 12.672Q29.342 7.937 36.204 13.783Q29.632 9.869 25.573 12.865Q22.239 11.029 19.34 12.237ZM15.136 21.563Q19.727 13.542 25.235 13.397Q23.496 14.363 22.094 15.958Q18.954 16.538 15.136 21.563ZM26.153 13.928Q31.324 11.029 35.721 23.254Q31.082 15.33 26.153 13.928Z"/>
+      <path id="doubao-bangs-shadow" data-part="shadow" fill="url(#doubao-shadow-color)" d="M21.66 17.891C17.794 24.027 19.582 29.729 21.418 33.16C18.18 29.971 16.924 23.399 21.66 17.891ZM29.536 18.615C33.353 23.689 32.29 32.435 27.7 36.735C31.179 31.71 32.435 25.96 29.536 18.615ZM22.384 24.945Q23.254 29.971 27.313 33.836Q21.853 31.613 22.384 24.945Z"/>
+      <path id="doubao-bangs-outline" fill="#423265" d="M18.567 24.365C19.002 28.376 20.065 32.048 21.853 33.836Q21.37 32.483 21.418 30.84Q22.868 34.803 26.153 37.17Q27.651 35.914 28.231 34.078Q27.796 36.735 25.622 38.282C29.391 36.929 31.952 29.874 31.71 24.51C33.305 30.067 29.101 39.345 24.269 38.668Q25.235 38.137 25.815 37.46Q23.254 35.817 21.998 33.208L22.529 34.948C19.533 32.821 17.601 27.748 18.567 24.365Z"/>
+    </g>
+    <g id="doubao-ornament" data-part="ornament" data-pivot="42.969 14.895">
+      <g id="doubao-ring-back" data-part="ring-back" data-pivot="40.746 12.72">
+        <path fill="#a47ae9" stroke="#423265" stroke-width="0.725" d="M41.567 21.418C30.695 16.683 36.252 2.332 43.21 8.71L40.553 11.512C39.345 12.285 39.393 14.17 39.876 15.233Z"/>
+        <path id="doubao-ring-back-shadow" data-part="shadow" fill="#674391" d="M39.635 15.909C37.702 11.271 41.326 7.937 42.727 10.063L40.891 11.174Q38.958 11.657 39.635 15.909Z"/>
+      </g>
+      <g id="doubao-ring-inside" data-part="ring-inside" data-pivot="48.815 12.624">
+        <path fill="#4b6bb9" stroke="#423265" stroke-width="0.725" d="M43.935 10.981Q48.38 11.367 48.574 14.556L51.135 15.62Q50.99 10.449 46.883 10.353Z"/>
+      </g>
+    </g>
+    <g id="doubao-ponytail" data-part="ponytail" data-pivot="43.548 17.649">
+      <g id="doubao-ponytail-rear" data-part="ponytail-rear" data-pivot="46.738 26.733">
+        <path fill="url(#doubao-tail-color)" stroke="#423265" stroke-width="0.773" d="M47.366 30.647C52.923 33.836 59.784 38.668 60.122 44.322Q60.412 48.622 55.532 49.444L55.387 47.462C60.509 44.418 54.759 39.731 48.96 39.393Z"/>
+        <path id="doubao-tail-inner-shadow" data-part="shadow" fill="url(#doubao-tail-shadow)" d="M55.097 40.166Q60.267 43.742 57.03 48.38L55.87 48.864L55.677 47.414Q59.494 45.046 55.097 40.166Z"/>
+      </g>
+      <g id="doubao-ponytail-front" data-part="ponytail-front" data-pivot="43.742 17.697">
+        <path fill="url(#doubao-tail-color)" stroke="#423265" stroke-width="0.773" d="M42.002 15.523C48.767 10.981 56.836 17.262 56.885 24.994C56.981 29.971 53.068 33.401 55.339 35.189C57.561 36.929 60.847 34.851 59.591 31.758C63.795 34.416 60.895 41.181 56.692 39.055Q55.87 38.33 55.194 37.17C58.334 44.322 57.126 53.357 51.473 55.339Q53.116 54.034 53.696 50.7C51.135 55.87 44.467 59.446 41.181 54.855C39.538 54.565 38.088 52.826 38.572 50.941C41.519 53.309 43.887 49.395 42.34 43.742C39.345 39.586 44.853 33.401 45.771 27.41C46.351 23.496 44.66 20.355 42.196 20.065Z"/>
+        <path id="doubao-tail-folds" data-part="shadow" fill="url(#doubao-tail-shadow)" d="M42.389 17.552C44.95 12.817 54.952 21.804 55.387 29.874Q54.855 30.985 54.662 32.048C53.744 22.384 45.771 14.17 42.389 17.552ZM42.534 17.649C46.641 17.311 49.444 20.983 45.964 27.603Q46.834 20.838 42.437 19.775ZM51.473 26.685Q52.488 30.744 54.469 32.918Q54.324 33.788 54.565 34.416Q52.149 32.29 51.473 26.685ZM48.719 28.279Q46.883 36.494 51.618 40.553Q42.727 36.011 48.719 28.279ZM50.796 35.769Q54.565 40.408 56.015 40.601Q57.465 44.515 55.967 47.801Q55.435 43.259 50.796 35.769Z"/>
+        <path id="doubao-tail-tips" data-part="shadow" fill="url(#doubao-tail-shadow)" d="M45.046 36.929C45.433 44.515 53.261 47.704 47.801 53.841C51.763 48.912 42.534 45.675 45.046 36.929ZM42.34 43.742C43.887 49.395 41.519 53.309 38.572 50.941Q43.259 53.841 47.124 47.511ZM53.792 46.544Q53.406 51.57 49.057 55.387Q53.454 52.198 53.792 49.782Z"/>
+        <path id="doubao-tail-edges" fill="#423265" d="M42.292 43.355Q43.548 46.061 48.525 47.946Q44.225 47.607 42.292 43.355ZM40.988 54.42Q44.177 54.855 46.351 52.633Q44.708 55.58 42.147 55.484L41.132 55.194ZM53.792 46.544Q55.435 53.357 51.473 55.339Q53.116 54.034 53.696 50.7Q53.841 48.38 53.792 46.544Z"/>
+      </g>
+    </g>
+    <g id="doubao-ring-front" data-part="ring-front" data-pivot="44.128 17.407">
+      <path fill="#58dbe3" stroke="#423265" stroke-width="0.725" d="M45.433 22.433C38.716 25.67 36.59 14.943 43.162 8.758C47.801 4.409 53.309 9.531 51.231 15.088C50.12 8.661 46.013 11.899 43.887 15.426C42.582 17.552 42.582 19.92 44.37 20.307Q45.095 21.321 45.433 22.433Z"/>
+    </g>
+  </g>
+</svg>

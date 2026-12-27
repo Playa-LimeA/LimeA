@@ -91,6 +91,10 @@ export function createGameRouter(options: {
 
   async function request(input: GameCenterRequest): Promise<GameCenterResponse> {
     switch (input.op) {
+      case 'ai-wars-decks': {
+        const { requestDecks } = await import('../ai-wars/decks.ts');
+        return requestDecks(options.store, input.input);
+      }
       case 'journey-decision':
         return journey.decide(input);
       case 'journey-comment':
