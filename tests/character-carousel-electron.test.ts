@@ -155,7 +155,7 @@ test(
       await page.waitForFunction(
         () => document.querySelector('.conversation-greeting-nickname')?.textContent === 'Playa',
       );
-      await page.locator('.cy-sidebar-toggle[data-side="right"][data-collapsed="false"]').click();
+      await page.getByRole('button', { name: '展开右侧栏', exact: true }).waitFor();
       const region = page.locator('.character-carousel');
       const cards = region.locator('.character-tile');
       assert.equal(await cards.count(), 8);
@@ -297,6 +297,7 @@ test(
         BrowserWindow.getAllWindows()[0].setBounds({ width: 1000, height: 850 }),
       );
       await page.locator('.cy-sidebar-toggle[data-side="right"][data-collapsed="true"]').click();
+      await page.getByRole('button', { name: '收起右侧栏', exact: true }).waitFor();
       await waitCentered(5);
       const fits = await region.evaluate((root) => {
         const box = root.getBoundingClientRect();

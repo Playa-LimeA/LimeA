@@ -13,6 +13,7 @@ import type { AgentSnapshot, SubagentSettings } from '../src/shared/contracts/su
 import { readProtocolStream } from './fixtures/read-protocol-stream.ts';
 import { protocolStream } from './fixtures/model-protocol-stream.ts';
 import { seedProcessDensity } from './fixtures/process-density.ts';
+import { openWorkspaceLauncher } from './fixtures/workspace-launcher.ts';
 declare const window: Window & { limea: DesktopApi };
 
 async function waitFor(
@@ -30,7 +31,7 @@ async function waitFor(
 test(
   '桌面子代理：真实桥接、独立模型请求、等待追加、任务详情、设置与重启回放',
   { timeout: 90000 },
-  async () => {
+  async (t) => {
     const profile = await mkdtemp(join(tmpdir(), 'limea-subagents-ui-'));
     await seedProcessDensity(profile, 'compact');
     const pending: ServerResponse[] = [];
@@ -224,6 +225,11 @@ test(
           })) as AgentSnapshot
         ).waiting;
       });
+      // 父任务进入等待时，子任务可能还在排队，尚未发出模型请求。
+      await t.waitFor(
+        () => assert.equal(pending.length, 1, '首个子代理请求应到达模拟服务并保持挂起'),
+        { timeout: 5000 },
+      );
       assert.equal(rootRequests, 2);
       assert.equal(childRequests, 1);
       assert.deepEqual(budgets, [6144, 6144, 6144]);
@@ -233,7 +239,8 @@ test(
       );
       const visible = page.locator('.workspace-root:visible');
       const panel = visible.locator('.subagent-panel');
-      await visible.getByRole('button', { name: '子代理', exact: true }).click();
+      const launcher = await openWorkspaceLauncher(page);
+      await launcher.getByRole('button', { name: '子代理', exact: true }).click();
       await panel.getByRole('button', { name: /检查流式渲染/ }).click();
       await panel.getByRole('heading', { name: '检查流式渲染', exact: true }).waitFor();
       await panel.getByRole('textbox', { name: '追加要求', exact: true }).fill('保留子任务草稿');

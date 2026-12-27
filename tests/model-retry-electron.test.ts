@@ -10,6 +10,7 @@ import electronPath from 'electron';
 import { _electron as electron, type Locator } from 'playwright';
 import { protocolStream } from './fixtures/model-protocol-stream.ts';
 import { seedProcessDensity } from './fixtures/process-density.ts';
+import { openWorkspaceLauncher } from './fixtures/workspace-launcher.ts';
 
 test('真实桌面模型经代理重试、流式恢复并拒绝重定向', { timeout: 90000 }, async () => {
   const directory = await mkdtemp(join(tmpdir(), 'limea-retry-ui-'));
@@ -183,6 +184,7 @@ test('真实桌面模型经代理重试、流式恢复并拒绝重定向', { tim
       });
     }, baseURL);
     await page.reload();
+    const launcher = await openWorkspaceLauncher(page);
     const input = page.locator('.cy-composer textarea');
     await input.fill('重试界面验证');
     await input.press('Enter');
@@ -194,15 +196,14 @@ test('真实桌面模型经代理重试、流式恢复并拒绝重定向', { tim
     const details = page.locator('.model-request-dialog');
     await details.waitFor();
     await details.locator('pre').waitFor();
-    assert.equal(await page.locator('.workspace-details[aria-hidden="true"]').count(), 0);
+    const files = launcher.getByRole('button', { name: '文件', exact: true });
+    assert.equal(await files.isVisible(), true);
     assert.notEqual(await page.evaluate(() => document.body.style.pointerEvents), 'none');
     await mkdir(resolve('artifacts'), { recursive: true });
     await page.screenshot({ path: resolve('artifacts/model-retry-details.png') });
-    await page
-      .locator('.workspace-details')
-      .getByRole('button', { name: '浏览器', exact: true })
-      .click();
+    await files.click();
     await details.waitFor({ state: 'hidden' });
+    await page.getByRole('tab', { name: '文件', exact: true, selected: true }).waitFor();
     await page.locator('.model-request-notice[data-state="requesting"]').waitFor();
     assert.equal(await firstTurn.locator('.model-request-history').count(), 0);
     releaseRetryAttempt.resolve();

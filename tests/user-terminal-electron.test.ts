@@ -7,6 +7,7 @@ import { createRequire } from 'node:module';
 import { _electron as electron, type ElectronApplication } from 'playwright';
 import { openDatabase } from '../src/infrastructure/database/open-database.ts';
 import type { DesktopApi } from '../src/shared/contracts/app.ts';
+import { openWorkspaceLauncher } from './fixtures/workspace-launcher.ts';
 declare const window: Window & { limea: DesktopApi };
 
 test(
@@ -84,7 +85,8 @@ test(
       await page.waitForFunction(
         async () => (await window.limea.getStartupState()).phase === 'shell-ready',
       );
-      await page.locator('.details-launcher-entry').filter({ hasText: '终端' }).click();
+      const launcher = await openWorkspaceLauncher(page);
+      await launcher.getByRole('button', { name: '终端', exact: true }).click();
       const panel = page.locator('.workspace-root:visible .user-terminal-panel');
       await panel.getByText('请先打开已保存的会话，再新建终端。', { exact: true }).waitFor();
       await page.waitForFunction(() =>

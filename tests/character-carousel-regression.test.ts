@@ -62,7 +62,7 @@ async function launchWorkspace(t: TestContext) {
   );
   await page.reload();
   await page.locator('.character-carousel').waitFor();
-  await page.locator('.cy-sidebar-toggle[data-side="right"][data-collapsed="false"]').click();
+  await page.getByRole('button', { name: '展开右侧栏', exact: true }).waitFor();
   await waitSelected(page, 0);
   return { app, page };
 }

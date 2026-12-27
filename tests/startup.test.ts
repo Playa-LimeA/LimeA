@@ -1446,8 +1446,8 @@ test('真实 Electron 冷启动、桥接、单实例、两段式退出与正常�
             false,
             '各套餐密钥不能以明文落盘',
           );
-          const persistedProfiles = JSON.parse(persistedText).profiles;
-          assert.equal(JSON.parse(persistedText).version, 4);
+          const { version, profiles: persistedProfiles } = JSON.parse(persistedText);
+          assert.equal(version, 5);
           assert.equal(persistedProfiles.length, 2);
           assert.ok(
             persistedProfiles.every(

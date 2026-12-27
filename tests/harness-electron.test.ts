@@ -185,17 +185,19 @@ declare global {
 
 async function selectComposerModel(page: Page, profileId: string, offeringId: string) {
   await page.locator('.chat-composer-model-trigger').click();
-  // 档案先于目录加载时菜单项会暂时禁用；等待可用后再悬停，确保触发子菜单。
+  // 等目录加载后用键盘进入子菜单，避免鼠标跨过其他供应商时切换菜单。
   const provider = page.locator(
     `.chat-model-menu-provider[data-profile-id="${profileId}"]:not([data-disabled])`,
   );
   await provider.waitFor({ state: 'visible' });
-  await provider.hover();
-  const model = page.locator(
+  await provider.press('ArrowRight');
+  const submenu = page.locator('.chat-model-menu-subcontent[data-state="open"]');
+  const model = submenu.locator(
     `.chat-model-menu-item[data-offering-id="${offeringId}"]:not([data-disabled])`,
   );
   await model.waitFor({ state: 'visible' });
-  await model.click();
+  await model.press('Enter');
+  await submenu.waitFor({ state: 'hidden' });
 }
 
 async function selectReasoningLevel(page: Page, level: string) {

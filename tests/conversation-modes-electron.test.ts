@@ -40,7 +40,6 @@ const teamDirectTools = [
   'ListSkills',
   'ListTeamMembers',
   ...(process.platform === 'win32' && process.arch === 'x64' ? ['Read', 'ReadImage'] : []),
-  'Skill',
   'TeamMessage',
   'TeamWorkStatus',
   'WebFetch',
@@ -503,7 +502,7 @@ test(
       await workProject(projects[0]).waitFor();
       await chooseTemporaryPermission();
       await mode('Work');
-      await visible().getByRole('navigation', { name: '工作区入口', exact: true }).waitFor();
+      await page.locator('.workspace-root[data-conversation-mode="work"]:visible').waitFor();
       await mode('Team');
       await visible()
         .getByRole('textbox', { name: '给' + assistant + '发消息' })
@@ -2162,7 +2161,7 @@ test('公司助理从已入职角色中选择，更换后私聊和草稿跟随�
     });
     await composer.fill('助理私聊草稿');
     await root.locator('.cy-mode-switch').getByText('Work', { exact: true }).click();
-    await root.getByRole('navigation', { name: '工作区入口', exact: true }).waitFor();
+    await page.locator('.workspace-root[data-conversation-mode="work"]:visible').waitFor();
     await page.keyboard.press('Control+n');
     await enterTeam();
     await root.getByRole('log').getByText('角色回信1', { exact: true }).waitFor();
@@ -2327,7 +2326,7 @@ test('公司助理从已入职角色中选择，更换后私聊和草稿跟随�
     // Work 项目列表暂时不可用时，助理仍按自己的模型目录显示当前选择。
     await failNextRead(app, DESKTOP_IPC.getWorkspaces);
     await reopened.reload();
-    await restarted.getByRole('navigation', { name: '工作区入口', exact: true }).waitFor();
+    await reopened.locator('.workspace-root[data-conversation-mode="work"]:visible').waitFor();
     const switchRestartedMode = (mode: string) =>
       restarted.locator('.cy-mode-switch').getByText(mode, { exact: true }).click();
     await failNextRead(app, DESKTOP_IPC.teamDirectList);
@@ -2343,7 +2342,7 @@ test('公司助理从已入职角色中选择，更换后私聊和草稿跟随�
     await retryHistory.click();
     await restarted.getByRole('log').getByText('角色回信5', { exact: true }).waitFor();
     await switchRestartedMode('Work');
-    await restarted.getByRole('navigation', { name: '工作区入口', exact: true }).waitFor();
+    await reopened.locator('.workspace-root[data-conversation-mode="work"]:visible').waitFor();
     const directory = await holdNextInvoke(app, DESKTOP_IPC.teamDirectList);
     try {
       await switchRestartedMode('Team');
@@ -4093,7 +4092,7 @@ test('团队私聊在问题气泡中作答，切换模式后可继续回答', { 
     assert.equal(await card.getByText('从一道练习题开始').count(), 0);
     assert.equal(await log.locator('.team-reply-indicator').count(), 0);
     await mode('Work');
-    await root.getByRole('navigation', { name: '工作区入口', exact: true }).waitFor();
+    await page.locator('.workspace-root[data-conversation-mode="work"]:visible').waitFor();
     await mode('Team');
     await card.getByRole('button', { name: '日常事务和提醒', exact: true }).click();
     await log.getByText('收到了2', { exact: true }).waitFor();
@@ -4634,14 +4633,17 @@ test(
       assert.equal(received.progressStatus, 'running');
       const originalModel = await page.evaluate(
         async (baseURL) => {
-          const current = await window.limea.getModelSettings();
-          const channel = (await window.limea.listModelServices())
+          const api: DesktopApi = window.limea;
+          const current = await api.getModelSettings();
+          const unsupported = (await api.listModelServices())
             .flatMap((vendor) => vendor.channels)
-            .find((entry) => entry.providerId === 'alibaba-cn')!;
-          const unsupported = channel.models.find((model) => model.apiModelId === 'qwen-long')!;
-          await window.limea.saveModelSettings({
+            .filter((channel) => channel.runnableProtocols.includes('chat-completions'))
+            .flatMap((channel) => channel.models)
+            .find((model) => model.supportsToolCalling === false);
+          if (!unsupported) throw new Error('缺少不支持工具调用的测试模型');
+          await api.saveModelSettings({
             name: '不支持工具的模型',
-            providerId: channel.providerId,
+            providerId: unsupported.providerId,
             protocol: 'chat-completions',
             defaultOfferingId: unsupported.offeringId,
             models: [{ offeringId: unsupported.offeringId, settings: {} }],
