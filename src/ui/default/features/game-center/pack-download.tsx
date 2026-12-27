@@ -8,7 +8,7 @@ import {
 } from '../../../../shared/games/optional-packs';
 import type { CharacterMarketSource } from '../../../../shared/contracts/character-market';
 import type { GamePageProps } from './game-registry';
-import { managePack, readClassicPack } from './pack-library';
+import { managePack } from './pack-library';
 import './pack-download.css';
 
 interface Props {
@@ -17,12 +17,12 @@ interface Props {
   action: 'install' | 'update' | 'repair';
   onStart(): void;
   onBusy(busy: boolean): void;
-  install(file: File): Promise<void>;
+  onInstalled(): Promise<void>;
 }
 const mib = (bytes: number) => (bytes / 1048576).toFixed(2);
 type Activity = 'download' | 'verify' | 'choose' | 'discard' | 'stopping' | 'opening';
 type Notice = 'failed' | 'space' | 'verified' | 'damaged' | 'storage';
-export function PackDownload({ pack, services, action, onStart, onBusy, install }: Props) {
+export function PackDownload({ pack, services, action, onStart, onBusy, onInstalled }: Props) {
   const { t } = useTranslation('shell', { keyPrefix: 'gameCenter.downloadPack' });
   const [preference, setPreference] = useState<CharacterMarketSource>();
   const [status, setStatus] = useState<PackStatus>();
@@ -125,8 +125,7 @@ export function PackDownload({ pack, services, action, onStart, onBusy, install 
       setStatus(updated.status);
       if (reply.result === 'installed') {
         setActivity('opening');
-        const data = await readClassicPack(services, pack, target);
-        await install(new File([data], target.file));
+        await onInstalled();
       } else if (reply.result === 'failed' || reply.result === 'space') setNotice(reply.result);
     } catch {
       if (active.current === requestId) setNotice('failed');

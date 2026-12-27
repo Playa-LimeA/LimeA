@@ -6,13 +6,15 @@ import { supportedPacks } from '../../../../../../shared/games/limea-world/pack-
 import type { GamePageProps } from '../../game-registry';
 import { PackDownload } from '../../pack-download';
 import { activatePack, preparePack, releasePack } from './pack';
-import { installedPack, installPack, removePack } from './pack-storage';
+import { installedPack, removePack } from './pack-storage';
+import { managePack, readClassicPack, importPack } from '../../pack-library';
 import './world.css';
 import './pack-entry.css';
 
 const loadWorld = () => import('./index');
 let loadingWorld: ReturnType<typeof loadWorld> | undefined;
 const World = lazy(() => (loadingWorld ??= loadWorld()));
+const packId = 'limea-world';
 type Screen = 'checking' | 'empty' | 'repair' | 'play' | 'manage';
 
 export default function PackEntry(props: GamePageProps) {
@@ -28,10 +30,24 @@ export default function PackEntry(props: GamePageProps) {
   useEffect(() => {
     mounted.current = true;
     let active = true;
+    const abort = new AbortController();
     async function restore() {
+      const { status } = await managePack(props.services, packId);
+      for (const item of status.installed) {
+        if (!active) return;
+        const content = await readClassicPack(props.services, packId, item, abort.signal)
+          .then(preparePack)
+          .catch(() => undefined);
+        if (content && active) {
+          activatePack(content);
+          installedVersion(content.identity.version);
+          show('play');
+          return;
+        }
+      }
       const library = await installedPack();
       if (!library) {
-        if (active) show('empty');
+        if (active) show(status.installed.length ? 'repair' : 'empty');
         return;
       }
       for (const item of [library.active, library.previous]) {
@@ -50,21 +66,22 @@ export default function PackEntry(props: GamePageProps) {
       if (active) show('repair');
     });
     return () => {
+      abort.abort();
       active = false;
       mounted.current = false;
       // 点击主屏幕时游戏代码可能尚在加载。让模块先读取已验证的图片，再释放包。
       releasePack(loadingWorld);
     };
-  }, []);
+  }, [props.services]);
 
-  async function install(file: File) {
+  async function install(file: Blob, managed = false) {
     busy(true);
     report('');
     try {
       const pack = await preparePack(file);
       if (!mounted.current) return;
       try {
-        await installPack(pack.data, pack.picture('icons/world.svg'), pack.identity.sha256);
+        if (!managed) await importPack(props.services, packId, pack.identity.sha256, pack.data);
       } catch {
         report(t('packStorageError'));
         return;
@@ -85,6 +102,7 @@ export default function PackEntry(props: GamePageProps) {
     report('');
     try {
       await removePack();
+      await managePack(props.services, packId, 'remove');
       if (mounted.current) {
         releasePack();
         confirm(false);
@@ -169,7 +187,9 @@ export default function PackEntry(props: GamePageProps) {
             action={update ? 'update' : installed || screen === 'repair' ? 'repair' : 'install'}
             onBusy={setDownloading}
             onStart={() => report('')}
-            install={install}
+            onInstalled={async () =>
+              install(await readClassicPack(props.services, packId, worldPack), true)
+            }
           />
         )}
         <footer>

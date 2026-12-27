@@ -3,13 +3,16 @@ import { useTranslation } from 'react-i18next';
 import { ArrowLeft, FolderOpen, Package, Trash2 } from 'lucide-react';
 import type { GamePageProps } from '../../game-registry';
 import { PackDownload } from '../../pack-download';
-import { installed, replaceInstalled, release } from './storage';
+import { installed, removeLegacy, release } from './storage';
+import { managePack, readClassicPack, importPack } from '../../pack-library';
 import { readPack, type Valley } from './pack';
 import { Launcher } from './launcher';
 import type { JourneyRecord } from './journey-save.js';
 import { useJourneyAudio, type JourneyAudio } from './journey-audio';
 import './install.css';
 import './journal-frame.css';
+
+const packId = 'compute-journey';
 
 function MapView({
   content,
@@ -98,7 +101,21 @@ export default function Journey({ onExit, services }: GamePageProps) {
     const { signal } = job;
     void (async () => {
       try {
+        const { status } = await managePack(services, packId);
+        signal.throwIfAborted();
+        if (status.installed.length) setPresent(true);
+        for (const version of status.installed) {
+          try {
+            const file = await readClassicPack(services, packId, version, signal);
+            const result = await readPack(file, signal);
+            if (!signal.aborted) setGame(result.game);
+            return;
+          } catch {
+            signal.throwIfAborted();
+          }
+        }
         const file = await installed();
+        if (!file && status.installed.length) throw Error('No valid installed release');
         if (signal.aborted || !file) return;
         setPresent(true);
         const pack = await readPack(file, signal);
@@ -110,7 +127,7 @@ export default function Journey({ onExit, services }: GamePageProps) {
       }
     })();
     return () => job.abort();
-  }, []);
+  }, [services]);
   useEffect(() => {
     if (!confirm && !(content && manage)) return;
     function escape(e: KeyboardEvent) {
@@ -128,7 +145,7 @@ export default function Journey({ onExit, services }: GamePageProps) {
     window.addEventListener('keydown', escape, true);
     return () => window.removeEventListener('keydown', escape, true);
   }, [confirm, content, manage, busy]);
-  async function change(file?: File) {
+  async function change(file?: Blob, managed = false) {
     const signal = task.current!.signal;
     if (busy || signal.aborted) return;
     setBusy(true);
@@ -138,7 +155,12 @@ export default function Journey({ onExit, services }: GamePageProps) {
       const result = file ? await readPack(file, signal) : undefined;
       signal.throwIfAborted();
       writing = true;
-      await replaceInstalled(signal, result);
+      if (result) {
+        if (!managed) await importPack(services, packId, result.hash, result.data, signal);
+      } else {
+        await removeLegacy();
+        await managePack(services, packId, 'remove');
+      }
       if (signal.aborted) return;
       home();
       setGame(result?.game);
@@ -228,7 +250,12 @@ export default function Journey({ onExit, services }: GamePageProps) {
                 action={!present ? 'install' : content && edition !== release ? 'update' : 'repair'}
                 onBusy={setDownloading}
                 onStart={() => setIssue(undefined)}
-                install={change}
+                onInstalled={async () =>
+                  change(
+                    await readClassicPack(services, packId, release, task.current?.signal),
+                    true,
+                  )
+                }
               />
             )}
             <input

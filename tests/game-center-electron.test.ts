@@ -689,6 +689,104 @@ async function checkJourneyFeedback(game: Page, application: ElectronApplication
 
 const journeyPack = process.env.LIMEA_JOURNEY_PACK;
 test(
+  '游戏资源管理器 · 选择目录、模拟镜像暂停、重进续传和校验',
+  {
+    skip: !journeyPack,
+    timeout: 65000,
+  },
+  async (t) => {
+    const contents = await readFile(journeyPack!);
+    if (contents.length !== editions[0].bytes) {
+      t.skip('仅对在线当前版执行');
+      return;
+    }
+    const userData = await mkdtemp(join(tmpdir(), 'limea-resource-ui-'));
+    const env = launcherEnvironment({
+      LIMEA_USER_DATA_DIR: userData,
+      LIMEA_DISABLE_SANDBOX_SETUP: '1',
+      LIMEA_SKIP_FIRST_LAUNCH: '1',
+    });
+    delete env.ELECTRON_RUN_AS_NODE;
+    delete env.ELECTRON_RENDERER_URL;
+    const requests: (string | undefined)[] = [];
+    const mirror = createServer((req, res) => {
+      requests.push(req.headers.range);
+      const start = Number(req.headers.range?.match(/^bytes=(\d+)-$/)?.[1] ?? 0);
+      if (!start) {
+        res.writeHead(200, { 'Content-Length': contents.length });
+        res.write(contents.subarray(0, 1024 * 1024));
+        const timer = setTimeout(
+          () => res.write(contents.subarray(1024 * 1024, 2 * 1024 * 1024)),
+          320,
+        );
+        res.on('close', () => clearTimeout(timer));
+        return;
+      }
+      res.writeHead(206, {
+        'Content-Length': contents.length - start,
+        'Content-Range': `bytes ${start}-${contents.length - 1}/${contents.length}`,
+      });
+      res.end(contents.subarray(start));
+    });
+    mirror.listen(0, '127.0.0.1');
+    await once(mirror, 'listening');
+    const address = mirror.address();
+    assert.ok(address && typeof address !== 'string');
+    let app: ElectronApplication | undefined;
+    try {
+      app = await electron.launch({ executablePath: electronPath, args: [project], env });
+      const page = await openGameCenter(app, await app.firstWindow());
+      await app.evaluate(
+        ({ dialog }, { url, folder }) => {
+          const native = globalThis.fetch;
+          globalThis.fetch = (input, init) =>
+            String(input).includes('/game-packs/compute-journey/')
+              ? native(url, init)
+              : native(input, init);
+          dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
+        },
+        { url: 'http://127.0.0.1:' + address.port, folder: userData },
+      );
+      const enter = () => page.locator('.game-tile[data-game-id="estate-tycoon"]').click();
+      await enter();
+      await page.click('[data-action=choose-pack-folder]');
+      await page
+        .locator('.gc-pack-tools small')
+        .filter({ hasText: 'LimeA-compute-journey-' })
+        .waitFor();
+      await page.click('[data-action=download-pack]');
+      await page.waitForFunction(
+        () =>
+          Number(document.querySelector('.gc-pack-download progress')?.getAttribute('value')) > 0,
+      );
+      await page.click('[data-action=pause-download]');
+      await page.locator('[data-action=discard-download]').waitFor();
+      const bytes = Number(await page.locator('.gc-pack-download progress').getAttribute('value'));
+      assert.ok(bytes > 0 && bytes < contents.length);
+      await page.keyboard.press('Escape');
+      await page.locator('.gc-app-layer').waitFor({ state: 'detached' });
+      await enter();
+      await page.locator('[data-action=discard-download]').waitFor();
+      assert.equal(
+        Number(await page.locator('.gc-pack-download progress').getAttribute('value')),
+        bytes,
+      );
+      await page.click('[data-action=download-pack]');
+      await page.click('#lobbyPack');
+      assert.deepEqual(requests, [undefined, 'bytes=' + bytes + '-']);
+      await page.click('[data-action=verify-pack]');
+      await page.waitForSelector('.cj-install [role=status]');
+      assert.equal(await page.locator('.cj-install [role=alert]').count(), 0);
+    } finally {
+      mirror.closeAllConnections();
+      mirror.close();
+      await app?.close().catch(() => {});
+      await rm(userData, { recursive: true, force: true, maxRetries: 5, retryDelay: 250 });
+    }
+  },
+);
+
+test(
   '算力之旅 · 安装、使用本机副本、拒绝坏包、重启与卸载',
   {
     skip: journeyPack ? false : '未指定 LIMEA_JOURNEY_PACK',
