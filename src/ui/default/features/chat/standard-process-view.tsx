@@ -343,7 +343,10 @@ export function StandardProcessView({
           </Collapsible.Content>
         </Collapsible.Root>
       ) : (
-        <div className="chat-process-summary chat-standard-avatar">
+        <div
+          className="chat-process-summary chat-standard-avatar"
+          data-answer-only={(complete && answer.size > 0) || undefined}
+        >
           {avatar}
           {working && (
             <span className="chat-standard-work-status" role="status">

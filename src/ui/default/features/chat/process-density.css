@@ -216,6 +216,17 @@ button.chat-summary:hover {
   border-inline-start: 1px solid var(--border-subtle);
 }
 
+/* 纯正文沿用左侧头像槽，不另占一行。头像中心跟随正文首行的行高。 */
+.workspace-chat .chat-standard-avatar[data-answer-only] {
+  position: relative;
+  inset-block-start: 0.5lh;
+  min-height: 0;
+  height: 0;
+  padding: 0;
+  font-size: var(--ui-message-font-size);
+  line-height: var(--ui-message-line-height);
+}
+
 .chat-standard-work-status {
   display: inline-flex;
   align-items: center;
