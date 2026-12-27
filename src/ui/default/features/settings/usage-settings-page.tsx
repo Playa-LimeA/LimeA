@@ -1,4 +1,4 @@
-import { Fragment, lazy, Suspense, useState } from 'react';
+import { Fragment, lazy, Suspense, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { BarChart3, RefreshCcw } from 'lucide-react';
 import {
@@ -9,7 +9,7 @@ import {
 import { useUsageStats, type UsageServices } from './use-usage-stats';
 import { Select } from '../../components/ui/select';
 import { ScrapbookIcon } from '../../components/scrapbook-icon';
-import { formatTokenCompact } from './usage-stats-view-model.ts';
+import { buildUsageChartData, formatTokenCompact } from './usage-stats-view-model.ts';
 
 // 图表库初始化开销较大，且设置页打开时并不一定看图，这里按需加载两个图表模块。
 const UsageTrendChart = lazy(() =>
@@ -81,9 +81,11 @@ export function UsageSettingsPage({ services }: { services: UsageServices }) {
   const [range, setRange] = useState<UsageStatsRange>('7d');
   const [trendMode, setTrendMode] = useState<'bar' | 'line'>('bar');
   const scoped = useUsageStats(services, range);
-  const empty = !scoped.loading && scoped.snapshot && scoped.snapshot.summary.totalRequests === 0;
   const snapshot = scoped.snapshot;
-  const showCharts = snapshot && !empty && snapshot.summary.totalTokens > 0;
+  const chart = useMemo(
+    () => snapshot && buildUsageChartData(snapshot, t('settings.usage_otherModels')),
+    [snapshot, t],
+  );
   return (
     <section className="settings-page usage-settings-page">
       <div className="settings-page-content">
@@ -152,14 +154,16 @@ export function UsageSettingsPage({ services }: { services: UsageServices }) {
         {scoped.loading && !snapshot && (
           <p className="command-setting-note">{t('settings.usage_loading')}</p>
         )}
-        {empty && <p className="command-setting-note">{t('settings.usage_empty')}</p>}
-        {showCharts && snapshot && (
+        {!scoped.loading && chart?.total === 0 && (
+          <p className="command-setting-note">{t('settings.usage_empty')}</p>
+        )}
+        {chart && chart.total > 0 && (
           <>
             <ChartSuspense>
-              <UsageTrendChart mode={trendMode} snapshot={snapshot} />
+              <UsageTrendChart mode={trendMode} chart={chart} />
             </ChartSuspense>
             <ChartSuspense>
-              <UsageModelPieChart snapshot={snapshot} />
+              <UsageModelPieChart chart={chart} />
             </ChartSuspense>
           </>
         )}

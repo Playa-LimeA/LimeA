@@ -1,6 +1,71 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildHeatmapActivities, levelForValue } from './usage-stats-view-model.ts';
+import {
+  buildHeatmapActivities,
+  buildUsageChartData,
+  levelForValue,
+} from './usage-stats-view-model.ts';
+
+test('趋势与占比使用区间总量，按相同顺序合并前六名以外的模型', () => {
+  const models = ['vendor.a/model', null, 'date', 'rest', 'a', 'b', 'c', 'd'].map((modelId, i) => ({
+    modelId,
+    totalTokens: 8 - i,
+    inputTokens: 8 - i,
+    outputTokens: 0,
+    requestCount: 1,
+    share: (8 - i) / 36,
+  }));
+  const { total, series, rows } = buildUsageChartData(
+    {
+      models,
+      dailyModelUsage: [
+        { date: '2026-12-25', models: [] },
+        { date: '2026-12-26', models: [...models].reverse() },
+      ],
+    },
+    '其他',
+  );
+  assert.equal(total, 36);
+  assert.deepEqual(
+    series.map((entry) => entry.label),
+    ['vendor.a/model', '—', 'date', 'rest', 'a', 'b', '其他'],
+  );
+  assert.equal(series.at(-1)?.share, 3 / 36);
+  assert.deepEqual(
+    series.map((entry) => entry.totalTokens),
+    [8, 7, 6, 5, 4, 3, 3],
+  );
+  assert.deepEqual(rows, [
+    {
+      date: '2026-12-25',
+      model0: 0,
+      model1: 0,
+      model2: 0,
+      model3: 0,
+      model4: 0,
+      model5: 0,
+      rest: 0,
+    },
+    {
+      date: '2026-12-26',
+      model0: 8,
+      model1: 7,
+      model2: 6,
+      model3: 5,
+      model4: 4,
+      model5: 3,
+      rest: 3,
+    },
+  ]);
+});
+
+test('区间无用量时不生成图例和虚假的其他项', () => {
+  assert.deepEqual(buildUsageChartData({ models: [], dailyModelUsage: [] }, '其他'), {
+    total: 0,
+    series: [],
+    rows: [],
+  });
+});
 
 test('热力图用不同深浅区分中低用量', () => {
   assert.deepEqual(

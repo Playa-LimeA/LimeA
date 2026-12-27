@@ -1,4 +1,3 @@
-import { useMemo } from 'react';
 import type { MouseEventHandler } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -13,7 +12,6 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import type { UsageStatsSnapshot } from '../../../../shared/contracts/usage-stats';
 import {
   ChartContainer,
   ChartTooltip,
@@ -22,30 +20,7 @@ import {
   type ChartTooltipContentProps,
 } from '../../components/ui/chart';
 import { useScrapbookTheme } from '../../theme/appearance-settings-context';
-import { formatTokenCompact } from './usage-stats-view-model.ts';
-
-/** 图表序列配色；按模型排序循环取色，与占比图共用一套。 */
-const MODEL_CHART_COLORS = [
-  'var(--chart-1)',
-  'var(--chart-2)',
-  'var(--chart-3)',
-  'var(--chart-4)',
-  'var(--chart-5)',
-  'var(--chart-6)',
-] as const;
-
-const OTHER_MODEL_COLOR = 'var(--chart-other)';
-
-function modelColor(index: number): string {
-  return MODEL_CHART_COLORS[index % MODEL_CHART_COLORS.length]!;
-}
-
-function modelLabel(modelId: string | null): string {
-  return modelId ?? '—';
-}
-
-/** 趋势图展示用量最高的前六个模型，其余并入「其他」，避免图例不可读。 */
-const TREND_MODEL_LIMIT = 6;
+import { formatTokenCompact, type UsageChartData } from './usage-stats-view-model.ts';
 
 const STACK_RADIUS = 3;
 
@@ -113,50 +88,18 @@ function StackedBarShape({
 
 export function UsageTrendChart({
   mode = 'bar',
-  snapshot,
+  chart,
 }: {
   mode?: 'bar' | 'line';
-  snapshot: UsageStatsSnapshot;
+  chart: UsageChartData;
 }) {
   const { t } = useTranslation('shell');
   const scrapbook = useScrapbookTheme();
-  const { rows, series } = useMemo(() => {
-    const topModels = snapshot.models.slice(0, TREND_MODEL_LIMIT);
-    const rest = snapshot.models.slice(TREND_MODEL_LIMIT);
-    const series = [
-      ...topModels.map((model, index) => ({
-        key: model.modelId ?? '__other__',
-        label: modelLabel(model.modelId),
-        color: modelColor(index),
-      })),
-      ...(rest.length
-        ? [{ key: '__rest__', label: t('settings.usage_otherModels'), color: OTHER_MODEL_COLOR }]
-        : []),
-    ];
-    const totalsByModel = new Map<string, number>();
-    for (const model of snapshot.models)
-      totalsByModel.set(model.modelId ?? '__other__', model.totalTokens);
-    const rows = snapshot.dailyModelUsage.map((day) => {
-      const row: Record<string, string | number> = { date: day.date };
-      let total = 0;
-      for (const entry of series) row[entry.key] = 0;
-      for (const model of day.models) {
-        const key = totalsByModel.has(model.modelId ?? '__other__')
-          ? (model.modelId ?? '__other__')
-          : '__rest__';
-        row[key] = Number(row[key] ?? 0) + model.totalTokens;
-        total += model.totalTokens;
-      }
-      row.total = total;
-      return row;
-    });
-    return { rows, series };
-  }, [snapshot, t]);
+  const { rows, series } = chart;
   const config: ChartConfig = Object.fromEntries(
     series.map((entry) => [entry.key, { label: entry.label, color: entry.color }]),
   );
   const seriesKeys = series.map((entry) => entry.key);
-  if (rows.every((row) => Number(row.total) === 0)) return null;
   return (
     <section className="usage-chart-section">
       <h3 className="usage-section-title">{t('settings.usage_dailyChartTitle')}</h3>
@@ -270,29 +213,10 @@ export function UsageTrendChart({
   );
 }
 
-export function UsageModelPieChart({ snapshot }: { snapshot: UsageStatsSnapshot }) {
+export function UsageModelPieChart({ chart }: { chart: UsageChartData }) {
   const { t } = useTranslation('shell');
   const scrapbook = useScrapbookTheme();
-  const slices = useMemo(() => {
-    const topModels = snapshot.models.slice(0, TREND_MODEL_LIMIT);
-    const restTokens = snapshot.models
-      .slice(TREND_MODEL_LIMIT)
-      .reduce((sum, model) => sum + model.totalTokens, 0);
-    const list = topModels.map((model, index) => ({
-      label: modelLabel(model.modelId),
-      totalTokens: model.totalTokens,
-      share: model.share,
-      color: modelColor(index),
-    }));
-    if (restTokens > 0)
-      list.push({
-        label: t('settings.usage_otherModels'),
-        totalTokens: restTokens,
-        share: restTokens / Math.max(1, snapshot.summary.totalTokens),
-        color: OTHER_MODEL_COLOR,
-      });
-    return list;
-  }, [snapshot, t]);
+  const { series: slices, total } = chart;
   const config: ChartConfig = Object.fromEntries(
     slices.map((slice) => [slice.label, { label: slice.label, color: slice.color }]),
   );
@@ -332,21 +256,19 @@ export function UsageModelPieChart({ snapshot }: { snapshot: UsageStatsSnapshot 
                 strokeWidth={scrapbook ? 1.5 : 2}
               >
                 {slices.map((slice) => (
-                  <Cell key={slice.label} fill={slice.color} />
+                  <Cell key={slice.key} fill={slice.color} />
                 ))}
               </Pie>
             </PieChart>
           </ChartContainer>
           <div className="usage-pie-total">
             <span className="usage-pie-total-label">{t('settings.usage_modelChartTotal')}</span>
-            <span className="usage-pie-total-value">
-              {formatTokenCompact(snapshot.summary.totalTokens)}
-            </span>
+            <span className="usage-pie-total-value">{formatTokenCompact(total)}</span>
           </div>
         </div>
         <div className="usage-pie-legend" role="list">
           {slices.map((slice) => (
-            <div key={slice.label} className="usage-pie-legend-row" role="listitem">
+            <div key={slice.key} className="usage-pie-legend-row" role="listitem">
               <span
                 className="usage-chart-legend-swatch"
                 style={{ backgroundColor: slice.color }}

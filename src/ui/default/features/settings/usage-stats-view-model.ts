@@ -1,9 +1,54 @@
+import type { UsageStatsSnapshot } from '../../../../shared/contracts/usage-stats.ts';
+
 export interface UsageDayPoint {
   /** 本地时区 ISO 日期。 */
   iso: string;
   /** 当天统计的 token 总量。 */
   tokens: number;
 }
+
+/** summary 是累计值。两张区间图共用前六个模型及“其他”的顺序、配色和分母。 */
+export function buildUsageChartData(
+  { models, dailyModelUsage }: Pick<UsageStatsSnapshot, 'models' | 'dailyModelUsage'>,
+  otherLabel: string,
+) {
+  const limit = 6;
+  const total = models.reduce((sum, model) => sum + model.totalTokens, 0);
+  const keys = new Map<string | null, string>();
+  const series = models.slice(0, limit).map((model, index) => {
+    const key = `model${index}`;
+    keys.set(model.modelId, key);
+    return {
+      key,
+      label: model.modelId ?? '—',
+      color: `var(--chart-${index + 1})`,
+      totalTokens: model.totalTokens,
+      share: model.share,
+    };
+  });
+  const rest = models.slice(limit).reduce((sum, model) => sum + model.totalTokens, 0);
+  if (rest > 0)
+    series.push({
+      key: 'rest',
+      label: otherLabel,
+      color: 'var(--chart-other)',
+      totalTokens: rest,
+      share: rest / total,
+    });
+
+  const rows = dailyModelUsage.map((day) => {
+    const values: Record<string, number> = {};
+    for (const entry of series) values[entry.key] = 0;
+    for (const model of day.models) {
+      const key = keys.get(model.modelId) ?? 'rest';
+      values[key] = (values[key] ?? 0) + model.totalTokens;
+    }
+    return { date: day.date, ...values };
+  });
+  return { total, rows, series };
+}
+
+export type UsageChartData = ReturnType<typeof buildUsageChartData>;
 
 export const HEATMAP_MODES = ['daily', 'weekly', 'cumulative'] as const;
 export type HeatmapMode = (typeof HEATMAP_MODES)[number];
