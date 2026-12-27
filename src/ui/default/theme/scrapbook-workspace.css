@@ -46,10 +46,7 @@
 }
 :root[data-scrapbook] :is(.workspace-content-layout, .team-layout) {
   border-radius: var(--ui-pane-radius);
-  box-shadow:
-    0 0 0 2px var(--sb-outline),
-    0 2px 0 2px var(--sb-lavender),
-    0 3px 0 2px var(--sb-outline);
+  box-shadow: 0 0 0 2px var(--sb-outline);
 }
 :root[data-scrapbook] .workspace-chat:has(> .chat-welcome),
 :root[data-scrapbook] .details-launcher {
@@ -379,7 +376,7 @@
   box-shadow: var(--sb-card-lavender);
 }
 :root[data-scrapbook] .chat-composer-frame:has(.chat-composer-workspace) {
-  background: color-mix(in oklab, var(--sb-yellow) 38%, var(--card));
+  background: #f0f0f0;
   box-shadow:
     inset 0 0 0 2px var(--sb-outline),
     var(--sb-card-lavender);
