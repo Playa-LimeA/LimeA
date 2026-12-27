@@ -73,6 +73,7 @@ export default defineConfig(
     'dist/**',
     'release/**',
     'artifacts/**',
+    '.claude/worktrees/**',
     'coverage/**',
     'examples/**',
     'internal-docs/**',

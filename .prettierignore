@@ -3,6 +3,7 @@ out/
 dist/
 release/
 artifacts/
+/.claude/worktrees/
 coverage/
 internal-docs/
 # 独立部署服务使用自己的格式检查。
