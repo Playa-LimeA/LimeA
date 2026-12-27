@@ -292,11 +292,14 @@ test(
       assert.equal(await liveTool.getAttribute('data-active'), 'true');
       assert.equal((await animation()).name, 'text-shimmer-sweep');
       await liveTool.screenshot({ path: resolve('artifacts/tool-label-running.png') });
-      await page.waitForFunction(() =>
-        [...document.querySelectorAll('.chat-assistant-content')].some((item) =>
-          item.textContent.includes('紧凑命令审批验证完成'),
-        ),
-      );
+      // 正文可能先于整轮结束到达，等本条回复的操作栏挂载后再展开过程。
+      await page
+        .locator('.chat-message-row[data-role="assistant"]')
+        .filter({
+          has: page.locator('.chat-assistant-content', { hasText: '紧凑命令审批验证完成' }),
+        })
+        .locator('.chat-message-actions')
+        .waitFor({ state: 'attached' });
       const approved = await page.evaluate((id) => window.limea.listCommands(id), sessionId);
       assert.equal(approved.length, 3);
       // Completion observations can add another process segment; expand the segment containing the tool too.
@@ -530,9 +533,7 @@ test(
           element.textContent.includes('命令验证完成'),
         ),
       );
-      const processTrigger = page.locator('.chat-process-trigger');
-      if ((await processTrigger.getAttribute('aria-expanded')) === 'false')
-        await processTrigger.click();
+      await page.locator('.chat-process-trigger[aria-expanded="false"]').click();
       const card = page.locator('.chat-tool[data-renderer="command"]');
       const title = await card.locator('.chat-tool-name').innerText();
       assert.ok(Array.from(title).length <= 80, '摘要最多 80 个字符，不能直接堆叠完整脚本');
