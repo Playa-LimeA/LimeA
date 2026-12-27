@@ -1851,12 +1851,12 @@ body[data-sidebar-resizing='true'] * {
 .chat-math-numbered > .chat-math-expression {
   grid-area: 1 / 2;
 }
-.chat-markdown .katex-display > .katex > .chat-math-numbered > .tag {
+.chat-markdown .katex-display > .katex > .chat-math-numbered > .chat-math-tag {
   position: static;
   grid-area: 1 / 3;
   justify-self: end;
 }
-.chat-markdown .katex-display.leqno > .katex > .chat-math-numbered > .tag {
+.chat-markdown .katex-display.leqno > .katex > .chat-math-numbered > .chat-math-tag {
   grid-column: 1;
   justify-self: start;
 }

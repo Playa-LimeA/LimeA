@@ -498,7 +498,7 @@ test('数学公式与图片流式渲染、排版与持久历史回放', { timeou
       assert.equal(size.overflow, 'auto');
       const numbered = markdown()
         .locator('.katex-display')
-        .filter({ has: page.locator('.tag') });
+        .filter({ has: page.locator('.chat-math-tag') });
       assert.equal(await numbered.count(), 2);
       for (const left of [false, true]) {
         const layouts = await numbered.evaluateAll(
@@ -510,7 +510,7 @@ test('数学公式与图片流式渲染、排版与持久历史回放', { timeou
               const expression = element
                 .querySelector('.chat-math-expression')!
                 .getBoundingClientRect();
-              const tag = element.querySelector('.tag')!.getBoundingClientRect();
+              const tag = element.querySelector('.chat-math-tag')!.getBoundingClientRect();
               const container = element.getBoundingClientRect();
               return {
                 gap: left ? expression.left - tag.right : tag.left - expression.right,

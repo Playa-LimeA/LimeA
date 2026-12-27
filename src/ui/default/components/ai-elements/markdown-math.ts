@@ -12,8 +12,11 @@ function rehypeEquationTags() {
   return (tree: MathNode) => {
     const visit = (node: MathNode): void => {
       if (node.properties?.className?.includes('katex-html') && node.children) {
-        const tag = node.children.find((child) => child.properties?.className?.includes('tag'));
-        if (tag) {
+        const tag = node.children.find((child) =>
+          child.properties?.className?.includes('katex-tag'),
+        );
+        if (tag?.properties?.className) {
+          tag.properties.className.push('chat-math-tag');
           node.properties.className.push('chat-math-numbered');
           node.children = [
             {
