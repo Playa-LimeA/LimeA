@@ -75,11 +75,21 @@
   inset: 0;
   font-size: max(12px, 1.12cqw);
 }
-.aw-to-menu {
+.aw-to-menu,
+.aw-setup > .aw-pack-button {
   position: absolute;
   top: 4.9cqw;
   z-index: 3;
+}
+.aw-to-menu {
   left: 16%;
+}
+.aw-setup > .aw-pack-button {
+  right: 15%;
+}
+.aw-setup > .aw-pack-button small {
+  right: calc(100% + 0.8cqw);
+  top: 0;
 }
 .aw-team {
   justify-content: center;

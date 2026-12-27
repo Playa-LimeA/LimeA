@@ -15,6 +15,7 @@ import { HERO, book } from '@/shared/games/ai-wars/engine';
 import { opponent, type Duelist, type MatchSetup } from '@/shared/games/ai-wars/match';
 import { duelists } from '@/shared/games/ai-wars/roster';
 import { Face, portrait, icon, useText } from './art';
+import { PackButton, type MotionPack } from '../motion-pack';
 import { Battle } from './battle';
 import './scene.css';
 import './battle.css';
@@ -25,6 +26,7 @@ type Props = GamePageProps & {
   library: ReturnType<typeof useDecks>;
   onMenu: () => void;
   idle: boolean;
+  pack: MotionPack;
 };
 type First = 'random' | 'player' | 'cpu';
 function roll() {
@@ -35,9 +37,11 @@ export default function DuelPage({
   initialHero,
   initialDeck,
   library,
+  services,
   idle,
   onMenu,
   onExit,
+  pack,
 }: Props) {
   const t = useText();
   const [[hero, rival], setPair] = useState<[Duelist, Duelist]>([
@@ -220,6 +224,9 @@ export default function DuelPage({
           <Battle
             key={setup.seed}
             setup={setup}
+            services={services}
+            motion={pack.release}
+            idle={idle}
             fast={fast}
             onFast={() => setFast((v) => !v)}
             onMenu={onMenu}
@@ -233,6 +240,7 @@ export default function DuelPage({
               <ArrowLeft />
               {t('主菜单', 'Main menu')}
             </button>
+            <PackButton pack={pack} />
             {side(hero)}
             {side(rival)}
             <section className="aw-pairing">
@@ -273,7 +281,13 @@ export default function DuelPage({
                   </button>
                 ))}
               </div>
-              <button type="button" data-start className="aw-paper-button aw-gold" onClick={begin}>
+              <button
+                type="button"
+                data-start
+                disabled={pack.status === 'busy'}
+                className="aw-paper-button aw-gold"
+                onClick={begin}
+              >
                 {t('开始对战', 'Start battle')} <ChevronRight />
               </button>
             </section>

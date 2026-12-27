@@ -35,6 +35,22 @@ async function tmp(t: TestContext) {
 }
 const source = async () => 'github' as const;
 
+test('谁是模王本地演出包不发起网络下载', async (t) => {
+  let fetched = false;
+  const service = createGamePackDownloads(source, {
+    ...(await tmp(t)),
+    fetcher: async () => {
+      fetched = true;
+      throw Error('unexpected network');
+    },
+  });
+  assert.deepEqual(await service.request(owner, download('ai-wars')), {
+    op: 'game-pack-download',
+    result: 'failed',
+  });
+  assert.equal(fetched, false);
+});
+
 // With a zero high-water mark the second pull only happens after the first write has settled.
 function stalledResponse(size: number) {
   const ready = Promise.withResolvers<void>();

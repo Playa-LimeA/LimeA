@@ -2,6 +2,8 @@ import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 're
 import { useTranslation } from 'react-i18next';
 import { ArrowLeft, Check, ChevronRight, LockKeyhole, Trophy } from 'lucide-react';
 import { RankPin, RankPreview } from './rank';
+import { PackButton, useMotionPack } from './motion-pack';
+import { Idle, rangesFor } from './duel/motion';
 import { roster } from '@/shared/games/ai-wars/roster';
 import type { SavedDeck } from '@/shared/games/ai-wars/decks';
 import { useDecks } from './use-decks';
@@ -28,6 +30,17 @@ type Page = (typeof menu)[number] | 'settings' | 'rank';
 const modes = ['duel', 'pair', 'trio', 'free', 'identity'] as const;
 const storageKey = 'limea.ai-wars.menu';
 type Preferences = { hero: Hero; idle: boolean; speech: boolean };
+
+function useReducedMotion() {
+  const [query] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)'));
+  const [reduced, setReduced] = useState(query.matches);
+  useEffect(() => {
+    const update = () => setReduced(query.matches);
+    query.addEventListener('change', update);
+    return () => query.removeEventListener('change', update);
+  }, [query]);
+  return reduced;
+}
 
 function readPreferences(): Preferences {
   try {
@@ -161,12 +174,14 @@ function Sheet({
 }
 
 export default function AiWars({ services, onExit }: GamePageProps) {
+  const pack = useMotionPack(services);
   const [duel, setDuel] = useState<{ deck?: SavedDeck }>();
   const { t, i18n } = useTranslation('shell', { keyPrefix: 'gameCenter.aiWars' });
   const lang = i18n.language.startsWith('zh') ? 'zh' : 'en';
   const back = image(`back-${lang}.webp`)!;
   const [prefs, setPrefs] = useState(readPreferences);
   const { hero, speech, idle } = prefs;
+  const reduced = useReducedMotion();
   const [page, show] = useState<Page>();
   const library = useDecks(services, page === 'decks' || !!duel);
   const [greeting, greet] = useState(0);
@@ -218,6 +233,7 @@ export default function AiWars({ services, onExit }: GamePageProps) {
           initialHero={duel.deck?.hero ?? roster[hero]}
           initialDeck={duel.deck?.id}
           library={library}
+          pack={pack}
           services={services}
           onExit={onExit}
           onMenu={() => {
@@ -243,6 +259,7 @@ export default function AiWars({ services, onExit }: GamePageProps) {
     );
   const name = t(`${hero}.name`);
   const portrait = image(hero + '.webp');
+  const motion = idle && !reduced ? pack.release : undefined;
   return (
     <div ref={root} className="aw-menu" data-motion={idle} lang={lang}>
       <div className="aw-scene">
@@ -337,7 +354,19 @@ export default function AiWars({ services, onExit }: GamePageProps) {
             aria-label={t('talk', { name })}
             onClick={() => greet((n) => n + 1)}
           >
-            <img key={hero + greeting} src={portrait} alt="" />
+            {motion && rangesFor(motion, roster[hero], 0) ? (
+              <Idle
+                key={hero + motion.label}
+                services={services}
+                hero={roster[hero]}
+                seat={0}
+                enabled={motion}
+                fallback={portrait}
+                alt=""
+              />
+            ) : (
+              <img key={hero + greeting} src={portrait} alt="" />
+            )}
           </button>
           <img className="aw-shine" src={image('glint.svg')} alt="" />
           <img className="aw-shine" src={image('glint.svg')} alt="" />
@@ -376,6 +405,7 @@ export default function AiWars({ services, onExit }: GamePageProps) {
         >
           <MenuMark item="settings" back={back} />
         </button>
+        <PackButton pack={pack} />
       </div>
     </div>
   );

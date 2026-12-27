@@ -1,3 +1,5 @@
+import { duelRelease } from './ai-wars/motion-release.ts';
+import { legacyRelease } from './ai-wars/motion-v1.ts';
 import { supportedPacks } from './limea-world/pack-versions.ts';
 import { worldPack } from './limea-world/pack-lock.ts';
 
@@ -12,6 +14,7 @@ export const journeyRelease = {
 } as const;
 
 export const optionalPacks = {
+  'ai-wars': duelRelease,
   'compute-journey': {
     ...journeyRelease,
     file: 'Compute-Journey-Saltwater-V22.limeajourney',
@@ -85,6 +88,7 @@ export const packKeys = Object.keys(optionalPacks) as [OptionalPack, ...Optional
 export const packChunkSize = 1024 * 1024;
 export type PackVersion = { sha256: string; bytes: number };
 export const packVersions: Record<OptionalPack, readonly PackVersion[]> = {
+  'ai-wars': [duelRelease, legacyRelease],
   'compute-journey': journeyEditions,
   'limea-world': supportedPacks,
 };

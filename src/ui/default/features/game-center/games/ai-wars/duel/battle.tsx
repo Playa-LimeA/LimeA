@@ -5,17 +5,29 @@ import {
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
 } from 'react';
-import { ArrowLeft, ScrollText, FastForward, X, Trophy, RotateCcw } from 'lucide-react';
+import {
+  ArrowLeft,
+  ScrollText,
+  FastForward,
+  X,
+  Trophy,
+  RotateCcw,
+  SkipForward,
+} from 'lucide-react';
 import { buildsFor } from '@/shared/games/ai-wars/catalog';
 import { LocalMatch, type Frame, type MatchSetup } from '@/shared/games/ai-wars/match';
 import { detail, type Device, type Seat } from '@/shared/games/ai-wars/engine';
 import { ExplainedFace, Face, icon, useText } from './art';
 import { Hand, Player, DetailCard, Photos } from './table';
+import { rangesFor, type Motion, type Services } from './motion';
 import { Choices, promptFor } from './choices';
 import { useCardDrag } from './use-card-drag';
 
 type Props = {
   setup: MatchSetup;
+  services: Services;
+  motion: Motion;
+  idle: boolean;
   fast: boolean;
   onFast: () => void;
   onMenu: () => void;
@@ -25,7 +37,8 @@ type Props = {
 };
 type Overlay = 'leave' | 'home' | 'log' | Device | Seat;
 
-function eventDuration({ active, event: e }: Frame, fast: boolean) {
+function eventDuration({ active, event: e }: Frame, fast: boolean, fullSkill: boolean) {
+  if (fullSkill) return 18000; // Playback normally ends via SkillClip.
   if (fast) return 110;
   if (e.stage === 'turn') return 720;
   if (e.stage === 'skill') return active === 1 ? 2400 : 1050;
@@ -113,7 +126,18 @@ function keepChoiceFocus(event: ReactKeyboardEvent<HTMLDivElement>) {
   }
 }
 
-export function Battle({ setup, fast, onFast, onMenu, onHome, onChange, onReplay }: Props) {
+export function Battle({
+  setup,
+  services,
+  motion,
+  idle,
+  fast,
+  onFast,
+  onMenu,
+  onHome,
+  onChange,
+  onReplay,
+}: Props) {
   const t = useText();
   const [match] = useState(() => new LocalMatch(setup));
   const [frame, show] = useState(match.frame);
@@ -126,6 +150,7 @@ export function Battle({ setup, fast, onFast, onMenu, onHome, onChange, onReplay
   const decisionLayer = useRef<HTMLDivElement>(null);
   const eventBox = useRef<HTMLDivElement>(null);
   const readable = !fast && active === 1 && e.stage === 'action' && e.seat === 1 && !!e.card;
+  const fullSkill = e.stage === 'skill' && !fast && !!rangesFor(motion, sides[e.seat].hero, e.seat);
   const waiting = overlay !== undefined || fault;
   useEffect(() => {
     if (decision && !waiting) decisionLayer.current?.focus({ preventScroll: true });
@@ -157,8 +182,12 @@ export function Battle({ setup, fast, onFast, onMenu, onHome, onChange, onReplay
   });
   useEffect(() => {
     if (done || input || waiting) return;
-    return scheduleEvent(eventDuration(frame, fast), finish, readable ? eventBox.current : null);
-  }, [done, input, waiting, fast, frame, finish, readable]);
+    return scheduleEvent(
+      eventDuration(frame, fast, fullSkill),
+      finish,
+      readable ? eventBox.current : null,
+    );
+  }, [done, input, waiting, fullSkill, fast, frame, finish, readable]);
   useEffect(() => {
     function ask(event: Event) {
       if (done || fault) return;
@@ -232,7 +261,7 @@ export function Battle({ setup, fast, onFast, onMenu, onHome, onChange, onReplay
           </button>
           <button
             type="button"
-            title={t('快速结算', 'Fast play')}
+            title={t('快速结算 · 跳过技能演出', 'Fast play · skip animations')}
             data-fast
             aria-pressed={fast}
             onClick={onFast}
@@ -257,6 +286,12 @@ export function Battle({ setup, fast, onFast, onMenu, onHome, onChange, onReplay
             seat={seat}
             frame={frame}
             submit={submit}
+            services={services}
+            motion={motion}
+            idle={idle}
+            paused={waiting}
+            skill={fullSkill}
+            finish={finish}
             inspect={pause}
             pile={() => pause(seat)}
           />
@@ -270,7 +305,17 @@ export function Battle({ setup, fast, onFast, onMenu, onHome, onChange, onReplay
                 {t('已暂停 · 移开继续', 'Paused · Move away to continue')}
               </small>
             )}
-            {e.stage === 'skill' && <span>{e.info}</span>}
+            {e.stage === 'skill' && (
+              <>
+                <span>{e.info}</span>
+                {fullSkill && (
+                  <button type="button" className="aw-paper-button" data-skip onClick={finish}>
+                    <SkipForward />
+                    {t('跳过演出', 'Skip')}
+                  </button>
+                )}
+              </>
+            )}
           </div>
         )}
       </div>

@@ -15,8 +15,21 @@ import {
 import { LocalMatch, dragPlan, opponent, type MatchSetup } from './match.ts';
 import { duelists } from './roster.ts';
 import { keywordNotes } from './keywords.ts';
+import { legacyRelease, legacyRanges } from './motion-v1.ts';
+import { rangesFor } from './motion.ts';
+import { duelRelease, motionRanges } from './motion-release.ts';
 
 const setup: MatchSetup = { hero: 'DeepSeek', deck: 0, rivalDeck: 0, lead: 0, seed: 511 };
+test('GPT 左右席分别使用向右与向左的原片，旧版包只为已有角色提供演出', () => {
+  assert.deepEqual(rangesFor(duelRelease, 'GPT', 0)?.skill, motionRanges.GPT.leftSkill);
+  assert.deepEqual(rangesFor(duelRelease, 'GPT', 1)?.skill, motionRanges.GPT.skill);
+  assert.notDeepEqual(motionRanges.GPT.leftSkill, motionRanges.GPT.skill);
+  for (const hero of duelists) {
+    assert.equal(rangesFor(undefined, hero, 0), undefined);
+    assert.ok(rangesFor(duelRelease, hero, 1));
+    assert.equal(!!rangesFor(legacyRelease, hero, 0), hero === 'DeepSeek' || hero === 'GLM');
+  }
+});
 const assets = new URL('../../../ui/default/assets/game-center/ai-wars/duel/', import.meta.url);
 test('每张卡按牌面顺序解释所有关键词，保留数字、合并重复项且不显示空便签', () => {
   for (const card of Object.values(book)) {
@@ -54,11 +67,31 @@ test('234 张构筑牌和 30 套预组均可解析，含后手牌的卡面与运
   }
 });
 
-test('六人各有五套牌与技能图标', () => {
+test('六人各有五套牌与技能图标，两个版本的媒体目录分别覆盖完整文件', () => {
+  assert.deepEqual(Object.keys(motionRanges).sort(), [...duelists].sort());
+  assert.deepEqual(Object.keys(legacyRanges), ['DeepSeek', 'GLM']);
   for (const hero of duelists) {
     assert.equal(buildsFor(hero).length, 5);
     assert.ok(existsSync(new URL('logo-' + hero.toLowerCase() + '.svg', assets)));
     assert.throws(() => new LocalMatch({ ...setup, hero, rival: hero }));
+  }
+  const releases: [
+    { bytes: number },
+    Record<string, Record<string, { offset: number; length: number }>>,
+  ][] = [
+    [legacyRelease, legacyRanges],
+    [duelRelease, motionRanges],
+  ];
+  for (const [version, ranges] of releases) {
+    let offset = 0;
+    for (const entry of Object.values(ranges)) {
+      for (const range of Object.values(entry)) {
+        assert.equal(range.offset, offset);
+        assert.ok(range.length > 0);
+        offset += range.length;
+      }
+    }
+    assert.equal(offset, version.bytes);
   }
 });
 

@@ -185,16 +185,69 @@
   width: 23.45cqw;
   top: 10.57cqw;
 }
-.aw-idle {
+.aw-idle,
+.aw-clip-player {
   position: absolute;
   width: 100%;
   max-width: none;
   inset: 0;
 }
+.aw-clip-player {
+  width: 120.83333%;
+  left: -10.41667%;
+  top: -13.607%;
+  opacity: 0;
+  transition: opacity 0.14s;
+}
+.aw-side[data-hero='GLM'] .aw-clip-player {
+  top: -10.41667%;
+}
+/* Align the skill's registration rectangle with the square idle portrait. */
+.aw-side[data-hero='GPT'][data-seat='0'] .aw-clip-player {
+  width: 182.8571%;
+  left: 0;
+  top: -41.2857%;
+  --flame-direction: to right;
+}
+.aw-side[data-hero='GPT'] .aw-clip-player {
+  width: 181.3031%;
+  left: -65.2975%;
+  top: -40.6516%;
+  /* Feather only the outgoing flame and the top of the original widescreen frame. */
+  mask-image:
+    linear-gradient(var(--flame-direction, to left), black 82%, transparent 100%),
+    linear-gradient(to bottom, transparent 22%, black 27%);
+  mask-composite: intersect;
+}
+.aw-side[data-hero='Claude'] .aw-clip-player {
+  width: 182.8571%;
+  left: -42.5714%;
+  top: -42.1429%;
+}
+.aw-side[data-hero='Qwen'] .aw-clip-player {
+  width: 191.0448%;
+  left: -46.2687%;
+  top: -46.4179%;
+}
+.aw-side[data-hero='Gemini'] .aw-clip-player {
+  width: 131.7647%;
+  left: -16.4706%;
+  top: -16.7647%;
+}
+.aw-clip-player {
+  pointer-events: none;
+}
+.aw-clip-player.ready {
+  opacity: 1;
+}
+.aw-avatar:has(.ready) .aw-idle {
+  transition: opacity 0.14s;
+  opacity: 0;
+}
 @media (prefers-reduced-motion: no-preference) {
   .aw-game[data-motion='true']
     .aw-avatar:not([data-hit='true'], [data-cast-skill='true'])
-    .aw-idle {
+    .aw-idle[data-animated='false'] {
     transform-origin: 50% 98%;
     animation: aw-breathe 3.6s ease-in-out infinite;
   }
@@ -218,7 +271,7 @@
 .aw-avatar[data-hit='true'] .aw-idle {
   animation: aw-bump 0.34s ease-out;
 }
-.aw-avatar[data-cast-skill='true'] .aw-idle {
+.aw-avatar[data-cast-skill='true']:not(:has(canvas)) .aw-idle {
   animation: aw-bob 0.84s ease-in-out;
   filter: drop-shadow(0 0 0.52cqw var(--deep));
 }

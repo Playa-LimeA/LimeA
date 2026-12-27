@@ -13,6 +13,7 @@ import type { ElectronApplication, Page } from 'playwright';
 import { _electron as electron } from 'playwright';
 import type { DesktopApi } from '../src/shared/contracts/app.ts';
 import { editions } from '../src/ui/default/features/game-center/games/compute-journey/storage.ts';
+import { duelRelease, motionRanges } from '../src/shared/games/ai-wars/motion-release.ts';
 
 const electronPath: string = createRequire(import.meta.url)('electron');
 const project = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -249,7 +250,7 @@ async function withAiWars(
   }
 }
 
-test('谁是模王可完成本地人机对局、再战和退出', { timeout: 120_000 }, () =>
+test('谁是模王可在没有演出包时完成本地人机对局、再战和退出', { timeout: 120_000 }, () =>
   withAiWars(async (game, click) => {
     await click('[data-flip]');
     assert.equal(await game.locator('[data-side=player]').getAttribute('data-hero'), 'GLM');
@@ -665,7 +666,7 @@ test('谁是模王双方头像显示被动，技能说明跟随各自的冷却�
     await chooseAiWarsSeed(game, 52);
     await click('[data-start]');
     await click('[data-confirm]');
-    // Gemini 完整打出首发、技能和第三张。此处只验证冷却，常速另测。
+    // Gemini 完整打出首发、技能和第三张。此处只验证冷却，常速演出另测。
     await click('[data-fast]');
     const turn = game.locator('.aw-battle[data-input=true][data-stage=main]');
     const own = game.locator('.aw-side[data-seat="0"]');
@@ -970,6 +971,202 @@ test('谁是模王可独立选择六名角色和预组，交换时预组跟随�
     await game.locator('.aw-side[data-seat="0"][data-hero=Gemini] .aw-avatar').waitFor();
     await game.locator('.aw-side[data-seat="1"][data-hero=Qwen] .aw-avatar').waitFor();
   }),
+);
+
+const aiWarsPack = process.env.LIMEA_AI_WARS_PACK;
+const aiWarsLegacyPack = process.env.LIMEA_AI_WARS_LEGACY_PACK;
+test(
+  '谁是模王主菜单和选角页都能更新演出包，失败保留旧版，重进优先使用六人包',
+  {
+    timeout: 90000,
+    skip:
+      aiWarsPack && aiWarsLegacyPack
+        ? false
+        : '指定 LIMEA_AI_WARS_PACK 和 LIMEA_AI_WARS_LEGACY_PACK 验证升级',
+  },
+  () =>
+    withAiWars(async (game, click) => {
+      const entry = game.locator('.aw-pack-button');
+      const button = entry.locator('button');
+      async function choose() {
+        const picker = game.waitForEvent('filechooser');
+        await button.click();
+        return picker;
+      }
+      async function expectVersion(version: 'V1' | 'V2') {
+        await game
+          .locator('.aw-pack-button[data-version=' + version + '] button:enabled')
+          .waitFor();
+        assert.match(await button.innerText(), /更新演出包|Update pack/);
+      }
+      await click('.aw-to-menu');
+      await game.emulateMedia({ reducedMotion: 'no-preference' });
+      const idle = game.locator('.aw-hero img[data-animated=true]');
+      assert.equal(await idle.count(), 0);
+      assert.match(await button.innerText(), /导入演出包|Import pack/);
+      await (await choose()).setFiles(aiWarsLegacyPack!);
+      await expectVersion('V1');
+      await idle.waitFor();
+      await click('[data-cast=gemini]');
+      assert.equal(await idle.count(), 0);
+      await (
+        await choose()
+      ).setFiles({
+        name: duelRelease.file,
+        mimeType: 'application/octet-stream',
+        buffer: Buffer.from('truncated'),
+      });
+      await entry.getByRole('alert').waitFor();
+      await expectVersion('V1');
+      await (await choose()).setFiles(aiWarsPack!);
+      await click('[data-menu=play]');
+      await click('[data-mode=duel]');
+      await game.locator('.aw-setup').waitFor();
+      await expectVersion('V2');
+      assert.equal(await entry.getByRole('alert').count(), 0);
+      await (await choose()).setFiles(aiWarsLegacyPack!);
+      await expectVersion('V2');
+      await click('.aw-to-menu');
+      await expectVersion('V2');
+      await game.keyboard.press('Escape');
+      await game.waitForSelector('.gc-app-layer', { state: 'detached' });
+      await click('[data-launch-id="dock:ai-wars"]');
+      await expectVersion('V2');
+      await game.locator('.aw-hero[data-hero=gemini] img[data-animated=true]').waitFor();
+    }),
+);
+
+test(
+  '谁是模王主菜单随演出包切换六人待机，切换台词不中断，关闭动效时恢复立绘',
+  {
+    timeout: 90000,
+    skip: aiWarsPack ? false : '指定 LIMEA_AI_WARS_PACK 验证看板娘待机',
+  },
+  async (t) => {
+    if ((await stat(aiWarsPack!)).size !== duelRelease.bytes) return t.skip('需要六人演出包');
+    await withAiWars(async (game, click) => {
+      await game.emulateMedia({ reducedMotion: 'no-preference' });
+      await click('.aw-to-menu');
+      await click('[data-cast=gemini]');
+      const hero = game.locator('.aw-hero img');
+      const still = await hero.getAttribute('src');
+      assert.ok(still);
+      await game.locator('.aw-pack-button input').setInputFiles(aiWarsPack!);
+      await game.locator('.aw-pack-button[data-version=V2]').waitFor();
+      const animated = game.locator('.aw-hero img[data-animated=true]');
+      await animated.waitFor();
+      const image = await animated.elementHandle();
+      await click('[data-menu=characters]');
+      await game.locator('.aw-character[data-character=gemini]').waitFor();
+      await click('[data-view=tactics]');
+      assert.ok(await image.evaluate((el) => el.isConnected));
+      await click('.aw-back');
+      const quote = await game.locator('.aw-quote').innerText();
+      await click('.aw-hero');
+      assert.notEqual(await game.locator('.aw-quote').innerText(), quote);
+      assert.ok(await image.evaluate((el) => el.isConnected));
+
+      await click('[data-menu=settings]');
+      await click('.aw-options [role=switch]');
+      assert.equal(await hero.getAttribute('src'), still);
+      await click('.aw-options [role=switch]');
+      await animated.waitFor();
+      await game.emulateMedia({ reducedMotion: 'reduce' });
+      await animated.waitFor({ state: 'detached' });
+      assert.equal(await hero.getAttribute('src'), still);
+      await game.emulateMedia({ reducedMotion: 'no-preference' });
+      await animated.waitFor();
+      await click('.aw-back');
+
+      for (const [name, ranges] of Object.entries(motionRanges)) {
+        await click('[data-cast=' + name.toLowerCase() + ']');
+        const encodedLength = await animated.evaluate(async (el) => {
+          const img = el as HTMLImageElement;
+          await img.decode();
+          if (!img.naturalWidth || getComputedStyle(img).animationName !== 'none') return 0;
+          const prefix = 'data:image/webp;base64,';
+          return img.src.startsWith(prefix) ? img.src.length - prefix.length : 0;
+        });
+        assert.equal(encodedLength, 4 * Math.ceil(ranges.idle.length / 3), name);
+      }
+    });
+  },
+);
+
+test(
+  '谁是模王导入本地演出包后双端透明待机与各角色技能都能播放',
+  {
+    timeout: 240_000,
+    skip: aiWarsPack ? false : '指定 LIMEA_AI_WARS_PACK 验证演出',
+  },
+  () =>
+    withAiWars(async (game, click) => {
+      await game.locator('.aw-pack-button input').setInputFiles(aiWarsPack!);
+      await game.locator('.aw-pack-button .lucide-package-check').waitFor();
+      const turn = game.locator('.aw-battle[data-input=true][data-stage=main]');
+      const six = (await stat(aiWarsPack!)).size === duelRelease.bytes;
+      const heroes = six
+        ? ['DeepSeek', 'GLM', 'GPT', 'Claude', 'Gemini', 'Qwen']
+        : ['DeepSeek', 'GLM'];
+      for (const hero of heroes) {
+        await click('[data-side=player] [data-pick=' + hero + ']');
+        // 保留首回合部署的伙伴，等到 3 费时验证奶茶雨的演出。
+        if (hero === 'Qwen') await click('[data-side=cpu] [data-pick=GLM]');
+        await click('[data-lead=player]');
+        await chooseAiWarsSeed(game);
+        await click('[data-start]');
+        await click('[data-confirm]');
+        await turn.waitFor();
+        await game.waitForFunction(
+          () => document.querySelectorAll('.aw-idle[data-animated=true]').length === 2,
+        );
+        assert.deepEqual(
+          await game.locator('.aw-idle').evaluateAll(async (images) =>
+            Promise.all(
+              images.map(async (element) => {
+                const img = element as HTMLImageElement;
+                await img.decode();
+                return img.src.startsWith('data:image/webp;') && img.naturalWidth > 0;
+              }),
+            ),
+          ),
+          [true, true],
+        );
+        await click('[data-fast]');
+        const skill = game.locator('.aw-side[data-seat="0"] [data-action=skill]');
+        if (hero === 'Gemini') {
+          await click('[data-card=Gemini-41]');
+          await game.locator('[data-card=Gemini-41]').waitFor({ state: 'detached' });
+        }
+        if (hero === 'Qwen') {
+          await click('[data-card=Qwen-31]');
+          await game.locator('.aw-side[data-seat="0"] button.aw-slot').first().waitFor();
+        }
+        for (let step = 0; step < 50; step++) {
+          await game.locator('.aw-battle[data-input=true]').waitFor();
+          if (await turn.count()) {
+            if (await skill.isEnabled()) break;
+            await click('[data-end]');
+          } else if (await game.locator('[data-confirm]:enabled').count())
+            await click('[data-confirm]');
+          else await click('[data-pick]:enabled:not([aria-pressed=true])');
+        }
+        await click('[data-fast]');
+        await skill.click();
+        await game.locator('.aw-side[data-hero="' + hero + '"] .aw-clip-player.ready').waitFor();
+        if (hero === 'GLM') await click('[data-skip]');
+        await turn.waitFor({ timeout: 22000 });
+        assert.equal(await game.locator('.aw-clip-player').count(), 0);
+        assert.equal(await skill.isDisabled(), true);
+        if (hero !== heroes.at(-1)) {
+          await game.keyboard.press('Escape');
+          await click('[data-leave]');
+          await click('[data-menu="play"]');
+          await click('[data-mode="duel"]');
+          await game.locator('.aw-pack-button .lucide-package-check').waitFor();
+        }
+      }
+    }),
 );
 
 /** 在渲染进程里画一张纯色 PNG，作为上传用的本地图片。 */

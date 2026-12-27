@@ -7,6 +7,7 @@ import { HERO, detail, type Device, type Seat } from '@/shared/games/ai-wars/eng
 import type { Frame, Side } from '@/shared/games/ai-wars/match';
 import { keywordNotes } from '@/shared/games/ai-wars/keywords';
 import { art, icon, Face, KeywordNotes, portrait, useText } from './art';
+import { Idle, SkillClip, type Motion, type Services } from './motion';
 
 const album = [
   'MiniMax',
@@ -59,6 +60,12 @@ interface Control {
 }
 interface PlayerProps extends Control {
   seat: Seat;
+  services: Services;
+  motion: Motion;
+  idle: boolean;
+  paused: boolean;
+  skill: boolean;
+  finish: () => void;
   inspect: (unit: Device) => void;
   pile: () => void;
 }
@@ -180,7 +187,19 @@ function DeviceSlot({
   );
 }
 
-export function Player({ seat, frame, submit, inspect, pile }: PlayerProps) {
+export function Player({
+  seat,
+  frame,
+  submit,
+  services,
+  motion,
+  idle,
+  skill,
+  paused,
+  finish,
+  inspect,
+  pile,
+}: PlayerProps) {
   const t = useText();
   const { event: e } = frame;
   const p = frame.sides[seat],
@@ -283,7 +302,24 @@ export function Player({ seat, frame, submit, inspect, pile }: PlayerProps) {
         aria-label={hero}
         aria-describedby={passiveId}
       >
-        <img className="aw-idle" src={portrait(hero)} alt="" />
+        <Idle
+          className="aw-idle"
+          services={services}
+          hero={hero}
+          seat={seat}
+          enabled={idle ? motion : undefined}
+          fallback={portrait(hero)}
+        />
+        {cast && skill && motion && (
+          <SkillClip
+            hero={hero}
+            seat={seat}
+            pack={motion}
+            services={services}
+            finish={finish}
+            paused={paused}
+          />
+        )}
       </button>
       {hit && (
         <b key={frame.serial} className="aw-float-hp" data-gain={e.delta! > 0}>

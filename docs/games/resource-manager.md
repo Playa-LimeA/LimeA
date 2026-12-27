@@ -10,6 +10,24 @@
 4. 新安装可点「校验资源」检查当前磁盘包，校验失败时可重新下载或从本机导入。下载、导入和修复均先核对文件长度和完整 SHA-256 摘要，再替换活动版本。当前版本损坏时两款游戏会尝试打开上一份兼容副本。
 5. 卸载删除本机管理的资源副本、历史版本和下载进度，保留存档、个人选曲、个人资产及原始导入文件。旧版 IndexedDB（浏览器本地数据库）安装仍可离线使用，不会主动搬迁。已有旧版安装时，目录选择仅影响新安装，旧数据库副本在卸载时一并清理。
 
+## 谁是模王的可选演出包
+
+在《谁是模王！》主菜单右侧齿轮下方，或「开始对战 → 1 对 1 · 人机对战」选角页右上角，点击「导入演出包」。已安装时，按钮会显示当前版本和「更新演出包」。点击后选择本地文件 `AI-Wars-Duel-V2.limeaaw`，校验通过后按钮显示 V2，即可开局。更新时无需卸载旧包，选错文件或校验失败可以直接重试。
+
+六人包包含六段透明待机和七段技能演出。玩家操控 GPT 时使用向右喷火的左侧原片，电脑操控 GPT 时使用向左喷火的右侧原片。快进会跳过视频，关闭待机动效只影响待机。
+
+目前只提供本地文件导入。旧版 `AI-Wars-Duel-V1.limeaaw` 仍可为 DeepSeek 和 GLM 播放演出。每个座位单独判断，缺少演出的角色使用内置立绘和简短动效，所有预组均可正常对战。两个版本都已安装时优先使用 V2。
+
+在 LimeA 项目根目录按顺序执行以下命令。第一步需要支持 libvpx 和 libx264 的 FFmpeg。GPT 的两份原片放在 `六人卡牌定稿/02_GPT/制作素材` 中，分别命名为 `GPT_左侧技能原片.mp4` 和 `GPT_技能原片.mp4`。
+
+```powershell
+node scripts/encode-ai-wars-motion.mjs "<美术档案目录>/六人卡牌定稿" "<输出目录>/制作"
+node scripts/build-ai-wars-assets.mjs "<美术档案目录>" "<原位衔接实验/public>" "<输出目录>"
+pnpm exec prettier --write src/shared/games/ai-wars/motion-release.ts
+```
+
+第二步生成 234 张卡面、71 个运行区图标、桌面素材、六人演出包和 `src/shared/games/ai-wars/motion-release.ts`。该目录记录包大小、SHA-256 和各媒体的字节范围，随程序发布。旧版媒体位置单独保存在 `motion-v1.ts`。外部文件按序拼接原始 WebP 和左右分区存储颜色与透明度的静音 MP4。共用资源管理器校验文件后，游戏按需分块读取。更新素材需要同时更新发布信息和文件名。
+
 ## 后续游戏接入
 
 - `src/shared/games/optional-packs.ts` 是发布清单。按可独立更新的单元注册稳定的包名、版本、文件名、字节数和摘要。当前可下载版本放在 `optionalPacks`，所有可读版本放在 `packVersions`，包括需要兼容的旧版。每个包的发布路径为 `game-packs/<包名>/<文件名>`。资源包不能修改允许的下载源、目录和版本。
@@ -20,4 +38,4 @@
 
 ## 验证
 
-`pnpm test:game-center` 覆盖下载、恢复和区间读取。设置 `LIMEA_JOURNEY_PACK`、`LIMEA_WORLD_PACK` 为当前正式包，必要时设置 `LIMEA_WORLD_PREVIOUS_PACK`，运行 `pnpm test:game-center:electron`。桌面窗口测试使用隔离的用户目录，本地镜像模拟中断和续传。
+`pnpm test:game-center` 覆盖下载、恢复和区间读取。设置 `LIMEA_JOURNEY_PACK`、`LIMEA_WORLD_PACK` 为当前正式包，必要时设置 `LIMEA_WORLD_PREVIOUS_PACK`，运行 `pnpm test:game-center:electron`。设置 `LIMEA_AI_WARS_PACK` 为本机 V1 文件的完整路径，还可以验证导入、双端透明待机、自然播完和手动跳过。桌面窗口测试使用隔离的用户目录，本地镜像模拟中断和续传。

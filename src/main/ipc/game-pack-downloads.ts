@@ -184,6 +184,8 @@ export function createGamePackDownloads(
     }
     if (current || writing) throw Error('Another game resource operation is active');
     if (op === 'game-pack-download') {
+      // The first AI Wars motion pack is a local import only.
+      if (pack === 'ai-wars') return { op, result: 'failed' };
       const job: Job = {
         owner,
         id: input.requestId,
