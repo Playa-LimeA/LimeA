@@ -1,7 +1,6 @@
 /* 任务总览、管理和编辑共用一个有界阅读区，底色沿用宿主主题。 */
 .automations-page {
-  flex: 1;
-  min-height: 0;
+  height: 100%;
   width: 100%;
   overflow-y: auto;
   background: var(--background);

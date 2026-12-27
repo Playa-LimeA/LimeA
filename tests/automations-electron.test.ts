@@ -240,7 +240,7 @@ test('定时任务真实窗口：总览、管理、编辑、重启历史与失�
     await app!.evaluate(({ BrowserWindow }) => {
       const win = BrowserWindow.getAllWindows()[0]!;
       win.unmaximize();
-      win.setSize(900, 760);
+      win.setSize(900, 600);
     });
     for (const mode of ['detail', 'edit', 'overview']) {
       if (mode === 'edit')
@@ -252,8 +252,22 @@ test('定时任务真实窗口：总览、管理、编辑、重启历史与失�
       const bounds = await area.evaluate((el) => ({
         width: el.clientWidth,
         scroll: el.scrollWidth,
+        height: el.clientHeight,
+        content: el.scrollHeight,
       }));
       assert.ok(bounds.scroll <= bounds.width + 1, `${mode} horizontal overflow`);
+      assert.ok(bounds.content > bounds.height, `${mode} should scroll vertically`);
+      // 直接滚动鼠标，避免点击可视区外的控件时自动滚入视野掩盖裁切。
+      await area.hover({ position: { x: 16, y: 120 } });
+      await page.mouse.wheel(0, bounds.content);
+      await page.waitForFunction(() => {
+        const el = document.querySelector('.automations-page')!;
+        return el.scrollTop > 0 && el.scrollHeight - el.clientHeight - el.scrollTop <= 1;
+      });
+      await page.mouse.wheel(0, -bounds.content);
+      await page.waitForFunction(
+        () => document.querySelector('.automations-page')!.scrollTop === 0,
+      );
       await area.screenshot({ path: join(artifacts, `${mode}-narrow.png`) });
     }
     await area.locator('.automations-task').click();
