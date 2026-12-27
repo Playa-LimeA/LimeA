@@ -145,6 +145,24 @@ async function watchAudio(page: Page) {
   });
 }
 
+async function checkAudio(page: Page, minimum: number) {
+  await page.waitForFunction((minimum) => {
+    const stats = Reflect.get(window, 'gameAudioStats');
+    return stats.sfx >= minimum || stats.decodeErrors > 0;
+  }, minimum);
+  const stats = (await page.evaluate(() => Reflect.get(window, 'gameAudioStats'))) as {
+    sfx: number;
+    music: string[];
+    decodeErrors: number;
+  };
+  assert.equal(stats.decodeErrors, 0, '内嵌的音效都能解码');
+  assert.ok(stats.sfx >= minimum, `应至少播放 ${minimum} 次音效，实际 ${stats.sfx} 次`);
+  assert.ok(
+    stats.music.some((name) => name.startsWith('undercover')),
+    `播放了谁是卧底的背景音乐（${stats.music.join('、')}）`,
+  );
+}
+
 interface ChatRequestMessage {
   content?: string | Array<{ text?: string }>;
 }
@@ -417,6 +435,8 @@ test(
         if (await voteAction.isVisible()) {
           if (!pausedOnce) {
             pausedOnce = true;
+            // 窗口销毁后计数也会丢失，先验证开局到投票期间的音频。
+            await checkAudio(game, 1);
             // 中途关窗即暂停；重开游戏中心后从主屏“继续游戏”小组件回到这一局。
             const closed = game.waitForEvent('close');
             await game.evaluate(() => window.close());
@@ -460,18 +480,8 @@ test(
 
       await game.locator('#uc-end-title').waitFor({ timeout: 10_000 });
       await shot(game, '6-game-end');
-      // 续局后重新统计：发言、开票、出局、结算都应出声，并且一直放着背景音乐。
-      const audioStats = (await game.evaluate(() => Reflect.get(window, 'gameAudioStats'))) as {
-        sfx: number;
-        music: string[];
-        decodeErrors: number;
-      };
-      assert.ok(audioStats.sfx >= 4, `对局中播放了音效（${audioStats.sfx} 次）`);
-      assert.equal(audioStats.decodeErrors, 0, '内嵌的音效都能解码');
-      assert.ok(
-        audioStats.music.some((name) => name.startsWith('undercover')),
-        `播放了谁是卧底的背景音乐（${audioStats.music.join('、')}）`,
-      );
+      // 从投票恢复时首帧静音，若首轮就淘汰卧底，后面只有开票、出局、结算三次。
+      await checkAudio(game, 3);
 
       assert.ok(sawCharacterBubble, '对局中看到了角色说话气泡');
       assert.ok(checkedOwnWord, '验证过含自己词的前端拦截');

@@ -196,7 +196,7 @@ test(
       await shot(game, '0-character-models');
       await game.locator('.game-center-back').click();
       await game.waitForSelector('.gc-app-layer', { state: 'detached' });
-      await game.locator('.game-tile').first().click();
+      await game.locator('.game-tile[data-game-id="draw-guess"]').click();
       await game.waitForSelector('.dg-roster-list button[aria-pressed="true"]');
       await game.waitForFunction(
         () => !document.querySelector('.dg-setup .dg-primary')?.hasAttribute('disabled'),
@@ -316,7 +316,7 @@ test(
       await game.waitForSelector('.gc-continue', { state: 'detached' });
       await shot(game, '7-home');
       // 再进开局页，上次的设置还在。
-      await game.locator('.game-tile').first().click();
+      await game.locator('.game-tile[data-game-id="draw-guess"]').click();
       await game.waitForSelector('.dg-roster-list button[aria-pressed="true"]');
       assert.equal(await game.locator('.dg-roster-list button[aria-pressed="true"]').count(), 1);
       assert.ok(pausedOnce);

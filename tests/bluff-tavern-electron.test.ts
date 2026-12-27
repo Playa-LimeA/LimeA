@@ -40,8 +40,8 @@ function flattenMessages(body: string): string {
 }
 
 /**
- * 假模型：谎言监狱（游戏 ID bluff-tavern）的出牌和反应。能拍桌就拍桌，
- * 否则扣第一张真牌；这样每轮很快翻牌，4 人局能在几分钟内打完。
+ * 首轮角色只出单张，让用户从任意座次都能先出牌，再关窗续局、拍桌。
+ * 后续各轮能拍桌就拍桌，加快对局。
  */
 function fakeModel() {
   const state = { turns: 0, reactions: 0, prompts: [] as string[] };
@@ -59,7 +59,10 @@ function fakeModel() {
       const hand = [...text.matchAll(/^([0-9a-z]{4})：[^\n]+$/gm)].map((match) => match[0]);
       const pick = hand.find((line) => line.includes('算真牌')) ?? hand[0] ?? '';
       const card = pick.slice(0, 4);
-      if (text.includes('只能拍桌') || (!text.includes('本轮第一手') && text.includes('二选一')))
+      // 规则说明里也有“只能拍桌”，只读取当前回合的行动指令。
+      const turn = text.split('\n').find((line) => line.startsWith('轮到你了。'));
+      const firstRound = text.includes('本局还没有翻过牌。');
+      if (turn?.includes('这次只能拍桌') || (!firstRound && turn?.includes('二选一')))
         reply = { action: 'challenge', say: '我不信' };
       else reply = { action: 'play', cards: [card], say: '都是真的' };
     }
@@ -321,26 +324,26 @@ test(
 
       let played = 0;
       let challenged = 0;
-      let reveals = 0;
+      const revealedRounds = new Set<string>();
       let jailedSeen = false;
       let resumedOnce = false;
-      const seenSteps = new Set<string>();
       const deadline = Date.now() + 780_000;
       while (Date.now() < deadline) {
         if (await game.locator('.bt-over-list').isVisible()) break;
-        const step = await game
-          .locator('.bt-reveal')
-          .getAttribute('data-step', { timeout: 50 })
-          .catch(() => null);
-        if (step && !seenSteps.has(`${reveals}:${step}`)) {
-          seenSteps.add(`${reveals}:${step}`);
-          if (step === 'result') {
-            reveals += 1;
-            if ((await game.locator('.bt-file-stamp[data-jailed]').count()) > 0) {
-              if (!jailedSeen) await shot(game, '5-jailed');
-              jailedSeen = true;
-            } else if (reveals === 1) await shot(game, '4-stamped');
-          }
+        // 结算画面会持续多次轮询，同一轮只记录一次翻牌。
+        const result = await game.evaluate(() => {
+          const reveal = document.querySelector('.bt-reveal[data-step="result"]');
+          const round = document.querySelector('.bt-placard-round')?.textContent;
+          return reveal && round
+            ? { round, jailed: !!reveal.querySelector('.bt-file-stamp[data-jailed]') }
+            : null;
+        });
+        if (result && !revealedRounds.has(result.round)) {
+          revealedRounds.add(result.round);
+          if (result.jailed) {
+            if (!jailedSeen) await shot(game, '5-jailed');
+            jailedSeen = true;
+          } else if (revealedRounds.size === 1) await shot(game, '4-stamped');
         }
         if (await game.locator('.bt-me[data-active]').isVisible()) {
           if (played > 0 && !resumedOnce) {
@@ -394,7 +397,7 @@ test(
       await shot(game, '6-over');
       assert.ok(played >= 1, `用户出过牌（${played}）`);
       assert.ok(challenged >= 1, `用户拍过桌（${challenged}）`);
-      assert.ok(reveals >= 2, `至少翻过两次牌（${reveals}）`);
+      assert.ok(revealedRounds.size >= 2, `至少两轮翻过牌（${revealedRounds.size}）`);
       assert.ok(jailedSeen, '有人被收押');
       assert.ok(resumedOnce, '中途关窗续局');
       assert.ok(state.turns > 0 && state.reactions > 0);

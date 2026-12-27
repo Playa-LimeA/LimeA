@@ -177,7 +177,8 @@ test(
       assert.ok(origin);
       await shot(game, '2-choose');
       await game.locator('.dg-choose-list button').first().click();
-      await game.waitForSelector('.dg-sketch[data-layout="full"]', { timeout: 30_000 });
+      const drawing = game.locator('.dg-sketch[data-layout="full"]');
+      await drawing.waitFor({ timeout: 30_000 });
       assert.equal(
         await game.locator('.dg-sketch-note strong').textContent(),
         origin,
@@ -193,7 +194,12 @@ test(
       await game.waitForSelector('.dg-sketch-clear:disabled');
       await game.locator('.dg-sketch-history button').first().click();
       await game.waitForSelector('.dg-sketch-clear:not(:disabled)');
-      await game.locator('.dg-sketch-submit').click();
+      // 提交要等后台保存并回传新一棒，避免把还在显示的画板当作下一棒。
+      const submitDrawing = async () => {
+        await drawing.locator('.dg-sketch-submit').click();
+        await drawing.waitFor({ state: 'detached' });
+      };
+      await submitDrawing();
 
       // 之后一直走到走查：每一轮用户都有一棒。第一次猜故意不写，等它超时代答。
       let guessedOnce = false;
@@ -231,10 +237,9 @@ test(
           guessedOnce = true;
           await game.locator('.dg-chain-input input').fill('我猜是河马');
           await game.locator('.dg-chain-input button').click();
-          await game.waitForTimeout(400);
+          await guessing.waitFor({ state: 'detached' });
           continue;
         }
-        const drawing = game.locator('.dg-sketch[data-layout="full"]');
         if (await drawing.isVisible()) {
           const key = `d${await game.locator('.dg-sketch-clock span').first().textContent()}`;
           if (key === lastKey) {
@@ -245,8 +250,7 @@ test(
           drawings += 1;
           if (drawings === 2) await shot(game, '4b-relay-drawing');
           await scribble(game);
-          await drawing.locator('.dg-sketch-submit').click();
-          await game.waitForTimeout(400);
+          await submitDrawing();
           continue;
         }
         await game.waitForTimeout(700);
