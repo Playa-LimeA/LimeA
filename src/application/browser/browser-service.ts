@@ -10,6 +10,7 @@ import type { ToolResult } from '../../shared/contracts/tools/tool.ts';
 import type { ImageReadResult } from '../../shared/contracts/tools/image-read.ts';
 import {
   BrowserError,
+  BROWSER_HOME_URL,
   browserTools,
   browserToolSchemas,
   browserUiRequestSchema,
@@ -101,6 +102,21 @@ export function createBrowserService(options: {
     const next = reply.page ?? { ...value, status: 'live' as const, url: 'about:blank' };
     await store.saveBrowserPage(next);
     return next;
+  }
+  async function openManualPage(page: BrowserPage, url: string) {
+    const origin = browserOrigin(url);
+    const live = await ensureLive(page);
+    await store.saveBrowserPage({ ...live, url, status: 'unknown' });
+    const reply = await host.request({
+      action: 'open',
+      sessionId: live.sessionId,
+      pageId: live.pageId,
+      url,
+      origins: [origin],
+      full: false,
+      manual: true,
+    });
+    if (reply.page) await store.saveBrowserPage(reply.page);
   }
   async function clearCookies() {
     if (clearing) return clearing;
@@ -373,23 +389,41 @@ export function createBrowserService(options: {
         await host.request({ action: 'revoke', sessionId: input.sessionId, manual: true });
         return {};
       }
-      // Interrupt first: a slow tool navigation/wait must not hold the queue
-      // ahead of the user's stop/close/navigation request.
-      if (input.action !== 'create' && input.action !== 'zoom') {
+      // 先中断目标页上的等待。操作其他标签时不释放助手正在使用的页面。
+      if (input.action === 'stop' || input.action === 'close') {
         await page(input.sessionId, input.pageId);
-        await host.request({ action: 'revoke', sessionId: input.sessionId, manual: true });
+        await host.request({
+          action: 'revoke',
+          sessionId: input.sessionId,
+          ifControllingPageId: input.pageId,
+          manual: true,
+        });
       }
       return serial(input.sessionId, async () => {
         if (clearing || epoch !== generation || (await store.browserCookieClearPending()))
           throw new BrowserError('browser-cookie-clear-running');
         if (input.action === 'create') {
-          await create(input.sessionId);
+          // 轮询与打开面板之间助手也可能已建页。在同一会话的队列内判空。
+          if (input.home === 'if-empty' && (await store.listBrowserPages(input.sessionId)).length)
+            return {};
+          const created = await create(input.sessionId);
+          if (input.home) {
+            if (clearing || epoch !== generation)
+              throw new BrowserError('browser-cookie-clear-running');
+            await openManualPage(created, BROWSER_HOME_URL);
+          }
           return { pages: await store.listBrowserPages(input.sessionId) };
         }
         const found = await page(input.sessionId, input.pageId);
         if (input.action === 'zoom') {
           const runtime = await host.request(input);
           return { states: runtime.states ?? [] };
+        }
+        // 排队期间控制目标可能已改变。在写入操作意图之前重新核对。
+        if (found.status === 'live') {
+          const runtime = await host.request({ action: 'state', sessionId: input.sessionId });
+          if (runtime.states?.some((state) => state.pageId === found.pageId && state.controlled))
+            throw new BrowserError('browser-control-busy');
         }
         if (input.action === 'close') {
           await store.saveBrowserPage({ ...found, status: 'unknown' });
@@ -408,19 +442,7 @@ export function createBrowserService(options: {
           });
           await store.saveBrowserPage(reply.page ?? { ...found, status: 'suspended' });
         } else {
-          const origin = browserOrigin(input.url);
-          const live = await ensureLive(found);
-          await store.saveBrowserPage({ ...live, url: input.url, status: 'unknown' });
-          const reply = await host.request({
-            action: 'open',
-            sessionId: input.sessionId,
-            pageId: found.pageId,
-            url: input.url,
-            origins: [origin],
-            full: false,
-            manual: true,
-          });
-          if (reply.page) await store.saveBrowserPage(reply.page);
+          await openManualPage(found, input.url);
         }
         const runtime = await host.request({ action: 'state', sessionId: input.sessionId });
         return {

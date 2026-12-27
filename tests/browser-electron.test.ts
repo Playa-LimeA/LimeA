@@ -12,6 +12,7 @@ import type { ChatEvent } from '../src/shared/contracts/chat.ts';
 import type { DesktopApi } from '../src/shared/contracts/app.ts';
 import { DESKTOP_IPC } from '../src/shared/protocol/desktop-ipc.ts';
 import { protocolStream } from './fixtures/model-protocol-stream.ts';
+import { openSessionBrowser, stubBrowserSearch } from './fixtures/open-session-browser.ts';
 import { readProtocolStream } from './fixtures/read-protocol-stream.ts';
 import { ConversationView } from '../src/ui/default/features/chat/message-events.ts';
 declare const window: Window & { limea: DesktopApi; browserEvents: ChatEvent[] };
@@ -79,9 +80,11 @@ for (const permissionMode of ['full', 'request', 'auto'] as const)
           if (tag === 'Assist' ? [1, 4, 7].includes(count) : step <= 1)
             assert.match(browserNotice, /This run has no browser control/);
           if (tag !== 'Assist' && step === 2) assert.match(browserNotice, /This run owns pageId=/);
-          if (permissionMode === 'full' && tag === 'A') {
+          // 两个会话同时操作，切换预览放在点击完成、下一次读取之前。
+          // 视口变化按设计会使旧元素引用失效，不能跨切换复用。
+          if (permissionMode === 'full' && tag !== 'Assist') {
             if (step === 1) await watcherReady.promise;
-            if (step === 3) await pageVisible.promise;
+            if (step === 3 && tag === 'A') await pageVisible.promise;
             if (step === 7) await previewChecked.promise;
           }
           assert.ok(input.tools?.some((t) => t.function.name === 'BrowserScreenshot'));
@@ -336,14 +339,15 @@ for (const permissionMode of ['full', 'request', 'auto'] as const)
         );
         if (permissionMode === 'full') {
           // Start with another visible tab, then let the model select a new one.
+          await stubBrowserSearch(app!);
           // Watching the controlled page must show its live edits without takeover.
           await page.locator(`[data-session-id="${runs[0]!.session.sessionId}"]`).click();
-          await page.locator('.details-launcher-entry').filter({ hasText: '浏览器' }).click();
           const spare = await page.evaluate(
             (sessionId) => window.limea.browserRequest({ action: 'create', sessionId }),
             runs[0]!.session.sessionId,
           );
           sparePageId = spare.pages![0]!.pageId;
+          await openSessionBrowser(page);
           await page.locator('.browser-panel [role="tab"]').waitFor();
           watcherReady.resolve();
           await page.waitForFunction(
@@ -365,8 +369,8 @@ for (const permissionMode of ['full', 'request', 'auto'] as const)
           assert.equal(shown, true);
           pageVisible.resolve();
           for (let attempt = 0; attempt < 200; attempt++) {
-            if ((counts.get('A') ?? 0) >= 7) break;
-            if (attempt === 199) throw Error('visible agent interaction timed out');
+            if (['A', 'B'].every((tag) => (counts.get(tag) ?? 0) >= 7)) break;
+            if (attempt === 199) throw Error('concurrent agent interactions timed out');
             await page.waitForTimeout(50);
           }
           const liveValue = await app!.evaluate(
@@ -383,6 +387,45 @@ for (const permissionMode of ['full', 'request', 'auto'] as const)
             runs[0]!.session.sessionId,
           );
           assert.ok(state.states!.some((s) => s.pageId === state.display?.pageId && s.controlled));
+          assert.equal(
+            state.pages!.length,
+            2,
+            'existing tabs should not trigger another home page',
+          );
+          const address = page.locator('.browser-panel .browser-address input');
+          assert.equal(await address.isEditable(), false);
+          await assert.rejects(
+            page.evaluate(
+              ({ sessionId, pageId, url }) =>
+                window.limea.browserRequest({ action: 'navigate', sessionId, pageId, url }),
+              {
+                sessionId: runs[0]!.session.sessionId,
+                pageId: state.display!.pageId,
+                url: `${origin}/manual`,
+              },
+            ),
+          );
+          // 新建、搜索、停止和关闭手动标签都不能中断另一页上仍在运行的助手。
+          const panel = page.locator('.browser-panel');
+          await panel.getByRole('button', { name: '新建网页', exact: true }).click();
+          await panel.getByRole('tab', { name: 'Bing 首页', exact: true }).waitFor();
+          await address.fill('今天的 AI 新闻 & C++');
+          await address.press('Enter');
+          const searchTab = panel.getByRole('tab', { name: 'Bing 搜索结果', exact: true });
+          await searchTab.waitFor();
+          await page.evaluate(async (sessionId) => {
+            const { pages } = await window.limea.browserRequest({ action: 'list', sessionId });
+            const pageId = pages!.find((p) =>
+              p.url.startsWith('https://www.bing.com/search?'),
+            )!.pageId;
+            await window.limea.browserRequest({ action: 'stop', sessionId, pageId });
+          }, runs[0]!.session.sessionId);
+          await panel
+            .locator('.browser-tab')
+            .filter({ hasText: 'Bing 搜索结果' })
+            .getByRole('button', { name: '关闭网页' })
+            .click();
+          await searchTab.waitFor({ state: 'detached' });
           // The status board tracks the controlled page even while the user views another tab.
           await page.locator('.browser-panel [role="tab"][title="about:blank"]').click();
           await page.getByRole('button', { name: '打开会话状态', exact: true }).click();
@@ -583,8 +626,7 @@ for (const permissionMode of ['full', 'request', 'auto'] as const)
         assert.notEqual(pages[0]!.pages![0]!.pageId, pages[1]!.pages![0]!.pageId);
         assert.equal(pages[0]!.pages![0]!.profileId, pages[1]!.pages![0]!.profileId);
         await page.locator(`[data-session-id="${ids[0]}"]`).click();
-        if (!(await page.locator('.workspace-root:visible .browser-panel').isVisible()))
-          await page.locator('.details-launcher-entry').filter({ hasText: '浏览器' }).click();
+        await openSessionBrowser(page);
         await page.locator('.browser-address input').waitFor();
         const visiblePage = async (tag: string, expected: boolean) => {
           const pageId = pageIds.get(tag);
@@ -675,7 +717,7 @@ for (const permissionMode of ['full', 'request', 'auto'] as const)
           .click();
         await visiblePage('A', false);
         await page.locator(`[data-session-id="${ids[1]}"]`).click();
-        await page.locator('.details-launcher-entry').filter({ hasText: '浏览器' }).click();
+        await openSessionBrowser(page);
         await visiblePage('B', true);
         await visiblePage('A', false);
         await page.reload();
@@ -785,9 +827,7 @@ for (const permissionMode of ['full', 'request', 'auto'] as const)
           await waitingForAssistance.waitFor();
           await sessionRow.click();
           await page.getByText('浏览器等待人工操作', { exact: true }).waitFor();
-          const browser = page.locator('.workspace-root:visible .browser-panel');
-          if (!(await browser.isVisible()))
-            await page.locator('.details-launcher-entry').filter({ hasText: '浏览器' }).click();
+          const browser = await openSessionBrowser(page);
           const address = browser.getByRole('textbox', { name: '网页地址' });
           const assistUrl = `${origin}/Assist`;
           await address.fill(assistUrl);

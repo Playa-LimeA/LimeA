@@ -455,6 +455,18 @@ export function createBrowserHost(options: {
       return {};
     }
     if (input.action === 'revoke') {
+      if (input.ifControllingPageId) {
+        const target = pages.get(input.ifControllingPageId);
+        if (!target || target.page.sessionId !== input.sessionId) return {};
+        const lock = pendingControl.get(input.sessionId);
+        // 用户新页初始化时也会暂时占用控制器，但没有助手运行身份。
+        const runId =
+          lock?.entry === target
+            ? lock.runId
+            : target.controller.owner && target.authorizationRunId;
+        if (!runId) return {};
+        return request({ action: 'revoke', sessionId: input.sessionId, runId, manual: true });
+      }
       const fences: Promise<void>[] = [];
       if (input.permanent && input.runId)
         revokedRuns.set(input.runId, input.finished ? Date.now() + 60_000 : Infinity);
@@ -598,6 +610,11 @@ export function createBrowserHost(options: {
       if (input.runId && revokedRuns.has(input.runId))
         throw new BrowserError('browser-control-revoked');
       const entry = required(input.sessionId, input.pageId);
+      if (
+        input.manual &&
+        (entry.controller.owner || pendingControl.get(input.sessionId)?.entry === entry)
+      )
+        throw new BrowserError('browser-control-busy');
       const origin = browserOrigin(input.url);
       if (origin !== 'about:blank' && !input.full && !input.origins.includes(origin))
         throw new BrowserError('browser-origin-approval-required');

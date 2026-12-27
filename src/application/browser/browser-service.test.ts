@@ -138,6 +138,109 @@ test('browser sensitive settings are read for each action independently of full 
   assert.equal(calls.length, 3);
 });
 
+test('仅用户空面板和新标签打开 Bing，助手创建、接管和恢复互不干扰', async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), 'limea-browser-home-'));
+  const db = await openDatabase({
+    databasePath: join(directory, 'limea.sqlite'),
+    migrationsDirectory,
+  });
+  t.after(async () => {
+    await db.close();
+    await rm(directory, { recursive: true, force: true });
+  });
+  for (const sessionId of ['A', 'B']) db.store.createSession({ sessionId, title: sessionId });
+  const calls: BrowserHostRequest[] = [];
+  let controlled = '';
+  const service = createBrowserService({
+    store: db.store as unknown as BrowserStore & ConversationStore,
+    host: {
+      async request(input) {
+        calls.push(input);
+        if (input.action === 'state' && controlled)
+          return {
+            states: [{ pageId: controlled, controlled: true, loading: false, zoomPercent: 100 }],
+          };
+        if (input.action === 'open') {
+          const page = db.store
+            .listBrowserPages(input.sessionId)
+            .find((p) => p.pageId === input.pageId)!;
+          return { page: { ...page, status: 'live', url: input.url } };
+        }
+        return {};
+      },
+    },
+    screenshot: async () => {
+      throw Error('unused');
+    },
+  });
+  const initial = { action: 'create', sessionId: 'A', home: 'if-empty' };
+  await Promise.all([service.request(initial), service.request(initial)]);
+  const [home] = db.store.listBrowserPages('A');
+  assert.equal(home?.url, 'https://www.bing.com/');
+  assert.deepEqual(
+    calls.map((c) => c.action),
+    ['create', 'open'],
+  );
+  assert.deepEqual(calls[1], {
+    action: 'open',
+    sessionId: 'A',
+    pageId: home!.pageId,
+    url: 'https://www.bing.com/',
+    origins: ['https://www.bing.com'],
+    full: false,
+    manual: true,
+  });
+
+  const scope = {
+    sessionId: 'B',
+    runId: 'run-B',
+    executionId: randomUUID(),
+    workspaceRoot: directory,
+    signal: new AbortController().signal,
+  };
+  const tool = (name: string) => service.tools.find((entry) => entry.name === name)!;
+  calls.length = 0;
+  await tool('BrowserControl').execute({ action: 'start' }, scope);
+  const assistant = db.store.listBrowserPages('B')[0]!;
+  controlled = assistant.pageId;
+  await service.request({ ...initial, sessionId: 'B' });
+  assert.equal(assistant.url, 'about:blank');
+  assert.deepEqual(
+    calls.map((c) => c.action),
+    ['create', 'execute'],
+  );
+  assert.equal(
+    browserToolSchemas.BrowserTabs.safeParse({ action: 'create', home: 'new-tab' }).success,
+    false,
+  );
+  await tool('BrowserTabs').execute({ action: 'create', url: 'https://example.test/' }, scope);
+  assert.deepEqual(
+    calls.filter((c) => c.action === 'open').map((c) => c.url),
+    ['https://example.test/'],
+  );
+
+  const tab = await service.request({ ...initial, sessionId: 'B', home: 'new-tab' });
+  const userPage = tab.pages!.at(-1)!;
+  assert.equal(userPage.url, 'https://www.bing.com/');
+  const navigation = {
+    action: 'navigate',
+    sessionId: 'B',
+    url: 'https://www.bing.com/search?q=test',
+  };
+  await service.request({ ...navigation, pageId: userPage.pageId });
+  await assert.rejects(
+    service.request({ ...navigation, pageId: controlled }),
+    /browser-control-busy/,
+  );
+  assert.deepEqual(db.store.listBrowserPages('B')[0], assistant);
+  assert.ok(!calls.some((c) => c.action === 'revoke'));
+  calls.length = 0;
+  await service.initialize();
+  await service.request(initial);
+  assert.equal(db.store.listBrowserPages('A')[0]?.status, 'suspended');
+  assert.deepEqual(calls, []);
+});
+
 test('manual stop interrupts a queued agent operation before waiting for its completion', async (t) => {
   const directory = await mkdtemp(join(tmpdir(), 'limea-browser-stop-'));
   const db = await openDatabase({
@@ -171,8 +274,10 @@ test('manual stop interrupts a queued agent operation before waiting for its com
           entered.resolve();
           return interrupted.promise;
         }
-        if (input.action === 'revoke')
+        if (input.action === 'revoke') {
+          assert.equal(input.ifControllingPageId, 'page');
           interrupted.reject(new BrowserError('browser-control-revoked'));
+        }
         if (input.action === 'stop') {
           assert.equal(db.store.listBrowserPages('A')[0]?.status, 'unknown');
           return { page: current };
@@ -200,7 +305,7 @@ test('manual stop interrupts a queued agent operation before waiting for its com
   await entered.promise;
   await service.request({ action: 'stop', sessionId: 'A', pageId: 'page' });
   await rejected;
-  assert.deepEqual(calls, ['execute', 'revoke', 'stop', 'state']);
+  assert.deepEqual(calls, ['execute', 'revoke', 'state', 'stop', 'state']);
   assert.equal(db.store.listBrowserPages('A')[0]?.status, 'live');
 });
 

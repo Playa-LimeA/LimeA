@@ -11,6 +11,7 @@ import type { AddressInfo } from 'node:net';
 import { _electron as electron, type ElectronApplication } from 'playwright';
 import { openDatabase } from '../src/infrastructure/database/open-database.ts';
 import type { DesktopApi } from '../src/shared/contracts/app.ts';
+import { openSessionBrowser, stubBrowserSearch } from './fixtures/open-session-browser.ts';
 
 declare const window: Window & { limea: DesktopApi };
 
@@ -103,12 +104,33 @@ test(
       const page = await app.firstWindow();
       page.setDefaultTimeout(8000);
       page.on('pageerror', (error) => errors.push(error.message));
+      await stubBrowserSearch(app);
       await page.locator('[data-session-id="navigation"]').click();
-      await page.locator('.details-launcher-entry').filter({ hasText: '浏览器' }).click();
-      const panel = page.locator('.workspace-root:visible .browser-panel');
+      const panel = await openSessionBrowser(page);
       const address = panel.getByRole('textbox', { name: '网页地址' });
+      const home = panel.getByRole('tab', { name: 'Bing 首页', exact: true });
+      await home.waitFor();
+      assert.equal(await panel.locator('.browser-tab').count(), 1);
+      assert.equal(await address.inputValue(), 'https://www.bing.com/');
+      assert.equal(await address.getAttribute('placeholder'), '搜索或输入网址');
+      await address.fill('今天的 AI 新闻 & C++');
+      await address.press('Enter');
+      await panel.getByRole('tab', { name: 'Bing 搜索结果' }).waitFor();
+      await address.fill('github.com');
+      await address.press('Enter');
+      await panel.getByRole('tab', { name: '域名直达' }).waitFor();
+      await address.fill('file:///local.txt');
+      await address.press('Enter');
+      await panel.getByRole('alert').filter({ hasText: '请检查网址' }).waitFor();
+      await address.press('Escape');
+      assert.equal(await address.inputValue(), 'https://github.com/');
+      await panel.getByRole('button', { name: '关闭网页', exact: true }).click();
+      await panel.locator('.browser-tab').waitFor({ state: 'detached' });
+      await page.waitForTimeout(1100);
+      assert.equal(await panel.locator('.browser-tab').count(), 0);
       await panel.getByRole('button', { name: '新建网页', exact: true }).click();
-      await address.fill(`${origin}/slow`);
+      await home.waitFor();
+      await address.fill(`${origin.replace('http://', '')}/slow`);
       await address.press('Enter');
       await panel.getByRole('button', { name: '停止加载', exact: true }).waitFor();
       assert.equal(

@@ -202,12 +202,21 @@ export const browserResultSchema = z
   .strict();
 export type BrowserResult = z.infer<typeof browserResultSchema>;
 
+export const BROWSER_HOME_URL = 'https://www.bing.com/';
+export const BROWSER_ADDRESS_LIMIT = 8192;
+
 export const browserUiRequestSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('settings') }).strict(),
   z.object({ action: z.literal('save-settings'), settings: browserSettingsSchema }).strict(),
   z.object({ action: z.literal('clear-cookies') }).strict(),
   z.object({ action: z.literal('list'), sessionId: id }).strict(),
-  z.object({ action: z.literal('create'), sessionId: id }).strict(),
+  z
+    .object({
+      action: z.literal('create'),
+      sessionId: id,
+      home: z.enum(['if-empty', 'new-tab']).optional(),
+    })
+    .strict(),
   z.object({ action: z.literal('close'), sessionId: id, pageId: id }).strict(),
   z.object({ action: z.literal('stop'), sessionId: id, pageId: id }).strict(),
   z
@@ -219,7 +228,12 @@ export const browserUiRequestSchema = z.discriminatedUnion('action', [
     })
     .strict(),
   z
-    .object({ action: z.literal('navigate'), sessionId: id, pageId: id, url: z.string().max(8192) })
+    .object({
+      action: z.literal('navigate'),
+      sessionId: id,
+      pageId: id,
+      url: z.string().max(BROWSER_ADDRESS_LIMIT),
+    })
     .strict(),
   z.object({ action: z.literal('takeover'), sessionId: id }).strict(),
 ]);
@@ -273,6 +287,8 @@ export type BrowserHostRequest =
   | {
       action: 'revoke';
       sessionId?: string;
+      /** 停止、关闭只在目标页正被控制时中断运行；显式接管不带此条件。 */
+      ifControllingPageId?: string;
       runId?: string;
       manual?: boolean;
       permanent?: boolean;

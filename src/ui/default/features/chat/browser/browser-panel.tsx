@@ -1,6 +1,7 @@
 import { ScrapbookIcon } from '../../../components/scrapbook-icon';
 import type { BrowserNavigation } from './browser-status';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { resolveBrowserAddress } from './browser-address';
 import { Globe2, Plus, X, ArrowRight, Hand, LoaderCircle, Square } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -43,6 +44,10 @@ export function BrowserPanel({
   const mount = useRef({ id: crypto.randomUUID(), sequence: 0 });
   const identity = useRef(sessionId);
   const revision = useRef(0);
+  const initialSession = useRef<string | null>(null);
+  const openHome = useEffectEvent((owner: string) => {
+    void action({ action: 'create', sessionId: owner, home: 'if-empty' });
+  });
   const displayRevision = useRef<{ sessionId: string; revision: number } | undefined>(undefined);
   identity.current = sessionId;
   const current = pages.find((p) => p.pageId === selected && p.sessionId === sessionId);
@@ -88,6 +93,11 @@ export function BrowserPanel({
               displayRevision.current.revision !== hint.revision);
           if (follow) displayRevision.current = { sessionId, revision: hint.revision };
           const target = navigation?.sessionId === sessionId ? navigation : null;
+          // 只消费第一次有效的清单。关闭最后一页、切换面板和轮询都不自动重开。
+          if (initialSession.current !== sessionId) {
+            initialSession.current = sessionId;
+            if (!target && next.length === 0) openHome(sessionId);
+          }
           if (target) {
             if (!next.some((p) => p.pageId === target.pageId))
               setError(t('browser.pageUnavailable'));
@@ -325,7 +335,11 @@ export function BrowserPanel({
             size="icon-sm"
             disabled={pending.has('create:') || !sessionId}
             aria-label={t('browser.newTab')}
-            onClick={() => sessionId && void action({ action: 'create', sessionId })}
+            onClick={() => {
+              if (!sessionId) return;
+              initialSession.current = sessionId;
+              void action({ action: 'create', sessionId, home: 'new-tab' });
+            }}
           >
             <Plus />
           </Button>
@@ -335,33 +349,40 @@ export function BrowserPanel({
             className="browser-address"
             onSubmit={(event) => {
               event.preventDefault();
-              if (sessionId && current && url.trim())
-                void action({
-                  action: 'navigate',
-                  sessionId,
-                  pageId: current.pageId,
-                  url:
-                    /^https?:\/\//i.test(url.trim()) || url === 'about:blank'
-                      ? url.trim()
-                      : `https://${url.trim()}`,
-                });
+              if (!sessionId || !current || !url.trim() || currentState?.controlled) return;
+              const destination = resolveBrowserAddress(url);
+              if (!destination) {
+                setError(t('browser.invalidAddress'));
+                return;
+              }
+              void action({
+                action: 'navigate',
+                sessionId,
+                pageId: current.pageId,
+                url: destination,
+              });
             }}
           >
             <Input
               aria-label={t('browser.address')}
               value={url}
+              onFocus={(event) => event.currentTarget.select()}
               onChange={(e) => {
+                setError('');
                 address.current.dirty = true;
                 setUrl(e.target.value);
               }}
               onKeyDown={(event) => {
                 if (event.key === 'Escape') {
+                  setError('');
                   address.current.dirty = false;
                   setUrl(current?.url ?? '');
                 }
               }}
               disabled={!current}
-              placeholder="https://"
+              readOnly={currentState?.controlled}
+              title={currentState?.controlled ? t('browser.takeoverFirst') : undefined}
+              placeholder={t('browser.addressPlaceholder')}
             />
             {loading ? (
               <Button
@@ -383,7 +404,7 @@ export function BrowserPanel({
                 variant="ghost"
                 size="icon"
                 type="submit"
-                disabled={!current}
+                disabled={!current || currentState?.controlled}
                 aria-label={t('browser.go')}
               >
                 <ArrowRight />
