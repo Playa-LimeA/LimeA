@@ -80,7 +80,9 @@ export function PlayerRail({
           <li className="dg-rail-player" data-tone={tone} key={seat.id}>
             <Avatar player={face} />
             <div className="dg-rail-body">
-              <span className="dg-rail-name">{seat.name}</span>
+              <span className="dg-rail-name" title={seat.name}>
+                {seat.name}
+              </span>
               <span className="dg-rail-status">{status}</span>
             </div>
             <div className="dg-rail-side">

@@ -107,7 +107,7 @@ function playAll(
 }
 
 test('棒次表：每轮每人恰好一棒，每条链以猜结尾，轮数随人数奇偶', () => {
-  for (const size of [2, 3, 4, 5, 6]) {
+  for (let size = 2; size <= 10; size += 1) {
     const order = seatsOf(size).map((seat) => seat.id);
     const chains = buildChains(order);
     const rounds = roundsFor(size);
@@ -143,7 +143,8 @@ test('5 人与设计里的表一致：C 的链是 C 画、D 猜、E 画、A 猜'
 });
 
 test('开局：角色的原词已经分好且互不重复，用户的候选词避开它们', () => {
-  const state = start(6);
+  assert.throws(() => start(11), /2 到 10/);
+  const state = start(10);
   assert.equal(state.phase, 'choosing');
   assert.equal(state.order[0], 'user');
   assert.equal(state.chains[0]!.origin, undefined, '用户那条链等用户选');

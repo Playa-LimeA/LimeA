@@ -3,6 +3,10 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import test, { type TestContext } from 'node:test';
+import {
+  drawGuessRequestSchema,
+  type DrawGuessRequest,
+} from '../../../shared/contracts/game-center.ts';
 import type { GameStore, SyncGameStore } from '../../ports/game-store.ts';
 import type { ChainView } from '../../../shared/games/draw-guess/chain-view.ts';
 import type { MatchView } from '../../../shared/games/draw-guess/view.ts';
@@ -112,14 +116,16 @@ async function fixture(
   };
   const characters = {
     list: async () =>
-      ['小葵', '阿杰', '米拉'].map((name, index) => ({
-        characterId: `c${index}`,
-        revision: 1,
-        name,
-        description: '',
-        avatar: null,
-        portrait: null,
-      })),
+      ['小葵', '阿杰', '米拉', '小雪', '大树', '小虎', '小安', '泡泡', '月月'].map(
+        (name, index) => ({
+          characterId: `c${index}`,
+          revision: 1,
+          name,
+          description: '',
+          avatar: null,
+          portrait: null,
+        }),
+      ),
   };
   const service = createDrawGuessService({
     store,
@@ -130,7 +136,9 @@ async function fixture(
     random: () => 0.42,
   });
   return {
-    service,
+    service: {
+      request: (input: DrawGuessRequest) => service.request(drawGuessRequestSchema.parse(input)),
+    },
     calls,
     held,
     advance(seconds: number) {
@@ -274,6 +282,51 @@ test('4 人接龙：每一轮所有链同时推进，猜出的词交给下一轮
     assert.doesNotMatch(call.prompt, /题目是|长颈鹿|用户猜的词/, '猜词的提示词里不能出现任何词');
     assert.match(call.prompt, /没有任何提示/);
   }
+});
+
+test('十人接龙：满员排队时暂停，恢复后走完一百棒并给最后一幅画投票', async (t) => {
+  const options = { hold: true };
+  const env = await fixture(t, reply, options);
+  const ids = Array.from({ length: 9 }, (_, i) => `c${i}`);
+  const matchId = await createChain(env, ids);
+  await settle();
+  assert.equal(env.calls.length, 5, '九人开画时最多五个调用在途');
+  await env.service.request({ op: 'pause', matchId });
+  assert.ok(env.calls.every((call) => call.signal.aborted));
+  options.hold = false;
+  await env.service.request({ op: 'resume', matchId });
+  const chain = await playChain(env, matchId);
+  assert.equal(chain.phase, 'reveal');
+  assert.equal(chain.revealCount, 120);
+  const calls = env.calls.filter((call) => !call.signal.aborted);
+  assert.equal(calls.filter((call) => call.purpose === 'draw').length, 45);
+  assert.equal(calls.filter((call) => call.purpose === 'guess').length, 45);
+  await env.service.request({ op: 'reveal-step', matchId, at: 118 });
+  await env.service.request({ op: 'vote', matchId, step: 98, clientActionId: 'vote-0098' });
+  await env.service.request({ op: 'reveal-step', matchId, at: chain.revealCount });
+  const final = await chainOf(env, matchId);
+  assert.equal(final.phase, 'done');
+  assert.deepEqual(final.myVotes, [98]);
+  assert.equal(Object.keys(final.scores!).length, 10);
+  const steps = final.chains.flatMap((line) => line.steps);
+  assert.equal(steps.length, 100);
+  assert.ok(steps.every((step) => step.done && !step.auto && !step.broken && !step.blank));
+  assert.equal(steps[91]?.seat, 'user');
+  assert.ok(steps[82]?.segments?.length);
+});
+
+test('开局最多九位角色，棒号不能超过 99', () => {
+  const create = { op: 'create-match', drawsEach: 1, banter: 0 };
+  const ids = Array.from({ length: 10 }, (_, i) => `c${i}`);
+  for (const mode of ['classic', 'chain']) {
+    assert.ok(
+      drawGuessRequestSchema.safeParse({ ...create, mode, characterIds: ids.slice(0, 9) }).success,
+    );
+    assert.ok(!drawGuessRequestSchema.safeParse({ ...create, mode, characterIds: ids }).success);
+  }
+  const turn = { op: 'turn-shown', matchId: 'full' };
+  assert.ok(drawGuessRequestSchema.safeParse({ ...turn, step: 99 }).success);
+  assert.ok(!drawGuessRequestSchema.safeParse({ ...turn, step: 100 }).success);
 });
 
 test('视图裁剪：进行中只下发用户自己的任务，不含别的链的词', async (t) => {

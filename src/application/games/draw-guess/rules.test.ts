@@ -35,9 +35,9 @@ const T0 = 1_000_000;
 const at = (seconds: number) => T0 + seconds * 1000;
 
 /** 找一个让用户先画的种子，便于测试。 */
-function userFirst(): MatchState {
+function userFirst(seats = SEATS, drawsEach: 1 | 2 = 1): MatchState {
   for (let seed = 1; seed < 500; seed += 1) {
-    const state = createMatch({ seed, banter: 2, drawsEach: 1, seats: SEATS, now: T0 });
+    const state = createMatch({ seed, banter: 2, drawsEach, seats, now: T0 });
     if (state.round.painter === 'u') return state;
   }
   throw new Error('no seed');
@@ -76,6 +76,30 @@ test('每人当画家的次数相等，候选词一易一中一难', () => {
     state.round.choices.map((word) => word.difficulty),
     [1, 2, 3],
   );
+});
+
+test('十人经典局：轮流画两次，九位猜题人同时看图并计分', () => {
+  const players = Array.from({ length: 9 }, (_, i) => ({
+    ...SEATS[1]!,
+    id: `c${i + 1}`,
+    characterId: `character-${i + 1}`,
+  }));
+  const seats = [SEATS[0]!, ...players];
+  let state = ok(chooseWord(userFirst(seats, 2), 'u', 0, T0)).state;
+  assert.equal(state.painters.length, 20);
+  for (const seat of seats) assert.equal(state.painters.filter((id) => id === seat.id).length, 2);
+  const looks = dueTasks(state, at(20)).filter((task) => task.kind === 'look');
+  assert.deepEqual(
+    looks.map((task) => task.seat),
+    players.map((player) => player.id),
+  );
+  const answer = state.round.word!.answer;
+  for (const player of players) state = ok(guess(state, player.id, answer, at(21))).state;
+  assert.equal(state.round.phase, 'reveal');
+  assert.equal(state.round.guessers.c9?.rank, 9);
+  assert.equal(state.round.scores?.c9?.rank, 6);
+  assert.equal(state.round.scores?.u?.total, 80);
+  assert.throws(() => userFirst([...seats, { ...players[0]!, id: 'c10' }]), /2 到 10/);
 });
 
 test('用户选词超时随机选易词并开始计时', () => {

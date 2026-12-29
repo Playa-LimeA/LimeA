@@ -55,7 +55,7 @@ import type { Word } from './words.ts';
 
 const GAME_ID = 'draw-guess' as const;
 const RULE_VERSION = 1;
-/** 角色最多 5 位；同一轮在途的调用不会超过角色数，所以固定 5 就等于“取角色数”。 */
+/** 大房间分批作画、猜词和投票，避免并发量随座位数增加。 */
 const CALL_CONCURRENCY = 5;
 const SNAPSHOT_WAIT_MS = 8_000;
 const TIMEOUT = { draw: 120_000, guess: 40_000, vote: 20_000, chat: 20_000 } as const;

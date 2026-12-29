@@ -10,6 +10,7 @@ import type {
   GameModelInfo,
   GameUserIdentity,
 } from '../../../../../../shared/contracts/game-center';
+import { MAX_CHARACTERS } from '../../../../../../shared/games/draw-guess/seats';
 import type {
   DrawGuessWordBankSummary,
   MatchSummary,
@@ -23,7 +24,7 @@ import { useGameAudio, useGameMusic } from '../../audio/audio-context';
 import { ChainScreen } from './chain/chain-screen';
 import { RevealScreen } from './chain/reveal-screen';
 import { renderSegmentsToDataUrl, toSnapshot } from './stroke-player';
-import { Lobby, SEAT_COLORS, USER_COLOR, type LobbySetup } from './lobby';
+import { Lobby, type LobbySetup } from './lobby';
 import { errorCode, useElapsed, useMatch } from './match-client';
 import type { PlayerFace } from './players';
 import { Results } from './results';
@@ -42,7 +43,9 @@ function readSetup(): LobbySetup | undefined {
     ) as Partial<LobbySetup> | null;
     if (!parsed || typeof parsed !== 'object') return undefined;
     const selected = Array.isArray(parsed.selected)
-      ? parsed.selected.filter((id): id is string => typeof id === 'string').slice(0, 5)
+      ? parsed.selected
+          .filter((id): id is string => typeof id === 'string')
+          .slice(0, MAX_CHARACTERS)
       : [];
     const drawsEach = parsed.drawsEach === 2 ? 2 : 1;
     const mode = parsed.mode === 'chain' ? 'chain' : 'classic';
@@ -275,15 +278,11 @@ function Match({
 
   const faces = useMemo(() => {
     const result: Record<string, PlayerFace> = {};
-    let index = 0;
     for (const seat of view.seats) {
       const character = characters.find((item) => item.characterId === seat.characterId);
       result[seat.id] = {
         name: seat.name,
-        color:
-          seat.kind === 'user'
-            ? USER_COLOR
-            : (SEAT_COLORS[index++ % SEAT_COLORS.length] ?? seat.color),
+        color: seat.color,
         avatar: seat.kind === 'user' ? (user?.avatar ?? null) : (character?.avatar ?? null),
       };
     }

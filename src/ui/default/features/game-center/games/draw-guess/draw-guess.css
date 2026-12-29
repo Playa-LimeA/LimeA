@@ -230,14 +230,25 @@
 }
 .dg-table {
   position: relative;
-  width: min(100%, 620px);
-  aspect-ratio: 16 / 11;
+  display: grid;
+  /* 从正上方的用户开始，顺时针围桌入座。各座位独占一格，长名字也不会挤到邻座。 */
+  grid-template-areas:
+    '.     seat9 seat0 seat1 .'
+    'seat8 .     .     .     seat2'
+    'seat7 .     .     .     seat3'
+    '.     seat6 seat5 seat4 .';
+  grid-template-rows: repeat(4, 1fr);
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  align-items: center;
+  gap: 6px;
+  width: var(--table-width);
+  min-height: 460px;
   justify-self: center;
 }
 /* 桌面是一张剪下来的牛皮纸。 */
 .dg-table-top {
   position: absolute;
-  inset: 22% 18%;
+  inset: 27% 18%;
   display: grid;
   place-items: center;
   border-radius: 50%;
@@ -259,39 +270,33 @@
   content: '';
 }
 .dg-seat {
-  position: absolute;
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
-  width: 128px;
-  transform: translate(-50%, -50%);
+  gap: 4px;
+  min-width: 0;
+  padding: 0;
   text-align: center;
 }
-/* 6 个座位沿椭圆排开：上 2、左右各 1、下 2。 */
-.dg-seat:nth-child(2) {
-  top: 9%;
-  left: 32%;
+/* 四角向桌面靠拢，贴合椭圆轮廓。 */
+.dg-seat:nth-child(3),
+.dg-seat:last-child {
+  translate: 0 24px;
 }
-.dg-seat:nth-child(3) {
-  top: 9%;
-  left: 68%;
+.dg-seat:nth-child(6),
+.dg-seat:nth-child(8) {
+  translate: 0 -24px;
 }
-.dg-seat:nth-child(4) {
-  top: 50%;
-  left: 93%;
-}
-.dg-seat:nth-child(5) {
-  top: 91%;
-  left: 68%;
-}
-.dg-seat:nth-child(6) {
-  top: 91%;
-  left: 32%;
-}
-.dg-seat:nth-child(7) {
-  top: 50%;
-  left: 7%;
+.dg-seat-name,
+.dg-seat-tag,
+.dg-rail-name,
+.dg-rail-status,
+.dg-resume > :first-child {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .dg-seat-name {
   padding: 1px 8px;
@@ -395,6 +400,29 @@
 }
 .dg-setup .dg-primary {
   margin-top: 4px;
+}
+@media (max-height: 1040px) {
+  .dg-setup {
+    gap: 8px;
+    padding-block: 20px 16px;
+  }
+  .dg-setup-row {
+    gap: 6px;
+    padding-bottom: 6px;
+  }
+}
+@media (max-height: 760px) {
+  .dg-lobby-body {
+    align-items: start;
+  }
+  .dg-table {
+    min-height: 380px;
+  }
+  .dg-seat .dg-avatar,
+  .dg-seat-plus {
+    width: 44px;
+    height: 44px;
+  }
 }
 
 /* 选词：三张索引卡。 */
@@ -543,6 +571,24 @@
   margin: 0;
   padding: 0;
   list-style: none;
+}
+/* 满桌时缩小间距，保留向右伸出的聊天气泡。 */
+.dg-rail:has(> :nth-child(7)) {
+  gap: clamp(3px, 1.5vh - 6px, 9px);
+}
+.dg-rail:has(> :nth-child(7)) .dg-rail-player {
+  gap: 6px;
+  padding: clamp(2px, 2vh - 10px, 10px) 8px;
+  line-height: 1.2;
+}
+@media (max-height: 620px) {
+  .dg-round-head {
+    margin-bottom: 8px;
+  }
+  .dg-rail:has(> :nth-child(7)) .dg-avatar {
+    width: 30px;
+    height: 30px;
+  }
 }
 .dg-rail-player {
   position: relative;
@@ -748,8 +794,10 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
+  justify-content: safe center;
   gap: 10px;
+  overflow-y: auto;
+  scrollbar-width: thin;
   border-radius: 3px;
   background: rgb(255 253 247 / 88%);
   backdrop-filter: blur(3px);
@@ -771,7 +819,33 @@
   width: min(440px, 90%);
   margin: 0 0 12px;
   padding: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
   list-style: none;
+}
+.dg-reveal:has(.dg-reveal-list > :nth-child(7)) {
+  gap: 4px;
+  padding-block: 6px;
+}
+.dg-reveal:has(.dg-reveal-list > :nth-child(7)) .dg-reveal-answer {
+  margin: 0;
+  font-size: clamp(24px, 6cqw, 40px);
+}
+.dg-reveal-list:has(> :nth-child(7)) {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr));
+  gap: 4px;
+  width: 96%;
+  min-height: 66px;
+  margin: 0;
+}
+.dg-reveal-list:has(> :nth-child(7)) li {
+  gap: 6px;
+  padding: 3px 6px;
+  font-size: 13px;
+}
+.dg-reveal > .dg-muted {
+  margin: 0;
 }
 .dg-reveal-list li {
   display: flex;
@@ -789,7 +863,11 @@
   background: #fff4bf;
 }
 .dg-reveal-name {
+  max-width: 30%;
+  overflow: hidden;
   font-weight: 800;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .dg-reveal-detail {
   flex: 1;
@@ -1146,6 +1224,7 @@
   object-fit: cover;
 }
 .dg-lobby-left {
+  --table-width: min(100%, 740px);
   display: flex;
   flex-direction: column;
   gap: 18px;
@@ -1162,7 +1241,7 @@ button.dg-seat:hover .dg-seat-name {
   text-decoration-color: var(--dg-red);
 }
 .dg-roster {
-  width: min(100%, 620px);
+  width: var(--table-width);
 }
 .dg-roster-list {
   display: flex;
@@ -1207,6 +1286,9 @@ button.dg-seat:hover .dg-seat-name {
   color: var(--dg-ink);
   font-size: 13px;
   text-align: left;
+}
+.dg-resume > .dg-muted {
+  flex: none;
 }
 .dg-resume:hover {
   border-color: var(--dg-ink);
@@ -1461,6 +1543,7 @@ button.dg-seat:hover .dg-seat-name {
 .dg-chain-waiting h2,
 .dg-chain-broken h2 {
   margin: 0;
+  overflow-wrap: anywhere;
   color: var(--dg-ink);
   font-size: 24px;
   font-weight: 900;

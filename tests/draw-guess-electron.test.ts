@@ -69,6 +69,71 @@ async function shot(page: Page, name: string) {
   if (shots) await page.screenshot({ path: join(shots, `${name}.png`) });
 }
 
+async function checkFullTable(app: ElectronApplication, main: Page, game: Page) {
+  await game.locator('.game-center-back').click();
+  await game.waitForSelector('.gc-app-layer', { state: 'detached' });
+  await main.evaluate(async () => {
+    for (const name of [
+      '阿杰',
+      '米拉',
+      '小雪',
+      '大树',
+      '小虎',
+      '小安',
+      '泡泡',
+      '海边的长名字测试角色',
+      '候补',
+    ])
+      await window.limea.characterLibrary({ type: 'create', name });
+  });
+  const tile = game.locator('.game-tile[data-game-id="draw-guess"]');
+  await tile.click();
+  const available = game.locator('.dg-roster-list button[aria-pressed="false"]');
+  for (let i = 0; i < 8; i += 1) await available.first().click();
+  assert.equal(await game.locator('.dg-seat').count(), 10);
+  assert.equal(await game.locator('button.dg-seat').count(), 9);
+  assert.ok(await available.isDisabled(), '满座后不能再邀请第十位角色');
+  await game.locator('button.dg-seat').last().click();
+  await available.last().click();
+  await game.locator('.game-center-back').click();
+  await game.waitForSelector('.gc-app-layer', { state: 'detached' });
+  await tile.click();
+  await game.waitForSelector('.dg-roster-list button:disabled');
+  assert.equal(await game.locator('button.dg-seat').count(), 9, '重进大厅保留全部九位角色');
+  await game.mouse.move(5, 5);
+  await shot(game, '8-full-table');
+
+  const win = await app.browserWindow(game);
+  await win.evaluate((window) => window.setContentSize(840, 560));
+  await game.waitForFunction(() => window.innerWidth <= 850);
+  const separated = await game.locator('.dg-seat').evaluateAll((seats) => {
+    const boxes = seats.map((seat) => seat.getBoundingClientRect());
+    return boxes.every((a, i) =>
+      boxes
+        .slice(i + 1)
+        .every(
+          (b) => a.right <= b.left || a.left >= b.right || a.bottom <= b.top || a.top >= b.bottom,
+        ),
+    );
+  });
+  assert.ok(separated, '小窗口里十个座位互不重叠');
+  await shot(game, '9-full-table-small');
+  await game.locator('.dg-setup .dg-primary').click();
+  await game.waitForSelector('.dg-round, .dg-choose');
+  if (await game.locator('.dg-choose').isVisible())
+    await game.locator('.dg-choose-list button').first().click();
+  await game.waitForSelector('.dg-rail-player');
+  assert.equal(await game.locator('.dg-rail-player').count(), 10);
+  await shot(game, '10-full-round-small');
+  assert.ok(
+    await game
+      .locator('.dg-rail-player')
+      .last()
+      .evaluate((seat) => seat.getBoundingClientRect().bottom <= window.innerHeight),
+    '最下方玩家没有被窗口裁掉',
+  );
+}
+
 test(
   '你画我猜：角色逐笔作画并看图答题，用户作画由角色猜，关窗暂停后继续，打完看到结算',
   { timeout: 300_000 },
@@ -326,6 +391,8 @@ test(
         '小葵的调用都走了游戏专用档案',
       );
       assert.equal(state.calls.length, 0, '默认档案没有收到游戏调用');
+      await checkFullTable(app, main, game);
+      assert.deepEqual(pageErrors, [], '十人局没有未捕获的错误');
     } finally {
       await app?.close();
       server.close();

@@ -1,5 +1,4 @@
 import { Check, Plus } from 'lucide-react';
-import type { CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 import type {
   GameCenterErrorCode,
@@ -12,6 +11,12 @@ import {
   ROUND_SECONDS_OPTIONS,
   type RoundSecondsOption,
 } from '../../../../../../shared/games/draw-guess/scoring';
+import {
+  MAX_CHARACTERS,
+  MAX_SEATS,
+  SEAT_COLORS,
+  USER_COLOR,
+} from '../../../../../../shared/games/draw-guess/seats';
 import type {
   BanterLevel,
   DrawGuessWordBankSummary,
@@ -23,12 +28,8 @@ import { Avatar } from './players';
 
 const BUILTIN_BANK_VALUE = '__builtin__';
 
-const SEATS = 6;
-const MAX_CHARACTERS = 5;
 const LEVELS: BanterLevel[] = [0, 1, 2, 3];
 const LEVEL_KEYS = ['off', 'mild', 'buddy', 'savage'] as const;
-export const SEAT_COLORS = ['#ffb547', '#4fd1c5', '#9f8cff', '#7cc96b', '#ff8a5c'];
-export const USER_COLOR = '#ff5d8f';
 
 /** 设计文档 6.4 的用量估算：作画 1.5、补笔 2、看图 4 × 猜题角色、聊天和揭晓。 */
 /** 接龙：角色画的棒、角色猜的棒各一次，投票按每位角色 × 不是自己画的幅数。 */
@@ -170,8 +171,8 @@ export function Lobby({
             <div className="dg-table-top" aria-hidden="true">
               <span>{t('gameCenter.drawGuess.tableCaption', { count: seated.length + 1 })}</span>
             </div>
-            {Array.from({ length: SEATS }, (_, index) => {
-              const style = { '--seat': index } as CSSProperties;
+            {Array.from({ length: MAX_SEATS }, (_, index) => {
+              const style = { gridArea: `seat${index}` };
               if (index === 0)
                 return (
                   <div className="dg-seat" key="user" role="listitem" style={style}>
@@ -179,7 +180,9 @@ export function Lobby({
                       player={{ name: userName, color: USER_COLOR, avatar: user?.avatar ?? null }}
                       size="lg"
                     />
-                    <span className="dg-seat-name">{userName}</span>
+                    <span className="dg-seat-name" title={userName}>
+                      {userName}
+                    </span>
                     <span className="dg-seat-tag">{t('gameCenter.drawGuess.host')}</span>
                   </div>
                 );
@@ -193,6 +196,7 @@ export function Lobby({
                     <span className="dg-seat-name">{t('gameCenter.drawGuess.emptySeat')}</span>
                   </div>
                 );
+              const seatModel = modelFor(character.characterId);
               return (
                 <button
                   className="dg-seat"
@@ -206,7 +210,7 @@ export function Lobby({
                   <Avatar
                     player={{
                       name: character.name,
-                      color: SEAT_COLORS[(index - 1) % SEAT_COLORS.length]!,
+                      color: SEAT_COLORS[index - 1]!,
                       avatar: character.avatar,
                     }}
                     size="lg"
@@ -214,11 +218,10 @@ export function Lobby({
                   <span className="dg-seat-name">{character.name}</span>
                   <span
                     className="dg-seat-tag"
-                    data-warning={
-                      modelFor(character.characterId)?.imageInput === false || undefined
-                    }
+                    data-warning={seatModel?.imageInput === false || undefined}
+                    title={seatModel?.label}
                   >
-                    {modelFor(character.characterId)?.label ?? ''}
+                    {seatModel?.label ?? ''}
                   </span>
                 </button>
               );

@@ -13,6 +13,7 @@ import {
   type DrawGuessRequest,
   type GameCenterResponse,
 } from '../../../shared/contracts/game-center.ts';
+import { SEAT_COLORS, USER_COLOR } from '../../../shared/games/draw-guess/seats.ts';
 import type {
   BanterLevel,
   DrawingSegment,
@@ -89,8 +90,6 @@ const TIMEOUT = {
 } as const;
 type DrawGuessPurpose = keyof typeof TIMEOUT;
 const PRIORITY = { draw: 0, extra: 1, look: 2, remark: 3, chat: 4 } as const;
-const SEAT_COLORS = ['#ffb547', '#4fd1c5', '#9f8cff', '#7cc96b', '#ff8a5c'];
-const USER_COLOR = '#ff5d8f';
 
 export interface DrawGuessServiceOptions {
   store: GameStore;
@@ -873,7 +872,7 @@ export function createDrawGuessService(options: DrawGuessServiceOptions) {
         kind: 'character' as const,
         characterId: item.characterId,
         name: item.name.slice(0, 40),
-        color: SEAT_COLORS[index % SEAT_COLORS.length]!,
+        color: SEAT_COLORS[index]!,
       })),
     ];
     const wordBank = input.wordBankId

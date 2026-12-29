@@ -7,6 +7,7 @@ import {
   rankPoints,
   timePoints,
 } from '../../../shared/games/draw-guess/scoring.ts';
+import { MAX_SEATS } from '../../../shared/games/draw-guess/seats.ts';
 import type {
   BanterLevel,
   FeedEntry,
@@ -271,10 +272,16 @@ function newRound(
   };
 }
 
-export function createMatch(input: NewMatchInput): MatchState {
-  if (input.seats.length < 2 || input.seats.length > 6) throw new Error('需要 2 到 6 个座位');
-  const users = input.seats.filter((item) => item.kind === 'user');
+export function requireUserSeat(seats: readonly SeatState[]): string {
+  if (seats.length < 2 || seats.length > MAX_SEATS)
+    throw new Error(`需要 2 到 ${MAX_SEATS} 个座位`);
+  const users = seats.filter((item) => item.kind === 'user');
   if (users.length !== 1) throw new Error('需要且只能有一位用户');
+  return users[0]!.id;
+}
+
+export function createMatch(input: NewMatchInput): MatchState {
+  const userSeat = requireUserSeat(input.seats);
   const rng = createRng(input.seed);
   const order = shuffle(
     rng,
@@ -292,7 +299,7 @@ export function createMatch(input: NewMatchInput): MatchState {
       ? { wordPool: input.wordPool.map((word) => ({ ...word, aliases: [...word.aliases] })) }
       : {}),
     seats: input.seats,
-    userSeat: users[0]!.id,
+    userSeat,
     painters,
     history: [],
     totals: Object.fromEntries(input.seats.map((item) => [item.id, emptyTotals()])),
@@ -815,7 +822,7 @@ export function dueTasks(state: MatchState, now: number): DueTask[] {
     });
     // 晚于截止前补笔窗口还没发起的补笔直接取消。
   }
-  return tasks.slice(0, 8);
+  return tasks;
 }
 
 /** 补笔窗口过后仍未发起的补笔标为取消，避免之后再触发。 */

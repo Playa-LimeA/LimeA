@@ -46,6 +46,22 @@ test('同分依次比较第一个答对次数和猜对总次数，仍相同则�
   );
 });
 
+test('十人结算时连续并列者共享名次，下一组按实际位置排名', () => {
+  const scores = [105, 104, 104, 104, 104, 104, 104, 92, 92, 90];
+  const ranked = rankPlayers(
+    scores.map((total, index) => ({
+      id: String(index),
+      total,
+      firstCorrectCount: 0,
+      correctCount: 0,
+    })),
+  );
+  assert.deepEqual(
+    ranked.map((player) => player.place),
+    [1, 2, 2, 2, 2, 2, 2, 8, 8, 10],
+  );
+});
+
 test('自定义单轮时长按总时长等比切分时间档与画家快速奖励', () => {
   // 60 秒：每 10 秒一档，快速奖励阈值 20 秒
   assert.equal(timePoints(9.9, 60), 50);

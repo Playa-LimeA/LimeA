@@ -20,6 +20,7 @@ import {
   MAX_GUESS_CHARS,
   elapsed,
   pauseClock,
+  requireUserSeat,
   resumeClock,
   type Clock,
   type SeatState,
@@ -227,11 +228,8 @@ export function buildChains(order: readonly string[]): ChainLine[] {
 }
 
 export function createChainMatch(input: NewChainInput): ChainState {
-  if (input.seats.length < 2 || input.seats.length > 6) throw new Error('需要 2 到 6 个座位');
-  const users = input.seats.filter((item) => item.kind === 'user');
-  if (users.length !== 1) throw new Error('需要且只能有一位用户');
+  const userSeat = requireUserSeat(input.seats);
   const rng = createRng(input.seed);
-  const userSeat = users[0]!.id;
   const order = [
     userSeat,
     ...shuffle(

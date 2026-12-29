@@ -8,6 +8,7 @@ import {
   type WorldView,
 } from '../games/limea-world/world.ts';
 import { canvasDocumentSchema } from '../canvas.ts';
+import { MAX_CHARACTERS, MAX_SEATS } from '../games/draw-guess/seats.ts';
 import type {
   DrawGuessWordBankSummary,
   MatchSummary,
@@ -59,11 +60,18 @@ const pngDataUrl = z
   .max(Math.ceil((SNAPSHOT_MAX_BYTES * 4) / 3) + 32)
   .regex(/^data:image\/png;base64,[A-Za-z0-9+/=]+$/);
 
+/** 存画也用接龙棒号，每条链至多经过所有座位一次，编号从 0 开始。 */
+const drawGuessStep = z
+  .number()
+  .int()
+  .min(0)
+  .max(MAX_SEATS * MAX_SEATS - 1);
+
 export const drawGuessRequestSchema = z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('list-matches') }),
   z.strictObject({
     op: z.literal('create-match'),
-    characterIds: z.array(characterId).min(1).max(5),
+    characterIds: z.array(characterId).min(1).max(MAX_CHARACTERS),
     /** 经典模式是每人画几次，接龙模式是接龙圈数。 */
     drawsEach: z.union([z.literal(1), z.literal(2)]),
     /** 玩法模式；不传按经典。 */
@@ -112,7 +120,7 @@ export const drawGuessRequestSchema = z.discriminatedUnion('op', [
   z.strictObject({
     op: z.literal('save-drawing'),
     matchId,
-    round: z.number().int().min(0).max(64),
+    round: drawGuessStep,
     document: canvasDocumentSchema,
   }),
   z.strictObject({
@@ -125,20 +133,20 @@ export const drawGuessRequestSchema = z.discriminatedUnion('op', [
   z.strictObject({
     op: z.literal('submit-drawing'),
     matchId,
-    step: z.number().int().min(0).max(64),
+    step: drawGuessStep,
     clientActionId,
   }),
   /** 接龙：用户的猜棒已经渲染出输入框，可以开始倒计时。 */
   z.strictObject({
     op: z.literal('turn-shown'),
     matchId,
-    step: z.number().int().min(0).max(64),
+    step: drawGuessStep,
   }),
   /** 接龙：用户给某一棒的画点赞。 */
   z.strictObject({
     op: z.literal('vote'),
     matchId,
-    step: z.number().int().min(0).max(64),
+    step: drawGuessStep,
     clientActionId,
   }),
   /** 接龙：走查推进到第几步。 */

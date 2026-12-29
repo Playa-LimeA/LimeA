@@ -83,22 +83,15 @@ export interface RankedPlayer {
 export function rankPlayers<T extends RankedPlayer>(
   players: readonly T[],
 ): (T & { place: number })[] {
-  const sorted = [...players].sort(
-    (a, b) =>
-      b.total - a.total ||
-      b.firstCorrectCount - a.firstCorrectCount ||
-      b.correctCount - a.correctCount,
-  );
+  const compare = (a: RankedPlayer, b: RankedPlayer) =>
+    b.total - a.total ||
+    b.firstCorrectCount - a.firstCorrectCount ||
+    b.correctCount - a.correctCount;
+  const sorted = [...players].sort(compare);
+  let place = 1;
   return sorted.map((player, index) => {
-    let place = index + 1;
     const previous = sorted[index - 1];
-    if (
-      previous &&
-      previous.total === player.total &&
-      previous.firstCorrectCount === player.firstCorrectCount &&
-      previous.correctCount === player.correctCount
-    )
-      place = index;
+    if (previous && compare(previous, player) !== 0) place = index + 1;
     return { ...player, place };
   });
 }
