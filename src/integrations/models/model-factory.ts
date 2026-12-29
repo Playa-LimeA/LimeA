@@ -383,9 +383,11 @@ export function createModelBinding(
   let responsesProvider: ReturnType<typeof createOpenAI> | undefined;
   let anthropicProvider: ReturnType<typeof createAnthropic> | undefined;
   if (config.protocol === 'anthropic') {
+    // Meta 官方 Messages 要求 Bearer；自定义网关继续用 Anthropic 的 x-api-key。
+    const metaMessages = channel.id === 'meta' && baseURL === channel.protocolBaseURLs?.anthropic;
     anthropicProvider = createAnthropic({
       baseURL,
-      apiKey: config.apiKey,
+      ...(metaMessages ? { authToken: config.apiKey } : { apiKey: config.apiKey }),
       fetch: vendorFetch,
     });
     model = anthropicProvider.languageModel(offering.apiModelId);

@@ -106,6 +106,7 @@ test('各渠道在 Responses 协议显式开启即注册托管搜索', () => {
   for (const providerId of [
     'openai',
     'xai',
+    'meta',
     'zai',
     'zhipuai',
     'alibaba',

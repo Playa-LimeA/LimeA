@@ -38,6 +38,34 @@ test('快照非空，且每个模型都带合法的 kind 与全部能力路径',
   }
 });
 
+test('Meta 官方入口提供 Muse 系列和三种协议，推理可调且不能关闭', () => {
+  const provider = listProviders().find((item) => item.id === 'meta');
+  const baseURL = 'https://api.meta.ai/v1';
+  assert.deepEqual(provider?.protocolBaseURLs, {
+    'chat-completions': baseURL,
+    responses: baseURL,
+    anthropic: baseURL,
+  });
+  const offerings = findOfferings({ providerId: 'meta' });
+  for (const [family, versions] of [
+    ['wonder', ['1.0']],
+    ['spark', ['1.1', '1.2', '1.3']],
+    ['ember', ['1.0', '1.1']],
+  ] as const) {
+    for (const version of versions) {
+      const id = `muse-${family}-${version}`;
+      const record = offerings.find((item) => item.apiModelId === id);
+      assert.ok(record, id);
+      assert.equal(record.capabilities.tools.calling, 'supported');
+      assert.equal(record.capabilities.streaming, 'supported');
+      const reasoning = record.capabilities.reasoning;
+      assert.deepEqual(reasoning.forms, ['effort']);
+      assert.equal(reasoning.canDisable, 'no');
+      assert.equal(reasoning.efforts?.includes('max'), family !== 'spark' || version === '1.3');
+    }
+  }
+});
+
 test('官方文档核到的硬事实：xai 不支持流式工具', () => {
   const offerings = findOfferings({ providerId: 'xai' });
   assert.ok(offerings.length > 0);

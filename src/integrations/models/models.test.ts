@@ -17,7 +17,9 @@ import {
 } from './index.ts';
 import type { ModelConnection } from './index.ts';
 import { listModelServices } from '../../application/models/model-service-catalog.ts';
+import { getModelReasoningControls } from '../../shared/models/model-reasoning.ts';
 import { resolveModelBrand } from '../../ui/default/components/model-brand.ts';
+import { withModelReasoningEffort } from './reasoning-request.ts';
 
 const offering = required(
   getOfferingsOfProvider('deepseek').find((record) => record.lifecycle === 'active'),
@@ -380,6 +382,102 @@ test('各渠道只投影目录已收录且明确匹配协议的接口地址', ()
       .anthropic,
     undefined,
   );
+});
+
+test('Meta 入口默认使用 Responses，Muse 图标与推理档位随模型和协议生效', () => {
+  const vendor = required(listModelServices().find((item) => item.vendorId === 'meta'));
+  assert.equal(vendor.name, 'Meta');
+  assert.equal(vendor.channels.length, 1);
+  const channel = required(vendor.channels[0]);
+  assert.equal(channel.defaultProtocol, 'responses');
+  assert.equal(channel.defaultOfferingId, 'meta/muse-ember-1.1');
+  for (const model of channel.models) {
+    assert.equal(resolveModelBrand(model), 'meta');
+    assert.deepEqual(getModelReasoningControls(model, 'anthropic').levels, [
+      'low',
+      'medium',
+      'high',
+      'xhigh',
+    ]);
+    for (const protocol of ['responses', 'chat-completions'] as const) {
+      assert.deepEqual(getModelReasoningControls(model, protocol).levels, model.reasoningEfforts);
+    }
+  }
+});
+
+test('Meta 三个官方端点只用 Bearer，Messages 自定义网关保留 x-api-key', async () => {
+  const apiKey = 'meta-test-only';
+  const model = 'muse-spark-1.3';
+  for (const [protocol, path, custom] of [
+    ['responses', 'responses', false],
+    ['chat-completions', 'chat/completions', false],
+    ['anthropic', 'messages', false],
+    ['anthropic', 'messages', true],
+  ] as const) {
+    const root = custom ? 'https://gateway.example.test/v1' : 'https://api.meta.ai/v1';
+    const binding = createModelBinding(
+      {
+        apiKey,
+        protocol,
+        offeringId: `meta/${model}`,
+        ...(custom ? { baseURL: root } : {}),
+      },
+      {
+        fetch: async (url, init) => {
+          assert.equal(String(url), `${root}/${path}`);
+          const headers = new Headers(init?.headers);
+          assert.equal(headers.get('authorization'), custom ? null : `Bearer ${apiKey}`);
+          assert.equal(headers.get('x-api-key'), custom ? apiKey : null);
+          assert.ok(typeof init?.body === 'string');
+          const body = JSON.parse(init.body);
+          assert.equal(body.model, model);
+          if (protocol === 'anthropic') {
+            assert.equal(body.output_config.effort, 'high');
+            return Response.json({
+              id: 'msg_1',
+              type: 'message',
+              role: 'assistant',
+              model,
+              stop_reason: 'end_turn',
+              content: [{ type: 'text', text: '模拟完成' }],
+              usage: { input_tokens: 10, output_tokens: 3 },
+            });
+          }
+          if (protocol === 'responses') {
+            assert.equal(body.reasoning.effort, 'high');
+            assert.equal(body.store, false);
+            return Response.json({
+              id: 'resp_1',
+              object: 'response',
+              model,
+              created_at: 1,
+              status: 'completed',
+              output: [
+                {
+                  id: 'msg_1',
+                  type: 'message',
+                  role: 'assistant',
+                  status: 'completed',
+                  content: [{ type: 'output_text', text: '模拟完成', annotations: [] }],
+                },
+              ],
+              usage: { input_tokens: 10, output_tokens: 3, total_tokens: 13 },
+            });
+          }
+          assert.equal(body.reasoning_effort, 'high');
+          return completionResponse();
+        },
+      },
+    );
+    const { providerOptions } = withModelReasoningEffort(binding, 'meta', 'high');
+    const result = await generateText({
+      model: binding.model,
+      providerOptions,
+      prompt: '测试',
+      maxRetries: 0,
+    });
+    assert.equal(result.text, '模拟完成');
+  }
 });
 
 test('按地区和套餐保留独立渠道的协议地址，不按厂商折叠预设', () => {

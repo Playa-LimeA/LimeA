@@ -93,6 +93,7 @@ export const VENDOR_BY_PROVIDER: Record<string, string> = {
   'minimax-cn': 'minimax',
   google: 'google',
   xai: 'xai',
+  meta: 'meta',
 
   // 套餐渠道。与厂商主体是同一套 API 表面，只是计费方式不同，
   // 因此不单独维护规则，由构建脚本回落到该厂商主渠道的规则。
@@ -112,7 +113,7 @@ export const VENDOR_BY_PROVIDER: Record<string, string> = {
   'kimi-code-plan-global': 'kimi',
 };
 
-/** 需要抓取的 provider 白名单：11 家厂商的按量付费渠道，外加上游维护的套餐渠道。 */
+/** 需要抓取的 provider 白名单，包含按量付费渠道和上游维护的套餐渠道。 */
 export const PROVIDER_IDS = Object.keys(VENDOR_BY_PROVIDER);
 
 /** 快照里保留的 provider 展示名，避免直接用上游名称 */
@@ -132,6 +133,7 @@ export const PROVIDER_NAMES: Record<string, string> = {
   'minimax-cn': 'MiniMax 中国站',
   google: 'Google Gemini',
   xai: 'xAI',
+  meta: 'Meta',
   'volcengine-coding-plan': '火山方舟 Coding Plan',
   'alibaba-token-plan': '阿里云百炼 Token Plan（国际站）',
   'alibaba-token-plan-cn': '阿里云百炼 Token Plan（中国站）',

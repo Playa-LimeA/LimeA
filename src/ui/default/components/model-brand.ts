@@ -33,7 +33,7 @@ const nameRules: readonly [ModelBrand, RegExp][] = [
   ['grok', /^(?:grok)(?=$|[-_.\s\d])/i],
   ['doubao', /^(?:doubao|seed|skylark)(?=$|[-_.\s\d])/i],
   ['qwen', /^(?:qwen|qwq|qvq|tongyi)(?=$|[-_.\s\d])/i],
-  ['meta', /^(?:llama|meta[-_.\s]+llama)(?=$|[-_.\s\d])/i],
+  ['meta', /^(?:llama|meta[-_.\s]+llama|muse[-_.\s]+(?:wonder|spark|ember))(?=$|[-_.\s\d])/i],
   [
     'mistral',
     /^(?:mistral|mixtral|codestral|mathstral|pixtral|ministral|magistral|devstral|voxtral)(?=$|[-_.\s\d])/i,

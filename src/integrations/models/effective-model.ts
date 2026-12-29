@@ -7,6 +7,7 @@ export type EffectiveCatalogReasoning = Pick<
   ChatModelOption,
   | 'reasoningSupport'
   | 'reasoningEfforts'
+  | 'reasoningEffortsByProtocol'
   | 'reasoningForms'
   | 'reasoningCanDisable'
   | 'reasoningToggles'

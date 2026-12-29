@@ -28,6 +28,7 @@ import {
   OFFERING_RULES as kimiOfferings,
   RULES as kimi,
 } from './vendors/kimi.ts';
+import { ENDPOINT_RULES as metaEndpoints, RULES as meta } from './vendors/meta.ts';
 import {
   ENDPOINT_RULES as minimaxEndpoints,
   OFFERING_RULES as minimaxOfferings,
@@ -90,6 +91,7 @@ export const PROVIDER_RULES: ProviderRule[] = [
   ...minimax,
   ...google,
   ...xai,
+  ...meta,
 ];
 
 /** 按渠道独立记录有官方依据的协议根地址，不随同厂商套餐自动回落。顺序与 PROVIDER_RULES 一致。 */
@@ -105,6 +107,7 @@ export const PROVIDER_ENDPOINT_RULES: ProviderEndpointRule[] = [
   ...minimaxEndpoints,
   ...googleEndpoints,
   ...xaiEndpoints,
+  ...metaEndpoints,
 ];
 
 /** 单条 offering 级别的例外：同一渠道内按模型区分的能力（如小米只有 v2.5+ 支持联网搜索）。 */

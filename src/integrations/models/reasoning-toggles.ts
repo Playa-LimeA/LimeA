@@ -16,6 +16,7 @@ interface ModelReasoningToggle {
 interface ReasoningView {
   reasoningSupport: ModelOffering['capabilities']['reasoning']['supported'];
   reasoningEfforts: string[];
+  reasoningEffortsByProtocol?: Partial<Record<ModelApiProtocol, string[]>>;
   reasoningForms: ModelOffering['capabilities']['reasoning']['forms'];
   reasoningCanDisable: ModelOffering['capabilities']['reasoning']['canDisable'];
   reasoningToggles: Partial<Record<ModelApiProtocol, ModelReasoningToggle>>;
@@ -65,6 +66,16 @@ export function getCatalogReasoning(
   return {
     reasoningSupport: reasoning.supported,
     reasoningEfforts: [...(reasoning.efforts ?? [])],
+    // Meta Messages 的 output_config.effort 只接受这四档。
+    ...(provider.id === 'meta'
+      ? {
+          reasoningEffortsByProtocol: {
+            anthropic: (reasoning.efforts ?? []).filter((level) =>
+              ['low', 'medium', 'high', 'xhigh'].includes(level),
+            ),
+          },
+        }
+      : {}),
     reasoningForms: [...reasoning.forms],
     reasoningCanDisable: canDisable,
     reasoningToggles: toggles,

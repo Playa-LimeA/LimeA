@@ -37,7 +37,7 @@ export function getModelReasoningControls(
         ChatModelOption,
         'reasoningSupport' | 'reasoningEfforts' | 'reasoningForms' | 'reasoningCanDisable'
       > &
-        Pick<Partial<ChatModelOption>, 'reasoningToggles'>)
+        Pick<Partial<ChatModelOption>, 'reasoningToggles' | 'reasoningEffortsByProtocol'>)
     | undefined,
   protocol: ModelApiProtocol,
   override?: ModelReasoningOverride,
@@ -79,7 +79,7 @@ export function getModelReasoningControls(
     model?.reasoningSupport === 'supported'
       ? [
           ...new Set(
-            model.reasoningEfforts.filter(
+            (model.reasoningEffortsByProtocol?.[protocol] ?? model.reasoningEfforts).filter(
               (level) =>
                 /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/.test(level) &&
                 !(model.reasoningCanDisable === 'no' && ['none', 'off'].includes(level)) &&

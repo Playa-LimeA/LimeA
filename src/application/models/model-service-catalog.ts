@@ -27,6 +27,7 @@ const vendorNames: Readonly<Record<string, string>> = {
   minimax: 'MiniMax',
   google: 'Google Gemini',
   xai: 'xAI',
+  meta: 'Meta',
 };
 
 /** 按厂商聚合全部目录渠道；保留未接通渠道，让设置页如实展示可选服务。 */

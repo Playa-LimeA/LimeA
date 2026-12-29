@@ -1,7 +1,7 @@
 // 本文件由 scripts/build-catalog.ts 生成，请勿手工编辑。
-// 数据来源：https://models.dev/api.json（摘要 824c0e55）
+// 数据来源：https://models.dev/api.json（摘要 824c0e55+meta.29d93638）
 // 上游 models.dev 依 MIT License 分发，Copyright (c) 2025 models.dev
-// 生成时间：2026-12-15T19:09:13.410Z
+// 生成时间：2026-12-29T01:43:10.375Z
 import type { CatalogSnapshot } from '../schema.ts';
 
 /** 递归冻结，防止调用方改到全局快照 */
@@ -19,11 +19,11 @@ function freeze<T>(value: T): T {
 // 数据是否合规由 scripts/validate.ts 用 Schema 实际校验。
 const raw: unknown = {
   "schemaVersion": 1,
-  "snapshotVersion": "2026-12-15+824c0e55",
-  "generatedAt": "2026-12-15T19:09:13.410Z",
+  "snapshotVersion": "2026-12-29+824c0e55+meta.29d93638",
+  "generatedAt": "2026-12-29T01:43:10.375Z",
   "upstream": {
     "source": "https://models.dev/api.json",
-    "digest": "824c0e55"
+    "digest": "824c0e55+meta.29d93638"
   },
   "providers": [
     {
@@ -257,6 +257,22 @@ const raw: unknown = {
       "doc": "https://docs.x.ai/docs/models",
       "env": [
         "XAI_API_KEY"
+      ]
+    },
+    {
+      "id": "meta",
+      "name": "Meta",
+      "vendor": "meta",
+      "sdkPackage": "@ai-sdk/openai",
+      "apiBase": "https://api.meta.ai/v1",
+      "protocolBaseURLs": {
+        "chat-completions": "https://api.meta.ai/v1",
+        "responses": "https://api.meta.ai/v1",
+        "anthropic": "https://api.meta.ai/v1"
+      },
+      "doc": "https://dev.meta.ai/docs",
+      "env": [
+        "META_MODEL_API_KEY"
       ]
     },
     {
@@ -8659,6 +8675,412 @@ const raw: unknown = {
       "knowledge": null,
       "releasedAt": "2026-03-25",
       "updatedAt": "2026-03-25"
+    },
+    {
+      "id": "meta/muse-ember-1.0",
+      "name": "Muse Ember",
+      "lab": "meta",
+      "family": "muse-ember",
+      "kind": "language",
+      "description": "Muse Ember is Meta's smallest and most efficient reasoning model, built for the work agents repeat all day: tool calls, coding subtasks, routing, extraction, and long-document parsing. It pairs with Muse Wonder or Muse Spark, which plan while Muse Ember handles the volume.",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf",
+          "audio",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "minimal",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "no"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "supported",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 524288
+      },
+      "openWeights": false,
+      "knowledge": null,
+      "releasedAt": "2026-11-09",
+      "updatedAt": "2026-11-09"
+    },
+    {
+      "id": "meta/muse-ember-1.1",
+      "name": "Muse Ember 1.1",
+      "lab": "meta",
+      "family": "muse-ember",
+      "kind": "language",
+      "description": "Muse Ember 1.1 is Meta's efficient reasoning model for high-volume agent work: tool calls, coding subtasks, routing, extraction, and document and image understanding. It improves agentic task completion over Muse Ember 1.0.",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf",
+          "audio",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "minimal",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "no"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "supported",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 524288
+      },
+      "openWeights": false,
+      "knowledge": null,
+      "releasedAt": "2026-12-08",
+      "updatedAt": "2026-12-08"
+    },
+    {
+      "id": "meta/muse-spark-1.1",
+      "name": "Muse Spark 1.1",
+      "lab": "meta",
+      "family": "muse-spark",
+      "kind": "language",
+      "description": "Muse Spark is a natively multimodal reasoning model with support for tool-use, visual chain of thought, and multi-agent orchestration.",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf",
+          "audio",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "minimal",
+            "low",
+            "medium",
+            "high",
+            "xhigh"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "no"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "supported",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "openWeights": false,
+      "knowledge": null,
+      "releasedAt": "2026-04-08",
+      "updatedAt": "2026-07-09"
+    },
+    {
+      "id": "meta/muse-spark-1.2",
+      "name": "Muse Spark 1.2",
+      "lab": "meta",
+      "family": "muse-spark",
+      "kind": "language",
+      "description": "Muse Spark 1.2 is a coding-focused update to Muse Spark 1.1 with improvements in code generation, complex debugging, codebase understanding, and end-to-end developer workflows.",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf",
+          "audio",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "minimal",
+            "low",
+            "medium",
+            "high",
+            "xhigh"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "no"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "supported",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "openWeights": false,
+      "knowledge": null,
+      "releasedAt": "2026-08-05",
+      "updatedAt": "2026-08-05"
+    },
+    {
+      "id": "meta/muse-spark-1.3",
+      "name": "Muse Spark 1.3",
+      "lab": "meta",
+      "family": "muse-spark",
+      "kind": "language",
+      "description": "Muse Spark 1.3 is a multimodal reasoning model from Meta for long-running agentic, multi-agent, and coding workflows. It improves long-horizon agent collaboration, instruction following, and coding efficiency relative to Muse Spark 1.2.",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf",
+          "audio",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "minimal",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "no"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "supported",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "openWeights": false,
+      "knowledge": null,
+      "releasedAt": "2026-09-02",
+      "updatedAt": "2026-09-02"
+    },
+    {
+      "id": "meta/muse-wonder-1.0",
+      "name": "Muse Wonder",
+      "lab": "meta",
+      "family": "muse-wonder",
+      "kind": "language",
+      "description": "Muse Wonder is a frontier multimodal reasoning model from Meta for personal and professional agents, long-horizon coding, and computer use. It combines Active Memory, which carries relevant context across conversations, with Active Focus, which keeps it working through blockers toward a goal.",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf",
+          "audio",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "minimal",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "no"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "supported",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "openWeights": false,
+      "knowledge": null,
+      "releasedAt": "2026-10-12",
+      "updatedAt": "2026-10-12"
     },
     {
       "id": "minimax-cn-coding-plan/MiniMax-M2",
@@ -29464,6 +29886,382 @@ const raw: unknown = {
         "maxOutputTokens": 32768
       },
       "lifecycle": "active"
+    },
+    {
+      "id": "meta/muse-ember-1.0",
+      "providerId": "meta",
+      "modelId": "meta/muse-ember-1.0",
+      "apiModelId": "muse-ember-1.0",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf",
+          "audio",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "minimal",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "no"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "supported",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 524288
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "meta/muse-ember-1.1",
+      "providerId": "meta",
+      "modelId": "meta/muse-ember-1.1",
+      "apiModelId": "muse-ember-1.1",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf",
+          "audio",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "minimal",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "no"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "supported",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 524288
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "meta/muse-spark-1.1",
+      "providerId": "meta",
+      "modelId": "meta/muse-spark-1.1",
+      "apiModelId": "muse-spark-1.1",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf",
+          "audio",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "minimal",
+            "low",
+            "medium",
+            "high",
+            "xhigh"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "no"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "supported",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "meta/muse-spark-1.2",
+      "providerId": "meta",
+      "modelId": "meta/muse-spark-1.2",
+      "apiModelId": "muse-spark-1.2",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf",
+          "audio",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "minimal",
+            "low",
+            "medium",
+            "high",
+            "xhigh"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "no"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "supported",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "meta/muse-spark-1.3",
+      "providerId": "meta",
+      "modelId": "meta/muse-spark-1.3",
+      "apiModelId": "muse-spark-1.3",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf",
+          "audio",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "minimal",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "no"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "supported",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "meta/muse-wonder-1.0",
+      "providerId": "meta",
+      "modelId": "meta/muse-wonder-1.0",
+      "apiModelId": "muse-wonder-1.0",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf",
+          "audio",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "minimal",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "no"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "supported",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "preview"
     },
     {
       "id": "minimax-cn-coding-plan/DeepSeek-Flash",

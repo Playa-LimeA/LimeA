@@ -6,14 +6,14 @@
 
 包本身**不做任何网络请求、不保存密钥、不授予任何权限**。数据底座是 [models.dev](https://models.dev/api.json) 的公开快照，构建期抓取并按白名单过滤，运行时只读一份纯数据模块。
 
-| 项       | 值                                                                                                          |
-| -------- | ----------------------------------------------------------------------------------------------------------- |
-| 厂商     | openai、anthropic、glm、kimi、deepseek、豆包 Seed（字节跳动）、阿里、小米、minimax、Gemini、Xai（共 11 家） |
-| 渠道     | 30 个（15 个按量付费渠道 + 14 个套餐渠道 + 1 个手工维护的 Agent Plan 渠道）                                 |
-| 模型     | 279 个                                                                                                      |
-| Offering | 445 条（同一模型在不同渠道上的可调用记录，含已弃用条目）                                                    |
+| 项       | 值                                                                                                                |
+| -------- | ----------------------------------------------------------------------------------------------------------------- |
+| 厂商     | openai、anthropic、glm、kimi、deepseek、豆包 Seed（字节跳动）、阿里、小米、minimax、Gemini、xAI、Meta（共 12 家） |
+| 渠道     | 31 个（16 个按量付费渠道 + 14 个套餐渠道 + 1 个手工维护的 Agent Plan 渠道）                                       |
+| 模型     | 257 个                                                                                                            |
+| Offering | 478 条（同一模型在不同渠道上的可调用记录，含已弃用条目）                                                          |
 
-字段含义、四层解析、协议地址与审计清单等实现细节见 [AGENT.md](./AGENT.md)；下方是完整模型清单，维护源为 [`docs/模型清单.md`](./docs/模型清单.md)。
+字段含义、四层解析、协议地址与审计清单等实现细节见 [AGENT.md](./AGENT.md)；下方是按渠道整理的模型清单，维护源为 [`docs/模型清单.md`](./docs/模型清单.md)。
 
 ---
 
@@ -514,9 +514,24 @@
 | grok-4.6                     | Grok 4.6                  | active   | 是   | low / medium / high / xhigh        | —        | 文字、图片、PDF文档 | 结构化输出、原生联网搜索 | 2026-08-12 |
 | grok-4.7                     | Grok 4.7                  | active   | 是   | low / medium / high / xhigh        | —        | 文字、图片、PDF文档 | 结构化输出、原生联网搜索 | 2026-09-21 |
 
+## Meta（meta）
+
+### Meta Model API（meta，6 个）
+
+| 模型编号        | 名称           | 生命周期 | 推理 | 推理参数                                    | 关闭思考 | 多模态能力                      | 原生能力                 | 更新时间   |
+| --------------- | -------------- | -------- | ---- | ------------------------------------------- | -------- | ------------------------------- | ------------------------ | ---------- |
+| muse-ember-1.0  | Muse Ember     | active   | 是   | minimal / low / medium / high / xhigh / max | 否       | 文字、图片、PDF文档、音频、视频 | 结构化输出、原生联网搜索 | 2026-11-09 |
+| muse-ember-1.1  | Muse Ember 1.1 | active   | 是   | minimal / low / medium / high / xhigh / max | 否       | 文字、图片、PDF文档、音频、视频 | 结构化输出、原生联网搜索 | 2026-12-08 |
+| muse-spark-1.1  | Muse Spark 1.1 | active   | 是   | minimal / low / medium / high / xhigh       | 否       | 文字、图片、PDF文档、音频、视频 | 结构化输出、原生联网搜索 | 2026-07-09 |
+| muse-spark-1.2  | Muse Spark 1.2 | active   | 是   | minimal / low / medium / high / xhigh       | 否       | 文字、图片、PDF文档、音频、视频 | 结构化输出、原生联网搜索 | 2026-08-05 |
+| muse-spark-1.3  | Muse Spark 1.3 | active   | 是   | minimal / low / medium / high / xhigh / max | 否       | 文字、图片、PDF文档、音频、视频 | 结构化输出、原生联网搜索 | 2026-09-02 |
+| muse-wonder-1.0 | Muse Wonder    | preview  | 是   | minimal / low / medium / high / xhigh / max | 否       | 文字、图片、PDF文档、音频、视频 | 结构化输出、原生联网搜索 | 2026-10-12 |
+
+以上为目录档位。[Messages 接口](https://dev.meta.ai/docs/protocols/messages)支持 low、medium、high、xhigh 四档。
+
 ---
 
-合计 317 条语言模型（按渠道计）。
+本表列出 327 条语言模型记录（按渠道计），应用实际可选项以生成的目录快照为准。
 
 ---
 

@@ -149,6 +149,8 @@ export function ModelParametersDialog({
   const [previewLevel, setPreviewLevel] = useState(item.metadata?.reasoning?.defaultLevel ?? '');
   const [error, setError] = useState<ErrorKey | null>(null);
   const modelName = catalog?.modelName ?? item.offeringId;
+  const catalogEfforts =
+    catalog?.reasoningEffortsByProtocol?.[protocol] ?? catalog?.reasoningEfforts ?? [];
   const numericContext = context ? Number(context) : catalog?.contextWindow;
   const contextHint =
     numericContext && Number.isSafeInteger(numericContext) && numericContext > 0
@@ -169,7 +171,7 @@ export function ModelParametersDialog({
       return;
     }
     const catalogLevels = catalog?.reasoningForms.includes('effort')
-      ? catalog.reasoningEfforts.filter((level) => level !== 'off')
+      ? catalogEfforts.filter((level) => level !== 'off')
       : [];
     const initialLevels = catalogLevels.length ? catalogLevels : ['on'];
     const defaultLevel = initialLevels.includes('medium') ? 'medium' : initialLevels[0]!;
@@ -487,7 +489,7 @@ export function ModelParametersDialog({
               <p className="settings-parameter-note">
                 {t('settings.catalogReasoning', {
                   status: t(`settings.support_${catalog?.reasoningSupport ?? 'unknown'}`),
-                  levels: catalog?.reasoningEfforts.join(', ') || t('settings.catalogUnknown'),
+                  levels: catalogEfforts.join(', ') || t('settings.catalogUnknown'),
                 })}
               </p>
               <p className="settings-parameter-note">

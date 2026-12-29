@@ -209,6 +209,8 @@ export interface ChatModelOption {
   structuredOutput: ModelCapabilitySupport;
   reasoningSupport: ModelCapabilitySupport;
   reasoningEfforts: string[];
+  /** 特定协议只接受部分目录档位时，以该协议的子集为准。 */
+  reasoningEffortsByProtocol?: Partial<Record<ModelApiProtocol, string[]>>;
   reasoningForms: ModelReasoningForm[];
   reasoningCanDisable: ModelReasoningCanDisable;
   /** 接入层核实的当前渠道模型开关映射；不代表其他协议或任意网关支持相同字段。 */

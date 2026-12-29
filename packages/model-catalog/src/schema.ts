@@ -201,7 +201,7 @@ export interface TokenLimits {
 export interface ProviderDefinition {
   id: string;
   name: string;
-  /** 归属厂商，用于按「11 家」的用户视角分组 */
+  /** 归属厂商，用于在服务商选择页分组 */
   vendor: string;
   /** AI SDK 包名，对应上游 provider.npm */
   sdkPackage: string;
@@ -255,7 +255,7 @@ export interface CatalogSnapshot {
   generatedAt: string;
   upstream: {
     source: string;
-    /** 上游 api.json 的内容摘要，用于判断数据是否漂移 */
+    /** 上游 api.json 的内容摘要，增量添加独立渠道时追加 +渠道.摘要 */
     digest: string;
   };
   providers: ProviderDefinition[];

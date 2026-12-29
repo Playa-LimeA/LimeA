@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
 
 import {
   OFFERING_RULES,
@@ -173,8 +174,7 @@ function deriveLimits(model: Record<string, unknown>): TokenLimits {
 /**
  * 模型种类推导。
  *
- * 上游虽然定义了 type 字段，但目标 11 家渠道里一条都没有填，
- * 因此 embedding / reranking 只能靠模型名判断，其余靠输出模态。
+ * 部分渠道未填 type 字段，embedding / reranking 也按模型名判断，其余靠输出模态。
  * 能调工具的一律按语言模型看待（多模态对话模型也会输出音频，不该被当成语音合成）。
  */
 function deriveKind(
@@ -313,9 +313,16 @@ function betterFact(candidate: ModelFact, current: ModelFact): boolean {
 }
 
 async function main(): Promise<void> {
-  const forceRefresh = process.argv.includes('--refresh');
-  const { text, fromCache } = await loadUpstream(forceRefresh);
-  const digest = createHash('sha256').update(text).digest('hex').slice(0, 8);
+  const { values } = parseArgs({
+    options: { refresh: { type: 'boolean' }, 'add-provider': { type: 'string' } },
+  });
+  const add = values['add-provider'];
+  if (add !== undefined && !PROVIDER_IDS.includes(add)) throw new Error(`未注册的渠道：${add}`);
+  const previous = add ? (await import('../src/generated/catalog.ts')).CATALOG : undefined;
+  if (previous?.providers.some((p) => p.id === add)) throw new Error(`渠道已存在：${add}`);
+  const { text, fromCache } = await loadUpstream(values.refresh ?? false);
+  const upstreamDigest = createHash('sha256').update(text).digest('hex').slice(0, 8);
+  const digest = previous ? `${previous.upstream.digest}+${add}.${upstreamDigest}` : upstreamDigest;
   const upstream = JSON.parse(text) as Record<string, UpstreamProvider>;
 
   const providers: ProviderDefinition[] = [];
@@ -327,7 +334,7 @@ async function main(): Promise<void> {
   /** canonical id -> 模型级原始字段，用于取 name、family、description 等模型级字段 */
   const modelFacts = new Map<string, ModelFact>();
 
-  for (const providerId of PROVIDER_IDS) {
+  for (const providerId of add ? [add] : PROVIDER_IDS) {
     const upstreamProvider = upstream[providerId];
     if (!upstreamProvider) {
       console.warn(`  ! 上游没有 provider ${providerId}，跳过`);
@@ -445,6 +452,43 @@ async function main(): Promise<void> {
     });
   }
 
+  if (previous) {
+    // 新增独立渠道时，保留已发布的其他渠道与模型，避免一次刷新使已有档案失效。
+    if (!offerings.length) throw new Error(`上游缺少渠道或可用模型：${add}`);
+    const existing = new Set(previous.models.map((model) => model.id));
+    const conflict = models.find((model) => existing.has(model.id));
+    if (conflict) throw new Error(`模型 ${conflict.id} 已存在，请用全量构建复核共享模型`);
+    providers.push(...previous.providers);
+    models.push(...previous.models);
+    offerings.push(...previous.offerings);
+  } else {
+    appendManualChannels(providers, models, offerings);
+  }
+
+  const providerOrder = [...PROVIDER_IDS, ...MANUAL_PROVIDERS.map((p) => p.id)];
+  providers.sort((a, b) => providerOrder.indexOf(a.id) - providerOrder.indexOf(b.id));
+  models.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  offerings.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+
+  const snapshot: CatalogSnapshot = {
+    schemaVersion: 1,
+    snapshotVersion: `${new Date().toISOString().slice(0, 10)}+${digest}`,
+    generatedAt: new Date().toISOString(),
+    upstream: { source: UPSTREAM_URL, digest },
+    providers,
+    models,
+    offerings,
+  };
+
+  writeGenerated(snapshot);
+  report(snapshot, fromCache, digest, nameWarnings);
+}
+
+function appendManualChannels(
+  providers: ProviderDefinition[],
+  models: ModelDefinition[],
+  offerings: ModelOffering[],
+): void {
   // 手工渠道：上游没有 provider / model，需要连实体一起补
   for (const spec of MANUAL_PROVIDERS) {
     const protocolBaseURLs = protocolBaseURLsFor(spec.id, spec.sdkPackage, spec.apiBase);
@@ -506,24 +550,6 @@ async function main(): Promise<void> {
       lifecycle: spec.lifecycle ?? 'active',
     });
   }
-
-  const providerOrder = [...PROVIDER_IDS, ...MANUAL_PROVIDERS.map((p) => p.id)];
-  providers.sort((a, b) => providerOrder.indexOf(a.id) - providerOrder.indexOf(b.id));
-  models.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-  offerings.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-
-  const snapshot: CatalogSnapshot = {
-    schemaVersion: 1,
-    snapshotVersion: `${new Date().toISOString().slice(0, 10)}+${digest}`,
-    generatedAt: new Date().toISOString(),
-    upstream: { source: UPSTREAM_URL, digest },
-    providers,
-    models,
-    offerings,
-  };
-
-  writeGenerated(snapshot);
-  report(snapshot, fromCache, digest, nameWarnings);
 }
 
 function protocolBaseURLsFor(

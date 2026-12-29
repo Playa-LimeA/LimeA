@@ -34,8 +34,8 @@ async function chooseNewModelService(page, vendorId, providerId) {
   await page.locator('.settings-vendor-card').first().waitFor();
   assert.equal(
     await page.locator('.settings-vendor-card').count(),
-    11,
-    '选择页应展示目录维护的 11 个厂商',
+    12,
+    '选择页应展示目录维护的 12 个厂商',
   );
   await page.locator(`.settings-vendor-card[data-vendor-id="${vendorId}"]`).click();
   // 只有一个渠道的厂商直接进入编辑，多渠道厂商再选套餐或接口。
@@ -161,6 +161,71 @@ test('后台就绪时保留激活后关闭的窗口，沙箱查询随启动状�
     await application?.close();
     assert.ok(resolve(userData).startsWith(resolve(join(tmpdir(), 'limea-sandbox-startup-'))));
     await rm(userData, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+});
+
+test('Meta 服务商可选 Muse 模型，切换协议并保存后重启仍可用', { timeout: 60_000 }, async () => {
+  const userData = await mkdtemp(join(tmpdir(), 'limea-meta-settings-'));
+  const env: NodeJS.ProcessEnv = {
+    ...process.env,
+    LIMEA_DISABLE_SANDBOX_SETUP: '1',
+    LIMEA_USER_DATA_DIR: userData,
+    LIMEA_SKIP_FIRST_LAUNCH: '1',
+  };
+  delete env.ELECTRON_RUN_AS_NODE;
+  delete env.ELECTRON_RENDERER_URL;
+  const launch = () => electron.launch({ executablePath, args: [project], env });
+  let application;
+  try {
+    application = await launch();
+    const page = await application.firstWindow();
+    await chooseProfileLanguage(page, '简体中文');
+    await page.locator('.sidebar-settings').click();
+    await page.getByRole('button', { name: '模型设置', exact: true }).click();
+    await page.getByRole('button', { name: '添加模型服务商', exact: true }).click();
+    const meta = page.locator('.settings-vendor-card[data-vendor-id="meta"]');
+    await meta.waitFor();
+    await page.mouse.move(30, 25);
+    await page.screenshot({
+      path: join(project, 'artifacts/meta-vendor-picker.png'),
+      animations: 'disabled',
+    });
+    await meta.click();
+    const selected = page.locator('.settings-protocol-option[aria-pressed="true"]');
+    assert.equal(await selected.getAttribute('data-protocol'), 'responses');
+    for (const protocol of ['chat-completions', 'anthropic', 'responses']) {
+      await page.locator(`.settings-protocol-option[data-protocol="${protocol}"]`).click();
+      assert.equal(await selected.getAttribute('data-protocol'), protocol);
+      assert.equal(await page.locator('#model-base-url').inputValue(), 'https://api.meta.ai/v1');
+    }
+    await page.getByRole('button', { name: '添加模型', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: '添加模型', exact: true });
+    await dialog.waitFor();
+    for (const id of ['muse-spark-1.3', 'muse-wonder-1.0']) {
+      await dialog.locator(`[role="switch"][data-offering-id="meta/${id}"]`).check();
+    }
+    await dialog.getByRole('button', { name: '完成', exact: true }).click();
+    await page.locator('#model-api-key').fill('meta-local-test-only');
+    await page.getByRole('button', { name: '保存设置', exact: true }).click();
+    await waitForModelProfileCount(page, 1);
+    await application.close();
+    application = await launch();
+    const restarted = await application.firstWindow();
+    await waitForShellReady(restarted);
+    const settings = await restarted.evaluate(() => window.limea.getModelSettings());
+    const [profile] = settings.profiles;
+    assert.equal(profile.providerId, 'meta');
+    assert.equal(profile.protocol, 'responses');
+    assert.equal(profile.defaultOfferingId, 'meta/muse-ember-1.1');
+    assert.deepEqual(profile.models.map((item) => item.offeringId).sort(), [
+      'meta/muse-ember-1.1',
+      'meta/muse-spark-1.3',
+      'meta/muse-wonder-1.0',
+    ]);
+    assert.ok(!JSON.stringify(settings).includes('meta-local-test-only'));
+  } finally {
+    await application?.close();
+    await rm(userData, { recursive: true, force: true, maxRetries: 8, retryDelay: 200 });
   }
 });
 
@@ -1337,7 +1402,9 @@ test('真实 Electron 冷启动、桥接、单实例、两段式退出与正常�
               }),
             ),
           );
-          assert.deepEqual(loadedVendorIcons, Array(11).fill(true), '11 个厂商品牌图标应实际加载');
+          assert.deepEqual(loadedVendorIcons, Array(12).fill(true), '12 个厂商品牌图标应实际加载');
+          assert.equal(await vendorCards.nth(10).getAttribute('data-vendor-id'), 'xai');
+          assert.equal(await vendorCards.nth(11).getAttribute('data-vendor-id'), 'meta');
           await page.mouse.move(30, 25);
           await page.screenshot({ path: join(project, 'artifacts/model-vendor-picker.png') });
           await page.locator('.settings-vendor-card[data-vendor-id="bytedance"]').click();
@@ -1347,7 +1414,7 @@ test('真实 Electron 冷启动、桥接、单实例、两段式退出与正常�
             '火山方舟应分别展示普通接口和两个套餐',
           );
           const services = await page.evaluate(() => window.limea.listModelServices());
-          assert.equal(services.length, 11);
+          assert.equal(services.length, 12);
           assert.deepEqual(
             (
               await page
