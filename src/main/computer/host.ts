@@ -3,6 +3,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { createDesktopController, type DesktopSelection } from './desktop-controller.ts';
 import { desktopCapture } from './desktop-frame.ts';
 import { desktopInput } from './desktop-input.ts';
+import { createPointerIndicator } from './pointer-window.ts';
 import { displayLayout, desktopBar } from './desktop-bar.ts';
 import {
   computerModelRoute,
@@ -19,7 +20,8 @@ import {
   type ComputerPreferences,
   type ComputerView,
 } from '../../shared/contracts/computer-use.ts';
-import type { AppearanceTheme } from '../../shared/contracts/appearance.ts';
+import { createControlGlow } from './glow-window.ts';
+import type { ControlAppearance } from './glow.ts';
 import type { ComputerStore } from '../../application/ports/computer-store.ts';
 import type { StartChatRunInput } from '../../shared/contracts/chat.ts';
 import { verifyCandidate, openGame } from './game-input.ts';
@@ -29,7 +31,7 @@ import { windowProbe, type WindowTarget } from './windows.ts';
 import { openNative, clearComputerCache } from './native.ts';
 
 interface Options {
-  theme: AppearanceTheme;
+  appearance: ControlAppearance;
   parent(): BrowserWindow | undefined;
   connection(): Promise<ChatModelConnection>;
   invalidate(id: string, cancel: boolean): void;
@@ -104,7 +106,9 @@ export function createComputerHost(options: Options) {
         shortcut: ComputerPreferences['shortcut'];
       }
     | undefined;
-  let theme = options.theme;
+  let theme = options.appearance.colorScheme;
+  const glow = createControlGlow(options.appearance, api);
+  const pointer = createPointerIndicator(theme, api);
   let indicator: ReturnType<typeof desktopBar> | undefined;
   let selected: Choice | undefined,
     controller:
@@ -203,9 +207,11 @@ export function createComputerHost(options: Options) {
     try {
       if (!controller.task.desktop && !available()) controller.pause('主窗口不可见');
       else controller.monitor();
+      pointer.monitor();
     } catch {
       stop();
     }
+    glow.monitor();
   }, 1000);
   powerMonitor.on('lock-screen', stop);
   powerMonitor.on('suspend', stop);
@@ -282,6 +288,8 @@ export function createComputerHost(options: Options) {
     lastPoll = Date.now();
     offer = undefined;
     const common = {
+      pointer: pointer.show,
+      glow: glow.show,
       probe: api(),
       open,
       writable,
@@ -652,9 +660,11 @@ export function createComputerHost(options: Options) {
     ui,
     attach,
     revoke: stop,
-    setTheme(value: AppearanceTheme) {
-      theme = value;
-      indicator?.setTheme(value);
+    setAppearance(value: ControlAppearance) {
+      theme = value.colorScheme;
+      indicator?.setTheme(theme);
+      pointer.setTheme(theme);
+      glow.setAppearance(value);
     },
     // Invalidate before the permission update crosses IPC, including pending selection and UAC.
     permissionChanging(sessionId: string) {
@@ -674,6 +684,8 @@ export function createComputerHost(options: Options) {
     async dispose() {
       shutdown.abort();
       stop();
+      pointer.dispose();
+      glow.dispose();
       clearInterval(timer);
       powerMonitor.off('lock-screen', stop);
       powerMonitor.off('suspend', stop);

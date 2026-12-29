@@ -14,7 +14,7 @@ export function displayLayout() {
 }
 // The non-activating bar owns no preload, Node bridge, application data or arbitrary links.
 const html = `<!doctype html><html lang="zh-CN"><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline'">
+<title>LimeA Desktop Controls</title><meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline'">
 <style>
 body{margin:0;background:transparent;overflow:hidden;user-select:none;font:13px "Segoe UI Variable","Microsoft YaHei UI",system-ui,sans-serif}
 ${styles}

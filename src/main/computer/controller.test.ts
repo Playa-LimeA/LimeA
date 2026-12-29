@@ -10,6 +10,7 @@ import {
   type ComputerTool,
 } from '../../shared/contracts/computer-use.ts';
 import { observation, parseControls, pointFor, prepareAction } from './observation.ts';
+import type { PointerMark } from './pointer.ts';
 import type { Native, NativeWindow } from './native.ts';
 
 const target = {
@@ -70,6 +71,8 @@ async function fixture(
     details: [] as string[],
     methods: [] as string[],
     armed: [] as boolean[],
+    glows: [] as { signal: AbortSignal; id?: number }[],
+    marks: [] as (PointerMark | 'ready')[],
     marker: [] as (number | undefined)[],
     confirm: () => {},
     frame: undefined as Awaited<ReturnType<NativeWindow['screenshot']>> | undefined,
@@ -120,6 +123,9 @@ async function fixture(
   };
   const controller = createController(
     {
+      glow: (signal, window) =>
+        ctx.glows.push({ signal, ...(window && window !== 'desktop' ? { id: window.id } : {}) }),
+      pointer: (mark) => ctx.marks.push(mark),
       stopShortcut: 'Ctrl+Alt+Shift+Escape',
       probe: {
         verify() {
@@ -458,9 +464,18 @@ test('滚动未投递、已投递失联和连续无变化分别处理', async ()
       ).result.outcome;
     };
     if (mode === 'unchanged') {
+      assert.deepEqual(
+        ctx.glows.map((g) => g.id),
+        [target.id],
+      );
       assert.equal(await scroll(), 'responded');
       assert.equal(await scroll(), 'responded');
       assert.equal(controller.task.actions, false);
+      assert.deepEqual(
+        ctx.glows.map((g) => g.id),
+        [target.id, undefined],
+      );
+      assert.equal(ctx.glows[0]!.signal, ctx.glows[1]!.signal);
       assert.equal(await scroll(), 'not-sent');
       assert.equal(ctx.actions, 2);
       assert.equal(ctx.approvals, 1);
@@ -468,6 +483,12 @@ test('滚动未投递、已投递失联和连续无变化分别处理', async ()
       assert.equal(await scroll(), mode === 'blocked' ? 'not-sent' : 'unknown');
       assert.equal(ctx.actions, mode === 'blocked' ? 0 : 1);
     }
+    assert.deepEqual(
+      ctx.marks,
+      mode === 'unchanged'
+        ? Array(2).fill({ gesture: 'down', point: { x: 8, y: 9 }, windowId: 11 })
+        : [],
+    );
     controller.stop(true);
   }
 });
@@ -624,6 +645,10 @@ test('完全访问视觉任务一次同意，连续移动、点击和按键，�
     assert.equal(controller.task.paused, false);
   }
   assert.deepEqual(ctx.methods, ['mouseMove', 'click', 'pressKey']);
+  assert.deepEqual(ctx.marks, [
+    { gesture: 'move', point: { x: -290, y: 44 }, windowId: 11 },
+    { gesture: 'click', point: { x: -289, y: 46 }, windowId: 11 },
+  ]);
   assert.equal(ctx.approvals, 1);
   assert.equal(ctx.frames, 7);
   assert.equal((await call('ComputerControl', { action: 'release' })).result.outcome, 'observed');
@@ -647,6 +672,7 @@ test('完全访问不复用过时的画面，变化后交回新截图，不按�
     'responded',
   );
   assert.equal(ctx.commits, 1);
+  assert.deepEqual(ctx.marks, [{ gesture: 'click', point: { x: -282, y: 48 }, windowId: 11 }]);
   controller.stop(true);
 });
 
@@ -692,15 +718,22 @@ test('完全访问游戏助手不等待 F8，准备或派发前被干预、失�
 
 test('完全访问仍限制只读，原样恢复不弹窗，同窗更换操作范围必须重新授权', async () => {
   const { ctx, controller, read, call } = await fixture(true, false, false, 'full', false);
+  assert.equal(ctx.glows.length, 0);
   assert.equal(controller.task.continuous, false);
   assert.equal((await call('ComputerAct', await read())).result.outcome, 'not-sent');
   assert.equal(ctx.actions, 0);
   controller.pause();
   await controller.resume({ ...selection, screenshots: true });
+  assert.deepEqual(
+    ctx.glows.map((g) => g.id),
+    [target.id],
+  );
   assert.equal(ctx.approvals, 2);
   assert.equal(controller.task.continuous, true);
   controller.pause();
+  assert.ok(ctx.glows[0]!.signal.aborted);
   await controller.resume();
+  assert.ok(!ctx.glows[1]!.signal.aborted);
   assert.equal(ctx.approvals, 2);
   controller.pause();
   await controller.resume({ ...selection, screenshots: true, visual: true });
@@ -708,6 +741,7 @@ test('完全访问仍限制只读，原样恢复不弹窗，同窗更换操作�
   assert.ok(controller.task.visual);
   assert.ok(!controller.task.image);
   controller.stop(false);
+  assert.ok(ctx.glows.every((g) => g.signal.aborted));
 });
 
 test('完全访问普通控件仍拒绝敏感操作，发现上次观察后本机输入即暂停', async () => {

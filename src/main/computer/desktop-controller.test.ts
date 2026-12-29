@@ -7,9 +7,12 @@ import {
   computerSchemas,
   type ComputerTool,
 } from '../../shared/contracts/computer-use.ts';
+import { ACCENT_COLORS } from '../../shared/contracts/appearance.ts';
+import { glowAccent, glowShape, glowSlice, glowWindowBounds } from './glow.ts';
 import { createDesktopController } from './desktop-controller.ts';
 import { isMasked, obscure, scaleDesktop, type DesktopFrame } from './desktop-frame.ts';
 import { desktopPoint, dispatchGroup, inputGroup } from './desktop-input.ts';
+import { pointerLayout, pointerSize, type PointerMark } from './pointer.ts';
 import type { WindowTarget } from './windows.ts';
 
 const first: WindowTarget = {
@@ -184,6 +187,8 @@ async function fixture() {
 }
 test('仅真实的本轮完全访问、模型与显示器授权可开启整个桌面', async () => {
   const { options, state } = await fixture();
+  let glows = 0;
+  options.glow = () => glows++;
   for (const patch of [
     { permissionMode: 'auto' as const },
     { permissionMode: 'request' as const },
@@ -206,6 +211,7 @@ test('仅真实的本轮完全访问、模型与显示器授权可开启整个�
       createDesktopController(options, bind, { ...selection, ...patch }).start(),
     );
   assert.equal(state.sample + state.bars, 0);
+  assert.equal(glows, 0);
   assert.ok(
     !computerSchemas.ComputerAct.safeParse({
       action: 'invoke',
@@ -293,8 +299,180 @@ test('遮蔽区域、自身或遮挡目标、拖放终点变化不能误派发',
     c.stop(false);
   }
 });
+test('控制光晕跟随六种预设和自定义重点色，手账切换不丢色', () => {
+  for (const { id, primary } of ACCENT_COLORS) {
+    assert.equal(
+      glowAccent({ colorScheme: 'dark', accentColorId: id, customAccentColor: '#ffffff' }),
+      primary,
+    );
+  }
+  for (const colorScheme of ['dark', 'light', 'scrapbook'] as const) {
+    assert.equal(
+      glowAccent({ colorScheme, accentColorId: 'custom', customAccentColor: '#71B9e0' }),
+      '#71B9e0',
+    );
+    assert.equal(
+      glowAccent({ colorScheme, accentColorId: 'custom', customAccentColor: 'red;opacity:0' }),
+      '#adeb78',
+    );
+  }
+});
+
+test('单窗光晕只在窗口处于前台且仍通过原操作校验时显示', () => {
+  const rect = { x: 200, y: 150, width: 640, height: 480 };
+  let foreground = false,
+    valid = true,
+    reads = 0;
+  const probe = {
+    foreground: () => foreground,
+    verify: (target: WindowTarget) => {
+      if (!valid || target !== first) throw Error('窗口、权限或位置已改变');
+    },
+    frameBounds: () => {
+      reads++;
+      return rect;
+    },
+  };
+  assert.equal(glowWindowBounds(first, probe), undefined);
+  foreground = true;
+  valid = false;
+  assert.equal(glowWindowBounds(first, probe), undefined);
+  assert.equal(reads, 0);
+  valid = true;
+  assert.deepEqual(glowWindowBounds(first, probe), rect);
+});
+test('跨屏光晕仅保留自然外边，原生窗口的中心不参与命中', () => {
+  const a = { x: -1920, y: -120, width: 1920, height: 1080 };
+  const b = { x: 0, y: 0, width: 2560, height: 1440 };
+  const window = { x: -620, y: 100, width: 1510, height: 550 };
+  const left = glowSlice(a, window)!,
+    right = glowSlice(b, window)!;
+  assert.deepEqual(left.rect, { x: -620, y: 100, width: 620, height: 550 });
+  assert.deepEqual(right.rect, { x: 0, y: 100, width: 890, height: 550 });
+  assert.ok(!left.edges.right && !right.edges.left);
+  assert.equal(glowSlice(a, b), undefined);
+  const inside = (x: number, y: number, r: typeof a) =>
+    x >= r.x && x < r.x + r.width && y >= r.y && y < r.y + r.height;
+  for (const part of [left, right, glowSlice(b, b)!]) {
+    const { bands } = glowShape(part.rect, part.edges);
+    assert.ok(bands.every((r) => !inside(part.rect.width / 2, part.rect.height / 2, r)));
+    assert.ok(bands.some((r) => inside(50, 0, r)));
+    assert.equal(
+      bands.some((r) => inside(0, 100, r)),
+      part.edges.left,
+    );
+    assert.equal(
+      bands.some((r) => inside(part.rect.width - 1, 100, r)),
+      part.edges.right,
+    );
+  }
+});
+
+test('桌面光晕随实际授权、暂停、恢复和释放生效，展示失败不打断控制', async () => {
+  const { controller: c, options, call } = await fixture();
+  const active: AbortSignal[] = [];
+  const scopes: unknown[] = [];
+  options.glow = (signal, target) => {
+    active.push(signal);
+    scopes.push(target);
+    throw Error('unavailable');
+  };
+  await c.start();
+  assert.ok(!active[0]!.aborted);
+  c.pause();
+  assert.ok(active[0]!.aborted);
+  await c.resume();
+  assert.ok(!active[1]!.aborted);
+  assert.deepEqual(scopes, ['desktop', 'desktop']);
+  await call({ action: 'release' }, 'ComputerControl', 2);
+  assert.ok(active[1]!.aborted);
+});
+
+test('指针在负坐标副屏和四角翻转，始终对准原落点', () => {
+  const bounds = { x: -1920, y: -480, width: 1920, height: 1080 };
+  for (const x of [-1920, -1024, -1]) {
+    for (const y of [-480, 0, 599]) {
+      const layout = pointerLayout({ x, y }, bounds);
+      assert.equal(layout.x + layout.anchor.x, x);
+      assert.equal(layout.y + layout.anchor.y, y);
+      assert.ok(layout.x >= -1920 && layout.x + pointerSize.width <= 0);
+      assert.ok(layout.y >= -480 && layout.y + pointerSize.height <= 600);
+      assert.equal(layout.leftwards, x === -1);
+      assert.equal(layout.below, y === -480);
+    }
+  }
+});
+
+test('桌面指针只呈现成功派发的动作，接管、恢复和结束同步更换或撤回', async () => {
+  const { controller: c, state: s, call, options } = await fixture();
+  const marks: (PointerMark | 'ready')[] = [];
+  const signals: AbortSignal[] = [];
+  options.pointer = (mark, signal) => {
+    marks.push(mark);
+    signals.push(signal);
+  };
+  const a = await c.start();
+  const click = (observationId: string) => call({ action: 'click', x: 9, y: 9, observationId });
+  const hit = await click(a.observation!.id);
+  const stale = await click(a.observation!.id);
+  s.masked = true;
+  const masked = await click(stale.observation!.id);
+  s.masked = false;
+  assert.equal(hit.result.outcome, 'responded');
+  assert.equal(stale.result.outcome, 'not-sent');
+  assert.equal(masked.result.outcome, 'not-sent');
+  const drag = await call({
+    action: 'mouseMove',
+    x: 20,
+    y: 21,
+    endX: 30,
+    endY: 33,
+    observationId: masked.observation!.id,
+  });
+  const wheel = await call({
+    action: 'scroll',
+    x: 28,
+    y: 30,
+    lines: -2,
+    observationId: drag.observation!.id,
+  });
+  options.input = () => false;
+  const blocked = await click(wheel.observation!.id);
+  assert.equal(blocked.result.outcome, 'not-sent');
+  assert.deepEqual(marks, [
+    'ready',
+    { gesture: 'click', point: { x: 9, y: 9 } },
+    { gesture: 'drag', point: { x: 30, y: 33 } },
+    { gesture: 'up', point: { x: 28, y: 30 } },
+  ]);
+  assert.ok(signals.every((value) => value === signals[0] && !value.aborted));
+  s.tick++;
+  c.monitor();
+  assert.ok(signals[0]!.aborted);
+  await c.resume();
+  assert.equal(marks.at(-1), 'ready');
+  assert.ok(!signals.at(-1)!.aborted);
+  await call({ action: 'release' }, 'ComputerControl', 2);
+  assert.ok(signals.at(-1)!.aborted);
+});
+
+test('绘制指针失败不改变派发结果，也不会重放输入', async () => {
+  const { controller: c, state: s, call, options } = await fixture();
+  options.pointer = () => {
+    throw Error('window failed');
+  };
+  const a = await c.start();
+  const action = { action: 'click', x: 18, y: 20, observationId: a.observation!.id };
+  assert.equal((await call(action)).result.outcome, 'responded');
+  assert.equal((await call(action)).result.outcome, 'not-sent');
+  assert.equal(s.calls, 1);
+  c.stop(true);
+});
+
 test('签名游戏仅首次输入启动助手，授权后重采，不重放旧点，断开后重建', async () => {
-  const { state: s, controller: c, call } = await fixture();
+  const { state: s, controller: c, call, options } = await fixture();
+  const marks: (PointerMark | 'ready')[] = [];
+  options.pointer = (mark) => marks.push(mark);
   s.foreground = { ...first, game: true };
   const a = await c.start();
   assert.equal(s.opens, 0);
@@ -321,6 +499,7 @@ test('签名游戏仅首次输入启动助手，授权后重采，不重放旧�
   assert.equal(s.calls, 0);
   c.stop(true);
   assert.equal(s.brokerStops, 2);
+  assert.deepEqual(marks, ['ready', { gesture: 'click', point: { x: 10, y: 9 } }]);
 });
 test('多屏缩放覆盖负坐标、遮挡区域与部分输入的补抬', () => {
   assert.deepEqual(scaleDesktop(frame.bounds), { width: 1600, height: 600 });

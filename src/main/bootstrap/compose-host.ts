@@ -174,7 +174,7 @@ export async function composeHost(
     },
   });
   const computer = createComputerHost({
-    theme: initial.colorScheme,
+    appearance: initial,
     parent: windows.getMainWindow,
     connection: () => modelSettings.getConnection(),
     invalidate: (id, cancel) => backend.invalidateComputer(id, cancel),
@@ -326,7 +326,13 @@ export async function composeHost(
   const firstLaunch = createFirstLaunchSetup({
     state: firstLaunchState,
     profile: userProfile,
-    appearance: appearanceSettings,
+    appearance: {
+      async patch(input) {
+        const saved = await appearanceSettings.patch(input);
+        computer.setAppearance(saved);
+        return saved;
+      },
+    },
     startBackend: backend.start,
     getMemorySettings: async () =>
       (await backend.request<MemoryOverview>({ type: 'memory', input: { op: 'overview' } }))
@@ -367,7 +373,7 @@ export async function composeHost(
       ...appearanceSettings,
       async save(input: unknown) {
         const saved = await appearanceSettings.save(input);
-        computer.setTheme(saved.colorScheme);
+        computer.setAppearance(saved);
         icons.apply(saved.appIcon);
         return saved;
       },

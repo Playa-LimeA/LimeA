@@ -1,4 +1,6 @@
 import type { GameBroker } from './game-input.ts';
+import { indicateGlow, type GlowFeedback } from './glow.ts';
+import { gesture, indicate, type PointerFeedback } from './pointer.ts';
 import {
   visualFrame,
   visualPlan,
@@ -35,6 +37,8 @@ export type Selection = {
 };
 interface Options {
   openGame?(target: WindowTarget, signal: AbortSignal, continuous: boolean): Promise<GameBroker>;
+  pointer?: PointerFeedback;
+  glow?: GlowFeedback;
   stopShortcut: string;
   confirm?: VisualConfirm;
   probe: Pick<
@@ -107,6 +111,7 @@ export function createController(opts: Options, bind: Bind, selection: Selection
     disabled = true;
     task.actions = false;
     task.continuous = false;
+    indicateGlow(opts.glow, step.signal);
   }
   const reply = (result: ComputerReply['result'], snapshot?: Snapshot): ComputerReply => ({
     epoch,
@@ -205,6 +210,7 @@ export function createController(opts: Options, bind: Bind, selection: Selection
     }
     await armInput(signal);
     check(signal);
+    if (task.actions) indicateGlow(opts.glow, signal, target);
     log(task.continuous ? '已授权本轮连续操作' : '已授权所选窗口');
     return reply(
       receipt(
@@ -267,6 +273,7 @@ export function createController(opts: Options, bind: Bind, selection: Selection
       check(step.signal);
       task.paused = false;
       lastUse = Date.now();
+      if (task.actions) indicateGlow(opts.glow, step.signal, target);
       log('已恢复，请重新观察');
       paused.resolve();
       paused = undefined;
@@ -443,6 +450,12 @@ export function createController(opts: Options, bind: Bind, selection: Selection
       const after = await capture(signal, afterInput);
       unchanged = after.signature === current.signature ? unchanged + 1 : 0;
       show(after);
+      if (plan.point)
+        indicate(opts.pointer, signal, {
+          gesture: gesture(plan.method),
+          point: plan.point,
+          windowId: target.id,
+        });
       log('已派发 ' + plan.description + ' 并重新截图');
       if (!full && unchanged >= 2) {
         disableActions();
@@ -550,6 +563,15 @@ export function createController(opts: Options, bind: Bind, selection: Selection
         task.at = snap.at;
         task.point = { x: input.x, y: input.y };
       }
+      if ((input.action === 'click' || input.action === 'scroll') && fresh.bounds)
+        indicate(opts.pointer, signal, {
+          gesture: gesture(input.action, input.lines),
+          point: {
+            x: fresh.bounds.x + Number(plan.args.x),
+            y: fresh.bounds.y + Number(plan.args.y),
+          },
+          windowId: target.id,
+        });
       log('已派发并回读窗口');
       if (full)
         return reply(

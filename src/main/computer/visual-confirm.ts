@@ -46,7 +46,7 @@ export function visualConfirmation(probe: Probe): VisualConfirm {
       win.setIgnoreMouseEvents(true);
       win.setAlwaysOnTop(true, 'screen-saver');
       const html =
-        '<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src &apos;none&apos;;style-src &apos;unsafe-inline&apos;"><body style="margin:0;overflow:hidden;font:14px system-ui;color:white">' +
+        '<meta charset="utf-8"><title>LimeA Confirmation</title><meta http-equiv="Content-Security-Policy" content="default-src &apos;none&apos;;style-src &apos;unsafe-inline&apos;"><body style="margin:0;overflow:hidden;font:14px system-ui;color:white">' +
         body;
       await win.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html));
       signal.throwIfAborted();

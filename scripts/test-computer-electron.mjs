@@ -70,6 +70,73 @@ const refuse = process.argv.includes('--refuse');
 let requests = 0;
 let round = 0;
 let barClosed = false;
+
+// The overlays have javascript disabled. Poll from the test process so
+// a pending style change does not depend on timers inside those pages.
+async function waitForIndicatorStyle(overlay, expected) {
+  const deadline = Date.now() + 5500;
+  for (;;) {
+    const actual = await overlay.evaluate((names) => {
+      const css = globalThis.getComputedStyle(globalThis.document.body);
+      return Object.fromEntries(names.map((name) => [name, css.getPropertyValue(name).trim()]));
+    }, Object.keys(expected));
+    if (Object.keys(expected).every((name) => actual[name] === expected[name])) return;
+    if (Date.now() >= deadline) assert.deepEqual(actual, expected);
+    await overlay.waitForTimeout(50);
+  }
+}
+
+async function assertIndicators(expected, theme, accent) {
+  const deadline = Date.now() + 3000;
+  for (;;) {
+    const state = await app.evaluate(({ BrowserWindow, screen }, desktop) => {
+      const list = BrowserWindow.getAllWindows();
+      const pointers = list.filter((w) => w.webContents.getTitle() === 'LimeA Pointer');
+      const frames = list.filter((w) => w.webContents.getTitle() === 'LimeA Control Glow');
+      const displays = screen.getAllDisplays();
+      const aligned =
+        !desktop ||
+        displays.every(({ bounds }) =>
+          frames.some((w) => {
+            const b = w.getBounds();
+            return ['x', 'y', 'width', 'height'].every(
+              (key) => Math.abs(bounds[key] - b[key]) <= 1,
+            );
+          }),
+        );
+      return {
+        count: pointers.length + frames.length,
+        ready:
+          pointers.length === 1 &&
+          frames.length === (desktop ? displays.length : 1) &&
+          aligned &&
+          [...pointers, ...frames].every(
+            (w) =>
+              w.isVisible() &&
+              !w.isFocusable() &&
+              !w.isFocused() &&
+              w.isContentProtected() &&
+              w.isAlwaysOnTop(),
+          ),
+        frames: frames.map((w) => w.getBounds()),
+      };
+    }, desktop);
+    if (expected ? state.ready : !state.count) break;
+    assert.ok(Date.now() < deadline, 'Unexpected control overlays: ' + JSON.stringify(state));
+    await page.waitForTimeout(50);
+  }
+  if (accent) {
+    const frames = app.windows().filter((w) => w.url().includes('LimeA%20Control%20Glow'));
+    assert.ok(frames.length);
+    for (const frame of frames) await waitForIndicatorStyle(frame, { '--accent': accent });
+  }
+  if (theme) {
+    const pointer = app.windows().find((w) => w.url().includes('LimeA%20Pointer'));
+    assert.ok(pointer);
+    await waitForIndicatorStyle(pointer, { '--theme': theme });
+  }
+}
+
 const server = createServer(async (req, res) => {
   try {
     const chunks = [];
@@ -215,6 +282,26 @@ const server = createServer(async (req, res) => {
           answer = act({ action: 'click', x: px, y: py });
         } else if (round === 3) {
           assert.equal(await readFile(join(owned.dir, 'click.txt'), 'utf8'), 'hit');
+          await assertIndicators(true);
+          const cursor = Buffer.from(probe.pointer(), 'hex');
+          const x = cursor.readInt32LE() + 12,
+            y = cursor.readInt32LE(4) - 15;
+          assert.equal(probe.atPoint(x, y)?.id, target.id, 'pointer must let hit testing through');
+          const b = probe.desktopBounds();
+          const under = await sharp(Buffer.from(image.split(',')[1], 'base64'))
+            .extract({
+              left: Math.floor(((x - b.x) * info.width) / b.width),
+              top: Math.floor(((y - b.y) * info.height) / b.height),
+              width: 1,
+              height: 1,
+            })
+            .removeAlpha()
+            .raw()
+            .toBuffer();
+          assert.ok(
+            under[0] > 200 && under[1] > 160 && under[2] < 90,
+            'the model must see gold under the arrow',
+          );
           answer = act({ action: 'invoke', ref: peer.ref });
         } else if (round === 4 || round === 5) {
           assert.ok(
@@ -238,6 +325,7 @@ const server = createServer(async (req, res) => {
           assert.equal(data.height, 265);
           assert.ok(data.observationId && !observations.has(data.observationId));
           observations.add(data.observationId);
+          if (round === 3) await assertIndicators(true);
           if (round === endRound) answer = call('ComputerControl', { action: 'release' });
           else {
             const action =
@@ -467,7 +555,7 @@ try {
                   (w) =>
                     w.isVisible() &&
                     !w.isFocusable() &&
-                    w.webContents.getURL().startsWith('data:text/html'),
+                    w.webContents.getTitle() === 'LimeA Confirmation',
                 );
                 globalThis.testOverlayCount = overlays.length;
                 if (overlays.length === 2) callback();
@@ -566,36 +654,10 @@ try {
           for (let i = 0; i < 140 && !round; i++) await page.waitForTimeout(100);
           assert.equal(round, 1);
           const audit = async (theme, paused) => {
-            await bar
-              .waitForFunction(
-                ([theme, paused]) => {
-                  const value = globalThis.getComputedStyle(globalThis.document.body);
-                  return (
-                    value.getPropertyValue('--computer-theme').trim() === theme &&
-                    value.getPropertyValue('--computer-state').trim() ===
-                      (paused ? 'paused' : 'active')
-                  );
-                },
-                [theme, paused],
-                // The non-activating indicator can be static while its parent is minimized.
-                { polling: 50 },
-              )
-              .catch(async (error) => {
-                console.log(
-                  'indicator state',
-                  theme,
-                  paused,
-                  await bar.locator('main').evaluate((element) => {
-                    const css = globalThis.getComputedStyle(element);
-                    return [
-                      css.getPropertyValue('--computer-theme'),
-                      css.getPropertyValue('--computer-state'),
-                      element.innerText,
-                    ];
-                  }),
-                );
-                throw error;
-              });
+            await waitForIndicatorStyle(bar, {
+              '--computer-theme': theme,
+              '--computer-state': paused ? 'paused' : 'active',
+            });
             const result = await bar.locator('main').evaluate((element) => {
               const { getComputedStyle, innerWidth, innerHeight } = globalThis;
               const buttons = Array.from(element.querySelectorAll('a'));
@@ -630,29 +692,36 @@ try {
             assert.ok(result.fits, JSON.stringify(result));
             return result;
           };
-          const switchTheme = async (theme) =>
-            page.evaluate(async (colorScheme) => {
+          const appearance = async (changes) =>
+            page.evaluate(async (value) => {
               const current = await globalThis.limea.getAppearanceSettings();
-              await globalThis.limea.saveAppearanceSettings({ ...current, colorScheme });
-            }, theme);
+              await globalThis.limea.saveAppearanceSettings({ ...current, ...value });
+            }, changes);
           const dark = await audit('dark', false);
-          await switchTheme('light');
+          await assertIndicators(true, 'dark', '#adeb78');
+          await appearance({ colorScheme: 'light', accentColorId: 'rose' });
           const light = await audit('light', false);
+          await assertIndicators(true, 'light', '#e4657a');
+          await appearance({ accentColorId: 'custom', customAccentColor: '#8c69ff' });
+          await assertIndicators(true, 'light', '#8c69ff');
           assert.notEqual(light.color, dark.color);
           await bar.getByText('暂停', { exact: true }).click({ noWaitAfter: true });
           const paused = await audit('light', true);
+          await assertIndicators(false);
           assert.notEqual(paused.mark, light.mark);
-          await switchTheme('scrapbook');
+          await appearance({ colorScheme: 'scrapbook' });
           await audit('scrapbook', true);
           await bar.getByText('继续', { exact: true }).click({ noWaitAfter: true });
           await audit('scrapbook', false);
-          await switchTheme('dark');
+          await assertIndicators(true, 'scrapbook', '#8c69ff');
+          await appearance({ colorScheme: 'dark', accentColorId: 'lime' });
+          await assertIndicators(true, 'dark', '#adeb78');
           assert.deepEqual(await audit('dark', false), dark);
           assert.ok(
             await app.evaluate(({ BrowserWindow }) =>
               BrowserWindow.getAllWindows().some(
                 (w) =>
-                  w.webContents.getURL().startsWith('data:text/html') &&
+                  w.webContents.getTitle() === 'LimeA Desktop Controls' &&
                   !w.isFocusable() &&
                   w.isAlwaysOnTop() &&
                   w.isContentProtected(),
@@ -663,10 +732,11 @@ try {
           await page.waitForFunction(
             async () => !(await globalThis.limea.computerRequest({ kind: 'view' })).task,
           );
+          await assertIndicators(false);
           hold.resolve();
           assert.deepEqual(errors, []);
           console.log(
-            'PASS: dark/light glass, scrapbook, no clipping, pause/resume/stop, protected non-activating window',
+            'PASS: dark/light glass, scrapbook, preset/custom glow on every display, pause/resume/stop, protected bar, pointer and glow',
           );
           return;
         }
@@ -680,7 +750,7 @@ try {
             await app.evaluate(({ BrowserWindow }) =>
               BrowserWindow.getAllWindows()
                 .find(
-                  (w) => !w.isFocusable() && w.webContents.getURL().startsWith('data:text/html'),
+                  (w) => !w.isFocusable() && w.webContents.getTitle() === 'LimeA Desktop Controls',
                 )
                 .destroy(),
             );
@@ -712,6 +782,7 @@ try {
         }
         await page.getByText('电脑任务完成', { exact: true }).first().waitFor({ timeout: 19000 });
         assert.ok(bar.isClosed());
+        await assertIndicators(false);
         assert.deepEqual(await app.evaluate(() => globalThis.desktopTestPrompts), []);
         assert.equal(round, directAnswer ? endRound : endRound + 1);
         if (readOnlyDesktop) {
@@ -877,6 +948,7 @@ try {
             assert.equal(await readFile(join(dir, file), 'utf8'), 'hit');
         } else assert.equal(await app.evaluate(() => globalThis.testOverlayCount), 2);
         assert.equal(await readFile(join(dir, 'click.txt'), 'utf8'), 'hit');
+        await assertIndicators(false);
         assert.equal(round, endRound + 1);
         checkNoScreenshots(await page.evaluate(() => JSON.stringify(globalThis.testEvents)));
         const db = (await readdir(profile, { recursive: true })).find((p) =>

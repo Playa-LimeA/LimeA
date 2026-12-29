@@ -1,3 +1,5 @@
+import { indicateGlow, type GlowFeedback } from './glow.ts';
+import { gesture, indicate, type PointerFeedback } from './pointer.ts';
 import { setTimeout as delay } from 'node:timers/promises';
 import {
   computerSchemas,
@@ -26,6 +28,8 @@ type Indicator = {
   dispose(): void;
 };
 interface Options {
+  pointer?: PointerFeedback;
+  glow?: GlowFeedback;
   open(signal: AbortSignal): Promise<Pick<Native, 'ready' | 'dispose' | 'done'>>;
   probe: Pick<
     Probe,
@@ -238,6 +242,8 @@ export function createDesktopController(opts: Options, bind: Bind, selection: De
     verify(signal);
     publish(first);
     starting = false;
+    indicateGlow(opts.glow, signal, 'desktop');
+    indicate(opts.pointer, signal, 'ready');
     log('已共享整个桌面');
     return reply(receipt('observed', '已获本轮桌面授权，请依据首张画面继续。'), first);
   }
@@ -251,6 +257,8 @@ export function createDesktopController(opts: Options, bind: Bind, selection: De
       await route(signal);
       task.paused = false;
       bar?.pause(false);
+      indicateGlow(opts.glow, signal, 'desktop');
+      indicate(opts.pointer, signal, 'ready');
       log('已继续，重新观察桌面');
       paused.resolve();
       paused = undefined;
@@ -399,6 +407,11 @@ export function createDesktopController(opts: Options, bind: Bind, selection: De
         }
         uncertain = false;
         tick = probe.inputTick();
+        if (sent && point)
+          indicate(opts.pointer, signal, {
+            point: end ?? point,
+            gesture: gesture(action.action, action.lines, !!end),
+          });
         log(sent ? '已派发 ' + action.action : '系统未接收输入');
       }
       await delay(260, undefined, { signal });

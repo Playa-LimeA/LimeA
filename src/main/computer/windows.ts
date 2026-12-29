@@ -47,7 +47,7 @@ export function windowProbe() {
     tick = kernel.func('uint32_t GetTickCount()');
   const token = adv.func('int OpenProcessToken(void*,uint32_t,void*)'),
     info = adv.func('int GetTokenInformation(uintptr_t,int,void*,uint32_t,void*)');
-  const cloaked = koffi
+  const windowAttribute = koffi
     .load('dwmapi.dll')
     .func('int DwmGetWindowAttribute(uintptr_t,uint32_t,void*,uint32_t)');
   // On Windows x64 a by-value POINT consists of two adjacent signed 32-bit fields.
@@ -105,7 +105,7 @@ export function windowProbe() {
     )
       return;
     const bytes = Buffer.alloc(4);
-    if (cloaked(id, 14, bytes, 4) !== 0 || bytes.readUInt32LE()) return;
+    if (windowAttribute(id, 14, bytes, 4) !== 0 || bytes.readUInt32LE()) return;
     if (!pidFor(id, bytes)) return;
     const pid = bytes.readUInt32LE();
     if (!pid || pid === process.pid) return;
@@ -210,6 +210,15 @@ export function windowProbe() {
   }
   return {
     inspect,
+    // DWMWA_EXTENDED_FRAME_BOUNDS omits the invisible resize margins in
+    // GetWindowRect. Use this only to paint the visible edge, never for input.
+    frameBounds(id: number) {
+      const r = Buffer.alloc(16);
+      if (windowAttribute(id, 9, r, r.length) !== 0) return area(id);
+      const x = r.readInt32LE(),
+        y = r.readInt32LE(4);
+      return { x, y, width: r.readInt32LE(8) - x, height: r.readInt32LE(12) - y };
+    },
     normalDesktop,
     desktopBounds(): DesktopBounds {
       return { x: metric(76), y: metric(77), width: metric(78), height: metric(79) };
