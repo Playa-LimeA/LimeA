@@ -1,3 +1,5 @@
+@import '../../../../../shared/computer-bar.css';
+
 .computer-scope {
   display: flex;
   background: color-mix(in srgb, currentColor 6%, transparent);
@@ -41,9 +43,7 @@
 .computer-body label,
 .computer-row,
 .computer-chip,
-.computer-bar,
 .computer-chip button,
-.computer-bar button,
 .computer-list button {
   display: flex;
   align-items: center;
@@ -109,7 +109,6 @@
   width: 100%;
   text-align: left;
 }
-.computer-bar button,
 .computer-chip button,
 .computer-list button {
   cursor: pointer;
@@ -118,24 +117,19 @@
 }
 .computer-list button[aria-pressed='true'],
 .computer-list button:hover,
-.computer-bar button:hover,
 .computer-chip button:hover {
   background: color-mix(in srgb, currentColor 10%, transparent);
 }
-.computer-chip,
-.computer-bar {
+.computer-chip {
   padding: 4px 8px;
   font-size: 13px;
   border: 1px solid color-mix(in srgb, currentColor 16%, transparent);
   border-radius: 12px;
   width: fit-content;
   max-width: 100%;
-}
-.computer-chip {
   background: color-mix(in srgb, #59ad91 12%, transparent);
 }
-.computer-chip button:first-child,
-.computer-bar span {
+.computer-chip button:first-child {
   max-width: 36ch;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -144,18 +138,9 @@
 .computer-bar {
   position: fixed;
   z-index: 95;
-  top: 44px;
+  top: 52px;
   left: 50%;
   transform: translateX(-50%);
-  background: #153f34;
-  color: white;
-  box-shadow: 0 4px 16px #0002;
+  max-width: calc(100vw - 24px);
   -webkit-app-region: no-drag;
-}
-.computer-bar button {
-  white-space: nowrap;
-  background: #ffffff1c;
-}
-.computer-bar button:last-child {
-  background: #a8342a;
 }

@@ -174,6 +174,7 @@ export async function composeHost(
     },
   });
   const computer = createComputerHost({
+    theme: initial.colorScheme,
     parent: windows.getMainWindow,
     connection: () => modelSettings.getConnection(),
     invalidate: (id, cancel) => backend.invalidateComputer(id, cancel),
@@ -366,6 +367,7 @@ export async function composeHost(
       ...appearanceSettings,
       async save(input: unknown) {
         const saved = await appearanceSettings.save(input);
+        computer.setTheme(saved.colorScheme);
         icons.apply(saved.appIcon);
         return saved;
       },

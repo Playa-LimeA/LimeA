@@ -10,6 +10,8 @@ Windows 11 x64 上的工作会话可以控制整个桌面，也可以只操作�
 4. 使用独立悬浮条暂停、继续或停止。检测到本机输入时让出键鼠，继续时原授权仍有效，旧图和旧动作失效。切换会话、权限变化、显示器布局变化、失去停止键、锁屏、挂起或悬浮条关闭会结束控制。按授权页显示的紧急停止键也可以结束本轮。已派发的动作不能撤回。
 5. 助手核实目标后可以直接回答。LimeA 先停止截屏和键鼠操作，收起悬浮条，恢复自动最小化的主窗口，再在原会话显示结果。无需自己点「停止」。手动停止会取消本轮，已经派发的操作可能仍会生效。
 
+顶部浮条跟随「设置 → 外观」中的主题。深色、浅色使用毛玻璃，独立浮窗在 Windows 11 22H2 及更高版本使用系统亚克力效果，模糊不可用时保留有底色的浮条。手账使用点阵纸和胶带。绿色指示灯表示控制中，暂停时变成琥珀色。整桌面浮条的暂停、继续和停止位置固定，切换主题不影响授权。
+
 查看、切换游戏窗口无需启动游戏助手。首次确需向已验证的高权限游戏发送输入时，Windows 会要求管理员授权。系统提示结束后先重新观察桌面，旧动作不会自动重放。助手可在同一任务中复用，暂停或助手退出后可能再次出现系统提示。
 
 ## 任务完成与汇报
@@ -106,6 +108,6 @@ Windows 11 x64 上的工作会话可以控制整个桌面，也可以只操作�
 - `pnpm test:computer:first`、`pnpm test:computer:request` 和 `pnpm test:computer:refuse` 覆盖首条消息、现有会话申请和拒绝。
 - `pnpm test:computer:canvas` 和 `pnpm test:computer:visual` 会使用真实鼠标和键盘，需在空闲且解锁的 Windows 桌面串行运行。后者使用回环模型，模拟用户确认回调，检查真实覆盖层、像素点击与截图回传。测试不批准 Windows 授权，不操作游戏账号。
 - 构建后串行运行 `pnpm test:computer:continuous` 和 `node scripts/test-computer-electron.mjs --request --full`。前者验证选窗一次授权、零次原生确认弹窗、零次确认热键注册、真实鼠标移动、点击、W 键和四次独立观察。后者验证普通控件修改和同窗暂停继续没有额外弹窗。另可用 `node scripts/test-computer-electron.mjs --visual --full --grant-only` 在真实键鼠派发前停止，或用 `node scripts/test-computer-electron.mjs --full --change-route` 检查模型连接变更。两者都使用本机回环模拟模型。
-- 整桌面测试使用临时用户目录、本机回环模型和两个蓝黄测试窗口。运行 `pnpm test:computer:desktop` 会短时占用真实鼠标键盘，检查首张桌面图、跨窗口切换、点击、按键和中文输入。另用 `node scripts/test-computer-electron.mjs --desktop --full --bar-stop` 验证暂停与停止，`--bar-gone` 验证悬浮条失联。测试不操作游戏账号。
+- 整桌面测试使用临时用户目录、本机回环模型和两个蓝黄测试窗口。运行 `pnpm test:computer:desktop` 会短时占用真实鼠标键盘，检查首张桌面图、跨窗口切换、点击、按键和中文输入。另用 `node scripts/test-computer-electron.mjs --desktop --full --bar-stop` 验证暂停与停止，`--bar-gone` 验证悬浮条失联，`--bar-themes` 验证三种主题切换、文字与按钮布局、暂停、继续和停止。测试不操作游戏账号。
 - 整桌面结束流程专项使用本机模拟模型，测试阶段只观察画面。用 `node scripts/test-computer-electron.mjs --desktop --full --answer` 检查连续查看后直接答复、自动交还键鼠和原窗口恢复。加 `--review --responses` 检查模型核对后主动继续、沿用原观察、保存跨页事实并自动退出。将 `--answer` 换成 `--release-after-read` 可验证显式释放后的无图总结仍能使用之前的笔记。可加 `--first` 验证新会话首条消息，加 `--responses` 验证 Responses 协议。
 - 解包测试可将 `LIMEA_TEST_PACKAGE_DIR` 指向 Windows 的 win-unpacked 目录，再运行 `node --test tests/package-contents.test.ts`。还可将该目录下的 `resources/computer-use/win-x64` 作为参数传给 `node scripts/test-computer-window.mjs`。

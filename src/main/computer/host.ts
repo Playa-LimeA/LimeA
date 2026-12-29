@@ -19,6 +19,7 @@ import {
   type ComputerPreferences,
   type ComputerView,
 } from '../../shared/contracts/computer-use.ts';
+import type { AppearanceTheme } from '../../shared/contracts/appearance.ts';
 import type { ComputerStore } from '../../application/ports/computer-store.ts';
 import type { StartChatRunInput } from '../../shared/contracts/chat.ts';
 import { verifyCandidate, openGame } from './game-input.ts';
@@ -28,6 +29,7 @@ import { windowProbe, type WindowTarget } from './windows.ts';
 import { openNative, clearComputerCache } from './native.ts';
 
 interface Options {
+  theme: AppearanceTheme;
   parent(): BrowserWindow | undefined;
   connection(): Promise<ChatModelConnection>;
   invalidate(id: string, cancel: boolean): void;
@@ -102,6 +104,8 @@ export function createComputerHost(options: Options) {
         shortcut: ComputerPreferences['shortcut'];
       }
     | undefined;
+  let theme = options.theme;
+  let indicator: ReturnType<typeof desktopBar> | undefined;
   let selected: Choice | undefined,
     controller:
       ReturnType<typeof createController> | ReturnType<typeof createDesktopController> | undefined;
@@ -294,7 +298,17 @@ export function createComputerHost(options: Options) {
               ...common,
               capture: desktopCapture(api()),
               input: desktopInput(),
-              bar: (controls) => desktopBar(options.parent()!, controls),
+              bar(controls) {
+                const bar = desktopBar(options.parent()!, controls, theme);
+                indicator = bar;
+                return {
+                  ...bar,
+                  dispose() {
+                    if (indicator === bar) indicator = undefined;
+                    bar.dispose();
+                  },
+                };
+              },
               layout: () => displayLayout().key,
               verifyGame: (target) => verifyCandidate(gameRoot, target),
               openGame: (target, signal) => openGame(gameRoot, target, signal, true),
@@ -638,6 +652,10 @@ export function createComputerHost(options: Options) {
     ui,
     attach,
     revoke: stop,
+    setTheme(value: AppearanceTheme) {
+      theme = value;
+      indicator?.setTheme(value);
+    },
     // Invalidate before the permission update crosses IPC, including pending selection and UAC.
     permissionChanging(sessionId: string) {
       for (const [key, gesture] of gestures)

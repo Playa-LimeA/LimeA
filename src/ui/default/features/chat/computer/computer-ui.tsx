@@ -393,27 +393,35 @@ export function ComputerBar({ state }: { state: State }) {
     task = view?.task;
   if (!task && !view?.pending) return null;
   return (
-    <div className="computer-bar" role="status">
-      <Monitor size={16} />
+    <div
+      className="computer-bar"
+      role="status"
+      data-paused={task?.paused || !task || task.waitingForWindow}
+    >
+      <span className="computer-mark" aria-hidden="true">
+        <i />
+      </span>
       {task ? (
         <>
+          <div className="computer-copy" title={task.label}>
+            <strong>
+              {task.paused
+                ? '已暂停'
+                : task.waitingForWindow
+                  ? '请切到目标窗口'
+                  : task.continuous
+                    ? '完全访问 · 连续操作中'
+                    : task.visual
+                      ? '前台键鼠 · 逐步确认'
+                      : '电脑控制中'}
+            </strong>
+            <span>{task.label}</span>
+          </div>
           {!task.desktop && task.paused && sessionId === task.sessionId && (
             <button type="button" onClick={state.pick}>
               切换窗口
             </button>
           )}
-          <span title={task.label}>
-            {task.paused
-              ? '已暂停'
-              : task.waitingForWindow
-                ? '请切到目标窗口'
-                : task.continuous
-                  ? '完全访问 · 连续操作中'
-                  : task.visual
-                    ? '前台键鼠 · 逐步确认'
-                    : '电脑控制中'}{' '}
-            · {task.label}
-          </span>
           <button
             type="button"
             data-computer-resume={task.paused ? 'true' : undefined}
@@ -434,6 +442,7 @@ export function ComputerBar({ state }: { state: State }) {
           </button>
           <button
             type="button"
+            data-action="stop"
             title={view.shortcut}
             onClick={() => void request({ kind: 'stop' })}
           >
@@ -443,7 +452,9 @@ export function ComputerBar({ state }: { state: State }) {
         </>
       ) : (
         <>
-          <span>上一步电脑操作需要核对</span>
+          <div className="computer-copy">
+            <strong>上一步电脑操作需要核对</strong>
+          </div>
           <button type="button" onClick={() => void request({ kind: 'resolve' })}>
             核对结果
           </button>

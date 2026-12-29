@@ -30,6 +30,7 @@ let reviewAt = 0,
   beforeContinue = '',
   callSerial = 0;
 let owned;
+const barThemes = desktop && process.argv.includes('--bar-themes');
 const barStop = process.argv.includes('--bar-stop'),
   barGone = process.argv.includes('--bar-gone');
 const hold = Promise.withResolvers();
@@ -90,6 +91,10 @@ const server = createServer(async (req, res) => {
       assert.deepEqual(tools, ['ComputerControl']);
       console.log('Requesting desktop authorization, no commands or hosted tools');
       answer = call('ComputerControl', { action: 'request' });
+    } else if (barThemes && tools.includes('ComputerRead')) {
+      // Leave the test model idle on both sides of pause/resume. Never send desktop input.
+      round++;
+      await hold.promise;
     } else if (round && tools.length === 1 && tools[0] === 'ComputerControl') {
       assert.ok(reviewTask && !reviewAt && (round === 2 || round === 3));
       const { info } = lastObservation(messages);
@@ -556,6 +561,114 @@ try {
             barClosed = true;
           });
           hold.resolve();
+        }
+        if (barThemes) {
+          for (let i = 0; i < 140 && !round; i++) await page.waitForTimeout(100);
+          assert.equal(round, 1);
+          const audit = async (theme, paused) => {
+            await bar
+              .waitForFunction(
+                ([theme, paused]) => {
+                  const value = globalThis.getComputedStyle(globalThis.document.body);
+                  return (
+                    value.getPropertyValue('--computer-theme').trim() === theme &&
+                    value.getPropertyValue('--computer-state').trim() ===
+                      (paused ? 'paused' : 'active')
+                  );
+                },
+                [theme, paused],
+                // The non-activating indicator can be static while its parent is minimized.
+                { polling: 50 },
+              )
+              .catch(async (error) => {
+                console.log(
+                  'indicator state',
+                  theme,
+                  paused,
+                  await bar.locator('main').evaluate((element) => {
+                    const css = globalThis.getComputedStyle(element);
+                    return [
+                      css.getPropertyValue('--computer-theme'),
+                      css.getPropertyValue('--computer-state'),
+                      element.innerText,
+                    ];
+                  }),
+                );
+                throw error;
+              });
+            const result = await bar.locator('main').evaluate((element) => {
+              const { getComputedStyle, innerWidth, innerHeight } = globalThis;
+              const buttons = Array.from(element.querySelectorAll('a'));
+              const mark = element.querySelector('.computer-mark');
+              const bounds = element.getBoundingClientRect();
+              return {
+                visible: Array.from(element.querySelectorAll('.computer-copy span'))
+                  .filter((e) => e.clientWidth > 0)
+                  .map((e) => e.textContent),
+                ready: buttons
+                  .filter((b) => getComputedStyle(b).pointerEvents !== 'none')
+                  .map((b) => b.textContent),
+                paper: getComputedStyle(element).backgroundImage.includes('radial-gradient'),
+                color: getComputedStyle(element).color,
+                mark: getComputedStyle(mark.querySelector('i')).backgroundColor,
+                fits: [
+                  element,
+                  ...buttons,
+                  ...element.querySelectorAll('.computer-copy, .computer-copy > *'),
+                ].every(
+                  (e) =>
+                    e.scrollWidth <= e.clientWidth + 1 &&
+                    e.getBoundingClientRect().right <= innerWidth &&
+                    e.getBoundingClientRect().bottom <= innerHeight,
+                ),
+                size: [bounds.width, bounds.height],
+              };
+            });
+            assert.deepEqual(result.visible, [paused ? '已暂停' : '正在控制桌面']);
+            assert.deepEqual(result.ready, [paused ? '继续' : '暂停', '停止']);
+            assert.equal(result.paper, theme === 'scrapbook');
+            assert.ok(result.fits, JSON.stringify(result));
+            return result;
+          };
+          const switchTheme = async (theme) =>
+            page.evaluate(async (colorScheme) => {
+              const current = await globalThis.limea.getAppearanceSettings();
+              await globalThis.limea.saveAppearanceSettings({ ...current, colorScheme });
+            }, theme);
+          const dark = await audit('dark', false);
+          await switchTheme('light');
+          const light = await audit('light', false);
+          assert.notEqual(light.color, dark.color);
+          await bar.getByText('暂停', { exact: true }).click({ noWaitAfter: true });
+          const paused = await audit('light', true);
+          assert.notEqual(paused.mark, light.mark);
+          await switchTheme('scrapbook');
+          await audit('scrapbook', true);
+          await bar.getByText('继续', { exact: true }).click({ noWaitAfter: true });
+          await audit('scrapbook', false);
+          await switchTheme('dark');
+          assert.deepEqual(await audit('dark', false), dark);
+          assert.ok(
+            await app.evaluate(({ BrowserWindow }) =>
+              BrowserWindow.getAllWindows().some(
+                (w) =>
+                  w.webContents.getURL().startsWith('data:text/html') &&
+                  !w.isFocusable() &&
+                  w.isAlwaysOnTop() &&
+                  w.isContentProtected(),
+              ),
+            ),
+          );
+          await bar.getByText('停止', { exact: true }).click({ noWaitAfter: true });
+          await page.waitForFunction(
+            async () => !(await globalThis.limea.computerRequest({ kind: 'view' })).task,
+          );
+          hold.resolve();
+          assert.deepEqual(errors, []);
+          console.log(
+            'PASS: dark/light glass, scrapbook, no clipping, pause/resume/stop, protected non-activating window',
+          );
+          return;
         }
         if (barStop || barGone) {
           for (let i = 0; i < 140 && !round; i++) {
