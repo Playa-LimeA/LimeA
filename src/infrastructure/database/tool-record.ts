@@ -133,6 +133,10 @@ export function toolView(record: ToolExecution, inputText = ''): ChatToolView {
 export function settleToolRecords(db: DatabaseSync, runId: string): void {
   settleGeneratedImages(db, runId);
   settleMcpCalls(db, runId);
+  if (db.prepare("SELECT 1 FROM sqlite_schema WHERE name='computer_actions'").get())
+    db.prepare(
+      "UPDATE computer_actions SET status='unknown' WHERE run_id=? AND status IN ('pending','responded')",
+    ).run(runId);
   if (db.prepare("SELECT 1 FROM sqlite_schema WHERE name='tool_questions'").get()) {
     db.prepare(
       "UPDATE tool_questions SET status='cancelled',answers_json='[]',decided_at=? WHERE run_id=? AND status='pending'",

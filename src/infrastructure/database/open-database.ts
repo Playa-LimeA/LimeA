@@ -92,6 +92,10 @@ export async function openDatabase(options: DatabaseOptions) {
     report({ ...progress, phase: 'recovering' });
     const repositories = createRepositories(db);
     const recoveredRuns = repositories.interruptRuns('process-interrupted');
+    if (db.prepare("SELECT 1 FROM sqlite_schema WHERE name='computer_actions'").get())
+      db.prepare(
+        "UPDATE computer_actions SET status='unknown' WHERE status IN ('pending','responded')",
+      ).run();
     repositories.recoverAutoSessionTitles();
     recoverImageOutputs(db);
     repositories.recoverConversationCommands();

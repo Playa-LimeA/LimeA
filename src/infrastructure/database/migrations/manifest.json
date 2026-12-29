@@ -663,5 +663,15 @@
     "id": "0139_ai_wars_decks",
     "file": "0139_ai_wars_decks.sql",
     "sha256": "46d32994fd64996887c51bf0b0067295c985224414b32495765eae3525c43f57"
+  },
+  {
+    "id": "0140_computer_actions",
+    "file": "0140_computer_actions.sql",
+    "sha256": "54853865667daaf6cef68c5e19983fa07bce5a7fe67dc3b2b2563730666e644b"
+  },
+  {
+    "id": "0141_computer_pointer",
+    "file": "0141_computer_pointer.sql",
+    "sha256": "51f42f0de43eb8936dc5b7c9be1682e229b6191dab719276b12fcfa9d6a418db"
   }
 ]

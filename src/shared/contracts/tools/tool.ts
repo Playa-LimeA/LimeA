@@ -1,4 +1,13 @@
 import {
+  computerTools,
+  requestComputerSchema,
+  isComputerTool,
+  computerInputSchema,
+  computerResultSchema,
+  type ComputerInput,
+  type ComputerResult,
+} from '../computer-use.ts';
+import {
   mcpToolNameSchema,
   mcpInputSchema,
   mcpResultSchema,
@@ -191,6 +200,7 @@ const builtinToolNameSchema = z.enum([
   'ContextArchive',
   ...memoryWriteTools,
   ...knowledgeTools,
+  ...computerTools,
   ...browserTools,
   'SpawnAgent',
   'GetAgent',
@@ -232,6 +242,7 @@ export type BuiltinToolInput =
   | ContextArchiveInput
   | MemoryWriteInput
   | KnowledgeToolInput
+  | ComputerInput
   | BrowserInput
   | AgentToolInput
   | AskInput
@@ -262,6 +273,7 @@ export type ToolResult =
   | ContextArchiveResult
   | MemoryWriteResult
   | KnowledgeToolResult
+  | ComputerResult
   | BrowserResult
   | AgentToolResult
   | AskResult
@@ -291,6 +303,7 @@ export type ToolResultSummary =
   | ContextArchiveResultSummary
   | MemoryWriteResult
   | KnowledgeToolResult
+  | ComputerResult
   | BrowserResult
   | AgentToolResult
   | AskResult
@@ -322,6 +335,9 @@ export function parseToolInput(name: ToolName, value: unknown): ToolInput {
   if (name === 'Remember') return rememberInputSchema.parse(value);
   if (name === 'UpdateMemory') return updateMemoryInputSchema.parse(value);
   if (isKnowledgeTool(name)) return knowledgeToolSchemas[name].parse(value);
+  if (name === 'ComputerControl' && requestComputerSchema.safeParse(value).success)
+    return { action: 'request' };
+  if (isComputerTool(name)) return computerInputSchema.parse(value);
   if (isBrowserTool(name)) return browserToolSchemas[name].parse(value);
   if (isAgentTool(name))
     return {
@@ -375,6 +391,7 @@ export function parseToolResult(name: ToolName, value: unknown): ToolResult {
       throw new Error('tool-result-too-large');
     return result;
   }
+  if (isComputerTool(name)) return computerResultSchema.parse(value);
   if (name === 'BrowserScreenshot') return imageReadResultSchema.parse(value);
   if (isBrowserTool(name)) return browserResultSchema.parse(value);
   if (isAgentTool(name)) return agentToolResultSchema.parse(value);
@@ -425,6 +442,7 @@ export function summarizeToolResult(result: ToolResult): ToolResultSummary {
     const { content: _content, ...summary } = result;
     return summary;
   }
+  if (result.type === 'computer') return result;
   if (result.type === 'browser') return { ...result, content: result.content.slice(0, 2000) };
   if (result.type === 'subagents') return result;
   if (result.type === 'mcp') return result;

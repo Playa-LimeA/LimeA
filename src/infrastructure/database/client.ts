@@ -1,3 +1,4 @@
+import type { ComputerStore } from '../../application/ports/computer-store.ts';
 import type { TeamGroupPluginStore } from '../../application/ports/team-group-plugin-store.ts';
 import type { TeamWorkStore } from '../../application/ports/team-work-store.ts';
 import type { ExternalWorkStore } from '../../application/ports/external-work-store.ts';
@@ -170,6 +171,7 @@ export function createDatabaseClient(options: {
     TownEventsStore &
     GameStore &
     MemoryStore &
+    ComputerStore &
     McpStore = {
     teamGroupCommand: (...args) => invoke('teamGroupCommand', ...args),
     readTeamGroupRouting: (roomId) => invoke('readTeamGroupRouting', roomId),
@@ -289,6 +291,11 @@ export function createDatabaseClient(options: {
     saveMcpBinding: (...args) => invoke('saveMcpBinding', ...args),
     beginMcpCall: (...args) => invoke('beginMcpCall', ...args),
     finishMcpCall: (...args) => invoke('finishMcpCall', ...args),
+    beginComputerAction: (...args) => invoke('beginComputerAction', ...args),
+    recordComputerReply: (...args) => invoke('recordComputerReply', ...args),
+    computerActionStatus: (...args) => invoke('computerActionStatus', ...args),
+    pendingComputerAction: (...args) => invoke('pendingComputerAction', ...args),
+    resolveComputerAction: (...args) => invoke('resolveComputerAction', ...args),
     getMcpCallStatus: (...args) => invoke('getMcpCallStatus', ...args),
     listMcpUnresolved: (...args) => invoke('listMcpUnresolved', ...args),
     resolveMcpCall: (...args) => invoke('resolveMcpCall', ...args),

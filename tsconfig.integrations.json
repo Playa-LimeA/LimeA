@@ -88,6 +88,7 @@
     "src/shared/contracts/tools/context-archive.ts",
     "src/shared/contracts/tools/knowledge.ts",
     "src/shared/contracts/browser.ts",
+    "src/shared/contracts/computer-use.ts",
     "src/shared/contracts/subagents.ts",
     "src/shared/contracts/tools/plugin.ts",
     "src/shared/contracts/tools/image-read.ts",

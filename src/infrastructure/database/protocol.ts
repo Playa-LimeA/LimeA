@@ -1,3 +1,4 @@
+import type { ComputerStore } from '../../application/ports/computer-store.ts';
 import type { TeamGroupPluginStore } from '../../application/ports/team-group-plugin-store.ts';
 import type { TeamWorkStore } from '../../application/ports/team-work-store.ts';
 import type { ExternalWorkStore } from '../../application/ports/external-work-store.ts';
@@ -66,6 +67,7 @@ export type StoreMethod = keyof (ConversationStore &
   TownEventsStore &
   GameStore &
   MemoryStore &
+  ComputerStore &
   McpStore);
 export const STORE_METHODS: StoreMethod[] = [
   'acceptConversationCommand',
@@ -87,6 +89,11 @@ export const STORE_METHODS: StoreMethod[] = [
   'saveMcpBinding',
   'beginMcpCall',
   'finishMcpCall',
+  'beginComputerAction',
+  'recordComputerReply',
+  'computerActionStatus',
+  'pendingComputerAction',
+  'resolveComputerAction',
   'getMcpCallStatus',
   'listMcpUnresolved',
   'resolveMcpCall',
@@ -610,6 +617,7 @@ export interface DatabaseMethods
     TownEventsStore,
     GameStore,
     MemoryStore,
+    ComputerStore,
     McpStore {
   backup(path: string): Promise<void>;
 }

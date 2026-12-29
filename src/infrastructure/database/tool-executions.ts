@@ -1,3 +1,4 @@
+import { settleComputerAction } from './computer-actions.ts';
 import { confirmGeneratedImage } from './image-generation.ts';
 import { confirmMcpResult } from './mcp.ts';
 import { deliverCommandToolResult } from './command-lifecycle.ts';
@@ -194,6 +195,13 @@ export function createToolRepositories(
           fail('tool-finished', '工具不能改写终态或伪造未执行成功');
         if (result?.type === 'generated-image')
           confirmGeneratedImage(db, input.executionId, result.image.imageRefId);
+        if (record.name === 'ComputerAct')
+          settleComputerAction(
+            db,
+            input.executionId,
+            input.status,
+            result?.type === 'computer' ? result.outcome : undefined,
+          );
         if (result?.type === 'mcp') confirmMcpResult(db, input.executionId, result);
         db.prepare(
           'UPDATE tool_executions SET status = ?,result_json = ?,error_code = ?,finished_at = ? WHERE execution_id = ?',

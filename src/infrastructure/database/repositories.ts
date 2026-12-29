@@ -1,3 +1,5 @@
+import { computerRepository } from './computer-actions.ts';
+import type { ComputerStore } from '../../application/ports/computer-store.ts';
 import { createTeamGroupPluginRepositories } from './team-group-plugin-grants.ts';
 import type { TeamGroupPluginStore } from '../../application/ports/team-group-plugin-store.ts';
 import { bindTeamWorkRun, checkTeamWorkRetry, createTeamWorkRepositories } from './team-work.ts';
@@ -358,6 +360,7 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
       TownEventsStore &
       GameStore &
       MemoryStore &
+      ComputerStore &
       McpStore)
   ]: (
     ...args: Parameters<
@@ -389,6 +392,7 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
         TownEventsStore &
         GameStore &
         MemoryStore &
+        ComputerStore &
         McpStore)[K]
     >
   ) => Awaited<
@@ -421,6 +425,7 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
         TownEventsStore &
         GameStore &
         MemoryStore &
+        ComputerStore &
         McpStore)[K]
     >
   >;
@@ -1023,6 +1028,7 @@ export function createRepositories(db: DatabaseSync): SyncConversationStore & {
     ...createTownEventsRepositories(db, (action) => transaction(db, action)),
     ...createGamesRepositories(db, (action) => transaction(db, action)),
     ...memory,
+    ...computerRepository(db, (action) => transaction(db, action)),
     ...createMcpRepositories(db, (action) => transaction(db, action)),
     ...createImageAnnotationRepositories(db, (action) => transaction(db, action)),
     ...createImageUploadRepositories(db),
