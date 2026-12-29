@@ -317,12 +317,32 @@ async function main(): Promise<void> {
   const { values } = parseArgs({
     options: {
       refresh: { type: 'boolean' },
+      'sync-local': { type: 'boolean' },
       'add-provider': { type: 'string' },
       'add-aggregators': { type: 'boolean' },
     },
   });
   const add = values['add-provider'];
   const addAggregators = values['add-aggregators'];
+  if (values['sync-local']) {
+    if (add || addAggregators || values.refresh) throw new Error('同步本地规则不能同时更新上游');
+    const { CATALOG } = await import('../src/generated/catalog.ts');
+    // 只重建手工渠道和协议地址，保留上游模型、调用记录和快照来源。
+    const manual = new Set(MANUAL_PROVIDERS.map((p) => p.id));
+    const manualModels = new Set(MANUAL_MODELS.map((m) => m.id));
+    const providers = CATALOG.providers.filter((p) => !manual.has(p.id)).map(withEndpoints);
+    const models = CATALOG.models.filter((m) => !manualModels.has(m.id));
+    const offerings = CATALOG.offerings.filter((o) => !manual.has(o.providerId));
+    appendManualChannels(providers, models, offerings);
+    writeGenerated({
+      ...CATALOG,
+      generatedAt: new Date().toISOString(),
+      providers,
+      models,
+      offerings,
+    });
+    return;
+  }
   if (add && addAggregators) throw new Error('不能同时指定两种增量构建方式');
   if (add !== undefined && !PROVIDER_IDS.includes(add)) throw new Error(`未注册的渠道：${add}`);
   const selected = add ? [add] : addAggregators ? Object.keys(AGGREGATORS) : PROVIDER_IDS;
@@ -368,23 +388,20 @@ async function main(): Promise<void> {
     const drift = checkNameDrift(providerId, displayName, upstreamProvider.name);
     if (drift) nameWarnings.push(drift);
 
-    providers.push({
-      id: providerId,
-      name: displayName,
-      vendor: VENDOR_BY_PROVIDER[providerId]!,
-      ...(aggregator ? { aggregator: true } : {}),
-      sdkPackage: upstreamProvider.npm ?? '',
-      apiBase: upstreamProvider.api,
-      protocolBaseURLs: protocolBaseURLsFor(
-        providerId,
-        upstreamProvider.npm ?? '',
-        upstreamProvider.api,
-      ),
-      doc: upstreamProvider.doc,
-      env: Array.isArray(upstreamProvider.env)
-        ? upstreamProvider.env.filter((v): v is string => typeof v === 'string')
-        : [],
-    });
+    providers.push(
+      withEndpoints({
+        id: providerId,
+        name: displayName,
+        vendor: VENDOR_BY_PROVIDER[providerId]!,
+        ...(aggregator ? { aggregator: true } : {}),
+        sdkPackage: upstreamProvider.npm ?? '',
+        apiBase: upstreamProvider.api,
+        doc: upstreamProvider.doc,
+        env: Array.isArray(upstreamProvider.env)
+          ? upstreamProvider.env.filter((v): v is string => typeof v === 'string')
+          : [],
+      }),
+    );
 
     const modelEntries = Object.entries(upstreamProvider.models ?? {});
     for (const [apiModelId, raw] of modelEntries) {
@@ -512,8 +529,6 @@ async function main(): Promise<void> {
 
   const providerOrder = [...PROVIDER_IDS, ...MANUAL_PROVIDERS.map((p) => p.id)];
   providers.sort((a, b) => providerOrder.indexOf(a.id) - providerOrder.indexOf(b.id));
-  models.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-  offerings.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 
   const snapshot: CatalogSnapshot = {
     schemaVersion: 1,
@@ -540,17 +555,7 @@ function appendManualChannels(
 ): void {
   // 手工渠道：上游没有 provider / model，需要连实体一起补
   for (const spec of MANUAL_PROVIDERS) {
-    const protocolBaseURLs = protocolBaseURLsFor(spec.id, spec.sdkPackage, spec.apiBase);
-    providers.push({
-      id: spec.id,
-      name: spec.name,
-      vendor: spec.vendor,
-      sdkPackage: spec.sdkPackage,
-      apiBase: spec.apiBase,
-      protocolBaseURLs,
-      doc: spec.doc,
-      env: spec.env,
-    });
+    providers.push(withEndpoints(spec));
   }
 
   for (const spec of MANUAL_MODELS) {
@@ -577,7 +582,7 @@ function appendManualChannels(
     if (!model)
       throw new Error(`手工 offering ${spec.apiModelId} 指向未收录的模型 ${spec.modelId}`);
     const caps = applyPatch(emptyCapabilities(), spec.patch);
-    // 输入输出模态、上限、采样与推理属于模型的固有事实，从模型定义继承；其余字段只认实测
+    // 输入输出模态、上限、采样与推理从模型定义继承，其余字段只用该入口的依据。
     caps.input = model.capabilities.input;
     caps.output = model.capabilities.output;
     caps.sampling.temperature = model.capabilities.sampling.temperature;
@@ -601,21 +606,28 @@ function appendManualChannels(
   }
 }
 
-function protocolBaseURLsFor(
-  providerId: string,
-  sdkPackage: string,
-  apiBase: string | undefined,
-): Partial<Record<ApiProtocol, string>> {
+function withEndpoints(provider: ProviderDefinition): ProviderDefinition {
+  const { doc, env, ...details } = provider;
+  const { id: providerId, sdkPackage, apiBase } = details;
   const protocolBaseURLs: Partial<Record<ApiProtocol, string>> = {};
   if (apiBase && sdkPackage === '@ai-sdk/openai-compatible')
     protocolBaseURLs['chat-completions'] = apiBase;
   if (apiBase && sdkPackage === '@ai-sdk/anthropic') protocolBaseURLs.anthropic = apiBase;
   const endpointRule = PROVIDER_ENDPOINT_RULES.find((rule) => rule.providerId === providerId);
   Object.assign(protocolBaseURLs, endpointRule?.protocolBaseURLs);
-  return protocolBaseURLs;
+  return {
+    ...details,
+    apiBase:
+      sdkPackage === '@ai-sdk/openai-compatible' ? protocolBaseURLs['chat-completions'] : apiBase,
+    protocolBaseURLs,
+    doc,
+    env,
+  };
 }
 
 function writeGenerated(snapshot: CatalogSnapshot): void {
+  snapshot.models.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  snapshot.offerings.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   mkdirSync(dirname(OUT_FILE), { recursive: true });
   const body = JSON.stringify(snapshot, null, 2);
 

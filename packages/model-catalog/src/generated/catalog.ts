@@ -1,7 +1,7 @@
 // 本文件由 scripts/build-catalog.ts 生成，请勿手工编辑。
 // 数据来源：https://models.dev/api.json（摘要 824c0e55+meta.29d93638+aggregators.29d93638+opencode-go.29d93638）
 // 上游 models.dev 依 MIT License 分发，Copyright (c) 2025 models.dev
-// 生成时间：2026-12-29T02:10:27.532Z
+// 生成时间：2026-12-29T02:48:40.997Z
 import type { CatalogSnapshot } from '../schema.ts';
 
 /** 递归冻结，防止调用方改到全局快照 */
@@ -20,7 +20,7 @@ function freeze<T>(value: T): T {
 const raw: unknown = {
   "schemaVersion": 1,
   "snapshotVersion": "2026-12-29+824c0e55+meta.29d93638+aggregators.29d93638+opencode-go.29d93638",
-  "generatedAt": "2026-12-29T02:10:27.532Z",
+  "generatedAt": "2026-12-29T02:48:40.997Z",
   "upstream": {
     "source": "https://models.dev/api.json",
     "digest": "824c0e55+meta.29d93638+aggregators.29d93638+opencode-go.29d93638"
@@ -311,9 +311,9 @@ const raw: unknown = {
       "name": "阿里云百炼 Token Plan（中国站）",
       "vendor": "alibaba",
       "sdkPackage": "@ai-sdk/openai-compatible",
-      "apiBase": "https://token-plan.maas.qianwenaiapi.com/compatible-mode/v1",
+      "apiBase": "https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1",
       "protocolBaseURLs": {
-        "chat-completions": "https://token-plan.maas.qianwenaiapi.com/compatible-mode/v1",
+        "chat-completions": "https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1",
         "anthropic": "https://token-plan.cn-beijing.maas.aliyuncs.com/apps/anthropic/v1"
       },
       "doc": "https://www.alibabacloud.com/help/zh/model-studio/token-plan-overview",
@@ -626,6 +626,19 @@ const raw: unknown = {
       "env": [
         "OPENCODE_API_KEY"
       ]
+    },
+    {
+      "id": "qwen-token-plan-cn",
+      "name": "千问 AI Token Plan",
+      "vendor": "qwen",
+      "sdkPackage": "@ai-sdk/openai-compatible",
+      "apiBase": "https://token-plan.maas.qianwenaiapi.com/compatible-mode/v1",
+      "protocolBaseURLs": {
+        "chat-completions": "https://token-plan.maas.qianwenaiapi.com/compatible-mode/v1",
+        "anthropic": "https://token-plan.maas.qianwenaiapi.com/apps/anthropic/v1"
+      },
+      "doc": "https://platform.qianwenai.com/docs/developer-guides/clients-and-developer-tools/other-tools",
+      "env": []
     },
     {
       "id": "volcengine-agent-plan",
@@ -54547,6 +54560,917 @@ const raw: unknown = {
         "contextWindow": 202752,
         "maxInputTokens": null,
         "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "qwen-token-plan-cn/deepseek-v4-flash-0731",
+      "providerId": "qwen-token-plan-cn",
+      "modelId": "deepseek/deepseek-v4-flash-0731",
+      "apiModelId": "deepseek-v4-flash-0731",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "unknown",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown",
+          "efforts": [
+            "none",
+            "low",
+            "high",
+            "max"
+          ]
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": 1048576,
+        "maxOutputTokens": 393216
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "qwen-token-plan-cn/deepseek-v4-pro",
+      "providerId": "qwen-token-plan-cn",
+      "modelId": "deepseek/deepseek-v4-pro",
+      "apiModelId": "deepseek-v4-pro",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "unknown",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown",
+          "efforts": [
+            "high",
+            "max"
+          ]
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 384000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "qwen-token-plan-cn/deepseek-v4-pro-0813",
+      "providerId": "qwen-token-plan-cn",
+      "modelId": "deepseek/deepseek-v4-pro-0813",
+      "apiModelId": "deepseek-v4-pro-0813",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "unknown",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown",
+          "efforts": [
+            "low",
+            "high",
+            "max"
+          ]
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 393216
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "qwen-token-plan-cn/deepseek-v4.1-flash",
+      "providerId": "qwen-token-plan-cn",
+      "modelId": "deepseek/deepseek-v4.1-flash",
+      "apiModelId": "deepseek-v4.1-flash",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "unknown",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown",
+          "efforts": [
+            "none",
+            "low",
+            "high",
+            "max"
+          ]
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": 1048576,
+        "maxOutputTokens": 393216
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "qwen-token-plan-cn/deepseek-v4.1-flash-1017",
+      "providerId": "qwen-token-plan-cn",
+      "modelId": "deepseek/deepseek-v4.1-flash-1017",
+      "apiModelId": "deepseek-v4.1-flash-1017",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "unknown",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown",
+          "efforts": [
+            "none",
+            "low",
+            "high",
+            "max"
+          ]
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": 1048576,
+        "maxOutputTokens": 393216
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "qwen-token-plan-cn/deepseek-v4.1-flash-1214",
+      "providerId": "qwen-token-plan-cn",
+      "modelId": "deepseek/deepseek-v4.1-flash-1214",
+      "apiModelId": "deepseek-v4.1-flash-1214",
+      "capabilities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "unknown",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown",
+          "efforts": [
+            "low",
+            "high",
+            "max"
+          ]
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 393216
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "qwen-token-plan-cn/glm-5.2",
+      "providerId": "qwen-token-plan-cn",
+      "modelId": "zhipuai/glm-5.2",
+      "apiModelId": "glm-5.2",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "unknown",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "yes",
+          "efforts": [
+            "high",
+            "max"
+          ]
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "qwen-token-plan-cn/glm-5.3",
+      "providerId": "qwen-token-plan-cn",
+      "modelId": "zhipuai/glm-5.3",
+      "apiModelId": "glm-5.3",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "unknown",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "no",
+          "efforts": [
+            "low",
+            "high",
+            "max"
+          ]
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "qwen-token-plan-cn/glm-5.4",
+      "providerId": "qwen-token-plan-cn",
+      "modelId": "zhipuai/glm-5.4",
+      "apiModelId": "glm-5.4",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "unknown",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "no",
+          "efforts": [
+            "low",
+            "high",
+            "max"
+          ]
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "qwen-token-plan-cn/qwen3.6-flash",
+      "providerId": "qwen-token-plan-cn",
+      "modelId": "alibaba/qwen3.6-flash",
+      "apiModelId": "qwen3.6-flash",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "unknown",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [
+            "toggle",
+            "budget_tokens"
+          ],
+          "canDisable": "yes"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 65536
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "qwen-token-plan-cn/qwen3.7-max",
+      "providerId": "qwen-token-plan-cn",
+      "modelId": "alibaba/qwen3.7-max",
+      "apiModelId": "qwen3.7-max",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "unknown",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [
+            "toggle",
+            "budget_tokens"
+          ],
+          "canDisable": "yes"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "qwen-token-plan-cn/qwen3.7-plus",
+      "providerId": "qwen-token-plan-cn",
+      "modelId": "alibaba/qwen3.7-plus",
+      "apiModelId": "qwen3.7-plus",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "unknown",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [
+            "toggle",
+            "budget_tokens"
+          ],
+          "canDisable": "yes"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "qwen-token-plan-cn/qwen3.8-flash",
+      "providerId": "qwen-token-plan-cn",
+      "modelId": "alibaba/qwen3.8-flash",
+      "apiModelId": "qwen3.8-flash",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "unknown",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown",
+          "efforts": [
+            "low",
+            "medium",
+            "xhigh"
+          ]
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "qwen-token-plan-cn/qwen3.8-max",
+      "providerId": "qwen-token-plan-cn",
+      "modelId": "alibaba/qwen3.8-max",
+      "apiModelId": "qwen3.8-max",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "unknown",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown",
+          "efforts": [
+            "low",
+            "medium",
+            "xhigh"
+          ]
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "qwen-token-plan-cn/qwen4-35b-a3b",
+      "providerId": "qwen-token-plan-cn",
+      "modelId": "alibaba/qwen4-35b-a3b",
+      "apiModelId": "qwen4-35b-a3b",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "unknown",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "yes",
+          "efforts": [
+            "none",
+            "low",
+            "high",
+            "xhigh"
+          ]
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": 991808,
+        "maxOutputTokens": 262144
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "qwen-token-plan-cn/qwen4-max",
+      "providerId": "qwen-token-plan-cn",
+      "modelId": "alibaba/qwen4-max",
+      "apiModelId": "qwen4-max",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "unknown",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "yes",
+          "efforts": [
+            "none",
+            "low",
+            "high",
+            "xhigh"
+          ]
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 262144
       },
       "lifecycle": "active"
     },

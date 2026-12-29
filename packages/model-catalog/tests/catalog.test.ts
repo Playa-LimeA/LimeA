@@ -262,6 +262,29 @@ test('聚合平台按 lab 区分：豆包的结论不外溢到火山上的第三
   }
 });
 
+test('千问 AI 和百炼中国站各自使用同一品牌的两种协议地址，模型按入口收录', () => {
+  for (const [id, vendor, host] of [
+    ['qwen-token-plan-cn', 'qwen', 'token-plan.maas.qianwenaiapi.com'],
+    ['alibaba-token-plan-cn', 'alibaba', 'token-plan.cn-beijing.maas.aliyuncs.com'],
+  ] as const) {
+    const provider = listProviders().find((p) => p.id === id);
+    assert.equal(provider?.vendor, vendor);
+    assert.equal(provider?.apiBase, `https://${host}/compatible-mode/v1`);
+    assert.deepEqual(provider?.protocolBaseURLs, {
+      'chat-completions': provider.apiBase,
+      anthropic: `https://${host}/apps/anthropic/v1`,
+    });
+  }
+  const models = findOfferings({ providerId: 'qwen-token-plan-cn' });
+  assert.equal(models.length, 16);
+  assert.ok(
+    models.every((o) => o.lifecycle === 'active' && o.capabilities.output.includes('text')),
+  );
+  assert.ok(models.some((o) => o.modelId === 'alibaba/qwen4-35b-a3b'));
+  assert.ok(!models.some((o) => o.apiModelId === 'kimi-k3.1-pro'));
+  assert.ok(models.every((o) => o.capabilities.hostedTools.webSearch === 'unknown'));
+});
+
 test('套餐渠道已纳入，且与同厂商主渠道共享能力结论', () => {
   const pairs: Array<[string, string]> = [
     ['volcengine-coding-plan', 'volcengine'],

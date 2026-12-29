@@ -74,6 +74,52 @@ const customReasoning: ModelReasoningOverride = {
   },
 };
 
+test('百炼中国站拆分前的缺省 Chat 连接保留千问地址，新档案清空地址后用百炼', async (t) => {
+  const { store, filePath, storage } = await fixture(t);
+  const offeringId = 'alibaba-token-plan-cn/qwen4-max';
+  const legacyURL = 'https://token-plan.maas.qianwenaiapi.com/compatible-mode/v1';
+  const newURL = 'https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1';
+  const raw = JSON.stringify({
+    version: 5,
+    activeProfileId: 'old',
+    activeOfferingId: offeringId,
+    profiles: [
+      {
+        profileId: 'old',
+        name: '旧套餐',
+        providerId: 'alibaba-token-plan-cn',
+        protocol: 'chat-completions',
+        defaultOfferingId: offeringId,
+        models: [{ offeringId, settings: {} }],
+        encryptedApiKey: storage.encryptString('old-test-key').toString('base64'),
+      },
+    ],
+  });
+  await writeFile(filePath, raw);
+  assert.equal((await store.getView()).baseURL, legacyURL);
+  assert.equal((await store.getConnection()).baseURL, legacyURL);
+  assert.equal(await readFile(filePath, 'utf8'), raw);
+  for (const [protocol, baseURL] of [
+    ['chat-completions', ''],
+    ['chat-completions', 'https://gateway.example.test/v1'],
+    ['anthropic', ''],
+  ]) {
+    await saveSingle(store, { offeringId, protocol, baseURL, apiKey: 'new-test-key' });
+  }
+  const restarted = createModelSettingsStore({ filePath, storage });
+  const profiles = (await restarted.getView()).profiles;
+  assert.deepEqual(
+    profiles.map((p) => p.baseURL),
+    [legacyURL, newURL, 'https://gateway.example.test/v1', null],
+  );
+  for (const profile of profiles) {
+    const result = await restarted.getConnection({ profileId: profile.profileId, offeringId });
+    assert.equal(result.baseURL ?? null, profile.baseURL);
+    assert.equal(result.apiKey, profile.profileId === 'old' ? 'old-test-key' : 'new-test-key');
+  }
+  await restarted.dispose();
+});
+
 test('目录移除模型后旧档案仍能读回参数和凭据，不改写文件或切换默认模型', async (t) => {
   const { store, filePath, storage } = await fixture(t);
   const offeringId = 'alibaba/qwen3-vl-235b-a22b';

@@ -605,6 +605,42 @@ test('OpenCode Go 在不同会话之间隔离路由，自定义地址不附加�
   assert.equal(await request('session-a', 'https://example.test/inference/go/openai/v1'), 'custom');
 });
 
+test('千问与百炼在厂商区相邻，两种协议均请求所选平台的域名', async () => {
+  const vendors = listModelServices().filter((v) => !v.aggregator);
+  const index = vendors.findIndex((v) => v.vendorId === 'alibaba');
+  assert.equal(vendors[index + 1]?.vendorId, 'qwen');
+  assert.equal(vendors[index]?.channels.length, 6);
+  assert.equal(vendors[index + 1]?.channels.length, 1);
+  for (const [vendorId, host] of [
+    ['qwen', 'token-plan.maas.qianwenaiapi.com'],
+    ['alibaba', 'token-plan.cn-beijing.maas.aliyuncs.com'],
+  ]) {
+    const vendor = required(vendors.find((v) => v.vendorId === vendorId));
+    const channel = required(
+      vendor.channels.find((c) => c.providerId === `${vendorId}-token-plan-cn`),
+    );
+    assert.equal(channel.defaultProtocol, 'chat-completions');
+    const model = required(channel.models.find((m) => m.apiModelId === 'qwen4-max'));
+    for (const [protocol, path] of [
+      ['chat-completions', 'compatible-mode/v1/chat/completions'],
+      ['anthropic', 'apps/anthropic/v1/messages'],
+    ] as const) {
+      const binding = createModelBinding(
+        { apiKey: 'local-test-only', protocol, offeringId: model.offeringId },
+        {
+          fetch: async (url, init) => {
+            assert.equal(String(url), `https://${host}/${path}`);
+            assert.equal(JSON.parse(String(init?.body)).model, 'qwen4-max');
+            return protocolResponse(protocol, 'qwen4-max');
+          },
+        },
+      );
+      const result = await generateText({ model: binding.model, prompt: '测试', maxRetries: 0 });
+      assert.equal(result.text, '模拟完成');
+    }
+  }
+});
+
 test('按地区和套餐保留独立渠道的协议地址，不按厂商折叠预设', () => {
   const vendors = listModelServices();
   const channels = vendors.flatMap((vendor) => vendor.channels);

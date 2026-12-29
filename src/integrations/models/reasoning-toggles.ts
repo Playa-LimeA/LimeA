@@ -110,10 +110,10 @@ function toggleFor(
       ? effort('minimal')
       : thinking(/(?:^|\/)minimax-m3$/i.test(modelId) ? 'adaptive' : 'enabled');
   }
-  if (vendor === 'alibaba') {
+  if (vendor === 'alibaba' || vendor === 'qwen') {
     if (protocol === 'responses') return effort();
     if (protocol === 'anthropic') return thinking();
-    // 百炼 Chat 统一通过 enable_thinking；旧版 Qwen 别名及 omni/vl 缺省关闭。
+    // 千问与百炼 Chat 通过 enable_thinking；旧版 Qwen 别名及 omni/vl 缺省关闭。
     const defaultLevel = /^qwen(?:-(?:flash|plus|turbo)|3-(?:omni-flash|vl-plus))$/i.test(modelId)
       ? 'off'
       : 'on';

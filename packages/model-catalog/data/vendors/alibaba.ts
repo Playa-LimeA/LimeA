@@ -258,11 +258,21 @@ export const ENDPOINT_RULES: ProviderEndpointRule[] = [
   {
     providerId: 'alibaba-token-plan-cn',
     protocolBaseURLs: {
+      'chat-completions': 'https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1',
       anthropic: 'https://token-plan.cn-beijing.maas.aliyuncs.com/apps/anthropic/v1',
     },
     confidence: 'verified',
     source:
-      '阿里云百炼 Base URL 总览「Token Plan」一节（help.aliyun.com/zh/model-studio/base-url）：华北2（北京）Anthropic 兼容根为 /apps/anthropic；未提供 Responses 根；Anthropic Messages 完整端点为 https://token-plan.cn-beijing.maas.aliyuncs.com/apps/anthropic/v1/messages，按 Vercel AI SDK 约定，记录的 baseURL 取该端点去掉 /messages 的前缀。',
+      '百炼中国站 Token Plan（https://help.aliyun.com/zh/model-studio/use-chat-client-or-development-tool/）两种协议都使用北京地域的阿里云地址。上游 Chat 指向千问 AI，需单独覆盖。',
+  },
+  {
+    providerId: 'qwen-token-plan-cn',
+    protocolBaseURLs: {
+      anthropic: 'https://token-plan.maas.qianwenaiapi.com/apps/anthropic/v1',
+    },
+    confidence: 'verified',
+    source:
+      '千问 AI 平台（https://platform.qianwenai.com/docs/developer-guides/clients-and-developer-tools/other-tools）Token Plan 使用 /apps/anthropic，SDK 在 /v1 后追加 /messages。',
   },
   {
     providerId: 'alibaba-coding-plan',

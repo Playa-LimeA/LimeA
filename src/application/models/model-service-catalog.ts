@@ -114,5 +114,13 @@ export function listModelServices(): ModelServiceVendor[] {
       models,
     });
   }
-  return [...vendors.values()];
+  // 千问是手工补充的渠道，目录中排在末尾，选择厂商时与百炼并排展示。
+  const result = [...vendors.values()];
+  const alibaba = result.findIndex((vendor) => vendor.vendorId === 'alibaba');
+  const qwen = vendors.get('qwen');
+  if (qwen && alibaba >= 0) {
+    result.splice(result.indexOf(qwen), 1);
+    result.splice(alibaba + 1, 0, qwen);
+  }
+  return result;
 }

@@ -34,8 +34,8 @@ async function chooseNewModelService(page, vendorId, providerId) {
   await page.locator('.settings-vendor-card').first().waitFor();
   assert.equal(
     await page.locator('.settings-vendor-card').count(),
-    19,
-    '选择页应展示 12 个厂商和 7 个聚合平台',
+    20,
+    '选择页应展示 13 个厂商和 7 个聚合平台',
   );
   await page.locator(`.settings-vendor-card[data-vendor-id="${vendorId}"]`).click();
   // 只有一个渠道的厂商直接进入编辑，多渠道厂商再选套餐或接口。
@@ -164,6 +164,87 @@ test('后台就绪时保留激活后关闭的窗口，沙箱查询随启动状�
   }
 });
 
+test('千问 AI 与阿里云百炼分开展示品牌图标、协议地址与档案', { timeout: 60_000 }, async () => {
+  const userData = await mkdtemp(join(tmpdir(), 'limea-qwen-settings-'));
+  const env: NodeJS.ProcessEnv = {
+    ...process.env,
+    LIMEA_DISABLE_SANDBOX_SETUP: '1',
+    LIMEA_USER_DATA_DIR: userData,
+    LIMEA_SKIP_FIRST_LAUNCH: '1',
+  };
+  delete env.ELECTRON_RUN_AS_NODE;
+  delete env.ELECTRON_RENDERER_URL;
+  const application = await electron.launch({ executablePath, args: [project], env });
+  try {
+    const page = await application.firstWindow();
+    await chooseProfileLanguage(page, '简体中文');
+    await page.locator('.sidebar-settings').click();
+    await page.getByRole('button', { name: '模型设置', exact: true }).click();
+    const icons: string[] = [];
+    for (const [vendorId, host] of [
+      ['qwen', 'token-plan.maas.qianwenaiapi.com'],
+      ['alibaba', 'token-plan.cn-beijing.maas.aliyuncs.com'],
+    ]) {
+      await page.getByRole('button', { name: '添加模型服务商', exact: true }).click();
+      const card = page.locator(`.settings-vendor-card[data-vendor-id="${vendorId}"]`);
+      const icon = await card.locator('img').evaluate(async (img: HTMLImageElement) => {
+        await img.decode();
+        return img.src;
+      });
+      icons.push(icon);
+      if (vendorId === 'qwen') {
+        assert.match(await card.innerText(), /千问 AI Token Plan/);
+        await page.mouse.move(30, 25);
+        await page.screenshot({
+          path: join(project, 'artifacts/qwen-vendor-picker.png'),
+          animations: 'disabled',
+        });
+      }
+      await card.click();
+      if (vendorId === 'alibaba')
+        await page
+          .locator('.settings-channel-card[data-provider-id="alibaba-token-plan-cn"]')
+          .click();
+      const url = page.locator('#model-base-url');
+      assert.equal(await url.inputValue(), `https://${host}/compatible-mode/v1`);
+      assert.equal(
+        await page
+          .locator('.settings-profile-title-icon img')
+          .evaluate((img: HTMLImageElement) => img.src),
+        icon,
+      );
+      await page.locator('.settings-protocol-option[data-protocol="anthropic"]').click();
+      assert.equal(await url.inputValue(), `https://${host}/apps/anthropic/v1`);
+      await page.locator('.settings-protocol-option[data-protocol="chat-completions"]').click();
+      assert.equal(await page.locator('#model-api-key').inputValue(), '');
+      await page.locator('#model-api-key').fill(`local-test-${vendorId}`);
+      await page.getByRole('button', { name: '保存设置', exact: true }).click();
+      await waitForModelProfileCount(page, icons.length);
+    }
+    assert.notEqual(icons[0], icons[1]);
+    assert.deepEqual(
+      await page
+        .locator('.settings-profile-card > img')
+        .evaluateAll((images: HTMLImageElement[]) => images.map((img) => img.src)),
+      icons,
+    );
+    const settings = await page.evaluate(() => window.limea.getModelSettings());
+    assert.deepEqual(
+      settings.profiles.map((p) => [p.providerId, p.baseURL]),
+      [
+        ['qwen-token-plan-cn', 'https://token-plan.maas.qianwenaiapi.com/compatible-mode/v1'],
+        [
+          'alibaba-token-plan-cn',
+          'https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1',
+        ],
+      ],
+    );
+  } finally {
+    await application.close();
+    await rm(userData, { recursive: true, force: true, maxRetries: 8, retryDelay: 200 });
+  }
+});
+
 test('Meta 服务商可选 Muse 模型，切换协议并保存后重启仍可用', { timeout: 60_000 }, async () => {
   const userData = await mkdtemp(join(tmpdir(), 'limea-meta-settings-'));
   const env: NodeJS.ProcessEnv = {
@@ -257,7 +338,7 @@ test(
           .getByRole('group', { name: '选择厂商', exact: true })
           .locator('.settings-vendor-card')
           .count(),
-        12,
+        13,
       );
       assert.deepEqual(
         await platforms
@@ -1518,9 +1599,11 @@ test('真实 Electron 冷启动、桥接、单实例、两段式退出与正常�
               }),
             ),
           );
-          assert.deepEqual(loadedVendorIcons, Array(19).fill(true), '厂商与聚合平台图标应全部加载');
-          assert.equal(await vendorCards.nth(10).getAttribute('data-vendor-id'), 'xai');
-          assert.equal(await vendorCards.nth(11).getAttribute('data-vendor-id'), 'meta');
+          assert.deepEqual(loadedVendorIcons, Array(20).fill(true), '厂商与聚合平台图标应全部加载');
+          assert.equal(await vendorCards.nth(6).getAttribute('data-vendor-id'), 'alibaba');
+          assert.equal(await vendorCards.nth(7).getAttribute('data-vendor-id'), 'qwen');
+          assert.equal(await vendorCards.nth(11).getAttribute('data-vendor-id'), 'xai');
+          assert.equal(await vendorCards.nth(12).getAttribute('data-vendor-id'), 'meta');
           await page.mouse.move(30, 25);
           await page.screenshot({ path: join(project, 'artifacts/model-vendor-picker.png') });
           await page.locator('.settings-vendor-card[data-vendor-id="bytedance"]').click();
@@ -1530,7 +1613,7 @@ test('真实 Electron 冷启动、桥接、单实例、两段式退出与正常�
             '火山方舟应分别展示普通接口和两个套餐',
           );
           const services = await page.evaluate(() => window.limea.listModelServices());
-          assert.equal(services.length, 19);
+          assert.equal(services.length, 20);
           assert.deepEqual(
             (
               await page

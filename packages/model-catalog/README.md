@@ -6,13 +6,13 @@
 
 包本身**不做任何网络请求、不保存密钥、不授予任何权限**。数据底座是 [models.dev](https://models.dev/api.json) 的公开快照，构建期抓取并按白名单过滤，运行时只读一份纯数据模块。
 
-| 项       | 值                                                                                                                |
-| -------- | ----------------------------------------------------------------------------------------------------------------- |
-| 厂商     | openai、anthropic、glm、kimi、deepseek、豆包 Seed（字节跳动）、阿里、小米、minimax、Gemini、xAI、Meta（共 12 家） |
-| 聚合平台 | OpenRouter、硅基流动、AIHubMix、302.AI、Vercel AI Gateway、ZenMux、OpenCode Go（共 7 家）                         |
-| 渠道     | 39 个（16 个按量付费渠道 + 14 个套餐渠道 + 1 个手工维护的 Agent Plan 渠道 + 8 个聚合渠道）                        |
-| 模型     | 257 个                                                                                                            |
-| Offering | 1035 条（同一模型在不同渠道上的可调用记录，含已弃用条目）                                                         |
+| 项       | 值                                                                                                                               |
+| -------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| 厂商     | openai、anthropic、glm、kimi、deepseek、豆包 Seed（字节跳动）、阿里云百炼、千问 AI、小米、minimax、Gemini、xAI、Meta（共 13 家） |
+| 聚合平台 | OpenRouter、硅基流动、AIHubMix、302.AI、Vercel AI Gateway、ZenMux、OpenCode Go（共 7 家）                                        |
+| 渠道     | 40 个（16 个按量付费渠道 + 14 个上游套餐渠道 + 2 个手工套餐渠道 + 8 个聚合渠道）                                                 |
+| 模型     | 257 个                                                                                                                           |
+| Offering | 1051 条（同一模型在不同渠道上的可调用记录，含已弃用条目）                                                                        |
 
 字段含义、四层解析、协议地址与审计清单等实现细节见 [AGENT.md](./AGENT.md)；下方是按渠道整理的模型清单，维护源为 [`docs/模型清单.md`](./docs/模型清单.md)。
 
@@ -248,7 +248,7 @@
 | kimi-k3              | Kimi K3             | active   | 是   | low / high / max                     | —                              | 文字、图片、视频          | —        | 2026-07-16 |
 | minimax-m3           | MiniMax-M3          | active   | 是   | 开关：thinking.type=enabled/disabled | 可以：`thinking.type=disabled` | 文字、图片、视频          | —        | 2026-06-25 |
 
-## 阿里 通义（alibaba）
+## 阿里云百炼（alibaba）
 
 ### 阿里云百炼（国际站）（alibaba，30 个）
 
@@ -410,6 +410,31 @@
 | kimi-k2.5    | Kimi K2.5    | active   | 是   | 开关：enable_thinking                       | 可以：`enable_thinking=false` | 文字、图片       | 原生联网搜索 | 2026-01-27 |
 | qwen3.6-plus | Qwen3.6 Plus | active   | 是   | 开关+预算：enable_thinking；thinking_budget | 可以：`enable_thinking=false` | 文字、图片、视频 | 原生联网搜索 | 2026-04-02 |
 | qwen3.7-plus | Qwen3.7 Plus | active   | 是   | 开关+预算：enable_thinking；thinking_budget | 可以：`enable_thinking=false` | 文字、图片、视频 | 原生联网搜索 | 2026-06-04 |
+
+## 千问 AI（qwen）
+
+### 千问 AI Token Plan（qwen-token-plan-cn，16 个）
+
+[千问个人版支持的模型](https://platform.qianwenai.com/docs/token-plan/personal/token-plan-personal-overview)中有固定模型定义的语言模型，使用[千问平台的协议地址](https://platform.qianwenai.com/docs/developer-guides/clients-and-developer-tools/other-tools)。
+
+| 模型编号                 | 名称                     | 生命周期 | 推理 | 推理参数                  | 关闭思考 | 多模态能力                 | 原生能力 | 更新时间   |
+| ------------------------ | ------------------------ | -------- | ---- | ------------------------- | -------- | -------------------------- | -------- | ---------- |
+| deepseek-v4-flash-0731   | DeepSeek V4 Flash 0731   | active   | 是   | none / low / high / max   | —        | 文字                       | —        | 2026-07-31 |
+| deepseek-v4-pro          | DeepSeek V4 Pro          | active   | 是   | high / max                | —        | 文字                       | —        | 2026-04-24 |
+| deepseek-v4-pro-0813     | DeepSeek V4 Pro          | active   | 是   | low / high / max          | —        | 文字                       | —        | 2026-08-22 |
+| deepseek-v4.1-flash      | DeepSeek V4.1 Flash      | active   | 是   | none / low / high / max   | —        | 文字、图片、PDF 文档、视频 | —        | 2026-09-10 |
+| deepseek-v4.1-flash-1017 | DeepSeek V4.1 Flash 1017 | active   | 是   | none / low / high / max   | —        | 文字、图片、PDF 文档、视频 | —        | 2026-10-17 |
+| deepseek-v4.1-flash-1214 | DeepSeek V4.1 Flash 1214 | active   | 是   | low / high / max          | —        | 文字、图片                 | —        | 2026-12-14 |
+| glm-5.2                  | GLM-5.2                  | active   | 是   | high / max                | 可关     | 文字                       | —        | 2026-06-16 |
+| glm-5.3                  | GLM-5.3                  | active   | 是   | low / high / max          | 不可关   | 文字                       | —        | 2026-08-14 |
+| glm-5.4                  | GLM-5.4                  | active   | 是   | low / high / max          | 不可关   | 文字、图片、PDF 文档、视频 | —        | 2026-11-23 |
+| qwen3.6-flash            | Qwen3.6 Flash            | active   | 是   | 开关 + 预算               | 可关     | 文字、图片、视频           | —        | 2026-04-27 |
+| qwen3.7-max              | Qwen3.7 Max              | active   | 是   | 开关 + 预算               | 可关     | 文字                       | —        | 2026-05-21 |
+| qwen3.7-plus             | Qwen3.7 Plus             | active   | 是   | 开关 + 预算               | 可关     | 文字、图片、视频           | —        | 2026-06-04 |
+| qwen3.8-flash            | Qwen3.8 Flash            | active   | 是   | low / medium / xhigh      | —        | 文字、图片、视频           | —        | 2026-08-26 |
+| qwen3.8-max              | Qwen3.8 Max              | active   | 是   | low / medium / xhigh      | —        | 文字、图片、PDF 文档、视频 | —        | 2026-08-03 |
+| qwen4-35b-a3b            | Qwen4 35B-A3B            | active   | 是   | none / low / high / xhigh | 可关     | 文字、图片、视频           | —        | 2026-12-04 |
+| qwen4-max                | Qwen4 Max                | active   | 是   | none / low / high / xhigh | 可关     | 文字、图片、PDF 文档、视频 | —        | 2026-11-16 |
 
 ## 小米 MiMo（xiaomi）
 

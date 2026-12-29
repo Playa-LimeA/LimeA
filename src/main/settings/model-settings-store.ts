@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { z } from 'zod';
+import { getProvider } from '../../integrations/models/catalog.ts';
 import type {
   ChatModelSettings,
   ModelApiProtocol,
@@ -249,6 +250,18 @@ function legacyProfileFields(
   };
 }
 
+function isBailianPlanChat(providerId: string, protocol: ModelApiProtocol): boolean {
+  return providerId === 'alibaba-token-plan-cn' && protocol === 'chat-completions';
+}
+
+// 拆分前省略地址的百炼中国站 Chat 档案实际使用千问域名。保留当时的地址，
+// 防止目录升级后把旧密钥发给新主机。只在展示和调用时补全，不改写历史文件。
+function savedBaseURL(profile: PersistedProfile): string | undefined {
+  if (profile.baseURL || !isBailianPlanChat(profile.providerId, profile.protocol))
+    return profile.baseURL;
+  return 'https://token-plan.maas.qianwenaiapi.com/compatible-mode/v1';
+}
+
 function toView(value: PersistedModelSettings | null): ModelSettingsView {
   const active = value?.profiles.find((profile) => profile.profileId === value.activeProfileId);
   const selectedModel = active?.models.find(
@@ -259,7 +272,7 @@ function toView(value: PersistedModelSettings | null): ModelSettingsView {
     configured: selectedModel !== undefined,
     offeringId:
       selectedModel?.offeringId ?? (isPluginActive ? (value?.activeOfferingId ?? null) : null),
-    baseURL: active?.baseURL ?? null,
+    baseURL: active ? (savedBaseURL(active) ?? null) : null,
     settings: { ...selectedModel?.settings },
     activeProfileId: value?.activeProfileId ?? null,
     profiles:
@@ -270,7 +283,7 @@ function toView(value: PersistedModelSettings | null): ModelSettingsView {
         protocol: profile.protocol,
         defaultOfferingId: profile.defaultOfferingId,
         models: profile.models.map(normalizeProfileModel),
-        baseURL: profile.baseURL ?? null,
+        baseURL: savedBaseURL(profile) ?? null,
       })) ?? [],
   };
 }
@@ -546,11 +559,12 @@ export function createModelSettingsStore(options: {
       );
       if (!active || !selectedModel)
         throw new ModelSettingsError('model-not-configured', '请先配置并选用模型服务');
+      const baseURL = savedBaseURL(active);
       return {
         offeringId: selectedModel.offeringId,
         protocol: active.protocol,
         apiKey: decrypt(active),
-        ...(active.baseURL === undefined ? {} : { baseURL: active.baseURL }),
+        ...(baseURL === undefined ? {} : { baseURL }),
         settings: { ...selectedModel.settings },
         ...(selectedModel.metadata?.contextWindow === undefined
           ? {}
@@ -581,7 +595,12 @@ export function createModelSettingsStore(options: {
           profileId,
           apiKey: enteredApiKey,
         } = parsed.data;
-        const baseURL = normalizeBaseURL(parsed.data.baseURL);
+        // 新保存的百炼中国站 Chat 即使清空地址，也要固化当前预设，和历史缺省值区分。
+        const baseURL =
+          normalizeBaseURL(parsed.data.baseURL) ??
+          (isBailianPlanChat(providerId, protocol)
+            ? getProvider(providerId)?.protocolBaseURLs?.[protocol]
+            : undefined);
         const models = parsed.data.models.map(normalizeProfileModel);
         if (!validModelList(models, defaultOfferingId)) {
           throw new ModelSettingsError(

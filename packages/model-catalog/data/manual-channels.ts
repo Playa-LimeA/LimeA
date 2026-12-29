@@ -7,7 +7,7 @@ import type { Confidence } from './vendors/registry.ts';
  * data/vendors/ 里的规则是「给上游 models.dev 已有的渠道打补丁」；这里的渠道和模型
  * 上游一条都没有，所以 provider、model、offering 都要一起补。
  *
- * 由此带来一条硬约束：这里的结论只来自实测，不与按量付费渠道的规则互相回落。
+ * 这里的结论只来自对应入口的资料或实测，不与按量付费渠道的规则互相回落。
  * 原因是 Agent Plan 的入口是 /api/plan，按量付费是 /api/v3，路径不同，
  * 实测结论不能互相外推。例外是模型固有的事实（输入输出模态、采样支持、推理形态），
  * 这些与入口无关，构建时直接从模型定义继承。
@@ -48,7 +48,7 @@ export interface ManualOffering {
   apiModelId: string;
   /** 指向目录里的模型 */
   modelId: string;
-  /** 只写实测覆盖到的字段，其余一律保持 unknown */
+  /** 只写对应渠道有依据的字段，其余一律保持 unknown */
   patch: CapabilityPatch;
   lifecycle?: Lifecycle;
   confidence: Confidence;
@@ -87,6 +87,15 @@ function planPatch(overrides?: CapabilityPatch): CapabilityPatch {
 
 export const MANUAL_PROVIDERS: ManualProvider[] = [
   {
+    id: 'qwen-token-plan-cn',
+    name: '千问 AI Token Plan',
+    vendor: 'qwen',
+    sdkPackage: '@ai-sdk/openai-compatible',
+    apiBase: 'https://token-plan.maas.qianwenaiapi.com/compatible-mode/v1',
+    doc: 'https://platform.qianwenai.com/docs/developer-guides/clients-and-developer-tools/other-tools',
+    env: [],
+  },
+  {
     id: 'volcengine-agent-plan',
     name: '火山方舟 Agent Plan',
     vendor: 'bytedance',
@@ -103,7 +112,36 @@ export const MANUAL_PROVIDERS: ManualProvider[] = [
  */
 export const MANUAL_MODELS: ManualModel[] = [];
 
+// 取千问个人版明确列出的语言模型，与目录已有定义对应。auto 没有固定模型定义。
+const qwenPlanModels = [
+  'alibaba/qwen4-max',
+  'alibaba/qwen4-35b-a3b',
+  'alibaba/qwen3.8-max',
+  'alibaba/qwen3.8-flash',
+  'alibaba/qwen3.7-max',
+  'alibaba/qwen3.7-plus',
+  'alibaba/qwen3.6-flash',
+  'deepseek/deepseek-v4.1-flash-1214',
+  'deepseek/deepseek-v4.1-flash-1017',
+  'deepseek/deepseek-v4.1-flash',
+  'deepseek/deepseek-v4-pro',
+  'deepseek/deepseek-v4-pro-0813',
+  'deepseek/deepseek-v4-flash-0731',
+  'zhipuai/glm-5.4',
+  'zhipuai/glm-5.3',
+  'zhipuai/glm-5.2',
+];
+
 export const MANUAL_OFFERINGS: ManualOffering[] = [
+  ...qwenPlanModels.map((modelId): ManualOffering => ({
+    providerId: 'qwen-token-plan-cn',
+    apiModelId: modelId.split('/')[1]!,
+    modelId,
+    patch: { streaming: 'supported', tools: { calling: 'supported' } },
+    confidence: 'inferred',
+    source:
+      '千问 AI 个人版模型清单（https://platform.qianwenai.com/docs/token-plan/personal/token-plan-personal-overview）及函数调用文档；models.dev 快照 29d93638 中同一千问地址下这些模型均标记 tool_call，未逐一实测。',
+  })),
   {
     providerId: 'volcengine-agent-plan',
     apiModelId: 'doubao-seed-evolving',
