@@ -311,7 +311,7 @@ test('Meta 服务商可选 Muse 模型，切换协议并保存后重启仍可用
 });
 
 test(
-  '聚合平台单独分组，硅基流动两站独立，OpenRouter 和 OpenCode Go 可分别保存',
+  '聚合平台单独分组，硅基流动两站独立，OpenRouter、OpenCode Zen 与 Go 可分别保存',
   { timeout: 60_000 },
   async () => {
     const userData = await mkdtemp(join(tmpdir(), 'limea-aggregator-settings-'));
@@ -344,7 +344,7 @@ test(
         await platforms
           .locator('.settings-vendor-card')
           .evaluateAll((cards) => cards.map((card) => card.dataset.vendorId)),
-        ['openrouter', 'siliconflow', 'aihubmix', '302ai', 'vercel', 'zenmux', 'opencode-go'],
+        ['openrouter', 'siliconflow', 'aihubmix', '302ai', 'vercel', 'zenmux', 'opencode'],
       );
       await platforms.scrollIntoViewIfNeeded();
       await page.mouse.move(30, 25);
@@ -394,9 +394,21 @@ test(
       assert.equal(profile.protocol, 'chat-completions');
       assert.ok(profile.models.some((model) => model.offeringId === offeringId));
       assert.ok(!JSON.stringify(settings).includes('local-test-'));
-      await chooseNewModelService(page, 'opencode-go', 'opencode-go');
-      assert.equal(await page.locator('#model-api-key').inputValue(), '');
+      await page.getByRole('button', { name: '添加模型服务商', exact: true }).click();
+      await platforms.locator('[data-vendor-id="opencode"]').click();
+      const zenCard = page.locator('.settings-channel-card[data-provider-id="opencode"]');
+      const goCard = page.locator('.settings-channel-card[data-provider-id="opencode-go"]');
+      await zenCard.waitFor();
+      assert.equal(await options.count(), 2);
+      assert.match(await zenCard.innerText(), /OpenCode Zen（按量付费）/);
+      assert.match(await goCard.innerText(), /OpenCode Go（订阅套餐）/);
+      await zenCard.click();
       const endpoint = page.locator('#model-base-url');
+      assert.equal(await endpoint.inputValue(), 'https://opencode.ai/inference/openai/v1');
+      await page.locator('#model-api-key').fill('local-test-zen');
+      await page.locator('.settings-model-back').click();
+      await goCard.click();
+      assert.equal(await page.locator('#model-api-key').inputValue(), '');
       const goURL = 'https://opencode.ai/inference/go';
       assert.equal(await endpoint.inputValue(), `${goURL}/openai/v1`);
       for (const protocol of ['anthropic', 'responses', 'chat-completions']) {
@@ -418,7 +430,26 @@ test(
       assert.equal(go?.protocol, 'chat-completions');
       assert.equal(go?.baseURL, `${goURL}/openai/v1`);
       assert.ok(go?.models.some((model) => model.offeringId === fast));
-      assert.ok(!JSON.stringify(updated).includes('local-test-'));
+      await chooseNewModelService(page, 'opencode', 'opencode');
+      assert.equal(await page.locator('#model-api-key').inputValue(), 'local-test-zen');
+      await page.locator('.settings-protocol-option[data-protocol="anthropic"]').click();
+      assert.equal(await endpoint.inputValue(), 'https://opencode.ai/inference/anthropic/v1');
+      await page.getByRole('button', { name: '添加模型', exact: true }).click();
+      const zenFast = 'opencode/kimi-k3.1-pro-fast';
+      await dialog.locator(`[role="switch"][data-offering-id="${zenFast}"]`).check();
+      await dialog.getByRole('button', { name: '完成', exact: true }).click();
+      await page.getByRole('button', { name: '保存设置', exact: true }).click();
+      await waitForModelProfileCount(page, 3);
+      const saved = await page.evaluate(() => window.limea.getModelSettings());
+      const zen = saved.profiles.find((item) => item.providerId === 'opencode');
+      assert.equal(zen?.protocol, 'anthropic');
+      assert.equal(zen?.baseURL, 'https://opencode.ai/inference/anthropic/v1');
+      assert.ok(zen?.models.some((model) => model.offeringId === zenFast));
+      assert.deepEqual(
+        saved.profiles.find((item) => item.providerId === 'opencode-go'),
+        go,
+      );
+      assert.ok(!JSON.stringify(saved).includes('local-test-'));
     } finally {
       await application?.close();
       await rm(userData, { recursive: true, force: true, maxRetries: 8, retryDelay: 200 });

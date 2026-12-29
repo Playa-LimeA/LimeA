@@ -501,7 +501,16 @@ async function main(): Promise<void> {
     const existing = new Set(previous.models.map((model) => model.id));
     const conflict = models.find((model) => existing.has(model.id));
     if (conflict) throw new Error(`模型 ${conflict.id} 已存在，请用全量构建复核共享模型`);
-    providers.push(...previous.providers);
+    // 单渠道平台扩展为多渠道时，只同步本次新增平台的分组，保留既有渠道 ID 和端点。
+    const addedPlatforms = new Set(providers.filter((p) => p.aggregator).map((p) => p.vendor));
+    for (const provider of previous.providers) {
+      const vendor = VENDOR_BY_PROVIDER[provider.id];
+      providers.push(
+        provider.aggregator && vendor && addedPlatforms.has(vendor)
+          ? { ...provider, vendor }
+          : provider,
+      );
+    }
     models.push(...previous.models);
     offerings.push(...previous.offerings);
   } else {

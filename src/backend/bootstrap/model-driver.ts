@@ -476,7 +476,7 @@ export async function createModelDriver(
       const {
         // 没有宿主会话的单次调用也要在重试前固定标识，不能随每次绑定重建。
         sessionId = dependencies.sessionId ??
-          (provider?.id === 'opencode-go' ? randomUUID() : undefined),
+          (provider?.vendor === 'opencode' ? randomUUID() : undefined),
         tools: requestedTools,
         workspaceRoot,
         attemptLifecycle: _lifecycle,

@@ -56,7 +56,7 @@ LimeA 用同一套会话、工具与运行内核对接多家供应商的模型�
 | DeepSeek            | Responses 返回原始思考正文；Anthropic 协议的图片按文件上传；工具选择 `none` 的结论保持未知                                                                                                                                                                                                                                                                                                 |
 | Anthropic           | 官方渠道的提示缓存需要显式断点；兼容该协议的其他厂商与自定义地址不加标记，逐个实测后再开放                                                                                                                                                                                                                                                                                                 |
 
-[OpenCode Go](https://opencode.ai/docs/console/go/) 面向编程智能体。只向 [Go 官方协议地址](https://opencode.ai/docs/console/harnesses) 发送 `User-Agent: LimeA` 和 `x-opencode-session`。适配器用带渠道前缀的本地会话标识计算 SHA-256 摘要，截取前 32 个十六进制字符作为路由标识主体，跨轮和重试保持一致。独立任务使用随机标识，在同一任务重试时复用。凭据和档案不保存路由标识。
+OpenCode 的 [Zen 按量付费渠道](https://opencode.ai/docs/console/models/) 使用 `/inference`，[Go 套餐](https://opencode.ai/docs/console/go/) 使用 `/inference/go`。只向[当前渠道的官方协议地址](https://opencode.ai/docs/console/harnesses)发送 `User-Agent: LimeA` 和 `x-opencode-session`。适配器用带渠道前缀的本地会话标识计算 SHA-256 摘要，截取前 32 个十六进制字符作为路由标识主体，同一渠道跨轮和重试保持一致，Zen 和 Go 各自独立。自定义地址和跨渠道地址不附加这两个请求头。独立任务使用随机标识，在同一任务重试时复用。凭据和档案不保存路由标识。
 
 MiniMax 托管的 DeepSeek-Flash 在 Anthropic 兼容端点上按 SDK 约定发送 `output_config.effort`，该端点是否接受这个字段尚待实测；需要确认时用 `pnpm smoke:models` 走一遍。
 

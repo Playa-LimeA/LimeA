@@ -491,7 +491,7 @@ test('聚合平台各协议按预设发送完整模型 ID 和对应渠道的凭�
   const vendors = listModelServices().filter((vendor) => vendor.aggregator);
   assert.deepEqual(
     vendors.map((v) => v.vendorId),
-    ['openrouter', 'siliconflow', 'aihubmix', '302ai', 'vercel', 'zenmux', 'opencode-go'],
+    ['openrouter', 'siliconflow', 'aihubmix', '302ai', 'vercel', 'zenmux', 'opencode'],
   );
   const paths = {
     'chat-completions': 'chat/completions',
@@ -506,8 +506,10 @@ test('聚合平台各协议按预设发送完整模型 ID 和对应渠道的凭�
     '302ai': 'https://api.302.ai/v1',
     vercel: 'https://ai-gateway.vercel.sh/v1',
     zenmux: 'https://zenmux.ai/api/v1',
+    opencode: 'https://opencode.ai/inference/openai/v1',
     'opencode-go': 'https://opencode.ai/inference/go/openai/v1',
   };
+  const zenSessions = new Set<string>();
   const goSessions = new Set<string>();
   for (const channel of vendors.flatMap((vendor) => vendor.channels)) {
     const id = channel.providerId;
@@ -530,6 +532,7 @@ test('聚合平台各协议按预设发送完整模型 ID 和对应渠道的凭�
       }
       const messageRoots: Record<string, string> = {
         zenmux: 'https://zenmux.ai/api/anthropic/v1',
+        opencode: 'https://opencode.ai/inference/anthropic/v1',
         'opencode-go': 'https://opencode.ai/inference/go/anthropic/v1',
       };
       const root = protocol === 'anthropic' ? (messageRoots[id] ?? roots[id]) : roots[id];
@@ -545,10 +548,10 @@ test('聚合平台各协议按预设发送完整模型 ID 和对应渠道的凭�
             assert.equal(headers.get('authorization'), bearer ? `Bearer ${apiKey}` : null);
             assert.equal(headers.get('x-api-key'), bearer ? null : apiKey);
             const session = headers.get('x-opencode-session');
-            if (id === 'opencode-go') {
+            if (id === 'opencode-go' || id === 'opencode') {
               assert.equal(headers.get('user-agent'), 'LimeA');
               assert.ok(session && /^ses_[0-9a-f]{32}$/.test(session));
-              goSessions.add(session);
+              (id === 'opencode' ? zenSessions : goSessions).add(session);
             } else {
               assert.equal(session, null);
             }
@@ -569,14 +572,16 @@ test('聚合平台各协议按预设发送完整模型 ID 和对应渠道的凭�
     }
   }
   assert.equal(goSessions.size, 1, '同一会话切换三个协议后仍复用路由标识');
+  assert.equal(zenSessions.size, 1);
+  assert.notDeepEqual(zenSessions, goSessions, 'Zen 与 Go 的会话标识分别生成');
 });
 
-test('OpenCode Go 在不同会话之间隔离路由，自定义地址不附加专用头', async () => {
-  const request = async (sessionId?: string, baseURL?: string) => {
+test('OpenCode 在不同会话之间隔离路由，跨套餐地址和自定义网关不附加专用头', async () => {
+  const request = async (providerId: string, sessionId?: string, baseURL?: string) => {
     const binding = createModelBinding(
       {
-        offeringId: 'opencode-go/kimi-k3.1-pro-fast',
-        apiKey: 'test-only-go',
+        offeringId: `${providerId}/kimi-k3.1-pro-fast`,
+        apiKey: 'test-only-opencode',
         ...(baseURL ? { baseURL } : {}),
       },
       {
@@ -596,13 +601,21 @@ test('OpenCode Go 在不同会话之间隔离路由，自定义地址不附加�
     );
     return (await generateText({ model: binding.model, prompt: '测试', maxRetries: 0 })).text;
   };
-  const first = await request('session-a');
-  assert.match(first, /^ses_[0-9a-f]{32}$/);
-  assert.equal(await request('session-a'), first);
-  assert.notEqual(await request('session-b'), first);
-  assert.notEqual(await request(), await request());
-  assert.equal(await request('session-a', 'https://opencode.ai/inference/openai/v1'), 'custom');
-  assert.equal(await request('session-a', 'https://example.test/inference/go/openai/v1'), 'custom');
+  for (const [id, otherURL] of [
+    ['opencode-go', 'https://opencode.ai/inference/openai/v1'],
+    ['opencode', 'https://opencode.ai/inference/go/openai/v1'],
+  ] as const) {
+    const first = await request(id, 'session-a');
+    assert.match(first, /^ses_[0-9a-f]{32}$/);
+    assert.equal(await request(id, 'session-a'), first);
+    assert.notEqual(await request(id, 'session-b'), first);
+    assert.notEqual(await request(id), await request(id));
+    assert.equal(await request(id, 'session-a', otherURL), 'custom');
+    assert.equal(
+      await request(id, 'session-a', 'https://example.test/inference/go/openai/v1'),
+      'custom',
+    );
+  }
 });
 
 test('千问与百炼在厂商区相邻，两种协议均请求所选平台的域名', async () => {
@@ -645,6 +658,7 @@ test('按地区和套餐保留独立渠道的协议地址，不按厂商折叠�
   const vendors = listModelServices();
   const channels = vendors.flatMap((vendor) => vendor.channels);
   const groups: [string, string[]][] = [
+    ['opencode', ['opencode', 'opencode-go']],
     ['bytedance', ['volcengine', 'volcengine-coding-plan', 'volcengine-agent-plan']],
     ['alibaba', ['alibaba', 'alibaba-cn']],
     ['alibaba', ['alibaba-coding-plan', 'alibaba-coding-plan-cn']],

@@ -56,7 +56,7 @@ const brandIcons: Record<string, BrandIconAsset> = {
   '302ai': { src: ai302 },
   vercel: { src: vercel, monochrome: true },
   zenmux: { src: zenmux, monochrome: true },
-  'opencode-go': { src: opencode, monochrome: true },
+  opencode: { src: opencode, monochrome: true },
 };
 
 export interface ModelVendorIconProps extends BrandIconAppearance {

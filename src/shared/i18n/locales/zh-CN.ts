@@ -3261,6 +3261,8 @@ export const zhCN = {
     modelAggregators: '聚合平台',
     chooseChannel: '选择套餐或接口',
     channelCount: '{{count}} 个套餐或接口',
+    payAsYouGoChannel: '{{name}}（按量付费）',
+    subscriptionChannel: '{{name}}（订阅套餐）',
     existingProfiles: '已有 {{count}} 个档案',
     protocolPreset: '目录已收录此协议的接口地址',
     reasoningTag: '支持推理',

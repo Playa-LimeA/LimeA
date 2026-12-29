@@ -2,7 +2,7 @@
 
 模型目录在本仓库的 `packages/model-catalog` 内维护，包名仍为 `@limea/model-catalog`。应用通过包名引用公开入口；规则、生成脚本、快照校验和目录测试都随包提交，不再跨仓库同步，也不复制第二份源码。
 
-当前快照 `2026-12-29+824c0e55+meta.29d93638+aggregators.29d93638+opencode-go.29d93638` 包含 40 个渠道、257 个模型、1051 条渠道调用记录。过滤非语言模型及已弃用、已退役的记录后，可选项为 913 条。各渠道的协议根地址仍表示原样交给对应 AI SDK 适配器的 baseURL，不自行追加协议路径。`pnpm build:model-catalog` 把 `packages/model-catalog/src` 编译到该包的 `dist`，`dev`、`typecheck`、`build` 会先执行这一步；运行时不读取源码目录，也不在启动阶段刷新 models.dev（模型元数据来源）。
+当前快照 `2026-12-29+824c0e55+meta.29d93638+aggregators.29d93638+opencode-go.29d93638+opencode.29d93638` 包含 41 个渠道、257 个模型、1114 条渠道调用记录。过滤非语言模型及已弃用、已退役的记录后，可选项为 976 条。各渠道的协议根地址仍表示原样交给对应 AI SDK 适配器的 baseURL，不自行追加协议路径。`pnpm build:model-catalog` 把 `packages/model-catalog/src` 编译到该包的 `dist`，`dev`、`typecheck`、`build` 会先执行这一步；运行时不读取源码目录，也不在启动阶段刷新 models.dev（模型元数据来源）。
 
 上游数据变化时在该包内重新生成：`pnpm --filter @limea/model-catalog refresh:catalog` 更新快照，`validate` 校验，再随应用一起复查。被移除的旧档案项保留其参数和凭据，仍可读取、移除或替换；不会自动选用其他模型，目录已不存在的调用不能发送。
 
@@ -118,11 +118,16 @@ MiniMax 与 DeepSeek 的 Responses 接口通过 `response.reasoning_text.delta` 
 
 已有档案继续使用保存的地址。拆分前未填写地址的百炼中国站聊天补全档案继续连接当时的千问域名。要改用百炼地址，可在核实密钥后恢复预设并保存。
 
-同一页的「聚合平台」分组提供 OpenRouter、硅基流动、AIHubMix、302.AI、Vercel AI Gateway、ZenMux 和 OpenCode Go。选择硅基流动后按密钥所属站点进入中国站或国际站。选择平台后可在「添加模型」中搜索模型名或平台模型 ID。各平台的可选模型数及协议预设见[聚合平台清单](../../packages/model-catalog/docs/模型清单.md#聚合平台)。
+同一页的「聚合平台」分组提供 OpenRouter、硅基流动、AIHubMix、302.AI、Vercel AI Gateway、ZenMux 和 OpenCode。选择硅基流动后按密钥所属站点进入中国站或国际站。选择平台后可在「添加模型」中搜索模型名或平台模型 ID。各平台的可选模型数及协议预设见[聚合平台清单](../../packages/model-catalog/docs/模型清单.md#聚合平台)。
 
-使用 [OpenCode Go](https://opencode.ai/docs/console/go/) 时，选择「聚合平台 → OpenCode Go」，填入已开通 Go 的工作区密钥。该套餐面向编程智能体，默认使用 Chat Completions。选择 Responses 或 Anthropic Messages 时，应用会切换到对应的 [Go 套餐地址](https://opencode.ai/docs/console/harnesses)。模型能否使用还取决于工作区的地区和隐私设置。
+在「聚合平台 → OpenCode」中，按计费方式选择渠道。
 
-厂商、渠道名称及可选模型来自固定版本的模型目录，当前包含 13 个厂商和 7 个聚合平台，共 40 个渠道。同一厂商的不同渠道分别配置，也可以保存同一渠道的多套连接。`sdkPackage` 记录上游 SDK 包名，`runnableProtocols` 表示应用已安装的三个适配器，不宣称每个渠道都提供三个端点。档案存在有效模型与所选协议地址时允许选用；地址来自目录或用户明确配置，实际连通仍由模型请求验证。
+- [OpenCode Zen（按量付费）](https://opencode.ai/docs/console/models/) 使用工作区余额，官方文档中称为 Console Models。
+- [OpenCode Go（订阅套餐）](https://opencode.ai/docs/console/go/) 面向编程智能体，使用已开通 Go 的工作区密钥。
+
+两个渠道都默认使用 Chat Completions。切换到 Responses 或 Anthropic Messages 时，应用按当前渠道填入[官方协议地址](https://opencode.ai/docs/console/harnesses)。两种渠道各自保存档案，LimeA 不会在请求失败时切换计费方式。已有 Go 档案仍使用原渠道和保存的地址。实际模型权限取决于工作区设置。
+
+厂商、渠道名称及可选模型来自固定版本的模型目录，当前包含 13 个厂商和 7 个聚合平台，共 41 个渠道。同一厂商的不同渠道分别配置，也可以保存同一渠道的多套连接。`sdkPackage` 记录上游 SDK 包名，`runnableProtocols` 表示应用已安装的三个适配器，不宣称每个渠道都提供三个端点。档案存在有效模型与所选协议地址时允许选用；地址来自目录或用户明确配置，实际连通仍由模型请求验证。
 
 可选模型按目录的 `releasedAt`（模型发布日期）从新到旧稳定排序，缺失或无效日期排到末尾，同一日期保留目录原顺序。添加模型弹窗、档案内模型清单与聊天模型选择使用统一目录顺序；展示排序不修改已有默认模型、参数或持久化清单顺序。
 
@@ -184,7 +189,7 @@ pnpm test:model-settings
 
 仅更新手工渠道与协议地址时，执行 `pnpm --filter @limea/model-catalog build:catalog --sync-local`，接着执行 `pnpm --filter @limea/model-catalog validate`。这会从已提交的本地快照复用上游模型和调用记录，保留上游摘要。新增上游模型或修改上游模型的能力规则时仍需完整生成目录。
 
-新增独立渠道时，可以在登记厂商规则后执行 `pnpm --filter @limea/model-catalog run build:catalog --add-provider=<渠道标识>`。此模式保留原快照数据，在摘要后记录新增渠道及上游摘要。已有渠道和共用模型标识需要全量构建后复核。
+新增独立渠道时，可以在登记厂商规则后执行 `pnpm --filter @limea/model-catalog run build:catalog --add-provider=<渠道标识>`。此模式保留原快照数据，在摘要后记录新增渠道及上游摘要。增量添加同一聚合平台的第二个渠道时，已有渠道只同步所属平台标识。例如新增 Zen 后，Go 的渠道标识仍是 `opencode-go`，两者都归入 `opencode`。更新已有渠道内容或修改模型定义时需全量构建后复核。
 
 从未含聚合平台的快照一次性追加整组时，用 `pnpm --filter @limea/model-catalog run build:catalog --add-aggregators`。构建按 `canonical_model_id` 匹配已有可用语言模型，聚合渠道只新增调用记录。重复添加、缺少上游平台或某个平台没有可用的正式模型都会在写入前报错。
 

@@ -3457,6 +3457,8 @@ export const enUS = {
     modelAggregators: 'Model aggregators',
     chooseChannel: 'Choose a plan or endpoint',
     channelCount: '{{count}} plans or endpoints',
+    payAsYouGoChannel: '{{name}} (pay as you go)',
+    subscriptionChannel: '{{name}} (subscription)',
     existingProfiles: '{{count}} existing profiles',
     protocolPreset: 'The catalog has an endpoint for this protocol',
     reasoningTag: 'Supports reasoning',

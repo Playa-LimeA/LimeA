@@ -52,6 +52,7 @@ test('聚合平台仅给已有可用语言模型增加渠道，保留平台自�
       '302ai',
       'vercel',
       'zenmux',
+      'opencode',
       'opencode-go',
     ],
   );
@@ -90,6 +91,24 @@ test('聚合平台仅给已有可用语言模型增加渠道，保留平台自�
   assert.equal(fast?.modelId, 'moonshotai/kimi-k3.1-pro');
   assert.equal(fast?.id, 'opencode-go/kimi-k3.1-pro-fast');
   assert.ok(!go.some((o) => o.apiModelId === 'glm-5.2'), '不引入已弃用的套餐模型');
+});
+
+test('OpenCode Zen 和 Go 同属一个平台，保留独立的模型标识与渠道清单', () => {
+  const channels = listProviders().filter((p) => p.vendor === 'opencode');
+  assert.deepEqual(
+    channels.map((p) => [p.id, p.name]),
+    [
+      ['opencode', 'OpenCode Zen'],
+      ['opencode-go', 'OpenCode Go'],
+    ],
+  );
+  const zen = findOfferings({ providerId: 'opencode' });
+  const go = findOfferings({ providerId: 'opencode-go' });
+  const model = 'kimi-k3.1-pro-fast';
+  assert.equal(zen.find((o) => o.id === `opencode/${model}`)?.modelId, 'moonshotai/kimi-k3.1-pro');
+  assert.ok(go.some((o) => o.id === `opencode-go/${model}`));
+  assert.ok(zen.some((o) => o.apiModelId === 'deepseek-v4.1-flash-free'));
+  assert.ok(!go.some((o) => o.apiModelId === 'deepseek-v4.1-flash-free'));
 });
 
 test('Meta 官方入口提供 Muse 系列和三种协议，推理可调且不能关闭', () => {

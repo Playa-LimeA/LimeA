@@ -46,7 +46,7 @@ export interface ModelConnection {
 
 export interface ModelFactoryDependencies {
   fetch?: OpenAICompatibleProviderSettings['fetch'];
-  /** 宿主会话标识只参与官方 Go 端点的路由摘要，不写进档案、消息或请求正文。 */
+  /** 宿主会话标识只参与 OpenCode 官方端点的路由摘要，不写进档案、消息或请求正文。 */
   sessionId?: string;
   /**
    * 提示缓存总开关。默认关闭：官方接口实测净输入成本下降前不改变请求。
@@ -236,11 +236,15 @@ function createDynamicResolvedModel(
 }
 
 /** SDK 会覆盖供应商设置中的 User-Agent，在最终发送前标明客户端和不透明的会话标识。 */
-function withOpenCodeGoSession(
+function withOpenCodeSession(
   fetch: NonNullable<ModelFactoryDependencies['fetch']>,
+  providerId: string,
   sessionId: string = randomUUID(),
 ): NonNullable<ModelFactoryDependencies['fetch']> {
-  const digest = createHash('sha256').update('limea:opencode-go:').update(sessionId).digest('hex');
+  const digest = createHash('sha256')
+    .update(`limea:${providerId}:`)
+    .update(sessionId)
+    .digest('hex');
   return (input, init) => {
     const headers = new Headers(
       init?.headers ?? (input instanceof Request ? input.headers : undefined),
@@ -395,9 +399,9 @@ export function createModelBinding(
   let vendorFetch = dependencies.fetch ?? globalThis.fetch;
   // MiniMax 的工具参数不接受顶层联合 schema，三个协议共用同一处修正。
   if (channel.vendor === 'minimax') vendorFetch = withMinimaxToolSchemas(vendorFetch);
-  // 只向官方套餐地址发送 Go 专用会话头，自定义网关使用原协议。
-  if (channel.id === 'opencode-go' && baseURL === channel.protocolBaseURLs?.[config.protocol])
-    vendorFetch = withOpenCodeGoSession(vendorFetch, dependencies.sessionId);
+  // Zen 与 Go 各自匹配本渠道的官方地址，跨渠道或自定义地址不附带会话标识。
+  if (channel.vendor === 'opencode' && baseURL === channel.protocolBaseURLs?.[config.protocol])
+    vendorFetch = withOpenCodeSession(vendorFetch, channel.id, dependencies.sessionId);
   let model: LanguageModel;
   let protocol: ModelBinding['protocol'];
   let responsesProvider: ReturnType<typeof createOpenAI> | undefined;

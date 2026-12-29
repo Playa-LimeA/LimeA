@@ -50,6 +50,11 @@ function VendorGroup({
   if (!vendors.length) return null;
   const profileCount = (providerId: string) =>
     profiles.filter((profile) => profile.providerId === providerId).length;
+  const channelLabel = ({ providerId, name }: ModelServiceVendor['channels'][number]) => {
+    if (providerId === 'opencode') return t('settings.payAsYouGoChannel', { name });
+    if (providerId === 'opencode-go') return t('settings.subscriptionChannel', { name });
+    return name;
+  };
   return (
     <section className="settings-vendor-group">
       <h2>{title}</h2>
@@ -107,7 +112,7 @@ function VendorGroup({
                 >
                   <ModelVendorIcon vendorId={selectedVendor.vendorId} size="var(--ui-icon-xl)" />
                   <span className="settings-channel-card-copy">
-                    <span>{channel.name}</span>
+                    <span>{channelLabel(channel)}</span>
                     <small>
                       {[
                         t('settings.availableModels', { count: channel.models.length }),
