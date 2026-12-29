@@ -1,0 +1,66 @@
+// dsh-cua-windows 0.4.0-rc.1, signed win-x64 build ffc697bec91f2534da31a64de8202ae0f2deae60
+export const files = {
+  'cs/System.CommandLine.resources.dll':
+    '6f9d0520cf8da404cf88a7ebf93adf2bbeff6c727f6a07f2d03b646b5501df6a',
+  'CuaProtocol.dll': 'd0a3509fb92aaca27b34285fbe0ee8c390227e2194ab80a52cc24600b527bc40',
+  'de/System.CommandLine.resources.dll':
+    'fdd1cd573a92820baa9a37fbbe5b69af3c449426fc8a01e7a8808d374f540e48',
+  'dsh-cua-windows.exe': 'd8c61bc2be384495e10e3dd5d1f8d911ceb5c4c0c2612b55c65d95eef534ec3e',
+  'dsh-cua-windows.exe.config': '0ccac3815cd0cf1e22e4ddd6fb634c6866d7aa7a02a136e1f0b035b4fb0740ff',
+  'es/System.CommandLine.resources.dll':
+    'd68f0101f83f95295ddb5f46c9db4bf22298c42435174aaa880fde754aad4b98',
+  'fr/System.CommandLine.resources.dll':
+    '822adcffa73fa1ad3cf96dd2ffb3cf77cd2117276b10373d7bfc81067c769747',
+  'Humanizer.dll': '545f7dbe75f4c8a99ac308454831f54a584aa7eedb4b9b663a700ea50eec3981',
+  'it/System.CommandLine.resources.dll':
+    '0a4ffedf777779df7230737ac12d269926e512c9b7553d5f88fa3625fb10cb6b',
+  'ja/System.CommandLine.resources.dll':
+    '2de2bc17364a08a5e0bd1779fa4d4f434932b64cde546811a3076522a4e3154f',
+  'Json.More.dll': 'e0d1dde6fae5f00e7db96d968d28105b8e013d8e63b909bce1f82a8baede50cd',
+  'JsonPointer.Net.dll': 'b0aa36e6615aaad73af5f32ff6bb1028ef0fb05c96a3682a0da7c62ac0a75b71',
+  'JsonSchema.Net.dll': '9377fbaa07146bc17f42669da7e288119302567245bcfacb3975b9ac19371448',
+  'ko/System.CommandLine.resources.dll':
+    '93ee9c6677f480e00cfb02851a7abcbe0ccb17be99b784ff2864835fb6508ed7',
+  'Microsoft.Bcl.AsyncInterfaces.dll':
+    '5ec1d4c6bd9c232a3124015b254a80968305782ae7d26bfe3638e52d1b1a939d',
+  'Microsoft.WindowsAPICodePack.Core.dll':
+    '422d8c18ddbbd012bae6eab85a8bb8d0241a037833d63098deb64b0558934b61',
+  'Microsoft.WindowsAPICodePack.dll':
+    'e139526ea142a2ebce7f88af90d02c0371dabb2866670d3a5792e4804a27c544',
+  'Microsoft.WindowsAPICodePack.ExtendedLinguisticServices.dll':
+    '38f1d4585f76647f0467a09acfe9ac18fe80bd78501c3bb8bcacc4dd17bfe3e3',
+  'Microsoft.WindowsAPICodePack.Sensors.dll':
+    '8d656e035954252d4d234063adf7ec1cd319a71ca1f9736384e8709969cb5c39',
+  'Microsoft.WindowsAPICodePack.Shell.dll':
+    'df6c874b13053b72b0e79571b96e7bc7baa8c1bac8eac89e7a98a188f2f13c22',
+  'Microsoft.WindowsAPICodePack.ShellExtensions.dll':
+    'e8525f42b1559b8c19b5e290337c4fbafa93a3844f1e0df163dc5e2262b71189',
+  'pl/System.CommandLine.resources.dll':
+    'b95b4ba367ede838d2dbe28ae17012a4fce5a57e0879f5434fabe30050aa1bd8',
+  'pt-BR/System.CommandLine.resources.dll':
+    'dd37548357b2b243656e1bb8c649143df08d605ed9d3f54b48fad6ac035a8b72',
+  'ru/System.CommandLine.resources.dll':
+    '2f2c709be53fc04b9bc3a877fa9103ec44e448e2a4292624172c579ca60c5c19',
+  'System.Buffers.dll': '2d78d770c9cb997199154ae8c018b9f1d1efbc86729f7264dde6dbad2a12cac3',
+  'System.Collections.Immutable.dll':
+    '3ed2aaec4942b8dae5e1b4c2cf204f3f38033b436d656607ef1571e778453ee0',
+  'System.CommandLine.dll': '567da5a7489c3c935b28d2f42170a1dd3b87fb6b251cd6408e91941e4127bcfe',
+  'System.ComponentModel.Annotations.dll':
+    '04113c8549185519f3202790ceb23df609644872b9c249a56d2bcf59566102c4',
+  'System.IO.Pipelines.dll': 'fe8a96be0e0516fd83f6f0469284ff1b97f22d6555fd70a120aed4dc347da1d5',
+  'System.Memory.dll': 'd5e8e4866f9cfa66f7765660f84b210198893e55335487afe5ebda342c0e913d',
+  'System.Numerics.Vectors.dll': '20c2fa81b8c70d651099d762954f285fd4f942e63b2d7217c145dab8d4b2f4c9',
+  'System.Runtime.CompilerServices.Unsafe.dll':
+    '08cbd7278b66f1e68425a82d4b97181a4130d93e3dd91831407aba7212ccdacf',
+  'System.Text.Encodings.Web.dll':
+    '9725f15a977f9592955c0f8fd06ad6903deed081c222c89ef232d5b7c3525c7c',
+  'System.Text.Json.dll': '3dbe6d82ccd63aad9f5aaa2369999aa4f40bbca8d7b4be9a862ed8ff477ba8e8',
+  'System.Threading.Tasks.Extensions.dll':
+    'af4e13ef418fd89b432de20cd1dfb7fa10a7179c8dd049c9856316e50c5949ca',
+  'tr/System.CommandLine.resources.dll':
+    'ae0fa2815e727bc3cd92bdb8d2e5f9010a900f06db96007aa7b7123847836d0b',
+  'zh-Hans/System.CommandLine.resources.dll':
+    '2d58e97e1d21cba1e59835ffd48c0c61d7e7920fe04fbf4c439c8e54eb7ef72c',
+  'zh-Hant/System.CommandLine.resources.dll':
+    '0535502be6511e488374c9cffe5402cfef4837ebf304ad300b73f91b0a8c983c',
+} as const;

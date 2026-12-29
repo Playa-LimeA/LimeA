@@ -47,3 +47,7 @@
 
 # This executed historical SQL includes two trailing blank lines in its frozen digest.
 /tests/fixtures/0054_context_archive.initial.sql whitespace=-blank-at-eof
+
+# The signed Computer Use distribution is verified byte-for-byte at runtime.
+/resources/computer-use/win-x64/** binary
+/resources/game-input/win-x64/** binary

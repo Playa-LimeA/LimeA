@@ -44,6 +44,12 @@ extraResources:
   - from: resources/app-icons
     to: app-icons
 win:
+  extraResources:
+    - from: resources/game-input/win-x64
+      to: game-input/win-x64
+      filter: [LimeAGame.exe]
+    - from: resources/computer-use/win-x64
+      to: computer-use/win-x64
   icon: resources/app-icons/DeepSeek.ico
   target: nsis
   # 仅用于生成 app-update.yml 和 latest.yml。运行时始终使用签名清单提供者。

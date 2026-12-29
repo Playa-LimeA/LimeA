@@ -1,3 +1,6 @@
+import { gameInputSha256 } from '../src/main/computer/game-integrity.ts';
+import { createHash } from 'node:crypto';
+import { files as computerFiles } from '../src/main/computer/dsh/integrity.ts';
 import assert from 'node:assert/strict';
 import { mkdtemp, realpath, unlink, rmdir, writeFile } from 'node:fs/promises';
 import { existsSync, readFileSync } from 'node:fs';
@@ -14,6 +17,31 @@ test(
   () => {
     const packageDirectory = resolve(process.env.LIMEA_TEST_PACKAGE_DIR ?? 'release/win-unpacked');
     const archive = resolve(packageDirectory, 'resources/app.asar');
+    assert.equal(
+      createHash('sha256')
+        .update(
+          readFileSync(
+            join(packageDirectory, 'resources', 'game-input', 'win-x64', 'LimeAGame.exe'),
+          ),
+        )
+        .digest('hex'),
+      gameInputSha256,
+    );
+    const helperPath = join(packageDirectory, 'resources', 'computer-use', 'win-x64');
+    for (const [name, digest] of Object.entries(computerFiles))
+      assert.equal(
+        createHash('sha256')
+          .update(readFileSync(join(helperPath, name)))
+          .digest('hex'),
+        digest,
+        name,
+      );
+    assert.equal(existsSync(join(helperPath, 'dsh-app-cast-helper.exe')), false);
+    for (const name of ['Computer-Use-Windows.txt', 'DeepSeek-Harness-LICENSE.txt'])
+      assert.deepEqual(
+        extractFile(archive, join('LICENSES', name)),
+        readFileSync(join('LICENSES', name)),
+      );
     const duplicates = listPackage(archive, { isPack: false }).filter((entry) =>
       /[\\/]node_modules[\\/](?:antd|lucide-react|mermaid)$/.test(entry),
     );

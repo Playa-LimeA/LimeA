@@ -45,6 +45,10 @@ Microsoft MXC
                   适配到 src/infrastructure/images/dsh；SharedRequest 适配到 src/shared/async/shared-request.ts；
                   request-files 的文件错误识别片段用于 src/integrations/models/deepseek-image-files.ts
 修改:             使用 LimeA 类型、数据库与现有 SDK，补充请求版本缓存摘要校验；不引入 dsh 会话或插件框架
+电脑控制:         DeepSeek Harness 0.4.0-rc.1 (a27af8b2) 的 cua、cua-windows、util/error 源码，
+                  适配本地类型、进程及通信边界至 src/main/computer/dsh。Windows x64 随包携带
+                  dsh-cua-windows 0.4.0-rc.1 原生组件与依赖 (ffc697be)，不包含 DSH 聊天客户端。
+                  配套依赖的声明与条款见 LICENSES/Computer-Use-Windows.txt。
 完整声明:         LICENSES/DeepSeek-Harness-LICENSE.txt；Cordis 自身声明位于 node_modules/@deepseek-ai/cordis/LICENSE
 
 ================================================================================
