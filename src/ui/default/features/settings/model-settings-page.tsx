@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, Plus } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type {
@@ -7,11 +7,12 @@ import type {
   SaveModelSettingsInput,
 } from '../../../../shared/contracts/chat';
 import { Button } from '../../components/ui/button';
+import { ModelVendorIcon } from '../../components/model-vendor-icon';
 import { indexChannels } from './model-channel-index';
 import { ModelProfileForm } from './model-profile-form';
 import { PluginModelProfileForm } from './plugin-model-profile-form';
 import { ModelProfileList } from './model-profile-list';
-import { ModelServicePicker } from './model-service-picker';
+import { ModelChannelPicker, ModelServicePicker } from './model-service-picker';
 import { createProfileDraft, type ModelProfileDraft } from './model-profile-draft';
 
 interface ModelSettingsPageProps {
@@ -30,7 +31,7 @@ interface ModelSettingsPageProps {
 type PageView =
   | { kind: 'list' }
   | { kind: 'choose'; vendorId: string | null }
-  /** from 记录返回目标：从选择页进入的新档案返回选择页并保留已选厂商。 */
+  /** 新档案返回对应服务商的套餐页，单渠道直接返回服务商列表。 */
   | {
       kind: 'edit';
       providerId: string;
@@ -58,6 +59,34 @@ export function ModelSettingsPage({
   const [drafts, setDrafts] = useState<Record<string, ModelProfileDraft>>({});
   const [message, setMessage] = useState<'saved' | 'failed' | null>(null);
   const channels = useMemo(() => indexChannels(vendors), [vendors]);
+  const manualVendors = vendors.filter((vendor) => vendor.source !== 'plugin');
+  const selectedVendor =
+    view.kind === 'choose'
+      ? manualVendors.find(
+          (vendor) => vendor.vendorId === view.vendorId && vendor.channels.length > 1,
+        )
+      : undefined;
+  const selectedVendorId = selectedVendor?.vendorId ?? null;
+  const page = useRef<HTMLElement>(null);
+  // 服务商列表与套餐页分别记住离开时的位置，返回后恢复键盘焦点。
+  const positions = useRef(new Map<string | null, { id: string; top: number }>());
+  const rememberChoice = (id: string) => {
+    positions.current.set(selectedVendorId, { id, top: page.current?.scrollTop ?? 0 });
+  };
+  useLayoutEffect(() => {
+    const container = page.current;
+    if (!container || isLoading) return;
+    if (view.kind === 'list') positions.current.clear();
+    const previous = view.kind === 'choose' ? positions.current.get(selectedVendorId) : undefined;
+    container.scrollTop = previous?.top ?? 0;
+    if (previous) {
+      positions.current.delete(selectedVendorId);
+      const attribute = selectedVendorId ? 'data-provider-id' : 'data-vendor-id';
+      container
+        .querySelector<HTMLButtonElement>(`[${attribute}="${CSS.escape(previous.id)}"]`)
+        ?.focus({ preventScroll: true });
+    }
+  }, [view, selectedVendorId, isLoading]);
   useEffect(() => {
     setView({ kind: 'list' });
     setMessage(null);
@@ -67,6 +96,13 @@ export function ModelSettingsPage({
     setView(next);
     setMessage(null);
   };
+  const addChannel = (providerId: string) =>
+    go({
+      kind: 'edit',
+      providerId,
+      profileId: null,
+      from: { kind: 'choose', vendorId: selectedVendorId },
+    });
   const runAction = async (action: () => Promise<void>) => {
     setMessage(null);
     try {
@@ -94,14 +130,26 @@ export function ModelSettingsPage({
   const showingEditor = !isLoading && Boolean(editing && editedEntry && !editingTargetMissing);
 
   return (
-    <section aria-labelledby="model-settings-heading" className="settings-page">
+    <section aria-labelledby="model-settings-heading" className="settings-page" ref={page}>
       <div className="settings-page-content" data-view={view.kind}>
         {!showingEditor && (
           <header className="settings-page-header">
             <div className="settings-model-heading-row">
               <div>
                 <h1 id="model-settings-heading">
-                  {view.kind === 'list' ? t('chat.modelSettings') : t('settings.addService')}
+                  {selectedVendor ? (
+                    <>
+                      <ModelVendorIcon
+                        vendorId={selectedVendor.vendorId}
+                        size="var(--ui-icon-brand)"
+                      />
+                      {selectedVendor.name}
+                    </>
+                  ) : view.kind === 'list' ? (
+                    t('chat.modelSettings')
+                  ) : (
+                    t('settings.addService')
+                  )}
                 </h1>
                 {view.kind === 'list' && <p>{t('settings.modelSettingsDescription')}</p>}
               </div>
@@ -162,27 +210,35 @@ export function ModelSettingsPage({
             <Button
               className="settings-model-back"
               disabled={isSaving}
-              onClick={() => go({ kind: 'list' })}
+              onClick={() =>
+                go(selectedVendor ? { kind: 'choose', vendorId: null } : { kind: 'list' })
+              }
               size="sm"
               variant="ghost"
             >
               <ArrowLeft aria-hidden="true" />
-              {t('settings.backToProfiles')}
+              {t(selectedVendor ? 'settings.backToProviders' : 'settings.backToProfiles')}
             </Button>
-            <ModelServicePicker
-              onChannelChoose={(providerId) =>
-                go({
-                  kind: 'edit',
-                  providerId,
-                  profileId: null,
-                  from: { kind: 'choose', vendorId: view.vendorId },
-                })
-              }
-              onVendorChange={(vendorId) => setView({ kind: 'choose', vendorId })}
-              profiles={settings.profiles}
-              vendorId={view.vendorId}
-              vendors={vendors}
-            />
+            {selectedVendor ? (
+              <ModelChannelPicker
+                vendor={selectedVendor}
+                profiles={settings.profiles}
+                onChoose={(providerId) => {
+                  rememberChoice(providerId);
+                  addChannel(providerId);
+                }}
+              />
+            ) : (
+              <ModelServicePicker
+                vendors={manualVendors}
+                onChoose={(vendor) => {
+                  rememberChoice(vendor.vendorId);
+                  const single = vendor.channels.length === 1 ? vendor.channels[0] : undefined;
+                  if (single) addChannel(single.providerId);
+                  else go({ kind: 'choose', vendorId: vendor.vendorId });
+                }}
+              />
+            )}
           </>
         ) : editing && editedEntry ? (
           <>
@@ -197,7 +253,9 @@ export function ModelSettingsPage({
               {t(
                 editing.from.kind === 'list'
                   ? 'settings.backToProfiles'
-                  : 'settings.backToSelection',
+                  : editing.from.vendorId
+                    ? 'settings.backToChannels'
+                    : 'settings.backToProviders',
               )}
             </Button>
             {editedProfile?.source === 'plugin' || editedEntry.channel.source === 'plugin' ? (

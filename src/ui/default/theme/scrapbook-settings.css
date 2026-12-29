@@ -99,7 +99,6 @@
   :is(
     .settings-type-row,
     .settings-type-preview,
-    .settings-channel-picker,
     .settings-profile-section + .settings-profile-section,
     .settings-parameter-section:not(:first-child),
     .image-service-form,
@@ -212,17 +211,11 @@
   .settings-service-picker
     :is(.settings-vendor-card, .settings-channel-card)[data-variant='outline']:enabled:is(
       :hover,
-      :focus-visible,
-      [aria-pressed='true']
+      :focus-visible
     ),
   .mcp-service-card:is(:hover, :focus-within) {
     border-color: var(--primary);
     background-color: var(--accent);
-  }
-
-  .settings-service-picker .settings-vendor-card[aria-pressed='true'] {
-    --sb-sheet: var(--sb-yellow);
-    font-weight: 650;
   }
 
   .settings-service-picker

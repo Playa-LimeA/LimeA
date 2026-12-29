@@ -203,7 +203,7 @@ export interface ProviderDefinition {
   name: string;
   /** 归属厂商，用于在服务商选择页分组 */
   vendor: string;
-  /** 聚合渠道在设置页单独分组，默认走通用 Chat Completions。 */
+  /** 聚合渠道默认走通用 Chat Completions。 */
   aggregator?: boolean;
   /** AI SDK 包名，对应上游 provider.npm */
   sdkPackage: string;

@@ -35,10 +35,10 @@ async function chooseNewModelService(page, vendorId, providerId) {
   assert.equal(
     await page.locator('.settings-vendor-card').count(),
     20,
-    '选择页应展示 13 个厂商和 7 个聚合平台',
+    '选择页应统一展示 20 个服务商',
   );
   await page.locator(`.settings-vendor-card[data-vendor-id="${vendorId}"]`).click();
-  // 只有一个渠道的厂商直接进入编辑，多渠道厂商再选套餐或接口。
+  // 单渠道直接进入编辑，多渠道先选套餐或接口。
   await page.locator('.settings-model-detail, .settings-channel-card').first().waitFor();
   if ((await page.locator('.settings-model-detail').count()) === 0)
     await page.locator(`.settings-channel-card[data-provider-id="${providerId}"]`).click();
@@ -311,7 +311,7 @@ test('Meta 服务商可选 Muse 模型，切换协议并保存后重启仍可用
 });
 
 test(
-  '聚合平台单独分组，硅基流动两站独立，OpenRouter、OpenCode Zen 与 Go 可分别保存',
+  '服务商统一展示，套餐逐级返回，硅基流动两站、OpenRouter、OpenCode Zen 与 Go 独立配置',
   { timeout: 60_000 },
   async () => {
     const userData = await mkdtemp(join(tmpdir(), 'limea-aggregator-settings-'));
@@ -329,31 +329,65 @@ test(
       const page = await application.firstWindow();
       await chooseProfileLanguage(page, '简体中文');
       await page.locator('.sidebar-settings').click();
+      await page.getByRole('button', { name: '外观', exact: true }).click();
+      await page.getByRole('combobox', { name: '明暗主题' }).click();
+      await page.getByRole('option', { name: '手账', exact: true }).click();
+      await page.locator('html[data-scrapbook]').waitFor();
+      await application.evaluate(({ BrowserWindow }) =>
+        BrowserWindow.getAllWindows()[0].setSize(1484, 1026),
+      );
       await page.getByRole('button', { name: '模型设置', exact: true }).click();
       await page.getByRole('button', { name: '添加模型服务商', exact: true }).click();
-      const platforms = page.getByRole('group', { name: '聚合平台', exact: true });
-      await platforms.waitFor();
-      assert.equal(
-        await page
-          .getByRole('group', { name: '选择厂商', exact: true })
-          .locator('.settings-vendor-card')
-          .count(),
-        13,
-      );
-      assert.deepEqual(
-        await platforms
-          .locator('.settings-vendor-card')
-          .evaluateAll((cards) => cards.map((card) => card.dataset.vendorId)),
-        ['openrouter', 'siliconflow', 'aihubmix', '302ai', 'vercel', 'zenmux', 'opencode'],
-      );
-      await platforms.scrollIntoViewIfNeeded();
+      const providers = page.getByRole('group', { name: '选择服务商', exact: true });
+      const cards = providers.locator('.settings-vendor-card');
+      const options = page.locator('.settings-channel-card');
+      const backToProviders = page.getByRole('button', { name: '返回服务商列表', exact: true });
+      const backToChannels = page.getByRole('button', { name: '返回套餐或接口', exact: true });
+      await providers.waitFor();
+      const ids = await cards.evaluateAll((items) => items.map((card) => card.dataset.vendorId));
+      assert.equal(ids.length, 20);
+      assert.equal(new Set(ids).size, 20);
+      assert.ok(ids.includes('deepseek') && ids.includes('openrouter') && ids.includes('opencode'));
+      assert.equal(await page.locator('.settings-vendor-grid').count(), 1);
+      assert.equal(await options.count(), 0);
       await page.mouse.move(30, 25);
       await page.screenshot({
-        path: join(project, 'artifacts/aggregator-vendor-picker.png'),
+        path: join(project, 'artifacts/model-service-providers.png'),
         animations: 'disabled',
       });
-      await platforms.locator('[data-vendor-id="siliconflow"]').click();
-      const options = page.locator('.settings-channel-card');
+      const xiaomi = providers.locator('[data-vendor-id="xiaomi"]');
+      await xiaomi.click();
+      assert.equal(await page.locator('#model-settings-heading').innerText(), '小米 MiMo');
+      assert.equal(await page.locator('.settings-vendor-card').count(), 0);
+      assert.deepEqual(
+        await options.evaluateAll((items) => items.map((card) => card.dataset.providerId)),
+        ['xiaomi', 'xiaomi-token-plan-cn', 'xiaomi-token-plan-sgp', 'xiaomi-token-plan-ams'],
+      );
+      await page.mouse.move(30, 25);
+      await page.screenshot({
+        path: join(project, 'artifacts/model-service-xiaomi.png'),
+        animations: 'disabled',
+      });
+      await options.nth(1).click();
+      await page.locator('#model-api-key').fill('local-test-xiaomi');
+      await backToChannels.click();
+      assert.equal(await options.count(), 4);
+      assert.equal(await options.nth(1).evaluate((el) => document.activeElement === el), true);
+      await backToProviders.click();
+      assert.equal(await xiaomi.evaluate((el) => document.activeElement === el), true);
+      assert.equal(await options.count(), 0);
+      await application.evaluate(({ BrowserWindow }) =>
+        BrowserWindow.getAllWindows()[0].setSize(1280, 760),
+      );
+      await page.waitForFunction(() => window.innerHeight <= 760);
+      const panel = page.locator('.settings-page:has(#model-settings-heading)');
+      const listTop = await panel.evaluate((el) => {
+        el.scrollTop = el.scrollHeight;
+        return el.scrollTop;
+      });
+      assert.ok(listTop > 0);
+      await providers.locator('[data-vendor-id="siliconflow"]').click();
+      assert.equal(await panel.evaluate((el) => el.scrollTop), 0);
       assert.equal(await options.count(), 2);
       for (const [provider, region] of [
         ['siliconflow-cn', 'cn'],
@@ -366,9 +400,15 @@ test(
         );
         assert.equal(await page.locator('#model-api-key').inputValue(), '');
         await page.locator('#model-api-key').fill(`local-test-${region}`);
-        await page.locator('.settings-model-back').click();
+        await backToChannels.click();
       }
-      await platforms.locator('[data-vendor-id="openrouter"]').click();
+      await backToProviders.click();
+      assert.equal(await panel.evaluate((el) => el.scrollTop), listTop);
+      const openRouter = providers.locator('[data-vendor-id="openrouter"]');
+      await openRouter.click();
+      await backToProviders.click();
+      assert.equal(await options.count(), 0);
+      await openRouter.click();
       assert.equal(await page.locator('#model-api-key').inputValue(), '');
       assert.equal(
         await page.locator('#model-base-url').inputValue(),
@@ -395,7 +435,8 @@ test(
       assert.ok(profile.models.some((model) => model.offeringId === offeringId));
       assert.ok(!JSON.stringify(settings).includes('local-test-'));
       await page.getByRole('button', { name: '添加模型服务商', exact: true }).click();
-      await platforms.locator('[data-vendor-id="opencode"]').click();
+      await providers.locator('[data-vendor-id="opencode"]').click();
+      assert.equal(await cards.count(), 0);
       const zenCard = page.locator('.settings-channel-card[data-provider-id="opencode"]');
       const goCard = page.locator('.settings-channel-card[data-provider-id="opencode-go"]');
       await zenCard.waitFor();
@@ -406,7 +447,7 @@ test(
       const endpoint = page.locator('#model-base-url');
       assert.equal(await endpoint.inputValue(), 'https://opencode.ai/inference/openai/v1');
       await page.locator('#model-api-key').fill('local-test-zen');
-      await page.locator('.settings-model-back').click();
+      await backToChannels.click();
       await goCard.click();
       assert.equal(await page.locator('#model-api-key').inputValue(), '');
       const goURL = 'https://opencode.ai/inference/go';
@@ -1630,7 +1671,7 @@ test('真实 Electron 冷启动、桥接、单实例、两段式退出与正常�
               }),
             ),
           );
-          assert.deepEqual(loadedVendorIcons, Array(20).fill(true), '厂商与聚合平台图标应全部加载');
+          assert.deepEqual(loadedVendorIcons, Array(20).fill(true), '服务商图标应全部加载');
           assert.equal(await vendorCards.nth(6).getAttribute('data-vendor-id'), 'alibaba');
           assert.equal(await vendorCards.nth(7).getAttribute('data-vendor-id'), 'qwen');
           assert.equal(await vendorCards.nth(11).getAttribute('data-vendor-id'), 'xai');
