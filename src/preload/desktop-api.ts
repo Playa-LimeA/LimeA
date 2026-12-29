@@ -96,6 +96,31 @@ export function createDesktopApi(): DesktopApi {
     connectionRequest: (input) => invokeCoded(DESKTOP_IPC.connectionRequest, input),
     knowledgeRequest: (input) => invokeCoded(DESKTOP_IPC.knowledgeRequest, input),
     terminalRequest: (input) => ipcRenderer.invoke(DESKTOP_IPC.terminalRequest, input),
+    computerRequest: (input) => {
+      if (
+        input.kind === 'resume' &&
+        gesture?.eventPhase &&
+        gesture.target instanceof Element &&
+        gesture.target.closest('button[data-computer-resume]')
+      ) {
+        gesture = undefined;
+        return ipcRenderer.invoke(DESKTOP_IPC.computerRequest, input, true);
+      }
+      if (input.kind !== 'select') return ipcRenderer.invoke(DESKTOP_IPC.computerRequest, input);
+      const click = gesture;
+      gesture = undefined;
+      const button =
+        click?.eventPhase && click.target instanceof Element
+          ? click.target.closest<HTMLButtonElement>('button[data-computer-choice]')
+          : null;
+      if (!button || button.disabled || button.dataset.computerChoice !== JSON.stringify(input))
+        return Promise.reject(new Error('需要点击授权按钮'));
+      return ipcRenderer.invoke(
+        DESKTOP_IPC.computerRequest,
+        input,
+        button.dataset.computerGrant === 'full',
+      );
+    },
     browserRequest: (input) => invokeCoded(DESKTOP_IPC.browserRequest, input),
     browserMount: (input) => invokeCoded(DESKTOP_IPC.browserMount, input),
     listPluginMarket: () => ipcRenderer.invoke(DESKTOP_IPC.pluginMarketList),

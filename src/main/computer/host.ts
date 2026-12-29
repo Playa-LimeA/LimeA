@@ -1,0 +1,666 @@
+import { app, dialog, globalShortcut, powerMonitor, type BrowserWindow } from 'electron';
+import { createHash, randomUUID } from 'node:crypto';
+import { createDesktopController, type DesktopSelection } from './desktop-controller.ts';
+import { desktopCapture } from './desktop-frame.ts';
+import { desktopInput } from './desktop-input.ts';
+import { displayLayout, desktopBar } from './desktop-bar.ts';
+import {
+  computerModelRoute,
+  resolveEffectiveModelInfo,
+} from '../../integrations/models/effective-model.ts';
+import type { ChatModelConnection } from '../../application/conversations/chat-service.ts';
+import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { release } from 'node:os';
+import {
+  desktopRequest,
+  shortcuts,
+  type ComputerHostRequest,
+  type ComputerPreferences,
+  type ComputerView,
+} from '../../shared/contracts/computer-use.ts';
+import type { ComputerStore } from '../../application/ports/computer-store.ts';
+import type { StartChatRunInput } from '../../shared/contracts/chat.ts';
+import { verifyCandidate, openGame } from './game-input.ts';
+import { visualConfirmation } from './visual-confirm.ts';
+import { createController, type Selection } from './controller.ts';
+import { windowProbe, type WindowTarget } from './windows.ts';
+import { openNative, clearComputerCache } from './native.ts';
+
+interface Options {
+  parent(): BrowserWindow | undefined;
+  connection(): Promise<ChatModelConnection>;
+  invalidate(id: string, cancel: boolean): void;
+  pending: ComputerStore['pendingComputerAction'];
+  resolve: ComputerStore['resolveComputerAction'];
+}
+const fingerprint = (v: unknown) => createHash('sha256').update(JSON.stringify(v)).digest('hex');
+export function createComputerHost(options: Options) {
+  const cache = join(app.getPath('userData'), 'computer-runtime');
+  const draining = new Set<Promise<void>>();
+  const shutdown = new AbortController();
+  const supported =
+    process.platform === 'win32' &&
+    process.arch === 'x64' &&
+    Number(release().split('.')[2]) >= 22000;
+  const cleaned = supported
+    ? clearComputerCache(cache).then(
+        () => true,
+        () => false,
+      )
+    : Promise.resolve(false);
+  const root = join(
+    app.isPackaged ? process.resourcesPath : join(app.getAppPath(), 'resources'),
+    'computer-use',
+    'win-x64',
+  );
+  const gameRoot = join(root, '..', '..', 'game-input', 'win-x64');
+  const dir = join(app.getPath('userData'), 'settings'),
+    file = join(dir, 'computer.json');
+  let prefs: ComputerPreferences = {
+    enabled: false,
+    actions: false,
+    screenshots: false,
+    shortcut: shortcuts[0],
+  };
+  try {
+    const value = desktopRequest.parse(JSON.parse(readFileSync(file, 'utf8')));
+    if (value.kind === 'settings') {
+      const { kind: _kind, ...stored } = value;
+      prefs = stored;
+    }
+  } catch {
+    /* Disabled on first use or malformed settings. */
+  }
+  async function open(signal: AbortSignal) {
+    if (!(await cleaned)) throw Error('组件目录不可用');
+    const done = Promise.withResolvers<void>();
+    draining.add(done.promise);
+    const finish = () => {
+      draining.delete(done.promise);
+      done.resolve();
+    };
+    try {
+      const native = await openNative(root, AbortSignal.any([signal, shutdown.signal]), cache);
+      return { ...native, dispose: () => native.dispose().finally(finish) };
+    } catch (error) {
+      finish();
+      throw error;
+    }
+  }
+  let probe: ReturnType<typeof windowProbe> | undefined;
+  const api = () => (probe ??= windowProbe());
+  const choices = new Map<string, { target: WindowTarget; fingerprint: string; route: string }>();
+  type Choice = Selection | DesktopSelection;
+  let offer:
+    | {
+        id: string;
+        fingerprint: string;
+        route: string;
+        layout: string;
+        displays: number;
+        shortcut: ComputerPreferences['shortcut'];
+      }
+    | undefined;
+  let selected: Choice | undefined,
+    controller:
+      ReturnType<typeof createController> | ReturnType<typeof createDesktopController> | undefined;
+  let health = supported ? '尚未检测' : '需要 Windows 11 x64',
+    registered: string | undefined,
+    message = '',
+    pending = false,
+    lastPoll = 0,
+    checking = false;
+  const available = () =>
+    Boolean(
+      supported &&
+      prefs.enabled &&
+      options.parent()?.isVisible() &&
+      !options.parent()?.isMinimized(),
+    );
+  const writable = () => !!registered && globalShortcut.isRegistered(registered);
+  const gestures = new Map<string, { sessionId?: string; fingerprint: string; expires: number }>();
+  let prompt:
+    | {
+        id: string;
+        sessionId: string;
+        runId: string;
+        vision: boolean;
+        full: boolean;
+        expires: number;
+        choose: (s: Choice | undefined) => void;
+      }
+    | undefined;
+  function decline() {
+    const old = prompt;
+    if (!old) return;
+    prompt = undefined;
+    offer = undefined;
+    choices.clear();
+    old.choose(undefined);
+  }
+  const stop = () => {
+    decline();
+    offer = undefined;
+    gestures.clear();
+    controller?.stop(true);
+    selected = undefined;
+    choices.clear();
+  };
+  function shortcut() {
+    if (registered) globalShortcut.unregister(registered);
+    registered = undefined;
+    if (supported && prefs.enabled) {
+      try {
+        if (globalShortcut.register(prefs.shortcut, stop)) registered = prefs.shortcut;
+      } catch {
+        /* Read-only until a shortcut is available. */
+      }
+    }
+  }
+  // Resolve conflicts before the user grants access, including the first run with control disabled.
+  function desktopShortcut() {
+    if (writable()) return prefs.shortcut;
+    for (const key of new Set([prefs.shortcut, ...shortcuts])) {
+      try {
+        if (globalShortcut.register(key, stop)) {
+          globalShortcut.unregister(key);
+          return key;
+        }
+      } catch {
+        /* An unavailable key does not prevent trying another configured shortcut. */
+      }
+    }
+    return prefs.shortcut;
+  }
+  shortcut();
+  function attach(window: BrowserWindow) {
+    window.on('hide', () => {
+      decline();
+      if (!controller?.task.desktop) controller?.pause('主窗口已隐藏');
+    });
+    window.on('minimize', () => {
+      decline();
+      if (!controller?.task.desktop) controller?.pause('主窗口已最小化');
+    });
+    window.on('closed', stop);
+    window.webContents.on('render-process-gone', stop);
+    window.webContents.on('did-start-loading', stop);
+  }
+  const timer = setInterval(() => {
+    for (const [key, gesture] of gestures) if (gesture.expires < Date.now()) gestures.delete(key);
+    if (prompt && (prompt.expires < Date.now() || Date.now() - lastPoll > 15000)) decline();
+    if (selected && selected.expires < Date.now()) selected = undefined;
+    if (!controller || controller.closed()) return;
+    if (!controller.task.desktop && (controller.expired() || Date.now() - lastPoll > 15000)) {
+      stop();
+      return;
+    }
+    try {
+      if (!controller.task.desktop && !available()) controller.pause('主窗口不可见');
+      else controller.monitor();
+    } catch {
+      stop();
+    }
+  }, 1000);
+  powerMonitor.on('lock-screen', stop);
+  powerMonitor.on('suspend', stop);
+  const ask = async (message: string, detail: string, signal: AbortSignal) => {
+    const parent = options.parent();
+    if (!parent || !available()) return false;
+    const { response } = await dialog.showMessageBox(parent, {
+      type: 'question',
+      title: 'LimeA · 电脑控制',
+      message,
+      detail,
+      buttons: ['取消', '允许'],
+      defaultId: 0,
+      cancelId: 0,
+      noLink: true,
+      signal,
+    });
+    return response === 1 && !signal.aborted;
+  };
+  async function request(req: ComputerHostRequest) {
+    if (req.kind !== 'bind') {
+      if (req.kind === 'end' && prompt?.runId === req.runId) {
+        decline();
+        throw Error('申请取消');
+      }
+      if (!controller) throw Error('无活动任务');
+      return controller.request(req);
+    }
+    let selection = selected;
+    if (req.interactive) {
+      const gesture = gestures.get(req.requestKey);
+      gestures.delete(req.requestKey);
+      if (
+        !supported ||
+        !gesture ||
+        (gesture.sessionId && gesture.sessionId !== req.sessionId) ||
+        gesture.expires < Date.now() ||
+        prompt ||
+        selected ||
+        (controller && !controller.closed()) ||
+        !options.parent()?.isVisible() ||
+        options.parent()?.isMinimized()
+      )
+        throw Error('不是有效的用户请求');
+      const choice = Promise.withResolvers<Choice | undefined>();
+      lastPoll = Date.now();
+      prompt = {
+        id: req.ticket,
+        sessionId: req.sessionId,
+        runId: req.runId,
+        vision: req.vision,
+        full: req.permissionMode === 'full',
+        expires: Date.now() + 120000,
+        choose: choice.resolve,
+      };
+      selection = await choice.promise;
+      if (!selection) throw Error('用户未选择窗口');
+      selection.requestKey = req.requestKey;
+      if (selection.fingerprint !== gesture.fingerprint) throw Error('模型已变更');
+    } else if (prompt) throw Error('已有电脑申请');
+    if (
+      !selection ||
+      selection.ticket !== req.ticket ||
+      selection.expires < Date.now() ||
+      selection.sessionId !== req.sessionId ||
+      selection.requestKey !== req.requestKey ||
+      !available() ||
+      (selection.visual && !req.vision) ||
+      (controller && !controller.closed())
+    )
+      throw Error('电脑选择已失效');
+    selected = undefined;
+    choices.clear();
+    lastPoll = Date.now();
+    offer = undefined;
+    const common = {
+      probe: api(),
+      open,
+      writable,
+      sameRoute: async () => selection.fingerprint === fingerprint(await options.connection()),
+      invalidate(id: string, cancel: boolean) {
+        options.invalidate(id, cancel);
+        void refreshPending();
+      },
+    };
+    const current = (controller =
+      'desktop' in selection
+        ? createDesktopController(
+            {
+              ...common,
+              capture: desktopCapture(api()),
+              input: desktopInput(),
+              bar: (controls) => desktopBar(options.parent()!, controls),
+              layout: () => displayLayout().key,
+              verifyGame: (target) => verifyCandidate(gameRoot, target),
+              openGame: (target, signal) => openGame(gameRoot, target, signal, true),
+            },
+            req,
+            selection,
+          )
+        : createController(
+            {
+              ...common,
+              confirm: visualConfirmation(api()),
+              openGame: (target, signal, continuous) =>
+                openGame(gameRoot, target, signal, continuous),
+              stopShortcut: prefs.shortcut,
+              ask,
+              available,
+            },
+            req,
+            selection,
+          ));
+    try {
+      if (selection.fingerprint !== fingerprint(await options.connection()))
+        throw Error('模型已变更');
+      const result = await current.start();
+      health = '组件正常';
+      return result;
+    } catch {
+      current.stop(false);
+      message = '未授权或窗口不可用，请重新选择。';
+      throw Error('电脑任务未启动');
+    }
+  }
+  function arm(input: StartChatRunInput, direct: boolean, connection: unknown) {
+    if (!input.computerTicket) {
+      if (supported && direct && input.requestKey)
+        gestures.set(input.requestKey, {
+          ...(input.sessionId ? { sessionId: input.sessionId } : {}),
+          fingerprint: fingerprint(connection),
+          expires: Date.now() + 300000,
+        });
+      return;
+    }
+    if (
+      !direct ||
+      !available() ||
+      !selected ||
+      selected.ticket !== input.computerTicket ||
+      selected.sessionId !== input.sessionId ||
+      selected.requestKey ||
+      selected.expires < Date.now()
+    )
+      throw Error('请重新选择窗口');
+    if (selected.fingerprint !== fingerprint(connection)) {
+      selected = undefined;
+      throw Error('模型已变更，请重新选择窗口');
+    }
+    selected.requestKey = input.requestKey;
+  }
+  async function refreshPending() {
+    try {
+      pending = !!(await options.pending());
+    } catch {
+      pending = true;
+    }
+  }
+  let polled = 0;
+  const modelChanged = new Error('模型连接已变更，请刷新窗口列表后重新选择。');
+  async function ui(raw: unknown, pickerGrant?: boolean): Promise<ComputerView> {
+    const input = desktopRequest.parse(raw);
+    message = '';
+    try {
+      if (input.kind === 'view') {
+        lastPoll = Date.now();
+        if (input.sessionId !== undefined) {
+          if (prompt && input.sessionId !== prompt.sessionId) decline();
+          if (controller && controller.task.sessionId !== input.sessionId) {
+            if (controller.task.desktop) controller.stop(true);
+            else controller.pause('会话已切换');
+          }
+          if (selected && selected.sessionId !== input.sessionId) selected = undefined;
+        }
+        if (prefs.enabled && Date.now() - polled > 3000) {
+          polled = Date.now();
+          await refreshPending();
+        }
+      } else if (input.kind === 'decline') {
+        if (prompt?.id === input.promptId) decline();
+      } else if (input.kind === 'stop') stop();
+      else if (input.kind === 'pause') controller?.pause();
+      else if (input.kind === 'resume') {
+        if (available() && (!controller?.task.desktop || pickerGrant === true))
+          await controller?.resume();
+      } else if (input.kind === 'discard') {
+        selected = undefined;
+        offer = undefined;
+        choices.clear();
+      } else if (input.kind === 'settings' && supported) {
+        const { kind: _kind, ...next } = input;
+        if (!next.enabled) stop();
+        if (controller && !controller.closed()) throw Error('任务正在运行');
+        mkdirSync(dir, { recursive: true });
+        writeFileSync(file, JSON.stringify(input));
+        prefs = next;
+        shortcut();
+      } else if (input.kind === 'resolve') {
+        if (controller && !controller.closed()) {
+          message = '请先停止电脑任务，再核对。';
+        } else {
+          const action = await options.pending(),
+            parent = options.parent();
+          if (action && parent) {
+            const { response } = await dialog.showMessageBox(parent, {
+              type: 'warning',
+              title: 'LimeA · 人工核对',
+              message: '请在目标应用中核实上一步操作结果',
+              detail:
+                new Date(action.at).toLocaleString() +
+                ' · ' +
+                action.action +
+                '\n仅记录核对结果，不会重新执行。',
+              buttons: ['暂不处理', '已生效', '未生效'],
+              noLink: true,
+              defaultId: 0,
+              cancelId: 0,
+            });
+            if (response === 1 || response === 2) await options.resolve(action.id, response === 1);
+          }
+          await refreshPending();
+        }
+      } else if (
+        input.kind === 'desktop-offer' &&
+        supported &&
+        (!controller || controller.closed())
+      ) {
+        offer = undefined;
+        const connection = await options.connection();
+        const route = computerModelRoute(connection);
+        const vision =
+          prompt?.vision ??
+          (resolveEffectiveModelInfo(connection).imageInputSupported &&
+            connection.imageInputEnabled !== false);
+        if (route && vision && prompt?.full !== false) {
+          const layout = displayLayout();
+          await refreshPending();
+          offer = {
+            id: randomUUID(),
+            fingerprint: fingerprint(connection),
+            route,
+            layout: layout.key,
+            displays: layout.count,
+            shortcut: desktopShortcut(),
+          };
+        }
+      } else if (input.kind === 'select' && input.desktop) {
+        const grant = offer;
+        offer = undefined;
+        if (
+          !grant ||
+          grant.id !== input.id ||
+          !pickerGrant ||
+          !input.actions ||
+          !input.visual ||
+          !input.screenshots
+        )
+          throw Error('需要本轮桌面授权');
+        const current = fingerprint(await options.connection());
+        if (grant.fingerprint !== current) throw modelChanged;
+        if (
+          !supported ||
+          !options.parent()?.isFocused() ||
+          options.parent()?.isMinimized() ||
+          pending ||
+          (controller && !controller.closed()) ||
+          input.promptId !== prompt?.id ||
+          (prompt && (!prompt.full || !prompt.vision || prompt.sessionId !== input.sessionId)) ||
+          grant.layout !== displayLayout().key
+        )
+          throw Error('桌面授权已失效');
+        if (!prefs.enabled || !writable()) {
+          const next = { ...prefs, enabled: true, shortcut: grant.shortcut };
+          mkdirSync(dir, { recursive: true });
+          writeFileSync(file, JSON.stringify({ kind: 'settings', ...next }));
+          prefs = next;
+          shortcut();
+        }
+        if (!available() || !writable()) throw Error('停止快捷键不可用');
+        const next: DesktopSelection = {
+          desktop: true,
+          layout: grant.layout,
+          pickerGrant: grant.route,
+          fingerprint: grant.fingerprint,
+          sessionId: input.sessionId,
+          ticket: prompt?.id ?? randomUUID(),
+          expires: Date.now() + 300000,
+          visual: true,
+          screenshots: true,
+          actions: true,
+        };
+        choices.clear();
+        if (prompt) {
+          const p = prompt;
+          prompt = undefined;
+          p.choose(next);
+        } else selected = next;
+      } else if (
+        available() &&
+        (!controller || controller.closed() || (controller.task.paused && !controller.task.desktop))
+      ) {
+        if (input.kind === 'windows') {
+          offer = undefined;
+          choices.clear();
+          const connection = await options.connection();
+          const route = computerModelRoute(connection);
+          if (!route) throw Error('没有可用的模型连接');
+          const model = fingerprint(connection);
+          const candidates = api().list();
+          const game = candidates.find((t) => t.game);
+          const verified = game && (await verifyCandidate(gameRoot, game));
+          if (available()) {
+            choices.clear();
+            for (const target of candidates)
+              if (!target.game || (verified && game === target))
+                choices.set(randomUUID(), { target, fingerprint: model, route });
+          }
+        } else if (input.kind === 'select') {
+          if (pickerGrant === undefined) throw Error('需要点击授权按钮');
+          const live = fingerprint(await options.connection());
+          if (
+            !available() ||
+            (controller && !controller.closed() && !controller.task.paused) ||
+            input.promptId !== prompt?.id ||
+            (prompt && prompt.sessionId !== input.sessionId)
+          )
+            throw Error('申请已失效');
+          if (
+            input.visual &&
+            (!input.actions ||
+              !input.screenshots ||
+              !writable() ||
+              pending ||
+              prompt?.vision === false)
+          )
+            throw Error('缺少视觉授权');
+          const choice = choices.get(input.id);
+          choices.clear();
+          if (!choice || (choice.target.game && !input.visual)) throw Error('选择无效');
+          if (choice.fingerprint !== live) throw modelChanged;
+          const { target } = choice;
+          api().verify(target);
+          const next = {
+            fingerprint: choice.fingerprint,
+            ...(pickerGrant ? { pickerGrant: choice.route } : {}),
+            ticket: prompt?.id ?? randomUUID(),
+            visual: !!input.visual,
+            target,
+            expires: Date.now() + 300000,
+            sessionId: input.sessionId,
+            screenshots: input.screenshots,
+            actions: input.actions && writable(),
+          };
+          if (prompt) {
+            const p = prompt;
+            prompt = undefined;
+            p.choose(next);
+          } else if (controller && !controller.closed()) {
+            if (!controller.task.paused || next.sessionId !== controller.task.sessionId)
+              throw Error('任务状态改变');
+            await controller.resume(next);
+          } else selected = next;
+        } else if (input.kind === 'health' && !checking && (!controller || controller.closed())) {
+          checking = true;
+          health = '检测中';
+          try {
+            const native = await open(AbortSignal.timeout(20000));
+            health = '组件正常';
+            void native.dispose().catch(() => {
+              health = '组件清理异常';
+            });
+          } catch {
+            health = '组件不可用，请检查安装文件或系统权限';
+          } finally {
+            checking = false;
+          }
+        }
+      }
+    } catch (error) {
+      message =
+        error === modelChanged
+          ? modelChanged.message
+          : '操作不可用，请检查所选窗口、权限或当前任务。';
+    }
+    const task = controller && !controller.closed() ? controller.task : undefined;
+    const view: ComputerView = {
+      ...prefs,
+      supported,
+      health,
+      hotkey: writable(),
+      message,
+      pending,
+    };
+    if (prompt)
+      view.prompt = {
+        id: prompt.id,
+        sessionId: prompt.sessionId,
+        vision: prompt.vision,
+        full: prompt.full,
+      };
+    if (input.kind === 'desktop-offer' && offer) {
+      view.desktopChoice = { id: offer.id, displays: offer.displays, shortcut: offer.shortcut };
+      view.pickerRoute = offer.route;
+    }
+    if (input.kind === 'windows') {
+      view.choices = Array.from(choices, ([id, { target: t }]) => ({
+        id,
+        label: t.label,
+        game: !!t.game,
+      }));
+      const first = choices.values().next().value;
+      if (first) view.pickerRoute = first.route;
+    }
+    if (selected)
+      view.selection = {
+        ticket: selected.ticket,
+        label: 'desktop' in selected ? '整个桌面' : selected.target.label,
+        sessionId: selected.sessionId,
+      };
+    if (task) {
+      const { image, summary, ...base } = task;
+      view.task = {
+        ...base,
+        ...(input.kind === 'view' && input.preview && input.sessionId === task.sessionId
+          ? { ...(image ? { image } : {}), ...(summary ? { summary } : {}) }
+          : {}),
+      };
+    }
+    return view;
+  }
+  return {
+    arm,
+    request,
+    ui,
+    attach,
+    revoke: stop,
+    // Invalidate before the permission update crosses IPC, including pending selection and UAC.
+    permissionChanging(sessionId: string) {
+      for (const [key, gesture] of gestures)
+        if (gesture.sessionId === sessionId) gestures.delete(key);
+      if (prompt?.sessionId === sessionId) decline();
+      if (selected?.sessionId === sessionId) {
+        selected = undefined;
+        choices.clear();
+      }
+      if (controller?.task.sessionId === sessionId) controller.stop(true);
+    },
+    cancel(id: string) {
+      if (prompt?.runId === id) decline();
+      if (controller?.runId === id) controller.stop(false);
+    },
+    async dispose() {
+      shutdown.abort();
+      stop();
+      clearInterval(timer);
+      powerMonitor.off('lock-screen', stop);
+      powerMonitor.off('suspend', stop);
+      if (registered) globalShortcut.unregister(registered);
+      await Promise.allSettled([...draining]);
+    },
+  };
+}

@@ -1,3 +1,4 @@
+import type { ComputerApi } from './computer-use.ts';
 import type { ConnectionApi } from './connections';
 import type { ExternalAgentsApi } from './external-agents';
 import type { ImageGenerationApi } from './image-generation';
@@ -71,6 +72,7 @@ export interface DesktopApi
     CommandRuntimeApi,
     TerminalApi,
     BrowserApi,
+    ComputerApi,
     ChatApi,
     TeamReadApi,
     SearchSettingsApi,

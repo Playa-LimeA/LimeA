@@ -11,6 +11,7 @@ import {
   Earth,
   FileText,
   Globe,
+  Monitor,
   Palette,
   Settings2,
   SlidersHorizontal,
@@ -40,6 +41,7 @@ export type SettingsPageId =
   | 'moments-members'
   | 'mcp'
   | 'memory'
+  | 'computer'
   | 'browser'
   | 'company'
   | 'subagents'
@@ -74,6 +76,7 @@ const pageIcons: Record<SettingsPageId, ScrapbookIconName> = {
   plugins: 'plugins',
   mcp: 'mcp',
   skills: 'skill',
+  computer: 'workspace',
   browser: 'browser-control',
   company: 'company',
   knowledge: 'knowledge',
@@ -175,6 +178,12 @@ export function SettingsSidebar({
           icon: Globe,
           page: 'browser',
           active: page === 'browser',
+        },
+        {
+          label: t('settings.computerControl'),
+          icon: Monitor,
+          page: 'computer',
+          active: page === 'computer',
         },
         {
           label: t('settings.company'),

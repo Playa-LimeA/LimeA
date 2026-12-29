@@ -134,7 +134,26 @@ export function createRunController(options: RunControllerOptions) {
     trace('run.start', { model: input.modelRef });
 
     try {
-      await input.admitted?.(record);
+      await input.admitted?.(record, controller.signal);
+      let computer: ToolDefinition[] | undefined;
+      function refreshComputer() {
+        if (computer) return;
+        computer = tools?.computerDefinitions?.(record.runId);
+        if (computer && tools) {
+          tools = {
+            store: tools.store,
+            definitions: [
+              ...computer,
+              ...tools.definitions.filter((t) => t.name === 'Todo' || t.name === 'Ask'),
+            ],
+            ...(tools.authorize ? { authorize: tools.authorize } : {}),
+            ...(tools.readToolEffectStatus
+              ? { readToolEffectStatus: tools.readToolEffectStatus }
+              : {}),
+          };
+        }
+      }
+      refreshComputer();
       await coordination?.started(record, controller.signal);
       if (controller.signal.aborted) {
         outcome = { status: 'cancelled' };
@@ -285,6 +304,7 @@ export function createRunController(options: RunControllerOptions) {
           teamReadResult: boolean,
         ) => {
           if (!driver.toolsSupported || !tools) return undefined;
+          if (computer) return tools;
           if (input.teamGroupReply) {
             const names = driver.groupToolNames;
             return names
@@ -456,6 +476,8 @@ export function createRunController(options: RunControllerOptions) {
               );
           };
           if (!mayPreload && !input.maintainContext) await compactHistoryForStep(0);
+          refreshComputer();
+          const offer = tools?.computerOffer?.(record.runId);
           let enabledTools = await enabledToolsFor(
             input.model,
             input.model.toolsSupported && !teamDirect
@@ -463,7 +485,21 @@ export function createRunController(options: RunControllerOptions) {
               : undefined,
             teamDirect && Boolean(await tools?.teamReadResult?.(record)),
           );
+          if (offer && enabledTools)
+            enabledTools = {
+              ...enabledTools,
+              definitions: [offer.definition, ...enabledTools.definitions],
+            };
           const interaction =
+            (offer?.required
+              ? {
+                  revision: 'computer-request',
+                  toolNames: ['ComputerControl' as const],
+                  required: true,
+                  instruction:
+                    '用户要求电脑控制，立即单独调用 ComputerControl，action 为 request。不得调用命令代替。',
+                }
+              : null) ??
             (await tools?.interactionPolicy?.(record)) ??
             (initialTool
               ? {

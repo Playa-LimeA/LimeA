@@ -63,6 +63,8 @@ export async function executeToolRound(args: {
     toolName: string;
     callId: string;
   }> = [];
+  const mixedRequest =
+    calls.size > 1 && [...calls.values()].some((e) => e.record.name === 'ComputerControl');
   for (const entry of calls.values()) {
     if (controller.signal.aborted) break;
     // Earlier calls in this same response may have opened an interaction or advanced it.
@@ -77,7 +79,11 @@ export async function executeToolRound(args: {
     const updated = await dispatchTool({
       record: entry.record,
       input: entry.input,
-      invalid: entry.invalid || outOfTurn || (entry.record.name === 'WaitAgents' && calls.size > 1),
+      invalid:
+        mixedRequest ||
+        entry.invalid ||
+        outOfTurn ||
+        (entry.record.name === 'WaitAgents' && calls.size > 1),
       definition,
       context: {
         ...(isBudgetedContextTool(entry.record.name)
@@ -142,7 +148,12 @@ export async function executeToolRound(args: {
       unknown = true;
       break;
     }
-    if (updated.status === 'cancelled' || updated.status === 'queued') break;
+    const pausedHelper =
+      updated.status === 'cancelled' &&
+      !controller.signal.aborted &&
+      (updated.name === 'Ask' || updated.name === 'Todo') &&
+      stepTools.definitions.some((t) => t.name === 'ComputerRead');
+    if ((updated.status === 'cancelled' && !pausedHelper) || updated.status === 'queued') break;
     if (updated.result) {
       const step = reduceToolResultModelView({
         toolName: updated.name,
@@ -185,13 +196,15 @@ export async function executeToolRound(args: {
           toolName: updated.name,
           output: {
             type: 'error-text',
-            value: knowledgeErrorReference(
-              updated.name,
-              updated.errorMessage
-                ? `${updated.errorCode}: ${updated.errorMessage}`
-                : (updated.errorCode ?? 'read-io-failed'),
-              updated.executionId,
-            ),
+            value: pausedHelper
+              ? 'computer-paused: previous request cancelled, observe again'
+              : knowledgeErrorReference(
+                  updated.name,
+                  updated.errorMessage
+                    ? `${updated.errorCode}: ${updated.errorMessage}`
+                    : (updated.errorCode ?? 'read-io-failed'),
+                  updated.executionId,
+                ),
           },
         },
       ],

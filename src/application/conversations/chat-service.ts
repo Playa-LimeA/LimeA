@@ -1,3 +1,4 @@
+import { explicitDesktopIntent } from '../computer-use/discovery.ts';
 import { pluginPromptDisplayText } from '../../shared/plugin-prompt.ts';
 import {
   isTeamHostInput,
@@ -80,6 +81,7 @@ const startInputSchema = z
     sessionId: z.string().min(1).max(128).nullable(),
     conversationMode: z.enum(ACTIVE_CONVERSATION_MODES).optional(),
     requestKey: z.string().min(1).max(128),
+    computerTicket: z.string().uuid().optional(),
     characterId: z.string().min(1).max(128).optional(),
     workspaceId: z.string().min(1).max(128).optional(),
     projectRevision: projectRevisionSchema.optional(),
@@ -135,7 +137,7 @@ function bytes(value: string): number {
 }
 
 /** 逐字段比对连接快照；settings/映射是 IPC 传输的同构对象，序列化比对足够。 */
-function sameConnection(left: ChatModelConnection, right: ChatModelConnection): boolean {
+export function sameConnection(left: ChatModelConnection, right: ChatModelConnection): boolean {
   return (
     left.offeringId === right.offeringId &&
     left.apiKey === right.apiKey &&
@@ -166,6 +168,7 @@ export interface InternalRunContext {
 }
 /** 独立对话入口使用各自的系统提示与工具范围。 */
 export type ModelDriverVariant =
+  | 'computer'
   | 'side-chat'
   | 'team-direct'
   | 'team-group'
@@ -199,12 +202,25 @@ export interface ExternalRunExecution {
 
 export function createChatService(
   options: HistoryReaderOptions & {
+    offerComputer?: (
+      run: import('../../harness/ports/run-store.ts').RunRecord,
+      content: string,
+      route: string,
+      vision: boolean,
+    ) => boolean;
+    computerState?: (id: string) => 'active' | 'denied' | undefined;
     onRunAdmitted?: (
       run: import('../../harness/ports/run-store.ts').RunRecord,
       connection: ChatModelConnection,
       profile: UserProfile,
       internal?: InternalRunContext,
       directUserSend?: boolean,
+      computer?: {
+        ticket: string;
+        vision: boolean;
+        route: string;
+        signal?: AbortSignal | undefined;
+      },
     ) => Promise<void>;
     prepareAutoTitle?: (
       content: string,
@@ -425,23 +441,64 @@ export function createChatService(
     const sideChat = internal?.sideChat;
     if (sideChat && input.pluginTool)
       throw new ChatServiceError('side-chat-tools-unavailable', '侧边对话不开放工具');
-    const variant: ModelDriverVariant | undefined = internal?.teamDirect
-      ? queuedInput
-        ? isTeamWorkInput(queuedInput.inputId)
-          ? isTeamWorkQuestion(queuedInput.inputId)
-            ? 'team-work-question'
-            : 'team-work-result'
-          : isTeamOnboardingInput(queuedInput.inputId)
-            ? 'team-onboarding'
-            : isTeamScheduleInput(queuedInput.inputId)
-              ? 'team-schedule'
-              : teamNoticeVariants[teamNoticeKind(queuedInput.inputId)]
-        : 'team-direct'
-      : internal?.teamWorkTaskId
-        ? 'team-dispatched-work'
-        : sideChat
-          ? 'side-chat'
-          : undefined;
+    if (
+      input.computerTicket &&
+      (!directUserSend ||
+        !input.sessionId ||
+        isTeamDirectSession(input.sessionId) ||
+        internal ||
+        queuedInput ||
+        notificationExecutions ||
+        input.pluginTool ||
+        input.inputContext ||
+        attachmentIds.length ||
+        conversationMode !== 'work' ||
+        !input.content.trim() ||
+        !options.onRunAdmitted ||
+        !options.characterSnapshots)
+    )
+      throw new ChatServiceError('invalid-chat-input', '请在工作区主会话中直接发送电脑任务');
+    const variant: ModelDriverVariant | undefined = input.computerTicket
+      ? 'computer'
+      : internal?.teamDirect
+        ? queuedInput
+          ? isTeamWorkInput(queuedInput.inputId)
+            ? isTeamWorkQuestion(queuedInput.inputId)
+              ? 'team-work-question'
+              : 'team-work-result'
+            : isTeamOnboardingInput(queuedInput.inputId)
+              ? 'team-onboarding'
+              : isTeamScheduleInput(queuedInput.inputId)
+                ? 'team-schedule'
+                : teamNoticeVariants[teamNoticeKind(queuedInput.inputId)]
+          : 'team-direct'
+        : internal?.teamWorkTaskId
+          ? 'team-dispatched-work'
+          : sideChat
+            ? 'side-chat'
+            : undefined;
+    // A foreground gesture can expire between Enter and admission. Never fall back to shell.
+    const desktopRequested =
+      !input.computerTicket &&
+      !internal &&
+      !notificationExecutions &&
+      conversationMode === 'work' &&
+      !input.pluginTool &&
+      explicitDesktopIntent(input.content);
+    if (
+      desktopRequested &&
+      (!directUserSend ||
+        queuedInput ||
+        command ||
+        input.inputContext ||
+        attachmentIds.length ||
+        !options.offerComputer ||
+        !options.characterSnapshots)
+    )
+      throw new ChatServiceError(
+        'invalid-chat-input',
+        '请在工作主会话前台直接发送电脑控制任务，不要排队或附加其他内容。',
+      );
     const shellSnapshot =
       !sideChat && modeAllowsTool(conversationMode, 'shell')
         ? await options.commands?.snapshot(snapshotMode).catch(() => undefined)
@@ -461,6 +518,10 @@ export function createChatService(
       !model.toolsSupported
     )
       throw new ChatServiceError('team-work-model-unavailable', '当前角色模型不支持回答交办提问');
+    if (desktopRequested && (!model.toolsSupported || !model.computerRoute))
+      throw new ChatServiceError('invalid-chat-input', '当前模型无法申请电脑控制。');
+    if (input.computerTicket && !model.toolsSupported)
+      throw new ChatServiceError('invalid-chat-input', '模型不支持工具调用');
     if (disposed) throw new ChatServiceError('chat-service-closed', '聊天服务正在关闭');
     const sessionId =
       input.sessionId ??
@@ -586,7 +647,7 @@ export function createChatService(
           }
         : {}),
       ...(input.pluginTool ? { requiredTool: input.pluginTool } : {}),
-      admitted: async (run) => {
+      admitted: async (run, signal) => {
         if (
           loadProjectInstructions &&
           run.workspaceRoot &&
@@ -609,6 +670,7 @@ export function createChatService(
           });
         requestAutoTitle?.(run);
         if (
+          !input.computerTicket &&
           !internal &&
           !queuedInput &&
           !notificationExecutions &&
@@ -628,11 +690,44 @@ export function createChatService(
             !internal &&
             !queuedInput &&
             !input.pluginTool &&
-            !variant &&
+            (!variant || variant === 'computer') &&
             !command &&
             !!input.content.trim() &&
             !!run.workspaceId,
+          input.computerTicket
+            ? {
+                ticket: input.computerTicket,
+                route: model.computerRoute ?? '',
+                signal,
+                vision: !!model.imageInputSupported && !model.imageRoute?.resolveFiles,
+              }
+            : undefined,
         );
+        const offered =
+          directUserSend &&
+          !input.computerTicket &&
+          !internal &&
+          !queuedInput &&
+          !notificationExecutions &&
+          !command &&
+          !input.pluginTool &&
+          !input.inputContext &&
+          !attachmentIds.length &&
+          !variant &&
+          conversationMode === 'work' &&
+          run.workspaceId &&
+          input.content.trim() &&
+          model.toolsSupported &&
+          model.computerRoute &&
+          options.characterSnapshots &&
+          options.offerComputer?.(
+            run,
+            input.content,
+            model.computerRoute,
+            !!model.imageInputSupported && !model.imageRoute?.resolveFiles,
+          );
+        if (desktopRequested && !offered)
+          throw new ChatServiceError('invalid-chat-input', '此入口无法申请电脑控制。');
       },
       ...(input.pluginTool
         ? { origin: 'plugin' as const }
@@ -737,6 +832,27 @@ export function createChatService(
                 !internal?.agentTask && !internal?.teamDirect && options.resolveStepModel
                   ? await options.resolveStepModel(sessionId).catch(() => null)
                   : null;
+              const desktop = options.computerState?.(runId);
+              if (desktop === 'denied') throw Error('用户未授权电脑控制');
+              if (desktop === 'active' && variant !== 'computer') {
+                if (!resolved || !sameConnection(resolved.connection, connection))
+                  throw Error('模型已更改，请重新授权');
+                return (stepModel = await options.createModelDriver(
+                  connection,
+                  stepLevel ?? undefined,
+                  userProfile,
+                  shellSnapshot,
+                  runId,
+                  undefined,
+                  conversationMode,
+                  'computer',
+                ));
+              }
+              if (variant === 'computer') {
+                if (!resolved || !sameConnection(resolved.connection, stepConnection))
+                  throw Error('模型已更改，请重新授权');
+                return stepModel;
+              }
               if (!resolved) return stepModel;
               const nextLevel = resolved.reasoningLevel ?? null;
               if (sameConnection(resolved.connection, stepConnection) && nextLevel === stepLevel)

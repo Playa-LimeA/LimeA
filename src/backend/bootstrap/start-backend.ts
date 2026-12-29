@@ -94,6 +94,12 @@ export function startBackend(modelFetch: typeof fetch): void {
   const dialogRequests = new Map<number, (value: PluginDialogResult) => void>();
   let modelConnectionId = 0;
   const modelConnectionRequests = new Map<number, (value: BackendModelContext | null) => void>();
+  let computerId = 0;
+  let computerClosing = false;
+  const desktop = new Map<
+    number,
+    (value?: import('../../shared/contracts/computer-use.ts').ComputerReply) => void
+  >();
   const browserHost = createBrowserHostPort(send);
   const services = composeServices({
     modelFetch,
@@ -108,6 +114,25 @@ export function startBackend(modelFetch: typeof fetch): void {
         }
       : {}),
     browserHost,
+    computerHost(request) {
+      // Shutdown rejects outstanding requests. A finally block (e.g. bind -> end)
+      // must not enqueue another request after the main process has stopped replying.
+      if (computerClosing) return Promise.reject(Error('电脑控制已关闭'));
+      return new Promise((resolve, reject) => {
+        const id = ++computerId;
+        // A paused gate is released by resume, end, host revocation or IPC shutdown.
+        // Keep timeouts for individual operations, never for a human takeover.
+        const timer =
+          request.kind === 'gate' ? undefined : setTimeout(() => desktop.get(id)?.(), 320000);
+        desktop.set(id, (value) => {
+          clearTimeout(timer);
+          desktop.delete(id);
+          if (value) resolve(value);
+          else reject(Error('电脑授权已失效'));
+        });
+        send({ type: 'computer-request', id, request });
+      });
+    },
     mcpHost(request) {
       return new Promise((resolve) => {
         const id = ++mcpId;
@@ -282,6 +307,10 @@ export function startBackend(modelFetch: typeof fetch): void {
         );
       case 'user-terminal':
         return services.userTerminals.request(operation.input);
+      case 'computer-pending':
+        return services.computerPending();
+      case 'computer-resolve':
+        return services.computerResolve(operation.id, operation.effective);
       case 'browser':
         return services.browsers.request(operation.input);
       case 'browser-popup':
@@ -894,6 +923,15 @@ export function startBackend(modelFetch: typeof fetch): void {
     }
   };
   port.on('message', ({ data }: { data: BackendCommand }) => {
+    if (data.type === 'computer-response') {
+      desktop.get(data.id)?.(data.value);
+      return;
+    }
+    if (data.type === 'computer-invalidate') {
+      services.computer.invalidate(data.runId);
+      if (data.cancel) void services.chat.cancelRun(data.runId).catch(() => {});
+      return;
+    }
     if (data.type === 'browser-response') {
       browserHost.receive(data.id, data.value, data.error);
       return;
@@ -955,6 +993,8 @@ export function startBackend(modelFetch: typeof fetch): void {
       return;
     }
     if (data.type !== 'shutdown' || disposal) return;
+    computerClosing = true;
+    for (const finish of desktop.values()) finish();
     browserHost.close();
     for (const resolve of askSettingsRequests.values()) resolve(null);
     askSettingsRequests.clear();

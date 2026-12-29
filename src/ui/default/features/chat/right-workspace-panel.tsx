@@ -1,3 +1,5 @@
+import { ComputerPanel } from './computer/computer-ui';
+import { Monitor } from 'lucide-react';
 import type { PluginPromptDraft } from '@limea/plugin-api/browser';
 import { TerminalPanel } from './terminal/terminal-panel';
 import type { BrowserNavigation } from './browser/browser-status';
@@ -71,6 +73,7 @@ import './workspace-panel-tabs.css';
 const ENTRY_ICONS = {
   files: { fallback: FileStack, name: 'workspace' },
   conversation: { fallback: MessageCirclePlus, name: 'side-chat' },
+  computer: { fallback: Monitor, name: 'browser-control' },
   browser: { fallback: Globe2, name: 'browser-control' },
   terminal: { fallback: SquareTerminal, name: 'terminal' },
   review: { fallback: FileDiff, name: 'review' },
@@ -801,7 +804,13 @@ export function RightWorkspacePanel({
                   aria-hidden={!active || selectedId !== id}
                   inert={!active || selectedId !== id}
                 >
-                  {id === 'browser' ? (
+                  {id === 'computer' ? (
+                    <ComputerPanel
+                      services={services}
+                      sessionId={sessionId}
+                      active={active && selectedId === id}
+                    />
+                  ) : id === 'browser' ? (
                     <BrowserPanel
                       navigation={browserNavigation ?? null}
                       onNavigationComplete={onBrowserNavigationComplete}

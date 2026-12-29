@@ -24,6 +24,7 @@ export const PROCESS_CATEGORIES = [
   'skill',
   'agent',
   'knowledge',
+  'computer',
   'browser',
   'mcp',
   'plugin',
@@ -58,6 +59,7 @@ type RunningToolActivity =
   | 'waitingForAgents'
   | 'callingAgent'
   | 'updatingPlan'
+  | 'usingComputer'
   | 'usingBrowser'
   | 'generatingImage'
   | 'gradingQuiz'
@@ -86,6 +88,7 @@ const TOOL_ACTIVITY_BY_CATEGORY: Partial<Record<ProcessCategory, RunningToolActi
   searchWeb: 'searchingWeb',
   fetchWeb: 'openingWeb',
   command: 'runningCommand',
+  computer: 'usingComputer',
   browser: 'usingBrowser',
 };
 
@@ -199,6 +202,7 @@ function toolCategory(view: ChatToolView): ProcessCategory | null {
   if (name === 'Skill') return 'skill';
   if (AGENT_TOOLS.has(name)) return 'agent';
   if (name.startsWith('Knowledge')) return 'knowledge';
+  if (name.startsWith('Computer')) return 'computer';
   if (name.startsWith('Browser')) return 'browser';
   if (name.startsWith('mcp_')) return 'mcp';
   if (name.startsWith('plugin_')) return 'plugin';

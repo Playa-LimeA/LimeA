@@ -1,3 +1,4 @@
+import { createComputerHost } from '../computer/host';
 import { createBrowserHost } from '../browser/browser-host';
 import { createGameCenterModelStore } from '../settings/game-center-models';
 import { createBrowserWebviewHost } from '../browser/browser-webview-host';
@@ -81,6 +82,7 @@ export async function composeHost(
     onWindowCreated(window) {
       icons.track(window);
       browserWebview.bind(window);
+      computer.attach(window);
       attachTextContextMenu(window);
       reminders.attach(window);
     },
@@ -171,7 +173,15 @@ export async function composeHost(
       await backend.request({ type: 'browser-popup', input });
     },
   });
+  const computer = createComputerHost({
+    parent: windows.getMainWindow,
+    connection: () => modelSettings.getConnection(),
+    invalidate: (id, cancel) => backend.invalidateComputer(id, cancel),
+    pending: () => backend.request({ type: 'computer-pending' }),
+    resolve: (id, effective) => backend.request({ type: 'computer-resolve', id, effective }),
+  });
   const backend = createBackendHost({
+    computerHost: computer,
     browserHost: browser,
     readAskSettings: askSettings.get,
     appearanceSettingsPath,
@@ -362,6 +372,7 @@ export async function composeHost(
     },
     askSettings,
     browser,
+    computer,
     {
       setup: firstLaunch,
       window: firstLaunchWindow,
@@ -404,6 +415,7 @@ export async function composeHost(
           await pluginWindows.dispose();
         },
         disposeWindowIpc,
+        computer.dispose,
         backend.dispose,
         async () => browser.dispose(),
         modelSettings.dispose,

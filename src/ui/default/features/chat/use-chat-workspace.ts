@@ -802,6 +802,7 @@ export function useChatWorkspace(
       pluginTool?: string,
       requestKey?: string,
       options?: {
+        computerTicket?: string;
         preserveDraft?: boolean;
         externalExecution?: boolean;
         /** 已就绪的附件草稿；正文为空时也可以发送。 */
@@ -833,6 +834,7 @@ export function useChatWorkspace(
       const requestGeneration = generation.current;
       try {
         const result = await services.startRun({
+          ...(options?.computerTicket ? { computerTicket: options.computerTicket } : {}),
           conversationMode,
           ...(pluginTool ? { pluginTool } : {}),
           sessionId: targetSession,

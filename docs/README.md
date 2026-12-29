@@ -89,6 +89,7 @@
 | [工作区与会话绑定](./workspace/workspaces.md)          | 设计与实施 | 目录选择、首条消息绑定、权限档位和授权范围。 |
 | [右侧多标签工作区](./workspace/workspace-tabs.md)      | 使用与实现 | 标签打开、切换、关闭以及状态和资源管理。     |
 | [文件树与只读预览](./workspace/file-browser.md)        | 使用与实现 | 文件浏览、搜索、预览、刷新及大目录处理。     |
+| [电脑控制](./workspace/computer-control.md)            | 使用与实现 | 整个桌面、单窗口授权与游戏助手。             |
 | [聊天中的文件引用](./workspace/file-references.md)     | 使用与实现 | 助手文件链接、右侧预览和行定位。             |
 | [本轮文件改动与差异查看](./workspace/file-changes.md)  | 使用与实现 | 文件改动卡片、轮次快照与差异面板。           |
 | [文件读写工具](./workspace/read-tool.md)               | 使用与实现 | 读取、精确编辑、写入、版本核对和中断恢复。   |

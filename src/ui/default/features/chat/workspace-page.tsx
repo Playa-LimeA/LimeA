@@ -1,3 +1,11 @@
+import {
+  ComputerBar,
+  ComputerChip,
+  ComputerPicker,
+  ComputerSettings,
+  PickComputer,
+  useComputer,
+} from './computer/computer-ui';
 import { useComposerAttachments } from './use-composer-attachments';
 import { AttachmentServicesContext } from './composer-attachments';
 import type { ConversationCommandReceipt } from '../../../../shared/contracts/conversation-commands';
@@ -1258,6 +1266,20 @@ function WorkspaceContent({
     chat.error === 'tool-result-unknown' &&
     latestAssistant?.parts.some((part) => part.tool?.status === 'unknown');
   const composerError = requestErrorAlreadyShown || toolErrorInMessage ? null : chat.error;
+  const computer = useComputer(
+    services,
+    chat.activeSessionId,
+    active && activeView === 'workspace' && conversationMode === 'work',
+    active,
+  );
+  const canPick =
+    active &&
+    nativeWorkControls &&
+    conversationMode === 'work' &&
+    !!statusWorkspaceSessionId &&
+    !chat.isRunning &&
+    !chat.workspaceChoice.draft.command &&
+    !sessionInputs.queue?.items.length;
   const composer = (
     <>
       <ModelRequestNotice
@@ -1340,207 +1362,246 @@ function WorkspaceContent({
           }}
         />
       )}
-      <ChatComposer
-        suggestion={suggestion}
-        notice={<ChatErrorNotice error={composerError} onDismiss={chat.clearError} />}
-        skillsServices={services}
-        canSelectSkill={canSelectSkill}
-        pluginMode={
-          nativeWorkControls && active && activeView === 'workspace' && statusWorkspaceRoot
-            ? conversationMode
-            : undefined
-        }
-        command={nativeWorkControls ? chat.workspaceChoice.draft.command : undefined}
-        commandSessionId={chat.activeSessionId}
-        commandUnconfirmed={nativeWorkControls && Boolean(conversationCommands.unknown)}
-        sideChatAllowed={nativeWorkControls && modeConfig.sideChat}
-        onSendCommand={nativeWorkControls ? conversationCommands.submit : undefined}
-        draftId={chat.workspaceChoice.draft.id}
-        focusRequest={
-          active && promptFocus?.draftId === chat.workspaceChoice.draft.id
-            ? promptFocus.id
-            : undefined
-        }
-        onRestoreDraft={({ value, inputContext, command }) =>
-          chat.workspaceChoice.update(chat.workspaceChoice.current.current.id, {
-            content: value,
-            inputContext: nativeWorkControls ? inputContext : undefined,
-            command: nativeWorkControls ? command : undefined,
-          })
-        }
-        showWorkspaceSelector={nativeWorkControls && modeConfig.projects}
-        externalExecution={
-          externalWork.state && externalAgent
-            ? {
-                name: externalAgent.name,
-                ready: externalWork.state.canResume && !executionBlocked,
-              }
-            : undefined
-        }
-        checkingExecution={executionBlocked || Boolean(externalWork.state && !externalAgent)}
-        contextUsage={
-          <ContextUsage
-            services={services}
-            sessionId={chat.activeSessionId}
-            runId={
-              chat.activeRunId ??
-              chat.messages.findLast((message) => message.role === 'assistant')?.runId ??
-              null
-            }
-            revision={latestRequest?.revision ?? 0}
-            modelId={chat.modelSettings.offeringId}
-            contextWindow={
-              chat.modelSettings.profiles
-                .find((profile) => profile.profileId === chat.modelSettings.activeProfileId)
-                ?.models.find((model) => model.offeringId === selectedModel?.offeringId)?.metadata
-                ?.contextWindow ??
-              selectedModel?.contextWindow ??
-              null
-            }
-            messages={chat.messages}
-            running={chat.isRunning}
-          />
-        }
-        characterControl={
-          nativeWorkControls && (
-            <ConversationCharacterPicker
-              key={chat.activeSessionId ?? 'draft'}
+      <PickComputer.Provider value={canPick ? computer.pick : undefined}>
+        <ChatComposer
+          suggestion={suggestion}
+          notice={
+            <>
+              <ChatErrorNotice error={composerError} onDismiss={chat.clearError} />
+              <ComputerChip state={computer} />
+              {computer.selection && computer.error && <p role="alert">{computer.error}</p>}
+            </>
+          }
+          skillsServices={services}
+          canSelectSkill={canSelectSkill}
+          pluginMode={
+            nativeWorkControls && active && activeView === 'workspace' && statusWorkspaceRoot
+              ? conversationMode
+              : undefined
+          }
+          command={nativeWorkControls ? chat.workspaceChoice.draft.command : undefined}
+          commandSessionId={chat.activeSessionId}
+          commandUnconfirmed={nativeWorkControls && Boolean(conversationCommands.unknown)}
+          sideChatAllowed={nativeWorkControls && modeConfig.sideChat}
+          onSendCommand={nativeWorkControls ? conversationCommands.submit : undefined}
+          draftId={chat.workspaceChoice.draft.id}
+          focusRequest={
+            active && promptFocus?.draftId === chat.workspaceChoice.draft.id
+              ? promptFocus.id
+              : undefined
+          }
+          onRestoreDraft={({ value, inputContext, command }) =>
+            chat.workspaceChoice.update(chat.workspaceChoice.current.current.id, {
+              content: value,
+              inputContext: nativeWorkControls ? inputContext : undefined,
+              command: nativeWorkControls ? command : undefined,
+            })
+          }
+          showWorkspaceSelector={nativeWorkControls && modeConfig.projects}
+          externalExecution={
+            externalWork.state && externalAgent
+              ? {
+                  name: externalAgent.name,
+                  ready: externalWork.state.canResume && !executionBlocked,
+                }
+              : undefined
+          }
+          checkingExecution={executionBlocked || Boolean(externalWork.state && !externalAgent)}
+          contextUsage={
+            <ContextUsage
               services={services}
               sessionId={chat.activeSessionId}
-              characters={chat.characters}
-              selectedId={chat.characterId}
-              nickname={nickname}
-              binding={chat.characterBinding}
-              busy={chat.isRunning || chat.isSending}
-              onSelect={chat.setCharacterId}
-              onRefresh={chat.refreshCharacters}
+              runId={
+                chat.activeRunId ??
+                chat.messages.findLast((message) => message.role === 'assistant')?.runId ??
+                null
+              }
+              revision={latestRequest?.revision ?? 0}
+              modelId={chat.modelSettings.offeringId}
+              contextWindow={
+                chat.modelSettings.profiles
+                  .find((profile) => profile.profileId === chat.modelSettings.activeProfileId)
+                  ?.models.find((model) => model.offeringId === selectedModel?.offeringId)?.metadata
+                  ?.contextWindow ??
+                selectedModel?.contextWindow ??
+                null
+              }
+              messages={chat.messages}
+              running={chat.isRunning}
             />
-          )
-        }
-        centered={isWelcome}
-        isRunning={chat.isRunning}
-        queueing={nativeWorkControls && Boolean(chat.activeSessionId)}
-        queuePanel={
-          nativeWorkControls && (
-            <InputQueue
-              queue={sessionInputs.queue}
-              runId={chat.activeRunId}
-              act={sessionInputs.act}
-              failed={sessionInputs.failed}
-            />
-          )
-        }
-        isSending={chat.isSending || conversationCommands.sending}
-        reasoningSelection={reasoningSelection}
-        onReasoningSelectionChange={onReasoningSelectionChange}
-        sessionReasoningLevel={chat.activeSession?.reasoningLevel ?? null}
-        modelSettings={chat.modelSettings}
-        workspaceBound={chat.activeSession?.workspaceBoundAt != null}
-        workspaceSelection={chat.workspaceChoice.selection}
-        workspaceSelectionPending={Boolean(chat.workspaceChoice.draft.workspaceRequest)}
-        selectedWorkspace={chat.workspaceChoice.draft.workspace}
-        listWorkspaceBranches={
-          active && activeView === 'workspace' ? services.listBranches : undefined
-        }
-        onRefreshWorkspaces={chat.workspaceChoice.refresh}
-        onSelectWorkspace={async (id) => {
-          try {
-            await chat.workspaceChoice.select(id);
-          } catch {
-            chat.setWorkspaceError();
           }
-        }}
-        permissionMode={
-          chat.activeSession?.workspaceBoundAt != null
-            ? (chat.activeSession.permissionMode ?? 'request')
-            : chat.workspaceChoice.draft.mode
-        }
-        isSavingPermission={chat.isSavingPermission}
-        onPermissionChange={chat.setPermission}
-        value={chat.workspaceChoice.draft.content}
-        inputContext={nativeWorkControls ? chat.workspaceChoice.draft.inputContext : undefined}
-        knowledgeServices={services}
-        onInputContextChange={chat.workspaceChoice.setInputContext}
-        onRemoveInputContext={() => chat.workspaceChoice.setInputContext(undefined)}
-        onValueChange={chat.workspaceChoice.setContent}
-        isChoosingWorkspace={projectEditor?.draftId === chat.workspaceChoice.draft.id}
-        onEditProject={openProjectEditor}
-        vendors={chat.modelServices}
-        isSelectingModel={nativeWorkControls && isSavingModelSettings}
-        onSelectModel={(profileId, offeringId) =>
-          mutateModelSettings(() => services.selectModelProfile(profileId, offeringId))
-        }
-        selectedModel={selectedModel}
-        onOpenSettings={openSettings}
-        attachments={nativeWorkControls ? composerAttachments : undefined}
-        onSend={async (content, reasoning) => {
-          if (executionBlocked) return false;
-          if (externalWork.state) {
-            const sessionId = chat.activeSessionId;
-            if (!sessionId || !externalWork.state.canResume || chat.isRunning) return false;
-            if (
-              externalSendRequest.current?.sessionId !== sessionId ||
-              externalSendRequest.current.content !== content
+          characterControl={
+            nativeWorkControls && (
+              <ConversationCharacterPicker
+                key={chat.activeSessionId ?? 'draft'}
+                services={services}
+                sessionId={chat.activeSessionId}
+                characters={chat.characters}
+                selectedId={chat.characterId}
+                nickname={nickname}
+                binding={chat.characterBinding}
+                busy={chat.isRunning || chat.isSending}
+                onSelect={chat.setCharacterId}
+                onRefresh={chat.refreshCharacters}
+              />
             )
-              externalSendRequest.current = { sessionId, content, key: crypto.randomUUID() };
-            const request = externalSendRequest.current;
-            const sent = await chat.sendMessage(content, undefined, undefined, request.key, {
-              externalExecution: true,
-            });
-            if (sent && externalSendRequest.current === request) externalSendRequest.current = null;
-            return sent;
           }
-          const attached = composerAttachments.submission;
-          const attachmentSession = composerAttachments.sessionKey;
-          // 运行中或已有排队消息时进入会话队列；空闲且队列为空时照常开始。
-          if (
-            chat.activeSessionId &&
-            (chat.isRunning || Boolean(sessionInputs.queue?.items.length))
-          ) {
-            const draft = chat.workspaceChoice.current.current;
-            if (
-              queueRequest.current?.draftId !== draft.id ||
-              queueRequest.current.content !== content ||
-              queueRequest.current.attachments !== JSON.stringify(attached ?? null)
+          centered={isWelcome}
+          isRunning={chat.isRunning}
+          queueing={nativeWorkControls && Boolean(chat.activeSessionId)}
+          queuePanel={
+            nativeWorkControls && (
+              <InputQueue
+                queue={sessionInputs.queue}
+                runId={chat.activeRunId}
+                act={sessionInputs.act}
+                failed={sessionInputs.failed}
+              />
             )
-              queueRequest.current = {
-                draftId: draft.id,
+          }
+          isSending={chat.isSending || conversationCommands.sending}
+          reasoningSelection={reasoningSelection}
+          onReasoningSelectionChange={onReasoningSelectionChange}
+          sessionReasoningLevel={chat.activeSession?.reasoningLevel ?? null}
+          modelSettings={chat.modelSettings}
+          workspaceBound={chat.activeSession?.workspaceBoundAt != null}
+          workspaceSelection={chat.workspaceChoice.selection}
+          workspaceSelectionPending={Boolean(chat.workspaceChoice.draft.workspaceRequest)}
+          selectedWorkspace={chat.workspaceChoice.draft.workspace}
+          listWorkspaceBranches={
+            active && activeView === 'workspace' ? services.listBranches : undefined
+          }
+          onRefreshWorkspaces={chat.workspaceChoice.refresh}
+          onSelectWorkspace={async (id) => {
+            try {
+              await chat.workspaceChoice.select(id);
+            } catch {
+              chat.setWorkspaceError();
+            }
+          }}
+          permissionMode={
+            chat.activeSession?.workspaceBoundAt != null
+              ? (chat.activeSession.permissionMode ?? 'request')
+              : chat.workspaceChoice.draft.mode
+          }
+          isSavingPermission={chat.isSavingPermission}
+          onPermissionChange={chat.setPermission}
+          value={chat.workspaceChoice.draft.content}
+          inputContext={nativeWorkControls ? chat.workspaceChoice.draft.inputContext : undefined}
+          knowledgeServices={services}
+          onInputContextChange={chat.workspaceChoice.setInputContext}
+          onRemoveInputContext={() => chat.workspaceChoice.setInputContext(undefined)}
+          onValueChange={chat.workspaceChoice.setContent}
+          isChoosingWorkspace={projectEditor?.draftId === chat.workspaceChoice.draft.id}
+          onEditProject={openProjectEditor}
+          vendors={chat.modelServices}
+          isSelectingModel={nativeWorkControls && isSavingModelSettings}
+          onSelectModel={(profileId, offeringId) =>
+            mutateModelSettings(() => services.selectModelProfile(profileId, offeringId))
+          }
+          selectedModel={selectedModel}
+          onOpenSettings={openSettings}
+          attachments={nativeWorkControls ? composerAttachments : undefined}
+          onSend={async (content, reasoning) => {
+            if (executionBlocked) return false;
+            if (computer.selection) {
+              if (
+                !canPick ||
+                composerAttachments.submission ||
+                chat.workspaceChoice.draft.inputContext
+              ) {
+                computer.setError('电脑任务需要独立发送，请先移除附件、引用或排队任务。');
+                return false;
+              }
+              const sent = await chat.sendMessage(content, reasoning, undefined, undefined, {
+                computerTicket: computer.selection.ticket,
+              });
+              if (!sent) await computer.request({ kind: 'discard' });
+              else void computer.request({ kind: 'view' });
+              return sent;
+            }
+            if (externalWork.state) {
+              const sessionId = chat.activeSessionId;
+              if (!sessionId || !externalWork.state.canResume || chat.isRunning) return false;
+              if (
+                externalSendRequest.current?.sessionId !== sessionId ||
+                externalSendRequest.current.content !== content
+              )
+                externalSendRequest.current = { sessionId, content, key: crypto.randomUUID() };
+              const request = externalSendRequest.current;
+              const sent = await chat.sendMessage(content, undefined, undefined, request.key, {
+                externalExecution: true,
+              });
+              if (sent && externalSendRequest.current === request)
+                externalSendRequest.current = null;
+              return sent;
+            }
+            const attached = composerAttachments.submission;
+            const attachmentSession = composerAttachments.sessionKey;
+            // 运行中或已有排队消息时进入会话队列；空闲且队列为空时照常开始。
+            if (
+              chat.activeSessionId &&
+              (chat.isRunning || Boolean(sessionInputs.queue?.items.length))
+            ) {
+              const draft = chat.workspaceChoice.current.current;
+              if (
+                queueRequest.current?.draftId !== draft.id ||
+                queueRequest.current.content !== content ||
+                queueRequest.current.attachments !== JSON.stringify(attached ?? null)
+              )
+                queueRequest.current = {
+                  draftId: draft.id,
+                  content,
+                  attachments: JSON.stringify(attached ?? null),
+                  requestKey: crypto.randomUUID(),
+                };
+              const result = await sessionInputs.act({
+                action: 'enqueue',
+                requestKey: queueRequest.current.requestKey,
                 content,
-                attachments: JSON.stringify(attached ?? null),
-                requestKey: crypto.randomUUID(),
-              };
-            const result = await sessionInputs.act({
-              action: 'enqueue',
-              requestKey: queueRequest.current.requestKey,
-              content,
-              ...(draft.inputContext
-                ? { inputContext: trimInputContext(content, draft.inputContext) }
-                : {}),
-              ...(reasoning ? { reasoningLevel: reasoning } : {}),
-              ...(attached ?? {}),
+                ...(draft.inputContext
+                  ? { inputContext: trimInputContext(content, draft.inputContext) }
+                  : {}),
+                ...(reasoning ? { reasoningLevel: reasoning } : {}),
+                ...(attached ?? {}),
+              });
+              // 带附件的待发项不能引导，入队本身已成功。
+              if (result?.outcome !== 'ok' && result?.outcome !== 'not-steerable') return false;
+              if (attached) composerAttachments.clear(attachmentSession);
+              // 持久入队成功才清空对应草稿，不覆盖用户之后输入的新草稿。
+              queueRequest.current = null;
+              chat.workspaceChoice.clearSubmittedDraft(draft);
+              return true;
+            }
+            const sent = await chat.sendMessage(content, reasoning, undefined, undefined, {
+              ...(attached ? { attachments: attached } : {}),
             });
-            // 带附件的待发项不能引导，入队本身已成功。
-            if (result?.outcome !== 'ok' && result?.outcome !== 'not-steerable') return false;
-            if (attached) composerAttachments.clear(attachmentSession);
-            // 持久入队成功才清空对应草稿，不覆盖用户之后输入的新草稿。
-            queueRequest.current = null;
-            chat.workspaceChoice.clearSubmittedDraft(draft);
-            return true;
-          }
-          const sent = await chat.sendMessage(content, reasoning, undefined, undefined, {
-            ...(attached ? { attachments: attached } : {}),
-          });
-          if (sent && attached) composerAttachments.clear(attachmentSession);
-          return sent;
-        }}
-        onStop={stopWorkSession}
-      />
+            if (sent && attached) composerAttachments.clear(attachmentSession);
+            return sent;
+          }}
+          onStop={stopWorkSession}
+        />
+      </PickComputer.Provider>
     </>
   );
 
   return (
     <CommandUiContext.Provider value={services}>
       <AttachmentServicesContext.Provider value={services}>
+        {active && <ComputerBar state={computer} />}
+        {(canPick ||
+          computer.view?.task?.paused ||
+          (computer.view?.prompt && computer.view.prompt.sessionId === chat.activeSessionId)) &&
+          active && (
+            <ComputerPicker
+              state={computer}
+              fullAccess={
+                (chat.activeSession?.workspaceBoundAt != null
+                  ? chat.activeSession.permissionMode
+                  : chat.workspaceChoice.draft.mode) === 'full'
+              }
+            />
+          )}
         {active &&
           (activeView === 'workspace' || projectEditor?.startFresh) &&
           projectEditor?.draftId === chat.workspaceChoice.draft.id && (
@@ -1746,6 +1807,8 @@ function WorkspaceContent({
                         )
                       ) : settingsPage === 'mcp' ? (
                         <McpSettingsPage services={services} />
+                      ) : settingsPage === 'computer' ? (
+                        <ComputerSettings state={computer} />
                       ) : settingsPage === 'browser' ? (
                         <BrowserSettingsPage services={services} />
                       ) : settingsPage === 'subagents' ? (

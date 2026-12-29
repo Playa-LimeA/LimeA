@@ -2,6 +2,23 @@ import { getModel, getOffering, getProvider } from '@limea/model-catalog';
 import type { ChatModelOption } from '../../shared/contracts/chat.ts';
 import type { PluginDynamicModelInfo } from '../../shared/contracts/plugin-model-providers.ts';
 import { getCatalogReasoning } from './reasoning-toggles.ts';
+import type { ModelConnection } from './model-factory.ts';
+
+/** Public recipient for desktop observations. Keep credentials, paths and query strings local. */
+export function computerModelRoute(
+  connection: ModelConnection,
+  model = resolveEffectiveModelInfo(connection),
+) {
+  const protocol = connection.protocol ?? 'chat-completions';
+  const url = connection.baseURL ?? model.provider?.protocolBaseURLs?.[protocol];
+  if (!url || !URL.canParse(url)) return undefined;
+  return [
+    model.provider?.name ?? model.providerId ?? '自定义渠道',
+    connection.offeringId,
+    protocol,
+    new URL(url).origin,
+  ].join(' · ');
+}
 
 export type EffectiveCatalogReasoning = Pick<
   ChatModelOption,

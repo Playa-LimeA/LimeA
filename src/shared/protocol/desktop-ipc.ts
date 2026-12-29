@@ -18,6 +18,7 @@ export const DESKTOP_IPC = {
   connectionRequest: 'limea:connections:request',
   knowledgeRequest: 'limea:knowledge:request',
   terminalRequest: 'limea:terminal:request',
+  computerRequest: 'limea:computer:request',
   browserRequest: 'limea:browser:request',
   browserMount: 'limea:browser:mount',
   subagentRequest: 'limea:subagents:request',

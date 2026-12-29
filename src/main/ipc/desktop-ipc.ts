@@ -167,6 +167,7 @@ export function registerDesktopIpc(
   appearanceSettings: ReturnType<typeof createAppearanceSettingsStore>,
   askSettings: ReturnType<typeof createAskSettingsStore>,
   browser: ReturnType<typeof createBrowserHost>,
+  computer: ReturnType<typeof import('../computer/host').createComputerHost>,
   firstLaunch: {
     setup: ReturnType<typeof createFirstLaunchSetup>;
     window: ReturnType<typeof createFirstLaunchWindow>;
@@ -274,6 +275,14 @@ export function registerDesktopIpc(
   const ownRequest = (event: IpcMainInvokeEvent) => ownWindowRequest(event, assertMainFrame(event));
   const disposeTerminalIpc = registerTerminalIpc(backend, assertMainFrame);
   const attachmentIpc = registerAttachmentIpc({ backend, assertMainFrame });
+  ipcMain.handle(DESKTOP_IPC.computerRequest, (event, input: unknown, pickerGrant?: unknown) => {
+    const parent = assertMainFrame(event);
+    const trusted =
+      typeof pickerGrant === 'boolean' && parent.isFocused() && parent.isVisible()
+        ? pickerGrant
+        : undefined;
+    return computer.ui(input, trusted);
+  });
   const disposeBrowserIpc = registerBrowserIpc({ browser, backend, assertMainFrame });
   const disposeProjectEditor = registerProjectEditorIpc({
     backend,
@@ -1067,6 +1076,7 @@ export function registerDesktopIpc(
     DESKTOP_IPC.setPermission,
     (event, input: { sessionId: string; mode: PermissionMode }) => {
       assertMainFrame(event);
+      computer.permissionChanging(input.sessionId);
       return backend.request({ type: 'set-permission', input });
     },
   );
@@ -1920,6 +1930,7 @@ export function registerDesktopIpc(
             return { ok: true, value: route.receipt };
           }
           if (route.external) {
+            if (input.computerTicket) throw Error('外部执行器不可使用电脑控制');
             if (input.permissionMode && input.permissionMode !== 'full')
               throw Object.assign(new Error('external-work-permission-required'), {
                 code: 'external-work-permission-required',
@@ -1958,6 +1969,7 @@ export function registerDesktopIpc(
           modelSettings.getConnection(),
           userProfile.get(),
         ]);
+        computer.arm(input, directUserSend, connection);
         return {
           ok: true,
           value: await backend.request<StartChatRunResult>({
@@ -1980,6 +1992,7 @@ export function registerDesktopIpc(
   );
   ipcMain.handle(DESKTOP_IPC.chatCancelRun, (event, runId: string) => {
     assertMainFrame(event);
+    computer.cancel(runId);
     return backend.request<void>({ type: 'cancel-run', runId });
   });
   const unsubscribe = startup.onChanged((state) => {
@@ -2158,6 +2171,7 @@ export function registerDesktopIpc(
     ipcMain.removeHandler(DESKTOP_IPC.clearUserCover);
     disposeTerminalIpc();
     attachmentIpc.dispose();
+    ipcMain.removeHandler(DESKTOP_IPC.computerRequest);
     disposeBrowserIpc();
     ipcMain.removeHandler(DESKTOP_IPC.getAppearanceSettings);
     ipcMain.removeHandler(DESKTOP_IPC.saveAppearanceSettings);

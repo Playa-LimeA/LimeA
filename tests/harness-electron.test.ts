@@ -123,6 +123,11 @@ type ModelRequestBody = {
   input?: { role: string; content: string }[];
 };
 type LimeaBridge = {
+  computerRequest(input: { kind: 'view' }): Promise<{
+    enabled: boolean;
+    task?: unknown;
+    selection?: unknown;
+  }>;
   listModelServices(): Promise<BridgeVendor[]>;
   saveModelSettings(input: BridgeModelSettingsInput): Promise<{
     profiles: BridgeProfile[];

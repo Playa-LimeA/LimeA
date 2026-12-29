@@ -291,6 +291,7 @@ export interface SaveModelSettingsInput {
 }
 
 export interface StartChatRunInput {
+  computerTicket?: string;
   inputContext?: import('./message-input-context.ts').MessageInputContext;
   /** 附件草稿与有序附件 ID；所有者由主进程按调用页面核对。 */
   attachmentDraftId?: string;

@@ -2455,6 +2455,7 @@ export const enUS = {
         waitingForAgents: 'Waiting for subagents',
         callingAgent: 'Calling a subagent',
         updatingPlan: 'Updating the plan',
+        usingComputer: 'Using the computer',
         usingBrowser: 'Using the browser',
         generatingImage: 'Generating an image',
         gradingQuiz: 'Grading the quiz',
@@ -2498,6 +2499,7 @@ export const enUS = {
         knowledge: 'queried knowledge {{count}} times',
         knowledge_one: 'queried knowledge once',
         knowledge_other: 'queried knowledge {{count}} times',
+        computer: 'used computer control {{count}} times',
         browser: 'used the browser {{count}} times',
         browser_one: 'used the browser once',
         browser_other: 'used the browser {{count}} times',
@@ -2837,6 +2839,7 @@ export const enUS = {
         description:
           'Side chat is not connected yet. It will let you view a separate conversation while keeping your place in the main chat.',
       },
+      computer: { title: 'Computer', description: 'Inspect window observations and actions.' },
       browser: {
         title: 'Browser',
         description:
@@ -3288,6 +3291,7 @@ export const enUS = {
     markdownPreviewBody2: 'Drag the sliders above to tune size, leading and letter spacing.',
     appearanceReset: 'Reset all appearance settings',
     appearanceSaveFailed: 'Failed to save appearance settings; reverted to the last saved values.',
+    computerControl: 'Computer control',
     browserControl: 'Browser control',
     company: 'Team',
     roleManagement: 'Role management',

@@ -1,3 +1,4 @@
+import { computerService } from '../../application/computer-use/service.ts';
 import { createTeamNoticeWake, onboardingContext } from './team-onboarding.ts';
 import {
   teamMessageTool,
@@ -126,7 +127,7 @@ import { createRipgrepResolver } from '../../infrastructure/filesystem/ripgrep-r
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { createDatabaseClient } from '../../infrastructure/database/client';
-import { createChatService } from '../../application/conversations/chat-service';
+import { createChatService, sameConnection } from '../../application/conversations/chat-service';
 import { createAutoSessionTitleService } from '../../application/conversations/auto-session-title.ts';
 import { createNextMessageSuggestions } from '../../application/conversations/next-message-suggestions.ts';
 import { createSearchHttp } from '../../infrastructure/web/search-http.ts';
@@ -240,6 +241,7 @@ export function composeServices(options: {
   readAskSettings(signal: AbortSignal): Promise<AskSettings>;
   backendEpoch: string;
   onFileEvent: (event: import('../../shared/contracts/files').FileEvent) => void;
+  computerHost?: import('../../shared/contracts/computer-use.ts').ComputerHostPort;
   browserHost?: import('../../shared/contracts/browser').BrowserHostPort;
   dataDirectory: string;
   appVersion?: string;
@@ -1282,6 +1284,14 @@ export function composeServices(options: {
     },
   });
   const groupScheduleTool = createGroupScheduleTool(automations.createGroupSchedule);
+  const computer = computerService(
+    options.computerHost ??
+      (async () => {
+        throw Error('电脑控制不可用');
+      }),
+    database.store,
+    async (sessionId) => (await database.store.getSession(sessionId))?.permissionMode ?? null,
+  );
   const runs = createRunController({
     prepareModelContext: prepareMemoryContext,
     onModelContextPrepared: (run, stepId, receipt) =>
@@ -1432,14 +1442,18 @@ export function composeServices(options: {
       readConnectionWriteStatus: (executionId) =>
         database.store.getConnectionWriteStatus(executionId),
       imageGenerationDefinition: generation.definition,
+      computerDefinitions: computer.definitions,
+      computerOffer: computer.offer,
       readToolEffectStatus: (executionId, source) =>
-        source === 'team-message'
-          ? database.store.teamLetterStatus(executionId)
-          : source === 'team-work-dispatch'
-            ? database.store.teamWorkEffectStatus(executionId)
-            : source === 'image-generation'
-              ? database.store.getImageDispatchStatus(executionId)
-              : database.store.getMcpCallStatus(executionId),
+        source === 'computer-use'
+          ? database.store.computerActionStatus(executionId)
+          : source === 'team-message'
+            ? database.store.teamLetterStatus(executionId)
+            : source === 'team-work-dispatch'
+              ? database.store.teamWorkEffectStatus(executionId)
+              : source === 'image-generation'
+                ? database.store.getImageDispatchStatus(executionId)
+                : database.store.getMcpCallStatus(executionId),
       dynamicDefinitions: async (run) => {
         if (isTeamDirectSession(run.sessionId)) return teamPluginTools.project(run);
         const context = {
@@ -1463,6 +1477,7 @@ export function composeServices(options: {
             }),
       finished: (run) =>
         finishToolServices([
+          () => computer.finish(run.runId),
           () => townAccess.finished(run.runId),
           async () => memoryWrite.finished(run.runId),
           () => {
@@ -1516,6 +1531,18 @@ export function composeServices(options: {
         }
       },
       authorize: async (run, record, signal, pending, definition) => {
+        const offer = computer.offer(run.runId);
+        if (offer && definition === offer.definition && record.name === 'ComputerControl')
+          return { workspaceRoot: '', signal };
+        if (computer.has(run.runId)) {
+          if (
+            computer.definitions(run.runId)?.some((d) => d === definition && d.name === record.name)
+          )
+            return { workspaceRoot: '', signal };
+          if (record.name !== 'Ask' && record.name !== 'Todo')
+            throw new FileReadError('team-tools-unavailable');
+          signal = AbortSignal.any([signal, await computer.helperSignal(run.runId)]);
+        }
         plugins.tools.assertRunAccess(record.name, {
           runId: run.runId,
           sessionId: run.sessionId,
@@ -1686,7 +1713,33 @@ export function composeServices(options: {
         })),
       ];
     },
-    onRunAdmitted: async (run, connection, profile, internal, directUserSend) => {
+    computerState: (id) =>
+      computer.has(id) ? 'active' : computer.offer(id)?.denied() ? 'denied' : undefined,
+    offerComputer: (run, content, route, vision) => {
+      if (
+        process.platform === 'win32' &&
+        process.arch === 'x64' &&
+        options.computerHost &&
+        !isTeamDirectSession(run.sessionId) &&
+        !isTeamGroupSessionId(run.sessionId)
+      ) {
+        computer.admit(run, content, route, vision);
+        return !!computer.offer(run.runId);
+      }
+      return false;
+    },
+    onRunAdmitted: async (run, connection, profile, internal, directUserSend, desktop) => {
+      if (desktop) {
+        if (
+          !directUserSend ||
+          internal ||
+          isTeamDirectSession(run.sessionId) ||
+          isTeamGroupSessionId(run.sessionId)
+        )
+          throw Error('无效电脑任务');
+        if (!desktop.route) throw Error('电脑控制未绑定模型');
+        return computer.bind(run, desktop.ticket, desktop.route, desktop.vision, desktop.signal);
+      }
       const admitUserTools = () => {
         if (directUserSend && !internal && !isTeamDirectSession(run.sessionId))
           plugins.tools.admitUserRun({
@@ -1872,7 +1925,7 @@ export function composeServices(options: {
               );
             }
           : undefined;
-      return createModelDriver(
+      const driver = await createModelDriver(
         connection,
         reasoningLevel,
         {
@@ -1897,7 +1950,7 @@ export function composeServices(options: {
                   ),
               }
             : {}),
-          ...(diagnose
+          ...(diagnose && variant !== 'computer'
             ? {
                 onDiagnostic: createModelDiagnosticLogger([connection.apiKey], {
                   driverId: randomUUID(),
@@ -1916,6 +1969,15 @@ export function composeServices(options: {
         conversationMode,
         variant,
       );
+      const offer = runId && !variant ? computer.offer(runId) : undefined;
+      if (offer) return offer.wrap(driver);
+      return variant === 'computer' && runId
+        ? computer.wrap(runId, driver, async () => {
+            const context = await options.resolveModelConnection?.();
+            if (!context || !sameConnection(context.connection, connection))
+              throw Error('模型已变更，请重新授权');
+          })
+        : driver;
     },
     workspaces,
     stream,
@@ -1963,6 +2025,9 @@ export function composeServices(options: {
     chat,
   });
   return {
+    computer,
+    computerPending: database.store.pendingComputerAction,
+    computerResolve: database.store.resolveComputerAction,
     async listWorkSessionAttention(): Promise<WorkSessionAttention[]> {
       const records = await database.store.listWorkSessionAttention();
       const sessions = new Map<string, WorkSessionAttention>();

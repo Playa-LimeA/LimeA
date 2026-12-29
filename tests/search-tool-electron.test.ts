@@ -167,10 +167,10 @@ test('桌面三协议搜索、惰性展开、审批拒绝和重启恢复', { tim
       await page.waitForFunction(() =>
         document.querySelector('.chat-assistant-content')?.textContent.includes('搜索完成😀'),
       );
-      const process = page.locator('.chat-process-trigger');
+      const processTrigger = page.locator('.chat-process-trigger');
       // 最终文本先于整轮完成到达；等自动收起后再手动展开，避免完成事件移除卡片。
       await page.locator('.chat-process-trigger[aria-expanded="false"]').waitFor();
-      await process.click();
+      await processTrigger.click();
       const cards = page.locator('.chat-tool[data-renderer="search"]');
       assert.equal(await cards.count(), 2);
       assert.deepEqual(
@@ -193,7 +193,9 @@ test('桌面三协议搜索、惰性展开、审批拒绝和重启恢复', { tim
       assert.equal(await page.evaluate(() => window.searchUnsafe), undefined);
       const names = requests.at(-1).body.tools.map((tool) => tool.name ?? tool.function?.name);
       // 图片服务已装配；没有就绪的联网搜索来源，因此不注入 WebSearch。
+      // 直接发送的 Windows 工作会话只额外获得申请入口，未授权时不得出现操作工具。
       assert.deepEqual(names, [
+        ...(process.platform === 'win32' && process.arch === 'x64' ? ['ComputerControl'] : []),
         'Ask',
         'Todo',
         'Automation',

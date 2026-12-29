@@ -43,6 +43,8 @@ export const fileExternalOpenTargetSchema = z.strictObject({
 export type FileExternalOpenTarget = z.infer<typeof fileExternalOpenTargetSchema>;
 
 export type BackendOperation =
+  | { type: 'computer-pending' }
+  | { type: 'computer-resolve'; id: string; effective: boolean }
   | { type: 'external-agent-settings'; action: 'list' }
   | {
       type: 'external-agent-settings';
@@ -537,6 +539,12 @@ export type BackendOperation =
   | { type: 'rescan-skills' };
 
 export type BackendCommand =
+  | {
+      type: 'computer-response';
+      id: number;
+      value?: import('../contracts/computer-use').ComputerReply;
+    }
+  | { type: 'computer-invalidate'; runId: string; cancel: boolean }
   | { type: 'mcp-host-response'; id: number; value: import('../contracts/mcp').McpHostReply }
   | {
       type: 'connection-host-response';
@@ -571,6 +579,11 @@ export type BackendCommand =
   | { type: 'finish' }
   | { type: 'request'; id: number; operation: BackendOperation };
 export type BackendEvent =
+  | {
+      type: 'computer-request';
+      id: number;
+      request: import('../contracts/computer-use').ComputerHostRequest;
+    }
   | { type: 'mcp-host-request'; id: number; request: import('../contracts/mcp').McpHostRequest }
   | {
       type: 'connection-host-request';

@@ -67,46 +67,48 @@ export async function dispatchTool(options: {
   } catch {
     parsed = { success: false };
   }
-  const prefix = options.record.name.startsWith('mcp_')
-    ? 'mcp'
-    : options.record.name === 'ContextArchive'
-      ? 'context-archive'
-      : isKnowledgeTool(options.record.name)
-        ? 'knowledge'
-        : isBrowserTool(options.record.name)
-          ? 'browser'
-          : isAgentTool(options.record.name)
-            ? 'subagent'
-            : options.record.name.startsWith('plugin_')
-              ? 'plugin'
-              : options.record.name === 'Ask'
-                ? 'ask'
-                : options.record.name === 'PopQuiz'
-                  ? 'pop-quiz'
-                  : options.record.name === 'ReadImage' || options.record.name === 'GenerateImage'
-                    ? 'image'
-                    : options.record.name === 'Glob'
-                      ? 'glob'
-                      : options.record.name === 'Grep'
-                        ? 'grep'
-                        : options.record.name === 'Read'
-                          ? 'read'
-                          : options.record.name === 'Edit'
-                            ? 'edit'
-                            : options.record.name === 'Write'
-                              ? 'write'
-                              : options.record.name === 'WebFetch'
-                                ? 'web-fetch'
-                                : options.record.name === 'WebSearch'
-                                  ? 'search'
-                                  : options.record.name === 'Skill'
-                                    ? 'skill'
-                                    : options.record.name === 'Todo'
-                                      ? 'todo'
-                                      : options.record.name === 'Automation' ||
-                                          options.record.name === 'GroupSchedule'
-                                        ? 'automation'
-                                        : 'command';
+  const prefix = options.record.name.startsWith('Computer')
+    ? 'computer'
+    : options.record.name.startsWith('mcp_')
+      ? 'mcp'
+      : options.record.name === 'ContextArchive'
+        ? 'context-archive'
+        : isKnowledgeTool(options.record.name)
+          ? 'knowledge'
+          : isBrowserTool(options.record.name)
+            ? 'browser'
+            : isAgentTool(options.record.name)
+              ? 'subagent'
+              : options.record.name.startsWith('plugin_')
+                ? 'plugin'
+                : options.record.name === 'Ask'
+                  ? 'ask'
+                  : options.record.name === 'PopQuiz'
+                    ? 'pop-quiz'
+                    : options.record.name === 'ReadImage' || options.record.name === 'GenerateImage'
+                      ? 'image'
+                      : options.record.name === 'Glob'
+                        ? 'glob'
+                        : options.record.name === 'Grep'
+                          ? 'grep'
+                          : options.record.name === 'Read'
+                            ? 'read'
+                            : options.record.name === 'Edit'
+                              ? 'edit'
+                              : options.record.name === 'Write'
+                                ? 'write'
+                                : options.record.name === 'WebFetch'
+                                  ? 'web-fetch'
+                                  : options.record.name === 'WebSearch'
+                                    ? 'search'
+                                    : options.record.name === 'Skill'
+                                      ? 'skill'
+                                      : options.record.name === 'Todo'
+                                        ? 'todo'
+                                        : options.record.name === 'Automation' ||
+                                            options.record.name === 'GroupSchedule'
+                                          ? 'automation'
+                                          : 'command';
   const queued = await confirmToolWrite(() =>
     options.store.queueTool({
       executionId: options.record.executionId,
@@ -219,11 +221,13 @@ export async function dispatchTool(options: {
       }
       if (uncertainWrite)
         code =
-          options.definition.effectSource === 'mcp'
-            ? 'mcp-result-unknown'
-            : options.definition.effectSource === 'image-generation'
-              ? 'image-result-unknown'
-              : 'connection-write-unknown';
+          options.definition.effectSource === 'computer-use'
+            ? 'computer-result-unknown'
+            : options.definition.effectSource === 'mcp'
+              ? 'mcp-result-unknown'
+              : options.definition.effectSource === 'image-generation'
+                ? 'image-result-unknown'
+                : 'connection-write-unknown';
     }
     result = await confirmToolWrite(() =>
       options.store.finishTool({

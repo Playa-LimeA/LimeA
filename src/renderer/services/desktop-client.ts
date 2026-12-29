@@ -14,6 +14,7 @@ export function createDesktopClient(i18n: i18n): DesktopApi {
     connectionRequest: (input) => bridge.connectionRequest(input),
     knowledgeRequest: (input) => bridge.knowledgeRequest(input),
     terminalRequest: (input) => bridge.terminalRequest(input),
+    computerRequest: (input) => bridge.computerRequest(input),
     browserRequest: (input) => bridge.browserRequest(input),
     browserMount: (input) => bridge.browserMount(input),
     subagentRequest: (input) => bridge.subagentRequest(input),

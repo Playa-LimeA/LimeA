@@ -21,6 +21,10 @@ import type { TeamDesktopReminder } from '../../shared/contracts/team-desktop-re
 import { StorageError } from '../../infrastructure/database/errors';
 
 export function createBackendHost(options: {
+  computerHost?: {
+    request: import('../../shared/contracts/computer-use').ComputerHostPort;
+    revoke(): void;
+  };
   browserHost?: BrowserHostPort;
   readAskSettings?: () => Promise<AskSettings>;
   appearanceSettingsPath: string;
@@ -79,6 +83,7 @@ export function createBackendHost(options: {
   >();
   const invalidationListeners = new Set<() => void>();
   const invalidateFiles = () => {
+    options.computerHost?.revoke();
     void options.browserHost?.request({ action: 'revoke' }).catch(() => {});
     epoch = undefined;
     for (const listener of invalidationListeners) listener();
@@ -102,6 +107,9 @@ export function createBackendHost(options: {
     child!.postMessage(message);
   };
   return {
+    invalidateComputer(runId: string, cancel: boolean) {
+      if (child && !closing && !exited) send({ type: 'computer-invalidate', runId, cancel });
+    },
     browserChanged(page: BrowserPage) {
       if (child && !closing && !exited) send({ type: 'browser-changed', page });
     },
@@ -142,6 +150,16 @@ export function createBackendHost(options: {
       child.stderr?.pipe(process.stderr, { end: false });
       const timeout = setTimeout(() => initialized.reject(new Error('后台启动超时')), 30_000);
       child.on('message', (message: BackendEvent) => {
+        if (message.type === 'computer-request') {
+          const respond = (value?: import('../../shared/contracts/computer-use').ComputerReply) => {
+            if (child && !closing && !exited)
+              send({ type: 'computer-response', id: message.id, ...(value ? { value } : {}) });
+          };
+          if (!closing && options.computerHost)
+            void options.computerHost.request(message.request).then(respond, () => respond());
+          else respond();
+          return;
+        }
         if (message.type === 'browser-cancel') {
           void options.browserHost
             ?.request({ action: 'revoke', runId: message.runId, permanent: true })

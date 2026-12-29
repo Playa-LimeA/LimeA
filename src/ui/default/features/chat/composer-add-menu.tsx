@@ -1,4 +1,6 @@
-import { useCallback, useRef, useState, type KeyboardEvent } from 'react';
+import { PickComputer } from './computer/computer-ui';
+import { Monitor } from 'lucide-react';
+import { useContext, useCallback, useRef, useState, type KeyboardEvent } from 'react';
 import { Input, Menu, Popover, SearchField, SubmenuTrigger } from 'react-aria-components';
 import { ChevronRight, Paperclip, Plus, Puzzle, Search, Sparkle, Square, Zap } from 'lucide-react';
 import { ScrapbookIcon } from '../../components/scrapbook-icon';
@@ -210,6 +212,7 @@ export function ComposerAddMenu({
   onRestoreFocus(): void;
 }) {
   const { t } = useTranslation('shell');
+  const pickComputer = useContext(PickComputer);
   const chosen = useRef(false);
   const label = t('chat.composerAdd');
   const groupChoices = groups.map((group) => ({
@@ -264,6 +267,17 @@ export function ComposerAddMenu({
               {t('chat.uploadAttachmentPlaceholder')}
             </span>
           </DropdownItem>
+          {pickComputer && (
+            <DropdownItem
+              id="computer"
+              className="composer-add-item"
+              textValue={t('settings.computerControl')}
+              onAction={pickComputer}
+            >
+              <Monitor className="size-icon-md" />
+              <span>{t('settings.computerControl')}</span>
+            </DropdownItem>
+          )}
           <DropdownDivider />
           {groupChoices.map(({ kind, icon, illustration, label: groupLabel, items }) => {
             const name = t(groupLabel);

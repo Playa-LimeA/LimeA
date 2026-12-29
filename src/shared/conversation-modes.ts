@@ -11,6 +11,7 @@ export type ActiveConversationMode = (typeof ACTIVE_CONVERSATION_MODES)[number];
 export type WorkspaceCapability =
   | 'files'
   | 'conversation'
+  | 'computer'
   | 'browser'
   | 'terminal'
   | 'review'
@@ -44,7 +45,7 @@ export const MODE_CONFIG: Readonly<Record<ConversationMode, ConversationModeConf
     automations: true,
     sessionStatus: true,
     detailsInitiallyOpen: false,
-    panels: ['files', 'conversation', 'browser', 'terminal', 'review', 'subagents'],
+    panels: ['files', 'conversation', 'browser', 'computer', 'terminal', 'review', 'subagents'],
     pluginTabs: true,
     sideChat: true,
     tools: [

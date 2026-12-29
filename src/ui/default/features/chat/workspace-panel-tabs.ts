@@ -4,6 +4,7 @@ export const WORKSPACE_ENTRY_IDS = [
   'files',
   'conversation',
   'browser',
+  'computer',
   'terminal',
   'review',
   'miniApp',

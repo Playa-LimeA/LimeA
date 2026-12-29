@@ -1,0 +1,897 @@
+import sharp from 'sharp';
+import { withComputerWindow } from './fixtures/computer-window.mjs';
+import { probeWindowsProcess } from '../src/infrastructure/commands/windows-process-probe.ts';
+import { windowProbe } from '../src/main/computer/windows.ts';
+import { createRequire } from 'node:module';
+import assert from 'node:assert/strict';
+import { mkdtemp, rm, readdir, readFile, writeFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import { once } from 'node:events';
+import { resolve, join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { _electron as electron } from 'playwright';
+import { protocolStream } from '../tests/fixtures/model-protocol-stream.ts';
+import { readProtocolStream } from '../tests/fixtures/read-protocol-stream.ts';
+const profile = await mkdtemp(join(tmpdir(), 'limea-desktop-e2e-'));
+const secret = '桌面专用数据71';
+const protocol = process.argv.includes('--responses') ? 'responses' : 'chat-completions';
+const errors = [];
+const desktop = process.argv.includes('--desktop');
+const visual = desktop || process.argv.includes('--visual');
+const directAnswer = desktop && process.argv.includes('--answer');
+const releaseAfterRead = desktop && process.argv.includes('--release-after-read');
+const readOnlyDesktop = directAnswer || releaseAfterRead;
+const reviewTask = readOnlyDesktop && process.argv.includes('--review');
+const firstFact = 'CuNote-First-71';
+const laterFact = 'CuNote-Later-92';
+const missing = 'CuGap-56';
+const finalFact = 'CuReport-93';
+let reviewAt = 0,
+  beforeContinue = '',
+  callSerial = 0;
+let owned;
+const barStop = process.argv.includes('--bar-stop'),
+  barGone = process.argv.includes('--bar-gone');
+const hold = Promise.withResolvers();
+const stopTask = process.argv.includes('--stop');
+const downgrade = process.argv.includes('--downgrade');
+const full = process.argv.includes('--full');
+const endRound = reviewTask ? 5 : readOnlyDesktop ? 4 : desktop ? 7 : visual ? (full ? 5 : 3) : 4;
+const observations = new Set();
+const firstTurn = process.argv.includes('--first');
+const requestMode = firstTurn || visual || process.argv.includes('--request');
+const imageMarkers = [];
+function checkNoScreenshots(data) {
+  assert.ok(imageMarkers.length);
+  for (const marker of [firstFact, laterFact, missing, finalFact, 'untrustedComputerMemory']) {
+    assert.ok(!data.includes(marker), 'private notes escaped');
+  }
+  for (const marker of imageMarkers) {
+    assert.ok(marker.length > 100);
+    assert.ok(!data.includes(marker), 'private desktop observation escaped');
+  }
+}
+function lastObservation(messages) {
+  const imageType = protocol === 'responses' ? 'input_image' : 'image_url';
+  const parts = messages.findLast(
+    (m) =>
+      m.role === 'user' && Array.isArray(m.content) && m.content.some((p) => p.type === imageType),
+  )?.content;
+  assert.ok(parts, 'expected a live observation');
+  const ref = parts.find((p) => p.type === imageType).image_url;
+  const image = typeof ref === 'string' ? ref : ref.url;
+  assert.ok(image.startsWith('data:image/png;base64,'));
+  imageMarkers.push(image.slice(100, 235));
+  const info = JSON.parse(parts.find((p) => p.type === 'input_text' || p.type === 'text').text);
+  return { image, info };
+}
+const refuse = process.argv.includes('--refuse');
+let requests = 0;
+let round = 0;
+let barClosed = false;
+const server = createServer(async (req, res) => {
+  try {
+    const chunks = [];
+    for await (const c of req) chunks.push(c);
+    const payload = JSON.parse(Buffer.concat(chunks));
+    const messages = protocol === 'responses' ? payload.input : payload.messages;
+    const tools = payload.tools?.map((t) => t.function?.name ?? t.name) ?? [];
+    const done = (s) => protocolStream(protocol, { chunks: [s] });
+    const call = (name, input) =>
+      readProtocolStream(protocol, input, { name, callId: 'test-' + ++callSerial });
+    let answer = done('工作会话就绪');
+    if (
+      (requestMode || refuse) &&
+      !round &&
+      JSON.stringify(messages).includes('LimeComputerCheck') &&
+      !tools.includes('ComputerRead')
+    ) {
+      assert.equal(requests++, 0);
+      assert.deepEqual(tools, ['ComputerControl']);
+      console.log('Requesting desktop authorization, no commands or hosted tools');
+      answer = call('ComputerControl', { action: 'request' });
+    } else if (round && tools.length === 1 && tools[0] === 'ComputerControl') {
+      assert.ok(reviewTask && !reviewAt && (round === 2 || round === 3));
+      const { info } = lastObservation(messages);
+      assert.ok(!observations.has(info.observationId));
+      const check = JSON.stringify(payload.tools);
+      assert.ok(
+        check.includes('continue') && check.includes('remember') && check.includes('remaining'),
+      );
+      assert.ok(JSON.stringify(messages).includes('现在专门核对'));
+      reviewAt = round;
+      beforeContinue = info.observationId;
+      console.log('model elects to continue after checking progress');
+      answer = call('ComputerControl', {
+        action: 'continue',
+        remember: firstFact,
+        remaining: missing,
+      });
+    } else if (tools.includes('ComputerRead')) {
+      console.log('computer round', ++round, tools.join(','));
+      assert.deepEqual(tools.sort(), [
+        'Ask',
+        'ComputerAct',
+        'ComputerControl',
+        'ComputerRead',
+        'ComputerScreenshot',
+        'ComputerWait',
+        'Todo',
+      ]);
+      const serialized = JSON.stringify(messages);
+      const msg = messages.findLast(
+        (m) =>
+          m.role === 'user' &&
+          typeof m.content === 'string' &&
+          m.content.includes('untrustedWindowData'),
+      );
+      if (desktop) {
+        const { image, info } = lastObservation(messages);
+        const frame = JSON.parse(info.untrustedWindowData);
+        assert.equal(frame.scope, 'desktop');
+        assert.ok(info.observationId && !observations.has(info.observationId));
+        if (reviewAt && round === reviewAt + 1) assert.equal(info.observationId, beforeContinue);
+        observations.add(info.observationId);
+        const main = frame.windows.find((w) => w.label.endsWith('Lime canvas fixture'));
+        const peer = frame.windows.find((w) => w.label.endsWith('Lime desktop peer'));
+        assert.ok(main && peer, 'fixture windows missing');
+        const act = (input) => call('ComputerAct', { ...input, observationId: info.observationId });
+        const { target, other, probe } = owned;
+        assert.equal(probe.inspect(target.id)?.pid, target.pid);
+        assert.equal(probe.inspect(other.id)?.pid, other.pid);
+        if (readOnlyDesktop) {
+          if (round === 1) await hold.promise;
+          const instructions = messages.filter(
+            (m) => m.role === 'system' || m.role === 'developer',
+          );
+          const system = JSON.stringify([payload.instructions, ...instructions]);
+          if (round === 1)
+            console.log(
+              'instruction channel',
+              protocol,
+              instructions.map((m) => m.role).join(','),
+              !!payload.instructions,
+            );
+          assert.ok(system.includes('自动结束电脑控制'));
+          assert.ok(/授权的浏览器界面|authorized browser window/.test(system));
+          assert.ok(!/本轮未开放联网搜索|Do not claim to have searched/.test(system));
+          assert.ok(JSON.stringify(payload.tools).includes('remember'));
+          const notes = messages.filter(
+            (m) =>
+              m.role === 'user' && JSON.stringify(m.content).includes('untrustedComputerMemory'),
+          );
+          assert.ok(!system.includes(firstFact) && !system.includes(laterFact));
+          assert.ok(!JSON.stringify(messages.filter((m) => m.role !== 'user')).includes(firstFact));
+          assert.equal(serialized.includes(firstFact), reviewTask ? !!reviewAt : round > 1);
+          if (reviewAt || (!reviewTask && round > 1)) {
+            assert.equal(notes.length, 1);
+            assert.ok(serialized.includes(missing));
+          }
+          if (round < endRound) {
+            const detail =
+              reviewTask && !reviewAt
+                ? {}
+                : {
+                    remember: round === 1 ? firstFact : laterFact,
+                    remaining: missing,
+                  };
+            answer = call(round === 2 ? 'ComputerRead' : 'ComputerScreenshot', detail);
+          } else {
+            assert.equal(round, endRound, 'unexpected call after the final answer');
+            assert.equal(!!reviewAt, reviewTask);
+            assert.ok(serialized.includes(firstFact) && serialized.includes(laterFact));
+            assert.equal(serialized.split(laterFact).length, 2, 'deduplicate identical findings');
+            assert.ok(!barClosed, 'the last observation must be made while still authorized');
+            answer = directAnswer
+              ? done('电脑任务完成')
+              : call('ComputerControl', { action: 'release', remember: finalFact, remaining: '' });
+          }
+        } else if (round === 1) {
+          if (barStop || barGone) await hold.promise;
+          answer = act({ action: 'invoke', ref: main.ref });
+        } else if (round === 2) {
+          assert.ok(main.active && probe.foreground(target), 'must focus the selected fixture');
+          const b = probe.desktopBounds(),
+            rect = Buffer.from(target.geometry, 'hex');
+          const x = rect.readInt32LE() + 242,
+            y = rect.readInt32LE(4) + 137;
+          assert.equal(probe.atPoint(x, y)?.id, target.id);
+          const px = Math.floor(((x - b.x) * info.width) / b.width),
+            py = Math.floor(((y - b.y) * info.height) / b.height);
+          const pixel = await sharp(Buffer.from(image.split(',')[1], 'base64'))
+            .extract({ left: px, top: py, width: 1, height: 1 })
+            .removeAlpha()
+            .raw()
+            .toBuffer();
+          assert.ok(
+            pixel[0] > 200 && pixel[1] > 160 && pixel[2] < 90,
+            'fixture gold pixel must be visible in the received desktop screenshot',
+          );
+          answer = act({ action: 'click', x: px, y: py });
+        } else if (round === 3) {
+          assert.equal(await readFile(join(owned.dir, 'click.txt'), 'utf8'), 'hit');
+          answer = act({ action: 'invoke', ref: peer.ref });
+        } else if (round === 4 || round === 5) {
+          assert.ok(
+            peer.active && probe.foreground(other) && probe.activeInput()?.target.id === other.id,
+            'peer must own keyboard focus',
+          );
+          answer = act(
+            round === 4 ? { action: 'pressKey', key: 'w' } : { action: 'setValue', text: '测试' },
+          );
+        } else if (round === 6) {
+          assert.equal(await readFile(join(owned.dir, 'key.txt'), 'utf8'), 'hit');
+          assert.equal(await readFile(join(owned.dir, 'unicode.txt'), 'utf8'), '测试');
+          answer = call('ComputerWait', { timeoutMs: 450 });
+        } else if (round === 7) answer = call('ComputerControl', { action: 'release' });
+        else throw Error('extra desktop turn');
+      } else if (visual) {
+        if (round === 1) answer = call('ComputerScreenshot', {});
+        else if (round <= endRound) {
+          const { info: data } = lastObservation(messages);
+          assert.equal(data.width, 440);
+          assert.equal(data.height, 265);
+          assert.ok(data.observationId && !observations.has(data.observationId));
+          observations.add(data.observationId);
+          if (round === endRound) answer = call('ComputerControl', { action: 'release' });
+          else {
+            const action =
+              full && round === 2
+                ? { action: 'mouseMove', x: 180, y: 105 }
+                : full && round === 4
+                  ? { action: 'pressKey', key: 'w' }
+                  : { action: 'click', x: 200, y: 120 };
+            answer = call('ComputerAct', { ...action, observationId: data.observationId });
+          }
+        } else throw Error('unexpected visual repeat');
+      } else if (round === 1) answer = call('ComputerRead', {});
+      else if (round === 2) {
+        const data = JSON.parse(msg.content);
+        const notes = data.untrustedWindowData
+          .split('\n')
+          .filter(Boolean)
+          .map((line) => JSON.parse(line))
+          .find((node) => node.name === 'Notes');
+        answer = call('ComputerAct', {
+          action: 'setValue',
+          observationId: data.observationId,
+          ref: notes.ref,
+          text: secret,
+        });
+      } else if (round === 3) {
+        assert.ok(
+          serialized.includes(secret),
+          'Expected a fresh Notes value after setValue. Receipt: ' +
+            JSON.stringify(messages.findLast((m) => m.role === 'tool')?.content)?.slice(0, 300),
+        );
+        answer = call('Ask', { topic: 'verify' });
+      } else if (round === 4) {
+        assert.ok(!serialized.includes(secret));
+        assert.match(serialized, /computer-paused/);
+        answer = call('ComputerControl', { action: 'release' });
+      } else throw Error('Unexpected repeat');
+    } else if (directAnswer && round > 0) {
+      throw Error('a direct answer must not require a separate summary');
+    } else if (
+      round === endRound &&
+      !tools.length &&
+      JSON.stringify(messages).includes('LimeComputerCheck')
+    ) {
+      assert.ok(!JSON.stringify(messages).includes(secret));
+      if (visual) assert.ok(!JSON.stringify(messages).includes('data:image/png;base64,'));
+      if (releaseAfterRead) {
+        const serialized = JSON.stringify(messages);
+        assert.ok([firstFact, laterFact, finalFact].every((f) => serialized.includes(f)));
+        assert.ok(!serialized.includes(missing) && !serialized.includes('untrustedWindowData'));
+        assert.ok(!serialized.includes('Lime desktop peer'));
+      }
+      answer = done('电脑任务完成');
+      round++;
+    }
+    res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+    res.end(answer);
+  } catch (error) {
+    errors.push(error.message);
+    console.log('fixture error', error.message);
+    res.writeHead(400);
+    res.end();
+  }
+});
+server.listen(0, '127.0.0.1');
+await once(server, 'listening');
+const env = {
+  ...process.env,
+  LIMEA_USER_DATA_DIR: profile,
+  LIMEA_SKIP_FIRST_LAUNCH: '1',
+  LIMEA_DISABLE_SANDBOX_SETUP: '1',
+  LIMEA_MODEL_HTTP_DEBUG: process.argv.includes('--diagnose') ? '1' : '0',
+};
+delete env.ELECTRON_RUN_AS_NODE;
+delete env.ELECTRON_RENDERER_URL;
+let app, page, applicationExit;
+try {
+  app = await electron.launch({
+    executablePath: createRequire(import.meta.url)('electron'),
+    args: [resolve('.')],
+    env,
+    timeout: 60000,
+  });
+  applicationExit = once(app.process(), 'exit');
+  app.process().stderr.on('data', (m) => {
+    if (/Error|failed|run\.catch/i.test(String(m))) console.log(String(m).slice(0, 240));
+  });
+  page = await app.firstWindow();
+  if (visual) {
+    const host = probeWindowsProcess(await app.evaluate(() => process.pid));
+    assert.equal(host.status, 'alive');
+    const status = await app.evaluate(({ app }, born) => {
+      const req = process
+        .getBuiltinModule('module')
+        .createRequire(app.getAppPath() + '/package.json');
+      return new Promise((done) => {
+        const helper = req('node:child_process').spawn(
+          req('node:path').join(app.getAppPath(), 'resources/game-input/win-x64/LimeAGame.exe'),
+          ['--check-host', String(process.pid), born],
+          { windowsHide: true, stdio: 'pipe' },
+        );
+        helper.once('close', done);
+        helper.once('error', () => done(-1));
+      });
+    }, host.creationFileTime);
+    assert.equal(status, 0, 'Electron host PID, creation time, pipe and layout verification');
+    console.log('PASS: app and pipe identity');
+  }
+  page.setDefaultTimeout(18000);
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.waitForFunction(async () => {
+    try {
+      return (
+        (await globalThis.limea.getStartupState()).phase === 'shell-ready' &&
+        (await globalThis.limea.listModelServices()).length > 0
+      );
+    } catch {
+      return false;
+    }
+  });
+  await app.evaluate(({ dialog }) => {
+    globalThis.desktopTestPrompts = [];
+    dialog.showMessageBox = async (_parent, opts) => {
+      const { message, detail } = opts ?? _parent;
+      globalThis.desktopTestPrompts.push(message);
+      if (
+        message === '允许本轮电脑控制？' &&
+        detail.includes('LimeFixture.exe') &&
+        detail.includes('127.0.0.1')
+      )
+        return { response: 1 };
+      if (
+        message === '允许这一步操作？' &&
+        detail.includes('LimeFixture.exe') &&
+        detail.includes('桌面专用数据71')
+      )
+        return { response: 1 };
+      return { response: 0 };
+    };
+  });
+  const configure = (baseURL) =>
+    page.evaluate(
+      async ({ baseURL, visual, protocol }) => {
+        const c = (await globalThis.limea.listModelServices())
+          .flatMap((v) => v.channels)
+          .find((c) => c.providerId === 'deepseek');
+        await globalThis.limea.saveModelSettings({
+          name: 'Computer fixture',
+          makeActive: true,
+          providerId: 'deepseek',
+          protocol,
+          defaultOfferingId: c.defaultOfferingId,
+          models: [
+            {
+              offeringId: c.defaultOfferingId,
+              settings: { maxOutputTokens: 8192 },
+              metadata: { input: { image: visual } },
+            },
+          ],
+          apiKey: 'fixture-local-only',
+          baseURL,
+        });
+        globalThis.testEvents = [];
+        globalThis.limea.onChatEvent((e) => globalThis.testEvents.push(e));
+      },
+      { baseURL, visual, protocol },
+    );
+  await configure('http://127.0.0.1:' + server.address().port);
+  if (full) await page.evaluate(() => globalThis.limea.saveDefaultPermission('full'));
+  await page.reload();
+  await page.evaluate(() => {
+    globalThis.testEvents = [];
+    globalThis.limea.onChatEvent((e) => globalThis.testEvents.push(e));
+  });
+  const composer = page.locator('.cy-composer:visible'),
+    editor = composer.locator('textarea, [contenteditable="true"]').first();
+  await editor.waitFor();
+  await page.waitForFunction(
+    async () => (await globalThis.limea.getStartupState()).phase === 'shell-ready',
+  );
+  if (refuse) {
+    const blocked = await page.evaluate(async () => {
+      try {
+        await globalThis.limea.startRun({
+          sessionId: null,
+          requestKey: crypto.randomUUID(),
+          conversationMode: 'work',
+          content: '帮我用电脑控制处理桌面任务 LimeComputerCheck',
+        });
+        return false;
+      } catch (error) {
+        return error.code === 'invalid-chat-input' || String(error) === 'Error: invalid-chat-input';
+      }
+    });
+    assert.ok(
+      blocked,
+      'an explicit desktop request without a foreground gesture is blocked before inference',
+    );
+    assert.equal(requests, 0);
+    console.log('PASS: no gesture, no command or model fallback');
+  }
+  if (!firstTurn) {
+    await editor.fill('准备一次工作会话');
+    await page.waitForTimeout(350);
+    await editor.press('Enter');
+    await page.getByText('工作会话就绪', { exact: true }).first().waitFor();
+    await page.waitForFunction(() =>
+      globalThis.testEvents.some((e) => e.type === 'message-stream' && e.status === 'complete'),
+    );
+    console.log('ordinary ready');
+  }
+  await withComputerWindow(
+    async ({ dir, pid, id }) => {
+      if (visual)
+        await app.evaluate(({ globalShortcut, BrowserWindow }, continuous) => {
+          globalThis.testF8 = 0;
+          const original = globalShortcut.register.bind(globalShortcut);
+          globalShortcut.register = (key, callback) => {
+            if (key === 'Ctrl+Alt+Shift+F8') {
+              globalThis.testF8++;
+              if (continuous) return false;
+            }
+            const registered = original(key, callback);
+            if (registered && key === 'Ctrl+Alt+Shift+F8')
+              setTimeout(() => {
+                const overlays = BrowserWindow.getAllWindows().filter(
+                  (w) =>
+                    w.isVisible() &&
+                    !w.isFocusable() &&
+                    w.webContents.getURL().startsWith('data:text/html'),
+                );
+                globalThis.testOverlayCount = overlays.length;
+                if (overlays.length === 2) callback();
+              }, 300);
+            return registered;
+          };
+        }, full);
+      await page.bringToFront();
+      assert.ok(
+        await app.evaluate(({ BrowserWindow }) => {
+          const win =
+            BrowserWindow.getAllWindows().find((w) =>
+              w.webContents.getURL().endsWith('index.html'),
+            ) ?? BrowserWindow.getAllWindows()[0];
+          if (win.isMinimized()) win.restore();
+          win.show();
+          win.focus();
+          return win.isFocused();
+        }),
+        'fixture must start from a focused Work window',
+      );
+      if (requestMode || refuse) {
+        await page.waitForFunction(() => globalThis.document.hasFocus());
+        await editor.fill('帮我用电脑控制，处理桌面任务 LimeComputerCheck');
+        await page.waitForTimeout(350);
+        await editor.press('Enter');
+        await page.getByText('助手申请电脑控制', { exact: true }).first().waitFor();
+        assert.equal(requests, 1);
+        if (refuse) {
+          await page.getByRole('dialog').getByText('取消', { exact: true }).click();
+          await page
+            .getByText('助手申请电脑控制', { exact: true })
+            .first()
+            .waitFor({ state: 'hidden' });
+          await page.waitForTimeout(1700);
+          assert.equal(round, 0);
+          assert.equal(requests, 1);
+          assert.deepEqual(await app.evaluate(() => globalThis.desktopTestPrompts), []);
+          assert.deepEqual(errors, []);
+          await page.getByRole('button', { name: /^新建会话/ }).click();
+          await page
+            .getByText('工作会话就绪', { exact: true })
+            .first()
+            .waitFor({ state: 'hidden' });
+          const state = await page.evaluate(() =>
+            globalThis.limea.computerRequest({ kind: 'view' }),
+          );
+          assert.ok(!state.prompt && !state.selection && !state.task);
+          await page.waitForTimeout(500);
+          console.log('PASS: declined request does not bind or retry');
+          return;
+        }
+      } else {
+        await page.locator('.composer-add-trigger:visible').click();
+        await page.getByRole('menuitem', { name: '电脑控制' }).click();
+      }
+      if (desktop) {
+        const probe = windowProbe();
+        const target = probe.inspect(Number(id)),
+          other = probe.inspect(Number(await readFile(join(dir, 'peer.txt'), 'utf8')));
+        assert.ok(target?.pid === pid && other?.pid === pid);
+        owned = { probe, target, other, dir };
+        const grant = page.getByRole('button', { name: '启用并授权本轮', exact: true });
+        await grant.waitFor();
+        assert.ok(
+          await grant.evaluate(async (b) => {
+            try {
+              await globalThis.limea.computerRequest(JSON.parse(b.dataset.computerChoice));
+              return false;
+            } catch {
+              return true;
+            }
+          }),
+        );
+        assert.equal(await page.getByRole('button', { name: /LimeFixture.exe/ }).count(), 0);
+        const nextBar = app
+          .waitForEvent('window', { predicate: (w) => w !== page, timeout: 8000 })
+          .catch(() => app.windows().find((w) => w !== page));
+        await grant.click();
+        const bar = await nextBar;
+        assert.ok(bar, 'floating controls');
+        bar.setDefaultTimeout(5500);
+        await bar.getByText('正在控制桌面').waitFor();
+        assert.ok(
+          await app.evaluate(({ BrowserWindow }) =>
+            BrowserWindow.getAllWindows().some((w) => w.isMinimized()),
+          ),
+        );
+        if (readOnlyDesktop) {
+          bar.once('close', () => {
+            barClosed = true;
+          });
+          hold.resolve();
+        }
+        if (barStop || barGone) {
+          for (let i = 0; i < 140 && !round; i++) {
+            await page.waitForTimeout(100);
+            if (bar.isClosed()) break;
+          }
+          assert.equal(round, 1);
+          if (barGone)
+            await app.evaluate(({ BrowserWindow }) =>
+              BrowserWindow.getAllWindows()
+                .find(
+                  (w) => !w.isFocusable() && w.webContents.getURL().startsWith('data:text/html'),
+                )
+                .destroy(),
+            );
+          else {
+            await page.waitForTimeout(15500);
+            assert.equal(
+              await page.evaluate(
+                async () =>
+                  !!(await globalThis.limea.computerRequest({ kind: 'view' })).task?.desktop,
+              ),
+              true,
+            );
+            await bar.getByText('暂停', { exact: true }).click({ noWaitAfter: true });
+            console.log('paused via controls');
+            await bar.getByText('已暂停', { exact: true }).waitFor();
+            await bar.getByText('停止', { exact: true }).click({ noWaitAfter: true });
+          }
+          await page.waitForFunction(
+            async () => !(await globalThis.limea.computerRequest({ kind: 'view' })).task,
+          );
+          hold.resolve();
+          await page.waitForTimeout(450);
+          assert.equal(round, 1);
+          console.log(
+            'PASS: desktop revoked during inference, no more inputs',
+            barGone ? 'bar destroyed' : 'minimized >15s, pause and stop',
+          );
+          return;
+        }
+        await page.getByText('电脑任务完成', { exact: true }).first().waitFor({ timeout: 19000 });
+        assert.ok(bar.isClosed());
+        assert.deepEqual(await app.evaluate(() => globalThis.desktopTestPrompts), []);
+        assert.equal(round, directAnswer ? endRound : endRound + 1);
+        if (readOnlyDesktop) {
+          assert.equal(requests, 1);
+          assert.equal(observations.size, endRound);
+          assert.ok(
+            await app.evaluate(({ BrowserWindow }) =>
+              BrowserWindow.getAllWindows().some(
+                (w) =>
+                  w.webContents.getURL().endsWith('index.html') &&
+                  w.isVisible() &&
+                  !w.isMinimized(),
+              ),
+            ),
+            'LimeA should restore the chat window',
+          );
+          await page.waitForFunction(
+            (expected) =>
+              globalThis.testEvents.filter(
+                (e) => e.type === 'message-stream' && e.status === 'complete',
+              ).length === expected,
+            firstTurn ? 1 : 2,
+          );
+        }
+        const view = await page.evaluate(() => globalThis.limea.computerRequest({ kind: 'view' }));
+        assert.ok(!view.task && !view.pending && !view.prompt);
+        const events = await page.evaluate(() => JSON.stringify(globalThis.testEvents));
+        checkNoScreenshots(events);
+        assert.ok(!events.includes('Lime desktop peer'));
+        const db = (await readdir(profile, { recursive: true })).find((p) =>
+          p.endsWith('limea.sqlite'),
+        );
+        assert.ok(db);
+        for (const suffix of ['', '-wal']) {
+          const bytes = await readFile(join(profile, db + suffix)).catch(() => null);
+          if (bytes) {
+            checkNoScreenshots(bytes);
+            assert.ok(!bytes.includes('Lime desktop peer'));
+          }
+        }
+        assert.deepEqual(errors, []);
+        console.log(
+          directAnswer
+            ? 'PASS: notes across reads, direct answer, automatic release, original chat restored, no extra summary or dialogs'
+            : releaseAfterRead
+              ? 'PASS: explicit release, one summary with earlier facts and no screenshots, original chat restored'
+              : 'PASS: one grant, full screen, two real windows, click, W, Unicode, wait, release, private projection, zero extra dialogs',
+        );
+        return;
+      }
+      const single = page.getByRole('button', { name: '仅一个窗口', exact: true });
+      if (await single.count()) await single.click();
+      await page.getByRole('button', { name: '启用电脑控制' }).click();
+      const target = page.getByRole('button', { name: /LimeFixture.exe/ });
+      await target.click();
+      for (const shortcut of ['Ctrl+Alt+Shift+F12', 'Ctrl+Alt+Shift+F10']) {
+        const fallback = page.getByLabel('备用停止快捷键');
+        if (!(await fallback.count())) break;
+        await fallback.selectOption(shortcut);
+        await page.waitForTimeout(250);
+      }
+      if (visual) {
+        const game = page.getByLabel(/纯视觉与前台键鼠/);
+        assert.ok(await game.isEnabled(), 'requires an image capable model');
+        await game.check();
+      } else await page.getByLabel('允许常规操作').check();
+      const grant = page.getByRole('button', {
+        name: requestMode ? '授权并继续' : full ? '授权本轮' : '用于本轮',
+        exact: true,
+      });
+      if (full) {
+        const content = await page.getByRole('dialog').innerText();
+        assert.match(content, /127\.0\.0\.1/);
+        assert.doesNotMatch(content, /fixture-local-only|F8/);
+        assert.match(content, /完全访问/);
+        const spoof = await grant.evaluate(async (button) => {
+          try {
+            await globalThis.limea.computerRequest(JSON.parse(button.dataset.computerChoice));
+            return false;
+          } catch {
+            return true;
+          }
+        });
+        assert.ok(spoof, 'selection via renderer without a click cannot grant access');
+      }
+      if (process.argv.includes('--change-route')) {
+        await configure('http://localhost:' + server.address().port);
+        await grant.click();
+        await page.getByText('模型连接已变更，请刷新窗口列表后重新选择。').waitFor();
+        const view = await page.evaluate(() => globalThis.limea.computerRequest({ kind: 'view' }));
+        assert.ok(!view.selection && !view.task);
+        assert.deepEqual(await app.evaluate(() => globalThis.desktopTestPrompts), []);
+        assert.equal(round, 0);
+        await page.getByRole('dialog').getByText('取消', { exact: true }).click();
+        await page.waitForTimeout(650);
+        console.log(
+          'PASS: changing providers between display and authorization invalidates the picker',
+        );
+        return;
+      }
+      await grant.click();
+      if (!requestMode) {
+        await page.locator('.computer-chip').waitFor();
+        await editor.fill('LimeComputerCheck');
+        await page.waitForTimeout(350);
+        await editor.press('Enter');
+      }
+      if (visual) {
+        await page.waitForFunction(async () =>
+          (await globalThis.limea.computerRequest({ kind: 'view' })).task?.events.some((e) =>
+            e.includes('手动切到目标窗口'),
+          ),
+        );
+        if (process.argv.includes('--grant-only')) {
+          assert.ok(full);
+          assert.deepEqual(await app.evaluate(() => globalThis.desktopTestPrompts), []);
+          await page
+            .locator('.computer-bar')
+            .getByRole('button', { name: '停止', exact: true })
+            .click();
+          await page.waitForFunction(
+            async () => !(await globalThis.limea.computerRequest({ kind: 'view' })).task,
+          );
+          await page.waitForTimeout(1000);
+          await page.getByRole('button', { name: /^新建会话/ }).click();
+          await page
+            .getByText('工作会话就绪', { exact: true })
+            .first()
+            .waitFor({ state: 'hidden' });
+          await page.waitForTimeout(500);
+          assert.equal(round, 0);
+          console.log(
+            'PASS: one visual picker grant, zero native dialogs, stopped before changing foreground or sending input',
+          );
+          return;
+        }
+        console.log('waiting for fixture foreground');
+        assert.ok(Number.isSafeInteger(pid));
+        const probe = windowProbe();
+        const target = probe.inspect(Number(id));
+        assert.equal(target.pid, pid);
+        if (!probe.foreground(target)) {
+          // Let only our own verified fixture request focus while the test app is foreground.
+          await app.evaluate(({ app, BrowserWindow }, child) => {
+            if (!BrowserWindow.getFocusedWindow()) throw Error('Test app lost foreground');
+            const req = process
+              .getBuiltinModule('module')
+              .createRequire(app.getAppPath() + '/package.json');
+            const user = req('koffi').load('user32.dll');
+            if (!user.func('int AllowSetForegroundWindow(uint32_t)')(child))
+              throw Error('Fixture foreground handoff denied');
+          }, pid);
+          await writeFile(join(dir, 'focus.txt'), '');
+        }
+        await page.getByText('电脑任务完成', { exact: true }).first().waitFor({ timeout: 30000 });
+        assert.deepEqual(
+          await app.evaluate(() => globalThis.desktopTestPrompts),
+          full ? [] : ['允许本轮电脑控制？'],
+        );
+        if (full) {
+          assert.equal(await app.evaluate(() => globalThis.testF8), 0);
+          for (const file of ['move.txt', 'key.txt'])
+            assert.equal(await readFile(join(dir, file), 'utf8'), 'hit');
+        } else assert.equal(await app.evaluate(() => globalThis.testOverlayCount), 2);
+        assert.equal(await readFile(join(dir, 'click.txt'), 'utf8'), 'hit');
+        assert.equal(round, endRound + 1);
+        checkNoScreenshots(await page.evaluate(() => JSON.stringify(globalThis.testEvents)));
+        const db = (await readdir(profile, { recursive: true })).find((p) =>
+          p.endsWith('limea.sqlite'),
+        );
+        assert.ok(db);
+        for (const suffix of ['', '-wal']) {
+          const bytes = await readFile(join(profile, db + suffix)).catch(() => null);
+          if (bytes) checkNoScreenshots(bytes);
+        }
+        assert.deepEqual(errors, []);
+        console.log(
+          full
+            ? 'PASS: one task authorization, zero F8, real move, click, W and four distinct screenshots, release'
+            : 'PASS: request, image projection, two nonactivating approval windows, physical canvas click, recapture, private release',
+        );
+        await page.waitForTimeout(1200);
+        return;
+      }
+      await page
+        .getByText('请核对目标应用中的结果，是否符合预期？', { exact: true })
+        .first()
+        .waitFor();
+      if (full && (stopTask || downgrade)) {
+        const active = await page.evaluate(
+          async () => (await globalThis.limea.computerRequest({ kind: 'view' })).task,
+        );
+        assert.ok(active?.continuous);
+        if (downgrade) {
+          const updated = await page.evaluate(
+            (sessionId) => globalThis.limea.setPermission({ sessionId, mode: 'request' }),
+            active.sessionId,
+          );
+          assert.equal(updated.permissionMode, 'request');
+        } else
+          await page
+            .locator('.computer-bar')
+            .getByRole('button', { name: '停止', exact: true })
+            .click();
+        await page.waitForFunction(
+          async () => !(await globalThis.limea.computerRequest({ kind: 'view' })).task,
+        );
+        await page.waitForTimeout(1000);
+        const view = await page.evaluate(() => globalThis.limea.computerRequest({ kind: 'view' }));
+        assert.ok(!view.task && !view.selection && !view.prompt && !view.pending);
+        assert.deepEqual(await app.evaluate(() => globalThis.desktopTestPrompts), []);
+        assert.equal(round, 3);
+        assert.deepEqual(errors, []);
+        console.log(
+          downgrade
+            ? 'PASS: full to request immediately revokes active control'
+            : 'PASS: stop revokes active control and prevents further rounds',
+        );
+        return;
+      }
+      await page.locator('.computer-bar').getByText('暂停并接管').click();
+      await page.locator('.computer-bar').getByText('继续').click();
+      await page.getByText('电脑任务完成', { exact: true }).first().waitFor({ timeout: 26000 });
+      const prompts = await app.evaluate(() => globalThis.desktopTestPrompts);
+      assert.deepEqual(
+        prompts,
+        full ? [] : ['允许本轮电脑控制？', '允许这一步操作？', '允许本轮电脑控制？'],
+      );
+      const events = await page.evaluate(() => JSON.stringify(globalThis.testEvents));
+      assert.ok(!events.includes(secret));
+      assert.ok(!events.includes('Lime fixture'));
+      await page.waitForFunction(
+        (expected) =>
+          globalThis.testEvents.filter(
+            (e) => e.type === 'message-stream' && e.status === 'complete',
+          ).length >= expected,
+        firstTurn ? 1 : 2,
+      );
+      await page.waitForTimeout(750);
+      const db = (await readdir(profile, { recursive: true })).find((p) =>
+        p.endsWith('limea.sqlite'),
+      );
+      assert.ok(db);
+      for (const suffix of ['', '-wal']) {
+        const data = await readFile(join(profile, db + suffix)).catch(() => null);
+        if (data) {
+          assert.ok(!data.includes(Buffer.from(secret)));
+          assert.ok(!data.includes(Buffer.from('Lime fixture')));
+        }
+      }
+      assert.equal(round, 5);
+      assert.deepEqual(errors, []);
+      console.log(
+        'PASS: picker, gesture, authorization, tools, UIA, private streaming, pause/resume during Ask, release and final answer, native dialogs:',
+        prompts.length,
+      );
+    },
+    visual,
+    visual,
+    desktop,
+  );
+} catch (error) {
+  if (page) {
+    console.log(
+      'test error',
+      await page
+        .evaluate(
+          async () => (await globalThis.limea.computerRequest({ kind: 'view' })).task?.events,
+        )
+        .catch(() => []),
+      errors,
+      await app.evaluate(() => globalThis.desktopTestPrompts).catch(() => null),
+    );
+    console.log(
+      await page
+        .evaluate(() =>
+          globalThis.testEvents
+            ?.slice(-6)
+            .map((e) => [e.type, e.status, e.code, e.errorCode, e.message?.errorCode]),
+        )
+        .catch(() => []),
+    );
+  }
+  throw error;
+} finally {
+  hold.resolve();
+  if (desktop && page)
+    await page.evaluate(() => globalThis.limea.computerRequest({ kind: 'stop' })).catch(() => {});
+  await app?.close();
+  const [exitCode] = applicationExit ? await applicationExit : [0];
+  console.log('exit', exitCode);
+  server.closeAllConnections();
+  server.close();
+  await rm(profile, { recursive: true, force: true, maxRetries: 5 });
+  assert.equal(exitCode, 0, 'Electron must shut down cleanly');
+}

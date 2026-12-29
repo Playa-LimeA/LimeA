@@ -94,7 +94,7 @@ export interface StartRun {
   queuedInput?: { inputId: string; version: number; generation: number };
   /** 普通用户发送：会话已有排队消息时拒绝越过队列。 */
   queueGate?: true;
-  admitted?: (run: RunRecord) => Promise<void>;
+  admitted?: (run: RunRecord, signal?: AbortSignal) => Promise<void>;
   /** 正式历史准备完成后可读取本轮项目约定，独立模型任务不继承。 */
   getProjectInstructions?: () => Promise<string | undefined> | undefined;
   /** 已取得运行权后的应用前置步骤；本地完成无需进入普通模型循环。 */
@@ -209,6 +209,10 @@ export interface RunControllerOptions {
       run: RunRecord,
     ) => Promise<import('../../shared/contracts/tools/memory.ts').MemoryWriteTool | null>;
     imageGenerationDefinition?: (runId: string) => Promise<ToolDefinition | undefined>;
+    computerOffer?: (
+      runId: string,
+    ) => { definition: ToolDefinition; required: boolean } | undefined;
+    computerDefinitions?: (runId: string) => ToolDefinition[] | undefined;
     dynamicDefinitions?: (
       run: RunRecord,
     ) => readonly ToolDefinition[] | Promise<readonly ToolDefinition[]>;
